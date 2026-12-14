@@ -3516,6 +3516,44 @@ then a verification pass that owns the design. What it settled:
   stage, identity writes, sequencing and aliases, and `--recalc` with
   LibreOffice 26.2.4.2. Excel itself is unconfirmed (E1 to E13).
 
+### sheet.set: sheet state and frozen panes (2026-12-13, owner sign-off pending)
+
+- **What it adds.** `sheet.set` (`state`, `freeze`) and the summary's
+  `freeze`. Agents asked to "freeze the header row" or "hide the
+  working sheet" had no op for either.
+- **State** is sheet@state in the workbook tree (edit core);
+  `visible` removes the attribute, as Excel writes a visible sheet.
+  Hiding the only visible sheet is refused (it is the integrity
+  check's `workbook.no-visible-sheet`; Excel refuses it in its UI).
+  Hiding a sheet a workbookView's activeTab names moves that view to
+  the nearest visible sheet to the right, else to the left, and for
+  the first view moves tabSelected from the hidden worksheet's views
+  to the new active worksheet's: a hidden sheet left selected is
+  grouped with the visible one in Excel, so edits would reach it.
+  firstSheet is left alone.
+- **Freeze** is derived, not stored: the frozen pane's topLeftCell is
+  where the lower pane is scrolled (apache-poi
+  NumberFormatApproxTests.xlsx: ySplit 1, topLeftCell A173), so the
+  freeze cell is the view's topLeftCell (A1 when absent) plus
+  xSplit columns and ySplit rows, on each axis that has a split; an
+  axis without one starts at A or 1 (libreoffice tdf152037.xlsx is
+  scrolled to column B with rows only frozen: A11, not B11). On the 48
+  corpus workbooks with freezes this agrees with openpyxl on 93 of 98
+  sheets; the 5 others are panes scrolled down, where openpyxl reports
+  the pane's topLeftCell. Writing gives the pane in the form
+  every Excel-written corpus file has (xSplit, ySplit, topLeftCell,
+  activePane, state frozen), removes sheetView@topLeftCell so the
+  derivation reads back the cell given, and drops selections whose
+  pane no longer exists. The worksheet's sheetViews is a small
+  element before sheetData, edited as text by a pure kernel
+  (`ops.FreezeViews`, xmlscan edits) and saved through
+  `Sheet.SetElement`, so the streaming rule holds. A view the
+  unfreeze leaves empty is written as an empty tag, so freezing and
+  unfreezing in one plan is a no-op.
+- **Unverified in Excel.** Only Excel proves a file opens without
+  repair; `make excel-smoke` needs the maintainer. LibreOffice opened
+  the outputs (render check only).
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by

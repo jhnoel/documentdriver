@@ -288,7 +288,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `range` | `range.set`, `range.clear`, `range.format` |
 | `text` | `text.replace` |
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` |
-| `sheet` | `sheet.add`, `sheet.rename` |
+| `sheet` | `sheet.add`, `sheet.rename`, `sheet.set` |
 | `name` | `name.add`, `name.set`, `name.delete` |
 
 | Op | Fields |
@@ -304,9 +304,20 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `cell.merge`, `cell.split` | `at` (the range; for `cell.split`, the merged range) |
 | `sheet.add` | `name`, `as`; the sheet is appended |
 | `sheet.rename` | `at` (a sheet), `name` |
+| `sheet.set` | `at` (a sheet), `state` (`visible`, `hidden`, `very_hidden`), `freeze` (a cell such as `B2`: the first cell that scrolls, so the rows above it and the columns left of it stay in view; `A1` unfreezes); at least one |
 | `name.add` | `name`, `refers_to` (`=` and a formula), `scope` (`workbook`, default, or `sheet:Budget`) |
 | `name.set` | `at` (a name), `refers_to` |
 | `name.delete` | `at` (a name) |
+
+`sheet.set` takes back what `read` shows: writing a sheet's `state` or
+`freeze` as the summary lists it (a sheet with no `freeze` is `A1`) is
+a no-op. Hiding the only visible sheet is `operation_failed` (path
+`state`). Hiding the active sheet makes the nearest visible sheet to
+its right active, else the nearest to its left, and moves the tab
+selection with it, as Excel does. `freeze` sets every view of the
+sheet and scrolls it to the top left; a selection in a pane the
+freeze removes is dropped; it is `operation_failed` (path `freeze`)
+on a chartsheet or other non-worksheet.
 
 A structural op (`row.*`, `column.*` insert and delete, `sheet.rename`)
 adjusts the references that point at what it moved, from a closed list
@@ -1634,7 +1645,7 @@ are the precise rules.
 - **find scope**: every worksheet in tab order, hidden ones included; `--sheet` takes `sheet:Name`. The empty query matches every cell with a value (or formula). Rationale: as docx's find.
 - **`--ignore-case`** uses simple Unicode case folding (one rune to one rune, no locale tailoring: `ß` does not match `ss`). Rationale: predictable and allocation-free.
 - **read limit and truncation**: decision 6. `next` keeps the requested range's form: `Budget!A501:D1000` for an area, `Budget!501:1000` for whole rows; its last row is the smaller of the range's and the used range's. A first row larger than the limit is read whole. Rationale: a read always progresses and `next` can be passed back as `--range`.
-- **summary entries**: `sheets:[{"id","name","state","dimension","tables"}]` with `state` one of `visible`, `hidden`, `very_hidden` (**new**: snake_case of the stored value), `dimension` sheet-qualified (`Budget!A1:D10`; **new**), `tables` the names of the sheet's tables; `names:[{"name","scope","refers_to","hidden"}]` (`hidden` true for definedName@hidden, left out otherwise) with `scope` `"workbook"` or `"sheet:Budget"` (left out, with a note, when localSheetId is invalid) and `refers_to` `"="` plus the display form; hidden and `_xlnm.` names are listed as stored (**new**); `tables:[{"name","sheet","ref","columns"}]` with `sheet` `"sheet:Budget"` and `ref` sheet-qualified, header and totals rows included. A1 has no `opaque` key (A2). Rationale: every value is an address or form the agent can type back.
+- **summary entries**: `sheets:[{"id","name","state","dimension","freeze","tables"}]` with `state` one of `visible`, `hidden`, `very_hidden` (**new**: snake_case of the stored value), `dimension` sheet-qualified (`Budget!A1:D10`; **new**), `freeze` the first cell that scrolls when the sheet's first view has frozen panes (`B2`: row 1 and column A stay in view; derived from the pane's split counts and the view's top-left cell, never from where the frozen pane is scrolled; left out when nothing is frozen, and with a note when a frozen pane does not parse; added with `sheet.set`, owner sign-off pending), `tables` the names of the sheet's tables; `names:[{"name","scope","refers_to","hidden"}]` (`hidden` true for definedName@hidden, left out otherwise) with `scope` `"workbook"` or `"sheet:Budget"` (left out, with a note, when localSheetId is invalid) and `refers_to` `"="` plus the display form; hidden and `_xlnm.` names are listed as stored (**new**); `tables:[{"name","sheet","ref","columns"}]` with `sheet` `"sheet:Budget"` and `ref` sheet-qualified, header and totals rows included. A1 has no `opaque` key (A2). Rationale: every value is an address or form the agent can type back.
 - **notes** use contract §8's `{"at","reason"}`. **new**: per-cell notes (durations, serials, unreadable values) are aggregated per sheet and reason, `at` the first cell and the reason giving the count; at most 1,000 notes, then one note counting what was left out. Rationale: a sheet of a million duration cells must not print a million notes.
 - **CSE arrays**: the anchor is a normal formula value plus `"array":"cse"`; members are `{"v":…,"spill":"…","array":"cse"}`; dynamic spill members omit `array`. A single-cell CSE formula is marked on its cell. **new**: data tables (`t="dataTable"`) mark anchor and members `"array":"data_table"`, the anchor shows its stored formula when the file has one (Excel stores none) and a note names its inputs; an array formula whose dynamic/CSE kind cannot be derived from `xl/metadata.xml` marks members with `spill` only, and a note says why (never guessed from the function name).
 - **views of spills (new)**: `--view values` shows plain stored values for anchors and members (no marks); `--view formulas` shows a formula as the string `"=…"`, a CSE or data-table anchor as `{"f":"=…","array":"cse"}`, and members as `{"spill":"Budget!A1"}` (plus `array`). Rationale: values is the cached grid; formulas keeps the membership facts.

@@ -144,6 +144,7 @@ FUZZ_TARGETS = \
 	./internal/xlsx/edit:FuzzLexNode \
 	./internal/xlsx/ops:FuzzParsePlan \
 	./internal/xlsx/ops:FuzzDecodeValue \
+	./internal/xlsx/ops:FuzzFreezeViews \
 	./internal/xlsx/shift:FuzzSheetData \
 	./internal/xlsx/apply:FuzzApply \
 	./internal/ascii:FuzzLower \

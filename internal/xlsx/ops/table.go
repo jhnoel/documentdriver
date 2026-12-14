@@ -19,6 +19,7 @@ var Ops = []OpDef{
 	opCellSplit,
 	opSheetAdd,
 	opSheetRename,
+	opSheetSet,
 	opNameAdd,
 	opNameSet,
 	opNameDelete,

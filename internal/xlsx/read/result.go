@@ -34,6 +34,11 @@ type SheetEntry struct {
 	// the sheet stores none, it does not parse (a NoteSheet note), or the
 	// sheet is not a worksheet.
 	Dimension string `json:"dimension,omitempty"`
+	// Freeze is the first cell that scrolls when the first sheetView
+	// has frozen panes ("B2": row 1 and column A stay in view;
+	// sheet.Freeze); left out when nothing is frozen or the pane does
+	// not parse (a NoteSheet note). sheet.set's freeze takes it back.
+	Freeze string `json:"freeze,omitempty"`
 	// Tables are the names of the sheet's tables (approved: names only;
 	// the top-level tables list has the details).
 	Tables []string `json:"tables"`

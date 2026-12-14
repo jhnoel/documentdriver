@@ -66,7 +66,8 @@ var corpusRefusals = map[string]bool{
 // TestApplyCorpus (verification chunk V): on every corpus workbook, on
 // its first sheet, plans through ParsePlan and Run with the real gate: a
 // cell.set past the used range, a range.format, a row insert at the top,
-// and a column delete with a sheet rename. Each succeeds or is refused
+// a column delete with a sheet rename, and a sheet.set freeze and
+// hide. Each succeeds or is refused
 // with a contract code a broken file or the op's rule explains, never
 // internal or invalid_output; a success leaves the other parts byte for
 // byte, and a cell.set reads back. It logs outcomes by op and code.
@@ -94,6 +95,8 @@ func TestApplyCorpus(t *testing.T) {
 			{"range.format", `{"ops":[{"op":"range.format","at":` + q(model.Area(sh, 1, 1, 3, 3)) + `,"bold":true}]}`},
 			{"row.insert", `{"ops":[{"op":"row.insert","at":` + q(model.Rows(sh, 1, 1)) + `,"position":"before"}]}`},
 			{"column.delete+sheet.rename", `{"ops":[{"op":"column.delete","at":` + q(model.Cols(sh, 2, 2)) + `},{"op":"sheet.rename","at":` + q(model.SheetID(sh)) + `,"name":"DD renamed"}]}`},
+			{"sheet.set freeze", `{"ops":[{"op":"sheet.set","at":` + q(model.SheetID(sh)) + `,"freeze":"C4"}]}`},
+			{"sheet.set hide", `{"ops":[{"op":"sheet.set","at":` + q(model.SheetID(sh)) + `,"state":"hidden"}]}`},
 		}
 		for _, pl := range plans {
 			p, errs := ops.ParsePlan([]byte(pl.plan))
@@ -131,6 +134,9 @@ func TestApplyCorpus(t *testing.T) {
 			if zipReadable(data) {
 				checkUntouched(t, data, written, got.Parts)
 			}
+			if name, ok := strings.CutPrefix(pl.name, "sheet.set "); ok {
+				checkSheetSet(t, wb, written, sh, name)
+			}
 			if pl.name == "cell.set" {
 				if c := cellsOf(t, written, far, model.ViewValues); !strings.Contains(c, `"dd corpus <&>"`) {
 					t.Errorf("cell.set reads back %s", c)
@@ -149,6 +155,31 @@ func TestApplyCorpus(t *testing.T) {
 	}
 	for _, k := range slices.Sorted(maps.Keys(total)) {
 		t.Logf("%-40s %d", k, total[k])
+	}
+}
+
+// checkSheetSet: a corpus sheet.set plan reads back: sheet sh is
+// frozen at C4 (freeze) or hidden (hide), and some sheet is still
+// visible when the input (summary in) had one: a file whose states are
+// all invalid (libreoffice tdf118668.xlsx stores state="show") has
+// none to keep.
+func checkSheetSet(t *testing.T, in *read.WorkbookResult, written []byte, sh, plan string) {
+	t.Helper()
+	wb, err := read.Workbook(written, read.Options{})
+	if err != nil {
+		t.Fatalf("sheet.set output: %v", err)
+	}
+	visible := !slices.ContainsFunc(in.Sheets, func(s read.SheetEntry) bool { return s.State == "visible" })
+	for _, s := range wb.Sheets {
+		if s.State == "visible" {
+			visible = true
+		}
+		if s.Name == sh && (plan == "hide" && s.State != "hidden" || plan == "freeze" && s.Freeze != "C4") {
+			t.Errorf("sheet.set reads back %+v", s)
+		}
+	}
+	if !visible {
+		t.Error("sheet.set left no visible sheet")
 	}
 }
 

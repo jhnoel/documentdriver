@@ -102,12 +102,27 @@ func bookFacts(t *testing.T, data []byte) string {
 	return strings.Join(out, ",")
 }
 
+// sheetStates is each summary sheet entry as name:state:freeze.
+func sheetStates(t *testing.T, data []byte) string {
+	t.Helper()
+	wb, err := read.Workbook(data, read.Options{})
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	var out []string
+	for _, s := range wb.Sheets {
+		out = append(out, s.Name+":"+s.State+":"+s.Freeze)
+	}
+	return strings.Join(out, ",")
+}
+
 type v2Case struct {
 	name string
 	plan *ops.Plan
 	// reads are what read shows on the output: "cells R" (cells view),
 	// "values R", "formulas R", "facts R" (merges and hidden), "book"
-	// (sheets and names), "part P" (substrings that part must hold),
+	// (sheets and names), "sheets" (name:state:freeze of each sheet),
+	// "part P" (substrings that part must hold),
 	// each to its expected text.
 	reads map[string]string
 	// stale: the save asks Excel to recalculate (fullCalcOnLoad and the
@@ -179,6 +194,19 @@ func v2Cases() []v2Case {
 				"book":              "Plan 2,Other,Rate==0.2,Costs=='Plan 2'!$B$2:$B$3",
 				"formulas Other!A1": `{"A1":"='Plan 2'!B2+1"}`,
 			}, stale: true, adjusts: true},
+		{name: "sheet.set hidden", plan: ops.NewPlan(&ops.SheetSet{At: ops.AtSheet("sheet:Other"), State: ops.Ptr("hidden")}),
+			reads: map[string]string{"sheets": "Budget:visible:,Other:hidden:", "part xl/workbook.xml": `state="hidden"`}},
+		{name: "sheet.set hide the active sheet", plan: ops.NewPlan(&ops.SheetSet{At: ops.AtSheet("sheet:Budget"), State: ops.Ptr("very_hidden")}),
+			reads: map[string]string{"sheets": "Budget:very_hidden:,Other:visible:", "part xl/workbook.xml": `activeTab="1"`}},
+		{name: "sheet.set freeze", plan: ops.NewPlan(&ops.SheetSet{At: ops.AtSheet("sheet:Budget"), Freeze: ops.Ptr("B2")}),
+			reads: map[string]string{
+				"sheets":                        "Budget:visible:B2,Other:visible:",
+				"part xl/worksheets/sheet1.xml": `<sheetView workbookViewId="0"><pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/></sheetView>`,
+			}},
+		{name: "sheet.set freeze then unfreeze", plan: ops.NewPlan(
+			&ops.SheetSet{At: ops.AtSheet("sheet:Other"), Freeze: ops.Ptr("A3")},
+			&ops.SheetSet{At: ops.AtSheet("sheet:Other"), Freeze: ops.Ptr("A1"), State: ops.Ptr("hidden")}),
+			reads: map[string]string{"sheets": "Budget:visible:,Other:hidden:"}},
 		{name: "name.add", plan: ops.NewPlan(&ops.NameAdd{Name: "Tax", RefersTo: "=Budget!$C$1*2"}),
 			reads: map[string]string{"book": "Budget,Other,Rate==0.2,Costs==Budget!$B$2:$B$3,Tax==Budget!$C$1*2"}, stale: true},
 		{name: "name.set", plan: ops.NewPlan(&ops.NameSet{At: ops.AtName("name:Rate"), RefersTo: "=0.25"}),
@@ -213,6 +241,8 @@ func checkReads(t *testing.T, data []byte, reads map[string]string) {
 			got = sheetFacts(t, data, arg)
 		case "book":
 			got = bookFacts(t, data)
+		case "sheets":
+			got = sheetStates(t, data)
 		case "part":
 			parts, err := xlsxtest.Parts(data)
 			if err != nil {
@@ -454,6 +484,13 @@ func TestE2EIdentityWrites(t *testing.T) {
 			{"row.format visible", ops.NewPlan(&ops.RowFormat{At: ops.AtRows("Budget!2:2"), Hidden: ops.Ptr(false)})},
 			{"column.format same width", ops.NewPlan(&ops.ColumnFormat{At: ops.AtCols("Budget!A:A"), Width: ops.Ptr(20.0)})},
 			{"name.set same", ops.NewPlan(&ops.NameSet{At: ops.AtName("name:Rate"), RefersTo: "=0.2"})},
+			{"sheet.set visible and unfrozen", ops.NewPlan(&ops.SheetSet{At: ops.AtSheet("sheet:Budget"), State: ops.Ptr("visible"), Freeze: ops.Ptr("A1")})},
+			{"sheet.set freeze then restore", ops.NewPlan(
+				&ops.SheetSet{At: ops.AtSheet("sheet:Budget"), Freeze: ops.Ptr("C4")},
+				&ops.SheetSet{At: ops.AtSheet("sheet:Budget"), Freeze: ops.Ptr("A1")})},
+			{"sheet.set hide then show", ops.NewPlan(
+				&ops.SheetSet{At: ops.AtSheet("sheet:Other"), State: ops.Ptr("hidden")},
+				&ops.SheetSet{At: ops.AtSheet("sheet:Other"), State: ops.Ptr("visible")})},
 			{"set then restore", ops.NewPlan(
 				&ops.CellSet{At: ops.AtCell("Budget!B2"), Value: ops.Num(99)},
 				&ops.CellSet{At: ops.AtCell("Budget!B2"), Value: ops.Num(10)})},

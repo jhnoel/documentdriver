@@ -18,6 +18,8 @@ import (
 //     dialogsheet or macrosheet is listed with a NoteSheetKind note ("a
 //     chartsheet has no cells to read"); a MissingSheet with its
 //     NoteSheet note from openBook. tables lists Book.Tables names.
+//     freeze is sheet.Freeze of the first sheetView (a NoteSheet note
+//     when a frozen pane does not parse).
 //   - names: every defined name (NameEntry), hidden and _xlnm. ones
 //     included, as stored (approved); hidden is definedName@hidden.
 //   - tables: every table of every worksheet, in sheet order then
@@ -55,18 +57,26 @@ func Workbook(input []byte, opt Options) (*WorkbookResult, error) {
 			case err != nil:
 				b.Notes.Add(model.NoteSheet, model.SheetID(sh.Name), "the worksheet cannot be read")
 			default:
-				dim, ok, err := sheet.Head(text)
+				head, err := sheet.ReadHead(text)
 				switch {
 				case err != nil:
 					b.Notes.Add(model.NoteSheet, model.SheetID(sh.Name), "the worksheet cannot be read")
-				case !ok:
+				case !head.HasDimension:
 					// No stored dimension: left out, no note.
 				default:
-					r, ok := formula.ParseRange(dim)
+					r, ok := formula.ParseRange(head.Dimension)
 					if !ok {
 						b.Notes.Add(model.NoteSheet, model.SheetID(sh.Name), "the stored dimension does not parse")
 					} else {
 						se.Dimension = model.Qualified(sh.Name, r)
+					}
+				}
+				if err == nil {
+					switch c, frozen, ok := sheet.Freeze(head); {
+					case !ok:
+						b.Notes.Add(model.NoteSheet, model.SheetID(sh.Name), "the frozen pane does not parse")
+					case frozen:
+						se.Freeze = formula.Cell{Row: c.Row, Col: c.Col}.String()
 					}
 				}
 				b.Forget(sh)

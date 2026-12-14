@@ -55,6 +55,10 @@ type Sheet struct {
 	Tables []string
 	// EmptySheetData writes <sheetData/> when Rows is "".
 	EmptySheetData bool
+	// Views, when set, is the sheetViews element written in place of
+	// the default one (`<sheetViews><sheetView workbookViewId="0"/>`);
+	// "-" writes none.
+	Views string
 }
 
 // Book is a workbook to build.
@@ -76,6 +80,8 @@ type Book struct {
 	CalcChain string
 	// Strict writes the workbook and sheets in the Strict namespace.
 	Strict bool
+	// ActiveTab, when not 0, writes workbookView@activeTab.
+	ActiveTab int
 }
 
 // Bytes returns the workbook as an .xlsx package: deflated, with a fixed
@@ -131,8 +137,16 @@ func (b Book) Bytes() ([]byte, error) {
 		if s.Rows == "" && s.EmptySheetData {
 			data = `<` + p + `sheetData/>`
 		}
+		views := `<` + p + `sheetViews><` + p + `sheetView workbookViewId="0"/></` + p + `sheetViews>`
+		switch s.Views {
+		case "":
+		case "-":
+			views = ""
+		default:
+			views = s.Views
+		}
 		body := xmlDecl + `<` + p + `worksheet ` + decl + ` xmlns:r="` + NSRel + `">` + dim +
-			`<` + p + `sheetViews><` + p + `sheetView workbookViewId="0"/></` + p + `sheetViews><` + p + `sheetFormatPr defaultRowHeight="15"/>` +
+			views + `<` + p + `sheetFormatPr defaultRowHeight="15"/>` +
 			s.Head + data + s.Tail +
 			`<` + p + `pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>` + s.End + tableParts +
 			`</` + p + `worksheet>`
@@ -166,13 +180,21 @@ func (b Book) Bytes() ([]byte, error) {
 		{Name: "[Content_Types].xml", Body: ct.String()},
 		{Name: "_rels/.rels", Body: xmlDecl + `<Relationships xmlns="` + nsPkgRel + `"><Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="xl/workbook.xml"/></Relationships>`},
 		{Name: "xl/workbook.xml", Body: xmlDecl + `<workbook xmlns="` + ns + `" xmlns:r="` + NSRel + `">` + wbPr +
-			`<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="21570" windowHeight="10215"/></bookViews>` +
+			`<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="21570" windowHeight="10215"` + b.activeTab() + `/></bookViews>` +
 			`<sheets>` + sheets.String() + `</sheets>` + names + b.CalcPr + `</workbook>`},
 		{Name: "xl/_rels/workbook.xml.rels", Body: rels},
 		{Name: "xl/styles.xml", Body: b.styles(ns)},
 	}
 	all = append(all, out...)
 	return opc.BuildZip(all...)
+}
+
+// activeTab is the workbookView's activeTab attribute ("" for 0).
+func (b Book) activeTab() string {
+	if b.ActiveTab == 0 {
+		return ""
+	}
+	return ` activeTab="` + strconv.Itoa(b.ActiveTab) + `"`
 }
 
 // styles returns the styles part content for the book in namespace ns.

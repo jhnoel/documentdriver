@@ -5,6 +5,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 )
 
 // sheet.add's and sheet.rename's rules and help lists (designer-owned).
@@ -60,4 +61,31 @@ func sheetNameProblem(name string) string {
 		}
 	}
 	return ""
+}
+
+// sheet.set's rules (designer-owned).
+var sheetSetRules = []Rule{
+	rule("give state or freeze", "",
+		func(o *SheetSet) bool { return o.State == nil && o.Freeze == nil },
+		`{"op":"sheet.set","at":"sheet:Budget"}`),
+	rule("state must be visible, hidden or very_hidden", "state",
+		func(o *SheetSet) bool { _, ok := storedState[deref(o.State)]; return o.State != nil && !ok },
+		`{"op":"sheet.set","at":"sheet:Budget","state":"veryHidden"}`),
+	rule("freeze must be a cell such as B2, without a sheet or $", "freeze",
+		func(o *SheetSet) bool {
+			if o.Freeze == nil {
+				return false
+			}
+			c, ok := formula.ParseCell(*o.Freeze)
+			return !ok || c.RowAbs || c.ColAbs
+		},
+		`{"op":"sheet.set","at":"sheet:Budget","freeze":"Budget!B2"}`),
+}
+
+// deref is *p, or "" for nil.
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

@@ -509,28 +509,54 @@ func positive(s string) int {
 // cells. The error is the tokenizer's for malformed XML before sheetData,
 // or ErrNotWorksheet.
 func Head(src string) (dimension string, ok bool, err error) {
+	h, err := ReadHead(src)
+	return h.Dimension, h.HasDimension, err
+}
+
+// HeadInfo is what ReadHead finds before sheetData: the stored
+// dimension and the first sheetView's pane, as stored (the caller
+// derives facts from them).
+type HeadInfo struct {
+	// Dimension is dimension@ref; HasDimension whether there is one.
+	Dimension    string
+	HasDimension bool
+	// View is true when the worksheet has a sheetView (the first one
+	// inside sheetViews); ViewTopLeft its topLeftCell ("" when absent).
+	View        bool
+	ViewTopLeft string
+	// Pane is true when that sheetView has a pane; XSplit, YSplit and
+	// PaneState are its attributes as stored ("" when absent).
+	Pane                      bool
+	XSplit, YSplit, PaneState string
+}
+
+// ReadHead reads only the start of worksheet src, up to sheetData: the
+// stored dimension and the first sheetView's topLeftCell and pane. The
+// error is the tokenizer's for malformed XML before sheetData, or
+// ErrNotWorksheet.
+func ReadHead(src string) (HeadInfo, error) {
 	h := &headScanner{}
-	err = tree.ScanString(src, h)
+	err := tree.ScanString(src, h)
 	switch {
 	case errors.Is(err, errHeadDone), err == nil:
 	default:
-		return "", false, err
+		return HeadInfo{}, err
 	}
 	if !h.root {
-		return "", false, ErrNotWorksheet
+		return HeadInfo{}, ErrNotWorksheet
 	}
-	return h.dim, h.ok, nil
+	return h.info, nil
 }
 
 var errHeadDone = errors.New("sheet: head read")
 
+// headScanner is ReadHead's visitor.
 type headScanner struct {
 	ns     tree.NSStack
 	frames []frame
 	skip   int
 	root   bool
-	dim    string
-	ok     bool
+	info   HeadInfo
 }
 
 // Start handles a start-tag event, seeking the worksheet root, dimension, or sheetData.
@@ -549,11 +575,21 @@ func (h *headScanner) Start(n *tree.Node) error {
 	case d == dRoot && main && local == "worksheet":
 		h.root = true
 	case d == dPart && main && local == "dimension":
-		h.dim, h.ok = n.Attr("ref")
+		h.info.Dimension, h.info.HasDimension = n.Attr("ref")
 	case d == dPart && main && local == "sheetData":
 		return errHeadDone
 	case d == dRoot:
 		return errHeadDone
+	case d == dPart && main && local == "sheetViews":
+		// Descend: the first sheetView and its pane are read.
+	case d == dRow && main && local == "sheetView" && h.frames[d-2].local == "sheetViews" && !h.info.View:
+		h.info.View = true
+		h.info.ViewTopLeft = attr(n, "topLeftCell")
+	case d == dRow+1 && main && local == "pane" && h.frames[d-2].local == "sheetView" && !h.info.Pane:
+		h.info.Pane = true
+		h.info.XSplit, h.info.YSplit, h.info.PaneState = attr(n, "xSplit"), attr(n, "ySplit"), attr(n, "state")
+		h.frames[d-1].skipped = true
+		h.skip = 1
 	default:
 		h.frames[d-1].skipped = true
 		h.skip = 1
