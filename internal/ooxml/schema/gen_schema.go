@@ -88,6 +88,9 @@ var wantedPD = []string{
 	// extension list (the SVG blip), the picture locks.
 	"a:CT_BlipFillProperties", "a:CT_Blip", "a:CT_StretchInfoProperties", "a:CT_OfficeArtExtensionList",
 	"a:CT_NonVisualPictureProperties",
+	// The presentation, whose slide list (p:sldIdLst) slide.add creates
+	// in a deck that has none.
+	"p:CT_Presentation",
 }
 
 // vocab is one generated table.

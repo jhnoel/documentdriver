@@ -39,6 +39,23 @@ var pmlTypes = map[string][]Slot{
 		{Names: []Child{{"p", "cNvPicPr", "a:CT_NonVisualPictureProperties"}}, Multi: false},
 		{Names: []Child{{"p", "nvPr", "p:CT_ApplicationNonVisualDrawingProps"}}, Multi: false},
 	},
+	"p:CT_Presentation": {
+		{Names: []Child{{"p", "sldMasterIdLst", "p:CT_SlideMasterIdList"}}, Multi: false},
+		{Names: []Child{{"p", "notesMasterIdLst", "p:CT_NotesMasterIdList"}}, Multi: false},
+		{Names: []Child{{"p", "handoutMasterIdLst", "p:CT_HandoutMasterIdList"}}, Multi: false},
+		{Names: []Child{{"p", "sldIdLst", "p:CT_SlideIdList"}}, Multi: false},
+		{Names: []Child{{"p", "sldSz", "p:CT_SlideSize"}}, Multi: false},
+		{Names: []Child{{"p", "notesSz", "a:CT_PositiveSize2D"}}, Multi: false},
+		{Names: []Child{{"p", "smartTags", "p:CT_SmartTags"}}, Multi: false},
+		{Names: []Child{{"p", "embeddedFontLst", "p:CT_EmbeddedFontList"}}, Multi: false},
+		{Names: []Child{{"p", "custShowLst", "p:CT_CustomShowList"}}, Multi: false},
+		{Names: []Child{{"p", "photoAlbum", "p:CT_PhotoAlbum"}}, Multi: false},
+		{Names: []Child{{"p", "custDataLst", "p:CT_CustomerDataList"}}, Multi: false},
+		{Names: []Child{{"p", "kinsoku", "p:CT_Kinsoku"}}, Multi: false},
+		{Names: []Child{{"p", "defaultTextStyle", "a:CT_TextListStyle"}}, Multi: false},
+		{Names: []Child{{"p", "modifyVerifier", "p:CT_ModifyVerifier"}}, Multi: false},
+		{Names: []Child{{"p", "extLst", "p:CT_ExtensionList"}}, Multi: false},
+	},
 	"p:CT_Shape": {
 		{Names: []Child{{"p", "nvSpPr", "p:CT_ShapeNonVisual"}}, Multi: false},
 		{Names: []Child{{"p", "spPr", "a:CT_ShapeProperties"}}, Multi: false},
@@ -60,11 +77,22 @@ var pmlAttrs = map[string]map[string]string{
 	"p:CT_ApplicationNonVisualDrawingProps": {"isPhoto": "xsd:boolean", "userDrawn": "xsd:boolean"},
 	"p:CT_ExtensionListModify":              {"mod": "xsd:boolean"},
 	"p:CT_GraphicalObjectFrame":             {"bwMode": "a:ST_BlackWhiteMode"},
+	"p:CT_Kinsoku":                          {"invalEndChars": "xsd:string", "invalStChars": "xsd:string", "lang": "xsd:string"},
+	"p:CT_ModifyVerifier":                   {"algIdExt": "xsd:unsignedInt", "algIdExtSource": "xsd:string", "algorithmName": "xsd:string", "cryptAlgorithmClass": "s:ST_AlgClass", "cryptAlgorithmSid": "xsd:unsignedInt", "cryptAlgorithmType": "s:ST_AlgType", "cryptProvider": "xsd:string", "cryptProviderType": "s:ST_CryptProv", "cryptProviderTypeExt": "xsd:unsignedInt", "cryptProviderTypeExtSource": "xsd:string", "hashData": "xsd:base64Binary", "hashValue": "xsd:base64Binary", "saltData": "xsd:base64Binary", "saltValue": "xsd:base64Binary", "spinCount": "xsd:unsignedInt", "spinValue": "xsd:unsignedInt"},
+	"p:CT_PhotoAlbum":                       {"bw": "xsd:boolean", "frame": "p:ST_PhotoAlbumFrameShape", "layout": "p:ST_PhotoAlbumLayout", "showCaptions": "xsd:boolean"},
+	"p:CT_Presentation":                     {"autoCompressPictures": "xsd:boolean", "bookmarkIdSeed": "p:ST_BookmarkIdSeed", "compatMode": "xsd:boolean", "conformance": "s:ST_ConformanceClass", "embedTrueTypeFonts": "xsd:boolean", "firstSlideNum": "xsd:int", "removePersonalInfoOnSave": "xsd:boolean", "rtl": "xsd:boolean", "saveSubsetFonts": "xsd:boolean", "serverZoom": "a:ST_Percentage", "showSpecialPlsOnTitleSld": "xsd:boolean", "strictFirstAndLastChars": "xsd:boolean"},
 	"p:CT_Shape":                            {"useBgFill": "xsd:boolean"},
+	"p:CT_SlideSize":                        {"cx": "p:ST_SlideSizeCoordinate", "cy": "p:ST_SlideSizeCoordinate", "type": "p:ST_SlideSizeType"},
 }
 
 // pmlSimple holds the PresentationML simple types the attribute tables use,
 // each resolved through its restriction chain: the built-in it ends in,
 // union members, enumeration, inclusive integer bounds, patterns (each
 // must match) and lengths.
-var pmlSimple = map[string]Simple{}
+var pmlSimple = map[string]Simple{
+	"p:ST_BookmarkIdSeed":       {Base: "xsd:unsignedInt", Min: 1, HasMin: true, Max: 2147483647, HasMax: true},
+	"p:ST_PhotoAlbumFrameShape": {Base: "xsd:token", Enum: []string{"frameStyle1", "frameStyle2", "frameStyle3", "frameStyle4", "frameStyle5", "frameStyle6", "frameStyle7"}},
+	"p:ST_PhotoAlbumLayout":     {Base: "xsd:token", Enum: []string{"fitToSlide", "1pic", "2pic", "4pic", "1picTitle", "2picTitle", "4picTitle"}},
+	"p:ST_SlideSizeCoordinate":  {Base: "xsd:int", Min: 914400, HasMin: true, Max: 51206400, HasMax: true},
+	"p:ST_SlideSizeType":        {Base: "xsd:token", Enum: []string{"screen4x3", "letter", "A4", "35mm", "overhead", "banner", "custom", "ledger", "A3", "B4ISO", "B5ISO", "B4JIS", "B5JIS", "hagakiCard", "screen16x9", "screen16x10"}},
+}
