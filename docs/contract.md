@@ -438,8 +438,8 @@ no op writes them.
 
 | Op | Fields |
 | --- | --- |
-| `object.add` (vsdx) | `at` (a page or group), `as`, `name`, `fill`, `line`, `html`, and one of: `master` (an address, `master2`, or the master's name as `read` shows it) with `box` or `pin` (`[x, y]`, the centre) for a 2-D master, or `from`/`to`/`from_glue`/`to_glue` for a 1-D master such as Dynamic connector; `geom` (`rect`, `ellipse`) with `box` or `pin`: a master-less shape with four connection points, 1 top, 2 right, 3 bottom, 4 left; `geom` (`polyline`, `curve`) with `points` and optionally `closed` (below, Paths): a master-less path with no connection points, placed by its points, not `box` or `pin`; `kind: "connector"` with `from`, `to`, `from_glue`, `to_glue`: a master-less straight connector, point glue only (whole-shape glue needs the Dynamic connector master); `kind: "picture"` with `image` (a file path, below) and `box` or `pin`, and optionally `crop` and `name`: a picture, with no `fill`, `line`, `html`, `shadow`, `text_block` or connector fields (`invalid_operation` at the field). `shadow` and `text_block` (below, Text blocks) are accepted with `master` and `geom`, and `text_block` also with `kind: "connector"`. No `rot`, `flip_h`, `flip_v` (set them with object.set). `pin` is input only (`read` shows `box`): with `pin` and no `box`, a `geom` shape is 72 x 72 pt, and a master instance takes the master's size: it stores only its pin and inherits the rest, which Visio accepting is **Visio unconfirmed (VE1)**. `master` by name matches `name` or `name_u` as `read` shows them; an address (`master2`) is taken as an address first, and when several masters share a name the first in stored order is used |
-| `object.set` (vsdx) | `at`, and at least one of `box`, `rot`, `flip_h`, `flip_v`, `name`, `fill` (`"none"`, `{"hex":"#RRGGBB"}` or a pattern fill, below), `line` (`"none"` or `{w, color, dash}`; `color` is `{"hex":"#RRGGBB"}` as `read` shows it, or the bare string `"#RRGGBB"`; `dash` the LinePattern number, as a number or the string `read` shows; and on a connector `begin` and `end`, below), `shadow` (`"none"` or `{color, transparency, offset}`, below), `text_block` (`{valign, margins, background}`, below), and for a connector `from`, `to`, `from_glue`, `to_glue`; for a picture `image` and `crop`. No `html` (use text.set) |
+| `object.add` (vsdx) | `at` (a page or group), `as`, `name`, `fill`, `line`, `html`, `hyperlinks` (below, Hyperlinks; also on a picture), and one of: `master` (an address, `master2`, or the master's name as `read` shows it) with `box` or `pin` (`[x, y]`, the centre) for a 2-D master, or `from`/`to`/`from_glue`/`to_glue` for a 1-D master such as Dynamic connector; `geom` (`rect`, `ellipse`) with `box` or `pin`: a master-less shape with four connection points, 1 top, 2 right, 3 bottom, 4 left; `geom` (`polyline`, `curve`) with `points` and optionally `closed` (below, Paths): a master-less path with no connection points, placed by its points, not `box` or `pin`; `kind: "connector"` with `from`, `to`, `from_glue`, `to_glue`: a master-less straight connector, point glue only (whole-shape glue needs the Dynamic connector master); `kind: "picture"` with `image` (a file path, below) and `box` or `pin`, and optionally `crop` and `name`: a picture, with no `fill`, `line`, `html`, `shadow`, `text_block` or connector fields (`invalid_operation` at the field). `shadow` and `text_block` (below, Text blocks) are accepted with `master` and `geom`, and `text_block` also with `kind: "connector"`. No `rot`, `flip_h`, `flip_v` (set them with object.set). `pin` is input only (`read` shows `box`): with `pin` and no `box`, a `geom` shape is 72 x 72 pt, and a master instance takes the master's size: it stores only its pin and inherits the rest, which Visio accepting is **Visio unconfirmed (VE1)**. `master` by name matches `name` or `name_u` as `read` shows them; an address (`master2`) is taken as an address first, and when several masters share a name the first in stored order is used |
+| `object.set` (vsdx) | `at`, and at least one of `box`, `rot`, `flip_h`, `flip_v`, `name`, `fill` (`"none"`, `{"hex":"#RRGGBB"}` or a pattern fill, below), `line` (`"none"` or `{w, color, dash}`; `color` is `{"hex":"#RRGGBB"}` as `read` shows it, or the bare string `"#RRGGBB"`; `dash` the LinePattern number, as a number or the string `read` shows; and on a connector `begin` and `end`, below), `shadow` (`"none"` or `{color, transparency, offset}`, below), `text_block` (`{valign, margins, background}`, below), and for a connector `from`, `to`, `from_glue`, `to_glue`; for a picture `image` and `crop`. `hyperlinks` (below, Hyperlinks) on any object but a guide. No `html` (use text.set) |
 | `object.move` (vsdx) | `at`, `dx`, `dy` (each defaults to 0) |
 | `object.delete` (vsdx) | `at`. Connectors glued to the deleted shape lose that glue (their Connect rows and glue formulas are removed) and keep their end where it was; they appear in `changed` |
 | `object.duplicate` (vsdx) | `at` (a shape, group, connector or picture), `as` (names the copy), `dx`, `dy` (each defaults to 0: the copy is moved by them as object.move moves it). Rules below, Duplicating objects |
@@ -913,6 +913,43 @@ no op writes them.
   §9's label; that Visio accepts the stored form is **Visio unconfirmed
   (VE18)**. Every picture write is checked against the MS-VSDX schema
   and imported and drawn by LibreOffice in the tests.
+- **Hyperlinks.** `hyperlinks` on object.set and object.add is the
+  list `read` shows in `hyperlinks` (§8): `[{name, address,
+  sub_address, description, extra_info, frame, sort_key, new_window,
+  default, invisible}, ...]`, every member optional, text members
+  strings and the last three booleans. It replaces the shape's own
+  Hyperlink section; `[]` removes it.
+  - `name` is the row name (ASCII letters, digits and `_`, not
+    starting with a digit); left out, a hyperlink is named `Row_<n>`
+    by its 1-based place in the list, as Visio names the rows it
+    adds. Two hyperlinks of one list with the same name are
+    `invalid_operation` at the second.
+  - `address` is a URL whose scheme is `http`, `https`, `mailto` or
+    `tel` (any case), or a file path: no scheme (relative, rooted, or
+    UNC `\\server\share`), or a drive letter path (`C:\`, `C:/`).
+    Any other scheme (`javascript:`, `vbscript:`, `data:`, `file:`,
+    ...) is `invalid_operation` at `hyperlinks[i].address`, before
+    the document opens, even when it is what `read` shows (leave
+    `hyperlinks` out to keep such a link). `sub_address` is a place
+    in the target, a page name or `page/shape`, as Visio stores it;
+    no member may hold a control character.
+  - Each hyperlink is stored as a full row of the nine cells in the
+    order Description, Address, SubAddress, ExtraInfo, Frame,
+    SortKey, NewWindow, Default, Invisible (booleans `0` or `1`).
+    That Visio reads the rows as vsdx writes them and follows the
+    links is **Visio unconfirmed (VE24)**; no corpus file stores a
+    Hyperlink section.
+  - The list `read` shows, sent back (same names, members and order),
+    writes nothing, whether its rows are the shape's own or its
+    master's, and on any object a page holds, containers included.
+  - Refused, `operation_failed`: a different list on a shape whose
+    master shape stores Hyperlink rows (at `hyperlinks`: replacing or
+    hiding a master's rows on an instance is pinning an inherited
+    value, §12); a shape whose own Hyperlink cells are bound to
+    formulas (the Formulas rule, at `hyperlinks`, `detail`
+    `Hyperlink.Row_1.Address F=...`); a guide, a container, list or
+    callout, a master or stencil shape (at `at`).
+  - `changed` lists the object.
 - **Background pages.** A page is a foreground page or a background
   page (`background`); a page of either kind may use one background
   page (`background_page`).
@@ -1021,8 +1058,10 @@ no op writes them.
   connector; box or pin on a 1-D master, and from, to or glue on a
   2-D master (object.add); reorder relative to itself; line on a
   picture; a text.replace match that crosses a paragraph or line
-  break or touches a field. The `refuses:` list of `help <op>` is
-  the closed list for that op.
+  break or touches a field; `hyperlinks` other than what `read` shows
+  on an instance whose master stores Hyperlink rows, or on a shape
+  whose own Hyperlink cells are bound to formulas, and on a guide.
+  The `refuses:` list of `help <op>` is the closed list for that op.
 
 `text.insert` is new (an insertion point, §6); it needs its own laws and
 a Word check before it ships. Its text is `with` (plain) or `html` (text,
@@ -1765,7 +1804,7 @@ form in `read` output and in plans (`help values`).
   `from`, `to`, `from_glue`, `to_glue`, `fill`, `line`, `html`,
   `sites` with `--detail sites`, `z`, `origins`, `omitted`, `xml` for
   kind `other` with `--detail full`); vsdx adds `name_u` (when it
-  differs), `master`, `text` (plain), `props`, `layers`, `glued`
+  differs), `master`, `text` (plain), `props`, `hyperlinks`, `layers`, `glued`
   (control-handle glue, read only) and, with `--detail full`, `cells`
   (the shape's own stored cells, `{"n","v","u","f"}`), `geom`,
   `closed` and `points` on a path vsdx writes (§3, Paths), and
@@ -1781,6 +1820,16 @@ form in `read` output and in plans (`help values`).
   `format`, `unit` (a number's length unit, value in inches),
   `hidden` and `linked` when they apply; a date that is not stored in
   date form shows no `value`, with an omission.
+- `hyperlinks` is shown on an object that stores or inherits a
+  Hyperlink row: its effective rows (the master's, then the shape's
+  own, merged by row name as shape data rows are), each
+  `{"name","address","sub_address","description","extra_info","frame","sort_key","new_window","default","invisible"}`
+  in that order, `name` always, a text member when it is not empty
+  and a boolean when it is true; `origins.hyperlinks` is `local` when
+  the shape stores one of the rows, else `master`. A boolean cell
+  whose value is not a boolean is left out, with
+  `hyperlinks[i].<Cell>` in `omitted`. The cells are also in `cells`
+  (`Hyperlink.Row_1.Address`) with `--detail full`.
 - `line` on a connector also has `begin` and `end`,
   `{"arrow","size"}` as §3, each shown only when its effective arrow
   is not `none`: the cell the shape stores, else its master's, else
@@ -1966,7 +2015,7 @@ Real files have defects the tool did not make. The rule:
   translates plans and results for parity runs; the binaries do not.
 - MCP, WASM and language bindings. Agents run the binaries.
 - **vsdx** in v1 (deferred, not refused by name unless listed in §3):
-  writing hyperlinks, comments (not read either), layers,
+  comments (not read either), layers,
   master import and editing
   masters; formula and ShapeSheet cell writes
   (there is no `cell.set`); arrow styles beyond `triangle` and

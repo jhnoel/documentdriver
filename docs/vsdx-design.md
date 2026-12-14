@@ -470,7 +470,7 @@ paragraphs, a break as `\n`, a field as its cached text.
 
 Read, not editable (kind `picture` or `other`, or shown and marked):
 Foreign shapes (images, OLE, ink), guides, master shapes (all of a
-master), comments (not shown in v1), hyperlinks, actions, user cells and
+master), comments (not shown in v1), actions, user cells and
 geometry (`--detail full` `cells` only), data-graphic callouts, themes.
 
 Refused by P2 ops (the closed list; rewritten 2026-11-17 to match the
@@ -978,6 +978,7 @@ labelled "LibreOffice ...: Visio unconfirmed" as xlsx did.
 | VE21 | Does Visio draw `TextBkgnd` stored as `#RRGGBB` (no formula) as that colour, at `TextBkgndTrans`, over the text and its margins rather than the whole text block; and does it read Character and Paragraph rows written with `F="Inh"` cells as inherited, showing the formatting vsdx's html says? |
 | VE22 | Does Visio open a group `group.create` writes (Type Group, no geometry, `ResizeMode` 0, no `GroupProperties` section) as its own: members scale with it through their `Sheet.<id>!Width*k` cells, a double-click on a member edits that member's text, and the group selects first? |
 | VE23 | When Visio duplicates a shape (Ctrl+D, or copy and paste on the page), does it rename the copy (`Name`/`NameU` `base.<new ID>`), and does it accept a copy that keeps the original's names, as `object.duplicate` writes it? Does it keep glue between copied shapes and drop glue to shapes outside the selection, as `object.duplicate` does? |
+| VE24 | Does Visio read a Hyperlink section as vsdx writes it (a full row of Description, Address, SubAddress, ExtraInfo, Frame, SortKey, NewWindow, Default, Invisible, booleans 0 or 1, rows named Row_<n> or by the plan), list the links on the shape's menu and follow an address, a relative file path and a sub_address page? Does an instance whose master has Hyperlink rows show local rows merged by name, as vsdx reads them? |
 
 ### What cannot be verified without real Visio
 
@@ -1724,3 +1725,70 @@ alias and deletes `$alias`, which proves sequencing.
 
 Visio is not available: that Visio opens the copies without repair is
 not verified (VE23).
+
+## 22. Hyperlinks (2026-12-14, owner sign-off pending)
+
+Writing hyperlinks was deferred in v1 (contract §12); `read` showed
+them only as raw `cells` with `--detail full`, so there was no form to
+send back. This change adds both sides (contract §3 Hyperlinks, §8).
+
+**Read.** `inherit.Resolver.Hyperlinks` is the one decoding of a
+shape's effective Hyperlink rows: `Rows` merges the master shape's
+rows and the shape's own by row name (as shape data rows), and each of
+the nine cells resolves through `Cell`. The six text cells are their
+stored V (absent is `""`), the three booleans `vsd.Bool` (absent is
+false; a value that is not a boolean is false and named in `Bad`).
+`model.hyperlinksOf` puts the list on the object (a pointer field, so
+`Object` stays in the 512-byte size class: the field cost 8 bytes,
+won back by putting `Closed` and `HasText` before `ShapeID`; peak live
+heap of `TestBuildPagePeakMemory30000` 118.7 MB before and after,
+37.31 allocations per object before and after) and `origins.hyperlinks`
+(`local` when the shape stores one of the rows, else `master`). The
+read model and `object.set` share the decoding, because ops may not
+import model.
+
+**Write.** `hyperlinks` on object.set and object.add replaces the
+shape's own Hyperlink section (`edit.Workspace.SetHyperlinks`: the
+section is replaced whole, or removed for `[]`, or inserted in schema
+order). Each row is the full nine-cell row in the ShapeSheet's column
+order. Rows are named by `name` or `Row_<n>` by place, which is what
+Visio names rows it adds; a plan can therefore send read's list back
+unchanged and get the same names.
+
+- Identity first: a list equal to the effective one (names, members,
+  order, no undecodable cell) writes nothing, before any refusal, so
+  read's output sent back is a no-op on every object, a container's
+  included. The corpus pass found the order mattered: with the
+  container refusal first, six corpus pages refused the identity plan.
+- Inherited rows: an instance whose master shape stores Hyperlink
+  rows refuses any other list. Writing on it would mean overriding the
+  master's rows by name and hiding the rest with `Del` rows, which is
+  pinning or hiding an inherited value, deferred in §12; and whether
+  Visio merges such rows as vsdx reads them is unconfirmed (VE24).
+- Formulas: a local Hyperlink cell with a formula (other than `Inh`
+  or `No Formula`) refuses a different list in the formula refusal
+  form; replacing the section would drop the formula.
+- Address safety: `http`, `https`, `mailto`, `tel`, or a file path
+  (no scheme, a drive letter, UNC). The rule follows docx's
+  `internal/docx/html.SafeURL` (same schemes), which vsdx may not
+  import (archtest: `internal/docx` only from docx) and which would
+  refuse `C:\...`, a path Visio stores as an address. It is checked
+  in the decoder, before the document opens, with every other fault.
+  A dangerous address read shows cannot be sent back: leave
+  `hyperlinks` out to keep it.
+
+**Verification.** Laws: the `hyperlinks` suite in
+`apply/laws_hyperlinks_test.go` on V1 to V17 (41 targets, 28 varied
+lists read back), and `TestLawsHyperlinksStored` on V1 with a local
+row (identity, read back) and V2 with a master row (identity of the
+inherited list, varied list refused). Refusals and read-back:
+`ops/hyperlinks_test.go`, `ops/hyperlinks_internal_test.go`. Corpus:
+`TestHyperlinksCorpus` writes read's hyperlinks back on every page of
+the 65 drawings (1047 objects, none of which stores a Hyperlink
+section: no corpus file has one) with no output written, and sets a new
+link on the first object of page 1: 55 tried, 49 ok, 6 refused
+(containers), 0 failed. End to end, the binary added, read back,
+replaced, removed and rendered hyperlinks (LibreOffice opens and draws
+the output). No new op, so no new scaling row; object.set's and
+object.add's existing rows still pass. Visio is not available: that
+Visio opens the outputs and follows the links is not verified (VE24).
