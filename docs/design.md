@@ -4201,6 +4201,75 @@ and formulas (`shift.ShiftDataValidations`, `RenameElement`,
   hold an x14 or unmodeled one, 12 on sheets that are not worksheets or
   cannot be read. Not verified in Excel.
 
+### Cell comments (2026-12-14, owner sign-off pending)
+
+`read --kind comments` and `comment.add`, `comment.set`,
+`comment.delete` (Excel's notes; threaded comments read-only). The
+storage follows Excel-authored corpus files: apache-poi 45544.xlsx
+(comments with a bold author run, VML id blocks 13 and 16 across two
+sheets), apache-poi 64759.xlsx (a threaded comment with its `tc={id}`
+placeholder note and a persons part), closedxml CommentAndButton.xlsx
+(a note and a form button in one VML drawing).
+
+- **Readers.** `sheet.ReadComments` (authors, commentList, each
+  comment's span and plain text), `sheet.ReadThreaded`,
+  `sheet.ReadPersons` and `sheet.ReadVML` (prefixes of the VML, Office
+  and Excel namespaces, `o:idmap` blocks, each top-level shape's span,
+  type, and for a note its `x:Row`/`x:Column`) are `tree.Scan`
+  visitors over small parts. A VML drawing that does not scan (Excel's
+  unclosed `<br>`: apache-poi BrNotClosed.xlsx) is not edited:
+  `comment.add` and `comment.delete` are `unreadable_target`;
+  `sheet.rename`'s token scan of VML is unchanged.
+- **Kernels** (`ops/commentkernel.go`) are byte edits by span
+  (`xmlscan.Apply`): a comment goes into the list in row-major order, a
+  new author is appended (an author already listed is reused), a
+  deleted comment's author goes only when it is the last of the list
+  and no other comment names it (no `authorId` shifts). `comment.set`
+  replaces the first `text` child only, keeping `commentPr`.
+- **Note shape.** Excel's: the `_x0000_t202` shape type (added once per
+  drawing), a hidden shape with `x:Anchor` two columns right and four
+  rows down from one column right and a row up of the cell (the corpus
+  anchors on A1 are `1, 15, 0, 2, 3, 15, 4, 5`), moved left or up at
+  the grid's edge; Excel 2007's size (96pt by 55.5pt). The shape's
+  margins are left out (Excel recomputes them from the anchor: not
+  verified, no Excel run). Shape ids: the drawing's next id inside
+  its `o:idmap` blocks (refused past them); a new drawing takes the
+  block after the largest any VML drawing of the package claims
+  (`VMLIDBlocks`, a token scan that tolerates `<br>`). A drawing with
+  no blocks (LibreOffice, ClosedXML write none) takes at least the
+  first id of that free block. Namespaces a drawing does not declare
+  on its root are declared on the new elements (ClosedXML declares
+  them per shape).
+- **Parts.** A new comments part is `xl/commentsN.xml`, a new drawing
+  `xl/drawings/vmlDrawingN.vml` (first free N), each with a sheet
+  relationship (`edit.Sheet.AddCommentsPart`, `AddVMLPart`) and a
+  content-type Override (Excel writes a `Default` for `vml`; an
+  Override is equivalent and touches no other part). The sheet's
+  `legacyDrawing` is placed by `Sheet.SetElement` (CT_Worksheet order).
+  Deleting the last comment removes the part and its relationship
+  (`Sheet.DropRelPart`); deleting the last shape of a drawing removes
+  the drawing and `legacyDrawing`, and the note type with the last
+  note shape, so an add and a delete in one plan write nothing. An
+  emptied relationships part stays (the package keeps it cached).
+- **Shifts.** Row and column inserts and deletes refuse comments and
+  VML anchors at or after the point (`shift/guard.go`, existing); they
+  are not moved.
+- **Verified.** `TestCommentsWrite` (8 plans through the real gate with
+  read-back, untouched parts, units, determinism, atomicity),
+  `TestCommentsDeleteLast`, `TestCommentsIdentity`,
+  `TestCommentsRefused` (14 refusals), `TestLawsComments` (the
+  `laws.Suite`, with undo pairs), `TestScalingComments` (the three ops
+  and read), kernel tests, the reader fuzzers `FuzzReadComments` and
+  `FuzzReadVML`, and LibreOffice's conversion of a written workbook,
+  which keeps every text written and drops the deleted one. Corpus
+  (1,488 workbooks, 43 without a readable summary): 327 comments read
+  (5 threaded); 65 workbooks send back their 322 legacy comments as
+  one no-op plan each; the laws suite runs on each (116 inverses read
+  back, 116 undo pairs). A comment added to the first free cell of
+  column A of the first sheet: 1,408 ok, 24 refused on Strict
+  workbooks, 12 on sheets that are not worksheets or cannot be read,
+  1 on BrNotClosed.xlsx's `<br>`. Not verified in Excel.
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by

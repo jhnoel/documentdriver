@@ -436,6 +436,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` |
 | `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
 | `name` | `name.add`, `name.set`, `name.delete` |
+| `comment` | `comment.add`, `comment.set`, `comment.delete` |
 
 | Op | Fields |
 | --- | --- |
@@ -460,6 +461,9 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `name.add` | `name`, `refers_to` (`=` and a formula), `scope` (`workbook`, default, or `sheet:Budget`) |
 | `name.set` | `at` (a name), `refers_to` |
 | `name.delete` | `at` (a name) |
+| `comment.add` | `at` (a cell), `text`, `author` (not empty) |
+| `comment.set` | `at` (a cell), `text` |
+| `comment.delete` | `at` (a cell) |
 
 `sheet.set` takes back what `read` shows: writing a sheet's `state` or
 `freeze` as the summary lists it (a sheet with no `freeze` is `A1`) is
@@ -540,6 +544,34 @@ not model (such as an `x12ac:list`) is left out of `read` with a note;
 is `operation_failed`. Row and column inserts and deletes move
 validation ranges and formulas (a validation whose cells are all
 deleted goes); `sheet.rename` and `sheet.delete` rewrite their formulas.
+
+Cell comments (contract change, owner sign-off pending): the
+comments are Excel's notes (legacy comments). A cell has at most one:
+`comment.add` where one exists is `operation_failed` at `at` (`detail`
+`comment Budget!A1`; use `comment.set`), and `comment.set` or
+`comment.delete` where none is `not_found` at `at`. `text` is plain
+text (a line break is `\n`), at most 32,767 UTF-16 units
+(`invalid_operation` at `text`); `comment.set` replaces the text and
+its formatting, keeps the author, and writing the text `read --kind
+comments` shows is a no-op. `author` is the note's author as Excel
+shows it; an author the comments part already lists is reused.
+A note is stored as Excel stores one: the sheet's comments part
+(`xl/commentsN.xml`, created on the first note) and a shape in the
+sheet's legacy VML drawing (`xl/drawings/vmlDrawingN.vml`, created
+when the sheet has none), hidden, placed beside its cell; the other
+shapes of a drawing (form controls) are kept. `comment.delete` removes
+the comment and its note shape, the comments part with its
+relationship when it was the last, and the drawing and the sheet's
+`legacyDrawing` when nothing else is left in it. A threaded comment
+(Excel 365's comments, `threaded` in `read`) is read-only: any comment
+op on its cell is `operation_failed` at `at` (`detail` `threaded
+comment Budget!B2`). A VML drawing that is not well-formed XML (Excel
+writes some with an unclosed `<br>`) is `unreadable_target` at `at`
+for `comment.add` and `comment.delete`; `comment.set` does not touch
+the drawing. On a Strict workbook, an add that needs a new comments
+part or drawing is `operation_failed` at `at`. Row and column inserts
+and deletes do not move comments: they refuse with comments at or
+after the point (Structural lists, below).
 
 `sheet.reorder` moves a tab; sheet-scoped names and the active sheet
 stay with their sheets, and a move that leaves the order as it was is
@@ -2069,6 +2101,18 @@ form in `read` output and in plans (`help values`).
   `errorStyle` is not a schema value, or that holds markup the tool
   does not model, and every extension-list (x14) validation, is left
   out with a note (contract change, owner sign-off pending).
+- **xlsx** `read --kind comments` (alone or with `--sheet`; `--range`,
+  `--view`, `--group`, `--limit` and `--detail` are `usage`) lists
+  every sheet's comments in sheet order, each sheet's in the order it
+  stores them: `{"comments":[{"at":"Budget!A1","author":"Ada","text":"Check the total"},
+  {"at":"Budget!B2","author":"Dee","text":"Thread start","threaded":true,"replies":[{"author":"Dee","text":"A reply"}]}],"notes":[]}`.
+  `text` is the comment's plain text (its runs joined, `_xHHHH_`
+  decoded); `author` is the name the comments part lists, left out
+  when absent. A cell with a threaded comment shows the thread (its
+  first comment, its author from the persons part, its replies in
+  order), not the placeholder note Excel stores with it. A comments
+  part or threaded part that cannot be read is left out with a note
+  (contract change, owner sign-off pending).
 - **xlsx** `read` returns at most `--limit` cells (default 10,000; `0`
   is no limit), cut at a row boundary. A cut read has
   `"truncated":{"next":"Budget!A501:D1000"}`, the range to read next,
