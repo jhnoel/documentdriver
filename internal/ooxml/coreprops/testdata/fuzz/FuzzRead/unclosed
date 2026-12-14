@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\"><title xmlns=\"http://purl.org/dc/elements/1.1/\">t</title>")

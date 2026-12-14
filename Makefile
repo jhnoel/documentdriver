@@ -131,6 +131,7 @@ FUZZ_TARGETS = \
 	./internal/xlsx/integrity:FuzzCheck \
 	./internal/xlsx/integrity:FuzzCheckParts \
 	./internal/ooxml/splice:FuzzPatch \
+	./internal/ooxml/coreprops:FuzzRead \
 	./internal/xlsx/formula:FuzzLex \
 	./internal/xlsx/formula:FuzzShift \
 	./internal/xlsx/formula:FuzzDropSheet ./internal/xlsx/cellfmt:FuzzOf \
