@@ -27,6 +27,9 @@ the file's hash, and has notes: the parts that could not be read. Read
 never writes.
 
 selections.paragraphs lists [at, selectable_text] pairs in document order.
+sections carries page layout. A story with explicit=false is inherited.
+same_as_row points to an earlier row layout in this table (1-based).
+Each row retains its own text and addresses in markup.
 A cell's properties are inline or a zero-based index into cell_properties.
 HTML retains direct formatting and names paragraph and character styles
 with data-style. --kind styles lists their resolved CSS.`,

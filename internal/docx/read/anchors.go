@@ -24,21 +24,25 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 	ids := st.ParaIDs()
 	out := map[string][]Object{}
 	var active []commentSpan // open ranges: id and start, in opening order
-	for _, p := range st.XML.Paragraphs() {
+	body := st.XML.Body()
+	if body == nil {
+		return out
+	}
+	paragraph := func(node *tree.Node) {
 		for i := range active {
 			active[i].start = 0
 		}
 		off := 0
 		var spans []commentSpan
-		walkAnchors(p.Node, &off, &active, &spans)
+		walkAnchors(node, &off, &active, &spans, nil)
 		for _, a := range active {
 			spans = append(spans, commentSpan{a.id, a.start, off})
 		}
-		id, ok := ids.IDs[p.Node]
-		if !ok {
-			continue
+		id, ok := ids.IDs[node]
+		if !ok || len(spans) == 0 {
+			return
 		}
-		segs := model.BuildSegments(p.Node)
+		segs := model.BuildSegments(node)
 		current := currentText(segs)
 		all := model.AllText(segs)
 		toCurrent := func(b int) int {
@@ -64,6 +68,7 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 			out[sp.id] = append(out[sp.id], r)
 		}
 	}
+	walkAnchors(body, nil, &active, nil, paragraph)
 	return out
 }
 
@@ -86,43 +91,54 @@ func occurrenceAt(s, sel string, start int) any {
 }
 
 // walkAnchors records comment ranges and counts all-view text offsets
-// below n, skipping nested paragraphs and paragraph properties. It
-// recurses only over a tree the tokenizer built.
-func walkAnchors(n *tree.Node, off *int, active, spans *[]commentSpan) {
+// below n. Between paragraphs it updates open ranges and dispatches whole
+// paragraphs to paragraph. Within one paragraph it skips nested stories.
+// Recursion is bounded by the tokenizer's depth limit.
+func walkAnchors(n *tree.Node, off *int, active, spans *[]commentSpan, paragraph func(*tree.Node)) {
 	for c := range n.ChildrenSeq() {
 		switch {
-		case model.IsW(c, "p"), model.IsW(c, "pPr"):
+		case model.IsW(c, "p"):
+			if paragraph != nil {
+				paragraph(c)
+			}
+		case model.IsW(c, "pPr"):
 		case model.IsW(c, "commentRangeStart"):
+			start := 0
+			if off != nil {
+				start = *off
+			}
 			if id, ok := model.Attr(c, "id"); ok {
 				found := false
 				for i := range *active {
 					if (*active)[i].id == id {
-						(*active)[i].start, found = *off, true
+						(*active)[i].start, found = start, true
 					}
 				}
 				if !found {
-					*active = append(*active, commentSpan{id: id, start: *off})
+					*active = append(*active, commentSpan{id: id, start: start})
 				}
 			}
 		case model.IsW(c, "commentRangeEnd"):
 			if id, ok := model.Attr(c, "id"); ok {
 				for i, a := range *active {
 					if a.id == id {
-						*spans = append(*spans, commentSpan{id, a.start, *off})
+						if spans != nil {
+							*spans = append(*spans, commentSpan{id, a.start, *off})
+						}
 						*active = append((*active)[:i], (*active)[i+1:]...)
 						break
 					}
 				}
 			}
-		case isLeafText(c):
+		case off != nil && isLeafText(c):
 			text, _, _ := model.LeafText(c)
 			*off += utf8.RuneCountInString(text)
 		case model.IsLocal(c, "AlternateContent"):
 			if b := model.AlternateContentBranch(c); b != nil {
-				walkAnchors(b, off, active, spans)
+				walkAnchors(b, off, active, spans, paragraph)
 			}
 		default:
-			walkAnchors(c, off, active, spans)
+			walkAnchors(c, off, active, spans, paragraph)
 		}
 	}
 }

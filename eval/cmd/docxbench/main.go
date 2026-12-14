@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
-	"github.com/jhnoel/documentdriver/internal/docx/create"
 )
 
 // usage is measured by the agent runner over its entire session.
@@ -132,7 +131,7 @@ func run() error {
 	}
 	failed := 0
 	for i, t := range tasks() {
-		input, err := create.Build(t.before)
+		input, err := t.fixture(t.before)
 		if err != nil {
 			return err
 		}

@@ -81,7 +81,7 @@ func sectionInventory(st *model.Document, original bool) []any {
 		stories := []any{}
 		if i < len(chrome) {
 			for _, s := range chrome[i].Slots {
-				stories = append(stories, Object{"scope": s.Scope, "kind": s.Kind, "part": s.Part, "explicit": s.Explicit, "inherited": !s.Explicit})
+				stories = append(stories, Object{"scope": s.Scope, "kind": s.Kind, "part": s.Part, "explicit": s.Explicit})
 			}
 		}
 		var breakType any
@@ -105,7 +105,7 @@ func sectionInventory(st *model.Document, original bool) []any {
 		stories := []any{}
 		if len(chrome) > 0 {
 			for _, s := range chrome[len(chrome)-1].Slots {
-				stories = append(stories, Object{"scope": s.Scope, "kind": s.Kind, "part": s.Part, "explicit": false, "inherited": true})
+				stories = append(stories, Object{"scope": s.Scope, "kind": s.Kind, "part": s.Part, "explicit": false})
 			}
 		}
 		values = append(values, Object{

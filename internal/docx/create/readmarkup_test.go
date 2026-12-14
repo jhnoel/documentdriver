@@ -29,7 +29,7 @@ func TestCreateAcceptsReadMarkup(t *testing.T) {
 </section>`
 	m := markupOf(t, created(t, in))
 	for _, want := range []string{
-		`<section data-section="1" data-first-page="true" data-page-width-twips="12240" data-page-height-twips="15840" data-column-spacing-twips="720">`,
+		`<section data-section="1" data-first-page="true">`,
 		`<header data-kind="first">`, `data-field="PAGE"`, `data-field="NUMPAGES"`,
 		`data-style="Heading2"`, `x^{2}`, `<section data-section="2"`, `two</p>`,
 	} {

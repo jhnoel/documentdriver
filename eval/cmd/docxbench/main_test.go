@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
 	"testing"
 
-	"github.com/jhnoel/documentdriver/internal/docx/create"
+	"github.com/jhnoel/documentdriver/internal/docx/read"
 )
 
 // TestGrade checks the grader against missing edits, correct final content,
@@ -13,7 +18,7 @@ func TestGrade(t *testing.T) {
 		t.Run(task.name, func(t *testing.T) {
 			check := func(input string) grade {
 				t.Helper()
-				data, err := create.Build(input)
+				data, err := task.fixture(input)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -58,5 +63,41 @@ func TestUsage(t *testing.T) {
 		if err := r.recordUsage([]byte(raw)); err == nil {
 			t.Errorf("accepted %s", raw)
 		}
+	}
+}
+
+// TestReadBudget bounds default CLI output on a deterministic repeated table.
+// A local token counter enables the exact o200k_base gate without shipping a
+// tokenizer dependency. The byte bound always runs, including in make check.
+func TestReadBudget(t *testing.T) {
+	task := task{before: "<table>" + strings.Repeat("<tr><td>A</td><td>B</td><td>C</td></tr>", 32) + "</table>"}
+	b, err := task.fixture(task.before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := read.Read(b, "document", "", read.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := read.EncodeResult(r, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d bytes", len(raw))
+	if len(raw) > 9500 {
+		t.Errorf("table output grew to %d bytes", len(raw))
+	}
+	if counter := os.Getenv("DOCX_TOKEN_COUNTER"); counter != "" {
+		cmd := exec.Command(counter) //nolint:gosec // G204: developer-supplied tokenizer, no document-controlled arguments
+		cmd.Stdin = strings.NewReader(raw)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := strconv.Atoi(string(bytes.TrimSpace(out)))
+		if err != nil || n <= 0 || n > 4350 {
+			t.Fatalf("token count %q: %v", out, err)
+		}
+		t.Logf("%d tokens", n)
 	}
 }

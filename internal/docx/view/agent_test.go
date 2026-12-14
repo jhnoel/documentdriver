@@ -51,3 +51,13 @@ func TestAgentRender(t *testing.T) {
 		}
 	}
 }
+
+// TestOracleSectionMarkup checks layout removal without altering text,
+// the first-page flag or attributes of nested elements.
+func TestOracleSectionMarkup(t *testing.T) {
+	const tail = `><p id="00000001">data-page-width-twips</p></section>`
+	const start = `<section data-section="1" data-first-page="true"`
+	if h := OracleSectionMarkup(start + ` data-page-width-twips="800" data-columns="2"` + tail); h != start+tail {
+		t.Fatal(h)
+	}
+}

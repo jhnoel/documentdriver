@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/build"
 	"github.com/jhnoel/documentdriver/internal/docx/create"
@@ -12,6 +13,8 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/ops"
 	"github.com/jhnoel/documentdriver/internal/docx/read"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
+	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
 // task uses independently authored before and desired final HTML.
@@ -29,6 +32,9 @@ func tasks() []task {
 		{"table", "Change 15 to 17 only under Q2. Preserve the merged heading.",
 			`<table><tr><td colspan="2">Sales</td></tr><tr><td>Q1</td><td>Q2</td></tr><tr><td>15</td><td>15</td></tr></table>`,
 			`<table><tr><td colspan="2">Sales</td></tr><tr><td>Q1</td><td>Q2</td></tr><tr><td>15</td><td>17</td></tr></table>`},
+		{"override", "Change May to June, keeping explicit italic on the word even though Quote is italic.", `<p class="Quote"><i>May</i></p>`, `<p class="Quote"><i>June</i></p>`},
+		{"sections", "Replace draft with final in the second section only.", `<p>draft</p><section/><p>draft</p>`, `<p>draft</p><section/><p>final</p>`},
+		{"overlap", "Replace pending with ready in the paragraph immediately after both overlapping comments end.", `<p>Alpha</p><p>Beta</p><p>pending</p><p>pending</p>`, `<p>Alpha</p><p>Beta</p><p>ready</p><p>pending</p>`},
 		{"review", "As Ann, track replacing draft with final and add one comment 'Check' on the first paragraph's budget.",
 			"<p>draft budget</p><p>budget</p>", "<p>final budget</p><p>budget</p>"},
 	}
@@ -60,6 +66,12 @@ func (t task) reference(input []byte, bulk bool) (string, error) {
 		}
 	case "table":
 		specs = append(specs, &ops.ReplaceText{At: addr(4), Select: "15", With: "17"})
+	case "override":
+		specs = append(specs, &ops.ReplaceText{At: addr(0), Select: "May", With: "June"})
+	case "sections":
+		specs = append(specs, &ops.ReplaceText{At: addr(1), Select: "draft", With: "final"})
+	case "overlap":
+		specs = append(specs, &ops.ReplaceText{At: addr(2), Select: "pending", With: "ready"})
 	case "review":
 		mode = ops.ModeTrack
 		specs = append(specs, &ops.ReplaceText{At: addr(0), Select: "draft", With: "final"}, &ops.CommentAdd{At: addr(0), Select: new("budget"), Text: "Check"})
@@ -131,7 +143,7 @@ func (t task) check(output []byte) (grade, error) {
 		// that adds any while changing the style has changed the result.
 		if bag := model.ChildW(p.Node, "pPr"); bag != nil {
 			for n := range bag.ChildrenSeq() {
-				if model.IsElement(n) && !model.IsW(n, "pStyle") {
+				if model.IsElement(n) && !model.IsW(n, "pStyle") && !(t.name == "sections" && model.IsW(n, "sectPr")) {
 					g.Formatting = true
 				}
 			}
@@ -163,6 +175,31 @@ func (t task) check(output []byte) (grade, error) {
 		return g, fmt.Errorf("read result: %w", err)
 	}
 	comments, _ := r.Value["comments"].([]any)
+	if t.name == "sections" {
+		if len(view.SectPrNodes(got.XML)) != 2 || !strings.Contains(string(got.XML.Root().Bytes()), "<w:sdtContent>") {
+			g.WrongTarget = true
+		}
+	}
+	if t.name == "overlap" {
+		if len(comments) != 2 {
+			g.Review = true
+			return g, nil
+		}
+		for i, item := range comments {
+			thread := item.(read.Object)
+			ranges := thread["anchor"].(read.Object)["ranges"].([]any)
+			if len(ranges) != 2-i || thread["root"].(read.Object)["text"] != []string{"A", "B"}[i] {
+				g.Review = true
+				continue
+			}
+			for j, r := range ranges {
+				if r.(read.Object)["at"] != got.ParaIDs().IDs[a[i+j].Node].ID {
+					g.Review = true
+				}
+			}
+		}
+		return g, nil
+	}
 	if t.name != "review" {
 		g.Review = g.Review || len(comments) != 0
 		return g, nil
@@ -184,4 +221,53 @@ func (t task) check(output []byte) (grade, error) {
 		g.Review = true
 	}
 	return g, nil
+}
+
+// fixture adds authored Word structures outside the HTML creation grammar.
+// Only the two fixed synthetic inputs below use these template substitutions.
+func (t task) fixture(input string) ([]byte, error) {
+	data, err := create.Build(input)
+	if err != nil || (t.name != "overlap" && t.name != "sections") {
+		return data, err
+	}
+	doc, err := model.OpenDocument(data)
+	if err != nil {
+		return nil, err
+	}
+	ps := doc.XML.Paragraphs()
+	var members []opc.ZipMember
+	for _, part := range doc.Pkg.Parts() {
+		b, ok := doc.Pkg.Get(part.Name)
+		if !ok {
+			return nil, fmt.Errorf("missing fixture part %s", part.Name)
+		}
+		s := string(b)
+		if t.name == "sections" && part.Name == model.DocumentPart {
+			p := string(ps[0].Node.Bytes())
+			s = strings.Replace(s, p, `<w:sdt><w:sdtPr/><w:sdtContent>`+p+`</w:sdtContent></w:sdt>`, 1)
+		}
+		if t.name == "overlap" {
+			switch part.Name {
+			case model.DocumentPart:
+				for i := range 2 {
+					p := string(ps[i].Node.Bytes())
+					q := strings.Replace(p, "<w:r>", fmt.Sprintf(`<w:commentRangeStart w:id="%d"/><w:r>`, i), 1)
+					if i == 1 {
+						q += `<w:commentRangeEnd w:id="0"/><w:commentRangeEnd w:id="1"/>`
+					}
+					s = strings.Replace(s, p, q, 1)
+				}
+				s = strings.Replace(s, `<w:t>Beta</w:t></w:r>`, `<w:t>Beta</w:t></w:r><w:r><w:commentReference w:id="0"/></w:r><w:r><w:commentReference w:id="1"/></w:r>`, 1)
+			case "[Content_Types].xml":
+				s = strings.Replace(s, "</Types>", `<Override PartName="/word/comments.xml" ContentType="`+ctypes.CTWordprocessingmlComments+`"/></Types>`, 1)
+			case "word/_rels/document.xml.rels":
+				s = strings.Replace(s, "</Relationships>", `<Relationship Id="rComments" Type="`+ctypes.RelComments+`" Target="comments.xml"/></Relationships>`, 1)
+			}
+		}
+		members = append(members, opc.ZipMember{Name: part.Name, Body: s})
+	}
+	if t.name == "overlap" {
+		members = append(members, opc.ZipMember{Name: "word/comments.xml", Body: `<w:comments xmlns:w="` + model.NSW + `"><w:comment w:id="0" w:author="Ann"><w:p><w:r><w:t>A</w:t></w:r></w:p></w:comment><w:comment w:id="1" w:author="Ben"><w:p><w:r><w:t>B</w:t></w:r></w:p></w:comment></w:comments>`})
+	}
+	return opc.BuildZip(members...)
 }

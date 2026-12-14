@@ -2287,7 +2287,15 @@ form in `read` output and in plans (`help values`).
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
   gives `{"base","matches":[…]}`. For each match use `selectable_text`
   when present and `text` otherwise (§6).
-  Document reads (projection version 5) preserve HTML and represent
+  Document reads (projection version 6) keep section layout in `sections`.
+  HTML keeps the section index and first-page flag. A header or footer
+  with `explicit:false` is inherited. Section numbering includes breaks
+  in content controls. Comment ranges stop at their end markers even
+  between paragraphs or inside table cells.
+  A repeated row layout may be `{"same_as_row":2}`, pointing to an earlier
+  full row in that table (one-based). Only inventory properties and cell
+  geometry repeat. Text and addresses remain in the HTML for each row.
+  Document reads represent
   `selections.paragraphs` in order as pairs
   `[at, selectable_text]`. Repeated cell `properties` objects may be
   integer indexes into the result's zero-based `cell_properties` array.

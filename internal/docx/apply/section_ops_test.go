@@ -10,6 +10,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/ops"
 	"github.com/jhnoel/documentdriver/internal/docx/read"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/laws"
@@ -307,5 +308,22 @@ func TestCommentThreadOps(t *testing.T) {
 	}
 	if c := string(parts["word/comments.xml"]); strings.Contains(c, "<w:comment ") {
 		t.Errorf("records left: %s", c)
+	}
+}
+
+// TestWrappedSectionTarget checks that numeric and stable addresses agree
+// when the section-ending paragraph belongs to a content control.
+func TestWrappedSectionTarget(t *testing.T) {
+	path := writeDocx(t, `<w:sdt><w:sdtPr/><w:sdtContent><w:p w14:paraId="0000000A"><w:pPr><w:sectPr/></w:pPr></w:p></w:sdtContent></w:sdt><w:p w14:paraId="0000000B"/>`)
+	for _, at := range []ops.SectionAddress{"section:1", "section:0000000A"} {
+		c := commit(t, path, planOf(t, path, "direct", &ops.SetPageMargins{At: &at, Top: new(ops.Points(720))}))
+		if c.Outcome != Committed || at == "section:0000000A" && len(c.Parts) != 0 {
+			t.Fatalf("%s: %v %+v", at, c.Parts, c.Diagnostic)
+		}
+	}
+	xml := mainXML(t, path)
+	first, last, ok := strings.Cut(xml, "</w:sdt>")
+	if !ok || !strings.Contains(first, `w:top="720"`) || strings.Contains(last, "w:pgMar") {
+		t.Fatal(xml)
 	}
 }

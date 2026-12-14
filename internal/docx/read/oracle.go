@@ -74,7 +74,14 @@ func FromOracle(kind string, stdout []byte) (Object, error) {
 		}
 	}
 	list("equations", func(e Object) { equationID(e, e["at"], "equation") })
-	list("sections", func(s Object) { rename(s, "handle", "id") })
+	list("sections", func(s Object) {
+		rename(s, "handle", "id")
+		stories, _ := s["stories"].([]any)
+		for _, item := range stories {
+			story, _ := item.(Object)
+			delete(story, "inherited")
+		}
+	})
 	list("tables", func(t Object) {
 		rename(t, "at", "id")
 		// Each cell's grid column, which the contract's read shows and
@@ -105,6 +112,9 @@ func FromOracle(kind string, stdout []byte) (Object, error) {
 		}
 	})
 	if kind == "document" {
+		if h, ok := res["markup"].(string); ok {
+			res["markup"] = view.OracleSectionMarkup(h)
+		}
 		if _, ok := res["projection_version"]; ok {
 			res["projection_version"] = int64(projectionVersion)
 		}

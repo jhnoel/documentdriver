@@ -14,9 +14,9 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// projectionVersion identifies the document shape with ordered selection
-// pairs and a document-wide dictionary of repeated cell properties.
-const projectionVersion = 5
+// projectionVersion identifies the document shape with section layout in
+// the inventory and table-local references for repeated row layouts.
+const projectionVersion = 6
 
 // readDocument is the document read kind (api.rs typed_read "document"):
 // the agent markup of the view, with the style catalog, tables, sections,
@@ -27,7 +27,7 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 	if err != nil {
 		return nil, cli.Wrap(cli.CodeUsage, "--view", err)
 	}
-	rendered, err := view.RenderAgent(st, v, view.Options{Equation: opt.Equation})
+	rendered, err := view.RenderAgent(st, v, view.Options{Equation: opt.Equation, SectionInventory: true})
 	if err != nil {
 		return nil, mathErr(err)
 	}

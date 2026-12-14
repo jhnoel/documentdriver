@@ -1,6 +1,6 @@
 package read
 
-// shareCellProperties interns substantial, repeated property bags in first
+// shareCellProperties interns repeated cell properties and row layouts in first
 // occurrence order. Encode sorts keys and preserves empty objects and strings.
 func shareCellProperties(value Object) error {
 	type entry struct {
@@ -47,6 +47,27 @@ func shareCellProperties(value Object) error {
 			cell["properties"] = int64(len(pool))
 		}
 		pool = append(pool, e.props)
+	}
+	// Compare complete rows after interning cells. References always point
+	// directly at the first full row and never cross a table boundary.
+	for _, item := range tables {
+		table, _ := item.(Object)
+		rows, _ := table["rows"].([]any)
+		first := map[string]int{}
+		for i, row := range rows {
+			key, err := Encode(row, false)
+			if err != nil {
+				return err
+			}
+			if len(key) <= 32 {
+				continue
+			}
+			if n := first[key]; n != 0 {
+				rows[i] = Object{"same_as_row": n}
+			} else {
+				first[key] = i + 1
+			}
+		}
 	}
 	if len(pool) > 0 {
 		value["cell_properties"] = pool

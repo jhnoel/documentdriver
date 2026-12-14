@@ -2,7 +2,10 @@ package read
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/docx/model"
 )
 
 // TestSelectionPairs checks addresses, order, whitespace and the final
@@ -37,5 +40,61 @@ func TestShareCellProperties(t *testing.T) {
 	}
 	if len(value["cell_properties"].([]any)) != 1 || cells[5].(Object)["properties"] != int64(0) || cells[6].(Object)["properties"] == int64(0) {
 		t.Fatal(value)
+	}
+}
+
+// TestBoundaryAnchors checks independent ranges beginning or ending outside
+// paragraphs at both body and table-cell boundaries.
+func TestBoundaryAnchors(t *testing.T) {
+	b := docOnly(t, `<w:commentRangeStart w:id="1"/><w:p><w:r><w:t>A</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:commentRangeStart w:id="2"/><w:r><w:t>B</w:t></w:r></w:p><w:commentRangeEnd w:id="1"/></w:tc></w:tr></w:tbl><w:p><w:r><w:t>C</w:t></w:r></w:p><w:commentRangeEnd w:id="2"/><w:p><w:r><w:t>D</w:t></w:r></w:p>`)
+	d, err := model.OpenDocument(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := documentCommentAnchors(d)
+	for id, want := range map[string]string{"1": "AB", "2": "BC"} {
+		var text string
+		for _, r := range got[id] {
+			text += r["select"].(string)
+		}
+		if text != want || len(got[id]) != 2 {
+			t.Fatalf("%s: %v", id, got)
+		}
+	}
+}
+
+// TestSectionInventory checks a wrapped break and the empty final section.
+func TestSectionInventory(t *testing.T) {
+	b := docOnly(t, `<w:sdt><w:sdtContent><w:p w14:paraId="0000000A"><w:pPr><w:sectPr><w:pgSz w:w="12345"/><w:titlePg/></w:sectPr></w:pPr></w:p></w:sdtContent></w:sdt><w:sectPr/>`)
+	r, err := Read(b, "document", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := r.Value["markup"].(string)
+	sections := r.Value["sections"].([]any)
+	if len(sections) != 2 || strings.Count(h, "<section ") != 2 || !strings.Contains(h, "data-first-page") || strings.Contains(h, "data-page-width") || sections[0].(Object)["page_size"].(Object)["w"] != "12345" || sections[0].(Object)["id"] != "section:0000000A" {
+		t.Fatal(r.Value)
+	}
+}
+
+// TestRowLayoutReferences checks that identical rows point to the first
+// occurrence in their own table and that a different span stays explicit.
+func TestRowLayoutReferences(t *testing.T) {
+	row := func(span int) Object { return Object{"cells": []any{Object{"grid_column": 1, "grid_span": span}}} }
+	tables := []any{Object{"rows": []any{row(2), row(3), row(2), row(2)}}, Object{"rows": []any{row(2), row(2)}}}
+	if err := shareCellProperties(Object{"tables": tables}); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range tables {
+		rows := item.(Object)["rows"].([]any)
+		for i, r := range rows {
+			if i == 0 || i == 1 && len(rows) == 4 {
+				if r.(Object)["cells"] == nil {
+					t.Fatal(rows)
+				}
+			} else if !reflect.DeepEqual(r, Object{"same_as_row": 1}) {
+				t.Fatal(rows)
+			}
+		}
 	}
 }

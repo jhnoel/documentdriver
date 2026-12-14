@@ -37,8 +37,16 @@ For each arm, divide total tokens across **all** trials by its number of
 successful completions. Compare paired token deltas for jointly successful
 trials separately. Report missing usage as incomplete data.
 
-The five tasks check occurrence selection, direct and inherited formatting,
+The eight tasks check occurrence selection, direct and inherited formatting,
 multiple paragraph styles, a merged table, and a tracked replacement with a
-comment. The grader checks text, represented formatting, table inventory
+comment. Additional cases cover overlapping comments, a section break inside a content control and a direct override matching the paragraph style. The grader checks text, represented formatting, table inventory
 and review anchors for these fixtures. It cannot establish visual identity
 or predict an error rate across other document types.
+
+## Read regression gate
+
+Run `go test ./eval/cmd/docxbench -run TestReadBudget -count=1 -v`.
+A 32-row table must fit in 9,500 bytes. For exact token checks set
+`DOCX_TOKEN_COUNTER` to an executable that reads UTF-8 from stdin and
+prints the o200k_base token count as a decimal integer. The ceiling is
+4,350 tokens. The measured baseline is 9,273 bytes and 4,283 tokens.

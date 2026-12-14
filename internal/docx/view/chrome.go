@@ -43,17 +43,7 @@ func ChromeMap(pkg *model.Package, x *model.XML) []ChromeSection {
 	var set [2][3]bool
 	scopes := [2][2]string{{"hdr", "headerReference"}, {"ftr", "footerReference"}}
 	var out []ChromeSection
-	for c := range body.ChildrenSeq() {
-		var sect *tree.Node
-		switch {
-		case model.IsW(c, "p"), model.IsW(c, "tbl"):
-			sect = model.FindSectPr(c)
-		case model.IsW(c, "sectPr"):
-			sect = c
-		}
-		if sect == nil {
-			continue
-		}
+	for _, sect := range SectPrNodes(x) {
 		s := ChromeSection{N: len(out) + 1, TitlePage: onOff(model.ChildW(sect, "titlePg"))}
 		for si, sc := range scopes {
 			for ki, kind := range slotKinds {
@@ -121,7 +111,7 @@ func SectPrNodes(x *model.XML) []*tree.Node {
 		return nil
 	}
 	var out []*tree.Node
-	for c := range body.ChildrenSeq() {
+	for _, c := range effectiveStoryChildren(body, "p", "tbl", "sectPr") {
 		switch {
 		case model.IsW(c, "p"), model.IsW(c, "tbl"):
 			if s := model.FindSectPr(c); s != nil {

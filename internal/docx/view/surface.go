@@ -86,7 +86,7 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 		if titlePage {
 			html.WriteString(` data-first-page="true"`)
 		}
-		if sect != nil {
+		if sect != nil && !r.opt.SectionInventory {
 			for _, m := range sectionMeta {
 				if c := model.ChildW(sect, m.child); c != nil {
 					if v, ok := model.Attr(c, m.attr); ok {
@@ -227,11 +227,11 @@ func partitionSections(b *tree.Node) [][]*tree.Node {
 			cur = nil
 		}
 	}
-	if len(cur) > 0 || len(sections) == 0 {
+	if model.ChildW(b, "sectPr") == nil || len(sections) == 0 {
 		sections = append(sections, cur)
 	}
-	if len(sections) > 1 && len(sections[len(sections)-1]) == 0 {
-		sections = sections[:len(sections)-1]
+	if len(cur) > 0 && model.ChildW(b, "sectPr") != nil && len(sections) > 0 {
+		sections[len(sections)-1] = append(sections[len(sections)-1], cur...)
 	}
 	return sections
 }

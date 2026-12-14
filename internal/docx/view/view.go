@@ -60,6 +60,8 @@ func (v View) model() model.View {
 
 // Options are what the view takes from outside the package.
 type Options struct {
+	// SectionInventory indicates that the caller already reports layout separately.
+	SectionInventory bool
 	// Equation converts an Office Math element (m:oMath or m:oMathPara) to
 	// LaTeX, the projection's one equation format. Rendering a document with
 	// equations without it fails with ErrNoEquation.

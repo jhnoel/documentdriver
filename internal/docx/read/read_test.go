@@ -433,7 +433,11 @@ func TestUnitsAsRead(t *testing.T) {
 		pool, _ := full["cell_properties"].([]any)
 		for _, t := range full["tables"].([]any) {
 			rows, _ := t.(Object)["rows"].([]any)
-			for _, r := range rows {
+			for i, r := range rows {
+				if n, ok := r.(Object)["same_as_row"].(int); ok {
+					rows[i] = rows[n-1]
+					continue
+				}
 				cells, _ := r.(Object)["cells"].([]any)
 				for _, c := range cells {
 					cell := c.(Object)

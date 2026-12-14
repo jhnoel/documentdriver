@@ -54,3 +54,23 @@ func FromOracleMarkup(text string) string {
 	out := strings.ReplaceAll(b.String(), "data-docx-handle=", "id=")
 	return strings.ReplaceAll(out, "data-docx-", "data-")
 }
+
+// OracleSectionMarkup removes the layout attributes supplied by the
+// document inventory. Standalone HTML still carries those attributes.
+func OracleSectionMarkup(html string) string {
+	var edits []edit
+	for _, tag := range scanTags(html) {
+		if tag.name != "section" {
+			continue
+		}
+		for _, a := range tag.attrs {
+			for _, m := range sectionMeta {
+				if a.name == "data-"+m.key {
+					edits = append(edits, edit{start: a.start, end: a.end})
+					break
+				}
+			}
+		}
+	}
+	return rewrite(html, edits)
+}
