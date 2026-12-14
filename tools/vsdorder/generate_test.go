@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
+	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
@@ -162,39 +162,35 @@ func TestGeneratedRows(t *testing.T) {
 	}
 }
 
+// unitsPerCopy is how many laws units one listed file copy stands for
+// in TestScaling: laws.Small and laws.Large (1000 and 4000 units) are 8
+// and 32 copies, the sizes the row has always named.
+const unitsPerCopy = 125
+
 // TestScaling checks generation over a copied file list is linear:
-// the same corpus file listed N and 4N times, time ratio (best of 5
-// runs each) at most 8. N and 4N are the row's named sizes.
+// the same corpus file listed N and 4N times (N = laws.Small /
+// unitsPerCopy = 8 copies). laws.Scales holds bytes and allocations to
+// at most 5.5 times in every run; laws.TimeScales holds the time ratio
+// to at most 8, a verdict only in make scaling (LAWS_TIME_VERDICT=1).
+// It skips without the schema cache or the corpus.
 func TestScaling(t *testing.T) {
 	xsdPath, paths, _ := inputsForFiles(t)
 	file := paths[0]
-	const small = 8
-	const large = 4 * small
-	build := func(n int) ([]string, []string) {
-		var ps, ids []string
-		for i := 0; i < n; i++ {
+	setup := func(n int) (func() error, error) {
+		copies := n / unitsPerCopy
+		ps := make([]string, 0, copies)
+		ids := make([]string, 0, copies)
+		for i := range copies {
 			ps = append(ps, file)
 			ids = append(ids, fmt.Sprintf("rep%d.vsdx", i))
 		}
-		return ps, ids
-	}
-	measure := func(n int) time.Duration {
-		ps, ids := build(n)
-		best := time.Hour
-		for range 5 {
-			start := time.Now()
+		return func() error {
 			if _, _, err := generate(xsdPath, ps, ids); err != nil {
-				t.Fatalf("generate at %d: %v", n, err)
+				return fmt.Errorf("generate over %d copies: %w", copies, err)
 			}
-			if d := time.Since(start); d < best {
-				best = d
-			}
-		}
-		return best
+			return nil
+		}, nil
 	}
-	t0, t1 := measure(small), measure(large)
-	t.Logf("generation over %d vs %d copies of one file: best-of-5 %s vs %s, ratio %.2f", small, large, t0, t1, float64(t1)/float64(max(t0, time.Microsecond)))
-	if t1 > 8*t0 {
-		t.Errorf("generation time ratio %.2f over 4x input, want at most 8 (over input of %d and %d file copies)", float64(t1)/float64(max(t0, time.Microsecond)), small, large)
-	}
+	laws.Scales(t, "vsdorder generate", setup)
+	laws.TimeScales(t, "vsdorder generate", setup)
 }
