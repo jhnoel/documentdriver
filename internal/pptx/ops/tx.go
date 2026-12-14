@@ -36,6 +36,9 @@ type Tx struct {
 	// addedDefaults are the content-type Default extensions this plan
 	// added for new media, lower case.
 	addedDefaults map[string]bool
+	// deletedSlides and movedSlides are the addresses of the slides
+	// slide.delete removed and slide.reorder moved, in order.
+	deletedSlides, movedSlides []string
 }
 
 // Option configures a transaction.

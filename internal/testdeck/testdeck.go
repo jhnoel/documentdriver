@@ -158,6 +158,36 @@ func Diagram(t testing.TB) string {
 	return write(t, "diagram.pptx", ms, false, "")
 }
 
+// Slides builds the minimal deck with the hand-written overlay under
+// testdata/decks/slides added for the slide operations: four slides
+// (slide1 the minimal one), sections Intro (slide1, slide2), Body
+// (slide3) and End (slide4), a custom show "Short" (slide2, slide1), a
+// notes slide, a comment, tags and two pictures on slide2 (image2.png
+// only it uses, image1.png shared with slide1), a notes master with its
+// own theme, comment authors, and on slide3 a shape whose click action
+// jumps to slide4.
+func Slides(t testing.TB) string {
+	t.Helper()
+	ms := readDeck(t, "minimal")
+	extra := readDeck(t, "slides")
+	for i := range ms {
+		for _, e := range extra {
+			if e.name == ms[i].name {
+				ms[i].data = e.data
+			}
+		}
+	}
+	for _, e := range extra {
+		if !slices.ContainsFunc(ms, func(m member) bool { return m.name == e.name }) {
+			ms = append(ms, e)
+		}
+	}
+	png := pngBytes(t)
+	ms = append(ms, member{name: "ppt/media/image1.png", data: png, method: zip.Store},
+		member{name: "ppt/media/image2.png", data: png, method: zip.Store})
+	return write(t, "slides.pptx", ms, false, "")
+}
+
 // SOffice returns a temporary copy of the deck LibreOffice produced from
 // testdata/soffice/diagram.fodp.
 func SOffice(t testing.TB) string {

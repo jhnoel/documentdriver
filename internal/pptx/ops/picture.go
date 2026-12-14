@@ -434,21 +434,30 @@ func (t *Tx) release(slide string, rids []string) error {
 		if ref, err := t.referenced(target); err != nil || ref {
 			continue
 		}
-		t.ws.DeclarePart(target)
-		t.ws.DeclarePart(opc.ContentTypesName)
-		if err := t.pkg.DeletePart(target); err != nil {
-			return err
-		}
-		for sum, p := range t.media {
-			if p == target {
-				delete(t.media, sum)
-			}
-		}
-		if err := t.dropAddedDefault(target); err != nil {
+		if err := t.dropPart(target); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// dropPart deletes a part nothing refers to any more (released media, a
+// deleted slide's parts) with its content-type Override, declaring both,
+// forgets it as indexed media, and removes a content-type Default this
+// plan added for its extension when no part with it is left
+// (dropAddedDefault). Its relationships part, if any, is the caller's.
+func (t *Tx) dropPart(name string) error {
+	t.ws.DeclarePart(name)
+	t.ws.DeclarePart(opc.ContentTypesName)
+	if err := t.pkg.DeletePart(name); err != nil {
+		return err
+	}
+	for sum, p := range t.media {
+		if p == name {
+			delete(t.media, sum)
+		}
+	}
+	return t.dropAddedDefault(name)
 }
 
 // relTargets lists the part names every internal relationship of the

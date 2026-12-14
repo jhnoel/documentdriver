@@ -731,9 +731,21 @@ func SlideList(list []model.SlideInfo, base string) ([]byte, error) {
 	}
 	out := []any{}
 	for i, s := range list {
-		out = append(out, (&obj{}).set("index", i+1).set("slide", s.Name).set("part", s.Part).set("title", s.Title).set("objects", s.Objects))
+		out = append(out, slideEntry(i+1, s))
 	}
 	root.set("slides", out)
 	root.set("notes", []any{})
 	return layout(root)
+}
+
+// slideEntry is one slide of the slide list: its 1-based index in
+// presentation order, address, part, title and object count.
+func slideEntry(index int, s model.SlideInfo) *obj {
+	return (&obj{}).set("index", index).set("slide", s.Name).set("part", s.Part).set("title", s.Title).set("objects", s.Objects)
+}
+
+// SlideEntryJSON renders one slide as the slide list shows it, at its
+// 1-based index: the form of a moved slide in an edit result's changed.
+func SlideEntryJSON(index int, s model.SlideInfo) ([]byte, error) {
+	return marshal(slideEntry(index, s))
 }

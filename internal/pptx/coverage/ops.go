@@ -88,6 +88,7 @@ var Operations = []OpRow{
 	{Op: "text.replace", Cells: map[string]OpStatus{"shape": Implemented, "connector": RefusedByDesign, "group": RefusedByDesign, "picture": RefusedByDesign, "other": OpNonGoal}},
 	{Op: "xml.set", Cells: map[string]OpStatus{"shape": NotYet, "connector": NotYet, "group": NotYet, "picture": NotYet, "other": NotYet}},
 	{Op: "slide.add", Cells: map[string]OpStatus{"slide": NotYet}, Notes: map[string]string{"slide": "M5"}},
-	{Op: "slide.delete", Cells: map[string]OpStatus{"slide": NotYet}, Notes: map[string]string{"slide": "M5"}},
+	{Op: "slide.delete", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to"}},
+	{Op: "slide.reorder", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the four-slide fixture: the slide list, and the target's section"}},
 	{Op: "slide.duplicate", Cells: map[string]OpStatus{"slide": NotYet}, Notes: map[string]string{"slide": "M5"}},
 }

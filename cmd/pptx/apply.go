@@ -40,8 +40,11 @@ if the deck has changed), units (pt, the default, or emu).
 // opsIntro is the text above the generated operation list.
 const opsIntro = `Operations of a pptx plan. Required fields first, optional in brackets.
 at is an address as pptx read shows it: slide3/s17, slide3/s17~2, or $name
-for what an earlier operation's as created. Values take the form pptx read
-shows them in; lengths are points unless the plan sets units.`
+for what an earlier operation's as created; the slide operations take a
+slide, slide3. A slide's address is its part name and never changes when
+slides are moved or deleted; only the index pptx read lists does. Values
+take the form pptx read shows them in; lengths are points unless the plan
+sets units.`
 
 // opsNotes is the text below it: what the field lists cannot say.
 const opsNotes = `

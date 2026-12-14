@@ -17,6 +17,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -125,7 +126,14 @@ func Run(path string, planText []byte, opt Options) (*Result, error) {
 func opError(i int, err error) *cli.Error {
 	e := &cli.Error{Code: cli.CodeOperationFailed, Path: cli.Index("ops", i), Message: err.Error(), Cause: err}
 	var many *text.ManyError
+	var own *cli.Error
 	switch {
+	case errors.As(err, &own):
+		// The operation classified its failure itself (the slide
+		// operations), at a path relative to the operation.
+		out := *own
+		out.Path = cli.Join(e.Path, own.Path)
+		return &out
 	case errors.As(err, &many):
 		e.Code, e.Matches, e.Path = cli.CodeAmbiguous, many.Matches, e.Path+".select"
 		e.Hint = "give occurrence (1-based) or all"
@@ -165,12 +173,25 @@ func readSlide(path, slide string) (*model.Slide, error) {
 func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, error) {
 	res := &Result{Units: p.Units, Result: plan.NewResult()}
 	res.DryRun = true
+	gone := map[string]bool{}
+	for _, s := range tx.DeletedSlides() {
+		gone[ascii.Lower(s)] = true
+	}
 	for a, addr := range tx.Aliases() {
 		slide, id, _ := strings.Cut(addr, "#")
+		if gone[ascii.Lower(slideName(slide))] {
+			continue // an alias to an object on a deleted slide leaves aliases
+		}
 		res.Aliases[a] = slide + "/s" + id
 	}
 	var hzPre, hzPost []Hazard
 	for _, slide := range p.Slides() {
+		if gone[ascii.Lower(slideName(slide))] {
+			// Changes an earlier operation made on a slide a later one
+			// deleted leave changed, deleted and hazards: the slide's
+			// address is in deleted.
+			continue
+		}
 		pre, err := readSlide(in, slide)
 		if err != nil {
 			return nil, err
@@ -218,6 +239,78 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		hzPost = append(hzPost, hazards(post)...)
 	}
 	res.Hazards = plan.MarkNew(hzPre, hzPost)
+	res.Deleted = append(res.Deleted, tx.DeletedSlides()...)
+	moved, err := movedSlides(in, out, tx.MovedSlides(), opt)
+	if err != nil {
+		return nil, err
+	}
+	res.Changed = append(res.Changed, moved...)
+	return res, nil
+}
+
+// slideName returns the slide address an operation's slide argument
+// names: slide3 for slide3, slide3.xml or /ppt/slides/slide3.xml.
+func slideName(arg string) string { return model.ShortName(arg) }
+
+// movedSlides returns the changed entries of the slides slide.reorder
+// moved whose index differs between the input and the output, in the
+// output's order: each as `pptx read` lists it ({index, slide, part,
+// title, objects}), or its address with ChangedIDs.
+func movedSlides(in, out string, names []string, opt Options) ([]json.RawMessage, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	index := func(path string) (map[string]int, *model.Deck, func(), error) {
+		p, err := opc.Open(path)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		d, err := model.OpenDeck(p)
+		if err != nil {
+			p.Close()
+			return nil, nil, nil, err
+		}
+		m := map[string]int{}
+		for i, s := range d.Slides {
+			m[ascii.Lower(model.ShortName(s))] = i + 1
+		}
+		return m, d, func() { p.Close() }, nil
+	}
+	before, _, closeIn, err := index(in)
+	if err != nil {
+		return nil, err
+	}
+	defer closeIn()
+	after, d, closeOut, err := index(out)
+	if err != nil {
+		return nil, err
+	}
+	defer closeOut()
+	want := map[string]bool{}
+	for _, n := range names {
+		want[ascii.Lower(n)] = true
+	}
+	var res []json.RawMessage
+	for i, part := range d.Slides {
+		k := ascii.Lower(model.ShortName(part))
+		if !want[k] || before[k] == after[k] {
+			continue
+		}
+		var j []byte
+		if opt.ChangedIDs {
+			j, err = cli.Marshal(model.ShortName(part))
+		} else {
+			var info model.SlideInfo
+			if info, err = d.Info(part); err != nil {
+				return nil, err
+			}
+			j, err = view.SlideEntryJSON(i+1, info)
+		}
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, j)
+	}
 	return res, nil
 }
 

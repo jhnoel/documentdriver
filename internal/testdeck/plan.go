@@ -16,7 +16,8 @@ func LocalIDs(view []byte, slide string) []byte {
 // Plan builds a pptx plan's JSON from operations written against one
 // slide: an `at` (or an object.reorder `to` that has a position) holding
 // a bare object id (s17, s17~2) gets the slide's address prefix
-// (slide3/s17); aliases ($name) and full addresses stay; an object.add
+// (slide3/s17); aliases ($name), full addresses and the slide addresses
+// of slide operations stay; an object.add
 // without `at` is added to the slide. Tests that work on one slide write
 // their operations short and get the contract's plan.
 func Plan(slide string, specs ...map[string]any) []byte {
@@ -32,8 +33,12 @@ func Plan(slide string, specs ...map[string]any) []byte {
 		for k, v := range spec {
 			out[k] = v
 		}
+		op, _ := out["op"].(string)
 		switch at := out["at"].(type) {
 		case string:
+			if strings.HasPrefix(op, "slide.") {
+				break // a slide address, not an object
+			}
 			out["at"] = q(at)
 		case []string:
 			qs := make([]string, len(at))

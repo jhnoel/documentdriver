@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"path"
 	"strconv"
 	"strings"
 
@@ -55,21 +54,9 @@ func (w *Workspace) Slides() ([]string, error) {
 	if w.listed {
 		return w.slides, nil
 	}
-	rels, err := w.pkg.Rels("/")
+	pres, err := w.Presentation()
 	if err != nil {
 		return nil, err
-	}
-	pres := ""
-	for _, r := range rels.All() {
-		if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
-			if pres, err = rels.TargetPart(r); err != nil {
-				return nil, err
-			}
-			break
-		}
-	}
-	if pres == "" {
-		return nil, fmt.Errorf("edit: no presentation part")
 	}
 	doc, err := w.tree(pres)
 	if err != nil {
@@ -103,6 +90,21 @@ func (w *Workspace) Slides() ([]string, error) {
 	return w.slides, nil
 }
 
+// Presentation returns the presentation part's name: the target of the
+// package's officeDocument relationship.
+func (w *Workspace) Presentation() (string, error) {
+	rels, err := w.pkg.Rels("/")
+	if err != nil {
+		return "", err
+	}
+	for _, r := range rels.All() {
+		if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
+			return rels.TargetPart(r)
+		}
+	}
+	return "", fmt.Errorf("edit: no presentation part")
+}
+
 // SlidePart maps a slide argument (slide3, slide3.xml, or the part name
 // with or without its leading slash) to a slide part in the slide list.
 func (w *Workspace) SlidePart(arg string) (string, error) {
@@ -111,7 +113,7 @@ func (w *Workspace) SlidePart(arg string) (string, error) {
 		return "", err
 	}
 	for _, s := range slides {
-		short := strings.TrimSuffix(path.Base(s), ".xml")
+		short := SlideName(s)
 		if strings.EqualFold(arg, short) || strings.EqualFold(arg, short+".xml") || partKey(arg) == partKey(s) {
 			return s, nil
 		}

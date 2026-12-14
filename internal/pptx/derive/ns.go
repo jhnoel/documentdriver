@@ -12,6 +12,9 @@ var (
 	REL = []string{"http://schemas.openxmlformats.org/officeDocument/2006/relationships", "http://purl.oclc.org/ooxml/officeDocument/relationships"}
 	// MC is markup compatibility.
 	MC = []string{"http://schemas.openxmlformats.org/markup-compatibility/2006"}
+	// P14 is the PowerPoint 2010 extension namespace (sections:
+	// p14:sectionLst), which Strict files share.
+	P14 = []string{"http://schemas.microsoft.com/office/powerpoint/2010/main"}
 )
 
 // Is reports whether n is an element with local name local in one of the

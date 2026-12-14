@@ -197,7 +197,8 @@
 {"op":"xml.set","kind":"picture","status":"not-yet"},
 {"op":"xml.set","kind":"other","status":"not-yet"},
 {"op":"slide.add","kind":"slide","status":"not-yet","note":"M5"},
-{"op":"slide.delete","kind":"slide","status":"not-yet","note":"M5"},
+{"op":"slide.delete","kind":"slide","status":"implemented","note":"run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to"},
+{"op":"slide.reorder","kind":"slide","status":"implemented","note":"run on the four-slide fixture: the slide list, and the target's section"},
 {"op":"slide.duplicate","kind":"slide","status":"not-yet","note":"M5"}
 ],
 "claims":[

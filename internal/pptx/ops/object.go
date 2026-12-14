@@ -142,6 +142,23 @@ func (c *compiler) addr(field, at string, wantObject bool) (slide, id string, ok
 	return slide, id, true
 }
 
+// slide checks a slide address of a slide operation (slide3): not an
+// object, and not an alias, which names objects only. Slide operations
+// do not add their slides to the ones the result reads objects of.
+func (c *compiler) slide(field, at string) string {
+	switch {
+	case at == "":
+		c.fail(field, "%s is empty; give a slide such as slide3", field)
+	case strings.HasPrefix(at, "$"):
+		c.fail(field, "%s is an alias; aliases name objects, and %s takes a slide such as slide3", at, field)
+	case strings.Contains(at, "/"):
+		c.fail(field, "%q names an object; %s takes a slide such as slide3", at, field)
+	case !strings.HasPrefix(at, "slide"):
+		c.fail(field, "%q is not a slide address; a slide is slide3", at)
+	}
+	return at
+}
+
 // define records the slide of the alias an operation creates.
 func (c *compiler) define(as Opt[string], slide string) {
 	if as.Set {
@@ -254,6 +271,17 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 	case *GroupFitSpec:
 		slide, id, _ := c.addr("at", s.Target, true)
 		return &GroupFit{Slide: slide, Target: id}
+	case *SlideDeleteSpec:
+		return &SlideDelete{Slide: c.slide("at", s.At)}
+	case *SlideReorderSpec:
+		at, to := c.slide("at", s.At), c.slide("to", s.To)
+		switch {
+		case !s.Pos.Set:
+			c.check(fmt.Errorf("%w: position (before or after %s)", ErrMissing, s.To))
+		case s.Pos.V != "before" && s.Pos.V != "after":
+			c.fail("position", "position is before or after, not %q", s.Pos.V)
+		}
+		return &SlideReorder{Slide: at, To: to, Position: s.Pos.V}
 	}
 	c.check(fmt.Errorf("op: %s: %w", spec.opName(), ErrNotImplemented))
 	return nil

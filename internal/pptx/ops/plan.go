@@ -76,7 +76,10 @@ var Ops = []OpDef{
 	{Name: "group.ungroup", New: func() PlanOp { return &GroupUngroupSpec{} }, Summary: "Dissolve the group, keeping its children where they are."},
 	{Name: "group.fit", New: func() PlanOp { return &GroupFitSpec{} }, Summary: "Fit the group's frame to its children."},
 	{Name: "slide.add", New: func() PlanOp { return &SlideAddSpec{} }, Pending: true},
-	{Name: "slide.delete", New: func() PlanOp { return &SlideDeleteSpec{} }, Pending: true},
+	{Name: "slide.delete", New: func() PlanOp { return &SlideDeleteSpec{} },
+		Summary: "Delete the slide `at` (slide3) with what only it holds: its notes slide, comments, tags, charts and media no other part refers to; layouts, masters, the notes master, comment authors and shared media stay. The slide leaves the slide list, the custom shows and its section (a section left empty stays); its address is in deleted, and a later operation that names it, or an alias on it, is not_found. Refused (operation_failed at at): the only slide; a slide another part links to (a hyperlink, action or zoom that jumps to it; a relationship to it that nothing uses any more, left by object.delete, is removed instead); a slide the presentation names from anything but its slide list and custom shows; a deck with a relationships part that cannot be read. unreadable_target when the slide's own relationships cannot be read."},
+	{Name: "slide.reorder", New: func() PlanOp { return &SlideReorderSpec{} },
+		Summary: "Move the slide `at` immediately before or after the slide to. With sections it joins to's section, beside it; a section left empty stays. Slide addresses are part names, so no address changes; only the index read lists does. A move that leaves the order as it is writes nothing. Refused (operation_failed): to equal to at (at to); a slide the sections do not list exactly once, or the slide list names more than once."},
 	{Name: "slide.duplicate", New: func() PlanOp { return &SlideDuplicateSpec{} }, Pending: true},
 	{Name: "xml.set", New: func() PlanOp { return &XMLSetSpec{} }, Pending: true},
 }
@@ -521,9 +524,17 @@ type SlideAddSpec struct {
 	After  Opt[string] `json:"after"`
 }
 
-// SlideDeleteSpec is slide.delete.
+// SlideDeleteSpec is slide.delete: at is the slide to delete.
 type SlideDeleteSpec struct {
-	Slide string `json:"slide"`
+	At string `json:"at" doc:"A slide, such as slide3."`
+}
+
+// SlideReorderSpec is slide.reorder: the slide at moves immediately
+// before or after the slide to.
+type SlideReorderSpec struct {
+	At  string      `json:"at" doc:"A slide, such as slide3."`
+	To  string      `json:"to" doc:"Another slide, such as slide1."`
+	Pos Opt[string] `json:"position" plan:"needed" enum:"before,after"`
 }
 
 // SlideDuplicateSpec is slide.duplicate.
@@ -575,6 +586,9 @@ func (*SlideAddSpec) opName() string { return "slide.add" }
 
 // opName returns "slide.delete" for a SlideDeleteSpec operation.
 func (*SlideDeleteSpec) opName() string { return "slide.delete" }
+
+// opName returns "slide.reorder" for a SlideReorderSpec operation.
+func (*SlideReorderSpec) opName() string { return "slide.reorder" }
 
 // opName returns "slide.duplicate" for a SlideDuplicateSpec operation.
 func (*SlideDuplicateSpec) opName() string { return "slide.duplicate" }

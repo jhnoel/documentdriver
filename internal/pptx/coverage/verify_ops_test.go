@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/pptx/ops"
+	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
 
 // kindTargets are the probe deck's object of each kind.
@@ -111,7 +112,11 @@ func cellOps(row OpRow, kind string) []map[string]any {
 		return one(map[string]any{"at": id, "xml": "<p:sp/>"})
 	case "slide.add/":
 		return one(map[string]any{})
-	case "slide.delete/", "slide.duplicate/":
+	case "slide.delete/":
+		return one(map[string]any{"at": "slide2"})
+	case "slide.reorder/":
+		return one(map[string]any{"at": "slide4", "to": "slide1", "position": "before"})
+	case "slide.duplicate/":
 		return one(map[string]any{"slide": "slide1"})
 	}
 	return nil
@@ -123,6 +128,11 @@ func runCell(t *testing.T, dir string, opsm []map[string]any) error {
 	// Give the "other" object text-free content that a delete or move
 	// can act on; the frame as built is enough.
 	src := f.write(t, dir)
+	if op, _ := opsm[0]["op"].(string); op == "slide.delete" || op == "slide.reorder" {
+		// The probe deck has one slide; the slide operations run on the
+		// four-slide fixture.
+		src = testdeck.Slides(t)
+	}
 	dst := strings.TrimSuffix(src, ".pptx") + "-out.pptx"
 	var compiled []ops.Op
 	for _, m := range opsm {

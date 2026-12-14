@@ -198,20 +198,29 @@ type SlideInfo struct {
 func (d *Deck) List() ([]SlideInfo, error) {
 	var out []SlideInfo
 	for _, s := range d.Slides {
-		sl, err := d.ReadSlide(s)
+		info, err := d.Info(s)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", s, err)
-		}
-		info := SlideInfo{Part: s, Name: sl.Name, Objects: len(sl.Objects)}
-		for _, o := range sl.Objects {
-			if o.Ph != nil && (o.Ph.Type == "title" || o.Ph.Type == "ctrTitle") && o.node != nil {
-				info.Title = plainText(o.node)
-				break
-			}
+			return nil, err
 		}
 		out = append(out, info)
 	}
 	return out, nil
+}
+
+// Info reads one slide part and summarises it as List does.
+func (d *Deck) Info(part string) (SlideInfo, error) {
+	sl, err := d.ReadSlide(part)
+	if err != nil {
+		return SlideInfo{}, fmt.Errorf("%s: %w", part, err)
+	}
+	info := SlideInfo{Part: part, Name: sl.Name, Objects: len(sl.Objects)}
+	for _, o := range sl.Objects {
+		if o.Ph != nil && (o.Ph.Type == "title" || o.Ph.Type == "ctrTitle") && o.node != nil {
+			info.Title = plainText(o.node)
+			break
+		}
+	}
+	return info, nil
 }
 
 // plainText is the text of an object's paragraphs, joined by spaces.
