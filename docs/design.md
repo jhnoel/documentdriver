@@ -4053,6 +4053,70 @@ none changed; 6 refuse (styles parts `checkBase` finds broken, one
 unreadable sheet). Notes over the corpus: theme or indexed colour 173,
 row or column format 173, font face 152, edges that differ 147.
 
+### Cell hyperlinks (2026-12-14, owner sign-off pending)
+
+Read and write share one reader of `<hyperlink>` (`sheet.hyperlinkOf`):
+`sheet.Scan` indexes a sheet's hyperlinks beside its merges (O(links)),
+and `sheet.ReadHyperlinks` reads the element `edit.Sheet.Element`
+gives, in the scope of the root's declarations, with each link's byte
+span. `r:id` is found by namespace (either flavour), never by the
+prefix `r`.
+
+- **Read form.** `read`'s `hyperlinks` list sits beside `merges`: a
+  link is a range-level thing like a merge, not a cell value, so §7a's
+  value grammar stays as it is. Each entry is `{at, url, location,
+  display, tooltip}`, and an entry with `op` added is the operation
+  that writes it, as `read --detail styles`' regions are `range.format`
+  ops. This matches vsdx, where `read`'s `hyperlinks` list is what
+  `object.set` takes back, and docx, where `<a href>` is read and
+  written in one form; the field names are CT_Hyperlink's attributes,
+  and `url`, which is the relationship's Target (no attribute name).
+- **Ops.** `range.set_hyperlink` (the contract's `set_<property>` form,
+  as docx's `section.set_margins`) and `range.delete_hyperlink`. Values
+  and links stay apart: the cell's value is never touched. A link
+  whose range crosses `at` is refused rather than cut (Excel keeps one
+  link per cell; cutting would need splitting a range into
+  rectangles); links inside `at` are replaced, the new one taking the
+  first replaced one's place in the element (else it is appended), so
+  the element's other bytes are kept (`ops.SpliceLinks`, an
+  `xmlscan.Apply` of whole-child spans). The element itself is placed
+  by `Sheet.SetElement`, which reads the generated CT_Worksheet order;
+  it is outside sheetData, so the streaming rule holds.
+- **Relationships.** A URL is an external `ctypes.RelHyperlink`
+  relationship of the sheet, created with the part when there is none
+  (the content types are declared then). A link whose URL is unchanged
+  keeps its relationship id, so changing a display or tooltip touches
+  the sheet only. A relationship a removed link named is removed when
+  no link left names it and no attribute value of any other top-level
+  element equals its id (`Sheet.AttrValuesOutside`, a superset of the
+  ids they name: it errs towards keeping). Row and column deletes
+  still leave a deleted link's relationship (shift's rule).
+- **URL safety** is xlsx's own `ops.SafeLinkURL` (http and https with a
+  host, mailto; no space or control character), a plan rule checked
+  before the workbook opens. docx (`internal/docx/html.SafeURL`) and
+  vsdx (`internal/vsdx/ops`) have checks of their own that xlsx may not
+  import, and they differ: vsdx also allows `tel:` and file paths. A
+  shared helper in the engine is the owner's call.
+- **Location.** A new location without a URL must parse as a
+  sheet-qualified range (`$` stripped) of a sheet the workbook has, or
+  equal a defined name; the location an exact-range link already
+  stores is kept unchecked, so a dangling link the input had can still
+  get a new display or tooltip (§10).
+- **Verified.** `TestHyperlinksWrite` (14 plans through the real gate,
+  each with read-back, relationships, untouched parts, atomicity and
+  determinism), `TestHyperlinksIdentity`, `TestHyperlinksRefused`, the
+  `laws.Suite` in `laws_hyperlinks_test.go` (identity, inverse,
+  untargeted, atomicity, sequencing), `TestScalingHyperlinks` (apply
+  and read), and LibreOffice's conversion of a written workbook, which
+  keeps the links (it drops a link on an empty cell: it attaches links
+  to cell text). Corpus (1,488 workbooks, 43 without a readable
+  summary): 216 links read; 29 workbooks send back their 180 sendable
+  links as one no-op plan each; the 36 not sendable are 26 refused URLs (11 `file:`, 9 relative paths, 4
+  malformed `mailto:`, 1 `javascript:`, 1 drive path) and 10 links with
+  neither a URL nor a location. A URL link added to A1 of the first
+  sheet: 1,408 ok, 25 refused on Strict workbooks, 12 on sheets that are
+  not worksheets or cannot be read. Not verified in Excel.
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by

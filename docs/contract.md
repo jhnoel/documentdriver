@@ -431,7 +431,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | Noun | Operations |
 | --- | --- |
 | `cell` | `cell.set`, `cell.merge`, `cell.split` |
-| `range` | `range.set`, `range.clear`, `range.format` |
+| `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink` |
 | `text` | `text.replace` |
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` |
 | `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
@@ -448,6 +448,8 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `row.format`, `column.format` | `at`, `height` (rows) or `width` (columns), `hidden` |
 | `range.format` | `at`, `number_format`, `bold`, `italic`, `underline` (single, a boolean), `color` and `fill` (`RRGGBB`), `align` (`general`, `left`, `center`, `right`, `fill`, `justify`, `centerContinuous`, `distributed`), `valign` (`top`, `center`, `bottom`, `justify`, `distributed`), `wrap`, `border` (a border style on every edge of every cell: `none`, `thin`, `medium`, `dashed`, `dotted`, `thick`, `double`, `hair`, `mediumDashed`, `dashDot`, `mediumDashDot`, `dashDotDot`, `mediumDashDotDot`, `slantDashDot`), `border_color` (`RRGGBB`, with a `border` other than `none`; without it the edges take the automatic colour); at least one |
 | `cell.merge`, `cell.split` | `at` (the range; for `cell.split`, the merged range) |
+| `range.set_hyperlink` | `at` (a cell or an area), `url` (an `http`, `https` or `mailto` URL), `location` (without `url`, a place in the workbook: `Budget!A1` or a defined name; with it, a place in the target), `display`, `tooltip`; `url`, `location` or both |
+| `range.delete_hyperlink` | `at` (a cell or an area) |
 | `sheet.add` | `name`, `as`; the sheet is appended |
 | `sheet.rename` | `at` (a sheet), `name` |
 | `sheet.reorder` | `at` (a sheet), `to` (another sheet), `position` (`before`, `after`) |
@@ -468,6 +470,32 @@ view already has it; `A1` over a frozen pane `read` could not parse
 leaves it) and scrolls it to the top left; a selection in a pane the
 freeze removes is dropped; it is `operation_failed` (path `freeze`)
 on a chartsheet or other non-worksheet.
+
+Cell hyperlinks (contract change, owner sign-off pending):
+`range.set_hyperlink` links every cell of `at` to `url` or `location`
+with one hyperlink whose range is `at`; it replaces the hyperlinks
+whose range lies inside `at`, and is `operation_failed` (path `at`,
+`detail` the link's range) when a hyperlink covers cells both inside
+and outside `at` (Excel keeps one per cell; the tool does not cut
+one). `range.delete_hyperlink` removes the hyperlinks inside `at`
+(the same refusal; none inside is a no-op). Neither changes a cell's
+value or format: `display` is the hyperlink's own attribute, and a
+`HYPERLINK()` formula is a value like any other. Each entry of
+`read`'s `hyperlinks` (§8) with `"op":"range.set_hyperlink"` added
+writes nothing. `url` must be an absolute `http` or `https` URL with a
+host, or a `mailto` URL, with no space or control character (any case
+of the scheme); `javascript:`, `file:`, `data:`, a relative path and
+every other form are `invalid_operation` at `url` before the workbook
+opens, even when it is what `read` shows (leave the link alone to keep
+it). A `url` is stored as an external relationship of the sheet; a
+relationship a replaced or removed link named that nothing else in
+the sheet names is removed. A new `location` without `url` must name
+a sheet the workbook has (`$` is accepted, as Excel stores it) or a
+defined name (`not_found` at `location` otherwise); the location a
+link already stores is kept whatever it names. A `url` on a Strict
+workbook is `operation_failed` at `url`. Row and column inserts and
+deletes move hyperlink ranges (a link whose cells are all deleted
+goes); `location` texts are rewritten only by `sheet.rename`.
 
 `sheet.reorder` moves a tab; sheet-scoped names and the active sheet
 stay with their sheets, and a move that leaves the order as it was is
@@ -1889,7 +1917,7 @@ form in `read` output and in plans (`help values`).
   `dimension` is the range the file stores; the used range is shown
   only when a sheet is read. `--sheet` or `--range` gives cells,
   keyed by address:
-  `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"notes":[]}`.
+  `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"hyperlinks":[…],"notes":[]}`.
   `--view cells|values|formulas` (§7a); `--detail styles` adds
   `styles`, a list of `{"at", <format fields>}` regions;
   `--kind workbook|names|tables|styles|comments`.
@@ -1911,6 +1939,16 @@ form in `read` output and in plans (`help values`).
   format a row or column gives the cells the file does not store. A
   region sent back as `range.format` changes nothing (contract change,
   owner sign-off pending).
+- **xlsx** `read --sheet` and `--range` list in `hyperlinks` the cell
+  hyperlinks whose range intersects the range read, unclipped, in the
+  order the sheet stores them (`[]` for none):
+  `{"at":"Budget!A1","url":"https://example.com/","display":"Docs","tooltip":"Open"}`,
+  `{"at":"Budget!B2:C3","location":"Other!A1"}`. `url` is the target of
+  the link's external relationship and `location`, `display` and
+  `tooltip` its attributes, each as stored and left out when absent
+  or empty. A link whose range does not parse, or whose relationship
+  is missing, not a hyperlink or not external, is left out with a note
+  (contract change, owner sign-off pending).
 - **xlsx** `read` returns at most `--limit` cells (default 10,000; `0`
   is no limit), cut at a row boundary. A cut read has
   `"truncated":{"next":"Budget!A501:D1000"}`, the range to read next,
