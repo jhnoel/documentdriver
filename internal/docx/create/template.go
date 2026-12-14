@@ -56,6 +56,18 @@ func stylesXML() string {
 	return b.String()
 }
 
+// footnoteTextStyle and footnoteReferenceStyle are the styles a new
+// document's footnotes use, Word's "footnote text" and "footnote
+// reference" (added with the first footnote, addNoteStyles).
+const (
+	footnoteTextStyle = `<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/>` +
+		`<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>` +
+		`<w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>`
+	footnoteReferenceStyle = `<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/>` +
+		`<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/>` +
+		`<w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>`
+)
+
 const settingsXML = xmlDecl + `<w:settings xmlns:w="` + model.NSW + `">` +
 	`<w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>` +
 	`<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>` +

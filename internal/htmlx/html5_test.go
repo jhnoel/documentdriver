@@ -78,6 +78,7 @@ func FuzzParseHTML(f *testing.F) {
 	for _, s := range []string{
 		"<p>a<b>b</b></p>", "<table><tr><td>x</table>", "<ul><li>a<li>b</ul>", "<!DOCTYPE html><html><head><style>x</style></head><body><p>x</p></body></html>",
 		"<p>&amp;&nbsp;&#x41;</p><!-- c -->", "<p title='a&b'>x</p>",
+		"<p>Claim<footnote>Source, <i>2024</i>.</footnote> continues.</p>", "<p>a<footnote>b<footnote>c</p></footnote>",
 	} {
 		f.Add(s, false)
 		f.Add(s, true)

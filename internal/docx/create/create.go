@@ -10,9 +10,11 @@
 // or cell), lists (each <ol>/<ul> a numbering definition of its own),
 // sections (<section/>, first-page) and their headers and footers
 // (default, first, even), and images (data: URLs of PNG, JPEG or GIF,
-// one media part per distinct image). read's whole-document markup is
-// accepted unchanged. Notes are refused with invalid_operation naming
-// the element.
+// one media part per distinct image), and footnotes in the body
+// (build.Footnotes, with the template's footnote styles added to the
+// document with its first note). read's whole-document markup is
+// accepted unchanged. Endnotes, and footnotes in headers, footers or
+// inside a note, are refused with invalid_operation naming the element.
 package create
 
 import (
@@ -202,7 +204,8 @@ func fill(tpl []byte, input string, secs []section, mark func(string)) ([]byte, 
 	lists := &build.Lists{New: build.NewListIn(ws)}
 	even := false
 	pics := newMedia(ws)
-	opt := build.Options{Link: linker(ws, part), Image: pics.in(part)}
+	notes := build.NewFootnotes(ws, build.FootnoteOptions{Styles: func() error { return addNoteStyles(ws) }})
+	opt := build.Options{Link: build.Linker(ws, part), Image: pics.in(part), Footnote: notes.Add}
 	for i, sec := range secs {
 		last, err := placeBlocks(h, body, final, sec.blocks, lists, opt, i+1 < len(secs) || len(sec.blocks) > 0, func(j int) {
 			if i == len(secs)/2 && j == len(sec.blocks)/2 {
@@ -350,36 +353,6 @@ func placeholderKind(a html.Atom) string {
 	return "an object"
 }
 
-// linker returns the hyperlink allocator of part: the part's existing
-// external hyperlinks by target, then each one added, so a link costs
-// the same however many came before.
-func linker(ws *docxedit.Workspace, part string) func(string) (string, error) {
-	var links map[string]string
-	return func(href string) (string, error) {
-		rels, err := ws.Package().Rels(part)
-		if err != nil {
-			return "", err
-		}
-		if links == nil {
-			links = map[string]string{}
-			for _, rel := range rels.All() {
-				if _, seen := links[rel.Target]; !seen && ctypes.Is(rel.Type, ctypes.RelHyperlink) && rel.External() {
-					links[rel.Target] = rel.ID
-				}
-			}
-		}
-		if id, ok := links[href]; ok {
-			return id, nil
-		}
-		ws.Core().DeclarePart(rels.Name())
-		id, err := rels.Add(ctypes.RelHyperlink, href, true)
-		if err == nil {
-			links[href] = id
-		}
-		return id, err
-	}
-}
-
 // addStory writes a header or footer as a new part referenced from sect.
 func addStory(ws *docxedit.Workspace, h *core.Handle, sect *tree.Node, st story, lists *build.Lists, pics *media) error {
 	word, rel, ct, ref := "header", ctypes.RelHeader, ctypes.CTWordprocessingmlHeader, "headerReference"
@@ -413,7 +386,7 @@ func addStory(ws *docxedit.Workspace, h *core.Handle, sect *tree.Node, st story,
 	}
 	root := doc.Root()
 	sh := ws.Core().Story(name, "create "+word, root)
-	_, err = placeBlocks(sh, root, nil, st.blocks, lists, build.Options{Link: linker(ws, name), Image: pics.in(name)}, true, func(int) {})
+	_, err = placeBlocks(sh, root, nil, st.blocks, lists, build.Options{Link: build.Linker(ws, name), Image: pics.in(name)}, true, func(int) {})
 	return err
 }
 
@@ -430,4 +403,30 @@ func evenAndOdd(ws *docxedit.Workspace) error {
 	}
 	_, err = h.EnsureIn(doc.Root(), docxedit.W("evenAndOddHeaders"))
 	return err
+}
+
+// addNoteStyles adds the template's footnote styles, Word's "footnote
+// text" and "footnote reference", to the new document's styles part: a
+// document gets them with its first footnote, as Word adds them.
+func addNoteStyles(ws *docxedit.Workspace) error {
+	const part = "/word/styles.xml"
+	h, err := ws.Core().Part(part)
+	if err != nil {
+		return err
+	}
+	doc, err := ws.Tree(part)
+	if err != nil {
+		return err
+	}
+	root := doc.Root()
+	for _, frag := range []string{footnoteTextStyle, footnoteReferenceStyle} {
+		nodes, err := ws.Core().Parse(root, []byte(frag), map[string]string{"w": model.NSW})
+		if err != nil || len(nodes) != 1 {
+			return errors.Join(errors.New("create: a footnote style did not parse"), err)
+		}
+		if err := h.PlaceAt(root, nodes[0], nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }

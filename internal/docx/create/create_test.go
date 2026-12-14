@@ -63,7 +63,10 @@ func TestCreate(t *testing.T) {
 func TestCreateRefusals(t *testing.T) {
 	for _, c := range []struct{ in, path string }{
 		{`<p><img src="data:image/png;base64,iVBORw0KGgo="/></p>`, "html<img>"},
-		{`<p>a<footnote>n</footnote></p>`, "html<footnote>"},
+		{`<p>a<footnote>n<footnote>m</footnote></footnote></p>`, "html<footnote>"},
+		{`<section><header><p>h<footnote>n</footnote></p></header><p>a</p></section>`, "html<footnote>"},
+		{`<p>a<footnote>n<img src="data:image/png;base64,iVBORw0KGgo="/></footnote></p>`, "html<img>"},
+		{`<p>a<endnote>n</endnote></p>`, "html<endnote>"},
 		{`<p class="NoSuchStyle">x</p>`, "html@class"},
 		{``, "html"},
 	} {

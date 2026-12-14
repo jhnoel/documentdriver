@@ -11,7 +11,7 @@ import (
 // scopeRefusals are an input refused at each path Scope lists.
 var scopeRefusals = map[string]string{
 	"html<img>":           `<p><img src="data:image/png;base64,iVBORw0KGgo="></p>`,
-	"html<footnote>":      `<p>a<footnote>n</footnote></p>`,
+	"html<footnote>":      `<p>a<footnote>n<footnote>m</footnote></footnote></p>`,
 	"html<endnote>":       `<p>a<endnote>n</endnote></p>`,
 	"html<comment-start>": `<p>a<comment-start id="1"/>b</p>`,
 	"html@class":          `<p class="NoSuchStyle">x</p>`,
@@ -27,6 +27,7 @@ var scopeBuilds = []string{
 	`<section first-page/><header first><p>h</p></header><header even><p>e</p></header><footer><p>f</p></footer><p>a</p><section/><p>b</p>`,
 	`<table style="width:50%"><tr><th colspan="2">a</th></tr><tr><td style="padding-left:2pt"><table><tr><td>n</td></tr></table></td><td>b</td></tr></table>`,
 	`<equation display="block">a+b</equation>`,
+	`<p>a<footnote>n <i>i</i> <a href="https://e.com/">l</a></footnote> b</p><table><tr><td>c<footnote>m</footnote></td></tr></table>`,
 }
 
 var scopePath = regexp.MustCompile(`html[<@]?[a-z-]*>?`)

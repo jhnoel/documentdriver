@@ -446,13 +446,18 @@ func (s *dialectState) tag(c *cursor, t *tag) error {
 			return errorf("<%s> outside a paragraph", name)
 		}
 		inner := ""
+		var body []Atom
 		if !t.selfClosing {
+			start := c.i
 			var err error
 			if inner, err = takeBalancedInner(c, name); err != nil {
 				return err
 			}
+			if body, err = noteBody(c.evs[start : c.i-1]); err != nil {
+				return err
+			}
 		}
-		s.atom(Atom{Kind: AtomNote, AtomObject: &AtomObject{Endnote: name == "endnote", Inner: CanonicalizeNoteInner(inner)}, Ins: s.ins, Del: s.del})
+		s.atom(Atom{Kind: AtomNote, AtomObject: &AtomObject{Endnote: name == "endnote", Inner: CanonicalizeNoteInner(inner), Body: body}, Ins: s.ins, Del: s.del})
 	case name == "footnote" || name == "endnote":
 		return errorf("</%s> without a matching <%s>", name, name)
 	case oneOf(name, "table", "tr", "td"):
@@ -691,4 +696,27 @@ func takeBalancedInner(c *cursor, name string) (string, error) {
 		}
 	}
 	return "", errorf("unclosed <%s>", name)
+}
+
+// noteBody parses the events inside a <footnote> or <endnote> as the
+// content of one paragraph of its own and returns its atoms: a note's
+// body is inline content (the lowering refuses a paragraph element
+// there), and it takes none of the formatting, link or revision state
+// around the reference. A note inside it is an AtomNote of the body,
+// which the builder refuses.
+func noteBody(evs []ev) ([]Atom, error) {
+	items, err := parseEvents(wrap("p", nil, evs))
+	if err != nil {
+		return nil, err
+	}
+	var atoms []Atom
+	for _, it := range items {
+		switch it.Kind {
+		case ItemAtom:
+			atoms = append(atoms, it.Atom)
+		case ItemStruct:
+			return nil, errorf("a note's body is inline content, not <%s>", it.Struct)
+		}
+	}
+	return atoms, nil
 }

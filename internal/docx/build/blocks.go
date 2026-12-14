@@ -225,9 +225,8 @@ func checkAtom(a html.Atom, document bool) error {
 		}
 	case html.AtomNote:
 		if a.Endnote {
-			return unsupported("endnote")
+			return errEndnote
 		}
-		return unsupported("footnote")
 	case html.AtomMilestone:
 		return unsupported("comment-start")
 	}

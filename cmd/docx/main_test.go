@@ -142,13 +142,13 @@ func TestCreate(t *testing.T) {
 	// What create does not build yet is refused naming the element, and
 	// nothing is written.
 	refused := filepath.Join(dir, "note.html")
-	if err := os.WriteFile(refused, []byte(`<p>a<footnote>n</footnote></p>`), 0o644); err != nil {
+	if err := os.WriteFile(refused, []byte(`<p>a<endnote>n</endnote></p>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	none := filepath.Join(dir, "none.docx")
 	code, _, errs = runCLI(t, "create", refused, "-o", none)
-	if code != 1 || errs[0].Code != cli.CodeInvalidOperation || errs[0].Path != "html<footnote>" {
-		t.Errorf("a footnote: %d %+v", code, errs)
+	if code != 1 || errs[0].Code != cli.CodeInvalidOperation || errs[0].Path != "html<endnote>" {
+		t.Errorf("an endnote: %d %+v", code, errs)
 	}
 	if _, err := os.Stat(none); err == nil {
 		t.Error("a refused create wrote a file")

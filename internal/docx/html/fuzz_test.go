@@ -21,6 +21,8 @@ func FuzzParseFragment(f *testing.F) {
 		`<p><equation display="inline">\frac{a}{b} &lt; 1</equation><equation display="inline">\bogus</equation></p>`,
 		"<p>x<footnote><p>a</p></footnote><comment-start id=\"1\"/>y<comment-end id=\"1\"/></p>",
 		`<!DOCTYPE html><html><body><header first><p>h</p></header><p>x</p><section/><p>y</p></body></html>`,
+		`<p>Claim<footnote>Source, <i>2024</i>, <a href="https://x">l</a>.</footnote> continues<footnote></footnote></p>`,
+		`<p>a<footnote>b<footnote>c</footnote><br><equation display="inline">x</equation></footnote><endnote>e</endnote></p>`,
 	} {
 		f.Add(s)
 	}

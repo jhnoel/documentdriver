@@ -31,6 +31,11 @@ type Options struct {
 	// from the part being built (the caller allocates it). Nil: links are
 	// refused.
 	Link func(href string) (string, error)
+	// Footnote writes a new footnote whose body is the given atoms (one
+	// paragraph's inline content) and returns its reference (Note). Nil:
+	// footnotes are refused, as in a header, a footer or a table cell an
+	// operation writes.
+	Footnote func(body []html.Atom) (Note, error)
 	// Image adds the media part of an image's data: URL, related from
 	// the part being built (the caller allocates it and dedupes), and
 	// gives the picture's relationship id, drawing id and own size. Nil:
@@ -318,10 +323,15 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 			}
 			run = nil
 		case html.AtomNote:
-			if a.Endnote {
-				return nil, unsupported("endnote")
+			ref, err := b.footnote(container, a)
+			if err != nil {
+				return nil, err
 			}
-			return nil, unsupported("footnote")
+			if err := b.h.PlaceAt(container, ref, at); err != nil {
+				return nil, err
+			}
+			placed = append(placed, ref)
+			run = nil
 		case html.AtomMilestone:
 			return nil, contentErr("comment markers are not content: comments are separate operations")
 		}

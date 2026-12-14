@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"strconv"
@@ -193,7 +194,15 @@ func (w *Workspace) CommentID() (string, error) {
 // document paragraph's id (repairs not yet written included) and every
 // comment record's: one more than the largest, wrapping to 1 at
 // 80000000, probing forward.
-func (w *Workspace) CommentParaID() (string, error) {
+func (w *Workspace) CommentParaID() (string, error) { return w.PackageParaIDs()() }
+
+// PackageParaIDs returns an allocator of fresh paragraph ids unique
+// across the whole package, as CommentParaID gives them: the package is
+// scanned once, when PackageParaIDs is called, and each id handed out is
+// taken, so the next call gives the next free one. A lowering that adds
+// many paragraphs to a story other than the main document (a note per
+// footnote) pays for one scan.
+func (w *Workspace) PackageParaIDs() func() (string, error) {
 	occupied := map[uint64]bool{}
 	for _, id := range w.ids {
 		if v, err := strconv.ParseUint(id.ID, 16, 64); err == nil {
@@ -226,14 +235,18 @@ func (w *Workspace) CommentParaID() (string, error) {
 	for v := range occupied {
 		cand = max(cand, v+1)
 	}
-	for {
-		if cand == 0 || cand >= 0x8000_0000 {
-			cand = 1
+	return func() (string, error) {
+		for range 0x8000_0000 {
+			if cand == 0 || cand >= 0x8000_0000 {
+				cand = 1
+			}
+			if !occupied[cand] {
+				occupied[cand] = true
+				return model.FormatParaID(uint32(cand)), nil
+			}
+			cand++
 		}
-		if !occupied[cand] {
-			return model.FormatParaID(uint32(cand)), nil
-		}
-		cand++
+		return "", errors.New("edit: every paragraph id is taken")
 	}
 }
 

@@ -149,7 +149,7 @@ const (
 //   - AtomBr: Br, Ins, Del, Link, Field.
 //   - AtomTab: Ins, Del, Link, Field.
 //   - AtomMilestone: Start, ID (a comment range start or end).
-//   - AtomNote: Endnote, NoteID, Inner, Ins, Del.
+//   - AtomNote: Endnote, NoteID, Inner, Body, Ins, Del.
 //   - AtomEquation: Text (the LaTeX), OMML, Ref, Display (block), Ins, Del.
 //   - AtomImage: Src, RID, Width, Height, Alt, Ins, Del, Link, Field.
 //   - AtomOpaque: Ref (its address, the paragraph part upper-cased),
@@ -178,7 +178,10 @@ type AtomObject struct {
 	Endnote bool
 	NoteID  Opt[string]
 	Inner   string
-	OMML    string
+	// Body is a note's content as the atoms of one paragraph (Inner is
+	// the same content as canonical dialect markup).
+	Body []Atom
+	OMML string
 	// Ref is an equation's or a placeholder's data-ref: the address of
 	// the existing content it stands for ("" for a new equation).
 	Ref string
