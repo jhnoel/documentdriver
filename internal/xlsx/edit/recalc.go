@@ -47,7 +47,14 @@ func (w *Workspace) applyRecalcPolicy() error {
 	if err != nil {
 		return err
 	}
-	for _, r := range rels.ByType(ctypes.RelCalcChain) {
+	var chains []opc.Relationship
+	for _, r := range rels.All() {
+		// ctypes.Is: Strict files use the purl.oclc.org type.
+		if ctypes.Is(r.Type, ctypes.RelCalcChain) {
+			chains = append(chains, r)
+		}
+	}
+	for _, r := range chains {
 		target := ""
 		if !r.External() {
 			target, _ = rels.TargetPart(r)

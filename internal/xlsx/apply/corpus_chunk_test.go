@@ -93,6 +93,7 @@ func TestApplyCorpus(t *testing.T) {
 		plans := []struct{ name, plan string }{
 			{"cell.set", `{"ops":[{"op":"cell.set","at":` + q(far) + `,"value":"dd corpus <&>"}]}`},
 			{"range.format", `{"ops":[{"op":"range.format","at":` + q(model.Area(sh, 1, 1, 3, 3)) + `,"bold":true}]}`},
+			{"range.format border", `{"ops":[{"op":"range.format","at":` + q(model.Area(sh, 2, 2, 4, 4)) + `,"border":"medium","border_color":"C00000"}]}`},
 			{"row.insert", `{"ops":[{"op":"row.insert","at":` + q(model.Rows(sh, 1, 1)) + `,"position":"before"}]}`},
 			{"column.delete+sheet.rename", `{"ops":[{"op":"column.delete","at":` + q(model.Cols(sh, 2, 2)) + `},{"op":"sheet.rename","at":` + q(model.SheetID(sh)) + `,"name":"DD renamed"}]}`},
 			{"sheet.set freeze", `{"ops":[{"op":"sheet.set","at":` + q(model.SheetID(sh)) + `,"freeze":"C4"}]}`},

@@ -3326,7 +3326,17 @@ a compressed copy; its `count` goes stale (E3, E4).
 
 Styles are a tree: `range.format` interns an xf (finds an identical
 `cellXfs` entry or appends one, and likewise fonts, fills and numFmts,
-custom ids from 164); it never reorders or collects. Builtin numFmt ids
+custom ids from 164, and borders); it never reorders or collects.
+A `border` starts from the cell's current border entry (its other
+attributes, its diagonal and any vertical or horizontal child stay),
+replaces the four edges in CT_Border order, writes the automatic colour
+as `indexed="64"` the way Excel does, and keeps the `start`/`end` edge
+names when the base border uses them (Strict and some generators).
+Relationships to styles, tables and the calcChain are matched with
+`ctypes.Is`, so Strict (`purl.oclc.org`) workbooks resolve; before this
+an exact type match made `range.format` refuse 25 Strict corpus files
+with "no styles part" and left a Strict calcChain in place after a
+formula move. Builtin numFmt ids
 come from ECMA-376 Part 1 §18.8.30 with provenance and a corpus check.
 
 ### Formulas
@@ -3493,8 +3503,8 @@ then a verification pass that owns the design. What it settled:
 - **Corpus** (`TestApplyCorpus`, 1,484 workbooks, the first sheet of
   each): `cell.set` 1,430 ok, 15 refused (`unreadable_target`: a
   chartsheet first, rows out of order, styles without cellXfs);
-  `range.format` 1,386 ok, 59 refused (36 have no styles part: making
-  one is a follow-up); `row.insert` at row 1, 962 ok, 469
+  `range.format` (and with `border`) 1,411 ok, 34 refused (11 have no
+  styles part: making one is a follow-up); `row.insert` at row 1, 962 ok, 469
   `operation_failed`, nearly all v1's closed list (drawings, VML and
   comments, pivots, external links, x14 and protected ranges);
   `column.delete` with `sheet.rename`, 887 ok. Nothing internal or

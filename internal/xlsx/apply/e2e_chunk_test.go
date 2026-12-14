@@ -183,6 +183,8 @@ func v2Cases() []v2Case {
 			reads: map[string]string{"facts Budget!A1:E4": "merges Budget!D1:E1; hidden Budget!C:D"}},
 		{name: "range.format", plan: ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Budget!A1:B1"), Bold: ops.Ptr(true), NumberFormat: ops.Ptr("0.000")}),
 			reads: map[string]string{"cells Budget!A1:B1": `{"A1":"Item","B1":"Cost"}`, "part xl/styles.xml": `formatCode="0.000"`}},
+		{name: "range.format border", plan: ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Budget!A1:B3"), Border: ops.Ptr("thin"), BorderColor: ops.Ptr("1F4E79")}),
+			reads: map[string]string{"cells Budget!A1:B1": `{"A1":"Item","B1":"Cost"}`, "part xl/styles.xml": `<border><left style="thin"><color rgb="FF1F4E79"/></left><right style="thin"><color rgb="FF1F4E79"/></right><top style="thin"><color rgb="FF1F4E79"/></top><bottom style="thin"><color rgb="FF1F4E79"/></bottom><diagonal/></border>`}},
 		{name: "cell.merge", plan: ops.NewPlan(&ops.CellMerge{At: ops.AtRange("Budget!A6:B6")}),
 			reads: map[string]string{"facts Budget!A1:E6": "merges Budget!D1:E1,Budget!A6:B6; hidden "}},
 		{name: "cell.split", plan: ops.NewPlan(&ops.CellSplit{At: ops.AtRange("Budget!D1:E1")}),

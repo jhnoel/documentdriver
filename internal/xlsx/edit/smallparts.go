@@ -122,8 +122,10 @@ func (w *Workspace) Tables(sheetName string) ([]TableRef, error) {
 		return nil, &Unreadable{Target: model.SheetID(ref.Name), Detail: "its relationships cannot be read: " + err.Error()}
 	}
 	var out []TableRef
-	for _, r := range rels.ByType(ctypes.RelTable) {
-		if r.External() {
+	for _, r := range rels.All() {
+		// ctypes.Is, as read finds tables: Strict files use the
+		// purl.oclc.org relationship type.
+		if !ctypes.Is(r.Type, ctypes.RelTable) || r.External() {
 			continue
 		}
 		p, err := rels.TargetPart(r)

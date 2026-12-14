@@ -45,6 +45,9 @@ type CellFormat struct {
 	// alignment@wrapText.
 	Align, Valign *string
 	Wrap          *bool
+	// Border is every edge's style (ST_BorderStyle; "none" removes the
+	// edges) and BorderColor its colour, RRGGBB (nil: automatic).
+	Border, BorderColor *string
 }
 
 // ErrNoStyles is returned by Styles for a workbook without a styles
@@ -62,7 +65,12 @@ func (w *Workspace) Styles() (*Styles, error) {
 		return nil, err
 	}
 	part := ""
-	for _, r := range rels.ByType(ctypes.RelStyles) {
+	// ctypes.Is, not the exact type: Strict workbooks name the styles
+	// part with the purl.oclc.org relationship type.
+	for _, r := range rels.All() {
+		if !ctypes.Is(r.Type, ctypes.RelStyles) {
+			continue
+		}
 		if p, err := rels.TargetPart(r); err == nil && !r.External() && w.pkg.Has(p) {
 			part = p
 			break
@@ -120,6 +128,7 @@ func readTable(root *tree.Node) StyleTable {
 		}
 	}
 	t.Fonts, t.Fills, t.XFs = list("fonts", "font"), list("fills", "fill"), list("cellXfs", "xf")
+	t.Borders = list("borders", "border")
 	return t
 }
 
@@ -202,7 +211,7 @@ func (st *Styles) WithFormat(xf int, f CellFormat) (int, error) {
 
 // apply appends what plan p says, in list order, and returns p.XF.
 func (st *Styles) apply(p StylePlan) (int, error) {
-	if p.NewNumFmt == "" && p.NewFont == "" && p.NewFill == "" && p.NewXF == "" {
+	if p.NewNumFmt == "" && p.NewFont == "" && p.NewFill == "" && p.NewBorder == "" && p.NewXF == "" {
 		return p.XF, nil
 	}
 	if st.h == nil {
@@ -242,6 +251,9 @@ func (st *Styles) apply(p StylePlan) (int, error) {
 		return 0, err
 	}
 	if err := add("fills", "x:CT_Fills", "fill", p.NewFill); err != nil {
+		return 0, err
+	}
+	if err := add("borders", "x:CT_Borders", "border", p.NewBorder); err != nil {
 		return 0, err
 	}
 	if err := add("cellXfs", "x:CT_CellXfs", "xf", p.NewXF); err != nil {

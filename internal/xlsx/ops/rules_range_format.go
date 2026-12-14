@@ -1,11 +1,17 @@
 package ops
 
+import (
+	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/schema"
+)
+
 // range.format's rules (designer-owned).
 var rangeFormatRules = []Rule{
 	rule("give at least one format field", "",
 		func(o *RangeFormat) bool {
 			return o.NumberFormat == nil && o.Bold == nil && o.Italic == nil && o.Underline == nil &&
-				o.Color == nil && o.Fill == nil && o.Align == nil && o.Valign == nil && o.Wrap == nil
+				o.Color == nil && o.Fill == nil && o.Align == nil && o.Valign == nil && o.Wrap == nil && o.Border == nil
 		},
 		`{"op":"range.format","at":"Budget!A1"}`),
 	rule("number_format must be 1 to 255 characters", "number_format",
@@ -25,6 +31,16 @@ var rangeFormatRules = []Rule{
 	rule("valign must be top, center, bottom, justify or distributed", "valign",
 		func(o *RangeFormat) bool { return o.Valign != nil && !oneOf(*o.Valign, valignValues) },
 		`{"op":"range.format","at":"Budget!A1","valign":"middle"}`),
+	rule("border must be an Excel line style: "+strings.Join(schema.Enum("x:ST_BorderStyle"), ", "), "border",
+		func(o *RangeFormat) bool {
+			return o.Border != nil && !oneOf(*o.Border, schema.Enum("x:ST_BorderStyle"))
+		},
+		`{"op":"range.format","at":"Budget!A1","border":"solid"}`),
+	rule("border_color must be six hex digits, RRGGBB, and comes with a border other than none", "border_color",
+		func(o *RangeFormat) bool {
+			return o.BorderColor != nil && (!isRGB(*o.BorderColor) || o.Border == nil || *o.Border == "none")
+		},
+		`{"op":"range.format","at":"Budget!A1","bold":true,"border_color":"FF0000"}`),
 }
 
 // The alignment values: ST_HorizontalAlignment and ST_VerticalAlignment

@@ -21,12 +21,14 @@ type RangeFormat struct {
 	Align        *string      `json:"align" enum:"general,left,center,right,fill,justify,centerContinuous,distributed"`
 	Valign       *string      `json:"valign" enum:"top,center,bottom,justify,distributed"`
 	Wrap         *bool        `json:"wrap" doc:"Wrap text."`
+	Border       *string      `json:"border" doc:"Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them."`
+	BorderColor  *string      `json:"border_color" doc:"The border colour, RRGGBB; with border (default: automatic)."`
 }
 
 // opRangeFormat is range.format's entry in the operation table.
 var opRangeFormat = OpDef{
 	Name: "range.format", New: func() Spec { return &RangeFormat{} },
-	Summary: "Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment and wrapping. Content is unchanged.",
+	Summary: "Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content is unchanged.",
 	Rules:   rangeFormatRules,
 }
 
@@ -55,7 +57,7 @@ func (o *RangeFormat) Run(env *Env) error {
 	if err != nil {
 		return FromEdit(err, "at")
 	}
-	f := edit.CellFormat{NumberFormat: o.NumberFormat, Bold: o.Bold, Italic: o.Italic, Underline: o.Underline, Color: o.Color, Fill: o.Fill, Align: o.Align, Valign: o.Valign, Wrap: o.Wrap}
+	f := edit.CellFormat{NumberFormat: o.NumberFormat, Bold: o.Bold, Italic: o.Italic, Underline: o.Underline, Color: o.Color, Fill: o.Fill, Align: o.Align, Valign: o.Valign, Wrap: o.Wrap, Border: o.Border, BorderColor: o.BorderColor}
 	// WithFormat interns: the same base gives the same style, so it is
 	// asked once per distinct base, not once per cell.
 	memo := map[int]int{}

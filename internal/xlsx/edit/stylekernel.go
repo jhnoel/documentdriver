@@ -19,18 +19,18 @@ import (
 // formats by id, and the bytes of each <font>, <fill> and cellXfs <xf>
 // element in order (their index is their id).
 type StyleTable struct {
-	NumFmts           map[int]string
-	Fonts, Fills, XFs []string
+	NumFmts                    map[int]string
+	Fonts, Fills, Borders, XFs []string
 }
 
 // StylePlan is what to append for one request: XF is the resulting
 // cellXfs index (an existing entry, or len(XFs) when NewXF is set);
-// NewNumFmt, NewFont, NewFill and NewXF are whole elements to append
+// NewNumFmt, NewFont, NewFill, NewBorder and NewXF are whole elements to append
 // ("" for none), written unprefixed with attributes in schema order.
 // A new font or fill gets the next index of its list, which NewXF uses.
 type StylePlan struct {
-	XF                                 int
-	NewNumFmt, NewFont, NewFill, NewXF string
+	XF                                            int
+	NewNumFmt, NewFont, NewFill, NewBorder, NewXF string
 }
 
 // NumFmtOf returns cellXfs entry xf's numFmtId and its code (custom from
@@ -378,6 +378,11 @@ func planFormat(t StyleTable, xf int, f CellFormat) (StylePlan, error) {
 		}
 		e.set("fillId", strconv.Itoa(id))
 		e.set("applyFill", "1")
+	}
+	if f.Border != nil {
+		if err := formatBorder(t, &e, &p, f); err != nil {
+			return StylePlan{}, err
+		}
 	}
 	if f.Align != nil || f.Valign != nil || f.Wrap != nil {
 		if err := formatAlignment(&e, f); err != nil {

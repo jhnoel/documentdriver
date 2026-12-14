@@ -300,7 +300,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `row.insert`, `column.insert` | `at` (one row `Budget!5:5`, one column `Budget!C:C`), `position` (`before`, `after`), `count` (default 1) |
 | `row.delete`, `column.delete` | `at` (rows or columns) |
 | `row.format`, `column.format` | `at`, `height` (rows) or `width` (columns), `hidden` |
-| `range.format` | `at`, `number_format`, `bold`, `italic`, `underline` (single, a boolean), `color` and `fill` (`RRGGBB`), `align` (`general`, `left`, `center`, `right`, `fill`, `justify`, `centerContinuous`, `distributed`), `valign` (`top`, `center`, `bottom`, `justify`, `distributed`), `wrap`; at least one |
+| `range.format` | `at`, `number_format`, `bold`, `italic`, `underline` (single, a boolean), `color` and `fill` (`RRGGBB`), `align` (`general`, `left`, `center`, `right`, `fill`, `justify`, `centerContinuous`, `distributed`), `valign` (`top`, `center`, `bottom`, `justify`, `distributed`), `wrap`, `border` (a border style on every edge of every cell: `none`, `thin`, `medium`, `dashed`, `dotted`, `thick`, `double`, `hair`, `mediumDashed`, `dashDot`, `mediumDashDot`, `dashDotDot`, `mediumDashDotDot`, `slantDashDot`), `border_color` (`RRGGBB`, with a `border` other than `none`; without it the edges take the automatic colour); at least one |
 | `cell.merge`, `cell.split` | `at` (the range; for `cell.split`, the merged range) |
 | `sheet.add` | `name`, `as`; the sheet is appended |
 | `sheet.rename` | `at` (a sheet), `name` |
@@ -1179,7 +1179,10 @@ are the precise rules.
 - **Inserts** take `position` and `count` (default 1); `at` is one row or
   one column.
 - **`range.format`:** `underline` is a boolean; the `align`/`valign`
-  enums stand; an area over 100,000 cells is `operation_failed` (use
+  enums stand; `border` sets the left, right, top and bottom edges of
+  each cell (`start` and `end` in a workbook that already names them so)
+  and keeps the cell's diagonal; `none` clears the four edges (contract
+  change, owner sign-off pending); an area over 100,000 cells is `operation_failed` (use
   whole rows or columns; raising the cap later is not breaking).
 - **Shared formulas:** writing over a master unshares its group (every
   member keeps its formula); a master whose `ref` does not parse is
