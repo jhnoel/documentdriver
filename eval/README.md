@@ -1,5 +1,7 @@
 # Evaluation harness (M0)
 
+For DOCX, see [paired editing trials](cmd/docxbench/README.md).
+
 Every milestone is judged by measured task success on this corpus of real
 diagram edits. The harness has four parts:
 
