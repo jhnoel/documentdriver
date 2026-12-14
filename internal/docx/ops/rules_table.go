@@ -27,14 +27,14 @@ func parseRustUsize(s string) (uint64, bool) {
 func tableAddressAs(at string, kinds []string) (string, bool) {
 	parts := strings.Split(at, "/")
 	if len(parts) != len(kinds) {
-		form := ""
+		var form strings.Builder
 		for i, k := range kinds {
 			if i > 0 {
-				form += "/"
+				form.WriteString("/")
 			}
-			form += k + "N"
+			form.WriteString(k + "N")
 		}
-		return fmt.Sprintf("expected %s address, got %s", form, strconv.Quote(at)), true
+		return fmt.Sprintf("expected %s address, got %s", form.String(), strconv.Quote(at)), true
 	}
 	for i, p := range parts {
 		if i == 0 && len(p) > 1 && p[0] == '$' && asciiWord(p[1:]) {

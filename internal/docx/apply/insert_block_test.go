@@ -47,7 +47,7 @@ func TestInsertParagraphAsRead(t *testing.T) {
 		if err := laws.CopyFile(src, dst); err != nil {
 			t.Fatal(err)
 		}
-		spec := &ops.InsertParagraph{At: ops.InsertAnchor(id), Position: "after", HTML: ops.ParagraphContent{Items: []string{m}}, Alias: ops.Ptr("n")}
+		spec := &ops.InsertParagraph{At: ops.InsertAnchor(id), Position: "after", HTML: ops.ParagraphContent{Items: []string{m}}, Alias: new("n")}
 		p, dg := ops.ParsePlanJSON(planOf(t, dst, "direct", spec))
 		if dg != nil {
 			t.Fatalf("%s: %s", id, dg.Message)

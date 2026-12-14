@@ -238,7 +238,7 @@ func repeatedWord(t *testing.T, path string) (id, word string) {
 		return "", ""
 	}
 	for _, p := range ps {
-		for _, w := range strings.Fields(p.text) {
+		for w := range strings.FieldsSeq(p.text) {
 			if len(w) >= 2 && strings.Count(p.text, w) > 1 && !strings.ContainsAny(w, `<"\`) {
 				return p.id, w
 			}
@@ -419,7 +419,7 @@ func textFormatSuite() *laws.Suite[string] {
 		}
 		var out []laws.Value[string]
 		for _, p := range ps {
-			for _, w := range strings.Fields(p.text) {
+			for w := range strings.FieldsSeq(p.text) {
 				if len(w) >= 3 && strings.Count(p.text, w) == 1 && !strings.ContainsAny(w, `<"\|`) {
 					if v := boldOf(nodes[p.id], w); v != "" {
 						out = append(out, laws.Value[string]{Target: laws.Target{Part: "word/document.xml", Addr: p.id + "|" + w}, V: v})

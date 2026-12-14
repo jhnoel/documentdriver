@@ -48,7 +48,7 @@ func uniqueWord(t *testing.T, path string) (id, word string) {
 	ids := d.ParaIDs().IDs
 	for _, p := range d.XML.Paragraphs() {
 		text := model.ParagraphText(p.Node, model.Current)
-		for _, w := range strings.Fields(text) {
+		for w := range strings.FieldsSeq(text) {
 			if len(w) >= 3 && strings.Count(text, w) == 1 && !strings.ContainsAny(w, `<"\`) {
 				if pid, ok := ids[p.Node]; ok {
 					return pid.ID, w
@@ -117,8 +117,7 @@ func TestCommentAddLaws(t *testing.T) {
 		}
 		out := filepath.Join(t.TempDir(), "out.docx")
 		err := runPlan(laws.Private(t, in), out, laws.Direct, plans["word"])
-		var r refusal
-		if errors.As(err, &r) {
+		if _, ok := errors.AsType[refusal](err); ok {
 			return // a package that cannot take comment parts (rich.docx has no content types stream)
 		}
 		if err != nil {

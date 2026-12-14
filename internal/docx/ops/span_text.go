@@ -264,8 +264,8 @@ func (env *Env) replaceRange(t *textTarget, e textEdit) error {
 			return reject("operation_failed", field, "blocked in paragraph %s: %s holds U+FFFC where the selection has no object — %s is plain text and cannot create an equation or other object", t.id, field, field)
 		}
 	}
-	for i := len(changes) - 1; i >= 0; i-- {
-		c := changes[i]
+	for _, c := range slices.Backward(changes) {
+
 		if err := env.change(t, e.cs+c.A, e.cs+c.B, string(repl[c.C:c.D]), e.sel); err != nil {
 			return err
 		}

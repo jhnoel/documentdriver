@@ -74,7 +74,7 @@ func TestCommentAddHiddenDeletedClause(t *testing.T) {
 	for _, c := range hiddenCases {
 		t.Run(c.name, func(t *testing.T) {
 			p := hiddenPara(t, c.inner)
-			o := &CommentAdd{Select: Ptr(c.sel)}
+			o := &CommentAdd{Select: new(c.sel)}
 			_, err := o.anchor(p, "0000000A")
 			checkHidden(t, err, c.want)
 		})
@@ -85,7 +85,7 @@ func TestTextReviseWithinHiddenDeletedClause(t *testing.T) {
 	for _, c := range hiddenCases {
 		t.Run(c.name, func(t *testing.T) {
 			p := hiddenPara(t, c.inner)
-			o := &ReviseText{Within: Ptr(c.sel)}
+			o := &ReviseText{Within: new(c.sel)}
 			cands := []reviseRegion{{part: "/word/document.xml", p: p, id: "0000000A",
 				text: []rune(span.Read(p).Text(model.Current))}}
 			fail := func(code, field, format string, args ...any) error {

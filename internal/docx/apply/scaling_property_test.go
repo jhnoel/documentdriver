@@ -24,16 +24,16 @@ var propertyScaling = []struct {
 	pre func(mid string) ops.Spec
 }{
 	{"section.set_margins", func(string) ops.Spec {
-		return &ops.SetPageMargins{Top: ops.Ptr(ops.Points(720)), Left: ops.Ptr(ops.Points(1800))}
+		return &ops.SetPageMargins{Top: new(ops.Points(720)), Left: new(ops.Points(1800))}
 	}, false, nil},
 	{"section.set_layout", func(string) ops.Spec {
-		return &ops.SetSectionLayout{Orientation: ops.Ptr("landscape"), Columns: ops.Ptr(uint32(2))}
+		return &ops.SetSectionLayout{Orientation: new("landscape"), Columns: new(uint32(2))}
 	}, false, nil},
 	{"section.set_first_page", func(string) ops.Spec { return &ops.SetFirstPageMode{Enabled: true} }, false, nil},
 	{"document.set_even_odd_headers", func(string) ops.Spec { return &ops.SetEvenAndOddHeaders{EvenAndOdd: true} }, true, nil},
 	{"revision.convert_to_formatting", func(string) ops.Spec { return &ops.ConvertRevisionsToFormatting{All: true} }, false, nil},
 	{"revision.accept by author", func(string) ops.Spec {
-		return &ops.AcceptRevisions{All: true, Author: ops.Ptr(ops.RevisionAuthor("Bob"))}
+		return &ops.AcceptRevisions{All: true, Author: new(ops.RevisionAuthor("Bob"))}
 	}, false, nil},
 	{"revision.reject by paragraph", func(mid string) ops.Spec {
 		return &ops.RejectRevisions{At: &ops.RevisionScope{Paragraphs: []ops.ParagraphAddress{ops.ParagraphAddress(mid)}}}

@@ -46,8 +46,7 @@ func runCreate(p *cli.Parsed, stdout io.Writer) error {
 	}
 	doc, err := create.Build(string(html))
 	if err != nil {
-		var refused *create.Error
-		if errors.As(err, &refused) {
+		if refused, ok := errors.AsType[*create.Error](err); ok {
 			return &cli.Error{Code: refused.Code, Path: refused.Path, Message: refused.Msg, Cause: err}
 		}
 		return err

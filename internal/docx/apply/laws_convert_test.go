@@ -63,8 +63,7 @@ func TestConvertLaws(t *testing.T) {
 		dir := t.TempDir()
 		once, twice := filepath.Join(dir, "once.docx"), filepath.Join(dir, "twice.docx")
 		err := runPlan(laws.Private(t, in), once, laws.Direct, plans["all"])
-		var r refusal
-		if errors.As(err, &r) {
+		if _, ok := errors.AsType[refusal](err); ok {
 			return
 		}
 		if err != nil {

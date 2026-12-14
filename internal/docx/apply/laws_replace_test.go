@@ -86,8 +86,7 @@ func TestReplaceParagraphLaws(t *testing.T) {
 			replaceSuite(id+" new", fresh).Check(t, in)
 			out := filepath.Join(t.TempDir(), "out.docx")
 			err := runPlan(laws.Private(t, in), out, laws.Direct, same)
-			var r refusal
-			if errors.As(err, &r) {
+			if r, ok := errors.AsType[refusal](err); ok {
 				if r.d.Code != "operation_failed" || r.d.Path != "ops[0].at" {
 					t.Errorf("%s %s: read's markup refused: %s %s %s\n%s", filepath.Base(in), id, r.d.Code, r.d.Path, r.d.Message, m)
 				}

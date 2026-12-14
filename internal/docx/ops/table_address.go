@@ -107,17 +107,18 @@ func (env *Env) resolveTable(at string) (*tableTarget, error) {
 		reg := env.WS.Registry()
 		n := len(parts)
 		for ; n >= 0; n-- {
-			key := alias
+			var key strings.Builder
+			key.WriteString(alias)
 			for _, p := range parts[:n] {
-				key += "/" + p.kind + ":" + strconv.Itoa(p.n)
+				key.WriteString("/" + p.kind + ":" + strconv.Itoa(p.n))
 			}
-			node, _, err := reg.Table(key)
+			node, _, err := reg.Table(key.String())
 			if err == nil {
 				cur = node
 				break
 			}
 			if errors.Is(err, docxedit.ErrDeletedHandle) {
-				return nil, reject("not_found", "at", "%s names a table, row or cell an earlier operation removed", key)
+				return nil, reject("not_found", "at", "%s names a table, row or cell an earlier operation removed", key.String())
 			}
 			if n == 0 {
 				return nil, reject("not_found", "at", "unknown plan-local alias %s", alias)

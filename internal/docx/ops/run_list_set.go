@@ -50,8 +50,7 @@ func (o *SetList) Run(env *Env) error {
 	for i, at := range o.At {
 		p, id, err := env.paragraph(at)
 		if err != nil {
-			var r *Rejection
-			if errors.As(err, &r) {
+			if r, ok := errors.AsType[*Rejection](err); ok {
 				r.Field = "at[" + strconv.Itoa(i) + "]"
 			}
 			return err
@@ -131,8 +130,7 @@ func setVal(h *core.Handle, e *tree.Node, local, value string) error {
 func (env *Env) numberingTree() (string, *core.Handle, *tree.Node, error) {
 	part, h, root, err := build.Numbering(env.WS)
 	if err != nil {
-		var r *Rejection
-		if errors.As(err, &r) {
+		if _, ok := errors.AsType[*Rejection](err); ok {
 			return "", nil, nil, err
 		}
 		return "", nil, nil, reject("unreadable_target", "", "the numbering part cannot be read: %s", err.Error())

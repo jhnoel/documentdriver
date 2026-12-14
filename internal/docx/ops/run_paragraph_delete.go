@@ -60,8 +60,7 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 	for i, at := range o.At {
 		p, id, err := env.paragraph(at)
 		if err != nil {
-			var r *Rejection
-			if errors.As(err, &r) {
+			if r, ok := errors.AsType[*Rejection](err); ok {
 				r.Field = "at[" + strconv.Itoa(i) + "]"
 			}
 			return err

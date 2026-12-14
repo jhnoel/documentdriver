@@ -166,10 +166,10 @@ func TestFromOracle(t *testing.T) {
 // to, checked by the same rules.
 func TestNewPlan(t *testing.T) {
 	p, d := NewPlan(zeroBase, "Ann", ModeTrack,
-		&ReplaceText{At: "0000000A", Select: "a", With: "b", Occurrence: Ptr(uint32(2))},
-		&InsertRows{At: "table:1/row:2", Position: "after", Count: 1, Alias: Ptr("r")},
+		&ReplaceText{At: "0000000A", Select: "a", With: "b", Occurrence: new(uint32(2))},
+		&InsertRows{At: "table:1/row:2", Position: "after", Count: 1, Alias: new("r")},
 		&AcceptRevisions{All: true},
-		&FormatParagraph{At: "0000000A", Alignment: Ptr("CENTER")})
+		&FormatParagraph{At: "0000000A", Alignment: new("CENTER")})
 	if d != nil {
 		t.Fatal(d)
 	}
@@ -265,7 +265,6 @@ func TestPlanEnumsInSchema(t *testing.T) {
 			return
 		}
 		for f := range rt.Fields() {
-			f := f
 			walk(f.Type, at+"."+f.Name)
 			st, ok := f.Tag.Lookup("schema")
 			if !ok {

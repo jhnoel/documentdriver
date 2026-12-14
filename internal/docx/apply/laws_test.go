@@ -97,8 +97,7 @@ func settleFile(src, dst string, accept bool) error {
 		action = "accept"
 	}
 	err := runPlan(src, dst, laws.Direct, `[{"op":"revision.`+action+`","all":true}]`)
-	var r refusal
-	if errors.As(err, &r) {
+	if _, ok := errors.AsType[refusal](err); ok {
 		return nil
 	}
 	return err

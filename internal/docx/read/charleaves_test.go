@@ -1,6 +1,7 @@
 package read
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,12 +50,7 @@ func TestCharLeavesInMarkup(t *testing.T) {
 				return true
 			}
 		}
-		for _, k := range n.Kids {
-			if find(k) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(n.Kids, find)
 	}
 	if !find(root) {
 		t.Fatalf("markup has no paragraph 00000001:\n%s", markup)

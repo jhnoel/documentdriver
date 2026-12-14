@@ -76,8 +76,7 @@ func TestCommentOpLaws(t *testing.T) {
 			once, twice := filepath.Join(dir, "once.docx"), filepath.Join(dir, "twice.docx")
 			resolve := `[{"op":"comment.set_status",` + at + `,"status":"resolved"}]`
 			err := runPlan(laws.Private(t, in), once, laws.Direct, resolve)
-			var r refusal
-			if errors.As(err, &r) {
+			if _, ok := errors.AsType[refusal](err); ok {
 				continue
 			}
 			if err != nil {

@@ -32,7 +32,7 @@ func TestUnportedOpsRefuse(t *testing.T) {
 			continue
 		}
 		for _, mode := range []ops.ChangeMode{ops.ModeTrack, ops.ModeDirect} {
-			first := &ops.FormatParagraph{At: "0000000A", Alignment: ops.Ptr("center")}
+			first := &ops.FormatParagraph{At: "0000000A", Alignment: new("center")}
 			p := &ops.Plan{Base: base, Author: "Ann", ChangeMode: mode,
 				Ops: []ops.Op{{Name: "paragraph.format", Spec: first}, {Name: d.Name, Spec: spec}}}
 			for _, opt := range []Options{{View: viewOpt}, {Commit: p.PreviewKey(), Now: "2026-01-01T00:00:00Z", View: viewOpt}} {

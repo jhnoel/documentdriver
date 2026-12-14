@@ -334,8 +334,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 			rep.Ops = append(rep.Ops, entry)
 			rep.Completed, rep.StoppedAt = i, i
 			code, field := "operation_failed", ""
-			var r *ops.Rejection
-			if errors.As(err, &r) {
+			if r, ok := errors.AsType[*ops.Rejection](err); ok {
 				code, field = r.Code, r.Field
 			}
 			path := "ops[" + strconv.Itoa(i) + "]"
@@ -407,8 +406,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		return &r, nil
 	})
 	if gateErr != nil {
-		var g *integrity.GateFailure
-		if errors.As(gateErr, &g) {
+		if g, ok := errors.AsType[*integrity.GateFailure](gateErr); ok {
 			return &folded{report: rep, diag: invalidOutput(g, changedBy)}, nil
 		}
 		return nil, gateErr
@@ -437,8 +435,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 
 // rejectionMessage is the summary of a refused operation.
 func rejectionMessage(err error) string {
-	var r *ops.Rejection
-	if errors.As(err, &r) {
+	if r, ok := errors.AsType[*ops.Rejection](err); ok {
 		return r.Msg
 	}
 	return err.Error()

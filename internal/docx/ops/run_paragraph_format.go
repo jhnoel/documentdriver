@@ -122,14 +122,11 @@ func (s pprState) equal(t pprState) bool {
 		eqI(s.spaceAfter, t.spaceAfter) && eqI(s.line, t.line) && eqS(s.lineRule, t.lineRule)
 }
 
-// ptr returns a pointer to a copy of value v.
-func ptr[T any](v T) *T { return &v }
-
 // target is para_format_target: the state after the request.
 func (o *FormatParagraph) target(cur pprState) pprState {
 	t := cur
 	if o.Style != nil {
-		t.style = ptr(*o.Style)
+		t.style = new(*o.Style)
 	}
 	if o.Alignment != nil {
 		a := *o.Alignment
@@ -139,10 +136,10 @@ func (o *FormatParagraph) target(cur pprState) pprState {
 		t.jc = &a
 	}
 	if o.IndentLeft != nil {
-		t.left = ptr(int64(*o.IndentLeft))
+		t.left = new(int64(*o.IndentLeft))
 	}
 	if o.IndentRight != nil {
-		t.right = ptr(int64(*o.IndentRight))
+		t.right = new(int64(*o.IndentRight))
 	}
 	if o.FirstLineIndent != nil {
 		v := int64(*o.FirstLineIndent)
@@ -150,23 +147,23 @@ func (o *FormatParagraph) target(cur pprState) pprState {
 		if v >= 0 {
 			t.firstLine = &v
 		} else {
-			t.hanging = ptr(-v)
+			t.hanging = new(-v)
 		}
 	}
 	if o.SpaceBefore != nil {
-		t.spaceBefore = ptr(int64(*o.SpaceBefore))
+		t.spaceBefore = new(int64(*o.SpaceBefore))
 	}
 	if o.SpaceAfter != nil {
-		t.spaceAfter = ptr(int64(*o.SpaceAfter))
+		t.spaceAfter = new(int64(*o.SpaceAfter))
 	}
 	if l := o.LineSpacing; l != nil {
 		switch l.Mode {
 		case "multiple":
-			t.line, t.lineRule = ptr(int64(roundHalfAway(l.Multiple*240))), ptr("auto")
+			t.line, t.lineRule = new(int64(roundHalfAway(l.Multiple*240))), new("auto")
 		case "exact":
-			t.line, t.lineRule = ptr(int64(l.Points)), ptr("exact")
+			t.line, t.lineRule = new(int64(l.Points)), new("exact")
 		case "at_least":
-			t.line, t.lineRule = ptr(int64(l.Points)), ptr("atLeast")
+			t.line, t.lineRule = new(int64(l.Points)), new("atLeast")
 		}
 	}
 	for _, c := range o.Clear {

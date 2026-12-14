@@ -347,8 +347,7 @@ func lazyIsEager(before, after []byte, ws integrity.Workspace, log *integrity.Op
 // checks find them in map order).
 // gateFailureOf is the gate's refusal in err, or nil.
 func gateFailureOf(err error) *integrity.GateFailure {
-	var g *integrity.GateFailure
-	if errors.As(err, &g) {
+	if g, ok := errors.AsType[*integrity.GateFailure](err); ok {
 		return g
 	}
 	return nil

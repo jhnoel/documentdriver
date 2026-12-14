@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"slices"
+
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
@@ -106,9 +108,9 @@ func closeStory(env *Env, h *core.Handle, c *tree.Node, tracked bool) error {
 // lastBlock returns c's last paragraph or table child, or nil.
 func lastBlock(c *tree.Node) *tree.Node {
 	els := c.Elements()
-	for i := len(els) - 1; i >= 0; i-- {
-		if model.IsW(els[i], "p") || model.IsW(els[i], "tbl") {
-			return els[i]
+	for _, el := range slices.Backward(els) {
+		if model.IsW(el, "p") || model.IsW(el, "tbl") {
+			return el
 		}
 	}
 	return nil

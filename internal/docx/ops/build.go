@@ -29,4 +29,6 @@ func NewPlan(base SourceHash, author string, mode ChangeMode, specs ...Spec) (*P
 }
 
 // Ptr returns a pointer to v, for the optional fields of a Spec.
-func Ptr[T any](v T) *T { return &v }
+//
+//go:fix inline
+func Ptr[T any](v T) *T { return new(v) }

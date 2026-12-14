@@ -158,8 +158,7 @@ func partitionLaw(t *testing.T, in string, authors []string) {
 		dir := t.TempDir()
 		all := filepath.Join(dir, "all.docx")
 		err := runPlan(laws.Private(t, in), all, laws.Direct, settleOps(action, ""))
-		var r refusal
-		if errors.As(err, &r) {
+		if _, ok := errors.AsType[refusal](err); ok {
 			continue
 		}
 		if err != nil {
@@ -218,8 +217,7 @@ func keptLaw(t *testing.T, in string, owning []string) {
 	for _, action := range []string{"accept", "reject"} {
 		dst := filepath.Join(t.TempDir(), "settled.docx")
 		err := runPlan(src, dst, laws.Direct, settleOps(action, "", targets...))
-		var r refusal
-		if errors.As(err, &r) {
+		if _, ok := errors.AsType[refusal](err); ok {
 			continue
 		}
 		if err != nil {

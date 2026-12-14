@@ -55,7 +55,7 @@ func TestScaling(t *testing.T) {
 		spec func(mid string) ops.Spec
 	}{
 		{"paragraph.format", func(mid string) ops.Spec {
-			return &ops.FormatParagraph{At: ops.ParagraphAddress(mid), Alignment: ops.Ptr("center")}
+			return &ops.FormatParagraph{At: ops.ParagraphAddress(mid), Alignment: new("center")}
 		}},
 		{"paragraph.insert", func(mid string) ops.Spec {
 			return &ops.InsertParagraph{At: ops.InsertAnchor(mid), Position: "after", HTML: ops.ParagraphContent{Items: []string{"<b>new</b> text"}}}
@@ -74,23 +74,23 @@ func TestScaling(t *testing.T) {
 			return &ops.SetHeader{HTML: "<p>Header <b>text</b></p>"}
 		}},
 		{"list.set", func(mid string) ops.Spec {
-			return &ops.SetList{At: []ops.ParagraphAddress{ops.ParagraphAddress(mid)}, Format: ops.Ptr("bullet")}
+			return &ops.SetList{At: []ops.ParagraphAddress{ops.ParagraphAddress(mid)}, Format: new("bullet")}
 		}},
 		{"cell.format", func(mid string) ops.Spec {
-			return &ops.FormatCell{At: midTable(mid) + "/row:1/cell:1", Format: ops.CellFormat{Fill: ops.Ptr("#ABCDEF")}}
+			return &ops.FormatCell{At: midTable(mid) + "/row:1/cell:1", Format: ops.CellFormat{Fill: new("#ABCDEF")}}
 		}},
 		{"text.replace", func(mid string) ops.Spec {
 			return &ops.ReplaceText{At: ops.ParagraphAddress(mid), Select: "ordinary text", With: "plain words"}
 		}},
 		{"text.revise (document scope)", func(mid string) ops.Spec {
 			n, _ := strconv.ParseUint(mid, 16, 32) //nolint:errcheck // mid is the test's own hex
-			return &ops.ReviseText{Within: ops.Ptr(fmt.Sprintf("Paragraph %d opens", n)), Edits: []ops.TextEdit{{Select: "opens", With: "starts"}}}
+			return &ops.ReviseText{Within: new(fmt.Sprintf("Paragraph %d opens", n)), Edits: []ops.TextEdit{{Select: "opens", With: "starts"}}}
 		}},
 		{"text.format", func(mid string) ops.Spec {
-			return &ops.FormatText{At: ops.ParagraphAddress(mid), Select: "ordinary", Italic: ops.Ptr(true)}
+			return &ops.FormatText{At: ops.ParagraphAddress(mid), Select: "ordinary", Italic: new(true)}
 		}},
 		{"bookmark.add", func(mid string) ops.Spec {
-			return &ops.BookmarkAdd{At: ops.ParagraphAddress(mid), Name: "Middle", Select: ops.Ptr("ordinary")}
+			return &ops.BookmarkAdd{At: ops.ParagraphAddress(mid), Name: "Middle", Select: new("ordinary")}
 		}},
 	} {
 		laws.Scales(t, "docx apply "+c.name, func(n int) (func() error, error) {
@@ -127,7 +127,7 @@ func TestScaling(t *testing.T) {
 		}
 		var specs []ops.Spec
 		for k := range n / 50 {
-			specs = append(specs, &ops.FormatParagraph{At: ops.ParagraphAddress(fmt.Sprintf("%08X", 1+k*50)), Alignment: ops.Ptr("center")})
+			specs = append(specs, &ops.FormatParagraph{At: ops.ParagraphAddress(fmt.Sprintf("%08X", 1+k*50)), Alignment: new("center")})
 		}
 		p, d := ops.ParsePlanJSON(planOf(t, path, "track", specs...))
 		if d != nil {
