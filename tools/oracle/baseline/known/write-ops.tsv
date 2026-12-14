@@ -156,6 +156,7 @@ replace_paragraph/positive/write:mixed/with-a-list-of-runs-and-a-break	track	pro
 replace_paragraph/dirty/fixtures:crates.docxdriver-core.tests.fixtures.projection-parity.parity/*	*	*	README item 14 (stored paraIds): docxdriver's rewritten address is not parity.docx's stored id
 replace_paragraph/dirty/corpus-lo:ooxmlexport.tdf92157/in-a-table-cell	*	code	the cell paragraph holds a placeholder the html leaves out: operation_failed at ops[0].html (contract §7); docxdriver's blocker gives "ambiguous" (upCode)
 replace_paragraph/dirty/corpus-lo:ooxmlexport.tdf92157/in-a-table-cell	*	path	the cell paragraph holds a placeholder the html leaves out: operation_failed at ops[0].html (contract §7); docxdriver names ops[0]
+replace_paragraph/negative/write:mixed/site-typed-rs-326-a-footnote-in-with	*	*	contract §7 (footnotes, owner sign-off pending): Go writes a new footnote from <footnote> in html (reference run, word/footnotes.xml, its rel, content type and settings entry); docxdriver refuses a footnote in html (typed.rs:326)
 # equation.replace and equation.delete (replace_equation, delete_equation), P5 block, 2026-11-13. Accepted
 # projections are identical but for the operator style of LaTeX-converted equations; the rest are paths and codes.
 replace_equation/negative/*/*	*	path	contract §2: a document refusal names the field at fault, ops[0].at; docxdriver says ops[0] (or no path for an alias)
