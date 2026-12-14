@@ -156,6 +156,14 @@ func helpRuleCases() []struct {
 		{"group.create", &GroupCreateSpec{At: []string{"page0/s1", "page0/s1"}}, "at must not name a shape twice"},
 		{"group.create", &GroupCreateSpec{At: []string{"page0/s1", "page0/s2"}, As: "1bad"}, "as must match [A-Za-z_][A-Za-z0-9_]*"},
 		{"group.ungroup", &GroupUngroupSpec{At: "page0"}, "at must be a shape address or $name"},
+		{"document.set_properties", &DocumentSetPropertiesSpec{}, "document.set_properties takes at least one property"},
+		{"document.set_properties", &DocumentSetPropertiesSpec{Title: new("\x01")}, "title holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)"},
+		{"document.set_properties", &DocumentSetPropertiesSpec{Subject: new("\x01")}, "subject holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)"},
+		{"document.set_properties", &DocumentSetPropertiesSpec{Creator: new("\x01")}, "creator holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)"},
+		{"document.set_properties", &DocumentSetPropertiesSpec{Keywords: new("\x01")}, "keywords holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)"},
+		{"document.set_properties", &DocumentSetPropertiesSpec{Description: new("\x01")}, "description holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)"},
+		{"document.set_properties", &DocumentSetPropertiesSpec{Category: new("\x01")}, "category holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)"},
+		{"document.set_properties", &DocumentSetPropertiesSpec{ContentStatus: new("\x01")}, "content_status holds a character XML cannot store (a control character other than tab, line feed or carriage return, or invalid UTF-8)"},
 	}
 }
 

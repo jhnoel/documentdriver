@@ -6,6 +6,7 @@ package read
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/jhnoel/documentdriver/internal/ooxml/coreprops"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/geom"
@@ -40,8 +41,12 @@ type Summary struct {
 	Masters []MasterEntry `json:"masters"`
 	// ValuesStale is set when the document asks Visio to recalculate
 	// on open (RecalcDocument): cached values may be out of date.
-	ValuesStale bool   `json:"values_stale,omitempty"`
-	Notes       []Note `json:"notes"`
+	ValuesStale bool `json:"values_stale,omitempty"`
+	// Properties are the core properties docProps/core.xml holds, by key
+	// (coreprops.Fields; only those present, {} when none); a part that
+	// cannot be read is a note.
+	Properties map[string]string `json:"properties"`
+	Notes      []Note            `json:"notes"`
 }
 
 // PageEntry is one page of the summary, in pages.xml order.
@@ -127,6 +132,11 @@ func Document(input []byte, base string) (*Summary, error) {
 		sum.Masters = append(sum.Masters, entry)
 	}
 	for _, n := range r.Notes() {
+		sum.Notes = append(sum.Notes, Note{At: n.At, Reason: n.Reason})
+	}
+	props, _, notes := coreprops.Read(pkg)
+	sum.Properties = props.Map()
+	for _, n := range notes {
 		sum.Notes = append(sum.Notes, Note{At: n.At, Reason: n.Reason})
 	}
 	return sum, nil

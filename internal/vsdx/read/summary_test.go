@@ -23,7 +23,7 @@ func fixtureBytes(t *testing.T, name string) []byte {
 
 // TestDocumentV1Bytes checks the V1 row: the summary marshalled by
 // cli.Marshal is byte for byte
-// {"base":"B","pages":[{"id":"page0","name":"Page-1","size":[612,792],"orientation":"portrait","print_orientation":"portrait","objects":1}],"masters":[],"notes":[]}.
+// {"base":"B","pages":[{"id":"page0","name":"Page-1","size":[612,792],"orientation":"portrait","print_orientation":"portrait","objects":1}],"masters":[],"properties":{},"notes":[]}.
 func TestDocumentV1Bytes(t *testing.T) {
 	sum, err := Document(fixtureBytes(t, "v1-minimal"), "B")
 	if err != nil {
@@ -33,7 +33,7 @@ func TestDocumentV1Bytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	want := `{"base":"B","pages":[{"id":"page0","name":"Page-1","size":[612,792],"orientation":"portrait","print_orientation":"portrait","objects":1}],"masters":[],"notes":[]}`
+	want := `{"base":"B","pages":[{"id":"page0","name":"Page-1","size":[612,792],"orientation":"portrait","print_orientation":"portrait","objects":1}],"masters":[],"properties":{},"notes":[]}`
 	if string(b) != want {
 		t.Errorf("Marshal = %s, want %s", b, want)
 	}

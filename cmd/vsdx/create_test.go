@@ -73,7 +73,7 @@ func TestCreateChunkBlank(t *testing.T) {
 	if code != cli.ExitOK {
 		t.Fatalf("read exit %d: %+v", code, readErrs)
 	}
-	want := `{"base":"` + cli.Hash(data) + `","pages":[{"id":"page0","name":"Page-1","size":[612,792],"orientation":"portrait","print_orientation":"portrait","objects":0}],"masters":[],"notes":[]}` + "\n"
+	want := `{"base":"` + cli.Hash(data) + `","pages":[{"id":"page0","name":"Page-1","size":[612,792],"orientation":"portrait","print_orientation":"portrait","objects":0}],"masters":[],"properties":{"created":"2000-01-01T00:00:00Z","modified":"2000-01-01T00:00:00Z"},"notes":[]}` + "\n"
 	if readOut != want {
 		t.Errorf("read stdout = %s, want %s", readOut, want)
 	}
@@ -174,7 +174,7 @@ func TestCreateChunkWithPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"base":"` + cli.Hash(data) + `","pages":[{"id":"page0","name":"Overview","size":[792,612],"orientation":"landscape","print_orientation":"landscape","objects":0},{"id":"page1","name":"Wide","size":[1224,792],"orientation":"landscape","print_orientation":"landscape","objects":1}],"masters":[],"notes":[]}` + "\n"
+	want := `{"base":"` + cli.Hash(data) + `","pages":[{"id":"page0","name":"Overview","size":[792,612],"orientation":"landscape","print_orientation":"landscape","objects":0},{"id":"page1","name":"Wide","size":[1224,792],"orientation":"landscape","print_orientation":"landscape","objects":1}],"masters":[],"properties":{"created":"2000-01-01T00:00:00Z","modified":"2000-01-01T00:00:00Z"},"notes":[]}` + "\n"
 	if readOut != want {
 		t.Errorf("c3 read stdout = %s, want %s", readOut, want)
 	}

@@ -61,6 +61,7 @@ var Ops = []OpDef{
 	{Name: "page.reorder", Summary: "move a page before or after another", New: func() Spec { return &PageReorderSpec{} }},
 	{Name: "group.create", Summary: "group shapes of one container into a new group", New: func() Spec { return &GroupCreateSpec{} }},
 	{Name: "group.ungroup", Summary: "move a group's children into its container and remove the group", New: func() Spec { return &GroupUngroupSpec{} }},
+	{Name: "document.set_properties", Summary: "set the drawing's core properties (title, subject, creator, keywords, description, category, content_status), as read's properties show them; \"\" writes an empty value", New: func() Spec { return &DocumentSetPropertiesSpec{} }},
 }
 
 // index is the op table's index, built once.

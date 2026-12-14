@@ -60,7 +60,7 @@ func TestReadSummaryV1(t *testing.T) {
 	if code != cli.ExitOK {
 		t.Fatalf("read exit %d", code)
 	}
-	want := `{"base":"` + cli.Hash(data) + `","pages":[{"id":"page0","name":"Page-1","size":[612,792],"orientation":"portrait","print_orientation":"portrait","objects":1}],"masters":[],"notes":[]}` + "\n"
+	want := `{"base":"` + cli.Hash(data) + `","pages":[{"id":"page0","name":"Page-1","size":[612,792],"orientation":"portrait","print_orientation":"portrait","objects":1}],"masters":[],"properties":{},"notes":[]}` + "\n"
 	if out != want {
 		t.Errorf("read stdout = %s, want %s", out, want)
 	}
