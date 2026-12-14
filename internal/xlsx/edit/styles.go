@@ -206,43 +206,10 @@ func (st *Styles) apply(p StylePlan) (int, error) {
 	if p.NewNumFmt == "" && p.NewFont == "" && p.NewFill == "" && p.NewBorder == "" && p.NewXF == "" {
 		return p.XF, nil
 	}
-	if st.part == "" {
-		name, err := st.w.addStylesPart(st.ns)
-		if err != nil {
-			return 0, err
-		}
-		st.part = name
+	if err := st.open(); err != nil {
+		return 0, err
 	}
-	if st.h == nil {
-		h, err := st.w.core.Part(st.part)
-		if err != nil {
-			return 0, err
-		}
-		st.h = h
-	}
-	root := st.h.Elem(0)
-	add := func(container, ctype, member, x string) error {
-		if x == "" {
-			return nil
-		}
-		c := sml.MainChild(root, container)
-		if c == nil {
-			if err := st.w.insertSmall(st.part, root, "x:CT_Stylesheet", container, `<`+container+` count="0"></`+container+`>`); err != nil {
-				return err
-			}
-			c = sml.MainChild(root, container)
-		}
-		if err := st.w.insertSmall(st.part, c, ctype, member, x); err != nil {
-			return err
-		}
-		n := 0
-		for e := range c.ElementsSeq() {
-			if e.Local() == member {
-				n++
-			}
-		}
-		return st.h.SetAttr(core.Path{SML.Name(container)}, "count", strconv.Itoa(n))
-	}
+	add := st.appendMember
 	if err := add("numFmts", "x:CT_NumFmts", "numFmt", p.NewNumFmt); err != nil {
 		return 0, err
 	}
@@ -258,6 +225,56 @@ func (st *Styles) apply(p StylePlan) (int, error) {
 	if err := add("cellXfs", "x:CT_CellXfs", "xf", p.NewXF); err != nil {
 		return 0, err
 	}
-	st.table = cellfmt.ReadLists(root)
+	st.table = cellfmt.ReadLists(st.h.Elem(0))
 	return p.XF, nil
+}
+
+// open makes the styles part editable: added (DefaultStyles in the
+// workbook's namespace) when the workbook has none, and its handle
+// taken from the edit core.
+func (st *Styles) open() error {
+	if st.part == "" {
+		name, err := st.w.addStylesPart(st.ns)
+		if err != nil {
+			return err
+		}
+		st.part = name
+	}
+	if st.h == nil {
+		h, err := st.w.core.Part(st.part)
+		if err != nil {
+			return err
+		}
+		st.h = h
+	}
+	return nil
+}
+
+// appendMember appends element x ("" for none) to the root's container
+// list (of schema type ctype, members named member), creating the
+// container where CT_Stylesheet puts it when the part has none, and
+// sets the container's count to its number of members. The part must
+// be open.
+func (st *Styles) appendMember(container, ctype, member, x string) error {
+	if x == "" {
+		return nil
+	}
+	root := st.h.Elem(0)
+	c := sml.MainChild(root, container)
+	if c == nil {
+		if err := st.w.insertSmall(st.part, root, "x:CT_Stylesheet", container, `<`+container+` count="0"></`+container+`>`); err != nil {
+			return err
+		}
+		c = sml.MainChild(root, container)
+	}
+	if err := st.w.insertSmall(st.part, c, ctype, member, x); err != nil {
+		return err
+	}
+	n := 0
+	for e := range c.ElementsSeq() {
+		if e.Local() == member {
+			n++
+		}
+	}
+	return st.h.SetAttr(core.Path{SML.Name(container)}, "count", strconv.Itoa(n))
 }

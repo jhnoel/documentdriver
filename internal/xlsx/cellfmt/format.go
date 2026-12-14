@@ -34,6 +34,15 @@ type Format struct {
 type Lists struct {
 	NumFmts                    map[int]string
 	Fonts, Fills, Borders, XFs []string
+	// Dxfs are the bytes of each dxfs/dxf element (the differential
+	// formats conditional formats name by dxfId), in order; nil when
+	// DxfsOther.
+	Dxfs []string
+	// DxfsOther is a dxfs list holding an element other than a main
+	// dxf (Hancell wraps entries in mc:AlternateContent, apache-poi
+	// style-alternate-content.xlsx): which entry a dxfId names is not
+	// derived, so none is shown or added.
+	DxfsOther bool
 	// Strict is a styles part in the Strict namespace.
 	Strict bool
 }

@@ -1,6 +1,7 @@
 package read
 
 import (
+	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 )
 
@@ -105,6 +106,11 @@ type CellsResult struct {
 	// order (validations.go); range.set_validation takes an entry back
 	// as it is.
 	Validations []ValidationEntry `json:"validations"`
+	// ConditionalFormats are the conditional formats with a cell in
+	// Range (the whole sheet for --sheet), each at its whole sqref, in
+	// document order (condformats.go);
+	// range.set_conditional_format takes an entry back as it is.
+	ConditionalFormats []CondFormatEntry `json:"conditional_formats"`
 	// Hidden are the hidden row runs ("Budget!5:7") then hidden column
 	// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
 	// clipping approved).
@@ -156,6 +162,42 @@ type ValidationEntry struct {
 	ShowErrorMessage bool              `json:"show_error_message,omitempty"`
 	Prompt           *ValidationPrompt `json:"prompt,omitempty"`
 	Error            *ValidationAlert  `json:"error,omitempty"`
+}
+
+// CondFormatEntry is one conditional format (one stored
+// conditionalFormatting element) as read shows it: At, its sqref in
+// ValidationEntry's form, and its rules in the order stored. With
+// "op":"range.set_conditional_format" added, an entry is the operation
+// that writes it as it is (a no-op).
+type CondFormatEntry struct {
+	At    string          `json:"at"`
+	Rules []CondRuleEntry `json:"rules"`
+}
+
+// CondRuleEntry is one rule of a conditional format (sheet.RuleView):
+// Type in snake_case; Priority as stored; Operator (cell_is) in
+// snake_case; Formulas "=" and the formula as Excel shows it (cell_is,
+// expression); Text (the text rules); Rank, Percent, Bottom (top10);
+// AboveAverage (shown false only), EqualAverage, StdDev (above_average);
+// Dxf, the differential format the rule applies, in range.format's
+// fields (cellfmt.OfDxf; left out when the rule has none or it shows
+// nothing); StopIfTrue. A read-only rule type (color_scale, data_bar,
+// icon_set, time_period, contains_errors, not_contains_errors) shows
+// its type, priority, dxf and stop_if_true only, with a note.
+type CondRuleEntry struct {
+	Type         string          `json:"type"`
+	Priority     int             `json:"priority"`
+	Operator     string          `json:"operator,omitempty"`
+	Formulas     []string        `json:"formulas,omitempty"`
+	Text         string          `json:"text,omitempty"`
+	Rank         *int            `json:"rank,omitempty"`
+	Percent      bool            `json:"percent,omitempty"`
+	Bottom       bool            `json:"bottom,omitempty"`
+	AboveAverage *bool           `json:"above_average,omitempty"`
+	EqualAverage bool            `json:"equal_average,omitempty"`
+	StdDev       *int            `json:"std_dev,omitempty"`
+	Dxf          *cellfmt.Format `json:"dxf,omitempty"`
+	StopIfTrue   bool            `json:"stop_if_true,omitempty"`
 }
 
 // ValidationPrompt is a data validation's input message: promptTitle

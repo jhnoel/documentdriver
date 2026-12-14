@@ -138,12 +138,12 @@ func ValidationsInside(items []sheet.Validation, sheetName string, at []sheet.Bo
 }
 
 // X14Meets checks the sqref texts of a sheet's extension-list (x14)
-// data validations (sheet.X14ValidationSqrefs) against at: one with a
-// cell in at, or one whose sqref does not parse (its cells are
-// unknown), is a Rejection (operation_failed at at): the tool reads
-// and writes no extension-list validation, so it does not write over
-// one.
-func X14Meets(sqrefs []string, sheetName string, at []sheet.Box) error {
+// data validations or conditional formats (what names them in the
+// message: "data validation") against at: one with a cell in at, or
+// one whose sqref does not parse (its cells are unknown), is a
+// Rejection (operation_failed at at): the tool reads and writes no
+// extension-list entry, so it does not write over one.
+func X14Meets(sqrefs []string, sheetName string, at []sheet.Box, what string) error {
 	for _, sq := range sqrefs {
 		boxes, ok := sheet.SqrefBoxes(sq)
 		if ok && !boxesMeet(boxes, at) {
@@ -153,7 +153,7 @@ func X14Meets(sqrefs []string, sheetName string, at []sheet.Box) error {
 		if ok {
 			detail = sqrefText(sheetName, boxes)
 		}
-		return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "an extension-list (x14) data validation covers cells of the range; the tool does not write over it", Detail: detail}
+		return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "an extension-list (x14) " + what + " covers cells of the range; the tool does not write over it", Detail: detail}
 	}
 	return nil
 }

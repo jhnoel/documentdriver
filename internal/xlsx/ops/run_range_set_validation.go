@@ -203,9 +203,17 @@ func sheetValidations(s *edit.Sheet) (string, sheet.ValidationList, error) {
 }
 
 // x14Check refuses at when an extension-list (x14) data validation of
-// s has a cell in it (X14Meets). An extension list that cannot be lexed
-// makes the target unreadable.
+// s has a cell in it (X14Meets).
 func x14Check(s *edit.Sheet, at []sheet.Box) error {
+	return x14CheckOf(s, at, sheet.X14ValidationSqrefs, "data validation")
+}
+
+// x14CheckOf refuses at when an extension-list (x14) entry of s that
+// sqrefs lists (sheet.X14ValidationSqrefs,
+// sheet.X14ConditionalFormatSqrefs) has a cell in it (X14Meets; what
+// names the entries). An extension list that cannot be lexed makes the
+// target unreadable.
+func x14CheckOf(s *edit.Sheet, at []sheet.Box, sqrefs func(string) ([]string, error), what string) error {
 	ext, ok, err := s.Element("extLst")
 	if err != nil {
 		return FromEdit(err, "at")
@@ -213,11 +221,11 @@ func x14Check(s *edit.Sheet, at []sheet.Box) error {
 	if !ok || ext == "" {
 		return nil
 	}
-	sqrefs, err := sheet.X14ValidationSqrefs(ext)
+	list, err := sqrefs(ext)
 	if err != nil {
 		return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: model.SheetID(s.Name()) + " extension list cannot be read", Detail: err.Error()}
 	}
-	return X14Meets(sqrefs, s.Name(), at)
+	return X14Meets(list, s.Name(), at, what)
 }
 
 // changedAreas reports each area of a as changed.

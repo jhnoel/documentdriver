@@ -19,6 +19,8 @@ var Ops = []OpDef{
 	opRangeDeleteHyperlink,
 	opRangeSetValidation,
 	opRangeDeleteValidation,
+	opRangeSetConditionalFormat,
+	opRangeDeleteConditionalFormat,
 	opCellMerge,
 	opCellSplit,
 	opSheetAdd,

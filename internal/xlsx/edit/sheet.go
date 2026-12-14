@@ -776,14 +776,21 @@ func (s *Sheet) patchElements(p *splice.Patch, elems map[string]string) error {
 			}
 			continue
 		}
-		for i, c := range occ {
-			repl := ""
-			if i == 0 {
-				repl = x
+		// Occurrences that touch (one ends where the next starts, as the
+		// conditionalFormatting elements Excel writes do) are replaced as
+		// one span: a run of empty replacements, one per element, would
+		// make the patch's junction check quadratic in the run.
+		repl := x
+		for i := 0; i < len(occ); {
+			j := i
+			for j+1 < len(occ) && occ[j].end == occ[j+1].start {
+				j++
 			}
-			if err := p.Replace(c.start, c.end, repl); err != nil {
+			if err := p.Replace(occ[i].start, occ[j].end, repl); err != nil {
 				return err
 			}
+			repl = ""
+			i = j + 1
 		}
 	}
 	return nil

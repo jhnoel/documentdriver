@@ -282,6 +282,14 @@ func elementText(xml string, t xmlscan.Token, end int) (string, bool) {
 // xm:sqref). Names are matched by local name. A validation without a
 // sqref child is "". Errors: bytes xmlscan cannot lex.
 func X14ValidationSqrefs(xml string) ([]string, error) {
+	return x14Sqrefs(xml, "dataValidations", "dataValidation")
+}
+
+// x14Sqrefs returns the sqref texts (decoded, as stored) of each member
+// element inside a container element of an ext of extension list xml:
+// the text of the member's sqref child ("" when it has none). Names are
+// matched by local name. Errors: bytes xmlscan cannot lex.
+func x14Sqrefs(xml, container, member string) ([]string, error) {
 	var out []string
 	var stack []string
 	var text strings.Builder
@@ -296,12 +304,12 @@ func X14ValidationSqrefs(xml string) ([]string, error) {
 		case xmlscan.StartTag, xmlscan.EmptyTag:
 			local := t.Local(xml)
 			n := len(stack)
-			if local == "dataValidation" && n >= 2 && stack[n-1] == "dataValidations" && stack[n-2] == "ext" {
+			if local == member && n >= 2 && stack[n-1] == container && stack[n-2] == "ext" {
 				out = append(out, "")
 			}
 			if t.Kind == xmlscan.StartTag {
 				stack = append(stack, local)
-				if local == "sqref" && n >= 1 && stack[n-1] == "dataValidation" && len(out) > 0 {
+				if local == "sqref" && n >= 1 && stack[n-1] == member && len(out) > 0 {
 					inSqref = true
 					text.Reset()
 				}

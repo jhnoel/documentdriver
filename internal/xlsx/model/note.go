@@ -92,6 +92,14 @@ const (
 	// it holds markup the tool does not model, or it is stored in the
 	// extension list (x14), which the tool reads and writes nowhere.
 	NoteValidation NoteKind = "validation"
+	// NoteConditionalFormat: a conditional format left out of
+	// conditional_formats (its range does not parse, it belongs to a
+	// pivot table, it holds markup the tool does not model, a rule's type
+	// is not a schema value), a rule shown in part or read-only, a rule's
+	// dxf with what range.format's fields cannot show, or a conditional
+	// format stored in the extension list (x14), which the tool reads and
+	// writes nowhere.
+	NoteConditionalFormat NoteKind = "conditional_format"
 	// NoteComment: a comment whose ref is not one cell, or whose
 	// authorId names no author.
 	NoteComment NoteKind = "comment"

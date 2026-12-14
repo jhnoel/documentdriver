@@ -115,8 +115,9 @@ func (e element) children() ([]element, error) {
 // (<styleSheet>): numFmts/numFmt by numFmtId (one that does not parse as
 // an unsigned 32-bit id is left out; a later one with the same id wins,
 // as Excel reads it) and the stored bytes of each fonts/font,
-// fills/fill, borders/border and cellXfs/xf, in order. Elements in other
-// namespaces are ignored; both main namespaces are read, and Strict says
+// fills/fill, borders/border, cellXfs/xf and dxfs/dxf, in order. Elements in other
+// namespaces are ignored (but a dxfs list holding any sets DxfsOther
+// and lists no dxf); both main namespaces are read, and Strict says
 // which.
 func ReadLists(root *tree.Node) Lists {
 	l := Lists{NumFmts: map[int]string{}, Strict: root.Space() == sml.NSStrict}
@@ -137,6 +138,15 @@ func ReadLists(root *tree.Node) Lists {
 	l.Fills = memberBytes(root, "fills", "fill")
 	l.Borders = memberBytes(root, "borders", "border")
 	l.XFs = memberBytes(root, "cellXfs", "xf")
+	l.Dxfs = memberBytes(root, "dxfs", "dxf")
+	if c := sml.MainChild(root, "dxfs"); c != nil {
+		for n := range c.ElementsSeq() {
+			if !sml.IsMain(n.Space()) || n.Local() != "dxf" {
+				l.Dxfs, l.DxfsOther = nil, true
+				break
+			}
+		}
+	}
 	return l
 }
 

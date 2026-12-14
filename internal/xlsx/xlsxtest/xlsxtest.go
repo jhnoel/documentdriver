@@ -82,6 +82,9 @@ type Book struct {
 	// numFmtIds (nil: one General xf).
 	NumFmts map[int]string
 	XFs     []int
+	// Dxfs are the dxfs entries, each a whole <dxf> element (nil: an
+	// empty dxfs).
+	Dxfs []string
 	// DefinedNames is the content of <definedNames> ("" for none);
 	// CalcPr the calcPr element ("" for none); Date1904 sets
 	// workbookPr@date1904.
@@ -317,8 +320,16 @@ func (b Book) styles(ns string) string {
 		`<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
 		fmt.Sprintf(`<cellXfs count="%d">%s</cellXfs>`, len(xfs), xf.String()) +
 		`<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
-		`<dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>` +
+		dxfs(b.Dxfs) + `<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>` +
 		`</styleSheet>`
+}
+
+// dxfs returns the dxfs element holding list (self-closing when empty).
+func dxfs(list []string) string {
+	if len(list) == 0 {
+		return `<dxfs count="0"/>`
+	}
+	return `<dxfs count="` + strconv.Itoa(len(list)) + `">` + strings.Join(list, "") + `</dxfs>`
 }
 
 // Write writes the workbook to dir/name and returns the path.

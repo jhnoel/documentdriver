@@ -25,6 +25,21 @@ import (
 // path in tab order, its part name and every validation read lists for
 // the whole sheet.
 func lawSheetValidations(path string) (map[string]string, map[string][]read.ValidationEntry, []string, error) {
+	parts, cells, order, err := lawSheetReads(path)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	vals := map[string][]read.ValidationEntry{}
+	for name, c := range cells {
+		vals[name] = c.Validations
+	}
+	return parts, vals, order, nil
+}
+
+// lawSheetReads returns, for each worksheet of the workbook at path in
+// tab order, its part name and read's result for the whole sheet (one
+// cell read: what the sheet lists beside its cells is complete).
+func lawSheetReads(path string) (map[string]string, map[string]*read.CellsResult, []string, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // test input
 	if err != nil {
 		return nil, nil, nil, err
@@ -47,7 +62,7 @@ func lawSheetValidations(path string) (map[string]string, map[string][]read.Vali
 		ws[r.Name] = r.Part
 	}
 	parts := map[string]string{}
-	vals := map[string][]read.ValidationEntry{}
+	cells := map[string]*read.CellsResult{}
 	var order []string
 	for _, s := range wb.Sheets {
 		part, ok := ws[s.Name]
@@ -58,10 +73,10 @@ func lawSheetValidations(path string) (map[string]string, map[string][]read.Vali
 		if err != nil || c.Sheet != model.SheetID(s.Name) || slices.ContainsFunc(c.Notes, func(n model.Note) bool { return n.Kind == model.NoteSheetKind }) {
 			continue // a chartsheet, or a sheet read cannot scan
 		}
-		parts[s.Name], vals[s.Name] = part, c.Validations
+		parts[s.Name], cells[s.Name] = part, c
 		order = append(order, s.Name)
 	}
-	return parts, vals, order, nil
+	return parts, cells, order, nil
 }
 
 // lawValidationSendable reports whether validation k of one sheet's
