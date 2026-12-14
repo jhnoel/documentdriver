@@ -140,6 +140,7 @@ FUZZ_TARGETS = \
 	./internal/xlsx/sheet:FuzzSST \
 	./internal/xlsx/sheet:FuzzReadValidations \
 	./internal/xlsx/sheet:FuzzReadConditionalFormats \
+	./internal/xlsx/sheet:FuzzReadAutoFilter \
 	./internal/xlsx/sheet:FuzzReadComments \
 	./internal/xlsx/sheet:FuzzReadVML \
 	./internal/xlsx/read:FuzzRead \
