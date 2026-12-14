@@ -8,8 +8,8 @@ import (
 // output and for P2's edit overlay. It is read-only once Scan returns.
 //
 // Memory: 8 bytes per <row> (row number with the hidden flag, and the
-// byte offset of its start tag), plus O(merges + shared groups + array
-// formulas + hidden column runs). Shared masters keep their formula text.
+// byte offset of its start tag), plus O(merges + hyperlinks + shared
+// groups + array formulas + hidden column runs). Shared masters keep their formula text.
 type Index struct {
 	// Dimension is dimension@ref as stored; HasDimension says the element
 	// and attribute were present.
@@ -22,6 +22,7 @@ type Index struct {
 	rows       []rowEntry
 	used       Bounds
 	merges     []formula.Range
+	hyperlinks []Hyperlink
 	hiddenCols [][2]int
 	styledCols [][2]int
 	// masters are the shared-formula masters in document order

@@ -178,7 +178,7 @@ func (s *scanner) Start(n *tree.Node) error {
 		case "dimension":
 			s.ix.Dimension, s.ix.HasDimension = n.Attr("ref")
 			return s.skipThis()
-		case "sheetData", "cols", "mergeCells":
+		case "sheetData", "cols", "mergeCells", "hyperlinks":
 		default:
 			return s.skipThis()
 		}
@@ -189,6 +189,9 @@ func (s *scanner) Start(n *tree.Node) error {
 		return s.skipThis()
 	case d == dRow && parent == "mergeCells" && local == "mergeCell":
 		s.merge(n)
+		return s.skipThis()
+	case d == dRow && parent == "hyperlinks" && local == "hyperlink":
+		s.ix.hyperlinks = append(s.ix.hyperlinks, hyperlinkOf(&s.ns, n))
 		return s.skipThis()
 	case d == dCell && local == "c":
 		return s.startCell(n)

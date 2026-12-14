@@ -96,6 +96,10 @@ type CellsResult struct {
 	// Merges are the merged ranges that intersect Range, unclipped,
 	// sheet-qualified, in document order.
 	Merges []string `json:"merges"`
+	// Hyperlinks are the cell hyperlinks whose range intersects Range,
+	// unclipped, in document order (hyperlinks.go); range.set_hyperlink
+	// takes an entry back as it is.
+	Hyperlinks []HyperlinkEntry `json:"hyperlinks"`
 	// Hidden are the hidden row runs ("Budget!5:7") then hidden column
 	// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
 	// clipping approved).
@@ -107,6 +111,20 @@ type CellsResult struct {
 	// Truncated is set when --limit cut the read (decision 6).
 	Truncated *Truncated   `json:"truncated,omitempty"`
 	Notes     []model.Note `json:"notes"`
+}
+
+// HyperlinkEntry is one cell hyperlink as read shows it: At, its range
+// sheet-qualified ("Budget!A1", "Budget!B2:C3"); URL, the target of its
+// external relationship as stored; Location, Display and Tooltip, its
+// attributes as stored. An absent or empty attribute is left out. With
+// "op":"range.set_hyperlink" added, an entry is the operation that
+// writes it as it is (a no-op).
+type HyperlinkEntry struct {
+	At       string `json:"at"`
+	URL      string `json:"url,omitempty"`
+	Location string `json:"location,omitempty"`
+	Display  string `json:"display,omitempty"`
+	Tooltip  string `json:"tooltip,omitempty"`
 }
 
 // Truncated is where a cut read resumes.

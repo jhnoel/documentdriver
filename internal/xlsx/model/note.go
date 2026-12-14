@@ -83,6 +83,10 @@ const (
 	NoteStale NoteKind = "stale"
 	// NoteName: a defined name whose scope cannot be resolved.
 	NoteName NoteKind = "name"
+	// NoteHyperlink: a hyperlink whose range does not parse or whose
+	// relationship is missing, unreadable or not an external hyperlink:
+	// left out of hyperlinks.
+	NoteHyperlink NoteKind = "hyperlink"
 	// NoteMore: the last note when MaxNotes was reached.
 	NoteMore NoteKind = "more"
 )

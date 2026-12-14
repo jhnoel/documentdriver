@@ -15,6 +15,8 @@ var Ops = []OpDef{
 	opRowFormat,
 	opColumnFormat,
 	opRangeFormat,
+	opRangeSetHyperlink,
+	opRangeDeleteHyperlink,
 	opCellMerge,
 	opCellSplit,
 	opSheetAdd,
