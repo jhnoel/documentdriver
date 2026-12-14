@@ -1,33 +1,57 @@
 package htmlx
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/jhnoel/documentdriver/internal/laws"
 )
 
-// TestLargeInputsAreLinear guards against quadratic paths: long text split
-// by comments, many attributes, many paragraphs and deep-but-capped
-// nesting each parse within timeBudget (quadratic behaviour takes minutes).
-func TestLargeInputsAreLinear(t *testing.T) {
-	for name, in := range map[string]string{
-		"comments":   "<p>" + strings.Repeat("a<!---->", 200000) + "</p>",
-		"attributes": "<p" + attrs(50000) + ">x</p>",
-		"paragraphs": strings.Repeat("<p>x", 200000),
-		"nesting":    strings.Repeat("<span>", MaxDepth-1) + strings.Repeat("x", 100000),
-		"cells":      "<table>" + strings.Repeat("<tr><td>x", 50000) + "</table>",
-	} {
-		start := time.Now()
-		if _, err := ParseHTML(in, Options{}); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-		if d := time.Since(start); d > timeBudget {
-			t.Errorf("%s: %v", name, d)
-		}
+// largeShapes are the pathological input shapes of TestScalingLargeInputs:
+// long text split by comments, many attributes, many paragraphs,
+// deep-but-capped nesting over long text, and many table cells. Each
+// builds its input for n laws units; at laws.Large units every shape is
+// the size this test has always parsed (200,000 comments or paragraphs,
+// 48,000 attributes or cells, 100,000 characters under MaxDepth-1
+// spans).
+var largeShapes = []struct {
+	name  string
+	build func(n int) string
+}{
+	{"comments", func(n int) string { return "<p>" + strings.Repeat("a<!---->", 50*n) + "</p>" }},
+	{"attributes", func(n int) string { return "<p" + attrs(12*n) + ">x</p>" }},
+	{"paragraphs", func(n int) string { return strings.Repeat("<p>x", 50*n) }},
+	{"nesting", func(n int) string { return strings.Repeat("<span>", MaxDepth-1) + strings.Repeat("x", 25*n) }},
+	{"cells", func(n int) string { return "<table>" + strings.Repeat("<tr><td>x", 12*n) + "</table>" }},
+}
+
+// TestScalingLargeInputs guards the HTML parser against quadratic paths
+// on each of largeShapes: laws.Scales holds bytes and allocations at 4n
+// against n units to at most 5.5 times in every run, and laws.TimeScales
+// holds the time ratio to at most 8, a verdict only in make scaling
+// (LAWS_TIME_VERDICT=1), so a quadratic loop that allocates nothing is
+// caught there.
+func TestScalingLargeInputs(t *testing.T) {
+	for _, s := range largeShapes {
+		t.Run(s.name, func(t *testing.T) {
+			setup := func(n int) (func() error, error) {
+				in := s.build(n)
+				return func() error {
+					if _, err := ParseHTML(in, Options{}); err != nil {
+						return fmt.Errorf("parse %s at %d units: %w", s.name, n, err)
+					}
+					return nil
+				}, nil
+			}
+			laws.Scales(t, "htmlx parse "+s.name, setup)
+			laws.TimeScales(t, "htmlx parse "+s.name, setup)
+		})
 	}
 }
 
+// attrs returns n attributes of varied names, each with a leading space.
 func attrs(n int) string {
 	var b strings.Builder
 	for i := range n {
