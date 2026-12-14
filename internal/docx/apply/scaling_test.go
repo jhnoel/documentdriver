@@ -55,7 +55,7 @@ func TestScaling(t *testing.T) {
 		spec func(mid string) ops.Spec
 	}{
 		{"paragraph.format", func(mid string) ops.Spec {
-			return &ops.FormatParagraph{At: ops.ParagraphAddress(mid), Alignment: new("center")}
+			return &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(mid)), Alignment: new("center")}
 		}},
 		{"paragraph.insert", func(mid string) ops.Spec {
 			return &ops.InsertParagraph{At: ops.InsertAnchor(mid), Position: "after", HTML: ops.ParagraphContent{Items: []string{"<b>new</b> text"}}}
@@ -112,6 +112,31 @@ func TestScaling(t *testing.T) {
 			}, nil
 		})
 	}
+	laws.Scales(t, "docx apply bulk paragraph.format", func(n int) (func() error, error) {
+		path, _, err := doc(n)
+		if err != nil {
+			return nil, err
+		}
+		targets := ops.ParagraphTargets{List: true}
+		for k := range n / 50 {
+			targets.Items = append(targets.Items, ops.ParagraphAddress(fmt.Sprintf("%08X", 1+k*50)))
+		}
+		p, d := ops.ParsePlanJSON(planOf(t, path, "track", &ops.FormatParagraph{At: targets, Alignment: new("center")}))
+		if d != nil {
+			return nil, fmt.Errorf("%s", d.Message)
+		}
+		opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+		return func() error {
+			r, err := Run(path, p, opt)
+			if err != nil {
+				return err
+			}
+			if r.Outcome != Committed {
+				return fmt.Errorf("%s: %+v", r.Outcome, r.Diagnostic)
+			}
+			return nil
+		}, nil
+	})
 	// The operations of a plan cost what they do, not the document once
 	// each: a plan of one paragraph format per fifty paragraphs (20, then
 	// 80) costs about four times as much on four times the paragraphs,
@@ -127,7 +152,7 @@ func TestScaling(t *testing.T) {
 		}
 		var specs []ops.Spec
 		for k := range n / 50 {
-			specs = append(specs, &ops.FormatParagraph{At: ops.ParagraphAddress(fmt.Sprintf("%08X", 1+k*50)), Alignment: new("center")})
+			specs = append(specs, &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(fmt.Sprintf("%08X", 1+k*50))), Alignment: new("center")})
 		}
 		p, d := ops.ParsePlanJSON(planOf(t, path, "track", specs...))
 		if d != nil {

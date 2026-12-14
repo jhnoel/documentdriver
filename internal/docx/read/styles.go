@@ -2,12 +2,14 @@ package read
 
 import (
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
 // listStyles lists the style definitions of the styles part beside the
 // main document part: styleId, type (paragraph when absent), default,
-// name, basedOn and next. A package without the part lists none; one whose
+// name, basedOn, next and resolved CSS for paragraph and character styles.
+// A package without the part lists none; one whose
 // part is not well formed is rejected.
 func listStyles(pkg *model.Package) (Object, string) {
 	name := pkg.StylesPartName()
@@ -18,6 +20,7 @@ func listStyles(pkg *model.Package) (Object, string) {
 	if err != nil {
 		return nil, "styles.xml parse failed: " + err.Error()
 	}
+	catalog := view.LoadStyles(pkg).Catalog()
 	styles := []any{}
 	x.Doc.Node().Walk(func(n *tree.Node) bool {
 		if !model.IsW(n, "style") {
@@ -32,6 +35,9 @@ func listStyles(pkg *model.Package) (Object, string) {
 			typ = "paragraph"
 		}
 		e := Object{"id": id, "type": typ}
+		if css, found := catalog[id]; found && (typ == "paragraph" || typ == "character") {
+			e["css"] = css
+		}
 		if d, ok := model.Attr(n, "default"); ok && d == "1" {
 			e["default"] = true
 		}

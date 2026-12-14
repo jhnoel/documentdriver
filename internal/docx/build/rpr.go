@@ -26,6 +26,9 @@ type runProperty struct {
 func runPropertiesOf(f html.Fmt) []runProperty {
 	var out []runProperty
 	val := func(local, v string) { out = append(out, runProperty{local, [][2]string{{"val", v}}}) }
+	if f.CharacterStyle.OK {
+		val("rStyle", f.CharacterStyle.V)
+	}
 	if f.Bold {
 		out = append(out, runProperty{local: "b"})
 	}

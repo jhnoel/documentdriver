@@ -4,7 +4,7 @@
 
 A docx plan is a JSON object in the grammar of the agent contract (`docs/contract.md`): `base` (the
 `sha256:` hash of the document it was written against), `author`, `change_mode` (`track` or `direct`)
-optional `styles` (direct only, an array of new paragraph styles with `id` and `css`),
+optional `styles` (direct only, an array of new styles with `id`, `css`, optional `type` and `based_on`),
 and `ops`, the operations in order. `docs/docx-plan.schema.json` is its JSON Schema. Plans are JSON
 only. The operation names and fields are the contract's; each operation names the docxdriver 0.5.2
 operation it runs as, which `tools/oracle` translates plans by for parity runs.
@@ -145,6 +145,7 @@ Change mode: Exact.
 | `at` | ParagraphAddress | yes |  |  |
 | `select` | string | yes |  |  |
 | `occurrence` | integer | no |  |  |
+| `style` | string Declared character style id. | no |  |  |
 | `bold` | boolean | no |  |  |
 | `italic` | boolean | no |  |  |
 | `underline` | boolean | no |  |  |
@@ -154,7 +155,7 @@ Change mode: Exact.
 | `color` | string | no |  |  |
 | `highlight` | HighlightColor | no |  |  |
 | `font_size` | Points | no |  |  |
-| `clear` | list of string | no (default `[]`) | `bold`, `italic`, `underline`, `strike`, `superscript`, `subscript`, `highlight`, `color`, `font_size` |  |
+| `clear` | list of string | no (default `[]`) | `bold`, `italic`, `underline`, `strike`, `superscript`, `subscript`, `highlight`, `color`, `font_size`, `style` |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
@@ -222,7 +223,7 @@ Change mode: Exact.
 
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
-| `at` | ParagraphAddress | yes |  |  |
+| `at` | ParagraphTargets One address or a nonempty list. Group aliases expand in a list. | yes |  |  |
 | `style` | string | no |  |  |
 | `alignment` | string | no | `left`, `center`, `right`, `justify=both` | w:ST_Jc |
 | `indent_left` | SignedPoints | no |  |  |

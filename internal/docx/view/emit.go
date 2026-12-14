@@ -35,6 +35,7 @@ type pending struct {
 // formatting tags, formatting nests span, b, i, u, s, sup or sub and keeps
 // the longest common prefix open; milestones go in place.
 type emitter struct {
+	direct      bool
 	out         *strings.Builder
 	c           *partCtx
 	view        View
@@ -81,7 +82,7 @@ func (e *emitter) fieldEnd() {
 // fmtStack returns the formatting tag stack for f, outermost first.
 func fmtStack(f fmtState) []string {
 	var s []string
-	if hasInlineCSS(f) {
+	if f.characterStyle != "" || hasInlineCSS(f) {
 		s = append(s, "span")
 	}
 	if f.bold {
@@ -172,10 +173,20 @@ func (e *emitter) transition(ins, del wrapper, f fmtState, p pending) {
 func (e *emitter) openFmtTag(tag string, p pending, outermost bool, f fmtState) {
 	e.out.WriteString("<" + tag)
 	if tag == "span" {
+		if id := f.characterStyle; id != "" {
+			e.out.WriteString(` data-style="` + escapeAttr(id) + `"`)
+			if e.c.r.agent {
+				if dec, ok := e.c.r.decoded(id); ok {
+					e.c.sink.classes[dec] = true
+				}
+			}
+		}
 		if f.highlight != "" {
 			e.out.WriteString(` data-highlight="` + f.highlight + `"`)
 		}
-		e.out.WriteString(` style="` + escapeAttr(inlineCSS(f)) + `"`)
+		if hasInlineCSS(f) {
+			e.out.WriteString(` style="` + escapeAttr(inlineCSS(f)) + `"`)
+		}
 	}
 	if outermost && p.set {
 		e.out.WriteString(` data-format-change="true"`)
@@ -215,7 +226,7 @@ func (e *emitter) transitionFmt(f fmtState, p pending) {
 	for keep < len(current) && keep < len(target) && current[keep] == target[keep] {
 		keep++
 	}
-	if e.fmt.highlight != f.highlight || e.fmt.resets != f.resets || e.fmt.color != f.color ||
+	if e.fmt.characterStyle != f.characterStyle || e.fmt.highlight != f.highlight || e.fmt.resets != f.resets || e.fmt.color != f.color ||
 		e.fmt.hasColor != f.hasColor || e.fmt.size != f.size || e.fmt.hasSize != f.hasSize ||
 		e.fmt.font != f.font || e.fmt.hasFont != f.hasFont {
 		keep = 0
@@ -551,7 +562,7 @@ func runPending(run *tree.Node) pending {
 
 // run emits run's children with its formatting and pending revision identity.
 func (e *emitter) run(run, ins, del *tree.Node) {
-	f := e.c.r.styles.runFormat(run, e.view == Original)
+	f := e.c.r.styles.projectRun(run, e.view == Original, e.direct)
 	var p pending
 	if e.view == Markup {
 		p = runPending(run)

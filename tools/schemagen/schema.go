@@ -23,6 +23,7 @@ var typeDocs = map[string]string{
 	"ListLevel":        "One bounded level in a new multilevel list definition. Array position is level (0..8).",
 	"TextEdit":         "One replacement inside a `text.revise` scope.",
 	"HighlightColor":   "The exact ECMA-376 ST_HighlightColor palette; None is an explicit off override.",
+	"ParagraphTargets": "One paragraph address or a nonempty list of addresses. A group alias expands in a list.",
 	"ParagraphContent": "`paragraph.insert`'s `html`: one paragraph's inline content, or a list of them inserted as consecutive paragraphs in list order.",
 }
 
@@ -56,6 +57,7 @@ func fixedDefs() map[string]obj {
 			obj{"type": "string", "pattern": "^revision:[0-9]+$"},
 			obj{"type": "array", "items": obj{"type": "string", "pattern": `^(?:[A-F0-9]{8}(?:~[1-9][0-9]*)?|\$[A-Za-z_][A-Za-z0-9_]*)$`}},
 		}},
+		"ParagraphTargets": {"description": typeDocs["ParagraphTargets"], "oneOf": []any{ref("ParagraphAddress"), obj{"type": "array", "items": ref("ParagraphAddress"), "minItems": 1}}},
 		"ParagraphContent": {"anyOf": []any{obj{"type": "string"}, obj{"type": "array", "items": obj{"type": "string"}}},
 			"description": typeDocs["ParagraphContent"]},
 		"ChangeMode":     enum("ChangeMode"),
@@ -212,6 +214,9 @@ func (g *gen) structSchema(t reflect.Type, tag, variant string) obj {
 			} else if _, isRef := p["$ref"]; isRef && !omitzero {
 				p = obj{"allOf": []any{p}}
 			}
+		}
+		if t == reflect.TypeFor[ops.StyleDefinition]() && name == "type" {
+			p["enum"] = toAny(strings.Split(f.Tag.Get("enum"), ","))
 		}
 		if hasDefault && !omitzero && def != "null" {
 			p["default"] = defaultValue(def)

@@ -18,7 +18,7 @@ func TestRebuiltPropertiesKeepTheirFaults(t *testing.T) {
 	t.Run("track paragraph.format snapshots a faulty pPr", func(t *testing.T) {
 		path := writeDocx(t, `<w:p w14:paraId="0000000A"><w:pPr><w:ind w:left="abc"/></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`)
 		mustFault(t, path, "ind")
-		c := commit(t, path, planOf(t, path, "track", &ops.FormatParagraph{At: "0000000A", Alignment: new("right")}))
+		c := commit(t, path, planOf(t, path, "track", &ops.FormatParagraph{At: ops.OneParagraph("0000000A"), Alignment: new("right")}))
 		if c.Outcome != Committed {
 			t.Fatalf("%s %+v", c.Outcome, c.Diagnostic)
 		}

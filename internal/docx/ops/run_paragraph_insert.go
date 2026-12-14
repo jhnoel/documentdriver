@@ -133,7 +133,7 @@ func (o *InsertParagraph) Run(env *Env) error {
 	if err := env.WS.Core().EnsureRootNamespace(part, docxedit.W14.Prefix, docxedit.W14.URIs[0], true); err != nil {
 		return err
 	}
-	opt := build.Options{Link: env.hyperlink, Note: env.noteWriter(part, anchor, address)}
+	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.hyperlink, Note: env.noteWriter(part, anchor, address)}
 	var ids []string
 	for i, p := range ps {
 		got, err := env.WS.ParaIDs(part, env.Index, uint64(i), 1)

@@ -17,7 +17,7 @@ type Plan struct {
 	Author string `json:"author"`
 	// ChangeMode is track or direct.
 	ChangeMode ChangeMode `json:"change_mode"`
-	// Styles declares new paragraph styles before the operations.
+	// Styles declares new styles before the operations.
 	Styles []StyleDefinition `json:"styles,omitzero" plan:"optional"`
 	// Ops are the operations, in order.
 	Ops []Op `json:"ops"`

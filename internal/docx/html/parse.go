@@ -357,6 +357,9 @@ func (s *dialectState) tag(c *cursor, t *tag) error {
 		s.fmt, s.pendingFormat = top.fmt, top.pending
 	case name == "span":
 		s.spans = append(s.spans, spanState{s.fmt, s.pendingFormat})
+		if id := t.value("data-style"); id.OK {
+			s.fmt.CharacterStyle = id
+		}
 		if style := t.value("style"); style.OK {
 			f, err := ApplyInlineCSS(s.fmt, style.V)
 			if err != nil {

@@ -27,6 +27,7 @@ import (
 //     styleId, a section's handle, a table's at);
 //   - ids become addresses: comment:N, revision:N, bookmark:Name,
 //     <paragraph>/equation:N;
+//   - matches omit selectable_text when it equals text.
 //   - the markup's attributes are the contract's (view.FromOracleMarkup);
 //   - each table cell has its grid column (grid_column), counting the
 //     columns its row skips (w:gridBefore) as the grid model does;
@@ -138,6 +139,9 @@ func FromOracle(kind string, stdout []byte) (Object, error) {
 		})
 	}
 	list("matches", func(p Object) {
+		if t, ok := p["selectable_text"].(string); ok && t == p["text"] {
+			delete(p, "selectable_text")
+		}
 		eqs, _ := p["equations"].([]any)
 		for _, e := range eqs {
 			if o, ok := e.(Object); ok {

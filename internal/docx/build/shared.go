@@ -9,7 +9,7 @@ import (
 )
 
 // DirectFormat is the formatting the HTML can carry that run properties
-// rpr set directly (the inverse of runPropertiesOf): bold, italic,
+// rpr set directly (the inverse of runPropertiesOf): character style, bold, italic,
 // underline, strike, vertical alignment, highlight, colour, size and the
 // ascii font. A property switched off explicitly (w:b w:val="0") is a
 // reset. Properties the HTML cannot carry are not part of it.
@@ -17,6 +17,11 @@ func DirectFormat(rpr *tree.Node) html.Fmt {
 	var f html.Fmt
 	if rpr == nil {
 		return f
+	}
+	if rs := model.ChildW(rpr, "rStyle"); rs != nil {
+		if id, ok := model.Attr(rs, "val"); ok {
+			f.CharacterStyle = html.Some(id)
+		}
 	}
 	toggle := func(local string, bit uint8, on *bool) {
 		c := model.ChildW(rpr, local)
@@ -110,6 +115,9 @@ func SharedFormat(p *tree.Node) html.Fmt {
 // intersect returns the format common to both a and b.
 func intersect(a, b html.Fmt) html.Fmt {
 	var f html.Fmt
+	if a.CharacterStyle == b.CharacterStyle {
+		f.CharacterStyle = a.CharacterStyle
+	}
 	f.Resets = a.Resets & b.Resets
 	f.Bold = a.Bold && b.Bold
 	f.Italic = a.Italic && b.Italic
@@ -144,6 +152,9 @@ func WithBase(atoms []html.Atom, base html.Fmt) []html.Atom {
 	for i, a := range atoms {
 		if a.Kind == html.AtomChar {
 			f := a.Fmt
+			if !f.CharacterStyle.OK {
+				f.CharacterStyle = base.CharacterStyle
+			}
 			if !f.Color.OK {
 				f.Color = base.Color
 			}

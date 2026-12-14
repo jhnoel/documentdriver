@@ -28,7 +28,8 @@ never writes.
 
 selections.paragraphs lists [at, selectable_text] pairs in document order.
 A cell's properties are inline or a zero-based index into cell_properties.
-HTML retains direct formatting and can be used in edits.`,
+HTML retains direct formatting and names paragraph and character styles
+with data-style. --kind styles lists their resolved CSS.`,
 }
 
 var findCommand = &cli.Command{
@@ -41,8 +42,9 @@ var findCommand = &cli.Command{
 		{Name: "view", Value: "view", Enum: views, Help: "the text to search (default markup)"},
 	},
 	Help: `Prints {"base", "matches", "notes"}: one entry per paragraph whose text
-contains the query, with its address (id), its text in the view and its
-selectable text (what select matches in a plan). The empty query matches
+contains the query, with its address (id), its text in the view and, only when different,
+selectable_text. Use selectable_text when present (even if empty), otherwise
+text, for select. The empty query matches
 every paragraph.`,
 }
 

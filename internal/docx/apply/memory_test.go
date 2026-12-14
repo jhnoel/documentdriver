@@ -59,7 +59,7 @@ func TestMemoryBudget(t *testing.T) {
 		name string
 		spec ops.Spec
 	}{
-		{"paragraph.format", &ops.FormatParagraph{At: ops.ParagraphAddress(mid), Alignment: new("center")}},
+		{"paragraph.format", &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(mid)), Alignment: new("center")}},
 		{"paragraph.insert", &ops.InsertParagraph{At: ops.InsertAnchor(mid), Position: "after", HTML: ops.ParagraphContent{Items: []string{"<b>new</b> text"}}}},
 		{"paragraph.delete", &ops.DeleteParagraphs{At: []ops.ParagraphAddress{ops.ParagraphAddress(mid)}}},
 	} {

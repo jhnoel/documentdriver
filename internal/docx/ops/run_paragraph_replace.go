@@ -196,7 +196,7 @@ func (o *ReplaceParagraph) Run(env *Env) error {
 		return err
 	}
 
-	opt := build.Options{Link: env.hyperlink, EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
+	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.hyperlink, EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
 		Note: env.noteWriter(part, p, id)}
 	place := func(container, before *tree.Node, seg []html.Atom) error {
 		if len(seg) == 0 {

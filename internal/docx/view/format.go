@@ -198,6 +198,26 @@ func (in *inheritFmt) intersect(o inheritFmt) {
 	in.hasFont = in.hasFont && o.hasFont && in.font == o.font
 }
 
+// keepDistinct restricts paragraph-level sharing to values that survive
+// subtraction of the named style. Explicit coincident values stay on runs.
+func (in *inheritFmt) keepDistinct(base map[string]string) {
+	if in.hasColor && base["color"] == "#"+hex6(in.color) {
+		in.hasColor = false
+	}
+	if in.hasFont && base["font-family"] == in.font {
+		in.hasFont = false
+	}
+	if in.hasSize && base["font-size"] == formatFloat(float64(in.size)/2)+"pt" {
+		in.hasSize = false
+	}
+	if base["font-style"] == "normal" {
+		in.styleNormal = false
+	}
+	if base["font-weight"] == "normal" {
+		in.weightNormal = false
+	}
+}
+
 // declare writes the properties into the declaration map m.
 func (in inheritFmt) declare(m map[string]string) {
 	if in.hasColor {

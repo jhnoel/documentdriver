@@ -189,16 +189,16 @@ func TestStyleCascade(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, w := range []string{
-		`<h2 id="00000001" data-ord="1" data-style="Heading2" style="font-size:11pt;text-align:justify;"><b>h</b></h2>`,
-		// sz 0 is no CSS size, so the run loses all its formatting.
-		`<p id="00000002" data-ord="2" data-style="N" style="text-align:justify;">z</p>`,
+		`<h2 id="00000001" data-ord="1" data-style="Heading2" style="font-size:11pt;font-weight:bold;text-align:justify;">h</h2>`,
+		// Invalid direct size contributes no CSS to the inherited style.
+		`<p id="00000002" data-ord="2" data-style="N" style="font-size:11pt;text-align:justify;">z</p>`,
 	} {
 		if !strings.Contains(r.HTML, w) {
 			t.Errorf("missing %s in %s", w, r.HTML)
 		}
 	}
 	got := AgentHTML(r.HTML, LoadStyles(d.Pkg).Catalog(), "N", true)
-	if !strings.Contains(got, `<h2 id="00000001" data-style="Heading2" style="font-weight:unset;"><b>h</b></h2>`) || !strings.Contains(got, `<p id="00000002" style="font-size:unset;">z</p>`) {
+	if !strings.Contains(got, `<h2 id="00000001" data-style="Heading2">h</h2>`) || !strings.Contains(got, `<p id="00000002">z</p>`) {
 		t.Errorf("agent markup %s", got)
 	}
 }

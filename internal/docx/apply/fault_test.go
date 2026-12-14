@@ -59,7 +59,7 @@ func TestGateRefusesAtTheOp(t *testing.T) {
 		}
 		sum := sha256.Sum256(before)
 		p := &ops.Plan{Base: ops.SourceHash("sha256:" + hex.EncodeToString(sum[:])), Author: "Ann", ChangeMode: ops.ChangeMode(mode), Ops: []ops.Op{
-			{Name: "paragraph.format", Spec: &ops.FormatParagraph{At: "0000000B", Alignment: new("right")}},
+			{Name: "paragraph.format", Spec: &ops.FormatParagraph{At: ops.OneParagraph("0000000B"), Alignment: new("right")}},
 			{Name: "test.fault", Spec: &faultOp{At: "0000000A"}},
 		}}
 		for _, opt := range []Options{{View: viewOpt}, {Commit: p.PreviewKey(), Now: "2026-01-01T00:00:00Z", View: viewOpt}} {
@@ -105,7 +105,7 @@ func TestGateRefusesMalformedPart(t *testing.T) {
 	}
 	sum := sha256.Sum256(before)
 	p := &ops.Plan{Base: ops.SourceHash("sha256:" + hex.EncodeToString(sum[:])), Author: "Ann", ChangeMode: "direct", Ops: []ops.Op{
-		{Name: "paragraph.format", Spec: &ops.FormatParagraph{At: "0000000A", Alignment: new("right")}},
+		{Name: "paragraph.format", Spec: &ops.FormatParagraph{At: ops.OneParagraph("0000000A"), Alignment: new("right")}},
 		{Name: "test.broken", Spec: &brokenPartOp{Name: "/word/broken.xml"}},
 	}}
 	for _, opt := range []Options{{View: viewOpt}, {Commit: p.PreviewKey(), Now: "2026-01-01T00:00:00Z", View: viewOpt}} {

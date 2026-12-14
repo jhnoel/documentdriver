@@ -17,6 +17,7 @@ type FormatText struct {
 	At          ParagraphAddress `json:"at"`
 	Select      string           `json:"select"`
 	Occurrence  *uint32          `json:"occurrence" default:"null"`
+	Style       *string          `json:"style" default:"null" doc:"Declared character style id."`
 	Bold        *bool            `json:"bold" default:"null"`
 	Italic      *bool            `json:"italic" default:"null"`
 	Underline   *bool            `json:"underline" default:"null"`
@@ -26,7 +27,7 @@ type FormatText struct {
 	Color       *string          `json:"color" default:"null"`
 	Highlight   *HighlightColor  `json:"highlight" default:"null"`
 	FontSize    *Points          `json:"font_size" default:"null"`
-	Clear       []string         `json:"clear" default:"[]" enum:"bold,italic,underline,strike,superscript,subscript,highlight,color,font_size"`
+	Clear       []string         `json:"clear" default:"[]" enum:"bold,italic,underline,strike,superscript,subscript,highlight,color,font_size,style"`
 }
 
 // opTextFormat is text.format's entry in the operation table.
@@ -83,7 +84,10 @@ func (o *FormatText) requested() []runProp {
 	if o.FontSize != nil {
 		put(runProp{name: "sz", val: strconv.FormatFloat(math.Max(math.Round(o.FontSize.Float()*2), 1), 'f', -1, 64)})
 	}
-	tags := map[string]string{"bold": "b", "italic": "i", "underline": "u", "strike": "strike", "superscript": "vertAlign",
+	if o.Style != nil {
+		put(runProp{name: "rStyle", val: *o.Style})
+	}
+	tags := map[string]string{"style": "rStyle", "bold": "b", "italic": "i", "underline": "u", "strike": "strike", "superscript": "vertAlign",
 		"subscript": "vertAlign", "highlight": "highlight", "color": "color", "font_size": "sz"}
 	for _, c := range o.Clear {
 		if tag, ok := tags[c]; ok {
@@ -145,6 +149,9 @@ func changes(run *tree.Node, want []runProp) []runProp {
 // whose snapshot holds the properties before any pending change (Word's
 // rule; docxdriver refuses the operation).
 func (o *FormatText) Run(env *Env) error {
+	if o.Style != nil && !slices.Contains(o.Clear, "style") && !env.characterStyle(*o.Style) {
+		return reject("not_found", "style", "unknown character style %q", *o.Style)
+	}
 	t, err := env.textTargetOf(o.At)
 	if err != nil {
 		return err

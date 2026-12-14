@@ -1,9 +1,11 @@
 package ops
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
@@ -12,7 +14,7 @@ import (
 
 // FormatParagraph is paragraph.format (docxdriver's format_paragraph).
 type FormatParagraph struct {
-	At              ParagraphAddress `json:"at"`
+	At              ParagraphTargets `json:"at" doc:"One address or a nonempty list. Group aliases expand in a list."`
 	Style           *string          `json:"style" default:"null"`
 	Alignment       *string          `json:"alignment" default:"null" enum:"left,center,right,justify=both" schema:"w:ST_Jc"`
 	IndentLeft      *SignedPoints    `json:"indent_left" default:"null"`
@@ -218,7 +220,7 @@ func (env *Env) paragraphStyleExists(snap *model.Package, id string) bool {
 	return found
 }
 
-// Run formats one paragraph (typed.rs format_paragraph_typed): its style,
+// Run formats the addressed paragraphs (typed.rs format_paragraph_typed): its style,
 // alignment, indentation and spacing, recorded as a w:pPrChange with the
 // paragraph's base properties before the change; direct mode accepts it.
 // A paragraph with a pending w:pPrChange is refused, as is a style the
@@ -233,7 +235,28 @@ func (o *FormatParagraph) Run(env *Env) error {
 			return reject("not_found", "style", "style %q is not a declared paragraph style — paragraph.format requires an existing paragraph style", *o.Style)
 		}
 	}
-	p, id, err := env.paragraph(o.At)
+	seen := make(map[ParagraphAddress]bool, len(o.At.Items))
+	for i, at := range o.At.Items {
+		if seen[at] {
+			continue
+		}
+		seen[at] = true
+		if err := o.formatOne(env, main, at); err != nil {
+			if r, ok := errors.AsType[*Rejection](err); ok && r.Field == "at" && o.At.List {
+				if len(o.At.Origins) > 0 {
+					i = o.At.Origins[i]
+				}
+				r.Field = cli.Index("at", i)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// formatOne applies the same direct or tracked change used by scalar plans.
+func (o *FormatParagraph) formatOne(env *Env, main string, at ParagraphAddress) error {
+	p, id, err := env.paragraph(at)
 	if err != nil {
 		return err
 	}

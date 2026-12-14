@@ -73,28 +73,51 @@ func resolveAliases(reg *docxedit.Registry, spec ops.Spec) (ops.Spec, error) {
 				return nil, err
 			}
 			field.SetString(id)
-		case paragraphList:
-			var out []ops.ParagraphAddress
-			for j := range field.Len() {
-				a := field.Index(j).String()
-				if g, ok := groupOf(reg, a); ok {
-					for _, id := range g {
-						out = append(out, ops.ParagraphAddress(id))
-					}
-					continue
-				}
-				id, err := single(reg, a, name+"["+strconv.Itoa(j)+"]")
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, ops.ParagraphAddress(id))
+		case reflect.TypeFor[ops.ParagraphTargets](), paragraphList:
+			var a ops.ParagraphTargets
+			if f.Type == paragraphList {
+				a = ops.ParagraphTargets{List: true, Items: field.Interface().([]ops.ParagraphAddress)}
+			} else {
+				a = field.Interface().(ops.ParagraphTargets)
 			}
-			if out != nil {
+			out, err := resolveParagraphs(reg, name, a)
+			if err != nil {
+				return nil, err
+			}
+			if f.Type == paragraphList {
+				field.Set(reflect.ValueOf(out.Items))
+			} else {
 				field.Set(reflect.ValueOf(out))
 			}
 		}
 	}
 	return cp.Interface().(ops.Spec), nil
+}
+
+// resolveParagraphs expands list aliases and remembers the source of each
+// target, so failures still point at the address the caller supplied.
+func resolveParagraphs(reg *docxedit.Registry, name string, a ops.ParagraphTargets) (ops.ParagraphTargets, error) {
+	out := ops.ParagraphTargets{List: a.List}
+	for j, at := range a.Items {
+		path := name
+		if a.List {
+			path += "[" + strconv.Itoa(j) + "]"
+			if g, ok := groupOf(reg, string(at)); ok {
+				for _, id := range g {
+					out.Items = append(out.Items, ops.ParagraphAddress(id))
+					out.Origins = append(out.Origins, j)
+				}
+				continue
+			}
+		}
+		id, err := single(reg, string(at), path)
+		if err != nil {
+			return out, err
+		}
+		out.Items = append(out.Items, ops.ParagraphAddress(id))
+		out.Origins = append(out.Origins, j)
+	}
+	return out, nil
 }
 
 // groupOf returns the members of the group alias a names.

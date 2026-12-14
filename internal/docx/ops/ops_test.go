@@ -169,7 +169,7 @@ func TestNewPlan(t *testing.T) {
 		&ReplaceText{At: "0000000A", Select: "a", With: "b", Occurrence: new(uint32(2))},
 		&InsertRows{At: "table:1/row:2", Position: "after", Count: 1, Alias: new("r")},
 		&AcceptRevisions{All: true},
-		&FormatParagraph{At: "0000000A", Alignment: new("CENTER")})
+		&FormatParagraph{At: OneParagraph("0000000A"), Alignment: new("CENTER")})
 	if d != nil {
 		t.Fatal(d)
 	}

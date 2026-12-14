@@ -112,7 +112,7 @@ func TestSeedDocOutputs(t *testing.T) {
 		{"revisions", []string{`"kind":"ins","locator":"p1:7-9"`, `"kind":"del","locator":"p1:9-12"`, `"kind":"del","locator":"p1:13-13"`, `"kind":"pPrChange","locator":"p2:0-0"`, `"locator":"row"`, `"part":"word/header1.xml"`}},
 		{"comments", []string{`"status":"resolved"`, `"id":"comment:0"`, `"replies":[{"author":"B","date":"","id":"comment:1"`, `"text":"reply"`, `"select":"`}},
 		{"bookmarks", []string{`"name":"B"`, `"text":"ΑΣ one\tin\nbare"`, `"part":"word/header1.xml"`, `"start":"ABCDEF01"`}},
-		{"styles", []string{`{"based_on":"N","default":true,"id":"L","name":"List","next":"L","type":"paragraph"}`}},
+		{"styles", []string{`{"based_on":"N","css":"","default":true,"id":"L","name":"List","next":"L","type":"paragraph"}`}},
 		{"assets", []string{`"parts":["word/media/a.png","word/media/b.PNG"]`, `"data_url":"data:image/png;base64,iVBORw=="`}},
 	} {
 		r, err := Read(d, c.kind, "", opt)

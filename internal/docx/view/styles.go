@@ -62,6 +62,7 @@ const (
 // fmtState is a character's formatting as the projection renders it
 // (docxdriver's html::Fmt). It is comparable.
 type fmtState struct {
+	characterStyle                  string
 	resets                          uint8
 	bold, italic, underline, strike bool
 	vert                            vertAlign
@@ -589,4 +590,30 @@ func collectParagraphCSS(n *tree.Node, name, val string, m map[string]string) {
 			m["text-indent"] = "-" + formatFloat(float64(v)/20) + "pt"
 		}
 	}
+}
+
+// projectRun renders direct properties separately from named styles.
+// Where the markup has no style reference, retain the resolved values.
+func (s *Styles) projectRun(run *tree.Node, original, direct bool) fmtState {
+	rpr := model.PropertyBag(run, "rPr", original)
+	var style string
+	if rpr != nil {
+		if rs := model.ChildW(rpr, "rStyle"); rs != nil {
+			id := model.AttrOr(rs, "val")
+			if n := s.nodes[id]; n != nil && model.AttrOr(n, "type") == "character" {
+				style = id
+			}
+		}
+	}
+	if !direct && style == "" {
+		return s.runFormat(run, original)
+	}
+	if rpr == nil {
+		return fmtState{}
+	}
+	var props runProps
+	collectRunProps(rpr, &props)
+	f := props.format()
+	f.characterStyle = style
+	return f
 }

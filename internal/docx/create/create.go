@@ -138,6 +138,9 @@ type story struct {
 	blocks      []build.Block
 }
 
+// templateCharacterStyle reports which character styles stylesXML provides.
+func templateCharacterStyle(id string) bool { return id == "Hyperlink" || id == "DefaultParagraphFont" }
+
 // checkStyles refuses a class naming no style of the template, in
 // paragraphs and table cells alike.
 func checkStyles(blocks []build.Block) error {
@@ -210,7 +213,7 @@ func fill(tpl []byte, input string, secs []section, read *readNotes, mark func(s
 	pics := newMedia(ws)
 	notes := build.NewNotes(ws, build.NoteOptions{Styles: func(kind build.NoteKind) error { return addNoteStyles(ws, kind) }})
 	read.writer = notes
-	opt := build.Options{Link: build.Linker(ws, part), Image: pics.in(part), Note: notes.Add, ReadNote: read.write}
+	opt := build.Options{CharacterStyle: templateCharacterStyle, Link: build.Linker(ws, part), Image: pics.in(part), Note: notes.Add, ReadNote: read.write}
 	for i, sec := range secs {
 		last, err := placeBlocks(h, body, final, sec.blocks, lists, opt, i+1 < len(secs) || len(sec.blocks) > 0, func(j int) {
 			if i == len(secs)/2 && j == len(sec.blocks)/2 {
@@ -394,7 +397,7 @@ func addStory(ws *docxedit.Workspace, h *core.Handle, sect *tree.Node, st story,
 	}
 	root := doc.Root()
 	sh := ws.Core().Story(name, "create "+word, root)
-	_, err = placeBlocks(sh, root, nil, st.blocks, lists, build.Options{Link: build.Linker(ws, name), Image: pics.in(name)}, true, func(int) {})
+	_, err = placeBlocks(sh, root, nil, st.blocks, lists, build.Options{CharacterStyle: templateCharacterStyle, Link: build.Linker(ws, name), Image: pics.in(name)}, true, func(int) {})
 	return err
 }
 

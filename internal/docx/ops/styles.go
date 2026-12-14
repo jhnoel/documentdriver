@@ -12,10 +12,20 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
-// StyleDefinition names a new document paragraph style by its Word style id.
+// StyleDefinition names a new document style by its Word style id.
 type StyleDefinition struct {
-	ID  string `json:"id" doc:"A new paragraph style id, also used as its name."`
-	CSS string `json:"css" doc:"Paragraph and run CSS declarations."`
+	ID      string  `json:"id" doc:"A new style id, also used as its name."`
+	Type    *string `json:"type" default:"null" enum:"paragraph,character" schema:"w:ST_StyleType" doc:"Style type, paragraph by default."`
+	BasedOn *string `json:"based_on" default:"null" doc:"Existing or earlier style id of the same type."`
+	CSS     string  `json:"css" doc:"Paragraph and run CSS declarations."`
+}
+
+// kind resolves the optional type of a new style.
+func (s StyleDefinition) kind() string {
+	if s.Type != nil {
+		return *s.Type
+	}
+	return "paragraph"
 }
 
 // styleErrors checks definitions independently of the document.
@@ -32,7 +42,14 @@ func (p *Plan) styleErrors() []*Diagnostic {
 			errs = append(errs, &Diagnostic{Code: "invalid_plan", Path: path + ".id", Message: "use a unique style id matching [A-Za-z_][A-Za-z_0-9]* up to 253 characters"})
 		}
 		seen[key] = true
-		if _, err := html.StyleFormat(s.CSS); err != nil || !xmlscan.ValidChars(s.CSS) {
+		if s.kind() != "paragraph" && s.kind() != "character" {
+			errs = append(errs, &Diagnostic{Code: "invalid_plan", Path: path + ".type", Message: "expected paragraph or character"})
+		}
+		if s.BasedOn != nil && (*s.BasedOn == "" || !xmlscan.ValidChars(*s.BasedOn)) {
+			errs = append(errs, &Diagnostic{Code: "invalid_plan", Path: path + ".based_on", Message: "expected a style id"})
+		}
+		_, err := html.StyleFormat(s.CSS, s.kind() == "character")
+		if err != nil || !xmlscan.ValidChars(s.CSS) {
 			msg := "invalid XML characters in style CSS"
 			if err != nil {
 				msg = err.Error()
@@ -129,11 +146,21 @@ func (p *Plan) DefineStyles(ws *docxedit.Workspace) error {
 			return true
 		})
 	}
+	kinds := map[string]string{}
 	for n := range h.Elem(0).ChildrenSeq() {
 		if !model.IsW(n, "style") {
 			continue
 		}
-		taken[casefold.Simple(model.AttrOr(n, "styleId"))] = true
+		id := model.AttrOr(n, "styleId")
+		taken[casefold.Simple(id)] = true
+		kind, ok := model.Attr(n, "type")
+		if !ok {
+			kind = "paragraph"
+		}
+		if _, exists := kinds[id]; exists {
+			kind = ""
+		}
+		kinds[id] = kind
 		if label := model.ChildW(n, "name"); label != nil {
 			taken[casefold.Simple(model.AttrOr(label, "val"))] = true
 		}
@@ -143,9 +170,28 @@ func (p *Plan) DefineStyles(ws *docxedit.Workspace) error {
 		if taken[casefold.Simple(s.ID)] {
 			return reject("invalid_operation", path+".id", "style %q is already defined or referenced. Choose a new id.", s.ID)
 		}
-		if err := build.AddStyle(h, s.ID, s.CSS); err != nil {
+		if s.BasedOn != nil && kinds[*s.BasedOn] != s.kind() {
+			return reject("invalid_operation", path+".based_on", "expected an existing or earlier %s style id, got %q", s.kind(), *s.BasedOn)
+		}
+		kinds[s.ID] = s.kind()
+		if err := build.AddStyle(h, s.ID, s.kind(), s.BasedOn, s.CSS); err != nil {
 			return reject("operation_failed", path, "cannot add style %q: %v", s.ID, err)
 		}
 	}
 	return nil
+}
+
+// characterStyle looks up declared character styles once per operation.
+func (env *Env) characterStyle(id string) bool {
+	if env.characterStyles == nil {
+		env.characterStyles = map[string]bool{}
+		if x, ok := env.part(env.stylesPart()); ok && x.Root() != nil {
+			for n := range x.Root().ChildrenSeq() {
+				if model.IsW(n, "style") && model.AttrOr(n, "type") == "character" {
+					env.characterStyles[model.AttrOr(n, "styleId")] = true
+				}
+			}
+		}
+	}
+	return id != "" && env.characterStyles[id]
 }

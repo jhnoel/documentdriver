@@ -65,7 +65,7 @@ func BenchmarkApplyLarge(b *testing.B) {
 		spec ops.Spec
 	}{
 		{"insert", &ops.InsertParagraph{At: ops.InsertAnchor(mid), Position: "after", HTML: ops.ParagraphContent{Items: []string{"<b>new</b> text"}}}},
-		{"format", &ops.FormatParagraph{At: ops.ParagraphAddress(mid), Alignment: new("center")}},
+		{"format", &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(mid)), Alignment: new("center")}},
 		{"comment", &ops.CommentAdd{At: ops.ParagraphAddress(mid), Text: "a note"}},
 		{"delete", &ops.DeleteParagraphs{At: []ops.ParagraphAddress{ops.ParagraphAddress(mid)}}},
 		{"accept-all", &ops.AcceptRevisions{All: true}},

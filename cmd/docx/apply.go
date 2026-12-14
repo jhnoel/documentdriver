@@ -40,9 +40,12 @@ change_mode is track (record revisions) or direct. author is required when
 the plan tracks changes or adds a comment. base is optional: the hash docx
 read shows; the plan is refused if the document has changed.
 
-A direct plan can add persistent paragraph styles before its operations:
+A direct plan can add persistent styles before its operations:
 "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
 Use a new name. Reuse it with paragraph.format style or <p data-style="Callout">.
+paragraph.format at accepts one address or a nonempty list. Use based_on to
+inherit from an existing or earlier style of the same type. For inline styles
+use type "character" with text.format style or <span data-style="Key">.
 Existing direct formatting takes precedence.
 
 ` + "`docx help ops`" + ` lists the operations; ` + "`docx help <op>`" + ` gives one;
@@ -86,7 +89,7 @@ func typeName(t reflect.Type) string {
 		return "points"
 	case "ParagraphAddress", "InsertAnchor", "SectionAddress", "CommentAddress", "BookmarkAddress", "EquationAddress":
 		return "address"
-	case "RevisionScope":
+	case "RevisionScope", "ParagraphTargets":
 		return "address or list of addresses"
 	case "ParagraphContent":
 		return "html, or a list of html"
@@ -126,6 +129,7 @@ Elements a plan may write:
   <p>, <h1>..<h6>            a paragraph (h1..h6 by style)
   <ul>, <ol start type>, <li> lists
   <b> <strong> <i> <em> <u> <s> <strike> <sup> <sub> <mark>, <span style>
+  <span data-style="Key">    a declared character style
   <a href>                   a hyperlink
   <br>                       a line break
   <table> <tr> <td> <th>     a table (no formatting attributes: use
@@ -176,8 +180,9 @@ refused unless its delete field lists the address.
 
 Attributes: id is an element's address (a paragraph's id, table:1,
 table:1/row:2, table:1/row:2/cell:1); data-ref on an equation is its
-address (0A1B2C3D/equation:1; equation:N in a header or footer). The other data- attributes read writes
-(data-marker, data-author, data-revision, data-level, data-style, ...)
+address (0A1B2C3D/equation:1; equation:N in a header or footer). data-style sets a paragraph or
+character style by id. The other data- attributes read writes
+(data-marker, data-author, data-revision, data-level, ...)
 describe the document: send them back as read shows them, or leave them
 out; they are not instructions. An attribute the input does not know is
 refused by name, including the data-docx- names of docxdriver.

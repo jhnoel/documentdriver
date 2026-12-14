@@ -140,7 +140,7 @@ var reviseTextRules = []Rule{
 }
 
 // formatTextClear are the properties format_text's clear may name.
-var formatTextClear = []string{"bold", "italic", "underline", "strike", "superscript", "subscript", "highlight", "color", "font_size"}
+var formatTextClear = []string{"bold", "italic", "underline", "strike", "superscript", "subscript", "highlight", "color", "font_size", "style"}
 
 var formatTextRules = []Rule{
 	rule("select must be non-empty", "select",
@@ -157,7 +157,7 @@ var formatTextRules = []Rule{
 		`{"op":"text.format","at":"0000000A","select":"x","color":"#abcdef"}`),
 	rule("text.format requires a property", "",
 		func(f *FormatText) bool {
-			return f.Bold == nil && f.Italic == nil && f.Underline == nil && f.Strike == nil &&
+			return f.Style == nil && f.Bold == nil && f.Italic == nil && f.Underline == nil && f.Strike == nil &&
 				f.Superscript == nil && f.Subscript == nil && f.Highlight == nil && f.Color == nil &&
 				f.FontSize == nil && len(f.Clear) == 0
 		}, `{"op":"text.format","at":"0000000A","select":"x"}`),

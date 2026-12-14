@@ -480,8 +480,17 @@ func (c *partCtx) renderParagraphGroup(group []*tree.Node, out *strings.Builder)
 			out.WriteString(` data-break-del="` + escapeAttr(model.AttrOr(m, "id")) + `"`)
 		}
 	}
-	inherited := c.commonRunCSS(group)
-	decls := c.r.styles.paragraphDecls(ld, original)
+	styles := c.r.styles
+	direct := len(group) == 1 && hasClass && styles.nodes[class] != nil
+	inherited := c.commonRunCSS(group, direct)
+	decls := styles.paragraphDecls(ld, original)
+	if direct {
+		styles.defaults(true, decls)
+		styles.applyChain(class, true, true, decls)
+		// CSS equal to the catalog would disappear in agentStyle. Keep
+		// those direct overrides inline even when every run has them.
+		inherited.keepDistinct(decls)
+	}
 	inherited.declare(decls)
 	if css := cssString(decls); css != "" {
 		if agent {
@@ -491,7 +500,7 @@ func (c *partCtx) renderParagraphGroup(group []*tree.Node, out *strings.Builder)
 		}
 	}
 	out.WriteByte('>')
-	e := &emitter{out: out, c: c, view: v, inherited: inherited, fieldInstr: fieldInstructions(group)}
+	e := &emitter{out: out, c: c, view: v, direct: direct, inherited: inherited, fieldInstr: fieldInstructions(group)}
 	for _, p := range group {
 		if len(group) > 1 {
 			if id, ok := c.paraIDs[p]; ok {
@@ -537,7 +546,7 @@ func (c *partCtx) editable() string {
 // hyperlink counts for the paragraph it is nearest to: one walk per
 // paragraph that does not descend into a nested paragraph (a text box's)
 // collects the paragraph's runs and whether it has a hyperlink.
-func (c *partCtx) commonRunCSS(group []*tree.Node) inheritFmt {
+func (c *partCtx) commonRunCSS(group []*tree.Node, direct bool) inheritFmt {
 	original := c.r.view == Original
 	hasLink := false
 	runs := c.runBuf[:0]
@@ -550,7 +559,7 @@ func (c *partCtx) commonRunCSS(group []*tree.Node) inheritFmt {
 			case model.IsW(n, "hyperlink"):
 				hasLink = true
 			case model.IsW(n, "r"):
-				runs = append(runs, c.r.styles.runFormat(n, original))
+				runs = append(runs, c.r.styles.projectRun(n, original, direct))
 			}
 			return true
 		})

@@ -495,3 +495,22 @@ func unitFixtures(t *testing.T) []string {
 	}
 	return out
 }
+
+// TestFindSelectionOverride distinguishes an empty selection from absent metadata.
+func TestFindSelectionOverride(t *testing.T) {
+	in := docOnly(t, `<w:p><w:del w:id="1"><w:r><w:delText>gone</w:delText></w:r></w:del></w:p><w:p><w:r><w:t>stay</w:t></w:r></w:p>`)
+	for _, v := range []string{"final", "markup", "original"} {
+		r, err := Find(in, "", false, v, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		matches := r.Value["matches"].([]any)
+		for i, m := range matches {
+			e := m.(Object)
+			sel, ok := e["selectable_text"]
+			if ok != (i == 0 && v != "final") || ok && sel != "" {
+				t.Fatalf("%s: %+v", v, e)
+			}
+		}
+	}
+}

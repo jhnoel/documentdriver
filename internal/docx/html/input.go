@@ -717,6 +717,7 @@ func (l *lower) span(n *htmlx.Node, inline bool) ([]ev, error) {
 	}
 	a := attrs(n,
 		"style", "style",
+		"data-style", "data-style",
 		"data-format-change", "pending",
 		"data-revision", "id",
 		"data-author", "author")
@@ -845,8 +846,9 @@ func paragraphRunCSS(decls []Decl) string {
 	return run.String()
 }
 
-// StyleFormat validates a named paragraph style and returns its run formatting.
-func StyleFormat(css string) (Fmt, error) {
+// StyleFormat validates a named style and returns its run formatting.
+// A character style may only supply inline properties.
+func StyleFormat(css string, character bool) (Fmt, error) {
 	decls, err := Declarations(css)
 	if err != nil {
 		return Fmt{}, err
@@ -858,6 +860,9 @@ func StyleFormat(css string) (Fmt, error) {
 		if d.Name == "white-space" {
 			return Fmt{}, errorf("unsupported style property %s", d.Name)
 		}
+	}
+	if character {
+		return ApplyInlineCSS(Fmt{}, css)
 	}
 	if _, err := ParagraphProperties(css); err != nil {
 		return Fmt{}, err

@@ -22,7 +22,7 @@ type noteKey struct {
 // sink collects, for one stretch of agent markup (a part's body, a
 // header or footer, a note body), what the full markup's later string
 // passes would find in it: the note links it holds, the style ids its
-// paragraphs name, and whether agent mode left anything of the full
+// paragraphs and runs name, and whether agent mode left anything of the full
 // markup out.
 type sink struct {
 	refs    map[noteKey]bool
@@ -151,9 +151,11 @@ func (s *Styles) catalogDecls(id string) (map[string]string, string, bool) {
 		return e.decls, e.css, true
 	}
 	m := map[string]string{}
-	s.defaults(false, m)
-	s.applyChain(id, true, false, m)
-	s.defaults(true, m)
+	if model.AttrOr(s.nodes[id], "type") != "character" {
+		s.defaults(false, m)
+		s.applyChain(id, true, false, m)
+		s.defaults(true, m)
+	}
 	s.applyChain(id, true, true, m)
 	e := catalogEntry{m, cssString(m)}
 	s.catalog[id] = e

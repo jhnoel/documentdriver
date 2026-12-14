@@ -208,7 +208,7 @@ func TestReadAndFindOutput(t *testing.T) {
 	}
 	base := cli.Hash(b)
 	code, out, _ := runCLI(t, "find", doc, "WORLD", "--ignore-case")
-	want := `{"base":"` + base + `","matches":[{"id":"00000001","index":1,"selectable_text":"Hello world","text":"Hello world"}],"notes":[]}` + "\n"
+	want := `{"base":"` + base + `","matches":[{"id":"00000001","index":1,"text":"Hello world"}],"notes":[]}` + "\n"
 	if code != 0 || out != want {
 		t.Errorf("find: %d\n%s\nwant\n%s", code, out, want)
 	}

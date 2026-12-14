@@ -131,7 +131,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 		eqTemplate = math.RunProperties(e.Node)
 		break
 	}
-	opt := build.Options{Identity: id, Link: env.storyLink(part), EquationRunProperties: eqTemplate, ComplexFields: track}
+	opt := build.Options{CharacterStyle: env.characterStyle, Identity: id, Link: env.storyLink(part), EquationRunProperties: eqTemplate, ComplexFields: track}
 	lists := &build.Lists{New: build.NewListIn(env.WS)}
 	olds := root.Elements()
 	fill := func(p *tree.Node, para build.Para) ([][]*tree.Node, error) {

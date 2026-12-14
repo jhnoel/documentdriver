@@ -1,10 +1,18 @@
 package ops
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestPlanStyles checks the public decoder and canonical preview input.
 func TestPlanStyles(t *testing.T) {
 	for _, tc := range []struct{ mode, styles, field string }{
+		{"direct", `[{"type":"character","id":"Key","css":"color:#123456"}]`, ""},
+		{"direct", `[{"type":"character","id":"Key","css":"background-color:#FFFF00"}]`, ""},
+		{"direct", `[{"type":"table","id":"Key","css":"color:#123456"}]`, "styles[0].type"},
+		{"direct", `[{"type":"character","id":"Key","css":"margin-top:2pt"}]`, "styles[0].css"},
+		{"direct", `[{"based_on":"","id":"Key","css":"color:#123456"}]`, "styles[0].based_on"},
 		{"direct", `[{"id":"Callout","css":"color:#123456"}]`, ""},
 		{"track", `[{"id":"Callout","css":"color:#123456"}]`, "styles"},
 		{"direct", `[{"id":"A","css":"color:broken"}]`, "styles[0].css"},
@@ -26,6 +34,22 @@ func TestPlanStyles(t *testing.T) {
 		p.Styles = nil
 		if p.PreviewKey() == key {
 			t.Fatal("styles not covered by preview")
+		}
+	}
+}
+
+// TestParagraphTargetDecoder checks the array shape, paths and canonical form.
+func TestParagraphTargetDecoder(t *testing.T) {
+	for _, tc := range []struct{ at, path string }{
+		{`[]`, "ops[0].at"}, {`["0000000A","bad"]`, "ops[0].at[1]"}, {`["0000000A"]`, ""}, {`"0000000A"`, ""},
+	} {
+		p, errs := ParsePlan([]byte(`{"change_mode":"direct","ops":[{"op":"paragraph.format","at":` + tc.at + `,"alignment":"right"}]}`))
+		if tc.path != "" {
+			if len(errs) == 0 || errs[0].Path != tc.path {
+				t.Errorf("%s: %v", tc.at, errs)
+			}
+		} else if len(errs) > 0 || !strings.Contains(string(p.CanonicalJSON()), `"at":`+tc.at) {
+			t.Errorf("%s: %v", tc.at, errs)
 		}
 	}
 }

@@ -51,16 +51,17 @@ type FontFamily string
 // disabled properties as bits: bold 1, italic 2, underline 4, strike 8,
 // baseline 16.
 type Fmt struct {
-	Resets     uint8
-	Bold       bool
-	Italic     bool
-	Underline  bool
-	Strike     bool
-	VertAlign  Opt[VertAlign]
-	Highlight  Opt[HighlightColor]
-	Color      Opt[uint32]
-	FontSize   Opt[uint32] // half-points
-	FontFamily Opt[FontFamily]
+	CharacterStyle Opt[string]
+	Resets         uint8
+	Bold           bool
+	Italic         bool
+	Underline      bool
+	Strike         bool
+	VertAlign      Opt[VertAlign]
+	Highlight      Opt[HighlightColor]
+	Color          Opt[uint32]
+	FontSize       Opt[uint32] // half-points
+	FontFamily     Opt[FontFamily]
 }
 
 // FmtPending is pending run-format revision metadata (w:rPrChange); ID and

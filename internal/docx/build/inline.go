@@ -13,6 +13,8 @@ import (
 
 // Options are one lowering's settings.
 type Options struct {
+	// CharacterStyle checks an explicit span style against the target document.
+	CharacterStyle func(string) bool
 	// EquationRunProperties is the w:rPr (w prefix) every run of a new
 	// equation carries, the formatting template of the content it joins
 	// (math.RunProperties of a replaced equation); "" for none.
@@ -108,6 +110,11 @@ func wq(e *tree.Node, local string) string {
 // (PAGE, NUMPAGES) into a w:fldSimple. Refusals of the content wrap
 // ErrContent; an unknown data-ref is a RefError.
 func Inline(h *core.Handle, p, before *tree.Node, atoms []html.Atom, opt Options) (Content, error) {
+	for i := range atoms {
+		if id := atoms[i].Fmt.CharacterStyle; id.OK && (opt.CharacterStyle == nil || !opt.CharacterStyle(id.V)) {
+			return Content{}, styleErr("unknown character style %q", id.V)
+		}
+	}
 	b := &builder{h: h, p: p, opt: opt}
 	for i := 0; i < len(atoms); {
 		j := i + 1

@@ -24,13 +24,15 @@ func paragraphEntries(st *model.Document, v model.View, opt Options, keep func(t
 	paras := st.XML.Paragraphs()
 	out := make([]Object, 0, len(paras))
 	for _, p := range paras {
-		e := Object{
-			"index":           p.Index,
-			"text":            model.ParagraphText(p.Node, v),
-			"selectable_text": model.ParagraphText(p.Node, model.Current),
-		}
-		if keep != nil && !keep(e["text"].(string)) {
+		text := model.ParagraphText(p.Node, v)
+		if keep != nil && !keep(text) {
 			continue
+		}
+		e := Object{"index": p.Index, "text": text}
+		if v != model.Current {
+			if current := model.ParagraphText(p.Node, model.Current); current != text {
+				e["selectable_text"] = current
+			}
 		}
 		if id, ok := ids.IDs[p.Node]; ok {
 			e["id"] = id.ID

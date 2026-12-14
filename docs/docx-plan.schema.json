@@ -243,6 +243,21 @@
       ],
       "description": "`paragraph.insert`'s `html`: one paragraph's inline content, or a list of them inserted as consecutive paragraphs in list order."
     },
+    "ParagraphTargets": {
+      "description": "One paragraph address or a nonempty list of addresses. A group alias expands in a list.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ParagraphAddress"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/ParagraphAddress"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      ]
+    },
     "Plan": {
       "additionalProperties": false,
       "properties": {
@@ -342,12 +357,24 @@
     "StyleDefinition": {
       "additionalProperties": false,
       "properties": {
+        "based_on": {
+          "description": "Existing or earlier style id of the same type.",
+          "type": "string"
+        },
         "css": {
           "description": "Paragraph and run CSS declarations.",
           "type": "string"
         },
         "id": {
-          "description": "A new paragraph style id, also used as its name.",
+          "description": "A new style id, also used as its name.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Style type, paragraph by default.",
+          "enum": [
+            "paragraph",
+            "character"
+          ],
           "type": "string"
         }
       },
@@ -686,6 +713,10 @@
             "strike": {
               "type": "boolean"
             },
+            "style": {
+              "description": "Declared character style id.",
+              "type": "string"
+            },
             "subscript": {
               "type": "boolean"
             },
@@ -804,7 +835,8 @@
               "type": "string"
             },
             "at": {
-              "$ref": "#/$defs/ParagraphAddress"
+              "$ref": "#/$defs/ParagraphTargets",
+              "description": "One address or a nonempty list. Group aliases expand in a list."
             },
             "clear": {
               "default": [],

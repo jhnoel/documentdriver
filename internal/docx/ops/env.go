@@ -18,6 +18,7 @@ import (
 // operation's revisions. Run reports what it deleted and created
 // (Deleted, Created).
 type Env struct {
+	characterStyles map[string]bool
 	// Author is the plan's author.
 	Author string
 	// Mode is the plan's change mode.

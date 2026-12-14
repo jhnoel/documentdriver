@@ -29,7 +29,7 @@ func TestCreateTables(t *testing.T) {
 		`style="background-color:#FFEE00;vertical-align:middle;" colspan="2">`,
 		`<td id="table:1/row:1/cell:2" rowspan="2">`,
 		`<td id="table:1/row:2/cell:2" style="width:72pt;padding-left:5.4pt;">`,
-		`b<br>c</i></p>`, `data-style="Quote"`, `href="https://example.com/"`,
+		`data-style="Quote">b<br>c</p>`, `data-style="Quote"`, `href="https://example.com/"`,
 		`<table id="table:2" style="width:auto;">`, `nested`, `<ul data-list="1"`, `two`,
 		`<p id="`, `after</p>`)
 	if strings.Count(m, "<tr ") != 4 {

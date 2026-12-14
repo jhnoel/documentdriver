@@ -442,7 +442,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 
 **docx**:
 
-A direct plan may define new Word paragraph styles before its operations.
+A direct plan may define new Word styles before its operations.
 For example, `"styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]`
 adds a persistent style named Callout. Reuse it with
 `{"op":"paragraph.format","at":"0A1B2C3D","style":"Callout"}` or
@@ -452,9 +452,23 @@ up to 253 characters. Names and ids must be new (case insensitive).
 Existing style references also reserve their ids. A styles part outside
 the standard location beside the main document, an orphaned styles part,
 or ambiguous styles relationships give `unreadable_target`.
-CSS takes paragraph and run declarations as on a paragraph,
-excluding white-space. Definitions are atomic with the operations.
-Word does not track style creation, so track plans may only use existing styles.
+The optional `type` is `paragraph` (default) or `character`. Use `based_on`
+to inherit from an existing style id of the same type or an earlier
+definition. Paragraph styles take paragraph and run declarations,
+excluding white-space. Character styles take only inline declarations.
+For example, `{"id":"Key","type":"character","css":"color:#224488;"}`
+can be applied with `text.format` using `"style":"Key"` or in HTML with
+`<span data-style="Key">…</span>`. Use `"clear":["style"]` to remove the
+reference. `read --kind styles` gives resolved `css` for paragraph and
+character styles. Inline markup preserves the style reference and direct
+overrides separately so inherited properties stay inherited.
+Definitions are atomic with the operations. Word does not track style
+creation, so track plans may only use existing styles.
+
+`paragraph.format` accepts a single `at` address or a nonempty list of
+addresses, including aliases. A group alias in the list expands in place.
+The operation applies the same properties once per distinct paragraph.
+A bad list target identifies its original array index and rejects the plan.
 
 | Noun | Operations |
 | --- | --- |
@@ -2009,7 +2023,8 @@ Text inside a paragraph is addressed by content, never by offsets.
   break as `\n`; a tab is `\t`. Matching is exact, case-sensitive, on
   Unicode scalar values, with no normalisation. `read` shows this text
   for ambiguous paragraphs in `selections.paragraphs` as `[at, selectable_text]`.
-  `find` returns `selectable_text` on each match.
+  `find` uses `text` for selection unless `selectable_text` is present.
+  The override appears exactly when the strings differ, even when empty.
 - **A span** is `at` + `select`, plus `occurrence` (1-based) or `all`
   where the op allows it. One match needs neither. Several matches with
   neither is `ambiguous`; no match is `not_found`.
@@ -2151,6 +2166,9 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   list markers, revision marks, an equation's `data-ref` on insert) are
   ignored. A paragraph's markup from `read`, sent back, makes a
   paragraph that reads the same.
+- A `<span data-style="Key">` names an existing character style or one
+  defined in the same plan. Direct formatting inside the span takes
+  precedence. Removing the reference leaves any direct formatting.
 - Bare inline content is shorthand for the content alone: inserted, the
   paragraph takes the anchor's properties as Word's Enter does; replaced,
   it keeps the paragraph's properties.
@@ -2267,7 +2285,8 @@ form in `read` output and in plans (`help values`).
   sections, styles, equations, comments it refers to); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
-  gives `{"base","matches":[…]}`.
+  gives `{"base","matches":[…]}`. For each match use `selectable_text`
+  when present and `text` otherwise (§6).
   Document reads (projection version 5) preserve HTML and represent
   `selections.paragraphs` in order as pairs
   `[at, selectable_text]`. Repeated cell `properties` objects may be
