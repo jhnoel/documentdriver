@@ -207,32 +207,13 @@ type notesOutcome struct {
 // whose body reads differently for a reason outside notes, by corpus
 // name, with the reason. An entry whose body reads the same fails, so
 // the list only shrinks.
-var knownBodyDifferences = map[string]string{
-	// Not create writing more (TestCreateUnsetWritesNothing: both
-	// documents hold a bare paragraph): read shows an empty paragraph
-	// with every run declaration of its style as unset, and the source's
-	// Normal gives font-size only (its fonts are theme fonts, which read
-	// does not show) while the template's gives font-family (Calibri) and
-	// font-size, so font-size:unset reads back as
-	// font-family:unset;font-size:unset (TestCreateReadUnset). A template
-	// with theme fonts makes this file read the same.
-	"ooxmlexport/tdf169986_bottomSpacing.docx": "the source's Normal has no font-family, the template's has Calibri",
-}
+var knownBodyDifferences = map[string]string{}
 
 // knownNoteDifferences are corpus documents whose notes read differently
 // after the round trip for a reason outside the note writer, by corpus
 // name, with the reason. An entry whose notes read the same fails, so
 // the list only shrinks.
-var knownNoteDifferences = map[string]string{
-	// Pre-existing in create (footnotes alike: the same markup with
-	// footnote for endnote reads back the same way): the note's
-	// paragraph keeps data-style="EndnoteText", but the new document's
-	// EndnoteText is the template's (no color), not the source's
-	// (color 993300), and read shows the mark's and the text's
-	// formatting against the style definition, so color:unset and
-	// font-size:10pt read back differently.
-	"ooxmlexport/tdf82173_endnoteStyle.docx": "the source's note text style differs from the template's",
-}
+var knownNoteDifferences = map[string]string{}
 
 // TestCreateReadNotesCorpus is the round trip on every corpus document
 // read shows notes of: create refuses its markup at a path into the
