@@ -45,22 +45,23 @@ func TestCreateUnsetWritesNothing(t *testing.T) {
 	}
 }
 
-// TestCreateReadUnset is the corpus difference of
-// tdf169986_bottomSpacing.docx on the template: read shows an empty
-// paragraph (no runs, so no run formatting of its own) with every run
-// declaration of its style as unset. The new document's Normal gives
-// font-family (Calibri) and font-size, so <p style="font-size:unset">
-// from a document whose Normal has no font-family (theme fonts, which
-// read does not show) reads back with font-family:unset too, though
-// create wrote a bare paragraph (TestCreateUnsetWritesNothing). Read's
-// markup of the created document, created again, reads the same.
+// TestCreateReadUnset: read shows only formatting a paragraph or span
+// sets itself, so what create wrote reads back with nothing its style
+// gives: an empty paragraph, a heading or a styled paragraph read bare
+// (with its data-style), and a run that inherits Normal's size shows no
+// size of its own. A span's own value still shows. Before projection
+// version 5 read showed every inherited run declaration as unset on an
+// empty paragraph (the corpus difference of tdf169986_bottomSpacing.docx);
+// that copy of the style was what turned inherited formatting into direct
+// formatting on a round trip. Read's markup of the created document,
+// created again, reads the same.
 func TestCreateReadUnset(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
-		{`<p style="font-size:unset"></p>`, `<p id="X" style="font-family:unset;font-size:unset;"></p>`},
-		{`<p></p>`, `<p id="X" style="font-family:unset;font-size:unset;"></p>`},
-		{`<h1></h1>`, `<h1 id="X" data-style="Heading1" style="font-family:unset;font-size:unset;font-weight:unset;"></h1>`},
-		{`<p class="Quote"></p>`, `<p id="X" data-style="Quote" style="font-family:unset;font-size:unset;font-style:unset;"></p>`},
-		{`<p><span style="font-size:14pt">a</span>b</p>`, `<p id="X" style="font-size:unset;"><span style="font-size:14pt;">a</span><span style="font-size:11pt;">b</span></p>`},
+		{`<p style="font-size:unset"></p>`, `<p id="X"></p>`},
+		{`<p></p>`, `<p id="X"></p>`},
+		{`<h1></h1>`, `<h1 id="X" data-style="Heading1"></h1>`},
+		{`<p class="Quote"></p>`, `<p id="X" data-style="Quote"></p>`},
+		{`<p><span style="font-size:14pt">a</span>b</p>`, `<p id="X"><span style="font-size:14pt;">a</span>b</p>`},
 		{`<p style="color:unset"><span style="color:#FF0000">a</span><span style="color:#00FF00">b</span></p>`, `<p id="X"><span style="color:#FF0000;">a</span><span style="color:#00FF00;">b</span></p>`},
 	} {
 		m := paraIDs.ReplaceAllString(roundTrip(t, c.in), ` id="X"`)
