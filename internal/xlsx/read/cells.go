@@ -44,7 +44,9 @@ type CellsRequest struct {
 // whole sheet when target.whole), converting each handed row's cells
 // with converter.entry and adding those Shown in the view to Cells.
 // Then, from the Index: Range and UsedRange, merges and hyperlinks
-// (Book.hyperlinks) that intersect the rectangle, hidden rows and columns clipped to it (HiddenRows,
+// (Book.hyperlinks) that intersect the rectangle, data validations
+// (Book.validations) with a cell in it (in the whole grid for a whole
+// sheet, used range or not), hidden rows and columns clipped to it (HiddenRows,
 // HiddenCols), and the notes. sheet.Scan's Problems become NoteOrder and
 // NoteGrid notes (AddCell for cells, Add at the row for rows).
 //
@@ -85,7 +87,7 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 		return nil, err
 	}
 	sh := t.sheet
-	res := &CellsResult{Base: b.Base, Sheet: model.SheetID(sh.Name), View: req.View.String(), ValuesStale: b.FullCalcOnLoad, Cells: &CellMap{}, Merges: []string{}, Hyperlinks: []HyperlinkEntry{}, Hidden: []string{}}
+	res := &CellsResult{Base: b.Base, Sheet: model.SheetID(sh.Name), View: req.View.String(), ValuesStale: b.FullCalcOnLoad, Cells: &CellMap{}, Merges: []string{}, Hyperlinks: []HyperlinkEntry{}, Validations: []ValidationEntry{}, Hidden: []string{}}
 	if sh.Kind != Worksheet {
 		b.Notes.Add(model.NoteSheetKind, res.Sheet, "a "+sheetKindWord(sh.Kind)+" has no cells to read")
 		res.Notes = b.Notes.List()
@@ -146,7 +148,7 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 	if req.CellsOnly && rd.cutRow == 0 {
 		// The Index may stop at the band: nothing past the cells is
 		// derived from it.
-		return &CellsResult{Base: res.Base, Sheet: res.Sheet, View: res.View, ValuesStale: res.ValuesStale, Cells: res.Cells, Merges: []string{}, Hyperlinks: []HyperlinkEntry{}, Hidden: []string{}}, nil
+		return &CellsResult{Base: res.Base, Sheet: res.Sheet, View: res.View, ValuesStale: res.ValuesStale, Cells: res.Cells, Merges: []string{}, Hyperlinks: []HyperlinkEntry{}, Validations: []ValidationEntry{}, Hidden: []string{}}, nil
 	}
 	ur1, uc1, ur2, uc2, used := ix.UsedRange()
 	if used {
@@ -200,6 +202,11 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 		for _, run := range ix.HiddenCols(c1, c2) {
 			res.Hidden = append(res.Hidden, model.Cols(sh.Name, run[0], run[1]))
 		}
+	}
+	if t.whole {
+		res.Validations = b.validations(sh, text, ix, 1, 1, formula.MaxRows, formula.MaxCols)
+	} else {
+		res.Validations = b.validations(sh, text, ix, r1, c1, r2, c2)
 	}
 	res.Notes = b.Notes.List()
 	opt.mark("cells scanned")

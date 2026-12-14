@@ -9,7 +9,8 @@ import (
 //
 // Memory: 8 bytes per <row> (row number with the hidden flag, and the
 // byte offset of its start tag), plus O(merges + hyperlinks + shared
-// groups + array formulas + hidden column runs). Shared masters keep their formula text.
+// groups + array formulas + hidden column runs), and the byte spans of
+// the dataValidations and extLst elements. Shared masters keep their formula text.
 type Index struct {
 	// Dimension is dimension@ref as stored; HasDimension says the element
 	// and attribute were present.
@@ -23,8 +24,12 @@ type Index struct {
 	used       Bounds
 	merges     []formula.Range
 	hyperlinks []Hyperlink
-	hiddenCols [][2]int
-	styledCols [][2]int
+	// validations and extLsts are the byte spans of the top-level
+	// dataValidations and extLst elements (main namespace), in order.
+	validations [][2]int
+	extLsts     [][2]int
+	hiddenCols  [][2]int
+	styledCols  [][2]int
 	// masters are the shared-formula masters in document order
 	// (append-only; RawCell.Master indexes it); shared maps an si to the
 	// index of its latest master.

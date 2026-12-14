@@ -87,6 +87,11 @@ const (
 	// relationship is missing, unreadable or not an external hyperlink:
 	// left out of hyperlinks.
 	NoteHyperlink NoteKind = "hyperlink"
+	// NoteValidation: a data validation left out of validations: its
+	// range does not parse, a value is outside its schema enumeration,
+	// it holds markup the tool does not model, or it is stored in the
+	// extension list (x14), which the tool reads and writes nowhere.
+	NoteValidation NoteKind = "validation"
 	// NoteMore: the last note when MaxNotes was reached.
 	NoteMore NoteKind = "more"
 )

@@ -42,7 +42,7 @@ func xlsxTypeName(t reflect.Type) string {
 	case reflect.TypeFor[ops.CellAddress](), reflect.TypeFor[ops.RangeAddress](),
 		reflect.TypeFor[ops.RowsAddress](), reflect.TypeFor[ops.ColsAddress](),
 		reflect.TypeFor[ops.TextScope](), reflect.TypeFor[ops.SheetAddress](),
-		reflect.TypeFor[ops.NameAddress]():
+		reflect.TypeFor[ops.NameAddress](), reflect.TypeFor[ops.SqrefAddress]():
 		return "address"
 	case reflect.TypeFor[ops.Grid]():
 		return "rows of values"

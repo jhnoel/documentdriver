@@ -100,6 +100,11 @@ type CellsResult struct {
 	// unclipped, in document order (hyperlinks.go); range.set_hyperlink
 	// takes an entry back as it is.
 	Hyperlinks []HyperlinkEntry `json:"hyperlinks"`
+	// Validations are the data validations with a cell in Range (the
+	// whole sheet for --sheet), each at its whole sqref, in document
+	// order (validations.go); range.set_validation takes an entry back
+	// as it is.
+	Validations []ValidationEntry `json:"validations"`
 	// Hidden are the hidden row runs ("Budget!5:7") then hidden column
 	// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
 	// clipping approved).
@@ -125,6 +130,47 @@ type HyperlinkEntry struct {
 	Location string `json:"location,omitempty"`
 	Display  string `json:"display,omitempty"`
 	Tooltip  string `json:"tooltip,omitempty"`
+}
+
+// ValidationEntry is one data validation as read shows it. At is its
+// sqref: the first area sheet-qualified and the others after a space
+// ("Budget!A2:A10 C2"). Type is the validation type ("none" when
+// absent), Operator, Prompt.Title, Prompt.Text, Error.Style,
+// Error.Title and Error.Text the attributes as stored (enumerations in
+// snake_case), left out when absent. Formula1 and Formula2 are "=" and
+// the stored formula as Excel shows it; a list whose formula1 is one
+// string of comma-separated items (`"Male,Female"`) shows Items
+// instead. The booleans are shown when true. With
+// "op":"range.set_validation" added, an entry is the operation that
+// writes it as it is (a no-op).
+type ValidationEntry struct {
+	At               string            `json:"at"`
+	Type             string            `json:"type"`
+	Operator         string            `json:"operator,omitempty"`
+	Formula1         string            `json:"formula1,omitempty"`
+	Formula2         string            `json:"formula2,omitempty"`
+	Items            []string          `json:"items,omitempty"`
+	AllowBlank       bool              `json:"allow_blank,omitempty"`
+	ShowDropDown     bool              `json:"show_drop_down,omitempty"`
+	ShowInputMessage bool              `json:"show_input_message,omitempty"`
+	ShowErrorMessage bool              `json:"show_error_message,omitempty"`
+	Prompt           *ValidationPrompt `json:"prompt,omitempty"`
+	Error            *ValidationAlert  `json:"error,omitempty"`
+}
+
+// ValidationPrompt is a data validation's input message: promptTitle
+// and prompt.
+type ValidationPrompt struct {
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
+}
+
+// ValidationAlert is a data validation's error alert: errorStyle (stop,
+// warning, information), errorTitle and error.
+type ValidationAlert struct {
+	Style string `json:"style,omitempty"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
 }
 
 // Truncated is where a cut read resumes.
