@@ -169,12 +169,10 @@ func htmlRefusal(err error) error {
 
 // contentRefusal maps a refusal of the build lowering to the input's.
 func contentRefusal(err error) error {
-	var el *build.ElementError
-	if errors.As(err, &el) {
+	if el, ok := errors.AsType[*build.ElementError](err); ok {
 		return refuse("html<"+el.Element+">", "%s", err.Error())
 	}
-	var at *build.AttributeError
-	if errors.As(err, &at) {
+	if at, ok := errors.AsType[*build.AttributeError](err); ok {
 		return refuse("html@"+at.Attr, "%s", err.Error())
 	}
 	if errors.Is(err, build.ErrContent) {
