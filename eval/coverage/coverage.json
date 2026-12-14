@@ -196,7 +196,7 @@
 {"op":"xml.set","kind":"group","status":"not-yet"},
 {"op":"xml.set","kind":"picture","status":"not-yet"},
 {"op":"xml.set","kind":"other","status":"not-yet"},
-{"op":"slide.add","kind":"slide","status":"implemented","note":"run on the probe deck and the layouts fixture (testdeck.SlidesLayouts): a slide part with the layout's placeholders, empty, as PowerPoint writes a new slide, placed at the end or beside to and in its section; refused for a deck with no slide list"},
+{"op":"slide.add","kind":"slide","status":"implemented","note":"run on the probe deck and the layouts fixture (testdeck.SlidesLayouts): a slide part with the layout's placeholders, empty, as PowerPoint writes a new slide, placed at the end or beside to and in its section; a deck with no slide list gets one where CT_Presentation places it"},
 {"op":"slide.delete","kind":"slide","status":"implemented","note":"run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to"},
 {"op":"slide.reorder","kind":"slide","status":"implemented","note":"run on the four-slide fixture: the slide list, and the target's section"},
 {"op":"slide.duplicate","kind":"slide","status":"implemented","note":"run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments"},

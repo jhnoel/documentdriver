@@ -247,8 +247,7 @@ func TestLayoutsNotes(t *testing.T) {
 // TestSlideAddLaterOps: later operations reach the new slide as slideN
 // and its placeholders as slideN/s2...; changed lists the slide once,
 // with the title text.set gave it. A slide added and then deleted
-// leaves the result; a deleted slide's name is not given to a new one;
-// a deck with no slide list is refused.
+// leaves the result; a deleted slide's name is not given to a new one.
 func TestSlideAddLaterOps(t *testing.T) {
 	path, _, res, err := runLayouts(t, `{"ops":[{"op":"slide.add","layout":"slideLayout2"},{"op":"text.set","at":"slide5/s2","html":"Agenda"},{"op":"object.set","at":"slide5/s3","name":"Points"},{"op":"object.add","at":"slide5","kind":"shape","name":"Box","geom":"rect","box":[10,10,50,50],"as":"b"}]}`, nil, Options{})
 	if err != nil {
@@ -269,21 +268,38 @@ func TestSlideAddLaterOps(t *testing.T) {
 	if err != nil || slideOrder(t, path) != "slide1 slide5 slide2 slide3" {
 		t.Errorf("after a delete: %v, %s", err, slideOrder(t, path))
 	}
-	// No slide list (python-pptx's default.pptx and 14 more corpus
-	// decks): refused, since where p:sldIdLst goes is the schema's
-	// CT_Presentation, which the generated tables do not hold.
+}
+
+// TestSlideAddNoSlideList: a deck with no slide list (python-pptx's
+// default.pptx and 14 more corpus decks, templates or empty) gains one
+// where CT_Presentation places it, after the master lists and before the
+// slide size, holding the new slide; slide.duplicate in the same plan
+// copies that slide into it.
+func TestSlideAddNoSlideList(t *testing.T) {
 	base := deckParts(t, testdeck.Minimal(t))
 	pres := strings.Replace(base["/ppt/presentation.xml"], `<p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst>`, "", 1)
 	prels := regexp.MustCompile(`<Relationship Id="rId2"[^>]*/>`).ReplaceAllString(base["/ppt/_rels/presentation.xml.rels"], "")
-	empty := testdeck.MinimalWith(t, map[string][]byte{"ppt/presentation.xml": []byte(pres), "ppt/_rels/presentation.xml.rels": []byte(prels)})
-	before, _ := os.ReadFile(empty)
-	_, err = Run(empty, []byte(`{"ops":[{"op":"slide.add","layout":"slideLayout1"}]}`), Options{})
-	var e *cli.Error
-	if !errors.As(err, &e) || e.Code != cli.CodeOperationFailed || e.Path != "ops[0]" || !strings.Contains(e.Message, "no slide list") {
-		t.Errorf("no slide list: %v", err)
-	}
-	if after, _ := os.ReadFile(empty); string(after) != string(before) {
-		t.Error("no slide list: the deck changed")
+	over := map[string][]byte{"ppt/presentation.xml": []byte(pres), "ppt/_rels/presentation.xml.rels": []byte(prels)}
+	for _, plan := range []string{
+		`{"ops":[{"op":"slide.add","layout":"slideLayout1"}]}`,
+		`{"ops":[{"op":"slide.add","layout":"slideLayout1"},{"op":"slide.duplicate","at":"slide2"}]}`,
+	} {
+		empty := testdeck.MinimalWith(t, over)
+		res, err := Run(empty, []byte(plan), Options{})
+		if err != nil {
+			t.Fatalf("%s: %v", plan, err)
+		}
+		got := deckParts(t, empty)["/ppt/presentation.xml"]
+		entries := `<p:sldId id="256" r:id="rId\d+"/>`
+		if strings.Contains(plan, "duplicate") {
+			entries += `<p:sldId id="257" r:id="rId\d+"/>`
+		}
+		if !regexp.MustCompile(`</p:sldMasterIdLst><p:sldIdLst>` + entries + `</p:sldIdLst><p:sldSz `).MatchString(got) {
+			t.Errorf("%s: presentation.xml:\n%s", plan, got)
+		}
+		if want := strings.Count(plan, `"op"`); len(res.Changed) != want {
+			t.Errorf("%s: changed %s, want %d slides", plan, res.Changed, want)
+		}
 	}
 }
 

@@ -32,10 +32,22 @@ var (
 // a group (p:CT_GroupShape).
 var objectElems = map[string]bool{"sp": true, "cxnSp": true, "pic": true, "grpSp": true}
 
+// presentationType is the complex type of the presentation part's root,
+// p:presentation, whose children (the slide list among them) EnsureIn
+// places.
+const presentationType = "p:CT_Presentation"
+
 // objectType returns the complex type of an object element (p:sp is
-// p:CT_Shape): the edit core's Format.Type for slides.
+// p:CT_Shape), or of the presentation element (p:CT_Presentation): the
+// edit core's Format.Type for slides and the presentation.
 func objectType(obj *tree.Node) (string, bool) {
-	if !derive.In(obj, derive.PML) || !objectElems[obj.Local()] {
+	if !derive.In(obj, derive.PML) {
+		return "", false
+	}
+	if obj.Local() == "presentation" {
+		return presentationType, true
+	}
+	if !objectElems[obj.Local()] {
 		return "", false
 	}
 	return schema.ChildType("p:CT_GroupShape", "p:"+obj.Local())

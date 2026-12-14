@@ -162,13 +162,6 @@ func (o *SlideAdd) apply(t *Tx) error {
 			return refuse("to", "", "the sections (p14:sectionLst) list %s %d times, not once; the tool does not choose the new slide's section", edit.SlideName(to), len(secs))
 		}
 	}
-	lst := derive.Child(root, derive.PML, "sldIdLst")
-	if lst == nil {
-		// Where p:sldIdLst goes among the presentation's children is the
-		// schema's (CT_Presentation), which the generated tables do not
-		// hold yet; the tool does not write a child order of its own.
-		return refuse("", "", "the presentation has no slide list (p:sldIdLst); slide.add does not create one yet")
-	}
 	id, err := nextSlideID(root, "layout")
 	if err != nil {
 		return err
@@ -209,6 +202,12 @@ func (o *SlideAdd) apply(t *Tx) error {
 			return err
 		}
 	} else {
+		// A deck with no slide list (a template, an empty deck) gets one
+		// where CT_Presentation places it.
+		lst, err := h.EnsureIn(root, edit.P("sldIdLst"))
+		if err != nil {
+			return err
+		}
 		if err := insertEntry(cw, pres, core.Into(lst), id, rid); err != nil {
 			return err
 		}
