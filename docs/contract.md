@@ -361,8 +361,9 @@ pptx slide operations:
   for a copy; a later operation reaches it as `slideN` (`slideN/s2`
   for its first placeholder, so `text.set` can fill the title in the
   same plan). `not_found` at `layout`: a layout the summary does not
-  list. Refused with `operation_failed`: a presentation with no slide
-  list (`p:sldIdLst`; path the op), no slide id left below 2147483648
+  list. A presentation with no slide list (`p:sldIdLst`: a template
+  or an empty deck) gets one, holding the new slide. Refused with
+  `operation_failed`: no slide id left below 2147483648
   (at `layout`), a layout name two listed layouts share (at `layout`),
   and a `to` the sections do not list exactly once (at `to`).
   `unreadable_target` at `layout`: the layout cannot be read.

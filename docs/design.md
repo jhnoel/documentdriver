@@ -2180,13 +2180,13 @@ from.
   places a copy.
 - **No slide list.** A presentation without `p:sldIdLst` (15 corpus
   decks, all templates or empty decks such as python-pptx's
-  `default.pptx`) is refused: where the list goes among the
-  presentation's children is `CT_Presentation`'s order, which the
-  generated schema tables (`internal/ooxml/schema`) do not hold, and
-  the tool never writes a child order of its own. Adding
-  `p:CT_Presentation` to the generated PresentationML table lifts it
-  (`Handle.EnsureIn` then places the list); open question for the
-  owner, as it is outside the pptx packages.
+  `default.pptx`) gets one: `Handle.EnsureIn` on the presentation
+  element places it in `p:CT_Presentation`'s order (after the master
+  lists, before `p:sldSz`), which the generated PresentationML table
+  holds (`wantedPD` in `internal/ooxml/schema/gen_schema.go`; the
+  pptx format's `Type` maps `p:presentation` to it). The new slide's
+  id is 256, as for an empty list. Earlier the tool refused such a
+  deck, since it never writes a child order of its own.
 - **Result.** As a copy: `Tx.CreatedSlides`, listed in `changed` as
   `read` lists the slide, its hazards as new, gone from the result if a
   later operation deletes it.
