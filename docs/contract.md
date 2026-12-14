@@ -80,7 +80,9 @@ vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids i
   `data-notes` (`[{"at", "reason"}]`, read's notes and what the
   drawing left out or approximated). It uses only paths, solid
   strokes, text and images: dashes are drawn as segments, arrowheads
-  as filled paths and patterns as hatch lines or dots clipped to the
+  as filled paths (`data-arrow` the arrow `read` shows; only
+  `triangle` and `stealth` have their own outline, every other
+  built-in arrow is drawn as the triangle, with a note) and patterns as hatch lines or dots clipped to the
   shape, because common rasterisers (MuPDF, behind PyMuPDF) ignore
   `stroke-dasharray`, markers, clip paths and SVG patterns (measured
   with MuPDF 1.27.2: a `<pattern>` fill draws solid black). Text
@@ -794,14 +796,22 @@ Layers.
     | `triangle` | 4 | drawn as a filled triangle by LibreOffice; stored by non-Visio writers only: **Visio unconfirmed (VE15)** |
     | `stealth` | 5 | stored by Visio; drawn as a notched filled arrow by LibreOffice: appearance **Visio unconfirmed (VE15)** |
 
-    A plan may write the three names. An index string (`"13"`) is
-    accepted only where it equals what `read` shows for that end (a
-    no-op); any other index is `operation_failed` at the field, hint:
-    the names. Names are added to the table (additive, §11) as each
-    index is confirmed.
-  - `size` is the stored size number, 0 to 6 (the corpus shows 0 to
-    3; that Visio accepts 4 to 6 is **Visio unconfirmed, VE15**).
-    Left out, the effective size is kept and nothing is written.
+    Visio's built-in arrowheads are the indexes 0 to 45 (Microsoft's
+    BeginArrow cell reference: 0 is no arrowhead, 1 to 45 the Line
+    dialog's arrowheads, which it does not name). A plan may write the
+    three names and any index `"0"` to `"45"` as a string in plain
+    decimal (`"13"`, not `"013"` or `"13.0"`); `"4"` is the same write
+    as `triangle`, and `read` shows the index for every other arrow.
+    No other index is given a name: none can be derived from a source
+    (a name is added to the table, additive §11, when one is). Any
+    other value is `invalid_operation` at the field, hint: the names
+    and the index range, unless it equals what `read` shows for that
+    end (a stored index outside 0 to 45, which `read` shows as
+    stored), when it writes nothing.
+  - `size` is the stored size number, 0 to 6 (Microsoft's
+    BeginArrowSize reference lists 0, very small, to 6, colossal; the
+    corpus shows 0 to 3). Left out, the effective size is kept and
+    nothing is written.
   - On input a bare name (`"end": "triangle"`) is shorthand for
     `{"arrow": "triangle"}`; `read` always shows the object.
   - A value equal to what `read` shows writes nothing; a different
@@ -1307,8 +1317,7 @@ Layers.
   sub-shape a master instance inherits (a shape with `MasterShape`
   inside an instance), `ops[n].at`; `page.set` when PageWidth
     or PageHeight is bound to a formula; `begin` or `end` on an object
-    that is not a connector, and an arrow index the table does not
-    name; `shadow` on a connector; the background refusals above;
+    that is not a connector or an open path; `shadow` on a connector; the background refusals above;
     `image` or `crop` on an object that is not a picture, and on a
     picture a master instance inherits; box, rot or flips on a
   connector; box or pin on a 1-D master, and from, to or glue on a
@@ -2369,9 +2378,10 @@ Real files have defects the tool did not make. The rule:
   cells (not read either),
   master import and editing
   masters; formula and ShapeSheet cell writes
-  (there is no `cell.set`); arrow styles beyond `triangle` and
-  `stealth`, and line ends on 2-D shapes; shadow blur, oblique and
-  scaled shadows, the page's default shadow, and shadows on
+  (there is no `cell.set`); names for the built-in arrowheads other
+  than `triangle` and `stealth` (they are written and shown by index,
+  §3), custom line ends (`USE("name")`), and line ends on 2-D
+  shapes; shadow blur, oblique and scaled shadows, the page's default shadow, and shadows on
   connectors and pictures; writing EMF, SVG, GIF or any image other
   than PNG and JPEG, picture brightness, contrast and other
   adjustments, and `data:` URLs for images; theme resolution for

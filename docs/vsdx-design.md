@@ -1151,6 +1151,23 @@ each write stores, and its grounding:
   `EndArrowSize` on the shape sheet (MS-VSDX `BeginArrow_Type` and
   siblings, visio.xsd ShapeSheet cell alternatives, lines 172-176);
   values as the corpus stores them (0, 4, 5, 13; sizes 0 to 3).
+  The writable arrows are the built-in indexes 0 to 45 and sizes 0 to
+  6 (`vsd.ArrowMax`, `vsd.ArrowSizeMax`, `vsd.ArrowStored`; designer,
+  2026-12-14). Source: Microsoft's cell reference pages at the commit
+  the MS-VSDX schema cache is pinned to (office-developer-client-docs
+  f8c5dfed, `docs/visio/beginarrow-cell-line-format-section.md`: "a
+  number from 0 to 45", 0 no arrowhead, 1 to 45 "assorted arrowhead
+  styles" of the Line dialog, unnamed; `beginarrowsize-...md`: 0 very
+  small to 6 colossal). The schema itself (`BeginArrow_Type`) gives no
+  values. No source names indexes 1 to 3 or 6 to 45 (the corpus stores
+  only 0, 5 and 13; libvisio's marker table describes shapes in code
+  comments, not names), so they are written and shown by index and
+  `read`'s table stays `none`, `triangle`, `stealth`. A plan's index
+  must be plain decimal; anything else is `invalid_operation` at the
+  field unless it is the value `read` shows (a stored index outside
+  the range, e.g. 46 or 2.5, is shown as stored and may be sent back
+  as a no-op). Before this the write refused every unnamed index
+  (`operation_failed`); that row changed on purpose.
 - **Shadows**: `ShdwPattern`, `ShdwForegnd`, `ShdwForegndTrans`,
   `ShapeShdwType`, `ShapeShdwOffsetX`/`Y`, the cells and values of the
   Visio-authored Tika `testVISIO.vsdx` shadowed shapes.
@@ -1322,6 +1339,13 @@ Grounding and choices:
   width for a weight of w inches, `0.1/(w*w+1) + 2.54w` inches (at
   least 0.05 in), as long as wide; libvisio ignores BeginArrowSize and
   EndArrowSize, and so does the view (a limit: Visio applies them).
+  Every other built-in arrow (1 to 3, 6 to 45) is drawn with the
+  triangle's outline and a note "arrow N drawn as a triangle", given
+  only when a head is drawn (a closed connector path draws none, and
+  notes none). libvisio has its own outline for each of 1 to 45
+  (`VSDContentCollector::_linePropertiesMarkerPath`, MPL-2.0); copying
+  that table is an open question for the owner (licence), so the
+  view does not.
   The line stops inside the head (0.9 of its length for triangle, 0.75
   for stealth) so a thick line does not show past the tip.
 - **Text widths** are the advance widths of printable ASCII from the
