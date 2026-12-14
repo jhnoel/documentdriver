@@ -252,7 +252,7 @@ Verbs, same meaning everywhere:
 **pptx**: `object.add`, `object.set`, `object.move`, `object.delete`,
 `object.duplicate`, `object.reorder`, `text.set`, `text.replace`,
 `group.create`, `group.ungroup`, `group.fit`, `slide.add`,
-`slide.delete`, `slide.reorder`, `slide.duplicate`.
+`slide.delete`, `slide.reorder`, `slide.duplicate`, `slide.set_notes`.
 
 | Op | Fields |
 | --- | --- |
@@ -260,6 +260,7 @@ Verbs, same meaning everywhere:
 | `slide.delete` | `at` (a slide, `slide3`) |
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
 | `slide.duplicate` | `at` (a slide); `to` (a slide) and `position` (`before`, `after`), together or not at all |
+| `slide.set_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
 
 pptx slide operations:
 
@@ -299,7 +300,7 @@ pptx slide operations:
   their own order. A move that leaves the slide order as it was is a
   no-op: nothing is written, sections included. `changed` lists every
   slide whose index changed, as `read` lists it (`{"index", "slide",
-  "part", "title", "objects"}`, or the slide's address with
+  "part", "title", "objects", "notes"}`, §8, or the slide's address with
   `--changed ids`). Refused with `operation_failed`: `to` equal to
   `at` (at `to`), a slide the sections do not list exactly once or the
   slide list names more than once (at `at`).
@@ -325,7 +326,7 @@ pptx slide operations:
     to `at` itself still jumps to `at`, not to the copy.
 
   `changed` lists the copy as `read` lists it (`{"index", "slide",
-  "part", "title", "objects"}`, or `slideN` with `--changed ids`); a
+  "part", "title", "objects", "notes"}`, §8, or `slideN` with `--changed ids`); a
   later operation in the plan reaches it as `slideN` (`slideN/s2` for
   its objects), and changes made to it there are reported only through
   that entry; its hazards are reported as new (`hazards`), since the
@@ -367,6 +368,32 @@ pptx slide operations:
   `unreadable_target` at `layout`: the layout cannot be read.
   `position` without `to`, or `to` without `position`, is
   `invalid_operation`.
+- **`slide.set_notes {at, html}`** makes the slide's speaker notes show
+  `html`, in `text.set`'s grammar (§7; `help html`). The notes are the
+  text of the body placeholder (`p:ph type="body"`) of the slide's notes
+  slide; its slide image, header, footer, date and number placeholders
+  are not touched. `read` lists them as the slide's `notes` (§8), and
+  writing that value back writes nothing; `""` (one empty paragraph)
+  empties them, keeping the notes slide. The body is written as
+  `text.set` writes an object's: paragraphs and runs the HTML leaves
+  unchanged keep their bytes, links get relationships of the notes
+  slide. A slide without a notes slide gets one, as PowerPoint makes
+  one: a slide image placeholder and a body placeholder, with no
+  position or formatting of their own (both come from the deck's notes
+  master), related to the notes master and to the slide, the slide to
+  it; it is named `/ppt/notesSlides/notesSlideN.xml`, N the next free
+  number. `""` on a slide without a notes slide writes nothing.
+  `changed` lists the slide as `read` lists it (with its `notes`), or
+  its address with `--changed ids`. A later `slide.duplicate` copies
+  the notes with the slide; `slide.delete` deletes them with it.
+  Refused with `operation_failed` at `at`: a deck without a notes
+  master when the slide has no notes slide (the tool does not invent a
+  notes master), several notes masters, a notes master that cannot be
+  read or has no body placeholder, a strict deck when a notes slide
+  must be made; a notes slide with no body placeholder or several; a
+  slide with several notes slide relationships, or one whose notes
+  slide is missing. `unreadable_target` at `at`: the slide's
+  relationships or its notes slide cannot be read.
 - Not adjusted (left as they were): the slide count and titles in
   `docProps/app.xml`, and a slide show range (`p:showPr` `p:sldRg`) in
   presentation properties, which counts slides by position.
@@ -1287,7 +1314,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed, a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed, a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
 | `deleted` | addresses that no longer exist. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |
@@ -1829,8 +1856,17 @@ form in `read` output and in plans (`help values`).
 
 - `read` is cheap to narrow: ask for less (`--slide`, `--ids`, `--region`,
   `--kind`, `--view`) instead of filtering afterwards.
-- **pptx** `read <file>` gives the deck summary
-  (`{"base","slides":[…],"layouts":[…],"notes"}`);
+- **pptx** `read <file>` gives the deck summary (`{"base","slides":[…],"layouts":[…],"notes"}`),
+  each `{"index","slide","part","title","objects","notes"}`: `notes` is
+  the slide's speaker notes, the text of its notes slide's body
+  placeholder (`p:ph type="body"`, not the slide image, header,
+  footer, date or number placeholders) as HTML in `text.set`'s grammar
+  (§7), the value `slide.set_notes` takes; an empty body is `"<p></p>"`.
+  A slide without a notes slide has no `notes` key. A notes slide whose
+  text cannot be shown (it cannot be read, or has no body placeholder or
+  several) has no `notes` key either, and the result's `notes` list
+  says why (`{"at":"slide3","reason":"notes: …"}`): the slide entry's
+  `notes` is the speaker notes, the result's is the list of §4;
   `--slide slideN` gives its objects; `--format json|svg`; `--detail
   sites|full`; `--units pt|emu`.
 - **pptx** `layouts` lists the slide layouts, for each slide master in

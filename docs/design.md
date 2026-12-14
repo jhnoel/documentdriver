@@ -2206,6 +2206,88 @@ from.
   `title`). Scaling: `pptx apply slide.add` (1000 against 4000 slides,
   placed after the middle one: 4.0x bytes, 3.9x allocations).
 
+### Speaker notes (2026-12-14)
+
+`read`'s slide list shows a slide's speaker notes as `notes`, and
+`slide.set_notes {at, html}` writes them (contract §3 and §8).
+
+- **Where.** In the slide list entry, not in `read --slide`: the notes
+  belong to the slide, not to an object on it, and the slide entry is
+  what `changed` already returns for slide-level changes (a moved or
+  copied slide), so a `slide.set_notes` result shows the value in the
+  form read shows it. `--slide` output is unchanged. The key is
+  `notes`, the property `set_notes` names; the result-level `notes`
+  list of §4 is a different level (open question for the owner:
+  `speaker_notes` instead).
+- **Name.** `slide.set_notes`: `at` addresses a slide, so the noun is
+  `slide`, and `set_<property>` sets one property of it. The value is
+  `html`, the shared field for HTML content.
+- **What the notes are.** The text of the notes slide's body
+  placeholder: the one `p:sp` directly in its `p:cSld/p:spTree` whose
+  `p:ph@type` is `body` (`derive.PlaceholdersOf`, shared by the read
+  model and `edit.Workspace.NotesBody`). The slide image, header,
+  footer, date and number placeholders are not notes. A notes slide
+  with none or several shows no `notes` and a result-level note, and
+  `set_notes` refuses it: the tool does not choose where notes go. The
+  HTML is `text.ReadBodyWith` and `text.Render`, the object text path:
+  colours through the notes master's colour map and theme
+  (`derive.SlideColorCtx` with the notes slide and the notes master),
+  links through the notes slide's relationships. Decks without notes
+  slides read byte for byte as before.
+- **Write.** `slide.set_notes` targets the body placeholder through
+  `Workspace.Target` and writes it with `text.SetWith`, text.set's
+  writer: the write set is that one unit (plus the notes slide's
+  relationships when a link is added), read's value back changes
+  nothing, `""` leaves one empty paragraph. No second HTML-to-DrawingML
+  path.
+- **A new notes slide.** A slide without one gets
+  `fragments/notesSlide.xml`, derived from PowerPoint 16's
+  `notesSlide1.xml` of the corpus deck
+  `shapecrawler/ShapeCrawler.Tests/Assets/018.pptx`: its slide image
+  placeholder (`p:ph type="sldImg"`) and notes placeholder (`p:ph
+  type="body" idx="1"`) byte for byte, without the slide number
+  placeholder, the empty paragraph's language and colour, and the
+  optional `p14:creationId`. The placeholder references are fixed, not
+  copied from the notes master: in the corpus, 688 of 700 PowerPoint
+  notes body placeholders say `type="body" idx="1"` while their notes
+  master's says `idx="3"`, and 691 slide images say `type="sldImg"`
+  against the master's `idx="2"`; PowerPoint matches notes placeholders
+  by type. The part is `/ppt/notesSlides/notesSlideN.xml` (`Tx.newNames`,
+  so a deleted part's name is not reused) with the notesSlide content
+  type; its relationships are rId1 to the notes master and rId2 to the
+  slide, as PowerPoint writes them, and the slide gets a notesSlide
+  relationship. `""` (any HTML that is one empty paragraph,
+  `text.Empty`) on a slide without one writes nothing. Refused: no
+  notes master (the tool does not invent one; 716 of the 832 native
+  corpus decks with a slide without notes have none), several, one
+  that cannot be read or has no body placeholder to give the new
+  placeholder its position (13 decks), a strict deck (the fragment is
+  transitional).
+- **Result.** `Tx.NotedSlides`; `changed` lists each such slide still in
+  the output whose notes read differently in the output, as a slide
+  entry, once even when it also moved.
+- **Laws.** `internal/pptx/laws/notes_test.go`: the notes are a harness
+  suite (target the slide, part its notes slide, owned unit the body
+  placeholder; identity, inverse with untargeted units, atomicity,
+  sequencing). Making a notes slide adds parts, so its laws are checked
+  beside the harness: read after write (the notes set, every other
+  slide's as before), only the content types and the slide's
+  relationships change and only the notes slide and its relationships
+  are new, the new relationships, no new dangling relationship, `""`
+  writes nothing, atomicity, and sequencing with `slide.duplicate` (the
+  copy takes the notes) and `slide.delete` (they go with the slide).
+  On `PPTX_CORPUS` (1025 native decks): 206 decks' notes (687 slides)
+  written back as read with no byte changed, 301 varied notes read
+  back, 50 sequence pairs; a notes slide made on 103 slides, 147
+  sequencing pairs. End to end, `TestNotesLibreOffice` exports the
+  notes pages with LibreOffice and finds the text (a render check, not
+  proof PowerPoint opens it). Scaling: `pptx read slide list with
+  notes` and `pptx apply slide.set_notes` in `internal/pptx/apply`
+  (1000 against 4000 slides: 4.0x bytes and allocations for both).
+- **Not done.** A slide number placeholder on a new notes slide;
+  notes shared by two slides (the tool writes the one part both name);
+  `docProps/app.xml`'s `Notes` count is left as it was.
+
 ## Coverage tracker
 
 Added 2026-11-13 so that coverage is measured, not claimed
