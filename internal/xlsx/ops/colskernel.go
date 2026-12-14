@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // The cols kernel (chunk K11): pure over a <cols> element's bytes.
@@ -20,12 +21,18 @@ import (
 // a column with no run gets one (min, max, and width when given, else
 // the sheet default width 8.43 is not invented: a hidden-only run
 // without width carries no width). Runs stay sorted and disjoint and
-// adjacent identical runs are not merged (bytes elsewhere stay).
+// adjacent identical runs are not merged (bytes elsewhere stay). A run
+// that already has the values (colHolds) is kept whole, not split, and a
+// column with no run gets none when the values are what a column
+// without one has (no width, shown, style 0): when nothing changes, cols
+// is returned as it was ("" stays "").
 // Errors: from > to, a run that does not parse.
 func SetColumns(cols, prefix string, from, to int, width *float64, hidden *bool, style *int) (string, error) {
 	if from > to {
 		return "", fmt.Errorf("invalid column range")
 	}
+	orig, changed := cols, false
+	bare := width == nil && (hidden == nil || !*hidden) && (style == nil || *style == 0)
 	if cols == "" {
 		cols = "<" + prefix + "cols></" + prefix + "cols>"
 	}
@@ -36,14 +43,15 @@ func SetColumns(cols, prefix string, from, to int, width *float64, hidden *bool,
 	if root.Kind == xmlscan.EmptyTag {
 		var out strings.Builder
 		out.WriteString(cols[:root.End-2])
-		out.WriteString(">")
-		if from <= to {
-			tag, e := newCol(prefix, from, to, width, hidden, style)
-			if e != nil {
-				return "", e
-			}
-			out.WriteString(tag)
+		if bare {
+			return orig, nil
 		}
+		out.WriteString(">")
+		tag, e := newCol(prefix, from, to, width, hidden, style)
+		if e != nil {
+			return "", e
+		}
+		out.WriteString(tag)
 		out.WriteString("</" + prefix + "cols>")
 		return out.String(), nil
 	}
@@ -62,16 +70,26 @@ func SetColumns(cols, prefix string, from, to int, width *float64, hidden *bool,
 			if stop > to {
 				stop = to
 			}
-			tag, e := newCol(prefix, next, stop, width, hidden, style)
-			if e != nil {
-				return "", e
+			if !bare {
+				tag, e := newCol(prefix, next, stop, width, hidden, style)
+				if e != nil {
+					return "", e
+				}
+				out.WriteString(tag)
+				changed = true
 			}
-			out.WriteString(tag)
 			next = stop + 1
 		}
-		if run.Max < from || run.Min > to {
+		switch {
+		case run.Max < from || run.Min > to:
 			out.WriteString(cols[run.Start:run.End])
-		} else {
+		case colHolds(cols, run.Tag, width, hidden, style):
+			out.WriteString(cols[run.Start:run.End])
+			if hi := min(run.Max, to); hi >= next {
+				next = hi + 1
+			}
+		default:
+			changed = true
 			if run.Min < from {
 				tag, e := xmlscan.EditTag(cols, run.Tag, xmlscan.AttrEdit{Name: "max", Value: strconv.Itoa(from - 1)})
 				if e != nil {
@@ -117,15 +135,61 @@ func SetColumns(cols, prefix string, from, to int, width *float64, hidden *bool,
 		prevEnd = run.End
 	}
 	out.WriteString(cols[prevEnd:contentEnd])
-	if next <= to {
+	if next <= to && !bare {
 		tag, e := newCol(prefix, next, to, width, hidden, style)
 		if e != nil {
 			return "", e
 		}
 		out.WriteString(tag)
+		changed = true
+	}
+	if !changed {
+		return orig, nil
 	}
 	out.WriteString(cols[contentEnd:])
 	return out.String(), nil
+}
+
+// colHolds reports whether the col start tag t of cols already has the
+// values SetColumns would give it (each nil one is not asked): width
+// equal as a number with customWidth true, hidden as hidden says it
+// (absent is shown), style equal (absent is 0). An attribute that does
+// not parse does not hold.
+func colHolds(cols string, t xmlscan.Token, w *float64, h *bool, s *int) bool {
+	val := func(name string) (string, bool) {
+		a, ok := xmlscan.FindAttr(cols, t, name)
+		if !ok {
+			return "", false
+		}
+		return a.Value(cols), true
+	}
+	if w != nil {
+		v, ok := val("width")
+		c, _ := val("customWidth")
+		f, err := strconv.ParseFloat(v, 64)
+		if !ok || err != nil || f != *w || !sml.IsTrue(c) {
+			return false
+		}
+	}
+	if h != nil {
+		v, _ := val("hidden")
+		if sml.IsTrue(v) != *h {
+			return false
+		}
+	}
+	if s != nil {
+		n := 0
+		if v, ok := val("style"); ok {
+			var err error
+			if n, err = strconv.Atoi(v); err != nil {
+				return false
+			}
+		}
+		if n != *s {
+			return false
+		}
+	}
+	return true
 }
 
 // colAttrEdits returns the edits for width (and customWidth), hidden

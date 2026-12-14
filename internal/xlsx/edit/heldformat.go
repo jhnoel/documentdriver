@@ -64,3 +64,20 @@ func dropHeld(t StyleTable, xf int, f CellFormat) (rest CellFormat, held bool) {
 	}
 	return f, f == (CellFormat{})
 }
+
+// Holds reports whether cellXfs entry xf already has every field of f,
+// so that WithFormat would give xf back with nothing added; it changes
+// nothing. An entry that cannot be a base, or a value WithFormat
+// refuses, does not hold: the caller writes as it
+// would have and WithFormat reports the fault there.
+func (st *Styles) Holds(xf int, f CellFormat) bool {
+	if st.checkBase(xf) != nil {
+		return false
+	}
+	p, err := PlanFormat(st.table, xf, f)
+	return err == nil && p.XF == xf && p.NewNumFmt == "" && p.NewFont == "" && p.NewFill == "" && p.NewBorder == "" && p.NewXF == ""
+}
+
+// Shown returns cellXfs entry xf's format as read --detail styles shows
+// it (cellfmt.Of) and the reasons for each field it leaves out.
+func (st *Styles) Shown(xf int) (cellfmt.Format, []string) { return cellfmt.Of(st.table, xf) }

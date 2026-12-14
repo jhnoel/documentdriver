@@ -5,8 +5,11 @@ import (
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // RangeFormat is range.format.
@@ -37,7 +40,11 @@ var opRangeFormat = OpDef{
 // cell takes Sheet.DefaultStyle first). Whole rows set the row's s and
 // customFormat="1" and restyle the row's existing cells; whole columns
 // set the col runs' style (split as column.format does) and restyle
-// existing cells in them. An area over more than 100,000 cells is
+// existing cells in them. A row or column that already has the fields
+// keeps its bytes: a row with customFormat whose style holds them, a row
+// without one when style 0 and every col run's style hold them
+// (columnsHold), and col runs whose style holds them (SetColumns keeps
+// them whole and adds no empty col). An area over more than 100,000 cells is
 // operation_failed (use whole rows or columns; approver ruling, V
 // measures it). Changed: the range
 // (an area only).
@@ -111,23 +118,45 @@ func (o *RangeFormat) Run(env *Env) error {
 		if err = s.Each(a.R1, a.C1, a.R2, a.C2, cell); err != nil {
 			return FromEdit(err, "at")
 		}
+		// A row without a format of its own shows the column styles (and
+		// 0 where no column has one): it has the format when they all do.
+		plainHeld, plainKnown := false, false
 		for r := a.R1; r <= a.R2; r++ {
 			attrs, _, e := s.RowAttrs(r)
 			if e != nil {
 				return FromEdit(e, "at")
 			}
-			base := 0
+			base, custom := 0, false
 			for _, v := range attrs {
-				if v.Name == "s" {
+				switch v.Name {
+				case "s":
 					base, e = strconv.Atoi(v.Value)
 					if e != nil || base < 0 {
 						return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "row style cannot be read", Detail: "invalid row style"}
 					}
+				case "customFormat":
+					custom = sml.IsTrue(v.Value)
+				}
+			}
+			if !custom {
+				// Asked before format, which would intern a style the
+				// row then does not use.
+				if !plainKnown {
+					if plainHeld, e = columnsHold(s, st, f); e != nil {
+						return FromEdit(e, "at")
+					}
+					plainKnown = true
+				}
+				if plainHeld {
+					continue
 				}
 			}
 			n, e := format(base)
 			if e != nil {
 				return FromEdit(e, "at")
+			}
+			if custom && n == base {
+				continue // the row has this format: its tag stays as it is
 			}
 			if e = s.SetRowAttrs(r, edit.AttrEdit{Name: "s", Value: strconv.Itoa(n)}, edit.AttrEdit{Name: "customFormat", Value: "1"}); e != nil {
 				return FromEdit(e, "at")
@@ -161,6 +190,7 @@ func (o *RangeFormat) Run(env *Env) error {
 		if e != nil {
 			return FromEdit(e, "at")
 		}
+		orig := cols
 		// Compute all defaults against the original cols, then apply runs.
 		bases := make([]int, a.C2-a.C1+1)
 		for c := a.C1; c <= a.C2; c++ {
@@ -185,9 +215,43 @@ func (o *RangeFormat) Run(env *Env) error {
 			}
 			c = end + 1
 		}
+		if cols == orig {
+			return nil
+		}
 		if e = s.SetElement("cols", cols); e != nil {
 			return FromEdit(e, "at")
 		}
 	}
 	return nil
+}
+
+// columnsHold reports whether a row without a format of its own already
+// has f's fields: style 0 (columns without a style) and the style of
+// every styled col run hold them (Styles.Holds, which adds nothing to
+// the styles part). The sheet's cols are read as the plan has left
+// them; a run whose style does not parse does not hold.
+func columnsHold(s *edit.Sheet, st *edit.Styles, f edit.CellFormat) (bool, error) {
+	if !st.Holds(0, f) {
+		return false, nil
+	}
+	cols, ok, err := s.Element("cols")
+	if err != nil || !ok {
+		return err == nil, err
+	}
+	_, runs, err := sheet.ColRuns(cols)
+	if err != nil {
+		return false, nil // unreadable cols do not hold: the row is written as before
+	}
+	for _, run := range runs {
+		n := 0
+		if a, ok := xmlscan.FindAttr(cols, run.Tag, "style"); ok {
+			if n, err = strconv.Atoi(a.Value(cols)); err != nil {
+				return false, nil // a style that does not parse does not hold
+			}
+		}
+		if !st.Holds(n, f) {
+			return false, nil
+		}
+	}
+	return true, nil
 }

@@ -503,6 +503,10 @@ func TestE2EIdentityWrites(t *testing.T) {
 			{"text.replace same", ops.NewPlan(&ops.TextReplace{At: ops.AtText("Budget!A3"), Select: "tart", With: "tart"})},
 			{"row.format visible", ops.NewPlan(&ops.RowFormat{At: ops.AtRows("Budget!2:2"), Hidden: ops.Ptr(false)})},
 			{"column.format same width", ops.NewPlan(&ops.ColumnFormat{At: ops.AtCols("Budget!A:A"), Width: ops.Ptr(20.0)})},
+			{"range.format column without a run", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Budget!B:B"), Italic: ops.Ptr(false)})},
+			{"range.format column with a run", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Budget!A:A"), Italic: ops.Ptr(false), Bold: ops.Ptr(false)})},
+			{"range.format row without a style", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Budget!2:2"), Italic: ops.Ptr(false)})},
+			{"column.format shown without a run", ops.NewPlan(&ops.ColumnFormat{At: ops.AtCols("Budget!C:D"), Hidden: ops.Ptr(false)})},
 			{"name.set same", ops.NewPlan(&ops.NameSet{At: ops.AtName("name:Rate"), RefersTo: "=0.2"})},
 			{"sheet.set visible and unfrozen", ops.NewPlan(&ops.SheetSet{At: ops.AtSheet("sheet:Budget"), State: ops.Ptr("visible"), Freeze: ops.Ptr("A1")})},
 			{"sheet.set freeze then restore", ops.NewPlan(

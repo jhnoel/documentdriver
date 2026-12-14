@@ -17,7 +17,8 @@ var opColumnFormat = OpDef{
 // Run (chunk G7) rewrites the sheet's cols element (Sheet.Element,
 // SetElement): the col runs covering the columns are split at the
 // range's ends so that the columns have runs of their own, which get
-// width with customWidth="1" or hidden; other runs and their attributes
+// width with customWidth="1" or hidden (a run that already has
+// them is kept whole, and nothing is written when no column changes); other runs and their attributes
 // are kept as they are; a missing cols element is created. Runs stay
 // sorted and disjoint.
 func (o *ColumnFormat) Run(env *Env) error {
@@ -25,13 +26,13 @@ func (o *ColumnFormat) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	cols, _, err := s.Element("cols")
+	orig, _, err := s.Element("cols")
 	if err != nil {
 		return err
 	}
-	cols, err = SetColumns(cols, s.Prefix(), o.At.From, o.At.To, o.Width, o.Hidden, nil)
-	if err != nil {
-		return err
+	cols, err := SetColumns(orig, s.Prefix(), o.At.From, o.At.To, o.Width, o.Hidden, nil)
+	if err != nil || cols == orig {
+		return err // unchanged: the columns already have the values
 	}
 	return s.SetElement("cols", cols)
 }

@@ -94,3 +94,88 @@ func identity(t *testing.T, path string, plan *ops.Plan) {
 		t.Error("the workbook changed")
 	}
 }
+
+// fmtBook has a col run over A:E with a width and a style (xf 1, number
+// format 0.00), a cell in it with that style, and row 3 with a style,
+// a height and a cell of its own, and row 5 with a height and hidden
+// spelled out (customFormat, customHeight spelled "true", as
+// some generators write it), and row 6 with a height Excel computed
+// (no customHeight).
+func fmtBook() xlsxtest.Book {
+	return xlsxtest.Book{
+		XFs: []int{0, 2},
+		Sheets: []xlsxtest.Sheet{{Name: "Fmt", Dimension: "A1:A6",
+			Head: `<cols><col min="1" max="5" width="12.5" customWidth="1" style="1"/></cols>`,
+			Rows: `<row r="1"><c r="A1" s="1"><v>1</v></c></row>` +
+				`<row r="3" s="1" customFormat="true" ht="20" customHeight="1"><c r="A3" s="1"><v>2</v></c></row>` +
+				`<row r="5" ht="15.750" customHeight="true" hidden="0"><c r="A5" s="1"><v>4</v></c></row>` +
+				`<row r="6" ht="15"><c r="A6" s="1"><v>5</v></c></row>`}},
+	}
+}
+
+// TestE2EWholeFormatIdentity: whole-column and whole-row formats, and
+// column.format and row.format, whose fields the columns and rows
+// already have write nothing: no empty col, no split run, no row style
+// (docs/contract.md §9, a no-op save writes nothing).
+func TestE2EWholeFormatIdentity(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		for _, c := range []struct {
+			name string
+			plan *ops.Plan
+		}{
+			{"range.format one column inside a run", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Fmt!B:B"), NumberFormat: ops.Ptr("0.00")})},
+			{"range.format the run's columns", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Fmt!A:E"), NumberFormat: ops.Ptr("0.00"), Italic: ops.Ptr(false)})},
+			{"range.format a column past the run", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Fmt!F:G"), Italic: ops.Ptr(false)})},
+			{"range.format across the run's end", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Fmt!D:H"), Bold: ops.Ptr(false)})},
+			{"range.format a styled row", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Fmt!3:3"), NumberFormat: ops.Ptr("0.00")})},
+			{"range.format a row under styled columns", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Fmt!2:2"), Italic: ops.Ptr(false)})},
+			{"column.format width inside a run", ops.NewPlan(&ops.ColumnFormat{At: ops.AtCols("Fmt!B:C"), Width: ops.Ptr(12.5)})},
+			{"column.format shown inside a run", ops.NewPlan(&ops.ColumnFormat{At: ops.AtCols("Fmt!B:B"), Hidden: ops.Ptr(false)})},
+			{"column.format shown past the run", ops.NewPlan(&ops.ColumnFormat{At: ops.AtCols("Fmt!F:F"), Hidden: ops.Ptr(false)})},
+			{"row.format same height", ops.NewPlan(&ops.RowFormat{At: ops.AtRows("Fmt!3:3"), Height: ops.Ptr(20.0), Hidden: ops.Ptr(false)})},
+			{"row.format height and shown as spelled", ops.NewPlan(&ops.RowFormat{At: ops.AtRows("Fmt!5:5"), Height: ops.Ptr(15.75), Hidden: ops.Ptr(false)})},
+			{"row.format shown rows", ops.NewPlan(&ops.RowFormat{At: ops.AtRows("Fmt!1:4"), Hidden: ops.Ptr(false)})},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				in, err := fmtBook().Write(t.TempDir(), "in.xlsx")
+				if err != nil {
+					t.Fatal(err)
+				}
+				identity(t, in, c.plan)
+			})
+		}
+	})
+}
+
+// TestE2EWholeFormatNotHeld: values a column or row does not have are
+// still written: a row without a format of its own under a styled
+// column lacks a field that column's style lacks (the row gets a style),
+// a column format that differs splits the run, and a height Excel
+// computed is made custom.
+func TestE2EWholeFormatNotHeld(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		for _, c := range []struct {
+			name string
+			plan *ops.Plan
+		}{
+			{"row under a 0.00 column made General", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Fmt!2:2"), NumberFormat: ops.Ptr("General")})},
+			{"column inside the run made General", ops.NewPlan(&ops.RangeFormat{At: ops.AtRange("Fmt!C:C"), NumberFormat: ops.Ptr("General")})},
+			{"computed height made custom", ops.NewPlan(&ops.RowFormat{At: ops.AtRows("Fmt!6:6"), Height: ops.Ptr(15.0)})},
+			{"column inside the run wider", ops.NewPlan(&ops.ColumnFormat{At: ops.AtCols("Fmt!C:C"), Width: ops.Ptr(30.0)})},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				in, err := fmtBook().Write(t.TempDir(), "in.xlsx")
+				if err != nil {
+					t.Fatal(err)
+				}
+				res, err := Run(in, c.plan, Options{Out: filepath.Join(t.TempDir(), "out.xlsx")})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if res.Saved == "" || len(res.Parts) == 0 {
+					t.Errorf("a change wrote nothing: %+v", res)
+				}
+			})
+		}
+	})
+}
