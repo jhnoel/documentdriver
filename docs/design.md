@@ -238,7 +238,8 @@ decision for the agent.
 | `group.fit` | Recompute a group's frame from its children |
 | `text.set` | Replace a text body with an HTML fragment (p, b, i, u, span style, ul/ol/li for levels) |
 | `text.replace` | Replace a substring within one object, keeping the formatting of the run where it starts |
-| `slide.add` / `slide.delete` / `slide.duplicate` | Minimal slide structure |
+| `slide.add` / `slide.duplicate` | Minimal slide structure (not yet) |
+| `slide.delete` / `slide.reorder` | Remove a slide with what only it holds; move a slide before or after another (see "Slide operations") |
 | `xml.set` | Replace one object's raw XML. Explicitly unsafe, but still atomic and checked for well-formedness |
 
 ### Plans
@@ -391,7 +392,7 @@ improvise.
 | Rotated or flipped groups | Derive fully. Fail any write whose result DrawingML cannot express. |
 | Placeholder without a transform | Show the inherited box with its origin. A move inserts a transform. |
 | Duplicating an object | New shape ids. Generate a new `a16:creationId`. Copy other extensions as they are. Pictures share media. |
-| `slide.delete` | Remove the slide from the slide list, presentation relationships, sections and custom shows. Delete the slide part, its relationships and its notes slide. Delete media only when nothing else references it. |
+| `slide.delete` | Remove the slide from the slide list, presentation relationships, sections and custom shows. Delete the slide part, its relationships and its notes slide. Delete media only when nothing else references it. Refuse a slide another slide links to (see "Slide operations"). |
 | SmartArt, charts, OLE | Read-only. For identification, SmartArt's stored drawing appears as read-only children. |
 | Gradients, effects, 3D | Preserved, shown as raw XML, editable only through `xml.set`. |
 
@@ -1967,6 +1968,72 @@ supersedes "custGeom is read-only until M4" under Codecs.
   model checks of all five graders pass with no unintended change and no
   hazard (rubrics, judged on renders, stay manual). The 19 editing plans
   still pass.
+
+## Slide operations (2026-12-14)
+
+`slide.delete` and `slide.reorder` (contract §3, "pptx slide
+operations"). Both change `presentation.xml`, which has no units: the
+operations take it through the core's whole-part region
+(`Workspace.PresentationRegion`, `core.Workspace.Part`) and edit it with
+the region's `RemoveNode`, `PutBefore` and `PutAfter`, so the write set
+is the part and Verify checks nothing else changed.
+
+- **Addresses.** A slide's address is its part name, so neither
+  operation renumbers anything. The workspace forgets its slide list
+  after each (`SlidesChanged`); a later op resolves `slideN` against
+  the list as it stands, so a deleted slide is `not_found` and a moved
+  one is found where it now is. An alias on an object of a deleted
+  slide fails at the slide lookup (not_found, "no slide"), and the
+  result leaves the deleted slide's changes, hazards and aliases out.
+- **What a delete removes.** `opc.Package.Reach` walks internal
+  relationships breadth first. `Tx.heldBy` takes the parts the slide
+  reaches and keeps, as the slide's own, only those no relationship
+  from a part outside the set targets, iterated to a fixed point over
+  every relationships part of the package (reached from the root or
+  not, so an orphan that still refers to a medium keeps it, as picture
+  release does). Layouts, masters, themes, the notes master, comment
+  authors and shared media therefore stay. A relationships part that
+  cannot be read refuses the delete: the referrers are unknown, and a
+  guess would either delete something used or leave an orphan. Each
+  owned part goes with its relationships part and content-type
+  override (`Tx.dropPart`, shared with picture release).
+- **Links to the slide.** A hyperlink, action or zoom on another part
+  that targets the slide refuses the delete (operation_failed, the
+  source slides and relationship ids in `detail`). The alternatives
+  were to delete the link (an untargeted change to another slide,
+  against §9) or to leave a dangling relationship, which PowerPoint
+  repairs. A relationship to the slide that no attribute of its part
+  uses (what `object.delete` of the link leaves) is removed with the
+  slide, so the delete-the-link-then-the-slide plan works. Presentation
+  references other than `p:sldId` and `p:custShow/p:sldLst/p:sld` are
+  refused, not guessed at.
+- **Sections.** `p14:sectionLst` in the presentation's extension list
+  lists each slide by `p14:sldId@id`. A delete removes the entry; a
+  reorder moves it beside `to`'s entry, so the slide joins `to`'s
+  section (PowerPoint's behaviour when a slide is dragged across a
+  section boundary). Sections left empty stay: removing one would drop
+  a name the user gave. A reorder refuses when the sections do not list
+  both slides exactly once, since the move could not be placed.
+- **No-op.** A reorder whose resulting order equals the current one
+  writes nothing, so sections are not touched either (a slide already
+  before `to` but in another section stays in its section).
+- **Results.** `deleted` gets the slide address after the object
+  deletions; `changed` gets, for a reorder, every slide whose index
+  differs between the input and the output, as `read` lists it.
+- **Not adjusted.** `docProps/app.xml` slide counts and titles and
+  `p:showPr/p:sldRg` (a positional range) are left as they were; both
+  are open questions for the owner.
+- **Laws.** `internal/pptx/laws/slides_test.go`: slide order is a
+  harness suite (value "after slideN"/"before slideN", set by
+  `slide.reorder`); `slide.delete` removes parts, which the harness
+  does not model, so its laws (read after write, untargeted parts,
+  over- and under-deletion, no new dangling relationship, atomicity
+  under a failing op and save-stage faults, sequencing) are checked
+  beside it, on the fixtures and on `PPTX_CORPUS` (first and last
+  slide of every deck). Refusals and results are in
+  `internal/pptx/apply/slides_test.go` on the four-slide fixture
+  `testdeck.Slides` (sections, a custom show, notes, comments, tags, a
+  slide-jump hyperlink, shared and unshared media).
 
 ## Coverage tracker
 
