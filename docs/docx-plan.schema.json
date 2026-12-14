@@ -577,13 +577,13 @@
         },
         {
           "additionalProperties": false,
-          "description": "Insert `with` (or `html`: text and new footnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.",
+          "description": "Insert `with` (or `html`: text and new footnotes and endnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.",
           "properties": {
             "at": {
               "$ref": "#/$defs/ParagraphAddress"
             },
             "html": {
-              "description": "Instead of with: inline HTML of text and <footnote> elements (a <br> is a line break). Each <footnote>, whose content is the note's inline content, is a new footnote with its reference there. Text takes the run properties with's would.",
+              "description": "Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.",
               "type": "string"
             },
             "occurrence": {

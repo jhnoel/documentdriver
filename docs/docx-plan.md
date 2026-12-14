@@ -111,7 +111,7 @@ Change mode: Exact.
 
 ### text.insert
 
-Insert `with` (or `html`: text and new footnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.
+Insert `with` (or `html`: text and new footnotes and endnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.
 
 Change mode: Exact.
 
@@ -122,11 +122,11 @@ Change mode: Exact.
 | `occurrence` | integer | no |  |  |
 | `position` | InsertPosition | yes |  |  |
 | `with` | string Plain text: a tab is \t, a line break \n; no U+FFFC. One of with and html. | no |  |  |
-| `html` | string Instead of with: inline HTML of text and &lt;footnote> elements (a &lt;br> is a line break). Each &lt;footnote>, whose content is the note's inline content, is a new footnote with its reference there. Text takes the run properties with's would. | no |  |  |
+| `html` | string Instead of with: inline HTML of text, &lt;footnote> and &lt;endnote> elements (a &lt;br> is a line break). Each &lt;footnote> or &lt;endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would. | no |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | text.insert takes with (plain text) or html (text and &lt;footnote>) | `with` |
+| 1 | text.insert takes with (plain text) or html (text, &lt;footnote> and &lt;endnote>) | `with` |
 | 2 | with and html exclude each other; choose one | `html` |
 | 3 | select must be non-empty; omit it to insert at the start or end of the paragraph | `select` |
 | 4 | occurrence must be positive | `occurrence` |
