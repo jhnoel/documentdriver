@@ -25,6 +25,8 @@ import (
 //   - tables: every table of every worksheet, in sheet order then
 //     relationship order (TableEntry).
 //   - values_stale: Book.FullCalcOnLoad.
+//   - properties: the core properties (coreprops.Read); a part that
+//     cannot be read is a NotePart note.
 //   - notes: Book.Notes.List().
 //
 // Errors: the invalid_document cases of openBook; nothing else fails.
@@ -41,6 +43,7 @@ func Workbook(input []byte, opt Options) (*WorkbookResult, error) {
 		Sheets:      []SheetEntry{},
 		Names:       []NameEntry{},
 		Tables:      []TableEntry{},
+		Properties:  properties(b),
 	}
 	for i := range b.Sheets {
 		sh := &b.Sheets[i]

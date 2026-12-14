@@ -20,7 +20,10 @@ type WorkbookResult struct {
 	Sheets      []SheetEntry `json:"sheets"`
 	Names       []NameEntry  `json:"names"`
 	Tables      []TableEntry `json:"tables"`
-	Notes       []model.Note `json:"notes"`
+	// Properties are the core properties docProps/core.xml holds, by
+	// key (coreprops.Fields; only those present, {} when none).
+	Properties map[string]string `json:"properties"`
+	Notes      []model.Note      `json:"notes"`
 }
 
 // SheetEntry is one sheet of the summary, in tab order.
