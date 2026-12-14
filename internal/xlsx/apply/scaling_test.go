@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -65,6 +66,28 @@ func TestMemoryBudget(t *testing.T) {
 		laws.WithinMemory(t, "xlsx apply cell.set", budget, func(mark func(string)) error {
 			_, err := Run(in, p, Options{DryRun: true, Checkpoint: mark})
 			return err
+		})
+	})
+}
+
+// TestScalingSheetRename: sheet.rename is linear in the workbook's parts.
+// Its guard looks up the content type of every part (units of 4 sheets,
+// each a worksheet with one table), so a lookup that scans the content
+// types stream per part makes it quadratic.
+func TestScalingSheetRename(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		laws.Scales(t, "xlsx apply sheet.rename, many sheets", func(n int) (func() error, error) {
+			b := xlsxtest.Book{}
+			for i := range n / 4 {
+				b.Sheets = append(b.Sheets, xlsxtest.Sheet{Name: fmt.Sprintf("Sh_%d", i+1),
+					Rows: `<row r="1"><c r="A1"><v>1</v></c></row>`, Tables: []string{fmt.Sprintf(`<table id="%d" name="T%d" displayName="T%d" ref="C1:C2"><autoFilter ref="C1:C2"/><tableColumns count="1"><tableColumn id="1" name="c"/></tableColumns></table>`, i+1, i+1, i+1)}})
+			}
+			in, err := b.Write(t.TempDir(), "many.xlsx")
+			if err != nil {
+				return nil, err
+			}
+			p := ops.NewPlan(&ops.SheetRename{At: ops.AtSheet("sheet:Sh_1"), Name: "Renamed"})
+			return func() error { _, err := Run(in, p, Options{DryRun: true}); return err }, nil
 		})
 	})
 }
