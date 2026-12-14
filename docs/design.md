@@ -3672,6 +3672,14 @@ then a verification pass that owns the design. What it settled:
   well-formed), a guard part that cannot be read or scanned, and a
   relationships part that cannot be read (ctrlProps are found by
   relationship: ctypes has no content type for them).
+- A formula that names the sheet and does not lex cleanly
+  (`formula.Validate`) refuses, as help promised: in cells, defined
+  names, CF/DV, table columns and extLst (`ops.RenameChecked`; "names"
+  is a token the rewrite changes, or the name anywhere in its bytes,
+  since a reference inside an invalid stretch would keep it). The
+  detail names the cell, name, table or sheet. Corpus: no file refuses
+  for it. Hyperlink locations are references, not formulas, and are
+  not checked.
 - Not rewritten and not refused: docProps/app.xml TitlesOfParts (Excel
   rewrites it on save) and revision logs (history).
 - Corpus (`TestRenameCorpus`, first sheet of every workbook, with a

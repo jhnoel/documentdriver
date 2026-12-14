@@ -222,3 +222,67 @@ func TestSheetRenameOwnTable(t *testing.T) {
 		t.Errorf("changed: %+v", c)
 	}
 }
+
+// TestSheetRenameRefusesInvalidFormula checks help's "a formula naming
+// the sheet that does not lex cleanly": wherever the rename rewrites
+// formulas (cells, defined names, conditional formatting, data
+// validation, table columns, extLst), such a formula refuses with
+// operation_failed at at, the detail naming where it is; an invalid
+// formula that does not name the sheet does not refuse.
+func TestSheetRenameRefusesInvalidFormula(t *testing.T) {
+	const bad = `'Old Name'!A2+(`
+	const ext = `<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">` +
+		`<x14:dataValidations count="1" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidation type="list">` +
+		`<x14:formula1><xm:f>%s</xm:f></x14:formula1><xm:sqref>B1</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>`
+	table := func(f string) string {
+		return `<table id="1" name="T1" displayName="T1" ref="A1:A3"><tableColumns count="1"><tableColumn id="1" name="A"><calculatedColumnFormula>` +
+			f + `</calculatedColumnFormula></tableColumn></tableColumns></table>`
+	}
+	cells := func(f string) xlsxtest.Book {
+		b := renameRefsBook("", "")
+		b.Sheets[1].Rows = `<row r="1"><c r="C1"><f>` + f + `</f></c></row>`
+		return b
+	}
+	name := func(f string) xlsxtest.Book {
+		b := renameRefsBook("", "")
+		b.DefinedNames = `<definedName name="Broken">` + f + `</definedName>`
+		return b
+	}
+	cf := func(f string) string {
+		return `<conditionalFormatting sqref="A1"><cfRule type="expression" priority="1"><formula>` + f + `</formula></cfRule></conditionalFormatting>`
+	}
+	dv := func(f string) string {
+		return `<dataValidations count="1"><dataValidation sqref="A1"><formula1>` + f + `</formula1></dataValidation></dataValidations>`
+	}
+	for _, tc := range []struct {
+		name  string
+		b     xlsxtest.Book
+		where string // in the detail; "" for no refusal
+	}{
+		{"cell", cells(bad), "Other!C1"},
+		{"cell not naming the sheet", cells(`Other!A2+(`), ""},
+		{"cell naming the sheet in an invalid token", cells(`1+'Old Name'!`), "Other!C1"},
+		{"cell on the renamed sheet", xlsxtest.Book{Sheets: []xlsxtest.Sheet{{Name: "Old Name", Rows: `<row r="2"><c r="B2"><f>` + bad + `</f></c></row>`}, {Name: "Other"}}}, "'Old Name'!B2"},
+		{"defined name", name(bad), "Broken"},
+		{"defined name not naming the sheet", name(`Other!A2+(`), ""},
+		{"conditional formatting", renameRefsBook(cf(bad), ""), "conditional formatting"},
+		{"data validation", renameRefsBook(dv(bad), ""), "data validation"},
+		{"table", renameRefsBook("", "", table(bad)), "T1"},
+		{"table not naming the sheet", renameRefsBook("", "", table(`Other!A2+(`)), ""},
+		{"extLst", renameRefsBook("", strings.Replace(ext, "%s", bad, 1)), "extension list"},
+		{"extLst not naming the sheet", renameRefsBook("", strings.Replace(ext, "%s", `Other!A2+(`, 1)), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runOps(t, tc.b, renameToNew())
+			if tc.where == "" {
+				r.ok()
+				return
+			}
+			r.refused(0, cli.CodeOperationFailed, "at")
+			var rej *ops.Rejection
+			if errors.As(r.err, &rej); !strings.Contains(rej.Detail, tc.where) || !strings.Contains(rej.Detail, "does not lex") {
+				t.Errorf("detail %q does not name %q", rej.Detail, tc.where)
+			}
+		})
+	}
+}

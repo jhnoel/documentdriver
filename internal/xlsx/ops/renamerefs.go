@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
-	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 )
 
 // The rename kernels for formulas outside the worksheet's cells and its
@@ -13,11 +12,15 @@ import (
 // RenameTable rewrites a table part's text (xml, the whole part) for
 // sheet old becoming name: each calculatedColumnFormula and
 // totalsRowFormula (sheet.FormulaTexts' "table" kind) through
-// formula.Rename. It returns the new text and the number of formulas
+// RenameChecked, an *InvalidFormula for one it refuses. It returns the new text and the number of formulas
 // changed; xml itself when none is.
 func RenameTable(xml, old, name string) (string, int, error) {
 	edits, err := formulaEdits("table", xml, 0, func(text string) (string, error) {
-		return formula.Rename(text, old, name), nil
+		out, ok := RenameChecked(text, old, name)
+		if !ok {
+			return "", &InvalidFormula{}
+		}
+		return out, nil
 	})
 	if err != nil || len(edits) == 0 {
 		return xml, 0, err
@@ -33,8 +36,8 @@ func RenameTable(xml, old, name string) (string, int, error) {
 // edit.Sheet.Element returns it) for sheet old becoming name: the text
 // of every element whose local name is f (xm:f, the formula of the x14
 // conditional formats, data validations and sparklines and of the other
-// Excel extensions) through formula.Rename, CDATA sections included
-// (written back escaped). It returns the new bytes and the number of
+// Excel extensions) through RenameChecked, CDATA sections included
+// (written back escaped); an *InvalidFormula for one it refuses. It returns the new bytes and the number of
 // formulas changed; xml itself when none is. Errors: markup xmlscan
 // cannot lex and unbalanced tags.
 func RenameExtLst(xml, old, name string) (string, int, error) {
@@ -68,7 +71,11 @@ func RenameExtLst(xml, old, name string) (string, int, error) {
 				} else {
 					text = xmlscan.DecodeText(text)
 				}
-				if changed := formula.Rename(text, old, name); changed != text {
+				changed, ok := RenameChecked(text, old, name)
+				if !ok {
+					return "", 0, &InvalidFormula{}
+				}
+				if changed != text {
 					edits = append(edits, xmlscan.Edit{Start: t.Start, End: t.End, Text: xmlscan.EscapeText(changed)})
 				}
 			}

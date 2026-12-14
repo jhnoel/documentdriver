@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -8,6 +10,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
+	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 )
 
 // SheetRename is sheet.rename.
@@ -80,9 +83,13 @@ func (o *SheetRename) Run(env *Env) error {
 		if err != nil {
 			return err
 		}
+		shown := sr.Name // the sheet's name in the input
+		if sr.Index == ref.Index {
+			shown = ref.Name
+		}
 		rewrites, err := RenameInSheet(text, ref.Name, o.Name)
 		if err != nil {
-			return err
+			return invalidFormula(err, ref.Name, "the cell formula at %s", shown)
 		}
 		for _, f := range rewrites {
 			if err := s.SetFormulaText(f.Row, f.Col, f.Text); err != nil {
@@ -97,7 +104,7 @@ func (o *SheetRename) Run(env *Env) error {
 		if present {
 			out, count, err := RenameExtLst(ext, ref.Name, o.Name)
 			if err != nil {
-				return err
+				return invalidFormula(err, ref.Name, "a formula in the extension list of sheet %s", shown)
 			}
 			if count > 0 {
 				if err := s.SetElement("extLst", out); err != nil {
@@ -128,7 +135,8 @@ func (o *SheetRename) Run(env *Env) error {
 			open := "<" + root + s.RootDeclarations() + ">"
 			out, count, err := RenameElement(local, open+xml+"</"+root+">", ref.Name, o.Name)
 			if err != nil {
-				return err
+				what := map[string]string{"conditionalFormatting": "a conditional formatting", "dataValidations": "a data validation", "hyperlinks": "a hyperlink"}[local]
+				return invalidFormula(err, ref.Name, what+" formula on sheet %s", shown)
 			}
 			if count > 0 {
 				if local != "hyperlinks" {
@@ -150,7 +158,10 @@ func (o *SheetRename) Run(env *Env) error {
 		return err
 	}
 	for i, n := range names {
-		text := RenameText(n.Text, ref.Name, o.Name)
+		text, ok := RenameChecked(n.Text, ref.Name, o.Name)
+		if !ok {
+			return invalidFormula(&InvalidFormula{}, ref.Name, "the defined name %s", n.Name)
+		}
 		if text != n.Text {
 			if err := env.WS.SetDefinedNameText(i, text); err != nil {
 				return err
@@ -273,6 +284,10 @@ func renameTables(env *Env, old, name string) (map[int][]tableRename, error) {
 				return nil, err
 			}
 			changed, count, err := RenameTable(text, old, name)
+			var bad *InvalidFormula
+			if errors.As(err, &bad) {
+				return nil, invalidFormula(err, old, "a column formula of table %s", t.Name)
+			}
 			if err != nil {
 				return nil, &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table cannot be read",
 					Detail: "table " + t.Name + "'s column formulas cannot be read"}
@@ -283,4 +298,22 @@ func renameTables(env *Env, old, name string) (map[int][]tableRename, error) {
 		}
 	}
 	return out, nil
+}
+
+// invalidFormula turns a kernel's *InvalidFormula into the refusal help
+// lists ("a formula naming the sheet that does not lex cleanly"):
+// operation_failed at at, the detail naming where (format with what,
+// then the cell the kernel knows, qualified by the sheet). Any other
+// error is returned as it is.
+func invalidFormula(err error, old, format, what string) error {
+	var bad *InvalidFormula
+	if !errors.As(err, &bad) {
+		return err
+	}
+	where := fmt.Sprintf(format, what)
+	if bad.At != "" {
+		where = fmt.Sprintf(format, formula.SheetPrefix(what, "")+bad.At)
+	}
+	return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet rename refused",
+		Detail: fmt.Sprintf("%s does not lex cleanly and names sheet %q, so it cannot be renamed", where, old)}
 }

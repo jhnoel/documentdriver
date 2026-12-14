@@ -14,7 +14,8 @@ import (
 // RenameElement rewrites one top-level worksheet element for sheet old
 // becoming name (local its local name, xml its bytes): in
 // conditionalFormatting the <formula> texts, in dataValidations the
-// formula1/formula2 texts (formula.Rename), in hyperlinks each
+// formula1/formula2 texts (RenameChecked; an *InvalidFormula for one it
+// refuses), in hyperlinks each
 // hyperlink@location (RenameText). Any other element is returned as it
 // is. It returns the number of texts changed.
 func RenameElement(local, xml, old, name string) (string, int, error) {
@@ -31,7 +32,11 @@ func RenameElement(local, xml, old, name string) (string, int, error) {
 	} else {
 		var err error
 		edits, err = elementFormulaEdits(local, xml, func(text string) (string, error) {
-			return formula.Rename(text, old, name), nil
+			out, ok := RenameChecked(text, old, name)
+			if !ok {
+				return "", &InvalidFormula{}
+			}
+			return out, nil
 		})
 		if err != nil {
 			return "", 0, err
