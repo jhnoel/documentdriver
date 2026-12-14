@@ -255,23 +255,7 @@ func refersTo(text, old string) bool {
 // the save succeeds, the parts it lists are the only ones changed, and
 // staleRefs finds every one of those references before and none after.
 func TestRenameRefsEndToEnd(t *testing.T) {
-	const x14 = `xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"`
-	const xm = `xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"`
-	b := xlsxtest.Book{Sheets: []xlsxtest.Sheet{
-		{Name: "Old Name", Rows: `<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row>`, Dimension: "A1:B1"},
-		{Name: "Other", Rows: `<row r="1"><c r="A1" t="str"><v>A</v></c></row><row r="2"><c r="A2"><f>'Old Name'!A1*2</f><v>2</v></c></row>`, Dimension: "A1:A2",
-			Tables: []string{`<table id="1" name="T1" displayName="T1" ref="A1:A2"><autoFilter ref="A1:A2"/><tableColumns count="1">` +
-				`<tableColumn id="1" name="A"><calculatedColumnFormula>'Old Name'!A1*2</calculatedColumnFormula></tableColumn></tableColumns>` +
-				`<tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`},
-			End: `<extLst>` +
-				`<ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" ` + x14 + `><x14:conditionalFormattings><x14:conditionalFormatting ` + xm + `>` +
-				`<x14:cfRule type="expression" priority="1" id="{00000000-0000-0000-0000-000000000001}"><xm:f>'Old Name'!$A$1&gt;0</xm:f><x14:dxf/></x14:cfRule>` +
-				`<xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext>` +
-				`<ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" ` + x14 + `><x14:dataValidations count="1" ` + xm + `>` +
-				`<x14:dataValidation type="list" allowBlank="1"><x14:formula1><xm:f>'Old Name'!$A$1:$B$1</xm:f></x14:formula1><xm:sqref>C1</xm:sqref></x14:dataValidation></x14:dataValidations></ext>` +
-				`<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" ` + x14 + `><x14:sparklineGroups ` + xm + `><x14:sparklineGroup><x14:colorSeries rgb="FF376092"/><x14:sparklines>` +
-				`<x14:sparkline><xm:f>'Old Name'!A1:B1</xm:f><xm:sqref>D1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>`},
-	}}
+	b := renameEndToEndBook()
 	in, err := b.Write(t.TempDir(), "in.xlsx")
 	if err != nil {
 		t.Fatal(err)
@@ -308,4 +292,28 @@ func TestRenameRefsEndToEnd(t *testing.T) {
 	if now, _, err := staleRefs(written, "New"); err != nil || !maps.Equal(now, want) {
 		t.Errorf("references to the new name: %v, %v", now, err)
 	}
+}
+
+// renameEndToEndBook is TestRenameRefsEndToEnd's workbook: sheet Other
+// reads sheet "Old Name" from a cell formula, a table column formula and
+// three x14 extension formulas (a conditional format, a data validation,
+// a sparkline).
+func renameEndToEndBook() xlsxtest.Book {
+	const x14 = `xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"`
+	const xm = `xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"`
+	return xlsxtest.Book{Sheets: []xlsxtest.Sheet{
+		{Name: "Old Name", Rows: `<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row>`, Dimension: "A1:B1"},
+		{Name: "Other", Rows: `<row r="1"><c r="A1" t="str"><v>A</v></c></row><row r="2"><c r="A2"><f>'Old Name'!A1*2</f><v>2</v></c></row>`, Dimension: "A1:A2",
+			Tables: []string{`<table id="1" name="T1" displayName="T1" ref="A1:A2"><autoFilter ref="A1:A2"/><tableColumns count="1">` +
+				`<tableColumn id="1" name="A"><calculatedColumnFormula>'Old Name'!A1*2</calculatedColumnFormula></tableColumn></tableColumns>` +
+				`<tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`},
+			End: `<extLst>` +
+				`<ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" ` + x14 + `><x14:conditionalFormattings><x14:conditionalFormatting ` + xm + `>` +
+				`<x14:cfRule type="expression" priority="1" id="{00000000-0000-0000-0000-000000000001}"><xm:f>'Old Name'!$A$1&gt;0</xm:f><x14:dxf/></x14:cfRule>` +
+				`<xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext>` +
+				`<ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" ` + x14 + `><x14:dataValidations count="1" ` + xm + `>` +
+				`<x14:dataValidation type="list" allowBlank="1"><x14:formula1><xm:f>'Old Name'!$A$1:$B$1</xm:f></x14:formula1><xm:sqref>C1</xm:sqref></x14:dataValidation></x14:dataValidations></ext>` +
+				`<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" ` + x14 + `><x14:sparklineGroups ` + xm + `><x14:sparklineGroup><x14:colorSeries rgb="FF376092"/><x14:sparklines>` +
+				`<x14:sparkline><xm:f>'Old Name'!A1:B1</xm:f><xm:sqref>D1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>`},
+	}}
 }
