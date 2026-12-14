@@ -4117,6 +4117,90 @@ prefix `r`.
   sheet: 1,408 ok, 25 refused on Strict workbooks, 12 on sheets that are
   not worksheets or cannot be read. Not verified in Excel.
 
+### Data validation (2026-12-14, owner sign-off pending)
+
+Read and write share one reader of `<dataValidations>`
+(`sheet.ReadValidations`, on xmlscan: each validation's attributes,
+its formula1 and formula2 texts and its byte span). `sheet.Scan`
+records the byte spans of the top-level `dataValidations` and `extLst`
+elements (no per-validation index), so read parses only that element
+of the text it scanned; the ops read it from `edit.Sheet.Element`,
+which reflects earlier ops of the plan. Row and column shifts,
+`sheet.rename` and `sheet.delete` already rewrote validation ranges
+and formulas (`shift.ShiftDataValidations`, `RenameElement`,
+`deletekernel`); nothing there changed.
+
+- **Read form.** `validations` sits beside `hyperlinks`; an entry with
+  `op` added is `range.set_validation`. `at` is the sqref as one
+  address: the first area sheet-qualified, the others after a space,
+  which is how Excel stores a validation over several areas and keeps
+  one entry per stored validation (an array of addresses would be the
+  other form; the string keeps `at` an address like every other op's).
+  Enumerations come from the generated SpreadsheetML tables
+  (`schema.Enum` of ST_DataValidationType, ST_DataValidationOperator,
+  ST_DataValidationErrorStyle) through `cli.Snake` both ways
+  (`sheet.ShownEnum`, `sheet.StoredEnum`): `textLength` is
+  `text_length`. `type` absent is shown `none` (the schema default);
+  `operator` and `errorStyle` are shown only when stored, and compared
+  as stored, so no other default is assumed. Booleans are shown when
+  true and default to false (the schema's), not to Excel's dialog
+  defaults: what `read` shows and what a plan omits mean the same.
+  Keys follow `cli.Snake` of the attribute names, so `showDropDown` is
+  `show_drop_down`, whose `true` hides the arrow (open question: a
+  name that says what it does). Formulas are `"=" + formula.Display`.
+- **Typed lists.** Excel stores a list typed into the source box as
+  one string constant, `"Male,Female"` (apache-poi's
+  `63934.xlsx`, written by Excel 16, in the corpus). `items` is that
+  list as JSON strings; `read` shows `items` exactly when
+  `sheet.ListFormula` would write the stored text back (no empty item,
+  comma, quote or control character, at most 255 characters stored:
+  the box's limit, with apache-poi's `DataValidationListTooLong.xlsx`
+  at 259 as the over-long case), else `formula1`. Items holding a comma
+  need Excel's `x12ac:list` extension, which the tool does not write.
+- **Ops.** `range.set_validation` and `range.delete_validation`, the
+  hyperlink ops' shape. A validation is inside `at` when each of its
+  areas lies inside one area of `at` (an area covered only by the
+  union of several of `at`'s is treated as crossing: conservative, and
+  linear in areas times areas); one crossing `at` is refused, not cut.
+  Writing what is stored (`ops.SameValidation`: areas in order and
+  every modeled value) is a no-op. A formula whose display equals the
+  stored one's keeps its stored text, so a formula Store would write
+  differently (a future function stored without `_xlfn.`) survives a
+  change to another field. The new element takes the first replaced
+  one's place (`ops.SpliceValidations`, an `xmlscan.Apply` of
+  whole-child spans; count rewritten when present; the element removed
+  when empty, the E11 question avoided), and when it replaces the
+  validation at the same areas it copies that one's attributes the op
+  does not model (`imeMode`, `xr:uid`, a namespace declaration).
+  `Sheet.SetElement` places a new element in CT_Worksheet order.
+- **Read-only.** Extension-list (x14) validations
+  (`sheet.X14ValidationSqrefs`) and main ones holding markup other than
+  formula1/formula2 (`mc:AlternateContent` with `x12ac:list`, written by
+  LibreOffice's tests and Excel for items with commas) are left out of
+  `read` with a note; a write over an x14 one's cells is refused, a
+  replace of an unmodeled one is refused, and a delete of an unmodeled
+  one is allowed (the whole element goes; nothing is lost that read
+  showed). A send-back that writes nothing is not refused, x14 or not.
+- **Verified.** `TestValidationsWrite` (14 plans through the real gate,
+  each with read-back, sheet bytes, untouched parts, atomicity and
+  determinism, including row and column inserts and deletes before and
+  after a validation write), `TestValidationsIdentity` (the read list
+  sent back as JSON), `TestValidationsRefused` (20 refusals),
+  `TestValidationsKeepStoredFormula`, the `laws.Suite` in
+  `laws_validations_test.go`, `TestScalingValidations` (apply and
+  read), and LibreOffice's conversion of a written workbook, which
+  keeps every validation written and kept (it adds `operator`,
+  `formula2` and `errorStyle` attributes of its own). Corpus (1,488
+  workbooks, 43 without a readable summary): 615 validations read
+  (259 none, 142 list, 74 decimal, 51 whole, 40 text_length, 23 date,
+  19 time, 7 custom); 50 workbooks send back their 612 sendable ones as
+  one no-op plan each; the 3 not sendable are ClosedXML's `=YesNo`
+  formulas with a leading `=`. Notes: 24 x14 validations, 3 with
+  `x12ac:list`. A list validation added to A1:A10 of the first sheet:
+  1,424 ok; 9 refused because a validation crosses A1:A10 or the cells
+  hold an x14 or unmodeled one, 12 on sheets that are not worksheets or
+  cannot be read. Not verified in Excel.
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by

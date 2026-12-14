@@ -431,7 +431,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | Noun | Operations |
 | --- | --- |
 | `cell` | `cell.set`, `cell.merge`, `cell.split` |
-| `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink` |
+| `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink`, `range.set_validation`, `range.delete_validation` |
 | `text` | `text.replace` |
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` |
 | `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
@@ -450,6 +450,8 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `cell.merge`, `cell.split` | `at` (the range; for `cell.split`, the merged range) |
 | `range.set_hyperlink` | `at` (a cell or an area), `url` (an `http`, `https` or `mailto` URL), `location` (without `url`, a place in the workbook: `Budget!A1` or a defined name; with it, a place in the target), `display`, `tooltip`; `url`, `location` or both |
 | `range.delete_hyperlink` | `at` (a cell or an area) |
+| `range.set_validation` | `at` (one or more areas: `Budget!A2:A10`, `Budget!A2:A10 C2`), `type` (`none`, `whole`, `decimal`, `list`, `date`, `time`, `text_length`, `custom`), `operator` (`between`, `not_between`, `equal`, `not_equal`, `less_than`, `less_than_or_equal`, `greater_than`, `greater_than_or_equal`), `formula1`, `formula2` (`=` and a formula), `items` (a list's choices, instead of `formula1`), `allow_blank`, `show_drop_down`, `show_input_message`, `show_error_message`, `prompt` (`{title, text}`), `error` (`{style, title, text}`, `style` `stop`, `warning` or `information`) |
+| `range.delete_validation` | `at` (one or more areas) |
 | `sheet.add` | `name`, `as`; the sheet is appended |
 | `sheet.rename` | `at` (a sheet), `name` |
 | `sheet.reorder` | `at` (a sheet), `to` (another sheet), `position` (`before`, `after`) |
@@ -496,6 +498,48 @@ link already stores is kept whatever it names. A `url` on a Strict
 workbook is `operation_failed` at `url`. Row and column inserts and
 deletes move hyperlink ranges (a link whose cells are all deleted
 goes); `location` texts are rewritten only by `sheet.rename`.
+
+Data validation (contract change, owner sign-off pending):
+`range.set_validation` gives the cells of `at` one data validation
+whose range is `at`; `at` is one range or several separated by spaces
+with the sheet given once (`Budget!A2:A10 C2`, the form Excel stores
+and `read` shows; whole rows and columns are stored as their cells,
+`Budget!A:A` as `Budget!A1:A1048576`), and its areas must not overlap.
+It replaces the validations each of whose areas lies inside one area
+of `at`, and is `operation_failed` (path `at`, `detail` the
+validation's range) when a validation has cells both inside and
+outside `at` (the tool does not cut one).
+`range.delete_validation` removes the validations inside `at` (the
+same refusal; none inside is a no-op). Neither changes or checks a
+cell's value. The fields are those of `read`'s `validations` (§8), and
+each entry with `"op":"range.set_validation"` added writes nothing
+(unless a rule below refuses what the file stores, such as a formula
+written with a leading `=`, or areas that overlap). `type` `none` takes no formula; every other type takes `formula1`, or
+for a `list` `items`; `whole`, `decimal`, `date`, `time` and
+`text_length` with `between` or `not_between` (the default when
+`operator` is left out) take `formula2` too. `formula1` and `formula2`
+are `=` and a formula, stored as cell formulas are (references are
+relative to the first cell of `at`); a formula equal to what `read`
+shows for the validation at the same areas keeps its stored text.
+`items` are stored as Excel stores a typed list, one string of the
+items joined by commas (`["Male","Female"]` is `"Male,Female"`); an
+item may not be empty or hold a comma, a double quote or a control
+character, and the stored text is at most 255 characters. The booleans
+are `false` when left out, as the schema has it: without
+`show_error_message` Excel accepts any entry, and `show_drop_down`
+`true` hides a list's in-cell arrow (OOXML's own, inverted, name).
+`prompt` and `error` texts are non-empty, with no control character
+but tab and line breaks. Replacing the one validation at `at`'s areas
+keeps the attributes it has that a plan does not set (`imeMode`,
+`xr:uid`). Validations an Excel 2010 extension list (x14) holds (a list
+from another sheet in older files) are read-only: `read` leaves them
+out with a note, and a set or delete over any of their cells is
+`operation_failed` at `at`. A validation holding markup the tool does
+not model (such as an `x12ac:list`) is left out of `read` with a note;
+`range.delete_validation` removes it and `range.set_validation` over it
+is `operation_failed`. Row and column inserts and deletes move
+validation ranges and formulas (a validation whose cells are all
+deleted goes); `sheet.rename` and `sheet.delete` rewrite their formulas.
 
 `sheet.reorder` moves a tab; sheet-scoped names and the active sheet
 stay with their sheets, and a move that leaves the order as it was is
@@ -1976,7 +2020,7 @@ form in `read` output and in plans (`help values`).
   `dimension` is the range the file stores; the used range is shown
   only when a sheet is read. `--sheet` or `--range` gives cells,
   keyed by address:
-  `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"hyperlinks":[…],"notes":[]}`.
+  `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"hyperlinks":[…],"validations":[…],"notes":[]}`.
   `--view cells|values|formulas` (§7a); `--detail styles` adds
   `styles`, a list of `{"at", <format fields>}` regions;
   `--kind workbook|names|tables|styles|comments`.
@@ -2008,6 +2052,23 @@ form in `read` output and in plans (`help values`).
   or empty. A link whose range does not parse, or whose relationship
   is missing, not a hyperlink or not external, is left out with a note
   (contract change, owner sign-off pending).
+- **xlsx** `read --sheet` and `--range` list in `validations` the data
+  validations with a cell in the range read (`--sheet`: the whole
+  sheet, used range or not), each at its whole range, in the order the
+  sheet stores them (`[]` for none):
+  `{"at":"Budget!A2:A10 C2","type":"list","items":["Male","Female"],"allow_blank":true,"show_input_message":true,"show_error_message":true,"prompt":{"title":"Who","text":"Pick one"},"error":{"style":"stop","title":"No","text":"Not on the list"}}`,
+  `{"at":"Budget!B2:B5","type":"whole","operator":"between","formula1":"=0","formula2":"=100"}`.
+  `at` is the stored range, the first area sheet-qualified and the
+  others after a space. `type` is `none` when the file stores none;
+  `operator` and `error.style` are shown as stored (snake_case) and
+  left out when absent; `formula1` and `formula2` are `=` and the
+  formula as Excel shows it; a `list` whose `formula1` is one string of
+  comma-separated items shows `items` instead; texts are shown as
+  stored and left out when empty; booleans are shown when `true`. A
+  validation whose range does not parse, whose `type`, `operator` or
+  `errorStyle` is not a schema value, or that holds markup the tool
+  does not model, and every extension-list (x14) validation, is left
+  out with a note (contract change, owner sign-off pending).
 - **xlsx** `read` returns at most `--limit` cells (default 10,000; `0`
   is no limit), cut at a row boundary. A cut read has
   `"truncated":{"next":"Budget!A501:D1000"}`, the range to read next,
@@ -2017,7 +2078,8 @@ form in `read` output and in plans (`help values`).
 - **xlsx** `read` lists what it does not model as `opaque`
   (`{"id":"sheet:Budget/opaque:1","kind":"chart","range":"Budget!F2:M20"}`).
   Sheet kinds: `chart`, `image`, `shape`, `pivot_table`,
-  `conditional_formatting`, `data_validation`, `sparkline`, `slicer`,
+  `conditional_formatting`, `data_validation` (an extension-list or
+  unmodeled one; the others are in `validations`), `sparkline`, `slicer`,
   `control`. Workbook kinds: `vba_project`, `external_link`,
   `connection`, `custom_xml`.
 - **xlsx** `find <file> <query>` gives `{"base","matches":[…]}`: the
