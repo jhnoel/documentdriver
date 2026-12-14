@@ -720,7 +720,7 @@ in force, and its own laws.
   8. `page.add` (`name`, `as`, `position`), `page.rename`, `page.delete`,
      `page.reorder` (`to`, `position`), `page.set` (`orientation`, `size`).
 - **P3:** master import (copying a master from another file), layers (`layer.add`,
-  `object.set layers`), `object.duplicate`, `group.create`,
+  `object.set layers`), `object.duplicate` (done, §21), `group.create`,
   `group.ungroup`, master import, comments.
 
 ## 6. Performance
@@ -977,6 +977,7 @@ labelled "LibreOffice ...: Visio unconfirmed" as xlsx did.
 | VE20 | Does Visio open and draw a master-less shape whose one Geometry section is `RelMoveTo` then `RelLineTo` or `RelCubBezTo` rows as vsdx writes them (NoFill 1 open, 0 closed), with line ends on the open ones, and does a resize scale the rows? |
 | VE21 | Does Visio draw `TextBkgnd` stored as `#RRGGBB` (no formula) as that colour, at `TextBkgndTrans`, over the text and its margins rather than the whole text block; and does it read Character and Paragraph rows written with `F="Inh"` cells as inherited, showing the formatting vsdx's html says? |
 | VE22 | Does Visio open a group `group.create` writes (Type Group, no geometry, `ResizeMode` 0, no `GroupProperties` section) as its own: members scale with it through their `Sheet.<id>!Width*k` cells, a double-click on a member edits that member's text, and the group selects first? |
+| VE23 | When Visio duplicates a shape (Ctrl+D, or copy and paste on the page), does it rename the copy (`Name`/`NameU` `base.<new ID>`), and does it accept a copy that keeps the original's names, as `object.duplicate` writes it? Does it keep glue between copied shapes and drop glue to shapes outside the selection, as `object.duplicate` does? |
 
 ### What cannot be verified without real Visio
 
@@ -1641,3 +1642,85 @@ kept, text carried, a 2x group resize scales every segment),
 `TestMultiPathRules`, the help rule rows, and the hatch page of the
 LibreOffice comparison; each was seen to fail with its code removed
 (path.Parse refusing a second section; emit writing one).
+
+## 21. object.duplicate (2026-12-14, owner sign-off pending)
+
+The contract (§3, Duplicating objects) has the behaviour; this records
+how it is built and why each choice was made.
+
+**Layers.** `ops/run_object_duplicate.go` checks the refusals that need
+the read side (stencil, inherited sub-shape, the subtree walk with
+`nodeRefusal` for containers and members, and Foreign shapes that are
+not pictures), then calls `edit.Workspace.DuplicateShape`, which owns
+the copy: new IDs, the attribute and formula rewrites, the Connect
+rows, and freeing ends glued outside. An offset is applied by running
+`ObjectMoveSpec` on the copy, so object.move's rules (glued ends,
+scaled pages, formula-bound cells) hold without a second copy of them.
+
+**The copy.** `core.Copy` of the source's Shape element, inserted with
+`core.Insert` just after the source, its attribute changes (ID,
+UniqueID, rewritten F) set on the detached copy so the insert is one
+edit. New IDs are the page's largest ID plus one onward in document
+order of the copied subtree (the same rule as object.add), checked for
+overflow; the shape index takes each copy, and keeps the container's
+last shape when the original was not the last.
+
+**Names.** The corpus does not show what Visio does to a duplicate's
+names: of 201 `base.N` NameU values, 109 have N equal to the shape's
+ID and 92 do not, and two groups of 60973.vsdx hold children with
+equal names. pptx's object.duplicate keeps the source's name. The copy
+keeps `Name` and `NameU` as stored; VE23 asks Visio. Open question for
+the owner.
+
+**Formulas.** `formula.RenumberSheets` (built on the lexer) rewrites
+`Sheet.N!` prefixes whose N is a copied shape to the copy's ID and
+returns the first reference by another name (`Rectangle!`,
+`Pages[..]!`), which DuplicateShape refuses: such a reference cannot be
+mapped to a copy faithfully. `ThePage!` and `TheDoc!` are kept. The
+corpus has 1291 `Sheet.N!` references and no other shape-name prefix,
+so the refusal costs nothing measured. String literals are left alone.
+Fuzzed (`FuzzRenumberSheets`): no panic, a nil or identity map returns
+the input, and a forward and back renumbering returns it.
+
+**Glue.** Three cases, chosen to match object.delete and to never
+leave a Connect row naming the wrong shape:
+- both ends inside the copy: the row is copied with FromSheet and
+  ToSheet mapped (and the glue formulas were already mapped), so a
+  copied group's connector stays glued to the copied shapes;
+- a copied connector end glued to a shape outside the copy: no row,
+  and the end's glue formulas are removed (values kept) by the same
+  `freeEnds` object.delete uses (extracted from DeleteShape, behaviour
+  unchanged). Keeping the glue would leave two connectors glued to
+  one site on top of each other, which is rarely what a duplicate is
+  for, and Visio's behaviour is unconfirmed (VE23);
+- a connector outside glued to the original: not copied. Any other
+  cell glued outside the copy (a control handle) is refused; there is
+  no free form for it that keeps its value faithfully.
+
+**Defects.** A copied shape carries its source's defects. The
+integrity gate compares findings exactly, so the copy's finding (it
+names the copy) is new and the plan is `invalid_output`. This is the
+conservative choice: refusing rather than letting the tool add a
+second defect. Open question: whether the gate should accept a copy's
+finding that mirrors the source's.
+
+**Corpus.** The suite `TestDuplicateCorpus` duplicates the first and
+the last top-level object of page 1 of every drawing with an offset,
+and checks the copy's place, kind, name, master, text and box (or
+ends). On the 65 drawings: 94 tried, 82 ok, 12 refused (6 containers,
+6 container members), 0 failed. The one failure found on the way was
+not in duplicate: `SetRecalcDocument` added a second package
+relationship when the package already had one to a custom.xml it
+lacked (dave-howard-vsdx test5_master.vsdx), which every value-changing
+plan on that drawing hit; fixed, with `TestSetRecalcDocumentRelWithoutPart`.
+
+**Laws.** The `duplicate` suite in `apply/laws_duplicate_test.go`:
+its value is the size of the target's container, so a duplicate shows
+as one more; its units are the shapes the source had (IDs up to its
+largest), the Shapes elements and Connects, so the copy shows only as
+a change in its own container's bytes. The identity plan is a zero
+object.move, which writes nothing. The undo pair duplicates with an
+alias and deletes `$alias`, which proves sequencing.
+
+Visio is not available: that Visio opens the copies without repair is
+not verified (VE23).

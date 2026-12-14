@@ -1278,6 +1278,7 @@ func lawSuiteRuns() []lawSuiteRun {
 		mk("page-size", func(t *testing.T, src string, rep *laws.Report) { pageSizeSuite().Check(t, src, 22, rep) }),
 		mk("page-orientation", func(t *testing.T, src string, rep *laws.Report) { pageOrientationSuite().Check(t, src, 23, rep) }),
 		mk("text_block", func(t *testing.T, src string, rep *laws.Report) { textBlockSuite().Check(t, src, 24, rep) }),
+		mk("duplicate", func(t *testing.T, src string, rep *laws.Report) { duplicateSuite(t, src).Check(t, src, 25, rep) }),
 	}
 }
 

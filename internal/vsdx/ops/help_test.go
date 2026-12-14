@@ -136,6 +136,8 @@ func helpRuleCases() []struct {
 		{"page.set", &PageSetSpec{At: "page0"}, "page.set needs orientation, size, background or background_page"},
 		{"object.move", &ObjectMoveSpec{At: "x"}, "at must be a shape address or $name"},
 		{"object.delete", &ObjectDeleteSpec{At: "x"}, "at must be a shape address or $name"},
+		{"object.duplicate", &ObjectDuplicateSpec{At: "page0"}, "at must be a shape address or $name"},
+		{"object.duplicate", &ObjectDuplicateSpec{At: "page0/s1", As: "1bad"}, "as must match [A-Za-z_][A-Za-z0-9_]*"},
 		{"object.reorder", &ObjectReorderSpec{At: "x", To: "front"}, "at must be a shape address or $name"},
 		{"object.reorder", &ObjectReorderSpec{At: "page0/s1", To: "bogus"}, "to must be front, back or a shape address"},
 		{"object.reorder", &ObjectReorderSpec{At: "page0/s1", To: "front", Position: "before"}, "position goes with a shape in to, not front or back"},

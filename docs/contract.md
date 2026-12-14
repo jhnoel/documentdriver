@@ -375,7 +375,7 @@ touched.
 
 | Noun | Operations |
 | --- | --- |
-| `object` | `object.add`, `object.set`, `object.move`, `object.delete`, `object.reorder` |
+| `object` | `object.add`, `object.set`, `object.move`, `object.delete`, `object.duplicate`, `object.reorder` |
 | `text` | `text.set`, `text.replace` |
 | `prop` | `prop.add`, `prop.set`, `prop.delete` |
 | `page` | `page.add`, `page.rename`, `page.delete`, `page.reorder`, `page.set` |
@@ -390,6 +390,7 @@ no op writes them.
 | `object.set` (vsdx) | `at`, and at least one of `box`, `rot`, `flip_h`, `flip_v`, `name`, `fill` (`"none"`, `{"hex":"#RRGGBB"}` or a pattern fill, below), `line` (`"none"` or `{w, color, dash}`; `color` is `{"hex":"#RRGGBB"}` as `read` shows it, or the bare string `"#RRGGBB"`; `dash` the LinePattern number, as a number or the string `read` shows; and on a connector `begin` and `end`, below), `shadow` (`"none"` or `{color, transparency, offset}`, below), `text_block` (`{valign, margins, background}`, below), and for a connector `from`, `to`, `from_glue`, `to_glue`; for a picture `image` and `crop`. No `html` (use text.set) |
 | `object.move` (vsdx) | `at`, `dx`, `dy` (each defaults to 0) |
 | `object.delete` (vsdx) | `at`. Connectors glued to the deleted shape lose that glue (their Connect rows and glue formulas are removed) and keep their end where it was; they appear in `changed` |
+| `object.duplicate` (vsdx) | `at` (a shape, group, connector or picture), `as` (names the copy), `dx`, `dy` (each defaults to 0: the copy is moved by them as object.move moves it). Rules below, Duplicating objects |
 | `object.reorder` (vsdx) | `at`, `to` (`front`, `back`, or an object of the same parent with `position`) |
 | `text.set` (vsdx) | `at` (a shape), `html`, `delete` (field addresses, §7) |
 | `text.replace` (vsdx) | `at` (a shape or a page), `select`, `with`, `occurrence` or `all` |
@@ -488,6 +489,48 @@ no op writes them.
     double-clicking a member edits its text (the default
     `IsTextEditTarget` with no `GroupProperties` section), is
     **Visio unconfirmed (VE22)**.
+- **Duplicating objects.** `object.duplicate {at, as, dx, dy}` copies
+  a shape, connector, picture or group (with everything inside it) on
+  its page:
+  - The copy stands just in front of the original in paint order, in
+    the same container. Every copied shape gets a new ID, the page's
+    largest plus one onward in document order, so the copy's address
+    is the page's next free one (the top-level copy first, then its
+    descendants). A copied `UniqueID` gets a new GUID. Everything
+    else is copied as stored: `Master`/`MasterShape`, `Name`/`NameU`
+    (the copy keeps the original's names; Visio's own Duplicate
+    renames, which is **Visio unconfirmed (VE23)**), cells and
+    formulas, sections (shape data, geometry, connection points),
+    text and styles. A picture's copy uses the same image part.
+  - Formulas follow the copy: a `Sheet.<N>!` reference to a shape
+    inside the copy is rewritten to that shape's copy (a child's
+    `Sheet.<group>!Width*k`, a connector's glue formulas to a copied
+    shape); references to shapes outside the copy, `ThePage!` and
+    `TheDoc!` are kept.
+  - Glue: a Connect row between two copied shapes is copied with the
+    new IDs, so a copied group keeps its inner connections. Glue from
+    a copied connector to a shape outside the copy is not copied:
+    that end is left free where it is, as object.delete frees ends
+    (the glue formulas go, the values stay). Glue from outside to the
+    original is not copied to the copy.
+  - With `dx` or `dy` the copy is then moved as object.move moves it,
+    with object.move's refusals and hazards, reported at `at` with
+    the copy's address in the message.
+  - `changed`: the copy, then every copied descendant; `as` names the
+    copy, so later operations in the plan can write `$name`.
+  - Refused (`operation_failed` at `at`): masters and stencils;
+    containers, lists and callouts and their members, the copied shape
+    or any shape inside it; a sub-shape a master instance inherits
+    (duplicate the instance); an OLE object or ink (a Foreign shape
+    that is not a picture), anywhere in the copy; a copied shape whose
+    ID another shape on the page shares (references to it would be
+    ambiguous); a formula in the copy that names a shape other than by
+    `Sheet.<N>!` (it could not follow the copy); glue from a copied
+    shape to a shape outside the copy by a cell other than a
+    connector's begin or end (a control handle). A copy of a shape
+    with a defect the integrity check reports (such as a style that
+    does not exist) would add that defect again, and is refused as
+    `invalid_output`.
 - **Line ends.** `line.begin` and `line.end` are the arrowheads at a
   connector's `from` and `to` ends (Visio's Begin and End). Each is
   `"none"` or `{"arrow", "size"}`:
@@ -1830,7 +1873,7 @@ Real files have defects the tool did not make. The rule:
 - MCP, WASM and language bindings. Agents run the binaries.
 - **vsdx** in v1 (deferred, not refused by name unless listed in §3):
   writing hyperlinks, comments (not read either), layers,
-  object.duplicate, master import and editing
+  master import and editing
   masters; formula and ShapeSheet cell writes
   (there is no `cell.set`); arrow styles beyond `triangle` and
   `stealth`, and line ends on 2-D shapes; shadow blur, oblique and

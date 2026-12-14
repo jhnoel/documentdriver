@@ -53,6 +53,7 @@ var Ops = []OpDef{
 	{Name: "page.set", Summary: "set a page's size or orientation", New: func() Spec { return &PageSetSpec{} }},
 	{Name: "object.move", Summary: "translate an object by dx, dy", New: func() Spec { return &ObjectMoveSpec{} }},
 	{Name: "object.delete", Summary: "delete an object and the Connect rows that name it", New: func() Spec { return &ObjectDeleteSpec{} }},
+	{Name: "object.duplicate", Summary: "copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy", New: func() Spec { return &ObjectDuplicateSpec{} }},
 	{Name: "object.reorder", Summary: "move an object in paint order within its parent", New: func() Spec { return &ObjectReorderSpec{} }},
 	{Name: "text.replace", Summary: "replace exact text in a shape or in every shape of a page", New: func() Spec { return &TextReplaceSpec{} }},
 	{Name: "prop.delete", Summary: "delete a shape data row (hide a master's with Del)", New: func() Spec { return &PropDeleteSpec{} }},

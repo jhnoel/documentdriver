@@ -134,6 +134,10 @@ func corpusTrials(sum *read.Summary, page *model.Page) []corpusTrial {
 			if o := firstShape(writable); o != nil {
 				add(def.Name, &ops.Plan{Ops: []ops.Spec{&ops.ObjectDeleteSpec{At: o.ID}}}, 0)
 			}
+		case "object.duplicate":
+			if o := firstShape(writable); o != nil {
+				add(def.Name, &ops.Plan{Ops: []ops.Spec{&ops.ObjectDuplicateSpec{At: o.ID, DX: 18, DY: 18}}}, 0)
+			}
 		case "object.reorder":
 			if o := firstShape(writable); o != nil {
 				add(def.Name, &ops.Plan{Ops: []ops.Spec{&ops.ObjectReorderSpec{At: o.ID, To: "front"}}}, 0)

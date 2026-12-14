@@ -237,6 +237,13 @@ func targetNode(ws *edit.Workspace, addr string) (*doc.Document, *tree.Node, vsd
 // It returns nil for every other shape, including the instance
 // itself and a plain group child with no MasterShape.
 func inheritedSubShapeRefusal(ws *edit.Workspace, addr, field string) error {
+	return inheritedSubShapeRefusalFor(ws, addr, field, "delete")
+}
+
+// inheritedSubShapeRefusalFor is inheritedSubShapeRefusal for an op
+// whose hint names verb ("delete", "duplicate"): the refusal tells
+// the agent to <verb> the instance instead.
+func inheritedSubShapeRefusalFor(ws *edit.Workspace, addr, field, verb string) error {
 	_, node, a, ok := targetNode(ws, addr)
 	if !ok {
 		return nil
@@ -264,5 +271,5 @@ func inheritedSubShapeRefusal(ws *edit.Workspace, addr, field string) error {
 		return nil
 	}
 	at := vsd.ShapeID(vsd.PageID(a.Container, a.PageDup), uint32(id), 1)
-	return cli.Errorf(cli.CodeOperationFailed, field, "%s is inherited from %s (master shape %d): delete the instance %s, or edit the master in Visio", addr, vsd.MasterID(sh.Master), sh.MasterShape, at)
+	return cli.Errorf(cli.CodeOperationFailed, field, "%s is inherited from %s (master shape %d): %s the instance %s, or edit the master in Visio", addr, vsd.MasterID(sh.Master), sh.MasterShape, verb, at)
 }
