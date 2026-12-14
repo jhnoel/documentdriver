@@ -141,7 +141,8 @@ type DeleteParts struct {
 // test); a pivot cache whose worksheetSource@name is one of the tables;
 // slicer or timeline caches in a workbook whose deleted sheet has
 // tables; and another worksheet's extLst (x14 conditional formats, data
-// validations, sparklines) that names the sheet. Each is a Rejection,
+// validations, sparklines) with a formula that may reference the sheet
+// (ExtLstNamesSheet). Each is a Rejection,
 // operation_failed, the construct in the detail.
 func DeleteGuard(p DeleteParts, name string, tables []string) error {
 	if err := RenameGuard(RenameParts{Charts: p.Charts, PivotCaches: p.PivotCaches}, name); err != nil {
@@ -168,9 +169,8 @@ func DeleteGuard(p DeleteParts, name string, tables []string) error {
 			return refuse("the workbook has slicer or timeline caches, which can read the sheet's tables")
 		}
 	}
-	key := casefold.Simple(name)
 	for _, e := range p.ExtLsts {
-		if strings.Contains(casefold.Simple(e[1]), key) {
+		if ExtLstNamesSheet(e[1], name) {
 			return refuse(fmt.Sprintf("the extension list of sheet %q can name sheet %q (x14 formats, validations or sparklines)", e[0], name))
 		}
 	}

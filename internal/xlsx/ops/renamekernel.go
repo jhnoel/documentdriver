@@ -82,9 +82,29 @@ func RenameChecked(text, old, name string) (string, bool) {
 	if out != text {
 		return "", false
 	}
-	lower, key := strings.ToLower(text), strings.ToLower(old)
-	if strings.Contains(lower, key) || strings.Contains(lower, strings.ReplaceAll(key, "'", "''")) {
+	if nameInBytes(text, old) {
 		return "", false
 	}
 	return text, true
+}
+
+// nameInBytes reports whether sheet name old is anywhere in text, bare
+// or with apostrophes doubled (as a quoted sheet prefix spells it),
+// ignoring case: the conservative test for a formula that does not lex
+// cleanly, where a reference inside an invalid stretch cannot be told
+// from other text.
+func nameInBytes(text, old string) bool {
+	lower, key := strings.ToLower(text), strings.ToLower(old)
+	return strings.Contains(lower, key) || strings.Contains(lower, strings.ReplaceAll(key, "'", "''"))
+}
+
+// mayNameSheet reports whether formula text may reference sheet old:
+// a sheet prefix of this workbook naming it (namesSheet) when text lexes
+// cleanly (formula.Validate), else old anywhere in its bytes
+// (nameInBytes), the test RenameChecked refuses by.
+func mayNameSheet(text, old string) bool {
+	if formula.Validate(text) == nil {
+		return namesSheet(text, old)
+	}
+	return nameInBytes(text, old)
 }
