@@ -199,7 +199,7 @@
 {"op":"slide.add","kind":"slide","status":"not-yet","note":"M5"},
 {"op":"slide.delete","kind":"slide","status":"implemented","note":"run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to"},
 {"op":"slide.reorder","kind":"slide","status":"implemented","note":"run on the four-slide fixture: the slide list, and the target's section"},
-{"op":"slide.duplicate","kind":"slide","status":"not-yet","note":"M5"}
+{"op":"slide.duplicate","kind":"slide","status":"implemented","note":"run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments"}
 ],
 "claims":[
 {"by":"model.object (cNvPr, derive.ReadPh)","dim":"read","status":"read-modelled","items":57},

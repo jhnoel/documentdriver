@@ -282,6 +282,22 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 			c.fail("position", "position is before or after, not %q", s.Pos.V)
 		}
 		return &SlideReorder{Slide: at, To: to, Position: s.Pos.V}
+	case *SlideDuplicateSpec:
+		op := &SlideDuplicate{Slide: c.slide("at", s.At)}
+		switch {
+		case s.To.Set:
+			op.To = c.slide("to", s.To.V)
+			switch {
+			case !s.Pos.Set:
+				c.check(fmt.Errorf("%w: position (before or after %s)", ErrMissing, s.To.V))
+			case s.Pos.V != "before" && s.Pos.V != "after":
+				c.fail("position", "position is before or after, not %q", s.Pos.V)
+			}
+			op.Position = s.Pos.V
+		case s.Pos.Set:
+			c.fail("position", "position places the copy beside to; give to, or leave both out to place it right after %s", s.At)
+		}
+		return op
 	}
 	c.check(fmt.Errorf("op: %s: %w", spec.opName(), ErrNotImplemented))
 	return nil

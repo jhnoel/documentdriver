@@ -90,5 +90,5 @@ var Operations = []OpRow{
 	{Op: "slide.add", Cells: map[string]OpStatus{"slide": NotYet}, Notes: map[string]string{"slide": "M5"}},
 	{Op: "slide.delete", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to"}},
 	{Op: "slide.reorder", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the four-slide fixture: the slide list, and the target's section"}},
-	{Op: "slide.duplicate", Cells: map[string]OpStatus{"slide": NotYet}, Notes: map[string]string{"slide": "M5"}},
+	{Op: "slide.duplicate", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments"}},
 }

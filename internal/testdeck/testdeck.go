@@ -188,6 +188,53 @@ func Slides(t testing.TB) string {
 	return write(t, "slides.pptx", ms, false, "")
 }
 
+// SlidesChart is Slides with the hand-written overlay under testdata/decks/slides-chart
+// for slide.duplicate: slide4 gets a column chart (ppt/charts/chart1.xml)
+// whose data is an embedded workbook
+// (ppt/embeddings/Microsoft_Excel_Worksheet.xlsx, zipped from
+// testdata/decks/chartbook), an a16:creationId on each of its objects and
+// a p14:creationId.
+func SlidesChart(t testing.TB) string {
+	t.Helper()
+	b, err := os.ReadFile(Slides(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ms []member
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(rc)
+		if cerr := rc.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		ms = append(ms, member{name: f.Name, data: data, method: f.Method})
+	}
+	for _, e := range readDeck(t, "slides-chart") {
+		i := slices.IndexFunc(ms, func(m member) bool { return m.name == e.name })
+		if i < 0 {
+			ms = append(ms, e)
+			continue
+		}
+		ms[i].data = e.data
+	}
+	book, err := os.ReadFile(write(t, "book.xlsx", readDeck(t, "chartbook"), false, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms = append(ms, member{name: "ppt/embeddings/Microsoft_Excel_Worksheet.xlsx", data: book, method: zip.Store})
+	return write(t, "slides-chart.pptx", ms, false, "")
+}
+
 // SOffice returns a temporary copy of the deck LibreOffice produced from
 // testdata/soffice/diagram.fodp.
 func SOffice(t testing.TB) string {

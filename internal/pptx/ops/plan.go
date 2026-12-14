@@ -80,7 +80,8 @@ var Ops = []OpDef{
 		Summary: "Delete the slide `at` (slide3) with what only it holds: its notes slide, comments, tags, charts and media no other part refers to; layouts, masters, the notes master, comment authors and shared media stay. The slide leaves the slide list, the custom shows and its section (a section left empty stays); its address is in deleted, and a later operation that names it, or an alias on it, is not_found. Refused (operation_failed at at): the only slide; a slide another part links to (a hyperlink, action or zoom that jumps to it; a relationship to it that nothing uses any more, left by object.delete, is removed instead); a slide the presentation names from anything but its slide list and custom shows; a deck with a relationships part that cannot be read. unreadable_target when the slide's own relationships cannot be read."},
 	{Name: "slide.reorder", New: func() PlanOp { return &SlideReorderSpec{} },
 		Summary: "Move the slide `at` immediately before or after the slide to. With sections it joins to's section, beside it; a section left empty stays. Slide addresses are part names, so no address changes; only the index read lists does. A move that leaves the order as it is writes nothing. Refused (operation_failed): to equal to at (at to); a slide the sections do not list exactly once, or the slide list names more than once."},
-	{Name: "slide.duplicate", New: func() PlanOp { return &SlideDuplicateSpec{} }, Pending: true},
+	{Name: "slide.duplicate", New: func() PlanOp { return &SlideDuplicateSpec{} },
+		Summary: "Copy the slide `at` to a new slide, slideN with the next free N, placed right after it in its section, or immediately before or after the slide to (with position) in to's section. The copy shares the layout and media and gets its own copy of every other part only the slide holds: its notes slide (pointing at the copy), comments (renumbered, the comment authors' lastIdx raised), tags, charts with their embedded workbooks, embedded objects and diagrams. Object ids stay; each a16:creationId and the slide's p14:creationId are new. Links and actions on the copy that jump to a slide, the slide itself included, still jump there; custom shows do not list the copy. changed lists the copy as read lists it; a later operation reaches it as slideN. Refused (operation_failed at at): a slide with modern comments; comments whose author the comment authors do not list, or no comment authors; no slide id left below 2147483648; a deck with a relationships part that cannot be read; at to: a to the sections do not list exactly once. unreadable_target when the slide or its relationships cannot be read."},
 	{Name: "xml.set", New: func() PlanOp { return &XMLSetSpec{} }, Pending: true},
 }
 
@@ -537,9 +538,12 @@ type SlideReorderSpec struct {
 	Pos Opt[string] `json:"position" plan:"needed" enum:"before,after"`
 }
 
-// SlideDuplicateSpec is slide.duplicate.
+// SlideDuplicateSpec is slide.duplicate: the slide at is copied to a
+// new slide, right after it, or before or after the slide to.
 type SlideDuplicateSpec struct {
-	Slide string `json:"slide"`
+	At  string      `json:"at" doc:"A slide, such as slide3."`
+	To  Opt[string] `json:"to" doc:"Another slide to place the copy beside, such as slide1; with position."`
+	Pos Opt[string] `json:"position" enum:"before,after" doc:"before or after to; only with to."`
 }
 
 // XMLSetSpec is xml.set.

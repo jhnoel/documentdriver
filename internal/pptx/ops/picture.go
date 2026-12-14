@@ -452,6 +452,10 @@ func (t *Tx) dropPart(name string) error {
 	if err := t.pkg.DeletePart(name); err != nil {
 		return err
 	}
+	if t.retired == nil {
+		t.retired = map[string]string{}
+	}
+	t.retired[opc.PartKey(name)] = name
 	for sum, p := range t.media {
 		if p == name {
 			delete(t.media, sum)

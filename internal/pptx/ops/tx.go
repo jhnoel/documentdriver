@@ -39,6 +39,13 @@ type Tx struct {
 	// deletedSlides and movedSlides are the addresses of the slides
 	// slide.delete removed and slide.reorder moved, in order.
 	deletedSlides, movedSlides []string
+	// createdSlides are the addresses of the slides slide.duplicate
+	// made, in order.
+	createdSlides []string
+	// retired are the names of the parts this plan deleted, by PartKey:
+	// a new part never takes one, so a later operation that names a
+	// deleted slide stays not_found.
+	retired map[string]string
 }
 
 // Option configures a transaction.

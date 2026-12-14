@@ -239,45 +239,7 @@ func checkSlideDelete(t *testing.T, src string, second bool, c *slideCounts) {
 	}
 	// Atomicity: a failure after the delete, and faults at each save
 	// stage, leave the file as it was.
-	del := slidePlan(map[string]any{"op": "slide.delete", "at": done[0]})
-	before, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	same := func(what string) {
-		b, _ := os.ReadFile(path)
-		i, _ := os.Stat(path)
-		if !bytes.Equal(b, before) || !i.ModTime().Equal(info.ModTime()) {
-			t.Errorf("%s: the deck changed", what)
-		}
-		if es, _ := os.ReadDir(filepath.Dir(path)); len(es) != 1 {
-			t.Errorf("%s: %d files beside the deck", what, len(es))
-		}
-	}
-	if err := applyPlan(path, path, []harness.Op{del, failing()}); err == nil {
-		t.Error("a plan failing after slide.delete succeeded")
-	}
-	same("failing operation")
-	c.atomic++
-	for _, stage := range []string{opc.StageCreate, opc.StageWrite, opc.StageSync, opc.StageRename} {
-		restore := opc.SetFaultHookFor(path, func(st, _ string) error {
-			if st == stage {
-				return errors.New("injected at " + st)
-			}
-			return nil
-		})
-		err := applyPlan(path, path, []harness.Op{del})
-		restore()
-		if err == nil {
-			t.Errorf("a fault at %s was not reported", stage)
-		}
-		same("fault at " + stage)
-		c.atomic++
-	}
+	c.atomic += checkAtomic(t, path, slidePlan(map[string]any{"op": "slide.delete", "at": done[0]}))
 	// Sequencing: [a, b] equals [a] then [b].
 	if len(done) >= 2 && len(slides) > 2 {
 		a := slidePlan(map[string]any{"op": "slide.delete", "at": done[0]})
@@ -302,6 +264,53 @@ func checkSlideDelete(t *testing.T, src string, second bool, c *slideCounts) {
 			c.sequenced++
 		}
 	}
+}
+
+// checkAtomic checks that a plan of op followed by a failing operation,
+// and op alone under a fault at each save stage, leave the deck at path
+// as it was, and returns the number of plans checked.
+func checkAtomic(t *testing.T, path string, op []ops.Op) int {
+	t.Helper()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := func(what string) {
+		b, _ := os.ReadFile(path)
+		i, _ := os.Stat(path)
+		if !bytes.Equal(b, before) || !i.ModTime().Equal(info.ModTime()) {
+			t.Errorf("%s: the deck changed", what)
+		}
+		if es, _ := os.ReadDir(filepath.Dir(path)); len(es) != 1 {
+			t.Errorf("%s: %d files beside the deck", what, len(es))
+		}
+	}
+	n := 0
+	if err := applyPlan(path, path, []harness.Op{op, failing()}); err == nil {
+		t.Errorf("a plan failing after %s succeeded", op[0].Name())
+	}
+	same("failing operation")
+	n++
+	for _, stage := range []string{opc.StageCreate, opc.StageWrite, opc.StageSync, opc.StageRename} {
+		restore := opc.SetFaultHookFor(path, func(st, _ string) error {
+			if st == stage {
+				return errors.New("injected at " + st)
+			}
+			return nil
+		})
+		err := applyPlan(path, path, []harness.Op{op})
+		restore()
+		if err == nil {
+			t.Errorf("a fault at %s was not reported", stage)
+		}
+		same("fault at " + stage)
+		n++
+	}
+	return n
 }
 
 // deleteLaws checks one delete of slide s from src, written to dst:
@@ -454,10 +463,11 @@ func readAll(path string) error {
 }
 
 // slideFixtures are the fixture decks the slide laws run on: the
-// committed fixtures and the four-slide deck.
+// committed fixtures, the four-slide deck and its variant with a chart.
 func slideFixtures(t *testing.T) map[string]string {
 	all := testdeck.All(t)
 	all["slides"] = testdeck.Slides(t)
+	all["slides-chart"] = testdeck.SlidesChart(t)
 	return all
 }
 

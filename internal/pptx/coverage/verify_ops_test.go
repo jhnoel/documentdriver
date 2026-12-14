@@ -117,7 +117,7 @@ func cellOps(row OpRow, kind string) []map[string]any {
 	case "slide.reorder/":
 		return one(map[string]any{"at": "slide4", "to": "slide1", "position": "before"})
 	case "slide.duplicate/":
-		return one(map[string]any{"slide": "slide1"})
+		return one(map[string]any{"at": "slide1"})
 	}
 	return nil
 }

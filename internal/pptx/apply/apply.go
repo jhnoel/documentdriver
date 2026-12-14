@@ -177,6 +177,18 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 	for _, s := range tx.DeletedSlides() {
 		gone[ascii.Lower(s)] = true
 	}
+	// Slides slide.duplicate made are new: the input has no objects of
+	// theirs to compare, so changed lists each as a slide (below), and
+	// their hazards are the output's. One a later operation deleted
+	// leaves the result altogether.
+	made := map[string]bool{}
+	var created []string
+	for _, s := range tx.CreatedSlides() {
+		made[ascii.Lower(s)] = true
+		if !gone[ascii.Lower(s)] {
+			created = append(created, s)
+		}
+	}
 	for a, addr := range tx.Aliases() {
 		slide, id, _ := strings.Cut(addr, "#")
 		if gone[ascii.Lower(slideName(slide))] {
@@ -185,7 +197,17 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		res.Aliases[a] = slide + "/s" + id
 	}
 	var hzPre, hzPost []Hazard
+	for _, slide := range created {
+		post, err := readSlide(out, slide)
+		if err != nil {
+			return nil, err
+		}
+		hzPost = append(hzPost, hazards(post)...)
+	}
 	for _, slide := range p.Slides() {
+		if made[ascii.Lower(slideName(slide))] {
+			continue // a new slide: listed whole, its hazards above
+		}
 		if gone[ascii.Lower(slideName(slide))] {
 			// Changes an earlier operation made on a slide a later one
 			// deleted leave changed, deleted and hazards: the slide's
@@ -239,8 +261,12 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		hzPost = append(hzPost, hazards(post)...)
 	}
 	res.Hazards = plan.MarkNew(hzPre, hzPost)
-	res.Deleted = append(res.Deleted, tx.DeletedSlides()...)
-	moved, err := movedSlides(in, out, tx.MovedSlides(), opt)
+	for _, s := range tx.DeletedSlides() {
+		if !made[ascii.Lower(s)] {
+			res.Deleted = append(res.Deleted, s)
+		}
+	}
+	moved, err := slideChanges(in, out, tx.MovedSlides(), created, opt)
 	if err != nil {
 		return nil, err
 	}
@@ -252,12 +278,13 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 // names: slide3 for slide3, slide3.xml or /ppt/slides/slide3.xml.
 func slideName(arg string) string { return model.ShortName(arg) }
 
-// movedSlides returns the changed entries of the slides slide.reorder
-// moved whose index differs between the input and the output, in the
-// output's order: each as `pptx read` lists it ({index, slide, part,
-// title, objects}), or its address with ChangedIDs.
-func movedSlides(in, out string, names []string, opt Options) ([]json.RawMessage, error) {
-	if len(names) == 0 {
+// slideChanges returns the changed entries of the slides slide.reorder
+// moved whose index differs between the input and the output, and of
+// the slides slide.duplicate created, in the output's order: each as
+// `pptx read` lists it ({index, slide, part, title, objects}), or its
+// address with ChangedIDs.
+func slideChanges(in, out string, names, created []string, opt Options) ([]json.RawMessage, error) {
+	if len(names) == 0 && len(created) == 0 {
 		return nil, nil
 	}
 	index := func(path string) (map[string]int, *model.Deck, func(), error) {
@@ -286,14 +313,17 @@ func movedSlides(in, out string, names []string, opt Options) ([]json.RawMessage
 		return nil, err
 	}
 	defer closeOut()
-	want := map[string]bool{}
+	want, isNew := map[string]bool{}, map[string]bool{}
 	for _, n := range names {
 		want[ascii.Lower(n)] = true
+	}
+	for _, n := range created {
+		isNew[ascii.Lower(n)] = true
 	}
 	var res []json.RawMessage
 	for i, part := range d.Slides {
 		k := ascii.Lower(model.ShortName(part))
-		if !want[k] || before[k] == after[k] {
+		if !isNew[k] && (!want[k] || before[k] == after[k]) {
 			continue
 		}
 		var j []byte

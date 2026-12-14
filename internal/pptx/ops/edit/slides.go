@@ -28,3 +28,9 @@ func (w *Workspace) PresentationRegion() (*core.Handle, error) {
 // Slides or SlidePart reads the list as an operation that deleted or
 // moved a slide left it.
 func (w *Workspace) SlidesChanged() { w.listed, w.slides = false, nil }
+
+// PartRegion opens a region over the whole of part (the edit core's
+// Workspace.Part) for a slide operation that changes a part with no
+// shape tree beside the presentation: the comment authors' lastIdx
+// when slide.duplicate copies comments.
+func (w *Workspace) PartRegion(part string) (*core.Handle, error) { return w.core.Part(part) }

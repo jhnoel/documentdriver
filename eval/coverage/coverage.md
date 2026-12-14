@@ -456,7 +456,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `slide.add` | | | | | | not-yet (M5) | 
 | `slide.delete` | | | | | | implemented (run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to) | 
 | `slide.reorder` | | | | | | implemented (run on the four-slide fixture: the slide list, and the target's section) | 
-| `slide.duplicate` | | | | | | not-yet (M5) | 
+| `slide.duplicate` | | | | | | implemented (run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments) | 
 
 ## Gaps: the 50 paths with overall status unknown or omitted most frequent in objects
 
