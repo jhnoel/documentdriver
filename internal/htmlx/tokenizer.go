@@ -22,6 +22,7 @@ const (
 	tokStartTag
 	tokEndTag
 	tokChar
+	tokText
 	tokComment
 	tokEOF
 )
@@ -32,7 +33,7 @@ type token struct {
 	attrs       []Attr
 	selfClosing bool
 	r           rune   // tokChar
-	data        string // tokComment
+	data        string // tokComment, tokText
 
 	hasName, hasPublic, hasSystem bool
 	publicID, systemID            string
@@ -375,6 +376,11 @@ func (t *tokenizer) error(code string) {
 // emit appends tok to the pending token queue.
 func (t *tokenizer) emit(tok token) { t.pending = append(t.pending, tok) }
 
+// emitText queues a text token for s, a run of data-state characters
+// with no NUL, '&' or '<': one token stands for the character tokens of
+// each of its runes, so a long run costs one token, not one per character.
+func (t *tokenizer) emitText(s string) { t.emit(token{kind: tokText, data: s}) }
+
 // emitChar queues a character token for rune r.
 func (t *tokenizer) emitChar(r rune) { t.emit(token{kind: tokChar, r: r}) }
 
@@ -502,7 +508,8 @@ func (t *tokenizer) emitTempBufferChars() {
 	}
 }
 
-// stateData emits data characters and dispatches on &, <, null, and EOF.
+// stateData emits a run of data characters as one text token and
+// dispatches on &, <, null, and EOF.
 func (t *tokenizer) stateData() {
 	start := t.pos
 	i := start
@@ -514,9 +521,7 @@ func (t *tokenizer) stateData() {
 		i++
 	}
 	if i > start {
-		for _, r := range t.input[start:i] {
-			t.emitChar(r)
-		}
+		t.emitText(t.input[start:i])
 		t.pos = i
 		return
 	}

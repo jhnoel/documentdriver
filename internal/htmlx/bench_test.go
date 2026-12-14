@@ -22,3 +22,15 @@ func BenchmarkParseHTML(b *testing.B) {
 		_ = root
 	}
 }
+
+// BenchmarkParseLongText parses one paragraph of one 100,000-character
+// text run, the text path of the tokenizer and the tree builder.
+func BenchmarkParseLongText(b *testing.B) {
+	in := "<p>" + strings.Repeat("word ", 20000) + "</p>"
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := ParseHTML(in, Options{}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

@@ -94,19 +94,31 @@ type Options struct {
 // holds head and body (and any whitespace between them); in a fragment it
 // holds the parsed nodes.
 func ParseHTML(input string, opts Options) (*Node, error) {
-	document := opts.Document
 	if !utf8.ValidString(input) {
 		return nil, &UnsupportedError{Msg: "HTML input is not valid UTF-8"}
 	}
-	b := &h5{tok: newTokenizer(input), document: document, selfClose: opts.SelfClosing, strict: opts.Strict, aside: opts.Aside}
-	if document {
+	b := newBuilder(input, opts)
+	b.run()
+	return b.result(input)
+}
+
+// newBuilder returns a tree builder over input, in the initial mode for a
+// document and in body for a fragment.
+func newBuilder(input string, opts Options) *h5 {
+	b := &h5{tok: newTokenizer(input), document: opts.Document, selfClose: opts.SelfClosing, strict: opts.Strict, aside: opts.Aside}
+	if opts.Document {
 		b.mode = hInitial
 	} else {
 		b.root = &Node{Tag: "html"}
 		b.stack = []*Node{b.root}
 		b.mode = hInBody
 	}
-	b.run()
+	return b
+}
+
+// result returns the root the builder built from input, or its first
+// error: a tokenizer error placed in input as written, else the builder's.
+func (b *h5) result(input string) (*Node, error) {
 	if e := b.tok.err; e != nil {
 		off := originalOffset(input, e.span)
 		line, col := byteOffsetToLineCol(input, off)
@@ -206,6 +218,10 @@ func (b *h5) run() {
 			b.char(t.r)
 			continue
 		}
+		if t.kind == tokText {
+			b.chars(t.data)
+			continue
+		}
 		if t.kind == tokComment {
 			if b.strict {
 				b.fail(unsupportedStructure("a comment; nothing stores comments, remove it"))
@@ -286,6 +302,35 @@ func (b *h5) insertChar(r rune) {
 		b.textTarget = t
 	}
 	b.text.WriteRune(r)
+}
+
+// chars routes the characters of a text token as char routes each one,
+// stopping at the first failure as run does between character tokens. In
+// body, where every character of a run is inserted at the same node, the
+// rest of the run is buffered at once; s holds no NUL, the one character
+// body drops.
+func (b *h5) chars(s string) {
+	for i, r := range s {
+		if b.failed() {
+			return
+		}
+		if b.mode == hInBody {
+			b.insertText(s[i:])
+			return
+		}
+		b.char(r)
+	}
+}
+
+// insertText buffers s for the current element, flushing when the target
+// changes, as insertChar does for each of its characters.
+func (b *h5) insertText(s string) {
+	t := b.current()
+	if t != b.textTarget {
+		b.flush()
+		b.textTarget = t
+	}
+	b.text.WriteString(s)
 }
 
 // isWS reports whether r is ASCII whitespace.

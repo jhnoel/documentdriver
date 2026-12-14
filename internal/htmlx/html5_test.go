@@ -87,18 +87,28 @@ func TestRejected(t *testing.T) {
 	}
 }
 
-func FuzzParseHTML(f *testing.F) {
-	for _, s := range []string{
+// parseHTMLSeeds are the seed inputs of FuzzParseHTML.
+func parseHTMLSeeds() []string {
+	return []string{
 		"<p>a<b>b</b></p>", "<table><tr><td>x</table>", "<ul><li>a<li>b</ul>", "<!DOCTYPE html><html><head><style>x</style></head><body><p>x</p></body></html>",
 		"<p>&amp;&nbsp;&#x41;</p><!-- c -->", "<p title='a&b'>x</p>",
 		"<p>Claim<footnote>Source, <i>2024</i>.</footnote> continues.</p>", "<p>a<footnote>b<footnote>c</p></footnote>",
 		`<p>a<sup data-note="footnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><p>n</p></div></aside>`,
 		"<p>a<aside><b>x<aside></p>",
-	} {
+	}
+}
+
+// FuzzParseHTML parses arbitrary input as a fragment or a document: the
+// parse never panics or builds a tree deeper than MaxDepth, and it gives
+// the same tokens and the same tree or error as the per-character
+// tokenizer oracle (differential).
+func FuzzParseHTML(f *testing.F) {
+	for _, s := range parseHTMLSeeds() {
 		f.Add(s, false)
 		f.Add(s, true)
 	}
 	f.Fuzz(func(t *testing.T, in string, document bool) {
+		differential(t, in)
 		// Document input is parsed as create parses it, <aside> included.
 		root, err := ParseHTML(in, Options{Document: document, SelfClosing: map[string]bool{"section": true}, Aside: document})
 		if err != nil {
