@@ -138,3 +138,37 @@ func TestReadErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestReadSummaryProperties: the deck summary's bytes, with properties
+// between layouts and notes: {} for the minimal deck, which has no core
+// properties, and after document.set_properties adds the part, the keys
+// set, sorted, values as stored.
+func TestReadSummaryProperties(t *testing.T) {
+	deck := testdeck.Minimal(t)
+	data, err := os.ReadFile(deck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary := func(base, props string) string {
+		return "{\n \"base\": \"" + base + "\",\n \"slides\": [\n" +
+			`  {"index":1,"slide":"slide1","part":"/ppt/slides/slide1.xml","title":"","objects":4}` + "\n ],\n \"layouts\": [\n" +
+			`  {"layout":"slideLayout1","part":"/ppt/slideLayouts/slideLayout1.xml","name":"Blank","type":"blank","master":"/ppt/slideMasters/slideMaster1.xml","placeholders":[]}` + "\n ],\n" +
+			" \"properties\": " + props + ",\n \"notes\": []\n}\n"
+	}
+	if got, want := runOK(t, "read", deck), summary(cli.Hash(data), "{}"); got != want {
+		t.Errorf("read:\n%s\nwant\n%s", got, want)
+	}
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"document.set_properties","title":"Q3 <review>","keywords":"a; b"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out.pptx")
+	runOK(t, "apply", deck, plan, "--out", out)
+	data, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := runOK(t, "read", out), summary(cli.Hash(data), `{"keywords":"a; b","title":"Q3 <review>"}`); got != want {
+		t.Errorf("read after set:\n%s\nwant\n%s", got, want)
+	}
+}

@@ -96,7 +96,8 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 			return cli.Wrap(cli.CodeInvalidDocument, "", err)
 		}
 		lays, om := d.Layouts()
-		out, err := view.SlideList(list, lays, om, base)
+		props, pom := d.Properties()
+		out, err := view.SlideList(list, lays, props, append(om, pom...), base)
 		if err != nil {
 			return err
 		}

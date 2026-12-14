@@ -420,44 +420,45 @@ A settable attribute is validated when a plan giving a value outside the enumera
 
 ## Operations
 
-| operation | shape | connector | group | picture | other | slide | 
-| --- | --- | --- | --- | --- | --- | --- |
-| `object.add` | implemented | implemented | refused-by-design (groups come from group.create) | implemented (from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part) | non-goal (adding charts, SmartArt or OLE objects is a non-goal) | | 
-| `object.add` path | implemented (a freeform: box plus path; open paths with fill none and arrows on the line) | refused-by-design (a connector is drawn by its preset) | | | | | 
-| `object.add` at (a group) | implemented (into a group (its front); the box is in slide space; the frame is not refitted (group-frame hazard)) | implemented | | implemented | | | 
-| `object.set` name | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | 
-| `object.set` box, rot, flip_h, flip_v | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | 
-| `object.set` geom, adj | implemented | implemented | refused-by-design (a group has no geometry) | implemented | non-goal | | 
-| `object.set` path | implemented (a preset becomes a custom geometry; geom with a preset switches back) | refused-by-design (a connector is drawn by its preset; an open path is a shape) | refused-by-design (a group has no geometry) | implemented (the picture is clipped to the path) | non-goal | | 
-| `object.set` custom (cxn, rect) | implemented (sites and the text rectangle; adjust values, guides and handles are formulas, writable back as shown) | refused-by-design (a connector is drawn by its preset) | refused-by-design (a group has no geometry) | implemented | non-goal | | 
-| `object.set` fill | implemented | refused-by-design (a connector's fill is never drawn: only none (fill none row)) | implemented | refused-by-design (a picture's fill is its image) | non-goal | | 
-| `object.set` fill none | implemented | implemented (a:noFill, as PowerPoint and pdraw write it on connectors) | implemented | refused-by-design (a picture's fill is its image) | non-goal | | 
-| `object.set` line | implemented | implemented | refused-by-design (a group has no outline) | implemented | non-goal | | 
-| `object.set` from_glue, to_glue | refused-by-design (only connectors are glued) | implemented | refused-by-design | refused-by-design | non-goal | | 
-| `object.set` from, to | refused-by-design (endpoints need a connector preset) | implemented | refused-by-design | refused-by-design | non-goal | | 
-| `object.set` html | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | 
-| `object.set` text (anchor, wrap, insets) | implemented (on a shape with a text body; object.add takes it with html) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | 
-| `object.set` text (autofit, vert, columns, flags) | implemented (on a shape with a text body; a new normAutofit holds only the scales given) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | 
-| `object.set` descr, title, hidden | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | 
-| `object.set` tx_box | implemented | refused-by-design (only shapes are text boxes) | refused-by-design | refused-by-design | refused-by-design (graphic frames and ink are read-only) | | 
-| `object.set` image, svg | refused-by-design (picture fills of shapes are shown by type and replaced only by none or solid) | refused-by-design | refused-by-design | implemented (a new or shared media part; the old one is removed only when nothing refers to it) | non-goal | | 
-| `object.set` crop, fit, fill_rect | refused-by-design (only pictures have a blip fill of their own) | refused-by-design | refused-by-design | implemented (fit becomes stretch; a tile is writable back unchanged only) | non-goal | | 
-| `object.set` locks | refused-by-design (a:picLocks belongs to pictures) | refused-by-design | refused-by-design | implemented | non-goal | | 
-| `object.move` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | 
-| `object.delete` | implemented | implemented | implemented | implemented (its media is removed when nothing else refers to it (a group's pictures too)) | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | 
-| `object.duplicate` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | 
-| `object.reorder` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | 
-| `group.create` | implemented (objects of one container; the frame encloses them with chOff/chExt equal to off/ext, so no child changes) | implemented | implemented | implemented | implemented (a read-only object moves into the group; its own XML is not written) | | 
-| `group.ungroup` | | | implemented (children baked into the container's space (Place, Unplace); refused when a child cannot be expressed, the group is hidden or has effects, or a child takes the group's fill) | | | | 
-| `group.fit` | | | implemented (the frame recomputed from the children, which do not move (within 2 EMU)) | | | | 
-| `text.set` | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | 
-| `text.replace` | implemented | refused-by-design | refused-by-design | refused-by-design | non-goal | | 
-| `xml.set` | not-yet | not-yet | not-yet | not-yet | not-yet | | 
-| `slide.add` | | | | | | implemented (run on the probe deck and the layouts fixture (testdeck.SlidesLayouts): a slide part with the layout's placeholders, empty, as PowerPoint writes a new slide, placed at the end or beside to and in its section; a deck with no slide list gets one where CT_Presentation places it) | 
-| `slide.delete` | | | | | | implemented (run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to) | 
-| `slide.reorder` | | | | | | implemented (run on the four-slide fixture: the slide list, and the target's section) | 
-| `slide.duplicate` | | | | | | implemented (run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments) | 
-| `slide.set_notes` | | | | | | implemented (run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master; refused without a notes master or a body placeholder) | 
+| operation | shape | connector | group | picture | other | slide | document | 
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `object.add` | implemented | implemented | refused-by-design (groups come from group.create) | implemented (from a PNG, JPEG or GIF file, or an SVG with its raster fallback; identical media bytes share one part) | non-goal (adding charts, SmartArt or OLE objects is a non-goal) | | | 
+| `object.add` path | implemented (a freeform: box plus path; open paths with fill none and arrows on the line) | refused-by-design (a connector is drawn by its preset) | | | | | | 
+| `object.add` at (a group) | implemented (into a group (its front); the box is in slide space; the frame is not refitted (group-frame hazard)) | implemented | | implemented | | | | 
+| `object.set` name | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.set` box, rot, flip_h, flip_v | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.set` geom, adj | implemented | implemented | refused-by-design (a group has no geometry) | implemented | non-goal | | | 
+| `object.set` path | implemented (a preset becomes a custom geometry; geom with a preset switches back) | refused-by-design (a connector is drawn by its preset; an open path is a shape) | refused-by-design (a group has no geometry) | implemented (the picture is clipped to the path) | non-goal | | | 
+| `object.set` custom (cxn, rect) | implemented (sites and the text rectangle; adjust values, guides and handles are formulas, writable back as shown) | refused-by-design (a connector is drawn by its preset) | refused-by-design (a group has no geometry) | implemented | non-goal | | | 
+| `object.set` fill | implemented | refused-by-design (a connector's fill is never drawn: only none (fill none row)) | implemented | refused-by-design (a picture's fill is its image) | non-goal | | | 
+| `object.set` fill none | implemented | implemented (a:noFill, as PowerPoint and pdraw write it on connectors) | implemented | refused-by-design (a picture's fill is its image) | non-goal | | | 
+| `object.set` line | implemented | implemented | refused-by-design (a group has no outline) | implemented | non-goal | | | 
+| `object.set` from_glue, to_glue | refused-by-design (only connectors are glued) | implemented | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` from, to | refused-by-design (endpoints need a connector preset) | implemented | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` html | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` text (anchor, wrap, insets) | implemented (on a shape with a text body; object.add takes it with html) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` text (autofit, vert, columns, flags) | implemented (on a shape with a text body; a new normAutofit holds only the scales given) | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
+| `object.set` descr, title, hidden | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.set` tx_box | implemented | refused-by-design (only shapes are text boxes) | refused-by-design | refused-by-design | refused-by-design (graphic frames and ink are read-only) | | | 
+| `object.set` image, svg | refused-by-design (picture fills of shapes are shown by type and replaced only by none or solid) | refused-by-design | refused-by-design | implemented (a new or shared media part; the old one is removed only when nothing refers to it) | non-goal | | | 
+| `object.set` crop, fit, fill_rect | refused-by-design (only pictures have a blip fill of their own) | refused-by-design | refused-by-design | implemented (fit becomes stretch; a tile is writable back unchanged only) | non-goal | | | 
+| `object.set` locks | refused-by-design (a:picLocks belongs to pictures) | refused-by-design | refused-by-design | implemented | non-goal | | | 
+| `object.move` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.delete` | implemented | implemented | implemented | implemented (its media is removed when nothing else refers to it (a group's pictures too)) | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.duplicate` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.reorder` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `group.create` | implemented (objects of one container; the frame encloses them with chOff/chExt equal to off/ext, so no child changes) | implemented | implemented | implemented | implemented (a read-only object moves into the group; its own XML is not written) | | | 
+| `group.ungroup` | | | implemented (children baked into the container's space (Place, Unplace); refused when a child cannot be expressed, the group is hidden or has effects, or a child takes the group's fill) | | | | | 
+| `group.fit` | | | implemented (the frame recomputed from the children, which do not move (within 2 EMU)) | | | | | 
+| `text.set` | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
+| `text.replace` | implemented | refused-by-design | refused-by-design | refused-by-design | non-goal | | | 
+| `xml.set` | not-yet | not-yet | not-yet | not-yet | not-yet | | | 
+| `slide.add` | | | | | | implemented (run on the probe deck and the layouts fixture (testdeck.SlidesLayouts): a slide part with the layout's placeholders, empty, as PowerPoint writes a new slide, placed at the end or beside to and in its section; a deck with no slide list gets one where CT_Presentation places it) | | 
+| `slide.delete` | | | | | | implemented (run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to) | | 
+| `slide.reorder` | | | | | | implemented (run on the four-slide fixture: the slide list, and the target's section) | | 
+| `slide.duplicate` | | | | | | implemented (run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments) | | 
+| `slide.set_notes` | | | | | | implemented (run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master; refused without a notes master or a body placeholder) | | 
+| `document.set_properties` | | | | | | | implemented (run on the probe deck, which has no core properties: docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change) | 
 
 ## Gaps: the 50 paths with overall status unknown or omitted most frequent in objects
 

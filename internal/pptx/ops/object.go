@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ooxml/coreprops"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/prop"
@@ -334,6 +335,12 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		op := &SlideAdd{Layout: s.Layout}
 		op.To, op.Position = c.beside(s.To, s.Pos, "the slide", "at the end of the deck")
 		return op
+	case *DocumentSetPropertiesSpec:
+		v := s.values()
+		if msg, field, bad := coreprops.Check(v); bad {
+			c.fail(field, "%s", msg)
+		}
+		return &DocumentSetProperties{Values: v}
 	}
 	c.check(fmt.Errorf("op: %s: %w", spec.opName(), ErrNotImplemented))
 	return nil

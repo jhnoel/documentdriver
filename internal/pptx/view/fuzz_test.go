@@ -60,7 +60,8 @@ func FuzzRead(f *testing.F) {
 		}
 		if list, err := d.List(); err == nil {
 			lays, om := d.Layouts()
-			if _, err := SlideList(list, lays, om, ""); err != nil {
+			props, pom := d.Properties()
+			if _, err := SlideList(list, lays, props, append(om, pom...), ""); err != nil {
 				t.Fatalf("SlideList: %v", err)
 			}
 		}
@@ -129,7 +130,8 @@ func FuzzReadEdits(f *testing.F) {
 		}
 		if list, err := d.List(); err == nil {
 			lays, om := d.Layouts()
-			if _, err := SlideList(list, lays, om, ""); err != nil {
+			props, pom := d.Properties()
+			if _, err := SlideList(list, lays, props, append(om, pom...), ""); err != nil {
 				t.Fatalf("SlideList: %v", err)
 			}
 		}

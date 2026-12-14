@@ -11,9 +11,10 @@ const (
 	OpNonGoal       OpStatus = "non-goal"          // the design excludes it
 )
 
-// Kinds are the matrix's columns: the design's object kinds, and slide
-// for the slide operations.
-var Kinds = []string{"shape", "connector", "group", "picture", "other", "slide"}
+// Kinds are the matrix's columns: the design's object kinds, slide
+// for the slide operations, and document for the operations on the
+// package (document.set_properties).
+var Kinds = []string{"shape", "connector", "group", "picture", "other", "slide", "document"}
 
 // OpRow is one row of the operation matrix: an operation of the design's
 // table, or one field of object.set, with its status per kind ("" where
@@ -92,4 +93,5 @@ var Operations = []OpRow{
 	{Op: "slide.reorder", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the four-slide fixture: the slide list, and the target's section"}},
 	{Op: "slide.duplicate", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments"}},
 	{Op: "slide.set_notes", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the notes fixture (testdeck.Notes): the body placeholder of the slide's notes slide written through text.set's writer, or a notes slide made from the notes master; refused without a notes master or a body placeholder"}},
+	{Op: "document.set_properties", Cells: map[string]OpStatus{"document": Implemented}, Notes: map[string]string{"document": "run on the probe deck, which has no core properties: docProps/core.xml added with its Override and package relationship (coreprops.Set); on a deck with the part, only the properties given change"}},
 }

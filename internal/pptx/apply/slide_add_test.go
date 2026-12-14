@@ -205,7 +205,7 @@ func TestSlideAddRead(t *testing.T) {
 		t.Errorf("objects:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	lays, om := d.Layouts()
-	out, err := view.SlideList(nil, lays, om, "")
+	out, err := view.SlideList(nil, lays, nil, om, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestLayoutsNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	lays, om := d.Layouts()
-	out, err := view.SlideList(nil, lays, om, "")
+	out, err := view.SlideList(nil, lays, nil, om, "")
 	if err != nil {
 		t.Fatal(err)
 	}

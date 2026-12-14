@@ -724,10 +724,11 @@ func pathUnits(p string, o Options) string {
 
 // SlideList renders the deck summary as JSON: the deck's base hash
 // (when given), the slides in presentation order, the slide layouts
-// (model.Deck.Layouts) and, as notes, each slide whose notes slide's
-// text cannot be shown and the masters and layouts that could not be
-// read.
-func SlideList(list []model.SlideInfo, layouts []model.LayoutInfo, omitted []model.Omission, base string) ([]byte, error) {
+// (model.Deck.Layouts), the core properties (model.Deck.Properties: an
+// object of the keys present, in sorted order, {} when none) and, as
+// notes, each slide whose notes slide's text cannot be shown and what
+// else could not be read (omitted: masters, layouts, core properties).
+func SlideList(list []model.SlideInfo, layouts []model.LayoutInfo, props map[string]string, omitted []model.Omission, base string) ([]byte, error) {
 	root := &obj{}
 	if base != "" {
 		root.set("base", base)
@@ -746,6 +747,11 @@ func SlideList(list []model.SlideInfo, layouts []model.LayoutInfo, omitted []mod
 		lays = append(lays, layoutEntry(l))
 	}
 	root.set("layouts", lays)
+	pj := &obj{}
+	for _, k := range slices.Sorted(maps.Keys(props)) {
+		pj.set(k, props[k])
+	}
+	root.set("properties", pj)
 	notes := left
 	for _, x := range omitted {
 		notes = append(notes, (&obj{}).set("at", x.Prop).set("reason", x.Reason))

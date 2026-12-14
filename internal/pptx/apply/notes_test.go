@@ -38,7 +38,7 @@ func summary(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	lays, om := d.Layouts()
-	b, err := view.SlideList(list, lays, om, "")
+	b, err := view.SlideList(list, lays, nil, om, "")
 	if err != nil {
 		t.Fatal(err)
 	}

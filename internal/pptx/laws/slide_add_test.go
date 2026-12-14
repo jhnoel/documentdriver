@@ -73,7 +73,7 @@ func deckLayouts(path string) ([]model.LayoutInfo, string, error) {
 		return nil, "", err
 	}
 	lays, om := d.Layouts()
-	j, err := view.SlideList(nil, lays, om, "")
+	j, err := view.SlideList(nil, lays, nil, om, "")
 	return lays, string(j), err
 }
 

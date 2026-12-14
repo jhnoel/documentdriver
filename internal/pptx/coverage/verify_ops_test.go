@@ -120,6 +120,8 @@ func cellOps(row OpRow, kind string) []map[string]any {
 		return one(map[string]any{"at": "slide1"})
 	case "slide.set_notes/":
 		return one(map[string]any{"at": "slide1", "html": "<p>New notes</p>"})
+	case "document.set_properties/":
+		return one(map[string]any{"title": "Probe"})
 	}
 	return nil
 }

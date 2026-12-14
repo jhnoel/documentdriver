@@ -136,7 +136,8 @@ func TestScaling(t *testing.T) {
 				return err
 			}
 			lays, om := d.Layouts()
-			_, err = view.SlideList(list, lays, om, "")
+			props, pom := d.Properties()
+			_, err = view.SlideList(list, lays, props, append(om, pom...), "")
 			return err
 		}, nil
 	})
@@ -144,6 +145,20 @@ func TestScaling(t *testing.T) {
 		path := notedSlides(t, n)
 		// slide1 has no notes slide (one is made); the last slide has one.
 		plan := fmt.Appendf(nil, `{"ops": [{"op": "slide.set_notes", "at": "slide1", "html": "<p>New</p>"}, {"op": "slide.set_notes", "at": "slide%d", "html": "<p>Changed</p>"}]}`, n)
+		out := filepath.Join(t.TempDir(), "out.pptx")
+		return func() error {
+			_, err := Run(path, plan, Options{Out: out})
+			return err
+		}, nil
+	})
+	// document.set_properties adds the core properties part to a deck of
+	// n slides: only the package changes, whatever the deck holds.
+	laws.Scales(t, "pptx apply document.set_properties", func(n int) (func() error, error) {
+		path, err := manySlides(t, n)
+		if err != nil {
+			return nil, err
+		}
+		plan := []byte(`{"ops": [{"op": "document.set_properties", "title": "Scaled", "creator": "Law"}]}`)
 		out := filepath.Join(t.TempDir(), "out.pptx")
 		return func() error {
 			_, err := Run(path, plan, Options{Out: out})
