@@ -1446,6 +1446,10 @@ An address is a string that names one thing in one document.
   `read` reports how many are not yet stored (`id_repairs_needed`).
   Duplicate ids already in the file are never rewritten: the first
   paragraph is `0A1B2C3D`, the second `0A1B2C3D~2`, as for pptx objects.
+  A stored id outside the range ECMA-376 allows (`00000000`, or
+  `80000000` and above) is not rewritten either: it is still the
+  paragraph's address, and a plan takes it. Ids the tool assigns are
+  always in range.
   A paragraph of a header, footer or note is addressed by its stored
   `w14:paraId` only (the read markup shows it as the paragraph's `id`;
   one without a stored id has none), counted with `~n` across those

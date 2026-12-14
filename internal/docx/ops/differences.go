@@ -21,6 +21,7 @@ var DifferenceClasses = []DifferenceClass{
 	{"null-refused", "serde reads null as an absent optional field. The contract's decoder (internal/cli, shared with pptx) refuses null everywhere: a plan leaves a field out instead, so a null that was meant as a value is never silently dropped."},
 	{"duplicate-keys", "serde_json keeps the last of duplicate object keys, so {\"select\":\"x\",\"select\":\"z\"} means z. The contract's parser refuses duplicate keys (invalid_json): which one was meant cannot be known."},
 	{"nesting-limit", "serde_json stops at 127 levels of nesting (its recursion limit is 128 including the outermost value's frame); the shared parser takes 128 levels and then refuses the value as a plan (invalid_plan). Either way the text is refused."},
+	{"stored-para-ids", "docxdriver refuses a paragraph address outside 00000001 to 7FFFFFFF (ECMA-376's range for w14:paraId) and rewrites such a stored id to a fresh provisional one on every read and save. A stored id of eight hex digits is the paragraph's address in the contract whatever its value (§6; tools/oracle/baseline/README.md item 14), and read shows it, so a plan takes it (§7: read never writes markup apply refuses); the tool never mints such an id. A plan naming one that no paragraph holds is refused at apply (not_found)."},
 	{"revision-selection", "docxdriver's convert_revisions_to_formatting has a required `target` (all, one id or one author); the contract says the same with three optional fields (`all`, `at`, `author`), so a plan that says neither `at` nor `all` breaks a rule (invalid_operation) where docxdriver's is missing a field (invalid_plan)."},
 }
 
@@ -64,5 +65,8 @@ var Differences = []Difference{
 	{Class: "null-refused", Case: "serde/144", Rust: "ok", Go: "invalid_plan"},
 	{Class: "null-refused", Case: "valid/39", Rust: "ok", Go: "invalid_plan"},
 	{Class: "null-refused", Case: "valid/39/direct", Rust: "ok", Go: "invalid_plan"},
+	{Class: "stored-para-ids", Case: "serde/74", Rust: "invalid_plan", Go: "ok"},
+	{Class: "stored-para-ids", Case: "serde/75", Rust: "invalid_plan", Go: "ok"},
+	{Class: "stored-para-ids", Case: "src/packages/docxdriver/README.md:190#3", Rust: "invalid_plan", Go: "ok"},
 	{Class: "nesting-limit", Case: "serde/depth128", Rust: "invalid_json", Go: "invalid_plan"},
 }

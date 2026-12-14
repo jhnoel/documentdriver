@@ -44,15 +44,7 @@ func isParaIDForm(s string) bool {
 	if hasDup && !validDuplicate(dup) {
 		return false
 	}
-	if len(id) != 8 {
-		return false
-	}
-	for _, c := range id {
-		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F') {
-			return false
-		}
-	}
-	return true
+	return model.IsStoredParaID(id)
 }
 
 // Number returns the section's 1-based number, or final for

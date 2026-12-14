@@ -4,7 +4,6 @@ import (
 	"math"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -58,27 +57,14 @@ func (p SignedPoints) Float() float64 { return float64(p) / 20 }
 func (p SignedPoints) encodeJSON() *value { return &value{kind: kF64, f: p.Float()} }
 
 // ParagraphAddress is a paragraph id (eight uppercase hexadecimal digits,
-// 1 to 7FFFFFFF, with "~N" for the Nth paragraph sharing a duplicated
-// stored id, as read shows it) or an alias ("$name") an earlier operation
-// defined.
+// any value: a stored w14:paraId outside ECMA-376's 00000001 to 7FFFFFFF
+// is still the paragraph's address, as read shows it; with "~N" for the
+// Nth paragraph sharing a duplicated stored id) or an alias ("$name") an
+// earlier operation defined.
 type ParagraphAddress string
 
 // IsAlias reports whether the address is an alias.
 func (a ParagraphAddress) IsAlias() bool { return strings.HasPrefix(string(a), "$") }
-
-// validParaID reports whether s is a nonzero 8-hex-digit id below 2^31.
-func validParaID(s string) bool {
-	if len(s) != 8 {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if !isHexDigit(s[i]) {
-			return false
-		}
-	}
-	n, err := strconv.ParseUint(s, 16, 32)
-	return err == nil && n > 0 && n < 0x8000_0000
-}
 
 // InsertAnchor is where insert_paragraph inserts: a paragraph address or
 // "table:N" (N >= 1, written back without sign or leading zeros).

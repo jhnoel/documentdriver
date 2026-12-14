@@ -100,7 +100,7 @@ func parseParagraphAddress(s string) (a ParagraphAddress, msg string) {
 		return "", "alias must match [A-Za-z_][A-Za-z0-9_]*"
 	}
 	id, dup, hasDup := strings.Cut(s, "~")
-	if s == strings.ToUpper(s) && validParaID(id) && (!hasDup || validDuplicate(dup)) {
+	if s == strings.ToUpper(s) && model.IsStoredParaID(id) && (!hasDup || validDuplicate(dup)) {
 		return ParagraphAddress(s), ""
 	}
 	return "", "paragraph id must be eight uppercase hexadecimal digits, with ~N (N from 2) for the Nth paragraph sharing it"
