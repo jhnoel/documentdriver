@@ -7,13 +7,18 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/apply"
+	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
+	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
@@ -297,7 +302,15 @@ func TestObjectDuplicatePicture(t *testing.T) {
 // through edit, returning the new drawing's path.
 func patchedPage(t *testing.T, name string, edit func(string) string) string {
 	t.Helper()
-	raw, err := laws.Parts(vsdxtest.Fixture(t, name))
+	return patchedDrawing(t, vsdxtest.Fixture(t, name), name, edit)
+}
+
+// patchedDrawing builds a copy of the drawing at src with its
+// page1.xml passed through edit, written as name-patched.vsdx in a
+// temporary directory, and returns its path.
+func patchedDrawing(t testing.TB, src, name string, edit func(string) string) string {
+	t.Helper()
+	raw, err := laws.Parts(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,4 +436,65 @@ func TestObjectDuplicateThenAdd(t *testing.T) {
 	if got := objectOrder(t, out); !slices.Equal(got, want) {
 		t.Errorf("paint order = %v, want %v", got, want)
 	}
+}
+
+// TestScalingObjectDuplicate checks the scaling rows of
+// object.duplicate (laws.Scales: bytes and allocations at most 5.5
+// times on 4 times the units; laws.TimeScales logs time): copying
+// one shape of a page of n shapes (vsdxtest.Generated), and copying
+// a group of n children (Generated's shapes and connectors wrapped in
+// one group, so every copied ID, formula and inner Connect row is
+// renumbered).
+func TestScalingObjectDuplicate(t *testing.T) {
+	run := func(src, at string) func() error {
+		return func() error {
+			w, err := edit.Begin(src)
+			if err != nil {
+				return err
+			}
+			defer w.Tx().Rollback()
+			_, changed, _, _, err := (&ops.ObjectDuplicateSpec{At: at, DX: 18}).Run(w, map[string]string{}, "pt", ids.Fixed(1, time.Time{}))
+			if err != nil {
+				return err
+			}
+			if len(changed) == 0 {
+				return errors.New("object.duplicate changed nothing")
+			}
+			return w.Verify()
+		}
+	}
+	shape := func(n int) (func() error, error) {
+		return run(vsdxtest.Generated(t, n), "page0/s1"), nil
+	}
+	laws.Scales(t, "vsdx object.duplicate shape", shape)
+	laws.TimeScales(t, "vsdx object.duplicate shape", shape)
+	group := func(n int) (func() error, error) {
+		src := groupedGenerated(t, n)
+		return run(src, "page0/s"+strconv.Itoa(2*n+1)), nil
+	}
+	laws.Scales(t, "vsdx object.duplicate group", group)
+	laws.TimeScales(t, "vsdx object.duplicate group", group)
+}
+
+// groupedGenerated builds vsdxtest.Generated(n) with every shape of
+// its page moved into one group, ID 2n+1 (above every ID the page
+// has), whose box covers the grid, and returns its path. The Connect
+// rows stay as they are: both ends of each are inside the group.
+func groupedGenerated(t testing.TB, n int) string {
+	t.Helper()
+	gid := strconv.Itoa(2*n + 1)
+	return patchedDrawing(t, vsdxtest.Generated(t, n), "grouped-"+strconv.Itoa(n), func(p string) string {
+		head := "<Shapes>"
+		i := strings.Index(p, head)
+		j := strings.LastIndex(p, "</Shapes>")
+		if i < 0 || j < i {
+			t.Fatalf("generated page has no Shapes")
+		}
+		group := "<Shape ID='" + gid + "' Type='Group' LineStyle='3' FillStyle='3' TextStyle='3'>" +
+			"<Cell N='PinX' V='38'/><Cell N='PinY' V='0'/><Cell N='Width' V='76'/><Cell N='Height' V='" + strconv.Itoa(n/50+2) + "'/>" +
+			"<Cell N='LocPinX' V='38' F='Width*0.5'/><Cell N='LocPinY' V='0'/>" +
+			"<Cell N='Angle' V='0'/><Cell N='FlipX' V='0'/><Cell N='FlipY' V='0'/><Cell N='ResizeMode' V='0'/>" +
+			"<Shapes>"
+		return p[:i+len(head)] + group + p[i+len(head):j] + "</Shapes></Shape>" + p[j:]
+	})
 }
