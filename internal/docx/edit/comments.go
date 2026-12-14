@@ -242,7 +242,7 @@ func (w *Workspace) PackageParaIDs() func() (string, error) {
 			}
 			if !occupied[cand] {
 				occupied[cand] = true
-				return model.FormatParaID(uint32(cand)), nil
+				return model.FormatParaID(uint32(cand)), nil //nolint:gosec // G115: cand is below 0x80000000, checked above
 			}
 			cand++
 		}
