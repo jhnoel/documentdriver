@@ -92,6 +92,12 @@ var replaceParagraphRules = []Rule{
 }
 
 var insertTextRules = []Rule{
+	rule("text.insert takes with (plain text) or html (text and <footnote>)", "with",
+		func(i *InsertText) bool { return i.With == nil && i.HTML == nil },
+		`{"op":"text.insert","at":"0000000A","position":"after"}`),
+	rule("with and html exclude each other; choose one", "html",
+		func(i *InsertText) bool { return i.With != nil && i.HTML != nil },
+		`{"op":"text.insert","at":"0000000A","position":"after","with":"y","html":"y"}`),
 	rule("select must be non-empty; omit it to insert at the start or end of the paragraph", "select",
 		func(i *InsertText) bool { return i.Select != nil && *i.Select == "" },
 		`{"op":"text.insert","at":"0000000A","select":"","position":"after","with":"y"}`),

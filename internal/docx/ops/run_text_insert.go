@@ -11,7 +11,8 @@ type InsertText struct {
 	Select     *string          "json:\"select\" default:\"null\" doc:\"Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.\""
 	Occurrence *uint32          `json:"occurrence" default:"null"`
 	Position   InsertPosition   `json:"position"`
-	With       string           `json:"with" doc:"Plain text: a tab is \\t, a line break \\n; no U+FFFC."`
+	With       *string          `json:"with" default:"null" doc:"Plain text: a tab is \\t, a line break \\n; no U+FFFC. One of with and html."`
+	HTML       *string          "json:\"html\" default:\"null\" doc:\"Instead of with: inline HTML of text and <footnote> elements (a <br> is a line break). Each <footnote>, whose content is the note's inline content, is a new footnote with its reference there. Text takes the run properties with's would.\""
 }
 
 // opTextInsert is text.insert's entry in the operation table.
@@ -28,14 +29,24 @@ var opTextInsert = OpDef{
 // it), recorded as a tracked insertion; inside or beside the author's own
 // pending insertion it joins that insertion. It is text.replace of an
 // empty range: the text around the point is never rewritten, so the
-// direct-mode guard of a replacement does not apply.
+// direct-mode guard of a replacement does not apply. With html, the text
+// and the references of new footnotes (insertPieces) go in at the point
+// as one insertion, the notes into the footnotes part.
 func (o *InsertText) Run(env *Env) error {
 	t, err := env.textTargetOf(o.At)
 	if err != nil {
 		return err
 	}
-	if err := checkWith("with", o.With); err != nil {
-		return err
+	if o.With != nil {
+		if err := checkWith("with", *o.With); err != nil {
+			return err
+		}
+	}
+	var pieces []htmlPiece
+	if o.HTML != nil {
+		if pieces, err = insertPieces(*o.HTML); err != nil {
+			return err
+		}
 	}
 	point := 0
 	if o.Select != nil {
@@ -50,6 +61,9 @@ func (o *InsertText) Run(env *Env) error {
 	} else if o.Position == "after" {
 		point = len([]rune(span.Read(t.p).Text(model.Current)))
 	}
-	err = env.editText(t, []textEdit{{point, point, o.With, "select", "with"}})
+	if o.HTML != nil {
+		return env.insertPieces(t, point, pieces)
+	}
+	err = env.editText(t, []textEdit{{point, point, *o.With, "select", "with"}})
 	return err
 }

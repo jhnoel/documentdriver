@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jhnoel/documentdriver/internal/docx/build"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/span"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
@@ -502,6 +503,22 @@ func (env *Env) splitRevision(t *textTarget, w, n *tree.Node, after bool) error 
 // records it (Reviser.InsertPlaced; join lets it extend the author's own
 // insertion beside it).
 func (env *Env) insertText(t *textTarget, off int, text string, like *tree.Node, join bool) error {
+	return env.insertRuns(t, off, []runPiece{{text: text}}, like, join)
+}
+
+// runPiece is one new run of an insertion: text, or (note set) the
+// reference of a new footnote.
+type runPiece struct {
+	text string
+	note *build.Note
+}
+
+// insertRuns inserts pieces at all-view point off of t's paragraph, one
+// new run each, in order: a text run wears a copy of like, a footnote
+// reference run its note's run properties. They are recorded as one
+// insertion (Reviser.InsertPlaced; join lets it extend the author's own
+// insertion beside it).
+func (env *Env) insertRuns(t *textTarget, off int, pieces []runPiece, like *tree.Node, join bool) error {
 	if _, err := span.Isolate(t.h, span.Span{Para: t.p, Start: off, End: off}, t.ids); err != nil {
 		return reject("operation_failed", "", "blocked in paragraph %s: the insertion point cannot be isolated: %s", t.id, err.Error())
 	}
@@ -509,34 +526,43 @@ func (env *Env) insertText(t *textTarget, off int, text string, like *tree.Node,
 	if err != nil {
 		return err
 	}
-	var frag bytes.Buffer
-	var kept []*tree.Node
-	frag.WriteString("<w:r>")
-	if like != nil {
-		frag.WriteString("<" + like.Name() + ">")
-		for _, c := range like.Elements() {
-			if model.IsW(c, "rPrChange") {
-				continue
+	runs := make([]*tree.Node, 0, len(pieces))
+	for _, pc := range pieces {
+		var frag bytes.Buffer
+		var kept []*tree.Node
+		frag.WriteString("<w:r>")
+		switch {
+		case pc.note != nil:
+			frag.WriteString(pc.note.RunProperties + `<w:footnoteReference w:id="` + pc.note.ID + `"/>`)
+		default:
+			if like != nil {
+				frag.WriteString("<" + like.Name() + ">")
+				for _, c := range like.Elements() {
+					if model.IsW(c, "rPrChange") {
+						continue
+					}
+					frag.Write(c.Bytes())
+					kept = append(kept, c)
+				}
+				frag.WriteString("</" + like.Name() + ">")
 			}
-			frag.Write(c.Bytes())
-			kept = append(kept, c)
+			writeRunText(&frag, pc.text)
 		}
-		frag.WriteString("</" + like.Name() + ">")
+		frag.WriteString("</w:r>")
+		nodes, err := t.h.Workspace().Parse(parent, frag.Bytes(), map[string]string{"w": model.NSW})
+		if err != nil || len(nodes) != 1 {
+			return errors.Join(errors.New("text: the new run does not parse"), err)
+		}
+		run := nodes[0]
+		if like != nil && pc.note == nil {
+			t.h.Workspace().RecordCopies(model.ChildW(run, "rPr"), kept)
+		}
+		if err := t.h.PlaceAt(parent, run, before); err != nil {
+			return err
+		}
+		runs = append(runs, run)
 	}
-	writeRunText(&frag, text)
-	frag.WriteString("</w:r>")
-	nodes, err := t.h.Workspace().Parse(parent, frag.Bytes(), map[string]string{"w": model.NSW})
-	if err != nil || len(nodes) != 1 {
-		return errors.Join(errors.New("text: the new run does not parse"), err)
-	}
-	run := nodes[0]
-	if like != nil {
-		t.h.Workspace().RecordCopies(model.ChildW(run, "rPr"), kept)
-	}
-	if err := t.h.PlaceAt(parent, run, before); err != nil {
-		return err
-	}
-	_, err = env.Rev.InsertPlaced(t.h, []*tree.Node{run}, join)
+	_, err = env.Rev.InsertPlaced(t.h, runs, join)
 	return err
 }
 

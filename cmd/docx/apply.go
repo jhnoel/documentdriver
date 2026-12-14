@@ -127,6 +127,14 @@ Elements a plan may write:
                              table.format, row.format, cell.format)
   <equation display="inline|block">LaTeX</equation>
   <image src="data:<mime>;base64,..."/>
+  <footnote>inline content</footnote>
+                             a new footnote: its reference where it stands,
+                             its content (inline, no image, no footnote)
+                             the note's text; in a body paragraph only
+                             (create, paragraph.insert, paragraph.replace,
+                             text.insert), not in a header, footer, text
+                             box, table.insert cell or note. Endnotes
+                             (<endnote>) are refused
   <header> <footer> <section/> <page-number/> <page-count/>
                              only where an operation takes a whole document
 
@@ -136,7 +144,14 @@ the paragraph's (id and the other data- attributes ignored), or bare
 inline content, the content alone. Two paragraphs in one value are
 refused: one paragraph per html value; use the list form for several.
 In create, a top-level <equation display="block"> is a paragraph of its
-own; an inline equation goes inside a <p>.
+own; an inline equation goes inside a <p>. text.insert's html is text,
+<br> and <footnote> only.
+
+Notes: read shows an existing note's reference as a placeholder, <sup
+data-note data-note-id data-ref>, and its content in <aside data-notes>
+(each paragraph with its id). Send the <sup> back to keep the note; a
+<footnote> is only for a new note. Edit a note's text with the text ops
+at its paragraph's id.
 
 Placeholders: content the HTML cannot edit (a drawing, a chart, an
 object, a symbol, a note reference, a field, a content control, a ruby,

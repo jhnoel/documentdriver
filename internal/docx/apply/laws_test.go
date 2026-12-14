@@ -120,7 +120,7 @@ func acceptAuthored(src, dst string) error {
 	}
 	for _, name := range ws.Package().Names() {
 		doc, err := ws.Tree(name)
-		if err != nil || doc.Root() == nil || !docxedit.Units().HasUnits(doc) {
+		if err != nil || doc.Root() == nil || !authoredStory(doc) {
 			continue
 		}
 		x := &model.XML{Doc: doc}

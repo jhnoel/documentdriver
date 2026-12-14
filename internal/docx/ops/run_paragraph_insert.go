@@ -38,7 +38,8 @@ var opParagraphInsert = OpDef{
 // the allocator (slot n for item n), an explicit style alone, or else
 // the properties Word's Enter gives a paragraph typed beside a paragraph
 // anchor (inherit_paragraph_properties), and its inline content through
-// the build lowering. The content goes in as the author's w:ins and the
+// the build lowering, a <footnote> as a new note (footnoteWriter). The
+// content goes in as the author's w:ins and the
 // new paragraph mark as an inserted mark; direct mode accepts exactly
 // those. Items inserted after one anchor, by this operation or earlier
 // ones, keep the plan's order.
@@ -60,7 +61,7 @@ func (o *InsertParagraph) Run(env *Env) error {
 		}
 		c, err := parseParagraphHTML(s)
 		if err != nil {
-			return reject("invalid_operation", fields[i], "%s", err.Error())
+			return parseRejection(err, fields[i])
 		}
 		// A new paragraph replaces nothing, so an equation's data-ref (the
 		// address read gave the equation it was copied from) names
@@ -131,7 +132,7 @@ func (o *InsertParagraph) Run(env *Env) error {
 	if err := env.WS.Core().EnsureRootNamespace(part, docxedit.W14.Prefix, docxedit.W14.URIs[0], true); err != nil {
 		return err
 	}
-	opt := build.Options{Link: env.hyperlink}
+	opt := build.Options{Link: env.hyperlink, Footnote: env.footnoteWriter(part, anchor, address)}
 	var ids []string
 	for i, p := range ps {
 		got, err := env.WS.ParaIDs(part, env.Index, uint64(i), 1)
@@ -238,10 +239,15 @@ func effectiveBlocks(container *tree.Node) []*tree.Node {
 }
 
 // buildRejection maps a refusal of the build lowering to the operation's
-// refusal at field; other errors are the engine's.
+// refusal at field (a refused footnote or endnote at field<footnote>,
+// field<endnote>, the path create gives it); other errors are the
+// engine's.
 func buildRejection(err error, field string) error {
 	var ref *build.RefError
+	var el *build.ElementError
 	switch {
+	case errors.As(err, &el) && (el.Element == "footnote" || el.Element == "endnote"):
+		return reject("invalid_operation", field+"<"+el.Element+">", "%s", err.Error())
 	case errors.As(err, &ref):
 		return reject("not_found", field, "%s", err.Error())
 	case errors.Is(err, build.ErrContent):
