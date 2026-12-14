@@ -38,6 +38,11 @@ type Rels struct {
 	// relationship Add added is still the root's last element (the
 	// highest id is then still that one's).
 	next nextID
+	// byID indexes the Relationship elements by id, the first of each id
+	// in document order, for Get. It is built on demand and only trusted
+	// after a check (see lookup), so tree edits that bypass Add and
+	// Remove cannot make it answer wrongly.
+	byID map[string]*tree.Node
 }
 
 // nextID is a cached NextID and the element it holds for.
@@ -128,12 +133,32 @@ func (r *Rels) All() []Relationship {
 
 // Get returns the relationship with the given id.
 func (r *Rels) Get(id string) (Relationship, bool) {
-	for _, e := range r.elements() {
-		if v, _ := e.Attr("Id"); v == id {
-			return relOf(e), true
-		}
+	if e := r.lookup(id); e != nil {
+		return relOf(e), true
 	}
 	return Relationship{}, false
+}
+
+// lookup returns the first Relationship element with the given id, or
+// nil. It answers from the id index when the indexed element is still a
+// child of the root with that id, and otherwise rebuilds the index, so
+// n lookups on an unchanged part cost one scan instead of n.
+func (r *Rels) lookup(id string) *tree.Node {
+	if r.doc == nil {
+		return nil
+	}
+	if e := r.byID[id]; e != nil && e.Parent() == r.doc.Root() {
+		if v, _ := e.Attr("Id"); v == id {
+			return e
+		}
+	}
+	r.byID = map[string]*tree.Node{}
+	for _, e := range r.elements() {
+		if v, _ := e.Attr("Id"); r.byID[v] == nil {
+			r.byID[v] = e
+		}
+	}
+	return r.byID[id]
 }
 
 // ByType returns the relationships of the given type.
@@ -221,10 +246,8 @@ func (r *Rels) Add(relType, target string, external bool) (string, error) {
 // Remove deletes the relationship with the given id. It reports whether it
 // existed.
 func (r *Rels) Remove(id string) bool {
-	for _, e := range r.elements() {
-		if v, _ := e.Attr("Id"); v == id {
-			return e.Remove() == nil
-		}
+	if e := r.lookup(id); e != nil {
+		return e.Remove() == nil
 	}
 	return false
 }
