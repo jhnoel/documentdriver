@@ -284,6 +284,14 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		return &folded{report: emptyReport(), diag: diag("source_invalid", openErr.Error())}, nil
 	}
 	rep := &Report{StoppedAt: -1}
+	if len(p.Styles) > 0 {
+		if err := tx.Run("styles", func() error { return p.DefineStyles(ws) }); err != nil {
+			if r, ok := errors.AsType[*ops.Rejection](err); ok {
+				return &folded{report: rep, diag: &Diagnostic{Code: r.Code, Path: r.Field, Message: r.Msg}}, nil
+			}
+			return nil, fmt.Errorf("define paragraph styles: %w", err)
+		}
+	}
 	seed := sha256.Sum256([]byte(p.CanonicalJSON()))
 	mode := revise.Track
 	if p.ChangeMode == "direct" {

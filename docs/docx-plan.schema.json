@@ -260,6 +260,12 @@
             "$ref": "#/$defs/editOp"
           },
           "type": "array"
+        },
+        "styles": {
+          "items": {
+            "$ref": "#/$defs/StyleDefinition"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -332,6 +338,24 @@
     "SourceHash": {
       "pattern": "^sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "StyleDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "css": {
+          "description": "Paragraph and run CSS declarations.",
+          "type": "string"
+        },
+        "id": {
+          "description": "A new paragraph style id, also used as its name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "css",
+        "id"
+      ],
+      "type": "object"
     },
     "TableBorder": {
       "additionalProperties": false,

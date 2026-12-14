@@ -40,6 +40,11 @@ change_mode is track (record revisions) or direct. author is required when
 the plan tracks changes or adds a comment. base is optional: the hash docx
 read shows; the plan is refused if the document has changed.
 
+A direct plan can add persistent paragraph styles before its operations:
+"styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
+Use a new name. Reuse it with paragraph.format style or <p data-style="Callout">.
+Existing direct formatting takes precedence.
+
 ` + "`docx help ops`" + ` lists the operations; ` + "`docx help <op>`" + ` gives one;
 ` + "`docx help schema`" + ` prints the plan's JSON Schema.`,
 }

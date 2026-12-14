@@ -413,7 +413,7 @@ func TestCommentPartsByRelationship(t *testing.T) {
 }
 
 // TestUnitsAsRead: Units gives the tables, sections and comments of a
-// read of the document kind, as encoded.
+// read of the document kind after expanding its cell property references.
 func TestUnitsAsRead(t *testing.T) {
 	corpustest.Each(t, fixtureFiles(t), func(t *testing.T, f corpustest.File) {
 		path := f.Path
@@ -430,6 +430,19 @@ func TestUnitsAsRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		full, units := res.Object(), Units(d)
+		pool, _ := full["cell_properties"].([]any)
+		for _, t := range full["tables"].([]any) {
+			rows, _ := t.(Object)["rows"].([]any)
+			for _, r := range rows {
+				cells, _ := r.(Object)["cells"].([]any)
+				for _, c := range cells {
+					cell := c.(Object)
+					if index, ok := cell["properties"].(int64); ok {
+						cell["properties"] = pool[index]
+					}
+				}
+			}
+		}
 		for _, k := range []string{"tables", "sections", "comments"} {
 			x, err1 := Encode(full[k], false)
 			y, err2 := Encode(units[k], false)

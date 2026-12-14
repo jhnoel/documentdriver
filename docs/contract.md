@@ -442,6 +442,20 @@ bottom inset. Any other key, an empty object or another JSON kind is
 
 **docx**:
 
+A direct plan may define new Word paragraph styles before its operations.
+For example, `"styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]`
+adds a persistent style named Callout. Reuse it with
+`{"op":"paragraph.format","at":"0A1B2C3D","style":"Callout"}` or
+`<p data-style="Callout">…</p>` in this plan or later plans. Existing
+direct formatting takes precedence. The id follows the alias grammar,
+up to 253 characters. Names and ids must be new (case insensitive).
+Existing style references also reserve their ids. A styles part outside
+the standard location beside the main document, an orphaned styles part,
+or ambiguous styles relationships give `unreadable_target`.
+CSS takes paragraph and run declarations as on a paragraph,
+excluding white-space. Definitions are atomic with the operations.
+Word does not track style creation, so track plans may only use existing styles.
+
 | Noun | Operations |
 | --- | --- |
 | `text` | `text.replace`, `text.revise`, `text.insert`, `text.format` |
@@ -1648,7 +1662,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed, a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
 | `deleted` | addresses that no longer exist. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |
@@ -1994,7 +2008,8 @@ Text inside a paragraph is addressed by content, never by offsets.
   deletions out). An equation counts as one U+FFFC character and a line
   break as `\n`; a tab is `\t`. Matching is exact, case-sensitive, on
   Unicode scalar values, with no normalisation. `read` shows this text
-  for each paragraph (`selectable_text`).
+  for ambiguous paragraphs in `selections.paragraphs` as `[at, selectable_text]`.
+  `find` returns `selectable_text` on each match.
 - **A span** is `at` + `select`, plus `occurrence` (1-based) or `all`
   where the op allows it. One match needs neither. Several matches with
   neither is `ambiguous`; no match is `not_found`.
@@ -2253,6 +2268,12 @@ form in `read` output and in plans (`help values`).
   document|comments|revisions|bookmarks|styles|assets`; `--view
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
   gives `{"base","matches":[…]}`.
+  Document reads (projection version 5) preserve HTML and represent
+  `selections.paragraphs` in order as pairs
+  `[at, selectable_text]`. Repeated cell `properties` objects may be
+  integer indexes into the result's zero-based `cell_properties` array.
+  Dereferencing them restores the same objects. Row and cell positions
+  and grid columns are unchanged.
 - **xlsx** `read <file>` gives the workbook summary:
   `{"base","sheets":[{"id","name","state","dimension","tables","opaque"}],"names","tables","properties","notes"}`.
   `dimension` is the range the file stores; the used range is shown

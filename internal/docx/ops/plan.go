@@ -17,6 +17,8 @@ type Plan struct {
 	Author string `json:"author"`
 	// ChangeMode is track or direct.
 	ChangeMode ChangeMode `json:"change_mode"`
+	// Styles declares new paragraph styles before the operations.
+	Styles []StyleDefinition `json:"styles,omitzero" plan:"optional"`
 	// Ops are the operations, in order.
 	Ops []Op `json:"ops"`
 }
@@ -132,6 +134,9 @@ func validate(p *Plan) *Diagnostic {
 	}
 	if p.Author == "" {
 		return &Diagnostic{Code: "invalid_author", Message: "author must not be empty", Path: "author"}
+	}
+	if ds := p.styleErrors(); len(ds) > 0 {
+		return ds[0]
 	}
 	for i, op := range p.Ops {
 		d := op.Def()

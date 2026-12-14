@@ -6,7 +6,7 @@ import (
 )
 
 // Units returns the units of a document read with --kind document in
-// the markup view lists besides paragraphs, as Read shows them: "tables",
+// the markup view lists besides paragraphs, with cell properties inline: "tables",
 // "sections" and, when there are threads, "comments". The edit result
 // reads its changed units with it from the models apply already holds,
 // rather than reading the whole document twice.

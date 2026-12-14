@@ -1,0 +1,151 @@
+package ops
+
+import (
+	"github.com/jhnoel/documentdriver/internal/casefold"
+	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/docx/build"
+	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
+	"github.com/jhnoel/documentdriver/internal/docx/html"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
+)
+
+// StyleDefinition names a new document paragraph style by its Word style id.
+type StyleDefinition struct {
+	ID  string `json:"id" doc:"A new paragraph style id, also used as its name."`
+	CSS string `json:"css" doc:"Paragraph and run CSS declarations."`
+}
+
+// styleErrors checks definitions independently of the document.
+func (p *Plan) styleErrors() []*Diagnostic {
+	var errs []*Diagnostic
+	if len(p.Styles) > 0 && p.ChangeMode == ModeTrack {
+		errs = append(errs, &Diagnostic{Code: "refused_in_mode", Path: "styles", Message: "Word cannot track style creation. Define styles in a direct plan."})
+	}
+	seen := map[string]bool{}
+	for i, s := range p.Styles {
+		path := cli.Index("styles", i)
+		key := casefold.Simple(s.ID)
+		if !cli.ValidAlias(s.ID) || len(s.ID) > 253 || seen[key] {
+			errs = append(errs, &Diagnostic{Code: "invalid_plan", Path: path + ".id", Message: "use a unique style id matching [A-Za-z_][A-Za-z_0-9]* up to 253 characters"})
+		}
+		seen[key] = true
+		if _, err := html.StyleFormat(s.CSS); err != nil || !xmlscan.ValidChars(s.CSS) {
+			msg := "invalid XML characters in style CSS"
+			if err != nil {
+				msg = err.Error()
+			}
+			errs = append(errs, &Diagnostic{Code: "invalid_plan", Path: path + ".css", Message: msg})
+		}
+	}
+	return errs
+}
+
+// DefineStyles installs all definitions in the same transaction as their uses.
+// Refuse ambiguous or misplaced parts rather than adding a second styles part.
+func (p *Plan) DefineStyles(ws *docxedit.Workspace) error {
+	env := Env{WS: ws}
+	name := "/" + env.stylesPart()
+	pkg := ws.Package()
+	rels, err := pkg.Rels(ws.DocumentPart())
+	if err != nil {
+		return reject("unreadable_target", "styles", "cannot read document relationships: %v", err)
+	}
+	found := false
+	for _, r := range rels.All() {
+		if !ctypes.Is(r.Type, ctypes.RelStyles) {
+			continue
+		}
+		target, err := rels.TargetPart(r)
+		if err != nil || r.External() || found || target != name || !pkg.Has(name) {
+			return reject("unreadable_target", "styles", "cannot resolve a single styles part at %s", name)
+		}
+		found = true
+	}
+	if !found {
+		if pkg.Has(name) {
+			return reject("unreadable_target", "styles", "%s exists without a styles relationship", name)
+		}
+		ns, rel := model.NSW, ctypes.RelStyles
+		_, doc, err := env.Main()
+		if err != nil {
+			return err
+		}
+		if doc.Root() != nil && doc.Root().Space() == model.NSStrictW {
+			ns = model.NSStrictW
+			roots, err := pkg.Rels("/")
+			if err != nil {
+				return reject("unreadable_target", "styles", "cannot read package relationships: %v", err)
+			}
+			for _, r := range roots.All() {
+				if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
+					if strict, ok := ctypes.Rebase(r.Type, rel); ok {
+						rel = strict
+					}
+					break
+				}
+			}
+		}
+		if _, err := ws.AddPart(rel, ctypes.CTWordprocessingmlStyles, name, `<w:styles xmlns:w="`+ns+`"/>`); err != nil {
+			return reject("unreadable_target", "styles", "cannot add styles part: %v", err)
+		}
+	}
+	h, err := ws.Core().Part(name)
+	if err != nil || !docxedit.WML.Is(h.Elem(0), "styles") {
+		return reject("unreadable_target", "styles", "cannot read %s as Word styles", name)
+	}
+	if err := ws.Core().EnsureRootNamespace(name, "w", h.Elem(0).Space(), false); err != nil {
+		return reject("unreadable_target", "styles", "cannot bind the Word namespace: %v", err)
+	}
+	taken := map[string]bool{}
+	// A new definition must not silently activate an unresolved reference in
+	// an unrelated paragraph, numbering level, or another style.
+	parts, err := ws.StoryParts()
+	if err != nil {
+		return reject("unreadable_target", "styles", "cannot resolve stories: %v", err)
+	}
+	if num, ok, err := ws.NumberingPart(); err != nil {
+		return reject("unreadable_target", "styles", "cannot resolve numbering: %v", err)
+	} else if ok {
+		parts = append(parts, num)
+	}
+	for _, part := range append(parts, name) {
+		doc, err := ws.Tree(part)
+		if err != nil {
+			continue // A damaged story cannot contribute readable styles.
+		}
+		doc.Node().Walk(func(n *tree.Node) bool {
+			if !model.IsElement(n) {
+				return true
+			}
+			switch n.Local() {
+			case "pStyle", "rStyle", "tblStyle", "basedOn", "next", "link", "styleLink", "numStyleLink":
+				if docxedit.WML.Has(n) {
+					taken[casefold.Simple(model.AttrOr(n, "val"))] = true
+				}
+			}
+			return true
+		})
+	}
+	for n := range h.Elem(0).ChildrenSeq() {
+		if !model.IsW(n, "style") {
+			continue
+		}
+		taken[casefold.Simple(model.AttrOr(n, "styleId"))] = true
+		if label := model.ChildW(n, "name"); label != nil {
+			taken[casefold.Simple(model.AttrOr(label, "val"))] = true
+		}
+	}
+	for i, s := range p.Styles {
+		path := cli.Index("styles", i)
+		if taken[casefold.Simple(s.ID)] {
+			return reject("invalid_operation", path+".id", "style %q is already defined or referenced. Choose a new id.", s.ID)
+		}
+		if err := build.AddStyle(h, s.ID, s.CSS); err != nil {
+			return reject("operation_failed", path, "cannot add style %q: %v", s.ID, err)
+		}
+	}
+	return nil
+}

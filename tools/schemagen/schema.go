@@ -124,6 +124,7 @@ func planSchema() obj {
 			"author":      obj{"type": "string"},
 			"base":        g.typeSchema(reflect.TypeFor[ops.SourceHash]()),
 			"change_mode": g.typeSchema(reflect.TypeFor[ops.ChangeMode]()),
+			"styles":      g.typeSchema(reflect.TypeFor[[]ops.StyleDefinition]()),
 			"ops":         obj{"items": ref("editOp"), "type": "array"},
 		},
 		"required": []any{"author", "base", "change_mode", "ops"},
@@ -190,7 +191,6 @@ func (g *gen) structSchema(t reflect.Type, tag, variant string) obj {
 		required = append(required, tag)
 	}
 	for f := range t.Fields() {
-		f := f
 		jsonTag, ok := f.Tag.Lookup("json")
 		if !ok {
 			continue

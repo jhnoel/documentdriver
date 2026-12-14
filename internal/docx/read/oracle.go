@@ -103,6 +103,21 @@ func FromOracle(kind string, stdout []byte) (Object, error) {
 			}
 		}
 	})
+	if kind == "document" {
+		if _, ok := res["projection_version"]; ok {
+			res["projection_version"] = int64(projectionVersion)
+		}
+		if sel, ok := res["selections"].(Object); ok {
+			ps, _ := sel["paragraphs"].([]any)
+			for i, item := range ps {
+				p, _ := item.(Object)
+				ps[i] = []any{p["at"], p["selectable_text"]}
+			}
+		}
+		if err := shareCellProperties(res); err != nil {
+			return nil, err
+		}
+	}
 	list("comments", func(t Object) { thread(t, kind == "comments") })
 	list("revisions", func(r Object) {
 		rename(r, "paragraphIndex", "paragraph_index")

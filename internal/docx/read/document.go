@@ -14,9 +14,9 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// projectionVersion is the HTML projection's version docxdriver 0.5.2
-// reports.
-const projectionVersion = 4
+// projectionVersion identifies the document shape with ordered selection
+// pairs and a document-wide dictionary of repeated cell properties.
+const projectionVersion = 5
 
 // readDocument is the document read kind (api.rs typed_read "document"):
 // the agent markup of the view, with the style catalog, tables, sections,
@@ -57,6 +57,9 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 		}
 	}
 	value["tables"] = view.AgentTableInventory(st.XML)
+	if err := shareCellProperties(value); err != nil {
+		return nil, err
+	}
 	value["sections"] = view.PruneEmpty(sectionInventory(st, v == view.Original))
 	value["styles"] = kept
 	if hasDef {
@@ -185,7 +188,7 @@ func selections(st *model.Document) []any {
 		if !ok {
 			continue
 		}
-		out = append(out, Object{"at": id.ID, "selectable_text": currentText(model.BuildSegments(p.Node))})
+		out = append(out, []any{id.ID, currentText(model.BuildSegments(p.Node))})
 	}
 	return out
 }

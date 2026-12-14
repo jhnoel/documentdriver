@@ -4,6 +4,7 @@
 
 A docx plan is a JSON object in the grammar of the agent contract (`docs/contract.md`): `base` (the
 `sha256:` hash of the document it was written against), `author`, `change_mode` (`track` or `direct`)
+optional `styles` (direct only, an array of new paragraph styles with `id` and `css`),
 and `ops`, the operations in order. `docs/docx-plan.schema.json` is its JSON Schema. Plans are JSON
 only. The operation names and fields are the contract's; each operation names the docxdriver 0.5.2
 operation it runs as, which `tools/oracle` translates plans by for parity runs.

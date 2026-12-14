@@ -539,14 +539,9 @@ func (l *lower) paragraph(n *htmlx.Node, inline bool) ([]ev, error) {
 		if err != nil {
 			return nil, err
 		}
-		var run strings.Builder
-		for _, d := range decls {
-			if oneOf(d.Name, runCSSProperties...) {
-				run.WriteString(d.Name + ":" + d.Value + ";")
-			}
-		}
-		if run.Len() > 0 {
-			body = wrap("span", []tagAttr{valued("style", run.String())}, body)
+		run := paragraphRunCSS(decls)
+		if run != "" {
+			body = wrap("span", []tagAttr{valued("style", run)}, body)
 		}
 	}
 	return append(wrap(n.Tag, a, body), textEv("\n")), nil
@@ -837,4 +832,35 @@ func serialize(evs []ev) string {
 		}
 	}
 	return b.String()
+}
+
+// paragraphRunCSS keeps the run declarations from paragraph CSS.
+func paragraphRunCSS(decls []Decl) string {
+	var run strings.Builder
+	for _, d := range decls {
+		if oneOf(d.Name, runCSSProperties...) {
+			run.WriteString(d.Name + ":" + d.Value + ";")
+		}
+	}
+	return run.String()
+}
+
+// StyleFormat validates a named paragraph style and returns its run formatting.
+func StyleFormat(css string) (Fmt, error) {
+	decls, err := Declarations(css)
+	if err != nil {
+		return Fmt{}, err
+	}
+	if len(decls) == 0 {
+		return Fmt{}, errorf("a style needs at least one declaration")
+	}
+	for _, d := range decls {
+		if d.Name == "white-space" {
+			return Fmt{}, errorf("unsupported style property %s", d.Name)
+		}
+	}
+	if _, err := ParagraphProperties(css); err != nil {
+		return Fmt{}, err
+	}
+	return ApplyInlineCSS(Fmt{}, paragraphRunCSS(decls))
 }

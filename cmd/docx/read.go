@@ -24,7 +24,11 @@ in its id), and the tables, sections, styles, equations and comments the
 markup refers to. --kind lists one kind of thing instead: comments,
 revisions, bookmarks, styles or assets. Every result starts with base,
 the file's hash, and has notes: the parts that could not be read. Read
-never writes.`,
+never writes.
+
+selections.paragraphs lists [at, selectable_text] pairs in document order.
+A cell's properties are inline or a zero-based index into cell_properties.
+HTML retains direct formatting and can be used in edits.`,
 }
 
 var findCommand = &cli.Command{

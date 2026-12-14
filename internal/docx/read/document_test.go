@@ -48,6 +48,14 @@ func TestDocumentMatchesOracle(t *testing.T) {
 		if !strings.Contains(fmt.Sprint(r.Value["markup"]), `<p id="ABCDEF01">`) {
 			t.Errorf("%s: the header paragraph has no id", c.name)
 		}
+		// The pinned oracle omits tabs from selectable text. Mask just
+		// that difference in the second member of each selection pair.
+		if sel, ok := r.Value["selections"].(Object); ok {
+			for _, entry := range sel["paragraphs"].([]any) {
+				pair := entry.([]any)
+				pair[1] = strings.ReplaceAll(pair[1].(string), "\t", "")
+			}
+		}
 		r.Value = WithoutStoryAddresses(r.Value).(Object)
 		// docxdriver shows no core properties (a contract-only key, an
 		// intended difference); rich.docx has none, so read shows {}.
