@@ -22,7 +22,7 @@ hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, s
 | --- | --- | --- | --- |
 | [`text.replace`](#textreplace) | `replace_text` | Exact | 3 |
 | [`text.revise`](#textrevise) | `revise_text` | Exact | 5 |
-| [`text.insert`](#textinsert) | – (new) | Exact | 3 |
+| [`text.insert`](#textinsert) | – (new) | Exact | 5 |
 | [`text.format`](#textformat) | `format_text` | Exact | 6 |
 | [`paragraph.insert`](#paragraphinsert) | `insert_paragraph` | Exact | 2 |
 | [`paragraph.replace`](#paragraphreplace) | `replace_paragraph` | Exact | 1 |
@@ -111,7 +111,7 @@ Change mode: Exact.
 
 ### text.insert
 
-Insert `with` at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.
+Insert `with` (or `html`: text and new footnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.
 
 Change mode: Exact.
 
@@ -121,13 +121,16 @@ Change mode: Exact.
 | `select` | string Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph. | no |  |  |
 | `occurrence` | integer | no |  |  |
 | `position` | InsertPosition | yes |  |  |
-| `with` | string Plain text: a tab is \t, a line break \n; no U+FFFC. | yes |  |  |
+| `with` | string Plain text: a tab is \t, a line break \n; no U+FFFC. One of with and html. | no |  |  |
+| `html` | string Instead of with: inline HTML of text and &lt;footnote> elements (a &lt;br> is a line break). Each &lt;footnote>, whose content is the note's inline content, is a new footnote with its reference there. Text takes the run properties with's would. | no |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | select must be non-empty; omit it to insert at the start or end of the paragraph | `select` |
-| 2 | occurrence must be positive | `occurrence` |
-| 3 | occurrence requires select | `occurrence` |
+| 1 | text.insert takes with (plain text) or html (text and &lt;footnote>) | `with` |
+| 2 | with and html exclude each other; choose one | `html` |
+| 3 | select must be non-empty; omit it to insert at the start or end of the paragraph | `select` |
+| 4 | occurrence must be positive | `occurrence` |
+| 5 | occurrence requires select | `occurrence` |
 
 ### text.format
 
@@ -1013,6 +1016,7 @@ fails on any difference not listed here.
 | null-refused | serde reads null as an absent optional field. The contract's decoder (internal/cli, shared with pptx) refuses null everywhere: a plan leaves a field out instead, so a null that was meant as a value is never silently dropped. |
 | duplicate-keys | serde_json keeps the last of duplicate object keys, so {"select":"x","select":"z"} means z. The contract's parser refuses duplicate keys (invalid_json): which one was meant cannot be known. |
 | nesting-limit | serde_json stops at 127 levels of nesting (its recursion limit is 128 including the outermost value's frame); the shared parser takes 128 levels and then refuses the value as a plan (invalid_plan). Either way the text is refused. |
+| stored-para-ids | docxdriver refuses a paragraph address outside 00000001 to 7FFFFFFF (ECMA-376's range for w14:paraId) and rewrites such a stored id to a fresh provisional one on every read and save. A stored id of eight hex digits is the paragraph's address in the contract whatever its value (§6; tools/oracle/baseline/README.md item 14), and read shows it, so a plan takes it (§7: read never writes markup apply refuses); the tool never mints such an id. A plan naming one that no paragraph holds is refused at apply (not_found). |
 | revision-selection | docxdriver's convert_revisions_to_formatting has a required `target` (all, one id or one author); the contract says the same with three optional fields (`all`, `at`, `author`), so a plan that says neither `at` nor `all` breaks a rule (invalid_operation) where docxdriver's is missing a field (invalid_plan). |
 
 ### Cases
@@ -1046,4 +1050,7 @@ fails on any difference not listed here.
 | null-refused | `serde/144` | ok | invalid_plan |
 | null-refused | `valid/39` | ok | invalid_plan |
 | null-refused | `valid/39/direct` | ok | invalid_plan |
+| stored-para-ids | `serde/74` | invalid_plan | ok |
+| stored-para-ids | `serde/75` | invalid_plan | ok |
+| stored-para-ids | `src/packages/docxdriver/README.md:190#3` | invalid_plan | ok |
 | nesting-limit | `serde/depth128` | invalid_json | invalid_plan |
