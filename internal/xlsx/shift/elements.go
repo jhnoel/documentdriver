@@ -28,7 +28,9 @@ import (
 //     dataValidations (sqref and formula1/formula2 as above; count);
 //     hyperlinks (hyperlink@ref; one a delete removes goes; the
 //     relationship it names is left, unused: the next save by Excel
-//     drops it); autoFilter@ref; sheetViews (selection@activeCell and
+//     drops it); autoFilter (ShiftAutoFilter: its ref, filterColumn
+//     colIds and sortState) and sortState (ShiftSortState),
+//     autofilter.go; sheetViews (selection@activeCell and
 //     @sqref, pane@topLeftCell; one a delete removes whole stays at its
 //     address, as does a dimension); rowBreaks and colBreaks (brk@id;
 //     count, manualBreakCount).
@@ -59,6 +61,12 @@ func Element(local, xml string, sh formula.Sheets, e formula.Edit) (string, Stat
 		return ShiftConditionalFormatting(xml, sh, e)
 	case "dv":
 		return ShiftDataValidations(xml, sh, e)
+	case "filter":
+		out, err := ShiftAutoFilter(xml, e)
+		return out, Stats{}, err
+	case "sort":
+		out, err := ShiftSortState(xml, e)
+		return out, Stats{}, err
 	default:
 		out, err := elementSimple(local, xml, e, rule)
 		return out, Stats{}, err
@@ -69,7 +77,7 @@ func Element(local, xml string, sh formula.Sheets, e formula.Edit) (string, Stat
 var elementRules = map[string]string{
 	"sheetPr": "keep", "dimension": "refs", "sheetViews": "refs", "sheetFormatPr": "keep", "cols": "cols",
 	"sheetCalcPr": "keep", "sheetProtection": "keep", "protectedRanges": "guard", "scenarios": "keep",
-	"autoFilter": "refs", "sortState": "keep", "dataConsolidate": "keep", "customSheetViews": "keep",
+	"autoFilter": "filter", "sortState": "sort", "dataConsolidate": "keep", "customSheetViews": "keep",
 	"mergeCells": "refs", "phoneticPr": "keep", "conditionalFormatting": "cf", "dataValidations": "dv",
 	"hyperlinks": "refs", "printOptions": "keep", "pageMargins": "keep", "pageSetup": "keep", "headerFooter": "keep",
 	"rowBreaks": "breaks", "colBreaks": "breaks", "customProperties": "keep", "cellWatches": "keep",
@@ -145,7 +153,7 @@ func elementSimple(local, src string, e formula.Edit, rule string) (string, erro
 		if rule == "refs" {
 			attrs := []string{}
 			switch {
-			case (local == "dimension" || local == "autoFilter") && name == local:
+			case local == "dimension" && name == local:
 				attrs = []string{"ref"}
 			case local == "mergeCells" && name == "mergeCell", local == "hyperlinks" && name == "hyperlink":
 				attrs = []string{"ref"}
