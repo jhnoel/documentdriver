@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -25,16 +27,21 @@ var opSheetRename = OpDef{
 // Run (chunk G12): not_found for the sheet; a name taken by another
 // sheet (ignoring case) is operation_failed (path name); the same name
 // is a no-op. First RenameGuard (renameguard.go, K15) over the chart,
-// pivot-cache and external-link parts (PartText), refusing with
-// operation_failed and the construct as detail. Then it renames
-// (WS.RenameSheet), rewrites every cell formula that names the sheet
-// (RenameInSheet per worksheet, written with Sheet.SetFormulaText,
+// chartEx, pivot-cache, external-link, drawing, form control and VML
+// parts and the drawings' internal hyperlinks (renameGuardParts),
+// refusing with operation_failed and the construct as detail; and every
+// table part's column formulas are rewritten in memory (RenameTable),
+// a table that cannot be read refusing with unreadable_target. Then it
+// renames (WS.RenameSheet), rewrites every cell formula that names the
+// sheet (RenameInSheet per worksheet, written with Sheet.SetFormulaText,
 // Released when unchanged), defined names (RenameText,
-// SetDefinedNameText), and each sheet's conditionalFormatting,
-// dataValidations and hyperlinks (RenameElement, renameelement.go, K16;
-// Element/SetElement). It records env.Renamed = [old, new] so apply
-// rebases earlier units and aliases. Changed: the renamed sheet and
-// every sheet whose formulas changed.
+// SetDefinedNameText), each sheet's conditionalFormatting,
+// dataValidations and hyperlinks (RenameElement, renameelement.go, K16)
+// and extLst (RenameExtLst: x14 formats, validations, sparklines;
+// Element/SetElement), and the changed table parts (SetPartText). It
+// records env.Renamed = [old, new] so apply rebases earlier units and
+// aliases. Changed: the renamed sheet and every sheet whose formulas or
+// tables' formulas changed.
 func (o *SheetRename) Run(env *Env) error {
 	ref, ok := env.WS.SheetRef(o.At.Name)
 	if !ok {
@@ -47,31 +54,15 @@ func (o *SheetRename) Run(env *Env) error {
 		return Refuse(cli.CodeOperationFailed, "name", "sheet %s already exists", o.Name)
 	}
 
-	var parts RenameParts
-	ct, err := env.WS.Package().ContentTypes()
+	parts, err := renameGuardParts(env)
 	if err != nil {
 		return err
 	}
-	for _, part := range env.WS.Package().Names() {
-		typ, _ := ct.Lookup(part)
-		var target *[]string
-		switch typ {
-		case ctypes.CTDrawingmlChart:
-			target = &parts.Charts
-		case ctypes.CTSpreadsheetmlPivotCacheDefinition:
-			target = &parts.PivotCaches
-		case ctypes.CTSpreadsheetmlExternalLink:
-			target = &parts.ExternalLinks
-		}
-		if target != nil {
-			text, err := env.WS.PartText(part)
-			if err != nil {
-				return err
-			}
-			*target = append(*target, text)
-		}
-	}
 	if err := RenameGuard(parts, ref.Name); err != nil {
+		return err
+	}
+	tables, err := renameTables(env, ref.Name, o.Name)
+	if err != nil {
 		return err
 	}
 	if err := env.WS.RenameSheet(ref.Name, o.Name); err != nil {
@@ -99,6 +90,28 @@ func (o *SheetRename) Run(env *Env) error {
 			}
 		}
 		adjusted := len(rewrites)
+		ext, present, err := s.Element("extLst")
+		if err != nil {
+			return err
+		}
+		if present {
+			out, count, err := RenameExtLst(ext, ref.Name, o.Name)
+			if err != nil {
+				return err
+			}
+			if count > 0 {
+				if err := s.SetElement("extLst", out); err != nil {
+					return err
+				}
+				adjusted += count
+			}
+		}
+		for _, t := range tables[sr.Index] {
+			if err := env.WS.SetPartText(t.part, t.text); err != nil {
+				return err
+			}
+			adjusted += t.count
+		}
 		for _, local := range []string{"conditionalFormatting", "dataValidations", "hyperlinks"} {
 			xml, present, err := s.Element(local)
 			if err != nil {
@@ -151,4 +164,123 @@ func (o *SheetRename) Run(env *Env) error {
 	}
 	env.Renamed = append(env.Renamed, [2]string{ref.Name, o.Name})
 	return nil
+}
+
+// renameGuardParts reads the parts RenameGuard checks: by content type
+// the charts, chartExs, pivot caches, external links, drawings (with
+// the "#location" targets of their hyperlink relationships) and VML
+// parts, and by relationship the form controls (ctrlProp parts, which
+// have no content type of their own in ctypes). A relationships part
+// that cannot be read refuses: a form control or a drawing hyperlink
+// that names the sheet could go unseen; so does a part whose bytes
+// cannot be read (guardText).
+func renameGuardParts(env *Env) (RenameParts, error) {
+	var parts RenameParts
+	pkg := env.WS.Package()
+	ct, err := pkg.ContentTypes()
+	if err != nil {
+		return parts, err
+	}
+	unreadable := &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet rename refused",
+		Detail: "a relationships part cannot be read, so what names the sheet cannot all be found"}
+	for _, part := range pkg.Names() {
+		typ, _ := ct.Lookup(part)
+		var target *[]string
+		switch typ {
+		case ctypes.CTDrawingmlChart:
+			target = &parts.Charts
+		case ctypes.CTMsOfficeChartex:
+			target = &parts.ChartExs
+		case ctypes.CTSpreadsheetmlPivotCacheDefinition:
+			target = &parts.PivotCaches
+		case ctypes.CTSpreadsheetmlExternalLink:
+			target = &parts.ExternalLinks
+		case ctypes.CTDrawing:
+			target = &parts.Drawings
+			rels, err := pkg.Rels(part)
+			if err != nil {
+				return parts, unreadable
+			}
+			for _, r := range rels.ByType(ctypes.RelHyperlink) {
+				if loc, ok := strings.CutPrefix(r.Target, "#"); ok && !r.External() {
+					parts.DrawingLinks = append(parts.DrawingLinks, loc)
+				}
+			}
+		case ctypes.CTVmlDrawing:
+			target = &parts.VMLs
+		}
+		if target != nil {
+			text, err := guardText(env, part)
+			if err != nil {
+				return parts, err
+			}
+			*target = append(*target, text)
+		}
+	}
+	ctrl, ok := env.WS.RelTargets(ctypes.RelCtrlProp)
+	if !ok {
+		return parts, unreadable
+	}
+	for _, k := range slices.Sorted(maps.Keys(ctrl)) {
+		text, err := guardText(env, ctrl[k])
+		if err != nil {
+			return parts, err
+		}
+		parts.CtrlProps = append(parts.CtrlProps, text)
+	}
+	return parts, nil
+}
+
+// guardText is part's text for RenameGuard. A part whose bytes cannot be
+// read (a corrupt zip member) refuses with operation_failed: whether it
+// names the sheet is unknown.
+func guardText(env *Env, part string) (string, error) {
+	text, err := env.WS.PartText(part)
+	if err != nil {
+		return "", &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet rename refused",
+			Detail: part + " cannot be read, so whether it names the sheet is unknown"}
+	}
+	return text, nil
+}
+
+// tableRename is one table part's new text for a sheet rename and the
+// number of its formulas that changed.
+type tableRename struct {
+	part, text string
+	count      int
+}
+
+// renameTables returns, by worksheet index (stable across the rename,
+// which changes the sheet's name), the table parts whose
+// calculated-column or totals-row formulas name sheet old (RenameTable
+// with name), nothing written yet. A worksheet whose tables cannot be
+// listed, or a table part that cannot be scanned, refuses with
+// unreadable_target: its formulas could keep the old name.
+func renameTables(env *Env, old, name string) (map[int][]tableRename, error) {
+	out := map[int][]tableRename{}
+	for _, sr := range env.WS.Sheets() {
+		if sr.Kind != edit.KindWorksheet {
+			continue
+		}
+		refs, err := env.WS.Tables(sr.Name)
+		if err != nil {
+			return nil, &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table cannot be read",
+				Detail: "the tables of sheet " + sr.Name + " cannot be read, so their formulas cannot be renamed"}
+		}
+		for _, t := range refs {
+			text, err := env.WS.PartText(t.Part)
+			if err != nil {
+				return nil, err
+			}
+			changed, count, err := RenameTable(text, old, name)
+			if err != nil {
+				return nil, &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table cannot be read",
+					Detail: "table " + t.Name + "'s column formulas cannot be read"}
+			}
+			if count > 0 {
+				out[sr.Index] = append(out[sr.Index], tableRename{part: t.Part, text: changed, count: count})
+			}
+		}
+	}
+	return out, nil
 }
