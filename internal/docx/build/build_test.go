@@ -134,7 +134,6 @@ func TestInlineRefusals(t *testing.T) {
 	for _, s := range []string{
 		`<ins>a</ins>`, `a</p><p>b`, `<a href="https://e.com">a</a>b`,
 		`<a href="https://e.com">a</a><a href="https://f.com">b</a>`,
-		`<endnote>n</endnote>`,
 	} {
 		items, err := html.ParseFragment("<p>"+s+"</p>", math.LaTeXToOMML)
 		if err != nil {

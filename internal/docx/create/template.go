@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"time"
 
+	"github.com/jhnoel/documentdriver/internal/docx/build"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 )
@@ -56,17 +57,22 @@ func stylesXML() string {
 	return b.String()
 }
 
-// footnoteTextStyle and footnoteReferenceStyle are the styles a new
-// document's footnotes use, Word's "footnote text" and "footnote
-// reference" (added with the first footnote, addNoteStyles).
-const (
-	footnoteTextStyle = `<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/>` +
+// noteStyles returns the styles a new document's notes of the kind use,
+// Word's "footnote text" and "footnote reference" (or "endnote text" and
+// "endnote reference"), added with the first note of the kind
+// (addNoteStyles). Word writes the two kinds' styles alike but for their
+// names (the corpus's Word-written EndnoteText and EndnoteReference,
+// e.g. ooxmlexport/tdf160827.docx's family, have these properties).
+func noteStyles(kind build.NoteKind) (text, ref string) {
+	textName, textID, refName, refID := kind.StyleNames()
+	text = `<w:style w:type="paragraph" w:styleId="` + textID + `"><w:name w:val="` + textName + `"/><w:basedOn w:val="Normal"/>` +
 		`<w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>` +
 		`<w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>`
-	footnoteReferenceStyle = `<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/>` +
+	ref = `<w:style w:type="character" w:styleId="` + refID + `"><w:name w:val="` + refName + `"/>` +
 		`<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/>` +
 		`<w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>`
-)
+	return text, ref
+}
 
 const settingsXML = xmlDecl + `<w:settings xmlns:w="` + model.NSW + `">` +
 	`<w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>` +

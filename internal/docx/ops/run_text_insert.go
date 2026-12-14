@@ -12,7 +12,7 @@ type InsertText struct {
 	Occurrence *uint32          `json:"occurrence" default:"null"`
 	Position   InsertPosition   `json:"position"`
 	With       *string          `json:"with" default:"null" doc:"Plain text: a tab is \\t, a line break \\n; no U+FFFC. One of with and html."`
-	HTML       *string          "json:\"html\" default:\"null\" doc:\"Instead of with: inline HTML of text and <footnote> elements (a <br> is a line break). Each <footnote>, whose content is the note's inline content, is a new footnote with its reference there. Text takes the run properties with's would.\""
+	HTML       *string          "json:\"html\" default:\"null\" doc:\"Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.\""
 }
 
 // opTextInsert is text.insert's entry in the operation table.
@@ -30,8 +30,8 @@ var opTextInsert = OpDef{
 // pending insertion it joins that insertion. It is text.replace of an
 // empty range: the text around the point is never rewritten, so the
 // direct-mode guard of a replacement does not apply. With html, the text
-// and the references of new footnotes (insertPieces) go in at the point
-// as one insertion, the notes into the footnotes part.
+// and the references of new footnotes and endnotes (insertPieces) go in
+// at the point as one insertion, the notes into their notes parts.
 func (o *InsertText) Run(env *Env) error {
 	t, err := env.textTargetOf(o.At)
 	if err != nil {

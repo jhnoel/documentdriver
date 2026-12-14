@@ -16,9 +16,10 @@ margin-left/right as alignment, background-color, vertical-align,
 height, break-inside, border-spacing, padding-*, border-*), and images
 (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
 CSS pixels; with neither size the image's own, with one its aspect), and
-footnotes (<footnote>, inline in a body paragraph or table cell; its
-content, inline content without an image, is the note's text: a
-reference where it stands and a note in the "footnote text" style). A
+footnotes and endnotes (<footnote>, <endnote>, inline in a body
+paragraph or table cell; its content, inline content without an image,
+is the note's text: a reference where it stands and a note in the
+"footnote text" or "endnote text" style). A
 top-level <equation display="block"> is a paragraph of its own.
 
 read's markup of a whole document is accepted unchanged: its <section>
@@ -32,9 +33,9 @@ refused):
   html<img>                an image whose src is not a data: URL of a
                            PNG, JPEG or GIF (read's asset address
                            among them), or whose bytes are not that image
-  html<footnote>            a footnote in a header or footer, or inside
-                           a footnote's content
-  html<endnote>            endnotes
+  html<footnote>           a footnote in a header or footer, or inside
+                           a footnote's or an endnote's content
+  html<endnote>            likewise an endnote
   html<comment-start>      comment markers
   html@class               a class that names no style of the new document
   html@style               a table, row or cell style read does not write

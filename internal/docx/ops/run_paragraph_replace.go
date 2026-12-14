@@ -47,8 +47,8 @@ type kept struct {
 // it leaves out is refused (docs/contract.md, section 7). Bare inline
 // content takes the direct run formatting every run of the paragraph
 // shares, in both modes (docxdriver gives it in track mode only, W4);
-// a <p> or heading sets the paragraph's style and CSS. A <footnote> is a
-// new note (footnoteWriter); an existing note's reference is a
+// a <p> or heading sets the paragraph's style and CSS. A <footnote> or
+// <endnote> is a new note (noteWriter); an existing note's reference is a
 // placeholder, kept like the others.
 //
 // Old content goes as the author's deletions and new content in as the
@@ -197,7 +197,7 @@ func (o *ReplaceParagraph) Run(env *Env) error {
 	}
 
 	opt := build.Options{Link: env.hyperlink, EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
-		Footnote: env.footnoteWriter(part, p, id)}
+		Note: env.noteWriter(part, p, id)}
 	place := func(container, before *tree.Node, seg []html.Atom) error {
 		if len(seg) == 0 {
 			return nil

@@ -12,7 +12,7 @@ import (
 var scopeRefusals = map[string]string{
 	"html<img>":           `<p><img src="data:image/png;base64,iVBORw0KGgo="></p>`,
 	"html<footnote>":      `<p>a<footnote>n<footnote>m</footnote></footnote></p>`,
-	"html<endnote>":       `<p>a<endnote>n</endnote></p>`,
+	"html<endnote>":       `<section><header><p>h<endnote>n</endnote></p></header><p>a</p></section>`,
 	"html<comment-start>": `<p>a<comment-start id="1"/>b</p>`,
 	"html@class":          `<p class="NoSuchStyle">x</p>`,
 	"html@style":          `<table style="color:#FF0000"><tr><td>x</td></tr></table>`,
@@ -28,6 +28,7 @@ var scopeBuilds = []string{
 	`<table style="width:50%"><tr><th colspan="2">a</th></tr><tr><td style="padding-left:2pt"><table><tr><td>n</td></tr></table></td><td>b</td></tr></table>`,
 	`<equation display="block">a+b</equation>`,
 	`<p>a<footnote>n <i>i</i> <a href="https://e.com/">l</a></footnote> b</p><table><tr><td>c<footnote>m</footnote></td></tr></table>`,
+	`<p>a<endnote>n <i>i</i> <a href="https://e.com/">l</a></endnote> b</p><table><tr><td>c<endnote>m</endnote></td></tr></table>`,
 }
 
 var scopePath = regexp.MustCompile(`html[<@]?[a-z-]*>?`)

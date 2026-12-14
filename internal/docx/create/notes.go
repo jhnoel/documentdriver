@@ -7,21 +7,28 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 )
 
-// read's notes markup. read shows each footnote as a reference, <sup
-// data-note="footnote" data-note-id="N">, where it stands, and its
-// content in <aside data-notes="footnote">, one <div data-note-body
-// data-note-id="N"> per note holding the note's paragraph: its note mark
-// (a placeholder, data-kind="note-mark") and then its content. create
-// writes each reference as a new footnote with that content, through the
-// footnote writer (build.Footnotes.AddParagraph): the note takes the
-// next free id, so ids are renumbered in reference order.
+// read's notes markup. read shows each footnote (endnote) as a
+// reference, <sup data-note="footnote" data-note-id="N">, where it
+// stands, and its content in <aside data-notes="footnote">, one <div
+// data-note-body data-note-id="N"> per note holding the note's
+// paragraph: its note mark (a placeholder, data-kind="note-mark") and
+// then its content. create writes each reference as a new note of its
+// kind with that content, through the note writer
+// (build.Notes.AddParagraph): the note takes the next free id of its
+// kind, so ids are renumbered in reference order.
 
-// readNotes are the notes of read's <aside data-notes>, by id, written
-// where their references stand.
+// noteKey names a note of read's markup: its kind and data-note-id.
+type noteKey struct {
+	kind build.NoteKind
+	id   string
+}
+
+// readNotes are the notes of read's <aside data-notes>, by kind and id,
+// written where their references stand.
 type readNotes struct {
-	byID   map[string]*readNote
-	order  []string
-	writer *build.Footnotes
+	byID   map[noteKey]*readNote
+	order  []noteKey
+	writer *build.Notes
 }
 
 // readNote is one note to write: its paragraph's properties, its content
@@ -32,30 +39,33 @@ type readNote struct {
 	used  bool
 }
 
-// noteStyles are the paragraph styles a note's paragraph may name: the
-// template's and the footnote text style the first note adds.
-func noteStyle(id string) bool { return templateStyles[id] || id == "FootnoteText" }
+// noteStyle reports whether a note's paragraph may name style id: the
+// template's styles and the note text styles a first note adds.
+func noteStyle(id string) bool {
+	_, footnoteText, _, _ := build.FootnoteKind.StyleNames()
+	_, endnoteText, _, _ := build.EndnoteKind.StyleNames()
+	return templateStyles[id] || id == footnoteText || id == endnoteText
+}
 
 // lowerNotes checks and lowers the notes of read's <aside data-notes>:
-// footnotes of one paragraph that opens with its note mark. An endnote,
-// a second note with an id, a note of several paragraphs or with a table,
-// a note whose paragraph does not open with its mark, and content create
-// cannot build are refused at a path into the HTML.
+// footnotes and endnotes of one paragraph that opens with its note mark.
+// A second note of a kind with an id, a note of several paragraphs or
+// with a table, a note whose paragraph does not open with its mark, and
+// content create cannot build are refused at a path into the HTML.
 func lowerNotes(notes []html.Note) (*readNotes, error) {
-	r := &readNotes{byID: map[string]*readNote{}}
+	r := &readNotes{byID: map[noteKey]*readNote{}}
 	for _, n := range notes {
-		if n.Endnote {
-			return nil, refuse("html<endnote>", "endnote %s in <aside data-notes=\"endnote\">: endnotes cannot be written; only footnotes", n.ID)
-		}
+		k := noteKey{build.KindOf(n.Endnote), n.ID}
+		name := k.kind.Name()
 		if n.Err != nil {
-			return nil, refuse("html<aside>", "footnote %s in <aside data-notes>: %s", n.ID, n.Err.Error())
+			return nil, refuse("html<aside>", "%s %s in <aside data-notes>: %s", name, n.ID, n.Err.Error())
 		}
-		if r.byID[n.ID] != nil {
-			return nil, refuse("html<aside>", "two notes in <aside data-notes> have data-note-id %q", n.ID)
+		if r.byID[k] != nil {
+			return nil, refuse("html<aside>", "two notes in <aside data-notes> have data-note-id %q (%ss)", n.ID, name)
 		}
 		blocks, err := build.Blocks(n.Items)
 		if err != nil {
-			return nil, inNote(n.ID, contentRefusal(err))
+			return nil, inNote(k, contentRefusal(err))
 		}
 		if len(blocks) != 1 || blocks[0].Para == nil {
 			what := "a table"
@@ -65,22 +75,22 @@ func lowerNotes(notes []html.Note) (*readNotes, error) {
 					what = "no paragraph"
 				}
 			}
-			return nil, refuse("html<aside>", "footnote %s in <aside data-notes> has %s; a note is written as one paragraph", n.ID, what)
+			return nil, refuse("html<aside>", "%s %s in <aside data-notes> has %s; a note is written as one paragraph", name, n.ID, what)
 		}
 		p := blocks[0].Para
 		if c := p.Attrs.Class; c.OK && !noteStyle(c.V) {
-			return nil, refuse("html@class", "footnote %s in <aside data-notes>: class %q names no paragraph style of a new document", n.ID, c.V)
+			return nil, refuse("html@class", "%s %s in <aside data-notes>: class %q names no paragraph style of a new document", name, n.ID, c.V)
 		}
 		atoms := p.Atoms
 		if len(atoms) == 0 || !isNoteMark(atoms[0]) {
-			return nil, refuse("html<aside>", "footnote %s in <aside data-notes>: its paragraph must open with its note mark (<opaque data-kind=\"note-mark\">), as read shows it", n.ID)
+			return nil, refuse("html<aside>", "%s %s in <aside data-notes>: its paragraph must open with its note mark (<opaque data-kind=\"note-mark\">), as read shows it", name, n.ID)
 		}
 		body, err := fresh(atoms[1:])
 		if err != nil {
-			return nil, inNote(n.ID, err)
+			return nil, inNote(k, err)
 		}
-		r.byID[n.ID] = &readNote{attrs: p.Attrs, body: body}
-		r.order = append(r.order, n.ID)
+		r.byID[k] = &readNote{attrs: p.Attrs, body: body}
+		r.order = append(r.order, k)
 	}
 	return r, nil
 }
@@ -91,39 +101,40 @@ func isNoteMark(a html.Atom) bool {
 	return a.Kind == html.AtomOpaque && a.PlaceholderKind == "note-mark" && !a.Link.OK && !a.Field.OK
 }
 
-// write writes the note a reference names and returns its reference. A
-// reference naming no note, and a second reference to one note, are
-// refused at the reference.
-func (r *readNotes) write(id string) (build.Note, error) {
-	n := r.byID[id]
+// write writes the note of the kind a reference names and returns its
+// reference. A reference naming no note, and a second reference to one
+// note, are refused at the reference.
+func (r *readNotes) write(kind build.NoteKind, id string) (build.Note, error) {
+	k := noteKey{kind, id}
+	n := r.byID[k]
 	if n == nil {
-		return build.Note{}, refuse("html<sup>", "<sup data-note-id=%q> names no note in <aside data-notes=\"footnote\">: put the note's content there, or write it as a <footnote>", id)
+		return build.Note{}, refuse("html<sup>", "<sup data-note-id=%q> names no note in <aside data-notes=\"%s\">: put the note's content there, or write the note inline as <%s>", id, kind.Name(), kind.Name())
 	}
 	if n.used {
-		return build.Note{}, refuse("html<sup>", "a second reference to footnote %s: each note in <aside data-notes> is referenced once", id)
+		return build.Note{}, refuse("html<sup>", "a second reference to %s %s: each note in <aside data-notes> is referenced once", kind.Name(), id)
 	}
 	n.used = true
-	note, err := r.writer.AddParagraph(n.attrs, n.body)
+	note, err := r.writer.AddParagraph(kind, n.attrs, n.body)
 	if err != nil {
-		return build.Note{}, inNote(id, contentRefusal(err))
+		return build.Note{}, inNote(k, contentRefusal(err))
 	}
 	return note, nil
 }
 
 // unreferenced refuses the first note no reference wrote.
 func (r *readNotes) unreferenced() error {
-	for _, id := range r.order {
-		if !r.byID[id].used {
-			return refuse("html<aside>", "footnote %s in <aside data-notes> has no reference: no <sup data-note=\"footnote\" data-note-id=%q> in the body", id, id)
+	for _, k := range r.order {
+		if !r.byID[k].used {
+			return refuse("html<aside>", "%s %s in <aside data-notes> has no reference: no <sup data-note=%q data-note-id=%q> in the body", k.kind.Name(), k.id, k.kind.Name(), k.id)
 		}
 	}
 	return nil
 }
 
 // inNote names the note a refusal of its content is about.
-func inNote(id string, err error) error {
+func inNote(k noteKey, err error) error {
 	if e, ok := errors.AsType[*Error](err); ok {
-		return &Error{Code: e.Code, Path: e.Path, Msg: "footnote " + id + " in <aside data-notes>: " + e.Msg}
+		return &Error{Code: e.Code, Path: e.Path, Msg: k.kind.Name() + " " + k.id + " in <aside data-notes>: " + e.Msg}
 	}
 	return err
 }

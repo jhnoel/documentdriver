@@ -3,34 +3,36 @@ package ops
 import (
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/docx/build"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/span"
 )
 
-// text.insert's html: text and new footnotes at an insertion point. The
-// text is what with would insert; each <footnote> is a reference run
-// there and a new note (footnoteWriter). Formatting, links, equations,
+// text.insert's html: text and new notes at an insertion point. The text
+// is what with would insert; each <footnote> or <endnote> is a reference
+// run there and a new note (noteWriter). Formatting, links, equations,
 // images and placeholders are refused: they are paragraph.replace's.
 
 // htmlPiece is one piece of text.insert's html: text (tabs and line
-// breaks as "\t" and "\n") or a new footnote's body.
+// breaks as "\t" and "\n") or a new note's body and kind.
 type htmlPiece struct {
 	text string
 	note []html.Atom
+	kind build.NoteKind
 	// isNote tells an empty note from text.
 	isNote bool
 }
 
 // insertPieces parses text.insert's html into pieces, refusing whatever
-// is not text, a line break, a tab or a footnote.
+// is not text, a line break, a tab, a footnote or an endnote.
 func insertPieces(s string) ([]htmlPiece, error) {
 	c, err := parseParagraphHTML(s)
 	if err != nil {
 		return nil, parseRejection(err, "html")
 	}
 	if c.Attrs != nil {
-		return nil, reject("invalid_operation", "html", "text.insert html is inline content: text and <footnote>, not a <%s>; paragraph.insert adds a paragraph", c.Attrs.Tag)
+		return nil, reject("invalid_operation", "html", "text.insert html is inline content: text, <footnote> and <endnote>, not a <%s>; paragraph.insert adds a paragraph", c.Attrs.Tag)
 	}
 	var out []htmlPiece
 	var text strings.Builder
@@ -43,20 +45,20 @@ func insertPieces(s string) ([]htmlPiece, error) {
 	for _, a := range c.Atoms {
 		switch {
 		case a.Link.OK:
-			return nil, reject("invalid_operation", "html<a>", "text.insert html holds text and <footnote> only; write a link with paragraph.replace")
+			return nil, reject("invalid_operation", "html<a>", "text.insert html holds text, <footnote> and <endnote> only; write a link with paragraph.replace")
 		case a.Kind == html.AtomChar && a.Fmt == html.Fmt{}:
 			text.WriteString(a.Text)
 		case a.Kind == html.AtomChar:
-			return nil, reject("invalid_operation", "html", "text.insert html holds text and <footnote> only: its text takes the formatting with's would; format it with text.format, or write formatted content with paragraph.replace")
+			return nil, reject("invalid_operation", "html", "text.insert html holds text, <footnote> and <endnote> only: its text takes the formatting with's would; format it with text.format, or write formatted content with paragraph.replace")
 		case a.Kind == html.AtomTab:
 			text.WriteByte('\t')
 		case a.Kind == html.AtomBr && a.Br == html.BrLine:
 			text.WriteByte('\n')
 		case a.Kind == html.AtomNote:
 			flush()
-			out = append(out, htmlPiece{note: a.Body, isNote: true})
+			out = append(out, htmlPiece{note: a.Body, kind: build.KindOf(a.Endnote), isNote: true})
 		default:
-			return nil, reject("invalid_operation", "html", "text.insert html holds text, line breaks and <footnote> only; write an equation, a page or column break or other content with paragraph.replace")
+			return nil, reject("invalid_operation", "html", "text.insert html holds text, line breaks, <footnote> and <endnote> only; write an equation, a page or column break or other content with paragraph.replace")
 		}
 	}
 	flush()
@@ -70,7 +72,7 @@ func insertPieces(s string) ([]htmlPiece, error) {
 
 // insertPieces inserts pieces at final-view character point of t's
 // paragraph: the text wearing the run properties of the text before the
-// point (else after it), as insertText gives them, and each footnote's
+// point (else after it), as insertText gives them, and each new note's
 // reference, as one insertion. No pieces write nothing.
 func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece) error {
 	if len(pieces) == 0 {
@@ -82,14 +84,14 @@ func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece) error
 	if err != nil {
 		return err
 	}
-	write := env.footnoteWriter(t.part, t.p, t.id)
+	write := env.noteWriter(t.part, t.p, t.id)
 	runs := make([]runPiece, 0, len(pieces))
 	for _, p := range pieces {
 		if !p.isNote {
 			runs = append(runs, runPiece{text: p.text})
 			continue
 		}
-		n, err := write(p.note)
+		n, err := write(p.kind, p.note)
 		if err != nil {
 			return buildRejection(err, "html")
 		}

@@ -31,16 +31,17 @@ type Options struct {
 	// from the part being built (the caller allocates it). Nil: links are
 	// refused.
 	Link func(href string) (string, error)
-	// Footnote writes a new footnote whose body is the given atoms (one
-	// paragraph's inline content) and returns its reference (Note). Nil:
-	// footnotes are refused, as in a header, a footer or a table cell an
-	// operation writes.
-	Footnote func(body []html.Atom) (Note, error)
+	// Note writes a new note of the kind (a footnote or an endnote)
+	// whose body is the given atoms (one paragraph's inline content) and
+	// returns its reference (Note). Nil: notes are refused, as in a
+	// header, a footer or a table cell an operation writes.
+	Note func(kind NoteKind, body []html.Atom) (Note, error)
 	// ReadNote writes the note a reference read showed names (an
 	// AtomNote with NoteID: <sup data-note data-note-id> in create's
 	// document HTML, its content in the document's <aside data-notes>)
-	// and returns its reference. Nil: such references are refused.
-	ReadNote func(id string) (Note, error)
+	// and returns its reference; kind is the reference's (data-note).
+	// Nil: such references are refused.
+	ReadNote func(kind NoteKind, id string) (Note, error)
 	// Image adds the media part of an image's data: URL, related from
 	// the part being built (the caller allocates it and dedupes), and
 	// gives the picture's relationship id, drawing id and own size. Nil:
@@ -328,7 +329,7 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 			}
 			run = nil
 		case html.AtomNote:
-			ref, err := b.footnote(container, a)
+			ref, err := b.note(container, a)
 			if err != nil {
 				return nil, err
 			}

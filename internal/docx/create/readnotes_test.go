@@ -19,7 +19,7 @@ import (
 )
 
 // read's notes markup round-trips through create: read a document with
-// footnotes, create from that markup, read again, and the second read's
+// footnotes or endnotes, create from that markup, read again, and the second read's
 // markup is the first's, but for what the contract lists as create's
 // differences (sameNotesContent): addresses (paragraph ids and data-ref,
 // fresh in a new document), note ids (a new note takes the next free id,
@@ -27,12 +27,12 @@ import (
 // that order) and the section's page (a section keeps the new document's
 // page).
 
-// noteRef matches a note reference's id in read's markup.
-var noteRef = regexp.MustCompile(`<sup data-note="footnote" data-note-id="([^"]*)"`)
+// noteRef matches a note reference's kind and id in read's markup.
+var noteRef = regexp.MustCompile(`<sup data-note="(footnote|endnote)" data-note-id="([^"]*)"`)
 
-// noteDiv matches one note body of read's <aside data-notes="footnote">
-// (a note body holds no <div>: its paragraphs and tables only).
-var noteDiv = regexp.MustCompile(`<div data-note-body="footnote" data-note-id="([^"]*)">((?s:.*?))</div>(?:<div data-note-body|</aside>)`)
+// noteDiv matches one note body of read's <aside data-notes> of either
+// kind (a note body holds no <div>: its paragraphs and tables only).
+var noteDiv = regexp.MustCompile(`<div data-note-body="(footnote|endnote)" data-note-id="([^"]*)">((?s:.*?))</div>(?:<div data-note-body|</aside>)`)
 
 // addresses are what read writes to address content: ids and data-ref.
 var addresses = regexp.MustCompile(` id="[^"]*"| data-ref="[^"]*"`)
@@ -40,39 +40,43 @@ var addresses = regexp.MustCompile(` id="[^"]*"| data-ref="[^"]*"`)
 // sectionPage are the derived page attributes of read's <section>.
 var sectionPage = regexp.MustCompile(` data-(?:page-width-twips|page-height-twips|orientation|columns|column-spacing-twips|column-separator|break-type|page-number-format|page-number-start)="[^"]*"`)
 
-// footnoteAside matches read's footnotes aside.
-var footnoteAside = regexp.MustCompile(`(?s)\n?<aside data-notes="footnote">.*?</aside>`)
+// notesAside matches read's footnotes or endnotes aside.
+var notesAside = regexp.MustCompile(`(?s)\n?<aside data-notes="(?:footnote|endnote)">.*?</aside>`)
 
 // sameNotesContent is markup m with create's listed differences taken
-// out: footnote ids renumbered in order of first reference, the aside's
-// notes in that order, addresses removed and section pages dropped.
+// out: each kind's note ids renumbered in order of first reference, the
+// asides' notes in that order (footnotes, then endnotes), addresses
+// removed and section pages dropped.
 func sameNotesContent(m string) string {
-	ids := map[string]string{}
+	ids := map[string]map[string]string{"footnote": {}, "endnote": {}}
 	for _, r := range noteRef.FindAllStringSubmatch(m, -1) {
-		if _, ok := ids[r[1]]; !ok {
-			ids[r[1]] = strconv.Itoa(len(ids) + 1)
+		if _, ok := ids[r[1]][r[2]]; !ok {
+			ids[r[1]][r[2]] = strconv.Itoa(len(ids[r[1]]) + 1)
 		}
 	}
-	renumber := func(id string) string {
-		if n, ok := ids[id]; ok {
+	renumber := func(kind, id string) string {
+		if n, ok := ids[kind][id]; ok {
 			return n
 		}
 		return "unreferenced:" + id
 	}
 	var notes []string
-	if a := footnoteAside.FindString(m); a != "" {
+	for _, a := range notesAside.FindAllString(m, -1) {
+		var kind []string
 		for _, d := range noteDiv.FindAllStringSubmatch(a, -1) {
-			notes = append(notes, renumber(d[1])+": "+d[2])
+			kind = append(kind, d[1]+" "+renumber(d[1], d[2])+": "+d[3])
 		}
-		slices.SortFunc(notes, func(x, y string) int {
-			nx, _ := strconv.Atoi(x[:strings.Index(x, ":")])
-			ny, _ := strconv.Atoi(y[:strings.Index(y, ":")])
+		slices.SortFunc(kind, func(x, y string) int {
+			nx, _ := strconv.Atoi(x[strings.Index(x, " ")+1 : strings.Index(x, ":")])
+			ny, _ := strconv.Atoi(y[strings.Index(y, " ")+1 : strings.Index(y, ":")])
 			return nx - ny
 		})
+		notes = append(notes, kind...)
 	}
-	body := footnoteAside.ReplaceAllString(m, "")
+	body := notesAside.ReplaceAllString(m, "")
 	body = noteRef.ReplaceAllStringFunc(body, func(s string) string {
-		return `<sup data-note="footnote" data-note-id="` + renumber(noteRef.FindStringSubmatch(s)[1]) + `"`
+		r := noteRef.FindStringSubmatch(s)
+		return `<sup data-note="` + r[1] + `" data-note-id="` + renumber(r[1], r[2]) + `"`
 	})
 	return sameNotesParts(body, strings.Join(notes, "\n"))
 }
@@ -85,18 +89,22 @@ func sameNotesParts(body, notes string) string {
 }
 
 // TestCreateReadNotesRoundTrip: read's markup of documents with
-// footnotes (in body paragraphs and a table cell, with formatting, links
-// and equations, over two sections) is create's input, and the document
-// create makes reads the same, ids aside.
+// footnotes, endnotes or both (in body paragraphs and a table cell, with
+// formatting, links and equations, over two sections) is create's
+// input, and the document create makes reads the same, ids aside.
 func TestCreateReadNotesRoundTrip(t *testing.T) {
+	two := `<h1>T<footnote>Heading note.</footnote></h1><table><tr><td>Cell<footnote>Cell <b>note</b>.</footnote></td></tr></table>` +
+		`<p>x<footnote>E <equation display="inline">x^{2}</equation></footnote> and<footnote>Two</footnote></p>` +
+		`<section/><header><p>H</p></header><p>Second section<footnote>Last.</footnote></p>`
 	for _, in := range []string{
+		noteTag("endnote", `<p>Claim<footnote>Source, <i>2024</i>, <a href="https://example.com/s">site</a>.</footnote> goes on.</p>`),
+		noteTag("endnote", two),
+		`<p>a<footnote>F1</footnote> b<endnote>E1 <i>i</i></endnote> c<endnote>E2</endnote></p><table><tr><td>d<footnote>F2</footnote><endnote>E3</endnote></td></tr></table>`,
 		`<p>Claim<footnote>Source, <i>2024</i>, <a href="https://example.com/s">site</a>.</footnote> goes on.</p>`,
-		`<h1>T<footnote>Heading note.</footnote></h1><table><tr><td>Cell<footnote>Cell <b>note</b>.</footnote></td></tr></table>` +
-			`<p>x<footnote>E <equation display="inline">x^{2}</equation></footnote> and<footnote>Two</footnote></p>` +
-			`<section/><header><p>H</p></header><p>Second section<footnote>Last.</footnote></p>`,
+		two,
 	} {
 		m := markupOf(t, created(t, in))
-		if !strings.Contains(m, `<aside data-notes="footnote">`) {
+		if !strings.Contains(m, `<aside data-notes="`) {
 			t.Fatalf("no notes in\n%s", m)
 		}
 		again := markupOf(t, created(t, m))
@@ -157,8 +165,11 @@ func TestCreateReadNotesRefusals(t *testing.T) {
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x<footnote>y</footnote></p>`)), "html<footnote>", "a footnote's body cannot hold"},
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p data-style="Funotentext">`+mark+` x</p>`)), "html@class", `class "Funotentext" names no paragraph style`},
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<ol><li>`+mark+` x</li></ol>`)), "html<footnote>", "list item"},
-		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p>`, "html<endnote>", "endnotes cannot be written"},
-		{`<p>a</p><aside data-notes="endnote"><div data-note-body="endnote" data-note-id="1"><p>` + mark + ` x</p></div></aside>`, "html<endnote>", "endnote 1"},
+		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p>`, "html<sup>", `<sup data-note-id="1"> names no note in <aside data-notes="endnote">`},
+		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p>` + aside(note("1", `<p>`+mark+` x</p>`)), "html<sup>", `<sup data-note-id="1"> names no note in <aside data-notes="endnote">`},
+		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p>`)) + `<aside data-notes="endnote"><div data-note-body="endnote" data-note-id="1"><p>` + mark + ` x</p></div></aside>`, "html<aside>", "endnote 1 in <aside data-notes> has no reference"},
+		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="endnote"><div data-note-body="endnote" data-note-id="1"><p>` + mark + ` x<footnote>y</footnote></p></div></aside>`, "html<footnote>", "an endnote's body cannot hold a footnote"},
+		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="endnote"><div data-note-body="endnote" data-note-id="1"><p>` + mark + ` x</p><p>y</p></div></aside>`, "html<aside>", "endnote 1 in <aside data-notes> has several paragraphs"},
 		{`<header><p>h` + ref("1") + `</p></header><p>a</p>` + aside(note("1", `<p>`+mark+` x</p>`)), "html<sup>", "can stand only in a paragraph of the document's body"},
 		{`<p>a<sup data-note="footnote"><a>1</a></sup></p>`, "html", "needs the data-note-id"},
 		{`<p>a</p><aside data-notes="comment"></aside>`, "html", `data-notes="footnote" or "endnote"`},
@@ -185,6 +196,9 @@ type notesOutcome struct {
 	// KnownBody is set when the notes read the same and the body differs
 	// as knownBodyDifferences lists.
 	KnownBody bool
+	// KnownNotes is set when the notes differ as knownNoteDifferences
+	// lists (and the body reads the same).
+	KnownNotes bool
 	// Refused is create's refusal: its path and the start of its message.
 	Refused string
 }
@@ -198,6 +212,21 @@ var knownBodyDifferences = map[string]string{
 	// empty paragraph's mark as font-size:unset; create writes it, and
 	// read then shows font-family:unset;font-size:unset.
 	"ooxmlexport/tdf169986_bottomSpacing.docx": "an empty paragraph's font-size:unset reads back with font-family:unset",
+}
+
+// knownNoteDifferences are corpus documents whose notes read differently
+// after the round trip for a reason outside the note writer, by corpus
+// name, with the reason. An entry whose notes read the same fails, so
+// the list only shrinks.
+var knownNoteDifferences = map[string]string{
+	// Pre-existing in create (footnotes alike: the same markup with
+	// footnote for endnote reads back the same way): the note's
+	// paragraph keeps data-style="EndnoteText", but the new document's
+	// EndnoteText is the template's (no color), not the source's
+	// (color 993300), and read shows the mark's and the text's
+	// formatting against the style definition, so color:unset and
+	// font-size:10pt read back differently.
+	"ooxmlexport/tdf82173_endnoteStyle.docx": "the source's note text style differs from the template's",
 }
 
 // TestCreateReadNotesCorpus is the round trip on every corpus document
@@ -252,7 +281,17 @@ func TestCreateReadNotesCorpus(t *testing.T) {
 		}
 		ab, an := cut(a)
 		bb, bn := cut(b)
-		if an != bn {
+		knownNotes, isKnownNotes := knownNoteDifferences[f.Name]
+		switch {
+		case isKnownNotes && an == bn:
+			t.Fatalf("listed in knownNoteDifferences (%s), but the notes read the same: remove the entry", knownNotes)
+		case isKnownNotes:
+			if ab != bb {
+				t.Fatalf("created from read's markup, its body reads differently:\n%s", firstDifference(ab, bb))
+			}
+			o.KnownNotes = true
+			return
+		case an != bn:
 			t.Fatalf("created from read's markup, its notes read differently:\n%s", firstDifference(an, bn))
 		}
 		if isKnown {
@@ -267,7 +306,7 @@ func TestCreateReadNotesCorpus(t *testing.T) {
 		}
 		o.Equal = true
 	})
-	notes, equal, knownBody := 0, 0, 0
+	notes, equal, knownBody, knownNotes := 0, 0, 0, 0
 	refused := map[string]int{}
 	for _, r := range results {
 		if r.Value.Notes {
@@ -279,12 +318,15 @@ func TestCreateReadNotesCorpus(t *testing.T) {
 		if r.Value.KnownBody {
 			knownBody++
 		}
+		if r.Value.KnownNotes {
+			knownNotes++
+		}
 		if r.Value.Refused != "" {
 			refused[r.Value.Refused]++
 		}
 	}
-	t.Logf("%d files, %d with notes: %d round-tripped equal, %d with equal notes and a known body difference, %d refused",
-		len(results), notes, equal, knownBody, notes-equal-knownBody)
+	t.Logf("%d files, %d with notes: %d round-tripped equal, %d with equal notes and a known body difference, %d with a known note difference, %d refused",
+		len(results), notes, equal, knownBody, knownNotes, notes-equal-knownBody-knownNotes)
 	for _, k := range slices.Sorted(maps.Keys(refused)) {
 		t.Logf("  %3d %s", refused[k], k)
 	}

@@ -10,11 +10,11 @@
 // or cell), lists (each <ol>/<ul> a numbering definition of its own),
 // sections (<section/>, first-page) and their headers and footers
 // (default, first, even), and images (data: URLs of PNG, JPEG or GIF,
-// one media part per distinct image), and footnotes in the body
-// (build.Footnotes, with the template's footnote styles added to the
-// document with its first note): <footnote> and read's notes markup
-// (notes.go). read's whole-document markup is accepted unchanged.
-// Endnotes, and footnotes in headers, footers or inside a note, are
+// one media part per distinct image), and footnotes and endnotes in the
+// body (build.Notes, with the template's styles of a kind added to the
+// document with its first note of the kind): <footnote>, <endnote> and
+// read's notes markup (notes.go). read's whole-document markup is
+// accepted unchanged. Notes in headers, footers or inside a note are
 // refused with invalid_operation naming the element.
 package create
 
@@ -210,9 +210,9 @@ func fill(tpl []byte, input string, secs []section, read *readNotes, mark func(s
 	lists := &build.Lists{New: build.NewListIn(ws)}
 	even := false
 	pics := newMedia(ws)
-	notes := build.NewFootnotes(ws, build.FootnoteOptions{Styles: func() error { return addNoteStyles(ws) }})
+	notes := build.NewNotes(ws, build.NoteOptions{Styles: func(kind build.NoteKind) error { return addNoteStyles(ws, kind) }})
 	read.writer = notes
-	opt := build.Options{Link: build.Linker(ws, part), Image: pics.in(part), Footnote: notes.Add, ReadNote: read.write}
+	opt := build.Options{Link: build.Linker(ws, part), Image: pics.in(part), Note: notes.Add, ReadNote: read.write}
 	for i, sec := range secs {
 		last, err := placeBlocks(h, body, final, sec.blocks, lists, opt, i+1 < len(secs) || len(sec.blocks) > 0, func(j int) {
 			if i == len(secs)/2 && j == len(sec.blocks)/2 {
@@ -415,10 +415,11 @@ func evenAndOdd(ws *docxedit.Workspace) error {
 	return err
 }
 
-// addNoteStyles adds the template's footnote styles, Word's "footnote
-// text" and "footnote reference", to the new document's styles part: a
-// document gets them with its first footnote, as Word adds them.
-func addNoteStyles(ws *docxedit.Workspace) error {
+// addNoteStyles adds the template's note styles of the kind, Word's
+// "footnote text" and "footnote reference" (or the endnote ones), to the
+// new document's styles part: a document gets them with its first note
+// of the kind, as Word adds them.
+func addNoteStyles(ws *docxedit.Workspace, kind build.NoteKind) error {
 	const part = "/word/styles.xml"
 	h, err := ws.Core().Part(part)
 	if err != nil {
@@ -429,10 +430,11 @@ func addNoteStyles(ws *docxedit.Workspace) error {
 		return err
 	}
 	root := doc.Root()
-	for _, frag := range []string{footnoteTextStyle, footnoteReferenceStyle} {
+	text, ref := noteStyles(kind)
+	for _, frag := range []string{text, ref} {
 		nodes, err := ws.Core().Parse(root, []byte(frag), map[string]string{"w": model.NSW})
 		if err != nil || len(nodes) != 1 {
-			return errors.Join(errors.New("create: a footnote style did not parse"), err)
+			return errors.Join(errors.New("create: a note style did not parse"), err)
 		}
 		if err := h.PlaceAt(root, nodes[0], nil); err != nil {
 			return err

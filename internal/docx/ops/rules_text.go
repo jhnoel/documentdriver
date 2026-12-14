@@ -92,7 +92,7 @@ var replaceParagraphRules = []Rule{
 }
 
 var insertTextRules = []Rule{
-	rule("text.insert takes with (plain text) or html (text and <footnote>)", "with",
+	rule("text.insert takes with (plain text) or html (text, <footnote> and <endnote>)", "with",
 		func(i *InsertText) bool { return i.With == nil && i.HTML == nil },
 		`{"op":"text.insert","at":"0000000A","position":"after"}`),
 	rule("with and html exclude each other; choose one", "html",

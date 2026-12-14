@@ -38,7 +38,8 @@ var opParagraphInsert = OpDef{
 // the allocator (slot n for item n), an explicit style alone, or else
 // the properties Word's Enter gives a paragraph typed beside a paragraph
 // anchor (inherit_paragraph_properties), and its inline content through
-// the build lowering, a <footnote> as a new note (footnoteWriter). The
+// the build lowering, a <footnote> or <endnote> as a new note
+// (noteWriter). The
 // content goes in as the author's w:ins and the
 // new paragraph mark as an inserted mark; direct mode accepts exactly
 // those. Items inserted after one anchor, by this operation or earlier
@@ -132,7 +133,7 @@ func (o *InsertParagraph) Run(env *Env) error {
 	if err := env.WS.Core().EnsureRootNamespace(part, docxedit.W14.Prefix, docxedit.W14.URIs[0], true); err != nil {
 		return err
 	}
-	opt := build.Options{Link: env.hyperlink, Footnote: env.footnoteWriter(part, anchor, address)}
+	opt := build.Options{Link: env.hyperlink, Note: env.noteWriter(part, anchor, address)}
 	var ids []string
 	for i, p := range ps {
 		got, err := env.WS.ParaIDs(part, env.Index, uint64(i), 1)

@@ -66,7 +66,11 @@ func TestCreateRefusals(t *testing.T) {
 		{`<p>a<footnote>n<footnote>m</footnote></footnote></p>`, "html<footnote>"},
 		{`<section><header><p>h<footnote>n</footnote></p></header><p>a</p></section>`, "html<footnote>"},
 		{`<p>a<footnote>n<img src="data:image/png;base64,iVBORw0KGgo="/></footnote></p>`, "html<img>"},
-		{`<p>a<endnote>n</endnote></p>`, "html<endnote>"},
+		{`<section><header><p>h<endnote>n</endnote></p></header><p>a</p></section>`, "html<endnote>"},
+		{`<p>a<endnote>n<footnote>m</footnote></endnote></p>`, "html<footnote>"},
+		{`<p>a<footnote>n<endnote>m</endnote></footnote></p>`, "html<endnote>"},
+		{`<p>a<endnote>n<endnote>m</endnote></endnote></p>`, "html<endnote>"},
+		{`<p>a<endnote>n<img src="data:image/png;base64,iVBORw0KGgo="/></endnote></p>`, "html<img>"},
 		{`<p class="NoSuchStyle">x</p>`, "html@class"},
 		{``, "html"},
 	} {

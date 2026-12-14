@@ -7,9 +7,9 @@ import (
 // Inline content. An operation that adds one paragraph's content
 // (paragraph.insert, and each item of its list form) takes the safe inline
 // set only: text with run formatting, links, breaks, tabs, equations and
-// footnotes (whose reference the builder places through
-// Options.Footnote). Paragraph and table structure, revision tags (the
-// engine authors revisions), pending-format tags, fields, endnotes,
+// footnotes and endnotes (whose reference the builder places through
+// Options.Note). Paragraph and table structure, revision tags (the
+// engine authors revisions), pending-format tags, fields,
 // images and comment milestones are refused, as docxdriver's parse_with
 // refuses them.
 
@@ -72,9 +72,6 @@ func inlineAtoms(items []html.Item, oneLink bool) ([]html.Atom, error) {
 				return nil, err
 			}
 		case html.AtomNote:
-			if a.Endnote {
-				return nil, errEndnote
-			}
 			if err := link.note(html.Opt[string]{}); err != nil {
 				return nil, err
 			}

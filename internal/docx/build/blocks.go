@@ -223,10 +223,6 @@ func checkAtom(a html.Atom, document bool) error {
 		if !document {
 			return unsupported("img")
 		}
-	case html.AtomNote:
-		if a.Endnote {
-			return errEndnote
-		}
 	case html.AtomMilestone:
 		return unsupported("comment-start")
 	}

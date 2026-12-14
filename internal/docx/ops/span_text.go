@@ -507,14 +507,14 @@ func (env *Env) insertText(t *textTarget, off int, text string, like *tree.Node,
 }
 
 // runPiece is one new run of an insertion: text, or (note set) the
-// reference of a new footnote.
+// reference of a new footnote or endnote.
 type runPiece struct {
 	text string
 	note *build.Note
 }
 
 // insertRuns inserts pieces at all-view point off of t's paragraph, one
-// new run each, in order: a text run wears a copy of like, a footnote
+// new run each, in order: a text run wears a copy of like, a note
 // reference run its note's run properties. They are recorded as one
 // insertion (Reviser.InsertPlaced; join lets it extend the author's own
 // insertion beside it).
@@ -533,7 +533,7 @@ func (env *Env) insertRuns(t *textTarget, off int, pieces []runPiece, like *tree
 		frag.WriteString("<w:r>")
 		switch {
 		case pc.note != nil:
-			frag.WriteString(pc.note.RunProperties + `<w:footnoteReference w:id="` + pc.note.ID + `"/>`)
+			frag.WriteString(pc.note.RunProperties + pc.note.Reference())
 		default:
 			if like != nil {
 				frag.WriteString("<" + like.Name() + ">")
