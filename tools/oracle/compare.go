@@ -215,7 +215,7 @@ func readKind(kase string) string {
 // oracle's CommandResult is converted with docxread.FromOracle, which is the
 // list of the surface differences (no wrapper, no nulls, snake_case keys,
 // addresses, one comment thread shape), and the content must then be
-// equal. Not compared: notes (docxdriver has none), and the anchor ranges
+// equal. Not compared: notes and properties (docxdriver has neither), and the anchor ranges
 // of --kind comments, which docxdriver gives as locators; their number
 // must agree. A case docxdriver refused must be refused: the Go side's
 // code and wording are the contract's.
@@ -243,6 +243,9 @@ func contractCompare(kase string, oracleOut []byte, oracleExit int, r result) (o
 	got = docxread.WithoutStoryAddresses(got).(docxread.Object)
 	for _, o := range []docxread.Object{want, got} {
 		delete(o, "notes")
+		// Core properties are Go-only: docxdriver 0.5.2 reads none
+		// (contract §8, document.set_properties).
+		delete(o, "properties")
 		if kind == "comments" {
 			threads, _ := o["comments"].([]any)
 			for _, t := range threads {
