@@ -315,7 +315,8 @@ func unwritableCells(pageSheet *tree.Node, names []string) []formulaCell {
 	return nil
 }
 
-// Run applies page.set (decision 6).
+// Run applies page.set (decision 6): size and orientation, then
+// background and background_page, then layers (setPageLayers).
 func (s *PageSetSpec) Run(ws *edit.Workspace, aliases map[string]string, units string, src ids.Source) (string, []string, []string, string, error) {
 	addr, err := resolvePage(s.At, aliases)
 	if err != nil {
@@ -336,6 +337,15 @@ func (s *PageSetSpec) Run(ws *edit.Workspace, aliases map[string]string, units s
 	}
 	if wrote && !slices.Contains(changed, addr) {
 		changed = append([]string{addr}, changed...)
+	}
+	if s.Layers != nil {
+		wrote, err := setPageLayers(ws, inherit.New(ws.Doc()), addr, *s.Layers)
+		if err != nil {
+			return "", nil, nil, "", err
+		}
+		if wrote && !slices.Contains(changed, addr) {
+			changed = append([]string{addr}, changed...)
+		}
 	}
 	return "", changed, nil, stale, nil
 }

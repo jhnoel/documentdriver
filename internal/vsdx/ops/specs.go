@@ -65,6 +65,7 @@ type ObjectAddSpec struct {
 	Crop       []float64        `json:"crop,omitempty" plan:"optional" doc:"A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100."`
 	TextBlock  *TextBlockSpec   `json:"text_block,omitempty" plan:"optional" doc:"The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (vsdx help render)."`
 	Hyperlinks *[]HyperlinkSpec `json:"hyperlinks,omitempty" plan:"optional" doc:"The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel, or a file path (relative, rooted, UNC, or a drive letter path; no other scheme), refused even when read shows it; sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken."`
+	Layers     *[]string        `json:"layers,omitempty" plan:"optional" doc:"The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op."`
 	img        *imageInput      // the checked image (CheckImages)
 }
 
@@ -87,6 +88,7 @@ type ObjectSetSpec struct {
 	Crop       []float64        `json:"crop,omitempty" plan:"optional" doc:"A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100."`
 	TextBlock  *TextBlockSpec   `json:"text_block,omitempty" plan:"optional" doc:"The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (vsdx help render)."`
 	Hyperlinks *[]HyperlinkSpec `json:"hyperlinks,omitempty" plan:"optional" doc:"The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel, or a file path (relative, rooted, UNC, or a drive letter path; no other scheme), refused even when read shows it; sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken."`
+	Layers     *[]string        `json:"layers,omitempty" plan:"optional" doc:"The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op."`
 	img        *imageInput      // the checked image (CheckImages)
 }
 
@@ -219,13 +221,15 @@ type PageRenameSpec struct {
 	Name string `json:"name" doc:"The page's new name, as read shows it."`
 }
 
-// PageSetSpec is page.set: orientation and/or size (decision 6).
+// PageSetSpec is page.set: orientation and/or size (decision 6),
+// background, and the page's layers.
 type PageSetSpec struct {
-	At             string    `json:"at" doc:"A page address as read shows it (page0), or $name."`
-	Size           []float64 `json:"size,omitempty" plan:"optional" doc:"[width, height] in points, or the plan's units, as read shows size."`
-	Orientation    string    `json:"orientation,omitempty" plan:"optional" doc:"portrait or landscape, as read shows orientation."`
-	Background     *bool     `json:"background,omitempty" plan:"optional" doc:"true: a background page; false: a foreground page, as read shows background."`
-	BackgroundPage string    `json:"background_page,omitempty" plan:"optional" doc:"A background page's address for this page to use, as read shows background_page, or \"none\"."`
+	At             string       `json:"at" doc:"A page address as read shows it (page0), or $name."`
+	Size           []float64    `json:"size,omitempty" plan:"optional" doc:"[width, height] in points, or the plan's units, as read shows size."`
+	Orientation    string       `json:"orientation,omitempty" plan:"optional" doc:"portrait or landscape, as read shows orientation."`
+	Background     *bool        `json:"background,omitempty" plan:"optional" doc:"true: a background page; false: a foreground page, as read shows background."`
+	BackgroundPage string       `json:"background_page,omitempty" plan:"optional" doc:"A background page's address for this page to use, as read shows background_page, or \"none\"."`
+	Layers         *[]LayerSpec `json:"layers,omitempty" plan:"optional" doc:"The page's layers as read shows layers, replacing them: [{id, name, index, visible, print, lock}, ...]. An entry with index is that layer, and name renames it (its members stay), visible, print and lock set it, and members left out keep their value; id is taken as read shows it and not used. An entry without index is a new layer, added after the others with the next index; name is needed, visible and print default to true, lock to false. A layer left out is deleted. Entries keep read's order, new ones last. Refused: deleting a layer objects belong to, or one below a layer that stays."`
 }
 
 // objectAddRules are object.add's document-independent checks, in the
@@ -275,6 +279,7 @@ var objectAddRefuses = []string{
 	"a connector whose ends coincide",
 	"whole-shape glue on a connector without the dynamic glue cells",
 	"hyperlinks on an instance of a master that stores Hyperlink rows (only the master's list, a no-op, is taken)",
+	"layers naming a layer of another page (layers[i]); a layer the page lacks is not_found",
 }
 
 // objectSetRules are object.set's document-independent checks, in the
@@ -305,6 +310,7 @@ var objectSetRefuses = []string{
 	"fill and line on a picture or other read-only kind (Foreign or guide shape)",
 	"hyperlinks on an instance whose master stores Hyperlink rows (only the list read shows, a no-op, is taken)",
 	"hyperlinks on a shape whose own Hyperlink cells are bound to formulas, or on a guide shape",
+	"layers naming a layer of another page (layers[i]), or on a shape whose own LayerMember is bound to a formula; a layer the page lacks is not_found",
 }
 
 // textSetRules are text.set's document-independent checks, in the
@@ -393,7 +399,7 @@ var pageSetRules = []string{
 	"at must be a page address or $name",
 	"orientation must be portrait or landscape",
 	"size must be two positive numbers",
-	"page.set needs orientation, size, background or background_page",
+	"page.set needs orientation, size, background, background_page or layers",
 }
 
 // pageSetRefuses are page.set's document-dependent refusals, one per
@@ -401,6 +407,10 @@ var pageSetRules = []string{
 var pageSetRefuses = []string{
 	"scaled-page geometry: geometry is not edited on a page with a drawing scale (size)",
 	"formula-bound cells: PageWidth, PageHeight or PrintPageOrientation bound to a formula vsdx does not evaluate",
+	"layers out of read's order, or a new layer before an existing one (layers[i]); an index the page lacks is not_found",
+	"layers deleting a layer objects belong to (naming them), or a layer below one that stays (which would renumber the layers)",
+	"layers renaming or adding a layer to a name another layer of the page has, ignoring case (layers[i].name)",
+	"layers on a page whose Layer section has rows read does not show, or whose layer cells to write are bound to formulas",
 }
 
 // init registers the help data of the ops whose specs live in this

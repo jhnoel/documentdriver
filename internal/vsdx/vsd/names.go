@@ -149,6 +149,31 @@ var HyperlinkCells = [...]string{
 	CellLinkFrame, CellLinkSortKey, CellLinkNewWindow, CellLinkDefault, CellLinkInvisible,
 }
 
+// Layer row cells (MS-VSDX Layer section, a page sheet's indexed
+// rows), in the order LayerCells lists them.
+const (
+	CellLayerName       = "Name"
+	CellLayerColor      = "Color"
+	CellLayerStatus     = "Status"
+	CellLayerVisible    = "Visible"
+	CellLayerPrint      = "Print"
+	CellLayerActive     = "Active"
+	CellLayerLock       = "Lock"
+	CellLayerSnap       = "Snap"
+	CellLayerGlue       = "Glue"
+	CellLayerNameUniv   = "NameUniv"
+	CellLayerColorTrans = "ColorTrans"
+)
+
+// LayerCells are the cells of a Layer row in the order Visio writes
+// them (the corpus's Visio-saved drawings, e.g. vsdx-js
+// tests/Connectors.vsdx, visio/pages/pages.xml), which is the order a
+// new Layer row is written in.
+var LayerCells = [...]string{
+	CellLayerName, CellLayerColor, CellLayerStatus, CellLayerVisible, CellLayerPrint,
+	CellLayerActive, CellLayerLock, CellLayerSnap, CellLayerGlue, CellLayerNameUniv, CellLayerColorTrans,
+}
+
 // ArrowNames maps the stored arrow indexes the contract names
 // (docs/contract.md §3, Line ends) to their names; ArrowIndex is the
 // reverse. An index not in the table is shown as its stored string.

@@ -298,25 +298,7 @@ func (w *Workspace) ensurePropertySection(part string, shapeNode *tree.Node) (*t
 // there is one, else a new Section created by a Parse and a SlotEnd
 // insert, as SetText does for sections.
 func (w *Workspace) ensureSection(part string, shapeNode *tree.Node, name string) (*tree.Node, error) {
-	if s := findChild(shapeNode, vsd.ElemSection, name); s != nil {
-		return s, nil
-	}
-	frag := []byte("<Section N='" + name + "'/>")
-	nodes, err := w.core.Parse(shapeNode, frag, nil)
-	if err != nil {
-		return nil, fmt.Errorf("vsdx edit: %s section: %w", name, err)
-	}
-	if len(nodes) != 1 || nodes[0].Kind() != tree.ElementNode || !isElem(nodes[0], vsd.ElemSection) {
-		return nil, fmt.Errorf("vsdx edit: section fragment is not a single Section element")
-	}
-	pos, err := w.core.SlotEnd(shapeNode, "v:Shape", vsdxNS.Name(vsd.ElemSection), true, nil, nil)
-	if err != nil {
-		return nil, fmt.Errorf("vsdx edit: %w", err)
-	}
-	if err := w.core.Insert(part, pos, nodes[0], nil); err != nil {
-		return nil, fmt.Errorf("vsdx edit: %w", err)
-	}
-	return nodes[0], nil
+	return w.ensureSectionIn(part, shapeNode, "v:Shape", name)
 }
 
 // propRowFragment returns the Row element of p as XML: the full row

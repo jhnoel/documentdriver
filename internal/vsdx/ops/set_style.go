@@ -163,11 +163,32 @@ func loadStyleShape(ws *edit.Workspace, a vsd.Address, addr string) (*styleShape
 // does, Foreign and guide shapes included (their place cells are
 // written by group.create).
 func loadShapeSheet(ws *edit.Workspace, a vsd.Address, addr string) (*styleShape, error) {
+	if ws.Doc().Kind == doc.Stencil {
+		return nil, cli.Errorf(cli.CodeOperationFailed, "at", "%s is in a stencil: stencils cannot be edited", addr)
+	}
+	part, root, err := pageContents(ws, a)
+	if err != nil {
+		return nil, err
+	}
+	node := findTextShape(root, a.Shape, a.Dup)
+	if node == nil {
+		return nil, cli.Errorf(cli.CodeNotFound, "at", "no %s: not found", addr)
+	}
+	return &styleShape{addr: addr, part: part, node: node, res: inherit.New(ws.Doc()), shape: textShapeOf(node)}, nil
+}
+
+// pageContents returns the part and the working PageContents root of
+// the page of address a (its Container and PageDup), found through the
+// workspace's document (ws.Doc, so a page an earlier op added is
+// found), refusing a stencil (operation_failed at at), and reporting a
+// missing page as not_found at at and an unreadable page part as
+// unreadable_target.
+func pageContents(ws *edit.Workspace, a vsd.Address) (string, *tree.Node, error) {
 	// The workspace's document has the pages earlier operations
 	// added; doc.Open of the package does not.
 	d := ws.Doc()
 	if d.Kind == doc.Stencil {
-		return nil, cli.Errorf(cli.CodeOperationFailed, "at", "%s is in a stencil: stencils cannot be edited", addr)
+		return "", nil, cli.Errorf(cli.CodeOperationFailed, "at", "%s is in a stencil: stencils cannot be edited", vsd.PageID(a.Container, a.PageDup))
 	}
 	var entry doc.PageEntry
 	found := false
@@ -183,24 +204,20 @@ func loadShapeSheet(ws *edit.Workspace, a vsd.Address, addr string) (*styleShape
 		}
 	}
 	if !found {
-		return nil, cli.Errorf(cli.CodeNotFound, "at", "no %s: not found", vsd.PageID(a.Container, a.PageDup))
+		return "", nil, cli.Errorf(cli.CodeNotFound, "at", "no %s: not found", vsd.PageID(a.Container, a.PageDup))
 	}
 	if entry.Part == "" {
-		return nil, &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: "it has no part"}
+		return "", nil, &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: "it has no part"}
 	}
 	working, err := ws.Core().Tree(entry.Part)
 	if err != nil {
-		return nil, &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: err.Error()}
+		return "", nil, &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: err.Error()}
 	}
 	root := working.Root()
 	if root == nil || !vsd.IsMain(root.Space()) || root.Local() != vsd.ElemPageContents {
-		return nil, &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: "it is not a " + vsd.ElemPageContents + " part"}
+		return "", nil, &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: "it is not a " + vsd.ElemPageContents + " part"}
 	}
-	node := findTextShape(root, a.Shape, a.Dup)
-	if node == nil {
-		return nil, cli.Errorf(cli.CodeNotFound, "at", "no %s: not found", addr)
-	}
-	return &styleShape{addr: addr, part: entry.Part, node: node, res: inherit.New(d), shape: textShapeOf(node)}, nil
+	return entry.Part, root, nil
 }
 
 // styleCells builds the cells setStyle writes for the fill and line

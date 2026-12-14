@@ -249,7 +249,7 @@ func checkObjectSet(s *ObjectSetSpec) (string, string, bool) {
 	if s.ToGlue != nil && !glueOK(*s.ToGlue, true) {
 		return "to_glue must name a shape or $name, with an optional point, or none", "to_glue", true
 	}
-	if s.Box == nil && s.Rot == nil && s.FlipH == nil && s.FlipV == nil && s.Name == nil && s.Fill == nil && s.Line == nil && s.Shadow == nil && s.Image == nil && s.Crop == nil && s.From == nil && s.To == nil && s.FromGlue == nil && s.ToGlue == nil && s.TextBlock == nil && s.Hyperlinks == nil {
+	if s.Box == nil && s.Rot == nil && s.FlipH == nil && s.FlipV == nil && s.Name == nil && s.Fill == nil && s.Line == nil && s.Shadow == nil && s.Image == nil && s.Crop == nil && s.From == nil && s.To == nil && s.FromGlue == nil && s.ToGlue == nil && s.TextBlock == nil && s.Hyperlinks == nil && s.Layers == nil {
 		return "object.set needs a field to set", "", true
 	}
 	return "", "", false
@@ -338,8 +338,8 @@ func checkPageSet(s *PageSetSpec) (string, string, bool) {
 	if s.Size != nil && !sizeOK(s.Size) {
 		return "size must be two positive numbers", "size", true
 	}
-	if s.Orientation == "" && s.Size == nil && s.Background == nil && s.BackgroundPage == "" {
-		return "page.set needs orientation, size, background or background_page", "", true
+	if s.Orientation == "" && s.Size == nil && s.Background == nil && s.BackgroundPage == "" && s.Layers == nil {
+		return "page.set needs orientation, size, background, background_page or layers", "", true
 	}
 	return "", "", false
 }

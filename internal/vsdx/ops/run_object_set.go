@@ -16,7 +16,7 @@ import (
 
 // Run applies object.set: it calls setTransform, scaleGroupChildren
 // (when the transform changed), setStyle, setTextBlock, setPicture,
-// setEnds and setHyperlinks
+// setEnds, setHyperlinks and setLayerMembers
 // for the fields the spec gives, in that order, and merges their
 // changed and stale reports into one. Changed holds each changed
 // address once, in the order the fields first changed it, and stale
@@ -60,6 +60,13 @@ func (s *ObjectSetSpec) Run(ws *edit.Workspace, aliases map[string]string, units
 				return nil, "", nil
 			}
 			c, err := setHyperlinks(ws, s.At, *s.Hyperlinks, aliases)
+			return c, "", err
+		},
+		func() ([]string, string, error) {
+			if s.Layers == nil {
+				return nil, "", nil
+			}
+			c, err := setLayerMembers(ws, s.At, *s.Layers, aliases)
 			return c, "", err
 		},
 	} {

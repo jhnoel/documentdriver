@@ -1280,6 +1280,8 @@ func lawSuiteRuns() []lawSuiteRun {
 		mk("text_block", func(t *testing.T, src string, rep *laws.Report) { textBlockSuite().Check(t, src, 24, rep) }),
 		mk("duplicate", func(t *testing.T, src string, rep *laws.Report) { duplicateSuite(t, src).Check(t, src, 25, rep) }),
 		mk("hyperlinks", func(t *testing.T, src string, rep *laws.Report) { hyperlinksSuite().Check(t, src, 26, rep) }),
+		mk("page-layers", func(t *testing.T, src string, rep *laws.Report) { pageLayersSuite().Check(t, src, 27, rep) }),
+		mk("object-layers", func(t *testing.T, src string, rep *laws.Report) { objectLayersSuite().Check(t, src, 28, rep) }),
 	}
 }
 

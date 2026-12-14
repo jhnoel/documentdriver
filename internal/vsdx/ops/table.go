@@ -50,7 +50,7 @@ var Ops = []OpDef{
 	{Name: "prop.set", Summary: "set a shape data row's value", New: func() Spec { return &PropSetSpec{} }},
 	{Name: "page.add", Summary: "add a page", New: func() Spec { return &PageAddSpec{} }},
 	{Name: "page.rename", Summary: "rename a page", New: func() Spec { return &PageRenameSpec{} }},
-	{Name: "page.set", Summary: "set a page's size or orientation", New: func() Spec { return &PageSetSpec{} }},
+	{Name: "page.set", Summary: "set a page's size, orientation, background or layers", New: func() Spec { return &PageSetSpec{} }},
 	{Name: "object.move", Summary: "translate an object by dx, dy", New: func() Spec { return &ObjectMoveSpec{} }},
 	{Name: "object.delete", Summary: "delete an object and the Connect rows that name it", New: func() Spec { return &ObjectDeleteSpec{} }},
 	{Name: "object.duplicate", Summary: "copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy", New: func() Spec { return &ObjectDuplicateSpec{} }},

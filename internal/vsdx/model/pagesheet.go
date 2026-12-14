@@ -2,7 +2,6 @@ package model
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -142,34 +141,16 @@ func pageFacts(p *Page, d *doc.Document, r *inherit.Resolver, e *doc.PageEntry) 
 			p.Notes = append(p.Notes, doc.Note{At: p.ID, Reason: "drawing scale " + scaleText(pageScale, drawingScale) + ": lengths are stored drawing units"})
 		}
 	}
-	if pageSheet != nil {
-		for _, key := range pageSheet.Rows(vsd.SectionLayer) {
-			if pageSheet.Deleted(key) {
-				continue
-			}
-			nameCell, ok := pageSheet.Cell(key.WithCell("Name"))
-			if !ok {
-				continue
-			}
-			var visible, printLayer, lock bool
-			if c, ok := pageSheet.Cell(key.WithCell("Visible")); ok {
-				visible, _ = vsd.Bool(c.V)
-			}
-			if c, ok := pageSheet.Cell(key.WithCell("Print")); ok {
-				printLayer, _ = vsd.Bool(c.V)
-			}
-			if c, ok := pageSheet.Cell(key.WithCell("Lock")); ok {
-				lock, _ = vsd.Bool(c.V)
-			}
-			p.Layers = append(p.Layers, Layer{
-				ID:      vsd.LayerID(p.ID, nameCell.V),
-				Name:    nameCell.V,
-				Index:   key.RowIX,
-				Visible: visible,
-				Print:   printLayer,
-				Lock:    lock,
-			})
-		}
+	layers, _ := inherit.PageLayers(pageSheet)
+	for _, l := range layers {
+		p.Layers = append(p.Layers, Layer{
+			ID:      vsd.LayerID(p.ID, l.Name),
+			Name:    l.Name,
+			Index:   l.Index,
+			Visible: l.Visible,
+			Print:   l.Print,
+			Lock:    l.Lock,
+		})
 	}
 }
 
@@ -240,13 +221,9 @@ func layerMembers(p *Page, v string) []string {
 		return nil
 	}
 	var out []string
-	for tok := range strings.SplitSeq(v, ";") {
-		tok = strings.TrimSpace(tok)
-		if tok == "" {
-			continue
-		}
-		ix, err := strconv.Atoi(tok)
-		if err != nil {
+	for tok := range inherit.MemberTokens(v) {
+		ix, ok := inherit.MemberIndex(tok)
+		if !ok {
 			p.Notes = append(p.Notes, doc.Note{At: p.ID, Reason: "layer index " + tok + " has no layer row"})
 			continue
 		}
