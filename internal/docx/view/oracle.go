@@ -2,6 +2,7 @@ package view
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -36,11 +37,11 @@ func FromOracleMarkup(text string) string {
 		// The paragraph the equation is in: the last one that starts
 		// before it, unless a paragraph without an id starts in between.
 		ref := "equation:" + text[m[4]:m[5]]
-		for i := len(paragraphs) - 1; i >= 0; i-- {
-			if paragraphs[i][0] < m[0] {
-				between := text[paragraphs[i][1]:m[0]]
+		for _, paragraph := range slices.Backward(paragraphs) {
+			if paragraph[0] < m[0] {
+				between := text[paragraph[1]:m[0]]
 				if !strings.Contains(between, "<p>") && !strings.Contains(between, "<p ") {
-					ref = text[paragraphs[i][2]:paragraphs[i][3]] + "/" + ref
+					ref = text[paragraph[2]:paragraph[3]] + "/" + ref
 				}
 				break
 			}
