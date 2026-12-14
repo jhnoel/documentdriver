@@ -24,7 +24,7 @@ var readCommand = &cli.Command{
 		{Name: "view", Value: "view", Enum: model.Views, Help: "cells (default): values and formulas; values: stored values only; formulas: formulas only"},
 		{Name: "group", Help: "with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)"},
 		{Name: "limit", Value: "n", Help: "at most n cells, cut at a whole row (default 10000; 0 is no limit)"},
-		{Name: "kind", Value: "kind", Enum: kinds, Help: "what to list (default workbook; names, tables, styles and comments are not yet supported)"},
+		{Name: "kind", Value: "kind", Enum: kinds, Help: "what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported)"},
 		{Name: "detail", Value: "detail", Enum: []string{"styles"}, Help: "with --sheet or --range: add styles, the stored cells' formats in range.format's fields"},
 	},
 	Help: `Prints JSON. With neither --sheet nor --range: the workbook summary,
@@ -85,8 +85,11 @@ notes: what could not be read or shown. Read never writes.`,
 func runRead(p *cli.Parsed, stdout io.Writer) error {
 	// --kind is checked first: a kind other than workbook is
 	// invalid_operation whatever else is given.
+	if p.Has("kind") && p.Get("kind") == "comments" {
+		return runReadComments(p, stdout)
+	}
 	if p.Has("kind") && p.Get("kind") != "workbook" {
-		return cli.Errorf(cli.CodeInvalidOperation, "--kind", "not yet supported: --kind %s (A1 implements workbook)", p.Get("kind"))
+		return cli.Errorf(cli.CodeInvalidOperation, "--kind", "not yet supported: --kind %s (workbook and comments are)", p.Get("kind"))
 	}
 	if p.Has("kind") && (p.Has("sheet") || p.Has("range")) {
 		return cli.Errorf(cli.CodeUsage, "--kind", "--kind workbook goes with neither --sheet nor --range")
@@ -136,6 +139,39 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 		Group:  p.Has("group"),
 		Styles: p.Has("detail"),
 	}, read.Options{})
+	if err != nil {
+		return err
+	}
+	b, err := cli.Marshal(res)
+	if err != nil {
+		return err
+	}
+	return cli.WriteJSON(stdout, b, p.Has("pretty"))
+}
+
+// runReadComments is --kind comments: read.Comments, narrowed to the
+// sheet --sheet names (sheet:Name; anything else is usage at --sheet).
+// --range, --view, --group, --limit and --detail are usage errors at
+// their flag ("does not go with --kind comments").
+func runReadComments(p *cli.Parsed, stdout io.Writer) error {
+	for _, f := range []string{"range", "view", "group", "limit", "detail"} {
+		if p.Has(f) {
+			return cli.Errorf(cli.CodeUsage, "--"+f, "--%s does not go with --kind comments", f)
+		}
+	}
+	name := ""
+	if p.Has("sheet") {
+		ref, err := model.ParseRef(p.Get("sheet"))
+		if err != nil || ref.Kind != model.RefSheet {
+			return cli.Errorf(cli.CodeUsage, "--sheet", "--sheet takes a sheet address: sheet:Budget")
+		}
+		name = ref.Sheet
+	}
+	input, err := os.ReadFile(p.Args[0]) //nolint:gosec // G304: the workbook is the file the caller named
+	if err != nil {
+		return cli.Errorf(cli.CodeIO, "", "read the workbook: %v", err)
+	}
+	res, err := read.Comments(input, name, read.Options{})
 	if err != nil {
 		return err
 	}

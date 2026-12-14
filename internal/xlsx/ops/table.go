@@ -29,4 +29,7 @@ var Ops = []OpDef{
 	opNameAdd,
 	opNameSet,
 	opNameDelete,
+	opCommentAdd,
+	opCommentSet,
+	opCommentDelete,
 }

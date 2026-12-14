@@ -26,6 +26,16 @@ const (
 	NSPackageRel = "http://schemas.openxmlformats.org/package/2006/relationships"
 )
 
+// The namespaces of a legacy VML drawing (xl/drawings/vmlDrawingN.vml,
+// as Excel writes it: corpus closedxml CommentAndButton.xlsx, apache-poi
+// 45544.xlsx): VML shapes (v:), Office extensions (o:) and Excel's
+// client data (x:).
+const (
+	NSVML       = "urn:schemas-microsoft-com:vml"
+	NSVMLOffice = "urn:schemas-microsoft-com:office:office"
+	NSVMLExcel  = "urn:schemas-microsoft-com:office:excel"
+)
+
 // IsMain reports whether uri is a SpreadsheetML main namespace
 // (Transitional or Strict).
 func IsMain(uri string) bool { return uri == NSMain || uri == NSStrict }
