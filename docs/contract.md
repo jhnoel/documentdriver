@@ -460,7 +460,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | Noun | Operations |
 | --- | --- |
 | `cell` | `cell.set`, `cell.merge`, `cell.split` |
-| `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink`, `range.set_validation`, `range.delete_validation`, `range.set_conditional_format`, `range.delete_conditional_format` |
+| `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink`, `range.set_validation`, `range.delete_validation`, `range.set_conditional_format`, `range.delete_conditional_format`, `range.set_auto_filter`, `range.delete_auto_filter` |
 | `text` | `text.replace` |
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` |
 | `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
@@ -484,6 +484,8 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `range.delete_validation` | `at` (one or more areas) |
 | `range.set_conditional_format` | `at` (one or more areas), `rules` (in order of the block, each `{type, priority, operator, formulas, text, rank, percent, bottom, above_average, equal_average, std_dev, dxf, stop_if_true}`; `type` `cell_is`, `expression`, `contains_text`, `not_contains_text`, `begins_with`, `ends_with`, `contains_blanks`, `not_contains_blanks`, `top10`, `above_average`, `duplicate_values`, `unique_values`; `operator` (`cell_is`) `less_than`, `less_than_or_equal`, `equal`, `not_equal`, `greater_than_or_equal`, `greater_than`, `between`, `not_between`; `dxf` `{bold, italic, underline, color, fill, border, border_color}` as `range.format` takes them) |
 | `range.delete_conditional_format` | `at` (one or more areas) |
+| `range.set_auto_filter` | `at` (a cell or an area: the filter's range, its header row first), `columns` (the criteria as `read` shows them, each `{column, values, blank}` or `{column, custom, and}`; read-only) |
+| `range.delete_auto_filter` | `at` (a sheet, or a range holding the filter) |
 | `sheet.add` | `name`, `as`; the sheet is appended |
 | `sheet.rename` | `at` (a sheet), `name` |
 | `sheet.reorder` | `at` (a sheet), `to` (another sheet), `position` (`before`, `after`) |
@@ -626,6 +628,38 @@ with a note, and a set or delete over any of their cells is
 (`pivot`). Row and column inserts and deletes move block ranges and
 formulas, and `sheet.rename` and `sheet.delete` rewrite their
 formulas, as before.
+
+Sheet filters (contract change, owner sign-off pending): a sheet has
+at most one filter (Excel's AutoFilter, the header-row buttons; a
+table's own filter is the table's and is not written).
+`range.set_auto_filter` turns the sheet's filter on over `at`, or moves
+it there, and sets the sheet's hidden `_xlnm._FilterDatabase` name to
+the same range (`Budget!$A$1:$C$10`, as Excel writes it: updated when
+the sheet has one, else added after the last name). Criteria are
+read-only: a new or moved filter is written without any, so it shows
+every row; `columns`, when given, must be what `read` shows for the
+filter already at `at` (`operation_failed` at `columns` otherwise, and
+when given for a new or moved filter), and left out keeps the stored
+criteria. `read`'s `auto_filter` (§8) with
+`"op":"range.set_auto_filter"` added writes nothing, the name included,
+whatever the name holds. Moving or removing a filter that has criteria
+(any filtered column, or Excel 2010 criteria in an extension list) is
+`operation_failed` at `at` (`detail` `auto_filter Budget!A1:C10`): the
+rows they hide would stay hidden, and the tool cannot tell them from
+rows hidden by hand. A moved filter keeps its own attributes and drops
+its button settings and sort state, which belong to the old range. A
+range that meets a table is `operation_failed` at `at` (`detail` the
+table). `range.delete_auto_filter` removes the filter when `at` is its
+sheet or a range that holds it; a range that holds some of its cells
+but not all is `operation_failed` at `at` (`detail` the filter's
+range), and none, or one outside `at`, is a no-op. The
+`_xlnm._FilterDatabase` name stays, as Excel leaves it. Neither op
+changes values, formats or hidden rows, and neither reports
+`stale-values`. Row and column inserts and deletes move the filter's
+range and name, keep each filtered column with its criteria (a
+deleted column's criteria go) and move its sort state, and a sheet
+sort state with them; `sheet.rename` and `sheet.delete` rewrite or
+remove the name.
 
 Cell comments (contract change, owner sign-off pending): the
 comments are Excel's notes (legacy comments). A cell has at most one:
@@ -1747,7 +1781,8 @@ are the precise rules.
 - **Structural lists** (`help <op>`): row and column insert and delete
   adjust cell formulas on every sheet, defined names, dimension, merges,
   cols, breaks, hyperlinks, conditional formatting and data validation,
-  autoFilter, view selections and panes, and table ranges on row shifts;
+  the sheet's filter (its range, filtered columns and sort state) and
+  sort state, view selections and panes, and table ranges on row shifts;
   they refuse with `operation_failed`, `detail` naming the construct, a
   cut multi-cell array, spill or data table, a pivot table or pivot cache
   source on the sheet, a table crossed by a column shift or losing its
@@ -2160,7 +2195,7 @@ form in `read` output and in plans (`help values`).
   `dimension` is the range the file stores; the used range is shown
   only when a sheet is read. `--sheet` or `--range` gives cells,
   keyed by address:
-  `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"hyperlinks":[…],"validations":[…],"conditional_formats":[…],"notes":[]}`.
+  `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"hyperlinks":[…],"validations":[…],"conditional_formats":[…],"auto_filter":{…},"notes":[]}`.
   `--view cells|values|formulas` (§7a); `--detail styles` adds
   `styles`, a list of `{"at", <format fields>}` regions;
   `--kind workbook|names|tables|styles|comments`.
@@ -2232,6 +2267,22 @@ form in `read` output and in plans (`help values`).
   and every rule an extension list (x14) holds, is left out with a
   note (note kind `conditional_format`; contract change, owner
   sign-off pending).
+- **xlsx** `read --sheet` and `--range` show in `auto_filter` the
+  sheet's filter when its range meets the range read (`--sheet`: any),
+  left out otherwise: `{"at":"Budget!A1:C10","columns":[{"column":"A","values":["East","West"],"blank":true},{"column":"C","custom":[{"operator":"greater_than","value":"100"},{"operator":"less_than","value":"500"}],"and":true}]}`.
+  `columns` lists, in stored order, the filtered columns whose criteria
+  it shows faithfully: a list of values (`values` as stored, `blank`
+  when blank cells are shown too) or one or two custom conditions
+  (`operator` the schema's name in snake_case, an absent one `equal`;
+  `value` as stored, `*` and `?` wildcards included; `and` when both
+  must hold); left out when there are none. Other criteria (dates by
+  year, month or day, top ten, dynamic, colour and icon filters,
+  Excel 2010 criteria in an extension list), button settings, a column
+  outside the range and the sort state are left out with a note; a
+  sheet with two filters, a filter that cannot be read or whose range
+  does not parse is left out with a note (note kind `auto_filter`;
+  contract change, owner sign-off pending). The summary does not show
+  filters.
 - **xlsx** `read --kind comments` (alone or with `--sheet`; `--range`,
   `--view`, `--group`, `--limit` and `--detail` are `usage`) lists
   every sheet's comments in sheet order, each sheet's in the order it

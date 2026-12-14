@@ -4460,6 +4460,112 @@ placeholder note and a persons part), closedxml CommentAndButton.xlsx
   workbooks, 12 on sheets that are not worksheets or cannot be read,
   1 on BrNotClosed.xlsx's `<br>`. Not verified in Excel.
 
+### Sheet filters (2026-12-14, owner sign-off pending)
+
+`read`'s `auto_filter` and `range.set_auto_filter`,
+`range.delete_auto_filter`: a worksheet's `<autoFilter>` (one per
+sheet) and its hidden, sheet-scoped `_xlnm._FilterDatabase` name. A
+table's own autoFilter (in the table part) is the table's: read-only,
+not shown in `auto_filter`, and a sheet filter over a table is refused.
+
+- **Corpus forms** (the 1,389 `.xlsx` files under `XLSX_CORPUS`,
+  counted by script, each sheet mapped to its localSheetId through the
+  workbook relationships). 52 worksheets in 48 files have an
+  autoFilter, 40 of them Excel-authored (app.xml `Microsoft Excel`);
+  all 52 have a `_xlnm._FilterDatabase` scoped to the sheet, and on 50
+  its text is the filter's ref, absolute and sheet-qualified
+  (`Teams!$A$1:$H$558`, apache-poi Excel_file_with_trash_item.xlsx;
+  `'Sheet2 Test'!$K$10:$K$14`, libreoffice built-in_ranges.xlsx). The
+  two others: a one-cell ref `B2` written `consumos!$B$2:$B$2`
+  (libreoffice sortconditionref.xlsx: Excel writes an area even for one
+  cell, which the tool follows) and a stale `zzz!#REF!` (closedxml
+  LoadFileWithCustomSheetViews.xlsx). Excel writes `name`,
+  `localSheetId`, `hidden="1"` in that order; LibreOffice adds
+  `function="false"` and `vbProcedure="false"` and writes
+  `hidden="true"`. 12 sheets in 10 files have the name and no
+  autoFilter, 11 of them in 9 Excel-authored files (one holding
+  `#REF!`; apache-poi
+  57523.xlsx, bug66827.xlsx, calamine EMSI_JobChange_UK.xlsx,
+  strict_iso_paths.xlsx, open-xml-sdk FilterByColor.xlsx and others):
+  Excel keeps the name when a filter is removed, so
+  `range.delete_auto_filter` keeps it too, and a set where such a name
+  already holds the range leaves the workbook part as it is.
+  Children seen: `filterColumn` with `filters` (values,
+  `blank="1"`, `dateGroupItem`), `customFilters` (`and`, one or two
+  `customFilter`), `top10`, `colorFilter`, `dynamicFilter`, a
+  button-only `filterColumn showButton="0"`, and `sortState`; Excel
+  2016 and later writes `xr:uid` on the element.
+- **Reader.** `sheet.ReadAutoFilter` (xmlscan) over the span
+  `sheet.Scan` records (`Index.AutoFilterSpans`); `sheet.ShowAutoFilter`
+  is the one view read shows and the op compares
+  (`ops.SameFilterColumns`): a values list or one or two custom
+  conditions with schema operators (`x:ST_FilterOperator`, snake_case).
+  Everything else is a `auto_filter` note: other criteria, button
+  settings, a column outside the ref, the sort state, an extension
+  list. Fuzzed by `FuzzReadAutoFilter`. The summary does not show
+  filters: it does not scan past `sheetData`.
+- **Op shape** (for owner sign-off). The read form is an entry like
+  `hyperlinks` and `conditional_formats` (`at` plus fields), so the
+  write is a `range.` pair taking that entry back,
+  `range.set_auto_filter` and `range.delete_auto_filter` (named after
+  the read key, as `range.set_conditional_format` is), not a
+  `sheet.set` field: `sheet.set` would need a nested `at` and a way to
+  say "none" that the plan decoder does not have (null is refused).
+  `range.delete_auto_filter` takes a sheet or a range holding the
+  filter, as `text.replace` takes a sheet or a range.
+- **Criteria are read-only.** Excel stores the rows a filter hides as
+  `row@hidden`; it does not re-filter on open. Writing criteria would
+  mean hiding the rows that do not match, which is computing a value
+  from cell contents the tool does not evaluate; writing criteria
+  without hiding rows would show a filter that does not filter. So a
+  new or moved filter has no criteria, `columns` is accepted only as
+  what read shows for the filter already at `at`, and moving or
+  removing a filter with criteria is refused: its hidden rows would
+  stay hidden, indistinguishable from rows hidden by hand. A moved
+  filter keeps its root attributes (`xr:uid`) and drops button
+  settings and its sort state (their colIds and refs are the old
+  range's).
+- **Name.** `edit.Workspace.SetFilterDatabase` sets the text of every
+  `_xlnm._FilterDatabase` scoped to the sheet (attributes kept;
+  LibreOffice's duplicate names in pivot_table_first_header_row.xlsx
+  are both set), or appends one as Excel writes it (after the last
+  name, as `name.add` appends: `addDefinedName` with `hidden`).
+  `stale-values` is not reported (no value changes).
+- **Shifts (bugs fixed).** `shift.Element` moved only `autoFilter@ref`:
+  a column insert or delete inside a filter left `filterColumn@colId`
+  (an offset from the ref's first column) on the wrong column, a
+  deleted column's criteria stayed, and the sortState inside the
+  filter and a worksheet-level `sortState` (19 corpus sheets) kept
+  their old refs. `shift.ShiftAutoFilter` and `ShiftSortState`
+  (`shift/autofilter.go`) now move colIds with their columns, drop a
+  deleted column's `filterColumn`, and shift `sortState` and
+  `sortCondition` refs (one a delete removes whole goes; a filter with
+  an extension list is refused on a column edit reaching its columns).
+  The name is a defined name: shifts, `sheet.rename`, `sheet.reorder`
+  and `sheet.delete` already rewrote, renumbered or removed it
+  (TestAutoFilterWrite's structural rows).
+- **Verified.** `TestAutoFilterRead`, `TestAutoFilterReadLeftOut`,
+  `TestAutoFilterWrite` (14 plans through the real gate: sheet part
+  and names, untouched parts, units, determinism, atomicity),
+  `TestAutoFilterReadAfterWrite`, `TestAutoFilterIdentity`,
+  `TestAutoFilterRefused` (9 refusals; the rules' examples are
+  `TestRuleExamples`'), `TestLawsAutoFilters` (the `laws.Suite` on
+  sheet-only writes: a delete, a set at a stale name's area; the
+  untargeted law compares one part, so writes that change the name
+  are checked by TestAutoFilterWrite), `TestScalingAutoFilter` (read,
+  both ops and a column insert through a filter: bytes and
+  allocations linear), the shift rows (`TestElementAutoFilter`), and
+  LibreOffice's conversion of a written workbook, which keeps the new
+  filter with its own `_xlnm._FilterDatabase`, the stored criteria,
+  and no filter where one was removed. Corpus (1,488 workbooks, 43
+  without a readable summary): 69 filters read (25 with criteria
+  shown), all 69 sent back as no-op plans; a filter on A1:C10 of the
+  first sheet: 1,298 ok, 108 refused over a table, 27 refused for a
+  filter with criteria there, 12 unreadable targets; removing every
+  filter: 33 removed and read back as none, 36 refused for criteria;
+  the laws suite on 83 targets (43 inverses read back, 40 refused).
+  Not verified in Excel.
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by
