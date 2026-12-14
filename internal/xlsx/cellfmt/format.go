@@ -34,6 +34,8 @@ type Format struct {
 type Lists struct {
 	NumFmts                    map[int]string
 	Fonts, Fills, Borders, XFs []string
+	// Strict is a styles part in the Strict namespace.
+	Strict bool
 }
 
 // The reasons Of gives for a field it leaves out (a note's reason: no

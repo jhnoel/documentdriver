@@ -114,10 +114,14 @@ var (
 		"the only sheet, or the last visible sheet",
 		"a workbook with a VBA project",
 		"a sheet holding a pivot table, slicer, timeline or other unmodelled part",
-		"a chart on another sheet whose series reference the sheet (c:f)",
+		"a chart or chartEx on another sheet whose series reference the sheet (c:f, cx:f)",
+		"another table's calculated-column or totals-row formula that reads the sheet or its tables",
+		"a relationships part that cannot be read (what reads the sheet could go unseen)",
+		"a table of the sheet that cannot be read (unreadable_target)",
 		"a pivot cache whose source is the sheet or one of its tables",
 		"slicer or timeline caches, when the sheet has tables",
 		"an extension list on another sheet that names the sheet (x14 formats, sparklines)",
 		"a function qualified by the sheet's name",
+		"a reference whose rewrite would not be a valid formula (an intersection with the sheet's range)",
 	}
 )

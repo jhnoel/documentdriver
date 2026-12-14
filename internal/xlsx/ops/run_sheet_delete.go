@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -47,10 +48,13 @@ var ownedKinds = []string{
 // Run applies sheet.delete. Refusals, all before anything is written:
 // not_found for the sheet; operation_failed for the only sheet, the
 // last visible one, a workbook with a VBA project (its document modules
-// name sheets), a sheet that owns a part outside ownedKinds, a reference
-// DropSheet refuses, and DeleteGuard's constructs; unreadable_target for
-// another worksheet that cannot be scanned (its references could not be
-// adjusted). Then every other worksheet's cell formulas and
+// name sheets), a relationships part that cannot be read, a sheet that
+// owns a part outside ownedKinds, a chart or chartEx elsewhere or a
+// pivot cache that reads it, another table's column formula that reads
+// it, a reference DropSheet refuses, and DeleteGuard's constructs;
+// unreadable_target for a table of the sheet that cannot be read, and
+// for another worksheet or table that cannot be scanned (its references
+// could not be adjusted). Then every other worksheet's cell formulas and
 // conditionalFormatting and dataValidations formulas are rewritten
 // (DropInSheet, DropElement), the sheet goes (Workspace.DeleteSheet),
 // the remaining defined names are rewritten, and each workbook view's
@@ -87,8 +91,12 @@ func (o *SheetDelete) Run(env *Env) error {
 		return err
 	}
 	ownedKey := map[string]bool{}
+	tableParts := 0
 	for _, part := range owned {
 		typ, _ := ct.Lookup(part)
+		if typ == ctypes.CTSpreadsheetmlTable {
+			tableParts++
+		}
 		if !slices.Contains(ownedKinds, typ) {
 			return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet delete refused",
 				Detail: "the sheet holds a part of type " + typ + " (" + part + ")"}
@@ -98,7 +106,10 @@ func (o *SheetDelete) Run(env *Env) error {
 	var guard DeleteParts
 	// The parts are found by the relationships that use them, in one
 	// walk (RelTargets), not by a content-type lookup per part.
-	targets, _ := env.WS.RelTargets(ctypes.RelVbaProject)
+	targets, ok := env.WS.RelTargets(ctypes.RelVbaProject)
+	if !ok {
+		return unreadableRels()
+	}
 	if len(targets) > 0 {
 		return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet delete refused",
 			Detail: "the workbook has a VBA project, whose document modules name its sheets"}
@@ -106,10 +117,13 @@ func (o *SheetDelete) Run(env *Env) error {
 	for _, kind := range []struct {
 		rel    string
 		target *[]string
-	}{{ctypes.RelChart, &guard.Charts}, {ctypes.RelPivotCacheDefinition, &guard.PivotCaches}} {
-		found, _ := env.WS.RelTargets(kind.rel)
+	}{{ctypes.RelChart, &guard.Charts}, {ctypes.RelChartEx, &guard.Charts}, {ctypes.RelPivotCacheDefinition, &guard.PivotCaches}} {
+		found, ok := env.WS.RelTargets(kind.rel)
+		if !ok {
+			return unreadableRels()
+		}
 		for _, k := range slices.Sorted(maps.Keys(found)) {
-			if kind.rel == ctypes.RelChart && ownedKey[k] {
+			if kind.rel != ctypes.RelPivotCacheDefinition && ownedKey[k] {
 				continue
 			}
 			text, err := env.WS.PartText(found[k])
@@ -130,6 +144,12 @@ func (o *SheetDelete) Run(env *Env) error {
 		}
 		for _, t := range refs {
 			tables = append(tables, t.Name)
+		}
+		if len(refs) < tableParts {
+			// A table that cannot be read would go with the sheet while
+			// references to its name stayed.
+			return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table on the sheet cannot be read",
+				Detail: "the sheet has a table part whose name cannot be read, so references to it cannot be found"}
 		}
 	}
 	order := env.WS.Order()
@@ -159,6 +179,9 @@ func (o *SheetDelete) Run(env *Env) error {
 		}
 		if present {
 			guard.ExtLsts = append(guard.ExtLsts, [2]string{sr.Name, ext})
+		}
+		if err := tableFormulasGuard(env, sr.Name, order, ref.Name, tables); err != nil {
+			return err
 		}
 		text, err := s.Text()
 		if err != nil {
@@ -196,6 +219,15 @@ func (o *SheetDelete) Run(env *Env) error {
 	}
 	if err := DeleteGuard(guard, ref.Name, tables); err != nil {
 		return err
+	}
+	names, err := env.WS.DefinedNames()
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		if _, err := formula.DropSheet(n.Text, order, ref.Name, tables); err != nil {
+			return dropRefusal(err)
+		}
 	}
 	hadFormulas, err := sheetHasFormulas(env, ref)
 	if err != nil {
@@ -239,8 +271,7 @@ func (o *SheetDelete) Run(env *Env) error {
 	for _, n := range del.Names {
 		env.Deleted = append(env.Deleted, model.NameID(ref.Name, n))
 	}
-	names, err := env.WS.DefinedNames()
-	if err != nil {
+	if names, err = env.WS.DefinedNames(); err != nil {
 		return err
 	}
 	for i, n := range names {
@@ -271,6 +302,47 @@ func (o *SheetDelete) Run(env *Env) error {
 		env.WS.DropCalcChain()
 	}
 	env.Removed = append(env.Removed, ref.Name)
+	return nil
+}
+
+// unreadableRels is the refusal when a relationships part cannot be
+// read: a part that reads the sheet (a chart, a pivot cache, a VBA
+// project) could go unseen.
+func unreadableRels() error {
+	return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet delete refused",
+		Detail: "a relationships part cannot be read, so what reads the sheet cannot all be found"}
+}
+
+// tableFormulasGuard refuses the delete when a table on sheet other has
+// a calculated-column or totals-row formula that names the deleted sheet
+// or one of its tables: table formulas are not rewritten.
+func tableFormulasGuard(env *Env, other string, order []string, name string, tables []string) error {
+	refs, err := env.WS.Tables(other)
+	if err != nil {
+		return FromEdit(err, "at")
+	}
+	for _, t := range refs {
+		text, err := env.WS.PartText(t.Part)
+		if err != nil {
+			return err
+		}
+		err = sheet.FormulaTexts("table", text, func(_, _, _ int, f string) error {
+			d, err := formula.DropSheet(f, order, name, tables)
+			if err != nil || d.Text != f || d.Depends {
+				return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet delete refused",
+					Detail: "a column formula of table " + t.Name + " reads the sheet"}
+			}
+			return nil
+		})
+		if err != nil {
+			var r *Rejection
+			if errors.As(err, &r) {
+				return r
+			}
+			return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table cannot be read",
+				Detail: "table " + t.Name + "'s column formulas cannot be read"}
+		}
+	}
 	return nil
 }
 

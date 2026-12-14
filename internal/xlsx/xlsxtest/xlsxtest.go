@@ -57,6 +57,9 @@ type Sheet struct {
 	// content (attributes and children are the test's), written as
 	// xl/tables/tableN.xml.
 	Tables []string
+	// Rels are more Relationship elements for the sheet's relationships
+	// part, as written (targets relative to xl/worksheets/).
+	Rels []string
 	// EmptySheetData writes <sheetData/> when Rows is "".
 	EmptySheetData bool
 	// Views, when set, is the sheetViews element written in place of
@@ -92,6 +95,19 @@ type Book struct {
 	// NoBookViews writes no bookViews.
 	ActiveTab   int
 	NoBookViews bool
+	// FirstSheet, when not 0, writes workbookView@firstSheet.
+	FirstSheet int
+	// Parts are more package parts, each with its content type
+	// override; Rels more Relationship elements of the workbook's
+	// relationships part, as written (targets relative to xl/).
+	Parts []Part
+	Rels  []string
+}
+
+// Part is a package part a test adds: its name without the leading
+// slash ("xl/media/image1.png"), its content type and its body.
+type Part struct {
+	Name, ContentType, Body string
 }
 
 // Bytes returns the workbook as an .xlsx package: deflated, with a fixed
@@ -161,6 +177,9 @@ func (b Book) Bytes() ([]byte, error) {
 		if tableParts != "" {
 			tableParts = `<tableParts count="` + strconv.Itoa(len(s.Tables)) + `">` + tableParts + `</tableParts>`
 		}
+		for _, r := range s.Rels {
+			srels.WriteString(r)
+		}
 		if srels.Len() > 0 {
 			out = append(out, opc.ZipMember{Name: "xl/worksheets/_rels/sheet" + n + ".xml.rels",
 				Body: xmlDecl + `<Relationships xmlns="` + nsPkgRel + `">` + srels.String() + `</Relationships>`})
@@ -206,6 +225,13 @@ func (b Book) Bytes() ([]byte, error) {
 		rels += `<Relationship Id="rIdCalc" Type="` + ctypes.RelCalcChain + `" Target="calcChain.xml"/>`
 		out = append(out, opc.ZipMember{Name: "xl/calcChain.xml", Body: xmlDecl + `<calcChain xmlns="` + ns + `">` + b.CalcChain + `</calcChain>`})
 	}
+	for _, part := range b.Parts {
+		ct.WriteString(`<Override PartName="/` + part.Name + `" ContentType="` + part.ContentType + `"/>`)
+		out = append(out, opc.ZipMember{Name: part.Name, Body: part.Body})
+	}
+	for _, r := range b.Rels {
+		rels += r
+	}
 	ct.WriteString(`</Types>`)
 	rels += `</Relationships>`
 	wbPr := `<workbookPr/>`
@@ -230,7 +256,7 @@ func (b Book) Bytes() ([]byte, error) {
 }
 
 // bookViews is the workbook's bookViews element ("" for NoBookViews),
-// with activeTab when ActiveTab is not 0.
+// with activeTab and firstSheet when they are not 0.
 func (b Book) bookViews() string {
 	if b.NoBookViews {
 		return ""
@@ -238,6 +264,9 @@ func (b Book) bookViews() string {
 	tab := ""
 	if b.ActiveTab != 0 {
 		tab = ` activeTab="` + strconv.Itoa(b.ActiveTab) + `"`
+	}
+	if b.FirstSheet != 0 {
+		tab += ` firstSheet="` + strconv.Itoa(b.FirstSheet) + `"`
 	}
 	return `<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="21570" windowHeight="10215"` + tab + `/></bookViews>`
 }

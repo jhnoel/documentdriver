@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
@@ -141,4 +142,22 @@ func dropRemoved(res *Result, removed []string) {
 			}
 		}
 	}
+}
+
+// dropRemovedIDs returns ids without those on a sheet in removed: a
+// cell, range or sheet on it, or a name scoped to it. A hazard an
+// earlier op reported there names something that no longer exists.
+func dropRemovedIDs(ids, removed []string) []string {
+	if len(removed) == 0 {
+		return ids
+	}
+	out := ids[:0]
+	for _, id := range ids {
+		ref, err := model.ParseRef(id)
+		if err == nil && slices.ContainsFunc(removed, func(name string) bool { return strings.EqualFold(ref.Sheet, name) }) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }

@@ -226,19 +226,24 @@ func Merges(mergeCells string) (MergeList, error) {
 }
 
 // FormulaTexts calls yield for each formula text of a
-// conditionalFormatting element (cfRule/formula) or a dataValidations
-// element (dataValidation/formula1 and formula2), local naming which:
-// rule is the index of the cfRule or dataValidation it belongs to (for a
-// caller that drops a whole rule), xml[start:end] the text as written
-// (CDATA sections included) and text its decoded value. Another local
-// yields nothing. An error from yield stops the walk and is returned.
+// conditionalFormatting element (cfRule/formula), a dataValidations
+// element (dataValidation/formula1 and formula2) or a table part's root
+// (tableColumns/tableColumn/calculatedColumnFormula and
+// totalsRowFormula), local naming which: rule is the index of the
+// cfRule, dataValidation or tableColumn it belongs to (for a caller that
+// drops a whole rule), xml[start:end] the text as written (CDATA
+// sections included) and text its decoded value. Another local yields
+// nothing. An error from yield stops the walk and is returned.
 func FormulaTexts(local, xml string, yield func(rule, start, end int, text string) error) error {
 	var ruleLocal string
+	ruleDepth := 1 // the rule element's depth below the root
 	switch local {
 	case "conditionalFormatting":
 		ruleLocal = "cfRule"
 	case "dataValidations":
 		ruleLocal = "dataValidation"
+	case "table":
+		ruleLocal, ruleDepth = "tableColumn", 2
 	default:
 		return nil
 	}
@@ -246,8 +251,11 @@ func FormulaTexts(local, xml string, yield func(rule, start, end int, text strin
 		return fmt.Errorf("sheet: empty element")
 	}
 	isFormula := func(name string) bool {
-		if local == "conditionalFormatting" {
+		switch local {
+		case "conditionalFormatting":
 			return name == "formula"
+		case "table":
+			return name == "calculatedColumnFormula" || name == "totalsRowFormula"
 		}
 		return name == "formula1" || name == "formula2"
 	}
@@ -315,12 +323,12 @@ func FormulaTexts(local, xml string, yield func(rule, start, end int, text strin
 			}
 			rule := -1
 			formula := false
-			if len(stack) == 1 && localName == ruleLocal {
+			if len(stack) == ruleDepth && localName == ruleLocal {
 				rule = nextRule
 				nextRule++
-			} else if len(stack) == 2 && stack[1].local == ruleLocal && isFormula(localName) {
+			} else if len(stack) == ruleDepth+1 && stack[ruleDepth].local == ruleLocal && isFormula(localName) {
 				formula = true
-				rule = stack[1].rule
+				rule = stack[ruleDepth].rule
 			}
 			if t.Kind == xmlscan.EmptyTag {
 				i = t.End

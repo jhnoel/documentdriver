@@ -342,18 +342,23 @@ cell or name is a `ref-error` hazard and the save reports
 `stale-values`. A 3-D span with the sheet at an end narrows to the
 sheets that remain (`Jan:Mar!A1` without `Jan` is `Feb:Mar!A1`), and
 one with it inside keeps its text but reports `stale-values`; text in
-strings (`INDIRECT("Gone!A1")`) and hyperlink locations are left. An
+strings (`INDIRECT("Gone!A1")`), hyperlink locations, macro sheet
+cells, form controls' cell links and a drawing's text links are left. An
 active tab on the deleted sheet moves to the sheet that takes its
 place, or the nearest visible one, and selects it. It is
 `operation_failed` (path `at`, `detail` the construct) for the only
 sheet, the last visible one, a workbook with a VBA project, a sheet
 that holds a pivot table, slicer, timeline or another part the tool
-does not model, a chart on another sheet or a pivot cache that reads
-the sheet (or one of its tables), slicer or timeline caches when the
-sheet has tables, another sheet's extension list that names it, and a
-reference it cannot rewrite into a valid formula; `help sheet.delete`
-lists them. An earlier op's units on the sheet leave `changed`, and an
-alias to it leaves `aliases`.
+does not model, a relationships part that cannot be read, a chart or
+chartEx on another sheet or a pivot cache that reads the sheet (or one
+of its tables), another table's calculated-column or totals-row
+formula that does, slicer or timeline caches when the sheet has
+tables, another sheet's extension list that names it, and a reference
+it cannot rewrite into a valid formula; it is `unreadable_target` when
+a table of the sheet cannot be read (references to it could not be
+found); `help sheet.delete` lists them. An earlier op's units on the
+sheet leave `changed`, its `ref-error` hazards there leave `hazards`,
+and an alias to it leaves `aliases`.
 
 A structural op (`row.*`, `column.*` insert and delete, `sheet.rename`)
 adjusts the references that point at what it moved, from a closed list

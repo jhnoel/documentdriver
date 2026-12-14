@@ -331,3 +331,18 @@ func FuzzMerges(f *testing.F) {
 		}
 	})
 }
+
+// TestFormulaTextsTable reads a table part's column formulas: the rule
+// is the tableColumn's index, the declaration before the root is skipped.
+func TestFormulaTextsTable(t *testing.T) {
+	tbl := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
+		`<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="T" displayName="T" ref="A1:C3" totalsRowCount="1">` +
+		`<autoFilter ref="A1:C2"/><tableColumns count="3"><tableColumn id="1" name="A"/>` +
+		`<tableColumn id="2" name="B"><calculatedColumnFormula>Gone!A1*2</calculatedColumnFormula></tableColumn>` +
+		`<tableColumn id="3" name="C" totalsRowFunction="custom"><totalsRowFormula>SUM(Sales[Qty])&gt;0</totalsRowFormula></tableColumn>` +
+		`</tableColumns><tableStyleInfo name="TableStyleMedium2"/></table>`
+	hits, err := collectFormula("table", tbl)
+	if err != nil || len(hits) != 2 || hits[0].rule != 1 || hits[0].text != "Gone!A1*2" || hits[1].rule != 2 || hits[1].text != "SUM(Sales[Qty])>0" {
+		t.Fatalf("table: %v %v", hits, err)
+	}
+}

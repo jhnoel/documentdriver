@@ -195,7 +195,7 @@ hang or exhaust memory.
   `cmd/xlsx`), the xlsx integrity check (`FuzzCheck`, `FuzzCheckParts`
   in `internal/xlsx/integrity`), splices (`FuzzPatch` in
   `internal/ooxml/splice`), and xlsx formulas (`FuzzLex`, `FuzzShift`, `FuzzDropSheet`, `FuzzDisplay` in
-  `internal/xlsx/formula`), number formats (`FuzzClassify` in
+  `internal/xlsx/formula`), cell formats (`FuzzOf` in `internal/xlsx/cellfmt`), number formats (`FuzzClassify` in
   `internal/xlsx/numfmt`), the xlsx sheet scanner (`FuzzScan`, `FuzzSST`
   in `internal/xlsx/sheet`) and xlsx read and find (`FuzzRead`,
   `FuzzReadParts`, `FuzzFind` in `internal/xlsx/read`), and the xlsx

@@ -27,7 +27,8 @@ var (
 // writes as indexed 64 when nil), and updates e and p. The base border
 // keeps its attributes and its diagonal, vertical and horizontal
 // children; its edges are replaced, named start and end when the base
-// names them so. A workbook with no borders gets its first one.
+// names them so, or names neither and the part is Strict. A workbook
+// with no borders gets its first one.
 func formatBorder(t StyleTable, e *styleElement, p *StylePlan, f CellFormat) error {
 	if err := schema.CheckAttr("x:CT_BorderPr", "style", *f.Border); err != nil {
 		return err
@@ -52,16 +53,26 @@ func formatBorder(t StyleTable, e *styleElement, p *StylePlan, f CellFormat) err
 	if err != nil {
 		return err
 	}
+	// The base's own edge names win; a base that names none gets the
+	// names of the part's namespace (Excel writes start and end in
+	// Strict files; Office 2010's Strict files write left and right,
+	// which this keeps when the base has them).
 	names := edgeNames
+	named := false
 	var rest strings.Builder
 	for _, c := range children {
 		switch n := cellfmt.ChildName(c); {
 		case n == "start" || n == "end":
-			names = strictEdges
+			names, named = strictEdges, true
+		case n == "left" || n == "right":
+			named = true
 		case slices.Contains(edgeNames, n):
 		default:
 			rest.WriteString(c)
 		}
+	}
+	if !named && t.Strict {
+		names = strictEdges
 	}
 	// A border with nothing past its edges gets <diagonal/>, as Excel
 	// writes every border.

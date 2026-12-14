@@ -158,6 +158,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		// structural edits and renames: ids are final addresses.
 		rebase(res, env.Shifted, env.Renamed)
 		dropRemoved(res, env.Removed)
+		refErrs = dropRemovedIDs(refErrs, env.Removed)
 		if alias != "" && env.Created != "" {
 			res.Aliases[alias] = env.Created
 		}

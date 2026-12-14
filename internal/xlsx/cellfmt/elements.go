@@ -116,9 +116,10 @@ func (e element) children() ([]element, error) {
 // an unsigned 32-bit id is left out; a later one with the same id wins,
 // as Excel reads it) and the stored bytes of each fonts/font,
 // fills/fill, borders/border and cellXfs/xf, in order. Elements in other
-// namespaces are ignored; both main namespaces are read.
+// namespaces are ignored; both main namespaces are read, and Strict says
+// which.
 func ReadLists(root *tree.Node) Lists {
-	l := Lists{NumFmts: map[int]string{}}
+	l := Lists{NumFmts: map[int]string{}, Strict: root.Space() == sml.NSStrict}
 	if c := sml.MainChild(root, "numFmts"); c != nil {
 		for n := range c.ElementsSeq() {
 			if !sml.IsMain(n.Space()) || n.Local() != "numFmt" {
