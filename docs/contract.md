@@ -555,13 +555,14 @@ touched.
 | `page` | `page.add`, `page.rename`, `page.delete`, `page.reorder`, `page.set` |
 | `group` | `group.create`, `group.ungroup` (pptx's names and fields) |
 
-Layers are read only: `read` lists them and an object's `layers`;
-no op writes them.
+Layers are written by `page.set` `layers` (the page's list) and by
+`object.set` and `object.add` `layers` (an object's membership); below,
+Layers.
 
 | Op | Fields |
 | --- | --- |
-| `object.add` (vsdx) | `at` (a page or group), `as`, `name`, `fill`, `line`, `html`, `hyperlinks` (below, Hyperlinks; also on a picture), and one of: `master` (an address, `master2`, or the master's name as `read` shows it) with `box` or `pin` (`[x, y]`, the centre) for a 2-D master, or `from`/`to`/`from_glue`/`to_glue` for a 1-D master such as Dynamic connector; `geom` (`rect`, `ellipse`) with `box` or `pin`: a master-less shape with four connection points, 1 top, 2 right, 3 bottom, 4 left; `geom` (`polyline`, `curve`) with `points` and optionally `closed` (below, Paths): a master-less path with no connection points, placed by its points, not `box` or `pin`; `kind: "connector"` with `from`, `to`, `from_glue`, `to_glue`: a master-less straight connector, point glue only (whole-shape glue needs the Dynamic connector master); `kind: "picture"` with `image` (a file path, below) and `box` or `pin`, and optionally `crop` and `name`: a picture, with no `fill`, `line`, `html`, `shadow`, `text_block` or connector fields (`invalid_operation` at the field). `shadow` and `text_block` (below, Text blocks) are accepted with `master` and `geom`, and `text_block` also with `kind: "connector"`. No `rot`, `flip_h`, `flip_v` (set them with object.set). `pin` is input only (`read` shows `box`): with `pin` and no `box`, a `geom` shape is 72 x 72 pt, and a master instance takes the master's size: it stores only its pin and inherits the rest, which Visio accepting is **Visio unconfirmed (VE1)**. `master` by name matches `name` or `name_u` as `read` shows them; an address (`master2`) is taken as an address first, and when several masters share a name the first in stored order is used |
-| `object.set` (vsdx) | `at`, and at least one of `box`, `rot`, `flip_h`, `flip_v`, `name`, `fill` (`"none"`, `{"hex":"#RRGGBB"}` or a pattern fill, below), `line` (`"none"` or `{w, color, dash}`; `color` is `{"hex":"#RRGGBB"}` as `read` shows it, or the bare string `"#RRGGBB"`; `dash` the LinePattern number, as a number or the string `read` shows; and on a connector `begin` and `end`, below), `shadow` (`"none"` or `{color, transparency, offset}`, below), `text_block` (`{valign, margins, background}`, below), and for a connector `from`, `to`, `from_glue`, `to_glue`; for a picture `image` and `crop`. `hyperlinks` (below, Hyperlinks) on any object but a guide. No `html` (use text.set) |
+| `object.add` (vsdx) | `at` (a page or group), `as`, `name`, `fill`, `line`, `html`, `hyperlinks` (below, Hyperlinks; also on a picture), `layers` (below, Layers; any kind), and one of: `master` (an address, `master2`, or the master's name as `read` shows it) with `box` or `pin` (`[x, y]`, the centre) for a 2-D master, or `from`/`to`/`from_glue`/`to_glue` for a 1-D master such as Dynamic connector; `geom` (`rect`, `ellipse`) with `box` or `pin`: a master-less shape with four connection points, 1 top, 2 right, 3 bottom, 4 left; `geom` (`polyline`, `curve`) with `points` and optionally `closed` (below, Paths): a master-less path with no connection points, placed by its points, not `box` or `pin`; `kind: "connector"` with `from`, `to`, `from_glue`, `to_glue`: a master-less straight connector, point glue only (whole-shape glue needs the Dynamic connector master); `kind: "picture"` with `image` (a file path, below) and `box` or `pin`, and optionally `crop` and `name`: a picture, with no `fill`, `line`, `html`, `shadow`, `text_block` or connector fields (`invalid_operation` at the field). `shadow` and `text_block` (below, Text blocks) are accepted with `master` and `geom`, and `text_block` also with `kind: "connector"`. No `rot`, `flip_h`, `flip_v` (set them with object.set). `pin` is input only (`read` shows `box`): with `pin` and no `box`, a `geom` shape is 72 x 72 pt, and a master instance takes the master's size: it stores only its pin and inherits the rest, which Visio accepting is **Visio unconfirmed (VE1)**. `master` by name matches `name` or `name_u` as `read` shows them; an address (`master2`) is taken as an address first, and when several masters share a name the first in stored order is used |
+| `object.set` (vsdx) | `at`, and at least one of `box`, `rot`, `flip_h`, `flip_v`, `name`, `fill` (`"none"`, `{"hex":"#RRGGBB"}` or a pattern fill, below), `line` (`"none"` or `{w, color, dash}`; `color` is `{"hex":"#RRGGBB"}` as `read` shows it, or the bare string `"#RRGGBB"`; `dash` the LinePattern number, as a number or the string `read` shows; and on a connector `begin` and `end`, below), `shadow` (`"none"` or `{color, transparency, offset}`, below), `text_block` (`{valign, margins, background}`, below), and for a connector `from`, `to`, `from_glue`, `to_glue`; for a picture `image` and `crop`. `hyperlinks` (below, Hyperlinks) on any object but a guide. `layers` (below, Layers). No `html` (use text.set) |
 | `object.move` (vsdx) | `at`, `dx`, `dy` (each defaults to 0) |
 | `object.delete` (vsdx) | `at`. Connectors glued to the deleted shape lose that glue (their Connect rows and glue formulas are removed) and keep their end where it was; they appear in `changed` |
 | `object.duplicate` (vsdx) | `at` (a shape, group, connector or picture), `as` (names the copy), `dx`, `dy` (each defaults to 0: the copy is moved by them as object.move moves it). Rules below, Duplicating objects |
@@ -575,7 +576,7 @@ no op writes them.
 | `page.rename` | `at`, `name` |
 | `page.delete` | `at` |
 | `page.reorder` | `at`, `to` (another page), `position` |
-| `page.set` | `at`, and at least one of `orientation` (`portrait`, `landscape`), `size` (`[w, h]`), `background` (`true`, `false`), `background_page` (a background page's address, or `"none"`) |
+| `page.set` | `at`, and at least one of `orientation` (`portrait`, `landscape`), `size` (`[w, h]`), `background` (`true`, `false`), `background_page` (a background page's address, or `"none"`), `layers` (the page's layers, below, Layers) |
 
 **vsdx** rules:
 
@@ -1072,6 +1073,63 @@ no op writes them.
     `Hyperlink.Row_1.Address F=...`); a guide, a container, list or
     callout, a master or stencil shape (at `at`).
   - `changed` lists the object.
+- **Layers.** A page's layers are its Layer rows; an object belongs to
+  the layers its LayerMember cell names by index. Both are written in
+  `read`'s forms (§8).
+  - `page.set` `layers` is the page's list as `read` shows it,
+    `[{id, name, index, visible, print, lock}, ...]`. An entry with
+    `index` is that layer: a different `name` renames it (its index,
+    so its members, stay; the stored universal name follows, as
+    page.rename sets `NameU`), and `visible`, `print` and `lock` set
+    it; a member left out keeps its value; `id` is taken as `read`
+    shows it and not used. An entry without `index` is a new layer,
+    added after the others: `name` is needed, `visible` and `print`
+    default to true and `lock` to false, and the row is stored as
+    Visio writes one (Name, Color 255, Status 0, Visible, Print,
+    Active 0, Lock, Snap 1, Glue 1, NameUniv the name, ColorTrans 0).
+    Its index is one past every kept layer and every index an object
+    of the page names: a stored index with no layer row, which `read`
+    leaves out with a note, never comes to mean the new layer. A
+    layer the list leaves out is deleted; `[]` deletes them all.
+  - `object.set` and `object.add` `layers` is the object's
+    membership as `read` shows it: layer addresses of the object's
+    page (`page0/layer:Connector`, or `$name/layer:Connector` for a
+    page an earlier op added), stored in the object's own
+    LayerMember as the layers' indices in the list's order, joined by
+    `;` (`"1;0"`), Visio's form; `[]` stores `""` (on no layer). A
+    membership the object inherits from its master is overridden on
+    the object, as any other cell (§3, values equal to `read`'s write
+    nothing). `page.set` before `object.set` in one plan can add a
+    layer and put objects on it.
+  - `read`'s list sent back writes nothing: the page's layers (same
+    indices in order, members equal), and an object's layers in any
+    order, stored or inherited, on any object a page holds.
+  - Faults before the document opens (`invalid_operation` at the
+    member): an empty name or one with a control character; a
+    negative index or one given twice; a new layer with no name; an
+    item of an object's `layers` that is not a layer address, or one
+    given twice.
+  - Refused (`operation_failed` unless given): an index the page has
+    no layer with (`not_found` at `layers[i].index`); entries out of
+    `read`'s order, or a new layer before an existing one
+    (`layers[i]`: reordering is not done in v1); a new or changed
+    name another layer of the page has, as `Name` or universal name,
+    ignoring case (`layers[i].name`); deleting a layer an object is a
+    member of (`layers`, naming up to ten members: take them off it
+    first); deleting a layer below one that stays (`layers`: it would
+    renumber the layers above it and every membership; delete only
+    the last layers, or keep it); a page whose Layer section has rows
+    `read` does not show (deleted, or with no Name; `layers`); a layer
+    cell to write, or the object's own LayerMember, bound to a formula
+    (the Formulas rule); a layer of another page or a layer the page
+    lacks in an object's `layers` (`layers[i]`; the latter
+    `not_found`); a container, list or callout (`at`), as for every
+    write.
+  - `changed` lists the page (page.set) or the object. A hidden
+    layer's objects are not drawn by `read --format svg` and `render`
+    (both renderers), as Visio hides them. That Visio reads the layers
+    and memberships as vsdx writes them, including a new layer's index
+    past a dangling one, is **Visio unconfirmed (VE25)**.
 - **Background pages.** A page is a foreground page or a background
   page (`background`); a page of either kind may use one background
   page (`background_page`).
@@ -1182,7 +1240,8 @@ no op writes them.
   picture; a text.replace match that crosses a paragraph or line
   break or touches a field; `hyperlinks` other than what `read` shows
   on an instance whose master stores Hyperlink rows, or on a shape
-  whose own Hyperlink cells are bound to formulas, and on a guide.
+  whose own Hyperlink cells are bound to formulas, and on a guide;
+  the `layers` refusals above (Layers).
   The `refuses:` list of `help <op>` is the closed list for that op.
 
 `text.insert` is new (an insertion point, §6); it needs its own laws and
@@ -1620,7 +1679,7 @@ An address is a string that names one thing in one document.
 | object | `page0/s5`, `master2/s5`; `page0/s5~2` for the second shape sharing id 5. Group children are addressed by their own id; `parent` names the group | vsdx | yes (`~n` is positional) |
 | connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
 | shape data row | `page0/s5/prop:Cost` (the row name) | vsdx | yes |
-| layer | `page0/layer:Connector`, read only | vsdx | until renamed |
+| layer | `page0/layer:Connector` (the layer's name); `page.set` `layers` writes them by `index` | vsdx | until renamed |
 | field | `page0/s5/field:1` (1-based in the shape's text): a placeholder (§7) | vsdx | positional |
 | media part | `/visio/media/image1.png` (the part name), as `read` shows it in a picture's `image`; taken by `image` and by `vsdx media` | vsdx | until the image is replaced |
 | alias | `$name`, defined by an earlier op's `as` in the same plan. **vsdx**: followed by any suffix the named address takes (`$r/prop:Cost`, `$r:2`) | all | for the plan |
@@ -1972,8 +2031,9 @@ form in `read` output and in plans (`help values`).
   in points (`--units in`: inches) on a frame whose origin is the
   page's top-left corner, y down. A master is shown in the frame of
   its own page sheet; one with no stored PageHeight shows no `box`,
-  `from` or `to`, with a note. The page also has `layers` (read
-  only, `{id, name, index, visible, print}` and `lock` when set),
+  `from` or `to`, with a note. The page also has `layers`
+  (`{id, name, index, visible, print}` and `lock` when set; written by
+  `page.set`, §3 Layers),
   `connections` (`{connector, from, to, from_glue, to_glue}`),
   `hazards` and `notes`. In the summary and in the page result,
   `background` is true on a page that is a background page (left out
@@ -2198,7 +2258,9 @@ Real files have defects the tool did not make. The rule:
   translates plans and results for parity runs; the binaries do not.
 - MCP, WASM and language bindings. Agents run the binaries.
 - **vsdx** in v1 (deferred, not refused by name unless listed in §3):
-  comments (not read either), layers,
+  comments (not read either), reordering layers, deleting a layer
+  below one that stays, a layer's colour, snap, glue and active
+  cells (not read either),
   master import and editing
   masters; formula and ShapeSheet cell writes
   (there is no `cell.set`); arrow styles beyond `triangle` and

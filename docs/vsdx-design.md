@@ -946,7 +946,7 @@ S0's ctypes extraction runs over the Visio-authored subset
 per entry; a type seen in fewer files stays out of the table and the
 code that needs it waits (S0 reports which).
 
-### Visio experiments (VE1 to VE22; not yet run, dependent claims labelled Visio unconfirmed)
+### Visio experiments (VE1 to VE25; not yet run, dependent claims labelled Visio unconfirmed)
 
 Fixtures under `testdata/vsdx/experiments`, written by a Go generator,
 with a README of what to look for; run by the owner if and when a Visio
@@ -979,6 +979,7 @@ labelled "LibreOffice ...: Visio unconfirmed" as xlsx did.
 | VE22 | Does Visio open a group `group.create` writes (Type Group, no geometry, `ResizeMode` 0, no `GroupProperties` section) as its own: members scale with it through their `Sheet.<id>!Width*k` cells, a double-click on a member edits that member's text, and the group selects first? |
 | VE23 | When Visio duplicates a shape (Ctrl+D, or copy and paste on the page), does it rename the copy (`Name`/`NameU` `base.<new ID>`), and does it accept a copy that keeps the original's names, as `object.duplicate` writes it? Does it keep glue between copied shapes and drop glue to shapes outside the selection, as `object.duplicate` does? |
 | VE24 | Does Visio read a Hyperlink section as vsdx writes it (a full row of Description, Address, SubAddress, ExtraInfo, Frame, SortKey, NewWindow, Default, Invisible, booleans 0 or 1, rows named Row_<n> or by the plan), list the links on the shape's menu and follow an address, a relative file path and a sub_address page? Does an instance whose master has Hyperlink rows show local rows merged by name, as vsdx reads them? |
+| VE25 | Does Visio read Layer rows as `page.set` writes them (a new row's eleven cells in the corpus's order, Color 255, Snap 1, Glue 1, NameUniv the name), show a renamed layer's members on it, hide a layer's shapes when Visible is 0, and read a shape's LayerMember `"1;0"` as both layers? Does it accept a new layer whose index skips one a shape names with no layer row (IX 1 with no row 0), and what does it do with such a dangling index? |
 
 ### What cannot be verified without real Visio
 
@@ -1792,3 +1793,105 @@ replaced, removed and rendered hyperlinks (LibreOffice opens and draws
 the output). No new op, so no new scaling row; object.set's and
 object.add's existing rows still pass. Visio is not available: that
 Visio opens the outputs and follows the links is not verified (VE24).
+
+## 23. Layers (2026-12-14, owner sign-off pending)
+
+Writing layers was deferred in v1 (contract §12). `read` already showed
+a page's `layers` (`{id, name, index, visible, print}`, `lock` when
+set) and each object's `layers` (the layer addresses its effective
+LayerMember names), so the write takes those forms back (contract §3
+Layers).
+
+**Stored form, from the corpus.** A page's layers are the indexed rows
+of its page sheet's Layer section in `pages.xml`, each with eleven
+cells in the order Name, Color, Status, Visible, Print, Active, Lock,
+Snap, Glue, NameUniv, ColorTrans (every Visio-saved file in the corpus,
+e.g. vsdx-js `tests/Connectors.vsdx`: Color 255, Status 0, Active 0,
+Snap 1, Glue 1, ColorTrans 0). A shape's LayerMember holds 0-based row
+indices joined by `;` in assignment order (`"1;0"` in that file's
+master; 263 `"0"`, 38 `"1"`, 18 `"2"`, 6 `"1;0"` over the corpus), and
+`""` for no layer (459 cells, 38 more with `F="No Formula"`).
+`vsd.LayerCells` is that order; a new row is written whole in it.
+Names can be localised: libvisio `testfile6.vsdx` has a layer named
+`Flussdiagramm` whose NameUniv is `Flowchart`.
+
+**One decoding.** `inherit.PageLayers` decodes a page sheet's Layer
+rows for both the read model (`model.pageFacts`, now a caller) and
+`page.set`; `inherit.MemberTokens`/`MemberIndex` split LayerMember for
+both (an iterator, so read allocates nothing more per shape; read's
+behaviour and notes are unchanged). The model may not be imported by
+ops, so the decoding sits in `inherit` as hyperlinks' does.
+
+**page.set layers.** Layers are matched by `index`, which is what
+memberships store, so a rename keeps every member and `id` (which
+changes with the name) is taken and ignored. The list sent back as
+read shows it writes nothing; otherwise the kept layers get only the
+cells that differ (a rename sets Name and NameUniv, as page.rename sets
+Name and NameU), new layers are appended, and layers left out are
+removed (the section too, when no row is left: a page with no layers
+has none in the corpus). Rulings, conservative where the contract
+cannot settle them:
+
+- Deleting a layer that objects are members of is refused, naming
+  them (effective membership, master included, so a dangling or
+  inherited index counts). Renumbering memberships would rewrite
+  objects the plan did not target, and an inherited membership cannot
+  be rewritten without pinning it on the instance.
+- Deleting a layer below one that stays is refused: the remaining rows
+  would need new indices (and every membership above it a rewrite) or
+  would leave a gap whose reading by Visio is unknown. Only the last
+  layers can be deleted.
+- Reordering is refused: entries must keep read's order, new ones
+  last.
+- A new layer's index is one past every kept layer and every index an
+  object of the page names. The corpus pass found
+  dave-howard-vsdx `tests/test7_with_connector.vsdx`, whose connector
+  stores LayerMember `0` on a page with no Layer rows (read notes it
+  and shows no layer); taking index 0 would have put that untargeted
+  connector on the new layer. The skipped index is a gap Visio may or
+  may not accept (VE25).
+- A page whose Layer section has a row read does not show (deleted, or
+  no Name) refuses any change; identity still writes nothing.
+- Names: a new or changed name may not equal another layer's Name or
+  NameUniv, ignoring case (`casefold.Simple`); names left as stored are
+  not checked, so a file whose layers already share a name stays
+  editable.
+- A layer cell to write that is bound to a formula is refused in the
+  formula refusal form (`Layer[2].Visible F=...`, the cell naming
+  `--detail full` uses).
+- Colour, Active, Snap, Glue and transparency are not shown by read,
+  so they are not written: kept as stored on existing rows, Visio's
+  defaults on new ones. Showing and writing them is an open question.
+
+**Object layers.** `layers` on object.set and object.add stores the
+indices of the named layers in the object's own LayerMember
+(`edit.SetCells`), in the plan's order. The set read shows, in any
+order, writes nothing (membership is a set; a dangling index read
+leaves out stays). A shape inheriting LayerMember from its master gets
+a local cell: unlike hyperlinks (a section whose rows merge by name),
+LayerMember is one cell, and the contract stores a different value on
+the object as for any other cell. Refused: a container, list or
+callout (as every write), a local LayerMember bound to a formula, a
+layer address of another page (operation_failed) or a layer the page
+lacks (not_found). Guides and pictures take layers (Visio puts both on
+layers).
+
+**Render.** `view.Build` already skipped an object all of whose layers
+are hidden; LibreOffice also hides them (the binary rendered V8-style
+and corpus outputs with both renderers: the connector on a hidden layer
+is absent from both PNGs).
+
+**Verification.** Laws: suites `page-layers` and `object-layers` in
+`apply/laws_layers_test.go`, in `TestLawsWrite` over V1 to V17 (22
+page targets, 21 varied lists read back; V8's one layered object), and
+`TestLawsLayersInherited` on V2 with a page layer and a master
+LayerMember (identity of the inherited membership, a varied one stored
+on the instance and read back). Unit and refusal tests in
+`ops/layers_test.go` and `ops/layers_internal_test.go`, each refusal
+and rule mutated to fail its test. Corpus: `TestLayersCorpus` writes
+read's layers back for every page and object of the 65 drawings (84
+pages with 46 layers, 1059 objects, 186 on a layer) with no output, and
+adds a layer to page 1 with its first object on it: 55 tried, 49 ok, 6
+refused (containers), 0 failed. No new op, so no new scaling row;
+`page.set`, `object.set` and `object.add` keep theirs. Visio is not
+available: that Visio opens the outputs is not verified (VE25).
