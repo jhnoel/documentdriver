@@ -101,6 +101,12 @@ func (w *Workspace) findName(name, sheet string) (*tree.Node, error) {
 // already in that scope (ignoring case) is an error (the op refuses
 // first); a scope sheet the workbook does not have is ErrNotFound.
 func (w *Workspace) AddDefinedName(name, sheet, text string) error {
+	return w.addDefinedName(name, sheet, text, false)
+}
+
+// addDefinedName is AddDefinedName, with hidden="1" written after the
+// scope when hidden is set (the attribute order Excel writes).
+func (w *Workspace) addDefinedName(name, sheet, text string, hidden bool) error {
 	if e, err := w.findName(name, sheet); err != nil || e != nil {
 		if err == nil {
 			err = fmt.Errorf("edit: the name %s exists", name)
@@ -116,6 +122,9 @@ func (w *Workspace) AddDefinedName(name, sheet, text string) error {
 			return fmt.Errorf("%w: sheet %s", ErrNotFound, sheet)
 		}
 		wr.Attr("localSheetId", strconv.Itoa(ref.Index))
+	}
+	if hidden {
+		wr.Attr("hidden", "1")
 	}
 	wr.Text(text)
 	wr.End()

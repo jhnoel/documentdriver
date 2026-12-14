@@ -21,6 +21,8 @@ var Ops = []OpDef{
 	opRangeDeleteValidation,
 	opRangeSetConditionalFormat,
 	opRangeDeleteConditionalFormat,
+	opRangeSetAutoFilter,
+	opRangeDeleteAutoFilter,
 	opCellMerge,
 	opCellSplit,
 	opSheetAdd,

@@ -10,7 +10,7 @@ import (
 // Memory: 8 bytes per <row> (row number with the hidden flag, and the
 // byte offset of its start tag), plus O(merges + hyperlinks + shared
 // groups + array formulas + hidden column runs), and the byte spans of
-// the dataValidations, conditionalFormatting and extLst elements. Shared masters keep their formula text.
+// the dataValidations, conditionalFormatting, autoFilter and extLst elements. Shared masters keep their formula text.
 type Index struct {
 	// Dimension is dimension@ref as stored; HasDimension says the element
 	// and attribute were present.
@@ -31,6 +31,9 @@ type Index struct {
 	// condFormats are the byte spans of the top-level
 	// conditionalFormatting elements (main namespace), in order.
 	condFormats [][2]int
+	// autoFilters are the byte spans of the top-level autoFilter
+	// elements (main namespace), in order (autofilter.go).
+	autoFilters [][2]int
 	hiddenCols  [][2]int
 	styledCols  [][2]int
 	// masters are the shared-formula masters in document order

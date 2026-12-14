@@ -31,7 +31,7 @@ var (
 		"the sheet's dimension, merged cells, column widths (cols), row and column breaks",
 		"hyperlink ranges",
 		"conditional formatting and data validation ranges and formulas",
-		"the sheet's autoFilter",
+		"the sheet's filter (its range, the filtered columns, its sort state) and the sheet's sort state",
 		"selections and panes of the sheet's views",
 		"table ranges (row shifts), with their autoFilter and sortState",
 	}

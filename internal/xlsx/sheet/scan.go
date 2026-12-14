@@ -228,13 +228,15 @@ func (s *scanner) skipThis() error {
 // End handles an end-tag event, closing the current row, cell, or value element and returning any row error.
 func (s *scanner) End(n *tree.Node) error {
 	f := s.frames[len(s.frames)-1]
-	if len(s.frames) == dPart && f.main && s.root && (f.local == "dataValidations" || f.local == "extLst" || f.local == "conditionalFormatting") {
+	if len(s.frames) == dPart && f.main && s.root && (f.local == "dataValidations" || f.local == "extLst" || f.local == "conditionalFormatting" || f.local == "autoFilter") {
 		if start, end, ok := n.Span(); ok {
 			switch f.local {
 			case "extLst":
 				s.ix.extLsts = append(s.ix.extLsts, [2]int{start, end})
 			case "conditionalFormatting":
 				s.ix.condFormats = append(s.ix.condFormats, [2]int{start, end})
+			case "autoFilter":
+				s.ix.autoFilters = append(s.ix.autoFilters, [2]int{start, end})
 			default:
 				s.ix.validations = append(s.ix.validations, [2]int{start, end})
 			}

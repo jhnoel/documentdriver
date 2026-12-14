@@ -207,9 +207,11 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 	if t.whole {
 		res.Validations = b.validations(sh, text, ix, 1, 1, formula.MaxRows, formula.MaxCols)
 		res.ConditionalFormats = b.condFormats(sh, text, ix, 1, 1, formula.MaxRows, formula.MaxCols)
+		res.AutoFilter = b.autoFilter(sh, text, ix, 1, 1, formula.MaxRows, formula.MaxCols)
 	} else {
 		res.Validations = b.validations(sh, text, ix, r1, c1, r2, c2)
 		res.ConditionalFormats = b.condFormats(sh, text, ix, r1, c1, r2, c2)
+		res.AutoFilter = b.autoFilter(sh, text, ix, r1, c1, r2, c2)
 	}
 	res.Notes = b.Notes.List()
 	opt.mark("cells scanned")

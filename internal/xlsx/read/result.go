@@ -111,6 +111,10 @@ type CellsResult struct {
 	// document order (condformats.go);
 	// range.set_conditional_format takes an entry back as it is.
 	ConditionalFormats []CondFormatEntry `json:"conditional_formats"`
+	// AutoFilter is the sheet's filter (autofilter.go) when it has a
+	// cell in Range (any cell for --sheet); left out otherwise.
+	// range.set_auto_filter takes it back as it is.
+	AutoFilter *AutoFilterEntry `json:"auto_filter,omitempty"`
 	// Hidden are the hidden row runs ("Budget!5:7") then hidden column
 	// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
 	// clipping approved).
@@ -306,4 +310,36 @@ func (r RawJSON) MarshalJSON() ([]byte, error) {
 		return []byte("null"), nil
 	}
 	return r, nil
+}
+
+// AutoFilterEntry is a sheet's filter (autoFilter) as read shows it:
+// At, its range sheet-qualified ("Budget!A1:C10", the header row
+// first); Columns, the columns whose criteria it can show faithfully,
+// in stored order (left out when none). With
+// "op":"range.set_auto_filter" added, an entry is the operation that
+// writes it as it is (a no-op).
+type AutoFilterEntry struct {
+	At      string              `json:"at"`
+	Columns []FilterColumnEntry `json:"columns,omitempty"`
+}
+
+// FilterColumnEntry is one filtered column: Column, its letter on the
+// sheet ("B"); then either Values (the values shown, as stored) with
+// Blank (blank cells shown too), or Custom (one or two conditions) with
+// And (both must hold; else either).
+type FilterColumnEntry struct {
+	Column string              `json:"column"`
+	Values []string            `json:"values,omitempty"`
+	Blank  bool                `json:"blank,omitempty"`
+	Custom []CustomFilterEntry `json:"custom,omitempty"`
+	And    bool                `json:"and,omitempty"`
+}
+
+// CustomFilterEntry is one custom condition: Operator, the
+// ST_FilterOperator value in snake_case ("equal", "greater_than"; an
+// absent operator is the schema default, equal), and Value, as stored
+// (* and ? are wildcards in Excel).
+type CustomFilterEntry struct {
+	Operator string `json:"operator"`
+	Value    string `json:"value"`
 }

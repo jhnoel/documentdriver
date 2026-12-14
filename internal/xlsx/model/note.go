@@ -103,6 +103,12 @@ const (
 	// NoteComment: a comment whose ref is not one cell, or whose
 	// authorId names no author.
 	NoteComment NoteKind = "comment"
+	// NoteAutoFilter: what a sheet's filter holds that auto_filter does
+	// not show (criteria other than a list of values or one or two
+	// custom conditions, button settings, a sort state, an extension
+	// list), or a filter that cannot be read or whose range does not
+	// parse.
+	NoteAutoFilter NoteKind = "auto_filter"
 	// NoteMore: the last note when MaxNotes was reached.
 	NoteMore NoteKind = "more"
 )
