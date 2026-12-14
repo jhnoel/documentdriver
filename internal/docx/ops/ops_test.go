@@ -24,11 +24,11 @@ func isPorted(spec Spec) bool {
 var portedInP4 = []string{"revision.accept", "revision.reject", "paragraph.format", "paragraph.insert", "paragraph.delete", "comment.add"}
 
 // TestOpTable checks the table against the contract (docs/contract.md,
-// section 3): 42 operations, each with its own Spec type, description and
+// section 3): 43 operations, each with its own Spec type, description and
 // run file, and each docxdriver operation reached by the oracle mapping.
 func TestOpTable(t *testing.T) {
-	if len(Ops) != 42 {
-		t.Fatalf("%d operations, want 42", len(Ops))
+	if len(Ops) != 43 {
+		t.Fatalf("%d operations, want 43", len(Ops))
 	}
 	seen := map[string]bool{}
 	types := map[reflect.Type]string{}
@@ -54,7 +54,7 @@ func TestOpTable(t *testing.T) {
 			t.Errorf("OpOf(%s) does not find %s", typ, d.Name)
 		}
 		if d.Oracle == "" {
-			if d.Name != "text.insert" {
+			if d.Name != "text.insert" && d.Name != "document.set_properties" {
 				t.Errorf("%s names no docxdriver operation", d.Name)
 			}
 		} else if o, ok := OracleLookup(d.Oracle); !ok {

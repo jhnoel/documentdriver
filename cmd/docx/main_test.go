@@ -190,8 +190,8 @@ func TestHelpAndVersion(t *testing.T) {
 	}
 	// The operation list is the table: every operation, nothing else.
 	_, out, _ := runCLI(t, "help", "ops")
-	if n := strings.Count(out, "\n") - strings.Count(opsIntro, "\n") - 4; n != 42 {
-		t.Errorf("help ops lists %d operations, want 42:\n%s", n, out)
+	if n := strings.Count(out, "\n") - strings.Count(opsIntro, "\n") - 4; n != 43 {
+		t.Errorf("help ops lists %d operations, want 43:\n%s", n, out)
 	}
 }
 

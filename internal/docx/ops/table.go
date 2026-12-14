@@ -1,6 +1,6 @@
 package ops
 
-// Ops is the operation table: the 42 operations of the agent contract
+// Ops is the operation table: the 43 operations of the agent contract
 // (docs/contract.md, section 3), in its order. Each entry is defined in
 // its own file, run_<name>.go, with the operation's Spec and Run, so that
 // porting an operation touches that file only. An entry names the
@@ -34,6 +34,7 @@ var Ops = []OpDef{
 	opSectionSetBoundary,
 	opSectionSetFirstPage,
 	opDocumentSetEvenOddHeaders,
+	opDocumentSetProperties,
 	opHeaderSet,
 	opHeaderDelete,
 	opFooterSet,

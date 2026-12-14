@@ -1,5 +1,5 @@
 // Package ops is the docx plan grammar of the agent contract
-// (docs/contract.md, section 3): its 42 operations, how a plan is parsed,
+// (docs/contract.md, section 3): its 43 operations, how a plan is parsed,
 // validated and normalised, and its canonical JSON.
 //
 // The operation table (Ops) has one entry per operation, defined in the

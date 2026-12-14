@@ -37,6 +37,7 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 	value["view"] = viewOr(viewName)
 	value["projection_version"] = projectionVersion
 	value["content_type"] = "text/html"
+	value["properties"] = properties(st.Pkg)
 
 	styles := view.LoadStyles(st.Pkg)
 	catalog := styles.Catalog()

@@ -49,6 +49,12 @@ func TestDocumentMatchesOracle(t *testing.T) {
 			t.Errorf("%s: the header paragraph has no id", c.name)
 		}
 		r.Value = WithoutStoryAddresses(r.Value).(Object)
+		// docxdriver shows no core properties (a contract-only key, an
+		// intended difference); rich.docx has none, so read shows {}.
+		if p, ok := r.Value["properties"].(Object); !ok || len(p) != 0 {
+			t.Errorf("%s: properties = %v, want {}", c.name, r.Value["properties"])
+		}
+		delete(r.Value, "properties")
 		got, err := EncodeResult(r, true)
 		if err != nil {
 			t.Fatal(err)

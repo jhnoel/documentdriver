@@ -1413,6 +1413,50 @@
         },
         {
           "additionalProperties": false,
+          "description": "Set the document's core properties (docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set (\"\" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.",
+          "properties": {
+            "category": {
+              "description": "The category (cp:category).",
+              "type": "string"
+            },
+            "content_status": {
+              "description": "The content status (cp:contentStatus).",
+              "type": "string"
+            },
+            "creator": {
+              "description": "The author (dc:creator).",
+              "type": "string"
+            },
+            "description": {
+              "description": "The description, Word's Comments (dc:description).",
+              "type": "string"
+            },
+            "keywords": {
+              "description": "The keywords (cp:keywords), one string as read shows it.",
+              "type": "string"
+            },
+            "op": {
+              "enum": [
+                "document.set_properties"
+              ],
+              "type": "string"
+            },
+            "subject": {
+              "description": "The subject (dc:subject).",
+              "type": "string"
+            },
+            "title": {
+              "description": "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "Tracked: the old content a tracked deletion and the new a tracked insertion (simple fields written as complex field runs); a new header's part and reference cannot be tracked, so reject-all leaves it empty. `kind: first` records titlePg in a w:sectPrChange; `kind: even` is refused while even/odd headers are off. Direct: replaced, no revision.",
           "properties": {
             "at": {

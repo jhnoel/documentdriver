@@ -47,6 +47,7 @@ hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, s
 | [`section.set_boundary`](#sectionset_boundary) | `set_section_boundary` | DirectOnly | 2 |
 | [`section.set_first_page`](#sectionset_first_page) | `set_first_page_mode` | Exact | 1 |
 | [`document.set_even_odd_headers`](#documentset_even_odd_headers) | `set_even_and_odd_headers` | DirectOnly | 0 |
+| [`document.set_properties`](#documentset_properties) | – (new) | Untracked | 1 |
 | [`header.set`](#headerset) | `set_header` | KeepsAdditions | 2 |
 | [`header.delete`](#headerdelete) | `clear_header` | EmptiesStory | 1 |
 | [`footer.set`](#footerset) | `set_footer` | ComplexField | 2 |
@@ -645,6 +646,26 @@ Change mode: DirectOnly.
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
 | `even_and_odd` | boolean Whether even and odd pages have their own headers and footers (w:evenAndOddHeaders in the document settings). | yes |  |  |
+
+### document.set_properties
+
+Set the document's core properties (docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+
+Change mode: Untracked.
+
+| Field | Type | Required | Values | Stored as |
+| --- | --- | --- | --- | --- |
+| `title` | string The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one. | no |  |  |
+| `subject` | string The subject (dc:subject). | no |  |  |
+| `creator` | string The author (dc:creator). | no |  |  |
+| `keywords` | string The keywords (cp:keywords), one string as read shows it. | no |  |  |
+| `description` | string The description, Word's Comments (dc:description). | no |  |  |
+| `category` | string The category (cp:category). | no |  |  |
+| `content_status` | string The content status (cp:contentStatus). | no |  |  |
+
+| # | Rule message | Path |
+| --- | --- | --- |
+| 1 | a property value XML can store; at least one property | by value |
 
 ### header.set
 
