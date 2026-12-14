@@ -54,8 +54,17 @@ func (w *Workspace) SetRecalcDocument() (bool, error) {
 		if err := w.AddPart(customPart, []byte(body), ctypes.CTCustomProperties); err != nil {
 			return false, err
 		}
-		if _, err := w.AddRel("/", ctypes.RelCustomProperties, customTarget); err != nil {
+		// A package relationship that already names the missing part
+		// (a corpus drawing has one) is reused: a second would be a
+		// duplicate relationship.
+		hasRel, err := w.hasCustomRel()
+		if err != nil {
 			return false, err
+		}
+		if !hasRel {
+			if _, err := w.AddRel("/", ctypes.RelCustomProperties, customTarget); err != nil {
+				return false, err
+			}
 		}
 		return true, nil
 	}
@@ -84,19 +93,9 @@ func (w *Workspace) SetRecalcDocument() (bool, error) {
 // added one.
 func (w *Workspace) ensureCustomLinks() (bool, error) {
 	added := false
-	rels, err := w.pkg.Rels("/")
+	hasRel, err := w.hasCustomRel()
 	if err != nil {
 		return false, err
-	}
-	hasRel := false
-	for _, rel := range rels.All() {
-		if rel.External() || !ctypes.Is(rel.Type, ctypes.RelCustomProperties) {
-			continue
-		}
-		if target, err := rels.TargetPart(rel); err == nil && opc.PartKey(target) == opc.PartKey(customPart) {
-			hasRel = true
-			break
-		}
 	}
 	if !hasRel {
 		if _, err := w.AddRel("/", ctypes.RelCustomProperties, customTarget); err != nil {
@@ -116,6 +115,24 @@ func (w *Workspace) ensureCustomLinks() (bool, error) {
 		added = true
 	}
 	return added, nil
+}
+
+// hasCustomRel reports whether the package has a custom-properties
+// relationship whose target is docProps/custom.xml.
+func (w *Workspace) hasCustomRel() (bool, error) {
+	rels, err := w.pkg.Rels("/")
+	if err != nil {
+		return false, err
+	}
+	for _, rel := range rels.All() {
+		if rel.External() || !ctypes.Is(rel.Type, ctypes.RelCustomProperties) {
+			continue
+		}
+		if target, err := rels.TargetPart(rel); err == nil && opc.PartKey(target) == opc.PartKey(customPart) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // recalcProperty returns a RecalcDocument property element with pid,

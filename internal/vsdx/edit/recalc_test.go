@@ -17,9 +17,9 @@ import (
 const customHead = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
 	`<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">`
 
-// withCustom builds V1 with a docProps/custom.xml member holding body;
-// rel and override say whether the package relationship and the
-// content-type Override are written too.
+// withCustom builds V1 with a docProps/custom.xml member holding body
+// (no member when body is ""); rel and override say whether the
+// package relationship and the content-type Override are written too.
 func withCustom(t *testing.T, body string, rel, override bool) string {
 	t.Helper()
 	raw, err := laws.Parts(vsdxtest.Fixture(t, "v1-minimal"))
@@ -30,7 +30,9 @@ func withCustom(t *testing.T, body string, rel, override bool) string {
 	for n, b := range raw {
 		parts[strings.TrimPrefix(n, "/")] = b
 	}
-	parts["docProps/custom.xml"] = []byte(body)
+	if body != "" {
+		parts["docProps/custom.xml"] = []byte(body)
+	}
 	if override {
 		ct := string(parts["[Content_Types].xml"])
 		parts["[Content_Types].xml"] = []byte(strings.Replace(ct, "</Types>",
@@ -146,6 +148,38 @@ func TestSetRecalcDocumentLinks(t *testing.T) {
 	}
 	if fixed, err := w.ensureCustomLinks(); err != nil || fixed {
 		t.Errorf("links still missing (fixed %v, %v)", fixed, err)
+	}
+	if err := w.Verify(); err != nil {
+		t.Errorf("Verify: %v", err)
+	}
+}
+
+// TestSetRecalcDocumentRelWithoutPart checks a package relationship
+// to a docProps/custom.xml the package lacks (corpus
+// dave-howard-vsdx test5_master.vsdx): the part is added and the
+// relationship reused, so the root has one custom-properties
+// relationship, not a duplicate.
+func TestSetRecalcDocumentRelWithoutPart(t *testing.T) {
+	w := mustBegin(t, withCustom(t, "", true, false))
+	changed, err := w.SetRecalcDocument()
+	if err != nil || !changed {
+		t.Fatalf("SetRecalcDocument() = %v, %v; want true, nil", changed, err)
+	}
+	rels, err := w.Package().Rels("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, rel := range rels.All() {
+		if strings.HasSuffix(rel.Type, "/custom-properties") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d custom-properties relationships, want 1", n)
+	}
+	if fixed, err := w.ensureCustomLinks(); err != nil || fixed {
+		t.Errorf("links missing after the add (fixed %v, %v)", fixed, err)
 	}
 	if err := w.Verify(); err != nil {
 		t.Errorf("Verify: %v", err)
