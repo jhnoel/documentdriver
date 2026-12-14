@@ -40,6 +40,27 @@ func Fixture(t testing.TB, name string) string {
 	return writePackage(t, name+".vsdx", fixtureMembers(t, name))
 }
 
+// Patched builds the fixture testdata/vsdx/<name> as Fixture does,
+// with each member named in edits (its zip name, visio/pages/page1.xml)
+// rewritten by replacing the first old with new (edits[member] is
+// {old, new}), and returns its path. An old text the member lacks
+// fails the test, so a patch cannot silently miss.
+func Patched(t testing.TB, name string, edits map[string][2]string) string {
+	t.Helper()
+	if name == "" || name != filepath.Base(name) {
+		t.Fatalf("vsdxtest.Patched(%q): a plain fixture directory name", name)
+	}
+	members := fixtureMembers(t, name)
+	for member, e := range edits {
+		body, ok := members[member]
+		if !ok || !strings.Contains(body, e[0]) {
+			t.Fatalf("vsdxtest.Patched(%s): %s has no %q", name, member, e[0])
+		}
+		members[member] = strings.Replace(body, e[0], e[1], 1)
+	}
+	return writePackage(t, name+"-patched.vsdx", members)
+}
+
 // Blank builds the blank drawing from its golden members,
 // testdata/vsdx/create/blank (create.Template is held byte-equal to
 // them), alone (no common members), and returns its path. Tests of

@@ -146,6 +146,22 @@ type propJSON struct {
 	Linked bool   `json:"linked,omitempty"`
 }
 
+// hyperlinkJSON is one hyperlink as read shows it in hyperlinks: the
+// row name, then each text cell that is not empty and each boolean
+// cell that is true (docs/contract.md §8).
+type hyperlinkJSON struct {
+	Name        string `json:"name"`
+	Address     string `json:"address,omitempty"`
+	SubAddress  string `json:"sub_address,omitempty"`
+	Description string `json:"description,omitempty"`
+	ExtraInfo   string `json:"extra_info,omitempty"`
+	Frame       string `json:"frame,omitempty"`
+	SortKey     string `json:"sort_key,omitempty"`
+	NewWindow   bool   `json:"new_window,omitempty"`
+	Default     bool   `json:"default,omitempty"`
+	Invisible   bool   `json:"invisible,omitempty"`
+}
+
 // cellJSON is one stored cell as --detail full shows it.
 type cellJSON struct {
 	N string `json:"n"`
@@ -162,43 +178,44 @@ type omissionJSON struct {
 
 // objectJSON is one object as read shows it, with keys in the golden layout order.
 type objectJSON struct {
-	ID        string            `json:"id"`
-	Kind      string            `json:"kind"`
-	Type      string            `json:"type,omitempty"`
-	Name      string            `json:"name,omitempty"`
-	NameU     string            `json:"name_u,omitempty"`
-	Master    string            `json:"master,omitempty"`
-	Parent    string            `json:"parent,omitempty"`
-	Hidden    bool              `json:"hidden,omitempty"`
-	Box       []json.Number     `json:"box,omitempty"`
-	Rot       json.Number       `json:"rot,omitempty"`
-	FlipH     bool              `json:"flip_h,omitempty"`
-	FlipV     bool              `json:"flip_v,omitempty"`
-	Geom      string            `json:"geom,omitempty"`
-	Closed    bool              `json:"closed,omitempty"`
-	Points    [][]json.Number   `json:"points,omitempty"`
-	Paths     []pathJSON        `json:"paths,omitempty"`
-	From      []json.Number     `json:"from,omitempty"`
-	To        []json.Number     `json:"to,omitempty"`
-	FromGlue  string            `json:"from_glue,omitempty"`
-	ToGlue    string            `json:"to_glue,omitempty"`
-	Glued     []gluedJSON       `json:"glued,omitempty"`
-	Fill      any               `json:"fill,omitempty"`
-	Line      any               `json:"line,omitempty"`
-	Shadow    *shadowJSON       `json:"shadow,omitempty"`
-	TextBlock *textBlockJSON    `json:"text_block,omitempty"`
-	Image     string            `json:"image,omitempty"`
-	Media     *mediaJSON        `json:"media,omitempty"`
-	Crop      []json.Number     `json:"crop,omitempty"`
-	HTML      string            `json:"html,omitempty"`
-	Text      string            `json:"text,omitempty"`
-	Props     []propJSON        `json:"props,omitempty"`
-	Layers    []string          `json:"layers,omitempty"`
-	Sites     [][]json.Number   `json:"sites,omitempty"`
-	Z         *int              `json:"z,omitempty"`
-	Origins   map[string]string `json:"origins,omitempty"`
-	Cells     []cellJSON        `json:"cells,omitempty"`
-	Omitted   []omissionJSON    `json:"omitted,omitempty"`
+	ID         string            `json:"id"`
+	Kind       string            `json:"kind"`
+	Type       string            `json:"type,omitempty"`
+	Name       string            `json:"name,omitempty"`
+	NameU      string            `json:"name_u,omitempty"`
+	Master     string            `json:"master,omitempty"`
+	Parent     string            `json:"parent,omitempty"`
+	Hidden     bool              `json:"hidden,omitempty"`
+	Box        []json.Number     `json:"box,omitempty"`
+	Rot        json.Number       `json:"rot,omitempty"`
+	FlipH      bool              `json:"flip_h,omitempty"`
+	FlipV      bool              `json:"flip_v,omitempty"`
+	Geom       string            `json:"geom,omitempty"`
+	Closed     bool              `json:"closed,omitempty"`
+	Points     [][]json.Number   `json:"points,omitempty"`
+	Paths      []pathJSON        `json:"paths,omitempty"`
+	From       []json.Number     `json:"from,omitempty"`
+	To         []json.Number     `json:"to,omitempty"`
+	FromGlue   string            `json:"from_glue,omitempty"`
+	ToGlue     string            `json:"to_glue,omitempty"`
+	Glued      []gluedJSON       `json:"glued,omitempty"`
+	Fill       any               `json:"fill,omitempty"`
+	Line       any               `json:"line,omitempty"`
+	Shadow     *shadowJSON       `json:"shadow,omitempty"`
+	TextBlock  *textBlockJSON    `json:"text_block,omitempty"`
+	Image      string            `json:"image,omitempty"`
+	Media      *mediaJSON        `json:"media,omitempty"`
+	Crop       []json.Number     `json:"crop,omitempty"`
+	HTML       string            `json:"html,omitempty"`
+	Text       string            `json:"text,omitempty"`
+	Props      []propJSON        `json:"props,omitempty"`
+	Hyperlinks []hyperlinkJSON   `json:"hyperlinks,omitempty"`
+	Layers     []string          `json:"layers,omitempty"`
+	Sites      [][]json.Number   `json:"sites,omitempty"`
+	Z          *int              `json:"z,omitempty"`
+	Origins    map[string]string `json:"origins,omitempty"`
+	Cells      []cellJSON        `json:"cells,omitempty"`
+	Omitted    []omissionJSON    `json:"omitted,omitempty"`
 }
 
 // Page reads one page (or master, for an address master<N>) as JSON in
@@ -469,6 +486,11 @@ func objectJSONOf(obj *model.Object, in, full bool) objectJSON {
 	}
 	for _, pr := range obj.Props {
 		j.Props = append(j.Props, propJSON{ID: pr.ID, Label: pr.Label, Type: pr.Type, Value: propValue(pr.Value), Format: pr.Format, Unit: pr.Unit, Hidden: pr.Hidden, Linked: pr.Linked})
+	}
+	if obj.Hyperlinks != nil {
+		for _, h := range *obj.Hyperlinks {
+			j.Hyperlinks = append(j.Hyperlinks, hyperlinkJSON{Name: h.Name, Address: h.Address, SubAddress: h.SubAddress, Description: h.Description, ExtraInfo: h.ExtraInfo, Frame: h.Frame, SortKey: h.SortKey, NewWindow: h.NewWindow, Default: h.Default, Invisible: h.Invisible})
+		}
 	}
 	j.Layers = obj.Layers
 	for _, s := range obj.Sites {

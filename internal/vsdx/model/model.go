@@ -77,14 +77,15 @@ type Object struct {
 	Geom    string
 	Points  []geom.Pt
 	Closed  bool
-	ShapeID uint32
 	HasText bool
+	ShapeID uint32
 	// Paths, for a polyline or curve of several paths (one Geometry
 	// section each), are all of them in section order; Points and
 	// Closed are then unset. A pointer, as most objects have none
 	// (the Object stays in the 512-byte size class, which
-	// TestBuildPagePeakMemory30000's budget measures). ShapeID,
-	// Closed and HasText sit together for the same reason.
+	// TestBuildPagePeakMemory30000's budget measures). Closed,
+	// HasText and ShapeID sit together, the two booleans first, so
+	// the three fill one 8-byte word, for the same reason.
 	Paths  *[]PathInfo
 	Line   *Line
 	Shadow *Shadow
@@ -97,13 +98,17 @@ type Object struct {
 	HTML      string
 	Text      string // plain text, as find matches it
 	Props     []Prop
-	Layers    []string // layer addresses
-	Sites     []Site
-	Glued     []Glued // Connects from this shape's non-end cells (Controls.Row_1)
-	Z         int
-	Origins   map[string]inherit.Origin
-	Cells     []RawCell // --detail full: the shape's own stored cells
-	Omitted   []Omission
+	// Hyperlinks are the object's effective Hyperlink rows, nil when
+	// it has none (a pointer, as Paths, so the Object keeps its size
+	// class).
+	Hyperlinks *[]inherit.Hyperlink
+	Layers     []string // layer addresses
+	Sites      []Site
+	Glued      []Glued // Connects from this shape's non-end cells (Controls.Row_1)
+	Z          int
+	Origins    map[string]inherit.Origin
+	Cells      []RawCell // --detail full: the shape's own stored cells
+	Omitted    []Omission
 	// Draw is the object's drawing (geometry and placed text), built
 	// only with Options.Draw.
 	Draw *Drawing

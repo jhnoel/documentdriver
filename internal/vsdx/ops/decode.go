@@ -455,6 +455,7 @@ func (s *ObjectAddSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			tb.DecodePlan(mv, fp, dd)
 			s.TextBlock = tb
 		}},
+		{Name: "hyperlinks", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Hyperlinks = decodeHyperlinks(mv, fp, dd) }},
 	})
 }
 
@@ -521,6 +522,7 @@ func (s *ObjectSetSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			tb.DecodePlan(mv, fp, dd)
 			s.TextBlock = tb
 		}},
+		{Name: "hyperlinks", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Hyperlinks = decodeHyperlinks(mv, fp, dd) }},
 	})
 }
 

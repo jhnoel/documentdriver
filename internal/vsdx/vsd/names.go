@@ -41,6 +41,7 @@ const (
 	SectionLayer        = "Layer"
 	SectionGeometry     = "Geometry"
 	SectionField        = "Field"
+	SectionHyperlink    = "Hyperlink"
 	ToCellPin           = "PinX"
 	ToCellConnectionPfx = "Connections.X"
 	FromCellBegin       = "BeginX"
@@ -125,6 +126,28 @@ const (
 	CellGeomNoLine     = "NoLine"
 	CellGeomNoShow     = "NoShow"
 )
+
+// Hyperlink row cells (MS-VSDX Hyperlink section; the ShapeSheet's
+// Hyperlinks columns), in the order HyperlinkCells lists them, which
+// is the order a Hyperlink row is written in.
+const (
+	CellLinkDescription = "Description"
+	CellLinkAddress     = "Address"
+	CellLinkSubAddress  = "SubAddress"
+	CellLinkExtraInfo   = "ExtraInfo"
+	CellLinkFrame       = "Frame"
+	CellLinkSortKey     = "SortKey"
+	CellLinkNewWindow   = "NewWindow"
+	CellLinkDefault     = "Default"
+	CellLinkInvisible   = "Invisible"
+)
+
+// HyperlinkCells are the cells of a Hyperlink row in the order vsdx
+// writes them: the six text cells, then the three boolean cells.
+var HyperlinkCells = [...]string{
+	CellLinkDescription, CellLinkAddress, CellLinkSubAddress, CellLinkExtraInfo,
+	CellLinkFrame, CellLinkSortKey, CellLinkNewWindow, CellLinkDefault, CellLinkInvisible,
+}
 
 // ArrowNames maps the stored arrow indexes the contract names
 // (docs/contract.md §3, Line ends) to their names; ArrowIndex is the

@@ -58,16 +58,25 @@ type addPage struct {
 
 // Run adds one shape or connector and returns its address. It resolves
 // at through aliases, places the shape with place.Unplace, emits with
-// emit, inserts through the edit layer, then applies text and fill/line.
+// emit, inserts through the edit layer, then applies text and fill/line,
+// and last the hyperlinks (setHyperlinks on the new shape).
 func (s *ObjectAddSpec) Run(ws *edit.Workspace, aliases map[string]string, units string, idSrc ids.Source) (string, []string, []string, string, error) {
+	var addr, stale string
+	var changed, deleted []string
+	var err error
 	if s.Kind == "picture" {
-		return s.runPicture(ws, aliases, units, idSrc)
+		addr, changed, deleted, stale, err = s.runPicture(ws, aliases, units, idSrc)
+	} else {
+		addr, changed, deleted, stale, err = s.runAdd(ws, aliases, units, idSrc)
+		if err == nil {
+			err = addExtras(ws, s, changed, aliases, units)
+		}
 	}
-	addr, changed, deleted, stale, err := s.runAdd(ws, aliases, units, idSrc)
-	if err != nil {
+	if err != nil || s.Hyperlinks == nil || len(changed) == 0 {
 		return addr, changed, deleted, stale, err
 	}
-	return addr, changed, deleted, stale, addExtras(ws, s, changed, aliases, units)
+	_, err = setHyperlinks(ws, changed[0], *s.Hyperlinks, aliases)
+	return addr, changed, deleted, stale, err
 }
 
 // runAdd adds the shape or connector of s (everything but its line
