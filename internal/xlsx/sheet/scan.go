@@ -97,6 +97,7 @@ func Scan(src string, opt ScanOptions) (*Index, error) {
 		return nil, ErrNotWorksheet
 	}
 	slices.SortStableFunc(s.ix.hiddenCols, func(a, b [2]int) int { return a[0] - b[0] })
+	slices.SortStableFunc(s.ix.styledCols, func(a, b [2]int) int { return a[0] - b[0] })
 	return s.ix, nil
 }
 
@@ -284,7 +285,7 @@ func (s *scanner) problem(p Problem, row, col int, detail string) {
 // startRow indexes a new row and prepares it for cells, skipping invalid or out-of-order rows.
 func (s *scanner) startRow(n *tree.Node) error {
 	num := s.lastRow + 1
-	hidden := false
+	hidden, custom, styled := false, false, false
 	for name, value := range n.AttrsSeq() {
 		switch name {
 		case "r":
@@ -296,6 +297,10 @@ func (s *scanner) startRow(n *tree.Node) error {
 			num = r
 		case "hidden":
 			hidden = value == "1" || value == "true"
+		case "customFormat":
+			custom = value == "1" || value == "true"
+		case "s":
+			styled = value != "" && value != "0"
 		}
 	}
 	if num > formula.MaxRows {
@@ -318,7 +323,7 @@ func (s *scanner) startRow(n *tree.Node) error {
 	s.ix.rows = append(s.ix.rows, e)
 	s.lastRow, s.lastCol = num, 0
 	s.act.advance(num)
-	s.row.Num, s.row.Hidden, s.row.Cells = num, hidden, s.row.Cells[:0]
+	s.row.Num, s.row.Hidden, s.row.Styled, s.row.Cells = num, hidden, custom && styled, s.row.Cells[:0]
 	s.rowOpen = true
 	s.emit = !s.stopped && num >= s.opt.From && num <= s.opt.To
 	return nil
@@ -465,17 +470,23 @@ func (s *scanner) endCell() {
 	}
 }
 
-// col records the hidden column range of a cols/col element, clamped to the grid.
+// col records the hidden and the styled column range of a cols/col
+// element, clamped to the grid.
 func (s *scanner) col(n *tree.Node) {
 	lo, okLo := sml.ParseIndex(attr(n, "min"))
 	hi, okHi := sml.ParseIndex(attr(n, "max"))
-	h := attr(n, "hidden")
-	if !okLo || !okHi || h != "1" && h != "true" {
+	if !okLo || !okHi {
 		return
 	}
 	lo, hi = max(lo, 1), min(hi, formula.MaxCols)
-	if lo <= hi {
+	if lo > hi {
+		return
+	}
+	if h := attr(n, "hidden"); h == "1" || h == "true" {
 		s.ix.hiddenCols = append(s.ix.hiddenCols, [2]int{lo, hi})
+	}
+	if st := attr(n, "style"); st != "" && st != "0" {
+		s.ix.styledCols = append(s.ix.styledCols, [2]int{lo, hi})
 	}
 }
 

@@ -70,6 +70,13 @@ func TestScaling(t *testing.T) {
 			return err
 		}, nil
 	})
+	laws.Scales(t, "xlsx read --sheet --detail styles", func(n int) (func() error, error) {
+		input, _, _, _ := scaleBook(t, n, 10)
+		return func() error {
+			_, err := Cells(input, CellsRequest{Sheet: "sheet:Big", Limit: 0, Styles: true}, Options{})
+			return err
+		}, nil
+	})
 	laws.Scales(t, "xlsx find", func(n int) (func() error, error) {
 		input, _, _, _ := scaleBook(t, n, 10)
 		return func() error {

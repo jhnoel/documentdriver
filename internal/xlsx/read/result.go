@@ -100,6 +100,10 @@ type CellsResult struct {
 	// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
 	// clipping approved).
 	Hidden []string `json:"hidden"`
+	// Styles are --detail styles' regions: rectangles of stored cells
+	// in the rows read that share a format other than the default, in
+	// the order of their top-left cells; left out without --detail.
+	Styles *[]StyleRegion `json:"styles,omitempty"`
 	// Truncated is set when --limit cut the read (decision 6).
 	Truncated *Truncated   `json:"truncated,omitempty"`
 	Notes     []model.Note `json:"notes"`

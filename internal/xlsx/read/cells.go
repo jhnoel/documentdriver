@@ -24,6 +24,9 @@ type CellsRequest struct {
 	// Group is --group: shared-formula groups as Groups (formulas view
 	// only; cmd/xlsx refuses it with another view: usage, path --group).
 	Group bool
+	// Styles is --detail styles: the stored cells' formats as Styles
+	// regions.
+	Styles bool
 	// CellsOnly is for apply's changed units, read back from a package
 	// the commit gate has just scanned in full: only Cells, Truncated
 	// and View are filled (no Range, UsedRange, Merges, Hidden or
@@ -103,6 +106,9 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 	if req.Group {
 		rd.group = &grouper{}
 	}
+	if req.Styles {
+		rd.styler = newStyler(b, sh.Name)
+	}
 	ix, err := sheet.Scan(text, sheet.ScanOptions{From: r1, To: r2, ColFrom: c1, ColTo: c2, Row: rd.row, StopAfterBand: req.CellsOnly && !t.whole, Problem: func(p sheet.Problem, row, col int, _ string) {
 		kind := model.NoteGrid
 		reason := "row outside the grid or unreadable"
@@ -176,6 +182,10 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 		}
 		b.Notes.Add(model.NoteTruncated, res.Range, fmt.Sprintf("read stopped after %d cells %s; read %s for the rest", rd.count, why, next))
 	}
+	if rd.styler != nil {
+		regions := rd.styler.finish(ix, c1, c2)
+		res.Styles = &regions
+	}
 	if !t.whole || used {
 		for _, m := range ix.Merges() {
 			a, b1, c, d := m.Bounds()
@@ -207,6 +217,7 @@ type reader struct {
 	cutRow int
 	count  int
 	group  *grouper
+	styler *styler
 	// bytes estimates the encoded size of what was added; maxBytes is
 	// Options.maxOutput. sizeCut says the cut came from it, not --limit.
 	bytes, maxBytes int
@@ -267,6 +278,9 @@ func (r *reader) row(sr *sheet.Row) error {
 		}
 	}
 	r.count += len(r.pending)
+	if r.styler != nil {
+		r.styler.row(sr)
+	}
 	return nil
 }
 

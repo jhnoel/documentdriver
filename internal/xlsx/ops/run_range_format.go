@@ -87,6 +87,9 @@ func (o *RangeFormat) Run(env *Env) error {
 		if e != nil {
 			return e
 		}
+		if c.Exists && n == base {
+			return nil // the cell has this format: its bytes stay as they are
+		}
 		return s.SetCellStyle(c.Row, c.Col, n)
 	}
 	switch a.Kind {

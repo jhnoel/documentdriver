@@ -25,7 +25,7 @@ var readCommand = &cli.Command{
 		{Name: "group", Help: "with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)"},
 		{Name: "limit", Value: "n", Help: "at most n cells, cut at a whole row (default 10000; 0 is no limit)"},
 		{Name: "kind", Value: "kind", Enum: kinds, Help: "what to list (default workbook; names, tables, styles and comments are not yet supported)"},
-		{Name: "detail", Value: "detail", Enum: []string{"styles"}, Help: "add cell formats (not yet supported)"},
+		{Name: "detail", Value: "detail", Enum: []string{"styles"}, Help: "with --sheet or --range: add styles, the stored cells' formats in range.format's fields"},
 	},
 	Help: `Prints JSON. With neither --sheet nor --range: the workbook summary,
 sheets (id, name, state, stored dimension, tables), defined names, tables
@@ -53,7 +53,13 @@ those of a data table "array":"data_table".
 At most --limit cells (default 10000; 0 is no limit), cut at a whole
 row: a cut read has truncated.next, the range to read next. values_stale
 says the workbook asks Excel to recalculate when it opens, so stored
-values may be out of date; read never calculates. ` + "`xlsx help values`" + ` lists
+values may be out of date; read never calculates. --detail styles adds
+styles: rectangles of stored cells that share a format, each
+{"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's
+fields, so sending one back as range.format changes nothing. Default
+fields are left out; a format these fields cannot show (a theme colour,
+a pattern fill, edges that differ, a row's or column's own format) is
+left out with a note. ` + "`xlsx help values`" + ` lists
 the value forms. Every result starts with base, the file's hash, and has
 notes: what could not be read or shown. Read never writes.`,
 }
@@ -68,7 +74,7 @@ notes: what could not be read or shown. Read never writes.`,
 //     "not yet supported" (path --kind), listing the kinds A1 has
 //     (workbook), whatever else is given. --kind workbook with --sheet or
 //     --range: usage, path --kind.
-//   - --detail: invalid_operation "not yet supported", path --detail.
+//   - --detail styles without --sheet or --range: usage, path --detail.
 //   - --group without --view formulas: usage, path --group. --view or
 //     --limit without --sheet or --range: usage, path --view or --limit
 //     ("goes with --sheet or --range").
@@ -85,9 +91,6 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 	if p.Has("kind") && (p.Has("sheet") || p.Has("range")) {
 		return cli.Errorf(cli.CodeUsage, "--kind", "--kind workbook goes with neither --sheet nor --range")
 	}
-	if p.Has("detail") {
-		return cli.Errorf(cli.CodeInvalidOperation, "--detail", "not yet supported: --detail %s", p.Get("detail"))
-	}
 	if p.Has("group") && !(p.Has("view") && p.Get("view") == "formulas") {
 		return cli.Errorf(cli.CodeUsage, "--group", "--group goes with --view formulas")
 	}
@@ -97,6 +100,9 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 		}
 		if p.Has("limit") {
 			return cli.Errorf(cli.CodeUsage, "--limit", "--limit goes with --sheet or --range")
+		}
+		if p.Has("detail") {
+			return cli.Errorf(cli.CodeUsage, "--detail", "--detail goes with --sheet or --range")
 		}
 	}
 	limit, err := parseLimit(p)
@@ -123,11 +129,12 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 		view, _ = model.ParseView(p.Get("view"))
 	}
 	res, err := read.Cells(input, read.CellsRequest{
-		Range: p.Get("range"),
-		Sheet: p.Get("sheet"),
-		View:  view,
-		Limit: limit,
-		Group: p.Has("group"),
+		Range:  p.Get("range"),
+		Sheet:  p.Get("sheet"),
+		View:   view,
+		Limit:  limit,
+		Group:  p.Has("group"),
+		Styles: p.Has("detail"),
 	}, read.Options{})
 	if err != nil {
 		return err

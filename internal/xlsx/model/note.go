@@ -67,6 +67,11 @@ const (
 	// NoteRichValue: a cell with value metadata (vm), such as a picture in
 	// a cell or a linked data type; the stored fallback value is shown.
 	NoteRichValue NoteKind = "rich_value"
+	// NoteStyle: a cell format read --detail styles cannot show in
+	// range.format's fields (a theme colour, a pattern fill, unequal
+	// border edges, a row's or column's own format): the field is left
+	// out and the note says which.
+	NoteStyle NoteKind = "style"
 	// NoteOrder: a row or cell out of order or repeated: it is skipped.
 	NoteOrder NoteKind = "order"
 	// NoteGrid: a row or cell outside the grid (row past 1,048,576,

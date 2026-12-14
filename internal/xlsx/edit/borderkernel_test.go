@@ -25,8 +25,9 @@ func TestPlanBorder(t *testing.T) {
 		{"thin red", tbl, CellFormat{Border: &thin, BorderColor: &red},
 			`<border><left style="thin"><color rgb="FFFF0000"/></left><right style="thin"><color rgb="FFFF0000"/></right><top style="thin"><color rgb="FFFF0000"/></top><bottom style="thin"><color rgb="FFFF0000"/></bottom><diagonal/></border>`,
 			`<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>`, false},
-		{"none reuses the empty border", tbl, CellFormat{Border: &none}, "",
-			`<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyBorder="1"/>`, false},
+		// A cell with no border already has none: nothing is planned
+		// (a no-op writes nothing; was a new xf with applyBorder).
+		{"none on no border is a no-op", tbl, CellFormat{Border: &none}, "", "", false},
 		{"keeps attributes and diagonal", StyleTable{XFs: []string{xf}, Borders: []string{`<border diagonalUp="1"><left/><right/><top/><bottom/><diagonal style="thin"><color indexed="64"/></diagonal></border>`}},
 			CellFormat{Border: &thin},
 			`<border diagonalUp="1"><left style="thin"><color indexed="64"/></left><right style="thin"><color indexed="64"/></right><top style="thin"><color indexed="64"/></top><bottom style="thin"><color indexed="64"/></bottom><diagonal style="thin"><color indexed="64"/></diagonal></border>`,

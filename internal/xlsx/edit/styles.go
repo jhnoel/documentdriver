@@ -7,8 +7,8 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
-	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
+	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
@@ -87,7 +87,7 @@ func (w *Workspace) Styles() (*Styles, error) {
 	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "styleSheet" || sml.MainChild(root, "cellXfs") == nil {
 		return nil, &Unreadable{Target: part, Detail: "the styles part has no cellXfs"}
 	}
-	st := &Styles{w: w, part: part, table: readTable(root), cellStyleXfs: -1}
+	st := &Styles{w: w, part: part, table: cellfmt.ReadLists(root), cellStyleXfs: -1}
 	if c := sml.MainChild(root, "cellStyleXfs"); c != nil {
 		st.cellStyleXfs = 0
 		for e := range c.ElementsSeq() {
@@ -98,38 +98,6 @@ func (w *Workspace) Styles() (*Styles, error) {
 	}
 	w.styles = st
 	return st, nil
-}
-
-// readTable reads the lists the kernel plans over: each element's bytes
-// as stored, in order.
-func readTable(root *tree.Node) StyleTable {
-	t := StyleTable{NumFmts: map[int]string{}}
-	list := func(container, member string) []string {
-		var out []string
-		if c := sml.MainChild(root, container); c != nil {
-			for e := range c.ElementsSeq() {
-				if sml.IsMain(e.Space()) && e.Local() == member {
-					out = append(out, string(e.Bytes()))
-				}
-			}
-		}
-		return out
-	}
-	if c := sml.MainChild(root, "numFmts"); c != nil {
-		for e := range c.ElementsSeq() {
-			if e.Local() != "numFmt" {
-				continue
-			}
-			id, _ := e.Attr("numFmtId")
-			code, _ := e.Attr("formatCode")
-			if n, err := strconv.Atoi(id); err == nil {
-				t.NumFmts[n] = code
-			}
-		}
-	}
-	t.Fonts, t.Fills, t.XFs = list("fonts", "font"), list("fills", "fill"), list("cellXfs", "xf")
-	t.Borders = list("borders", "border")
-	return t
 }
 
 // Count returns the number of cellXfs entries: a valid s is below it.
@@ -259,6 +227,6 @@ func (st *Styles) apply(p StylePlan) (int, error) {
 	if err := add("cellXfs", "x:CT_CellXfs", "xf", p.NewXF); err != nil {
 		return 0, err
 	}
-	st.table = readTable(root)
+	st.table = cellfmt.ReadLists(root)
 	return p.XF, nil
 }

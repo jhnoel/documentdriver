@@ -3631,6 +3631,43 @@ then a verification pass that owns the design. What it settled:
   unmodelled part kinds (about 17). LibreOffice opens the outputs and
   keeps the `#REF!` formulas. Not opened in Excel.
 
+### read --detail styles (2026-12-13, owner sign-off pending)
+
+`internal/xlsx/cellfmt` derives a cell's format, in `range.format`'s
+fields, from the stored bytes of the styles part's lists (`Lists`, read
+by `ReadLists` for both read and edit, so the edit kernel's
+`StyleTable` is the same type). `Of` is the inverse of what
+`range.format` writes, and leaves out, with a reason, what the fields
+cannot hold: a colour is shown only as an opaque `rgb`; a font's colour,
+name and size are measured against font 0 (Excel's default font has
+`<color theme="1"/>`, which would otherwise note every styled cell); a
+border is shown only when the four edges share a style and a colour,
+since `range.format`'s `border` without `border_color` writes the
+automatic colour; alignments and border styles are checked against the
+schema, as `range.format` checks them. `read` groups the stored cells of
+each row into runs of one format and extends a run into the rectangle
+above when the columns and format match (memory: one row's open
+rectangles plus the regions found); a row's own format (`customFormat`)
+or a column's (`col@style`) is noted, not shown, since it belongs to
+cells the file does not store.
+
+The round trip is the gate: `TestFormatReadsBack` (`internal/xlsx/edit`)
+plans every combination of 11 fields' values on Excel's default styles
+and reads it back; `TestFormatsMerge` lays one over another;
+`TestE2EStylesReadBack` sends `read`'s regions back through `apply`.
+Running that send-back over the corpus (the first sheet of every
+readable workbook, 300 cells) found three ways `range.format` rewrote a
+format a cell already had: a font whose colour follows its size was
+reordered (the kernel put changed children first), an equivalent xf
+without `applyAlignment` or with a fill or border spelled differently
+was re-planned, and a cell's spelled-out `s="0"` was dropped. Fixed by
+replacing a font child in place, by `dropHeld` (fields the cell already
+shows are not planned) and by leaving a cell whose index does not
+change. After the fixes: 607 workbooks with regions are each a no-op,
+none changed; 6 refuse (styles parts `checkBase` finds broken, one
+unreadable sheet). Notes over the corpus: theme or indexed colour 173,
+row or column format 173, font face 152, edges that differ 147.
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by

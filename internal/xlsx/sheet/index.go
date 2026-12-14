@@ -23,6 +23,7 @@ type Index struct {
 	used       Bounds
 	merges     []formula.Range
 	hiddenCols [][2]int
+	styledCols [][2]int
 	// masters are the shared-formula masters in document order
 	// (append-only; RawCell.Master indexes it); shared maps an si to the
 	// index of its latest master.
@@ -117,9 +118,18 @@ func (ix *Index) HiddenRows(r1, r2 int) [][2]int {
 // HiddenCols returns the runs of hidden columns (cols/col@hidden) that
 // intersect columns c1..c2, clipped to them, merged where they touch, in
 // ascending order.
-func (ix *Index) HiddenCols(c1, c2 int) [][2]int {
+func (ix *Index) HiddenCols(c1, c2 int) [][2]int { return clipRuns(ix.hiddenCols, c1, c2) }
+
+// StyledCols returns the runs of columns with a format of their own
+// (cols/col@style other than 0) that intersect columns c1..c2, clipped
+// and merged as HiddenCols does.
+func (ix *Index) StyledCols(c1, c2 int) [][2]int { return clipRuns(ix.styledCols, c1, c2) }
+
+// clipRuns clips sorted column runs to c1..c2 and merges those that
+// touch.
+func clipRuns(runs [][2]int, c1, c2 int) [][2]int {
 	var out [][2]int
-	for _, run := range ix.hiddenCols {
+	for _, run := range runs {
 		from, to := max(run[0], c1), min(run[1], c2)
 		if from > to {
 			continue

@@ -35,7 +35,7 @@ func readAll(t *testing.T, input []byte) {
 	}
 	for _, sh := range wb.Sheets {
 		for _, view := range []model.View{model.ViewCells, model.ViewValues, model.ViewFormulas} {
-			res, err := Cells(input, CellsRequest{Sheet: sh.ID, View: view, Limit: 50, Group: view == model.ViewFormulas}, Options{})
+			res, err := Cells(input, CellsRequest{Sheet: sh.ID, View: view, Limit: 50, Group: view == model.ViewFormulas, Styles: view == model.ViewCells}, Options{})
 			check("cells "+sh.ID, res, err)
 		}
 	}

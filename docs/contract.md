@@ -1209,7 +1209,11 @@ are the precise rules.
   each cell (`start` and `end` in a workbook that already names them so)
   and keeps the cell's diagonal; `none` clears the four edges (contract
   change, owner sign-off pending); an area over 100,000 cells is `operation_failed` (use
-  whole rows or columns; raising the cap later is not breaking).
+  whole rows or columns; raising the cap later is not breaking). A
+  field a cell already has, as `read --detail styles` shows it, is not
+  written again: sending `read`'s `styles` back is a no-op, whatever
+  bytes the file uses for them (contract change, owner sign-off
+  pending).
 - **Shared formulas:** writing over a master unshares its group (every
   member keeps its formula); a master whose `ref` does not parse is
   refused with `operation_failed`.
@@ -1563,6 +1567,24 @@ form in `read` output and in plans (`help values`).
   `--view cells|values|formulas` (§7a); `--detail styles` adds
   `styles`, a list of `{"at", <format fields>}` regions;
   `--kind workbook|names|tables|styles|comments`.
+- **xlsx** `read --detail styles` (with `--sheet` or `--range`; alone it
+  is `usage`) lists rectangles of the stored cells in the rows read that
+  share one format, in the order of their top-left cells:
+  `{"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"}`. The fields are
+  `range.format`'s, each derived from the cell's `cellXfs` entry:
+  `number_format` (the code, General left out), `bold`, `italic`,
+  `underline` (single), `color` and `fill` (`RRGGBB` from an opaque
+  `rgb`; a fill only when solid), `align`, `valign`, `wrap`, `border`
+  (when the four edges share a style and colour) and `border_color`
+  (left out for the automatic colour). A field at Excel's default is
+  left out (`[]` when no cell has a format); one these fields cannot
+  show faithfully (a theme or indexed colour, a pattern or gradient
+  fill, edges that differ, an underline other than single, a font name
+  or size other than the workbook's default font, a value the schema
+  does not allow) is left out with a `style` note, and so is the
+  format a row or column gives the cells the file does not store. A
+  region sent back as `range.format` changes nothing (contract change,
+  owner sign-off pending).
 - **xlsx** `read` returns at most `--limit` cells (default 10,000; `0`
   is no limit), cut at a row boundary. A cut read has
   `"truncated":{"next":"Budget!A501:D1000"}`, the range to read next,

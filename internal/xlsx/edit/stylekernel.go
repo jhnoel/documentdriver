@@ -8,6 +8,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/schema"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
+	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/numfmt"
 )
 
@@ -18,10 +19,7 @@ import (
 // StyleTable is the styles part's lists as stored: custom number
 // formats by id, and the bytes of each <font>, <fill> and cellXfs <xf>
 // element in order (their index is their id).
-type StyleTable struct {
-	NumFmts                    map[int]string
-	Fonts, Fills, Borders, XFs []string
-}
+type StyleTable = cellfmt.Lists
 
 // StylePlan is what to append for one request: XF is the resulting
 // cellXfs index (an existing entry, or len(XFs) when NewXF is set);
@@ -259,40 +257,6 @@ func finishStyle(t StyleTable, e styleElement, p StylePlan) (StylePlan, error) {
 	return p, nil
 }
 
-// styleChildren splits direct children without interpreting their contents.
-func styleChildren(s string) ([]string, error) {
-	var out []string
-	for i := 0; i < len(s); {
-		t, err := xmlscan.Next(s, i)
-		if err != nil {
-			return nil, errLex
-		}
-		end := t.End
-		switch {
-		case t.IsElement():
-			_, end, err = xmlscan.ElementEnd(s, t)
-			if err != nil {
-				return nil, errLex
-			}
-		case t.Kind == xmlscan.EndTag:
-			return nil, errLex
-		}
-		out = append(out, s[i:end])
-		i = end
-	}
-	return out, nil
-}
-
-// childName returns the local name of the element that begins s
-// ("" when it does not).
-func childName(s string) string {
-	t, err := xmlscan.Next(s, 0)
-	if err != nil || !t.IsElement() {
-		return ""
-	}
-	return t.Local(s)
-}
-
 // internStyle returns the index of value's element in list, or len(list) when absent.
 func internStyle(list []string, value string) int {
 	a, err := parseStyle(value)
@@ -333,6 +297,10 @@ func planFormat(t StyleTable, xf int, f CellFormat) (StylePlan, error) {
 				return StylePlan{}, err
 			}
 		}
+	}
+	f, held := dropHeld(t, xf, f)
+	if held {
+		return StylePlan{XF: xf}, nil
 	}
 	p := StylePlan{}
 	if f.NumberFormat != nil {
@@ -410,7 +378,7 @@ func formatFont(t StyleTable, e *styleElement, p *StylePlan, f CellFormat) error
 	if err != nil {
 		return err
 	}
-	children, err := styleChildren(font.inner)
+	children, err := cellfmt.Children(font.inner)
 	if err != nil {
 		return err
 	}
@@ -429,15 +397,27 @@ func formatFont(t StyleTable, e *styleElement, p *StylePlan, f CellFormat) error
 	if f.Color != nil {
 		changes["color"] = `<color rgb="FF` + strings.ToUpper(*f.Color) + `"/>`
 	}
+	// A child the font has is replaced where it stands (or removed); one
+	// it lacks is added in front, in b, i, u, color order. Keeping the
+	// order makes setting what a font already has give the same font.
 	var rest strings.Builder
+	placed := map[string]bool{}
 	for _, c := range children {
-		if _, found := changes[childName(c)]; !found {
+		name := cellfmt.ChildName(c)
+		v, found := changes[name]
+		switch {
+		case !found:
 			rest.WriteString(c)
+		case !placed[name]:
+			rest.WriteString(v)
+			placed[name] = true
 		}
 	}
 	var added strings.Builder
 	for _, name := range []string{"b", "i", "u", "color"} {
-		added.WriteString(changes[name])
+		if !placed[name] {
+			added.WriteString(changes[name])
+		}
 	}
 	font.inner = added.String() + rest.String()
 	result, err := font.text()
@@ -455,13 +435,13 @@ func formatFont(t StyleTable, e *styleElement, p *StylePlan, f CellFormat) error
 
 // formatAlignment plans xf's alignment with f's alignment fields and sets applyAlignment.
 func formatAlignment(e *styleElement, f CellFormat) error {
-	children, err := styleChildren(e.inner)
+	children, err := cellfmt.Children(e.inner)
 	if err != nil {
 		return err
 	}
 	found := -1
 	for i, c := range children {
-		if childName(c) == "alignment" {
+		if cellfmt.ChildName(c) == "alignment" {
 			found = i
 			break
 		}
@@ -494,7 +474,7 @@ func formatAlignment(e *styleElement, f CellFormat) error {
 	} else {
 		pos := len(children)
 		for i, c := range children {
-			if n := childName(c); n == "protection" || n == "extLst" {
+			if n := cellfmt.ChildName(c); n == "protection" || n == "extLst" {
 				pos = i
 				break
 			}

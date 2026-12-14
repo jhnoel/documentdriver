@@ -101,6 +101,10 @@ type Row struct {
 	// Hidden is row@hidden ("1" or "true"). A zero-height row (ht="0")
 	// without hidden is not hidden (brief: say so in help).
 	Hidden bool
+	// Styled is a row with a format of its own (customFormat true and s
+	// other than 0), which Excel gives the row's cells the file does not
+	// store.
+	Styled bool
 	// Cells are the row's cells inside the band's columns, in column
 	// order. The slice and the RawCells are reused for the next row:
 	// the caller copies what it keeps (the strings themselves stay

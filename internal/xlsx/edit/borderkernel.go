@@ -8,6 +8,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/schema"
 	"github.com/jhnoel/documentdriver/internal/ooxml/splice"
+	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
 )
 
 // The border kernel (range.format border): pure, over the style table.
@@ -47,14 +48,14 @@ func formatBorder(t StyleTable, e *styleElement, p *StylePlan, f CellFormat) err
 	if err != nil {
 		return err
 	}
-	children, err := styleChildren(border.inner)
+	children, err := cellfmt.Children(border.inner)
 	if err != nil {
 		return err
 	}
 	names := edgeNames
 	var rest strings.Builder
 	for _, c := range children {
-		switch n := childName(c); {
+		switch n := cellfmt.ChildName(c); {
 		case n == "start" || n == "end":
 			names = strictEdges
 		case slices.Contains(edgeNames, n):

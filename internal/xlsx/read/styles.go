@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/numfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
@@ -17,6 +18,40 @@ import (
 type Styles struct {
 	kinds []numfmt.Kind
 	codes []string
+	// lists are the stored bytes cellfmt.Of reads, for --detail styles;
+	// formats caches its answer by cellXfs index.
+	lists   cellfmt.Lists
+	formats map[int]cellFormat
+}
+
+// cellFormat is one cellXfs entry's cellfmt.Of answer, with its
+// grouping key.
+type cellFormat struct {
+	format  cellfmt.Format
+	key     string
+	reasons []string
+}
+
+// format returns cellXfs entry xf's format in range.format's fields and
+// the reasons for fields it leaves out (cellfmt.Of), computed once per
+// entry. A nil s (no styles part) is the default format.
+func (s *Styles) format(xf int) cellFormat {
+	if s == nil {
+		return cellFormat{}
+	}
+	if f, ok := s.formats[xf]; ok {
+		return f
+	}
+	f, why := cellfmt.Of(s.lists, xf)
+	cf := cellFormat{format: f, reasons: why}
+	if !f.Empty() {
+		cf.key = f.Key()
+	}
+	if s.formats == nil {
+		s.formats = map[int]cellFormat{}
+	}
+	s.formats[xf] = cf
+	return cf
 }
 
 // parseStyles reads a parsed styles part: numFmts/numFmt (numFmtId,
@@ -33,6 +68,7 @@ func parseStyles(doc *tree.Document) (*Styles, error) {
 		return nil, fmt.Errorf("styles: the part has no styleSheet root")
 	}
 	custom := map[uint64]string{}
+	s := &Styles{}
 	if fmts := sml.MainChild(root, "numFmts"); fmts != nil {
 		for n := range fmts.ElementsSeq() {
 			if !sml.IsMain(n.Space()) || n.Local() != "numFmt" {
@@ -43,7 +79,7 @@ func parseStyles(doc *tree.Document) (*Styles, error) {
 			custom[id], _ = n.Attr("formatCode")
 		}
 	}
-	s := &Styles{}
+	s.lists = cellfmt.ReadLists(root)
 	if xfs := sml.MainChild(root, "cellXfs"); xfs != nil {
 		for n := range xfs.ElementsSeq() {
 			if !sml.IsMain(n.Space()) || n.Local() != "xf" {
