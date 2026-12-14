@@ -3593,8 +3593,9 @@ then a verification pass that owns the design. What it settled:
 - **Corpus** (`TestApplyCorpus`, 1,484 workbooks, the first sheet of
   each): `cell.set` 1,430 ok, 15 refused (`unreadable_target`: a
   chartsheet first, rows out of order, styles without cellXfs);
-  `range.format` (and with `border`) 1,411 ok, 34 refused (11 had no
-  styles part; they now get one, see Styles above); `row.insert` at row 1, 962 ok, 469
+  `range.format` (and with `border`) 1,422 ok, 23 refused (1,411 and
+  34 before the 11 workbooks with no styles part got one, see Styles
+  above); `row.insert` at row 1, 962 ok, 469
   `operation_failed`, nearly all v1's closed list (drawings, VML and
   comments, pivots, external links, x14 and protected ranges);
   `column.delete` with `sheet.rename`, 887 ok. Nothing internal or
