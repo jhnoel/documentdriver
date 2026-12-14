@@ -83,6 +83,10 @@ type Options struct {
 	// element left open at the end whose end tag is required, and
 	// comments, which nothing stores.
 	Strict bool
+	// Aside parses <aside> as a block container, as <div> is (the
+	// WHATWG rules for the two are the same). Without it <aside> is an
+	// unsupported element, as for every caller that does not lower it.
+	Aside bool
 }
 
 // ParseHTML parses input as a whole document (opts.Document) or as the
@@ -94,7 +98,7 @@ func ParseHTML(input string, opts Options) (*Node, error) {
 	if !utf8.ValidString(input) {
 		return nil, &UnsupportedError{Msg: "HTML input is not valid UTF-8"}
 	}
-	b := &h5{tok: newTokenizer(input), document: document, selfClose: opts.SelfClosing, strict: opts.Strict}
+	b := &h5{tok: newTokenizer(input), document: document, selfClose: opts.SelfClosing, strict: opts.Strict, aside: opts.Aside}
 	if document {
 		b.mode = hInitial
 	} else {
@@ -165,6 +169,7 @@ type h5 struct {
 	document     bool
 	selfClose    map[string]bool
 	strict       bool
+	aside        bool
 	quirks       bool
 	mode         hmode
 	originalMode hmode

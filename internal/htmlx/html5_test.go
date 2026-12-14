@@ -33,6 +33,19 @@ func TestOptionalEndTags(t *testing.T) {
 	}
 }
 
+// TestAside: with Options.Aside, <aside> is a block container, as <div>
+// is: it closes the open <p>, and its end tag closes it. Without it,
+// <aside> is unsupported.
+func TestAside(t *testing.T) {
+	in := "<p>a<aside><div>b</div></aside>c"
+	if got, want := parseDump(t, in, Options{Aside: true}), "<p>\n  \"a\"\n<aside>\n  <div>\n    \"b\"\n\"c\"\n"; got != want {
+		t.Errorf("%q:\n%s\nwant:\n%s", in, got, want)
+	}
+	if _, err := ParseHTML(in, Options{}); err == nil || err.Error() != "unsupported HTML element <aside>" {
+		t.Errorf("%q without Aside: %v, want unsupported HTML element <aside>", in, err)
+	}
+}
+
 func TestDocument(t *testing.T) {
 	got := parseDump(t, "<!DOCTYPE html><html><head><title>t</title><style>li > p {}</style></head>\n<body><p>x</p></body></html>\n", Options{Document: true})
 	want := "<head>\n  <title>\n    \"t\"\n  <style>\n    \"li > p {}\"\n\"\\n\"\n<body>\n  <p>\n    \"x\"\n  \"\\n\"\n"
@@ -79,12 +92,15 @@ func FuzzParseHTML(f *testing.F) {
 		"<p>a<b>b</b></p>", "<table><tr><td>x</table>", "<ul><li>a<li>b</ul>", "<!DOCTYPE html><html><head><style>x</style></head><body><p>x</p></body></html>",
 		"<p>&amp;&nbsp;&#x41;</p><!-- c -->", "<p title='a&b'>x</p>",
 		"<p>Claim<footnote>Source, <i>2024</i>.</footnote> continues.</p>", "<p>a<footnote>b<footnote>c</p></footnote>",
+		`<p>a<sup data-note="footnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><p>n</p></div></aside>`,
+		"<p>a<aside><b>x<aside></p>",
 	} {
 		f.Add(s, false)
 		f.Add(s, true)
 	}
 	f.Fuzz(func(t *testing.T, in string, document bool) {
-		root, err := ParseHTML(in, Options{Document: document, SelfClosing: map[string]bool{"section": true}})
+		// Document input is parsed as create parses it, <aside> included.
+		root, err := ParseHTML(in, Options{Document: document, SelfClosing: map[string]bool{"section": true}, Aside: document})
 		if err != nil {
 			return
 		}

@@ -29,7 +29,7 @@ var unsupportedTags = map[string]bool{
 // builder creates; it decides where stray end tags stop.
 func isSpecial(n *Node) bool {
 	switch n.Tag {
-	case "article", "base", "blockquote", "body", "br", "div", "footer", "h1", "h2", "h3", "h4",
+	case "article", "aside", "base", "blockquote", "body", "br", "div", "footer", "h1", "h2", "h3", "h4",
 		"h5", "h6", "head", "header", "html", "img", "li", "link", "main", "meta", "ol", "p",
 		"section", "style", "table", "tbody", "td", "tfoot", "th", "thead", "title", "tr", "ul":
 		return true
@@ -140,7 +140,7 @@ func (b *h5) startTag(t token) {
 	if name == "image" {
 		name = "img"
 	}
-	if unsupportedTags[name] {
+	if unsupportedTags[name] && (name != "aside" || !b.aside) {
 		b.fail(unsupportedElement(name))
 		return
 	}
@@ -164,7 +164,7 @@ func (b *h5) startTag(t token) {
 	case name == "style":
 		b.rawText(t, sRawText)
 	case name == "p" || name == "div" || name == "ul" || name == "ol" || name == "blockquote" ||
-		name == "section" || name == "header" || name == "footer" || name == "main" || name == "article":
+		name == "section" || name == "header" || name == "footer" || name == "main" || name == "article" || name == "aside":
 		b.closeP("<" + name + "> closes the open <p>")
 		b.insert(name, t.attrs)
 	case isHeading(name):
@@ -348,7 +348,7 @@ func (b *h5) endTag(t token) {
 			b.closeTo(i, "</"+name+">")
 		}
 	case name == "div" || name == "ul" || name == "ol" || name == "blockquote" || name == "section" ||
-		name == "header" || name == "footer" || name == "main" || name == "article":
+		name == "header" || name == "footer" || name == "main" || name == "article" || name == "aside":
 		if i := b.inScope(named(name), false); i >= 0 {
 			b.closeTo(i, "</"+name+">")
 		}

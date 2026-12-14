@@ -132,6 +132,7 @@ func TestParseErrors(t *testing.T) {
 		{`<u data-u="none">x</u>`, "text-decoration:none"},
 		{`<span style="text-decoration:underline">x</span>`, "only none"},
 		{`<span style="x:1;x:1">x</span>`, "not in the text grammar"},
+		{`<aside><p>x</p></aside>`, "unsupported HTML element <aside>"},
 		{`<br data-x="1"/>`, "takes no attributes"},
 		{`</br>`, "</br>"},
 		{"&#1;", "control-character-reference"},

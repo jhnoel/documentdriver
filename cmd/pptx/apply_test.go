@@ -81,6 +81,21 @@ func TestApplyReportsEveryPlanFault(t *testing.T) {
 	}
 }
 
+// TestApplyRefusesAside: text.set's html refuses <aside> (create's
+// notes markup in docx, which the HTML front end parses only there) at
+// the element.
+func TestApplyRefusesAside(t *testing.T) {
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"ops": [{"op": "text.set", "at": "slide1/s3", "html": "<aside><p>x</p></aside>"}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, errs := runErr(t, "apply", filepath.Join(t.TempDir(), "missing.pptx"), plan)
+	if code != 1 || len(errs) != 1 || errs[0].Code != cli.CodeInvalidOperation || errs[0].Path != "ops[0].html<aside>" ||
+		!strings.Contains(errs[0].Message, "unsupported HTML element <aside>") {
+		t.Fatalf("exit %d %+v, want invalid_operation at ops[0].html<aside>", code, errs)
+	}
+}
+
 // TestApplyTextSelection: one match needs nothing more, several are
 // ambiguous with the count, occurrence picks one and all takes each.
 func TestApplyTextSelection(t *testing.T) {
