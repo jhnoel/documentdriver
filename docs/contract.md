@@ -401,6 +401,33 @@ pptx slide operations:
   `docProps/app.xml`, and a slide show range (`p:showPr` `p:sldRg`) in
   presentation properties, which counts slides by position.
 
+pptx tables (contract change, owner sign-off pending): a table is an
+object of kind `other`, type `table` (a `p:graphicFrame` holding an
+`a:tbl`), read-only except for its cells' text.
+
+- **`text.set` and `text.replace` at a cell**
+  (`slide3/s17/row:2/cell:1`, §6) write that cell's text body exactly as
+  they write a shape's: the same grammar (§7), paragraphs and runs the
+  html leaves unchanged keep their bytes, links get relationships of the
+  slide, and the cell's `a:bodyPr`, `a:lstStyle` and cell properties
+  (`a:tcPr`: borders, fill, margins) are kept; `""` leaves one empty
+  paragraph. Sending back the `html` `read` shows for a cell writes
+  nothing. No other cell, and nothing else of the table, changes.
+  `changed` lists the table as `read` shows it.
+- Refused with `operation_failed`: a cell another cell's span covers
+  (`merged: true` in `read`; write the cell that spans it), and a cell
+  without a text body (`read` shows `{}`: the tool does not yet add
+  one). `not_found`: a row or cell outside the grid, or a cell address
+  on an object that is not a table. `unreadable_target` at `at`: a
+  table whose grid `read` leaves out (its `cells`). A malformed cell
+  suffix (`row:0`, `row:1` without `cell:`) is `invalid_operation`.
+- The table frame itself stays read-only: `object.set`, `object.move`,
+  `object.delete`, `object.duplicate`, `object.reorder`, and `text.set`
+  or `text.replace` at the frame's own address are refused
+  (`operation_failed`). Resizing a table (`box`), its column widths and
+  row heights, adding or deleting rows and columns, merging and
+  splitting cells and cell formatting are not in the contract yet.
+
 pptx text body insets (`text.insets` on `object.set` and `object.add`,
 and in `read --detail full`) are in the plan's units and in the order
 **[left, top, right, bottom] — not CSS order** (DrawingML `lIns`,
@@ -1799,6 +1826,7 @@ An address is a string that names one thing in one document.
 | layout | `slideLayout2` (part name, as `read` lists it in `layouts`; taken only by `slide.add`) | pptx | yes |
 | object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17 | pptx | yes (`~n` is positional) |
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
+| table cell | `slide3/s17/row:2/cell:1` (1-based) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |
 | opaque content | `0A1B2C3D/opaque:2` (1-based, in the paragraph): a placeholder (§7) | docx | positional |
@@ -2095,6 +2123,24 @@ form in `read` output and in plans (`help values`).
   `notes` is the speaker notes, the result's is the list of §4;
   `--slide slideN` gives its objects; `--format json|svg`; `--detail
   sites|full`; `--units pt|emu`.
+- **pptx** a table object (kind `other`, type `table`) shows its grid
+  at every detail: `cols`, the grid column widths, and `rows`, the row
+  heights, in the selected units; and `cells`, a list of rows, each a
+  list of one entry per grid column, row by row as the cell addresses
+  count them (§6): `{"html"}` (the cell's text body in `text.set`'s
+  grammar, §7, the value `text.set` at the cell takes; an empty cell is
+  `"<p></p>"`), with `column_span` and `row_span` when the cell spans
+  more than one column or row; `{"merged": true}` for a cell another
+  cell's span covers, which shows nothing else; `{}` for a cell without
+  a text body. Example:
+  `"cols":[160,160],"rows":[29.2,29.2],"cells":[[{"html":"<p>Wide</p>","column_span":2},{"merged":true}],[{"html":"<p>a</p>"},{"html":"<p></p>"}]]`.
+  A grid that cannot be read is left out with the reason in `omitted`
+  (`--detail full`): `cells` when a row's cell count is not the grid's,
+  a span is not a positive integer or reaches past the grid, a merge
+  flag is not a boolean, a row holds another element, or there is no
+  `a:tblGrid`; `cols` or `rows` alone when a width or height is not a
+  whole number of EMU. `--detail full` adds `xml`, as for every object
+  of kind `other` (contract change, owner sign-off pending).
 - **pptx** `layouts` lists the slide layouts, for each slide master in
   the presentation's order, its layouts in the master's order:
   `{"layout":"slideLayout2","part":"/ppt/slideLayouts/slideLayout2.xml","name":"Title and Content","type":"obj","master":"/ppt/slideMasters/slideMaster1.xml","placeholders":[{"type":"title"},{"idx":"1"}]}`.

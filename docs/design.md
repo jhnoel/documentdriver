@@ -102,7 +102,7 @@ else is visible but read-only.
 | connector | `p:cxnSp` | Read and write, including glue |
 | group | `p:grpSp` | Read and write; children in group space |
 | picture | `p:pic` | Read, add, move, resize, delete, duplicate; image, crop, fit and locks (see Pictures) |
-| other | graphic frames, SmartArt, charts, OLE, ink | Read-only: id, kind, bounds, raw XML |
+| other | graphic frames, SmartArt, charts, OLE, ink | Read-only: id, kind, bounds, raw XML; a table also shows its grid and its cells' text, which `text.set` and `text.replace` write (see Tables) |
 
 ### Properties
 
@@ -2287,6 +2287,88 @@ from.
 - **Not done.** A slide number placeholder on a new notes slide;
   notes shared by two slides (the tool writes the one part both name);
   `docProps/app.xml`'s `Notes` count is left as it was.
+
+### Tables (2026-12-14)
+
+`read` shows a table frame's grid and its cells' text; `text.set` and
+`text.replace` write one cell (contract §3 "pptx tables", §6, §8;
+contract change, owner sign-off pending).
+
+- **Before.** A table frame was kind `other`, type `table`, with its
+  box and, under `--detail full`, its XML: no text. 148 decks of
+  `PPTX_CORPUS` (274 tables, 3159 cells with a text body) hold tables.
+- **One grid reader.** `derive.ReadTable` (`internal/pptx/derive/table.go`)
+  reads `a:tblGrid` widths, `a:tr@h` heights and every `a:tc` with its
+  `gridSpan`, `rowSpan`, `hMerge` and `vMerge`, in one walk; the read
+  model (`model/table.go`) and the cell resolver
+  (`edit.Workspace.TableCell`) both use it, so read and write agree on
+  which cell an address names and on what is unreadable. Each part
+  fails on its own: widths or heights that are not whole EMU leave out
+  `cols` or `rows`; a row whose cell count is not the grid's, a span
+  that is not a positive integer or reaches past the grid, a merge flag
+  that is not a boolean, another element among a row's cells, or no
+  `a:tblGrid` leave out `cells`. Nothing is repaired or guessed. On the
+  corpus one table is left out this way (a LibreOffice 2010 deck in
+  apache-poi with a 10-cell row in a 12-column grid).
+- **Cells.** A cell's HTML is `text.ReadBodyWith` and `text.Render` on
+  its `a:txBody`, the shape path (`reader.html`), so sending it back is
+  a no-op. Cell-level formatting (`a:tcPr`), the table style and
+  `a:tblPr` are not shown; they are carried untouched.
+- **Addresses.** `slide3/s17/row:R/cell:C`, 1-based, following docx's
+  `table:t/row:r/cell:c`. In DrawingML every row stores one `a:tc` per
+  grid column (covered cells included, as `hMerge`/`vMerge`), so the
+  cell position and the grid column coincide; docx's `cell:c` counts
+  `<td>`s instead because merged cells are absent there. Span keys are
+  docx's `column_span` and `row_span` (open question for the owner:
+  `col_span`, as first proposed).
+- **Write.** `Workspace.TableCell` declares the whole frame (every
+  mc:AlternateContent branch) as the target, the verifier's unit, and
+  returns a Handle whose elements are the cells' `a:txBody`
+  (`Handle.cell`). The text package reaches the body through
+  `Object.TextBody` (a shape's `p:txBody`, a cell's `a:txBody`), and
+  `ReplaceParagraphs` replaces the run of `a:p` in that body; the edit
+  core's `Format.Type` gives `a:CT_TextBody` for a cell body, so the
+  same schema-placed `ReplaceRun` places the paragraphs after
+  `a:bodyPr` and `a:lstStyle`. No second HTML-to-DrawingML path.
+- **Refusals.** A merged-away cell (`edit.ErrMergedCell`) and a cell
+  without `a:txBody` (`edit.ErrNoCellBody`) are `operation_failed`.
+  Adding a text body would need `a:CT_TableCell` in the generated
+  schema tables (`internal/ooxml/schema`), outside the pptx packages;
+  until then the tool does not hand-place it (3 corpus decks have such
+  cells, mostly merged ones). An unreadable grid is
+  `prop.ErrNotDerived`, so `unreadable_target` at the operation. The
+  frame stays read-only for every object operation.
+- **Laws.** `internal/pptx/apply/laws_tables_test.go` is an
+  `internal/laws` suite (identity of every cell, read after write with
+  untargeted units, atomicity, sequencing; the varied value adds a
+  paragraph so a cell's links and their relationships stay) on the
+  merged fixture (`pptxtest.MergedTableSlide`) and a plain table;
+  `TestTableCellText` checks that the other cells' bytes do not change
+  (the law's unit is the whole frame). On `PPTX_CORPUS`: 148 decks,
+  3159 cells written back as read with no byte changed, 287 varied
+  cells read back, 139 sequence pairs, 435 failing plans and 1776
+  save-stage faults leaving the deck as it was; a new text on the first
+  cell of each of the 274 tables reads back, none refused.
+  `TestTableCellsLibreOffice` (the fixture) and
+  `TestTableCellsLibreOfficeCorpus` write a marker into the first cell
+  of every table and find it in LibreOffice's PDF text, spaces and line
+  breaks removed, since a narrow cell wraps the marker (a render check,
+  not proof PowerPoint opens the file; no PowerPoint run). The first
+  corpus run, matching with line breaks kept, missed 22 markers; the
+  one inspected (apache-poi `shapes.pptx`, a 90 pt column) was the
+  marker wrapped onto two lines, and one deck crashed LibreOffice. The
+  rerun with the wrap-insensitive match has not completed yet
+  (LibreOffice was saturated by other runs). Defects:
+  `TestTableDefects`. Fuzz: `FuzzRead` seeds with tables and a
+  malformed one. Scaling: `pptx read table` and `pptx apply text.set
+  table cell` (1000 against 4000 cells: 3.8x and 3.7x bytes).
+- **Coverage.** The coverage universe does not follow `a:graphicData`
+  (xsd:any), so table paths are outside it and `eval/coverage` is
+  unchanged.
+- **Not done.** `object.set` `box` on a table frame (whether to scale
+  the grid is a choice, so it stays refused), column widths and row
+  heights, row and column insert and delete, merge and split, cell
+  formatting.
 
 ## Coverage tracker
 
