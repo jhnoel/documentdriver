@@ -141,6 +141,10 @@ func TestRename(t *testing.T) {
 		{"rate_a:2024:Feb!A1", "Feb", "Mar", "rate_a:'2024':'Mar'!A1"},
 		{"rate_a:Jan:Feb!A1", "Feb", "Mar", "rate_a:Jan:Mar!A1"},
 		{"rate_a:'Jan':'Q 1'!A1", "Q 1", "Feb", "rate_a:Jan:Feb!A1"},
+		// A bare first end that would join the token before it (A:Jan
+		// reads as the columns A:JAN) is quoted apart too.
+		{"A:Gone:A!A", "Gone", "Jan", "A:'Jan':'A'!A"},
+		{"A:Gone:Mar!A1", "Gone", "Feb", "A:'Feb':'Mar'!A1"},
 	} {
 		if got := Rename(tc.src, tc.old, tc.new); got != tc.want {
 			t.Errorf("Rename(%q, %q, %q) = %q, want %q", tc.src, tc.old, tc.new, got, tc.want)

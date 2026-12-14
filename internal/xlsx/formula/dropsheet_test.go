@@ -37,6 +37,10 @@ func TestDropSheet(t *testing.T) {
 		{"SUM(Gone:Gone!A1)", "Gone", "SUM(#REF!)", true, true},
 		{"SUM(Mar:'My Sheet'!A1)", "Mar", "SUM('Gone:My Sheet'!A1)", false, true},
 		{"SUM(Jan:Feb!A1)", "Gone", "SUM(Jan:Feb!A1)", false, false},
+		// A narrowed span whose first end would join the token before it
+		// (A:Mar reads as the columns A:MAR) is written quoted apart.
+		{"A:Gone:Jan!A1", "Gone", "A:'Mar':'Jan'!A1", false, true},
+		{"x1:Gone:Jan!A1", "Gone", "x1:Mar:Jan!A1", false, true},
 	} {
 		d, err := DropSheet(c.src, order, c.name, tables)
 		if err != nil {
@@ -55,10 +59,13 @@ func TestDropSheet(t *testing.T) {
 
 // TestDropSheetRefuses checks the refusals: a function qualified by the
 // deleted sheet, a span end that is not a sheet of the workbook, and an
-// intersection whose operand would become a bare #REF! (FuzzDropSheet).
+// intersection whose operand would become a bare #REF!, and a span
+// after the range operator that narrows to one sheet and would join the
+// name before it into a new span (Jan:Gone:Feb!A1 would be Jan:Feb!A1,
+// the span Jan:Feb, not Jan range Feb!A1) (FuzzDropSheet).
 func TestDropSheetRefuses(t *testing.T) {
 	order := []string{"Jan", "Feb", "Gone"}
-	for _, src := range []string{"Gone!MyMacro(1)", "SUM(Gone:Nowhere!A1)", "A1 Gone!B1:C2"} {
+	for _, src := range []string{"Gone!MyMacro(1)", "SUM(Gone:Nowhere!A1)", "A1 Gone!B1:C2", "Jan:Gone:Feb!A1", "SUM(Jan:'Gone':Feb!A)"} {
 		_, err := DropSheet(src, order, "Gone", nil)
 		var r *Refusal
 		if !errors.As(err, &r) {

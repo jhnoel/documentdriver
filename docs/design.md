@@ -3991,7 +3991,17 @@ then a verification pass that owns the design. What it settled:
   is written as that sheet. A rewrite that would turn a valid formula
   invalid (a bare `#REF!` cannot be an operand of the intersection
   space for `formula.Validate`; found by `FuzzDropSheet`) refuses. Both
-  rules are unverified in Excel.
+  rules are unverified in Excel. A rewritten token must lex back as
+  itself: after the range operator a span end can join the token before
+  it, since a sheet prefix may name two sheets joined by ":" (ECMA-376
+  Part 1 §18.17.2) and `formula.Lex` reads the longest prefix. A span
+  that stays 3-D is then written with its ends quoted apart
+  (`A:Gone:Jan!A1` without `Gone` is `A:'Mar':'Jan'!A1`, not
+  `A:Mar:Jan!A1`, the columns `A:MAR`), and `formula.Rename` does the
+  same (`A:Gone:A!A` renamed to `Jan` is `A:'Jan':'A'!A`); a span left
+  with one sheet has no such form (`Jan:Gone:Feb!A1` would be
+  `Jan:Feb!A1`, the span `Jan:Feb`), so the delete refuses as for an
+  invalid rewrite (found by `FuzzDropSheet`).
 - Names: the sheet's own (localSheetId equal to its index) are deleted
   with it, a higher localSheetId drops by one; the rest are rewritten.
   activeTab and firstSheet drop by one after the sheet, and stay below

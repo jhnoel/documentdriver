@@ -292,36 +292,32 @@ func limitName(e Edit) string {
 // reference and is not changed.
 func Rename(src, old, name string) string {
 	toks := Lex(src)
-	var b strings.Builder
+	// The plain form first; when it would read differently (a span's
+	// first end joining the token before it), 3-D spans after ":" quoted
+	// apart.
+	var text string
 	changed := false
-	for i, t := range toks {
-		out := t.Text
-		if t.Kind == Ref || t.Kind == Name || t.Kind == Func {
-			out = renameToken(t.Text, old, name, i > 0 && toks[i-1].Text == ":")
-		}
-		if out != t.Text && !changed {
-			changed = true
-			for _, p := range toks[:i] {
-				b.WriteString(p.Text)
+	for _, apart := range []bool{false, true} {
+		var same bool
+		text, changed, same = rewrite(toks, func(i int, t Token) string {
+			if t.Kind == Ref || t.Kind == Name || t.Kind == Func {
+				return renameToken(t.Text, old, name, i > 0 && toks[i-1].Text == ":", apart)
 			}
-		}
-		if changed {
-			b.WriteString(out)
+			return t.Text
+		})
+		if same {
+			break
 		}
 	}
 	if !changed {
 		return src
 	}
-	return b.String()
+	return text
 }
 
 // renameToken renames the sheet prefix in text to name when it names old
-// ignoring case. afterColon says the token directly follows a ":" token:
-// a 3-D span quoted as a whole there ("x:'Jan:My Sheet'!A1") would read
-// back as the span x:'Jan:My Sheet' and swallow the "x:" before it, so
-// the span is written with each end quoted apart ("x:'Jan':'My Sheet'!A1"),
-// which a prefix of at most two names cannot extend.
-func renameToken(text, old, name string, afterColon bool) string {
+// ignoring case. afterColon and apart are as for spanPrefix.
+func renameToken(text, old, name string, afterColon, apart bool) string {
 	pre, rest, ok := SplitQualified(text)
 	if !ok || !pre.HasSheet() || pre.HasBook {
 		return text
@@ -337,9 +333,5 @@ func renameToken(text, old, name string, afterColon bool) string {
 	if !hit {
 		return text
 	}
-	p := SheetPrefix(first, last)
-	if afterColon && last != "" && p[0] == '\'' {
-		p = quotedApart(first, last)
-	}
-	return p + rest
+	return spanPrefix(first, last, afterColon, apart) + rest
 }
