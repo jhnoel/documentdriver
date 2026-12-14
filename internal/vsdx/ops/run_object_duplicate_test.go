@@ -337,7 +337,8 @@ func patchedPage(t *testing.T, name string, edit func(string) string) string {
 
 // TestObjectDuplicateRefusals checks each document-dependent refusal
 // of object.duplicate (operation_failed at at, the file untouched):
-// a stencil's master shape; a container, and a group holding a
+// a stencil's master shape (not a page shape) and a page address in
+// a stencil; a container, and a group holding a
 // container; a member of a container (Relationships DEPENDSON); a
 // shape whose ID another shape of the page shares (V10 s7); a
 // formula naming a shape by its name; control-handle glue to a shape
@@ -346,7 +347,8 @@ func patchedPage(t *testing.T, name string, edit func(string) string) string {
 // scaled page is accepted (it writes no geometry of its own).
 func TestObjectDuplicateRefusals(t *testing.T) {
 	plan := func(at string) string { return `{"ops":[{"op":"object.duplicate","at":"` + at + `"}]}` }
-	expectRefusal(t, vsdxtest.Fixture(t, "v12-stencil"), plan("master2/s1"), "at", "")
+	expectRefusal(t, vsdxtest.Fixture(t, "v12-stencil"), plan("master2/s1"), "at", "master2/s1 is not a page shape")
+	expectRefusal(t, vsdxtest.Fixture(t, "v12-stencil"), plan("page0/s1"), "at", "page0/s1 is in a stencil")
 	container := v1Structure(t, "Container", false)
 	expectRefusal(t, container, plan("page0/s1"), "at", "page0/s1 is a container")
 	member := patchedPage(t, "v1-minimal", func(p string) string {
