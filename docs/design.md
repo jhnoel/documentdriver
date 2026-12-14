@@ -3406,6 +3406,29 @@ with "no styles part" and left a Strict calcChain in place after a
 formula move. Builtin numFmt ids
 come from ECMA-376 Part 1 §18.8.30 with provenance and a corpus check.
 
+A workbook without a styles part (11 of the 1,484 corpus workbooks:
+POI, Tika, calamine, ClosedXML's `NoStylesPart.xlsx`, a LibreOffice
+test file) is read as the defaults: every cell General with no format,
+`--detail styles` `[]`, no note; the integrity check skips the style
+index checks (no `cellXfs` count to hold them to). For a write,
+`Workspace.Styles` plans against `edit.DefaultStyles` (the part `xlsx
+create` writes, one string shared by both) and adds it, with its
+override and a `RelStyles` relationship beside the workbook, only when
+`Styles.apply` first appends an entry; a format already at the default,
+and every write that needs no style, adds nothing. Entry 0 of the new
+part is font 0, fill 0, border 0, General, so untouched cells keep s 0
+(or no s) and the same meaning in our read. Before this, `range.format`
+and a date write refused with `unreadable_target` ("the workbook has no
+styles part"); now all 11 corpus files take `range.format` bold on A1
+and read it back, every other cell reading as before. A Strict workbook
+without one still refuses: the part would be written in the transitional
+relationship type (with it the gate refuses the plan as
+`invalid_output`). The default font is named (Calibri 11), as Excel's
+own blank workbook names it; LibreOffice opens a workbook with no
+styles part in its own default (Arial 10), so there untouched cells
+change font once the part is added (seen in a headless conversion of
+`56278.xlsx`; Excel's rendering of the missing part is not verified).
+
 ### Formulas
 
 `internal/xlsx/formula` is a pure package with no engine dependency:
@@ -3570,8 +3593,8 @@ then a verification pass that owns the design. What it settled:
 - **Corpus** (`TestApplyCorpus`, 1,484 workbooks, the first sheet of
   each): `cell.set` 1,430 ok, 15 refused (`unreadable_target`: a
   chartsheet first, rows out of order, styles without cellXfs);
-  `range.format` (and with `border`) 1,411 ok, 34 refused (11 have no
-  styles part: making one is a follow-up); `row.insert` at row 1, 962 ok, 469
+  `range.format` (and with `border`) 1,411 ok, 34 refused (11 had no
+  styles part; they now get one, see Styles above); `row.insert` at row 1, 962 ok, 469
   `operation_failed`, nearly all v1's closed list (drawings, VML and
   comments, pivots, external links, x14 and protected ranges);
   `column.delete` with `sheet.rename`, 887 ok. Nothing internal or

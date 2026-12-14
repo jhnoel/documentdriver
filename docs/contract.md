@@ -1358,6 +1358,17 @@ are the precise rules.
   written again: sending `read`'s `styles` back is a no-op, whatever
   bytes the file uses for them (contract change, owner sign-off
   pending).
+- **A workbook without a styles part** (some generators write none)
+  reads as Excel's defaults: every cell has the default format, and
+  `read --detail styles` shows `[]`. A write that needs a style
+  (`range.format` with a field the cells do not already have, a date or
+  time into a cell) adds the minimal styles part `xlsx create` writes,
+  with its content type and workbook relationship, so `parts` lists
+  `[Content_Types].xml`, `xl/_rels/workbook.xml.rels` and
+  `xl/styles.xml`; every other cell keeps the default format, which the
+  new part names (Calibri 11, as in Excel's blank workbook). A plan
+  that needs no style adds no part. A Strict workbook without one is
+  still `unreadable_target` (contract change, owner sign-off pending).
 - **Shared formulas:** writing over a master unshares its group (every
   member keeps its formula); a master whose `ref` does not parse is
   refused with `operation_failed`.

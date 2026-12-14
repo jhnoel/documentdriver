@@ -25,6 +25,17 @@ func (w *Workspace) smallTree(part string) (*tree.Document, error) {
 	return w.core.Tree(part)
 }
 
+// defaultStylesRoot returns the styleSheet root of DefaultStyles in
+// namespace ns, parsed on its own: the lists a workbook without a styles
+// part plans against before the part is added (Workspace.Styles).
+func defaultStylesRoot(ns string) (*tree.Node, error) {
+	doc, err := tree.ParseString(DefaultStyles(ns))
+	if err != nil {
+		return nil, fmt.Errorf("edit: the default styles part: %w", err)
+	}
+	return doc.Root(), nil
+}
+
 // readBook reads the workbook tree: its sheets in tab order (with their
 // relationship's part and kind), workbookPr@date1904 and
 // calcPr@fullCalcOnLoad. A sheet whose relationship or part is missing

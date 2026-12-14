@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
@@ -20,10 +21,13 @@ import (
 // each list's count. It never reorders, rewrites or removes an entry, so
 // every existing s index keeps its meaning.
 type Styles struct {
-	w     *Workspace
-	part  string
-	h     *core.Handle
-	table StyleTable
+	w *Workspace
+	// part is the styles part's name; "" while a workbook without one
+	// plans against DefaultStyles, until apply adds it (in namespace
+	// ns) on the first entry a plan appends.
+	part, ns string
+	h        *core.Handle
+	table    StyleTable
 	// cellStyleXfs is the number of cellStyleXfs entries (-1 when the
 	// part has none), for checkBase.
 	cellStyleXfs int
@@ -50,12 +54,17 @@ type CellFormat struct {
 	Border, BorderColor *string
 }
 
-// ErrNoStyles is returned by Styles for a workbook without a styles
-// part (an op that needs one refuses with unreadable_target).
+// ErrNoStyles is returned by Styles for a Strict workbook without a
+// styles part (an op that needs one refuses with unreadable_target).
 var ErrNoStyles = errors.New("edit: the workbook has no styles part")
 
-// Styles returns the styles part, opened on first use: ErrNoStyles
-// without one; *Unreadable when it does not parse or has no cellXfs.
+// Styles returns the styles part, opened on first use; *Unreadable when
+// it does not parse or has no cellXfs. A transitional workbook without
+// a styles part gets DefaultStyles, whose entry 0 is what the missing
+// part meant: nothing is added until a plan appends an entry (apply),
+// so a format that changes nothing still writes nothing. A Strict
+// workbook without one is ErrNoStyles (the part would be the first
+// Strict part this tool writes).
 func (w *Workspace) Styles() (*Styles, error) {
 	if w.styles != nil {
 		return w.styles, nil
@@ -76,18 +85,30 @@ func (w *Workspace) Styles() (*Styles, error) {
 			break
 		}
 	}
+	var root *tree.Node
+	ns := ""
 	if part == "" {
-		return nil, ErrNoStyles
+		wb, err := w.namesRoot()
+		if err != nil {
+			return nil, err
+		}
+		if ns = wb.Space(); ns != sml.NSMain {
+			return nil, ErrNoStyles
+		}
+		if root, err = defaultStylesRoot(ns); err != nil {
+			return nil, err
+		}
+	} else {
+		doc, err := w.smallTree(part)
+		if err != nil {
+			return nil, &Unreadable{Target: part, Detail: "the styles part cannot be read: " + err.Error()}
+		}
+		root = doc.Root()
 	}
-	doc, err := w.smallTree(part)
-	if err != nil {
-		return nil, &Unreadable{Target: part, Detail: "the styles part cannot be read: " + err.Error()}
-	}
-	root := doc.Root()
 	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "styleSheet" || sml.MainChild(root, "cellXfs") == nil {
 		return nil, &Unreadable{Target: part, Detail: "the styles part has no cellXfs"}
 	}
-	st := &Styles{w: w, part: part, table: cellfmt.ReadLists(root), cellStyleXfs: -1}
+	st := &Styles{w: w, part: part, ns: ns, table: cellfmt.ReadLists(root), cellStyleXfs: -1}
 	if c := sml.MainChild(root, "cellStyleXfs"); c != nil {
 		st.cellStyleXfs = 0
 		for e := range c.ElementsSeq() {
@@ -115,6 +136,9 @@ func (st *Styles) NumFmt(xf int) (id int, code string, ok bool) { return NumFmtO
 // the target is too broken to edit safely (contract §10).
 func (st *Styles) checkBase(xf int) error {
 	bad := func(detail string) error {
+		if st.part == "" {
+			return &Unreadable{Target: st.w.wb, Detail: detail + " (the workbook has no styles part)"}
+		}
 		return &Unreadable{Target: st.part, Detail: detail}
 	}
 	if xf < 0 || xf >= len(st.table.XFs) {
@@ -181,6 +205,13 @@ func (st *Styles) WithFormat(xf int, f CellFormat) (int, error) {
 func (st *Styles) apply(p StylePlan) (int, error) {
 	if p.NewNumFmt == "" && p.NewFont == "" && p.NewFill == "" && p.NewBorder == "" && p.NewXF == "" {
 		return p.XF, nil
+	}
+	if st.part == "" {
+		name, err := st.w.addStylesPart(st.ns)
+		if err != nil {
+			return 0, err
+		}
+		st.part = name
 	}
 	if st.h == nil {
 		h, err := st.w.core.Part(st.part)

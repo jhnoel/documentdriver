@@ -91,6 +91,9 @@ type Book struct {
 	CalcChain string
 	// Strict writes the workbook and sheets in the Strict namespace.
 	Strict bool
+	// NoStyles writes no styles part (no part, override or workbook
+	// relationship), as some generators do; NumFmts and XFs are unused.
+	NoStyles bool
 	// ActiveTab, when not 0, writes workbookView@activeTab;
 	// NoBookViews writes no bookViews.
 	ActiveTab   int
@@ -120,10 +123,12 @@ func (b Book) Bytes() ([]byte, error) {
 	var ct strings.Builder
 	ct.WriteString(xmlDecl + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
 		`<Default Extension="rels" ContentType="` + ctypes.CTPackageRelationships + `"/><Default Extension="xml" ContentType="` + ctypes.CTApplicationXml + `"/>` +
-		`<Override PartName="/xl/workbook.xml" ContentType="` + ctypes.CTSpreadsheetmlSheetMain + `"/>` +
-		`<Override PartName="/xl/styles.xml" ContentType="` + ctypes.CTSpreadsheetmlStyles + `"/>`)
-	rels := xmlDecl + `<Relationships xmlns="` + nsPkgRel + `">` +
-		`<Relationship Id="rIdStyles" Type="` + ctypes.RelStyles + `" Target="styles.xml"/>`
+		`<Override PartName="/xl/workbook.xml" ContentType="` + ctypes.CTSpreadsheetmlSheetMain + `"/>`)
+	rels := xmlDecl + `<Relationships xmlns="` + nsPkgRel + `">`
+	if !b.NoStyles {
+		ct.WriteString(`<Override PartName="/xl/styles.xml" ContentType="` + ctypes.CTSpreadsheetmlStyles + `"/>`)
+		rels += `<Relationship Id="rIdStyles" Type="` + ctypes.RelStyles + `" Target="styles.xml"/>`
+	}
 	var sheets strings.Builder
 	var out []opc.ZipMember
 	table, drawing, chart := 0, 0, 0
@@ -249,7 +254,9 @@ func (b Book) Bytes() ([]byte, error) {
 			b.bookViews() +
 			`<sheets>` + sheets.String() + `</sheets>` + names + b.CalcPr + `</workbook>`},
 		{Name: "xl/_rels/workbook.xml.rels", Body: rels},
-		{Name: "xl/styles.xml", Body: b.styles(ns)},
+	}
+	if !b.NoStyles {
+		all = append(all, opc.ZipMember{Name: "xl/styles.xml", Body: b.styles(ns)})
 	}
 	all = append(all, out...)
 	return opc.BuildZip(all...)

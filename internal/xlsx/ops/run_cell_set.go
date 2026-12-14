@@ -28,7 +28,8 @@ var opCellSet = OpDef{
 //   - The cell's s is kept; a new cell takes Sheet.DefaultStyle (R4). A
 //     date or time into a cell whose number format is not a date or
 //     time format (numfmt.Classify) gets Styles.WithNumFmt(s, 14, 22 or
-//     21); a workbook without a styles part refuses a date with
+//     21); a workbook without a styles part gets edit.DefaultStyles
+//     added for it, and a Strict one refuses a date with
 //     unreadable_target.
 //   - Text and errors and booleans and numbers go through
 //     Sheet.RenderCell; t="s" is never written (decision 11).

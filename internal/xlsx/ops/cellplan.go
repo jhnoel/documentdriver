@@ -22,9 +22,10 @@ type CellFacts struct {
 	Raw    sheet.RawCell
 	// Style is the s the write starts from: the cell's own, or
 	// Sheet.DefaultStyle for a new cell; NumFmt the kind of its number
-	// format (numfmt.Classify; General when the workbook has no styles
-	// part or the format is unknown); HasStyles whether the workbook has
-	// a styles part.
+	// format (numfmt.Classify; General when the format is unknown);
+	// HasStyles whether a style can be added (false only for a Strict
+	// workbook with no styles part: edit.ErrNoStyles; a transitional one
+	// plans against edit.DefaultStyles).
 	Style     int
 	NumFmt    numfmt.Kind
 	HasStyles bool
