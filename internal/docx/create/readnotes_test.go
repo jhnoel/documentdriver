@@ -208,10 +208,15 @@ type notesOutcome struct {
 // name, with the reason. An entry whose body reads the same fails, so
 // the list only shrinks.
 var knownBodyDifferences = map[string]string{
-	// Pre-existing in create (and with no notes at all): read shows an
-	// empty paragraph's mark as font-size:unset; create writes it, and
-	// read then shows font-family:unset;font-size:unset.
-	"ooxmlexport/tdf169986_bottomSpacing.docx": "an empty paragraph's font-size:unset reads back with font-family:unset",
+	// Not create writing more (TestCreateUnsetWritesNothing: both
+	// documents hold a bare paragraph): read shows an empty paragraph
+	// with every run declaration of its style as unset, and the source's
+	// Normal gives font-size only (its fonts are theme fonts, which read
+	// does not show) while the template's gives font-family (Calibri) and
+	// font-size, so font-size:unset reads back as
+	// font-family:unset;font-size:unset (TestCreateReadUnset). A template
+	// with theme fonts makes this file read the same.
+	"ooxmlexport/tdf169986_bottomSpacing.docx": "the source's Normal has no font-family, the template's has Calibri",
 }
 
 // knownNoteDifferences are corpus documents whose notes read differently
