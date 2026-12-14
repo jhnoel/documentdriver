@@ -74,6 +74,18 @@ func TestScaling(t *testing.T) {
 			return err
 		}, nil
 	})
+	laws.Scales(t, "pptx apply slide.add", func(n int) (func() error, error) {
+		path, err := manySlides(t, n)
+		if err != nil {
+			return nil, err
+		}
+		plan := fmt.Appendf(nil, `{"ops": [{"op": "slide.add", "layout": "slideLayout1", "to": "slide%d", "position": "after"}]}`, n/2)
+		out := filepath.Join(t.TempDir(), "out.pptx")
+		return func() error {
+			_, err := Run(path, plan, Options{Out: out})
+			return err
+		}, nil
+	})
 	laws.Scales(t, "pptx apply slide.reorder", func(n int) (func() error, error) {
 		path, err := manySlides(t, n)
 		if err != nil {

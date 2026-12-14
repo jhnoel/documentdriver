@@ -102,7 +102,7 @@ func (o *SlideDuplicate) apply(t *Tx) error {
 	if hasSections && len(secs) != 1 {
 		return refuse(field, "", "the sections (p14:sectionLst) list %s %d times, not once; the tool does not choose the copy's section", edit.SlideName(anchor), len(secs))
 	}
-	id, err := nextSlideID(root)
+	id, err := nextSlideID(root, "at")
 	if err != nil {
 		return err
 	}
@@ -189,8 +189,9 @@ func relAttr(e *tree.Node) string {
 }
 
 // nextSlideID returns one more than the largest p:sldId@id of the slide
-// list (256 for an empty list), refusing when that is past ST_SlideId.
-func nextSlideID(root *tree.Node) (string, error) {
+// list (256 for an empty list), refusing at field when that is past
+// ST_SlideId.
+func nextSlideID(root *tree.Node, field string) (string, error) {
 	highest := int64(255)
 	if lst := derive.Child(root, derive.PML, "sldIdLst"); lst != nil {
 		for e := range lst.ElementsSeq() {
@@ -204,7 +205,7 @@ func nextSlideID(root *tree.Node) (string, error) {
 		}
 	}
 	if highest >= maxSlideID {
-		return "", refuse("at", "", "the slide list uses id %d; no slide id above it is left (the largest is %d)", highest, maxSlideID)
+		return "", refuse(field, "", "the slide list uses id %d; no slide id above it is left (the largest is %d)", highest, maxSlideID)
 	}
 	return strconv.FormatInt(highest+1, 10), nil
 }

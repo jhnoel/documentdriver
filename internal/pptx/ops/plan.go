@@ -75,7 +75,8 @@ var Ops = []OpDef{
 		Summary: "Group the objects `at` (a list, all in one container). name is required (\"\" allowed)."},
 	{Name: "group.ungroup", New: func() PlanOp { return &GroupUngroupSpec{} }, Summary: "Dissolve the group, keeping its children where they are."},
 	{Name: "group.fit", New: func() PlanOp { return &GroupFitSpec{} }, Summary: "Fit the group's frame to its children."},
-	{Name: "slide.add", New: func() PlanOp { return &SlideAddSpec{} }, Pending: true},
+	{Name: "slide.add", New: func() PlanOp { return &SlideAddSpec{} },
+		Summary: "Add a new slide made from the slide layout `layout` (slideLayout2, as read lists the deck's layouts), slideN with the next free N, at the end of the deck and in its last section, or immediately before or after the slide to (with position) in to's section. The slide holds the layout's placeholders, empty, in the layout's order with ids s2, s3, ... (read lists them as the layout's placeholders), and no date, footer or slide number placeholder; they take their position and formatting from the layout. changed lists the slide as read lists it; a later operation reaches it as slideN (slideN/s2 for its first placeholder). not_found at layout: a layout read does not list. Refused (operation_failed): no slide id left below 2147483648; at to: a to the sections do not list exactly once. unreadable_target at layout: the layout cannot be read."},
 	{Name: "slide.delete", New: func() PlanOp { return &SlideDeleteSpec{} },
 		Summary: "Delete the slide `at` (slide3) with what only it holds: its notes slide, comments, tags, charts and media no other part refers to; layouts, masters, the notes master, comment authors and shared media stay. The slide leaves the slide list, the custom shows and its section (a section left empty stays); its address is in deleted, and a later operation that names it, or an alias on it, is not_found. Refused (operation_failed at at): the only slide; a slide another part links to (a hyperlink, action or zoom that jumps to it; a relationship to it that nothing uses any more, left by object.delete, is removed instead); a slide the presentation names from anything but its slide list and custom shows; a deck with a relationships part that cannot be read. unreadable_target when the slide's own relationships cannot be read."},
 	{Name: "slide.reorder", New: func() PlanOp { return &SlideReorderSpec{} },
@@ -519,10 +520,12 @@ type TextReplaceSpec struct {
 	Occ    Opt[int]    `json:"occurrence" doc:"Which match, counting from 1."`
 }
 
-// SlideAddSpec is slide.add.
+// SlideAddSpec is slide.add: a new slide made from the layout, at the
+// end of the deck or before or after the slide to.
 type SlideAddSpec struct {
-	Layout Opt[string] `json:"layout"`
-	After  Opt[string] `json:"after"`
+	Layout string      `json:"layout" doc:"A slide layout as pptx read lists it, such as slideLayout2."`
+	To     Opt[string] `json:"to" doc:"A slide to place the new slide beside, such as slide1; with position."`
+	Pos    Opt[string] `json:"position" enum:"before,after" doc:"before or after to; only with to."`
 }
 
 // SlideDeleteSpec is slide.delete: at is the slide to delete.

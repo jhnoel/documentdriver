@@ -196,7 +196,34 @@ func Slides(t testing.TB) string {
 // a p14:creationId.
 func SlidesChart(t testing.TB) string {
 	t.Helper()
-	b, err := os.ReadFile(Slides(t))
+	ms := overlaid(t, Slides(t), "slides-chart")
+	book, err := os.ReadFile(write(t, "book.xlsx", readDeck(t, "chartbook"), false, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms = append(ms, member{name: "ppt/embeddings/Microsoft_Excel_Worksheet.xlsx", data: book, method: zip.Store})
+	return write(t, "slides-chart.pptx", ms, false, "")
+}
+
+// SlidesLayouts is Slides with the hand-written overlay under
+// testdata/decks/slides-layouts for slide.add: the master gains title,
+// body, date, footer and slide number placeholders and lists two more
+// layouts, slideLayout2 "Title and Content" (type obj: a title, a
+// content placeholder with a custom prompt, the date, footer and slide
+// number placeholders and a shape that is not a placeholder) and
+// slideLayout3 "Picture with Caption" (type picTx: a title, a picture
+// placeholder, a vertical text placeholder and a slide number).
+func SlidesLayouts(t testing.TB) string {
+	t.Helper()
+	return write(t, "slides-layouts.pptx", overlaid(t, Slides(t), "slides-layouts"), false, "")
+}
+
+// overlaid returns the members of the deck at path with those of the
+// hand-written overlay testdata/decks/<name> replacing the members of
+// the same name or added.
+func overlaid(t testing.TB, path, name string) []member {
+	t.Helper()
+	b, err := os.ReadFile(path) //nolint:gosec // G304: test helper reading a deck it built
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +246,7 @@ func SlidesChart(t testing.TB) string {
 		}
 		ms = append(ms, member{name: f.Name, data: data, method: f.Method})
 	}
-	for _, e := range readDeck(t, "slides-chart") {
+	for _, e := range readDeck(t, name) {
 		i := slices.IndexFunc(ms, func(m member) bool { return m.name == e.name })
 		if i < 0 {
 			ms = append(ms, e)
@@ -227,12 +254,7 @@ func SlidesChart(t testing.TB) string {
 		}
 		ms[i].data = e.data
 	}
-	book, err := os.ReadFile(write(t, "book.xlsx", readDeck(t, "chartbook"), false, ""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ms = append(ms, member{name: "ppt/embeddings/Microsoft_Excel_Worksheet.xlsx", data: book, method: zip.Store})
-	return write(t, "slides-chart.pptx", ms, false, "")
+	return ms
 }
 
 // SOffice returns a temporary copy of the deck LibreOffice produced from

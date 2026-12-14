@@ -453,7 +453,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `text.set` | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | 
 | `text.replace` | implemented | refused-by-design | refused-by-design | refused-by-design | non-goal | | 
 | `xml.set` | not-yet | not-yet | not-yet | not-yet | not-yet | | 
-| `slide.add` | | | | | | not-yet (M5) | 
+| `slide.add` | | | | | | implemented (run on the probe deck and the layouts fixture (testdeck.SlidesLayouts): a slide part with the layout's placeholders, empty, as PowerPoint writes a new slide, placed at the end or beside to and in its section; refused for a deck with no slide list) | 
 | `slide.delete` | | | | | | implemented (run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to) | 
 | `slide.reorder` | | | | | | implemented (run on the four-slide fixture: the slide list, and the target's section) | 
 | `slide.duplicate` | | | | | | implemented (run on the four-slide fixture and its chart variant (testdeck.SlidesChart): the slide part, its notes slide, comments, tags, chart and embedded workbook copied, layout and media shared, placed in the slide list and its section; refused for modern comments) | 

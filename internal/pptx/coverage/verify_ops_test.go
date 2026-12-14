@@ -111,7 +111,7 @@ func cellOps(row OpRow, kind string) []map[string]any {
 	case "xml.set/":
 		return one(map[string]any{"at": id, "xml": "<p:sp/>"})
 	case "slide.add/":
-		return one(map[string]any{})
+		return one(map[string]any{"layout": "slideLayout1"})
 	case "slide.delete/":
 		return one(map[string]any{"at": "slide2"})
 	case "slide.reorder/":

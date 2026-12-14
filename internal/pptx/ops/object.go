@@ -159,6 +159,27 @@ func (c *compiler) slide(field, at string) string {
 	return at
 }
 
+// beside checks the optional placement of a new slide: to (a slide)
+// and position (before or after it), given together or not at all. what
+// names the slide placed and otherwise where it goes without them, for
+// the message.
+func (c *compiler) beside(to, pos Opt[string], what, otherwise string) (string, string) {
+	switch {
+	case to.Set:
+		at := c.slide("to", to.V)
+		switch {
+		case !pos.Set:
+			c.check(fmt.Errorf("%w: position (before or after %s)", ErrMissing, to.V))
+		case pos.V != "before" && pos.V != "after":
+			c.fail("position", "position is before or after, not %q", pos.V)
+		}
+		return at, pos.V
+	case pos.Set:
+		c.fail("position", "position places %s beside to; give to, or leave both out to place it %s", what, otherwise)
+	}
+	return "", ""
+}
+
 // define records the slide of the alias an operation creates.
 func (c *compiler) define(as Opt[string], slide string) {
 	if as.Set {
@@ -284,19 +305,14 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		return &SlideReorder{Slide: at, To: to, Position: s.Pos.V}
 	case *SlideDuplicateSpec:
 		op := &SlideDuplicate{Slide: c.slide("at", s.At)}
-		switch {
-		case s.To.Set:
-			op.To = c.slide("to", s.To.V)
-			switch {
-			case !s.Pos.Set:
-				c.check(fmt.Errorf("%w: position (before or after %s)", ErrMissing, s.To.V))
-			case s.Pos.V != "before" && s.Pos.V != "after":
-				c.fail("position", "position is before or after, not %q", s.Pos.V)
-			}
-			op.Position = s.Pos.V
-		case s.Pos.Set:
-			c.fail("position", "position places the copy beside to; give to, or leave both out to place it right after %s", s.At)
+		op.To, op.Position = c.beside(s.To, s.Pos, "the copy", "right after "+s.At)
+		return op
+	case *SlideAddSpec:
+		if s.Layout == "" {
+			c.fail("layout", "layout is empty; give a layout as pptx read lists it, such as slideLayout2")
 		}
+		op := &SlideAdd{Layout: s.Layout}
+		op.To, op.Position = c.beside(s.To, s.Pos, "the slide", "at the end of the deck")
 		return op
 	}
 	c.check(fmt.Errorf("op: %s: %w", spec.opName(), ErrNotImplemented))

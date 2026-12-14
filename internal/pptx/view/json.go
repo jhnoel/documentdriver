@@ -117,7 +117,7 @@ func ObjectJSON(ob *model.Object, o Options) ([]byte, error) {
 }
 
 // layout writes the root object with one key per line and each element
-// of the objects, hazards, notes and slides arrays on its own line,
+// of the objects, hazards, notes, slides and layouts arrays on its own line,
 // everything else compact.
 func layout(root *obj) ([]byte, error) {
 	var out bytes.Buffer
@@ -130,7 +130,7 @@ func layout(root *obj) ([]byte, error) {
 		out.WriteString("\n ")
 		out.Write(kb)
 		out.WriteString(": ")
-		if arr, ok := root.vals[i].([]any); ok && (k == "objects" || k == "hazards" || k == "notes" || k == "slides") && len(arr) > 0 {
+		if arr, ok := root.vals[i].([]any); ok && (k == "objects" || k == "hazards" || k == "notes" || k == "slides" || k == "layouts") && len(arr) > 0 {
 			out.WriteString("[")
 			for j, v := range arr {
 				if j > 0 {

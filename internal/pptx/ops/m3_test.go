@@ -116,7 +116,7 @@ func TestCompileRejects(t *testing.T) {
 		{`{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "custom", "box": [1,2,3,4]}`, ErrMissing, "path"},
 		{`{"op": "group.create", "at": ["slide1/s1", "slide1/s2"]}`, ErrMissing, "name"},
 		{`{"op": "group.create", "name": "G", "at": []}`, ErrMissing, "at"},
-		{`{"op": "slide.add"}`, ErrNotImplemented, "slide.add"},
+		{`{"op": "xml.set", "at": "slide1/s1", "xml": "<p:sp/>"}`, ErrNotImplemented, "xml.set"},
 		{`{"op": "text.set", "at": "slide1/s1"}`, ErrMissing, "html"},
 		{`{"op": "text.replace", "at": "slide1/s1", "with": "x"}`, ErrMissing, "select"},
 		{`{"op": "text.replace", "at": "slide1/s1", "select": "", "with": "x"}`, ErrMissing, "select"},

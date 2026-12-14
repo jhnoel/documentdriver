@@ -722,9 +722,11 @@ func pathUnits(p string, o Options) string {
 	return show.PathUnits(p, o.num)
 }
 
-// SlideList renders the slide list as JSON: the deck's base hash (when
-// given), then the slides in presentation order.
-func SlideList(list []model.SlideInfo, base string) ([]byte, error) {
+// SlideList renders the deck summary as JSON: the deck's base hash
+// (when given), the slides in presentation order, the slide layouts
+// (model.Deck.Layouts) and, as notes, the masters and layouts that could
+// not be read.
+func SlideList(list []model.SlideInfo, layouts []model.LayoutInfo, omitted []model.Omission, base string) ([]byte, error) {
 	root := &obj{}
 	if base != "" {
 		root.set("base", base)
@@ -734,8 +736,44 @@ func SlideList(list []model.SlideInfo, base string) ([]byte, error) {
 		out = append(out, slideEntry(i+1, s))
 	}
 	root.set("slides", out)
-	root.set("notes", []any{})
+	lays := []any{}
+	for _, l := range layouts {
+		lays = append(lays, layoutEntry(l))
+	}
+	root.set("layouts", lays)
+	notes := []any{}
+	for _, x := range omitted {
+		notes = append(notes, (&obj{}).set("at", x.Prop).set("reason", x.Reason))
+	}
+	root.set("notes", notes)
 	return layout(root)
+}
+
+// layoutEntry is one layout of the deck summary: its address (the
+// short part name, as slide.add takes it), part, name and type when the
+// layout has them, its master's part, and the placeholders a slide made
+// from it gets, each as read shows an object's ph.
+func layoutEntry(l model.LayoutInfo) *obj {
+	e := (&obj{}).set("layout", model.ShortName(l.Part)).set("part", l.Part)
+	if l.HasName {
+		e.set("name", l.Name)
+	}
+	if l.HasType {
+		e.set("type", l.Type)
+	}
+	e.set("master", l.Master)
+	phs := []any{}
+	for _, p := range l.Placeholders {
+		ph := &obj{}
+		if p.Type != "" {
+			ph.set("type", p.Type)
+		}
+		if p.Idx != "" {
+			ph.set("idx", p.Idx)
+		}
+		phs = append(phs, ph)
+	}
+	return e.set("placeholders", phs)
 }
 
 // slideEntry is one slide of the slide list: its 1-based index in
