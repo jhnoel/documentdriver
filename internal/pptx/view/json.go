@@ -286,6 +286,9 @@ func jsonObject(ob *model.Object, o Options) *obj {
 	if ob.Text != nil {
 		j.set("html", ob.Text.HTML)
 	}
+	if ob.Table != nil {
+		jsonTable(j, ob.Table, o)
+	}
 	if o.sites() && len(ob.Sites) > 0 {
 		var ss [][]n
 		for _, s := range ob.Sites {
@@ -355,6 +358,54 @@ func jsonPicture(j *obj, p *model.PicProps) {
 	if l := show.Locks(p.Locks); l != nil {
 		j.set("locks", l)
 	}
+}
+
+// jsonTable adds a table's grid: cols (widths) and rows (heights) in
+// the selected units, and cells, a list of rows each a list of one
+// object per grid column: {html} (no html for a cell without a text
+// body) with column_span and row_span when above 1, or {merged: true}
+// for a cell another cell's span covers. Each is left out when it
+// cannot be read (the reason is in omitted).
+func jsonTable(j *obj, t *model.Table, o Options) {
+	nums := func(v []float64) []n {
+		out := make([]n, len(v))
+		for i, x := range v {
+			out[i] = n(o.num(x))
+		}
+		return out
+	}
+	if t.Cols != nil {
+		j.set("cols", nums(t.Cols))
+	}
+	if t.Rows != nil {
+		j.set("rows", nums(t.Rows))
+	}
+	if t.Cells == nil {
+		return
+	}
+	rows := make([][]*obj, len(t.Cells))
+	for i, row := range t.Cells {
+		rows[i] = make([]*obj, len(row))
+		for k, c := range row {
+			cell := &obj{}
+			switch {
+			case c.Merged:
+				cell.set("merged", true)
+			default:
+				if c.HasText {
+					cell.set("html", c.HTML)
+				}
+				if c.ColSpan > 1 {
+					cell.set("column_span", c.ColSpan)
+				}
+				if c.RowSpan > 1 {
+					cell.set("row_span", c.RowSpan)
+				}
+			}
+			rows[i][k] = cell
+		}
+	}
+	j.set("cells", rows)
 }
 
 // insets shows the four body insets when all are derived.

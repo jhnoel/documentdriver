@@ -18,11 +18,14 @@ type Object interface {
 	// Elem returns the element of branch i (0 is the projected branch)
 	// for reading.
 	Elem(i int) *tree.Node
+	// TextBody returns branch i's text body for reading (the object's
+	// p:txBody, or a table cell's a:txBody), nil when it has none.
+	TextBody(i int) *tree.Node
 	// Ensure makes sure the element at parent has a child named c, in
 	// every branch, placed in schema order (edit.Handle.Ensure).
 	Ensure(parent edit.Path, c edit.Name) error
 	// ReplaceParagraphs replaces, in each branch i with frags[i] not nil,
-	// the children of the object's p:txBody from its first a:p to its
+	// the children of the text body (TextBody) from its first a:p to its
 	// last a:p inclusive (whatever lies between them included) with the
 	// nodes parsed from frags[i]: a sequence of a:p elements whose
 	// prefixes are in scope at the p:txBody or declared on the elements
@@ -96,7 +99,7 @@ func SetWith(o Object, html string, rels Rels) error {
 	}
 	need := false
 	for i := range o.Branches() {
-		if txBody(o.Elem(i)) == nil {
+		if o.TextBody(i) == nil {
 			need = true
 		}
 	}
@@ -116,7 +119,7 @@ func SetWith(o Object, html string, rels Rels) error {
 	dirty := false
 	var before []string
 	for i := range frags {
-		body := txBody(o.Elem(i))
+		body := o.TextBody(i)
 		before = append(before, linkIDs(body)...)
 		frag, changed, err := BuildWith(body, want, rels)
 		if err != nil {
@@ -134,7 +137,7 @@ func SetWith(o Object, html string, rels Rels) error {
 	}
 	k := key(want)
 	for i := range o.Branches() {
-		body := txBody(o.Elem(i))
+		body := o.TextBody(i)
 		if body == nil {
 			return fmt.Errorf("text.set: %w: branch %d has no text body after writing", ErrInexpressible, i)
 		}
@@ -159,7 +162,7 @@ func ReplaceText(o Object, find, with string, all bool, occurrence int) (int, er
 	frags := make([][]byte, o.Branches())
 	n := -1
 	for i := range frags {
-		body := txBody(o.Elem(i))
+		body := o.TextBody(i)
 		if body == nil {
 			return 0, fmt.Errorf("text.replace: branch %d has no text body", i)
 		}

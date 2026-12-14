@@ -38,9 +38,14 @@ var objectElems = map[string]bool{"sp": true, "cxnSp": true, "pic": true, "grpSp
 const presentationType = "p:CT_Presentation"
 
 // objectType returns the complex type of an object element (p:sp is
-// p:CT_Shape), or of the presentation element (p:CT_Presentation): the
-// edit core's Format.Type for slides and the presentation.
+// p:CT_Shape), of the presentation element (p:CT_Presentation), or of a
+// table cell's text body (a:CT_TextBody, the element a cell's Handle
+// starts at): the edit core's Format.Type for slides and the
+// presentation.
 func objectType(obj *tree.Node) (string, bool) {
+	if isCellBody(obj) {
+		return cellBodyType, true
+	}
 	if !derive.In(obj, derive.PML) {
 		return "", false
 	}
@@ -415,6 +420,9 @@ func ChildOrder(typ string) ([][]string, bool) { return schema.ChildOrder(typ) }
 // a:lstStyle and anything after the last a:p are never touched; a nil
 // frags[i] leaves branch i as it is.
 //
+// On a table cell's Handle (Workspace.TableCell) the text body is the
+// cell's a:txBody, the handle's own element.
+//
 // It is the edit core's ReplaceRun of a:p under p:txBody (whose schema
 // order puts the paragraphs after a:bodyPr and a:lstStyle), after
 // checking that every listed branch has a p:txBody holding an a:bodyPr.
@@ -426,7 +434,7 @@ func (h *Handle) ReplaceParagraphs(frags [][]byte) error {
 	if len(frags) != h.Branches() {
 		return fmt.Errorf("%w: %d fragments for %d branches", ErrBranch, len(frags), h.Branches())
 	}
-	body := Path{P("txBody")}
+	body := h.bodyPath()
 	for i, frag := range frags {
 		if frag == nil {
 			continue
@@ -434,8 +442,8 @@ func (h *Handle) ReplaceParagraphs(frags [][]byte) error {
 		if h.FindIn(i, body) == nil {
 			return fmt.Errorf("%w: %s has no p:txBody in branch %d", ErrBranch, h.ref, i)
 		}
-		if h.FindIn(i, Path{P("txBody"), A("bodyPr")}) == nil {
-			return fmt.Errorf("%w: %s has no a:bodyPr in its p:txBody in branch %d", ErrBranch, h.ref, i)
+		if h.FindIn(i, append(slices.Clone(body), A("bodyPr"))) == nil {
+			return fmt.Errorf("%w: %s has no a:bodyPr in its text body in branch %d", ErrBranch, h.ref, i)
 		}
 	}
 	return h.ReplaceRun(body, A("p"), frags)

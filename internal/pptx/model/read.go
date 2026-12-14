@@ -378,6 +378,9 @@ func (r *reader) object(e *tree.Node, kind Kind, pobj *Object, pp derive.Parent,
 		if spPr != nil {
 			o.Line = r.line(o, spChain(chain), style)
 		}
+		if o.Type == "table" {
+			r.table(o, e)
+		}
 		if o.Type == "smartart" {
 			o.omit("children", "SmartArt's stored drawing (dsp) shapes are not projected as children yet")
 		}

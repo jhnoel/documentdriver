@@ -10,6 +10,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/pptx/model"
+	"github.com/jhnoel/documentdriver/internal/pptx/pptxtest"
 	"github.com/jhnoel/documentdriver/internal/pptx/view"
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
@@ -44,6 +45,38 @@ func TestScaling(t *testing.T) {
 	laws.Scales(t, "pptx apply object.set", func(n int) (func() error, error) {
 		path := deck(n)
 		plan := fmt.Appendf(nil, `{"ops": [{"op": "object.set", "at": "slide1/s%d", "rot": 15}]}`, n/2)
+		out := filepath.Join(t.TempDir(), "out.pptx")
+		return func() error {
+			_, err := Run(path, plan, Options{Out: out})
+			return err
+		}, nil
+	})
+	// A table of n cells (n/10 rows of 10): read shows every cell, and
+	// text.set writes one cell in the middle.
+	table := func(n int) string { return pptxtest.Deck(t, pptxtest.TableSlide(n/10, 10)) }
+	laws.Scales(t, "pptx read table", func(n int) (func() error, error) {
+		path := table(n)
+		return func() error {
+			p, err := opc.Open(path)
+			if err != nil {
+				return err
+			}
+			defer p.Close()
+			d, err := model.OpenDeck(p)
+			if err != nil {
+				return err
+			}
+			s, err := d.ReadSlide("/ppt/slides/slide1.xml")
+			if err != nil {
+				return err
+			}
+			_, err = view.JSON(s, view.Options{})
+			return err
+		}, nil
+	})
+	laws.Scales(t, "pptx apply text.set table cell", func(n int) (func() error, error) {
+		path := table(n)
+		plan := fmt.Appendf(nil, `{"ops": [{"op": "text.set", "at": "slide1/s3/row:%d/cell:5", "html": "<p>Changed</p>"}]}`, n/20)
 		out := filepath.Join(t.TempDir(), "out.pptx")
 		return func() error {
 			_, err := Run(path, plan, Options{Out: out})

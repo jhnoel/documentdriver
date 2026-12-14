@@ -54,6 +54,27 @@ type Handle struct {
 	*core.Handle
 	w   *Workspace
 	ref Ref
+	// cell is set on a table cell's handle (Workspace.TableCell): its
+	// elements are the cell's a:txBody in every branch.
+	cell bool
+}
+
+// TextBody returns branch i's text body for reading: the object's
+// p:txBody, or on a table cell's handle the cell's a:txBody; nil when
+// there is none.
+func (h *Handle) TextBody(i int) *tree.Node {
+	if h.cell {
+		return h.Elem(i)
+	}
+	return derive.Child(h.Elem(i), derive.PML, "txBody")
+}
+
+// bodyPath is the path from the handle's element to its text body.
+func (h *Handle) bodyPath() Path {
+	if h.cell {
+		return Path{}
+	}
+	return Path{P("txBody")}
 }
 
 // Ref returns the handle's address.

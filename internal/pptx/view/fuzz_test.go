@@ -12,6 +12,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/pptx/model"
+	"github.com/jhnoel/documentdriver/internal/pptx/pptxtest"
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
 
@@ -39,6 +40,10 @@ func FuzzRead(f *testing.F) {
 		}
 		f.Add(b)
 	}
+	// Tables: spans, merged-away cells, an empty cell, a cell without a
+	// text body (testdata/fuzz/FuzzRead holds a malformed one).
+	f.Add(pptxtest.MergedTableSlide())
+	f.Add(pptxtest.TableSlide(2, 3))
 	deck := filepath.Join(f.TempDir(), "fuzz.pptx")
 	f.Fuzz(func(t *testing.T, slide []byte) {
 		if err := os.WriteFile(deck, withSlide(t, zr, slide), 0o644); err != nil {

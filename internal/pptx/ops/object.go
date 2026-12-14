@@ -142,6 +142,18 @@ func (c *compiler) addr(field, at string, wantObject bool) (slide, id string, ok
 	return slide, id, true
 }
 
+// textAddr splits the address of a text operation: an object, or a
+// table cell (slide3/s17/row:2/cell:1, cellSuffix).
+func (c *compiler) textAddr(at string) (slide, id string, cell CellAt) {
+	obj, cell, err := cellSuffix(at)
+	if err != nil {
+		c.fail("at", "%v", err)
+		return "", "", CellAt{}
+	}
+	slide, id, _ = c.addr("at", obj, true)
+	return slide, id, cell
+}
+
 // slide checks a slide address of a slide operation (slide3): not an
 // object, and not an alias, which names objects only. Slide operations
 // do not add their slides to the ones the result reads objects of.
@@ -211,15 +223,15 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		}
 		return &Set{Slide: slide, Units: units, Spec: *s}
 	case *TextSetSpec:
-		slide, id, _ := c.addr("at", s.Target, true)
+		slide, id, cell := c.textAddr(s.Target)
 		if !s.HTML.Set {
 			c.check(fmt.Errorf("%w: html (the new text body; \"\" for an empty one)", ErrMissing))
 		} else if _, err := text.Parse(s.HTML.V); err != nil {
 			c.check(fmt.Errorf("html: %w", err))
 		}
-		return &TextSet{Slide: slide, Target: id, HTML: s.HTML.V}
+		return &TextSet{Slide: slide, Target: id, Cell: cell, HTML: s.HTML.V}
 	case *TextReplaceSpec:
-		slide, id, _ := c.addr("at", s.Target, true)
+		slide, id, cell := c.textAddr(s.Target)
 		switch {
 		case !s.Find.Set || s.Find.V == "":
 			c.check(fmt.Errorf("%w: select (the text to replace, not empty)", ErrMissing))
@@ -230,7 +242,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		case s.Occ.Set && s.Occ.V < 1:
 			c.fail("occurrence", "occurrence counts from 1")
 		}
-		return &TextReplace{Slide: slide, Target: id, Find: s.Find.V, With: s.With.V, All: s.All.V, Occurrence: s.Occ.V}
+		return &TextReplace{Slide: slide, Target: id, Cell: cell, Find: s.Find.V, With: s.With.V, All: s.All.V, Occurrence: s.Occ.V}
 	case *MoveSpec:
 		slide, id, _ := c.addr("at", s.Target, true)
 		return &Move{Slide: slide, Target: id, Units: units, DX: s.DX.V, DY: s.DY.V}

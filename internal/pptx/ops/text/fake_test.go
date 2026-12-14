@@ -85,6 +85,9 @@ func (f *fake) Ensure(parent edit.Path, c edit.Name) error {
 	return nil
 }
 
+// TextBody implements Object: the shape's p:txBody.
+func (f *fake) TextBody(i int) *tree.Node { return f.body(i) }
+
 func splice(src []byte, s, e int, ins string) []byte {
 	out := append([]byte{}, src[:s]...)
 	out = append(out, ins...)

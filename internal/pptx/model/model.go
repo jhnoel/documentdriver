@@ -109,14 +109,16 @@ type Object struct {
 	// space. Valid when Box is not nil.
 	M derive.Affine
 
-	Geom   *Geometry
-	Fill   *Fill
-	Line   *Line
-	Text   *Text
-	Conn   *Conn
-	Sites  []derive.Site
-	Image  string // picture: target part of the blip
-	Pic    *PicProps
+	Geom  *Geometry
+	Fill  *Fill
+	Line  *Line
+	Text  *Text
+	Conn  *Conn
+	Sites []derive.Site
+	Image string // picture: target part of the blip
+	Pic   *PicProps
+	// Table is a table frame's grid; nil on other objects.
+	Table  *Table
 	Origin map[string]Origin
 	// Props are additional modelled values for --detail full, such as the
 	// resolved text defaults per level.
@@ -211,6 +213,27 @@ type Text struct {
 	// Levels lists the paragraph levels used (1-based), for which Props
 	// carry resolved defaults.
 	Levels []int
+}
+
+// Table is a table frame's grid as read shows it. A part that cannot be
+// read is nil, with the reason in the object's omissions.
+type Table struct {
+	// Cols and Rows are the grid column widths and row heights, in EMU.
+	Cols, Rows []float64
+	// Cells are the cells of each row, one per grid column.
+	Cells [][]Cell
+}
+
+// Cell is one table cell. A cell another cell's span covers is Merged
+// and shows nothing else.
+type Cell struct {
+	Merged bool
+	// HTML is the cell's text body in the text grammar; meaningful when
+	// HasText (a cell without an a:txBody has none).
+	HTML    string
+	HasText bool
+	// ColSpan and RowSpan are the grid columns and rows the cell spans.
+	ColSpan, RowSpan int
 }
 
 // PicProps is what a p:pic shows beyond its image part (Object.Image):

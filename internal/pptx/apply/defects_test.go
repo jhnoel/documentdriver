@@ -11,6 +11,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/pptx/model"
+	"github.com/jhnoel/documentdriver/internal/pptx/pptxtest"
 	"github.com/jhnoel/documentdriver/internal/pptx/view"
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
@@ -138,5 +139,72 @@ func TestUnreadableTargetRefusesAtTheOp(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
 		t.Error("a refused plan wrote the deck")
+	}
+}
+
+// TestTableDefects: a table whose grid is inconsistent (a row with the
+// wrong number of cells, a span past the grid or not a positive integer,
+// a merge flag that is not a boolean, an element among a row's cells, a
+// frame without its a:tbl) is read without its cells, with the reason
+// in omitted; a width or height that is not whole EMU leaves out only
+// cols or rows. A cell write to an unreadable grid is refused with
+// unreadable_target at that operation, and an edit elsewhere on the
+// slide still applies.
+func TestTableDefects(t *testing.T) {
+	ok := pptxtest.Row(pptxtest.Cell("", "a"), pptxtest.Cell("", "b"))
+	for _, c := range []struct {
+		name, tbl, omitted string
+		cellsShown         bool
+	}{
+		{"short row", pptxtest.TblPr + pptxtest.Grid(2) + ok + pptxtest.Row(pptxtest.Cell("", "c")), `"prop":"cells","reason":"table grid is inconsistent: row 2 has 1 cells for 2 grid columns"`, false},
+		{"long row", pptxtest.TblPr + pptxtest.Grid(2) + pptxtest.Row(pptxtest.Cell("", "a"), pptxtest.Cell("", "b"), pptxtest.Cell("", "c")), `row 1 has 3 cells for 2 grid columns`, false},
+		{"gridSpan past the grid", pptxtest.TblPr + pptxtest.Grid(2) + pptxtest.Row(pptxtest.Cell("", "a"), pptxtest.Cell(` gridSpan="2"`, "b")), `gridSpan 2 reaches past the 2 grid columns`, false},
+		{"rowSpan past the rows", pptxtest.TblPr + pptxtest.Grid(2) + pptxtest.Row(pptxtest.Cell(` rowSpan="3"`, "a"), pptxtest.Cell("", "b")) + ok, `rowSpan 3 reaches past the 2 rows`, false},
+		{"gridSpan not a number", pptxtest.TblPr + pptxtest.Grid(2) + pptxtest.Row(pptxtest.Cell(` gridSpan="two"`, "a"), pptxtest.Cell("", "b")), `a:tc@gridSpan=\"two\": not an integer`, false},
+		{"rowSpan zero", pptxtest.TblPr + pptxtest.Grid(2) + pptxtest.Row(pptxtest.Cell(` rowSpan="0"`, "a"), pptxtest.Cell("", "b")), `rowSpan 0 is not positive`, false},
+		{"hMerge not a boolean", pptxtest.TblPr + pptxtest.Grid(2) + pptxtest.Row(pptxtest.Cell("", "a"), pptxtest.Cell(` hMerge="maybe"`, "b")), `a:tc@hMerge=\"maybe\": not an xsd:boolean`, false},
+		{"foreign element in a row", pptxtest.TblPr + pptxtest.Grid(2) + `<a:tr h="370840"><a:tc><a:txBody><a:bodyPr/><a:p/></a:txBody></a:tc><a:foo/><a:tc><a:txBody><a:bodyPr/><a:p/></a:txBody></a:tc></a:tr>`, `row 1 holds <a:foo>, not a cell`, false},
+		{"no grid", pptxtest.TblPr + ok, `"prop":"cells","reason":"table grid is inconsistent: no a:tblGrid"`, false},
+		{"width in inches", pptxtest.TblPr + `<a:tblGrid><a:gridCol w="1in"/><a:gridCol w="2032000"/></a:tblGrid>` + ok, `"prop":"cols","reason":"a:gridCol@w=\"1in\": not an integer"`, true},
+		{"row without a height", pptxtest.TblPr + pptxtest.Grid(2) + `<a:tr>` + pptxtest.Cell("", "a") + pptxtest.Cell("", "b") + `</a:tr>`, `"prop":"rows","reason":"a:tr@h is not written"`, true},
+	} {
+		path := pptxtest.Deck(t, pptxtest.Slide(pptxtest.Shape(2, "Title"), pptxtest.TableFrame(3, c.tbl)))
+		full := tableJSON(t, path, "s3", view.Options{Detail: view.Full})
+		if !strings.Contains(full, c.omitted) {
+			t.Errorf("%s: omitted lacks %s:\n%s", c.name, c.omitted, full)
+		}
+		if strings.Contains(full, `"cells":`) != c.cellsShown {
+			t.Errorf("%s: cells shown %v, want %v:\n%s", c.name, !c.cellsShown, c.cellsShown, full)
+		}
+		before := fileBytes(t, path)
+		_, err := Run(path, []byte(`{"ops":[{"op":"text.set","at":"slide1/s2","html":"<p>elsewhere</p>"},{"op":"text.set","at":"slide1/s3/row:1/cell:1","html":"<p>x</p>"}]}`), Options{})
+		var e *cli.Error
+		switch {
+		case c.cellsShown:
+			if err != nil {
+				t.Errorf("%s: a cell write with readable cells: %v", c.name, err)
+			}
+			continue
+		case !errors.As(err, &e) || e.Code != cli.CodeUnreadableTarget || e.Path != "ops[1].at" || e.Detail == "":
+			t.Errorf("%s: got %v, want unreadable_target at ops[1].at", c.name, err)
+		}
+		if !bytes.Equal(before, fileBytes(t, path)) {
+			t.Errorf("%s: a refused plan wrote the deck", c.name)
+		}
+		if _, err := Run(path, []byte(`{"ops":[{"op":"text.set","at":"slide1/s2","html":"<p>elsewhere</p>"}]}`), Options{}); err != nil {
+			t.Errorf("%s: an edit elsewhere is blocked: %v", c.name, err)
+		}
+	}
+	// A table frame without its a:tbl: no grid at all, a note, and a cell
+	// write is unreadable_target.
+	noTbl := strings.Replace(pptxtest.TableFrame(3, ""), "<a:tbl></a:tbl>", "", 1)
+	path := pptxtest.Deck(t, pptxtest.Slide(pptxtest.Shape(2, "Title"), noTbl))
+	if full := tableJSON(t, path, "s3", view.Options{Detail: view.Full}); !strings.Contains(full, `"prop":"cells","reason":"table frame has no a:tbl"`) || strings.Contains(full, `"cols":`) {
+		t.Errorf("no a:tbl:\n%s", full)
+	}
+	_, err := Run(path, []byte(`{"ops":[{"op":"text.set","at":"slide1/s3/row:1/cell:1","html":"<p>x</p>"}]}`), Options{})
+	var e *cli.Error
+	if !errors.As(err, &e) || e.Code != cli.CodeUnreadableTarget {
+		t.Errorf("no a:tbl: got %v, want unreadable_target", err)
 	}
 }

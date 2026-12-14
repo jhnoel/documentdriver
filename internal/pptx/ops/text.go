@@ -14,9 +14,11 @@ var _ text.Object = (*edit.Handle)(nil)
 // the grammar the read view emits; a:bodyPr and a:lstStyle are kept, and
 // paragraphs and runs the HTML leaves unchanged keep their bytes (see
 // internal/pptx/ops/text). A shape without a text body gets one; connectors
-// and pictures cannot hold text.
+// and pictures cannot hold text. With Cell set the target is that cell
+// of the table frame at Target: its a:txBody is written the same way.
 type TextSet struct {
 	Slide, Target string
+	Cell          CellAt
 	HTML          string
 }
 
@@ -25,7 +27,7 @@ func (*TextSet) Name() string { return "text.set" }
 
 // apply makes the target object's text body show the operation's HTML.
 func (o *TextSet) apply(t *Tx) error {
-	h, err := t.target(o.Slide, o.Target)
+	h, err := t.textTarget(o.Slide, o.Target, o.Cell)
 	if err != nil {
 		return err
 	}
@@ -37,9 +39,11 @@ func (o *TextSet) apply(t *Tx) error {
 
 // TextReplace is text.replace: Find replaced by With in the object's text
 // body, in the run where each match starts, keeping its formatting. More
-// than one match is an error unless All is set.
+// than one match is an error unless All is set. With Cell set the target
+// is that cell of the table frame at Target.
 type TextReplace struct {
 	Slide, Target string
+	Cell          CellAt
 	Find, With    string
 	All           bool
 	// Occurrence picks one match, counting from 1; 0 means the only one.
@@ -51,7 +55,7 @@ func (*TextReplace) Name() string { return "text.replace" }
 
 // apply replaces the selected text in the target object's text body.
 func (o *TextReplace) apply(t *Tx) error {
-	h, err := t.target(o.Slide, o.Target)
+	h, err := t.textTarget(o.Slide, o.Target, o.Cell)
 	if err != nil {
 		return err
 	}
