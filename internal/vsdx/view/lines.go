@@ -64,18 +64,20 @@ func (v *view) strokes(ob *model.Object, d *model.Drawing) {
 	}
 	var head, tail *arrow
 	if ob.Kind == model.Connector || ob.Geom == "polyline" || ob.Geom == "curve" {
-		head = v.arrowOf(l.Begin, w)
-		tail = v.arrowOf(l.End, w)
+		head = arrowOf(l.Begin, w)
+		tail = arrowOf(l.End, w)
 	}
 	first, last := &polys[0], &polys[len(polys)-1]
 	var heads []render.Item
 	if head != nil && !first.Closed {
+		v.noteFallback(head)
 		var it render.Item
 		first.Pts, it = head.place(reversed(first.Pts), color)
 		first.Pts = reversed(first.Pts)
 		heads = append(heads, it)
 	}
 	if tail != nil && !last.Closed {
+		v.noteFallback(tail)
 		var it render.Item
 		last.Pts, it = tail.place(last.Pts, color)
 		heads = append(heads, it)
@@ -122,14 +124,26 @@ type arrow struct {
 	// back is how far behind the tip the line stops, as a fraction of
 	// the length, so it ends inside the head.
 	back float64
+	// fallback is set when the arrow has no outline of its own and is
+	// drawn as the triangle.
+	fallback bool
+}
+
+// noteFallback notes an arrowhead about to be drawn as the triangle
+// because its arrow has no outline of its own.
+func (v *view) noteFallback(a *arrow) {
+	if a.fallback {
+		v.note("arrow " + a.index + " drawn as a triangle")
+	}
 }
 
 // arrowOf returns the arrowhead of a line end of weight w, nil for
 // none. Its width is LibreOffice's for the weight (libvisio:
 // 0.1/(w*w+1) + 2.54w inches for a weight of w inches, at least
 // 0.05 in) and its length equals its width, as both markers' boxes
-// are square.
-func (v *view) arrowOf(e *model.LineEnd, w float64) *arrow {
+// are square. Only triangle and stealth have outlines; any other
+// arrow gets the triangle's, with fallback set.
+func arrowOf(e *model.LineEnd, w float64) *arrow {
 	if e == nil || e.Arrow == "" || e.Arrow == "none" || e.Arrow == "0" {
 		return nil
 	}
@@ -148,9 +162,7 @@ func (v *view) arrowOf(e *model.LineEnd, w float64) *arrow {
 		a.shape = append(a.shape, geom.Pt{X: 20, Y: 20})
 		a.back = 0.75
 	default:
-		if e.Arrow != "triangle" {
-			v.note("arrow " + e.Arrow + " drawn as a triangle")
-		}
+		a.fallback = e.Arrow != "triangle"
 		a.shape = []geom.Pt{{X: 10, Y: 0}, {X: 0, Y: 20}, {X: 20, Y: 20}}
 		a.back = 0.9
 	}

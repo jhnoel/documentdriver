@@ -86,12 +86,17 @@ func TestLineEndsWriteReadIdentity(t *testing.T) {
 }
 
 // TestLineEndsRefusals checks the refusals: begin or end on a 2-D
-// shape, an index the table does not name (when it is not what read
-// shows), and a size outside 0 to 6.
+// shape (operation_failed); an arrow that is neither a name nor an
+// index "0" to "45" in canonical form, when it is not what read shows
+// (invalid_operation at the field); and a size outside 0 to 6.
 func TestLineEndsRefusals(t *testing.T) {
 	path := lineShadowDrawing(t)
 	expectRefusal(t, path, `{"ops":[{"op":"object.set","at":"page0/s1","line":{"end":"triangle"}}]}`, "line.end", "is not a connector")
-	expectRefusal(t, path, `{"ops":[{"op":"object.set","at":"page0/s2","line":{"end":"13"}}]}`, "line.end", `arrow "13" is not a name vsdx writes`)
+	for _, arrow := range []string{"46", "-1", "013", "13.0", "1e1", "+3", "diamond", ""} {
+		plan := `{"ops":[{"op":"object.set","at":"page0/s2","line":{"end":{"arrow":"` + arrow + `"}}}]}`
+		expectRefusalCode(t, path, plan, "invalid_operation", "line.end")
+	}
+	expectRefusalCode(t, path, `{"ops":[{"op":"object.set","at":"page0/s2","line":{"begin":"99"}}]}`, "invalid_operation", "line.begin")
 	if _, errs := ops.ParsePlan([]byte(`{"ops":[{"op":"object.set","at":"page0/s2","line":{"end":{"arrow":"triangle","size":7}}}]}`)); len(errs) != 1 || errs[0].Code != "invalid_operation" || errs[0].Path != "ops[0].line.end.size" {
 		t.Errorf("size 7: errs = %v, want invalid_operation at ops[0].line.end.size", errs)
 	}

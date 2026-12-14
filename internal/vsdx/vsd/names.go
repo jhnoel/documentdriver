@@ -176,7 +176,8 @@ var LayerCells = [...]string{
 
 // ArrowNames maps the stored arrow indexes the contract names
 // (docs/contract.md §3, Line ends) to their names; ArrowIndex is the
-// reverse. An index not in the table is shown as its stored string.
+// reverse. An index not in the table is shown as its stored string
+// (ArrowStored decides what a plan's arrow writes).
 var (
 	ArrowNames = map[string]string{"0": "none", "4": "triangle", "5": "stealth"}
 	ArrowIndex = map[string]string{"none": "0", "triangle": "4", "stealth": "5"}

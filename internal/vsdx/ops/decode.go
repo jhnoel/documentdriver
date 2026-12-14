@@ -295,8 +295,8 @@ func decodeLineEnd(v *cli.Value, path string, d *cli.Decoder) *LineEndSpec {
 			if len(d.Errs()) > n {
 				continue
 			}
-			if sz < 0 || sz > 6 || sz != float64(int(sz)) {
-				d.Add(cli.Errorf(cli.CodeInvalidOperation, cli.Join(path, "size"), "size %v: want a whole number from 0 to 6", sz), m.Value)
+			if sz < 0 || sz > vsd.ArrowSizeMax || sz != float64(int(sz)) {
+				d.Add(cli.Errorf(cli.CodeInvalidOperation, cli.Join(path, "size"), "size %v: want a whole number from 0 to %d", sz, vsd.ArrowSizeMax), m.Value)
 				continue
 			}
 			e.Size = &sz

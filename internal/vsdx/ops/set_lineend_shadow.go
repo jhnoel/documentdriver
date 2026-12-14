@@ -3,6 +3,7 @@ package ops
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -33,12 +34,13 @@ func styleIsOpenPath(st *styleShape) bool {
 
 // lineEndCells returns the cells that write line.begin and line.end
 // of s on st (docs/contract.md §3, Line ends): a name maps to its
-// stored index, an index string is accepted only when it equals the
-// shown arrow (and then writes nothing), a size left out keeps the
-// size, and a value equal to the effective one writes nothing. A
-// line end on a shape that is neither a connector nor an open path, an index the table
-// does not name, and a cell bound to a formula vsdx does not evaluate
-// are operation_failed at the field.
+// stored index, an index "0" to vsd.ArrowMax is stored as given, any
+// other string is accepted only when it equals the shown arrow (and
+// then writes nothing), a size left out keeps the size, and a value
+// equal to the effective one writes nothing. Any other arrow is
+// invalid_operation at the field. A line end on a shape that is
+// neither a connector nor an open path, and a cell bound to a formula
+// vsdx does not evaluate, are operation_failed at the field.
 func lineEndCells(st *styleShape, s *ObjectSetSpec) ([]edit.Cell, error) {
 	if s.Line == nil || (s.Line.Begin == nil && s.Line.End == nil) {
 		return nil, nil
@@ -65,12 +67,12 @@ func lineEndCells(st *styleShape, s *ObjectSetSpec) ([]edit.Cell, error) {
 		} else if !hasCur {
 			curKey = "0"
 		}
-		want, named := vsd.ArrowIndex[e.spec.Arrow]
-		if !named {
+		want, writable := vsd.ArrowStored(e.spec.Arrow)
+		if !writable {
 			if e.spec.Arrow != curKey || curKey == "" {
 				names := slices.Sorted(maps.Keys(vsd.ArrowIndex))
-				er := cli.Errorf(cli.CodeOperationFailed, e.field, "arrow %q is not a name vsdx writes", e.spec.Arrow)
-				er.Hint = "names: " + strings.Join(names, ", ")
+				er := cli.Errorf(cli.CodeInvalidOperation, e.field, "arrow %q is neither a name nor an index from 0 to %d", e.spec.Arrow, vsd.ArrowMax)
+				er.Hint = "names: " + strings.Join(names, ", ") + "; or an index \"0\" to \"" + strconv.Itoa(vsd.ArrowMax) + "\""
 				return nil, er
 			}
 			want = curKey
