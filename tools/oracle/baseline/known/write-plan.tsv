@@ -2,7 +2,8 @@
 # Every entry is a path or code the contract fixes (docs/contract.md section 2: the path names the value at fault;
 # docxdriver guessed it from its message text) or a listed class; outcomes agree except set_section_layout/rule/1.
 # plan id	mode	field	reason
-bookmark_add/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+bookmark_add/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+bookmark_add/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 bookmark_add/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 bookmark_add/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 bookmark_add/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
@@ -16,7 +17,8 @@ bookmark_add/schema/*/missing-required-field-at	*	path	contract §2: decoding na
 bookmark_add/schema/*/missing-required-field-name	*	path	contract §2: decoding names the field at fault, ops[i].name; docxdriver serde says "ops"
 bookmark_add/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 bookmark_delete/schema/*/missing-required-field-name	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
-bookmark_move/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].to; docxdriver serde says "ops"
+bookmark_move/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].to); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+bookmark_move/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].to); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 bookmark_move/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].to; docxdriver gives no path
 bookmark_move/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].to; docxdriver gives no path
 bookmark_move/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].to; docxdriver gives no path
@@ -36,7 +38,8 @@ comment_reply/schema/*/missing-required-field-text	*	path	contract §2: decoding
 comment_set_status/schema/*/missing-required-field-comment-id	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 comment_set_status/schema/*/missing-required-field-status	*	path	contract §2: decoding names the field at fault, ops[i].status; docxdriver serde says "ops"
 convert_revisions_to_formatting/rule/0	*	path	contract §2: the rule names the field it checks, ops[i].at; docxdriver names only the op
-delete_equation/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+delete_equation/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+delete_equation/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 delete_equation/schema/*/missing-required-field-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 delete_equation/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 edit_table/rule/0	*	path	contract §2: the rule names the field it checks, ops[i].at; docxdriver names only the op
@@ -101,7 +104,8 @@ format_paragraph/negative/write:mixed/unknown-style	*	code	an undeclared style i
 format_paragraph/negative/write:mixed/unknown-style	*	path	an undeclared style is not_found at ops[0].style, as paragraph.format refuses it; docxdriver: operation_failed at ops[0]
 format_paragraph/negative/write:sections/unknown-style	*	code	an undeclared style is not_found at ops[0].style, as paragraph.format refuses it; docxdriver: operation_failed at ops[0]
 format_paragraph/negative/write:sections/unknown-style	*	path	an undeclared style is not_found at ops[0].style, as paragraph.format refuses it; docxdriver: operation_failed at ops[0]
-format_paragraph/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+format_paragraph/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+format_paragraph/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 format_paragraph/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 format_paragraph/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 format_paragraph/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
@@ -158,7 +162,8 @@ format_table/rule/9	*	path	contract §2: the rule names the field it checks, ops
 format_table/schema/*/missing-required-field-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 format_table/schema/*/missing-required-field-format	*	path	contract §2: decoding names the field at fault, ops[i].format; docxdriver serde says "ops"
 format_table/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
-format_text/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+format_text/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+format_text/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 format_text/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 format_text/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 format_text/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
@@ -171,7 +176,8 @@ format_text/rule/5	*	path	contract §2: the path is the full path to the value a
 format_text/schema/*/missing-required-field-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 format_text/schema/*/missing-required-field-select	*	path	contract §2: decoding names the field at fault, ops[i].select; docxdriver serde says "ops"
 format_text/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
-insert_table/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+insert_table/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+insert_table/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 insert_table/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 insert_table/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 insert_table/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
@@ -189,11 +195,13 @@ insert_table/schema/*/missing-required-field-columns	*	path	contract §2: decodi
 insert_table/schema/*/missing-required-field-position	*	path	contract §2: decoding names the field at fault, ops[i].position; docxdriver serde says "ops"
 insert_table/schema/*/missing-required-field-rows	*	path	contract §2: decoding names the field at fault, ops[i].rows; docxdriver serde says "ops"
 insert_table/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
-replace_equation/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+replace_equation/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+replace_equation/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 replace_equation/schema/*/missing-required-field-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 replace_equation/schema/*/missing-required-field-latex	*	path	contract §2: decoding names the field at fault, ops[i].latex; docxdriver serde says "ops"
 replace_equation/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
-replace_paragraph/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+replace_paragraph/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+replace_paragraph/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 replace_paragraph/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 replace_paragraph/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 replace_paragraph/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
@@ -205,7 +213,8 @@ replace_paragraph/negative/write:lazy/undefined-alias	*	path	P4a lazy open: docx
 replace_paragraph/schema/*/missing-required-field-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 replace_paragraph/schema/*/missing-required-field-with	*	path	contract §2: decoding names the field at fault, ops[i].html; docxdriver serde says "ops"
 replace_paragraph/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
-replace_text/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+replace_text/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+replace_text/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 replace_text/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 replace_text/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 replace_text/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
@@ -225,7 +234,8 @@ replace_text/schema/*/unknown-field-in-ops-1	*	path	contract §2: the unknown fi
 replace_text/schema/*/unknown-op	*	path	contract §2: decoding names the field at fault, ops[i].op; docxdriver serde says "ops"
 replace_text/schema/*/unknown-top-level-field	*	path	contract §2: an unknown top-level field is named as it is, "extra"; docxdriver guesses ops[0].extra from its message (plan.md P4b: Rust guesses the field from the message text)
 replace_text/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
-revise_text/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+revise_text/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+revise_text/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 revise_text/rule/2	*	path	contract §2: the path is the full path to the value at fault, ops[i].occurrence; docxdriver gives ops[i].within (it guesses the field from the message, or drops the containing object)
 revise_text/rule/4	*	path	contract §2: the path is the full path to the value at fault, ops[i].edits[i]; docxdriver gives ops[i].edits (it guesses the field from the message, or drops the containing object)
 revise_text/schema/*/missing-required-field-edits	*	path	contract §2: decoding names the field at fault, ops[i].edits; docxdriver serde says "ops"
@@ -256,7 +266,8 @@ set_footer/schema/*/missing-required-field-with	*	path	contract §2: decoding na
 set_footer/schema/*/wrong-type-for-with	*	path	contract §2: decoding names the field at fault, ops[i].html; docxdriver serde says "ops"
 set_header/schema/*/missing-required-field-with	*	path	contract §2: decoding names the field at fault, ops[i].html; docxdriver serde says "ops"
 set_header/schema/*/wrong-type-for-with	*	path	contract §2: decoding names the field at fault, ops[i].html; docxdriver serde says "ops"
-set_list/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at[i]; docxdriver serde says "ops"
+set_list/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at[i]); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+set_list/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at[i]); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 set_list/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at[i]; docxdriver gives no path
 set_list/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at[i]; docxdriver gives no path
 set_list/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at[i]; docxdriver gives no path
@@ -275,7 +286,8 @@ set_list/schema/*/missing-required-field-at	*	path	contract §2: decoding names 
 set_list/schema/*/wrong-type-for-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 set_page_margins/rule/1	*	path	the rule is about the whole op (it needs a property), so the path is the op, ops[i]; docxdriver guesses ops[i].top from its message
 set_page_margins/schema/*/wrong-type-for-top	*	path	contract §2: decoding names the field at fault, ops[i].top; docxdriver serde says "ops"
-set_section_boundary/negative/*/no-such-paragraph	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
+set_section_boundary/negative/*/no-such-paragraph	*	path	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
+set_section_boundary/negative/*/no-such-paragraph	*	code	stored paraIds (ops.Differences stored-para-ids; baseline README item 14): DEADBEEF is a well-formed address no paragraph holds, so Go refuses it at apply (not_found at the field, ops[i].at); docxdriver refuses ids at or above 80000000 while decoding (invalid_plan at "ops")
 set_section_boundary/negative/write:badroot/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 set_section_boundary/negative/write:dirty/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
 set_section_boundary/negative/write:dupname/undefined-alias	*	path	contract §2: not_found names the address, ops[i].at; docxdriver gives no path
