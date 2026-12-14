@@ -3651,6 +3651,39 @@ then a verification pass that owns the design. What it settled:
   linear in the workbook, like sheet.rename; a worksheet that cannot
   be read counts as changed rather than blocking the move (§10).
 
+### sheet.rename: tables, extension lists, drawings and controls (2026-12-14, owner sign-off pending)
+
+- Rewritten as well as cell formulas, names, CF/DV and hyperlinks: each
+  table part's calculatedColumnFormula and totalsRowFormula
+  (`ops.RenameTable` over `sheet.FormulaTexts`' "table" kind, written
+  whole with `Workspace.SetPartText`), and the text of every `f`
+  element (xm:f) in each worksheet's extLst (`ops.RenameExtLst`: x14
+  conditional formats, data validations, sparklines; one
+  `Sheet.Element`/`SetElement` of extLst, so sheetData is never
+  parsed). Tables are computed before anything is written and keyed by
+  sheet index, so the renamed sheet's own tables are found after its
+  name changes.
+- Refused, as it cannot be rewritten by the op: a chartEx `cx:f`
+  naming the sheet (as for `c:f`), a drawing shape's `textlink`, a
+  drawing hyperlink relationship whose target is `#<location>` naming
+  the sheet (opc has no relationship-target edit), a form control's
+  formulas (ctrlProp fmlaLink, fmlaRange, fmlaGroup, fmlaTxbx; VML
+  `x:Fmla*`, walked as xmlscan tokens since Excel's VML is not
+  well-formed), a guard part that cannot be read or scanned, and a
+  relationships part that cannot be read (ctrlProps are found by
+  relationship: ctypes has no content type for them).
+- Not rewritten and not refused: docProps/app.xml TitlesOfParts (Excel
+  rewrites it on save) and revision logs (history).
+- Corpus (`TestRenameCorpus`, first sheet of every workbook, with a
+  test-side token oracle over every part's formula texts): 1,274
+  renamed with no reference to the old name left; files rewritten by
+  kind: defined names 160, cell formulas 23, extLst formulas 6,
+  hyperlink locations 4, table formulas 0 (none in the corpus). Before
+  this change the same pass left extLst formulas stale in 6 files and
+  drawing hyperlinks in 2; those 2 now refuse, as does one with a
+  corrupt drawing (which also has a corrupt worksheet). Not opened in
+  Excel.
+
 ### sheet.delete (2026-12-13, owner sign-off pending)
 
 - What goes: the `<sheet>` entry, its workbook relationship, the part,

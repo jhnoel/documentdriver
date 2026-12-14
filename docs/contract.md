@@ -1344,9 +1344,15 @@ are the precise rules.
   external link naming the sheet, a formula naming the sheet that does
   not lex, and a shift past the grid. `sheet.rename` adjusts cell
   formulas, defined names, conditional formatting and data validation
-  formulas and hyperlink locations, and refuses a chart or a pivot cache
-  that names the sheet, an external link naming it, and a formula naming
-  it that does not lex.
+  formulas, hyperlink locations, tables' calculated-column and
+  totals-row formulas, and the formulas of every sheet's extension list
+  (x14 conditional formatting, data validation and sparklines), and
+  refuses a chart, chartEx or pivot cache that names the sheet, an
+  external link naming it, a drawing shape's text link or a drawing
+  hyperlink to it, a form control (ctrlProp or legacy VML) whose
+  formulas name it, a relationships part that cannot be read, and a
+  formula naming it that does not lex; a table that cannot be read is
+  `unreadable_target` (contract change, owner sign-off pending).
 - **`changed` units** have final addresses (an earlier op's range is
   reported where later inserts, deletes and renames left it; one a
   delete removed whole is left out): a range is
