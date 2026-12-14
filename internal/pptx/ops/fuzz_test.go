@@ -27,6 +27,7 @@ func FuzzPlan(f *testing.F) {
 		`{"ops": [{"op": "slide.duplicate"}, {"op": "slide.add"}]}`,
 		`{"ops": [{"op": "slide.duplicate", "at": "slide1"}, {"op": "slide.duplicate", "at": "slide2", "to": "slide1", "position": "before"}, {"op": "object.set", "at": "slide2/s2", "name": "x"}]}`,
 		`{"ops": [{"op": "slide.add", "layout": "slideLayout1"}, {"op": "slide.add", "layout": "slideLayout1", "to": "slide1", "position": "after"}, {"op": "text.set", "at": "slide3/s2", "html": "x"}]}`,
+		`{"ops": [{"op": "slide.set_notes", "at": "slide1", "html": "<p>Notes <b>here</b></p>"}, {"op": "slide.set_notes", "at": "slide1", "html": ""}]}`,
 	} {
 		f.Add(s)
 	}

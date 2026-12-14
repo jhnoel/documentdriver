@@ -724,16 +724,21 @@ func pathUnits(p string, o Options) string {
 
 // SlideList renders the deck summary as JSON: the deck's base hash
 // (when given), the slides in presentation order, the slide layouts
-// (model.Deck.Layouts) and, as notes, the masters and layouts that could
-// not be read.
+// (model.Deck.Layouts) and, as notes, each slide whose notes slide's
+// text cannot be shown and the masters and layouts that could not be
+// read.
 func SlideList(list []model.SlideInfo, layouts []model.LayoutInfo, omitted []model.Omission, base string) ([]byte, error) {
 	root := &obj{}
 	if base != "" {
 		root.set("base", base)
 	}
 	out := []any{}
+	left := []any{}
 	for i, s := range list {
 		out = append(out, slideEntry(i+1, s))
+		if s.Notes.Part != "" && !s.Notes.Shown {
+			left = append(left, (&obj{}).set("at", s.Name).set("reason", "notes: "+s.Notes.Reason))
+		}
 	}
 	root.set("slides", out)
 	lays := []any{}
@@ -741,7 +746,7 @@ func SlideList(list []model.SlideInfo, layouts []model.LayoutInfo, omitted []mod
 		lays = append(lays, layoutEntry(l))
 	}
 	root.set("layouts", lays)
-	notes := []any{}
+	notes := left
 	for _, x := range omitted {
 		notes = append(notes, (&obj{}).set("at", x.Prop).set("reason", x.Reason))
 	}
@@ -777,9 +782,15 @@ func layoutEntry(l model.LayoutInfo) *obj {
 }
 
 // slideEntry is one slide of the slide list: its 1-based index in
-// presentation order, address, part, title and object count.
+// presentation order, address, part, title and object count, and its
+// speaker notes as HTML when it has a notes slide whose text can be
+// shown.
 func slideEntry(index int, s model.SlideInfo) *obj {
-	return (&obj{}).set("index", index).set("slide", s.Name).set("part", s.Part).set("title", s.Title).set("objects", s.Objects)
+	e := (&obj{}).set("index", index).set("slide", s.Name).set("part", s.Part).set("title", s.Title).set("objects", s.Objects)
+	if s.Notes.Shown {
+		e.set("notes", s.Notes.HTML)
+	}
+	return e
 }
 
 // SlideEntryJSON renders one slide as the slide list shows it, at its

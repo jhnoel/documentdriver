@@ -303,6 +303,14 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 			c.fail("position", "position is before or after, not %q", s.Pos.V)
 		}
 		return &SlideReorder{Slide: at, To: to, Position: s.Pos.V}
+	case *SlideSetNotesSpec:
+		at := c.slide("at", s.At)
+		if !s.HTML.Set {
+			c.check(fmt.Errorf("%w: html (the notes; \"\" for none)", ErrMissing))
+		} else if _, err := text.Parse(s.HTML.V); err != nil {
+			c.check(fmt.Errorf("html: %w", err))
+		}
+		return &SlideSetNotes{Slide: at, HTML: s.HTML.V}
 	case *SlideDuplicateSpec:
 		op := &SlideDuplicate{Slide: c.slide("at", s.At)}
 		op.To, op.Position = c.beside(s.To, s.Pos, "the copy", "right after "+s.At)

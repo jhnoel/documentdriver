@@ -218,6 +218,18 @@ func SlidesLayouts(t testing.TB) string {
 	return write(t, "slides-layouts.pptx", overlaid(t, Slides(t), "slides-layouts"), false, "")
 }
 
+// Notes is Slides with the hand-written overlay under testdata/decks/notes
+// for the speaker notes: a notes master with a slide image and a body
+// placeholder (p:ph type="body" idx="3", as PowerPoint's notes masters
+// number it), slide2's notes slide as PowerPoint lays one out (slide
+// image, body placeholder idx="1" holding "Speaker <b>notes</b>" and an
+// accent1 run, and a slide number placeholder), and on slide3 a notes
+// slide with no body placeholder. slide1 and slide4 have no notes slide.
+func Notes(t testing.TB) string {
+	t.Helper()
+	return write(t, "notes.pptx", overlaid(t, Slides(t), "notes"), false, "")
+}
+
 // overlaid returns the members of the deck at path with those of the
 // hand-written overlay testdata/decks/<name> replacing the members of
 // the same name or added.

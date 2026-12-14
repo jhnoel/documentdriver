@@ -42,6 +42,9 @@ type Tx struct {
 	// createdSlides are the addresses of the slides slide.duplicate
 	// made, in order.
 	createdSlides []string
+	// notedSlides are the addresses of the slides slide.set_notes
+	// wrote, in order.
+	notedSlides []string
 	// retired are the names of the parts this plan deleted, by PartKey:
 	// a new part never takes one, so a later operation that names a
 	// deleted slide stays not_found.

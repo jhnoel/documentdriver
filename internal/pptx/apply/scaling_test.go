@@ -86,6 +86,37 @@ func TestScaling(t *testing.T) {
 			return err
 		}, nil
 	})
+	laws.Scales(t, "pptx read slide list with notes", func(n int) (func() error, error) {
+		path := notedSlides(t, n)
+		return func() error {
+			p, err := opc.Open(path)
+			if err != nil {
+				return err
+			}
+			defer p.Close()
+			d, err := model.OpenDeck(p)
+			if err != nil {
+				return err
+			}
+			list, err := d.List()
+			if err != nil {
+				return err
+			}
+			lays, om := d.Layouts()
+			_, err = view.SlideList(list, lays, om, "")
+			return err
+		}, nil
+	})
+	laws.Scales(t, "pptx apply slide.set_notes", func(n int) (func() error, error) {
+		path := notedSlides(t, n)
+		// slide1 has no notes slide (one is made); the last slide has one.
+		plan := fmt.Appendf(nil, `{"ops": [{"op": "slide.set_notes", "at": "slide1", "html": "<p>New</p>"}, {"op": "slide.set_notes", "at": "slide%d", "html": "<p>Changed</p>"}]}`, n)
+		out := filepath.Join(t.TempDir(), "out.pptx")
+		return func() error {
+			_, err := Run(path, plan, Options{Out: out})
+			return err
+		}, nil
+	})
 	laws.Scales(t, "pptx apply slide.reorder", func(n int) (func() error, error) {
 		path, err := manySlides(t, n)
 		if err != nil {
@@ -142,4 +173,30 @@ func manySlides(t *testing.T, n int) (string, error) {
 	over["ppt/presentation.xml"] = []byte(strings.Replace(pres, "</p:sldIdLst>", ids.String()+"</p:sldIdLst>", 1))
 	over["ppt/_rels/presentation.xml.rels"] = []byte(strings.Replace(rels, "</Relationships>", rs.String()+"</Relationships>", 1))
 	return testdeck.MinimalWith(t, over), nil
+}
+
+// notedSlides builds the notes fixture (testdeck.Notes) with slides 5
+// to n added, each a copy of slide4 with a notes slide of its own (a
+// copy of slide2's), listed in the presentation, its relationships and
+// the content types.
+func notedSlides(t *testing.T, n int) string {
+	all := map[string][]byte{}
+	for name, b := range deckParts(t, testdeck.Notes(t)) {
+		all[strings.TrimPrefix(name, "/")] = []byte(b)
+	}
+	slide, notes := string(all["ppt/slides/slide4.xml"]), string(all["ppt/notesSlides/notesSlide1.xml"])
+	var ov, ids, rs strings.Builder
+	for i := 5; i <= n; i++ {
+		fmt.Fprintf(&ov, `<Override PartName="/ppt/slides/slide%d.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/><Override PartName="/ppt/notesSlides/notesSlide%d.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/>`, i, i+10)
+		fmt.Fprintf(&ids, `<p:sldId id="%d" r:id="rIdS%d"/>`, 255+i, i)
+		fmt.Fprintf(&rs, `<Relationship Id="rIdS%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide%d.xml"/>`, i, i)
+		all[fmt.Sprintf("ppt/slides/slide%d.xml", i)] = []byte(slide)
+		all[fmt.Sprintf("ppt/slides/_rels/slide%d.xml.rels", i)] = fmt.Appendf(nil, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide%d.xml"/></Relationships>`, i+10)
+		all[fmt.Sprintf("ppt/notesSlides/notesSlide%d.xml", i+10)] = []byte(notes)
+		all[fmt.Sprintf("ppt/notesSlides/_rels/notesSlide%d.xml.rels", i+10)] = fmt.Appendf(nil, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="../notesMasters/notesMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="../slides/slide%d.xml"/></Relationships>`, i)
+	}
+	all["[Content_Types].xml"] = []byte(strings.Replace(string(all["[Content_Types].xml"]), "</Types>", ov.String()+"</Types>", 1))
+	all["ppt/presentation.xml"] = []byte(strings.Replace(string(all["ppt/presentation.xml"]), "</p:sldIdLst>", ids.String()+"</p:sldIdLst>", 1))
+	all["ppt/_rels/presentation.xml.rels"] = []byte(strings.Replace(string(all["ppt/_rels/presentation.xml.rels"]), "</Relationships>", rs.String()+"</Relationships>", 1))
+	return testdeck.MinimalWith(t, all)
 }

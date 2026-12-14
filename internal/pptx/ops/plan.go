@@ -83,6 +83,8 @@ var Ops = []OpDef{
 		Summary: "Move the slide `at` immediately before or after the slide to. With sections it joins to's section, beside it; a section left empty stays. Slide addresses are part names, so no address changes; only the index read lists does. A move that leaves the order as it is writes nothing. Refused (operation_failed): to equal to at (at to); a slide the sections do not list exactly once, or the slide list names more than once."},
 	{Name: "slide.duplicate", New: func() PlanOp { return &SlideDuplicateSpec{} },
 		Summary: "Copy the slide `at` to a new slide, slideN with the next free N, placed right after it in its section, or immediately before or after the slide to (with position) in to's section. The copy shares the layout and media and gets its own copy of every other part only the slide holds: its notes slide (pointing at the copy), comments (renumbered, the comment authors' lastIdx raised), tags, charts with their embedded workbooks, embedded objects and diagrams. Object ids stay; each a16:creationId and the slide's p14:creationId are new. Links and actions on the copy that jump to a slide, the slide itself included, still jump there; custom shows do not list the copy. changed lists the copy as read lists it; a later operation reaches it as slideN. Refused (operation_failed at at): a slide with modern comments; comments whose author the comment authors do not list, or no comment authors; no slide id left below 2147483648; a deck with a relationships part that cannot be read; at to: a to the sections do not list exactly once. unreadable_target when the slide or its relationships cannot be read."},
+	{Name: "slide.set_notes", New: func() PlanOp { return &SlideSetNotesSpec{} },
+		Summary: "Make the speaker notes of the slide `at` show html, in text.set's grammar (\"\" is one empty paragraph): the text of its notes slide's body placeholder, which read lists as the slide's notes. Writing read's value back writes nothing. A slide without a notes slide gets one (slide image and notes placeholders, as PowerPoint makes them) from the deck's notes master; \"\" on such a slide writes nothing. changed lists the slide as read lists it. Refused (operation_failed at at): a deck without a notes master (none is invented), a notes master without a body placeholder or that cannot be read, a strict deck needing a new notes slide, a notes slide with no body placeholder or several, a slide with several notes slides or a missing one. unreadable_target when the slide's relationships or its notes slide cannot be read."},
 	{Name: "xml.set", New: func() PlanOp { return &XMLSetSpec{} }, Pending: true},
 }
 
@@ -549,6 +551,13 @@ type SlideDuplicateSpec struct {
 	Pos Opt[string] `json:"position" enum:"before,after" doc:"before or after to; only with to."`
 }
 
+// SlideSetNotesSpec is slide.set_notes: the speaker notes of the slide
+// at become html, in text.set's grammar.
+type SlideSetNotesSpec struct {
+	At   string      `json:"at" doc:"A slide, such as slide3."`
+	HTML Opt[string] `json:"html" plan:"needed" doc:"The notes in text.set's grammar; \"\" is one empty paragraph."`
+}
+
 // XMLSetSpec is xml.set.
 type XMLSetSpec struct {
 	Target string `json:"at"`
@@ -599,6 +608,9 @@ func (*SlideReorderSpec) opName() string { return "slide.reorder" }
 
 // opName returns "slide.duplicate" for a SlideDuplicateSpec operation.
 func (*SlideDuplicateSpec) opName() string { return "slide.duplicate" }
+
+// opName returns "slide.set_notes" for a SlideSetNotesSpec operation.
+func (*SlideSetNotesSpec) opName() string { return "slide.set_notes" }
 
 // opName returns "xml.set" for an XMLSetSpec operation.
 func (*XMLSetSpec) opName() string { return "xml.set" }

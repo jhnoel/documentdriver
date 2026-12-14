@@ -192,6 +192,9 @@ type SlideInfo struct {
 	Name    string
 	Title   string
 	Objects int
+	// Notes are the slide's speaker notes (Notes.Part "" when it has
+	// none).
+	Notes Notes
 }
 
 // List reads every slide and summarises it.
@@ -214,6 +217,9 @@ func (d *Deck) Info(part string) (SlideInfo, error) {
 		return SlideInfo{}, fmt.Errorf("%s: %w", part, err)
 	}
 	info := SlideInfo{Part: part, Name: sl.Name, Objects: len(sl.Objects)}
+	if info.Notes, err = d.Notes(part); err != nil {
+		return SlideInfo{}, fmt.Errorf("%s: %w", part, err)
+	}
 	for _, o := range sl.Objects {
 		if o.Ph != nil && (o.Ph.Type == "title" || o.Ph.Type == "ctrTitle") && o.node != nil {
 			info.Title = plainText(o.node)

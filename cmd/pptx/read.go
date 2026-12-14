@@ -25,9 +25,13 @@ var readCommand = &cli.Command{
 		{Name: "units", Value: "pt|emu", Enum: []string{"pt", "emu"}, Help: "units of lengths (default pt)"},
 	},
 	Help: `Without --slide, lists the slides in presentation order with part names,
-titles and object counts, and the slide layouts slide.add makes slides from. With --slide, prints the slide's objects in paint
-order (first is bottom). Every result starts with base, the deck's hash,
-and has notes: what the tool left out or could not read. Read never writes.`,
+titles and object counts, each slide's speaker notes (the text of its notes
+slide's body placeholder) as notes, HTML in text.set's grammar, when it has a
+notes slide (slide.set_notes takes that value), and the slide layouts
+slide.add makes slides from. With --slide, prints the slide's objects in
+paint order (first is bottom). Every result starts with base, the deck's
+hash, and has notes: what the tool left out or could not read (a list,
+beside the slides). Read never writes.`,
 }
 
 // openDeck reads the deck file and opens it; base is the hash of its

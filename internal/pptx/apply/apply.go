@@ -266,7 +266,7 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 			res.Deleted = append(res.Deleted, s)
 		}
 	}
-	moved, err := slideChanges(in, out, tx.MovedSlides(), created, opt)
+	moved, err := slideChanges(in, out, tx.MovedSlides(), tx.NotedSlides(), created, opt)
 	if err != nil {
 		return nil, err
 	}
@@ -279,12 +279,13 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 func slideName(arg string) string { return model.ShortName(arg) }
 
 // slideChanges returns the changed entries of the slides slide.reorder
-// moved whose index differs between the input and the output, and of
-// the slides slide.duplicate created, in the output's order: each as
-// `pptx read` lists it ({index, slide, part, title, objects}), or its
-// address with ChangedIDs.
-func slideChanges(in, out string, names, created []string, opt Options) ([]json.RawMessage, error) {
-	if len(names) == 0 && len(created) == 0 {
+// moved whose index differs between the input and the output, of the
+// slides slide.set_notes wrote whose notes read differently, and of the
+// slides slide.duplicate created, in the output's order, each once: as
+// `pptx read` lists it ({index, slide, part, title, objects, notes}), or
+// its address with ChangedIDs.
+func slideChanges(in, out string, names, noted, created []string, opt Options) ([]json.RawMessage, error) {
+	if len(names) == 0 && len(noted) == 0 && len(created) == 0 {
 		return nil, nil
 	}
 	index := func(path string) (map[string]int, *model.Deck, func(), error) {
@@ -303,7 +304,7 @@ func slideChanges(in, out string, names, created []string, opt Options) ([]json.
 		}
 		return m, d, func() { p.Close() }, nil
 	}
-	before, _, closeIn, err := index(in)
+	before, din, closeIn, err := index(in)
 	if err != nil {
 		return nil, err
 	}
@@ -313,17 +314,32 @@ func slideChanges(in, out string, names, created []string, opt Options) ([]json.
 		return nil, err
 	}
 	defer closeOut()
-	want, isNew := map[string]bool{}, map[string]bool{}
+	want, isNew, notesSet := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, n := range names {
 		want[ascii.Lower(n)] = true
 	}
 	for _, n := range created {
 		isNew[ascii.Lower(n)] = true
 	}
+	for _, n := range noted {
+		notesSet[ascii.Lower(n)] = true
+	}
 	var res []json.RawMessage
 	for i, part := range d.Slides {
 		k := ascii.Lower(model.ShortName(part))
-		if !isNew[k] && (!want[k] || before[k] == after[k]) {
+		changed := isNew[k] || want[k] && before[k] != after[k]
+		if !changed && notesSet[k] && before[k] > 0 {
+			pre, err := din.Notes(din.Slides[before[k]-1])
+			if err != nil {
+				return nil, err
+			}
+			post, err := d.Notes(part)
+			if err != nil {
+				return nil, err
+			}
+			changed = pre != post
+		}
+		if !changed {
 			continue
 		}
 		var j []byte
