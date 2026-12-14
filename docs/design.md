@@ -371,6 +371,54 @@ These are edited through the same tree. New relationship ids take the next
 free `rIdN`. Media parts are shared, never copied, when a picture is
 duplicated.
 
+### Core properties (all formats)
+
+`internal/ooxml/coreprops` reads and writes the OPC core properties
+part (`docProps/core.xml`) for every format; it imports no format. The
+docx, xlsx and vsdx `read` summaries show it as `properties`, and each
+has a `document.set_properties` op in its own `run_document_set_properties.go`
+(pptx has neither yet). Decisions:
+
+- **Locating the part.** The package relationship of the OPC type
+  (`ctypes.RelMetadataCoreProperties`) wins; the other spellings the
+  corpora use (`officeDocument/2006/relationships/metadata/core-properties`,
+  its lower-case `officedocument` form, the misspelt `meatadata`) are
+  used only when there is none of the exact type. Two candidates of the
+  chosen kind are unreadable: the tool does not pick one. LibreOffice
+  writes a second, lower-case relationship to `docProps/core1.xml`
+  beside the OPC one in some docx files (`ooxmlexport/zoom.docx`); the
+  preference reads those.
+- **Order.** `CT_CoreProperties` is an `xs:all` (`opc-coreProperties.xsd`
+  in the pinned schemas), so no child order exists to follow and the
+  schema tables (`internal/ooxml/schema`) need no core-properties
+  vocabulary: a new property is appended at the end of the root
+  through the edit core (`Workspace.Insert` with `Into(root)`); an
+  existing one changes only its text (`Handle.SetText`).
+- **The part Office writes.** A new part is
+  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`, CR LF, and
+  `cp:coreProperties` with the five declarations `cp`, `dc`, `dcterms`,
+  `dcmitype`, `xsi` in that order: the form of every Office-written part
+  surveyed (999 pptx in `PPTX_CORPUS`, such as
+  `repos/shapecrawler/ShapeCrawler.Tests/Assets/018.pptx`; 914 xlsx, such
+  as `smtClean.xlsx`; 1229 docx, such as `tdf124398.docx`; 48 vsdx, such
+  as `vsdx-js/tests/DiagramWithStyles.vsdx`). The part, its Override
+  (`ctypes.CTPackageCoreProperties`) and the package relationship are
+  added through the format's own part writer (the `coreprops.AddPart`
+  callback), since only the formats' edit layers may add parts.
+- **Values.** Only title, subject, creator, keywords, description,
+  category and content_status are written; `created`, `modified`,
+  `last_modified_by` and `revision` are read only and never updated on
+  save (a tool that set `modified` would decide a fact; owner
+  question). `""` writes an empty element (Office's form for an unset
+  property); there is no removal. An unchanged value declares nothing,
+  so identity writes no part.
+- **Defects.** A part that is not well formed, has another root, or a
+  property stored twice or holding elements is left out of read with a
+  note; a write refuses with `unreadable_target` (at the field for a
+  broken property, so a write of another property still applies). An
+  existing `/docProps/core.xml` with no relationship is never adopted
+  or overwritten: `operation_failed`.
+
 ### Transactions
 
 - A plan runs against an in-memory working copy.

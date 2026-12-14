@@ -255,6 +255,8 @@ Verbs, same meaning everywhere:
 `object.duplicate`, `object.reorder`, `text.set`, `text.replace`,
 `group.create`, `group.ungroup`, `group.fit`, `slide.add`,
 `slide.delete`, `slide.reorder`, `slide.duplicate`, `slide.set_notes`.
+(**pptx** does not have `document.set_properties` yet; see Core
+properties below.)
 
 | Op | Fields |
 | --- | --- |
@@ -449,7 +451,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `table` | `table.insert`, `table.delete`, `table.format` |
 | `row`, `column`, `cell` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `cell.merge`, `cell.split`, `cell.format` |
 | `section` | `section.set_margins`, `section.set_layout`, `section.set_boundary`, `section.set_first_page` |
-| `document` | `document.set_even_odd_headers` |
+| `document` | `document.set_even_odd_headers`, `document.set_properties` (Core properties, below) |
 | `header`, `footer` | `header.set`, `header.delete`, `footer.set`, `footer.delete` |
 | `comment` | `comment.add`, `comment.reply`, `comment.set_status`, `comment.delete` |
 | `bookmark` | `bookmark.add`, `bookmark.rename`, `bookmark.move`, `bookmark.delete` |
@@ -466,6 +468,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
 | `name` | `name.add`, `name.set`, `name.delete` |
 | `comment` | `comment.add`, `comment.set`, `comment.delete` |
+| `document` | `document.set_properties` (Core properties, below) |
 
 | Op | Fields |
 | --- | --- |
@@ -746,6 +749,7 @@ touched.
 | `prop` | `prop.add`, `prop.set`, `prop.delete` |
 | `page` | `page.add`, `page.rename`, `page.delete`, `page.reorder`, `page.set` |
 | `group` | `group.create`, `group.ungroup` (pptx's names and fields) |
+| `document` | `document.set_properties` (Core properties, below) |
 
 Layers are written by `page.set` `layers` (the page's list) and by
 `object.set` and `object.add` `layers` (an object's membership); below,
@@ -1443,6 +1447,45 @@ Layers.
   the `layers` refusals above (Layers).
   The `refuses:` list of `help <op>` is the closed list for that op.
 
+### Core properties (docx, xlsx, vsdx)
+
+`document.set_properties {title?, subject?, creator?, keywords?,
+description?, category?, content_status?}` sets the package's core
+properties (OPC `docProps/core.xml`: `dc:title`, `dc:subject`,
+`dc:creator`, `cp:keywords`, `dc:description`, `cp:category`,
+`cp:contentStatus`), the values `read` shows under `properties` (§8).
+It takes no `at`: a package has one set of core properties. Contract
+change, owner sign-off pending.
+
+- At least one field; a value is a string (`null` is `invalid_plan`,
+  as everywhere: leave the field out). `""` writes an empty element,
+  as Office writes an unset property; there is no way to remove an
+  element. A value with a character XML cannot store (a control
+  character other than tab, line feed and carriage return) is
+  `invalid_operation` at the field.
+- A value equal to what `read` shows writes nothing: sending `read`'s
+  values back changes no part, and a plan of only such values saves
+  nothing (§5).
+- A property the part lacks is added at the end of
+  `cp:coreProperties` (the schema's children are an `xs:all`, in any
+  order); one it has keeps its place and its attributes.
+- A package with no core properties gets the part `/docProps/core.xml`
+  (with the five namespace declarations Office writes), its content
+  type Override and a package relationship; `parts` lists all three.
+- `created`, `modified`, `last_modified_by` and `revision` are shown by
+  `read` but are not fields: the tool never writes them, not even on
+  save (it does not decide facts, §9).
+- **docx**: applied directly in both change modes (Word records no
+  revision for core properties); no docxdriver counterpart (below).
+- Refusals: `unreadable_target` (path the op) when the part cannot be
+  read (not well formed, a root other than `cp:coreProperties`, two
+  package relationships to core properties, a relationship to a part
+  the package does not hold, or content types that cannot be read
+  when the part must be added); `unreadable_target` at the field when
+  that property appears twice or holds elements; `operation_failed`
+  when the part must be added but `/docProps/core.xml` already exists
+  without a relationship.
+
 `text.insert` is new (an insertion point, §6); it needs its own laws and
 a Word check before it ships. Its text is `with` (plain) or `html` (text,
 `<br>`, `<footnote>` and `<endnote>` only, §7): exactly one of the two. The other docx ops are docxdriver 0.5.2's
@@ -1455,6 +1498,7 @@ that are fixed or moved.
 | `text.replace` | `replace_text` | `all` has no docxdriver form: one op per match |
 | `text.revise` | `revise_text` | |
 | `text.insert` | – | none (new) |
+| `document.set_properties` | – | none (new; Core properties) |
 | `text.format` | `format_text` | |
 | `paragraph.insert` | `insert_paragraph` | `html` ← `with` |
 | `paragraph.replace` | `replace_paragraph` | `html` ← `with` |
@@ -2185,13 +2229,26 @@ form in `read` output and in plans (`help values`).
   gives a slide made from the layout, in order, each as `read` shows an
   object's `ph`. A master or layout that cannot be read is left out,
   with a note at its part (contract change, owner sign-off pending).
+- **docx**, **xlsx** and **vsdx** `read <file>` (the summary; for docx
+  `--kind document`) has `properties`: the core properties
+  (`docProps/core.xml`) the package stores, each key only when its
+  element is present (an empty element is `""`), keys in sorted order,
+  of `title`, `subject`, `creator`, `keywords`, `description`,
+  `last_modified_by`, `revision`, `created`, `modified`, `category`,
+  `content_status`; values are the element's text as stored (dates
+  are not reformatted). `{}` when the package has none. A part that
+  cannot be read, a property stored twice or holding elements, or
+  more than one relationship to core properties is left out with a
+  note at the part (`docProps/core.xml`) or at `_rels/.rels`.
+  Contract change, owner sign-off pending; **pptx** does not show
+  `properties` yet.
 - **docx** `read <file>` gives the document (`markup` and the tables,
   sections, styles, equations, comments it refers to); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
   gives `{"base","matches":[…]}`.
 - **xlsx** `read <file>` gives the workbook summary:
-  `{"base","sheets":[{"id","name","state","dimension","tables","opaque"}],"names","tables","notes"}`.
+  `{"base","sheets":[{"id","name","state","dimension","tables","opaque"}],"names","tables","properties","notes"}`.
   `dimension` is the range the file stores; the used range is shown
   only when a sheet is read. `--sheet` or `--range` gives cells,
   keyed by address:
@@ -2313,7 +2370,7 @@ form in `read` output and in plans (`help values`).
   cells whose text (`--view values`, default) or formula
   (`--view formulas`) contains the query.
 - **vsdx** `read <file>` lists pages and masters:
-  `{"base","pages":[{"id","name","size","orientation","print_orientation","background","background_page","objects"}],"masters":[{"id","name","name_u","objects"}],"notes"}`.
+  `{"base","pages":[{"id","name","size","orientation","print_orientation","background","background_page","objects"}],"masters":[{"id","name","name_u","objects"}],"properties","notes"}`.
   `--page page0` (or `--master master2`, read only) gives the page's
   objects in paint order, groups before their children, with
   **effective** values (after master and style inheritance), lengths
