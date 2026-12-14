@@ -4168,3 +4168,62 @@ v1.
   (`knownBodyDifferences`), 42 refused at a path into the HTML (the
   largest groups: localized note styles 9, other localized styles 7,
   endnotes 8, several-paragraph notes 6).
+
+## Endnotes: `<endnote>` beside `<footnote>` (2026-12-14)
+
+- One writer for both kinds: `build.Notes` (`internal/docx/build/notes.go`)
+  with `build.NoteKind` (`FootnoteKind`, `EndnoteKind`), which names
+  everything that differs: the element (`w:footnote`/`w:endnote`, its
+  `Ref` mark and `Reference`), the part (`/word/footnotes.xml`,
+  `/word/endnotes.xml`), its relationship and content type from ctypes
+  (`RelEndnotes`, `CTWordprocessingmlEndnotes`, already extracted from
+  Office files), the settings' `w:footnotePr`/`w:endnotePr`, and the
+  styles' names and English ids ("endnote text"/`EndnoteText`, "endnote
+  reference"/`EndnoteReference`, found by name first, so localized ids
+  work). `build.Options.Note(kind, body)` replaces `Footnote(body)`;
+  `ReadNote` takes the reference's kind. Each kind's part is set up on
+  its first note; both share one paragraph id allocator
+  (`Workspace.PackageParaIDs` scans the package once), so a document
+  with both kinds gets unique paragraph ids. `Workspace.NotesPart(rel)`
+  replaces `FootnotesPart`.
+- Word's shape, from the corpus's Word-written documents with an
+  endnotes part (454): 422 parts open with the separator (id -1) and
+  continuation separator (id 0) exactly as the footnotes part does, and
+  391 settings parts have exactly `<w:endnotePr><w:endnote w:id="-1"/>
+  <w:endnote w:id="0"/></w:endnotePr>`; the new part's separator
+  paragraphs use the same spacing as the footnotes' (240 of the
+  separator paragraphs). The template's two endnote styles have the
+  footnote styles' properties (the commonest Word-written EndnoteText
+  and EndnoteReference); create adds them with the first endnote.
+- Refusals are the footnote ones for either kind, at the note's element
+  (`<field><endnote>`): a header, footer, note, comment or text box
+  paragraph, header.set/footer.set and table.insert cells; a note inside
+  a note of either kind is refused at the inner note's element (a
+  footnote in an endnote at `<field><footnote>`, an endnote in a
+  footnote at `<field><endnote>`). `html<endnote>` is no longer a
+  refusal of endnotes themselves.
+- create round-trips read's `<aside data-notes="endnote">` like the
+  footnotes one (notes keyed by kind and id; `EndnoteText` is an allowed
+  note paragraph style). Corpus (`TestCreateReadNotesCorpus`): of the 8
+  files refused at `html<endnote>` before, 1 round-trips with a listed
+  note difference (`knownNoteDifferences`: the source's EndnoteText has
+  a colour the template's has not, and read shows note formatting
+  against the style definition; the same markup as footnotes reads back
+  the same way, so it is pre-existing), 7 refuse for other listed
+  reasons (a note or body class naming no style of a new document 3,
+  several-paragraph notes 2, comment markers 1, a placeholder in a note
+  1). Totals: 48 with notes, 5 equal, 1 known body difference, 1 known
+  note difference, 41 refused.
+- Laws (`internal/docx/apply/notes_test.go`, every footnote law now runs
+  for both kinds): new part (content type, relationship, separators,
+  settings), existing part (next id, localized styles, other parts
+  byte-identical, `laws.Kept`), refusals write nothing, atomicity,
+  sequencing (two of a kind and one of each), the change-mode law per
+  operation and kind on the fixtures and law inputs, and
+  `TestNoteSettings` (settings gain each kind's properties once, after
+  the other's). `TestNoteCorpus` (DOCX_CORPUS) inserts each kind with
+  text.insert in track mode into every corpus document: 1505 of 1505
+  with a body paragraph commit through the gate and read back (483 into
+  an existing endnotes part, 488 footnotes). LibreOffice (headless PDF)
+  shows a created document's endnotes after the last body paragraph and
+  its footnote at the page foot; Word was not run.

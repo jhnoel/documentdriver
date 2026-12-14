@@ -1131,7 +1131,7 @@ no op writes them.
 
 `text.insert` is new (an insertion point, §6); it needs its own laws and
 a Word check before it ships. Its text is `with` (plain) or `html` (text,
-`<br>` and `<footnote>` only, §7): exactly one of the two. The other docx ops are docxdriver 0.5.2's
+`<br>`, `<footnote>` and `<endnote>` only, §7): exactly one of the two. The other docx ops are docxdriver 0.5.2's
 34, renamed. The table is the mapping `tools/oracle` and the op table
 key on: each contract op, the docxdriver op it runs as, and the fields
 that are fixed or moved.
@@ -1217,7 +1217,7 @@ from the same table.
 | `occurrence` | 1-based: which match of `select` |
 | `all` | `true`: every match (of `select`; every revision in revision ops). Not with `occurrence` |
 | `with` | replacement text, plain (no markup) |
-| `html` | content as HTML in the view's dialect (§7); `text.insert`'s is text, `<br>` and `<footnote>` only |
+| `html` | content as HTML in the view's dialect (§7); `text.insert`'s is text, `<br>`, `<footnote>` and `<endnote>` only |
 | `text` | plain text of a new thing (a comment) |
 | `to` | destination address, for `move` and `reorder` |
 | `value` | xlsx: one cell value, in the form of §7a |
@@ -1299,33 +1299,35 @@ and echo the plan.
 written and its hash, to use as the `base` of a plan on the new
 document. With `--dry-run` it checks the HTML and writes nothing. Its
 HTML is the dialect of §7, and what it cannot build is refused with
-`invalid_operation` and a path into the HTML (`html<endnote>`,
+`invalid_operation` and a path into the HTML (`html<footnote>`,
 `html@class`). It builds paragraphs, headings, inline content (formatted
-runs, links, breaks, tabs), footnotes (`<footnote>`, §7) in body
-paragraphs and table cells, equations, page fields, lists (each `<ol>` or
+runs, links, breaks, tabs), footnotes and endnotes (`<footnote>`,
+`<endnote>`, §7) in body paragraphs and table cells, equations, page fields, lists (each `<ol>` or
 `<ul>` a numbering definition of its own), tables (spans, nested tables,
 and the style `read` writes on a table, row or cell; any other style is
 refused at `html@style`), images (`<img>` whose `src` is a `data:` URL of
 a PNG, JPEG or GIF), and sections with their headers and footers
-(default, first page, even pages). Endnotes (`html<endnote>`), a
-footnote in a header or footer or inside a footnote (`html<footnote>`)
-and comment markers are refused; so is an image whose `src` is `read`'s
+(default, first page, even pages). A footnote or endnote in a header or
+footer, or inside a note of either kind (`html<footnote>`,
+`html<endnote>`, the refused note's element), and comment markers are
+refused; so is an image whose `src` is `read`'s
 asset address (put the asset's `data_url` from `read --kind assets` in
 `src`) and a placeholder `read` wrote for content HTML cannot express.
-`read`'s markup of a document with footnotes is accepted back: each
-reference (`<sup data-note="footnote" data-note-id>`) becomes a new
-footnote whose content is its note in `<aside data-notes="footnote">`,
-the note's one paragraph as `read` shows it (its style, which must be
-one of the new document's or `FootnoteText`, its paragraph CSS, and the
-content after its note mark, with no space added). Notes take the next
-free id, so they are numbered in reference order; the markup then reads
+`read`'s markup of a document with notes is accepted back: each
+reference (`<sup data-note="footnote" data-note-id>`, or
+`data-note="endnote"`) becomes a new note of its kind whose content is
+its note in `<aside data-notes="footnote">` (`"endnote"`), the note's
+one paragraph as `read` shows it (its style, which must be one of the
+new document's, `FootnoteText` or `EndnoteText`, its paragraph CSS, and
+the content after its note mark, with no space added). Notes take the
+next free id of their kind, so each kind is numbered in reference order; the markup then reads
 the same, but for addresses, note ids and the section's page. Refused
 with `invalid_operation`: a reference naming no note, or a second
 reference to one note (`html<sup>`); a note no reference names, a
 second note with an id, a note of several paragraphs or a table, or one
 whose paragraph does not open with its note mark (`html<aside>`); a
-reference in a header or footer (`html<sup>`); endnotes
-(`html<endnote>`); and content of a note create cannot build, at its
+reference in a header or footer (`html<sup>`); and content of a note
+create cannot build, at its
 element's path, its message naming the note. `<aside>` is accepted only
 by `create`.
 
@@ -1730,33 +1732,36 @@ Attribute conventions, both tools:
   list or outline level), `data-color`, `data-highlight`, `data-kind`.
 - Equations are `<equation display="inline|block">LaTeX</equation>`.
 
-docx footnotes: `<footnote>…</footnote>` is inline content that writes a
-**new** footnote: its reference where the element stands (a run in the
-document's footnote reference character style, found by its name, or
-superscript when the document has none) and its content, inline
-content, as the note's one paragraph (Word's note mark, a space, then
-the content, in the footnote text style when the document has it). The
-note takes the next free id and the footnotes part, its relationship,
-content type and Word's separator notes (ids -1 and 0, named in the
-settings' `footnotePr`) are added when the document has none. Tracked,
-the reference run and the note's content are the author's insertion.
+docx footnotes and endnotes: `<footnote>…</footnote>` is inline content
+that writes a **new** footnote: its reference where the element stands
+(a run in the document's footnote reference character style, found by
+its name, or superscript when the document has none) and its content,
+inline content, as the note's one paragraph (Word's note mark, a space,
+then the content, in the footnote text style when the document has
+it). The note takes the next free id and the footnotes part, its
+relationship, content type and Word's separator notes (ids -1 and 0,
+named in the settings' `footnotePr`) are added when the document has
+none. `<endnote>…</endnote>` is the same for a new endnote: the
+endnote reference and endnote text styles, `word/endnotes.xml` and the
+settings' `endnotePr`. Tracked, the reference run and the note's content
+are the author's insertion.
 
 - Allowed in `create` (body paragraphs and table cells),
   `paragraph.insert`, `paragraph.replace` and `text.insert`'s `html`, in
   a paragraph of the document's body (a table cell included). Refused
-  with `invalid_operation` at `<field><footnote>` (`ops[0].html<footnote>`):
+  with `invalid_operation` at `<field><footnote>` (`ops[0].html<footnote>`;
+  `<field><endnote>` for an endnote):
   in a paragraph of a header, footer, note, comment or text box; in
   `header.set`, `footer.set` and `table.insert` cells; inside a
-  `<footnote>`. An image in a note's content is refused at `html<img>`
+  `<footnote>` or an `<endnote>` (at the inner note's element). An image in a note's content is refused at `html<img>`
   (create) or the field (operations), a placeholder at the field.
 - `read` shows a note as it shows existing ones: the reference as the
   placeholder `<sup data-note="footnote" data-note-id data-ref>` and the
-  content in `<aside data-notes="footnote">`, its paragraph with its `id`
+  content in `<aside data-notes="footnote">` (`"endnote"` for endnotes), its paragraph with its `id`
   (address it with the text ops). Sent back, the `<sup>` keeps its note;
-  a `<footnote>` always makes a new one. To `create`, the `<sup>` and its
+  a `<footnote>` or `<endnote>` always makes a new one. To `create`, the `<sup>` and its
   note in the `<aside>` make a new note with that content (§4).
-- Endnotes are out of scope: `<endnote>` is refused (`<field><endnote>`).
-  So are notes with several paragraphs.
+- Notes with several paragraphs are out of scope.
 
 docx, where HTML is a whole paragraph (`paragraph.insert`, and
 `paragraph.replace`, each `html` value or list item):
