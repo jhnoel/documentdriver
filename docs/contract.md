@@ -251,11 +251,12 @@ Verbs, same meaning everywhere:
 
 **pptx**: `object.add`, `object.set`, `object.move`, `object.delete`,
 `object.duplicate`, `object.reorder`, `text.set`, `text.replace`,
-`group.create`, `group.ungroup`, `group.fit`, `slide.delete`,
-`slide.reorder`, `slide.duplicate`.
+`group.create`, `group.ungroup`, `group.fit`, `slide.add`,
+`slide.delete`, `slide.reorder`, `slide.duplicate`.
 
 | Op | Fields |
 | --- | --- |
+| `slide.add` | `layout` (a layout, `slideLayout2`, as `read` lists the deck's layouts); `to` (a slide) and `position` (`before`, `after`), together or not at all |
 | `slide.delete` | `at` (a slide, `slide3`) |
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
 | `slide.duplicate` | `at` (a slide); `to` (a slide) and `position` (`before`, `after`), together or not at all |
@@ -338,6 +339,34 @@ pptx slide operations:
   once. `unreadable_target` at `at`: the slide or its relationships
   cannot be read. `position` without `to`, or `to` without `position`,
   is `invalid_operation`.
+- **`slide.add {layout, to?, position?}`** makes a new, empty slide
+  from the layout `layout`, one of the layouts the deck summary of
+  `read` lists (`slideLayout2`; the layout's part name is accepted
+  too). Its address is `slideN`, numbered as `slide.duplicate`
+  numbers a copy. It goes at the end of the deck and in the last
+  section; with `to` and `position` it goes immediately before or
+  after `to`, in `to`'s section. Custom shows do not list it. The
+  slide is what PowerPoint makes for a new slide: the layout's
+  placeholders, in the layout's order, with ids `s2`, `s3`, ... (the
+  layout's `placeholders` in `read`, in that order), each named as the
+  layout's with its number replaced by its id less one ("Title 1"),
+  empty (one empty paragraph; a picture, media, table, chart, SmartArt
+  or clip art placeholder has no text body) and with no position of
+  its own, so it takes its box and formatting from the layout. The
+  layout's date, footer and slide number placeholders are not added,
+  nor its shapes that are not placeholders (they show from the layout).
+  Each object gets a new `a16:creationId` and the slide a new
+  `p14:creationId`. `changed` lists the slide as `read` lists it, as
+  for a copy; a later operation reaches it as `slideN` (`slideN/s2`
+  for its first placeholder, so `text.set` can fill the title in the
+  same plan). `not_found` at `layout`: a layout the summary does not
+  list. Refused with `operation_failed`: a presentation with no slide
+  list (`p:sldIdLst`; path the op), no slide id left below 2147483648
+  (at `layout`), a layout name two listed layouts share (at `layout`),
+  and a `to` the sections do not list exactly once (at `to`).
+  `unreadable_target` at `layout`: the layout cannot be read.
+  `position` without `to`, or `to` without `position`, is
+  `invalid_operation`.
 - Not adjusted (left as they were): the slide count and titles in
   `docProps/app.xml`, and a slide show range (`p:showPr` `p:sldRg`) in
   presentation properties, which counts slides by position.
@@ -1258,7 +1287,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed and each slide `slide.duplicate` made, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed, a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed, a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
 | `deleted` | addresses that no longer exist. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |
@@ -1511,7 +1540,8 @@ An address is a string that names one thing in one document.
 
 | Kind | Form | Tool | Stable across edits |
 | --- | --- | --- | --- |
-| slide | `slide3` (part name; not its place in the order, which `read` lists as `index`) | pptx | yes, across `slide.reorder`, `slide.duplicate` and `slide.delete` of other slides |
+| slide | `slide3` (part name; not its place in the order, which `read` lists as `index`) | pptx | yes, across `slide.reorder`, `slide.duplicate`, `slide.add` and `slide.delete` of other slides |
+| layout | `slideLayout2` (part name, as `read` lists it in `layouts`; taken only by `slide.add`) | pptx | yes |
 | object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17 | pptx | yes (`~n` is positional) |
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
@@ -1794,9 +1824,19 @@ form in `read` output and in plans (`help values`).
 
 - `read` is cheap to narrow: ask for less (`--slide`, `--ids`, `--region`,
   `--kind`, `--view`) instead of filtering afterwards.
-- **pptx** `read <file>` lists slides (`{"base","slides":[…]}`);
+- **pptx** `read <file>` gives the deck summary
+  (`{"base","slides":[…],"layouts":[…],"notes"}`);
   `--slide slideN` gives its objects; `--format json|svg`; `--detail
   sites|full`; `--units pt|emu`.
+- **pptx** `layouts` lists the slide layouts, for each slide master in
+  the presentation's order, its layouts in the master's order:
+  `{"layout":"slideLayout2","part":"/ppt/slideLayouts/slideLayout2.xml","name":"Title and Content","type":"obj","master":"/ppt/slideMasters/slideMaster1.xml","placeholders":[{"type":"title"},{"idx":"1"}]}`.
+  `layout` is the address `slide.add` takes (the part's file name
+  without `.xml`, as a slide's address is); `name` and `type` are shown
+  when the layout stores them; `placeholders` are those `slide.add`
+  gives a slide made from the layout, in order, each as `read` shows an
+  object's `ph`. A master or layout that cannot be read is left out,
+  with a note at its part (contract change, owner sign-off pending).
 - **docx** `read <file>` gives the document (`markup` and the tables,
   sections, styles, equations, comments it refers to); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view

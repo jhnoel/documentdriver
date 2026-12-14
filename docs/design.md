@@ -238,7 +238,7 @@ decision for the agent.
 | `group.fit` | Recompute a group's frame from its children |
 | `text.set` | Replace a text body with an HTML fragment (p, b, i, u, span style, ul/ol/li for levels) |
 | `text.replace` | Replace a substring within one object, keeping the formatting of the run where it starts |
-| `slide.add` | Minimal slide structure (not yet) |
+| `slide.add` | A new slide from a layout: the layout's placeholders, empty, as PowerPoint writes them (see "Slide operations") |
 | `slide.duplicate` | Copy a slide with the parts only it holds; share layout and media (see "Slide operations") |
 | `slide.delete` / `slide.reorder` | Remove a slide with what only it holds; move a slide before or after another (see "Slide operations") |
 | `xml.set` | Replace one object's raw XML. Explicitly unsafe, but still atomic and checked for well-formedness |
@@ -2118,6 +2118,93 @@ the owner (open question); the copy's address is predictable instead
   `PPTX_CORPUS` (first and last slide of every deck). Scaling:
   `pptx apply slide.duplicate` in `internal/pptx/apply` (1000 against
   4000 slides: 4.0x bytes, 3.9x allocations).
+
+### slide.add and the layouts in read (2026-12-14)
+
+`slide.add {layout, to?, position?}` (contract §3) and the `layouts`
+list of the deck summary (contract §8), which is where `layout` comes
+from.
+
+- **Layouts in read.** `model.Deck.Layouts` lists, for each master of
+  `p:sldMasterIdLst` in order, the layouts of its `p:sldLayoutIdLst`
+  in order, each once: address (the part's file name without `.xml`,
+  as a slide's), part, `p:cSld@name` and `p:sldLayout@type` when
+  stored (no default is shown), the master's part, and the
+  placeholders `slide.add` gives a slide made from it, each as `read`
+  shows an object's `ph`. A master or layout that cannot be read is
+  left out with a note at its part. A layout no master lists is not a
+  layout `slide.add` takes: PowerPoint offers only the listed ones.
+- **What PowerPoint writes**, derived from the corpus, not from
+  memory (`derive.NewSlidePlaceholders` cites the files). The
+  PowerPoint-authored slides still as made (every object a
+  placeholder with an empty `p:spPr` and no run of text: 72 slides of
+  52 decks, for example apache-poi `60042.pptx` slide2 from "Title and
+  Content" and tika `testPPT_oleWorkbook.pptx` slide1, PowerPoint 16)
+  all have the same form: the empty group shape tree; the layout's
+  placeholders in its order, ids 2, 3, ..., each named as the layout's
+  with its trailing number replaced by id - 1; `p:cNvSpPr` with
+  `a:spLocks noGrp="1"`; `p:ph` with the layout's `type`, `orient`,
+  `sz` and `idx` (`orient="vert"` in libreoffice-core's
+`tdf169825_vertical_layouts.pptx`) but never `hasCustomPrompt`;
+`<p:spPr/>`; a text body
+  `<a:bodyPr/><a:lstStyle/>` and one empty paragraph, except on
+  picture, media, table, chart, SmartArt and clip art placeholders,
+  which have none; the slide's `p14:creationId`, each shape's
+  `a16:creationId` (PowerPoint 16), and `<a:masterClrMapping/>`. The
+  tool writes that form with namespaces in the layout's vocabulary
+  (transitional or strict), creation ids from the transaction's
+  `ids.Source`, and the relationship type of the master's relationship
+  to the layout (so a strict deck gets strict types). Two choices are
+  the tool's: the empty paragraph is `<a:p/>`, since PowerPoint's
+  `a:endParaRPr lang` is its editing language, which the deck does not
+  give; and a layout's placeholder inside a group, or one wrapped in
+  `mc:AlternateContent`, is not copied (no example in the corpus).
+- **Header and footer placeholders.** None: no date, footer or slide
+  number placeholder. Of the 1,850 slides of the 1,029 PowerPoint decks
+  whose masters have no `p:hf` (header and footer never applied to all
+  slides), 22 have one. When a master's `p:hf` leaves them on,
+  PowerPoint shows them on some slides but not all (slide numbers on
+  180 of 273 slides of the 67 decks that leave them on; the title
+  slide is often left out), so the rule could not be derived; copying
+  them would also mean new field ids and the slide's own number in the
+  field text. Open question for the owner.
+- **Name and placement.** `slideN.xml` in the folder of the deck's
+  first slide (`/ppt/slides/` for none), N from `Tx.newNames` as for a
+  copy. The new `p:sldId` (id one more than the largest, refused past
+  ST_SlideId) and `p14:sldId` are parsed from a fragment in the
+  prefixes in scope (`Workspace.Parse`), not copied from another entry,
+  so no other slide's extension list comes along. Without `to` they go
+  at the end of `p:sldIdLst` and of the last section's slide list (a
+  new slide at the end of the deck is in its last section in
+  PowerPoint); with `to`, beside `to`'s entries as `slide.duplicate`
+  places a copy.
+- **No slide list.** A presentation without `p:sldIdLst` (15 corpus
+  decks, all templates or empty decks such as python-pptx's
+  `default.pptx`) is refused: where the list goes among the
+  presentation's children is `CT_Presentation`'s order, which the
+  generated schema tables (`internal/ooxml/schema`) do not hold, and
+  the tool never writes a child order of its own. Adding
+  `p:CT_Presentation` to the generated PresentationML table lifts it
+  (`Handle.EnsureIn` then places the list); open question for the
+  owner, as it is outside the pptx packages.
+- **Result.** As a copy: `Tx.CreatedSlides`, listed in `changed` as
+  `read` lists the slide, its hazards as new, gone from the result if a
+  later operation deletes it.
+- **Laws.** `internal/pptx/laws/slide_add_test.go`, beside the harness
+  (identity does not apply; the add makes parts): read after write (the
+  slide list gains the slide at the end, every slide that read still
+  reads, the slide's objects are the placeholders the summary lists
+  for the layout, in order, ids s2..., empty, and the layouts read the
+  same), untargeted parts byte for byte, the part graph (only the slide
+  and its relationships are new; its one relationship is to the layout;
+  it reaches nothing the layout did not), no new dangling relationship,
+  integrity (well-formed, the slide content type, creation ids no input
+  part holds), atomicity, and sequencing with `text.set` on the first
+  text placeholder and `object.add` on the new slide; on the fixtures
+  (every layout, `testdeck.SlidesLayouts` among them) and on
+  `PPTX_CORPUS` (each deck's first layout and its first layout of type
+  `title`). Scaling: `pptx apply slide.add` (1000 against 4000 slides,
+  placed after the middle one: 4.0x bytes, 3.9x allocations).
 
 ## Coverage tracker
 
