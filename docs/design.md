@@ -238,7 +238,8 @@ decision for the agent.
 | `group.fit` | Recompute a group's frame from its children |
 | `text.set` | Replace a text body with an HTML fragment (p, b, i, u, span style, ul/ol/li for levels) |
 | `text.replace` | Replace a substring within one object, keeping the formatting of the run where it starts |
-| `slide.add` / `slide.duplicate` | Minimal slide structure (not yet) |
+| `slide.add` | Minimal slide structure (not yet) |
+| `slide.duplicate` | Copy a slide with the parts only it holds; share layout and media (see "Slide operations") |
 | `slide.delete` / `slide.reorder` | Remove a slide with what only it holds; move a slide before or after another (see "Slide operations") |
 | `xml.set` | Replace one object's raw XML. Explicitly unsafe, but still atomic and checked for well-formedness |
 
@@ -2034,6 +2035,89 @@ is the part and Verify checks nothing else changed.
   `internal/pptx/apply/slides_test.go` on the four-slide fixture
   `testdeck.Slides` (sections, a custom show, notes, comments, tags, a
   slide-jump hyperlink, shared and unshared media).
+
+### slide.duplicate (2026-12-14)
+
+`slide.duplicate {at, to?, position?}` (contract §3). There is no `as`:
+aliases name objects, and a slide
+alias (`$copy` as a slide, `$copy/s3`) is new address grammar, left for
+the owner (open question); the copy's address is predictable instead
+(`slideN`, below) and listed in `changed`.
+
+- **What is copied.** `Tx.heldBy` (shared with `slide.delete`) gives
+  the parts only the slide holds. `Tx.copySet` walks the slide's
+  internal relationships breadth first within that set, not through a
+  relationship of a shared type (`sharedRels`: image, media, audio,
+  video, hdphoto, model3d, hyperlink, slide, customXml), so media stay
+  shared as `object.duplicate` shares pictures, and layouts, masters,
+  the notes master, comment authors and anything another part refers
+  to are shared because they are not held only by the slide. Every
+  part in the set is copied under a new name; parts it reaches only
+  through a shared one stay shared with it. A chart takes its embedded
+  workbook, style and colours with it; a diagram its five parts; an
+  OLE object its embedding; a control its binary.
+- **Names.** `Tx.newNames` keeps the folder and the stem and gives the
+  next number: one more than the largest among the package's parts,
+  relationship targets (a dangling one must not come to point at a new
+  part) and the parts the plan deleted (`Tx.retired`, filled by
+  `dropPart`), so that a later operation naming a deleted slide stays
+  `not_found` and the verifier never sees a deleted part come back.
+  `Microsoft_Excel_Worksheet.xlsx` becomes
+  `Microsoft_Excel_Worksheet1.xlsx`. Each copy keeps its original's
+  folder, so a relative target to a shared part is unchanged.
+- **Bytes.** A copied part is its current bytes (an earlier operation's
+  change included) added with `opc.AddPart` and its content type. XML
+  is rewritten by a `tree.ScanString` visitor with `AttrSpan` and
+  `xmlscan.Apply`, values only: each `a16:creationId` gets a GUID and
+  each `p14:creationId` a number from a GUID (one per distinct
+  original), both from the transaction's `ids.Source`. A copied part
+  that is not well formed is copied as it is (the input's defect),
+  except the slide (unreadable_target) and comments (refused).
+  Relationships parts are copied with their ids, so every `r:id` in the
+  copy stays valid; a relationship to a copied part is retargeted to
+  the copy in the same style (relative or absolute, fragment kept). A
+  relationship to the source slide from a copied part other than the
+  slide, whose id no attribute of the part uses (the notes slide's
+  back-reference), goes to the copy; one an attribute uses (a link) and
+  every link on the slide itself, a self-link included, keep their
+  target.
+- **Comments.** Legacy comments (`p:cmLst`, by content type) are
+  renumbered: each comment's `idx` is its author's `lastIdx` plus one,
+  in document order, and `lastIdx` is raised in the comment authors
+  (a whole-part region, `Workspace.PartRegion`); `p15:parentCm` of a
+  reply follows its parent. Indexes are unique per author across the
+  presentation (ECMA-376 `p:cm@idx`), which copying them unchanged
+  would break. A plan that duplicates and then deletes the copy leaves
+  `lastIdx` raised: it is a high-water mark, and lowering it is not
+  this operation's to decide. Modern comments (`modernComment_*.xml`)
+  are refused: they name the slide by its creation id and carry thread
+  GUIDs, which the tool would have to renumber across parts.
+- **Placement.** The new `p:sldId` is a copy of the source entry (its
+  extension list included) with id one more than the largest in the
+  list (refused at 2147483647, ST_SlideId's top) and a new
+  presentation relationship of the source's type, inserted with the
+  core's `Insert` just after (or before) the anchor entry; with
+  sections the anchor's `p14:sldId` gets a copy beside it, so the copy
+  joins the anchor's section, as `slide.reorder` places a slide.
+  Custom shows are not changed.
+- **Result.** `Tx.CreatedSlides`; the edit result lists each copy that
+  is still in the output as a slide entry (the same form a moved slide
+  takes), skips its objects (the input has none to compare), reports
+  its hazards as new, and drops it from `deleted` and the moved slides
+  when a later operation deletes or moves it.
+- **Laws.** `internal/pptx/laws/slide_duplicate_test.go`, beside the
+  harness (identity does not apply; the copy adds parts): read after
+  write (the slide list, every slide reads, the copy's objects read as
+  the source's at full detail, creation ids aside), untargeted parts
+  byte for byte, the part graph (every new part reached from the copy
+  and from the root, not from the root without the copy; the copy
+  reaches only new parts and what the source reached), no new dangling
+  relationship, well-formed new parts with a content type, new
+  creation ids, atomicity, and sequencing with `object.set` on the
+  copy, on the fixtures (including `testdeck.SlidesChart`) and on
+  `PPTX_CORPUS` (first and last slide of every deck). Scaling:
+  `pptx apply slide.duplicate` in `internal/pptx/apply` (1000 against
+  4000 slides: 4.0x bytes, 3.9x allocations).
 
 ## Coverage tracker
 

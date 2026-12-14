@@ -252,12 +252,13 @@ Verbs, same meaning everywhere:
 **pptx**: `object.add`, `object.set`, `object.move`, `object.delete`,
 `object.duplicate`, `object.reorder`, `text.set`, `text.replace`,
 `group.create`, `group.ungroup`, `group.fit`, `slide.delete`,
-`slide.reorder`.
+`slide.reorder`, `slide.duplicate`.
 
 | Op | Fields |
 | --- | --- |
 | `slide.delete` | `at` (a slide, `slide3`) |
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
+| `slide.duplicate` | `at` (a slide); `to` (a slide) and `position` (`before`, `after`), together or not at all |
 
 pptx slide operations:
 
@@ -301,6 +302,42 @@ pptx slide operations:
   `--changed ids`). Refused with `operation_failed`: `to` equal to
   `at` (at `to`), a slide the sections do not list exactly once or the
   slide list names more than once (at `at`).
+- **`slide.duplicate {at, to?, position?}`** copies `at` to a new
+  slide whose address is `slideN`, N one more than any slide part
+  name the deck uses or the plan deleted (so a deleted slide's address
+  never comes back). The copy goes right after `at`, in `at`'s
+  section; with `to` and `position` it goes immediately before or
+  after `to`, in `to`'s section (`to` may be `at`). Custom shows do
+  not list it. What the copy holds:
+  - shared with `at`, not copied: the layout (and through it the
+    master), the notes master, the comment authors, and media
+    (pictures, audio, video), as `object.duplicate` shares pictures;
+  - its own copy, under a new part name with the next free number, of
+    every other part only `at` holds: its notes slide (pointing at the
+    copy), comments, tags, charts with their embedded workbooks and
+    styles, embedded objects, diagrams and controls. Copied comments
+    get the next indexes after their author's `lastIdx`, which is
+    raised in the comment authors (replies follow their parent);
+  - object ids are kept (they are per slide); every `a16:creationId`
+    and the slide's `p14:creationId` get new values;
+  - links and actions on the copy keep their targets: one that jumps
+    to `at` itself still jumps to `at`, not to the copy.
+
+  `changed` lists the copy as `read` lists it (`{"index", "slide",
+  "part", "title", "objects"}`, or `slideN` with `--changed ids`); a
+  later operation in the plan reaches it as `slideN` (`slideN/s2` for
+  its objects), and changes made to it there are reported only through
+  that entry; its hazards are reported as new (`hazards`), since the
+  input has no such slide. A copy a later operation deletes leaves `changed` and
+  `deleted`. There is no `as`: aliases name objects. Refused with
+  `operation_failed` at `at`: a slide with modern comments
+  (`ppt/comments/modernComment_*.xml`), comments whose author the
+  comment authors do not list (or a deck without comment authors), no
+  slide id left below 2147483648, and a deck with a relationships part
+  that cannot be read; at `to`: a `to` the sections do not list exactly
+  once. `unreadable_target` at `at`: the slide or its relationships
+  cannot be read. `position` without `to`, or `to` without `position`,
+  is `invalid_operation`.
 - Not adjusted (left as they were): the slide count and titles in
   `docProps/app.xml`, and a slide show range (`p:showPr` `p:sldRg`) in
   presentation properties, which counts slides by position.
@@ -1221,7 +1258,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, and each slide whose place `slide.reorder` changed, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed, a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed and each slide `slide.duplicate` made, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed, a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
 | `deleted` | addresses that no longer exist. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |
@@ -1460,7 +1497,7 @@ An address is a string that names one thing in one document.
 
 | Kind | Form | Tool | Stable across edits |
 | --- | --- | --- | --- |
-| slide | `slide3` (part name; not its place in the order, which `read` lists as `index`) | pptx | yes, across `slide.reorder` and `slide.delete` of other slides |
+| slide | `slide3` (part name; not its place in the order, which `read` lists as `index`) | pptx | yes, across `slide.reorder`, `slide.duplicate` and `slide.delete` of other slides |
 | object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17 | pptx | yes (`~n` is positional) |
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
