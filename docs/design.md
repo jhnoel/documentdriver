@@ -3584,6 +3584,53 @@ then a verification pass that owns the design. What it settled:
   linear in the workbook, like sheet.rename; a worksheet that cannot
   be read counts as changed rather than blocking the move (§10).
 
+### sheet.delete (2026-12-13, owner sign-off pending)
+
+- What goes: the `<sheet>` entry, its workbook relationship, the part,
+  and the parts it owns (`edit.OwnedParts`: reachable from the sheet
+  through internal relationships and from nothing else, by a walk from
+  the package root that skips the sheet), each with its `.rels`. A
+  relationships part that does not parse makes the walk keep everything
+  but the sheet's own part (an orphan part is harmless; a deleted part
+  something still uses is not). The owned parts must be of a kind the
+  op models (`ops.ownedKinds`, from the ctypes table: drawings, charts
+  and their styles, SmartArt, VML, comments, tables, query tables,
+  printer settings, OLE objects, images); anything else refuses, which
+  covers pivot tables, slicers, timelines, threaded comments and
+  control properties until each has a constant and a reason.
+- References: the corpus's Excel-written files store a whole reference
+  to a missing sheet as a bare `#REF!` (36 defined names, and
+  `OFFSET(#REF!,,,#REF!)`), never `#REF!A1`; `formula.DropSheet` writes
+  that. A 3-D span loses an end the way Microsoft documents Excel does
+  (the next sheet inward becomes the end); a span left with one sheet
+  is written as that sheet. A rewrite that would turn a valid formula
+  invalid (a bare `#REF!` cannot be an operand of the intersection
+  space for `formula.Validate`; found by `FuzzDropSheet`) refuses. Both
+  rules are unverified in Excel.
+- Names: the sheet's own (localSheetId equal to its index) are deleted
+  with it, a higher localSheetId drops by one; the rest are rewritten.
+  activeTab and firstSheet drop by one after the sheet, and stay below
+  the new count. A view that was on the deleted sheet, or lands on a
+  hidden one, moves to the nearest visible sheet and selects its tab.
+- Recalculation: values are stale only when some remaining formula read
+  the sheet; a sheet that held formulas takes the calcChain with it
+  (`Workspace.DropCalcChain`: the chain's entries would name a sheetId
+  that is gone) without asking for recalculation.
+- Guards, all before anything is written: a VBA project (its document
+  modules name sheets); a chart the sheet does not own, or a pivot
+  cache, that names it (sheet.rename's guard); a pivot cache over one of
+  its tables; slicer or timeline caches when it has tables; another
+  worksheet's extLst that names it (x14 formats, validations and
+  sparklines are not rewritten). Corpus (`TestApplyCorpus`, 1,445
+  workbooks): deleting the first sheet succeeds on 477 and deleting the
+  last on 511, each checked for order, no formula or name left naming
+  the sheet, and no new dangling relationship; the rest are refusals,
+  mostly single-sheet workbooks. Over the 640-odd workbooks with two or
+  more sheets that read, a first-sheet delete refuses for pivot tables
+  or caches (128), a VBA project (15), a chart elsewhere (14) and
+  unmodelled part kinds (about 17). LibreOffice opens the outputs and
+  keeps the `#REF!` formulas. Not opened in Excel.
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by

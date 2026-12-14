@@ -93,3 +93,31 @@ func deref(p *string) string {
 // sheet.reorder's rules (designer-owned): the decoder checks the
 // addresses and position; the rest needs the workbook.
 var sheetReorderRules = []Rule{}
+
+// sheet.delete's rules and help lists: at is the only field, so there
+// are no document-independent rules.
+var (
+	sheetDeleteRules = []Rule{}
+	// deleteAdjusts is what sheet.delete rewrites or removes;
+	// deleteRefuses what it refuses (operation_failed, detail the
+	// construct).
+	deleteAdjusts = []string{
+		"references to the sheet in cell formulas on other sheets (#REF!)",
+		"references to its tables (#REF!)",
+		"3-D spans with the sheet at an end (narrowed)",
+		"defined names (#REF!; the sheet's own names are deleted)",
+		"conditional formatting and data validation formulas",
+		"the active tab",
+		"the sheet's drawings, charts, images, comments and tables",
+	}
+	deleteRefuses = []string{
+		"the only sheet, or the last visible sheet",
+		"a workbook with a VBA project",
+		"a sheet holding a pivot table, slicer, timeline or other unmodelled part",
+		"a chart on another sheet whose series reference the sheet (c:f)",
+		"a pivot cache whose source is the sheet or one of its tables",
+		"slicer or timeline caches, when the sheet has tables",
+		"an extension list on another sheet that names the sheet (x14 formats, sparklines)",
+		"a function qualified by the sheet's name",
+	}
+)

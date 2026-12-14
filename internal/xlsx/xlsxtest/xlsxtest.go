@@ -28,7 +28,11 @@ const (
 	NSStrict = "http://purl.oclc.org/ooxml/spreadsheetml/main"
 	NSRel    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 	nsPkgRel = "http://schemas.openxmlformats.org/package/2006/relationships"
-	xmlDecl  = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
+	// nsXdr and nsChart are the spreadsheet drawing and chart
+	// namespaces, for Sheet.Charts.
+	nsXdr   = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+	nsChart = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+	xmlDecl = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
 )
 
 // Sheet is one worksheet of a Book.
@@ -59,6 +63,10 @@ type Sheet struct {
 	// the default one (`<sheetViews><sheetView workbookViewId="0"/>`);
 	// "-" writes none.
 	Views string
+	// Charts, when set, writes one drawing on the sheet with a chart
+	// per entry: each the c:f text of the chart's one series
+	// ("Data!$B$1:$B$3"), written as xl/charts/chartN.xml.
+	Charts []string
 }
 
 // Book is a workbook to build.
@@ -102,7 +110,7 @@ func (b Book) Bytes() ([]byte, error) {
 		`<Relationship Id="rIdStyles" Type="` + ctypes.RelStyles + `" Target="styles.xml"/>`
 	var sheets strings.Builder
 	var out []opc.ZipMember
-	table := 0
+	table, drawing, chart := 0, 0, 0
 	for i, s := range b.Sheets {
 		n := strconv.Itoa(i + 1)
 		ct.WriteString(`<Override PartName="/xl/worksheets/sheet` + n + `.xml" ContentType="` + ctypes.CTSpreadsheetmlWorksheet + `"/>`)
@@ -122,8 +130,38 @@ func (b Book) Bytes() ([]byte, error) {
 			tableParts += `<tablePart r:id="rIdT` + tn + `"/>`
 			out = append(out, opc.ZipMember{Name: "xl/tables/table" + tn + ".xml", Body: xmlDecl + strings.Replace(t, "<table ", `<table xmlns="`+ns+`" `, 1)})
 		}
+		drawingPart := ""
+		if len(s.Charts) > 0 {
+			drawing++
+			dn := strconv.Itoa(drawing)
+			ct.WriteString(`<Override PartName="/xl/drawings/drawing` + dn + `.xml" ContentType="` + ctypes.CTDrawing + `"/>`)
+			srels.WriteString(`<Relationship Id="rIdD` + dn + `" Type="` + ctypes.RelDrawing + `" Target="../drawings/drawing` + dn + `.xml"/>`)
+			drawingPart = `<drawing r:id="rIdD` + dn + `"/>`
+			var drels, frames strings.Builder
+			for j, f := range s.Charts {
+				chart++
+				cn := strconv.Itoa(chart)
+				ct.WriteString(`<Override PartName="/xl/charts/chart` + cn + `.xml" ContentType="` + ctypes.CTDrawingmlChart + `"/>`)
+				drels.WriteString(`<Relationship Id="rIdC` + cn + `" Type="` + ctypes.RelChart + `" Target="../charts/chart` + cn + `.xml"/>`)
+				fmt.Fprintf(&frames, `<xdr:twoCellAnchor><xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>`+
+					`<xdr:to><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>10</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>`+
+					`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="%d" name="Chart %d"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>`+
+					`<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="`+nsChart+`">`+
+					`<c:chart xmlns:c="`+nsChart+`" r:id="rIdC%s"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`,
+					j*6, j*6+5, j+2, j+1, cn)
+				out = append(out, opc.ZipMember{Name: "xl/charts/chart" + cn + ".xml", Body: xmlDecl +
+					`<c:chartSpace xmlns:c="` + nsChart + `"><c:chart><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>` +
+					`<c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numRef><c:f>` + xmlscan.EscapeText(f) + `</c:f></c:numRef></c:val></c:ser>` +
+					`<c:axId val="1"/><c:axId val="2"/></c:barChart></c:plotArea></c:chart></c:chartSpace>`})
+			}
+			out = append(out,
+				opc.ZipMember{Name: "xl/drawings/drawing" + dn + ".xml", Body: xmlDecl + `<xdr:wsDr xmlns:xdr="` + nsXdr + `" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="` + NSRel + `">` + frames.String() + `</xdr:wsDr>`},
+				opc.ZipMember{Name: "xl/drawings/_rels/drawing" + dn + ".xml.rels", Body: xmlDecl + `<Relationships xmlns="` + nsPkgRel + `">` + drels.String() + `</Relationships>`})
+		}
 		if tableParts != "" {
 			tableParts = `<tableParts count="` + strconv.Itoa(len(s.Tables)) + `">` + tableParts + `</tableParts>`
+		}
+		if srels.Len() > 0 {
 			out = append(out, opc.ZipMember{Name: "xl/worksheets/_rels/sheet" + n + ".xml.rels",
 				Body: xmlDecl + `<Relationships xmlns="` + nsPkgRel + `">` + srels.String() + `</Relationships>`})
 		}
@@ -150,7 +188,7 @@ func (b Book) Bytes() ([]byte, error) {
 		body := xmlDecl + `<` + p + `worksheet ` + decl + ` xmlns:r="` + NSRel + `">` + dim +
 			views + `<` + p + `sheetFormatPr defaultRowHeight="15"/>` +
 			s.Head + data + s.Tail +
-			`<` + p + `pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>` + s.End + tableParts +
+			`<` + p + `pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>` + s.End + drawingPart + tableParts +
 			`</` + p + `worksheet>`
 		out = append(out, opc.ZipMember{Name: "xl/worksheets/sheet" + n + ".xml", Body: body})
 	}

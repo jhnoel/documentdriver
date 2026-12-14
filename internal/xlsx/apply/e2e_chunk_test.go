@@ -216,6 +216,17 @@ func v2Cases() []v2Case {
 			&ops.SheetReorder{At: ops.AtSheet("$d"), To: ops.AtSheet("sheet:Budget"), Position: ops.Before},
 			&ops.SheetRename{At: ops.AtSheet("$d"), Name: "Cover"}),
 			reads: map[string]string{"sheets": "Cover:visible:,Budget:visible:,Other:visible:"}},
+		{name: "sheet.delete", plan: ops.NewPlan(&ops.SheetDelete{At: ops.AtSheet("sheet:Other")}),
+			reads: map[string]string{"book": "Budget,Rate==0.2,Costs==Budget!$B$2:$B$3", "sheets": "Budget:visible:"}, chainGone: true},
+		{name: "sheet.delete read by others", plan: ops.NewPlan(&ops.SheetDelete{At: ops.AtSheet("sheet:Budget")}),
+			reads: map[string]string{"book": "Other,Rate==0.2,Costs==#REF!", "formulas Other!A1": `{"A1":"=#REF!+1"}`},
+			stale: true, chainGone: true, adjusts: true, hazards: []string{"ref-error", "ref-error"}},
+		{name: "sheet.delete what the plan made", plan: ops.NewPlan(
+			&ops.SheetAdd{Name: "Scratch", As: ops.Ptr("s")},
+			&ops.CellSet{At: ops.AtCell("Scratch!A1"), Value: ops.Num(1)},
+			&ops.CellSet{At: ops.AtCell("Budget!D2"), Value: ops.Str("kept")},
+			&ops.SheetDelete{At: ops.AtSheet("$s")}),
+			reads: map[string]string{"book": "Budget,Other,Rate==0.2,Costs==Budget!$B$2:$B$3", "cells Budget!D2": `{"D2":"kept"}`}, stale: true},
 		{name: "name.add", plan: ops.NewPlan(&ops.NameAdd{Name: "Tax", RefersTo: "=Budget!$C$1*2"}),
 			reads: map[string]string{"book": "Budget,Other,Rate==0.2,Costs==Budget!$B$2:$B$3,Tax==Budget!$C$1*2"}, stale: true},
 		{name: "name.set", plan: ops.NewPlan(&ops.NameSet{At: ops.AtName("name:Rate"), RefersTo: "=0.25"}),
@@ -686,6 +697,39 @@ func TestE2EImplicitPositions(t *testing.T) {
 		}
 		if got := cellsOf(t, written, "S!A1:B2", model.ViewValues); got != `{"A1":1,"B1":2,"A2":3,"B2":"y"}` {
 			t.Errorf("got %s", got)
+		}
+	})
+}
+
+// TestE2ESheetDeleteDropsUnits: what earlier ops reported on a sheet the
+// plan then deletes leaves the result (changed ids, aliases), and the
+// sheet is listed as deleted.
+func TestE2ESheetDeleteDropsUnits(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		in, _ := v2Write(t)
+		plan := ops.NewPlan(
+			&ops.SheetAdd{Name: "Scratch", As: ops.Ptr("s")},
+			&ops.CellSet{At: ops.AtCell("Scratch!A1"), Value: ops.Num(1)},
+			&ops.SheetRename{At: ops.AtSheet("$s"), Name: "Tmp"},
+			&ops.CellSet{At: ops.AtCell("Budget!D2"), Value: ops.Str("kept")},
+			&ops.SheetDelete{At: ops.AtSheet("$s")})
+		res, err := Run(in, plan, Options{DryRun: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range res.ChangedIDs {
+			if strings.Contains(id, "Scratch") || strings.Contains(id, "Tmp") {
+				t.Errorf("changed names the deleted sheet: %v", res.ChangedIDs)
+			}
+		}
+		if !slices.Contains(res.ChangedIDs, "Budget!D2") {
+			t.Errorf("changed %v lacks Budget!D2", res.ChangedIDs)
+		}
+		if _, ok := res.Aliases["s"]; ok {
+			t.Errorf("aliases keep the deleted sheet: %v", res.Aliases)
+		}
+		if !slices.Contains(res.Deleted, "sheet:Tmp") {
+			t.Errorf("deleted %v lacks sheet:Tmp", res.Deleted)
 		}
 	})
 }

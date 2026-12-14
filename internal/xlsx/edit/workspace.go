@@ -307,6 +307,12 @@ func (w *Workspace) MarkValues() { w.values = true }
 // Finish removes the calculation chain. It implies MarkValues.
 func (w *Workspace) MarkFormulas() { w.values, w.formulas = true, true }
 
+// DropCalcChain records that formula cells went without any other
+// value changing (sheet.delete of a sheet nothing else reads): Finish
+// removes the calculation chain, whose entries would name a sheet that
+// is gone, and asks for no recalculation.
+func (w *Workspace) DropCalcChain() { w.formulas = true }
+
 // RecalcRequested reports whether the save asks for recalculation (the
 // stale-values hazard).
 func (w *Workspace) RecalcRequested() bool { return w.values }

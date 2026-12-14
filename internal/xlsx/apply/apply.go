@@ -157,6 +157,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		// Units and aliases earlier ops reported move with this op's
 		// structural edits and renames: ids are final addresses.
 		rebase(res, env.Shifted, env.Renamed)
+		dropRemoved(res, env.Removed)
 		if alias != "" && env.Created != "" {
 			res.Aliases[alias] = env.Created
 		}

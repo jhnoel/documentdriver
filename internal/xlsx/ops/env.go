@@ -34,6 +34,9 @@ type Env struct {
 	// aliases, so that every id in the result is a final address.
 	Shifted []formula.Edit
 	Renamed [][2]string
+	// Removed are the sheets the op deleted, by name: apply drops the
+	// units earlier ops reported on them.
+	Removed []string
 }
 
 // UnitKind is the kind of a changed unit.

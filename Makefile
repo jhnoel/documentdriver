@@ -133,6 +133,7 @@ FUZZ_TARGETS = \
 	./internal/ooxml/splice:FuzzPatch \
 	./internal/xlsx/formula:FuzzLex \
 	./internal/xlsx/formula:FuzzShift \
+	./internal/xlsx/formula:FuzzDropSheet \
 	./internal/xlsx/formula:FuzzDisplay \
 	./internal/xlsx/numfmt:FuzzClassify \
 	./internal/xlsx/sheet:FuzzScan \

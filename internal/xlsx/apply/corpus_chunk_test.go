@@ -67,7 +67,8 @@ var corpusRefusals = map[string]bool{
 // its first sheet, plans through ParsePlan and Run with the real gate: a
 // cell.set past the used range, a range.format, a row insert at the top,
 // a column delete with a sheet rename, a sheet.set freeze and hide,
-// and a sheet.reorder of the first sheet to the end. Each succeeds or is refused
+// a sheet.reorder of the first sheet to the end, and sheet.delete of the
+// first and of the last sheet. Each succeeds or is refused
 // with a contract code a broken file or the op's rule explains, never
 // internal or invalid_output; a success leaves the other parts byte for
 // byte, and a cell.set reads back. It logs outcomes by op and code.
@@ -99,6 +100,8 @@ func TestApplyCorpus(t *testing.T) {
 			{"sheet.set freeze", `{"ops":[{"op":"sheet.set","at":` + q(model.SheetID(sh)) + `,"freeze":"C4"}]}`},
 			{"sheet.set hide", `{"ops":[{"op":"sheet.set","at":` + q(model.SheetID(sh)) + `,"state":"hidden"}]}`},
 			{"sheet.reorder", `{"ops":[{"op":"sheet.reorder","at":` + q(model.SheetID(sh)) + `,"to":` + q(model.SheetID(wb.Sheets[len(wb.Sheets)-1].Name)) + `,"position":"after"}]}`},
+			{"sheet.delete first", `{"ops":[{"op":"sheet.delete","at":` + q(model.SheetID(sh)) + `}]}`},
+			{"sheet.delete last", `{"ops":[{"op":"sheet.delete","at":` + q(model.SheetID(wb.Sheets[len(wb.Sheets)-1].Name)) + `}]}`},
 		}
 		for _, pl := range plans {
 			p, errs := ops.ParsePlan([]byte(pl.plan))
@@ -138,6 +141,12 @@ func TestApplyCorpus(t *testing.T) {
 			}
 			if pl.name == "sheet.reorder" {
 				checkReorder(t, wb, written)
+			}
+			switch pl.name {
+			case "sheet.delete first":
+				checkDelete(t, wb, data, written, sh)
+			case "sheet.delete last":
+				checkDelete(t, wb, data, written, wb.Sheets[len(wb.Sheets)-1].Name)
 			}
 			if name, ok := strings.CutPrefix(pl.name, "sheet.set "); ok {
 				checkSheetSet(t, wb, written, sh, name)

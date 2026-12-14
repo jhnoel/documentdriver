@@ -30,7 +30,9 @@ func RenameElement(local, xml, old, name string) (string, int, error) {
 		edits = v.edits
 	} else {
 		var err error
-		edits, err = renameFormulaEdits(local, xml, old, name)
+		edits, err = elementFormulaEdits(local, xml, func(text string) (string, error) {
+			return formula.Rename(text, old, name), nil
+		})
 		if err != nil {
 			return "", 0, err
 		}
@@ -45,16 +47,17 @@ func RenameElement(local, xml, old, name string) (string, int, error) {
 	return out, len(edits), nil
 }
 
-// renameFormulaEdits returns the byte edits renaming old to name in the
-// formula texts of xml's conditionalFormatting or dataValidations
-// elements. xml is either that element itself or a wrapper (the
-// caller's renameRoot) whose top-level children are such elements.
-// FormulaTexts matches by local name, so the wrapper's namespace
-// declarations do not matter; each top-level child is walked with
-// xmlscan and passed to it as its own substring, with the child's
+// elementFormulaEdits returns the byte edits that fn (a formula text in,
+// its rewrite out) makes to the formula texts of xml's
+// conditionalFormatting or dataValidations elements. xml is either a
+// run of sibling elements that starts with such an element (what
+// Sheet.Element returns), or a wrapper (the caller's renameRoot) whose
+// top-level children are such elements. FormulaTexts matches by local
+// name, so namespace declarations do not matter; each element is
+// walked with xmlscan and passed to it as its own substring, with its
 // start offset added to the spans it yields. The rule index restarts
-// per child and rename does not use it.
-func renameFormulaEdits(local, xml, old, name string) ([]xmlscan.Edit, error) {
+// per element and the rewrites do not use it.
+func elementFormulaEdits(local, xml string, fn func(string) (string, error)) ([]xmlscan.Edit, error) {
 	root, err := xmlscan.Next(xml, 0)
 	if err != nil {
 		return nil, err
@@ -63,14 +66,7 @@ func renameFormulaEdits(local, xml, old, name string) ([]xmlscan.Edit, error) {
 		return nil, fmt.Errorf("rename element: not an element")
 	}
 	if root.Local(xml) == local {
-		_, end, err := xmlscan.ElementEnd(xml, root)
-		if err != nil {
-			return nil, err
-		}
-		if end != len(xml) {
-			return nil, fmt.Errorf("rename element: trailing content after root element")
-		}
-		return formulaEdits(local, xml, 0, old, name)
+		return siblingFormulaEdits(local, xml, 0, len(xml), fn)
 	}
 	if root.Kind == xmlscan.EmptyTag {
 		if root.End != len(xml) {
@@ -78,11 +74,22 @@ func renameFormulaEdits(local, xml, old, name string) ([]xmlscan.Edit, error) {
 		}
 		return nil, nil
 	}
+	contentEnd, end, err := xmlscan.ElementEnd(xml, root)
+	if err != nil {
+		return nil, err
+	}
+	if end != len(xml) {
+		return nil, fmt.Errorf("rename element: trailing content after root element")
+	}
+	return siblingFormulaEdits(local, xml, root.End, contentEnd, fn)
+}
+
+// siblingFormulaEdits returns fn's byte edits to the formula texts of
+// the local elements among the sibling nodes of xml[from:to]: text,
+// comments and other elements between them are skipped.
+func siblingFormulaEdits(local, xml string, from, to int, fn func(string) (string, error)) ([]xmlscan.Edit, error) {
 	var edits []xmlscan.Edit
-	for i := root.End; ; {
-		if i >= len(xml) {
-			return nil, fmt.Errorf("rename element: unclosed wrapper element")
-		}
+	for i := from; i < to; {
 		t, err := xmlscan.Next(xml, i)
 		if err != nil {
 			return nil, err
@@ -90,24 +97,18 @@ func renameFormulaEdits(local, xml, old, name string) ([]xmlscan.Edit, error) {
 		switch t.Kind {
 		case xmlscan.Comment, xmlscan.PI, xmlscan.CData, xmlscan.Text:
 			i = t.End
-		case xmlscan.EndTag:
-			if t.Name(xml) != root.Name(xml) {
-				return nil, fmt.Errorf("rename element: mismatched wrapper end tag")
-			}
-			if t.End != len(xml) {
-				return nil, fmt.Errorf("rename element: trailing content after root element")
-			}
-			return edits, nil
 		case xmlscan.StartTag, xmlscan.EmptyTag:
 			end := t.End
 			if t.Kind == xmlscan.StartTag {
-				_, end, err = xmlscan.ElementEnd(xml, t)
-				if err != nil {
+				if _, end, err = xmlscan.ElementEnd(xml, t); err != nil {
 					return nil, err
 				}
 			}
+			if end > to {
+				return nil, fmt.Errorf("rename element: element runs past its parent")
+			}
 			if t.Local(xml) == local {
-				child, err := formulaEdits(local, xml[t.Start:end], t.Start, old, name)
+				child, err := formulaEdits(local, xml[t.Start:end], t.Start, fn)
 				if err != nil {
 					return nil, err
 				}
@@ -118,15 +119,19 @@ func renameFormulaEdits(local, xml, old, name string) ([]xmlscan.Edit, error) {
 			return nil, fmt.Errorf("rename element: unexpected markup")
 		}
 	}
+	return edits, nil
 }
 
-// formulaEdits returns the byte edits renaming old to name in the
-// formula texts sheet.FormulaTexts yields for one conditionalFormatting
-// or dataValidations element child's bytes, offset by base.
-func formulaEdits(local, child string, base int, old, name string) ([]xmlscan.Edit, error) {
+// formulaEdits returns the byte edits fn makes to the formula texts
+// sheet.FormulaTexts yields for one conditionalFormatting or
+// dataValidations element child's bytes, offset by base.
+func formulaEdits(local, child string, base int, fn func(string) (string, error)) ([]xmlscan.Edit, error) {
 	var edits []xmlscan.Edit
 	err := sheet.FormulaTexts(local, child, func(_, start, end int, text string) error {
-		changed := formula.Rename(text, old, name)
+		changed, err := fn(text)
+		if err != nil {
+			return err
+		}
 		if changed == text {
 			return nil
 		}

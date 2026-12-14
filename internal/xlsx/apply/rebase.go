@@ -112,3 +112,33 @@ func renameNameID(id, old, name string) string {
 	}
 	return model.NameID(name, ref.Name)
 }
+
+// dropRemoved drops what earlier ops reported on the sheets one op
+// deleted: range and sheet units on them, units of names scoped to
+// them (deleted with the sheet), and aliases naming them, so that every
+// id in the result still exists.
+func dropRemoved(res *Result, removed []string) {
+	for _, name := range removed {
+		scoped := model.NameID(name, "") // "name:Sheet!", the prefix of its scoped names
+		out := res.Units[:0]
+		for _, u := range res.Units {
+			switch u.Kind {
+			case ops.UnitRange, ops.UnitSheet:
+				if strings.EqualFold(u.Sheet, name) {
+					continue
+				}
+			case ops.UnitName:
+				if len(u.ID) >= len(scoped) && strings.EqualFold(u.ID[:len(scoped)], scoped) {
+					continue
+				}
+			}
+			out = append(out, u)
+		}
+		res.Units = out
+		for k, v := range res.Aliases {
+			if strings.EqualFold(v, model.SheetID(name)) {
+				delete(res.Aliases, k)
+			}
+		}
+	}
+}

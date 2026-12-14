@@ -288,7 +288,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `range` | `range.set`, `range.clear`, `range.format` |
 | `text` | `text.replace` |
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` |
-| `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder` |
+| `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
 | `name` | `name.add`, `name.set`, `name.delete` |
 
 | Op | Fields |
@@ -305,6 +305,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `sheet.add` | `name`, `as`; the sheet is appended |
 | `sheet.rename` | `at` (a sheet), `name` |
 | `sheet.reorder` | `at` (a sheet), `to` (another sheet), `position` (`before`, `after`) |
+| `sheet.delete` | `at` (a sheet) |
 | `sheet.set` | `at` (a sheet), `state` (`visible`, `hidden`, `very_hidden`), `freeze` (a cell such as `B2`: the first cell that scrolls, so the rows above it and the columns left of it stay in view; `A1` unfreezes); at least one |
 | `name.add` | `name`, `refers_to` (`=` and a formula), `scope` (`workbook`, default, or `sheet:Budget`) |
 | `name.set` | `at` (a name), `refers_to` |
@@ -328,6 +329,31 @@ a no-op. Formulas are not rewritten: a 3-D reference (`Jan:Mar!B2`)
 covers the sheets between its ends in the new order, as in Excel, so a
 move into, out of or across a span reports `stale-values` (as does a
 move in a workbook with a worksheet that cannot be read).
+
+`sheet.delete` deletes a sheet with what only it holds (its drawings,
+charts, images, comments, VML and tables; a part another sheet or the
+workbook also uses stays) and is listed in `deleted` with its own
+sheet-scoped names (contract change, owner sign-off pending). A
+reference to it elsewhere becomes `#REF!` as a whole (`=Gone!A1+1` is
+`=#REF!+1`, as Excel stores it), in cell formulas on every other
+sheet, conditional formatting and data validation formulas, and
+defined names, and so does a reference to one of its tables; each such
+cell or name is a `ref-error` hazard and the save reports
+`stale-values`. A 3-D span with the sheet at an end narrows to the
+sheets that remain (`Jan:Mar!A1` without `Jan` is `Feb:Mar!A1`), and
+one with it inside keeps its text but reports `stale-values`; text in
+strings (`INDIRECT("Gone!A1")`) and hyperlink locations are left. An
+active tab on the deleted sheet moves to the sheet that takes its
+place, or the nearest visible one, and selects it. It is
+`operation_failed` (path `at`, `detail` the construct) for the only
+sheet, the last visible one, a workbook with a VBA project, a sheet
+that holds a pivot table, slicer, timeline or another part the tool
+does not model, a chart on another sheet or a pivot cache that reads
+the sheet (or one of its tables), slicer or timeline caches when the
+sheet has tables, another sheet's extension list that names it, and a
+reference it cannot rewrite into a valid formula; `help sheet.delete`
+lists them. An earlier op's units on the sheet leave `changed`, and an
+alias to it leaves `aliases`.
 
 A structural op (`row.*`, `column.*` insert and delete, `sheet.rename`)
 adjusts the references that point at what it moved, from a closed list
@@ -1056,7 +1082,7 @@ part name. An empty list means the output is complete.
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got |
 | `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed, a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
-| `deleted` | addresses that no longer exist. xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`) and names |
+| `deleted` | addresses that no longer exist. xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |
 
