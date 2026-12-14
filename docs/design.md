@@ -3851,3 +3851,52 @@ v1.
   each family as written, and read's markup sent back to create reads the
   same, paragraph addresses aside. Scaling: `TestScaling` in
   internal/docx/create (tables, lists, images), in `make scaling`.
+
+## Footnotes: `<footnote>` in create and the operations (2026-12-14)
+
+- One writer, `build.Footnotes` (`internal/docx/build/notes.go`), for
+  create and the operations: `build.Options.Footnote` is its `Add`; nil
+  (headers, footers, table.insert cells, a note's own content) refuses
+  at `<field><footnote>`. The html parser already produced
+  `html.AtomNote`; it now carries `Body`, the note's inline atoms (a
+  block element inside a `<footnote>` is a parse refusal).
+- A note is one paragraph: Word's note mark run (`w:footnoteRef`, in the
+  reference style), a space run, then the content built by `Inline` into
+  the note paragraph with the notes part's own link relationships
+  (`build.Linker`). Several-paragraph notes are out of scope.
+- Styles are found by `w:name` ("footnote text", "footnote reference"),
+  then by the English ids: Word localizes style ids (German corpus files
+  have `Funotentext`, `Funotenzeichen`). Without a reference style the
+  reference is superscript (`w:vertAlign`). create adds the template's
+  two styles with the first note; operations never add styles.
+- The part: `/word/footnotes.xml` beside the main document, added with
+  its relationship and content type (`ctypes.RelFootnotes`,
+  `CTWordprocessingmlFootnotes`) and Word's separator (-1) and
+  continuation separator (0), which settings' `w:footnotePr` names when
+  the settings part has no footnotePr (101 of the 113 Word-written
+  corpus files with footnotes have exactly this shape). A footnotes part
+  at another name is refused: the view shows only `/word/footnotes.xml`
+  (pre-existing).
+- Ids: the next note id is one more than the highest in the part (at
+  least 1); paragraph ids come from `Workspace.PackageParaIDs`, free
+  across every part, as the view needs (`checkParagraphIDsAcrossParts`).
+- Track mode: the reference run is one of the operation's inserted
+  groups (`Rev.Insert`/`InsertPlaced`, so it shares the w:ins of the text
+  around it), and the note's mark and content are the author's insertion
+  in the notes part (one w:ins). Direct mode accepts both, as for every
+  other insertion. Revision ids in the notes part are numbered per part
+  (pre-existing behaviour of the reviser).
+- text.insert gains `html` (one of `with` and `html`): text, `<br>`, tabs
+  and `<footnote>` only, the text taking `with`'s run properties
+  (`typingRPr`). Formatting and links stay out of text.insert (refused at
+  the field and `<field><a>`): open question for the owner.
+- Schema: `gen_schema.go` now marks the only element of a repeated
+  sequence as repeated (CT_Footnotes/footnote, CT_Endnotes/endnote,
+  CT_Headers/header, CT_Divs/div, sml CT_FunctionGroups/functionGroup);
+  before, placing a second w:footnote was refused.
+- Laws (`internal/docx/apply/footnote_test.go`): read after write shows
+  the note and its paragraph is addressable; untargeted parts and units
+  are byte-identical (`laws.Kept` on the document and notes parts);
+  refusals write nothing; a failing later op leaves the file unchanged;
+  [a, b] equals [a] then [b]; the change-mode law per operation (the
+  law's acceptAuthored settles the notes part too).

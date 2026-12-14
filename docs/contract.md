@@ -1025,7 +1025,8 @@ no op writes them.
   the closed list for that op.
 
 `text.insert` is new (an insertion point, §6); it needs its own laws and
-a Word check before it ships. The other docx ops are docxdriver 0.5.2's
+a Word check before it ships. Its text is `with` (plain) or `html` (text,
+`<br>` and `<footnote>` only, §7): exactly one of the two. The other docx ops are docxdriver 0.5.2's
 34, renamed. The table is the mapping `tools/oracle` and the op table
 key on: each contract op, the docxdriver op it runs as, and the fields
 that are fixed or moved.
@@ -1111,7 +1112,7 @@ from the same table.
 | `occurrence` | 1-based: which match of `select` |
 | `all` | `true`: every match (of `select`; every revision in revision ops). Not with `occurrence` |
 | `with` | replacement text, plain (no markup) |
-| `html` | content as HTML in the view's dialect (§7) |
+| `html` | content as HTML in the view's dialect (§7); `text.insert`'s is text, `<br>` and `<footnote>` only |
 | `text` | plain text of a new thing (a comment) |
 | `to` | destination address, for `move` and `reorder` |
 | `value` | xlsx: one cell value, in the form of §7a |
@@ -1193,17 +1194,21 @@ and echo the plan.
 written and its hash, to use as the `base` of a plan on the new
 document. With `--dry-run` it checks the HTML and writes nothing. Its
 HTML is the dialect of §7, and what it cannot build is refused with
-`invalid_operation` and a path into the HTML (`html<footnote>`,
+`invalid_operation` and a path into the HTML (`html<endnote>`,
 `html@class`). It builds paragraphs, headings, inline content (formatted
-runs, links, breaks, tabs), equations, page fields, lists (each `<ol>` or
+runs, links, breaks, tabs), footnotes (`<footnote>`, §7) in body
+paragraphs and table cells, equations, page fields, lists (each `<ol>` or
 `<ul>` a numbering definition of its own), tables (spans, nested tables,
 and the style `read` writes on a table, row or cell; any other style is
 refused at `html@style`), images (`<img>` whose `src` is a `data:` URL of
 a PNG, JPEG or GIF), and sections with their headers and footers
-(default, first page, even pages). Notes and comment markers are
-refused; so is an image whose `src` is `read`'s asset address (put the
-asset's `data_url` from `read --kind assets` in `src`) and a placeholder
-`read` wrote for content HTML cannot express.
+(default, first page, even pages). Endnotes (`html<endnote>`), a
+footnote in a header or footer or inside a footnote (`html<footnote>`)
+and comment markers are refused; so is an image whose `src` is `read`'s
+asset address (put the asset's `data_url` from `read --kind assets` in
+`src`) and a placeholder `read` wrote for content HTML cannot express.
+`read`'s markup of a document with notes (its `<aside data-notes>`) is
+not accepted back by `create`: write each note as a `<footnote>`.
 
 **xlsx** `create` prints `{"dry_run", "saved", "new_base"}` as docx
 does. It makes a blank workbook with one sheet, `Sheet1`. Given a plan,
@@ -1583,6 +1588,33 @@ Attribute conventions, both tools:
 - The same name means the same thing in both tools: `data-level` (0-based
   list or outline level), `data-color`, `data-highlight`, `data-kind`.
 - Equations are `<equation display="inline|block">LaTeX</equation>`.
+
+docx footnotes: `<footnote>…</footnote>` is inline content that writes a
+**new** footnote: its reference where the element stands (a run in the
+document's footnote reference character style, found by its name, or
+superscript when the document has none) and its content, inline
+content, as the note's one paragraph (Word's note mark, a space, then
+the content, in the footnote text style when the document has it). The
+note takes the next free id and the footnotes part, its relationship,
+content type and Word's separator notes (ids -1 and 0, named in the
+settings' `footnotePr`) are added when the document has none. Tracked,
+the reference run and the note's content are the author's insertion.
+
+- Allowed in `create` (body paragraphs and table cells),
+  `paragraph.insert`, `paragraph.replace` and `text.insert`'s `html`, in
+  a paragraph of the document's body (a table cell included). Refused
+  with `invalid_operation` at `<field><footnote>` (`ops[0].html<footnote>`):
+  in a paragraph of a header, footer, note, comment or text box; in
+  `header.set`, `footer.set` and `table.insert` cells; inside a
+  `<footnote>`. An image in a note's content is refused at `html<img>`
+  (create) or the field (operations), a placeholder at the field.
+- `read` shows a note as it shows existing ones: the reference as the
+  placeholder `<sup data-note="footnote" data-note-id data-ref>` and the
+  content in `<aside data-notes="footnote">`, its paragraph with its `id`
+  (address it with the text ops). Sent back, the `<sup>` keeps its note;
+  a `<footnote>` always makes a new one.
+- Endnotes are out of scope: `<endnote>` is refused (`<field><endnote>`).
+  So are notes with several paragraphs.
 
 docx, where HTML is a whole paragraph (`paragraph.insert`, and
 `paragraph.replace`, each `html` value or list item):
