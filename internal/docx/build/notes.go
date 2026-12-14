@@ -97,7 +97,25 @@ func NewFootnotes(ws *docxedit.Workspace, opt FootnoteOptions) *Footnotes {
 // its reference. A note inside the body, an image and an endnote are
 // refused (ErrContent); a document whose footnotes part read cannot show
 // (not word/footnotes.xml) is refused as well.
-func (f *Footnotes) Add(body []html.Atom) (Note, error) {
+func (f *Footnotes) Add(body []html.Atom) (Note, error) { return f.add(nil, body) }
+
+// AddParagraph is Add for a note read showed (create given read's
+// <aside data-notes>): the note's paragraph has the properties attrs
+// gives (build.Properties: its style, or none, and its paragraph CSS)
+// instead of the footnote text style, and body, the paragraph's content
+// after its note mark as read shows it, follows the mark with no space
+// added. A list paragraph is refused.
+func (f *Footnotes) AddParagraph(attrs html.ParaAttrs, body []html.Atom) (Note, error) {
+	if attrs.List.OK || attrs.Num.OK {
+		return Note{}, &ElementError{Element: "footnote", Msg: "a note's paragraph cannot be a list item"}
+	}
+	return f.add(&attrs, body)
+}
+
+// add writes a footnote: its paragraph in the footnote text style, the
+// mark, a space and body; with attrs, in attrs' properties, the mark and
+// body.
+func (f *Footnotes) add(attrs *html.ParaAttrs, body []html.Atom) (Note, error) {
 	body = append([]html.Atom(nil), body...)
 	for i, a := range body {
 		switch {
@@ -126,12 +144,15 @@ func (f *Footnotes) Add(body []html.Atom) (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
-	ppr := ""
-	if f.textStyle != "" {
+	ppr, space := "", `<w:r><w:t xml:space="preserve"> </w:t></w:r>`
+	if f.textStyle != "" && attrs == nil {
 		ppr = `<w:pPr><w:pStyle w:val="` + string(tree.EscapeText(f.textStyle)) + `"/></w:pPr>`
 	}
+	if attrs != nil {
+		space = ""
+	}
 	frag := `<w:footnote w:id="` + id + `"><w:p>` + ppr +
-		`<w:r>` + f.refRPr + `<w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r></w:p></w:footnote>`
+		`<w:r>` + f.refRPr + `<w:footnoteRef/></w:r>` + space + `</w:p></w:footnote>`
 	nodes, err := f.ws.Core().Parse(f.root, []byte(frag), nsW)
 	if err != nil || len(nodes) != 1 {
 		return Note{}, errors.Join(errors.New("build: a new footnote did not parse"), err)
@@ -151,8 +172,13 @@ func (f *Footnotes) Add(body []html.Atom) (Note, error) {
 		return Note{}, err
 	}
 	mark := p.Elements()
-	if f.textStyle != "" {
+	if ppr != "" {
 		mark = mark[1:]
+	}
+	if attrs != nil {
+		if err := Properties(f.h, p, *attrs); err != nil {
+			return Note{}, err
+		}
 	}
 	content, err := Inline(f.h, p, nil, body, Options{Link: f.link, ComplexFields: f.opt.ComplexFields})
 	if err != nil {
@@ -325,15 +351,24 @@ func (f *Footnotes) styles() (text, ref string, err error) {
 }
 
 // footnote returns the reference run of a new footnote for atom a, to be
-// placed under container: the note is written through Options.Footnote.
+// placed under container: the note is written through Options.Footnote,
+// or, for a reference to a note read showed (NoteID), Options.ReadNote.
 func (b *builder) footnote(container *tree.Node, a html.Atom) (*tree.Node, error) {
 	if a.Endnote {
 		return nil, errEndnote
 	}
-	if b.opt.Footnote == nil {
+	var n Note
+	var err error
+	switch {
+	case a.NoteID.OK && b.opt.ReadNote == nil:
+		return nil, &ElementError{Element: "sup", Msg: "a note reference (<sup data-note>) can stand only in a paragraph of the document's body (a table cell included), not in a header, footer or note"}
+	case a.NoteID.OK:
+		n, err = b.opt.ReadNote(a.NoteID.V)
+	case b.opt.Footnote == nil:
 		return nil, &ElementError{Element: "footnote", Msg: "a footnote can be written only in a paragraph of the document's body (create, paragraph.insert, paragraph.replace, text.insert), not in a header, footer, table cell an operation writes, or a note"}
+	default:
+		n, err = b.opt.Footnote(a.Body)
 	}
-	n, err := b.opt.Footnote(a.Body)
 	if err != nil {
 		return nil, err
 	}

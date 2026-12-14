@@ -1283,8 +1283,22 @@ footnote in a header or footer or inside a footnote (`html<footnote>`)
 and comment markers are refused; so is an image whose `src` is `read`'s
 asset address (put the asset's `data_url` from `read --kind assets` in
 `src`) and a placeholder `read` wrote for content HTML cannot express.
-`read`'s markup of a document with notes (its `<aside data-notes>`) is
-not accepted back by `create`: write each note as a `<footnote>`.
+`read`'s markup of a document with footnotes is accepted back: each
+reference (`<sup data-note="footnote" data-note-id>`) becomes a new
+footnote whose content is its note in `<aside data-notes="footnote">`,
+the note's one paragraph as `read` shows it (its style, which must be
+one of the new document's or `FootnoteText`, its paragraph CSS, and the
+content after its note mark, with no space added). Notes take the next
+free id, so they are numbered in reference order; the markup then reads
+the same, but for addresses, note ids and the section's page. Refused
+with `invalid_operation`: a reference naming no note, or a second
+reference to one note (`html<sup>`); a note no reference names, a
+second note with an id, a note of several paragraphs or a table, or one
+whose paragraph does not open with its note mark (`html<aside>`); a
+reference in a header or footer (`html<sup>`); endnotes
+(`html<endnote>`); and content of a note create cannot build, at its
+element's path, its message naming the note. `<aside>` is accepted only
+by `create`.
 
 **xlsx** `create` prints `{"dry_run", "saved", "new_base"}` as docx
 does. It makes a blank workbook with one sheet, `Sheet1`. Given a plan,
@@ -1709,7 +1723,8 @@ the reference run and the note's content are the author's insertion.
   placeholder `<sup data-note="footnote" data-note-id data-ref>` and the
   content in `<aside data-notes="footnote">`, its paragraph with its `id`
   (address it with the text ops). Sent back, the `<sup>` keeps its note;
-  a `<footnote>` always makes a new one.
+  a `<footnote>` always makes a new one. To `create`, the `<sup>` and its
+  note in the `<aside>` make a new note with that content (§4).
 - Endnotes are out of scope: `<endnote>` is refused (`<field><endnote>`).
   So are notes with several paragraphs.
 

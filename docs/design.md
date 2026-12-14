@@ -4049,3 +4049,35 @@ v1.
   refusals write nothing; a failing later op leaves the file unchanged;
   [a, b] equals [a] then [b]; the change-mode law per operation (the
   law's acceptAuthored settles the notes part too).
+
+## Footnotes: read's notes markup back into create (2026-12-14)
+
+- read shows a footnote as `<sup data-note="footnote" data-note-id="N"
+  data-ref>` where it stands and its content in `<aside
+  data-notes="footnote">`, one `<div data-note-body data-note-id>` per
+  note (`view/emit.go noteRef`, `view/surface.go`). create now takes
+  that markup: the HTML front end parses `<aside>` only when its caller
+  asks (`htmlx.Options.Aside`, shared engine; docx document HTML sets it,
+  so pptx, vsdx and the docx operations still refuse `<aside>` with
+  `unsupported HTML element <aside>`, unchanged). In document HTML the
+  docx lowering turns the `<sup>` into an `html.AtomNote` with `NoteID`
+  and the aside into notes events, which `html.ParseDocumentNotes`
+  takes out of the sections (`html.Note`: kind, id, blocks).
+- One writer: `build.Footnotes.AddParagraph` is `Add` with the note's
+  paragraph as read shows it: `build.Properties` of its attributes
+  (style or none, paragraph CSS) instead of the footnote text style, and
+  no space after the mark (read shows the note's own text after it).
+  `build.Options.ReadNote` writes the note a reference names; create's
+  `readNotes` (`create/notes.go`) checks the notes first (footnotes only;
+  one paragraph opening with its `note-mark` placeholder; a style of the
+  template or `FootnoteText`) and refuses a reference with no note, a
+  second reference, and a note with no reference.
+- New notes take the next free id, so notes are renumbered in reference
+  order. Round trip (`TestCreateReadNotesRoundTrip`,
+  `TestCreateReadNotesCorpus`): read, create, read reads the same but for
+  addresses, note ids (and the aside's order, which follows them) and the
+  section's page. Corpus (DOCX_CORPUS, 1531 files): 48 with notes, 5
+  equal, 1 with equal notes and a pre-existing body difference
+  (`knownBodyDifferences`), 42 refused at a path into the HTML (the
+  largest groups: localized note styles 9, other localized styles 7,
+  endnotes 8, several-paragraph notes 6).

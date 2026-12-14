@@ -439,6 +439,13 @@ func (s *dialectState) tag(c *cursor, t *tag) error {
 			return errorf("<%s/> requires an id", name)
 		}
 		s.atom(Atom{Kind: AtomMilestone, AtomObject: &AtomObject{Start: name == "comment-start", ID: id.V}})
+	case name == "note-ref" && !t.closing:
+		if !s.inPara {
+			return errors.New("a note reference (<sup data-note>) outside a paragraph")
+		}
+		s.atom(Atom{Kind: AtomNote, AtomObject: &AtomObject{Endnote: t.value("kind").V == "endnote", NoteID: t.value("id")}, Ins: s.ins, Del: s.del})
+	case name == "notes" || name == "note":
+		return errors.New("<aside data-notes> stands at the top level of the document, after its sections, as read writes it")
 	case name == "footnote-ref" || name == "endnote-ref":
 		return errorf("<%s> was removed — notes are inline <footnote>/<endnote> elements at the reference site", name)
 	case (name == "footnote" || name == "endnote") && !t.closing:

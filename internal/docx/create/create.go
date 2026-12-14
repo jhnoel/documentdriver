@@ -12,9 +12,10 @@
 // (default, first, even), and images (data: URLs of PNG, JPEG or GIF,
 // one media part per distinct image), and footnotes in the body
 // (build.Footnotes, with the template's footnote styles added to the
-// document with its first note). read's whole-document markup is
-// accepted unchanged. Endnotes, and footnotes in headers, footers or
-// inside a note, are refused with invalid_operation naming the element.
+// document with its first note): <footnote> and read's notes markup
+// (notes.go). read's whole-document markup is accepted unchanged.
+// Endnotes, and footnotes in headers, footers or inside a note, are
+// refused with invalid_operation naming the element.
 package create
 
 import (
@@ -60,11 +61,15 @@ func BuildAt(input string, mark func(string)) ([]byte, error) {
 	if mark == nil {
 		mark = func(string) {}
 	}
-	sections, err := html.ParseDocument(input, math.LaTeXToOMML)
+	sections, notes, err := html.ParseDocumentNotes(input, math.LaTeXToOMML)
 	if err != nil {
 		return nil, htmlRefusal(err)
 	}
 	mark("create parsed")
+	read, err := lowerNotes(notes)
+	if err != nil {
+		return nil, err
+	}
 	var secs []section
 	for _, sec := range sections {
 		if sec.BodyErr != nil {
@@ -109,7 +114,7 @@ func BuildAt(input string, mark func(string)) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := fill(tpl, input, secs, mark)
+	out, err := fill(tpl, input, secs, read, mark)
 	if err != nil {
 		return nil, err
 	}
@@ -183,8 +188,9 @@ func contentRefusal(err error) error {
 // properties ending every section but the last (on its last paragraph,
 // an empty one when it has none), its headers and footers as new parts
 // referenced from its section properties, w:titlePg for a first-page
-// section, and the document's even and odd headers when a story is even.
-func fill(tpl []byte, input string, secs []section, mark func(string)) ([]byte, error) {
+// section, the document's even and odd headers when a story is even, and
+// read's notes (read) where their references stand.
+func fill(tpl []byte, input string, secs []section, read *readNotes, mark func(string)) ([]byte, error) {
 	pkg, err := opc.OpenBytes(tpl, opc.DefaultLimits())
 	if err != nil {
 		return nil, err
@@ -205,7 +211,8 @@ func fill(tpl []byte, input string, secs []section, mark func(string)) ([]byte, 
 	even := false
 	pics := newMedia(ws)
 	notes := build.NewFootnotes(ws, build.FootnoteOptions{Styles: func() error { return addNoteStyles(ws) }})
-	opt := build.Options{Link: build.Linker(ws, part), Image: pics.in(part), Footnote: notes.Add}
+	read.writer = notes
+	opt := build.Options{Link: build.Linker(ws, part), Image: pics.in(part), Footnote: notes.Add, ReadNote: read.write}
 	for i, sec := range secs {
 		last, err := placeBlocks(h, body, final, sec.blocks, lists, opt, i+1 < len(secs) || len(sec.blocks) > 0, func(j int) {
 			if i == len(secs)/2 && j == len(sec.blocks)/2 {
@@ -248,6 +255,9 @@ func fill(tpl []byte, input string, secs []section, mark func(string)) ([]byte, 
 		if err := evenAndOdd(ws); err != nil {
 			return nil, err
 		}
+	}
+	if err := read.unreferenced(); err != nil {
+		return nil, err
 	}
 	// Finish gives every new paragraph its id.
 	if err := ws.Finish(); err != nil {

@@ -148,6 +148,8 @@ func TestGolden(t *testing.T) {
 					want = goldenAspect{Class: "document-image-source", Hash: h}
 				case !isErr && name == "doc" && documentTableStyle.MatchString(c.Input):
 					want = goldenAspect{Class: "document-table-style", Hash: h}
+				case name == "doc" && documentNotes.MatchString(c.Input):
+					want = goldenAspect{Class: "document-notes", Hash: h}
 				case strings.Contains(c.Input, "data-docx-"):
 					want = goldenAspect{Class: "attribute-names", Hash: h}
 					renamed[c.Input] = true
@@ -169,6 +171,10 @@ func TestGolden(t *testing.T) {
 }
 
 // documentTableStyle finds a style on a table, row or cell.
+// documentNotes matches read's notes markup: an <aside>, or a note
+// reference's <sup data-note> (data-docx-note in docxdriver's names).
+var documentNotes = regexp.MustCompile(`<aside\b|<sup\b[^>]*\bdata-(?:docx-)?note=`)
+
 var documentTableStyle = regexp.MustCompile(`<(table|tr|td|th)\b[^>]*\bstyle=`)
 
 func fmtJSON2(v any) string {

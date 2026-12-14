@@ -36,6 +36,11 @@ type Options struct {
 	// footnotes are refused, as in a header, a footer or a table cell an
 	// operation writes.
 	Footnote func(body []html.Atom) (Note, error)
+	// ReadNote writes the note a reference read showed names (an
+	// AtomNote with NoteID: <sup data-note data-note-id> in create's
+	// document HTML, its content in the document's <aside data-notes>)
+	// and returns its reference. Nil: such references are refused.
+	ReadNote func(id string) (Note, error)
 	// Image adds the media part of an image's data: URL, related from
 	// the part being built (the caller allocates it and dedupes), and
 	// gives the picture's relationship id, drawing id and own size. Nil:

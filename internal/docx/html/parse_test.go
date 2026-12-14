@@ -145,6 +145,7 @@ func TestFragmentErrors(t *testing.T) {
 		{"<p>a<b>b<p>c</b>d", "unsupported HTML structure: <p> closes the open <p> while <b> is still open"},
 		{`<p class="a" class="b">x</p>`, "duplicate HTML attribute class; write it once"},
 		{"<script>x</script>", "unsupported HTML element <script>"},
+		{`<aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><p>x</p></div></aside>`, "unsupported HTML element <aside>"},
 		{"<p><b><b>x</b></b></p><p>\x00</p>", `invalid HTML: ParseDiagnostic { severity: Error, message: "unexpected-null-character", location: SourceLocation { line: 1, column: 27, byte_offset: 26 } }`},
 	} {
 		_, err := ParseFragment(tc.in, nil)

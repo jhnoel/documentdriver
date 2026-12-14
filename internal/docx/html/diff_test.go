@@ -158,7 +158,7 @@ func docJSON(secs []Section, err error) any {
 }
 
 func treeJSON(input string) any {
-	root, err := parseHTML(input)
+	root, err := parseHTML(input, false)
 	if err != nil {
 		return map[string]any{"err": strings.TrimPrefix(err.Error(), "invalid HTML: ")}
 	}
@@ -269,6 +269,10 @@ var emptyMarkerSelfClosing = regexp.MustCompile(`<(image|comment-start|comment-e
 //   - document-image-source: an image of document HTML whose src is not
 //     a data: URL; both refuse it, Go's create with a message that names
 //     read's asset address and where its bytes are (ImageSourceError).
+//   - document-notes: read's notes markup in document HTML (<aside
+//     data-notes>, <sup data-note data-note-id>): docxdriver refuses
+//     <aside>; Go's create takes the notes back (ParseDocumentNotes), and
+//     refuses what is not read's form with its own message.
 //   - empty-marker-prepass: docxdriver rewrites <section/>, <image/> and
 //     the other empty markers with a regular expression over the raw input,
 //     including inside attribute values; Go applies the rule to tags only.
@@ -288,6 +292,8 @@ func intendedClass(input string, goV, rustV any) string {
 		return "document-image-source"
 	case !isErr && rustIsErr && strings.Contains(rustErr, "unsupported table formatting attribute style"):
 		return "document-table-style"
+	case documentNotes.MatchString(input) && (isErr || rustIsErr):
+		return "document-notes"
 	case isErr && strictInput.MatchString(goErr):
 		return "strict-input"
 	case isErr && strings.HasPrefix(goErr, "unknown HTML attribute "):

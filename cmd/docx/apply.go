@@ -151,7 +151,9 @@ Notes: read shows an existing note's reference as a placeholder, <sup
 data-note data-note-id data-ref>, and its content in <aside data-notes>
 (each paragraph with its id). Send the <sup> back to keep the note; a
 <footnote> is only for a new note. Edit a note's text with the text ops
-at its paragraph's id.
+at its paragraph's id. create takes read's whole markup of a document
+with footnotes: each <sup> with its note in the <aside> becomes a new
+footnote with that one paragraph (endnotes are refused).
 
 Placeholders: content the HTML cannot edit (a drawing, a chart, an
 object, a symbol, a note reference, a field, a content control, a ruby,

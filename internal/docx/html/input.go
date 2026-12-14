@@ -78,11 +78,12 @@ var emptyMarkers = map[string]bool{
 }
 
 // parseHTML is the front of normalize: the document/fragment decision and
-// the HTML5 parse.
-func parseHTML(input string) (*htmlx.Node, error) {
+// the HTML5 parse. Document HTML (create) may hold read's <aside
+// data-notes>; elsewhere <aside> stays an unsupported element.
+func parseHTML(input string, documentHTML bool) (*htmlx.Node, error) {
 	full := ascii.Lower(strings.TrimLeftFunc(input, unicode.IsSpace))
 	document := strings.HasPrefix(full, "<!doctype") || strings.HasPrefix(full, "<html")
-	root, err := htmlx.ParseHTML(input, htmlx.Options{Document: document, SelfClosing: emptyMarkers, Strict: true})
+	root, err := htmlx.ParseHTML(input, htmlx.Options{Document: document, SelfClosing: emptyMarkers, Strict: true, Aside: documentHTML})
 	return root, htmlError("invalid HTML: ", err)
 }
 
@@ -108,7 +109,7 @@ func htmlError(prefix string, err error) error {
 // lowerHTML parses and lowers input into dialect events (input.rs
 // normalize); document enables sections, headers and footers.
 func lowerHTML(input string, document bool, eq LatexToOMML) ([]ev, error) {
-	root, err := parseHTML(input)
+	root, err := parseHTML(input, document)
 	if err != nil {
 		return nil, err
 	}
@@ -127,6 +128,8 @@ type lower struct {
 	lists    []list
 	document bool
 	eq       LatexToOMML
+	// inNotes is set while an <aside data-notes> is lowered.
+	inNotes bool
 }
 
 // hasAttr reports whether node n carries attribute name.
@@ -288,6 +291,12 @@ func (l *lower) node(n *htmlx.Node, inline bool) ([]ev, error) {
 		// document has nothing to keep, so it is a new field, as
 		// <page-number/> and <page-count/> are.
 		return l.span(n, inline)
+	}
+	if l.document && name == "sup" && hasAttr(n, "data-note") {
+		return noteRef(n, inline)
+	}
+	if l.document && name == "aside" {
+		return l.notes(n, inline)
 	}
 	newImage := l.document && (name == "img" || name == "image")
 	if ref, ok := n.Attr("data-ref"); ok && strings.Contains(ref, "opaque:") && !newImage || name == "opaque" {

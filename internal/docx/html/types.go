@@ -176,8 +176,11 @@ type AtomObject struct {
 	Start   bool
 	ID      string
 	Endnote bool
-	NoteID  Opt[string]
-	Inner   string
+	// NoteID is set on a reference to a note read showed (<sup
+	// data-note data-note-id> in document HTML): the id of its note in
+	// the document's <aside data-notes>. Body and Inner are then empty.
+	NoteID Opt[string]
+	Inner  string
 	// Body is a note's content as the atoms of one paragraph (Inner is
 	// the same content as canonical dialect markup).
 	Body []Atom

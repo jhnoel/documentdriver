@@ -23,6 +23,7 @@ func FuzzParseFragment(f *testing.F) {
 		`<!DOCTYPE html><html><body><header first><p>h</p></header><p>x</p><section/><p>y</p></body></html>`,
 		`<p>Claim<footnote>Source, <i>2024</i>, <a href="https://x">l</a>.</footnote> continues<footnote></footnote></p>`,
 		`<p>a<footnote>b<footnote>c</footnote><br><equation display="inline">x</equation></footnote><endnote>e</endnote></p>`,
+		`<p>a<sup data-note="footnote" data-note-id="1" data-ref="0A1B2C3D/opaque:1"><a>1</a></sup></p><aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><p><opaque data-ref="opaque:1" data-kind="note-mark"></opaque> n</p></div></aside>`,
 	} {
 		f.Add(s)
 	}

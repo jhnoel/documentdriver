@@ -30,14 +30,35 @@ type Section struct {
 	BodyBlank bool
 }
 
-// ParseDocument lowers document HTML and splits it into sections. A
+// Note is one note of read's <aside data-notes>: its kind, its id (the
+// data-note-id its references carry) and its content as blocks.
+type Note struct {
+	Endnote bool
+	ID      string
+	Items   []Item
+	Err     error // the note's dialect error, if any
+}
+
+// ParseDocument is ParseDocumentNotes for a caller that takes no notes:
+// a document holding <aside data-notes> is refused.
+func ParseDocument(input string, eq LatexToOMML) ([]Section, error) {
+	sections, notes, err := ParseDocumentNotes(input, eq)
+	if err == nil && len(notes) > 0 {
+		return nil, errorf("<aside data-notes> is not accepted here")
+	}
+	return sections, err
+}
+
+// ParseDocumentNotes lowers document HTML and splits it into sections and
+// the notes of its <aside data-notes> elements, in document order. A
 // lowering error fails the whole document; the dialect errors of each
 // piece are returned with the piece.
-func ParseDocument(input string, eq LatexToOMML) ([]Section, error) {
+func ParseDocumentNotes(input string, eq LatexToOMML) ([]Section, []Note, error) {
 	evs, err := lowerHTML(input, true, eq)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	var notes []Note
 	var sections []Section
 	var cur Section
 	var body []ev
@@ -74,7 +95,7 @@ func ParseDocument(input string, eq LatexToOMML) ([]Section, error) {
 				}
 			}
 			if end == len(rest) {
-				return nil, errorf("unclosed <%s>", e.name)
+				return nil, nil, errorf("unclosed <%s>", e.name)
 			}
 			slot := Chrome{Scope: "hdr", Kind: "default"}
 			if e.name == "footer" {
@@ -91,9 +112,15 @@ func ParseDocument(input string, eq LatexToOMML) ([]Section, error) {
 			rest = rest[end+1:]
 			continue
 		}
+		if e.kind == evOpen && e.name == "notes" {
+			var taken []Note
+			taken, rest = takeNotes(e, rest[1:])
+			notes = append(notes, taken...)
+			continue
+		}
 		next := len(rest)
 		for i, x := range rest {
-			if x.kind == evOpen && x.name == "section" {
+			if x.kind == evOpen && (x.name == "section" || x.name == "notes") {
 				next = i
 				break
 			}
@@ -113,7 +140,47 @@ func ParseDocument(input string, eq LatexToOMML) ([]Section, error) {
 		sections[0].BodyErr = nil
 		sections[0].BodyBlank = false
 	}
-	return sections, nil
+	return sections, notes, nil
+}
+
+// takeNotes takes the notes of a lowered <aside data-notes> (open, then
+// rest up to its close) and returns them and the events after it. The
+// lowering emits the aside whole, with no aside inside it.
+func takeNotes(open ev, rest []ev) ([]Note, []ev) {
+	endnote := false
+	for _, a := range open.attrs {
+		if a.name == "kind" && a.value.V == "endnote" {
+			endnote = true
+		}
+	}
+	var notes []Note
+	for len(rest) > 0 {
+		e := rest[0]
+		rest = rest[1:]
+		if e.kind == evClose && e.name == "notes" {
+			break
+		}
+		if e.kind != evOpen || e.name != "note" {
+			continue
+		}
+		n := Note{Endnote: endnote}
+		for _, a := range e.attrs {
+			if a.name == "id" {
+				n.ID = a.value.V
+			}
+		}
+		end := 0
+		for end < len(rest) && (rest[end].kind != evClose || rest[end].name != "note") {
+			end++
+		}
+		n.Items, n.Err = parseEvents(trimEvents(trimEvents(rest[:end], unicode.IsSpace, false), unicode.IsSpace, true))
+		notes = append(notes, n)
+		if end < len(rest) {
+			end++
+		}
+		rest = rest[end:]
+	}
+	return notes, rest
 }
 
 // isNewline reports whether r is a newline.
