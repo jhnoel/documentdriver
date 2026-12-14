@@ -4201,6 +4201,104 @@ and formulas (`shift.ShiftDataValidations`, `RenameElement`,
   hold an x14 or unmodeled one, 12 on sheets that are not worksheets or
   cannot be read. Not verified in Excel.
 
+### Conditional formatting (2026-12-14, owner sign-off pending)
+
+The data validation design is the model: one reader shared by read
+and write (`sheet.ReadConditionalFormats`, on xmlscan: each block's
+sqref, `pivot` and span, each rule's attributes, formulas, span and
+whether it holds markup the tool does not model), spans of the
+top-level `conditionalFormatting` elements recorded by `sheet.Scan`
+(`Index.ConditionalFormatSpans`; several elements, unlike
+`dataValidations`), and the ops reading `edit.Sheet.Element`, which
+reflects earlier ops of the plan. Shifts, `sheet.rename` and
+`sheet.delete` already rewrote CF ranges and formulas; nothing there
+changed.
+
+- **Read form.** `conditional_formats` sits after `validations`, one
+  entry per stored block (`at` its sqref, as validations show theirs),
+  rules in stored order. `type` and `operator` are ST_CfType and
+  ST_ConditionalFormattingOperator through `cli.Snake`
+  (`sheet.CFTypeEnum`, `CFOperatorEnum`). Attributes are shown when
+  set and default as the schema has them (`aboveAverage` true, the
+  others false). `sheet.ShowRule` is the one view both sides compare
+  (`sheet.SameRuleView`).
+- **Grounded forms.** From Excel-authored corpus files (app.xml
+  Microsoft Excel): text rules `NOT(ISERROR(SEARCH("Grain",B3)))`
+  (apache-poi `ConditionalFormattingSamples.xlsx`), `ISERROR(SEARCH(..))`,
+  `LEFT(A3,LEN(".."))=".."`, `RIGHT(..)` with text quotes doubled
+  (libreoffice-core `tdf166413.xlsx`), `LEN(TRIM(D8))>0` for
+  notContainsBlanks with sqref `G17:K17 D8:K8`, the formula relative
+  to the top-left of the areas' bounds, not the first area
+  (`tdf134769.xlsx`); containsBlanks `LEN(TRIM(A1))=0` only from
+  ClosedXML `CFIsBlank.xlsx` (no Excel-written one in the corpus).
+  `sheet.RuleFormula` writes these; a text or blank rule whose stored
+  formula or operator is not this form is shown with its formulas and
+  is read-only. cfRule attribute order type, dxfId, priority,
+  stopIfTrue, aboveAverage, percent, bottom, operator, text, timePeriod,
+  rank, stdDev, equalAverage (open-xml-sdk `basicspreadsheet.xlsx`,
+  `FilterByCF.xlsx`, the schema's order).
+- **dxf.** `cellfmt.OfDxf` shows a dxfs entry in range.format's
+  fields; it reads `bgColor` of an untyped or solid patternFill as the
+  fill (Excel's form: `<fill><patternFill><bgColor rgb="FFFFC7CE"/>`,
+  apache-poi `NewStyleConditionalFormattings.xlsx`), `<b/>`, `<i
+  val="0"/>` (`56274.xlsx`), `<u val="none"/>`
+  (`missingcalcchainpart.xlsx`), borders with `<color auto="1"/>`
+  (`StructuredRefs-lots-with-lookups.xlsx`) or rgb (openpyxl
+  `conditional-formatting.xlsx`). Anything else (number format, font
+  size or name, theme or indexed colour, patterns, unequal edges,
+  alignment) is left out with a reason, the cellfmt reasons where they
+  apply. `edit.DxfXML` writes the same forms (`TestDxfRoundTrip`: OfDxf
+  of DxfXML is the format, over 2,000 random ones) and
+  `Styles.WithDxf` reuses an entry with identical bytes or appends one
+  through the styles code range.format uses (`appendMember`). A dxfs
+  list holding anything but dxf (Hancell's mc:AlternateContent,
+  apache-poi `style-alternate-content.xlsx`) makes dxfIds underived:
+  no format is shown, and none is added.
+- **Ops.** `range.set_conditional_format` and
+  `range.delete_conditional_format`, validation's shape: blocks wholly
+  inside `at` are replaced, crossing is refused. A rule equal (as
+  shown, with the priority when given and the dxf as shown) to the
+  rule at the same index of the block at the same areas keeps its
+  bytes, so sending read's list back writes nothing even where read
+  could not show everything; a changed rule whose dxf shows as the
+  replaced rule's keeps its dxfId, so changing `stop_if_true` leaves
+  styles alone. Priorities: given, else the replaced rule's at the same
+  index, else after the largest of every main and x14 priority on the
+  sheet; unique against the rules left on the sheet, except a priority
+  the replaced rule already held (LibreOffice writes blocks sharing
+  priorities: `formats.xlsx`). `edit.Sheet.SetElement` replaces runs
+  of touching elements as one span: one empty replacement per element
+  made the splice's junction check quadratic (4,000 blocks took 24 s,
+  ratio 13; now 1.9 s, ratio 4).
+- **Read-only.** colorScale, dataBar, iconSet, timePeriod,
+  containsErrors and notContainsErrors show type and priority with a
+  note and are refused on write (their settings, cfvo lists and
+  colours, are not modeled: not trivial); x14 blocks and pivot blocks
+  are left out with a note and refuse a set or delete over their
+  cells; a block over one is deleted whole by
+  `range.delete_conditional_format` but not replaced.
+- **Verified.** `TestCondFormatsRead`, `TestCondFormatsWrite` (11
+  plans through the real gate with read-back, bytes, untouched parts,
+  atomicity, determinism, shifts before and after), `Identity`,
+  `Refused` (36), `KeepStoredFormula`, `KeepDxf`,
+  `InheritedDuplicatePriority`, `DxfsOther`, `NoStylesPart`, the
+  `laws.Suite` in `laws_condformats_test.go`, `TestScalingCondFormats`
+  (apply set and delete, read), `FuzzReadConditionalFormats`, and
+  LibreOffice's conversion of a written workbook, which keeps every
+  rule and dxf (it renumbers priorities). Corpus (1,488 workbooks, 43
+  without a readable summary): 927 blocks read (751 expression, 246
+  cell_is, 160 color_scale, 146 data_bar, 120 icon_set, 90
+  above_average, 42 top10 rules, and fewer of the rest); 424 sendable
+  blocks sent back as one no-op plan per workbook (87 plans); not
+  sendable: 421 with a read-only type, 74 sharing cells with another
+  block, 8 with stored values outside the op's bounds; 73 x14 notes.
+  A cell_is rule with a dxf on A1:A10 of the first sheet: 1,377 ok, 52
+  refused by the op's rules (23 crossing, 15 x14, 14 read-only rules
+  inside), 15 unreadable targets (11 sheets that are not worksheets or
+  cannot be edited, 3 styles parts without cellXfs, 1 Hancell dxfs). The laws
+  ran on every workbook with blocks (227 inverses read back). Not
+  verified in Excel.
+
 ### Cell comments (2026-12-14, owner sign-off pending)
 
 `read --kind comments` and `comment.add`, `comment.set`,

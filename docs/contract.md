@@ -433,7 +433,7 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | Noun | Operations |
 | --- | --- |
 | `cell` | `cell.set`, `cell.merge`, `cell.split` |
-| `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink`, `range.set_validation`, `range.delete_validation` |
+| `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink`, `range.set_validation`, `range.delete_validation`, `range.set_conditional_format`, `range.delete_conditional_format` |
 | `text` | `text.replace` |
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` |
 | `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
@@ -455,6 +455,8 @@ bottom inset. Any other key, an empty object or another JSON kind is
 | `range.delete_hyperlink` | `at` (a cell or an area) |
 | `range.set_validation` | `at` (one or more areas: `Budget!A2:A10`, `Budget!A2:A10 C2`), `type` (`none`, `whole`, `decimal`, `list`, `date`, `time`, `text_length`, `custom`), `operator` (`between`, `not_between`, `equal`, `not_equal`, `less_than`, `less_than_or_equal`, `greater_than`, `greater_than_or_equal`), `formula1`, `formula2` (`=` and a formula), `items` (a list's choices, instead of `formula1`), `allow_blank`, `show_drop_down`, `show_input_message`, `show_error_message`, `prompt` (`{title, text}`), `error` (`{style, title, text}`, `style` `stop`, `warning` or `information`) |
 | `range.delete_validation` | `at` (one or more areas) |
+| `range.set_conditional_format` | `at` (one or more areas), `rules` (in order of the block, each `{type, priority, operator, formulas, text, rank, percent, bottom, above_average, equal_average, std_dev, dxf, stop_if_true}`; `type` `cell_is`, `expression`, `contains_text`, `not_contains_text`, `begins_with`, `ends_with`, `contains_blanks`, `not_contains_blanks`, `top10`, `above_average`, `duplicate_values`, `unique_values`; `operator` (`cell_is`) `less_than`, `less_than_or_equal`, `equal`, `not_equal`, `greater_than_or_equal`, `greater_than`, `between`, `not_between`; `dxf` `{bold, italic, underline, color, fill, border, border_color}` as `range.format` takes them) |
+| `range.delete_conditional_format` | `at` (one or more areas) |
 | `sheet.add` | `name`, `as`; the sheet is appended |
 | `sheet.rename` | `at` (a sheet), `name` |
 | `sheet.reorder` | `at` (a sheet), `to` (another sheet), `position` (`before`, `after`) |
@@ -546,6 +548,57 @@ not model (such as an `x12ac:list`) is left out of `read` with a note;
 is `operation_failed`. Row and column inserts and deletes move
 validation ranges and formulas (a validation whose cells are all
 deleted goes); `sheet.rename` and `sheet.delete` rewrite their formulas.
+
+Conditional formatting (contract change, owner sign-off pending):
+`range.set_conditional_format` gives the cells of `at` one block of
+conditional formatting rules whose range is `at` (one or more areas,
+as for `range.set_validation`). It replaces the blocks each of whose
+areas lies inside one area of `at`, and is `operation_failed` (path
+`at`, `detail` the block's range) when a block has cells both inside
+and outside `at`. `range.delete_conditional_format` removes the
+blocks inside `at` (the same refusal; none inside is a no-op), the
+read-only ones included. The fields are those of `read`'s
+`conditional_formats` (§8), and each entry with
+`"op":"range.set_conditional_format"` added writes nothing (unless a
+rule below refuses what the file stores). A rule equal to what `read`
+shows for the rule at the same index of the block at the same areas
+(with the same priority, when one is given, and the same `dxf`) keeps
+its stored bytes, attributes and formatting `read` does not show
+included; a changed rule whose `dxf` shows as the replaced rule's
+keeps that rule's format entry.
+`cell_is` takes `operator` and one formula (two for `between` and
+`not_between`); `expression` takes one formula and no operator; the
+other types take no formula. Formulas are `=` and a formula, stored as
+cell formulas are, relative to the top-left cell of `at`'s areas.
+`contains_text`, `not_contains_text`, `begins_with` and `ends_with`
+take `text` (1 to 255 characters, no control character), stored with
+the formula Excel writes for it (`NOT(ISERROR(SEARCH("x",A1)))` and
+its kin); `contains_blanks` and `not_contains_blanks` are stored with
+Excel's `LEN(TRIM(A1))=0` and `>0`. `top10` takes `rank` (1 to 1000,
+1 to 100 with `percent`) and `bottom`; `above_average` takes
+`above_average` (default `true`), `equal_average` and `std_dev` (1 to
+3); `duplicate_values` and `unique_values` take nothing more.
+`priority` is 1 to 2,147,483,647 and unique on the sheet: a rule
+that leaves it out keeps the priority of the rule it replaces (at the
+same index of the block at the same areas), and a new rule takes the
+next after the sheet's largest; a priority another rule on the sheet
+holds is `operation_failed` at `rules[i].priority` (a duplicate the
+file already had is kept, not refused). `dxf` is stored as a new
+entry of the styles part's differential formats, or an existing one
+with the same bytes, in the form Excel writes; a workbook without a
+styles part gains one. `color_scale`, `data_bar`, `icon_set`,
+`time_period`, `contains_errors` and `not_contains_errors` rules are
+read-only: `read` shows their type and priority with a note, writing
+one is `invalid_operation` at `rules`, and a set over a block holding
+one, or a rule holding markup the tool does not model, is
+`operation_failed` at `at` (`range.delete_conditional_format` removes
+it). Conditional formats an Excel 2010 extension list (x14) holds
+(such as Excel's own data bars) are read-only: `read` leaves them out
+with a note, and a set or delete over any of their cells is
+`operation_failed` at `at`; so is a pivot table's conditional format
+(`pivot`). Row and column inserts and deletes move block ranges and
+formulas, and `sheet.rename` and `sheet.delete` rewrite their
+formulas, as before.
 
 Cell comments (contract change, owner sign-off pending): the
 comments are Excel's notes (legacy comments). A cell has at most one:
@@ -2061,7 +2114,7 @@ form in `read` output and in plans (`help values`).
   `dimension` is the range the file stores; the used range is shown
   only when a sheet is read. `--sheet` or `--range` gives cells,
   keyed by address:
-  `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"hyperlinks":[…],"validations":[…],"notes":[]}`.
+  `{"base","sheet","range","view","cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges":[…],"hyperlinks":[…],"validations":[…],"conditional_formats":[…],"notes":[]}`.
   `--view cells|values|formulas` (§7a); `--detail styles` adds
   `styles`, a list of `{"at", <format fields>}` regions;
   `--kind workbook|names|tables|styles|comments`.
@@ -2110,6 +2163,29 @@ form in `read` output and in plans (`help values`).
   `errorStyle` is not a schema value, or that holds markup the tool
   does not model, and every extension-list (x14) validation, is left
   out with a note (contract change, owner sign-off pending).
+- **xlsx** `read --sheet` and `--range` list in `conditional_formats`
+  the conditional formatting blocks with a cell in the range read
+  (`--sheet`: the whole sheet), each at its whole range, in the order
+  the sheet stores them (`[]` for none):
+  `{"at":"Budget!B2:B10","rules":[{"type":"cell_is","priority":2,"operator":"greater_than","formulas":["=100"],"dxf":{"color":"9C0006","fill":"FFC7CE"}},{"type":"contains_text","priority":3,"text":"Grain","stop_if_true":true}]}`.
+  `type` and `operator` are the schema's names in snake_case;
+  `formulas` (`=` and the formula as Excel shows it) are shown for
+  `cell_is` and `expression` rules; a text rule shows `text` and a
+  blank rule nothing more when its stored formula is the one Excel
+  writes (otherwise it shows its formulas and is read-only, with a
+  note); `rank`, `percent`, `bottom`, `above_average` (when `false`),
+  `equal_average`, `std_dev` and `stop_if_true` are shown when set.
+  `dxf` is the rule's differential format in `range.format`'s fields
+  (`bold`, `italic`, `underline`, `color`, `fill`, `border`,
+  `border_color`), left out when it has none of them; what those
+  fields cannot show (a number format, a font size, a theme colour, a
+  pattern, unequal border edges, alignment) is left out with a note.
+  A color scale, data bar or icon set, and a time-period or error rule,
+  shows its `type` and `priority` only, with a note that it is
+  read-only. A block whose range does not parse, or a pivot table's,
+  and every rule an extension list (x14) holds, is left out with a
+  note (note kind `conditional_format`; contract change, owner
+  sign-off pending).
 - **xlsx** `read --kind comments` (alone or with `--sheet`; `--range`,
   `--view`, `--group`, `--limit` and `--detail` are `usage`) lists
   every sheet's comments in sheet order, each sheet's in the order it
@@ -2131,8 +2207,9 @@ form in `read` output and in plans (`help values`).
 - **xlsx** `read` lists what it does not model as `opaque`
   (`{"id":"sheet:Budget/opaque:1","kind":"chart","range":"Budget!F2:M20"}`).
   Sheet kinds: `chart`, `image`, `shape`, `pivot_table`,
-  `conditional_formatting`, `data_validation` (an extension-list or
-  unmodeled one; the others are in `validations`), `sparkline`, `slicer`,
+  `conditional_formatting` (an extension-list or pivot one; the
+  others are in `conditional_formats`), `data_validation` (an
+  extension-list or unmodeled one; the others are in `validations`), `sparkline`, `slicer`,
   `control`. Workbook kinds: `vba_project`, `external_link`,
   `connection`, `custom_xml`.
 - **xlsx** `find <file> <query>` gives `{"base","matches":[…]}`: the
