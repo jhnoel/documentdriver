@@ -225,6 +225,53 @@ func TestSetNotesSequence(t *testing.T) {
 	}
 }
 
+// TestSetNotesAfterSlideAdd: slide.add's new slide has no notes slide,
+// so read shows no notes for it; slide.set_notes on a slide slide.add
+// made earlier in the same plan makes it one, related to that slide, and
+// changed lists both new slides as read lists them.
+func TestSetNotesAfterSlideAdd(t *testing.T) {
+	path := testdeck.Notes(t)
+	res, err := Run(path, []byte(`{"ops":[
+		{"op":"slide.add","layout":"slideLayout1"},
+		{"op":"slide.add","layout":"slideLayout1"},
+		{"op":"slide.set_notes","at":"slide6","html":"<p>Added</p>"}]}`), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := summary(t, path)
+	var five, six string
+	for _, c := range res.Changed {
+		switch {
+		case strings.Contains(string(c), `"slide":"slide5"`):
+			five = string(c)
+		case strings.Contains(string(c), `"slide":"slide6"`):
+			six = string(c)
+		}
+	}
+	if len(res.Changed) != 2 || five == "" || six == "" {
+		t.Fatalf("changed %s", res.Changed)
+	}
+	if strings.Contains(five, `"notes"`) {
+		t.Errorf("slide.add's slide shows notes in changed: %s", five)
+	}
+	if !strings.HasSuffix(six, `"notes":"<p>Added</p>"}`) {
+		t.Errorf("changed lacks the notes set on the added slide: %s", six)
+	}
+	if !strings.Contains(got, five) || !strings.Contains(got, six) {
+		t.Errorf("slide list differs from changed:\n%s\n%s\n%s", got, five, six)
+	}
+	after := deckParts(t, path)
+	if r := after["/ppt/slides/_rels/slide5.xml.rels"]; strings.Contains(r, "notesSlide") {
+		t.Errorf("slide.add's slide has a notes slide: %s", r)
+	}
+	if r := after["/ppt/notesSlides/_rels/notesSlide4.xml.rels"]; !strings.Contains(r, `Target="../slides/slide6.xml"`) {
+		t.Errorf("the new notes slide is not related to the added slide: %q", r)
+	}
+	if r := after["/ppt/slides/_rels/slide6.xml.rels"]; !strings.Contains(r, `Target="../notesSlides/notesSlide4.xml"`) {
+		t.Errorf("the added slide is not related to its notes slide: %s", r)
+	}
+}
+
 // TestSetNotesRefusals: a deck without a notes master, a notes master
 // without a body placeholder, a notes slide without one, a notes slide
 // that cannot be read, a missing html field and bad html; the deck is
