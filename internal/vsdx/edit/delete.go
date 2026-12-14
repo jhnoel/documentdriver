@@ -80,10 +80,6 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 		deleted = append(deleted, vsd.ShapeID(pageAddr, id, dup))
 		return true
 	})
-	type freeEnd struct {
-		shape *tree.Node
-		begin bool
-	}
 	var frees []freeEnd
 	seenFree := map[freeEnd]bool{}
 	var changedShapes []*tree.Node
@@ -132,6 +128,38 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 			return nil, nil, fmt.Errorf("vsdx edit: %w", err)
 		}
 	}
+	if err := w.freeEnds(part, pageAddr, frees, deletedFirst); err != nil {
+		return nil, nil, err
+	}
+	if err := w.core.Delete(part, target); err != nil {
+		return nil, nil, fmt.Errorf("vsdx edit: %w", err)
+	}
+	delete(w.shapes, part)
+	var changed []string
+	for _, sn := range changedShapes {
+		if id, ok := shapeID(sn); ok {
+			changed = append(changed, vsd.ShapeID(pageAddr, id, 1))
+		}
+	}
+	return deleted, changed, nil
+}
+
+// freeEnd is one connector end a write frees from its glue: the
+// connector's Shape element and whether the end is its begin.
+type freeEnd struct {
+	shape *tree.Node
+	begin bool
+}
+
+// freeEnds removes the glue formulas of each end in frees, keeping
+// every cell's V: the end's X and Y formulas when they name a shape of
+// targets through Sheet.N! (the PAR(PNT(Sheet.N!...)) form) or are
+// _WALKGLUE, and its trigger formula (BegTrigger, EndTrigger) when it
+// names one (_XFTRIGGER(Sheet.N!EventXFMod)). Cells the shape does
+// not store, or stores with no formula, are left alone (object.delete
+// for the survivors of a deleted shape, object.duplicate for a
+// copy's ends glued outside it).
+func (w *Workspace) freeEnds(part, pageAddr string, frees []freeEnd, targets map[uint32]bool) error {
 	shapeHandles := map[*tree.Node]*core.Handle{}
 	for _, fe := range frees {
 		h := shapeHandles[fe.shape]
@@ -158,30 +186,18 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 			if !has {
 				continue
 			}
-			strip := false
-			if name == cellBegTrigger || name == cellEndTrigger {
-				strip = formulaRefsDeleted(f, deletedFirst)
-			} else {
-				strip = formulaRefsDeleted(f, deletedFirst) || strings.HasPrefix(f, walkGluePrefix)
+			strip := formulaRefsDeleted(f, targets)
+			if name != cellBegTrigger && name != cellEndTrigger {
+				strip = strip || strings.HasPrefix(f, walkGluePrefix)
 			}
 			if strip {
 				if err := h.RemoveNodeAttr(cell, "F"); err != nil {
-					return nil, nil, fmt.Errorf("vsdx edit: %w", err)
+					return fmt.Errorf("vsdx edit: %w", err)
 				}
 			}
 		}
 	}
-	if err := w.core.Delete(part, target); err != nil {
-		return nil, nil, fmt.Errorf("vsdx edit: %w", err)
-	}
-	delete(w.shapes, part)
-	var changed []string
-	for _, sn := range changedShapes {
-		if id, ok := shapeID(sn); ok {
-			changed = append(changed, vsd.ShapeID(pageAddr, id, 1))
-		}
-	}
-	return deleted, changed, nil
+	return nil
 }
 
 // connectID parses element c's attribute name as a uint32, reporting
