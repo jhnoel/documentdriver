@@ -138,6 +138,7 @@ FUZZ_TARGETS = \
 	./internal/xlsx/numfmt:FuzzClassify \
 	./internal/xlsx/sheet:FuzzScan \
 	./internal/xlsx/sheet:FuzzSST \
+	./internal/xlsx/sheet:FuzzReadValidations \
 	./internal/xlsx/read:FuzzRead \
 	./internal/xlsx/read:FuzzReadParts \
 	./internal/xlsx/read:FuzzFind \
