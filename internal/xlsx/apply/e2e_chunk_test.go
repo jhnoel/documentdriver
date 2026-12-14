@@ -207,6 +207,13 @@ func v2Cases() []v2Case {
 			&ops.SheetSet{At: ops.AtSheet("sheet:Other"), Freeze: ops.Ptr("A3")},
 			&ops.SheetSet{At: ops.AtSheet("sheet:Other"), Freeze: ops.Ptr("A1"), State: ops.Ptr("hidden")}),
 			reads: map[string]string{"sheets": "Budget:visible:,Other:hidden:"}},
+		{name: "sheet.reorder", plan: ops.NewPlan(&ops.SheetReorder{At: ops.AtSheet("sheet:Other"), To: ops.AtSheet("sheet:Budget"), Position: ops.Before}),
+			reads: map[string]string{"sheets": "Other:visible:,Budget:visible:", "formulas Other!A1": `{"A1":"=Budget!B2+1"}`, "part xl/workbook.xml": `activeTab="1"`}},
+		{name: "sheet.reorder then rename", plan: ops.NewPlan(
+			&ops.SheetAdd{Name: "Draft", As: ops.Ptr("d")},
+			&ops.SheetReorder{At: ops.AtSheet("$d"), To: ops.AtSheet("sheet:Budget"), Position: ops.Before},
+			&ops.SheetRename{At: ops.AtSheet("$d"), Name: "Cover"}),
+			reads: map[string]string{"sheets": "Cover:visible:,Budget:visible:,Other:visible:"}},
 		{name: "name.add", plan: ops.NewPlan(&ops.NameAdd{Name: "Tax", RefersTo: "=Budget!$C$1*2"}),
 			reads: map[string]string{"book": "Budget,Other,Rate==0.2,Costs==Budget!$B$2:$B$3,Tax==Budget!$C$1*2"}, stale: true},
 		{name: "name.set", plan: ops.NewPlan(&ops.NameSet{At: ops.AtName("name:Rate"), RefersTo: "=0.25"}),
@@ -488,6 +495,10 @@ func TestE2EIdentityWrites(t *testing.T) {
 			{"sheet.set freeze then restore", ops.NewPlan(
 				&ops.SheetSet{At: ops.AtSheet("sheet:Budget"), Freeze: ops.Ptr("C4")},
 				&ops.SheetSet{At: ops.AtSheet("sheet:Budget"), Freeze: ops.Ptr("A1")})},
+			{"sheet.reorder in place", ops.NewPlan(&ops.SheetReorder{At: ops.AtSheet("sheet:Other"), To: ops.AtSheet("sheet:Budget"), Position: ops.After})},
+			{"sheet.reorder there and back", ops.NewPlan(
+				&ops.SheetReorder{At: ops.AtSheet("sheet:Other"), To: ops.AtSheet("sheet:Budget"), Position: ops.Before},
+				&ops.SheetReorder{At: ops.AtSheet("sheet:Other"), To: ops.AtSheet("sheet:Budget"), Position: ops.After})},
 			{"sheet.set hide then show", ops.NewPlan(
 				&ops.SheetSet{At: ops.AtSheet("sheet:Other"), State: ops.Ptr("hidden")},
 				&ops.SheetSet{At: ops.AtSheet("sheet:Other"), State: ops.Ptr("visible")})},

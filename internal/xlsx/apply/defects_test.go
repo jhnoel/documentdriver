@@ -33,3 +33,28 @@ func TestDefectsElsewhereNeverBlock(t *testing.T) {
 		}
 	})
 }
+
+// TestDefectMovedBySheetReorder: a duplicate name the input already has
+// in a sheet's scope stays the same defect when sheet.reorder moves
+// that sheet and renumbers its localSheetId (libreoffice tdf100034.xlsx
+// stores _xlnm.Print_Area twice for its second sheet): never blocked.
+func TestDefectMovedBySheetReorder(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		b := xlsxtest.Book{
+			DefinedNames: `<definedName name="_xlnm.Print_Area" localSheetId="1">B!$A$1</definedName><definedName name="_xlnm.Print_Area" localSheetId="1">B!$A$1</definedName>`,
+			Sheets:       []xlsxtest.Sheet{{Name: "A"}, {Name: "B"}},
+		}
+		in, err := b.Write(t.TempDir(), "in.xlsx")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Run(in, ops.NewPlan(&ops.SheetReorder{At: ops.AtSheet("sheet:A"), To: ops.AtSheet("sheet:B"), Position: ops.After}), Options{DryRun: true}); err != nil {
+			t.Errorf("moving a sheet past one with a duplicate name: %v", err)
+		}
+		// A duplicate the plan makes is still refused.
+		_, err = Run(in, ops.NewPlan(&ops.NameAdd{Name: "X", RefersTo: "=1"}, &ops.NameAdd{Name: "x", RefersTo: "=2"}), Options{DryRun: true})
+		if err == nil {
+			t.Error("a new duplicate name was not refused")
+		}
+	})
+}

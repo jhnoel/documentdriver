@@ -4,7 +4,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
-	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 )
 
 // SheetSet is sheet.set.
@@ -28,11 +27,13 @@ var storedState = map[string]string{"visible": "visible", "hidden": "hidden", "v
 // hiding the last visible sheet is operation_failed (path state). A
 // sheet hidden while a workbookView's activeTab names it moves that
 // view to the nearest visible sheet to its right, else to its left
-// (Excel's choice), and moves tabSelected from the hidden worksheet's
-// sheetViews to the new active one's. freeze: a worksheet only
+// (Excel's choice; no bookViews is one view on sheet 0) and selects the
+// new active worksheet's tab; a hidden worksheet's tab is never left
+// selected. freeze: a worksheet only
 // (operation_failed on a chartsheet or other sheet); a freeze the
 // first sheetView already has (sheet.Freeze, so a frozenSplit pane
-// counts) is a no-op; otherwise FreezeViews over sheetViews.
+// counts) in every view is a no-op (FrozenAt: A1 over a pane that does
+// not parse is one too); otherwise FreezeViews over sheetViews.
 func (o *SheetSet) Run(env *Env) error {
 	ref, ok := env.WS.SheetRef(o.At.Name)
 	if !ok {
@@ -84,6 +85,11 @@ func (o *SheetSet) setState(env *Env, ref edit.SheetRef) (bool, error) {
 	if want == "visible" {
 		return true, nil
 	}
+	// A hidden sheet is never left selected: Excel groups selected tabs,
+	// so edits would reach it.
+	if err := selectTab(env, ref, false); err != nil {
+		return false, err
+	}
 	tabs, err := env.WS.ActiveTabs()
 	if err != nil {
 		return false, err
@@ -97,9 +103,6 @@ func (o *SheetSet) setState(env *Env, ref edit.SheetRef) (bool, error) {
 			return false, err
 		}
 		if view == 0 {
-			if err := selectTab(env, ref, false); err != nil {
-				return false, err
-			}
 			if err := selectTab(env, env.WS.Sheets()[next], true); err != nil {
 				return false, err
 			}
@@ -168,12 +171,8 @@ func (o *SheetSet) setFreeze(env *Env, ref edit.SheetRef) (bool, error) {
 		return false, err
 	}
 	p := s.Prefix()
-	head, err := ViewsHead(views)
-	if err == nil {
-		cur, frozen, ok := sheet.Freeze(head)
-		if ok && (frozen && cur.Row == cell.Row && cur.Col == cell.Col || !frozen && cell.Row == 1 && cell.Col == 1) {
-			return false, nil
-		}
+	if done, err := FrozenAt(views, cell); err == nil && done {
+		return false, nil
 	}
 	out, err := FreezeViews(views, p, cell)
 	if err != nil {

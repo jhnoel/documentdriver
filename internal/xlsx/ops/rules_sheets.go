@@ -89,3 +89,7 @@ func deref(p *string) string {
 	}
 	return *p
 }
+
+// sheet.reorder's rules (designer-owned): the decoder checks the
+// addresses and position; the rest needs the workbook.
+var sheetReorderRules = []Rule{}

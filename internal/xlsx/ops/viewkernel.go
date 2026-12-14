@@ -18,58 +18,103 @@ import (
 // as sheet.ReadHead reads a worksheet's: the first sheetView's
 // topLeftCell and the first pane in it. Names match by local name.
 func ViewsHead(views string) (sheet.HeadInfo, error) {
-	var h sheet.HeadInfo
+	hs, err := ViewsHeads(views)
+	if err != nil || len(hs) == 0 {
+		return sheet.HeadInfo{}, err
+	}
+	return hs[0], nil
+}
+
+// ViewsHeads is ViewsHead for every sheetView of views, in order.
+func ViewsHeads(views string) ([]sheet.HeadInfo, error) {
 	if views == "" {
-		return h, nil
+		return nil, nil
 	}
 	root, err := xmlscan.Next(views, 0)
 	if err != nil || root.Kind != xmlscan.StartTag {
-		return h, err
+		return nil, err
 	}
 	contentEnd, _, err := xmlscan.ElementEnd(views, root)
 	if err != nil {
-		return h, err
+		return nil, err
 	}
+	var out []sheet.HeadInfo
 	for i := root.End; i < contentEnd; {
 		t, err := xmlscan.Next(views, i)
 		if err != nil {
-			return h, err
+			return nil, err
 		}
-		if !t.IsElement() || t.Local(views) != "sheetView" {
-			i = t.End
-			if t.IsElement() {
-				if _, i, err = xmlscan.ElementEnd(views, t); err != nil {
-					return h, err
-				}
-			}
+		i = t.End
+		if !t.IsElement() {
 			continue
 		}
-		h.View = true
-		h.ViewTopLeft = attrOf(views, t, "topLeftCell")
-		end, _, err := xmlscan.ElementEnd(views, t)
+		_, end, err := xmlscan.ElementEnd(views, t)
+		if err != nil {
+			return nil, err
+		}
+		if t.Local(views) == "sheetView" {
+			h, err := viewHead(views, t)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, h)
+		}
+		i = end
+	}
+	return out, nil
+}
+
+// viewHead reads the sheetView tag t of src: its topLeftCell and its
+// first pane.
+func viewHead(src string, t xmlscan.Token) (sheet.HeadInfo, error) {
+	h := sheet.HeadInfo{View: true, ViewTopLeft: attrOf(src, t, "topLeftCell")}
+	end, _, err := xmlscan.ElementEnd(src, t)
+	if err != nil {
+		return h, err
+	}
+	for j := t.End; j < end; {
+		c, err := xmlscan.Next(src, j)
 		if err != nil {
 			return h, err
 		}
-		for j := t.End; j < end; {
-			c, err := xmlscan.Next(views, j)
-			if err != nil {
-				return h, err
-			}
-			if c.IsElement() && c.Local(views) == "pane" {
-				h.Pane = true
-				h.XSplit, h.YSplit, h.PaneState = attrOf(views, c, "xSplit"), attrOf(views, c, "ySplit"), attrOf(views, c, "state")
-				return h, nil
-			}
-			j = c.End
-			if c.IsElement() {
-				if _, j, err = xmlscan.ElementEnd(views, c); err != nil {
-					return h, err
-				}
-			}
+		j = c.End
+		if !c.IsElement() {
+			continue
 		}
-		return h, nil
+		if c.Local(src) == "pane" {
+			h.Pane = true
+			h.XSplit, h.YSplit, h.PaneState = attrOf(src, c, "xSplit"), attrOf(src, c, "ySplit"), attrOf(src, c, "state")
+			return h, nil
+		}
+		if _, j, err = xmlscan.ElementEnd(src, c); err != nil {
+			return h, err
+		}
 	}
 	return h, nil
+}
+
+// FrozenAt reports whether every view of views already has the freeze
+// cell would write: frozen there, or for A1 not frozen. A view whose
+// frozen pane does not parse counts as not frozen (read shows no freeze
+// for it), so writing back A1 leaves it as it is.
+func FrozenAt(views string, cell formula.Cell) (bool, error) {
+	hs, err := ViewsHeads(views)
+	if err != nil {
+		return false, err
+	}
+	unfreeze := cell.Row == 1 && cell.Col == 1
+	for _, h := range hs {
+		got, frozen, ok := sheet.Freeze(h)
+		switch {
+		case !ok || !frozen:
+			if !unfreeze {
+				return false, nil
+			}
+		case unfreeze || got.Row != cell.Row || got.Col != cell.Col:
+			return false, nil
+		}
+	}
+	return len(hs) > 0 || unfreeze, nil
 }
 
 // attrOf is tag t's attribute name, decoded ("" when absent).

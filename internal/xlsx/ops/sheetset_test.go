@@ -92,7 +92,7 @@ func TestSheetSet(t *testing.T) {
 		// Hiding the active sheet B: C is hidden, so A becomes active.
 		r := runOps(t, three, &ops.SheetSet{At: ops.AtSheet("sheet:B"), State: ops.Ptr("hidden")}).ok()
 		wb, _ := r.ws.WorkbookTree()
-		if s := string(wb.Bytes()); !strings.Contains(s, `activeTab="0"`) {
+		if s := string(wb.Bytes()); strings.Contains(s, `activeTab`) { // 0, unwritten
 			t.Errorf("workbook: %s", s)
 		}
 		if s := r.sheet(2); strings.Contains(s, "tabSelected") {
@@ -159,6 +159,56 @@ func TestSheetSetReadsExcelFreezes(t *testing.T) {
 		}
 		if s := r.sheet(2); !strings.Contains(s, `<x:pane xSplit="1" topLeftCell="B1" activePane="topRight" state="frozen"/>`) {
 			t.Errorf("P: %s", s)
+		}
+	})
+}
+
+// TestSheetSetReviewCases: the independent review's cases. With no
+// bookViews sheet 0 is active, so hiding it activates the next sheet
+// (and writes the view); a hidden sheet's tab is never left selected,
+// even when activeTab names no sheet; A1 over a frozen pane that does
+// not parse, or over views none of which is frozen, is a no-op; A1
+// unfreezes a second view that is frozen.
+func TestSheetSetReviewCases(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		sel := `<sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>`
+		for _, c := range []struct {
+			name   string
+			active int
+		}{{"no stored activeTab", 0}, {"activeTab out of range", 7}} {
+			b := xlsxtest.Book{ActiveTab: c.active, Sheets: []xlsxtest.Sheet{{Name: "A", Views: sel}, {Name: "B"}}}
+			r := runOps(t, b, &ops.SheetSet{At: ops.AtSheet("sheet:A"), State: ops.Ptr("hidden")}).ok()
+			if s := r.sheet(1); strings.Contains(s, "tabSelected") {
+				t.Errorf("%s: hidden A still selected: %s", c.name, s)
+			}
+			wb, _ := r.ws.WorkbookTree()
+			if s := string(wb.Bytes()); c.active == 0 && (!strings.Contains(s, `activeTab="1"`) || !strings.Contains(r.sheet(2), `tabSelected="1"`)) {
+				t.Errorf("%s: B not made active: %s %s", c.name, s, r.sheet(2))
+			}
+		}
+		noViews := xlsxtest.Book{Sheets: []xlsxtest.Sheet{{Name: "A"}, {Name: "B"}}}
+		noViews.NoBookViews = true
+		r := runOps(t, noViews, &ops.SheetSet{At: ops.AtSheet("sheet:A"), State: ops.Ptr("hidden")}).ok()
+		wb, _ := r.ws.WorkbookTree()
+		if s := string(wb.Bytes()); !strings.Contains(s, `<bookViews><workbookView activeTab="1"/></bookViews><sheets>`) {
+			t.Errorf("no bookViews: %s", s)
+		}
+		r = runOps(t, noViews, &ops.SheetReorder{At: ops.AtSheet("sheet:A"), To: ops.AtSheet("sheet:B"), Position: ops.After}).ok()
+		wb, _ = r.ws.WorkbookTree()
+		if s := string(wb.Bytes()); !strings.Contains(s, `<workbookView activeTab="1"/>`) {
+			t.Errorf("reorder, no bookViews: %s", s)
+		}
+
+		broken := `<sheetViews><sheetView workbookViewId="0"><pane xSplit="abc" topLeftCell="B1" activePane="topRight" state="frozen"/></sheetView></sheetViews>`
+		second := `<sheetViews><sheetView workbookViewId="0"/><sheetView workbookViewId="1"><pane xSplit="2" ySplit="2" topLeftCell="C3" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`
+		r = runOps(t, xlsxtest.Book{Sheets: []xlsxtest.Sheet{{Name: "A", Views: broken}, {Name: "B", Views: second}}},
+			&ops.SheetSet{At: ops.AtSheet("sheet:A"), Freeze: ops.Ptr("A1")},
+			&ops.SheetSet{At: ops.AtSheet("sheet:B"), Freeze: ops.Ptr("A1")}).ok()
+		if len(r.env[0].Changed) != 0 || !strings.Contains(r.sheet(1), `xSplit="abc"`) {
+			t.Errorf("A1 over a pane that does not parse: %+v %s", r.env[0].Changed, r.sheet(1))
+		}
+		if s := r.sheet(2); strings.Contains(s, "pane") {
+			t.Errorf("the second view is still frozen: %s", s)
 		}
 	})
 }

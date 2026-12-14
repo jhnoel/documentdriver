@@ -3554,6 +3554,26 @@ then a verification pass that owns the design. What it settled:
   repair; `make excel-smoke` needs the maintainer. LibreOffice opened
   the outputs (render check only).
 
+### sheet.reorder (2026-12-13, owner sign-off pending)
+
+- `at`, `to`, `position`, as vsdx `page.reorder`. The `<sheet>` entry
+  moves in the workbook tree (`Handle.PutBefore`/`PutAfter`); what
+  names a sheet by tab index is renumbered: definedName@localSheetId
+  and workbookView@activeTab (absent is 0, so moving the first sheet
+  writes it; 0 is removed, as Excel leaves it unwritten, so a move
+  there and back is a no-op). workbookView@firstSheet is the tab bar's
+  scroll position, not a sheet, and stays. Everything else names a
+  sheet by name or sheetId (customWorkbookView@activeSheetId, pivot
+  sources, charts) and is untouched; docProps/app.xml's
+  TitlesOfParts is not rewritten (Excel rewrites it on save).
+- 3-D spans are not refused: moving a sheet between bookend sheets is
+  how Excel users change what a span sums. The formula text stays;
+  when a span's set of sheets changes (`ops.SpanMoved`, by the lexer's
+  prefixes, spans into other workbooks ignored) the save asks for
+  recalculation. Every worksheet's formulas are scanned, so the op is
+  linear in the workbook, like sheet.rename; a worksheet that cannot
+  be read counts as changed rather than blocking the move (§10).
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by

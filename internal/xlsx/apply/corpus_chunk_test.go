@@ -66,8 +66,8 @@ var corpusRefusals = map[string]bool{
 // TestApplyCorpus (verification chunk V): on every corpus workbook, on
 // its first sheet, plans through ParsePlan and Run with the real gate: a
 // cell.set past the used range, a range.format, a row insert at the top,
-// a column delete with a sheet rename, and a sheet.set freeze and
-// hide. Each succeeds or is refused
+// a column delete with a sheet rename, a sheet.set freeze and hide,
+// and a sheet.reorder of the first sheet to the end. Each succeeds or is refused
 // with a contract code a broken file or the op's rule explains, never
 // internal or invalid_output; a success leaves the other parts byte for
 // byte, and a cell.set reads back. It logs outcomes by op and code.
@@ -97,6 +97,7 @@ func TestApplyCorpus(t *testing.T) {
 			{"column.delete+sheet.rename", `{"ops":[{"op":"column.delete","at":` + q(model.Cols(sh, 2, 2)) + `},{"op":"sheet.rename","at":` + q(model.SheetID(sh)) + `,"name":"DD renamed"}]}`},
 			{"sheet.set freeze", `{"ops":[{"op":"sheet.set","at":` + q(model.SheetID(sh)) + `,"freeze":"C4"}]}`},
 			{"sheet.set hide", `{"ops":[{"op":"sheet.set","at":` + q(model.SheetID(sh)) + `,"state":"hidden"}]}`},
+			{"sheet.reorder", `{"ops":[{"op":"sheet.reorder","at":` + q(model.SheetID(sh)) + `,"to":` + q(model.SheetID(wb.Sheets[len(wb.Sheets)-1].Name)) + `,"position":"after"}]}`},
 		}
 		for _, pl := range plans {
 			p, errs := ops.ParsePlan([]byte(pl.plan))
@@ -133,6 +134,9 @@ func TestApplyCorpus(t *testing.T) {
 			}
 			if zipReadable(data) {
 				checkUntouched(t, data, written, got.Parts)
+			}
+			if pl.name == "sheet.reorder" {
+				checkReorder(t, wb, written)
 			}
 			if name, ok := strings.CutPrefix(pl.name, "sheet.set "); ok {
 				checkSheetSet(t, wb, written, sh, name)
@@ -180,6 +184,27 @@ func checkSheetSet(t *testing.T, in *read.WorkbookResult, written []byte, sh, pl
 	}
 	if !visible {
 		t.Error("sheet.set left no visible sheet")
+	}
+}
+
+// checkReorder: the corpus sheet.reorder plan moved the first sheet
+// to the end and kept the others in order.
+func checkReorder(t *testing.T, in *read.WorkbookResult, written []byte) {
+	t.Helper()
+	wb, err := read.Workbook(written, read.Options{})
+	if err != nil {
+		t.Fatalf("sheet.reorder output: %v", err)
+	}
+	var want, got []string
+	for _, s := range in.Sheets[1:] {
+		want = append(want, s.Name)
+	}
+	want = append(want, in.Sheets[0].Name)
+	for _, s := range wb.Sheets {
+		got = append(got, s.Name)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("sheet.reorder order %v, want %v", got, want)
 	}
 }
 

@@ -121,6 +121,13 @@ func (c *checker) checkDefinedNames(wb string, root *tree.Node, nsheets int) {
 	if el == nil {
 		return
 	}
+	// A sheet scope is keyed by the sheet's sheetId, not its tab index:
+	// a duplicate the input has keeps its key when sheet.reorder moves
+	// the sheet and renumbers localSheetId.
+	var ids []int
+	for _, s := range sml.SheetEntries(root.Child(sml.NSMain, "sheets")) {
+		ids = append(ids, s.SheetID)
+	}
 	seen := map[string]bool{}
 	n := 0
 	for e := range el.ElementsSeq() {
@@ -129,15 +136,18 @@ func (c *checker) checkDefinedNames(wb string, root *tree.Node, nsheets int) {
 		}
 		n++
 		name := attr(e, "name")
-		scope := "wb"
+		scope, scopeKey := "wb", "wb"
 		if v, ok := e.Attr("localSheetId"); ok {
 			id, ok := sml.ParseIndex(v)
 			if !ok || id >= nsheets {
 				c.f.add(NameLocalSheet, wb, "", "name "+name+" has localSheetId "+v+" with "+strconv.Itoa(nsheets)+" sheets")
 			}
-			scope = v
+			scope, scopeKey = v, v
+			if ok && id < len(ids) {
+				scopeKey = "sheetId " + strconv.Itoa(ids[id])
+			}
 		}
-		key := scope + "|" + strings.ToLower(name)
+		key := scopeKey + "|" + strings.ToLower(name)
 		if seen[key] {
 			c.f.add(NameDuplicate, wb, key, "defined name "+name+" is used twice in scope "+scope+" (case ignored)")
 		}

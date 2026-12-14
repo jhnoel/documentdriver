@@ -80,8 +80,10 @@ type Book struct {
 	CalcChain string
 	// Strict writes the workbook and sheets in the Strict namespace.
 	Strict bool
-	// ActiveTab, when not 0, writes workbookView@activeTab.
-	ActiveTab int
+	// ActiveTab, when not 0, writes workbookView@activeTab;
+	// NoBookViews writes no bookViews.
+	ActiveTab   int
+	NoBookViews bool
 }
 
 // Bytes returns the workbook as an .xlsx package: deflated, with a fixed
@@ -180,7 +182,7 @@ func (b Book) Bytes() ([]byte, error) {
 		{Name: "[Content_Types].xml", Body: ct.String()},
 		{Name: "_rels/.rels", Body: xmlDecl + `<Relationships xmlns="` + nsPkgRel + `"><Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="xl/workbook.xml"/></Relationships>`},
 		{Name: "xl/workbook.xml", Body: xmlDecl + `<workbook xmlns="` + ns + `" xmlns:r="` + NSRel + `">` + wbPr +
-			`<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="21570" windowHeight="10215"` + b.activeTab() + `/></bookViews>` +
+			b.bookViews() +
 			`<sheets>` + sheets.String() + `</sheets>` + names + b.CalcPr + `</workbook>`},
 		{Name: "xl/_rels/workbook.xml.rels", Body: rels},
 		{Name: "xl/styles.xml", Body: b.styles(ns)},
@@ -189,12 +191,17 @@ func (b Book) Bytes() ([]byte, error) {
 	return opc.BuildZip(all...)
 }
 
-// activeTab is the workbookView's activeTab attribute ("" for 0).
-func (b Book) activeTab() string {
-	if b.ActiveTab == 0 {
+// bookViews is the workbook's bookViews element ("" for NoBookViews),
+// with activeTab when ActiveTab is not 0.
+func (b Book) bookViews() string {
+	if b.NoBookViews {
 		return ""
 	}
-	return ` activeTab="` + strconv.Itoa(b.ActiveTab) + `"`
+	tab := ""
+	if b.ActiveTab != 0 {
+		tab = ` activeTab="` + strconv.Itoa(b.ActiveTab) + `"`
+	}
+	return `<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="21570" windowHeight="10215"` + tab + `/></bookViews>`
 }
 
 // styles returns the styles part content for the book in namespace ns.

@@ -29,8 +29,8 @@ func TestOpTable(t *testing.T) {
 			t.Errorf("%s: %s: %v", d.Name, file, err)
 		}
 	}
-	if len(ops.Ops) != 19 {
-		t.Errorf("%d ops, the contract has 19", len(ops.Ops))
+	if len(ops.Ops) != 20 {
+		t.Errorf("%d ops, the contract has 20", len(ops.Ops))
 	}
 }
 

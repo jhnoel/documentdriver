@@ -20,6 +20,7 @@ var Ops = []OpDef{
 	opSheetAdd,
 	opSheetRename,
 	opSheetSet,
+	opSheetReorder,
 	opNameAdd,
 	opNameSet,
 	opNameDelete,
