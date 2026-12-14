@@ -375,9 +375,11 @@ duplicated.
 
 `internal/ooxml/coreprops` reads and writes the OPC core properties
 part (`docProps/core.xml`) for every format; it imports no format. The
-docx, xlsx and vsdx `read` summaries show it as `properties`, and each
-has a `document.set_properties` op in its own `run_document_set_properties.go`
-(pptx has neither yet). Decisions:
+docx, xlsx, vsdx and pptx `read` summaries show it as `properties`, and
+each has a `document.set_properties` op: in its own
+`run_document_set_properties.go` for docx, xlsx and vsdx, and in
+`internal/pptx/ops/document_properties.go` for pptx (pptx keeps its
+specs and table in `plan.go`; see the pptx paragraph below). Decisions:
 
 - **Locating the part.** The package relationship of the OPC type
   (`ctypes.RelMetadataCoreProperties`) wins; the other spellings the
@@ -418,6 +420,26 @@ has a `document.set_properties` op in its own `run_document_set_properties.go`
   broken property, so a write of another property still applies). An
   existing `/docProps/core.xml` with no relationship is never adopted
   or overwritten: `operation_failed`.
+- **pptx.** The read model gives `model.Deck.Properties` (the map and
+  the omissions, each note's part with the leading slash pptx shows
+  parts with), and `view.SlideList` takes it and writes `properties`
+  between `layouts` and `notes`, keys sorted. The op is
+  `ops.DocumentSetProperties`, compiled without a slide (it adds none
+  to the slides the result reads), with `coreprops.Check` run at
+  compile time so its faults are reported with the plan's other ones.
+  The pptx edit layer cannot add parts (only `internal/pptx/ops` calls
+  `opc.Package.AddPart`, `internal/archtest`), so the `AddPart`
+  callback lives in the op: it declares the content types and the new
+  part and relates it with `coreprops.Relate`; the edit core comes from
+  `edit.Workspace.Core`. `changed` stays empty: the result lists slides
+  and objects only. Laws: `internal/pptx/apply/properties_test.go`
+  (`internal/laws` suite on the part added to the minimal fixture;
+  defects; corpus identity, set title and read back), and a LibreOffice
+  import check (`properties_soffice_test.go`: the ODP LibreOffice
+  converts the output to carries the properties set; an import check,
+  not proof that PowerPoint opens it without repair); scaling row
+  `pptx apply document.set_properties` (n slides); coverage row
+  `document.set_properties`, column `document`.
 
 ### Transactions
 

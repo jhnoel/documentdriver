@@ -254,9 +254,8 @@ Verbs, same meaning everywhere:
 **pptx**: `object.add`, `object.set`, `object.move`, `object.delete`,
 `object.duplicate`, `object.reorder`, `text.set`, `text.replace`,
 `group.create`, `group.ungroup`, `group.fit`, `slide.add`,
-`slide.delete`, `slide.reorder`, `slide.duplicate`, `slide.set_notes`.
-(**pptx** does not have `document.set_properties` yet; see Core
-properties below.)
+`slide.delete`, `slide.reorder`, `slide.duplicate`, `slide.set_notes`,
+`document.set_properties` (Core properties, below).
 
 | Op | Fields |
 | --- | --- |
@@ -265,6 +264,7 @@ properties below.)
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
 | `slide.duplicate` | `at` (a slide); `to` (a slide) and `position` (`before`, `after`), together or not at all |
 | `slide.set_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
+| `document.set_properties` | `title`, `subject`, `creator`, `keywords`, `description`, `category`, `content_status` (at least one; no `at`; Core properties, below) |
 
 pptx slide operations:
 
@@ -1447,7 +1447,7 @@ Layers.
   the `layers` refusals above (Layers).
   The `refuses:` list of `help <op>` is the closed list for that op.
 
-### Core properties (docx, xlsx, vsdx)
+### Core properties (docx, xlsx, vsdx, pptx)
 
 `document.set_properties {title?, subject?, creator?, keywords?,
 description?, category?, content_status?}` sets the package's core
@@ -1477,6 +1477,9 @@ change, owner sign-off pending.
   save (it does not decide facts, §9).
 - **docx**: applied directly in both change modes (Word records no
   revision for core properties); no docxdriver counterpart (below).
+- **pptx**: `changed` is empty (no slide or object changes); `parts`
+  lists what was written. It goes in a plan with slide and object
+  operations like any other, each writing its own parts.
 - Refusals: `unreadable_target` (path the op) when the part cannot be
   read (not well formed, a root other than `cp:coreProperties`, two
   package relationships to core properties, a relationship to a part
@@ -2189,7 +2192,7 @@ form in `read` output and in plans (`help values`).
 
 - `read` is cheap to narrow: ask for less (`--slide`, `--ids`, `--region`,
   `--kind`, `--view`) instead of filtering afterwards.
-- **pptx** `read <file>` gives the deck summary (`{"base","slides":[…],"layouts":[…],"notes"}`),
+- **pptx** `read <file>` gives the deck summary (`{"base","slides":[…],"layouts":[…],"properties":{…},"notes"}`),
   each `{"index","slide","part","title","objects","notes"}`: `notes` is
   the slide's speaker notes, the text of its notes slide's body
   placeholder (`p:ph type="body"`, not the slide image, header,
@@ -2229,8 +2232,8 @@ form in `read` output and in plans (`help values`).
   gives a slide made from the layout, in order, each as `read` shows an
   object's `ph`. A master or layout that cannot be read is left out,
   with a note at its part (contract change, owner sign-off pending).
-- **docx**, **xlsx** and **vsdx** `read <file>` (the summary; for docx
-  `--kind document`) has `properties`: the core properties
+- **docx**, **xlsx**, **vsdx** and **pptx** `read <file>` (the summary;
+  for docx `--kind document`) has `properties`: the core properties
   (`docProps/core.xml`) the package stores, each key only when its
   element is present (an empty element is `""`), keys in sorted order,
   of `title`, `subject`, `creator`, `keywords`, `description`,
@@ -2239,9 +2242,12 @@ form in `read` output and in plans (`help values`).
   are not reformatted). `{}` when the package has none. A part that
   cannot be read, a property stored twice or holding elements, or
   more than one relationship to core properties is left out with a
-  note at the part (`docProps/core.xml`) or at `_rels/.rels`.
-  Contract change, owner sign-off pending; **pptx** does not show
-  `properties` yet.
+  note at the part (`docProps/core.xml`) or at `_rels/.rels`; pptx
+  names parts with a leading slash in its notes, as it does for layouts
+  (`/docProps/core.xml`, `/_rels/.rels`). In the pptx summary
+  `properties` comes after `layouts` and before `notes`:
+  `{"base","slides","layouts","properties","notes"}`.
+  Contract change, owner sign-off pending.
 - **docx** `read <file>` gives the document (`markup` and the tables,
   sections, styles, equations, comments it refers to); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view
