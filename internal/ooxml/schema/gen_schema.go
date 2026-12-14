@@ -471,6 +471,12 @@ func content(s *schema, ct *tree.Node, qname string) ([]slot, error) {
 			if err != nil {
 				return nil, err
 			}
+			if many(c) && len(sl) == 1 {
+				// A repeated sequence of one particle is that particle
+				// repeated (CT_Footnotes: <xsd:sequence
+				// maxOccurs="unbounded"> of one w:footnote).
+				sl[0].multi = true
+			}
 			out = append(out, sl...)
 		case "choice", "group":
 			sl, err := sequence(s, &wrapper{c})

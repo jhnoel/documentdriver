@@ -446,7 +446,7 @@ var smlTypes = sync.OnceValue(func() map[string][]Slot {
 		},
 		"x:CT_FunctionGroup": {},
 		"x:CT_FunctionGroups": {
-			{Names: []Child{{"x", "functionGroup", "x:CT_FunctionGroup"}}, Multi: false},
+			{Names: []Child{{"x", "functionGroup", "x:CT_FunctionGroup"}}, Multi: true},
 		},
 		"x:CT_FutureMetadata": {
 			{Names: []Child{{"x", "bk", "x:CT_FutureMetadataBlock"}}, Multi: true},

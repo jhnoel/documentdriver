@@ -176,7 +176,7 @@ var wmlTypes = map[string][]Slot{
 		{Names: []Child{{"w", "right", "w:CT_Border"}}, Multi: false},
 	},
 	"w:CT_Divs": {
-		{Names: []Child{{"w", "div", "w:CT_Div"}}, Multi: false},
+		{Names: []Child{{"w", "div", "w:CT_Div"}}, Multi: true},
 	},
 	"w:CT_DocDefaults": {
 		{Names: []Child{{"w", "rPrDefault", "w:CT_RPrDefault"}}, Multi: false},
@@ -242,7 +242,7 @@ var wmlTypes = map[string][]Slot{
 	"w:CT_Em":    {},
 	"w:CT_Empty": {},
 	"w:CT_Endnotes": {
-		{Names: []Child{{"w", "endnote", "w:CT_FtnEdn"}}, Multi: false},
+		{Names: []Child{{"w", "endnote", "w:CT_FtnEdn"}}, Multi: true},
 	},
 	"w:CT_FFCheckBox": {
 		{Names: []Child{{"w", "size", "w:CT_HpsMeasure"}, {"w", "sizeAuto", "w:CT_OnOff"}}, Multi: false},
@@ -292,7 +292,7 @@ var wmlTypes = map[string][]Slot{
 		{Names: []Child{{"w", "font", "w:CT_Font"}}, Multi: true},
 	},
 	"w:CT_Footnotes": {
-		{Names: []Child{{"w", "footnote", "w:CT_FtnEdn"}}, Multi: false},
+		{Names: []Child{{"w", "footnote", "w:CT_FtnEdn"}}, Multi: true},
 	},
 	"w:CT_Frame": {
 		{Names: []Child{{"w", "sz", "w:CT_String"}}, Multi: false},
@@ -352,7 +352,7 @@ var wmlTypes = map[string][]Slot{
 	},
 	"w:CT_HdrFtrRef": {},
 	"w:CT_Headers": {
-		{Names: []Child{{"w", "header", "w:CT_String"}}, Multi: false},
+		{Names: []Child{{"w", "header", "w:CT_String"}}, Multi: true},
 	},
 	"w:CT_Height":     {},
 	"w:CT_Highlight":  {},
