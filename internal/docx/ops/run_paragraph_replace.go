@@ -234,7 +234,7 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	// What read shows unchanged stays: directly, the children holding
 	// only unchanged content keep their bytes (all of them for read's
 	// own markup sent back); new runs start from the runs they replace.
-	ru := env.reuseContent(p, atoms, pieces, env.Mode == ModeDirect && ordered)
+	ru := env.reuseContent(part, p, atoms, pieces, env.Mode == ModeDirect && ordered)
 	atoms = ru.atoms
 
 	h := t.h
@@ -311,7 +311,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 	if next == nil {
 		next, declare = env.storyLink(part), true
 	}
-	links, ownLink, err := env.reusingLinks(env.WS.DocumentPart(), p, next, declare)
+	links, ownLink, err := env.reusingLinks(part, p, next, declare)
 	if err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 		return err
 	}
 
-	opt := build.Options{CharacterStyle: env.characterStyle, Link: links, LinkAnchor: build.LinkSplitter(env.WS, env.WS.DocumentPart()), OwnLink: ownLink, EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
+	opt := build.Options{CharacterStyle: env.characterStyle, Link: links, LinkAnchor: build.LinkSplitter(env.WS, part), OwnLink: ownLink, EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
 		Note: t.note}
 	if opt.Note == nil {
 		opt.Note = env.noteWriter(part, p, id)
@@ -341,7 +341,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 	}
 	segs := splitAtKept(atoms)
 	if ordered {
-		hrefs, err := env.linkHrefs()
+		hrefs, err := env.linkHrefs(part)
 		if err != nil {
 			return err
 		}

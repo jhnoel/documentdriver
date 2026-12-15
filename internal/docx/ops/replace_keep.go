@@ -70,8 +70,8 @@ type reuse struct {
 // ones stay as they were. Content the comparison cannot follow (a
 // revision, an element read does not show as one of these) keeps none
 // and seeds none: the paragraph is rewritten from the HTML alone.
-func (env *Env) reuseContent(p *tree.Node, atoms []html.Atom, pieces map[string]kept, trim bool) reuse {
-	old, ok := env.oldUnits(p, pieces)
+func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, pieces map[string]kept, trim bool) reuse {
+	old, ok := env.oldUnits(part, p, pieces)
 	if !ok {
 		return reuse{atoms: atoms}
 	}
@@ -323,7 +323,7 @@ func newUnits(atoms []html.Atom) []unit {
 // no unit; a soft hyphen is the character U+00AD. False when p holds
 // content the comparison does not follow: a revision, deleted text, or
 // an element read shows some other way.
-func (env *Env) oldUnits(p *tree.Node, pieces map[string]kept) ([]unit, bool) {
+func (env *Env) oldUnits(part string, p *tree.Node, pieces map[string]kept) ([]unit, bool) {
 	first, inner, inRun := map[*tree.Node]string{}, map[*tree.Node]bool{}, map[*tree.Node]string{}
 	for ref, k := range pieces {
 		if k.inRun {
@@ -335,7 +335,7 @@ func (env *Env) oldUnits(p *tree.Node, pieces map[string]kept) ([]unit, bool) {
 			inner[n] = true
 		}
 	}
-	hrefs, err := env.linkHrefs()
+	hrefs, err := env.linkHrefs(part)
 	if err != nil {
 		return nil, false
 	}
@@ -423,10 +423,11 @@ func runUnits(r *tree.Node, base unitCtx, inRun map[*tree.Node]string, out *[]un
 	return true
 }
 
-// linkHrefs maps the main document part's relationship ids to their
-// targets, as read takes a hyperlink's href from them.
-func (env *Env) linkHrefs() (map[string]string, error) {
-	rels, err := env.WS.Package().Rels(env.WS.DocumentPart())
+// linkHrefs maps the relationship ids of part (the one holding the
+// paragraph: the main document, a header or a footer) to their targets,
+// as read takes a hyperlink's href from them.
+func (env *Env) linkHrefs(part string) (map[string]string, error) {
+	rels, err := env.WS.Package().Rels(part)
 	if err != nil {
 		return nil, err
 	}
