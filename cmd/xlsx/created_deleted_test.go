@@ -42,7 +42,7 @@ func TestDeletedInputOnly(t *testing.T) {
 			plan: `{"ops":[{"op":"row.delete","at":"Budget!3:3"},{"op":"row.delete","at":"Budget!2:3"}]}`},
 		{name: "columns across an insert", deleted: []string{"Budget!B:B"},
 			plan: `{"ops":[{"op":"column.insert","at":"Budget!B:B","position":"before"},{"op":"column.delete","at":"Budget!B:C"}]}`},
-		{name: "renamed sheet", deleted: []string{"Budget!5:5", "sheet:Old"},
+		{name: "renamed sheet", deleted: []string{"sheet:Budget", "Budget!5:5", "sheet:Old"}, // ruling C14: the rename lists sheet:Budget
 			plan: `{"ops":[{"op":"sheet.rename","at":"sheet:Budget","name":"Plan"},{"op":"row.delete","at":"Plan!5:5"},` +
 				`{"op":"sheet.rename","at":"sheet:Old","name":"New"},{"op":"sheet.delete","at":"sheet:New"}]}`},
 		{name: "input name", deleted: []string{"name:Keep"},

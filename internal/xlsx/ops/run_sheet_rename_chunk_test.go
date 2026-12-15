@@ -27,7 +27,10 @@ func TestSheetRenameChunkReferences(t *testing.T) {
 	if len(r.env[0].Renamed) != 1 || r.env[0].Renamed[0] != [2]string{"Budget", "New Name"} {
 		t.Errorf("renamed: %v", r.env[0].Renamed)
 	}
-	if len(r.env[0].Changed) != 2 || r.env[0].Changed[0].FormulasAdjusted != 1 || r.env[0].Changed[1].FormulasAdjusted != 3 {
+	// Ruling C14: the name scoped to the sheet has a new address, so it
+	// is changed too.
+	if len(r.env[0].Changed) != 3 || r.env[0].Changed[0].FormulasAdjusted != 1 || r.env[0].Changed[1].FormulasAdjusted != 3 ||
+		r.env[0].Changed[2].ID != "name:'New Name'!Local" {
 		t.Errorf("changed: %+v", r.env[0].Changed)
 	}
 }

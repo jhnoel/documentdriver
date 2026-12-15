@@ -100,13 +100,13 @@ func readBookUnits(t *testing.T, data []byte) bookUnits {
 // output has that hazards leave out (hazardMismatches).
 //
 // renames are the plan's sheet renames ([old, new], in order): a
-// renamed sheet and the names scoped to it are compared under their new
-// names, as one unit that changed, not as one deleted and one made (the
-// contract lists deleted sheets, not renamed ones).
+// renamed sheet and the names scoped to it are deleted under their old
+// addresses and changed under their new ones (ruling C14), a case-only
+// rename included (renamedAway).
 func resultMismatches(t *testing.T, in, out []byte, res *Result, renames ...[2]string) []string {
 	t.Helper()
-	raw, post := readBookUnits(t, in), readBookUnits(t, out)
-	pre, origin := renamedUnits(raw, renames)
+	pre, post := readBookUnits(t, in), readBookUnits(t, out)
+	away := renamedAway(pre, renames, sheetNames(t, out))
 	var bad []string
 	listed := map[string]bool{}
 	for _, d := range res.Deleted {
@@ -118,15 +118,15 @@ func resultMismatches(t *testing.T, in, out []byte, res *Result, renames ...[2]s
 			bad = append(bad, "deleted twice: "+d)
 		}
 		listed[k] = true
-		if _, had := raw[k]; !had {
+		if _, had := pre[k]; !had {
 			bad = append(bad, "deleted lists what the input did not have: "+d)
 		}
-		if _, has := post[k]; has {
+		if _, has := post[k]; has && !away[k] {
 			bad = append(bad, "deleted lists what still resolves: "+d)
 		}
 	}
 	for k := range pre {
-		if _, has := post[k]; !has && !listed[origin[k]] {
+		if _, has := post[k]; (!has || away[k]) && !listed[k] {
 			bad = append(bad, "deleted leaves out "+k)
 		}
 	}
@@ -167,7 +167,8 @@ type resultPlan struct {
 // first worksheet with a used range (s), a sheet, a table, a name, a
 // hyperlink, a validation and a conditional format each added, added
 // and deleted, and (where the workbook has one) an input one deleted
-// and deleted then made again as read shows it. New cells, links,
+// and deleted then made again as read shows it. The sheet of a sheet-scoped
+// name renamed (ruling C14). New cells, links,
 // validations and formats go in column XFA, which no corpus sheet uses.
 // Then structuralPlans (rulings C7, C10, C12).
 func resultPlans(t *testing.T, data []byte) []resultPlan {
@@ -233,6 +234,14 @@ func resultPlans(t *testing.T, data []byte) []resultPlan {
 			id, scope = model.NameID(ref.Sheet, n.Name), &ops.NameScope{Raw: n.Scope, Sheet: ref.Sheet}
 		}
 		again("name", &ops.NameDelete{At: ops.AtName(id)}, &ops.NameAdd{Name: n.Name, RefersTo: n.RefersTo, Scope: scope})
+		break
+	}
+
+	for _, n := range wb.Names {
+		if n.Scope == "" || n.Scope == "workbook" || strings.HasPrefix(n.Name, "_xlnm.") {
+			continue
+		}
+		add("scoped name's sheet rename", &ops.SheetRename{At: ops.AtSheet(n.Scope), Name: "DdT31Scoped"})
 		break
 	}
 
@@ -312,8 +321,10 @@ func resultSweepFiles(t *testing.T, dir string) []string {
 // (resultSweepFiles) and checks each result with resultMismatches:
 // every plan that is not refused with a corpus refusal code must agree
 // with read of its input and output (the plan's sheet renames passed
-// on), but for the pre-existing gap shiftGap counts and logs. It logs
-// the counts, and the ref-error and dangling-link hazards checked.
+// on), but for the pre-existing gap shiftGap counts and logs. After
+// the row delete alone (overwriteBase) it runs overwritePlans on its
+// ref-error hazards (ruling C15). It logs the counts, and the ref-error
+// and dangling-link hazards checked.
 func TestResultReadCorpus(t *testing.T) {
 	dir := xlsxCorpus()
 	if dir == "" {
@@ -328,7 +339,9 @@ func TestResultReadCorpus(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, p := range resultPlans(t, data) {
+		queue := checkedPlans(resultPlans(t, data))
+		for q := 0; q < len(queue); q++ {
+			p := queue[q].resultPlan
 			plans++
 			res, err := Run(path, ops.NewPlan(p.specs...), Options{DryRun: true})
 			if err != nil {
@@ -352,6 +365,12 @@ func TestResultReadCorpus(t *testing.T) {
 				out = data
 			}
 			bad, gap := shiftGap(p.specs, resultMismatches(t, data, out, res, specRenames(p.specs)...))
+			if queue[q].check != nil {
+				bad = append(bad, queue[q].check(t, res, out, counts)...)
+			}
+			if p.name == overwriteBase {
+				queue = append(queue, overwritePlans(p.specs, res)...)
+			}
 			shiftGaps += gap
 			if len(bad) > 0 {
 				mismatched++
@@ -370,8 +389,11 @@ func TestResultReadCorpus(t *testing.T) {
 }
 
 // TestResultMismatchesRows runs resultMismatches on the rulings' rows
-// (TestDeletedR1's plans on r1Book), where the result must agree with
-// read, so the helper itself is checked on known answers.
+// (TestDeletedR1's plans on r1Book, and TestRenamedDeleted's renames),
+// where the result must agree with read, so the helper itself is
+// checked on known answers. A rename moves table TS's sheet, which
+// changed leaves out: the pre-existing gap shiftGap leaves out of the
+// sweep is left out here too.
 func TestResultMismatchesRows(t *testing.T) {
 	xlsxtest.Skip(t, func() {
 		for _, specs := range [][]ops.Spec{
@@ -381,6 +403,11 @@ func TestResultMismatchesRows(t *testing.T) {
 			{&ops.SheetDelete{At: ops.AtSheet("sheet:Side")}, &ops.SheetAdd{Name: "Side"}},
 			{&ops.SheetDelete{At: ops.AtSheet("sheet:Side")}},
 			{&ops.TableDelete{At: ops.AtTable("table:TS")}, &ops.SheetDelete{At: ops.AtSheet("sheet:Side")}},
+			{&ops.SheetRename{At: ops.AtSheet("sheet:Side"), Name: "Final"}},
+			{&ops.SheetRename{At: ops.AtSheet("sheet:Side"), Name: "SIDE"}},
+			{&ops.SheetRename{At: ops.AtSheet("sheet:Side"), Name: "Final"}, &ops.SheetRename{At: ops.AtSheet("sheet:Final"), Name: "Side"}},
+			{&ops.SheetRename{At: ops.AtSheet("sheet:Side"), Name: "Final"}, &ops.SheetAdd{Name: "Side"}},
+			{&ops.SheetRename{At: ops.AtSheet("sheet:Side"), Name: "Gone"}, &ops.SheetDelete{At: ops.AtSheet("sheet:Gone")}},
 		} {
 			res, in, out, err := tbRun(t, r1Book(), specs...)
 			if err != nil {
@@ -389,9 +416,23 @@ func TestResultMismatchesRows(t *testing.T) {
 			if out == nil {
 				out = in
 			}
-			if bad := resultMismatches(t, in, out, res); len(bad) > 0 {
+			if bad, _ := shiftGap(specs, resultMismatches(t, in, out, res, specRenames(specs)...)); len(bad) > 0 {
 				t.Errorf("%T...: %q", specs[0], bad)
 			}
 		}
 	})
+}
+
+// sheetNames returns data's sheet names as read spells them.
+func sheetNames(t *testing.T, data []byte) []string {
+	t.Helper()
+	wb, err := read.Workbook(data, read.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, len(wb.Sheets))
+	for i, s := range wb.Sheets {
+		out[i] = s.Name
+	}
+	return out
 }

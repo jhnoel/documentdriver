@@ -1,6 +1,8 @@
 package apply
 
 import (
+	"strings"
+
 	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
@@ -31,11 +33,16 @@ type origins struct {
 	// edits are the structural edits made so far on each input sheet
 	// (by folded input name), each in the frame it was made in.
 	edits map[string][]formula.Edit
+	// renamed are the input addresses a sheet.rename took away (the
+	// sheet's and its scoped names'): outputLacks keeps them unless the
+	// output spells them exactly (ruling C14; a case-only rename lists
+	// the old address, as vsdx does for layers, D3).
+	renamed map[string]bool
 }
 
 // newOrigins returns the tracker of a plan that has not run an op yet.
 func newOrigins() *origins {
-	return &origins{sheets: map[string]string{}, newNames: map[string]bool{}, newTables: map[string]bool{}, edits: map[string][]formula.Edit{}}
+	return &origins{sheets: map[string]string{}, newNames: map[string]bool{}, newTables: map[string]bool{}, edits: map[string][]formula.Edit{}, renamed: map[string]bool{}}
 }
 
 // sheet returns the input name of the sheet now called name, and false
@@ -73,8 +80,11 @@ func (o *origins) sheetTables(ws *edit.Workspace, name string) []string {
 // records what the op made, its structural edits and its renames for
 // the ops after it. tables are the input tables on a sheet the op
 // deletes (sheetTables, taken before it ran): they follow the sheet's
-// address, before its names.
-func (o *origins) step(name string, env *ops.Env, tables []string) []string {
+// address, before its names. A sheet the op renamed lists its input
+// address and those of its scoped names, in read's order (ruling C14):
+// they no longer resolve unless a later op makes them again
+// (outputLacks).
+func (o *origins) step(name string, env *ops.Env, tables []string) ([]string, error) {
 	var out []string
 	var deletes []formula.Edit
 	for _, e := range env.Shifted {
@@ -149,7 +159,13 @@ func (o *origins) step(name string, env *ops.Env, tables []string) []string {
 	for _, rn := range env.Renamed {
 		old, now := rn[0], rn[1]
 		in, ok := o.sheet(old)
-		if !ok {
+		if ok {
+			gone, err := o.renamedAway(env.WS, in, old, now)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, gone...)
+		} else {
 			in = ""
 		}
 		delete(o.sheets, casefold.Simple(old))
@@ -164,7 +180,7 @@ func (o *origins) step(name string, env *ops.Env, tables []string) []string {
 			o.newNames[newNameKey(ref)] = true
 		}
 	}
-	return out
+	return out, nil
 }
 
 // outputLacks returns deleted without the sheet, table and name
@@ -173,19 +189,29 @@ func (o *origins) step(name string, env *ops.Env, tables []string) []string {
 // deleted and made again is not listed). Rows and columns are
 // positions, not names, and stay as origins mapped them. Each address
 // is listed once already (origins drops a delete of what the plan made
-// again). The end state is read only for the kinds deleted holds.
+// again; a rename and a later delete of the same sheet both list it,
+// and the later entry is kept). The end state is read only for the
+// kinds deleted holds. An address in renamed (one a sheet.rename took
+// away) is left out only when the output spells its sheet exactly as
+// it does (ruling C14: a case-only rename lists the old address).
 //
 // remade are the unitKeys of the addresses it leaves out: made again
 // after their delete, they are in changed only if they read differently
 // (dropUnread).
-func outputLacks(ws *edit.Workspace, deleted []string) (out []string, remade map[string]bool, err error) {
+func outputLacks(ws *edit.Workspace, deleted []string, renamed map[string]bool) (out []string, remade map[string]bool, err error) {
+	deleted = lastOnce(deleted)
 	keys := make([]string, len(deleted))
+	// exact are the keys of the renamed addresses, sheet not folded.
+	exact := make([]string, len(deleted))
 	kinds := map[model.RefKind]bool{}
 	for i, d := range deleted {
 		if ref, err := model.ParseRef(d); err == nil {
 			switch ref.Kind {
 			case model.RefSheet, model.RefTable, model.RefName:
 				keys[i] = unitKey(ref.Kind, ref.Sheet, ref.Name)
+				if renamed[d] {
+					exact[i] = exactKey(ref.Kind, ref.Sheet, ref.Name)
+				}
 				kinds[ref.Kind] = true
 			}
 		}
@@ -197,6 +223,7 @@ func outputLacks(ws *edit.Workspace, deleted []string) (out []string, remade map
 	if kinds[model.RefSheet] {
 		for _, s := range ws.Sheets() {
 			have[unitKey(model.RefSheet, s.Name, "")] = true
+			have[exactKey(model.RefSheet, s.Name, "")] = true
 		}
 	}
 	if kinds[model.RefTable] {
@@ -222,12 +249,13 @@ func outputLacks(ws *edit.Workspace, deleted []string) (out []string, remade map
 				continue // a scope naming no sheet: no address reaches it
 			}
 			have[unitKey(model.RefName, n.Sheet, n.Name)] = true
+			have[exactKey(model.RefName, n.Sheet, n.Name)] = true
 		}
 	}
 	out = make([]string, 0, len(deleted))
 	remade = map[string]bool{}
 	for i, d := range deleted {
-		if have[keys[i]] {
+		if (exact[i] == "" && have[keys[i]]) || (exact[i] != "" && have[exact[i]]) {
 			remade[keys[i]] = true
 			continue
 		}
@@ -304,6 +332,55 @@ func undo(runs [][2]int, p formula.Edit) [][2]int {
 			add(max(a, p.At+p.Count)-p.Count, b-p.Count)
 		} else {
 			add(max(a, p.At)+p.Count, b+p.Count)
+		}
+	}
+	return out
+}
+
+// renamedAway returns the input addresses a rename of the sheet old to
+// now took away, and records them in o.renamed: the sheet's (in, its
+// input name) and those of the names scoped to it that the plan did not
+// make, in read's order, under the input name.
+func (o *origins) renamedAway(ws *edit.Workspace, in, old, now string) ([]string, error) {
+	out := []string{model.SheetID(in)}
+	ns, err := ws.DefinedNames()
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range ns {
+		if n.Sheet == "" || !strings.EqualFold(n.Sheet, now) || o.newNames[casefold.Simple(model.NameID(old, n.Name))] {
+			continue
+		}
+		out = append(out, model.NameID(in, n.Name))
+	}
+	for _, a := range out {
+		o.renamed[a] = true
+	}
+	return out, nil
+}
+
+// exactKey is unitKey with the sheet as spelled: the key a renamed
+// address is compared by (outputLacks). The "\x01" keeps it apart from
+// every unitKey.
+func exactKey(kind model.RefKind, sheet, name string) string {
+	return "\x01" + string(rune('0'+kind)) + "\x00" + sheet + "\x00" + casefold.Simple(name)
+}
+
+// lastOnce returns addresses with each listed once, at its last place:
+// a sheet renamed and then deleted is listed by both ops, and the
+// delete's entry (the sheet, then its tables and names) is kept.
+func lastOnce(addresses []string) []string {
+	last := make(map[string]int, len(addresses))
+	for i, a := range addresses {
+		last[a] = i
+	}
+	if len(last) == len(addresses) {
+		return addresses
+	}
+	out := make([]string, 0, len(last))
+	for i, a := range addresses {
+		if last[a] == i {
+			out = append(out, a)
 		}
 	}
 	return out

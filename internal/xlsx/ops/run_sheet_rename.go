@@ -47,7 +47,8 @@ var opSheetRename = OpDef{
 // and extLst (RenameExtLst: x14 formats, validations, sparklines;
 // Element/SetElement), and the changed table parts (SetPartText). It
 // records env.Renamed = [old, new] so apply rebases earlier units and
-// aliases. Changed: the renamed sheet and every sheet whose formulas or
+// aliases. Changed: the renamed sheet, the names scoped to it (their
+// addresses carry its name) and every sheet whose formulas or
 // tables' formulas changed. Another worksheet that cannot be edited is
 // left alone when its text names nothing the rename changes
 // (Workspace.LeavesAlone); otherwise it is unreadable_target at at,
@@ -189,6 +190,10 @@ func (o *SheetRename) Run(env *Env) error {
 		text, ok := RenameChecked(n.Text, ref.Name, o.Name)
 		if !ok {
 			return invalidFormula(&InvalidFormula{}, ref.Name, "the defined name %s", n.Name)
+		}
+		if n.Sheet != "" && strings.EqualFold(n.Sheet, o.Name) {
+			// A name scoped to the sheet has a new address (ruling C14).
+			env.ChangedName(model.NameID(n.Sheet, n.Name))
 		}
 		if text != n.Text {
 			texts = append(texts, edit.NameText{Index: i, Text: text})

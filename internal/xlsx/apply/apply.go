@@ -183,6 +183,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		rebase(res, env.Shifted, env.Renamed)
 		dropRemoved(res, env.Removed)
 		refErrs = followIDs(dropRemovedIDs(refErrs, env.Removed), env)
+		refErrs = dropOverwritten(refErrs, op.Spec, env)
 		gone = append(gone, org.goneSheets(env.Removed)...)
 		if alias != "" && env.Created != "" {
 			res.Aliases[alias] = env.Created
@@ -204,15 +205,22 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 			units[u.ID] = len(res.Units)
 			res.Units = append(res.Units, u)
 		}
-		res.Deleted = append(res.Deleted, org.step(op.Name, env, goneTables)...)
+		goneNow, err := org.step(op.Name, env, goneTables)
+		if err != nil {
+			return nil, err
+		}
+		res.Deleted = append(res.Deleted, goneNow...)
 		res.Deleted = append(res.Deleted, pushedOff...)
 		refErrs = append(refErrs, env.RefErrors...)
 		if env.Copied[0] != "" {
 			copies[env.Copied[0]] = env.Copied[1]
 		}
 	}
+	// A ref-error is reported only where the output still holds the
+	// #REF! (ruling C15).
+	refErrs = keepHeld(ws, refErrs)
 	var remade map[string]bool
-	if res.Deleted, remade, err = outputLacks(ws, res.Deleted); err != nil {
+	if res.Deleted, remade, err = outputLacks(ws, res.Deleted, org.renamed); err != nil {
 		return nil, err
 	}
 	dangling := danglingHazards(ws, gone)

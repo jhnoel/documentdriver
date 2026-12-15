@@ -1,13 +1,17 @@
 package apply
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/plan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 )
 
 // A hazard's id is an address in the document the plan leaves (ruling
@@ -63,10 +67,10 @@ func followID(id string, env *ops.Env, gone map[string]bool) (string, bool) {
 		return id, true
 	}
 	moved := false
-	sheet, rng := ref.Sheet, ref.Range
+	sh, rng := ref.Sheet, ref.Range
 	if rng.Kind == formula.Cells {
 		r1, c1, r2, c2 := rng.Bounds()
-		u := ops.Unit{Kind: ops.UnitRange, Sheet: sheet, R1: r1, C1: c1, R2: r2, C2: c2}
+		u := ops.Unit{Kind: ops.UnitRange, Sheet: sh, R1: r1, C1: c1, R2: r2, C2: c2}
 		for _, e := range env.Shifted {
 			if !strings.EqualFold(u.Sheet, e.Sheet) {
 				continue
@@ -82,14 +86,14 @@ func followID(id string, env *ops.Env, gone map[string]bool) (string, bool) {
 		}
 	}
 	for _, rn := range env.Renamed {
-		if strings.EqualFold(sheet, rn[0]) {
-			sheet, moved = rn[1], true
+		if strings.EqualFold(sh, rn[0]) {
+			sh, moved = rn[1], true
 		}
 	}
 	if !moved {
 		return id, true
 	}
-	return model.Qualified(sheet, rng), true
+	return model.Qualified(sh, rng), true
 }
 
 // goneSheets returns the names (as they were when deleted) of the
@@ -129,6 +133,186 @@ func danglingHazards(ws *edit.Workspace, gone []string) []plan.Hazard {
 		}
 		seen[[2]string{l.ID, l.Detail}] = true
 		out = append(out, plan.Hazard{Kind: "dangling-link", ID: l.ID, Detail: l.Detail, New: true})
+	}
+	return out
+}
+
+// refErrorText is what a delete writes where a reference was: a
+// ref-error hazard holds only while its subject still holds it.
+const refErrorText = "#REF!"
+
+// dropOverwritten returns the ref-error ids earlier ops reported without
+// those the op spec just wrote over (ruling C15): a cell or range that
+// cell.set or range.set wrote whole (a unit it reported holds it), and a
+// name name.set set. What the op wrote is the agent's, a #REF! typed
+// into it included, so the shift's hazard goes; it stays when the
+// sheet's conditional formats, validations or extension list hold a
+// #REF! (a hazard there has the same id as its cells and cannot be told
+// apart). Formatting ops and every other op leave the ids alone; what
+// they emptied is found at the end (keepHeld).
+func dropOverwritten(ids []string, spec ops.Spec, env *ops.Env) []string {
+	switch spec.(type) {
+	case *ops.CellSet, *ops.RangeSet, *ops.NameSet:
+	default:
+		return ids
+	}
+	if len(ids) == 0 || len(env.Changed) == 0 {
+		return ids
+	}
+	out := ids[:0]
+	for _, id := range ids {
+		if !overwritten(id, env) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// overwritten reports whether the op of env wrote over all of id: a
+// name it reported, or a cell or range inside a range unit it reported
+// on the same sheet whose other formulas hold no #REF! (otherFormulasHold).
+func overwritten(id string, env *ops.Env) bool {
+	ref, err := model.ParseRef(id)
+	if err != nil {
+		return false
+	}
+	switch ref.Kind {
+	case model.RefName:
+		key := unitKey(model.RefName, ref.Sheet, ref.Name)
+		for _, u := range env.Changed {
+			if u.Kind != ops.UnitName {
+				continue
+			}
+			if n, err := model.ParseRef(u.ID); err == nil && unitKey(model.RefName, n.Sheet, n.Name) == key {
+				return true
+			}
+		}
+		return false
+	case model.RefRange:
+	default:
+		return false
+	}
+	if ref.Range.Kind != formula.Cells {
+		return false
+	}
+	r1, c1, r2, c2 := ref.Range.Bounds()
+	for _, u := range env.Changed {
+		if u.Kind == ops.UnitRange && strings.EqualFold(u.Sheet, ref.Sheet) &&
+			u.R1 <= r1 && u.C1 <= c1 && r2 <= u.R2 && c2 <= u.C2 {
+			return !otherFormulasHold(env.WS, ref.Sheet)
+		}
+	}
+	return false
+}
+
+// otherFormulasHold reports whether a formula of sheet name outside its
+// cells (conditional formats, data validations, the extension list's
+// x14 formats and validations) holds a #REF!, or cannot be read: true
+// keeps a hazard on the sheet, which may be one of theirs.
+func otherFormulasHold(ws *edit.Workspace, name string) bool {
+	s, err := ws.Sheet(name)
+	if err != nil {
+		return true
+	}
+	for _, local := range []string{"conditionalFormatting", "dataValidations", "extLst"} {
+		xml, present, err := s.Element(local)
+		if err != nil {
+			return true
+		}
+		if present && strings.Contains(xml, refErrorText) {
+			return true
+		}
+	}
+	return false
+}
+
+// keepHeld returns the ref-error ids of the plan's end state ws whose
+// subject still holds a #REF! (ruling C15: hazards are computed against
+// the output). A name is kept when its formula holds one; a cell or
+// range when one of its cells has a formula that holds one or a shared
+// formula's child (whose text is its master's), or when the sheet's
+// other formulas hold one (otherFormulasHold). Ids of another form, and
+// those on a sheet that cannot be read, are kept: no fact says they
+// went; so are name ids when the names cannot be listed. Each sheet with ids is read once, over the box that holds them.
+func keepHeld(ws *edit.Workspace, ids []string) []string {
+	if len(ids) == 0 {
+		return ids
+	}
+	type area struct{ r1, c1, r2, c2 int }
+	keep := make([]bool, len(ids))
+	areas := make([]area, len(ids))
+	bySheet := map[string][]int{}
+	var names map[string]bool
+	var namesErr error // names cannot be listed: name ids are kept
+	for i, id := range ids {
+		ref, err := model.ParseRef(id)
+		switch {
+		case err != nil:
+			keep[i] = true
+		case ref.Kind == model.RefName:
+			if names == nil {
+				var ns []edit.DefinedName
+				ns, namesErr = ws.DefinedNames()
+				names = map[string]bool{}
+				for _, n := range ns {
+					if strings.Contains(n.Text, refErrorText) {
+						names[unitKey(model.RefName, n.Sheet, n.Name)] = true
+					}
+				}
+			}
+			keep[i] = namesErr != nil || names[unitKey(model.RefName, ref.Sheet, ref.Name)]
+		case ref.Kind == model.RefRange && ref.Range.Kind == formula.Cells:
+			r1, c1, r2, c2 := ref.Range.Bounds()
+			areas[i] = area{r1, c1, r2, c2}
+			k := casefold.Simple(ref.Sheet)
+			bySheet[k] = append(bySheet[k], i)
+		default:
+			keep[i] = true
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(bySheet)) {
+		idx := bySheet[k]
+		name := ids[idx[0]]
+		ref, _ := model.ParseRef(name) //nolint:errcheck // parsed above
+		s, err := ws.Sheet(ref.Sheet)
+		if err != nil || otherFormulasHold(ws, ref.Sheet) {
+			for _, i := range idx {
+				keep[i] = true
+			}
+			continue
+		}
+		box := areas[idx[0]]
+		for _, i := range idx[1:] {
+			a := areas[i]
+			box = area{min(box.r1, a.r1), min(box.c1, a.c1), max(box.r2, a.r2), max(box.c2, a.c2)}
+		}
+		var held [][2]int
+		err = s.Each(box.r1, box.c1, box.r2, box.c2, func(c edit.Cell) error {
+			f := c.Raw.F
+			if f.Present && (strings.Contains(f.Text, refErrorText) || f.Text == "" && f.Type == sheet.Shared) {
+				held = append(held, [2]int{c.Row, c.Col})
+			}
+			return nil
+		})
+		ws.Release(ref.Sheet)
+		if err != nil {
+			for _, i := range idx {
+				keep[i] = true
+			}
+			continue
+		}
+		for _, i := range idx {
+			a := areas[i]
+			keep[i] = slices.ContainsFunc(held, func(p [2]int) bool {
+				return p[0] >= a.r1 && p[0] <= a.r2 && p[1] >= a.c1 && p[1] <= a.c2
+			})
+		}
+	}
+	out := ids[:0]
+	for i, id := range ids {
+		if keep[i] {
+			out = append(out, id)
+		}
 	}
 	return out
 }

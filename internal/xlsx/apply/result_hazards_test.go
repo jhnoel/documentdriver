@@ -18,33 +18,44 @@ import (
 // id is an address in the output, and the dangling links the output
 // has are reported.
 
-// renamedUnits returns raw (an input's bookUnits) with the plan's sheet
-// renames applied in order (a sheet's key and the keys of the names
-// scoped to it take the new name; values stay the input's), and origin,
-// each returned key's key in raw.
-func renamedUnits(raw bookUnits, renames [][2]string) (bookUnits, map[string]string) {
-	units, origin := bookUnits{}, map[string]string{}
-	for k, v := range raw {
-		units[k], origin[k] = v, k
+// renamedAway returns the resultKeys of raw (an input's bookUnits) that
+// the plan's sheet renames ([old, new], in order) took away although a
+// folded key still matches in the output (ruling C14): an input sheet
+// that a rename gave another name and that no output sheet is called
+// exactly as the input called it (a case-only rename; a rename back, or
+// a sheet made again under the input name, resolves), with the names
+// scoped to it. outSheets are the output's sheet names as spelled.
+func renamedAway(raw bookUnits, renames [][2]string, outSheets []string) map[string]bool {
+	away := map[string]bool{}
+	if len(renames) == 0 {
+		return away
 	}
+	inputOf := map[string]string{} // folded current name -> input name
+	var renamed []string
 	for _, rn := range renames {
-		old, now := casefold.Simple(rn[0]), casefold.Simple(rn[1])
-		moved := bookUnits{}
-		movedOrigin := map[string]string{}
-		for k, v := range units {
-			kind, sheet, name := splitResultKey(k)
-			nk := k
-			if (kind == model.RefSheet || kind == model.RefName) && sheet == old {
-				nk = fmt.Sprintf("%d|%s|%s", kind, now, name)
+		in, ok := inputOf[casefold.Simple(rn[0])]
+		if !ok {
+			in = rn[0]
+			if _, had := raw[fmt.Sprintf("%d|%s|", model.RefSheet, casefold.Simple(in))]; !had {
+				continue // a sheet the plan made
 			}
-			if _, clash := moved[nk]; clash && nk == k {
-				continue // a unit the rename takes the place of
-			}
-			moved[nk], movedOrigin[nk] = v, origin[k]
 		}
-		units, origin = moved, movedOrigin
+		delete(inputOf, casefold.Simple(rn[0]))
+		inputOf[casefold.Simple(rn[1])] = in
+		renamed = append(renamed, in)
 	}
-	return units, origin
+	for _, in := range renamed {
+		if slices.Contains(outSheets, in) {
+			continue
+		}
+		for k := range raw {
+			kind, sheet, _ := splitResultKey(k)
+			if (kind == model.RefSheet || kind == model.RefName) && sheet == casefold.Simple(in) {
+				away[k] = true
+			}
+		}
+	}
+	return away
 }
 
 // splitResultKey takes a resultKey apart: its kind, folded sheet and
@@ -240,8 +251,10 @@ func firstArea(at, want string) bool {
 // structuralPlans are the sweep's plans for rulings C7, C10 and C12 on
 // sheet s of the workbook wb: inserts of three rows and three columns
 // alone (formatting pushed past the grid); a row delete followed by an
-// insert and by a rename (its ref-error hazards follow); and, where wb
-// has another sheet, that sheet deleted and then a row or column
+// insert and by a rename (its ref-error hazards follow); a row delete
+// alone (overwriteBase: overwritePlans build on it); s renamed, renamed
+// in case only, renamed there and back, and renamed with a sheet made
+// under its old name (ruling C14); and, where wb has another sheet, that sheet deleted and then a row or column
 // inserted or deleted on s or s renamed (dangling links, ref-error ids
 // in the output).
 func structuralPlans(wb *read.WorkbookResult, s string) []resultPlan {
@@ -254,6 +267,13 @@ func structuralPlans(wb *read.WorkbookResult, s string) []resultPlan {
 		{"column.insert x3", []ops.Spec{&ops.ColumnInsert{At: cols(1), Position: ops.Before, Count: three}}},
 		{"row.delete, row.insert", []ops.Spec{&ops.RowDelete{At: rows(2)}, &ops.RowInsert{At: rows(1), Position: ops.Before, Count: three}}},
 		{"row.delete, rename", []ops.Spec{&ops.RowDelete{At: rows(2)}, rename}},
+		{overwriteBase, []ops.Spec{&ops.RowDelete{At: rows(2)}}},
+		{"rename", []ops.Spec{rename}},
+		{"rename there and back", []ops.Spec{rename, &ops.SheetRename{At: ops.AtSheet(model.SheetID("DdT21")), Name: s}}},
+		{"rename, sheet.add the old name", []ops.Spec{rename, &ops.SheetAdd{Name: s}}},
+	}
+	if other := swapCase(s); other != s {
+		out = append(out, resultPlan{"rename in case", []ops.Spec{&ops.SheetRename{At: ops.AtSheet(model.SheetID(s)), Name: other}}})
 	}
 	other := ""
 	for _, e := range wb.Sheets {
