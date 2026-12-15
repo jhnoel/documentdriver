@@ -1,0 +1,156 @@
+package ops
+
+import (
+	"github.com/jhnoel/documentdriver/internal/geom"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
+	"github.com/jhnoel/documentdriver/internal/vsdx/formula"
+	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
+	"github.com/jhnoel/documentdriver/internal/vsdx/sheet"
+	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
+)
+
+// placeForms are the shape-level cells of an object's place, and of
+// its text block's, compared in the form read shows them: lengths in
+// points, angles in degrees, flips as booleans. A cell of these the
+// plan made is removed by SettleCells when the shape shows its value
+// without it.
+var placeForms = map[string]cellForm{
+	vsd.CellPinX: formPoints, vsd.CellPinY: formPoints,
+	vsd.CellWidth: formPoints, vsd.CellHeight: formPoints,
+	vsd.CellLocPinX: formPoints, vsd.CellLocPinY: formPoints,
+	vsd.CellBeginX: formPoints, vsd.CellBeginY: formPoints,
+	vsd.CellEndX: formPoints, vsd.CellEndY: formPoints,
+	vsd.CellTxtPinX: formPoints, vsd.CellTxtPinY: formPoints,
+	vsd.CellTxtWidth: formPoints, vsd.CellTxtHeight: formPoints,
+	vsd.CellTxtLocPinX: formPoints, vsd.CellTxtLocPinY: formPoints,
+	vsd.CellAngle: formDegrees, vsd.CellTxtAngle: formDegrees,
+	vsd.CellFlipX: formBool, vsd.CellFlipY: formBool,
+}
+
+// placeSections are the sections whose cells are lengths a place
+// write recomputes (Geometry rows, control handles, connection
+// points): compared in points.
+var placeSections = map[string]bool{
+	vsd.SectionGeometry: true, "Controls": true, "Connection": true,
+}
+
+// SettleCells settles, after the plan's last operation, the cells the
+// plan wrote (edit.Workspace.SettleCells, rulings A5, D8 and D9): a
+// cell of the input whose value read shows as the input's, and whose
+// formula is the input's (or none or the inherited marker, where the
+// input's is on the allow list: settleFormulaKept), gets the input's
+// own V, U and F back; a place cell (placeForms, or a
+// Geometry, Controls or Connection cell held as F="Inh") that the
+// plan made, holding no formula of its own, is removed when the
+// shape shows the same value without it (its master's, then its
+// style chain's). Style cells the plan made are left to markInherits,
+// which writes a field with any other value whole.
+func SettleCells(ws *edit.Workspace) error {
+	r := inherit.New(ws.Doc())
+	shapes := map[*tree.Node]*styleShape{}
+	return ws.SettleCells(func(c edit.WrittenCell) edit.Settlement {
+		if !c.Made {
+			if c.HadV && settleFormulaKept(c.F, c.OrigF) && shownSame(r, c.Key, c.OrigV, c.V) {
+				return edit.Restore
+			}
+			return edit.Keep
+		}
+		if c.PageSheet || !settleDroppable(c) {
+			return edit.Keep
+		}
+		st := shapes[c.Sheet]
+		if st == nil {
+			st = &styleShape{res: r, shape: textShapeOf(c.Sheet)}
+			shapes[c.Sheet] = st
+		}
+		inh := styleInheritedShape(st)
+		cell, _, ok := r.Cell(inh.shape, c.Key)
+		if ok && cell.V != vsd.ValueThemed && shownSame(r, c.Key, cell.V, c.V) {
+			return edit.Drop
+		}
+		return edit.Keep
+	})
+}
+
+// settleFormulaKept reports whether a cell's formula f, after the
+// plan, lets a restore put the input's orig back: the same formula,
+// or none or the inherited marker where the input's is on the allow
+// list (the F="Inh" a write dropped, a constant). An input formula
+// outside it (a group member's Sheet.<group>!Width*k that
+// group.ungroup or a box replaced by its value) is not brought back.
+func settleFormulaKept(f, orig string) bool {
+	return f == orig || (formula.Allowed(orig) && (f == "" || f == vsd.FormulaInherited))
+}
+
+// settleDroppable reports whether a cell the plan made may be removed
+// when the shape shows its value without it: a place cell with no
+// formula or the inherited marker, or a Geometry, Controls or
+// Connection cell held as F="Inh".
+func settleDroppable(c edit.WrittenCell) bool {
+	if c.F != "" && c.F != vsd.FormulaInherited {
+		return false
+	}
+	if c.Key.Section == "" {
+		_, ok := placeForms[c.Key.Cell]
+		return ok
+	}
+	return placeSections[c.Key.Section] && c.F == vsd.FormulaInherited
+}
+
+// shownSame reports whether the stored values a and b of the cell key
+// read the same: in the form read shows the field the cell belongs to
+// (inheritForms and placeForms for a shape-level cell, points for a
+// place section's), else as the same text or the same number.
+func shownSame(r *inherit.Resolver, key sheet.Key, a, b string) bool {
+	if a == b {
+		return true
+	}
+	form, known := cellForm(0), false
+	switch {
+	case key.Section == "":
+		if form, known = inheritForms[key.Cell]; !known {
+			form, known = placeForms[key.Cell]
+		}
+	case placeSections[key.Section]:
+		form, known = formPoints, true
+	}
+	switch {
+	case known && form == formColor:
+		x, xOK := r.Doc().Color(a)
+		y, yOK := r.Doc().Color(b)
+		return xOK && yOK && x == y
+	case known && form == formTextBg:
+		an, ah, ai, aOK := vsd.TextBackground(a)
+		bn, bh, bi, bOK := vsd.TextBackground(b)
+		return aOK && bOK && an == bn && ah == bh && ai == bi
+	case known && form == formBool:
+		x, xOK := vsd.Bool(a)
+		y, yOK := vsd.Bool(b)
+		return xOK && yOK && x == y
+	}
+	x, xOK := vsd.Number(a)
+	y, yOK := vsd.Number(b)
+	if !xOK || !yOK {
+		return false
+	}
+	if !known {
+		return x == y
+	}
+	return sameInForm(form, x, y)
+}
+
+// sameInForm reports whether the numbers x and y read the same in
+// form: points and percent to read's two decimals, degrees as read
+// shows an angle, anything else as the same number.
+func sameInForm(form cellForm, x, y float64) bool {
+	switch form {
+	case formPoints:
+		return geom.FormatNum(x*vsd.PointsPerInch) == geom.FormatNum(y*vsd.PointsPerInch)
+	case formPercent:
+		return geom.FormatNum(x*100) == geom.FormatNum(y*100)
+	case formDegrees:
+		return geom.FormatNum(vsd.Degrees(x)) == geom.FormatNum(vsd.Degrees(y))
+	}
+	return x == y
+}

@@ -21,6 +21,7 @@ const (
 	formPercent                 // a fraction equal in read's percent
 	formBool                    // the same boolean
 	formTextBg                  // the same text background
+	formDegrees                 // radians equal in read's degrees
 )
 
 // inheritForms lists the cells of object.set's fill, line, shadow,

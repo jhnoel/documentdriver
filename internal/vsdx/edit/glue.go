@@ -71,7 +71,7 @@ func (w *Workspace) SetConnectorEnds(shape string, ends ConnectorEnds) (bool, er
 	if !ok {
 		return false, fmt.Errorf("vsdx edit: %s has no shape ID", shape)
 	}
-	h := w.core.Target(part, shape, []*tree.Node{shapeNode})
+	h := w.cellTarget(part, shape, shapeNode)
 	changed := false
 	type endCells struct {
 		end  GlueEnd

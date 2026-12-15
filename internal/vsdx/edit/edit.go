@@ -141,6 +141,12 @@ type Workspace struct {
 	// that adds shapes, and it updates the index as it inserts, so a
 	// lookup never has to walk the page again.
 	shapes map[string]*shapeIndex
+	// sheets are the shape and page sheet elements whose cells the
+	// plan wrote, in first-write order, with their parts: what
+	// SettleCells walks (settle.go).
+	sheets []writtenSheet
+	// sheetSeen indexes sheets by element.
+	sheetSeen map[*tree.Node]bool
 }
 
 // failing is the workspace of a package the edit layer refused.
@@ -755,7 +761,7 @@ func (w *Workspace) setShapeCells(at string, a vsd.Address, cells []Cell) error 
 	if shapeNode == nil {
 		return fmt.Errorf("%w: %s", ErrNotFound, at)
 	}
-	h := w.core.Target(part, at, []*tree.Node{shapeNode})
+	h := w.cellTarget(part, at, shapeNode)
 	return writeCells(h, shapeNode, cells)
 }
 
@@ -774,7 +780,7 @@ func (w *Workspace) setPageSheetCells(at string, a vsd.Address, cells []Cell) er
 	if sheet == nil {
 		return fmt.Errorf("%w: %s", ErrNotFound, at)
 	}
-	h := w.core.Target(part, at, []*tree.Node{sheet})
+	h := w.cellTarget(part, at, sheet)
 	return writeCells(h, sheet, cells)
 }
 

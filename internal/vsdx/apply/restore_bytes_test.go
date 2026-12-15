@@ -1,0 +1,166 @@
+package apply
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
+	"github.com/jhnoel/documentdriver/internal/vsdx/read"
+)
+
+// restoreBytesRows are the rows of rulings D7, D8 and D9 that must be
+// byte no-ops (R2): a value set and sent back as read showed it puts
+// back the input's own bytes (D8), fill and line "none" take back the
+// colour, weight and background the plan made (D7), and a rotation or
+// flip set and restored makes no Geometry or Controls cell (D9).
+var restoreBytesRows = []madeDeletedRow{
+	{name: "D8 stored colour in lower case", fixture: "v1-minimal", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","fill":{"hex":"#0000FF"}},
+ {"op":"object.set","at":"page0/s1","fill":{"hex":"#4472C4"}}]}`},
+	{name: "D8 stored colour index", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s2","fill":{"hex":"#0000FF"}},
+ {"op":"object.set","at":"page0/s2","fill":{"hex":"#FF0000"}}]}`},
+	{name: "D8 F='Inh' kept", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s2","box":[252,117,144,54]},
+ {"op":"object.set","at":"page0/s2","box":[252,117,72,54]}]}`},
+	{name: "D8 17-digit PinX, rot", fixture: "v1-minimal",
+		patch: map[string][2]string{"visio/pages/page1.xml": {"<Cell N='PinX' V='2'/>", "<Cell N='PinX' V='2.0000000000000004'/>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","rot":90},
+ {"op":"object.set","at":"page0/s1","rot":0}]}`},
+	{name: "D8 stored weight in another spelling", fixture: "v2-master",
+		patch: map[string][2]string{"visio/pages/page1.xml": {restoreS1, "<Cell N='PinX' V='2'/><Cell N='PinY' V='9'/><Cell N='LineWeight' V='0.0104'/></Shape>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","line":{"w":3}},
+ {"op":"object.set","at":"page0/s1","line":{"w":0.75}}]}`},
+	{name: "D8 stored margin in another spelling", fixture: "v2-master",
+		patch: map[string][2]string{"visio/pages/page1.xml": {restoreS1, "<Cell N='PinX' V='2'/><Cell N='PinY' V='9'/><Cell N='VerticalAlign' V='0'/><Cell N='LeftMargin' V='0.0'/></Shape>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","text_block":{"valign":"bottom","margins":4}},
+ {"op":"object.set","at":"page0/s1","text_block":{"valign":"top","margins":0}}]}`},
+	{name: "D7 fill inherited none", fixture: "v3-styles", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s4","fill":{"hex":"#FF0000"}},
+ {"op":"object.set","at":"page0/s4","fill":"none"}]}`},
+	{name: "D7 fill pattern then inherited none", fixture: "v3-styles", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s4","fill":{"pattern":"grid","hex":"#123456","bg":"#00FF00"}},
+ {"op":"object.set","at":"page0/s4","fill":"none"}]}`},
+	{name: "D7 line inherited none", fixture: "v3-styles", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s4","line":{"w":2,"color":"#FF0000"}},
+ {"op":"object.set","at":"page0/s4","line":"none"}]}`},
+	{name: "D9 rot on a master instance", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","rot":30},
+ {"op":"object.set","at":"page0/s1","rot":0}]}`},
+	{name: "D9 box on a master instance", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","box":[118,127,92,64]},
+ {"op":"object.set","at":"page0/s1","box":[108,117,72,54]}]}`},
+}
+
+// TestRestoreBytesIsNoOp applies each row of restoreBytesRows and
+// checks the contract's no-op (checkMadeDeleted).
+func TestRestoreBytesIsNoOp(t *testing.T) {
+	for _, row := range restoreBytesRows {
+		t.Run(row.name, func(t *testing.T) { checkMadeDeleted(t, row) })
+	}
+}
+
+// restoreAfterRow is a D7 or D9 row whose plan writes: after it, read
+// shows object at in page0 with field holding want (JSON), and the
+// output's page1.xml holds each of has and none of lacks.
+type restoreAfterRow struct {
+	name, fixture, plan string
+	patch               map[string][2]string
+	at, field, want     string
+	has, lacks          []string
+	shapeOnly           string
+}
+
+// restoreAfterRows are the D7 rows whose plan writes (a later op that
+// shows the fill or line again starts from the input's, a stored cell
+// stays) and the D9 row of a flip on a master instance.
+var restoreAfterRows = []restoreAfterRow{
+	{name: "D7 fill shown again after none starts from the input", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s5","fill":{"hex":"#FF0000"}},
+ {"op":"object.set","at":"page0/s5","fill":"none"},
+ {"op":"object.set","at":"page0/s5","fill":{"pattern":"grid"}}]}`,
+		at: "page0/s5", field: "fill", want: `{"hex":"#000000","pattern":"grid","bg":"none"}`, lacks: []string{"#FF0000"}},
+	{name: "D7 fill none keeps a stored colour", fixture: "v1-minimal", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","fill":"none"}]}`,
+		at: "page0/s1", field: "fill", want: `"none"`, has: []string{"<Cell N='FillForegnd' V='#4472c4'/>"}},
+	{name: "D7 line shown again after none starts from the input", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","line":{"w":3,"color":"#FF0000"}},
+ {"op":"object.set","at":"page0/s1","line":"none"},
+ {"op":"object.set","at":"page0/s1","line":{"dash":"2"}}]}`,
+		at: "page0/s1", field: "line", want: `{"w":0.75,"color":{"hex":"#7F7F7F"},"dash":"2"}`, lacks: []string{"#FF0000", "LineWeight", "LineColor"}},
+	{name: "D7 line none keeps a stored colour", fixture: "v2-master",
+		patch: map[string][2]string{"visio/pages/page1.xml": {restoreS1, "<Cell N='PinX' V='2'/><Cell N='PinY' V='9'/><Cell N='LineColor' V='#FF0000'/></Shape>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","line":"none"}]}`,
+		at: "page0/s1", field: "line", want: `"none"`, has: []string{"<Cell N='LineColor' V='#FF0000'/>"}},
+	{name: "D9 flip on a master instance makes only the flip local", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","flip_h":true}]}`,
+		at: "page0/s1", field: "flip_h", want: `true`,
+		shapeOnly: `<Shape ID='1' NameU='Process' Name='Process' Type='Shape' Master='2'><Cell N='PinX' V='2'/><Cell N='PinY' V='9'/><Cell N="FlipX" V="1"/></Shape>`},
+}
+
+// TestRestoreAfter applies each row of restoreAfterRows and checks
+// what read shows of its object and what the output stores.
+func TestRestoreAfter(t *testing.T) {
+	for _, row := range restoreAfterRows {
+		t.Run(row.name, func(t *testing.T) {
+			src := madeDeletedSource(t, madeDeletedRow{fixture: row.fixture, patch: row.patch})
+			p, errs := ops.ParsePlan([]byte(row.plan))
+			if len(errs) != 0 {
+				t.Fatal(errs)
+			}
+			out := filepath.Join(t.TempDir(), "out.vsdx")
+			if _, err := Run(src, p, Options{Out: out}); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, err := read.Page(data, "BASE", "page0", read.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var pg struct {
+				Objects []map[string]json.RawMessage `json:"objects"`
+			}
+			if err := json.Unmarshal(page, &pg); err != nil {
+				t.Fatal(err)
+			}
+			for _, o := range pg.Objects {
+				if string(o["id"]) != `"`+row.at+`"` {
+					continue
+				}
+				if got := string(o[row.field]); got != row.want {
+					t.Errorf("%s %s = %s, want %s", row.at, row.field, got, row.want)
+				}
+			}
+			body := string(partBytes(t, out, "visio/pages/page1.xml"))
+			for _, h := range row.has {
+				if !strings.Contains(body, h) {
+					t.Errorf("page1.xml lacks %s:\n%s", h, body)
+				}
+			}
+			for _, l := range row.lacks {
+				if strings.Contains(body, l) {
+					t.Errorf("page1.xml holds %s:\n%s", l, body)
+				}
+			}
+			if row.shapeOnly != "" {
+				if got := restoreShapeRe.FindString(body); got != row.shapeOnly {
+					t.Errorf("shape stored as\n%s\nwant\n%s", got, row.shapeOnly)
+				}
+			}
+		})
+	}
+}
+
+// restoreShapeRe matches the first top-level shape of a page part.
+var restoreShapeRe = regexp.MustCompile(`<Shape ID='1'.*?</Shape>`)

@@ -681,7 +681,7 @@ type recomputeWriter struct {
 // newRecomputeWriter returns the writer for the shape at label in
 // part, with its write handle.
 func newRecomputeWriter(w *Workspace, part, label string, shape *tree.Node) *recomputeWriter {
-	return &recomputeWriter{w: w, part: part, h: w.core.Target(part, label, []*tree.Node{shape}),
+	return &recomputeWriter{w: w, part: part, h: w.cellTarget(part, label, shape),
 		shape: shape, sections: map[recomputeSection]*tree.Node{}, rows: map[recomputeRow]*tree.Node{}, last: map[*tree.Node]*tree.Node{}}
 }
 

@@ -135,6 +135,15 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 			return nil, err
 		}
 	}
+	// What the plan wrote and then set back reads as the input's
+	// again: settle it to the input's bytes, and take back the cells
+	// and root declarations it made that nothing needs (R2).
+	if err := ops.SettleCells(ws); err != nil {
+		return nil, fmt.Errorf("apply: settle cells: %w", err)
+	}
+	if err := ws.Core().DropUnusedRootNamespaces(); err != nil {
+		return nil, fmt.Errorf("apply: root namespaces: %w", err)
+	}
 	// A plan that leaves every part as the input had it (a dynamic
 	// connector made and deleted again) left no value stale: it asks
 	// for no recalculation, so it stays a no-op.

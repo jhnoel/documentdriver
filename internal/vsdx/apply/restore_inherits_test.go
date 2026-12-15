@@ -30,14 +30,6 @@ var restoreMasterNoBg = map[string][2]string{"visio/masters/master1.xml": {
 // from its master and the style chain.
 const restoreS1 = "<Cell N='PinX' V='2'/><Cell N='PinY' V='9'/></Shape>"
 
-// restoreNoneOpen is why a fill or line set and then sent back as
-// "none" is not a byte no-op: "none" writes only the pattern (removed
-// when it is the inherited one) and keeps the colour, weight or
-// pattern cells the earlier op made, as a later op that shows the
-// fill or line again without them keeps their value (an owner
-// decision whether "none" should drop them, as shadow "none" does).
-const restoreNoneOpen = "fill or line none keeps the colour and weight cells the plan made (open question)"
-
 // restoreRows are the set-then-restore pairs (and single identity
 // sends) of the vsdx-restore-inherits sweep, one row per object.set
 // field that writes style, text block or transform cells: the shape
@@ -56,10 +48,10 @@ var restoreRows = []madeDeletedRow{
 	{name: "fill none then solid", fixture: "v2-master", plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","fill":"none"},
  {"op":"object.set","at":"page0/s1","fill":{"hex":"#FFFFFF"}}]}`},
-	{name: "fill solid then none", fixture: "v3-styles", page: "page0", open: restoreNoneOpen, plan: `{"ops":[
+	{name: "fill solid then none", fixture: "v3-styles", page: "page0", plan: `{"ops":[
  {"op":"object.set","at":"page0/s4","fill":{"hex":"#123456"}},
  {"op":"object.set","at":"page0/s4","fill":"none"}]}`},
-	{name: "fill pattern then none", fixture: "v3-styles", page: "page0", open: restoreNoneOpen, plan: `{"ops":[
+	{name: "fill pattern then none", fixture: "v3-styles", page: "page0", plan: `{"ops":[
  {"op":"object.set","at":"page0/s4","fill":{"pattern":"grid","hex":"#123456","bg":"#00FF00"}},
  {"op":"object.set","at":"page0/s4","fill":"none"}]}`},
 	{name: "line w", fixture: "v2-master", plan: `{"ops":[
@@ -74,7 +66,7 @@ var restoreRows = []madeDeletedRow{
 	{name: "line none then shown", fixture: "v2-master", plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","line":"none"},
  {"op":"object.set","at":"page0/s1","line":{"w":0.75,"color":{"hex":"#7F7F7F"},"dash":"1"}}]}`},
-	{name: "line shown then none", fixture: "v3-styles", page: "page0", open: restoreNoneOpen, plan: `{"ops":[
+	{name: "line shown then none", fixture: "v3-styles", page: "page0", plan: `{"ops":[
  {"op":"object.set","at":"page0/s4","line":{"w":2,"color":"#123456"}},
  {"op":"object.set","at":"page0/s4","line":"none"}]}`},
 	{name: "shadow then none", fixture: "v2-master", plan: `{"ops":[
@@ -117,8 +109,9 @@ func TestRestoreInheritedIsNoOp(t *testing.T) {
 }
 
 // restoreGuardRow is a set-then-restore pair on a shape that stores
-// the cell itself: the restore writes it as before (the plan's value
-// in vsdx's form), so the stored cell is kept, never removed. want
+// the cell itself: the restore puts back the input's own cell (ruling
+// D8: the input's bytes, not the plan's value in vsdx's form), so the
+// stored cell is kept, never removed. want
 // are substrings the output's member must hold, absent ones it must
 // not.
 type restoreGuardRow struct {
@@ -133,17 +126,17 @@ var restoreGuardRows = []restoreGuardRow{
 	{name: "fill stored foreground", fixture: "v1-minimal", member: "visio/pages/page1.xml", plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","fill":{"hex":"#123456"}},
  {"op":"object.set","at":"page0/s1","fill":{"hex":"#4472C4"}}]}`,
-		want: []string{"<Cell N='FillForegnd' V='#4472C4'/>"}, absent: []string{"FillPattern"}},
+		want: []string{"<Cell N='FillForegnd' V='#4472c4'/>"}, absent: []string{"FillPattern"}},
 	{name: "fill stored index", fixture: "v2-master", member: "visio/pages/page1.xml", plan: `{"ops":[
  {"op":"object.set","at":"page0/s2","fill":{"hex":"#123456"}},
  {"op":"object.set","at":"page0/s2","fill":{"hex":"#FF0000"}}]}`,
-		want: []string{"<Cell N='FillForegnd' V='#FF0000'/>"}},
+		want: []string{"<Cell N='FillForegnd' V='2'/>"}},
 	{name: "line stored weight", fixture: "v2-master", member: "visio/pages/page1.xml",
 		patch: map[string][2]string{"visio/pages/page1.xml": {restoreS1, "<Cell N='PinX' V='2'/><Cell N='PinY' V='9'/><Cell N='LineWeight' V='0.0104'/></Shape>"}},
 		plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","line":{"w":3}},
  {"op":"object.set","at":"page0/s1","line":{"w":0.75}}]}`,
-		want: []string{"<Cell N='LineWeight' V='0.010416666666666666'/>"}},
+		want: []string{"<Cell N='LineWeight' V='0.0104'/>"}},
 	{name: "line stored pattern", fixture: "v2-master", member: "visio/pages/page1.xml",
 		patch: map[string][2]string{"visio/pages/page1.xml": {restoreS1, "<Cell N='PinX' V='2'/><Cell N='PinY' V='9'/><Cell N='LinePattern' V='1'/></Shape>"}},
 		plan: `{"ops":[
@@ -161,7 +154,7 @@ var restoreGuardRows = []restoreGuardRow{
 		plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","text_block":{"valign":"bottom","margins":4}},
  {"op":"object.set","at":"page0/s1","text_block":{"valign":"top","margins":0}}]}`,
-		want: []string{"<Cell N='VerticalAlign' V='0'/>", "<Cell N='LeftMargin' V='0' U='PT'/>"}, absent: []string{"TopMargin"}},
+		want: []string{"<Cell N='VerticalAlign' V='0'/>", "<Cell N='LeftMargin' V='0.0'/>"}, absent: []string{"TopMargin"}},
 	{name: "rot stored angle", fixture: "v1-minimal", member: "visio/pages/page1.xml", plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","rot":30},
  {"op":"object.set","at":"page0/s1","rot":0}]}`,

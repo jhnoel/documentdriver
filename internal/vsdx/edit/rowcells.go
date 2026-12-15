@@ -32,10 +32,11 @@ func (w *Workspace) SetRowCells(shape, section, row string, cells []Cell) error 
 	if err != nil {
 		return err
 	}
+	w.noteWritten(part, shapeNode)
 	if sec := findChild(shapeNode, vsd.ElemSection, section); sec != nil {
 		if local := findChild(sec, vsd.ElemRow, row); local != nil {
 			if del, _ := local.Attr("Del"); del != "1" {
-				h := w.core.Target(part, shape, []*tree.Node{shapeNode})
+				h := w.cellTarget(part, shape, shapeNode)
 				for _, c := range cells {
 					if err := w.setRowCell(part, h, local, c); err != nil {
 						return err

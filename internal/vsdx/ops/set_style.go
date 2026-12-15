@@ -28,9 +28,12 @@ type styleShape struct {
 // setStyle applies the style fields of s (fill, line and name) to the
 // shape at s.At, which it resolves through aliases, and returns the
 // changed address when it wrote anything. Fill "none" writes
-// FillPattern 0, a hex writes FillForegnd with FillPattern 1 and a
-// pattern fill its cells (fillCells); line
-// "none" writes LinePattern 0 and a line writes LineWeight in inches
+// FillPattern 0 and removes the FillForegnd, FillBkgnd and
+// FillBkgndTrans an earlier op of the plan made, a hex writes
+// FillForegnd with FillPattern 1 and a pattern fill its cells
+// (fillCells); line "none" writes LinePattern 0 and removes the
+// LineColor and LineWeight an earlier op of the plan made, and a line
+// writes LineWeight in inches
 // for w (in the plan's units), LineColor for color and LinePattern for
 // dash, adding LinePattern 1 when a weight or colour would otherwise
 // stay hidden under a none line; name writes Name and NameU. A cell
@@ -244,6 +247,11 @@ func styleCells(st *styleShape, s *ObjectSetSpec, hex, color string, scale float
 					return nil, formulaRefusal(st.addr, "fill", []formulaCell{c})
 				}
 				cells = append(cells, markInherits(st, []edit.Cell{{N: vsd.CellFillPattern, V: "0"}})...)
+				// "none" shows no colour or background: those an
+				// earlier op of the plan made go, so a later op that
+				// shows the fill again starts from the input's
+				// (ruling D7).
+				cells = append(cells, dropCells(vsd.CellFillForegnd, vsd.CellFillBkgnd, vsd.CellFillBkgndTrans)...)
 			}
 		} else if !styleFillMatches(st, s.Fill, hex) {
 			fill := fillCells(s.Fill, hex)
@@ -271,6 +279,9 @@ func styleCells(st *styleShape, s *ObjectSetSpec, hex, color string, scale float
 				return nil, formulaRefusal(st.addr, "line", []formulaCell{c})
 			}
 			cells = append(cells, markInherits(st, []edit.Cell{{N: vsd.CellLinePattern, V: "0"}})...)
+			// As for fill: the colour and weight an earlier op of the
+			// plan made go (ruling D7).
+			cells = append(cells, dropCells(vsd.CellLineColor, vsd.CellLineWeight)...)
 		}
 		return cells, nil
 	}
