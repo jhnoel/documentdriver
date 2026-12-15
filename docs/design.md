@@ -2537,6 +2537,18 @@ sign-off pending). Names and fields follow docx (`at`, `position`,
   such frames too. The alternatives were clamping at 0 (a frame of no
   size) and always writing the remaining grid (which breaks that
   undo pair).
+- **Size range** (hunt3 #4, 2026-12-15). Read shows a column width or
+  row height as stored, even past `a:ST_Coordinate` (a defect never
+  blocks read, §10), but the frame arithmetic needs them in range: an
+  insert or delete along an axis whose widths (heights) or frame size
+  leave their schema range is `unreadable_target` at `at`
+  (`edit.checkSizes`, an `edit.SizeError` with `Stored`), and the other
+  axis stays editable. Frame sizes are summed as float64 (exact far
+  past the range, never overflowing), and a result outside
+  `a:ST_PositiveCoordinate` is `operation_failed` at `at`. Both
+  messages give the sizes in the plan's units (`SizeError.Describe`).
+  Before, a crafted `w="9223372036854775807"` made `column.insert`
+  wrap int64 and, at count 2, save a frame 2 EMU smaller.
 - **Ids.** A copied `a16:rowId` or `a16:colId` gets FNV-1a of a salt
   and a key (table, axis, place among the new lines, attempt), probing
   past every id the table holds. The salt is one GUID from the

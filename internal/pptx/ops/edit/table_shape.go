@@ -40,8 +40,67 @@ func (l Line) String() string {
 }
 
 // maxEMU is the largest ST_PositiveCoordinate, the frame's a:ext cx and
-// cy.
-const maxEMU = 27273042316900
+// cy, and the largest ST_Coordinate (a:ST_CoordinateUnqualified), a row's
+// height or a column's width; minCoord is the smallest ST_Coordinate
+// (internal/ooxml/schema, dml_table.go).
+const (
+	maxEMU   = 27273042316900
+	minCoord = -27273042329600
+)
+
+// SizeError is a table size outside the range its schema type allows:
+// a stored row height, column width or frame size (Stored, wrapped in
+// ErrTableUnreadable: the table cannot be edited along that axis), or
+// the frame size an edit would write. Sizes are EMU; Describe words the
+// error in a plan's units.
+type SizeError struct {
+	What     string  // "column 2's width", "the table's height"
+	EMU      float64 // the size, exact up to float64 when it overflows int64
+	Min, Max float64
+	Stored   bool
+}
+
+// Error describes the error in EMU.
+func (e *SizeError) Error() string {
+	return e.Describe(func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + " EMU" })
+}
+
+// Describe words the error with length formatting each size in a
+// plan's units.
+func (e *SizeError) Describe(length func(float64) string) string {
+	if e.Stored {
+		return fmt.Sprintf("%s is %s, outside the %s to %s the schema allows", e.What, length(e.EMU), length(e.Min), length(e.Max))
+	}
+	return fmt.Sprintf("%s would be %s, outside the %s to %s a table frame holds", e.What, length(e.EMU), length(e.Min), length(e.Max))
+}
+
+// extent returns "width" for columns, "height" for rows.
+func extent(l Line) string {
+	if l == Columns {
+		return "width"
+	}
+	return "height"
+}
+
+// checkSizes refuses an edit along l of a branch whose stored sizes
+// along l leave their schema range: a row height or column width
+// outside ST_Coordinate, or a frame size outside ST_PositiveCoordinate
+// (ErrTableUnreadable with a *SizeError).
+func checkSizes(b *tableBranch, l Line) error {
+	cur, sizes := b.cy, b.grid.Rows
+	if l == Columns {
+		cur, sizes = b.cx, b.grid.Cols
+	}
+	if cur < 0 || cur > maxEMU {
+		return fmt.Errorf("%w: %w", ErrTableUnreadable, &SizeError{What: "the frame's " + extent(l), EMU: float64(cur), Max: maxEMU, Stored: true})
+	}
+	for i, v := range sizes {
+		if v < minCoord || v > maxEMU {
+			return fmt.Errorf("%w: %w", ErrTableUnreadable, &SizeError{What: fmt.Sprintf("%s %d's %s", l, i+1, extent(l)), EMU: float64(v), Min: minCoord, Max: maxEMU, Stored: true})
+		}
+	}
+	return nil
+}
 
 // tableBranch is one mc:AlternateContent branch of a table frame, read
 // before an edit: the frame, its a:tbl, the grid, the frame's a:ext and
@@ -188,9 +247,13 @@ func (w *Workspace) InsertLines(ref Ref, l Line, at, count int, after bool, ids 
 	if err != nil {
 		return err
 	}
-	for _, b := range brs {
+	for bi := range brs {
+		b := &brs[bi]
 		if at < 1 || at > b.count(l) {
 			return fmt.Errorf("%w: %s has %d %ss; there is no %s %d", ErrNoObject, ref.Short(), b.count(l), l, l, at)
+		}
+		if err := checkSizes(b, l); err != nil {
+			return err
 		}
 	}
 	h := w.core.Target(ref.part, ref.String(), frames)
@@ -337,7 +400,7 @@ func (w *Workspace) insertBranch(h *core.Handle, part string, b *tableBranch, l 
 			}
 		}
 	}
-	return resize(h, b, l, grown(b, l, size*derive.EMU(count)))
+	return resize(h, b, l, grown(b, l, size, count))
 }
 
 // mergeFlags returns the merge flags of a new cell inside a region along
@@ -353,23 +416,26 @@ func mergeFlags(l Line, first bool) string {
 	return "hv"
 }
 
-// grown returns the frame's size along l once d is added to it (the
-// new lines' size).
-func grown(b *tableBranch, l Line, d derive.EMU) derive.EMU {
+// grown returns the frame's size along l once count new lines of size
+// each are added. Sizes are float64: checkSizes bounds the stored ones,
+// so the sum is exact wherever it is in range.
+func grown(b *tableBranch, l Line, size derive.EMU, count int) float64 {
+	cur := b.cy
 	if l == Columns {
-		return b.cx + d
+		cur = b.cx
 	}
-	return b.cy + d
+	return float64(cur) + float64(size)*float64(count)
 }
 
-// resize sets the frame's a:ext along l to v.
-func resize(h *core.Handle, b *tableBranch, l Line, v derive.EMU) error {
+// resize sets the frame's a:ext along l to v, refusing a size outside
+// ST_PositiveCoordinate (a *SizeError).
+func resize(h *core.Handle, b *tableBranch, l Line, v float64) error {
 	attr := "cy"
 	if l == Columns {
 		attr = "cx"
 	}
 	if v < 0 || v > maxEMU {
-		return fmt.Errorf("the frame's %s would be %d EMU, outside 0 to %d", attr, v, maxEMU)
+		return &SizeError{What: "the table's " + extent(l), EMU: v, Max: maxEMU}
 	}
 	return h.SetNodeAttr(b.ext, attr, strconv.FormatInt(int64(v), 10))
 }
@@ -534,8 +600,11 @@ func (w *Workspace) DeleteLines(ref Ref, l Line, at, count int) error {
 		}
 	}
 	// Check every branch before changing any.
-	for _, b := range brs {
-		if err := checkCut(b.grid, l, at-1, count, ref); err != nil {
+	for bi := range brs {
+		if err := checkSizes(&brs[bi], l); err != nil {
+			return err
+		}
+		if err := checkCut(brs[bi].grid, l, at-1, count, ref); err != nil {
 			return err
 		}
 	}
@@ -615,21 +684,24 @@ func deleteBranch(h *core.Handle, b *tableBranch, l Line, lo, count int) error {
 // the deleted lines (a frame smaller than its grid, as Google Slides
 // writes), the size of the lines that remain, since PowerPoint lays a
 // table out at least as large as its grid.
-func shrunk(b *tableBranch, l Line, lo, hi int) derive.EMU {
+//
+// The sums are float64, as in grown, so that no number of lines
+// overflows; they are exact up to 2^53 EMU, far past the frame's range.
+func shrunk(b *tableBranch, l Line, lo, hi int) float64 {
 	cur, sizes := b.cy, b.grid.Rows
 	if l == Columns {
 		cur, sizes = b.cx, b.grid.Cols
 	}
-	var del, rest derive.EMU
+	var del, rest float64
 	for i, v := range sizes {
 		if i >= lo && i < hi {
-			del += v
+			del += float64(v)
 		} else {
-			rest += v
+			rest += float64(v)
 		}
 	}
-	if cur-del < 0 {
-		return rest
+	if v := float64(cur) - del; v >= 0 {
+		return v
 	}
-	return cur - del
+	return rest
 }

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/prop"
 )
@@ -111,6 +112,7 @@ type LineInsert struct {
 	Line          edit.Line
 	At, Count     int
 	After         bool
+	Units         prop.Units // the plan's, for the sizes in messages
 }
 
 // Name implements Op.
@@ -122,7 +124,7 @@ func (o *LineInsert) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), t.ws.InsertLines(ref, o.Line, o.At, o.Count, o.After, t.lineID))
+	return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), o.Units, t.ws.InsertLines(ref, o.Line, o.At, o.Count, o.After, t.lineID))
 }
 
 // LineDelete is row.delete or column.delete: Count rows (or columns)
@@ -132,6 +134,7 @@ type LineDelete struct {
 	Slide, Target string
 	Line          edit.Line
 	At, Count     int
+	Units         prop.Units // the plan's, for the sizes in messages
 }
 
 // Name implements Op.
@@ -143,18 +146,41 @@ func (o *LineDelete) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), t.ws.DeleteLines(ref, o.Line, o.At, o.Count))
+	return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), o.Units, t.ws.DeleteLines(ref, o.Line, o.At, o.Count))
 }
 
 // tableErr classifies a table edit's failure at the address the plan
-// wrote (addr): an unreadable grid is prop.ErrNotDerived
-// (unreadable_target), an object that is not a table or a line it lacks
-// is not_found at at (addrNotFound); the rest stand.
-func tableErr(addr string, err error) error {
+// wrote (addr): a size outside its schema range (edit.SizeError) is
+// unreadable_target when the file stores it and operation_failed when
+// the edit would write it, both at at and in the plan's units u; an
+// unreadable grid is prop.ErrNotDerived (unreadable_target), an object
+// that is not a table or a line it lacks is not_found at at
+// (addrNotFound); the rest stand.
+func tableErr(addr string, u prop.Units, err error) error {
+	var se *edit.SizeError
+	if errors.As(err, &se) {
+		why := addr + ": " + se.Describe(func(v float64) string { return u.Length(v) + " " + unitName(u) })
+		if se.Stored {
+			e := cli.Errorf(cli.CodeUnreadableTarget, "at", "the target stores a value this operation needs in a form that cannot be read")
+			e.Detail, e.Cause = why, err
+			return e
+		}
+		e := cli.Errorf(cli.CodeOperationFailed, "at", "%s", why)
+		e.Cause = err
+		return e
+	}
 	if errors.Is(err, edit.ErrTableUnreadable) {
 		return fmt.Errorf("%w: %w", prop.ErrNotDerived, err)
 	}
 	return addrNotFound("at", addr, err)
+}
+
+// unitName names u as messages write a length: "pt" or "EMU".
+func unitName(u prop.Units) string {
+	if u == prop.EMU {
+		return "EMU"
+	}
+	return "pt"
 }
 
 // lineAddr returns a row or column address as a plan writes it

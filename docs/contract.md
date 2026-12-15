@@ -507,7 +507,14 @@ columns.
   the others first). `not_found`: a line outside the table (or `at`
   plus `count` past the last), or an object that is not a table.
   `unreadable_target` at `at`: a table whose `cols`, `rows` or `cells`
-  `read` leaves out, or whose frame size cannot be read. A malformed
+  `read` leaves out, or whose frame size cannot be read; also, for
+  the axis edited, a stored column width or row height outside what
+  the schema allows (`a:ST_Coordinate`) or a frame width or height
+  outside `a:ST_PositiveCoordinate` (`read` still shows them; `detail`
+  names the value, in the plan's units). `operation_failed` at `at`:
+  an insert that would make the frame wider or taller than
+  `a:ST_PositiveCoordinate` allows (contract change, owner sign-off
+  pending). A malformed
   address (`row:0`, a cell address, `column:` on a row operation) or a
   `count` outside 1 to 1000 is `invalid_operation`. An insert and the
   delete of what it inserted, in one plan, write nothing. `changed`

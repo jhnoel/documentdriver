@@ -362,16 +362,16 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		return op
 	case *RowInsertSpec:
 		slide, id, line, n := c.lineOp(s.At, edit.Rows, s.Count)
-		return &LineInsert{Slide: slide, Target: id, Line: edit.Rows, At: line, Count: n, After: c.position(s.Pos, s.At)}
+		return &LineInsert{Slide: slide, Target: id, Line: edit.Rows, At: line, Count: n, After: c.position(s.Pos, s.At), Units: units}
 	case *RowDeleteSpec:
 		slide, id, line, n := c.lineOp(s.At, edit.Rows, s.Count)
-		return &LineDelete{Slide: slide, Target: id, Line: edit.Rows, At: line, Count: n}
+		return &LineDelete{Slide: slide, Target: id, Line: edit.Rows, At: line, Count: n, Units: units}
 	case *ColumnInsertSpec:
 		slide, id, line, n := c.lineOp(s.At, edit.Columns, s.Count)
-		return &LineInsert{Slide: slide, Target: id, Line: edit.Columns, At: line, Count: n, After: c.position(s.Pos, s.At)}
+		return &LineInsert{Slide: slide, Target: id, Line: edit.Columns, At: line, Count: n, After: c.position(s.Pos, s.At), Units: units}
 	case *ColumnDeleteSpec:
 		slide, id, line, n := c.lineOp(s.At, edit.Columns, s.Count)
-		return &LineDelete{Slide: slide, Target: id, Line: edit.Columns, At: line, Count: n}
+		return &LineDelete{Slide: slide, Target: id, Line: edit.Columns, At: line, Count: n, Units: units}
 	case *DocumentSetPropertiesSpec:
 		v := s.values()
 		if msg, field, bad := coreprops.Check(v); bad {

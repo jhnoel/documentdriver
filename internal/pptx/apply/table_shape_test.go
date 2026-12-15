@@ -462,3 +462,51 @@ func TestTableShapeSmallFrame(t *testing.T) {
 		t.Error("insert and delete on a small frame wrote the deck")
 	}
 }
+
+// TestTableShapeSizeRange: a stored column width outside what the schema
+// allows (ST_Coordinate) makes the column operations unreadable_target
+// at at, while read and the row operations still work; a frame an
+// insert would make larger than ST_PositiveCoordinate is refused at at,
+// in the plan's units, with nothing written (hunt3 #4).
+func TestTableShapeSizeRange(t *testing.T) {
+	table := func(w, cx string) []byte {
+		s := strings.ReplaceAll(string(pptxtest.TableSlide(2, 2)), `w="2032000"`, `w="`+w+`"`)
+		return []byte(strings.Replace(s, `cx="6096000"`, `cx="`+cx+`"`, 1))
+	}
+	huge := table("9223372036854775807", "6096000")
+	widest := table("27273042316900", "27273042316900")
+	for _, c := range []struct {
+		slide           []byte
+		plan            string
+		code, path, msg string
+	}{
+		{huge, `{"ops":[{"op":"column.insert","at":"slide1/s3/column:1","position":"after","count":2}]}`, cli.CodeUnreadableTarget, "ops[0].at", "column 1's width"},
+		{huge, `{"ops":[{"op":"column.delete","at":"slide1/s3/column:1"}]}`, cli.CodeUnreadableTarget, "ops[0].at", "column 1's width"},
+		{widest, `{"ops":[{"op":"column.insert","at":"slide1/s3/column:1","position":"after"}]}`, cli.CodeOperationFailed, "ops[0].at", "the table's width would be 4294967294 pt"},
+		{widest, `{"units":"emu","ops":[{"op":"column.insert","at":"slide1/s3/column:1","position":"after"}]}`, cli.CodeOperationFailed, "ops[0].at", "the table's width would be 54546084633800 EMU"},
+	} {
+		path := pptxtest.Deck(t, c.slide)
+		before := fileBytes(t, path)
+		_, err := Run(path, []byte(c.plan), Options{})
+		var ce *cli.Error
+		if !lawRefusal(err, &ce) {
+			t.Errorf("%s: %v, want %s", c.plan, err, c.code)
+			continue
+		}
+		text := ce.Message + " " + ce.Detail
+		if ce.Code != c.code || ce.Path != c.path || !strings.Contains(text, c.msg) || strings.Contains(text, "-9223") || strings.Contains(text, "#") {
+			t.Errorf("%s: %s at %s %q, want %s at %s with %q", c.plan, ce.Code, ce.Path, text, c.code, c.path, c.msg)
+		}
+		if !bytes.Equal(fileBytes(t, path), before) {
+			t.Errorf("%s: the deck changed", c.plan)
+		}
+	}
+	// The defect blocks neither read nor the other axis.
+	path := pptxtest.Deck(t, huge)
+	if _, err := readSlide(path, "slide1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(path, []byte(`{"ops":[{"op":"row.insert","at":"slide1/s3/row:1","position":"after"}]}`), Options{}); err != nil {
+		t.Errorf("row.insert beside a defective column: %v", err)
+	}
+}
