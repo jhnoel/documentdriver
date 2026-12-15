@@ -311,27 +311,18 @@ func (w *Workspace) addSheetEntry(name, part string) (SheetRef, error) {
 	if sheets == nil {
 		return SheetRef{}, fmt.Errorf("edit: the workbook has no sheets element")
 	}
-	// The relationships prefix in scope at sheets; a workbook that
-	// declares it on each <sheet> instead (as some generators write)
-	// gets the declaration on the new entry too.
-	decl := ""
-	rp, ok := sheets.LookupNamespace(sml.NSRel)
-	if !ok || rp == "" {
-		if rp, ok = sheets.LookupNamespace(sml.NSRelStrict); !ok || rp == "" {
-			rp, decl = "r", sml.NSRel
-			if sheets.Space() == sml.NSStrict {
-				decl = sml.NSRelStrict
-			}
-		}
-	}
 	var wr splice.Writer
 	wr.Start("sheet")
 	wr.Attr("name", name)
 	wr.Attr("sheetId", strconv.Itoa(id+1))
-	if decl != "" {
-		wr.Attr("xmlns:"+rp, decl)
+	if rp, relNS := relPrefix(sheets); rp != "" {
+		wr.Attr(rp+":id", rid)
+	} else {
+		// The workbook declares the namespace only on each entry, as
+		// some writers do: the new entry declares it the same way.
+		wr.Attr("r:id", rid)
+		wr.Attr("xmlns:r", relNS)
 	}
-	wr.Attr(rp+":id", rid)
 	wr.End()
 	frag, err := wr.String()
 	if err != nil {
@@ -345,6 +336,21 @@ func (w *Workspace) addSheetEntry(name, part string) (SheetRef, error) {
 	}
 	ref, _ := w.SheetRef(name)
 	return ref, nil
+}
+
+// relPrefix returns the prefix bound at n to a relationships namespace
+// (Transitional, then Strict) and that namespace; "" and the namespace
+// matching n's own (Strict's for a Strict workbook) when none is bound.
+func relPrefix(n *tree.Node) (prefix, ns string) {
+	for _, u := range []string{sml.NSRel, sml.NSRelStrict} {
+		if p, ok := n.LookupNamespace(u); ok && p != "" {
+			return p, u
+		}
+	}
+	if n.Space() == sml.NSStrict {
+		return "", sml.NSRelStrict
+	}
+	return "", sml.NSRel
 }
 
 // BlankWorksheet is the worksheet sheet.add writes, in namespace ns.
