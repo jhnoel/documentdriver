@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -127,6 +128,8 @@ func (sw *readdSweep) table(tb read.TableEntry) {
 		why = unseen + "totals row"
 	case style == "":
 		why = unseen + "no style"
+	case header == "false" && !defaultColumns(tb.Columns):
+		why = "column names table.add cannot choose (no header row)"
 	}
 	sw.runWhy("table", `{"op":"table.delete","at":`+q(model.TableID(tb.Name))+`},`+op+`}`, why)
 }
@@ -324,6 +327,17 @@ func quotesOnly(t *testing.T, in, out []byte, parts []string, name string) bool 
 	for _, p := range parts {
 		k := strings.TrimPrefix(p, "/")
 		if strings.ReplaceAll(string(a[k]), "'"+name+"'!", name+"!") != string(b[k]) {
+			return false
+		}
+	}
+	return true
+}
+
+// defaultColumns reports whether cols are the names table.add gives a
+// table without a header row: Column1, Column2, and so on.
+func defaultColumns(cols []string) bool {
+	for i, c := range cols {
+		if c != "Column"+strconv.Itoa(i+1) {
 			return false
 		}
 	}

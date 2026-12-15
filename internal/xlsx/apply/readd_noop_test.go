@@ -205,6 +205,9 @@ func TestReaddDifferentStillWrites(t *testing.T) {
 				&ops.NameAdd{Name: "First", RefersTo: "=Data!$A$2"}}},
 			{"name in another scope", `<definedName name="First" localSheetId="1">`, []ops.Spec{&ops.NameDelete{At: ops.AtName("name:First")},
 				&ops.NameAdd{Name: "First", RefersTo: "=Data!$A$1", Scope: &ops.NameScope{Raw: "sheet:More", Sheet: "More"}}}},
+			{"name set to another formula", `<definedName name="Last">0.7</definedName>`, []ops.Spec{&ops.NameSet{At: ops.AtName("name:Last"), RefersTo: "=0.7"}}},
+			{"name set away and to a third formula", `<definedName name="Last">0.9</definedName>`, []ops.Spec{&ops.NameSet{At: ops.AtName("name:Last"), RefersTo: "=0.7"},
+				&ops.NameSet{At: ops.AtName("name:Last"), RefersTo: "=0.9"}}},
 		} {
 			res, _, after := readdRun(t, tc.specs...)
 			if after == nil {

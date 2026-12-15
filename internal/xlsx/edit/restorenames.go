@@ -6,6 +6,7 @@ import (
 
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
@@ -63,6 +64,11 @@ func (w *Workspace) restoreNames() error {
 	h, err := w.WorkbookHandle()
 	if err != nil {
 		return err
+	}
+	if cur != nil && cur == w.namesIn {
+		if done, err := w.restoreKeptNames(h, doc, cur); err != nil || done {
+			return err
+		}
 	}
 	// The input's definedNames, parsed from its bytes, and its names.
 	var in *tree.Node
@@ -222,4 +228,92 @@ func (w *Workspace) bookValuesChanged() (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// restoreKeptNames is restoreNames when no input name left cur, the
+// input's own definedNames: no name the plan made can be one it
+// deleted, and the input's names keep their order, so each name the
+// plan changed that holds its input attributes and text again gets its
+// input bytes (Restore), and nothing else is compared or parsed. It
+// reports false, having changed nothing, when an input name left cur
+// or one of cur's elements took an input element's place.
+func (w *Workspace) restoreKeptNames(h *core.Handle, doc *tree.Document, cur *tree.Node) (bool, error) {
+	kept := 0
+	var back []*tree.Node
+	for e := range cur.ElementsSeq() {
+		if !e.Is(cur.Space(), "definedName") {
+			continue
+		}
+		if _, _, ok := e.SpanIn(doc); !ok {
+			if _, ok := h.Original(e); ok {
+				return false, nil // it took an input element's place
+			}
+			continue // a name the plan made
+		}
+		kept++
+		if e.Modified() && sameAsInput(h, e) {
+			back = append(back, e)
+		}
+	}
+	if kept != w.namesInCount {
+		return false, nil
+	}
+	for _, e := range back {
+		if _, err := h.Restore(e); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// sameAsInput reports whether input element e, a definedName the plan
+// changed, holds again what the input held: the same attributes (by
+// decoded value) and the same decoded text, its only content. The text
+// is compared as stored, so &apos; and ' are the same and a formula
+// written differently is not.
+func sameAsInput(h *core.Handle, e *tree.Node) bool {
+	orig, ok := h.Original(e)
+	if !ok {
+		return false
+	}
+	start, err := xmlscan.Next(orig, 0)
+	if err != nil || !start.IsElement() {
+		return false
+	}
+	text, ok := onlyText(orig, start)
+	if !ok || text != e.Text() {
+		return false
+	}
+	n := 0
+	for name, v := range e.AttrsSeq() {
+		was, ok := e.OriginalAttr(name)
+		if !ok || was != v {
+			return false
+		}
+		n++
+	}
+	for range xmlscan.Attrs(orig, start) {
+		n--
+	}
+	return n == 0
+}
+
+// onlyText returns the decoded text of element src, whose start tag is
+// start, and false when it holds anything but text.
+func onlyText(src string, start xmlscan.Token) (string, bool) {
+	if start.Kind == xmlscan.EmptyTag {
+		return "", true
+	}
+	tok, err := xmlscan.Next(src, start.End)
+	if err != nil {
+		return "", false
+	}
+	if tok.Kind == xmlscan.EndTag {
+		return "", true
+	}
+	end, err := xmlscan.Next(src, tok.End)
+	if tok.Kind != xmlscan.Text || err != nil || end.Kind != xmlscan.EndTag {
+		return "", false
+	}
+	return xmlscan.DecodeText(src[tok.Start:tok.End]), true
 }

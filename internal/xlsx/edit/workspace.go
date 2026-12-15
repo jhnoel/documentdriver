@@ -116,7 +116,9 @@ type Workspace struct {
 	// part the input or the plan has: the parts whose change is a change
 	// of values (Finish).
 	namesIn, sheetsIn *tree.Node
-	sheetParts        map[string]bool
+	// namesInCount is how many definedName elements namesIn held.
+	namesInCount int
+	sheetParts   map[string]bool
 	// recalc is what Finish decided: the save asks for recalculation.
 	recalc bool
 }
@@ -154,6 +156,7 @@ func New(pkg *opc.Package) (*Workspace, error) {
 	}
 	if doc, err := w.WorkbookTree(); err == nil {
 		w.namesIn = sml.MainChild(doc.Root(), "definedNames")
+		w.namesInCount = len(definedNameEls(w.namesIn))
 		w.sheetsIn = sml.MainChild(doc.Root(), "sheets")
 	}
 	return w, nil
