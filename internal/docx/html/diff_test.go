@@ -276,7 +276,13 @@ var emptyMarkerSelfClosing = regexp.MustCompile(`<(image|comment-start|comment-e
 //   - empty-marker-prepass: docxdriver rewrites <section/>, <image/> and
 //     the other empty markers with a regular expression over the raw input,
 //     including inside attribute values; Go applies the rule to tags only.
+//   - link-target-no-scheme: an <a href> with no scheme (a relative, drive
+//     or UNC path): docxdriver takes it, Go refuses it as a new link
+//     target (owner decision 2026-12-15, rulings F3; linkurl.Allowed).
 //
+// linkSchemeError is the refusal of an <a href> a plan may not newly write.
+const linkSchemeError = "unsupported hyperlink URL scheme"
+
 // strictInput matches the refusals of strict input (htmlx.Options.Strict).
 var strictInput = regexp.MustCompile(`^unsupported HTML structure: (</[^>]*> has no open <[^>]*> to close|<[^>]*> is not closed|a comment; nothing stores comments|</[^>]*> while <[^>]*> is still open)`)
 
@@ -288,6 +294,8 @@ func intendedClass(input string, goV, rustV any) string {
 		return "latex-equations"
 	case isErr && strings.HasPrefix(goErr, "duplicate HTML attribute "):
 		return "duplicate-attribute"
+	case isErr && !rustIsErr && goErr == linkSchemeError:
+		return "link-target-no-scheme"
 	case isErr && rustIsErr && (strings.Contains(goErr, "is read's address of an image") || strings.Contains(goErr, "create fetches nothing")):
 		return "document-image-source"
 	case !isErr && rustIsErr && strings.Contains(rustErr, "unsupported table formatting attribute style"):

@@ -10,6 +10,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/htmlx"
+	"github.com/jhnoel/documentdriver/internal/linkurl"
 )
 
 // The HTML5 input path (docxdriver html/input.rs). docxdriver parses HTML5,
@@ -812,22 +813,20 @@ func placeholder(n *htmlx.Node, inline bool) ([]ev, error) {
 	return []ev{e}, nil
 }
 
-// SafeURL reports whether a hyperlink target is relative or uses the
-// https, http, mailto or tel scheme, and has no control characters.
+// SafeURL reports whether a hyperlink href may be written as a new
+// link, white space around it set aside: an internal link (#name, or
+// "" for none) with no control character, or a target linkurl.Allowed
+// takes (http, https, mailto or tel). Every other scheme and a target
+// with no scheme (a relative, drive or UNC path) are refused (rulings
+// F3, owner decision 2026-12-15); read shows such a stored link as
+// href="#" with the target in data-href, which the build keeps where
+// the paragraph already has it (rulings R4).
 func SafeURL(value string) bool {
-	value = ascii.Lower(strings.TrimSpace(value))
-	if strings.ContainsFunc(value, unicode.IsControl) {
-		return false
+	value = strings.TrimSpace(value)
+	if value == "" || value[0] == '#' {
+		return !strings.ContainsFunc(value, unicode.IsControl)
 	}
-	if !strings.Contains(value, ":") {
-		return true
-	}
-	for _, s := range []string{"https:", "http:", "mailto:", "tel:"} {
-		if strings.HasPrefix(value, s) {
-			return true
-		}
-	}
-	return false
+	return linkurl.Allowed(value)
 }
 
 // serialize writes events as dialect markup, escaped as docxdriver's

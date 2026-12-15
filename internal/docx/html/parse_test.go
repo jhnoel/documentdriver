@@ -200,7 +200,7 @@ func TestParseDocument(t *testing.T) {
 func TestSafeURL(t *testing.T) {
 	for in, want := range map[string]bool{
 		"https://x": true, " HTTP://x": true, "mailto:a@b": true, "tel:1": true, "#frag": true,
-		"rel/path": true, "javascript:x": false, "data:x": false, "http://x\x01": false,
+		"rel/path": false, "javascript:x": false, "data:x": false, "http://x\x01": false,
 	} {
 		if SafeURL(in) != want {
 			t.Errorf("SafeURL(%q) = %v", in, !want)

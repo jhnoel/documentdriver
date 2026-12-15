@@ -264,7 +264,7 @@ func TestAffectedMarkup(t *testing.T) {
 }
 
 func TestSafeURL(t *testing.T) {
-	for v, want := range map[string]bool{"https://x": true, " HTTP:x": true, "#a": true, "rel/x": true, "javascript:x": false, "http://\x01": false} {
+	for v, want := range map[string]bool{"https://x": true, " HTTP:x": true, "#a": true, "rel/x": false, "javascript:x": false, "http://\x01": false} {
 		if safeURL(v) != want {
 			t.Errorf("safeURL(%q) != %v", v, want)
 		}

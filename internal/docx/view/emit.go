@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/linkurl"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -652,20 +652,16 @@ func (e *emitter) runChildren(n, ins, del *tree.Node, iw, dw wrapper, f fmtState
 	}
 }
 
-// safeURL reports whether an href may be rendered as a link: no control
-// characters, and no scheme or one of https, http, mailto and tel.
+// safeURL reports whether an href may be rendered as a link, the form a
+// plan may write it in (html.SafeURL): white space around it set aside,
+// an internal link (#name, or "" for none) with no control character,
+// or a target linkurl.Allowed takes (http, https, mailto or tel). Any
+// other target, a relative, drive or UNC path included (rulings F3), is
+// rendered as href="#" with the target in data-href.
 func safeURL(v string) bool {
-	v = ascii.Lower(rustTrim(v))
-	if strings.ContainsFunc(v, isControl) {
-		return false
+	v = rustTrim(v)
+	if v == "" || v[0] == '#' {
+		return !strings.ContainsFunc(v, isControl)
 	}
-	if !strings.Contains(v, ":") {
-		return true
-	}
-	for _, s := range []string{"https:", "http:", "mailto:", "tel:"} {
-		if strings.HasPrefix(v, s) {
-			return true
-		}
-	}
-	return false
+	return linkurl.Allowed(v)
 }

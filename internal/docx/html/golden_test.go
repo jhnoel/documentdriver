@@ -142,6 +142,8 @@ func TestGolden(t *testing.T) {
 				case isErr && strings.HasPrefix(msg, "unknown HTML attribute "):
 					want = goldenAspect{Class: "unknown-attribute", Hash: h}
 					unknown[c.Input] = true
+				case isErr && msg == linkSchemeError && want.Class == "match":
+					want = goldenAspect{Class: "link-target-no-scheme", Hash: h}
 				case isErr && strings.HasPrefix(msg, "duplicate HTML attribute ") && want.Class == "duplicate-attribute":
 					want.Hash = h
 				case isErr && name == "doc" && (strings.Contains(msg, "is read's address of an image") || strings.Contains(msg, "create fetches nothing")):
