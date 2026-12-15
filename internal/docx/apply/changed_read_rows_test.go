@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"bytes"
 	"maps"
 	"os"
 	"path/filepath"
@@ -136,10 +137,12 @@ var textBoxTables = []string{
 }
 
 // TestChangedMatchesReadCorpus (DOCX_CORPUS) runs, on 60 corpus
-// documents spread over the corpus and those of textBoxTables, a set of plans in both modes
+// documents spread over the corpus, those of textBoxTables and those
+// whose footnotes or endnotes hold a revision (hasNoteRevisions), a set
+// of plans in both modes
 // (sweepPlans: paragraph insert, replace, delete and format, list.set,
 // text.replace, table, row and cell ops, comment add and delete,
-// header.set, section ops, revision accept and reject all), and checks
+// header.set, section ops, revision accept, reject and convert_to_formatting all), and checks
 // each result against read (resultMismatches). It logs the mismatching
 // plans by operation and the refusals, and fails on any mismatch.
 func TestChangedMatchesReadCorpus(t *testing.T) {
@@ -158,6 +161,11 @@ func TestChangedMatchesReadCorpus(t *testing.T) {
 	}
 	for _, name := range textBoxTables {
 		if p := filepath.Join(dir, name); !slices.Contains(pick, p) {
+			pick = append(pick, p)
+		}
+	}
+	for _, p := range scanCorpus(t, "note revisions", dir, hasNoteRevisions) {
+		if !slices.Contains(pick, p) {
 			pick = append(pick, p)
 		}
 	}
@@ -216,4 +224,21 @@ func TestChangedMatchesReadCorpus(t *testing.T) {
 	for _, k := range slices.Sorted(maps.Keys(byOp)) {
 		t.Logf("  %4d %s", byOp[k], k)
 	}
+}
+
+// hasNoteRevisions reports whether the footnotes or endnotes part of the
+// document b holds an insertion or a deletion (ruling B32: the sweep's
+// revision plans settle and convert them).
+func hasNoteRevisions(b []byte) bool {
+	d, err := model.OpenDocument(b)
+	if err != nil {
+		return false
+	}
+	for _, name := range []string{"footnotes.xml", "endnotes.xml"} {
+		x, ok := d.Pkg.Get(d.Pkg.SiblingPart(name))
+		if ok && (bytes.Contains(x, []byte("<w:ins ")) || bytes.Contains(x, []byte("<w:del "))) {
+			return true
+		}
+	}
+	return false
 }

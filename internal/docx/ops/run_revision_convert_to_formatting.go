@@ -10,7 +10,7 @@ import (
 // ConvertRevisionsToFormatting is revision.convert_to_formatting (docxdriver's convert_revisions_to_formatting).
 type ConvertRevisionsToFormatting struct {
 	At     *RevisionScope  "json:\"at\" default:\"null\" doc:\"One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.\""
-	All    bool            `json:"all,omitzero" default:"false" doc:"Every revision of the body and of the headers and footers."`
+	All    bool            `json:"all,omitzero" default:"false" doc:"Every revision of the document."`
 	Author *RevisionAuthor `json:"author" default:"null" doc:"Only this author's revisions (with all or paragraphs)."`
 }
 
@@ -24,8 +24,12 @@ var opRevisionConvertToFormatting = OpDef{
 // Run settles the selected revisions into amendment formatting
 // (revisions.rs convert_to_formatting): insertions underlined, deletions
 // struck through and live again, paragraph marks and rows kept unmarked,
-// property changes accepted (revise.Convert). Without paragraphs, the
-// headers and footers the sections use are converted too. It writes no
+// property changes accepted (revise.Convert). With all (or an author
+// alone), the other stories all covers are converted too, as
+// revision.accept and revision.reject settle them (revisionStoryParts:
+// the headers and footers the sections use, the footnotes and endnotes;
+// docxdriver 0.5.2 leaves the notes); a revision address looks in the
+// headers and footers too, never in the notes. It writes no
 // revision, so both change modes run it alike. A revision address that
 // names no revision is not_found.
 func (o *ConvertRevisionsToFormatting) Run(env *Env) error {
@@ -58,7 +62,16 @@ func (o *ConvertRevisionsToFormatting) Run(env *Env) error {
 	}
 	if opt.Paragraphs == nil {
 		snap := env.ReadModel()
-		for _, part := range view.ChromePartNames(snap, x) {
+		// A revision address names a revision of the body or of a header
+		// or footer (read's revisions list); a note's revisions have none,
+		// so they are converted only by all.
+		parts := view.ChromePartNames(snap, x)
+		if o.At == nil || o.At.ID == "" {
+			if parts, err = env.revisionStoryParts(snap, x); err != nil {
+				return err
+			}
+		}
+		for _, part := range parts {
 			px, ok := env.part(part)
 			if !ok {
 				continue

@@ -1,13 +1,11 @@
 package ops
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/revise"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
-	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -133,10 +131,10 @@ func (env *Env) settleOne(snap *model.Package, main string, x *model.XML, id str
 	return err
 }
 
-// settleSelected settles every revision of the body, of the header and
-// footer parts the sections use and of the footnotes and endnotes parts
-// (as Word's Accept All and Reject All do; docxdriver 0.5.2 leaves the
-// notes), or, when at lists paragraphs, those of the listed body
+// settleSelected settles every revision of the body and of the other
+// stories all covers (revisionStoryParts: the header and footer parts
+// the sections use and the footnotes and endnotes parts, as Word's
+// Accept All and Reject All do; docxdriver 0.5.2 leaves the notes), or, when at lists paragraphs, those of the listed body
 // paragraphs (revise.Owners); author narrows either. A header, footer or
 // notes part is opened as a region only when it has a revision to settle
 // under a narrowed selection, so that an untouched part stays
@@ -165,15 +163,9 @@ func (env *Env) settleSelected(snap *model.Package, main string, x *model.XML, a
 	if err != nil || paragraphs != nil {
 		return count, err
 	}
-	parts := view.ChromePartNames(snap, x)
-	for _, rel := range []string{ctypes.RelFootnotes, ctypes.RelEndnotes} {
-		part, ok, err := env.WS.NotesPart(rel)
-		if err != nil {
-			return count, err
-		}
-		if ok && !slices.Contains(parts, part) {
-			parts = append(parts, part)
-		}
+	parts, err := env.revisionStoryParts(snap, x)
+	if err != nil {
+		return count, err
 	}
 	for _, part := range parts {
 		px, ok := env.part(part)

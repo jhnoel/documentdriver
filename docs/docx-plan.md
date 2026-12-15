@@ -920,7 +920,7 @@ Change mode: Untracked.
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
 | `at` | RevisionScope One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`. | no |  |  |
-| `all` | boolean Every revision of the body and of the headers and footers. | no (default `false`) |  |  |
+| `all` | boolean Every revision of the document. | no (default `false`) |  |  |
 | `author` | RevisionAuthor Only this author's revisions (with all or paragraphs). | no |  |  |
 
 | # | Rule message | Path |

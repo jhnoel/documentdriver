@@ -310,10 +310,11 @@ func checkResult(t *testing.T, path string, text []byte) (bad []string, hidden, 
 // paragraphs with their text, tables, sections and comments.
 func sweepPlans(u docUnits) map[string]string {
 	plans := map[string]string{
-		"header.set":          `[{"op":"header.set","html":"<p>Sweep header.</p>"}]`,
-		"section.set_margins": `[{"op":"section.set_margins","top":50}]`,
-		"revision.accept":     `[{"op":"revision.accept","all":true}]`,
-		"revision.reject":     `[{"op":"revision.reject","all":true}]`,
+		"header.set":                     `[{"op":"header.set","html":"<p>Sweep header.</p>"}]`,
+		"section.set_margins":            `[{"op":"section.set_margins","top":50}]`,
+		"revision.accept":                `[{"op":"revision.accept","all":true}]`,
+		"revision.reject":                `[{"op":"revision.reject","all":true}]`,
+		"revision.convert_to_formatting": `[{"op":"revision.convert_to_formatting","all":true}]`,
 	}
 	if len(u.body) > 0 {
 		first, mid := u.body[0], u.body[len(u.body)/2]
