@@ -11,15 +11,16 @@ import (
 // operations can tell what this plan created from what the document
 // already held.
 //
-// The record serves two purposes only: write-set verification (a new
-// element needs no declaration of its own) and id assignment (a created
-// paragraph gets a fresh w14:paraId, a created revision a fresh w:id). It
-// must never decide which revisions to accept or reject: isolating a span
-// splits runs and wrappers, so a created element can carry an existing
-// revision that belongs to another author, and a Reviser that settled
-// "what this plan created" would accept that foreign revision too.
-// Revisions are told apart by their own ids and authors, not by this
-// record.
+// The record serves three purposes: write-set verification (a new
+// element needs no declaration of its own), id assignment (a created
+// paragraph gets a fresh w14:paraId, a created revision a fresh w:id),
+// and removing what this plan itself made once nothing uses it (a
+// net-nothing plan writes nothing). It must never decide which revisions
+// to accept or reject: isolating a span splits runs and wrappers, so a
+// created element can carry an existing revision that belongs to another
+// author, and a Reviser that settled "what this plan created" would
+// accept that foreign revision too. Revisions are told apart by their own
+// ids and authors, not by this record.
 
 // record notes nodes as created in part, elements only.
 func (w *Workspace) record(part string, nodes ...*tree.Node) {
@@ -43,8 +44,9 @@ func (w *Workspace) record(part string, nodes ...*tree.Node) {
 // one of its ancestors was inserted new by the core. An element that
 // existed when the plan started reports false even after it was moved,
 // renamed or had children added. See the type's notes for what the
-// answer may be used for: write-set verification and id assignment,
-// never choosing which revisions to accept.
+// answer may be used for: write-set verification, id assignment and
+// removing what this plan made once nothing uses it, never choosing which
+// revisions to accept.
 func (w *Workspace) Created(n *tree.Node) bool {
 	for p := n; p != nil; p = p.Parent() {
 		if _, ok := w.created[p]; ok {

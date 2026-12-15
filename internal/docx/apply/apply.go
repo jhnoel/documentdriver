@@ -408,6 +408,12 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if err := ws.DropUnused(); err != nil {
 		return nil, err
 	}
+	// So do the root namespace declarations it added for them (w14 and
+	// its mc:Ignorable entry for a paragraph id, r for a reference),
+	// before the id repairs below decide whether anything was written.
+	if err := ws.Core().DropUnusedRootNamespaces(); err != nil {
+		return nil, err
+	}
 	changed, err := ws.Package().ChangedParts()
 	if err != nil {
 		return nil, err

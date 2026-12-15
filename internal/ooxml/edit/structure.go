@@ -501,7 +501,8 @@ func (h *Handle) PlaceAt(e, n, before *tree.Node) error {
 // name, another alternative of old's choice, or a slot that fits between
 // old's known neighbours); under a parent whose type is not tabulated,
 // only an element of old's name. A replaced unit inside a region is a
-// declared change; outside one the handle must own old.
+// declared change; outside one the handle must own old. n's original is
+// old's (Handle.Original).
 func (h *Handle) ReplaceWith(old, n *tree.Node) error {
 	if err := h.owns(old); err != nil {
 		return err
@@ -532,6 +533,7 @@ func (h *Handle) ReplaceWith(old, n *tree.Node) error {
 		return err
 	}
 	h.w.record(h.part, n)
+	h.w.noteReplaced(n, old)
 	return nil
 }
 

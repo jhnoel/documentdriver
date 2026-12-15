@@ -61,6 +61,13 @@ var wml = Format{
 // docx writes a minimal WordprocessingML package and returns its path.
 func docx(t *testing.T) string {
 	t.Helper()
+	return docxWith(t, document)
+}
+
+// docxWith writes a minimal WordprocessingML package whose main document
+// part is document, and returns its path.
+func docxWith(t *testing.T, document string) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "doc.docx")
 	f, err := os.Create(path)
 	if err != nil {

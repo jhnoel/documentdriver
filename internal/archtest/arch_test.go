@@ -76,7 +76,7 @@ func mayImportFormat(pkg, f string) bool {
 // treeMutators are the *tree.Node methods that change a document.
 var treeMutators = set("SetAttr", "SetAttrNS", "RemoveAttr", "InsertAt", "AppendChild",
 	"InsertBefore", "InsertAfter", "RemoveChild", "Remove", "ReplaceChild", "InsertFragment",
-	"ReplaceWithFragment", "SetText", "Rename")
+	"ReplaceWithFragment", "SetText", "Rename", "RestoreAttr")
 
 // treeInserters are the mutators that add elements. In the edit core
 // they are used only in placeFiles: Handle.Ensure, which places children

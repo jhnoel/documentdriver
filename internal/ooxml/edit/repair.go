@@ -22,7 +22,8 @@ var MC = NS{URIs: []string{"http://schemas.openxmlformats.org/markup-compatibili
 // having no content it understands. It declares exactly these changes in
 // the write set (plan.WriteSet.DeclareRootNamespace) and changes nothing
 // when all are present. It fails, changing nothing, when the root binds
-// prefix to another namespace.
+// prefix to another namespace. What it adds is recorded, and taken back
+// by DropUnusedRootNamespaces once nothing in the part uses it.
 func (w *Workspace) EnsureRootNamespace(part, prefix, uri string, ignorable bool) error {
 	doc, err := w.Tree(part)
 	if err != nil {
@@ -64,6 +65,7 @@ func (w *Workspace) EnsureRootNamespace(part, prefix, uri string, ignorable bool
 		if err := root.SetAttr("xmlns:"+prefix, uri); err != nil {
 			return err
 		}
+		w.rootRecordFor(part, root).noteDecl(prefix)
 	}
 	if !ignorable || slices.Contains(toks, prefix) {
 		return nil
@@ -74,9 +76,16 @@ func (w *Workspace) EnsureRootNamespace(part, prefix, uri string, ignorable bool
 			if err := root.SetAttr("xmlns:"+mcPrefix, MC.URIs[0]); err != nil {
 				return err
 			}
+			rec := w.rootRecordFor(part, root)
+			rec.noteDecl(mcPrefix)
+			rec.mc = mcPrefix
 		}
 	}
-	return root.SetAttr(listName, strings.Join(append(toks, prefix), " "))
+	if err := root.SetAttr(listName, strings.Join(append(toks, prefix), " ")); err != nil {
+		return err
+	}
+	w.rootRecordFor(part, root).noteToken(listName, prefix)
+	return nil
 }
 
 // Repair sets attribute qname of element n in part to value, declaring

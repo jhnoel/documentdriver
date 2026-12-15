@@ -47,6 +47,12 @@ type Workspace struct {
 	seq map[*tree.Node]int
 	// source maps a copy to the element it was made from (SourceOf).
 	source map[*tree.Node]*tree.Node
+	// roots are the root declarations the plan added, by part key
+	// (roots.go).
+	roots map[string]*rootRecord
+	// replaced maps an element ReplaceWith put in to the element it took
+	// the place of (Original).
+	replaced map[*tree.Node]*tree.Node
 }
 
 // New returns a workspace over pkg for format f.
