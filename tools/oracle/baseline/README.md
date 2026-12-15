@@ -374,10 +374,11 @@ counts as "intended", anything unlisted still fails. The evidence:
    tag. Resolving each character's formatting (the paragraph's catalog
    style, its style delta, then the inline tags and character styles)
    gives docxdriver's formatting on every listed run (checked 2026-12-15);
-   the 1,363 runs are listed in `known/read.tsv`. One file does not hold
-   (`tdf154369.docx`: a character style's italic cancelled by the run is
-   shown as the paragraph's `font-style:normal` outside the style's span),
-   and is not listed.
+   the 1,363 runs are listed in `known/read.tsv`. A run's direct
+   override of its character style is on the style's span, where it
+   applies over the style (`tdf154369.docx`, listed since 9b14924; before
+   it the override was the paragraph's `font-style:normal`, which the
+   span's style overrode).
 22. **Projection version 6** (intended surface change, 27af9a8). The
    markup's sections follow the `sections` inventory, on which both CLIs
    agree: content after the last body-level `w:sectPr` joins the last
@@ -389,6 +390,11 @@ counts as "intended", anything unlisted still fails. The evidence:
 23. **Emptied links in the final view** (ruling B8, 9655c74). The final
    view drops a link whose content its deletions remove; docxdriver shows
    `<a href></a>` (`tdf115212.docx`).
+24. **Empty font names** (9b14924). A `w:rFonts` whose `w:ascii` (or,
+   without one, `w:hAnsi`) is empty names no font: the run shows no font
+   family from it and keeps its other formatting. docxdriver fails the
+   run's whole formatting on the empty `font-family`, so its bold and
+   color vanish (`font-name-is-empty.docx`).
 
 Items 11 and 14 also cover runs their rows missed: a `w:ptab` in a header
 or footer shows as `<span data-tab>` (`fdo67013.docx`, `fdo83048.docx`,
