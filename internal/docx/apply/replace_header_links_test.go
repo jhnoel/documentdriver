@@ -103,11 +103,9 @@ func TestReplaceHeaderLinkRels(t *testing.T) {
 			t.Errorf("identity %s: changed %v, file rewritten %v", mode, r.Changed, !bytes.Equal(got, orig))
 		}
 	}
-	// What is judged is the text and the href of every link with text
-	// in the header paragraph: a link split in two around new text
-	// (direct) or an empty hyperlink left by accepting the deletion
-	// (track) is a pre-existing shape of paragraph.replace in the body
-	// too, not this test's concern.
+	// What is judged is the text and the href of the header paragraph's
+	// links: one link, never split in two around new text (direct) or
+	// left empty by accepting the deletion (track) (wt/docx-link-split).
 	for _, c := range []struct{ name, html, text, href string }{
 		{"text", `<p>Header <a href="http://h.example/">link</a></p>`, "Header link", "http://h.example/"},
 		{"link text", `<p>Head <a href="http://h.example/">new link</a></p>`, "Head new link", "http://h.example/"},
@@ -131,8 +129,8 @@ func TestReplaceHeaderLinkRels(t *testing.T) {
 			}
 			links := headerLink.FindAllStringSubmatch(p[1], -1)
 			text := headerLink.ReplaceAllString(p[1], "$2")
-			if text != c.text || len(links) == 0 {
-				t.Errorf("%s %s: header paragraph %q, want text %q with a link", c.name, mode, p[1], c.text)
+			if text != c.text || len(links) != 1 {
+				t.Errorf("%s %s: header paragraph %q, want text %q with one link", c.name, mode, p[1], c.text)
 			}
 			for _, l := range links {
 				if l[2] != "" && l[1] != c.href {

@@ -111,11 +111,12 @@ func TestHyperlinkAnchorRoundTrip(t *testing.T) {
 				t.Errorf("%s: no %s in %s", mode, want, got)
 			}
 		}
-		// Track mode keeps the deleted links beside the new ones; paragraphs
-		// B and C hold one link each.
+		// Track mode writes each link's new text into the link it
+		// deletes from (wt/docx-link-split), after the deletion;
+		// paragraphs B and C hold one link each.
 		links, ins := 4, ""
 		if mode == "track" {
-			links, ins = 6, `<ins data-revision="\d+" data-author="Ann">`
+			ins = `<del data-revision="\d+" data-author="Ann">\w+</del><ins data-revision="\d+" data-author="Ann">`
 		}
 		if n := strings.Count(got, "<w:hyperlink "); n != links {
 			t.Errorf("%s: %d hyperlinks in %s", mode, n, got)

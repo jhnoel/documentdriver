@@ -380,7 +380,9 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 				last = out
 			}
 		}
-		if err := place(p, tail, last); err != nil {
+		// Text linked where a hyperlink beside the place links goes into
+		// it, never into a second hyperlink beside it.
+		if err := placeBesideLinks(place, p, tail, last, hrefs); err != nil {
 			return err
 		}
 	} else {

@@ -2282,7 +2282,11 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   paragraph) is unchanged, and so is a placeholder or equation sent
   back by its address. In direct mode the content unchanged at the
   start and the end of the paragraph keeps its bytes, so `read`'s
-  markup sent back writes nothing. Every new run starts from the run at
+  markup sent back writes nothing. New text the html links where a link
+  beside it links goes into that link, never into a second link beside
+  it: directly, into the kept link it touches; tracked, into the link
+  whose old text it deletes, after the deletion (contract change, owner
+  sign-off pending). Every new run starts from the run at
   its place: a property inherited from a style stays inherited, and
   only the properties whose value the html changes are written. Content
   that stays the same at its place keeps everything the HTML does not

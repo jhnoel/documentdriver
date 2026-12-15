@@ -445,7 +445,7 @@ func (env *Env) linkHrefs(part string) (map[string]string, error) {
 // the piece precedes it. A piece's own link is never a second hyperlink
 // beside it.
 func splitLinked(seg []html.Atom, href string, atEnd bool) (first, second []html.Atom) {
-	linked := func(a html.Atom) bool { return a.Link.OK && a.Link.V == href && !a.Field.OK }
+	linked := func(a html.Atom) bool { return linksTo(a, href) }
 	if atEnd {
 		i := len(seg)
 		for i > 0 && linked(seg[i-1]) {
