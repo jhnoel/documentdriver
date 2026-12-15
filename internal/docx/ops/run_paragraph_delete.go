@@ -47,7 +47,10 @@ func topLevel(p, body *tree.Node) bool {
 // (revise.Reviser.DeleteParagraphs); direct mode accepts exactly what it
 // authored, joining through the workspace. A header's or footer's last
 // paragraph keeps its mark, as the body's does: the story is left with
-// an empty paragraph.
+// an empty paragraph. In direct mode a paragraph wholly made by the plan
+// is first given back the form track mode gives it (markPlanMade), so it
+// goes as it does there: removed outright, never taking the previous
+// paragraph's mark (rulings R2, R9).
 func (o *DeleteParagraphs) Run(env *Env) error {
 	main, x, err := env.Main()
 	if err != nil {
@@ -121,14 +124,20 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 		}
 		slices.SortStableFunc(targets, func(a, b target) int { return order[a.p] - order[b.p] })
 		targets = slices.CompactFunc(targets, func(a, b target) bool { return a.p == b.p })
+		h := env.Story(part, root)
 		ps := make([]*tree.Node, len(targets))
 		for i, t := range targets {
 			ps[i] = t.p
+			if env.Rev.Mode() == revise.Direct && planMade(env.WS.Core(), t.p) {
+				if err := markPlanMade(env.Rev, h, t.p); err != nil {
+					return err
+				}
+			}
 			if err := revise.ContentBlocker(t.p); err != nil && !env.Rev.OwnParagraph(t.p) {
 				return refuseAt("operation_failed", t.field, "blocked in paragraph "+t.id+": its content cannot be deleted", deletionFault(err))
 			}
 		}
-		if _, err := env.Rev.DeleteParagraphs(env.Story(part, root), ps); err != nil {
+		if _, err := env.Rev.DeleteParagraphs(h, ps); err != nil {
 			return err
 		}
 	}

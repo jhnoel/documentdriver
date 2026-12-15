@@ -32,11 +32,6 @@ type insertCopyOutcome struct {
 	// ids (read's id_repairs_needed: any write stores them); and wrote
 	// into one that has them (an R2 failure).
 	Clean, Repaired, Kept int
-	// Last counts the plans that wrote where the paragraph copied is
-	// the last of its story: deleting the copy then joins backward
-	// (paragraph.delete's rule for a mark that cannot join forward),
-	// which rewrites the anchor; pre-existing, reported with T27.
-	Last int
 	// Refusals counts the refusals by code, path and the start of the
 	// message; DifferentByKind the copies that read differently by what
 	// the paragraph holds; Diffs and KeptBy hold the first cases seen.
@@ -97,8 +92,6 @@ func TestInsertCopyCorpus(t *testing.T) {
 				o.Clean++
 			case repairs > 0:
 				o.Repaired++
-			case lastOfStory(markup, id, els[id]):
-				o.Last++
 			default:
 				o.Kept++
 				if len(o.KeptBy) < 10 {
@@ -118,7 +111,6 @@ func TestInsertCopyCorpus(t *testing.T) {
 		sum.Clean += v.Clean
 		sum.Repaired += v.Repaired
 		sum.Kept += v.Kept
-		sum.Last += v.Last
 		for k, n := range v.Refusals {
 			refusals[k] += n
 		}
@@ -128,8 +120,8 @@ func TestInsertCopyCorpus(t *testing.T) {
 		diffs = append(diffs, v.Diffs...)
 		kept = append(kept, v.KeptBy...)
 	}
-	t.Logf("%d files: %d paragraphs copied: %d read the same, %d read differently, %d refused; insert then delete: %d wrote nothing, %d wrote id repairs, %d wrote after the last paragraph of a story, %d wrote otherwise",
-		len(results), sum.Same+sum.Different+sum.Refused, sum.Same, sum.Different, sum.Refused, sum.Clean, sum.Repaired, sum.Last, sum.Kept)
+	t.Logf("%d files: %d paragraphs copied: %d read the same, %d read differently, %d refused; insert then delete: %d wrote nothing, %d wrote id repairs, %d wrote otherwise",
+		len(results), sum.Same+sum.Different+sum.Refused, sum.Same, sum.Different, sum.Refused, sum.Clean, sum.Repaired, sum.Kept)
 	for _, k := range slices.Sorted(maps.Keys(kinds)) {
 		t.Logf("  differs %5d %s", kinds[k], k)
 	}
@@ -198,17 +190,4 @@ func copyDifferenceKind(markup string) string {
 		return "field"
 	}
 	return "other"
-}
-
-// lastOfStory reports whether the paragraph id, whose element in read's
-// markup is el, is the last block of its story there: the next thing
-// after it is an end tag (of its section, header, footer or cell).
-func lastOfStory(markup, id, el string) bool {
-	i := strings.Index(markup, `id="`+id+`"`)
-	if i < 0 {
-		return false
-	}
-	start := strings.LastIndexByte(markup[:i], '<')
-	rest := strings.TrimSpace(markup[start+len(el):])
-	return strings.HasPrefix(rest, "</")
 }
