@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -59,7 +60,7 @@ func readSlide(d *model.Deck, slide, flag string) (*model.Slide, error) {
 	}
 	s, err := d.ReadSlide(part)
 	if err != nil {
-		return nil, &cli.Error{Code: cli.CodeUnreadableTarget, Path: flag, Message: "the slide cannot be read", Detail: err.Error(), Cause: err}
+		return nil, &cli.Error{Code: cli.CodeUnreadableTarget, Path: flag, Message: "the slide cannot be read", Detail: cli.Explain(err), Cause: err}
 	}
 	return s, nil
 }
@@ -91,13 +92,10 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 				return cli.Errorf(cli.CodeUsage, "--"+f, "--%s goes with --slide", f)
 			}
 		}
-		list, err := d.List()
-		if err != nil {
-			return cli.Wrap(cli.CodeInvalidDocument, "", err)
-		}
+		list, som := d.Readable()
 		lays, om := d.Layouts()
 		props, pom := d.Properties()
-		out, err := view.SlideList(list, lays, props, append(om, pom...), base)
+		out, err := view.SlideList(list, lays, props, slices.Concat(som, om, pom), base)
 		if err != nil {
 			return err
 		}

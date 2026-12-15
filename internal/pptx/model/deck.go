@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -188,6 +189,8 @@ func (d *Deck) related(src, want string) (string, *tree.Document, error) {
 
 // SlideInfo summarises one slide for the list mode.
 type SlideInfo struct {
+	// Index is the slide's 1-based place in presentation order.
+	Index   int
 	Part    string
 	Name    string
 	Title   string
@@ -195,19 +198,44 @@ type SlideInfo struct {
 	// Notes are the slide's speaker notes (Notes.Part "" when it has
 	// none).
 	Notes Notes
+	// Unreadable is set when the slide part cannot be read: only
+	// Index, Part and Name are derived.
+	Unreadable bool
 }
 
-// List reads every slide and summarises it.
+// List reads every slide and summarises it; it fails on the first slide
+// that cannot be read.
 func (d *Deck) List() ([]SlideInfo, error) {
 	var out []SlideInfo
-	for _, s := range d.Slides {
+	for i, s := range d.Slides {
 		info, err := d.Info(s)
 		if err != nil {
 			return nil, err
 		}
+		info.Index = i + 1
 		out = append(out, info)
 	}
 	return out, nil
+}
+
+// Readable reads every slide and summarises it as List does, except
+// that a slide that cannot be read (a damaged zip member, XML that is
+// not well formed) is left out, with an omission at its short name
+// saying why (contract section 10); the others keep their presentation
+// index.
+func (d *Deck) Readable() ([]SlideInfo, []Omission) {
+	var out []SlideInfo
+	var om []Omission
+	for i, s := range d.Slides {
+		info, err := d.Info(s)
+		if err != nil {
+			om = append(om, Omission{ShortName(s), cli.Explain(err)})
+			continue
+		}
+		info.Index = i + 1
+		out = append(out, info)
+	}
+	return out, om
 }
 
 // Info reads one slide part and summarises it as List does.

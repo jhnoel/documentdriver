@@ -104,6 +104,12 @@ func Run(path string, planText []byte, opt Options) (*Result, error) {
 		if errors.Is(err, plan.ErrUndeclared) {
 			return nil, &cli.Error{Code: cli.CodeInternal, Message: err.Error(), Cause: err}
 		}
+		if _, ok := errors.AsType[*opc.PartError](err); ok {
+			// A member of the input that the save must copy is too
+			// damaged to copy: the input, not the caller's file system,
+			// is at fault (contract sections 2 and 10).
+			return nil, cli.Wrap(cli.CodeInvalidDocument, "", err)
+		}
 		return nil, cli.Wrap(cli.CodeIO, "", err)
 	}
 	res.Base = cli.Hash(input)
@@ -135,6 +141,14 @@ func opError(i int, err error) *cli.Error {
 		out := *own
 		out.Path = cli.Join(e.Path, own.Path)
 		return &out
+	case errors.Is(err, opc.ErrLimit):
+		return cli.Because(cli.CodeInvalidDocument, "", "the deck exceeds a safety limit", err)
+	case isExplained(err):
+		// A part the operation needs cannot be read (a damaged zip
+		// member, XML that is not well formed): its target is
+		// unreadable, refused at the operation (contract section 10).
+		e.Code, e.Path = cli.CodeUnreadableTarget, e.Path+".at"
+		e.Message, e.Detail = "the operation needs a part that cannot be read", cli.Explain(err)
 	case errors.As(err, &many):
 		e.Code, e.Matches, e.Path = cli.CodeAmbiguous, many.Matches, e.Path+".select"
 		e.Hint = "give occurrence (1-based) or all"
@@ -162,6 +176,14 @@ func opError(i int, err error) *cli.Error {
 		e.Hint = "addresses are as `pptx read` shows them, such as slide3/s17"
 	}
 	return e
+}
+
+// isExplained reports whether err's chain holds an error that says in
+// words what is wrong with a part of the input (opc.PartError,
+// opc.ContentTypesError).
+func isExplained(err error) bool {
+	_, ok := errors.AsType[cli.Explainer](err)
+	return ok
 }
 
 // readSlide reads one slide of a deck file through the read model.
@@ -380,7 +402,10 @@ func slideChanges(in, out string, names, noted, created []string, opt Options) (
 		} else {
 			var info model.SlideInfo
 			if info, err = d.Info(part); err != nil {
-				return nil, err
+				// A slide the reader cannot read moved: what can be
+				// derived is shown, as read leaves the rest out
+				// (contract section 10).
+				info = model.SlideInfo{Part: part, Name: model.ShortName(part), Unreadable: true}
 			}
 			j, err = view.SlideEntryJSON(i+1, info)
 		}

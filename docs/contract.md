@@ -182,7 +182,7 @@ error.
 | Code | When | Needs the document | Exit |
 | --- | --- | --- | --- |
 | `usage` | unknown command or flag, missing argument, bad flag value | no | 2 |
-| `io` | a file cannot be read or written | – | 1 |
+| `io` | a file the caller named (the document, the plan, an image, the output) cannot be read or written. A damaged zip member inside the document is not `io` (§10) | – | 1 |
 | `invalid_json` | the plan is not JSON, or has a duplicate key | no | 1 |
 | `invalid_plan` | the plan's shape is wrong: unknown or missing field, wrong type, unknown op, empty `ops` (path `ops`), unsupported `contract` | no | 1 |
 | `invalid_operation` | an op's values break a rule (`path` names the field), including HTML the format cannot store | no | 1 |
@@ -3321,7 +3321,20 @@ Real files have defects the tool did not make. The rule:
 - **`invalid_document`** is only for a file that is not a zip, has no
   main part (no content types, or no document, presentation or workbook
   or Visio document part), or trips a safety limit (size, ratio, entry
-  count, nesting depth). **xlsx**: also a binary workbook (`.xlsb`), a
+  count, nesting depth), and for a save that must copy a zip member too
+  damaged to copy (its local header is broken): the message names the
+  part (`ppt/slideLayouts/_rels/slideLayout12.xml.rels cannot be read:
+  its zip member is damaged`), in all four tools. A member that cannot
+  be decompressed but can be copied (a wrong checksum) is copied
+  through unchanged; read leaves it out with a note, and only an op
+  that targets it refuses (contract change, owner sign-off pending).
+  **pptx**: a slide that cannot be read is left out of `read`'s
+  `slides` with a note at its address (`{"at":"slide2","reason":"ppt/slides/slide2.xml
+  cannot be read: its zip member is damaged"}`); the other slides keep
+  their `index` in presentation order; `--slide` on it and an op on it
+  are `unreadable_target`; an edit result that lists it in `changed`
+  (it moved) shows only `index`, `slide` and `part` (contract change,
+  owner sign-off pending). **xlsx**: also a binary workbook (`.xlsb`), a
   legacy `.xls` and an encrypted workbook. `.xlsm` and `.xltx` are read
   and edited; a VBA project is copied through unchanged. A content types
   stream that is missing, not well formed or under another root is not

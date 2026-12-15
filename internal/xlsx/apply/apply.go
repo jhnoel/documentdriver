@@ -375,6 +375,11 @@ func commitError(err error) error {
 	if errors.As(err, &pe) {
 		return cli.Errorf(cli.CodeIO, "", "write the workbook: %v", err)
 	}
+	if _, ok := errors.AsType[*opc.PartError](err); ok {
+		// A member of the input the save must copy is too damaged to
+		// copy: the input is at fault (contract sections 2 and 10).
+		return cli.Wrap(cli.CodeInvalidDocument, "", err)
+	}
 	return err
 }
 

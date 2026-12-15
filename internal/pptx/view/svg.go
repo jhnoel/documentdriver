@@ -735,8 +735,8 @@ func SlideList(list []model.SlideInfo, layouts []model.LayoutInfo, props map[str
 	}
 	out := []any{}
 	left := []any{}
-	for i, s := range list {
-		out = append(out, slideEntry(i+1, s))
+	for _, s := range list {
+		out = append(out, slideEntry(s.Index, s))
 		if s.Notes.Part != "" && !s.Notes.Shown {
 			left = append(left, (&obj{}).set("at", s.Name).set("reason", "notes: "+s.Notes.Reason))
 		}
@@ -790,9 +790,14 @@ func layoutEntry(l model.LayoutInfo) *obj {
 // slideEntry is one slide of the slide list: its 1-based index in
 // presentation order, address, part, title and object count, and its
 // speaker notes as HTML when it has a notes slide whose text can be
-// shown.
+// shown. A slide that cannot be read shows only index, address and
+// part.
 func slideEntry(index int, s model.SlideInfo) *obj {
-	e := (&obj{}).set("index", index).set("slide", s.Name).set("part", s.Part).set("title", s.Title).set("objects", s.Objects)
+	e := (&obj{}).set("index", index).set("slide", s.Name).set("part", s.Part)
+	if s.Unreadable {
+		return e
+	}
+	e.set("title", s.Title).set("objects", s.Objects)
 	if s.Notes.Shown {
 		e.set("notes", s.Notes.HTML)
 	}

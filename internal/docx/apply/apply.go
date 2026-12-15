@@ -431,6 +431,11 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		}
 		return nil, gateErr
 	}
+	if _, ok := errors.AsType[*opc.PartError](err); ok {
+		// A member of the input the save must copy is too damaged to
+		// copy: the input is at fault (contract sections 2 and 10).
+		return &folded{report: rep, diag: diag("source_invalid", cli.Explain(err))}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
