@@ -21,7 +21,8 @@ var opCellMerge = OpDef{
 }
 
 // Run (chunk G9) adds a mergeCell to mergeCells (created where the
-// schema puts it; count updated). A range that overlaps an existing
+// schema puts it; count updated). A range the sheet already merges is a
+// no-op (read's own value). A range that overlaps an existing
 // merge, or crosses a table, an array formula or a spill, is
 // operation_failed (path at). Changed: the range.
 func (o *CellMerge) Run(env *Env) error {
@@ -30,6 +31,14 @@ func (o *CellMerge) Run(env *Env) error {
 		return err
 	}
 	a := o.At
+	xml, present, err := s.Element("mergeCells")
+	if err != nil {
+		return FromEdit(err, "at")
+	}
+	if present && hasMerge(xml, a.R1, a.C1, a.R2, a.C2) {
+		// read's own merge: identity is a no-op.
+		return nil
+	}
 	intersects := func(r1, c1, r2, c2 int) bool {
 		return a.R1 <= r2 && r1 <= a.R2 && a.C1 <= c2 && c1 <= a.C2
 	}
@@ -52,10 +61,6 @@ func (o *CellMerge) Run(env *Env) error {
 			return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "the range overlaps a table", Detail: table.Name}
 		}
 	}
-	xml, _, err := s.Element("mergeCells")
-	if err != nil {
-		return FromEdit(err, "at")
-	}
 	area := model.CellKey(a.R1, a.C1) + ":" + model.CellKey(a.R2, a.C2)
 	xml, err = AddMerge(xml, s.Prefix(), area)
 	if err != nil {
@@ -70,4 +75,21 @@ func (o *CellMerge) Run(env *Env) error {
 	}
 	env.ChangedRange(s.Name(), a.R1, a.C1, a.R2, a.C2)
 	return nil
+}
+
+// hasMerge reports whether mergeCells (the sheet's element) holds a
+// merge of exactly r1:c1..r2:c2. A mergeCells that cannot be read holds
+// none here; AddMerge reports it.
+func hasMerge(mergeCells string, r1, c1, r2, c2 int) bool {
+	list, err := sheet.Merges(mergeCells)
+	if err != nil {
+		return false
+	}
+	for _, cell := range list.Cells {
+		x, y, z, w := cell.Area.Bounds()
+		if x == r1 && y == c1 && z == r2 && w == c2 {
+			return true
+		}
+	}
+	return false
 }

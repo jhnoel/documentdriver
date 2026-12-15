@@ -2274,7 +2274,8 @@ are the precise rules.
   `occurrence`), a rich-text cell that would change `operation_failed`;
   only text values are searched. `sheet.add`/`sheet.duplicate`/`sheet.rename` to a taken
   name and `name.add` of an existing name are `operation_failed` at
-  `name`; `cell.merge` over a merge `operation_failed`; `cell.split` of a
+  `name`; `cell.merge` over a merge `operation_failed` (a range the sheet
+  already merges, as `read` shows it, is a no-op); `cell.split` of a
   range that is not a merge `not_found`.
 - **Structural lists** (`help <op>`): row and column insert and delete
   adjust cell formulas on every sheet, defined names, dimension, merges,
