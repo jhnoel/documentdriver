@@ -619,9 +619,9 @@ func (c *partCtx) commonRunCSS(group []*tree.Node, direct bool) inheritFmt {
 	if len(runs) == 0 {
 		return inheritFmt{}
 	}
-	common := inheritable(runs[0], hasLink)
+	common := c.r.styles.hoistable(runs[0], hasLink)
 	for _, f := range runs[1:] {
-		common.intersect(inheritable(f, hasLink))
+		common.intersect(c.r.styles.hoistable(f, hasLink))
 	}
 	return common
 }

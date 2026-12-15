@@ -1,0 +1,594 @@
+package read
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/corpustest"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/htmlx"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+)
+
+// charFmt is one character's formatting in the properties the projection
+// carries, normalised so the markup's CSS and the OOXML compare equal.
+type charFmt struct {
+	bold, italic, underline, strike bool
+	vert                            string // "", "super" or "sub"
+	color, size, font, highlight    string
+}
+
+// String shows f for a failure message.
+func (f charFmt) String() string {
+	return fmt.Sprintf("b=%v i=%v u=%v s=%v vert=%q color=%q size=%q font=%q hl=%q",
+		f.bold, f.italic, f.underline, f.strike, f.vert, f.color, f.size, f.font, f.highlight)
+}
+
+// ooxmlCascade resolves run formatting from the OOXML alone, the way Word
+// does for the properties the projection carries: document defaults, the
+// paragraph style's chain, the run's character style's chain, then the
+// run's direct properties, the last setter winning. It is written apart
+// from the projection's own resolver so the property test is independent.
+type ooxmlCascade struct {
+	styles   map[string]*tree.Node
+	def      string
+	defaults *tree.Node // w:rPrDefault/w:rPr
+}
+
+// newOOXMLCascade indexes the styles part of d.
+func newOOXMLCascade(d *model.Document) *ooxmlCascade {
+	c := &ooxmlCascade{styles: map[string]*tree.Node{}}
+	x, ok := d.Pkg.Part(d.Pkg.StylesPartName())
+	if !ok {
+		return c
+	}
+	x.Doc.Node().Walk(func(n *tree.Node) bool {
+		switch {
+		case model.IsW(n, "style"):
+			id, ok := model.Attr(n, "styleId")
+			if !ok {
+				return true
+			}
+			if _, dup := c.styles[id]; !dup {
+				c.styles[id] = n
+			}
+			if c.def == "" && model.AttrOr(n, "type") == "paragraph" {
+				if v := model.AttrOr(n, "default"); v == "1" || v == "true" {
+					c.def = id
+				}
+			}
+		case model.IsW(n, "rPrDefault") && c.defaults == nil:
+			c.defaults = model.ChildW(n, "rPr")
+		}
+		return true
+	})
+	return c
+}
+
+// chain applies the w:rPr of style id's w:basedOn chain to f, base first.
+func (c *ooxmlCascade) chain(id string, f *charFmt) {
+	var nodes []*tree.Node
+	seen := map[string]bool{}
+	for id != "" && !seen[id] {
+		seen[id] = true
+		n := c.styles[id]
+		if n == nil {
+			break
+		}
+		nodes = append(nodes, n)
+		id = ""
+		if b := model.ChildW(n, "basedOn"); b != nil {
+			id = model.AttrOr(b, "val")
+		}
+	}
+	for i := len(nodes) - 1; i >= 0; i-- {
+		applyRPr(model.ChildW(nodes[i], "rPr"), f)
+	}
+}
+
+// run resolves run r of paragraph p.
+func (c *ooxmlCascade) run(p, r *tree.Node, original bool) charFmt {
+	var f charFmt
+	applyRPr(c.defaults, &f)
+	pStyle := c.def
+	if ppr := model.PropertyBag(p, "pPr", original); ppr != nil {
+		if ps := model.ChildW(ppr, "pStyle"); ps != nil {
+			pStyle = model.AttrOr(ps, "val")
+		}
+	}
+	c.chain(pStyle, &f)
+	rpr := model.PropertyBag(r, "rPr", original)
+	if rpr != nil {
+		if rs := model.ChildW(rpr, "rStyle"); rs != nil {
+			if n := c.styles[model.AttrOr(rs, "val")]; n != nil && model.AttrOr(n, "type") == "character" {
+				c.chain(model.AttrOr(rs, "val"), &f)
+			}
+		}
+	}
+	applyRPr(rpr, &f)
+	return f
+}
+
+// isOff reports whether an on/off property's w:val turns it off.
+func isOff(v string) bool { return v == "0" || v == "false" || v == "off" }
+
+// applyRPr applies the properties of the w:rPr rpr (nil for none) to f.
+func applyRPr(rpr *tree.Node, f *charFmt) {
+	if rpr == nil {
+		return
+	}
+	for n := range rpr.ChildrenSeq() {
+		if !model.IsElement(n) {
+			continue
+		}
+		v := model.AttrOr(n, "val")
+		switch n.Local() {
+		case "b":
+			f.bold = !isOff(v)
+		case "i":
+			f.italic = !isOff(v)
+		case "u":
+			f.underline = !isOff(v) && v != "none"
+		case "strike":
+			f.strike = !isOff(v) && v != "none"
+		case "vertAlign":
+			switch v {
+			case "superscript":
+				f.vert = "super"
+			case "subscript":
+				f.vert = "sub"
+			default:
+				f.vert = ""
+			}
+		case "color":
+			if len(v) == 6 && strings.Trim(ascii.Lower(v), "0123456789abcdef") == "" {
+				f.color = "#" + ascii.Lower(v)
+			}
+		case "sz":
+			if hp, ok := model.ParseU32(v); ok && hp >= 1 && hp <= 200000 {
+				f.size = fmt.Sprint(float64(hp)/2) + "pt"
+			}
+		case "rFonts":
+			// An empty name names no font: the next attribute, else
+			// what the cascade gave so far.
+			for _, a := range []string{"ascii", "hAnsi"} {
+				if name := strings.TrimSpace(model.AttrOr(n, a)); name != "" {
+					f.font = strings.Trim(name, `'"`)
+					break
+				}
+			}
+		case "highlight":
+			if v != "" && v != "none" {
+				f.highlight = v
+			} else if v == "none" {
+				f.highlight = ""
+			}
+		}
+	}
+}
+
+// cssDecls parses a style attribute or catalog entry into a map.
+func cssDecls(css string) map[string]string {
+	m := map[string]string{}
+	for part := range strings.SplitSeq(css, ";") {
+		k, v, ok := strings.Cut(part, ":")
+		if ok {
+			m[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+	}
+	return m
+}
+
+// overlay sets the declarations of css on m: "unset" removes one.
+func overlay(m map[string]string, css string) map[string]string {
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	for k, v := range cssDecls(css) {
+		if v == "unset" {
+			delete(out, k)
+		} else {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// highlightNames maps the projection's highlight CSS colors to the
+// ST_HighlightColor names.
+var highlightNames = map[string]string{
+	"#000000": "black", "#0000ff": "blue", "#00ffff": "cyan", "#00ff00": "green",
+	"#ff00ff": "magenta", "#ff0000": "red", "#ffff00": "yellow", "#ffffff": "white",
+	"#000080": "darkBlue", "#008080": "darkCyan", "#008000": "darkGreen",
+	"#800080": "darkMagenta", "#800000": "darkRed", "#808000": "darkYellow",
+	"#808080": "darkGray", "#c0c0c0": "lightGray",
+}
+
+// cssFmt is the formatting the resolved declarations m give a character.
+func cssFmt(m map[string]string) charFmt {
+	f := charFmt{
+		bold:   m["font-weight"] == "bold",
+		italic: m["font-style"] == "italic",
+		size:   m["font-size"],
+		font:   strings.Trim(m["font-family"], `'"`),
+	}
+	for tok := range strings.FieldsSeq(m["text-decoration"]) {
+		f.underline = f.underline || tok == "underline"
+		f.strike = f.strike || tok == "line-through"
+	}
+	if v := m["vertical-align"]; v == "super" || v == "sub" {
+		f.vert = v
+	}
+	if c := m["color"]; c != "" {
+		f.color = ascii.Lower(c)
+	}
+	if h := m["--docx-highlight"]; h != "" && h != "none" {
+		f.highlight = h
+	}
+	if h, ok := m["background-color"]; ok {
+		f.highlight = highlightNames[ascii.Lower(h)]
+	}
+	return f
+}
+
+// markupChars walks a paragraph element of read's markup and returns
+// its characters with the formatting the CSS cascade gives each: the
+// paragraph's catalog style (or the default style), the paragraph's
+// style delta, then each formatting tag inward, a span's character
+// style (data-style) before its own style attribute. Nested paragraphs
+// and generated content (equations, note labels, image placeholders)
+// are left out, as the OOXML side has no w:t for them.
+func markupChars(el *htmlx.Node, catalog map[string]string, def string) (text []rune, fmts []charFmt) {
+	style, has := el.Attr("data-style")
+	if !has {
+		style = def
+	}
+	base := overlay(cssDecls(catalog[style]), attrOr(el, "style"))
+	var walk func(n *htmlx.Node, m map[string]string)
+	walk = func(n *htmlx.Node, m map[string]string) {
+		for _, k := range n.Kids {
+			if k.Tag == "" {
+				for _, r := range k.Text {
+					text = append(text, r)
+					fmts = append(fmts, cssFmt(m))
+				}
+				continue
+			}
+			km := m
+			switch k.Tag {
+			case "p", "h1", "h2", "h3", "h4", "h5", "h6", "equation", "img":
+				continue
+			case "span":
+				if _, gen := k.Attr("data-image-unavailable"); gen {
+					continue
+				}
+				if id, has := k.Attr("data-style"); has {
+					km = overlay(km, catalog[id])
+				}
+				km = overlay(km, attrOr(k, "style"))
+			case "sup", "sub":
+				if _, note := k.Attr("data-note"); note {
+					continue
+				}
+				km = overlay(km, "vertical-align:"+map[string]string{"sup": "super", "sub": "sub"}[k.Tag])
+			case "b":
+				km = overlay(km, "font-weight:bold")
+			case "i":
+				km = overlay(km, "font-style:italic")
+			case "u", "s":
+				tok := map[string]string{"u": "underline", "s": "line-through"}[k.Tag]
+				cur := strings.ReplaceAll(km["text-decoration"], "none", "")
+				km = overlay(km, "text-decoration:"+strings.TrimSpace(cur+" "+tok))
+			}
+			walk(k, km)
+		}
+	}
+	walk(el, base)
+	return text, fmts
+}
+
+// attrOr is n's attribute name, or "".
+func attrOr(n *htmlx.Node, name string) string {
+	v, _ := n.Attr(name)
+	return v
+}
+
+// ooxmlChars returns the characters of paragraph p's own runs (not those
+// of a nested paragraph) in the view's text, each with its formatting.
+func ooxmlChars(c *ooxmlCascade, p *tree.Node, original bool) (text []rune, fmts []charFmt, styled bool) {
+	p.Walk(func(n *tree.Node) bool {
+		switch {
+		case n == p:
+			return true
+		case model.IsW(n, "p"):
+			return false
+		case model.IsW(n, "r"):
+			f := c.run(p, n, original)
+			if rpr := model.PropertyBag(n, "rPr", original); rpr != nil && model.ChildW(rpr, "rStyle") != nil {
+				for k := range rpr.ChildrenSeq() {
+					if model.IsElement(k) && k.Local() != "rStyle" {
+						styled = true
+					}
+				}
+			}
+			for k := range n.ChildrenSeq() {
+				var s string
+				switch {
+				case model.IsW(k, "t"), model.IsW(k, "delText"):
+					s = k.Text()
+				case model.IsW(k, "tab"):
+					s = "\t"
+				case model.IsW(k, "softHyphen"):
+					s = "\u00ad"
+				case model.IsW(k, "noBreakHyphen"):
+					s = "\u2011"
+				}
+				for _, r := range s {
+					text = append(text, r)
+					fmts = append(fmts, f)
+				}
+			}
+			return false
+		}
+		return true
+	})
+	return text, fmts, styled
+}
+
+// cascadeStats counts what checkCascade compared in one document.
+type cascadeStats struct {
+	// Paragraphs and Chars were compared; Skipped paragraphs hold
+	// content the comparison leaves out (their texts differ).
+	Paragraphs, Chars, Skipped int
+	// Mismatches are the characters whose formatting differs, with the
+	// first few described in Examples.
+	Mismatches int
+	Examples   []string
+}
+
+// checkCascade reads b in view and compares, for every body paragraph
+// with a run that has a character style and direct properties (every
+// paragraph when all is set), the formatting the markup's CSS cascade
+// gives each character with the formatting the OOXML cascade gives it.
+func checkCascade(t *testing.T, b []byte, viewName string, all bool) cascadeStats {
+	t.Helper()
+	var st cascadeStats
+	d, err := model.OpenDocument(b)
+	if err != nil {
+		return st
+	}
+	r, err := Read(b, "document", viewName, Options{Equation: latexStub})
+	if err != nil {
+		return st
+	}
+	markup, _ := r.Value["markup"].(string)
+	catalog := map[string]string{}
+	if s, ok := r.Value["styles"].(map[string]string); ok {
+		catalog = s
+	} else if s, ok := r.Value["styles"].(Object); ok {
+		for k, v := range s {
+			catalog[k], _ = v.(string)
+		}
+	}
+	def, _ := r.Value["default_style"].(string)
+	root, err := htmlx.ParseHTML(markup, htmlx.Options{Aside: true})
+	if err != nil {
+		t.Fatalf("parse markup: %v", err)
+	}
+	byID := map[string]*htmlx.Node{}
+	var find func(n *htmlx.Node)
+	find = func(n *htmlx.Node) {
+		for _, k := range n.Kids {
+			switch k.Tag {
+			case "p", "h1", "h2", "h3", "h4", "h5", "h6":
+				if id, ok := k.Attr("id"); ok {
+					byID[id] = k
+				}
+			}
+			find(k)
+		}
+	}
+	find(root)
+	original := viewName == "original"
+	cascade := newOOXMLCascade(d)
+	// A paragraph the markup shows inside the next one (its mark
+	// deleted) has no element of its own: its characters lead the
+	// next paragraph's.
+	var pendText []rune
+	var pend []charFmt
+	pendStyled := false
+	ids := d.ParaIDs().IDs
+	for _, p := range d.XML.AllParagraphs() {
+		id := ids[p]
+		text, fmts, s := ooxmlChars(cascade, p, original)
+		pendText, pend, pendStyled = append(pendText, text...), append(pend, fmts...), pendStyled || s
+		el := byID[id.ID]
+		if el == nil {
+			continue
+		}
+		wantText, want, styled := pendText, pend, pendStyled
+		pendText, pend, pendStyled = nil, nil, false
+		if !styled && !all {
+			continue
+		}
+		gotText, got := markupChars(el, catalog, def)
+		if string(gotText) != string(wantText) {
+			st.Skipped++
+			continue
+		}
+		st.Paragraphs++
+		for i := range want {
+			st.Chars++
+			if want[i] != got[i] {
+				st.Mismatches++
+				if len(st.Examples) < 3 {
+					st.Examples = append(st.Examples, fmt.Sprintf("%s char %d %q: markup %v, OOXML %v",
+						id.ID, i, wantText[i], got[i], want[i]))
+				}
+			}
+		}
+	}
+	return st
+}
+
+// charStyleDoc is a document whose one run has the character style
+// Emph (italic) and cancels its italic directly, as Word shows upright.
+func charStyleDoc(t *testing.T, rpr string) []byte {
+	styles := `<w:styles xmlns:w="` + nsW + `">` +
+		`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/></w:rPr></w:style>` +
+		`<w:style w:type="character" w:styleId="Emph"><w:name w:val="Emph"/><w:rPr><w:i/><w:b/><w:color w:val="FF0000"/><w:sz w:val="30"/><w:rFonts w:ascii="Arial"/></w:rPr></w:style>` +
+		`</w:styles>`
+	return buildDocx(t,
+		part{"word/document.xml", docHead + `<w:p w14:paraId="2C078E63"><w:r><w:rPr><w:rStyle w:val="Emph"/>` + rpr + `</w:rPr><w:t>upright</w:t></w:r></w:p>` + docTail},
+		part{"word/styles.xml", styles})
+}
+
+// TestCharacterStyleOverride reads runs whose direct properties cancel
+// or change what their character style gives, one property at a time:
+// the override must sit on the style's span, where it applies over the
+// style, never on the paragraph, which the span's style overrides.
+func TestCharacterStyleOverride(t *testing.T) {
+	for _, c := range []struct{ rpr, want string }{
+		{`<w:i w:val="0"/>`, `<span data-style="Emph" style="font-style:normal;">upright</span>`},
+		{`<w:b w:val="0"/>`, `<span data-style="Emph" style="font-weight:normal;">upright</span>`},
+		{`<w:color w:val="0000FF"/>`, `<span data-style="Emph" style="color:#0000FF;">upright</span>`},
+		{`<w:sz w:val="20"/>`, `<span data-style="Emph" style="font-size:10pt;">upright</span>`},
+		{`<w:rFonts w:ascii="Courier"/>`, `<span data-style="Emph" style="font-family:Courier;">upright</span>`},
+	} {
+		b := charStyleDoc(t, c.rpr)
+		r, err := Read(b, "document", "", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := r.Value["markup"].(string); !strings.Contains(m, c.want) {
+			t.Errorf("%s: markup %s, want %s", c.rpr, m, c.want)
+		}
+		for _, v := range []string{"", "final", "original"} {
+			if st := checkCascade(t, b, v, true); st.Chars == 0 || st.Mismatches != 0 {
+				t.Errorf("%s view %q: %+v", c.rpr, v, st)
+			}
+		}
+	}
+}
+
+// TestCharacterStyleCascadeShapes checks the cascade property on the
+// paragraph shapes the projection renders apart: a paragraph whose
+// runs share a direct override that one run's character style also
+// sets, and paragraphs with no paragraph style to carry the document
+// defaults (no default style, and a style id the styles part lacks).
+func TestCharacterStyleCascadeShapes(t *testing.T) {
+	emph := `<w:style w:type="character" w:styleId="Emph"><w:name w:val="Emph"/><w:rPr><w:i/><w:color w:val="FF0000"/></w:rPr></w:style>`
+	defaults := `<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:b/></w:rPr></w:rPrDefault></w:docDefaults>`
+	normal := `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>`
+	for _, c := range []struct{ name, styles, body string }{
+		{"shared override", defaults + normal + emph,
+			`<w:p w14:paraId="00000001"><w:r><w:rPr><w:i w:val="0"/><w:color w:val="00FF00"/></w:rPr><w:t>plain </w:t></w:r>` +
+				`<w:r><w:rPr><w:rStyle w:val="Emph"/><w:i w:val="0"/><w:color w:val="00FF00"/></w:rPr><w:t>styled</w:t></w:r></w:p>`},
+		{"no default style", defaults + emph,
+			`<w:p w14:paraId="00000001"><w:r><w:t>plain </w:t></w:r><w:r><w:rPr><w:rStyle w:val="Emph"/><w:i w:val="0"/></w:rPr><w:t>styled</w:t></w:r></w:p>`},
+		{"missing paragraph style", defaults + normal + emph,
+			`<w:p w14:paraId="00000001"><w:pPr><w:pStyle w:val="Gone"/></w:pPr><w:r><w:rPr><w:rStyle w:val="Emph"/><w:color w:val="0000FF"/></w:rPr><w:t>styled</w:t></w:r></w:p>`},
+		{"style unsets a default", defaults + emph + `<w:style w:type="character" w:styleId="Thin"><w:name w:val="Thin"/><w:rPr><w:b w:val="0"/><w:sz w:val="30"/></w:rPr></w:style>`,
+			`<w:p w14:paraId="00000001"><w:r><w:t>plain </w:t></w:r><w:r><w:rPr><w:rStyle w:val="Thin"/><w:color w:val="0000FF"/></w:rPr><w:t>thin</w:t></w:r></w:p>`},
+		{"reset after a set in one style", defaults + normal + emph,
+			`<w:p w14:paraId="00000001"><w:r><w:rPr><w:rStyle w:val="Emph"/><w:i/></w:rPr><w:t>on </w:t></w:r>` +
+				`<w:r><w:rPr><w:rStyle w:val="Emph"/><w:i w:val="0"/></w:rPr><w:t>off</w:t></w:r></w:p>`},
+		{"deleted paragraph mark", defaults + normal + emph,
+			`<w:p w14:paraId="00000001"><w:pPr><w:rPr><w:del w:id="9" w:author="a"/></w:rPr></w:pPr><w:r><w:t>one </w:t></w:r></w:p>` +
+				`<w:p w14:paraId="00000002"><w:r><w:rPr><w:rStyle w:val="Emph"/><w:i w:val="0"/></w:rPr><w:t>two</w:t></w:r></w:p>`},
+	} {
+		b := buildDocx(t,
+			part{"word/document.xml", docHead + c.body + docTail},
+			part{"word/styles.xml", `<w:styles xmlns:w="` + nsW + `">` + c.styles + `</w:styles>`})
+		for _, v := range []string{"", "final", "original"} {
+			if st := checkCascade(t, b, v, true); st.Chars == 0 || st.Mismatches != 0 {
+				r, _ := Read(b, "document", v, Options{})
+				t.Errorf("%s view %q: %+v\n%v\n%v", c.name, v, st, r.Value["markup"], r.Value["styles"])
+			}
+		}
+	}
+}
+
+// TestEmptyFontName reads runs whose w:rFonts names an empty font
+// (font-name-is-empty.docx): the empty name gives no font family, and
+// the run keeps its other properties; an empty w:ascii falls back to
+// w:hAnsi. A style's empty font likewise gives its CSS no font-family.
+func TestEmptyFontName(t *testing.T) {
+	styles := `<w:styles xmlns:w="` + nsW + `">` +
+		`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Calibri"/><w:sz w:val="22"/></w:rPr></w:style>` +
+		`<w:style w:type="character" w:styleId="Blank"><w:name w:val="Blank"/><w:rPr><w:rFonts w:ascii=""/><w:i/></w:rPr></w:style>` +
+		`</w:styles>`
+	body := `<w:p w14:paraId="00000001"><w:r><w:rPr><w:rFonts w:ascii="" w:cs="" w:hAnsi=""/><w:b/><w:color w:val="00FF00"/></w:rPr><w:t>End</w:t></w:r>` +
+		`<w:r><w:rPr><w:rFonts w:ascii="" w:hAnsi="Courier"/><w:color w:val="00FF00"/></w:rPr><w:t>.</w:t></w:r>` +
+		`<w:r><w:rPr><w:rStyle w:val="Blank"/></w:rPr><w:t>x</w:t></w:r></w:p>`
+	b := buildDocx(t, part{"word/document.xml", docHead + body + docTail}, part{"word/styles.xml", styles})
+	r, err := Read(b, "document", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := r.Value["markup"].(string)
+	for _, w := range []string{`<b>End</b>`, `color:#00FF00;`, `font-family:Courier;`} {
+		if !strings.Contains(m, w) {
+			t.Errorf("markup %s lacks %s", m, w)
+		}
+	}
+	if css := fmt.Sprint(r.Value["styles"]); strings.Contains(css, "font-family:;") {
+		t.Errorf("styles %s give an empty font-family", css)
+	}
+	for _, v := range []string{"", "final", "original"} {
+		if st := checkCascade(t, b, v, true); st.Chars == 0 || st.Mismatches != 0 {
+			t.Errorf("view %q: %+v\n%s", v, st, m)
+		}
+	}
+}
+
+// TestCharacterStyleCascadeCorpus is the property: on every corpus
+// paragraph with a run that has a character style and direct
+// properties, each character's formatting resolved from read's markup
+// (paragraph style, paragraph delta, character style span, inline tags
+// and styles) equals its formatting resolved from the OOXML (document
+// defaults, paragraph style, character style, direct properties), in
+// all three views. Needs DOCX_CORPUS.
+func TestCharacterStyleCascadeCorpus(t *testing.T) {
+	dir := os.Getenv("DOCX_CORPUS")
+	if dir == "" {
+		t.Skip("DOCX_CORPUS is not set")
+	}
+	paths, err := filepath.Glob(filepath.Join(dir, "*", "*.docx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := corpustest.Run(t, corpustest.Files(paths, dir), func(t *testing.T, f corpustest.File, st *cascadeStats) {
+		b, err := os.ReadFile(f.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range []string{"", "final", "original"} {
+			s := checkCascade(t, b, v, false)
+			st.Paragraphs += s.Paragraphs
+			st.Chars += s.Chars
+			st.Skipped += s.Skipped
+			st.Mismatches += s.Mismatches
+			for _, e := range s.Examples {
+				t.Errorf("view %q: %s", v, e)
+			}
+		}
+	})
+	var sum cascadeStats
+	for _, r := range results {
+		sum.Paragraphs += r.Value.Paragraphs
+		sum.Chars += r.Value.Chars
+		sum.Skipped += r.Value.Skipped
+		sum.Mismatches += r.Value.Mismatches
+	}
+	t.Logf("compared %d paragraphs, %d characters; skipped %d paragraphs; %d characters differ",
+		sum.Paragraphs, sum.Chars, sum.Skipped, sum.Mismatches)
+	if !corpustest.Sharded() && sum.Chars == 0 {
+		t.Error("no corpus paragraph was compared")
+	}
+}

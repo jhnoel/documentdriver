@@ -70,16 +70,38 @@ func collectRunProps(p *tree.Node, r *runProps) {
 				r.sizeSet, r.size = true, v
 			}
 		case "rFonts":
-			v, ok := model.Attr(n, "ascii")
-			if !ok {
-				v, ok = model.Attr(n, "hAnsi")
-			}
-			if ok {
-				if _, valid := parseFontFamily(v); valid {
-					r.fontSet, r.font = true, v
-				}
+			if v, ok := runFont(n); ok {
+				r.fontSet, r.font = true, v
 			}
 		}
+	}
+}
+
+// clearSetBy unsets in r every property c sets.
+func (r *runProps) clearSetBy(c runProps) {
+	if c.highlight != "" {
+		r.highlight = ""
+	}
+	if c.weightSet {
+		r.weightSet, r.weightNormal = false, false
+	}
+	if c.styleSet {
+		r.styleSet, r.styleNormal = false, false
+	}
+	if c.decoSet {
+		r.decoSet, r.underline, r.strike = false, false, false
+	}
+	if c.vertSet {
+		r.vertSet, r.vert = false, baseline
+	}
+	if c.colorSet {
+		r.colorSet, r.color = false, ""
+	}
+	if c.sizeSet {
+		r.sizeSet, r.size = false, 0
+	}
+	if c.fontSet {
+		r.fontSet, r.font = false, ""
 	}
 }
 
@@ -186,6 +208,35 @@ func inheritable(f fmtState, hasLink bool) inheritFmt {
 	in.styleNormal = f.resets&resetItalic != 0 && !f.italic
 	in.color, in.hasColor = f.color, f.hasColor && !hasLink
 	in.size, in.hasSize = f.size, f.hasSize
+	return in
+}
+
+// hoistable is what a run with formatting f offers its paragraph to
+// carry (inheritable), less every property its character style sets:
+// the style's span sits inside the paragraph and its CSS overrides the
+// paragraph's, so a direct value that differs from the style's must stay
+// on the span, where it applies over the style.
+func (s *Styles) hoistable(f fmtState, hasLink bool) inheritFmt {
+	in := inheritable(f, hasLink)
+	if f.characterStyle == "" {
+		return in
+	}
+	c := s.characterProps(f.characterStyle)
+	if c.weightSet {
+		in.weightNormal = false
+	}
+	if c.styleSet {
+		in.styleNormal = false
+	}
+	if c.colorSet {
+		in.hasColor = false
+	}
+	if c.sizeSet {
+		in.hasSize = false
+	}
+	if c.fontSet {
+		in.hasFont = false
+	}
 	return in
 }
 

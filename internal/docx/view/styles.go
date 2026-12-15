@@ -225,6 +225,9 @@ type Styles struct {
 	fmtMemo map[fmtKey]map[string]fmtState
 	// catalog are the resolved style declarations (catalogDecls).
 	catalog map[string]catalogEntry
+	// charProps are the run properties of each character style's chain
+	// (characterProps).
+	charProps map[string]runProps
 }
 
 type runKey struct {
@@ -249,6 +252,7 @@ func LoadStyles(pkg *model.Package) *Styles {
 	s := &Styles{
 		nodes: map[string]*tree.Node{}, chains: map[string][]*tree.Node{}, runFmt: map[runKey]fmtState{},
 		fmtMemo: map[fmtKey]map[string]fmtState{}, catalog: map[string]catalogEntry{},
+		charProps: map[string]runProps{},
 	}
 	x, ok := pkg.Part(pkg.StylesPartName())
 	if !ok {
@@ -385,14 +389,7 @@ func (s *Styles) runFormat(run *tree.Node, original bool) fmtState {
 	if f, ok := s.runFmt[k]; ok {
 		return f
 	}
-	key := fmtKey{original: original}
-	for p := run.Parent(); p != nil; p = p.Parent() {
-		if model.IsW(p, "p") {
-			key.inPara = true
-			key.pStyle, key.hasPStyle = s.paragraphStyle(p, original)
-			break
-		}
-	}
+	key := s.paragraphKey(run, original)
 	rpr := model.PropertyBag(run, "rPr", original)
 	var raw []byte
 	if rpr != nil {
@@ -417,19 +414,39 @@ func (s *Styles) runFormat(run *tree.Node, original bool) fmtState {
 	return f
 }
 
+// paragraphKey is the part of a run's fmtKey its paragraph fixes: the
+// view, whether the run is in a paragraph and that paragraph's style.
+func (s *Styles) paragraphKey(run *tree.Node, original bool) fmtKey {
+	key := fmtKey{original: original}
+	for p := run.Parent(); p != nil; p = p.Parent() {
+		if model.IsW(p, "p") {
+			key.inPara = true
+			key.pStyle, key.hasPStyle = s.paragraphStyle(p, original)
+			break
+		}
+	}
+	return key
+}
+
+// paragraphRunProps adds to r the run properties a run gets before its
+// own: the document defaults, then its paragraph's style chain (key).
+func (s *Styles) paragraphRunProps(key fmtKey, r *runProps) {
+	if s.rDefault != nil {
+		if p := model.ChildW(s.rDefault, "rPr"); p != nil {
+			collectRunProps(p, r)
+		}
+	}
+	if key.inPara {
+		s.runChain(key.pStyle, key.hasPStyle, r)
+	}
+}
+
 // resolveRunFormat computes runFormat for a run with key and property
 // bag rpr (nil when it has none): document defaults, the paragraph's
 // style, the character style and the direct properties, in that order.
 func (s *Styles) resolveRunFormat(key fmtKey, rpr *tree.Node) fmtState {
 	var r runProps
-	if s.rDefault != nil {
-		if p := model.ChildW(s.rDefault, "rPr"); p != nil {
-			collectRunProps(p, &r)
-		}
-	}
-	if key.inPara {
-		s.runChain(key.pStyle, key.hasPStyle, &r)
-	}
+	s.paragraphRunProps(key, &r)
 	if rpr != nil {
 		if key.hasRStyle {
 			s.runChain(key.rStyle, true, &r)
@@ -437,6 +454,18 @@ func (s *Styles) resolveRunFormat(key fmtKey, rpr *tree.Node) fmtState {
 		collectRunProps(rpr, &r)
 	}
 	return r.format()
+}
+
+// characterProps is the run properties style id's chain sets, base
+// first, memoised: what the style's catalog CSS gives a span.
+func (s *Styles) characterProps(id string) runProps {
+	if r, ok := s.charProps[id]; ok {
+		return r
+	}
+	var r runProps
+	s.runChain(id, true, &r)
+	s.charProps[id] = r
+	return r
 }
 
 // runChain adds the run properties of style id's chain to r, base first.
@@ -544,16 +573,29 @@ func collectRunCSS(n *tree.Node, name, val string, m map[string]string) {
 			m["font-size"] = sizeCSS(v)
 		}
 	case "rFonts":
-		v, ok := model.Attr(n, "ascii")
-		if !ok {
-			v, ok = model.Attr(n, "hAnsi")
-		}
-		if ok {
-			if _, valid := parseFontFamily(v); valid {
-				m["font-family"] = v
-			}
+		if v, ok := runFont(n); ok {
+			m["font-family"] = v
 		}
 	}
+}
+
+// runFont is the font family a w:rFonts gives the projection: its
+// w:ascii, else its w:hAnsi, as written, when valid by parseFontFamily.
+// An empty name (blank, or only quotes) names no font, so it is passed
+// over as absent: it gives no font family and takes no formatting away.
+func runFont(n *tree.Node) (string, bool) {
+	for _, a := range [...]string{"ascii", "hAnsi"} {
+		v, ok := model.Attr(n, a)
+		if !ok {
+			continue
+		}
+		name, valid := parseFontFamily(v)
+		if name == "" {
+			continue
+		}
+		return v, valid
+	}
+	return "", false
 }
 
 // collectParagraphCSS adds paragraph property n's CSS for name and val
@@ -608,6 +650,10 @@ func (s *Styles) shownCharacterStyle(rpr *tree.Node) string {
 
 // projectRun renders direct properties separately from named styles.
 // Where the markup has no style reference, retain the resolved values.
+// In a paragraph whose markup does not carry its style's run formatting
+// (not direct), a run with a character style also keeps what the
+// document defaults and the paragraph's style give it, less what its
+// character style sets: the style's span gives those.
 func (s *Styles) projectRun(run *tree.Node, original, direct bool) fmtState {
 	rpr := model.PropertyBag(run, "rPr", original)
 	style := s.shownCharacterStyle(rpr)
@@ -618,6 +664,10 @@ func (s *Styles) projectRun(run *tree.Node, original, direct bool) fmtState {
 		return fmtState{}
 	}
 	var props runProps
+	if !direct {
+		s.paragraphRunProps(s.paragraphKey(run, original), &props)
+		props.clearSetBy(s.characterProps(style))
+	}
 	collectRunProps(rpr, &props)
 	f := props.format()
 	f.characterStyle = style

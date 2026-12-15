@@ -234,7 +234,9 @@ func (e *emitter) transitionFmt(f fmtState, p pending) {
 	}
 	if e.fmt.characterStyle != f.characterStyle || e.fmt.highlight != f.highlight || e.fmt.resets != f.resets || e.fmt.color != f.color ||
 		e.fmt.hasColor != f.hasColor || e.fmt.size != f.size || e.fmt.hasSize != f.hasSize ||
-		e.fmt.font != f.font || e.fmt.hasFont != f.hasFont {
+		e.fmt.font != f.font || e.fmt.hasFont != f.hasFont || inlineCSS(e.fmt) != inlineCSS(f) {
+		// The span's style changes (a reset shows only while its
+		// property is off), so it is reopened.
 		keep = 0
 	}
 	e.closeFmtTo(keep)
