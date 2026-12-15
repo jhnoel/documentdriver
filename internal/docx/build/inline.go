@@ -123,7 +123,7 @@ func wq(e *tree.Node, local string) string {
 func Inline(h *core.Handle, p, before *tree.Node, atoms []html.Atom, opt Options) (Content, error) {
 	for i := range atoms {
 		if id := atoms[i].Fmt.CharacterStyle; id.OK && (opt.CharacterStyle == nil || !opt.CharacterStyle(id.V)) {
-			return Content{}, styleErr("unknown character style %q", id.V)
+			return Content{}, characterStyleErr(id.V)
 		}
 	}
 	b := &builder{h: h, p: p, opt: opt}

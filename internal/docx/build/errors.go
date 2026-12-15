@@ -64,9 +64,21 @@ var ErrStrict = errors.New("new equations cannot be written into a Strict docume
 
 // AttributeError is a refusal of an attribute's value, named by the
 // attribute ("style"). It is a refusal of the content (errors.Is
-// ErrContent).
+// ErrContent). Source, when set, is the input attribute that holds the
+// value when it is not Attr (a character style: Attr "style", Source
+// "data-style").
 type AttributeError struct {
 	Attr, Msg string
+	Source    string
+}
+
+// Path is the attribute a refusal's path names: Source when set, else
+// Attr.
+func (e *AttributeError) Path() string {
+	if e.Source != "" {
+		return e.Source
+	}
+	return e.Attr
 }
 
 // Error returns the message.
@@ -78,4 +90,10 @@ func (e *AttributeError) Is(target error) bool { return target == ErrContent }
 // styleErr refuses a table, row or cell style.
 func styleErr(format string, args ...any) error {
 	return &AttributeError{Attr: "style", Msg: fmt.Sprintf(format, args...)}
+}
+
+// characterStyleErr refuses a character style (a span's data-style)
+// that names no style of the document.
+func characterStyleErr(id string) error {
+	return &AttributeError{Attr: "style", Source: "data-style", Msg: fmt.Sprintf("unknown character style %q", id)}
 }

@@ -218,7 +218,7 @@ func contentRefusal(err error) error {
 		return refuse("html<"+el.Element+">", "%s", err.Error())
 	}
 	if at, ok := errors.AsType[*build.AttributeError](err); ok {
-		return refuse("html@"+at.Attr, "%s", err.Error())
+		return refuse("html@"+at.Path(), "%s", err.Error())
 	}
 	if errors.Is(err, build.ErrContent) {
 		return refuse("html", "%s", err.Error())

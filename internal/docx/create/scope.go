@@ -51,6 +51,8 @@ refused):
                            a footnote's or an endnote's content
   html<endnote>            likewise an endnote
   html<comment-start>      comment markers
+  html@data-style          a span's data-style that names no character
+                           style of the new document
   html@class               a class that names no style of the new document
   html@data-style          likewise a data-style (read's form of class)
   html@style               a table, row or cell style read does not write;

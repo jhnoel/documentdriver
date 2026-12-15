@@ -15,7 +15,7 @@ var scopeRefusals = map[string]string{
 	"html<endnote>":          `<section><header><p>h<endnote>n</endnote></p></header><p>a</p></section>`,
 	"html<comment-start>":    `<p>a<comment-start id="1"/>b</p>`,
 	"html@class":             `<p class="NoSuchStyle">x</p>`,
-	"html@data-style":        `<p data-style="NoSuchStyle">x</p>`,
+	"html@data-style":        `<p><span data-style="NoSuchStyle">x</span></p>`,
 	"html@style":             `<table style="color:#FF0000"><tr><td>x</td></tr></table>`,
 	"html@data-indent-chars": `<p data-indent-chars="left:x">x</p>`,
 	"html@data-level":        `<ol data-level="9"><li>a</li></ol>`,
