@@ -34,3 +34,26 @@ func TestTextLawsEquations(t *testing.T) {
 		t.Errorf("want both bodies to agree and read back as written:%v", c)
 	}
 }
+
+// TestM3TextOpsEquations runs the M3 text operation laws (textOps) on
+// the equation shape: the agent edit of read's html, whose placeholders
+// carry the object's full address (slide1/s3/equation:1), is sent as
+// text.set and reads back as written, the link law and the atomicity
+// law hold, and nothing is refused.
+func TestM3TextOpsEquations(t *testing.T) {
+	path := private(t, pptxtest.Deck(t, pptxtest.Slide(pptxtest.Shape(2, "Title"), eqLawShape)))
+	slides, err := readRaw(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newM3Counts()
+	for _, o := range slides[0].objects {
+		if o.str("id") == "s3" {
+			textOps(t, path, slides[0].name, o, c)
+		}
+	}
+	t.Log(c)
+	if c.opPlans["text-set"] != 1 || c.textReadBack != 1 || c.opPlans["text-link"] != 1 || c.opPlans["text-unlink"] != 1 || c.textAtomic != 1 || len(c.textRefused) != 0 {
+		t.Errorf("want the set, the link and unlink and the atomic plan on the equation shape: %v", c)
+	}
+}

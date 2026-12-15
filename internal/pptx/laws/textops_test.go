@@ -64,8 +64,9 @@ const lawURL = "https://example.invalid/pptx-law"
 // reads back as Normalise(h), adds exactly one relationship to the
 // slide's relationships part and changes no other part; writing the
 // shown HTML back over that removes the link and its relationship, so
-// the relationships part is byte-identical to the source again.
-func linkLaw(t *testing.T, c *m3counts, path, dir, slide, id, shown string, b text.Body) {
+// the relationships part is byte-identical to the source again. b is
+// shown parsed under the object's address at (text.ParseAt).
+func linkLaw(t *testing.T, c *m3counts, path, dir, slide, id, at, shown string, b text.Body) {
 	t.Helper()
 	l := b
 	l.Paras = append([]text.Para(nil), b.Paras...)
@@ -88,7 +89,7 @@ func linkLaw(t *testing.T, c *m3counts, path, dir, slide, id, shown string, b te
 	if !found {
 		return
 	}
-	want, err := text.Normalise(text.Render(l))
+	want, err := text.Normalise(text.RenderAt(l, at))
 	if err != nil {
 		t.Errorf("%s %s: linked html: %v", slide, id, err)
 		return
@@ -196,18 +197,26 @@ func textOps(t *testing.T, path, slide string, o rawObj, c *m3counts) {
 			}
 		}
 	}
-	html := o.str("html")
 	kind := o.str("kind")
 	switch {
-	case html != "":
-		b, err := text.Parse(html)
+	case o.str("html") != "":
+		// The html as read shows it: the view o is rewritten to local
+		// ids (testdeck.LocalIDs), which also cut the slide from the
+		// equation placeholders' data-ref inside the html.
+		html := shownHTML(t, path, slide, id)
+		at := slide + "/" + id // equations show under it
+		b, err := text.ParseAt(html, at)
 		if err != nil {
 			t.Errorf("%s %s: shown html does not parse: %v", slide, id, err)
 			return
 		}
+		if ref := foreignRef(b); ref != "" {
+			t.Errorf("%s %s: data-ref %q is not an equation of %s\n%s", slide, id, ref, at, html)
+			return
+		}
 		e := agentEdit(b)
-		run("text-set", map[string]any{"op": "text.set", "at": id, "html": text.Render(e)}, text.Render(e))
-		linkLaw(t, c, path, dir, slide, id, html, b)
+		run("text-set", map[string]any{"op": "text.set", "at": id, "html": text.RenderAt(e, at)}, text.RenderAt(e, at))
+		linkLaw(t, c, path, dir, slide, id, at, html, b)
 		if find := replaceProbe(b); find != "" {
 			run("text-replace", map[string]any{"op": "text.replace", "at": id, "select": find, "with": "«law»", "all": true}, "")
 		}
@@ -215,7 +224,7 @@ func textOps(t *testing.T, path, slide string, o rawObj, c *m3counts) {
 		b0, _ := os.ReadFile(path)
 		i0, _ := os.Stat(path)
 		err = ops.Apply(path, plan(slide,
-			map[string]any{"op": "text.set", "at": id, "html": text.Render(e)},
+			map[string]any{"op": "text.set", "at": id, "html": text.RenderAt(e, at)},
 			map[string]any{"op": "object.delete", "at": "s99999999"})...)
 		b1, _ := os.ReadFile(path)
 		i1, _ := os.Stat(path)
