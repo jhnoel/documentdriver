@@ -1985,3 +1985,21 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   (`INDEX(0,Prop.Status.Format)`, `GUARD(SHAPETEXT(TheText))`; 88
   corpus rows) was refused. Equality now comes first; another value
   is still refused at `value`.
+- **Unevaluated text transform cells (follow-up).** read showed
+  github260.vsdx `page0/s12` `text_block.box` with width -36.98, which
+  object.set refuses (`invalid_operation`, positive width), so read's
+  output sent back failed. The Lucidchart export stores `TxtWidth` as
+  `TEXTWIDTH(TheText)` with an empty value (Visio computes it on open;
+  the cached `TxtLocPinX` 0.267 in says it was 0.534 in), and read took
+  the default formula's value, the 1-D shape's negative `Width`.
+  That was a substituted default, not the stored value: read now
+  leaves `box` out with `text_block.box` `not a number` in `omitted`
+  when an effective text transform cell's value is not a number, as
+  the contract already says for an unparsable member (3 corpus
+  objects: github260 s12 and s30, dave-howard test5_master s6). The
+  rest of `text_block` sent back is a no-op. Accepting negative widths
+  in object.set was not taken: Visio never stores that width, so it
+  would have kept an invented value round-tripping. The drawing view
+  still lays such text out in the default block (an approximation).
+  Tests: `TestTextBlockBoxUnparsable` (V1 patched),
+  `TestTextBlockBoxUnparsableCorpus`.

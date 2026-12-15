@@ -43,15 +43,32 @@ var textBoxCells = [...]string{vsd.CellTxtPinX, vsd.CellTxtPinY, vsd.CellTxtWidt
 // textBlockBox sets tb.Box when the shape or its master stores a text
 // transform cell: place.TextBox of its effective cells, the frame the
 // drawing uses. A shape whose own transform is not derived
-// shows no box.
-func textBlockBox(tb *TextBlockInfo, c *textBlockCells, r *inherit.Resolver, s *inherit.Shape, f place.Frame, pageH float64) {
-	stored := false
+// shows no box. An effective text transform cell whose value is not a
+// number (TxtWidth stored as TEXTWIDTH(TheText) with no value, which
+// Visio computes on open) leaves the box out with text_block.box in
+// omitted: its default formula would stand in for a value Visio
+// computes otherwise.
+func textBlockBox(o *Object, tb *TextBlockInfo, c *textBlockCells, r *inherit.Resolver, s *inherit.Shape, f place.Frame, pageH float64) {
+	stored, unparsed := false, false
+	bad := ""
 	for _, name := range textBoxCells {
-		if _, origin, ok := r.Cell(s, sheet.ShapeCell(name)); ok && (origin == inherit.Local || origin == inherit.Inherited || origin == inherit.Master) {
+		cell, origin, ok := r.Cell(s, sheet.ShapeCell(name))
+		if !ok {
+			continue
+		}
+		if origin == inherit.Local || origin == inherit.Inherited || origin == inherit.Master {
 			stored = true
+		}
+		if _, isNum := vsd.Number(cell.V); !isNum && !unparsed {
+			unparsed, bad = true, cell.V
 		}
 	}
 	if !stored {
+		return
+	}
+	if unparsed {
+		textBlockOmit(o, "box", bad)
+		c.local = true
 		return
 	}
 	t, _, ok := transformOf(r, s)
@@ -140,7 +157,7 @@ func textBlockInfoOf(o *Object, r *inherit.Resolver, s *inherit.Shape, f place.F
 			}
 		}
 	}
-	textBlockBox(&tb, &c, r, s, f, pageH)
+	textBlockBox(o, &tb, &c, r, s, f, pageH)
 	tb.Local = c.local
 	if !tb.Local && !(all && o.HasText) || (!tb.HasVAlign && !tb.HasMargins && !tb.HasBg && !tb.HasBox) {
 		return
