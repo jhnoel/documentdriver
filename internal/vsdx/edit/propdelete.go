@@ -13,7 +13,8 @@ import (
 // shape: a row the master does not define is removed, a row the master
 // defines is replaced locally by a Del row (the local cells go) so the
 // shape stops inheriting it. A row that is already gone is an
-// ErrNotFound error, as is a missing shape.
+// ErrNotFound error, as is a missing shape. A Property section this
+// plan created that the removal leaves empty goes too (madeEmpty).
 func (w *Workspace) DeleteProp(shape, row string) error {
 	if row == "" {
 		return fmt.Errorf("vsdx edit: a prop has no name")
@@ -45,6 +46,11 @@ func (w *Workspace) DeleteProp(shape, row string) error {
 		}
 		if err := h.RemoveNode(local); err != nil {
 			return fmt.Errorf("vsdx edit: %w", err)
+		}
+		if w.madeEmpty(section) {
+			if err := h.RemoveNode(section); err != nil {
+				return fmt.Errorf("vsdx edit: %w", err)
+			}
 		}
 		return nil
 	}
