@@ -2,7 +2,6 @@ package ops
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,12 +38,13 @@ func (o *TextSet) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	at := edit.SlideName(h.Ref().Part()) + "/" + h.Ref().Short()
-	if !o.Cell.IsZero() {
-		at += "/row:" + strconv.Itoa(o.Cell.Row) + "/cell:" + strconv.Itoa(o.Cell.Col)
-	}
+	at := textAddr(h, o.Cell)
 	if err := text.SetAt(h, o.HTML, h.Rels(), at, o.Delete); err != nil {
-		return fmt.Errorf("%s: %w", h.Ref(), placeholderError(err))
+		field := "html"
+		if errors.Is(err, text.ErrUnsupported) && len(o.Delete) > 0 {
+			field = "delete" // the deletion is what the picture fallback cannot follow
+		}
+		return refuseAt(field, at, placeholderError(err))
 	}
 	t.deletedEquations = append(t.deletedEquations, o.Delete...)
 	return nil
@@ -75,7 +75,7 @@ func placeholderError(err error) error {
 		e.Cause = err
 		return e
 	case errors.As(err, &me):
-		e := cli.Errorf(cli.CodeOperationFailed, "html", "%s", strings.TrimPrefix(me.Error(), "text: "))
+		e := cli.Errorf(cli.CodeOperationFailed, "html", "%s", me.Error())
 		e.Detail = strings.Join(me.Refs, ", ")
 		e.Cause = err
 		return e
@@ -106,7 +106,40 @@ func (o *TextReplace) apply(t *Tx) error {
 		return err
 	}
 	if _, err := text.ReplaceText(h, o.Find, o.With, o.All, o.Occurrence); err != nil {
-		return fmt.Errorf("%s: %w", h.Ref(), err)
+		return replaceErr(textAddr(h, o.Cell), err)
 	}
 	return nil
+}
+
+// replaceErr places a text.replace failure on the text at (the
+// object's or cell's address as a plan writes it) at its field: an
+// occurrence past the last match at occurrence and no match at select
+// (not_found), a match that crosses what cannot be replaced in place at
+// select, and a target without text at at.
+func replaceErr(at string, err error) error {
+	var occ *text.OccurrenceError
+	switch {
+	case errors.As(err, &occ):
+		e := cli.Errorf(cli.CodeNotFound, "occurrence", "%s: %s", at, err.Error())
+		e.Cause = err
+		return e
+	case errors.Is(err, text.ErrNoMatch):
+		e := cli.Errorf(cli.CodeNotFound, "select", "%s: %s", at, err.Error())
+		e.Cause = err
+		return e
+	case errors.Is(err, text.ErrCrossing):
+		return refuseAt("select", at, err)
+	}
+	return refuseAt("at", at, err)
+}
+
+// textAddr returns the address of a text operation's target as a plan
+// writes it: the object (slide3/s17), or its table cell
+// (slide3/s17/row:2/cell:1).
+func textAddr(h *edit.Handle, cell CellAt) string {
+	at := h.Ref().String()
+	if !cell.IsZero() {
+		at += "/row:" + strconv.Itoa(cell.Row) + "/cell:" + strconv.Itoa(cell.Col)
+	}
+	return at
 }

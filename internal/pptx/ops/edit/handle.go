@@ -120,7 +120,7 @@ func (w *Workspace) Container(ref Ref) error {
 		return err
 	}
 	if !isGroup(e) {
-		return fmt.Errorf("edit: %s is not a group", ref)
+		return fmt.Errorf("%s is not a group", ref)
 	}
 	br, err := counterparts(e)
 	if err != nil {
@@ -290,4 +290,21 @@ func (w *Workspace) related(src, want string) (string, *tree.Document, error) {
 		}
 	}
 	return "", nil, nil
+}
+
+// kindNames are the object kinds by element name, as an agent knows
+// them from read (a graphic frame and a content part read as other).
+var kindNames = map[string]string{
+	"sp": "shape", "cxnSp": "connector", "grpSp": "group", "pic": "picture",
+	"graphicFrame": "graphic frame", "contentPart": "content part",
+}
+
+// KindName returns the kind of an object element (local name sp,
+// cxnSp, ...) in a message's plan terms: shape, connector, group,
+// picture, graphic frame or content part; another name as it is.
+func KindName(local string) string {
+	if n, ok := kindNames[local]; ok {
+		return n
+	}
+	return local
 }

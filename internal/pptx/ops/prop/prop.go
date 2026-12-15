@@ -26,7 +26,7 @@ var ErrInexpressible = derive.ErrInexpressible
 
 // ErrNotDerived is returned when a property's current value cannot be
 // read, so a write relative to it cannot be made.
-var ErrNotDerived = errors.New("prop: current value not derived")
+var ErrNotDerived = errors.New("current value not derived")
 
 // Codec reads, writes and shows one property of type T of a slide
 // object: the edit core's codec (core.Codec, with Name, Read, Write and

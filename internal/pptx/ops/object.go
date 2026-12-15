@@ -19,11 +19,11 @@ import (
 
 // ErrNotImplemented is returned for plan operations and fields that
 // arrive in a later milestone.
-var ErrNotImplemented = errors.New("ops: not implemented yet")
+var ErrNotImplemented = errors.New("not implemented yet")
 
 // ErrMissing is returned when an operation lacks a field it needs: a
 // choice the tool does not make for the agent.
-var ErrMissing = errors.New("ops: missing field")
+var ErrMissing = errors.New("missing field")
 
 // Compile checks every operation's values as far as it can without the
 // deck and turns the plan into operations. Every fault is reported, each
@@ -307,10 +307,16 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 			c.check(fmt.Errorf("%w: at (the objects to group)", ErrMissing))
 		}
 		ids := make([]string, len(s.Targets))
+		named := map[string]int{}
 		for k, at := range s.Targets {
 			sl, id, ok := c.addr(cli.Index("at", k), at, true)
 			if ok && slide != "" && sl != slide {
 				c.fail(cli.Index("at", k), "%s is on another slide than %s", at, slide)
+			}
+			if j, dup := named[sl+"/"+id]; ok && dup {
+				c.fail(cli.Index("at", k), "%s is named twice (also at[%d]); name each object once", at, j)
+			} else if ok {
+				named[sl+"/"+id] = k
 			}
 			if ok && slide == "" {
 				slide = sl
@@ -537,13 +543,14 @@ func (t *Tx) target(slide, id string) (*edit.Handle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return t.ws.Target(ref)
+	h, err := t.ws.Target(ref)
+	return h, refuseAt("at", ref.String(), err)
 }
 
 // ErrReadOnlyObject is returned when an operation would write an object
 // the design shows read-only: graphic frames (charts, tables, SmartArt,
 // OLE objects) and content parts (ink).
-var ErrReadOnlyObject = errors.New("ops: the object is read-only")
+var ErrReadOnlyObject = errors.New("the object is read-only")
 
 // readOnlyKinds are the "other" object kinds of the design's Objects
 // table, read-only: id, kind, bounds and raw XML.
@@ -567,10 +574,10 @@ func (t *Tx) writable(slide, id string) (edit.Ref, error) {
 	}
 	kind, err := t.ws.Kind(ref)
 	if err != nil {
-		return ref, err
+		return ref, refuseAt("at", ref.String(), err)
 	}
 	if what, ok := readOnlyKinds[kind]; ok {
-		return ref, fmt.Errorf("%w: %s is %s, which is read-only (id, kind, bounds and raw XML are shown; nothing is written)", ErrReadOnlyObject, ref.Short(), what)
+		return ref, refuseAt("at", "", fmt.Errorf("%w: %s is %s, which is read-only (id, kind, bounds and raw XML are shown; nothing is written)", ErrReadOnlyObject, ref, what))
 	}
 	return ref, nil
 }
@@ -606,7 +613,21 @@ func (o *SetTransform) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	return setTransform(h, o.Units, o.Transform)
+	return refuseAt(o.Transform.field(), "", setTransform(h, o.Units, o.Transform))
+}
+
+// field returns the first transform field set (box, rot, flip_h,
+// flip_v), the field a failure to write the transform is reported at.
+func (tf Transform) field() string {
+	switch {
+	case tf.Box.Set:
+		return "box"
+	case tf.Rot.Set:
+		return "rot"
+	case tf.FlipH.Set:
+		return "flip_h"
+	}
+	return "flip_v"
 }
 
 // transformHeld reports whether the object already shows the transform
@@ -697,10 +718,7 @@ func (o *Move) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := prop.Move(h, prop.Transform(o.Units), o.Units.ToEMU(o.DX), o.Units.ToEMU(o.DY)); err != nil {
-		return fmt.Errorf("%s: %w", h.Ref(), err)
-	}
-	return nil
+	return refuseAt("at", h.Ref().String(), prop.Move(h, prop.Transform(o.Units), o.Units.ToEMU(o.DX), o.Units.ToEMU(o.DY)))
 }
 
 // Delete is object.delete: remove an object (a group with its children).
@@ -729,7 +747,7 @@ func (o *Delete) apply(t *Tx) error {
 		rids = t.embedded(h)
 	}
 	if err := t.ws.RemoveObject(ref); err != nil {
-		return err
+		return refuseAt("at", ref.String(), err)
 	}
 	return t.release(ref.Part(), rids)
 }
@@ -767,8 +785,12 @@ func (o *Reorder) apply(t *Tx) error {
 		} else {
 			at = edit.After(other)
 		}
+		if err := t.ws.MoveObject(ref, at); err != nil {
+			return refuseAt("to", "", err)
+		}
+		return nil
 	}
-	return t.ws.MoveObject(ref, at)
+	return refuseAt("at", "", t.ws.MoveObject(ref, at))
 }
 
 // Duplicate is object.duplicate: copy an object on the same slide,
@@ -792,7 +814,7 @@ func (o *Duplicate) apply(t *Tx) error {
 	}
 	cp, err := t.ws.DuplicateObject(ref, t.ids().GUID)
 	if err != nil {
-		return err
+		return refuseAt("at", ref.String(), err)
 	}
 	if err := t.bind(o.Spec.Alias, cp); err != nil {
 		return err
@@ -803,7 +825,11 @@ func (o *Duplicate) apply(t *Tx) error {
 			return err
 		}
 		if err := prop.Move(h, prop.Transform(o.Units), o.Units.ToEMU(o.Spec.DX.V), o.Units.ToEMU(o.Spec.DY.V)); err != nil {
-			return fmt.Errorf("%s: %w", cp, err)
+			field := "dx"
+			if !o.Spec.DX.Set {
+				field = "dy"
+			}
+			return refuseAt(field, "the copy "+cp.String(), err)
 		}
 	}
 	return nil

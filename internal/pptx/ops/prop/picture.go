@@ -30,11 +30,11 @@ var (
 // frame (a 3D model, say) cannot take the same change there.
 func pictures(h *edit.Handle, what string) error {
 	if k := h.Kind(); k != "pic" {
-		return fmt.Errorf("%w: a %s has no %s", ErrNoProperty, k, what)
+		return fmt.Errorf("%w: a %s has no %s", ErrNoProperty, edit.KindName(k), what)
 	}
 	for i := 1; i < h.Branches(); i++ {
 		if k := h.Elem(i).Local(); k != "pic" {
-			return fmt.Errorf("%w: branch %d is a %s, not a picture", edit.ErrBranch, i, k)
+			return fmt.Errorf("%w: one of the object's mc:AlternateContent versions is a %s, not a picture", edit.ErrBranch, edit.KindName(k))
 		}
 	}
 	return nil
@@ -43,7 +43,7 @@ func pictures(h *edit.Handle, what string) error {
 // notPicture reports a missing value when branch i is not a picture.
 func notPicture(h *edit.Handle, i int) (derive.Val[struct{}], bool) {
 	if k := h.Elem(i).Local(); k != "pic" {
-		return derive.Missing[struct{}]("a " + k + " is not a picture"), true
+		return derive.Missing[struct{}]("a " + edit.KindName(k) + " is not a picture"), true
 	}
 	return derive.Val[struct{}]{}, false
 }

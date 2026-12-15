@@ -47,8 +47,16 @@ func (r Ref) Short() string {
 	return s
 }
 
-// String returns the full address: slide3#17, or slide3#17~2.
+// String returns the address as a plan writes it and read shows it:
+// slide3/s17, or slide3/s17~2. Messages an agent sees name an object
+// this way.
 func (r Ref) String() string {
+	return strings.TrimSuffix(path.Base(r.part), ".xml") + "/" + r.Short()
+}
+
+// Key returns the workspace's internal key of the object: slide3#17, or
+// slide3#17~2, the form Resolve takes. It never reaches a message.
+func (r Ref) Key() string {
 	return strings.TrimSuffix(path.Base(r.part), ".xml") + "#" + strings.TrimPrefix(r.Short(), "s")
 }
 
@@ -72,10 +80,10 @@ func ParseAlias(s string) (Alias, bool) {
 }
 
 // ErrBadAddress is returned for an address that does not parse.
-var ErrBadAddress = errors.New("edit: bad address")
+var ErrBadAddress = errors.New("bad address")
 
 // ErrNoObject is returned when an address names no object.
-var ErrNoObject = errors.New("edit: no such object")
+var ErrNoObject = errors.New("no such object")
 
 // parseID splits an object id as written in a plan or view (s17, 17,
 // s17~2, 17~2) into the cNvPr id and the ordinal. An id never holds an

@@ -141,7 +141,7 @@ func (w *Workspace) place(part string, def *tree.Node, at Anchor, except *tree.N
 		return w.containerEnd(def, at.kind == anchorFront, except)
 	}
 	if at.ref.part != part {
-		return core.Position{}, fmt.Errorf("edit: anchor %s is on another slide", at.ref)
+		return core.Position{}, fmt.Errorf("anchor %s is on another slide", at.ref)
 	}
 	if at.kind == anchorInFront || at.kind == anchorInBack {
 		g, err := w.find(at.ref.part, at.ref.id, at.ref.ord)
@@ -149,7 +149,7 @@ func (w *Workspace) place(part string, def *tree.Node, at Anchor, except *tree.N
 			return core.Position{}, err
 		}
 		if !isGroup(g) {
-			return core.Position{}, fmt.Errorf("edit: %s is not a group", at.ref)
+			return core.Position{}, fmt.Errorf("%s is not a group", at.ref)
 		}
 		return w.containerEnd(g, at.kind == anchorInFront, except)
 	}
@@ -162,7 +162,7 @@ func (w *Workspace) place(part string, def *tree.Node, at Anchor, except *tree.N
 		return core.Position{}, fmt.Errorf("anchor %s: %w", at.ref, err)
 	}
 	if u == except {
-		return core.Position{}, fmt.Errorf("edit: %s cannot be placed relative to itself", at.ref)
+		return core.Position{}, fmt.Errorf("%s cannot be placed relative to itself", at.ref)
 	}
 	if at.kind == anchorBefore {
 		return core.Before(u), nil
@@ -183,7 +183,7 @@ func (w *Workspace) containerEnd(c *tree.Node, front bool, except *tree.Node) (c
 // change would be needed in every branch.
 func checkContainer(c *tree.Node) error {
 	if !derive.Is(c, derive.PML, "spTree") && !isGroup(c) {
-		return fmt.Errorf("edit: objects can be placed only in a shape tree or group, not in %s", c.Name())
+		return fmt.Errorf("objects can be placed only in a shape tree or group, not in %s", c.Name())
 	}
 	if b, _ := enclosingBranch(c); b != nil {
 		return fmt.Errorf("%w: placing objects in a group inside mc:AlternateContent", ErrBranch)
@@ -214,12 +214,12 @@ func (w *Workspace) InsertObject(part string, frag []byte, ns map[string]string,
 	// the name through the namespace map it was parsed with.
 	if len(nodes) != 1 || nodes[0].Kind() != tree.ElementNode || !objectKinds[nodes[0].Local()] ||
 		nodes[0].Local() == "contentPart" || !slices.Contains(derive.PML, ns[nodes[0].Prefix()]) {
-		return Ref{}, errors.New("edit: fragment is not a single p:sp, p:cxnSp, p:pic or p:grpSp element")
+		return Ref{}, errors.New("fragment is not a single p:sp, p:cxnSp, p:pic or p:grpSp element")
 	}
 	u := nodes[0]
 	cnv := cNvPr(u)
 	if cnv == nil {
-		return Ref{}, errors.New("edit: fragment has no cNvPr")
+		return Ref{}, errors.New("fragment has no cNvPr")
 	}
 	id, err := w.NextID(part)
 	if err != nil {
@@ -232,7 +232,7 @@ func (w *Workspace) InsertObject(part string, frag []byte, ns map[string]string,
 		return Ref{}, err
 	}
 	if !isObject(u) {
-		return Ref{}, errors.New("edit: inserted fragment is not a PresentationML object")
+		return Ref{}, errors.New("inserted fragment is not a PresentationML object")
 	}
 	return Ref{part: part, id: id, ord: 1}, nil
 }
@@ -271,7 +271,7 @@ func (w *Workspace) MoveObject(ref Ref, at Anchor) error {
 		return err
 	}
 	if pos.Container() != cur {
-		return fmt.Errorf("edit: %s and its anchor are in different containers; reorder moves only within one", ref)
+		return fmt.Errorf("%s and its anchor %s are in different containers; reorder moves only within one (the slide or one group)", ref, at.ref)
 	}
 	if pos.Holds(u) {
 		return nil
@@ -339,7 +339,7 @@ func (w *Workspace) DuplicateObject(ref Ref, newGUID func() string) (Ref, error)
 	}
 	orig, copies := elems(u), elems(cp)
 	if len(orig) != len(copies) {
-		return Ref{}, errors.New("edit: copy does not match the original")
+		return Ref{}, errors.New("copy does not match the original")
 	}
 	var cnvs, glue, cids []*tree.Node
 	for k, n := range orig {
@@ -383,7 +383,7 @@ func (w *Workspace) DuplicateObject(ref Ref, newGUID func() string) (Ref, error)
 		set = append(set, core.NodeAttr{Node: n, Name: "id", Value: g})
 	}
 	if newID == "" {
-		return Ref{}, errors.New("edit: object has no cNvPr")
+		return Ref{}, errors.New("object has no cNvPr")
 	}
 	// Immediately after the original, before any whitespace that follows
 	// it, so that deleting the original leaves the copy exactly where the
@@ -432,7 +432,7 @@ func ChildOrder(typ string) ([][]string, bool) { return schema.ChildOrder(typ) }
 // a:p elements (the schema requires at least one).
 func (h *Handle) ReplaceParagraphs(frags [][]byte) error {
 	if len(frags) != h.Branches() {
-		return fmt.Errorf("%w: %d fragments for %d branches", ErrBranch, len(frags), h.Branches())
+		return fmt.Errorf("%w: %d fragments for %d mc:AlternateContent versions", ErrBranch, len(frags), h.Branches())
 	}
 	body := h.bodyPath()
 	for i, frag := range frags {
@@ -440,10 +440,10 @@ func (h *Handle) ReplaceParagraphs(frags [][]byte) error {
 			continue
 		}
 		if h.FindIn(i, body) == nil {
-			return fmt.Errorf("%w: %s has no p:txBody in branch %d", ErrBranch, h.ref, i)
+			return fmt.Errorf("%w: %s has no text body (p:txBody) in one of its mc:AlternateContent versions", ErrBranch, h.ref)
 		}
 		if h.FindIn(i, append(slices.Clone(body), A("bodyPr"))) == nil {
-			return fmt.Errorf("%w: %s has no a:bodyPr in its text body in branch %d", ErrBranch, h.ref, i)
+			return fmt.Errorf("%w: %s has no a:bodyPr in its text body in one of its mc:AlternateContent versions", ErrBranch, h.ref)
 		}
 	}
 	return h.ReplaceRun(body, A("p"), frags)
@@ -461,32 +461,32 @@ func (h *Handle) ReplaceParagraphs(frags [][]byte) error {
 // mc:AlternateContent, are refused (ErrBranch).
 func (w *Workspace) GroupObjects(part string, refs []Ref, frag []byte, ns map[string]string) (Ref, error) {
 	if len(refs) == 0 {
-		return Ref{}, errors.New("edit: no objects to group")
+		return Ref{}, errors.New("no objects to group")
 	}
 	var units []*tree.Node
 	var container *tree.Node
-	seen := map[*tree.Node]bool{}
-	for _, r := range refs {
+	seen := map[*tree.Node]int{}
+	for k, r := range refs {
 		if r.part != part {
-			return Ref{}, fmt.Errorf("edit: %s is on another slide", r)
+			return Ref{}, &MemberError{Index: k, Err: fmt.Errorf("%s is on another slide", r)}
 		}
 		e, err := w.find(r.part, r.id, r.ord)
 		if err != nil {
-			return Ref{}, err
+			return Ref{}, &MemberError{Index: k, Err: err}
 		}
 		u, err := unitOf(e)
 		if err != nil {
-			return Ref{}, fmt.Errorf("%s: %w", r, err)
+			return Ref{}, &MemberError{Index: k, Err: fmt.Errorf("%s: %w", r, err)}
 		}
-		if seen[u] {
-			return Ref{}, fmt.Errorf("edit: %s is named twice", r)
+		if j, dup := seen[u]; dup {
+			return Ref{}, &MemberError{Index: k, Err: fmt.Errorf("%s is named twice (also as object %d of the list); name each object once", r, j+1)}
 		}
-		seen[u] = true
+		seen[u] = k
 		switch {
 		case container == nil:
 			container = u.Parent()
 		case u.Parent() != container:
-			return Ref{}, fmt.Errorf("edit: %s is not in the same container as %s; group objects of one container (the slide or one group)", r, refs[0])
+			return Ref{}, &MemberError{Index: k, Err: fmt.Errorf("%s is not in the same container as %s; group objects of one container (the slide or one group)", r, refs[0])}
 		}
 		units = append(units, u)
 	}
@@ -501,12 +501,12 @@ func (w *Workspace) GroupObjects(part string, refs []Ref, frag []byte, ns map[st
 		return Ref{}, err
 	}
 	if len(nodes) != 1 || nodes[0].Kind() != tree.ElementNode || nodes[0].Local() != "grpSp" || !slices.Contains(derive.PML, ns[nodes[0].Prefix()]) {
-		return Ref{}, errors.New("edit: fragment is not a single p:grpSp element")
+		return Ref{}, errors.New("fragment is not a single p:grpSp element")
 	}
 	g := nodes[0]
 	cnv := cNvPr(g)
 	if cnv == nil {
-		return Ref{}, errors.New("edit: fragment has no cNvPr")
+		return Ref{}, errors.New("fragment has no cNvPr")
 	}
 	if err := checkContainer(container); err != nil {
 		return Ref{}, err
@@ -543,7 +543,7 @@ func (w *Workspace) Ungroup(ref Ref) error {
 		return err
 	}
 	if !isGroup(e) {
-		return fmt.Errorf("edit: %s is not a group", ref)
+		return fmt.Errorf("%s is not a group", ref)
 	}
 	if b, _ := enclosingBranch(e); b != nil {
 		return fmt.Errorf("%w: ungrouping a group inside mc:AlternateContent", ErrBranch)
@@ -564,3 +564,16 @@ func (w *Workspace) Ungroup(ref Ref) error {
 	}
 	return w.core.Delete(ref.part, e)
 }
+
+// MemberError is a fault of one object of a list an operation takes
+// (GroupObjects' refs): Index is its 0-based position in the list.
+type MemberError struct {
+	Index int
+	Err   error
+}
+
+// Error returns the fault of the object.
+func (e *MemberError) Error() string { return e.Err.Error() }
+
+// Unwrap returns the fault.
+func (e *MemberError) Unwrap() error { return e.Err }

@@ -16,13 +16,13 @@ import (
 // ErrInexpressible is returned when HTML asks for something the builder
 // cannot write from HTML alone (a picture bullet or a gradient text fill
 // that the replaced paragraph or run does not already have).
-var ErrInexpressible = errors.New("text: not expressible from HTML")
+var ErrInexpressible = errors.New("not expressible from HTML")
 
 // ErrUnsupported is returned when a paragraph that must be rewritten
 // holds content HTML does not show (an equation in mc:AlternateContent,
 // or an element the paragraph schema does not list), which a rewrite
 // would lose.
-var ErrUnsupported = errors.New("text: paragraph holds content text.set cannot rewrite")
+var ErrUnsupported = errors.New("paragraph holds content text.set cannot rewrite")
 
 // Build returns the a:p elements that make body show want, as XML bytes
 // for the range from body's first a:p to its last, and whether they differ
@@ -1270,7 +1270,7 @@ func (e *elemEdit) setAttr(name, v string) {
 // "", inserts el there.
 func (e *elemEdit) replaceSlot(k int, el string) error {
 	if k < 0 {
-		return fmt.Errorf("text: slot not in the schema table")
+		return fmt.Errorf("slot not in the schema table")
 	}
 	e.removeSlot(k)
 	if el == "" {

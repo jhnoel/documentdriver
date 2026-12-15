@@ -67,7 +67,7 @@ func (r *PartRels) Hyperlink(target string) (string, error) {
 		}
 	}
 	if base == "" {
-		return "", fmt.Errorf("edit: %s has no relationship whose type gives the relationship namespace for a hyperlink", r.part)
+		return "", fmt.Errorf("%s has no relationship whose type gives the relationship namespace for a hyperlink", r.part)
 	}
 	r.w.DeclarePart(rels.Name())
 	return rels.Add(base+ctypes.Last(ctypes.RelHyperlink), target, true)
@@ -111,7 +111,7 @@ func (r *PartRels) Prune(rids []string) error {
 		}
 		r.w.DeclarePart(rels.Name())
 		if !rels.Remove(id) {
-			return fmt.Errorf("edit: could not remove relationship %s of %s", id, r.part)
+			return fmt.Errorf("could not remove relationship %s of %s", id, r.part)
 		}
 	}
 	return nil

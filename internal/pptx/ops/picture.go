@@ -25,7 +25,7 @@ import (
 // so a value written as shown is a no-op that touches no XML.
 func (t *Tx) writePicture(h *edit.Handle, p PictureFields) error {
 	if h.Kind() != "pic" {
-		return fmt.Errorf("image, svg, crop, fit, fillRect and locks are for pictures, not a %s", h.Kind())
+		return fmt.Errorf("image, svg, crop, fit, fill_rect and locks are for pictures, not a %s", edit.KindName(h.Kind()))
 	}
 	if p.Image.Set || p.SVG.Set {
 		if err := t.writeMedia(h, p); err != nil {

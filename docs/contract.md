@@ -197,7 +197,17 @@ error.
 | `internal` | a bug in the tool | – | 1 |
 
 For document errors `path` is `ops[n]`, or the field when one field is
-at fault (`ops[n].at`, `ops[n].select`).
+at fault (`ops[n].at`, `ops[n].select`). pptx places every operation
+refusal at the field it is about (`ops[n].at`, `ops[n].at[1]` of
+`group.create`, `ops[n].to` of `object.reorder`, `ops[n].from_glue` of
+`object.set`; a `text.replace` miss at `select`, an occurrence past the
+last match at `occurrence`) and words it in the plan's terms: objects
+as a plan writes them (`slide3/s17`), kinds as `read` shows them
+(shape, connector, picture, group), with no internal form of the tool.
+An object `group.create` names twice is `invalid_operation` at the
+second entry, checked with the plan; an alias and an address naming one
+object are `operation_failed` there (contract change, owner sign-off
+pending).
 
 ## 3. Plans
 
@@ -2570,7 +2580,8 @@ whose picture shows it, is written in both: the fallback takes the
 html's text without the equations, so an edit that keeps every
 equation, in its order, is written; deleting or reordering an
 equation, which the picture could not follow, is refused
-(`operation_failed`). An `a14:m` inside a paragraph's own
+(`operation_failed` at `ops[n].delete`, or `ops[n].html` for a
+reorder; contract change, owner sign-off pending). An `a14:m` inside a paragraph's own
 `mc:AlternateContent` is not shown; such a paragraph is rewritten
 only when the `html` leaves it unchanged. Writing a new equation is
 not supported.

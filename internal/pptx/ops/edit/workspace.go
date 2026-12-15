@@ -102,7 +102,7 @@ func (w *Workspace) Presentation() (string, error) {
 			return rels.TargetPart(r)
 		}
 	}
-	return "", fmt.Errorf("edit: no presentation part")
+	return "", fmt.Errorf("no presentation part")
 }
 
 // SlidePart maps a slide argument (slide3, slide3.xml, or the part name
@@ -132,7 +132,7 @@ func (w *Workspace) spTree(part string) (*tree.Document, *tree.Node, error) {
 	}
 	st := derive.Path(doc.Root(), derive.PML, "cSld", "spTree")
 	if st == nil {
-		return nil, nil, fmt.Errorf("edit: %s has no p:cSld/p:spTree", part)
+		return nil, nil, fmt.Errorf("%s has no p:cSld/p:spTree", part)
 	}
 	return doc, st, nil
 }
@@ -204,7 +204,7 @@ func (w *Workspace) find(part, raw string, ord int) (*tree.Node, error) {
 }
 
 // ErrAmbiguous is returned when a glue id names more than one object.
-var ErrAmbiguous = errors.New("edit: ambiguous glue id")
+var ErrAmbiguous = errors.New("ambiguous glue id")
 
 // ResolveGlue resolves a connector glue id as written (stCxn/endCxn id) on
 // the slide. Glue to an id shared by several objects is ambiguous and is
@@ -239,10 +239,10 @@ func (w *Workspace) ResolveGlue(part, raw string) (Ref, error) {
 // once.
 func (w *Workspace) Bind(a Alias, ref Ref) error {
 	if _, dup := w.aliases[a]; dup {
-		return fmt.Errorf("edit: alias $%s is already bound", a)
+		return fmt.Errorf("alias $%s is already bound", a)
 	}
 	if ref.IsZero() {
-		return fmt.Errorf("edit: alias $%s bound to nothing", a)
+		return fmt.Errorf("alias $%s bound to nothing", a)
 	}
 	w.aliases[a] = ref
 	return nil
@@ -292,7 +292,7 @@ func (w *Workspace) NextID(part string) (string, error) {
 		next = maxID + 1
 	}
 	if next > math.MaxUint32 { // ST_DrawingElementId is xsd:unsignedInt
-		return "", fmt.Errorf("edit: %s: no free object id", part)
+		return "", fmt.Errorf("%s: no free object id", part)
 	}
 	w.nextID[k] = next + 1
 	return strconv.FormatInt(next, 10), nil
@@ -379,7 +379,7 @@ func (w *Workspace) Children(ref Ref) ([]Ref, error) {
 		return nil, err
 	}
 	if !isGroup(g) {
-		return nil, fmt.Errorf("edit: %s is not a group", ref)
+		return nil, fmt.Errorf("%s is not a group", ref)
 	}
 	direct := map[*tree.Node]bool{}
 	for _, e := range g.Elements() {

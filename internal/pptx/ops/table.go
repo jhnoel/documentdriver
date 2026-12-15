@@ -60,9 +60,22 @@ func positive(s string) (int, error) {
 // on slide, or with a cell its table's cell (cellTarget).
 func (t *Tx) textTarget(slide, id string, cell CellAt) (*edit.Handle, error) {
 	if cell.IsZero() {
-		return t.target(slide, id)
+		h, err := t.target(slide, id)
+		if err != nil {
+			return nil, refuseAt("at", "", err)
+		}
+		return h, refuseAt("at", "", holdsText(h))
 	}
 	return t.cellTarget(slide, id, cell)
+}
+
+// holdsText fails unless the object may hold text: a shape (p:sp) does;
+// a connector, picture or group has no text body in the schema.
+func holdsText(h *edit.Handle) error {
+	if k := h.Kind(); k != "sp" {
+		return fmt.Errorf("%s is a %s, which holds no text; only shapes do", h.Ref(), edit.KindName(k))
+	}
+	return nil
 }
 
 // cellTarget resolves the cell of the table frame at id on slide and
@@ -81,7 +94,11 @@ func (t *Tx) cellTarget(slide, id string, cell CellAt) (*edit.Handle, error) {
 		return nil, fmt.Errorf("%w: %w", prop.ErrNotDerived, err)
 	}
 	if err != nil {
-		return nil, addrNotFound("at", fmt.Sprintf("%s/row:%d/cell:%d", written(slide, id), cell.Row, cell.Col), err)
+		addr := fmt.Sprintf("%s/row:%d/cell:%d", written(slide, id), cell.Row, cell.Col)
+		if errors.Is(err, edit.ErrNoObject) || errors.Is(err, edit.ErrBadAddress) {
+			return nil, addrNotFound("at", addr, err)
+		}
+		return nil, refuseAt("at", addr, err)
 	}
 	return h, nil
 }

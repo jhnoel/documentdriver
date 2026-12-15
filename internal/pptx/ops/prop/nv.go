@@ -70,7 +70,7 @@ func TxBox() Codec[bool] {
 		Name: "tx_box",
 		Read: func(h *edit.Handle, i int) derive.Val[bool] {
 			if k := h.Elem(i).Local(); k != "sp" {
-				return derive.Missing[bool]("a " + k + " is not a shape")
+				return derive.Missing[bool]("a " + edit.KindName(k) + " is not a shape")
 			}
 			n := h.FindIn(i, pathCNvSpPr)
 			if n == nil {
@@ -80,7 +80,7 @@ func TxBox() Codec[bool] {
 		},
 		Write: func(h *edit.Handle, v bool) error {
 			if h.Kind() != "sp" {
-				return fmt.Errorf("%w: only shapes are text boxes, not a %s", ErrNoProperty, h.Kind())
+				return fmt.Errorf("%w: only shapes are text boxes, not a %s", ErrNoProperty, edit.KindName(h.Kind()))
 			}
 			if !v {
 				return h.RemoveAttr(pathCNvSpPr, "txBox")

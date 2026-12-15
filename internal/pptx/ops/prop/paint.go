@@ -13,7 +13,7 @@ import (
 )
 
 // ErrNoProperty is returned when an object kind has no such property.
-var ErrNoProperty = errors.New("prop: the object has no such property")
+var ErrNoProperty = errors.New("the object has no such property")
 
 // lastOmission returns the reason of the last omission of prop in n.
 func lastOmission(n *derive.Notes, prop, def string) string {
@@ -107,12 +107,12 @@ func writeFill(h *edit.Handle, f derive.Fill) error {
 		// a:noFill PowerPoint and pdraw write on them is settable.
 		return fmt.Errorf("%w: a connector's fill is never drawn; only \"none\" can be set", ErrNoProperty)
 	case kind != "sp" && kind != "grpSp" && kind != "cxnSp":
-		return fmt.Errorf("%w: a %s has no fill", ErrNoProperty, kind)
+		return fmt.Errorf("%w: a %s has no fill", ErrNoProperty, edit.KindName(kind))
 	}
 	paths := make([]edit.Path, h.Branches())
 	for i := range paths {
 		if h.Elem(i).Local() != kind {
-			return fmt.Errorf("%w: branches of different kinds", edit.ErrBranch)
+			return fmt.Errorf("%w: its mc:AlternateContent versions are objects of different kinds", edit.ErrBranch)
 		}
 		paths[i] = propsPath(h, i)
 	}
@@ -295,7 +295,7 @@ func writeLine(h *edit.Handle, want derive.Line, num func(float64) string) error
 	switch h.Kind() {
 	case "sp", "cxnSp", "pic":
 	default:
-		return fmt.Errorf("%w: a %s has no outline", ErrNoProperty, h.Kind())
+		return fmt.Errorf("%w: a %s has no outline", ErrNoProperty, edit.KindName(h.Kind()))
 	}
 	var cur derive.Line
 	if v, ok := readLine(h, 0).Get(); ok {

@@ -15,14 +15,14 @@ import (
 // Errors from text.replace.
 var (
 	// ErrNoMatch: the text was not found.
-	ErrNoMatch = errors.New("text: text not found")
+	ErrNoMatch = errors.New("text not found")
 	// ErrManyMatches: the text was found more than once and all was not
 	// set.
-	ErrManyMatches = errors.New("text: text found more than once; give occurrence, or all to replace every one")
+	ErrManyMatches = errors.New("text found more than once; give occurrence, or all to replace every one")
 	// ErrCrossing: a match crosses a paragraph or line break, an
 	// equation, a field, or content in mc:AlternateContent, which a
 	// replacement in one run cannot keep.
-	ErrCrossing = errors.New("text: match cannot be replaced in place")
+	ErrCrossing = errors.New("match cannot be replaced in place")
 )
 
 // segment kinds in the searched text.
@@ -62,10 +62,10 @@ type match struct {
 // PowerPoint regenerates) or content in mc:AlternateContent.
 func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]byte, int, error) {
 	if find == "" {
-		return nil, 0, errors.New("text: empty find")
+		return nil, 0, errors.New("empty find")
 	}
 	if i := xmlscan.InvalidCharAt(with); i >= 0 {
-		return nil, 0, fmt.Errorf("text: character %U cannot be stored in XML", runeAt(with, i))
+		return nil, 0, fmt.Errorf("character %U cannot be stored in XML", runeAt(with, i))
 	}
 	var paras []*tree.Node
 	for _, c := range body.Elements() {
@@ -123,7 +123,7 @@ func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]by
 	case len(ms) == 0:
 		return nil, 0, fmt.Errorf("%w: %q", ErrNoMatch, find)
 	case occurrence > len(ms):
-		return nil, len(ms), fmt.Errorf("%w: %q occurs %d times, not %d", ErrNoMatch, find, len(ms), occurrence)
+		return nil, len(ms), &OccurrenceError{Find: find, Matches: len(ms), Want: occurrence}
 	case occurrence > 0:
 		ms = ms[occurrence-1 : occurrence]
 	case len(ms) > 1 && !all:
@@ -174,6 +174,24 @@ func (e *ManyError) Error() string {
 
 // Unwrap returns ErrManyMatches.
 func (e *ManyError) Unwrap() error { return ErrManyMatches }
+
+// OccurrenceError is ErrNoMatch for an occurrence past the last match.
+type OccurrenceError struct {
+	Find          string
+	Matches, Want int
+}
+
+// Error says how often the text occurs and which occurrence was asked for.
+func (e *OccurrenceError) Error() string {
+	times := "times"
+	if e.Matches == 1 {
+		times = "time"
+	}
+	return fmt.Sprintf("%q occurs %d %s, so there is no occurrence %d", e.Find, e.Matches, times, e.Want)
+}
+
+// Unwrap returns ErrNoMatch.
+func (e *OccurrenceError) Unwrap() error { return ErrNoMatch }
 
 // locate maps the byte range [a, z) of the searched text to one
 // paragraph's items, failing when it crosses what a replacement cannot.

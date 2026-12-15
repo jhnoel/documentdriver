@@ -191,7 +191,7 @@ func EnsureCustom(h *edit.Handle) error {
 }
 
 // ErrNoPath is returned when a custom geometry is written without paths.
-var ErrNoPath = errors.New("prop: a custom geometry needs at least one path")
+var ErrNoPath = errors.New("a custom geometry needs at least one path")
 
 // writePath writes the wanted paths as the object's custom geometry.
 func writePath(h *edit.Handle, want PathVal, u Units) error {

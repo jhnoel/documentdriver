@@ -1,6 +1,7 @@
 package text
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -137,7 +138,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string) error {
 			continue
 		}
 		if len(gone) > 0 || !inOrder(want, len(eqs0)) {
-			return fmt.Errorf("text.set: %w: branch %d does not hold the text's equations (PowerPoint keeps a picture of them there), so it cannot follow an equation's deletion or reordering", ErrUnsupported, i)
+			return fmt.Errorf("%w: the object's other mc:AlternateContent version does not hold the text's equations (PowerPoint keeps a picture of them there), so it cannot follow an equation's deletion or reordering", ErrUnsupported)
 		}
 		wants[i] = withoutEquations(want)
 	}
@@ -149,10 +150,10 @@ func SetAt(o Object, html string, rels Rels, at string, del []string) error {
 	}
 	if need {
 		if err := o.Ensure(nil, edit.P("txBody")); err != nil {
-			return fmt.Errorf("text.set: %w", err)
+			return err
 		}
 		if err := o.Ensure(edit.Path{edit.P("txBody")}, edit.A("bodyPr")); err != nil {
-			return fmt.Errorf("text.set: %w", err)
+			return err
 		}
 	}
 	var ctx Ctx
@@ -171,7 +172,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string) error {
 		}
 		frag, changed, err := build(body, wants[i], carryAll, rels, g)
 		if err != nil {
-			return fmt.Errorf("text.set: branch %d: %w", i, err)
+			return inVersion(i, err)
 		}
 		if changed {
 			frags[i], dirty = frag, true
@@ -181,21 +182,21 @@ func SetAt(o Object, html string, rels Rels, at string, del []string) error {
 		return nil
 	}
 	if err := o.ReplaceParagraphs(frags); err != nil {
-		return fmt.Errorf("text.set: %w", err)
+		return err
 	}
 	for i := range o.Branches() {
 		body := o.TextBody(i)
 		if body == nil {
-			return fmt.Errorf("text.set: %w: branch %d has no text body after writing", ErrInexpressible, i)
+			return inVersion(i, fmt.Errorf("%w: the text body is missing after writing", ErrInexpressible))
 		}
 		// Equations are numbered where they now stand.
 		if got, k := key(ReadBodyWith(body, ctx)), key(renumbered(wants[i])); got != k {
-			return fmt.Errorf("text.set: %w: branch %d reads back as %s, want %s", ErrInexpressible, i, got, k)
+			return inVersion(i, fmt.Errorf("%w: the text reads back as %s, want %s", ErrInexpressible, got, k))
 		}
 	}
 	if rels != nil && len(before) > 0 {
 		if err := rels.Prune(before); err != nil {
-			return fmt.Errorf("text.set: %w", err)
+			return err
 		}
 	}
 	return nil
@@ -212,14 +213,14 @@ func ReplaceText(o Object, find, with string, all bool, occurrence int) (int, er
 	for i := range frags {
 		body := o.TextBody(i)
 		if body == nil {
-			return 0, fmt.Errorf("text.replace: branch %d has no text body", i)
+			return 0, inVersion(i, ErrNoBody)
 		}
 		frag, k, err := Replace(body, find, with, all, occurrence)
 		if err != nil {
-			return 0, fmt.Errorf("text.replace: branch %d: %w", i, err)
+			return 0, inVersion(i, err)
 		}
 		if n >= 0 && k != n {
-			return 0, fmt.Errorf("text.replace: %w: %d matches in branch 0, %d in branch %d", edit.ErrBranch, n, k, i)
+			return 0, fmt.Errorf("%w: %d matches in the text, %d in the object's other mc:AlternateContent version", edit.ErrBranch, n, k)
 		}
 		n = k
 		frags[i] = frag
@@ -228,7 +229,20 @@ func ReplaceText(o Object, find, with string, all bool, occurrence int) (int, er
 		return n, nil
 	}
 	if err := o.ReplaceParagraphs(frags); err != nil {
-		return 0, fmt.Errorf("text.replace: %w", err)
+		return 0, err
 	}
 	return n, nil
+}
+
+// ErrNoBody is returned by text.replace on an object with no text body.
+var ErrNoBody = errors.New("the object has no text body")
+
+// inVersion returns err for the projected mc:AlternateContent version
+// of an object (i 0, the one read shows) as it is, and for another
+// version i with that said, in the plan's terms (no branch number).
+func inVersion(i int, err error) error {
+	if i == 0 {
+		return err
+	}
+	return fmt.Errorf("in the object's other mc:AlternateContent version: %w", err)
 }

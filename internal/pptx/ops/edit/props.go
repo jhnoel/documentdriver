@@ -77,7 +77,7 @@ func (h *Handle) ResolveGlue(raw string) (Ref, error) { return h.w.ResolveGlue(h
 // is never written.
 func (w *Workspace) GlueID(ref Ref) (string, error) {
 	if _, err := w.ResolveGlue(ref.part, ref.id); err != nil {
-		return "", fmt.Errorf("cannot glue to %s: %w", ref.Short(), err)
+		return "", fmt.Errorf("cannot glue to %s: %w", ref, err)
 	}
 	return ref.id, nil
 }

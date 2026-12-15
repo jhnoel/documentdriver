@@ -17,9 +17,9 @@ var (
 	// ErrMergeCut: deleting the rows or columns would remove the cell
 	// that holds a merged region while the region reaches past them, so
 	// what the remaining part shows is not determined.
-	ErrMergeCut = errors.New("edit: the change cuts a merged cell")
+	ErrMergeCut = errors.New("the change cuts a merged cell")
 	// ErrLastLine: a table keeps at least one row and one column.
-	ErrLastLine = errors.New("edit: a table keeps at least one row and one column")
+	ErrLastLine = errors.New("a table keeps at least one row and one column")
 )
 
 // Line is a table's row or column axis.
@@ -565,7 +565,7 @@ func (w *Workspace) insertFragment(part string, in, before *tree.Node, layout st
 		return err
 	}
 	if len(nodes) != 1 {
-		return errors.New("edit: a new cell body did not parse as one element")
+		return errors.New("a new cell body did not parse as one element")
 	}
 	pos := core.Into(in)
 	if before != nil {

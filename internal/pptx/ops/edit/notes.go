@@ -31,7 +31,7 @@ func (w *Workspace) NotesBody(part string) (Ref, int, error) {
 		return e != bodies[0]
 	})
 	if raw == "" {
-		return Ref{}, 1, fmt.Errorf("edit: %s: the body placeholder has no p:cNvPr id", part)
+		return Ref{}, 1, fmt.Errorf("%s: the body placeholder has no p:cNvPr id", part)
 	}
 	return Ref{part: part, id: raw, ord: ord}, 1, nil
 }

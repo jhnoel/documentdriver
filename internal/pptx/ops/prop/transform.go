@@ -335,7 +335,7 @@ func Move(h *edit.Handle, c Codec[derive.Xfrm], dx, dy float64) error {
 			continue
 		}
 		if !storableEMU(d.X) || !storableEMU(d.Y) {
-			return fmt.Errorf("%w: the move is %s, %s EMU in the group's child space, more than a coordinate holds", ErrInexpressible, strconv.FormatFloat(d.X, 'g', 6, 64), strconv.FormatFloat(d.Y, 'g', 6, 64))
+			return fmt.Errorf("%w: the move is more than a coordinate of the group's child space holds", ErrInexpressible)
 		}
 		s := tr.Stored
 		s.X += derive.RoundEMU(d.X)

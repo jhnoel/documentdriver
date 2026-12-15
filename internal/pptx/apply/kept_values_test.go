@@ -309,7 +309,9 @@ func TestOutOfSchemaFieldSentBack(t *testing.T) {
 			// Where the object does not hold it, the value is refused.
 			code, at := cli.CodeInvalidOperation, "ops[0]."+c.field
 			if c.field == "" {
-				code, at = cli.CodeOperationFailed, "ops[0]"
+				// A fill shown as XML: another fill's xml is not the
+				// object's, refused at the fill (hunt5 #5).
+				code, at = cli.CodeOperationFailed, "ops[0].fill"
 			}
 			_, err = Run(path, planOf(c.fresh), Options{DryRun: true})
 			if e := oneError(err); e == nil || e.Code != code || e.Path != at {

@@ -108,7 +108,7 @@ func (o *SlideDuplicate) apply(t *Tx) error {
 	}
 	srcRel, ok := prels.Get(relAttr(src.el))
 	if !ok {
-		return fmt.Errorf("edit: the slide list entry of %s has no relationship", edit.SlideName(part))
+		return fmt.Errorf("the slide list entry of %s has no relationship", edit.SlideName(part))
 	}
 	owned, _, err := t.heldBy(part, pres)
 	if err != nil {

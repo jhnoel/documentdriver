@@ -45,17 +45,21 @@ func (o *Set) apply(t *Tx) error {
 	s := o.Spec
 	f := s.fields()
 	f.kept = o.Kept
-	if err := f.write(t, h, o.Slide, o.Units); err != nil {
-		return fmt.Errorf("%s: %w", h.Ref(), err)
+	who := h.Ref().String()
+	if err := f.write(t, h, o.Slide, o.Units, who); err != nil {
+		return err
 	}
 	if s.HTML.Set {
+		if err := holdsText(h); err != nil {
+			return refuseAt("html", "", err)
+		}
 		if err := text.SetWith(h, s.HTML.V, h.Rels()); err != nil {
-			return fmt.Errorf("%s: html: %w", h.Ref(), err)
+			return refuseAt("html", who, err)
 		}
 	}
 	if s.Text.Set {
 		if err := f.keptField(h, func() error { return writeBody(h, o.Units, s.Text.V) }, "text"); err != nil {
-			return fmt.Errorf("%s: %w", h.Ref(), err)
+			return refuseAt("text", who, err)
 		}
 	}
 	return nil
@@ -107,7 +111,7 @@ func writeBody(h *edit.Handle, u prop.Units, b BodySpec) error {
 	cur := c.Read(h, 0)
 	shown, ok := cur.Get()
 	if !ok {
-		return fmt.Errorf("text: %w: %s; give html to create one", prop.ErrNoTextBody, cur.Reason())
+		return fmt.Errorf("%w: %s; give html to create one", prop.ErrNoTextBody, cur.Reason())
 	}
 	vals, err := b.attrs(u)
 	if err != nil {
@@ -205,18 +209,19 @@ func (n NonVisual) write(h *edit.Handle) error {
 // write sets the fields in a fixed order: name and the other non-visual
 // properties, geometry, transform or endpoints (which depend on the
 // geometry), glue, fill, line.
-func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units) error {
+func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units, who string) error {
+	at := func(field string, err error) error { return refuseAt(field, who, err) }
 	if f.Name.Set {
 		if err := prop.Set(h, prop.Name(), f.Name.V); err != nil {
-			return err
+			return at("name", err)
 		}
 	}
 	if err := f.keptField(h, func() error { return f.NonVisual.write(h) }, "descr", "title"); err != nil {
-		return err
+		return at(f.NonVisual.field(), err)
 	}
 	if f.Geom.Set || f.Adj.Set || f.Path.Set || f.Custom.Set {
 		if err := f.keptField(h, func() error { return writeGeom(h, f.Geom, f.Adj, f.Path.Set || f.Custom.Set) }, "geom", "adj"); err != nil {
-			return err
+			return at(f.geomField(), err)
 		}
 	}
 	ends := f.From.Set || f.To.Set || f.First.Set
@@ -224,39 +229,39 @@ func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units) error {
 		// read shows a connector's box beside its from and to: sent
 		// back as shown, the box is a no-op; changed, it is refused.
 		if !transformHeld(h, u, f.Transform) {
-			return errors.New("give a connector's from and to, or its box, not both")
+			return at(f.Transform.field(), errors.New("give a connector's from and to, or its box, not both"))
 		}
 	} else if err := f.keptField(h, func() error { return setTransform(h, u, f.Transform) }, "box"); err != nil {
-		return err
+		return at(f.Transform.field(), err)
 	}
 	if ends {
 		if err := f.keptField(h, func() error { return writeEnds(h, u, f.From, f.To, f.First) }, "from", "to"); err != nil {
-			return err
+			return at(f.endsField(), err)
 		}
 	}
 	if f.Elbows.Set {
 		if err := checkElbows(h, u, f.Elbows.V); err != nil {
-			return err
+			return at("elbows", err)
 		}
 	}
 	// Paths are relative to the box, so they follow the transform.
 	if f.Path.Set {
 		want, err := f.Path.V.value(u)
-		if err != nil {
-			return err
+		if err == nil {
+			err = prop.Set(h, prop.Path(u), want)
 		}
-		if err := prop.Set(h, prop.Path(u), want); err != nil {
-			return err
+		if err != nil {
+			return at("path", err)
 		}
 	}
 	if f.Custom.Set {
 		base, _ := prop.Custom(u).Read(h, 0).Get()
 		want, err := f.Custom.V.value(u, base)
-		if err != nil {
-			return err
+		if err == nil {
+			err = prop.Set(h, prop.Custom(u), want)
 		}
-		if err := prop.Set(h, prop.Custom(u), want); err != nil {
-			return err
+		if err != nil {
+			return at("custom", err)
 		}
 	}
 	for _, g := range []struct {
@@ -273,7 +278,7 @@ func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units) error {
 			}
 			return prop.Set(h, prop.Glue(g.el), want)
 		}, g.field); err != nil {
-			return err
+			return at(g.field, err)
 		}
 	}
 	if f.Fill.Set {
@@ -284,7 +289,7 @@ func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units) error {
 			}
 			return prop.Set(h, prop.Fill(), want)
 		}, "fill"); err != nil {
-			return err
+			return at("fill", err)
 		}
 	}
 	if f.Line.Set {
@@ -296,12 +301,12 @@ func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units) error {
 			}
 			return prop.Set(h, c, want)
 		}, "line"); err != nil {
-			return err
+			return at("line", err)
 		}
 	}
 	if f.Pic.any() {
 		if err := f.keptField(h, func() error { return t.writePicture(h, f.Pic) }, "crop", "fill_rect"); err != nil {
-			return err
+			return at(f.Pic.field(), err)
 		}
 	}
 	return nil
@@ -795,38 +800,97 @@ func (o *Add) apply(t *Tx) error {
 	if s.Parent.Set {
 		g, err := t.writable(o.Slide, s.Parent.V)
 		if err != nil {
-			return fmt.Errorf("parent: %w", err)
+			return err
 		}
 		if k, _ := t.ws.Kind(g); k != "grpSp" {
-			return fmt.Errorf("parent: %s is not a group", g.Short())
+			return refuseAt("at", "", fmt.Errorf("%s is not a group; add to the slide or a group", g))
 		}
 		at = edit.InFront(g)
 	}
 	ref, err := t.ws.InsertObject(part, tmpl, templateNS, at)
 	if err != nil {
-		return err
+		return refuseAt("at", "", err)
 	}
 	h, err := t.ws.Target(ref)
 	if err != nil {
-		return err
+		return refuseAt("at", "", err)
 	}
 	if err := t.bind(s.Alias, ref); err != nil {
-		return err
+		return refuseAt("as", "", err)
 	}
-	if err := s.fields().write(t, h, o.Slide, o.Units); err != nil {
-		return fmt.Errorf("new %s %s: %w", s.Kind, ref.Short(), err)
+	who := "the new " + s.Kind
+	if err := s.fields().write(t, h, o.Slide, o.Units, who); err != nil {
+		return err
 	}
 	// The template has no text body: text.Set gives the shape a p:txBody
 	// with an empty a:bodyPr through Ensure, then its paragraphs.
 	if s.HTML.Set {
 		if err := text.SetWith(h, s.HTML.V, h.Rels()); err != nil {
-			return fmt.Errorf("new %s %s: html: %w", s.Kind, ref.Short(), err)
+			return refuseAt("html", who, err)
 		}
 	}
 	if s.Text.Set {
 		if err := writeBody(h, o.Units, s.Text.V); err != nil {
-			return fmt.Errorf("new %s %s: %w", s.Kind, ref.Short(), err)
+			return refuseAt("text", who, err)
 		}
 	}
 	return nil
+}
+
+// field returns the first non-visual field set (descr, title, hidden,
+// tx_box), the field a failure to write them is reported at.
+func (n NonVisual) field() string {
+	switch {
+	case n.Descr.Set:
+		return "descr"
+	case n.Title.Set:
+		return "title"
+	case n.Hidden.Set:
+		return "hidden"
+	}
+	return "tx_box"
+}
+
+// geomField returns the first geometry field set (geom, adj, path,
+// custom), the field a failure to write the geometry is reported at.
+func (f fields) geomField() string {
+	switch {
+	case f.Geom.Set:
+		return "geom"
+	case f.Adj.Set:
+		return "adj"
+	case f.Path.Set:
+		return "path"
+	}
+	return "custom"
+}
+
+// endsField returns the first endpoint field set (from, to, first), the
+// field a failure to write a connector's endpoints is reported at.
+func (f fields) endsField() string {
+	switch {
+	case f.From.Set:
+		return "from"
+	case f.To.Set:
+		return "to"
+	}
+	return "first"
+}
+
+// field returns the first picture field set (image, svg, crop, fit,
+// fill_rect, locks), the field a failure to write them is reported at.
+func (p PictureFields) field() string {
+	switch {
+	case p.Image.Set:
+		return "image"
+	case p.SVG.Set:
+		return "svg"
+	case p.Crop.Set:
+		return "crop"
+	case p.Fit.Set:
+		return "fit"
+	case p.FillRect.Set:
+		return "fill_rect"
+	}
+	return "locks"
 }

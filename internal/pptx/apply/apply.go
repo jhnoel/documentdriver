@@ -203,11 +203,11 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		}
 	}
 	for a, addr := range tx.Aliases() {
-		slide, id, _ := strings.Cut(addr, "#")
+		slide, _, _ := strings.Cut(addr, "/")
 		if gone[ascii.Lower(slideName(slide))] {
 			continue // an alias to an object on a deleted slide leaves aliases
 		}
-		res.Aliases[a] = slide + "/s" + id
+		res.Aliases[a] = addr
 	}
 	var hzPre, hzPost []Hazard
 	// present holds the object ids of every slide read after the plan,

@@ -65,7 +65,7 @@ func Glue(el string) Codec[*GlueEnd] {
 		},
 		Write: func(h *edit.Handle, g *GlueEnd) error {
 			if h.Kind() != "cxnSp" {
-				return fmt.Errorf("%w: only connectors (p:cxnSp) are glued", ErrNoProperty)
+				return fmt.Errorf("%w: only connectors are glued", ErrNoProperty)
 			}
 			if g == nil {
 				return h.Remove(p)

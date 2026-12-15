@@ -189,7 +189,7 @@ func (o *SlideAdd) apply(t *Tx) error {
 	}
 	slideRel, ok := ctypes.Rebase(lay.relType, ctypes.RelSlide)
 	if !ok {
-		return fmt.Errorf("edit: layout relationship type %q has no vocabulary", lay.relType)
+		return fmt.Errorf("layout relationship type %q has no vocabulary", lay.relType)
 	}
 	t.ws.DeclarePart(prels.Name())
 	rid, err := prels.Add(slideRel, relTarget(pres, name), false)
@@ -283,7 +283,7 @@ func parseOne(cw *core.Workspace, c *tree.Node, frag string) (*tree.Node, error)
 		return nil, err
 	}
 	if len(nodes) != 1 {
-		return nil, fmt.Errorf("edit: %d nodes for one slide list entry", len(nodes))
+		return nil, fmt.Errorf("%d nodes for one slide list entry", len(nodes))
 	}
 	return nodes[0], nil
 }

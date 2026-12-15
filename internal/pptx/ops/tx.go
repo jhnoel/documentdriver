@@ -96,7 +96,7 @@ func (t *Tx) Snapshot(dst string) error { return t.tx.Snapshot(dst) }
 func (t *Tx) ChangedParts() ([]string, error) { return t.tx.ChangedParts() }
 
 // Aliases returns the plan's aliases (without $) and the full addresses
-// (slide3#1001) they are bound to.
+// (slide3/s1001) they are bound to.
 func (t *Tx) Aliases() map[string]string {
 	out := map[string]string{}
 	for a, r := range t.ws.Aliases() {

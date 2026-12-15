@@ -47,7 +47,7 @@ func TestResolve(t *testing.T) {
 			}
 			continue
 		}
-		if err != nil || r.String() != c.want || r.Part() != slide1 {
+		if err != nil || r.Key() != c.want || r.Part() != slide1 {
 			t.Errorf("%s: %v, %v", c.addr, r, err)
 		}
 	}
@@ -101,7 +101,7 @@ func TestResolveGlueIsExplicit(t *testing.T) {
 	if r, err := w.ResolveGlue(slide1, "10"); err != nil || r.Short() != "s10" {
 		t.Fatalf("ResolveGlue(10) = %v, %v", r, err)
 	}
-	if _, err := w.ResolveGlue(slide1, "40"); !errors.Is(err, ErrAmbiguous) || err.Error() != "edit: ambiguous glue id: id 40 is shared by s40, s40~2" {
+	if _, err := w.ResolveGlue(slide1, "40"); !errors.Is(err, ErrAmbiguous) || err.Error() != "ambiguous glue id: id 40 is shared by s40, s40~2" {
 		t.Fatalf("ResolveGlue(40) err = %v", err)
 	}
 	if _, err := w.ResolveGlue(slide1, "999"); !errors.Is(err, ErrNoObject) {

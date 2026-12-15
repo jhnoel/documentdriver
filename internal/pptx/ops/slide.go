@@ -122,7 +122,7 @@ func entryOf(entries []sldEntry, part, field string) (sldEntry, error) {
 	case 1:
 		return found[0], nil
 	case 0:
-		return sldEntry{}, fmt.Errorf("edit: %s is not in the slide list", part)
+		return sldEntry{}, fmt.Errorf("%s is not in the slide list", part)
 	}
 	return sldEntry{}, refuse(field, "", "the slide list names %s %d times; the tool does not choose one", edit.SlideName(part), len(found))
 }

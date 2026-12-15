@@ -19,7 +19,7 @@ var pathBodyPr = edit.Path{edit.P("txBody"), edit.A("bodyPr")}
 
 // ErrNoTextBody is returned when body properties are written to a shape
 // without a text body.
-var ErrNoTextBody = errors.New("prop: the shape has no text body")
+var ErrNoTextBody = errors.New("the shape has no text body")
 
 // Body returns the codec of a shape's text body properties, shown in
 // units u. Its read half is derive.ReadBodyAttr and derive.ReadAutofit
@@ -59,7 +59,7 @@ func ReadBodyChain(chain []derive.Link) (BodyVal, map[string]derive.Origin) {
 // readBody reads branch i's text body properties through its placeholder chain.
 func readBody(h *edit.Handle, i int) derive.Val[BodyVal] {
 	if k := h.Elem(i).Local(); k != "sp" {
-		return derive.Missing[BodyVal]("a " + k + " holds no text")
+		return derive.Missing[BodyVal]("a " + edit.KindName(k) + " holds no text")
 	}
 	if h.FindIn(i, edit.Path{edit.P("txBody")}) == nil {
 		return derive.Missing[BodyVal]("no text body")
@@ -84,11 +84,11 @@ func shownBody(key, v string, num func(float64) string) string {
 // writeBody writes the wanted text body properties and autofit choice onto the shape.
 func writeBody(h *edit.Handle, want BodyVal, num func(float64) string) error {
 	if h.Kind() != "sp" {
-		return fmt.Errorf("%w: a %s holds no text", ErrNoProperty, h.Kind())
+		return fmt.Errorf("%w: a %s holds no text", ErrNoProperty, edit.KindName(h.Kind()))
 	}
 	for i := range h.Branches() {
 		if h.FindIn(i, pathBodyPr) == nil {
-			return fmt.Errorf("%w (branch %d); give html to create one", ErrNoTextBody, i)
+			return fmt.Errorf("%w; give html to create one", ErrNoTextBody)
 		}
 	}
 	var cur BodyVal

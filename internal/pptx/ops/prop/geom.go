@@ -12,7 +12,7 @@ import (
 )
 
 // ErrReadOnly is returned for properties shown but not yet writable.
-var ErrReadOnly = errors.New("prop: not writable")
+var ErrReadOnly = errors.New("not writable")
 
 // GeomVal is an object's geometry as the views show it: a preset with its
 // adjust values in stored order, or a custom geometry.

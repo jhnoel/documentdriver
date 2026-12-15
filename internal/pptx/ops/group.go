@@ -2,6 +2,7 @@ package ops
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -64,20 +65,24 @@ func (o *GroupCreate) apply(t *Tx) error {
 		refs = append(refs, ref)
 		hs = append(hs, h)
 	}
-	for _, h := range hs {
+	for k, h := range hs {
 		for i := range h.Branches() {
 			if takesGroupFill(h.Elem(i)) {
-				return fmt.Errorf("%w: %s takes its group's fill (a:grpFill), which a new group would change", ErrInexpressible, h.Ref().Short())
+				return refuseAt(cli.Index("at", k), "", fmt.Errorf("%w: %s takes its group's fill (a:grpFill), which a new group would change", ErrInexpressible, h.Ref()))
 			}
 		}
 	}
 	b, err := prop.FrameBounds(hs)
 	if err != nil {
-		return err
+		return refuseAt("at", "", err)
 	}
 	g, err := t.ws.GroupObjects(part, refs, grpSpTemplate, templateNS)
+	var me *edit.MemberError
+	if errors.As(err, &me) {
+		return refuseAt(cli.Index("at", me.Index), "", me.Err)
+	}
 	if err != nil {
-		return err
+		return refuseAt("at", "", err)
 	}
 	if err := t.bind(o.Spec.Alias, g); err != nil {
 		return err
@@ -112,27 +117,31 @@ type GroupUngroup struct {
 // Name implements Op.
 func (*GroupUngroup) Name() string { return "group.ungroup" }
 
-// apply dissolves the group, moving its children to the group's container.
-func (o *GroupUngroup) apply(t *Tx) error {
+// apply dissolves the group, moving its children to the group's
+// container; every refusal is at the operation's at.
+func (o *GroupUngroup) apply(t *Tx) error { return refuseAt("at", "", o.ungroup(t)) }
+
+// ungroup dissolves the group, moving its children to the group's container.
+func (o *GroupUngroup) ungroup(t *Tx) error {
 	ref, err := t.writable(o.Slide, o.Target)
 	if err != nil {
 		return err
 	}
 	if k, _ := t.ws.Kind(ref); k != "grpSp" {
-		return fmt.Errorf("%s is not a group", ref.Short())
+		return fmt.Errorf("%s is not a group", ref)
 	}
 	gh, err := t.ws.Target(ref)
 	if err != nil {
 		return err
 	}
 	if err := ungroupable(gh.Elem(0)); err != nil {
-		return fmt.Errorf("%s: %w", ref.Short(), err)
+		return fmt.Errorf("%s: %w", ref, err)
 	}
 	to, err := gh.ParentMap(0)
 	if err != nil {
 		// The container's own space is not derived (a degenerate
 		// enclosing group): the children cannot be stated in it.
-		return fmt.Errorf("%s: %w: %v", ref.Short(), ErrInexpressible, err)
+		return fmt.Errorf("%s: %w: %v", ref, ErrInexpressible, err)
 	}
 	kids, err := t.ws.Children(ref)
 	if err != nil {
@@ -161,13 +170,13 @@ func (o *GroupUngroup) apply(t *Tx) error {
 		if what, ro := readOnlyKinds[kind]; ro {
 			// A read-only child may move with its container, but its
 			// own XML is never written.
-			return fmt.Errorf("%w: %s is %s, whose transform ungrouping would rewrite", ErrReadOnlyObject, k.Short(), what)
+			return fmt.Errorf("%w: %s is %s, whose transform ungrouping would rewrite", ErrReadOnlyObject, k, what)
 		}
 		bakes = append(bakes, bake{ch, stored})
 	}
 	for _, b := range bakes {
 		if err := prop.WriteStored(b.h, b.stored); err != nil {
-			return fmt.Errorf("%s: %w", b.h.Ref().Short(), err)
+			return fmt.Errorf("%s: %w", b.h.Ref(), err)
 		}
 	}
 	return t.ws.Ungroup(ref)
@@ -240,14 +249,18 @@ type GroupFit struct {
 // Name implements Op.
 func (*GroupFit) Name() string { return "group.fit" }
 
-// apply refits the group's frame to its children, leaving a fitting frame unchanged.
-func (o *GroupFit) apply(t *Tx) error {
+// apply refits the group's frame to its children, leaving a fitting
+// frame unchanged; every refusal is at the operation's at.
+func (o *GroupFit) apply(t *Tx) error { return refuseAt("at", "", o.fit(t)) }
+
+// fit refits the group's frame to its children, leaving a fitting frame unchanged.
+func (o *GroupFit) fit(t *Tx) error {
 	ref, err := t.writable(o.Slide, o.Target)
 	if err != nil {
 		return err
 	}
 	if k, _ := t.ws.Kind(ref); k != "grpSp" {
-		return fmt.Errorf("%s is not a group", ref.Short())
+		return fmt.Errorf("%s is not a group", ref)
 	}
 	h, err := t.ws.Target(ref)
 	if err != nil {
@@ -255,7 +268,7 @@ func (o *GroupFit) apply(t *Tx) error {
 	}
 	frames, changed, err := prop.FitFrames(h)
 	if err != nil {
-		return fmt.Errorf("%s: %w", ref.Short(), err)
+		return fmt.Errorf("%s: %w", ref, err)
 	}
 	if !changed {
 		return nil

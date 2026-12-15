@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/text"
 )
 
@@ -64,7 +63,7 @@ func TestTextRejects(t *testing.T) {
 		want error
 		msg  string
 	}{
-		{`{"op": "text.set", "at": "slide1/s12", "html": "x"}`, edit.ErrNotAChild, "txBody"},
+		{`{"op": "text.set", "at": "slide1/s12", "html": "x"}`, nil, "slide1/s12 is a connector, which holds no text"},
 		{`{"op": "text.replace", "at": "slide1/s10", "select": "nowhere", "with": "x"}`, text.ErrNoMatch, "nowhere"},
 		{`{"op": "text.replace", "at": "slide1/s3", "select": "o", "with": "0"}`, text.ErrManyMatches, "2 times"},
 		{`{"op": "text.replace", "at": "slide1/s10", "select": "API Gateway", "with": "x"}`, nil, ""},

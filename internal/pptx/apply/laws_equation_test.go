@@ -192,7 +192,7 @@ func TestEquationPlaceholders(t *testing.T) {
 		{"names nothing", map[string]any{"op": "text.set", "at": "slide1/s3", "html": strings.Replace(h3, "equation:2", "equation:3", 1)}, cli.CodeNotFound, "ops[0].html", ""},
 		{"another shape's", map[string]any{"op": "text.set", "at": "slide1/s4", "html": h3}, cli.CodeNotFound, "ops[0].html", ""},
 		{"delete names nothing", map[string]any{"op": "text.set", "at": "slide1/s3", "html": dropped, "delete": []string{"slide1/s3/equation:2", "slide1/s4/equation:1"}}, cli.CodeNotFound, "ops[0].delete[1]", ""},
-		{"picture fallback", map[string]any{"op": "text.set", "at": "slide1/s5", "html": "<p>x</p>", "delete": []string{"slide1/s5/equation:1"}}, cli.CodeOperationFailed, "ops[0]", ""},
+		{"picture fallback", map[string]any{"op": "text.set", "at": "slide1/s5", "html": "<p>x</p>", "delete": []string{"slide1/s5/equation:1"}}, cli.CodeOperationFailed, "ops[0].delete", ""},
 	} {
 		ce := eqApply(t, src, out, c.op)
 		if ce == nil || ce.Code != c.code || ce.Path != c.path || ce.Detail != c.detail {

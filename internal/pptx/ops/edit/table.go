@@ -13,11 +13,11 @@ import (
 var (
 	// ErrTableUnreadable: the table's grid is inconsistent
 	// (derive.ErrTableGrid), so which cell an address names is not known.
-	ErrTableUnreadable = errors.New("edit: the table cannot be read")
+	ErrTableUnreadable = errors.New("the table cannot be read")
 	// ErrMergedCell: the cell is covered by another cell's span.
-	ErrMergedCell = errors.New("edit: the cell is merged into another")
+	ErrMergedCell = errors.New("the cell is merged into another")
 	// ErrNoCellBody: the cell has no a:txBody.
-	ErrNoCellBody = errors.New("edit: the cell has no text body")
+	ErrNoCellBody = errors.New("the cell has no text body")
 )
 
 // cellBodyType is the complex type of a table cell's a:txBody.
@@ -49,30 +49,30 @@ func (w *Workspace) TableCell(ref Ref, row, col int) (*Handle, error) {
 	}
 	label := ref.String() + "/row:" + strconv.Itoa(row) + "/cell:" + strconv.Itoa(col)
 	bodies := make([]*tree.Node, 0, len(br))
-	for i, b := range br {
+	for _, b := range br {
 		if !derive.Is(b, derive.PML, "graphicFrame") {
-			return nil, fmt.Errorf("%w: %s is not a table, so it has no cells", ErrNoObject, ref.Short())
+			return nil, fmt.Errorf("%w: %s is not a table, so it has no cells", ErrNoObject, ref)
 		}
 		tbl, isTable := derive.TableElem(b)
 		switch {
 		case !isTable:
-			return nil, fmt.Errorf("%w: %s is not a table, so it has no cells", ErrNoObject, ref.Short())
+			return nil, fmt.Errorf("%w: %s is not a table, so it has no cells", ErrNoObject, ref)
 		case tbl == nil:
-			return nil, fmt.Errorf("%w: %s: the frame has no a:tbl", ErrTableUnreadable, ref.Short())
+			return nil, fmt.Errorf("%w: %s: the frame has no a:tbl", ErrTableUnreadable, ref)
 		}
 		g := derive.ReadTable(tbl)
 		if g.CellsErr != nil {
-			return nil, fmt.Errorf("%w: %s: %w", ErrTableUnreadable, ref.Short(), g.CellsErr)
+			return nil, fmt.Errorf("%w: %s: %w", ErrTableUnreadable, ref, g.CellsErr)
 		}
 		if row < 1 || row > len(g.Cells) || col < 1 || col > len(g.Cells[row-1]) {
-			return nil, fmt.Errorf("%w: %s has %d rows of %d cells; there is no row %d cell %d", ErrNoObject, ref.Short(), len(g.Cells), cols(g), row, col)
+			return nil, fmt.Errorf("%w: %s has %d rows of %d cells; there is no row %d cell %d", ErrNoObject, ref, len(g.Cells), cols(g), row, col)
 		}
 		c := g.Cells[row-1][col-1]
 		switch {
 		case c.Merged():
-			return nil, fmt.Errorf("%w: %s row %d cell %d is covered by another cell's span (merged); write the cell that spans it", ErrMergedCell, ref.Short(), row, col)
+			return nil, fmt.Errorf("%w: %s row %d cell %d is covered by another cell's span (merged); write the cell that spans it", ErrMergedCell, ref, row, col)
 		case c.Body == nil:
-			return nil, fmt.Errorf("%w: %s row %d cell %d (branch %d)", ErrNoCellBody, ref.Short(), row, col, i)
+			return nil, fmt.Errorf("%w: %s row %d cell %d", ErrNoCellBody, ref, row, col)
 		}
 		bodies = append(bodies, c.Body)
 	}

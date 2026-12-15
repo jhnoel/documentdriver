@@ -16,7 +16,7 @@ import (
 
 // ErrGrammar is wrapped by every error Parse returns: the HTML uses
 // something outside the text grammar. Nothing is ever dropped silently.
-var ErrGrammar = errors.New("text: html outside the text grammar")
+var ErrGrammar = errors.New("html outside the text grammar")
 
 // Normalise parses h and renders it back: the form the read view shows
 // after text.set writes h (given displayed colours that match the theme).

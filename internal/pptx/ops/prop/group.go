@@ -56,7 +56,7 @@ var (
 // against its schema type.
 func SetGroupFrame(h *edit.Handle, frames []derive.StoredGroupXfrm) error {
 	if len(frames) != h.Branches() {
-		return fmt.Errorf("%w: %d frames for %d branches", edit.ErrBranch, len(frames), h.Branches())
+		return fmt.Errorf("%w: %d frames for %d mc:AlternateContent versions", edit.ErrBranch, len(frames), h.Branches())
 	}
 	edits := make([][]edit.AttrEdit, h.Branches())
 	for i, f := range frames {
@@ -137,7 +137,7 @@ func Bake(h *edit.Handle, to derive.Parent) ([]derive.StoredXfrm, bool, error) {
 		}
 	}
 	if bare && !same {
-		return nil, false, fmt.Errorf("%s: %w: a branch has no transform while another moves", h.Ref(), ErrInexpressible)
+		return nil, false, fmt.Errorf("%s: %w: one mc:AlternateContent version has no transform while another moves", h.Ref(), ErrInexpressible)
 	}
 	return out, same, nil
 }
@@ -160,7 +160,7 @@ func WriteStored(h *edit.Handle, stored []derive.StoredXfrm) error { return writ
 const FitTolerance = 2.0
 
 // ErrNoChildren is returned for a group without child objects.
-var ErrNoChildren = errors.New("prop: the group has no child objects")
+var ErrNoChildren = errors.New("the group has no child objects")
 
 // FitFrames computes, for each branch of a group, the frame group.fit
 // stores: the child space becomes the bounds of the children (FrameBounds'
