@@ -35,8 +35,13 @@ type Registry struct {
 	aliases map[string]string
 	groups  map[string][]string
 	base    map[*tree.Node]string
-	joined  map[string]string // absorbed paraId -> surviving paraId
+	joined  map[string]string // absorbed address -> surviving address
 	after   map[*tree.Node]*tree.Node
+	// story is the address of every paragraph of the other stories
+	// with a stored w14:paraId, as read numbers them (join.go's
+	// storyAddresses); nil until the first join outside the main
+	// document part needs it.
+	story map[*tree.Node]string
 }
 
 // Errors from the registry.

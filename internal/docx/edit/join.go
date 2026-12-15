@@ -2,6 +2,7 @@ package edit
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -10,7 +11,8 @@ import (
 )
 
 // Join is one paragraph join a plan made: Absorbed's identity is gone and
-// Survivor's remains (ids as resolved at open, or bound since).
+// Survivor's remains (addresses as read shows them at open, or ids bound
+// since).
 type Join struct {
 	Survivor, Absorbed string
 }
@@ -57,18 +59,27 @@ func IdentityMoves(absorbed, survivor *tree.Node) bool {
 // content. When the identity moves (IdentityMoves), survivor takes
 // absorbed's w14:paraId and w14:textId, both its stored attributes and,
 // in the main document part, its binding (an unstored id there is
-// written at Finish); otherwise survivor keeps its own. The id of a
-// paragraph outside the main document part is its stored w14:paraId, as
-// a plan addresses it. Either way the id that is gone stays recorded:
-// the registry refuses it from then on, naming the survivor
-// (Registry.Joined), and Joins lists the join for the plan's result. It
-// returns the surviving id (ruling B37: the rule is the same in every
-// story).
+// written at Finish); otherwise survivor keeps its own. A paragraph
+// outside the main document part is named by its address as read shows
+// it (storyAddress: its stored w14:paraId, with "~n" for the n-th
+// sharing it across the other stories, and none where a body paragraph
+// holds that address). Either way the address that is gone stays
+// recorded: the registry refuses it from then on, naming the survivor
+// (Registry.Joined), and Joins lists the join for the plan's result. A
+// paragraph that has no address is not recorded, so the address another
+// part's paragraph holds keeps resolving to it (ruling B45). It returns
+// the surviving id (ruling B37: the rule is the same in every story).
 func (w *Workspace) JoinParagraphs(h *core.Handle, survivor, absorbed *tree.Node) (string, error) {
 	main := h.Part() == w.doc
 	sid, aid := w.ids[survivor], w.ids[absorbed]
 	if !main {
-		sid.ID, aid.ID = storedParaID(survivor), storedParaID(absorbed)
+		var err error
+		if sid.ID, err = w.storyAddress(survivor); err != nil {
+			return "", err
+		}
+		if aid.ID, err = w.storyAddress(absorbed); err != nil {
+			return "", err
+		}
 	}
 	keep, gone := sid.ID, aid.ID
 	if IdentityMoves(absorbed, survivor) {
@@ -96,26 +107,98 @@ func (w *Workspace) JoinParagraphs(h *core.Handle, survivor, absorbed *tree.Node
 		if _, ok := w.ids[absorbed]; ok && main {
 			w.ids[survivor] = aid
 			w.repaired[survivor] = w.repaired[absorbed]
+		} else if !main && w.reg.story != nil {
+			w.reg.story[survivor] = aid.ID
 		}
 	}
 	if gone != "" && keep != "" {
 		w.joins = append(w.joins, Join{Survivor: keep, Absorbed: gone})
 		if main {
 			w.reg.join(gone, keep, survivor)
-		} else if _, body := w.reg.paras[gone]; gone != keep && !body {
+		} else if gone != keep {
 			// Outside the main document the registry binds no
-			// paragraph: the survivor is found by its stored id. A
-			// duplicate of the survivor's own id is not gone, and an id
-			// a main-document paragraph holds is that paragraph's
-			// address (view.StoryParagraphs), which stays.
+			// paragraph: the survivor is found by its stored id. The
+			// gone address is read's, so it never names a paragraph of
+			// another part that stays.
 			w.reg.joined[gone] = keep
 		}
 	}
 	return keep, nil
 }
 
-// storedParaID returns paragraph p's stored w14:paraId in upper case, as
-// a plan addresses a paragraph outside the main document part, or "".
+// storyAddress returns the address read shows for paragraph p of a story
+// part other than the main document's (view.StoryParagraphs): its stored
+// w14:paraId in upper case, "~n" for the n-th paragraph of the other
+// stories sharing it, or "" when it has no stored id or a main-document
+// paragraph holds that address (the body paragraph wins it, and keeps
+// it once an earlier join took it away, as an address already recorded
+// gone does). The numbering is that of the stories as they stood at the
+// plan's first join outside the main document part, a survivor taking
+// the address of the paragraph whose identity moved onto it; a paragraph
+// made since, whose id is fresh, is its stored id.
+func (w *Workspace) storyAddress(p *tree.Node) (string, error) {
+	addr := storedParaID(p)
+	if addr == "" {
+		return "", nil
+	}
+	if w.reg.story == nil {
+		idx, err := w.storyAddresses()
+		if err != nil {
+			return "", err
+		}
+		w.reg.story = idx
+	}
+	if a, ok := w.reg.story[p]; ok {
+		addr = a
+	}
+	_, body := w.reg.paras[addr]
+	_, lost := w.reg.joined[addr]
+	if addr == "" || body || lost {
+		return "", nil
+	}
+	return addr, nil
+}
+
+// storyAddresses numbers the paragraphs of the other stories (headers,
+// footers, notes, comments: StoryParts after the main document part)
+// that have a stored w14:paraId as read does: the id in upper case, and
+// "~n" for the n-th sharing it, counted across the parts in order, each
+// in document order. It walks each part once.
+func (w *Workspace) storyAddresses() (map[*tree.Node]string, error) {
+	parts, err := w.StoryParts()
+	if err != nil {
+		return nil, err
+	}
+	out := map[*tree.Node]string{}
+	seen := map[string]int{}
+	for _, name := range parts {
+		if name == w.doc {
+			continue
+		}
+		doc, err := w.Tree(name)
+		if err != nil || doc.Root() == nil {
+			continue // read leaves an unreadable story out, and so does the resolver
+		}
+		doc.Root().Walk(func(n *tree.Node) bool {
+			if !model.IsW(n, "p") {
+				return true
+			}
+			if v, ok := model.Attr(n, "paraId"); ok {
+				base := strings.ToUpper(v)
+				seen[base]++
+				out[n] = base
+				if k := seen[base]; k > 1 {
+					out[n] = base + "~" + strconv.Itoa(k)
+				}
+			}
+			return true
+		})
+	}
+	return out, nil
+}
+
+// storedParaID returns paragraph p's stored w14:paraId in upper case, or
+// "".
 func storedParaID(p *tree.Node) string {
 	name := storedAttr(p, "paraId")
 	if name == "" {
