@@ -156,3 +156,49 @@ func TestDamagedMemberSave(t *testing.T) {
 	}
 	laws.DamagedMemberSave(t, run, testdeck.Slides(t), plan, damagedSlide)
 }
+
+// readNotes runs read on in and returns the slides it lists
+// ("slideN@index") and its notes.
+func readNotes(t *testing.T, in string) (slides []string, notes []struct{ At, Reason string }) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"read", in}, &stdout, &stderr); code != 0 {
+		t.Fatalf("read: exit %d %s", code, stderr.String())
+	}
+	var r struct {
+		Slides []struct {
+			Index int
+			Slide string
+		} `json:"slides"`
+		Notes []struct{ At, Reason string } `json:"notes"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	if p := laws.Unexplained(stdout.String()); p != "" {
+		t.Errorf("read carries %q", p)
+	}
+	for _, s := range r.Slides {
+		slides = append(slides, fmt.Sprintf("%s@%d", s.Slide, s.Index))
+	}
+	return slides, r.Notes
+}
+
+// TestMissingSlidePart (contract section 10; hunt5 finding 1,
+// pptx-no-slide1.pptx): a slide the presentation lists whose part is
+// not in the package is left out of read's slides with a note at its
+// address, not dropped silently.
+func TestMissingSlidePart(t *testing.T) {
+	in := laws.WithoutParts(t, testdeck.Slides(t), damagedSlide)
+	slides, notes := readNotes(t, in)
+	if strings.Join(slides, ",") != "slide1@1,slide3@2,slide4@3" {
+		t.Errorf("read lists %v", slides)
+	}
+	noted := false
+	for _, n := range notes {
+		noted = noted || n.At == "slide2" && strings.Contains(n.Reason, damagedSlide+" is not in the package")
+	}
+	if !noted {
+		t.Errorf("no note at slide2 says %s is missing: %+v", damagedSlide, notes)
+	}
+}

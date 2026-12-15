@@ -3330,7 +3330,11 @@ Real files have defects the tool did not make. The rule:
   that targets it refuses (contract change, owner sign-off pending).
   **pptx**: a slide that cannot be read is left out of `read`'s
   `slides` with a note at its address (`{"at":"slide2","reason":"ppt/slides/slide2.xml
-  cannot be read: its zip member is damaged"}`); the other slides keep
+  cannot be read: its zip member is damaged"}`); a slide the
+  presentation lists whose part is not in the package likewise
+  (`"ppt/slides/slide2.xml is not in the package, though the
+  presentation lists it"`), and a slide list entry whose relationship
+  is missing has a note at the presentation part; the other slides keep
   their `index` in presentation order; `--slide` on it and an op on it
   are `unreadable_target`; an edit result that lists it in `changed`
   (it moved) shows only `index`, `slide` and `part` (contract change,

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -27,6 +28,10 @@ type Deck struct {
 	Omitted []Omission
 	// Slides are the slide part names in presentation order.
 	Slides []string
+	// Unlisted are the entries of the presentation's slide list that
+	// name no slide part of the package, each left out of Slides with
+	// the reason (Readable reports them).
+	Unlisted []Omission
 
 	media map[string]*MediaFacts // by part name, once read
 }
@@ -115,10 +120,16 @@ func OpenDeck(p *opc.Package) (*Deck, error) {
 		}
 		r, ok := prels.Get(rid)
 		if !ok {
+			d.Unlisted = append(d.Unlisted, Omission{strings.TrimPrefix(d.PresPart, "/"), "the slide list names relationship " + rid + ", which the presentation's relationships do not have"})
 			continue
 		}
 		name, err := prels.TargetPart(r)
-		if err != nil || !p.Has(name) {
+		if err != nil {
+			d.Unlisted = append(d.Unlisted, Omission{strings.TrimPrefix(d.PresPart, "/"), "the slide list's relationship " + rid + " names no part: " + cli.Explain(err)})
+			continue
+		}
+		if !p.Has(name) {
+			d.Unlisted = append(d.Unlisted, Omission{ShortName(name), strings.TrimPrefix(name, "/") + " is not in the package, though the presentation lists it"})
 			continue
 		}
 		d.Slides = append(d.Slides, name)
@@ -222,10 +233,11 @@ func (d *Deck) List() ([]SlideInfo, error) {
 // that a slide that cannot be read (a damaged zip member, XML that is
 // not well formed) is left out, with an omission at its short name
 // saying why (contract section 10); the others keep their presentation
-// index.
+// index. The slide list's entries that name no slide part (Unlisted)
+// come first among the omissions.
 func (d *Deck) Readable() ([]SlideInfo, []Omission) {
 	var out []SlideInfo
-	var om []Omission
+	om := slices.Clone(d.Unlisted)
 	for i, s := range d.Slides {
 		info, err := d.Info(s)
 		if err != nil {
