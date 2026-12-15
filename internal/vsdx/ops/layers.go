@@ -66,7 +66,7 @@ func decodeLayers(v *cli.Value, path string, d *cli.Decoder) *[]LayerSpec {
 				d.Value(m.Value, fp, &l.ID)
 			case "name":
 				d.Value(m.Value, fp, &l.Name)
-				if len(d.Errs()) == n && !layerNameOK(*l.Name) {
+				if len(d.Errs()) == n && *l.Name != "" && !layerNameOK(*l.Name) {
 					d.Add(cli.Errorf(cli.CodeInvalidOperation, fp, "layer name %q: want a non-empty name with no control character", *l.Name), m.Value)
 				}
 			case "index":
@@ -95,8 +95,13 @@ func decodeLayers(v *cli.Value, path string, d *cli.Decoder) *[]LayerSpec {
 				d.Add(e, m.Value)
 			}
 		}
-		if l.Index == nil && l.Name == nil {
+		switch {
+		case l.Index == nil && l.Name == nil:
 			d.Add(cli.Errorf(cli.CodeInvalidOperation, ip, "a new layer (no index) needs a name"), item)
+		case l.Index == nil && *l.Name == "":
+			// An existing layer may keep an empty stored name (read
+			// shows it); setPageLayers refuses giving one.
+			d.Add(cli.Errorf(cli.CodeInvalidOperation, cli.Join(ip, "name"), "layer name %q: want a non-empty name with no control character", *l.Name), item)
 		}
 	}
 	return &out

@@ -100,6 +100,11 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 		last = at
 		kept[*l.Index] = true
 	}
+	for i, l := range want {
+		if l.Index != nil && l.Name != nil && *l.Name == "" && st.layers[byIndex[*l.Index]].Name != "" {
+			return false, cli.Errorf(cli.CodeOperationFailed, cli.Index("layers", i)+".name", "a layer name may not be empty: %s keeps its name or takes another", vsd.LayerID(page, st.layers[byIndex[*l.Index]].Name))
+		}
+	}
 	if err := layerNamesFree(want, st.layers, byIndex); err != nil {
 		return false, err
 	}

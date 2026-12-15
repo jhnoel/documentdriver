@@ -225,10 +225,10 @@ func Parse(s string) (Address, error) {
 		return Address{}, badAddress(s, "page<id>/s<id> or page<id>/layer:<name> (page0/s5, page0/layer:Connector)")
 	}
 	if !inMaster && strings.HasPrefix(rest, "layer:") {
+		// An empty name is the address of a layer stored with an empty
+		// Name, which read shows as page0/layer: (Visio stores one:
+		// dave-howard-vsdx tests/test4_connectors.vsdx).
 		name := rest[len("layer:"):]
-		if name == "" {
-			return Address{}, badAddress(s, "page<id>/layer:<name> (page0/layer:Connector)")
-		}
 		a.Kind = KindLayer
 		a.Name = name
 		return a, nil

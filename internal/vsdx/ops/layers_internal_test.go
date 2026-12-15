@@ -61,7 +61,6 @@ func TestDecodeLayers(t *testing.T) {
 		{cli.CodeInvalidOperation, "ops[2].layers[0]"},
 		{cli.CodeInvalidOperation, "ops[2].layers[2]"},
 		{cli.CodeInvalidPlan, "ops[2].layers[3]"},
-		{cli.CodeInvalidOperation, "ops[2].layers[4]"},
 		{cli.CodeInvalidOperation, "ops[2].layers[5]"},
 		{cli.CodeInvalidPlan, "ops[3].layers"},
 	}

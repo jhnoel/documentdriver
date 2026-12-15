@@ -1660,7 +1660,11 @@ Layers.
     indices in order, members equal), and an object's layers in any
     order, stored or inherited, on any object a page holds.
   - Faults before the document opens (`invalid_operation` at the
-    member): an empty name or one with a control character; a
+    member): a name with a control character, or an empty name on a
+    new layer (an existing layer stored with an empty name keeps it:
+    `read` shows `"name": ""` and the address `page0/layer:`, both
+    taken back; giving a layer that has a name an empty one is
+    refused, `operation_failed` at `layers[i].name`); a
     negative index or one given twice; a new layer with no name; an
     item of an object's `layers` that is not a layer address, or one
     given twice.
@@ -2305,7 +2309,7 @@ An address is a string that names one thing in one document.
 | object | `page0/s5`, `master2/s5`; `page0/s5~2` for the second shape sharing id 5. Group children are addressed by their own id; `parent` names the group | vsdx | yes (`~n` is positional) |
 | connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
 | shape data row | `page0/s5/prop:Cost` (the row name) | vsdx | yes |
-| layer | `page0/layer:Connector` (the layer's name); `page.set` `layers` writes them by `index` | vsdx | until renamed |
+| layer | `page0/layer:Connector` (the layer's name; `page0/layer:` for a layer stored with an empty name); `page.set` `layers` writes them by `index` | vsdx | until renamed |
 | field | `page0/s5/field:1` (1-based in the shape's text): a placeholder (§7) | vsdx | positional |
 | media part | `/visio/media/image1.png` (the part name), as `read` shows it in a picture's `image`; taken by `image` and by `vsdx media` | vsdx | until the image is replaced |
 | alias | `$name`, defined by an earlier op's `as` in the same plan. **vsdx**: followed by any suffix the named address takes (`$r/prop:Cost`, `$r:2`) | all | for the plan |

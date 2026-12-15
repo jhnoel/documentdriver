@@ -104,6 +104,7 @@ func TestParse(t *testing.T) {
 		{"$box", Address{Kind: KindAlias, Alias: "box"}},
 		{"page5~2/s3", Address{Kind: KindShape, Container: 5, PageDup: 2, Shape: 3, Dup: 1}},
 		{"page5~2/layer:Flow", Address{Kind: KindLayer, Container: 5, PageDup: 2, Dup: 1, Name: "Flow"}},
+		{"page7/layer:", Address{Kind: KindLayer, Container: 7, PageDup: 1, Dup: 1, Name: ""}},
 		{"master2/s5~2/prop:Cost", Address{Kind: KindProp, InMaster: true, Container: 2, PageDup: 1, Shape: 5, Dup: 2, Name: "Cost"}},
 		{"master2/s5/field:1", Address{Kind: KindField, InMaster: true, Container: 2, PageDup: 1, Shape: 5, Dup: 1, N: 1}},
 		{"page0/s5~3/field:4", Address{Kind: KindField, Container: 0, PageDup: 1, Shape: 5, Dup: 3, N: 4}},
@@ -207,8 +208,13 @@ func FuzzParseAddress(f *testing.F) {
 			if a.Kind == KindField && a.N < 1 {
 				t.Errorf("Parse(%q) = %+v, field below 1", s, a)
 			}
-			if (a.Kind == KindProp || a.Kind == KindLayer) && a.Name == "" {
+			// A layer may have an empty name (page0/layer: addresses a
+			// layer stored with an empty Name); a shape data row may not.
+			if a.Kind == KindProp && a.Name == "" {
 				t.Errorf("Parse(%q) = %+v, empty name", s, a)
+			}
+			if a.Kind == KindLayer && LayerID(PageID(a.Container, a.PageDup), a.Name) != s {
+				t.Errorf("Parse(%q) = %+v, which LayerID gives back as %q", s, a, LayerID(PageID(a.Container, a.PageDup), a.Name))
 			}
 		default:
 			t.Errorf("Parse(%q) = unknown kind %d", s, a.Kind)

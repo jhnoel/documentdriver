@@ -391,7 +391,7 @@ connector shows straight until Visio saves the file.
 | master | `master2`: stored master `ID` | yes |
 | shape | `page0/s5`, `master2/s5`; `page0/s5~2` for the second shape sharing ID 5. Group children are addressed directly (IDs are unique per page across nesting); `parent` gives the group | yes (`~n` positional) |
 | shape data row | `page0/s5/prop:Cost` (the row name, `Prop.Cost` in ShapeSheet formulas) | yes |
-| layer | `page0/layer:Connector` (the layer's name; index in `read`) | until renamed |
+| layer | `page0/layer:Connector` (the layer's name; index in `read`; `page0/layer:` for a layer stored with an empty Name, as dave-howard-vsdx `tests/test4_connectors.vsdx` page7 stores one, hunt3 finding 5) | until renamed |
 | connection site | `s12:3` on the connector's own page; `s12` the whole shape | yes |
 | field placeholder | `page0/s5/field:1` (1-based in the shape's text) | positional |
 | alias | `$name` | for the plan |
