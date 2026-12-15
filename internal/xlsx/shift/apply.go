@@ -41,9 +41,9 @@ type Report struct {
 // inputs through the edit layer, computes every rewrite first (Guard
 // over Parts; SheetData and Element over the edited sheet's
 // Sheet.Pieces, and ExtLst over its extLst; OtherSheet over each other
-// worksheet's text and OtherElements over its conditionalFormatting and
-// dataValidations (their formulas may name the edited sheet), with
-// ExtLst over its extLst, Released when it needs nothing; DefinedName
+// worksheet's text, OtherElements over its conditionalFormatting and
+// dataValidations and OtherExtLst over its extLst (their formulas may
+// name the edited sheet), Released when it needs nothing; DefinedName
 // over each definedName; Table over
 // each table part of the sheet), and only when none refused writes them:
 // Sheet.SetPieces, Sheet.SetFormulaText per FormulaEdit (masters stay
@@ -223,10 +223,10 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 
 // otherElements computes the rewrites another worksheet s needs for e
 // outside its cells (sh.Own its name): the formulas of its conditional
-// formatting and data validations (OtherElements), by local name, only
-// those that change, with their stats given to addStats; and a refusal
-// when its extension list holds a reference e moves (ExtLst). It
-// writes nothing.
+// formatting and data validations (OtherElements) and of its extension
+// list (OtherExtLst: x14 conditional formats, validations and
+// sparklines, ruling C9), by local name, only those that change, with
+// their stats given to addStats. It writes nothing.
 func otherElements(s *edit.Sheet, sh formula.Sheets, e formula.Edit, addStats func(string, Stats)) (map[string]string, error) {
 	var elems map[string]string
 	for _, local := range []string{"conditionalFormatting", "dataValidations", "extLst"} {
@@ -237,13 +237,13 @@ func otherElements(s *edit.Sheet, sh formula.Sheets, e formula.Edit, addStats fu
 		if !present {
 			continue
 		}
+		var out string
+		var stats Stats
 		if local == "extLst" {
-			if err := ExtLst(xml, sh, e); err != nil {
-				return nil, shiftError(err, e.Sheet)
-			}
-			continue
+			out, stats, err = OtherExtLst(xml, sh, e)
+		} else {
+			out, stats, err = OtherElements(local, xml, sh, e)
 		}
-		out, stats, err := OtherElements(local, xml, sh, e)
 		if err != nil {
 			return nil, shiftError(err, e.Sheet)
 		}

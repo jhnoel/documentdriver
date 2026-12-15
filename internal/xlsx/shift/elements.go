@@ -30,14 +30,16 @@ import (
 //     relationship it names is left, unused: the next save by Excel
 //     drops it); autoFilter (ShiftAutoFilter: its ref, filterColumn
 //     colIds and sortState) and sortState (ShiftSortState),
-//     autofilter.go; sheetViews (selection@activeCell and
-//     @sqref, pane@topLeftCell of a pane that is not frozen; one a
-//     delete removes whole stays at its address, as does a dimension; a
-//     frozen pane's topLeftCell is a scroll position and stays,
-//     frozenPane); rowBreaks and colBreaks (brk@id;
-//     count, manualBreakCount).
+//     autofilter.go; sheetViews (selection@activeCell and @sqref; one
+//     a delete removes whole stays at its address, as does a
+//     dimension); rowBreaks and colBreaks (brk@id; count,
+//     manualBreakCount). A view's topLeftCell, the sheetView's and a
+//     pane's in any state (frozen, frozenSplit, split or none), is a
+//     scroll position, not a reference (ECMA-376 Part 1 §18.3.1.66),
+//     and stays (ruling C11).
 //   - refused when affected (*Refused): extLst children with x14
-//     references at or after the point; drawing and legacyDrawing are
+//     references at or after the point (on the edited sheet; another
+//     sheet's are rewritten, OtherExtLst); drawing and legacyDrawing are
 //     checked by Guard, not here (their anchors live in other parts).
 //   - kept as they are: sheetPr, sheetFormatPr, sheetCalcPr,
 //     sheetProtection, protectedRanges (refused when affected),
@@ -161,8 +163,6 @@ func elementSimple(local, src string, e formula.Edit, rule string) (string, erro
 				attrs = []string{"ref"}
 			case local == "sheetViews" && name == "selection":
 				attrs = []string{"activeCell", "sqref"}
-			case local == "sheetViews" && name == "pane" && !frozenPane(src, t):
-				attrs = []string{"topLeftCell"}
 			}
 			for _, attrName := range attrs {
 				a, ok := xmlscan.FindAttr(src, t, attrName)
@@ -180,8 +180,8 @@ func elementSimple(local, src string, e formula.Edit, rule string) (string, erro
 						break
 					}
 					if local == "sheetViews" || local == "dimension" {
-						// A delete removed every cell the selection, pane
-						// or dimension names: it stays at its address, as
+						// A delete removed every cell the selection or
+						// dimension names: it stays at its address, as
 						// Excel leaves a selection (the cells there are
 						// now the ones after the delete); the dimension is
 						// a hint that never shrinks (V: refusing here
@@ -313,20 +313,4 @@ func elementGuard(value string, e formula.Edit) error {
 		}
 	}
 	return nil
-}
-
-// frozenPane reports whether the pane start tag t of src is frozen
-// (pane@state frozen or frozenSplit). A frozen pane's topLeftCell is
-// where its lower pane is scrolled, not a reference (docs/design.md,
-// sheet.set: freeze is derived from sheetView@topLeftCell plus the
-// splits): a shift leaves it, as it leaves sheetView@topLeftCell, so
-// the lower pane never starts inside the frozen rows or columns and
-// the freeze read shows is the one the sheet keeps.
-func frozenPane(src string, t xmlscan.Token) bool {
-	a, ok := xmlscan.FindAttr(src, t, "state")
-	if !ok {
-		return false
-	}
-	v := xmlscan.DecodeAttr(a.Raw(src))
-	return v == "frozen" || v == "frozenSplit"
 }

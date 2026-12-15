@@ -31,8 +31,9 @@ var (
 		"the sheet's dimension, merged cells, column widths (cols), row and column breaks",
 		"hyperlink ranges",
 		"conditional formatting and data validation ranges and formulas",
+		"the formulas of every other sheet's extension list (x14 conditional formatting, data validation, sparklines)",
 		"the sheet's filter (its range, the filtered columns, its sort state) and the sheet's sort state",
-		"selections and panes of the sheet's views (a frozen pane keeps its split and its scroll position, so the frozen rows and columns read shows stay)",
+		"selections of the sheet's views (a view's topLeftCell, the sheet view's and a pane's, frozen or split, is a scroll position and stays)",
 		"table ranges (row shifts), with their autoFilter and sortState",
 	}
 	// structuralRefuses is the closed list of constructs a shift refuses
@@ -44,7 +45,7 @@ var (
 		"a data table the shift cuts",
 		"a pivot table or pivot cache source on the sheet",
 		"a table crossed by a column shift; deleting a table's header row or its last data row",
-		"x14 extension references (sparklines, x14 conditional formatting and data validation) at or after the shift",
+		"x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift",
 		"a reference to the sheet from another workbook (external link)",
 		"drawing anchors and chart ranges at or after the shift (charts, images, shapes)",
 		"comments and threaded comments at or after the shift",

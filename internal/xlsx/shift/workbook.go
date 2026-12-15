@@ -163,12 +163,13 @@ func RewriteFormulas(local, xml string, fn func(text string) (string, error)) (s
 	return out, stats, nil
 }
 
-// ExtLst refuses a worksheet's extension list (xml, its extLst element;
-// sh.Own the sheet's name) when e would move a reference of one of its
-// formulas (the xm:f of x14 conditional formats, validations and
-// sparklines): the contract's structural list refuses x14 extension
-// references at or after the point, on every sheet, and the tool does
-// not rewrite them. A formula that does not lex and may name e.Sheet is
+// ExtLst refuses the edited sheet's extension list (xml, its extLst
+// element; sh.Own the sheet's name) when e would move a reference of
+// one of its formulas (the xm:f of x14 conditional formats, validations
+// and sparklines): their xm:sqref ranges would have to move too, which
+// the tool does not do, so the structural list refuses x14 extension
+// references on the edited sheet (ruling C9; another sheet's are
+// rewritten by OtherExtLst). A formula that does not lex and may name e.Sheet is
 // an *Unlexed, as in OtherSheet.
 func ExtLst(xml string, sh formula.Sheets, e formula.Edit) error {
 	if !mayName(xml, e.Sheet) && !strings.EqualFold(sh.Own, e.Sheet) {

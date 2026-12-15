@@ -427,9 +427,10 @@ func (w *sdW) rowTag(t xmlscan.Token) (int, error) {
 	if hasR && newRow != n && newRow == outImpRow && attr.Quote(w.xml) == '\'' {
 		w.dropAttr(attr)
 	} else if hasR && newRow != n {
-		w.emitTo(attr.ValueStart)
+		start, end := sdTrimmed(w.xml, attr)
+		w.emitTo(start)
 		w.writeInt(newRow)
-		w.at = attr.ValueEnd
+		w.at = end
 	} else if !hasR && newRow != n {
 		w.insertR(t, func() { w.writeInt(newRow) })
 	}
@@ -438,6 +439,21 @@ func (w *sdW) rowTag(t xmlscan.Token) (int, error) {
 		w.stack = append(w.stack, sdFr{t.Local(w.xml), sdKRow, false})
 	}
 	return t.End, nil
+}
+
+// sdTrimmed returns the span of attribute a's value in xml without its
+// leading and trailing XML whitespace: a rewritten r keeps the spaces
+// around the number as they were, so an insert then its inverse delete
+// restores the attribute's bytes.
+func sdTrimmed(xml string, a xmlscan.Attr) (start, end int) {
+	start, end = a.ValueStart, a.ValueEnd
+	for start < end && xmlscan.IsSpace(xml[start]) {
+		start++
+	}
+	for end > start && xmlscan.IsSpace(xml[end-1]) {
+		end--
+	}
+	return start, end
 }
 
 // sdFormatOnlyRow reports whether the row starting at t holds only
@@ -545,9 +561,10 @@ func (w *sdW) cellTag(t xmlscan.Token) (int, error) {
 	if hasR && (newR != r || newC != c) && newR == w.outRow && newC == outImpCol && !rowAbs && !colAbs && attr.Quote(w.xml) == '\'' {
 		w.dropAttr(attr)
 	} else if hasR && (newR != r || newC != c) {
-		w.emitTo(attr.ValueStart)
+		start, end := sdTrimmed(w.xml, attr)
+		w.emitTo(start)
 		w.writeCell(newR, newC, rowAbs, colAbs)
-		w.at = attr.ValueEnd
+		w.at = end
 	} else if !hasR && (newR != r || newC != c) {
 		w.insertR(t, func() { w.writeCell(newR, newC, rowAbs, colAbs) })
 	}

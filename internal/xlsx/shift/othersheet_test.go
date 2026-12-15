@@ -178,26 +178,6 @@ const x14List = `<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns
 	`<x14:dataValidations count="1" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidation type="list">` +
 	`<x14:formula1><xm:f>Other!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>A1:A3</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>`
 
-// TestApplyOtherSheetX14: an x14 formula (extension list) on another
-// sheet that a shift would move is refused, as the contract's
-// structural list refuses x14 extension references at or after the
-// point; one the shift leaves alone does not stop it.
-func TestApplyOtherSheetX14(t *testing.T) {
-	ws := xrefWorkspace(t, "", x14List)
-	_, err := Apply(ws, formula.Edit{Sheet: "Other", Kind: formula.InsertRows, At: 2, Count: 1})
-	var r *Refused
-	if !errors.As(err, &r) {
-		t.Fatalf("Apply = %v, want *Refused", err)
-	}
-	if len(ws.Touched()) != 0 {
-		t.Errorf("refusal wrote: %v", ws.Touched())
-	}
-	ws = xrefWorkspace(t, "", x14List)
-	if _, err := Apply(ws, formula.Edit{Sheet: "Other", Kind: formula.InsertRows, At: 4, Count: 1}); err != nil {
-		t.Errorf("a shift after the x14 references: %v", err)
-	}
-}
-
 // TestApplyOwnX14Formula: an x14 formula on the edited sheet whose cells
 // are before the point but whose reference is after it is refused too
 // (its sqref alone passes the extLst guard).
