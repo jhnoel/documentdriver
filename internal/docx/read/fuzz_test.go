@@ -102,6 +102,8 @@ func FuzzRead(f *testing.F) {
 
 // TestSeedDocOutputs pins what the readers derive from the richest seed.
 // The w:tab counts as one character in the locators (model.LeafText).
+// find's text leaves out the w:t outside a run, which read does not
+// show, and selectable_text keeps it (B76 (d), B77).
 func TestSeedDocOutputs(t *testing.T) {
 	d := fuzzSeedDocs(t)[0]
 	opt := Options{Equation: func(*tree.Node) (string, bool, []math.Loss) { return "M", false, nil }}
@@ -131,7 +133,7 @@ func TestSeedDocOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := encodeResult(t, r)
-	for _, w := range []string{`"number":"III.b)"`, `"list":{"continuation_paragraph":false,"continued":false,"format":"lowerLetter","level":1,"num_id":"1","start":2,"value":2}`, `"style":"L"`, `"latex":"M"`, `"text":"barefb"`} {
+	for _, w := range []string{`"number":"III.b)"`, `"list":{"continuation_paragraph":false,"continued":false,"format":"lowerLetter","level":1,"num_id":"1","start":2,"value":2}`, `"style":"L"`, `"latex":"M"`, `"selectable_text":"barefb","style":"L","text":"fb"`} {
 		if !contains(got, w) {
 			t.Errorf("find: missing %s in\n%s", w, got)
 		}

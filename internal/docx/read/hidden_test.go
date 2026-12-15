@@ -85,10 +85,7 @@ var shownIDs = regexp.MustCompile(`<(?:p|h[1-6]) id="([0-9A-F]{8}(?:~[0-9]+)?)"`
 // fixtures and, with DOCX_CORPUS set, every corpus document, in all three
 // views: the paragraph ids find "" lists are exactly those read's markup
 // of that view shows, and each listed paragraph's text is the text read's
-// markup shows under that id (markupTexts). The paragraphs of
-// textDivergences, where find's text model and read's markup already
-// disagreed before B58, in every view, are checked to still differ (so
-// the list only shrinks) and are otherwise left to the owner.
+// markup shows under that id (markupTexts), with no exemption (B76).
 func TestFindShowsReadCorpus(t *testing.T) {
 	corpustest.Each(t, fixtureFiles(t), func(t *testing.T, f corpustest.File) {
 		b, err := os.ReadFile(f.Path) //nolint:gosec // G304: a fixture or corpus file
@@ -117,13 +114,10 @@ func TestFindShowsReadCorpus(t *testing.T) {
 				}
 				listed[id] = true
 				want, ok := shown[id]
-				_, known := textDivergences[f.Name+"|"+id]
 				switch {
 				case !ok:
 					t.Errorf("--view %s: find lists %s, which read does not show", v, id)
-				case known && m.(Object)["text"] == want:
-					t.Errorf("--view %s: %s is listed in textDivergences but find's text now equals read's: remove it", v, id)
-				case !known && m.(Object)["text"] != want:
+				case m.(Object)["text"] != want:
 					t.Errorf("--view %s: find's text of %s is %q, read shows %q", v, id, m.(Object)["text"], want)
 				}
 			}
@@ -134,17 +128,6 @@ func TestFindShowsReadCorpus(t *testing.T) {
 			}
 		}
 	})
-}
-
-// textDivergences are the paragraphs ("file|id") where find's text and
-// read's markup disagreed before B58, the same in every view and not
-// caused by a view joining paragraphs; each needs an owner ruling on
-// which side is right (T56 report).
-var textDivergences = map[string]string{
-	"ooxmlimport/tdf108714.docx|77456D6F":                   "find counts a line break read's markup leaves out",
-	"ooxmlexport/tdf159158_zOrder_behindDocA.docx|13B0C425": "read shows two drawings, find counts one object",
-	"ooxmlexport/tdf159158_zOrder_behindDocB.docx|005B8614": "read shows two drawings, find counts one object",
-	"testdata/docx/rich-bare-text.docx|3AD8DD8D":            "a w:t outside a w:r: find counts its text, read's markup leaves it out",
 }
 
 // markupTexts returns the text of every addressed paragraph (p, h1..h6
