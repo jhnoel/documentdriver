@@ -42,10 +42,12 @@ func (e *MainPartError) Unwrap() error { return e.Cause }
 // (ruling R7). Package relationships that cannot be read are opc's
 // error, as the other tools give it. A *MainPartError when a target
 // cannot be resolved, there is no such relationship or there are
-// several ("package has 2 officeDocument relationships"), or the target
+// several ("the package has 2 officeDocument relationships; it may have
+// one": which one is the main part cannot be derived), or the target
 // is not in the package; the first and the last are worded as
 // opc.MainPartError words them for every tool ("the package has no
-// workbook part", "the package has no xl/workbook.xml"). An external
+// workbook part", "the package has no workbook part: its relationship
+// names xl/workbook.xml, which is not in the package"). An external
 // officeDocument relationship names no part and is not counted. Part
 // names compare without ASCII case (opc.PartKey), so a target differing
 // from the part's name only in case names that part.
@@ -69,7 +71,7 @@ func WorkbookPart(pkg *opc.Package) (string, error) {
 	case len(targets) == 0:
 		return "", &MainPartError{Message: (&opc.MainPartError{Kind: "workbook"}).Explain()}
 	case len(targets) > 1:
-		return "", &MainPartError{Message: "package has " + strconv.Itoa(len(targets)) + " officeDocument relationships"}
+		return "", &MainPartError{Message: "the package has " + strconv.Itoa(len(targets)) + " officeDocument relationships; it may have one"}
 	case !pkg.Has(targets[0]):
 		return "", &MainPartError{Message: (&opc.MainPartError{Kind: "workbook", Name: targets[0], Err: opc.ErrNoPart}).Explain(), Missing: targets[0]}
 	}

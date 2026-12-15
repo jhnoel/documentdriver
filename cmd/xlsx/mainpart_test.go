@@ -19,7 +19,10 @@ import (
 // officeDocument relationship. Two such relationships, none, or a
 // target the package lacks are invalid_document from every command,
 // with one message; a target that differs from the part's name only in
-// case names that part (part names are case-insensitive).
+// case names that part (part names are case-insensitive). The messages
+// are opc.MainPartError's, one wording for the four tools (ruling
+// C-batch3-8, rule R7, superseding d09c490's "package has no ..."
+// strings).
 func TestMainPartSameInEveryCommand(t *testing.T) {
 	base, err := xlsxtest.Book{Sheets: []xlsxtest.Sheet{{Name: "S", Rows: `<row r="1"><c r="A1"><v>1</v></c></row>`}}}.Bytes()
 	if err != nil {
@@ -43,11 +46,12 @@ func TestMainPartSameInEveryCommand(t *testing.T) {
 	}{
 		{"normal", rels(rel("rId1", "xl/workbook.xml")), ""},
 		{"case-differing target", rels(rel("rId1", "XL/Workbook.XML")), ""},
-		{"two, first missing", rels(rel("rId1", "xl/missing.xml") + rel("rId2", "xl/workbook.xml")), "package has 2 officeDocument relationships"},
-		{"two, both present", rels(rel("rId1", "xl/workbook.xml") + rel("rId2", "/xl/workbook.xml")), "package has 2 officeDocument relationships"},
-		{"target missing", rels(rel("rId1", "xl/missing.xml")), "package has no xl/missing.xml"},
-		{"no officeDocument relationship", rels(""), "package has no officeDocument relationship"},
-		{"no package relationships", noRels, "package has no officeDocument relationship"},
+		{"two, first missing", rels(rel("rId1", "xl/missing.xml") + rel("rId2", "xl/workbook.xml")), "the package has 2 officeDocument relationships; it may have one"},
+		{"two, both present", rels(rel("rId1", "xl/workbook.xml") + rel("rId2", "/xl/workbook.xml")), "the package has 2 officeDocument relationships; it may have one"},
+		{"target missing", rels(rel("rId1", "xl/missing.xml")), "the package has no workbook part: its relationship names xl/missing.xml, which is not in the package"},
+		{"no officeDocument relationship", rels(""), "the package has no workbook part"},
+		{"no package relationships", noRels, "the package has no workbook part"},
+		{"external only", rels(`<Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="http://example.com/x.xlsx" TargetMode="External"/>`), "the package has no workbook part"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			parts, err := xlsxtest.Parts(base)
