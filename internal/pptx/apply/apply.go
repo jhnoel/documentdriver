@@ -197,11 +197,16 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		res.Aliases[a] = slide + "/s" + id
 	}
 	var hzPre, hzPost []Hazard
+	// present holds the object ids of every slide read after the plan,
+	// by slide: an alias to an object a later operation deleted leaves
+	// aliases, as one on a deleted slide does.
+	present := map[string]map[string]bool{}
 	for _, slide := range created {
 		post, err := readSlide(out, slide)
 		if err != nil {
 			return nil, err
 		}
+		present[ascii.Lower(slideName(slide))] = objectIDs(post)
 		hzPost = append(hzPost, hazards(post)...)
 	}
 	for _, slide := range p.Slides() {
@@ -226,10 +231,8 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		for _, o := range pre.Objects {
 			before[o.ID] = o
 		}
-		after := map[string]bool{}
-		for _, o := range post.Objects {
-			after[o.ID] = true
-		}
+		after := objectIDs(post)
+		present[ascii.Lower(slideName(slide))] = after
 		moved := reordered(pre, post)
 		vo := view.Options{Units: p.Units, Slide: post.Name}
 		for _, o := range post.Objects {
@@ -261,6 +264,12 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		hzPost = append(hzPost, hazards(post)...)
 	}
 	res.Hazards = plan.MarkNew(hzPre, hzPost)
+	for a, addr := range res.Aliases {
+		slide, id, _ := strings.Cut(addr, "/")
+		if ids, ok := present[ascii.Lower(slide)]; ok && !ids[id] {
+			delete(res.Aliases, a)
+		}
+	}
 	for _, s := range tx.DeletedSlides() {
 		if !made[ascii.Lower(s)] {
 			res.Deleted = append(res.Deleted, s)
@@ -273,6 +282,15 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 	}
 	res.Changed = append(res.Changed, moved...)
 	return res, nil
+}
+
+// objectIDs returns the ids of every object of slide s.
+func objectIDs(s *model.Slide) map[string]bool {
+	ids := make(map[string]bool, len(s.Objects))
+	for _, o := range s.Objects {
+		ids[o.ID] = true
+	}
+	return ids
 }
 
 // slideName returns the slide address an operation's slide argument

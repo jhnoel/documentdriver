@@ -383,7 +383,9 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		// paragraph-id repair (reading it gives the same ids), and no
 		// output file is written.
 		tx.Rollback()
-		return &folded{report: rep, aliases: aliasAddresses(ws.Registry())}, nil
+		aliases := aliasAddresses(ws.Registry())
+		dropDeadParagraphs(aliases, before.sums)
+		return &folded{report: rep, aliases: aliases}, nil
 	}
 	// The repaired ids and the created paragraphs' ids are written now.
 	if err := ws.Finish(); err != nil {
@@ -434,7 +436,9 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if f.output, err = model.OpenDocument(f.snapshot); err != nil {
 		return nil, err
 	}
-	f.paras, f.deleted = paragraphChanges(before, f.output)
+	after := paragraphsByID(f.output)
+	f.paras, f.deleted = paragraphChanges(before, after)
+	dropDeadParagraphs(f.aliases, after.sums)
 	f.deleted = append(f.deleted, removed...)
 	if f.markup, err = view.AffectedMarkup(f.output, f.paras, opt.View); err != nil {
 		return nil, err
@@ -545,8 +549,7 @@ func paragraphSum(p *tree.Node) [sha256.Size]byte {
 
 // paragraphChanges compares the main document's paragraphs by address:
 // new or changed ones, and those that went.
-func paragraphChanges(before paragraphs, output *model.Document) (changed, deleted []string) {
-	after := paragraphsByID(output)
+func paragraphChanges(before, after paragraphs) (changed, deleted []string) {
 	for _, id := range after.order {
 		if b, ok := before.sums[id]; !ok || b != after.sums[id] {
 			changed = append(changed, id)

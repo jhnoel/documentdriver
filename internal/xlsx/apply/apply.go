@@ -97,7 +97,8 @@ type Result struct {
 	// (the ids finishUnits reported, without re-decoding Changed's
 	// JSON; --changed ids prints these).
 	ChangedIDs []string
-	// Deleted are the addresses that no longer exist, in op order.
+	// Deleted are the addresses the input had that no longer exist, as
+	// the input addressed them (origins), in op order.
 	Deleted []string
 	// Hazards: stale-values (the save asks Excel to recalculate; new
 	// when the input did not already ask), ref-error (new: a delete made
@@ -140,6 +141,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// invalid_output's path.
 	firstOp := map[string]int{}
 	var refErrs []string
+	org := newOrigins()
 	for i, op := range p.Ops {
 		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
 		if err := ops.ResolveAliases(op.Spec, res.Aliases); err != nil {
@@ -179,7 +181,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 			units[u.ID] = len(res.Units)
 			res.Units = append(res.Units, u)
 		}
-		res.Deleted = append(res.Deleted, env.Deleted...)
+		res.Deleted = append(res.Deleted, org.step(op.Name, env)...)
 		refErrs = append(refErrs, env.RefErrors...)
 	}
 	opt.mark("operations done")

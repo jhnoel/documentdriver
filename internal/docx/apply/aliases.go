@@ -1,6 +1,8 @@
 package apply
 
 import (
+	"crypto/sha256"
+	"errors"
 	"reflect"
 	"strconv"
 	"strings"
@@ -241,18 +243,61 @@ func defineAliases(reg *docxedit.Registry, spec ops.Spec, created []string) erro
 
 // aliasAddresses maps each alias to the address it names at the end of
 // the plan: a paragraph's id, or a table's current position. Group names
-// map to nothing (their members are listed).
+// map to nothing (their members are listed). A row or column insertion's
+// alias names no table: each inserted row ("r/row:1") is listed, or for
+// a column insertion each inserted cell ("c/row:1/cell:1"), as a plan
+// addresses them. A table, row or cell a later operation deleted is left
+// out; paragraphs are checked against the output (dropDeadParagraphs).
 func aliasAddresses(reg *docxedit.Registry) map[string]string {
 	out := map[string]string{}
 	aliases, _ := reg.Aliases()
 	for name, v := range aliases {
-		if strings.HasPrefix(v, "$") {
-			if _, addr, err := reg.Table(v); err == nil {
-				out[name] = addr
-			}
+		if !strings.HasPrefix(v, "$") {
+			out[name] = v
 			continue
 		}
-		out[name] = v
+		if _, addr, err := reg.Table(v); err == nil {
+			out[name] = addr
+			continue
+		} else if !errors.Is(err, docxedit.ErrUnknownHandle) {
+			continue
+		}
+		bound := map[string]bool{}
+		for _, h := range reg.Handles(v + "/") {
+			bound[h] = true
+			if boundAncestor(bound, h, len(v)) {
+				continue
+			}
+			if _, addr, err := reg.Table(h); err == nil {
+				out[strings.TrimPrefix(h, "$")] = addr
+			}
+		}
 	}
 	return out
+}
+
+// boundAncestor reports whether a handle that h extends past its alias
+// (the first n bytes, "$r") is in bound: a cell of a bound row.
+func boundAncestor(bound map[string]bool, h string, n int) bool {
+	for i := len(h) - 1; i > n; i-- {
+		if h[i] == '/' && bound[h[:i]] {
+			return true
+		}
+	}
+	return false
+}
+
+// dropDeadParagraphs removes from aliases each one that names a
+// paragraph the document no longer has (in has the ids of the
+// paragraphs of every story as the plan leaves them): an alias to what
+// a later operation deleted leaves the result's aliases.
+func dropDeadParagraphs(aliases map[string]string, in map[string][sha256.Size]byte) {
+	for name, v := range aliases {
+		if strings.HasPrefix(v, "table:") {
+			continue
+		}
+		if _, ok := in[strings.ToUpper(v)]; !ok {
+			delete(aliases, name)
+		}
+	}
 }

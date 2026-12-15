@@ -179,6 +179,20 @@ func (r *Registry) BindTableSuffixes(alias string, nodes map[string]*tree.Node) 
 	}
 }
 
+// Handles returns, sorted, every table, row and cell handle bound under
+// prefix ("$r/" gives "$r/row:1", "$r/row:1/cell:1", ...), deleted
+// ones included.
+func (r *Registry) Handles(prefix string) []string {
+	var out []string
+	for h := range r.tables {
+		if strings.HasPrefix(h, prefix) {
+			out = append(out, h)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // claim reserves name for an alias or group.
 func (r *Registry) claim(name string) error {
 	if _, ok := r.aliases[name]; ok {

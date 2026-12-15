@@ -707,7 +707,7 @@ func TestE2EImplicitPositions(t *testing.T) {
 
 // TestE2ESheetDeleteDropsUnits: what earlier ops reported on a sheet the
 // plan then deletes leaves the result (changed ids, aliases), and the
-// sheet is listed as deleted.
+// sheet, which the plan made, is not listed as deleted.
 func TestE2ESheetDeleteDropsUnits(t *testing.T) {
 	xlsxtest.Skip(t, func() {
 		in, _ := v2Write(t)
@@ -732,8 +732,10 @@ func TestE2ESheetDeleteDropsUnits(t *testing.T) {
 		if _, ok := res.Aliases["s"]; ok {
 			t.Errorf("aliases keep the deleted sheet: %v", res.Aliases)
 		}
-		if !slices.Contains(res.Deleted, "sheet:Tmp") {
-			t.Errorf("deleted %v lacks sheet:Tmp", res.Deleted)
+		// The plan made the sheet, so deleted does not list it: deleted
+		// lists only what the input had (docs/contract.md §4).
+		if len(res.Deleted) != 0 {
+			t.Errorf("deleted %v lists the sheet the plan made", res.Deleted)
 		}
 	})
 }

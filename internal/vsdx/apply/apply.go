@@ -76,6 +76,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 	changed := make([]string, 0)
 	changedSeen := map[string]bool{}
 	deleted := make([]string, 0)
+	dead := map[string]bool{}
 	staleDetail := ""
 	staleOp := -1
 	for i, spec := range p.Ops {
@@ -125,6 +126,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 			}
 		}
 		deleted = append(deleted, del...)
+		markDeadAliases(res.Aliases, del, dead)
 		if stale != "" && staleDetail == "" {
 			staleDetail = stale
 			staleOp = i
@@ -144,7 +146,15 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 			return nil, err
 		}
 	}
-	if len(seenPart) == 0 {
+	// The parts whose bytes differ from the input's now: a part an
+	// earlier op changed and a later one restored (an object or page
+	// made and deleted again) is not one, and a plan that leaves every
+	// part as it was writes nothing.
+	finalParts, err := ws.Package().ChangedParts()
+	if err != nil {
+		return nil, fmt.Errorf("apply: changed parts: %w", err)
+	}
+	if len(finalParts) == 0 {
 		tx.Rollback()
 		if !opt.DryRun {
 			res.NewBase = res.Base
@@ -153,11 +163,18 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 		res.Deleted = []string{}
 		res.Hazards = []plan.Hazard{}
 		res.Parts = []string{}
+		dropAliases(res.Aliases, dead)
 		return &res, nil
 	}
-	parts := slices.Sorted(maps.Keys(seenPart))
+	parts := make([]string, 0, len(finalParts))
+	for _, part := range finalParts {
+		parts = append(parts, opc.PartKey(part))
+	}
+	slices.Sort(parts)
 	res.Parts = parts
-	res.Deleted = deleted
+	if res.Deleted, err = inputDeleted(input, res.Base, p.Units, deleted); err != nil {
+		return nil, err
+	}
 
 	var sealedBytes []byte
 	var gateErr error
@@ -199,6 +216,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 	if staleDetail != "" {
 		res.Hazards = append([]plan.Hazard{{Kind: "stale-values", ID: "document", Detail: staleDetail, New: !inputRecalc}}, res.Hazards...)
 	}
+	dropAliases(res.Aliases, dead)
 	return &res, nil
 }
 
