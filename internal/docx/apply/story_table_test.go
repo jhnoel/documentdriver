@@ -119,8 +119,9 @@ func TestStoryTableKept(t *testing.T) {
 // TestStoryTableUnpaired (ruling B40): a header holding a table whose
 // first paragraph's placeholder is sent back in its last paragraph
 // cannot be edited paragraph by paragraph, and a rebuild would lose the
-// table: direct, it is refused operation_failed at ops[0].html; tracked,
-// the placeholder guard refuses it first (refused_in_mode).
+// table: it is refused operation_failed at ops[0].html, in both modes
+// (tracked, the placeholder guard applies only to a story without a
+// table, which is rebuilt: lead ruling on R9, B40).
 func TestStoryTableUnpaired(t *testing.T) {
 	in := storyKeepDocx(t, `<w:p><w:r><w:t xml:space="preserve">start </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>`+storyTable)
 	header := storyMarkups(t, in)[1]["header default"]
@@ -134,12 +135,6 @@ func TestStoryTableUnpaired(t *testing.T) {
 		r, err := runText(path, opsText(t, path, mode, setStoryOp("header", "1", "default", edited)), Options{View: viewOpt})
 		if err != nil {
 			t.Fatal(err)
-		}
-		if mode == laws.Track {
-			if r.Outcome != Rejected || r.Diagnostic.Code != "refused_in_mode" {
-				t.Errorf("track: %v %+v, want refused_in_mode", r.Outcome, r.Diagnostic)
-			}
-			continue
 		}
 		if r.Outcome != Rejected || r.Diagnostic.Code != "operation_failed" || r.Diagnostic.Path != "ops[0].html" ||
 			!strings.HasPrefix(r.Diagnostic.Message, "header.set keeps a story's table only while") {

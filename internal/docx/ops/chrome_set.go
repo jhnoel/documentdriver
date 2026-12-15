@@ -116,16 +116,12 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 		}
 	}
 	sent := keptRefs
-	keptPlaceholder := ""
 	for _, p := range paras {
 		for _, a := range p.Atoms {
 			if !isKept(a) {
 				continue
 			}
 			sent = append(sent, a.Ref)
-			if a.Kind == html.AtomOpaque && keptPlaceholder == "" {
-				keptPlaceholder = a.Ref
-			}
 		}
 	}
 	// delete names content by the address read shows (ruling B42).
@@ -164,9 +160,6 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	}
 	if track && untracked != "" {
 		return reject("refused_in_mode", "html", "%s cannot be tracked here: the current story holds a %s, and only paragraphs are tracked in a header or footer; use a direct plan", c.word+".set", untracked)
-	}
-	if track && keptPlaceholder != "" {
-		return reject("refused_in_mode", "html", "%s keeps placeholder %s: moving existing content into a new paragraph cannot be tracked; use a direct plan, or list it in delete", c.word+".set", keptPlaceholder)
 	}
 
 	sh, err := env.sectionHandle(sect)
@@ -211,6 +204,12 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []build.Para, opt build.Options, lists *build.Lists, track bool, link func(string) (string, error), shown map[string]string, tables *storyTables) error {
 	if kept, err := env.keepStory(h, part, root, paras, lists, link, shown, tables); kept || err != nil {
 		return err
+	}
+	// A story that pairs keeps its placeholders where they are, in either
+	// mode (keepStory); the tracked layout below would move them into new
+	// paragraphs, which cannot be tracked (rulings R9, B40).
+	if ref := keptPlaceholderIn(paras); track && ref != "" {
+		return reject("refused_in_mode", "html", "%s keeps placeholder %s in a story it cannot edit paragraph by paragraph: moving existing content into a new paragraph cannot be tracked; use a direct plan, or list it in delete", tables.name(), ref)
 	}
 	olds := root.Elements()
 	fill := func(p *tree.Node, para build.Para) ([][]*tree.Node, error) {
@@ -651,4 +650,17 @@ func (env *Env) sentBackAsRead(sect *tree.Node, c chrome, kind, src string, del 
 	same = len(del) == 0 && !read.Blank && src == read.HTML &&
 		(kind != "first" || titlePageOn(sect)) && (kind != "even" || env.settingsOn("evenAndOddHeaders"))
 	return read, part, same
+}
+
+// keptPlaceholderIn returns the address of the first placeholder paras
+// send back (an existing one kept by its data-ref), "" for none.
+func keptPlaceholderIn(paras []build.Para) string {
+	for _, p := range paras {
+		for _, a := range p.Atoms {
+			if a.Kind == html.AtomOpaque && isKept(a) {
+				return a.Ref
+			}
+		}
+	}
+	return ""
 }

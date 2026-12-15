@@ -226,6 +226,6 @@ func (env *Env) settingsPart() (string, bool) {
 // blocks.
 var (
 	storySetGuards = []string{"refused_in_mode: kind even while even and odd headers are off",
-		"a story holding a table or content control", "keeping a placeholder"}
+		"a story holding a table or content control", "keeping a placeholder in a story it cannot edit paragraph by paragraph"}
 	storyDeleteGuards = []string{"refused_in_mode: a section after the first", "a story holding a table or content control"}
 )

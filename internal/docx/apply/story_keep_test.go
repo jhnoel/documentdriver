@@ -56,8 +56,10 @@ func storyKeepDocx(t *testing.T, first string) string {
 var storyKeepRows = []struct {
 	name, first, from, to string
 	keep                  []string
-	// directOnly: a tracked change is refused (a guard of header.set),
-	// though read's markup sent back is a no-op in both modes.
+	// directOnly: a tracked change is refused (a guard of header.set:
+	// a content control), though read's markup sent back is a no-op in
+	// both modes. A kept placeholder in a story that pairs paragraph by
+	// paragraph is no longer refused tracked (lead ruling on R9, B40).
 	directOnly bool
 }{
 	{name: "empty paragraph's mark run properties (rhbz988516)",
@@ -84,7 +86,7 @@ var storyKeepRows = []struct {
 	{name: "a page number field kept (rhbz988516 footer)",
 		first: `<w:p><w:r><w:rPr><w:snapToGrid w:val="0"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>` +
 			`<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t xml:space="preserve"> of pages</w:t></w:r></w:p>`,
-		from: "pages", to: "sheets", directOnly: true,
+		from: "pages", to: "sheets",
 		keep: []string{`<w:r><w:rPr><w:snapToGrid w:val="0"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>`}},
 	{name: "a page number gallery's content control (tdf92472, FDO76312)",
 		first: `<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Page Numbers (Bottom of Page)"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>` +
@@ -96,7 +98,7 @@ var storyKeepRows = []struct {
 	// its field shows as 1A2B3C4D/opaque:1; header.set takes that back.
 	{name: "a field in a paragraph with a paraId (floattable-anchorpos)",
 		first: `<w:p w14:paraId="1A2B3C4D"><w:r><w:t xml:space="preserve">Page </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>`,
-		from:  "Page", to: "Sheet", directOnly: true,
+		from:  "Page", to: "Sheet",
 		keep: []string{`<w:p w14:paraId="1A2B3C4D">`, `<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>`}},
 	// R4: a field in a text box's paragraph is inside the drawing read
 	// shows as opaque:1; read shows no address of its own (opaque:2), and
@@ -104,8 +106,7 @@ var storyKeepRows = []struct {
 	{name: "a field in a text box (tdf102466)",
 		first: `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape><v:textbox><w:txbxContent>` +
 			`<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`,
-		directOnly: true,
-		keep:       []string{`<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:txbxContent>`}},
+		keep: []string{`<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:txbxContent>`}},
 	// A field split across a text box's paragraphs is inside the drawing
 	// read shows as one placeholder: it keeps the header's paragraphs
 	// paired (tdf167527).
@@ -113,8 +114,7 @@ var storyKeepRows = []struct {
 		first: `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape><v:textbox><w:txbxContent>` +
 			`<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r></w:p>` +
 			`<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`,
-		directOnly: true,
-		keep:       []string{`<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:txbxContent>`}},
+		keep: []string{`<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:txbxContent>`}},
 }
 
 // paraIDAttr matches a stored paragraph id attribute.

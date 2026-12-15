@@ -156,12 +156,14 @@ const (
 // never shows), another image's alias, or an alias naming no image
 // (assets/i99.png) is refused invalid_operation at ops[0].html naming the src, real
 // files of those names in the working directory notwithstanding; a
-// word changed beside the image is applied directly with the drawing's
-// bytes unchanged, and refused tracked by the guard on kept
-// placeholders; the image moved to the last paragraph gets what a
-// moved placeholder gets: directly the story without a table is
-// rebuilt (the drawing's bytes kept) and the one with a table refused
-// (the table would be lost), tracked the placeholder guard refuses.
+// word changed beside the image is applied in both modes with the
+// drawing's bytes unchanged (the story pairs paragraph by paragraph, so
+// the tracked guard on kept placeholders does not apply: lead ruling on
+// R9, B40); the image moved to the last paragraph gets what a moved
+// placeholder gets: the story without a table is rebuilt directly (the
+// drawing's bytes kept) and refused tracked by the placeholder guard,
+// and the one with a table is refused in both modes (the table would
+// be lost).
 // For the image in a table's cell, the table is compared byte for byte
 // with read's: any other src, or the image moved out, is the table
 // refusal; a word changed in the paragraph before it is applied in
@@ -176,8 +178,8 @@ func TestStoryImageAlias(t *testing.T) {
 		wordDirect, wordTrack   string
 		movedDirect, movedTrack string
 	}{
-		{"in a paragraph", imageStory, outImage, outApplied, outGuard, outRebuilt, outGuard},
-		{"in a paragraph, a table after it", imageStory + storyTable, outImage, outApplied, outGuard, outUnpaired, outGuard},
+		{"in a paragraph", imageStory, outImage, outApplied, outApplied, outRebuilt, outGuard},
+		{"in a paragraph, a table after it", imageStory + storyTable, outImage, outApplied, outApplied, outUnpaired, outUnpaired},
 		{"in a table's cell", storyTableStart + imageTable, outTable, outApplied, outApplied, outTable, outTable},
 	}
 	for _, c := range cases {
