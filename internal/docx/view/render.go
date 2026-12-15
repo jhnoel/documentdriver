@@ -1,7 +1,6 @@
 package view
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -517,7 +516,7 @@ func (c *partCtx) renderParagraphGroup(group []*tree.Node, out *strings.Builder)
 		}
 	}
 	out.WriteByte('>')
-	e := &emitter{out: out, c: c, view: v, direct: direct, inherited: inherited, fieldInstr: fieldInstructions(group)}
+	e := &emitter{out: out, c: c, view: v, direct: direct, inherited: inherited, fieldInstr: fieldInstructions(group, v)}
 	for _, p := range group {
 		if len(group) > 1 {
 			if id, ok := c.paraIDs[p]; ok {
@@ -525,7 +524,7 @@ func (c *partCtx) renderParagraphGroup(group []*tree.Node, out *strings.Builder)
 			}
 		}
 		if len(group) > 1 && e.fieldDepth > 0 {
-			out.WriteString(`<span data-field="` + escapeAttr(e.fieldActive) + `"` + c.editable() + `>`)
+			out.WriteString(`<span` + c.fieldAttr(e.fieldActive, p) + c.editable() + `>`)
 		}
 		e.para, e.eqIndex, e.phIndex = p, nil, nil
 		e.content(p, nil, nil)
@@ -594,52 +593,6 @@ func (c *partCtx) commonRunCSS(group []*tree.Node, direct bool) inheritFmt {
 		common.intersect(inheritable(f, hasLink))
 	}
 	return common
-}
-
-// fieldInstructions maps each complex field's begin fldChar in the group to
-// its trimmed instruction text (the w:instrText met before its separate or
-// end); nested fields attach text to the innermost open field.
-func fieldInstructions(group []*tree.Node) map[*tree.Node]string {
-	type open struct {
-		begin *tree.Node
-		instr strings.Builder
-		code  bool
-	}
-	out := map[*tree.Node]string{}
-	var stack []*open
-	for _, p := range group {
-		p.Walk(func(n *tree.Node) bool {
-			if n == p {
-				return true
-			}
-			switch {
-			case model.IsW(n, "fldChar"):
-				switch model.AttrOr(n, "fldCharType") {
-				case "begin":
-					stack = append(stack, &open{begin: n, code: true})
-				case "separate":
-					if len(stack) > 0 {
-						stack[len(stack)-1].code = false
-					}
-				case "end":
-					if len(stack) > 0 {
-						top := stack[len(stack)-1]
-						stack = stack[:len(stack)-1]
-						out[top.begin] = rustTrim(top.instr.String())
-					}
-				}
-			case model.IsW(n, "instrText"):
-				if len(stack) > 0 && stack[len(stack)-1].code {
-					stack[len(stack)-1].instr.WriteString(model.TextContent(n))
-				}
-			}
-			return true
-		})
-	}
-	for _, s := range slices.Backward(stack) {
-		out[s.begin] = rustTrim(s.instr.String())
-	}
-	return out
 }
 
 // cellInfo is a cell's span facts from its w:tcPr.

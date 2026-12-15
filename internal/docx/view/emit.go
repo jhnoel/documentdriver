@@ -69,7 +69,7 @@ func (e *emitter) fieldBegin(begin *tree.Node) {
 		instr := e.fieldInstr[begin]
 		e.fieldActive = instr
 		e.finish()
-		e.out.WriteString(`<span data-field="` + escapeAttr(instr) + `"` + e.refAttr(begin) + e.c.editable() + `>`)
+		e.out.WriteString(`<span` + e.c.fieldAttr(instr, e.para) + e.refAttr(begin) + e.c.editable() + `>`)
 	}
 }
 
@@ -524,7 +524,7 @@ func (e *emitter) content(n, ins, del *tree.Node) {
 			if e.fieldDepth == 1 {
 				instr := rustTrim(model.AttrOr(ch, "instr"))
 				e.finish()
-				e.out.WriteString(`<span data-field="` + escapeAttr(instr) + `"` + e.refAttr(ch) + e.c.editable() + `>`)
+				e.out.WriteString(`<span` + e.c.fieldAttr(instr, e.para) + e.refAttr(ch) + e.c.editable() + `>`)
 			}
 			e.content(ch, ins, del)
 			if e.fieldDepth == 1 {
