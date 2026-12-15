@@ -316,7 +316,7 @@ func withoutCharsKey(el, prop string) string {
 		return el
 	}
 	var keep []string
-	for _, kv := range strings.Split(m[1], ";") {
+	for kv := range strings.SplitSeq(m[1], ";") {
 		if k, _, _ := strings.Cut(kv, ":"); k != charsKeyOf[prop] {
 			keep = append(keep, kv)
 		}

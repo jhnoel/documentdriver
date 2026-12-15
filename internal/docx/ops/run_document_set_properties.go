@@ -48,8 +48,7 @@ func (o *SetProperties) Run(env *Env) error {
 		_, err := env.WS.AddPartFrom("/", rel, ct, name, data)
 		return err
 	})
-	var ce *cli.Error
-	if errors.As(err, &ce) {
+	if ce, ok := errors.AsType[*cli.Error](err); ok {
 		return &Rejection{Code: ce.Code, Field: ce.Path, Msg: ce.Message, Detail: ce.Detail}
 	}
 	return err

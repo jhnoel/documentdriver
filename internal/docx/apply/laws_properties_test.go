@@ -299,8 +299,7 @@ func TestSetPropertiesCorpus(t *testing.T) {
 			}
 			before := mustRead(t, path)
 			if err := runPlanIn(path, laws.Direct, "["+string(b)+"]"); err != nil {
-				var r refusal
-				if errors.As(err, &r) {
+				if _, ok := errors.AsType[refusal](err); ok {
 					n.refused++
 					t.Logf("identity refused: %v", err)
 					return
@@ -314,8 +313,7 @@ func TestSetPropertiesCorpus(t *testing.T) {
 		}
 		dst := filepath.Join(t.TempDir(), "titled.docx")
 		if err := runPlan(path, dst, laws.Direct, `[{"op":"document.set_properties","title":"Corpus <title> & co"}]`); err != nil {
-			var r refusal
-			if errors.As(err, &r) {
+			if _, ok := errors.AsType[refusal](err); ok {
 				n.refused++
 				t.Logf("set refused: %v", err)
 				return
