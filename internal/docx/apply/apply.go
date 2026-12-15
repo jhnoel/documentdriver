@@ -328,7 +328,9 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 			Author: p.Author, Mode: p.ChangeMode, Index: i, Now: now, Source: source, PlanSeed: seed,
 			WS: ws, Rev: revise.New(p.Author, now, mode),
 		}
-		env.Rev.SetIDs(ws)
+		if mode == revise.Track {
+			env.Rev.SetFloor(ws) // ruling B39: one revision id counter for the document
+		}
 		spec, err := resolveAliases(ws.Registry(), op.Spec)
 		if err == nil {
 			err = claimAlias(ws.Registry(), spec)

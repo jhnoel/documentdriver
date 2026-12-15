@@ -45,8 +45,8 @@ func partText(t *testing.T, path, part string) string {
 // TestStoryParagraphs: a paragraph of a header (or another story) is
 // addressed by its stored w14:paraId, as read lists bookmark anchors
 // there, and text operations edit it in its own part: revisions are
-// numbered from the package's one sequence (above the body's 70), and
-// the body is untouched. A body paragraph
+// numbered above every story's ids (ruling B39: the body holds 70, the
+// header 50), and the body is untouched. A body paragraph
 // with the same id would win.
 func TestStoryParagraphs(t *testing.T) {
 	in := writeFixture(t, "sections.docx")

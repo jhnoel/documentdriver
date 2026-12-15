@@ -67,23 +67,10 @@ type Reviser struct {
 	// visited counts the nodes Finish's numbering walks visited: one
 	// walk of each part per Finish, which the tests hold it to.
 	visited int
-	// ids, when set, numbers the revisions from the package's one
-	// sequence (SetIDs).
-	ids IDs
+	// floor is the document-wide revision id counter (SetFloor), nil
+	// for per-part numbering.
+	floor Floor
 }
-
-// IDs is the package's revision id allocator (the docx workspace): ids
-// unique across every story part.
-type IDs interface {
-	// ReserveRevisionIDs makes later ids larger than top.
-	ReserveRevisionIDs(part string, top uint64) error
-	// RevisionID returns a fresh id for a revision in part.
-	RevisionID(part string) (string, error)
-}
-
-// SetIDs makes Finish number the revisions from ids, so they are unique
-// across the package; without it each part is numbered on its own.
-func (r *Reviser) SetIDs(ids IDs) { r.ids = ids }
 
 // shell is a property container the reviser created, and its editor.
 type shell struct {
@@ -102,6 +89,21 @@ type authored struct {
 func New(author string, now time.Time, mode Mode) *Reviser {
 	return &Reviser{author: author, date: now.UTC().Format(DateLayout), mode: mode}
 }
+
+// Floor is the document-wide revision id counter Finish numbers from:
+// the docx edit workspace.
+type Floor interface {
+	// NextRevisionID returns the lowest revision id no story of the
+	// document holds and no earlier call or reservation gave.
+	NextRevisionID() (uint64, error)
+	// ReserveRevisionIDs marks every id up to last as given.
+	ReserveRevisionIDs(last uint64)
+}
+
+// SetFloor makes Finish number authored revisions from f as well as from
+// the part's own highest id (ruling B39: a new revision's number names it
+// alone across every story). Without it Finish numbers per part.
+func (r *Reviser) SetFloor(f Floor) { r.floor = f }
 
 // Mode returns the reviser's change mode.
 func (r *Reviser) Mode() Mode { return r.mode }
@@ -440,9 +442,9 @@ func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
 }
 
 // Finish ends the operation. In Track mode it gives the authored
-// revisions still in the document their ids, in document order: each
-// part's highest revision id plus one, then upwards, or with SetIDs the
-// package allocator's next ids above that. In Direct mode it accepts
+// revisions still in the document their ids: each part's highest revision
+// id plus one, and not below the floor's next id when SetFloor gave one,
+// then upwards, in document order. In Direct mode it accepts
 // exactly the authored revisions. In either mode it then removes the
 // hyperlinks whose content the operation deleted and that it leaves
 // without content (dropLinks: rulings B8, R9, as revision.accept does).
@@ -502,24 +504,22 @@ func (r *Reviser) Finish() (int, error) {
 		top, ordered, seen := revisionIDs(root, mine)
 		r.visited += seen
 		next := top + 1
-		if r.ids != nil && len(ordered) > 0 {
-			if err := r.ids.ReserveRevisionIDs(handle[ordered[0]].Part(), top); err != nil {
+		if r.floor != nil && len(ordered) > 0 {
+			f, err := r.floor.NextRevisionID()
+			if err != nil {
 				return total, fmt.Errorf("%w: %w", ErrRevise, err)
 			}
+			next = max(next, f)
 		}
 		for _, n := range ordered {
-			id := strconv.FormatUint(next, 10)
-			if r.ids != nil {
-				var err error
-				if id, err = r.ids.RevisionID(handle[n].Part()); err != nil {
-					return total, fmt.Errorf("%w: %w", ErrRevise, err)
-				}
-			}
-			if err := handle[n].SetNodeAttr(n, wName(n, "id"), id); err != nil {
+			if err := handle[n].SetNodeAttr(n, wName(n, "id"), strconv.FormatUint(next, 10)); err != nil {
 				return total, fmt.Errorf("%w: %w", ErrRevise, err)
 			}
 			next++
 			total++
+		}
+		if r.floor != nil && len(ordered) > 0 {
+			r.floor.ReserveRevisionIDs(next - 1)
 		}
 	}
 	if err := r.dropLinks(); err != nil {

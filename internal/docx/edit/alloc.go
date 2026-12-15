@@ -16,9 +16,9 @@ import (
 )
 
 // The workspace is the one allocator of every id an operation writes:
-// revision ids (unique across the package's stories: the body, headers,
-// footers, footnotes, endnotes and comments), paragraph ids
-// (content-derived), comment ids and comment paragraph ids (unique
+// revision ids (one document-wide counter above every story part's
+// highest id, ruling B39), paragraph
+// ids (content-derived), comment ids and comment paragraph ids (unique
 // across every part), durable ids, bookmark ids, numbering ids,
 // relationship ids and part names. Each follows docxdriver 0.5.2's rule,
 // named on the method, over the working trees as they stand, so ids
@@ -30,16 +30,20 @@ import (
 // trees: revision ids stay reserved after the revision they named is
 // settled away.
 type allocState struct {
-	revNext    uint64          // next revision id to try
-	revSeen    map[string]bool // revision ids in use or used, in any part
-	revScanned map[string]bool // part keys whose revision ids are counted
-	revDone    map[*tree.Node]bool
+	revNext map[string]uint64          // part key -> next revision id
+	revSeen map[string]map[string]bool // part key -> revision ids in use or used
+	revDone map[*tree.Node]bool        // created revision elements already numbered
+	// revStories is one more than the highest revision id of every
+	// story part, read once (revStoriesRead) per workspace; revGiven is
+	// one more than the highest id RevisionID, NextRevisionID or a
+	// reservation gave. Together they are the document-wide floor.
+	revStories, revGiven uint64
+	revStoriesRead       bool
 }
 
 // revisionTags are the WordprocessingML elements whose w:id is a revision
-// id; they share one sequence across the package. The last four, move
-// range markers, pair a start with its end by id and are never
-// renumbered.
+// id; they share one sequence per part. The last four, move range
+// markers, pair a start with its end by id and are never renumbered.
 var revisionTags = []string{
 	"ins", "del", "cellIns", "cellDel", "cellMerge", "moveFrom", "moveTo", "rPrChange",
 	"pPrChange", "tblPrChange", "trPrChange", "tcPrChange", "sectPrChange", "tblGridChange",
@@ -78,70 +82,100 @@ func storyScope(doc *tree.Document) *tree.Node {
 	return doc.Root()
 }
 
-// RevisionID returns a fresh revision id for a revision in part, unique
-// across the package (Word's rule; docxdriver's next_revision_id counts
-// each part on its own, so its ids repeat across parts): one more than
-// the largest revision id (every revision element, move range markers
-// included) of the story parts (StoryParts) and part when first asked,
-// then counting up, skipping every id those parts held as stored; every
-// call returns a new id.
+// RevisionID returns a fresh revision id for part (docxdriver's
+// next_revision_id, from the document-wide floor, ruling B39): one more
+// than the largest revision id (every revision element, move range
+// markers included) the part held when it was first asked, and not
+// below NextRevisionID's floor, then counting up; every call returns a
+// new id, never one the part held as stored.
 func (w *Workspace) RevisionID(part string) (string, error) {
 	if err := w.initRevisions(part); err != nil {
 		return "", err
 	}
+	floor, err := w.revisionFloor()
+	if err != nil {
+		return "", err
+	}
+	k := plan.PartKey(part)
+	next := max(w.alloc.revNext[k], floor)
 	for {
-		id := w.alloc.revNext
-		w.alloc.revNext++
+		id := next
+		next++
 		s := strconv.FormatUint(id, 10)
-		if !w.alloc.revSeen[s] {
-			w.alloc.revSeen[s] = true
+		if !w.alloc.revSeen[k][s] {
+			w.alloc.revSeen[k][s] = true
+			w.alloc.revNext[k] = next
+			w.ReserveRevisionIDs(id)
 			return s, nil
 		}
 	}
 }
 
-// ReserveRevisionIDs makes the ids RevisionID returns from now on larger
-// than top: the reviser numbers its revisions above the largest id of
-// the part it writes as the tree stands.
-func (w *Workspace) ReserveRevisionIDs(part string, top uint64) error {
-	if err := w.initRevisions(part); err != nil {
-		return err
+// NextRevisionID implements revise.Floor: one more than the highest
+// revision id of every story part (StoryParts, move range markers left
+// out as Finish leaves them out), read once per workspace from the
+// working trees, and above every id RevisionID, an earlier call or a
+// reservation gave; at least 1. The id it returns counts as given.
+func (w *Workspace) NextRevisionID() (uint64, error) {
+	id, err := w.revisionFloor()
+	if err != nil {
+		return 0, err
 	}
-	if top >= w.alloc.revNext {
-		w.alloc.revNext = top + 1
-	}
-	return nil
+	w.ReserveRevisionIDs(id)
+	return id, nil
 }
 
-// initRevisions counts the revision ids of the story parts once, and of
-// part when it was not counted yet. A story part other than part that
-// cannot be read is left out (a defect elsewhere never blocks an edit);
-// part's own failure is returned.
-func (w *Workspace) initRevisions(part string) error {
-	if w.alloc.revScanned == nil {
-		w.alloc = allocState{revNext: 1, revSeen: map[string]bool{}, revScanned: map[string]bool{}, revDone: map[*tree.Node]bool{}}
-		if stories, err := w.StoryParts(); err == nil {
-			for _, s := range stories {
-				if plan.PartKey(s) == plan.PartKey(part) {
-					continue
-				}
-				if err := w.countRevisions(s); err != nil {
-					continue // an unreadable other story is left out
-				}
-			}
+// ReserveRevisionIDs implements revise.Floor: every id up to last counts
+// as given, so no later RevisionID or NextRevisionID returns it.
+func (w *Workspace) ReserveRevisionIDs(last uint64) {
+	w.alloc.revGiven = max(w.alloc.revGiven, last+1)
+}
+
+// revisionFloor returns the lowest id the document-wide counter may give:
+// above every story part's revision ids (scanned once per workspace, one
+// walk of each story part) and every id given, at least 1.
+func (w *Workspace) revisionFloor() (uint64, error) {
+	if !w.alloc.revStoriesRead {
+		parts, err := w.StoryParts()
+		if err != nil {
+			return 0, err
 		}
+		var next uint64
+		for _, part := range parts {
+			doc, err := w.Tree(part)
+			if err != nil {
+				return 0, err
+			}
+			s := storyScope(doc)
+			if s == nil {
+				continue
+			}
+			s.Walk(func(n *tree.Node) bool {
+				if isRevision(n, false) {
+					if id, ok := model.ParseU64(model.AttrOr(n, "id")); ok && id < math.MaxUint64 {
+						next = max(next, id+1)
+					}
+				}
+				return true
+			})
+		}
+		w.alloc.revStories, w.alloc.revStoriesRead = next, true
 	}
-	return w.countRevisions(part)
+	return max(w.alloc.revStories, w.alloc.revGiven, 1), nil
 }
 
-// countRevisions adds part's revision ids to the allocator once: the
-// ids in use from the part as it was stored (so ids of revisions settled
-// away stay reserved), and the largest from the working tree.
-func (w *Workspace) countRevisions(part string) error {
+// initRevisions reads part's revision ids once: the next id from the
+// working tree, the ids in use from the part as it was stored (so ids of
+// revisions settled away stay reserved).
+func (w *Workspace) initRevisions(part string) error {
 	k := plan.PartKey(part)
-	if w.alloc.revScanned[k] {
+	if w.alloc.revNext == nil {
+		w.alloc.revNext, w.alloc.revSeen, w.alloc.revDone = map[string]uint64{}, map[string]map[string]bool{}, map[*tree.Node]bool{}
+	}
+	if _, ok := w.alloc.revNext[k]; ok {
 		return nil
 	}
+	seen := map[string]bool{}
 	pt, err := w.pkg.Part(part)
 	if err != nil {
 		return err
@@ -156,7 +190,7 @@ func (w *Workspace) countRevisions(part string) error {
 		od.Node().Walk(func(n *tree.Node) bool {
 			if isRevision(n, false) {
 				if v, ok := model.Attr(n, "id"); ok {
-					w.alloc.revSeen[v] = true
+					seen[v] = true
 				}
 			}
 			return true
@@ -166,19 +200,25 @@ func (w *Workspace) countRevisions(part string) error {
 	if err != nil {
 		return err
 	}
+	next, found := uint64(0), false
 	if s := storyScope(doc); s != nil {
 		s.Walk(func(n *tree.Node) bool {
 			if isRevision(n, true) {
 				if v, ok := model.Attr(n, "id"); ok {
-					if id, err := strconv.ParseUint(v, 10, 64); err == nil && id >= w.alloc.revNext {
-						w.alloc.revNext = id + 1
+					if id, err := strconv.ParseUint(v, 10, 64); err == nil {
+						next, found = max(next, id), true
 					}
 				}
 			}
 			return true
 		})
 	}
-	w.alloc.revScanned[k] = true
+	if found {
+		next++
+	} else {
+		next = 1
+	}
+	w.alloc.revNext[k], w.alloc.revSeen[k] = next, seen
 	return nil
 }
 
@@ -194,6 +234,7 @@ func (w *Workspace) RenumberRevisions(part string) error {
 	if err := w.initRevisions(part); err != nil {
 		return err
 	}
+	k := plan.PartKey(part)
 	roots, err := w.core.CreatedIn(part)
 	if err != nil {
 		return err
@@ -213,8 +254,8 @@ func (w *Workspace) RenumberRevisions(part string) error {
 				continue
 			}
 			v, _ := n.Attr(q)
-			if !w.alloc.revSeen[v] {
-				w.alloc.revSeen[v] = true
+			if !w.alloc.revSeen[k][v] {
+				w.alloc.revSeen[k][v] = true
 				continue
 			}
 			fresh, err := w.RevisionID(part)
