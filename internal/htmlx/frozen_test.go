@@ -11,10 +11,12 @@ import (
 )
 
 // frozenDigest is the digest of frozenResults as the parser gave them
-// before its allocations were cut (main at 58b6c1a): every tree, offset
+// before its allocations were cut (main at 58b6c1a), over the inputs
+// it has with the span branch's two fuzz seeds (batch 3: the results
+// of 58b6c1a's inputs unchanged, two inputs added): every tree, offset
 // and error since must be the same. Change it only with a parse change
 // that is meant, and say so in the commit.
-const frozenDigest = "89165ad6886be6c4386edc6cb57a1b76b058528b09e4f54daa593379eb79b896"
+const frozenDigest = "b61384cab078c455c2348d1da7aa43b3a28d5487fc1f584d6222593b95dfff5c"
 
 // attrPieces are fragments that exercise the tag and attribute states:
 // names in either case, quoted, unquoted and empty values, character

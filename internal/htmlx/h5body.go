@@ -1,9 +1,6 @@
 package htmlx
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 // The "in body" rules of the HTML dialect (see html5.go), including
 // tables. Where the specification would repair the tree in a way that
@@ -83,21 +80,36 @@ func (b *h5) inScope(match func(string) bool, listItem bool) int {
 // named returns a matcher reporting whether a tag equals name.
 func named(name string) func(string) bool { return func(t string) bool { return t == name } }
 
+// reason is the tag that closes open elements (closeTo): an end tag
+// </tag> when closes is empty, else a start tag <tag> that closes what
+// closes names. It is spelled out only in the message of a failure.
+type reason struct {
+	tag, closes string
+}
+
+// String spells the reason out: "</tag>" or "<tag> closes " and closes.
+func (r reason) String() string {
+	if r.closes == "" {
+		return "</" + r.tag + ">"
+	}
+	return "<" + r.tag + "> closes " + r.closes
+}
+
 // closeTo pops the stack down to and including index i. Implied-end
-// elements (p, li) may always sit above i. For an end tag (why starts with
-// "</") so may other inline elements that the specification closes without
+// elements (p, li) may always sit above i. For an end tag (why.closes is
+// empty) so may other inline elements that the specification closes without
 // reopening (span, sup, ins and the like), as an unclosed inline at
 // the end of its block loses nothing. Anything else fails: formatting
 // elements the specification would reopen in the following content, and
 // any element a start tag would close, which would move that tag's
 // content out of an element the author left open around it.
-func (b *h5) closeTo(i int, why string) {
+func (b *h5) closeTo(i int, why reason) {
 	// Strict input closes only what HTML lets an author leave open.
-	lenient := strings.HasPrefix(why, "</") && !b.strict
+	lenient := why.closes == "" && !b.strict
 	for j := len(b.stack) - 1; j > i; j-- {
 		n := b.stack[j]
 		if !impliedEnd(n) && !(lenient && !isFormatting(n.Tag) && !isSpecial(n)) {
-			b.fail(unsupportedStructure("%s while <%s> is still open", why, b.stack[j].Tag))
+			b.fail(unsupportedStructure("%s while <%s> is still open", why.String(), b.stack[j].Tag))
 			return
 		}
 	}
@@ -108,7 +120,7 @@ func (b *h5) closeTo(i int, why string) {
 }
 
 // closeP closes the open p element, if any, for the given start-tag reason.
-func (b *h5) closeP(why string) {
+func (b *h5) closeP(why reason) {
 	if i := b.inScope(named("p"), false); i >= 0 {
 		b.closeTo(i, why)
 	}
@@ -168,21 +180,21 @@ func (b *h5) startTag(t token) {
 		b.rawText(t, sRawText)
 	case name == "p" || name == "div" || name == "ul" || name == "ol" || name == "blockquote" ||
 		name == "section" || name == "header" || name == "footer" || name == "main" || name == "article" || name == "aside":
-		b.closeP("<" + name + "> closes the open <p>")
+		b.closeP(reason{name, "the open <p>"})
 		b.insert(name, t.attrs)
 	case isHeading(name):
-		b.closeP("<" + name + "> closes the open <p>")
+		b.closeP(reason{name, "the open <p>"})
 		if isHeading(b.currentTag()) {
 			b.pop()
 		}
 		b.insert(name, t.attrs)
 	case name == "li":
 		b.closeListItem()
-		b.closeP("<li> closes the open <p>")
+		b.closeP(reason{"li", "the open <p>"})
 		b.insert(name, t.attrs)
 	case name == "table":
 		if !b.quirks {
-			b.closeP("<table> closes the open <p>")
+			b.closeP(reason{"table", "the open <p>"})
 		}
 		b.insert(name, t.attrs)
 	case isTableStructure(name):
@@ -242,7 +254,7 @@ func (b *h5) closeListItem() {
 	for i, n := range slices.Backward(b.stack) {
 
 		if n.Tag == "li" {
-			b.closeTo(i, "<li> closes the open <li>")
+			b.closeTo(i, reason{"li", "the open <li>"})
 			return
 		}
 		if isSpecial(n) && n.Tag != "div" && n.Tag != "p" {
@@ -268,7 +280,7 @@ func (b *h5) tableContext() (string, int) {
 
 // closeCell closes the open cell; only implied-end elements may be open
 // inside it.
-func (b *h5) closeCell(why string) bool {
+func (b *h5) closeCell(why reason) bool {
 	i := b.inScope(func(t string) bool { return t == "td" || t == "th" }, false)
 	if i < 0 {
 		return false
@@ -284,7 +296,7 @@ func (b *h5) tableStart(name string, attrs []Attr) {
 		return // ignored outside a table, as in the specification
 	}
 	if ctx == "td" || ctx == "th" {
-		if !b.closeCell("<" + name + "> closes the open cell") {
+		if !b.closeCell(reason{name, "the open cell"}) {
 			return
 		}
 		ctx = "tr"
@@ -341,23 +353,23 @@ func (b *h5) endTag(t token) {
 			b.insertVoid("p", nil)
 			return
 		}
-		b.closeP("</p>")
+		b.closeP(reason{tag: "p"})
 	case name == "li":
 		if i := b.inScope(named("li"), true); i >= 0 {
-			b.closeTo(i, "</li>")
+			b.closeTo(i, reason{tag: "li"})
 		}
 	case isHeading(name):
 		if i := b.inScope(isHeading, false); i >= 0 {
-			b.closeTo(i, "</"+name+">")
+			b.closeTo(i, reason{tag: name})
 		}
 	case name == "div" || name == "ul" || name == "ol" || name == "blockquote" || name == "section" ||
 		name == "header" || name == "footer" || name == "main" || name == "article" || name == "aside":
 		if i := b.inScope(named(name), false); i >= 0 {
-			b.closeTo(i, "</"+name+">")
+			b.closeTo(i, reason{tag: name})
 		}
 	case name == "td" || name == "th":
 		if i := b.inTableScope(name); i >= 0 {
-			b.closeTo(i, "</"+name+">")
+			b.closeTo(i, reason{tag: name})
 		}
 	case name == "tr" || name == "tbody" || name == "thead" || name == "tfoot" || name == "table":
 		b.tableEnd(name)
@@ -402,7 +414,7 @@ func (b *h5) tableEnd(name string) {
 		return
 	}
 	if ctx, _ := b.tableContext(); ctx == "td" || ctx == "th" {
-		if !b.closeCell("</" + name + ">") {
+		if !b.closeCell(reason{tag: name}) {
 			return
 		}
 	}
@@ -426,7 +438,7 @@ func (b *h5) anyOtherEnd(name string) {
 	for i, n := range slices.Backward(b.stack) {
 
 		if n.Tag == name {
-			b.closeTo(i, "</"+name+">")
+			b.closeTo(i, reason{tag: name})
 			return
 		}
 		if isSpecial(n) {

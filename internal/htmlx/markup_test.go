@@ -77,3 +77,21 @@ func BenchmarkParseMarkup(b *testing.B) {
 		}
 	}
 }
+
+// TestParseAllocs guards the parser's allocations: a document's markup
+// of 1,000 paragraphs (about 9,000 elements and text nodes) parses in
+// at most 2,000 allocations. Before the slabs, the reused buffers and
+// the shared names it took about 50,000: one or more per node, name,
+// attribute and character reference.
+func TestParseAllocs(t *testing.T) {
+	in := markup(1000)
+	n := testing.AllocsPerRun(5, func() {
+		if _, err := ParseHTML(in, markupOptions); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if n > 2000 {
+		t.Errorf("parse of 1,000 paragraphs made %.0f allocations, want at most 2,000", n)
+	}
+	t.Logf("%.0f allocations", n)
+}

@@ -75,14 +75,5 @@ func (n *Node) textContent(b *strings.Builder) {
 	}
 }
 
-// appendText adds text to n, merging it into a trailing text node.
-func (n *Node) appendText(s string, off int) {
-	if k := len(n.Kids); k > 0 && n.Kids[k-1].Tag == "" {
-		n.Kids[k-1].Text += s
-		return
-	}
-	n.Kids = append(n.Kids, &Node{Text: s, Off: off})
-}
-
 // MaxDepth is the deepest element nesting the parser accepts.
 const MaxDepth = 128

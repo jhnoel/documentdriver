@@ -105,7 +105,8 @@ func ParseHTML(input string, opts Options) (*Node, error) {
 // newBuilder returns a tree builder over input, in the initial mode for a
 // document and in body for a fragment.
 func newBuilder(input string, opts Options) *h5 {
-	b := &h5{tok: newTokenizer(input), document: opts.Document, selfClose: opts.SelfClosing, strict: opts.Strict, aside: opts.Aside}
+	b := &h5{tok: newTokenizer(input), document: opts.Document, selfClose: opts.SelfClosing, strict: opts.Strict, aside: opts.Aside,
+		nodes: slab[Node]{limit: nodeChunk}, kids: slab[*Node]{limit: kidChunk}}
 	if opts.Document {
 		b.mode = hInitial
 	} else {
@@ -189,10 +190,13 @@ type h5 struct {
 	stack        []*Node
 	err          error
 
-	text       strings.Builder // pending character tokens
+	text       textBuf // pending character tokens
 	textTarget *Node
 	// cur is the token being processed, for the elements' spans.
 	cur token
+
+	nodes slab[Node]  // the nodes of the tree
+	kids  slab[*Node] // the first slices of children
 }
 
 // failed reports whether the builder or tokenizer has already recorded an error.
@@ -296,7 +300,7 @@ func (b *h5) flush() {
 		b.fail(unsupportedStructure("text directly inside <%s> (docxdriver moves it before the table)", t.Tag))
 		return
 	}
-	t.appendText(s, b.tok.pos)
+	b.appendText(t, s, b.tok.pos)
 }
 
 // insertChar buffers a character for the current element, flushing when the target changes.
@@ -306,7 +310,7 @@ func (b *h5) insertChar(r rune) {
 		b.flush()
 		b.textTarget = t
 	}
-	b.text.WriteRune(r)
+	b.text.appendRune(r)
 }
 
 // chars routes the characters of a text token as char routes each one,
@@ -335,7 +339,7 @@ func (b *h5) insertText(s string) {
 		b.flush()
 		b.textTarget = t
 	}
-	b.text.WriteString(s)
+	b.text.appendString(s)
 }
 
 // isWS reports whether r is ASCII whitespace.
@@ -379,7 +383,7 @@ func (b *h5) insertBodyChar(r rune) {
 
 // insert creates and pushes an element under the current node unless the depth limit is exceeded.
 func (b *h5) insert(name string, attrs []Attr) *Node {
-	n := &Node{Tag: name, Attrs: attrs, Off: b.tok.pos, Start: -1, End: -1}
+	n := b.node(Node{Tag: name, Attrs: attrs, Off: b.tok.pos, Start: -1, End: -1})
 	if b.cur.kind == tokStartTag && b.cur.name == name {
 		n.Start = b.cur.start
 	}
@@ -388,7 +392,7 @@ func (b *h5) insert(name string, attrs []Attr) *Node {
 		return n
 	}
 	p := b.current()
-	p.Kids = append(p.Kids, n)
+	b.appendKid(p, n)
 	b.stack = append(b.stack, n)
 	return n
 }

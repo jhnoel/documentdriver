@@ -123,12 +123,12 @@ type tokenizer struct {
 	state       state
 	returnState state
 
-	tagName        strings.Builder
+	tagName        byteBuf
 	tagAttrs       []Attr
 	tagSelfClosing bool
 	tagIsEnd       bool
-	attrName       strings.Builder
-	attrValue      strings.Builder
+	attrName       byteBuf
+	attrValue      textBuf
 
 	comment strings.Builder
 
@@ -140,20 +140,22 @@ type tokenizer struct {
 	hasDoctypeSystem   bool
 	doctypeForceQuirks bool
 
-	tempBuffer      strings.Builder
+	tempBuffer      byteBuf
 	pending         []token
 	head            int
 	err             *tokError
 	lastStartTag    string
 	hasLastStartTag bool
 	charRefCode     uint32
-	duplicate       string          // first attribute name repeated on a start tag
-	attrSeen        map[string]bool // attribute names of the current tag
+	duplicate       string                // first attribute name repeated on a start tag
+	attrSeen        map[string]bool       // attribute names of the current tag
+	entities        map[string]entityMemo // named references looked up, by name
+	attrSlab        slab[Attr]            // the attributes of the start tags emitted
 }
 
 // newTokenizer returns a tokenizer over input with CR and CRLF normalised to LF.
 func newTokenizer(input string) *tokenizer {
-	return &tokenizer{input: NormalizeNewlines(input)}
+	return &tokenizer{input: NormalizeNewlines(input), attrSlab: slab[Attr]{limit: attrChunk}}
 }
 
 // NormalizeNewlines returns s with CR and CRLF replaced by LF, as the
@@ -410,8 +412,8 @@ func (t *tokenizer) emitCurrentTag() {
 		t.emit(token{kind: tokEndTag, name: name, start: t.lt, end: t.pos})
 	} else {
 		t.setLastStartTag(name)
-		t.emit(token{kind: tokStartTag, name: name, attrs: t.tagAttrs, selfClosing: t.tagSelfClosing, start: t.lt, end: t.pos})
-		t.tagAttrs = nil
+		t.emit(token{kind: tokStartTag, name: name, attrs: t.attrs(t.tagAttrs), selfClosing: t.tagSelfClosing, start: t.lt, end: t.pos})
+		t.tagAttrs = t.tagAttrs[:0]
 	}
 	t.tagSelfClosing = false
 }
@@ -435,7 +437,7 @@ func (t *tokenizer) emitDoctype() {
 func (t *tokenizer) createTag(end bool) {
 	clear(t.attrSeen)
 	t.tagName.Reset()
-	t.tagAttrs = nil
+	t.tagAttrs = t.tagAttrs[:0]
 	t.tagSelfClosing = false
 	t.tagIsEnd = end
 	t.attrName.Reset()
@@ -486,7 +488,7 @@ func (t *tokenizer) createDoctype() {
 
 // isAppropriateEndTag reports whether the tag name matches the last start tag.
 func (t *tokenizer) isAppropriateEndTag() bool {
-	return t.hasLastStartTag && t.lastStartTag == t.tagName.String()
+	return t.hasLastStartTag && t.tagName.Equal(t.lastStartTag)
 }
 
 // isAttrValueState reports whether s is a quoted or unquoted attribute-value state.
@@ -496,24 +498,20 @@ func isAttrValueState(s state) bool {
 
 // flushCharRef moves the buffered reference to the attribute value or emits its characters.
 func (t *tokenizer) flushCharRef() {
-	buf := t.tempBuffer.String()
-	t.tempBuffer.Reset()
 	if isAttrValueState(t.returnState) {
-		t.attrValue.WriteString(buf)
-		return
+		t.attrValue.appendBytes(t.tempBuffer.b)
+	} else {
+		t.emitTempBufferChars()
 	}
-	for _, r := range buf {
-		t.emitChar(r)
-	}
+	t.tempBuffer.Reset()
 }
 
 // emitTempBufferChars emits any characters buffered in tempBuffer and clears it.
 func (t *tokenizer) emitTempBufferChars() {
-	buf := t.tempBuffer.String()
-	t.tempBuffer.Reset()
-	for _, r := range buf {
+	for _, r := range string(t.tempBuffer.b) {
 		t.emitChar(r)
 	}
+	t.tempBuffer.Reset()
 }
 
 // stateData emits a run of data characters as one text token and
@@ -659,7 +657,7 @@ func (t *tokenizer) stateTagName() {
 		if b == '\t' || b == '\n' || b == '\f' || b == ' ' || b == '/' || b == '>' || b == 0 || b >= 0x80 {
 			break
 		}
-		t.tagName.WriteByte(ascii.LowerByte(b))
+		t.tagName.appendByte(ascii.LowerByte(b))
 		i++
 	}
 	t.pos = i
@@ -673,12 +671,12 @@ func (t *tokenizer) stateTagName() {
 		t.emitCurrentTag()
 	case 0:
 		t.error("unexpected-null-character")
-		t.tagName.WriteRune('�')
+		t.tagName.appendRune('�')
 	case eof:
 		t.error("eof-in-tag")
 		t.emitEOF()
 	default:
-		t.tagName.WriteRune(ascii.LowerRune(c))
+		t.tagName.appendRune(ascii.LowerRune(c))
 	}
 }
 
@@ -739,8 +737,8 @@ func (t *tokenizer) stateTextEndTagName(text state) {
 			notEnd(c)
 		}
 	case ascii.IsAlpha(c):
-		t.tagName.WriteRune(ascii.LowerRune(c))
-		t.tempBuffer.WriteRune(c)
+		t.tagName.appendRune(ascii.LowerRune(c))
+		t.tempBuffer.appendRune(c)
 	default:
 		notEnd(c)
 	}
@@ -758,7 +756,7 @@ func (t *tokenizer) stateBeforeAttrName() {
 	case '=':
 		t.error("unexpected-equals-sign-before-attribute-name")
 		t.startNewAttr()
-		t.attrName.WriteByte('=')
+		t.attrName.appendByte('=')
 		t.state = sAttrName
 	default:
 		t.startNewAttr()
@@ -776,7 +774,7 @@ func (t *tokenizer) stateAttrName() {
 			b == 0 || b == '"' || b == '\'' || b == '<' || b >= 0x80 {
 			break
 		}
-		t.attrName.WriteByte(ascii.LowerByte(b))
+		t.attrName.appendByte(ascii.LowerByte(b))
 		i++
 	}
 	t.pos = i
@@ -788,14 +786,14 @@ func (t *tokenizer) stateAttrName() {
 		t.state = sBeforeAttrValue
 	case 0:
 		t.error("unexpected-null-character")
-		t.attrName.WriteRune('�')
+		t.attrName.appendRune('�')
 	case '"', '\'', '<':
 		t.error("unexpected-character-in-attribute-name")
-		t.attrName.WriteRune(c)
+		t.attrName.appendRune(c)
 	case eof:
 		t.state = sAfterAttrName
 	default:
-		t.attrName.WriteRune(ascii.LowerRune(c))
+		t.attrName.appendRune(ascii.LowerRune(c))
 	}
 }
 
@@ -852,7 +850,7 @@ func (t *tokenizer) stateAttrValueQuoted(quote byte, self state) {
 		i++
 	}
 	if i > start {
-		t.attrValue.WriteString(t.input[start:i])
+		t.attrValue.appendString(t.input[start:i])
 		t.pos = i
 	}
 	switch c := t.consume(); c {
@@ -863,12 +861,12 @@ func (t *tokenizer) stateAttrValueQuoted(quote byte, self state) {
 		t.state = sCharRef
 	case 0:
 		t.error("unexpected-null-character")
-		t.attrValue.WriteRune('�')
+		t.attrValue.appendRune('�')
 	case eof:
 		t.error("eof-in-tag")
 		t.emitEOF()
 	default:
-		t.attrValue.WriteRune(c)
+		t.attrValue.appendRune(c)
 	}
 }
 
@@ -885,15 +883,15 @@ func (t *tokenizer) stateAttrValueUnquoted() {
 		t.emitCurrentTag()
 	case 0:
 		t.error("unexpected-null-character")
-		t.attrValue.WriteRune('�')
+		t.attrValue.appendRune('�')
 	case '"', '\'', '<', '=', '`':
 		t.error("unexpected-character-in-unquoted-attribute-value")
-		t.attrValue.WriteRune(c)
+		t.attrValue.appendRune(c)
 	case eof:
 		t.error("eof-in-tag")
 		t.emitEOF()
 	default:
-		t.attrValue.WriteRune(c)
+		t.attrValue.appendRune(c)
 	}
 }
 
@@ -1136,13 +1134,13 @@ func (t *tokenizer) stateCommentEndBang() {
 // stateCharRef starts a character reference, dispatching to named or numeric handling.
 func (t *tokenizer) stateCharRef() {
 	t.tempBuffer.Reset()
-	t.tempBuffer.WriteByte('&')
+	t.tempBuffer.appendByte('&')
 	switch c := t.peek(); {
 	case ascii.IsAlnum(c):
 		t.state = sNamedCharRef
 	case c == '#':
 		t.consume()
-		t.tempBuffer.WriteByte('#')
+		t.tempBuffer.appendByte('#')
 		t.state = sNumericCharRef
 	default:
 		t.flushCharRef()
@@ -1165,14 +1163,14 @@ func (t *tokenizer) stateNamedCharRef() {
 	for t.pos-nameStart < maxEntityName && ascii.IsAlnum(t.peek()) {
 		t.consume()
 		name := t.input[nameStart:t.pos]
-		if repl, ok := lookupEntity(name); ok {
+		if e := t.entity(name); e.ok {
 			if t.peek() == ';' {
 				t.consume()
-				semi, semiEnd = repl, t.pos
+				semi, semiEnd = e.repl, t.pos
 				break
 			}
-			if isLegacyEntity(name) {
-				legacy, legacyEnd = repl, t.pos
+			if t.legacy(name) {
+				legacy, legacyEnd = e.repl, t.pos
 			}
 		}
 	}
@@ -1199,7 +1197,7 @@ func (t *tokenizer) stateNamedCharRef() {
 		t.error("missing-semicolon-after-character-reference")
 	}
 	t.tempBuffer.Reset()
-	t.tempBuffer.WriteString(repl)
+	t.tempBuffer.appendString(repl)
 	t.flushCharRef()
 	t.state = t.returnState
 }
@@ -1210,7 +1208,7 @@ func (t *tokenizer) stateAmbiguousAmpersand() {
 	switch {
 	case ascii.IsAlnum(c):
 		if isAttrValueState(t.returnState) {
-			t.attrValue.WriteRune(c)
+			t.attrValue.appendRune(c)
 		} else {
 			t.emitChar(c)
 		}
@@ -1231,7 +1229,7 @@ func (t *tokenizer) stateNumericCharRef() {
 	t.charRefCode = 0
 	if c := t.peek(); c == 'x' || c == 'X' {
 		t.consume()
-		t.tempBuffer.WriteRune(c)
+		t.tempBuffer.appendRune(c)
 		t.state = sHexCharRefStart
 		return
 	}
@@ -1320,7 +1318,7 @@ func (t *tokenizer) stateNumericCharRefEnd() {
 		r = rune(code)
 	}
 	t.tempBuffer.Reset()
-	t.tempBuffer.WriteRune(r)
+	t.tempBuffer.appendRune(r)
 	t.flushCharRef()
 	t.state = t.returnState
 }
@@ -1400,6 +1398,43 @@ func numericRefReplacement(code uint32) rune {
 		return 'Ÿ'
 	}
 	return rune(code) //nolint:gosec // G115: callers pass code <= 0x10FFFF
+}
+
+// entityMemo is what lookupEntity and isLegacyEntity give for one name;
+// legacy is 0 until isLegacyEntity has been asked, then 1 for false and
+// 2 for true.
+type entityMemo struct {
+	repl   string
+	ok     bool
+	legacy uint8
+}
+
+// entity is lookupEntity(name), remembered per tokenizer: a document
+// names few references many times, and each lookup builds strings.
+func (t *tokenizer) entity(name string) entityMemo {
+	if e, ok := t.entities[name]; ok {
+		return e
+	}
+	if t.entities == nil {
+		t.entities = map[string]entityMemo{}
+	}
+	repl, ok := lookupEntity(name)
+	e := entityMemo{repl: repl, ok: ok}
+	t.entities[name] = e
+	return e
+}
+
+// legacy is isLegacyEntity(name), remembered beside entity.
+func (t *tokenizer) legacy(name string) bool {
+	e := t.entity(name)
+	if e.legacy == 0 {
+		e.legacy = 1
+		if isLegacyEntity(name) {
+			e.legacy = 2
+		}
+		t.entities[name] = e
+	}
+	return e.legacy == 2
 }
 
 // maxEntityName is the length of the longest name of a named character
