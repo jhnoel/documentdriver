@@ -298,10 +298,13 @@ func WriteFile(dst string, data []byte, perm os.FileMode) error {
 // over dst. The temporary file is removed on failure. Each stage passes
 // through fault, which tests use to inject failures; src is the path the
 // package was opened from, so that a hook scoped to it sees its saves to
-// other files (snapshots) too. Any failure is a *WriteError for dst.
+// other files (snapshots) too. Any failure is a *WriteError for dst,
+// except one of fill's own that no write to the file caused (a damaged
+// member, a part that does not serialise), which is returned as it is.
 func atomicWrite(dst, src string, perm os.FileMode, fill func(io.Writer) error) (err error) {
+	var ownErr error // fill's failure that is not the file's
 	defer func() {
-		if err != nil {
+		if err != nil && err != ownErr {
 			err = &WriteError{Path: dst, Err: err}
 		}
 	}()
@@ -323,7 +326,11 @@ func atomicWrite(dst, src string, perm os.FileMode, fill func(io.Writer) error) 
 			os.Remove(tmp.Name()) //nolint:errcheck // already failing: best-effort removal of the temp file
 		}
 	}()
-	if err = fill(faultWriter{tmp, at}); err != nil {
+	out := &writeErrs{w: faultWriter{tmp, at}}
+	if err = fill(out); err != nil {
+		if out.err == nil {
+			ownErr = err
+		}
 		return err
 	}
 	if err = fault(at, StageChmod, tmp.Name()); err != nil {
@@ -558,4 +565,22 @@ func stripZip64(extra []byte) []byte {
 		return extra
 	}
 	return out
+}
+
+// writeErrs is a writer that keeps the first error its writes return, so
+// atomicWrite can tell a failure to write the file from a failure of
+// fill itself (a damaged member it copies, a part that does not
+// serialise), which is not a *WriteError.
+type writeErrs struct {
+	w   io.Writer
+	err error
+}
+
+// Write writes b to the underlying writer and keeps its first error.
+func (e *writeErrs) Write(b []byte) (int, error) {
+	n, err := e.w.Write(b)
+	if err != nil && e.err == nil {
+		e.err = err
+	}
+	return n, err
 }
