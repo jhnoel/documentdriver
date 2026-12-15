@@ -27,7 +27,8 @@ const walkGluePrefix = "_WALKGLUE"
 // PAR(PNT(Sheet.N!...)) end formula, the _WALKGLUE end formula and
 // the _XFTRIGGER trigger formula), keeping each cell's V; a Connects
 // element this plan created that is left empty goes too
-// (deleteConnectRows). It returns
+// (deleteConnectRows), and so does the page's Shapes when this plan
+// created it and it is left empty (deleteMadeShapes). It returns
 // the deleted addresses in document order and the freed survivors'
 // addresses. A missing shape is an ErrNotFound error.
 func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
@@ -136,8 +137,12 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 	if err := w.freeEnds(part, pageAddr, frees, deletedFirst); err != nil {
 		return nil, nil, err
 	}
+	shapes := target.Parent()
 	if err := w.core.Delete(part, target); err != nil {
 		return nil, nil, fmt.Errorf("vsdx edit: %w", err)
+	}
+	if err := w.deleteMadeShapes(part, root, shapes); err != nil {
+		return nil, nil, err
 	}
 	delete(w.shapes, part)
 	var changed []string

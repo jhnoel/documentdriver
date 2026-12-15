@@ -42,3 +42,19 @@ func (w *Workspace) deleteConnectRows(part string, rows []*tree.Node) error {
 	}
 	return nil
 }
+
+// deleteMadeShapes deletes shapes, the parent a deleted shape was
+// removed from, when it is the page's own Shapes (a child of root)
+// that this plan created and that is left empty (madeEmpty): the
+// Shapes an object.add made on a page that had none, so a plan that
+// adds a shape to an empty page and deletes it writes nothing. A
+// group's Shapes is left alone: the group stays a group.
+func (w *Workspace) deleteMadeShapes(part string, root, shapes *tree.Node) error {
+	if shapes == nil || shapes.Parent() != root || !w.madeEmpty(shapes) {
+		return nil
+	}
+	if err := w.core.Delete(part, shapes); err != nil {
+		return fmt.Errorf("vsdx edit: %w", err)
+	}
+	return nil
+}

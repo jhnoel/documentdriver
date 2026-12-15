@@ -458,10 +458,19 @@ func runAbove(top uint32, have bool, deleted map[uint32]bool, n int) (uint32, er
 
 // ensureChild makes sure container has a child of local name through
 // the edit core, declaring container as a container when the child is
-// new (its list of child units grows), and returns it.
+// new (its list of child units grows), and returns it. A container
+// written in the empty-element form (a page part that is only
+// <PageContents .../>) is declared a target as well: its first child
+// turns <X/> into <X>...</X>, and the verifier compares a container's
+// start tag in the form it is written, so without the target that
+// change of form alone fails Verify (InsertShape does the same for an
+// empty <Shapes/>).
 func (w *Workspace) ensureChild(part, label string, container *tree.Node, local string) (*tree.Node, error) {
 	h := w.core.Peek(part, label, []*tree.Node{container})
 	newChild := child(container, local) == nil
+	if newChild && container.FirstChild() == nil && bytes.HasSuffix(container.StartTag(), []byte("/>")) {
+		_ = w.core.Target(part, label, []*tree.Node{container})
+	}
 	if err := h.Ensure(core.Path{}, vsdxNS.Name(local)); err != nil {
 		return nil, err
 	}
