@@ -48,14 +48,6 @@ var sweepKnown = map[string]string{
 	"line none repos/apache-poi/test-data/diagram/60973.vsdx page7/s137": sweepThemedLine,
 }
 
-// sweepPreexisting are the failures the sweep's plans meet that the
-// tool had before T14, by "<file base name>: <error>", each with why;
-// they count as refusals under their reason. Fix them and take the row
-// out.
-var sweepPreexisting = map[string]string{
-	"60973.vsdx: internal ops[0]: group.create: vsdx edit: shape ID space exhausted": "internal: a page holds a shape with ID 4294967295, so group.create has no ID for the group; it should refuse with a contract code (designer to rule which)",
-}
-
 // sweepGlueDrift and sweepThemedLine are the reasons sweepKnown gives.
 const (
 	sweepGlueDrift  = "a connector glued to the shape follows it out and back (followGlue): its route geometry (values with no formula) and its GUARD(EndX-BeginX) width come back in other digits, which read rounds away, and its stale-connector hazard sets RecalcDocument"
@@ -87,7 +79,7 @@ type sweepCounts struct {
 // Visio opens the outputs is not checked here. It skips unless
 // VSDX_CORPUS is set: it applies some 8,000 plans (about six minutes).
 func TestRestoreSweepCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" || os.Getenv("VSDX_CORPUS") == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}
@@ -385,9 +377,6 @@ func sweepRun(t *testing.T, src string, input []byte, page, plan string) (why st
 			return ce.Code + " " + sweepAddr.ReplaceAllString(refusalKind(ce.Message), "X"), true, false
 		case errors.As(err, &es) && len(es) > 0 && sweepRefusal(es[0].Code):
 			return es[0].Code + " " + sweepAddr.ReplaceAllString(refusalKind(es[0].Message), "X"), true, false
-		}
-		if why, ok := sweepPreexisting[filepath.Base(src)+": "+err.Error()]; ok {
-			return "pre-existing " + why, true, false
 		}
 		t.Errorf("%s: %v", plan, err)
 		return "", true, false

@@ -95,10 +95,10 @@ func textBoxCells(ws *edit.Workspace, st *styleShape, a vsd.Address, addr string
 			// shape's local space. An axis the plan keeps as read shows
 			// it keeps its exact place (no drift from read's rounding).
 			mx, my := want.X, want.Y
-			if eq(want.X, curBox.X) {
+			if boxSame(0, curBox.X) {
 				mx = curBox.X
 			}
-			if eq(want.Y, curBox.Y) {
+			if boxSame(1, curBox.Y) {
 				my = curBox.Y
 			}
 			moved, err := place.TextCellsFor(geom.Box{X: mx, Y: my, W: curBox.W, H: curBox.H, Rot: curBox.Rot}, loc.t, loc.f, pg.height)

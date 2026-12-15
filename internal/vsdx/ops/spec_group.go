@@ -86,6 +86,7 @@ var groupCreateRefuses = []string{
 	"a sub-shape a master instance inherits",
 	"scaled-page geometry: a page with a drawing scale",
 	"a shape whose transform is not derived (its box cannot be found)",
+	noFreeShapeID,
 }
 
 // groupUngroupRules are group.ungroup's document-independent checks.
@@ -106,3 +107,7 @@ func init() {
 	registerHelp("group.create", groupCreateRules, groupCreateRefuses)
 	registerHelp("group.ungroup", groupUngroupRules, groupUngroupRefuses)
 }
+
+// noFreeShapeID is the refusal of every op that makes a shape when
+// the page has no ID left for it (edit.ShapeIDsExhausted).
+const noFreeShapeID = "a page with no free shape ID: its highest shape ID is 4294967295, and new IDs are the highest plus one"

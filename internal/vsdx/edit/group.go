@@ -75,7 +75,7 @@ func (w *Workspace) GroupShapes(addrs []string, frag []byte) (string, error) {
 		k++
 	}
 	slices.SortFunc(nodes, func(a, b *tree.Node) int { return pos[a] - pos[b] })
-	id, err := idx.next()
+	id, err := idx.next(vsd.PageID(page.Container, page.PageDup), 1)
 	if err != nil {
 		return "", err
 	}

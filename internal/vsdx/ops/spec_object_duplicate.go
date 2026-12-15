@@ -54,6 +54,7 @@ var objectDuplicateRefuses = []string{
 	"a copied shape whose ID another shape on the page shares: references to it are ambiguous",
 	"a formula in the copy that names another shape by its name, not Sheet.N!: it cannot follow the copy",
 	"glue from a copied shape to a shape outside the copy by a cell other than a connector's begin or end (a control handle)",
+	"a page whose highest shape ID leaves too few above it for the copy and everything inside it (new IDs are the highest plus one onward, to 4294967295)",
 	"with dx or dy, the refusals of object.move on the copy (scaled-page geometry, formula-bound cells)",
 }
 

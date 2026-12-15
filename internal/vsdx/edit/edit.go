@@ -412,9 +412,15 @@ func (idx *shapeIndex) find(id uint32, dup int) *tree.Node {
 // the run of new IDs would pass it.
 var ErrIDSpace = errors.New("vsdx edit: the page's shape IDs are used up")
 
-// next returns the ID of one new shape (nextRun(1)).
-func (idx *shapeIndex) next() (uint32, error) {
-	return idx.nextRun(1)
+// next returns the first of need new shape IDs of page (its address,
+// for the refusal), as nextRun does; when they do not fit it returns a
+// *ShapeIDsExhausted naming the page and its highest live shape ID.
+func (idx *shapeIndex) next(page string, need int) (uint32, error) {
+	id, err := idx.nextRun(need)
+	if errors.Is(err, ErrIDSpace) {
+		return 0, &ShapeIDsExhausted{Page: page, Highest: idx.largest, Need: need}
+	}
+	return id, err
 }
 
 // nextRun returns the first of n consecutive new shape IDs: from one
@@ -482,7 +488,7 @@ func (w *Workspace) NextShapeID(page string) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	return w.shapeIndexFor(part, d.Root()).next()
+	return w.shapeIndexFor(part, d.Root()).next(vsd.PageID(a.Container, a.PageDup), 1)
 }
 
 // InsertShape inserts a Shape element (emit's bytes) as the last child
@@ -526,7 +532,7 @@ func (w *Workspace) InsertShape(page, parent string, frag []byte) (string, error
 		}
 		container, label = g, parent
 	}
-	id, err := idx.next()
+	id, err := idx.next(label, 1)
 	if err != nil {
 		return "", err
 	}

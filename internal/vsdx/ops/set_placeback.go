@@ -28,8 +28,10 @@ type placeVerdict struct {
 // ends, as read shows it (sameEnds), and its text block as a 2-D
 // shape's.
 // A shape the plan made, and one whose place cannot be derived, are
+// inches is whether the plan's units are inches: lengths then compare
+// as read shows them in inches (every digit), as shownLength does.
 // never back.
-func placeBack(ws *edit.Workspace, r *inherit.Resolver, part string, el *tree.Node) placeVerdict {
+func placeBack(ws *edit.Workspace, r *inherit.Resolver, part string, el *tree.Node, inches bool) placeVerdict {
 	orig, ok, err := ws.InputSheet(part, el)
 	if err != nil || !ok {
 		return placeVerdict{}
@@ -48,7 +50,7 @@ func placeBack(ws *edit.Workspace, r *inherit.Resolver, part string, el *tree.No
 	tIn, ok2 := addTransform(r, in)
 	if _, oneD := styleNumberCell(stCur, vsd.CellBeginX); oneD {
 		// Read shows a 1-D shape by its ends.
-		if !sameEnds(stCur, stIn, f, height) {
+		if !sameEnds(stCur, stIn, f, height, inches) {
 			return placeVerdict{}
 		}
 		if !ok1 || !ok2 {
@@ -60,19 +62,20 @@ func placeBack(ws *edit.Workspace, r *inherit.Resolver, part string, el *tree.No
 		}
 		bCur, err1 := place.Box(f, tCur, height)
 		bIn, err2 := place.Box(f, tIn, height)
-		if err1 != nil || err2 != nil || !sameBox(bCur, bIn) {
+		if err1 != nil || err2 != nil || !sameBox(bCur, bIn, inches) {
 			return placeVerdict{}
 		}
 	}
 	txtCur := place.TextBox(currentTextCells(stCur, tCur), tCur, f, height)
 	txtIn := place.TextBox(currentTextCells(stIn, tIn), tIn, f, height)
-	return placeVerdict{shape: true, text: sameBox(txtCur, txtIn)}
+	return placeVerdict{shape: true, text: sameBox(txtCur, txtIn, inches)}
 }
 
 // sameEnds reports whether the 1-D shapes cur and in have their begin
 // and end points in the same place in read's form (two decimals of a
-// point on the page), in frame f of a page height tall.
-func sameEnds(cur, in *styleShape, f place.Frame, height float64) bool {
+// point on the page), in frame f of a page height tall, in the
+// plan's units (inches: read's full-precision inches).
+func sameEnds(cur, in *styleShape, f place.Frame, height float64, inches bool) bool {
 	for _, end := range [...][2]string{{vsd.CellBeginX, vsd.CellBeginY}, {vsd.CellEndX, vsd.CellEndY}} {
 		var pts [2]geom.Pt
 		for i, st := range [...]*styleShape{cur, in} {
@@ -83,7 +86,7 @@ func sameEnds(cur, in *styleShape, f place.Frame, height float64) bool {
 			}
 			pts[i] = place.Point(f, x, y, height)
 		}
-		if geom.FormatNum(pts[0].X) != geom.FormatNum(pts[1].X) || geom.FormatNum(pts[0].Y) != geom.FormatNum(pts[1].Y) {
+		if vsd.ShowPoints(pts[0].X, inches) != vsd.ShowPoints(pts[1].X, inches) || vsd.ShowPoints(pts[0].Y, inches) != vsd.ShowPoints(pts[1].Y, inches) {
 			return false
 		}
 	}
@@ -91,12 +94,16 @@ func sameEnds(cur, in *styleShape, f place.Frame, height float64) bool {
 }
 
 // sameBox reports whether a and b read the same: box, rot and flips in
-// read's form.
-func sameBox(a, b geom.Box) bool {
-	for _, p := range [...][2]float64{{a.X, b.X}, {a.Y, b.Y}, {a.W, b.W}, {a.H, b.H}, {a.Rot, b.Rot}} {
-		if geom.FormatNum(p[0]) != geom.FormatNum(p[1]) {
+// read's form (lengths in the plan's units: inches at full
+// precision when inches).
+func sameBox(a, b geom.Box, inches bool) bool {
+	for _, p := range [...][2]float64{{a.X, b.X}, {a.Y, b.Y}, {a.W, b.W}, {a.H, b.H}} {
+		if vsd.ShowPoints(p[0], inches) != vsd.ShowPoints(p[1], inches) {
 			return false
 		}
+	}
+	if geom.FormatNum(a.Rot) != geom.FormatNum(b.Rot) {
+		return false
 	}
 	return a.FlipH == b.FlipH && a.FlipV == b.FlipV
 }

@@ -280,6 +280,7 @@ var objectAddRefuses = []string{
 	"whole-shape glue on a connector without the dynamic glue cells",
 	"hyperlinks on an instance of a master that stores Hyperlink rows (only the master's list, a no-op, is taken)",
 	"layers naming a layer of another page (layers[i]); a layer the page lacks is not_found",
+	noFreeShapeID,
 }
 
 // objectSetRules are object.set's document-independent checks, in the

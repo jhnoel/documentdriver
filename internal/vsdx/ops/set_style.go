@@ -23,6 +23,9 @@ type styleShape struct {
 	node  *tree.Node
 	res   *inherit.Resolver
 	shape *inherit.Shape
+	// in is whether the plan's units are inches: lengths compare in
+	// read's form in those units (markInherits, as shownLength).
+	in bool
 }
 
 // setStyle applies the style fields of s (fill, line and name) to the
@@ -71,6 +74,7 @@ func setStyle(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, u
 	if err != nil {
 		return nil, "", err
 	}
+	st.in = units == "in"
 	if err := shapeRefusal(st.res, st.shape, addr, "at", false); err != nil {
 		return nil, "", err
 	}

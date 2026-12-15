@@ -125,7 +125,8 @@ func isPictureForeign(node *tree.Node) bool {
 
 // duplicateEditError maps an edit.DuplicateShape failure: a missing
 // shape is not_found at at, an unreadable page stays
-// unreadable_target, the copy's refusals (a shared ID, a formula
+// unreadable_target, a page with no free shape ID stays as it is (apply
+// refuses it at the op), the copy's refusals (a shared ID, a formula
 // naming a shape by name, glue the copy cannot drop) are
 // operation_failed at at, anything else internal.
 func duplicateEditError(err error, addr string) error {
@@ -146,6 +147,9 @@ func duplicateEditError(err error, addr string) error {
 		return cli.Errorf(cli.CodeOperationFailed, "at", "%s cannot be duplicated: %v", addr, err)
 	}
 	if _, ok := errors.AsType[*edit.Unreadable](err); ok {
+		return err
+	}
+	if _, ok := errors.AsType[*edit.ShapeIDsExhausted](err); ok {
 		return err
 	}
 	return cli.Errorf(cli.CodeInternal, "", "object.duplicate: %v", err)

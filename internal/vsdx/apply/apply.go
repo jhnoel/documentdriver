@@ -138,7 +138,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 	// What the plan wrote and then set back reads as the input's
 	// again: settle it to the input's bytes, and take back the cells
 	// and root declarations it made that nothing needs (R2).
-	if err := ops.SettleCells(ws); err != nil {
+	if err := ops.SettleCells(ws, p.Units == "in"); err != nil {
 		return nil, fmt.Errorf("apply: settle cells: %w", err)
 	}
 	if err := ws.Core().DropUnusedRootNamespaces(); err != nil {
@@ -315,8 +315,8 @@ func unwrapRun(err error) error { return err }
 // opRefusal maps op i's error: a *cli.Error is the contract error at
 // ops[i] or ops[i].<field>; an edit not-found or unreadable error is
 // not_found or unreadable_target at ops[i], as is a content types
-// stream an op must register a part in and cannot; anything else is
-// internal.
+// stream an op must register a part in and cannot; a page with no free
+// shape ID is operation_failed at ops[i]; anything else is internal.
 func opRefusal(i int, err error) error {
 	path := cli.Index("ops", i)
 	if ce, ok := errors.AsType[*cli.Error](err); ok {
@@ -351,6 +351,9 @@ func opRefusal(i int, err error) error {
 		e := cli.Errorf(cli.CodeUnreadableTarget, path, "the package's content types cannot be edited safely")
 		e.Detail = ct.Detail()
 		return e
+	}
+	if x, ok := errors.AsType[*edit.ShapeIDsExhausted](err); ok {
+		return cli.Errorf(cli.CodeOperationFailed, path, "%s", x.Reason())
 	}
 	return cli.Errorf(cli.CodeInternal, path, "%v", err)
 }

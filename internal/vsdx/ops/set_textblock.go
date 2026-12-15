@@ -46,6 +46,7 @@ func setTextBlock(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	if err != nil {
 		return nil, "", err
 	}
+	st.in = units == "in"
 	if err := shapeRefusal(st.res, st.shape, addr, "at", false); err != nil {
 		return nil, "", err
 	}

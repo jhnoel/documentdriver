@@ -70,14 +70,16 @@ var placeSections = map[string]bool{
 //     the rest of its field being the input's again.
 //
 // A page sheet's cells are only restored.
-func SettleCells(ws *edit.Workspace) error {
+// inches is whether the plan's units are inches: a length then reads
+// the same only at every digit read shows in inches (shownLength).
+func SettleCells(ws *edit.Workspace, inches bool) error {
 	r := inherit.New(ws.Doc())
 	shapes := map[*tree.Node]*styleShape{}
 	places := map[*tree.Node]placeVerdict{}
 	verdict := func(c edit.WrittenCell) placeVerdict {
 		v, done := places[c.Sheet]
 		if !done {
-			v = placeBack(ws, r, c.Part, c.Sheet)
+			v = placeBack(ws, r, c.Part, c.Sheet, inches)
 			places[c.Sheet] = v
 		}
 		return v
@@ -110,14 +112,14 @@ func SettleCells(ws *edit.Workspace) error {
 	}
 	return ws.SettleCells(func(c edit.WrittenCell) edit.Settlement {
 		if c.PageSheet {
-			if !c.Made && c.HadV && settleFormulaKept(c.F, c.OrigF) && shownSame(r, c.Key, c.OrigV, c.V) {
+			if !c.Made && c.HadV && settleFormulaKept(c.F, c.OrigF) && shownSame(r, c.Key, c.OrigV, c.V, inches) {
 				return edit.Restore
 			}
 			return edit.Keep
 		}
 		if !c.Made {
 			kept := settleFormulaKept(c.F, c.OrigF) || (c.F == "" && groupBoundIntact(ws, c.Sheet, c.OrigF))
-			if c.HadV && kept && shownSame(r, c.Key, c.OrigV, c.V) {
+			if c.HadV && kept && shownSame(r, c.Key, c.OrigV, c.V, inches) {
 				return edit.Restore
 			}
 			if c.HadV && kept && placeCellBack(c) {
@@ -139,7 +141,7 @@ func SettleCells(ws *edit.Workspace) error {
 		}
 		inh := styleInheritedShape(st)
 		cell, _, ok := r.Cell(inh.shape, c.Key)
-		inherited := ok && cell.V != vsd.ValueThemed && shownSame(r, c.Key, cell.V, c.V)
+		inherited := ok && cell.V != vsd.ValueThemed && shownSame(r, c.Key, cell.V, c.V, inches)
 		if style {
 			// A cell markInherits wrote to keep a field whole goes
 			// once the rest of the shape is back to the input's.
@@ -262,7 +264,7 @@ func settleDroppable(c edit.WrittenCell) bool {
 // read the same: in the form read shows the field the cell belongs to
 // (inheritForms and placeForms for a shape-level cell, points for a
 // place section's), else as the same text or the same number.
-func shownSame(r *inherit.Resolver, key sheet.Key, a, b string) bool {
+func shownSame(r *inherit.Resolver, key sheet.Key, a, b string, inches bool) bool {
 	if a == b {
 		return true
 	}
@@ -299,16 +301,17 @@ func shownSame(r *inherit.Resolver, key sheet.Key, a, b string) bool {
 	if !known {
 		return x == y
 	}
-	return sameInForm(form, x, y)
+	return sameInForm(form, x, y, inches)
 }
 
 // sameInForm reports whether the numbers x and y read the same in
-// form: points and percent to read's two decimals, degrees as read
+// form: points (in the plan's units: inches at full precision
+// when inches) and percent to read's two decimals, degrees as read
 // shows an angle, anything else as the same number.
-func sameInForm(form cellForm, x, y float64) bool {
+func sameInForm(form cellForm, x, y float64, inches bool) bool {
 	switch form {
 	case formPoints:
-		return geom.FormatNum(x*vsd.PointsPerInch) == geom.FormatNum(y*vsd.PointsPerInch)
+		return vsd.ShowInches(x, inches) == vsd.ShowInches(y, inches)
 	case formPercent:
 		return geom.FormatNum(x*100) == geom.FormatNum(y*100)
 	case formDegrees:

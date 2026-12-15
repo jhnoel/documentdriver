@@ -141,7 +141,7 @@ func inheritedEquals(inh *styleShape, form cellForm, name, v string) bool {
 	}
 	switch form {
 	case formPoints:
-		return geom.FormatNum(got*vsd.PointsPerInch) == geom.FormatNum(want*vsd.PointsPerInch)
+		return vsd.ShowInches(got, inh.in) == vsd.ShowInches(want, inh.in)
 	case formPercent:
 		return geom.FormatNum(got*100) == geom.FormatNum(want*100)
 	}
