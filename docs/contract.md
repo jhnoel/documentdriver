@@ -1181,6 +1181,12 @@ Layers.
   local positions and sizes, which are measured from the group's
   lower-left corner, so their shown `y` changes. `changed` lists the
   group and then every descendant whose shown values changed.
+  An axis the resize leaves as it was (a width-only resize leaves the
+  height) writes no child cell of that axis, and a resize whose child
+  dependents the tool cannot recompute (a formula outside the ones it
+  evaluates) is refused, `operation_failed` at `ops[n].box`, naming the
+  child and its cells, and writes nothing; it is never applied with
+  those cells left stale (contract change, owner sign-off pending).
   A member bound that way can itself be moved (object.move, and
   object.duplicate with `dx`/`dy`), given a `box`, or given `from`/`to`
   (a 1-D member): each cell written gets its new value in the group's
