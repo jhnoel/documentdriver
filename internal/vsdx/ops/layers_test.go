@@ -254,8 +254,6 @@ func TestLayersRefusals(t *testing.T) {
 	for _, tc := range []struct{ plan, field, msg string }{
 		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":0}]}]}`, "layers", "page0/layer:Connector has members page0/s1"},
 		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":1}]}]}`, "layers", "deleting page0/layer:Flowchart would renumber the layers after it"},
-		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":1},{"index":0}]}]}`, "layers[1]", "layers keep their order"},
-		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"name":"X"},{"index":0},{"index":1}]}]}`, "layers[1]", "layers keep their order"},
 		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":0,"name":"CONNECTOR"},{"index":1}]}]}`, "layers[0].name", `layer name "CONNECTOR" is already used`},
 		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":0},{"index":1},{"name":"flowchart"}]}]}`, "layers[2].name", `layer name "flowchart" is already used`},
 		{`{"ops":[{"op":"object.set","at":"page0/s1","layers":["page1/layer:Flowchart"]}]}`, "layers[0]", "is a layer of page1, not of page0/s1's page page0"},

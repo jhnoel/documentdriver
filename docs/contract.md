@@ -1608,6 +1608,24 @@ Layers.
     of the page names: a stored index with no layer row, which `read`
     leaves out with a note, never comes to mean the new layer. A
     layer the list leaves out is deleted; `[]` deletes them all.
+  - The list's order is the layers' order. While the kept layers stay
+    in `read`'s order and new layers come last, every kept layer keeps
+    its index. A list in another order (a kept layer before one
+    `read` shows before it, or a new layer before a kept one)
+    renumbers the page's layers: the layer at place `i` of the list
+    gets index `i`, the Layer rows are stored in that order, and every
+    object of the page whose LayerMember names a renumbered layer has
+    it rewritten, so that every object stays on the same layers by
+    name (`"0;1"` becomes `"1;0"` when the two layers swap). `read`
+    then shows the new indices; addresses, which name layers, do not
+    change. Refused at `layers` (`operation_failed`), and found before
+    anything is written: an object whose membership the renumbering
+    changes but which takes it from its master (naming up to ten:
+    rewriting it would pin it on each object; set their layers with
+    `object.set` first), whose own LayerMember is bound to a formula
+    (the Formulas rule), or which is a container, list or callout; an
+    object that names an index with no layer row below the new number
+    of layers (renumbering would make it name another layer).
   - `color` is the layer's colour, which Visio draws the layer's
     shapes in instead of their own (the Layers section's Color and
     Transparency cells): `"none"` (no layer colour, the shapes keep
@@ -1643,9 +1661,7 @@ Layers.
     item of an object's `layers` that is not a layer address, or one
     given twice.
   - Refused (`operation_failed` unless given): an index the page has
-    no layer with (`not_found` at `layers[i].index`); entries out of
-    `read`'s order, or a new layer before an existing one
-    (`layers[i]`: reordering is not done in v1); a new or changed
+    no layer with (`not_found` at `layers[i].index`); a new or changed
     name another layer of the page has, as `Name` or universal name,
     ignoring case (`layers[i].name`); deleting a layer an object is a
     member of (`layers`, naming up to ten members: take them off it
@@ -3156,7 +3172,7 @@ Real files have defects the tool did not make. The rule:
   translates plans and results for parity runs; the binaries do not.
 - MCP, WASM and language bindings. Agents run the binaries.
 - **vsdx** in v1 (deferred, not refused by name unless listed in §3):
-  comments (not read either), reordering layers, deleting a layer
+  comments (not read either), deleting a layer
   below one that stays, a layer's snap, glue and active
   cells (not read either), drawing a layer's colour in
   `read --format svg` and `render`,

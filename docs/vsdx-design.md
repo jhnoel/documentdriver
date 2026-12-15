@@ -1919,8 +1919,8 @@ cannot settle them:
   would need new indices (and every membership above it a rewrite) or
   would leave a gap whose reading by Visio is unknown. Only the last
   layers can be deleted.
-- Reordering is refused: entries must keep read's order, new ones
-  last.
+- Reordering renumbers (2026-12-15, below, Reordering layers); it
+  was refused in v1.
 - A new layer's index is one past every kept layer and every index an
   object of the page names. The corpus pass found
   dave-howard-vsdx `tests/test7_with_connector.vsdx`, whose connector
@@ -1941,6 +1941,45 @@ cannot settle them:
   written: kept as stored on existing rows, Visio's defaults on new
   ones. Colour is shown and written since 2026-12-15 (below, Layer
   colour).
+
+**Reordering layers (2026-12-15, owner sign-off pending).** The
+contract's pattern for an ordered list written whole (page.set
+`layers` is the page's list) makes the list's order the layers' order,
+so no new op: a list whose kept layers leave read's order, or with a
+new layer before a kept one, renumbers. Layer rows are referenced only
+by index: LayerMember (a ";" list of IX values, the shape's own or its
+master's, as read resolves it; master LayerMember values name page
+layers in read's model, so the same resolution is used) and formulas
+naming `Layers.<cell>[i]` (the ShapeSheet reference's form; the corpus
+has no formula naming a layer, so none is handled and none is
+refused). The renumbering is the simplest faithful one: place i gets
+index i, which is what a Visio-saved drawing stores (indices 0 to n-1
+in row order, all 29 corpus pages with a Layer section). `memberRewrites` walks the page
+once (`walkPageShapes`, groups included) and maps every index token
+of an effective LayerMember; only values that change are written, as
+the shape's own cell (`edit.SetCells`), keeping token order and
+non-numeric tokens. Refusals, all found before any write,
+conservative where nothing settles them: a changed membership the
+object takes from its master (writing it would pin an inherited value,
+which every other write refuses; object.set layers first is the way
+round), bound to a formula, or on a container, list or callout (as
+object.set layers); an index with no layer row below the new count
+(it would come to mean another layer; one at or above the count stays
+dangling as before). `edit.RenumberLayers` sets each row's IX and
+moves rows into index order from the first one out of place, keeping
+their bytes; new rows are appended after the renumbering (only then is
+their index free) and put in place by a second ordering pass.
+Laws: the renumbering writes two parts, which laws.Suite's untargeted
+law (one part per plan) does not model, so `TestLawsLayerOrder`
+checks the same laws directly: read after write by name, untargeted
+bytes (src against a package with only dst's pages.xml, then that
+against dst with only the renumbered shapes owned, both through
+laws.Untargeted), atomicity (a failing op after it; a write fault)
+and sequencing (reversing twice gives the input's parts back byte for
+byte); identity is the page-layers suite's. Scaling: `TestScalingLayerRenumber`,
+reversing two layers under N and 4N rectangles on both (1000: 16.7 MB,
+70k allocs; 4000: 65.9 MB, 280k; time ratio 3.9 to 4.5). Corpus:
+`TestLayersOrderCorpus`, every page with two or more layers.
 
 **Layer colour (2026-12-15, owner sign-off pending).** The meaning is
 from the Visio ShapeSheet reference at the schema's pinned commit

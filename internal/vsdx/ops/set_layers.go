@@ -55,16 +55,19 @@ func loadPageLayers(ws *edit.Workspace, page string) (*pageLayerState, error) {
 // writes nothing. Otherwise an entry with an index sets the members
 // it gives on that layer (a new name renames it, keeping its index,
 // so its members stay; NameUniv follows the name, as page.rename sets
-// NameU); an entry without one is a new layer, appended with the next
-// index; a layer the list leaves out is deleted. Refused,
+// NameU); an entry without one is a new layer; a layer the list
+// leaves out is deleted. While the kept layers keep read's order and
+// new ones come last, indices stay and a new layer takes the next
+// one; a list in another order renumbers the page's layers 0, 1, 2,
+// ... in the list's order and rewrites every membership of the page
+// that names a renumbered layer (renumberMembers). Refused,
 // operation_failed: an index the page has no layer of (not_found at
-// layers[i].index), entries out of read's order or a new layer
-// before an existing one (layers[i]), a section with rows read does
-// not show (layers), a name another layer of the result has (ignoring
-// case; layers[i].name), a cell to write bound to a formula, deleting
-// a layer an object is a member of (naming the members), and deleting
-// a layer below one that stays (which would renumber the layers
-// above it).
+// layers[i].index), a section with rows read does not show (layers),
+// a name another layer of the result has (ignoring case;
+// layers[i].name), a cell to write bound to a formula, deleting a
+// layer an object is a member of (naming the members), deleting a
+// layer below one that stays, and a membership the renumbering cannot
+// rewrite (renumberMembers).
 func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []LayerSpec) (bool, error) {
 	st, err := loadPageLayers(ws, page)
 	if err != nil {
@@ -81,21 +84,18 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 		byIndex[l.Index] = i
 	}
 	kept := map[int]bool{}
-	last, sawNew := -1, false
+	last, sawNew, reorder := -1, false, false
 	for i, l := range want {
-		ip := cli.Index("layers", i)
 		if l.Index == nil {
 			sawNew = true
 			continue
 		}
 		at, ok := byIndex[*l.Index]
 		if !ok {
-			return false, cli.Errorf(cli.CodeNotFound, ip+".index", "%s has no layer with index %d", page, *l.Index)
+			return false, cli.Errorf(cli.CodeNotFound, cli.Index("layers", i)+".index", "%s has no layer with index %d", page, *l.Index)
 		}
 		if sawNew || at < last {
-			e := cli.Errorf(cli.CodeOperationFailed, ip, "layers keep their order: list the layers read shows in its order, new layers (no index) last")
-			e.Hint = "reordering layers is not done in v1"
-			return false, e
+			reorder = true
 		}
 		last = at
 		kept[*l.Index] = true
@@ -111,13 +111,16 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 	}
 	adding := slices.ContainsFunc(want, func(l LayerSpec) bool { return l.Index == nil })
 	var refs map[int][]string
-	if len(removed) > 0 || adding {
+	if len(removed) > 0 || adding || reorder {
 		if refs, err = pageLayerRefs(ws, r, page); err != nil {
 			return false, err
 		}
 	}
 	if err := layerRemovalRefusal(page, removed, kept, refs); err != nil {
 		return false, err
+	}
+	if reorder {
+		return true, renumberPageLayers(ws, r, page, st, want, byIndex, removed)
 	}
 	// A new layer takes the index after every kept layer and every
 	// index an object of the page names: a stored index with no layer
@@ -132,7 +135,7 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 			next = max(next, ix+1)
 		}
 	}
-	edits, err := layerEdits(ws.Doc(), page, st, want, byIndex, next)
+	edits, err := layerEdits(ws.Doc(), page, st, want, byIndex, func(int) int { n := next; next++; return n })
 	if err != nil {
 		return false, err
 	}
@@ -332,14 +335,17 @@ func walkPageShapes(root *tree.Node, page string, visit func(addr string, n *tre
 // the members that differ on each kept layer (Name and NameUniv
 // together; booleans "1" or "0"), refusing a cell to write that is
 // bound to a formula (the formula refusal form at layers[i]), and
-// each new layer as a full row in vsd.LayerCells order with the
-// indices from next on (one past the highest kept layer, so a layer
-// deleted at the end is not left as a gap): Color 255 (no layer
+// each new layer as a full row in vsd.LayerCells order with the index
+// newIndex gives for its place i in want (the next index, one past
+// the highest kept layer, so a layer deleted at the end is not left
+// as a gap, or its place when the layers are renumbered). A kept
+// layer's edit names it by its stored index; the caller renumbers
+// after applying it. Color 255 (no layer
 // colour) or the colour given, Status 0, Active 0, Snap 1, Glue 1,
 // NameUniv the name and ColorTrans 0 or the transparency given, as
 // Visio writes a layer it adds. A kept layer's colour is compared
 // through d (layerColorCells).
-func layerEdits(d *doc.Document, page string, st *pageLayerState, want []LayerSpec, byIndex map[int]int, next int) ([]edit.LayerEdit, error) {
+func layerEdits(d *doc.Document, page string, st *pageLayerState, want []LayerSpec, byIndex map[int]int, newIndex func(i int) int) ([]edit.LayerEdit, error) {
 	var edits []edit.LayerEdit
 	for i, l := range want {
 		if l.Index == nil {
@@ -367,8 +373,7 @@ func layerEdits(d *doc.Document, page string, st *pageLayerState, want []LayerSp
 			for k, n := range vsd.LayerCells {
 				cells[k] = edit.Cell{N: n, V: v[n]}
 			}
-			edits = append(edits, edit.LayerEdit{IX: next, Cells: cells, New: true})
-			next++
+			edits = append(edits, edit.LayerEdit{IX: newIndex(i), Cells: cells, New: true})
 			continue
 		}
 		c := st.layers[byIndex[*l.Index]]

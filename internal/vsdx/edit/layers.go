@@ -3,9 +3,11 @@ package edit
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
+	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
@@ -34,23 +36,10 @@ func (w *Workspace) SetLayers(page string, edits []LayerEdit) error {
 	if len(edits) == 0 {
 		return nil
 	}
-	a, err := vsd.Parse(page)
+	part, h, ps, err := w.layerTarget(page)
 	if err != nil {
-		return fmt.Errorf("vsdx edit: %w", err)
+		return err
 	}
-	if a.Kind != vsd.KindPage || a.InMaster || w.pagesPart == "" {
-		return fmt.Errorf("%w: %s", ErrNotFound, page)
-	}
-	part := w.pagesPart
-	d, err := w.core.Tree(part)
-	if err != nil {
-		return &Unreadable{Target: page, Detail: err.Error()}
-	}
-	ps := findPageSheet(d.Root(), a.Container, a.PageDup)
-	if ps == nil {
-		return fmt.Errorf("%w: %s page sheet", ErrNotFound, page)
-	}
-	h := w.core.Target(part, page, []*tree.Node{ps})
 	sec := findChild(ps, vsd.ElemSection, vsd.SectionLayer)
 	for _, e := range edits {
 		if e.New {
@@ -82,6 +71,81 @@ func (w *Workspace) SetLayers(page string, edits []LayerEdit) error {
 	}
 	if sec != nil && child(sec, vsd.ElemRow) == nil && child(sec, vsd.ElemCell) == nil {
 		if err := h.RemoveNode(sec); err != nil {
+			return fmt.Errorf("vsdx edit: %w", err)
+		}
+	}
+	return nil
+}
+
+// layerTarget returns the pages part, a handle declaring the page
+// sheet of page (page0) as the write's target, and the page sheet.
+func (w *Workspace) layerTarget(page string) (string, *core.Handle, *tree.Node, error) {
+	a, err := vsd.Parse(page)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("vsdx edit: %w", err)
+	}
+	if a.Kind != vsd.KindPage || a.InMaster || w.pagesPart == "" {
+		return "", nil, nil, fmt.Errorf("%w: %s", ErrNotFound, page)
+	}
+	part := w.pagesPart
+	d, err := w.core.Tree(part)
+	if err != nil {
+		return "", nil, nil, &Unreadable{Target: page, Detail: err.Error()}
+	}
+	ps := findPageSheet(d.Root(), a.Container, a.PageDup)
+	if ps == nil {
+		return "", nil, nil, fmt.Errorf("%w: %s page sheet", ErrNotFound, page)
+	}
+	return part, w.core.Target(part, page, []*tree.Node{ps}), ps, nil
+}
+
+// RenumberLayers gives the Layer rows of the page sheet of page
+// (page0) new indices: a row whose IX is a key of to gets the value
+// as its IX, and the rows are then put in the order of their indices,
+// moving only from the first row out of place (a nil to only puts
+// them in order). Rows keep their cells and bytes; the caller
+// rewrites the memberships that name them and refuses what it cannot
+// rewrite. A page with no Layer section, or a row of the section with
+// an IX that is not a number, is an ErrNotFound error.
+func (w *Workspace) RenumberLayers(page string, to map[int]int) error {
+	_, h, ps, err := w.layerTarget(page)
+	if err != nil {
+		return err
+	}
+	sec := findChild(ps, vsd.ElemSection, vsd.SectionLayer)
+	if sec == nil {
+		return fmt.Errorf("%w: %s layer section", ErrNotFound, page)
+	}
+	type indexed struct {
+		row *tree.Node
+		ix  int
+	}
+	var rows []indexed
+	for r := range sec.ElementsSeq() {
+		if !isElem(r, vsd.ElemRow) {
+			continue
+		}
+		v, _ := r.Attr("IX")
+		ix, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("%w: %s layer row IX %q", ErrNotFound, page, v)
+		}
+		if nx, ok := to[ix]; ok && nx != ix {
+			if err := h.SetNodeAttr(r, "IX", strconv.Itoa(nx)); err != nil {
+				return fmt.Errorf("vsdx edit: %w", err)
+			}
+			ix = nx
+		}
+		rows = append(rows, indexed{r, ix})
+	}
+	sorted := slices.Clone(rows)
+	slices.SortStableFunc(sorted, func(a, b indexed) int { return a.ix - b.ix })
+	from := 0
+	for from < len(rows) && rows[from].row == sorted[from].row {
+		from++
+	}
+	for _, r := range sorted[from:] {
+		if err := h.Append(sec, r.row); err != nil {
 			return fmt.Errorf("vsdx edit: %w", err)
 		}
 	}
