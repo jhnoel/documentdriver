@@ -161,6 +161,10 @@ type Result struct {
 	// stories): ChangedUnits lists a section whose stories read
 	// differently (ruling B38).
 	storiesBefore, storiesAfter map[int][sha256.Size]byte
+	// Paragraphs is ParagraphCount of Output, or of the input when the
+	// plan changed nothing: the count the comparison behind Changed
+	// already made, so a caller need not hash every paragraph again.
+	Paragraphs int
 }
 
 // Hazard is an integrity finding on a part the plan changed.
@@ -207,7 +211,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	res.Report, res.Parts, res.Changed, res.Deleted, res.Hazards = f.report, f.changed, f.paras, f.deleted, f.hazards
 	res.Snapshot, res.Output, res.Markup = f.snapshot, f.output, f.markup
 	res.storiesBefore, res.storiesAfter = f.storiesBefore, f.storiesAfter
-	res.Aliases = f.aliases
+	res.Aliases, res.Paragraphs = f.aliases, f.paragraphs
 	if res.Aliases == nil {
 		res.Aliases = map[string]string{}
 	}
@@ -253,6 +257,7 @@ type folded struct {
 	markup         map[string]string
 	// storiesBefore, storiesAfter are Result's.
 	storiesBefore, storiesAfter map[int][sha256.Size]byte
+	paragraphs                  int
 }
 
 // diag returns a Diagnostic with the given code and message.
@@ -427,7 +432,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		tx.Rollback()
 		aliases := aliasAddresses(ws.Registry())
 		dropDeadParagraphs(aliases, before.sums)
-		return &folded{report: rep, aliases: aliases}, nil
+		return &folded{report: rep, aliases: aliases, paragraphs: len(before.order)}, nil
 	}
 	// The repaired ids and the created paragraphs' ids are written now.
 	if err := ws.Finish(); err != nil {
@@ -484,6 +489,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		return nil, err
 	}
 	after, rendered, err := paragraphsByID(f.output, opt.View)
+	f.paragraphs = len(after.order)
 	if err != nil {
 		return nil, err
 	}

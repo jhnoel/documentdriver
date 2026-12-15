@@ -284,10 +284,9 @@ func runApply(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 	base := cli.Hash(input)
 	plan.Base = ops.SourceHash(base) // no base means the file as it is
 	var unitsBefore read.Object
-	var parasBefore int
 	// A dry run stamps the real clock (apply.PreviewClock).
 	opt := apply.Options{Out: p.Get("out"), Now: p.Get("clock"), PreviewClock: p.Has("dry-run"), View: view.Options{Equation: ropt.Equation},
-		Input: func(d *model.Document) { unitsBefore, parasBefore = read.Units(d), apply.ParagraphCount(d) }}
+		Input: func(d *model.Document) { unitsBefore = read.Units(d) }}
 	out := applyResult{Base: base, Author: plan.Author, ChangeMode: string(plan.ChangeMode), DryRun: p.Has("dry-run")}
 	if !out.DryRun {
 		// One run commits: a refusal, at an operation or at the gate,
@@ -329,10 +328,11 @@ func runApply(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 		return err
 	}
 	var unitsAfter read.Object
-	out.Unchanged.Paragraphs = parasBefore
+	// The paragraphs apply compared (of the output, or of the input when
+	// nothing changed), counted there once.
+	out.Unchanged.Paragraphs = res.Paragraphs - len(res.Changed)
 	if res.Output != nil {
 		unitsAfter = read.Units(res.Output)
-		out.Unchanged.Paragraphs = apply.ParagraphCount(res.Output) - len(res.Changed)
 	}
 	var kept apply.Kept
 	out.Changed, out.Deleted = apply.UnitChanges(unitsBefore, unitsAfter, res.Changed, res.Deleted, res.Markup, p.Get("changed") == "ids", res.SameSection, &kept)
