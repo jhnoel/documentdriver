@@ -2089,7 +2089,8 @@ written and its hash, to use as the `base` of a plan on the new
 document. With `--dry-run` it checks the HTML and writes nothing. Its
 HTML is the dialect of §7, and what it cannot build is refused with
 `invalid_operation` and a path into the HTML (`html<footnote>`,
-`html@class`). It builds paragraphs, headings, inline content (formatted
+`html@class`; `html@data-style` when the style was written as read
+writes it). It builds paragraphs, headings, inline content (formatted
 runs, links, breaks, tabs), footnotes and endnotes (`<footnote>`,
 `<endnote>`, §7) in body paragraphs and table cells, equations, page fields, lists (each `<ol>` or
 `<ul>` a numbering definition of its own), tables (spans, nested tables,

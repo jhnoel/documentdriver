@@ -15,6 +15,7 @@ var scopeRefusals = map[string]string{
 	"html<endnote>":       `<section><header><p>h<endnote>n</endnote></p></header><p>a</p></section>`,
 	"html<comment-start>": `<p>a<comment-start id="1"/>b</p>`,
 	"html@class":          `<p class="NoSuchStyle">x</p>`,
+	"html@data-style":     `<p data-style="NoSuchStyle">x</p>`,
 	"html@style":          `<table style="color:#FF0000"><tr><td>x</td></tr></table>`,
 	"html":                `<p>a<ins>b</ins></p>`,
 }

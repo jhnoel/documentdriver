@@ -125,7 +125,7 @@ func noteParagraphs(k noteKey, blocks []build.Block) ([]build.NoteBlock, error) 
 // style a new document's note does not have.
 func noteClass(k noteKey, a html.ParaAttrs) error {
 	if c := a.Class; c.OK && !noteStyle(c.V) {
-		return refuse("html@class", "%s %s in <aside data-notes>: class %q names no paragraph style of a new document", k.kind.Name(), k.id, c.V)
+		return refuse("html@"+a.ClassAttr, "%s %s in <aside data-notes>: %s %q names no paragraph style of a new document", k.kind.Name(), k.id, a.ClassAttr, c.V)
 	}
 	return nil
 }

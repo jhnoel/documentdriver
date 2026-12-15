@@ -72,6 +72,8 @@ func TestCreateRefusals(t *testing.T) {
 		{`<p>a<endnote>n<endnote>m</endnote></endnote></p>`, "html<endnote>"},
 		{`<p>a<endnote>n<img src="data:image/png;base64,iVBORw0KGgo="/></endnote></p>`, "html<img>"},
 		{`<p class="NoSuchStyle">x</p>`, "html@class"},
+		{`<p data-style="NoSuchStyle">x</p>`, "html@data-style"},
+		{`<aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><p data-style="Footnote"></p></div></aside>`, "html@data-style"},
 		{``, "html"},
 	} {
 		_, err := Build(c.in)

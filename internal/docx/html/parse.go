@@ -186,6 +186,12 @@ func (s *dialectState) paraOpen(t *tag) error {
 		Num:      t.value("num"),
 		CSS:      t.value("style"),
 	}
+	if attrs.Class.OK {
+		attrs.ClassAttr = "class"
+		if v := t.value("class-attr"); v.OK {
+			attrs.ClassAttr = v.V
+		}
+	}
 	if id := t.value("list-id"); id.OK {
 		n, ok := parseU32(id.V)
 		if !ok {

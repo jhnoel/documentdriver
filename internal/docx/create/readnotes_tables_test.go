@@ -84,7 +84,7 @@ func TestCreateReadNotesTableRefusals(t *testing.T) {
 		{`<p>a<sup data-note="footnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><table><tr><td><p>` + mark + ` x</p></td></tr></table><p>y</p></div></aside>`,
 			"html<aside>", "footnote 1 in <aside data-notes> has a table before its first paragraph"},
 		{doc(`<p>` + mark + ` y</p>`), "html", "footnote 1 in <aside data-notes>: data-ref opaque:1 is a placeholder"},
-		{doc(`<p data-style="Funotentext">y</p>`), "html@class", `footnote 1 in <aside data-notes>: class "Funotentext" names no paragraph style`},
+		{doc(`<p data-style="Funotentext">y</p>`), "html@data-style", `footnote 1 in <aside data-notes>: data-style "Funotentext" names no paragraph style`},
 		{doc(`<ol><li>y</li></ol>`), "html<footnote>", "list item"},
 		{doc(`<p>y<footnote>z</footnote></p>`), "html<footnote>", "a footnote's body cannot hold"},
 		{doc(`<p>y<img src="data:image/png;base64,iVBORw0KGgo="></p>`), "html<img>", "footnote 1 in <aside data-notes>:"},

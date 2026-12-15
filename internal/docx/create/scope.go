@@ -38,6 +38,7 @@ refused):
   html<endnote>            likewise an endnote
   html<comment-start>      comment markers
   html@class               a class that names no style of the new document
+  html@data-style          likewise a data-style (read's form of class)
   html@style               a table, row or cell style read does not write
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:

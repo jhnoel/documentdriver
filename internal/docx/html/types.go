@@ -238,13 +238,16 @@ type ListAttrs struct {
 
 // ParaAttrs is paragraph open-tag data. Tag is "p" or "h1".."h6".
 type ParaAttrs struct {
-	Tag      string
-	Class    Opt[string]
-	BreakIns WrapID
-	BreakDel WrapID
-	Num      Opt[string]
-	List     Opt[ListAttrs]
-	CSS      Opt[string]
+	Tag   string
+	Class Opt[string]
+	// ClassAttr is the attribute Class was written as: "data-style"
+	// (read's form) or "class"; "" when Class is absent.
+	ClassAttr string
+	BreakIns  WrapID
+	BreakDel  WrapID
+	Num       Opt[string]
+	List      Opt[ListAttrs]
+	CSS       Opt[string]
 }
 
 // ItemKind is the variant of an Item.
