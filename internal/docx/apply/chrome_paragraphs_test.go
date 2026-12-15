@@ -29,8 +29,16 @@ import (
 // writes it, and returns its path.
 func chromeParagraphsDoc(t *testing.T) string {
 	t.Helper()
-	out, err := create.Build(`<section data-section="1"><header><p>Head one</p><p>Head two</p><p data-style="Quote">Head three</p></header>` +
+	return chromeDocFrom(t, `<section data-section="1"><header><p>Head one</p><p>Head two</p><p data-style="Quote">Head three</p></header>`+
 		`<footer><p>Foot one</p><p>Foot two</p></footer><p>Body one</p><p>Body two</p></section>`)
+}
+
+// chromeDocFrom writes the document create makes from markup, its header
+// and footer paragraphs given stored ids as chromeParagraphsDoc describes,
+// and returns its path.
+func chromeDocFrom(t *testing.T, markup string) string {
+	t.Helper()
+	out, err := create.Build(markup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,9 +51,9 @@ func chromeParagraphsDoc(t *testing.T) string {
 			s = strings.Replace(s, root, root+w14[1:]+" ", 1)
 		}
 		n := 0
-		s = regexp.MustCompile(`<w:p>`).ReplaceAllStringFunc(s, func(string) string {
+		s = regexp.MustCompile(`<w:p/?>`).ReplaceAllStringFunc(s, func(m string) string {
 			n++
-			return `<w:p w14:paraId="` + prefix + `00000` + strconv.Itoa(n) + `">`
+			return `<w:p w14:paraId="` + prefix + `00000` + strconv.Itoa(n) + `"` + m[len(`<w:p`):]
 		})
 		entries[part] = []byte(s)
 	}

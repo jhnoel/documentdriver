@@ -36,7 +36,8 @@ var opParagraphFormat = OpDef{
 
 // paragraph resolves a paragraph address of the main document: an id as
 // read shows it ("0A1B2C3D", "0A1B2C3D~2") or an alias. A paragraph an
-// earlier operation joined away is not_found, naming its survivor.
+// earlier operation joined away is not_found, naming its survivor; so is
+// one read does not show (hiddenParagraph).
 func (env *Env) paragraph(at ParagraphAddress) (*tree.Node, string, error) {
 	id := string(at)
 	reg := env.WS.Registry()
@@ -49,6 +50,9 @@ func (env *Env) paragraph(at ParagraphAddress) (*tree.Node, string, error) {
 	}
 	id = strings.ToUpper(id)
 	if p, ok := reg.Paragraph(id); ok {
+		if err := hiddenParagraph(p, id); err != nil {
+			return nil, "", err
+		}
 		return p, id, nil
 	}
 	if s, ok := reg.Joined(id); ok {

@@ -120,6 +120,9 @@ func (env *Env) storyParagraph(at ParagraphAddress, allow stories, op string) (p
 		if kind, label, ok := storyOf(found); ok && allow&kind == 0 {
 			return "", nil, "", reject("operation_failed", "at", "paragraph %s is in %s; %s takes paragraphs of the body%s", want, label, op, storyList(allow))
 		}
+		if herr := hiddenParagraph(found, want); herr != nil {
+			return "", nil, "", herr
+		}
 		return name, found, want, nil
 	}
 	return "", nil, "", err

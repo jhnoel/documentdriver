@@ -29,8 +29,8 @@ type storyParagraph struct {
 // referenced. An entry is paragraphEntry's with the story's name; its
 // id is the address the text operations resolve it by (view's
 // StoryParagraphs), absent when it has none. keep, when not nil,
-// selects the entries by their text in view v.
-func storyEntries(st *model.Document, v model.View, opt Options, keep func(text string) bool) ([]Object, error) {
+// selects the entries by their paragraph and text in view v.
+func storyEntries(st *model.Document, v model.View, opt Options, keep func(p *tree.Node, text string) bool) ([]Object, error) {
 	paras := shownStoryParagraphs(st, v)
 	if len(paras) == 0 {
 		return nil, nil
@@ -42,7 +42,7 @@ func storyEntries(st *model.Document, v model.View, opt Options, keep func(text 
 	var out []Object
 	for _, p := range paras {
 		text := model.ParagraphText(p.node, v)
-		if keep != nil && !keep(text) {
+		if keep != nil && !keep(p.node, text) {
 			continue
 		}
 		id, hasID := ids[p.node]

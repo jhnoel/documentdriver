@@ -16,9 +16,9 @@ import (
 // the LaTeX leaves out), style, list label (number)
 // and list membership. Labels and lists are counted as the markup view
 // shows them, whatever view the text is in. keep, when not nil, selects
-// the entries by their text first, so equations are converted only for
-// the entries returned.
-func paragraphEntries(st *model.Document, v model.View, opt Options, keep func(text string) bool) ([]Object, error) {
+// the entries by their paragraph and text first, so equations are
+// converted only for the entries returned.
+func paragraphEntries(st *model.Document, v model.View, opt Options, keep func(p *tree.Node, text string) bool) ([]Object, error) {
 	ids := st.ParaIDs()
 	markers := st.ListMarkers(model.All)
 	lists := st.Lists(model.All)
@@ -26,7 +26,7 @@ func paragraphEntries(st *model.Document, v model.View, opt Options, keep func(t
 	out := make([]Object, 0, len(paras))
 	for _, p := range paras {
 		text := model.ParagraphText(p.Node, v)
-		if keep != nil && !keep(text) {
+		if keep != nil && !keep(p.Node, text) {
 			continue
 		}
 		id, hasID := ids.IDs[p.Node]

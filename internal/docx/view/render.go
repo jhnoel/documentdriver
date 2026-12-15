@@ -731,7 +731,7 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 	} else {
 		out.WriteString("<table" + c.tableAttrs(t, "tblPr", original) + ">")
 	}
-	covered := map[uint32]uint32{}
+	hidden := hiddenCells(t, v)
 	out.WriteString("<tbody>")
 	for ri, row := range rows {
 		var rowNode *tree.Node
@@ -746,10 +746,8 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 			out.WriteString(c.tableAttrs(rowNode, "trPr", original))
 		}
 		out.WriteByte('>')
-		type run struct{ col, left uint32 }
-		var pending []run
 		for _, cell := range row {
-			if cell.cont && covered[cell.gridStart] > 0 {
+			if hidden[cell.node] {
 				continue
 			}
 			out.WriteString("\n<td" + c.tableAttrs(cell.node, "tcPr", original))
@@ -759,7 +757,6 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 			if cell.restart {
 				if span := rowspanOf(rows, ri, cell.gridStart); span > 1 {
 					out.WriteString(` rowspan="` + strconv.FormatUint(uint64(span), 10) + `"`)
-					pending = append(pending, run{cell.gridStart, span - 1})
 				}
 			}
 			out.WriteByte('>')
@@ -773,16 +770,6 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 				}
 			}
 			out.WriteString("\n" + rendered.html + "\n</td>")
-		}
-		for col, left := range covered {
-			if left <= 1 {
-				delete(covered, col)
-			} else {
-				covered[col] = left - 1
-			}
-		}
-		for _, p := range pending {
-			covered[p.col] = p.left
 		}
 		out.WriteString("\n</tr>")
 	}

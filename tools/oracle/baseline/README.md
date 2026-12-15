@@ -346,3 +346,15 @@ counts as "intended", anything unlisted still fails. The evidence:
    tdf108408: `w:sz w:val="20pt"` shown as `font-size:20pt`). The
    Strict files whose measures read now shows are already listed:
    docxdriver refuses Strict documents.
+20. **Find lists only the paragraphs read shows** (R3, hunt-find-create
+   should-fix 1). read folds a vertically merged continuation cell
+   (`w:vMerge` without `restart`, under a restart cell) into the rowspan
+   of the cell above and shows none of its paragraphs; in the final and
+   original views it leaves out a row the view removes. docxdriver's
+   `find` lists those paragraphs anyway, so an agent got addresses read
+   never shows and apply accepted edits at them. The Go `find` and the
+   apply paragraph resolver use the rule read's table rendering uses
+   (`view.Visibility`): find does not list them, and apply refuses such
+   an address as `not_found`. 85 runs of 31 corpus files differ
+   (`known/read.tsv`, reason "R3: find shows what read shows"; 32 of
+   them extend a row the file already had).

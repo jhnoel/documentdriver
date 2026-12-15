@@ -17,6 +17,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
 // Options are what the read side takes from outside the package.
@@ -215,25 +216,36 @@ func listing(v Object, kind string) Object {
 
 // Find runs the find command: the paragraph entries whose text in view
 // contains query, the body's (paragraphEntries) then those of the
-// headers, footers and notes read shows (storyEntries). view is
-// "markup", "final" or "original".
-func Find(input []byte, query string, ignoreCase bool, view string, opt Options) (Result, error) {
+// headers, footers and notes read shows (storyEntries). viewName is
+// "markup", "final" or "original". A paragraph read leaves out of a table
+// in that view (a vertically merged continuation cell, a removed row) is
+// not listed: find lists only what read shows (view.Visibility).
+func Find(input []byte, query string, ignoreCase bool, viewName string, opt Options) (Result, error) {
 	res := Result{Base: SourceHash(input)}
 	st, msg := parse(input)
 	if st == nil {
 		return Result{}, invalid(msg)
 	}
 	opt.mark("find parsed")
-	v := modelView(view)
+	v := model.All
+	shown := view.NewVisibility(view.Markup)
+	switch viewName {
+	case "final":
+		v = model.Current
+		shown = view.NewVisibility(view.Final)
+	case "original":
+		v = model.Baseline
+		shown = view.NewVisibility(view.Original)
+	}
 	needle := query
 	if ignoreCase {
 		needle = rustLower(query)
 	}
-	keep := func(text string) bool {
+	keep := func(p *tree.Node, text string) bool {
 		if ignoreCase {
 			text = rustLower(text)
 		}
-		return containsString(text, needle)
+		return containsString(text, needle) && shown.Shown(p)
 	}
 	entries, err := paragraphEntries(st, v, opt, keep)
 	if err != nil {
