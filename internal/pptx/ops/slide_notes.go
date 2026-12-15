@@ -50,7 +50,7 @@ func (o *SlideSetNotes) apply(t *Tx) error {
 	}
 	rels, err := t.pkg.Rels(part)
 	if err != nil {
-		return &cli.Error{Code: cli.CodeUnreadableTarget, Path: "at", Message: "the slide's relationships cannot be read, so its notes slide cannot be found", Detail: err.Error(), Cause: err}
+		return &cli.Error{Code: cli.CodeUnreadableTarget, Path: "at", Message: "the slide's relationships cannot be read, so its notes slide cannot be found", Detail: cli.Explain(err), Cause: err}
 	}
 	notes, err := t.notesSlideOf(part, rels)
 	if err != nil {

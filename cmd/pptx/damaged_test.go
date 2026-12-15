@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
 
@@ -298,4 +299,95 @@ func TestNoContentTypes(t *testing.T) {
 			t.Errorf("%s: %+v", c.plan, e)
 		}
 	}
+}
+
+// TestMalformedSlideNotes (ruling A10; contract section 10):
+// slide.set_notes needs only the slide's relationships and its notes
+// slide, not the slide's own XML, so on a slide whose part is not well
+// formed it applies: with a notes slide (slide2 of the notes fixture,
+// whose notes slide has a body) it writes that notes slide alone, and
+// changed lists the slide with what can be derived (index, slide,
+// part); without one (slide1) it makes the notes slide, writing the
+// slide's relationships and the content types too. With the slide's
+// relationships unreadable it is unreadable_target at ops[0].at.
+func TestMalformedSlideNotes(t *testing.T) {
+	const notes = "<p>Said aloud</p>"
+	src := testdeck.Notes(t)
+	dir := t.TempDir()
+	for _, c := range []struct {
+		name, slide string
+		over        map[string]string
+		parts       []string
+		code        string
+	}{
+		{"with a notes slide", "slide2", map[string]string{"ppt/slides/slide2.xml": "<p:sld>\n<p:cSld"},
+			[]string{"/ppt/notesSlides/notesSlide1.xml"}, ""},
+		{"without a notes slide", "slide1", map[string]string{"ppt/slides/slide1.xml": "<p:sld>\n<p:cSld"},
+			[]string{"/[Content_Types].xml", "/ppt/notesSlides/_rels/notesSlide4.xml.rels", "/ppt/notesSlides/notesSlide4.xml", "/ppt/slides/_rels/slide1.xml.rels"}, ""},
+		{"relationships unreadable", "slide2", map[string]string{"ppt/slides/slide2.xml": "<p:sld>\n<p:cSld", "ppt/slides/_rels/slide2.xml.rels": "<Relationships>\n<Rel"},
+			nil, "unreadable_target"},
+	} {
+		in := laws.WithParts(t, src, c.over)
+		plan := filepath.Join(dir, "plan.json")
+		if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"slide.set_notes","at":"`+c.slide+`","html":"`+notes+`"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out := filepath.Join(dir, c.slide+".pptx")
+		args := []string{"apply", in, plan, "-o", out, "--changed", "full"}
+		var stdout, stderr bytes.Buffer
+		code := run(args, &stdout, &stderr)
+		if c.code != "" {
+			e := errorsOf(t, args, code, stderr.Bytes())
+			if e.Code != c.code || e.Path != "ops[0].at" || !strings.Contains(e.Detail, "slide2.xml.rels") {
+				t.Errorf("%s: %+v, want %s at ops[0].at naming the relationships part", c.name, e, c.code)
+			}
+			continue
+		}
+		if code != 0 {
+			t.Fatalf("%s: exit %d %s", c.name, code, stderr.String())
+		}
+		var res struct {
+			Changed []json.RawMessage `json:"changed"`
+			Parts   []string          `json:"parts"`
+		}
+		if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(res.Parts, " "); got != strings.Join(c.parts, " ") {
+			t.Errorf("%s: parts %s, want %s", c.name, got, strings.Join(c.parts, " "))
+		}
+		want := `{"index":` + strings.TrimPrefix(c.slide, "slide") + `,"slide":"` + c.slide + `","part":"/ppt/slides/` + c.slide + `.xml"}`
+		if len(res.Changed) != 1 || string(res.Changed[0]) != want {
+			t.Errorf("%s: changed %s, want %s", c.name, res.Changed, want)
+		}
+		// read cannot show the notes of a slide it cannot read: the notes
+		// slide written holds them.
+		notesPart := c.parts[0]
+		if c.slide == "slide1" {
+			notesPart = c.parts[2]
+		}
+		if got := partText(t, out, notesPart); !strings.Contains(got, "Said aloud") {
+			t.Errorf("%s: %s does not hold the notes: %s", c.name, notesPart, got)
+		}
+	}
+}
+
+// partText returns the bytes of the part name (/ppt/...) of the
+// package at path, "" when it has no such part.
+func partText(t *testing.T, path, name string) string {
+	t.Helper()
+	p, err := opc.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	pt, err := p.Part(name)
+	if err != nil {
+		return ""
+	}
+	b, err := pt.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
