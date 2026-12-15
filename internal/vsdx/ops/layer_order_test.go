@@ -2,11 +2,15 @@ package ops_test
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/vsdx/apply"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
@@ -65,26 +69,21 @@ func TestLayersReorder(t *testing.T) {
 }
 
 // TestLayersReorderTwice checks sequencing: reversing V8's page0
-// layers and reversing them back in one plan gives the input's
-// pages.xml and page1.xml byte for byte.
+// layers and reversing them back in one plan leaves every part as the
+// input has it, so the plan is a no-op (contract section 4, parts): no
+// file is written, parts is empty and new_base equals base.
 func TestLayersReorderTwice(t *testing.T) {
 	src := vsdxtest.Fixture(t, "v8-pages")
 	out := filepath.Join(t.TempDir(), "out.vsdx")
-	if err := linkPlan(t, src, out, `{"ops":[{"op":"page.set","at":"page0","layers":[{"index":1},{"index":0}]},{"op":"page.set","at":"page0","layers":[{"index":1},{"index":0}]}]}`); err != nil {
-		t.Fatal(err)
-	}
-	a, err := laws.Parts(src)
+	res, err := apply.Run(src, parsePlan(t, `{"ops":[{"op":"page.set","at":"page0","layers":[{"index":1},{"index":0}]},{"op":"page.set","at":"page0","layers":[{"index":1},{"index":0}]}]}`), apply.Options{Out: out})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := laws.Parts(out)
-	if err != nil {
-		t.Fatal(err)
+	if res.Saved != "" || len(res.Parts) != 0 || res.NewBase != res.Base {
+		t.Errorf("a reorder and its inverse: saved %q, parts %v, new_base %s (base %s); want a no-op", res.Saved, res.Parts, res.NewBase, res.Base)
 	}
-	for _, part := range []string{"/visio/pages/pages.xml", "/visio/pages/page1.xml"} {
-		if !bytes.Equal(a[part], b[part]) {
-			t.Errorf("%s changed after a reorder and its inverse:\n%s\nwant\n%s", part, b[part], a[part])
-		}
+	if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a reorder and its inverse wrote %s (stat: %v)", out, err)
 	}
 }
 
