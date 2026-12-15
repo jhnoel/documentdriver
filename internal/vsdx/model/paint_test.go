@@ -109,20 +109,26 @@ func TestPaintLinePatternNone(t *testing.T) {
 	}
 }
 
-// TestPaintV10Themed checks the V10 row: a FillForegnd of "Themed"
-// omits the fill with the reason "themed value not derived".
+// TestPaintV10Themed checks the V10 row (replaced by vsdx-theme): a
+// FillForegnd of "Themed" under THEMEVAL() in a document with no
+// theme part and no theme index cells evaluates to the "No Theme"
+// FillColor #96AFCF (MS-VSDX 2.5.3.160: an index cell no sheet stores
+// is 0, 2.2.5.3.3.1; 2.5.9.12 No Theme column) with origin theme,
+// and a Themed cell under any other formula is omitted with the
+// reason naming the formula.
 func TestPaintV10Themed(t *testing.T) {
 	d, r := openFixture(t, "v10-defects")
 	p := buildPageOf(t, d, r, 0)
-	if o := byID(t, p, "page0/s9"); o.Fill != nil {
-		t.Errorf("page0/s9 Fill = %+v, want omitted (nil)", o.Fill)
+	if o := byID(t, p, "page0/s9"); o.Fill == nil || o.Fill.Hex != "#96AFCF" || o.Origins["fill"] != inherit.Theme {
+		t.Errorf("page0/s9 Fill = %+v origin %q, want #96AFCF from theme", o.Fill, o.Origins["fill"])
 	}
-	o := paintOf(t, r, `<Shape ID='9' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='FillForegnd' V='Themed' F='THEMEVAL()'/></Shape>`)
+	o := paintOf(t, r, `<Shape ID='9' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='FillForegnd' V='Themed' F='IF(1,THEMEVAL(),0)'/></Shape>`)
 	if o.Fill != nil {
 		t.Errorf("Fill = %+v, want omitted (nil)", o.Fill)
 	}
-	if got := omittedReason(o, "fill"); got != "themed value not derived" {
-		t.Errorf("fill omission = %q, want %q (omitted %v)", got, "themed value not derived", o.Omitted)
+	want := `themed value not derived: themed value with formula "IF(1,THEMEVAL(),0)" not derived`
+	if got := omittedReason(o, "fill"); got != want {
+		t.Errorf("fill omission = %q, want %q (omitted %v)", got, want, o.Omitted)
 	}
 }
 
@@ -169,8 +175,13 @@ func TestPaintNil(t *testing.T) {
 	}
 }
 
+// themedNoFormula is the omission reason of a cell that stores
+// "Themed" with no formula: no THEMEVAL() to evaluate (vsdx-theme).
+const themedNoFormula = `themed value not derived: themed value with formula "" not derived`
+
 // TestPaintThemed checks the MF3 rows on V1's document with a shape
-// storing the cell: a Themed FillPattern omits the fill, a Themed
+// storing the cell (reasons replaced by vsdx-theme: a Themed cell with
+// no formula is not derived): a Themed FillPattern omits the fill, a Themed
 // LinePattern omits the line, a Themed LineWeight with LinePattern 1
 // and a colour keeps the colour and dash with no weight, and a
 // FillPattern of "x" keeps the "not a number" omission.
@@ -183,9 +194,9 @@ func TestPaintThemed(t *testing.T) {
 		line    *Line
 		omitted []Omission
 	}{
-		{"FillPattern Themed", `<Shape ID='1'><Cell N='FillPattern' V='Themed'/></Shape>`, nil, nil, []Omission{{Prop: "fill", Reason: "themed value not derived"}}},
-		{"LinePattern Themed", `<Shape ID='1'><Cell N='LinePattern' V='Themed'/></Shape>`, nil, nil, []Omission{{Prop: "line", Reason: "themed value not derived"}}},
-		{"LineWeight Themed", `<Shape ID='1'><Cell N='LinePattern' V='1'/><Cell N='LineWeight' V='Themed'/><Cell N='LineColor' V='#FF0000'/></Shape>`, nil, &Line{Color: "#FF0000", Dash: "1"}, []Omission{{Prop: "line", Reason: "themed value not derived"}}},
+		{"FillPattern Themed", `<Shape ID='1'><Cell N='FillPattern' V='Themed'/></Shape>`, nil, nil, []Omission{{Prop: "fill", Reason: themedNoFormula}}},
+		{"LinePattern Themed", `<Shape ID='1'><Cell N='LinePattern' V='Themed'/></Shape>`, nil, nil, []Omission{{Prop: "line", Reason: themedNoFormula}}},
+		{"LineWeight Themed", `<Shape ID='1'><Cell N='LinePattern' V='1'/><Cell N='LineWeight' V='Themed'/><Cell N='LineColor' V='#FF0000'/></Shape>`, nil, &Line{Color: "#FF0000", Dash: "1"}, []Omission{{Prop: "line", Reason: themedNoFormula}}},
 		{"FillPattern not a number", `<Shape ID='1'><Cell N='FillPattern' V='x'/></Shape>`, nil, nil, []Omission{{Prop: "fill", Reason: "FillPattern not a number"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

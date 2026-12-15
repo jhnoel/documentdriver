@@ -171,8 +171,11 @@ shadow, TextStyle for text block, Character, Paragraph and Tabs), notes
 §2 step 1 to 3. A cell no sheet stores is **absent** (left out of the
 object; with `--detail full` listed in `omitted` with the reason), never
 a Visio default. A value stored as `Themed` (12,058 corpus cells, always
-with a capital T; no cached value) is omitted with reason `themed value
-not derived` (theme resolution is not in v1). StyleSheet 0 ("No Style")
+with a capital T; no cached value) is evaluated from the theme part for
+fill colour and pattern, line colour, weight and pattern, and the
+view's text colour and face (section 24, Theme resolution; origin
+`theme`); any other themed value is omitted with reason `themed value
+not derived: <why>`. StyleSheet 0 ("No Style")
 stores nearly every cell in every corpus document (line, fill, text
 block, locks, events, a Character and a Paragraph row, and in 55
 documents PrintPageOrientation), so most effective values of a
@@ -194,10 +197,11 @@ name, `Layer[1].Name`; `model.CellKey`, chunk M7). Origins:
 | `inherited` | the shape stores the cached value, but its formula is `F="Inh"` (master's or style's) |
 | `master` | the shape stores nothing; its master shape does |
 | `style` | neither; a style sheet on the chain does |
+| `theme` | the effective cell is stored `Themed` and its value is evaluated from the theme part (section 24) |
 
 A property shown from several cells (box: PinX, PinY, Width, Height,
 LocPinX, LocPinY, Angle, FlipX, FlipY) takes the "most inherited" origin
-of its cells, in the order local < inherited < master < style.
+of its cells, in the order local < inherited < master < style < theme.
 
 Why: agents need what the drawing looks like; Visio caches inherited
 values on instances anyway (notes §2), and a read of local cells only
@@ -917,6 +921,7 @@ writes them that way (that is the corpus's and VE's job).
 | V15 | **committed** (`v15-foreign`): Foreign Bitmap PNG (image via page rels), Foreign Object without embedding, a Guide | kinds picture, other, other; read only |
 | V16 | group nesting 600 deep (generated in the test) | the tokenizer cap: `--page` of it is unreadable_target, the summary still lists the page with a note (as pptx TestDeepGroups); no stack growth |
 | V17 | **committed** (`v17-orientation`): page 0 8.5 x 11 with local PrintPageOrientation 1; page 1 11 x 8.5 with local 2; page 2 11 x 8.5 with none stored locally (StyleSheet 0 has 1); page 3 8 x 8 (square); a shape on page 0 with PinY V 5.5 F `ThePage!PageHeight*0.5` | read: page0 orientation portrait, print_orientation portrait (local); page1 landscape, landscape (local); page2 landscape, print_orientation portrait (style: the two disagree); page3 no orientation, print_orientation portrait (style). P2 and create: `page.set orientation landscape` on page0 gives size `[792,612]` and local PrintPageOrientation 2, PinY stored unchanged, the `ThePage!` dependent left stale with `stale-values`; on page2 `orientation landscape` (read's own) writes nothing (hunt3 finding 8; it wrote local PrintPageOrientation 2 before), `orientation portrait` swaps the size and writes no print cell (StyleSheet 0's 1 agrees); on page3 it changes nothing but writes 2 |
+| V19 | **committed** (`v19-theme`, hand-written, PROVENANCE.md): a theme part cut down from blue-box's Office theme; page sheet theme cells 33; s1 and s2 with every index 65534, quick style 100 (s2 line matrix 1) and Themed fill, line and text cells | read: s1 fill #5B9BD5, line 0.25 pt #C8C8C8 dash 1, origins theme; s2 line colour omitted (`colour modifier tint not derived`), w 0.75; view text #FEFFFF Calibri (section 24) |
 
 ### Schema cross-check (designer, 2026-11-17)
 
@@ -973,7 +978,7 @@ S0's ctypes extraction runs over the Visio-authored subset
 per entry; a type seen in fewer files stays out of the table and the
 code that needs it waits (S0 reports which).
 
-### Visio experiments (VE1 to VE26; not yet run, dependent claims labelled Visio unconfirmed)
+### Visio experiments (VE1 to VE27; not yet run, dependent claims labelled Visio unconfirmed)
 
 Fixtures under `testdata/vsdx/experiments`, written by a Go generator,
 with a README of what to look for; run by the owner if and when a Visio
@@ -1008,6 +1013,7 @@ labelled "LibreOffice ...: Visio unconfirmed" as xlsx did.
 | VE24 | Does Visio read a Hyperlink section as vsdx writes it (a full row of Description, Address, SubAddress, ExtraInfo, Frame, SortKey, NewWindow, Default, Invisible, booleans 0 or 1, rows named Row_<n> or by the plan), list the links on the shape's menu and follow an address, a relative file path and a sub_address page? Does an instance whose master has Hyperlink rows show local rows merged by name, as vsdx reads them? |
 | VE25 | Does Visio read Layer rows as `page.set` writes them (a new row's eleven cells in the corpus's order, Color 255, Snap 1, Glue 1, NameUniv the name), show a renamed layer's members on it, hide a layer's shapes when Visible is 0, and read a shape's LayerMember `"1;0"` as both layers? Does it accept a new layer whose index skips one a shape names with no layer row (IX 1 with no row 0), and what does it do with such a dangling index? |
 | VE26 | Does Visio draw a layer's shapes in the layer's colour as `page.set` writes it (Color `#RRGGBB` in a Layer row, ColorTrans the transparency as a fraction, `0.25` for 25%), and show `255` as no colour? The only corpus values are Color 255 and ColorTrans 0. |
+| VE27 | Does Visio show the theme values section 24 derives (fill, line colour, weight and pattern, text colour and face) for the corpus shapes `TestThemeCorpus` and libvisio's tests check, and on V19; what does it show for the `QuickStyleVariation` contrast case against a light background, quick style colours 200 and up, and theme fill backgrounds? |
 
 ### What cannot be verified without real Visio
 
@@ -1015,7 +1021,7 @@ That any output opens without a repair prompt; that Visio honours
 `NewValue` and `RecalcDocument` as documented; connector routing after
 glue writes; that our cached values match what Visio would compute
 (beyond the closed evaluator's own tests); theme and QuickStyle
-appearance; scaled-page units; anything in VE1 to VE12 that LibreOffice
+appearance beyond the cached values section 24 checks against (VE27); scaled-page units; anything in VE1 to VE12 that LibreOffice
 cannot show.
 
 ### visio-smoke (designed, not built; owner ruling 3)
@@ -2159,3 +2165,121 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   still lays such text out in the default block (an approximation).
   Tests: `TestTextBlockBoxUnparsable` (V1 patched),
   `TestTextBlockBoxUnparsableCorpus`.
+## 24. Theme resolution (2026-12-15, task vsdx-theme, owner sign-off pending)
+
+**What changed for an agent.** `read --page` and `--master` show the
+value of a cell stored `Themed` for `FillForegnd`, `FillPattern`,
+`LineColor`, `LineWeight` and `LinePattern`, with origin `theme`, and
+the drawing view draws them and the Themed Character `Color` and
+`Font`. Over the 65 corpus drawings (every page and master, `read
+--detail full`) objects with a theme fill went from 0 to 865 and with a
+theme line from 0 to 925; fill omissions fell from 896 to 31 and line
+omissions from 980 to 46. Shadows (884), line ends (40) and fill
+backgrounds stay omitted. The reason is now `themed value not derived:
+<why>` (`theme property of ShdwPattern not derived`, `colour modifier
+satMod not derived`, `fill style gradFill not derived`, `themed value
+with formula "IF(…)" not derived`, …).
+
+**Sources.** MS-VSDX (PDF v20251113, sha256
+fcfd23c1145214a3f07402eaccdc58438de5ed75a6aba8637c0ab9cf2b1667e8;
+fetched into the ignored cache, not committed): 2.2.7.4.1 (the theme
+part: DrawingML clrScheme, fontScheme, fmtScheme and Visio's
+extensions: vt:fontStyles, vt:fmtConnectorScheme with
+vt:connectorFontStyles, vt:variationClrSchemeLst, vt:variationStyleSchemeLst,
+vt:bkgnd, each with a vt:schemeID), 2.2.7.4.3 to 2.2.7.4.6 (quick style
+slices and variants), 2.2.7.4.9 (a connector is a shape whose style
+chain reaches the style named `Connector`), 2.4.4.58, 70, 101, 353
+(ColorSchemeIndex, ConnectorSchemeIndex, EffectSchemeIndex, ThemeIndex:
+65534 is the page sheet's value, 65535 a custom master scheme),
+2.4.4.269 to 278 (the QuickStyle cells), 2.4.4.372 and 373 (variation
+indices), 2.5.3.160 (THEMEVAL and its No Theme column), 2.2.5.3.3.1 (a
+cell no sheet stores is 0) and 2.2.5.2.4.1 (the root style sheet is
+ID 0). The ShapeSheet reference at MicrosoftDocs/office-developer-client-docs
+f8c5dfe (`docs/visio/themeval-function.md`, the `quickstyle*` and theme
+properties cell pages) agrees with the MS-VSDX tables. libvisio's
+`src/test/importtest.cpp` expectations (blue-box.vsdx s75 fill
+#5B9BD5, testfile3 #B43500) are independent evidence.
+
+**Rules implemented** (`internal/vsdx/theme`: `Parse` reads the part,
+`Value` evaluates one property; `internal/vsdx/inherit/theme.go` is
+the bridge, `Resolver.Effective`):
+
+1. A Themed cell is evaluated only when its formula is the bare
+   `THEMEVAL()`, or `Inh` over a Themed `THEMEVAL()` or `Inh` cell.
+   Any other formula, or no formula, is not derived (the formula is
+   named in the reason).
+2. Index cells (ThemeIndex, ColorSchemeIndex, EffectSchemeIndex,
+   ConnectorSchemeIndex, FontSchemeIndex, VariationColorIndex,
+   VariationStyleIndex, QuickStyle*) are read from the shape, its
+   master, else the line, fill and text style chains, which must agree;
+   a cell none stores is 0 (2.2.5.3.3.1). 65534 takes the page sheet's
+   cell; 65535 (custom scheme) is not derived; a scheme index other
+   than the part's vt:schemeID is not derived.
+3. If ThemeIndex, ColorSchemeIndex or FontSchemeIndex is 0, the No
+   Theme column of 2.5.3.160 applies: fill #96AFCF, line #1F477D, text
+   #000000; every other property the root style sheet's cell.
+4. Colours: QuickStyleFillColor, LineColor and FontColor 0 to 7 are
+   dk1, lt1, accent1 to 6; 8 is vt:bkgnd; 100 to 106 the variation
+   colour of VariationColorIndex (varColor(q-99); in a monotone
+   variation, all of whose colours are the same scheme slot, every
+   index is varColor1, the evidence: blue-box s75, Drawing.vsdx s1 to
+   s3 and 60973's cached values agree only with that reading). 200 and
+   up are not derived.
+5. Styles: QuickStyleFillMatrix, LineMatrix and FontMatrix 0 is the
+   root style sheet's cell, 1 to 6 the theme's style (fill, line or
+   font style list; a connector's from vt:fmtConnectorScheme), 100 to
+   103 the variation style scheme's. QuickStyleType (2.4.4.277) 0
+   takes the lists by connector-ness, 1 and 2 the effect lists, 3 the
+   connector lists; other values are not derived.
+6. A style's phClr is the quick style colour; `shade` is applied in
+   linear light (IEC 61966-2-1 sRGB), rounded: 4672C4 shade 50% is
+   31528F and 75% 3D64AC (Drawing.vsdx s1), FEFFFF 58% C8C8C8 (blue-box
+   s75); a gamma 2.3 (pptx) or plain-channel shade misses them. Other
+   modifiers are not derived.
+7. Fill: solidFill is FillPattern 1 and its colour FillForegnd;
+   noFill is 0; a gradient or pattern fill is not derived. Line: `w`
+   EMU / 914400 inches; noFill is LinePattern 0; solidFill with no
+   prstDash or `solid`, and no custDash, is 1; other dashes are not
+   derived (vt:lineEx's `pattern` attributes are not used: its list
+   has an entry more than the theme's line styles, and which offset
+   Visio reads is not derivable). Text: the Latin face when the major
+   and minor faces agree; colour as above.
+8. QuickStyleVariation bits 2, 4, 8 (text, line, fill): a value whose
+   luminance differs from the background's by at least 16.66% is kept,
+   else on a background of luminance at most 72.92% it becomes white;
+   the light-background branch ("the largest difference" among the
+   variation colours) is ambiguous and not derived.
+
+**Not derived, with reasons** (NEEDS-DESIGN for the owner): FillBkgnd,
+shadows, line ends and their sizes (the theme's vt:lineEx head and tail
+need the index offset of rule 7); gradients, patterns and dashes; tint,
+lumMod, lumOff, satMod and other modifiers (no corpus cached value to
+calibrate against); quick style colours 200 and up; the light
+background contrast branch; the font face when major and minor differ
+(which one Visio uses for body text is not stated); `IF(…THEMEVAL…)`
+formulas (the closed evaluator does not run THEMEVAL, LUM or TINT).
+
+**Writes.** Nothing writes a theme value. `object.set` compares a sent
+fill or line with the effective value, theme included
+(`ops/set_style.go` reads through `Resolver.Effective`), so sending
+back what read shows writes nothing and keeps the Themed cells and
+their formulas; a different value is stored as before.
+
+**Verification.** `internal/vsdx/theme` TestValue (32 rows, each citing
+the corpus file and shape it was derived from, including the error
+rows), TestShade, TestParseRefuses, FuzzParse (new target, seeds in
+`testdata/fuzz/FuzzParse`). `inherit` TestThemeCorpus: every corpus
+cell whose cached V has a bare THEMEVAL formula (shape, or the `Inh`
+target's) compared with the resolved value: agree FillPattern 1,
+LineColor 16, LinePattern 2, LineWeight 74, TextColor 25; disagree 0
+unexplained, 2 explained (qs-box.vsdx s75 LineWeight and text colour:
+its QuickStyle cells were edited by hand, the cached values are
+stale); unresolved 10 (quick style colours 200 to 206, one tint). No
+cached FillForegnd or Font exists in the corpus; the fill rule rests on
+libvisio's expectations and the shared colour path. Read:
+`TestPageV19Theme`, `TestPaintV10Themed` (No Theme fill). Writes: V19
+in `TestLawsWrite` (identity, inverse, atomicity, sequencing for every
+suite), `apply` TestThemeIdentityCorpus (68 pages: 559 theme fills and
+588 theme lines sent back, no output; 6 container objects refused by
+object.set and dropped). Visio is not available: nothing here is
+confirmed in Visio (VE27).

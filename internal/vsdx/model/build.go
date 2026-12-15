@@ -55,7 +55,7 @@ func BuildPage(d *doc.Document, r *inherit.Resolver, e *doc.PageEntry, o Options
 	if err != nil {
 		return nil, err
 	}
-	return build(p, d, r, contents, container, e.Part, o)
+	return buildOn(p, d, r, contents, container, e.Part, e.PageSheet, o)
 }
 
 // BuildMaster builds the model of master m, read only, as BuildPage.
@@ -78,7 +78,7 @@ func BuildMaster(d *doc.Document, r *inherit.Resolver, m *doc.MasterEntry, o Opt
 	if err != nil {
 		return nil, err
 	}
-	p, err = build(p, d, r, contents, container, m.Part, o)
+	p, err = buildOn(p, d, r, contents, container, m.Part, m.PageSheet, o)
 	if err != nil {
 		return nil, err
 	}
@@ -94,8 +94,16 @@ func BuildMaster(d *doc.Document, r *inherit.Resolver, m *doc.MasterEntry, o Opt
 // in document order, a group before its children, and the root's
 // Connects to linkConnects. It reports an error only when the contents
 // have no root; a shape it cannot address is a note and its children
-// are still walked.
+// are still walked. It knows no page sheet: a theme index of 65534 is
+// not derived (buildOn).
 func build(p *Page, d *doc.Document, r *inherit.Resolver, contents *tree.Document, container, part string, o Options) (*Page, error) {
+	return buildOn(p, d, r, contents, container, part, nil, o)
+}
+
+// buildOn is build with pageSheet, the PageSheet of the page or
+// master, as the page context of every shape's theme values
+// (inherit.Shape.Page).
+func buildOn(p *Page, d *doc.Document, r *inherit.Resolver, contents *tree.Document, container, part string, pageSheet *tree.Node, o Options) (*Page, error) {
 	if contents == nil || contents.Root() == nil {
 		return nil, fmt.Errorf("vsdx: %s has no contents", container)
 	}
@@ -106,6 +114,7 @@ func build(p *Page, d *doc.Document, r *inherit.Resolver, contents *tree.Documen
 		r:         r,
 		container: container,
 		part:      part,
+		page:      pageContext(pageSheet),
 		o:         o,
 		seen:      map[uint32]int{},
 		placed:    map[uint32]*placed{},
@@ -178,6 +187,7 @@ type walker struct {
 	stop      bool
 	part      string                 // the contents part, for picture relationships
 	media     map[string]*mediaFacts // media facts by part, read once per walk
+	page      *inherit.Shape         // the page sheet, every shape's Page
 }
 
 // place records obj in the placed map, taking its placed value from
@@ -206,6 +216,7 @@ func (w *walker) step(fr frame) {
 		return
 	}
 	head := readShapeHead(node, fr.master, fr.hasMaster)
+	head.s.Page = w.page
 	shapes, _, foreign := directChildren(node)
 	if !head.ok {
 		w.p.Notes = append(w.p.Notes, doc.Note{At: w.container, Reason: "shape id does not parse"})

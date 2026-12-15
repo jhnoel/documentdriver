@@ -10,8 +10,11 @@ import (
 // paint derives fill and line: FillPattern 0 is fill "none", otherwise
 // FillForegnd through doc.Document.Color; LinePattern 0 is line "none",
 // otherwise LineWeight in points, LineColor through Color and
-// LinePattern as Dash. A Themed pattern or weight, and unresolvable
-// colours, omit with the reason. Chunk M2b, MF3.
+// LinePattern as Dash. Every cell is read through
+// inherit.Resolver.Effective, so a Themed cell shows its theme value
+// (origin theme); a Themed cell whose theme value is not derived, and
+// unresolvable colours, omit with the reason. Chunk M2b, MF3; theme
+// values, task vsdx-theme.
 func paint(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 	if o == nil {
 		return
@@ -29,18 +32,19 @@ func paint(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 // paintFill sets o's fill from the effective FillPattern and
 // FillForegnd cells of s: a pattern of 0 is fill none, otherwise the
 // foreground colour through paintColor, and a pattern from 2 to 24
-// also its name and background (paintBackground). A Themed pattern (checked
-// before the pattern is parsed as a number), a themed or
+// also its name and background (paintBackground). A Themed pattern
+// whose theme value is not derived (checked before the pattern is
+// parsed as a number), such a themed or
 // unresolvable foreground, or a pattern that is not a number, leaves
 // the fill out with an omission; a foreground no sheet stores leaves
 // it out silently when no pattern is stored either. The fill's origin
 // is the most inherited of the pattern and foreground cells' origins.
 func paintFill(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 	patternN := 1.0
-	pattern, patternOrigin, patternOk := r.Cell(s, sheet.ShapeCell(vsd.CellFillPattern))
+	pattern, patternOrigin, patternOk, why := r.Effective(s, sheet.ShapeCell(vsd.CellFillPattern))
 	if patternOk {
 		if pattern.V == vsd.ValueThemed {
-			o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: "themed value not derived"})
+			o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: why})
 			return
 		}
 		n, ok := vsd.Number(pattern.V)
@@ -55,7 +59,7 @@ func paintFill(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 		}
 		patternN = n
 	}
-	fore, foreOrigin, foreOk := r.Cell(s, sheet.ShapeCell(vsd.CellFillForegnd))
+	fore, foreOrigin, foreOk, foreWhy := r.Effective(s, sheet.ShapeCell(vsd.CellFillForegnd))
 	if !foreOk {
 		if patternOk {
 			o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: vsd.CellFillForegnd + " not stored"})
@@ -63,7 +67,7 @@ func paintFill(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 		return
 	}
 	if fore.V == vsd.ValueThemed {
-		o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: "themed value not derived"})
+		o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: foreWhy})
 		return
 	}
 	hex, ok := paintColor(r, fore.V)
@@ -96,7 +100,7 @@ func paintBackground(o *Object, r *inherit.Resolver, s *inherit.Shape) inherit.O
 	if t, to, ok := r.Cell(s, sheet.ShapeCell(vsd.CellFillBkgndTrans)); ok {
 		v, isNum := vsd.Number(t.V)
 		if !isNum {
-			o.Omitted = append(o.Omitted, Omission{Prop: "fill.bg", Reason: shadowReason(t.V)})
+			o.Omitted = append(o.Omitted, Omission{Prop: "fill.bg", Reason: shadowReason(t.V, themedWhy(r, s, vsd.CellFillBkgndTrans))})
 			return best
 		}
 		trans, best = v, to
@@ -105,14 +109,14 @@ func paintBackground(o *Object, r *inherit.Resolver, s *inherit.Shape) inherit.O
 		o.Fill.BgNone = true
 		return best
 	}
-	bg, bo, ok := r.Cell(s, sheet.ShapeCell(vsd.CellFillBkgnd))
+	bg, bo, ok, bgWhy := r.Effective(s, sheet.ShapeCell(vsd.CellFillBkgnd))
 	if !ok {
 		o.Omitted = append(o.Omitted, Omission{Prop: "fill.bg", Reason: vsd.CellFillBkgnd + " not stored"})
 		return best
 	}
 	hex, okc := paintColor(r, bg.V)
 	if !okc || bg.V == vsd.ValueThemed {
-		o.Omitted = append(o.Omitted, Omission{Prop: "fill.bg", Reason: shadowReason(bg.V)})
+		o.Omitted = append(o.Omitted, Omission{Prop: "fill.bg", Reason: shadowReason(bg.V, bgWhy)})
 		return best
 	}
 	o.Fill.BgHex = hex
@@ -126,17 +130,18 @@ func paintBackground(o *Object, r *inherit.Resolver, s *inherit.Shape) inherit.O
 // and LineColor cells of s: a pattern of 0 is line none, otherwise the
 // weight in points (stored inches through vsd.PointsPerInch), the
 // colour through paintColor and the pattern as stored for Dash. A
-// Themed pattern (checked before the pattern is parsed as a number)
-// leaves the whole line out; a Themed weight (checked before it is
-// parsed as a number) or a themed or unresolvable colour omits only
+// Themed pattern whose theme value is not derived (checked before the
+// pattern is parsed as a number) leaves the whole line out; such a
+// Themed weight (checked before it is parsed as a number) or such a
+// themed or unresolvable colour omits only
 // that part, keeping the rest; a cell that is not a number omits that
 // part. A line no sheet stores at all is left out. The line's origin
 // is the most inherited of the origins of the parts it shows.
 func paintLine(o *Object, r *inherit.Resolver, s *inherit.Shape) {
-	pattern, patternOrigin, patternOk := r.Cell(s, sheet.ShapeCell(vsd.CellLinePattern))
+	pattern, patternOrigin, patternOk, why := r.Effective(s, sheet.ShapeCell(vsd.CellLinePattern))
 	if patternOk {
 		if pattern.V == vsd.ValueThemed {
-			o.Omitted = append(o.Omitted, Omission{Prop: "line", Reason: "themed value not derived"})
+			o.Omitted = append(o.Omitted, Omission{Prop: "line", Reason: why})
 			return
 		}
 		n, ok := vsd.Number(pattern.V)
@@ -150,8 +155,8 @@ func paintLine(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 			return
 		}
 	}
-	weight, weightOrigin, weightOk := r.Cell(s, sheet.ShapeCell(vsd.CellLineWeight))
-	color, colorOrigin, colorOk := r.Cell(s, sheet.ShapeCell(vsd.CellLineColor))
+	weight, weightOrigin, weightOk, weightWhy := r.Effective(s, sheet.ShapeCell(vsd.CellLineWeight))
+	color, colorOrigin, colorOk, colorWhy := r.Effective(s, sheet.ShapeCell(vsd.CellLineColor))
 	if !patternOk && !weightOk && !colorOk {
 		return
 	}
@@ -162,7 +167,7 @@ func paintLine(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 	var best inherit.Origin
 	if weightOk {
 		if weight.V == vsd.ValueThemed {
-			o.Omitted = append(o.Omitted, Omission{Prop: "line", Reason: "themed value not derived"})
+			o.Omitted = append(o.Omitted, Omission{Prop: "line", Reason: weightWhy})
 		} else if n, ok := vsd.Number(weight.V); ok {
 			line.W = n * vsd.PointsPerInch
 			line.HasW = true
@@ -173,7 +178,7 @@ func paintLine(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 	}
 	if colorOk {
 		if color.V == vsd.ValueThemed {
-			o.Omitted = append(o.Omitted, Omission{Prop: "line", Reason: "themed value not derived"})
+			o.Omitted = append(o.Omitted, Omission{Prop: "line", Reason: colorWhy})
 		} else if hex, ok := paintColor(r, color.V); ok {
 			line.Color = hex
 			best = boxOrigin(best, colorOrigin)
@@ -219,12 +224,12 @@ func paintLineEnds(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 		{"line.begin", vsd.CellBeginArrow, vsd.CellBeginArrowSize, func(l *Line, v *LineEnd) { l.Begin = v }},
 		{"line.end", vsd.CellEndArrow, vsd.CellEndArrowSize, func(l *Line, v *LineEnd) { l.End = v }},
 	} {
-		cell, origin, ok := r.Cell(s, sheet.ShapeCell(e.arrow))
+		cell, origin, ok, why := r.Effective(s, sheet.ShapeCell(e.arrow))
 		if !ok {
 			continue
 		}
 		if cell.V == vsd.ValueThemed {
-			o.Omitted = append(o.Omitted, Omission{Prop: e.prop, Reason: "themed value not derived"})
+			o.Omitted = append(o.Omitted, Omission{Prop: e.prop, Reason: why})
 			continue
 		}
 		n, isNum := vsd.Number(cell.V)
@@ -241,9 +246,9 @@ func paintLineEnds(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 			end.Arrow = name
 		}
 		best := origin
-		if sz, szOrigin, has := r.Cell(s, sheet.ShapeCell(e.size)); has {
+		if sz, szOrigin, has, szWhy := r.Effective(s, sheet.ShapeCell(e.size)); has {
 			if sz.V == vsd.ValueThemed {
-				o.Omitted = append(o.Omitted, Omission{Prop: e.prop + ".size", Reason: "themed value not derived"})
+				o.Omitted = append(o.Omitted, Omission{Prop: e.prop + ".size", Reason: szWhy})
 			} else if v, okNum := vsd.Number(sz.V); okNum {
 				end.Size, end.HasSize = v, true
 				best = boxOrigin(best, szOrigin)
@@ -265,12 +270,12 @@ func paintLineEnds(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 // y down), each omitted alone when themed or not derived. A non-zero
 // blur, oblique angle or scale is named in omitted.
 func paintShadow(o *Object, r *inherit.Resolver, s *inherit.Shape) {
-	pattern, origin, ok := r.Cell(s, sheet.ShapeCell(vsd.CellShdwPattern))
+	pattern, origin, ok, why := r.Effective(s, sheet.ShapeCell(vsd.CellShdwPattern))
 	if !ok {
 		return
 	}
 	if pattern.V == vsd.ValueThemed {
-		o.Omitted = append(o.Omitted, Omission{Prop: "shadow", Reason: "themed value not derived"})
+		o.Omitted = append(o.Omitted, Omission{Prop: "shadow", Reason: why})
 		return
 	}
 	n, isNum := vsd.Number(pattern.V)
@@ -283,12 +288,12 @@ func paintShadow(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 	}
 	sh := &Shadow{}
 	best := origin
-	if c, co, has := r.Cell(s, sheet.ShapeCell(vsd.CellShdwForegnd)); has {
+	if c, co, has, cWhy := r.Effective(s, sheet.ShapeCell(vsd.CellShdwForegnd)); has {
 		if hex, okc := paintColor(r, c.V); okc && c.V != vsd.ValueThemed {
 			sh.Color, sh.HasColor = hex, true
 			best = boxOrigin(best, co)
 		} else {
-			o.Omitted = append(o.Omitted, Omission{Prop: "shadow.color", Reason: shadowReason(c.V)})
+			o.Omitted = append(o.Omitted, Omission{Prop: "shadow.color", Reason: shadowReason(c.V, cWhy)})
 		}
 	}
 	if t, to, has := r.Cell(s, sheet.ShapeCell(vsd.CellShdwForegndTrans)); has {
@@ -296,7 +301,7 @@ func paintShadow(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 			sh.Transparency, sh.HasTrans = v*100, true
 			best = boxOrigin(best, to)
 		} else {
-			o.Omitted = append(o.Omitted, Omission{Prop: "shadow.transparency", Reason: shadowReason(t.V)})
+			o.Omitted = append(o.Omitted, Omission{Prop: "shadow.transparency", Reason: shadowReason(t.V, themedWhy(r, s, vsd.CellShdwForegndTrans))})
 		}
 	}
 	typ, _, hasType := r.Cell(s, sheet.ShapeCell(vsd.CellShapeShdwType))
@@ -331,10 +336,23 @@ func paintShadow(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 	setOrigin(o, "shadow", best)
 }
 
-// shadowReason is the omission reason of a shadow member stored as v.
-func shadowReason(v string) string {
+// shadowReason is the omission reason of a shadow or fill background
+// member stored as v: why, the reason Effective gave, for a Themed
+// value (inherit.ThemedNotDerived when why is empty), otherwise the
+// value not derived.
+func shadowReason(v, why string) string {
 	if v == vsd.ValueThemed {
-		return "themed value not derived"
+		if why == "" {
+			return inherit.ThemedNotDerived
+		}
+		return why
 	}
 	return "value " + v + " not derived"
+}
+
+// themedWhy returns the reason Effective gives for cell name of s, ""
+// when it is not a Themed cell left out.
+func themedWhy(r *inherit.Resolver, s *inherit.Shape, name string) string {
+	_, _, _, why := r.Effective(s, sheet.ShapeCell(name))
+	return why
 }

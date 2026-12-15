@@ -104,7 +104,10 @@ func TestLineEndsRefusals(t *testing.T) {
 
 // TestLineEndsCorpus checks the read rows on Visio-authored samples:
 // DiagramWithStyles s3 begin is index 13 shown as "13", and 60973 s3
-// has stealth size 2 at both ends; sending each back writes nothing.
+// has stealth size 2 at both ends (and, since theme resolution, its
+// Themed line colour from MS-VSDX 2.5.3.160's No Theme column, the
+// drawing's theme index cells being 0); sending each back writes
+// nothing.
 func TestLineEndsCorpus(t *testing.T) {
 	dws := corpusFile(t, "vsdx-js/tests/DiagramWithStyles.vsdx")
 	l := string(readObj(t, dws, "page0/s3")["line"])
@@ -115,7 +118,7 @@ func TestLineEndsCorpus(t *testing.T) {
 		t.Errorf("identity index 13: changed = %v", changed)
 	}
 	p := corpusFile(t, "apache-poi/test-data/diagram/60973.vsdx")
-	if l := string(readObj(t, p, "page0/s3")["line"]); l != `{"begin":{"arrow":"stealth","size":2},"end":{"arrow":"stealth","size":2}}` {
+	if l := string(readObj(t, p, "page0/s3")["line"]); l != `{"w":2.25,"color":{"hex":"#1F477D"},"dash":"1","begin":{"arrow":"stealth","size":2},"end":{"arrow":"stealth","size":2}}` {
 		t.Errorf("60973 s3 line = %s", l)
 	}
 }

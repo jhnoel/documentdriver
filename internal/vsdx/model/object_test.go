@@ -9,22 +9,21 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/place"
 )
 
-// TestObjectOmittedV10Fill checks MF1 row 1: BuildPage on V10
-// page0/s9 keeps paint's omission, so Omitted contains the fill
-// entry with the themed-value reason.
+// TestObjectOmittedV10Fill checks MF1 row 1 (replaced by vsdx-theme):
+// BuildPage on V10 page0/s9, whose FillForegnd stores "Themed" under
+// THEMEVAL() in a document with no theme part, shows the No Theme
+// fill #96AFCF (MS-VSDX 2.5.9.12) and no fill omission.
 func TestObjectOmittedV10Fill(t *testing.T) {
 	d, r := openFixture(t, "v10-defects")
 	p := buildPageOf(t, d, r, 0)
 	o := byID(t, p, "page0/s9")
-	want := Omission{Prop: "fill", Reason: "themed value not derived"}
-	found := false
-	for _, got := range o.Omitted {
-		if got == want {
-			found = true
-		}
+	if o.Fill == nil || o.Fill.Hex != "#96AFCF" {
+		t.Errorf("page0/s9 Fill = %+v, want #96AFCF", o.Fill)
 	}
-	if !found {
-		t.Errorf("page0/s9 Omitted = %#v, want it to contain %#v", o.Omitted, want)
+	for _, got := range o.Omitted {
+		if got.Prop == "fill" {
+			t.Errorf("page0/s9 Omitted = %#v, want no fill entry", o.Omitted)
+		}
 	}
 }
 

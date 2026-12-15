@@ -46,6 +46,11 @@ type Shape struct {
 	HasMShape   bool
 	Styles      [3]uint32 // line, fill, text, by vsd.Category-1
 	HasStyle    [3]bool
+	// Page is the page sheet of the page (or master) the shape is
+	// on, for a theme index cell that stores 65534 (Effective); nil
+	// when the caller does not know it, and such a cell is then not
+	// derived.
+	Page *Shape
 }
 
 // Resolver resolves cells against one document. It indexes each master

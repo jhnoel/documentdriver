@@ -3092,8 +3092,9 @@ form in `read` output and in plans (`help values`).
   is not `none`: the cell the shape stores, else its master's, else
   the line style's, as every `line` value, with the origin in
   `origins.line`. An end whose arrow is stored as `Themed` is left
-  out, with `line.begin` or `line.end` in `omitted`; a size that is
-  themed leaves `size` out of the entry the same way. An open path
+  out (theme line ends are not derived), with `line.begin` or
+  `line.end` in `omitted`; a size that is themed leaves `size` out of
+  the entry the same way. An open path
   (§3, Paths) shows them the same way; other shapes show no `begin`
   or `end`.
 - `shadow` is shown on a shape or group whose effective
@@ -3101,8 +3102,9 @@ form in `read` output and in plans (`help values`).
   plan's form, each member from the effective cell (shape, master,
   fill style), with the origin in `origins.shadow`. No `shadow` key
   means no shadow or one not derived: a themed `ShdwPattern` (most
-  themed drawings) is left out with `shadow` in `omitted`, reason
-  `themed value not derived`; a themed member is left out of the
+  themed drawings; theme shadows are not derived) is left out with
+  `shadow` in `omitted`, reason `themed value not derived: …`; a
+  themed member is left out of the
   object with `shadow.color` (and so on) in `omitted`. `offset` is
   shown only when the effective `ShapeShdwType` is 1; otherwise it is
   omitted with the reason `page default shadow not derived` (the page
@@ -3120,9 +3122,35 @@ form in `read` output and in plans (`help values`).
   image bytes; `vsdx media` extracts them. A picture whose
   relationship or part is missing shows no `image`, with a note.
 - `origins` values: `local`, `inherited` (stored value, inherited
-  formula), `master`, `style`. A value stored as `Themed` is left out,
-  with the reason in `omitted`; palette-index colours are shown
-  resolved (`#RRGGBB`).
+  formula), `master`, `style`, `theme`. A property shown from several
+  cells takes the most inherited of their origins, in that order.
+  Palette-index colours are shown resolved (`#RRGGBB`).
+- Theme values (owner sign-off pending). A cell stored as `Themed`
+  (Visio's value for a cell whose bare `THEMEVAL()` formula, or an
+  `Inh` over one, takes its value from the drawing's theme) is
+  evaluated from the theme part and the shape's theme and quick style
+  cells, and shown with origin `theme`, for these cells only:
+  `FillForegnd` (fill colour), `FillPattern` (0 or 1: a theme fill
+  with no fill or a solid fill), `LineColor`, `LineWeight`,
+  `LinePattern` (0 or 1: a theme line with no fill, or a solid fill
+  with a solid dash), and in the drawing view the Character `Color`
+  and `Font` (the theme's Latin face, when its major and minor faces
+  are the same). A shape whose `ThemeIndex`, `ColorSchemeIndex` or
+  `FontSchemeIndex` is 0 (a cell no sheet stores is 0) has Visio's "No
+  Theme" values: fill `#96AFCF`, line `#1F477D`, text `#000000`, and
+  the root style sheet's value for the others. Every other themed
+  value, and one whose rule does not apply (a gradient or patterned
+  theme fill, a dash other than solid, a colour modifier other than
+  shade, a quick style colour of 200 or more, a custom or another
+  scheme than the theme part's, a fill background `FillBkgnd`, line
+  ends, shadows, the `QuickStyleVariation` contrast colour against a
+  light background), is left out with its property in `omitted` and
+  the reason `themed value not derived: ` followed by why (for
+  example `colour modifier tint not derived`). Sending a theme value
+  back as `read` shows it writes nothing; a different value is stored
+  on the shape, replacing that cell's theme formula as any write
+  does. The rules and their sources are in docs/vsdx-design.md (Theme
+  resolution); Visio is not available to confirm them.
 - `orientation` is the page's shape from its size (absent when
   square); `print_orientation` the printer setting, absent when not
   stored; they may disagree. A page with a drawing scale has the note
@@ -3290,7 +3318,11 @@ Real files have defects the tool did not make. The rule:
   connectors and pictures; writing EMF, SVG, GIF or any image other
   than PNG and JPEG, picture brightness, contrast and other
   adjustments, and `data:` URLs for images; theme resolution for
-  fill, line, line ends and shadow (a themed value is omitted, §8);
+  line ends, shadows, fill backgrounds, gradient and patterned theme
+  fills and dashes, colour modifiers other than shade, quick style
+  colours 200 and up, custom (master) colour schemes and the
+  `QuickStyleVariation` contrast colour against a light background (a
+  themed value not derived is omitted with its reason, §8);
   pinning an inherited value locally; moving whole-shape-glued ends
   and rerouting connectors when their target moves (point-glued ends
   on straight connectors move, above, "Moving a glue target").

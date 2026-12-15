@@ -173,7 +173,11 @@ func loadShapeSheet(ws *edit.Workspace, a vsd.Address, addr string) (*styleShape
 	if node == nil {
 		return nil, cli.Errorf(cli.CodeNotFound, "at", "no %s: not found", addr)
 	}
-	return &styleShape{addr: addr, part: part, node: node, res: inherit.New(ws.Doc()), shape: textShapeOf(node)}, nil
+	shape := textShapeOf(node)
+	if entry, _, ok := findPageEntry(ws.Doc(), a); ok && entry.PageSheet != nil {
+		shape.Page = inherit.PageShape(entry.PageSheet)
+	}
+	return &styleShape{addr: addr, part: part, node: node, res: inherit.New(ws.Doc()), shape: shape}, nil
 }
 
 // pageContents returns the part and the working PageContents root of
@@ -189,19 +193,7 @@ func pageContents(ws *edit.Workspace, a vsd.Address) (string, *tree.Node, error)
 	if d.Kind == doc.Stencil {
 		return "", nil, cli.Errorf(cli.CodeOperationFailed, "at", "%s is in a stencil: stencils cannot be edited", vsd.PageID(a.Container, a.PageDup))
 	}
-	var entry doc.PageEntry
-	found := false
-	depth := 0
-	for _, p := range d.Pages {
-		if p.ID != a.Container {
-			continue
-		}
-		depth++
-		if depth == a.PageDup {
-			entry, found = p, true
-			break
-		}
-	}
+	entry, depth, found := findPageEntry(d, a)
 	if !found {
 		return "", nil, cli.Errorf(cli.CodeNotFound, "at", "no %s: not found", vsd.PageID(a.Container, a.PageDup))
 	}
@@ -217,6 +209,23 @@ func pageContents(ws *edit.Workspace, a vsd.Address) (string, *tree.Node, error)
 		return "", nil, &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: "it is not a " + vsd.ElemPageContents + " part"}
 	}
 	return entry.Part, root, nil
+}
+
+// findPageEntry returns the page entry of address a in d (its
+// Container, the a.PageDup-th page of that ID) and its duplicate
+// depth, and false when d has no such page.
+func findPageEntry(d *doc.Document, a vsd.Address) (doc.PageEntry, int, bool) {
+	depth := 0
+	for _, p := range d.Pages {
+		if p.ID != a.Container {
+			continue
+		}
+		depth++
+		if depth == a.PageDup {
+			return p, depth, true
+		}
+	}
+	return doc.PageEntry{}, depth, false
 }
 
 // styleCells builds the cells setStyle writes for the fill and line
@@ -261,7 +270,8 @@ func styleCells(st *styleShape, s *ObjectSetSpec, hex, color string, scale float
 
 // styleLineCells builds the cells for a non-none line of s appended to
 // cells: the present w, color and dash, with LinePattern 1 when a
-// weight or colour would stay hidden under a none or themed pattern.
+// weight or colour would stay hidden under a none pattern or a themed
+// one whose theme value is not derived.
 func styleLineCells(st *styleShape, s *ObjectSetSpec, color string, scale float64, cells []edit.Cell) ([]edit.Cell, error) {
 	if s.Line.W == nil && color == "" && s.Line.Dash == "" {
 		return cells, nil
@@ -330,14 +340,16 @@ func stylePatternIs(st *styleShape, name string, want float64) bool {
 }
 
 // stylePatternThemed reports whether the effective cell name of st
-// stores the themed value.
+// stores the themed value and its theme value is not derived
+// (inherit.Resolver.Effective).
 func stylePatternThemed(st *styleShape, name string) bool {
 	got, ok := styleStoredCell(st, name)
 	return ok && got == vsd.ValueThemed
 }
 
 // styleFillHex returns the effective fill hex of st as read shows it,
-// and false when the fill is none, themed or unresolvable.
+// a theme value included, and false when the fill is none, themed
+// and not derived, or unresolvable.
 func styleFillHex(st *styleShape) (string, bool) {
 	if stylePatternIs(st, vsd.CellFillPattern, 0) || stylePatternThemed(st, vsd.CellFillPattern) {
 		return "", false
@@ -350,20 +362,22 @@ func styleFillHex(st *styleShape) (string, bool) {
 	return styleColorCell(st, vsd.CellFillForegnd)
 }
 
-// styleNumberCell returns the effective number of cell name of st,
-// and false when it is absent, themed or not a number.
+// styleNumberCell returns the effective number of cell name of st, a
+// theme value included (inherit.Resolver.Effective), and false when
+// it is absent, themed and not derived, or not a number.
 func styleNumberCell(st *styleShape, name string) (float64, bool) {
-	cell, _, ok := st.res.Cell(st.shape, sheet.ShapeCell(name))
+	cell, _, ok, _ := st.res.Effective(st.shape, sheet.ShapeCell(name))
 	if !ok || cell.V == vsd.ValueThemed {
 		return 0, false
 	}
 	return vsd.Number(cell.V)
 }
 
-// styleStoredCell returns the effective stored V of cell name of st,
-// and false when no sheet stores it.
+// styleStoredCell returns the effective V of cell name of st as read
+// shows it: the stored value, or for a Themed cell its theme value
+// when derived ("Themed" when not), and false when no sheet stores it.
 func styleStoredCell(st *styleShape, name string) (string, bool) {
-	cell, _, ok := st.res.Cell(st.shape, sheet.ShapeCell(name))
+	cell, _, ok, _ := st.res.Effective(st.shape, sheet.ShapeCell(name))
 	if !ok {
 		return "", false
 	}
@@ -371,7 +385,8 @@ func styleStoredCell(st *styleShape, name string) (string, bool) {
 }
 
 // styleColorCell returns the effective colour of cell name of st in
-// upper-case hex, and false when it is absent, themed or unresolvable.
+// upper-case hex, a theme value included, and false when it is
+// absent, themed and not derived, or unresolvable.
 func styleColorCell(st *styleShape, name string) (string, bool) {
 	v, ok := styleStoredCell(st, name)
 	if !ok || v == vsd.ValueThemed {

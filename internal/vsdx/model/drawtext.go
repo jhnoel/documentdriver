@@ -166,10 +166,21 @@ func rowCell(r *inherit.Resolver, s *inherit.Shape, k sheet.Key, name string) (s
 	return c, ok
 }
 
+// rowEffective returns the effective cell name of row k as
+// inherit.Resolver.Effective gives it, a Themed cell's theme value
+// included; a row the shape has no key for (k zero) has no cells.
+func rowEffective(r *inherit.Resolver, s *inherit.Shape, k sheet.Key, name string) (sheet.Cell, bool) {
+	if k.Section == "" {
+		return sheet.Cell{}, false
+	}
+	c, _, ok, _ := r.Effective(s, k.WithCell(name))
+	return c, ok
+}
+
 // effectiveChar returns the effective style of Character row k.
 func effectiveChar(r *inherit.Resolver, s *inherit.Shape, k sheet.Key) CharStyle {
 	var cs CharStyle
-	if c, ok := rowCell(r, s, k, vsd.CellCharFont); ok && c.V != vsd.ValueThemed {
+	if c, ok := rowEffective(r, s, k, vsd.CellCharFont); ok && c.V != vsd.ValueThemed {
 		cs.Font = strings.TrimSpace(c.V)
 	}
 	if c, ok := rowCell(r, s, k, vsd.CellCharSize); ok {
@@ -177,7 +188,7 @@ func effectiveChar(r *inherit.Resolver, s *inherit.Shape, k sheet.Key) CharStyle
 			cs.Size = v * vsd.PointsPerInch
 		}
 	}
-	if c, ok := rowCell(r, s, k, vsd.CellCharColor); ok {
+	if c, ok := rowEffective(r, s, k, vsd.CellCharColor); ok {
 		if hex, ok := paintColor(r, c.V); ok {
 			cs.Color = hex
 		}

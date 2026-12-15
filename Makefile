@@ -159,6 +159,7 @@ FUZZ_TARGETS = \
 	./internal/vsdx/vsd:FuzzNumber \
 	./internal/vsdx/vsd:FuzzParseAddress \
 	./internal/vsdx/sheet:FuzzIndex \
+	./internal/vsdx/theme:FuzzParse \
 	./internal/vsdx/formula:FuzzRenumberSheets \
 	./internal/vsdx/text:FuzzText \
 	./internal/vsdx/read:FuzzRead \

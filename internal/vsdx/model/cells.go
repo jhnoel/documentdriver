@@ -196,7 +196,7 @@ func storedCellCount(node *tree.Node) int {
 
 // boxOrigin is the origin of a property shown from several cells: the
 // most inherited of theirs, in the order local < inherited < master <
-// style. Chunk M7.
+// style < theme. Chunk M7.
 func boxOrigin(origins ...inherit.Origin) inherit.Origin {
 	best := inherit.Origin("")
 	bestRank := -1
@@ -211,6 +211,8 @@ func boxOrigin(origins ...inherit.Origin) inherit.Origin {
 			rank = 2
 		case inherit.Style:
 			rank = 3
+		case inherit.Theme:
+			rank = 4
 		}
 		if rank > bestRank {
 			best, bestRank = origin, rank

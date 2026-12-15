@@ -271,7 +271,10 @@ func TestPagePropsV6(t *testing.T) {
 	}
 }
 
-// TestPageOmittedV10 checks full on V10: s9's omitted holds the themed fill reason.
+// TestPageOmittedV10 checks full on V10 (row replaced by vsdx-theme):
+// s9's FillForegnd stores "Themed" under THEMEVAL() in a document with
+// no theme part, so read shows the No Theme fill #96AFCF (MS-VSDX
+// 2.5.9.12) with origin theme and no fill omission.
 func TestPageOmittedV10(t *testing.T) {
 	got, err := Page(fixtureBytes(t, "v10-defects"), "BASE", "page0", Options{Detail: "full"})
 	if err != nil {
@@ -279,7 +282,11 @@ func TestPageOmittedV10(t *testing.T) {
 	}
 	var v struct {
 		Objects []struct {
-			ID      string `json:"id"`
+			ID   string `json:"id"`
+			Fill *struct {
+				Hex string `json:"hex"`
+			} `json:"fill"`
+			Origins map[string]string `json:"origins"`
 			Omitted []struct {
 				Prop   string `json:"prop"`
 				Reason string `json:"reason"`
@@ -293,16 +300,14 @@ func TestPageOmittedV10(t *testing.T) {
 		if o.ID != "page0/s9" {
 			continue
 		}
-		want := struct {
-			Prop   string `json:"prop"`
-			Reason string `json:"reason"`
-		}{Prop: "fill", Reason: "themed value not derived"}
+		if o.Fill == nil || o.Fill.Hex != "#96AFCF" || o.Origins["fill"] != "theme" {
+			t.Errorf("s9 fill = %+v origin %q, want #96AFCF from theme", o.Fill, o.Origins["fill"])
+		}
 		for _, om := range o.Omitted {
-			if om.Prop == want.Prop && om.Reason == want.Reason {
-				return
+			if om.Prop == "fill" {
+				t.Errorf("s9 omitted = %v, want no fill entry", o.Omitted)
 			}
 		}
-		t.Errorf("s9 omitted = %v, want fill themed value not derived", o.Omitted)
 		return
 	}
 	t.Errorf("no s9 in full page")

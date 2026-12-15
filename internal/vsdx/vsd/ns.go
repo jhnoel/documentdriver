@@ -16,3 +16,12 @@ const (
 func IsMain(uri string) bool {
 	return uri == NSMain2012 || uri == NSCore2011
 }
+
+// Theme part namespaces (MS-VSDX 2.3.3.11 Theme XML part): NSDrawingML
+// is DrawingML's main namespace (the a:theme root, ISO/IEC 29500-1
+// 20.1.6.9) and NSTheme the Visio theme extensions (vt:, MS-VSDX
+// 2.3.4.2).
+const (
+	NSDrawingML = "http://schemas.openxmlformats.org/drawingml/2006/main"
+	NSTheme     = "http://schemas.microsoft.com/office/visio/2012/theme"
+)

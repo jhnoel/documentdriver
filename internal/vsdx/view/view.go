@@ -37,7 +37,7 @@ var Limits = []string{
 	"patterns 9 to 18, which the contract does not name, are drawn as dots",
 	"PolylineTo, NURBSTo and spline rows are drawn as straight lines to their end points",
 	"a gradient fill (FillPattern 25 to 40) is drawn solid in its foreground colour; fill and line transparency, rounded corners, line caps and joins are not applied",
-	"a fill, line or text value read cannot derive (a Themed cell) is not drawn, with a note; text of no derived size is 12 pt, black",
+	"a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black",
 	"text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text",
 	"pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG",
 }

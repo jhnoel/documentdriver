@@ -52,6 +52,7 @@ type Document struct {
 	Recalc  bool
 	Notes   []Note
 	masters map[uint32]*tree.Document
+	theme   themeState
 }
 
 // Note is something the reader left out: the nearest address or part

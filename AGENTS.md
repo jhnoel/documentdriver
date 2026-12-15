@@ -204,7 +204,8 @@ hang or exhaust memory.
   (`FuzzLexNode`), structural shifts (`FuzzSheetData`) and apply
   (`FuzzApply`), the vsdx number and address parsers (`FuzzNumber`,
   `FuzzParseAddress` in `internal/vsdx/vsd`), the vsdx section index
-  (`FuzzIndex` in `internal/vsdx/sheet`), the vsdx formula reference renumbering
+  (`FuzzIndex` in `internal/vsdx/sheet`), the vsdx theme part
+  (`FuzzParse` in `internal/vsdx/theme`), the vsdx formula reference renumbering
   (`FuzzRenumberSheets` in `internal/vsdx/formula`), the vsdx text layout (`FuzzText` in
   `internal/vsdx/text`), vsdx read and find (`FuzzRead`, `FuzzFind` in
   `internal/vsdx/read`), vsdx plans (`FuzzParsePlan` in `internal/vsdx/ops`),

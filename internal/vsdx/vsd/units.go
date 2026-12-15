@@ -114,3 +114,8 @@ func TextBackground(v string) (none bool, hex string, index int, ok bool) {
 	}
 	return false, "", int(n) - 1, true
 }
+
+// EMUPerInch converts a DrawingML length in English Metric Units (a
+// theme part's line width, ISO/IEC 29500-1 20.1.10.16
+// ST_LineWidth) to inches.
+const EMUPerInch = 914400

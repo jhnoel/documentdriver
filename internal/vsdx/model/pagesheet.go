@@ -17,29 +17,8 @@ import (
 // cells. A nil node gives an empty shape with no sheet. Chunk NW
 // (extracted from pageFacts, for pages and masters alike).
 func sheetShape(node *tree.Node) (*inherit.Shape, *sheet.Sheet) {
-	shape := &inherit.Shape{}
-	if node == nil {
-		return shape, nil
-	}
-	s, _ := sheet.Index(node)
-	shape.Sheet = s
-	for name, value := range node.AttrsSeq() {
-		var i int
-		switch name {
-		case "LineStyle":
-			i = 0
-		case "FillStyle":
-			i = 1
-		case "TextStyle":
-			i = 2
-		default:
-			continue
-		}
-		if u, err := strconv.ParseUint(value, 10, 32); err == nil {
-			shape.Styles[i], shape.HasStyle[i] = uint32(u), true
-		}
-	}
-	return shape, s
+	shape := inherit.PageShape(node)
+	return shape, shape.Sheet
 }
 
 // masterFacts fills p's page height (and size, when both width and
@@ -269,4 +248,15 @@ func hasPageID(d *doc.Document, id uint32) bool {
 		}
 	}
 	return false
+}
+
+// pageContext returns the resolver shape of PageSheet node as every
+// shape's page context (inherit.Shape.Page), or nil when the page or
+// master has no PageSheet, so a theme index of 65534 is not derived
+// rather than read from an empty sheet.
+func pageContext(node *tree.Node) *inherit.Shape {
+	if node == nil {
+		return nil
+	}
+	return inherit.PageShape(node)
 }

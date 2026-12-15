@@ -26,12 +26,13 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
-// lawFixtureNames are the designer-committed V1 to V17 fixtures the
-// write laws run on, in fixture order.
+// lawFixtureNames are the designer-committed V1 to V17 fixtures, and
+// V19 (theme values, task vsdx-theme), the write laws run on, in
+// fixture order.
 var lawFixtureNames = []string{
 	"v1-minimal", "v2-master", "v3-styles", "v4-groups", "v5-glue", "v6-data",
 	"v7-text", "v8-pages", "v9-rotation", "v10-defects", "v11-ns2011",
-	"v12-stencil", "v12-vsdm", "v13-scale", "v15-foreign", "v17-orientation",
+	"v12-stencil", "v12-vsdm", "v13-scale", "v15-foreign", "v17-orientation", "v19-theme",
 }
 
 // lawPage is one readable page of a law document: its read model,
