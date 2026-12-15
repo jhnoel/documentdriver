@@ -35,6 +35,12 @@ var emptyTypes = []string{
 	ctypes.RelSettings,
 }
 
+// notesTypes are the notes relationship types: a notes part this plan
+// made is unused when its root holds only the separator notes it was
+// made with (DropUnreferencedNotes removed its notes), and the
+// settings' note properties made with it go too.
+var notesTypes = []string{ctypes.RelFootnotes, ctypes.RelEndnotes}
+
 // isType reports whether relationship type t is one of types.
 func isType(t string, types []string) bool {
 	return slices.ContainsFunc(types, func(want string) bool { return ctypes.Is(t, want) })
@@ -130,6 +136,11 @@ func (w *Workspace) dropUnusedOnce() (bool, error) {
 		for _, rel := range unused {
 			rels.Remove(rel.ID)
 			dropped = true
+			if isType(rel.Type, notesTypes) {
+				if err := w.dropImpliedNoteProps(rel.Type); err != nil {
+					return false, err
+				}
+			}
 			if rel.External() {
 				continue
 			}
@@ -189,7 +200,7 @@ func (w *Workspace) unusedRels(source string, rels *opc.Rels, pt *opc.Part) ([]o
 			if !ids[rel.ID] {
 				out = append(out, rel)
 			}
-		case isType(rel.Type, emptyTypes) && !rel.External():
+		case (isType(rel.Type, emptyTypes) || isType(rel.Type, notesTypes)) && !rel.External():
 			target, err := rels.TargetPart(rel)
 			if err != nil || !w.made[plan.PartKey(target)] || !w.pkg.Has(target) {
 				continue
@@ -198,7 +209,11 @@ func (w *Workspace) unusedRels(source string, rels *opc.Rels, pt *opc.Part) ([]o
 			if err != nil {
 				continue // not well formed: kept, and the gate refuses it
 			}
-			if root := t.Root(); root != nil && !root.HasElements() {
+			root := t.Root()
+			if root == nil {
+				continue
+			}
+			if !root.HasElements() || isType(rel.Type, notesTypes) && onlySeparators(root) {
 				out = append(out, rel)
 			}
 		}

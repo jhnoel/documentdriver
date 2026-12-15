@@ -56,6 +56,12 @@ func acceptAuthoredJoined(src, dst string) error {
 			return err
 		}
 	}
+	// Accepting a deleted note reference deletes its note, as revision.accept
+	// does (docs/contract.md §7, a note goes with its last reference).
+	if err := ws.DropUnreferencedNotes(); err != nil {
+		tx.Rollback()
+		return err
+	}
 	if err := ws.Finish(); err != nil {
 		tx.Rollback()
 		return err

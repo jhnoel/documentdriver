@@ -4010,6 +4010,24 @@ The steps:
   of writing w:val 0; a property-change record the plan made whose
   snapshot the properties are brought back to goes
   (`revise.dropReverted`).
+  Before DropUnused, `edit.Workspace.DropUnreferencedNotes` removes
+  each footnote and endnote no reference names any more that a
+  reference of the input's main document named (read from its
+  original bytes with `tree.ScanString`, only when such a note exists)
+  or that the plan made; references are counted in the main document,
+  and, before a note goes, in the headers, footers, comments and notes
+  parts too. A tracked-deleted reference still names its note: Word
+  marks the note's content deleted with it, which the tool does not
+  (yet), so a tracked delete leaves the note as it was until the
+  deletion is accepted. The input's own unreferenced notes and the
+  separator notes stay. A notes part the plan made is unused once only
+  its separators are left; the settings' w:footnotePr (w:endnotePr)
+  the note writer added with it is marked implied and goes with it.
+  `revise.OwnParagraph` counts note references among the plain
+  content of the author's own inserted paragraph, so deleting it
+  withdraws it whole as it does a paragraph of text. docxdriver 0.5.2
+  writes no notes and keeps a note whose reference was deleted: the
+  differences are rows of `tools/oracle/baseline/known/write-ops.tsv`.
 - section.set_boundary is direct only. Adding a boundary at X copies the
   properties of the section it splits into `section:X`; removing one
   merges into the next section, which takes the removed section's story

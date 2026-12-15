@@ -500,7 +500,13 @@ func (n *Notes) separatorSettings(kind NoteKind) error {
 	if err != nil || len(nodes) != 1 {
 		return errors.Join(fmt.Errorf("build: the %s properties did not parse", kind.Name()), err)
 	}
-	return h.PlaceNew(root, nodes[0])
+	if err := h.PlaceNew(root, nodes[0]); err != nil {
+		return err
+	}
+	// Made for the new part: it goes with the part when the plan
+	// removes every note again (docxedit.Workspace.DropUnused).
+	n.ws.MarkImplied(nodes[0])
+	return nil
 }
 
 // styles returns the style ids of the document's note text paragraph

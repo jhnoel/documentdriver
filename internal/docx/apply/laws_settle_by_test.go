@@ -242,7 +242,13 @@ func keptLaw(t *testing.T, in string, owning []string) {
 		}); err != nil {
 			t.Errorf("%s: %s %v: %v", filepath.Base(in), action, targets, err)
 		}
-		if err := otherPartsSame(src, dst, part, strings.TrimPrefix(d.Pkg.NumberingPartName(), "/")); err != nil {
+		if err := otherPartsSame(src, dst, part, strings.TrimPrefix(d.Pkg.NumberingPartName(), "/"), "word/footnotes.xml", "word/endnotes.xml"); err != nil {
+			t.Errorf("%s: %s %v: %v", filepath.Base(in), action, targets, err)
+		}
+		// A note goes with its last reference (docs/contract.md §7): the
+		// notes parts change only by the notes whose references the
+		// owned paragraphs held and the settling removed.
+		if err := notesKept(t, src, dst, owned); err != nil {
 			t.Errorf("%s: %s %v: %v", filepath.Base(in), action, targets, err)
 		}
 	}

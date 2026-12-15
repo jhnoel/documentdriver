@@ -395,9 +395,13 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		}
 	}
 	opt.mark("operations done")
-	// Parts and relationships the plan made and no longer uses go
-	// (docs/contract.md §4: a comment or header made and deleted again
-	// writes nothing).
+	// Notes whose last reference the plan removed go with it, and then
+	// the parts and relationships the plan made and no longer uses
+	// (docs/contract.md §4: a comment, header or note made and deleted
+	// again writes nothing).
+	if err := ws.DropUnreferencedNotes(); err != nil {
+		return nil, err
+	}
 	if err := ws.DropUnused(); err != nil {
 		return nil, err
 	}

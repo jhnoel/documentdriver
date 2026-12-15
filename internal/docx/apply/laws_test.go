@@ -136,6 +136,13 @@ func settleStories(src, dst string, opt revise.Options) error {
 			return err
 		}
 	}
+	// Settling a note reference away deletes its note, as revision.accept
+	// and revision.reject do (docs/contract.md §7, a note goes with its
+	// last reference).
+	if err := ws.DropUnreferencedNotes(); err != nil {
+		tx.Rollback()
+		return err
+	}
 	return tx.Commit()
 }
 

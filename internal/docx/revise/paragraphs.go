@@ -141,8 +141,10 @@ func hasParagraphSibling(p *tree.Node) bool {
 // insertion, with nothing else to keep (is_own_inserted_paragraph): its
 // mark is the author's w:ins, it ends no section, another paragraph is
 // beside it, and its content is the author's insertions of plain runs
-// (properties, text, tabs and breaks). Deleting it removes it outright,
-// as Word does.
+// (properties, text, tabs and breaks) and note references (a note the
+// author wrote with it, which goes with its reference after the plan:
+// docxedit.Workspace.DropUnreferencedNotes). Deleting it removes it
+// outright, as Word does.
 func (r *Reviser) OwnParagraph(p *tree.Node) bool {
 	own := func(n *tree.Node) bool { return model.IsW(n, "ins") && model.AttrOr(n, "author") == r.author }
 	if m := model.ParagraphMarkIns(p); m == nil || !own(m) || EndsSection(p) {
@@ -163,7 +165,7 @@ func (r *Reviser) OwnParagraph(p *tree.Node) bool {
 				return false
 			}
 			for _, leaf := range run.Elements() {
-				if !slices.ContainsFunc([]string{"rPr", "t", "tab", "br"}, func(l string) bool { return model.IsW(leaf, l) }) {
+				if !slices.ContainsFunc([]string{"rPr", "t", "tab", "br", "footnoteReference", "endnoteReference"}, func(l string) bool { return model.IsW(leaf, l) }) {
 					return false
 				}
 			}
