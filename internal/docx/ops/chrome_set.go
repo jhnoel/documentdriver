@@ -40,6 +40,14 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	if err != nil {
 		return err
 	}
+	// read's own markup of the story sent back as it is writes nothing
+	// (rulings R2, R4), whatever it holds that the html input does not
+	// build in a story (a table and its style attribute): it is compared
+	// with what read shows before it is parsed.
+	read, readPart, same := env.sentBackAsRead(sect, c, kind, src, del)
+	if same {
+		return nil
+	}
 	items, err := html.ParseFragment(src, math.LaTeXToOMML)
 	if err != nil {
 		return parseRejection(err, "html")
@@ -70,7 +78,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	id := &build.Existing{Equations: build.Equations{}, Placeholders: map[string]model.Placeholder{}}
 	var have []string
 	// shown are the addresses read shows for the story's equations and
-	// placeholders (storyRefs); a new story has none.
+	// placeholders (readStory); a new story has none.
 	shown := map[string]string{}
 	// untracked names the first story child the tracked layout cannot
 	// hold (a table, a content control).
@@ -80,9 +88,12 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 		if err != nil {
 			return Unreadable("at", fmt.Sprintf("section %d's %s %s cannot be read", n, kind, c.word), FaultText(err))
 		}
-		if shown, err = env.storyRefs(part); err != nil {
-			return Unreadable("at", fmt.Sprintf("section %d's %s %s cannot be read", n, kind, c.word), FaultText(err))
+		if part != readPart {
+			if read, err = env.readStory(part); err != nil {
+				return Unreadable("at", fmt.Sprintf("section %d's %s %s cannot be read", n, kind, c.word), FaultText(err))
+			}
 		}
+		shown = read.Refs
 		eqs, phs, order := storyContentRefs(root, shown)
 		have = order
 		for ref, e := range eqs {
@@ -175,7 +186,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 // the html (keepStory, which link serves), else through the tracked
 // layout, or, directly, outright when the layout cannot hold the story.
 // shown are the addresses read shows for the story's equations and
-// placeholders (storyRefs).
+// placeholders (readStory).
 func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []build.Para, opt build.Options, lists *build.Lists, track bool, link func(string) (string, error), shown map[string]string) error {
 	if kept, err := env.keepStory(h, part, root, paras, lists, link, shown); kept || err != nil {
 		return err
@@ -231,7 +242,7 @@ func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []
 // direct revise.Reviser, links only to relationships the part has, no
 // new list definition), as paragraph.replace's unchanged does. A
 // refusal or failure there is false: the real run decides. shown
-// are the addresses read shows (storyRefs).
+// are the addresses read shows (readStory).
 func (env *Env) storyUnchanged(part string, paras []build.Para, opt build.Options, shown map[string]string) bool {
 	root, err := env.storyRoot(part)
 	if err != nil {
@@ -583,4 +594,29 @@ func shownDeletes(del []string, shown map[string]string) []string {
 		}
 	}
 	return out
+}
+
+// sentBackAsRead reports whether html src, with delete field del, is
+// read's own markup of section sect's existing story of c and kind
+// sent back as it is, so that header.set or footer.set leaves the
+// document as it is (same): nothing deleted, and kind first or even
+// already in effect (a title page, even and odd headers). It also
+// returns what read shows of the story and its part (readStory), ""
+// when the section has no story of that kind or it cannot be read; the
+// operation then goes on as without this check.
+func (env *Env) sentBackAsRead(sect *tree.Node, c chrome, kind, src string, del []string) (read view.Story, part string, same bool) {
+	ref := storyRef(sect, c, kind)
+	if ref == nil {
+		return view.Story{}, "", false
+	}
+	part, err := env.storyPart(ref)
+	if err != nil || part == "" {
+		return view.Story{}, "", false
+	}
+	if read, err = env.readStory(part); err != nil {
+		return view.Story{}, "", false
+	}
+	same = len(del) == 0 && !read.Blank && src == read.HTML &&
+		(kind != "first" || titlePageOn(sect)) && (kind != "even" || env.settingsOn("evenAndOddHeaders"))
+	return read, part, same
 }

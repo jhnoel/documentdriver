@@ -219,7 +219,7 @@ type renderer struct {
 	// known, or for the render revisionNumbers makes to learn them.
 	numbers        RevisionNumbers
 	numbersDecided bool
-	// shown, when set (StoryRefs), collects the address the markup gives
+	// shown, when set (ReadStory), collects the address the markup gives
 	// each equation and placeholder it shows, by its story-wide one
 	// (partCtx.storyRef).
 	shown map[string]string

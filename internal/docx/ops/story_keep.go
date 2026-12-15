@@ -22,7 +22,7 @@ import (
 // only what differs. link names the part's hyperlink relationships for
 // new links (nil: the part's link writer, env.storyLink). shown are
 // the addresses read shows for the story's equations and placeholders
-// (storyRefs).
+// (readStory).
 //
 // It reports false, having changed nothing, when the story is not one
 // it can pair this way: other content than paragraphs and range markers

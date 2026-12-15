@@ -175,16 +175,16 @@ func storyContentRefs(root *tree.Node, shown map[string]string) (eqs map[string]
 	return eqs, phs, order
 }
 
-// storyRefs are the addresses read shows for the equations and
-// placeholders of story part, by their story-wide ones (view.StoryRefs
-// over the working copy): the one source of what header.set and
-// footer.set take back.
-func (env *Env) storyRefs(part string) (map[string]string, error) {
+// readStory is what read shows of story part over the working copy
+// (view.ReadStory): its markup and the addresses of its equations and
+// placeholders by their story-wide ones, the one source of what
+// header.set and footer.set take back.
+func (env *Env) readStory(part string) (view.Story, error) {
 	d, err := model.NewDocument(env.ReadModel(), env.Source)
 	if err != nil {
-		return nil, err
+		return view.Story{}, err
 	}
-	return view.StoryRefs(d, strings.TrimPrefix(part, "/"), view.Options{Equation: math.OMMLToLaTeX})
+	return view.ReadStory(d, strings.TrimPrefix(part, "/"), view.Options{Equation: math.OMMLToLaTeX})
 }
 
 // settingsOn reports whether the settings part turns w:local on.
