@@ -48,7 +48,7 @@ func (o *SetList) Run(env *Env) error {
 	var ids []string
 	seen := map[*tree.Node]bool{}
 	for i, at := range o.At {
-		p, id, err := env.paragraph(at)
+		p, id, err := env.bodyParagraph(at, "list.set")
 		if err != nil {
 			if r, ok := errors.AsType[*Rejection](err); ok {
 				r.Field = "at[" + strconv.Itoa(i) + "]"

@@ -75,3 +75,35 @@ func TestStoryParagraphs(t *testing.T) {
 		t.Errorf("an id no story holds: %v", err)
 	}
 }
+
+// TestBodyOnlyOpsTakeStoryAddresses: the operations that edit only the
+// main document's paragraphs (table.insert, list.set,
+// section.set_boundary, comment.add, equation.replace and
+// equation.delete) take the address read shows for a header paragraph
+// and refuse it by name, operation_failed at at naming its part, never
+// not_found (A019_min.docx, Cool15788_symbolContentControl.docx: the
+// first paragraph read shows is a header's or footer's). An id no story
+// holds stays not_found.
+func TestBodyOnlyOpsTakeStoryAddresses(t *testing.T) {
+	in := writeFixture(t, "sections.docx")
+	for _, op := range []string{
+		`{"op":"table.insert","at":"%s","position":"after","rows":1,"columns":1}`,
+		`{"op":"list.set","at":["%s"],"format":"bullet"}`,
+		`{"op":"section.set_boundary","at":"%s"}`,
+		`{"op":"comment.add","at":"%s","text":"c"}`,
+		`{"op":"equation.replace","at":"%s/equation:1","latex":"x"}`,
+		`{"op":"equation.delete","at":"%s/equation:1"}`,
+	} {
+		for _, c := range []struct{ id, code string }{{"40000001", "operation_failed"}, {"4000000F", "not_found"}} {
+			err := runPlan(laws.Private(t, in), filepath.Join(t.TempDir(), "out.docx"), laws.Direct, "["+strings.ReplaceAll(op, "%s", c.id)+"]")
+			var r refusal
+			path := "ops[0].at"
+			if strings.Contains(op, `"at":[`) {
+				path = "ops[0].at[0]"
+			}
+			if !errors.As(err, &r) || r.d.Code != c.code || r.d.Path != path || (c.code == "operation_failed" && !strings.Contains(r.d.Message, "word/header1.xml")) {
+				t.Errorf("%s at %s: %v", op, c.id, err)
+			}
+		}
+	}
+}

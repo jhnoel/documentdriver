@@ -5487,3 +5487,25 @@ v1.
   (contract section 6) no longer lists every repaired paragraph in
   changed. The address keys the comparison, so a paragraph whose id
   changed is still another paragraph.
+
+## Body-only operations and story addresses (2026-12-15)
+
+- read shows header, footer and note paragraphs by their stored
+  w14:paraId, and the text and bookmark operations take them
+  (`Env.textParagraph`). table.insert, list.set, section.set_boundary,
+  comment.add, equation.replace and equation.delete resolve through
+  `Env.bodyParagraph`: the body first, then the other stories, and a
+  paragraph found there is `operation_failed` at `at` naming its part
+  (`word/footer1.xml`), no longer `not_found`; an id no story holds stays
+  `not_found`. Found by a corpus sweep (LibreOffice corpus, 1531 files):
+  table.insert at the first address read shows was `not_found` on 62
+  documents (A019_min.docx, Cool15788_symbolContentControl.docx: a
+  footer's or header's paragraph). text.insert at every one of the
+  19,471 addresses read shows was already accepted
+  (`TestReadAddressesTaken`, DOCX_CORPUS).
+- paragraph.insert, paragraph.replace, paragraph.delete and
+  paragraph.format take header and footer paragraphs through
+  `Env.storyParagraph` (above), which words its refusal by story kind
+  ("a footer"). `bodyParagraph` sits on the same resolver
+  (`textParagraph`, every story) and keeps its own refusal, which
+  names the part (`word/footer1.xml`), as its tests assert.

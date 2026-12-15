@@ -127,7 +127,7 @@ func (o *CommentAdd) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	p, id, err := env.paragraph(o.At)
+	p, id, err := env.bodyParagraph(o.At, "comment.add")
 	if err != nil {
 		return err
 	}

@@ -22,7 +22,7 @@ var opEquationDelete = OpDef{
 // (equations.rs delete): the author's w:del around it in track mode,
 // removed in direct mode (the Reviser accepts the deletion).
 func (o *DeleteEquation) Run(env *Env) error {
-	h, _, eq, id, n, err := env.equationTarget(o.At, "deleting")
+	h, _, eq, id, n, err := env.equationTarget(o.At, "equation.delete", "deleting")
 	if err != nil {
 		return err
 	}

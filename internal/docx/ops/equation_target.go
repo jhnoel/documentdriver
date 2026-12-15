@@ -12,13 +12,14 @@ import (
 // delete): the paragraph, its current equation N (or its only one when
 // the address names the paragraph alone), editable only where it stands
 // directly in the paragraph, and a region over the paragraph. It
-// returns the paragraph's id and the equation's 1-based number.
-func (env *Env) equationTarget(at EquationAddress, verb string) (h *core.Handle, p, eq *tree.Node, id string, n int, err error) {
+// returns the paragraph's id and the equation's 1-based number. op
+// names the operation (bodyParagraph), verb its action in messages.
+func (env *Env) equationTarget(at EquationAddress, op, verb string) (h *core.Handle, p, eq *tree.Node, id string, n int, err error) {
 	part, _, err := env.Main()
 	if err != nil {
 		return nil, nil, nil, "", 0, err
 	}
-	p, id, err = env.paragraph(at.Paragraph)
+	p, id, err = env.bodyParagraph(at.Paragraph, op)
 	if err != nil {
 		return nil, nil, nil, "", 0, err
 	}

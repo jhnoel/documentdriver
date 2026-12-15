@@ -2370,7 +2370,12 @@ An address is a string that names one thing in one document.
   paragraph is listed in `changed` with the markup of its header or
   footer; a note's paragraph with the markup of the smallest block of
   its note that holds it (the paragraph as `read` shows it in the note,
-  or its list, in a table cell too), as a body paragraph is (contract
+  or its list, in a table cell too), as a body paragraph is (contract change, owner
+  sign-off pending). An operation that edits main-document paragraphs
+  only (`table.insert`, `list.set`, `section.set_boundary`,
+  `comment.add`, `equation.replace`, `equation.delete`) refuses such an
+  address with `operation_failed` at `at`, naming the part that holds
+  the paragraph; `not_found` is for an address no story holds (contract
   change, owner sign-off pending).
 - **Cells and grid columns.** A table has a grid of columns; a cell
   that spans several (`colspan`) takes that many. `table:1/row:2/cell:3`

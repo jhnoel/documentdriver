@@ -31,7 +31,7 @@ var opEquationReplace = OpDef{
 // Track mode deletes the old equation and inserts the new one after it;
 // direct mode accepts both.
 func (o *ReplaceEquation) Run(env *Env) error {
-	h, p, eq, _, _, err := env.equationTarget(o.At, "replacing")
+	h, p, eq, _, _, err := env.equationTarget(o.At, "equation.replace", "replacing")
 	if err != nil {
 		return err
 	}

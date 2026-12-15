@@ -43,7 +43,7 @@ func (o *InsertTable) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	p, id, err := env.paragraph(o.At)
+	p, id, err := env.bodyParagraph(o.At, "table.insert")
 	if err != nil {
 		return err
 	}
