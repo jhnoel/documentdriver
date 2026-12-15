@@ -58,8 +58,6 @@ type Sheet struct {
 	cells map[cellKey]pendingCell
 	rows  map[int][]AttrEdit
 	elems map[string]string
-	// grow bounds the cells the overlay made non-empty, for dimension.
-	grow sheet.Bounds
 	// cache is the last row located in the base.
 	cache rowCache
 }
@@ -76,6 +74,9 @@ type cellKey struct{ row, col int32 }
 type pendingCell struct {
 	xml string
 	del bool
+	// fills is set for a cell that is not empty: the dimension grows
+	// to cover it (grownDimension).
+	fills bool
 }
 
 type rowCache struct {
@@ -166,7 +167,7 @@ func (s *Sheet) index(text string) error {
 	}
 	s.base, s.ix, s.lay = text, ix, lay
 	s.cells, s.rows, s.elems = map[cellKey]pendingCell{}, map[int][]AttrEdit{}, map[string]string{}
-	s.grow, s.cache = sheet.Bounds{}, rowCache{}
+	s.cache = rowCache{}
 	return nil
 }
 
@@ -263,6 +264,12 @@ func (s *Sheet) lookup(row, col int) (Cell, error) {
 		}
 		return out, nil
 	}
+	return s.baseCell(row, col)
+}
+
+// baseCell is lookup in the base alone, under the overlay's edits.
+func (s *Sheet) baseCell(row, col int) (Cell, error) {
+	out := Cell{Row: row, Col: col}
 	rc, err := s.locate(row)
 	if err != nil || !rc.found {
 		return out, err
@@ -414,6 +421,9 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 		if !old.Exists {
 			return nil
 		}
+		if restored, err := s.restores(k, ""); err != nil || restored {
+			return err
+		}
 		s.cells[k] = pendingCell{del: true}
 		if values {
 			s.mark(old.Raw.F.Present)
@@ -427,14 +437,36 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 	if old.Exists && old.XML == xml {
 		return nil
 	}
-	s.cells[k] = pendingCell{xml: xml}
-	if !raw.Empty() {
-		s.grow.Add(row, col)
+	if restored, err := s.restores(k, xml); err != nil {
+		return err
+	} else if !restored {
+		s.cells[k] = pendingCell{xml: xml, fills: !raw.Empty()}
 	}
 	if values {
 		s.mark(old.Raw.F.Present || raw.F.Present)
 	}
 	return nil
+}
+
+// restores reports whether xml ("" for no cell) is the cell at k as
+// the base holds it (or reads the same, sameMarkup), after an earlier edit of this plan changed it, and
+// if so drops that edit: the base's own bytes for the cell stand again
+// (rulings R2(b)) and the dimension does not grow for it. A cell the
+// overlay holds no edit for is the base's already (the caller compared
+// it with the base).
+func (s *Sheet) restores(k cellKey, xml string) (bool, error) {
+	if _, ok := s.cells[k]; !ok {
+		return false, nil
+	}
+	base, err := s.baseCell(int(k.row), int(k.col))
+	if err != nil {
+		return false, err
+	}
+	if base.Exists != (xml != "") || !sameMarkup(base.XML, xml) {
+		return false, nil
+	}
+	delete(s.cells, k)
+	return true, nil
 }
 
 // mark records a value or formula change in the workspace recalculation state.
@@ -678,6 +710,11 @@ func (s *Sheet) write(final bool) error {
 		if p, err = s.overOriginal(text); err != nil {
 			return err
 		}
+		if p.Empty() {
+			// The rewrite reads as the original does: the original's
+			// bytes stand, over any patch an earlier flush set.
+			return s.part.SetPatch(p)
+		}
 	}
 	if p.Empty() {
 		return nil
@@ -688,7 +725,8 @@ func (s *Sheet) write(final bool) error {
 
 // overOriginal expresses text, a rewrite of the original, as a patch
 // over the original (read again from the part) replacing the root's
-// content. Everything outside the root's content (the prolog, the
+// content; an empty patch when the content reads as the original's
+// (sameMarkup). Everything outside the root's content (the prolog, the
 // root's start and end tags) must be unchanged.
 func (s *Sheet) overOriginal(text string) (*splice.Patch, error) {
 	i := 0
@@ -718,6 +756,11 @@ func (s *Sheet) overOriginal(text string) (*splice.Patch, error) {
 	}
 	// The original was scanned in full when the sheet was opened.
 	p := splice.NewWellFormed(orig)
+	if sameMarkup(orig[s.origStart:s.origEnd], text[start:stop]) {
+		// Moved and moved back (rulings R2(b)): no edit, so the input's
+		// own bytes are kept.
+		return p, nil
+	}
 	if err := p.Replace(s.origStart, s.origEnd, text[start:stop]); err != nil {
 		return nil, err
 	}
@@ -757,7 +800,13 @@ func (s *Sheet) buildPatch(final bool) (*splice.Patch, error) {
 // grows; computed afresh at every flush, never stored. It never shrinks
 // (that needs the whole sheet's used range).
 func (s *Sheet) grownDimension() (string, bool, error) {
-	if !s.grow.OK {
+	var grow sheet.Bounds
+	for k, c := range s.cells {
+		if c.fills {
+			grow.Add(int(k.row), int(k.col))
+		}
+	}
+	if !grow.OK {
 		return "", false, nil
 	}
 	if _, set := s.elems["dimension"]; set {
@@ -775,7 +824,7 @@ func (s *Sheet) grownDimension() (string, bool, error) {
 	if a, ok := xmlscan.FindAttr(s.base, n, "ref"); ok {
 		ref = a.Value(s.base)
 	}
-	b := s.grow
+	b := grow
 	if r, ok := formula.ParseRange(ref); ok && r.Kind == formula.Cells {
 		r1, c1, r2, c2 := r.Bounds()
 		b.Add(r1, c1)
