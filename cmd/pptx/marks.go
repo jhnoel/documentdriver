@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/model"
 	"github.com/jhnoel/documentdriver/internal/pptx/render"
@@ -10,15 +9,11 @@ import (
 
 // slideMarks reads slide part of the deck into the model and converts it.
 func slideMarks(deck, part string, ids []string) ([]render.Mark, error) {
-	p, err := opc.Open(deck)
+	p, d, err := model.Open(deck)
 	if err != nil {
 		return nil, err
 	}
 	defer p.Close()
-	d, err := model.OpenDeck(p)
-	if err != nil {
-		return nil, err
-	}
 	s, err := d.ReadSlide(part)
 	if err != nil {
 		return nil, err

@@ -3351,7 +3351,14 @@ Real files have defects the tool did not make. The rule:
   applies and copies the stream through, and an op that must register
   a part (`slide.duplicate`, `slide.add`, `document.set_properties`
   adding the core properties part, …) is `unreadable_target` at the op
-  (contract change, owner sign-off pending). **xlsx**: also a binary workbook (`.xlsb`), a
+  (contract change, owner sign-off pending). **pptx**: a presentation part that is missing,
+  not well formed or under another root than `p:presentation` is no
+  presentation part; `read`, `apply` and `render` give the same error,
+  whose message says what is wrong in package terms ("the package has
+  no presentation part", "ppt/presentation.xml has no presentation
+  root", "the file is an OLE compound file (a legacy .ppt, or an
+  encrypted or password-protected deck), not a zip package"), never the
+  tool's internal error chain or the file's path. **xlsx**: also a binary workbook (`.xlsb`), a
   legacy `.xls` and an encrypted workbook. `.xlsm` and `.xltx` are read
   and edited; a VBA project is copied through unchanged. A content types
   stream that is missing, not well formed or under another root is not

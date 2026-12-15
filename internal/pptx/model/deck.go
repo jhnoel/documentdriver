@@ -71,13 +71,14 @@ func relType(t, want string) bool {
 	return ctypes.Is(t, want)
 }
 
-// OpenDeck locates the presentation part and reads the slide list.
+// OpenDeck locates the presentation part and reads the slide list. A
+// package without a readable presentation part is an *OpenError.
 func OpenDeck(p *opc.Package) (*Deck, error) {
-	rels, err := p.Rels("/")
+	pres, doc, err := presentation(p)
 	if err != nil {
 		return nil, err
 	}
-	d := &Deck{pkg: p}
+	d := &Deck{pkg: p, PresPart: pres, Pres: doc}
 	if err := p.RegistersTypes(); err != nil {
 		// A content types stream that is missing, not well formed or
 		// under another root is the input's defect: the deck is read,
@@ -89,24 +90,6 @@ func OpenDeck(p *opc.Package) (*Deck, error) {
 		x := Omission{opc.ContentTypesName[1:], cte.Detail() + ": no content type is read from it"}
 		d.Omitted = append(d.Omitted, x)
 		d.Package = append(d.Package, x)
-	}
-	for _, r := range rels.All() {
-		if relType(r.Type, ctypes.RelOfficeDocument) && !r.External() {
-			if d.PresPart, err = rels.TargetPart(r); err != nil {
-				return nil, err
-			}
-			break
-		}
-	}
-	if d.PresPart == "" {
-		return nil, fmt.Errorf("model: no presentation part")
-	}
-	pt, err := p.Part(d.PresPart)
-	if err != nil {
-		return nil, err
-	}
-	if d.Pres, err = pt.Tree(); err != nil {
-		return nil, err
 	}
 	root := d.Pres.Root()
 	if sz := derive.Child(root, derive.PML, "sldSz"); sz == nil {
@@ -122,7 +105,7 @@ func OpenDeck(p *opc.Package) (*Deck, error) {
 	}
 	prels, err := p.Rels(d.PresPart)
 	if err != nil {
-		return nil, err
+		return nil, partError(opc.RelsName(d.PresPart), err)
 	}
 	lst := derive.Child(root, derive.PML, "sldIdLst")
 	if lst == nil {

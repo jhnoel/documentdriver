@@ -79,6 +79,16 @@ func Run(path string, planText []byte, opt Options) (*Result, error) {
 	if e := cli.CheckBase(p.Base, input); e != nil {
 		return nil, e
 	}
+	// The deck is opened as read opens it, so a file that is not one
+	// is invalid_document saying what is wrong, before any operation
+	// runs (contract section 10).
+	pkg, _, err := model.Open(path)
+	if err != nil {
+		return nil, cli.Wrap(cli.CodeInvalidDocument, "", err)
+	}
+	if err := pkg.Close(); err != nil {
+		return nil, cli.Errorf(cli.CodeIO, "", "close the deck: %v", err)
+	}
 	var txOpts []ops.Option
 	if opt.IDs != nil {
 		txOpts = append(txOpts, ops.WithIDs(opt.IDs))

@@ -64,6 +64,15 @@ func runRender(p *cli.Parsed, stdout io.Writer) error {
 	if err != nil {
 		return cli.Wrap(cli.CodeUsage, "--overlay", err)
 	}
+	// The deck is opened first, so a file that is not one is
+	// invalid_document, as from read, before LibreOffice is looked for.
+	pkg, _, _, err := openDeck(deck)
+	if err != nil {
+		return err
+	}
+	if err := pkg.Close(); err != nil {
+		return cli.Errorf(cli.CodeIO, "", "close the deck: %v", err)
+	}
 	r, err := render.New()
 	if err != nil {
 		return cli.Wrap(cli.CodeIO, "", err)

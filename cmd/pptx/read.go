@@ -42,11 +42,7 @@ func openDeck(path string) (p *opc.Package, d *model.Deck, base string, err erro
 	if err != nil {
 		return nil, nil, "", cli.Errorf(cli.CodeIO, "", "read the deck: %v", err)
 	}
-	if p, err = opc.Open(path); err != nil {
-		return nil, nil, "", cli.Wrap(cli.CodeInvalidDocument, "", err)
-	}
-	if d, err = model.OpenDeck(p); err != nil {
-		p.Close()
+	if p, d, err = model.Open(path); err != nil {
 		return nil, nil, "", cli.Wrap(cli.CodeInvalidDocument, "", err)
 	}
 	return p, d, cli.Hash(data), nil
