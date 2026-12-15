@@ -75,12 +75,15 @@ func TestDuplicateReadHazards(t *testing.T) {
 		{"a clean copy moved off the page", func(t *testing.T) string { return vsdxtest.Fixture(t, "v1-minimal") },
 			[]ops.Spec{dup("page0/s1", "a"), &ops.ObjectMoveSpec{At: "$a", DY: -500}},
 			map[string]want{"page0/s2": {true, ""}}},
-		// The copy takes the ID of the deleted off-page shape: its
-		// address had the kind in the input, but this occurrence is
-		// the copy's, so it is new, and its source never had it.
-		{"a clean copy at a deleted off-page shape's address", offPageSecond,
+		// The copy never takes the ID of the deleted off-page shape
+		// (ruling D11: new IDs are above every ID held earlier in the
+		// plan), so it is page0/s3, and the deleted page0/s2 keeps no
+		// hazard; the copy's hazard is new and its source never had it.
+		// Ruling C-batch3-7 rewrote this row, which asserted the copy
+		// at page0/s2.
+		{"a clean copy after a deleted off-page shape", offPageSecond,
 			[]ops.Spec{&ops.ObjectDeleteSpec{At: "page0/s2"}, dup("page0/s1", "a"), &ops.ObjectMoveSpec{At: "$a", DY: -500}},
-			map[string]want{"page0/s2": {true, ""}}},
+			map[string]want{"page0/s3": {true, ""}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "out.vsdx")

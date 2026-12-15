@@ -91,7 +91,14 @@ func TestDeletedSubShapeOps(t *testing.T) {
 
 // TestShapeIDSpaceExhausted checks that a page whose live shape holds
 // the largest shape ID refuses a new shape as operation_failed at
-// ops[0].at, naming the page, never internal.
+// ops[0], never internal, with the message naming the page, its highest
+// ID and the shape that holds it (ruling D11; C-batch3-4 supersedes the
+// earlier ops[0].at path: nothing in at is wrong, and group.create's at
+// names no page). The duplicate of page0/s1, one shape, needs one ID;
+// and with 4294967295 held there are none above it whatever the count,
+// so edit.ShapeIDsExhausted.Reason gives the "no shape ID above" form
+// for all three (the "no N shape IDs above" form is only for a highest
+// ID below the largest, as id_exhausted_test.go's group row shows).
 func TestShapeIDSpaceExhausted(t *testing.T) {
 	path := vsdxtest.Patched(t, "v2-master", map[string][2]string{
 		"visio/pages/page1.xml": {"<Shape ID='5' Type='Shape' MasterShape='7'>", "<Shape ID='4294967295' Type='Shape' MasterShape='7'>"},
@@ -103,8 +110,9 @@ func TestShapeIDSpaceExhausted(t *testing.T) {
 	} {
 		_, err := applyDeleted(t, path, planText)
 		var ce *cli.Error
-		if !errors.As(err, &ce) || ce.Code != cli.CodeOperationFailed || ce.Path != "ops[0].at" || !strings.Contains(ce.Message, "page0") {
-			t.Errorf("%s: %v, want operation_failed at ops[0].at naming page0", planText, err)
+		const want = "page0 has no shape ID above 4294967295 (held by page0/s4294967295)"
+		if !errors.As(err, &ce) || ce.Code != cli.CodeOperationFailed || ce.Path != "ops[0]" || ce.Message != want {
+			t.Errorf("%s: %v, want operation_failed at ops[0]: %q", planText, err, want)
 		}
 	}
 }
