@@ -316,6 +316,11 @@ func (e eval) matrix(name string, pick func(varStyle) (int, bool)) (m int, root 
 		if !ok {
 			return 0, false, fmt.Errorf("%s %d: variation style index not stated", name, v)
 		}
+		if n < 1 {
+			// The indexes are 1-based positions in the style lists
+			// (theme slices 1 to 6); what 0 means is not stated.
+			return 0, false, fmt.Errorf("%s %d: variation style index %d not derived", name, v, n)
+		}
 		return n, false, nil
 	}
 	return 0, false, fmt.Errorf("%s %d not derived", name, v)

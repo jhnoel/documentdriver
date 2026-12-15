@@ -222,7 +222,13 @@ func TestParseRefuses(t *testing.T) {
 }
 
 // FuzzParse parses arbitrary bytes as a theme part and evaluates every
-// property with several index sets; it must never panic.
+// property with several index sets; it must never panic. qs sets the
+// index cells twice: every quick style cell to qs with the variation
+// cells from its low bits (as before), and, so that a quick style of
+// 100 to 103 can meet every variation style and colour scheme, the
+// quick style cells to bits 0-9, VariationStyleIndex to bits 10-12,
+// VariationColorIndex to 13-15, QuickStyleVariation to 16-19 and
+// QuickStyleType to 20-21.
 func FuzzParse(f *testing.F) {
 	f.Add([]byte(fixtureXML(f, 33, "5B9BD5", "FFFFFF")), 100)
 	f.Add([]byte(`<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme><a:dk1><a:schemeClr val="dk1"/></a:dk1></a:clrScheme></a:themeElements></a:theme>`), 0)
@@ -235,21 +241,63 @@ func FuzzParse(f *testing.F) {
 		if err != nil {
 			return
 		}
+		q := qs & 1023
+		packed := map[string]int{
+			CellVarStyle: (qs >> 10) & 7, CellVarColor: (qs >> 13) & 7, CellQSVariation: (qs >> 16) & 15, CellQSType: (qs >> 20) & 3,
+		}
 		for _, enum := range []int{0, 33, 65535} {
 			for _, conn := range []bool{false, true} {
-				ctx := cells(enum, qs, map[string]int{CellVarColor: qs & 3, CellVarStyle: qs & 7, CellQSVariation: qs & 15, CellQSType: qs & 3}, map[Prop]string{LineWeight: "x"}, conn)
-				for _, p := range []Prop{FillColor, LineColor, TextColor, LineWeight, LinePattern, FillPattern, LatinFont, "Other"} {
-					v, err := Value(th, p, ctx)
-					if err != nil {
-						continue
-					}
-					if p == FillColor || p == LineColor || p == TextColor {
-						if _, ok := ParseHex(v); !ok {
-							t.Errorf("Value(%s) = %q, want a #RRGGBB colour", p, v)
-						}
-					}
+				for _, ctx := range []Context{
+					cells(enum, qs, map[string]int{CellVarColor: qs & 3, CellVarStyle: qs & 7, CellQSVariation: qs & 15, CellQSType: qs & 3}, map[Prop]string{LineWeight: "x"}, conn),
+					cells(enum, q, packed, map[Prop]string{LineWeight: "x"}, conn),
+				} {
+					fuzzValues(t, th, ctx)
 				}
 			}
 		}
 	})
+}
+
+// fuzzValues evaluates every property of th in ctx; a colour it
+// returns must be a #RRGGBB value.
+func fuzzValues(t *testing.T, th *Theme, ctx Context) {
+	t.Helper()
+	for _, p := range []Prop{FillColor, LineColor, TextColor, LineWeight, LinePattern, FillPattern, LatinFont, "Other"} {
+		v, err := Value(th, p, ctx)
+		if err != nil {
+			continue
+		}
+		if p == FillColor || p == LineColor || p == TextColor {
+			if _, ok := ParseHex(v); !ok {
+				t.Errorf("Value(%s) = %q, want a #RRGGBB colour", p, v)
+			}
+		}
+	}
+}
+
+// TestVariationStyleIndexZero checks that a vt:varStyle whose fill,
+// line or font index is 0 (the indexes are 1-based positions in the
+// style lists; 0 names none) is an error naming it, not a panic: a
+// part fuzzing found reachable through intAttr, which accepts 0.
+func TestVariationStyleIndexZero(t *testing.T) {
+	src := fixtureXML(t, 33, "5B9BD5", "FFFFFF")
+	first := `varStyle fillIdx="4" lineIdx="4" effectIdx="4" fontIdx="4"`
+	if !strings.Contains(src, first) {
+		t.Fatalf("fixture theme has no %s", first)
+	}
+	src = strings.Replace(src, first, `varStyle fillIdx="0" lineIdx="0" effectIdx="0" fontIdx="0"`, 1)
+	doc, err := tree.ParseString(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	th, err := Parse(doc.Root())
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	for _, p := range []Prop{FillColor, FillPattern, LineColor, LineWeight, LinePattern, TextColor} {
+		got, err := Value(th, p, cells(33, 100, nil, nil, false))
+		if err == nil || !strings.Contains(err.Error(), "variation style index 0 not derived") {
+			t.Errorf("Value(%s) = %q, %v; want an error naming variation style index 0", p, got, err)
+		}
+	}
 }
