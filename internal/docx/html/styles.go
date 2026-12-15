@@ -292,13 +292,13 @@ func ParagraphPropertiesIn(css string, side func(string) string) (string, error)
 			// Every height read shows is taken back: a w:line of 0 to
 			// the largest unsigned 32-bit count, as a multiple of 240
 			// under the auto rule or in points under another.
+			// One message for every refusal: 0 is taken, so "positive"
+			// would misstate the range.
+			const bad = "line-height must be a number of lines or a length in pt, 0 or more, up to what a stored line height holds"
 			number, exact := strings.CutSuffix(value, "pt")
 			n, ok := parseF64(number)
 			if !ok || exact && number == "" {
-				if !exact {
-					return "", errorf("line-height must be a positive number")
-				}
-				return "", errorf("invalid line-height")
+				return "", errorf(bad)
 			}
 			per := 240.0
 			if exact {
@@ -306,7 +306,7 @@ func ParagraphPropertiesIn(css string, side func(string) string) (string, error)
 			}
 			line, ok := lineTwips(n, per)
 			if !ok {
-				return "", errorf("invalid line-height")
+				return "", errorf(bad)
 			}
 			spacing["line"] = line
 			lineExact = exact
