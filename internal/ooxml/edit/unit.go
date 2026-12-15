@@ -164,6 +164,38 @@ func (w *Workspace) Copy(u *tree.Node) (*tree.Node, error) {
 	return nodes[0], nil
 }
 
+// Original returns a detached copy of element n of part as the input
+// held it: parsed from the part's original bytes at n's span, with
+// every namespace binding in scope at n, whatever the plan has changed
+// in n since. ok is false when n was not parsed from the part (the plan
+// made it, or copied it from elsewhere). Nodes keep their span when
+// they are modified or moved, so the copy is n's own input form; it is
+// for reading and for ReplaceWith, never attached as it is to the part.
+func (w *Workspace) Original(part string, n *tree.Node) (orig *tree.Node, ok bool, err error) {
+	doc, err := w.Tree(part)
+	if err != nil {
+		return nil, false, err
+	}
+	s, e, ok := n.SpanIn(doc)
+	if !ok {
+		return nil, false, nil
+	}
+	nodes, err := tree.ParseFragment([]byte(doc.OriginalString()[s:e]), inScope(n))
+	if err != nil {
+		return nil, false, err
+	}
+	if len(nodes) != 1 {
+		return nil, false, errors.New("edit: original did not parse as one element")
+	}
+	return nodes[0], true, nil
+}
+
+// Original returns the input form of branch i's element
+// (Workspace.Original): ok is false for an element the plan made.
+func (h *Handle) Original(i int) (*tree.Node, bool, error) {
+	return h.w.Original(h.part, h.br[i])
+}
+
 // NodeAttr is an attribute to set on an element of a detached unit
 // before Insert places it (a new id).
 type NodeAttr struct {
