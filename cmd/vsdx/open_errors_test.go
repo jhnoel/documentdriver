@@ -78,3 +78,31 @@ func TestNoContentTypesSaysWhatIsWrong(t *testing.T) {
 		}
 	}
 }
+
+// TestNoVisioDocumentSaysWhatIsWrong: a package without a Visio
+// document relationship (a pptx), or whose document part has another
+// root, is invalid_document from read and apply, saying so in the
+// words the other tools use, without the tool's internal "vsdx:"
+// prefix.
+func TestNoVisioDocumentSaysWhatIsWrong(t *testing.T) {
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"document.set_properties","title":"T"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ in, want string }{
+		"no document part": {laws.WithParts(t, drawingFile(t), map[string]string{"_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`}), "the package has no Visio document part"},
+		"another root":     {laws.WithParts(t, drawingFile(t), map[string]string{"visio/document.xml": `<Other xmlns="x"/>`}), "visio/document.xml has no VisioDocument root"},
+	} {
+		for _, args := range [][]string{{"read", c.in}, {"apply", c.in, plan, "--dry-run"}} {
+			code, _, errs := runCLI(t, args...)
+			if code != 1 || len(errs) != 1 {
+				t.Fatalf("%s %v: exit %d %+v", name, args[0], code, errs)
+			}
+			e := errs[0]
+			text := e.Message + " " + e.Detail
+			if e.Code != cli.CodeInvalidDocument || !strings.Contains(text, c.want) || strings.Contains(text, "vsdx:") || laws.Unexplained(text) != "" {
+				t.Errorf("%s %v: %+v, want invalid_document saying %q", name, args[0], e, c.want)
+			}
+		}
+	}
+}

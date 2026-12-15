@@ -8,6 +8,7 @@
 package doc
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -98,11 +99,11 @@ func (d *Document) openDocument() (*tree.Node, error) {
 	}
 	rel, ok := relByType(rootRels, ctypes.RelDocument)
 	if !ok {
-		return nil, fmt.Errorf("vsdx: no Visio document relationship")
+		return nil, errors.New("the package has no Visio document part")
 	}
 	part, ok := relTarget(rootRels, rel)
 	if !ok {
-		return nil, fmt.Errorf("vsdx: document relationship %s does not resolve", rel.ID)
+		return nil, fmt.Errorf("the Visio document relationship %s names no part of the package", rel.ID)
 	}
 	d.Part = part
 	pt, err := d.Pkg.Part(part)
@@ -119,7 +120,7 @@ func (d *Document) openDocument() (*tree.Node, error) {
 	}
 	root := doc.Root()
 	if !isMain(root, vsd.ElemVisioDocument) {
-		return nil, fmt.Errorf("vsdx: %s is not a Visio document", part)
+		return nil, fmt.Errorf("%s has no VisioDocument root", strings.TrimPrefix(part, "/"))
 	}
 	switch ct {
 	case ctypes.CTMsVisioDrawingMain:
