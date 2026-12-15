@@ -2,8 +2,11 @@ package integrity
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/ooxml/schema"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 	"github.com/jhnoel/documentdriver/internal/xlsx/xlsxtest"
 )
 
@@ -168,19 +171,44 @@ func TestDxfRangeX14(t *testing.T) {
 	}
 }
 
-// TestWorksheetDxfAttrs: the attributes the worksheet scan checks are
-// the ones the pinned schema types ST_DxfId under CT_Worksheet (a
-// conditional format rule's, a color filter's, a sort condition's
-// dxfId), derived from the generated table, not listed by hand.
+// TestWorksheetDxfAttrs: the attributes the worksheet scan checks
+// (sml.IsDxfAttr) include every one the pinned schema types ST_DxfId
+// under CT_Worksheet (a conditional format rule's, a color filter's, a
+// sort condition's dxfId), derived here from the generated table, not
+// listed by hand.
 func TestWorksheetDxfAttrs(t *testing.T) {
-	got := worksheetDxfAttrs()
+	got := map[string][]string{}
+	seen := map[string]bool{}
+	type item struct{ local, ctype string }
+	for queue := []item{{"worksheet", "x:CT_Worksheet"}}; len(queue) > 0; queue = queue[1:] {
+		it := queue[0]
+		m, ok := schema.ContentModel(it.ctype)
+		if !ok {
+			continue
+		}
+		for _, a := range m.Attrs {
+			if a.Type == "x:ST_DxfId" && a.Prefix == "" && !slices.Contains(got[it.local], a.Local) {
+				got[it.local] = append(got[it.local], a.Local)
+			}
+		}
+		for _, p := range m.Children {
+			if p.Prefix != "x" || p.Type == "" || seen[p.Local+" "+p.Type] {
+				continue
+			}
+			seen[p.Local+" "+p.Type] = true
+			queue = append(queue, item{p.Local, p.Type})
+		}
+	}
 	want := map[string]string{"cfRule": "dxfId", "colorFilter": "dxfId", "sortCondition": "dxfId"}
 	if len(got) != len(want) {
-		t.Fatalf("worksheetDxfAttrs() = %v, want %v", got, want)
+		t.Fatalf("the schema's worksheet ST_DxfId attributes are %v, want %v", got, want)
 	}
 	for elem, attr := range want {
 		if a := got[elem]; len(a) != 1 || a[0] != attr {
-			t.Errorf("worksheetDxfAttrs()[%s] = %v, want [%s]", elem, a, attr)
+			t.Errorf("the schema's ST_DxfId attributes of %s are %v, want [%s]", elem, a, attr)
+		}
+		if !sml.IsDxfAttr(elem, attr) {
+			t.Errorf("sml.IsDxfAttr(%s, %s) is false; the worksheet scan would not check it", elem, attr)
 		}
 	}
 }

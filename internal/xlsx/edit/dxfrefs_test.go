@@ -12,6 +12,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/schema"
 	"github.com/jhnoel/documentdriver/internal/repo"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // smlRootNames returns the global SpreadsheetML elements the generated
@@ -90,20 +91,20 @@ func TestDxfAttrsFromSchema(t *testing.T) {
 	got := map[string]bool{}
 	for k := range want {
 		elem, attr, _ := strings.Cut(k, "@")
-		if !isDxfAttr(elem, attr) {
-			t.Errorf("isDxfAttr(%s, %s) is false; the schema types it ST_DxfId", elem, attr)
+		if !sml.IsDxfAttr(elem, attr) {
+			t.Errorf("sml.IsDxfAttr(%s, %s) is false; the schema types it ST_DxfId", elem, attr)
 		}
 		got[k] = true
 	}
-	// Every (element, attribute) of every content model that isDxfAttr
+	// Every (element, attribute) of every content model that sml.IsDxfAttr
 	// accepts is in want: no attribute is in the list by hand.
 	for _, k := range slices.Sorted(maps.Keys(want)) {
 		t.Logf("ST_DxfId: %s", k)
 	}
 	for _, elem := range []string{"cfRule", "colorFilter", "format", "sortCondition", "tableStyleElement", "table", "tableColumn"} {
 		for _, attr := range []string{"dxfId", "dataDxfId", "headerRowBorderDxfId", "headerRowDxfId", "tableBorderDxfId", "totalsRowBorderDxfId", "totalsRowDxfId"} {
-			if isDxfAttr(elem, attr) && !want[elem+"@"+attr] {
-				t.Errorf("isDxfAttr(%s, %s) is true; the schema does not type it ST_DxfId", elem, attr)
+			if sml.IsDxfAttr(elem, attr) && !want[elem+"@"+attr] {
+				t.Errorf("sml.IsDxfAttr(%s, %s) is true; the schema does not type it ST_DxfId", elem, attr)
 			}
 		}
 	}

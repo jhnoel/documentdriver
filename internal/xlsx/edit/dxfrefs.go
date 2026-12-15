@@ -9,7 +9,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
-	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
@@ -21,30 +20,6 @@ import (
 // one of a plan scans the workbook once (dxfScanFrom), and a hit is
 // checked again against the workbook as the plan has left it, so a
 // reference the plan removed no longer blocks.
-
-// isDxfAttr reports whether attribute attr (unprefixed) of a
-// SpreadsheetML element named elem is typed ST_DxfId by the pinned
-// sml.xsd. The list is the schema's, derived from the generated table
-// (schema.RootType and schema.ContentModel over every SpreadsheetML
-// root); TestDxfAttrsFromSchema derives it again and fails on a
-// difference.
-func isDxfAttr(elem, attr string) bool {
-	switch elem {
-	case "cfRule", "colorFilter", "format", "sortCondition", "tableStyleElement":
-		return attr == "dxfId"
-	case "table":
-		switch attr {
-		case "dataDxfId", "headerRowBorderDxfId", "headerRowDxfId", "tableBorderDxfId", "totalsRowBorderDxfId", "totalsRowDxfId":
-			return true
-		}
-	case "tableColumn":
-		switch attr {
-		case "dataDxfId", "headerRowDxfId", "totalsRowDxfId":
-			return true
-		}
-	}
-	return false
-}
 
 // dxfRootRel returns the SpreadsheetML root element of the parts a
 // workbook reaches through a relationship of type rel that can hold an
@@ -120,7 +95,7 @@ func (v *dxfScan) Start(n *tree.Node) error {
 		v.sqref, _ = n.Attr("sqref")
 	}
 	for name, value := range n.AttrsSeq() {
-		if isDxfAttr(local, name) {
+		if sml.IsDxfAttr(local, name) {
 			r := DxfRef{Part: v.part, Element: local, Attr: name, Value: value}
 			if local == "cfRule" {
 				r.Sqref = v.sqref
@@ -320,52 +295,4 @@ type dxfNamedSet struct {
 	done bool
 	from int
 	ids  map[int]DxfRef
-}
-
-// DxfCount returns the number of dxfs entries a dxfId may name, and
-// whether it is known, as the commit gate counts them
-// (integrity.WorksheetDxf): 0 without a styles part, the list's entries
-// (sml.Entries) of a styles part that parses even when Styles refuses
-// it for another list, and unknown when the part does not parse or its
-// dxfs list holds an mc:AlternateContent whose branches differ.
-func (w *Workspace) DxfCount() (int, bool) {
-	st, err := w.Styles()
-	var u *Unreadable
-	switch {
-	case err == nil:
-		return len(st.table.Dxfs), !st.table.DxfsAmbiguous
-	case errors.Is(err, ErrNoStyles):
-		return 0, true
-	case errors.As(err, &u) && u.Target != "" && w.pkg.Has(u.Target):
-		doc, err := w.smallTree(u.Target)
-		if err != nil {
-			return 0, false
-		}
-		root := doc.Root()
-		if root == nil || !sml.IsMain(root.Space()) || root.Local() != "styleSheet" {
-			return 0, false
-		}
-		t := cellfmt.ReadLists(root)
-		return len(t.Dxfs), !t.DxfsAmbiguous
-	}
-	return 0, false
-}
-
-// DanglingDxf returns the first ST_DxfId attribute of open sheet s, as
-// the plan has left it, that names no dxfs entry (a value that is not
-// an index, or one at or past DxfCount), and false when there is none
-// or the count is unknown. sheet.duplicate refuses such a sheet: the
-// copy would be a second dangling reference, the tool's own.
-func (w *Workspace) DanglingDxf(s *Sheet) (DxfRef, bool) {
-	n, known := w.DxfCount()
-	if !known {
-		return DxfRef{}, false
-	}
-	refs, _ := sheetDxfRefs(s)
-	for _, r := range refs {
-		if id, ok := sml.ParseIndex(r.Value); !ok || id >= n {
-			return r, true
-		}
-	}
-	return DxfRef{}, false
 }

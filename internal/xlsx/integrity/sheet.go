@@ -12,39 +12,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
-// worksheetDxfAttrs maps each element a worksheet can hold to its
-// attributes the pinned sml.xsd types ST_DxfId (a conditional format
-// rule's, a color filter's and a sort condition's dxfId), derived from
-// the generated schema table: every complex type reachable from
-// CT_Worksheet through the content models, by element name, as
-// TestDxfAttrsFromSchema in internal/xlsx/edit derives the list the
-// dxf append guard reads.
-var worksheetDxfAttrs = sync.OnceValue(func() map[string][]string {
-	out := map[string][]string{}
-	seen := map[string]bool{}
-	type item struct{ local, ctype string }
-	for queue := []item{{"worksheet", "x:CT_Worksheet"}}; len(queue) > 0; queue = queue[1:] {
-		it := queue[0]
-		m, ok := schema.ContentModel(it.ctype)
-		if !ok {
-			continue
-		}
-		for _, a := range m.Attrs {
-			if a.Type == "x:ST_DxfId" && a.Prefix == "" && !slices.Contains(out[it.local], a.Local) {
-				out[it.local] = append(out[it.local], a.Local)
-			}
-		}
-		for _, p := range m.Children {
-			if p.Prefix != "x" || p.Type == "" || seen[p.Local+" "+p.Type] {
-				continue
-			}
-			seen[p.Local+" "+p.Type] = true
-			queue = append(queue, item{p.Local, p.Type})
-		}
-	}
-	return out
-})
-
 // worksheetModel is the content model of CT_Worksheet by child name.
 var worksheetModel = sync.OnceValue(func() map[string]schema.Particle {
 	m, _ := schema.ContentModel("x:CT_Worksheet")
@@ -163,9 +130,7 @@ func (s *sheetScan) Start(n *tree.Node) error {
 	}
 	parent := s.frames[d-2].local
 	if d > 2 && s.frames[1].local != "sheetData" {
-		if attrs, ok := worksheetDxfAttrs()[local]; ok {
-			s.checkDxf(n, local, attrs)
-		}
+		s.checkDxf(n, local)
 	}
 	switch d {
 	case 2:
@@ -255,27 +220,27 @@ func (s *sheetScan) checkStyle(v, where string) {
 	}
 }
 
-// checkDxf checks the ST_DxfId attributes attrs of element n (named
-// local: a conditional format rule, a color filter, a sort condition)
-// against the dxfs entries: a value that is not an index, or names no
-// entry, is a WorksheetDxf finding keyed by the value (each reference
-// one occurrence, so a plan's rule naming the entry an input rule
-// already misses is still one more). Nothing is checked when the count
-// is unknown.
-func (s *sheetScan) checkDxf(n *tree.Node, local string, attrs []string) {
+// checkDxf checks the ST_DxfId attributes of element n (named local:
+// a conditional format rule, a color filter, a sort condition; the
+// attributes are sml.IsDxfAttr's, the one list the dxf append guard
+// reads too) against the dxfs entries: a value that is not an index,
+// or names no entry, is a WorksheetDxf finding keyed by the value (each
+// reference one occurrence, so a plan's rule naming the entry an input
+// rule already misses is still one more). Nothing is checked when the
+// count is unknown.
+func (s *sheetScan) checkDxf(n *tree.Node, local string) {
 	if s.ndxf < 0 {
 		return
 	}
-	what := "a " + local + " element"
-	if local == "cfRule" {
-		what = "a conditional format rule"
-	}
-	for _, a := range attrs {
-		v, ok := n.Attr(a)
-		if !ok {
+	for a, v := range n.AttrsSeq() {
+		if !sml.IsDxfAttr(local, a) {
 			continue
 		}
 		if i, ok := sml.ParseIndex(v); !ok || i >= s.ndxf {
+			what := "a " + local + " element"
+			if local == "cfRule" {
+				what = "a conditional format rule"
+			}
 			s.f.add(WorksheetDxf, s.part, v, what+" in "+s.sheet+" has "+a+"="+v+", the styles part has "+strconv.Itoa(s.ndxf)+" dxfs entries")
 		}
 	}
