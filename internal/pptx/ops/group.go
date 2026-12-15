@@ -84,6 +84,7 @@ func (o *GroupCreate) apply(t *Tx) error {
 	if err != nil {
 		return refuseAt("at", "", err)
 	}
+	t.markMade(g, false) // the group only: its children are the input's
 	if err := t.bind(o.Spec.Alias, g); err != nil {
 		return err
 	}

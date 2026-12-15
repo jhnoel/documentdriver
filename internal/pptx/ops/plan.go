@@ -523,7 +523,7 @@ type GroupFitSpec struct {
 type TextSetSpec struct {
 	Target string        `json:"at"`
 	HTML   Opt[string]   `json:"html" plan:"needed"`
-	Delete Opt[[]string] `json:"delete" doc:"Addresses of equations (slide3/s17/equation:1, as read shows them in data-ref) that html leaves out: they are deleted. An equation html leaves out and delete does not list is refused."`
+	Delete Opt[[]string] `json:"delete" doc:"Addresses of equations (slide3/s17/equation:1, as read shows them in data-ref; $name/equation:1 for an object an earlier op made with as) that html leaves out: they are deleted. An equation html leaves out and delete does not list is refused."`
 }
 
 // TextReplaceSpec is text.replace: select (non-empty) replaced by with

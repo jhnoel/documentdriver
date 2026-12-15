@@ -2364,7 +2364,7 @@ An address is a string that names one thing in one document.
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
 | table cell | `slide3/s17/row:2/cell:1` (1-based, no leading zero: `row:01` is `invalid_operation`; contract change, owner sign-off pending) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
 | table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based, no leading zero; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias (contract change, owner sign-off pending) | pptx | positional |
-| equation | `slide3/s17/equation:1` (1-based, in document order in the text of the object, of the table cell `slide3/s17/row:2/cell:1/equation:1`, or of the slide's notes `slide3/equation:1`): a placeholder (§7), taken by `text.set`'s `delete` (contract change, owner sign-off pending) | pptx | positional |
+| equation | `slide3/s17/equation:1` (1-based, in document order in the text of the object, of the table cell `slide3/s17/row:2/cell:1/equation:1`, or of the slide's notes `slide3/equation:1`): a placeholder (§7), taken by `text.set`'s `delete` (contract change, owner sign-off pending). `$name/equation:1` (`$name/row:2/cell:1/equation:1`) with an alias, in `delete` and in a placeholder's `data-ref` (contract change, owner sign-off pending) | pptx | positional |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |
 | opaque content | `0A1B2C3D/opaque:2` (1-based, in the paragraph): a placeholder (§7) | docx | positional |
@@ -2570,8 +2570,13 @@ that crosses it. It follows the placeholder rules above in `text.set`
 and `slide.set_notes`: sent back, the equation keeps its bytes, in
 place or moved anywhere in the same `html` (into another paragraph
 included); left out, it is refused unless `text.set`'s `delete` lists
-it, which deletes it and lists it in the result's `deleted`
-(`slide.set_notes` has no `delete`). A `data-ref` or `delete` entry
+it, which deletes it and lists it in the result's `deleted` when the
+input had it: the equations of an object the plan made (object.add,
+object.duplicate's copy and what it holds, an object on a slide the
+plan made) are not listed (contract change, owner sign-off pending)
+(`slide.set_notes` has no `delete`). An object the plan made names its
+equations through its alias, `$name/equation:1`, as read would show
+them under its address. A `data-ref` or `delete` entry
 that names no equation of the text being replaced (another object's,
 a number past the last), or names one twice, is `not_found` at
 `ops[n].html` or `ops[n].delete[i]`. An object PowerPoint writes in

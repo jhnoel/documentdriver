@@ -35,7 +35,7 @@ func (e *RefError) Error() string {
 	if e.Delete >= 0 {
 		where = "delete[" + strconv.Itoa(e.Delete) + "]"
 	}
-	return fmt.Sprintf("text: %s %q: %s", where, e.Ref, e.Reason)
+	return fmt.Sprintf("%s %q: %s", where, e.Ref, e.Reason)
 }
 
 // MissingError is an html that leaves out equations of the text it
@@ -48,7 +48,7 @@ type MissingError struct {
 
 // Error lists the equations left out.
 func (e *MissingError) Error() string {
-	return fmt.Sprintf("text: the html leaves out %s; send each placeholder back as read shows it, or list it in delete to remove the equation", strings.Join(e.Refs, ", "))
+	return fmt.Sprintf("the html leaves out %s; send each placeholder back as read shows it, or list it in delete to remove the equation", strings.Join(e.Refs, ", "))
 }
 
 // objChar stands for an equation in a paragraph's plain text, as in
@@ -105,7 +105,20 @@ func ParseAt(h, at string) (Body, error) {
 // equations they name among the n equations of the text at the address
 // at, and checks that each of the n is sent back exactly once or listed
 // in del, never both. It returns the numbers del lists.
-func resolve(want *Body, at string, n int, del []string) (map[int]bool, error) {
+//
+// ats are the names of the text: its address as read shows it first,
+// then any other name the plan gives it (an alias, $d, for an object
+// the plan made), each taking the same equation:n suffixes.
+func resolve(want *Body, ats []string, n int, del []string) (map[int]bool, error) {
+	at := ats[0]
+	number := func(ref string) (int, bool) {
+		for _, a := range ats {
+			if k, ok := eqNumber(ref, a, n); ok {
+				return k, true
+			}
+		}
+		return 0, false
+	}
 	sent := map[int]bool{}
 	for pi := range want.Paras {
 		runs := want.Paras[pi].Runs
@@ -114,10 +127,10 @@ func resolve(want *Body, at string, n int, del []string) (map[int]bool, error) {
 			if r.Ref == "" {
 				continue
 			}
-			k, ok := eqNumber(r.Ref, at, n)
+			k, ok := number(r.Ref)
 			switch {
 			case !ok:
-				return nil, &RefError{Ref: r.Ref, Delete: -1, Reason: fmt.Sprintf("names no equation of the text replaced (it has %d)", n)}
+				return nil, &RefError{Ref: r.Ref, Delete: -1, Reason: noEquation(at, n)}
 			case sent[k]:
 				return nil, &RefError{Ref: r.Ref, Delete: -1, Reason: "sent back twice; an equation stands in one place"}
 			}
@@ -127,10 +140,10 @@ func resolve(want *Body, at string, n int, del []string) (map[int]bool, error) {
 	}
 	var gone map[int]bool
 	for j, ref := range del {
-		k, ok := eqNumber(ref, at, n)
+		k, ok := number(ref)
 		switch {
 		case !ok:
-			return nil, &RefError{Ref: ref, Delete: j, Reason: fmt.Sprintf("names no equation of the text replaced (it has %d)", n)}
+			return nil, &RefError{Ref: ref, Delete: j, Reason: noEquation(at, n)}
 		case sent[k]:
 			return nil, &RefError{Ref: ref, Delete: j, Reason: "the html sends it back"}
 		case gone[k]:
@@ -234,4 +247,20 @@ func renumbered(want Body) Body {
 		out.Paras[i] = q
 	}
 	return out
+}
+
+// noEquation says that an address names none of the n equations of the
+// text at the address at, naming the ones it has.
+func noEquation(at string, n int) string {
+	what := "the text replaced"
+	if at != "" {
+		what = at
+	}
+	switch n {
+	case 0:
+		return "names no equation of " + what + ", which has none"
+	case 1:
+		return "names no equation of " + what + ", whose one equation is " + eqAddress(at, 1)
+	}
+	return fmt.Sprintf("names no equation of %s, whose equations are %s to %s", what, eqAddress(at, 1), eqAddress(at, n))
 }

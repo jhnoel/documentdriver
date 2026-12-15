@@ -111,14 +111,17 @@ func SetWith(o Object, html string, rels Rels) error { return SetAt(o, html, rel
 // equation stays, in its order; a delete or a reorder, which would leave
 // the picture showing what the choice no longer holds, fails with
 // ErrUnsupported.
-func SetAt(o Object, html string, rels Rels, at string, del []string) error {
+//
+// also are other names of the text (an alias, $d, of an object the plan
+// made), which data-refs and del entries may use in place of at.
+func SetAt(o Object, html string, rels Rels, at string, del []string, also ...string) error {
 	want, err := ParseEdit(html)
 	if err != nil {
 		return err
 	}
 	body0 := o.TextBody(0)
 	eqs0 := eqList(body0)
-	gone, err := resolve(&want, at, len(eqs0), del)
+	gone, err := resolve(&want, append([]string{at}, also...), len(eqs0), del)
 	if err != nil {
 		return err
 	}

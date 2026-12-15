@@ -816,6 +816,7 @@ func (o *Duplicate) apply(t *Tx) error {
 	if err != nil {
 		return refuseAt("at", ref.String(), err)
 	}
+	t.markMade(cp, true)
 	if err := t.bind(o.Spec.Alias, cp); err != nil {
 		return err
 	}

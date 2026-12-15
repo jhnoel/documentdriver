@@ -2,10 +2,12 @@ package ops
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/text"
@@ -39,15 +41,62 @@ func (o *TextSet) apply(t *Tx) error {
 		return err
 	}
 	at := textAddr(h, o.Cell)
-	if err := text.SetAt(h, o.HTML, h.Rels(), at, o.Delete); err != nil {
+	var also []string
+	aliases := t.ws.Aliases()
+	for _, a := range slices.Sorted(maps.Keys(aliases)) {
+		if aliases[a] == h.Ref() {
+			also = append(also, strings.Replace(at, h.Ref().String(), "$"+string(a), 1))
+		}
+	}
+	if err := text.SetAt(h, o.HTML, h.Rels(), at, o.Delete, also...); err != nil {
 		field := "html"
 		if errors.Is(err, text.ErrUnsupported) && len(o.Delete) > 0 {
 			field = "delete" // the deletion is what the picture fallback cannot follow
 		}
 		return refuseAt(field, at, placeholderError(err))
 	}
-	t.deletedEquations = append(t.deletedEquations, o.Delete...)
+	if t.isMade(h.Ref()) {
+		return nil // the plan made the object: its equations are not the input's
+	}
+	for _, d := range o.Delete {
+		for _, a := range also {
+			if rest, ok := strings.CutPrefix(d, a+"/"); ok {
+				d = at + "/" + rest
+			}
+		}
+		t.deletedEquations = append(t.deletedEquations, d)
+	}
 	return nil
+}
+
+// markMade records ref, an object the plan created, as made by the
+// plan, and with deep every object inside it (the copy of a group).
+func (t *Tx) markMade(ref edit.Ref, deep bool) {
+	if t.made == nil {
+		t.made = map[string]bool{}
+	}
+	t.made[ref.Key()] = true
+	if k, _ := t.ws.Kind(ref); !deep || k != "grpSp" {
+		return
+	}
+	kids, err := t.ws.Children(ref)
+	if err != nil {
+		return // no children to record
+	}
+	for _, c := range kids {
+		t.markMade(c, true)
+	}
+}
+
+// isMade reports whether the plan created the object at ref: by an
+// object operation (markMade), or on a slide slide.duplicate or
+// slide.add made.
+func (t *Tx) isMade(ref edit.Ref) bool {
+	if t.made[ref.Key()] {
+		return true
+	}
+	slide := edit.SlideName(ref.Part())
+	return slices.ContainsFunc(t.createdSlides, func(s string) bool { return ascii.EqualFold(s, slide) })
 }
 
 // DeletedEquations returns the addresses of the equations the plan's

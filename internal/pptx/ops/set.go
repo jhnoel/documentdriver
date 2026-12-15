@@ -811,6 +811,7 @@ func (o *Add) apply(t *Tx) error {
 	if err != nil {
 		return refuseAt("at", "", err)
 	}
+	t.markMade(ref, true)
 	h, err := t.ws.Target(ref)
 	if err != nil {
 		return refuseAt("at", "", err)
