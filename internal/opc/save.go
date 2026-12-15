@@ -283,12 +283,28 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 	return zw.Close()
 }
 
+// WriteFile writes data to dst atomically, as a save does: through a
+// temporary file beside dst, synced and renamed over it with mode perm,
+// so dst is either the whole of data or untouched. A failure is a
+// *WriteError for dst.
+func WriteFile(dst string, data []byte, perm os.FileMode) error {
+	return atomicWrite(dst, "", perm, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+}
+
 // atomicWrite writes a temporary file next to dst, syncs it and renames it
 // over dst. The temporary file is removed on failure. Each stage passes
 // through fault, which tests use to inject failures; src is the path the
 // package was opened from, so that a hook scoped to it sees its saves to
-// other files (snapshots) too.
+// other files (snapshots) too. Any failure is a *WriteError for dst.
 func atomicWrite(dst, src string, perm os.FileMode, fill func(io.Writer) error) (err error) {
+	defer func() {
+		if err != nil {
+			err = &WriteError{Path: dst, Err: err}
+		}
+	}()
 	at := faultScope{dst, src}
 	dir, base := filepath.Split(dst)
 	if dir == "" {

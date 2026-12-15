@@ -378,7 +378,7 @@ func commitError(err error) error {
 		return cli.Errorf(cli.CodeIO, "", "the drawing changed on disk while the plan ran; nothing was written")
 	}
 	if _, ok := errors.AsType[*os.PathError](err); ok {
-		return cli.Errorf(cli.CodeIO, "", "write the drawing: %v", err)
+		return cli.Wrap(cli.CodeIO, "", err)
 	}
 	if _, ok := errors.AsType[*opc.PartError](err); ok {
 		// A member of the input the save must copy is too damaged to

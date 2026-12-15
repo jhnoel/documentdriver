@@ -84,7 +84,7 @@ func Run(p *ops.Plan, opt Options) (*apply.Result, error) {
 		return nil, openErr
 	}
 	if err := tx.CommitTo(opt.Out); err != nil {
-		return nil, cli.Errorf(cli.CodeIO, "", "write the workbook: %v", err)
+		return nil, cli.Wrap(cli.CodeIO, "", err)
 	}
 	res.Saved = opt.Out
 	res.NewBase = cli.Hash(template)

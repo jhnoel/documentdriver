@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"io/fs"
+	"os"
 )
 
 // OpenError is a file that cannot be opened as a zip package at all.
@@ -188,4 +190,43 @@ func (p *Package) MainPart(name, kind, root string, isRoot func(*tree.Node) bool
 		return nil, &MainPartError{Kind: kind, Name: name, Root: root}
 	}
 	return doc, nil
+}
+
+// WriteError is a save that could not write its target file: the
+// temporary file beside it could not be created, written, synced or
+// renamed over it. The file at Path is untouched. Error keeps the Go
+// form; Explain names only Path, which the caller gave, and the reason,
+// never the temporary file.
+type WriteError struct {
+	// Path is the file the save was to write.
+	Path string
+	// Err is the failure, as the file system or a fault hook gave it.
+	Err error
+}
+
+// Error returns the error with its package prefix, the target and the
+// underlying error.
+func (e *WriteError) Error() string { return "opc: write " + e.Path + ": " + e.Err.Error() }
+
+// Unwrap returns the underlying error.
+func (e *WriteError) Unwrap() error { return e.Err }
+
+// Explain says which file could not be written and why, without a
+// package prefix or the temporary file's name.
+func (e *WriteError) Explain() string { return "cannot write " + e.Path + ": " + reason(e.Err) }
+
+// reason is err's innermost file system cause (the errno text of a path,
+// link or syscall error, which name no file), or err's text when it has
+// none.
+func reason(err error) string {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok {
+		return pe.Err.Error()
+	}
+	if le, ok := errors.AsType[*os.LinkError](err); ok {
+		return le.Err.Error()
+	}
+	if se, ok := errors.AsType[*os.SyscallError](err); ok {
+		return se.Err.Error()
+	}
+	return err.Error()
 }

@@ -110,7 +110,8 @@ func (es Errors) Error() string {
 
 // AsErrors turns any error into the entries to report. An error that is
 // neither an *Error nor an Errors is a file error when the file system
-// says so and an internal error otherwise: callers classify what they
+// says so (its message Explain's, which names no temporary file) and an
+// internal error otherwise: callers classify what they
 // know with Errorf or Wrap.
 func AsErrors(err error) Errors {
 	var es Errors
@@ -123,7 +124,7 @@ func AsErrors(err error) Errors {
 	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
-		return Errors{{Code: CodeIO, Message: err.Error()}}
+		return Errors{{Code: CodeIO, Message: Explain(err)}}
 	}
 	return Errors{{Code: CodeInternal, Message: err.Error()}}
 }

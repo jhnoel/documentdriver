@@ -459,7 +459,7 @@ func commitError(err error) error {
 	}
 	var pe *os.PathError
 	if errors.As(err, &pe) {
-		return cli.Errorf(cli.CodeIO, "", "write the workbook: %v", err)
+		return cli.Wrap(cli.CodeIO, "", err)
 	}
 	if _, ok := errors.AsType[*opc.PartError](err); ok {
 		// A member of the input the save must copy is too damaged to

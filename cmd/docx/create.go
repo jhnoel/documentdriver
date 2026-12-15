@@ -4,10 +4,10 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/create"
+	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
 var createCommand = &cli.Command{
@@ -57,8 +57,8 @@ func runCreate(p *cli.Parsed, stdout io.Writer) error {
 		NewBase string `json:"new_base,omitempty"`
 	}{DryRun: dry}
 	if !dry {
-		if err := writeAtomic(out, doc); err != nil {
-			return cli.Errorf(cli.CodeIO, "--out", "write the document: %v", err)
+		if err := opc.WriteFile(out, doc, 0o644); err != nil {
+			return cli.Wrap(cli.CodeIO, "--out", err)
 		}
 		result.Saved, result.NewBase = out, cli.Hash(doc)
 	}
@@ -67,26 +67,4 @@ func runCreate(p *cli.Parsed, stdout io.Writer) error {
 		return err
 	}
 	return cli.WriteJSON(stdout, b, p.Has("pretty"))
-}
-
-// writeAtomic writes data to path through a temporary file beside it, so
-// that the file is either the whole document or untouched.
-func writeAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".docx-create-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	_, werr := tmp.Write(data)
-	cerr := tmp.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		return errors.Join(err, os.Remove(name))
-	}
-	if err := os.Chmod(name, 0o644); err != nil { //nolint:gosec // G302: a document for the caller, as any tool would write it
-		return errors.Join(err, os.Remove(name))
-	}
-	if err := os.Rename(name, path); err != nil {
-		return errors.Join(err, os.Remove(name))
-	}
-	return nil
 }

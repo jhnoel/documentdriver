@@ -109,7 +109,7 @@ func commit(temp, out string, src ids.Source) error {
 	tx := ws.Tx()
 	defer tx.Rollback()
 	if err := tx.CommitTo(out); err != nil {
-		return cli.Errorf(cli.CodeIO, "", "write the drawing: %v", err)
+		return cli.Wrap(cli.CodeIO, "", err)
 	}
 	return nil
 }
