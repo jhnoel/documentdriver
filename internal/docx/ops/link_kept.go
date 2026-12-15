@@ -37,7 +37,7 @@ func keptLinks(atoms []html.Atom) map[string]html.Opt[string] {
 // refused.
 func relinkKept(h *core.Handle, rev *revise.Reviser, p *tree.Node, k kept, want html.Opt[string], before, after []html.Atom, hrefs map[string]string, opt build.Options) error {
 	hl := enclosingLink(p, k.nodes[0])
-	if hl == nil && !want.OK || hl != nil && want.OK && view.HyperlinkHref(hl, hrefs) == want.V {
+	if !linkDiffers(hl, want, hrefs) {
 		return nil
 	}
 	parent := k.nodes[0].Parent()
@@ -61,6 +61,29 @@ func relinkKept(h *core.Handle, rev *revise.Reviser, p *tree.Node, k kept, want 
 		return reject("operation_failed", "html", "%s sits inside a wrapper and cannot be put in a link", k.ref)
 	}
 	return linkKept(h, p, k.nodes, want.V, before, after, hrefs, opt)
+}
+
+// movesLink reports whether the html puts any of the pieces sent (by
+// address) of paragraph p in a link other than the one read shows it in
+// (want: the link the html gives each; hrefs: the part's link targets),
+// out of a link or into one.
+func movesLink(p *tree.Node, sent []string, pieces map[string]kept, want map[string]html.Opt[string], hrefs map[string]string) bool {
+	for _, ref := range sent {
+		if linkDiffers(enclosingLink(p, pieces[ref].nodes[0]), want[ref], hrefs) {
+			return true
+		}
+	}
+	return false
+}
+
+// linkDiffers reports whether a piece in hyperlink hl (nil: in none)
+// is not in the link want (unset: none) the html gives it; hrefs maps
+// the part's relationship ids to their targets.
+func linkDiffers(hl *tree.Node, want html.Opt[string], hrefs map[string]string) bool {
+	if hl == nil {
+		return want.OK
+	}
+	return !want.OK || view.HyperlinkHref(hl, hrefs) != want.V
 }
 
 // enclosingLink is the innermost hyperlink of paragraph p that holds n;

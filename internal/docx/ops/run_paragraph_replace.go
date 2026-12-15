@@ -228,12 +228,26 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 		return err
 	}
 	ordered := inDocumentOrder(p, sent, pieces)
-	if !ordered && env.Mode == ModeTrack {
-		return reject("refused_in_mode", "html", "the html moves an equation or placeholder to another place in the paragraph; a move cannot be tracked here: keep their order, or use direct mode")
-	}
+	// A piece inside a wrapper cannot move out of it, in either mode
+	// (contract 7), so this is decided before the mode's refusals.
 	for _, ref := range sent {
 		if k := pieces[ref]; !ordered && k.nodes[0].Parent() != p && !k.inRun || !ordered && k.inRun && k.nodes[0].Parent().Parent() != p {
 			return reject("operation_failed", "html", "%s sits inside a hyperlink or another wrapper and cannot be moved out of its place", ref)
+		}
+	}
+	if !ordered && env.Mode == ModeTrack {
+		return reject("refused_in_mode", "html", "the html moves an equation or placeholder to another place in the paragraph; a move cannot be tracked here: keep their order, or use direct mode")
+	}
+	if env.Mode == ModeTrack {
+		// A hyperlink's extent has no revision form: taking a piece out
+		// of its link or putting it into one is direct only (rulings
+		// B47).
+		hrefs, err := t.reads.hrefs()
+		if err != nil {
+			return err
+		}
+		if movesLink(p, sent, pieces, keptLinks(c.Atoms), hrefs) {
+			return reject("refused_in_mode", "html", "a placeholder cannot be moved out of or into a link as a tracked change; use change_mode direct")
 		}
 	}
 	if env.Mode == ModeTrack {
