@@ -497,7 +497,9 @@ columns.
   `at`, with their cells and text; a merged cell that spans deleted and
   kept lines loses the deleted ones from its span, one whose lines are
   all deleted goes with them, and the frame shrinks by the deleted
-  lines' size. Relationships only the deleted cells used (a hyperlink)
+  lines' size; a frame smaller than the deleted lines (smaller than
+  its grid, as Google Slides writes) takes the remaining lines' size
+  instead (contract change, owner sign-off pending). Relationships only the deleted cells used (a hyperlink)
   are left in place. Refused with `operation_failed`: deleting every
   row or every column (delete the table instead); deleting the row
   (column) of a merged cell while its span reaches past the deleted

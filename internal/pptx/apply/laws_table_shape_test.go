@@ -267,6 +267,7 @@ func expectDelete(cur gridShape, l edit.Line, lo, k int) (gridShape, bool) {
 		}
 		g.cells = slices.Delete(g.cells, lo, hi)
 		g.rows = slices.Delete(g.rows, lo, hi)
+		g.h = atLeastGrid(g.h, g.rows)
 	} else {
 		for _, w := range g.cols[lo:hi] {
 			g.w -= w
@@ -275,8 +276,24 @@ func expectDelete(cur gridShape, l edit.Line, lo, k int) (gridShape, bool) {
 			g.cells[r] = slices.Delete(g.cells[r], lo, hi)
 		}
 		g.cols = slices.Delete(g.cols, lo, hi)
+		g.w = atLeastGrid(g.w, g.cols)
 	}
 	return g, true
+}
+
+// atLeastGrid is the contract's frame size after a delete, given the
+// frame shrunk by the deleted lines (v, in pt) and the remaining lines:
+// a frame that was smaller than the deleted lines takes the remaining
+// lines' size. The tolerance absorbs read's rounding to 0.01 pt.
+func atLeastGrid(v float64, rest []float64) float64 {
+	if v >= -0.005 {
+		return v
+	}
+	sum := 0.0
+	for _, x := range rest {
+		sum += x
+	}
+	return sum
 }
 
 // cloneShape deep-copies a shape without its operations.

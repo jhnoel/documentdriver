@@ -429,3 +429,36 @@ func TestTableShapeManyInserts(t *testing.T) {
 		}
 	}
 }
+
+// TestTableShapeSmallFrame: on a frame smaller than its grid (as Google
+// Slides writes: here 72 by 29.2 pt over a 480 by 87.6 pt grid),
+// deleting lines whose size exceeds the frame's applies and leaves the
+// frame the size of the remaining lines; a delete the frame can absorb
+// still shrinks it by the deleted lines' size, so an insert and its
+// delete stay a no-op (hunt3 #3).
+func TestTableShapeSmallFrame(t *testing.T) {
+	small := bytes.Replace(pptxtest.TableSlide(3, 3), []byte(`cx="6096000" cy="1112520"`), []byte(`cx="914400" cy="370840"`), 1)
+	for _, c := range []struct{ op, box string }{
+		{`{"op":"row.delete","at":"slide1/s3/row:2","count":2}`, `"box":[72,108,72,29.2]`},
+		{`{"op":"column.delete","at":"slide1/s3/column:1","count":2}`, `"box":[72,108,160,29.2]`},
+		{`{"op":"row.delete","at":"slide1/s3/row:1"}`, `"box":[72,108,72,0]`},
+	} {
+		path := pptxtest.Deck(t, small)
+		res, err := Run(path, []byte(`{"ops":[`+c.op+`]}`), Options{})
+		if err != nil {
+			t.Errorf("%s: %v", c.op, err)
+			continue
+		}
+		if len(res.Changed) != 1 || !strings.Contains(string(res.Changed[0]), c.box) {
+			t.Errorf("%s: changed %s, want %s", c.op, res.Changed, c.box)
+		}
+	}
+	path := pptxtest.Deck(t, small)
+	before := fileBytes(t, path)
+	if _, err := Run(path, []byte(`{"ops":[{"op":"row.insert","at":"slide1/s3/row:1","position":"after","count":3},{"op":"row.delete","at":"slide1/s3/row:2","count":3}]}`), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(fileBytes(t, path), before) {
+		t.Error("insert and delete on a small frame wrote the deck")
+	}
+}

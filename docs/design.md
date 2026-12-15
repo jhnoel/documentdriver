@@ -2513,7 +2513,19 @@ sign-off pending). Names and fields follow docx (`at`, `position`,
   What PowerPoint does when its UI inserts a column (grow the frame or
   narrow the others) cannot be derived from static corpus files (it
   needs a before and after pair), so this is the brief's default and
-  an open question for the owner.
+  an open question for the owner. A frame smaller than its grid
+  (Google Slides exports: 5 of 181 corpus tables, in
+  `GS_Tables_Merged.pptx` and `tdf90403.pptx`) cannot shrink by more
+  than its own size (hunt3 #3, 2026-12-15): when the deleted lines are
+  larger than the frame, the frame takes the remaining lines' size
+  (`edit.shrunk`). The rule follows how PowerPoint lays a table out,
+  at least as large as its grid, so the size shown afterwards is the
+  grid that remains; it was not checked in PowerPoint. A delete the
+  frame can absorb still shrinks it by the deleted lines' size, so an
+  insert followed by the delete of what it inserted stays a no-op on
+  such frames too. The alternatives were clamping at 0 (a frame of no
+  size) and always writing the remaining grid (which breaks that
+  undo pair).
 - **Ids.** A copied `a16:rowId` or `a16:colId` gets FNV-1a of a salt
   and a key (table, axis, place among the new lines, attempt), probing
   past every id the table holds. The salt is one GUID from the

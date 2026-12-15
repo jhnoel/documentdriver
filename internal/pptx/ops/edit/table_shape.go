@@ -337,7 +337,7 @@ func (w *Workspace) insertBranch(h *core.Handle, part string, b *tableBranch, l 
 			}
 		}
 	}
-	return resize(h, b, l, size*derive.EMU(count))
+	return resize(h, b, l, grown(b, l, size*derive.EMU(count)))
 }
 
 // mergeFlags returns the merge flags of a new cell inside a region along
@@ -353,13 +353,21 @@ func mergeFlags(l Line, first bool) string {
 	return "hv"
 }
 
-// resize grows the frame's a:ext along l by d (negative to shrink).
-func resize(h *core.Handle, b *tableBranch, l Line, d derive.EMU) error {
-	attr, cur := "cy", b.cy
+// grown returns the frame's size along l once d is added to it (the
+// new lines' size).
+func grown(b *tableBranch, l Line, d derive.EMU) derive.EMU {
 	if l == Columns {
-		attr, cur = "cx", b.cx
+		return b.cx + d
 	}
-	v := cur + d
+	return b.cy + d
+}
+
+// resize sets the frame's a:ext along l to v.
+func resize(h *core.Handle, b *tableBranch, l Line, v derive.EMU) error {
+	attr := "cy"
+	if l == Columns {
+		attr = "cx"
+	}
 	if v < 0 || v > maxEMU {
 		return fmt.Errorf("the frame's %s would be %d EMU, outside 0 to %d", attr, v, maxEMU)
 	}
@@ -506,7 +514,9 @@ func (w *Workspace) insertFragment(part string, in, before *tree.Node, layout st
 // loses the deleted ones from its span; a region whose anchor cell is
 // deleted while it reaches past the deleted lines is refused
 // (ErrMergeCut), and so is deleting every row or column (ErrLastLine).
-// The frame's a:ext shrinks by the deleted lines' size.
+// The frame's a:ext shrinks by the deleted lines' size, or becomes the
+// remaining lines' size when it is smaller than the deleted ones
+// (shrunk).
 func (w *Workspace) DeleteLines(ref Ref, l Line, at, count int) error {
 	brs, frames, err := w.tableBranches(ref)
 	if err != nil {
@@ -577,17 +587,14 @@ func deleteBranch(h *core.Handle, b *tableBranch, l Line, lo, count int) error {
 			return err
 		}
 	}
-	var size derive.EMU
 	if l == Rows {
 		for i := lo; i < hi; i++ {
-			size += b.grid.Rows[i]
 			if err := h.RemoveNode(b.rows[i]); err != nil {
 				return err
 			}
 		}
 	} else {
 		for i := lo; i < hi; i++ {
-			size += b.grid.Cols[i]
 			if err := h.RemoveNode(b.cols[i]); err != nil {
 				return err
 			}
@@ -600,5 +607,29 @@ func deleteBranch(h *core.Handle, b *tableBranch, l Line, lo, count int) error {
 			}
 		}
 	}
-	return resize(h, b, l, -size)
+	return resize(h, b, l, shrunk(b, l, lo, hi))
+}
+
+// shrunk returns the frame's size along l once lines [lo, hi) are
+// deleted: smaller by their size, or, when the frame is smaller than
+// the deleted lines (a frame smaller than its grid, as Google Slides
+// writes), the size of the lines that remain, since PowerPoint lays a
+// table out at least as large as its grid.
+func shrunk(b *tableBranch, l Line, lo, hi int) derive.EMU {
+	cur, sizes := b.cy, b.grid.Rows
+	if l == Columns {
+		cur, sizes = b.cx, b.grid.Cols
+	}
+	var del, rest derive.EMU
+	for i, v := range sizes {
+		if i >= lo && i < hi {
+			del += v
+		} else {
+			rest += v
+		}
+	}
+	if cur-del < 0 {
+		return rest
+	}
+	return cur - del
 }
