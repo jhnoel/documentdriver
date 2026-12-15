@@ -254,12 +254,12 @@ func qualified(n *tree.Node, local string) string {
 }
 
 // sameFontSize reports whether held, a w:sz's w:val (half points or a
-// universal measure: model.HpsMeasure), is the size want, a count of
-// half points.
+// universal measure, read in twips: model.HpsMeasure), is the size
+// want, a count of half points.
 func sameFontSize(held, want string) bool {
 	h, ok := model.HpsMeasure(held)
 	w, wok := model.ParseI64(want)
-	return ok && wok && h == w
+	return ok && wok && w >= 0 && w <= math.MaxInt64/model.TwipsPerHalfPoint && h == w*model.TwipsPerHalfPoint
 }
 
 // heldFontSize is the w:val to write for a font size of want half points

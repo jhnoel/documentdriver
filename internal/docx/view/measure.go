@@ -8,15 +8,16 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// halfPoints parses a font size (w:sz's w:val, a w:ST_HpsMeasure) in
-// half points: an integer or a universal measure that is a whole number
-// of half points (model.HpsMeasure), at most the largest uint32.
-func halfPoints(v string) (uint32, bool) {
-	h, ok := model.HpsMeasure(v)
-	if !ok || h > math.MaxUint32 {
+// sizeTwips parses a font size (w:sz's w:val, a w:ST_HpsMeasure) as the
+// length it stores, in twips: an integer of half points or a universal
+// measure read to the twip, whole half points or not
+// (model.HpsMeasure), at most the largest uint32.
+func sizeTwips(v string) (uint32, bool) {
+	t, ok := model.HpsMeasure(v)
+	if !ok || t > math.MaxUint32 {
 		return 0, false
 	}
-	return uint32(h), true //nolint:gosec // G115: h is checked to be within uint32 above
+	return uint32(t), true //nolint:gosec // G115: t is checked to be within uint32 above
 }
 
 // lineTwips parses a w:spacing's w:line (a w:ST_SignedTwipsMeasure) in
@@ -65,7 +66,7 @@ var shownAttrs = func() []measureAttr {
 		{"tblW", "tblPr", "w", width}, {"tcW", "tcPr", "w", width},
 		{"tblCellSpacing", "", "w", twipsOK}, {"trHeight", "trPr", "val", twipsOK},
 		{"gridCol", "tblGrid", "w", twipsOK},
-		{"sz", "rPr", "val", func(_ *tree.Node, v string) bool { _, ok := halfPoints(v); return ok }},
+		{"sz", "rPr", "val", func(_ *tree.Node, v string) bool { _, ok := sizeTwips(v); return ok }},
 		{"spacing", "pPr", "before", twipsOK}, {"spacing", "pPr", "after", twipsOK},
 		{"spacing", "pPr", "line", func(_ *tree.Node, v string) bool { _, ok := lineTwips(v); return ok }},
 	}
@@ -101,8 +102,7 @@ var shownByElem = func() map[string][]measureAttr {
 // in document order, why each length or percentage attribute read
 // shows (shownAttrs) is left out because its value is in no form its
 // schema type allows (or, for a table width, not one its w:type takes;
-// for a font size, not a whole number of half points; for a line
-// height, negative, as LibreOffice writes some):
+// for a line height, negative, as LibreOffice writes some):
 // read omits such a value, never shows a zero in its place, and says so
 // with a note. Each reason is given once.
 func MeasureFaults(root *tree.Node) []string {
@@ -133,3 +133,7 @@ func MeasureFaults(root *tree.Node) []string {
 	})
 	return out
 }
+
+// sizeCSS is the CSS font-size of a size of twips: points, as stored
+// (11.3pt for "11.3pt", 10.5pt for 21 half points).
+func sizeCSS(twips uint32) string { return formatFloat(float64(twips)/20) + "pt" }

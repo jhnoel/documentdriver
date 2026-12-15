@@ -24,20 +24,28 @@ func TestTwipsMeasure(t *testing.T) {
 	}
 }
 
-// TestHpsMeasure: a font size is half points or a universal measure that
-// is a whole number of half points; a negative one, or a measure
-// between two half points, is not one.
+// TestHpsMeasure: a font size is the length it stores, in twips: half
+// points (ten twips each) or a universal measure read to the twip,
+// whole half points or not ("11.3pt", ruling B2); a negative one, or
+// one in no form, is not one. HalfPoints says which a plan may newly
+// write.
 func TestHpsMeasure(t *testing.T) {
 	for in, want := range map[string]int64{
-		"22": 22, "20pt": 40, "10.5pt": 21, "0.25in": 36, "1pc": 24, "1pi": 24, "+3": 3, "24.0": 24,
+		"22": 220, "20pt": 400, "10.5pt": 210, "0.25in": 360, "1pc": 240, "1pi": 240, "+3": 30, "24.0": 240,
+		"11.3pt": 226, "1cm": 567, "1mm": 57,
 	} {
 		if got, ok := HpsMeasure(in); !ok || got != want {
 			t.Errorf("%q = %d %v, want %d", in, got, ok, want)
 		}
 	}
-	for _, in := range []string{"", "-2", "-1pt", "11.3pt", "1cm", "1mm", "abc", "21.5", "1e2", "inf"} {
+	for _, in := range []string{"", "-2", "-1pt", "abc", "21.5", "1e2", "inf"} {
 		if got, ok := HpsMeasure(in); ok {
 			t.Errorf("%q = %d, want no size", in, got)
+		}
+	}
+	for twips, want := range map[int64]bool{0: true, 210: true, 226: false, 567: false, 400: true} {
+		if h, ok := HalfPoints(twips); ok != want || ok && h*TwipsPerHalfPoint != twips {
+			t.Errorf("HalfPoints(%d) = %d %v, want %v", twips, h, ok, want)
 		}
 	}
 }

@@ -62,7 +62,8 @@ func runPropertiesOf(f html.Fmt) []runProperty {
 		val("color", fmt.Sprintf("%06X", f.Color.V))
 	}
 	if f.FontSize.OK {
-		val("sz", strconv.FormatUint(uint64(f.FontSize.V), 10))
+		// The value written is fontSize's, on the element it goes to.
+		val("sz", strconv.FormatUint(uint64(f.FontSize.V/model.TwipsPerHalfPoint), 10))
 	}
 	if f.FontFamily.OK {
 		out = append(out, runProperty{"rFonts", [][2]string{{"ascii", string(f.FontFamily.V)}, {"hAnsi", string(f.FontFamily.V)}}})
@@ -70,13 +71,26 @@ func runPropertiesOf(f html.Fmt) []runProperty {
 	return out
 }
 
-// fontSize is the w:val to write on w:sz element c for a size of v half
-// points: the one it holds when that already reads as v ("10pt" for
-// 20), else v in the form it holds or, with none, in the form of the
-// part's conformance class (model.FormatHalfPoints).
-func fontSize(c *tree.Node, v uint32) string {
+// fontSize is the w:val to write on w:sz element c for a size of v
+// twips (html.Fmt's): the one it holds when that already reads as v
+// ("10pt" for 200, "11.3pt" for 226: a stored size kept as it is), else
+// v in whole half points, in the form it holds or, with none, in the
+// form of the part's conformance class (model.FormatHalfPoints). A new
+// size that is not a whole number of half points is refused as content:
+// Word stores sizes in half points, and only the document can say that
+// the html sent such a size back unchanged.
+func fontSize(c *tree.Node, v uint32) (string, error) {
 	cur, has := model.Attr(c, "val")
-	return model.FormatHalfPoints(cur, has, model.IsStrict(c), int64(v))
+	if has {
+		if t, ok := model.HpsMeasure(cur); ok && t == int64(v) {
+			return cur, nil
+		}
+	}
+	h, ok := model.HalfPoints(int64(v))
+	if !ok {
+		return "", contentErr("font-size must be a positive multiple of .5pt")
+	}
+	return model.FormatHalfPoints(cur, has, model.IsStrict(c), h), nil
 }
 
 // runProperties gives run r (placed, held by h) the run properties of f:
@@ -100,7 +114,9 @@ func runProperties(h *core.Handle, r *tree.Node, f html.Fmt) error {
 		for _, a := range p.attrs {
 			v := a[1]
 			if p.local == "sz" {
-				v = fontSize(c, f.FontSize.V)
+				if v, err = fontSize(c, f.FontSize.V); err != nil {
+					return err
+				}
 			}
 			if cur, ok := model.Attr(c, a[0]); ok && cur == v {
 				continue

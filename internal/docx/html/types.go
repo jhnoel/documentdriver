@@ -64,7 +64,7 @@ type Fmt struct {
 	VertAlign      Opt[VertAlign]
 	Highlight      Opt[HighlightColor]
 	Color          Opt[uint32]
-	FontSize       Opt[uint32] // half-points
+	FontSize       Opt[uint32] // twips (a stored size read shows may be between half points)
 	FontFamily     Opt[FontFamily]
 }
 
@@ -249,6 +249,9 @@ type ParaAttrs struct {
 	Num       Opt[string]
 	List      Opt[ListAttrs]
 	CSS       Opt[string]
+	// IndentChars are the character-unit indents of data-indent-chars,
+	// checked against CSS (no indent both ways).
+	IndentChars Opt[IndentChars]
 }
 
 // StyleAttr is the attribute that named the paragraph's style in the

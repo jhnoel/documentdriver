@@ -45,17 +45,29 @@ func TwipsMeasure(s string) (int64, bool) {
 	return measure(s, 1)
 }
 
-// HpsMeasure parses a w:ST_HpsMeasure value (a font size) in half
-// points: an integer number of half points, or a universal measure
-// read to the twip (TwipsMeasure) that is a whole number of half points
-// ("10.5pt" is 21). A negative value, or a measure between two half
-// points, is not one read can show, and reports false.
+// HpsMeasure parses a w:ST_HpsMeasure value (a font size) as the
+// length it stores, in twips: an integer number of half points (ten
+// twips each), or a universal measure read to the twip (TwipsMeasure),
+// whether or not that is a whole number of half points ("11.3pt" is
+// 226, a valid size read shows as stored). A negative value, or one in
+// no form of the type, reports false. Whether a size is one a plan may
+// newly write is HalfPoints's.
 func HpsMeasure(s string) (int64, bool) {
 	t, ok := measure(s, TwipsPerHalfPoint)
-	if !ok || t < 0 || t%TwipsPerHalfPoint != 0 {
+	if !ok || t < 0 {
 		return 0, false
 	}
-	return t / TwipsPerHalfPoint, true
+	return t, true
+}
+
+// HalfPoints returns a font size of twips (HpsMeasure) as a whole number
+// of half points, and false when it is not one: such a size is kept as
+// stored, but never newly written (Word stores sizes in half points).
+func HalfPoints(twips int64) (int64, bool) {
+	if twips%TwipsPerHalfPoint != 0 {
+		return 0, false
+	}
+	return twips / TwipsPerHalfPoint, true
 }
 
 // measure parses s as an integer count of units of base twips (with an
@@ -208,7 +220,7 @@ func FormatTwips(cur string, has, strict bool, v int64) string {
 // else the count of half points.
 func FormatHalfPoints(cur string, has, strict bool, v int64) string {
 	if has {
-		if h, ok := HpsMeasure(cur); ok && h == v {
+		if t, ok := HpsMeasure(cur); ok && t == v*TwipsPerHalfPoint {
 			return cur
 		}
 	}

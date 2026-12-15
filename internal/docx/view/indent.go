@@ -1,6 +1,9 @@
 package view
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -39,12 +42,12 @@ var indentCharsNames = [4][2]string{{"leftChars", "startChars"}, {"rightChars", 
 // (document defaults, the style chain, the paragraph's own) gives,
 // attribute by attribute: each indent's CSS value from the last layer
 // that states it in twips ("" when that layer's value cannot be read
-// faithfully: w:left and w:start both given and different), and
-// whether each character-unit attribute the last layer stating it
-// gave is nonzero.
+// faithfully: w:left and w:start both given and different), and each
+// character-unit attribute's value, in hundredths of a character, from
+// the last layer stating it (zero: the twips are in effect).
 type indentState struct {
 	twips [3]string
-	chars [4]bool
+	chars [4]int64
 }
 
 // add applies w:ind element ind, one layer of the cascade, to st.
@@ -58,17 +61,20 @@ func (st *indentState) add(ind *tree.Node) {
 		}
 	}
 	for i, names := range indentCharsNames {
-		given, nonzero := false, false
+		given, value := false, int64(0)
 		for _, n := range names {
 			if n == "" {
 				continue
 			}
 			if v, ok := model.ParseI64(model.AttrOr(ind, n)); ok {
-				given, nonzero = true, nonzero || v != 0
+				given = true
+				if value == 0 {
+					value = v
+				}
 			}
 		}
 		if given {
-			st.chars[i] = nonzero
+			st.chars[i] = value
 		}
 	}
 }
@@ -122,11 +128,62 @@ func (st *indentState) declare(m map[string]string) {
 // is in effect in st.
 func (st *indentState) charsFor(side indentSide) bool {
 	for _, n := range side.chars {
-		if st.chars[n] {
+		if st.chars[n] != 0 {
 			return true
 		}
 	}
 	return false
+}
+
+// indentCharsKeys are the keys of data-indent-chars, by indentSides
+// index: the start margin, the end margin and the first line.
+var indentCharsKeys = [3]string{"left", "right", "first-line"}
+
+// charsAttr is the value of the data-indent-chars attribute read shows
+// on a paragraph whose indent state is st: each indent whose
+// character-unit form is in effect, as "key:number" joined by ";" in
+// indentSides order, the number the stored hundredths of a character
+// divided by 100 ("left:2;first-line:-1.5"). The first line is
+// w:hangingChars, shown negative, when that is nonzero, else
+// w:firstLineChars, as w:hanging wins over w:firstLine. "" when no
+// character unit is in effect.
+func (st *indentState) charsAttr() string {
+	var b strings.Builder
+	for i, side := range indentSides {
+		if !st.charsFor(side) {
+			continue
+		}
+		v := st.chars[side.chars[0]]
+		if len(side.chars) > 1 && st.chars[side.chars[1]] != 0 {
+			v = -st.chars[side.chars[1]]
+		}
+		if b.Len() > 0 {
+			b.WriteByte(';')
+		}
+		b.WriteString(indentCharsKeys[i] + ":" + hundredths(v))
+	}
+	return b.String()
+}
+
+// hundredths writes v hundredths as a decimal number, exactly: "2" for
+// 200, "1.5" for 150, "-0.05" for -5.
+func hundredths(v int64) string {
+	sign := ""
+	u := uint64(v) //nolint:gosec // G115: two's complement, negated below for a negative v (MinInt64 included)
+	if v < 0 {
+		sign, u = "-", -u
+	}
+	whole, frac := u/100, u%100
+	s := sign + strconv.FormatUint(whole, 10)
+	switch {
+	case frac == 0:
+		return s
+	case frac%10 == 0:
+		return s + "." + strconv.FormatUint(frac/10, 10)
+	case frac < 10:
+		return s + ".0" + strconv.FormatUint(frac, 10)
+	}
+	return s + "." + strconv.FormatUint(frac, 10)
 }
 
 // paragraphCascade adds to m the paragraph CSS of the document

@@ -197,6 +197,9 @@ func checkAttrs(n *htmlx.Node, document bool) error {
 	if hasAttr(n, "style") && !consumesStyle {
 		return errorf("unsupported HTML style attribute on <%s>; apply formatting to paragraphs or inline spans", name)
 	}
+	if hasAttr(n, IndentCharsAttr) && !isParagraphTag(name) {
+		return indentCharsErr("is an attribute of a paragraph element (<p>, <h1>..<h6>), not of <" + name + ">")
+	}
 	for _, a := range n.Attrs {
 		if strings.HasPrefix(a.Name, "on") || a.Name == "srcdoc" || a.Name == "srcset" {
 			return errorf("unsupported HTML attribute %s", a.Name)
@@ -223,7 +226,7 @@ var knownAttrs = set(
 	"first-page", "first", "even", "default", "latex", "name", "title",
 	// What the lowering reads.
 	"data-comment-start", "data-comment-end", "data-field", "data-first-page", "data-format-change", "data-kind",
-	"data-highlight", "data-break", "data-format", "data-style",
+	"data-highlight", "data-break", "data-format", "data-style", IndentCharsAttr,
 	// What read writes to describe the document; ignored on input.
 	"data-ref", "data-ord", "data-revision", "data-author", "data-number", "data-marker", "data-list", "data-level",
 	"data-tab", "data-loss", "data-table", "data-section", "data-paragraph", "data-notes", "data-note", "data-note-id",
@@ -530,7 +533,8 @@ func (l *lower) paragraph(n *htmlx.Node, inline bool) ([]ev, error) {
 		"break-ins", "break-ins",
 		"break-del", "break-del",
 		"data-break-ins", "break-ins",
-		"data-break-del", "break-del")
+		"data-break-del", "break-del",
+		IndentCharsAttr, IndentCharsAttr)
 	if len(l.lists) > 0 {
 		a = append(a, listAttrs(l.lists[len(l.lists)-1])...)
 	}
@@ -538,10 +542,18 @@ func (l *lower) paragraph(n *htmlx.Node, inline bool) ([]ev, error) {
 	if err != nil {
 		return nil, err
 	}
-	if css, ok := n.Attr("style"); ok {
+	css, hasCSS := n.Attr("style")
+	if hasCSS {
 		if _, err := ParagraphProperties(css); err != nil {
 			return nil, err
 		}
+	}
+	if chars, ok := n.Attr(IndentCharsAttr); ok {
+		if err := checkIndentChars(chars, css); err != nil {
+			return nil, err
+		}
+	}
+	if hasCSS {
 		decls, err := Declarations(css)
 		if err != nil {
 			return nil, err

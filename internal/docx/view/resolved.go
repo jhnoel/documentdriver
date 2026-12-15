@@ -9,7 +9,8 @@ import (
 // character style read shows (CharacterStyle, "" for none), each toggle
 // with whether a setter switched it off, the vertical alignment
 // ("superscript", "subscript", "baseline" or ""), the highlight's
-// palette name, and colour, size (half-points) and font when set.
+// palette name, and colour, size (twips, model.HpsMeasure) and font
+// when set.
 type RunFormat struct {
 	CharacterStyle                              string
 	Bold, Italic, Underline, Strike             bool
@@ -70,6 +71,18 @@ func (s *Styles) ResolvedParagraph(id string, has bool, ppr *tree.Node) map[stri
 	return m
 }
 
+// ResolvedIndentChars is the data-indent-chars read shows for a
+// paragraph of style id (has as for InheritedParagraph) whose own
+// properties are ppr (nil for none): the character-unit indents in
+// effect, "" for none (indentState.charsAttr).
+func (s *Styles) ResolvedIndentChars(id string, has bool, ppr *tree.Node) string {
+	if !has {
+		id, has = s.def, s.hasDef
+	}
+	st := s.paragraphCascade(id, has, ppr, map[string]string{})
+	return st.charsAttr()
+}
+
 // InheritedIndentChars returns the character-unit indent attributes
 // (leftChars, rightChars, firstLineChars, hangingChars; the strict
 // startChars and endChars count as the first two) that a paragraph of style id (has as for
@@ -83,7 +96,7 @@ func (s *Styles) InheritedIndentChars(id string, has bool) []string {
 	st := s.paragraphCascade(id, has, nil, map[string]string{})
 	var out []string
 	for i, names := range indentCharsNames {
-		if st.chars[i] {
+		if st.chars[i] != 0 {
 			out = append(out, names[0])
 		}
 	}

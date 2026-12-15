@@ -122,7 +122,8 @@ func (w propWriter) remove(tag string) error {
 // form w:w already has, or with none in the form of the part's
 // conformance class (model.FormatTwips, model.FormatPercent); a new
 // auto width's w:w is zero in that form ("0pt" in a Strict part, whose
-// ST_MeasurementOrPercent takes no count).
+// ST_MeasurementOrPercent takes no count), and an auto width held
+// without a w:w is left so.
 func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth) error {
 	n, err := w.ensure(parent, tag)
 	if err != nil {
@@ -139,6 +140,11 @@ func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth) error {
 		kind = "pct"
 		value = model.FormatPercent(cur, has && model.AttrOr(n, "type") == kind, strict, tw.Percent)
 	default:
+		if model.AttrOr(n, "type") == kind && !has {
+			// An auto width needs no w:w (it is optional, and unused):
+			// one held without it stays so.
+			return nil
+		}
 		if _, ok := model.TableWidth(cur, has, model.AttrOr(n, "type")); ok && model.AttrOr(n, "type") == kind {
 			value = cur
 		}

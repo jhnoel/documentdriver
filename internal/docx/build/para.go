@@ -47,17 +47,19 @@ func StyleOf(a html.ParaAttrs) string {
 }
 
 // Properties gives paragraph p (placed, held by h) the properties its
-// open tag asks for: the style (StyleOf) and the paragraph CSS
-// (alignment, spacing, indentation). Each property goes where the schema
-// puts it in w:pPr (docxdriver wrote w:jc before w:spacing and w:ind,
-// against CT_PPrBase's order), its lengths in the form of the part's
+// open tag asks for: the style (StyleOf), the paragraph CSS
+// (alignment, spacing, indentation) and the character-unit indents
+// (data-indent-chars, in the part's names: w:startChars in Strict).
+// Each property goes where the schema puts it in w:pPr (docxdriver
+// wrote w:jc before w:spacing and w:ind, against CT_PPrBase's order),
+// its lengths in the form of the part's
 // conformance class (ClassLengths). Nothing is written for a plain <p>.
 func Properties(h *core.Handle, p *tree.Node, a html.ParaAttrs) error {
 	style := StyleOf(a)
 	css := ""
-	if a.CSS.OK {
+	if a.CSS.OK || a.IndentChars.OK {
 		var err error
-		if css, err = html.ParagraphPropertiesIn(a.CSS.V, func(n string) string { return model.Side(p, n) }); err != nil {
+		if css, err = html.ParagraphPropertiesWith(a.CSS.V, a.IndentChars.V, func(n string) string { return model.Side(p, n) }); err != nil {
 			return contentErr("%s", err.Error())
 		}
 	}

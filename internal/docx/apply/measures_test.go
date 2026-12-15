@@ -21,8 +21,9 @@ import (
 // universal measures in in, cm, mm, pt, pc and pi, a pct width's
 // fiftieths and percentage): a table (width, cell spacing, default
 // cell margins, grid columns, row heights, cell widths and margins) and
-// paragraphs (spacing, indents, font sizes). Two widths and one size
-// are in no form read can show. In a Strict document (strict) the
+// paragraphs (spacing, indents, font sizes, one of them "11.3pt",
+// between half points, which read shows as stored: ruling B2). Two
+// widths are in no form read can show. In a Strict document (strict) the
 // margins are w:start and w:end, as Word's Strict files name them.
 func measuresBody(strict bool) string {
 	l, r := "left", "right"
@@ -69,7 +70,7 @@ var measureShown = map[string][]string{
 	"0000000A":             {"margin-top:18pt", "margin-bottom:18pt", "line-height:1.0791666666666666", "margin-left:28.35pt", "font-size:20pt"},
 	"0000000B":             {"margin-top:12pt", "line-height:14pt", "text-indent:-18pt", "font-size:10.5pt"},
 	"0000000C":             {"margin-bottom:70.85pt", "text-indent:14.15pt", "font-size:18pt"},
-	"0000000D":             {"margin-top:72pt", "margin-bottom:12pt"},
+	"0000000D":             {"margin-top:72pt", "margin-bottom:12pt", "font-size:11.3pt"},
 	"table:1":              {"width:360pt", "border-spacing:2.85pt", "padding-top:7.2pt", "padding-left:5.4pt", "padding-bottom:5.65pt", "padding-right:5.65pt"},
 	"table:1/row:1":        {"height:36pt"},
 	"table:1/row:2":        {"height:28.35pt"},
@@ -92,7 +93,6 @@ var measureShown = map[string][]string{
 var measureNotes = []string{
 	`w:tcW w:w="12pt" is not a length read can show; it is left out`,
 	`w:tcW w:w="abc" is not a length read can show; it is left out`,
-	`w:sz w:val="11.3pt" is not a length read can show; it is left out`,
 }
 
 // readDocument is read's whole result for the document at path.

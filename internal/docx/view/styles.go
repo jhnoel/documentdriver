@@ -69,7 +69,7 @@ type fmtState struct {
 	highlight                       string // palette name, "" for none
 	color                           uint32
 	hasColor                        bool
-	size                            uint32 // half points
+	size                            uint32 // twips (model.HpsMeasure)
 	hasSize                         bool
 	font                            string
 	hasFont                         bool
@@ -160,7 +160,7 @@ func inlineCSS(f fmtState) string {
 		b.WriteString("color:#" + hex6(f.color) + ";")
 	}
 	if f.hasSize {
-		b.WriteString("font-size:" + formatFloat(float64(f.size)/2) + "pt;")
+		b.WriteString("font-size:" + sizeCSS(f.size) + ";")
 	}
 	if f.hasFont {
 		b.WriteString("font-family:" + f.font + ";")
@@ -357,12 +357,13 @@ func (s *Styles) defaults(run bool, m map[string]string) {
 	}
 }
 
-// paragraphDecls is the paragraph's resolved paragraph declarations.
-func (s *Styles) paragraphDecls(p *tree.Node, original bool) map[string]string {
+// paragraphDecls is the paragraph's resolved paragraph declarations,
+// and the data-indent-chars read shows for it ("" for none).
+func (s *Styles) paragraphDecls(p *tree.Node, original bool) (map[string]string, string) {
 	m := map[string]string{}
 	id, has := s.paragraphStyle(p, original)
-	s.paragraphCascade(id, has, model.PropertyBag(p, "pPr", original), m)
-	return m
+	st := s.paragraphCascade(id, has, model.PropertyBag(p, "pPr", original), m)
+	return m, st.charsAttr()
 }
 
 // Catalog is the resolved CSS of every style, keyed by style id.
@@ -537,8 +538,8 @@ func collectRunCSS(n *tree.Node, name, val string, m map[string]string) {
 			m["color"] = "#" + val
 		}
 	case "sz":
-		if v, ok := halfPoints(val); ok {
-			m["font-size"] = formatFloat(float64(v)/2) + "pt"
+		if v, ok := sizeTwips(val); ok {
+			m["font-size"] = sizeCSS(v)
 		}
 	case "rFonts":
 		v, ok := model.Attr(n, "ascii")

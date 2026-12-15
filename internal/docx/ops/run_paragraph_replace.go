@@ -737,7 +737,7 @@ func onlyProps(r *tree.Node) bool {
 // (withoutInherited).
 func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.ParaAttrs, style string) error {
 	current := heldStyle(p)
-	if style == current && !a.CSS.OK {
+	if style == current && !a.CSS.OK && !a.IndentChars.OK {
 		return nil
 	}
 	styles := view.LoadStyles(env.ReadModel())
@@ -749,10 +749,11 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 		}
 	}
 	css := ""
-	if a.CSS.OK {
+	if a.CSS.OK || a.IndentChars.OK {
 		own := withoutInherited(a.CSS.V, p, styles.InheritedParagraph(style, style != ""))
 		own = withoutShownIndent(own, styles.ResolvedParagraph(style, style != "", model.ChildW(p, "pPr")))
-		css, _ = html.ParagraphPropertiesIn(own, func(n string) string { return model.Side(p, n) }) //nolint:errcheck // checked before any change
+		chars := withoutShownChars(a.IndentChars.V, styles.ResolvedIndentChars(style, style != "", model.ChildW(p, "pPr")))
+		css, _ = html.ParagraphPropertiesWith(own, chars, func(n string) string { return model.Side(p, n) }) //nolint:errcheck // checked before any change
 	}
 	if style == current && css == "" {
 		return nil

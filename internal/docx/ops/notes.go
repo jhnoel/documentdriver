@@ -49,11 +49,15 @@ func refuseNote(msg string) func(build.NoteKind, []html.Atom) (build.Note, error
 }
 
 // parseRejection is the refusal of an html value that does not parse:
-// invalid_operation at field, or at field<endnote> for an endnote.
+// invalid_operation at field, at field<endnote> for an endnote, or at
+// field@attr for an attribute's value (html.AttrError).
 func parseRejection(err error, field string) error {
 	var el *build.ElementError
 	if errors.As(err, &el) && (el.Element == "footnote" || el.Element == "endnote") {
 		return reject("invalid_operation", field+"<"+el.Element+">", "%s", err.Error())
+	}
+	if at, ok := errors.AsType[*html.AttrError](err); ok {
+		return reject("invalid_operation", field+"@"+at.Attr, "%s", err.Error())
 	}
 	return reject("invalid_operation", field, "%s", err.Error())
 }

@@ -106,3 +106,27 @@ func withoutShownIndent(css string, shown map[string]string) string {
 	}
 	return b.String()
 }
+
+// withoutShownChars drops from sent, a paragraph's data-indent-chars
+// (html.ParaAttrs.IndentChars), each indent whose value is the one read
+// shows for the paragraph with its own properties under its new style
+// (shown, view.Styles.ResolvedIndentChars): that indent is unchanged
+// whatever form or layer states it, so read's markup sent back writes
+// nothing for it.
+func withoutShownChars(sent html.IndentChars, shown string) html.IndentChars {
+	if shown == "" {
+		return sent
+	}
+	was, err := html.ParseIndentChars(shown)
+	if err != nil {
+		return sent
+	}
+	for _, k := range []struct{ sent, was *html.Opt[int64] }{
+		{&sent.Left, &was.Left}, {&sent.Right, &was.Right}, {&sent.FirstLine, &was.FirstLine},
+	} {
+		if *k.sent == *k.was {
+			*k.sent = html.Opt[int64]{}
+		}
+	}
+	return sent
+}

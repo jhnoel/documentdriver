@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/docx/build"
@@ -64,6 +65,9 @@ func (o *InsertTable) Run(env *Env) error {
 				}
 				h, err := parseParagraphHTML(s)
 				if err != nil {
+					if at, ok := errors.AsType[*html.AttrError](err); ok {
+						return reject("invalid_operation", cellField(r, k)+"@"+at.Attr, "%s", err.Error())
+					}
 					return reject("invalid_operation", cellField(r, k), "%s", err.Error())
 				}
 				for i, a := range h.Atoms {

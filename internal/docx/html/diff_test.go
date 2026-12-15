@@ -60,7 +60,14 @@ func fmtJSON(f Fmt) any {
 		m["color"] = f.Color.V
 	}
 	if f.FontSize.OK {
-		m["size"] = f.FontSize.V
+		// The oracle's size is in half points; Fmt's is in twips (a
+		// size between half points, which the oracle refuses, stays
+		// in twips so it never matches).
+		if f.FontSize.V%10 == 0 {
+			m["size"] = f.FontSize.V / 10
+		} else {
+			m["size_twips"] = f.FontSize.V
+		}
 	}
 	if f.FontFamily.OK {
 		m["font"] = string(f.FontFamily.V)

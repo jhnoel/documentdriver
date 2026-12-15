@@ -3,6 +3,7 @@ package view
 import (
 	"errors"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -172,15 +173,14 @@ func applyInlineCSS(f fmtState, css string) (fmtState, error) {
 			if err != nil {
 				return f, err
 			}
-			size := p * 2
-			frac := size - float64(int64(size))
-			if frac < 0 {
-				frac = -frac
-			}
-			if frac > 0.00001 || size < 1 {
+			// In twips, as html.ApplyInlineCSS takes a size: a stored
+			// size between half points reads back (ruling B2).
+			size := p * 20
+			whole := math.Round(size)
+			if math.Abs(size-whole) > 0.0001 || size < 10 {
 				return f, errCSS
 			}
-			f.size, f.hasSize = uint32(size), true
+			f.size, f.hasSize = uint32(whole), true
 		case "font-family":
 			font, ok := parseFontFamily(value)
 			if !ok {

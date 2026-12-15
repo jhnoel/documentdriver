@@ -184,7 +184,9 @@ func (b *builder) seededProperties(r *tree.Node, f html.Fmt, seed *html.RunSeed)
 		for _, a := range want[0].attrs {
 			v := a[1]
 			if p.local == "sz" {
-				v = fontSize(c, f.FontSize.V)
+				if v, err = fontSize(c, f.FontSize.V); err != nil {
+					return err
+				}
 			}
 			if err := h.SetNodeAttr(c, wq(c, a[0]), v); err != nil {
 				return err

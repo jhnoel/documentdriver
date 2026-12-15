@@ -154,8 +154,11 @@ func TestReplaceIndentIdentity(t *testing.T) {
 }
 
 // withIndent is read's paragraph element el with its inline style's
-// declaration of prop set to value.
+// declaration of prop set to value, and the key of data-indent-chars
+// that states the same indent in characters taken out (an indent given
+// both ways is refused: ruling B7).
 func withIndent(el, prop, value string) string {
+	el = withoutCharsKey(el, prop)
 	tag := startTag(el)
 	re := regexp.MustCompile(` style="([^"]*)"`)
 	m := re.FindStringSubmatch(tag)

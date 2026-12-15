@@ -13,17 +13,25 @@ import (
 // the attributes that state the same indent another way: the other side
 // of a first-line or hanging offset, the margin's other name (w:start
 // beside w:left, w:end beside w:right: a Strict part writes the first,
-// a Transitional one the second, model.Side) and the character-unit
-// forms, which Word lets override the twips ones. Writing one form
-// removes the others, so a paragraph never says two things about one
-// indent.
+// a Transitional one the second, model.Side) and, for a length, the
+// character-unit forms, which Word lets override the twips ones.
+// Writing one form removes the others, so a paragraph never says two
+// things about one indent. A character unit (data-indent-chars) removes
+// only its other character-unit names: the twips beside it are the
+// length Word falls back on, and stay.
 var otherIndentForms = map[string][]string{
-	"firstLine": {"hanging", "firstLineChars", "hangingChars"},
-	"hanging":   {"firstLine", "firstLineChars", "hangingChars"},
-	"left":      {"start", "leftChars", "startChars"},
-	"right":     {"end", "rightChars", "endChars"},
-	"start":     {"left", "leftChars", "startChars"},
-	"end":       {"right", "rightChars", "endChars"},
+	"firstLine":      {"hanging", "firstLineChars", "hangingChars"},
+	"hanging":        {"firstLine", "firstLineChars", "hangingChars"},
+	"left":           {"start", "leftChars", "startChars"},
+	"right":          {"end", "rightChars", "endChars"},
+	"start":          {"left", "leftChars", "startChars"},
+	"end":            {"right", "rightChars", "endChars"},
+	"firstLineChars": {"hangingChars"},
+	"hangingChars":   {"firstLineChars"},
+	"leftChars":      {"startChars"},
+	"startChars":     {"leftChars"},
+	"rightChars":     {"endChars"},
+	"endChars":       {"rightChars"},
 }
 
 // removeOtherIndentForms removes from w:ind element ind each attribute

@@ -486,7 +486,10 @@ func (c *partCtx) renderParagraphGroup(group []*tree.Node, out *strings.Builder)
 	styles := c.r.styles
 	direct := len(group) == 1 && hasClass && styles.nodes[class] != nil
 	inherited := c.commonRunCSS(group, direct)
-	decls := styles.paragraphDecls(ld, original)
+	decls, chars := styles.paragraphDecls(ld, original)
+	if chars != "" {
+		out.WriteString(` data-indent-chars="` + escapeAttr(chars) + `"`)
+	}
 	if direct {
 		styles.defaults(true, decls)
 		styles.applyChain(class, true, true, decls)

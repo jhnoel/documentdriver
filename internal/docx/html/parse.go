@@ -186,6 +186,13 @@ func (s *dialectState) paraOpen(t *tag) error {
 		Num:      t.value("num"),
 		CSS:      t.value("style"),
 	}
+	if v := t.value(IndentCharsAttr); v.OK {
+		ic, err := ParseIndentChars(v.V)
+		if err != nil {
+			return err
+		}
+		attrs.IndentChars = Some(ic)
+	}
 	if attrs.Class.OK || t.get("data-style").OK {
 		attrs.ClassAttr = "data-style"
 	} else if attrs.Class = t.value("class"); attrs.Class.OK || t.get("class").OK {

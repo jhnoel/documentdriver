@@ -24,10 +24,14 @@ func lengthPt(n *tree.Node, local string) (float64, bool) {
 
 // widthCSS is the CSS width of a CT_TblWidth element c (w:tblW, w:tcW):
 // points for dxa, a percentage for pct (fiftieths or "50%"), auto for
-// auto (model.TableWidth); "" for one read does not show (a negative
-// length, nil, a w that is not a form its type takes).
+// auto (model.TableWidth), with or without a w:w (optional, and unused
+// for auto); "" for one read does not show (a negative length, nil, a
+// w that is not a form its type takes).
 func widthCSS(c *tree.Node) string {
 	v, has := model.Attr(c, "w")
+	if !has && model.AttrOr(c, "type") == "auto" {
+		return "auto"
+	}
 	w, ok := model.TableWidth(v, has, model.AttrOr(c, "type"))
 	switch {
 	case !ok:

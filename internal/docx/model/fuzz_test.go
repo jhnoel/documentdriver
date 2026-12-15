@@ -6,7 +6,7 @@ import "testing"
 // percentage parsers read and the format operations share: they never
 // panic; a value that reads is kept as stored when written back as
 // itself (FormatTwips, FormatHalfPoints, FormatPercent), whatever the
-// class; a font size is a whole number of half points of its twips; and
+// class; a font size is a length in twips; and
 // a length written in points reads back as the same twips.
 func FuzzMeasure(f *testing.F) {
 	for _, s := range []string{"1440", "-720", "+5", "108.0", "5.40pt", "1in", "2.54cm", "25.4mm", "6pc", "6pi",
@@ -27,12 +27,14 @@ func FuzzMeasure(f *testing.F) {
 				}
 			}
 		}
-		if h, ok := HpsMeasure(s); ok {
-			if h < 0 {
-				t.Fatalf("HpsMeasure(%q) = %d", s, h)
+		if tw, ok := HpsMeasure(s); ok {
+			if tw < 0 {
+				t.Fatalf("HpsMeasure(%q) = %d", s, tw)
 			}
-			if got := FormatHalfPoints(s, true, true, h); got != s {
-				t.Fatalf("FormatHalfPoints(%q) for its own %d = %q", s, h, got)
+			if h, whole := HalfPoints(tw); whole && h < 1<<40 {
+				if got := FormatHalfPoints(s, true, true, h); got != s {
+					t.Fatalf("FormatHalfPoints(%q) for its own %d = %q", s, h, got)
+				}
 			}
 		}
 		if w, ok := TableWidth(s, true, typ); ok && w.Type == "pct" {

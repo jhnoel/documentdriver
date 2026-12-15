@@ -184,11 +184,15 @@ func ApplyInlineCSS(fmt Fmt, css string) (Fmt, error) {
 			if err != nil {
 				return fmt, err
 			}
-			size := p * 2
-			if _, frac := math.Modf(size); math.Abs(frac) > 0.00001 || size < 1 {
+			// A size is taken to the twip, the precision read shows a
+			// stored one in ("11.3pt"); one that is not whole half
+			// points is kept where the document holds it and refused
+			// as a new value when written (build).
+			size := p * 20
+			if _, frac := math.Modf(size); math.Abs(frac) > 0.0001 || size < 10 {
 				return fmt, errorf("font-size must be a positive multiple of .5pt")
 			}
-			fmt.FontSize = Some(uint32(size))
+			fmt.FontSize = Some(uint32(math.Round(size)))
 		case "font-family":
 			f, err := ParseFontFamily(value)
 			if err != nil {
@@ -235,6 +239,13 @@ func ParagraphProperties(css string) (string, error) { return ParagraphPropertie
 // maps their Transitional names (nil keeps them): the names a Strict
 // part takes are start and end (model.Side).
 func ParagraphPropertiesIn(css string, side func(string) string) (string, error) {
+	return ParagraphPropertiesWith(css, IndentChars{}, side)
+}
+
+// ParagraphPropertiesWith is ParagraphPropertiesIn with the paragraph's
+// character-unit indents ic (data-indent-chars) written into its w:ind
+// beside the lengths (indentCharsInto).
+func ParagraphPropertiesWith(css string, ic IndentChars, side func(string) string) (string, error) {
 	if side == nil {
 		side = func(s string) string { return s }
 	}
@@ -319,6 +330,7 @@ func ParagraphPropertiesIn(css string, side func(string) string) (string, error)
 			return "", errorf("unsupported paragraph CSS property %s", d.Name)
 		}
 	}
+	indentCharsInto(indent, ic, side)
 	for _, group := range []struct {
 		tag    string
 		values map[string]int64

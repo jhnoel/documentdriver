@@ -39,7 +39,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	}
 	items, err := html.ParseFragment(src, math.LaTeXToOMML)
 	if err != nil {
-		return reject("invalid_operation", "html", "%s", err.Error())
+		return parseRejection(err, "html")
 	}
 	paras, err := build.Paragraphs(items)
 	if err != nil {

@@ -23,7 +23,7 @@ type runProps struct {
 	colorSet                   bool
 	color                      string // six hex digits
 	sizeSet                    bool
-	size                       uint32 // half points
+	size                       uint32 // twips (model.HpsMeasure)
 	fontSet                    bool
 	font                       string // as written, valid by parseFontFamily
 }
@@ -66,7 +66,7 @@ func collectRunProps(p *tree.Node, r *runProps) {
 				r.colorSet, r.color = true, val
 			}
 		case "sz":
-			if v, ok := halfPoints(val); ok {
+			if v, ok := sizeTwips(val); ok {
 				r.sizeSet, r.size = true, v
 			}
 		case "rFonts":
@@ -127,8 +127,8 @@ func (r *runProps) format() fmtState {
 		f.color, f.hasColor = uint32(v), true
 	}
 	if r.sizeSet {
-		// font-size:<size/2>pt reads back only between 0.5pt and 100000pt.
-		if r.size < 1 || r.size > 200000 {
+		// font-size:<size/20>pt reads back only between 0.5pt and 100000pt.
+		if r.size < 10 || r.size > 2000000 {
 			return fmtState{}
 		}
 		f.size, f.hasSize = r.size, true
@@ -207,7 +207,7 @@ func (in *inheritFmt) keepDistinct(base map[string]string) {
 	if in.hasFont && base["font-family"] == in.font {
 		in.hasFont = false
 	}
-	if in.hasSize && base["font-size"] == formatFloat(float64(in.size)/2)+"pt" {
+	if in.hasSize && base["font-size"] == sizeCSS(in.size) {
 		in.hasSize = false
 	}
 	if base["font-style"] == "normal" {
@@ -227,7 +227,7 @@ func (in inheritFmt) declare(m map[string]string) {
 		m["font-family"] = in.font
 	}
 	if in.hasSize {
-		m["font-size"] = formatFloat(float64(in.size)/2) + "pt"
+		m["font-size"] = sizeCSS(in.size)
 	}
 	if in.styleNormal {
 		m["font-style"] = "normal"
