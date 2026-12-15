@@ -397,8 +397,8 @@ func listItem(s string) bool {
 
 // ValidationSpans returns the byte spans in the scanned text of the
 // worksheet's top-level dataValidations elements (one in a valid
-// sheet) and of its extLst elements, in document order. With
-// StopAfterBand, only those before the band's end are listed.
+// sheet) and of its extLst elements, in document order (all of them
+// with SkimAfterBand too).
 func (ix *Index) ValidationSpans() (validations, extLsts [][2]int) {
 	return ix.validations, ix.extLsts
 }

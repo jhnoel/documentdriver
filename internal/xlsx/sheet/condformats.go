@@ -263,8 +263,7 @@ func cfRuleOf(xml string, t xmlscan.Token) (CFRule, error) {
 
 // ConditionalFormatSpans returns the byte spans in the scanned text of
 // the worksheet's top-level conditionalFormatting elements, in document
-// order. With StopAfterBand, only those before the band's end are
-// listed.
+// order (all of them with SkimAfterBand too).
 func (ix *Index) ConditionalFormatSpans() [][2]int { return ix.condFormats }
 
 // X14ConditionalFormatSqrefs returns the sqref texts (decoded, as

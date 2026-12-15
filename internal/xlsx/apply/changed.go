@@ -24,8 +24,9 @@ import (
 // A unit read cannot show (a range on a sheet the plan later
 // deleted, a name a later op deleted) is left out. The workbook is read
 // once for names and tables and once per range (each read.Cells opens it from the
-// bytes and scans the range's sheet up to the range's last row:
-// CellsOnly, since the gate has scanned the output in full).
+// bytes and tokenizes the range's sheet up to the range's last row and
+// the units stored after the rows, which --limit counts, lexing the rows
+// between: CellsOnly, since the gate has scanned the output in full).
 func finishUnits(res *Result, data []byte) error {
 	res.Changed = make([]json.RawMessage, 0, len(res.Units))
 	res.ChangedIDs = make([]string, 0, len(res.Units))

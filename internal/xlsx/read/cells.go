@@ -29,12 +29,13 @@ type CellsRequest struct {
 	// regions.
 	Styles bool
 	// CellsOnly is for apply's changed units, read back from a package
-	// the commit gate has just scanned in full: only Cells, Truncated
-	// and View are filled (no Range, UsedRange, Merges, Hidden or
-	// notes), and the scan of an area or rows range stops after its last
-	// row (sheet.ScanOptions.StopAfterBand) unless the limit cuts it
-	// (Truncated.Next needs the used range). The cells are those of the
-	// full read: a cell's value depends only on what precedes it.
+	// the commit gate has just scanned in full: only Cells, Truncated,
+	// View and Groups are filled (no Range, UsedRange, lists, Hidden or
+	// notes). The cells and the cut are the full read's: --limit counts
+	// the units that begin in the rows read too (ruling B53), so the
+	// scan of an area or rows range lexes the rows after the band only
+	// for the used range and tokenizes the units stored after them
+	// (sheet.ScanOptions.SkimAfterBand).
 	CellsOnly bool
 }
 
@@ -128,7 +129,7 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 	if req.Styles {
 		rd.styler = newStyler(b, sh.Name)
 	}
-	ix, err := sheet.Scan(text, sheet.ScanOptions{From: r1, To: r2, ColFrom: c1, ColTo: c2, Row: rd.row, StopAfterBand: req.CellsOnly && !t.whole, Problem: func(p sheet.Problem, row, col int, _ string) {
+	ix, err := sheet.Scan(text, sheet.ScanOptions{From: r1, To: r2, ColFrom: c1, ColTo: c2, Row: rd.row, SkimAfterBand: req.CellsOnly && !t.whole, Problem: func(p sheet.Problem, row, col int, _ string) {
 		kind := model.NoteGrid
 		reason := "row outside the grid or unreadable"
 		if p == sheet.ProblemOrder {
@@ -158,14 +159,6 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 	}
 	if err != nil {
 		return nil, unreadable(t.path, sh.Name, err)
-	}
-	if req.CellsOnly && rd.cutRow == 0 {
-		// The Index may stop at the band: nothing past the cells is
-		// derived from it.
-		if rd.group != nil {
-			res.Groups = rd.group.finish(sh.Name, res.Cells, req.View, 0)
-		}
-		return &CellsResult{Base: res.Base, Sheet: res.Sheet, View: res.View, ValuesStale: res.ValuesStale, Cells: res.Cells, Merges: []string{}, Hyperlinks: []HyperlinkEntry{}, Validations: []ValidationEntry{}, ConditionalFormats: []CondFormatEntry{}, Hidden: []string{}}, nil
 	}
 	ur1, uc1, ur2, uc2, used := ix.UsedRange()
 	if used {
@@ -283,6 +276,9 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 		res.Hidden = append(res.Hidden, model.Cols(sh.Name, run[0], run[1]))
 	}
 	res.AutoFilter = b.autoFilter(sh, text, ix, page.R1, page.C1, page.R2, page.C2)
+	if req.CellsOnly {
+		return &CellsResult{Base: res.Base, Sheet: res.Sheet, View: res.View, ValuesStale: res.ValuesStale, Cells: res.Cells, Groups: res.Groups, Truncated: res.Truncated, Merges: []string{}, Hyperlinks: []HyperlinkEntry{}, Validations: []ValidationEntry{}, ConditionalFormats: []CondFormatEntry{}, Hidden: []string{}, Notes: []model.Note{}}, nil
+	}
 	res.Notes = b.Notes.List()
 	opt.mark("cells scanned")
 	return res, nil

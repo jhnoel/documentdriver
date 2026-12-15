@@ -55,16 +55,25 @@ type ScanOptions struct {
 	// Problem, when set, is told of each skipped row (col 0) or cell,
 	// with a short detail without document text. Merges report row 0.
 	Problem func(p Problem, row, col int, detail string)
-	// StopAfterBand ends the pass at the first row after To, unless Row
-	// ended the band (ErrStopRows): the rest of the part is not
-	// tokenized, so the Index covers only what came before that row (no
-	// merges, hidden columns or used range past it), and the part is not
-	// proved well formed past it. For a caller that wants the band's
-	// cells only, of a part already proved well formed.
-	StopAfterBand bool
+	// SkimAfterBand reads the rows after To (unless Row ended the band
+	// with ErrStopRows) with the allocation-free xmlscan lexer instead of
+	// the tokenizer, only for the cells they hold, then tokenizes the
+	// rest of the part after sheetData as usual. The Index is then
+	// complete in Dimension, UsedRange, Merges, Hyperlinks,
+	// HiddenCols, StyledCols and the validation, extension list,
+	// conditional format and autoFilter spans; Rows, Row, HiddenRows,
+	// Masters, Master, Anchors and Ordered cover only the rows up to the
+	// first row after the band, and Problem is not told of anything in
+	// the rows after it. The rows after the band are not proved well
+	// formed (end tags are matched by depth, not by name). For a caller
+	// that wants the band's cells and the sheet's units, of a part
+	// already proved well formed. A namespace declaration in the rows
+	// after the band makes Scan tokenize the whole part again, without
+	// Row or Problem, and return that pass's Index.
+	SkimAfterBand bool
 }
 
-// errBandDone ends a StopAfterBand scan.
+// errBandDone ends the tokenized part of a SkimAfterBand scan.
 var errBandDone = errors.New("sheet: band done")
 
 // Scan reads the worksheet src in one streaming pass (tree.ScanString;
@@ -80,7 +89,7 @@ var errBandDone = errors.New("sheet: band done")
 // Cost: one tokenizer pass over src, whatever the band; memory as the
 // package doc says. Rows after the band are still tokenized (merges and
 // the used range come after them), but their cells are not kept; with
-// StopAfterBand the pass ends at the first row after the band.
+// SkimAfterBand they are lexed without allocating instead.
 func Scan(src string, opt ScanOptions) (*Index, error) {
 	if len(src) > math.MaxUint32 {
 		return nil, fmt.Errorf("sheet: part of %d bytes exceeds the 4 GiB offset range", len(src))
@@ -90,7 +99,15 @@ func Scan(src string, opt ScanOptions) (*Index, error) {
 	if opt.Row == nil || opt.To == 0 {
 		s.stopped = true
 	}
-	if err := tree.ScanString(src, s); err != nil && !errors.Is(err, errBandDone) {
+	if err := tree.ScanString(src, s); errors.Is(err, errBandDone) {
+		again, err := s.skim(src)
+		if err != nil {
+			return nil, err
+		}
+		if again {
+			return Scan(src, ScanOptions{})
+		}
+	} else if err != nil {
 		return nil, err
 	}
 	if !s.root {
@@ -138,8 +155,12 @@ type scanner struct {
 	rowOpen bool
 	emit    bool // the row is in the band and the band is not stopped
 	stopped bool // the band is over (ErrStopRows, or no band)
-	lastRow int
-	lastCol int
+	// rootAt is where the root's start tag begins; skimAt where the
+	// first row after the band begins (SkimAfterBand); shift is added to
+	// the offsets of what the tail pass of a skim records.
+	rootAt, skimAt, shift int
+	lastRow               int
+	lastCol               int
 	// The current cell.
 	cell     RawCell
 	cellOpen bool
@@ -172,6 +193,7 @@ func (s *scanner) Start(n *tree.Node) error {
 	switch {
 	case d == dRoot && local == "worksheet":
 		s.root = true
+		s.rootAt, _, _ = n.Span()
 	case d == dPart:
 		s.section = local
 		switch local {
@@ -230,6 +252,7 @@ func (s *scanner) End(n *tree.Node) error {
 	f := s.frames[len(s.frames)-1]
 	if len(s.frames) == dPart && f.main && s.root && (f.local == "dataValidations" || f.local == "extLst" || f.local == "conditionalFormatting" || f.local == "autoFilter") {
 		if start, end, ok := n.Span(); ok {
+			start, end = start+s.shift, end+s.shift
 			switch f.local {
 			case "extLst":
 				s.ix.extLsts = append(s.ix.extLsts, [2]int{start, end})
@@ -329,10 +352,12 @@ func (s *scanner) startRow(n *tree.Node) error {
 		s.problem(ProblemOrder, num, 0, "row comes after row "+strconv.Itoa(s.lastRow))
 		return s.skipThis()
 	}
-	if s.opt.StopAfterBand && !s.stopped && num > s.opt.To {
+	start, _, _ := n.Span()
+	if s.opt.SkimAfterBand && !s.stopped && num > s.opt.To {
+		s.skimAt = start
 		return errBandDone
 	}
-	start, _, _ := n.Span()
+	start += s.shift
 	e := rowEntry{num: uint32(num), off: uint32(start)} //nolint:gosec // G115: num <= MaxRows and Scan checked len(src) fits
 	if hidden {
 		e.num |= hiddenBit

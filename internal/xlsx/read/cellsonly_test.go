@@ -71,6 +71,9 @@ func TestCellsOnlyMatchesRead(t *testing.T) {
 		for _, f := range []fx{valuesBook(), formulasBook(), spillBook(), addressBook(), reusedSIBook()} {
 			check(t, f.zip(t))
 		}
+		// Units count for --limit (ruling B53): a cell and a merge per
+		// row: four cells fit the small limit, with their merges they do not.
+		check(t, unitBook(t, 4, mergeTail("B1:C1", "B2:C2", "B3:C3", "B4:C4", "B5:C5", "B6:C6")))
 	})
 	dir := xlsxCorpus(t)
 	if dir == "" {
