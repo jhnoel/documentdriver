@@ -54,12 +54,16 @@ func findText(t *testing.T, path, id string) string {
 	return ""
 }
 
+// deleted is a tracked deletion in document XML.
+var deleted = regexp.MustCompile(`<w:del\b[^>]*>.*?</w:del>`)
+
 // checkSentBack checks that paragraph id of a document with body reads
 // as text with want in its markup, that find shows the same text, and
 // that read's markup sent back (paragraph.replace) obeys the change-mode
-// law, keeps kept once byte for byte in either mode and, directly,
-// reads the same. (Tracked, this base still revises unchanged text
-// around it; paragraph.replace's unit comparison makes that a no-op.)
+// law, keeps kept once byte for byte in either mode (outside tracked
+// deletions) and reads the same in the final view. (Tracked, this base
+// still revises unchanged text; paragraph.replace's unit comparison
+// makes that a no-op.)
 func checkSentBack(t *testing.T, body, id, text, want, kept string) string {
 	t.Helper()
 	in := writeDocx(t, body)
@@ -81,14 +85,30 @@ func checkSentBack(t *testing.T, body, id, text, want, kept string) string {
 			t.Errorf("%s: read's markup sent back: %v", mode, err)
 			continue
 		}
-		if n := strings.Count(mainXML(t, out), kept); n != 1 {
+		if n := strings.Count(deleted.ReplaceAllString(mainXML(t, out), ""), kept); n != 1 {
 			t.Errorf("%s: %s kept %d times:\n%s", mode, kept, n, mainXML(t, out))
 		}
-		if got := paragraphMarkup(t, out, []string{id})[id]; mode == laws.Direct && got != m {
+		if got := finalMarkup(t, out, id); got != m {
 			t.Errorf("%s: sent back, read shows\n%s\nwant\n%s", mode, got, m)
 		}
 	}
 	return m
+}
+
+// finalMarkup is the markup read shows for paragraph id of path in the
+// final view.
+func finalMarkup(t *testing.T, path, id string) string {
+	t.Helper()
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the test's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := read.Read(b, "document", "final", read.Options{Equation: math.OMMLToLaTeX})
+	if err != nil {
+		t.Fatal(err)
+	}
+	markup, _ := res.Object()["markup"].(string)
+	return regexp.MustCompile(`<p id="` + regexp.QuoteMeta(id) + `"[^>]*>.*?</p>`).FindString(markup)
 }
 
 // TestRubyInRun: a ruby inside a run (where Word puts it) is a

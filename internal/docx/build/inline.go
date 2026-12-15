@@ -324,7 +324,7 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 			if err := ensure(a.Fmt, a.Seed); err != nil {
 				return nil, err
 			}
-			if err := add(textElement(text.String())); err != nil {
+			if err := b.addText(run, text.String()); err != nil {
 				return nil, err
 			}
 		case html.AtomBr:

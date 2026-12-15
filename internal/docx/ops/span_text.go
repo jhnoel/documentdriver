@@ -567,10 +567,11 @@ func (env *Env) insertRuns(t *textTarget, off int, pieces []runPiece, like *tree
 }
 
 // writeRunText writes text as a run's content: w:t for characters, w:tab
-// for "\t" and w:br for "\n".
+// for "\t", w:br for "\n" and w:softHyphen for U+00AD (an optional
+// hyphen, as read shows one).
 func writeRunText(b *bytes.Buffer, text string) {
 	for text != "" {
-		i := strings.IndexAny(text, "\t\n")
+		i := strings.IndexAny(text, "\t\n\u00AD")
 		if i < 0 {
 			i = len(text)
 		}
@@ -587,12 +588,16 @@ func writeRunText(b *bytes.Buffer, text string) {
 		if i == len(text) {
 			break
 		}
-		if text[i] == '\t' {
+		switch text[i] {
+		case '\t':
 			b.WriteString("<w:tab/>")
-		} else {
+		case '\n':
 			b.WriteString("<w:br/>")
+		default:
+			b.WriteString("<w:softHyphen/>")
 		}
-		text = text[i+1:]
+		_, n := utf8.DecodeRuneInString(text[i:])
+		text = text[i+n:]
 	}
 }
 

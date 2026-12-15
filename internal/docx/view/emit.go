@@ -621,6 +621,12 @@ func (e *emitter) runChildren(n, ins, del *tree.Node, iw, dw wrapper, f fmtState
 			if !e.hidden(ins, del) {
 				e.text("\u2011", iw, dw, f, p)
 			}
+		case model.IsW(ch, "softHyphen"):
+			// An optional hyphen is U+00AD in the selectable text, and
+			// in the markup.
+			if !e.hidden(ins, del) {
+				e.text("\u00AD", iw, dw, f, p)
+			}
 		case model.IsW(ch, "footnoteReference"), model.IsW(ch, "endnoteReference"):
 			if !e.hidden(ins, del) {
 				e.noteRef(ch, model.IsW(ch, "endnoteReference"), model.AttrOr(ch, "id"), iw, dw)

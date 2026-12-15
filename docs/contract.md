@@ -2153,7 +2153,11 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   text read shows: `<span data-ref="0A1B2C3D/opaque:1"
   data-kind="ruby">` around its annotation and then its base text, the
   text `find` gives; sent back it keeps its bytes, and an edit to its
-  text is refused (contract change, owner sign-off pending).
+  text is refused (contract change, owner sign-off pending). An
+  optional hyphen (`w:softHyphen`) is the character U+00AD in read's
+  markup and in `find`'s text, as a non-breaking hyphen is U+2011; U+00AD
+  in `html` (`&shy;`) or in a text op's `with` is written as
+  `w:softHyphen` (contract change, owner sign-off pending).
 - **Leaving something out is refused, not a deletion.** The `html` of a
   `replace` or `set` op must account for every placeholder, equation and
   paragraph of the content it replaces: each is either sent back or
