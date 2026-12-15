@@ -3138,7 +3138,10 @@ form in `read` output and in plans (`help values`).
   are the same). A shape whose `ThemeIndex`, `ColorSchemeIndex` or
   `FontSchemeIndex` is 0 (a cell no sheet stores is 0) has Visio's "No
   Theme" values: fill `#96AFCF`, line `#1F477D`, text `#000000`, and
-  the root style sheet's value for the others. Every other themed
+  the root style sheet's value for the others. A theme index of 65534
+  (the page's) on a shape inside a group takes the value the nearest
+  enclosing group stores, when one does, before the page sheet's.
+  Every other themed
   value, and one whose rule does not apply (a gradient or patterned
   theme fill, a dash other than solid, a colour modifier other than
   shade, a quick style colour of 200 or more, a custom or another
@@ -3146,7 +3149,20 @@ form in `read` output and in plans (`help values`).
   ends, shadows, the `QuickStyleVariation` contrast colour against a
   light background), is left out with its property in `omitted` and
   the reason `themed value not derived: ` followed by why (for
-  example `colour modifier tint not derived`). Sending a theme value
+  example `colour modifier tint not derived`). A cell a shape
+  inherits from its master shape or a style sheet whose formula (or
+  the formula its `Inh` chain reaches) is
+  `THEMEVAL(["name"][,default])` is evaluated for the inheriting
+  shape, not shown as the value the master or style stored for
+  itself: for a shape with No Theme its default (`RGB(r,g,b)` or a
+  number with an optional unit), with the cell's origin; otherwise
+  the theme value as above, origin `theme`, when the formula names no
+  property or the cell's own (`THEMEVAL("LineColor",…)` in
+  `LineColor`). Another property name (`THEMEVAL("ConnectorWeight")`
+  in `LineWeight`), a default of another form, or a cell outside the
+  list above (line ends) is left out the same way, for example
+  `themed value not derived: THEMEVAL("ConnectorPattern") in a
+  LinePattern cell not derived`. Sending a theme value
   back as `read` shows it writes nothing; a different value is stored
   on the shape, replacing that cell's theme formula as any write
   does. The rules and their sources are in docs/vsdx-design.md (Theme

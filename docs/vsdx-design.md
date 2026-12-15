@@ -2283,3 +2283,80 @@ suite), `apply` TestThemeIdentityCorpus (68 pages: 559 theme fills and
 588 theme lines sent back, no output; 6 container objects refused by
 object.set and dropped). Visio is not available: nothing here is
 confirmed in Visio (VE27).
+
+### 24.1 Inherited THEMEVAL formulas and group theme indexes (2026-12-15, task vsdx-theme-2, owner sign-off pending)
+
+**What changed for an agent.** A cell a shape inherits from its master
+shape or a style sheet (origin `master` or `style`) whose formula, or
+the formula its `Inh` chain reaches, is `THEMEVAL(["name"][,default])`
+with a cached value (not `Themed`) is no longer shown as that cached
+value: Visio evaluates an inherited formula in the inheriting shape, so
+the cached value is the master's or style's own (qs-box.vsdx style 7
+caches `#000000` for `THEMEVAL("LineColor",RGB(0,0,0))` in its own No
+Theme context). `inherit.Resolver.Effective` evaluates it for the shape
+(`inheritedFormula`, `inheritedThemeVal` in `inherit/themeval.go`):
+
+1. A shape with No Theme (rule 3) takes the default: `RGB(r,g,b)` with
+   integer components as `#RRGGBB`, a number with an optional unit of
+   the closed list in internal units (`units.Split`, `units.Convert`;
+   `0.24PT` is 0.0033333 in), shown with the cell's origin. In a
+   Character `Font` cell only a quoted face name is a default; a
+   number there is a face index (`THEMEVAL("LatinFont",21)` caches
+   `Arial`, the second of 60973's four faces) and vsdx FaceName
+   elements carry no index, so it is not derived. The ShapeSheet
+   reference (themeval-function.md): the default is used when there is
+   no theme.
+2. Otherwise the theme value of the cell's property (rules 1 to 8),
+   origin `theme`, when the formula names no property or the cell's
+   own. Another name (`THEMEVAL("ConnectorWeight")` in `LineWeight`,
+   `ConnectorColor`, `FillColor2`) is not derived: which theme value
+   it names is not stated in our sources.
+3. Anything not derived reports the cell as `Themed` with
+   `themed value not derived: <why>`, as a Themed cell does; a
+   formula that is not one whole THEMEVAL call (`THEMEVAL(3)`,
+   `THEMEGUARD(…)`, `IF(…)`) keeps the cached value, as before.
+
+**Group theme index (rule 2 amended).** A theme index cell that
+resolves to 65534 on a shape inside a group takes the value stored on
+the nearest enclosing group shape that stores it as other than 65534,
+before the page sheet's. Evidence: 60489.vsdx (and tika's copy) group
+111 stores ThemeIndex, ColorSchemeIndex and FontSchemeIndex 40, its
+members store none and reach 65534 through style Theme, the page sheet
+stores none (No Theme); their cached `Inh` LineWeight is 0.5 pt, the
+theme's line style (6350 EMU), not the 0.24 pt default (26 cells, 0
+before the rule). LibreOffice's render of that page (a render check,
+not proof) draws the members' ellipses white with green lines, as read
+now does; before they were the No Theme fill `#96AFCF`.
+
+**Units.** The number literal and unit table moved from
+`internal/vsdx/formula` to `internal/vsdx/units` (`CoreEnd`, `Split`,
+`Convert`), which the formula lexer and evaluator call: `inherit` needs
+them and cannot import `formula`, whose own corpus test imports
+`inherit`. Behaviour is unchanged (formula's tests are the check).
+
+**Corpus.** `inherit` TestThemeCorpus now evaluates every cached THEMEVAL
+cell (shape, master or style formula, defaults included, which it used
+to skip) the way Effective evaluates an inherited one: agree FillPattern
+1, LineColor 16, LinePattern 2, LineWeight 100 (74 before; the 26 group
+members), TextColor 25, and as defaults FillColor 335, FillPattern 386,
+LineColor 319, LinePattern 364, LineWeight 474, TextColor 156;
+unexplained disagreements 0; explained 2 (qs-box s75, as before);
+unresolved 192 (179 font index defaults, 11 quick style colours 200 to
+206, one tint, one `FillColor2`). Read over the 65 corpus drawings
+(every page and master, `--detail full`), against the previous commit:
+60489.vsdx and tika's copy (group 111's members, the group rule):
+fills `#96AFCF` (No Theme) become `#5B9BD5` (60 objects each) or
+`#FFFFFF` (13), 13 are omitted (`colour modifier tint not derived`);
+lines `#1F477D` 0.75 pt become the theme's (`#5692C9`, `#73AE42`,
+`#FFFFFF`, `#5B9BD5`; 0.5 pt where the weight is themed). Inherited
+formulas: 60973 page 7, 9 lines keep their value with origin `theme`
+instead of `style`; Connectors.vsdx (2) and FlowchartShapes.vsdx (12)
+line colours inherited from a style's cached `#000000` are omitted
+(`colour modifier satMod not derived`, the theme line in their
+context); four connector masters (blue-box, color-boxes, qs-box,
+tdf154379 master 4) lose their line, begin and end (style Connector's
+`THEMEVAL("ConnectorPattern")`, `ConnectorBegin`, `ConnectorEnd`).
+Visio is not available: nothing here is confirmed in Visio.
+`apply` TestThemeIdentityCorpus: 68 pages, 533 theme fills and 597
+theme lines sent back, no output (559 and 588 before: the 26 tint fills
+are omitted, the group members' lines are now theme lines).

@@ -4,7 +4,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,10 +17,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/theme"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
-
-// themeCachedFormula matches a THEMEVAL formula a cell caches a value
-// for: the property name (empty for the bare form) and Arg2.
-var themeCachedFormula = regexp.MustCompile(`^THEMEVAL\((?:"(\w+)")?(?:,(.*))?\)$`)
 
 // themeExplained lists the corpus cells whose cached value disagrees
 // with ThemeValue, with the reason. Each is file, " s", shape ID, " ",
@@ -44,18 +39,21 @@ type themeCounts struct {
 	seen                                   []string
 }
 
-// TestThemeCorpus checks ThemeValue against Visio's own results: for
-// every shape of every page and master of every VSDX_CORPUS drawing,
-// every FillForegnd, LineColor, LineWeight, LinePattern, FillPattern
-// and Character Color and Font cell that caches a value (V not
-// Themed) for a theme formula of its own property, THEMEVAL() or
-// THEMEVAL("<property>"[,Arg2]) stored on the shape, or F="Inh" over a
-// Themed cell or over a cell with such a formula, is evaluated with ThemeValue in the shape's context
-// (page sheet included) and compared with the cached V. A formula with
-// Arg2 is skipped when the shape has no theme (the value is Arg2, not
-// the theme's). Agreement is counted; a disagreement fails unless
-// themeExplained lists it; an underived value is counted with its
-// reason. Visio is not available: the cached values are the only
+// TestThemeCorpus checks theme evaluation against Visio's own
+// results: for every shape of every page and master of every
+// VSDX_CORPUS drawing, every FillForegnd, LineColor, LineWeight,
+// LinePattern, FillPattern and Character Color and Font cell that
+// caches a value (V not Themed) for a THEMEVAL formula
+// (THEMEVAL(["name"][,default])) stored on the shape, or F="Inh" over
+// a Themed cell or over a master or style cell with such a formula
+// (inheritedFormula), is evaluated in the shape's context (page sheet
+// included) as Effective evaluates an inherited one
+// (inheritedThemeVal: the default for a shape with No Theme, else the
+// theme value, a property name other than the cell's not derived) and
+// compared with the cached V. Agreement is counted by property,
+// "(default)" when the value is the default; a disagreement fails
+// unless themeExplained lists it; an underived value is counted with
+// its reason. Visio is not available: the cached values are the only
 // ground truth. It skips without VSDX_CORPUS.
 func TestThemeCorpus(t *testing.T) {
 	dir := os.Getenv("VSDX_CORPUS")
@@ -187,39 +185,44 @@ func themeCheckCell(t *testing.T, r *Resolver, sh *Shape, k sheet.Key, at string
 	if !ok {
 		return
 	}
-	f := cell.F
+	var tv themeVal
 	if cell.Inherited() {
 		below := *sh
 		below.Sheet = nil
 		inh, _, ok := r.Cell(&below, k)
-		switch {
-		case !ok:
+		if !ok {
 			return
-		case inh.V == vsd.ValueThemed:
-			f = "THEMEVAL()"
-		default:
-			f = inh.F
 		}
-	}
-	m := themeCachedFormula.FindStringSubmatch(f)
-	if m == nil || (m[1] != "" && theme.Prop(m[1]) != prop) {
-		return
-	}
-	if m[2] != "" && themeNoTheme(r, sh) {
-		return
+		var found bool
+		tv, found = r.inheritedFormula(sh, k)
+		if !found {
+			if inh.V != vsd.ValueThemed {
+				return
+			}
+			tv = themeVal{}
+		}
+	} else {
+		var isTV bool
+		if tv, isTV = cellThemeVal(cell); !isTV {
+			return
+		}
 	}
 	name := k.Cell
 	if k.Section == vsd.SectionCharacter {
 		name = "Char." + k.Cell
 	}
 	key := at + " " + name
-	got, err := r.ThemeValue(sh, k)
+	got, fromTheme, err := r.inheritedThemeVal(sh, k, tv)
+	label := string(prop)
+	if !fromTheme {
+		label += " (default)"
+	}
 	if err != nil {
 		c.unresolved[string(prop)+": "+err.Error()]++
 		return
 	}
 	if themeSame(got, cell.V) {
-		c.agree[string(prop)]++
+		c.agree[label]++
 		return
 	}
 	if why, ok := themeExplained[key]; ok {
@@ -230,18 +233,6 @@ func themeCheckCell(t *testing.T, r *Resolver, sh *Shape, k sheet.Key, at string
 	}
 	c.disagree[string(prop)]++
 	t.Errorf("%s: ThemeValue %q, cached %q (F=%q)", key, got, cell.V, cell.F)
-}
-
-// themeNoTheme reports whether sh's ThemeIndex, ColorSchemeIndex or
-// FontSchemeIndex is 0 (or not derived), where THEMEVAL returns its
-// Arg2.
-func themeNoTheme(r *Resolver, sh *Shape) bool {
-	for _, n := range []string{theme.CellThemeIndex, theme.CellColorScheme, theme.CellFontScheme} {
-		if v, err := r.themeIndex(sh, n); err != nil || v == 0 {
-			return true
-		}
-	}
-	return false
 }
 
 // themeSame reports whether ThemeValue's got equals cached V want:

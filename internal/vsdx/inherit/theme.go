@@ -36,9 +36,37 @@ const maxIndex = 65535
 // (theme.Value), in the cell's V with origin Theme. A Themed cell it
 // cannot evaluate keeps V "Themed" and its origin, with the reason
 // ("themed value not derived: ..."); reason is "" otherwise.
+//
+// A cell s inherits from its master shape or a style sheet (origin
+// Master or Style) whose formula, or the formula its F="Inh" chain
+// reaches, is a THEMEVAL formula is evaluated for s (inheritedThemeVal),
+// since Visio evaluates an inherited formula in the inheriting shape
+// and the cached V is the source sheet's own: a theme value has origin
+// Theme, a default (THEMEVAL's second argument, for a shape with No
+// Theme) keeps the cell's origin, and a value not derived reports V
+// "Themed" with the reason, as a Themed cell does.
 func (r *Resolver) Effective(s *Shape, k sheet.Key) (c sheet.Cell, o Origin, ok bool, reason string) {
 	c, o, ok = r.Cell(s, k)
-	if !ok || c.V != vsd.ValueThemed {
+	if !ok {
+		return c, o, ok, ""
+	}
+	if c.V != vsd.ValueThemed {
+		if o != Master && o != Style {
+			return c, o, ok, ""
+		}
+		tv, found := r.inheritedFormula(s, k)
+		if !found {
+			return c, o, ok, ""
+		}
+		v, fromTheme, err := r.inheritedThemeVal(s, k, tv)
+		if err != nil {
+			c.V = vsd.ValueThemed
+			return c, o, ok, ThemedNotDerived + ": " + err.Error()
+		}
+		c.V = v
+		if fromTheme {
+			o = Theme
+		}
 		return c, o, ok, ""
 	}
 	v, err := r.themeValue(s, k, c)
@@ -128,6 +156,9 @@ func (r *Resolver) themeIndex(s *Shape, name string) (int, error) {
 	if err != nil || v != theme.PageIndex {
 		return v, err
 	}
+	if gv, ok, err := groupIndexCell(s, name); err != nil || ok {
+		return gv, err
+	}
 	if s == nil || s.Page == nil {
 		return 0, fmt.Errorf("%s 65534: the page sheet is not known", name)
 	}
@@ -173,6 +204,46 @@ func (r *Resolver) indexCell(s *Shape, name string) (int, error) {
 		return 0, nil
 	}
 	return indexValue(name, v)
+}
+
+// groupIndexCell returns the value of theme index cell name that a
+// 65534 of s stands for when s's shape element is inside a group: the
+// value stored on the nearest enclosing group shape (a Shape ancestor
+// in the tree) that stores the cell as other than 65534, and false
+// when none does (the page sheet's value then applies). The evidence
+// is the corpus's cached values (60489.vsdx and tika's copy): group
+// 111 stores ThemeIndex, ColorSchemeIndex and FontSchemeIndex 40, its
+// members store none and reach 65534 through style Theme, the page
+// sheet stores none (0, No Theme), and their cached THEMEVAL values
+// are the theme's (TestThemeCorpus). It reads the ancestors' own Cell
+// children only, walking up the tree the tokenizer built.
+func groupIndexCell(s *Shape, name string) (int, bool, error) {
+	if s == nil || s.Sheet == nil || s.Sheet.Node == nil {
+		return 0, false, nil
+	}
+	for p := s.Sheet.Node.Parent(); p != nil; p = p.Parent() {
+		if p.Kind() != tree.ElementNode || p.Local() != vsd.ElemShape {
+			continue
+		}
+		for c := p.FirstChild(); c != nil; c = c.NextSibling() {
+			if c.Kind() != tree.ElementNode || c.Local() != vsd.ElemCell {
+				continue
+			}
+			if n, _ := c.Attr("N"); n != name {
+				continue
+			}
+			v, _ := c.Attr("V")
+			iv, err := indexValue(name, v)
+			if err != nil {
+				return 0, false, fmt.Errorf("enclosing group: %w", err)
+			}
+			if iv != theme.PageIndex {
+				return iv, true, nil
+			}
+			break
+		}
+	}
+	return 0, false, nil
 }
 
 // indexValue parses stored value v of index cell name: an integer from
