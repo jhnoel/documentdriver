@@ -229,8 +229,14 @@ type glueEndRow struct {
 // KeepConnect is false, every row of that end (FromSheet id and
 // FromCell BeginX or EndX) except a row already equal to the
 // desired glue, which is kept, and the desired row's fragment when
-// no kept row exists. Rows of a free end all go.
+// no kept row exists. Rows of a free end all go. When both ends
+// keep their rows (an end that only follows its moved glue target)
+// the Connects are not read at all, so a follow-up write over many
+// connectors stays linear in the page.
 func glueConnects(root *tree.Node, id uint32, ends ConnectorEnds) (removals []*tree.Node, inserts [][]byte) {
+	if ends.Begin.KeepConnect && ends.End.KeepConnect {
+		return nil, nil
+	}
 	connects := child(root, vsd.ElemConnects)
 	var rows []*tree.Node
 	if connects != nil {

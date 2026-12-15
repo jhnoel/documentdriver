@@ -32,13 +32,14 @@ type addConnPt struct {
 
 // addLocated is the frame data of one wanted shape: its transform in
 // its parent space, the frame of that space, its stored type, and its
-// connection points in row order.
+// connection points in row order, and its element in the page tree.
 type addLocated struct {
-	t   place.Transform
-	f   place.Frame
-	ok  bool
-	typ string
-	pts []addConnPt
+	t    place.Transform
+	f    place.Frame
+	ok   bool
+	typ  string
+	pts  []addConnPt
+	node *tree.Node
 }
 
 // addGlue is one parsed glue reference: the target shape's address,
@@ -623,7 +624,7 @@ func addLocate(root *tree.Node, pageAddr string, wanted map[string]bool, r *inhe
 			t, ok := addTransform(r, h)
 			if wanted[addr] {
 				typ, _ := node.Attr("Type")
-				out[addr] = addLocated{t: t, f: it.f, ok: ok, typ: typ, pts: addPoints(r, h)}
+				out[addr] = addLocated{t: t, f: it.f, ok: ok, typ: typ, pts: addPoints(r, h), node: node}
 			}
 			if nested != nil {
 				childF := it.f

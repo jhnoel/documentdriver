@@ -570,14 +570,7 @@ func writeGeometry1(ws *edit.Workspace, part, shapeAddr string, node *tree.Node,
 			lineTo = row
 		}
 	}
-	yb, ye := 0.0, 0.0
-	if line {
-		yb = tr.height * 0.5
-		ye = yb
-	} else {
-		yb = tr.locPinY + (beginY - tr.pinY)
-		ye = tr.locPinY + (endY - tr.pinY)
-	}
+	yb, ye := geometry1Y(line, tr, beginY, endY)
 	handle := ws.Core().Target(part, shapeAddr, []*tree.Node{node})
 	changed := false
 	write := func(row *tree.Node, cell string, value float64) error {
@@ -618,4 +611,15 @@ func writeGeometry1(ws *edit.Workspace, part, shapeAddr string, node *tree.Node,
 		}
 	}
 	return changed, nil
+}
+
+// geometry1Y returns the local Y of the MoveTo and LineTo of the
+// straight Geometry1 writeGeometry1 writes for one evaluated
+// transform: Height/2 for both in the line family, and
+// LocPinY+(BeginY-PinY), LocPinY+(EndY-PinY) in the dynamic family.
+func geometry1Y(line bool, tr endOfConnector, beginY, endY float64) (float64, float64) {
+	if line {
+		return tr.height * 0.5, tr.height * 0.5
+	}
+	return tr.locPinY + (beginY - tr.pinY), tr.locPinY + (endY - tr.pinY)
 }

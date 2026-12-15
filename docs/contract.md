@@ -1014,16 +1014,38 @@ Layers.
 - **object.move** moves a 2-D object, or a connector's free ends; a
   glued end keeps its glue and position. A connector glued at both
   ends is refused (set one end's glue to `none` first).
-- **Moving a glue target** (object.move or box on a shape a connector
-  is glued to) leaves the glued ends where they are: the result
-  reports `stale-connector` and `stale-values`, and Visio moves the
-  ends when it recalculates. Glue given without `from`/`to` places the
+- **Moving a glue target** (object.move, or box, rot, flip_h or
+  flip_v on a shape a connector is glued to, or on a group holding
+  it) moves the point-glued ends (`"s12:3"`) onto the connection
+  point's new position in the same plan: the ends' values, the
+  connector's transform and its straight line change, their glue
+  formulas and Connect rows are kept, and the connector is in
+  `changed`; so does the glued end of a connector inside a moved
+  group whose target is outside it. An end so moved is not
+  `stale-connector`, and adds no
+  `stale-values` unless the connector is dynamic (`"<address>
+  route"`: Visio redraws the route) or holds other cells that read
+  its ends. Ends left where they were, reported as `stale-connector`
+  and in `stale-values` as `"<address> begin|end left stale
+  (stale-connector: <reason>)"`, for Visio to move when it
+  recalculates. The reasons: `whole-shape glue` (Visio re-walks
+  it), `glue to a cell other than a connection point`, `route
+  geometry` (the connector's geometry is anything but one straight
+  segment, as Visio's routed dynamic connectors are), `transform
+  cannot be derived`, `formula vsdx does not evaluate` (the
+  connector's transform), `end formula is not the glue its Connect
+  row names`, `site cannot be derived`, `site left stale` (the same
+  op left the target's Connections cells stale) and `target is a
+  moved connector`. Ends glued to a connector the op moved this way
+  are not followed in turn (`"<address> moved: ends glued to it
+  left stale (stale-connector)"`). That Visio keeps the moved ends without recalculating them
+  is **Visio unconfirmed** (contract change, owner sign-off
+  pending). Glue given without `from`/`to` places the
   end on the site. Glue equal to what `read` shows writes nothing when
   the end already stores Visio's glue formulas; an end glued only by a
   Connect row gets the formulas written and is placed on the site. To
   put a stale end back on its site, send `to` (or `from`) with the
   glue, or set the glue to `none` and then to the site again.
-  vsdx does not move point-glued ends itself (§12).
 - **Groups.** box or object.move on a group carries its children. A
   resize changes the group's frame and, for a child cell bound to the
   group's size by Visio's formula `Sheet.<group>!Width*k` or
@@ -2995,8 +3017,9 @@ Real files have defects the tool did not make. The rule:
   than PNG and JPEG, picture brightness, contrast and other
   adjustments, and `data:` URLs for images; theme resolution for
   fill, line, line ends and shadow (a themed value is omitted, §8);
-  pinning an inherited value locally; moving point-glued ends when
-  their target moves.
+  pinning an inherited value locally; moving whole-shape-glued ends
+  and rerouting connectors when their target moves (point-glued ends
+  on straight connectors move, above, "Moving a glue target").
 
 ## 13. Implementation notes (not for agents)
 

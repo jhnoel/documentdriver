@@ -317,10 +317,26 @@ Policy (the xlsx precedent made explicit for Visio):
      geometry, notes §10.1).
 4. **Moves** change PinX/PinY only (2-D) or BeginX/Y and EndX/Y (1-D).
    A move has no same-shape geometric dependents but the text block's
-   pin can depend on nothing that moves; connectors glued to the moved
-   shape are left as they are and reported as `stale-connector` (as
-   pptx `object.move`), with `RecalcDocument` set so Visio reroutes
-   them (whether it reroutes every connector is VE4).
+   pin can depend on nothing that moves. Point-glued connector ends
+   whose target moved (or whose connector moved inside a group while
+   the target did not) follow their site (`ops/glue_follow.go`,
+   task vsdx-glue-follow, contract change, owner sign-off pending):
+   after every write of the op (a resized group's children scaled
+   first) the page is re-read once, the Connect rows indexed once,
+   the site placed by `addLocate` and `place.Site` (the frames
+   compose through every group parent), and the end written by
+   `edit.SetConnectorEnds` with its formula and Connect row kept,
+   the transform re-evaluated (`evalTransform`) and Geometry1
+   rewritten as a straight line, as setting glue does. The end's V
+   is then what its `PAR(PNT(...))` computes, so no recalculation
+   is asked for unless the connector is dynamic (route) or holds
+   other cells reading its ends. Ends that need Visio (whole-shape
+   glue, glue to another cell, route geometry, a transform or end
+   cell outside the evaluator, a site left stale by the same op, a
+   target that is itself a moved connector) are left as they are and
+   reported as `stale-connector` with the reason, with
+   `RecalcDocument` set so Visio moves them (whether it reroutes
+   every connector is VE4).
 5. A plan that changes nothing writes nothing (no RecalcDocument).
    `RecalcDocument` is the third stated exception to "untargeted bytes
    unchanged" (contract draft section 9), with `docProps/custom.xml`

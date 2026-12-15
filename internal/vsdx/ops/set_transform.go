@@ -2,6 +2,7 @@ package ops
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -34,10 +35,15 @@ import (
 // outside formula.Allowed is refused with operation_failed at the
 // field written (box, rot, flip_h or flip_v), in the formula refusal
 // form, before anything is written. A 1-D shape, whose transform is
-// its ends, is operation_failed at at. Stale names dependents
-// RecomputeShape left stale and connector ends MoveShape left stale,
-// for apply's stale-values report. A write whose given fields
-// already equal the current box in read's form writes nothing.
+// its ends, is operation_failed at at. A resized group then scales
+// its children bound to its size (scaleGroupChildren), and last the
+// connector ends point-glued to the shape or to a shape inside it
+// follow onto their sites' new positions (followGlue). Changed is
+// the shape, the scaled children and the followed connectors. Stale
+// names dependents RecomputeShape and the scaling left stale and
+// the connector ends followGlue left where they were, for apply's
+// stale-values report. A write whose given fields already equal the
+// current box in read's form writes nothing.
 func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, units string) ([]string, string, error) {
 	if s.Box == nil && s.Rot == nil && s.FlipH == nil && s.FlipV == nil {
 		return nil, "", nil
@@ -209,14 +215,31 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 			staleRe = kept
 		}
 	}
+	changed := []string{shapeAddr}
 	var staleParts []string
-	if len(staleEnds) > 0 {
-		staleParts = append(staleParts, strings.Join(staleEnds, ", ")+" left stale (stale-connector)")
-	}
 	if len(staleRe) > 0 {
 		staleParts = append(staleParts, strings.Join(staleRe, ", ")+" left stale")
 	}
-	return []string{shapeAddr}, strings.Join(staleParts, "; "), nil
+	// A resized group scales its children bound to its size before
+	// glued ends follow, so the ends land on the children's new
+	// sites.
+	scaled, staleScale, err := scaleGroupChildren(ws, s, aliases)
+	if err != nil {
+		return nil, "", err
+	}
+	changed = append(changed, scaled...)
+	if len(staleScale) > 0 {
+		staleParts = append(staleParts, strings.Join(staleScale, ", ")+" left stale")
+	}
+	followed, staleFollow, err := followGlue(ws, pageAddr, staleEnds, slices.Concat(staleRe, staleScale))
+	if err != nil {
+		return nil, "", err
+	}
+	changed = append(changed, followed...)
+	if staleFollow != "" {
+		staleParts = append(staleParts, staleFollow)
+	}
+	return changed, strings.Join(staleParts, "; "), nil
 }
 
 // transformIdentity reports whether every transform field s gives

@@ -7,17 +7,33 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
+// MovedEnd is one connector end a move left off its glue: the
+// connector's address (its first shape with its stored ID), its
+// stored ID, and whether it is the begin (BeginX) or the end (EndX).
+type MovedEnd struct {
+	Connector string
+	ID        uint32
+	Begin     bool
+}
+
+// String returns the end as the stale detail names it:
+// "<connector address> begin" or "<connector address> end".
+func (e MovedEnd) String() string {
+	if e.Begin {
+		return e.Connector + " begin"
+	}
+	return e.Connector + " end"
+}
+
 // MoveShape writes cells to the shape at shape (as SetCells does) and
 // returns the connector ends that the move leaves stale, in Connect
 // document order: a BeginX or EndX Connect whose connector and whose
 // glue target move differently, that is, exactly one of them is the
 // shape or inside it. A connector and its target inside one moved
-// group keep their relative geometry and are not stale. Each entry is
-// "<connector address> begin" or "<connector address> end" (the
-// address of the connector's first shape with its stored ID). An
-// empty cells writes nothing, returns no stale ends, and declares
-// nothing. A missing shape is an ErrNotFound error.
-func (w *Workspace) MoveShape(shape string, cells []Cell) ([]string, error) {
+// group keep their relative geometry and are not stale. An empty
+// cells writes nothing, returns no stale ends, and declares nothing.
+// A missing shape is an ErrNotFound error.
+func (w *Workspace) MoveShape(shape string, cells []Cell) ([]MovedEnd, error) {
 	if len(cells) == 0 {
 		return nil, nil
 	}
@@ -48,13 +64,13 @@ func (w *Workspace) MoveShape(shape string, cells []Cell) ([]string, error) {
 }
 
 // moveStaleEnds returns the ends a move of target leaves stale: for
-// each Connect of the page with a BeginX or EndX FromCell, the entry
-// "<connector> begin|end" when exactly one of the connector and the
-// glue target is target or inside it. Shape lookup is the cached
+// each Connect of the page with a BeginX or EndX FromCell, the end
+// when exactly one of the connector and the glue target is target or
+// inside it. Shape lookup is the cached
 // shape index and ancestry is the parent chain, so no walk of the
 // moved subtree is made.
-func moveStaleEnds(root *tree.Node, idx *shapeIndex, target *tree.Node, pageAddr string) []string {
-	var stale []string
+func moveStaleEnds(root *tree.Node, idx *shapeIndex, target *tree.Node, pageAddr string) []MovedEnd {
+	var stale []MovedEnd
 	seen := map[moveEnd]bool{}
 	for child := range root.ElementsSeq() {
 		if !isElem(child, vsd.ElemConnects) {
@@ -84,11 +100,7 @@ func moveStaleEnds(root *tree.Node, idx *shapeIndex, target *tree.Node, pageAddr
 				continue
 			}
 			seen[end] = true
-			endWord := "end"
-			if begin {
-				endWord = "begin"
-			}
-			stale = append(stale, moveAddr(pageAddr, fromID)+" "+endWord)
+			stale = append(stale, MovedEnd{Connector: moveAddr(pageAddr, fromID), ID: fromID, Begin: begin})
 		}
 	}
 	return stale

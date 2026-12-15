@@ -3,7 +3,6 @@ package ops
 import (
 	"errors"
 	"math"
-	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/geom"
@@ -30,8 +29,11 @@ import (
 // the decision (c) allow list is refused with operation_failed
 // naming the cell and its formula, except a 1-D derived cell whose
 // formula is CC1-evaluable. A dynamic connector move reports
-// stale-values "<address> route"; connectors glued to the moved
-// shape are reported as the stale detail, so apply asks Visio to
+// stale-values "<address> route". Connector ends point-glued to the
+// moved shape (or, for a group, to a shape inside it) follow it onto
+// their sites' new positions (followGlue), and the connectors appear
+// in changed; an end followGlue cannot move is left where it was and
+// named in the stale detail with its reason, so apply asks Visio to
 // recalculate. A zero move, and any move whose stored cells already
 // show the new values, writes nothing.
 func (s *ObjectMoveSpec) Run(ws *edit.Workspace, aliases map[string]string, units string, _ ids.Source) (string, []string, []string, string, error) {
@@ -135,15 +137,15 @@ func (s *ObjectMoveSpec) Run(ws *edit.Workspace, aliases map[string]string, unit
 	if len(cells) == 0 {
 		return "", nil, nil, "", nil
 	}
-	staleEnds, err := ws.MoveShape(shapeAddr, cells)
+	movedEnds, err := ws.MoveShape(shapeAddr, cells)
 	if err != nil {
 		return "", nil, nil, "", moveEditError(err)
 	}
-	stale := ""
-	if len(staleEnds) > 0 {
-		stale = strings.Join(staleEnds, ", ") + " left stale (stale-connector)"
+	followed, stale, err := followGlue(ws, pageAddr, movedEnds, nil)
+	if err != nil {
+		return "", nil, nil, "", err
 	}
-	return "", []string{shapeAddr}, nil, stale, nil
+	return "", append([]string{shapeAddr}, followed...), nil, stale, nil
 }
 
 // moveConnector moves the 1-D shape node: its free ends move by
