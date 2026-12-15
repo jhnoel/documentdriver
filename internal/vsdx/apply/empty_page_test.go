@@ -50,8 +50,9 @@ func emptyPagePatch(t *testing.T, root string) map[string][2]string {
 // root holding only a Connects row naming sheet 7 (a dangling-connect
 // defect), whose new shape takes ID 8 (ruling D11) and whose Shapes
 // goes before the Connects (the schema's child order); and, for
-// contrast, a page that has an empty Shapes, which a plan that adds
-// and deletes a shape must keep.
+// contrast, a page that has an empty Shapes (and one with an empty
+// Connects as well, which a glued connector expands), which a plan
+// that adds and deletes a shape must keep.
 var emptyPageRoots = []struct {
 	name, root, firstID string
 }{
@@ -59,6 +60,7 @@ var emptyPageRoots = []struct {
 	{"open element", emptyRoot + "></PageContents>", "page0/s1"},
 	{"connects only", emptyRoot + "><Connects><Connect FromSheet='7' FromCell='BeginX' FromPart='9' ToSheet='7' ToCell='PinX' ToPart='3'/></Connects></PageContents>", "page0/s8"},
 	{"empty Shapes kept", emptyRoot + "><Shapes/></PageContents>", "page0/s1"},
+	{"empty Shapes and Connects kept", emptyRoot + "><Shapes/><Connects/></PageContents>", "page0/s1"},
 }
 
 // emptyPageAdds are the object.add plans of the empty page rows: each

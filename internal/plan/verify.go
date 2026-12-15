@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/splice"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
@@ -42,7 +43,9 @@ type Units interface {
 //     own), and still in the same container, in the same order;
 //   - every unit (the root element included) that is not declared keeps
 //     its start tag, its own content and its list of child units; a
-//     declared container may change only its list of child units.
+//     declared container may change only its list of child units (and,
+//     with it, between the empty-element and open forms of its start
+//     tag, which is otherwise compared byte for byte).
 //
 // It compares bytes against the part as stored in the file, so it needs
 // no snapshot and sees changes made by any means, not only through the
@@ -267,16 +270,51 @@ func (v *verifier) ownBytes(n *tree.Node, doc *tree.Document, mode int) []byte {
 			}
 			return
 		}
+		// A declared container's own tags are compared in the open form:
+		// its first child turns <X/> into <X>...</X> (and removing its
+		// last may turn it back), which is not a change of its own
+		// content. The start tag is otherwise compared byte for byte.
+		ctrTag := top && mode == content && n.Kind() == tree.ElementNode
+		var end []byte
 		if n.Kind() == tree.ElementNode && mode != markers {
-			b.Write(v.startTag(n, doc))
+			st := v.startTag(n, doc)
+			if ctrTag {
+				st, end = openForm(st)
+			}
+			b.Write(st)
 		}
 		for c := range n.ChildrenSeq() {
 			walk(c, false)
 		}
 		if n.Kind() == tree.ElementNode && mode != markers {
-			b.Write(n.EndTag())
+			if !ctrTag {
+				end = n.EndTag()
+			}
+			b.Write(end)
 		}
 	}
 	walk(n, true)
 	return b.Bytes()
+}
+
+// openForm returns start tag tag in the open form, with the end tag
+// that closes it in that form: an empty-element tag <X a="1" /> becomes
+// <X a="1" > (only its "/" is dropped, so the name, the attributes and
+// the whitespace inside the tag stay byte for byte) and </X>. A start
+// tag is returned as it is, with </X> whatever its own end tag's
+// whitespace. Bytes that do not lex as one tag are returned unchanged,
+// with no end tag, so they compare only with themselves.
+func openForm(tag []byte) (start, end []byte) {
+	s := string(tag)
+	t, err := xmlscan.Next(s, 0)
+	if err != nil || t.End != len(s) || !t.IsElement() {
+		return tag, nil
+	}
+	end = []byte("</" + t.Name(s) + ">")
+	if t.Kind == xmlscan.EmptyTag {
+		start = make([]byte, 0, len(tag)-1)
+		start = append(append(start, tag[:len(tag)-2]...), '>')
+		return start, end
+	}
+	return tag, end
 }

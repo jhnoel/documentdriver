@@ -460,17 +460,12 @@ func runAbove(top uint32, have bool, deleted map[uint32]bool, n int) (uint32, er
 // the edit core, declaring container as a container when the child is
 // new (its list of child units grows), and returns it. A container
 // written in the empty-element form (a page part that is only
-// <PageContents .../>) is declared a target as well: its first child
-// turns <X/> into <X>...</X>, and the verifier compares a container's
-// start tag in the form it is written, so without the target that
-// change of form alone fails Verify (InsertShape does the same for an
-// empty <Shapes/>).
+// <PageContents .../>) needs nothing more: plan.Verify compares a
+// declared container's tags in the open form, so <X/> turning into
+// <X>...</X> is no change of its own content.
 func (w *Workspace) ensureChild(part, label string, container *tree.Node, local string) (*tree.Node, error) {
 	h := w.core.Peek(part, label, []*tree.Node{container})
 	newChild := child(container, local) == nil
-	if newChild && container.FirstChild() == nil && bytes.HasSuffix(container.StartTag(), []byte("/>")) {
-		_ = w.core.Target(part, label, []*tree.Node{container})
-	}
 	if err := h.Ensure(core.Path{}, vsdxNS.Name(local)); err != nil {
 		return nil, err
 	}
@@ -560,11 +555,6 @@ func (w *Workspace) InsertShape(page, parent string, frag []byte) (string, error
 	if err != nil {
 		return "", err
 	}
-	// Target as well as the Insert's container: an empty <Shapes/> has
-	// no start-tag form to compare, so target+container (unchecked) is
-	// what lets the first shape expand it (plan.Verify checks the
-	// start tag of a container).
-	_ = w.core.Target(part, label, []*tree.Node{shapes})
 	pos, err := w.shapesPos(idx, shapes)
 	if err != nil {
 		return "", err
@@ -637,7 +627,6 @@ func (w *Workspace) InsertConnects(page string, frags [][]byte) error {
 	if err != nil {
 		return err
 	}
-	_ = w.core.Target(part, label, []*tree.Node{connects})
 	for i, n := range nodes {
 		pos, err := w.connectPos(connects, nodes, i)
 		if err != nil {
