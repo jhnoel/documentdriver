@@ -358,3 +358,39 @@ counts as "intended", anything unlisted still fails. The evidence:
    an address as `not_found`. 85 runs of 31 corpus files differ
    (`known/read.tsv`, reason "R3: find shows what read shows"; 32 of
    them extend a row the file already had).
+20. **Resolved style css** (intended surface change, 2c1e4ef). `read
+   --kind styles` gives each paragraph and character style its resolved
+   `css`; docxdriver lists none. `oracle compare` leaves `css` out of the
+   Go side's styles before comparing (`TestStylesCSSGoOnly`), so no
+   recorded run differs and `known/read.tsv` lists none.
+21. **Style inheritance in the markup** (intended surface change,
+   2c1e4ef). The document read keeps a run's direct properties apart from
+   its paragraph's named style and its character style: a paragraph no
+   longer carries `unset` for a property its style gives (docxdriver's
+   `<p style="font-size:unset;"><span style="font-size:12pt;">` where the
+   style is 12pt reads `<p>`), a character style is
+   `<span data-style="Id">` with its css in `styles` (moved out of
+   `other_styles`), and a format change marks the outermost formatting
+   tag. Resolving each character's formatting (the paragraph's catalog
+   style, its style delta, then the inline tags and character styles)
+   gives docxdriver's formatting on every listed run (checked 2026-12-15);
+   the 1,363 runs are listed in `known/read.tsv`. One file does not hold
+   (`tdf154369.docx`: a character style's italic cancelled by the run is
+   shown as the paragraph's `font-style:normal` outside the style's span),
+   and is not listed.
+22. **Projection version 6** (intended surface change, 27af9a8). The
+   markup's sections follow the `sections` inventory, on which both CLIs
+   agree: content after the last body-level `w:sectPr` joins the last
+   section, and an empty last section is shown (`tdf108849.docx`,
+   `tdf106492.docx`, `multi-column-line-separator-SAVED.docx`). Comment
+   ranges stop at their end markers between paragraphs, where docxdriver's
+   document read adds an empty range in the next paragraph
+   (`paragraphWithComments.docx`).
+23. **Emptied links in the final view** (ruling B8, 9655c74). The final
+   view drops a link whose content its deletions remove; docxdriver shows
+   `<a href></a>` (`tdf115212.docx`).
+
+Items 11 and 14 also cover runs their rows missed: a `w:ptab` in a header
+or footer shows as `<span data-tab>` (`fdo67013.docx`, `fdo83048.docx`,
+`ctnf-18690238-data-stream.docx`), and the find cases and the final and
+original document reads of the six files with repeated paraIds.
