@@ -3,8 +3,8 @@ package text
 import (
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 )
 
@@ -590,7 +590,7 @@ func xmlText(s string) string {
 			b.WriteString("&lt;")
 		case c == '>':
 			b.WriteString("&gt;")
-		case !xmlChar(c):
+		case !xmlscan.IsXMLChar(c):
 			b.WriteRune('�')
 		default:
 			b.WriteRune(c)
@@ -601,24 +601,15 @@ func xmlText(s string) string {
 
 // shownText is the text as the read model shows it, before escaping.
 func shownText(s string) string {
-	if strings.IndexFunc(s, func(c rune) bool { return !xmlChar(c) }) < 0 {
+	if xmlscan.InvalidCharAt(s) < 0 {
 		return s
 	}
 	return strings.Map(func(c rune) rune {
-		if !xmlChar(c) {
+		if !xmlscan.IsXMLChar(c) {
 			return '�'
 		}
 		return c
 	}, s)
-}
-
-// xmlChar is the read model's test of characters it shows as they are.
-func xmlChar(c rune) bool {
-	switch {
-	case c == utf8.RuneError, c < 0x20 && c != '\t' && c != '\n' && c != '\r', c == 0xFFFE, c == 0xFFFF:
-		return false
-	}
-	return true
 }
 
 // attrEsc escapes s for a double-quoted HTML attribute value.

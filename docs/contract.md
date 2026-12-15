@@ -248,9 +248,12 @@ Rules for both tools:
   (`object.add`, `object.set`, `page.add`, `page.rename`,
   `group.create`) and a data row's `label`, `value` and `format`
   (`prop.add`, `prop.set`). docx `create` refuses them in its HTML the
-  same way, at `html`. Other text fields already refused them on their
-  own terms, with their own messages (docx `with`, pptx and vsdx
-  `text.set` `html`, core properties); xlsx text values and comments
+  same way, at `html`. docx `with` (`text.replace`, `text.insert`,
+  `text.revise`'s `edits[i].with`) refuses them when the op runs, at
+  its own path, in the same words, and a carriage return besides (plain
+  text gives it no meaning; a line break is `\n`). Other text fields
+  refuse them on their own terms, with their own messages (pptx and
+  vsdx `text.set` `html`, core properties); xlsx text values and comments
   store them escaped (`_x0001_`), as Excel does. U+000B, the vertical
   tab Word puts in pasted text for a line break, is no line break in
   any field: write `<br>` in HTML. Contract change, owner sign-off

@@ -231,8 +231,8 @@ func appendChild(parent, c *Node) {
 
 // run tokenises the whole source building the tree or checking it, returning any syntax error.
 func (p *parser) run(doc *Node, fragment bool) error {
-	if off := checkChars(p.src); off >= 0 {
-		// A leading BOM is a legal character, so checkChars accepts it.
+	if off := xmlscan.InvalidCharAt(p.src); off >= 0 {
+		// A leading BOM is a legal character, so InvalidCharAt accepts it.
 		return p.errorf(off, "invalid character or UTF-8 encoding")
 	}
 	sawRoot, sawDoctype := false, false

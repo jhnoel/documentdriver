@@ -4,6 +4,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // UnescapeX decodes the _xHHHH_ escapes SpreadsheetML strings use for
@@ -108,9 +110,11 @@ func EscapeX(s string) string {
 	return b.String()
 }
 
-// needsX reports whether EscapeX writes r as _xHHHH_.
+// needsX reports whether EscapeX writes r as _xHHHH_: a character XML
+// cannot hold (xmlscan.IsXMLChar), and carriage return, which Excel
+// escapes too. A byte that is not UTF-8 decodes as U+FFFD and is kept.
 func needsX(r rune) bool {
-	return (r < 0x20 && r != '\t' && r != '\n') || r == 0xFFFE || r == 0xFFFF
+	return r == '\r' || !xmlscan.IsXMLChar(r)
 }
 
 // isHex4 reports whether every byte of s, the digits of an _xHHHH_ escape,

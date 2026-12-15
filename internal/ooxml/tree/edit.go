@@ -117,7 +117,7 @@ func (n *Node) SetAttr(qname, value string) error {
 	if !xmlscan.ValidQName(qname) {
 		return fmt.Errorf("tree: invalid attribute name %q", qname)
 	}
-	if off := checkChars(value); off >= 0 {
+	if off := xmlscan.InvalidCharAt(value); off >= 0 {
 		return fmt.Errorf("tree: attribute %s: value has a character XML cannot represent at byte %d", qname, off)
 	}
 	if a, i := n.findAttr(qname); i >= 0 {
@@ -298,7 +298,7 @@ func (n *Node) SetText(s string) error {
 	if n.kind != ElementNode {
 		return ErrNotElement
 	}
-	if off := checkChars(s); off >= 0 {
+	if off := xmlscan.InvalidCharAt(s); off >= 0 {
 		return fmt.Errorf("tree: text has a character XML cannot represent at byte %d", off)
 	}
 	if n.Text() == s && !n.HasElements() {

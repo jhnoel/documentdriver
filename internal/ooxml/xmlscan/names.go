@@ -34,7 +34,9 @@ func IsNameChar(r rune) bool {
 		r == 0xB7 || (0x300 <= r && r <= 0x36F) || (0x203F <= r && r <= 0x2040)
 }
 
-// IsXMLChar reports whether r is a legal XML 1.0 character.
+// IsXMLChar reports whether r is a legal XML 1.0 character (the Char
+// production). It is the one definition of the class: InvalidCharAt
+// and every format's check of text it stores or shows call it.
 func IsXMLChar(r rune) bool {
 	return r == 0x9 || r == 0xA || r == 0xD || (0x20 <= r && r <= 0xD7FF) ||
 		(0xE000 <= r && r <= 0xFFFD) || (0x10000 <= r && r <= 0x10FFFF)
@@ -48,12 +50,14 @@ func ValidChars(s string) bool { return InvalidCharAt(s) < 0 }
 // InvalidCharAt returns the byte offset of the first character of s
 // that XML 1.0 cannot hold (a control character other than tab, line
 // feed and carriage return, a surrogate, U+FFFE, U+FFFF, or a byte that
-// is not valid UTF-8), or -1 when every character can be stored.
+// is not valid UTF-8), or -1 when every character can be stored. The
+// class is IsXMLChar's; the tokenizer runs it over every byte of every
+// part, so ASCII from U+0020 is passed without a call.
 func InvalidCharAt(s string) int {
 	for i := 0; i < len(s); {
 		c := s[i]
 		if c < utf8.RuneSelf {
-			if c < 0x20 && c != '\t' && c != '\n' && c != '\r' {
+			if c < 0x20 && !IsXMLChar(rune(c)) {
 				return i
 			}
 			i++

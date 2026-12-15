@@ -9,11 +9,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/build"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/span"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // The text engine of text.replace, text.revise and text.insert: plain
@@ -117,17 +119,18 @@ func selectOne(p *tree.Node, id, sel string, occurrence *uint32) (cs, ce, n int,
 	return ms[0].Start, ms[0].End, 1, nil
 }
 
-// checkWith refuses replacement text the document cannot hold: XML
-// cannot store most control characters, and with is plain text, so a
-// carriage return or form feed has no meaning there.
+// checkWith refuses replacement text the document cannot hold, at
+// field, naming the first character it cannot: one XML cannot store
+// (xmlscan.InvalidCharAt, in cli.CharFault's words), or a carriage
+// return, which XML can store but plain text gives no meaning (a line
+// break is \n).
 func checkWith(field, with string) error {
-	for _, r := range with {
-		if r == '\t' || r == '\n' {
-			continue
-		}
-		if r < 0x20 || r == 0xFFFE || r == 0xFFFF || (r >= 0xD800 && r <= 0xDFFF) || r == utf8.RuneError {
-			return reject("invalid_operation", field, "%s holds the character %U, which a document cannot store as text (a tab is \\t and a line break \\n)", field, r)
-		}
+	bad := xmlscan.InvalidCharAt(with)
+	if cr := strings.IndexByte(with, '\r'); cr >= 0 && (bad < 0 || cr < bad) {
+		return reject("invalid_operation", field, "%s holds the character %U, which a document cannot store as text (a tab is \\t and a line break \\n)", field, '\r')
+	}
+	if bad >= 0 {
+		return reject("invalid_operation", field, "%s", cli.CharFault(field, with))
 	}
 	return nil
 }

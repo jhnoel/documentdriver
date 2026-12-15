@@ -3,6 +3,8 @@ package tree
 import (
 	"bytes"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // benchSlide is the test slide repeated inside one root, about 100 shapes.
@@ -29,15 +31,14 @@ func BenchmarkParse(b *testing.B) {
 }
 
 // BenchmarkCheckChars benchmarks the tokenizer's whole-source character
-// scan, the one hot loop that keeps tree's private isXMLChar (chars.go):
-// a scan with multibyte runs and no allocation, which xmlscan's bool
-// ValidChars cannot replace (it cannot name the first bad byte).
+// scan (xmlscan.InvalidCharAt, run by Parse before it tokenizes): a scan
+// with multibyte runs and no allocation.
 func BenchmarkCheckChars(b *testing.B) {
 	in := string(bytes.Repeat([]byte("café αβ text "), 4096))
 	b.ReportAllocs()
 	b.SetBytes(int64(len(in)))
 	for b.Loop() {
-		if off := checkChars(in); off >= 0 {
+		if off := xmlscan.InvalidCharAt(in); off >= 0 {
 			b.Fatalf("bad byte at %d", off)
 		}
 	}

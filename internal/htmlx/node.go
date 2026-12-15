@@ -68,9 +68,3 @@ func (n *Node) appendText(s string, off int) {
 
 // MaxDepth is the deepest element nesting the parser accepts.
 const MaxDepth = 128
-
-// Storable reports whether XML 1.0 can carry c: a format's lowering
-// refuses text that holds a character its parts cannot store.
-func Storable(c rune) bool {
-	return c == '\t' || c == '\n' || c == '\r' || c >= 0x20 && c <= 0xD7FF || c >= 0xE000 && c <= 0xFFFD || c >= 0x10000 && c <= 0x10FFFF
-}

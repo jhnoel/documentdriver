@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/htmlx"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 )
@@ -1052,10 +1053,8 @@ func parseDOM(h string) (*hnode, error) {
 func checkDOM(n *htmlx.Node) error {
 	for _, k := range n.Kids {
 		if k.Tag == "" {
-			for i, c := range k.Text {
-				if !storable(c) {
-					return gerr(k.Off+i, "character %U cannot be stored in XML", c)
-				}
+			if i := xmlscan.InvalidCharAt(k.Text); i >= 0 {
+				return gerr(k.Off+i, "character %U cannot be stored in XML", runeAt(k.Text, i))
 			}
 			continue
 		}
@@ -1063,10 +1062,8 @@ func checkDOM(n *htmlx.Node) error {
 			return gerr(k.Off, "element <%s> is not in the text grammar", k.Tag)
 		}
 		for _, a := range k.Attrs {
-			for _, c := range a.Value {
-				if !storable(c) {
-					return gerr(k.Off, "character %U in %s cannot be stored in XML", c, a.Name)
-				}
+			if i := xmlscan.InvalidCharAt(a.Value); i >= 0 {
+				return gerr(k.Off, "character %U in %s cannot be stored in XML", runeAt(a.Value, i), a.Name)
 			}
 		}
 		if k.Tag == "br" && len(k.Attrs) > 0 {
@@ -1093,9 +1090,6 @@ func fromHTMLX(n *htmlx.Node) *hnode {
 
 var grammarTags = set("p", "ul", "ol", "li", "b", "i", "u", "s", "a", "span", "br", "opaque")
 
-// storable reports whether XML 1.0 can carry c.
-func storable(c rune) bool { return htmlx.Storable(c) }
-
 // bulletPercent reports whether x 1000ths of a percent is a bullet size
 // a:ST_TextBulletSizePercent bounds: the whole percentages below and
 // above it are both values of the type.
@@ -1103,4 +1097,11 @@ func bulletPercent(x int64) bool {
 	lo, hi := x/1000, (x+999)/1000
 	return x >= 0 && edit.CheckValue("a:ST_TextBulletSizePercent", strconv.FormatInt(lo, 10)+"%") == nil &&
 		edit.CheckValue("a:ST_TextBulletSizePercent", strconv.FormatInt(hi, 10)+"%") == nil
+}
+
+// runeAt returns the character at byte offset i of s, the one
+// xmlscan.InvalidCharAt names (U+FFFD for a byte that is not UTF-8).
+func runeAt(s string, i int) rune {
+	r, _ := utf8.DecodeRuneInString(s[i:])
+	return r
 }

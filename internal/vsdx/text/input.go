@@ -3,8 +3,10 @@ package text
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/htmlx"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
@@ -420,12 +422,12 @@ func checkAttrs(n *htmlx.Node, allowed map[string]bool) error {
 	return nil
 }
 
-// checkStorable refuses a character XML cannot store.
+// checkStorable refuses a character XML cannot store
+// (xmlscan.InvalidCharAt), naming the first.
 func checkStorable(s string) error {
-	for _, c := range s {
-		if !htmlx.Storable(c) {
-			return fmt.Errorf("text: character %U cannot be stored in XML", c)
-		}
+	if i := xmlscan.InvalidCharAt(s); i >= 0 {
+		c, _ := utf8.DecodeRuneInString(s[i:])
+		return fmt.Errorf("text: character %U cannot be stored in XML", c)
 	}
 	return nil
 }

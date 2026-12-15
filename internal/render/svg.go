@@ -220,7 +220,7 @@ func svgText(s string) string {
 		switch {
 		case r == '\t' || r == '\n' || r == '\r':
 			return ' '
-		case r < 0x20, r >= 0xD800 && r <= 0xDFFF, r == 0xFFFE, r == 0xFFFF:
+		case !xmlscan.IsXMLChar(r):
 			return -1
 		}
 		return r

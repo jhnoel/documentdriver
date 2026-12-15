@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 )
 
@@ -63,10 +64,8 @@ func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]by
 	if find == "" {
 		return nil, 0, errors.New("text: empty find")
 	}
-	for _, c := range with {
-		if !storable(c) {
-			return nil, 0, fmt.Errorf("text: character %U cannot be stored in XML", c)
-		}
+	if i := xmlscan.InvalidCharAt(with); i >= 0 {
+		return nil, 0, fmt.Errorf("text: character %U cannot be stored in XML", runeAt(with, i))
 	}
 	var paras []*tree.Node
 	for _, c := range body.Elements() {

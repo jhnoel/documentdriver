@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // ErrInvalidLaTeX is wrapped by every LaTeX parse error.
@@ -41,10 +42,9 @@ func parseEquation(src string, display bool) (equation, error) {
 	if !utf8.ValidString(src) {
 		return equation{}, fmt.Errorf("%w: not UTF-8", ErrInvalidLaTeX)
 	}
-	for i, r := range src {
-		if !xmlChar(r) {
-			return equation{}, fmt.Errorf("%w: character %U at byte %d cannot appear in an equation", ErrInvalidLaTeX, r, i)
-		}
+	if i := xmlscan.InvalidCharAt(src); i >= 0 {
+		r, _ := utf8.DecodeRuneInString(src[i:])
+		return equation{}, fmt.Errorf("%w: character %U at byte %d cannot appear in an equation", ErrInvalidLaTeX, r, i)
 	}
 	p := &parser{s: []rune(src)}
 	eq := equation{display: display}
@@ -66,17 +66,6 @@ func parseEquation(src string, display bool) (equation, error) {
 			return equation{}, p.unexpectedIn("the end")
 		}
 	}
-}
-
-// xmlChar reports whether r may appear in XML 1.0 character data.
-func xmlChar(r rune) bool {
-	switch {
-	case r == '\t' || r == '\n' || r == '\r':
-		return true
-	case r < 0x20, r >= 0xd800 && r <= 0xdfff, r == 0xfffe, r == 0xffff:
-		return false
-	}
-	return r <= 0x10ffff
 }
 
 // eof reports whether the parser is at the end of the input.
@@ -849,7 +838,7 @@ func (p *parser) unicodeArg() (rune, error) {
 	} else {
 		v, err = strconv.ParseInt(code, 10, 32)
 	}
-	if err != nil || v < 0 || !xmlChar(rune(v)) {
+	if err != nil || v < 0 || !xmlscan.IsXMLChar(rune(v)) {
 		return 0, p.errorf(`\unicode{%s} is not a character an equation can hold`, code)
 	}
 	return rune(v), nil
