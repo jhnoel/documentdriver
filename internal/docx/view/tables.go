@@ -286,9 +286,17 @@ func AttrMap(n *tree.Node) map[string]any {
 // AgentTableInventory is the inventory without what positions already
 // give (commands/tables.rs agent_inventory): no row or cell handles or
 // physical indexes, grid_span 1 and logical true omitted, and empty values
-// pruned.
+// pruned; and only the tables read's markup shows (TableShown): one in a
+// text box, which read shows as a placeholder, is left out
+// (HiddenTables).
 func AgentTableInventory(x *model.XML) []any {
-	tables := TableInventory(x)
+	all := TableInventory(x)
+	tables := make([]any, 0, len(all))
+	for i, t := range Tables(x) {
+		if TableShown(t) {
+			tables = append(tables, all[i])
+		}
+	}
 	for _, t := range tables {
 		for _, r := range t.(map[string]any)["rows"].([]any) {
 			row := r.(map[string]any)
@@ -307,6 +315,18 @@ func AgentTableInventory(x *model.XML) []any {
 		}
 	}
 	return PruneEmpty(tables).([]any)
+}
+
+// HiddenTables returns the addresses of the body tables read's markup
+// does not show (TableShown), which the agent inventory leaves out.
+func HiddenTables(x *model.XML) []string {
+	var out []string
+	for i, t := range Tables(x) {
+		if !TableShown(t) {
+			out = append(out, "table:"+itoa(i+1))
+		}
+	}
+	return out
 }
 
 // PruneEmpty drops null values and empty objects and arrays from objects,

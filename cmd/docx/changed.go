@@ -10,8 +10,9 @@ import (
 // the operations reported. One entry per unit, in read's shape and under
 // read's key for a unit's own address, id:
 //
-//   - a new or changed paragraph, as {id, html}: its markup in the
-//     document read;
+//   - a new or changed paragraph read shows, as {id, html}: its markup
+//     in the document read (one read does not show, in a text box, is
+//     left out: the paragraph holding it is listed);
 //   - a table whose structure or format changed, as read's tables entry;
 //   - a section whose properties changed, as read's sections entry;
 //   - a new or changed comment thread, as read's comments entry.
@@ -37,15 +38,17 @@ func changedUnits(before, now read.Object, paras, gone []string, markup map[stri
 		return changed, deleted
 	}
 	for _, id := range paras {
-		if idsOnly {
+		// A paragraph read does not show (one in a text box, inside a
+		// placeholder) is no entry of its own: the paragraph read shows
+		// that holds it changed with it and is listed.
+		html, shown := markup[id]
+		switch {
+		case !shown:
+		case idsOnly:
 			changed = append(changed, id)
-			continue
+		default:
+			changed = append(changed, read.Object{"id": id, "html": html})
 		}
-		unit := read.Object{"id": id}
-		if html, ok := markup[id]; ok {
-			unit["html"] = html
-		}
-		changed = append(changed, unit)
 	}
 	for _, kind := range []string{"tables", "sections", "comments"} {
 		was := byID(before[kind])

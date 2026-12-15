@@ -7,6 +7,7 @@ import (
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -173,6 +174,11 @@ func (env *Env) resolveTable(at string) (*tableTarget, error) {
 	}
 	if t.table == nil {
 		return nil, reject("not_found", "at", "table address %q does not name a table", at)
+	}
+	// What read does not show is not edited: a table in a text box is
+	// inside a placeholder, whose bytes a send-back keeps (contract §7).
+	if !view.TableShown(t.table) {
+		return nil, reject("operation_failed", "at", "%s is a table read does not show: it is inside a text box, which read shows as a placeholder, or inside other content read leaves out; the table operations do not edit it", at)
 	}
 	return t, nil
 }

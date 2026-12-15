@@ -58,6 +58,9 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 		}
 	}
 	value["tables"] = view.AgentTableInventory(st.XML)
+	for _, at := range view.HiddenTables(st.XML) {
+		st.Pkg.Note(at, "the table is inside a text box, which read shows as a placeholder, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it")
+	}
 	if err := shareCellProperties(value); err != nil {
 		return nil, err
 	}

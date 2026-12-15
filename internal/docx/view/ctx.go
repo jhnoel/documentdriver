@@ -140,6 +140,34 @@ func Tables(x *model.XML) []*tree.Node {
 	return model.Descendants(b, func(n *tree.Node) bool { return model.IsW(n, "tbl") })
 }
 
+// TableShown reports whether read's markup shows body table t: whether
+// the block render reaches it from the body (effectiveStoryChildren)
+// through the cells of the tables that hold it. One inside a paragraph
+// (a text box, which read shows as a placeholder), in an unchosen
+// branch of alternate content or under an element the render does not
+// descend into is not shown.
+func TableShown(t *tree.Node) bool {
+	for c, n := t, t.Parent(); n != nil; c, n = n, n.Parent() {
+		switch {
+		case model.IsW(n, "body"):
+			return true
+		case model.IsW(n, "tc"), model.IsW(n, "tr"), model.IsW(n, "tbl"),
+			model.IsW(n, "sdtContent"), model.IsW(n, "customXml"), model.IsLocal(n, "AlternateContent"):
+		case model.IsW(n, "sdt"):
+			if c != model.ChildW(n, "sdtContent") {
+				return false
+			}
+		case model.IsLocal(n, "Choice"), model.IsLocal(n, "Fallback"):
+			if model.AlternateContentBranch(n.Parent()) != n {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // childrenW returns n's element children that are IsW local.
 func childrenW(n *tree.Node, local string) []*tree.Node {
 	var out []*tree.Node

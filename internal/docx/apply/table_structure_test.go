@@ -119,29 +119,24 @@ func TestTableStructureRefusals(t *testing.T) {
 }
 
 // TestDeleteTableInTextBox: a table that is a text box's only block is
-// part of its paragraph's own content; deleting it leaves the text box a
-// closing paragraph (tracked: an inserted one, which rejecting removes),
-// and a table without rows is refused as unreadable in both modes.
+// inside content read shows as a placeholder, so read does not show it
+// and table.delete refuses it by name in both modes, writing nothing
+// (hunt6 #3; it used to delete it, leaving the text box a closing
+// paragraph); and a table without rows is refused as unreadable in both
+// modes.
 func TestDeleteTableInTextBox(t *testing.T) {
 	box := `<w:p w14:paraId="0000000A"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>` +
 		`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p w14:paraId="00000011"><w:r><w:t>in a box</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
 		`</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`
 	op := `[{"op":"table.delete","at":"table:1"}]`
-	for mode, want := range map[string]string{
-		"direct": `<w:txbxContent><w:p w14:paraId=`,
-		"track":  `<w:delText>in a box</w:delText>`,
-	} {
+	for _, mode := range []string{"track", "direct"} {
 		path := writeDocx(t, box)
-		r := commit(t, path, opsText(t, path, mode, op))
-		if r.Outcome != Committed {
-			t.Fatalf("%s: %+v", mode, r.Diagnostic)
+		r, err := runText(path, opsText(t, path, mode, op), Options{})
+		if err != nil {
+			t.Fatal(err)
 		}
-		got := mainXML(t, path)
-		if !strings.Contains(got, want) {
-			t.Errorf("%s: no %s in %s", mode, want, got)
-		}
-		if mode == "track" && !strings.Contains(got, `</w:tbl><w:p w14:paraId=`) {
-			t.Errorf("track: no closing paragraph after the table: %s", got)
+		if r.Outcome != Rejected || r.Diagnostic.Code != "operation_failed" || r.Diagnostic.Path != "ops[0].at" || !strings.Contains(r.Diagnostic.Message, "placeholder") {
+			t.Errorf("%s: %s %+v, want operation_failed at ops[0].at naming the placeholder", mode, r.Outcome, r.Diagnostic)
 		}
 	}
 	rowless := `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid></w:tbl><w:p w14:paraId="0000000A"/>`
