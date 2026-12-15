@@ -85,9 +85,11 @@ type reuse struct {
 // (complex-script fonts and sizes, language, proofing) and inherited
 // ones stay as they were. Content the comparison cannot follow (a
 // revision, an element read does not show as one of these) keeps none
-// and seeds none: the paragraph is rewritten from the HTML alone.
-func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, pieces map[string]kept, trim, words bool) reuse {
-	old, ok := env.oldUnits(part, p, pieces)
+// and seeds none: the paragraph is rewritten from the HTML alone. rd
+// holds the reads of p's part (styles, link targets) the operation
+// shares across its paragraphs.
+func reuseContent(rd *partReads, p *tree.Node, atoms []html.Atom, pieces map[string]kept, trim, words bool) reuse {
+	old, ok := oldUnits(rd, p, pieces)
 	if !ok {
 		return reuse{atoms: atoms}
 	}
@@ -99,7 +101,6 @@ func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, piece
 	// part in the comparison.
 	breaksShown := !slices.ContainsFunc(old, func(u unit) bool { return u.kind != html.AtomBr })
 	seeds := map[*tree.Node]*html.RunSeed{}
-	var styles *view.Styles
 	seedOf := func(run *tree.Node) *html.RunSeed {
 		if run == nil {
 			return nil
@@ -107,11 +108,8 @@ func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, piece
 		if s, ok := seeds[run]; ok {
 			return s
 		}
-		if styles == nil {
-			styles = view.LoadStyles(env.ReadModel())
-		}
 		rpr := model.ChildW(run, "rPr")
-		s := &html.RunSeed{RPr: rpr, Direct: build.DirectFormat(rpr), Resolved: resolvedFmt(styles.ResolvedRun(run))}
+		s := &html.RunSeed{RPr: rpr, Direct: build.DirectFormat(rpr), Resolved: resolvedFmt(rd.styles().ResolvedRun(run))}
 		seeds[run] = s
 		return s
 	}
@@ -411,8 +409,9 @@ func newUnits(atoms []html.Atom) []unit {
 // XML. Run content read does not show (a last rendered page break) is
 // no unit; a soft hyphen is the character U+00AD. False when p holds
 // content the comparison does not follow: a revision, deleted text, or
-// an element read shows some other way.
-func (env *Env) oldUnits(part string, p *tree.Node, pieces map[string]kept) ([]unit, bool) {
+// an element read shows some other way. rd gives the hyperlink
+// targets of p's part.
+func oldUnits(rd *partReads, p *tree.Node, pieces map[string]kept) ([]unit, bool) {
 	first, inner, inRun := map[*tree.Node]string{}, map[*tree.Node]bool{}, map[*tree.Node]string{}
 	for ref, k := range pieces {
 		if k.inRun {
@@ -424,7 +423,7 @@ func (env *Env) oldUnits(part string, p *tree.Node, pieces map[string]kept) ([]u
 			inner[n] = true
 		}
 	}
-	hrefs, err := env.linkHrefs(part)
+	hrefs, err := rd.hrefs()
 	if err != nil {
 		return nil, false
 	}

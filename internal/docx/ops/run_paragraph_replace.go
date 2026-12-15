@@ -106,6 +106,9 @@ type replaceTarget struct {
 	// read are the notes of the html's <aside data-notes> its references
 	// write (planNotes), nil for none.
 	read *build.ReadNotes
+	// reads are the reads of part shared by the operation's paragraphs;
+	// nil: the paragraph's own.
+	reads *partReads
 }
 
 // unchanged reports whether paragraph.replace leaves paragraph p of part
@@ -146,6 +149,9 @@ func (o *ReplaceParagraph) unchanged(env *Env, part string, p *tree.Node, id str
 // replace replaces the content of the target paragraph (Run).
 func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	part, p, id := t.part, t.p, t.id
+	if t.reads == nil {
+		t.reads = env.partReads(part)
+	}
 	if r := replaceBlocker(p, env.Author); r != nil {
 		return reject(r.Code, r.Path, "the paragraph contains %s — paragraph.replace requires unambiguous content; accept, resolve, or remove it first", r.Gist)
 	}
@@ -268,7 +274,7 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	// Tracked, the unchanged words of a run that changes are split off
 	// it and kept, so the revision records only the words that change.
 	track := env.Mode == ModeTrack
-	ru := env.reuseContent(part, p, atoms, pieces, ordered, track)
+	ru := reuseContent(t.reads, p, atoms, pieces, ordered, track)
 
 	h := t.h
 	if h == nil {
@@ -280,7 +286,7 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 		if err := cutRuns(h, p, ru.cuts); err != nil {
 			return err
 		}
-		ru = env.reuseContent(part, p, atoms, pieces, ordered, track)
+		ru = reuseContent(t.reads, p, atoms, pieces, ordered, track)
 	}
 	atoms = ru.atoms
 	if !ru.same {
@@ -294,7 +300,7 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 		}
 	}
 	if c.Attrs != nil {
-		if err := replaceParagraphProperties(env, h, p, *c.Attrs, style); err != nil {
+		if err := replaceParagraphProperties(env, h, p, *c.Attrs, style, t.reads.styles()); err != nil {
 			return err
 		}
 	}
@@ -390,7 +396,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 	}
 	segs := splitAtKept(atoms)
 	if ordered {
-		hrefs, err := env.linkHrefs(part)
+		hrefs, err := t.reads.hrefs()
 		if err != nil {
 			return err
 		}
@@ -757,10 +763,10 @@ func onlyProps(r *tree.Node) bool {
 // tracked property change. A property p does not set directly whose
 // value is the one it inherits under that style is not written
 // (withoutInherited); one read shows on p that the block element leaves
-// out is removed, so p inherits it (omittedProperties, rulings B10).
-func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.ParaAttrs, style string) error {
+// out is removed, so p inherits it (omittedProperties, rulings B10). styles
+// are the document's, loaded once for the operation.
+func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.ParaAttrs, style string, styles *view.Styles) error {
 	current := heldStyle(p)
-	styles := view.LoadStyles(env.ReadModel())
 	if style == "" && current != "" {
 		// read does not name the default paragraph style: html naming
 		// no style leaves a w:pStyle naming it as it is.

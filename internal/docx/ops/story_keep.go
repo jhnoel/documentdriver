@@ -71,6 +71,9 @@ func (env *Env) keepStory(h *core.Handle, part string, root *tree.Node, paras []
 	}
 
 	track := env.Mode == ModeTrack
+	// The styles and the part's relationships are read once for the
+	// story, not once per paragraph.
+	reads := env.partReads(part)
 	eqTemplate := ""
 	for _, k := range pieces {
 		if model.IsLocal(k.nodes[0], "oMath") || model.IsLocal(k.nodes[0], "oMathPara") {
@@ -88,21 +91,21 @@ func (env *Env) keepStory(h *core.Handle, part string, root *tree.Node, paras []
 	}
 	for i, para := range paras {
 		p := ps[i]
-		ru := env.reuseContent(part, p, para.Atoms, pieces, true, track)
+		ru := reuseContent(reads, p, para.Atoms, pieces, true, track)
 		if len(ru.cuts) > 0 {
 			if err := cutRuns(h, p, ru.cuts); err != nil {
 				return true, err
 			}
-			ru = env.reuseContent(part, p, para.Atoms, pieces, true, track)
+			ru = reuseContent(reads, p, para.Atoms, pieces, true, track)
 		}
 		if !ru.same {
-			t := replaceTarget{part: part, p: p, h: h, link: link,
+			t := replaceTarget{part: part, p: p, h: h, link: link, reads: reads,
 				note: refuseNote("a note can be written only in a paragraph of the document's body")}
 			if err := (&ReplaceParagraph{}).replaceContent(env, h, t, ru.atoms, sent[i], pieces, true, eqTemplate, ru); err != nil {
 				return true, err
 			}
 		}
-		if err := replaceParagraphProperties(env, h, p, para.Attrs, build.StyleOf(para.Attrs)); err != nil {
+		if err := replaceParagraphProperties(env, h, p, para.Attrs, build.StyleOf(para.Attrs), reads.styles()); err != nil {
 			return true, err
 		}
 		if err := env.keepMembership(h, p, para.Attrs, lists, listed); err != nil {
