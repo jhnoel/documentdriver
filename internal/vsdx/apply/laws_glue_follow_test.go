@@ -28,10 +28,14 @@ const followTolerance = 72e-6
 
 // followValue is a glue target as the follow suite sees it: its box,
 // and the point-glued ends of other connectors on it, each "on" when
-// the end is on its site (within followTolerance) or "off".
+// the end is on its site (within followTolerance) or "off". member
+// (not shown) marks a group member: its first move replaces its
+// group-size formulas with values (hunt2 finding 5), so its undo pair
+// restores what read shows, not the bytes (Sticky).
 type followValue struct {
-	box  [4]float64
-	ends string
+	box    [4]float64
+	ends   string
+	member bool
 }
 
 // followGlued returns, for the object id on page, the connector ends
@@ -151,7 +155,7 @@ func followSuite() *laws.Suite[followValue] {
 					}
 					out = append(out, laws.Value[followValue]{
 						Target: laws.Target{Part: lp.part, Addr: o.ID + "#" + strings.Join(ids, ",")},
-						V:      followValue{box: [4]float64{o.Box.X, o.Box.Y, o.Box.W, o.Box.H}, ends: ends},
+						V:      followValue{box: [4]float64{o.Box.X, o.Box.Y, o.Box.W, o.Box.H}, ends: ends, member: o.Parent != ""},
 					})
 				}
 			}
@@ -183,6 +187,7 @@ func followSuite() *laws.Suite[followValue] {
 			mv := func(x, y float64) laws.Op { return &ops.ObjectMoveSpec{At: lawShapeAddr(t.Addr), DX: x, DY: y} }
 			return mv(dx, dy), mv(-dx, -dy)
 		},
+		Sticky: func(v laws.Value[followValue]) bool { return v.V.member },
 		Budget: 3,
 	}
 }

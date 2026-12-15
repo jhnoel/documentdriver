@@ -1070,6 +1070,19 @@ Layers.
   local positions and sizes, which are measured from the group's
   lower-left corner, so their shown `y` changes. `changed` lists the
   group and then every descendant whose shown values changed.
+  A member bound that way can itself be moved (object.move, and
+  object.duplicate with `dx`/`dy`), given a `box`, or given `from`/`to`
+  (a 1-D member): each cell written gets its new value in the group's
+  coordinates and its `Sheet.<group>!Width*k`/`Height*k` formula is
+  replaced by that value, as a drag in Visio resets those cells'
+  formulas; cells not written keep theirs. The member then keeps its
+  local place when the group is resized (the rule above for other
+  children). `read` shows the member moved by `dx`, `dy` on the page
+  whatever the group's rotation and flips. A member cell bound to any
+  other formula (including `Sheet.<N>!Width*k` naming a shape other
+  than the member's own group) is refused under the Formulas rule.
+  That Visio keeps the written value as a drag leaves it is **Visio
+  unconfirmed** (contract change, owner sign-off pending).
 - **Creating and removing groups.** `group.create {at, as, name}`
   groups two or more shapes (2-D shapes, connectors, pictures,
   groups) of one container, the page or one group, as Visio's Group

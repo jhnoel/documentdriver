@@ -1642,6 +1642,37 @@ fixtures; Visio-authored groups' children are, and were read stale
 after a vsdx resize before). Scaling runs only when the transform
 changed, so sending back the box read shows writes nothing.
 
+A member of such a group can be moved, given a box or given ends
+(hunt2 finding 5; contract change, owner sign-off pending). Before,
+object.move, `object.set box` and `object.duplicate` with an offset
+refused every member bound to its group's size under the Formulas
+rule, though vsdx writes that form itself and evaluates it on resize,
+so a plan could not nudge a member of a group it had just made, nor
+move any member of a Visio-made group. Now a cell bound by
+`Sheet.<parent>!Width*k`/`Height*k` to the member's own parent group,
+stored on the member (`groupSizeBound` in `ops/group_bound.go`), is
+written as other placement cells are: the new value, in the parent's
+coordinates (the move's delta goes through the parent frame's
+inverse, so rotated and flipped groups round-trip), with its formula
+removed. Any other formula is refused as before.
+
+Why the value and not a new factor k: Microsoft's ShapeSheet guide
+(learn.microsoft.com, Visio "About Formulas", section "Automatic
+updates to formulas") says that when a shape is resized by its
+handles Visio "resets formulas in the PinX, PinY, Width, and Height
+cells", and that only GUARD protects them. It does not say what a
+drag of a group member writes. The corpus cannot settle it either: a
+survey of every 2-D group member in `VSDX_CORPUS` (scratch script,
+2026-12-15) found 72 Visio-authored members with all four cells in
+the group form, 307 inheriting them from a master, the rest bound to
+other formulas, and none with a constant pin beside group-form size,
+the pattern a drag-reset member would leave. So the written form is
+**Visio unconfirmed**: Visio may instead keep the binding with a new
+k. The consequence is the one the resize rule already states for
+children not so bound: a moved member keeps its local place when the
+group is later resized. Writing `Sheet.<group>!Width*k'` instead is
+the alternative, an owner question.
+
 `group.ungroup` rewrites each child from its page box (`place.Box` in
 the group, `place.Unplace` in the container: Unplace takes the LocPin
 as a fraction of the box, which the first version passed in inches)

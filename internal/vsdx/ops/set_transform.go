@@ -34,7 +34,9 @@ import (
 // LocPin whose formula is not evaluable is refused instead. A cell
 // outside formula.Allowed is refused with operation_failed at the
 // field written (box, rot, flip_h or flip_v), in the formula refusal
-// form, before anything is written. A 1-D shape, whose transform is
+// form, before anything is written, except a group member's cell
+// bound to its group's size (groupSizeBound), which gets the value
+// with the formula replaced. A 1-D shape, whose transform is
 // its ends, is operation_failed at at. A resized group then scales
 // its children bound to its size (scaleGroupChildren), and last the
 // connector ends point-glued to the shape or to a shape inside it
@@ -169,7 +171,7 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 			held = append(held, want)
 			continue
 		}
-		if c, ok := transformRefused(want); ok {
+		if c, ok := transformRefused(want); ok && !groupSizeBound(r, node, want.name) {
 			return nil, "", formulaRefusal(shapeAddr, transformField(s), []formulaCell{c})
 		}
 		cells = append(cells, edit.Cell{N: want.name, V: formatted})

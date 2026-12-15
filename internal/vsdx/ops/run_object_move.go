@@ -28,7 +28,9 @@ import (
 // cells change, its children's cells are untouched. A cell outside
 // the decision (c) allow list is refused with operation_failed
 // naming the cell and its formula, except a 1-D derived cell whose
-// formula is CC1-evaluable. A dynamic connector move reports
+// formula is CC1-evaluable and a group member's cell bound to its
+// group's size (groupSizeBound), which gets the value with the
+// formula replaced. A dynamic connector move reports
 // stale-values "<address> route". Connector ends point-glued to the
 // moved shape (or, for a group, to a shape inside it) follow it onto
 // their sites' new positions (followGlue), and the connectors appear
@@ -129,7 +131,7 @@ func (s *ObjectMoveSpec) Run(ws *edit.Workspace, aliases map[string]string, unit
 				continue
 			}
 		}
-		if c, ok := moveRefused(want); ok {
+		if c, ok := moveRefused(want); ok && !groupSizeBound(r, node, want.name) {
 			return "", nil, nil, "", formulaRefusal(shapeAddr, "at", []formulaCell{c})
 		}
 		cells = append(cells, edit.Cell{N: want.name, V: formatted})
@@ -157,7 +159,7 @@ func moveConnector(ws *edit.Workspace, r *inherit.Resolver, d *doc.Document, h *
 	if err := checkConnectorEditable(r, h, shapeAddr, "at"); err != nil {
 		return false, "", err
 	}
-	cur := endsCurrent{r: r, h: h}
+	cur := endsCurrent{r: r, h: h, node: node}
 	beginX, ok := cur.number(vsd.CellBeginX)
 	if !ok {
 		return false, "", endsCellRefusal(shapeAddr, vsd.CellBeginX)

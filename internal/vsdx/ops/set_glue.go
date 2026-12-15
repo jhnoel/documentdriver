@@ -108,7 +108,7 @@ func setEnds(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, un
 	if _, _, has := r.Cell(h, sheet.ShapeCell(vsd.CellBeginX)); !has {
 		return nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s is not a 1-D shape: from/to and glue apply to a connector", shapeAddr)
 	}
-	cur := endsCurrent{r: r, h: h}
+	cur := endsCurrent{r: r, h: h, node: node}
 	beginX, ok := cur.number(vsd.CellBeginX)
 	if !ok {
 		return nil, "", endsCellRefusal(shapeAddr, vsd.CellBeginX)
@@ -568,10 +568,13 @@ func endOffSite(req endRequest, site geom.Pt, hasSite bool, point geom.Pt, locat
 }
 
 // endsCurrent reads a connector's effective cells through the
-// resolver: numbers and formulas.
+// resolver: numbers and formulas. node, when set, is the connector's
+// Shape element, so an end bound to its group's size can be told
+// (groupSizeBound).
 type endsCurrent struct {
-	r *inherit.Resolver
-	h *inherit.Shape
+	r    *inherit.Resolver
+	h    *inherit.Shape
+	node *tree.Node
 }
 
 // number returns the effective number of the shape-level cell name.
@@ -681,8 +684,10 @@ func isGlueFormula(f string) bool {
 }
 
 // checkEndFormulas refuses writing an end whose current X or Y
-// formula is outside the allow list and is not a glue formula this
-// chunk replaces, in the formula refusal form at field. An end
+// formula is outside the allow list, is not a glue formula this
+// chunk replaces and is not bound to the connector's group's size
+// (groupSizeBound, replaced by the value), in the formula refusal
+// form at field. An end
 // whose desired value and formula already match is not written, so
 // it passes as an identity.
 func checkEndFormulas(shapeAddr, field string, end edit.GlueEnd, cur endsCurrent, xName, yName string) error {
@@ -700,7 +705,7 @@ func checkEndFormulas(shapeAddr, field string, end edit.GlueEnd, cur endsCurrent
 		if current == tc.value && ((has && f == end.Formula) || (!has && end.Formula == "")) && !end.KeepFormula {
 			continue
 		}
-		if !has || f == "" || formula.Allowed(f) || isGlueFormula(f) {
+		if !has || f == "" || formula.Allowed(f) || isGlueFormula(f) || groupSizeBound(cur.r, cur.node, tc.name) {
 			continue
 		}
 		return formulaRefusal(shapeAddr, field, []formulaCell{{name: tc.name, formula: f}})

@@ -299,7 +299,7 @@ var objectSetRules = []string{
 // objectSetRefuses are object.set's document-dependent refusals, one
 // per line. Chunk CC7.
 var objectSetRefuses = []string{
-	"formula-bound cells: a cell bound to a formula vsdx does not evaluate",
+	"formula-bound cells: a cell bound to a formula vsdx does not evaluate (a group member's cell bound to its own group's size, Sheet.<group>!Width*k or Height*k, is not refused: it gets its new value and the formula goes)",
 	"box or text_block box with a width or height that is not positive, unless it is the box read shows (a no-op): invalid_operation",
 	"containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
 	"a member of a container or list (Relationships DEPENDSON): its geometry is not edited in v1",

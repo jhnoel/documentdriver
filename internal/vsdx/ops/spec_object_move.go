@@ -38,7 +38,7 @@ var objectMoveRules = []string{
 // objectMoveRefuses are object.move's document-dependent refusals,
 // one per line. Chunk CC7.
 var objectMoveRefuses = []string{
-	"formula-bound cells: a cell bound to a formula vsdx does not evaluate",
+	"formula-bound cells: a cell bound to a formula vsdx does not evaluate (a group member's cell bound to its own group's size, Sheet.<group>!Width*k or Height*k, is not refused: it gets its new value and the formula goes)",
 	"containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
 	"a member of a container or list (Relationships DEPENDSON): its geometry and membership are not edited in v1",
 	"scaled-page geometry: geometry is not edited on a page with a drawing scale",
