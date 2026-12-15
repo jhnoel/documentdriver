@@ -238,6 +238,9 @@ func (s *TextReplaceSpec) replacePage(ws *edit.Workspace, page *replacePage, _ s
 		if !replaceIsShape(n) {
 			return true
 		}
+		if vsd.Deleted(n) {
+			return false
+		}
 		id, ok := shapeIDOf(n)
 		if !ok {
 			return true
@@ -279,6 +282,9 @@ func (s *TextReplaceSpec) replacePage(ws *edit.Workspace, page *replacePage, _ s
 	page.root.Walk(func(n *tree.Node) bool {
 		if !replaceIsShape(n) {
 			return true
+		}
+		if vsd.Deleted(n) {
+			return false
 		}
 		id, ok := shapeIDOf(n)
 		if !ok {

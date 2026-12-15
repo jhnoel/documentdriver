@@ -238,6 +238,9 @@ func topObjects(contents *tree.Document, container string) []string {
 		if n.Kind() != tree.ElementNode || n.Local() != vsd.ElemShape || !vsd.IsMain(n.Space()) {
 			return true
 		}
+		if vsd.Deleted(n) {
+			return false
+		}
 		id, ok := shapeIDOf(n)
 		if !ok {
 			return true
@@ -264,6 +267,9 @@ func staleDependents(contents *tree.Document, container string, wChanged, hChang
 			return true
 		}
 		if n.Local() == vsd.ElemShape && vsd.IsMain(n.Space()) {
+			if vsd.Deleted(n) {
+				return false
+			}
 			if id, ok := shapeIDOf(n); ok {
 				seen[id]++
 				cur = vsd.ShapeID(container, id, seen[id])

@@ -77,7 +77,7 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 			continue
 		}
 		for c := range g.ElementsSeq() {
-			if c.Local() != vsd.ElemShape {
+			if c.Local() != vsd.ElemShape || vsd.Deleted(c) {
 				continue
 			}
 			if id, ok := c.Attr("ID"); ok {

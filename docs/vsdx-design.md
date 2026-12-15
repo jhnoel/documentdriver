@@ -1045,6 +1045,15 @@ ci`; the maintainer approves every run.
 5. **Inheritance edge cases** (group masters' MasterShape chains, styles
    with Del rows, theme values) are under-specified in the notes; reads
    omit with a note rather than guess.
+   A deleted Shape (`Del` true; MS-VSDX and the Visio XML reference:
+   "deleted locally") is Visio's marker for a master sub-shape an
+   instance deleted: `<Shape Del='1' MasterShape='8' ID='4294967295'/>`,
+   several per page sharing that ID (60973.vsdx, 24 on two pages). It
+   is not an object (`vsd.Deleted`): the model walk, the summary count,
+   every address walk and the edit index skip it and its subtree; a
+   duplicated instance keeps its markers byte for byte; new IDs count
+   from the largest live ID and step past a marker's; integrity does not
+   count markers as duplicate IDs (hunt3 finding 1).
 6. **y-down view** shifts shown y with page height; agents might expect
    Visio's y-up. Mitigation: `cells` shows stored values; help says so.
 7. **Grammar drift from pptx**: X1 catches it.

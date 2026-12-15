@@ -595,7 +595,7 @@ func addLocate(root *tree.Node, pageAddr string, wanted map[string]bool, r *inhe
 	var stack []item
 	push := func(shapes *tree.Node, f place.Frame, m uint32, has bool) {
 		for n := shapes.LastChild(); n != nil; n = n.PrevSibling() {
-			if n.Kind() == tree.ElementNode && n.Local() == vsd.ElemShape && vsd.IsMain(n.Space()) {
+			if n.Kind() == tree.ElementNode && n.Local() == vsd.ElemShape && vsd.IsMain(n.Space()) && !vsd.Deleted(n) {
 				stack = append(stack, item{n, f, m, has})
 			}
 		}
@@ -694,7 +694,7 @@ func (s *ObjectAddSpec) addShape(ws *edit.Workspace, r *inherit.Resolver, d *doc
 	}
 	newID, err := ws.NextShapeID(pageAddr)
 	if err != nil {
-		return "", nil, nil, "", err
+		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}
 	var frag []byte
 	if s.Master != "" {
@@ -904,7 +904,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 	}
 	newID, err := ws.NextShapeID(pageAddr)
 	if err != nil {
-		return "", nil, nil, "", err
+		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}
 	newAddr := vsd.ShapeID(pageAddr, newID, 1)
 	masterH := &inherit.Shape{Master: masterID, HasMaster: true}
@@ -1241,7 +1241,7 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 	}
 	newID, err := ws.NextShapeID(pageAddr)
 	if err != nil {
-		return "", nil, nil, "", err
+		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}
 	begin := emit.End{X: beginX, Y: beginY}
 	end := emit.End{X: endX, Y: endY}

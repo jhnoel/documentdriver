@@ -82,6 +82,9 @@ func duplicateSubtreeRefusal(ws *edit.Workspace, addr string) error {
 		if n.Kind() != tree.ElementNode || n.Local() != vsd.ElemShape || !vsd.IsMain(n.Space()) {
 			return true
 		}
+		if vsd.Deleted(n) {
+			return false
+		}
 		at := addr
 		if n != node {
 			raw, _ := n.Attr("ID")
@@ -129,6 +132,12 @@ func duplicateEditError(err error, addr string) error {
 	switch {
 	case errors.Is(err, edit.ErrNotFound):
 		return cli.Errorf(cli.CodeNotFound, "at", "%s", err)
+	case errors.Is(err, edit.ErrIDSpace):
+		a, perr := vsd.Parse(addr)
+		if perr != nil {
+			return cli.Errorf(cli.CodeInternal, "", "object.duplicate: %v", err)
+		}
+		return idSpaceError(err, vsd.PageID(a.Container, a.PageDup))
 	case errors.Is(err, edit.ErrSharedID):
 		return cli.Errorf(cli.CodeOperationFailed, "at", "%s cannot be duplicated: %v (references to it would be ambiguous)", addr, err)
 	case errors.Is(err, edit.ErrForeignRef):

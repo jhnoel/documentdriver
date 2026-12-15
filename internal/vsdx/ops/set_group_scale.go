@@ -61,7 +61,7 @@ func scaleGroup(ws *edit.Workspace, addr string, depth int) ([]string, []string,
 			continue
 		}
 		for c := range shapes.ElementsSeq() {
-			if c.Local() != vsd.ElemShape {
+			if c.Local() != vsd.ElemShape || vsd.Deleted(c) {
 				continue
 			}
 			idText, _ := c.Attr("ID")

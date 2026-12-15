@@ -212,6 +212,9 @@ func findTextShape(root *tree.Node, id uint32, dup int) *tree.Node {
 			return false
 		}
 		if n.Kind() == tree.ElementNode && vsd.IsMain(n.Space()) && n.Local() == vsd.ElemShape {
+			if vsd.Deleted(n) {
+				return false
+			}
 			if v, ok := n.Attr("ID"); ok {
 				if u, err := strconv.ParseUint(v, 10, 32); err == nil && uint32(u) == id {
 					seen++

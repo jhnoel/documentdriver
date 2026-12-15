@@ -310,6 +310,9 @@ func walkPageShapes(root *tree.Node, page string, visit func(addr string, n *tre
 		if n.Kind() != tree.ElementNode || n.Local() != vsd.ElemShape || !vsd.IsMain(n.Space()) {
 			return true
 		}
+		if vsd.Deleted(n) {
+			return false
+		}
 		id, ok := shapeIDOf(n)
 		if !ok {
 			return true

@@ -183,21 +183,36 @@ type shapeCounter struct {
 	ns tree.NSStack
 	// count is the Shape elements in a Visio main namespace seen so far.
 	count int
+	// depth is the open elements; deletedAt is the depth of the open
+	// deleted shape (vsd.Deleted) whose subtree is not counted, 0 when
+	// none is open.
+	depth, deletedAt int
 }
 
 // Start records the namespace declarations of element n and counts it
-// when it is a Shape in a Visio main namespace.
+// when it is a Shape in a Visio main namespace, leaving out a deleted
+// shape and everything under it (they are not objects).
 func (c *shapeCounter) Start(n *tree.Node) error {
 	c.ns.Push(n)
-	if n.Local() == vsd.ElemShape && vsd.IsMain(c.ns.Space(n)) {
-		c.count++
+	c.depth++
+	if c.deletedAt == 0 && n.Local() == vsd.ElemShape && vsd.IsMain(c.ns.Space(n)) {
+		if vsd.Deleted(n) {
+			c.deletedAt = c.depth
+		} else {
+			c.count++
+		}
 	}
 	return nil
 }
 
-// End drops the namespace declarations of the innermost element.
+// End drops the namespace declarations of the innermost element and
+// closes the deleted shape's subtree when it ends.
 func (c *shapeCounter) End(*tree.Node) error {
 	c.ns.Pop()
+	if c.depth == c.deletedAt {
+		c.deletedAt = 0
+	}
+	c.depth--
 	return nil
 }
 

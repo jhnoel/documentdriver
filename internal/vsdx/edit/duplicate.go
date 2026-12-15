@@ -74,12 +74,9 @@ func (w *Workspace) DuplicateShape(shape string, guid func() string) ([]string, 
 	}
 	pageAddr := vsd.PageID(a.Container, a.PageDup)
 	orig := shapesOf(node)
-	next, err := idx.next()
+	next, err := idx.nextRun(len(orig))
 	if err != nil {
 		return nil, err
-	}
-	if uint64(next)+uint64(len(orig))-1 > uint64(^uint32(0)) {
-		return nil, errors.New("vsdx edit: shape ID space exhausted")
 	}
 	ids := make(map[uint32]uint32, len(orig))
 	for k, n := range orig {
@@ -147,9 +144,7 @@ func (w *Workspace) DuplicateShape(shape string, guid func() string) ([]string, 
 	if err := w.core.Insert(part, core.JustAfter(node), cp, set); err != nil {
 		return nil, err
 	}
-	for _, c := range copies {
-		idx.add(c)
-	}
+	idx.addTree(cp)
 	if prevLast != node {
 		// The copy stands just after the original: it is the last
 		// shape of the container only when the original was.
@@ -167,11 +162,15 @@ func (w *Workspace) DuplicateShape(shape string, guid func() string) ([]string, 
 }
 
 // shapesOf returns the Shape elements of the subtree at n (n first),
-// in document order.
+// in document order, leaving out deleted shapes (vsd.Deleted) and
+// their subtrees: a copy keeps those as they are.
 func shapesOf(n *tree.Node) []*tree.Node {
 	var out []*tree.Node
 	n.Walk(func(e *tree.Node) bool {
 		if isElem(e, vsd.ElemShape) {
+			if vsd.Deleted(e) {
+				return false
+			}
 			out = append(out, e)
 		}
 		return true

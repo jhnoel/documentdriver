@@ -154,7 +154,9 @@ func (w *Workspace) Ungroup(shape string) ([]string, error) {
 	var addrs []string
 	if shapes := child(g, vsd.ElemShapes); shapes != nil {
 		for c := range shapes.ElementsSeq() {
-			if !isElem(c, vsd.ElemShape) {
+			if !isElem(c, vsd.ElemShape) || vsd.Deleted(c) {
+				// A deletion marker is not a child shape: it goes
+				// with the group.
 				continue
 			}
 			kids = append(kids, c)

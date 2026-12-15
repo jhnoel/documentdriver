@@ -2356,7 +2356,7 @@ An address is a string that names one thing in one document.
 | opaque content | `sheet:Budget/opaque:2` (1-based, in the sheet): a chart, image, pivot table or other object the tool does not edit | xlsx | positional |
 | page | `page0` (the page's stored ID); `page0~2` for the second page sharing it | vsdx | yes |
 | master | `master2` (stored ID), read only | vsdx | yes |
-| object | `page0/s5`, `master2/s5`; `page0/s5~2` for the second shape sharing id 5. Group children are addressed by their own id; `parent` names the group | vsdx | yes (`~n` is positional) |
+| object | `page0/s5`, `master2/s5`; `page0/s5~2` for the second shape sharing id 5. Group children are addressed by their own id; `parent` names the group. A shape stored with `Del` true (Visio's marker for a master sub-shape an instance deleted, ID 4294967295) is not an object: `read`, `find` and the SVG leave it out, no address names it (`not_found`), no op writes it, a copy of its instance keeps it byte for byte, and its ID is not one a new shape counts from (a new shape takes one more than the largest live ID, never a marker's). A page whose live shape already holds ID 4294967295 refuses a new shape as `operation_failed` at `at` | vsdx | yes (`~n` is positional) |
 | connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
 | shape data row | `page0/s5/prop:Cost` (the row name) | vsdx | yes |
 | layer | `page0/layer:Connector` (the layer's name; `page0/layer:` for a layer stored with an empty name); `page.set` `layers` writes them by `index` | vsdx | until renamed |

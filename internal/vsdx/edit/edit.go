@@ -270,7 +270,8 @@ func shapeID(e *tree.Node) (uint32, bool) {
 
 // findShape returns the dup-th (1-based) shape with stored ID id in
 // root's tree, in document order (a group before its children), or
-// nil. It walks the whole tree iteratively (tree.Node.Walk).
+// nil. It walks the whole tree iteratively (tree.Node.Walk); a
+// deleted shape (vsd.Deleted) and its subtree are not shapes.
 func findShape(root *tree.Node, id uint32, dup int) *tree.Node {
 	var found *tree.Node
 	seen := 0
@@ -279,6 +280,9 @@ func findShape(root *tree.Node, id uint32, dup int) *tree.Node {
 			return false
 		}
 		if isElem(n, vsd.ElemShape) {
+			if vsd.Deleted(n) {
+				return false
+			}
 			if v, ok := shapeID(n); ok && v == id {
 				seen++
 				if seen == dup {
@@ -295,13 +299,19 @@ func findShape(root *tree.Node, id uint32, dup int) *tree.Node {
 // of the page, nested shapes included, by stored ID in document
 // order (the dup-th shape of an ID is its index in the slice), the
 // largest stored ID, and the last shape child of every Shapes
-// element, keyed by that element. It is built once, on first use,
-// and InsertShape updates it as it inserts.
+// element, keyed by that element. A deleted shape (vsd.Deleted, a
+// master sub-shape an instance deleted) and its subtree are not
+// shapes: they are not in byID and their IDs do not count towards
+// largest, so Visio's marker ID 4294967295 does not exhaust the ID
+// space; their IDs are kept in deleted, so a new ID never repeats
+// one. It is built once, on first use, and InsertShape updates it as
+// it inserts.
 type shapeIndex struct {
 	root    *tree.Node
 	largest uint32
 	seen    bool
 	byID    map[uint32][]*tree.Node
+	deleted map[uint32]bool
 	lasts   map[*tree.Node]*tree.Node
 }
 
@@ -315,15 +325,40 @@ func (w *Workspace) shapeIndexFor(part string, root *tree.Node) *shapeIndex {
 	if idx, ok := w.shapes[part]; ok && idx.root == root {
 		return idx
 	}
-	idx := &shapeIndex{root: root, byID: map[uint32][]*tree.Node{}, lasts: map[*tree.Node]*tree.Node{}}
-	root.Walk(func(n *tree.Node) bool {
-		if n.Kind() == tree.ElementNode && n.Local() == vsd.ElemShape && vsd.IsMain(n.Space()) {
-			idx.add(n)
+	idx := &shapeIndex{root: root, byID: map[uint32][]*tree.Node{}, deleted: map[uint32]bool{}, lasts: map[*tree.Node]*tree.Node{}}
+	idx.addTree(root)
+	w.shapes[part] = idx
+	return idx
+}
+
+// addTree records every shape of the subtree at n in the index, in
+// document order (idx.add), leaving out deleted shapes and their
+// subtrees (idx.addDeleted).
+func (idx *shapeIndex) addTree(n *tree.Node) {
+	n.Walk(func(e *tree.Node) bool {
+		if e.Kind() == tree.ElementNode && e.Local() == vsd.ElemShape && vsd.IsMain(e.Space()) {
+			if vsd.Deleted(e) {
+				idx.addDeleted(e)
+				return false
+			}
+			idx.add(e)
 		}
 		return true
 	})
-	w.shapes[part] = idx
-	return idx
+}
+
+// addDeleted records the IDs of the deleted shape n and of every shape
+// under it as IDs a new shape must not take; none of them is a shape
+// of the index.
+func (idx *shapeIndex) addDeleted(n *tree.Node) {
+	n.Walk(func(e *tree.Node) bool {
+		if isElem(e, vsd.ElemShape) {
+			if id, ok := shapeID(e); ok {
+				idx.deleted[id] = true
+			}
+		}
+		return true
+	})
 }
 
 // add records shape n in the index: its stored ID (in document
@@ -353,16 +388,44 @@ func (idx *shapeIndex) find(id uint32, dup int) *tree.Node {
 	return nil
 }
 
-// next returns one more than the largest shape ID in the index, or 1
-// when the page has no shape ID.
+// ErrIDSpace is returned when a page has no shape ID left for a new
+// shape: a live shape already holds the largest ID (4294967295) or
+// the run of new IDs would pass it.
+var ErrIDSpace = errors.New("vsdx edit: the page's shape IDs are used up")
+
+// next returns the ID of one new shape (nextRun(1)).
 func (idx *shapeIndex) next() (uint32, error) {
-	if !idx.seen {
-		return 1, nil
+	return idx.nextRun(1)
+}
+
+// nextRun returns the first of n consecutive new shape IDs: from one
+// more than the largest live shape ID (1 when the page has none),
+// moved past any ID a deleted shape holds so no new ID repeats one.
+// It is ErrIDSpace when the run would pass 4294967295.
+func (idx *shapeIndex) nextRun(n int) (uint32, error) {
+	if n < 1 {
+		return 0, fmt.Errorf("vsdx edit: a run of %d shape IDs", n)
 	}
-	if idx.largest == ^uint32(0) {
-		return 0, errors.New("vsdx edit: shape ID space exhausted")
+	start := uint64(1)
+	if idx.seen {
+		start = uint64(idx.largest) + 1
 	}
-	return idx.largest + 1, nil
+	for {
+		end := start + uint64(n) - 1 //nolint:gosec // G115: n >= 1, checked above
+		if end > uint64(^uint32(0)) {
+			return 0, ErrIDSpace
+		}
+		moved := false
+		for id := range idx.deleted {
+			if uint64(id) >= start && uint64(id) <= end {
+				start = uint64(id) + 1
+				moved = true
+			}
+		}
+		if !moved {
+			return uint32(start), nil
+		}
+	}
 }
 
 // ensureChild makes sure container has a child of local name through
@@ -385,8 +448,9 @@ func (w *Workspace) ensureChild(part, label string, container *tree.Node, local 
 }
 
 // NextShapeID returns the next free shape ID of a page: one more than
-// the largest ID among all its shapes, nested ones included (notes §9:
-// duplicate IDs make Visio repair the file). Chunk E1.
+// the largest ID among all its live shapes, nested ones included
+// (notes §9: duplicate IDs make Visio repair the file), past any ID a
+// deleted shape holds; ErrIDSpace when none is left. Chunk E1.
 func (w *Workspace) NextShapeID(page string) (uint32, error) {
 	a, err := vsd.Parse(page)
 	if err != nil {
@@ -474,12 +538,7 @@ func (w *Workspace) InsertShape(page, parent string, frag []byte) (string, error
 	// The inserted shape, and any shape nested in its fragment, are
 	// in the page now: record them (and their IDs) so the next lookup
 	// or next ID is the same one a walk of the page would give.
-	u.Walk(func(n *tree.Node) bool {
-		if n.Kind() == tree.ElementNode && n.Local() == vsd.ElemShape && vsd.IsMain(n.Space()) {
-			idx.add(n)
-		}
-		return true
-	})
+	idx.addTree(u)
 	return vsd.ShapeID(vsd.PageID(a.Container, a.PageDup), id, 1), nil
 }
 

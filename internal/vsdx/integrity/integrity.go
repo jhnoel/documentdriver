@@ -359,6 +359,12 @@ func (c *checker) walkShapes(shapes *tree.Node, part, container string, master u
 		at := container
 		if hasID {
 			at = vsd.ShapeID(container, id, 1)
+		}
+		// A deleted shape (vsd.Deleted) is a marker, not a shape: Visio
+		// gives every one the same ID (4294967295, several on one page
+		// in the corpus's 60973.vsdx), so its ID neither repeats a
+		// shape's nor names one.
+		if hasID && !vsd.Deleted(child) {
 			st.ids[id] = true
 			st.counts[id]++
 			if st.counts[id] == 2 {

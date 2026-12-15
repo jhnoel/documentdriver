@@ -615,6 +615,9 @@ func findEndsNode(root *tree.Node, a vsd.Address) *tree.Node {
 		if n.Kind() != tree.ElementNode || n.Local() != vsd.ElemShape || !vsd.IsMain(n.Space()) {
 			return true
 		}
+		if vsd.Deleted(n) {
+			return false
+		}
 		idText, ok := n.Attr("ID")
 		if !ok {
 			return true

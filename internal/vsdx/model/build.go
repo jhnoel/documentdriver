@@ -197,9 +197,14 @@ func (w *walker) place(obj *Object, f place.Frame, master uint32, hasMaster bool
 
 // step builds the object of one shape frame and pushes its nested
 // shapes on the stack. A shape with no usable ID is noted and skipped
-// as an object; its children still walk, in this frame.
+// as an object; its children still walk, in this frame. A deleted
+// shape (vsd.Deleted: a master sub-shape the instance deleted) is no
+// object, and nothing under it is walked.
 func (w *walker) step(fr frame) {
 	node := fr.node
+	if vsd.Deleted(node) {
+		return
+	}
 	head := readShapeHead(node, fr.master, fr.hasMaster)
 	shapes, _, foreign := directChildren(node)
 	if !head.ok {

@@ -130,7 +130,7 @@ func (s *GroupCreateSpec) Run(ws *edit.Workspace, aliases map[string]string, _ s
 	w, h := x1-x0, y1-y0
 	gid, err := ws.NextShapeID(pageAddr)
 	if err != nil {
-		return "", nil, nil, "", err
+		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}
 	group, err := ws.GroupShapes(addrs, groupFragment(s.Name, x0+w/2, y0+h/2, w, h))
 	if err != nil {

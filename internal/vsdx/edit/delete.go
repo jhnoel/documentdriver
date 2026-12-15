@@ -66,6 +66,11 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 		if !isElem(n, vsd.ElemShape) {
 			return true
 		}
+		if vsd.Deleted(n) {
+			// A deletion marker is not an object: it goes with the
+			// shape but is not one of the deleted addresses.
+			return false
+		}
 		id, ok := shapeID(n)
 		if !ok {
 			return true
