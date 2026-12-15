@@ -286,7 +286,9 @@ func limitName(e Edit) string {
 // Rename rewrites every sheet prefix in src that names old (ignoring
 // case), the ends of 3-D spans included, to name, quoting it when it
 // needs quotes (NeedsQuote: R10's re-quoting of names that look like
-// references) and dropping quotes it no longer needs. References into
+// references) and dropping quotes only the old name needed; quotes no
+// name of the prefix needed are kept ('Sheet1'! stays quoted), and a
+// span written with its ends quoted apart stays so. References into
 // other workbooks, unqualified references and every other byte are
 // unchanged. Text in string literals (INDIRECT("Old!A1")) is not a
 // reference and is not changed.
@@ -323,15 +325,93 @@ func renameToken(text, old, name string, afterColon, apart bool) string {
 		return text
 	}
 	first, last := pre.First, pre.Last
-	hit := false
-	if strings.EqualFold(first, old) {
-		first, hit = name, true
-	}
-	if last != "" && strings.EqualFold(last, old) {
-		last, hit = name, true
-	}
-	if !hit {
+	hitFirst := strings.EqualFold(first, old)
+	hitLast := last != "" && strings.EqualFold(last, old)
+	if !hitFirst && !hitLast {
 		return text
 	}
-	return spanPrefix(first, last, afterColon, apart) + rest
+	if hitFirst {
+		first = name
+	}
+	if hitLast {
+		last = name
+	}
+	if !afterColon {
+		// After ":" a span's quotes may be the context's, not a choice
+		// (A:'Jan':'Mar'! keeps A:Jan from reading as columns): there
+		// the prefix is written afresh.
+		if wa, wb, ok := splitApart(pre); ok {
+			a, b := renamedEnd(wa, pre.First, first, hitFirst, apart), renamedEnd(wb, pre.Last, last, hitLast, apart)
+			if a[0] != '\'' && b[0] != '\'' {
+				// Both ends bare would make it a bare span (Jan:Mar!),
+				// which a later rename writes as one quoted span: the
+				// quotes stay, so that the form does.
+				a, b = renamedEnd(wa, pre.First, first, hitFirst, true), renamedEnd(wb, pre.Last, last, hitLast, true)
+			}
+			if (a[0] == '\'' || !NeedsQuote(first)) && (b[0] == '\'' || !NeedsQuote(last)) {
+				return a + ":" + b + "!" + rest
+			}
+		}
+	}
+	p := SheetPrefix(first, last)
+	if p[0] != '\'' && !NeedsQuote(first) && (last == "" || !NeedsQuote(last)) && quotedByChoice(pre) && (!afterColon || last == "") {
+		p = quotedPrefix(first, last)
+	}
+	if afterColon && last != "" && (apart || p[0] == '\'') {
+		p = quotedApart(first, last)
+	}
+	return p + rest
+}
+
+// quotedByChoice reports whether prefix pre was written in quotes that
+// none of its sheet names needs ('Sheet1'!): a rename keeps them, so
+// that renaming there and back restores the text whenever the
+// intermediate name needs no quotes either. Quotes a name needed are
+// not kept for a new name that needs none.
+func quotedByChoice(pre Prefix) bool {
+	return pre.Quoted && !NeedsQuote(pre.First) && (pre.Last == "" || !NeedsQuote(pre.Last))
+}
+
+// splitApart returns the two ends of a 3-D span prefix written with its
+// ends quoted apart ('Jan':'Mar'!, or one end bare: Jan:'My Sheet'!),
+// each as written; ok is false for any other prefix ('Jan:Mar'!,
+// Jan:Mar!, a single sheet).
+func splitApart(pre Prefix) (first, last string, ok bool) {
+	if !pre.ThreeD() || !pre.Quoted || pre.HasBook {
+		return "", "", false
+	}
+	body := strings.TrimSuffix(pre.Text, "!")
+	e := sheetPart(body, 0)
+	if e <= 0 || e >= len(body) || body[e] != ':' {
+		return "", "", false
+	}
+	return body[:e], body[e+1:], true
+}
+
+// renamedEnd returns one end of a span written apart after a rename:
+// written as it was when it was not renamed (renamed false), else name,
+// quoted when it needs quotes or when the end was quoted though its old
+// name (was) needed none, or when keep asks to keep the quotes it had
+// (Rename's second pass, when a bare end ran into the other: 'S':A!
+// renamed back to S:A! would read as the columns S:A). renameToken
+// writes the span afresh instead when an end left bare needs quotes
+// ('S':0! renamed).
+func renamedEnd(written, was, name string, renamed, keep bool) string {
+	if !renamed {
+		return written
+	}
+	if NeedsQuote(name) || written[0] == '\'' && (keep || !NeedsQuote(was)) {
+		return "'" + strings.ReplaceAll(name, "'", "''") + "'"
+	}
+	return name
+}
+
+// quotedPrefix writes the prefix for sheet first or the span first:last
+// quoted as one ('Jan:Mar'!), "!" included, for names that hold no ":".
+func quotedPrefix(first, last string) string {
+	p := "'" + strings.ReplaceAll(first, "'", "''")
+	if last != "" {
+		p += ":" + strings.ReplaceAll(last, "'", "''")
+	}
+	return p + "'!"
 }

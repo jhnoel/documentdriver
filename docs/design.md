@@ -4123,6 +4123,15 @@ change font once the part is added (seen in a headless conversion of
   pushed off the sheet; a cell pushed past still refuses (hunt4
   finding 5: 94 corpus workbooks have a run to 16384).
   Shared formulas whose master mentions the sheet are unshared first.
+  `Rename` changes only the sheet name of a prefix that names the
+  renamed sheet: quotes no name of the prefix needs ('Sheet1'!) are
+  kept, a 3-D span written with its ends quoted apart stays so (an end
+  not renamed keeps its bytes), and quotes only the old name needed go.
+  Renaming there and back restores the text whenever the intermediate
+  name can keep the original's quoting (hunt4 finding 9); 'Sheet1' to
+  'Hunt Tmp' and back is Sheet1, since Sheet1 to 'Hunt Tmp' and back
+  must be, and a reference spelled in another case than the sheet takes
+  the sheet's.
 
 References are rewritten in three closed tiers, one test per entry:
 rewritten (cell formulas, defined names, dimension, merges, cols,

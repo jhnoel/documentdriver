@@ -2,6 +2,7 @@ package formula
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -10,6 +11,7 @@ var fuzzSeeds = []string{
 	"{1,2;-3,\"x\"}", "_xlfn._xlws.SORT(_xlfn.ANCHORARRAY(A1))", "_xlfn.LET(_xlpm.x,1,_xlpm.x)",
 	"A1 B1:C3", "(A1,B1)", "IF(A1,,#N/A)", "Sheet2!#REF!", "\"open", "'a':'b'!A1", "A:A+1:1",
 	"A1048576:XFD1048576", "Sheet・1!A1", "1E+5%", "A1#", "@A1", "A:Gone:A!A",
+	"'S'!A1+S!B2", "SUM('S':'Mar'!A1)+'Jan:S'!B2", "A:'S':'Mar'!A1",
 }
 
 // FuzzLex: the tokens of any input join back to it, with offsets in
@@ -80,6 +82,19 @@ func FuzzShift(f *testing.F) {
 		if Validate(s) == nil && Rename(r2, "S", "My Sheet") != r1 {
 			t.Fatalf("rename of %q is not stable", s)
 		}
+		// Sequencing law (hunt4 finding 9): to a name that needs no
+		// quotes and back restores the bytes, for a formula that spells
+		// the sheet as it is named (no s or ſ, which fold to S) and does not name
+		// the intermediate sheet. Names no sheet can have (holding ":",
+		// as in 'S:'!A and 'S::0'!A), bare names that need quotes
+		// ('S':0!A) and spans after ":", whose quotes may be the
+		// context's (A:'Feb':'Mar'!A1), are written afresh
+		// (sheetNamesPlain).
+		if Validate(s) == nil && !strings.ContainsAny(s, "sſ") && !strings.Contains(strings.ToUpper(s), "TQ") && sheetNamesPlain(s) {
+			if there := Rename(s, "S", "Tq"); Rename(there, "Tq", "S") != s {
+				t.Fatalf("rename of %q to Tq and back: %q then %q", s, there, Rename(there, "Tq", "S"))
+			}
+		}
 		if Validate(s) == nil {
 			for _, rn := range [][2]string{{"S", "My Sheet"}, {"Gone", "Q"}} {
 				r, a := Rename(s, rn[0], rn[1]), Lex(s)
@@ -99,4 +114,34 @@ func FuzzShift(f *testing.F) {
 			}
 		}
 	})
+}
+
+// sheetNamesPlain reports whether every sheet name src writes is one a
+// sheet may have (no ":"), every name written without quotes is one
+// NeedsQuote lets go bare, and no 3-D span follows a ":" token.
+func sheetNamesPlain(src string) bool {
+	toks := Lex(src)
+	for i, t := range toks {
+		if t.Kind != Ref && t.Kind != Name && t.Kind != Func {
+			continue
+		}
+		pre, _, ok := SplitQualified(t.Text)
+		if !ok || !pre.HasSheet() {
+			continue
+		}
+		if pre.ThreeD() && i > 0 && toks[i-1].Text == ":" {
+			return false
+		}
+		if strings.Contains(pre.First+pre.Last, ":") || strings.HasSuffix(pre.Text, ":'!") {
+			return false
+		}
+		if a, b, apart := splitApart(pre); apart {
+			if a[0] != '\'' && NeedsQuote(pre.First) || b[0] != '\'' && NeedsQuote(pre.Last) {
+				return false
+			}
+		} else if !pre.Quoted && (NeedsQuote(pre.First) || pre.Last != "" && NeedsQuote(pre.Last)) {
+			return false
+		}
+	}
+	return true
 }
