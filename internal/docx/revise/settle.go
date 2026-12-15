@@ -95,6 +95,9 @@ type settler struct {
 	// settled mark revision (kept when dropLinks) or w:rPrChange (kept
 	// when dropRecordProps).
 	markProps []*tree.Node
+	// paraProps are the paragraph w:pPr elements that held a settled
+	// w:pPrChange (kept when dropRecordProps).
+	paraProps []*tree.Node
 	// dropRecordProps is Options.DropEmptiedLinks or
 	// Options.DropEmptiedRecordProps.
 	dropRecordProps bool
@@ -365,7 +368,8 @@ func (s *settler) resolveMark(p, m *tree.Node) error {
 // emptiedMarkProps removes each paragraph mark w:rPr that held a settled
 // mark revision or w:rPrChange and is still in its document with no
 // attributes and no child elements, then its w:pPr when that is left the
-// same way (Options.DropEmptiedLinks, DropEmptiedRecordProps). They
+// same way, and each paragraph w:pPr that held a settled w:pPrChange
+// and is left empty (Options.DropEmptiedLinks, DropEmptiedRecordProps). They
 // held the revision before settling, so an empty w:rPr or w:pPr the
 // input had is never one of them (R4).
 func (s *settler) emptiedMarkProps(*tree.Node) error {
@@ -379,6 +383,13 @@ func (s *settler) emptiedMarkProps(*tree.Node) error {
 			return err
 		}
 		if ppr != nil && model.IsW(ppr, "pPr") && attached(ppr) && empty(ppr) {
+			if err := s.remove(ppr); err != nil {
+				return err
+			}
+		}
+	}
+	for _, ppr := range s.paraProps {
+		if attached(ppr) && empty(ppr) {
 			if err := s.remove(ppr); err != nil {
 				return err
 			}

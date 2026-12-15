@@ -88,6 +88,13 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 		// does for a settled mark revision.
 		s.markProps = append(s.markProps, parent)
 	}
+	if s.dropRecordProps && inner == "pPr" && model.IsW(parent, "pPr") && model.IsW(parent.Parent(), "p") {
+		// Settling a w:pPrChange can leave the paragraph's properties
+		// empty (an accepted change that removed its only property):
+		// emptiedMarkProps drops them then. An empty w:pPr the input
+		// stored held no record and is kept (R4).
+		s.paraProps = append(s.paraProps, parent)
+	}
 	if s.accept || inner == "" || parent == nil {
 		return s.remove(r)
 	}

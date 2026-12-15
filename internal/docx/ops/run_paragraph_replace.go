@@ -681,8 +681,11 @@ func isolateObject(h *core.Handle, obj *tree.Node) (*tree.Node, error) {
 
 // deleteLive records the deletion of the live content of container c
 // (the paragraph, or a wrapper in it) but the kept nodes: runs and
-// equations go into the author's w:del; hyperlinks, fields, smart tags,
-// custom XML and bidi wrappers are descended into; a content control,
+// equations go into the author's w:del, a complex field's character
+// and code runs with its result (a field not kept goes whole, and
+// model.Placeholders refuses a paragraph holding part of one);
+// hyperlinks, fields, smart tags, custom XML and bidi wrappers are
+// descended into; a content control,
 // ruby, alternate content or unknown element (a placeholder delete
 // lists) is removed outright, which track mode refused beforehand.
 // Markers and properties stay.
@@ -691,7 +694,7 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 		switch {
 		case keep[n], model.IsW(n, "pPr"), model.IsW(n, "p"):
 		case model.IsW(n, "r") || model.IsLocal(n, "oMath") || model.IsLocal(n, "oMathPara"):
-			if onlyProps(n) {
+			if onlyProps(n) && !fieldCode(n) {
 				continue
 			}
 			if err := env.Rev.Delete(h, []*tree.Node{n}); err != nil {
@@ -744,6 +747,13 @@ func holdsAny(n *tree.Node, keep map[*tree.Node]bool) bool {
 		return !found
 	})
 	return found
+}
+
+// fieldCode reports whether run r holds a complex field's character
+// (w:fldChar) or code (w:instrText): it is part of a field, and goes
+// when the field does.
+func fieldCode(r *tree.Node) bool {
+	return model.ChildW(r, "fldChar") != nil || model.ChildW(r, "instrText") != nil
 }
 
 // onlyProps reports whether run r holds nothing but properties and
