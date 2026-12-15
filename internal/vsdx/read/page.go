@@ -272,7 +272,8 @@ func storedMaster(obj *model.Object) string {
 	return obj.StoredMaster
 }
 
-// fillJSON shows a fill as read shows it.
+// fillJSON shows a fill as read shows it: nil for a fill not derived
+// or one read leaves out (Unshown, named in omitted).
 func fillJSON(p *model.Paint) any {
 	if p == nil {
 		return nil
@@ -280,7 +281,7 @@ func fillJSON(p *model.Paint) any {
 	if p.None {
 		return "none"
 	}
-	if p.Hex == "" {
+	if p.Hex == "" || p.Unshown {
 		return nil
 	}
 	if p.Pattern != "" {

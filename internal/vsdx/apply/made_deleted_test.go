@@ -36,9 +36,9 @@ var madeDeletedRows = []madeDeletedRow{
 	{name: "group.create/ungroup", fixture: "v5-glue", plan: `{"ops":[
  {"op":"group.create","at":["page0/s1","page0/s2"],"as":"g"},
  {"op":"group.ungroup","at":"$g"}]}`},
-	{name: "group.create/ungroup rotated", fixture: "v9-rotation", page: "page0",
-		open: "ungroup writes Angle 1.5707963267948966 where the input stored 1.570796326794897 (same value, other digits)",
-		plan: `{"ops":[
+	// ungroup keeps the stored Angle digits when the value is the same
+	// (a09f3fb, shownSize): a strict no-op, no longer an open row.
+	{name: "group.create/ungroup rotated", fixture: "v9-rotation", plan: `{"ops":[
  {"op":"group.create","at":["page0/s1","page0/s2"],"as":"g"},
  {"op":"group.ungroup","at":"$g"}]}`},
 	{name: "page.add/delete with objects", fixture: "v1-minimal", plan: `{"ops":[
@@ -162,7 +162,7 @@ func madeDeletedSource(t *testing.T, row madeDeletedRow) string {
 	if row.fixture != "" {
 		return vsdxtest.Fixture(t, row.fixture)
 	}
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

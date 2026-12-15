@@ -25,7 +25,8 @@ func fillCells(f *PaintSpec, hex string) []edit.Cell {
 
 // styleFillMatches reports whether st already shows the fill f with
 // colour hex, as read shows it: the same foreground; for a solid f a
-// FillPattern read shows as solid (1, none stored, or a gradient);
+// FillPattern read shows as solid (1, or none stored; read leaves a
+// gradient out, so a solid fill on one is a change, ruling D10);
 // for a pattern the same FillPattern and the same background (clear
 // when the effective FillBkgndTrans is at least 1, else the
 // effective FillBkgnd with no transparency).
@@ -39,10 +40,11 @@ func styleFillMatches(st *styleShape, f *PaintSpec, hex string) bool {
 		n, _ := vsd.Number(f.Pattern)
 		want = n
 	}
-	// read shows {"hex"} alone for a solid fill, for a FillPattern no
-	// sheet stores, and for one outside the named patterns (a
-	// gradient, 25 to 40; read's paintFill), so a solid fill matches
-	// each of them; styleFillHex already refused a themed or
+	// read shows {"hex"} alone for FillPattern 1 and for a
+	// FillPattern no sheet stores, so a solid fill matches only
+	// those; a gradient (25 to 40) and a number MS-VSDX does not
+	// define read as no fill (read's paintFill), so a solid fill on
+	// them is written. styleFillHex already refused a themed or
 	// non-numeric pattern.
 	got := 1.0
 	if _, stored := styleStoredCell(st, vsd.CellFillPattern); stored {
@@ -53,7 +55,7 @@ func styleFillMatches(st *styleShape, f *PaintSpec, hex string) bool {
 		got = n
 	}
 	if f.Pattern == "" {
-		return got != 0 && !namedPattern(got)
+		return got == 1
 	}
 	if got != want {
 		return false
@@ -67,11 +69,4 @@ func styleFillMatches(st *styleShape, f *PaintSpec, hex string) bool {
 	}
 	bg, ok := styleColorCell(st, vsd.CellFillBkgnd)
 	return ok && trans == 0 && bg == f.BgHex
-}
-
-// namedPattern reports whether FillPattern n is one read shows as a
-// pattern fill: a whole number from vsd.FillPatternMin to
-// vsd.FillPatternMax.
-func namedPattern(n float64) bool {
-	return n >= vsd.FillPatternMin && n <= vsd.FillPatternMax && n == float64(int(n))
 }

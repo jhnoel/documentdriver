@@ -214,3 +214,11 @@ const (
 	FillPatternMin = 2
 	FillPatternMax = 24
 )
+
+// FillGradientMin and FillGradientMax bound the stored FillPattern
+// numbers that are gradients (MS-VSDX FillPattern cell, 25 to 40),
+// which read does not show (docs/contract.md §3, Pattern fills).
+const (
+	FillGradientMin = 25
+	FillGradientMax = 40
+)

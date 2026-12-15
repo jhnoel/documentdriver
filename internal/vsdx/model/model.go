@@ -119,13 +119,16 @@ type Object struct {
 // Pattern is set, the foreground of that pattern (its name from
 // vsd.FillPatternNames, or the stored number) over a background:
 // BgNone when the background is clear, else BgHex ("" when not
-// derived).
+// derived). Unshown marks a fill read leaves out (a gradient, or a
+// FillPattern MS-VSDX does not define; the object's omitted says
+// which) whose foreground Hex the view still draws solid.
 type Paint struct {
 	None    bool
 	Hex     string
 	Pattern string
 	BgNone  bool
 	BgHex   string
+	Unshown bool
 }
 
 // Line is a line: None, or its weight in points, colour and Visio

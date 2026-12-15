@@ -37,10 +37,15 @@ func paint(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 // parsed as a number), such a themed or
 // unresolvable foreground, or a pattern that is not a number, leaves
 // the fill out with an omission; a foreground no sheet stores leaves
-// it out silently when no pattern is stored either. The fill's origin
-// is the most inherited of the pattern and foreground cells' origins.
+// it out silently when no pattern is stored either. A gradient
+// (FillPattern 25 to 40) or a number MS-VSDX does not define is not
+// shown either (fillUnshown): its omission gives that reason, and
+// when the foreground is derived the fill is kept for the view, marked
+// Unshown, with no origin. The fill's origin is the most inherited of
+// the pattern and foreground cells' origins.
 func paintFill(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 	patternN := 1.0
+	unshown := ""
 	pattern, patternOrigin, patternOk, why := r.Effective(s, sheet.ShapeCell(vsd.CellFillPattern))
 	if patternOk {
 		if pattern.V == vsd.ValueThemed {
@@ -58,24 +63,38 @@ func paintFill(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 			return
 		}
 		patternN = n
+		unshown = fillUnshown(n, pattern.V)
+	}
+	// omit records why the fill is left out: the pattern's reason
+	// when read shows no fill of that pattern at all, else why.
+	omit := func(why string) {
+		if unshown != "" {
+			why = unshown
+		}
+		o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: why})
 	}
 	fore, foreOrigin, foreOk, foreWhy := r.Effective(s, sheet.ShapeCell(vsd.CellFillForegnd))
 	if !foreOk {
 		if patternOk {
-			o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: vsd.CellFillForegnd + " not stored"})
+			omit(vsd.CellFillForegnd + " not stored")
 		}
 		return
 	}
 	if fore.V == vsd.ValueThemed {
-		o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: foreWhy})
+		omit(foreWhy)
 		return
 	}
 	hex, ok := paintColor(r, fore.V)
 	if !ok {
-		o.Omitted = append(o.Omitted, Omission{Prop: "fill", Reason: "colour " + fore.V + " not resolved"})
+		omit("colour " + fore.V + " not resolved")
 		return
 	}
 	o.Fill = &Paint{Hex: hex}
+	if unshown != "" {
+		o.Fill.Unshown = true
+		omit(unshown)
+		return
+	}
 	best := boxOrigin(patternOrigin, foreOrigin)
 	if patternN >= vsd.FillPatternMin && patternN <= vsd.FillPatternMax && patternN == float64(int(patternN)) {
 		key := vsd.FormatInches(patternN)
@@ -86,6 +105,23 @@ func paintFill(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 		best = boxOrigin(best, paintBackground(o, r, s))
 	}
 	setOrigin(o, "fill", best)
+}
+
+// fillUnshown returns why read does not show a fill of the non-zero
+// FillPattern n (stored as v), or "" when it shows one: a gradient
+// (vsd.FillGradientMin to vsd.FillGradientMax), whose stops are not
+// read, is "gradient fill not derived" (ruling D10: a gradient is not
+// its foreground colour); a number MS-VSDX does not define (not a whole
+// number from 1 to vsd.FillGradientMax) is "FillPattern <v> not
+// derived".
+func fillUnshown(n float64, v string) string {
+	switch {
+	case n != float64(int(n)) || n < 1 || n > vsd.FillGradientMax:
+		return vsd.CellFillPattern + " " + v + " not derived"
+	case n >= vsd.FillGradientMin:
+		return "gradient fill not derived"
+	}
+	return ""
 }
 
 // paintBackground sets the background of o's pattern fill from the
