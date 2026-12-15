@@ -69,6 +69,9 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	// What the old story holds, and what the html sends back.
 	id := &build.Existing{Equations: build.Equations{}, Placeholders: map[string]model.Placeholder{}}
 	var have []string
+	// untracked names the first story child the tracked layout cannot
+	// hold (a table, a content control).
+	untracked := ""
 	if part != "" {
 		root, err := env.storyRoot(part)
 		if err != nil {
@@ -81,23 +84,22 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 			id.Equations[ref] = build.Equation{Node: e, LaTeX: latex}
 		}
 		id.Placeholders = phs
-		if track {
-			for _, ch := range root.Elements() {
-				if !isParagraphOrMarker(ch) {
-					return reject("refused_in_mode", "html", "%s cannot be tracked here: the current story holds a %s, and only paragraphs are tracked in a header or footer; use a direct plan", c.word+".set", ch.Local())
-				}
+		for _, ch := range root.Elements() {
+			if !isParagraphOrMarker(ch) && untracked == "" {
+				untracked = ch.Local()
 			}
 		}
 	}
 	var sent []string
+	keptPlaceholder := ""
 	for _, p := range paras {
 		for _, a := range p.Atoms {
 			if !isKept(a) {
 				continue
 			}
 			sent = append(sent, a.Ref)
-			if track && a.Kind == html.AtomOpaque {
-				return reject("refused_in_mode", "html", "%s keeps placeholder %s: moving existing content into a new paragraph cannot be tracked; use a direct plan, or list it in delete", c.word+".set", a.Ref)
+			if a.Kind == html.AtomOpaque && keptPlaceholder == "" {
+				keptPlaceholder = a.Ref
 			}
 		}
 	}
@@ -115,9 +117,16 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	}
 	opt := build.Options{CharacterStyle: env.characterStyle, Identity: id, EquationRunProperties: eqTemplate, ComplexFields: track}
 	// Tracked, a story that the html leaves as it is records nothing, as
-	// directly (rulings B21, R2): read's own markup sent back is a no-op.
-	if track && part != "" && len(have) == 0 && (kind != "first" || titlePageOn(sect)) && env.storyUnchanged(part, paras, opt) {
+	// directly (rulings B21, R2): read's own markup sent back is a no-op,
+	// its kept placeholders and content controls included.
+	if track && part != "" && len(del) == 0 && (kind != "first" || titlePageOn(sect)) && env.storyUnchanged(part, paras, opt) {
 		return nil
+	}
+	if track && untracked != "" {
+		return reject("refused_in_mode", "html", "%s cannot be tracked here: the current story holds a %s, and only paragraphs are tracked in a header or footer; use a direct plan", c.word+".set", untracked)
+	}
+	if track && keptPlaceholder != "" {
+		return reject("refused_in_mode", "html", "%s keeps placeholder %s: moving existing content into a new paragraph cannot be tracked; use a direct plan, or list it in delete", c.word+".set", keptPlaceholder)
 	}
 
 	sh, err := env.sectionHandle(sect)
@@ -144,17 +153,21 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 		return err
 	}
 	opt.Link, opt.LinkAnchor = env.storyLink(part), build.LinkSplitter(env.WS, part)
-	if err := env.fillStory(env.Story(part, root), root, paras, opt, lists, track); err != nil {
+	if err := env.fillStory(env.Story(part, root), part, root, paras, opt, lists, track, nil); err != nil {
 		return err
 	}
 	env.Deleted = append(env.Deleted, del...)
 	return nil
 }
 
-// fillStory gives story root (held by h) paras as its whole content
-// (setStory): through the tracked layout, or, directly, outright when
-// the layout cannot hold the story.
-func (env *Env) fillStory(h *core.Handle, root *tree.Node, paras []build.Para, opt build.Options, lists *build.Lists, track bool) error {
+// fillStory gives story root of part (held by h) paras as its whole
+// content (setStory): paragraph by paragraph where the story pairs with
+// the html (keepStory, which link serves), else through the tracked
+// layout, or, directly, outright when the layout cannot hold the story.
+func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []build.Para, opt build.Options, lists *build.Lists, track bool, link func(string) (string, error)) error {
+	if kept, err := env.keepStory(h, part, root, paras, lists, link); kept || err != nil {
+		return err
+	}
 	olds := root.Elements()
 	fill := func(p *tree.Node, para build.Para) ([][]*tree.Node, error) {
 		if err := build.Properties(h, p, para.Attrs); err != nil {
@@ -228,7 +241,7 @@ func (env *Env) storyUnchanged(part string, paras []build.Para, opt build.Option
 	priv.Deleted, priv.Created = nil, nil
 	opt.ComplexFields = false
 	opt.Link, opt.LinkAnchor = env.existingLink(part), build.LinkSplitter(env.WS, part)
-	if err := priv.fillStory(core.Private(docxedit.Format, cp.Root()), cp.Root(), paras, opt, lists, false); err != nil {
+	if err := priv.fillStory(core.Private(docxedit.Format, cp.Root()), part, cp.Root(), paras, opt, lists, false, opt.Link); err != nil {
 		return false
 	}
 	if _, err := priv.Rev.Finish(); err != nil {
