@@ -1,0 +1,356 @@
+package apply
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/docx/math"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/read"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
+)
+
+// The result is a function of the input and the output (rulings R1, R3,
+// B15): changed is every paragraph whose read differs (or that is new),
+// and every table, section and comment thread whose read entry differs;
+// deleted is every paragraph and comment address of the input that no
+// longer resolves. A paragraph read shows is judged by its element in
+// read's markup (with the list item and list that hold it, which carry
+// its label); one read does not show (in a text box) by its bytes, and
+// is listed as {"id"} alone. The helpers below derive both sets from
+// read alone and compare them with what ChangedUnits reports.
+
+// docUnits is what read shows of one document, for the result check.
+type docUnits struct {
+	// paras is each addressed paragraph's read: "shown " and its element
+	// in the markup for one read shows, "hidden " and its bytes (paraIds
+	// left out) for one it does not, by address, with order their order.
+	paras map[string]string
+	order []string
+	// units are read's tables, sections and comments (read.Units), each
+	// entry encoded, by address.
+	units map[string]string
+	// comments are the comment addresses.
+	comments map[string]bool
+	// body are the body paragraphs read shows, with their text, in order
+	// (read's selections), for choosing plan targets.
+	body [][2]string
+	// tables, sections are the table and section addresses read lists.
+	tables, sections []string
+}
+
+// reTag matches one tag of read's markup: its closing slash, name and
+// attributes (quoted values may hold '>').
+var reTag = regexp.MustCompile(`<(/?)([A-Za-z][A-Za-z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>`)
+
+// reIDAttr finds an id attribute in a tag's attribute text.
+var reIDAttr = regexp.MustCompile(`(?:^|\s)id="([^"]*)"`)
+
+// reParaID matches a stored paragraph id attribute in paragraph bytes.
+var reParaID = regexp.MustCompile(`\s[A-Za-z0-9]+:paraId="[^"]*"`)
+
+// shownParagraphs returns each element of markup that has an id, as
+// read shows it, prefixed by the start tags of the list item it is the
+// first element of and of that item's list.
+func shownParagraphs(markup string) map[string]string {
+	type open struct {
+		name, tag, id string
+		start         int
+		children      int
+	}
+	out := map[string]string{}
+	var stack []open
+	for _, m := range reTag.FindAllStringSubmatchIndex(markup, -1) {
+		closing := m[3] > m[2]
+		name := markup[m[4]:m[5]]
+		attrs := markup[m[6]:m[7]]
+		if closing {
+			for k := len(stack) - 1; k >= 0; k-- {
+				if stack[k].name != name {
+					continue
+				}
+				if e := stack[k]; e.id != "" {
+					if _, seen := out[e.id]; !seen {
+						ctx := ""
+						if k >= 2 && stack[k-1].name == "li" && stack[k-1].children == 1 {
+							ctx = stack[k-2].tag + stack[k-1].tag
+						}
+						out[e.id] = ctx + markup[e.start:m[1]]
+					}
+				}
+				stack = stack[:k]
+				break
+			}
+			continue
+		}
+		if len(stack) > 0 {
+			stack[len(stack)-1].children++
+		}
+		if strings.HasSuffix(attrs, "/") {
+			continue
+		}
+		o := open{name: name, tag: markup[m[0]:m[1]], start: m[0]}
+		if id := reIDAttr.FindStringSubmatch(attrs); id != nil {
+			o.id = id[1]
+		}
+		stack = append(stack, o)
+	}
+	return out
+}
+
+// readDocUnits reads the document b as read shows it.
+func readDocUnits(t *testing.T, b []byte) docUnits {
+	t.Helper()
+	r, err := read.Read(b, "document", "", read.Options{Equation: math.OMMLToLaTeX})
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	v := r.Value
+	markup, _ := v["markup"].(string)
+	shown := shownParagraphs(markup)
+	d, err := model.OpenDocument(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := docUnits{paras: map[string]string{}, units: map[string]string{}, comments: map[string]bool{}}
+	add := func(id string, bytes string) {
+		if _, seen := u.paras[id]; seen {
+			return
+		}
+		u.order = append(u.order, id)
+		if el, ok := shown[id]; ok {
+			u.paras[id] = "shown " + el
+		} else {
+			u.paras[id] = "hidden " + reParaID.ReplaceAllString(bytes, "")
+		}
+	}
+	ids := d.ParaIDs().IDs
+	for _, p := range d.XML.AllParagraphs() {
+		if id, ok := ids[p]; ok {
+			add(id.ID, string(p.Bytes()))
+		}
+	}
+	for _, p := range view.StoryParagraphs(d) {
+		if !p.Comment {
+			add(p.ID, string(p.Node.Bytes()))
+		}
+	}
+	units := read.Units(d)
+	for _, kind := range []string{"tables", "sections", "comments"} {
+		list, _ := units[kind].([]any)
+		for _, e := range list {
+			o := e.(read.Object)
+			id, _ := o["id"].(string)
+			s, err := read.Encode(o, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			u.units[id] = s
+			switch kind {
+			case "comments":
+				u.comments[id] = true
+			case "tables":
+				u.tables = append(u.tables, id)
+			case "sections":
+				u.sections = append(u.sections, id)
+			}
+		}
+	}
+	if sel, ok := v["selections"].(read.Object); ok {
+		list, _ := sel["paragraphs"].([]any)
+		for _, e := range list {
+			pair, ok := e.([]any)
+			if !ok || len(pair) != 2 {
+				continue
+			}
+			id, _ := pair[0].(string)
+			text, _ := pair[1].(string)
+			if strings.HasPrefix(u.paras[id], "shown ") {
+				u.body = append(u.body, [2]string{id, text})
+			}
+		}
+	}
+	return u
+}
+
+// resultMismatches compares the result of a plan with what read shows of
+// its input in and output out and returns each disagreement: a unit read
+// shows differently (or a new one) that changed leaves out or the
+// reverse, an entry in the wrong shape ({id, html} for a paragraph read
+// shows, {id} alone for one it does not), and a paragraph or comment
+// address of the input that stopped resolving that deleted leaves out or
+// the reverse. before are the input's units as the CLI takes them
+// (Options.Input). hidden counts the changed paragraphs read does not
+// show, gone the deleted ones.
+func resultMismatches(t *testing.T, in, out []byte, before read.Object, res *Result) (bad []string, hidden, gone int) {
+	t.Helper()
+	pre, post := readDocUnits(t, in), readDocUnits(t, out)
+	want := map[string]bool{}
+	for _, id := range post.order {
+		if pre.paras[id] != post.paras[id] {
+			want[id] = true
+		}
+	}
+	for id, s := range post.units {
+		if pre.units[id] != s {
+			want[id] = true
+		}
+	}
+	lost := map[string]bool{}
+	for _, id := range pre.order {
+		if _, ok := post.paras[id]; !ok {
+			lost[id] = true
+		}
+	}
+	for id := range pre.comments {
+		if !post.comments[id] {
+			lost[id] = true
+		}
+	}
+	ids, deleted := ChangedUnits(before, res, true)
+	full, _ := ChangedUnits(before, res, false)
+	if len(full) != len(ids) {
+		return []string{fmt.Sprintf("--changed full has %d entries, --changed ids %d", len(full), len(ids))}, 0, 0
+	}
+	got := map[string]bool{}
+	for i, c := range ids {
+		id, _ := c.(string)
+		if got[id] {
+			bad = append(bad, "changed twice: "+id)
+		}
+		got[id] = true
+		if !want[id] {
+			bad = append(bad, "changed lists "+id+", which read shows the same")
+		}
+		e, _ := full[i].(read.Object)
+		if e["id"] != id {
+			bad = append(bad, fmt.Sprintf("changed --changed full entry %d is %v, --changed ids %s", i, e, id))
+			continue
+		}
+		if p, ok := post.paras[id]; ok {
+			if strings.HasPrefix(p, "hidden ") {
+				hidden++
+			}
+			_, html := e["html"]
+			if shown := strings.HasPrefix(p, "shown "); html != shown || len(e) != map[bool]int{true: 2, false: 1}[shown] {
+				bad = append(bad, fmt.Sprintf("changed entry of %s (shown %v): %v", id, shown, slices.Sorted(maps.Keys(e))))
+			}
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(want)) {
+		if !got[id] {
+			bad = append(bad, "changed leaves out "+id+", which read shows differently")
+		}
+	}
+	listed := map[string]bool{}
+	for _, id := range deleted {
+		if strings.Contains(id, "/") {
+			continue // an equation or placeholder a delete field named
+		}
+		listed[id] = true
+		if strings.HasPrefix(pre.paras[id], "hidden ") {
+			gone++
+		}
+		if !lost[id] {
+			bad = append(bad, "deleted lists "+id+", which still resolves")
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(lost)) {
+		if !listed[id] {
+			bad = append(bad, "deleted leaves out "+id+", which no longer resolves")
+		}
+	}
+	return bad, hidden, gone
+}
+
+// checkResult reviews plan text on path (nothing is written) and returns
+// the result's mismatches with read and its counts (resultMismatches),
+// or the refusal's code and path when the plan was refused.
+func checkResult(t *testing.T, path string, text []byte) (bad []string, hidden, gone int, refused string) {
+	t.Helper()
+	in, err := os.ReadFile(path) //nolint:gosec // G304: the test's own copy
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before read.Object
+	res, err := runText(path, text, Options{View: viewOpt, Input: func(d *model.Document) { before = read.Units(d) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome == Rejected {
+		return nil, 0, 0, res.Diagnostic.Code + " " + res.Diagnostic.Path
+	}
+	out := res.Snapshot
+	if out == nil {
+		out = in
+	}
+	bad, hidden, gone = resultMismatches(t, in, out, before, res)
+	return bad, hidden, gone, ""
+}
+
+// sweepPlans are the plans the corpus sweep runs on a document, by name
+// (one or more operations each), from what read shows of it: body
+// paragraphs with their text, tables, sections and comments.
+func sweepPlans(u docUnits) map[string]string {
+	plans := map[string]string{
+		"header.set":          `[{"op":"header.set","html":"<p>Sweep header.</p>"}]`,
+		"section.set_margins": `[{"op":"section.set_margins","top":50}]`,
+		"revision.accept":     `[{"op":"revision.accept","all":true}]`,
+		"revision.reject":     `[{"op":"revision.reject","all":true}]`,
+	}
+	if len(u.body) > 0 {
+		first, mid := u.body[0], u.body[len(u.body)/2]
+		for _, p := range u.body {
+			if strings.TrimSpace(p[1]) != "" {
+				first = p
+				break
+			}
+		}
+		plans["paragraph.insert"] = `[{"op":"paragraph.insert","at":"` + mid[0] + `","position":"after","html":"<p>Sweep inserted.</p>"}]`
+		plans["paragraph.insert before"] = `[{"op":"paragraph.insert","at":"` + first[0] + `","position":"before","html":"<p>Sweep inserted.</p>"}]`
+		plans["paragraph.replace"] = `[{"op":"paragraph.replace","at":"` + mid[0] + `","html":"<p>Sweep replaced.</p>"}]`
+		plans["paragraph.delete"] = `[{"op":"paragraph.delete","at":"` + mid[0] + `"}]`
+		plans["paragraph.format"] = `[{"op":"paragraph.format","at":"` + mid[0] + `","alignment":"center"}]`
+		plans["list.set"] = `[{"op":"list.set","at":["` + first[0] + `"],"format":"decimal"}]`
+		plans["comment.add"] = `[{"op":"comment.add","at":"` + first[0] + `","text":"Sweep comment."}]`
+		plans["section.set_boundary"] = `[{"op":"section.set_boundary","at":"` + mid[0] + `","break_type":"nextPage"}]`
+		for _, p := range u.body {
+			if strings.Contains(u.paras[p[0]], "<opaque") {
+				plans["paragraph.delete placeholder"] = `[{"op":"paragraph.delete","at":"` + p[0] + `"}]`
+				break
+			}
+		}
+		if word := strings.Fields(first[1]); len(word) > 0 && strings.Contains(first[1], word[0]) {
+			plans["text.replace"] = `[{"op":"text.replace","at":"` + first[0] + `","select":` + quoteJSON(word[0]) + `,"with":"Sweep"}]`
+		}
+	}
+	if len(u.tables) > 0 {
+		tb := u.tables[0]
+		plans["row.insert"] = `[{"op":"row.insert","at":"` + tb + `/row:1","position":"after","count":1}]`
+		plans["row.delete"] = `[{"op":"row.delete","at":"` + tb + `/row:1","count":1}]`
+		plans["table.delete"] = `[{"op":"table.delete","at":"` + tb + `"}]`
+		plans["cell.format"] = `[{"op":"cell.format","at":"` + tb + `/row:1/cell:1","format":{"fill":"#FF0000"}}]`
+	}
+	for id := range u.comments {
+		plans["comment.delete"] = `[{"op":"comment.delete","at":"` + id + `"}]`
+		break
+	}
+	if len(u.sections) > 1 {
+		plans["section.set_layout"] = `[{"op":"section.set_layout","at":"` + u.sections[1] + `","orientation":"landscape"}]`
+	}
+	return plans
+}
+
+// quoteJSON is s as a JSON string.
+func quoteJSON(s string) string {
+	e, err := read.Encode(s, false)
+	if err != nil {
+		return `""` // a plan with an empty select is refused, and counted
+	}
+	return e
+}

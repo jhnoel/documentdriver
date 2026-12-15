@@ -170,7 +170,10 @@ func runDiff(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 		return err
 	}
 	out := diffResult{Base: cli.Hash(a), Other: cli.Hash(b)}
-	paras, gone := apply.Compare(da, db)
+	paras, gone, err := apply.Compare(da, db)
+	if err != nil {
+		return err
+	}
 	markup, err := view.AffectedMarkup(db, paras, view.Options{Equation: ropt.Equation})
 	if err != nil {
 		return err

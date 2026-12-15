@@ -24,9 +24,9 @@ const boxDoc = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordproce
 // agree with what the markup shows (hunt6 #3). A table inside content
 // read shows as a placeholder (a text box) is left out of tables with a
 // note and refused by name by the table operations, as its paragraphs
-// are not addressable; a changed paragraph read does not show is not a
-// changed entry of its own (the paragraph read shows that holds it is),
-// so every paragraph entry has its html.
+// are not addressable; a changed paragraph read does not show is listed
+// as {"id"} alone, and the paragraph holding the text box, whose read (a
+// placeholder) is the same, is not listed (rulings B15, R1, R3).
 func TestHiddenTablesAndParagraphs(t *testing.T) {
 	doc := filepath.Join(t.TempDir(), "box.docx")
 	writePackage(t, doc, boxDoc)
@@ -73,12 +73,17 @@ func TestHiddenTablesAndParagraphs(t *testing.T) {
 		}
 	}
 
+	hidden := map[string]bool{"0000000B": true, "0000000C": true, "0000000D": true}
 	usable := func(name string, res map[string]any) {
 		t.Helper()
 		for _, u := range res["changed"].([]any) {
 			e := u.(map[string]any)
 			id, _ := e["id"].(string)
-			if _, ok := e["html"]; !ok && !strings.HasPrefix(id, "table:") && !strings.HasPrefix(id, "section:") {
+			_, ok := e["html"]
+			if hidden[id] && (ok || len(e) != 1) {
+				t.Errorf("%s: changed entry %v of a paragraph read does not show is not {id} alone", name, e)
+			}
+			if !ok && !hidden[id] && !strings.HasPrefix(id, "table:") && !strings.HasPrefix(id, "section:") {
 				t.Errorf("%s: changed entry %v has no html", name, e)
 			}
 		}
@@ -98,14 +103,14 @@ func TestHiddenTablesAndParagraphs(t *testing.T) {
 	for _, u := range res["changed"].([]any) {
 		got = append(got, u.(map[string]any)["id"].(string))
 	}
-	if !slices.Equal(got, []string{"0000000A"}) {
-		t.Errorf("revision.accept: changed %v, want the paragraph holding the text box alone, [0000000A]", got)
+	if !slices.Equal(got, []string{"0000000B"}) {
+		t.Errorf("revision.accept: changed %v, want the text box's paragraph alone, [0000000B]", got)
 	}
 	code, res, errs = applyPlan(t, doc, `{"change_mode":"direct","ops":[{"op":"revision.accept","all":true}]}`, "--dry-run", "--changed", "ids")
 	if code != 0 {
 		t.Fatalf("revision.accept --changed ids: %v", errs)
 	}
-	if got := res["changed"].([]any); len(got) != 1 || got[0] != "0000000A" {
-		t.Errorf("revision.accept --changed ids: %v, want [0000000A]", got)
+	if got := res["changed"].([]any); len(got) != 1 || got[0] != "0000000B" {
+		t.Errorf("revision.accept --changed ids: %v, want [0000000B]", got)
 	}
 }

@@ -30,8 +30,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/revise"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ids"
-	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
-	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/plan"
 )
@@ -136,9 +134,10 @@ type Result struct {
 	// Aliases maps each `as` name to the address it got.
 	Aliases map[string]string
 	// Changed are the addresses (w14:paraId) of the main document's new
-	// and changed paragraphs, then of its headers', footers' and notes'
-	// (view.StoryParagraphs); Deleted those of its paragraphs that no
-	// longer exist, then the equations and placeholders the operations
+	// paragraphs and those whose read differs (paragraphsByID: the
+	// element read's markup shows, or the bytes of one it does not), then
+	// of its headers', footers' and notes' (view.StoryParagraphs); Deleted those of its paragraphs that
+	// no longer exist, then the equations and placeholders the operations
 	// deleted through their delete fields (ops.Env.Deleted), in operation
 	// order. The contract's --changed full renders Changed through the
 	// read side.
@@ -265,7 +264,10 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if err != nil {
 		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(err))}, nil
 	}
-	before := paragraphsByID(inDoc)
+	before, err := paragraphsByID(inDoc, opt.View)
+	if err != nil {
+		return nil, err
+	}
 	sections := inputSections(inDoc)
 	if opt.Input != nil {
 		opt.Input(inDoc)
@@ -464,7 +466,10 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if f.output, err = model.OpenDocument(f.snapshot); err != nil {
 		return nil, err
 	}
-	after := paragraphsByID(f.output)
+	after, err := paragraphsByID(f.output, opt.View)
+	if err != nil {
+		return nil, err
+	}
 	f.paras, f.deleted = paragraphChanges(before, after)
 	dropDeadParagraphs(f.aliases, after.sums)
 	f.deleted = append(f.deleted, inputRemoved(removed, sections)...)
@@ -530,96 +535,6 @@ func invalidOutput(g *integrity.GateFailure, changedBy map[string]int) *Diagnost
 		path = "ops[" + strconv.Itoa(op) + "]"
 	}
 	return &Diagnostic{Code: "invalid_output", Message: integrity.GateMessage, Detail: g.Faults(), Path: path}
-}
-
-// paragraphs are a document's paragraphs by address, in order, each as
-// the hash of its bytes (what a comparison needs, not a copy of the
-// document's text).
-type paragraphs struct {
-	sums  map[string][sha256.Size]byte
-	order []string
-}
-
-// paragraphsByID lists the main document's paragraphs by address, then
-// those of its headers, footers and notes that have one
-// (view.StoryParagraphs; a comment's paragraphs are its thread's, which
-// the result reports as a comment unit).
-func paragraphsByID(d *model.Document) paragraphs {
-	ids := d.ParaIDs().IDs
-	out := paragraphs{sums: map[string][sha256.Size]byte{}}
-	for _, p := range d.XML.AllParagraphs() {
-		if id, ok := ids[p]; ok {
-			out.sums[id.ID] = paragraphSum(p)
-			out.order = append(out.order, id.ID)
-		}
-	}
-	for _, p := range view.StoryParagraphs(d) {
-		if !p.Comment {
-			out.sums[p.ID] = paragraphSum(p.Node)
-			out.order = append(out.order, p.ID)
-		}
-	}
-	return out
-}
-
-// paragraphSum is the hash of paragraph p's bytes with the stored
-// address (paraId and textId) of every paragraph in them (p's own, and those of a text box
-// inside it) left out: storing an id a paragraph was already addressed
-// by (the repair every save writes, docs/contract.md section 6) does not
-// change it. The address keys the comparison, so a paragraph whose id
-// changed is still another paragraph.
-func paragraphSum(p *tree.Node) [sha256.Size]byte {
-	src := string(p.Bytes())
-	h := sha256.New()
-	from := 0
-	for i := 0; i < len(src); {
-		t, err := xmlscan.Next(src, i)
-		if err != nil {
-			break // the tree wrote it, so it lexes; the rest is hashed as is
-		}
-		if t.IsElement() && t.Local(src) == "p" {
-			for a := range xmlscan.Attrs(src, t) {
-				name := a.Name(src)
-				if _, local, ok := strings.Cut(name, ":"); ok && (local == "paraId" || local == "textId") && !strings.HasPrefix(name, "xmlns:") {
-					h.Write([]byte(src[from:a.Start]))
-					from = a.End()
-				}
-			}
-		}
-		i = t.End
-	}
-	h.Write([]byte(src[from:]))
-	var sum [sha256.Size]byte
-	h.Sum(sum[:0])
-	return sum
-}
-
-// Compare compares two documents' paragraphs by address, as an edit
-// result's changed and deleted lists do: changed are the paragraphs of
-// after that are new or whose XML differs other than by the address
-// attributes, deleted those of before that after lacks.
-func Compare(before, after *model.Document) (changed, deleted []string) {
-	return paragraphChanges(paragraphsByID(before), paragraphsByID(after))
-}
-
-// ParagraphCount is the number of paragraphs Compare and an edit result
-// compare in d.
-func ParagraphCount(d *model.Document) int { return len(paragraphsByID(d).order) }
-
-// paragraphChanges compares the main document's paragraphs by address:
-// new or changed ones, and those that went.
-func paragraphChanges(before, after paragraphs) (changed, deleted []string) {
-	for _, id := range after.order {
-		if b, ok := before.sums[id]; !ok || b != after.sums[id] {
-			changed = append(changed, id)
-		}
-	}
-	for _, id := range before.order {
-		if _, ok := after.sums[id]; !ok {
-			deleted = append(deleted, id)
-		}
-	}
-	return changed, deleted
 }
 
 // hazardsIn returns the integrity findings of the output on the changed
