@@ -11,40 +11,56 @@ import "strings"
 // Gone:Mar!A).
 func rewrite(toks []Token, f func(i int, t Token) string) (text string, changed, same bool) {
 	var b strings.Builder
-	var outs []string // every token's output text, once one changed
+	// The tokens whose text f changed, with their new length; few in a
+	// formula, so the array keeps the common case off the heap.
+	var buf [8]outLen
+	outs := buf[:0]
 	for i, t := range toks {
 		out := f(i, t)
-		if out != t.Text && !changed {
-			changed = true
-			outs = make([]string, 0, len(toks))
-			for _, p := range toks[:i] {
-				b.WriteString(p.Text)
-				outs = append(outs, p.Text)
+		if out != t.Text {
+			if !changed {
+				changed = true
+				last := toks[len(toks)-1]
+				b.Grow(last.Pos + len(last.Text) + 8)
+				for _, p := range toks[:i] {
+					b.WriteString(p.Text)
+				}
 			}
+			outs = append(outs, outLen{i, len(out)})
 		}
 		if changed {
 			b.WriteString(out)
-			outs = append(outs, out)
 		}
 	}
 	if !changed {
 		return "", false, true
 	}
 	text = b.String()
-	return text, true, lexesAs(text, outs)
+	return text, true, lexesAs(text, toks, outs)
 }
 
-// lexesAs reports whether Lex splits text into exactly the token texts
-// outs, in order.
-func lexesAs(text string, outs []string) bool {
-	toks := Lex(text)
-	if len(toks) != len(outs) {
-		return false
-	}
-	for i, t := range toks {
-		if t.Text != outs[i] {
+// outLen is the index of a token rewrite changed and its new length.
+type outLen struct{ i, n int }
+
+// lexesAs reports whether Lex splits text into exactly the pieces
+// written for toks: each token's own text, or for the tokens in outs
+// (in index order) text of the length given. It steps the lexer itself
+// rather than calling Lex, so it allocates nothing. The pieces'
+// lengths add up to len(text), as rewrite wrote them.
+func lexesAs(text string, toks []Token, outs []outLen) bool {
+	i := 0
+	for k, t := range toks {
+		n := len(t.Text)
+		if len(outs) > 0 && outs[0].i == k {
+			n, outs = outs[0].n, outs[1:]
+		}
+		if n == 0 { // a token written as "": Lex makes no empty token
 			return false
 		}
+		if _, end := next(text, i); end != i+n {
+			return false
+		}
+		i += n
 	}
 	return true
 }

@@ -108,6 +108,10 @@ func (s Sheets) index(name string) int {
 //   - A coordinate that would pass row 1,048,576 or column XFD refuses.
 //   - References into another workbook ("[1]Sheet1!A1") are never
 //     changed.
+//   - A shift whose output would lex into other tokens than the ones
+//     written refuses: in the malformed "#N/D1" ("#", N, "/", D1; no
+//     error constant of ECMA-376 Part 1 §18.17.2), D1 moved to AL1
+//     would read as the constant #N/A and the name L1.
 //   - A 3-D reference whose span holds e.Sheet refuses when the edit
 //     would move it; so does an unqualified reference when the formula
 //     has no own sheet, and a span whose ends are not in Order.
@@ -118,32 +122,27 @@ func Shift(src string, sh Sheets, e Edit) (string, error) {
 		return "", err
 	}
 	toks := Lex(src)
-	var b strings.Builder
-	changed := false
-	for i, t := range toks {
-		out := t.Text
-		if t.Kind == Ref {
-			s, err := shiftToken(t, sh, e)
-			if err != nil {
-				return "", err
-			}
-			out = s
+	var err error
+	text, changed, same := rewrite(toks, func(_ int, t Token) string {
+		if err != nil || t.Kind != Ref {
+			return t.Text
 		}
-		if out != t.Text && !changed {
-			changed = true
-			b.Grow(len(src) + 8)
-			for _, p := range toks[:i] {
-				b.WriteString(p.Text)
-			}
+		var s string
+		if s, err = shiftToken(t, sh, e); err != nil {
+			return t.Text
 		}
-		if changed {
-			b.WriteString(out)
-		}
+		return s
+	})
+	if err != nil {
+		return "", err
 	}
 	if !changed {
 		return src, nil
 	}
-	return b.String(), nil
+	if !same {
+		return "", refuse(0, "shifted formula %q would read as another formula", text)
+	}
+	return text, nil
 }
 
 // shiftToken returns the text of a Ref token after the edit.

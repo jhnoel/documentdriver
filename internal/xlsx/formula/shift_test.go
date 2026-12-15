@@ -69,6 +69,10 @@ func TestShiftRefuses(t *testing.T) {
 		{"A5", Sheets{}, Edit{Sheet: "Feb", Kind: InsertRows, At: 1, Count: 1}, "no sheet"},
 		{"A5", Sheets{Own: "S"}, Edit{Sheet: "S", Kind: InsertRows, At: 0, Count: 1}, "outside"},
 		{"A5", Sheets{Own: "S"}, Edit{Sheet: "S", Kind: DeleteRows, At: MaxRows, Count: 2}, "outside"},
+		// "#N/D1" is no error constant (ECMA-376 Part 1 §18.17.2): it lexes
+		// as "#", N, "/", D1. Shifting D1 to AL1 would write "#N/AL1",
+		// which reads as the constant #N/A and the name L1.
+		{"#N/D1", Sheets{Own: "S"}, Edit{Sheet: "S", Kind: InsertCols, At: 4, Count: 34}, "would read"},
 	} {
 		_, err := Shift(tc.src, tc.sh, tc.e)
 		var r *Refusal
