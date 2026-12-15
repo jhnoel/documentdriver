@@ -44,41 +44,49 @@ func (e *Env) facts(s *edit.Sheet, row, col int) (CellFacts, error) {
 	return f, nil
 }
 
-// writeValue writes v into (row, col) of s: facts, PlanCell, then the
-// plan (unshare, date style, ClearCell or RenderCell and SetCell).
-// Refusals name field.
-func (e *Env) writeValue(s *edit.Sheet, row, col int, v CellValue, field string) error {
+// writeValue writes v into (row, col) of s: nothing when v is what read
+// shows for the cell (unchanged: wrote false, no bytes touched, no
+// refusal), else facts, PlanCell, then the plan (unshare, date style,
+// ClearCell or RenderCell and SetCell). Refusals name field.
+func (e *Env) writeValue(s *edit.Sheet, row, col int, v CellValue, field string) (wrote bool, err error) {
+	c, err := s.Cell(row, col)
+	if err != nil {
+		return false, FromEdit(err, field)
+	}
+	if e.unchanged(s, c, v) {
+		return false, nil
+	}
 	f, err := e.facts(s, row, col)
 	if err != nil {
-		return FromEdit(err, field)
+		return false, FromEdit(err, field)
 	}
 	w, err := PlanCell(f, v)
 	if err != nil {
-		return e.qualify(err, s.Name(), field)
+		return false, e.qualify(err, s.Name(), field)
 	}
 	if w.Unshare {
 		if err := e.unshare(s, row, col); err != nil {
-			return FromEdit(err, field)
+			return false, FromEdit(err, field)
 		}
 	}
 	if w.Clear {
-		return FromEdit(s.ClearCell(row, col), field)
+		return true, FromEdit(s.ClearCell(row, col), field)
 	}
 	style := w.Style
 	if w.DateFormat != 0 {
 		st, err := e.WS.Styles()
 		if err != nil {
-			return FromEdit(err, field)
+			return false, FromEdit(err, field)
 		}
 		if style, err = st.WithNumFmt(style, w.DateFormat); err != nil {
-			return err
+			return false, err
 		}
 	}
 	x, err := edit.RenderCell(s.Prefix(), row, col, style, w.Content)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return FromEdit(s.SetCell(row, col, x), field)
+	return true, FromEdit(s.SetCell(row, col, x), field)
 }
 
 // qualify sets a kernel refusal's field and puts the sheet in its detail.

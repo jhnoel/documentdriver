@@ -69,6 +69,10 @@ type Master struct {
 	RefOK bool
 	// Text is the master's stored formula text.
 	Text string
+	// SI is the master's si: its children are the cells after it, in
+	// document order, with this si and no text, up to the next master
+	// with the same si.
+	SI int
 }
 
 // Anchor is an array formula's or a data table's anchor cell.

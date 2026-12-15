@@ -33,13 +33,16 @@ var opCellSet = OpDef{
 //     unreadable_target.
 //   - Text and errors and booleans and numbers go through
 //     Sheet.RenderCell; t="s" is never written (decision 11).
+//   - A value equal to what read shows for the cell (Env.unchanged) is
+//     a no-op: no bytes, no refusal, no changed unit.
 //   - Changed: the cell, as a range unit.
 func (o *CellSet) Run(env *Env) error {
 	s, err := env.Sheet(o.At.Sheet, "at")
 	if err != nil {
 		return err
 	}
-	if err := env.writeValue(s, o.At.Row, o.At.Col, o.Value, "at"); err != nil {
+	wrote, err := env.writeValue(s, o.At.Row, o.At.Col, o.Value, "at")
+	if err != nil || !wrote {
 		return err
 	}
 	env.ChangedRange(s.Name(), o.At.Row, o.At.Col, o.At.Row, o.At.Col)

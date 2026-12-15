@@ -459,7 +459,7 @@ func (s *scanner) endCell() {
 			// callback: a later master reusing the si in this row must
 			// not capture an earlier child.
 			if c.F.Text != "" {
-				m := Master{Row: c.Row, Col: c.Col, Text: c.F.Text}
+				m := Master{Row: c.Row, Col: c.Col, Text: c.F.Text, SI: c.F.SI}
 				if r, ok := formula.ParseArea(c.F.Ref); ok {
 					m.Ref, m.RefOK = r, true
 				}

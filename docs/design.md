@@ -4151,6 +4151,17 @@ then a verification pass that owns the design. What it settled:
   tokens of malformed ones), and is not injective on `SINGLE`:
   `SINGLE(-F5:F7)` and `SINGLE((-F5:F7))` both show `@(-F5:F7)`, and
   `Store` writes the second, Excel's form.
+- **Identity writes are decided in read's domain** (2026-12-15).
+  `cell.set` and `range.set` of what read shows for a cell leave its
+  bytes alone (`ops.Env.unchanged`): the value `read.Value` decodes
+  from the stored cell (the converter read itself uses, over the
+  working copy's shared strings and styles) of the same kind and
+  value, or for a formula cell the same `formula.Display` text (a
+  shared child's written out from its master). Comparing rendered
+  bytes, as before, rewrote shared strings as inline strings,
+  numbers stored as `10.0`, and formulas with cached values (losing
+  the value and the calcChain), and dropped an in-cell picture's
+  `vm`; a time read to whole seconds now sends back as itself too.
 - **Verified end to end** (`internal/xlsx/apply/e2e_chunk_test.go`):
   every op through `apply.Run` with the real gate, untouched parts byte
   for byte, the recalculation policy, the read round trip of changed

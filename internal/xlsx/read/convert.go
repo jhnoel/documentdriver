@@ -16,13 +16,14 @@ import (
 // per sheet scan and used from the Scan callback, so the Index it holds
 // is the one being built (masters and anchors seen so far).
 type converter struct {
-	book  *Book
+	src   ValueSource
 	sheet string
 	ix    *sheet.Index
+	// notes receives the converter's notes; nil drops them (Value).
 	notes *model.Notes
-	// The parts, loaded once (nil when absent or unreadable).
-	styles *Styles
-	meta   *Metadata
+	// meta is the metadata part, loaded once (nil when absent or
+	// unreadable).
+	meta *Metadata
 	// sst is loaded on the first t="s" cell (find skips the sst when a
 	// sheet has none; survey R12).
 	sstDone bool
@@ -39,7 +40,31 @@ type converter struct {
 // the shared strings on first need. The caller sets ix from each
 // sheet.Row's Index before converting that row's cells.
 func newConverter(b *Book, sheetName string) *converter {
-	return &converter{book: b, sheet: sheetName, notes: b.Notes, styles: b.Styles(), meta: b.Metadata()}
+	src := ValueSource{SST: b.SST, Date1904: b.Date1904}
+	if st := b.Styles(); st != nil {
+		src.Kind = st.Kind
+	}
+	return &converter{src: src, sheet: sheetName, notes: b.Notes, meta: b.Metadata()}
+}
+
+// ValueSource is what decoding a stored cell value needs of its
+// workbook: the shared strings (SST, called on the first t="s" cell; a
+// nil SST or answer means missing or unreadable), the date system, and
+// the number format of a cellXfs entry, as Styles.Kind answers (nil
+// Kind: the workbook has no readable styles part).
+type ValueSource struct {
+	SST      func() *sheet.SST
+	Date1904 bool
+	Kind     func(xf int) (k numfmt.Kind, code string, ok bool)
+}
+
+// Value returns the value read shows for the stored cell rc (ok false:
+// it shows none), by the rules of converter.value with src's parts; the
+// notes read would add are dropped. It is how a write decides that a
+// value equals what read shows, in read's own decoded domain.
+func Value(rc *sheet.RawCell, src ValueSource) (model.Value, bool) {
+	c := converter{src: src}
+	return c.value(rc)
 }
 
 // entry converts one cell. ok is false when the cell has nothing to show
@@ -156,7 +181,9 @@ func (c *converter) value(rc *sheet.RawCell) (model.Value, bool) {
 		}
 		if !c.sstDone {
 			c.sstDone = true
-			c.sst = c.book.SST()
+			if c.src.SST != nil {
+				c.sst = c.src.SST()
+			}
 		}
 		if c.sst == nil {
 			reason = "shared strings are missing or unreadable"
@@ -234,7 +261,7 @@ func (c *converter) number(rc *sheet.RawCell, v float64) model.Value {
 	k, code := c.styleKind(rc)
 	switch k {
 	case numfmt.Date, numfmt.DateTime, numfmt.Time:
-		if date, ok := numfmt.Serial(v, c.book.Date1904, k); ok {
+		if date, ok := numfmt.Serial(v, c.src.Date1904, k); ok {
 			kind := model.Date
 			if date.Key == "time" {
 				kind = model.Time
@@ -248,7 +275,7 @@ func (c *converter) number(rc *sheet.RawCell, v float64) model.Value {
 			return model.Value{Kind: kind, Text: date.Text}
 		}
 		reason := "serial outside the dates a cell can show"
-		if !c.book.Date1904 && k != numfmt.Time && v < 61 {
+		if !c.src.Date1904 && k != numfmt.Time && v < 61 {
 			reason = "serial below 61 in the 1900 date system"
 		}
 		c.note(rc, model.NoteSerial, reason)
@@ -370,6 +397,9 @@ func (c *converter) text(rc *sheet.RawCell, s string) (model.Value, bool) {
 
 // note records a fixed per-cell reason, aggregated within the sheet.
 func (c *converter) note(rc *sheet.RawCell, kind model.NoteKind, reason string) {
+	if c.notes == nil {
+		return
+	}
 	c.notes.AddCell(kind, c.sheet, rc.Row, rc.Col, reason)
 }
 
@@ -379,8 +409,11 @@ func (c *converter) styleKind(rc *sheet.RawCell) (numfmt.Kind, string) {
 		c.note(rc, model.NoteValue, "style index cannot be read; the value is shown without a number format")
 		return numfmt.General, ""
 	}
-	k, code, ok := c.styles.Kind(rc.S)
-	if !ok && c.styles != nil {
+	if c.src.Kind == nil {
+		return numfmt.General, ""
+	}
+	k, code, ok := c.src.Kind(rc.S)
+	if !ok {
 		c.note(rc, model.NoteValue, fmt.Sprintf("style index %d is not in cellXfs", rc.S))
 	}
 	return k, code
