@@ -143,7 +143,9 @@ func (s *PageAddSpec) Run(ws *edit.Workspace, aliases map[string]string, units s
 	}
 	pagesTree, err := ws.Core().Tree(part)
 	if err != nil {
-		return "", nil, nil, "", err
+		// A page list that is missing or not well formed is the op's
+		// target and cannot be read (§10): unreadable_target.
+		return "", nil, nil, "", &edit.Unreadable{Target: "pages", Detail: err.Error()}
 	}
 	pages := currentPages(pagesTree.Root())
 	if duplicateName(pages, s.Name) {

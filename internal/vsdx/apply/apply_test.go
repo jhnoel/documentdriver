@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -351,40 +350,17 @@ func withMalformedCustom(t *testing.T, body string) string {
 // (the drawing must have no custom.xml).
 func withCustomOn(t *testing.T, path, body string) string {
 	t.Helper()
-	src, err := laws.Parts(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ct := string(src["/[Content_Types].xml"])
-	ct = strings.Replace(ct, "</Types>",
-		`<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>`, 1)
-	rels := string(src["/_rels/.rels"])
-	rels = strings.Replace(rels, "</Relationships>",
-		`<Relationship Id="rIdCustom" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>`, 1)
-	src["/[Content_Types].xml"] = []byte(ct)
-	src["/_rels/.rels"] = []byte(rels)
-	src["/docProps/custom.xml"] = []byte(body)
-	names := make([]string, 0, len(src))
-	for n := range src {
-		if n != "/[Content_Types].xml" {
-			names = append(names, n)
-		}
-	}
-	slices.Sort(names)
-	members := make([]opc.ZipMember, 0, len(src))
-	members = append(members, opc.ZipMember{Name: "[Content_Types].xml", Body: string(src["/[Content_Types].xml"])})
-	for _, n := range names {
-		members = append(members, opc.ZipMember{Name: strings.TrimPrefix(n, "/"), Body: string(src[n])})
-	}
-	data, err := opc.BuildZip(members...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(t.TempDir(), "custom.vsdx")
-	if err := os.WriteFile(out, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return out
+	return withParts(t, path, func(src map[string][]byte) {
+		ct := string(src["/[Content_Types].xml"])
+		ct = strings.Replace(ct, "</Types>",
+			`<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>`, 1)
+		rels := string(src["/_rels/.rels"])
+		rels = strings.Replace(rels, "</Relationships>",
+			`<Relationship Id="rIdCustom" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>`, 1)
+		src["/[Content_Types].xml"] = []byte(ct)
+		src["/_rels/.rels"] = []byte(rels)
+		src["/docProps/custom.xml"] = []byte(body)
+	})
 }
 
 // partBytes returns the bytes of part name in the drawing at path.

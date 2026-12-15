@@ -42,7 +42,7 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 		}
 		afterAddr = a
 	}
-	root, err := w.pagesRoot(w.pagesPart)
+	root, err := w.pagesRoot("pages")
 	if err != nil {
 		return "", err
 	}
@@ -80,7 +80,9 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 	}
 	rels, err := w.pkg.Rels(w.pagesPart)
 	if err != nil {
-		return "", fmt.Errorf("vsdx edit: pages relationships: %w", err)
+		// The new page's relationship cannot be added to a
+		// relationships part that cannot be read (§10).
+		return "", &Unreadable{Target: "pages", Detail: err.Error()}
 	}
 	relID := rels.NextID()
 	partName := nextPagePart(w.pkg, path.Dir(w.pagesPart))
