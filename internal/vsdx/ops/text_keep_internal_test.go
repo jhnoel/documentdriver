@@ -22,7 +22,7 @@ func TestKeepRawTextDecodes(t *testing.T) {
 		func(s string) string { return strings.Replace(s, "\n", "", 1) },
 		func(s string) string { return strings.Replace(s, "&", "<&>", 1) },
 		func(s string) string { return strings.Replace(s, "é", "e", 1) },
-		func(s string) string { return "" },
+		func(string) string { return "" },
 		func(s string) string { return s },
 	}
 	for _, raw := range raws {
