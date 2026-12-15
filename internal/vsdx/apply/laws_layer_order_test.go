@@ -3,6 +3,7 @@ package apply
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -286,12 +287,16 @@ func TestLawsLayerOrder(t *testing.T) {
 				ix := len(keep) - 1 - i
 				undo[i] = ops.LayerSpec{Index: &ix}
 			}
-			if _, err := Run(src, &ops.Plan{Ops: []ops.Spec{plan, &ops.PageSetSpec{At: lp.page.ID, Layers: &undo}}}, Options{Out: back}); err != nil {
+			res, err := Run(src, &ops.Plan{Ops: []ops.Spec{plan, &ops.PageSetSpec{At: lp.page.ID, Layers: &undo}}}, Options{Out: back})
+			if err != nil {
 				t.Errorf("%s %s: reverse twice: %v", name, lp.page.ID, err)
 				continue
 			}
-			if err := laws.SameParts(src, back, ""); err != nil {
-				t.Errorf("%s %s: reversing twice changed the drawing: %v", name, lp.page.ID, err)
+			// Every part ends as the input has it, so the plan is a
+			// no-op: nothing saved, no parts, the base unchanged and no
+			// file written (contract section 4, parts).
+			if _, serr := os.Stat(back); res.Saved != "" || len(res.Parts) != 0 || res.NewBase != res.Base || !errors.Is(serr, fs.ErrNotExist) {
+				t.Errorf("%s %s: reversing twice changed the drawing: saved %q, parts %v, new_base %s (base %s), stat %v", name, lp.page.ID, res.Saved, res.Parts, res.NewBase, res.Base, serr)
 			}
 		}
 	}
