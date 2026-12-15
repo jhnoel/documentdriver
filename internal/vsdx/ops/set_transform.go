@@ -46,8 +46,12 @@ import (
 // the shape, the scaled children and the followed connectors. Stale
 // names dependents RecomputeShape and the scaling left stale and
 // the connector ends followGlue left where they were, for apply's
-// stale-values report. A write whose given fields already equal the
-// current box in read's form writes nothing.
+// stale-values report. A component (x, y, width, height, rot, a
+// flip) equal to the one read shows, compared in read's form, is
+// unchanged: the box the shape's stored cells give keeps its value,
+// a cell the changed components do not move is not written whatever
+// it stores, and a write with no changed component writes nothing
+// (ruling D12).
 func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, units string) ([]string, string, error) {
 	if s.Box == nil && s.Rot == nil && s.FlipH == nil && s.FlipV == nil {
 		return nil, "", nil
@@ -73,10 +77,6 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	if d.Kind == doc.Stencil {
 		return nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s is in a stencil: stencils cannot be edited", shapeAddr)
 	}
-	scale := 1.0
-	if units == "in" {
-		scale = vsd.PointsPerInch
-	}
 	r := inherit.New(d)
 	pg, err := addLoadPage(ws, r, a.Container, a.PageDup)
 	if err != nil {
@@ -98,12 +98,15 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	if err := nodeRefusal(r, node, shapeAddr, "at", true); err != nil {
 		return nil, "", err
 	}
-	// The box read shows sent back writes nothing (CC4), before the
-	// refusals of a write: a scaled page, a 1-D shape, a box read
-	// shows with a width or height that is not positive (a
-	// connector drawn right to left, a shape of zero height).
-	if shown, err := place.Box(loc.f, loc.t, pg.height); err == nil && transformIdentity(shown, s, scale) {
-		return nil, "", nil
+	// The box, rot and flips read shows sent back write nothing
+	// (CC4, ruling D12), before the refusals of a write: a scaled
+	// page, a 1-D shape, a box read shows with a width or height
+	// that is not positive (a connector drawn right to left, a
+	// shape of zero height).
+	if shown, err := place.Box(loc.f, loc.t, pg.height); err == nil {
+		if _, changes := transformWantBox(shown, s, units); !changes {
+			return nil, "", nil
+		}
 	}
 	if s.Box != nil && !boxOK(s.Box) {
 		return nil, "", cli.Errorf(cli.CodeInvalidOperation, "box", "%s", boxRule)
@@ -125,13 +128,18 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	if err != nil {
 		return nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s cannot be placed: %s", shapeAddr, err.Error())
 	}
-	want := transformWantBox(curBox, s, scale)
+	want, _ := transformWantBox(curBox, s, units)
 	locX := loc.t.LocPinX / loc.t.Width
 	locY := loc.t.LocPinY / loc.t.Height
 	desired, err := place.Unplace(loc.f, want, pg.height, locX, locY)
 	if err != nil {
 		return nil, "", cli.Errorf(cli.CodeOperationFailed, transformField(s), "the box cannot be placed: %s", err.Error())
 	}
+	// A cell whose value the changed components do not move (the
+	// same box unplaced gives the same value) keeps what it stores,
+	// whatever that is: more digits, a formula, a formula outside
+	// the allow list (ruling D12).
+	unmoved := transformUnmoved(r, h, loc.f, curBox, pg.height, locX, locY)
 	wants := transformWants(r, h, desired)
 	if len(wants) == 0 {
 		return nil, "", nil
@@ -146,6 +154,9 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	// directly below.
 	var held []transformWant
 	for _, want := range wants {
+		if base, ok := unmoved[want.name]; ok && base == want.value {
+			continue
+		}
 		if !placeable(want.value) {
 			return nil, "", placeRefusal(shapeAddr, transformField(s))
 		}
@@ -267,32 +278,23 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	return changed, strings.Join(staleParts, "; "), nil
 }
 
-// transformIdentity reports whether every transform field s gives
-// already equals the current box curBox in read's form: box as read
-// shows it in the plan's units (shownLength), rot as geom.FormatNum
-// degrees, flips as booleans. A field that matches in read's form writes
-// nothing, even when the stored Pin, Width or Angle cells would
-// reformat to a different last digit on the round trip through
-// place.Unplace, so read's output sent back is a no-op (CC4).
-func transformIdentity(curBox geom.Box, s *ObjectSetSpec, scale float64) bool {
-	if s.Box != nil {
-		cur := [4]float64{curBox.X, curBox.Y, curBox.W, curBox.H}
-		for i := range cur {
-			if !shownLength(s.Box[i], scale, cur[i]) {
-				return false
-			}
-		}
+// transformUnmoved returns the value of each transform cell when
+// cur, the box the shape's stored cells give, is unplaced as it is:
+// the baseline a write compares its new values with. A cell whose new
+// value equals its baseline is not moved by the components that
+// changed, and is not written. It returns nil when cur cannot be
+// unplaced, so every cell is judged by its new value alone.
+func transformUnmoved(r *inherit.Resolver, h *inherit.Shape, f place.Frame, cur geom.Box, pageHeight, locX, locY float64) map[string]float64 {
+	base, err := place.Unplace(f, cur, pageHeight, locX, locY)
+	if err != nil {
+		return nil
 	}
-	if s.Rot != nil && geom.FormatNum(geom.NormDeg(*s.Rot)) != geom.FormatNum(curBox.Rot) {
-		return false
+	wants := transformWants(r, h, base)
+	out := make(map[string]float64, len(wants))
+	for _, w := range wants {
+		out[w.name] = w.value
 	}
-	if s.FlipH != nil && *s.FlipH != curBox.FlipH {
-		return false
-	}
-	if s.FlipV != nil && *s.FlipV != curBox.FlipV {
-		return false
-	}
-	return true
+	return out
 }
 
 // transformField returns the plan field a placement failure is
@@ -311,23 +313,47 @@ func transformField(s *ObjectSetSpec) string {
 	}
 }
 
-// transformWantBox returns curBox with the box, rotation and flips of
-// s applied, in view points (rot normalised to [0, 360)).
-func transformWantBox(cur geom.Box, s *ObjectSetSpec, scale float64) geom.Box {
+// transformWantBox returns cur, the shape's box in view points as
+// its stored cells give it, with each component s gives that reads
+// differently from cur's in read's form replaced by the given value
+// (rot normalised to [0, 360)), and whether any was replaced. A
+// component equal to the one read shows keeps cur's unrounded value,
+// so the cells it determines are computed from the stored values
+// (ruling D12). Rot reads the same when the given number or its
+// normalisation formats as cur's (read shows 360 for a rotation just
+// under it).
+func transformWantBox(cur geom.Box, s *ObjectSetSpec, units string) (geom.Box, bool) {
+	in := units == "in"
+	scale := 1.0
+	if in {
+		scale = vsd.PointsPerInch
+	}
 	want := cur
+	changes := false
 	if s.Box != nil {
-		want.X, want.Y, want.W, want.H = s.Box[0]*scale, s.Box[1]*scale, s.Box[2]*scale, s.Box[3]*scale
+		for i, p := range [4]*float64{&want.X, &want.Y, &want.W, &want.H} {
+			if !shownLength(s.Box[i], scale, *p) {
+				*p = s.Box[i] * scale
+				changes = true
+			}
+		}
 	}
 	if s.Rot != nil {
-		want.Rot = geom.NormDeg(*s.Rot)
+		shown := geom.FormatNum(cur.Rot)
+		if geom.FormatNum(*s.Rot) != shown && geom.FormatNum(geom.NormDeg(*s.Rot)) != shown {
+			want.Rot = geom.NormDeg(*s.Rot)
+			changes = true
+		}
 	}
-	if s.FlipH != nil {
+	if s.FlipH != nil && *s.FlipH != cur.FlipH {
 		want.FlipH = *s.FlipH
+		changes = true
 	}
-	if s.FlipV != nil {
+	if s.FlipV != nil && *s.FlipV != cur.FlipV {
 		want.FlipV = *s.FlipV
+		changes = true
 	}
-	return want
+	return want, changes
 }
 
 // transformWant is one transform cell setTransform would write: its
