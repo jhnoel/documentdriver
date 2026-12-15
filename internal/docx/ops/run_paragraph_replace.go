@@ -781,8 +781,12 @@ func heldStyle(p *tree.Node) string {
 // values of n that differ from its own, keeping its other attributes: an
 // echo of read's CSS changes nothing. An exact line height read shows
 // in points is the same as an at-least one of the same height (read
-// writes both as points).
+// writes both as points). An indent written replaces the attributes
+// that state it another way (otherIndentForms), and a multiple (a
+// w:line with no rule) drops a rule other than auto, so the element
+// never says two things about one property.
 func mergeAttrs(h *core.Handle, old, n *tree.Node) error {
+	ind := model.IsW(old, "ind")
 	for _, a := range n.Attrs() {
 		local := a.Name
 		if i := strings.IndexByte(local, ':'); i >= 0 {
@@ -794,6 +798,23 @@ func mergeAttrs(h *core.Handle, old, n *tree.Node) error {
 		if err := h.SetNodeAttr(old, qname(old, local), a.Value); err != nil {
 			return err
 		}
+		if ind {
+			if err := removeOtherIndentForms(h, old, local); err != nil {
+				return err
+			}
+		}
+	}
+	if !model.IsW(old, "spacing") {
+		return nil
+	}
+	if _, line := model.Attr(n, "line"); !line {
+		return nil
+	}
+	if _, rule := model.Attr(n, "lineRule"); rule {
+		return nil
+	}
+	if v, ok := model.Attr(old, "lineRule"); ok && v != "auto" {
+		return h.RemoveNodeAttr(old, qname(old, "lineRule"))
 	}
 	return nil
 }

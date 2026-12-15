@@ -283,7 +283,8 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 
 // applyPPr rewrites the modelled children of ppr from cur to want
 // (typed.rs apply_para_format); new children go where the schema puts
-// them.
+// them. A left or right indent written or cleared takes its strict and
+// character-unit forms with it (otherIndentForms).
 func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState) error {
 	val := func(local string, v *string) error {
 		if v == nil {
@@ -334,6 +335,11 @@ func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState) error {
 			}
 			if err != nil {
 				return err
+			}
+			if a.local == "left" || a.local == "right" {
+				if err := removeOtherIndentForms(h, c, a.local); err != nil {
+					return err
+				}
 			}
 		}
 		if len(c.Attrs()) == 0 {
