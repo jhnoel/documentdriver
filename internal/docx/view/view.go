@@ -147,6 +147,19 @@ type Rendered struct {
 	// Sources the src values of its images as written, for a render in
 	// agent mode (RenderAgent); nil otherwise.
 	StyleIDs, Sources map[string]bool
+	// Notes are the note bodies HTML shows in its asides, in the order
+	// it shows them (footnotes, then endnotes, each in id order): what
+	// AffectedMarkup appends to markup that references them. A filtered
+	// render has none.
+	Notes []NoteSpan
+}
+
+// NoteSpan is one note body of a render's asides: the note's kind
+// ("footnote" or "endnote"), its id, and the span in HTML of its
+// <div data-note-body> element.
+type NoteSpan struct {
+	Kind, ID   string
+	Start, End int
 }
 
 // Render renders the document in view v.

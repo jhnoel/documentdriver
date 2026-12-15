@@ -17,14 +17,18 @@ import (
 // an address not rendered at all is absent from the result. A paragraph
 // of a header or footer (StoryParagraphs) has the markup of the header or
 // footer it is in, one of a note the markup of the note's block holding
-// it.
+// it. Markup that references notes is followed by the asides read
+// writes, cut to those notes (withNotes): what read shows of that
+// address (ruling B43).
 //
 // The render emits only what the addresses need: the top-level body
 // blocks that hold their paragraphs (whole lists, as the markup groups
 // them) and the headers and footers that hold their story paragraphs;
 // the rest of the document is laid out, never rendered. A note paragraph,
 // or a document rendered without an equation converter, takes the full
-// render. The result is AffectedMarkupFull's.
+// render, as does an address whose markup references a note (a
+// filtered render emits no note bodies). The result is
+// AffectedMarkupFull's.
 func AffectedMarkup(d *model.Document, paraIDs []string, opt Options) (map[string]string, error) {
 	found := map[string]string{}
 	if len(paraIDs) == 0 {
@@ -44,7 +48,13 @@ func AffectedMarkup(d *model.Document, paraIDs []string, opt Options) (map[strin
 	if r.err != nil {
 		return nil, r.err
 	}
-	return markupOf(out, paraIDs, blockIndex(out, ids), func(s string) string { return s }), nil
+	found = markupOf(out, paraIDs, blockIndex(out, ids), func(s string) string { return s })
+	for _, m := range found {
+		if strings.Contains(m, noteRefAttr) {
+			return AffectedMarkupFull(d, paraIDs, opt)
+		}
+	}
+	return found, nil
 }
 
 // AffectedMarkupFull is AffectedMarkup from a render of the whole
@@ -150,10 +160,12 @@ func agentForm(styles *Styles) func(string) string {
 }
 
 // markupOf finds each address's markup in a rendering, through form:
-// agentForm for a full render, the identity for one in agent mode.
+// agentForm for a full render, the identity for one in agent mode. Each
+// is followed by its notes (withNotes).
 func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form func(string) string) map[string]string {
 	rendered := map[blockSpan]string{}
 	found := map[string]string{}
+	notes := newNoteIndex(r, form)
 	for _, id := range paraIDs {
 		at, ok := blockOf[id]
 		if !ok {
@@ -167,7 +179,7 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form 
 		}
 		if !ok {
 			if m, ok := storyMarkup(r, id, form); ok {
-				found[id] = m
+				found[id] = notes.withNotes(m)
 			}
 			continue
 		}
@@ -179,7 +191,7 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form 
 				n := b.Inner[at.j]
 				start, end = b.Start+n.Start, b.Start+n.End
 			}
-			m = form(r.Body[start:end])
+			m = notes.withNotes(form(r.Body[start:end]))
 			rendered[at] = m
 		}
 		found[id] = m

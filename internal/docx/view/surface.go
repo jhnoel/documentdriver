@@ -178,6 +178,7 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 		html.WriteString("\n<aside data-notes=\"" + k.kind + "\">")
 		for _, id := range ids {
 			b := k.notes[id]
+			start := html.Len()
 			if r.agent {
 				ctx.sink.add(b.sink)
 				html.WriteString(`<div data-note-body="` + k.kind + `" data-note-id="` + escapeAttr(id) + `">`)
@@ -194,6 +195,7 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 				}
 			}
 			html.WriteString("</div>")
+			out.Notes = append(out.Notes, NoteSpan{Kind: k.kind, ID: id, Start: start, End: html.Len()})
 		}
 		html.WriteString("</aside>")
 	}

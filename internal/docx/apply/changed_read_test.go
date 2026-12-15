@@ -43,6 +43,11 @@ type docUnits struct {
 	body [][2]string
 	// tables, sections are the table and section addresses read lists.
 	tables, sections []string
+	// markup is read's markup of the document, and aliases the short
+	// image src read writes in it (assets/iN) for each canonical asset
+	// URL (read's assets: asset_url to url).
+	markup  string
+	aliases map[string]string
 }
 
 // reTag matches one tag of read's markup: its closing slash, name and
@@ -242,7 +247,17 @@ func readDocUnits(t *testing.T, b []byte) docUnits {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := docUnits{paras: map[string]string{}, units: map[string]string{}, comments: map[string]bool{}}
+	u := docUnits{paras: map[string]string{}, units: map[string]string{}, comments: map[string]bool{}, markup: markup, aliases: map[string]string{}}
+	assets, _ := v["assets"].([]any)
+	for _, a := range assets {
+		if o, ok := a.(read.Object); ok {
+			url, ok1 := o["url"].(string)
+			canonical, ok2 := o["asset_url"].(string)
+			if ok1 && ok2 {
+				u.aliases[canonical] = url
+			}
+		}
+	}
 	add := func(id string, bytes string) {
 		if _, seen := u.paras[id]; seen {
 			return
@@ -314,7 +329,9 @@ func readDocUnits(t *testing.T, b []byte) docUnits {
 // reverse, an entry in the wrong shape ({id, html} for a paragraph read
 // shows, {id} alone for one it does not), and a paragraph or comment
 // address of the input that stopped resolving that deleted leaves out or
-// the reverse, and changed markup other than view.AffectedMarkup's.
+// the reverse, changed markup other than view.AffectedMarkup's, and an
+// entry whose html is not what read of its address shows in the output
+// (readOfAddress; ruling B43).
 // before are the input's units as the CLI takes them
 // (Options.Input). hidden counts the changed paragraphs read does not
 // show, gone the deleted ones.
@@ -381,6 +398,16 @@ func resultMismatches(t *testing.T, in, out []byte, before read.Object, res *Res
 			_, html := e["html"]
 			if shown := strings.HasPrefix(p, "shown "); html != shown || len(e) != map[bool]int{true: 2, false: 1}[shown] {
 				bad = append(bad, fmt.Sprintf("changed entry of %s (shown %v): %v", id, shown, slices.Sorted(maps.Keys(e))))
+			}
+		}
+		if html, ok := e["html"].(string); ok {
+			// The one exception: changed names an image by its canonical
+			// asset URL where read writes its alias (assets/iN), two
+			// derivations of one fact that ruling B41 (T38 chunk 2) makes
+			// one; read's own alias map is applied first, so every other
+			// byte is judged.
+			if why := readOfAddress(post.markup, id, view.AliasSources(html, post.aliases)); why != "" {
+				bad = append(bad, why)
 			}
 		}
 	}
