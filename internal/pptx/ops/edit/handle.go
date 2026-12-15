@@ -70,10 +70,10 @@ func (h *Handle) TextBody(i int) *tree.Node {
 }
 
 // OriginalTextBody returns branch i's text body as the input held it
-// (core Handle.Original), detached, for reading; nil when the input had
+// (core Handle.OriginalBranch), detached, for reading; nil when the input had
 // none: the object, or its text body, is the plan's.
 func (h *Handle) OriginalTextBody(i int) (*tree.Node, error) {
-	o, ok, err := h.Original(i)
+	o, ok, err := h.OriginalBranch(i)
 	if err != nil || !ok {
 		return nil, err
 	}

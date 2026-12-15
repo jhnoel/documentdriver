@@ -190,9 +190,10 @@ func (w *Workspace) Original(part string, n *tree.Node) (orig *tree.Node, ok boo
 	return nodes[0], true, nil
 }
 
-// Original returns the input form of branch i's element
+// OriginalBranch returns the input form of branch i's element
 // (Workspace.Original): ok is false for an element the plan made.
-func (h *Handle) Original(i int) (*tree.Node, bool, error) {
+// Handle.Original (originals.go) gives an element's input bytes.
+func (h *Handle) OriginalBranch(i int) (*tree.Node, bool, error) {
 	return h.w.Original(h.part, h.br[i])
 }
 

@@ -19,7 +19,7 @@ import (
 //
 // One mechanism serves every codec: after Set has written want, each
 // region of the object that the codec alone writes and reads is put
-// back to its input form (core Handle.Original) when it differs, and
+// back to its input form (core Handle.OriginalBranch) when it differs, and
 // kept so only if every branch still shows want; else it is taken back.
 // Reading decides, in the object's real context (inheritance, groups),
 // so a restore never changes what read shows. A region is the codec's
@@ -173,7 +173,7 @@ func restore(h *edit.Handle, codec string, shows func() bool) error {
 		if !h.Elem(i).Modified() {
 			continue
 		}
-		o, ok, err := h.Original(i)
+		o, ok, err := h.OriginalBranch(i)
 		if err != nil {
 			return err
 		}

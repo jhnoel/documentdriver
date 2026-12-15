@@ -20,7 +20,7 @@ func TestOriginal(t *testing.T) {
 	if err := h.Ensure(Path{W("pPr")}, W("keepNext")); err != nil {
 		t.Fatal(err)
 	}
-	o, ok, err := h.Original(0)
+	o, ok, err := h.OriginalBranch(0)
 	if err != nil || !ok {
 		t.Fatalf("original: %v %v", ok, err)
 	}
