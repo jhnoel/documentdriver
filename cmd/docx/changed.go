@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/jhnoel/documentdriver/internal/docx/apply"
 	"github.com/jhnoel/documentdriver/internal/docx/read"
 )
 
@@ -21,27 +20,33 @@ import (
 // sections are addressed by position, so one that was removed shows as a
 // change of those after it.
 //
-// With idsOnly each entry is the unit's address alone. A plan that
-// changed nothing has no output model and no units. before are the
-// input's units, read from apply's model of it (Options.Input); the
-// output's model and the paragraphs' markup are apply's too.
-func changedUnits(before read.Object, res *apply.Result, idsOnly bool) (changed []any, deleted []string) {
-	changed, deleted = []any{}, append([]string{}, res.Deleted...)
-	if res.Output == nil {
+// With idsOnly each entry is the unit's address alone. before and now
+// are the two documents' units (read.Units); now is nil when a plan
+// changed nothing, and then every unit of before is unchanged. paras,
+// gone and markup are the changed and deleted paragraphs and the
+// changed ones' markup (apply.Compare, view.AffectedMarkup). The counts
+// of units left as they were go into kept.
+func changedUnits(before, now read.Object, paras, gone []string, markup map[string]string, idsOnly bool, kept *unchanged) (changed []any, deleted []string) {
+	changed, deleted = []any{}, append([]string{}, gone...)
+	counts := map[string]*int{"tables": &kept.Tables, "sections": &kept.Sections, "comments": &kept.Comments}
+	if now == nil {
+		for kind, n := range counts {
+			list, _ := before[kind].([]any)
+			*n = len(list)
+		}
 		return changed, deleted
 	}
-	for _, id := range res.Changed {
+	for _, id := range paras {
 		if idsOnly {
 			changed = append(changed, id)
 			continue
 		}
 		unit := read.Object{"id": id}
-		if html, ok := res.Markup[id]; ok {
+		if html, ok := markup[id]; ok {
 			unit["html"] = html
 		}
 		changed = append(changed, unit)
 	}
-	now := read.Units(res.Output)
 	for _, kind := range []string{"tables", "sections", "comments"} {
 		was := byID(before[kind])
 		is := byID(now[kind])
@@ -53,6 +58,7 @@ func changedUnits(before read.Object, res *apply.Result, idsOnly bool) (changed 
 			}
 			id, _ := unit["id"].(string)
 			if old, had := was[id]; had && same(old, unit) {
+				*counts[kind]++
 				continue
 			}
 			if idsOnly {

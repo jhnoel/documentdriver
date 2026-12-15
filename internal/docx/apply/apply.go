@@ -12,11 +12,13 @@
 package apply
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -496,18 +498,51 @@ func paragraphsByID(d *model.Document) paragraphs {
 	out := paragraphs{sums: map[string][sha256.Size]byte{}}
 	for _, p := range d.XML.AllParagraphs() {
 		if id, ok := ids[p]; ok {
-			out.sums[id.ID] = sha256.Sum256(p.Bytes())
+			out.sums[id.ID] = sha256.Sum256(withoutAddress(p.Bytes()))
 			out.order = append(out.order, id.ID)
 		}
 	}
 	for _, p := range view.StoryParagraphs(d) {
 		if !p.Comment {
-			out.sums[p.ID] = sha256.Sum256(p.Node.Bytes())
+			out.sums[p.ID] = sha256.Sum256(withoutAddress(p.Node.Bytes()))
 			out.order = append(out.order, p.ID)
 		}
 	}
 	return out
 }
+
+// addressAttr matches an address attribute of a paragraph's start tag:
+// w14:paraId or w14:textId, under whatever prefix the document gave the
+// namespace.
+var addressAttr = regexp.MustCompile(`\s+[A-Za-z_][\w.-]*:(?:paraId|textId)="[^"]*"`)
+
+// withoutAddress returns a paragraph's bytes without the address
+// attributes of its own start tag, so that a paragraph that only gained
+// its address (the tool writes one on every paragraph that has none the
+// first time it saves a document) compares equal to what it was.
+func withoutAddress(b []byte) []byte {
+	end := bytes.IndexByte(b, '>')
+	if end < 0 {
+		return b
+	}
+	tag := addressAttr.ReplaceAll(b[:end], nil)
+	if len(tag) == end {
+		return b
+	}
+	return append(tag, b[end:]...)
+}
+
+// Compare compares two documents' paragraphs by address, as an edit
+// result's changed and deleted lists do: changed are the paragraphs of
+// after that are new or whose XML differs other than by the address
+// attributes, deleted those of before that after lacks.
+func Compare(before, after *model.Document) (changed, deleted []string) {
+	return paragraphChanges(paragraphsByID(before), after)
+}
+
+// ParagraphCount is the number of paragraphs Compare and an edit result
+// compare in d.
+func ParagraphCount(d *model.Document) int { return len(paragraphsByID(d).order) }
 
 // paragraphChanges compares the main document's paragraphs by address:
 // new or changed ones, and those that went.

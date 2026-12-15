@@ -19,6 +19,7 @@ page is the target; `docs/plan.md` says what is implemented.
 <tool> read  <file> [flags]              facts about the document; never writes
 <tool> find  <file> <query> [flags]      docx: paragraphs; xlsx: cells; vsdx: shapes and shape data containing text
 <tool> apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
+<tool> diff  <file> <other> [--changed ids|full]   docx: what turns one document into the other
 <tool> create <doc.html|-> [--dry-run] -o <out>     docx: a new document from HTML
 <tool> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
 <tool> xml   <file> <address>            pptx, vsdx: source bytes of one object
@@ -1729,9 +1730,23 @@ part name. An empty list means the output is complete.
 | `deleted` | addresses that no longer exist. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |
+| `unchanged` | docx: what the plan left as it was, counted: `{"paragraphs", "tables", "sections", "comments", "parts"}`. A paragraph counts when its XML is the same apart from its address (`w14:paraId`, `w14:textId`), which the tool writes on every paragraph that has none the first time it saves a document, so a paragraph that only gained its address is not in `changed`; a table, section or comment thread counts when `read` shows it the same; a part when its bytes are the same. Every unit and part of the output that is not in `changed` or `parts` is counted here, on a dry run too: before printing, the tool compares every part of the output with the input and refuses with `internal` a plan whose output differs in a part `parts` does not list |
 
 Format fields (pptx `units`; docx `author`, `change_mode`) follow `base`
 and echo the plan.
+
+**docx** `diff <file> <other>` compares two documents and prints what
+turns the first into the second, in the edit result's fields and by its
+rules: `{"base", "other", "changed", "deleted", "parts", "unchanged"}`.
+`base` and `other` are the two files' hashes; `changed` the units new or
+changed in `other`, as `read` shows them there (`--changed ids` gives
+their addresses); `deleted` the paragraphs and comment threads of `base`
+that `other` lacks; `parts` the parts that differ, were added or were
+removed; `unchanged` the rest, counted. Paragraphs are matched by
+address (§6): the copy `apply` writes keeps them, and so does Word, so
+`docx diff report.docx edited.docx` lists exactly what a plan, or a
+person, changed. Tables and sections are matched by position, as in
+`changed`. `diff` never writes.
 
 **docx** `create` prints `{"dry_run", "saved", "new_base"}`: the file
 written and its hash, to use as the `base` of a plan on the new

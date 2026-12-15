@@ -203,6 +203,7 @@ type applyResult struct {
 	Deleted    []string          `json:"deleted"`
 	Hazards    []hazard          `json:"hazards"`
 	Parts      []string          `json:"parts"`
+	Unchanged  unchanged         `json:"unchanged"`
 }
 
 type hazard struct {
@@ -267,9 +268,10 @@ func runApply(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 	base := cli.Hash(input)
 	plan.Base = ops.SourceHash(base) // no base means the file as it is
 	var unitsBefore read.Object
+	var parasBefore int
 	// A dry run stamps the real clock (apply.PreviewClock).
 	opt := apply.Options{Out: p.Get("out"), Now: p.Get("clock"), PreviewClock: p.Has("dry-run"), View: view.Options{Equation: ropt.Equation},
-		Input: func(d *model.Document) { unitsBefore = read.Units(d) }}
+		Input: func(d *model.Document) { unitsBefore, parasBefore = read.Units(d), apply.ParagraphCount(d) }}
 	out := applyResult{Base: base, Author: plan.Author, ChangeMode: string(plan.ChangeMode), DryRun: p.Has("dry-run")}
 	if !out.DryRun {
 		// One run commits: a refusal, at an operation or at the gate,
@@ -305,7 +307,18 @@ func runApply(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 	if out.Parts == nil {
 		out.Parts = []string{}
 	}
-	out.Changed, out.Deleted = changedUnits(unitsBefore, res, p.Get("changed") == "ids")
+	// unchanged: every part of the output not in parts is checked against
+	// the input, on a dry run too (contract section 4).
+	if err := checkParts(input, res.Snapshot, out.Parts, &out.Unchanged); err != nil {
+		return err
+	}
+	var unitsAfter read.Object
+	out.Unchanged.Paragraphs = parasBefore
+	if res.Output != nil {
+		unitsAfter = read.Units(res.Output)
+		out.Unchanged.Paragraphs = apply.ParagraphCount(res.Output) - len(res.Changed)
+	}
+	out.Changed, out.Deleted = changedUnits(unitsBefore, unitsAfter, res.Changed, res.Deleted, res.Markup, p.Get("changed") == "ids", &out.Unchanged)
 	out.Hazards = make([]hazard, 0, len(res.Hazards))
 	for _, h := range res.Hazards {
 		out.Hazards = append(out.Hazards, hazard{Kind: h.Kind, ID: strings.TrimPrefix(h.ID, "/"), Detail: h.Detail, New: h.New})

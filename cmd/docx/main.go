@@ -46,12 +46,13 @@ func app(opt read.Options) *cli.App {
 		Version: version,
 		Summary: "docx reads and edits Word documents: text, tables, sections, comments,\ntracked changes and equations. It leaves everything it did not target untouched.",
 		Commands: []*cli.Command{
-			readCommand, findCommand, applyCommand, createCommand,
+			readCommand, findCommand, applyCommand, diffCommand, createCommand,
 		},
 		Handlers: map[string]cli.Handler{
 			"read":   func(p *cli.Parsed, w io.Writer) error { return runRead(p, w, opt) },
 			"find":   func(p *cli.Parsed, w io.Writer) error { return runFind(p, w, opt) },
 			"apply":  func(p *cli.Parsed, w io.Writer) error { return runApply(p, w, opt) },
+			"diff":   func(p *cli.Parsed, w io.Writer) error { return runDiff(p, w, opt) },
 			"create": runCreate,
 		},
 		Topics: map[string]func() string{"ops": opsHelp, "html": htmlHelp, "schema": schemaHelp},
