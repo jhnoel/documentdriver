@@ -1607,12 +1607,16 @@ Layers.
     Its index is one past every kept layer and every index an object
     of the page names: a stored index with no layer row, which `read`
     leaves out with a note, never comes to mean the new layer. A
-    layer the list leaves out is deleted; `[]` deletes them all.
+    layer the list leaves out is deleted; `[]` deletes them all. The
+    objects on a deleted layer leave it: the layer's index is taken
+    out of each object's own LayerMember (`"0;1"` becomes `"0"` when
+    layer 1 goes; `""` when it was the object's only layer).
   - The list's order is the layers' order. While the kept layers stay
-    in `read`'s order and new layers come last, every kept layer keeps
-    its index. A list in another order (a kept layer before one
-    `read` shows before it, or a new layer before a kept one)
-    renumbers the page's layers: the layer at place `i` of the list
+    in `read`'s order, new layers come last and only the last layers
+    are deleted, every kept layer keeps its index. A list in another
+    order (a kept layer before one `read` shows before it, or a new
+    layer before a kept one), or one that deletes a layer below one
+    that stays, renumbers the page's layers: the layer at place `i` of the list
     gets index `i`, the Layer rows are stored in that order, and every
     object of the page whose LayerMember names a renumbered layer has
     it rewritten, so that every object stays on the same layers by
@@ -1620,7 +1624,7 @@ Layers.
     then shows the new indices; addresses, which name layers, do not
     change. Refused at `layers` (`operation_failed`), and found before
     anything is written: an object whose membership the renumbering
-    changes but which takes it from its master (naming up to ten:
+    or a deletion changes but which takes it from its master (naming up to ten:
     rewriting it would pin it on each object; set their layers with
     `object.set` first), whose own LayerMember is bound to a formula
     (the Formulas rule), or which is a container, list or callout; an
@@ -1663,11 +1667,8 @@ Layers.
   - Refused (`operation_failed` unless given): an index the page has
     no layer with (`not_found` at `layers[i].index`); a new or changed
     name another layer of the page has, as `Name` or universal name,
-    ignoring case (`layers[i].name`); deleting a layer an object is a
-    member of (`layers`, naming up to ten members: take them off it
-    first); deleting a layer below one that stays (`layers`: it would
-    renumber the layers above it and every membership; delete only
-    the last layers, or keep it); a page whose Layer section has rows
+    ignoring case (`layers[i].name`); a membership the renumbering or
+    a deletion cannot rewrite (above); a page whose Layer section has rows
     `read` does not show (deleted, or with no Name; `layers`); a layer
     cell to write, or the object's own LayerMember, bound to a formula
     (the Formulas rule); a layer of another page or a layer the page
@@ -3172,8 +3173,7 @@ Real files have defects the tool did not make. The rule:
   translates plans and results for parity runs; the binaries do not.
 - MCP, WASM and language bindings. Agents run the binaries.
 - **vsdx** in v1 (deferred, not refused by name unless listed in §3):
-  comments (not read either), deleting a layer
-  below one that stays, a layer's snap, glue and active
+  comments (not read either), a layer's snap, glue and active
   cells (not read either), drawing a layer's colour in
   `read --format svg` and `render`,
   master import and editing

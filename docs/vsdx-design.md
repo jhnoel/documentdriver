@@ -1910,15 +1910,10 @@ removed (the section too, when no row is left: a page with no layers
 has none in the corpus). Rulings, conservative where the contract
 cannot settle them:
 
-- Deleting a layer that objects are members of is refused, naming
-  them (effective membership, master included, so a dangling or
-  inherited index counts). Renumbering memberships would rewrite
-  objects the plan did not target, and an inherited membership cannot
-  be rewritten without pinning it on the instance.
-- Deleting a layer below one that stays is refused: the remaining rows
-  would need new indices (and every membership above it a rewrite) or
-  would leave a gap whose reading by Visio is unknown. Only the last
-  layers can be deleted.
+- Deleting a layer that objects are members of, and deleting a layer
+  below one that stays, were refused in v1; since 2026-12-15 (below,
+  Deleting layers) members leave a deleted layer and a deletion below
+  a kept layer renumbers.
 - Reordering renumbers (2026-12-15, below, Reordering layers); it
   was refused in v1.
 - A new layer's index is one past every kept layer and every index an
@@ -1980,6 +1975,28 @@ byte); identity is the page-layers suite's. Scaling: `TestScalingLayerRenumber`,
 reversing two layers under N and 4N rectangles on both (1000: 16.7 MB,
 70k allocs; 4000: 65.9 MB, 280k; time ratio 3.9 to 4.5). Corpus:
 `TestLayersOrderCorpus`, every page with two or more layers.
+
+**Deleting layers (2026-12-15, owner sign-off pending).** A deleted
+layer's index is taken out of every object's own LayerMember on the
+page (memberRewrites with the layer in `gone`; other tokens, dangling
+ones included, are kept as stored). Deleting only the last layers
+keeps every index and rewrites only the deleted layers' members;
+deleting a layer below one that stays renumbers as a reorder does, so
+the stored indices stay 0 to n-1 as in every corpus page (a gap's
+reading by Visio is unknown, VE25). The refusals are the
+renumbering's: a membership inherited from a master that names a
+deleted layer (the corpus has one page, refused on reverse and
+delete alike), a formula-bound LayerMember, a container, list or
+callout. A new layer added in the same plan takes the next index past
+the kept layers and past dangling indices objects name, but not past
+a deleted layer's index, which no object names once its members are
+rewritten. The rewriting of untargeted objects (their memberships)
+is what the v1 refusal avoided; it is the only faithful form of
+"members of the deleted layer lose that membership", and the law
+checks hold it to exactly those objects. Laws: `TestLawsLayerOrder`
+deletes the first layer of every page with two or more; corpus:
+`TestLayersOrderCorpus`; unit: `TestLayersDelete`,
+`TestLayersDeleteInherited`.
 
 **Layer colour (2026-12-15, owner sign-off pending).** The meaning is
 from the Visio ShapeSheet reference at the schema's pinned commit

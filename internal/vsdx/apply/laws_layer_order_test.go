@@ -243,10 +243,11 @@ func reversed(n int) []int {
 
 // TestLawsLayerOrder checks the layer order laws on every page with
 // two or more layers of V1 to V17 (V8's page0) and of V8 with s1's
-// membership local on a three-layer page: reversing the layers reads
-// back with every object on the same layers by name, nothing
-// untargeted changes, the write is atomic, and reversing twice in one
-// plan gives the input's parts back byte for byte (sequencing).
+// membership local on a three-layer page: reversing the layers, and
+// deleting the first layer, read back with every object on the same
+// layers by name (less the deleted one), nothing untargeted changes,
+// the write is atomic, and reversing twice in one plan gives the
+// input's parts back byte for byte (sequencing).
 func TestLawsLayerOrder(t *testing.T) {
 	three := vsdxtest.Patched(t, "v8-pages", map[string][2]string{
 		"visio/pages/pages.xml": {"</Row></Section></PageSheet>", "</Row><Row IX='2'><Cell N='Name' V='Third'/><Cell N='Color' V='255'/><Cell N='Status' V='0'/><Cell N='Visible' V='1'/><Cell N='Print' V='1'/><Cell N='Active' V='0'/><Cell N='Lock' V='0'/><Cell N='Snap' V='1'/><Cell N='Glue' V='1'/><Cell N='NameUniv' V='Third'/><Cell N='ColorTrans' V='0'/></Row></Section></PageSheet>"},
@@ -272,6 +273,9 @@ func TestLawsLayerOrder(t *testing.T) {
 			if err := checkLayerOrder(t, src, lp, keep); err != nil {
 				t.Errorf("%s %s: reverse refused: %v", name, lp.page.ID, err)
 				continue
+			}
+			if err := checkLayerOrder(t, src, lp, seq(1, len(lp.page.Layers))); err != nil {
+				t.Errorf("%s %s: deleting the first layer refused: %v", name, lp.page.ID, err)
 			}
 			back := filepath.Join(t.TempDir(), "back.vsdx")
 			plan := layerOrderPlan(lp.page, keep)

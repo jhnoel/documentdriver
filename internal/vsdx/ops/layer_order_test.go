@@ -152,3 +152,79 @@ func TestLayersReorderKeepsInherited(t *testing.T) {
 		t.Error("page1.xml changed: no membership names a renumbered layer")
 	}
 }
+
+// TestLayersDelete checks deleting layers on V8's page0 (Flowchart 0,
+// Connector 1; s1 LayerMember "0;1"): deleting the last layer keeps
+// Flowchart's index and takes s1 off Connector ("0"); deleting the
+// first, below one that stays, renumbers Connector to 0 and s1 stores
+// "0" for it; deleting both leaves s1 on no layer ("") and removes the
+// section; deleting Connector and adding a layer gives the new layer
+// index 1, freed with s1's membership, without s1 joining it. Every
+// object stays on its other layers by name.
+func TestLayersDelete(t *testing.T) {
+	src := vsdxtest.Fixture(t, "v8-pages")
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name, layers, read, member string
+		want                       []string
+	}{
+		{"last", `[{"index":0}]`, `[{"id":"page0/layer:Flowchart","name":"Flowchart","index":0,"visible":true,"print":true}]`, `<Cell N='LayerMember' V='0'/>`, []string{"page0/layer:Flowchart"}},
+		{"first", `[{"index":1}]`, `[{"id":"page0/layer:Connector","name":"Connector","index":0,"visible":false,"print":true}]`, `<Cell N='LayerMember' V='0'/>`, []string{"page0/layer:Connector"}},
+		{"both", `[]`, `[]`, `<Cell N='LayerMember' V=''/>`, nil},
+		{"replace", `[{"index":0},{"name":"New"}]`, `[{"id":"page0/layer:Flowchart","name":"Flowchart","index":0,"visible":true,"print":true},{"id":"page0/layer:New","name":"New","index":1,"visible":true,"print":true}]`, `<Cell N='LayerMember' V='0'/>`, []string{"page0/layer:Flowchart"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := filepath.Join(dir, tc.name+".vsdx")
+			if err := linkPlan(t, src, out, `{"ops":[{"op":"page.set","at":"page0","layers":`+tc.layers+`}]}`); err != nil {
+				t.Fatal(err)
+			}
+			p, got := readLayers(t, out, "page0")
+			if got != tc.read {
+				t.Errorf("layers = %s, want %s", got, tc.read)
+			}
+			if m := membersOf(t, p, "page0/s1"); !reflect.DeepEqual(m, tc.want) {
+				t.Errorf("s1 layers = %v, want %v", m, tc.want)
+			}
+			parts, err := laws.Parts(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Contains(parts["/visio/pages/page1.xml"], []byte(tc.member)) {
+				t.Errorf("page1.xml lacks %s", tc.member)
+			}
+			if tc.name == "first" && !bytes.Contains(parts["/visio/pages/pages.xml"], []byte(`<Section N='Layer'>`+v8Row("0", "Connector", "0")+`</Section>`)) {
+				t.Error("pages.xml lacks Connector renumbered to row 0")
+			}
+		})
+	}
+}
+
+// TestLayersDeleteInherited checks deleting a layer a master's
+// membership names: V2's instances inherit LayerMember 0 from
+// master2, so deleting layer A (index 0, the last-but-one) is refused
+// naming them, as their membership would have to be stored on each;
+// deleting B (index 1), which nothing names, writes the page's rows
+// only.
+func TestLayersDeleteInherited(t *testing.T) {
+	two := `<Section N='Layer'>` + v8Row("0", "A", "1") + v8Row("1", "B", "1") + `</Section>`
+	src := vsdxtest.Patched(t, "v2-master", map[string][2]string{
+		"visio/pages/pages.xml":     {"<Cell N='DrawingScaleType' V='0'/></PageSheet>", "<Cell N='DrawingScaleType' V='0'/>" + two + "</PageSheet>"},
+		"visio/masters/master1.xml": {"<Cell N='FlipY' V='0'/>", "<Cell N='FlipY' V='0'/><Cell N='LayerMember' V='0'/>"},
+	})
+	expectRefusal(t, src, `{"ops":[{"op":"page.set","at":"page0","layers":[{"index":1}]}]}`, "layers", "page0/s1, page0/s2 take their layers from their masters")
+	out := filepath.Join(t.TempDir(), "out.vsdx")
+	if err := linkPlan(t, src, out, `{"ops":[{"op":"page.set","at":"page0","layers":[{"index":0}]}]}`); err != nil {
+		t.Fatal(err)
+	}
+	a, err := laws.Parts(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := laws.Parts(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a["/visio/pages/page1.xml"], b["/visio/pages/page1.xml"]) {
+		t.Error("page1.xml changed: no membership names the deleted layer")
+	}
+}

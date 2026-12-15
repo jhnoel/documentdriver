@@ -128,8 +128,8 @@ func TestLayersPageSetReadBack(t *testing.T) {
 // TestLayersFirstLayer checks a page with no Layer section (V8's
 // page1): an added layer creates the section with row 0 and a shape
 // added in the same plan joins it through the page's alias; [] then
-// deletes the layer once the shape leaves it, giving the page sheet
-// back as it was.
+// deletes the layer, the shape leaving it, and deleting the layer
+// once the shape left it gives the page sheet back as it was.
 func TestLayersFirstLayer(t *testing.T) {
 	src := vsdxtest.Fixture(t, "v8-pages")
 	dir := t.TempDir()
@@ -146,11 +146,12 @@ func TestLayersFirstLayer(t *testing.T) {
 	if m := membersOf(t, p, "page1/s1"); !reflect.DeepEqual(m, []string{"page1/layer:Annotations"}) {
 		t.Errorf("new shape layers = %v", m)
 	}
-	refuse := filepath.Join(dir, "refuse.vsdx")
-	err := linkPlan(t, out, refuse, `{"ops":[{"op":"page.set","at":"page1","layers":[]}]}`)
-	var ce *cli.Error
-	if !errors.As(err, &ce) || ce.Code != cli.CodeOperationFailed || !strings.Contains(ce.Message, "page1/layer:Annotations has members page1/s1") {
-		t.Errorf("deleting a layer with members: %v", err)
+	gone := filepath.Join(dir, "gone.vsdx")
+	if err := linkPlan(t, out, gone, `{"ops":[{"op":"page.set","at":"page1","layers":[]}]}`); err != nil {
+		t.Fatalf("deleting a layer with members: %v", err)
+	}
+	if p, _ := readLayers(t, gone, "page1"); len(membersOf(t, p, "page1/s1")) != 0 {
+		t.Errorf("s1 is still on a layer after its layer was deleted")
 	}
 	back := filepath.Join(dir, "back.vsdx")
 	if err := linkPlan(t, out, back, `{"ops":[
@@ -252,8 +253,6 @@ func TestLayersInheritedMember(t *testing.T) {
 func TestLayersRefusals(t *testing.T) {
 	src := vsdxtest.Fixture(t, "v8-pages")
 	for _, tc := range []struct{ plan, field, msg string }{
-		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":0}]}]}`, "layers", "page0/layer:Connector has members page0/s1"},
-		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":1}]}]}`, "layers", "deleting page0/layer:Flowchart would renumber the layers after it"},
 		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":0,"name":"CONNECTOR"},{"index":1}]}]}`, "layers[0].name", `layer name "CONNECTOR" is already used`},
 		{`{"ops":[{"op":"page.set","at":"page0","layers":[{"index":0},{"index":1},{"name":"flowchart"}]}]}`, "layers[2].name", `layer name "flowchart" is already used`},
 		{`{"ops":[{"op":"object.set","at":"page0/s1","layers":["page1/layer:Flowchart"]}]}`, "layers[0]", "is a layer of page1, not of page0/s1's page page0"},

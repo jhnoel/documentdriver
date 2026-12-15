@@ -56,18 +56,18 @@ func loadPageLayers(ws *edit.Workspace, page string) (*pageLayerState, error) {
 // it gives on that layer (a new name renames it, keeping its index,
 // so its members stay; NameUniv follows the name, as page.rename sets
 // NameU); an entry without one is a new layer; a layer the list
-// leaves out is deleted. While the kept layers keep read's order and
-// new ones come last, indices stay and a new layer takes the next
-// one; a list in another order renumbers the page's layers 0, 1, 2,
+// leaves out is deleted, and objects on it lose that membership.
+// While the kept layers keep read's order and their indices (new
+// ones last, only the last layers deleted), indices stay and a new
+// layer takes the next one; a list in another order, or deleting a
+// layer below one that stays, renumbers the page's layers 0, 1, 2,
 // ... in the list's order and rewrites every membership of the page
-// that names a renumbered layer (renumberMembers). Refused,
+// that names a renumbered or deleted layer (memberRewrites). Refused,
 // operation_failed: an index the page has no layer of (not_found at
 // layers[i].index), a section with rows read does not show (layers),
 // a name another layer of the result has (ignoring case;
-// layers[i].name), a cell to write bound to a formula, deleting a
-// layer an object is a member of (naming the members), deleting a
-// layer below one that stays, and a membership the renumbering cannot
-// rewrite (renumberMembers).
+// layers[i].name), a cell to write bound to a formula, and a
+// membership that cannot be rewritten (memberRewrites).
 func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []LayerSpec) (bool, error) {
 	st, err := loadPageLayers(ws, page)
 	if err != nil {
@@ -116,11 +116,24 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 			return false, err
 		}
 	}
-	if err := layerRemovalRefusal(page, removed, kept, refs); err != nil {
-		return false, err
+	gone := map[int]bool{}
+	for _, l := range removed {
+		gone[l.Index] = true
+		for ix := range kept {
+			// Deleting a layer below one that stays renumbers.
+			reorder = reorder || ix > l.Index
+		}
 	}
 	if reorder {
 		return true, renumberPageLayers(ws, r, page, st, want, byIndex, removed)
+	}
+	// Deleting only the last layers keeps every index; members of a
+	// deleted layer lose that membership.
+	var writes []memberWrite
+	if slices.ContainsFunc(removed, func(l inherit.Layer) bool { return len(refs[l.Index]) > 0 }) {
+		if writes, err = memberRewrites(ws, r, page, nil, gone, 0); err != nil {
+			return false, err
+		}
 	}
 	// A new layer takes the index after every kept layer and every
 	// index an object of the page names: a stored index with no layer
@@ -131,7 +144,7 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 		next = max(next, ix+1)
 	}
 	for ix, addrs := range refs {
-		if !kept[ix] && len(addrs) > 0 {
+		if !kept[ix] && !gone[ix] && len(addrs) > 0 {
 			next = max(next, ix+1)
 		}
 	}
@@ -149,7 +162,10 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 	if len(edits) == 0 {
 		return false, nil
 	}
-	return true, ws.SetLayers(page, edits)
+	if err := ws.SetLayers(page, edits); err != nil {
+		return false, err
+	}
+	return true, writeMembers(ws, writes)
 }
 
 // pageLayersEqual reports whether want is the list read shows, cur:
@@ -278,38 +294,6 @@ func pageLayerRefs(ws *edit.Workspace, r *inherit.Resolver, page string) (map[in
 		}
 	})
 	return refs, nil
-}
-
-// layerRemovalRefusal refuses (operation_failed at layers) deleting
-// layers removed: one whose index is below a layer that stays, which
-// would leave a gap or renumber every layer above it and its members,
-// and one that an object of the page is a member of (refs, from
-// pageLayerRefs), naming up to ten members.
-func layerRemovalRefusal(page string, removed []inherit.Layer, kept map[int]bool, refs map[int][]string) error {
-	for _, l := range removed {
-		for ix := range kept {
-			if ix > l.Index {
-				e := cli.Errorf(cli.CodeOperationFailed, "layers", "deleting %s would renumber the layers after it: v1 deletes only the last layers of a page", vsd.LayerID(page, l.Name))
-				e.Hint = "keep the layer (rename it or empty it), or delete the layers after it too"
-				return e
-			}
-		}
-	}
-	for _, l := range removed {
-		m := refs[l.Index]
-		if len(m) == 0 {
-			continue
-		}
-		shown := m[:min(len(m), 10)]
-		more := ""
-		if len(m) > len(shown) {
-			more = " and " + strconv.Itoa(len(m)-len(shown)) + " more"
-		}
-		e := cli.Errorf(cli.CodeOperationFailed, "layers", "%s has members %s%s: deleting a layer objects belong to is not done in v1", vsd.LayerID(page, l.Name), strings.Join(shown, ", "), more)
-		e.Hint = "take the objects off the layer first (object.set layers)"
-		return e
-	}
-	return nil
 }
 
 // walkPageShapes calls visit for every Shape element of the page

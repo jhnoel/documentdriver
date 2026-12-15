@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"ops\":[{\"op\":\"page.set\",\"at\":\"page0\",\"layers\":[{\"index\":2},{\"name\":\"New\"},{\"index\":0}]},{\"op\":\"page.set\",\"at\":\"page1\",\"layers\":[{\"index\":1}]}]}")
