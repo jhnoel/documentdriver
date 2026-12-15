@@ -113,9 +113,9 @@ func (w *Workspace) SetConnectorEnds(shape string, ends ConnectorEnds) (bool, er
 		changed = true
 	}
 	removals, inserts := glueConnects(d.Root(), id, ends)
-	for _, r := range removals {
-		if err := w.core.Delete(part, r); err != nil {
-			return false, fmt.Errorf("vsdx edit: %w", err)
+	if len(removals) > 0 {
+		if err := w.deleteConnectRows(part, removals); err != nil {
+			return false, err
 		}
 		changed = true
 	}

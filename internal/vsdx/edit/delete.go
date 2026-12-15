@@ -25,7 +25,9 @@ const walkGluePrefix = "_WALKGLUE"
 // is deleted (FromSheet or ToSheet, end or control), and the glue
 // formulas of surviving connectors glued to a deleted shape (the
 // PAR(PNT(Sheet.N!...)) end formula, the _WALKGLUE end formula and
-// the _XFTRIGGER trigger formula), keeping each cell's V. It returns
+// the _XFTRIGGER trigger formula), keeping each cell's V; a Connects
+// element this plan created that is left empty goes too
+// (deleteConnectRows). It returns
 // the deleted addresses in document order and the freed survivors'
 // addresses. A missing shape is an ErrNotFound error.
 func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
@@ -128,10 +130,8 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 			}
 		}
 	}
-	for _, r := range removals {
-		if err := w.core.Delete(part, r); err != nil {
-			return nil, nil, fmt.Errorf("vsdx edit: %w", err)
-		}
+	if err := w.deleteConnectRows(part, removals); err != nil {
+		return nil, nil, err
 	}
 	if err := w.freeEnds(part, pageAddr, frees, deletedFirst); err != nil {
 		return nil, nil, err

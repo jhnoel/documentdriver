@@ -1,6 +1,11 @@
 package edit
 
-import "github.com/jhnoel/documentdriver/internal/ooxml/tree"
+import (
+	"fmt"
+	"slices"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+)
 
 // madeEmpty reports whether n is a container this plan created (the
 // core's created record, see core.Workspace.Created) that no longer
@@ -11,4 +16,29 @@ import "github.com/jhnoel/documentdriver/internal/ooxml/tree"
 // input had is never reported, even when empty.
 func (w *Workspace) madeEmpty(n *tree.Node) bool {
 	return n != nil && !n.HasElements() && w.core.Created(n)
+}
+
+// deleteConnectRows deletes the Connect rows of part, then each
+// Connects element that held them when this plan created it and it is
+// left empty (madeEmpty), so a connector glued and deleted again
+// leaves no empty Connects behind.
+func (w *Workspace) deleteConnectRows(part string, rows []*tree.Node) error {
+	var parents []*tree.Node
+	for _, r := range rows {
+		if p := r.Parent(); p != nil && !slices.Contains(parents, p) {
+			parents = append(parents, p)
+		}
+		if err := w.core.Delete(part, r); err != nil {
+			return fmt.Errorf("vsdx edit: %w", err)
+		}
+	}
+	for _, p := range parents {
+		if !w.madeEmpty(p) {
+			continue
+		}
+		if err := w.core.Delete(part, p); err != nil {
+			return fmt.Errorf("vsdx edit: %w", err)
+		}
+	}
+	return nil
 }

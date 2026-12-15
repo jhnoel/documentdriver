@@ -75,6 +75,14 @@ var madeDeletedRows = []madeDeletedRow{
 	{name: "connector add/delete, point glue", fixture: "v5-glue", plan: `{"ops":[
  {"op":"object.add","at":"page0","as":"c","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"},
  {"op":"object.delete","at":"$c"}]}`},
+	{name: "connector add/delete, first Connects of the page", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.add","at":"page0","as":"c","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"},
+ {"op":"object.delete","at":"$c"}]}`},
+	{name: "connector glued and unglued, first Connects of the page", fixture: "v2-master", plan: `{"ops":[
+ {"op":"object.add","at":"page0","as":"c","kind":"connector","from":[400,600],"to":[500,700]},
+ {"op":"object.set","at":"$c","from_glue":"s1:1"},
+ {"op":"object.set","at":"$c","from_glue":"none"},
+ {"op":"object.delete","at":"$c"}]}`},
 }
 
 // TestMadeThenDeletedIsNoOp applies each pair of madeDeletedRows and
