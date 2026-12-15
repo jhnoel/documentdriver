@@ -1,9 +1,7 @@
 package read
 
 import (
-	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
@@ -105,66 +103,3 @@ func paragraphEntry(p *tree.Node, text, id string, hasID bool, v model.View, opt
 
 // containsString reports whether haystack contains needle.
 func containsString(haystack, needle string) bool { return strings.Contains(haystack, needle) }
-
-// rustLower lowercases s as Rust's str::to_lowercase does: per character
-// by the Unicode lowercase mapping, with İ (U+0130) becoming "i̇" and a
-// capital sigma becoming final ς at the end of a word (preceded by a cased
-// letter and not followed by one, case-ignorable characters skipped).
-func rustLower(s string) string {
-	rs := []rune(s)
-	var b strings.Builder
-	b.Grow(len(s))
-	for i, r := range rs {
-		switch r {
-		case 'İ':
-			b.WriteString("i̇")
-		case 'Σ':
-			if casedBefore(rs[:i]) && !casedAfter(rs[i+1:]) {
-				b.WriteRune('ς')
-			} else {
-				b.WriteRune('σ')
-			}
-		default:
-			b.WriteRune(unicode.ToLower(r))
-		}
-	}
-	return b.String()
-}
-
-// casedBefore reports whether the preceding significant character is cased.
-func casedBefore(rs []rune) bool {
-	for _, r := range slices.Backward(rs) {
-		if !caseIgnorable(r) {
-			return cased(r)
-		}
-	}
-	return false
-}
-
-// casedAfter reports whether the following significant character is cased.
-func casedAfter(rs []rune) bool {
-	for _, r := range rs {
-		if !caseIgnorable(r) {
-			return cased(r)
-		}
-	}
-	return false
-}
-
-// cased is the Unicode Cased property.
-func cased(r rune) bool {
-	return unicode.In(r, unicode.Lu, unicode.Ll, unicode.Lt, unicode.Other_Lowercase, unicode.Other_Uppercase)
-}
-
-// caseIgnorable is the Unicode Case_Ignorable property: marks, format
-// characters, modifier letters and symbols, and the word-break MidLetter,
-// MidNumLet and Single_Quote characters.
-func caseIgnorable(r rune) bool {
-	switch r {
-	case '\'', '.', ':', '^', '`', '¨', '­', '¯', '´', '·', '¸',
-		'·', '՟', '״', '‘', '’', '․', '‧',
-		'︓', '﹒', '﹕', '＇', '．', '：':
-		return true
-	}
-	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk)
-}

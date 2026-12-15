@@ -148,22 +148,8 @@ func TestEncodeMatchesSerde(t *testing.T) {
 	}
 }
 
-func TestRustLower(t *testing.T) {
-	for in, want := range map[string]string{
-		"ABC":      "abc",
-		"İstanbul": "i̇stanbul",
-		"ΟΔΟΣ":     "οδος",
-		"ΟΔΟΣ ΑΒ":  "οδος αβ",
-		"Σ":        "σ",
-		"ΑΣ.":      "ας.",
-		"ΑΣΑ":      "ασα",
-		"A'Σ":      "a'ς",
-		"ẞ":        "ß",
-	} {
-		if got := rustLower(in); got != want {
-			t.Errorf("rustLower(%q) = %q, want %q", in, got, want)
-		}
-	}
+// TestRustUpper: bookmark names compare as Rust's str::to_uppercase does.
+func TestRustUpper(t *testing.T) {
 	if got := rustUpper("aßﬁ0"); got != "ASSFI0" {
 		t.Errorf("rustUpper = %q", got)
 	}

@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
@@ -219,7 +220,10 @@ func listing(v Object, kind string) Object {
 // headers, footers and notes read shows (storyEntries). viewName is
 // "markup", "final" or "original". A paragraph read leaves out of a table
 // in that view (a vertically merged continuation cell, a removed row) is
-// not listed: find lists only what read shows (view.Visibility).
+// not listed: find lists only what read shows (view.Visibility). With
+// ignoreCase, query and text are compared by simple Unicode case folding
+// (casefold.Simple), the rule of every tool's find; the text a match
+// reports is the stored text, never the folded one.
 func Find(input []byte, query string, ignoreCase bool, viewName string, opt Options) (Result, error) {
 	res := Result{Base: SourceHash(input)}
 	st, msg := parse(input)
@@ -239,11 +243,11 @@ func Find(input []byte, query string, ignoreCase bool, viewName string, opt Opti
 	}
 	needle := query
 	if ignoreCase {
-		needle = rustLower(query)
+		needle = casefold.Simple(query)
 	}
 	keep := func(p *tree.Node, text string) bool {
 		if ignoreCase {
-			text = rustLower(text)
+			text = casefold.Simple(text)
 		}
 		return containsString(text, needle) && shown.Shown(p)
 	}
