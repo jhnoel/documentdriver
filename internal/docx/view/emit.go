@@ -365,6 +365,7 @@ func (e *emitter) equation(eq *tree.Node, latex string, lost []string, ins, del 
 	}
 	e.out.WriteString(`<equation display="` + display + `"`)
 	if ref, ok := e.equationRef(eq); ok {
+		e.c.shownRef(eq, ref)
 		e.out.WriteString(` data-ref="` + escapeAttr(ref) + `"`)
 	}
 	if len(lost) > 0 {
@@ -417,6 +418,7 @@ func (e *emitter) placeholderRef(n *tree.Node) (string, bool) {
 // or "" when it has no address.
 func (e *emitter) refAttr(n *tree.Node) string {
 	if ref, ok := e.placeholderRef(n); ok {
+		e.c.shownRef(n, ref)
 		return ` data-ref="` + escapeAttr(ref) + `"`
 	}
 	return ""

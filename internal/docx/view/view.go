@@ -219,6 +219,10 @@ type renderer struct {
 	// known, or for the render revisionNumbers makes to learn them.
 	numbers        RevisionNumbers
 	numbersDecided bool
+	// shown, when set (StoryRefs), collects the address the markup gives
+	// each equation and placeholder it shows, by its story-wide one
+	// (partCtx.storyRef).
+	shown map[string]string
 }
 
 // newRenderer returns a renderer for d with main as its main document part.

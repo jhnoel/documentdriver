@@ -5,7 +5,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -138,31 +140,51 @@ func (env *Env) newStory(h *core.Handle, sect *tree.Node, c chrome, kind string)
 	return name, nil
 }
 
-// storyContentRefs are the addresses read gives the equations and
-// placeholders of a story without paragraph addresses (view's storyRef):
-// equation:N and opaque:N, counted across the story in document order.
-func storyContentRefs(root *tree.Node) (eqs map[string]*tree.Node, phs map[string]model.Placeholder, order []string, blocked string) {
+// storyContentRefs are the equations and placeholders of story root by
+// the address read gives them, those read shows alone: shown maps each
+// one's story-wide address (equation:N and opaque:N, counted across the
+// story's paragraphs in document order, as view.StoryRefs keys them) to
+// the address read shows (<paragraph>/opaque:N in a paragraph read
+// addresses), and one it lacks (in a text box's paragraph) is left out:
+// it stays with the placeholder that holds it. order lists the
+// addresses in document order.
+func storyContentRefs(root *tree.Node, shown map[string]string) (eqs map[string]*tree.Node, phs map[string]model.Placeholder, order []string) {
 	eqs, phs = map[string]*tree.Node{}, map[string]model.Placeholder{}
 	ne, np := 0, 0
 	for _, p := range model.Descendants(root, func(n *tree.Node) bool { return model.IsW(n, "p") }) {
 		for _, e := range model.CurrentEquations(p) {
 			ne++
-			ref := "equation:" + strconv.Itoa(ne)
+			ref, ok := shown["equation:"+strconv.Itoa(ne)]
+			if !ok {
+				continue
+			}
 			eqs[ref] = e
 			order = append(order, ref)
 		}
-		list, b := model.Placeholders(p)
-		if b != "" {
-			blocked = b
-		}
+		list, _ := model.Placeholders(p)
 		for _, ph := range list {
 			np++
-			ref := "opaque:" + strconv.Itoa(np)
+			ref, ok := shown["opaque:"+strconv.Itoa(np)]
+			if !ok {
+				continue
+			}
 			phs[ref] = ph
 			order = append(order, ref)
 		}
 	}
-	return eqs, phs, order, blocked
+	return eqs, phs, order
+}
+
+// storyRefs are the addresses read shows for the equations and
+// placeholders of story part, by their story-wide ones (view.StoryRefs
+// over the working copy): the one source of what header.set and
+// footer.set take back.
+func (env *Env) storyRefs(part string) (map[string]string, error) {
+	d, err := model.NewDocument(env.ReadModel(), env.Source)
+	if err != nil {
+		return nil, err
+	}
+	return view.StoryRefs(d, strings.TrimPrefix(part, "/"), view.Options{Equation: math.OMMLToLaTeX})
 }
 
 // settingsOn reports whether the settings part turns w:local on.

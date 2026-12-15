@@ -92,6 +92,29 @@ var storyKeepRows = []struct {
 			`<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>page one</w:t></w:r></w:p></w:sdtContent></w:sdt></w:sdtContent></w:sdt>`,
 		from: "one", to: "two", directOnly: true,
 		keep: []string{`<w:docPartGallery w:val="Page Numbers (Bottom of Page)"/>`, `<w:docPartGallery w:val="Page Numbers (Top of Page)"/>`, `<w:pPr><w:jc w:val="right"/></w:pPr>`}},
+	// R4: read addresses a header paragraph with a stored w14:paraId, so
+	// its field shows as 1A2B3C4D/opaque:1; header.set takes that back.
+	{name: "a field in a paragraph with a paraId (floattable-anchorpos)",
+		first: `<w:p w14:paraId="1A2B3C4D"><w:r><w:t xml:space="preserve">Page </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>`,
+		from:  "Page", to: "Sheet", directOnly: true,
+		keep: []string{`<w:p w14:paraId="1A2B3C4D">`, `<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>`}},
+	// R4: a field in a text box's paragraph is inside the drawing read
+	// shows as opaque:1; read shows no address of its own (opaque:2), and
+	// header.set does not ask for one.
+	{name: "a field in a text box (tdf102466)",
+		first: `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape><v:textbox><w:txbxContent>` +
+			`<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`,
+		directOnly: true,
+		keep:       []string{`<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:txbxContent>`}},
+	// A field split across a text box's paragraphs is inside the drawing
+	// read shows as one placeholder: it keeps the header's paragraphs
+	// paired (tdf167527).
+	{name: "a field split across a text box's paragraphs (tdf167527)",
+		first: `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape><v:textbox><w:txbxContent>` +
+			`<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r></w:p>` +
+			`<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`,
+		directOnly: true,
+		keep:       []string{`<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:txbxContent>`}},
 }
 
 // paraIDAttr matches a stored paragraph id attribute.

@@ -20,7 +20,9 @@ import (
 // (replaceParagraphProperties); a list item's membership is set as the
 // story's list builder gives it (keepMembership). Track mode records
 // only what differs. link names the part's hyperlink relationships for
-// new links (nil: the part's link writer, env.storyLink).
+// new links (nil: the part's link writer, env.storyLink). shown are
+// the addresses read shows for the story's equations and placeholders
+// (storyRefs).
 //
 // It reports false, having changed nothing, when the story is not one
 // it can pair this way: other content than paragraphs and range markers
@@ -31,12 +33,12 @@ import (
 // paragraph or out of order, with other LaTeX or text, nested
 // paragraphs, a note, or paragraph CSS that does not parse. The caller
 // then rebuilds the story.
-func (env *Env) keepStory(h *core.Handle, part string, root *tree.Node, paras []build.Para, lists *build.Lists, link func(string) (string, error)) (bool, error) {
+func (env *Env) keepStory(h *core.Handle, part string, root *tree.Node, paras []build.Para, lists *build.Lists, link func(string) (string, error), shown map[string]string) (bool, error) {
 	ps, ok := storyParagraphs(root)
 	if !ok || len(ps) == 0 || len(ps) != len(paras) {
 		return false, nil
 	}
-	pieces, owner, phs, ok := storyPieces(root, ps)
+	pieces, owner, phs, ok := storyPieces(root, ps, shown)
 	if !ok {
 		return false, nil
 	}
@@ -81,12 +83,12 @@ func (env *Env) keepStory(h *core.Handle, part string, root *tree.Node, paras []
 			break
 		}
 	}
-	var shown map[*tree.Node]model.ListInfo
+	var inLists map[*tree.Node]model.ListInfo
 	listed := func(p *tree.Node) bool {
-		if shown == nil {
-			shown = model.LoadNumbering(env.ReadModel()).ListInfo(root, model.Current)
+		if inLists == nil {
+			inLists = model.LoadNumbering(env.ReadModel()).ListInfo(root, model.Current)
 		}
-		_, ok := shown[p]
+		_, ok := inLists[p]
 		return ok
 	}
 	for i, para := range paras {
@@ -152,13 +154,19 @@ func storyParagraphs(root *tree.Node) ([]*tree.Node, bool) {
 // storyPieces are the equations and placeholders of story root by the
 // address read gives them (storyContentRefs), each with the paragraph of
 // ps (the story's, storyParagraphs) that holds it (owner). False when
-// the story holds a nested paragraph that holds one (a text box's), or a
-// field that is not one placeholder: a paragraph's pieces are then not
-// its own. phs are the placeholders by address.
-func storyPieces(root *tree.Node, ps []*tree.Node) (pieces map[string]kept, owner map[string]*tree.Node, phs map[string]model.Placeholder, ok bool) {
-	eqs, phs, _, blocked := storyContentRefs(root)
-	if blocked != "" {
-		return nil, nil, nil, false
+// a piece read shows is in a nested paragraph (a text box's), or a
+// paragraph of ps holds a field that is not one placeholder: a
+// paragraph's pieces are then not its own. phs are the placeholders by
+// address. shown are the addresses read shows (storyContentRefs): a
+// piece read does not show (in a text box's paragraph) is no piece of
+// its own but part of the drawing that holds it, so a field split there
+// blocks nothing.
+func storyPieces(root *tree.Node, ps []*tree.Node, shown map[string]string) (pieces map[string]kept, owner map[string]*tree.Node, phs map[string]model.Placeholder, ok bool) {
+	eqs, phs, _ := storyContentRefs(root, shown)
+	for _, p := range ps {
+		if _, blocked := model.Placeholders(p); blocked != "" {
+			return nil, nil, nil, false
+		}
 	}
 	own := make(map[*tree.Node]bool, len(ps))
 	for _, p := range ps {
