@@ -13,11 +13,11 @@ import (
 )
 
 // defectBook is a workbook whose sheet Budget has two defects the
-// integrity check finds: an empty tableParts (as ClosedXML writes on
-// every sheet) and a cell naming cellXfs entry 5, which does not exist.
+// integrity check finds: an empty mergeCells (the schema requires a
+// mergeCell in it) and a cell naming cellXfs entry 5, which does not exist.
 func defectBook() xlsxtest.Book {
 	return xlsxtest.Book{Sheets: []xlsxtest.Sheet{
-		{Name: "Budget", Rows: `<row r="1"><c r="A1" s="5"><v>1</v></c></row>`, End: `<tableParts count="0"/>`},
+		{Name: "Budget", Rows: `<row r="1"><c r="A1" s="5"><v>1</v></c></row>`, Tail: `<mergeCells count="0"/>`},
 		{Name: "Other", Rows: `<row r="1"><c r="A1"><v>2</v></c></row>`},
 	}}
 }

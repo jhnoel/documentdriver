@@ -30,13 +30,20 @@ var cellTypes = sync.OnceValue(func() []string {
 	return append(schema.Enum(t), "d")
 })
 
-// containers are worksheet children that must hold at least one child.
-var containers = map[string]bool{
-	"cols": true, "mergeCells": true, "hyperlinks": true, "conditionalFormatting": true,
-	"dataValidations": true, "tableParts": true, "rowBreaks": true, "colBreaks": true,
-	"ignoredErrors": true, "protectedRanges": true, "scenarios": true,
-	"customSheetViews": true, "cellWatches": true, "oleObjects": true, "controls": true,
-}
+// containers are the worksheet children that must hold at least one
+// child: those whose complex type, in the generated sml table, has a
+// required child (minOccurs of at least 1). An element the schema allows
+// empty (tableParts, rowBreaks, colBreaks) is not one (ruling C19).
+var containers = sync.OnceValue(func() map[string]bool {
+	out := map[string]bool{}
+	for local, p := range worksheetModel() {
+		m, _ := schema.ContentModel(p.Type)
+		if slices.ContainsFunc(m.Children, func(c schema.Particle) bool { return c.Required }) {
+			out[local] = true
+		}
+	}
+	return out
+})
 
 // headerCell is a table header cell as the sheet stores it.
 type headerCell struct {
@@ -360,7 +367,7 @@ func (s *sheetScan) End(*tree.Node) error {
 		return nil
 	}
 	switch {
-	case d == 2 && containers[fr.local] && s.contN == 0:
+	case d == 2 && containers()[fr.local] && s.contN == 0:
 		s.f.add(WorksheetEmpty, s.part, fr.local, fr.local+" has no children in "+s.sheet)
 	case d == 4 && fr.local == "c" && s.inCell:
 		s.endCell()

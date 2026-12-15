@@ -16,9 +16,9 @@ const (
 
 // copySource is a worksheet with two defects the input already has: a
 // cell naming cellXfs entry 5, which does not exist, and an empty
-// tableParts (the shape ClosedXML writes on every sheet).
+// mergeCells (the schema requires a mergeCell in it).
 func copySource(name string) xlsxtest.Sheet {
-	return xlsxtest.Sheet{Name: name, Rows: `<row r="1"><c r="A1" s="5"><v>1</v></c></row>`, End: `<tableParts count="0"/>`}
+	return xlsxtest.Sheet{Name: name, Rows: `<row r="1"><c r="A1" s="5"><v>1</v></c></row>`, Tail: `<mergeCells count="0"/>`}
 }
 
 // copyBook returns the package of a workbook with the given sheets.
@@ -69,7 +69,7 @@ func TestGateCopies(t *testing.T) {
 		}
 		// They are still findings of the output (reported as hazards).
 		for _, k := range []Kind{WorksheetEmpty, WorksheetStyle} {
-			if !after.Has(Finding{Kind: k, Part: copySheet2, Key: map[Kind]string{WorksheetEmpty: "tableParts", WorksheetStyle: "5"}[k]}) {
+			if !after.Has(Finding{Kind: k, Part: copySheet2, Key: map[Kind]string{WorksheetEmpty: "mergeCells", WorksheetStyle: "5"}[k]}) {
 				t.Errorf("the copy's %s is not among the output's findings: %v", k, after.Kinds())
 			}
 		}
