@@ -31,47 +31,86 @@ func levelsOf(t *testing.T, x string, n int) []string {
 	return out
 }
 
-// TestCreateUnusedLevels (ruling B20): a level of a list's definition
-// that no list of its data-list is at takes create's own template for
-// that level (decimal, start 1, "%N."), never a value of another level;
-// a level a list is at keeps what that list gives.
+// TestCreateUnusedLevels (rulings B20, B25): a level of a list's
+// definition that no list of its data-list is at takes the kind of the
+// definition's first list (a bullet, or its number format), that kind's
+// template text and start 1, never another level's start; a level a list
+// is at keeps what that list gives.
 func TestCreateUnusedLevels(t *testing.T) {
-	template := func(i int) string { return string(rune('0'+i)) + " 1 decimal %" + string(rune('1'+i)) + "." }
+	template := func(kind string, i int) string {
+		text := "%" + string(rune('1'+i)) + "."
+		switch kind {
+		case "bullet":
+			text = "•"
+		case "none":
+			text = ""
+		}
+		return string(rune('0'+i)) + " 1 " + kind + " " + text
+	}
 	for _, c := range []struct {
 		name, in string
-		// levels are the levels that differ from the template.
+		// kind is the first list's kind, the template of every level no
+		// list is at.
+		kind string
+		// levels are the levels that differ from that template.
 		levels  map[int]string
 		markers string
 	}{
 		{
 			"a list at level 1 alone: level 0 starts at 1",
 			`<ol data-list="1" data-level="1" start="3" data-level-text="%1.%2"><li>a</li></ol>`,
+			"decimal",
 			map[int]string{1: "1 3 decimal %1.%2"},
 			`<li data-marker="1.3">`,
 		},
 		{
 			"two lists of one data-list at levels 0 and 1: level 0 keeps its start",
 			`<ol data-list="1" start="5"><li>a<ol data-list="1" data-level="1" data-level-text="%1.%2."><li>b</li></ol></li></ol>`,
+			"decimal",
 			map[int]string{0: "0 5 decimal %1.", 1: "1 1 decimal %1.%2."},
 			`data-level-text="%1.%2."><li data-marker="5.1.">`,
 		},
 		{
 			"a plain list",
 			`<ol><li>a</li></ol>`,
+			"decimal",
 			nil,
 			`<li data-marker="1.">`,
 		},
 		{
-			"a list of another format and start: only its own level has them",
+			"a list of another format and start: every level has its format, only its own its start",
 			`<ol type="a" start="4"><li>a</li></ol>`,
+			"lowerLetter",
 			map[int]string{0: "0 4 lowerLetter %1."},
 			`<li data-marker="d.">`,
 		},
 		{
-			"a bullet list: only its own level is bulleted",
+			"a list of another format: every level has it",
+			`<ol type="a"><li>a</li></ol>`,
+			"lowerLetter",
+			nil,
+			`<li data-marker="a.">`,
+		},
+		{
+			"a list starting at 4: only its own level starts at 4",
+			`<ol start="4"><li>a</li></ol>`,
+			"decimal",
+			map[int]string{0: "0 4 decimal %1."},
+			`<li data-marker="4.">`,
+		},
+		{
+			"a bullet list: every level is bulleted",
 			`<ul><li>a</li></ul>`,
-			map[int]string{0: "0 1 bullet •"},
+			"bullet",
+			nil,
 			`<li data-marker="•">`,
+		},
+		{
+			"a bullet list at level 0 and a numbered list at level 2: level 1 takes the first list's kind",
+			`<ul data-list="1"><li>a</li></ul><ol data-list="1" data-level="2" start="3"><li>b</li></ol>`,
+			"bullet",
+			map[int]string{2: "2 3 decimal %3."},
+			`<li data-marker="3.">`,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -80,7 +119,7 @@ func TestCreateUnusedLevels(t *testing.T) {
 			for i, g := range got {
 				want, ok := c.levels[i]
 				if !ok {
-					want = template(i)
+					want = template(c.kind, i)
 				}
 				if g != want {
 					t.Errorf("level %d is %q, want %q", i, g, want)

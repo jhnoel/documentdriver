@@ -16,8 +16,9 @@ numbering, its number the data-list, continuing from list to list,
 data-level its level and data-level-text its level's number text; a
 list without data-list takes the lowest number no data-list names, and
 one without data-level-text the template's; a level of a numbering no
-list of its data-list is at takes the template's format (decimal),
-start 1 and text; in a level text, % and one digit n stands for level
+list of its data-list is at takes the kind of the data-list's first
+list (a bullet, or its number format), that kind's template text and
+start 1; in a level text, % and one digit n stands for level
 n's number, so %10 is level 1's number and a 0; data-marker is derived
 from the level text and ignored), sections
 (<section/>, <section first-page/>) with their headers and footers

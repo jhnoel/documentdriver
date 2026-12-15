@@ -23,11 +23,15 @@ import (
 //     are refused at data-level-text, and a level no list gives one has
 //     the template's ("%N.", "•", nothing for none). data-marker is
 //     derived from the level text and never read;
-//   - a level no list of the data-list is at takes create's own template
-//     for it (ruling B20): decimal, start 1 and the template's text
-//     ("%N."), never a value of another level. A level text may name such
-//     a level (tdf148455_1's %1.%2.%3. at level 2), so create writes one,
-//     and the template is the only source it can state for it.
+//   - a level no list of the data-list is at takes the kind of the
+//     definition's first list in document order (rulings B20, B25): its
+//     format (a bullet for <ul>, the type's or data-format's format for
+//     <ol>), that format's template text ("•", "%N.", nothing for none)
+//     and start 1, never another level's start. A definition whose lists
+//     are a <ul> at level 0 and an <ol> at level 2 bullets level 1. A
+//     level text may name such a level (tdf148455_1's %1.%2.%3. at level
+//     2), so create writes one, and the first list's kind is what each
+//     <ol> or <ul> has always given its definition's levels.
 //
 // Counters run as read counts them for a definition create writes (one
 // w:num per w:abstractNum, no restart overrides): within a story, an
@@ -60,17 +64,17 @@ type planLevel struct {
 // planDef is a planned numbering definition.
 type planDef struct {
 	levels [maxLevels]planLevel
+	// kind is the format of the definition's first list, the format of
+	// every level no list is at.
+	kind string
 }
 
 // maxLevels is the number of levels of a numbering definition.
 const maxLevels = 9
 
-// The format and start of create's template for a level no list is at
-// (ruling B20); its text is templateLabel's for the format.
-const (
-	unusedFormat = "decimal"
-	unusedStart  = 1
-)
+// unusedStart is the start of a level no list is at (ruling B20); its
+// format is the definition's kind and its text templateLabel's for it.
+const unusedStart = 1
 
 // Plan derives the numbering definitions of stories, the list
 // paragraphs of each story (the body, then each header and footer) in
@@ -90,7 +94,7 @@ func (l *Lists) Plan(stories [][]html.ListAttrs) error {
 			key := planKey(a)
 			d := defs[key]
 			if d == nil {
-				d = &planDef{}
+				d = &planDef{kind: a.Format}
 				defs[key] = d
 				order = append(order, key)
 			}
@@ -113,7 +117,7 @@ func (l *Lists) Plan(stories [][]html.ListAttrs) error {
 	for _, d := range defs {
 		for i := range d.levels {
 			if !d.levels[i].set {
-				d.levels[i].format, d.levels[i].start = unusedFormat, unusedStart
+				d.levels[i].format, d.levels[i].start = d.kind, unusedStart
 			}
 		}
 	}
