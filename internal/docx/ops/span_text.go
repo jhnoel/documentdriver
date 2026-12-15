@@ -168,8 +168,13 @@ func directGuard(p *tree.Node, id string, s span.Span, field string) error {
 	return nil
 }
 
-// isolate isolates s through t's handle, as an operation's refusal.
+// isolate isolates s through t's handle, as an operation's refusal; a
+// span with content outside a run between its characters
+// (span.HoldsStray) is unreadable_target (ruling B89).
 func (t *textTarget) isolate(s span.Span, field string) (*span.Isolated, error) {
+	if span.HoldsStray(span.Read(t.p), s) {
+		return nil, reject("unreadable_target", field, "blocked in paragraph %s: the selection spans content outside a run, which read does not show and no operation edits; select the text on one side of it", t.id)
+	}
 	iso, err := span.Isolate(t.h, s, t.ids)
 	if err != nil {
 		if errors.Is(err, span.ErrRange) {

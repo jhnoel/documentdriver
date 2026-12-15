@@ -263,36 +263,38 @@ func RowGoes(row *tree.Node, accept bool) bool {
 	return m != nil && IsW(m, "del") == accept
 }
 
-// ParagraphText returns the paragraph's text in view. Text, breaks and
-// equations count as LeafText says. Nested story
-// paragraphs and paragraph properties contribute nothing; of an
-// mc:AlternateContent only the effective branch does.
+// ParagraphText returns the paragraph's text in view v: the text read
+// shows, which find searches and select matches (ruling B89). Every
+// element counts as ShownAs says: text and characters as themselves, an
+// object as one ObjectChar; content outside a run (and other content
+// standing where the schema does not allow it) does not count. Nested
+// story paragraphs and paragraph properties contribute nothing; of a
+// paragraph-level mc:AlternateContent only the effective branch does.
 func ParagraphText(p *tree.Node, v View) string {
 	var b strings.Builder
-	collectText(p, v, false, false, &b)
+	collectText(p, v, false, false, false, &b)
 	return b.String()
 }
 
-// collectText appends the text of n's descendants in view v to b, honouring insertions and deletions.
-func collectText(n *tree.Node, v View, inIns, inDel bool, b *strings.Builder) {
+// collectText appends the text of n's children in view v to b: inRun
+// says whether n is a run, inIns and inDel whether n is inside an
+// insertion or a deletion. It recurses only over a tree the tokenizer
+// built.
+func collectText(n *tree.Node, v View, inRun, inIns, inDel bool, b *strings.Builder) {
 	for c := range n.ChildrenSeq() {
-		switch {
-		case !IsElement(c), IsW(c, "p"), IsW(c, "pPr"):
-		case IsRevIns(c):
-			collectText(c, v, true, inDel, b)
-		case IsRevDel(c):
-			collectText(c, v, inIns, true, b)
-		case isLeaf(c):
-			text, deleted, _ := LeafText(c)
-			if !deleted && v == Current && !inDel || v == Baseline && !inIns || v == All {
-				b.WriteString(text)
-			}
-		case IsLocal(c, "AlternateContent"):
+		switch s := ShownAs(c, inRun); s {
+		case ShownRun:
+			collectText(c, v, true, inIns, inDel, b)
+		case ShownContent:
+			collectText(c, v, false, inIns || IsRevIns(c), inDel || IsRevDel(c), b)
+		case ShownBranch:
 			if br := AlternateContentBranch(c); br != nil {
-				collectText(br, v, inIns, inDel, b)
+				collectText(br, v, false, inIns, inDel, b)
 			}
-		default:
-			collectText(c, v, inIns, inDel, b)
+		case ShownText, ShownDeleted, ShownChar, ShownObject:
+			if s.InView(v, inIns, inDel) {
+				b.WriteString(s.Text(c))
+			}
 		}
 	}
 }

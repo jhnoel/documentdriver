@@ -86,7 +86,7 @@ func (m matcher) noteJoined(p *tree.Node, r view.Rendering, parts []string, fold
 				}
 			}
 		} else {
-			hit = shownParagraphText(q, m.view) != ""
+			hit = model.ParagraphText(q, m.view) != ""
 		}
 		start = end
 		if q == p || !hit {
@@ -105,7 +105,7 @@ func (m matcher) noteJoined(p *tree.Node, r view.Rendering, parts []string, fold
 }
 
 // shownText returns the text read shows for rendering r in view v
-// (shownParagraphText): the text of the paragraph it renders (a settled
+// (model.ParagraphText): the text of the paragraph it renders (a settled
 // copy's in the final and original views), or, for a group an unsettled
 // render joins, the texts of its paragraphs one after the other. It also
 // returns the view texts of r.Parts when they make up that text, else
@@ -113,13 +113,13 @@ func (m matcher) noteJoined(p *tree.Node, r view.Rendering, parts []string, fold
 func shownText(r view.Rendering, v model.View) (string, []string) {
 	parts := make([]string, len(r.Parts))
 	for i, q := range r.Parts {
-		parts[i] = shownParagraphText(q, v)
+		parts[i] = model.ParagraphText(q, v)
 	}
 	joined := strings.Join(parts, "")
 	if r.Joined {
 		return joined, parts
 	}
-	text := shownParagraphText(r.Node, v)
+	text := model.ParagraphText(r.Node, v)
 	if text != joined {
 		return text, nil
 	}

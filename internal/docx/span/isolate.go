@@ -14,9 +14,6 @@ import (
 
 // Isolation errors: a span end that cannot become an element boundary.
 var (
-	// ErrBareText is a span end inside a text leaf that is not in a run
-	// (docxdriver panics on one): there is no run to split.
-	ErrBareText = errors.New("span: a span end falls inside text that is not in a run")
 	// ErrAlternateContent is a span end inside an mc:AlternateContent:
 	// splitting its effective branch alone would make the branches
 	// disagree.
@@ -204,11 +201,10 @@ func splitAround(h *core.Handle, ids func() (string, error), p *tree.Node, s mod
 }
 
 // splitInside splits text leaf s at all-view offset off, then its run
-// between the halves.
+// between the halves. A leaf outside a run is stray, with no offsets
+// (model.BuildSegments), or a one-character equation: never split.
 func splitInside(h *core.Handle, ids func() (string, error), p *tree.Node, s model.Segment, off int, dry bool) error {
 	switch {
-	case s.Run == nil:
-		return ErrBareText
 	case inAlternate(s.Leaf, p):
 		return ErrAlternateContent
 	case s.Leaf.Parent() != s.Run, s.Leaf.Text() != s.Text:
@@ -288,6 +284,18 @@ func mixed(p *Para, s Span) error {
 		}
 	}
 	return nil
+}
+
+// HoldsStray reports whether a stray segment of p (content read does not
+// show, model.ShownStray) stands between two characters of span s: a
+// text operation never takes it in (ruling B89).
+func HoldsStray(p *Para, s Span) bool {
+	for _, g := range p.Segs {
+		if g.Stray && s.Start < g.Start && g.Start < s.End {
+			return true
+		}
+	}
+	return false
 }
 
 // unitsOf returns the maximal elements wholly inside span s of an isolated

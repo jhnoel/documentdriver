@@ -451,7 +451,10 @@ func oldUnits(rd *partReads, p *tree.Node, pieces map[string]kept) ([]unit, bool
 					u.kind = html.AtomEquation
 				}
 				out = append(out, u)
-			case inner[n], model.Classify(n) == model.KindProps, model.Classify(n) == model.KindMarker:
+			case inner[n], model.Classify(n) == model.KindProps, model.Classify(n) == model.KindMarker,
+				model.ShownAs(n, false) == model.ShownStray:
+				// Content outside a run is no part of the text read shows
+				// (B89): no unit, and it stays where it stands.
 			case model.IsW(n, "r"):
 				ok = runUnits(n, unitCtx{link: link, field: field, top: t}, inRun, &out)
 			case model.IsW(n, "hyperlink"):

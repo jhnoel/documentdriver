@@ -51,6 +51,9 @@ func TestStoryParagraphsExcludeNestedTextboxParagraphsButIncludeTables(t *testin
 }
 
 // Ported from document.rs: paragraph_text_selects_fallback_without_crossing_nested_story.
+// An mc:AlternateContent inside a run is one object, whatever its
+// branches hold, as read shows it (rulings B76 (c), B89; docxdriver
+// counted its Fallback's text).
 func TestParagraphTextSelectsFallbackWithoutCrossingNestedStory(t *testing.T) {
 	x := parseBody(t, `<w:p><w:r><w:t>before-</w:t>`+
 		`<mc:AlternateContent>`+
@@ -59,17 +62,18 @@ func TestParagraphTextSelectsFallbackWithoutCrossingNestedStory(t *testing.T) {
 		`<w:p><w:r><w:t>16′</w:t></w:r></w:p>`+
 		`</w:txbxContent></w:drawing></w:r></mc:Fallback>`+
 		`</mc:AlternateContent><w:t>-after</w:t></w:r></w:p>`)
-	if got := ParagraphText(x.Paragraphs()[0].Node, Current); got != "before-fallback\uFFFC-after" { // the drawing is one object
+	if got := ParagraphText(x.Paragraphs()[0].Node, Current); got != "before-\uFFFC-after" { // the alternate content is one object
 		t.Fatalf("text = %q", got)
 	}
 }
 
 // Ported from document.rs: alternate_content_without_fallback_has_no_effective_text.
+// Inside a run it is one object all the same (B76 (c): read shows it).
 func TestAlternateContentWithoutFallbackHasNoEffectiveText(t *testing.T) {
 	x := parseBody(t, `<w:p><w:r><w:t>before</w:t><mc:AlternateContent>`+
 		`<mc:Choice Requires="wps"><w:t>unsupported</w:t></mc:Choice>`+
 		`</mc:AlternateContent><w:t>after</w:t></w:r></w:p>`)
-	if got := ParagraphText(x.Paragraphs()[0].Node, Current); got != "beforeafter" {
+	if got := ParagraphText(x.Paragraphs()[0].Node, Current); got != "before\uFFFCafter" {
 		t.Fatalf("text = %q", got)
 	}
 }
@@ -93,6 +97,8 @@ func TestParagraphTextViews(t *testing.T) {
 }
 
 // Ported from segments.rs: segments_match_visible_fallback_text_and_ignore_nested_paragraphs.
+// The mc:AlternateContent in the second run is one object segment
+// (B76 (c), B89).
 func TestSegmentsMatchVisibleFallbackTextAndIgnoreNestedParagraphs(t *testing.T) {
 	x := parseBody(t, `<w:p>`+
 		`<w:r><w:t>abc</w:t></w:r>`+
@@ -106,10 +112,10 @@ func TestSegmentsMatchVisibleFallbackTextAndIgnoreNestedParagraphs(t *testing.T)
 		`</w:p>`)
 	p := x.Paragraphs()[0].Node
 	segs := BuildSegments(p)
-	if got := AllText(segs); got != "abcdef\uFFFCghi" { // the drawing is one object
+	if got := AllText(segs); got != "abc\uFFFCghi" { // the alternate content is one object
 		t.Fatalf("all text = %q", got)
 	}
-	if got := ParagraphText(p, All); got != "abcdef\uFFFCghi" {
+	if got := ParagraphText(p, All); got != "abc\uFFFCghi" {
 		t.Fatalf("paragraph text = %q", got)
 	}
 	type span struct {
@@ -120,7 +126,7 @@ func TestSegmentsMatchVisibleFallbackTextAndIgnoreNestedParagraphs(t *testing.T)
 	for _, s := range segs {
 		got = append(got, span{s.Text, s.Start, s.End})
 	}
-	want := []span{{"abc", 0, 3}, {"def", 3, 6}, {"\uFFFC", 6, 7}, {"ghi", 7, 10}}
+	want := []span{{"abc", 0, 3}, {"\uFFFC", 3, 4}, {"ghi", 4, 7}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("segments = %v, want %v", got, want)
 	}
@@ -130,16 +136,18 @@ func TestSegmentsMatchVisibleFallbackTextAndIgnoreNestedParagraphs(t *testing.T)
 }
 
 // Ported from segments.rs: segments_ignore_unsupported_choice_without_fallback.
+// In a run the alternate content is one object segment all the same
+// (B76 (c), B89).
 func TestSegmentsIgnoreUnsupportedChoiceWithoutFallback(t *testing.T) {
 	x := parseBody(t, `<w:p><w:r><w:t>before</w:t><mc:AlternateContent>`+
 		`<mc:Choice Requires="wps"><w:t>unsupported</w:t></mc:Choice>`+
 		`</mc:AlternateContent><w:t>after</w:t></w:r></w:p>`)
 	segs := BuildSegments(x.Paragraphs()[0].Node)
-	if got := AllText(segs); got != "beforeafter" {
+	if got := AllText(segs); got != "before\uFFFCafter" {
 		t.Fatalf("all text = %q", got)
 	}
-	if segs[0].Start != 0 || segs[0].End != 6 || segs[1].Start != 6 || segs[1].End != 11 {
-		t.Fatalf("spans = %d-%d, %d-%d", segs[0].Start, segs[0].End, segs[1].Start, segs[1].End)
+	if segs[0].Start != 0 || segs[0].End != 6 || segs[1].Start != 6 || segs[1].End != 7 || segs[2].Start != 7 || segs[2].End != 12 {
+		t.Fatalf("spans = %d-%d, %d-%d, %d-%d", segs[0].Start, segs[0].End, segs[1].Start, segs[1].End, segs[2].Start, segs[2].End)
 	}
 }
 

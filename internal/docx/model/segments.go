@@ -17,56 +17,71 @@ const (
 	WrapDel
 )
 
-// Segment is one text-bearing leaf (see LeafText) of a paragraph with
-// its character span in the paragraph's all-view text, where deleted text
-// still occupies positions. Offsets count Unicode scalar values.
+// Segment is one element of a paragraph's text (ShownAs: a text,
+// character or object element) with its character span in the
+// paragraph's all-view text, where deleted text still occupies
+// positions, or a stray element (ShownStray), which occupies none: it
+// stands between characters, and a selection must not span it. Offsets
+// count Unicode scalar values.
 type Segment struct {
 	Text    string
-	Leaf    *tree.Node // the w:t, w:delText, w:br, w:cr or equation element
+	Leaf    *tree.Node // the w:t, w:delText, w:br, w:cr, object or stray element
 	Run     *tree.Node // the enclosing w:r, or nil (see BuildSegments)
 	Wrapper *tree.Node // the enclosing w:ins/w:del wrapper, or nil
 	Wrap    RevWrap
 	Start   int
 	End     int
+	// Stray: Leaf is content read does not show (ShownStray); Text is
+	// empty and Start equals End.
+	Stray bool
 }
 
-// BuildSegments returns the paragraph's segments in document order. Nested
-// story paragraphs and paragraph properties occupy no offsets; of an
-// mc:AlternateContent only the effective branch does.
+// BuildSegments returns the paragraph's segments in document order, its
+// elements counted as ParagraphText counts them (ShownAs). Nested story
+// paragraphs and paragraph properties occupy no offsets; of a
+// paragraph-level mc:AlternateContent only the effective branch does.
 //
 // docxdriver 0.5.2 panics ("text element inside a run") on a w:t or
 // w:delText that is not inside a w:r of the paragraph; here such a leaf
-// gets a nil Run instead.
+// is a stray segment.
 func BuildSegments(p *tree.Node) []Segment {
 	var out []Segment
 	off := 0
-	collectSegments(p, nil, WrapNone, &off, &out)
+	collectSegments(p, nil, WrapNone, false, &off, &out)
 	return out
 }
 
-// collectSegments appends the leaf segments of n to out, advancing off by rune counts.
-func collectSegments(n, wrapper *tree.Node, wrap RevWrap, off *int, out *[]Segment) {
+// collectSegments appends the segments of n's children to out, advancing
+// off by rune counts; inRun says whether n is a run.
+func collectSegments(n, wrapper *tree.Node, wrap RevWrap, inRun bool, off *int, out *[]Segment) {
 	for c := range n.ChildrenSeq() {
-		switch {
-		case !IsElement(c), IsW(c, "p"), IsW(c, "pPr"):
-		case IsRevIns(c):
-			collectSegments(c, c, WrapIns, off, out)
-		case IsRevDel(c):
-			collectSegments(c, c, WrapDel, off, out)
-		case isLeaf(c):
-			text, _, _ := LeafText(c)
+		switch s := ShownAs(c, inRun); s {
+		case ShownRun:
+			collectSegments(c, wrapper, wrap, true, off, out)
+		case ShownContent:
+			switch {
+			case IsRevIns(c):
+				collectSegments(c, c, WrapIns, false, off, out)
+			case IsRevDel(c):
+				collectSegments(c, c, WrapDel, false, off, out)
+			default:
+				collectSegments(c, wrapper, wrap, false, off, out)
+			}
+		case ShownBranch:
+			if b := AlternateContentBranch(c); b != nil {
+				collectSegments(b, wrapper, wrap, false, off, out)
+			}
+		case ShownStray:
+			*out = append(*out, Segment{Leaf: c, Run: enclosingRun(c), Wrapper: wrapper, Wrap: wrap,
+				Start: *off, End: *off, Stray: true})
+		case ShownText, ShownDeleted, ShownChar, ShownObject:
+			text := s.Text(c)
 			n := utf8.RuneCountInString(text)
 			*out = append(*out, Segment{
 				Text: text, Leaf: c, Run: enclosingRun(c), Wrapper: wrapper, Wrap: wrap,
 				Start: *off, End: *off + n,
 			})
 			*off += n
-		case IsLocal(c, "AlternateContent"):
-			if b := AlternateContentBranch(c); b != nil {
-				collectSegments(b, wrapper, wrap, off, out)
-			}
-		default:
-			collectSegments(c, wrapper, wrap, off, out)
 		}
 	}
 }

@@ -30,17 +30,21 @@ func Read(p *tree.Node) *Para {
 	segs := model.BuildSegments(p)
 	shown := make([][3]bool, len(segs))
 	for i, s := range segs {
+		if s.Stray {
+			continue // in no view's text
+		}
 		inIns, inDel := false, false
 		for a := s.Leaf.Parent(); a != nil && a != p; a = a.Parent() {
 			inIns = inIns || model.IsRevIns(a)
 			inDel = inDel || model.IsRevDel(a)
 		}
-		_, deleted, _ := model.LeafText(s.Leaf)
 		// The rule of model.ParagraphText.
-		shown[i] = [3]bool{
-			model.Current:  !deleted && !inDel,
-			model.Baseline: !inIns,
-			model.All:      true,
+		sh := model.ShownText
+		if model.IsW(s.Leaf, "delText") {
+			sh = model.ShownDeleted
+		}
+		for _, v := range []model.View{model.Current, model.Baseline, model.All} {
+			shown[i][v] = sh.InView(v, inIns, inDel)
 		}
 	}
 	return &Para{Node: p, Segs: segs, shown: shown}

@@ -528,7 +528,7 @@ func cutRuns(h *core.Handle, p *tree.Node, cuts []int) error {
 	for _, c := range cuts {
 		_, err := span.Isolate(h, span.Span{Para: p, Start: c, End: c})
 		switch {
-		case err == nil, errors.Is(err, span.ErrBareText), errors.Is(err, span.ErrAlternateContent),
+		case err == nil, errors.Is(err, span.ErrAlternateContent),
 			errors.Is(err, span.ErrNestedLeaf), errors.Is(err, span.ErrUnknown), errors.Is(err, span.ErrRunOrder):
 		default:
 			return err
@@ -743,9 +743,10 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 			model.IsW(n, "dir"), model.IsW(n, "bdo"):
 			if env.Mode == ModeDirect && !holdsAny(n, keep) && (into == nil || !within(into, n)) {
 				// Directly, the wrapper goes with its content; its markers
-				// (a bookmark inside a link) stay, in its place.
+				// (a bookmark inside a link) and content outside a run
+				// (B89) stay, in its place.
 				for _, m := range n.Elements() {
-					if model.Classify(m) == model.KindMarker {
+					if model.Classify(m) == model.KindMarker || model.ShownAs(m, false) == model.ShownStray {
 						if err := h.PutBefore(m, n); err != nil {
 							return err
 						}

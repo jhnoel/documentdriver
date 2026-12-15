@@ -130,7 +130,9 @@ func TestIsolateRefuses(t *testing.T) {
 		start, end int
 		want       error
 	}{
-		{"bare text", `<w:p><w:t>bare</w:t></w:p>`, 1, 2, ErrBareText},
+		// Content outside a run is no part of the text (B89): it has
+		// no offsets to select.
+		{"bare text", `<w:p><w:t>bare</w:t></w:p>`, 1, 2, ErrRange},
 		{"alternate content", `<w:p><mc:AlternateContent><mc:Choice Requires="x"><w:r><w:t>abc</w:t></w:r></mc:Choice>` +
 			`<mc:Fallback><w:r><w:t>abc</w:t></w:r></mc:Fallback></mc:AlternateContent></w:p>`, 1, 3, ErrAlternateContent},
 		{"range", `<w:p><w:r><w:t>ab</w:t></w:r></w:p>`, 1, 3, ErrRange},
@@ -147,11 +149,20 @@ func TestIsolateRefuses(t *testing.T) {
 			}
 		})
 	}
-	// Bare text is selectable whole.
-	w, p := one(t, `<w:p><w:r><w:t>a</w:t></w:r><w:t>bare</w:t></w:p>`)
-	iso, err := Isolate(w.Target(w.DocumentPart(), "paragraph", p), Span{p, 1, 5})
-	if err != nil || len(iso.Units) != 1 || !model.IsW(iso.Units[0], "t") {
-		t.Errorf("whole bare text: %+v, %v", iso, err)
+	// Bare text stands between characters, in no text: a span holds it
+	// only with characters on both sides (B89).
+	_, p := one(t, `<w:p><w:r><w:t>a</w:t></w:r><w:t>bare</w:t><w:r><w:t>b</w:t></w:r></w:p>`)
+	para := Read(p)
+	if got := para.Text(model.All); got != "ab" {
+		t.Errorf("text %q, want ab", got)
+	}
+	for _, c := range []struct {
+		start, end int
+		want       bool
+	}{{0, 2, true}, {0, 1, false}, {1, 2, false}, {1, 1, false}} {
+		if got := HoldsStray(para, Span{p, c.start, c.end}); got != c.want {
+			t.Errorf("HoldsStray [%d, %d) = %v, want %v", c.start, c.end, got, c.want)
+		}
 	}
 }
 
@@ -314,7 +325,7 @@ func checkIsolate(t *testing.T, name string, h *core.Handle, s Span) error {
 	})
 	iso, err := Isolate(h, s)
 	if err != nil {
-		if errors.Is(err, ErrAlternateContent) || errors.Is(err, ErrBareText) || errors.Is(err, ErrNestedLeaf) ||
+		if errors.Is(err, ErrAlternateContent) || errors.Is(err, ErrNestedLeaf) ||
 			errors.Is(err, ErrUnknown) || errors.Is(err, ErrRunOrder) {
 			if string(p.Bytes()) != orig {
 				t.Fatalf("%s: refusal %v changed the paragraph", name, err)

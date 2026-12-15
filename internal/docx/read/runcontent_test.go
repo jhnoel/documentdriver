@@ -67,5 +67,48 @@ func TestContentOutsideRunNoted(t *testing.T) {
 		if texts["00000001"] != "kept" || texts["00000002"] != "linked" {
 			t.Errorf("read --view %s shows %q and %q, want kept and linked", v, texts["00000001"], texts["00000002"])
 		}
+		if m := r.Value["markup"].(string); !strings.Contains(m, `>linked</a>`) {
+			t.Errorf("read --view %s: want the run's text alone in the link:\n%s", v, m)
+		}
+	}
+}
+
+// TestBookmarkTextLeavesOutStray: a bookmark's text is the text read
+// shows between its ends (ruling B89 (3)): around a run "kept", a w:t
+// "bare" outside a run and a run "more", it is "keptmore".
+func TestBookmarkTextLeavesOutStray(t *testing.T) {
+	in := docOnly(t, `<w:p w14:paraId="00000001"><w:bookmarkStart w:id="0" w:name="bm"/><w:r><w:t>kept</w:t></w:r><w:t>bare</w:t><w:r><w:t>more</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p>`)
+	r, err := Read(in, "bookmarks", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := encodeResult(t, r); !strings.Contains(got, `"text":"keptmore"`) {
+		t.Errorf("bookmarks: want text keptmore in\n%s", got)
+	}
+}
+
+// TestBookmarkInAlternateTextBox: a bookmark inside a text box that an
+// mc:AlternateContent run holds in both its branches is listed once, with
+// the text box's text once, and ends where it did before ruling B89 (the
+// outer paragraph): only the effective branch is walked.
+func TestBookmarkInAlternateTextBox(t *testing.T) {
+	box := `<w:txbxContent><w:p w14:paraId="00000002"><w:bookmarkStart w:id="0" w:name="bm"/><w:r><w:t>inbox</w:t></w:r></w:p><w:bookmarkEnd w:id="0"/></w:txbxContent>`
+	in := docOnly(t, `<w:p w14:paraId="00000001"><w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">`+
+		`<mc:Choice Requires="wps" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:drawing><wps:wsp><wps:txbx>`+box+`</wps:txbx></wps:wsp></w:drawing></mc:Choice>`+
+		`<mc:Fallback><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox>`+box+`</v:textbox></v:shape></w:pict></mc:Fallback>`+
+		`</mc:AlternateContent></w:r></w:p>`)
+	r, err := Read(in, "bookmarks", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := encodeResult(t, r)
+	if n := strings.Count(got, `"name":"bm"`); n != 1 {
+		t.Errorf("bookmarks: want bm once, got %d in\n%s", n, got)
+	}
+	if n := strings.Count(got, "inbox"); n != 1 {
+		t.Errorf("bookmarks: want the text box text once, got %d in\n%s", n, got)
+	}
+	if !strings.Contains(got, `"end":"00000001"`) {
+		t.Errorf("bookmarks: want end at the outer paragraph in\n%s", got)
 	}
 }

@@ -34,7 +34,7 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 		}
 		off := 0
 		var spans []commentSpan
-		walkAnchors(node, &off, &active, &spans, nil)
+		walkAnchors(node, false, &off, &active, &spans, nil)
 		for _, a := range active {
 			spans = append(spans, commentSpan{a.id, a.start, off})
 		}
@@ -68,7 +68,7 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 			out[sp.id] = append(out[sp.id], r)
 		}
 	}
-	walkAnchors(body, nil, &active, nil, paragraph)
+	walkAnchors(body, false, nil, &active, nil, paragraph)
 	return out
 }
 
@@ -92,9 +92,11 @@ func occurrenceAt(s, sel string, start int) any {
 
 // walkAnchors records comment ranges and counts all-view text offsets
 // below n. Between paragraphs it updates open ranges and dispatches whole
-// paragraphs to paragraph. Within one paragraph it skips nested stories.
-// Recursion is bounded by the tokenizer's depth limit.
-func walkAnchors(n *tree.Node, off *int, active, spans *[]commentSpan, paragraph func(*tree.Node)) {
+// paragraphs to paragraph. Within one paragraph (off set) it counts each
+// element as the paragraph text does (model.ShownAs, model.BuildSegments),
+// inRun saying whether n is a run, and skips nested stories. Recursion is
+// bounded by the tokenizer's depth limit.
+func walkAnchors(n *tree.Node, inRun bool, off *int, active, spans *[]commentSpan, paragraph func(*tree.Node)) {
 	for c := range n.ChildrenSeq() {
 		switch {
 		case model.IsW(c, "p"):
@@ -130,21 +132,25 @@ func walkAnchors(n *tree.Node, off *int, active, spans *[]commentSpan, paragraph
 					}
 				}
 			}
-		case off != nil && isLeafText(c):
-			text, _, _ := model.LeafText(c)
-			*off += utf8.RuneCountInString(text)
+		case off != nil:
+			switch s := model.ShownAs(c, inRun); s {
+			case model.ShownText, model.ShownDeleted, model.ShownChar, model.ShownObject:
+				*off += utf8.RuneCountInString(s.Text(c))
+			case model.ShownRun:
+				walkAnchors(c, true, off, active, spans, paragraph)
+			case model.ShownContent:
+				walkAnchors(c, false, off, active, spans, paragraph)
+			case model.ShownBranch:
+				if b := model.AlternateContentBranch(c); b != nil {
+					walkAnchors(b, false, off, active, spans, paragraph)
+				}
+			}
 		case model.IsLocal(c, "AlternateContent"):
 			if b := model.AlternateContentBranch(c); b != nil {
-				walkAnchors(b, off, active, spans, paragraph)
+				walkAnchors(b, false, off, active, spans, paragraph)
 			}
 		default:
-			walkAnchors(c, off, active, spans, paragraph)
+			walkAnchors(c, false, off, active, spans, paragraph)
 		}
 	}
-}
-
-// isLeafText reports whether n is a text leaf element.
-func isLeafText(n *tree.Node) bool {
-	_, _, ok := model.LeafText(n)
-	return ok
 }

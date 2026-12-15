@@ -37,9 +37,9 @@ func findHits(t *testing.T, in []byte, query, v string) map[string]Object {
 // run, as read shows two opaque drawings, and an unknown element in a run
 // is one U+FFFC, as read shows it; and content outside a run,
 // which read does not show, is not counted, so find for it matches
-// nothing. Where that text differs from the paragraph's own current text
-// (the text select matches), selectable_text gives the latter (B77), an
-// empty one included.
+// nothing. That text is the paragraph's own text, the one select matches
+// (B89), so none of these hits has selectable_text, which marks only text
+// a revision makes differ (B77).
 func TestFindTextCountsWhatReadShows(t *testing.T) {
 	in := docOnly(t, twoObjects)
 	for _, v := range []string{"markup", "final", "original"} {
@@ -57,9 +57,9 @@ func TestFindTextCountsWhatReadShows(t *testing.T) {
 				t.Errorf("--view %s %s: read shows %q, find's text %q, want %q", v, id, shown[id], hits[id]["text"], want)
 			}
 		}
-		for id, own := range map[string]string{"00000001": "\uFFFC", "00000002": "", "00000003": "ab"} {
-			if sel, ok := hits[id]["selectable_text"]; !ok || sel != own {
-				t.Errorf("--view %s %s: selectable_text %q (present %v), want %q", v, id, sel, ok, own)
+		for id, hit := range hits {
+			if sel, ok := hit["selectable_text"]; ok {
+				t.Errorf("--view %s %s: selectable_text %q, want none", v, id, sel)
 			}
 		}
 	}
@@ -72,10 +72,12 @@ func TestFindTextCountsWhatReadShows(t *testing.T) {
 				t.Errorf("--view %s %s: find's text %q, want %q", v, id, hits[id]["text"], want)
 			}
 		}
-		if sel := hits["00000001"]["selectable_text"]; sel != "\nkeptbare" {
-			t.Errorf("--view %s: selectable_text %q, want the paragraph's own text %q", v, sel, "\nkeptbare")
+		for id, hit := range hits {
+			if sel, ok := hit["selectable_text"]; ok {
+				t.Errorf("--view %s %s: selectable_text %q, want none (content outside a run is not selectable)", v, id, sel)
+			}
 		}
-		for _, q := range []string{"bare", "loose", "keptbare"} {
+		for _, q := range []string{"bare", "loose", "keptbare", "\nkept"} {
 			if hits := findHits(t, in, q, v); len(hits) != 0 {
 				t.Errorf("find %q --view %s: %v, want no match (the text is outside a run)", q, v, hits)
 			}

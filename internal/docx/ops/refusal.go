@@ -69,8 +69,6 @@ func deletionFault(err error) string {
 // element boundary (span's isolation errors), for a refusal's detail.
 func isolationFault(err error) string {
 	switch {
-	case errors.Is(err, span.ErrBareText):
-		return "an end falls inside text that is not in a run (w:r)"
 	case errors.Is(err, span.ErrAlternateContent):
 		return "an end falls inside alternative content (mc:AlternateContent)"
 	case errors.Is(err, span.ErrNestedLeaf):

@@ -493,66 +493,80 @@ func (e *emitter) hidden(ins, del *tree.Node) bool {
 	return false
 }
 
-// content emits a paragraph's (or wrapper's) children. It recurses only
-// over a tree the tokenizer built.
+// content emits a paragraph's (or wrapper's) children, each as
+// model.ShownAs says read shows it (the one decision the paragraph text
+// takes too, ruling B89). It recurses only over a tree the tokenizer
+// built.
 func (e *emitter) content(n, ins, del *tree.Node) {
 	c := e.c
 	for ch := range n.ChildrenSeq() {
-		switch {
-		case !model.IsElement(ch), model.IsW(ch, "pPr"), model.IsW(ch, "p"):
-		case model.IsLocal(ch, "AlternateContent"):
-			e.wrapped(ch, model.AlternateContentBranch(ch), "alternate-content", ins, del)
-		case model.IsW(ch, "sdt"):
-			e.wrapped(ch, model.ChildW(ch, "sdtContent"), "content-control", ins, del)
-		case model.IsW(ch, "ruby"):
-			e.wrapped(ch, ch, "ruby", ins, del)
-		case model.IsRevIns(ch):
-			e.content(ch, ch, del)
-		case model.IsRevDel(ch):
-			e.content(ch, ins, ch)
-		case model.IsW(ch, "hyperlink"):
-			href := c.links[ch]
-			e.finish()
-			if safeURL(href) {
-				e.out.WriteString(`<a href="` + escapeAttr(href) + `">`)
-			} else {
-				e.out.WriteString(`<a href="#" data-href="` + escapeAttr(href) + `">`)
-			}
-			e.content(ch, ins, del)
-			e.finish()
-			e.out.WriteString("</a>")
-		case model.IsW(ch, "fldSimple"):
-			e.fieldDepth++
-			if e.fieldDepth == 1 {
-				instr := rustTrim(model.AttrOr(ch, "instr"))
-				e.finish()
-				e.out.WriteString(`<span` + e.c.fieldAttr(instr, e.para) + e.refAttr(ch) + e.c.editable() + `>`)
-			}
-			e.content(ch, ins, del)
-			if e.fieldDepth == 1 {
-				e.finish()
-				e.out.WriteString("</span>")
-			}
-			e.fieldDepth--
-		case model.IsW(ch, "commentRangeStart"), model.IsW(ch, "commentRangeEnd"):
+		if model.IsW(ch, "commentRangeStart") || model.IsW(ch, "commentRangeEnd") {
 			if e.view == Markup {
 				e.milestone(model.IsW(ch, "commentRangeStart"), model.AttrOr(ch, "id"), e.wrapperOf(ins), e.wrapperOf(del))
 			}
-		case model.IsW(ch, "r"):
+			continue
+		}
+		switch model.ShownAs(ch, false) {
+		case model.ShownRun:
 			e.run(ch, ins, del)
-		case model.IsLocal(ch, "oMath"), model.IsLocal(ch, "oMathPara"):
+		case model.ShownObject:
+			// At paragraph level an object is an equation.
 			latex, lost := c.r.latex(ch)
 			if !e.hidden(ins, del) {
 				e.equation(ch, latex, lost, e.wrapperOf(ins), e.wrapperOf(del))
 			}
-		case model.Classify(ch) == model.KindProps:
-			// Properties describe their parent (w:smartTagPr holds
-			// w:attr elements, never content).
-		case model.Classify(ch) == model.KindUnknown:
-			e.wrapped(ch, ch, "unknown", ins, del)
-		default:
-			e.content(ch, ins, del)
+		case model.ShownBranch:
+			e.wrapped(ch, model.AlternateContentBranch(ch), "alternate-content", ins, del)
+		case model.ShownContent:
+			e.wrapper(ch, ins, del)
 		}
+		// ShownNot and ShownStray (content outside a run, B76 (d)):
+		// nothing is shown.
+	}
+}
+
+// wrapper emits a paragraph-level wrapper ch (model.ShownContent): a
+// content control, a ruby, a revision, a hyperlink, a simple field, an
+// unknown element, or another wrapper whose content shows as it is.
+func (e *emitter) wrapper(ch, ins, del *tree.Node) {
+	c := e.c
+	switch {
+	case model.IsW(ch, "sdt"):
+		e.wrapped(ch, model.ChildW(ch, "sdtContent"), "content-control", ins, del)
+	case model.IsW(ch, "ruby"):
+		e.wrapped(ch, ch, "ruby", ins, del)
+	case model.IsRevIns(ch):
+		e.content(ch, ch, del)
+	case model.IsRevDel(ch):
+		e.content(ch, ins, ch)
+	case model.IsW(ch, "hyperlink"):
+		href := c.links[ch]
+		e.finish()
+		if safeURL(href) {
+			e.out.WriteString(`<a href="` + escapeAttr(href) + `">`)
+		} else {
+			e.out.WriteString(`<a href="#" data-href="` + escapeAttr(href) + `">`)
+		}
+		e.content(ch, ins, del)
+		e.finish()
+		e.out.WriteString("</a>")
+	case model.IsW(ch, "fldSimple"):
+		e.fieldDepth++
+		if e.fieldDepth == 1 {
+			instr := rustTrim(model.AttrOr(ch, "instr"))
+			e.finish()
+			e.out.WriteString(`<span` + e.c.fieldAttr(instr, e.para) + e.refAttr(ch) + e.c.editable() + `>`)
+		}
+		e.content(ch, ins, del)
+		if e.fieldDepth == 1 {
+			e.finish()
+			e.out.WriteString("</span>")
+		}
+		e.fieldDepth--
+	case model.Classify(ch) == model.KindUnknown:
+		e.wrapped(ch, ch, "unknown", ins, del)
+	default:
+		e.content(ch, ins, del)
 	}
 }
 
@@ -587,82 +601,12 @@ func (e *emitter) run(run, ins, del *tree.Node) {
 	e.runChildren(run, ins, del, e.wrapperOf(ins), e.wrapperOf(del), f, p)
 }
 
-// runChildren emits a run's children, skipping content hidden in the view.
+// runChildren emits a run's children, each as model.ShownAs says read
+// shows it, skipping content hidden in the view; a field character is
+// structure, not content.
 func (e *emitter) runChildren(n, ins, del *tree.Node, iw, dw wrapper, f fmtState, p pending) {
 	for ch := range n.ChildrenSeq() {
-		switch {
-		case !model.IsElement(ch):
-		case isImageContainer(ch):
-			if !e.hidden(ins, del) {
-				if info, ok := pictureInfo(ch); ok {
-					e.image(info, ch, iw, dw)
-				} else {
-					kind := "drawing"
-					if model.IsW(ch, "object") {
-						kind = "object"
-					}
-					e.opaque(ch, kind, iw, dw)
-				}
-			}
-		case model.IsW(ch, "t"):
-			if !e.hidden(ins, del) {
-				e.text(model.TextContent(ch), iw, dw, f, p)
-			}
-		case model.IsW(ch, "delText"):
-			if e.view == Markup || e.view == Original && ins == nil {
-				e.text(model.TextContent(ch), iw, dw, f, p)
-			}
-		case model.IsW(ch, "br"):
-			if !e.hidden(ins, del) {
-				e.br(model.AttrOr(ch, "type"), iw, dw)
-			}
-		case model.IsW(ch, "cr"):
-			// A carriage return is a line break (B76): the text model
-			// counts it as "\n", as it does a w:br.
-			if !e.hidden(ins, del) {
-				e.br("", iw, dw)
-			}
-		case model.IsW(ch, "tab"):
-			if !e.hidden(ins, del) {
-				e.tab(iw, dw, f, p)
-			}
-		case model.IsW(ch, "ptab"):
-			// An absolute position tab is one tab character in the
-			// selectable text; render it exactly as w:tab does.
-			if !e.hidden(ins, del) {
-				e.tab(iw, dw, f, p)
-			}
-		case model.IsW(ch, "ruby"):
-			// A ruby inside a run, where Word puts it: its annotation
-			// and base text, as the selectable text has them.
-			if !e.hidden(ins, del) {
-				e.wrapped(ch, ch, "ruby", ins, del)
-			}
-		case model.IsW(ch, "noBreakHyphen"):
-			// The selectable text counts a non-breaking hyphen as U+2011;
-			// write that character in the markup so markup and text agree.
-			if !e.hidden(ins, del) {
-				e.text("\u2011", iw, dw, f, p)
-			}
-		case model.IsW(ch, "softHyphen"):
-			// An optional hyphen is U+00AD in the selectable text, and
-			// in the markup.
-			if !e.hidden(ins, del) {
-				e.text("\u00AD", iw, dw, f, p)
-			}
-		case model.IsW(ch, "footnoteReference"), model.IsW(ch, "endnoteReference"):
-			if !e.hidden(ins, del) {
-				e.noteRef(ch, model.IsW(ch, "endnoteReference"), model.AttrOr(ch, "id"), iw, dw)
-			}
-		case model.Classify(ch) == model.KindObject && !model.IsLocal(ch, "oMath") && !model.IsLocal(ch, "oMathPara"):
-			if !e.hidden(ins, del) {
-				e.opaque(ch, model.ObjectKind(ch), iw, dw)
-			}
-		case model.Classify(ch) == model.KindUnknown:
-			if !e.hidden(ins, del) {
-				e.opaque(ch, "unknown", iw, dw)
-			}
-		case model.IsW(ch, "fldChar"):
+		if model.IsW(ch, "fldChar") {
 			if !e.hidden(ins, del) {
 				switch model.AttrOr(ch, "fldCharType") {
 				case "begin":
@@ -671,7 +615,75 @@ func (e *emitter) runChildren(n, ins, del *tree.Node, iw, dw wrapper, f fmtState
 					e.fieldEnd()
 				}
 			}
+			continue
 		}
+		switch s := model.ShownAs(ch, true); s {
+		case model.ShownText, model.ShownChar:
+			if !e.hidden(ins, del) {
+				e.char(ch, s, iw, dw, f, p)
+			}
+		case model.ShownDeleted:
+			if e.view == Markup || e.view == Original && ins == nil {
+				e.text(model.TextContent(ch), iw, dw, f, p)
+			}
+		case model.ShownObject:
+			if !e.hidden(ins, del) {
+				e.object(ch, iw, dw)
+			}
+		case model.ShownContent:
+			// A ruby inside a run, where Word puts it: its annotation
+			// and base text, as the selectable text has them.
+			if !e.hidden(ins, del) {
+				e.wrapped(ch, ch, "ruby", ins, del)
+			}
+		}
+		// ShownNot and ShownStray (a wrapper or an equation inside a
+		// run): nothing is shown.
+	}
+}
+
+// char emits a text or character leaf ch of a run (model.ShownText,
+// model.ShownChar): its text, a tab, or a line break.
+func (e *emitter) char(ch *tree.Node, s model.Shown, iw, dw wrapper, f fmtState, p pending) {
+	switch {
+	case model.IsW(ch, "br"):
+		e.br(model.AttrOr(ch, "type"), iw, dw)
+	case model.IsW(ch, "cr"):
+		// A carriage return is a line break (B76): the text model
+		// counts it as "\n", as it does a w:br.
+		e.br("", iw, dw)
+	case model.IsW(ch, "tab"), model.IsW(ch, "ptab"):
+		// An absolute position tab is one tab character in the
+		// selectable text; render it exactly as w:tab does.
+		e.tab(iw, dw, f, p)
+	default:
+		// w:t, and the hyphens, which the text counts as U+2011 and
+		// U+00AD: the markup writes the same characters.
+		e.text(s.Text(ch), iw, dw, f, p)
+	}
+}
+
+// object emits an object of a run (model.ShownObject): a picture, an
+// opaque drawing or embedded object, a note reference, or an opaque
+// element of another kind.
+func (e *emitter) object(ch *tree.Node, iw, dw wrapper) {
+	switch {
+	case isImageContainer(ch):
+		if info, ok := pictureInfo(ch); ok {
+			e.image(info, ch, iw, dw)
+			return
+		}
+		kind := "drawing"
+		if model.IsW(ch, "object") {
+			kind = "object"
+		}
+		e.opaque(ch, kind, iw, dw)
+	case model.IsW(ch, "footnoteReference"), model.IsW(ch, "endnoteReference"):
+		e.noteRef(ch, model.IsW(ch, "endnoteReference"), model.AttrOr(ch, "id"), iw, dw)
+	case model.Classify(ch) == model.KindUnknown:
+		e.opaque(ch, "unknown", iw, dw)
+	default:
+		e.opaque(ch, model.ObjectKind(ch), iw, dw)
 	}
 }
 

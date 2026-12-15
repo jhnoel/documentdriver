@@ -81,8 +81,12 @@ type bookmarkWalk struct {
 }
 
 // node walks children of n; para is the enclosing paragraph's id when
-// inside one (inPara). It recurses only over a tree the tokenizer built.
-func (w *bookmarkWalk) node(n *tree.Node, para *string, inPara bool) {
+// inside one (inPara). Inside a paragraph the text of each element is
+// the one the paragraph's final view shows (model.ShownAs, as
+// model.ParagraphText counts it: B89), inRun saying whether n is a run
+// and inDel whether it is inside a deletion. It recurses only over a tree
+// the tokenizer built.
+func (w *bookmarkWalk) node(n *tree.Node, para *string, inPara, inRun, inDel bool) {
 	for c := range n.ChildrenSeq() {
 		if !model.IsElement(c) {
 			continue
@@ -98,7 +102,7 @@ func (w *bookmarkWalk) node(n *tree.Node, para *string, inPara bool) {
 					e.push("\n")
 				}
 			}
-			w.node(c, id, true)
+			w.node(c, id, true, false, false)
 			w.lastPara = id
 			continue
 		case model.IsW(c, "bookmarkStart"):
@@ -130,34 +134,47 @@ func (w *bookmarkWalk) node(n *tree.Node, para *string, inPara bool) {
 				break
 			}
 			continue
-		case model.IsW(c, "pPr"), model.IsW(c, "rPr"), model.IsW(c, "delText"):
-			continue
 		}
-		var text string
-		has := true
-		switch {
-		case model.IsW(c, "t"):
-			text = model.TextContent(c)
-		case model.IsW(c, "tab") && model.IsW(c.Parent(), "r"):
-			text = "\t"
-		case (model.IsW(c, "br") || model.IsW(c, "cr")) && model.IsW(c.Parent(), "r"):
-			text = "\n"
-		default:
-			has = false
-		}
-		if has {
-			for _, i := range w.open {
-				w.entries[i].push(text)
+		if !inPara {
+			if model.IsLocal(c, "AlternateContent") {
+				if b := model.AlternateContentBranch(c); b != nil {
+					w.node(b, para, false, false, false)
+				}
+				continue
 			}
+			w.node(c, para, false, false, false)
 			continue
 		}
-		if model.IsLocal(c, "AlternateContent") {
+		switch s := model.ShownAs(c, inRun); s {
+		case model.ShownText, model.ShownChar, model.ShownObject:
+			if s.InView(model.Current, false, inDel) {
+				for _, i := range w.open {
+					w.entries[i].push(s.Text(c))
+				}
+			}
+		case model.ShownRun:
+			w.node(c, para, true, true, inDel)
+		case model.ShownContent:
+			w.node(c, para, true, false, inDel || model.IsRevDel(c))
+		case model.ShownBranch:
 			if b := model.AlternateContentBranch(c); b != nil {
-				w.node(b, para, inPara)
+				w.node(b, para, true, false, inDel)
 			}
 			continue
 		}
-		w.node(c, para, inPara)
+		// An object, stray content or a marker shows no text of its own
+		// here, but a story nested in it (a text box) has paragraphs
+		// and bookmarks of its own.
+		if s := model.ShownAs(c, inRun); s != model.ShownRun && s != model.ShownContent {
+			if model.IsLocal(c, "AlternateContent") {
+				// Of alternate content, only the effective branch.
+				if b := model.AlternateContentBranch(c); b != nil {
+					w.node(b, para, true, false, false)
+				}
+				continue
+			}
+			w.node(c, para, true, false, false)
+		}
 	}
 }
 
@@ -168,7 +185,7 @@ func walkStory(x *model.XML, part string, paraID func(*tree.Node) *string) []*bo
 		return nil
 	}
 	w := &bookmarkWalk{part: part, paraID: paraID}
-	w.node(r, nil, false)
+	w.node(r, nil, false, false, false)
 	return w.entries
 }
 

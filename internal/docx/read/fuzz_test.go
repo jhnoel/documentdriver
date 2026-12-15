@@ -102,8 +102,8 @@ func FuzzRead(f *testing.F) {
 
 // TestSeedDocOutputs pins what the readers derive from the richest seed.
 // The w:tab counts as one character in the locators (model.LeafText).
-// find's text leaves out the w:t outside a run, which read does not
-// show, and selectable_text keeps it (B76 (d), B77).
+// The w:t outside a run is in no text: find's text is fb, with no
+// selectable_text, and bookmark B's text leaves it out (B76 (d), B89).
 func TestSeedDocOutputs(t *testing.T) {
 	d := fuzzSeedDocs(t)[0]
 	opt := Options{Equation: func(*tree.Node) (string, bool, []math.Loss) { return "M", false, nil }}
@@ -113,7 +113,7 @@ func TestSeedDocOutputs(t *testing.T) {
 	}{
 		{"revisions", []string{`"kind":"ins","locator":"p1:7-9"`, `"kind":"del","locator":"p1:9-12"`, `"kind":"del","locator":"p1:13-13"`, `"kind":"pPrChange","locator":"p2:0-0"`, `"locator":"row"`, `"part":"word/header1.xml"`}},
 		{"comments", []string{`"status":"resolved"`, `"id":"comment:0"`, `"replies":[{"author":"B","date":"","id":"comment:1"`, `"text":"reply"`, `"select":"`}},
-		{"bookmarks", []string{`"name":"B"`, `"text":"ΑΣ one\tin\nbare"`, `"part":"word/header1.xml"`, `"start":"ABCDEF01"`}},
+		{"bookmarks", []string{`"name":"B"`, `"text":"ΑΣ one\tin` + "\uFFFC" + `"`, `"part":"word/header1.xml"`, `"start":"ABCDEF01"`}},
 		{"styles", []string{`{"based_on":"N","css":"","default":true,"id":"L","name":"List","next":"L","type":"paragraph"}`}},
 		{"assets", []string{`"parts":["word/media/a.png","word/media/b.PNG"]`, `"data_url":"data:image/png;base64,iVBORw=="`}},
 	} {
@@ -133,7 +133,7 @@ func TestSeedDocOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := encodeResult(t, r)
-	for _, w := range []string{`"number":"III.b)"`, `"list":{"continuation_paragraph":false,"continued":false,"format":"lowerLetter","level":1,"num_id":"1","start":2,"value":2}`, `"style":"L"`, `"latex":"M"`, `"selectable_text":"barefb","style":"L","text":"fb"`} {
+	for _, w := range []string{`"number":"III.b)"`, `"list":{"continuation_paragraph":false,"continued":false,"format":"lowerLetter","level":1,"num_id":"1","start":2,"value":2}`, `"style":"L"`, `"latex":"M"`, `"style":"L","text":"fb"}`} {
 		if !contains(got, w) {
 			t.Errorf("find: missing %s in\n%s", w, got)
 		}

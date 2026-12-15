@@ -324,7 +324,8 @@ func TestEquationLossInEntries(t *testing.T) {
 
 // docxdriver counts every AlternateContent branch and nested story text in
 // comment anchors; the port counts only the segment space, where the
-// drawing is one object character (model.LeafText).
+// alternate content in the run and the drawing are one object character
+// each (model.ShownAs, B76 (c), B89).
 func TestCommentLocatorsUseSegmentSpace(t *testing.T) {
 	in := buildDocx(t,
 		part{"word/document.xml", docHead + `<w:p><w:r><w:t>ab</w:t></w:r><w:commentRangeStart w:id="0"/>` +
@@ -339,7 +340,7 @@ func TestCommentLocatorsUseSegmentSpace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := encodeResult(t, r); !strings.Contains(got, `"end":4,"occurrence":1,"select":"c￼","start":2`) {
+	if got := encodeResult(t, r); !strings.Contains(got, `"end":4,"occurrence":1,"select":"￼￼","start":2`) {
 		t.Errorf("anchor not in segment space: %s", got)
 	}
 }
