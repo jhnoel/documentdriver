@@ -21,7 +21,7 @@ func (s *TextReplaceSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) 
 	decodeFields(v, path, d, []planField{
 		{Name: "at", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.At) }},
 		{Name: "select", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Select) }},
-		{Name: "with", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.With) }},
+		{Name: "with", XML: true, Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.With) }},
 		{Name: "occurrence", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Occurrence) }},
 		{Name: "all", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.All) }},
 	})

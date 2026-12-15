@@ -256,6 +256,8 @@ func (l *LineSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		case "dash":
 			switch m.Value.Kind {
 			case cli.String:
+				// A dash is stored as written: refuse what XML cannot store.
+				d.XMLText(m.Value, cli.Join(path, "dash"), "dash")
 				l.Dash = m.Value.Str
 			case cli.Number:
 				l.Dash = m.Value.Num

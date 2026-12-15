@@ -66,7 +66,7 @@ func decodeLayers(v *cli.Value, path string, d *cli.Decoder) *[]LayerSpec {
 				d.Value(m.Value, fp, &l.ID)
 			case "name":
 				d.Value(m.Value, fp, &l.Name)
-				if len(d.Errs()) == n && *l.Name != "" && !layerNameOK(*l.Name) {
+				if len(d.Errs()) == n && d.XMLText(m.Value, fp, m.Key) && *l.Name != "" && !layerNameOK(*l.Name) {
 					d.Add(cli.Errorf(cli.CodeInvalidOperation, fp, "layer name %q: want a non-empty name with no control character", *l.Name), m.Value)
 				}
 			case "index":

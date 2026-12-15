@@ -258,8 +258,12 @@ Rules for both tools:
   `number_format`, formulas (a value starting with `=`, `formula1`,
   `formula2`, a rule's `formulas`, `refers_to`); vsdx `name`
   (`object.add`, `object.set`, `page.add`, `page.rename`,
-  `group.create`) and a data row's `label`, `value` and `format`
-  (`prop.add`, `prop.set`). docx `create` refuses them in its HTML the
+  `group.create`), a data row's `label`, `value` and `format`
+  (`prop.add`, `prop.set`), a hyperlink's text members (`address`,
+  `sub_address`, `description`, `extra_info`, `frame`, `sort_key`,
+  `ops[0].hyperlinks[0].address`), a layer's `name` (`page.set`,
+  `ops[0].layers[0].name`), `line.dash` and `text.replace` `with`
+  (which refuses a line break when the op runs, as before). docx `create` refuses them in its HTML the
   same way, at `html`. docx `with` (`text.replace`, `text.insert`,
   `text.revise`'s `edits[i].with`) refuses them when the op runs, at
   its own path, in the same words, and a carriage return besides (plain

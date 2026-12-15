@@ -34,7 +34,8 @@ var hyperlinkFields = []string{"name", "address", "sub_address", "description", 
 // an address outside newAddressOK when isNew (object.add: the shape
 // is new, so every address is; object.set judges its addresses when it
 // runs, setHyperlinks, rulings R5) and a text with a control character
-// are invalid_operation faults at the member, all reported together.
+// or one XML cannot store are invalid_operation faults at the member,
+// all reported together.
 func decodeHyperlinks(v *cli.Value, path string, d *cli.Decoder, isNew bool) *[]HyperlinkSpec {
 	if v.Kind != cli.Array {
 		d.Fail(cli.CodeInvalidPlan, path, v, "expected an array of hyperlink objects, found %s", v.Kind)
@@ -58,20 +59,19 @@ func decodeHyperlinks(v *cli.Value, path string, d *cli.Decoder, isNew bool) *[]
 					d.Add(cli.Errorf(cli.CodeInvalidOperation, fp, "name %q: want ASCII letters, digits and _, not starting with a digit", h.Name), m.Value)
 				}
 			case "address":
-				decodeLinkText(m.Value, fp, d, &h.Address)
-				if isNew && !newAddressOK(h.Address) {
+				if decodeLinkText(m.Value, fp, m.Key, d, &h.Address) && isNew && !newAddressOK(h.Address) {
 					d.Add(addressError(fp, h.Address), m.Value)
 				}
 			case "sub_address":
-				decodeLinkText(m.Value, fp, d, &h.SubAddress)
+				decodeLinkText(m.Value, fp, m.Key, d, &h.SubAddress)
 			case "description":
-				decodeLinkText(m.Value, fp, d, &h.Description)
+				decodeLinkText(m.Value, fp, m.Key, d, &h.Description)
 			case "extra_info":
-				decodeLinkText(m.Value, fp, d, &h.ExtraInfo)
+				decodeLinkText(m.Value, fp, m.Key, d, &h.ExtraInfo)
 			case "frame":
-				decodeLinkText(m.Value, fp, d, &h.Frame)
+				decodeLinkText(m.Value, fp, m.Key, d, &h.Frame)
 			case "sort_key":
-				decodeLinkText(m.Value, fp, d, &h.SortKey)
+				decodeLinkText(m.Value, fp, m.Key, d, &h.SortKey)
 			case "new_window":
 				d.Value(m.Value, fp, &h.NewWindow)
 			case "default":
@@ -93,18 +93,23 @@ func decodeHyperlinks(v *cli.Value, path string, d *cli.Decoder, isNew bool) *[]
 	return &out
 }
 
-// decodeLinkText decodes one text member of a hyperlink into dst: a
-// string with no control character (invalid_operation otherwise, as
-// XML cannot store most of them and a link must not hide them).
-func decodeLinkText(v *cli.Value, path string, d *cli.Decoder, dst *string) {
+// decodeLinkText decodes the text member name of a hyperlink into
+// dst: a string with no character XML cannot store
+// (cli.Decoder.XMLText, which names the character) and no other
+// control character (a link must not hide them), both
+// invalid_operation at the member. It reports whether the member is
+// free of faults.
+func decodeLinkText(v *cli.Value, path, name string, d *cli.Decoder, dst *string) bool {
 	n := len(d.Errs())
 	d.Value(v, path, dst)
-	if len(d.Errs()) > n {
-		return
+	if len(d.Errs()) > n || !d.XMLText(v, path, name) {
+		return false
 	}
 	if strings.ContainsFunc(*dst, unicode.IsControl) {
 		d.Add(cli.Errorf(cli.CodeInvalidOperation, path, "%q has a control character", *dst), v)
+		return false
 	}
+	return true
 }
 
 // hyperlinkRowName returns the row name hyperlink h at index i of
