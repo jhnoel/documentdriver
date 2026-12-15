@@ -33,16 +33,11 @@ type origins struct {
 	// edits are the structural edits made so far on each input sheet
 	// (by folded input name), each in the frame it was made in.
 	edits map[string][]formula.Edit
-	// renamed are the input addresses a sheet.rename took away (the
-	// sheet's and its scoped names'): outputLacks keeps them unless the
-	// output spells them exactly (ruling C14; a case-only rename lists
-	// the old address, as vsdx does for layers, D3).
-	renamed map[string]bool
 }
 
 // newOrigins returns the tracker of a plan that has not run an op yet.
 func newOrigins() *origins {
-	return &origins{sheets: map[string]string{}, newNames: map[string]bool{}, newTables: map[string]bool{}, edits: map[string][]formula.Edit{}, renamed: map[string]bool{}}
+	return &origins{sheets: map[string]string{}, newNames: map[string]bool{}, newTables: map[string]bool{}, edits: map[string][]formula.Edit{}}
 }
 
 // sheet returns the input name of the sheet now called name, and false
@@ -191,27 +186,23 @@ func (o *origins) step(name string, env *ops.Env, tables []string) ([]string, er
 // is listed once already (origins drops a delete of what the plan made
 // again; a rename and a later delete of the same sheet both list it,
 // and the later entry is kept). The end state is read only for the
-// kinds deleted holds. An address in renamed (one a sheet.rename took
-// away) is left out only when the output spells its sheet exactly as
-// it does (ruling C14: a case-only rename lists the old address).
+// kinds deleted holds. Addresses are compared by unitKey, as the
+// workspace resolves them, ignoring case (ruling C20): a sheet renamed
+// in case only, or renamed and made again under its old name in another
+// case, still resolves and is not listed.
 //
 // remade are the unitKeys of the addresses it leaves out: made again
 // after their delete, they are in changed only if they read differently
 // (dropUnread).
-func outputLacks(ws *edit.Workspace, deleted []string, renamed map[string]bool) (out []string, remade map[string]bool, err error) {
+func outputLacks(ws *edit.Workspace, deleted []string) (out []string, remade map[string]bool, err error) {
 	deleted = lastOnce(deleted)
 	keys := make([]string, len(deleted))
-	// exact are the keys of the renamed addresses, sheet not folded.
-	exact := make([]string, len(deleted))
 	kinds := map[model.RefKind]bool{}
 	for i, d := range deleted {
 		if ref, err := model.ParseRef(d); err == nil {
 			switch ref.Kind {
 			case model.RefSheet, model.RefTable, model.RefName:
 				keys[i] = unitKey(ref.Kind, ref.Sheet, ref.Name)
-				if renamed[d] {
-					exact[i] = exactKey(ref.Kind, ref.Sheet, ref.Name)
-				}
 				kinds[ref.Kind] = true
 			}
 		}
@@ -223,7 +214,6 @@ func outputLacks(ws *edit.Workspace, deleted []string, renamed map[string]bool) 
 	if kinds[model.RefSheet] {
 		for _, s := range ws.Sheets() {
 			have[unitKey(model.RefSheet, s.Name, "")] = true
-			have[exactKey(model.RefSheet, s.Name, "")] = true
 		}
 	}
 	if kinds[model.RefTable] {
@@ -249,13 +239,12 @@ func outputLacks(ws *edit.Workspace, deleted []string, renamed map[string]bool) 
 				continue // a scope naming no sheet: no address reaches it
 			}
 			have[unitKey(model.RefName, n.Sheet, n.Name)] = true
-			have[exactKey(model.RefName, n.Sheet, n.Name)] = true
 		}
 	}
 	out = make([]string, 0, len(deleted))
 	remade = map[string]bool{}
 	for i, d := range deleted {
-		if (exact[i] == "" && have[keys[i]]) || (exact[i] != "" && have[exact[i]]) {
+		if have[keys[i]] {
 			remade[keys[i]] = true
 			continue
 		}
@@ -268,6 +257,11 @@ func outputLacks(ws *edit.Workspace, deleted []string, renamed map[string]bool) 
 // its kind and the simple case folds of its sheet and name (a sheet's
 // name is its sheet; a table has no sheet; a name's sheet is "" for
 // workbook scope), so quoting and case do not tell two spellings apart.
+// It is the one test of "the same address" in the result lists (ruling
+// C20): two keys are equal exactly when the workspace's lookups
+// (edit.Workspace.SheetRef, its name lookup, table.delete's) take one
+// spelling for the other, since casefold.Simple folds are equal exactly
+// when strings.EqualFold, their comparison, is.
 func unitKey(kind model.RefKind, sheet, name string) string {
 	return string(rune('0'+kind)) + "\x00" + casefold.Simple(sheet) + "\x00" + casefold.Simple(name)
 }
@@ -338,9 +332,10 @@ func undo(runs [][2]int, p formula.Edit) [][2]int {
 }
 
 // renamedAway returns the input addresses a rename of the sheet old to
-// now took away, and records them in o.renamed: the sheet's (in, its
-// input name) and those of the names scoped to it that the plan did not
-// make, in read's order, under the input name.
+// now took away: the sheet's (in, its input name) and those of the
+// names scoped to it that the plan did not make, in read's order, under
+// the input name. outputLacks drops those that still resolve (a
+// case-only rename, ruling C20).
 func (o *origins) renamedAway(ws *edit.Workspace, in, old, now string) ([]string, error) {
 	out := []string{model.SheetID(in)}
 	ns, err := ws.DefinedNames()
@@ -353,17 +348,7 @@ func (o *origins) renamedAway(ws *edit.Workspace, in, old, now string) ([]string
 		}
 		out = append(out, model.NameID(in, n.Name))
 	}
-	for _, a := range out {
-		o.renamed[a] = true
-	}
 	return out, nil
-}
-
-// exactKey is unitKey with the sheet as spelled: the key a renamed
-// address is compared by (outputLacks). The "\x01" keeps it apart from
-// every unitKey.
-func exactKey(kind model.RefKind, sheet, name string) string {
-	return "\x01" + string(rune('0'+kind)) + "\x00" + sheet + "\x00" + casefold.Simple(name)
 }
 
 // lastOnce returns addresses with each listed once, at its last place:

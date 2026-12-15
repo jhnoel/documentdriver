@@ -225,7 +225,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// #REF! (ruling C15).
 	refErrs = keepHeld(ws, refErrs)
 	var remade map[string]bool
-	if res.Deleted, remade, err = outputLacks(ws, res.Deleted, org.renamed); err != nil {
+	if res.Deleted, remade, err = outputLacks(ws, res.Deleted); err != nil {
 		return nil, err
 	}
 	dangling := danglingHazards(ws, gone)

@@ -1,8 +1,6 @@
 package apply
 
 import (
-	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -17,57 +15,6 @@ import (
 // The hazards half of the result check (rulings C10, C12): a hazard's
 // id is an address in the output, and the dangling links the output
 // has are reported.
-
-// renamedAway returns the resultKeys of raw (an input's bookUnits) that
-// the plan's sheet renames ([old, new], in order) took away although a
-// folded key still matches in the output (ruling C14): an input sheet
-// that a rename gave another name and that no output sheet is called
-// exactly as the input called it (a case-only rename; a rename back, or
-// a sheet made again under the input name, resolves), with the names
-// scoped to it. outSheets are the output's sheet names as spelled.
-func renamedAway(raw bookUnits, renames [][2]string, outSheets []string) map[string]bool {
-	away := map[string]bool{}
-	if len(renames) == 0 {
-		return away
-	}
-	inputOf := map[string]string{} // folded current name -> input name
-	var renamed []string
-	for _, rn := range renames {
-		in, ok := inputOf[casefold.Simple(rn[0])]
-		if !ok {
-			in = rn[0]
-			if _, had := raw[fmt.Sprintf("%d|%s|", model.RefSheet, casefold.Simple(in))]; !had {
-				continue // a sheet the plan made
-			}
-		}
-		delete(inputOf, casefold.Simple(rn[0]))
-		inputOf[casefold.Simple(rn[1])] = in
-		renamed = append(renamed, in)
-	}
-	for _, in := range renamed {
-		if slices.Contains(outSheets, in) {
-			continue
-		}
-		for k := range raw {
-			kind, sheet, _ := splitResultKey(k)
-			if (kind == model.RefSheet || kind == model.RefName) && sheet == casefold.Simple(in) {
-				away[k] = true
-			}
-		}
-	}
-	return away
-}
-
-// splitResultKey takes a resultKey apart: its kind, folded sheet and
-// folded name.
-func splitResultKey(k string) (model.RefKind, string, string) {
-	parts := strings.SplitN(k, "|", 3)
-	var kind int
-	if _, err := fmt.Sscanf(parts[0], "%d", &kind); err != nil || len(parts) != 3 {
-		return 0, "", ""
-	}
-	return model.RefKind(kind), parts[1], parts[2] //nolint:gosec // G115: a RefKind written by resultKey
-}
 
 // hazardMismatches returns each ref-error or dangling-link hazard of res
 // whose id does not resolve in out (refErrorResolves,

@@ -85,7 +85,7 @@ func TestRefErrorIDsFollowPlan(t *testing.T) {
 			if !slices.Equal(got, gotDry) {
 				t.Errorf("%s: dry run ids %q, real run %q", tc.name, gotDry, got)
 			}
-			if bad := resultMismatches(t, before, outputOr(res, before), res, specRenames(tc.specs)...); len(bad) > 0 {
+			if bad := resultMismatches(t, before, outputOr(res, before), res); len(bad) > 0 {
 				t.Errorf("%s: %q", tc.name, bad)
 			}
 		}
@@ -176,7 +176,7 @@ func TestDanglingLink(t *testing.T) {
 			if gotDry := hazardsOf(dry, "dangling-link", true); !slices.Equal(got, gotDry) {
 				t.Errorf("%s: dry run %q, res run %q", tc.name, gotDry, got)
 			}
-			if bad := resultMismatches(t, before, outputOr(res, before), res, specRenames(tc.specs)...); len(bad) > 0 {
+			if bad := resultMismatches(t, before, outputOr(res, before), res); len(bad) > 0 {
 				t.Errorf("%s: %q", tc.name, bad)
 			}
 			if tc.name == "delete" {
@@ -266,16 +266,4 @@ func outputOr(res *Result, in []byte) []byte {
 		return in
 	}
 	return res.Output
-}
-
-// specRenames are the sheet renames among specs ([old, new], in order),
-// for resultMismatches.
-func specRenames(specs []ops.Spec) [][2]string {
-	var out [][2]string
-	for _, s := range specs {
-		if r, ok := s.(*ops.SheetRename); ok {
-			out = append(out, [2]string{r.At.Name, r.Name})
-		}
-	}
-	return out
 }

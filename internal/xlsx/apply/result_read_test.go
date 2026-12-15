@@ -99,14 +99,12 @@ func readBookUnits(t *testing.T, data []byte) bookUnits {
 // whose id does not resolve in the output, or a dangling link the
 // output has that hazards leave out (hazardMismatches).
 //
-// renames are the plan's sheet renames ([old, new], in order): a
-// renamed sheet and the names scoped to it are deleted under their old
-// addresses and changed under their new ones (ruling C14), a case-only
-// rename included (renamedAway).
-func resultMismatches(t *testing.T, in, out []byte, res *Result, renames ...[2]string) []string {
+// Addresses are compared folded (resultKey), as plans resolve them
+// (ruling C20): a sheet renamed in case only still resolves, so neither
+// it nor the names scoped to it are deleted.
+func resultMismatches(t *testing.T, in, out []byte, res *Result) []string {
 	t.Helper()
 	pre, post := readBookUnits(t, in), readBookUnits(t, out)
-	away := renamedAway(pre, renames, sheetNames(t, out))
 	var bad []string
 	listed := map[string]bool{}
 	for _, d := range res.Deleted {
@@ -121,12 +119,12 @@ func resultMismatches(t *testing.T, in, out []byte, res *Result, renames ...[2]s
 		if _, had := pre[k]; !had {
 			bad = append(bad, "deleted lists what the input did not have: "+d)
 		}
-		if _, has := post[k]; has && !away[k] {
+		if _, has := post[k]; has {
 			bad = append(bad, "deleted lists what still resolves: "+d)
 		}
 	}
 	for k := range pre {
-		if _, has := post[k]; (!has || away[k]) && !listed[k] {
+		if _, has := post[k]; !has && !listed[k] {
 			bad = append(bad, "deleted leaves out "+k)
 		}
 	}
@@ -205,6 +203,21 @@ func resultPlans(t *testing.T, data []byte) []resultPlan {
 	both("sheet", &ops.SheetAdd{Name: "DdT2"}, &ops.SheetDelete{At: ops.AtSheet(model.SheetID("DdT2"))})
 	again("sheet", &ops.SheetDelete{At: ops.AtSheet(model.SheetID(s))}, &ops.SheetAdd{Name: s})
 
+	// Ruling C20: addresses resolve ignoring case. A sheet renamed in
+	// case only (and back), renamed then made again under its name in
+	// another case, deleted then made again so; and a copy the plan made
+	// and deleted (the input never had it).
+	if o := swapCase(s); o != s {
+		sid, oid := ops.AtSheet(model.SheetID(s)), ops.AtSheet(model.SheetID(o))
+		add("sheet case-only rename and back", &ops.SheetRename{At: sid, Name: o}, &ops.SheetRename{At: oid, Name: s})
+		add("sheet rename, add in another case", &ops.SheetRename{At: sid, Name: "DdT39"}, &ops.SheetAdd{Name: o})
+		add("sheet delete, add in another case", &ops.SheetDelete{At: sid}, &ops.SheetAdd{Name: o})
+	}
+	copyID := ops.AtSheet(model.SheetID("DdT39Copy"))
+	add("sheet duplicate, delete the copy", &ops.SheetDuplicate{At: ops.AtSheet(model.SheetID(s)), Name: "DdT39Copy"}, &ops.SheetDelete{At: copyID})
+	add("sheet duplicate, rename and delete the copy", &ops.SheetDuplicate{At: ops.AtSheet(model.SheetID(s)), Name: "DdT39Copy"},
+		&ops.SheetRename{At: copyID, Name: "DdT39Copy2"}, &ops.SheetDelete{At: ops.AtSheet(model.SheetID("DdT39Copy2"))})
+
 	table := []ops.Spec{&ops.CellSet{At: ops.AtCell(at(1)), Value: ops.Str("h")}, &ops.CellSet{At: ops.AtCell(at(2)), Value: ops.Str("v")},
 		&ops.TableAdd{At: ops.AtRange(model.Area(s, 1, col, 2, col)), Name: "DdT2Table"}}
 	add("table add", table...)
@@ -212,6 +225,9 @@ func resultPlans(t *testing.T, data []byte) []resultPlan {
 	if len(wb.Tables) > 0 {
 		tb := wb.Tables[0]
 		again("table", &ops.TableDelete{At: ops.AtTable(model.TableID(tb.Name))}, &ops.TableAdd{At: ops.AtRange(tb.Ref), Name: tb.Name})
+		if o := swapCase(tb.Name); o != tb.Name {
+			add("table delete, add in another case", &ops.TableDelete{At: ops.AtTable(model.TableID(tb.Name))}, &ops.TableAdd{At: ops.AtRange(tb.Ref), Name: o})
+		}
 		// The sheet holding it, with its tables and sheet-scoped names (A2).
 		ref, err := model.ParseRef(tb.Sheet)
 		if err != nil {
@@ -234,6 +250,9 @@ func resultPlans(t *testing.T, data []byte) []resultPlan {
 			id, scope = model.NameID(ref.Sheet, n.Name), &ops.NameScope{Raw: n.Scope, Sheet: ref.Sheet}
 		}
 		again("name", &ops.NameDelete{At: ops.AtName(id)}, &ops.NameAdd{Name: n.Name, RefersTo: n.RefersTo, Scope: scope})
+		if o := swapCase(n.Name); o != n.Name {
+			add("name delete, add in another case", &ops.NameDelete{At: ops.AtName(id)}, &ops.NameAdd{Name: o, RefersTo: n.RefersTo, Scope: scope})
+		}
 		break
 	}
 
@@ -242,6 +261,11 @@ func resultPlans(t *testing.T, data []byte) []resultPlan {
 			continue
 		}
 		add("scoped name's sheet rename", &ops.SheetRename{At: ops.AtSheet(n.Scope), Name: "DdT31Scoped"})
+		if ref, err := model.ParseRef(n.Scope); err == nil && swapCase(ref.Sheet) != ref.Sheet {
+			add("scoped name's sheet case-only rename", &ops.SheetRename{At: ops.AtSheet(n.Scope), Name: swapCase(ref.Sheet)})
+		}
+		add("scoped name's sheet duplicated, the copy's name deleted", &ops.SheetDuplicate{At: ops.AtSheet(n.Scope), Name: "DdT39Copy"},
+			&ops.NameDelete{At: ops.AtName(model.NameID("DdT39Copy", n.Name))})
 		break
 	}
 
@@ -364,7 +388,7 @@ func TestResultReadCorpus(t *testing.T) {
 			if out == nil {
 				out = data
 			}
-			bad := resultMismatches(t, data, out, res, specRenames(p.specs)...)
+			bad := resultMismatches(t, data, out, res)
 			if queue[q].check != nil {
 				bad = append(bad, queue[q].check(t, res, out, counts)...)
 			}
@@ -412,23 +436,9 @@ func TestResultMismatchesRows(t *testing.T) {
 			if out == nil {
 				out = in
 			}
-			if bad := resultMismatches(t, in, out, res, specRenames(specs)...); len(bad) > 0 {
+			if bad := resultMismatches(t, in, out, res); len(bad) > 0 {
 				t.Errorf("%T...: %q", specs[0], bad)
 			}
 		}
 	})
-}
-
-// sheetNames returns data's sheet names as read spells them.
-func sheetNames(t *testing.T, data []byte) []string {
-	t.Helper()
-	wb, err := read.Workbook(data, read.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := make([]string, len(wb.Sheets))
-	for i, s := range wb.Sheets {
-		out[i] = s.Name
-	}
-	return out
 }

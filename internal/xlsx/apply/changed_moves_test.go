@@ -90,7 +90,7 @@ func TestChangedMoves(t *testing.T) {
 				if !slices.Equal(got, c.changed) {
 					t.Errorf("changed %q, want %q", got, c.changed)
 				}
-				if bad := resultMismatches(t, in, out, res, specRenames(c.specs)...); len(bad) > 0 {
+				if bad := resultMismatches(t, in, out, res); len(bad) > 0 {
 					t.Errorf("result disagrees with read: %q", bad)
 				}
 			})
@@ -124,7 +124,7 @@ func TestChangedMovesThenDeleted(t *testing.T) {
 				if want := []string{"sheet:Side", "table:TS", "name:Side!Loc"}; !slices.Equal(res.Deleted, want) {
 					t.Errorf("deleted %q, want %q", res.Deleted, want)
 				}
-				if bad := resultMismatches(t, in, out, res, specRenames(c.specs)...); len(bad) > 0 {
+				if bad := resultMismatches(t, in, out, res); len(bad) > 0 {
 					t.Errorf("result disagrees with read: %q", bad)
 				}
 			})

@@ -13,10 +13,11 @@ import (
 // TestRenamedDeleted holds ruling C14: sheet.rename lists the sheet's
 // old address in deleted and its new one in changed, and the same for
 // the sheet-scoped names that carry the old name. A case-only rename
-// lists the old address (as vsdx does for layers, D3); a rename there
-// and back lists nothing; a rename then a delete lists only the input's
-// addresses. On this workbook the there-and-back plan also writes
-// nothing (R2, which another task owns in general).
+// lists nothing in deleted (ruling C20: the old address still
+// resolves); a rename there and back lists nothing; a rename then a
+// delete lists only the input's addresses. On this workbook the
+// there-and-back plan also writes nothing (R2, which another task owns
+// in general).
 func TestRenamedDeleted(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -31,7 +32,7 @@ func TestRenamedDeleted(t *testing.T) {
 			deleted: []string{"sheet:Side", "name:Side!Loc"}, changed: []string{"sheet:Final", "name:Final!Loc"}},
 		{name: "renamed in case only",
 			specs:   []ops.Spec{&ops.SheetRename{At: ops.AtSheet("sheet:Side"), Name: "SIDE"}},
-			deleted: []string{"sheet:Side", "name:Side!Loc"}, changed: []string{"sheet:SIDE", "name:SIDE!Loc"}},
+			changed: []string{"sheet:SIDE", "name:SIDE!Loc"}},
 		{name: "renamed there and back",
 			specs:   []ops.Spec{&ops.SheetRename{At: ops.AtSheet("sheet:Side"), Name: "Final"}, &ops.SheetRename{At: ops.AtSheet("sheet:Final"), Name: "Side"}},
 			changed: []string{}, exact: true, noOp: true},
