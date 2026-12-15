@@ -127,29 +127,32 @@ func (st *Styles) Dxf(i int) (string, bool) {
 }
 
 // ErrDxfsOther is WithDxf's error on a styles part whose dxfs list
-// holds elements other than dxf (cellfmt.Lists.DxfsOther): the id a new
-// entry would take is not derived.
-var ErrDxfsOther = errors.New("the styles part's dxfs list holds elements other than dxf (such as mc:AlternateContent); the tool does not add a conditional format's format to it")
+// holds an mc:AlternateContent whose branches differ in entries
+// (cellfmt.Lists.DxfsAmbiguous), for a format it would append: the id
+// the new entry would take is not derived.
+var ErrDxfsOther = errors.New("the styles part's dxfs list holds an mc:AlternateContent whose branches differ in entries; the tool does not add a conditional format's format to it")
 
 // WithDxf returns the dxfId of the differential format f (DxfXML):
 // an existing entry with the same bytes, else one appended to dxfs
 // (created where CT_Stylesheet puts it, count kept right). A bad f is
-// an error that changes nothing; so is ErrDxfsOther.
+// an error that changes nothing; so is ErrDxfsOther (an entry would be
+// appended past an mc:AlternateContent whose branches differ).
 func (st *Styles) WithDxf(f CellFormat) (int, error) {
 	x, err := DxfXML(f)
 	if err != nil {
 		return 0, err
 	}
-	if st.table.DxfsOther {
-		return 0, ErrDxfsOther
-	}
 	id, add := PlanDxf(st.table, x)
 	if !add {
 		return id, nil
 	}
+	if st.table.DxfsAmbiguous {
+		return 0, ErrDxfsOther
+	}
 	if err := st.open(); err != nil {
 		return 0, err
 	}
+	st.recordDxfs()
 	if err := st.appendMember("dxfs", "x:CT_Dxfs", "dxf", x); err != nil {
 		return 0, err
 	}

@@ -543,6 +543,13 @@ func (s *Sheet) SetElement(local, xml string) error {
 			return fmt.Errorf("edit: %s: %w", local, err)
 		}
 	}
+	if was, _ := s.BaseElement(local); xml == was {
+		// What the base holds (Element concatenates its occurrences
+		// without what lies between them): the base's own bytes stay,
+		// whitespace between occurrences included (rulings R2(b)).
+		delete(s.elems, local)
+		return nil
+	}
 	s.elems[local] = xml
 	return nil
 }

@@ -373,9 +373,10 @@ func (w *Workspace) flush(final bool) error {
 	return nil
 }
 
-// Finish ends the operations: Flush, then the recalculation policy
-// (applyRecalcPolicy). It is called once, after the last op and before
-// the transaction seals; a no-op plan's Finish changes nothing. A plan
+// Finish ends the operations: the dxfs entries the plan made and
+// nothing names are removed (dropMadeDxfs), then Flush, then the
+// recalculation policy (applyRecalcPolicy). It is called once, after
+// the last op and before the transaction seals; a no-op plan's Finish changes nothing. A plan
 // whose ops marked values or formulas but left every part as it was (a
 // value set and set back, a name set to what it was) is a no-op too: the
 // policy runs only when some part changed.
@@ -385,6 +386,9 @@ func (w *Workspace) Finish() error {
 	}
 	w.finished = true
 	if err := w.dropEmptyNewRels(); err != nil {
+		return err
+	}
+	if err := w.dropMadeDxfs(); err != nil {
 		return err
 	}
 	// The patches hold what the overlays wrote; the overlays (about 100

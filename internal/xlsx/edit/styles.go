@@ -36,6 +36,11 @@ type Styles struct {
 	// part without cellXfs lacks, planned against and added by open
 	// (planDefaults).
 	missing []string
+	// dxfsIn is the dxfs list as the plan found it (recorded by
+	// WithDxf before its first append), and added is set when this plan
+	// added the part (open): dropMadeDxfs restores them.
+	dxfsIn dxfsInput
+	added  bool
 }
 
 // CellFormat is a set of formatting changes (range.format). A nil field
@@ -316,7 +321,7 @@ func (st *Styles) open() error {
 		if err != nil {
 			return err
 		}
-		st.part = name
+		st.part, st.added = name, true
 	}
 	if st.h == nil {
 		h, err := st.w.core.Part(st.part)

@@ -99,8 +99,8 @@ func (b *Book) condFormatEntry(at string, blk sheet.CFBlock) (CondFormatEntry, b
 		if v.HasDxf {
 			f, why, found := b.dxf(v.DxfID)
 			switch {
-			case b.Styles() != nil && b.Styles().lists.DxfsOther:
-				add("the styles part's dxfs list holds elements other than dxf (such as mc:AlternateContent); a rule's format is not shown")
+			case !found && b.Styles() != nil && b.Styles().lists.DxfsAmbiguous:
+				add("the styles part's dxfs list holds an mc:AlternateContent whose branches differ in entries; the format of a rule naming an entry after it is not shown")
 			case !found:
 				add("a rule's dxfId names no dxfs entry; its format is not shown")
 			}
