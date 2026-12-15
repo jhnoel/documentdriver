@@ -143,6 +143,9 @@ var reviseTextRules = []Rule{
 var formatTextClear = []string{"bold", "italic", "underline", "strike", "superscript", "subscript", "highlight", "color", "font_size", "style"}
 
 var formatTextRules = []Rule{
+	rule(fontSizeMsg, "font_size",
+		func(f *FormatText) bool { return f.FontSize != nil && !fontSizeStored(*f.FontSize) },
+		`{"op":"text.format","at":"0000000A","select":"x","font_size":10.25}`),
 	rule("select must be non-empty", "select",
 		func(f *FormatText) bool { return f.Select == "" },
 		`{"op":"text.format","at":"0000000A","select":"","bold":true}`),
@@ -202,6 +205,16 @@ func indentOutOfRange(ps ...*SignedPoints) bool {
 }
 
 var formatParagraphRules = []Rule{
+	ruleX(spacingMsg,
+		func(f *FormatParagraph) (string, string, bool) {
+			switch {
+			case overLength(f.SpaceBefore):
+				return spacingMsg, "space_before", true
+			case overLength(f.SpaceAfter):
+				return spacingMsg, "space_after", true
+			}
+			return "", "", false
+		}, `{"op":"paragraph.format","at":"0000000A","space_before":1600}`),
 	ruleX("paragraph indentation must be between -100000 and 100000 points",
 		func(f *FormatParagraph) (string, string, bool) {
 			for _, x := range []struct {

@@ -58,6 +58,15 @@ var setPageMarginsRules = []Rule{
 	rule(sectionMsg, "at",
 		func(m *SetPageMargins) bool { return badSection(m.At) },
 		`{"op":"section.set_margins","at":"section:0","top":72}`),
+	ruleX(marginMsg,
+		func(m *SetPageMargins) (string, string, bool) {
+			for i, v := range [7]*Points{m.Top, m.Right, m.Bottom, m.Left, m.Header, m.Footer, m.Gutter} {
+				if overLength(v) {
+					return marginMsg, pageMarginDefaults[i].local, true
+				}
+			}
+			return "", "", false
+		}, `{"op":"section.set_margins","at":"section:1","top":1600}`),
 	rule("section.set_margins requires a margin", "",
 		func(m *SetPageMargins) bool {
 			return m.Top == nil && m.Right == nil && m.Bottom == nil && m.Left == nil &&
@@ -75,6 +84,29 @@ var setSectionBoundaryRules = []Rule{
 		},
 		`{"op":"section.set_boundary","at":"0000000A","break_type":"nextpage"}`),
 }
+
+// maxLength is Word's largest length, in twips: 1584 points (22
+// inches), its largest page; the schema's twips measures are wider
+// (unsigned long), and a longer spacing, margin or page is not one Word
+// stores.
+const maxLength = 31680
+
+// The messages of the length bounds.
+const (
+	spacingMsg  = "space_before and space_after must be between 0 and 1584 points"
+	marginMsg   = "page margins must be between 0 and 1584 points"
+	fontSizeMsg = "font_size must be a multiple of 0.5 between 1 and 1638 points"
+)
+
+// overLength reports whether points are present and longer than Word's
+// largest length.
+func overLength(p *Points) bool { return p != nil && *p > maxLength }
+
+// fontSizeStored reports whether a font size is one w:sz stores as
+// given: whole half-points (w:ST_HpsMeasure) from 1 to 1638 points,
+// Word's range (the schema's is wider). A size between half-points would
+// be stored rounded, so read would show another value.
+func fontSizeStored(p Points) bool { return p%10 == 0 && p >= 20 && p <= 32760 }
 
 // badLength reports whether points are present and outside 1 to 31680.
 func badLength(p *Points) bool { return p != nil && (*p <= 0 || *p > 31680) }

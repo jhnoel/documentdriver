@@ -513,6 +513,15 @@ paragraph is `not_found`. A group alias in the list expands in place.
 The operation applies the same properties once per distinct paragraph.
 A bad list target identifies its original array index and rejects the plan.
 
+Lengths in docx plans are points, multiples of 0.05 (a twip), and stay
+in the range Word stores, refused otherwise with `invalid_operation` at
+the field: `paragraph.format` `space_before` and `space_after` and the
+seven `section.set_margins` margins from 0 to 1584 points (Word's
+largest page; a negative top or bottom margin, which `read` can show,
+is not taken); `text.format` `font_size` in whole half-points from 1 to
+1638 points, so what is written is what `read` shows (a size between
+half-points would be stored rounded).
+
 | Noun | Operations |
 | --- | --- |
 | `text` | `text.replace`, `text.revise`, `text.insert`, `text.format` |

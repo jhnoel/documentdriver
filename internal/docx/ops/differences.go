@@ -23,6 +23,7 @@ var DifferenceClasses = []DifferenceClass{
 	{"nesting-limit", "serde_json stops at 127 levels of nesting (its recursion limit is 128 including the outermost value's frame); the shared parser takes 128 levels and then refuses the value as a plan (invalid_plan). Either way the text is refused."},
 	{"stored-para-ids", "docxdriver refuses a paragraph address outside 00000001 to 7FFFFFFF (ECMA-376's range for w14:paraId) and rewrites such a stored id to a fresh provisional one on every read and save. A stored id of eight hex digits is the paragraph's address in the contract whatever its value (§6; tools/oracle/baseline/README.md item 14), and read shows it, so a plan takes it (§7: read never writes markup apply refuses); the tool never mints such an id. A plan naming one that no paragraph holds is refused at apply (not_found)."},
 	{"revision-selection", "docxdriver's convert_revisions_to_formatting has a required `target` (all, one id or one author); the contract says the same with three optional fields (`all`, `at`, `author`), so a plan that says neither `at` nor `all` breaks a rule (invalid_operation) where docxdriver's is missing a field (invalid_plan)."},
+	{"word-length-bounds", "docxdriver bounds paragraph spacing, page margins and font size below only: a huge value is written int64-saturated (w:before=\"9223372036854775807\") or as w:sz=\"2000000000\", and a font size between half-points is stored rounded, so read shows another value. The contract refuses (invalid_operation at the field) spacing and margins over 1584 points (Word's largest page) and a font size that is not whole half-points from 1 to 1638 points (Word's range; w:ST_HpsMeasure is wider)."},
 }
 
 // Difference is a differential case that shows an intended difference:
@@ -69,4 +70,18 @@ var Differences = []Difference{
 	{Class: "stored-para-ids", Case: "serde/75", Rust: "invalid_plan", Go: "ok"},
 	{Class: "stored-para-ids", Case: "src/packages/docxdriver/README.md:190#3", Rust: "invalid_plan", Go: "ok"},
 	{Class: "nesting-limit", Case: "serde/depth128", Rust: "invalid_json", Go: "invalid_plan"},
+	{Class: "word-length-bounds", Case: "valid/26", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/27", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/27/direct", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/28", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/31", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/32", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/33", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/33/direct", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/34", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/35", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/36", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/36/direct", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/37", Rust: "ok", Go: "invalid_operation"},
+	{Class: "word-length-bounds", Case: "valid/38", Rust: "ok", Go: "invalid_operation"},
 }

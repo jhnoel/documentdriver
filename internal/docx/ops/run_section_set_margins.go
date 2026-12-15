@@ -115,8 +115,8 @@ func (o *SetPageMargins) textArea(sect *tree.Node) error {
 		page      int64
 		dimension string
 	}{
-		{o.Left, o.Right, "left", "right", sectInt(sect, "pgSz", "w", 12240), "width"},
-		{o.Top, o.Bottom, "top", "bottom", sectInt(sect, "pgSz", "h", 15840), "height"},
+		{o.Left, o.Right, "left", "right", sectInt(sect, "pgSz", "w", 12240), "wide"},
+		{o.Top, o.Bottom, "top", "bottom", sectInt(sect, "pgSz", "h", 15840), "tall"},
 	}
 	for _, p := range pairs {
 		if p.a == nil && p.b == nil {
