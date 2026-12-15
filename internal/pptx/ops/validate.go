@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
-	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/prop"
@@ -282,13 +281,13 @@ func checkDelta(field string, u prop.Units, v Opt[float64]) error {
 }
 
 // checkChars refuses a string field (field names it) holding a
-// character XML 1.0 cannot store: a control character other than tab,
-// line feed and carriage return, U+FFFE or U+FFFF.
+// character XML 1.0 cannot store (xmlscan.InvalidCharAt: a control
+// character other than tab, line feed and carriage return, U+FFFE or
+// U+FFFF), in cli.CharFault's words. It runs in Compile, so the fault
+// is reported with the plan's other document-free faults.
 func checkChars(field, s string) error {
-	for _, c := range s {
-		if !xmlscan.IsXMLChar(c) {
-			return fmt.Errorf("%s holds the character %U, which XML cannot store", field, c)
-		}
+	if msg := cli.CharFault(field, s); msg != "" {
+		return errors.New(msg)
 	}
 	return nil
 }

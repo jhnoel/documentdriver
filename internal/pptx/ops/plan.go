@@ -390,7 +390,7 @@ type AddSpec struct {
 	At    string        `json:"at"`
 	Alias Opt[string]   `json:"as"`
 	Kind  string        `json:"kind" enum:"shape,connector,picture"`
-	Name  Opt[string]   `json:"name" plan:"needed" chars:"xml" doc:"Every object has a name; \"\" is allowed."`
+	Name  Opt[string]   `json:"name" plan:"needed" doc:"Every object has a name; \"\" is allowed."`
 	Geom  Opt[string]   `json:"geom"`
 	Path  Opt[PathSpec] `json:"path"`
 	Transform
@@ -415,8 +415,8 @@ type AddSpec struct {
 // removes them), hidden as a boolean, and txBox (a shape that is
 // PowerPoint's text box) as a boolean.
 type NonVisual struct {
-	Descr  Opt[string] `json:"descr" chars:"xml"`
-	Title  Opt[string] `json:"title" chars:"xml"`
+	Descr  Opt[string] `json:"descr"`
+	Title  Opt[string] `json:"title"`
 	Hidden Opt[bool]   `json:"hidden"`
 	TxBox  Opt[bool]   `json:"tx_box"`
 }
@@ -446,7 +446,7 @@ func (p PictureFields) any() bool {
 // is left as it is. Fields take the form the views show them in.
 type SetSpec struct {
 	Target string      `json:"at"`
-	Name   Opt[string] `json:"name" chars:"xml"`
+	Name   Opt[string] `json:"name"`
 	Transform
 	Geom   Opt[string]         `json:"geom"`
 	Adj    Opt[map[string]any] `json:"adj"`
@@ -500,7 +500,7 @@ type ReorderSpec struct {
 type GroupCreateSpec struct {
 	Targets []string    `json:"at"`
 	Alias   Opt[string] `json:"as"`
-	Name    Opt[string] `json:"name" plan:"needed" chars:"xml"`
+	Name    Opt[string] `json:"name" plan:"needed"`
 }
 
 // GroupUngroupSpec is group.ungroup.
@@ -529,7 +529,7 @@ type TextSetSpec struct {
 type TextReplaceSpec struct {
 	Target string      `json:"at"`
 	Find   Opt[string] `json:"select" plan:"needed" doc:"Exact text, not empty."`
-	With   Opt[string] `json:"with" plan:"needed" chars:"xml" doc:"Plain text; \"\" deletes."`
+	With   Opt[string] `json:"with" plan:"needed" doc:"Plain text; \"\" deletes."`
 	All    Opt[bool]   `json:"all" doc:"Replace every match. Not with occurrence."`
 	Occ    Opt[int]    `json:"occurrence" doc:"Which match, counting from 1."`
 }
