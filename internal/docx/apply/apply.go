@@ -395,6 +395,12 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		}
 	}
 	opt.mark("operations done")
+	// Parts and relationships the plan made and no longer uses go
+	// (docs/contract.md §4: a comment or header made and deleted again
+	// writes nothing).
+	if err := ws.DropUnused(); err != nil {
+		return nil, err
+	}
 	changed, err := ws.Package().ChangedParts()
 	if err != nil {
 		return nil, err

@@ -3987,6 +3987,29 @@ The steps:
   the first section only (headers.rs:557-575: a later section would
   inherit the previous one's story, which Word cannot track; the OpDef
   track guards say so).
+  A reference this plan made is removed directly in either mode (its
+  making was not tracked either), and so is the w:titlePg or
+  w:evenAndOddHeaders that header.set or footer.set made for it
+  (marked implied, `edit.Workspace.MarkImplied`; an explicit
+  section.set_first_page or document.set_even_odd_headers clears the
+  mark) once no story of that kind needs it.
+- Made and deleted (docs/contract.md §4, a net-nothing plan is a
+  no-op): after the last operation `edit.Workspace.DropUnused` removes
+  the relationships the plan added that are unused (header, footer,
+  hyperlink and image relationships no attribute of their source names;
+  comment and settings parts the plan made whose root is left empty),
+  the parts the plan added that no relationship targets then, and a
+  relationships part the plan added that is left empty. A namespace
+  declaration an operation added to a part's root (w14 for an inserted
+  paragraph in a document without it, r for a header's reference) stays
+  when what needed it is deleted again: the edit core has no way yet to
+  take a root declaration back, so such a plan still writes the part.
+  Nothing the input had is removed. section.set_boundary removes a
+  w:pPr it made that removing the boundary leaves empty;
+  section.set_first_page off removes a w:titlePg the plan made instead
+  of writing w:val 0; a property-change record the plan made whose
+  snapshot the properties are brought back to goes
+  (`revise.dropReverted`).
 - section.set_boundary is direct only. Adding a boundary at X copies the
   properties of the section it splits into `section:X`; removing one
   merges into the next section, which takes the removed section's story

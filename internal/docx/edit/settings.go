@@ -46,6 +46,7 @@ func (w *Workspace) EnsureSettingsPart() (string, error) {
 	if _, err := w.pkg.AddPart(name, []byte(w.PartXML(emptySettings)), ctypes.CTWordprocessingmlSettings); err != nil {
 		return "", err
 	}
+	w.noteMade(name)
 	rels, err := w.pkg.Rels(w.doc)
 	if err != nil {
 		return "", err

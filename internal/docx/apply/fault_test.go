@@ -83,11 +83,14 @@ func TestGateRefusesAtTheOp(t *testing.T) {
 }
 
 // brokenPartOp is a test-only operation that adds a part that is not
-// well formed, through the workspace as an operation adds a part.
+// well formed, through the workspace as an operation adds a part. It is
+// a web settings part, which the document relates by type: an
+// unreferenced footer would be dropped as unused before the gate
+// (edit.DropUnused).
 type brokenPartOp struct{ Name string }
 
 func (b *brokenPartOp) Run(env *ops.Env) error {
-	if _, err := env.WS.AddPart(ctypes.RelFooter, ctypes.CTWordprocessingmlFooter, b.Name, `<?xml version="1.0"?><w:ftr xmlns:w="urn:w"><w:p></w:ftr>`); err != nil {
+	if _, err := env.WS.AddPart(ctypes.RelWebSettings, ctypes.CTWordprocessingmlWebSettings, b.Name, `<?xml version="1.0"?><w:webSettings xmlns:w="urn:w"><w:p></w:webSettings>`); err != nil {
 		return err
 	}
 	return nil

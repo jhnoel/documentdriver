@@ -7,7 +7,12 @@ package ops
 // a story's content, never its reference, so track mode deletes the
 // story's content as tracked changes and leaves the story, empty once
 // accepted (EmptiesStory); that is what removing it shows only in the
-// first section, so a later section's is refused in track mode.
+// first section, so a later section's is refused in track mode. A
+// reference this plan made goes in either mode, as its making was not
+// tracked either (the new part then goes at the end of the plan,
+// edit.DropUnused), with the w:titlePg a first-page story's making
+// implied, and the w:evenAndOddHeaders an even-page one's implied once
+// no section has an even-page story.
 func (env *Env) deleteStory(c chrome, at *SectionAddress, k *ChromeKind) error {
 	kind := kindOf(k)
 	sect, n, err := env.storySection(at)
@@ -18,7 +23,12 @@ func (env *Env) deleteStory(c chrome, at *SectionAddress, k *ChromeKind) error {
 	if ref == nil {
 		return reject("not_found", "at", "section %d has no explicit %s %s to delete", n, kind, c.word)
 	}
-	if env.Mode == ModeTrack {
+	made, err := env.inInput(env.WS.DocumentPart(), ref)
+	if err != nil {
+		return err
+	}
+	made = !made
+	if env.Mode == ModeTrack && !made {
 		if n != 1 {
 			return reject("refused_in_mode", "at", "%s cannot be tracked in section %d: removing a later section's %s %s makes it inherit the previous section's, and Word cannot track a header or footer reference; use a direct plan", c.word+".delete", n, kind, c.word)
 		}
@@ -50,6 +60,12 @@ func (env *Env) deleteStory(c chrome, at *SectionAddress, k *ChromeKind) error {
 	}
 	if err := h.RemoveNode(ref); err != nil {
 		return err
+	}
+	switch kind {
+	case "first":
+		return env.dropTitlePage(h, sect)
+	case "even":
+		return env.dropEvenAndOdd()
 	}
 	return nil
 }

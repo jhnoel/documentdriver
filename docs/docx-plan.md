@@ -693,7 +693,7 @@ Change mode: KeepsAdditions.
 
 ### header.delete
 
-Tracked: the content becomes a tracked deletion and the (then empty) header stays referenced; refused after section 1, where removing a reference changes inheritance. Direct: the reference is removed.
+Tracked: the content becomes a tracked deletion and the (then empty) header stays referenced; refused after section 1, where removing a reference changes inheritance. Direct: the reference is removed. A header an earlier op of the plan made goes in either mode, with the w:titlePg (kind first) or even-and-odd setting (kind even, once no section has an even header) its making turned on: making it and deleting it writes nothing.
 
 Change mode: EmptiesStory.
 

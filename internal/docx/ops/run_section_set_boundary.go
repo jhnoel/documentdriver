@@ -107,6 +107,9 @@ func (o *SetSectionBoundary) Run(env *Env) error {
 		if err := h.RemoveNode(existing); err != nil {
 			return err
 		}
+		if err := env.dropMadeEmpty(part, h, ppr); err != nil {
+			return err
+		}
 		env.Deleted = append(env.Deleted, "section:"+id)
 		return nil
 	}

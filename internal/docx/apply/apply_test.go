@@ -37,6 +37,13 @@ const nsDecl = ` xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/200
 // writeDocx writes a one-part package whose body is body.
 func writeDocx(t testing.TB, body string) string {
 	t.Helper()
+	return writeDocxNS(t, nsDecl, body)
+}
+
+// writeDocxNS is writeDocx with the main document root's namespace
+// declarations ns.
+func writeDocxNS(t testing.TB, ns, body string) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "doc.docx")
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
@@ -50,7 +57,7 @@ func writeDocx(t testing.TB, body string) string {
 			`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
 			`<Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="word/document.xml"/></Relationships>`},
 		{"word/document.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-			`<w:document` + nsDecl + `><w:body>` + body + `<w:sectPr/></w:body></w:document>`},
+			`<w:document` + ns + `><w:body>` + body + `<w:sectPr/></w:body></w:document>`},
 	}
 	for _, p := range parts {
 		w, err := z.Create(p.name)

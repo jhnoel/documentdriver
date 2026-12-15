@@ -359,7 +359,9 @@ func baseBytes(bag *tree.Node, keep []string) []byte {
 // container's property-change record. Nothing is recorded when mutate
 // leaves the base properties as they were, or when the container already
 // has a record (its snapshot already holds the properties before any
-// pending change). It reports whether the properties changed.
+// pending change). A record this plan made whose snapshot the change
+// brings the properties back to goes: it would record nothing. It
+// reports whether the properties changed.
 func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) (bool, error) {
 	spec, ok := recordOf[bag.Local()]
 	if !ok || !model.IsW(bag, bag.Local()) {
@@ -375,8 +377,8 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 	if bytes.Equal(before, baseBytes(bag, spec.keep)) {
 		return false, nil
 	}
-	if model.ChildW(bag, spec.record) != nil {
-		return true, nil
+	if rec := model.ChildW(bag, spec.record); rec != nil {
+		return true, dropReverted(h, bag, rec, spec.keep)
 	}
 	// The record is parsed whole, its snapshot the base properties'
 	// bytes before the change, and placed where the schema puts it.
@@ -403,6 +405,32 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 	}
 	r.note(h, nodes[0])
 	return true, nil
+}
+
+// dropReverted removes property-change record rec of container bag when
+// this plan made it (it is not in the part's input bytes) and bag's base
+// properties are again those of its snapshot: accepting or rejecting it
+// would give the same properties. A record the input had stays.
+func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
+	snap := model.ChildW(rec, bag.Local())
+	if snap == nil {
+		return nil
+	}
+	var was bytes.Buffer
+	for _, c := range snap.Elements() {
+		was.Write(c.Bytes())
+	}
+	if !bytes.Equal(was.Bytes(), baseBytes(bag, keep)) {
+		return nil
+	}
+	doc, err := h.Workspace().Tree(h.Part())
+	if err != nil {
+		return err
+	}
+	if _, _, ok := rec.SpanIn(doc); ok {
+		return nil
+	}
+	return h.RemoveNode(rec)
 }
 
 // Finish ends the operation. In Track mode it gives the authored

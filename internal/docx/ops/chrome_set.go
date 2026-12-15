@@ -9,6 +9,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/revise"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -252,17 +253,23 @@ func (env *Env) trackStory(h *core.Handle, olds []*tree.Node, paras []build.Para
 }
 
 // titlePage turns section sect's title page on (w:titlePg), a tracked
-// section property change in track mode; nothing when it is on.
+// section property change in track mode; nothing when it is on. A
+// w:titlePg it makes is marked implied (dropTitlePage).
 func (env *Env) titlePage(h *core.Handle, sect *tree.Node) error {
-	if t := model.ChildW(sect, "titlePg"); t != nil {
+	t := model.ChildW(sect, "titlePg")
+	if t != nil {
 		if v, _ := model.Attr(t, "val"); v != "0" && v != "false" && v != "off" {
 			return nil
 		}
 	}
+	made := t == nil
 	_, err := env.Rev.Property(h, sect, func() error {
 		t, err := h.EnsureIn(sect, docxedit.W("titlePg"))
 		if err != nil {
 			return err
+		}
+		if made {
+			env.WS.MarkImplied(t)
 		}
 		if _, ok := model.Attr(t, "val"); ok {
 			return h.SetNodeAttr(t, qname(t, "val"), "1")
@@ -272,11 +279,25 @@ func (env *Env) titlePage(h *core.Handle, sect *tree.Node) error {
 	return err
 }
 
+// dropTitlePage takes away section sect's w:titlePg when a header or
+// footer op made it (titlePage) and the section has no first-page
+// header or footer left, through h (a tracked section property change
+// in track mode, which goes again with the one that made it).
+func (env *Env) dropTitlePage(h *core.Handle, sect *tree.Node) error {
+	t := model.ChildW(sect, "titlePg")
+	if t == nil || !env.WS.Implied(t) || storyRef(sect, headerStory, "first") != nil || storyRef(sect, footerStory, "first") != nil {
+		return nil
+	}
+	_, err := env.Rev.Property(h, sect, func() error { return h.RemoveNode(t) })
+	return err
+}
+
 // emptySettings is a settings part without settings.
 const emptySettings = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" + `<w:settings xmlns:w="` + model.NSW + `"/>`
 
 // evenAndOdd turns the document's even and odd headers on, adding the
-// settings part when there is none.
+// settings part when there is none. A w:evenAndOddHeaders it makes is
+// marked implied (dropEvenAndOdd).
 func (env *Env) evenAndOdd() error {
 	if env.settingsOn("evenAndOddHeaders") {
 		return nil
@@ -296,9 +317,13 @@ func (env *Env) evenAndOdd() error {
 	if err != nil {
 		return err
 	}
+	made := model.ChildW(root, "evenAndOddHeaders") == nil
 	e, err := h.EnsureIn(root, docxedit.W("evenAndOddHeaders"))
 	if err != nil {
 		return err
+	}
+	if made {
+		env.WS.MarkImplied(e)
 	}
 	if _, ok := model.Attr(e, "val"); ok {
 		return h.SetNodeAttr(e, qname(e, "val"), "1")
@@ -381,4 +406,37 @@ func trackable(olds []*tree.Node, paras []build.Para) bool {
 		}
 	}
 	return true
+}
+
+// dropEvenAndOdd takes away the document's w:evenAndOddHeaders when a
+// header or footer op made it (evenAndOdd) and no section has an
+// even-page header or footer left. Direct only: the setting is not
+// tracked.
+func (env *Env) dropEvenAndOdd() error {
+	part, ok := env.settingsPart()
+	if !ok {
+		return nil
+	}
+	root, err := env.storyRoot(part)
+	if err != nil {
+		return err
+	}
+	e := model.ChildW(root, "evenAndOddHeaders")
+	if e == nil || !env.WS.Implied(e) {
+		return nil
+	}
+	_, x, err := env.Main()
+	if err != nil {
+		return err
+	}
+	for _, s := range view.SectPrNodes(x) {
+		if storyRef(s, headerStory, "even") != nil || storyRef(s, footerStory, "even") != nil {
+			return nil
+		}
+	}
+	h, err := env.WS.Core().Part(part)
+	if err != nil {
+		return err
+	}
+	return h.RemoveNode(e)
 }

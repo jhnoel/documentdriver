@@ -249,6 +249,7 @@ func (w *Workspace) addCommentPart(k int) (string, error) {
 	if _, err := w.pkg.AddPart(name, []byte(w.PartXML(kind.empty)), kind.ct); err != nil {
 		return "", err
 	}
+	w.noteMade(name)
 	rels, err := w.pkg.Rels(w.doc)
 	if err != nil {
 		return "", err

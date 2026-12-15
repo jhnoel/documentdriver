@@ -41,6 +41,7 @@ func (w *Workspace) AddPartFrom(source, rel, ct, name string, data []byte) (stri
 	if _, err := w.pkg.AddPart(name, data, ct); err != nil {
 		return "", err
 	}
+	w.noteMade(name)
 	w.core.DeclarePart(rels.Name())
 	return rels.Add(w.RelType(rel), relTarget(source, name), false)
 }

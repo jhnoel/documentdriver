@@ -23,7 +23,8 @@ var opSectionSetFirstPage = OpDef{
 }
 
 // Run turns the section's distinct first page (w:titlePg) on or off
-// (layout.rs set_first_page_mode): w:val 1 or 0 on its w:titlePg,
+// (layout.rs set_first_page_mode): w:val 1 or 0 on its w:titlePg (a
+// w:titlePg this plan made is removed instead of turned off),
 // recorded in a w:sectPrChange in track mode. A section already so
 // writes nothing; one with a pending property change is refused as
 // section.set_layout refuses it.
@@ -40,6 +41,8 @@ func (o *SetFirstPageMode) Run(env *Env) error {
 		if t := model.ChildW(s.sect, "titlePg"); t != nil {
 			v, _ := model.Attr(t, "val")
 			current = v != "0" && v != "false" && v != "off"
+			// Asked for now: a header or footer delete leaves it.
+			env.WS.ClearImplied(t)
 		}
 	}
 	if current == o.Enabled {
@@ -50,6 +53,17 @@ func (o *SetFirstPageMode) Run(env *Env) error {
 		val = "1"
 	}
 	if _, err := s.change(func(h *core.Handle, sect *tree.Node) error {
+		if t := model.ChildW(sect, "titlePg"); t != nil && !o.Enabled {
+			// A w:titlePg this plan made goes again, rather than
+			// staying as w:val 0: turning it on and off is a no-op.
+			in, err := env.inInput(env.WS.DocumentPart(), t)
+			if err != nil {
+				return err
+			}
+			if !in {
+				return h.RemoveNode(t)
+			}
+		}
 		t, err := h.EnsureIn(sect, docxedit.W("titlePg"))
 		if err != nil {
 			return err

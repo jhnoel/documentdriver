@@ -44,6 +44,8 @@ func (o *SetEvenAndOddHeaders) Run(env *Env) error {
 		if n := model.ChildW(doc.Root(), "evenAndOddHeaders"); n != nil {
 			v, _ := model.Attr(n, "val")
 			current = v != "0" && v != "false" && v != "off"
+			// Asked for now: a header or footer delete leaves it.
+			env.WS.ClearImplied(n)
 		}
 	}
 	if current == o.EvenAndOdd {

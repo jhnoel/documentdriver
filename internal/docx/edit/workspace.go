@@ -23,6 +23,11 @@ type Workspace struct {
 	alloc    allocState
 	reg      *Registry
 	joins    []Join
+	// made are the keys of the parts this plan added (DropUnused).
+	made map[string]bool
+	// implied are the elements operations made as side effects
+	// (MarkImplied).
+	implied map[*tree.Node]bool
 }
 
 // Options are the inputs of a workspace's deterministic ids.
