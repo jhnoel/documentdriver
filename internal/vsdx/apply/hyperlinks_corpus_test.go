@@ -4,10 +4,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/corpustest"
+	"github.com/jhnoel/documentdriver/internal/linkurl"
 	"github.com/jhnoel/documentdriver/internal/vsdx/model"
 	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 	"github.com/jhnoel/documentdriver/internal/vsdx/read"
@@ -20,6 +23,8 @@ type linkCorpusCounts struct {
 	identity, stored               int
 	tried, ok, refused, gated, bad int
 	refusals                       map[string]int
+	// addresses counts the stored addresses by class under rulings F3.
+	addresses map[string]int
 }
 
 // linkCorpusAddress is the hyperlink the corpus pass sets.
@@ -46,7 +51,7 @@ func TestHyperlinksCorpus(t *testing.T) {
 		t.Skip("no corpus drawings in this CORPUS_SHARD")
 	}
 	res := corpustest.Run(t, files, func(t *testing.T, f corpustest.File, r *linkCorpusCounts) {
-		r.refusals = map[string]int{}
+		r.refusals, r.addresses = map[string]int{}, map[string]int{}
 		input, err := os.ReadFile(f.Path)
 		if err != nil {
 			t.Fatal(err)
@@ -71,6 +76,11 @@ func TestHyperlinksCorpus(t *testing.T) {
 				}
 				if len(links) > 0 {
 					r.stored++
+				}
+				for _, l := range links {
+					if l.Address != "" {
+						r.addresses[addressClass(l.Address)]++
+					}
 				}
 				specs = append(specs, &ops.ObjectSetSpec{At: o.ID, Hyperlinks: &links})
 			}
@@ -157,7 +167,7 @@ func TestHyperlinksCorpus(t *testing.T) {
 		t.Errorf("%s: %s missing from the output", f.Name, first.ID)
 	}, corpustest.MaxParallel(2))
 	var total linkCorpusCounts
-	total.refusals = map[string]int{}
+	total.refusals, total.addresses = map[string]int{}, map[string]int{}
 	for _, r := range res {
 		if !r.Ran {
 			continue
@@ -173,10 +183,26 @@ func TestHyperlinksCorpus(t *testing.T) {
 		for k, n := range v.refusals {
 			total.refusals[k] += n
 		}
+		for k, n := range v.addresses {
+			total.addresses[k] += n
+		}
 	}
 	t.Logf("vsdx hyperlinks corpus: %d files; identity %d objects (%d with stored hyperlinks); new link on %d: ok %d, refused %d, gated %d, failed %d; refusals %v",
 		len(res), total.identity, total.stored, total.tried, total.ok, total.refused, total.gated, total.bad, total.refusals)
+	t.Logf("stored addresses sent back, by class (rulings F3): %v", total.addresses)
 	if !corpustest.Sharded() && total.ok == 0 {
 		t.Error("no corpus hyperlink write succeeded")
 	}
+}
+
+// addressClass is a stored address's class under rulings F3: allowed
+// (linkurl.Allowed), another scheme (named) or no scheme.
+func addressClass(a string) string {
+	if linkurl.Allowed(a) {
+		return "allowed"
+	}
+	if s, ok := linkurl.Scheme(strings.Trim(a, " ")); ok {
+		return "other scheme " + ascii.Lower(s)
+	}
+	return "no scheme"
 }

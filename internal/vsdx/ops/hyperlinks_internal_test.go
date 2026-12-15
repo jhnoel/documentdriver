@@ -7,12 +7,12 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 )
 
-// TestLinkAddressOK checks the hyperlink address rule row by row:
-// http, https, mailto and tel URLs (any case) and file paths with no
-// scheme, a drive letter or UNC form are taken; every other scheme
-// (javascript, vbscript, data, file, ...) and control characters are
-// refused.
-func TestLinkAddressOK(t *testing.T) {
+// TestNewAddressOK checks the rule for a new hyperlink address row by
+// row: empty and http, https, mailto and tel URLs (any case) are taken;
+// file paths (no scheme, a drive letter or UNC form; rulings F3, owner
+// decision 2026-12-15), every other scheme (javascript, vbscript, data,
+// file, ...) and control characters are refused.
+func TestNewAddressOK(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
 		want bool
@@ -22,14 +22,14 @@ func TestLinkAddressOK(t *testing.T) {
 		{"HTTP://EXAMPLE.COM", true},
 		{"mailto:someone@example.com", true},
 		{"tel:+1-555-0100", true},
-		{`..\docs\spec.docx`, true},
-		{"docs/spec.vsdx", true},
-		{`C:\Users\x\a.vsdx`, true},
-		{"c:/x/a.vsdx", true},
-		{`\\server\share\a.vsdx`, true},
-		{"/abs/path.vsdx", true},
-		{"a/b:c.vsdx", true}, // a path segment with a colon: no scheme
-		{"#fragment", true},
+		{`..\docs\spec.docx`, false},
+		{"docs/spec.vsdx", false},
+		{`C:\Users\x\a.vsdx`, false},
+		{"c:/x/a.vsdx", false},
+		{`\\server\share\a.vsdx`, false},
+		{"/abs/path.vsdx", false},
+		{"a/b:c.vsdx", false}, // a path segment with a colon: no scheme
+		{"#fragment", false},
 		{"  https://example.com", true},
 		{"javascript:alert(1)", false},
 		{"JavaScript:alert(1)", false},
@@ -42,8 +42,8 @@ func TestLinkAddressOK(t *testing.T) {
 		{"https://example.com/\x01", false},
 		{"java\tscript:alert(1)", false},
 	} {
-		if got := linkAddressOK(tc.in); got != tc.want {
-			t.Errorf("linkAddressOK(%q) = %v, want %v", tc.in, got, tc.want)
+		if got := newAddressOK(tc.in); got != tc.want {
+			t.Errorf("newAddressOK(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
 }
@@ -81,7 +81,6 @@ func TestDecodeHyperlinks(t *testing.T) {
 		gotFaults = append(gotFaults, fault{e.Code, e.Path})
 	}
 	wantFaults := []fault{
-		{cli.CodeInvalidOperation, "ops[0].hyperlinks[0].address"},
 		{cli.CodeInvalidOperation, "ops[0].hyperlinks[1]"}, // Row_1 again: [0]'s default name
 		{cli.CodeInvalidOperation, "ops[0].hyperlinks[2].name"},
 		{cli.CodeInvalidOperation, "ops[0].hyperlinks[3].frame"},

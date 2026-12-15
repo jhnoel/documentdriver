@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/linkurl"
 )
 
 // HyperlinkSpec is one hyperlink of object.set's and object.add's
@@ -31,10 +31,11 @@ var hyperlinkFields = []string{"name", "address", "sub_address", "description", 
 // empty) of hyperlink objects. A value of another form, an item that
 // is not an object and an unknown member are invalid_plan faults; a
 // name outside the row-name rule, a repeated name (given or default),
-// an address outside linkAddressOK and a text with a control
-// character are invalid_operation faults at the member, all reported
-// together.
-func decodeHyperlinks(v *cli.Value, path string, d *cli.Decoder) *[]HyperlinkSpec {
+// an address outside newAddressOK when isNew (object.add: the shape
+// is new, so every address is; object.set judges its addresses when it
+// runs, setHyperlinks, rulings R5) and a text with a control character
+// are invalid_operation faults at the member, all reported together.
+func decodeHyperlinks(v *cli.Value, path string, d *cli.Decoder, isNew bool) *[]HyperlinkSpec {
 	if v.Kind != cli.Array {
 		d.Fail(cli.CodeInvalidPlan, path, v, "expected an array of hyperlink objects, found %s", v.Kind)
 		return nil
@@ -58,10 +59,8 @@ func decodeHyperlinks(v *cli.Value, path string, d *cli.Decoder) *[]HyperlinkSpe
 				}
 			case "address":
 				decodeLinkText(m.Value, fp, d, &h.Address)
-				if !linkAddressOK(h.Address) {
-					e := cli.Errorf(cli.CodeInvalidOperation, fp, "address %q: unsupported hyperlink address", h.Address)
-					e.Hint = "a URL with scheme http, https, mailto or tel, or a file path"
-					d.Add(e, m.Value)
+				if isNew && !newAddressOK(h.Address) {
+					d.Add(addressError(fp, h.Address), m.Value)
 				}
 			case "sub_address":
 				decodeLinkText(m.Value, fp, d, &h.SubAddress)
@@ -118,50 +117,19 @@ func hyperlinkRowName(h HyperlinkSpec, i int) string {
 	return "Row_" + strconv.Itoa(i+1)
 }
 
-// linkAddressOK reports whether s may be stored as a hyperlink's
-// Address: empty; a URL whose scheme is http, https, mailto or tel
-// (the schemes docx's html input takes, internal/docx/html.SafeURL,
-// which vsdx may not import); or a file path, which has no scheme
-// (relative, rooted, or UNC \\server\share) or is a Windows drive
-// letter path (C:\ or C:/). Any other scheme (javascript:, file:,
-// data:, vbscript:, ...) and a control character are refused. A
-// scheme is RFC 3986's: a letter, then letters, digits, +, - or .,
-// before the first colon; text before a colon that is not one (a
-// path segment) is no scheme.
-func linkAddressOK(s string) bool {
-	if strings.ContainsFunc(s, unicode.IsControl) {
-		return false
-	}
-	t := strings.TrimSpace(s)
-	colon := strings.IndexByte(t, ':')
-	if colon < 0 {
-		return true
-	}
-	scheme := t[:colon]
-	if !linkScheme(scheme) {
-		return true
-	}
-	if len(scheme) == 1 {
-		rest := t[colon+1:]
-		return strings.HasPrefix(rest, `\`) || strings.HasPrefix(rest, "/")
-	}
-	switch ascii.Lower(scheme) {
-	case "http", "https", "mailto", "tel":
-		return true
-	}
-	return false
-}
+// newAddressOK reports whether s may be written as a new hyperlink
+// Address: empty (no address), or a target linkurl.Allowed takes (http,
+// https, mailto or tel). Any other scheme (javascript:, file:, data:,
+// vbscript:, ...), a target with no scheme (a relative, rooted, drive
+// or UNC path) and a control character are refused (rulings F3, owner
+// decision 2026-12-15). An address a shape already stores is kept
+// whatever it is (setHyperlinks).
+func newAddressOK(s string) bool { return s == "" || linkurl.Allowed(s) }
 
-// linkScheme reports whether s has the form of a URL scheme (RFC 3986
-// section 3.1): an ASCII letter, then ASCII letters, digits, +, - or ..
-func linkScheme(s string) bool {
-	if s == "" || !ascii.IsAlpha(rune(s[0])) {
-		return false
-	}
-	for _, c := range s[1:] {
-		if !ascii.IsAlnum(c) && c != '+' && c != '-' && c != '.' {
-			return false
-		}
-	}
-	return true
+// addressError is the fault of a new hyperlink address outside
+// newAddressOK, invalid_operation at path.
+func addressError(path, address string) *cli.Error {
+	e := cli.Errorf(cli.CodeInvalidOperation, path, "address %q: a new hyperlink address must be a URL with scheme http, https, mailto or tel; a file path (relative, drive or UNC) and every other scheme are refused", address)
+	e.Hint = "send an address the shape already has as read shows it, or use an http, https, mailto or tel URL"
+	return e
 }

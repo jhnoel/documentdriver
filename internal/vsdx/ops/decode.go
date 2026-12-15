@@ -461,7 +461,7 @@ func (s *ObjectAddSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			tb.DecodePlan(mv, fp, dd)
 			s.TextBlock = tb
 		}},
-		{Name: "hyperlinks", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Hyperlinks = decodeHyperlinks(mv, fp, dd) }},
+		{Name: "hyperlinks", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Hyperlinks = decodeHyperlinks(mv, fp, dd, true) }},
 		{Name: "layers", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Layers = decodeLayerMembers(mv, fp, dd) }},
 	})
 }
@@ -529,7 +529,7 @@ func (s *ObjectSetSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			tb.DecodePlan(mv, fp, dd)
 			s.TextBlock = tb
 		}},
-		{Name: "hyperlinks", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Hyperlinks = decodeHyperlinks(mv, fp, dd) }},
+		{Name: "hyperlinks", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Hyperlinks = decodeHyperlinks(mv, fp, dd, false) }},
 		{Name: "layers", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Layers = decodeLayerMembers(mv, fp, dd) }},
 	})
 }
