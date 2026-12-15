@@ -358,11 +358,10 @@ func endUnchanged(req endRequest, point []float64, glue *string, cur geom.Pt, sc
 
 // shownPoint reports whether the plan point p (in the plan's units,
 // scale points each) is cur, a view point in points, as read shows
-// it: each coordinate equal in geom.FormatNum, read's two-decimal
-// form in points (in inches read prints every digit, so the scaled
-// point lands on the same two decimals).
+// it in the plan's units: each coordinate equal in read's form
+// (shownLength), two decimals in points, every digit in inches.
 func shownPoint(cur geom.Pt, p []float64, scale float64) bool {
-	return len(p) == 2 && geom.FormatNum(cur.X) == geom.FormatNum(p[0]*scale) && geom.FormatNum(cur.Y) == geom.FormatNum(p[1]*scale)
+	return len(p) == 2 && shownLength(p[0], scale, cur.X) && shownLength(p[1], scale, cur.Y)
 }
 
 // glueUnchanged reports whether the glue req asks for on one end

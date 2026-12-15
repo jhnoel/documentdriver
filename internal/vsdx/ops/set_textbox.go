@@ -63,17 +63,13 @@ func textBoxCells(ws *edit.Workspace, st *styleShape, a vsd.Address, addr string
 	if tb.Angle != nil {
 		want.Rot = geom.NormDeg(*tb.Angle)
 	}
-	same := true
-	for i, p := range [5][2]float64{{want.X, curBox.X}, {want.Y, curBox.Y}, {want.W, curBox.W}, {want.H, curBox.H}, {want.Rot, curBox.Rot}} {
-		if i == 4 {
-			if geom.FormatNum(geom.NormDeg(p[0])) != geom.FormatNum(geom.NormDeg(p[1])) {
-				same = false
-			}
-		} else if geom.FormatNum(p[0]) != geom.FormatNum(p[1]) {
-			same = false
-		}
-	}
-	if same {
+	// boxSame reports whether the plan's box member i is v as read
+	// shows it in the plan's units (shownLength); a box the plan
+	// leaves out keeps its value.
+	boxSame := func(i int, v float64) bool { return tb.Box == nil || shownLength(tb.Box[i], scale, v) }
+	rotSame := geom.FormatNum(geom.NormDeg(want.Rot)) == geom.FormatNum(geom.NormDeg(curBox.Rot))
+	sizeSame := boxSame(2, curBox.W) && boxSame(3, curBox.H) && rotSame
+	if sizeSame && boxSame(0, curBox.X) && boxSame(1, curBox.Y) {
 		return out, nil
 	}
 	if tb.Box != nil && !boxOK(tb.Box) {
@@ -85,10 +81,14 @@ func textBoxCells(ws *edit.Workspace, st *styleShape, a vsd.Address, addr string
 	}
 	// What the plan keeps as read shows it keeps its stored cells
 	// exactly: the size (and so the local pin), the angle, the centre.
-	eq := func(a, b float64) bool { return geom.FormatNum(a) == geom.FormatNum(b) }
-	if eq(want.W, curBox.W) && eq(want.H, curBox.H) && eq(geom.NormDeg(want.Rot), geom.NormDeg(curBox.Rot)) {
+	// centreSame compares the plan's centre on one axis with the
+	// current one in read's form (the plan's units).
+	centreSame := func(i int, v float64) bool {
+		return tb.Box == nil || shownLength(tb.Box[i]+tb.Box[i+2]/2, scale, v)
+	}
+	if sizeSame {
 		next.W, next.H, next.LocPinX, next.LocPinY, next.Angle = cur.W, cur.H, cur.LocPinX, cur.LocPinY, cur.Angle
-		if eq(want.X+want.W/2, curBox.X+curBox.W/2) && eq(want.Y+want.H/2, curBox.Y+curBox.H/2) {
+		if centreSame(0, curBox.X+curBox.W/2) && centreSame(1, curBox.Y+curBox.H/2) {
 			next.PinX, next.PinY = cur.PinX, cur.PinY
 		} else {
 			// Only the centre moves: shift the pin by the move, in the

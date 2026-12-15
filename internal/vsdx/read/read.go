@@ -9,7 +9,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/coreprops"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/doc"
@@ -100,7 +99,7 @@ func Document(input []byte, base string) (*Summary, error) {
 		p := model.PageSheet(d, r, e)
 		entry := PageEntry{ID: p.ID, Name: p.Name, Background: p.Background, BackPage: p.BackPage, Orientation: p.Orientation, PrintOrientation: p.PrintOrientation}
 		if p.HasSize {
-			entry.Size = []json.Number{json.Number(geom.FormatNum(p.W * vsd.PointsPerInch)), json.Number(geom.FormatNum(p.H * vsd.PointsPerInch))}
+			entry.Size = []json.Number{json.Number(vsd.ShowInches(p.W, false)), json.Number(vsd.ShowInches(p.H, false))}
 		}
 		if e.Part != "" {
 			n, err := countObjects(pkg, e.Part)

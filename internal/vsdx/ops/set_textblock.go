@@ -67,7 +67,7 @@ func setTextBlock(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	for i, m := range tb.Margins {
 		pts := m * scale
 		got, ok := styleNumberCell(st, marginCells[i])
-		same := ok && geom.FormatNum(got*vsd.PointsPerInch) == geom.FormatNum(pts)
+		same := ok && shownLength(m, scale, got*vsd.PointsPerInch)
 		want(edit.Cell{N: marginCells[i], V: vsd.FormatInches(pts / vsd.PointsPerInch), U: "PT"}, same)
 	}
 	if bg := tb.Background; bg != nil {

@@ -111,7 +111,20 @@ func lawPagesPart(pkg *opc.Package, d *doc.Document) string {
 
 // lawApply applies ops as one plan to src, writing dst (in place
 // when dst is src), through apply.Run.
-func lawApply(src, dst string, opsIn []laws.Op) error {
+func lawApply(src, dst string, opsIn []laws.Op) error { return lawRun(src, dst, opsIn, "") }
+
+// lawApplyUnits returns lawApply for plans in units: the plan's
+// units setting is units ("pt" leaves it unset, the default).
+func lawApplyUnits(units string) func(src, dst string, opsIn []laws.Op) error {
+	if units == "pt" {
+		units = ""
+	}
+	return func(src, dst string, opsIn []laws.Op) error { return lawRun(src, dst, opsIn, units) }
+}
+
+// lawRun applies ops as one plan with the units setting units ("" for
+// the default) to src, writing dst (in place when dst is src).
+func lawRun(src, dst string, opsIn []laws.Op, units string) error {
 	specs := make([]ops.Spec, len(opsIn))
 	for i, o := range opsIn {
 		spec, ok := o.(ops.Spec)
@@ -124,7 +137,7 @@ func lawApply(src, dst string, opsIn []laws.Op) error {
 	if dst != src {
 		opt.Out = dst
 	}
-	_, err := Run(src, &ops.Plan{Ops: specs}, opt)
+	_, err := Run(src, &ops.Plan{Units: units, Ops: specs}, opt)
 	return err
 }
 
@@ -1160,13 +1173,28 @@ func pageNameSuite() *laws.Suite[string] {
 	}
 }
 
-// pageSizeSuite is the page size suite: page.set size. Every page
-// with a derived size is a target, including one whose print
-// orientation disagrees with its size orientation: read's size sent
-// back alone leaves the print cell as stored (hunt finding 7).
-func pageSizeSuite() *laws.Suite[[2]float64] {
+// pageSizeSuite is the page size suite in points: page.set size
+// (pageSizeUnitsSuite "pt").
+func pageSizeSuite() *laws.Suite[[2]float64] { return pageSizeUnitsSuite("pt") }
+
+// pageSizeUnitsSuite is the page size suite in units (pt or in):
+// page.set size with the plan's units, each target's value the
+// number read shows for it in those units (vsd.ShowInches parsed
+// back), so identity sends read's own rounded size (595.28 x 841.89
+// for A4 in points), on every page, including one whose print
+// orientation disagrees with its size's shape (identity leaves the
+// print cell as it is).
+func pageSizeUnitsSuite(units string) *laws.Suite[[2]float64] {
+	in := units == "in"
+	name, step := "page-size", 36.0
+	if in {
+		name, step = "page-size-in", 0.5
+	}
+	shown := func(inches float64) (float64, error) {
+		return strconv.ParseFloat(vsd.ShowInches(inches, in), 64)
+	}
 	return &laws.Suite[[2]float64]{
-		Name: "page-size",
+		Name: name,
 		Read: func(path string) ([]laws.Value[[2]float64], error) {
 			pages, err := lawPages(path)
 			if err != nil {
@@ -1177,21 +1205,31 @@ func pageSizeSuite() *laws.Suite[[2]float64] {
 				if !lp.page.HasSize || lawThePageDependent(lp) {
 					continue
 				}
+				w, err := shown(lp.page.W)
+				if err != nil {
+					return nil, err
+				}
+				h, err := shown(lp.page.H)
+				if err != nil {
+					return nil, err
+				}
 				out = append(out, laws.Value[[2]float64]{
 					Target: laws.Target{Part: lp.pagesPart, Addr: lp.page.ID},
-					V:      [2]float64{lp.page.W * vsd.PointsPerInch, lp.page.H * vsd.PointsPerInch},
+					V:      [2]float64{w, h},
 				})
 			}
 			return out, nil
 		},
-		Show: func(v [2]float64) string { return fmt.Sprintf("[%s %s]", geom.FormatNum(v[0]), geom.FormatNum(v[1])) },
+		Show: func(v [2]float64) string {
+			return fmt.Sprintf("[%s %s]", vsd.FormatShown(v[0], in), vsd.FormatShown(v[1], in))
+		},
 		Set: func(t laws.Target, v [2]float64) laws.Op {
 			return &ops.PageSetSpec{At: t.Addr, Size: []float64{v[0], v[1]}}
 		},
 		Vary: func(_ *rand.Rand, _ laws.Target, cur [2]float64) [2]float64 {
-			return [2]float64{cur[0] + 36, cur[1]}
+			return [2]float64{cur[0] + step, cur[1]}
 		},
-		Apply:   lawApply,
+		Apply:   lawApplyUnits(units),
 		Refused: lawRefused,
 		Units:   edit.Units(),
 		Owns:    lawOwnsPage,
@@ -1267,6 +1305,7 @@ func lawSuiteRuns() []lawSuiteRun {
 		mk("prop", func(t *testing.T, src string, rep *laws.Report) { propSuite().Check(t, src, 20, rep) }),
 		mk("page-name", func(t *testing.T, src string, rep *laws.Report) { pageNameSuite().Check(t, src, 21, rep) }),
 		mk("page-size", func(t *testing.T, src string, rep *laws.Report) { pageSizeSuite().Check(t, src, 22, rep) }),
+		mk("page-size-in", func(t *testing.T, src string, rep *laws.Report) { pageSizeUnitsSuite("in").Check(t, src, 34, rep) }),
 		mk("page-orientation", func(t *testing.T, src string, rep *laws.Report) { pageOrientationSuite().Check(t, src, 23, rep) }),
 		mk("text_block", func(t *testing.T, src string, rep *laws.Report) { textBlockSuite().Check(t, src, 24, rep) }),
 		mk("duplicate", func(t *testing.T, src string, rep *laws.Report) { duplicateSuite(t, src).Check(t, src, 25, rep) }),

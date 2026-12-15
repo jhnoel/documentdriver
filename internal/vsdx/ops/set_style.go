@@ -4,7 +4,6 @@ import (
 	"math"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
-	"github.com/jhnoel/documentdriver/internal/geom"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/vsdx/doc"
@@ -304,7 +303,7 @@ func styleLineCells(st *styleShape, s *ObjectSetSpec, color string, scale float6
 func styleLineMatches(st *styleShape, s *ObjectSetSpec, color string, scale float64) bool {
 	if s.Line.W != nil {
 		got, ok := styleNumberCell(st, vsd.CellLineWeight)
-		if !ok || geom.FormatNum(got*vsd.PointsPerInch) != geom.FormatNum(*s.Line.W*scale) {
+		if !ok || !shownLength(*s.Line.W, scale, got*vsd.PointsPerInch) {
 			return false
 		}
 	}

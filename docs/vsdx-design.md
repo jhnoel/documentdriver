@@ -1145,7 +1145,17 @@ architect for contract questions):
   shows writes nothing, for objects as well as text, so the identity
   law holds; a different value is stored locally and its origin
   becomes local. Pinning an inherited value is deferred (CC4, CC8,
-  CC11, CC14).
+  CC11, CC14). Lengths compare in read's form in the plan's units
+  through one helper (`vsd.SameShown` over `vsd.ShowPoints` and
+  `vsd.ShowInches`, which read's own formatters also call; the ops
+  wrapper is `shownLength`): two decimals in points, every digit in
+  inches, so in inches a value 1e-6 in away from read's is written.
+  This covers page.set size (which compared the rounded points
+  exactly and rewrote PageWidth and PageHeight on 74 of 83 corpus
+  pages before), object.set box, from, to, line w, shadow offset and
+  text_block box and margins. Tests: `ops/shown_identity_test.go`,
+  suites `page-size` and `page-size-in` (fixtures and
+  `TestLawsPageSizeCorpus`).
 - Container members are refused for geometry, move and delete; the
   structure shapes for every write (CC6). Accepted.
 - Whole-shape glue and rerouting, changed by Fable: the contract marks

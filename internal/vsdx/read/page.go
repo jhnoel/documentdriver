@@ -243,10 +243,7 @@ func Page(input []byte, base, address string, o Options) ([]byte, error) {
 
 // lengthNum formats a length in view points in the selected units.
 func lengthNum(pts float64, in bool) json.Number {
-	if in {
-		return json.Number(vsd.FormatInches(pts / vsd.PointsPerInch))
-	}
-	return json.Number(geom.FormatNum(pts))
+	return json.Number(vsd.ShowPoints(pts, in))
 }
 
 // boxJSON formats a view box in the selected units.

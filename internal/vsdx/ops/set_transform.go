@@ -265,9 +265,9 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 }
 
 // transformIdentity reports whether every transform field s gives
-// already equals the current box curBox in read's form: box and rot
-// as geom.FormatNum points and degrees (the numbers read shows),
-// flips as booleans. A field that matches in read's form writes
+// already equals the current box curBox in read's form: box as read
+// shows it in the plan's units (shownLength), rot as geom.FormatNum
+// degrees, flips as booleans. A field that matches in read's form writes
 // nothing, even when the stored Pin, Width or Angle cells would
 // reformat to a different last digit on the round trip through
 // place.Unplace, so read's output sent back is a no-op (CC4).
@@ -275,7 +275,7 @@ func transformIdentity(curBox geom.Box, s *ObjectSetSpec, scale float64) bool {
 	if s.Box != nil {
 		cur := [4]float64{curBox.X, curBox.Y, curBox.W, curBox.H}
 		for i := range cur {
-			if geom.FormatNum(s.Box[i]*scale) != geom.FormatNum(cur[i]) {
+			if !shownLength(s.Box[i], scale, cur[i]) {
 				return false
 			}
 		}

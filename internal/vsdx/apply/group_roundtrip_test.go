@@ -1,7 +1,13 @@
 package apply
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
@@ -28,10 +34,7 @@ func TestGroupUngroupRestoresStoredValues(t *testing.T) {
 			`["page0/s10","page0/s20"]`,
 			`["page0/s20","page0/s10"]`,
 		} {
-			out, err := applyDeleted(t, path, `{"ops":[{"op":"group.create","at":`+members+`,"as":"g"},{"op":"group.ungroup","at":"$g"}]}`)
-			if err != nil {
-				t.Fatalf("%v %s: apply: %v", pin, members, err)
-			}
+			out := applyPage(t, path, in, `{"ops":[{"op":"group.create","at":`+members+`,"as":"g"},{"op":"group.ungroup","at":"$g"}]}`)
 			if out != in {
 				t.Errorf("%v %s: group then ungroup changed the page part:\n%s", pin, members, firstDiff(in, out))
 			}
@@ -48,4 +51,23 @@ func firstDiff(a, b string) string {
 	}
 	lo := max(0, i-80)
 	return "in:  ..." + a[lo:min(len(a), i+80)] + "\nout: ..." + b[lo:min(len(b), i+80)]
+}
+
+// applyPage applies planText to path and returns the output's page1
+// part. A save that writes nothing (the contract's no-op rule) leaves
+// the input's page part in, which it returns.
+func applyPage(t *testing.T, path, in, planText string) string {
+	t.Helper()
+	parsed, errs := ops.ParsePlan([]byte(planText))
+	if len(errs) != 0 || parsed == nil {
+		t.Fatalf("plan %s: parse errors %v", planText, errs)
+	}
+	out := filepath.Join(t.TempDir(), "out.vsdx")
+	if _, err := Run(path, parsed, Options{Out: out}); err != nil {
+		t.Fatalf("plan %s: apply: %v", planText, err)
+	}
+	if _, err := os.Stat(out); errors.Is(err, fs.ErrNotExist) {
+		return in
+	}
+	return string(partBytes(t, out, "visio/pages/page1.xml"))
 }

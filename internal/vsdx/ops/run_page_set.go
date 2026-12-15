@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
-	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -42,21 +41,27 @@ func sizeInches(size []float64, units string) (float64, float64) {
 	return size[0] / vsd.PointsPerInch, size[1] / vsd.PointsPerInch
 }
 
+// shownSize returns the plan size in inches, keeping the stored
+// width or height (oldW, oldH inches) where the plan's value is the
+// one read shows for it in the plan's units (vsd.SameShown over
+// vsd.ShowInches), so read's size sent back writes nothing.
+func shownSize(size []float64, units string, oldW, oldH float64) (float64, float64) {
+	w, h := sizeInches(size, units)
+	in := units == "in"
+	if vsd.SameShown(size[0], in, vsd.ShowInches(oldW, in)) {
+		w = oldW
+	}
+	if vsd.SameShown(size[1], in, vsd.ShowInches(oldH, in)) {
+		h = oldH
+	}
+	return w, h
+}
+
 // sizeOkay reports whether size is two finite positive numbers.
 func sizeOkay(size []float64) bool {
 	return len(size) == 2 && size[0] > 0 && size[1] > 0 &&
 		!math.IsNaN(size[0]) && !math.IsInf(size[0], 0) &&
 		!math.IsNaN(size[1]) && !math.IsInf(size[1], 0)
-}
-
-// sameShownLength reports whether given (in the plan's units) is the
-// stored length stored (inches) as read shows it in those units:
-// points to two decimals (geom.FormatNum), inches as stored.
-func sameShownLength(stored, given float64, units string) bool {
-	if units == "in" {
-		return vsd.FormatInches(stored) == vsd.FormatInches(given)
-	}
-	return geom.FormatNum(stored*vsd.PointsPerInch) == geom.FormatNum(given)
 }
 
 // orientationOf returns the shape of a w by h inch page.
@@ -407,21 +412,17 @@ func (s *PageSetSpec) runSize(ws *edit.Workspace, aliases map[string]string, uni
 	var newW, newH float64
 	var desired int
 	if s.Size != nil {
-		newW, newH = sizeInches(s.Size, units)
-		// A length equal to the stored one as read shows it is the
-		// stored one: read's rounded size sent back writes nothing.
-		if sameShownLength(oldW, s.Size[0], units) {
-			newW = oldW
-		}
-		if sameShownLength(oldH, s.Size[1], units) {
-			newH = oldH
-		}
+		newW, newH = shownSize(s.Size, units, oldW, oldH)
 		if s.Orientation != "" && orientationOf(newW, newH) != s.Orientation {
 			return "", nil, nil, "", orientationMismatch(s.Size, orientationOf(newW, newH), s.Orientation)
 		}
-		if s.Orientation != "" {
+		// A size equal to read's, with no orientation, is read's
+		// output sent back: it leaves the print orientation as it is,
+		// even where it disagrees with the size's shape.
+		switch {
+		case s.Orientation != "":
 			desired = orientationInt(s.Orientation)
-		} else {
+		case newW != oldW || newH != oldH:
 			desired = orientationInt(orientationOf(newW, newH))
 		}
 	} else {

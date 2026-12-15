@@ -172,12 +172,12 @@ func shadowCells(st *styleShape, s *ObjectSetSpec, scale float64) ([]edit.Cell, 
 				return nil, err
 			}
 		}
-		if !xOk || geom.FormatNum(x*vsd.PointsPerInch) != geom.FormatNum(dx) {
+		if !xOk || !shownLength(sh.Offset[0], scale, x*vsd.PointsPerInch) {
 			if err := add(vsd.CellShapeShdwOffsetX, vsd.FormatInches(dx/vsd.PointsPerInch)); err != nil {
 				return nil, err
 			}
 		}
-		if !yOk || geom.FormatNum(-y*vsd.PointsPerInch) != geom.FormatNum(dy) {
+		if !yOk || !shownLength(sh.Offset[1], scale, -y*vsd.PointsPerInch) {
 			if err := add(vsd.CellShapeShdwOffsetY, vsd.FormatInches(-dy/vsd.PointsPerInch)); err != nil {
 				return nil, err
 			}

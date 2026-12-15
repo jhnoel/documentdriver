@@ -70,11 +70,7 @@ func WritePage(w io.Writer, input []byte, base, address string, o Options) error
 		Background: p.Background, BackgroundPage: p.BackPage,
 		Layers: []layerJSON{}}
 	if p.HasSize {
-		if in {
-			head.Size = []json.Number{json.Number(vsd.FormatInches(p.W)), json.Number(vsd.FormatInches(p.H))}
-		} else {
-			head.Size = []json.Number{json.Number(geom.FormatNum(p.W * vsd.PointsPerInch)), json.Number(geom.FormatNum(p.H * vsd.PointsPerInch))}
-		}
+		head.Size = []json.Number{json.Number(vsd.ShowInches(p.W, in)), json.Number(vsd.ShowInches(p.H, in))}
 	}
 	for _, l := range p.Layers {
 		lj := layerJSON{ID: l.ID, Name: l.Name, Index: l.Index, Visible: l.Visible, Print: l.Print, Lock: l.Lock}
