@@ -36,8 +36,12 @@ type Options struct {
 	Moved func(from, to *tree.Node)
 	// DropEmptiedLinks removes a w:hyperlink that settling a content
 	// wrapper inside it leaves without content (its range markers stay,
-	// in its place): revision.accept and revision.reject, and the views
-	// that show what they leave (docxdriver leaves the empty link).
+	// in its place), and the w:rPr of a paragraph mark that settling the
+	// mark's revision leaves empty, with its w:pPr when that is left
+	// empty too: revision.accept and revision.reject, and the views that
+	// show what they leave (docxdriver leaves the empty link and the
+	// empty mark properties). A tracked paragraph.insert creates them
+	// to hold its mark's w:ins, and direct mode drops them (R9).
 	DropEmptiedLinks bool
 }
 
@@ -78,6 +82,9 @@ type settler struct {
 	// that held a settled content wrapper.
 	dropLinks bool
 	links     []*tree.Node
+	// markProps are the paragraph mark w:rPr elements that held a
+	// settled mark revision, kept when dropLinks.
+	markProps []*tree.Node
 }
 
 // picked reports whether this settler selects node n.
@@ -111,7 +118,7 @@ func Settle(h *edit.Handle, scope *tree.Node, o Options) (int, error) {
 	if scope == nil {
 		return 0, nil
 	}
-	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedLinks, s.marks, s.cells, s.properties, s.pad, s.moveMarkers} {
+	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedLinks, s.marks, s.cells, s.properties, s.emptiedMarkProps, s.pad, s.moveMarkers} {
 		if err := step(scope); err != nil {
 			return s.count, err
 		}
@@ -293,6 +300,9 @@ func (s *settler) resolveMark(p, m *tree.Node) error {
 	ins := model.IsLocal(m, "ins") || model.IsLocal(m, "moveTo")
 	join := s.accept != ins
 	vanishes := !s.accept && model.RejectedInsertionVanishes(p) && onlyProperties(p)
+	if s.dropLinks && m.Parent() != nil {
+		s.markProps = append(s.markProps, m.Parent())
+	}
 	if err := s.remove(m); err != nil {
 		return err
 	}
@@ -336,6 +346,30 @@ func (s *settler) resolveMark(p, m *tree.Node) error {
 		}
 	}
 	return s.remove(p)
+}
+
+// emptiedMarkProps removes each paragraph mark w:rPr that held a settled
+// mark revision and is still in its document with no attributes and no
+// child elements, then its w:pPr when that is left the same way
+// (Options.DropEmptiedLinks). They held the revision before settling, so
+// an empty w:rPr or w:pPr the input had is never one of them.
+func (s *settler) emptiedMarkProps(*tree.Node) error {
+	empty := func(n *tree.Node) bool { return len(n.Attrs()) == 0 && len(n.Elements()) == 0 }
+	for _, rpr := range s.markProps {
+		if !attached(rpr) || !empty(rpr) {
+			continue
+		}
+		ppr := rpr.Parent()
+		if err := s.remove(rpr); err != nil {
+			return err
+		}
+		if ppr != nil && model.IsW(ppr, "pPr") && attached(ppr) && empty(ppr) {
+			if err := s.remove(ppr); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // cells settles the selected tracked cell insertions and deletions: the

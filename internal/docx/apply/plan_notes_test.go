@@ -3,7 +3,6 @@ package apply
 import (
 	"errors"
 	"maps"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -107,11 +106,7 @@ func TestPlanNotesNew(t *testing.T) {
 			{"paragraph.replace", &ops.ReplaceParagraph{At: ops.ParagraphAddress(body), HTML: withRef(els[body], noteRefHTML(kind, "n1")) + long}},
 		} {
 			name := r.name + " " + kind
-			law := directTrackAccept
-			if _, ok := r.spec.(*ops.InsertParagraph); ok {
-				law = insertModeLaw
-			}
-			direct, settled, err := law(t, name, src, r.spec)
+			direct, settled, err := directTrackAccept(t, name, src, r.spec)
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
@@ -309,51 +304,4 @@ func TestPlanNotesShortForm(t *testing.T) {
 // p with ref after its "and more", its own references kept.
 func withRef(p, ref string) string {
 	return strings.Replace(p, " and more", " and more"+ref, 1)
-}
-
-// acceptedMarkResidue is what revision accept leaves of an inserted
-// paragraph mark's run properties: an empty w:rPr in its w:pPr, which
-// direct mode never writes.
-const acceptedMarkResidue = `<w:pPr><w:rPr></w:rPr></w:pPr>`
-
-// insertModeLaw is directTrackAccept (R9) for a paragraph.insert: direct
-// and track then accept read the same at read's fullest detail and hold
-// the same story parts, but for acceptedMarkResidue in the accepted
-// output. That residue is pre-existing in every tracked paragraph.insert
-// (a plain <p>x</p> shows it too) and belongs to revision accept, not to
-// ruling B11; it is reported, not fixed, here.
-func insertModeLaw(t *testing.T, name, src string, specs ...ops.Spec) (direct, settled string, err error) {
-	t.Helper()
-	dir := t.TempDir()
-	direct, track, settled := filepath.Join(dir, "direct.docx"), filepath.Join(dir, "track.docx"), filepath.Join(dir, "settled.docx")
-	if err := applySpecs(t, src, direct, laws.Direct, specs...); err != nil {
-		return "", "", err
-	}
-	if err := applySpecs(t, src, track, laws.Track, specs...); err != nil {
-		t.Fatalf("%s: direct applies, track refused: %v", name, err)
-	}
-	if err := settleFile(track, settled, true); err != nil {
-		t.Fatalf("%s: accepting the tracked output: %v", name, err)
-	}
-	pd, err := projectNoSource(direct)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ps, err := projectNoSource(settled)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if pd != ps {
-		t.Errorf("%s: direct does not read as track then accept: %s", name, firstDifference(ps, pd))
-	}
-	sd, ss := storyParts(t, direct), storyParts(t, settled)
-	for _, part := range slices.Sorted(maps.Keys(ss)) {
-		if got := strings.ReplaceAll(ss[part], acceptedMarkResidue, ""); got != sd[part] {
-			t.Errorf("%s: %s differs between direct and track then accept: %s", name, part, firstDifference(got, sd[part]))
-		}
-	}
-	if len(sd) != len(ss) {
-		t.Errorf("%s: %d story parts direct, %d tracked then accepted", name, len(sd), len(ss))
-	}
-	return direct, settled, nil
 }

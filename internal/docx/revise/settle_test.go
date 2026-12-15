@@ -101,3 +101,49 @@ func TestSettleEmptiedLinks(t *testing.T) {
 		}
 	}
 }
+
+// TestSettleEmptiedMarkProperties: with DropEmptiedLinks, the w:rPr of
+// a paragraph mark that settling its revision leaves empty goes, and
+// its w:pPr when that is left empty too; mark properties that keep
+// something, and empty ones the input already had, stay; without the
+// option (the Reviser's direct mode, which drops the containers it made
+// itself) the emptied w:rPr stays.
+func TestSettleEmptiedMarkProperties(t *testing.T) {
+	const kept = `<w:p><w:pPr><w:rPr></w:rPr></w:pPr></w:p><w:p><w:pPr/></w:p><w:p><w:pPr><w:rPr/></w:pPr></w:p>`
+	for _, c := range []struct {
+		name, body string
+		accept     bool
+		want       string
+	}{
+		{"accepted inserted mark",
+			`<w:p><w:pPr><w:rPr><w:ins w:id="1"/></w:rPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>` + kept, true,
+			`<w:p><w:r><w:t>x</w:t></w:r></w:p>` + kept},
+		{"accepted inserted mark of a styled paragraph",
+			`<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:rPr><w:ins w:id="1"/></w:rPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`, true,
+			`<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`},
+		{"accepted inserted mark with run properties",
+			`<w:p><w:pPr><w:rPr><w:ins w:id="1"/><w:b/></w:rPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`, true,
+			`<w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`},
+		{"rejected deleted mark",
+			`<w:p><w:pPr><w:rPr><w:del w:id="1"/></w:rPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p><w:p/>` + kept, false,
+			`<w:p><w:r><w:t>x</w:t></w:r></w:p><w:p/>` + kept},
+		{"rejected deleted mark of a styled paragraph",
+			`<w:p><w:pPr><w:pStyle w:val="Quote"/><w:rPr><w:del w:id="1"/></w:rPr></w:pPr></w:p><w:p/>`, false,
+			`<w:p><w:pPr><w:pStyle w:val="Quote"/></w:pPr></w:p><w:p/>`},
+	} {
+		x, err := model.ParseXML([]byte(head + c.body + `</w:body></w:document>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Settle(private(x), Scope(x), Options{Accept: c.accept, DropEmptiedLinks: true}); err != nil {
+			t.Fatal(err)
+		}
+		got := strings.TrimSuffix(strings.TrimPrefix(string(x.Doc.Bytes()), head), `</w:body></w:document>`)
+		if got != c.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)
+		}
+		if plain := settled(t, c.body, c.accept); strings.Count(plain, "<w:rPr></w:rPr>") <= strings.Count(c.want, "<w:rPr></w:rPr>") && !strings.Contains(c.body, "<w:b/>") {
+			t.Errorf("%s: without the option the emptied mark properties went: %s", c.name, plain)
+		}
+	}
+}
