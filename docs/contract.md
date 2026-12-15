@@ -2103,7 +2103,7 @@ part name. An empty list means the output is complete.
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and `column.insert` each inserted cell (`c/row:1/cell:1`), the alias forms a plan uses for them (contract change, owner sign-off pending) |
 | `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table; contract change, owner sign-off pending); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed (contract change, owner sign-off pending); storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry (contract change, owner sign-off pending). With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
-| `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed), sheets (`sheet:Draft`) and names, under the sheet's input name (contract change, owner sign-off pending) |
+| `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed; a row or column that held nothing, no cell and no row or column formatting, is not listed), sheets (`sheet:Draft`) and names, under the sheet's input name (contract change, owner sign-off pending) |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts whose bytes differ from the input's. A plan whose operations leave every part as it was (an object made and deleted again) is a no-op: `parts` is `[]`, there is no `saved`, `new_base` equals `base` and nothing is written. docx: parts, relationships and settings an operation added only for what a later one deleted (a comment's parts, a header's part and reference, its first-page or even-and-odd setting, a note's notes part and the settings' note properties) go with it (contract change, owner sign-off pending) |
 | `unchanged` | docx: what the plan left as it was, counted: `{"paragraphs", "tables", "sections", "comments", "parts"}`. A paragraph counts when its XML is the same apart from its address (`w14:paraId`, `w14:textId`), which the tool writes on every paragraph that has none the first time it saves a document, so a paragraph that only gained its address is not in `changed`; a table, section or comment thread counts when `read` shows it the same; a part when its bytes are the same. Every unit and part of the output that is not in `changed` or `parts` is counted here, on a dry run too: before printing, the tool compares every part of the output with the input and refuses with `internal` a plan whose output differs in a part `parts` does not list |
@@ -3419,8 +3419,8 @@ Real files have defects the tool did not make. The rule:
   or object fail. Building the result of `apply` follows the same rule:
   a neighbour the reader cannot model is a note, not a failed edit.
 - **`invalid_document`** is only for a file that is not a zip, has no
-  main part (no content types, or no document, presentation or workbook
-  or Visio document part), or trips a safety limit (size, ratio, entry
+  main part (no document, presentation or workbook or Visio document
+  part), or trips a safety limit (size, ratio, entry
   count, nesting depth), and for a save that must copy a zip member too
   damaged to copy (its local header is broken): the message names the
   part (`ppt/slideLayouts/_rels/slideLayout12.xml.rels cannot be read:
@@ -3444,14 +3444,18 @@ Real files have defects the tool did not make. The rule:
   applies and copies the stream through, and an op that must register
   a part (`slide.duplicate`, `slide.add`, `document.set_properties`
   adding the core properties part, …) is `unreadable_target` at the op
-  (contract change, owner sign-off pending). **pptx**: a presentation part that is missing,
-  not well formed or under another root than `p:presentation` is no
-  presentation part; `read`, `apply` and `render` give the same error,
-  whose message says what is wrong in package terms ("the package has
-  no presentation part", "ppt/presentation.xml has no presentation
-  root", "the file is an OLE compound file (a legacy .ppt, or an
-  encrypted or password-protected deck), not a zip package"), never the
-  tool's internal error chain or the file's path. **xlsx**: also a binary workbook (`.xlsb`), a
+  (contract change, owner sign-off pending). A main part that is
+  missing, not well formed or under another root, package relationships
+  that cannot be read, and package relationships that name no main part
+  or name more than one are `invalid_document` in every command, worded
+  alike in the four tools: "the package has no presentation part", "the
+  package has no workbook part: its relationship names xl/workbook.xml,
+  which is not in the package", "ppt/presentation.xml has no
+  presentation root", "the file is not a zip package but an OLE compound
+  file: a legacy binary Office file, or an encrypted or
+  password-protected one"; never the tool's internal error chain or the
+  file's path. The main part is found only by relationship, never by a
+  conventional name (contract change, owner sign-off pending). **xlsx**: also a binary workbook (`.xlsb`), a
   legacy `.xls` and an encrypted workbook. `.xlsm` and `.xltx` are read
   and edited; a VBA project is copied through unchanged. A content types
   stream that is missing, not well formed or under another root is not

@@ -173,7 +173,7 @@ object; with `--detail full` listed in `omitted` with the reason), never
 a Visio default. A value stored as `Themed` (12,058 corpus cells, always
 with a capital T; no cached value) is evaluated from the theme part for
 fill colour and pattern, line colour, weight and pattern, and the
-view's text colour and face (section 24, Theme resolution; origin
+view's text colour and face (section 25, Theme resolution; origin
 `theme`); any other themed value is omitted with reason `themed value
 not derived: <why>`. StyleSheet 0 ("No Style")
 stores nearly every cell in every corpus document (line, fill, text
@@ -197,7 +197,7 @@ name, `Layer[1].Name`; `model.CellKey`, chunk M7). Origins:
 | `inherited` | the shape stores the cached value, but its formula is `F="Inh"` (master's or style's) |
 | `master` | the shape stores nothing; its master shape does |
 | `style` | neither; a style sheet on the chain does |
-| `theme` | the effective cell is stored `Themed` and its value is evaluated from the theme part (section 24) |
+| `theme` | the effective cell is stored `Themed` and its value is evaluated from the theme part (section 25) |
 
 A property shown from several cells (box: PinX, PinY, Width, Height,
 LocPinX, LocPinY, Angle, FlipX, FlipY) takes the "most inherited" origin
@@ -921,7 +921,7 @@ writes them that way (that is the corpus's and VE's job).
 | V15 | **committed** (`v15-foreign`): Foreign Bitmap PNG (image via page rels), Foreign Object without embedding, a Guide | kinds picture, other, other; read only |
 | V16 | group nesting 600 deep (generated in the test) | the tokenizer cap: `--page` of it is unreadable_target, the summary still lists the page with a note (as pptx TestDeepGroups); no stack growth |
 | V17 | **committed** (`v17-orientation`): page 0 8.5 x 11 with local PrintPageOrientation 1; page 1 11 x 8.5 with local 2; page 2 11 x 8.5 with none stored locally (StyleSheet 0 has 1); page 3 8 x 8 (square); a shape on page 0 with PinY V 5.5 F `ThePage!PageHeight*0.5` | read: page0 orientation portrait, print_orientation portrait (local); page1 landscape, landscape (local); page2 landscape, print_orientation portrait (style: the two disagree); page3 no orientation, print_orientation portrait (style). P2 and create: `page.set orientation landscape` on page0 gives size `[792,612]` and local PrintPageOrientation 2, PinY stored unchanged, the `ThePage!` dependent left stale with `stale-values`; on page2 `orientation landscape` (read's own) writes nothing (hunt3 finding 8; it wrote local PrintPageOrientation 2 before), `orientation portrait` swaps the size and writes no print cell (StyleSheet 0's 1 agrees); on page3 it changes nothing but writes 2 |
-| V19 | **committed** (`v19-theme`, hand-written, PROVENANCE.md): a theme part cut down from blue-box's Office theme; page sheet theme cells 33; s1 and s2 with every index 65534, quick style 100 (s2 line matrix 1) and Themed fill, line and text cells | read: s1 fill #5B9BD5, line 0.25 pt #C8C8C8 dash 1, origins theme; s2 line colour omitted (`colour modifier tint not derived`), w 0.75; view text #FEFFFF Calibri (section 24) |
+| V19 | **committed** (`v19-theme`, hand-written, PROVENANCE.md): a theme part cut down from blue-box's Office theme; page sheet theme cells 33; s1 and s2 with every index 65534, quick style 100 (s2 line matrix 1) and Themed fill, line and text cells | read: s1 fill #5B9BD5, line 0.25 pt #C8C8C8 dash 1, origins theme; s2 line colour omitted (`colour modifier tint not derived`), w 0.75; view text #FEFFFF Calibri (section 25) |
 
 ### Schema cross-check (designer, 2026-11-17)
 
@@ -1013,7 +1013,7 @@ labelled "LibreOffice ...: Visio unconfirmed" as xlsx did.
 | VE24 | Does Visio read a Hyperlink section as vsdx writes it (a full row of Description, Address, SubAddress, ExtraInfo, Frame, SortKey, NewWindow, Default, Invisible, booleans 0 or 1, rows named Row_<n> or by the plan), list the links on the shape's menu and follow an address, a relative file path and a sub_address page? Does an instance whose master has Hyperlink rows show local rows merged by name, as vsdx reads them? |
 | VE25 | Does Visio read Layer rows as `page.set` writes them (a new row's eleven cells in the corpus's order, Color 255, Snap 1, Glue 1, NameUniv the name), show a renamed layer's members on it, hide a layer's shapes when Visible is 0, and read a shape's LayerMember `"1;0"` as both layers? Does it accept a new layer whose index skips one a shape names with no layer row (IX 1 with no row 0), and what does it do with such a dangling index? |
 | VE26 | Does Visio draw a layer's shapes in the layer's colour as `page.set` writes it (Color `#RRGGBB` in a Layer row, ColorTrans the transparency as a fraction, `0.25` for 25%), and show `255` as no colour? The only corpus values are Color 255 and ColorTrans 0. |
-| VE27 | Does Visio show the theme values section 24 derives (fill, line colour, weight and pattern, text colour and face) for the corpus shapes `TestThemeCorpus` and libvisio's tests check, and on V19; what does it show for the `QuickStyleVariation` contrast case against a light background, quick style colours 200 and up, and theme fill backgrounds? |
+| VE27 | Does Visio show the theme values section 25 derives (fill, line colour, weight and pattern, text colour and face) for the corpus shapes `TestThemeCorpus` and libvisio's tests check, and on V19; what does it show for the `QuickStyleVariation` contrast case against a light background, quick style colours 200 and up, and theme fill backgrounds? |
 
 ### What cannot be verified without real Visio
 
@@ -1021,7 +1021,7 @@ That any output opens without a repair prompt; that Visio honours
 `NewValue` and `RecalcDocument` as documented; connector routing after
 glue writes; that our cached values match what Visio would compute
 (beyond the closed evaluator's own tests); theme and QuickStyle
-appearance beyond the cached values section 24 checks against (VE27); scaled-page units; anything in VE1 to VE12 that LibreOffice
+appearance beyond the cached values section 25 checks against (VE27); scaled-page units; anything in VE1 to VE12 that LibreOffice
 cannot show.
 
 ### visio-smoke (designed, not built; owner ruling 3)
@@ -2165,7 +2165,8 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   still lays such text out in the default block (an approximation).
   Tests: `TestTextBlockBoxUnparsable` (V1 patched),
   `TestTextBlockBoxUnparsableCorpus`.
-## 24. Theme resolution (2026-12-15, task vsdx-theme, owner sign-off pending)
+
+## 25. Theme resolution (2026-12-15, task vsdx-theme, owner sign-off pending)
 
 **What changed for an agent.** `read --page` and `--master` show the
 value of a cell stored `Themed` for `FillForegnd`, `FillPattern`,
@@ -2284,7 +2285,7 @@ suite), `apply` TestThemeIdentityCorpus (68 pages: 559 theme fills and
 object.set and dropped). Visio is not available: nothing here is
 confirmed in Visio (VE27).
 
-### 24.1 Inherited THEMEVAL formulas and group theme indexes (2026-12-15, task vsdx-theme-2, owner sign-off pending)
+### 25.1 Inherited THEMEVAL formulas and group theme indexes (2026-12-15, task vsdx-theme-2, owner sign-off pending)
 
 **What changed for an agent.** A cell a shape inherits from its master
 shape or a style sheet (origin `master` or `style`) whose formula, or
