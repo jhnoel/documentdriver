@@ -43,29 +43,87 @@ var placeSections = map[string]bool{
 }
 
 // SettleCells settles, after the plan's last operation, the cells the
-// plan wrote (edit.Workspace.SettleCells, rulings A5, D8 and D9): a
-// cell of the input whose value read shows as the input's, and whose
-// formula is the input's (or none or the inherited marker, where the
-// input's is on the allow list: settleFormulaKept; or none, where the
-// input's binds it to its unchanged group: groupBoundIntact), gets the input's
-// own V, U and F back; a place cell (placeForms, or a
-// Geometry, Controls or Connection cell held as F="Inh") that the
-// plan made, holding no formula of its own, is removed when the
-// shape shows the same value without it (its master's, then its
-// style chain's). Style cells the plan made are left to markInherits,
-// which writes a field with any other value whole.
+// plan wrote (edit.Workspace.SettleCells, rulings A5, D8 and D9):
+//
+//   - a cell of the input whose value read shows as the input's, and
+//     whose formula is the input's (or none or the inherited marker,
+//     where the input's is on the allow list: settleFormulaKept; or
+//     none, where the input's binds it to its unchanged group:
+//     groupBoundIntact), gets the input's own V, U and F back;
+//   - when read shows a 2-D shape where the input placed it (placeBack:
+//     box, rot and flips from its place cells), each of its place cells
+//     (placeCells; textCells when its text block's box is the input's
+//     too) gets the input's bytes back, or is removed when the plan made
+//     it, though a box sent back in read's rounding left it in other
+//     digits;
+//   - on such a shape, a value a place write recomputed (a place or
+//     text-block cell or a Geometry, Control or Connection cell with the
+//     input's formula, or one the plan made with none or F="Inh")
+//     follows: it goes back too unless another cell of the shape is
+//     kept;
+//   - a place cell the plan made, holding no formula of its own, is
+//     removed when the shape shows the same value without it (its
+//     master's, then its style chain's);
+//   - a style cell the plan made with the value the shape shows
+//     without it (markInherits writes a field with any other value
+//     whole) follows: it goes once no other cell of the shape is kept,
+//     the rest of its field being the input's again.
+//
+// A page sheet's cells are only restored.
 func SettleCells(ws *edit.Workspace) error {
 	r := inherit.New(ws.Doc())
 	shapes := map[*tree.Node]*styleShape{}
+	places := map[*tree.Node]placeVerdict{}
+	verdict := func(c edit.WrittenCell) placeVerdict {
+		v, done := places[c.Sheet]
+		if !done {
+			v = placeBack(ws, r, c.Part, c.Sheet)
+			places[c.Sheet] = v
+		}
+		return v
+	}
+	// placeIsBack: the shape is where the input placed it, so a value
+	// a place write recomputed may follow its cells back (it stays
+	// when another cell of the shape is kept, as a text block moved
+	// on purpose keeps its own).
+	placeIsBack := func(c edit.WrittenCell) bool {
+		return verdict(c).shape
+	}
+	// placeCellBack: the cell is a place cell of a shape read shows
+	// where the input placed it (a text cell needs the text block
+	// back as well).
+	placeCellBack := func(c edit.WrittenCell) bool {
+		if c.Key.Section != "" {
+			return false
+		}
+		if placeCells[c.Key.Cell] {
+			return verdict(c).shape
+		}
+		v := verdict(c)
+		return textCells[c.Key.Cell] && v.shape && v.text
+	}
 	return ws.SettleCells(func(c edit.WrittenCell) edit.Settlement {
+		if c.PageSheet {
+			if !c.Made && c.HadV && settleFormulaKept(c.F, c.OrigF) && shownSame(r, c.Key, c.OrigV, c.V) {
+				return edit.Restore
+			}
+			return edit.Keep
+		}
 		if !c.Made {
 			kept := settleFormulaKept(c.F, c.OrigF) || (c.F == "" && groupBoundIntact(ws, c.Sheet, c.OrigF))
 			if c.HadV && kept && shownSame(r, c.Key, c.OrigV, c.V) {
 				return edit.Restore
 			}
+			if c.HadV && kept && placeCellBack(c) {
+				return edit.Restore
+			}
+			if c.F != "" && c.F == c.OrigF && placeDependent(c.Key) && placeIsBack(c) {
+				return edit.Follow
+			}
 			return edit.Keep
 		}
-		if c.PageSheet || !settleDroppable(c) {
+		style := settleStyleCell(c)
+		if !settleDroppable(c) && !style {
 			return edit.Keep
 		}
 		st := shapes[c.Sheet]
@@ -75,11 +133,65 @@ func SettleCells(ws *edit.Workspace) error {
 		}
 		inh := styleInheritedShape(st)
 		cell, _, ok := r.Cell(inh.shape, c.Key)
-		if ok && cell.V != vsd.ValueThemed && shownSame(r, c.Key, cell.V, c.V) {
+		inherited := ok && cell.V != vsd.ValueThemed && shownSame(r, c.Key, cell.V, c.V)
+		if style {
+			// A cell markInherits wrote to keep a field whole goes
+			// once the rest of the shape is back to the input's.
+			if inherited {
+				return edit.Follow
+			}
+			return edit.Keep
+		}
+		if inherited {
 			return edit.Drop
+		}
+		if placeIsBack(c) {
+			if placeCellBack(c) {
+				return edit.Drop
+			}
+			return edit.Follow
 		}
 		return edit.Keep
 	})
+}
+
+// settleStyleCell reports whether c is a shape-level style cell
+// (inheritForms, not a place cell) holding no formula of its own or the
+// inherited marker: one markInherits writes with the rest of its field.
+func settleStyleCell(c edit.WrittenCell) bool {
+	if c.Key.Section != "" || (c.F != "" && c.F != vsd.FormulaInherited) {
+		return false
+	}
+	_, style := inheritForms[c.Key.Cell]
+	_, place := placeForms[c.Key.Cell]
+	return style && !place
+}
+
+// placeCells are the shape-level cells of a 2-D shape's place, which
+// read shows together as box, rot, flip_h and flip_v (placeBack).
+var placeCells = map[string]bool{
+	vsd.CellPinX: true, vsd.CellPinY: true, vsd.CellWidth: true, vsd.CellHeight: true,
+	vsd.CellLocPinX: true, vsd.CellLocPinY: true, vsd.CellAngle: true,
+	vsd.CellFlipX: true, vsd.CellFlipY: true,
+}
+
+// textCells are the shape-level cells of a text block's place, which
+// read shows together as text_block's box and angle (placeBack).
+var textCells = map[string]bool{
+	vsd.CellTxtPinX: true, vsd.CellTxtPinY: true, vsd.CellTxtWidth: true, vsd.CellTxtHeight: true,
+	vsd.CellTxtLocPinX: true, vsd.CellTxtLocPinY: true, vsd.CellTxtAngle: true,
+}
+
+// placeDependent reports whether key names a cell a place write
+// recomputes from the cells it writes (edit.RecomputeShape): a
+// shape-level place or text-block cell (placeForms) or a cell of a
+// place section (placeSections).
+func placeDependent(key sheet.Key) bool {
+	if key.Section == "" {
+		_, ok := placeForms[key.Cell]
+		return ok
+	}
+	return placeSections[key.Section]
 }
 
 // settleFormulaKept reports whether a cell's formula f, after the
@@ -126,19 +238,11 @@ func groupBoundIntact(ws *edit.Workspace, el *tree.Node, orig string) bool {
 	return true
 }
 
-// settleDroppable reports whether a cell the plan made may be removed
-// when the shape shows its value without it: a place cell with no
-// formula or the inherited marker, or a Geometry, Controls or
-// Connection cell held as F="Inh".
+// settleDroppable reports whether a cell the plan made may be removed:
+// a place cell (placeDependent) with no formula or the inherited
+// marker.
 func settleDroppable(c edit.WrittenCell) bool {
-	if c.F != "" && c.F != vsd.FormulaInherited {
-		return false
-	}
-	if c.Key.Section == "" {
-		_, ok := placeForms[c.Key.Cell]
-		return ok
-	}
-	return placeSections[c.Key.Section] && c.F == vsd.FormulaInherited
+	return (c.F == "" || c.F == vsd.FormulaInherited) && placeDependent(c.Key)
 }
 
 // shownSame reports whether the stored values a and b of the cell key

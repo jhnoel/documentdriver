@@ -85,17 +85,27 @@ func (w *Workspace) InputShape(shape string) (*tree.Node, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if w.core.Created(node) {
+	return w.InputSheet(part, node)
+}
+
+// InputSheet returns the shape or page sheet el of part as the input
+// stored it: an element parsed from its input bytes, detached, and
+// false when the plan made it or it is not of the input.
+func (w *Workspace) InputSheet(part string, el *tree.Node) (*tree.Node, bool, error) {
+	if w.core.Created(el) {
 		return nil, false, nil
 	}
-	h := w.core.Peek(part, shape, []*tree.Node{node})
-	b, ok := h.Original(node)
+	h := w.core.Peek(part, "input", []*tree.Node{el})
+	b, ok := h.Original(el)
 	if !ok {
 		return nil, false, nil
 	}
-	nodes, err := w.core.Parse(node.Parent(), []byte(b), nil)
-	if err != nil || len(nodes) != 1 || !isElem(nodes[0], vsd.ElemShape) {
-		return nil, false, fmt.Errorf("vsdx edit: %s: its input bytes do not parse as one Shape: %v", shape, err)
+	nodes, err := w.core.Parse(el.Parent(), []byte(b), nil)
+	if err != nil {
+		return nil, false, fmt.Errorf("vsdx edit: %s: its input bytes do not parse: %w", el.Local(), err)
+	}
+	if len(nodes) != 1 || nodes[0].Local() != el.Local() {
+		return nil, false, fmt.Errorf("vsdx edit: %s: its input bytes are not one element", el.Local())
 	}
 	return nodes[0], true, nil
 }

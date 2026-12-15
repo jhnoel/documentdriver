@@ -52,6 +52,13 @@ var restoreBytesRows = []madeDeletedRow{
 	{name: "D7 line inherited none", fixture: "v3-styles", plan: `{"ops":[
  {"op":"object.set","at":"page0/s4","line":{"w":2,"color":"#FF0000"}},
  {"op":"object.set","at":"page0/s4","line":"none"}]}`},
+	{name: "D7 line none then the input's line, its colour stored", fixture: "v2-master",
+		// markInherits writes the whole line (the stored colour is not
+		// the master's), so the weight it writes, the master's, goes.
+		patch: map[string][2]string{"visio/pages/page1.xml": {restoreS1, "<Cell N='PinX' V='2'/><Cell N='PinY' V='9'/><Cell N='LineColor' V='#ff0000'/></Shape>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","line":"none"},
+ {"op":"object.set","at":"page0/s1","line":{"w":0.75,"color":"#FF0000","dash":"1"}}]}`},
 	{name: "D9 rot on a master instance", fixture: "v2-master", plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","rot":30},
  {"op":"object.set","at":"page0/s1","rot":0}]}`},
@@ -66,6 +73,25 @@ var restoreBytesRows = []madeDeletedRow{
 		plan: `{"ops":[
  {"op":"object.set","at":"page0/s11","box":[226,432,72,72]},
  {"op":"object.set","at":"page0/s11","box":[216,432,72,72]}]}`},
+	{name: "A5 box sent back in read's rounding restores the place cells and their dependents", fixture: "v1-minimal",
+		patch: map[string][2]string{"visio/pages/page1.xml": {
+			"<Cell N='Width' V='1'/><Cell N='Height' V='0.5'/><Cell N='LocPinX' V='0.5' F='Width*0.5'/>",
+			"<Cell N='Width' V='1.00007'/><Cell N='Height' V='0.5'/><Cell N='LocPinX' V='0.500035' F='Width*0.5'/>" +
+				"<Section N='Connection'><Row IX='0'><Cell N='X' V='0.500035' F='Width*0.5'/><Cell N='Y' V='0' F='Height*0'/></Row></Section>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","box":[118,126,72.01,36]},
+ {"op":"object.set","at":"page0/s1","box":[108,126,72.01,36]}]}`},
+	{name: "A5 text_block box sent back in read's rounding restores the text cells", fixture: "v1-minimal",
+		// TxtPinX reads 29.39pt on its own, but the box read shows is
+		// 108.58: sending that back writes 29.383pt.
+		patch: map[string][2]string{"visio/pages/page1.xml": {
+			"<Cell N='FillForegnd' V='#4472c4'/>",
+			"<Cell N='FillForegnd' V='#4472c4'/><Cell N='TxtPinX' V='0.4081263888888889'/><Cell N='TxtPinY' V='0.25'/>" +
+				"<Cell N='TxtWidth' V='0.8'/><Cell N='TxtHeight' V='0.3'/><Cell N='TxtLocPinX' V='0.4000416666666667'/>" +
+				"<Cell N='TxtLocPinY' V='0.15'/><Cell N='TxtAngle' V='0'/>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","text_block":{"box":[118,133.2,57.6,21.6]}},
+ {"op":"object.set","at":"page0/s1","text_block":{"box":[108.58,133.2,57.6,21.6]}}]}`},
 	{name: "A5 text set to read's html", fixture: "v7-text", plan: `{"ops":[
  {"op":"text.set","at":"page0/s1","html":"<p>other <opaque data-ref=\"page0/s1/field:1\" data-kind=\"field\" data-text=\"3\"></opaque></p>"},
  {"op":"text.set","at":"page0/s1","html":` + strconv.Quote(v7TextHTML) + `}]}`},

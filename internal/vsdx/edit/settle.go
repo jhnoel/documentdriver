@@ -66,6 +66,12 @@ const (
 	Restore
 	// Drop removes a cell the plan made.
 	Drop
+	// Follow restores a cell of the input, or drops a cell the plan
+	// made, when the judge kept no other cell of the same sheet: a
+	// value a write recomputed from the cells it changed (a LocPin
+	// formula, a Geometry row) goes back with them. Otherwise it keeps
+	// the cell.
+	Follow
 )
 
 // WrittenCell is one cell SettleCells offers its judge: the sheet it
@@ -74,6 +80,8 @@ const (
 // input, the V, U and F the input stored ("" for an attribute it had
 // not; HadV says whether it had a V).
 type WrittenCell struct {
+	// Part is the name of the part that holds Sheet.
+	Part  string
 	Sheet *tree.Node
 	Key   sheet.Key
 	Made  bool
@@ -86,7 +94,8 @@ type WrittenCell struct {
 
 // SettleCells offers judge each cell the plan changed or made in the
 // sheets of the input whose cells it wrote, and carries out its
-// rulings: Restore puts the input's V, U and F of an input cell back
+// rulings, a sheet at a time once all its cells are judged (Follow
+// depends on the others): Restore puts the input's V, U and F of an input cell back
 // byte for byte (core.Handle.RestoreAttr), Drop removes a cell the
 // plan made, then the Row and the Section that held it when the plan
 // made them and they are now empty. A ruling that does not fit the
@@ -106,8 +115,29 @@ func (w *Workspace) SettleCells(judge func(WrittenCell) Settlement) error {
 		}
 		h := w.core.Target(s.part, "settle", []*tree.Node{s.el})
 		page := isElem(s.el, vsd.ElemPageSheet)
+		var judged []judgedCell
+		kept := false
 		for _, c := range writtenCells(w.core, s.el) {
-			if err := w.settleCell(h, d, s.el, c, page, judge); err != nil {
+			wc, ok := w.writtenCell(d, s.part, s.el, c, page)
+			if !ok {
+				continue
+			}
+			ruling := judge(wc)
+			kept = kept || ruling == Keep
+			judged = append(judged, judgedCell{c, wc, ruling})
+		}
+		for _, j := range judged {
+			ruling := j.ruling
+			if ruling == Follow {
+				ruling = Keep
+				if !kept {
+					ruling = Restore
+					if j.wc.Made {
+						ruling = Drop
+					}
+				}
+			}
+			if err := w.settleCell(h, s.el, j.c, j.wc, ruling); err != nil {
 				return err
 			}
 		}
@@ -115,27 +145,41 @@ func (w *Workspace) SettleCells(judge func(WrittenCell) Settlement) error {
 	return nil
 }
 
-// settleCell offers cell c of sheet el (in document d, through handle
-// h) to judge and carries out its ruling.
-func (w *Workspace) settleCell(h *core.Handle, d *tree.Document, el, c *tree.Node, page bool, judge func(WrittenCell) Settlement) error {
+// judgedCell is one written cell of a sheet, what SettleCells offered
+// the judge for it, and the judge's ruling.
+type judgedCell struct {
+	c      *tree.Node
+	wc     WrittenCell
+	ruling Settlement
+}
+
+// writtenCell returns what SettleCells offers the judge for cell c of
+// sheet el (in document d of part), and false for a cell with no key
+// or a changed cell that is not of the input.
+func (w *Workspace) writtenCell(d *tree.Document, part string, el, c *tree.Node, page bool) (WrittenCell, bool) {
 	key, ok := cellKey(el, c)
 	if !ok {
-		return nil
+		return WrittenCell{}, false
 	}
-	wc := WrittenCell{Sheet: el, Key: key, Made: w.core.Created(c), PageSheet: page}
+	wc := WrittenCell{Part: part, Sheet: el, Key: key, Made: w.core.Created(c), PageSheet: page}
 	wc.V, _ = c.Attr("V")
 	wc.U, _ = c.Attr("U")
 	wc.F, _ = c.Attr("F")
-	_, _, input := c.SpanIn(d)
 	if !wc.Made {
-		if !input {
-			return nil
+		if _, _, input := c.SpanIn(d); !input {
+			return WrittenCell{}, false
 		}
 		wc.OrigV, wc.HadV = c.OriginalAttr("V")
 		wc.OrigU, _ = c.OriginalAttr("U")
 		wc.OrigF, _ = c.OriginalAttr("F")
 	}
-	switch judge(wc) {
+	return wc, true
+}
+
+// settleCell carries out ruling on cell c of sheet el (offered as wc),
+// through handle h.
+func (w *Workspace) settleCell(h *core.Handle, el, c *tree.Node, wc WrittenCell, ruling Settlement) error {
+	switch ruling {
 	case Restore:
 		if wc.Made {
 			return nil
