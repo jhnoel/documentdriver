@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/vsdx/units"
 )
 
 // Kind is the class of a token.
@@ -121,7 +122,7 @@ func (t Token) NumberValue() (float64, string, bool) {
 	if t.Kind != Number {
 		return 0, "", false
 	}
-	end := numberCoreEnd(t.Text, 0)
+	end := units.CoreEnd(t.Text, 0)
 	v, err := strconv.ParseFloat(t.Text[:end], 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 		return 0, "", false
@@ -270,39 +271,9 @@ func bracketEnd(s string, j int) int {
 
 // numberEnd returns the end of the number at s[i:], unit included.
 func numberEnd(s string, i int) int {
-	j := numberCoreEnd(s, i)
+	j := units.CoreEnd(s, i)
 	for j < len(s) && ascii.IsAlpha(rune(s[j])) {
 		j++
-	}
-	return j
-}
-
-// numberCoreEnd returns the end of the numeric part of the number at
-// s[i:]: digits, an optional fraction and an optional exponent. The
-// exponent is taken only when an e or E is followed by an optional
-// sign and a digit, so 1E-4 is one number and a trailing E is a unit.
-func numberCoreEnd(s string, i int) int {
-	j := i
-	for j < len(s) && ascii.IsDigit(rune(s[j])) {
-		j++
-	}
-	if j < len(s) && s[j] == '.' {
-		j++
-		for j < len(s) && ascii.IsDigit(rune(s[j])) {
-			j++
-		}
-	}
-	if j < len(s) && (s[j] == 'e' || s[j] == 'E') {
-		k := j + 1
-		if k < len(s) && (s[k] == '+' || s[k] == '-') {
-			k++
-		}
-		if k < len(s) && ascii.IsDigit(rune(s[k])) {
-			for k < len(s) && ascii.IsDigit(rune(s[k])) {
-				k++
-			}
-			j = k
-		}
 	}
 	return j
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/vsdx/units"
 )
 
 // ErrOutsideGrammar reports that a formula is outside the closed
@@ -237,7 +238,7 @@ func (p *parser) primary() (float64, error) {
 		if !ok {
 			return 0, outsideGrammar(tok.Text)
 		}
-		if v, ok = convertUnit(v, unit); !ok {
+		if v, ok = units.Convert(v, unit); !ok {
 			return 0, outsideGrammar(tok.Text)
 		}
 		return p.finite(v)

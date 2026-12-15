@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/vsdx/units"
 )
 
 // Allowed reports whether f is on the allow list of decision (c),
@@ -142,7 +143,7 @@ func constantValue(toks []Token) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	v, ok = convertUnit(v, unit)
+	v, ok = units.Convert(v, unit)
 	if !ok || math.IsNaN(v) || math.IsInf(v, 0) {
 		return 0, false
 	}
@@ -150,35 +151,6 @@ func constantValue(toks []Token) (float64, bool) {
 		v = -v
 	}
 	return v, true
-}
-
-// convertUnit converts v in the given unit to internal units (inches
-// for a length, radians for an angle): the closed list of decision
-// (c) (IN, FT, MM, CM, M, PT, DEG, RAD, and none) plus the implicit
-// units DL, DP, DT (drawing, page and text lengths, already in
-// internal inches) and DA (angle, already in internal radians).
-// Division by the exact per-inch count keeps 25.4MM exactly 1.
-func convertUnit(v float64, unit string) (float64, bool) {
-	switch {
-	case unit == "" || ascii.EqualFold(unit, "IN") ||
-		ascii.EqualFold(unit, "DL") || ascii.EqualFold(unit, "DP") ||
-		ascii.EqualFold(unit, "DT") || ascii.EqualFold(unit, "RAD") ||
-		ascii.EqualFold(unit, "DA"):
-		return v, true
-	case ascii.EqualFold(unit, "FT"):
-		return v * 12, true
-	case ascii.EqualFold(unit, "MM"):
-		return v / 25.4, true
-	case ascii.EqualFold(unit, "CM"):
-		return v / 2.54, true
-	case ascii.EqualFold(unit, "M"):
-		return v / 0.0254, true
-	case ascii.EqualFold(unit, "PT"):
-		return v / 72, true
-	case ascii.EqualFold(unit, "DEG"):
-		return v * math.Pi / 180, true
-	}
-	return 0, false
 }
 
 // themeguard reports whether the Func token at toks[i] opens a
