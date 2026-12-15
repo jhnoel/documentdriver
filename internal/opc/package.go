@@ -114,7 +114,7 @@ func openReader(r io.ReaderAt, size int64, path, name string, l Limits) (*Packag
 	l = l.withDefaults()
 	zr, err := zip.NewReader(r, size)
 	if err != nil {
-		return nil, fmt.Errorf("opc: %s: %w", name, err)
+		return nil, &OpenError{Name: name, Compound: isCompound(r), Err: err}
 	}
 	if err := checkEntries(zr, l); err != nil {
 		return nil, fmt.Errorf("opc: %s: %w", name, err)

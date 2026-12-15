@@ -129,6 +129,8 @@ func AsErrors(err error) Errors {
 }
 
 // Wrap classifies err under code, keeping an error that already is one.
+// The message is Explain's (an Explainer in err's chain) or else err's
+// text.
 func Wrap(code, path string, err error) error {
 	if err == nil {
 		return nil
@@ -138,7 +140,30 @@ func Wrap(code, path string, err error) error {
 	if errors.As(err, &es) || errors.As(err, &e) {
 		return err
 	}
-	return &Error{Code: code, Path: path, Message: err.Error(), Cause: err}
+	return &Error{Code: code, Path: path, Message: Explain(err), Cause: err}
+}
+
+// Explainer is an error that can say what is wrong in words for a
+// reader of the errors object: without a Go package prefix, and without
+// a path the caller did not give (opc's open and safety-limit errors).
+type Explainer interface {
+	error
+	Explain() string
+}
+
+// Because returns an Error with code, path and message msg, whose
+// detail is what err says is wrong (Explain).
+func Because(code, path, msg string, err error) *Error {
+	return &Error{Code: code, Path: path, Message: msg, Detail: Explain(err), Cause: err}
+}
+
+// Explain returns the Explain text of the first Explainer in err's
+// chain, or err's own text when there is none.
+func Explain(err error) string {
+	if x, ok := errors.AsType[Explainer](err); ok {
+		return x.Explain()
+	}
+	return err.Error()
 }
 
 // ExitCode is the exit code for the entries: 2 when the command line is

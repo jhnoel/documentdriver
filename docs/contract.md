@@ -3164,6 +3164,12 @@ Real files have defects the tool did not make. The rule:
   is missing or malformed is read with a note, can be moved, deleted
   and given a new `image`, and is `unreadable_target` only for `crop`
   and for `vsdx media`.
+  Its `message` and (xlsx, vsdx `apply`; xlsx `read`) `detail` say what
+  is wrong in words: not a zip package; an OLE compound file (a legacy
+  binary Office file, or an encrypted or password-protected one); which
+  safety limit tripped. They never carry the tool's internal error
+  chain or a path other than the one the caller gave (contract change,
+  owner sign-off pending).
 - **A read that asks for the damaged part itself** (`docx read --kind
   styles` on a file whose styles part is malformed) is refused with
   `unreadable_target`, path `--kind`: there is nothing else to show.

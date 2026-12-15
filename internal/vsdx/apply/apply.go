@@ -256,7 +256,7 @@ func inputFacts(input []byte) (bool, []integrity.Finding, error) {
 	}
 	findings, err := integrity.Check(pkg)
 	if err != nil {
-		return false, nil, cli.Errorf(cli.CodeInvalidDocument, "", "the file cannot be opened as a drawing: %v", err)
+		return false, nil, cli.Because(cli.CodeInvalidDocument, "", "the file cannot be opened as a drawing", err)
 	}
 	return d.Recalc, findings, nil
 }
@@ -284,9 +284,9 @@ func openRefusal(err error) error {
 		return cli.Errorf(cli.CodeIO, "", "read the drawing: %v", err)
 	}
 	if errors.Is(err, opc.ErrLimit) {
-		return cli.Errorf(cli.CodeInvalidDocument, "", "the drawing exceeds a safety limit: %v", err)
+		return cli.Because(cli.CodeInvalidDocument, "", "the drawing exceeds a safety limit", err)
 	}
-	return cli.Errorf(cli.CodeInvalidDocument, "", "the file cannot be opened as a drawing: %v", err)
+	return cli.Because(cli.CodeInvalidDocument, "", "the file cannot be opened as a drawing", err)
 }
 
 // unwrapRun takes the op's own error back out of plan.Tx.Run's wrapping.
@@ -310,7 +310,7 @@ func opRefusal(i int, err error) error {
 		return e
 	}
 	if errors.Is(err, opc.ErrLimit) {
-		return cli.Errorf(cli.CodeInvalidDocument, "", "the drawing exceeds a safety limit: %v", err)
+		return cli.Because(cli.CodeInvalidDocument, "", "the drawing exceeds a safety limit", err)
 	}
 	if errors.Is(err, edit.ErrNotFound) {
 		e := cli.Errorf(cli.CodeNotFound, path, "%v", err)

@@ -5,7 +5,6 @@ import (
 	"bufio"
 	"compress/flate"
 	"errors"
-	"fmt"
 	"hash"
 	"hash/crc32"
 	"io"
@@ -92,7 +91,7 @@ func (l Limits) withDefaults() Limits {
 // header cannot be read is skipped: reading or copying it fails anyway.
 func checkEntries(zr *zip.Reader, l Limits) error {
 	if len(zr.File) > l.MaxEntries {
-		return fmt.Errorf("%w: %d zip entries (limit %d)", ErrLimit, len(zr.File), l.MaxEntries)
+		return limitf("%d zip entries (limit %d)", len(zr.File), l.MaxEntries)
 	}
 	type span struct {
 		off, end int64
@@ -110,7 +109,7 @@ func checkEntries(zr *zip.Reader, l Limits) error {
 		// length of a range starting at off (it would wrap past MaxInt64)
 		// cannot describe real data in this file.
 		if off < 0 || f.CompressedSize64 > uint64(math.MaxInt64-off) { //nolint:gosec // G115: off >= 0 is checked first, so MaxInt64-off is non-negative
-			return fmt.Errorf("%w: zip entry %s declares an impossible compressed size %d", ErrLimit, f.Name, f.CompressedSize64)
+			return limitf("zip entry %s declares an impossible compressed size %d", f.Name, f.CompressedSize64)
 		}
 		spans = append(spans, span{off, off + int64(f.CompressedSize64), f.Name}) //nolint:gosec // G115: bounded by the check above
 
@@ -119,7 +118,7 @@ func checkEntries(zr *zip.Reader, l Limits) error {
 	for i := 1; i < len(spans); i++ {
 		a, b := spans[i-1], spans[i]
 		if a.off == b.off || a.end > b.off {
-			return fmt.Errorf("%w: zip entries %s and %s share compressed data", ErrLimit, a.name, b.name)
+			return limitf("zip entries %s and %s share compressed data", a.name, b.name)
 		}
 	}
 	return nil
@@ -253,11 +252,11 @@ func (l *limitReader) Read(p []byte) (int, error) {
 	l.crc.Write(p[:n])
 	switch {
 	case l.n > lim.MaxPartSize:
-		return n, fmt.Errorf("%w: part decompresses to more than %d bytes", ErrLimit, lim.MaxPartSize)
+		return n, limitf("part decompresses to more than %d bytes", lim.MaxPartSize)
 	case l.b.used > lim.MaxTotalSize:
-		return n, fmt.Errorf("%w: parts read decompress to more than %d bytes in total", ErrLimit, lim.MaxTotalSize)
+		return n, limitf("parts read decompress to more than %d bytes in total", lim.MaxTotalSize)
 	case l.n >= lim.RatioMinSize && l.n > lim.MaxRatio*max(l.comp.n, 1):
-		return n, fmt.Errorf("%w: part decompresses at more than %d:1 (%d bytes from %d)", ErrLimit, lim.MaxRatio, l.n, l.comp.n)
+		return n, limitf("part decompresses at more than %d:1 (%d bytes from %d)", lim.MaxRatio, l.n, l.comp.n)
 	}
 	return n, err
 }

@@ -129,14 +129,14 @@ func TestReadPageUsage(t *testing.T) {
 
 // TestJunkInvalidDocumentNW checks the NW row: read, find and xml
 // on a file that is not a zip give invalid_document with pptx's
-// form opc: <path>: zip: not a valid zip file (the path the caller
-// named).
+// message, which says what is wrong without the internal error chain
+// (contract section 10).
 func TestJunkInvalidDocumentNW(t *testing.T) {
 	junk := t.TempDir() + "/junk.vsdx"
 	if err := os.WriteFile(junk, []byte("not a zip"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	want := "opc: " + junk + ": zip: not a valid zip file"
+	want := "the file is not a zip package"
 	for _, args := range [][]string{
 		{"read", junk},
 		{"read", junk, "--page", "page0"},

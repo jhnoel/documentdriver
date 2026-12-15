@@ -310,7 +310,9 @@ func openRefusal(err error) error {
 	if errors.As(err, &pe) {
 		return cli.Errorf(cli.CodeIO, "", "read the workbook: %v", err)
 	}
-	return cli.Errorf(cli.CodeInvalidDocument, "", "the file cannot be opened as a workbook: %s", ops.AgentText(err.Error()))
+	e := cli.Because(cli.CodeInvalidDocument, "", "the file cannot be opened as a workbook", err)
+	e.Detail = ops.AgentText(e.Detail)
+	return e
 }
 
 // unwrapRun takes the op's own error back out of plan.Tx.Run's wrapping.
@@ -328,7 +330,7 @@ func unwrapRun(err error) error {
 // is a bug.
 func opRefusal(i int, err error) error {
 	if errors.Is(err, opc.ErrLimit) {
-		return cli.Errorf(cli.CodeInvalidDocument, "", "the workbook exceeds a safety limit: %v", err)
+		return cli.Because(cli.CodeInvalidDocument, "", "the workbook exceeds a safety limit", err)
 	}
 	err = ops.FromEdit(err, "")
 	var r *ops.Rejection

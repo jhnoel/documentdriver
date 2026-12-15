@@ -10,11 +10,10 @@ import (
 // invalidDocument is the error for a file that cannot be opened as a
 // workbook at all (doc.go lists the cases).
 func invalidDocument(msg string, cause error) error {
-	e := &cli.Error{Code: cli.CodeInvalidDocument, Message: msg, Cause: cause}
-	if cause != nil {
-		e.Detail = cause.Error()
+	if cause == nil {
+		return &cli.Error{Code: cli.CodeInvalidDocument, Message: msg}
 	}
-	return e
+	return cli.Because(cli.CodeInvalidDocument, "", msg, cause)
 }
 
 // unreadable is the error for a targeted sheet whose part cannot be read.
