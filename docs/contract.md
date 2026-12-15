@@ -270,6 +270,24 @@ tables, below; contract change, owner sign-off pending),
 | `row.insert`, `column.insert` | `at` (a table row `slide3/s17/row:2` or grid column `slide3/s17/column:2`), `position` (`before`, `after`; required), `count` (1 to 1000, default 1) |
 | `row.delete`, `column.delete` | `at` (the first row or column deleted), `count` (1 to 1000, default 1) |
 
+pptx values checked with the plan, before the deck is read
+(`invalid_operation` at the field, every fault of the plan together;
+contract change, owner sign-off pending):
+
+- `rot` (object.set, object.add) is degrees clockwise, any number,
+  stored modulo 360 as `read` shows it: `-90` is `270`, `450` is `90`.
+- `dx`, `dy` (object.move, object.duplicate) are at most what a
+  coordinate holds (`a:ST_Coordinate`); with `units: "emu"` they are
+  whole numbers. Lengths of `box`, `from`, `to`, `path` points and
+  `custom` are bounded the same way.
+- `as` is letters, digits, `_` and `-`, and names one object per plan:
+  an `as` an earlier op of the plan defined is refused at `ops[n].as`.
+- `with` (text.replace), `name`, `descr` and `title` hold only
+  characters XML can store (no U+0000 and no control character other
+  than tab, line feed and carriage return).
+- `data-bu-size` takes a percentage from 25% to 400% to 1000ths of a
+  percent (`46.985%`), the form `read` shows.
+
 pptx slide operations:
 
 - **Addresses.** A slide's address is its part name (§6), so it never

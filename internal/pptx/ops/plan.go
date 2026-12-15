@@ -157,7 +157,7 @@ func ParsePlan(text []byte) (*Plan, error) {
 // degrees, flips.
 type Transform struct {
 	Box   Opt[[4]float64] `json:"box"`
-	Rot   Opt[float64]    `json:"rot"`
+	Rot   Opt[float64]    `json:"rot" doc:"Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270)."`
 	FlipH Opt[bool]       `json:"flip_h"`
 	FlipV Opt[bool]       `json:"flip_v"`
 }
@@ -470,8 +470,8 @@ type SetSpec struct {
 // stored EMU.
 type MoveSpec struct {
 	Target string       `json:"at"`
-	DX     Opt[float64] `json:"dx"`
-	DY     Opt[float64] `json:"dy"`
+	DX     Opt[float64] `json:"dx" doc:"In the plan's units; with units emu a whole number. At most what a coordinate holds (a:ST_Coordinate)."`
+	DY     Opt[float64] `json:"dy" doc:"As dx."`
 }
 
 // DeleteSpec is object.delete.
@@ -483,8 +483,8 @@ type DeleteSpec struct {
 type DuplicateSpec struct {
 	Target string       `json:"at"`
 	Alias  Opt[string]  `json:"as"`
-	DX     Opt[float64] `json:"dx"`
-	DY     Opt[float64] `json:"dy"`
+	DX     Opt[float64] `json:"dx" doc:"As object.move's dx."`
+	DY     Opt[float64] `json:"dy" doc:"As object.move's dy."`
 }
 
 // ReorderSpec is object.reorder: to is front or back, or the address of

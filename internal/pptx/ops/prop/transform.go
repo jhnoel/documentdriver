@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 
@@ -190,6 +191,12 @@ var xfrmAttrTypes = map[string]string{
 	"rot": "a:CT_Transform2D", "flipH": "a:CT_Transform2D", "flipV": "a:CT_Transform2D",
 }
 
+// storableEMU reports whether v EMU can be rounded to an int64 and
+// added to a stored coordinate without wrapping: far beyond any
+// coordinate the schema allows (a:ST_Coordinate is under 2^45), so the
+// schema check of the sum, not this, refuses a value out of range.
+func storableEMU(v float64) bool { return math.Abs(v) < 1<<60 }
+
 // round stores a local transform in whole EMU and 60000ths of a degree.
 func round(x derive.Xfrm) derive.StoredXfrm {
 	rot := derive.RoundAngle(x.Rot) % (360 * derive.AngleUnit)
@@ -216,6 +223,11 @@ func writeTransform(h *edit.Handle, want derive.Xfrm) error {
 		local, err := derive.Unplace(want, pm)
 		if err != nil {
 			return err
+		}
+		for _, v := range []float64{local.X, local.Y, local.W, local.H} {
+			if !storableEMU(v) {
+				return fmt.Errorf("%w: %s EMU in the group's child space is more than a coordinate holds", ErrInexpressible, strconv.FormatFloat(v, 'g', 6, 64))
+			}
 		}
 		stored[i] = round(local)
 	}
@@ -321,6 +333,9 @@ func Move(h *edit.Handle, c Codec[derive.Xfrm], dx, dy float64) error {
 			}
 			stored[i] = round(local)
 			continue
+		}
+		if !storableEMU(d.X) || !storableEMU(d.Y) {
+			return fmt.Errorf("%w: the move is %s, %s EMU in the group's child space, more than a coordinate holds", ErrInexpressible, strconv.FormatFloat(d.X, 'g', 6, 64), strconv.FormatFloat(d.Y, 'g', 6, 64))
 		}
 		s := tr.Stored
 		s.X += derive.RoundEMU(d.X)

@@ -68,7 +68,7 @@ func TestParseFormattingErrors(t *testing.T) {
 		{`<p data-start="2">x</p>`, "data-start"},
 		{`<ol><li data-type="arabicPeriod" data-start="0">x</li></ol>`, "a:ST_TextBulletStartAtNum"},
 		{`<p data-bu-size="10%">x</p>`, "25%"},
-		{`<p data-bu-size="75.5%">x</p>`, "25%"},
+		{`<p data-bu-size="75.0005%">x</p>`, "25%"}, // 1000ths of a percent at most (75.5% is a size read can show)
 		{`<p data-bu-font="Arial">x</p>`, "data-bu-font"},
 		{`<p data-bu-color="accent9">x</p>`, "a:ST_SchemeColorVal"},
 		{`<p data-tabs="36pt:left">x</p>`, "a:ST_TextTabAlignType"},

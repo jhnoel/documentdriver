@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ooxml/coreprops"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
@@ -193,11 +194,22 @@ func (c *compiler) beside(to, pos Opt[string], what, otherwise string) (string, 
 	return "", ""
 }
 
-// define records the slide of the alias an operation creates.
+// define records the slide of the alias an operation creates, refusing
+// at as a name an alias cannot have or one an earlier operation of the
+// plan already defined.
 func (c *compiler) define(as Opt[string], slide string) {
-	if as.Set {
-		c.aliases[as.V] = slide
+	if !as.Set {
+		return
 	}
+	if _, ok := edit.ParseAlias("$" + as.V); !ok {
+		c.fail("as", "alias %q: letters, digits, _ and - only, at least one", as.V)
+		return
+	}
+	if _, dup := c.aliases[as.V]; dup {
+		c.fail("as", "alias %q is already defined by an earlier operation", as.V)
+		return
+	}
+	c.aliases[as.V] = slide
 }
 
 // compile resolves one plan specification into a runnable operation or records its faults.
@@ -243,9 +255,14 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		case s.Occ.Set && s.Occ.V < 1:
 			c.fail("occurrence", "occurrence counts from 1")
 		}
+		if s.With.Set {
+			c.check(checkChars("with", s.With.V))
+		}
 		return &TextReplace{Slide: slide, Target: id, Cell: cell, Find: s.Find.V, With: s.With.V, All: s.All.V, Occurrence: s.Occ.V}
 	case *MoveSpec:
 		slide, id, _ := c.addr("at", s.Target, true)
+		c.check(checkDelta("dx", units, s.DX))
+		c.check(checkDelta("dy", units, s.DY))
 		return &Move{Slide: slide, Target: id, Units: units, DX: s.DX.V, DY: s.DY.V}
 	case *DeleteSpec:
 		slide, id, _ := c.addr("at", s.Target, true)
@@ -254,6 +271,8 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		slide, id, _ := c.addr("at", s.Target, true)
 		s.Target = id
 		c.define(s.Alias, slide)
+		c.check(checkDelta("dx", units, s.DX))
+		c.check(checkDelta("dy", units, s.DY))
 		return &Duplicate{Slide: slide, Units: units, Spec: *s}
 	case *ReorderSpec:
 		slide, id, ok := c.addr("at", s.Target, true)
@@ -295,6 +314,8 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		}
 		if !s.Name.Set {
 			c.check(fmt.Errorf("%w: name (every object has a name; give one, \"\" allowed)", ErrMissing))
+		} else {
+			c.check(checkChars("name", s.Name.V))
 		}
 		s.Targets = ids
 		c.define(s.Alias, slide)
@@ -573,7 +594,9 @@ func setTransform(h *edit.Handle, u prop.Units, tf Transform) error {
 		want.X, want.Y, want.W, want.H = u.ToEMU(b[0]), u.ToEMU(b[1]), u.ToEMU(b[2]), u.ToEMU(b[3])
 	}
 	if tf.Rot.Set {
-		want.Rot = tf.Rot.V
+		// Any number of degrees, taken modulo 360: read shows a rotation
+		// in [0, 360), and that is what is stored.
+		want.Rot = geom.NormDeg(tf.Rot.V)
 	}
 	if tf.FlipH.Set {
 		want.FlipH = tf.FlipH.V

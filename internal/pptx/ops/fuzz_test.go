@@ -36,6 +36,15 @@ func FuzzPlan(f *testing.F) {
 		`{"ops": [{"op": "row.insert", "at": "slide1/s3/row:2", "position": "after", "count": 2}, {"op": "row.delete", "at": "slide1/s3/row:3"}, {"op": "text.set", "at": "slide1/s3/row:3/cell:1", "html": "x"}]}`,
 		`{"ops": [{"op": "column.insert", "at": "slide1/s3/column:1", "position": "before"}, {"op": "column.delete", "at": "slide1/s3/column:3", "count": 2}, {"op": "row.delete", "at": "slide1/s3/row:2"}]}`,
 		`{"ops": [{"op": "row.insert", "at": "slide1/s2/row:1"}, {"op": "column.insert", "at": "slide1/s3/column:0", "position": "after", "count": 1001}, {"op": "row.delete", "at": "slide1/s3/row:1/cell:1"}]}`,
+		// Hunt finding 10: values refused with the plan, or (rot) taken
+		// modulo 360.
+		`{"ops": [{"op": "object.set", "at": "slide1/s2", "rot": -90}, {"op": "object.set", "at": "slide1/s3", "rot": 450}]}`,
+		`{"ops": [{"op": "object.move", "at": "slide1/s2", "dx": 1e20}, {"op": "object.duplicate", "at": "slide1/s3", "dy": -1e20}]}`,
+		`{"units": "emu", "ops": [{"op": "object.move", "at": "slide1/s2", "dx": 0.5}]}`,
+		`{"ops": [{"op": "text.replace", "at": "slide1/s2", "select": "a", "with": "a\u0000b"}]}`,
+		`{"ops": [{"op": "object.duplicate", "at": "slide1/s2", "as": "a"}, {"op": "object.duplicate", "at": "slide1/s3", "as": "a"}]}`,
+		`{"ops": [{"op": "object.set", "at": "slide1/s2", "name": "a\u0007", "path": "M0 0 L1e20 1e20 Z"}]}`,
+		`{"ops": [{"op": "text.set", "at": "slide1/s2", "html": "<ul><li data-char=\"-\" data-bu-size=\"46.985%\">a</li></ul>"}]}`,
 	} {
 		f.Add(s)
 	}

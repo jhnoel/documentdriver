@@ -1235,6 +1235,15 @@ dash `"foo"`, arrows `"foo"`/`"huge"`, unknown colour names).
   `ST_TextUnderlineType`, `ST_TextFontSize`, `ST_TextIndentLevelType`
   and the colour types as above; for body properties
   `ST_TextAnchoringType`, `ST_TextWrappingType` and `ST_Coordinate32`.
+  The move fields `dx` and `dy` (object.move, object.duplicate) are
+  bounded by `ST_Coordinate` and, with `units: "emu"`, whole; `path`
+  points and `custom` lengths by `ST_Coordinate`; `name`, `descr`,
+  `title` and text.replace's `with` hold only XML characters; an `as`
+  is a valid alias defined once per plan. `rot` is not bounded: it is
+  stored modulo 360 (`geom.NormDeg`), the form read shows, so `-90` and
+  `270` write the same bytes. The transform codec also refuses, as
+  `ErrInexpressible`, a child-space value too large to round to an
+  int64, so no arithmetic wraps (hunt finding 10).
   Not typed by the schema, so not limited: adjust-value formulas
   (`ST_GeomGuideFormula` is a string), names, typefaces, bullet
   characters. The tool's own words (`"custom"` geometry and dashes,
@@ -1699,7 +1708,7 @@ against PowerPoint; the smoke pairs are ready for `pptoracle smoke`.
   | `data-tabs="36pt 72pt:ctr"` | `a:tabLst/a:tab@pos[@algn]`; a stop without a position shows no stops |
   | `dir="rtl"` / `dir="ltr"` | `@rtl` 1 / 0 |
   | `data-bu-font="'Wingdings'"`, `var(--mn-lt)`, `text` | `a:buFont@typeface`, `a:buFontTx` |
-  | `data-bu-size="75%"`, `12pt`, `text` | `a:buSzPct` (1000ths, whole 25% to 400% as `a:ST_TextBulletSizePercent` allows), `a:buSzPts`, `a:buSzTx` |
+  | `data-bu-size="75%"`, `46.985%`, `12pt`, `text` | `a:buSzPct` (1000ths, as PowerPoint stores and read shows them, from 25% to 400%: the whole percentages either side are `a:ST_TextBulletSizePercent` values), `a:buSzPts`, `a:buSzTx` |
   | `data-bu-color` (the `data-color` syntax), `text` | `a:buClr`, `a:buClrTx` |
   | `data-start="3"` on `<li>` in `<ol>` | `a:buAutoNum@startAt` |
   | `lang` on `<p>`/`<li>` | the language of every run of the paragraph, when they all have the same one |

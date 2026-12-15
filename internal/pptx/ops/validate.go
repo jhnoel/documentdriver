@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/prop"
@@ -104,11 +105,19 @@ func checkFields(f fields, u prop.Units, html Opt[string]) error {
 			return err
 		}
 	}
+	if f.Name.Set {
+		if err := checkChars("name", f.Name.V); err != nil {
+			return err
+		}
+	}
 	for _, s := range []struct {
 		attr string
 		v    Opt[string]
 	}{{"descr", f.Descr}, {"title", f.Title}} {
 		if s.v.Set {
+			if err := checkChars(s.attr, s.v.V); err != nil {
+				return err
+			}
 			if err := edit.CheckAttr("a:CT_NonVisualDrawingProps", s.attr, s.v.V); err != nil {
 				return fmt.Errorf("%s: %w", s.attr, err)
 			}
@@ -241,11 +250,47 @@ func percents(v [4]float64) ([4]int64, error) {
 // checkLength checks a length in the plan's units, rounded to whole EMU
 // as it would be stored, against the schema type of attr.
 func checkLength(ctype, attr string, u prop.Units, v float64) error {
-	x := u.ToEMU(v)
+	return checkEMU(ctype, attr, u.ToEMU(v))
+}
+
+// checkEMU checks a length in EMU, rounded to whole EMU as it would be
+// stored, against the schema type of attr, refusing before conversion a
+// value too large for an int64 (which would wrap).
+func checkEMU(ctype, attr string, x float64) error {
 	if x > math.MaxInt64/2 || x < math.MinInt64/2 {
 		return fmt.Errorf("%w: %s EMU is out of range", edit.ErrSchema, strconv.FormatFloat(x, 'g', -1, 64))
 	}
 	return edit.CheckAttr(ctype, attr, strconv.FormatInt(int64(derive.RoundEMU(x)), 10))
+}
+
+// checkDelta checks a move's dx or dy (field) in the plan's units: in
+// EMU a whole number, since a stored offset is whole EMU and a move is
+// applied to it exactly; in any units no larger than a coordinate
+// (a:ST_Coordinate) can be, so that no arithmetic on it can overflow.
+// Whether the moved object still fits is known only with the deck.
+func checkDelta(field string, u prop.Units, v Opt[float64]) error {
+	if !v.Set {
+		return nil
+	}
+	if u == prop.EMU && v.V != math.Trunc(v.V) {
+		return fmt.Errorf("%s %s: a length in EMU is a whole number", field, strconv.FormatFloat(v.V, 'g', -1, 64))
+	}
+	if err := checkLength("a:CT_Point2D", "x", u, v.V); err != nil {
+		return fmt.Errorf("%s %s: a move is at most what a coordinate holds: %w", field, derive.FormatNum(v.V), err)
+	}
+	return nil
+}
+
+// checkChars refuses a string field (field names it) holding a
+// character XML 1.0 cannot store: a control character other than tab,
+// line feed and carriage return, U+FFFE or U+FFFF.
+func checkChars(field, s string) error {
+	for _, c := range s {
+		if !xmlscan.IsXMLChar(c) {
+			return fmt.Errorf("%s holds the character %U, which XML cannot store", field, c)
+		}
+	}
+	return nil
 }
 
 // checkGlue checks a glue reference's syntax and site index; the object

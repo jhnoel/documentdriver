@@ -57,7 +57,13 @@ func (p PathSpec) value(u prop.Units) (prop.PathVal, error) {
 		}
 		for c := range cmds {
 			for j := range cmds[c].Pts {
-				cmds[c].Pts[j] = derive.Pt{X: u.ToEMU(cmds[c].Pts[j].X), Y: u.ToEMU(cmds[c].Pts[j].Y)}
+				pt := derive.Pt{X: u.ToEMU(cmds[c].Pts[j].X), Y: u.ToEMU(cmds[c].Pts[j].Y)}
+				for _, x := range []float64{pt.X, pt.Y} {
+					if err := checkEMU("a:CT_Point2D", "x", x); err != nil {
+						return nil, fmt.Errorf("path %d: point %s %s: %w", k, derive.FormatNum(cmds[c].Pts[j].X), derive.FormatNum(cmds[c].Pts[j].Y), err)
+					}
+				}
+				cmds[c].Pts[j] = pt
 			}
 		}
 		out[k] = prop.PathItem{Cmds: cmds}
@@ -114,7 +120,9 @@ func (c CustomSpec) value(u prop.Units, base prop.CustomVal) (prop.CustomVal, er
 		}
 		v.Ah = hs
 	}
-	ref := func(raw json.RawMessage, conv func(float64) float64) (derive.ShownRef, error) {
+	// ref reads a number (converted by conv; a length when length is
+	// set, bounded by a:ST_Coordinate) or a guide name.
+	ref := func(raw json.RawMessage, conv func(float64) float64, length bool) (derive.ShownRef, error) {
 		var s string
 		if json.Unmarshal(raw, &s) == nil {
 			if s == "" {
@@ -126,7 +134,13 @@ func (c CustomSpec) value(u prop.Units, base prop.CustomVal) (prop.CustomVal, er
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return derive.ShownRef{}, fmt.Errorf("%s: want a number or a guide name", raw)
 		}
-		return derive.ShownRef{V: conv(f)}, nil
+		v := conv(f)
+		if length {
+			if err := checkEMU("a:CT_Point2D", "x", v); err != nil {
+				return derive.ShownRef{}, fmt.Errorf("%s: %w", raw, err)
+			}
+		}
+		return derive.ShownRef{V: v}, nil
 	}
 	deg := func(f float64) float64 { return f }
 	if c.Cxn.Set {
@@ -135,11 +149,11 @@ func (c CustomSpec) value(u prop.Units, base prop.CustomVal) (prop.CustomVal, er
 		for k, s := range c.Cxn.V {
 			var r [3]derive.ShownRef
 			var err error
-			if r[0], err = ref(s[0], deg); err != nil {
+			if r[0], err = ref(s[0], deg, false); err != nil {
 				return v, fmt.Errorf("custom cxn %d angle: %w", k, err)
 			}
 			for j := 1; j < 3; j++ {
-				if r[j], err = ref(s[j], u.ToEMU); err != nil {
+				if r[j], err = ref(s[j], u.ToEMU, true); err != nil {
 					return v, fmt.Errorf("custom cxn %d: %w", k, err)
 				}
 			}
@@ -150,7 +164,7 @@ func (c CustomSpec) value(u prop.Units, base prop.CustomVal) (prop.CustomVal, er
 		var r [4]derive.ShownRef
 		for k, raw := range c.Rect.V {
 			var err error
-			if r[k], err = ref(raw, u.ToEMU); err != nil {
+			if r[k], err = ref(raw, u.ToEMU, true); err != nil {
 				return v, fmt.Errorf("custom rect: %w", err)
 			}
 		}

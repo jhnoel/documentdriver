@@ -389,12 +389,13 @@ func bulletAttrs(n *hnode, f *PFmt) error {
 		case v == "text":
 			f.BuSize = v
 		case rePct.MatchString(v):
-			// a:ST_TextBulletSizePercent: whole percentages from 25% to
-			// 400%, written in 1000ths of a percent as PowerPoint writes
-			// them.
+			// Written in 1000ths of a percent as PowerPoint writes them
+			// and read shows them (46.985%), between the whole
+			// percentages a:ST_TextBulletSizePercent allows (25% to
+			// 400%): both whole percentages around the value are in it.
 			x, ok := undecimal(strings.TrimSuffix(v, "%"), 3)
-			if !ok || x%1000 != 0 || edit.CheckValue("a:ST_TextBulletSizePercent", decimal(x, 3)+"%") != nil {
-				return gerr(n.off, "data-bu-size=%q: want 25%% to 400%%, points (12pt) or text", v)
+			if !ok || !bulletPercent(x) {
+				return gerr(n.off, "data-bu-size=%q: want 25%% to 400%% (to 1000ths of a percent), points (12pt) or text", v)
 			}
 			f.BuSize = decimal(x, 3) + "%"
 		case reLen.MatchString(v):
@@ -1057,3 +1058,12 @@ var grammarTags = set("p", "ul", "ol", "li", "b", "i", "u", "s", "a", "span", "b
 
 // storable reports whether XML 1.0 can carry c.
 func storable(c rune) bool { return htmlx.Storable(c) }
+
+// bulletPercent reports whether x 1000ths of a percent is a bullet size
+// a:ST_TextBulletSizePercent bounds: the whole percentages below and
+// above it are both values of the type.
+func bulletPercent(x int64) bool {
+	lo, hi := x/1000, (x+999)/1000
+	return x >= 0 && edit.CheckValue("a:ST_TextBulletSizePercent", strconv.FormatInt(lo, 10)+"%") == nil &&
+		edit.CheckValue("a:ST_TextBulletSizePercent", strconv.FormatInt(hi, 10)+"%") == nil
+}
