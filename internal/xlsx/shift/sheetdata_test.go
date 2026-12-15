@@ -80,10 +80,13 @@ func TestSheetDataRefusals(t *testing.T) {
 // normalisation (a raw CR or CRLF in text reads as LF, so a rewritten
 // formula is written with LF); and nothing panics. The law holds for
 // well-formed input only: on bytes an XML parser refuses (a bare "&")
-// the shifter's lenient decoder may write a different spelling.
+// the shifter's lenient decoder may write a different spelling; and
+// only when the insert dropped no empty row past the grid's edge.
 func FuzzSheetData(f *testing.F) {
 	f.Add(`<sheetData><row r="1"><c r="A1"><f>A2+B3</f></c></row><row r="3"><c r="B3"><v>1</v></c></row></sheetData>`, 2, 1, false)
 	f.Add("<sheetData><row><c><f>\rA1</f></c></row></sheetData>", 1, 145, false)
+	f.Add(`<sheetData><row r="2"><c r="B2"><f>B3</f></c></row><row r="1048575"/><row r="1048576" ht="9"></row></sheetData>`, 1, 1, false)
+	f.Add(`<sheetData><row r="1048576"><c r="A1048576" s="1"/></row></sheetData>`, 1048576, 1, false)
 	f.Fuzz(func(t *testing.T, xml string, at, count int, cols bool) {
 		xlsxtest.Skip(t, func() {
 			if _, err := tree.ParseString(xml); err != nil {
@@ -95,6 +98,11 @@ func FuzzSheetData(f *testing.F) {
 			}
 			out, st, err := SheetData(xml, own, e)
 			if err != nil || len(st.RefErrors) > 0 {
+				return
+			}
+			if strings.Count(out, "<row") < strings.Count(xml, "<row") {
+				// An empty row pushed past row 1,048,576 went with its
+				// formatting: a delete cannot bring it back.
 				return
 			}
 			back, _, err := SheetData(out, own, e.Inverse())
