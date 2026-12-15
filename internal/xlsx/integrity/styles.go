@@ -47,11 +47,11 @@ func (c *checker) checkStyles(name string) styleCounts {
 		k := len(entries)
 		if v, ok := n.Attr("count"); ok {
 			if cnt, ok := sml.ParseIndex(v); !ok || cnt != k {
-				c.f.add(StylesCount, name, local, local+" count "+v+", "+strconv.Itoa(k)+" children")
+				c.f.add(StylesCount, name, local, local+" count "+v+", "+strconv.Itoa(k)+" entries")
 			}
 		}
 		if k == 0 && nonEmpty[local] {
-			c.f.add(StylesEmpty, name, local, local+" has no children")
+			c.f.add(StylesEmpty, name, local, local+" has no entries")
 		}
 		return n, entries, k
 	}
