@@ -239,7 +239,13 @@ func (e *emitter) transitionFmt(f fmtState, p pending) {
 }
 
 // text writes s as escaped text under the given wrappers and formatting.
+// Empty text shows nothing, so it opens no wrapper or formatting
+// (rulings B17, B24: a run without content contributes nothing to its
+// paragraph's markup).
 func (e *emitter) text(s string, ins, del wrapper, f fmtState, p pending) {
+	if s == "" {
+		return
+	}
 	e.transition(ins, del, f, p)
 	e.out.WriteString(escapeText(s))
 }

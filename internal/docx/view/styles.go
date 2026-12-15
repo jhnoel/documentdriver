@@ -341,9 +341,11 @@ func (s *Styles) applyChain(id string, has, run bool, m map[string]string) {
 	}
 }
 
-// defaults adds document default paragraph or run CSS to m. A
-// paragraph's resolved CSS goes through paragraphCascade, which also
-// resolves the indents.
+// defaults adds document default paragraph or run CSS to m: the stored
+// w:docDefaults of the styles part, and nothing when the document has no
+// styles part or no defaults there (no value is substituted for one the
+// document does not store; ruling B24). A paragraph's resolved CSS goes
+// through paragraphCascade, which also resolves the indents.
 func (s *Styles) defaults(run bool, m map[string]string) {
 	d, name := s.pDefault, "pPr"
 	if run {
