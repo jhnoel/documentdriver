@@ -252,6 +252,23 @@ func (r *Rels) Remove(id string) bool {
 	return false
 }
 
+// ErrNoRelationship is SetTarget's error for an id the relationships
+// part does not have (or a source with no relationships part).
+var ErrNoRelationship = errors.New("opc: no such relationship")
+
+// SetTarget sets the Target of relationship id, changing that attribute
+// alone (its quote is kept; a target equal to the current one changes
+// nothing). It never creates a relationships part: an id the part does
+// not have is ErrNoRelationship. The caller declares the relationships
+// part in its write set.
+func (r *Rels) SetTarget(id, target string) error {
+	e := r.lookup(id)
+	if e == nil {
+		return fmt.Errorf("%w: %s in %s", ErrNoRelationship, id, r.name)
+	}
+	return e.SetAttr("Target", target)
+}
+
 // create makes an empty relationships part modelled on the package's own
 // /_rels/.rels: the same prolog and root element with its namespace
 // declarations, and no children.

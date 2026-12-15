@@ -77,6 +77,7 @@ func FuzzOpen(f *testing.F) {
 					continue // an unresolvable target is a valid outcome; only panics and limit breaches fail
 				}
 			}
+			setTargets(t, rels)
 		}
 		if int64(total) > fuzzLimits.MaxTotalSize {
 			t.Fatalf("read %d bytes past the total limit", total)
@@ -106,5 +107,33 @@ func TestFuzzLimitsHold(t *testing.T) {
 	p := openLimits(t, path, fuzzLimits)
 	if err := readPart(t, p, "big.xml"); !errors.Is(err, ErrLimit) {
 		t.Fatalf("err = %v, want ErrLimit", err)
+	}
+}
+
+// setTargets is FuzzOpen's check of Rels.SetTarget on every
+// relationship of rels: setting a relationship's own target succeeds
+// and leaves it as it was, and a new target (a sheet location needing
+// escapes in an attribute) reads back from Get. The first relationship
+// of each id is the one Get and SetTarget address.
+func setTargets(t *testing.T, rels *Rels) {
+	t.Helper()
+	const loc = `#'A&"<B'!A1`
+	for _, r := range rels.All() {
+		first, _ := rels.Get(r.ID)
+		if first != r {
+			continue // a later duplicate of the id
+		}
+		if err := rels.SetTarget(r.ID, r.Target); err != nil {
+			t.Fatalf("SetTarget(%s, its own target): %v", r.ID, err)
+		}
+		if got, _ := rels.Get(r.ID); got != r {
+			t.Fatalf("SetTarget(%s, its own target) changed it to %+v", r.ID, got)
+		}
+		if err := rels.SetTarget(r.ID, loc); err != nil {
+			t.Fatalf("SetTarget(%s): %v", r.ID, err)
+		}
+		if got, _ := rels.Get(r.ID); got.Target != loc {
+			t.Fatalf("SetTarget(%s): Get reads %q", r.ID, got.Target)
+		}
 	}
 }
