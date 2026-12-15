@@ -41,7 +41,7 @@ func set(at, field, value string) string {
 // TestNewThenBackWritesNothing: within one plan, a property set to a new
 // value and then to the value read showed before writes nothing (R2(b):
 // the input's own bytes for that property come back, not a canonical
-// form of them), for object.set fields, text.set and slide.set_notes.
+// form of them), for object.set fields, text.set and slide.set_speaker_notes.
 // Each plan's first op alone writes, so each row tests a real change.
 func TestNewThenBackWritesNothing(t *testing.T) {
 	deck := func() string { return pptxtest.Deck(t, pptxtest.Slide(restoreShape, restoreGroup)) }
@@ -61,8 +61,8 @@ func TestNewThenBackWritesNothing(t *testing.T) {
 		{"descr", deck, set("slide1/s2", "descr", `"x"`), set("slide1/s2", "descr", `"a\nb"`)},
 		{"text.set", deck, `{"op":"text.set","at":"slide1/s2","html":"<p>x</p>"}`,
 			`{"op":"text.set","at":"slide1/s2","html":` + strconv.Quote(html) + `}`},
-		{"set_notes", func() string { return testdeck.Notes(t) }, `{"op":"slide.set_notes","at":"slide2","html":"<p>x</p>"}`,
-			`{"op":"slide.set_notes","at":"slide2","html":` + strings.TrimPrefix(slide2Notes, `"notes":`) + `}`},
+		{"set_notes", func() string { return testdeck.Notes(t) }, `{"op":"slide.set_speaker_notes","at":"slide2","html":"<p>x</p>"}`,
+			`{"op":"slide.set_speaker_notes","at":"slide2","html":` + strings.TrimPrefix(slide2Notes, `"speaker_notes":`) + `}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			res, err := Run(c.deck(), []byte(`{"ops":[`+c.new+`]}`), Options{DryRun: true})
