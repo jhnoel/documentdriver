@@ -16,7 +16,7 @@ import (
 // RangeSetHyperlink is range.set_hyperlink.
 type RangeSetHyperlink struct {
 	At       RangeAddress `json:"at" doc:"The cell or area the link covers: Budget!A1, Budget!B2:C3 (as read lists it in hyperlinks)."`
-	URL      *string      `json:"url" doc:"An http, https or mailto URL: https://example.com/docs."`
+	URL      *string      `json:"url" doc:"An http, https, mailto or tel URL: https://example.com/docs. The url the link at at already stores is kept as read shows it, whatever its scheme."`
 	Location *string      `json:"location" doc:"Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name. With url, a place in the target (a fragment)."`
 	Display  *string      `json:"display" doc:"The link's display text attribute; the cell's value is not changed."`
 	Tooltip  *string      `json:"tooltip" doc:"The text shown when the pointer rests on the link."`
@@ -39,7 +39,10 @@ var opRangeSetHyperlink = OpDef{
 // range lies inside at; one whose range crosses at is operation_failed
 // (LinksInside). With url it names an external hyperlink relationship:
 // the replaced link's own when that already targets url, else a new
-// one. A relationship a replaced link named that nothing else in the
+// one. A url other than the one the link at at's range already
+// targets is new and must pass SafeLinkURL (invalid_operation at url,
+// rulings F3 and R5); the stored one is kept whatever it is (R4). A
+// relationship a replaced link named that nothing else in the
 // sheet names any more is removed. Writing the hyperlink read shows
 // (one link with at's range and the same fields) is a no-op. Without
 // url, a new location must name a sheet the workbook has or a defined
@@ -87,6 +90,9 @@ func (o *RangeSetHyperlink) Run(env *Env) error {
 		if same && len(inside) == 1 {
 			return nil
 		}
+	}
+	if url != "" && !reuse && !SafeLinkURL(url) {
+		return Refuse(cli.CodeInvalidOperation, "url", "url %q: a new link target must be an absolute http, https, mailto or tel URL without spaces or control characters (a target with no scheme, such as a relative or drive path, is refused); the url the link at at already stores is kept", url)
 	}
 	kept := exact >= 0 && list.Links[exact].Location == want.Location
 	if url == "" && !kept {

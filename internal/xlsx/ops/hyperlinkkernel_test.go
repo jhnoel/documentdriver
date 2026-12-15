@@ -17,6 +17,8 @@ func TestSafeLinkURL(t *testing.T) {
 		"https://example.com/":              true,
 		"http://example.com/a?b=1&c=2#frag": true,
 		"HTTPS://EXAMPLE.COM":               true,
+		"tel:+1-555-0100":                   true,
+		"tel:":                              false,
 		"mailto:ada@example.com":            true,
 		"mailto:ada@example.com?subject=Hi": true,
 		"https://example.com/%E2%82%AC":     true,

@@ -4,18 +4,18 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/linkurl"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 )
 
 // range.set_hyperlink's and range.delete_hyperlink's rules.
 //
-// URL safety is xlsx's own: docx (internal/docx/html.SafeURL) and vsdx
-// (internal/vsdx/ops) each have a check of their own, and none is in a
-// package xlsx may import. The schemes allowed are http, https and
-// mailto; javascript:, file:, data:, vbscript:, a relative path and
-// every other scheme are refused, since a cell link is followed by a
-// click.
+// A url's scheme is judged when the op runs (SafeLinkURL, rulings F3
+// and R5): a url the link at at already stores is kept whatever it is
+// (rulings R4), so only the target tells a kept url from a new one.
+// The plan checks only that a url is a text the sheet can hold.
 var setHyperlinkRules = []Rule{
 	rule("at must be a cell or an area, not whole rows or columns", "at",
 		func(o *RangeSetHyperlink) bool { return o.At.Kind != formula.Cells },
@@ -23,9 +23,9 @@ var setHyperlinkRules = []Rule{
 	rule("give url, location or both", "",
 		func(o *RangeSetHyperlink) bool { return o.URL == nil && o.Location == nil },
 		`{"op":"range.set_hyperlink","at":"Budget!A1","display":"Docs"}`),
-	rule("url must be an absolute http, https or mailto URL without spaces or control characters", "url",
-		func(o *RangeSetHyperlink) bool { return o.URL != nil && !SafeLinkURL(*o.URL) },
-		`{"op":"range.set_hyperlink","at":"Budget!A1","url":"javascript:alert(1)"}`),
+	rule("url must be a non-empty text without control characters", "url",
+		func(o *RangeSetHyperlink) bool { return o.URL != nil && !linkText(*o.URL) },
+		`{"op":"range.set_hyperlink","at":"Budget!A1","url":""}`),
 	rule("location must be a non-empty text without control characters", "location",
 		func(o *RangeSetHyperlink) bool { return o.Location != nil && !linkText(*o.Location) },
 		`{"op":"range.set_hyperlink","at":"Budget!A1","location":""}`),
@@ -44,25 +44,24 @@ var deleteHyperlinkRules = []Rule{
 		`{"op":"range.delete_hyperlink","at":"Budget!1:1"}`),
 }
 
-// SafeLinkURL reports whether s is a URL a cell hyperlink may target:
-// an absolute http or https URL with a host, or a mailto URL with an
-// address, with no space, control character or character XML 1.0
-// cannot hold. The scheme is matched ignoring case.
+// SafeLinkURL reports whether s may be written as a new cell link
+// target: a scheme linkurl.Allowed takes (http, https, mailto or tel;
+// a target with no scheme is refused), in the form Excel follows: an
+// absolute http or https URL with a host, or a mailto or tel URL with
+// something after the colon, with no space, control character or
+// character XML 1.0 cannot hold. The scheme is matched ignoring case.
 func SafeLinkURL(s string) bool {
-	if !linkText(s) || strings.ContainsAny(s, "  ") {
+	if !linkText(s) || strings.ContainsAny(s, "  ") || !linkurl.Allowed(s) {
 		return false
 	}
 	u, err := url.Parse(s)
 	if err != nil {
 		return false
 	}
-	switch strings.ToLower(u.Scheme) {
-	case "http", "https":
+	if s := ascii.Lower(u.Scheme); s == "http" || s == "https" {
 		return u.Host != "" && u.Opaque == ""
-	case "mailto":
-		return u.Opaque != "" || u.Path != ""
 	}
-	return false
+	return u.Opaque != "" || u.Path != ""
 }
 
 // linkText reports whether s is a non-empty attribute text with no

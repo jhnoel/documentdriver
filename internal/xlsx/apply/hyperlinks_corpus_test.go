@@ -9,9 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/corpustest"
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/linkurl"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
@@ -57,6 +59,9 @@ func TestHyperlinksCorpus(t *testing.T) {
 			all := links[name]
 			for k, h := range all {
 				(*r)["links read"]++
+				if h.URL != "" {
+					(*r)["stored url: "+linkurlClass(h.URL)]++
+				}
 				if lawSendable(all, k) {
 					back = append(back, sendBack(h))
 					continue
@@ -146,6 +151,19 @@ func TestHyperlinksCorpus(t *testing.T) {
 func urlScheme(u string) string {
 	if i := strings.IndexByte(u, ':'); i > 0 && !strings.ContainsAny(u[:i], `/\.`) {
 		return strings.ToLower(u[:i])
+	}
+	return "no scheme"
+}
+
+// linkurlClass is the class of a stored link target under rulings F3,
+// for the counts: "allowed" (linkurl.Allowed), "other scheme" (with its
+// scheme, lower-cased) or "no scheme".
+func linkurlClass(u string) string {
+	if linkurl.Allowed(u) {
+		return "allowed"
+	}
+	if s, ok := linkurl.Scheme(strings.Trim(u, " ")); ok {
+		return "other scheme " + ascii.Lower(s)
 	}
 	return "no scheme"
 }
