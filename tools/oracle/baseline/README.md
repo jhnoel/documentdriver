@@ -332,3 +332,17 @@ counts as "intended", anything unlisted still fails. The evidence:
    is cancelled by each paragraph's `w:leftChars="0"`, so the paragraph
    shows the 24pt it inherits in twips; comment-annotationref and
    tdf79738_footerLineNumbering: margins in `w:start` and `w:end`).
+21. **Lengths in every measure form** (intended surface change,
+   docx-measures; contract change, owner sign-off pending). The Go
+   `read` reads every length and percentage it shows through one parser
+   (`internal/docx/model/measure.go`) that takes each form the pinned
+   wml.xsd's measure unions allow: a count of the unit, a universal
+   measure (`5.40pt`, `1in`, `2.5cm`) read to the twip, and a pct
+   width's percentage (`50%`); a value in none of them is left out with
+   a note. docxdriver reads only counts, so it shows no width, margin,
+   spacing or font size held as a measure or a percentage.
+   `known/read.tsv` lists the runs where only this differs
+   (tdf109306: `w:tblW w:w="9%" w:type="pct"` shown as `width:9%`;
+   tdf108408: `w:sz w:val="20pt"` shown as `font-size:20pt`). The
+   Strict files whose measures read now shows are already listed:
+   docxdriver refuses Strict documents.
