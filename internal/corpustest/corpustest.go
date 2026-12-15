@@ -12,10 +12,13 @@
 //
 // Results come back in file order whatever the scheduling, so a test that
 // sums counts or logs a report does so after Run returns, from the
-// results, with no state shared between files.
+// results, with no state shared between files. A file whose subtest
+// -run or -skip filters out (go test -run 'TestSuite/repos/x.pptx') has
+// no result, and Sharded reports that only part of the corpus ran.
 package corpustest
 
 import (
+	"flag"
 	"fmt"
 	"hash/fnv"
 	"os"
@@ -102,11 +105,28 @@ func ShardSpec() (i, n int, err error) {
 	return i, n, nil
 }
 
-// Sharded reports whether CORPUS_SHARD selects a part of the corpus, so
-// that a test asserting totals over the whole corpus can relax them.
+// Sharded reports whether only a part of the corpus runs, so that a
+// test asserting totals over the whole corpus can relax them: CORPUS_SHARD
+// selects a shard, or the -run or -skip pattern names subtests (holds a
+// "/"), so that it may filter out files.
 func Sharded() bool {
+	if filtersSubtests() {
+		return true
+	}
 	_, n, err := ShardSpec()
 	return err == nil && n > 1
+}
+
+// filtersSubtests reports whether the test binary's -test.run or
+// -test.skip pattern has a subtest level, which may leave a corpus
+// file's subtest out of Run.
+func filtersSubtests() bool {
+	for _, name := range []string{"test.run", "test.skip"} {
+		if f := flag.Lookup(name); f != nil && strings.Contains(f.Value.String(), "/") {
+			return true
+		}
+	}
+	return false
 }
 
 // InShard reports whether a file named name belongs to shard i of n
@@ -186,7 +206,8 @@ func release() { <-slots }
 // that a slow one does not start last. fn records what it finds in its
 // own *R (zero on entry); it must not call t.Parallel or Run, and must
 // keep its state to itself (its own t.TempDir, no package variables it
-// writes).
+// writes). A file whose subtest -run or -skip filters out has no result:
+// fn never saw it, so there is nothing of its to sum.
 func Run[R any](t *testing.T, files []File, fn func(t *testing.T, f File, r *R), opts ...Option) []Result[R] {
 	t.Helper()
 	files = Shard(t, files)
@@ -204,6 +225,7 @@ func Run[R any](t *testing.T, files []File, fn func(t *testing.T, f File, r *R),
 	}
 	par = max(1, min(par, len(files)))
 	out := make([]Result[R], len(files))
+	entered := make([]bool, len(files))
 	next := make(chan int)
 	var wg sync.WaitGroup
 	for range par {
@@ -213,6 +235,7 @@ func Run[R any](t *testing.T, files []File, fn func(t *testing.T, f File, r *R),
 				r := &out[k]
 				r.File = files[k]
 				t.Run(files[k].Name, func(t *testing.T) {
+					entered[k] = true
 					defer func() { r.Skipped, r.Failed = t.Skipped(), t.Failed() }()
 					fn(t, files[k], &r.Value)
 					r.Ran = true
@@ -226,7 +249,13 @@ func Run[R any](t *testing.T, files []File, fn func(t *testing.T, f File, r *R),
 	}
 	close(next)
 	wg.Wait()
-	return out
+	kept := out[:0]
+	for k := range out {
+		if entered[k] {
+			kept = append(kept, out[k])
+		}
+	}
+	return kept
 }
 
 // Each is Run for fn that returns nothing.

@@ -72,7 +72,11 @@ A [review] rule is still a rule; when you automate one, change its mark.
   'TestLawsCorpus/repos/...'` reruns one file), `CORPUS_PARALLEL` files at
   once per suite (default GOMAXPROCS; 1 is serial), each file with its own
   `t.TempDir` and its own counts, summed in file order after `Run`
-  returns, never through shared variables. The limit is per test binary:
+  returns, never through shared variables. `Run` returns results only
+  for the files whose subtest ran: a file `-run` or `-skip` filters out
+  has none, and `corpustest.Sharded()` is true whenever the pattern names
+  subtests, so a filtered run sums only what ran and skips whole-corpus
+  assertions. The limit is per test binary:
   suites that call `t.Parallel` (the docx apply and pptx law suites) run
   side by side in the same slots, largest files first, so one slow file
   does not idle the rest. `CORPUS_P` is `go test -p`
@@ -90,7 +94,8 @@ A [review] rule is still a rule; when you automate one, change its mark.
   there (without make: `CORPUS_SHARD=2/4 PPTX_CORPUS=... DOCX_CORPUS=...
   CGO_ENABLED=0 go test -count=1 -timeout 3h -p 2 ./...`). Each shard passes or fails on its own; totals a suite logs
   are the shard's, and assertions over the whole corpus (at least one
-  file exercised) are skipped when `corpustest.Sharded()`.
+  file exercised) are skipped when `corpustest.Sharded()` (a shard, or a
+  `-run`/`-skip` pattern that names subtests).
 - Paths are repo-relative. Find the root with `internal/repo`; never write
   an absolute home, temp or user path into a tracked file **[enforced:
   `TestNoAbsoluteHomePaths`]**. Overrides come from flags or environment

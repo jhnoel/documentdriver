@@ -119,3 +119,42 @@ func TestRun(t *testing.T) {
 		t.Errorf("shard 2/3 ran %v, want %v", names, want)
 	}
 }
+
+// TestRunFiltered: Run returns a result for each file whose subtest ran,
+// and none for a file -run or -skip filtered out, so a suite whose
+// results are pointers sums only what its function wrote; Sharded then
+// reports a part of the corpus. Unfiltered, every file runs. Run it
+// filtered (go test -run 'TestRunFiltered/f01$') to check the filter.
+func TestRunFiltered(t *testing.T) {
+	t.Setenv("CORPUS_SHARD", "") // the whole list, whatever shard the run is
+	var paths []string
+	for i := range 4 {
+		paths = append(paths, fmt.Sprintf("/c/f%02d", i))
+	}
+	files := Files(paths, "/c")
+	entered := make([]atomic.Bool, len(files))
+	res := Run(t, files, func(_ *testing.T, f File, n **int) {
+		entered[f.Index].Store(true)
+		v := f.Index
+		*n = &v
+	})
+	var want []string
+	for i, f := range files {
+		if entered[i].Load() {
+			want = append(want, f.Name)
+		}
+	}
+	var got []string
+	for _, r := range res {
+		got = append(got, r.Name)
+		if r.Value == nil || *r.Value != r.Index {
+			t.Errorf("%s: value %v, want what its function wrote", r.Name, r.Value)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("results for %v, want the files that ran: %v", got, want)
+	}
+	if len(want) < len(files) && !Sharded() {
+		t.Errorf("%d of %d files ran, but Sharded reports the whole corpus", len(want), len(files))
+	}
+}
