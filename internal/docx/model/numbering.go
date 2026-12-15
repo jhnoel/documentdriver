@@ -432,7 +432,9 @@ func (t *Numbering) ListMarkers(scope *tree.Node, v View) map[*tree.Node]string 
 
 // renderLabel expands the level's lvlText: %1..%9 become the formatted
 // counter of levels 0..8 (an uncounted level shows its start value).
-// Bullets are "•"; the "none" format is the literal text.
+// Bullets are "•"; the "none" format is the literal text. A text
+// LevelTextFault refuses (%0, a placeholder above the level, a stray %)
+// has no label: no source says what Word shows for it (ruling B26).
 func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]int64) string {
 	d := t.effectiveLevel(numID, level)
 	if d == nil {
@@ -443,6 +445,9 @@ func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]
 	}
 	if d.fmt == "none" {
 		return strings.TrimSpace(d.text)
+	}
+	if markerUnknown(d.fmt, d.text, level) {
+		return ""
 	}
 	return ExpandLevelText(d.text, func(ref uint32) (string, bool) {
 		rd := t.effectiveLevel(numID, ref)
@@ -455,6 +460,20 @@ func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]
 		}
 		return FormatNumber(val, rd.fmt), true
 	})
+}
+
+// markerUnknown reports whether the marker of a level of number format
+// format and level text text at level is not derived (ruling B26): its
+// numbers are expanded from a text LevelTextFault refuses (%0, a
+// placeholder above the level, a stray %), for which no source says
+// what Word shows. A bullet ("•") and the none format (the text as it
+// is) expand nothing, so their markers are derived.
+func markerUnknown(format, text string, level uint32) bool {
+	if format == "bullet" || format == "none" {
+		return false
+	}
+	_, bad := LevelTextFault(text, int(level))
+	return bad
 }
 
 // ExpandLevelText is a level text (w:lvlText) with each placeholder %1..%9
@@ -475,47 +494,81 @@ func ExpandLevelText(text string, number func(level uint32) (string, bool)) stri
 	return strings.TrimSpace(b.String())
 }
 
-// LevelTextPart is one part of a level text (w:lvlText): a placeholder
-// or literal text.
+// LevelTextPart is one part of a level text (w:lvlText): a placeholder,
+// a stray "%", or literal text.
 type LevelTextPart struct {
-	// Text is the part as written: the literal text, or the placeholder's
-	// "%" and digit.
+	// Text is the part as written: the literal text, the placeholder's
+	// "%" and digit, or the stray "%".
 	Text string
 	// Placeholder reports whether the part is a placeholder, "%" and one
 	// digit; Digit is that digit. %n with n from 1 to 9 stands for the
 	// number of level n-1; %0 names no level.
 	Placeholder bool
 	Digit       uint32
+	// Stray reports whether the part is a "%" that begins no
+	// placeholder: one before a character that is not a digit, or at the
+	// end. No source says what Word shows for it.
+	Stray bool
 }
 
 // LevelTextParts splits a level text into its parts, in order. It is the
-// one parser of a level text (ruling B23): read derives a list marker
-// with it (ExpandLevelText) and create checks data-level-text with it,
-// so the two agree on every string. A numbering definition has nine
+// one parser of a level text (rulings B23, B26): read derives a list
+// marker with it (ExpandLevelText), and LevelTextFault, which checks
+// create's data-level-text and list.set's levels[].label, reads it, so
+// the three agree on every string. A numbering definition has nine
 // levels (w:ilvl 0 to 8), so a level's number is one digit and a
 // placeholder is "%" followed by one digit: "%10" is the placeholder %1
-// and the text "0". Every other character, a "%" before no digit
-// included, is literal text.
+// and the text "0". A "%" before no digit is a stray part of its own;
+// every other character is literal text.
 func LevelTextParts(text string) iter.Seq[LevelTextPart] {
 	return func(yield func(LevelTextPart) bool) {
 		lit := 0
-		for i := 0; i+1 < len(text); i++ {
-			if text[i] != '%' || !ascii.IsDigit(rune(text[i+1])) {
+		for i := 0; i < len(text); i++ {
+			if text[i] != '%' {
 				continue
 			}
 			if lit < i && !yield(LevelTextPart{Text: text[lit:i]}) {
 				return
 			}
-			if !yield(LevelTextPart{Text: text[i : i+2], Placeholder: true, Digit: uint32(text[i+1] - '0')}) {
+			p := LevelTextPart{Text: "%", Stray: true}
+			if i+1 < len(text) && ascii.IsDigit(rune(text[i+1])) {
+				p = LevelTextPart{Text: text[i : i+2], Placeholder: true, Digit: uint32(text[i+1] - '0')}
+				i++
+			}
+			if !yield(p) {
 				return
 			}
-			i++
 			lit = i + 1
 		}
 		if lit < len(text) {
 			yield(LevelTextPart{Text: text[lit:]})
 		}
 	}
+}
+
+// LevelTextFault reports what is wrong with text as a new level text of
+// a list level (0 to 8), the one rule create's data-level-text and
+// list.set's levels[].label are checked by (ruling B26): each
+// placeholder is %1 up to the level's own number (%<level+1>), and
+// %0, a placeholder above the level and a stray "%" are refused, because
+// no source says what Word shows for them. The message names the part,
+// for the caller to put after the quoted text; bad is false for a text
+// the rule accepts. A stored text the rule refuses is shown as stored,
+// with no marker (Numbering.Markers).
+func LevelTextFault(text string, level int) (msg string, bad bool) {
+	own := "%" + strconv.Itoa(level+1)
+	for p := range LevelTextParts(text) {
+		switch {
+		case p.Stray:
+			return "names %, which is no level: a % in a level text is followed by a level's number, %1 to " + own, true
+		case !p.Placeholder:
+		case p.Digit == 0:
+			return "names " + p.Text + ", which is no level: a level's number is %1 to %9", true
+		case int(p.Digit) > level+1:
+			return "names " + p.Text + " at level " + strconv.Itoa(level) + ": a level text shows the numbers of its own level and those above it, %1 to " + own, true
+		}
+	}
+	return "", false
 }
 
 // FormatNumber formats v as a list marker shows a counter of number
@@ -586,6 +639,13 @@ type ListInfo struct {
 	// HasLevelText whether one is stored.
 	LevelText    string
 	HasLevelText bool
+}
+
+// MarkerUnknown reports whether the item's marker is not derived: its
+// level text is one LevelTextFault refuses (ruling B26). read leaves
+// its data-marker out rather than show a guess.
+func (l ListInfo) MarkerUnknown() bool {
+	return l.HasLevelText && markerUnknown(l.Format, l.LevelText, l.Level)
 }
 
 type listKey struct {

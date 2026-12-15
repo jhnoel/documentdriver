@@ -68,24 +68,17 @@ func ListNumber(s string) bool {
 }
 
 // checkLevelText checks data-level-text v of a list at level (0..8):
-// XML characters only, and each placeholder of v (model.LevelTextParts,
-// the parser read derives markers with: % and one digit, ruling B23) a
-// level number %1..%9 no deeper than the list's own level
-// (%<level+1>). Every other character is text, as read renders it.
+// XML characters only, and the rule model.LevelTextFault states for a
+// new level text, the one list.set's levels[].label is checked by
+// (rulings B23, B26): placeholders %1 up to the list's own level; %0, a
+// deeper placeholder and a % before no digit are refused.
 func checkLevelText(v string, level int) error {
 	fail := func(msg string) error { return &AttrError{Attr: "data-level-text", Msg: strconv.Quote(v) + " " + msg} }
 	if !xmlscan.ValidChars(v) {
 		return fail("holds a character a document cannot store")
 	}
-	own := "%" + strconv.Itoa(level+1)
-	for p := range model.LevelTextParts(v) {
-		switch {
-		case !p.Placeholder:
-		case p.Digit == 0:
-			return fail("names " + p.Text + ", which is no level: a level's number is %1 to %9")
-		case int(p.Digit) > level+1:
-			return fail("names " + p.Text + " at level " + strconv.Itoa(level) + ": a level text shows the numbers of its own level and those above it, %1 to " + own)
-		}
+	if msg, bad := model.LevelTextFault(v, level); bad {
+		return fail(msg)
 	}
 	return nil
 }

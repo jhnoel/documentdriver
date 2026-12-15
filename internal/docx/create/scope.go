@@ -62,8 +62,9 @@ refused):
   html@data-list           a value that is not a decimal from 1 to
                            2147483647, or lists of one data-list with
                            different formats at one level
-  html@data-level-text     a level number (% and one digit) other than %1
-                           up to the list's own level, a character a document cannot
+  html@data-level-text     a % other than %1 up to the list's own level
+                           (%0, a deeper level, a % before no digit or
+                           at the end), a character a document cannot
                            store, or lists of one data-list with
                            different level texts at one level
   html@data-format         a value that is not a number format, bullet on

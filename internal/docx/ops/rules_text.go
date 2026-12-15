@@ -3,10 +3,12 @@ package ops
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/math"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
 )
 
 // canonicalLaTeX is replace_equation's LaTeX in the canonical form the
@@ -283,11 +285,8 @@ func levelProblem(i int, l ListLevel) (string, string, bool) {
 	case indentOutOfRange(l.IndentLeft, l.IndentRight, l.FirstLineIndent):
 		return "list indentation is out of range", at, true
 	}
-	b := l.Label
-	for j := 0; j < len(b); j++ {
-		if b[j] == '%' && (j+1 == len(b) || b[j+1] < '1' || int(b[j+1]) > '1'+i) {
-			return "list labels may only reference this level or ancestor %1..%9 counters", at + ".label", true
-		}
+	if msg, bad := model.LevelTextFault(l.Label, i); bad {
+		return strconv.Quote(l.Label) + " " + msg, at + ".label", true
 	}
 	if l.MarkerFont != nil && *l.MarkerFont == "" {
 		return "invalid list marker font or six-digit RGB color", at + ".marker_font", true
@@ -320,7 +319,7 @@ var setListRules = []Rule{
 			n := len(*l.Levels)
 			return n == 0 || n > 9 || l.NumID != nil || l.Remove || l.Format != nil || int(l.Level) >= n
 		}, `{"op":"list.set","at":["0000000A"],"level":1,"levels":[{"format":"decimal","label":"%1."}]}`),
-	ruleX("each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label that references only its own or an ancestor's counter (%1..%9), and a valid marker font and six-digit RGB marker color",
+	ruleX("each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color",
 		func(l *SetList) (string, string, bool) {
 			if l.Levels == nil {
 				return "", "", false
