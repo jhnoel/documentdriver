@@ -2,7 +2,6 @@ package ops
 
 import (
 	"errors"
-	"strings"
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -39,7 +38,7 @@ func (o *SetEvenAndOddHeaders) Run(env *Env) error {
 	if name != "" {
 		doc, err := env.WS.Tree(name)
 		if err != nil || doc.Root() == nil || !model.IsW(doc.Root(), "settings") {
-			return &Rejection{Code: "unreadable_target", Msg: "the settings part " + strings.TrimPrefix(name, "/") + " cannot be read, so w:evenAndOddHeaders cannot be set: " + errText(err)}
+			return Unreadable("", "even and odd headers cannot be set: the document's settings cannot be read", rootFault(name, err, "w:settings"))
 		}
 		if n := model.ChildW(doc.Root(), "evenAndOddHeaders"); n != nil {
 			v, _ := model.Attr(n, "val")
@@ -54,7 +53,7 @@ func (o *SetEvenAndOddHeaders) Run(env *Env) error {
 	if name == "" {
 		if name, err = env.WS.EnsureSettingsPart(); err != nil {
 			if errors.Is(err, opc.ErrContentTypes) {
-				return &Rejection{Code: "unreadable_target", Msg: "a settings part must be added, but " + err.Error()}
+				return Unreadable("", "even and odd headers need a settings part, but the package's content types cannot register it", FaultText(err))
 			}
 			return err
 		}

@@ -1,5 +1,7 @@
 package ops
 
+import "fmt"
+
 // deleteStory is header.delete and footer.delete (headers.rs
 // clear_chrome_typed): the section's explicit story of kind goes.
 // Directly, its reference is removed (the section then inherits the
@@ -41,7 +43,7 @@ func (env *Env) deleteStory(c chrome, at *SectionAddress, k *ChromeKind) error {
 		}
 		root, err := env.storyRoot(part)
 		if err != nil {
-			return reject("unreadable_target", "at", "%s: %s", part, err.Error())
+			return Unreadable("at", fmt.Sprintf("section %d's %s %s cannot be read", n, kind, c.word), FaultText(err))
 		}
 		for _, ch := range root.Elements() {
 			if !isParagraphOrMarker(ch) {

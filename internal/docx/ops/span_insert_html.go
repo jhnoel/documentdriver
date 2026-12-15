@@ -73,8 +73,9 @@ func insertPieces(s string) ([]htmlPiece, error) {
 // insertPieces inserts pieces at final-view character point of t's
 // paragraph: the text wearing the run properties of the text before the
 // point (else after it), as insertText gives them, and each new note's
-// reference, as one insertion. No pieces write nothing.
-func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece) error {
+// reference, as one insertion. No pieces write nothing. A point that
+// cannot be isolated is refused at field, the field that placed it.
+func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece, field string) error {
 	if len(pieces) == 0 {
 		return nil
 	}
@@ -84,7 +85,7 @@ func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece) error
 	if err != nil {
 		return err
 	}
-	if err := rubyGuard(t.p, t.id, span.Span{Para: t.p, Start: off, End: off}, "select"); err != nil {
+	if err := rubyGuard(t.p, t.id, span.Span{Para: t.p, Start: off, End: off}, field); err != nil {
 		return err
 	}
 	write := env.noteWriter(t.part, t.p, t.id)
@@ -100,5 +101,5 @@ func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece) error
 		}
 		runs = append(runs, runPiece{note: &n})
 	}
-	return env.insertRuns(t, off, runs, like, true)
+	return env.insertRuns(t, off, runs, like, true, field)
 }

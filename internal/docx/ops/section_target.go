@@ -42,7 +42,7 @@ func (env *Env) section(at *SectionAddress) (*sectionTarget, error) {
 	}
 	body := x.Body()
 	if body == nil {
-		return nil, reject("unreadable_target", "at", "the document has no w:body")
+		return nil, reject("unreadable_target", "at", "the document has no body (w:body)")
 	}
 	nodes := view.SectPrNodes(x)
 	final := model.ChildW(body, "sectPr")

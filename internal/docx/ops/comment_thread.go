@@ -1,8 +1,6 @@
 package ops
 
 import (
-	"strings"
-
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
@@ -24,7 +22,7 @@ func (env *Env) existingCommentParts() error {
 			continue
 		}
 		if doc, err := env.WS.Tree(name); err != nil || doc.Root() == nil {
-			return &Rejection{Code: "unreadable_target", Msg: "the comment part " + strings.TrimPrefix(name, "/") + " cannot be read: " + errText(err)}
+			return Unreadable("", "the document's comments cannot be read", rootFault(name, err, "root element"))
 		}
 	}
 	return nil

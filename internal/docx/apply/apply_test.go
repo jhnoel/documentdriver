@@ -152,8 +152,11 @@ func sameHazards(r *Result) error {
 	var want []Hazard
 	for _, k := range integrity.Check(r.Snapshot).Kinds() {
 		if in[plan.PartKey(k.Part)] {
-			kind, _, _ := strings.Cut(k.Message, ": ")
-			want = append(want, Hazard{Kind: kind, ID: k.Part, Detail: k.Message})
+			kind, detail, ok := strings.Cut(k.Message, ": ")
+			if !ok {
+				detail = k.Message
+			}
+			want = append(want, Hazard{Kind: kind, ID: k.Part, Detail: detail})
 		}
 	}
 	if !slices.Equal(r.Hazards, want) {

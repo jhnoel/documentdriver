@@ -117,7 +117,7 @@ func TestGateRefusesMalformedPart(t *testing.T) {
 			t.Fatalf("internal error: %v", err)
 		}
 		if r.Outcome != Rejected || r.Diagnostic.Code != "invalid_output" || r.Diagnostic.Path != "ops[1]" ||
-			!strings.Contains(r.Diagnostic.Message, "word/broken.xml: xml: ") {
+			!strings.HasPrefix(r.Diagnostic.Detail, "word/broken.xml: ") || !strings.HasSuffix(r.Diagnostic.Detail, " (xml)") {
 			t.Errorf("%s %+v", r.Outcome, r.Diagnostic)
 		}
 	}

@@ -57,23 +57,32 @@ func (g *GateFailure) Op() int {
 // Error implements error with the summary.
 func (g *GateFailure) Error() string { return g.Summary() }
 
-// Summary describes the refusal in one line, at most twelve faults.
-func (g *GateFailure) Summary() string {
+// GateMessage is the message of a plan the gate refuses, in plan terms;
+// Faults is its detail.
+const GateMessage = "the plan would damage the document, so nothing was written; the source is unchanged"
+
+// Summary describes the refusal in one line, at most twelve faults:
+// GateMessage, then Faults.
+func (g *GateFailure) Summary() string { return GateMessage + ": " + g.Faults() }
+
+// Faults lists the faults the edit would introduce, at most twelve, each
+// as Introduction.Detail writes it, separated by semicolons.
+func (g *GateFailure) Faults() string {
 	var lines []string
 	if len(g.Located) > 0 {
 		for _, i := range g.Located {
-			lines = append(lines, i.String())
+			lines = append(lines, i.Detail())
 		}
 	} else {
 		for _, k := range g.Introduced {
-			lines = append(lines, Introduction{Finding: k}.String())
+			lines = append(lines, Introduction{Finding: k}.Detail())
 		}
 	}
 	const shown = 12
 	if more := len(lines) - shown; more > 0 {
 		lines = append(lines[:shown], fmt.Sprintf("and %d more", more))
 	}
-	return "the edit would damage the document, so nothing was written; the source is unchanged. " + strings.Join(lines, "; ")
+	return strings.Join(lines, "; ")
 }
 
 // Gate is the commit rule: output may not have an error kind input lacks.

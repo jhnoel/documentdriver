@@ -62,8 +62,8 @@ func (o *InsertText) Run(env *Env) error {
 		point = len([]rune(span.Read(t.p).Text(model.Current)))
 	}
 	if o.HTML != nil {
-		return env.insertPieces(t, point, pieces)
+		return env.insertPieces(t, point, pieces, anchorField(o.Select))
 	}
-	err = env.editText(t, []textEdit{{point, point, *o.With, "select", "with"}})
+	err = env.editText(t, []textEdit{{point, point, *o.With, anchorField(o.Select), "with"}})
 	return err
 }

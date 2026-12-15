@@ -267,7 +267,7 @@ func (env *Env) tableRegion(t *tree.Node, label string) (*core.Handle, string, e
 	}
 	h, err := env.WS.Core().Range(main, label, u, u)
 	if err != nil {
-		return nil, "", reject("unreadable_target", "at", "%s cannot be edited as a block: %v", label, err)
+		return nil, "", reject("unreadable_target", "at", "%s cannot be edited as a block where it sits", label)
 	}
 	return h, main, nil
 }
@@ -301,7 +301,7 @@ func (env *Env) deleteRowTracked(h *core.Handle, tr *tree.Node) error {
 	}
 	for _, p := range model.Descendants(tr, func(n *tree.Node) bool { return model.IsW(n, "p") }) {
 		if err := env.Rev.DeleteContent(h, p); err != nil {
-			return reject("operation_failed", "at", "a paragraph of the row cannot be deleted as a tracked change: %v", err)
+			return refuseAt("operation_failed", "at", "a paragraph of the row cannot be deleted as a tracked change", deletionFault(err))
 		}
 	}
 	_, err := env.Rev.MarkRow(h, tr, "del")

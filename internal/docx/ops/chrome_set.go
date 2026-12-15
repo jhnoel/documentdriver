@@ -2,6 +2,7 @@ package ops
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/jhnoel/documentdriver/internal/docx/build"
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
@@ -70,7 +71,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	if part != "" {
 		root, err := env.storyRoot(part)
 		if err != nil {
-			return reject("unreadable_target", "at", "%s: %s", part, err.Error())
+			return Unreadable("at", fmt.Sprintf("section %d's %s %s cannot be read", n, kind, c.word), FaultText(err))
 		}
 		eqs, phs, order, _ := storyContentRefs(root)
 		have = order

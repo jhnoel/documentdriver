@@ -1,6 +1,9 @@
 package ops
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/build"
@@ -68,7 +71,7 @@ func (p *Plan) DefineStyles(ws *docxedit.Workspace) error {
 	pkg := ws.Package()
 	rels, err := pkg.Rels(ws.DocumentPart())
 	if err != nil {
-		return reject("unreadable_target", "styles", "cannot read document relationships: %v", err)
+		return Unreadable("styles", "the plan's styles cannot be defined: the document's relationships cannot be read", FaultText(err))
 	}
 	found := false
 	for _, r := range rels.All() {
@@ -77,35 +80,35 @@ func (p *Plan) DefineStyles(ws *docxedit.Workspace) error {
 		}
 		target, err := rels.TargetPart(r)
 		if err != nil || r.External() || found || target != name || !pkg.Has(name) {
-			return reject("unreadable_target", "styles", "cannot resolve a single styles part at %s", name)
+			return Unreadable("styles", "the plan's styles cannot be defined: the document has no single styles part", "the main document's styles relationships do not name exactly "+strings.TrimPrefix(name, "/"))
 		}
 		found = true
 	}
 	if !found {
 		if pkg.Has(name) {
-			return reject("unreadable_target", "styles", "%s exists without a styles relationship", name)
+			return Unreadable("styles", "the plan's styles cannot be defined: the document's styles part is not related to it", strings.TrimPrefix(name, "/")+" exists without a styles relationship")
 		}
 		// AddPart writes it in the main document's conformance class.
 		if _, err := ws.AddPart(ctypes.RelStyles, ctypes.CTWordprocessingmlStyles, name, `<w:styles xmlns:w="`+model.NSW+`"/>`); err != nil {
-			return reject("unreadable_target", "styles", "cannot add styles part: %v", err)
+			return Unreadable("styles", "the plan's styles cannot be defined: a styles part cannot be added", FaultText(err))
 		}
 	}
 	h, err := ws.Core().Part(name)
 	if err != nil || !docxedit.WML.Is(h.Elem(0), "styles") {
-		return reject("unreadable_target", "styles", "cannot read %s as Word styles", name)
+		return Unreadable("styles", "the plan's styles cannot be defined: the document's styles cannot be read", rootFault(name, err, "w:styles"))
 	}
 	if err := ws.Core().EnsureRootNamespace(name, "w", h.Elem(0).Space(), false); err != nil {
-		return reject("unreadable_target", "styles", "cannot bind the Word namespace: %v", err)
+		return Unreadable("styles", "the plan's styles cannot be defined: the styles part cannot declare the WordprocessingML namespace", FaultText(err))
 	}
 	taken := map[string]bool{}
 	// A new definition must not silently activate an unresolved reference in
 	// an unrelated paragraph, numbering level, or another style.
 	parts, err := ws.StoryParts()
 	if err != nil {
-		return reject("unreadable_target", "styles", "cannot resolve stories: %v", err)
+		return Unreadable("styles", "the plan's styles cannot be defined: the document's parts cannot be listed", FaultText(err))
 	}
 	if num, ok, err := ws.NumberingPart(); err != nil {
-		return reject("unreadable_target", "styles", "cannot resolve numbering: %v", err)
+		return Unreadable("styles", "the plan's styles cannot be defined: the document's list definitions (numbering) cannot be read", FaultText(err))
 	} else if ok {
 		parts = append(parts, num)
 	}
@@ -156,7 +159,7 @@ func (p *Plan) DefineStyles(ws *docxedit.Workspace) error {
 		}
 		kinds[s.ID] = s.kind()
 		if err := build.AddStyle(h, s.ID, s.kind(), s.BasedOn, s.CSS); err != nil {
-			return reject("operation_failed", path, "cannot add style %q: %v", s.ID, err)
+			return refuseAt("operation_failed", path, "style "+strconv.Quote(s.ID)+" cannot be added", FaultText(err))
 		}
 	}
 	return nil

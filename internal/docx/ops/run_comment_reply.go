@@ -122,7 +122,7 @@ func (o *CommentReply) Run(env *Env) error {
 		Date: env.Now.UTC().Format(revise.DateLayout), Text: o.Text, DurableID: durable,
 	})
 	if errors.Is(err, opc.ErrContentTypes) {
-		return &Rejection{Code: "unreadable_target", Msg: err.Error()}
+		return Unreadable("", "a comments part must be added, but the package's content types cannot register it", FaultText(err))
 	}
 	if err != nil {
 		return err

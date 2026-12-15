@@ -47,7 +47,8 @@ type Env struct {
 // Rejection is an operation refusing its input: a contract error code
 // (not_found, ambiguous, refused_in_mode, unreadable_target,
 // operation_failed), the field at fault ("" for the operation), and the
-// message, the report's summary.
+// message, the report's summary, in plan terms (addresses as a plan
+// writes them, kinds as read names them; docs/contract.md section 2).
 type Rejection struct {
 	Code, Field, Msg string
 	// Detail, when set, says what is wrong with the target in words (the

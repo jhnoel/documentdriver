@@ -133,10 +133,10 @@ func (env *Env) numberingTree() (string, *core.Handle, *tree.Node, error) {
 		if _, ok := errors.AsType[*Rejection](err); ok {
 			return "", nil, nil, err
 		}
-		return "", nil, nil, reject("unreadable_target", "", "the numbering part cannot be read: %s", err.Error())
+		return "", nil, nil, Unreadable("", "the document's list definitions (numbering) cannot be read", FaultText(err))
 	}
 	if root == nil {
-		return "", nil, nil, reject("unreadable_target", "", "the numbering part has no root element")
+		return "", nil, nil, Unreadable("", "the document's list definitions (numbering) cannot be read", rootFault(part, nil, "root element"))
 	}
 	return part, h, root, nil
 }

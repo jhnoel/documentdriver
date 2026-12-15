@@ -52,7 +52,7 @@ func (o *CommentSetStatus) Run(env *Env) error {
 	}
 	err = env.WS.SetCommentDone(c, want)
 	if errors.Is(err, opc.ErrContentTypes) {
-		return &Rejection{Code: "unreadable_target", Msg: "a commentsExtended part must be added, but " + err.Error()}
+		return Unreadable("", "the comment's status needs a new part (commentsExtended), but the package's content types cannot register it", FaultText(err))
 	}
 	if err != nil {
 		return err

@@ -186,7 +186,7 @@ func (t *textTarget) isolate(s span.Span, field string) (*span.Isolated, error) 
 		if errors.Is(err, span.ErrRange) {
 			return nil, err
 		}
-		return nil, reject("operation_failed", field, "blocked in paragraph %s: the selection cannot be isolated: %s", t.id, err.Error())
+		return nil, refuseAt("operation_failed", field, "blocked in paragraph "+t.id+": the selection cannot be isolated", isolationFault(err))
 	}
 	return iso, nil
 }
@@ -317,7 +317,7 @@ func (env *Env) change(t *textTarget, a, b int, text, field string) error {
 	if text == "" {
 		return nil
 	}
-	return env.insertText(t, point, text, like, join)
+	return env.insertText(t, point, text, like, join, field)
 }
 
 // textUnder reports whether some segment of para lies under one of nodes.
@@ -570,8 +570,8 @@ func (env *Env) splitRevision(t *textTarget, w, n *tree.Node, after bool) error 
 // properties, nil for none; a pending format change is not copied), and
 // records it (Reviser.InsertPlaced; join lets it extend the author's own
 // insertion beside it).
-func (env *Env) insertText(t *textTarget, off int, text string, like *tree.Node, join bool) error {
-	return env.insertRuns(t, off, []runPiece{{text: text}}, like, join)
+func (env *Env) insertText(t *textTarget, off int, text string, like *tree.Node, join bool, field string) error {
+	return env.insertRuns(t, off, []runPiece{{text: text}}, like, join, field)
 }
 
 // runPiece is one new run of an insertion: text, or (note set) the
@@ -585,10 +585,11 @@ type runPiece struct {
 // new run each, in order: a text run wears a copy of like, a note
 // reference run its note's run properties. They are recorded as one
 // insertion (Reviser.InsertPlaced; join lets it extend the author's own
-// insertion beside it).
-func (env *Env) insertRuns(t *textTarget, off int, pieces []runPiece, like *tree.Node, join bool) error {
+// insertion beside it). An insertion point that cannot be isolated is
+// refused at field, the field that placed it.
+func (env *Env) insertRuns(t *textTarget, off int, pieces []runPiece, like *tree.Node, join bool, field string) error {
 	if _, err := span.Isolate(t.h, span.Span{Para: t.p, Start: off, End: off}, t.ids); err != nil {
-		return reject("operation_failed", "", "blocked in paragraph %s: the insertion point cannot be isolated: %s", t.id, err.Error())
+		return refuseAt("operation_failed", field, "blocked in paragraph "+t.id+": the insertion point cannot be isolated", isolationFault(err))
 	}
 	parent, before, err := env.placement(t, off)
 	if err != nil {

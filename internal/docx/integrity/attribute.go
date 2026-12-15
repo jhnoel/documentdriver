@@ -107,6 +107,26 @@ func (i Introduction) String() string {
 	return part + ": " + i.Node + ": " + i.Message
 }
 
+// Detail names the introduction in one line for an agent: the part as
+// parts lists it ("the package" for a package-level fault), the element
+// it is at, what is wrong, and the finding's kind in parentheses after
+// it, never as a prefix ("word/document.xml, w:p: w:p has unexpected
+// attribute w:x (schema)").
+func (i Introduction) Detail() string {
+	part := strings.TrimPrefix(i.Part, "/")
+	if part == "" {
+		part = "the package"
+	}
+	if i.Node != "" {
+		part += ", " + i.Node
+	}
+	kind, what, ok := strings.Cut(i.Message, ": ")
+	if !ok {
+		return part + ": " + i.Message
+	}
+	return part + ": " + what + " (" + kind + ")"
+}
+
 // GateEdit is the commit rule of a plan, with its faults attributed to
 // what the plan did. before and after are the input and output packages;
 // ws is the plan's workspace after its last operation, whose trees after

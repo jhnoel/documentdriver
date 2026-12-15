@@ -3,6 +3,7 @@ package ops
 import (
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
@@ -99,7 +100,7 @@ func (env *Env) storyRoot(part string) (*tree.Node, error) {
 		return nil, err
 	}
 	if doc.Root() == nil {
-		return nil, errors.New("ops: " + part + " has no root element")
+		return nil, errors.New(strings.TrimPrefix(part, "/") + " has no root element")
 	}
 	return doc.Root(), nil
 }

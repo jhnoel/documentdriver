@@ -65,23 +65,15 @@ func (env *Env) commentParts() error {
 			continue
 		}
 		if doc, err := env.WS.Tree(name); err != nil || doc.Root() == nil {
-			return &Rejection{Code: "unreadable_target", Msg: "the comment part " + strings.TrimPrefix(name, "/") + " cannot be read, so no comment can be added: " + errText(err)}
+			return Unreadable("", "no comment can be added: the document's comments cannot be read", rootFault(name, err, "root element"))
 		}
 	}
 	if missing {
 		if err := env.WS.Package().RegistersTypes(); err != nil {
-			return &Rejection{Code: "unreadable_target", Msg: "a comment part must be added, but " + err.Error()}
+			return Unreadable("", "a comments part must be added, but the package's content types cannot register it", FaultText(err))
 		}
 	}
 	return nil
-}
-
-// errText returns err's message, or the missing-root text when nil.
-func errText(err error) string {
-	if err == nil {
-		return "it has no root element"
-	}
-	return err.Error()
 }
 
 // anchor returns the span the comment covers (typed.rs comment_add_typed):
@@ -155,7 +147,7 @@ func (o *CommentAdd) Run(env *Env) error {
 		if errors.Is(err, span.ErrRange) {
 			return err
 		}
-		return reject("operation_failed", "", "blocked in paragraph %s: the anchor cannot be isolated: %s", id, err.Error())
+		return refuseAt("operation_failed", anchorField(o.Select), "blocked in paragraph "+id+": the anchor cannot be isolated", isolationFault(err))
 	}
 	if o.Select != nil {
 		if label, _, bad := iso.Blocker(); bad {
@@ -182,7 +174,7 @@ func (o *CommentAdd) Run(env *Env) error {
 		Date: env.Now.UTC().Format(revise.DateLayout), Text: o.Text, DurableID: durable,
 	})
 	if errors.Is(err, opc.ErrContentTypes) {
-		return &Rejection{Code: "unreadable_target", Msg: err.Error()}
+		return Unreadable("", "a comments part must be added, but the package's content types cannot register it", FaultText(err))
 	}
 	if err != nil {
 		return err

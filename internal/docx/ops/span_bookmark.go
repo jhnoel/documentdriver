@@ -315,7 +315,7 @@ func (env *Env) placeBookmark(part string, p *tree.Node, pid, id, name string, s
 		if errors.Is(err, span.ErrRange) {
 			return err
 		}
-		return reject("operation_failed", "select", "blocked in paragraph %s: the selection cannot be isolated: %s", pid, err.Error())
+		return refuseAt("operation_failed", "select", "blocked in paragraph "+pid+": the selection cannot be isolated", isolationFault(err))
 	}
 	if len(iso.Units) == 0 {
 		return reject("operation_failed", "select", "blocked in paragraph %s: the selection covers no text", pid)

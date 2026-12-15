@@ -161,7 +161,7 @@ type Result struct {
 // Hazard is an integrity finding on a part the plan changed.
 type Hazard struct {
 	// Kind is the finding's class ("schema", "integrity", "xml",
-	// "package"), ID the part, Detail the finding.
+	// "package"), ID the part, Detail the finding without its kind.
 	Kind, ID, Detail string
 	// New is always false: a plan that adds a finding is refused.
 	New bool
@@ -295,7 +295,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if len(p.Styles) > 0 {
 		if err := tx.Run("styles", func() error { return p.DefineStyles(ws) }); err != nil {
 			if r, ok := errors.AsType[*ops.Rejection](err); ok {
-				return &folded{report: rep, diag: &Diagnostic{Code: r.Code, Path: r.Field, Message: r.Msg}}, nil
+				return &folded{report: rep, diag: &Diagnostic{Code: r.Code, Path: r.Field, Message: r.Msg, Detail: r.Detail}}, nil
 			}
 			return nil, fmt.Errorf("define paragraph styles: %w", err)
 		}
@@ -340,22 +340,14 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 				// before it changes anything: the plan writes nothing.
 				err = &ops.Rejection{Code: "operation_failed", Msg: op.Name + " is not implemented yet; nothing was written"}
 			}
-			if errors.Is(err, opc.ErrContentTypes) {
-				// The package cannot register the part the operation
-				// needs: refused up front, at the operation.
-				err = &ops.Rejection{Code: "unreadable_target", Msg: "the package's content types cannot be edited safely: " + cli.Explain(err)}
-			} else if x, ok := errors.AsType[cli.Explainer](err); ok && !ops.IsRejection(err) && !errors.Is(err, opc.ErrLimit) {
-				// A part the operation needs cannot be read (not well
-				// formed, a damaged zip member, a wrong root): its
-				// target is unreadable, refused at the operation
-				// (contract section 10).
-				err = &ops.Rejection{Code: "unreadable_target", Msg: op.Name + " needs a part that cannot be read: " + x.Explain()}
-			}
 			if errors.Is(err, opc.ErrNoPackageRels) {
 				// The operation must add a relationship, and the package has
 				// no _rels/.rels to hold or model it: refused at the
 				// operation; the tool never makes the part the input lacked.
 				err = &ops.Rejection{Code: "unreadable_target", Msg: op.Name + " must add a relationship, and the package has no _rels/.rels", Detail: noPackageRelsDetail}
+			}
+			if !ops.IsRejection(err) {
+				err = unreadableAt(op.Name, err)
 			}
 			if !ops.IsRejection(err) {
 				return nil, fmt.Errorf("ops[%d] %s: %w", i, op.Name, err)
@@ -483,6 +475,25 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	return f, nil
 }
 
+// unreadableAt returns the refusal of operation op whose engine error
+// err says a part it needs cannot be read, and err otherwise. A package
+// whose content types cannot register a part the operation adds, or an
+// error that explains itself (a part that is not well formed, a damaged
+// zip member, a wrong root: opc's and the edit layer's errors), is
+// unreadable_target at the operation, since none of its fields names
+// the part (docs/contract.md section 10, rulings A7 and R6): the message
+// in plan terms, the detail what is wrong with the part. A safety limit
+// is not a defect of a part and stays an error of the run.
+func unreadableAt(op string, err error) error {
+	if errors.Is(err, opc.ErrContentTypes) {
+		return ops.Unreadable("", op+" must add a part, but the package's content types cannot register it", ops.FaultText(err))
+	}
+	if why, ok := ops.Explained(err); ok && !errors.Is(err, opc.ErrLimit) {
+		return ops.Unreadable("", op+" needs a part that cannot be read", why)
+	}
+	return err
+}
+
 // rejectionMessage is the summary of a refused operation.
 func rejectionMessage(err error) string {
 	if r, ok := errors.AsType[*ops.Rejection](err); ok {
@@ -500,10 +511,10 @@ func (f failing) Verify() error { return f.err }
 // invalidOutput is the refusal of a plan whose output has a nonconformity
 // its input did not: the path names the operation that first changed the
 // part it is in ("ops" when no single operation can be named), the
-// message what was introduced.
+// message says nothing was written, the detail what was introduced.
 func invalidOutput(g *integrity.GateFailure, changedBy map[string]int) *Diagnostic {
 	if op := g.Op(); op >= 0 {
-		return &Diagnostic{Code: "invalid_output", Message: g.Summary(), Path: "ops[" + strconv.Itoa(op) + "]"}
+		return &Diagnostic{Code: "invalid_output", Message: integrity.GateMessage, Detail: g.Faults(), Path: "ops[" + strconv.Itoa(op) + "]"}
 	}
 	path := "ops"
 	op := -1
@@ -518,7 +529,7 @@ func invalidOutput(g *integrity.GateFailure, changedBy map[string]int) *Diagnost
 	if op >= 0 {
 		path = "ops[" + strconv.Itoa(op) + "]"
 	}
-	return &Diagnostic{Code: "invalid_output", Message: g.Summary(), Path: path}
+	return &Diagnostic{Code: "invalid_output", Message: integrity.GateMessage, Detail: g.Faults(), Path: path}
 }
 
 // paragraphs are a document's paragraphs by address, in order, each as
@@ -623,8 +634,12 @@ func hazardsIn(found *integrity.Findings, changed []string) []Hazard {
 		if !in[plan.PartKey(k.Part)] {
 			continue
 		}
-		kind, _, _ := strings.Cut(k.Message, ": ")
-		out = append(out, Hazard{Kind: kind, ID: k.Part, Detail: k.Message})
+		// The kind is the field beside the detail, never its prefix.
+		kind, detail, ok := strings.Cut(k.Message, ": ")
+		if !ok {
+			detail = k.Message
+		}
+		out = append(out, Hazard{Kind: kind, ID: k.Part, Detail: detail})
 	}
 	return out
 }

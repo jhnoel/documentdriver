@@ -58,22 +58,24 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 		return reject("not_found", "at", "the document has no body")
 	}
 	type target struct {
-		p  *tree.Node
-		id string
+		p     *tree.Node
+		id    string
+		field string // at[i], the address that named it
 	}
 	byPart := map[string][]target{}
 	roots := map[string]*tree.Node{main: body}
 	for i, at := range o.At {
+		field := "at[" + strconv.Itoa(i) + "]"
 		part, p, id, err := env.storyParagraph(at, storyChrome, "paragraph.delete")
 		if err != nil {
 			if r, ok := errors.AsType[*Rejection](err); ok {
-				r.Field = "at[" + strconv.Itoa(i) + "]"
+				r.Field = field
 			}
 			return err
 		}
 		if part == main {
 			if !topLevel(p, body) {
-				return reject("operation_failed", "", "blocked in paragraph %s: the paragraph is not a top-level paragraph of the body — paragraph.delete targets top-level paragraphs of the body, headers and footers; table cells, text boxes and other embedded scopes are outside it", id)
+				return reject("operation_failed", field, "blocked in paragraph %s: the paragraph is not a top-level paragraph of the body — paragraph.delete targets top-level paragraphs of the body, headers and footers; table cells, text boxes and other embedded scopes are outside it", id)
 			}
 		} else {
 			root := p
@@ -81,11 +83,11 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 				root = root.Parent()
 			}
 			if !topLevel(p, root) {
-				return reject("operation_failed", "", "blocked in paragraph %s: the paragraph is not a top-level paragraph of its header or footer — paragraph.delete targets top-level paragraphs; table cells, text boxes and other embedded scopes are outside it", id)
+				return reject("operation_failed", field, "blocked in paragraph %s: the paragraph is not a top-level paragraph of its header or footer — paragraph.delete targets top-level paragraphs; table cells, text boxes and other embedded scopes are outside it", id)
 			}
 			roots[part] = root
 		}
-		byPart[part] = append(byPart[part], target{p, id})
+		byPart[part] = append(byPart[part], target{p, id, field})
 	}
 	// A join in the body moves its address through the workspace
 	// (env.join); a header's or footer's paragraphs are addressed by their
@@ -123,7 +125,7 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 		for i, t := range targets {
 			ps[i] = t.p
 			if err := revise.ContentBlocker(t.p); err != nil && !env.Rev.OwnParagraph(t.p) {
-				return reject("operation_failed", "", "blocked in paragraph %s: %s", t.id, err.Error())
+				return refuseAt("operation_failed", t.field, "blocked in paragraph "+t.id+": its content cannot be deleted", deletionFault(err))
 			}
 		}
 		if _, err := env.Rev.DeleteParagraphs(env.Story(part, root), ps); err != nil {

@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -143,6 +144,11 @@ func (w *Workspace) DropUnreferencedNotes() error {
 	// A reference elsewhere (a header, a comment, a note) keeps its
 	// note too, though Word writes them only in the main document.
 	if err := w.otherRefs(parts, &now); err != nil {
+		if errors.Is(err, errUnknownRefs) {
+			// A part that may hold references cannot be read: which
+			// notes it keeps is not known, so every note stays.
+			return nil
+		}
 		return err
 	}
 	var before *noteRefs
@@ -183,7 +189,9 @@ func (w *Workspace) unreferencedNotes(parts [2]string, now noteRefs) ([]noteCand
 		}
 		doc, err := w.core.Tree(part)
 		if err != nil {
-			return nil, err
+			// A notes part that cannot be read is the input's defect
+			// (contract section 10): its notes are left as stored.
+			continue
 		}
 		root := doc.Root()
 		if root == nil {
@@ -218,7 +226,7 @@ func (w *Workspace) otherRefs(parts [2]string, refs *noteRefs) error {
 	}
 	for _, name := range names {
 		if err := w.treeRefs(name, refs); err != nil {
-			return err
+			return errUnknownRefs
 		}
 	}
 	return nil
@@ -289,3 +297,7 @@ func (w *Workspace) dropImpliedNoteProps(rel string) error {
 	}
 	return nil
 }
+
+// errUnknownRefs is otherRefs' error for a part that may hold note
+// references and cannot be read (contract section 10).
+var errUnknownRefs = errors.New("docx edit: a part that may hold note references cannot be read")

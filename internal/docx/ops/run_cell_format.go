@@ -55,7 +55,7 @@ func (env *Env) logicalCell(at string) (*tableTarget, []*tree.Node, error) {
 		return nil, nil, reject("operation_failed", "at", "%s is a vertical-merge continuation; address the merged cell by its first cell", at)
 	}
 	if c.hmerge {
-		return nil, nil, reject("operation_failed", "at", "%s uses legacy w:hMerge; it cannot be edited", at)
+		return nil, nil, reject("operation_failed", "at", "%s uses a legacy horizontal merge (w:hMerge); it cannot be edited", at)
 	}
 	cells, _, ok := g.verticalRun(ri, ci)
 	if !ok {
