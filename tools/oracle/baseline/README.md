@@ -315,3 +315,20 @@ counts as "intended", anything unlisted still fails. The evidence:
    docxdriver's terms (`read.FlatTableProperties`: shared cells and
    repeated rows expanded, the `""` key and nested objects dropped,
    shared again), so no recorded run differs.
+23. **Indents in every w:ind form** (intended surface change,
+   docx-indent-read; contract change, owner sign-off pending). The Go
+   `read` resolves a paragraph's `w:ind` attribute by attribute through
+   the document defaults, the style chain and the paragraph (ECMA-376
+   Part 1 §17.3.1.12): a margin held in the strict names `w:start` or
+   `w:end` is shown, and a nonzero character-unit indent
+   (`w:leftChars`, `w:startChars`, `w:rightChars`, `w:endChars`,
+   `w:firstLineChars`, `w:hangingChars`) overrides the twips beside it
+   or inherited and is not shown (its length depends on the font), a
+   zero one leaving the twips. docxdriver reads only `w:left`,
+   `w:right`, `w:firstLine` and `w:hanging`, layer by layer, so it
+   shows no margin held in `w:start`, and a style's twips under its
+   character units. `known/read.tsv` lists the runs where only this
+   differs (cjklist30/31/34/35/44: style `a7`'s `w:leftChars="200"`
+   is cancelled by each paragraph's `w:leftChars="0"`, so the paragraph
+   shows the 24pt it inherits in twips; comment-annotationref and
+   tdf79738_footerLineNumbering: margins in `w:start` and `w:end`).

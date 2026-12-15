@@ -39,7 +39,7 @@ const renameSweepName = "DD o'q x"
 // a part written for any other reason fails. A refusal must be a
 // contract code; refusals are counted by code and detail.
 func TestRenameSweepCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}
