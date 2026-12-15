@@ -95,12 +95,15 @@ func parseHTMLSeeds() []string {
 		"<p>Claim<footnote>Source, <i>2024</i>.</footnote> continues.</p>", "<p>a<footnote>b<footnote>c</p></footnote>",
 		`<p>a<sup data-note="footnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><p>n</p></div></aside>`,
 		"<p>a<aside><b>x<aside></p>",
+		`<ol data-list="1"><li data-marker="1."><p id="A">x<span data-c="0" hidden></span>y<br>z</p></li></ol>`,
+		"<P>a\r\n<B>b</b>\r</P><td>c</td><image src=x></image></p></br>",
 	}
 }
 
 // FuzzParseHTML parses arbitrary input as a fragment or a document: the
-// parse never panics or builds a tree deeper than MaxDepth, and it gives
-// the same tokens and the same tree or error as the per-character
+// parse never panics or builds a tree deeper than MaxDepth, every
+// element's span holds (checkSpans: Start at a '<', End after a '>'),
+// and it gives the same tokens and the same tree or error as the per-character
 // tokenizer oracle (differential).
 func FuzzParseHTML(f *testing.F) {
 	for _, s := range parseHTMLSeeds() {
@@ -116,6 +119,9 @@ func FuzzParseHTML(f *testing.F) {
 		}
 		if d := depthOf(root); d > MaxDepth+1 {
 			t.Fatalf("tree %d deep", d)
+		}
+		if err := checkSpans(NormalizeNewlines(in), root); err != nil {
+			t.Fatal(err)
 		}
 	})
 }

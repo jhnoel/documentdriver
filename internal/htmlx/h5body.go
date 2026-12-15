@@ -101,6 +101,9 @@ func (b *h5) closeTo(i int, why string) {
 			return
 		}
 	}
+	for _, n := range b.stack[i:] {
+		b.closed(n)
+	}
 	b.stack = b.stack[:i]
 }
 

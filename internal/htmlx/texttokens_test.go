@@ -68,6 +68,7 @@ func oracleNext(t *tokenizer) token {
 func oracleRun(b *h5) {
 	for !b.failed() {
 		t := oracleNext(b.tok)
+		b.cur = t
 		if d := b.tok.duplicate; d != "" {
 			b.fail(&UnsupportedError{Msg: "duplicate HTML attribute " + d + "; write it once"})
 			return
@@ -99,7 +100,7 @@ func oracleRun(b *h5) {
 		}
 	}
 	if b.root == nil && !b.failed() {
-		b.root = &Node{Tag: "html"}
+		b.root = &Node{Tag: "html", Start: -1, End: -1}
 	}
 }
 

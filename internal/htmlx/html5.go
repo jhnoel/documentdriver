@@ -109,7 +109,7 @@ func newBuilder(input string, opts Options) *h5 {
 	if opts.Document {
 		b.mode = hInitial
 	} else {
-		b.root = &Node{Tag: "html"}
+		b.root = &Node{Tag: "html", Start: -1, End: -1}
 		b.stack = []*Node{b.root}
 		b.mode = hInBody
 	}
@@ -191,6 +191,8 @@ type h5 struct {
 
 	text       strings.Builder // pending character tokens
 	textTarget *Node
+	// cur is the token being processed, for the elements' spans.
+	cur token
 }
 
 // failed reports whether the builder or tokenizer has already recorded an error.
@@ -210,6 +212,7 @@ func (b *h5) fail(err error) {
 func (b *h5) run() {
 	for !b.failed() {
 		t := b.tok.next()
+		b.cur = t
 		if d := b.tok.duplicate; d != "" {
 			b.fail(&UnsupportedError{Msg: fmt.Sprintf("duplicate HTML attribute %s; write it once", d)})
 			return
@@ -245,7 +248,7 @@ func (b *h5) run() {
 		}
 	}
 	if b.root == nil && !b.failed() {
-		b.root = &Node{Tag: "html"}
+		b.root = &Node{Tag: "html", Start: -1, End: -1}
 	}
 }
 
@@ -272,9 +275,11 @@ func (b *h5) currentTag() string {
 	return ""
 }
 
-// pop removes the innermost open element from the stack, if any.
+// pop removes the innermost open element from the stack, if any, and
+// records its end (closed).
 func (b *h5) pop() {
 	if len(b.stack) > 0 {
+		b.closed(b.stack[len(b.stack)-1])
 		b.stack = b.stack[:len(b.stack)-1]
 	}
 }
@@ -374,7 +379,10 @@ func (b *h5) insertBodyChar(r rune) {
 
 // insert creates and pushes an element under the current node unless the depth limit is exceeded.
 func (b *h5) insert(name string, attrs []Attr) *Node {
-	n := &Node{Tag: name, Attrs: attrs, Off: b.tok.pos}
+	n := &Node{Tag: name, Attrs: attrs, Off: b.tok.pos, Start: -1, End: -1}
+	if b.cur.kind == tokStartTag && b.cur.name == name {
+		n.Start = b.cur.start
+	}
 	if len(b.stack) >= MaxDepth {
 		b.fail(&UnsupportedError{Msg: fmt.Sprintf("HTML nesting exceeds %d elements", MaxDepth)})
 		return n
@@ -468,7 +476,10 @@ func (b *h5) initial(t token) {
 
 // newRoot creates the html root element and moves the builder to the before-head mode.
 func (b *h5) newRoot(attrs []Attr) {
-	b.root = &Node{Tag: "html", Attrs: attrs}
+	b.root = &Node{Tag: "html", Attrs: attrs, Start: -1, End: -1}
+	if b.cur.kind == tokStartTag && b.cur.name == "html" {
+		b.root.Start = b.cur.start
+	}
 	b.stack = []*Node{b.root}
 	b.mode = hBeforeHead
 }
@@ -595,4 +606,18 @@ func isHeadContent(name string) bool {
 		return true
 	}
 	return false
+}
+
+// closed records the end of element n, which the token being processed
+// closes (Node.End): just after that token when it is n's own end tag or
+// the start tag that made n (a void or self-closing element), else -1.
+func (b *h5) closed(n *Node) {
+	switch t := b.cur; {
+	case t.kind == tokEndTag && t.name == n.Tag:
+		n.End = t.end
+	case t.kind == tokStartTag && n.Start >= 0 && n.Start == t.start:
+		n.End = t.end
+	default:
+		n.End = -1
+	}
 }

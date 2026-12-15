@@ -32,8 +32,11 @@ type token struct {
 	name        string // tag name or doctype name
 	attrs       []Attr
 	selfClosing bool
-	r           rune   // tokChar
-	data        string // tokComment, tokText
+	// start and end are a tag's span in the input: the offset of its
+	// '<' and the offset just after its '>' (0 for other tokens).
+	start, end int
+	r          rune   // tokChar
+	data       string // tokComment, tokText
 
 	hasName, hasPublic, hasSystem bool
 	publicID, systemID            string
@@ -112,8 +115,11 @@ type tokError struct {
 }
 
 type tokenizer struct {
-	input       string
-	pos         int
+	input string
+	pos   int
+	// lt is the offset of the last '<' the data, RCDATA or raw-text
+	// state read: where the tag being read starts.
+	lt          int
 	state       state
 	returnState state
 
@@ -147,14 +153,16 @@ type tokenizer struct {
 
 // newTokenizer returns a tokenizer over input with CR and CRLF normalised to LF.
 func newTokenizer(input string) *tokenizer {
-	if strings.IndexByte(input, '\r') >= 0 {
-		input = normalizeNewlines(input)
-	}
-	return &tokenizer{input: input}
+	return &tokenizer{input: NormalizeNewlines(input)}
 }
 
-// normalizeNewlines returns s with CR and CRLF replaced by LF.
-func normalizeNewlines(s string) string {
+// NormalizeNewlines returns s with CR and CRLF replaced by LF, as the
+// parser reads its input: Node offsets index this string (s itself when
+// it has no CR).
+func NormalizeNewlines(s string) string {
+	if strings.IndexByte(s, '\r') < 0 {
+		return s
+	}
 	var b strings.Builder
 	b.Grow(len(s))
 	for i := 0; i < len(s); i++ {
@@ -399,10 +407,10 @@ func (t *tokenizer) emitCurrentTag() {
 	name := t.tagName.String()
 	t.tagName.Reset()
 	if t.tagIsEnd {
-		t.emit(token{kind: tokEndTag, name: name})
+		t.emit(token{kind: tokEndTag, name: name, start: t.lt, end: t.pos})
 	} else {
 		t.setLastStartTag(name)
-		t.emit(token{kind: tokStartTag, name: name, attrs: t.tagAttrs, selfClosing: t.tagSelfClosing})
+		t.emit(token{kind: tokStartTag, name: name, attrs: t.tagAttrs, selfClosing: t.tagSelfClosing, start: t.lt, end: t.pos})
 		t.tagAttrs = nil
 	}
 	t.tagSelfClosing = false
@@ -530,6 +538,7 @@ func (t *tokenizer) stateData() {
 		t.returnState = sData
 		t.state = sCharRef
 	case '<':
+		t.lt = t.pos - 1
 		t.state = sTagOpen
 	case 0:
 		t.error("unexpected-null-character")
@@ -548,6 +557,7 @@ func (t *tokenizer) stateRCData() {
 		t.returnState = sRCData
 		t.state = sCharRef
 	case '<':
+		t.lt = t.pos - 1
 		t.state = sRCDataLessThan
 	case 0:
 		t.error("unexpected-null-character")
@@ -563,6 +573,7 @@ func (t *tokenizer) stateRCData() {
 func (t *tokenizer) stateRawText() {
 	switch c := t.consume(); c {
 	case '<':
+		t.lt = t.pos - 1
 		t.state = sRawTextLessThan
 	case 0:
 		t.error("unexpected-null-character")
