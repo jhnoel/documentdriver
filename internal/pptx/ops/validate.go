@@ -21,8 +21,11 @@ import (
 // plan naming the field, the value and what the type allows, and nothing
 // is written. Values the tool's own vocabulary carries ("custom" geometry
 // and dashes, fills shown by type, first, glue syntax) are checked as far
-// as they can be without the deck. The HTML is parsed here too.
-func checkFields(f fields, u prop.Units, html Opt[string]) error {
+// as they can be without the deck. The HTML is parsed here too, by
+// parse: text.Parse for a new object, text.ParseEdit for an existing
+// one, whose text may already hold a value out of its range (read shows
+// it; the build refuses it only where the text does not hold it).
+func checkFields(f fields, u prop.Units, html Opt[string], parse func(string) (text.Body, error)) error {
 	if f.Path.Set {
 		if _, err := f.Path.V.value(u); err != nil {
 			return err
@@ -126,7 +129,7 @@ func checkFields(f fields, u prop.Units, html Opt[string]) error {
 		return err
 	}
 	if html.Set {
-		if _, err := text.Parse(html.V); err != nil {
+		if _, err := parse(html.V); err != nil {
 			return fmt.Errorf("html: %w", err)
 		}
 	}

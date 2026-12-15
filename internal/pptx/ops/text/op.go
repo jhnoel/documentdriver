@@ -111,7 +111,7 @@ func SetWith(o Object, html string, rels Rels) error { return SetAt(o, html, rel
 // the picture showing what the choice no longer holds, fails with
 // ErrUnsupported.
 func SetAt(o Object, html string, rels Rels, at string, del []string) error {
-	want, err := Parse(html)
+	want, err := ParseEdit(html)
 	if err != nil {
 		return err
 	}

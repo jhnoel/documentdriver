@@ -203,3 +203,39 @@ func TestSetParagraphFormatting(t *testing.T) {
 		t.Error("identity set wrote")
 	}
 }
+
+// TestParseEditOutOfRange: a value in the grammar's form that its
+// schema range does not allow (a defect read shows as the file stores
+// it) is a grammar error for Parse and read by ParseEdit, which renders
+// it back unchanged, so read's html for it is a fixed point.
+func TestParseEditOutOfRange(t *testing.T) {
+	for _, h := range []string{
+		`<p data-bu-size="10%">x</p>`,
+		`<p data-bu-size="0.5pt">x</p>`,
+		`<p style="line-height:99000%">x</p>`,
+		`<p style="margin-top:-0.05pt">x</p>`,
+		`<p style="margin-left:-1pt">x</p>`,
+		`<p style="text-indent:-7874pt">x</p>`,
+		`<ol><li data-type="arabicPeriod" data-start="0">x</li></ol>`,
+		`<p><span style="font-size:0.5pt">x</span></p>`,
+		`<p><span style="letter-spacing:-5000pt">x</span></p>`,
+	} {
+		if _, err := Parse(h); !errors.Is(err, ErrGrammar) {
+			t.Errorf("Parse(%s): err = %v, want a grammar error", h, err)
+		}
+		b, err := ParseEdit(h)
+		if err != nil {
+			t.Errorf("ParseEdit(%s): %v", h, err)
+			continue
+		}
+		if got := Render(b); got != h {
+			t.Errorf("ParseEdit(%s) renders %s", h, got)
+		}
+	}
+	// Anything else Parse refuses, ParseEdit refuses too.
+	for _, h := range []string{`<p data-bu-size="75.0005%">x</p>`, `<p style="line-height:1.5">x</p>`, `<ol><li data-type="arabicPeriod" data-start="x">a</li></ol>`} {
+		if _, err := ParseEdit(h); !errors.Is(err, ErrGrammar) {
+			t.Errorf("ParseEdit(%s): err = %v, want a grammar error", h, err)
+		}
+	}
+}

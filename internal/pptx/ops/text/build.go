@@ -170,11 +170,11 @@ func build(body *tree.Node, want Body, mode buildMode, rels Rels, gone map[int]b
 			out.Write(olds[match[i]].Bytes())
 		case pair[i] >= 0:
 			if err := b.para(&out, olds[pair[i]], p, i); err != nil {
-				return nil, false, err
+				return nil, false, inPara(err, i)
 			}
 		default:
 			if err := b.newPara(&out, p, mode != carryNone, neighbour(olds, match, pair, i)); err != nil {
-				return nil, false, err
+				return nil, false, inPara(err, i)
 			}
 		}
 	}
@@ -747,10 +747,20 @@ func (b *builder) pPr(src *tree.Node, p Para) ([]byte, error) {
 		}
 		e.setAttr("lvl", v)
 	}
-	for _, a := range []struct{ attr, want, cur string }{
-		{"marL", f.MarL, of.MarL}, {"marR", f.MarR, of.MarR}, {"indent", f.Indent, of.Indent}, {"defTabSz", f.DefTab, of.DefTab},
+	for _, a := range []struct {
+		attr, css, want, cur string
+		neg                  bool
+	}{
+		{"marL", "margin-left", f.MarL, of.MarL, false}, {"marR", "margin-right", f.MarR, of.MarR, false},
+		{"indent", "text-indent", f.Indent, of.Indent, true}, {"defTabSz", "tab-size", f.DefTab, of.DefTab, false},
 	} {
 		if a.want != a.cur {
+			if a.want != "" {
+				_, _, err := lengthPt(a.want, a.neg, "a:CT_TextParagraphProperties", a.attr)
+				if err := writeCheck(a.css+":", err); err != nil {
+					return nil, err
+				}
+			}
 			v, err := ptEMU(a.want)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", a.attr, err)
@@ -761,12 +771,17 @@ func (b *builder) pPr(src *tree.Node, p Para) ([]byte, error) {
 	if f.Dir != of.Dir {
 		e.setAttr("rtl", map[string]string{"": "", "rtl": "1", "ltr": "0"}[f.Dir])
 	}
-	for _, s := range []struct{ el, want, cur string }{{"lnSpc", f.LnSpc, of.LnSpc}, {"spcBef", f.SpcBef, of.SpcBef}, {"spcAft", f.SpcAft, of.SpcAft}} {
+	for _, s := range []struct{ el, css, want, cur string }{
+		{"lnSpc", "line-height", f.LnSpc, of.LnSpc}, {"spcBef", "margin-top", f.SpcBef, of.SpcBef}, {"spcAft", "margin-bottom", f.SpcAft, of.SpcAft},
+	} {
 		if s.want == s.cur {
 			continue
 		}
 		var el string
 		if s.want != "" {
+			if _, err := spacing(s.want); err != nil {
+				return nil, writeCheck(s.css+":", err)
+			}
 			inner, err := b.spacing(s.want)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", s.el, err)
@@ -790,6 +805,11 @@ func (b *builder) pPr(src *tree.Node, p Para) ([]byte, error) {
 		}
 	}
 	if f.BuSize != of.BuSize {
+		if f.BuSize != "" && f.BuSize != "text" {
+			if _, err := bulletSize(f.BuSize); err != nil {
+				return nil, writeCheck(fmt.Sprintf("data-bu-size=%q: ", f.BuSize), err)
+			}
+		}
 		var el string
 		switch {
 		case f.BuSize == "text":
@@ -829,6 +849,11 @@ func (b *builder) pPr(src *tree.Node, p Para) ([]byte, error) {
 		}
 	}
 	if ob != p.Bullet || of.StartAt != f.StartAt {
+		if f.StartAt != "" && f.StartAt != of.StartAt {
+			if err := writeCheck("data-start: ", startAt(f.StartAt)); err != nil {
+				return nil, err
+			}
+		}
 		var el string
 		switch {
 		case p.Bullet == "":
@@ -931,6 +956,9 @@ func (b *builder) rPr(src *tree.Node, f Fmt) ([]byte, error) {
 	if f.Size != old.Size {
 		v := ""
 		if f.Size != "" {
+			if _, err := fontSize(f.Size + "pt"); err != nil {
+				return nil, writeCheck("font-size:", err)
+			}
 			x, err := strconv.ParseFloat(f.Size, 64)
 			if err != nil {
 				return nil, fmt.Errorf("font size %q: %w", f.Size, err)
@@ -986,14 +1014,18 @@ func (b *builder) rPr(src *tree.Node, f Fmt) ([]byte, error) {
 		e.setAttr("lang", f.Lang)
 	}
 	for _, a := range []struct {
-		attr, want, cur, unit string
-		scale                 int
-	}{{"baseline", f.Baseline, old.Baseline, "%", 3}, {"spc", f.Spc, old.Spc, "pt", 2}} {
+		attr, css, want, cur, unit string
+		scale                      int
+		check                      func(string) (string, error)
+	}{{"baseline", "vertical-align:", f.Baseline, old.Baseline, "%", 3, baseline}, {"spc", "letter-spacing:", f.Spc, old.Spc, "pt", 2, letterSpacing}} {
 		if a.want == a.cur {
 			continue
 		}
 		v := ""
 		if a.want != "" {
+			if _, err := a.check(a.want); err != nil {
+				return nil, writeCheck(a.css, err)
+			}
 			x, ok := undecimal(strings.TrimSuffix(a.want, a.unit), a.scale)
 			if !ok {
 				return nil, fmt.Errorf("%s %q", a.attr, a.want)

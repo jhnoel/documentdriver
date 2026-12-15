@@ -222,7 +222,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 	case *AddSpec:
 		slide, id, ok := c.addr("at", s.At, false)
 		c.check(checkAdd(s))
-		c.check(checkFields(s.fields(), units, s.HTML))
+		c.check(checkFields(s.fields(), units, s.HTML, text.Parse))
 		if !ok {
 			return nil
 		}
@@ -233,7 +233,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		return &Add{Slide: slide, Units: units, Spec: *s}
 	case *SetSpec:
 		slide, id, ok := c.addr("at", s.Target, true)
-		c.check(checkFields(s.fields(), units, s.HTML))
+		c.check(checkFields(s.fields(), units, s.HTML, text.ParseEdit))
 		s.Target = id
 		if !ok {
 			return nil
@@ -243,7 +243,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		slide, id, cell := c.textAddr(s.Target)
 		if !s.HTML.Set {
 			c.check(fmt.Errorf("%w: html (the new text body; \"\" for an empty one)", ErrMissing))
-		} else if _, err := text.Parse(s.HTML.V); err != nil {
+		} else if _, err := text.ParseEdit(s.HTML.V); err != nil {
 			c.check(fmt.Errorf("html: %w", err))
 		}
 		return &TextSet{Slide: slide, Target: id, Cell: cell, HTML: s.HTML.V, Delete: s.Delete.V}
@@ -345,7 +345,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		at := c.slide("at", s.At)
 		if !s.HTML.Set {
 			c.check(fmt.Errorf("%w: html (the notes; \"\" for none)", ErrMissing))
-		} else if _, err := text.Parse(s.HTML.V); err != nil {
+		} else if _, err := text.ParseEdit(s.HTML.V); err != nil {
 			c.check(fmt.Errorf("html: %w", err))
 		}
 		return &SlideSetNotes{Slide: at, HTML: s.HTML.V}

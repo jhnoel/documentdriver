@@ -3263,6 +3263,16 @@ Real files have defects the tool did not make. The rule:
   or the save, and existing invalid values can be overwritten.
   `invalid_output` means this plan would add a nonconformity; `path`
   names the op and `detail` what it would add.
+- **A value out of its range is kept when sent back.** `read` shows a
+  value the file stores outside its schema type's range as it is stored
+  (pptx: a bullet size of `10%`, a font size of `0.5pt`, a negative left
+  margin). Sent back unchanged where it is, it is accepted: an identity
+  write writes nothing, and an edit beside it keeps it. A value the
+  target does not already hold there is checked as always: out of range,
+  it is `invalid_operation` at the field (pptx `text.set`,
+  `slide.set_notes` and `object.set`: `ops[n].html`, found once the
+  target is read, since only the target tells a kept value from a new
+  one; `object.add`, whose text is all new, refuses it with the plan).
 - **An op refuses only when its own target is too broken to edit
   safely**, and says so at that op with `unreadable_target` (`path`
   `ops[n].at`, `detail` saying what is wrong). This is the only refusal

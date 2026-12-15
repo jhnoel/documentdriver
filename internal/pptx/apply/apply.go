@@ -126,6 +126,7 @@ func Run(path string, planText []byte, opt Options) (*Result, error) {
 func opError(i int, err error) *cli.Error {
 	e := &cli.Error{Code: cli.CodeOperationFailed, Path: cli.Index("ops", i), Message: err.Error(), Cause: err}
 	var many *text.ManyError
+	var rng *text.RangeError
 	var own *cli.Error
 	switch {
 	case errors.As(err, &own):
@@ -137,6 +138,10 @@ func opError(i int, err error) *cli.Error {
 	case errors.As(err, &many):
 		e.Code, e.Matches, e.Path = cli.CodeAmbiguous, many.Matches, e.Path+".select"
 		e.Hint = "give occurrence (1-based) or all"
+	case errors.As(err, &rng):
+		// A value out of its schema range where the text does not
+		// already hold it: refused as Parse refuses it with the plan.
+		e.Code, e.Path, e.Message = cli.CodeInvalidOperation, e.Path+".html", "html: "+rng.Error()
 	case errors.Is(err, text.ErrNoMatch):
 		e.Code, e.Path = cli.CodeNotFound, e.Path+".select"
 	case errors.Is(err, prop.ErrNotDerived):

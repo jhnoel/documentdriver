@@ -3,7 +3,6 @@ package text
 import (
 	"errors"
 	"fmt"
-	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -72,7 +71,33 @@ func gerr(off int, format string, args ...any) error {
 //
 // Formatting elements may nest in any order; they must not contradict
 // each other. Anything else is an error naming the element or attribute.
-func Parse(h string) (Body, error) {
+//
+// A value in the grammar's form that its schema type's range does not
+// allow (a font size under 1pt) is an error; ParseEdit reads it.
+func Parse(h string) (Body, error) { return parser{}.parse(h) }
+
+// ParseEdit is Parse for html that replaces existing text (text.set,
+// slide.set_notes, object.set): a value its schema type's range does not
+// allow is read, since the text may already hold it (a defect read shows
+// as stored), and the build refuses it with a *RangeError wherever it
+// would write it. Every other error is Parse's.
+func ParseEdit(h string) (Body, error) { return parser{edit: true}.parse(h) }
+
+// parser reads the text grammar; edit is set for ParseEdit.
+type parser struct{ edit bool }
+
+// fault returns the parse error for a value check's err at off: nil when
+// err is a RangeError and ps reads for an edit (the build checks the
+// value where it writes it), else err as a grammar error.
+func (ps parser) fault(off int, err error) error {
+	if err == nil || ps.edit && isRange(err) {
+		return nil
+	}
+	return gerr(off, "%v", err)
+}
+
+// parse is Parse, with ps's handling of values out of range.
+func (ps parser) parse(h string) (Body, error) {
 	root, err := parseDOM(h)
 	if err != nil {
 		return Body{}, err
@@ -89,7 +114,7 @@ func Parse(h string) (Body, error) {
 	var b Body
 	if !block {
 		p := Para{Lvl: 1}
-		if p.Runs, err = inline(root.kids, Fmt{}); err != nil {
+		if p.Runs, err = ps.inline(root.kids, Fmt{}); err != nil {
 			return Body{}, err
 		}
 		b.Paras = append(b.Paras, p)
@@ -102,7 +127,7 @@ func Parse(h string) (Body, error) {
 				return Body{}, gerr(k.off, "text %q beside block elements; put it in a <p>", short(k.text))
 			}
 		case "p":
-			p, err := para(k, "")
+			p, err := ps.para(k, "")
 			if err != nil {
 				return Body{}, err
 			}
@@ -123,7 +148,7 @@ func Parse(h string) (Body, error) {
 				default:
 					return Body{}, gerr(li.off, "<%s> in <%s>: only <li> is allowed (levels are data-level, not nested lists)", li.tag, k.tag)
 				}
-				p, err := para(li, k.tag)
+				p, err := ps.para(li, k.tag)
 				if err != nil {
 					return Body{}, err
 				}
@@ -172,7 +197,7 @@ func set(s ...string) map[string]bool {
 }
 
 // para reads a <p> (list "") or an <li> in a <ul> or <ol>.
-func para(n *hnode, list string) (Para, error) {
+func (ps parser) para(n *hnode, list string) (Para, error) {
 	p := Para{Lvl: 1}
 	allowed := map[string]bool{"style": true, "data-algn": true, "data-level": true,
 		"data-bu-font": true, "data-bu-size": true, "data-bu-color": true, "data-tabs": true, "dir": true, "lang": true}
@@ -202,7 +227,9 @@ func para(n *hnode, list string) (Para, error) {
 			}
 			seen[d.prop] = true
 			if err := paraDecl(&p, d); err != nil {
-				return p, gerr(n.off, "<%s> %v", n.tag, err)
+				if err := ps.fault(n.off, fmt.Errorf("<%s> %w", n.tag, err)); err != nil {
+					return p, err
+				}
 			}
 		}
 	}
@@ -250,13 +277,13 @@ func para(n *hnode, list string) (Para, error) {
 		}
 		p.Bullet = "autonum:" + v
 		if s, ok := n.attr("data-start"); ok {
-			if err := edit.CheckAttr("a:CT_TextAutonumberBullet", "startAt", s); err != nil {
-				return p, gerr(n.off, "data-start: %v", err)
+			if err := ps.fault(n.off, wrap("data-start: ", startAt(s))); err != nil {
+				return p, err
 			}
 			p.PF.StartAt = s
 		}
 	}
-	if err := bulletAttrs(n, &p.PF); err != nil {
+	if err := ps.bulletAttrs(n, &p.PF); err != nil {
 		return p, err
 	}
 	if v, ok := n.attr("dir"); ok {
@@ -273,7 +300,7 @@ func para(n *hnode, list string) (Para, error) {
 		ctx.Lang = v
 	}
 	var err error
-	p.Runs, err = inline(n.kids, ctx)
+	p.Runs, err = ps.inline(n.kids, ctx)
 	return p, err
 }
 
@@ -290,51 +317,6 @@ var (
 	rePct     = regexp.MustCompile(`^(-?([0-9]+(\.[0-9]+)?|\.[0-9]+))%$`)
 	reTabStop = regexp.MustCompile(`^([0-9]+(\.[0-9]+)?pt)(:([A-Za-z]+))?$`)
 )
-
-// lengthPt reads "Npt" (negative when neg) and returns its canonical
-// form and EMU value, checked against attribute attr of a:pPr.
-func lengthPt(v string, neg bool, ctype, attr string) (string, int64, error) {
-	m := reLen.FindStringSubmatch(v)
-	if m == nil || !neg && strings.HasPrefix(v, "-") {
-		return "", 0, fmt.Errorf("%s: want points, such as 18pt", v)
-	}
-	x, _ := strconv.ParseFloat(m[1], 64)
-	emu := derive.RoundEMU(x * derive.EMUPerPoint)
-	if math.Abs(x) > 1e9 {
-		return "", 0, fmt.Errorf("%s: out of range", v)
-	}
-	if err := edit.CheckAttr(ctype, attr, strconv.FormatInt(int64(emu), 10)); err != nil {
-		return "", 0, fmt.Errorf("%s: %v", v, err)
-	}
-	return derive.FormatNum(float64(emu)/derive.EMUPerPoint) + "pt", int64(emu), nil
-}
-
-// spacing reads a CT_TextSpacing value: "N%" (a:spcPct, 1000ths of a
-// percent, a:ST_TextSpacingPercentOrPercentString) or "Npt" (a:spcPts,
-// 100ths of a point, a:ST_TextSpacingPoint).
-func spacing(v string) (string, error) {
-	if m := rePct.FindStringSubmatch(v); m != nil {
-		x, ok := undecimal(m[1], 3)
-		if !ok {
-			return "", fmt.Errorf("%s: at most three decimals", v)
-		}
-		if err := edit.CheckAttr("a:CT_TextSpacingPercent", "val", strconv.FormatInt(x, 10)); err != nil {
-			return "", fmt.Errorf("%s: %v", v, err)
-		}
-		return decimal(x, 3) + "%", nil
-	}
-	if m := reLen.FindStringSubmatch(v); m != nil {
-		x, ok := undecimal(m[1], 2)
-		if !ok {
-			return "", fmt.Errorf("%s: at most two decimals", v)
-		}
-		if err := edit.CheckAttr("a:CT_TextSpacingPoint", "val", strconv.FormatInt(x, 10)); err != nil {
-			return "", fmt.Errorf("%s: %v", v, err)
-		}
-		return decimal(x, 2) + "pt", nil
-	}
-	return "", fmt.Errorf("%s: want a percentage of a line (150%%) or points (12pt)", v)
-}
 
 // paraDecl applies one paragraph style declaration.
 func paraDecl(p *Para, d decl) error {
@@ -364,13 +346,13 @@ func paraDecl(p *Para, d decl) error {
 		return fmt.Errorf("style property %s: paragraphs take text-align, line-height, margin-top, margin-bottom, margin-left, margin-right, text-indent and tab-size", d.prop)
 	}
 	if err != nil {
-		return fmt.Errorf("%s:%v", d.prop, err)
+		return fmt.Errorf("%s:%w", d.prop, err)
 	}
 	return nil
 }
 
 // bulletAttrs reads the bullet font, size and colour and the tab stops.
-func bulletAttrs(n *hnode, f *PFmt) error {
+func (ps parser) bulletAttrs(n *hnode, f *PFmt) error {
 	if v, ok := n.attr("data-bu-font"); ok {
 		if v == "text" {
 			f.BuFont = v
@@ -386,27 +368,17 @@ func bulletAttrs(n *hnode, f *PFmt) error {
 		}
 	}
 	if v, ok := n.attr("data-bu-size"); ok {
-		switch {
-		case v == "text":
+		if v == "text" {
 			f.BuSize = v
-		case rePct.MatchString(v):
-			// Written in 1000ths of a percent as PowerPoint writes them
-			// and read shows them (46.985%), between the whole
-			// percentages a:ST_TextBulletSizePercent allows (25% to
-			// 400%): both whole percentages around the value are in it.
-			x, ok := undecimal(strings.TrimSuffix(v, "%"), 3)
-			if !ok || !bulletPercent(x) {
-				return gerr(n.off, "data-bu-size=%q: want 25%% to 400%% (to 1000ths of a percent), points (12pt) or text", v)
+		} else {
+			sz, err := bulletSize(v)
+			if sz == "" {
+				return gerr(n.off, "data-bu-size=%q: %v", v, err)
 			}
-			f.BuSize = decimal(x, 3) + "%"
-		case reLen.MatchString(v):
-			x, ok := undecimal(strings.TrimSuffix(v, "pt"), 2)
-			if !ok || edit.CheckAttr("a:CT_TextBulletSizePoint", "val", strconv.FormatInt(x, 10)) != nil {
-				return gerr(n.off, "data-bu-size=%q: want 1pt to 4000pt (a:ST_TextFontSize)", v)
+			if err := ps.fault(n.off, wrap(fmt.Sprintf("data-bu-size=%q: ", v), err)); err != nil {
+				return err
 			}
-			f.BuSize = decimal(x, 2) + "pt"
-		default:
-			return gerr(n.off, "data-bu-size=%q: want a percentage of the text (75%%), points (12pt) or text", v)
+			f.BuSize = sz
 		}
 	}
 	if v, ok := n.attr("data-bu-color"); ok {
@@ -430,6 +402,8 @@ func bulletAttrs(n *hnode, f *PFmt) error {
 			if m == nil {
 				return gerr(n.off, "data-tabs stop %q: want a position in points, optionally :l, :ctr, :r or :dec", s)
 			}
+			// a:ST_Coordinate32 holds every position a file can store,
+			// so one out of range is never read's and is refused here.
 			pos, _, err := lengthPt(m[1], false, "a:CT_TextTabStop", "pos")
 			if err != nil {
 				return gerr(n.off, "data-tabs: %v", err)
@@ -451,7 +425,7 @@ func bulletAttrs(n *hnode, f *PFmt) error {
 }
 
 // inline reads paragraph content under the formatting ctx.
-func inline(kids []*hnode, ctx Fmt) ([]Run, error) {
+func (ps parser) inline(kids []*hnode, ctx Fmt) ([]Run, error) {
 	var out []Run
 	var walk func(kids []*hnode, ctx Fmt, top bool) error
 	walk = func(kids []*hnode, ctx Fmt, top bool) error {
@@ -472,7 +446,7 @@ func inline(kids []*hnode, ctx Fmt) ([]Run, error) {
 				out = append(out, r)
 				continue
 			}
-			f, err := apply(k, ctx)
+			f, err := ps.apply(k, ctx)
 			if err != nil {
 				return err
 			}
@@ -522,7 +496,7 @@ func placeholder(n *hnode, top bool) (Run, error) {
 }
 
 // apply returns ctx with the formatting of element n added.
-func apply(n *hnode, ctx Fmt) (Fmt, error) {
+func (ps parser) apply(n *hnode, ctx Fmt) (Fmt, error) {
 	only := func(names ...string) error {
 		for _, a := range n.attrs {
 			ok := false
@@ -632,7 +606,7 @@ func apply(n *hnode, ctx Fmt) (Fmt, error) {
 			}
 			f.Lang = v
 		}
-		return span(n, f)
+		return ps.span(n, f)
 	case "p", "ul", "ol", "li":
 		return f, gerr(n.off, "block <%s> inside a paragraph", n.tag)
 	default:
@@ -648,7 +622,7 @@ var (
 )
 
 // span adds a <span>'s formatting to f.
-func span(n *hnode, f Fmt) (Fmt, error) {
+func (ps parser) span(n *hnode, f Fmt) (Fmt, error) {
 	setTri := func(cur *string, prop string) error {
 		if *cur == "on" {
 			return gerr(n.off, "%s:normal inside <%s>", prop, map[string]string{"font-weight": "b", "font-style": "i"}[prop])
@@ -697,16 +671,13 @@ func span(n *hnode, f Fmt) (Fmt, error) {
 				}
 				f.U = "none"
 			case "font-size":
-				m := reSize.FindStringSubmatch(d.val)
-				if m == nil {
-					return f, gerr(n.off, "font-size:%s: want points, such as 18pt", d.val)
+				s, err := fontSize(d.val)
+				if s == "" {
+					return f, gerr(n.off, "font-size:%v", err)
 				}
-				x, _ := strconv.ParseFloat(strings.TrimSuffix(d.val, "pt"), 64)
-				sz := math.Round(x * 100)
-				if sz > math.MaxInt32 || edit.CheckAttr("a:CT_TextCharacterProperties", "sz", strconv.FormatInt(int64(sz), 10)) != nil {
-					return f, gerr(n.off, "font-size:%s: out of range (1pt to 4000pt, a:ST_TextFontSize)", d.val)
+				if err := ps.fault(n.off, wrap("font-size:", err)); err != nil {
+					return f, err
 				}
-				s := derive.FormatNum(sz / 100)
 				if f.Size != "" && f.Size != s {
 					return f, gerr(n.off, "font-size:%s contradicts an enclosing %spt", d.val, f.Size)
 				}
@@ -725,16 +696,13 @@ func span(n *hnode, f Fmt) (Fmt, error) {
 				}
 				f.Font, f.HasFont = font, true
 			case "vertical-align":
-				m := rePct.FindStringSubmatch(d.val)
-				var x int64
-				ok := m != nil
-				if ok {
-					x, ok = undecimal(m[1], 3)
+				b, err := baseline(d.val)
+				if b == "" {
+					return f, gerr(n.off, "vertical-align:%v", err)
 				}
-				if !ok || edit.CheckAttr("a:CT_TextCharacterProperties", "baseline", strconv.FormatInt(x, 10)) != nil {
-					return f, gerr(n.off, "vertical-align:%s: want the baseline shift as a percentage of the font size (30%%, -25%%), at most three decimals", d.val)
+				if err := ps.fault(n.off, wrap("vertical-align:", err)); err != nil {
+					return f, err
 				}
-				b := decimal(x, 3) + "%"
 				if f.Baseline != "" && f.Baseline != b {
 					return f, gerr(n.off, "vertical-align:%s contradicts an enclosing %s", d.val, f.Baseline)
 				}
@@ -755,16 +723,13 @@ func span(n *hnode, f Fmt) (Fmt, error) {
 					return f, err
 				}
 			case "letter-spacing":
-				m := reLen.FindStringSubmatch(d.val)
-				var x int64
-				ok := m != nil
-				if ok {
-					x, ok = undecimal(m[1], 2)
+				sp, err := letterSpacing(d.val)
+				if sp == "" {
+					return f, gerr(n.off, "letter-spacing:%v", err)
 				}
-				if !ok || edit.CheckAttr("a:CT_TextCharacterProperties", "spc", strconv.FormatInt(x, 10)) != nil {
-					return f, gerr(n.off, "letter-spacing:%s: want points from -4000pt to 4000pt, at most two decimals", d.val)
+				if err := ps.fault(n.off, wrap("letter-spacing:", err)); err != nil {
+					return f, err
 				}
-				sp := decimal(x, 2) + "pt"
 				if f.Spc != "" && f.Spc != sp {
 					return f, gerr(n.off, "letter-spacing:%s contradicts an enclosing %s", d.val, f.Spc)
 				}
@@ -1089,15 +1054,6 @@ func fromHTMLX(n *htmlx.Node) *hnode {
 }
 
 var grammarTags = set("p", "ul", "ol", "li", "b", "i", "u", "s", "a", "span", "br", "opaque")
-
-// bulletPercent reports whether x 1000ths of a percent is a bullet size
-// a:ST_TextBulletSizePercent bounds: the whole percentages below and
-// above it are both values of the type.
-func bulletPercent(x int64) bool {
-	lo, hi := x/1000, (x+999)/1000
-	return x >= 0 && edit.CheckValue("a:ST_TextBulletSizePercent", strconv.FormatInt(lo, 10)+"%") == nil &&
-		edit.CheckValue("a:ST_TextBulletSizePercent", strconv.FormatInt(hi, 10)+"%") == nil
-}
 
 // runeAt returns the character at byte offset i of s, the one
 // xmlscan.InvalidCharAt names (U+FFFD for a byte that is not UTF-8).

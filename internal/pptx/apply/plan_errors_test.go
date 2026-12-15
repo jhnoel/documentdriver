@@ -107,11 +107,13 @@ func TestPlanValuesAccepted(t *testing.T) {
 			t.Errorf("%s: err = %v, want the plan to compile (and the absent deck to fail with io)", plan, err)
 		}
 	}
-	for _, size := range []string{"24.999%", "400.001%", "46.9855%"} {
+	// A size out of range needs the deck: text.set keeps one the text
+	// already holds (docs/contract.md section 7, round trip), so the
+	// deck is the fixture; a size in no form read shows needs none.
+	for size, deck := range map[string]string{"24.999%": testdeck.Minimal(t), "400.001%": testdeck.Minimal(t), "46.9855%": filepath.Join(t.TempDir(), "absent.pptx")} {
 		plan := `{"ops":[{"op":"text.set","at":"slide1/s2","html":"<ul><li data-char=\"-\" data-bu-size=\"` + size + `\">a</li></ul>"}]}`
-		_, err := Run(filepath.Join(t.TempDir(), "absent.pptx"), []byte(plan), Options{DryRun: true})
-		var es cli.Errors
-		if !errors.As(err, &es) || len(es) != 1 || es[0].Code != cli.CodeInvalidOperation || es[0].Path != "ops[0].html" {
+		_, err := Run(deck, []byte(plan), Options{DryRun: true})
+		if e := oneError(err); e == nil || e.Code != cli.CodeInvalidOperation || e.Path != "ops[0].html" {
 			t.Errorf("bu-size %s: err = %v, want invalid_operation at ops[0].html", size, err)
 		}
 	}

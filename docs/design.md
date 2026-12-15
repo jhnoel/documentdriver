@@ -1255,6 +1255,16 @@ dash `"foo"`, arrows `"foo"`/`"huge"`, unknown colour names).
   `270` write the same bytes. The transform codec also refuses, as
   `ErrInexpressible`, a child-space value too large to round to an
   int64, so no arithmetic wraps (hunt finding 10).
+  The exception is a text value in the grammar's form whose schema
+  range rejects it (`text.RangeError`: spacing, margins, indent, tab
+  size, bullet size, start number, font size, baseline, letter
+  spacing): a file may already store one, and read shows it as stored,
+  so `text.ParseEdit` (text.set, slide.set_notes, object.set) reads it
+  and the builder checks each value only where it writes it, that is
+  where the paragraph or run it lands on (or carries its properties
+  from) holds another; there it is refused, `invalid_operation` at
+  `ops[n].html` (contract section 10; hunt-docx-pptx finding 9).
+  object.add parses with `text.Parse`, which refuses it with the plan.
   Not typed by the schema, so not limited: adjust-value formulas
   (`ST_GeomGuideFormula` is a string), names, typefaces, bullet
   characters. The tool's own words (`"custom"` geometry and dashes,
