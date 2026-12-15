@@ -126,7 +126,7 @@ func setTextBlock(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 		return nil, "", err
 	}
 	if len(control) > 0 {
-		if err := ws.SetRowCells(addr, controlsSection, textPositionRow, control); err != nil {
+		if err := ws.SetRowCells(addr, controlSection, textPositionRow, control); err != nil {
 			return nil, "", err
 		}
 	}

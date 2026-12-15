@@ -13,7 +13,7 @@ import (
 
 // SetRowCells sets cells (name, V, U, F; an empty U or F removes the
 // attribute) in the named row row of section on the shape at shape
-// (Controls.TextPosition is section "Controls", row "TextPosition"):
+// (Controls.TextPosition is section "Control", row "TextPosition"):
 // the shape's own row when it stores one (and has not deleted it),
 // else a new local row holding only these cells, in a section created
 // in schema order when the shape has none, as Visio writes an

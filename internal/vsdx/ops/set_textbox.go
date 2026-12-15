@@ -14,9 +14,12 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
-// The Controls row Visio's Dynamic connector moves its text with.
+// The control handle row Visio's Dynamic connector moves its text
+// with: section Control (as Visio stores it and the schema names it,
+// Control_Type), row TextPosition, which formulas name
+// Controls.TextPosition.
 const (
-	controlsSection = "Controls"
+	controlSection  = "Control"
 	textPositionRow = "TextPosition"
 )
 

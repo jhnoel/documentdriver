@@ -37,9 +37,9 @@ var placeForms = map[string]cellForm{
 // placeSections are the sections whose cells are lengths a place
 // write recomputes (Geometry rows, control handles, connection
 // points): compared in points. Control handles are stored as section
-// Control; text_block writes its TextPosition row as Controls.
+// Control, where text_block writes its TextPosition row.
 var placeSections = map[string]bool{
-	vsd.SectionGeometry: true, "Control": true, "Controls": true, "Connection": true,
+	vsd.SectionGeometry: true, controlSection: true, vsd.SectionConnection: true,
 }
 
 // SettleCells settles, after the plan's last operation, the cells the
@@ -52,8 +52,9 @@ var placeSections = map[string]bool{
 //     groupBoundIntact), gets the input's own V, U and F back;
 //   - when read shows a 2-D shape where the input placed it (placeBack:
 //     box, rot and flips from its place cells), each of its place cells
-//     (placeCells; textCells when its text block's box is the input's
-//     too) gets the input's bytes back, or is removed when the plan made
+//     (placeCells; textCells and the Control row the text pins read
+//     when its text block's box is the input's too) gets the input's
+//     bytes back, or is removed when the plan made
 //     it, though a box sent back in read's rounding left it in other
 //     digits;
 //   - on such a shape, a value a place write recomputed (a place or
@@ -99,8 +100,14 @@ func SettleCells(ws *edit.Workspace, inches bool) error {
 	}
 	// placeCellBack: the cell is a place cell of a shape read shows
 	// where the input placed it (a text cell needs the text block
-	// back as well).
+	// back as well); or a cell of the control row a connector's text
+	// pins read, once the text block is back (text_block writes it
+	// with the pins, so it goes back with them).
 	placeCellBack := func(c edit.WrittenCell) bool {
+		if textControl(c.Key) {
+			v := verdict(c)
+			return v.shape && v.text
+		}
 		if c.Key.Section != "" {
 			return false
 		}
@@ -194,7 +201,7 @@ var textCells = map[string]bool{
 // which a Dynamic connector's TxtPinX and TxtPinY read (text_block
 // writes its TextPosition row).
 func textControl(key sheet.Key) bool {
-	return key.Section == "Control" || key.Section == "Controls"
+	return key.Section == controlSection
 }
 
 // placeDependent reports whether key names a cell a place write

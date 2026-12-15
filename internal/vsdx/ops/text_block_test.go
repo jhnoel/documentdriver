@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/vsdx/apply"
 	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
@@ -420,15 +422,25 @@ func TestTextBoxDynamicConnector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Visio stores control handles in Section N='Control' (the
+	// schema's Control_Type; the corpus has no 'Controls' section),
+	// and s3 already has one with the TextPosition row: the move
+	// updates that row, in that section, and adds no other.
 	var ctrl map[string][3]string
+	sections, rows := map[string]int{}, 0
 	for sec := range textSetShapeNode(t, data, 3).ElementsSeq() {
-		if n, _ := sec.Attr("N"); sec.Local() != vsd.ElemSection || n != "Controls" {
+		n, _ := sec.Attr("N")
+		if sec.Local() == vsd.ElemSection {
+			sections[n]++
+		}
+		if sec.Local() != vsd.ElemSection || n != "Control" {
 			continue
 		}
 		for row := range sec.ElementsSeq() {
 			if n, _ := row.Attr("N"); n != "TextPosition" {
 				continue
 			}
+			rows++
 			ctrl = map[string][3]string{}
 			for c := range row.ElementsSeq() {
 				n, _ := c.Attr("N")
@@ -441,8 +453,59 @@ func TestTextBoxDynamicConnector(t *testing.T) {
 	if ctrl == nil || ctrl["X"][0] != cells["TxtPinX"][0] || ctrl["Y"][0] != cells["TxtPinY"][0] || ctrl["X"][2] != "" || ctrl["YDyn"] != [3]string{cells["TxtPinY"][0], "", "Inh"} {
 		t.Errorf("Controls.TextPosition = %v, want X and Y the pins (no formula), XDyn and YDyn their F=Inh caches", ctrl)
 	}
+	if sections["Control"] != 1 || sections["Controls"] != 0 || rows != 1 {
+		t.Errorf("s3 sections %v with %d TextPosition rows, want one Control section, no Controls, one row", sections, rows)
+	}
 	if _, changed := refusalOut(t, out, `{"ops":[{"op":"object.set","at":"page0/s3","text_block":{"box":[135.91,140,40,17.6]}}]}`); len(changed) != 0 {
 		t.Errorf("identity: changed = %v", changed)
 	}
 	expectRefusal(t, out, `{"ops":[{"op":"object.set","at":"page0/s3","text_block":{"box":[135.91,140,40,30]}}]}`, "text_block", "TxtHeight is bound to a formula")
+	// Moved and sent back as read showed it, the text writes nothing
+	// (R2): settle takes the Control row back with the text cells.
+	res, err := apply.Run(src, parsePlan(t, `{"ops":[
+ {"op":"object.set","at":"page0/s3","text_block":{"box":[135.91,140,40,17.6]}},
+ {"op":"object.set","at":"page0/s3","text_block":{"box":[135.91,181.12,40,17.6]}}]}`), apply.Options{Out: filepath.Join(t.TempDir(), "back.vsdx")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Parts) != 0 {
+		t.Errorf("moved and sent back: wrote %v, want nothing", res.Parts)
+	}
+}
+
+// TestTextBoxConnectorRestoreCorpus checks R2 on Visio-drawn Dynamic
+// connectors whose Control/TextPosition row read does not show to the
+// stored digits (restore sweep, text_block family): moving the text
+// block and sending back the box read showed writes nothing, the
+// control row's X and Y going back to the input's bytes with the text
+// pins they drive.
+func TestTextBoxConnectorRestoreCorpus(t *testing.T) {
+	for _, c := range []struct{ file, at string }{
+		{"vsdx-js/tests/Connectors.vsdx", "page0/s42"},
+		{"dave-howard-vsdx/tests/test7_with_connector.vsdx", "page0/s7"},
+		{"dave-howard-vsdx/tests/test4_connectors.vsdx", "page0/s7"},
+	} {
+		t.Run(c.file, func(t *testing.T) {
+			src := corpusFile(t, c.file)
+			var tb struct {
+				Box []float64 `json:"box"`
+			}
+			if err := json.Unmarshal(readObj(t, src, c.at)["text_block"], &tb); err != nil || len(tb.Box) != 4 {
+				t.Fatalf("%s text_block: %v %v", c.at, tb.Box, err)
+			}
+			box := func(dx float64) string {
+				return "[" + strconv.FormatFloat(tb.Box[0]+dx, 'f', -1, 64) + "," + strconv.FormatFloat(tb.Box[1], 'f', -1, 64) + "," +
+					strconv.FormatFloat(tb.Box[2], 'f', -1, 64) + "," + strconv.FormatFloat(tb.Box[3], 'f', -1, 64) + "]"
+			}
+			plan := `{"ops":[{"op":"object.set","at":"` + c.at + `","text_block":{"box":` + box(10) + `}},` +
+				`{"op":"object.set","at":"` + c.at + `","text_block":{"box":` + box(0) + `}}]}`
+			res, err := apply.Run(src, parsePlan(t, plan), apply.Options{Out: filepath.Join(t.TempDir(), "out.vsdx")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Parts) != 0 {
+				t.Errorf("%s moved and sent back: wrote %v, want nothing", plan, res.Parts)
+			}
+		})
+	}
 }
