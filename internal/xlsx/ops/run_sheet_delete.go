@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"errors"
 	"maps"
 	"slices"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
@@ -23,7 +26,7 @@ type SheetDelete struct {
 // opSheetDelete is sheet.delete's entry in the operation table.
 var opSheetDelete = OpDef{
 	Name: "sheet.delete", New: func() Spec { return &SheetDelete{} },
-	Summary: "Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go.",
+	Summary: "Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dangling-link hazards.",
 	Rules:   sheetDeleteRules,
 	Adjusts: deleteAdjusts, Refuses: deleteRefuses,
 }
@@ -63,7 +66,10 @@ var ownedKinds = []string{
 // recalculation only when a formula read the sheet, and drops the
 // calculation chain when the sheet held formulas (DropCalcChain). Deleted: the sheet and
 // its own defined names; changed: each sheet and name rewritten; the
-// ref-error hazard names every cell and name that became #REF!.
+// ref-error hazard names every cell and name that became #REF!. What it
+// leaves naming the sheet (hyperlinks, drawing text links, form control
+// links) apply reports as dangling-link hazards at the end of the plan
+// (DanglingLinks), where a later op may have made the sheet again.
 func (o *SheetDelete) Run(env *Env) error {
 	ref, ok := env.WS.SheetRef(o.At.Name)
 	if !ok {
@@ -435,4 +441,250 @@ func activateVisible(env *Env, before []int, deleted int) error {
 		}
 	}
 	return nil
+}
+
+// DanglingLink is a reference to a deleted sheet that sheet.delete
+// leaves as it was (contract §3), as the dangling-link hazard reports
+// it (ruling C10): ID the hyperlink's cell or area, or the sheet
+// holding the drawing or form control; Detail the location or formula.
+type DanglingLink struct {
+	ID, Detail string
+}
+
+// DanglingLinks returns the references of ws, as the plan leaves it,
+// that name a sheet in gone (sheets the plan deleted that no sheet of
+// ws is called), in tab order: on each worksheet, its cell hyperlinks
+// whose location (an internal link: no relationship) names one, id the
+// hyperlink's ref on that sheet; on every sheet, its drawings' internal
+// hyperlink locations and shape text links (sp@textlink) and its form
+// controls' formulas (ctrlProp formControlPr's fmlaLink, fmlaRange,
+// fmlaGroup and fmlaTxbx; a legacy VML control's x:Fmla* elements), id
+// the sheet. Text inside strings (INDIRECT("Gone!A1")) is not parsed.
+// A sheet or part that cannot be read is passed over: a defect of the
+// input never blocks (contract §10), and what it names is unknown.
+func DanglingLinks(ws *edit.Workspace, gone []string) []DanglingLink {
+	names := func(f string) bool {
+		return slices.ContainsFunc(gone, func(g string) bool { return namesSheet(f, g) })
+	}
+	touched := ws.Touched()
+	var out []DanglingLink
+	for _, sr := range ws.Sheets() {
+		if sr.Part == "" {
+			continue
+		}
+		if sr.Kind == edit.KindWorksheet && mayHoldLinks(ws, sr, touched) {
+			out = append(out, cellLinks(ws, sr, names)...)
+		}
+		out = append(out, partLinks(ws, sr, names)...)
+	}
+	return out
+}
+
+// mayHoldLinks reports whether worksheet sr may hold cell hyperlinks,
+// so that cellLinks opens it: true when the plan touched its part
+// (touched is ws.Touched) or its part cannot be read here, and
+// otherwise when its text has "hyperlink" in it. The test is a
+// prefilter on the text, not a parse: it spares a full scan of every
+// large untouched sheet with no hyperlinks (a sheet.delete of a small
+// sheet beside a 200,000-row one took twice the time and 30 MB more
+// without it). The part is streamed (opc.Part.WriteTo), never held
+// whole, and the stream stops at the first match.
+func mayHoldLinks(ws *edit.Workspace, sr edit.SheetRef, touched []string) bool {
+	if slices.Contains(touched, opc.PartKey(sr.Part)) {
+		return true
+	}
+	pt, err := ws.Package().Part(sr.Part)
+	if err != nil {
+		return true
+	}
+	w := &containsWriter{needle: []byte("hyperlink")}
+	if _, err := pt.WriteTo(w); err != nil {
+		return true // found (errFound), or unreadable: cellLinks decides
+	}
+	return false
+}
+
+// cellLinks returns the internal cell hyperlinks of worksheet sr (as
+// the overlay leaves them) whose location names reports true for; none
+// when the sheet or its hyperlinks cannot be read.
+func cellLinks(ws *edit.Workspace, sr edit.SheetRef, names func(string) bool) []DanglingLink {
+	s, err := ws.Sheet(sr.Name)
+	if err != nil {
+		return nil
+	}
+	defer ws.Release(sr.Name)
+	xml, present, err := s.Element("hyperlinks")
+	if err != nil || !present {
+		return nil
+	}
+	list, err := sheet.ReadHyperlinks(xml, s.RootDeclarations())
+	if err != nil {
+		return nil
+	}
+	var out []DanglingLink
+	for _, h := range list.Links {
+		if h.RID != "" || h.Location == "" || !names(h.Location) {
+			continue // an external link's location is a place in its target
+		}
+		id := model.SheetID(sr.Name)
+		if h.AreaOK {
+			id = model.Qualified(sr.Name, h.Area)
+		}
+		out = append(out, DanglingLink{ID: id, Detail: h.Location})
+	}
+	return out
+}
+
+// partLinks returns the references sr's drawings and form controls
+// hold (DanglingLinks) that names reports true for, id the sheet, in
+// the order of sr's relationships; a part or relationships part that
+// cannot be read gives none.
+func partLinks(ws *edit.Workspace, sr edit.SheetRef, names func(string) bool) []DanglingLink {
+	rels, err := ws.Package().Rels(sr.Part)
+	if err != nil {
+		return nil
+	}
+	id := model.SheetID(sr.Name)
+	var out []DanglingLink
+	add := func(fs []string) {
+		for _, f := range fs {
+			if names(f) {
+				out = append(out, DanglingLink{ID: id, Detail: f})
+			}
+		}
+	}
+	for _, r := range rels.All() {
+		if r.External() {
+			continue
+		}
+		target, err := rels.TargetPart(r)
+		if err != nil {
+			continue
+		}
+		switch {
+		case ctypes.Is(r.Type, ctypes.RelDrawing):
+			add(drawingLinks(ws, target))
+			if text, err := ws.PartText(target); err == nil {
+				add(linkFormulas(text, false))
+			}
+		case ctypes.Is(r.Type, ctypes.RelCtrlProp):
+			if text, err := ws.PartText(target); err == nil {
+				add(linkFormulas(text, true))
+			}
+		case ctypes.Is(r.Type, ctypes.RelVmlDrawing):
+			if text, err := ws.PartText(target); err == nil {
+				add(vmlFormulas(text))
+			}
+		}
+	}
+	return out
+}
+
+// drawingLinks returns the locations of drawing part's internal
+// hyperlinks (relationship targets "#Sheet!A1"); none when its
+// relationships cannot be read.
+func drawingLinks(ws *edit.Workspace, part string) []string {
+	rels, err := ws.Package().Rels(part)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, r := range rels.All() {
+		if loc, ok := strings.CutPrefix(r.Target, "#"); ok && !r.External() && ctypes.Is(r.Type, ctypes.RelHyperlink) {
+			out = append(out, loc)
+		}
+	}
+	return out
+}
+
+// linkFormulas returns the formulas a drawing part's shapes link their
+// text to (sp@textlink; control false) or a form control part's
+// formControlPr formula attributes (formControlAttrs; control true), in
+// document order; none when src does not scan.
+func linkFormulas(src string, control bool) []string {
+	v := &linkFormulaVisitor{control: control}
+	if err := tree.ScanString(src, v); err != nil {
+		return nil
+	}
+	return v.found
+}
+
+// linkFormulaVisitor collects linkFormulas' attribute values.
+type linkFormulaVisitor struct {
+	control bool
+	found   []string
+}
+
+// Start collects the formula attributes of an sp (a drawing) or a
+// formControlPr (a form control).
+func (v *linkFormulaVisitor) Start(n *tree.Node) error {
+	switch {
+	case !v.control && n.Local() == "sp":
+		if f, ok := n.Attr("textlink"); ok && f != "" {
+			v.found = append(v.found, f)
+		}
+	case v.control && n.Local() == "formControlPr":
+		for _, a := range formControlAttrs {
+			if f, ok := n.Attr(a); ok && f != "" {
+				v.found = append(v.found, f)
+			}
+		}
+	}
+	return nil
+}
+
+// End does nothing: the formulas are attributes.
+func (v *linkFormulaVisitor) End(*tree.Node) error { return nil }
+
+// Leaf does nothing: the formulas are attributes.
+func (v *linkFormulaVisitor) Leaf(*tree.Node) error { return nil }
+
+// vmlFormulas returns the texts of a VML part's x:Fmla* elements (a
+// legacy form control's formulas), decoded, in document order; none
+// when src does not lex. VML as Excel writes it is not well-formed XML,
+// so it is walked as xmlscan tokens (as vmlNamesSheet does).
+func vmlFormulas(src string) []string {
+	var out []string
+	inFmla := false
+	for pos := 0; pos < len(src); {
+		t, err := xmlscan.Next(src, pos)
+		if err != nil {
+			return nil
+		}
+		pos = t.End
+		if t.Kind == xmlscan.Text && inFmla {
+			out = append(out, xmlscan.DecodeText(src[t.Start:t.End]))
+		}
+		inFmla = t.Kind == xmlscan.StartTag && strings.HasPrefix(t.Local(src), "Fmla")
+	}
+	return out
+}
+
+// errFound stops containsWriter's stream at its first match.
+var errFound = errors.New("found")
+
+// containsWriter is an io.Writer that looks for needle in the bytes
+// streamed through it, across write boundaries, and fails with
+// errFound once it has seen it.
+type containsWriter struct {
+	needle []byte
+	tail   []byte // the last len(needle)-1 bytes written
+}
+
+// Write looks for the needle in p and where it straddles the previous
+// write; it reports errFound on a match.
+func (c *containsWriter) Write(p []byte) (int, error) {
+	k := len(c.needle) - 1
+	edge := append(c.tail, p[:min(k, len(p))]...)
+	if bytes.Contains(edge, c.needle) || bytes.Contains(p, c.needle) {
+		return 0, errFound
+	}
+	if len(edge) > k {
+		edge = edge[len(edge)-k:]
+	}
+	c.tail = append(c.tail[:0], edge...)
+	if len(p) >= k {
+		c.tail = append(c.tail[:0], p[len(p)-k:]...)
+	}
+	return len(p), nil
 }

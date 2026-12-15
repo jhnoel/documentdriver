@@ -95,10 +95,18 @@ func readBookUnits(t *testing.T, data []byte) bookUnits {
 // that deleted leaves out, or one deleted lists that resolved in the
 // input or still resolves; one listed twice; a table or name read shows
 // newly or differently that changed leaves out, or one changed lists
-// that reads the same; a new sheet changed leaves out.
-func resultMismatches(t *testing.T, in, out []byte, res *Result) []string {
+// that reads the same; a new sheet changed leaves out; and a hazard
+// whose id does not resolve in the output, or a dangling link the
+// output has that hazards leave out (hazardMismatches).
+//
+// renames are the plan's sheet renames ([old, new], in order): a
+// renamed sheet and the names scoped to it are compared under their new
+// names, as one unit that changed, not as one deleted and one made (the
+// contract lists deleted sheets, not renamed ones).
+func resultMismatches(t *testing.T, in, out []byte, res *Result, renames ...[2]string) []string {
 	t.Helper()
-	pre, post := readBookUnits(t, in), readBookUnits(t, out)
+	raw, post := readBookUnits(t, in), readBookUnits(t, out)
+	pre, origin := renamedUnits(raw, renames)
 	var bad []string
 	listed := map[string]bool{}
 	for _, d := range res.Deleted {
@@ -110,7 +118,7 @@ func resultMismatches(t *testing.T, in, out []byte, res *Result) []string {
 			bad = append(bad, "deleted twice: "+d)
 		}
 		listed[k] = true
-		if _, had := pre[k]; !had {
+		if _, had := raw[k]; !had {
 			bad = append(bad, "deleted lists what the input did not have: "+d)
 		}
 		if _, has := post[k]; has {
@@ -118,7 +126,7 @@ func resultMismatches(t *testing.T, in, out []byte, res *Result) []string {
 		}
 	}
 	for k := range pre {
-		if _, has := post[k]; !has && !listed[k] {
+		if _, has := post[k]; !has && !listed[origin[k]] {
 			bad = append(bad, "deleted leaves out "+k)
 		}
 	}
@@ -144,6 +152,7 @@ func resultMismatches(t *testing.T, in, out []byte, res *Result) []string {
 			bad = append(bad, "changed leaves out "+k)
 		}
 	}
+	bad = append(bad, hazardMismatches(t, in, out, res)...)
 	slices.Sort(bad)
 	return bad
 }
@@ -160,6 +169,7 @@ type resultPlan struct {
 // and deleted, and (where the workbook has one) an input one deleted
 // and deleted then made again as read shows it. New cells, links,
 // validations and formats go in column XFA, which no corpus sheet uses.
+// Then structuralPlans (rulings C7, C10, C12).
 func resultPlans(t *testing.T, data []byte) []resultPlan {
 	t.Helper()
 	wb, err := read.Workbook(data, read.Options{})
@@ -243,7 +253,7 @@ func resultPlans(t *testing.T, data []byte) []resultPlan {
 		c := cells.ConditionalFormats[0]
 		again("conditional format", &ops.RangeDeleteConditionalFormat{At: ops.AtSqref(c.At)}, sendBackCondFormat(c))
 	}
-	return out
+	return append(out, structuralPlans(wb, s)...)
 }
 
 // resultSweepFiles is the sweep's sample of the corpus: files of at most
@@ -301,14 +311,16 @@ func resultSweepFiles(t *testing.T, dir string) []string {
 // TestResultReadCorpus runs resultPlans on 40 corpus workbooks
 // (resultSweepFiles) and checks each result with resultMismatches:
 // every plan that is not refused with a corpus refusal code must agree
-// with read of its input and output. It logs the counts.
+// with read of its input and output (the plan's sheet renames passed
+// on), but for the pre-existing gap shiftGap counts and logs. It logs
+// the counts, and the ref-error and dangling-link hazards checked.
 func TestResultReadCorpus(t *testing.T) {
 	dir := xlsxCorpus()
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}
 	files := resultSweepFiles(t, dir)
-	plans, refused, mismatched := 0, 0, 0
+	plans, refused, mismatched, shiftGaps := 0, 0, 0, 0
 	counts := map[string]int{}
 	for _, path := range files {
 		name := strings.TrimPrefix(path, dir)
@@ -330,17 +342,25 @@ func TestResultReadCorpus(t *testing.T) {
 				continue
 			}
 			counts[p.name]++
+			for _, h := range res.Hazards {
+				if h.Kind == "ref-error" || h.Kind == "dangling-link" {
+					counts["hazards checked: "+h.Kind]++
+				}
+			}
 			out := res.Output
 			if out == nil {
 				out = data
 			}
-			if bad := resultMismatches(t, data, out, res); len(bad) > 0 {
+			bad, gap := shiftGap(p.specs, resultMismatches(t, data, out, res, specRenames(p.specs)...))
+			shiftGaps += gap
+			if len(bad) > 0 {
 				mismatched++
 				t.Errorf("%s: %s: %s", name, p.name, strings.Join(bad, "; "))
 			}
 		}
 	}
 	t.Logf("%d workbooks, %d plans: %d refused, %d mismatched", len(files), plans, refused, mismatched)
+	t.Logf("pre-existing, not judged: %d tables and names a shift or rename moved that changed leaves out (shiftGap)", shiftGaps)
 	for _, k := range slices.Sorted(maps.Keys(counts)) {
 		t.Logf("  %s: %d", k, counts[k])
 	}

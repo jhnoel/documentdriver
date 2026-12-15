@@ -102,9 +102,11 @@ type Result struct {
 	// the input addressed them (origins), in op order.
 	Deleted []string
 	// Hazards: stale-values (the save asks Excel to recalculate; new
-	// when the input did not already ask), ref-error (new: a delete made
-	// a #REF!), and the gate's findings on the changed parts
-	// (pre-existing, new false).
+	// when the input did not already ask), the gate's findings on the
+	// changed parts (pre-existing, new false), ref-error (new: a delete
+	// made a #REF!; its id an address in the output, ruling C12) and
+	// dangling-link (new: a reference left naming a sheet the plan
+	// deleted, ruling C10).
 	Hazards []plan.Hazard
 	// Parts are the changed parts, sorted.
 	Parts []string
@@ -141,7 +143,10 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// firstOp names, by part key, the op that first changed the part, for
 	// invalid_output's path.
 	firstOp := map[string]int{}
-	var refErrs []string
+	// refErrs are the ref-error ids so far, each an address after the
+	// latest op (followIDs); gone the input sheets deleted so far, by
+	// the name each had when deleted (dangling links, danglingHazards).
+	var refErrs, gone []string
 	org := newOrigins()
 	// copies maps each part sheet.duplicate added to the part it copied,
 	// for the gate (integrity.Scope.Copies).
@@ -163,14 +168,22 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		if sd, ok := op.Spec.(*ops.SheetDelete); ok {
 			goneTables = org.sheetTables(ws, sd.At.Name)
 		}
+		// What an insert pushes past the grid, read before it runs
+		// (ruling C7: the lines it drops are listed in deleted).
+		edge := edgeBefore(ws, op.Spec)
 		if err := tx.Run(op.Name, func() error { return op.Spec.Run(env) }); err != nil {
 			return nil, opRefusal(i, unwrapRun(err))
+		}
+		var pushedOff []string
+		if edge != nil {
+			pushedOff = org.edgeDeleted(edge, ws)
 		}
 		// Units and aliases earlier ops reported move with this op's
 		// structural edits and renames: ids are final addresses.
 		rebase(res, env.Shifted, env.Renamed)
 		dropRemoved(res, env.Removed)
-		refErrs = dropRemovedIDs(refErrs, env.Removed)
+		refErrs = followIDs(dropRemovedIDs(refErrs, env.Removed), env)
+		gone = append(gone, org.goneSheets(env.Removed)...)
 		if alias != "" && env.Created != "" {
 			res.Aliases[alias] = env.Created
 		}
@@ -192,6 +205,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 			res.Units = append(res.Units, u)
 		}
 		res.Deleted = append(res.Deleted, org.step(op.Name, env, goneTables)...)
+		res.Deleted = append(res.Deleted, pushedOff...)
 		refErrs = append(refErrs, env.RefErrors...)
 		if env.Copied[0] != "" {
 			copies[env.Copied[0]] = env.Copied[1]
@@ -201,6 +215,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	if res.Deleted, remade, err = outputLacks(ws, res.Deleted); err != nil {
 		return nil, err
 	}
+	dangling := danglingHazards(ws, gone)
 	opt.mark("operations done")
 	if err := ws.Finish(); err != nil {
 		return nil, finishRefusal(err)
@@ -288,6 +303,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		reported[r] = true
 		res.Hazards = append(res.Hazards, plan.Hazard{Kind: "ref-error", ID: r, New: true, Detail: "a delete turned a reference into #REF!"})
 	}
+	res.Hazards = append(res.Hazards, dangling...)
 	if err := finishUnits(res, res.Output); err != nil {
 		return res, err
 	}
