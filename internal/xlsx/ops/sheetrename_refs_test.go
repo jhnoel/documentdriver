@@ -180,7 +180,7 @@ func TestSheetRenameRefusesUnrewritten(t *testing.T) {
 		{"chartEx other sheet", chartEx("Other!$A$1:$A$3"), ""},
 		{"shape text link", withDrawing(shape("'Old Name'!A1", ""), ""), "text link"},
 		{"shape text link other sheet", withDrawing(shape("Other!A1", ""), ""), ""},
-		{"shape hyperlink", withDrawing(shape("", hlink), linkRel("#'Old Name'!A1")), "hyperlink"},
+		{"shape hyperlink that does not lex", withDrawing(shape("", hlink), linkRel("#'Old Name'!A1)")), "hyperlink"},
 		{"shape hyperlink other sheet", withDrawing(shape("", hlink), linkRel("#Other!A1")), ""},
 		{"form control", ctrlProp(`fmlaRange="'Old Name'!$A$1:$A$3"`), "form control"},
 		{"form control link", ctrlProp(`fmlaLink="'old name'!$B$1"`), "form control"},

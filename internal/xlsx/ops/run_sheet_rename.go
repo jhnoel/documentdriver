@@ -32,8 +32,11 @@ var opSheetRename = OpDef{
 // sheet (ignoring case) is operation_failed (path name); the same name
 // is a no-op. First RenameGuard (renameguard.go, K15) over the chart,
 // chartEx, pivot-cache, external-link, drawing, form control and VML
-// parts and the drawings' internal hyperlinks (renameGuardParts),
-// refusing with operation_failed and the construct as detail; and every
+// parts (renameGuardParts), refusing with operation_failed and the
+// construct as detail; the drawings' internal hyperlinks are renamed in
+// memory (RenameDrawingLinks, ruling C8), one that names the sheet and
+// does not lex refusing, and written after the rename (setDrawingLinks:
+// opc.Rels.SetTarget, the relationships part declared); and every
 // table part's column formulas are rewritten in memory (RenameTable),
 // a table that cannot be read refusing with unreadable_target. Then it
 // renames (WS.RenameSheet), rewrites every cell formula that names the
@@ -61,11 +64,15 @@ func (o *SheetRename) Run(env *Env) error {
 		return Refuse(cli.CodeOperationFailed, "name", "sheet %s already exists", o.Name)
 	}
 
-	parts, err := renameGuardParts(env)
+	parts, links, err := renameGuardParts(env)
 	if err != nil {
 		return err
 	}
 	if err := RenameGuard(parts, ref.Name); err != nil {
+		return err
+	}
+	links, err = RenameDrawingLinks(links, ref.Name, o.Name)
+	if err != nil {
 		return err
 	}
 	tables, err := renameTables(env, ref.Name, o.Name)
@@ -74,6 +81,9 @@ func (o *SheetRename) Run(env *Env) error {
 	}
 	if err := env.WS.RenameSheet(ref.Name, o.Name); err != nil {
 		return FromEdit(err, "at")
+	}
+	if err := setDrawingLinks(env, links); err != nil {
+		return err
 	}
 	for _, sr := range env.WS.Sheets() {
 		if sr.Kind != edit.KindWorksheet {
@@ -199,19 +209,22 @@ func (o *SheetRename) Run(env *Env) error {
 }
 
 // renameGuardParts reads the parts RenameGuard checks: by content type
-// the charts, chartExs, pivot caches, external links, drawings (with
-// the "#location" targets of their hyperlink relationships) and VML
+// the charts, chartExs, pivot caches, external links, drawings and VML
 // parts, and by relationship the form controls (ctrlProp parts, which
-// have no content type of their own in ctypes). A relationships part
-// that cannot be read refuses: a form control or a drawing hyperlink
-// that names the sheet could go unseen; so does a part whose bytes
-// cannot be read (guardText).
-func renameGuardParts(env *Env) (RenameParts, error) {
+// have no content type of their own in ctypes). It also returns the
+// drawings' internal hyperlinks (hyperlink relationships, not
+// external, whose target starts with "#") for RenameDrawingLinks, each
+// marked Shadowed when an earlier relationship of its part has its id.
+// A relationships part that cannot be read refuses: a form control or
+// a drawing hyperlink that names the sheet could go unseen; so does a
+// part whose bytes cannot be read (guardText).
+func renameGuardParts(env *Env) (RenameParts, []DrawingLink, error) {
 	var parts RenameParts
+	var links []DrawingLink
 	pkg := env.WS.Package()
 	ct, err := pkg.ContentTypes()
 	if err != nil {
-		return parts, err
+		return parts, nil, err
 	}
 	unreadable := &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet rename refused",
 		Detail: "a relationships part cannot be read, so what names the sheet cannot all be found"}
@@ -231,11 +244,17 @@ func renameGuardParts(env *Env) (RenameParts, error) {
 			target = &parts.Drawings
 			rels, err := pkg.Rels(part)
 			if err != nil {
-				return parts, unreadable
+				return parts, nil, unreadable
 			}
-			for _, r := range rels.ByType(ctypes.RelHyperlink) {
-				if loc, ok := strings.CutPrefix(r.Target, "#"); ok && !r.External() {
-					parts.DrawingLinks = append(parts.DrawingLinks, loc)
+			seen := map[string]bool{}
+			for _, r := range rels.All() {
+				shadowed := seen[r.ID]
+				seen[r.ID] = true
+				if !ctypes.Is(r.Type, ctypes.RelHyperlink) || r.External() {
+					continue
+				}
+				if loc, ok := strings.CutPrefix(r.Target, "#"); ok {
+					links = append(links, DrawingLink{Drawing: part, ID: r.ID, Location: loc, Shadowed: shadowed})
 				}
 			}
 		case ctypes.CTVmlDrawing:
@@ -244,23 +263,42 @@ func renameGuardParts(env *Env) (RenameParts, error) {
 		if target != nil {
 			text, err := guardText(env, part)
 			if err != nil {
-				return parts, err
+				return parts, nil, err
 			}
 			*target = append(*target, text)
 		}
 	}
 	ctrl, ok := env.WS.RelTargets(ctypes.RelCtrlProp)
 	if !ok {
-		return parts, unreadable
+		return parts, nil, unreadable
 	}
 	for _, k := range slices.Sorted(maps.Keys(ctrl)) {
 		text, err := guardText(env, ctrl[k])
 		if err != nil {
-			return parts, err
+			return parts, nil, err
 		}
 		parts.CtrlProps = append(parts.CtrlProps, text)
 	}
-	return parts, nil
+	return parts, links, nil
+}
+
+// setDrawingLinks writes the drawing hyperlinks RenameDrawingLinks
+// rewrote: each one's target becomes "#" and its new location
+// (opc.Rels.SetTarget, which changes only that attribute), its
+// drawing's relationships part declared in the write set.
+func setDrawingLinks(env *Env, links []DrawingLink) error {
+	pkg := env.WS.Package()
+	for _, l := range links {
+		rels, err := pkg.Rels(l.Drawing)
+		if err != nil {
+			return err
+		}
+		env.WS.Core().DeclarePart(rels.Name())
+		if err := rels.SetTarget(l.ID, "#"+l.Location); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // guardText is part's text for RenameGuard. A part whose bytes cannot be

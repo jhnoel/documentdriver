@@ -27,7 +27,7 @@ var (
 	// refuses (operation_failed, detail the construct).
 	renameAdjusts = []string{
 		"cell formulas on every sheet", "defined names",
-		"conditional formatting and data validation formulas", "hyperlink locations",
+		"conditional formatting and data validation formulas", "hyperlink locations, a drawing hyperlink's included",
 		"table calculated-column and totals-row formulas",
 		"extension-list formulas (x14 conditional formatting, data validation, sparklines)",
 	}
@@ -36,7 +36,7 @@ var (
 		"a pivot cache whose worksheet source names the sheet",
 		"a reference to the sheet from another workbook (external link)",
 		"a formula naming the sheet that does not lex cleanly",
-		"a drawing shape whose text link names the sheet, or a drawing hyperlink to it",
+		"a drawing shape whose text link names the sheet",
 		"a form control (ctrlProp or legacy VML) whose formulas name the sheet",
 		"a relationships part that cannot be read (what names the sheet could go unseen)",
 		"a table that cannot be read (unreadable_target)",

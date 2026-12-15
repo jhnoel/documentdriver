@@ -15,19 +15,18 @@ import (
 // RenameParts are the texts RenameGuard reads (the glue fills them with
 // Workspace.PartText): every chart, chartEx, pivot cache definition,
 // external link, drawing, form control (ctrlProp) and VML part of the
-// workbook, and DrawingLinks, the locations (the target after "#") of
-// the drawings' internal hyperlinks.
+// workbook. A drawing's hyperlinks are not guarded: the rename rewrites
+// them (RenameDrawingLinks).
 type RenameParts struct {
 	Charts, ChartExs, PivotCaches, ExternalLinks []string
-	Drawings, CtrlProps, VMLs, DrawingLinks      []string
+	Drawings, CtrlProps, VMLs                    []string
 }
 
 // RenameGuard refuses renaming sheet old when a construct on
 // renameRefuses names it: a chart's <c:f> or a chartEx's <cx:f> whose
 // formula references old (namesSheet); a pivot cache whose
 // worksheetSource@sheet is old; an external link whose sheetNames list
-// old; a drawing shape's textlink, a drawing hyperlink's location, a
-// form control's fmlaLink, fmlaRange, fmlaGroup or fmlaTxbx (ctrlProp
+// old; a drawing shape's textlink, a form control's fmlaLink, fmlaRange, fmlaGroup or fmlaTxbx (ctrlProp
 // attributes, or the x:Fmla* elements of a legacy VML control) that
 // references old. Each refusal is a Rejection, operation_failed at at,
 // detail naming the construct and its part. A part that does not scan
@@ -63,11 +62,6 @@ func RenameGuard(p RenameParts, old string) error {
 		}
 		if found {
 			return refuse(fmt.Sprintf("legacy form control (VML) part %d names sheet %q", i+1, old))
-		}
-	}
-	for _, loc := range p.DrawingLinks {
-		if namesSheet(loc, old) {
-			return refuse(fmt.Sprintf("a drawing hyperlink to %q names sheet %q", loc, old))
 		}
 	}
 	return nil
