@@ -38,7 +38,7 @@ var opSheetRename = OpDef{
 // renames (WS.RenameSheet), rewrites every cell formula that names the
 // sheet (RenameInSheet per worksheet, written with Sheet.SetFormulaText,
 // Released when unchanged), defined names (RenameText,
-// SetDefinedNameText), each sheet's conditionalFormatting,
+// SetDefinedNameTexts), each sheet's conditionalFormatting,
 // dataValidations and hyperlinks (RenameElement, renameelement.go, K16)
 // and extLst (RenameExtLst: x14 formats, validations, sparklines;
 // Element/SetElement), and the changed table parts (SetPartText). It
@@ -157,17 +157,21 @@ func (o *SheetRename) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
+	var texts []edit.NameText
 	for i, n := range names {
 		text, ok := RenameChecked(n.Text, ref.Name, o.Name)
 		if !ok {
 			return invalidFormula(&InvalidFormula{}, ref.Name, "the defined name %s", n.Name)
 		}
 		if text != n.Text {
-			if err := env.WS.SetDefinedNameText(i, text); err != nil {
-				return err
-			}
-			env.WS.MarkValues()
+			texts = append(texts, edit.NameText{Index: i, Text: text})
 		}
+	}
+	if err := env.WS.SetDefinedNameTexts(texts); err != nil {
+		return err
+	}
+	if len(texts) > 0 {
+		env.WS.MarkValues()
 	}
 	// A non-worksheet sheet can still be renamed.
 	if ref.Kind != edit.KindWorksheet {

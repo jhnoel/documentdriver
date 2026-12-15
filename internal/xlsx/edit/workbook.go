@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
+	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/splice"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -195,31 +196,64 @@ func (w *Workspace) DeleteDefinedName(name, sheet string) error {
 // in document order (the structural shift's write-back of
 // shift.DefinedName).
 func (w *Workspace) SetDefinedNameText(i int, text string) error {
+	return w.SetDefinedNameTexts([]NameText{{Index: i, Text: text}})
+}
+
+// NameText is a new stored formula for the Index-th definedName in
+// document order.
+type NameText struct {
+	Index int
+	Text  string
+}
+
+// SetDefinedNameTexts rewrites the stored formula of each named
+// definedName, in one walk of the names and with one workbook handle,
+// so its cost is linear in the names, not in the names times the
+// edits; edits are in ascending Index order. An edit whose text the
+// name already has changes nothing; an index that is not ascending or
+// past the last definedName is an error.
+func (w *Workspace) SetDefinedNameTexts(edits []NameText) error {
+	if len(edits) == 0 {
+		return nil
+	}
 	root, err := w.namesRoot()
 	if err != nil {
 		return err
 	}
 	c := sml.MainChild(root, "definedNames")
-	k := 0
+	j, k := 0, 0
+	var h *core.Handle
 	if c != nil {
 		for e := range c.ElementsSeq() {
+			if j == len(edits) {
+				break
+			}
 			if !e.Is(c.Space(), "definedName") {
 				continue
 			}
-			if k == i {
-				if e.Text() == text {
-					return nil
+			if edits[j].Index < k {
+				return fmt.Errorf("edit: definedName %d out of order", edits[j].Index)
+			}
+			if k == edits[j].Index {
+				if text := edits[j].Text; e.Text() != text {
+					if h == nil {
+						if h, err = w.WorkbookHandle(); err != nil {
+							return err
+						}
+					}
+					if err := h.SetText(e, text); err != nil {
+						return err
+					}
 				}
-				h, err := w.WorkbookHandle()
-				if err != nil {
-					return err
-				}
-				return h.SetText(e, text)
+				j++
 			}
 			k++
 		}
 	}
-	return fmt.Errorf("edit: no definedName %d", i)
+	if j < len(edits) {
+		return fmt.Errorf("edit: no definedName %d", edits[j].Index)
+	}
+	return nil
 }
 
 // AddSheet adds an empty worksheet named name after the last sheet: the

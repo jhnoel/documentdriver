@@ -274,6 +274,7 @@ func (o *SheetDelete) Run(env *Env) error {
 	if names, err = env.WS.DefinedNames(); err != nil {
 		return err
 	}
+	var texts []edit.NameText
 	for i, n := range names {
 		d, err := formula.DropSheet(n.Text, order, ref.Name, tables)
 		if err != nil {
@@ -283,14 +284,15 @@ func (o *SheetDelete) Run(env *Env) error {
 		if d.Text == n.Text {
 			continue
 		}
-		if err := env.WS.SetDefinedNameText(i, d.Text); err != nil {
-			return err
-		}
+		texts = append(texts, edit.NameText{Index: i, Text: d.Text})
 		id := model.NameID(n.Sheet, n.Name)
 		env.ChangedName(id)
 		if d.RefError {
 			env.RefErrors = append(env.RefErrors, id)
 		}
+	}
+	if err := env.WS.SetDefinedNameTexts(texts); err != nil {
+		return err
 	}
 	if err := activateVisible(env, before, ref.Index); err != nil {
 		return err
