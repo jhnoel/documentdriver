@@ -12,11 +12,12 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
-// Run sets a shape data row's value: it checks the row exists, is
-// not data-linked and its Value formula is a constant, encodes the
-// plan value by the row's type and writes it through the edit layer.
-// A value equal to what read shows writes nothing, whether the row
-// is local or inherited from the master (chunk CC8). Changed: the
+// Run sets a shape data row's value: it checks the row exists and is
+// not data-linked, encodes the plan value by the row's type, and
+// writes it through the edit layer when its Value formula is a
+// constant. A value equal to what read shows writes nothing, whether
+// the row is local or inherited from the master (chunk CC8) and
+// whatever its formula. Changed: the
 // row's address, or nothing for such a no-op.
 func (s *PropSetSpec) Run(ws *edit.Workspace, aliases map[string]string, _ string, _ ids.Source) (string, []string, []string, string, error) {
 	shapeAddr, rowName, err := resolveProp(s.At, aliases)
@@ -42,9 +43,6 @@ func (s *PropSetSpec) Run(ws *edit.Workspace, aliases map[string]string, _ strin
 	if state.Linked {
 		return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s is data-linked", vsd.PropID(shapeAddr, rowName))
 	}
-	if propValueRefusal(rowName, state.Formula, state.HasFormula) != nil {
-		return "", nil, nil, "", formulaRefusal(vsd.PropID(shapeAddr, rowName), "value", []formulaCell{{name: "Value", formula: state.Formula}})
-	}
 	if s.Value == nil {
 		return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "value", "value is required")
 	}
@@ -58,6 +56,11 @@ func (s *PropSetSpec) Run(ws *edit.Workspace, aliases map[string]string, _ strin
 	}
 	if propValueEqual(state.TypeName, stored, s.Value) {
 		return "", nil, nil, "", nil
+	}
+	// Checked after equality: read's value sent back to a
+	// formula-bound row writes nothing rather than refusing.
+	if propValueRefusal(rowName, state.Formula, state.HasFormula) != nil {
+		return "", nil, nil, "", formulaRefusal(vsd.PropID(shapeAddr, rowName), "value", []formulaCell{{name: "Value", formula: state.Formula}})
 	}
 	u := state.Unit
 	if err := ws.SetProp(shapeAddr, rowName, v, u); err != nil {

@@ -1976,3 +1976,9 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   corpus pages whose print orientation differs from their shape:
   apache-poi and apache-tika 60489, vsdx-js BasicShapes and
   FlowchartShapes).
+- **prop.set identity on formula-bound rows (corpus sweep).** prop.set
+  checked the Value formula before comparing values, so read's value
+  sent back to a row bound to a formula vsdx does not evaluate
+  (`INDEX(0,Prop.Status.Format)`, `GUARD(SHAPETEXT(TheText))`; 88
+  corpus rows) was refused. Equality now comes first; another value
+  is still refused at `value`.
