@@ -403,7 +403,8 @@ func newUnits(atoms []html.Atom) []unit {
 }
 
 // oldUnits lists the content of paragraph p as units, each with the
-// child of p that holds it: text, tabs (w:ptab too), line breaks and
+// child of p that holds it: text, tabs (w:ptab and a tab character in
+// w:t too), line breaks and
 // non-breaking hyphens of runs, its placeholders and equations by
 // address (pieces), inside hyperlinks (with their href as read shows
 // it), simple fields (with their instruction), smart tags and custom
@@ -482,9 +483,16 @@ func runUnits(r *tree.Node, base unitCtx, inRun map[*tree.Node]string, out *[]un
 			ph.ref, ph.run, ph.at = inRun[ch], nil, ch
 			u.kind, u.ctx, u.leaf = html.AtomOpaque, &ph, nil
 		case model.IsW(ch, "t"):
+			// A tab character in w:t is a tab: read shows it as one, and
+			// the HTML sends it back as one (html: a literal tab is
+			// AtomTab), so it compares as a w:tab does and stays in place
+			// at its offset.
 			i := int32(0)
 			for _, c := range model.TextContent(ch) {
 				u.kind, u.r, u.off = html.AtomChar, c, i
+				if c == '\t' {
+					u.kind, u.r = html.AtomTab, 0
+				}
 				*out = append(*out, u)
 				i++
 			}
