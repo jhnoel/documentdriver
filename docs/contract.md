@@ -2148,7 +2148,12 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   and `<equation data-ref="0A1B2C3D/equation:1" …>`. Sent back, a
   placeholder keeps its original bytes exactly; it may be moved within
   the same `html`. A `data-ref` that names nothing in the content being
-  replaced is `not_found`.
+  replaced is `not_found`. docx: a ruby (furigana, `w:ruby`, inside a
+  run as Word stores it or at paragraph level) is a placeholder whose
+  text read shows: `<span data-ref="0A1B2C3D/opaque:1"
+  data-kind="ruby">` around its annotation and then its base text, the
+  text `find` gives; sent back it keeps its bytes, and an edit to its
+  text is refused (contract change, owner sign-off pending).
 - **Leaving something out is refused, not a deletion.** The `html` of a
   `replace` or `set` op must account for every placeholder, equation and
   paragraph of the content it replaces: each is either sent back or

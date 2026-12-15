@@ -609,6 +609,12 @@ func (e *emitter) runChildren(n, ins, del *tree.Node, iw, dw wrapper, f fmtState
 			if !e.hidden(ins, del) {
 				e.tab(iw, dw, f, p)
 			}
+		case model.IsW(ch, "ruby"):
+			// A ruby inside a run, where Word puts it: its annotation
+			// and base text, as the selectable text has them.
+			if !e.hidden(ins, del) {
+				e.wrapped(ch, ch, "ruby", ins, del)
+			}
 		case model.IsW(ch, "noBreakHyphen"):
 			// The selectable text counts a non-breaking hyphen as U+2011;
 			// write that character in the markup so markup and text agree.

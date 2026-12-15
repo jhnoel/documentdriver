@@ -3617,7 +3617,8 @@ The steps:
   `w:del` or `w:moveFrom`), in document order: an object of a run
   (`w:drawing`, `w:pict`, `w:object`, `w:contentPart`, `w:sym`, note
   references and marks, `w:pgNum` and the date parts, separators, an
-  `mc:AlternateContent` or an unknown element inside `w:r`); a wrapper
+  `mc:AlternateContent`, a `w:ruby` (where Word stores one) or an
+  unknown element inside `w:r`); a wrapper
   at paragraph level, or inside a hyperlink, smart tag, custom XML, bidi
   wrapper or insertion (`w:fldSimple`, `w:sdt`, `w:ruby`,
   `mc:AlternateContent`, an unknown element); and a complex field, the

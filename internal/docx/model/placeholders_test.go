@@ -26,6 +26,7 @@ func TestPlaceholders(t *testing.T) {
 	}{
 		{"objects in runs", `<w:r><w:t>a</w:t><w:drawing/><w:sym/></w:r><w:r><w:footnoteReference w:id="1"/></w:r>`, "drawing symbol footnote", ""},
 		{"wrappers", `<w:sdt><w:sdtContent><w:r><w:t>x</w:t></w:r></w:sdtContent></w:sdt><w:fldSimple w:instr="PAGE"/><w:ruby/><mc:AlternateContent/><x:y/>`, "content-control field ruby alternate-content unknown", ""},
+		{"ruby in a run", `<w:r><w:t>a</w:t><w:ruby><w:rt><w:r><w:t>b</w:t></w:r></w:rt></w:ruby></w:r>`, "ruby", ""},
 		{"complex field", `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>REF a</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>res</w:t><w:drawing/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:sym/></w:r>`, "field symbol", ""},
 		{"inside a hyperlink and an insertion", `<w:hyperlink><w:r><w:drawing/></w:r></w:hyperlink><w:ins><w:r><w:object/></w:r></w:ins>`, "drawing object", ""},
 		{"deleted content is not current", `<w:del><w:r><w:drawing/></w:r></w:del><w:r><w:t>a</w:t></w:r>`, "", ""},

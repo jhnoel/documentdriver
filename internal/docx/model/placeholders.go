@@ -151,6 +151,10 @@ func (w *placeholderWalk) run(r *tree.Node, inField bool) {
 		switch {
 		case IsLocal(ch, "AlternateContent"):
 			w.add("drawing", ch, []*tree.Node{ch}, true)
+		case IsW(ch, "ruby"):
+			// Word puts a ruby (its base text and annotation) inside
+			// a run.
+			w.add("ruby", ch, []*tree.Node{ch}, true)
 		case IsLocal(ch, "oMath"), IsLocal(ch, "oMathPara"):
 		default:
 			switch Classify(ch) {
