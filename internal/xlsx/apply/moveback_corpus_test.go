@@ -112,11 +112,12 @@ func movebackOne(t *testing.T, path string, data []byte, plan, kind string, r ma
 		t.Fatal(err)
 	}
 	if *shown == "" {
-		*shown = strings.Replace(readAll(t, data), `"values_stale":true,`, "", 1)
+		*shown = strings.ReplaceAll(readAll(t, data), `"values_stale":true,`, "")
 	}
-	// values_stale is the write's own mark (fullCalcOnLoad): a plan that
+	// values_stale is the write's own mark (fullCalcOnLoad), in the
+	// summary and in each sheet's cells: a plan that
 	// differs from the input only in it is a net nothing that wrote.
-	if now := strings.Replace(readAll(t, written), `"values_stale":true,`, "", 1); now != *shown {
+	if now := strings.ReplaceAll(readAll(t, written), `"values_stale":true,`, ""); now != *shown {
 		why := "unexplained"
 		if len(got.Deleted) > 0 {
 			// The insert pushed the last rows or columns (content, a
@@ -139,10 +140,9 @@ func movebackOne(t *testing.T, path string, data []byte, plan, kind string, r ma
 // lostByInsert says what the insert of a moved-back plan lost that its
 // delete cannot bring back and read does not show, in the worksheets of
 // parts ("" when it finds nothing): a cols run or a row that reaches
-// column XFD or row 1048576 (the insert cuts it at the grid's edge), or
-// a merge of one cell (the shift drops it; pre-existing). Each is
-// counted in the raw bytes of the input and the output, which is
-// enough to tell the sweep's two kinds of loss apart.
+// column XFD or row 1048576 (the insert cuts it at the grid's edge).
+// It is counted in the raw bytes of the input and the output, which is
+// enough to tell it from a loss the sweep does not excuse.
 func lostByInsert(t *testing.T, in, out []byte, parts []string) string {
 	t.Helper()
 	a, err := xlsxtest.Parts(in)
@@ -170,8 +170,6 @@ func lostByInsert(t *testing.T, in, out []byte, parts []string) string {
 		switch {
 		case lost(`max="16384"`, `r="1048576"`, `1048576"`, `r="XFD`):
 			why = "the insert cut what reaches the grid's edge"
-		case lost("<mergeCell ", ":mergeCell "):
-			why = "the shift dropped a merge of one cell (pre-existing)"
 		default:
 			return ""
 		}

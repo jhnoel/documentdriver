@@ -243,7 +243,7 @@ func readAll(t *testing.T, data []byte) string {
 	var all bytes.Buffer
 	all.Write(b)
 	for _, s := range wb.Sheets {
-		c, err := read.Cells(data, read.CellsRequest{Sheet: s.Name, Styles: true}, read.Options{})
+		c, err := read.Cells(data, read.CellsRequest{Sheet: model.SheetID(s.Name), Styles: true}, read.Options{})
 		if err != nil {
 			all.WriteString("\n" + s.Name + " error: " + err.Error())
 			continue

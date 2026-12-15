@@ -2,6 +2,7 @@ package apply
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
@@ -108,4 +109,21 @@ func TestOneCellMergeMovedBack(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestReadAllShowsSheets: readAll, the sweeps' view of read at its
+// fullest, holds each sheet's cells and merges, not an error in their
+// place (it once asked for a sheet by its name, which read refuses, so
+// the sweeps compared the workbook summary alone and missed a dropped
+// merge).
+func TestReadAllShowsSheets(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		_, data := hlWrite(t, oneCellMergeBook())
+		got := readAll(t, data)
+		for _, want := range []string{`"merges":["Main!A6","Main!C3","Main!D8:D9"]`, `"A1":`} {
+			if !strings.Contains(got, want) {
+				t.Errorf("readAll lacks %s:\n%s", want, got)
+			}
+		}
+	})
 }
