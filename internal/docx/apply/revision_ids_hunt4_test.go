@@ -20,7 +20,8 @@ import (
 // Revision ids are unique across the package (hunt 4, finding 1): one
 // track plan over the body, footnotes and endnotes numbers its revisions
 // from one counter, and revision:n resolves the revision read shows with
-// that id, in a note too; an id several revisions share is refused.
+// that id, in a note too; an id several revisions share is addressed as
+// revision:n, revision:n~2, ... in read's order (ruling B46).
 
 // revisionLocals are the revision elements whose w:id is a revision id
 // (move range markers left out).
@@ -186,35 +187,74 @@ func TestRevisionAddressInNotesAllParts(t *testing.T) {
 	}
 }
 
-// TestRevisionAddressDuplicateRefused: when the input already gives a
-// body revision and a footnote revision the same id, revision:n names
-// neither: it is refused with unreadable_target at the operation and
-// nothing is written; a unique id beside it still settles.
-func TestRevisionAddressDuplicateRefused(t *testing.T) {
+// TestRevisionAddressDuplicate (ruling B46, replacing the refusal this
+// test first asserted; ruling C-batch3-6): when the input already gives
+// a body revision and a footnote revision the same id N, read lists
+// them as revision:N and revision:N~2, in its order (the body's first),
+// and each settles alone: accepting revision:N settles only the body's
+// (the footnote's element with id N stays, footnotes.xml byte for
+// byte), accepting revision:N~2 on the input only the footnote's (the
+// body's untouched), revision:N~3 is not_found at ops[0].at and writes
+// nothing, and a unique id beside them still settles.
+func TestRevisionAddressDuplicate(t *testing.T) {
 	src := notesTrackDoc(t)
 	ids := revisionIDsByPart(t, src)
 	body, foot := ids["word/document.xml"], ids["word/footnotes.xml"]
-	if len(body) == 0 || len(foot) == 0 {
+	if len(body) == 0 || len(foot) < 2 {
 		t.Fatalf("revisions %v", ids)
 	}
 	parts, err := laws.Parts(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	notes := strings.Replace(string(parts["/word/footnotes.xml"]), `w:id="`+foot[0]+`"`, `w:id="`+body[0]+`"`, 1)
+	n := body[0]
+	notes := strings.Replace(string(parts["/word/footnotes.xml"]), `w:id="`+foot[0]+`"`, `w:id="`+n+`"`, 1)
 	dup := withPart(t, src, t.TempDir(), "word/footnotes.xml", notes)
-	before := mustRead(t, dup)
-	r, err := runText(dup, planOf(t, dup, "direct", settle(body[0], "accept")), Options{})
+	if got := listedRevisionIDs(t, dup); !slices.Contains(got, n) || !slices.Contains(got, n+"~2") {
+		t.Errorf("read lists %v, want %s and %s~2", got, n, n+"~2")
+	}
+	in, err := laws.Parts(dup)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Outcome != Rejected || r.Diagnostic.Code != "unreadable_target" || r.Diagnostic.Path != "ops[0].at" ||
-		!strings.Contains(r.Diagnostic.Message, "revision:"+body[0]) {
-		t.Errorf("shared id: %s %+v", r.Outcome, r.Diagnostic)
+	has := func(path, part, id string) bool {
+		return slices.Contains(revisionIDsByPart(t, path)[part], id)
 	}
-	if string(mustRead(t, dup)) != string(before) {
-		t.Error("a refused plan wrote the document")
+
+	first := laws.Private(t, dup)
+	if r := commit(t, first, planOf(t, first, "direct", settle(n, "accept"))); r.Outcome != Committed {
+		t.Fatalf("accept revision:%s: %s %+v", n, r.Outcome, r.Diagnostic)
 	}
+	out, err := laws.Parts(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if has(first, "word/document.xml", n) {
+		t.Errorf("accept revision:%s: the body's revision %s is still there", n, n)
+	}
+	if string(out["/word/footnotes.xml"]) != string(in["/word/footnotes.xml"]) {
+		t.Errorf("accept revision:%s: footnotes.xml changed; only the body's revision is meant", n)
+	}
+
+	second := laws.Private(t, dup)
+	if r := commit(t, second, planOf(t, second, "direct", settle(n+"~2", "accept"))); r.Outcome != Committed {
+		t.Fatalf("accept revision:%s~2: %s %+v", n, r.Outcome, r.Diagnostic)
+	}
+	out, err = laws.Parts(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if has(second, "word/footnotes.xml", n) {
+		t.Errorf("accept revision:%s~2: the footnote's revision %s is still there", n, n)
+	}
+	if string(out["/word/document.xml"]) != string(in["/word/document.xml"]) {
+		t.Errorf("accept revision:%s~2: document.xml changed; only the footnote's revision is meant", n)
+	}
+
+	if d := refusedAt(t, dup, laws.Direct, atRevision("accept", n+"~3")); d.Code != "not_found" || d.Path != "ops[0].at" {
+		t.Errorf("accept revision:%s~3: %s at %s (%s), want not_found at ops[0].at", n, d.Code, d.Path, d.Message)
+	}
+
 	if c := commit(t, dup, planOf(t, dup, "direct", settle(foot[1], "accept"))); c.Outcome != Committed {
 		t.Errorf("unique id beside it: %s %+v", c.Outcome, c.Diagnostic)
 	}
