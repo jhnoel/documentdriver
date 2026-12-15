@@ -7,6 +7,7 @@ import (
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -41,7 +42,7 @@ func PlaceTable(h *core.Handle, container, at *tree.Node, t *Table, para PlacePa
 	// placement one at a time.
 	var b strings.Builder
 	b.WriteString(`<w:tbl><w:tblPr/><w:tblGrid>`)
-	col := `<w:gridCol w:w="` + strconv.Itoa(DefaultColumnWidth) + `"/>`
+	col := `<w:gridCol w:w="` + model.NewTwips(container, DefaultColumnWidth) + `"/>`
 	for range cols {
 		b.WriteString(col)
 	}

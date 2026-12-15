@@ -2,7 +2,6 @@ package build
 
 import (
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -16,7 +15,8 @@ import (
 // without a style: an automatic preferred width and equal grid columns.
 
 // DefaultColumnWidth is the width of a new table's grid columns, in
-// twips (docxdriver's 2400, 1.67 inches).
+// twips (docxdriver's 2400, 1.67 inches), written in the form of the
+// part's conformance class (model.NewTwips: 120pt in a Strict part).
 const DefaultColumnWidth = 2400
 
 // MaxTableSize bounds a new table's rows and columns (the plan rule).
@@ -35,7 +35,7 @@ func NewTable(h *core.Handle, at *tree.Node, rows, columns int) (*tree.Node, []*
 	}
 	var b strings.Builder
 	b.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>`)
-	col := `<w:gridCol w:w="` + strconv.Itoa(DefaultColumnWidth) + `"/>`
+	col := `<w:gridCol w:w="` + model.NewTwips(at, DefaultColumnWidth) + `"/>`
 	for range columns {
 		b.WriteString(col)
 	}

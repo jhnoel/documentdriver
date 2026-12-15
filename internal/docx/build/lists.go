@@ -86,16 +86,16 @@ func listNodes(h *core.Handle, root *tree.Node, numID, abstractID string, levels
 		if l.IndentLeft != nil || l.IndentRight != nil || l.FirstLine != nil {
 			b.WriteString(`<w:pPr><w:ind`)
 			if l.IndentLeft != nil {
-				b.WriteString(` w:` + model.Side(root, "left") + `="` + strconv.FormatInt(*l.IndentLeft, 10) + `"`)
+				b.WriteString(` w:` + model.Side(root, "left") + `="` + model.NewTwips(root, *l.IndentLeft) + `"`)
 			}
 			if l.IndentRight != nil {
-				b.WriteString(` w:` + model.Side(root, "right") + `="` + strconv.FormatInt(*l.IndentRight, 10) + `"`)
+				b.WriteString(` w:` + model.Side(root, "right") + `="` + model.NewTwips(root, *l.IndentRight) + `"`)
 			}
 			if l.FirstLine != nil {
 				if *l.FirstLine < 0 {
-					b.WriteString(` w:hanging="` + strconv.FormatInt(-*l.FirstLine, 10) + `"`)
+					b.WriteString(` w:hanging="` + model.NewTwips(root, -*l.FirstLine) + `"`)
 				} else {
-					b.WriteString(` w:firstLine="` + strconv.FormatInt(*l.FirstLine, 10) + `"`)
+					b.WriteString(` w:firstLine="` + model.NewTwips(root, *l.FirstLine) + `"`)
 				}
 			}
 			b.WriteString(`/></w:pPr>`)

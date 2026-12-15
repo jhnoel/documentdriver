@@ -51,3 +51,10 @@ func SideOf(name string) string {
 	}
 	return name
 }
+
+// NewTwips is the value to write for a new length of v twips (an
+// attribute that holds none) on element e or in e's part: v in the form
+// of the part's conformance class (FormatTwips with no stored value:
+// in a Strict part a universal measure in points, as Word's Strict
+// files write lengths; else the count of twips).
+func NewTwips(e *tree.Node, v int64) string { return FormatTwips("", false, IsStrict(e), v) }

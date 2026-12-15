@@ -50,7 +50,8 @@ func StyleOf(a html.ParaAttrs) string {
 // open tag asks for: the style (StyleOf) and the paragraph CSS
 // (alignment, spacing, indentation). Each property goes where the schema
 // puts it in w:pPr (docxdriver wrote w:jc before w:spacing and w:ind,
-// against CT_PPrBase's order). Nothing is written for a plain <p>.
+// against CT_PPrBase's order), its lengths in the form of the part's
+// conformance class (ClassLengths). Nothing is written for a plain <p>.
 func Properties(h *core.Handle, p *tree.Node, a html.ParaAttrs) error {
 	style := StyleOf(a)
 	css := ""
@@ -85,6 +86,9 @@ func Properties(h *core.Handle, p *tree.Node, a html.ParaAttrs) error {
 	}
 	for _, n := range nodes {
 		if err := h.PlaceNew(ppr, n); err != nil {
+			return err
+		}
+		if err := ClassLengths(h, n); err != nil {
 			return err
 		}
 	}

@@ -620,13 +620,23 @@ value in no such form, or in a form its width's `w:type` does not take
 (`w:tcW w:w="abc" is not a length read can show; it is left out`),
 never shown as zero. The value `read` shows, sent back (`table.format`,
 `cell.format`, `row.format`, `paragraph.format`, `text.format`, or
-`paragraph.replace` with read's markup), writes nothing: the stored
-form is kept. A changed value is written in the form the attribute
-holds (a universal measure as one in points, `6pt` or `5.40pt`; a count
-as a count; a percentage as a percentage), and a new attribute in the
-form of the document's conformance class: a count in a Transitional
-document, a universal measure in points or a percentage in a Strict
-one (contract change, owner sign-off pending).
+`paragraph.replace` with read's markup, `section.set_margins` or
+`section.set_layout`), writes nothing: the stored form is kept. A
+changed value is written in the form the attribute holds (a universal
+measure as one in points, `6pt` or `5.40pt`; a count as a count; a
+percentage as a percentage), and a new attribute in the form of the
+document's conformance class: a count in a Transitional document, a
+universal measure in points or a percentage in a Strict one. That holds
+for every length an operation writes: the format operations above, a
+section's page size, margins (with the header and footer distances,
+and the defaults a new `w:pgMar` starts from) and columns, `list.set`
+levels' indents and the template levels of a list in html, a new
+table's grid (`table.insert`) and the widths, spacing, margins and
+heights of a table from html, the spacing and indents of a paragraph
+from html (`paragraph.insert`, `paragraph.replace`, `table.insert`
+cells, `header.set`, `footer.set`), and the separators of a new notes
+part (`0pt` and `12pt` in a Strict one, as Word writes them) (contract
+change, owner sign-off pending).
 
 | Noun | Operations |
 | --- | --- |

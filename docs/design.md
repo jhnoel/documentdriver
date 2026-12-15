@@ -3088,6 +3088,18 @@ byte-for-byte unchanged (below).
   are valid in the pinned schema, and a new value in a Strict part is
   written as a measure. Corpus count of attributes so held
   (DOCX_CORPUS): 9 files, 200 attributes (one pct `9%`); read now shows 53 declarations of them where it showed 21.
+  Every other length write goes through the same writers
+  (2026-12-15, docx-strict-lengths): the section operations
+  (`ops.setTwips`, the new `w:pgMar` defaults, `w:pgSz`, `w:cols` and
+  `w:col`), list levels and html list templates (`build.listNodes`), a
+  new table's grid (`build.NewTable`, `build.PlaceTable`) and a table's
+  css (`build.tableCSS`), a paragraph's css (`build.ClassLengths`, from
+  `build.Properties` and `paragraph.replace`) and a new notes part's
+  separators; `model.NewTwips` is the class form of a new length.
+  Lengths not in a measure union stay counts: border `w:sz` (eighths of
+  a point) and `w:space` (whole points), `w:gridSpan`, `w:gridAfter`,
+  an `auto` width's `w:w="0"`, and DrawingML extents (EMU). No
+  operation writes a tab stop.
 
 ### Engine additions (P4a, 2026-11-13)
 

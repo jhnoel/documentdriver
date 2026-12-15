@@ -63,7 +63,7 @@ func (o *SetPageMargins) Run(env *Env) error {
 				return err
 			}
 			for _, d := range pageMarginDefaults {
-				if err := setW(h, mar, d.local, twipsInt(d.v)); err != nil {
+				if err := setTwips(h, mar, d.local, d.v); err != nil {
 					return err
 				}
 			}

@@ -229,20 +229,16 @@ func setW(h *core.Handle, n *tree.Node, local, value string) error {
 }
 
 // setTwips sets WordprocessingML length attribute local of element n to
-// v twips (setW), leaving one already of that length as it is stored,
-// a universal measure ("1cm") included: Word reads it rounded to the
-// twip, as read shows it.
+// v twips (setW) through model.FormatTwips: one already of that length
+// is left as it is stored, a universal measure ("1cm") included (Word
+// reads it rounded to the twip, as read shows it); a changed one is
+// written in the form it holds (a measure in points, a count as a
+// count), and a new one in the form of the part's conformance class
+// (Strict a universal measure in points, Transitional twips).
 func setTwips(h *core.Handle, n *tree.Node, local string, v int64) error {
-	if cur, ok := model.Attr(n, local); ok {
-		if t, ok := model.TwipsMeasure(cur); ok && t == v {
-			return nil
-		}
-	}
-	return setW(h, n, local, twipsInt(v))
+	cur, has := model.Attr(n, local)
+	return setW(h, n, local, model.FormatTwips(cur, has, model.IsStrict(n), v))
 }
-
-// twipsInt formats a length in twips.
-func twipsInt(v int64) string { return strconv.FormatInt(v, 10) }
 
 // removeW removes WordprocessingML attribute local of element n, under
 // either spelling.

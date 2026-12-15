@@ -86,11 +86,15 @@ func (k NoteKind) contentType() string {
 
 // emptyPart returns a new notes part of the kind: the separator and
 // continuation separator notes Word writes, ids -1 and 0 (in the
-// corpus's Word-written endnotes parts, 422 of 454 have this shape).
-func (k NoteKind) emptyPart() string {
+// corpus's Word-written endnotes parts, 422 of 454 have this shape),
+// their spacing in the form of the document's conformance class
+// (strict: universal measures in points, w:after="0pt" w:line="12pt", as
+// Word's Strict notes parts hold it; model.FormatTwips).
+func (k NoteKind) emptyPart(strict bool) string {
 	n := k.Name()
+	after, line := model.FormatTwips("", false, strict, 0), model.FormatTwips("", false, strict, 240)
 	sep := func(typ, id string) string {
-		return `<w:` + n + ` w:type="` + typ + `" w:id="` + id + `"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>` +
+		return `<w:` + n + ` w:type="` + typ + `" w:id="` + id + `"><w:p><w:pPr><w:spacing w:after="` + after + `" w:line="` + line + `" w:lineRule="auto"/></w:pPr>` +
 			`<w:r><w:` + typ + `/></w:r></w:p></w:` + n + `>`
 	}
 	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
@@ -415,7 +419,7 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 		if at := "/" + path.Join(strings.TrimPrefix(path.Dir(n.ws.DocumentPart()), "/"), path.Base(want)); at != want {
 			return nil, &ElementError{Element: name, Msg: fmt.Sprintf("the main document is %s; %ss are written only to %s, the part read shows them from", n.ws.DocumentPart(), name, want)}
 		}
-		if _, err := n.ws.AddPart(kind.rel(), kind.contentType(), want, kind.emptyPart()); err != nil {
+		if _, err := n.ws.AddPart(kind.rel(), kind.contentType(), want, kind.emptyPart(n.ws.Strict())); err != nil {
 			return nil, err
 		}
 		if err := n.separatorSettings(kind); err != nil {

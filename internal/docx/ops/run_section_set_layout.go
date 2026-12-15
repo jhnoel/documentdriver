@@ -210,17 +210,22 @@ func (o *SetSectionLayout) apply(h *core.Handle, sect *tree.Node, p layoutPlan) 
 		}
 		// A page already of this size and orientation is left as it is
 		// (an absent w:orient is portrait); otherwise all three are
-		// written, as docxdriver writes them.
+		// written, as docxdriver writes them: a length already of its
+		// value as it is stored, a changed one in the form it holds and
+		// a new one in the conformance class's (setTwips).
 		orient, ok := model.Attr(n, "orient")
 		if !ok {
 			orient = "portrait"
 		}
 		same := orient == p.orient && sectInt(sect, "pgSz", "w", -1) == p.w && sectInt(sect, "pgSz", "h", -1) == p.h
-		for _, a := range [][2]string{{"w", twipsInt(p.w)}, {"h", twipsInt(p.h)}, {"orient", p.orient}} {
-			if same {
-				break
+		if !same {
+			if err := setTwips(h, n, "w", p.w); err != nil {
+				return err
 			}
-			if err := setW(h, n, a[0], a[1]); err != nil {
+			if err := setTwips(h, n, "h", p.h); err != nil {
+				return err
+			}
+			if err := setW(h, n, "orient", p.orient); err != nil {
 				return err
 			}
 		}
@@ -236,7 +241,7 @@ func (o *SetSectionLayout) apply(h *core.Handle, sect *tree.Node, p layoutPlan) 
 			}
 		}
 		if o.ColumnSpacing != nil {
-			if err := setW(h, n, "space", twipsInt(int64(*o.ColumnSpacing))); err != nil {
+			if err := setTwips(h, n, "space", int64(*o.ColumnSpacing)); err != nil {
 				return err
 			}
 		}
@@ -277,7 +282,7 @@ func (o *SetSectionLayout) apply(h *core.Handle, sect *tree.Node, p layoutPlan) 
 				if i == len(cols)-1 {
 					g = 0
 				}
-				if err := setW(h, c, "space", twipsInt(g)); err != nil {
+				if err := setTwips(h, c, "space", g); err != nil {
 					return err
 				}
 			}
@@ -289,7 +294,7 @@ func (o *SetSectionLayout) apply(h *core.Handle, sect *tree.Node, p layoutPlan) 
 				if i == len(ws)-1 {
 					g = 0
 				}
-				frag := `<w:col w:w="` + twipsInt(int64(w)) + `" w:space="` + twipsInt(g) + `"/>`
+				frag := `<w:col w:w="` + model.NewTwips(n, int64(w)) + `" w:space="` + model.NewTwips(n, g) + `"/>`
 				nodes, err := h.Workspace().Parse(n, []byte(frag), map[string]string{"w": model.NSW})
 				if err != nil {
 					return err

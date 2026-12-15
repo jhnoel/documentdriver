@@ -22,7 +22,13 @@ const doc = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessi
 // paragraph placed at its end, and the existing paragraph.
 func fixture(t *testing.T) (*core.Handle, *tree.Node, *tree.Node) {
 	t.Helper()
-	d, err := tree.Parse([]byte(doc))
+	return fixtureOf(t, doc)
+}
+
+// fixtureOf is fixture over document src.
+func fixtureOf(t *testing.T, src string) (*core.Handle, *tree.Node, *tree.Node) {
+	t.Helper()
+	d, err := tree.Parse([]byte(src))
 	if err != nil {
 		t.Fatal(err)
 	}

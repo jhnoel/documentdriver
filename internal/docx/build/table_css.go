@@ -8,6 +8,7 @@ import (
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -65,7 +66,9 @@ func (w cssWriter) in(name string, scopes ...scope) error {
 	return nil
 }
 
-// decl applies one CSS declaration to the current table, row or cell scope.
+// decl applies one CSS declaration to the current table, row or cell
+// scope; a length or percentage is written in the form of the part's
+// conformance class (model.NewTwips, model.FormatPercent).
 func (w cssWriter) decl(name, v string, all map[string]string) error {
 	switch name {
 	case "width":
@@ -124,7 +127,7 @@ func (w cssWriter) decl(name, v string, all map[string]string) error {
 		if err != nil {
 			return err
 		}
-		return w.attrs("trHeight", "val", tw)
+		return w.attrs("trHeight", "val", model.NewTwips(w.bag, tw))
 	case "break-inside":
 		if err := w.in(name, scopeRow); err != nil {
 			return err
@@ -153,7 +156,7 @@ func (w cssWriter) decl(name, v string, all map[string]string) error {
 		if err != nil {
 			return err
 		}
-		return w.attrs("tblCellSpacing", "w", tw, "type", "dxa")
+		return w.attrs("tblCellSpacing", "w", model.NewTwips(w.bag, tw), "type", "dxa")
 	case "padding-top", "padding-left", "padding-bottom", "padding-right":
 		if err := w.in(name, scopeTable, scopeCell); err != nil {
 			return err
@@ -162,7 +165,7 @@ func (w cssWriter) decl(name, v string, all map[string]string) error {
 		if err != nil {
 			return err
 		}
-		return w.side("tblCellMar", "tcMar", strings.TrimPrefix(name, "padding-"), "w", tw, "type", "dxa")
+		return w.side("tblCellMar", "tcMar", strings.TrimPrefix(name, "padding-"), "w", model.NewTwips(w.bag, tw), "type", "dxa")
 	case "border-top", "border-left", "border-bottom", "border-right":
 		if err := w.in(name, scopeTable, scopeCell); err != nil {
 			return err
@@ -176,7 +179,10 @@ func (w cssWriter) decl(name, v string, all map[string]string) error {
 	return styleErr("%s is not a table property docx stores (docx help html)", name)
 }
 
-// width writes a preferred width: auto, a percentage or points.
+// width writes a preferred width: auto, a percentage or points, a
+// percentage or a length in the form of the part's conformance class
+// (model.FormatPercent, model.NewTwips: Strict a percentage, a
+// universal measure in points; Transitional fiftieths, twips).
 func (w cssWriter) width(tag, v string) error {
 	switch {
 	case v == "auto":
@@ -186,17 +192,18 @@ func (w cssWriter) width(tag, v string) error {
 		if !ok || f <= 0 || f > 100 {
 			return styleErr("a percentage width must be more than 0 and at most 100")
 		}
-		return w.attrs(tag, "w", strconv.Itoa(int(math.Round(f*50))), "type", "pct")
+		return w.attrs(tag, "w", model.FormatPercent("", false, model.IsStrict(w.bag), f), "type", "pct")
 	}
 	tw, err := points("width", v)
 	if err != nil {
 		return err
 	}
-	return w.attrs(tag, "w", tw, "type", "dxa")
+	return w.attrs(tag, "w", model.NewTwips(w.bag, tw), "type", "dxa")
 }
 
 // side writes one side's attributes in the table's or the cell's
-// container of sides.
+// container of sides, left and right named as the part's conformance
+// class spells them (model.Side: start and end in a Strict part).
 func (w cssWriter) side(tableTag, cellTag, side string, kv ...string) error {
 	tag := tableTag
 	if w.sc == scopeCell {
@@ -206,7 +213,7 @@ func (w cssWriter) side(tableTag, cellTag, side string, kv ...string) error {
 	if err != nil {
 		return err
 	}
-	e, err := w.h.EnsureIn(c, docxedit.W(side))
+	e, err := w.h.EnsureIn(c, docxedit.W(model.Side(w.bag, side)))
 	if err != nil {
 		return err
 	}
@@ -286,12 +293,12 @@ func number(s string) (float64, bool) {
 }
 
 // points converts a length in points to whole twips.
-func points(name, v string) (string, error) {
+func points(name, v string) (int64, error) {
 	f, ok := number(strings.TrimSuffix(v, "pt"))
 	if !ok || !strings.HasSuffix(v, "pt") || f*20 > math.MaxInt32 {
-		return "", styleErr("%s must be a length in points (for example 12pt)", name)
+		return 0, styleErr("%s must be a length in points (for example 12pt)", name)
 	}
-	return strconv.Itoa(int(math.Round(f * 20))), nil
+	return int64(math.Round(f * 20)), nil
 }
 
 // hexColor reads #RRGGBB as RRGGBB.
