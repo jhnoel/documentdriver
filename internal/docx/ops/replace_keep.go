@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/build"
@@ -57,7 +58,8 @@ type reuse struct {
 // the paragraph holds, as its HTML shows it, unit by unit: a character,
 // a tab or a break is the same when its text, link and field are, and
 // each property of its formatting is the run's direct value or the
-// value it resolves to; a placeholder or an equation when its address
+// value it resolves to (a break's formatting counts only in a
+// paragraph of breaks alone, the one place read shows it); a placeholder or an equation when its address
 // is. When nothing differs the content stays as it is, in either mode.
 // Otherwise, when trim is set (direct mode), the paragraph's children
 // whose content lies wholly in the common start or end stay as they
@@ -74,6 +76,11 @@ func (env *Env) reuseContent(p *tree.Node, atoms []html.Atom, pieces map[string]
 		return reuse{atoms: atoms}
 	}
 	news := newUnits(atoms)
+	// read shows a break inside the formatting of the content around
+	// it, never its own run's: only a paragraph of breaks alone shows
+	// their formatting (on the paragraph), so only there does a break's
+	// formatting take part in the comparison.
+	breaksShown := !slices.ContainsFunc(old, func(u unit) bool { return u.kind != html.AtomBr })
 	seeds := map[*tree.Node]*html.RunSeed{}
 	var styles *view.Styles
 	seedOf := func(run *tree.Node) *html.RunSeed {
@@ -100,7 +107,7 @@ func (env *Env) reuseContent(p *tree.Node, atoms []html.Atom, pieces map[string]
 		switch n.kind {
 		case html.AtomChar, html.AtomTab, html.AtomBr:
 			return nc.field.OK == oc.field.OK && strings.TrimSpace(nc.field.V) == strings.TrimSpace(oc.field.V) &&
-				build.SameAsShown(nc.atom.Fmt, seedOf(oc.run))
+				(n.kind == html.AtomBr && !breaksShown || build.SameAsShown(nc.atom.Fmt, seedOf(oc.run)))
 		}
 		// A placeholder is its address (a field placeholder shows its
 		// own instruction).

@@ -3700,7 +3700,11 @@ The steps:
   HTML carries equals the run's direct value or the value it resolves
   to through the styles (`view.Styles.ResolvedRun`), so read's
   projection, which shows inherited values where no style is named, is
-  not turned into direct formatting. Directly, the paragraph children
+  not turned into direct formatting. A break's formatting counts only
+  in a paragraph of breaks alone: read writes a `<br>` inside the
+  formatting of the content around it, never its own run's, so a break
+  run of another size beside text (FDO73546.docx) reads the same either
+  way and is kept. Directly, the paragraph children
   wholly inside the common start and end are kept byte for byte (all of
   them when nothing differs: no write), and only the middle is
   rewritten. In both modes each new character, tab or break carries a

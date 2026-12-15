@@ -13,9 +13,18 @@ import (
 // paragraph.replace read differently: a run underlined and struck
 // (fdo76098.docx, read <u><s>) (A), and a link to a file: URL, which
 // read shows as href="#" with the target in data-href
-// (absolute-link.docx) (B).
+// (absolute-link.docx) (B), text followed by a line break in a run of
+// another size, which read shows inside the text's formatting
+// (FDO73546.docx) (C), text and a page break in a run of its own
+// formatting (D), and a page break alone in a run with formatting,
+// which read shows on the paragraph (tdf123636_newlinePageBreak2.docx)
+// (E).
 const roundTripBody = `<w:p w14:paraId="0000003A"><w:r><w:rPr><w:strike/><w:u w:val="single"/></w:rPr><w:t>Both lines</w:t></w:r></w:p>` +
-	`<w:p w14:paraId="0000003B"><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId2"><w:r><w:t>the file</w:t></w:r></w:hyperlink></w:p>`
+	`<w:p w14:paraId="0000003B"><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId2"><w:r><w:t>the file</w:t></w:r></w:hyperlink></w:p>` +
+	`<w:p w14:paraId="0000003C"><w:pPr><w:jc w:val="center"/><w:rPr><w:sz w:val="34"/></w:rPr></w:pPr><w:r><w:rPr><w:i/><w:iCs/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr><w:t>Librarian, P.U</w:t></w:r>` +
+	`<w:r><w:rPr><w:i/><w:sz w:val="28"/></w:rPr><w:t xml:space="preserve"> Library</w:t></w:r><w:r><w:rPr><w:sz w:val="30"/><w:szCs w:val="30"/></w:rPr><w:br/></w:r></w:p>` +
+	`<w:p w14:paraId="0000003D"><w:r><w:rPr><w:b/></w:rPr><w:t>Last line</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/></w:rPr><w:br w:type="page"/></w:r></w:p>` +
+	`<w:p w14:paraId="0000003E"><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:br w:type="page"/></w:r></w:p>`
 
 // roundTripRels are the fixture's relationships beyond its styles: the
 // file: link of B.

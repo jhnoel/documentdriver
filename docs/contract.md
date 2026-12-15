@@ -2239,7 +2239,8 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
 - Replaced, content the html shows as `read` does is the content
   already there: a character, tab or break whose text, link, field and
   formatting are the run's (each property its direct value or the value
-  it inherits) is unchanged, and so is a placeholder or equation sent
+  it inherits; a break's formatting only in a paragraph of breaks
+  alone, the one place `read` shows it, on the paragraph) is unchanged, and so is a placeholder or equation sent
   back by its address. In direct mode the content unchanged at the
   start and the end of the paragraph keeps its bytes, so `read`'s
   markup sent back writes nothing. Every new run starts from the run at
