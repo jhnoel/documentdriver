@@ -2458,7 +2458,11 @@ Text inside a paragraph is addressed by content, never by offsets.
   deletions out). An equation counts as one U+FFFC character and a line
   break as `\n`; a tab is `\t`. Matching is exact, case-sensitive, on
   Unicode scalar values, with no normalisation. `read` shows this text
-  for ambiguous paragraphs in `selections.paragraphs` as `[at, selectable_text]`.
+  for ambiguous paragraphs in `selections.paragraphs` as `[at, selectable_text]`:
+  the body's, then those read shows with an address in the headers,
+  footers, footnotes and endnotes, in `find`'s order (a note's first
+  paragraph, whose mark is a placeholder, included; contract change,
+  owner sign-off pending).
   `find` uses `text` for selection unless `selectable_text` is present.
   The override appears exactly when the strings differ, even when empty.
 - **A span** is `at` + `select`, plus `occurrence` (1-based) or `all`

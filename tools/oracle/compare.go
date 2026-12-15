@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	docxread "github.com/jhnoel/documentdriver/internal/docx/read"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 )
 
 // The comparison outcomes of one file and case.
@@ -238,6 +239,11 @@ func contractCompare(kase string, oracleOut []byte, oracleExit int, r result) (o
 	if m, ok := got["markup"].(string); ok {
 		got["markup"] = withoutPlaceholders(m)
 	}
+	// The Go selections also list other stories' ambiguous paragraphs;
+	// docxdriver's list the body's alone (known difference 21).
+	if kind == "document" {
+		bodySelections(got)
+	}
 	// The Go markup addresses other stories' paragraphs; docxdriver's
 	// does not (known difference 16).
 	got = docxread.WithoutStoryAddresses(got).(docxread.Object)
@@ -296,6 +302,40 @@ func bodyMatches(v any) any {
 		out = append(out, m)
 	}
 	return out
+}
+
+// bodySelections drops from a document read's selections.paragraphs the
+// pairs of the paragraphs its markup shows in other stories, and the
+// selections (and the selection space when no comments need it) when
+// none is left.
+func bodySelections(got docxread.Object) {
+	sel, ok := got["selections"].(docxread.Object)
+	if !ok {
+		return
+	}
+	ps, ok := sel["paragraphs"].([]any)
+	if !ok {
+		return
+	}
+	markup, _ := got["markup"].(string)
+	story := view.StoryAddresses(markup)
+	kept := make([]any, 0, len(ps))
+	for _, p := range ps {
+		if pair, ok := p.([]any); ok && len(pair) > 0 {
+			if at, ok := pair[0].(string); ok && story[at] {
+				continue
+			}
+		}
+		kept = append(kept, p)
+	}
+	if len(kept) > 0 {
+		sel["paragraphs"] = kept
+		return
+	}
+	delete(got, "selections")
+	if _, ok := got["comments"]; !ok {
+		delete(got, "selection_space")
+	}
 }
 
 // withoutNoteRevisions returns the revisions listing without the

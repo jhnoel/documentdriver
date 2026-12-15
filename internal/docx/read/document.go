@@ -71,7 +71,7 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 	if eqs := equationDescriptors(st); len(eqs) > 0 {
 		value["equations"] = eqs
 	}
-	if sel := selections(st); len(sel) > 0 {
+	if sel := selections(st, modelView(viewName)); len(sel) > 0 {
 		value["selection_space"] = selectionSpace()
 		value["selections"] = Object{"paragraphs": sel}
 	}
@@ -158,30 +158,24 @@ func EquationAddress(para string, n int) string { return para + "/equation:" + s
 var complexLocals = []string{
 	"oMath", "oMathPara", "drawing", "pict", "tab", "ptab", "br", "footnoteReference",
 	"endnoteReference", "fldChar", "fldSimple", "AlternateContent",
+	// A note's mark, which the markup shows as a placeholder.
+	"footnoteRef", "endnoteRef",
 	// Leaves the text model counts that the HTML does not show as text.
 	"cr", "sym", "softHyphen", "object", "contentPart",
 	"pgNum", "dayShort", "dayLong", "monthShort", "monthLong", "yearShort", "yearLong",
 }
 
-// selections gives the exact selectable (final-view) text of every body
-// paragraph whose HTML text is ambiguous: one with revisions, generated
-// objects or boundaries (commands/reading.rs selections).
-func selections(st *model.Document) []any {
+// selections gives the exact selectable (final-view) text of every
+// paragraph read shows with an address whose HTML text is ambiguous: one
+// with revisions, generated objects or boundaries (commands/reading.rs
+// selections). The body's come first, in document order, then those of
+// the headers, footers, footnotes and endnotes in find's order
+// (shownStoryParagraphs in view v); docxdriver lists the body's alone.
+func selections(st *model.Document, v model.View) []any {
 	ids := st.ParaIDs()
 	var out []any
 	for _, p := range st.XML.Paragraphs() {
-		ambiguous := false
-		p.Node.Walk(func(n *tree.Node) bool {
-			if ambiguous {
-				return false
-			}
-			if n != p.Node && model.IsElement(n) && (model.IsRevIns(n) || model.IsRevDel(n) ||
-				slices.ContainsFunc(complexLocals, func(l string) bool { return model.IsLocal(n, l) })) {
-				ambiguous = true
-			}
-			return !ambiguous
-		})
-		if !ambiguous {
+		if !ambiguousText(p.Node) {
 			continue
 		}
 		id, ok := ids.IDs[p.Node]
@@ -190,7 +184,51 @@ func selections(st *model.Document) []any {
 		}
 		out = append(out, []any{id.ID, currentText(model.BuildSegments(p.Node))})
 	}
+	stories := shownStoryParagraphs(st, v)
+	if len(stories) == 0 {
+		return out
+	}
+	addr := map[*tree.Node]string{}
+	for _, p := range view.StoryParagraphs(st) {
+		addr[p.Node] = p.ID
+	}
+	for _, p := range stories {
+		id, ok := addr[p.node]
+		if !ok || !ambiguousText(p.node) {
+			continue
+		}
+		out = append(out, []any{id, currentText(model.BuildSegments(p.node))})
+	}
 	return out
+}
+
+// ambiguousText reports whether paragraph p's HTML text may differ from
+// its selectable text: it holds a revision or one of the complexLocals.
+func ambiguousText(p *tree.Node) bool {
+	ambiguous := false
+	p.Walk(func(n *tree.Node) bool {
+		if ambiguous {
+			return false
+		}
+		if n != p && model.IsElement(n) && (model.IsRevIns(n) || model.IsRevDel(n) ||
+			slices.ContainsFunc(complexLocals, func(l string) bool { return model.IsLocal(n, l) })) {
+			ambiguous = true
+		}
+		return !ambiguous
+	})
+	return ambiguous
+}
+
+// modelView is the read model's view of a --view name: markup (or none)
+// shows all, final the current text, original the baseline.
+func modelView(name string) model.View {
+	switch name {
+	case "final":
+		return model.Current
+	case "original":
+		return model.Baseline
+	}
+	return model.All
 }
 
 // currentText returns the segments' text excluding deleted segments.

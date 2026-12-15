@@ -295,3 +295,12 @@ counts as "intended", anything unlisted still fails. The evidence:
    and refuses `revision:n` as `unreadable_target` when the input gives
    the id to several revisions (docxdriver settles the first); write
    differences from those are rows in `known/write-ops.tsv`.
+21. **Selections list other stories' paragraphs** (intended surface
+   change, hunt 4 finding 7; contract change, owner sign-off pending).
+   The Go document read's `selections.paragraphs` lists, after the
+   body's, the ambiguous paragraphs read shows with addresses in the
+   headers, footers, footnotes and endnotes (find's order), a note's
+   first paragraph (its mark a placeholder) included; docxdriver lists
+   the body's alone. `oracle compare` drops the pairs of the addresses
+   the Go markup shows in those stories (`bodySelections`, before
+   `WithoutStoryAddresses`), so no recorded run differs.

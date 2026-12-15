@@ -118,3 +118,19 @@ func WithoutStoryAddresses(markup string) string {
 		return storyAddress.ReplaceAllString(region, "$1")
 	})
 }
+
+// storyID matches a paragraph address storyParaIDs adds to the markup.
+var storyID = regexp.MustCompile(` id="([0-9A-F]{8}(?:~[0-9]+)?)"`)
+
+// StoryAddresses returns the paragraph addresses markup shows in the
+// other stories' regions (a header, a footer, the notes): the
+// addresses WithoutStoryAddresses removes.
+func StoryAddresses(markup string) map[string]bool {
+	out := map[string]bool{}
+	for _, region := range storyRegion.FindAllString(markup, -1) {
+		for _, m := range storyID.FindAllStringSubmatch(region, -1) {
+			out[m[1]] = true
+		}
+	}
+	return out
+}

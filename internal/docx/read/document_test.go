@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -55,6 +56,21 @@ func TestDocumentMatchesOracle(t *testing.T) {
 				pair := entry.([]any)
 				pair[1] = strings.ReplaceAll(pair[1].(string), "\t", "")
 			}
+		}
+		// The selections also list the header paragraph's pair after the
+		// body's; docxdriver lists the body's alone (known difference 21).
+		story := view.StoryAddresses(fmt.Sprint(r.Value["markup"]))
+		if sel, ok := r.Value["selections"].(Object); ok {
+			var body []any
+			for _, entry := range sel["paragraphs"].([]any) {
+				if !story[entry.([]any)[0].(string)] {
+					body = append(body, entry)
+				}
+			}
+			if len(body) == len(sel["paragraphs"].([]any)) {
+				t.Errorf("%s: no story paragraph in selections", c.name)
+			}
+			sel["paragraphs"] = body
 		}
 		r.Value = WithoutStoryAddresses(r.Value).(Object)
 		// docxdriver shows no core properties (a contract-only key, an

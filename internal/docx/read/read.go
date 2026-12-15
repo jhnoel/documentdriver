@@ -219,13 +219,7 @@ func Find(input []byte, query string, ignoreCase bool, view string, opt Options)
 		return Result{}, invalid(msg)
 	}
 	opt.mark("find parsed")
-	v := model.All
-	switch view {
-	case "final":
-		v = model.Current
-	case "original":
-		v = model.Baseline
-	}
+	v := modelView(view)
 	needle := query
 	if ignoreCase {
 		needle = rustLower(query)
