@@ -22,6 +22,10 @@ type Object interface {
 	// TextBody returns branch i's text body for reading (the object's
 	// p:txBody, or a table cell's a:txBody), nil when it has none.
 	TextBody(i int) *tree.Node
+	// OriginalTextBody returns branch i's text body as the input held
+	// it, detached, for reading; nil when the input had none (the
+	// object or its text body is the plan's).
+	OriginalTextBody(i int) (*tree.Node, error)
 	// Ensure makes sure the element at parent has a child named c, in
 	// every branch, placed in schema order (edit.Handle.Ensure).
 	Ensure(parent edit.Path, c edit.Name) error
@@ -177,9 +181,18 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		if err != nil {
 			return inVersion(i, err)
 		}
-		if changed {
-			frags[i], dirty = frag, true
+		if !changed {
+			continue
 		}
+		// Sent back to what the input held: the input's own bytes.
+		orig, err := originalParas(o, i, body, wants[i], rels, g)
+		if err != nil {
+			return inVersion(i, err)
+		}
+		if orig != nil {
+			frag = orig
+		}
+		frags[i], dirty = frag, true
 	}
 	if !dirty {
 		return nil

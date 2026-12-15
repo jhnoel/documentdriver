@@ -36,9 +36,15 @@ type Codec[T any] = core.Codec[*edit.Handle, T, derive.Val[T]]
 // Set writes want unless the object already shows it (core.Set). When the
 // current value shows as want, it returns without touching any XML.
 // Otherwise it writes, re-reads every branch and fails with
-// ErrInexpressible unless each shows want.
+// ErrInexpressible unless each shows want. Then, where the input held
+// want, the parts of the object the codec alone writes get the input's
+// own bytes back (restore), so a property set to a new value and back
+// within one plan writes nothing.
 func Set[T any](h *edit.Handle, c Codec[T], want T) error {
-	return core.Set(h, c, want, ErrInexpressible)
+	if err := core.Set(h, c, want, ErrInexpressible); err != nil {
+		return err
+	}
+	return restore(h, c.Name, func() bool { return check(h, c, want) == nil })
 }
 
 // check fails with ErrInexpressible unless every branch shows want

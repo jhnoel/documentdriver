@@ -32,8 +32,8 @@ type writeTmpl struct {
 	op string
 	// fields are the operation's fields for value v.
 	fields func(v string) map[string]any
-	// prep, when set, are the fields of an object.set run first in the
-	// same plan: it sets another value, so that writing v is a change
+	// prep, when set, are the fields of an object.set run first, in a
+	// plan of its own: it sets another value, so that writing v is a change
 	// even where v is the value shown (a default the specification
 	// implies).
 	prep func(v string) map[string]any
@@ -558,7 +558,13 @@ func probeWrite(t testing.TB, dir, path string, tp *writeTmpl) writeOutcome {
 		if tp.prep != nil {
 			pre := map[string]any{"op": "object.set", "at": loc.id}
 			maps.Copy(pre, tp.prep(v))
-			err = applyPlan(src, dst, pre, op)
+			// The other value is the input's, saved first: within one
+			// plan, a value set and then set back to the input's writes
+			// nothing (R2(b)), so the change to v is a plan of its own.
+			mid := strings.TrimSuffix(src, ".pptx") + "-prep.pptx"
+			if err = applyPlan(src, mid, pre); err == nil {
+				err = applyPlan(mid, dst, op)
+			}
 		} else {
 			err = applyPlan(src, dst, op)
 		}

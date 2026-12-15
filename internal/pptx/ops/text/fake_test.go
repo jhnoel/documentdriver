@@ -88,6 +88,10 @@ func (f *fake) Ensure(parent edit.Path, c edit.Name) error {
 // TextBody implements Object: the shape's p:txBody.
 func (f *fake) TextBody(i int) *tree.Node { return f.body(i) }
 
+// OriginalTextBody implements Object: the fake keeps no input form, so
+// every body is written as the plan gives it.
+func (f *fake) OriginalTextBody(int) (*tree.Node, error) { return nil, nil }
+
 func splice(src []byte, s, e int, ins string) []byte {
 	out := append([]byte{}, src[:s]...)
 	out = append(out, ins...)

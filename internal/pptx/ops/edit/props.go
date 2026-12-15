@@ -57,6 +57,11 @@ func (h *Handle) SetGuide(p Path, name, fmla string) error {
 // CNvPr returns branch i's cNvPr for reading, nil if it has none.
 func (h *Handle) CNvPr(i int) *tree.Node { return cNvPr(h.Elem(i)) }
 
+// CNvPrOf returns object element e's own cNvPr (in its nv*Pr), nil when
+// it has none: the element CNvPr reads, for a tree no handle holds (an
+// object's input form, from Original).
+func CNvPrOf(e *tree.Node) *tree.Node { return cNvPr(e) }
+
 // SetCNvPrAttr sets an attribute of the cNvPr in every branch.
 func (h *Handle) SetCNvPrAttr(name, value string) error {
 	return h.SetAttrAt(cNvPr, "cNvPr", name, value)

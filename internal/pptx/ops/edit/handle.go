@@ -69,6 +69,20 @@ func (h *Handle) TextBody(i int) *tree.Node {
 	return derive.Child(h.Elem(i), derive.PML, "txBody")
 }
 
+// OriginalTextBody returns branch i's text body as the input held it
+// (core Handle.Original), detached, for reading; nil when the input had
+// none: the object, or its text body, is the plan's.
+func (h *Handle) OriginalTextBody(i int) (*tree.Node, error) {
+	o, ok, err := h.Original(i)
+	if err != nil || !ok {
+		return nil, err
+	}
+	if h.cell {
+		return o, nil
+	}
+	return derive.Child(o, derive.PML, "txBody"), nil
+}
+
 // bodyPath is the path from the handle's element to its text body.
 func (h *Handle) bodyPath() Path {
 	if h.cell {
