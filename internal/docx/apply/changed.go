@@ -288,25 +288,41 @@ func firstElement(n *htmlx.Node) *htmlx.Node {
 // change it. The address keys the comparison, so a paragraph whose id
 // changed is still another paragraph.
 func writeParagraphBytes(h hash.Hash, p *tree.Node) {
-	src := string(p.Bytes())
+	writeXMLText(h, string(p.Bytes()), nil, nil)
+}
+
+// writeXMLText writes the XML text src to h as writeParagraphBytes
+// writes a paragraph (every stored paraId of a paragraph left out),
+// through the scratch buffer buf, which it returns for reuse, and calls
+// element, when set, with the local name of each element tag.
+func writeXMLText(h hash.Hash, src string, buf []byte, element func(local string)) []byte {
 	from := 0
 	for i := 0; i < len(src); {
 		t, err := xmlscan.Next(src, i)
 		if err != nil {
 			break // the tree wrote it, so it lexes; the rest is written as is
 		}
-		if t.IsElement() && t.Local(src) == "p" {
-			for a := range xmlscan.Attrs(src, t) {
-				name := a.Name(src)
-				if _, local, ok := strings.Cut(name, ":"); ok && local == "paraId" && !strings.HasPrefix(name, "xmlns:") {
-					h.Write([]byte(src[from:a.Start]))
-					from = a.End()
+		if t.IsElement() {
+			local := t.Local(src)
+			if element != nil {
+				element(local)
+			}
+			if local == "p" {
+				for a := range xmlscan.Attrs(src, t) {
+					name := a.Name(src)
+					if _, local, ok := strings.Cut(name, ":"); ok && local == "paraId" && !strings.HasPrefix(name, "xmlns:") {
+						buf = append(buf[:0], src[from:a.Start]...)
+						h.Write(buf)
+						from = a.End()
+					}
 				}
 			}
 		}
 		i = t.End
 	}
-	h.Write([]byte(src[from:]))
+	buf = append(buf[:0], src[from:]...)
+	h.Write(buf)
+	return buf
 }
 
 // paragraphChanges compares the paragraphs by address (rulings R1, R3):

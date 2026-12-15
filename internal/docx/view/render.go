@@ -63,7 +63,8 @@ func escapeAttr(s string) string {
 
 // body is rendered block content: the blocks joined by newlines and their
 // spans. A filtered render (blockFilter) leaves the blocks it skips
-// empty: skipped[i] is set and the block spans no HTML.
+// empty: skipped[i] is set and the block spans no HTML (groupLists then
+// leaves it out).
 type body struct {
 	html    string
 	blocks  []Block
@@ -314,30 +315,38 @@ func (c *partCtx) listBlock(in body, b Block) bool {
 }
 
 // groupLists groups runs of numbered paragraph blocks into nested HTML
-// lists; a list is one block carrying every paragraph inside it.
+// lists; a list is one block carrying every paragraph inside it. A
+// block (or list) a filtered render skips (body.skipped) spans no HTML
+// and is left out of the result, so the result's blocks are the ones
+// emitted.
 func (c *partCtx) groupLists(in body) body {
 	var html strings.Builder
 	var blocks []Block
-	var skipped []bool
 	for i := 0; i < len(in.blocks); {
+		skip := in.skipped != nil && in.skipped[i]
+		list := c.listBlock(in, in.blocks[i])
+		if skip {
+			i++
+			for list && i < len(in.blocks) && c.listBlock(in, in.blocks[i]) {
+				i++
+			}
+			continue
+		}
 		if html.Len() > 0 {
 			html.WriteByte('\n')
 		}
 		start := html.Len()
 		var paras []*tree.Node
 		var inner []Block
-		skip := in.skipped != nil && in.skipped[i]
-		if c.listBlock(in, in.blocks[i]) {
+		if list {
 			begin := i
 			for i < len(in.blocks) && c.listBlock(in, in.blocks[i]) {
 				i++
 			}
-			if !skip {
-				cursor := begin
-				for cursor < i {
-					level := c.lists[lead(in.blocks[cursor])].Level
-					c.renderList(in, &cursor, i, level, &html, 0)
-				}
+			cursor := begin
+			for cursor < i {
+				level := c.lists[lead(in.blocks[cursor])].Level
+				c.renderList(in, &cursor, i, level, &html, 0)
 			}
 			for _, b := range in.blocks[begin:i] {
 				paras = append(paras, b.Paragraphs...)
@@ -350,11 +359,8 @@ func (c *partCtx) groupLists(in body) body {
 			i++
 		}
 		blocks = append(blocks, Block{Start: start, End: html.Len(), Paragraphs: paras, Inner: inner})
-		if in.skipped != nil {
-			skipped = append(skipped, skip)
-		}
 	}
-	return body{html: html.String(), blocks: blocks, skipped: skipped}
+	return body{html: html.String(), blocks: blocks}
 }
 
 // renderList writes the list at level starting at cursor into out, advancing cursor.

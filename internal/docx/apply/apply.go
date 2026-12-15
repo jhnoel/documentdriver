@@ -67,6 +67,10 @@ type Options struct {
 	// gate replaces the commit gate (nil: integrity.GateEditWith),
 	// for the tests' law that the lazy gate is the eager one.
 	gate gateFunc
+	// crossCheck runs the full comparison of every paragraph beside the
+	// narrowed one (judge) and fails the run when they differ: the
+	// tests' law that the narrowed changed is the full one.
+	crossCheck bool
 }
 
 // gateFunc is the commit gate's signature (integrity.GateEditWith).
@@ -135,7 +139,9 @@ type Result struct {
 	Aliases map[string]string
 	// Changed are the addresses (w14:paraId) of the main document's new
 	// paragraphs and those whose read differs (paragraphsByID: the
-	// element read's markup shows, or the bytes of one it does not), then
+	// element read's markup shows, or the bytes of one it does not; when
+	// the change is provably local only the paragraphs whose read can
+	// have changed are rendered: judge), then
 	// of its headers', footers' and notes' (view.StoryParagraphs); Deleted those of its paragraphs that
 	// no longer exist, then the equations and placeholders the operations
 	// deleted through their delete fields (ops.Env.Deleted), in operation
@@ -161,6 +167,9 @@ type Result struct {
 	// stories): ChangedUnits lists a section whose stories read
 	// differently (ruling B38).
 	storiesBefore, storiesAfter map[int][sha256.Size]byte
+	// narrowed is set when the narrowed comparison judged Changed
+	// (judge), for the tests.
+	narrowed bool
 	// Paragraphs is ParagraphCount of Output, or of the input when the
 	// plan changed nothing: the count the comparison behind Changed
 	// already made, so a caller need not hash every paragraph again.
@@ -211,6 +220,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	res.Report, res.Parts, res.Changed, res.Deleted, res.Hazards = f.report, f.changed, f.paras, f.deleted, f.hazards
 	res.Snapshot, res.Output, res.Markup = f.snapshot, f.output, f.markup
 	res.storiesBefore, res.storiesAfter = f.storiesBefore, f.storiesAfter
+	res.narrowed = f.narrowed
 	res.Aliases, res.Paragraphs = f.aliases, f.paragraphs
 	if res.Aliases == nil {
 		res.Aliases = map[string]string{}
@@ -258,6 +268,8 @@ type folded struct {
 	// storiesBefore, storiesAfter are Result's.
 	storiesBefore, storiesAfter map[int][sha256.Size]byte
 	paragraphs                  int
+	// narrowed is set when the narrowed comparison judged the plan.
+	narrowed bool
 }
 
 // diag returns a Diagnostic with the given code and message.
@@ -278,10 +290,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if err != nil {
 		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(err))}, nil
 	}
-	before, _, err := paragraphsByID(inDoc, opt.View)
-	if err != nil {
-		return nil, err
-	}
+	before := readFacts(inDoc)
 	sections := inputSections(inDoc)
 	if opt.Input != nil {
 		opt.Input(inDoc)
@@ -425,7 +434,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		// output file is written.
 		tx.Rollback()
 		aliases := aliasAddresses(ws.Registry())
-		dropDeadParagraphs(aliases, before.sums)
+		dropDeadParagraphs(aliases, before.has)
 		return &folded{report: rep, aliases: aliases, paragraphs: len(before.order)}, nil
 	}
 	// The repaired ids and the created paragraphs' ids are written now.
@@ -482,18 +491,15 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if f.output, err = model.OpenDocument(f.snapshot); err != nil {
 		return nil, err
 	}
-	after, rendered, err := paragraphsByID(f.output, opt.View)
+	after := readFacts(f.output)
 	f.paragraphs = len(after.order)
-	if err != nil {
+	// The changed paragraphs, judged by what read shows of them, and
+	// their markup, from the renders that judged them (judge).
+	if err := f.judge(input, before, after, opt); err != nil {
 		return nil, err
 	}
-	f.paras, f.deleted = paragraphChanges(before, after)
-	dropDeadParagraphs(f.aliases, after.sums)
-	f.storiesBefore, f.storiesAfter = before.stories, after.stories
+	dropDeadParagraphs(f.aliases, after.has)
 	f.deleted = append(f.deleted, inputRemoved(removed, sections)...)
-	// The changed paragraphs' markup comes from the render that judged
-	// them: the output is rendered once.
-	f.markup = view.AffectedMarkupOf(rendered, f.output, f.paras)
 	opt.mark("output read")
 	return f, nil
 }

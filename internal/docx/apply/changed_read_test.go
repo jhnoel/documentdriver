@@ -439,8 +439,10 @@ func resultMismatches(t *testing.T, in, out []byte, before read.Object, res *Res
 
 // checkResult reviews plan text on path (nothing is written) and returns
 // the result's mismatches with read and its counts (resultMismatches),
-// or the refusal's code and path when the plan was refused.
-func checkResult(t *testing.T, path string, text []byte) (bad []string, hidden, gone int, refused string) {
+// or the refusal's code and path when the plan was refused, and whether
+// the narrowed comparison judged it (runText checks it against the full
+// one).
+func checkResult(t *testing.T, path string, text []byte) (bad []string, hidden, gone int, refused string, narrowed bool) {
 	t.Helper()
 	in, err := os.ReadFile(path) //nolint:gosec // G304: the test's own copy
 	if err != nil {
@@ -452,14 +454,14 @@ func checkResult(t *testing.T, path string, text []byte) (bad []string, hidden, 
 		t.Fatal(err)
 	}
 	if res.Outcome == Rejected {
-		return nil, 0, 0, res.Diagnostic.Code + " " + res.Diagnostic.Path
+		return nil, 0, 0, res.Diagnostic.Code + " " + res.Diagnostic.Path, false
 	}
 	out := res.Snapshot
 	if out == nil {
 		out = in
 	}
 	bad, hidden, gone = resultMismatches(t, in, out, before, res)
-	return bad, hidden, gone, ""
+	return bad, hidden, gone, "", res.narrowed
 }
 
 // sweepPlans are the plans the corpus sweep runs on a document, by name
@@ -489,6 +491,24 @@ func sweepPlans(u docUnits) map[string]string {
 		plans["list.set"] = `[{"op":"list.set","at":["` + first[0] + `"],"format":"decimal"}]`
 		plans["comment.add"] = `[{"op":"comment.add","at":"` + first[0] + `","text":"Sweep comment."}]`
 		plans["section.set_boundary"] = `[{"op":"section.set_boundary","at":"` + mid[0] + `","break_type":"nextPage"}]`
+		// A paragraph between two list items: taking it out joins two
+		// lists, which changes the read of the items after it (the
+		// narrowed comparison's neighbour rule).
+		item := func(i int) bool { return strings.Contains(u.paras[u.body[i][0]], "<li") }
+		for i := 1; i+1 < len(u.body); i++ {
+			if item(i-1) && !item(i) && item(i+1) {
+				plans["paragraph.delete between lists"] = `[{"op":"paragraph.delete","at":"` + u.body[i][0] + `"}]`
+				break
+			}
+		}
+		// A paragraph put between two list items splits the list, which
+		// changes the read of the items after it.
+		for i := 0; i+1 < len(u.body); i++ {
+			if item(i) && item(i+1) {
+				plans["paragraph.insert in a list"] = `[{"op":"paragraph.insert","at":"` + u.body[i][0] + `","position":"after","html":"<p>Sweep inserted.</p>"}]`
+				break
+			}
+		}
 		for _, p := range u.body {
 			if strings.Contains(u.paras[p[0]], "<opaque") {
 				plans["paragraph.delete placeholder"] = `[{"op":"paragraph.delete","at":"` + p[0] + `"}]`

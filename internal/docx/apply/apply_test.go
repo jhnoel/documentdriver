@@ -332,6 +332,7 @@ func runText(path string, text []byte, opt Options) (*Result, error) {
 		return &Result{Outcome: Rejected, Diagnostic: &Diagnostic{Code: d.Code, Message: d.Message, Path: d.Path, Span: d.Span}}, nil
 	}
 	opt.gate = lazyIsEager
+	opt.crossCheck = true
 	return Run(path, p, opt)
 }
 

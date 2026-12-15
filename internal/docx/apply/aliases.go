@@ -1,7 +1,6 @@
 package apply
 
 import (
-	"crypto/sha256"
 	"errors"
 	"reflect"
 	"strconv"
@@ -291,12 +290,12 @@ func boundAncestor(bound map[string]bool, h string, n int) bool {
 // paragraph the document no longer has (in has the ids of the
 // paragraphs of every story as the plan leaves them): an alias to what
 // a later operation deleted leaves the result's aliases.
-func dropDeadParagraphs(aliases map[string]string, in map[string][sha256.Size]byte) {
+func dropDeadParagraphs(aliases map[string]string, in map[string]bool) {
 	for name, v := range aliases {
 		if strings.HasPrefix(v, "table:") {
 			continue
 		}
-		if _, ok := in[strings.ToUpper(v)]; !ok {
+		if !in[strings.ToUpper(v)] {
 			delete(aliases, name)
 		}
 	}

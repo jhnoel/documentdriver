@@ -143,8 +143,12 @@ var textBoxTables = []string{
 // (sweepPlans: paragraph insert, replace, delete and format, list.set,
 // text.replace, table, row and cell ops, comment add and delete,
 // header.set, section ops, revision accept, reject and convert_to_formatting all), and checks
-// each result against read (resultMismatches). It logs the mismatching
-// plans by operation and the refusals, and fails on any mismatch.
+// each result against read (resultMismatches). Every plan runs through
+// runText, so a plan the narrowed comparison judges (ruling
+// C-batch3-10) is also judged in full, and the run fails when the two
+// differ (Options.crossCheck). It logs the mismatching plans by
+// operation, the refusals and the narrowed count, and fails on any
+// mismatch.
 func TestChangedMatchesReadCorpus(t *testing.T) {
 	dir := os.Getenv("DOCX_CORPUS")
 	if dir == "" {
@@ -174,7 +178,9 @@ func TestChangedMatchesReadCorpus(t *testing.T) {
 		// Hidden counts the {"id"}-alone entries of changed, Gone the
 		// deleted paragraphs read did not show.
 		Hidden, Gone int
-		Bad          map[string][]string
+		// Narrowed counts the plans the narrowed comparison judged.
+		Narrowed int
+		Bad      map[string][]string
 	}
 	results := corpustest.Run(t, inputFiles(t, pick), func(t *testing.T, f corpustest.File, o *sweep) {
 		b, err := os.ReadFile(f.Path)
@@ -192,10 +198,13 @@ func TestChangedMatchesReadCorpus(t *testing.T) {
 		for _, name := range slices.Sorted(maps.Keys(plans)) {
 			for _, mode := range []string{"direct", "track"} {
 				path := laws.Private(t, f.Path)
-				bad, hidden, gone, refused := checkResult(t, path, opsText(t, path, mode, plans[name]))
+				bad, hidden, gone, refused, narrowed := checkResult(t, path, opsText(t, path, mode, plans[name]))
 				o.Plans++
 				o.Hidden += hidden
 				o.Gone += gone
+				if narrowed {
+					o.Narrowed++
+				}
 				if refused != "" {
 					o.Refused++
 					continue
@@ -206,13 +215,14 @@ func TestChangedMatchesReadCorpus(t *testing.T) {
 			}
 		}
 	})
-	plans, refused, mismatched, hidden, gone := 0, 0, 0, 0, 0
+	plans, refused, mismatched, hidden, gone, narrowed := 0, 0, 0, 0, 0, 0
 	byOp := map[string]int{}
 	for _, r := range results {
 		plans += r.Value.Plans
 		refused += r.Value.Refused
 		hidden += r.Value.Hidden
 		gone += r.Value.Gone
+		narrowed += r.Value.Narrowed
 		for _, k := range slices.Sorted(maps.Keys(r.Value.Bad)) {
 			mismatched++
 			byOp[k]++
@@ -220,7 +230,7 @@ func TestChangedMatchesReadCorpus(t *testing.T) {
 			t.Errorf("%s: %s: %d mismatches, first: %s", r.Name, k, len(bad), strings.Join(bad[:min(3, len(bad))], "; "))
 		}
 	}
-	t.Logf("%d documents, %d plans (%d refused), %d mismatching; changed paragraphs read does not show: %d, deleted: %d", len(results), plans, refused, mismatched, hidden, gone)
+	t.Logf("%d documents, %d plans (%d refused, %d judged by the narrowed comparison and checked against the full one), %d mismatching; changed paragraphs read does not show: %d, deleted: %d", len(results), plans, refused, narrowed, mismatched, hidden, gone)
 	for _, k := range slices.Sorted(maps.Keys(byOp)) {
 		t.Logf("  %4d %s", byOp[k], k)
 	}
