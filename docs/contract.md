@@ -3323,7 +3323,13 @@ Real files have defects the tool did not make. The rule:
   or Visio document part), or trips a safety limit (size, ratio, entry
   count, nesting depth). **xlsx**: also a binary workbook (`.xlsb`), a
   legacy `.xls` and an encrypted workbook. `.xlsm` and `.xltx` are read
-  and edited; a VBA project is copied through unchanged. **vsdx**: also
+  and edited; a VBA project is copied through unchanged. A content types
+  stream that is missing, not well formed or under another root is not
+  `invalid_document` either: `read` shows the workbook with a note at
+  `[Content_Types].xml`, `apply` copies the stream through, and only an
+  op that must register a part (`sheet.add`, `comment.add`, …) refuses,
+  `unreadable_target` at the op (contract change, owner sign-off
+  pending). **vsdx**: also
   a legacy binary or XML Visio file (`.vsd`, `.vdx`, `.vsx`); a
   malformed page or master part is a note in the summary and
   `unreadable_target` (path `--page`) when read; a shape whose master is

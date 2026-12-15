@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/laws"
 )
 
 // corpusFile returns the path of the corpus workbook rel (relative to
@@ -82,5 +83,36 @@ func TestContentTypesDefectCorpus(t *testing.T) {
 	}
 	if code, _, errs := applyPlan(t, in, `{"ops":[{"op":"cell.set","at":"Sheet1!B1","value":2}]}`, filepath.Join(t.TempDir(), "out.xlsx")); code != 0 {
 		t.Errorf("cell.set: exit %d %+v", code, errs)
+	}
+}
+
+// TestContentTypesDefectReadAndApplyAgree (contract section 10): with
+// [Content_Types].xml missing, not well formed or under another root,
+// read shows the workbook with a note saying what is wrong, cell.set
+// applies and reports the changed cell, and an op that must register a
+// part (comment.add) is unreadable_target at the op, all without an
+// internal error chain.
+func TestContentTypesDefectReadAndApplyAgree(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "base.xlsx")
+	if code, _, errs := runCLI(t, "create", "-o", base); code != 0 {
+		t.Fatalf("create: exit %d %+v", code, errs)
+	}
+	for name, in := range map[string]string{
+		"missing":         laws.WithoutParts(t, base, "[Content_Types].xml"),
+		"not well formed": laws.WithParts(t, base, map[string]string{"[Content_Types].xml": "<Types>&bad;</Types>"}),
+		"another root":    laws.WithParts(t, base, map[string]string{"[Content_Types].xml": `<x xmlns="y"/>`}),
+	} {
+		code, stdout, errs := runCLI(t, "read", in)
+		if code != 0 || !strings.Contains(stdout, `"Sheet1"`) || !strings.Contains(stdout, "[Content_Types].xml") || laws.Unexplained(stdout) != "" {
+			t.Errorf("%s: read: exit %d %+v %s", name, code, errs, stdout)
+		}
+		code, stdout, errs = applyPlan(t, in, `{"ops":[{"op":"cell.set","at":"Sheet1!B1","value":5}]}`, "")
+		if code != 0 || !strings.Contains(stdout, `"Sheet1!B1"`) {
+			t.Errorf("%s: cell.set: exit %d %+v %s", name, code, errs, stdout)
+		}
+		code, _, errs = applyPlan(t, in, `{"ops":[{"op":"comment.add","at":"Sheet1!A2","text":"x","author":"a"}]}`, "")
+		if code != 1 || len(errs) != 1 || errs[0].Code != cli.CodeUnreadableTarget || laws.Unexplained(errs[0].Message+" "+errs[0].Detail) != "" {
+			t.Errorf("%s: comment.add: exit %d %+v", name, code, errs)
+		}
 	}
 }

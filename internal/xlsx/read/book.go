@@ -194,19 +194,31 @@ func openBook(input []byte, opt Options) (*Book, error) {
 		return fail("the workbook part is missing", nil)
 	}
 
-	ct, err := pkg.ContentTypes()
-	if err != nil {
-		return fail("the package has no readable content types", err)
-	}
-	got, ok := ct.Lookup(wb)
-	if !ok {
-		return fail("the workbook part has no content type", nil)
-	}
-	switch got {
-	case ctypes.CTSpreadsheetmlSheetMain, ctypes.CTSpreadsheetmlTemplateMain,
-		ctypes.CTMsExcelSheetMacroEnabledMain, ctypes.CTMsExcelTemplateMacroEnabledMain:
-	default:
-		return fail("the workbook part is not a SpreadsheetML workbook", nil)
+	// A content types stream that is missing, not well formed or under
+	// another root is a defect apply copies through (contract section
+	// 10): the workbook is read with a note, its part's type unchecked.
+	var ctNote string
+	if err := pkg.RegistersTypes(); err != nil {
+		cte, ok := errors.AsType[*opc.ContentTypesError](err)
+		if !ok || errors.Is(err, opc.ErrLimit) {
+			return fail("the package has no readable content types", err)
+		}
+		ctNote = cte.Detail() + ": no content type is read from it, and the workbook part's is not checked"
+	} else {
+		ct, err := pkg.ContentTypes()
+		if err != nil {
+			return fail("the package has no readable content types", err)
+		}
+		got, ok := ct.Lookup(wb)
+		if !ok {
+			return fail("the workbook part has no content type", nil)
+		}
+		switch got {
+		case ctypes.CTSpreadsheetmlSheetMain, ctypes.CTSpreadsheetmlTemplateMain,
+			ctypes.CTMsExcelSheetMacroEnabledMain, ctypes.CTMsExcelTemplateMacroEnabledMain:
+		default:
+			return fail("the workbook part is not a SpreadsheetML workbook", nil)
+		}
 	}
 
 	pt, err := pkg.Part(wb)
@@ -235,6 +247,9 @@ func openBook(input []byte, opt Options) (*Book, error) {
 	}
 	for _, n := range pkg.Notes() {
 		b.Notes.Add(model.NotePackage, "package", n)
+	}
+	if ctNote != "" {
+		b.Notes.Add(model.NotePackage, opc.ContentTypesName[1:], ctNote)
 	}
 
 	ns := wroot.Space()
