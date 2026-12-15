@@ -1,7 +1,11 @@
 package ops
 
 import (
+	"slices"
 	"strconv"
+	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/geom"
 
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
@@ -19,43 +23,73 @@ var groupScaleCells = []string{vsd.CellPinX, vsd.CellPinY, vsd.CellWidth, vsd.Ce
 // each gets the group's new Width or Height times k, and the child's
 // dependents are recomputed (RecomputeShape); a child that is itself a
 // group scales its children in turn. A cell with any other formula
-// keeps its value, as the contract's group rule says. It returns the
-// children it changed and RecomputeShape's stale cells.
-func scaleGroupChildren(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string) ([]string, []string, error) {
+// keeps its value, as the contract's group rule says. written names
+// the group cells the resize wrote: an axis whose Width or Height it
+// left unwritten (ruling D12) writes no child cell of that axis, and a
+// child cell is written only when its new value differs from the
+// stored one in read's form (ruling C-batch3-5). The cells of a
+// changed axis are all written or the op is refused: a child whose
+// dependents cannot be recomputed is refused as D12 refuses a
+// formula-bound cell (formulaRefusal at the box field). It returns
+// the children it changed.
+func scaleGroupChildren(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, written []string) ([]string, error) {
 	if s.Box == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
 	addr, err := resolveShape(s.At, aliases)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return scaleGroup(ws, addr, 0)
+	axes := scaleAxes{width: slices.Contains(written, vsd.CellWidth), height: slices.Contains(written, vsd.CellHeight)}
+	return scaleGroup(ws, addr, axes, transformField(s), 0)
 }
 
-// scaleGroup scales the children of the group at addr (scaleGroupChildren),
-// depth levels below the resized group.
-func scaleGroup(ws *edit.Workspace, addr string, depth int) ([]string, []string, error) {
-	if depth > 64 {
-		return nil, nil, nil
+// scaleAxes says which of a group's size components a resize wrote.
+type scaleAxes struct {
+	width, height bool
+}
+
+// has reports whether side ("Width" or "Height", groupScaleFormula's)
+// is a written component.
+func (a scaleAxes) has(side string) bool {
+	if side == vsd.CellWidth {
+		return a.width
+	}
+	return a.height
+}
+
+// shownInches reports whether inch values a and the stored value v
+// read the same in read's form (geom.FormatNum of points).
+func shownInches(a float64, v string) bool {
+	old, ok := vsd.Number(v)
+	return ok && geom.FormatNum(a*vsd.PointsPerInch) == geom.FormatNum(old*vsd.PointsPerInch)
+}
+
+// scaleGroup scales the children of the group at addr on the axes
+// written (scaleGroupChildren), depth levels below the resized group;
+// field is the plan field a refusal is reported at.
+func scaleGroup(ws *edit.Workspace, addr string, axes scaleAxes, field string, depth int) ([]string, error) {
+	if depth > 64 || (!axes.width && !axes.height) {
+		return nil, nil
 	}
 	a, err := vsd.Parse(addr)
 	if err != nil {
-		return nil, nil, nil
+		return nil, nil
 	}
 	st, err := loadStyleShape(ws, a, addr)
 	if err != nil {
-		return nil, nil, nil
+		return nil, nil
 	}
 	if typ, _ := st.node.Attr("Type"); typ != vsd.ShapeTypeGroup {
-		return nil, nil, nil
+		return nil, nil
 	}
 	gw, okW := styleNumberCell(st, vsd.CellWidth)
 	gh, okH := styleNumberCell(st, vsd.CellHeight)
 	if !okW || !okH {
-		return nil, nil, nil
+		return nil, nil
 	}
 	pageAddr := vsd.PageID(a.Container, a.PageDup)
-	var changed, stale []string
+	var changed []string
 	for shapes := range st.node.ElementsSeq() {
 		if shapes.Local() != vsd.ElemShapes {
 			continue
@@ -72,21 +106,26 @@ func scaleGroup(ws *edit.Workspace, addr string, depth int) ([]string, []string,
 			child := vsd.ShapeID(pageAddr, uint32(id), 1) //nolint:gosec // G115: parsed with bitSize 32
 			cshape := textShapeOf(c)
 			var cells []edit.Cell
-			var names []string
+			// names are the cells written; settled adds the bound
+			// cells of a written axis whose value read shows already,
+			// so RecomputeShape takes them as given, not as
+			// dependents of the written ones it cannot evaluate.
+			var names, settled []string
 			for _, name := range groupScaleCells {
 				cell, origin, ok := st.res.Cell(cshape, sheet.ShapeCell(name))
 				if !ok || origin != inherit.Local {
 					continue
 				}
 				side, k, ok := groupScaleFormula(cell.F, a.Shape)
-				if !ok {
+				if !ok || !axes.has(side) {
 					continue
 				}
 				v := gw * k
-				if side == "Height" {
+				if side == vsd.CellHeight {
 					v = gh * k
 				}
-				if vsd.FormatInches(v) == cell.V {
+				settled = append(settled, name)
+				if shownInches(v, cell.V) {
 					continue
 				}
 				cells = append(cells, edit.Cell{N: name, V: vsd.FormatInches(v), U: cell.U, F: cell.F})
@@ -96,23 +135,43 @@ func scaleGroup(ws *edit.Workspace, addr string, depth int) ([]string, []string,
 				continue
 			}
 			if err := ws.SetCells(child, cells); err != nil {
-				return nil, nil, moveEditError(err)
+				return nil, moveEditError(err)
 			}
-			st2, err := ws.RecomputeShape(child, names)
+			stale, err := ws.RecomputeShape(child, settled)
 			if err != nil {
-				return nil, nil, moveEditError(err)
+				return nil, moveEditError(err)
 			}
-			stale = append(stale, st2...)
+			if len(stale) > 0 {
+				return nil, formulaRefusal(child, field, staleFormulas(st, cshape, child, stale))
+			}
 			changed = append(changed, child)
 			if typ, _ := c.Attr("Type"); typ == vsd.ShapeTypeGroup {
-				more, moreStale, err := scaleGroup(ws, child, depth+1)
+				sub := scaleAxes{width: slices.Contains(names, vsd.CellWidth), height: slices.Contains(names, vsd.CellHeight)}
+				more, err := scaleGroup(ws, child, sub, field, depth+1)
 				if err != nil {
-					return nil, nil, err
+					return nil, err
 				}
 				changed = append(changed, more...)
-				stale = append(stale, moreStale...)
 			}
 		}
 	}
-	return changed, stale, nil
+	return changed, nil
+}
+
+// staleFormulas returns the cells of RecomputeShape's stale list for
+// the child at addr (entries "<addr> <cell>") with their effective
+// formulas as st's resolver gives them ("" when none is found).
+func staleFormulas(st *styleShape, cshape *inherit.Shape, addr string, stale []string) []formulaCell {
+	out := make([]formulaCell, 0, len(stale))
+	for _, entry := range stale {
+		name := strings.TrimPrefix(entry, addr+" ")
+		fc := formulaCell{name: name}
+		if key, ok := edit.RefKey(name); ok {
+			if cell, _, ok := st.res.Cell(cshape, key); ok {
+				fc.formula = cell.F
+			}
+		}
+		out = append(out, fc)
+	}
+	return out
 }

@@ -469,6 +469,12 @@ func recomputeRefName(k sheet.Key) string {
 	return k.Section + "." + k.Cell
 }
 
+// RefKey parses a cell reference as RecomputeShape's stale list
+// spells it after the shape's address (LocPinX, Geometry1.X2,
+// Connections.X1) to its sheet key. It reports false for a qualified
+// (Sheet.5!Width) or malformed name.
+func RefKey(ref string) (sheet.Key, bool) { return recomputeParseRef(ref) }
+
 // recomputeParseRef parses a ShapeSheet reference name back to its
 // sheet key, for a changed cell the shape stores under another
 // spelling. It reports false for a qualified (Sheet.5!Width) or

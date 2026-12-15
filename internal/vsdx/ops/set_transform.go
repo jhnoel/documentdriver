@@ -44,7 +44,8 @@ import (
 // connector ends point-glued to the shape or to a shape inside it
 // follow onto their sites' new positions (followGlue). Changed is
 // the shape, the scaled children and the followed connectors. Stale
-// names dependents RecomputeShape and the scaling left stale and
+// names dependents RecomputeShape left stale (a scaled child whose
+// dependents cannot be recomputed refuses the op instead) and
 // the connector ends followGlue left where they were, for apply's
 // stale-values report. A component (x, y, width, height, rot, a
 // flip) equal to the one read shows, compared in read's form, is
@@ -256,18 +257,15 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	// sites.
 	// Only a write that changes the group's size scales them: a box
 	// that moves the group leaves their cells (and bytes) alone.
-	var scaled, staleScale []string
+	var scaled []string
 	if slices.Contains(changedNames, vsd.CellWidth) || slices.Contains(changedNames, vsd.CellHeight) {
-		scaled, staleScale, err = scaleGroupChildren(ws, s, aliases)
+		scaled, err = scaleGroupChildren(ws, s, aliases, changedNames)
 		if err != nil {
 			return nil, "", err
 		}
 	}
 	changed = append(changed, scaled...)
-	if len(staleScale) > 0 {
-		staleParts = append(staleParts, strings.Join(staleScale, ", ")+" left stale")
-	}
-	followed, staleFollow, err := followGlue(ws, pageAddr, staleEnds, slices.Concat(staleRe, staleScale))
+	followed, staleFollow, err := followGlue(ws, pageAddr, staleEnds, staleRe)
 	if err != nil {
 		return nil, "", err
 	}
