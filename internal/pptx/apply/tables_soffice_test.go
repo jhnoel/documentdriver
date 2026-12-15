@@ -60,7 +60,10 @@ func renderTools(t *testing.T) (*render.Renderer, string) {
 
 // setFirstCells writes cellMarker(k) into the first cell read shows html
 // for of the k-th table of the deck at path, in one plan, in place, and
-// returns the number of tables written.
+// returns the number of tables written. The marker is 1 pt, the least
+// size a run takes, so that it fits a cell a letter or two wide without
+// growing the row: at the cell's own size it can wrap a letter a line
+// past the slide's edge, where the PDF crops it.
 func setFirstCells(t *testing.T, path string) int {
 	t.Helper()
 	vals, err := lawCells(path)
@@ -70,7 +73,7 @@ func setFirstCells(t *testing.T, path string) int {
 	firsts := firstCells(vals)
 	var ops []laws.Op
 	for k, v := range firsts {
-		ops = append(ops, lawTextSet(v.Target.Addr, "<p>"+cellMarker(k)+"</p>"))
+		ops = append(ops, lawTextSet(v.Target.Addr, `<p><span style="font-size:1pt">`+cellMarker(k)+"</span></p>"))
 	}
 	if len(ops) == 0 {
 		return 0
@@ -88,6 +91,32 @@ func setFirstCells(t *testing.T, path string) int {
 func TestTableCellsLibreOffice(t *testing.T) {
 	r, pdftotext := renderTools(t)
 	renderCells(t, r, pdftotext, []string{pptxtest.Deck(t, pptxtest.MergedTableSlide())})
+}
+
+// TestTableCellsLibreOfficeNarrow is TestTableCellsLibreOffice on narrow
+// cells, as corpus decks have them. A marker at a narrow cell's own size
+// wraps, and the check fails where LibreOffice did render it: in a row
+// of six columns 16 pt wide, pdftotext reads the wrapped marker's lines
+// interleaved with the other cells' (markitdown's test.pptx, with 106.7 pt
+// columns, did the same); in a first column 14.6 pt wide on a row 14 pt
+// high at the slide's bottom edge (apache-poi's HowWeRefactor.pptx
+// slide16), the marker wraps a letter a line and grows the row past the
+// page, which the PDF crops.
+func TestTableCellsLibreOfficeNarrow(t *testing.T) {
+	r, pdftotext := renderTools(t)
+	var row strings.Builder
+	for c := 1; c <= 6; c++ {
+		row.WriteString(pptxtest.Cell("", pptxtest.CellText(1, c)))
+	}
+	wrapped := pptxtest.TblPr + "<a:tblGrid>" + strings.Repeat(`<a:gridCol w="203200"/>`, 6) + "</a:tblGrid>" +
+		pptxtest.Row(row.String()) + pptxtest.Row(row.String())
+	edge := pptxtest.TblPr + `<a:tblGrid><a:gridCol w="185547"/><a:gridCol w="185547"/></a:tblGrid>` +
+		`<a:tr h="177800">` + pptxtest.Cell("", "x") + pptxtest.Cell("", "y") + `</a:tr>`
+	edgeFrame := strings.Replace(pptxtest.TableFrame(3, edge), `<a:off x="914400" y="1371600"/>`, `<a:off x="914400" y="6400800"/>`, 1)
+	renderCells(t, r, pdftotext, []string{
+		pptxtest.Deck(t, pptxtest.Slide(pptxtest.Shape(2, "Title"), pptxtest.TableFrame(3, wrapped))),
+		pptxtest.Deck(t, pptxtest.Slide(pptxtest.Shape(2, "Title"), edgeFrame)),
+	})
 }
 
 // TestTableCellsLibreOfficeCorpus is TestTableCellsLibreOffice on every
