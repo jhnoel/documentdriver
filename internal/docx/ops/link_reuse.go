@@ -11,12 +11,13 @@ import (
 // p's own hyperlinks names takes that hyperlink's relationship, in
 // document order (Word gives each link its own relationship, so read's
 // markup sent back keeps every r:id and writes nothing); once those are
-// used up it is env.hyperlink's.
-func (env *Env) reusingLinks(p *tree.Node) (func(string) (string, error), error) {
+// used up it is env.hyperlink's. owns reports whether a target is one
+// of p's own links not yet used (build.Options.OwnLink).
+func (env *Env) reusingLinks(p *tree.Node) (alloc func(string) (string, error), owns func(string) bool, err error) {
 	part := env.WS.DocumentPart()
 	rels, err := env.WS.Package().Rels(part)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	byID := map[string]string{}
 	for _, rel := range rels.All() {
@@ -41,5 +42,5 @@ func (env *Env) reusingLinks(p *tree.Node) (func(string) (string, error), error)
 			return ids[0], env.declareRelPrefix(part)
 		}
 		return env.hyperlink(target)
-	}, nil
+	}, func(target string) bool { return len(queue[target]) > 0 }, nil
 }

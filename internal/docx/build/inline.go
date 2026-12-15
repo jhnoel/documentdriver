@@ -37,6 +37,12 @@ type Options struct {
 	// given and the hyperlink's w:anchor (LinkSplitter); a target "" is
 	// an internal link, w:anchor alone. Nil: the href is the target.
 	LinkAnchor func(href string) (target, anchor string)
+	// OwnLink reports whether target, a relationship target with a
+	// scheme the input refuses (file:, ...), is one the content being
+	// replaced already links to, so a link read showed as data-href
+	// keeps it. Nil, or false: such a link goes to "#", as when the
+	// input ignored data-href.
+	OwnLink func(target string) bool
 	// Note writes a new note of the kind (a footnote or an endnote)
 	// whose body is the given atoms (one paragraph's inline content) and
 	// returns its reference (Note). Nil: notes are refused, as in a
@@ -215,9 +221,9 @@ func (b *builder) hyperlink(container *tree.Node, href string, place func(*tree.
 	if b.opt.Link == nil {
 		return nil, contentErr("links cannot be written here")
 	}
-	target, anchor := href, ""
-	if b.opt.LinkAnchor != nil {
-		target, anchor = b.opt.LinkAnchor(href)
+	target, anchor := b.splitLink(href)
+	if !html.SafeURL(href) && (b.opt.OwnLink == nil || !b.opt.OwnLink(target)) {
+		target, anchor = b.splitLink("#")
 	}
 	rid := ""
 	if target != "" {
@@ -244,6 +250,15 @@ func (b *builder) hyperlink(container *tree.Node, href string, place func(*tree.
 		}
 	}
 	return hl, nil
+}
+
+// splitLink splits href into its relationship target and w:anchor with
+// Options.LinkAnchor (the href whole without one).
+func (b *builder) splitLink(href string) (target, anchor string) {
+	if b.opt.LinkAnchor != nil {
+		return b.opt.LinkAnchor(href)
+	}
+	return href, ""
 }
 
 // relID is the qualified name of the relationship id attribute on e: r:id

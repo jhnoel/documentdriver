@@ -1,16 +1,25 @@
 package apply
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/docx/ops"
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 )
 
 // roundTripBody holds one paragraph per corpus case whose identity
 // paragraph.replace read differently: a run underlined and struck
-// (fdo76098.docx, read <u><s>) (A).
-const roundTripBody = `<w:p w14:paraId="0000003A"><w:r><w:rPr><w:strike/><w:u w:val="single"/></w:rPr><w:t>Both lines</w:t></w:r></w:p>`
+// (fdo76098.docx, read <u><s>) (A), and a link to a file: URL, which
+// read shows as href="#" with the target in data-href
+// (absolute-link.docx) (B).
+const roundTripBody = `<w:p w14:paraId="0000003A"><w:r><w:rPr><w:strike/><w:u w:val="single"/></w:rPr><w:t>Both lines</w:t></w:r></w:p>` +
+	`<w:p w14:paraId="0000003B"><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId2"><w:r><w:t>the file</w:t></w:r></w:hyperlink></w:p>`
+
+// roundTripRels are the fixture's relationships beyond its styles: the
+// file: link of B.
+var roundTripRels = `<Relationship Id="rId2" Type="` + ctypes.RelHyperlink + `" Target="file:///B:/Docs/a%23b/test.docx" TargetMode="External"/>`
 
 // TestReplaceRoundTripLaws runs paragraph.replace's value laws (direct
 // mode) on the round-trip fixture: read's markup of each paragraph sent
@@ -18,7 +27,7 @@ const roundTripBody = `<w:p w14:paraId="0000003A"><w:r><w:rPr><w:strike/><w:u w:
 // is atomic and sequences.
 func TestReplaceRoundTripLaws(t *testing.T) {
 	var rep laws.Report
-	replaceValueSuite().Check(t, runPropsDocx(t, roundTripBody, runPropsStyles), 1, &rep)
+	replaceValueSuite().Check(t, runPropsDocx(t, roundTripBody, runPropsStyles, roundTripRels), 1, &rep)
 	if rep.IdentityPlans != 1 || rep.InverseOK == 0 {
 		t.Errorf("laws exercised too little: %s", rep)
 	}
@@ -28,7 +37,7 @@ func TestReplaceRoundTripLaws(t *testing.T) {
 // TestReplaceRoundTrips: each fixture paragraph sent back as read shows
 // it writes nothing, and with one letter changed reads back as sent.
 func TestReplaceRoundTrips(t *testing.T) {
-	path := runPropsDocx(t, roundTripBody, runPropsStyles)
+	path := runPropsDocx(t, roundTripBody, runPropsStyles, roundTripRels)
 	m, err := markupOf(mustRead(t, path))
 	if err != nil {
 		t.Fatal(err)
@@ -51,5 +60,45 @@ func TestReplaceRoundTrips(t *testing.T) {
 		if _, now := paragraphElements(after); now[id] != edited {
 			t.Errorf("%s: read after write %s, want %s", id, now[id], edited)
 		}
+	}
+}
+
+// TestDataHrefAddsNoTarget: data-href keeps a link the replaced
+// paragraph already has, and nothing else: the same markup inserted as
+// a new paragraph, or sent to a paragraph without that link, or naming
+// a target the document does not link to, links to "#" as before and
+// adds no relationship to a file: target.
+func TestDataHrefAddsNoTarget(t *testing.T) {
+	const evil = "file:///C:/evil.exe"
+	for _, c := range []struct {
+		name string
+		spec func(els map[string]string) ops.Spec
+	}{
+		{"insert", func(els map[string]string) ops.Spec {
+			return &ops.InsertParagraph{At: "0000003A", Position: "after", HTML: ops.ParagraphContent{Items: []string{els["0000003B"][strings.Index(els["0000003B"], "<a "):strings.Index(els["0000003B"], "</p>")]}}}
+		}},
+		{"replace other", func(els map[string]string) ops.Spec {
+			return &ops.ReplaceParagraph{At: "0000003A", HTML: els["0000003B"]}
+		}},
+		{"replace new target", func(els map[string]string) ops.Spec {
+			return &ops.ReplaceParagraph{At: "0000003B", HTML: strings.Replace(els["0000003B"], "file:///B:/Docs/a%23b/test.docx", evil, 1)}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			path := runPropsDocx(t, roundTripBody, runPropsStyles, roundTripRels)
+			m, err := markupOf(mustRead(t, path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, els := paragraphElements(m)
+			r := commit(t, path, planOf(t, path, "direct", c.spec(els)))
+			if r.Outcome != Committed {
+				t.Fatalf("%s %+v", r.Outcome, r.Diagnostic)
+			}
+			rels := partText(t, path, "word/_rels/document.xml.rels")
+			if n := strings.Count(rels, "file:"); n != 1 || strings.Contains(rels, evil) {
+				t.Errorf("relationships to file: targets: %d, want the original one only: %s", n, rels)
+			}
+		})
 	}
 }

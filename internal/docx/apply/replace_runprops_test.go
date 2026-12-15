@@ -66,8 +66,9 @@ const noDefaultStyles = `<w:styles xmlns:w="http://schemas.openxmlformats.org/wo
 const inheritedBody = `<w:p w14:paraId="0000002A"><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr><w:t>Something</w:t></w:r></w:p>`
 
 // runPropsDocx writes the run-properties fixture with body as its body
-// (runPropsBody and more) and styles as its styles part.
-func runPropsDocx(t *testing.T, body, styles string) string {
+// (runPropsBody and more) and styles as its styles part; rels are more
+// relationships of the document part (after rId1, the styles).
+func runPropsDocx(t *testing.T, body, styles string, rels ...string) string {
 	t.Helper()
 	const decl = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
 	b, err := opc.BuildZip(
@@ -78,7 +79,7 @@ func runPropsDocx(t *testing.T, body, styles string) string {
 		opc.ZipMember{Name: "_rels/.rels", Body: decl + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
 			`<Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="word/document.xml"/></Relationships>`},
 		opc.ZipMember{Name: "word/_rels/document.xml.rels", Body: decl + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-			`<Relationship Id="rId1" Type="` + ctypes.RelStyles + `" Target="styles.xml"/></Relationships>`},
+			`<Relationship Id="rId1" Type="` + ctypes.RelStyles + `" Target="styles.xml"/>` + strings.Join(rels, "") + `</Relationships>`},
 		opc.ZipMember{Name: "word/styles.xml", Body: decl + styles},
 		opc.ZipMember{Name: "word/document.xml", Body: decl + `<w:document` + nsDecl + `><w:body>` + body + `<w:sectPr/></w:body></w:document>`},
 	)

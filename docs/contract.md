@@ -2272,7 +2272,12 @@ anchor); `#name` is a link to bookmark `name` with no relationship.
 Replaced, a paragraph's links keep the relationships its own links
 named, in order, so read's markup sent back writes nothing; adjacent
 links with different `href`s stay separate links. Links in a new
-note's content keep the whole `href` as their target.
+note's content keep the whole `href` as their target. A link to a
+target html refuses (a scheme other than `http`, `https`, `mailto` and
+`tel`, such as `file:`) reads as `<a href="#" data-href="target">`;
+sent back so in a `paragraph.replace` of the paragraph that holds such
+a link, it keeps that link's relationship. Anywhere else `data-href`
+adds nothing: the link goes to `#`, as with no `data-href`.
 
 docx `create`: the body is paragraphs, headings, lists and tables; a
 top-level `<equation display="block">` is a paragraph of its own. An

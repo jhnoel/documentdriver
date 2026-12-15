@@ -234,7 +234,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, p *tree.Node
 	if ru.before != nil {
 		tail = ru.before
 	}
-	links, err := env.reusingLinks(p)
+	links, ownLink, err := env.reusingLinks(p)
 	if err != nil {
 		return err
 	}
@@ -242,7 +242,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, p *tree.Node
 		return err
 	}
 
-	opt := build.Options{CharacterStyle: env.characterStyle, Link: links, LinkAnchor: build.LinkSplitter(env.WS, env.WS.DocumentPart()), EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
+	opt := build.Options{CharacterStyle: env.characterStyle, Link: links, LinkAnchor: build.LinkSplitter(env.WS, env.WS.DocumentPart()), OwnLink: ownLink, EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
 		Note: env.noteWriter(part, p, id)}
 	place := func(container, before *tree.Node, seg []html.Atom) error {
 		if len(seg) == 0 {

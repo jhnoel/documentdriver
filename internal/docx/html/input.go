@@ -389,6 +389,12 @@ func (l *lower) node(n *htmlx.Node, inline bool) ([]ev, error) {
 		if !SafeURL(href) {
 			return nil, errorf("unsupported hyperlink URL scheme")
 		}
+		if kept, ok := n.Attr("data-href"); ok && href == "#" && kept != "" && !SafeURL(kept) {
+			// read's form of a link to another scheme (file:, ...): the
+			// build keeps it only where it is a link the replaced
+			// paragraph already has (Options.OwnLink), else it is "#".
+			href = kept
+		}
 		body, err := l.children(n, true)
 		return wrap("a", []tagAttr{valued("href", href)}, body), err
 	case name == "br":
