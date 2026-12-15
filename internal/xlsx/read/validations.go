@@ -15,9 +15,11 @@ import (
 // the tool does not model (Validation.Opaque); every validation of the
 // extension list (x14) that meets the rectangle, which is read-only;
 // and every validation when the element cannot be read or the sheet
-// has more than one.
-func (b *Book) validations(sh *SheetInfo, text string, ix *sheet.Index, r1, c1, r2, c2 int) []ValidationEntry {
+// has more than one. The second result holds each entry's areas, for
+// the read's cut.
+func (b *Book) validations(sh *SheetInfo, text string, ix *sheet.Index, r1, c1, r2, c2 int) ([]ValidationEntry, [][]sheet.Box) {
 	out := []ValidationEntry{}
+	var areas [][]sheet.Box
 	spans, exts := ix.ValidationSpans()
 	rect := sheet.Box{R1: r1, C1: c1, R2: r2, C2: c2}
 	id := model.SheetID(sh.Name)
@@ -47,6 +49,7 @@ func (b *Book) validations(sh *SheetInfo, text string, ix *sheet.Index, r1, c1, 
 				b.Notes.Add(model.NoteValidation, at, "the data validation's type, operator or error style is not a schema value; it is left out")
 			default:
 				out = append(out, e)
+				areas = append(areas, v.Areas)
 			}
 		}
 	}
@@ -66,7 +69,7 @@ func (b *Book) validations(sh *SheetInfo, text string, ix *sheet.Index, r1, c1, 
 			}
 		}
 	}
-	return out
+	return out, areas
 }
 
 // meets reports whether any of boxes shares a cell with rect.

@@ -1,6 +1,7 @@
 package read
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
@@ -94,12 +95,19 @@ func (s *styler) row(sr *sheet.Row) {
 	s.open = next
 }
 
-// finish returns the regions in the order of their top-left cells, and
-// notes row and column formats the regions cannot show: Excel gives
-// them to the cells the file does not store.
-func (s *styler) finish(ix *sheet.Index, c1, c2 int) []StyleRegion {
+// finish returns the regions in the order of their top-left cells,
+// clipped to the rows before cut (cut 0: none; a read the unit lists cut
+// earlier than the scan), and notes row and column formats the regions
+// cannot show: Excel gives them to the cells the file does not store.
+func (s *styler) finish(ix *sheet.Index, c1, c2, cut int) []StyleRegion {
 	s.done = append(s.done, s.open...)
 	s.open = nil
+	if cut > 0 {
+		s.done = slices.DeleteFunc(s.done, func(r rect) bool { return r.r1 >= cut })
+		for i := range s.done {
+			s.done[i].r2 = min(s.done[i].r2, cut-1)
+		}
+	}
 	sort.Slice(s.done, func(i, j int) bool {
 		a, b := s.done[i], s.done[j]
 		return a.r1 < b.r1 || (a.r1 == b.r1 && a.c1 < b.c1)

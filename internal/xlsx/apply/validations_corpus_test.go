@@ -66,7 +66,9 @@ func TestValidationsCorpus(t *testing.T) {
 				}
 				(*r)["not sendable: "+why]++
 			}
-			c, err := read.Cells(data, read.CellsRequest{Range: model.Rows(name, 1, lawProbeRow), Limit: 1}, read.Options{})
+			// Limit 0: --limit counts the lists too (ruling B53), so a limited
+			// read would page them with the rows.
+			c, err := read.Cells(data, read.CellsRequest{Range: model.Rows(name, 1, lawProbeRow), Limit: 0}, read.Options{})
 			if err == nil {
 				for _, n := range c.Notes {
 					if n.Kind == model.NoteValidation {

@@ -14,7 +14,7 @@ import (
 
 func probeCells() { _, _ = Cells(nil, CellsRequest{Sheet: "sheet:S"}, Options{}) }
 
-func probeGroup() { (&grouper{}).finish("S", &CellMap{}, model.ViewFormulas) }
+func probeGroup() { (&grouper{}).finish("S", &CellMap{}, model.ViewFormulas, 0) }
 
 // readCells runs a cell read that must succeed.
 func readCells(t *testing.T, input []byte, req CellsRequest) *CellsResult {

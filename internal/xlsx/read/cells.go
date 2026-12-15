@@ -3,6 +3,7 @@ package read
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -60,6 +61,20 @@ type CellsRequest struct {
 // "read stopped after N cells at --limit; read Next for the rest". A
 // first row larger than Limit is added whole (a read always progresses).
 // Limit 0 is no limit.
+//
+// Units (ruling B53): the scan's cut counts cells only; after it, the
+// unit lists (merges, hyperlinks, validations, conditional formats) over
+// the page are built once with their areas, each unit counted at the
+// row of its first cell when that row is in the page (pageUnits.
+// startLoads, one sort), and cutRows walks the scanned rows' marks and
+// those rows together against Limit and the output budget, which may
+// move the cut earlier: the cells, styles and groups of the rows from
+// the cut are taken back (CellMap.truncate, styler and grouper finish),
+// the lists keep the units that meet the rows returned, Truncated.Next
+// runs to the last row a cell or a unit still reaches (and, for a whole
+// sheet, over the columns they span), and the note says, as "read
+// stopped at row R of N after C cells at --limit: K of T merges listed;
+// read Next for the rest", how many of each cut list were given.
 //
 // --group (formulas view): every shared-formula group whose members
 // inside the range number two or more and fill a rectangle becomes one
@@ -144,12 +159,12 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 	if err != nil {
 		return nil, unreadable(t.path, sh.Name, err)
 	}
-	if rd.group != nil {
-		res.Groups = rd.group.finish(sh.Name, res.Cells, req.View)
-	}
 	if req.CellsOnly && rd.cutRow == 0 {
 		// The Index may stop at the band: nothing past the cells is
 		// derived from it.
+		if rd.group != nil {
+			res.Groups = rd.group.finish(sh.Name, res.Cells, req.View, 0)
+		}
 		return &CellsResult{Base: res.Base, Sheet: res.Sheet, View: res.View, ValuesStale: res.ValuesStale, Cells: res.Cells, Merges: []string{}, Hyperlinks: []HyperlinkEntry{}, Validations: []ValidationEntry{}, ConditionalFormats: []CondFormatEntry{}, Hidden: []string{}}, nil
 	}
 	ur1, uc1, ur2, uc2, used := ix.UsedRange()
@@ -171,56 +186,103 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 			res.Range = model.Area(sh.Name, r1, c1, r2, c2)
 		}
 	}
-	if rd.cutRow > 0 {
-		end := min(r2, ur2)
+	// The page: a whole sheet lists every merge, hyperlink, validation,
+	// conditional format and hidden row and column run it holds, inside
+	// its used range or not (R3: a merge of empty cells, a link on an
+	// empty cell or a hidden empty row is still a unit a plan made); a
+	// range lists those that meet it, hidden runs clipped to it.
+	page := sheet.Box{R1: r1, C1: c1, R2: r2, C2: c2}
+	if t.whole {
+		page = sheet.Box{R1: 1, C1: 1, R2: formula.MaxRows, C2: formula.MaxCols}
+	}
+	u := b.units(sh, text, ix, page)
+	// --limit and the output budget count the cells and the units that
+	// begin in the rows read together (ruling B53); a cut read returns
+	// the rows before the cut and the units that meet them.
+	cut := cutRows(rd.marks, u.startLoads(page.R1, page.R2), req.Limit, opt.maxOutput(), rd.cutRow, rd.sizeCut)
+	// What the units still reach from the cut decides where next ends,
+	// so it is taken before the lists are narrowed to the page.
+	reachLast, reachLeft, reachRight, reached := 0, 0, 0, false
+	if cut.row > 0 {
+		reachLast, reachLeft, reachRight, reached = u.reach(cut.row)
+	}
+	cells := 0
+	if cut.row > 0 {
+		k, _ := slices.BinarySearchFunc(rd.marks, cut.row, func(m rowMark, row int) int { return int(m.row) - row })
+		var m rowMark
+		if k > 0 {
+			m = rd.marks[k-1]
+		}
+		res.Cells.truncate(int(m.buf), int(m.cells))
+		cells = int(m.count)
+		page.R2 = min(page.R2, cut.row-1)
+	}
+	kept, total := u.keep(page)
+	res.Merges, res.Hyperlinks, res.Validations, res.ConditionalFormats = u.merges, u.hyperlinks, u.validations, u.condFormats
+	if rd.group != nil {
+		res.Groups = rd.group.finish(sh.Name, res.Cells, req.View, cut.row)
+	}
+	at := res.Range
+	if at == "" {
+		at = res.Sheet
+	}
+	over := ""
+	if cut.overRow > 0 {
+		over = fmt.Sprintf("row %d holds %d entries, more than --limit %d, and is read whole", cut.overRow, cut.overN, req.Limit)
+		if cut.row == 0 {
+			b.Notes.Add(model.NoteTruncated, at, over)
+		}
+	}
+	if cut.row > 0 {
+		end := 0
+		if used {
+			end = ur2
+		}
+		nc1, nc2 := c1, c2
+		if reached {
+			end = max(end, reachLast)
+			if t.whole {
+				if used {
+					nc1, nc2 = min(nc1, reachLeft), max(nc2, reachRight)
+				} else {
+					nc1, nc2 = reachLeft, reachRight
+				}
+			}
+		}
+		if !t.whole {
+			end = min(r2, end)
+		}
 		var next string
 		if t.kind == formula.Rows && !t.whole {
-			next = model.Rows(sh.Name, rd.cutRow, end)
+			next = model.Rows(sh.Name, cut.row, end)
 		} else {
-			next = model.Area(sh.Name, rd.cutRow, c1, end, c2)
+			next = model.Area(sh.Name, cut.row, nc1, end, nc2)
 		}
 		res.Truncated = &Truncated{Next: next}
 		why := "at --limit"
-		if rd.sizeCut {
+		if cut.sizeCut {
 			why = fmt.Sprintf("at the %d MiB output limit", opt.maxOutput()>>20)
 		}
-		b.Notes.Add(model.NoteTruncated, res.Range, fmt.Sprintf("read stopped after %d cells %s; read %s for the rest", rd.count, why, next))
+		lists := ""
+		if l := listedNote(kept, total); l != "" {
+			lists = ": " + l
+		}
+		if over != "" {
+			over += "; "
+		}
+		b.Notes.Add(model.NoteTruncated, at, fmt.Sprintf("%sread stopped at row %d of %d after %d cells %s%s; read %s for the rest", over, cut.row, end, cells, why, lists, next))
 	}
 	if rd.styler != nil {
-		regions := rd.styler.finish(ix, c1, c2)
+		regions := rd.styler.finish(ix, c1, c2, cut.row)
 		res.Styles = &regions
 	}
-	// A whole sheet lists every merge, hyperlink and hidden row and
-	// column run it holds, inside its used range or not (R3: a merge of
-	// empty cells, a link on an empty cell or a hidden empty row is still
-	// a unit a plan made), as it lists every validation and conditional
-	// format; a range lists those that meet it, hidden runs clipped to it.
-	lr1, lc1, lr2, lc2 := r1, c1, r2, c2
-	if t.whole {
-		lr1, lc1, lr2, lc2 = 1, 1, formula.MaxRows, formula.MaxCols
-	}
-	for _, m := range ix.Merges() {
-		a, b1, c, d := m.Bounds()
-		if a <= lr2 && c >= lr1 && b1 <= lc2 && d >= lc1 {
-			res.Merges = append(res.Merges, model.Qualified(sh.Name, m))
-		}
-	}
-	res.Hyperlinks = b.hyperlinks(sh, ix.Hyperlinks(), lr1, lc1, lr2, lc2)
-	for _, run := range ix.HiddenRows(lr1, lr2) {
+	for _, run := range ix.HiddenRows(page.R1, page.R2) {
 		res.Hidden = append(res.Hidden, model.Rows(sh.Name, run[0], run[1]))
 	}
-	for _, run := range ix.HiddenCols(lc1, lc2) {
+	for _, run := range ix.HiddenCols(page.C1, page.C2) {
 		res.Hidden = append(res.Hidden, model.Cols(sh.Name, run[0], run[1]))
 	}
-	if t.whole {
-		res.Validations = b.validations(sh, text, ix, 1, 1, formula.MaxRows, formula.MaxCols)
-		res.ConditionalFormats = b.condFormats(sh, text, ix, 1, 1, formula.MaxRows, formula.MaxCols)
-		res.AutoFilter = b.autoFilter(sh, text, ix, 1, 1, formula.MaxRows, formula.MaxCols)
-	} else {
-		res.Validations = b.validations(sh, text, ix, r1, c1, r2, c2)
-		res.ConditionalFormats = b.condFormats(sh, text, ix, r1, c1, r2, c2)
-		res.AutoFilter = b.autoFilter(sh, text, ix, r1, c1, r2, c2)
-	}
+	res.AutoFilter = b.autoFilter(sh, text, ix, page.R1, page.C1, page.R2, page.C2)
 	res.Notes = b.Notes.List()
 	opt.mark("cells scanned")
 	return res, nil
@@ -243,6 +305,17 @@ type reader struct {
 	// Options.maxOutput. sizeCut says the cut came from it, not --limit.
 	bytes, maxBytes int
 	sizeCut         bool
+	// marks are, per row added, the totals after it, so that a cut the
+	// unit lists move earlier (cutRows) can take the rows back.
+	marks []rowMark
+}
+
+// rowMark is the state of a read after one row was added: the row, the
+// entries counted, the bytes of the cell buffer, the cells in it and the
+// estimated output bytes, all running totals. int32 keeps it at 20
+// bytes a row: every total is bounded by the output budget.
+type rowMark struct {
+	row, count, buf, cells, bytes int32
 }
 
 // errRowTooLarge stops a read whose first row alone passes the output
@@ -299,6 +372,7 @@ func (r *reader) row(sr *sheet.Row) error {
 		}
 	}
 	r.count += len(r.pending)
+	r.marks = append(r.marks, rowMark{row: int32(sr.Num), count: int32(r.count), buf: int32(r.out.bufLen()), cells: int32(r.out.Len()), bytes: int32(r.bytes)}) //nolint:gosec // G115: rows are at most 1,048,576 and the totals are bounded by the output budget
 	if r.styler != nil {
 		r.styler.row(sr)
 	}
@@ -326,12 +400,23 @@ func (g *grouper) add(si int, c pendingCell) {
 
 // finish returns the groups, in the order of their top-left cells
 // (row-major), and writes the cells of groups that do not qualify to out
-// in row-major order. A group qualifies when it has two or more members
+// in row-major order, leaving out members in row cut or later (cut 0:
+// none; a read the unit lists cut earlier than the scan). A group qualifies when it has two or more members
 // in the range and they fill their bounding rectangle exactly; At is
 // that rectangle (model.Area) and F the top-left member's formula.
-func (g *grouper) finish(sheet string, out *CellMap, view model.View) []Group {
+func (g *grouper) finish(sheet string, out *CellMap, view model.View, cut int) []Group {
 	if len(g.bySI) == 0 {
 		return nil
+	}
+	if cut > 0 {
+		for si, members := range g.bySI {
+			members = slices.DeleteFunc(members, func(c pendingCell) bool { return c.row >= cut })
+			if len(members) == 0 {
+				delete(g.bySI, si)
+			} else {
+				g.bySI[si] = members
+			}
+		}
 	}
 	type group struct {
 		r1, c1, r2, c2 int

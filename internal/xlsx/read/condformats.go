@@ -19,9 +19,11 @@ import (
 // value); every block the element cannot be read for; and every
 // extension-list (x14) conditional format that meets the rectangle,
 // which is read-only. Noted but shown: a read-only rule, and a dxf that
-// shows in part or names no dxfs entry.
-func (b *Book) condFormats(sh *SheetInfo, text string, ix *sheet.Index, r1, c1, r2, c2 int) []CondFormatEntry {
+// shows in part or names no dxfs entry. The second result holds each
+// entry's areas, for the read's cut.
+func (b *Book) condFormats(sh *SheetInfo, text string, ix *sheet.Index, r1, c1, r2, c2 int) ([]CondFormatEntry, [][]sheet.Box) {
 	out := []CondFormatEntry{}
+	var areas [][]sheet.Box
 	rect := sheet.Box{R1: r1, C1: c1, R2: r2, C2: c2}
 	id := model.SheetID(sh.Name)
 	for _, span := range ix.ConditionalFormatSpans() {
@@ -49,6 +51,7 @@ func (b *Book) condFormats(sh *SheetInfo, text string, ix *sheet.Index, r1, c1, 
 			}
 			if e, ok := b.condFormatEntry(at, blk); ok {
 				out = append(out, e)
+				areas = append(areas, blk.Areas)
 			}
 		}
 	}
@@ -69,7 +72,7 @@ func (b *Book) condFormats(sh *SheetInfo, text string, ix *sheet.Index, r1, c1, 
 			}
 		}
 	}
-	return out
+	return out, areas
 }
 
 // condFormatEntry converts blk, at at, to its entry: false (with a

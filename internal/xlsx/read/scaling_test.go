@@ -77,6 +77,22 @@ func TestScaling(t *testing.T) {
 			return err
 		}, nil
 	})
+	// Ruling B53: each row's units are counted for --limit; the counts
+	// come from one pass over the lists and one sort, never a search per
+	// row. A cell, a merge and a validation per row, read whole and cut.
+	for _, limit := range []int{0, DefaultLimit / 4} {
+		laws.Scales(t, fmt.Sprintf("xlsx read --sheet, units per row, --limit %d", limit), func(n int) (func() error, error) {
+			merges, sqrefs := make([]string, n), make([]string, n)
+			for r := 1; r <= n; r++ {
+				merges[r-1], sqrefs[r-1] = fmt.Sprintf("B%d:C%d", r, r), fmt.Sprintf("D%d", r)
+			}
+			input := unitBook(t, n, mergeTail(merges...)+validationTail(sqrefs...))
+			return func() error {
+				_, err := Cells(input, CellsRequest{Sheet: "sheet:S", Limit: limit}, Options{})
+				return err
+			}, nil
+		})
+	}
 	laws.Scales(t, "xlsx find", func(n int) (func() error, error) {
 		input, _, _, _ := scaleBook(t, n, 10)
 		return func() error {

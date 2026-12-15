@@ -69,7 +69,9 @@ func lawSheetReads(path string) (map[string]string, map[string]*read.CellsResult
 		if !ok {
 			continue
 		}
-		c, err := read.Cells(data, read.CellsRequest{Range: model.Rows(s.Name, 1, lawProbeRow), Limit: 1}, read.Options{})
+		// Limit 0: --limit counts the lists too (ruling B53), so a limited
+		// read would page them with the rows.
+		c, err := read.Cells(data, read.CellsRequest{Range: model.Rows(s.Name, 1, lawProbeRow), Limit: 0}, read.Options{})
 		if err != nil || c.Sheet != model.SheetID(s.Name) || slices.ContainsFunc(c.Notes, func(n model.Note) bool { return n.Kind == model.NoteSheetKind }) {
 			continue // a chartsheet, or a sheet read cannot scan
 		}

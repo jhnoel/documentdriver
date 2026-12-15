@@ -227,7 +227,8 @@ type ValidationAlert struct {
 type Truncated struct {
 	// Next is the rest of Range from the first row not read: "Budget!A501:D1000"
 	// (for a whole-rows range, "Budget!501:1000"), its last row the
-	// smaller of Range's and the used range's.
+	// smaller of Range's and the last row a cell or a listed unit
+	// reaches (ruling B53).
 	Next string `json:"next"`
 }
 
@@ -269,6 +270,16 @@ func (c *CellMap) Add(row, col int, e model.Entry, view model.View) {
 
 // Len is the number of cells added.
 func (c *CellMap) Len() int { return c.n }
+
+// bufLen is the length of the encoded members so far, a point truncate
+// can return to.
+func (c *CellMap) bufLen() int { return len(c.buf) }
+
+// truncate drops the members added after the buffer was buf bytes long
+// and held n cells.
+func (c *CellMap) truncate(buf, n int) {
+	c.buf, c.n = c.buf[:buf], n
+}
 
 // MarshalJSON writes the object: "{" + members + "}".
 func (c *CellMap) MarshalJSON() ([]byte, error) {

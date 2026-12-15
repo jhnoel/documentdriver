@@ -16,8 +16,10 @@ import (
 // relationship is missing, not of the hyperlink type or not external,
 // or any r:id when the sheet's relationships cannot be read. The
 // relationships are read only when a link in the rectangle has an r:id.
-func (b *Book) hyperlinks(sh *SheetInfo, links []sheet.Hyperlink, r1, c1, r2, c2 int) []HyperlinkEntry {
+// The second result holds each entry's areas (one), for the read's cut.
+func (b *Book) hyperlinks(sh *SheetInfo, links []sheet.Hyperlink, r1, c1, r2, c2 int) ([]HyperlinkEntry, [][]sheet.Box) {
 	out := []HyperlinkEntry{}
+	var boxes [][]sheet.Box
 	var rels *opc.Rels
 	relsTried := false
 	for _, h := range links {
@@ -52,6 +54,7 @@ func (b *Book) hyperlinks(sh *SheetInfo, links []sheet.Hyperlink, r1, c1, r2, c2
 			entry.URL = r.Target
 		}
 		out = append(out, entry)
+		boxes = append(boxes, []sheet.Box{{R1: a, C1: c, R2: d, C2: e}})
 	}
-	return out
+	return out, boxes
 }
