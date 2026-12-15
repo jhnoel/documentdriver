@@ -417,7 +417,7 @@ func TestResultJSON(t *testing.T) {
 	r.Saved = "a<b>.pptx"
 	r.Aliases["x"] = "s7"
 	r.Changed = append(r.Changed, json.RawMessage(`{"id":"s7"}`), json.RawMessage(`{"id":"s8"}`))
-	r.Hazards = MarkNew([]Hazard{{Kind: "k", ID: "s1"}}, []Hazard{{Kind: "k", ID: "s1"}, {Kind: "k", ID: "s2", Detail: "d"}})
+	r.Hazards = MarkNew([]Hazard{{Kind: "k", ID: "s1"}}, []Hazard{{Kind: "k", ID: "s1"}, {Kind: "k", ID: "s2", Detail: "d"}}, nil)
 	r.Parts = []string{"/p"}
 	got, err = r.JSON()
 	if err != nil {
@@ -427,5 +427,20 @@ func TestResultJSON(t *testing.T) {
 		" \"hazards\": [\n  {\"kind\":\"k\",\"id\":\"s1\",\"detail\":\"\",\"new\":false},\n  {\"kind\":\"k\",\"id\":\"s2\",\"detail\":\"d\",\"new\":true}\n ],\n \"parts\": [\"/p\"]\n}\n"
 	if string(got) != want {
 		t.Errorf("result:\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestMarkNew: a hazard is new when the input lacks its kind and id,
+// or when it is on a unit the plan created, even at an address whose
+// unit in the input (one the plan deleted) had that kind (ruling C21).
+func TestMarkNew(t *testing.T) {
+	before := []Hazard{{Kind: "k", ID: "s1"}, {Kind: "k", ID: "s2"}}
+	after := []Hazard{{Kind: "k", ID: "s1"}, {Kind: "k", ID: "s2"}, {Kind: "j", ID: "s1"}, {Kind: "k", ID: "s3"}}
+	got := MarkNew(before, after, map[string]bool{"s2": true})
+	want := []bool{false, true, true, true}
+	for i, h := range got {
+		if h.New != want[i] {
+			t.Errorf("%s %s: new %v, want %v", h.Kind, h.ID, h.New, want[i])
+		}
 	}
 }

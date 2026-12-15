@@ -26,7 +26,9 @@ func (w *Workspace) InputSource(n *tree.Node) *tree.Node {
 // and each object inside a copied group. An object the plan made fresh
 // (object.add, group.create), or a copy whose source is no longer on
 // the slide (a later operation deleted it, so its address cannot be
-// derived from the tree), maps to the zero Ref.
+// derived from the tree), maps to the zero Ref. An object of the input
+// that group.create moved into a group the plan made is not listed: it
+// is the input's (core.Workspace.Made).
 func (w *Workspace) CreatedObjects(part string) (map[Ref]Ref, error) {
 	_, st, err := w.spTree(part)
 	if err != nil {
@@ -39,7 +41,7 @@ func (w *Workspace) CreatedObjects(part string) (map[Ref]Ref, error) {
 		id := objectID(e)
 		seen[id]++
 		refs[e] = Ref{part: part, id: id, ord: seen[id]}
-		if w.core.Created(e) {
+		if w.core.Made(e) {
 			made = append(made, e)
 		}
 		return true

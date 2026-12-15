@@ -56,6 +56,41 @@ func (w *Workspace) Created(n *tree.Node) bool {
 	return false
 }
 
+// Made reports whether element n is one the plan made: it was inserted
+// new by the core, or lies inside an element that was, and it was not
+// moved there from the document. Unlike Created, an element of the
+// input that a verb moved into a new element (Move or a handle move
+// into a new group, Wrap, the new half of SplitAt) reports false, and
+// an element the plan made reports true wherever it is moved. Result
+// builders use it to tell a unit the plan created from one the input
+// held at the same address.
+func (w *Workspace) Made(n *tree.Node) bool {
+	for p := n; p != nil; p = p.Parent() {
+		if _, ok := w.created[p]; ok {
+			return true
+		}
+		if made, ok := w.placed[p]; ok {
+			return made
+		}
+	}
+	return false
+}
+
+// notePlaced records, before a verb moves each element of nodes to a
+// new parent, whether the plan had made it (Made), so that the move
+// does not change the answer.
+func (w *Workspace) notePlaced(nodes ...*tree.Node) {
+	for _, n := range nodes {
+		if n == nil || n.Kind() != tree.ElementNode {
+			continue
+		}
+		if w.placed == nil {
+			w.placed = map[*tree.Node]bool{}
+		}
+		w.placed[n] = w.Made(n)
+	}
+}
+
 // CreatedIn returns the elements the core created in part that are still
 // in its tree, outermost only (an element whose ancestor is also listed is
 // left out), in creation order. Elements created and later removed are

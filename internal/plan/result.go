@@ -8,7 +8,8 @@ import (
 // Hazard is a place where the document, after a plan, contradicts
 // itself, as the format's read model reports it. Kinds are the format's
 // (pptx: stale-connector, dangling-glue, group-frame, inset-overflow). New is set when
-// the input did not have it (same kind and id).
+// the output has an occurrence of the fault that the input did not have
+// (MarkNew).
 type Hazard struct {
 	Kind   string `json:"kind"`
 	ID     string `json:"id"`
@@ -16,17 +17,20 @@ type Hazard struct {
 	New    bool   `json:"new"`
 }
 
-// MarkNew returns after with New set on each hazard whose kind and id
-// are not in before. It never fixes a hazard; it only says which ones the
-// plan introduced.
-func MarkNew(before, after []Hazard) []Hazard {
+// MarkNew returns after with New set on each hazard the input did not
+// have (ruling C21): one on a unit the plan created (its output address
+// is in created: made fresh or as a copy), whatever the input held at
+// that address, since a created unit can take the address of one the
+// plan deleted; otherwise one whose kind and id are not in before. It
+// never fixes a hazard; it only says which ones the plan introduced.
+func MarkNew(before, after []Hazard, created map[string]bool) []Hazard {
 	had := map[string]bool{}
 	for _, h := range before {
 		had[h.Kind+" "+h.ID] = true
 	}
 	out := make([]Hazard, 0, len(after))
 	for _, h := range after {
-		h.New = !had[h.Kind+" "+h.ID]
+		h.New = created[h.ID] || !had[h.Kind+" "+h.ID]
 		out = append(out, h)
 	}
 	return out

@@ -99,6 +99,7 @@ func (h *Handle) SplitAt(e *tree.Node, at int, keep func(*tree.Node) bool) (*tre
 		}
 	}
 	moved := slices.Clone(kids[at:])
+	h.w.notePlaced(moved...)
 	// Placed first, so the halves' children resolve their prefixes in the
 	// document's scope.
 	if err := e.Parent().InsertAfter(right, e); err != nil {
@@ -182,6 +183,7 @@ func (h *Handle) Wrap(first, last *tree.Node, name Name, attrs [][2]string) (*tr
 		}
 	}
 	rng := slices.Clone(kids[i : j+1])
+	h.w.notePlaced(rng...)
 	if err := parent.InsertBefore(n, first); err != nil {
 		return nil, err
 	}
@@ -210,6 +212,7 @@ func (h *Handle) Unwrap(e *tree.Node) error {
 		}
 	}
 	parent := e.Parent()
+	h.w.notePlaced(e.Children()...)
 	for _, c := range slices.Clone(e.Children()) {
 		if err := e.RemoveChild(c); err != nil {
 			return err
@@ -279,6 +282,7 @@ func (h *Handle) moveTo(n *tree.Node, put func() error) error {
 	if n.Parent() == nil {
 		return errors.New("edit: move takes an attached element; new ones are placed by the schema")
 	}
+	h.w.notePlaced(n)
 	if err := n.Parent().RemoveChild(n); err != nil {
 		return err
 	}

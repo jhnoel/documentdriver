@@ -13,13 +13,29 @@ import (
 // copySources maps the output address of every object the plan made as
 // a copy (object.duplicate, a group's copy, every object of a slide
 // slide.duplicate made) to the address in the input of the object it
-// was copied from, through copies of copies.
+// was copied from, through copies of copies, and lists the objects it
+// made fresh.
 type copySources struct {
-	// objects maps a copy to its source on the same slide.
+	// objects maps each object the plan created on a slide still in
+	// the deck to its source on the same slide, or to "" when it was
+	// made fresh (ops.Tx.ObjectCopies).
 	objects map[string]string
 	// slides maps a copied slide (lower case) to the input slide it was
 	// copied from.
 	slides map[string]string
+}
+
+// created returns the output address of every object the plan created
+// on a slide still in the deck, fresh or as a copy (the keys of
+// objects): plan.MarkNew marks every hazard on them new. Objects of a
+// slide the plan made whole need no entry: the input has no hazards
+// there to match.
+func (c copySources) created() map[string]bool {
+	out := make(map[string]bool, len(c.objects))
+	for addr := range c.objects {
+		out[addr] = true
+	}
+	return out
 }
 
 // copiesOf reads the plan's copies from tx: the objects it made as

@@ -326,7 +326,6 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		hzPre = append(hzPre, hazards(pre)...)
 		hzPost = append(hzPost, hazards(post)...)
 	}
-	res.Hazards = plan.MarkNew(hzPre, hzPost)
 	for a, addr := range res.Aliases {
 		slide, id, _ := strings.Cut(addr, "/")
 		if ids, ok := present[ascii.Lower(slide)]; ok && id != "" && !ids[id] {
@@ -344,6 +343,7 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 	if err != nil {
 		return nil, err
 	}
+	res.Hazards = plan.MarkNew(hzPre, hzPost, copies.created())
 	if err := nameSources(in, copies, res.Hazards); err != nil {
 		return nil, err
 	}

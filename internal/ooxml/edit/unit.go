@@ -228,6 +228,7 @@ func (w *Workspace) Move(part string, u *tree.Node, p Position) error {
 	}
 	w.ws.DeclareContainer(part, from)
 	w.ws.DeclareContainer(part, p.container)
+	w.notePlaced(u)
 	if err := from.RemoveChild(u); err != nil {
 		return err
 	}

@@ -53,6 +53,9 @@ type Workspace struct {
 	// replaced maps an element ReplaceWith put in to the element it took
 	// the place of (Original).
 	replaced map[*tree.Node]*tree.Node
+	// placed holds each element a verb moved to a new parent, with
+	// whether the plan had made it at that moment (see Made).
+	placed map[*tree.Node]bool
 }
 
 // New returns a workspace over pkg for format f.
