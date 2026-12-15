@@ -228,6 +228,19 @@ func setW(h *core.Handle, n *tree.Node, local, value string) error {
 	return h.SetNodeAttr(n, name, value)
 }
 
+// setTwips sets WordprocessingML length attribute local of element n to
+// v twips (setW), leaving one already of that length as it is stored,
+// a universal measure ("1cm") included: Word reads it rounded to the
+// twip, as read shows it.
+func setTwips(h *core.Handle, n *tree.Node, local string, v int64) error {
+	if cur, ok := model.Attr(n, local); ok {
+		if t, ok := model.TwipsMeasure(cur); ok && t == v {
+			return nil
+		}
+	}
+	return setW(h, n, local, twipsInt(v))
+}
+
 // twipsInt formats a length in twips.
 func twipsInt(v int64) string { return strconv.FormatInt(v, 10) }
 
@@ -244,15 +257,20 @@ func removeW(h *core.Handle, n *tree.Node, local string) error {
 	return nil
 }
 
-// sectInt is the integer attribute local of sect's child tag, or def
-// when sect (nil for a section without one yet), the child or the
-// attribute is missing or not a number.
+// sectInt is the integer attribute local of sect's child tag (a twips
+// measure, a universal measure rounded to the twip), or def when sect
+// (nil for a section without one yet), the child or the attribute is
+// missing or not a number.
 func sectInt(sect *tree.Node, tag, local string, def int64) int64 {
 	if sect == nil {
 		return def
 	}
-	if v := attrInt(model.ChildW(sect, tag), local); v != nil {
-		return *v
+	if n := model.ChildW(sect, tag); n != nil {
+		if v, ok := model.Attr(n, local); ok {
+			if t, ok := model.TwipsMeasure(v); ok {
+				return t
+			}
+		}
 	}
 	return def
 }

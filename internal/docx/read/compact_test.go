@@ -1,6 +1,7 @@
 package read
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -72,7 +73,7 @@ func TestSectionInventory(t *testing.T) {
 	}
 	h := r.Value["markup"].(string)
 	sections := r.Value["sections"].([]any)
-	if len(sections) != 2 || strings.Count(h, "<section ") != 2 || !strings.Contains(h, "data-first-page") || strings.Contains(h, "data-page-width") || sections[0].(Object)["page_size"].(Object)["w"] != "12345" || sections[0].(Object)["id"] != "section:0000000A" {
+	if len(sections) != 2 || strings.Count(h, "<section ") != 2 || !strings.Contains(h, "data-first-page") || strings.Contains(h, "data-page-width") || sections[0].(Object)["page_size"].(Object)["w"] != json.Number("617.25") || sections[0].(Object)["id"] != "section:0000000A" {
 		t.Fatal(r.Value)
 	}
 }

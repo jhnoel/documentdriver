@@ -1,6 +1,11 @@
 package read
 
 import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -66,13 +71,14 @@ func sectionInventory(st *model.Document, original bool) []any {
 				return nil
 			}
 			o := view.AttrMap(n)
+			pointLengths(o, sectionLengths[name])
 			if name == "cols" {
 				defs := []any{}
 				for c := range n.ChildrenSeq() {
 					if !model.IsW(c, "col") {
 						continue
 					}
-					defs = append(defs, Object{"width_twips": attrOrNil(c, "w"), "spacing_twips": attrOrNil(c, "space")})
+					defs = append(defs, Object{"width": pointsAttr(c, "w"), "spacing": pointsAttr(c, "space")})
 				}
 				o["definitions"] = defs
 			}
@@ -116,6 +122,60 @@ func sectionInventory(st *model.Document, original bool) []any {
 		})
 	}
 	return values
+}
+
+// sectionLengths are the attributes of each section property that are
+// lengths in twips (w:ST_TwipsMeasure or w:ST_SignedTwipsMeasure), which
+// read shows in points, the unit section.set_margins and
+// section.set_layout take.
+var sectionLengths = map[string][]string{
+	"pgSz":  {"w", "h"},
+	"pgMar": {"top", "right", "bottom", "left", "header", "footer", "gutter"},
+	"cols":  {"space"},
+}
+
+// pointLengths replaces each length attribute of o, a property's
+// attributes as stored strings, with its value in points; one that is
+// not a twips measure is left out (never guessed).
+func pointLengths(o map[string]any, lengths []string) {
+	for _, k := range lengths {
+		v, ok := o[k]
+		if !ok {
+			continue
+		}
+		if s, ok := v.(string); !ok {
+			delete(o, k)
+		} else if t, ok := model.TwipsMeasure(s); ok {
+			o[k] = points(t)
+		} else {
+			delete(o, k)
+		}
+	}
+}
+
+// pointsAttr returns n's length attribute local in points, or nil when
+// it is absent or not a twips measure.
+func pointsAttr(n *tree.Node, local string) any {
+	if v, ok := model.Attr(n, local); ok {
+		if t, ok := model.TwipsMeasure(v); ok {
+			return points(t)
+		}
+	}
+	return nil
+}
+
+// points is a length in twips as points: a whole number when it is one,
+// else the exact decimal (a multiple of 0.05, as the plans take it).
+func points(twips int64) any {
+	if twips%20 == 0 {
+		return twips / 20
+	}
+	sign, u := "", uint64(twips) //nolint:gosec // G115: the magnitude of a negative value is taken below
+	if twips < 0 {
+		sign, u = "-", -u
+	}
+	frac := strings.TrimRight(fmt.Sprintf("%02d", u%20*5), "0")
+	return json.Number(sign + strconv.FormatUint(u/20, 10) + "." + frac)
 }
 
 // attrOrNil returns a node's attribute, or nil when absent.

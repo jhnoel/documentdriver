@@ -210,8 +210,8 @@ var marginLaw = sectionLaw[margins]{
 			if !ok {
 				return m, false
 			}
-			x, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || x < 0 || x > 31680 {
+			x, ok := model.TwipsMeasure(v)
+			if !ok || x < 0 || x > 31680 {
 				return m, false
 			}
 			m[i] = x

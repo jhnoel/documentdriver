@@ -2362,7 +2362,18 @@ form in `read` output and in plans (`help values`).
   gives `{"base","matches":[…]}`. For each match use `selectable_text`
   when present and `text` otherwise (§6).
   Document reads (projection version 6) keep section layout in `sections`.
-  HTML keeps the section index and first-page flag. A header or footer
+  HTML keeps the section index and first-page flag. A section's lengths
+  are points, as `section.set_margins` and `section.set_layout` take
+  them: `page_size` `w` and `h`, the seven `margins`, `columns` `space`
+  and each column definition's `width` and `spacing` (a whole number,
+  or a decimal that is a multiple of 0.05; a universal measure such as
+  `1cm` is shown rounded to the twip, as Word reads it, and a stored
+  value that is no length is left out). Read's margins and page size
+  sent back write nothing. `section.set_margins` refuses margins that
+  leave no text area (`invalid_operation` at the first of the pair it
+  sets): `left` plus `right` at least the page width, or `top` plus
+  `bottom` (each by its size) at least the page height, with the
+  section's own values for the sides it leaves out. A header or footer
   with `explicit:false` is inherited. Section numbering includes breaks
   in content controls. Comment ranges stop at their end markers even
   between paragraphs or inside table cells.

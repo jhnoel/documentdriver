@@ -28,6 +28,8 @@ import (
 //   - ids become addresses: comment:N, revision:N, bookmark:Name,
 //     <paragraph>/equation:N;
 //   - matches omit selectable_text when it equals text.
+//   - a section's lengths (page size, margins, column spacing and
+//     widths) are points, not stored twips strings (sectionPoints);
 //   - the markup's attributes are the contract's (view.FromOracleMarkup);
 //   - each table cell has its grid column (grid_column), counting the
 //     columns its row skips (w:gridBefore) as the grid model does;
@@ -76,6 +78,7 @@ func FromOracle(kind string, stdout []byte) (Object, error) {
 	list("equations", func(e Object) { equationID(e, e["at"], "equation") })
 	list("sections", func(s Object) {
 		rename(s, "handle", "id")
+		sectionPoints(s)
 		stories, _ := s["stories"].([]any)
 		for _, item := range stories {
 			story, _ := item.(Object)
@@ -293,4 +296,34 @@ func WithoutStoryAddresses(v any) any {
 		return x
 	}
 	return v
+}
+
+// sectionPoints converts the lengths of a section docxdriver lists, its
+// stored attribute strings in twips, to the points the contract's read
+// shows (sectionInventory): page_size, margins and columns, and each
+// column definition's width_twips and spacing_twips as width and
+// spacing.
+func sectionPoints(s Object) {
+	for key, tag := range map[string]string{"page_size": "pgSz", "margins": "pgMar", "columns": "cols"} {
+		if o, ok := s[key].(Object); ok {
+			pointLengths(o, sectionLengths[tag])
+		}
+	}
+	cols, ok := s["columns"].(Object)
+	if !ok {
+		return
+	}
+	defs, ok := cols["definitions"].([]any)
+	if !ok {
+		return
+	}
+	for _, d := range defs {
+		def, ok := d.(Object)
+		if !ok {
+			continue
+		}
+		rename(def, "width_twips", "width")
+		rename(def, "spacing_twips", "spacing")
+		pointLengths(def, []string{"width", "spacing"})
+	}
 }

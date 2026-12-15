@@ -262,3 +262,13 @@ counts as "intended", anything unlisted still fails. The evidence:
    anchor to convert, so the corpus files holding such links
    (`fdo76597.docx`, `tdf170602_exportContext.docx`) list their
    read-document runs in `known/read.tsv`.
+18. **Section lengths in points** (intended surface change, hunt finding
+   2). docxdriver lists a section's `page_size`, `margins` and
+   `columns` as the stored attribute strings in twips, while
+   `section.set_margins` and `section.set_layout` take points, so read's
+   margins sent back were twenty times too large. The Go read shows
+   them in points (a universal measure rounded to the twip), and a
+   column definition's `width_twips` and `spacing_twips` as `width` and
+   `spacing`. The oracle projection (`read.FromOracle`) converts
+   docxdriver's the same way, so no recorded run differs and
+   `known/read.tsv` lists none.

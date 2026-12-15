@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"strconv"
+
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
@@ -50,6 +52,9 @@ func (o *SetPageMargins) Run(env *Env) error {
 		return err
 	}
 	want := [7]*Points{o.Top, o.Right, o.Bottom, o.Left, o.Header, o.Footer, o.Gutter}
+	if err := o.textArea(s.sect); err != nil {
+		return err
+	}
 	changed, err := s.change(func(h *core.Handle, sect *tree.Node) error {
 		mar := model.ChildW(sect, "pgMar")
 		if mar == nil {
@@ -67,7 +72,7 @@ func (o *SetPageMargins) Run(env *Env) error {
 			if v == nil {
 				continue
 			}
-			if err := setW(h, mar, pageMarginDefaults[i].local, twipsInt(int64(*v))); err != nil {
+			if err := setTwips(h, mar, pageMarginDefaults[i].local, int64(*v)); err != nil {
 				return err
 			}
 		}
@@ -81,3 +86,55 @@ func (o *SetPageMargins) Run(env *Env) error {
 	}
 	return nil
 }
+
+// textArea refuses margins that leave the page no text area: left and
+// right together as wide as the page or wider, or top and bottom (each
+// by its size: a negative one keeps the text clear of the header or
+// footer at that distance) as tall or taller. Margins the op leaves out
+// are the section's (Word's defaults when it has none), and so is the
+// page (Word's default letter page when it has no w:pgSz). The fault is
+// at the first of the pair the op sets.
+func (o *SetPageMargins) textArea(sect *tree.Node) error {
+	side := func(v *Points, local string) int64 {
+		if v != nil {
+			return int64(*v)
+		}
+		def := int64(1440)
+		if sect != nil && model.ChildW(sect, "pgMar") != nil {
+			def = 0
+		}
+		t := sectInt(sect, "pgMar", local, def)
+		if t < 0 {
+			return -t
+		}
+		return t
+	}
+	pairs := []struct {
+		a, b      *Points
+		la, lb    string
+		page      int64
+		dimension string
+	}{
+		{o.Left, o.Right, "left", "right", sectInt(sect, "pgSz", "w", 12240), "width"},
+		{o.Top, o.Bottom, "top", "bottom", sectInt(sect, "pgSz", "h", 15840), "height"},
+	}
+	for _, p := range pairs {
+		if p.a == nil && p.b == nil {
+			continue
+		}
+		sum := satAdd(side(p.a, p.la), side(p.b, p.lb))
+		if sum < p.page {
+			continue
+		}
+		field := p.la
+		if p.a == nil {
+			field = p.lb
+		}
+		return reject("invalid_operation", field, "%s and %s margins of %s pt leave no text area on a page %s pt %s",
+			p.la, p.lb, formatPoints(sum), formatPoints(p.page), p.dimension)
+	}
+	return nil
+}
+
+// formatPoints writes a length in twips as points for a message.
+func formatPoints(twips int64) string { return strconv.FormatFloat(float64(twips)/20, 'f', -1, 64) }
