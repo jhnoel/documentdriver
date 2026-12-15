@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,9 +36,13 @@ var opParagraphInsert = OpDef{
 // Run inserts one new paragraph, or one per item of a list html, before
 // or after a paragraph or a body-level table of the main document, or a
 // paragraph of a header or footer (typed.rs insert_paragraph_typed). Each gets a fresh w14:paraId from
-// the allocator (slot n for item n), an explicit style alone, or else
-// the properties Word's Enter gives a paragraph typed beside a paragraph
-// anchor (inherit_paragraph_properties), and its inline content through
+// the allocator (slot n for item n); an explicit style alone; or, for a
+// block element, exactly the style and paragraph CSS it states (none
+// named: the default paragraph style; rulings B30); or else, for bare
+// inline content, the properties Word's Enter gives a paragraph typed
+// beside a paragraph anchor (inherit_paragraph_properties), refused
+// unreadable_target at ops[n] when that needs the styles part and it
+// cannot be read (rulings B27); and its inline content through
 // the build lowering, a <footnote> or <endnote> as a new note
 // (noteWriter). The
 // content goes in as the author's w:ins and the
@@ -103,6 +108,9 @@ func (o *InsertParagraph) Run(env *Env) error {
 		if id := build.StyleOf(*c.Attrs); id != "" && !paragraphStyleDeclared(styles, id) {
 			return reject("not_found", fields[i], "style %q (from <%s>) is not a declared paragraph style of the document", id, c.Attrs.Tag)
 		}
+	}
+	if fault != "" && o.needsNextStyle(contents, isTable) {
+		return Unreadable("", "the new paragraph's style cannot be chosen: the document's styles, which give the style that follows the anchor's, cannot be read", fault)
 	}
 	c := anchor.Parent()
 	if _, ok := docxedit.Type(c); !ok {
@@ -205,6 +213,18 @@ func (o *InsertParagraph) Run(env *Env) error {
 	}
 	env.Created = append(env.Created, ids...)
 	return nil
+}
+
+// needsNextStyle reports whether the operation must look the anchor's
+// next style up in the styles part (rulings B27, B30): some value is
+// bare inline content (a block element states its own style), no style
+// field is given, and it goes after a paragraph (before one, or beside
+// a table, the anchor's properties or none are used, with no lookup).
+func (o *InsertParagraph) needsNextStyle(contents []paragraphHTML, isTable bool) bool {
+	if o.Style != nil || isTable || o.Position == "before" {
+		return false
+	}
+	return slices.ContainsFunc(contents, func(c paragraphHTML) bool { return c.Attrs == nil })
 }
 
 // insertAnchor resolves paragraph.insert's at, with the part it is in: a

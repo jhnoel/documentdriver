@@ -14,7 +14,9 @@ import (
 // when the document's styles part cannot be read (rulings R6), not
 // not_found as if the style were missing; the detail says what is wrong
 // with the part, and the message is in plan terms. An operation that
-// names no style is not blocked by the defect (contract section 10).
+// names no style and needs no style lookup is not blocked by the defect
+// (contract section 10; bare paragraph.insert content after a paragraph
+// needs the lookup and is refused, rulings B27).
 func TestStyleWithUnreadableStyles(t *testing.T) {
 	src := builtDoc(t, `<p>One</p>`)
 	ids, _ := paragraphElements(readMarkup(t, src))
@@ -34,7 +36,7 @@ func TestStyleWithUnreadableStyles(t *testing.T) {
 			{"paragraph.insert <h1>", &ops.InsertParagraph{At: ops.InsertAnchor(id), Position: "after", HTML: ops.ParagraphContent{Items: []string{"<h1>x</h1>"}}}, "ops[0].html"},
 			{"paragraph.format style", &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(id)), Style: new("Heading1")}, "ops[0].style"},
 			{"paragraph.replace data-style", &ops.ReplaceParagraph{At: ops.ParagraphAddress(id), HTML: `<p data-style="Heading1">One</p>`}, "ops[0].html"},
-			{"paragraph.insert without a style", &ops.InsertParagraph{At: ops.InsertAnchor(id), Position: "after", HTML: ops.ParagraphContent{Items: []string{"x"}}}, ""},
+			{"paragraph.insert of a <p> without a style", &ops.InsertParagraph{At: ops.InsertAnchor(id), Position: "after", HTML: ops.ParagraphContent{Items: []string{"<p>x</p>"}}}, ""},
 			{"paragraph.format without a style", &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(id)), Alignment: new("center")}, ""},
 			{"paragraph.replace of the text", &ops.ReplaceParagraph{At: ops.ParagraphAddress(id), HTML: `<p>Two</p>`}, ""},
 		} {
