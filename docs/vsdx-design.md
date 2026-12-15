@@ -2360,3 +2360,17 @@ Visio is not available: nothing here is confirmed in Visio.
 `apply` TestThemeIdentityCorpus: 68 pages, 533 theme fills and 597
 theme lines sent back, no output (559 and 588 before: the 26 tint fills
 are omitted, the group members' lines are now theme lines).
+
+**Colour modifiers other than shade (still not derived).** tint, lumMod,
+lumOff and satMod (ECMA-376 Part 1, 20.1.2.3) were to be added where a
+corpus cached value could check them. None can: the corpus's theme
+parts use tint 245 times, lumMod 192, satMod 308 and alpha 61 (fill and
+line styles, gradients), but TestThemeCorpus finds one cached value
+whose evaluation meets a modifier other than shade, qs-box.vsdx s75
+LineColor (line style 1, phClr tint), and that cache is stale
+(blue-box's value; its QuickStyle cells were edited by hand). Every
+other evaluation through a tint, lumMod or satMod is a Themed cell,
+which caches no value. They stay not derived, with the modifier named;
+the quick style colours 200 to 206 (color-boxes.vsdx s68 to s74 and
+tdf154379 s317 cache values for them) are the nearest checkable
+extension, but their meaning is not in our sources.
