@@ -46,6 +46,10 @@ type Report struct {
 // ops/structural.go records the edit in Env.Shifted. Errors are *Refused, *edit.Unreadable,
 // edit.ErrNotFound (the sheet) or a bug.
 //
+// Another worksheet that cannot be edited is left alone when its text
+// holds no reference the edit moves (Workspace.LeavesAlone, contract
+// §10); otherwise its *edit.Unreadable stops the edit.
+//
 // The edit must stay inside the grid: an insert that would push a
 // non-empty row (column) past row 1,048,576 (column XFD) refuses
 // (*Refused "a cell past row 1,048,576"), as does any reference
@@ -102,6 +106,14 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		}
 		other, err := ws.Sheet(ref.Name)
 		if err != nil {
+			// A sheet that cannot be edited but holds no reference the
+			// edit moves is left alone (contract §10).
+			if ws.LeavesAlone(ref.Name, err, func(text string) bool {
+				out, err := formula.Shift(text, formula.Sheets{Own: ref.Name, Order: order}, e)
+				return err != nil || out != text
+			}) {
+				continue
+			}
 			return Report{}, err
 		}
 		text, err := other.Text()

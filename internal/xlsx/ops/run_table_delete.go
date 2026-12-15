@@ -42,7 +42,8 @@ var opTableDelete = OpDef{
 // Budget!B2", "name Total", ...), a filter with criteria (detail
 // "auto_filter table Sales"), and a table part with relationships of
 // its own (detail "query table"); unreadable_target at at for a
-// worksheet whose formulas cannot be scanned. Then the table part and
+// worksheet whose formulas cannot be scanned and may name the table
+// (Workspace.LeavesAlone: one that never names it is left alone). Then the table part and
 // the sheet's relationship to it go (Sheet.DropRelPart), and its
 // tablePart (TablePartsRemove; the tableParts element goes with its
 // last, unless the sheet held it empty before the plan: then it is put
@@ -156,7 +157,8 @@ func tableAutoFilterXML(text string) (string, bool) {
 // list formula ("extension list of Budget"); another table's column
 // formula ("table Other"); a pivot cache whose source is the table; a
 // workbook with slicer or timeline caches. A worksheet or table that
-// cannot be scanned is unreadable_target at at.
+// cannot be scanned is unreadable_target at at, unless the worksheet's
+// text never names the table (Workspace.LeavesAlone).
 func tableReaders(env *Env, t edit.TableRef, book bookTables) error {
 	name := t.Name
 	refuse := func(what, detail string) error {
@@ -181,9 +183,16 @@ func tableReaders(env *Env, t edit.TableRef, book bookTables) error {
 		if sr.Kind != edit.KindWorksheet || sr.Part == "" {
 			continue
 		}
-		s, err := env.Sheet(sr.Name, "at")
+		s, err := env.WS.Sheet(sr.Name)
 		if err != nil {
-			return err
+			// A sheet that cannot be edited and never names the table
+			// is left alone (§10); the table's own sheet is the target.
+			if strings.EqualFold(sr.Name, t.Sheet) || !env.WS.LeavesAlone(sr.Name, err, func(text string) bool {
+				return strings.Contains(casefold.Simple(text), folded)
+			}) {
+				return FromEdit(err, "at")
+			}
+			continue
 		}
 		home := strings.EqualFold(sr.Name, t.Sheet)
 		text, err := s.Text()

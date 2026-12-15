@@ -53,8 +53,9 @@ var ownedKinds = []string{
 // pivot cache that reads it, another table's column formula that reads
 // it, a reference DropSheet refuses, and DeleteGuard's constructs;
 // unreadable_target for a table of the sheet that cannot be read, and
-// for another worksheet or table that cannot be scanned (its references
-// could not be adjusted). Then every other worksheet's cell formulas and
+// for another worksheet or table that cannot be scanned and may name the
+// sheet (its references could not be adjusted; a worksheet whose text
+// names nothing the delete reaches is left alone, Workspace.LeavesAlone). Then every other worksheet's cell formulas and
 // conditionalFormatting and dataValidations formulas are rewritten
 // (DropInSheet, DropElement), the sheet goes (Workspace.DeleteSheet),
 // the remaining defined names are rewritten, and each workbook view's
@@ -169,9 +170,21 @@ func (o *SheetDelete) Run(env *Env) error {
 		if sr.Index == ref.Index || sr.Kind != edit.KindWorksheet {
 			continue
 		}
-		s, err := env.Sheet(sr.Name, "at")
+		s, err := env.WS.Sheet(sr.Name)
 		if err != nil {
-			return err
+			// A sheet that cannot be edited but names nothing the
+			// delete reaches is left alone (§10); its tables are
+			// still checked.
+			if !env.WS.LeavesAlone(sr.Name, err, func(text string) bool {
+				d, err := formula.DropSheet(text, order, ref.Name, tables)
+				return err != nil || d.Text != text
+			}) {
+				return FromEdit(err, "at")
+			}
+			if err := tableFormulasGuard(env, sr.Name, order, ref.Name, tables); err != nil {
+				return err
+			}
+			continue
 		}
 		ext, present, err := s.Element("extLst")
 		if err != nil {
@@ -386,7 +399,8 @@ func sheetHasFormulas(env *Env, ref edit.SheetRef) (bool, error) {
 // activateVisible fixes the workbook views after deleting sheet
 // deleted, before being each view's active tab before the delete: a
 // view that was on the deleted sheet, or is now on a sheet that is not
-// visible, moves to the nearest visible sheet and selects its tab.
+// visible, moves to the nearest visible sheet and selects its tab (a
+// sheet that cannot be edited is made active without selecting it).
 func activateVisible(env *Env, before []int, deleted int) error {
 	tabs, err := env.WS.ActiveTabs()
 	if err != nil {
@@ -407,6 +421,14 @@ func activateVisible(env *Env, before []int, deleted int) error {
 		}
 		if err := env.WS.SetActiveTab(view, next); err != nil {
 			return err
+		}
+		if sheets[next].Kind == edit.KindWorksheet {
+			// A sheet that cannot be edited becomes the active tab
+			// without tabSelected: its defect does not block (§10).
+			var u *edit.Unreadable
+			if _, err := env.WS.Sheet(sheets[next].Name); errors.As(err, &u) {
+				continue
+			}
 		}
 		if err := selectTab(env, sheets[next], true); err != nil {
 			return err
