@@ -271,7 +271,9 @@ func ParagraphProperties(css string) (string, error) {
 			offset := roundTwips(p)
 			delete(indent, "firstLine")
 			delete(indent, "hanging")
-			if offset < 0 {
+			// A negative zero is a hanging indent of zero: read shows
+			// w:hanging="0" as -0pt and w:firstLine="0" as 0pt.
+			if offset < 0 || offset == 0 && math.Signbit(p) {
 				indent["hanging"] = -offset
 			} else {
 				indent["firstLine"] = offset
