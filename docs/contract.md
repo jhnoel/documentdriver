@@ -3058,6 +3058,10 @@ form in `read` output and in plans (`help values`).
   (`--view formulas`) contains the query.
 - **vsdx** `read <file>` lists pages and masters:
   `{"base","pages":[{"id","name","size","orientation","print_orientation","background","background_page","objects"}],"masters":[{"id","name","name_u","objects"}],"properties","notes"}`.
+  `objects` is left out of a page or master whose part cannot be found
+  or read, with a note saying why; a drawing whose document
+  relationships are missing lists no pages, with a note at that part
+  (contract change, owner sign-off pending).
   `--page page0` (or `--master master2`, read only) gives the page's
   objects in paint order, groups before their children, with
   **effective** values (after master and style inheritance), lengths

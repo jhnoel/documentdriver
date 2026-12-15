@@ -50,8 +50,8 @@ func TestDocumentV2(t *testing.T) {
 	if len(sum.Pages) != 1 {
 		t.Fatalf("Pages = %v, want one entry", sum.Pages)
 	}
-	if sum.Pages[0].Objects != 5 {
-		t.Errorf("Pages[0].Objects = %d, want 5", sum.Pages[0].Objects)
+	if count(sum.Pages[0].Objects) != 5 {
+		t.Errorf("Pages[0].Objects = %d, want 5", count(sum.Pages[0].Objects))
 	}
 	b, err := cli.Marshal(sum.Masters)
 	if err != nil {
@@ -94,7 +94,7 @@ func TestDocumentV8(t *testing.T) {
 	}
 	wantObjects := []int{1, 0, 1}
 	for i, want := range wantObjects {
-		if got := sum.Pages[i].Objects; got != want {
+		if got := count(sum.Pages[i].Objects); got != want {
 			t.Errorf("Pages[%d].Objects = %d, want %d", i, got, want)
 		}
 	}
@@ -127,11 +127,11 @@ func TestDocumentV10(t *testing.T) {
 			t.Errorf("Notes = %v, want a note at %s", sum.Notes, at)
 		}
 	}
-	if got := sum.Pages[1].Objects; got != 0 {
-		t.Errorf("page2 Objects = %d, want 0 (unreadable)", got)
+	if got := count(sum.Pages[1].Objects); got != -1 {
+		t.Errorf("page2 Objects = %d, want none (unreadable)", got)
 	}
-	if got := sum.Pages[2].Objects; got != 0 {
-		t.Errorf("page4 Objects = %d, want 0 (no part)", got)
+	if got := count(sum.Pages[2].Objects); got != -1 {
+		t.Errorf("page4 Objects = %d, want none (no part)", got)
 	}
 }
 
@@ -217,7 +217,7 @@ func TestDocumentAllocationGenerated4000(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if len(sum.Pages) != 1 || sum.Pages[0].Objects != 6000 {
+		if len(sum.Pages) != 1 || count(sum.Pages[0].Objects) != 6000 {
 			return fmt.Errorf("Pages = %v, want one page with 6000 objects", sum.Pages)
 		}
 		return nil
@@ -246,7 +246,7 @@ func TestScalingDocument(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if len(sum.Pages) != 1 || sum.Pages[0].Objects <= 0 {
+			if len(sum.Pages) != 1 || count(sum.Pages[0].Objects) <= 0 {
 				return fmt.Errorf("Generated(%d): Pages = %v", n, sum.Pages)
 			}
 			return nil
@@ -254,4 +254,12 @@ func TestScalingDocument(t *testing.T) {
 	}
 	laws.Scales(t, "vsdx Document", setup)
 	laws.TimeScales(t, "vsdx Document", setup)
+}
+
+// count is an object count of the summary, -1 when it is not derived.
+func count(n *int) int {
+	if n == nil {
+		return -1
+	}
+	return *n
 }

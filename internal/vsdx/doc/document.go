@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -265,6 +266,12 @@ func (d *Document) listRoot(want, local string) (root *tree.Node, rels *opc.Rels
 	}
 	rel, found := relByType(docRels, want)
 	if !found {
+		// A drawing's pages are found through the document part's
+		// relationships: when that part is missing, say so once, so
+		// that an empty page list is not silent (contract section 10).
+		if rp := opc.RelsName(d.Part); want == ctypes.RelPages && !d.Pkg.Has(rp) {
+			d.Notes = append(d.Notes, Note{At: rp, Reason: strings.TrimPrefix(rp, "/") + " is not in the package: no pages or masters can be found"})
+		}
 		return nil, nil, "", false, nil
 	}
 	part, found = relTarget(docRels, rel)
@@ -278,7 +285,7 @@ func (d *Document) listRoot(want, local string) (root *tree.Node, rels *opc.Rels
 	}
 	doc, err := partTree(d.Pkg, part)
 	if err != nil {
-		d.Notes = append(d.Notes, Note{At: part, Reason: "unreadable: " + err.Error()})
+		d.Notes = append(d.Notes, Note{At: part, Reason: "unreadable: " + cli.Explain(err)})
 		return nil, nil, part, false, nil
 	}
 	root = doc.Root()
@@ -288,7 +295,7 @@ func (d *Document) listRoot(want, local string) (root *tree.Node, rels *opc.Rels
 	}
 	rels, err = d.Pkg.Rels(part)
 	if err != nil {
-		d.Notes = append(d.Notes, Note{At: part, Reason: "unreadable: " + err.Error()})
+		d.Notes = append(d.Notes, Note{At: part, Reason: "unreadable: " + cli.Explain(err)})
 		rels = nil
 	}
 	return root, rels, part, true, nil

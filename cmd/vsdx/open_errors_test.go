@@ -106,3 +106,47 @@ func TestNoVisioDocumentSaysWhatIsWrong(t *testing.T) {
 		}
 	}
 }
+
+// TestDefectivePageLists (contract section 10; hunt5 finding 7,
+// vsdx-no-docrels.vsdx and vsdx-empty-pagesrels.vsdx): a drawing whose
+// document relationships are missing reads with no pages and a note
+// saying why, not silently; a page whose part cannot be found shows no
+// object count (none can be derived) and a note, never 0; no note
+// carries an internal error chain.
+func TestDefectivePageLists(t *testing.T) {
+	for name, c := range map[string]struct {
+		in   string
+		at   string
+		want string
+	}{
+		"no document relationships": {laws.WithoutParts(t, drawingFile(t), "visio/_rels/document.xml.rels"), "/visio/_rels/document.xml.rels", "is not in the package"},
+		"empty pages relationships": {laws.WithParts(t, drawingFile(t), map[string]string{"visio/pages/_rels/pages.xml.rels": ""}), "/visio/pages/pages.xml", "visio/pages/_rels/pages.xml.rels is not well-formed XML"},
+	} {
+		code, out, errs := runCLI(t, "read", c.in)
+		if code != 0 {
+			t.Fatalf("%s: exit %d %+v", name, code, errs)
+		}
+		var r struct {
+			Pages []map[string]any              `json:"pages"`
+			Notes []struct{ At, Reason string } `json:"notes"`
+		}
+		if err := json.Unmarshal([]byte(out), &r); err != nil {
+			t.Fatal(err)
+		}
+		noted := false
+		for _, n := range r.Notes {
+			noted = noted || n.At == c.at && strings.Contains(n.Reason, c.want)
+		}
+		if !noted {
+			t.Errorf("%s: no note at %s says %q: %+v", name, c.at, c.want, r.Notes)
+		}
+		for _, p := range r.Pages {
+			if _, ok := p["objects"]; ok {
+				t.Errorf("%s: page %v shows objects for a part it could not find", name, p["id"])
+			}
+		}
+		if p := laws.Unexplained(out); p != "" || strings.Contains(out, "vsdx:") {
+			t.Errorf("%s: read carries an internal chain: %s", name, out)
+		}
+	}
+}

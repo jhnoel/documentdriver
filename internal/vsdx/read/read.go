@@ -9,6 +9,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/coreprops"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/doc"
@@ -57,16 +58,19 @@ type PageEntry struct {
 	Size             []json.Number `json:"size,omitempty"`
 	Orientation      string        `json:"orientation,omitempty"`
 	PrintOrientation string        `json:"print_orientation,omitempty"`
-	Objects          int           `json:"objects"`
+	// Objects is nil when the page part cannot be found or read: the
+	// count is not derived, and a note says why.
+	Objects *int `json:"objects,omitempty"`
 }
 
 // MasterEntry is one master of the summary, in masters.xml order.
 type MasterEntry struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	NameU   string `json:"name_u,omitempty"`
-	Hidden  bool   `json:"hidden,omitempty"`
-	Objects int    `json:"objects"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	NameU  string `json:"name_u,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
+	// Objects is nil when the master part cannot be found or read.
+	Objects *int `json:"objects,omitempty"`
 }
 
 // Note is contract section 4's {at, reason}.
@@ -104,9 +108,9 @@ func Document(input []byte, base string) (*Summary, error) {
 		if e.Part != "" {
 			n, err := countObjects(pkg, e.Part)
 			if err != nil {
-				sum.Notes = append(sum.Notes, Note{At: p.ID, Reason: "unreadable: " + err.Error()})
+				sum.Notes = append(sum.Notes, Note{At: p.ID, Reason: "unreadable: " + cli.Explain(err)})
 			} else {
-				entry.Objects = n
+				entry.Objects = &n
 			}
 		}
 		for _, n := range p.Notes {
@@ -123,9 +127,9 @@ func Document(input []byte, base string) (*Summary, error) {
 		if m.Part != "" {
 			n, err := countObjects(pkg, m.Part)
 			if err != nil {
-				sum.Notes = append(sum.Notes, Note{At: entry.ID, Reason: "unreadable: " + err.Error()})
+				sum.Notes = append(sum.Notes, Note{At: entry.ID, Reason: "unreadable: " + cli.Explain(err)})
 			} else {
-				entry.Objects = n
+				entry.Objects = &n
 			}
 		}
 		sum.Masters = append(sum.Masters, entry)

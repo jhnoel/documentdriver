@@ -51,8 +51,8 @@ func TestDeletedSubShapeNotAnObject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Document: %v", err)
 	}
-	if got := sum.Pages[0].Objects; got != 4 {
-		t.Errorf("summary objects = %d, want 4", got)
+	if got := sum.Pages[0].Objects; got == nil || *got != 4 {
+		t.Errorf("summary objects = %v, want 4", got)
 	}
 	res, err := Find(input, "B", FindRequest{Query: "Left"})
 	if err != nil {
