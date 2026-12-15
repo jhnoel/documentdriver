@@ -170,8 +170,11 @@ func (o *TextReplace) Run(env *Env) error {
 			var cell edit.Cell
 			cell, err = s.Cell(c.cell.Row, c.cell.Col)
 			if err == nil {
+				// The cell is scanned inside a wrapper carrying the
+				// worksheet root's declarations, so that a prefixed main
+				// namespace (x:c) resolves.
 				v := &inlineRuns{prefix: s.Prefix()}
-				err = tree.ScanString(cell.XML, v)
+				err = tree.ScanString("<w"+s.RootDeclarations()+">"+cell.XML+"</w>", v)
 				rich = v.rich
 			}
 		}
@@ -199,7 +202,9 @@ func (o *TextReplace) Run(env *Env) error {
 	return nil
 }
 
-// inlineRuns detects direct run children of the inline string without building a tree.
+// inlineRuns detects direct run children of the inline string without
+// building a tree. It scans a cell inside a wrapper element (depth 1), so
+// the cell is at depth 2 and its inline string at depth 3.
 type inlineRuns struct {
 	prefix         string
 	depth, isDepth int
@@ -209,7 +214,7 @@ type inlineRuns struct {
 // Start tracks nesting and marks rich inline strings with direct run children.
 func (v *inlineRuns) Start(n *tree.Node) error {
 	v.depth++
-	if v.depth == 2 && n.Name() == v.prefix+"is" {
+	if v.depth == 3 && n.Name() == v.prefix+"is" {
 		v.isDepth = v.depth
 	}
 	if v.isDepth > 0 && v.depth == v.isDepth+1 && n.Name() == v.prefix+"r" {
