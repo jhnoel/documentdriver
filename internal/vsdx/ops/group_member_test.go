@@ -168,9 +168,10 @@ func TestGroupMemberMoveTransformedGroup(t *testing.T) {
 }
 
 // TestGroupMemberOtherFormulaRefused checks that a member cell bound
-// to any other formula is still refused under the Formulas rule, in
-// the formula refusal form: here a Width*k naming a sheet other than
-// the member's own group.
+// to any other formula is still refused under the Formulas rule: a
+// Width*k naming a sheet other than the member's own group says so
+// (vsdx evaluates the form, not that binding), and any other formula
+// keeps the formula refusal form.
 func TestGroupMemberOtherFormulaRefused(t *testing.T) {
 	src, _ := refusalOut(t, vsdxtest.Blank(t), hatchedBoxPlan)
 	data, err := os.ReadFile(src)
@@ -183,7 +184,11 @@ func TestGroupMemberOtherFormulaRefused(t *testing.T) {
 	bad := patchedDrawing(t, src, "member", func(page string) string {
 		return strings.Replace(page, "Sheet.6!Width*0.15", "Sheet.1!Width*0.075", 1)
 	})
-	expectRefusal(t, bad, `{"ops":[{"op":"object.move","at":"page0/s2","dx":5}]}`, "at", "page0/s2 PinX is bound to a formula vsdx does not evaluate")
+	expectRefusal(t, bad, `{"ops":[{"op":"object.move","at":"page0/s2","dx":5}]}`, "at", "page0/s2 PinX is bound to a group's size by a formula that names Sheet.1, not the member's own group")
+	other := patchedDrawing(t, src, "member-other", func(page string) string {
+		return strings.Replace(page, "Sheet.6!Width*0.15", "Sheet.6!Width*0.15+1", 1)
+	})
+	expectRefusal(t, other, `{"ops":[{"op":"object.move","at":"page0/s2","dx":5}]}`, "at", "page0/s2 PinX is bound to a formula vsdx does not evaluate")
 }
 
 // TestGroupMemberConnector checks finding 5 for a 1-D member: a
@@ -213,5 +218,24 @@ func TestGroupMemberConnector(t *testing.T) {
 	}
 	if f, _ := memberCellF(t, set, 2, "EndX"); !strings.HasPrefix(f, "Sheet.3!Width*") {
 		t.Errorf("untouched EndX F = %q, want the group formula kept", f)
+	}
+}
+
+// TestGroupMemberInheritedFormulaRefused checks, on a Visio drawing,
+// a member of a master instance's group whose PinX inherits the
+// master's Sheet.51!Width*k (apache-poi 60973.vsdx page4/s538): the
+// move is refused saying the formula is inherited, not that vsdx
+// cannot evaluate the form, and a member of a group of the corpus
+// that stores the form itself (dave-howard-vsdx test2.vsdx page0/s1,
+// the hunt's case) moves.
+func TestGroupMemberInheritedFormulaRefused(t *testing.T) {
+	f := corpusFile(t, "apache-poi/test-data/diagram/60973.vsdx")
+	expectRefusal(t, f, `{"ops":[{"op":"object.move","at":"page4/s538","dx":5}]}`, "at", "page4/s538 PinX is bound to a group's size by a formula that is inherited from its master")
+	g := corpusFile(t, "dave-howard-vsdx/tests/test2.vsdx")
+	before := shownBox(t, g, "page0/s1")
+	out, _ := refusalOut(t, g, `{"ops":[{"op":"object.move","at":"page0/s1","dx":5}]}`)
+	after := shownBox(t, out, "page0/s1")
+	if want := []float64{before[0] + 5, before[1], before[2], before[3]}; !closeShown(boxString(after), boxString(want)) {
+		t.Errorf("test2 s1 box %v after the move, want %v", after, want)
 	}
 }

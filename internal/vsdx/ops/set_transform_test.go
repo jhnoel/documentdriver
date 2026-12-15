@@ -369,8 +369,8 @@ func TestSetTransformErrors(t *testing.T) {
 		if !errors.As(err, &ce) || ce.Code != cli.CodeOperationFailed || ce.Path != "box" {
 			t.Fatalf("formula refusal: got %v, want operation_failed at box", err)
 		}
-		if !strings.Contains(ce.Message, "PinX") || !strings.Contains(ce.Message, "is bound to a formula vsdx does not evaluate") {
-			t.Errorf("refusal = %q, want it to name PinX in the formula refusal form", ce.Message)
+		if !strings.Contains(ce.Message, "PinX") || !strings.Contains(ce.Message, "is bound to a group's size by a formula that is inherited from its master") {
+			t.Errorf("refusal = %q, want it to name PinX and its inherited group-size formula", ce.Message)
 		}
 		if ce.Detail != "PinX F=Sheet.5!Width*0.25" {
 			t.Errorf("detail = %q, want PinX F=Sheet.5!Width*0.25", ce.Detail)

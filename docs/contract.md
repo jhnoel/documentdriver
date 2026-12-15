@@ -1079,8 +1079,13 @@ Layers.
   local place when the group is resized (the rule above for other
   children). `read` shows the member moved by `dx`, `dy` on the page
   whatever the group's rotation and flips. A member cell bound to any
-  other formula (including `Sheet.<N>!Width*k` naming a shape other
-  than the member's own group) is refused under the Formulas rule.
+  other formula is refused under the Formulas rule; when it is the
+  group-size form but inherited from the member's master (a master
+  instance's sub-shape) or naming a shape other than the member's own
+  group, the message says which ("bound to a group's size by a
+  formula that is inherited from its master ..." or "... that names
+  Sheet.<N>, not the member's own group"), `detail` as the Formulas
+  rule's.
   That Visio keeps the written value as a drag leaves it is **Visio
   unconfirmed** (contract change, owner sign-off pending).
 - **Creating and removing groups.** `group.create {at, as, name}`

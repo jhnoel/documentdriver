@@ -132,7 +132,7 @@ func (s *ObjectMoveSpec) Run(ws *edit.Workspace, aliases map[string]string, unit
 			}
 		}
 		if c, ok := moveRefused(want); ok && !groupSizeBound(r, node, want.name) {
-			return "", nil, nil, "", formulaRefusal(shapeAddr, "at", []formulaCell{c})
+			return "", nil, nil, "", placementRefusal(r, node, shapeAddr, "at", c)
 		}
 		cells = append(cells, edit.Cell{N: want.name, V: formatted})
 	}

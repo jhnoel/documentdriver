@@ -708,7 +708,7 @@ func checkEndFormulas(shapeAddr, field string, end edit.GlueEnd, cur endsCurrent
 		if !has || f == "" || formula.Allowed(f) || isGlueFormula(f) || groupSizeBound(cur.r, cur.node, tc.name) {
 			continue
 		}
-		return formulaRefusal(shapeAddr, field, []formulaCell{{name: tc.name, formula: f}})
+		return placementRefusal(cur.r, cur.node, shapeAddr, field, formulaCell{name: tc.name, formula: f})
 	}
 	return nil
 }

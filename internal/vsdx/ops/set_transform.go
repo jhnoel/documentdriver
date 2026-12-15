@@ -174,7 +174,7 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 			continue
 		}
 		if c, ok := transformRefused(want); ok && !groupSizeBound(r, node, want.name) {
-			return nil, "", formulaRefusal(shapeAddr, transformField(s), []formulaCell{c})
+			return nil, "", placementRefusal(r, node, shapeAddr, transformField(s), c)
 		}
 		cells = append(cells, edit.Cell{N: want.name, V: formatted})
 		changedNames = append(changedNames, want.name)
