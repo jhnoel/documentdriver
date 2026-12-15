@@ -124,7 +124,11 @@ func (o *LineInsert) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), o.Units, t.ws.InsertLines(ref, o.Line, o.At, o.Count, o.After, t.lineID))
+	if err := t.ws.InsertLines(ref, o.Line, o.At, o.Count, o.After, t.lineID); err != nil {
+		return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), o.Units, err)
+	}
+	t.logInsert(ref, o.Line, o.At, o.Count, o.After)
+	return nil
 }
 
 // LineDelete is row.delete or column.delete: Count rows (or columns)
@@ -146,7 +150,11 @@ func (o *LineDelete) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), o.Units, t.ws.DeleteLines(ref, o.Line, o.At, o.Count))
+	if err := t.ws.DeleteLines(ref, o.Line, o.At, o.Count); err != nil {
+		return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), o.Units, err)
+	}
+	t.logDelete(ref, o.Line, o.At, o.Count)
+	return nil
 }
 
 // tableErr classifies a table edit's failure at the address the plan

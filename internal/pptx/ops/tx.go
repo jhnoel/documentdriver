@@ -69,6 +69,9 @@ type Tx struct {
 	// lineSalt is the GUID new table row and column ids derive from
 	// (lineID), drawn at the first one.
 	lineSalt string
+	// lines follow each table's rows and columns through the plan's
+	// row and column operations, by the table's address (tableKey).
+	lines map[string]*lineLog
 }
 
 // Option configures a transaction.

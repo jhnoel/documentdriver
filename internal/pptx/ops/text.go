@@ -62,7 +62,16 @@ func (o *TextSet) apply(t *Tx) error {
 	if t.isMade(h.Ref()) {
 		return nil // the plan made the object: its equations are not the input's
 	}
-	return t.followEquations(at, o.HTML, append([]string{at}, also...), o.Delete)
+	n := len(t.deletedEquations)
+	if err := t.followEquations(at, o.HTML, append([]string{at}, also...), o.Delete); err != nil {
+		return err
+	}
+	if !o.Cell.IsZero() {
+		// Listed as the input addressed the cell, before the plan's row
+		// and column edits moved it.
+		copy(t.deletedEquations[n:], inputAddresses(t.deletedEquations[n:], at, t.inputCell(h.Ref(), o.Cell.Row, o.Cell.Col)))
+	}
+	return nil
 }
 
 // followEquations records what an html SetAt accepted did to the

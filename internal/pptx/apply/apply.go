@@ -242,6 +242,11 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		res.Aliases[a] = addr
 	}
 	var hzPre, hzPost []Hazard
+	// cellEqs are the equations of the table cells row and column
+	// deletes removed; listed holds each equation address deleted lists,
+	// once.
+	var cellEqs []string
+	listed := map[string]bool{}
 	// present holds the object ids of every slide read after the plan,
 	// by slide: an alias to an object a later operation deleted leaves
 	// aliases, as one on a deleted slide does.
@@ -309,6 +314,12 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		for _, o := range pre.Objects {
 			if !after[o.ID] {
 				res.Deleted = append(res.Deleted, pre.Name+"/"+o.ID)
+			} else {
+				eqs, err := deletedCellEquations(tx, pre, o)
+				if err != nil {
+					return nil, err
+				}
+				cellEqs = append(cellEqs, eqs...)
 			}
 		}
 		hzPre = append(hzPre, hazards(pre)...)
@@ -327,7 +338,12 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 			res.Deleted = append(res.Deleted, s)
 		}
 	}
-	res.Deleted = append(res.Deleted, tx.DeletedEquations()...)
+	for _, e := range append(tx.DeletedEquations(), cellEqs...) {
+		if !listed[e] {
+			listed[e] = true
+			res.Deleted = append(res.Deleted, e)
+		}
+	}
 	restructured := len(tx.MovedSlides())+len(tx.DeletedSlides())+len(tx.CreatedSlides()) > 0
 	moved, err := slideChanges(in, out, restructured, tx.NotedSlides(), created, opt)
 	if err != nil {
