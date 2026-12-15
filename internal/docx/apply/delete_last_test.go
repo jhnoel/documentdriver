@@ -18,8 +18,9 @@ import (
 // paragraph.delete of the last paragraph of a story (the body, a header,
 // a footer): the paragraph's mark cannot join forward. Deleting a
 // paragraph the plan itself inserted there writes nothing, in both change
-// modes (rulings R2, R9); deleting the input's own last paragraph leaves
-// the previous paragraph with its id (docs/contract.md, paragraph.delete).
+// modes (rulings R2, R9); deleting the input's own last paragraph removes
+// the previous paragraph's mark (ruling B37, docs/contract.md,
+// paragraph.delete).
 
 // deleteLastNS are the namespace declarations of deleteLastDoc's story
 // parts, with w14 ignorable as Word writes it.
@@ -170,29 +171,26 @@ func TestDeleteLastPlanMade(t *testing.T) {
 }
 
 // TestDeleteLastInputParagraph: paragraph.delete of a story's own last
-// paragraph (not one the plan made) takes the previous paragraph's mark
-// (docs/contract.md, paragraph.delete): what is left is one paragraph
-// with the previous paragraph's content and paragraph properties, in
-// both change modes (track then accept all), and direct mode reads as
-// track then accept. The paragraph left is the deleted one's element:
-// it keeps its own mark run properties and attributes, and its id is
-// the previous paragraph's only in the body, when that paragraph has
-// content (docxedit.IdentityMoves). In a header or footer, and in the
-// body after an empty paragraph, it keeps the deleted paragraph's id,
-// in both modes: a gap from the contract's "with its id", pre-existing
-// and decided by revision.accept's joins, so want checks the id in the
-// body row only.
+// paragraph (not one the plan made) removes the previous paragraph's
+// mark (ruling B37, docs/contract.md, paragraph.delete): what is left is
+// one paragraph with the previous paragraph's content and properties,
+// its mark's run properties included, in both change modes (track then
+// accept all), and direct mode reads as track then accept. Its id is the
+// previous paragraph's when that paragraph has content (the body and the
+// header rows); after an empty previous paragraph it is the deleted
+// paragraph's, and the previous paragraph's id is gone (the footer row).
+// The rule is the same in every story.
 func TestDeleteLastInputParagraph(t *testing.T) {
 	src := deleteLastDoc(t)
 	for _, c := range []struct {
-		story, last string
+		story, last, gone string
 		// want matches the story's markup as read shows it after the
 		// delete.
 		want *regexp.Regexp
 	}{
-		{"body", "3C000002", regexp.MustCompile(`\n<p id="3C000001">Body one<sup [^\n]*</p>\n</section>`)},
-		{"header", "1A000002", regexp.MustCompile(`<header>\n<p id="[0-9A-F]{8}">Head one</p>\n</header>`)},
-		{"footer, the previous paragraph empty", "1B000002", regexp.MustCompile(`<footer>\n<p id="[0-9A-F]{8}"></p>\n</footer>`)},
+		{"body", "3C000002", "3C000002", regexp.MustCompile(`\n<p id="3C000001">Body one<sup [^\n]*</p>\n</section>`)},
+		{"header", "1A000002", "1A000002", regexp.MustCompile(`<header>\n<p id="1A000001">Head one</p>\n</header>`)},
+		{"footer, the previous paragraph empty", "1B000002", "1B000001", regexp.MustCompile(`<footer>\n<p id="1B000002"></p>\n</footer>`)},
 	} {
 		del := &ops.DeleteParagraphs{At: []ops.ParagraphAddress{ops.ParagraphAddress(c.last)}}
 		direct, settledOut, err := directTrackAccept(t, c.story, src, del)
@@ -201,8 +199,17 @@ func TestDeleteLastInputParagraph(t *testing.T) {
 			continue
 		}
 		for name, path := range map[string]string{"direct": direct, "track then accept": settledOut} {
-			if m := readMarkup(t, path); !c.want.MatchString(m) {
+			m := readMarkup(t, path)
+			if !c.want.MatchString(m) {
 				t.Errorf("%s, %s: markup does not match %s:\n%s", c.story, name, c.want, m)
+			}
+			if strings.Contains(m, `"`+c.gone+`"`) {
+				t.Errorf("%s, %s: the joined paragraph's id %s is still there", c.story, name, c.gone)
+			}
+			// The header's deleted last paragraph had a style and an
+			// italic mark; the previous paragraph had neither.
+			if hdr := string(zipEntries(t, mustRead(t, path))["word/header1.xml"]); c.story == "header" && (strings.Contains(hdr, "Quote") || strings.Contains(hdr, "<w:i/>")) {
+				t.Errorf("%s, %s: the survivor kept the deleted paragraph's properties:\n%s", c.story, name, hdr)
 			}
 		}
 	}

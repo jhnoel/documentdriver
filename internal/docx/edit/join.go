@@ -17,7 +17,12 @@ type Join struct {
 
 // HasContent reports whether paragraph p has live content: an element
 // other than its properties, a pending deletion, a body-level range
-// marker or an emptied insertion.
+// marker, an emptied insertion or a hyperlink that holds no live
+// content itself. A hyperlink left with only deleted content or range
+// markers goes when its deletion is accepted (revision.accept's
+// DropEmptiedLinks, and direct mode after it), so it is not the content
+// an identity follows: direct mode, which joins before it drops the
+// link, decides as track then accept does (ruling B37, R9).
 func HasContent(p *tree.Node) bool {
 	for _, c := range p.Children() {
 		if !model.IsElement(c) || model.IsW(c, "pPr") || model.IsRevDel(c) ||
@@ -25,6 +30,9 @@ func HasContent(p *tree.Node) bool {
 			continue
 		}
 		if model.IsRevIns(c) && len(c.Elements()) == 0 {
+			continue
+		}
+		if model.IsW(c, "hyperlink") && !HasContent(c) {
 			continue
 		}
 		return true
@@ -43,17 +51,25 @@ func IdentityMoves(absorbed, survivor *tree.Node) bool {
 	return HasContent(absorbed) && !HasContent(survivor)
 }
 
-// JoinParagraphs records that paragraph absorbed of the main document is
-// being joined into survivor through region h. Call it before moving the
+// JoinParagraphs records that paragraph absorbed is being joined into
+// survivor through region h, in any story part (the body, a header, a
+// footer, a note or a text box in one): call it before moving the
 // content. When the identity moves (IdentityMoves), survivor takes
-// absorbed's w14:paraId and w14:textId, both its binding and its stored
-// attributes (an unstored id is written at Finish); otherwise survivor
-// keeps its own. Either way the id that is gone stays recorded: the
-// registry refuses it from then on, naming the survivor (Registry.Joined),
-// and Joins lists the join for the plan's result. It returns the
-// surviving id.
+// absorbed's w14:paraId and w14:textId, both its stored attributes and,
+// in the main document part, its binding (an unstored id there is
+// written at Finish); otherwise survivor keeps its own. The id of a
+// paragraph outside the main document part is its stored w14:paraId, as
+// a plan addresses it. Either way the id that is gone stays recorded:
+// the registry refuses it from then on, naming the survivor
+// (Registry.Joined), and Joins lists the join for the plan's result. It
+// returns the surviving id (ruling B37: the rule is the same in every
+// story).
 func (w *Workspace) JoinParagraphs(h *core.Handle, survivor, absorbed *tree.Node) (string, error) {
+	main := h.Part() == w.doc
 	sid, aid := w.ids[survivor], w.ids[absorbed]
+	if !main {
+		sid.ID, aid.ID = storedParaID(survivor), storedParaID(absorbed)
+	}
 	keep, gone := sid.ID, aid.ID
 	if IdentityMoves(absorbed, survivor) {
 		keep, gone = aid.ID, sid.ID
@@ -64,7 +80,7 @@ func (w *Workspace) JoinParagraphs(h *core.Handle, survivor, absorbed *tree.Node
 				v, _ := absorbed.Attr(from)
 				if to == "" {
 					to = W14.Prefix + ":" + local
-					if err := w.core.EnsureRootNamespace(w.doc, W14.Prefix, W14.URIs[0], true); err != nil {
+					if err := w.core.EnsureRootNamespace(h.Part(), W14.Prefix, W14.URIs[0], true); err != nil {
 						return "", err
 					}
 				}
@@ -77,16 +93,36 @@ func (w *Workspace) JoinParagraphs(h *core.Handle, survivor, absorbed *tree.Node
 				}
 			}
 		}
-		if _, ok := w.ids[absorbed]; ok {
+		if _, ok := w.ids[absorbed]; ok && main {
 			w.ids[survivor] = aid
 			w.repaired[survivor] = w.repaired[absorbed]
 		}
 	}
 	if gone != "" && keep != "" {
 		w.joins = append(w.joins, Join{Survivor: keep, Absorbed: gone})
-		w.reg.join(gone, keep, survivor)
+		if main {
+			w.reg.join(gone, keep, survivor)
+		} else if _, body := w.reg.paras[gone]; gone != keep && !body {
+			// Outside the main document the registry binds no
+			// paragraph: the survivor is found by its stored id. A
+			// duplicate of the survivor's own id is not gone, and an id
+			// a main-document paragraph holds is that paragraph's
+			// address (view.StoryParagraphs), which stays.
+			w.reg.joined[gone] = keep
+		}
 	}
 	return keep, nil
+}
+
+// storedParaID returns paragraph p's stored w14:paraId in upper case, as
+// a plan addresses a paragraph outside the main document part, or "".
+func storedParaID(p *tree.Node) string {
+	name := storedAttr(p, "paraId")
+	if name == "" {
+		return ""
+	}
+	v, _ := p.Attr(name)
+	return strings.ToUpper(v)
 }
 
 // storedAttr returns the qualified name of p's attribute with local name

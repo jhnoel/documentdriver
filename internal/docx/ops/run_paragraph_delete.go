@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 
+	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
+
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/revise"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
@@ -50,7 +52,10 @@ func topLevel(p, body *tree.Node) bool {
 // an empty paragraph. In direct mode a paragraph wholly made by the plan
 // is first given back the form track mode gives it (markPlanMade), so it
 // goes as it does there: removed outright, never taking the previous
-// paragraph's mark (rulings R2, R9).
+// paragraph's mark (rulings R2, R9). A last paragraph that takes the
+// previous paragraph's mark takes its mark run properties too
+// (adoptMark); joins in every story move the identity by the one rule
+// (ruling B37).
 func (o *DeleteParagraphs) Run(env *Env) error {
 	main, x, err := env.Main()
 	if err != nil {
@@ -92,16 +97,9 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 		}
 		byPart[part] = append(byPart[part], target{p, id, field})
 	}
-	// A join in the body moves its address through the workspace
-	// (env.join); a header's or footer's paragraphs are addressed by their
-	// stored ids, which the join itself carries, as revision.accept
-	// settles a header.
-	env.Rev.SetJoin(func(h *core.Handle, survivor, absorbed *tree.Node) error {
-		if h.Part() != main {
-			return nil
-		}
-		return env.join(h, survivor, absorbed)
-	})
+	// A join in any story moves its identity through the workspace
+	// (env.join), by the one rule (ruling B37).
+	env.Rev.SetJoin(env.join)
 	parts := slices.Sorted(maps.Keys(byPart))
 	if i := slices.Index(parts, main); i > 0 {
 		parts = append(append([]string{main}, parts[:i]...), parts[i+1:]...)
@@ -137,9 +135,84 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 				return refuseAt("operation_failed", t.field, "blocked in paragraph "+t.id+": its content cannot be deleted", deletionFault(err))
 			}
 		}
-		if _, err := env.Rev.DeleteParagraphs(h, ps); err != nil {
+		d, err := env.Rev.DeleteParagraphs(h, ps)
+		if err != nil {
 			return err
+		}
+		for _, a := range d.Adopted {
+			if err := adoptMark(env.Rev, h, a.Target, a.Source); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// markRevisions are the children of a paragraph mark's w:rPr that are
+// not its formatting: the mark's own revision and its property record.
+var markRevisions = []string{"ins", "del", "moveFrom", "moveTo", "rPrChange"}
+
+// markFormatting returns the formatting children of paragraph p's mark
+// run properties (w:pPr/w:rPr), its revisions left out (markRevisions).
+func markFormatting(p *tree.Node) []*tree.Node {
+	ppr := model.ChildW(p, "pPr")
+	if ppr == nil {
+		return nil
+	}
+	rpr := model.ChildW(ppr, "rPr")
+	if rpr == nil {
+		return nil
+	}
+	var out []*tree.Node
+	for _, c := range rpr.Elements() {
+		if !slices.ContainsFunc(markRevisions, func(l string) bool { return model.IsW(c, l) }) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// adoptMark completes a tail deletion's adoption (revise.Adoption):
+// tail, the deleted last paragraph of its story, took prev's paragraph
+// mark and its paragraph properties (revise.Reviser.AdoptProperties);
+// it takes prev's mark run properties too, its own recorded in a
+// w:rPrChange (ruling B37: what remains has the previous paragraph's
+// content and properties, and P's mark formatting is not swapped for
+// L's). Accepting leaves exactly prev's mark formatting; rejecting
+// restores tail's. Nothing changes when the two are already the same.
+func adoptMark(r *revise.Reviser, h *core.Handle, tail, prev *tree.Node) error {
+	want, have := markFormatting(prev), markFormatting(tail)
+	same := len(want) == len(have)
+	for i := 0; same && i < len(want); i++ {
+		same = string(want[i].Bytes()) == string(have[i].Bytes())
+	}
+	if same {
+		return nil
+	}
+	ppr, err := h.EnsureIn(tail, docxedit.W("pPr"))
+	if err != nil {
+		return err
+	}
+	rpr, err := h.EnsureIn(ppr, docxedit.W("rPr"))
+	if err != nil {
+		return err
+	}
+	_, err = r.Property(h, rpr, func() error {
+		for _, c := range have {
+			if err := h.RemoveNode(c); err != nil {
+				return err
+			}
+		}
+		for _, c := range want {
+			cp, err := h.Workspace().Copy(c)
+			if err != nil {
+				return err
+			}
+			if err := h.PlaceNew(rpr, cp); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return err
 }

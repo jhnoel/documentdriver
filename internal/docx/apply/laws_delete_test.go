@@ -35,21 +35,20 @@ func acceptAuthoredJoined(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	main := ws.DocumentPart()
 	for _, name := range ws.Package().Names() {
 		doc, err := ws.Tree(name)
 		if err != nil || doc.Root() == nil || !authoredStory(doc) {
 			continue
 		}
 		x := &model.XML{Doc: doc}
-		o := revise.Options{Accept: true, Select: func(n *tree.Node) bool {
+		o := revise.Options{Accept: true, DropEmptiedLinks: true, Select: func(n *tree.Node) bool {
 			return model.AttrOr(n, "author") == lawAuthor
 		}}
-		if name == main {
-			o.Join = func(h *core.Handle, survivor, absorbed *tree.Node) error {
-				_, err := ws.JoinParagraphs(h, survivor, absorbed)
-				return err
-			}
+		// Joins in every story move the identity, as revision.accept's
+		// and direct mode's do (ruling B37).
+		o.Join = func(h *core.Handle, survivor, absorbed *tree.Node) error {
+			_, err := ws.JoinParagraphs(h, survivor, absorbed)
+			return err
 		}
 		if _, err := revise.Settle(ws.Core().Story(name, name, revise.Scope(x)), revise.Scope(x), o); err != nil {
 			tx.Rollback()

@@ -128,9 +128,7 @@ func (env *Env) settleOne(snap *model.Package, main string, x *model.XML, id str
 	}
 	h := hits[0]
 	o := revise.Options{Accept: accept, DropEmptiedLinks: true, Select: func(n *tree.Node) bool { return n == h.rev }}
-	if h.part == main {
-		o.Join = env.join
-	}
+	o.Join = env.join
 	_, err := revise.Settle(env.Story(h.part, revise.Scope(h.px)), revise.Scope(h.px), o)
 	return err
 }
@@ -185,7 +183,7 @@ func (env *Env) settleSelected(snap *model.Package, main string, x *model.XML, a
 		if sel != nil && !hasRevision(revise.Scope(px), sel) {
 			continue
 		}
-		n, err := revise.Settle(env.Story(part, revise.Scope(px)), revise.Scope(px), revise.Options{Accept: accept, Select: sel, DropEmptiedLinks: true})
+		n, err := revise.Settle(env.Story(part, revise.Scope(px)), revise.Scope(px), revise.Options{Accept: accept, Select: sel, Join: env.join, DropEmptiedLinks: true})
 		if err != nil {
 			return count, err
 		}
@@ -206,8 +204,10 @@ func (env *Env) part(name string) (*model.XML, bool) {
 	return &model.XML{Doc: doc}, true
 }
 
-// join records a paragraph join of the main document with the workspace
-// (identity and the gone id), before settling moves the content.
+// join records a paragraph join of any story (the body, a header, a
+// footer, the notes) with the workspace (identity and the gone id), before
+// settling moves the content: one identity rule in every story (ruling
+// B37).
 func (env *Env) join(h *core.Handle, survivor, absorbed *tree.Node) error {
 	_, err := env.WS.JoinParagraphs(h, survivor, absorbed)
 	return err
