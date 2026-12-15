@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -103,6 +104,129 @@ func shownParagraphs(markup string) map[string]string {
 	return out
 }
 
+// reAttr finds one attribute's value in a tag's attribute text.
+func reAttr(attrs, name string) (string, bool) {
+	m := regexp.MustCompile(`(?:^|\s)` + regexp.QuoteMeta(name) + `="([^"]*)"`).FindStringSubmatch(attrs)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// nearestReads derives from read's markup what ruling B38 lists under
+// the nearest enclosing address: for each paragraph with an id, the
+// bodies (outside their paragraphs with an id) of the notes it
+// references, in order; for each section number, its headers' and
+// footers' markup outside their paragraphs with an id, with the bodies
+// of the notes referenced there. A paragraph with an id inside a body
+// or story is replaced by its id: it is judged under its own address.
+func nearestReads(markup string) (notesOf map[string]string, stories map[int]string) {
+	type span struct {
+		start, end int
+		id         string
+	}
+	type open struct {
+		name, id string
+		start    int
+		// cut are the spans of the paragraphs with an id inside it.
+		cut  []span
+		refs []string
+	}
+	without := func(o open, end int) string {
+		var b strings.Builder
+		from := o.start
+		for _, c := range o.cut {
+			if c.start >= from {
+				b.WriteString(markup[from:c.start])
+				b.WriteString("[" + c.id + "]")
+				from = c.end
+			}
+		}
+		b.WriteString(markup[from:end])
+		return b.String()
+	}
+	bodies := map[string]string{}
+	paraRefs := map[string][]string{}
+	storyText, storyRefs := map[int]string{}, map[int][]string{}
+	section := 0
+	var stack []open
+	for _, m := range reTag.FindAllStringSubmatchIndex(markup, -1) {
+		closing := m[3] > m[2]
+		name := markup[m[4]:m[5]]
+		attrs := markup[m[6]:m[7]]
+		if !closing {
+			if name == "section" {
+				section, _ = strconv.Atoi(func() string { v, _ := reAttr(attrs, "data-section"); return v }())
+			}
+			if name == "sup" {
+				kind, ok1 := reAttr(attrs, "data-note")
+				id, ok2 := reAttr(attrs, "data-note-id")
+				if ok1 && ok2 {
+					for k := len(stack) - 1; k >= 0; k-- {
+						if (stack[k].id != "" && stack[k].name != "div") || stack[k].name == "header" || stack[k].name == "footer" {
+							stack[k].refs = append(stack[k].refs, kind+" "+id)
+							break
+						}
+					}
+				}
+			}
+			if strings.HasSuffix(attrs, "/") {
+				continue
+			}
+			o := open{name: name, start: m[0]}
+			if id := reIDAttr.FindStringSubmatch(attrs); id != nil {
+				o.id = id[1]
+			}
+			if name == "div" {
+				kind, ok1 := reAttr(attrs, "data-note-body")
+				id, ok2 := reAttr(attrs, "data-note-id")
+				if ok1 && ok2 {
+					o.id = kind + " " + id
+				}
+			}
+			stack = append(stack, o)
+			continue
+		}
+		for k := len(stack) - 1; k >= 0; k-- {
+			if stack[k].name != name {
+				continue
+			}
+			e := stack[k]
+			switch {
+			case name == "div" && e.id != "":
+				if _, seen := bodies[e.id]; !seen {
+					bodies[e.id] = without(e, m[1])
+				}
+			case name == "header" || name == "footer":
+				storyText[section] += without(e, m[1])
+				storyRefs[section] = append(storyRefs[section], e.refs...)
+			case e.id != "":
+				if _, seen := paraRefs[e.id]; !seen {
+					paraRefs[e.id] = e.refs
+				}
+				for j := range k {
+					stack[j].cut = append(stack[j].cut, span{e.start, m[1], e.id})
+				}
+			}
+			stack = stack[:k]
+			break
+		}
+	}
+	notesOf, stories = map[string]string{}, map[int]string{}
+	for id, refs := range paraRefs {
+		for _, r := range refs {
+			notesOf[id] += "\x00" + r + "\x00" + bodies[r]
+		}
+	}
+	for n, text := range storyText {
+		for _, r := range storyRefs[n] {
+			text += "\x00" + r + "\x00" + bodies[r]
+		}
+		stories[n] = text
+	}
+	return notesOf, stories
+}
+
 // readDocUnits reads the document b as read shows it.
 func readDocUnits(t *testing.T, b []byte) docUnits {
 	t.Helper()
@@ -113,6 +237,7 @@ func readDocUnits(t *testing.T, b []byte) docUnits {
 	v := r.Value
 	markup, _ := v["markup"].(string)
 	shown := shownParagraphs(markup)
+	notesOf, stories := nearestReads(markup)
 	d, err := model.OpenDocument(b)
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +249,7 @@ func readDocUnits(t *testing.T, b []byte) docUnits {
 		}
 		u.order = append(u.order, id)
 		if el, ok := shown[id]; ok {
-			u.paras[id] = "shown " + el
+			u.paras[id] = "shown " + el + notesOf[id]
 		} else {
 			u.paras[id] = "hidden " + reParaID.ReplaceAllString(bytes, "")
 		}
@@ -149,6 +274,11 @@ func readDocUnits(t *testing.T, b []byte) docUnits {
 			s, err := read.Encode(o, false)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if kind == "sections" {
+				if i, ok := o["index"].(int); ok {
+					s += "\x00stories " + stories[i]
+				}
 			}
 			u.units[id] = s
 			switch kind {

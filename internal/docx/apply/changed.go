@@ -3,6 +3,7 @@ package apply
 import (
 	"crypto/sha256"
 	"hash"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/math"
@@ -15,10 +16,14 @@ import (
 
 // paragraphs are a document's addressed paragraphs by address, in
 // order, each as the hash of what read shows of it (paragraphRead): what
-// a comparison needs, not a copy of the document's text.
+// a comparison needs, not a copy of the document's text. stories are,
+// by section number (data-section, read's sections index), the hash of
+// what read shows of the section's headers and footers outside their
+// addressed paragraphs (shownElements).
 type paragraphs struct {
-	sums  map[string][sha256.Size]byte
-	order []string
+	sums    map[string][sha256.Size]byte
+	order   []string
+	stories map[int][sha256.Size]byte
 }
 
 // paragraphsByID lists the main document's paragraphs by address, then
@@ -38,9 +43,9 @@ func paragraphsByID(d *model.Document, opt view.Options) (paragraphs, *view.Rend
 	if err != nil {
 		return paragraphs{}, nil, err
 	}
-	shown := shownElements(r.HTML)
+	shown, stories := shownElements(r.HTML)
 	ids := d.ParaIDs().IDs
-	out := paragraphs{sums: map[string][sha256.Size]byte{}}
+	out := paragraphs{sums: map[string][sha256.Size]byte{}, stories: stories}
 	add := func(id string, p *tree.Node) {
 		if _, seen := out.sums[id]; seen {
 			return
@@ -79,29 +84,56 @@ func paragraphRead(shown map[string][sha256.Size]byte, id string, p *tree.Node) 
 }
 
 // shownElements returns, for each paragraph of the agent markup html, by
-// address, the hash of what read shows of it: its element as written,
-// after the start tags of the list item it is the first child element of
-// and of that item's list (a list item's label and list are what read
-// shows of its paragraph outside its own element). The markup is parsed
-// once by the shared HTML front end (htmlx, Aside for the notes), and
-// each piece is the markup between a node's Start and its End or Off. A
-// repeated address keeps its first element (a header rendered for each
-// section that uses it). Markup the front end refuses, or a paragraph
-// no end tag of its own closed, gives no entry, so it is judged by its
-// bytes.
-func shownElements(html string) map[string][sha256.Size]byte {
+// address, the hash of what read shows of it, and for each section (by
+// its data-section number) that shows a header or footer, the hash of
+// what read shows of those stories outside their addressed paragraphs.
+// A paragraph's read is its element as written, after the start tags of
+// the list item it is the first child element of and of that item's
+// list (a list item's label and list are what read shows of its
+// paragraph outside its own element), then the read of each note it
+// references outside the note's addressed paragraphs (noteReads): a
+// change in content with no address of its own is listed under the
+// nearest address read shows it under (ruling B38), so a note paragraph
+// with no stored id is judged with the paragraph holding its reference,
+// and a header or footer paragraph with none with its section. The
+// markup is parsed once by the shared HTML front end (htmlx, Aside for
+// the notes), and each piece is the markup between a node's Start and
+// its End or Off. A repeated address keeps its first element (a header
+// rendered for each section that uses it). Markup the front end
+// refuses, or a paragraph no end tag of its own closed, gives no entry,
+// so it is judged by its bytes.
+func shownElements(html string) (map[string][sha256.Size]byte, map[int][sha256.Size]byte) {
 	out := map[string][sha256.Size]byte{}
+	stories := map[int][sha256.Size]byte{}
 	html = htmlx.NormalizeNewlines(html) // the string the offsets index
 	root, err := htmlx.ParseHTML(html, htmlx.Options{Aside: true})
 	if err != nil {
-		return out
+		return out, stories
 	}
+	notes := noteReads(html, root)
 	type frame struct{ n, parent, grand *htmlx.Node }
 	var buf []byte // reused: one paragraph's read at a time
+	story := map[int][]byte{}
+	var order []int
+	section := 0
 	stack := []frame{{n: root}}
 	for len(stack) > 0 {
 		f := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
+		if f.n.Tag == "section" {
+			section = 0
+			if v, ok := f.n.Attr("data-section"); ok {
+				if n, err := strconv.Atoi(v); err == nil {
+					section = n
+				}
+			}
+		}
+		if (f.n.Tag == "header" || f.n.Tag == "footer") && section > 0 {
+			if _, seen := story[section]; !seen {
+				order = append(order, section)
+			}
+			story[section] = append(story[section], unaddressedRead(html, f.n, notes)...)
+		}
 		if isParagraphTag(f.n.Tag) {
 			if id, ok := f.n.Attr("id"); ok {
 				if _, seen := out[id]; !seen && f.n.Start >= 0 && f.n.End >= 0 {
@@ -111,6 +143,7 @@ func shownElements(html string) map[string][sha256.Size]byte {
 						buf = append(buf, html[f.parent.Start:f.parent.Off]...)
 					}
 					buf = append(buf, html[f.n.Start:f.n.End]...)
+					buf = appendNoteReads(buf, f.n, notes, false)
 					out[id] = sha256.Sum256(buf)
 				}
 				continue // a paragraph holds no paragraph
@@ -122,7 +155,114 @@ func shownElements(html string) map[string][sha256.Size]byte {
 			}
 		}
 	}
+	for _, n := range order {
+		stories[n] = sha256.Sum256(story[n])
+	}
+	return out, stories
+}
+
+// noteReads returns, by note (noteKey), what read shows of each note
+// body of the markup html (a div with data-note-body and data-note-id
+// in an aside) outside its addressed paragraphs (unaddressedRead,
+// without the notes' own references). A body no end tag of its own
+// closed is read as unknown, so any change of it is one.
+func noteReads(html string, root *htmlx.Node) map[string][]byte {
+	out := map[string][]byte{}
+	stack := []*htmlx.Node{root}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if n.Tag == "div" {
+			kind, ok1 := n.Attr("data-note-body")
+			id, ok2 := n.Attr("data-note-id")
+			if ok1 && ok2 {
+				key := noteKey(kind, id)
+				if _, seen := out[key]; !seen {
+					out[key] = unaddressedRead(html, n, nil)
+				}
+				continue
+			}
+		}
+		for i := len(n.Kids) - 1; i >= 0; i-- {
+			if n.Kids[i].Tag != "" {
+				stack = append(stack, n.Kids[i])
+			}
+		}
+	}
 	return out
+}
+
+// noteKey is a note's key in noteReads: its kind and id.
+func noteKey(kind, id string) string { return kind + "\x00" + id }
+
+// unaddressedRead is what read shows of element n of html outside its
+// addressed paragraphs: its markup with each paragraph that has an id
+// replaced by that id (the paragraph is judged under its own address),
+// then the reads in notes of the notes referenced outside those
+// paragraphs (appendNoteReads; none when notes is nil). An element
+// without both offsets is read as unknown.
+func unaddressedRead(html string, n *htmlx.Node, notes map[string][]byte) []byte {
+	if n.Start < 0 || n.End < 0 {
+		return []byte("unknown\x00")
+	}
+	buf := []byte("story\x00")
+	from := n.Start
+	stack := []*htmlx.Node{n}
+	for len(stack) > 0 {
+		e := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if e != n && isParagraphTag(e.Tag) {
+			if id, ok := e.Attr("id"); ok && e.Start >= from && e.End >= e.Start {
+				buf = append(buf, html[from:e.Start]...)
+				buf = append(buf, "\x00p "+id+"\x00"...)
+				from = e.End
+				continue
+			}
+		}
+		for i := len(e.Kids) - 1; i >= 0; i-- {
+			if e.Kids[i].Tag != "" {
+				stack = append(stack, e.Kids[i])
+			}
+		}
+	}
+	buf = append(buf, html[from:n.End]...)
+	if notes != nil {
+		buf = appendNoteReads(buf, n, notes, true)
+	}
+	return buf
+}
+
+// appendNoteReads appends to buf, for each note reference (a sup with
+// data-note and data-note-id) inside element n, in markup order, the
+// note's read in notes ("" for a note read shows no body of). With
+// skipAddressed, references inside a paragraph of n that has an id are
+// left out: they are that paragraph's.
+func appendNoteReads(buf []byte, n *htmlx.Node, notes map[string][]byte, skipAddressed bool) []byte {
+	stack := []*htmlx.Node{n}
+	for len(stack) > 0 {
+		e := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if skipAddressed && e != n && isParagraphTag(e.Tag) {
+			if _, ok := e.Attr("id"); ok {
+				continue
+			}
+		}
+		if e.Tag == "sup" {
+			kind, ok1 := e.Attr("data-note")
+			id, ok2 := e.Attr("data-note-id")
+			if ok1 && ok2 {
+				key := noteKey(kind, id)
+				buf = append(buf, "\x00note "+key+"\x00"...)
+				buf = append(buf, notes[key]...)
+			}
+		}
+		for i := len(e.Kids) - 1; i >= 0; i-- {
+			if e.Kids[i].Tag != "" {
+				stack = append(stack, e.Kids[i])
+			}
+		}
+	}
+	return buf
 }
 
 // isParagraphTag reports whether tag is one the renderer writes a

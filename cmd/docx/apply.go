@@ -335,7 +335,7 @@ func runApply(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 		out.Unchanged.Paragraphs = apply.ParagraphCount(res.Output) - len(res.Changed)
 	}
 	var kept apply.Kept
-	out.Changed, out.Deleted = apply.UnitChanges(unitsBefore, unitsAfter, res.Changed, res.Deleted, res.Markup, p.Get("changed") == "ids", &kept)
+	out.Changed, out.Deleted = apply.UnitChanges(unitsBefore, unitsAfter, res.Changed, res.Deleted, res.Markup, p.Get("changed") == "ids", res.SameSection, &kept)
 	out.Unchanged.Tables, out.Unchanged.Sections, out.Unchanged.Comments = kept.Tables, kept.Sections, kept.Comments
 	out.Hazards = make([]hazard, 0, len(res.Hazards))
 	for _, h := range res.Hazards {

@@ -155,6 +155,12 @@ type Result struct {
 	// Markup is the markup of each paragraph in Changed, from the HTML
 	// projection of Output.
 	Markup map[string]string
+	// storiesBefore and storiesAfter are, by section number, what read
+	// shows of each section's headers and footers outside their
+	// addressed paragraphs, before and after the plan (paragraphs'
+	// stories): ChangedUnits lists a section whose stories read
+	// differently (ruling B38).
+	storiesBefore, storiesAfter map[int][sha256.Size]byte
 }
 
 // Hazard is an integrity finding on a part the plan changed.
@@ -200,6 +206,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	}
 	res.Report, res.Parts, res.Changed, res.Deleted, res.Hazards = f.report, f.changed, f.paras, f.deleted, f.hazards
 	res.Snapshot, res.Output, res.Markup = f.snapshot, f.output, f.markup
+	res.storiesBefore, res.storiesAfter = f.storiesBefore, f.storiesAfter
 	res.Aliases = f.aliases
 	if res.Aliases == nil {
 		res.Aliases = map[string]string{}
@@ -244,6 +251,8 @@ type folded struct {
 	aliases        map[string]string
 	output         *model.Document
 	markup         map[string]string
+	// storiesBefore, storiesAfter are Result's.
+	storiesBefore, storiesAfter map[int][sha256.Size]byte
 }
 
 // diag returns a Diagnostic with the given code and message.
@@ -472,6 +481,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	}
 	f.paras, f.deleted = paragraphChanges(before, after)
 	dropDeadParagraphs(f.aliases, after.sums)
+	f.storiesBefore, f.storiesAfter = before.stories, after.stories
 	f.deleted = append(f.deleted, inputRemoved(removed, sections)...)
 	// The changed paragraphs' markup comes from the render that judged
 	// them: the output is rendered once.

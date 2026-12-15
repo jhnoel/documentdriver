@@ -16,7 +16,10 @@ import (
 //     markup in the document read, or as {id} alone when read does not
 //     show it;
 //   - a table whose structure or format changed, as read's tables entry;
-//   - a section whose properties changed, as read's sections entry;
+//   - a section whose properties changed, or whose headers' or
+//     footers' content outside their addressed paragraphs reads
+//     differently (a paragraph with no stored id: ruling B38), as
+//     read's sections entry;
 //   - a new or changed comment thread, as read's comments entry.
 //
 // Deleted are the paragraphs and comments that are gone. Tables and
@@ -33,7 +36,7 @@ func ChangedUnits(before read.Object, res *Result, idsOnly bool) (changed []any,
 		now = read.Units(res.Output)
 	}
 	var kept Kept
-	return UnitChanges(before, now, res.Changed, res.Deleted, res.Markup, idsOnly, &kept)
+	return UnitChanges(before, now, res.Changed, res.Deleted, res.Markup, idsOnly, res.SameSection, &kept)
 }
 
 // Kept counts the tables, sections and comment threads read shows the
@@ -45,8 +48,10 @@ type Kept struct{ Tables, Sections, Comments int }
 // is unchanged. paras, gone and markup are the changed and deleted
 // paragraphs and the changed ones' markup (Compare,
 // view.AffectedMarkup). The counts of units left as they were go into
-// kept. docx diff calls it for two documents.
-func UnitChanges(before, now read.Object, paras, gone []string, markup map[string]string, idsOnly bool, kept *Kept) (changed []any, deleted []string) {
+// kept. sameSection, when not nil, also judges a section entry read shows
+// the same (its headers and footers outside their addressed paragraphs,
+// ruling B38). docx diff calls it for two documents.
+func UnitChanges(before, now read.Object, paras, gone []string, markup map[string]string, idsOnly bool, sameSection func(old, now read.Object) bool, kept *Kept) (changed []any, deleted []string) {
 	changed, deleted = []any{}, append([]string{}, gone...)
 	counts := map[string]*int{"tables": &kept.Tables, "sections": &kept.Sections, "comments": &kept.Comments}
 	if now == nil {
@@ -79,7 +84,7 @@ func UnitChanges(before, now read.Object, paras, gone []string, markup map[strin
 				continue
 			}
 			id, _ := unit["id"].(string)
-			if old, had := was[id]; had && same(old, unit) {
+			if old, had := was[id]; had && same(old, unit) && (kind != "sections" || sameSection == nil || sameSection(old, unit)) {
 				*counts[kind]++
 				continue
 			}
@@ -123,3 +128,23 @@ func same(a, b read.Object) bool {
 	y, err2 := read.Encode(b, false)
 	return err1 == nil && err2 == nil && x == y
 }
+
+// sameStories reports whether what read shows of the headers and
+// footers of section entry old before the plan, outside their addressed
+// paragraphs, is what it shows of those of entry now after it
+// (Result's stories, by each entry's index).
+func sameStories(res *Result, old, now read.Object) bool {
+	i, ok1 := old["index"].(int)
+	j, ok2 := now["index"].(int)
+	if !ok1 || !ok2 {
+		return true // no index: nothing to compare, as before B38
+	}
+	a, hadA := res.storiesBefore[i]
+	b, hadB := res.storiesAfter[j]
+	return hadA == hadB && a == b
+}
+
+// SameSection reports whether section entry old of the input and now of
+// the output show their headers and footers alike outside their
+// addressed paragraphs (sameStories; ruling B38), for UnitChanges.
+func (r *Result) SameSection(old, now read.Object) bool { return sameStories(r, old, now) }
