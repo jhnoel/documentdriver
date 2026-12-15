@@ -47,3 +47,18 @@ func (s *Styles) ResolvedRun(run *tree.Node) RunFormat {
 	}
 	return out
 }
+
+// InheritedParagraph is the paragraph CSS read resolves for a paragraph
+// of style id before its own properties: the document defaults, then
+// the style's w:basedOn chain. has false is a paragraph naming no style,
+// which takes the default paragraph style when there is one. The map is
+// the caller's.
+func (s *Styles) InheritedParagraph(id string, has bool) map[string]string {
+	m := map[string]string{}
+	s.defaults(false, m)
+	if !has {
+		id, has = s.def, s.hasDef
+	}
+	s.applyChain(id, has, false, m)
+	return m
+}

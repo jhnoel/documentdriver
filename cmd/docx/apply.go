@@ -70,6 +70,9 @@ func opDocs() []cli.OpDoc {
 		for _, r := range d.Rules {
 			doc.Rules = append(doc.Rules, r.Msg)
 		}
+		for _, r := range d.Refuses {
+			doc.Rules = append(doc.Rules, r.Help())
+		}
 		if _, pending := d.New().(interface{ PendingOp() }); pending {
 			doc.Summary += "\n\nNot implemented yet: a plan with this operation is refused when it runs (operation_failed at the operation), and nothing is written."
 		}

@@ -55,6 +55,21 @@ type OpDef struct {
 	// refuses the operation outright); the change-mode law expects
 	// refusal parity per mode, not across modes.
 	TrackGuards, DirectGuards []string
+	// Refuses are the refusals the operation makes on the document in
+	// both change modes that no rule names, as help lists them.
+	Refuses []Refusal
+}
+
+// Refusal is one refusal an operation makes on the document: its error
+// code, the field its path names, Gist, the words its message names
+// what it refuses with, and Note, what that is and what to do.
+type Refusal struct {
+	Code, Path, Gist, Note string
+}
+
+// Help is the refusal as one line of the operation's help.
+func (r Refusal) Help() string {
+	return "refused (" + r.Code + " at " + r.Path + ") when the target contains " + r.Gist + ": " + r.Note
 }
 
 var textGuard = []string{"a selection overlapping a tracked change or a comment range"}

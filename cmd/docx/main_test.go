@@ -171,17 +171,18 @@ func TestCreate(t *testing.T) {
 
 func TestHelpAndVersion(t *testing.T) {
 	for args, want := range map[string]string{
-		"--help":            "usage: docx <command>",
-		"help":              "usage: docx <command>",
-		"help read":         "usage: docx read <file.docx> [--kind document|comments|revisions|bookmarks|styles|assets]",
-		"find --help":       "usage: docx find <file.docx> <query> [--ignore-case]",
-		"help apply":        "usage: docx apply <file.docx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full]",
-		"help create":       "usage: docx create <doc.html|-> [-o <file>] [--dry-run]",
-		"help ops":          "text.replace ",
-		"help row.insert":   "position           before|after, required",
-		"help text.replace": "all                boolean, default false",
-		"help html":         "<equation display=",
-		"--version":         `{"tool":"docx","version":"` + version + `","contract":1}`,
+		"--help":                 "usage: docx <command>",
+		"help":                   "usage: docx <command>",
+		"help read":              "usage: docx read <file.docx> [--kind document|comments|revisions|bookmarks|styles|assets]",
+		"find --help":            "usage: docx find <file.docx> <query> [--ignore-case]",
+		"help apply":             "usage: docx apply <file.docx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full]",
+		"help create":            "usage: docx create <doc.html|-> [-o <file>] [--dry-run]",
+		"help ops":               "text.replace ",
+		"help row.insert":        "position           before|after, required",
+		"help text.replace":      "all                boolean, default false",
+		"help paragraph.replace": "refused (operation_failed at at) when the target contains a field that is not one placeholder",
+		"help html":              "<equation display=",
+		"--version":              `{"tool":"docx","version":"` + version + `","contract":1}`,
 	} {
 		code, out, _ := runCLI(t, strings.Fields(args)...)
 		if code != 0 || !strings.Contains(out, want) {

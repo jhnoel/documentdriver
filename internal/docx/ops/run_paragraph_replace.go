@@ -30,7 +30,20 @@ var opParagraphReplace = OpDef{
 	Rules: replaceParagraphRules, DirectGuards: textGuard,
 	TrackGuards: []string{"moving an equation or placeholder to another place in the paragraph",
 		"deleting a content control, ruby, alternate content or unknown element"},
+	Refuses: []Refusal{refuseSplitField, refuseRevision, refuseComment},
 }
+
+// The refusals of a paragraph whose content paragraph.replace cannot
+// keep whole, in both modes (replaceBlocker, model.Placeholders): their
+// Gist is the words of the message.
+var (
+	refuseSplitField = Refusal{Code: "operation_failed", Path: "at", Gist: "a field that is not one placeholder",
+		Note: "a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends"}
+	refuseRevision = Refusal{Code: "operation_failed", Path: "at", Gist: "a tracked change that cannot be safely preserved",
+		Note: "another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first"}
+	refuseComment = Refusal{Code: "operation_failed", Path: "at", Gist: "a comment that cannot be safely preserved",
+		Note: "a comment's range or reference in its content; resolve or remove the comment first"}
+)
 
 // kept is one existing piece of the paragraph the html sends back: an
 // equation or a placeholder, by address, with the nodes that are it.
@@ -125,12 +138,13 @@ func (o *ReplaceParagraph) unchanged(env *Env, part string, p *tree.Node, id str
 // replace replaces the content of the target paragraph (Run).
 func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	part, p, id := t.part, t.p, t.id
-	if label := replaceBlocker(p, env.Author); label != "" {
-		return reject("operation_failed", "at", "the paragraph contains a %s that cannot be safely preserved — paragraph.replace requires unambiguous content; accept, resolve, or remove it first", label)
+	if r := replaceBlocker(p, env.Author); r != nil {
+		return reject(r.Code, r.Path, "the paragraph contains %s — paragraph.replace requires unambiguous content; accept, resolve, or remove it first", r.Gist)
 	}
 	list, blocked := model.Placeholders(p)
 	if blocked != "" {
-		return reject("operation_failed", "at", "the paragraph contains a %s that is not one placeholder (it does not begin and end within the paragraph's content) — paragraph.replace cannot keep it whole", blocked)
+		r := refuseSplitField
+		return reject(r.Code, r.Path, "the paragraph contains %s (it does not begin and end within the paragraph's content) — paragraph.replace cannot keep it whole", r.Gist)
 	}
 	// The target is checked first: read's markup of a paragraph this
 	// op refuses (revision tags, comment markers) is refused for the
@@ -427,30 +441,30 @@ func trackDeletable(ph model.Placeholder) bool {
 // placeholders now keep and the author's own pending insertions: a
 // comment range or reference, or another author's tracked change in the
 // content (paragraph-mark revisions concern the break and
-// stay).
-func replaceBlocker(p *tree.Node, author string) string {
-	label := ""
+// stay): the refusal it makes, nil for none.
+func replaceBlocker(p *tree.Node, author string) *Refusal {
+	var label *Refusal
 	var walk func(c *tree.Node, depth int)
 	walk = func(c *tree.Node, depth int) {
-		if depth > tree.MaxDepth || label != "" {
+		if depth > tree.MaxDepth || label != nil {
 			return
 		}
 		for _, n := range c.Elements() {
 			switch {
 			case model.IsW(n, "pPr"), model.IsW(n, "p"):
 			case model.IsW(n, "commentRangeStart"), model.IsW(n, "commentRangeEnd"), model.IsW(n, "commentReference"):
-				label = "comment"
+				label = &refuseComment
 			case model.IsW(n, "ins") && model.AttrOr(n, "author") == author:
 				// The author's own pending insertion is edited, not
 				// revised (Word's rule; the Reviser removes what it
 				// deletes there).
 				walk(n, depth+1)
 			case model.IsRevIns(n), model.IsRevDel(n), model.IsW(n, "rPrChange"):
-				label = "tracked change"
+				label = &refuseRevision
 			default:
 				walk(n, depth+1)
 			}
-			if label != "" {
+			if label != nil {
 				return
 			}
 		}
@@ -664,19 +678,26 @@ func onlyProps(r *tree.Node) bool {
 
 // replaceParagraphProperties gives p the style and paragraph CSS of the
 // html's block element where they differ from what it has, as one
-// tracked property change.
+// tracked property change. A property p does not set directly whose
+// value is the one it inherits under that style is not written
+// (withoutInherited).
 func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.ParaAttrs, style string) error {
 	current := heldStyle(p)
+	if style == current && !a.CSS.OK {
+		return nil
+	}
+	styles := view.LoadStyles(env.ReadModel())
 	if style == "" && current != "" {
 		// read does not name the default paragraph style: html naming
 		// no style leaves a w:pStyle naming it as it is.
-		if def, ok := view.LoadStyles(env.ReadModel()).DefaultParagraphStyle(); ok && def == current {
+		if def, ok := styles.DefaultParagraphStyle(); ok && def == current {
 			style = current
 		}
 	}
 	css := ""
 	if a.CSS.OK {
-		css, _ = html.ParagraphProperties(a.CSS.V) //nolint:errcheck // checked before any change
+		own := withoutInherited(a.CSS.V, p, styles.InheritedParagraph(style, style != ""))
+		css, _ = html.ParagraphProperties(own) //nolint:errcheck // checked before any change
 	}
 	if style == current && css == "" {
 		return nil

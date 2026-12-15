@@ -2305,6 +2305,27 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   style is `not_found`. `line-height` takes every value `read` shows: a
   multiple of single spacing (stored to 1/240) or a length in `pt`
   (stored to 1/20 pt), from 0 up to what a stored line height holds.
+- Replaced, a paragraph property of the block element's CSS
+  (`margin-top`, `margin-bottom`, `line-height`, `margin-left`,
+  `margin-right`, `text-indent`, `text-align`) that the paragraph does
+  not set directly and whose value is the one it inherits (the document
+  defaults, then the chain of the style it will have) is unchanged and
+  not written, as for a run's inherited formatting: `read` shows the
+  document defaults on a paragraph that names no style where the
+  document has no default paragraph style, and that markup sent back
+  writes nothing. A property the paragraph sets directly is written
+  where its value differs (contract change, owner sign-off pending).
+- `paragraph.replace` refuses, in both modes and before it reads the
+  html, a paragraph whose content it cannot keep whole, with
+  `operation_failed` at `at` (`help paragraph.replace` lists these):
+  one holding a field that is not one placeholder (a complex field
+  that begins or ends outside the paragraph's content, or shares a run
+  with other content at its ends); one holding another author's
+  tracked change in its content (an insertion, a deletion or a run
+  formatting change; the author's own pending insertion is edited, and
+  a paragraph mark's revision stays); and one holding a comment's
+  range or reference. Accept or reject the change, or resolve or
+  remove the comment, first (contract change, owner sign-off pending).
 - A `<span data-style="Key">` names an existing character style or one
   defined in the same plan. Direct formatting inside the span takes
   precedence. Removing the reference leaves any direct formatting.
