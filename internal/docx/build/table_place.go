@@ -233,7 +233,8 @@ func rowProperties(h *core.Handle, trPr *tree.Node, css string, after int) error
 }
 
 // defaultWidth gives a table with no preferred width written the
-// automatic one, as table.insert does.
+// automatic one, as table.insert does (NewTable: its zero in the form
+// of the part's conformance class).
 func defaultWidth(h *core.Handle, tblPr *tree.Node) error {
 	for _, c := range tblPr.Elements() {
 		if c.Local() == "tblW" {
@@ -244,7 +245,7 @@ func defaultWidth(h *core.Handle, tblPr *tree.Node) error {
 	if err != nil {
 		return err
 	}
-	if err := h.SetNodeAttr(w, wq(w, "w"), "0"); err != nil {
+	if err := h.SetNodeAttr(w, wq(w, "w"), model.NewTwips(w, 0)); err != nil {
 		return err
 	}
 	return h.SetNodeAttr(w, wq(w, "type"), "auto")

@@ -13,6 +13,10 @@ import (
 // of rows x columns cells, each holding one empty paragraph that the
 // caller fills with Inline. Its properties are Word's for a new table
 // without a style: an automatic preferred width and equal grid columns.
+// The automatic width's w:w is a zero length in the form of the part's
+// conformance class (model.NewTwips: "0pt" in a Strict part, whose
+// ST_MeasurementOrPercent takes no count, as Word's Strict files hold
+// it; "0" otherwise).
 
 // DefaultColumnWidth is the width of a new table's grid columns, in
 // twips (docxdriver's 2400, 1.67 inches), written in the form of the
@@ -34,7 +38,7 @@ func NewTable(h *core.Handle, at *tree.Node, rows, columns int) (*tree.Node, []*
 		return nil, nil, ErrTableSize
 	}
 	var b strings.Builder
-	b.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>`)
+	b.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="` + model.NewTwips(at, 0) + `" w:type="auto"/></w:tblPr><w:tblGrid>`)
 	col := `<w:gridCol w:w="` + model.NewTwips(at, DefaultColumnWidth) + `"/>`
 	for range columns {
 		b.WriteString(col)

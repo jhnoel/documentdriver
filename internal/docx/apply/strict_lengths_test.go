@@ -182,17 +182,31 @@ func lengthWrites() []lengthWrite {
 // Strict document and in either mode its contract allows (the tracked
 // change then accepted), writes its lengths in the form its case names
 // for the class, no Transitional form into a Strict document
-// (transitionalOnly), and read shows the values written.
+// (transitionalOnly) and no more lengths held as counts
+// (countedLengths) than its input, and read shows the values written.
 func TestLengthWrites(t *testing.T) {
+	checkLengthWrites(t, lengthsDocx, lengthWrites(), laws.Direct, laws.Track)
+}
+
+// checkLengthWrites applies each of cases to a copy of the document
+// docx writes for each conformance class, in each of modes (a tracked
+// change then accepted), and checks what TestLengthWrites says.
+func checkLengthWrites(t *testing.T, docx func(t *testing.T, strict bool) string, cases []lengthWrite, modes ...string) {
+	t.Helper()
 	for _, strict := range []bool{false, true} {
 		class := map[bool]string{false: "transitional", true: "strict"}[strict]
-		src := lengthsDocx(t, strict)
-		for _, c := range lengthWrites() {
+		src := docx(t, strict)
+		in, err := os.ReadFile(src) //nolint:gosec // G304: the test's own copy
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := countedLengths(t, in)
+		for _, c := range cases {
 			want := c.transitional
 			if strict {
 				want = c.strict
 			}
-			for _, mode := range []string{laws.Direct, laws.Track} {
+			for _, mode := range modes {
 				path := laws.Private(t, src)
 				r := commit(t, path, planOf(t, path, mode, c.spec))
 				if r.Outcome != Committed {
@@ -211,6 +225,15 @@ func TestLengthWrites(t *testing.T) {
 					if got := packageTransitional(t, path); len(got) != 0 {
 						t.Errorf("%s %s %s: Strict output holds Transitional forms %v", class, c.name, mode, got)
 					}
+					out, err := os.ReadFile(path) //nolint:gosec // G304: the test's own copy
+					if err != nil {
+						t.Fatal(err)
+					}
+					for k, n := range countedLengths(t, out) {
+						if n > counts[k] {
+							t.Errorf("%s %s %s: output holds %d of %s as counts, the input %d", class, c.name, mode, n, k, counts[k])
+						}
+					}
 				}
 				if c.shown != nil {
 					for _, bad := range c.shown(t, readDocument(t, path)) {
@@ -220,6 +243,62 @@ func TestLengthWrites(t *testing.T) {
 			}
 		}
 	}
+}
+
+// autoWidthsDocx writes a document of a paragraph (0000000A) and a
+// table of one row of two cells whose table and cell widths are dxa
+// lengths, as a Transitional or a Strict document (Strict: universal
+// measures, as Word's Strict files hold them).
+func autoWidthsDocx(t *testing.T, strict bool) string {
+	t.Helper()
+	tw, cw := "2880", "1440"
+	if strict {
+		tw, cw = "144pt", "72pt"
+	}
+	body := `<w:p w14:paraId="0000000A"><w:r><w:t>a</w:t></w:r></w:p>` +
+		`<w:tbl><w:tblPr><w:tblW w:w="` + tw + `" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="` + cw + `"/><w:gridCol w:w="` + cw + `"/></w:tblGrid>` +
+		`<w:tr><w:tc><w:tcPr><w:tcW w:w="` + cw + `" w:type="dxa"/></w:tcPr><w:p w14:paraId="0000000E"><w:r><w:t>x</w:t></w:r></w:p></w:tc>` +
+		`<w:tc><w:tcPr><w:tcW w:w="` + cw + `" w:type="dxa"/></w:tcPr><w:p w14:paraId="0000000F"><w:r><w:t>y</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+		`<w:p w14:paraId="0000000B"><w:r><w:t>b</w:t></w:r></w:p>`
+	if strict {
+		return strictDocx(t, body)
+	}
+	return runPropsDocx(t, body, indentStyles)
+}
+
+// autoWidthWrites are the operations that write an automatic table or
+// cell width (CT_TblWidth type auto): its w:w is a length of zero in
+// the form of the part's class, "0" in a Transitional part and "0pt" in
+// a Strict one, whose ST_MeasurementOrPercent takes no count. The
+// direct cases are cell.merge (direct only) and table.format; table.insert
+// runs in either mode. A table from html (create) is
+// TestPlaceTableAutoWidths in internal/docx/build.
+func autoWidthWrites() (direct, both []lengthWrite) {
+	doc := "word/document.xml"
+	auto := func(tag string) [2]string {
+		return [2]string{`<w:` + tag + ` w:w="0" w:type="auto"/>`, `<w:` + tag + ` w:w="0pt" w:type="auto"/>`}
+	}
+	tbl, tc := auto("tblW"), auto("tcW")
+	direct = []lengthWrite{
+		{"table.format width auto", &ops.FormatTable{At: "table:1", Format: ops.TableFormat{Width: &ops.TableWidth{Unit: "auto"}}}, doc,
+			[]string{tbl[0]}, []string{tbl[1]}, markupShown("<table")},
+		{"cell.merge", &ops.MergeCells{At: "table:1/row:1/cell:1", RowSpan: 1, ColumnSpan: 2}, doc,
+			[]string{tc[0]}, []string{tc[1]}, markupShown("<table")},
+	}
+	both = []lengthWrite{
+		{"table.insert", &ops.InsertTable{At: "0000000A", Position: "after", Rows: 1, Columns: 1}, doc,
+			[]string{tbl[0]}, []string{tbl[1]}, markupShown("<table")},
+	}
+	return direct, both
+}
+
+// TestAutoWidthWrites: each autoWidthWrites operation writes an
+// automatic width's zero in the form of the part's class, with what
+// TestLengthWrites checks besides (checkLengthWrites).
+func TestAutoWidthWrites(t *testing.T) {
+	direct, both := autoWidthWrites()
+	checkLengthWrites(t, autoWidthsDocx, direct, laws.Direct)
+	checkLengthWrites(t, autoWidthsDocx, both, laws.Direct, laws.Track)
 }
 
 // TestLengthIdentity: in a Transitional and a Strict document, in either
@@ -265,15 +344,28 @@ func TestLengthIdentity(t *testing.T) {
 // countedLength matches a WordprocessingML length attribute written as a
 // count (an optionally signed integer) on an element whose lengths the
 // operations of lengthSweepSpecs write: sections, columns, indents,
-// spacing, a grid column and a row height.
-var countedLength = regexp.MustCompile(`<w:(pgSz|pgMar|cols|col|ind|spacing|gridCol|trHeight)\b[^>]*>`)
+// spacing, a grid column, a row height, and a table width (CT_TblWidth:
+// a table's, a cell's, a table indent, cell spacing, a row's widths
+// before and after), whose w:w Strict's ST_MeasurementOrPercent takes
+// as a percentage or a universal measure only, never a count ("0"
+// included; Word's Strict files write "0pt").
+var countedLength = regexp.MustCompile(`<w:(pgSz|pgMar|cols|col|ind|spacing|gridCol|trHeight|tblW|tcW|tblInd|tblCellSpacing|wBefore|wAfter)\b[^>]*>`)
+
+// countedMargins matches the cell margins of a table or a cell (also
+// CT_TblWidth), whose children countedMargin matches.
+var countedMargins = regexp.MustCompile(`(?s)<w:(tblCellMar|tcMar)>.*?</w:(?:tblCellMar|tcMar)>`)
+
+// countedMargin matches one cell margin of a countedMargins element
+// whose w:w is a count, with its local name.
+var countedMargin = regexp.MustCompile(`<w:(top|bottom|start|end|left|right) [^>]*\bw:w="-?[0-9]+"`)
 
 // countAttr matches one attribute of a countedLength element whose value
 // is a count, with its local name.
 var countAttr = regexp.MustCompile(`\sw:(w|h|top|right|bottom|left|header|footer|gutter|space|start|end|firstLine|hanging|before|after|line|val)="-?[0-9]+"`)
 
 // countedLengths counts, by element and attribute, the lengths of
-// countedLength elements in the XML parts of package b held as counts.
+// countedLength elements and cell margins (countedMargins) in the XML
+// parts of package b held as counts.
 func countedLengths(t *testing.T, b []byte) map[string]int {
 	t.Helper()
 	out := map[string]int{}
@@ -287,6 +379,11 @@ func countedLengths(t *testing.T, b []byte) map[string]int {
 					continue
 				}
 				out["/"+name+" w:"+m[1]+" w:"+a[1]]++
+			}
+		}
+		for _, m := range countedMargins.FindAllStringSubmatch(string(data), -1) {
+			for _, a := range countedMargin.FindAllStringSubmatch(m[0], -1) {
+				out["/"+name+" w:"+m[1]+"/w:"+a[1]+" w:w"]++
 			}
 		}
 	}

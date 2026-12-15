@@ -120,7 +120,9 @@ func (w propWriter) remove(tag string) error {
 // asked (model.TableWidth: "72pt" is 1440 twips, "50%" is 2500
 // fiftieths) is kept as it is stored; a changed one is written in the
 // form w:w already has, or with none in the form of the part's
-// conformance class (model.FormatTwips, model.FormatPercent).
+// conformance class (model.FormatTwips, model.FormatPercent); a new
+// auto width's w:w is zero in that form ("0pt" in a Strict part, whose
+// ST_MeasurementOrPercent takes no count).
 func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth) error {
 	n, err := w.ensure(parent, tag)
 	if err != nil {
@@ -128,7 +130,7 @@ func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth) error {
 	}
 	cur, has := model.Attr(n, "w")
 	strict := model.IsStrict(w.bag)
-	kind, value := "auto", "0"
+	kind, value := "auto", model.FormatTwips("", false, strict, 0)
 	switch tw.Unit {
 	case "points":
 		kind = "dxa"

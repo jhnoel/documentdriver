@@ -46,6 +46,12 @@ A [review] rule is still a rule; when you automate one, change its mark.
   `tools/conformance/docx/*.html`; it is slow, needs `uv` and
   `dotnet`, and fails on error kinds an output has that its input deck did
   not (errors already in an input are listed, never fixed in the checker).
+  Parts in a Strict namespace are validated against the ECMA-376 Strict
+  schemas from the gitignored cache `make ooxml-strict-schema` fills
+  (pinned by sha256, never committed), and with `DOCX_CORPUS` the
+  corpus's Strict documents get `tools/conformance/docx-strict-plans.json`
+  in both modes; without the cache that check is skipped with one line
+  (`tools/conformance/README.md`).
   Run it when a change can alter what an operation writes.
 - Run `make check` before every commit **[enforced: `.githooks/pre-commit`
   covers the fast subset]**:

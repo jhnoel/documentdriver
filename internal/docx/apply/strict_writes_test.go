@@ -447,8 +447,9 @@ func strictSweepSpecs(id, el string) map[string]ops.Spec {
 // every Strict document of DOCX_CORPUS (main part in the Strict
 // namespace), in direct mode: no output holds a Transitional form
 // (transitionalOnly) of a kind its input lacked, and read's markup sent
-// back writes nothing. It logs the counts; the Strict schema itself is
-// not checked (no Strict schema is pinned).
+// back writes nothing. It logs the counts. The Strict schema itself is
+// checked by the conformance gate (tools/conformance, with the cache
+// make ooxml-strict-schema fills), not here.
 func TestStrictCorpus(t *testing.T) {
 	dir := os.Getenv("DOCX_CORPUS")
 	if dir == "" {

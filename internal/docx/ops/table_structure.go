@@ -203,7 +203,8 @@ func emptyParagraph(env *Env, tc *tree.Node) (*tree.Node, error) {
 // block (table_structure.rs merge_props): w:gridSpan for a block wider
 // than one column, w:vMerge (restart for the top row, continue below) for
 // one taller than one row, neither for a single cell; and a preferred
-// width that no longer holds becomes auto.
+// width that no longer holds becomes auto, its w:w a zero length in the
+// form of the part's conformance class (model.NewTwips: "0pt" Strict).
 func setMerge(h *core.Handle, tc *tree.Node, span int, vertical *bool) error {
 	tcPr, err := h.EnsureIn(tc, docxedit.W("tcPr"))
 	if err != nil {
@@ -232,7 +233,7 @@ func setMerge(h *core.Handle, tc *tree.Node, span int, vertical *bool) error {
 		}
 	}
 	if tcW := model.ChildW(tcPr, "tcW"); tcW != nil {
-		if err := w.set(tcW, "w", "0"); err != nil {
+		if err := w.set(tcW, "w", model.NewTwips(tcW, 0)); err != nil {
 			return err
 		}
 		if err := w.set(tcW, "type", "auto"); err != nil {

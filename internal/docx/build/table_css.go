@@ -180,13 +180,14 @@ func (w cssWriter) decl(name, v string, all map[string]string) error {
 }
 
 // width writes a preferred width: auto, a percentage or points, a
-// percentage or a length in the form of the part's conformance class
-// (model.FormatPercent, model.NewTwips: Strict a percentage, a
-// universal measure in points; Transitional fiftieths, twips).
+// percentage or a length (auto's zero too) in the form of the part's
+// conformance class (model.FormatPercent, model.NewTwips: Strict a
+// percentage, a universal measure in points; Transitional fiftieths,
+// twips).
 func (w cssWriter) width(tag, v string) error {
 	switch {
 	case v == "auto":
-		return w.attrs(tag, "w", "0", "type", "auto")
+		return w.attrs(tag, "w", model.NewTwips(w.bag, 0), "type", "auto")
 	case strings.HasSuffix(v, "%"):
 		f, ok := number(strings.TrimSuffix(v, "%"))
 		if !ok || f <= 0 || f > 100 {

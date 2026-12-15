@@ -51,3 +51,45 @@ func TestPlaceTableLengths(t *testing.T) {
 		}
 	}
 }
+
+// TestPlaceTableAutoWidths: a table from html with no width, or with an
+// automatic table or cell width, writes the automatic width's zero in
+// the form of its part's conformance class: "0" Transitional, "0pt"
+// Strict (whose ST_MeasurementOrPercent takes no count); NewTable's
+// likewise.
+func TestPlaceTableAutoWidths(t *testing.T) {
+	for _, c := range []struct {
+		class, doc, zero string
+	}{
+		{"transitional", doc, "0"},
+		{"strict", strings.ReplaceAll(doc, model.NSW, model.NSStrictW), "0pt"},
+	} {
+		tbl, tc := `<w:tblW w:w="`+c.zero+`" w:type="auto"/>`, `<w:tcW w:w="`+c.zero+`" w:type="auto"/>`
+		for _, s := range []struct {
+			src  string
+			want []string
+		}{
+			{`<table><tr><td>a</td></tr></table>`, []string{tbl}},
+			{`<table style="width:auto;"><tr><td style="width:auto;">a</td></tr></table>`, []string{tbl, tc}},
+		} {
+			h, p, _ := fixtureOf(t, c.doc)
+			n, err := PlaceTable(h, p.Parent(), p, blocksOf(t, s.src)[0].Table, placeAll)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range s.want {
+				if got := string(n.Bytes()); !strings.Contains(got, w) {
+					t.Errorf("%s %s: no %s in\n%s", c.class, s.src, w, got)
+				}
+			}
+		}
+		h, p, _ := fixtureOf(t, c.doc)
+		n, _, err := NewTable(h, p.Parent(), 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(n.Bytes()); !strings.Contains(got, tbl) {
+			t.Errorf("%s: NewTable wrote %s, want %s in it", c.class, got, tbl)
+		}
+	}
+}

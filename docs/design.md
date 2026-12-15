@@ -3098,8 +3098,16 @@ byte-for-byte unchanged (below).
   separators; `model.NewTwips` is the class form of a new length.
   Lengths not in a measure union stay counts: border `w:sz` (eighths of
   a point) and `w:space` (whole points), `w:gridSpan`, `w:gridAfter`,
-  an `auto` width's `w:w="0"`, and DrawingML extents (EMU). No
-  operation writes a tab stop.
+  and DrawingML extents (EMU). No operation writes a tab stop.
+  An `auto` width's `w:w` (2026-12-15, docx-strict-auto, found by the
+  Strict schema check of `make conformance`) is a zero length in the
+  class's form, `model.NewTwips(e, 0)`: `0` in a Transitional part,
+  `0pt` in a Strict one, whose `ST_MeasurementOrPercent` is a
+  percentage or a universal measure only (no count, `0` included), as
+  Word's Strict files hold it: `table.insert` and html tables
+  (`build.NewTable`, `build.PlaceTable`, `build.tableCSS`),
+  `table.format` and `cell.format` width `auto`, and `cell.merge`'s
+  `w:tcW`.
 
 ### Engine additions (P4a, 2026-11-13)
 
