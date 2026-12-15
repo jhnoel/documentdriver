@@ -1777,7 +1777,9 @@ Layers.
   different one swaps PageWidth and PageHeight, the same one leaves
   the size; the page sheet then stores `PrintPageOrientation` equal
   to it when the effective print orientation is absent or differs
-  (never in a style sheet). Stored positions do not change, so every
+  (never in a style sheet). Read's own orientation (or size) sent back
+  changes neither, even where `print_orientation` differs: it writes
+  nothing. Stored positions do not change, so every
   shown `y` moves by the change in height; `changed` lists the page
   and its top-level objects; an object now wholly off the page is an
   `off-page` hazard. That Visio keeps the stored positions when the

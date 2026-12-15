@@ -254,26 +254,43 @@ func TestPageSetV17(t *testing.T) {
 			t.Errorf("page0 local Print = %q, want 2", v)
 		}
 	})
-	t.Run("page2 landscape", func(t *testing.T) {
+	// page2 is 11 x 8.5 (landscape) printed portrait: read shows
+	// orientation landscape, print_orientation portrait. Sending read's
+	// own orientation, or its own size, writes nothing (hunt3 finding
+	// 8; before, it stored PrintPageOrientation 2).
+	for _, tc := range []struct {
+		name string
+		spec *ops.PageSetSpec
+	}{
+		{"page2 own orientation", &ops.PageSetSpec{At: "page2", Orientation: "landscape"}},
+		{"page2 own size", &ops.PageSetSpec{At: "page2", Size: []float64{792, 612}}},
+		{"page2 own size and orientation", &ops.PageSetSpec{At: "page2", Size: []float64{792, 612}, Orientation: "landscape"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := mustBegin(t, vsdxtest.Fixture(t, "v17-orientation"))
+			_, changed, _, stale, err := tc.spec.Run(w, map[string]string{}, "pt", nil)
+			if err != nil {
+				t.Fatalf("page.set: %v", err)
+			}
+			if len(changed) != 0 || stale != "" {
+				t.Errorf("changed = %v, stale = %q, want no-op", changed, stale)
+			}
+		})
+	}
+	t.Run("page2 portrait", func(t *testing.T) {
 		w := mustBegin(t, vsdxtest.Fixture(t, "v17-orientation"))
-		_, changed, _, stale, err := (&ops.PageSetSpec{At: "page2", Orientation: "landscape"}).Run(w, map[string]string{}, "pt", nil)
+		_, changed, _, _, err := (&ops.PageSetSpec{At: "page2", Orientation: "portrait"}).Run(w, map[string]string{}, "pt", nil)
 		if err != nil {
 			t.Fatalf("page.set: %v", err)
 		}
-		if stale != "" {
-			t.Errorf("stale = %q, want none on page2", stale)
-		}
-		if len(changed) != 1 || changed[0] != "page2" {
-			t.Errorf("changed = %v, want [page2]", changed)
+		if len(changed) == 0 || changed[0] != "page2" {
+			t.Errorf("changed = %v, want page2 first", changed)
 		}
 		pages := readSummary(t, w)
 		for _, p := range pages {
-			if p.ID == "page2" && (len(p.Size) != 2 || p.Size[0] != 792 || p.Size[1] != 612) {
-				t.Errorf("page2 size = %v, want unchanged [792 612]", p.Size)
+			if p.ID == "page2" && (len(p.Size) != 2 || p.Size[0] != 612 || p.Size[1] != 792 || p.PrintOrientation != "portrait") {
+				t.Errorf("page2 = %+v, want [612 792] printed portrait", p)
 			}
-		}
-		if v := pageCellV(t, w, "page2", vsd.CellOrientation); v != "2" {
-			t.Errorf("page2 local Print = %q, want 2", v)
 		}
 	})
 	t.Run("page3 landscape", func(t *testing.T) {

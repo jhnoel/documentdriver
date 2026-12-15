@@ -576,7 +576,12 @@ Write (P2): `page.set` with `orientation` and/or `size`:
    (1 or 2) **when** the effective print orientation is absent or
    differs from it (whether it came from the page sheet or a style);
    when it already agrees nothing is written. A local cell is written
-   on the page sheet; StyleSheet 0 is never edited.
+   on the page sheet; StyleSheet 0 is never edited. Exception (hunt3
+   finding 8, the general rule that read's value sent back writes
+   nothing): when the size does not change and the orientation asked
+   or implied is the page's derived one, nothing is written, even where
+   the print orientation differs (4 corpus pages: a landscape page
+   printed portrait).
 3. `size` alone sets PageWidth and PageHeight and then applies rule 2
    for the orientation the new size implies; `size` with `orientation`
    that contradicts it (wider than high with `portrait`) is
@@ -911,7 +916,7 @@ writes them that way (that is the corpus's and VE's job).
 | V14 | (generated, not committed) `vsdxtest.Generated(n)` | scaling and memory |
 | V15 | **committed** (`v15-foreign`): Foreign Bitmap PNG (image via page rels), Foreign Object without embedding, a Guide | kinds picture, other, other; read only |
 | V16 | group nesting 600 deep (generated in the test) | the tokenizer cap: `--page` of it is unreadable_target, the summary still lists the page with a note (as pptx TestDeepGroups); no stack growth |
-| V17 | **committed** (`v17-orientation`): page 0 8.5 x 11 with local PrintPageOrientation 1; page 1 11 x 8.5 with local 2; page 2 11 x 8.5 with none stored locally (StyleSheet 0 has 1); page 3 8 x 8 (square); a shape on page 0 with PinY V 5.5 F `ThePage!PageHeight*0.5` | read: page0 orientation portrait, print_orientation portrait (local); page1 landscape, landscape (local); page2 landscape, print_orientation portrait (style: the two disagree); page3 no orientation, print_orientation portrait (style). P2 and create: `page.set orientation landscape` on page0 gives size `[792,612]` and local PrintPageOrientation 2, PinY stored unchanged, the `ThePage!` dependent left stale with `stale-values`; on page2 `orientation landscape` changes no size and writes local PrintPageOrientation 2; on page3 it changes nothing but writes 2 |
+| V17 | **committed** (`v17-orientation`): page 0 8.5 x 11 with local PrintPageOrientation 1; page 1 11 x 8.5 with local 2; page 2 11 x 8.5 with none stored locally (StyleSheet 0 has 1); page 3 8 x 8 (square); a shape on page 0 with PinY V 5.5 F `ThePage!PageHeight*0.5` | read: page0 orientation portrait, print_orientation portrait (local); page1 landscape, landscape (local); page2 landscape, print_orientation portrait (style: the two disagree); page3 no orientation, print_orientation portrait (style). P2 and create: `page.set orientation landscape` on page0 gives size `[792,612]` and local PrintPageOrientation 2, PinY stored unchanged, the `ThePage!` dependent left stale with `stale-values`; on page2 `orientation landscape` (read's own) writes nothing (hunt3 finding 8; it wrote local PrintPageOrientation 2 before), `orientation portrait` swaps the size and writes no print cell (StyleSheet 0's 1 agrees); on page3 it changes nothing but writes 2 |
 
 ### Schema cross-check (designer, 2026-11-17)
 

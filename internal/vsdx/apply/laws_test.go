@@ -1201,8 +1201,9 @@ func pageSizeSuite() *laws.Suite[[2]float64] {
 }
 
 // pageOrientationSuite is the page orientation suite: page.set
-// orientation. A page whose print orientation disagrees with its
-// size orientation is not a target, as for page size.
+// orientation. A page whose print orientation disagrees with its size
+// orientation is a target too: read's own orientation sent back writes
+// nothing (hunt3 finding 8).
 func pageOrientationSuite() *laws.Suite[string] {
 	return &laws.Suite[string]{
 		Name: "page-orientation",
@@ -1214,9 +1215,6 @@ func pageOrientationSuite() *laws.Suite[string] {
 			var out []laws.Value[string]
 			for _, lp := range pages {
 				if lp.page.Orientation == "" || lawThePageDependent(lp) {
-					continue
-				}
-				if lp.page.PrintOrientation != "" && lp.page.PrintOrientation != lp.page.Orientation {
 					continue
 				}
 				out = append(out, laws.Value[string]{

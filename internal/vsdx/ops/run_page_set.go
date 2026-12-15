@@ -436,9 +436,12 @@ func (s *PageSetSpec) runSize(ws *edit.Workspace, aliases map[string]string, uni
 		desired = orientationInt(s.Orientation)
 	}
 	sizeChanged := newW != oldW || newH != oldH
-	if s.Orientation == "" && !sizeChanged {
-		// The size read shows, sent back alone, is a no-op: it
-		// does not align the print orientation either.
+	if derived := orientationOf(oldW, oldH); !sizeChanged && (s.Orientation == "" || derived != "" && orientationInt(derived) == desired) {
+		// The size read shows, sent back alone, is a no-op: it does not
+		// align the print orientation either. Read's own size and
+		// orientation sent back: the page's shape does not change, so
+		// the print orientation does not follow it (a no-op, even where
+		// print_orientation differs).
 		desired = 0
 	}
 	if sizeChanged {
