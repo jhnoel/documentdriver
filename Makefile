@@ -154,6 +154,7 @@ FUZZ_TARGETS = \
 	./internal/xlsx/ops:FuzzFreezeViews \
 	./internal/xlsx/ops:FuzzDuplicateSheetXML \
 	./internal/xlsx/shift:FuzzSheetData \
+	./internal/xlsx/shift:FuzzOtherExtLst \
 	./internal/xlsx/apply:FuzzApply \
 	./internal/ascii:FuzzLower \
 	./internal/linkurl:FuzzAllowed \
