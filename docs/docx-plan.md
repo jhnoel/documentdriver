@@ -73,7 +73,7 @@ complex field runs; DirectOnly is refused in track mode; Untracked applies direc
 
 ### text.replace
 
-Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision.
+Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
 
 Change mode: Exact.
 
@@ -189,7 +189,7 @@ Change mode: Exact.
 
 ### paragraph.replace
 
-Tracked: old content deleted, new inserted. Direct: replaced, no revision. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
+Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
 
 Change mode: Exact.
 
