@@ -11,6 +11,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 )
 
 // SheetRename is sheet.rename.
@@ -46,7 +47,8 @@ var opSheetRename = OpDef{
 // aliases. Changed: the renamed sheet and every sheet whose formulas or
 // tables' formulas changed. Another worksheet that cannot be edited is
 // left alone when its text names nothing the rename changes
-// (Workspace.LeavesAlone); otherwise it is unreadable_target at at.
+// (Workspace.LeavesAlone); otherwise it is unreadable_target at at,
+// naming the renamed sheet by its old name.
 func (o *SheetRename) Run(env *Env) error {
 	ref, ok := env.WS.SheetRef(o.At.Name)
 	if !ok {
@@ -84,6 +86,12 @@ func (o *SheetRename) Run(env *Env) error {
 			if sr.Index == ref.Index || !env.WS.LeavesAlone(sr.Name, err, func(text string) bool {
 				return formula.Rename(text, ref.Name, o.Name) != text
 			}) {
+				// The renamed sheet is opened by its new name; the
+				// refusal names it as the plan did.
+				var u *edit.Unreadable
+				if sr.Index == ref.Index && errors.As(err, &u) {
+					err = &edit.Unreadable{Target: model.SheetID(ref.Name), Detail: u.Detail}
+				}
 				return FromEdit(err, "at")
 			}
 			continue

@@ -93,3 +93,24 @@ func TestUnreadableOtherSheetTableDelete(t *testing.T) {
 		}
 	})
 }
+
+// TestUnreadableRenameTargetNamed: sheet.rename of a sheet that cannot
+// be edited refuses with unreadable_target naming the sheet as the plan
+// gave it, not the new name the rename had already recorded.
+func TestUnreadableRenameTargetNamed(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		b := xlsxtest.Book{Sheets: []xlsxtest.Sheet{
+			{Name: "Good", Rows: `<row r="1"><c r="A1"><v>1</v></c></row>`},
+			{Name: "Bad", Rows: `<row r="1"><c r="A1"><v>1</v></c><c r="B"><v>2</v></c></row>`},
+		}}
+		in, err := b.Write(t.TempDir(), "in.xlsx")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = Run(in, ops.NewPlan(&ops.SheetRename{At: ops.AtSheet("sheet:Bad"), Name: "New"}), Options{DryRun: true})
+		var e *cli.Error
+		if !errors.As(err, &e) || e.Code != cli.CodeUnreadableTarget || e.Path != "ops[0].at" || e.Message != "sheet:Bad cannot be edited safely" {
+			t.Fatalf("got %#v, want unreadable_target at ops[0].at naming sheet:Bad", err)
+		}
+	})
+}
