@@ -324,13 +324,26 @@ func TestTextSetRefuses(t *testing.T) {
 }
 
 // TestTextSetSequences checks that a second text.set in one plan sees
-// the first's text, even when it returns to the original.
+// the first's text, and that one returning to the original writes
+// nothing (ruling A5: v1-minimal's s1 shows <p><b>Hello</b></p>).
 func TestTextSetSequences(t *testing.T) {
 	path := vsdxtest.Fixture(t, "v1-minimal")
-	out := filepath.Join(t.TempDir(), "out.vsdx")
+	dir := t.TempDir()
+	back := filepath.Join(dir, "back.vsdx")
 	p := &ops.Plan{Ops: []ops.Spec{
 		&ops.TextSetSpec{At: "page0/s1", HTML: `<p>Bye</p>`},
 		&ops.TextSetSpec{At: "page0/s1", HTML: `<p><b>Hello</b></p>`},
+	}}
+	if _, err := apply.Run(path, p, apply.Options{Out: back}); err != nil {
+		t.Fatalf("two text.sets back to the original: %v", err)
+	}
+	if _, err := os.Stat(back); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("text.set back to the original wrote %s (stat: %v), want nothing saved", back, err)
+	}
+	out := filepath.Join(dir, "out.vsdx")
+	p = &ops.Plan{Ops: []ops.Spec{
+		&ops.TextSetSpec{At: "page0/s1", HTML: `<p>Bye</p>`},
+		&ops.TextSetSpec{At: "page0/s1", HTML: `<p><b>Hello</b> again</p>`},
 	}}
 	if _, err := apply.Run(path, p, apply.Options{Out: out}); err != nil {
 		t.Fatalf("two text.sets: %v", err)
@@ -340,8 +353,8 @@ func TestTextSetSequences(t *testing.T) {
 		t.Fatalf("read out: %v", err)
 	}
 	obj := textSetObject(t, data, "page0", "page0/s1")
-	if got, _ := obj["html"].(string); got != `<p><b>Hello</b></p>` {
-		t.Errorf("second html = %q, want <p><b>Hello</b></p>", got)
+	if got, _ := obj["html"].(string); got != `<p><b>Hello</b> again</p>` {
+		t.Errorf("second html = %q, want <p><b>Hello</b> again</p>", got)
 	}
 }
 

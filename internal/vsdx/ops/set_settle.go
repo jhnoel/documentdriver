@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"strconv"
+
 	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
@@ -26,20 +28,26 @@ var placeForms = map[string]cellForm{
 	vsd.CellTxtLocPinX: formPoints, vsd.CellTxtLocPinY: formPoints,
 	vsd.CellAngle: formDegrees, vsd.CellTxtAngle: formDegrees,
 	vsd.CellFlipX: formBool, vsd.CellFlipY: formBool,
+	// The image placement of a foreign shape, which a place write
+	// recomputes from its size (vsd has no names for these cells).
+	"ImgOffsetX": formPoints, "ImgOffsetY": formPoints,
+	"ImgWidth": formPoints, "ImgHeight": formPoints,
 }
 
 // placeSections are the sections whose cells are lengths a place
 // write recomputes (Geometry rows, control handles, connection
-// points): compared in points.
+// points): compared in points. Control handles are stored as section
+// Control; text_block writes its TextPosition row as Controls.
 var placeSections = map[string]bool{
-	vsd.SectionGeometry: true, "Controls": true, "Connection": true,
+	vsd.SectionGeometry: true, "Control": true, "Controls": true, "Connection": true,
 }
 
 // SettleCells settles, after the plan's last operation, the cells the
 // plan wrote (edit.Workspace.SettleCells, rulings A5, D8 and D9): a
 // cell of the input whose value read shows as the input's, and whose
 // formula is the input's (or none or the inherited marker, where the
-// input's is on the allow list: settleFormulaKept), gets the input's
+// input's is on the allow list: settleFormulaKept; or none, where the
+// input's binds it to its unchanged group: groupBoundIntact), gets the input's
 // own V, U and F back; a place cell (placeForms, or a
 // Geometry, Controls or Connection cell held as F="Inh") that the
 // plan made, holding no formula of its own, is removed when the
@@ -51,7 +59,8 @@ func SettleCells(ws *edit.Workspace) error {
 	shapes := map[*tree.Node]*styleShape{}
 	return ws.SettleCells(func(c edit.WrittenCell) edit.Settlement {
 		if !c.Made {
-			if c.HadV && settleFormulaKept(c.F, c.OrigF) && shownSame(r, c.Key, c.OrigV, c.V) {
+			kept := settleFormulaKept(c.F, c.OrigF) || (c.F == "" && groupBoundIntact(ws, c.Sheet, c.OrigF))
+			if c.HadV && kept && shownSame(r, c.Key, c.OrigV, c.V) {
 				return edit.Restore
 			}
 			return edit.Keep
@@ -83,6 +92,40 @@ func settleFormulaKept(f, orig string) bool {
 	return f == orig || (formula.Allowed(orig) && (f == "" || f == vsd.FormulaInherited))
 }
 
+// groupBoundIntact reports whether the input formula orig of a cell
+// of shape el, which a write replaced by its value, may come back: it
+// binds the cell to the size of the group el is still in
+// (Sheet.<group>!Width*k or Height*k, groupScaleFormula), and the
+// plan left that group's Width or Height cell as the input had it.
+func groupBoundIntact(ws *edit.Workspace, el *tree.Node, orig string) bool {
+	shapes := el.Parent()
+	if shapes == nil || shapes.Local() != vsd.ElemShapes {
+		return false
+	}
+	g := shapes.Parent()
+	if g == nil || g.Local() != vsd.ElemShape {
+		return false
+	}
+	id, ok := g.Attr("ID")
+	if !ok {
+		return false
+	}
+	gid, err := strconv.ParseUint(id, 10, 32)
+	if err != nil {
+		return false
+	}
+	side, _, ok := groupScaleFormula(orig, uint32(gid))
+	if !ok {
+		return false
+	}
+	for c := range g.ElementsSeq() {
+		if n, _ := c.Attr("N"); c.Local() == vsd.ElemCell && n == side {
+			return !c.Modified() && !ws.Core().Created(c)
+		}
+	}
+	return true
+}
+
 // settleDroppable reports whether a cell the plan made may be removed
 // when the shape shows its value without it: a place cell with no
 // formula or the inherited marker, or a Geometry, Controls or
@@ -109,8 +152,10 @@ func shownSame(r *inherit.Resolver, key sheet.Key, a, b string) bool {
 	form, known := cellForm(0), false
 	switch {
 	case key.Section == "":
-		if form, known = inheritForms[key.Cell]; !known {
-			form, known = placeForms[key.Cell]
+		// placeForms first: Angle is a plain number to markInherits
+		// but read shows it in degrees.
+		if form, known = placeForms[key.Cell]; !known {
+			form, known = inheritForms[key.Cell]
 		}
 	case placeSections[key.Section]:
 		form, known = formPoints, true

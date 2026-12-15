@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -19,7 +20,9 @@ import (
 
 // Run implements text.set: it replaces the shape's shown text with the
 // HTML's body, when the body already shows the HTML (as read renders
-// it) it writes nothing, and a shape showing its master's text gains
+// it) it writes nothing, when the HTML is what read showed for the
+// input it puts back the input's own Text and Character and Paragraph
+// sections (ruling A5), and a shape showing its master's text gains
 // a local Text with local rows only where the HTML differs from the
 // inherited ones. The HTML must account for every field of the shown
 // text (contract section 7, chunk CC11): sent back, or listed in
@@ -59,6 +62,17 @@ func (s *TextSetSpec) Run(ws *edit.Workspace, aliases map[string]string, _ strin
 	stripTextDeletes(&body, deleted)
 	if text.Render(st.body, st.form, resolved) == text.Render(body, formats, resolved) {
 		return "", nil, nil, "", nil
+	}
+	// The html read showed for the input puts the input's text back,
+	// byte for byte, rather than the canonical text XML.
+	if len(deleted) == 0 {
+		restored, err := textRestoreInput(ws, st, body, formats, resolved)
+		if err != nil {
+			return "", nil, nil, "", err
+		}
+		if restored {
+			return "", []string{resolved}, nil, "", nil
+		}
 	}
 	body, formats = text.Renumber(body, formats)
 	filtered := textSetFilter(st, formats)
@@ -181,13 +195,19 @@ func loadTextShape(ws *edit.Workspace, a vsd.Address, resolved string) (*textSha
 	if typ, _ := node.Attr("Type"); typ == vsd.ShapeTypeForeign || typ == vsd.ShapeTypeGuide {
 		return nil, cli.Errorf(cli.CodeOperationFailed, "at", "%s is a %s shape: text cannot be set", resolved, typ)
 	}
-	r := inherit.New(d)
-	sh := textShapeOf(node)
-	st := &textShape{res: r, shape: sh}
+	st := &textShape{res: inherit.New(d), shape: textShapeOf(node)}
+	fillShownText(st)
+	return st, nil
+}
+
+// fillShownText sets the body, formats, masterText and fields of st
+// from the text its shape shows (its own Text, else its master's).
+func fillShownText(st *textShape) {
+	r, sh := st.res, st.shape
 	eff, origin := r.Text(sh)
 	if eff == nil {
 		st.body, st.form = text.Body{}, text.Formats{}
-		return st, nil
+		return
 	}
 	owner := sh
 	if origin == inherit.Master {
@@ -199,7 +219,33 @@ func loadTextShape(ws *edit.Workspace, a vsd.Address, resolved string) (*textSha
 	st.body, _ = text.Parse(eff)
 	st.form = textSetFormats(r, owner)
 	st.fields = textSetFields(eff)
-	return st, nil
+}
+
+// textRestoreInput puts back the input's own Text and Character and
+// Paragraph sections of the shape at resolved when body and formats
+// render as the text read showed for the input (ruling A5, R2(b)), and
+// reports whether it did. A shape the plan made, or whose input text
+// the edit layer did not record (edit.ErrNoInputText), is left to the
+// caller's write.
+func textRestoreInput(ws *edit.Workspace, st *textShape, body text.Body, formats text.Formats, resolved string) (bool, error) {
+	orig, ok, err := ws.InputShape(resolved)
+	if err != nil || !ok {
+		return false, err
+	}
+	in := *st.shape
+	in.Sheet, _ = sheet.Index(orig)
+	ist := &textShape{res: st.res, shape: &in}
+	fillShownText(ist)
+	if text.Render(ist.body, ist.form, resolved) != text.Render(body, formats, resolved) {
+		return false, nil
+	}
+	if err := ws.RestoreText(resolved); err != nil {
+		if errors.Is(err, edit.ErrNoInputText) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 // findTextShape returns the dup-th Shape with stored ID id under root

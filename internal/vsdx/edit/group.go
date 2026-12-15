@@ -91,6 +91,7 @@ func (w *Workspace) GroupShapes(addrs []string, frag []byte) (string, error) {
 	if shapes == nil {
 		return "", errors.New("vsdx edit: group fragment has no Shapes element")
 	}
+	w.noteGrouped(g, nodes)
 	if err := w.core.Insert(part, core.JustAfter(nodes[len(nodes)-1]), g, []core.NodeAttr{{Node: g, Name: "ID", Value: strconv.FormatUint(uint64(id), 10)}}); err != nil {
 		return "", err
 	}
@@ -110,8 +111,10 @@ func (w *Workspace) GroupShapes(addrs []string, frag []byte) (string, error) {
 }
 
 // Ungroup moves the children of the group at shape, bytes unchanged
-// and in paint order, into the group's container where the group was,
-// and removes the group. Their cells are the caller's to rewrite into
+// and in paint order, into the group's container where the group was
+// (where each stood before, whitespace around it included, when this
+// plan made the group from exactly these shapes), and removes the
+// group. Their cells are the caller's to rewrite into
 // the container's space. It returns the children's addresses in paint
 // order. A group that a Connect row names (ErrGlued), a shape that is
 // not a group and a missing shape are errors.
@@ -171,8 +174,11 @@ func (w *Workspace) Ungroup(shape string) ([]string, error) {
 			addrs = append(addrs, vsd.ShapeID(pageAddr, cid, dup))
 		}
 	}
-	for _, c := range kids {
-		if err := w.core.Move(part, c, core.Before(g)); err != nil {
+	// Last child first, each where it stood before a group this plan
+	// made took it in, else before the one after it (groupanchor.go).
+	same := w.sameGrouped(g, kids)
+	for i := len(kids) - 1; i >= 0; i-- {
+		if err := w.core.Move(part, kids[i], w.ungroupPos(g, kids, i, same)); err != nil {
 			return nil, err
 		}
 	}

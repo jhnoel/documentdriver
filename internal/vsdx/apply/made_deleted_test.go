@@ -36,9 +36,8 @@ var madeDeletedRows = []madeDeletedRow{
 	{name: "group.create/ungroup", fixture: "v5-glue", plan: `{"ops":[
  {"op":"group.create","at":["page0/s1","page0/s2"],"as":"g"},
  {"op":"group.ungroup","at":"$g"}]}`},
-	// ungroup keeps the stored Angle digits when the value is the same
-	// (a09f3fb, shownSize): a strict no-op, no longer an open row.
-	{name: "group.create/ungroup rotated", fixture: "v9-rotation", plan: `{"ops":[
+	{name: "group.create/ungroup rotated", fixture: "v9-rotation", page: "page0",
+		plan: `{"ops":[
  {"op":"group.create","at":["page0/s1","page0/s2"],"as":"g"},
  {"op":"group.ungroup","at":"$g"}]}`},
 	{name: "page.add/delete with objects", fixture: "v1-minimal", plan: `{"ops":[
@@ -68,7 +67,6 @@ var madeDeletedRows = []madeDeletedRow{
  {"op":"object.set","at":"page0/s1","hyperlinks":[{"address":"https://example.com/"}]},
  {"op":"object.set","at":"page0/s1","hyperlinks":[]}]}`},
 	{name: "text set/restored", fixture: "v1-minimal", page: "page0",
-		open: "text.set writes the canonical text XML (explicit Character and Paragraph rows, a pp mark); restoring read's html keeps it",
 		plan: `{"ops":[
  {"op":"text.set","at":"page0/s1","html":"<p>made</p>"},
  {"op":"text.set","at":"page0/s1","html":"<p><b>Hello</b></p>"}]}`},

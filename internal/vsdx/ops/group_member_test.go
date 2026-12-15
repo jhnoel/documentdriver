@@ -58,8 +58,9 @@ func boxString(b []float64) string {
 // PinX, PinY, Width and Height are bound to the group's size
 // (Sheet.<group>!Width*k, as group.create and Visio's Group command
 // write them) can be moved, given a box and duplicated with an offset.
-// The cells written get the new value with the formula replaced by it,
-// the cells not written keep their formulas, and read shows the member
+// The cells written get the new value with the formula replaced by it
+// (a cell written with the value it had keeps its input bytes, ruling
+// D8), the cells not written keep their formulas, and read shows the member
 // moved by exactly dx, dy on the page. The hatched box's group is s6
 // and h1 (s2) is [100, 100, 60, 60].
 func TestGroupMemberMove(t *testing.T) {
@@ -91,10 +92,16 @@ func TestGroupMemberMove(t *testing.T) {
 	if got := objString(t, sized, "page0/s2", "box"); got != `[110,110,50,40]` {
 		t.Errorf("member box after object.set = %s, want [110,110,50,40]", got)
 	}
-	for _, c := range []string{"PinX", "PinY", "Width", "Height"} {
+	for _, c := range []string{"PinX", "Width", "Height"} {
 		if f, _ := memberCellF(t, sized, 2, c); f != "" {
 			t.Errorf("member %s F after box = %q, want no formula", c, f)
 		}
+	}
+	// The box keeps the member's centre at y 130, so PinY is written
+	// with the input's value: it gets the input's bytes back, its
+	// group formula included (ruling D8; the group is unchanged).
+	if f, _ := memberCellF(t, sized, 2, "PinY"); f != "Sheet.6!Height*0.75" {
+		t.Errorf("member PinY F after box = %q, want the input's Sheet.6!Height*0.75 (value unchanged)", f)
 	}
 
 	dup, dupChanged := refusalOut(t, src, `{"ops":[{"op":"object.duplicate","at":"page0/s2","dx":10,"dy":-5,"as":"c"}]}`)

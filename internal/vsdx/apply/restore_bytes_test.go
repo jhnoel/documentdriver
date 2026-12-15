@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -57,7 +58,28 @@ var restoreBytesRows = []madeDeletedRow{
 	{name: "D9 box on a master instance", fixture: "v2-master", plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","box":[118,127,92,64]},
  {"op":"object.set","at":"page0/s1","box":[108,117,72,54]}]}`},
+	{name: "A5 rot restored keeps the stored Angle digits", fixture: "v9-rotation", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","rot":0},
+ {"op":"object.set","at":"page0/s1","rot":270}]}`},
+	{name: "A5 box restored brings back a group-bound formula", fixture: "v4-groups",
+		patch: map[string][2]string{"visio/pages/page1.xml": {"<Shape ID='11' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='PinX' V='0.5'/>", "<Shape ID='11' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='PinX' V='0.5' F='Sheet.10!Width*0.25'/>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s11","box":[226,432,72,72]},
+ {"op":"object.set","at":"page0/s11","box":[216,432,72,72]}]}`},
+	{name: "A5 text set to read's html", fixture: "v7-text", plan: `{"ops":[
+ {"op":"text.set","at":"page0/s1","html":"<p>other <opaque data-ref=\"page0/s1/field:1\" data-kind=\"field\" data-text=\"3\"></opaque></p>"},
+ {"op":"text.set","at":"page0/s1","html":` + strconv.Quote(v7TextHTML) + `}]}`},
+	{name: "A5 group then ungroup across whitespace", fixture: "v9-rotation",
+		patch: map[string][2]string{"visio/pages/page1.xml": {"</Shape><Shape ID='2'", "</Shape>\n  <Shape ID='2'"}},
+		plan: `{"ops":[
+ {"op":"group.create","at":["page0/s1","page0/s2"],"as":"g"},
+ {"op":"group.ungroup","at":"$g"}]}`},
 }
+
+// v7TextHTML is the html read shows for page0/s1 of the v7-text
+// fixture (a list, run formats, a tab and a field). strconv.Quote
+// spells it as a JSON string: it has no control character but the tab.
+const v7TextHTML = `<p style="text-align:left">Title<b><span style="color:#FF0000" data-color="#FF0000"> red</span></b></p><ul><li style="margin-left:18pt;text-indent:-18pt" data-char="•"><span style="font-size:10pt;font-family:'Arial'">item</span><br/><span style="font-size:10pt;font-family:'Arial'">two` + "\t" + `end </span><opaque data-ref="page0/s1/field:1" data-kind="field" data-text="3"></opaque></li></ul>`
 
 // TestRestoreBytesIsNoOp applies each row of restoreBytesRows and
 // checks the contract's no-op (checkMadeDeleted).
@@ -80,8 +102,15 @@ type restoreAfterRow struct {
 
 // restoreAfterRows are the D7 rows whose plan writes (a later op that
 // shows the fill or line again starts from the input's, a stored cell
-// stays) and the D9 row of a flip on a master instance.
+// stays), the D9 row of a flip on a master instance, and the guard of
+// the A5 group-bound restore (a formula on a resized group stays out).
 var restoreAfterRows = []restoreAfterRow{
+	{name: "A5 a group-bound formula stays replaced once its group is resized", fixture: "v4-groups",
+		patch: map[string][2]string{"visio/pages/page1.xml": {"<Shape ID='11' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='PinX' V='0.5'/>", "<Shape ID='11' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='PinX' V='0.5' F='Sheet.10!Width*0.25'/>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s10","box":[216,360,216,144]},
+ {"op":"object.set","at":"page0/s11","box":[216,432,72,72]}]}`,
+		at: "page0/s11", field: "box", want: `[216,432,72,72]`, lacks: []string{"Sheet.10!Width*0.25"}},
 	{name: "D7 fill shown again after none starts from the input", fixture: "v2-master", plan: `{"ops":[
  {"op":"object.set","at":"page0/s5","fill":{"hex":"#FF0000"}},
  {"op":"object.set","at":"page0/s5","fill":"none"},

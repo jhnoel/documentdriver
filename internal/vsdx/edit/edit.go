@@ -147,6 +147,14 @@ type Workspace struct {
 	sheets []writtenSheet
 	// sheetSeen indexes sheets by element.
 	sheetSeen map[*tree.Node]bool
+	// texts are the text parts each input shape had before the plan's
+	// first SetText on it (text.go), so a text set back to the input's
+	// can put them back.
+	texts map[*tree.Node]*textOriginal
+	// grouped are the anchors of the shapes each group the plan made
+	// took in (groupanchor.go), so ungrouping it puts them back where
+	// they stood.
+	grouped map[*tree.Node][]groupAnchor
 }
 
 // failing is the workspace of a package the edit layer refused.
@@ -677,13 +685,10 @@ func (w *Workspace) SetText(shape string, sections, text []byte) error {
 		}
 		textNode = parsed[0]
 	}
+	w.noteText(part, shapeNode)
 	h := w.core.Target(part, shape, []*tree.Node{shapeNode})
 	if err := h.RemoveChildren(core.Path{}, func(c *tree.Node) bool {
-		if !isElem(c, vsd.ElemSection) {
-			return false
-		}
-		n, _ := c.Attr("N")
-		return n == vsd.SectionCharacter || n == vsd.SectionParagraph
+		return !isElem(c, vsd.ElemText) && isTextPart(c)
 	}); err != nil {
 		return err
 	}
