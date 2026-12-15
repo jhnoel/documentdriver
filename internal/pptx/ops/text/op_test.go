@@ -139,6 +139,35 @@ func TestSetMultiBranch(t *testing.T) {
 	}
 }
 
+// TestSetIdentityKeepsOtherBranches: read shows the projected branch, so
+// sending its html back touches no branch, even when another branch
+// shows something else. The bodies are reduced from corpus shapes:
+// an equation shape (Apache POI stress013.pptx slide5 s34; also
+// LibreOffice import-mce.pptx and tdf129372.pptx), whose a14 choice
+// holds the equation in the paragraph and whose fallback is a picture
+// fill with one transparent space; and pandoc's equations.pptx slide2
+// s3, whose choice and fallback hold different text.
+func TestSetIdentityKeepsOtherBranches(t *testing.T) {
+	math := `<p:txBody><a:bodyPr wrap="none"/><a:lstStyle/><a:p><a:pPr/><a14:m><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:r><m:t>x</m:t></m:r></m:oMath></m:oMathPara></a14:m><a:endParaRPr lang="en-US"/></a:p></p:txBody>`
+	picture := `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t> </a:t></a:r></a:p></p:txBody>`
+	choice := `<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr lvl="0" indent="0" marL="0"><a:buNone/></a:pPr><a:r><a:rPr/><a:t>From the unsupported choice</a:t></a:r></a:p></p:txBody>`
+	fallback := strings.Replace(choice, "the unsupported choice", "the fallback", 1)
+	for _, c := range []struct{ name, choice, fallback string }{
+		{"equation with picture fallback", math, picture},
+		{"choice and fallback text differ", choice, fallback},
+	} {
+		f := newFake(t, sp(c.choice), sp(c.fallback))
+		before := []string{f.xml(0), f.xml(1)}
+		if err := Set(f, f.html(0)); err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if f.replaces != 0 || f.xml(0) != before[0] || f.xml(1) != before[1] {
+			t.Errorf("%s: identity set wrote: %d replaces\n%s", c.name, f.replaces, f.xml(1))
+		}
+	}
+}
+
 func TestSetErrors(t *testing.T) {
 	f := newFake(t, sp(diagramBody))
 	if err := Set(f, `<p data-bullet="picture">x</p>`); !errors.Is(err, ErrInexpressible) {

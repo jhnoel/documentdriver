@@ -1599,7 +1599,13 @@ PowerPoint; each says what it rests on.
   read back and must show the HTML, else `ErrInexpressible`.
 - `mc:AlternateContent`: each branch is built from its own body and
   carries its own properties; a branch without a text body fails the
-  operation.
+  operation. HTML the projected branch already shows (what `read`
+  shows) touches no branch, even one that shows something else: an
+  equation's choice and its picture fallback with one transparent space
+  (POI's stress013, LibreOffice's import-mce and tdf129372), or a choice
+  and fallback with different text (pandoc's equations.pptx). Sending
+  `read`'s html back is a no-op; any other html makes every branch show
+  it.
 
 ### text.replace
 

@@ -80,9 +80,10 @@ func txBody(e *tree.Node) *tree.Node { return derive.Child(e, derive.PML, "txBod
 
 // Set is text.set: it makes the object's text body show html. The
 // object's a:bodyPr and a:lstStyle are kept as they are; a shape without
-// a text body gets one with an empty a:bodyPr. When the body already
-// shows html (colours compared as written, not as displayed), nothing is
-// touched. After writing it reads every branch back and fails with
+// a text body gets one with an empty a:bodyPr. When the body read shows
+// (the projected mc:AlternateContent branch) already shows html (colours
+// compared as written, not as displayed), nothing is touched, in any
+// branch. After writing it reads every branch back and fails with
 // ErrInexpressible unless each shows html. Without the part's
 // relationships, hyperlinks show as unresolved and none can be created:
 // see SetWith.
@@ -96,6 +97,14 @@ func SetWith(o Object, html string, rels Rels) error {
 	want, err := Parse(html)
 	if err != nil {
 		return err
+	}
+	// Read shows the projected branch: html it already shows touches no
+	// branch, even one that shows something else (an equation's picture
+	// fallback, a choice with text of its own).
+	if body := o.TextBody(0); body != nil {
+		if _, changed, err := BuildWith(body, want, rels); err == nil && !changed {
+			return nil
+		}
 	}
 	need := false
 	for i := range o.Branches() {
