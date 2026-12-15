@@ -30,16 +30,12 @@ func (s *Sheet) Rel(rid string) (opc.Relationship, bool, error) {
 // AddHyperlinkRel adds an external hyperlink relationship (TargetMode
 // External, ctypes.RelHyperlink) to url to the sheet's relationships,
 // creating the part when the sheet has none (with a content type
-// override when the package has no default for .rels), and returns its
-// id.
+// override when the package has no default for .rels; Finish drops it
+// again when no relationship is left in it), and returns its id.
 func (s *Sheet) AddHyperlinkRel(url string) (string, error) {
-	rels, err := s.w.pkg.Rels(s.ref.Part)
+	rels, err := s.declareRels()
 	if err != nil {
 		return "", err
-	}
-	s.w.core.DeclarePart(rels.Name())
-	if !s.w.pkg.Has(rels.Name()) {
-		s.w.core.DeclarePart(opc.ContentTypesName)
 	}
 	return rels.Add(ctypes.RelHyperlink, url, true)
 }

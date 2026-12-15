@@ -121,9 +121,22 @@ func (s *Sheet) AddVMLPart(text string) (part, rid string, err error) {
 // to the sheet) to the sheet's relationships, creating the part when
 // the sheet has none, declared in the write set.
 func (s *Sheet) addRel(relType, target string) (string, error) {
-	rels, err := s.w.pkg.Rels(s.ref.Part)
+	rels, err := s.declareRels()
 	if err != nil {
 		return "", err
+	}
+	return rels.Add(relType, target, false)
+}
+
+// declareRels returns the sheet's relationships, declared in the write
+// set before a relationship is added to them. When the sheet has no
+// relationships part yet (the first Add creates it), the content types
+// are declared too and the part is recorded in newRels, so that Finish
+// drops it when the plan leaves it empty (dropEmptyNewRels).
+func (s *Sheet) declareRels() (*opc.Rels, error) {
+	rels, err := s.w.pkg.Rels(s.ref.Part)
+	if err != nil {
+		return nil, err
 	}
 	s.w.core.DeclarePart(rels.Name())
 	if !s.w.pkg.Has(rels.Name()) {
@@ -133,7 +146,7 @@ func (s *Sheet) addRel(relType, target string) (string, error) {
 		}
 		s.w.newRels[rels.Name()] = s.ref.Part
 	}
-	return rels.Add(relType, target, false)
+	return rels, nil
 }
 
 // DropRelPart removes the sheet's relationship rid and the part it

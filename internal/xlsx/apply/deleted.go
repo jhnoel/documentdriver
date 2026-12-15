@@ -11,12 +11,12 @@ import (
 // that the result's deleted lists only what the input had, under the
 // input's addresses (docs/contract.md §4): a sheet by its input name, a
 // name by its input id, rows and columns by their input numbers. A
-// sheet, name, row or column an earlier op of the plan made is left
-// out when a later op deletes it.
+// sheet, name, table, row or column an earlier op of the plan made is
+// left out when a later op deletes it.
 //
 // It needs nothing but what each op reports (ops.Env): sheet.add's
-// Created, name.add's changed names, the structural edits (Shifted) and
-// the renames, in plan order.
+// Created, name.add's changed names, table.add's changed tables, the
+// structural edits (Shifted) and the renames, in plan order.
 type origins struct {
 	// sheets maps a sheet's folded current name to its input name, or
 	// to "" for a sheet the plan made. A sheet that is not in it has
@@ -24,6 +24,9 @@ type origins struct {
 	sheets map[string]string
 	// newNames are the folded ids of the defined names the plan made.
 	newNames map[string]bool
+	// newTables are the folded names of the tables the plan made
+	// (table names are workbook-wide and do not follow sheet renames).
+	newTables map[string]bool
 	// edits are the structural edits made so far on each input sheet
 	// (by folded input name), each in the frame it was made in.
 	edits map[string][]formula.Edit
@@ -31,7 +34,7 @@ type origins struct {
 
 // newOrigins returns the tracker of a plan that has not run an op yet.
 func newOrigins() *origins {
-	return &origins{sheets: map[string]string{}, newNames: map[string]bool{}, edits: map[string][]formula.Edit{}}
+	return &origins{sheets: map[string]string{}, newNames: map[string]bool{}, newTables: map[string]bool{}, edits: map[string][]formula.Edit{}}
 }
 
 // sheet returns the input name of the sheet now called name, and false
@@ -74,6 +77,10 @@ func (o *origins) step(name string, env *ops.Env) []string {
 			} else if in, ok := o.sheet(ref.Sheet); ok {
 				out = append(out, model.NameID(in, ref.Name))
 			}
+		case ref.Kind == model.RefTable:
+			if !o.newTables[casefold.Simple(ref.Name)] {
+				out = append(out, d)
+			}
 		case len(deletes) > 0:
 			e := deletes[0]
 			deletes = deletes[1:]
@@ -91,6 +98,17 @@ func (o *origins) step(name string, env *ops.Env) []string {
 	if env.Created != "" {
 		if ref, err := model.ParseRef(env.Created); err == nil && ref.Kind == model.RefSheet {
 			o.sheets[casefold.Simple(ref.Sheet)] = ""
+		}
+	}
+	for _, u := range env.Changed {
+		// Only table.add reports a table unit, and only for a table it
+		// made (an identical table already there writes and reports
+		// nothing).
+		if u.Kind != ops.UnitTable {
+			continue
+		}
+		if ref, err := model.ParseRef(u.ID); err == nil && ref.Kind == model.RefTable {
+			o.newTables[casefold.Simple(ref.Name)] = true
 		}
 	}
 	if name == "name.add" {
