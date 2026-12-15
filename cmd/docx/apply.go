@@ -170,12 +170,16 @@ data-note data-note-id data-ref>, and its content in <aside data-notes>
 at its paragraph's id. create takes read's whole markup of a document
 with notes: each <sup> with its note in the <aside> becomes a new
 footnote or endnote with those paragraphs and tables (a note opens with
-the paragraph holding its mark). paragraph.insert and paragraph.replace
-take the same form for new notes: a <sup data-note data-note-id> with
-no data-ref and, after the paragraph, its note in an <aside
-data-notes>, paragraphs only; a kept reference's note may be sent back
-in the aside only as read shows it. A <footnote> is the short form of
-a note of one paragraph: it holds inline content only.
+the paragraph holding its mark). The mark of a new note is <opaque
+data-kind="note-mark">; a data-ref on it, as read shows, is accepted
+and not used. paragraph.insert and paragraph.replace take the same form
+for new notes: a <sup data-note data-note-id> with no data-ref and,
+after the paragraph, its note in an <aside data-notes>, paragraphs only
+(create also takes tables); a kept reference's note may be sent back
+in the aside only as read shows it. paragraph.insert refuses a <sup
+data-note> with data-ref: it names a note of the document; leave out
+data-ref for a new note. A <footnote> is the short form of a note of
+one paragraph: it holds inline content only.
 
 Placeholders: content the HTML cannot edit (a drawing, a chart, an
 object, a symbol, a note reference, a field, a content control, a ruby,
@@ -186,8 +190,8 @@ data-field>, a <span data-kind> around a content control's text), else
 as an empty <opaque data-ref data-kind></opaque>. Sent back, any element
 with that data-ref is that content, kept byte for byte and moved where
 the html puts it; its text and other attributes are read's and cannot
-be edited there. An <opaque> without data-ref, or one naming nothing in
-the content being replaced, is refused. A replace or set op whose html
+be edited there. An <opaque> without data-ref (but a new note's mark),
+or one naming nothing in the content being replaced, is refused. A replace or set op whose html
 leaves out a placeholder or equation of the content it replaces is
 refused unless its delete field lists the address.
 

@@ -65,6 +65,9 @@ func (o *InsertParagraph) Run(env *Env) error {
 		if err != nil {
 			return parseRejection(err, fields[i])
 		}
+		if err := keptNoteReference(c.Atoms, fields[i]); err != nil {
+			return err
+		}
 		if reads[i], err = env.planNotes(c, fields[i], nil); err != nil {
 			return err
 		}

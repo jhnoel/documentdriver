@@ -66,6 +66,21 @@ func keptNoteOf(ph model.Placeholder, ref string) (keptNote, bool) {
 	return keptNote{kind: build.KindOf(ph.Kind == "endnote"), id: model.AttrOr(ph.Key, "id"), ref: ref}, true
 }
 
+// keptNoteReference refuses, at field, a note reference with read's
+// data-ref among the atoms of a new paragraph (ruling B35): it names a
+// note of the document, which a new paragraph would either reference a
+// second time or copy, and the agent asked for neither. A new note is
+// asked for in plan terms: the reference without data-ref and the
+// note's paragraphs in the value's aside.
+func keptNoteReference(atoms []html.Atom, field string) error {
+	for _, a := range atoms {
+		if a.Kind == html.AtomOpaque && a.Ref != "" && (a.PlaceholderKind == "footnote" || a.PlaceholderKind == "endnote") {
+			return reject("invalid_operation", field, "data-ref %s: a note reference with data-ref names a note of the document; for a new note leave out data-ref and give the note in an aside", a.Ref)
+		}
+	}
+	return nil
+}
+
 // planNotes checks the notes of html value c (field) before anything is
 // written: create's refusals of the notes themselves (build.NewReadNotes),
 // a paragraph style the document does not declare, and, for each note of

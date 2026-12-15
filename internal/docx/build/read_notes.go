@@ -21,6 +21,8 @@ import (
 // note (at the reference), a second note with an id, a note no reference
 // names, a note with no paragraph or whose first block is a table, and
 // one whose first paragraph does not open with its mark (at the aside).
+// The mark is read's placeholder, with its data-ref or, for a new note,
+// without one (ruling B33): a data-ref on it is accepted and not used.
 
 // NoteError refuses read's notes markup as a whole, at At: the path
 // after the html field, "<aside>" for a note, "<sup>" for a reference.
@@ -154,6 +156,9 @@ func noteBlocks(k noteKey, blocks []Block, opt ReadNotesOptions) ([]NoteBlock, e
 			}
 			atoms = atoms[1:]
 		}
+		if err := secondMark(k, atoms); err != nil {
+			return nil, err
+		}
 		body, err := fresh(k, atoms, opt)
 		if err != nil {
 			return nil, err
@@ -201,10 +206,26 @@ func noteTable(k noteKey, t *Table, opt ReadNotesOptions) error {
 				if err := notePara(k, b.Para.Attrs, opt); err != nil {
 					return err
 				}
+				if err := secondMark(k, b.Para.Atoms); err != nil {
+					return err
+				}
 				if _, err := fresh(k, b.Para.Atoms, opt); err != nil {
 					return err
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// secondMark refuses a new note's mark (<opaque data-kind="note-mark">
+// without data-ref, ruling B33) among atoms of note k other than the one
+// opening its first paragraph: a note has one mark. A mark with read's
+// data-ref there is a placeholder, refused as such by the note writer.
+func secondMark(k noteKey, atoms []html.Atom) error {
+	for _, a := range atoms {
+		if a.Kind == html.AtomOpaque && a.PlaceholderKind == "note-mark" && a.Ref == "" {
+			return &InNoteError{Kind: k.kind, ID: k.id, Err: contentErr("a note has one note mark (<opaque data-kind=\"note-mark\">), opening its first paragraph")}
 		}
 	}
 	return nil

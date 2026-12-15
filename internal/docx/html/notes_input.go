@@ -32,6 +32,18 @@ func noteRef(n *htmlx.Node, inline bool) ([]ev, error) {
 	return []ev{emptyEv("note-ref", []tagAttr{valued("kind", kind), valued("id", id)})}, nil
 }
 
+// newNoteMark lowers <opaque data-kind="note-mark"> without data-ref in
+// a note of an <aside data-notes>: the mark of a new note (ruling B33),
+// which has nothing of the input to name. It is a placeholder atom with
+// no address, which the note writer drops where it opens the note's
+// first paragraph and refuses anywhere else.
+func newNoteMark(inline bool) ([]ev, error) {
+	if !inline {
+		return nil, errorf("a note mark (<opaque data-kind=\"note-mark\">) requires a paragraph")
+	}
+	return []ev{emptyEv("opaque", []tagAttr{valued("data-kind", "note-mark")})}, nil
+}
+
 // notes lowers read's <aside data-notes>: each of its <div
 // data-note-body data-note-id> children is a note event around the
 // note's blocks.

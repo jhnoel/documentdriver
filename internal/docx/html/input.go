@@ -321,6 +321,11 @@ func (l *lower) node(n *htmlx.Node, inline bool) ([]ev, error) {
 	if l.document && name == "aside" {
 		return l.notes(n, inline)
 	}
+	if l.inNotes && name == "opaque" && !hasAttr(n, "data-ref") {
+		if kind, _ := n.Attr("data-kind"); kind == "note-mark" {
+			return newNoteMark(inline)
+		}
+	}
 	newImage := l.document && (name == "img" || name == "image")
 	if ref, ok := n.Attr("data-ref"); ok && strings.Contains(ref, "opaque:") && !newImage || name == "opaque" {
 		return placeholder(n, inline)
@@ -850,6 +855,11 @@ func placeholder(n *htmlx.Node, inline bool) ([]ev, error) {
 		return nil, errorf("a placeholder (data-ref=\"%s\") requires a paragraph", ref)
 	}
 	kind, _ := n.Attr("data-kind")
+	if note, ok := n.Attr("data-note"); ok && kind == "" && n.Tag == "sup" {
+		// read shows a note reference as <sup data-note data-ref>: its
+		// kind is the placeholder's (footnote, endnote).
+		kind = note
+	}
 	e := emptyEv("opaque", []tagAttr{valued("data-ref", ref), valued("data-kind", kind)})
 	e.ref = strings.ToUpper(ref[:strings.LastIndex(ref, "opaque:")]) + ref[strings.LastIndex(ref, "opaque:"):]
 	e.content = n.TextContent()
