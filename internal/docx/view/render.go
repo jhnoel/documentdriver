@@ -548,7 +548,8 @@ func (c *partCtx) editable() string {
 }
 
 // commonRunCSS is the inheritable run formatting every run of the group
-// shares, which the paragraph carries so its bare text inherits it. A run or
+// that holds content shares (runHoldsContent: a run with none counts for
+// nothing), which the paragraph carries so its bare text inherits it. A run or
 // hyperlink counts for the paragraph it is nearest to: one walk per
 // paragraph that does not descend into a nested paragraph (a text box's)
 // collects the paragraph's runs and whether it has a hyperlink.
@@ -565,7 +566,9 @@ func (c *partCtx) commonRunCSS(group []*tree.Node, direct bool) inheritFmt {
 			case model.IsW(n, "hyperlink"):
 				hasLink = true
 			case model.IsW(n, "r"):
-				runs = append(runs, c.r.styles.projectRun(n, original, direct))
+				if runHoldsContent(n) {
+					runs = append(runs, c.r.styles.projectRun(n, original, direct))
+				}
 			}
 			return true
 		})
