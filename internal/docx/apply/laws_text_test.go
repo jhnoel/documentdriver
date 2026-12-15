@@ -98,17 +98,26 @@ type textSet struct{ at, text string }
 // text, set by replacing the whole text (select is the text as it
 // stands when the plan runs, earlier ops of the plan included).
 func textReplaceSuite(mode string) *laws.Suite[string] {
-	read := func(path string) ([]laws.Value[string], error) {
-		ps, err := plainParagraphs(path)
-		if err != nil {
-			return nil, err
-		}
-		var out []laws.Value[string]
-		for _, p := range ps {
-			out = append(out, laws.Value[string]{Target: laws.Target{Part: "word/document.xml", Addr: p.id}, V: p.text})
-		}
-		return out, nil
+	return textReplaceSuiteOn(mode, bodyTexts)
+}
+
+// bodyTexts are the texts of the body's plain paragraphs, as values of
+// word/document.xml.
+func bodyTexts(path string) ([]laws.Value[string], error) {
+	ps, err := plainParagraphs(path)
+	if err != nil {
+		return nil, err
 	}
+	var out []laws.Value[string]
+	for _, p := range ps {
+		out = append(out, laws.Value[string]{Target: laws.Target{Part: "word/document.xml", Addr: p.id}, V: p.text})
+	}
+	return out, nil
+}
+
+// textReplaceSuiteOn is textReplaceSuite over the paragraphs read lists
+// (in track mode, body paragraphs only: finalTexts reads the body).
+func textReplaceSuiteOn(mode string, read func(path string) ([]laws.Value[string], error)) *laws.Suite[string] {
 	return &laws.Suite[string]{
 		Name: "text.replace " + mode,
 		Read: func(path string) ([]laws.Value[string], error) {

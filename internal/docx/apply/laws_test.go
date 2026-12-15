@@ -106,6 +106,14 @@ func settleFile(src, dst string, accept bool) error {
 // acceptAuthored accepts the law author's revisions of src in its story
 // parts, writing dst.
 func acceptAuthored(src, dst string) error {
+	return settleStories(src, dst, revise.Options{Accept: true, Select: func(n *tree.Node) bool {
+		return model.AttrOr(n, "author") == lawAuthor
+	}})
+}
+
+// settleStories settles the revisions opt selects in every story part of
+// src (body, headers, footers, footnotes and endnotes), writing dst.
+func settleStories(src, dst string, opt revise.Options) error {
 	if err := laws.CopyFile(src, dst); err != nil {
 		return err
 	}
@@ -123,9 +131,7 @@ func acceptAuthored(src, dst string) error {
 			continue
 		}
 		x := &model.XML{Doc: doc}
-		if _, err := revise.Settle(ws.Core().Story(name, name, revise.Scope(x)), revise.Scope(x), revise.Options{Accept: true, Select: func(n *tree.Node) bool {
-			return model.AttrOr(n, "author") == lawAuthor
-		}}); err != nil {
+		if _, err := revise.Settle(ws.Core().Story(name, name, revise.Scope(x)), revise.Scope(x), opt); err != nil {
 			tx.Rollback()
 			return err
 		}

@@ -184,19 +184,36 @@ func NewNotes(ws *docxedit.Workspace, opt NoteOptions) *Notes {
 // endnote), an image and a placeholder are refused (ErrContent); a
 // document whose notes part of the kind read cannot show (not
 // word/footnotes.xml, word/endnotes.xml) is refused as well.
-func (n *Notes) Add(kind NoteKind, body []html.Atom) (Note, error) { return n.add(kind, nil, body) }
+func (n *Notes) Add(kind NoteKind, body []html.Atom) (Note, error) {
+	return n.add(kind, nil, []NoteParagraph{{Body: body}})
+}
 
-// AddParagraph is Add for a note read showed (create given read's
-// <aside data-notes>): the note's paragraph has the properties attrs
-// gives (build.Properties: its style, or none, and its paragraph CSS)
-// instead of the note text style, and body, the paragraph's content
-// after its note mark as read shows it, follows the mark with no space
-// added. A list paragraph is refused.
-func (n *Notes) AddParagraph(kind NoteKind, attrs html.ParaAttrs, body []html.Atom) (Note, error) {
-	if attrs.List.OK || attrs.Num.OK {
-		return Note{}, &ElementError{Element: kind.Name(), Msg: "a note's paragraph cannot be a list item"}
+// NoteParagraph is one paragraph of a note read showed: its properties
+// as read shows them (build.Properties: its style, or none, and its
+// paragraph CSS) and its content (in the first paragraph, the content
+// after its note mark).
+type NoteParagraph struct {
+	// Attrs are the paragraph's properties.
+	Attrs html.ParaAttrs
+	// Body is the paragraph's inline content.
+	Body []html.Atom
+}
+
+// AddParagraphs is Add for a note read showed (create given read's
+// <aside data-notes>): the note has one paragraph per entry of paras, at
+// least one, each with the properties its Attrs give instead of the
+// note text style; the first opens with the note mark, its Body
+// following the mark with no space added. A list paragraph is refused.
+func (n *Notes) AddParagraphs(kind NoteKind, paras []NoteParagraph) (Note, error) {
+	if len(paras) == 0 {
+		return Note{}, &ElementError{Element: kind.Name(), Msg: kind.Article() + " has at least one paragraph"}
 	}
-	return n.add(kind, &attrs, body)
+	for _, p := range paras {
+		if p.Attrs.List.OK || p.Attrs.Num.OK {
+			return Note{}, &ElementError{Element: kind.Name(), Msg: "a note's paragraph cannot be a list item"}
+		}
+	}
+	return n.add(kind, &paras[0].Attrs, paras)
 }
 
 // checkNoteBody returns a copy of a new note's body with copied
@@ -223,16 +240,22 @@ func checkNoteBody(kind NoteKind, body []html.Atom) ([]html.Atom, error) {
 	return body, nil
 }
 
-// add writes a note of the kind: its paragraph in the note text style,
-// the mark, a space and body; with attrs, in attrs' properties, the mark
-// and body.
-func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, body []html.Atom) (Note, error) {
-	body, err := checkNoteBody(kind, body)
-	if err != nil {
-		return Note{}, err
+// add writes a note of the kind, one paragraph per entry of paras. Its
+// first paragraph is in the note text style and holds the mark, a space
+// and its body; with attrs (a note read showed), every paragraph is in
+// its own entry's properties and the first holds the mark and its body.
+func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteParagraph) (Note, error) {
+	bodies := make([][]html.Atom, len(paras))
+	for i, p := range paras {
+		body, err := checkNoteBody(kind, p.Body)
+		if err != nil {
+			return Note{}, err
+		}
+		bodies[i] = body
 	}
 	s := n.kinds[kind]
 	if s == nil {
+		var err error
 		if s, err = n.setup(kind); err != nil {
 			return Note{}, err
 		}
@@ -241,10 +264,6 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, body []html.Atom) (Not
 	name := kind.Name()
 	id := strconv.FormatInt(s.next, 10)
 	s.next++
-	pid, err := n.paraID()
-	if err != nil {
-		return Note{}, err
-	}
 	ppr, space := "", `<w:r><w:t xml:space="preserve"> </w:t></w:r>`
 	if s.textStyle != "" && attrs == nil {
 		ppr = `<w:pPr><w:pStyle w:val="` + string(tree.EscapeText(s.textStyle)) + `"/></w:pPr>`
@@ -253,7 +272,8 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, body []html.Atom) (Not
 		space = ""
 	}
 	frag := `<w:` + name + ` w:id="` + id + `"><w:p>` + ppr +
-		`<w:r>` + s.refRPr + `<w:` + name + `Ref/></w:r>` + space + `</w:p></w:` + name + `>`
+		`<w:r>` + s.refRPr + `<w:` + name + `Ref/></w:r>` + space + `</w:p>` +
+		strings.Repeat(`<w:p/>`, len(paras)-1) + `</w:` + name + `>`
 	nodes, err := n.ws.Core().Parse(s.root, []byte(frag), nsW)
 	if err != nil || len(nodes) != 1 {
 		return Note{}, errors.Join(fmt.Errorf("build: a new %s did not parse", name), err)
@@ -262,38 +282,51 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, body []html.Atom) (Not
 	if err := s.h.PlaceAt(s.root, note, nil); err != nil {
 		return Note{}, err
 	}
-	p := model.ChildW(note, "p")
 	if !s.declaredParaPrefix {
 		if err := n.ws.Core().EnsureRootNamespace(kind.part(), docxedit.W14.Prefix, docxedit.W14.URIs[0], true); err != nil {
 			return Note{}, err
 		}
 		s.declaredParaPrefix = true
 	}
-	if err := s.h.SetNodeAttr(p, docxedit.W14.Prefix+":paraId", pid); err != nil {
-		return Note{}, err
-	}
-	mark := p.Elements()
-	if ppr != "" {
-		mark = mark[1:]
-	}
-	if attrs != nil {
-		if err := Properties(s.h, p, *attrs); err != nil {
+	var groups [][]*tree.Node
+	i := 0
+	for p := model.ChildW(note, "p"); p != nil; p = model.NextElement(p) {
+		pid, err := n.paraID()
+		if err != nil {
 			return Note{}, err
 		}
-	}
-	content, err := Inline(s.h, p, nil, body, Options{Link: s.link, ComplexFields: n.opt.ComplexFields})
-	if err != nil {
-		return Note{}, err
-	}
-	if n.opt.Track != nil {
-		groups := content.Groups
-		if len(groups) > 0 && model.PrevElement(groups[0][0]) == mark[len(mark)-1] {
+		if err := s.h.SetNodeAttr(p, docxedit.W14.Prefix+":paraId", pid); err != nil {
+			return Note{}, err
+		}
+		var mark []*tree.Node
+		if i == 0 {
+			if mark = p.Elements(); ppr != "" {
+				mark = mark[1:]
+			}
+		}
+		if attrs != nil {
+			if err := Properties(s.h, p, paras[i].Attrs); err != nil {
+				return Note{}, err
+			}
+		}
+		content, err := Inline(s.h, p, nil, bodies[i], Options{Link: s.link, ComplexFields: n.opt.ComplexFields})
+		if err != nil {
+			return Note{}, err
+		}
+		pg := content.Groups
+		switch {
+		case mark == nil:
+		case len(pg) > 0 && model.PrevElement(pg[0][0]) == mark[len(mark)-1]:
 			// The body's first runs follow the mark: one insertion, as
 			// Word records a new note.
-			groups = append([][]*tree.Node{append(mark, groups[0]...)}, groups[1:]...)
-		} else {
-			groups = append([][]*tree.Node{mark}, groups...)
+			pg = append([][]*tree.Node{append(mark, pg[0]...)}, pg[1:]...)
+		default:
+			pg = append([][]*tree.Node{mark}, pg...)
 		}
+		groups = append(groups, pg...)
+		i++
+	}
+	if n.opt.Track != nil {
 		for _, g := range groups {
 			if err := n.opt.Track(s.h, g); err != nil {
 				return Note{}, err

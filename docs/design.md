@@ -4815,14 +4815,18 @@ v1.
   docx lowering turns the `<sup>` into an `html.AtomNote` with `NoteID`
   and the aside into notes events, which `html.ParseDocumentNotes`
   takes out of the sections (`html.Note`: kind, id, blocks).
-- One writer: `build.Footnotes.AddParagraph` is `Add` with the note's
-  paragraph as read shows it: `build.Properties` of its attributes
-  (style or none, paragraph CSS) instead of the footnote text style, and
-  no space after the mark (read shows the note's own text after it).
+- One writer: `build.Notes.AddParagraphs` is `Add` with the note's
+  paragraphs as read shows them, one or more: each paragraph's
+  `build.Properties` of its attributes (style or none, paragraph CSS)
+  instead of the note text style, the mark opening the first, and no
+  space after the mark (read shows the note's own text after it). A
+  single-paragraph `Add` (the `<footnote>` element) writes what it
+  wrote before.
   `build.Options.ReadNote` writes the note a reference names; create's
-  `readNotes` (`create/notes.go`) checks the notes first (footnotes only;
-  one paragraph opening with its `note-mark` placeholder; a style of the
-  template or `FootnoteText`) and refuses a reference with no note, a
+  `readNotes` (`create/notes.go`) checks the notes first (paragraphs
+  only, no table; the first opening with its `note-mark` placeholder,
+  the others holding none; each a style of the template or the note
+  text style) and refuses a reference with no note, a
   second reference, and a note with no reference.
 - New notes take the next free id, so notes are renumbered in reference
   order. Round trip (`TestCreateReadNotesRoundTrip`,
@@ -4833,6 +4837,9 @@ v1.
   (`knownBodyDifferences`), 42 refused at a path into the HTML (the
   largest groups: localized note styles 9, other localized styles 7,
   endnotes 8, several-paragraph notes 6).
+  Notes of several paragraphs since: 8 equal; of the 8 documents refused
+  only for that before, 1 is equal, 3 are refused for a table in a note
+  and 4 for a paragraph style a new document does not have.
 
 ## Endnotes: `<endnote>` beside `<footnote>` (2026-12-14)
 

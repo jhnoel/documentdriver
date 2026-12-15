@@ -140,6 +140,53 @@ func TestCreateReadNotesKeepParagraph(t *testing.T) {
 	}
 }
 
+// TestCreateReadNotesSeveralParagraphs: a note of several paragraphs in
+// read's markup is one note with those paragraphs, each with its own
+// style and CSS (an empty one included), the mark opening the first;
+// the created document reads the same, ids aside, for footnotes and
+// endnotes.
+func TestCreateReadNotesSeveralParagraphs(t *testing.T) {
+	mark := func(n string) string { return `<opaque data-ref="opaque:` + n + `" data-kind="note-mark"></opaque>` }
+	in := `<p>a<sup data-note="footnote" data-note-id="4"><a>1</a></sup> b<sup data-note="endnote" data-note-id="9"><a>i</a></sup> c<sup data-note="footnote" data-note-id="5"><a>2</a></sup></p>` +
+		`<aside data-notes="footnote"><div data-note-body="footnote" data-note-id="4"><p data-style="FootnoteText">` + mark("1") + ` First <b>one</b>.</p>` +
+		`<p data-style="Quote" style="text-align:right;">Second, <a href="https://example.com/n">linked</a>.</p><p data-style="FootnoteText"></p></div>` +
+		`<div data-note-body="footnote" data-note-id="5"><p>` + mark("2") + ` Only.</p></div></aside>` +
+		`<aside data-notes="endnote"><div data-note-body="endnote" data-note-id="9"><p data-style="EndnoteText">` + mark("3") + ` E1</p><p data-style="EndnoteText">E2<br>line</p></div></aside>`
+	out := created(t, in)
+	notes := createdPart(t, out, "/word/footnotes.xml")
+	for _, w := range []string{
+		`<w:footnote w:id="1"><w:p w14:paraId="`,
+		`<w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> First </w:t></w:r>`,
+		`</w:p><w:p w14:paraId="`,
+		`<w:pPr><w:pStyle w:val="Quote"/><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve">Second, </w:t></w:r><w:hyperlink`,
+		`"><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr></w:p></w:footnote><w:footnote w:id="2">`,
+	} {
+		if !strings.Contains(notes, w) {
+			t.Errorf("footnotes part has no %s:\n%s", w, notes)
+		}
+	}
+	if n := strings.Count(notes, "<w:footnoteRef/>"); n != 2 {
+		t.Errorf("footnotes part has %d note marks, want 2:\n%s", n, notes)
+	}
+	end := createdPart(t, out, "/word/endnotes.xml")
+	if !strings.Contains(end, `<w:pPr><w:pStyle w:val="EndnoteText"/></w:pPr><w:r><w:t>E2</w:t><w:br/><w:t>line</w:t></w:r></w:p></w:endnote>`) || strings.Count(end, "<w:endnoteRef/>") != 1 {
+		t.Errorf("endnotes part does not hold the note's two paragraphs, one mark:\n%s", end)
+	}
+	if err := integrity.GateCreated(out); err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+	m := markupOf(t, out)
+	_, wantNotes, _ := strings.Cut(sameNotesContent(in), "\nnotes:\n")
+	_, gotNotes, _ := strings.Cut(sameNotesContent(m), "\nnotes:\n")
+	if gotNotes = strings.ReplaceAll(gotNotes, "</p>\n<p", "</p><p"); gotNotes != wantNotes {
+		t.Errorf("a note of several paragraphs does not read the same:\n%s\n%s", wantNotes, gotNotes)
+	}
+	again := markupOf(t, created(t, m))
+	if a, b := sameNotesContent(m), sameNotesContent(again); a != b {
+		t.Errorf("read's markup of a note of several paragraphs does not read the same when created again:\n%s\n%s", a, b)
+	}
+}
+
 // TestCreateReadNotesRefusals: read's notes markup create cannot turn
 // back into notes is refused at a path into the HTML, never dropped.
 func TestCreateReadNotesRefusals(t *testing.T) {
@@ -157,7 +204,13 @@ func TestCreateReadNotesRefusals(t *testing.T) {
 		{`<p>a` + ref("1") + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p>`)), "html<sup>", "a second reference to footnote 1"},
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p>`), note("2", `<p>`+mark+` y</p>`)), "html<aside>", "footnote 2 in <aside data-notes> has no reference"},
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p>`), note("1", `<p>`+mark+` y</p>`)), "html<aside>", `two notes in <aside data-notes> have data-note-id "1"`},
-		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p><p>y</p>`)), "html<aside>", "has several paragraphs"},
+		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p><p>`+mark+` y</p>`)), "html", "footnote 1 in <aside data-notes>: data-ref opaque:1 is a placeholder"},
+		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>x</p><p>`+mark+` y</p>`)), "html<aside>", "its first paragraph must open with its note mark"},
+		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p><p data-style="Funotentext">y</p>`)), "html@class", `footnote 1 in <aside data-notes>: class "Funotentext" names no paragraph style`},
+		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p><ol><li>y</li></ol>`)), "html<footnote>", "list item"},
+		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p><table><tr><td>y</td></tr></table>`)), "html<aside>", "has a table"},
+		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p><p>y<img src="data:image/png;base64,iVBORw0KGgo="></p>`)), "html<img>", "footnote 1 in <aside data-notes>:"},
+		{`<p>a` + ref("1") + `</p>` + aside(note("1", ``)), "html<aside>", "its first paragraph must open with its note mark"},
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<table><tr><td>x</td></tr></table>`)), "html<aside>", "has a table"},
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>x</p>`)), "html<aside>", "must open with its note mark"},
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x<opaque data-ref="opaque:2" data-kind="drawing"></opaque></p>`)), "html", "footnote 1 in <aside data-notes>: data-ref opaque:2 is a placeholder"},
@@ -169,7 +222,7 @@ func TestCreateReadNotesRefusals(t *testing.T) {
 		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p>` + aside(note("1", `<p>`+mark+` x</p>`)), "html<sup>", `<sup data-note-id="1"> names no note in <aside data-notes="endnote">`},
 		{`<p>a` + ref("1") + `</p>` + aside(note("1", `<p>`+mark+` x</p>`)) + `<aside data-notes="endnote"><div data-note-body="endnote" data-note-id="1"><p>` + mark + ` x</p></div></aside>`, "html<aside>", "endnote 1 in <aside data-notes> has no reference"},
 		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="endnote"><div data-note-body="endnote" data-note-id="1"><p>` + mark + ` x<footnote>y</footnote></p></div></aside>`, "html<footnote>", "an endnote's body cannot hold a footnote"},
-		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="endnote"><div data-note-body="endnote" data-note-id="1"><p>` + mark + ` x</p><p>y</p></div></aside>`, "html<aside>", "endnote 1 in <aside data-notes> has several paragraphs"},
+		{`<p>a<sup data-note="endnote" data-note-id="1"><a>1</a></sup></p><aside data-notes="endnote"><div data-note-body="endnote" data-note-id="1"><p>` + mark + ` x</p><table><tr><td>y</td></tr></table></div></aside>`, "html<aside>", "endnote 1 in <aside data-notes> has a table"},
 		{`<header><p>h` + ref("1") + `</p></header><p>a</p>` + aside(note("1", `<p>`+mark+` x</p>`)), "html<sup>", "can stand only in a paragraph of the document's body"},
 		{`<p>a<sup data-note="footnote"><a>1</a></sup></p>`, "html", "needs the data-note-id"},
 		{`<p>a</p><aside data-notes="comment"></aside>`, "html", `data-notes="footnote" or "endnote"`},

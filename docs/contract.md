@@ -1706,15 +1706,16 @@ asset address (put the asset's `data_url` from `read --kind assets` in
 reference (`<sup data-note="footnote" data-note-id>`, or
 `data-note="endnote"`) becomes a new note of its kind whose content is
 its note in `<aside data-notes="footnote">` (`"endnote"`), the note's
-one paragraph as `read` shows it (its style, which must be one of the
-new document's, `FootnoteText` or `EndnoteText`, its paragraph CSS, and
-the content after its note mark, with no space added). Notes take the
+paragraphs as `read` shows them, one or more (each one's style, which
+must be one of the new document's, `FootnoteText` or `EndnoteText`, its
+paragraph CSS, and its content; the first opens with its note mark, and
+its content after the mark follows with no space added). Notes take the
 next free id of their kind, so each kind is numbered in reference order; the markup then reads
 the same, but for addresses, note ids and the section's page. Refused
 with `invalid_operation`: a reference naming no note, or a second
 reference to one note (`html<sup>`); a note no reference names, a
-second note with an id, a note of several paragraphs or a table, or one
-whose paragraph does not open with its note mark (`html<aside>`); a
+second note with an id, a note with a table, or one whose first
+paragraph does not open with its note mark (`html<aside>`); a
 reference in a header or footer (`html<sup>`); and content of a note
 create cannot build, at its
 element's path, its message naming the note. `<aside>` is accepted only
@@ -2154,7 +2155,13 @@ are the author's insertion.
   (address it with the text ops). Sent back, the `<sup>` keeps its note;
   a `<footnote>` or `<endnote>` always makes a new one. To `create`, the `<sup>` and its
   note in the `<aside>` make a new note with that content (§4).
-- Notes with several paragraphs are out of scope.
+- A note of several paragraphs (contract change, owner sign-off
+  pending): `read` shows each of them in the note's
+  `<div data-note-body>`, with its `id`, and the text ops edit each by
+  that id; `create` writes one from `read`'s markup (§4). A
+  `<footnote>` or `<endnote>` holds inline content, one paragraph:
+  block content inside it is refused, so an operation writes a new
+  note of one paragraph only.
 
 docx, where HTML is a whole paragraph (`paragraph.insert`, and
 `paragraph.replace`, each `html` value or list item):
