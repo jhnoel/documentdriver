@@ -65,6 +65,13 @@ func withCustom(t *testing.T, body string, rel, override bool) string {
 	return path
 }
 
+// bareHead is the custom properties root Lucidchart writes: no vt
+// binding (corpus apache-poi github260.vsdx).
+const bareHead = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties">`
+
+// vtDecl declares the value types prefix vt.
+const vtDecl = `xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"`
+
 // customBytes returns the working copy's docProps/custom.xml.
 func customBytes(t *testing.T, w *Workspace) string {
 	t.Helper()
@@ -120,6 +127,14 @@ func TestSetRecalcDocumentExisting(t *testing.T) {
 			customHead + other + `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="7" name="RecalcDocument"><vt:bool>true</vt:bool></property></Properties>`, true},
 		{"true", customHead + other + `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="7" name="RecalcDocument"><vt:bool>true</vt:bool></property></Properties>`,
 			customHead + other + `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="7" name="RecalcDocument"><vt:bool>true</vt:bool></property></Properties>`, false},
+		// The root does not bind vt (Lucidchart, hunt2 finding 3): the
+		// value element declares it.
+		{"absent-no-vt", bareHead + `</Properties>`,
+			bareHead + `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="RecalcDocument"><vt:bool ` + vtDecl + `>true</vt:bool></property></Properties>`, true},
+		{"false-no-vt", bareHead + `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="5" name="RecalcDocument"><vt:bool ` + vtDecl + `>false</vt:bool></property></Properties>`,
+			bareHead + `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="5" name="RecalcDocument"><vt:bool ` + vtDecl + `>true</vt:bool></property></Properties>`, true},
+		{"true-no-vt", bareHead + `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="5" name="RecalcDocument"><vt:bool ` + vtDecl + `>true</vt:bool></property></Properties>`,
+			bareHead + `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="5" name="RecalcDocument"><vt:bool ` + vtDecl + `>true</vt:bool></property></Properties>`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := mustBegin(t, withCustom(t, tc.in, true, true))

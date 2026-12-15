@@ -40,6 +40,8 @@ var ErrCustomUnreadable = errors.New("vsdx edit: docProps/custom.xml cannot be r
 //   - A custom.xml with RecalcDocument true: nothing changes.
 //   - One with RecalcDocument otherwise: that property's value becomes
 //     <vt:bool>true</vt:bool>, nothing else changes.
+//   - When the root does not bind the vt prefix, the value element
+//     written declares it (trueValue).
 //   - One without it: a property is added before </Properties> with
 //     pid one more than the largest pid there (at least 2), the other
 //     bytes kept.
@@ -50,7 +52,7 @@ var ErrCustomUnreadable = errors.New("vsdx edit: docProps/custom.xml cannot be r
 func (w *Workspace) SetRecalcDocument() (bool, error) {
 	if !w.pkg.Has(customPart) {
 		body := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
-			`<Properties xmlns="` + customNS + `" xmlns:vt="` + customVTNS + `">` + recalcProperty(2, "") + `</Properties>`
+			`<Properties xmlns="` + customNS + `" xmlns:vt="` + customVTNS + `">` + recalcProperty(2, "", false) + `</Properties>`
 		if err := w.AddPart(customPart, []byte(body), ctypes.CTCustomProperties); err != nil {
 			return false, err
 		}
@@ -135,13 +137,27 @@ func (w *Workspace) hasCustomRel() (bool, error) {
 	return false, nil
 }
 
-// recalcProperty returns a RecalcDocument property element with pid,
-// the vt prefix as the part declares it ("" for "vt").
-func recalcProperty(pid int, vt string) string {
+// recalcProperty returns a RecalcDocument property element with pid
+// and the value element trueValue(vt, declare) gives.
+func recalcProperty(pid int, vt string, declare bool) string {
+	return `<property fmtid="` + customFMTID + `" pid="` + strconv.Itoa(pid) + `" name="RecalcDocument">` + trueValue(vt, declare) + `</property>`
+}
+
+// trueValue returns the value element <vt:bool>true</vt:bool> with the
+// prefix vt ("" for "vt"). With declare, the element binds the prefix
+// to the value types namespace itself: the root of the part does not
+// (Lucidchart writes a bare Properties root, corpus apache-poi
+// github260.vsdx), and the value element is the only element vsdx
+// writes that uses it.
+func trueValue(vt string, declare bool) string {
 	if vt == "" {
 		vt = "vt"
 	}
-	return `<property fmtid="` + customFMTID + `" pid="` + strconv.Itoa(pid) + `" name="RecalcDocument"><` + vt + `:bool>true</` + vt + `:bool></property>`
+	decl := ""
+	if declare {
+		decl = ` xmlns:` + vt + `="` + customVTNS + `"`
+	}
+	return `<` + vt + `:bool` + decl + `>true</` + vt + `:bool>`
 }
 
 // recalcEdit returns src with RecalcDocument true, and whether it
@@ -215,7 +231,7 @@ func recalcEdit(src string) (string, bool, error) {
 	if !sawRoot || rootEnd < 0 {
 		return "", false, errors.New("no Properties element")
 	}
-	prefix := vtPrefix(src)
+	prefix, bound := vtPrefix(src)
 	if foundProp {
 		if valStart >= 0 && valEnd > valStart && xmlscan.DecodeText(valText) == "true" && isBoolElement(src, valStart, prefix) {
 			return src, false, nil
@@ -223,16 +239,17 @@ func recalcEdit(src string) (string, bool, error) {
 		if valStart < 0 || valEnd < 0 {
 			return "", false, errors.New("RecalcDocument has no value element")
 		}
-		out, err := xmlscan.Apply(src, []xmlscan.Edit{{Start: valStart, End: valEnd, Text: "<" + prefix + ":bool>true</" + prefix + ":bool>"}})
+		out, err := xmlscan.Apply(src, []xmlscan.Edit{{Start: valStart, End: valEnd, Text: trueValue(prefix, !bound)}})
 		return out, err == nil, err
 	}
-	out, err := xmlscan.Apply(src, []xmlscan.Edit{{Start: rootEnd, End: rootEnd, Text: recalcProperty(maxPID+1, prefix)}})
+	out, err := xmlscan.Apply(src, []xmlscan.Edit{{Start: rootEnd, End: rootEnd, Text: recalcProperty(maxPID+1, prefix, !bound)}})
 	return out, err == nil, err
 }
 
 // vtPrefix returns the prefix the root element binds to the value types
-// namespace, "vt" when it binds none (corpus parts always bind vt).
-func vtPrefix(src string) string {
+// namespace and true, or "vt" and false when the root binds none (most
+// corpus parts bind vt; Lucidchart's do not).
+func vtPrefix(src string) (string, bool) {
 	for i := 0; i < len(src); {
 		t, err := xmlscan.Next(src, i)
 		if err != nil {
@@ -241,14 +258,14 @@ func vtPrefix(src string) string {
 		if t.IsElement() {
 			for a := range xmlscan.Attrs(src, t) {
 				if name, ok := strings.CutPrefix(a.Name(src), "xmlns:"); ok && a.Value(src) == customVTNS {
-					return name
+					return name, true
 				}
 			}
 			break
 		}
 		i = t.End
 	}
-	return "vt"
+	return "vt", false
 }
 
 // isBoolElement reports whether the element starting at start is

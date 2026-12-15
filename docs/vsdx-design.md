@@ -340,7 +340,13 @@ Policy (the xlsx precedent made explicit for Visio):
 5. A plan that changes nothing writes nothing (no RecalcDocument).
    `RecalcDocument` is the third stated exception to "untargeted bytes
    unchanged" (contract draft section 9), with `docProps/custom.xml`
-   created when absent (its content type and rel from ctypes).
+   created when absent (its content type and rel from ctypes). An
+   existing part whose root binds no prefix to the value types
+   namespace (Lucidchart's export writes a bare `<Properties>` root,
+   corpus apache-poi `github260.vsdx`) gets the binding on the value
+   element vsdx writes (`<vt:bool xmlns:vt="...">true</vt:bool>`), the
+   only element there that uses it; the root and every other byte are
+   kept (hunt2 finding 3: the save used to fail as `internal`).
 
 ### (d) Connectors: glue as a graph, and glued writes
 

@@ -19,6 +19,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/doc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
+	"github.com/jhnoel/documentdriver/internal/vsdx/read"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
@@ -342,7 +343,15 @@ func staleHazards(res *plan.Result) []plan.Hazard {
 // docProps/custom.xml part and its relationship and Override.
 func withMalformedCustom(t *testing.T, body string) string {
 	t.Helper()
-	src, err := laws.Parts(vsdxtest.Fixture(t, "v1-minimal"))
+	return withCustomOn(t, vsdxtest.Fixture(t, "v1-minimal"), body)
+}
+
+// withCustomOn copies the drawing at path into a new file whose
+// docProps/custom.xml is body, with its relationship and Override
+// (the drawing must have no custom.xml).
+func withCustomOn(t *testing.T, path, body string) string {
+	t.Helper()
+	src, err := laws.Parts(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +360,7 @@ func withMalformedCustom(t *testing.T, body string) string {
 		`<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>`, 1)
 	rels := string(src["/_rels/.rels"])
 	rels = strings.Replace(rels, "</Relationships>",
-		`<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>`, 1)
+		`<Relationship Id="rIdCustom" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/></Relationships>`, 1)
 	src["/[Content_Types].xml"] = []byte(ct)
 	src["/_rels/.rels"] = []byte(rels)
 	src["/docProps/custom.xml"] = []byte(body)
@@ -371,11 +380,11 @@ func withMalformedCustom(t *testing.T, body string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "malformed-custom.vsdx")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	out := filepath.Join(t.TempDir(), "custom.vsdx")
+	if err := os.WriteFile(out, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return path
+	return out
 }
 
 // partBytes returns the bytes of part name in the drawing at path.
@@ -457,6 +466,54 @@ func TestStaleMalformedCustom(t *testing.T) {
 	}
 	if in, outBytes := partBytes(t, path, "/docProps/custom.xml"), partBytes(t, out, "/docProps/custom.xml"); !bytes.Equal(in, outBytes) {
 		t.Errorf("custom.xml changed: input %q, output %q", in, outBytes)
+	}
+}
+
+// TestStaleCustomWithoutVT checks a defect the input had (contract
+// section 10, hunt2 finding 3): a docProps/custom.xml that does not
+// declare the vt prefix (Lucidchart's export, corpus apache-poi
+// github260.vsdx) never blocks a save that leaves values stale. The
+// output asks Visio to recalculate, alongside the drawing with no
+// custom.xml and the one whose RecalcDocument is false.
+func TestStaleCustomWithoutVT(t *testing.T) {
+	const (
+		ns   = `xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"`
+		vtNS = `xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"`
+	)
+	for _, tc := range []struct{ name, body string }{
+		{"lucidchart", `<Properties ` + ns + `></Properties>`},
+		{"lucidchart-other-property", `<Properties ` + ns + `><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="X"><vt:lpwstr ` + vtNS + `>x</vt:lpwstr></property></Properties>`},
+		{"recalc-false", `<Properties ` + ns + ` ` + vtNS + `><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="RecalcDocument"><vt:bool>false</vt:bool></property></Properties>`},
+		{"absent", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := vsdxtest.Fixture(t, "v1-minimal")
+			if tc.body != "" {
+				path = withMalformedCustom(t, tc.body)
+			}
+			out := filepath.Join(t.TempDir(), "out.vsdx")
+			res, err := Run(path, wirePlan(&wireOp{Value: "2", Stale: "PageSheet.PageWidth left stale"}), Options{Out: out})
+			if err != nil {
+				t.Fatalf("stale run: %v", err)
+			}
+			if got := staleHazards(res); len(got) != 1 || got[0].Detail != "PageSheet.PageWidth left stale" {
+				t.Errorf("stale hazards %+v", got)
+			}
+			pkg, err := opc.Open(out)
+			if err != nil {
+				t.Fatalf("open output: %v", err)
+			}
+			d, err := doc.Open(pkg)
+			if err != nil {
+				t.Fatalf("doc.Open output: %v", err)
+			}
+			if !d.Recalc {
+				t.Error("the output does not ask Visio to recalculate on open")
+			}
+			if err := pkg.Close(); err != nil {
+				t.Fatalf("close output: %v", err)
+			}
+		})
 	}
 }
 
@@ -543,5 +600,91 @@ func TestChangedOnceFirstChangeOrder(t *testing.T) {
 	wantDup := []string{"page0", "page0/s7"}
 	if got := changedIDs(t, dupRes); !equalStrings(got, wantDup) {
 		t.Errorf("duplicate changed ids %v, want %v", got, wantDup)
+	}
+}
+
+// TestStaleCustomWithoutVTLaws checks the write laws for a stale save
+// on a drawing whose custom.xml binds no vt prefix (hunt2 finding 3)
+// with the hunt's own plan (a rectangle and a connector glued to it
+// with its end off the site). The laws harness cannot run them: its
+// untargeted law lets one part change, and a stale save changes the
+// page and docProps/custom.xml (contract section 9, the third
+// exception). So, outside it:
+//   - read after write: read shows values_stale, and custom.xml is the
+//     input with exactly the RecalcDocument property added;
+//   - untargeted: every other part but the page is byte for byte the
+//     input's;
+//   - identity: a second stale save leaves custom.xml as it is;
+//   - atomicity: the plan with a failing op after it changes nothing;
+//   - sequencing: the two plans in one equal them one after the other.
+func TestStaleCustomWithoutVTLaws(t *testing.T) {
+	const (
+		bare = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties"></Properties>`
+		want = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties">` +
+			`<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="RecalcDocument">` +
+			`<vt:bool xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">true</vt:bool></property></Properties>`
+		page   = "/visio/pages/page1.xml"
+		custom = "/docProps/custom.xml"
+	)
+	stale := func(name string, y float64) []ops.Spec {
+		return []ops.Spec{
+			&ops.ObjectAddSpec{At: "page0", Geom: "rect", Box: []float64{10, y, 100, 40}, As: name},
+			&ops.ObjectAddSpec{At: "page0", Kind: "connector", From: []float64{0, 0}, To: []float64{50, 300}, FromGlue: "$" + name + ":1"},
+		}
+	}
+	src := withCustomOn(t, vsdxtest.Fixture(t, "v1-minimal"), bare)
+	dir := t.TempDir()
+	one := filepath.Join(dir, "one.vsdx")
+	res, err := Run(src, &ops.Plan{Ops: stale("a", 10)}, Options{Out: one})
+	if err != nil {
+		t.Fatalf("stale plan: %v", err)
+	}
+	if len(staleHazards(res)) != 1 {
+		t.Fatalf("hazards %+v, want stale-values", res.Hazards)
+	}
+	if got := string(partBytes(t, one, custom)); got != want {
+		t.Errorf("custom.xml =\n%s\nwant\n%s", got, want)
+	}
+	sum, err := read.Document(readFile(t, one), "BASE")
+	if err != nil || !sum.ValuesStale {
+		t.Errorf("read after the stale save: values_stale %v, %v", sum != nil && sum.ValuesStale, err)
+	}
+	pa, err := laws.Parts(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pb, err := laws.Parts(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n, b := range pa {
+		if n != page && n != custom && !bytes.Equal(b, pb[n]) {
+			t.Errorf("untargeted part %s changed", n)
+		}
+	}
+	if len(pa) != len(pb) {
+		t.Errorf("part count %d -> %d", len(pa), len(pb))
+	}
+	two := filepath.Join(dir, "two.vsdx")
+	if _, err := Run(one, &ops.Plan{Ops: stale("b", 100)}, Options{Out: two}); err != nil {
+		t.Fatalf("second stale plan: %v", err)
+	}
+	if got := string(partBytes(t, two, custom)); got != want {
+		t.Errorf("a second stale save changed custom.xml:\n%s", got)
+	}
+	both := filepath.Join(dir, "both.vsdx")
+	if _, err := Run(src, &ops.Plan{Ops: append(stale("a", 10), stale("b", 100)...)}, Options{Out: both}); err != nil {
+		t.Fatalf("both plans in one: %v", err)
+	}
+	if err := laws.SameParts(two, both, ""); err != nil {
+		t.Errorf("[a, b] differs from [a] then [b]: %v", err)
+	}
+	before := readFile(t, src)
+	failing := append(stale("a", 10), &ops.ObjectSetSpec{At: "page0/s999999", Box: []float64{0, 0, 72, 36}})
+	if _, err := Run(src, &ops.Plan{Ops: failing}, Options{}); err == nil {
+		t.Fatal("a plan with a failing op applied")
+	}
+	if !bytes.Equal(readFile(t, src), before) {
+		t.Error("a failing plan changed the input")
 	}
 }
