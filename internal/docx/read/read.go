@@ -218,9 +218,11 @@ func listing(v Object, kind string) Object {
 // Find runs the find command: the paragraph entries whose text in view
 // contains query, the body's (paragraphEntries) then those of the
 // headers, footers and notes read shows (storyEntries). viewName is
-// "markup", "final" or "original". A paragraph read leaves out of a table
-// in that view (a vertically merged continuation cell, a removed row) is
-// not listed: find lists only what read shows (view.Visibility). With
+// "markup", "final" or "original". A paragraph read does not show with
+// its own address in that view is not listed: one in a vertically merged
+// continuation cell or a removed row, and, in the final and original
+// views, one a tracked change removes or joins into the next paragraph
+// (view.ForDocument). find lists only what read shows. With
 // ignoreCase, query and text are compared by simple Unicode case folding
 // (casefold.Simple), the rule of every tool's find; the text a match
 // reports is the stored text, never the folded one.
@@ -231,15 +233,16 @@ func Find(input []byte, query string, ignoreCase bool, viewName string, opt Opti
 		return Result{}, invalid(msg)
 	}
 	opt.mark("find parsed")
-	v := model.All
-	shown := view.NewVisibility(view.Markup)
+	v, rv := model.All, view.Markup
 	switch viewName {
 	case "final":
-		v = model.Current
-		shown = view.NewVisibility(view.Final)
+		v, rv = model.Current, view.Final
 	case "original":
-		v = model.Baseline
-		shown = view.NewVisibility(view.Original)
+		v, rv = model.Baseline, view.Original
+	}
+	shown, err := view.ForDocument(st, rv)
+	if err != nil {
+		return Result{}, err
 	}
 	needle := query
 	if ignoreCase {
@@ -255,7 +258,11 @@ func Find(input []byte, query string, ignoreCase bool, viewName string, opt Opti
 	if err != nil {
 		return Result{}, err
 	}
-	stories, err := storyEntries(st, v, opt, keep)
+	main := st.XML
+	if s := shown.Settled(); s != nil {
+		main = s
+	}
+	stories, err := storyEntries(st, main, v, opt, keep)
 	if err != nil {
 		return Result{}, err
 	}

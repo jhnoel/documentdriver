@@ -394,3 +394,18 @@ Items 11 and 14 also cover runs their rows missed: a `w:ptab` in a header
 or footer shows as `<span data-tab>` (`fdo67013.docx`, `fdo83048.docx`,
 `ctnf-18690238-data-stream.docx`), and the find cases and the final and
 original document reads of the six files with repeated paraIds.
+21. **Find leaves out paragraphs the settled views remove** (R3,
+   follow-up of item 20). read renders the final and original views from
+   a settled copy (accept-all or reject-all): a paragraph a tracked change
+   removes, one joined into the next because its mark is deleted (final)
+   or inserted (original), and the headers and footers of a section whose
+   break the view removes are not shown with their own address. The Go
+   `find` judges the main document by the same settled copy
+   (`view.ForDocument`, which shares `settleMain` with the renderer) and
+   names the headers, footers and notes from it; docxdriver lists them.
+   35 runs of 27 corpus files differ (21 `find-final`, 14
+   `find-original`; 141 addressed entries and 13 header and footer
+   entries without an address), listed in `known/read.tsv` with reason
+   "R3: find shows what read shows (final and original views)"; 13 of
+   them extend a row the file already had. apply is unchanged: its
+   addresses are those of the markup view, which shows these paragraphs.

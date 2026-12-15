@@ -1,6 +1,7 @@
 package view
 
 import (
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"strings"
 	"testing"
 
@@ -100,7 +101,9 @@ func TestLiveFieldUnchanged(t *testing.T) {
 // TestFieldWithoutInstruction checks a field with no instruction text has
 // no data-field (never an empty one) and gives one note at its paragraph.
 func TestFieldWithoutInstruction(t *testing.T) {
-	d := build(t, map[string]string{"word/document.xml": docHead + noInstrField + `</w:body></w:document>`})
+	// A content types stream, so the package itself gives no note.
+	ct := `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="` + ctypes.CTWordprocessingmlDocumentMain + `"/></Types>`
+	d := build(t, map[string]string{"[Content_Types].xml": ct, "word/document.xml": docHead + noInstrField + `</w:body></w:document>`})
 	for _, v := range []View{Markup, Original, Final} {
 		r, err := Render(d, v, Options{})
 		if err != nil {

@@ -188,7 +188,7 @@ func selections(st *model.Document, v model.View) []any {
 		}
 		out = append(out, []any{id.ID, currentText(model.BuildSegments(p.Node))})
 	}
-	stories := shownStoryParagraphs(st, v)
+	stories := shownStoryParagraphs(st, st.XML, v)
 	if len(stories) == 0 {
 		return out
 	}

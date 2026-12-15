@@ -1,6 +1,7 @@
 package view
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -156,36 +157,28 @@ func (c *partCtx) renderFiltered(children []*tree.Node, tableN *int, keep blockF
 	items := make([]blockItem, 0, len(children))
 	for i := 0; i < len(children); {
 		n := children[i]
-		switch {
-		case model.IsW(n, "tbl") && v != Markup && tableSettledAway(n, v):
+		kind, size := blockStep(children, i, v)
+		switch kind {
+		case blockSettled:
 			if tableN != nil {
 				*tableN++
 			}
-			i++
-			continue
-		case model.IsW(n, "tbl"):
+		case blockTable:
 			it := blockItem{table: n, emit: keep == nil || keep[n]}
 			if tableN != nil {
 				it.number = *tableN
 				*tableN++
 			}
 			items = append(items, it)
-			i++
-		case v == Original && model.RejectedInsertionVanishes(n):
-			i++
-			continue
-		default:
-			group := []*tree.Node{n}
-			for v != Markup && breakHidden(group[len(group)-1], v) && i+len(group) < len(children) && model.IsW(children[i+len(group)], "p") {
-				group = append(group, children[i+len(group)])
-			}
-			i += len(group)
+		case blockGroup:
+			group := slices.Clip(children[i : i+size])
 			it := blockItem{nodes: group, emit: keep == nil}
 			for _, p := range group {
 				it.emit = it.emit || keep[p]
 			}
 			items = append(items, it)
 		}
+		i += size
 	}
 	if keep != nil {
 		c.widenToLists(items)
@@ -234,6 +227,44 @@ func (c *partCtx) renderFiltered(children []*tree.Node, tableN *int, keep blockF
 		}
 	}
 	return c.groupLists(body{html: html.String(), blocks: blocks, skipped: skipped, nums: nums})
+}
+
+// blockKind is what a block of a block list is in a view (blockStep).
+type blockKind int
+
+const (
+	// blockSettled is a table the view removes whole.
+	blockSettled blockKind = iota
+	// blockTable is a table read shows.
+	blockTable
+	// blockVanished is a paragraph the original view drops (a rejected
+	// insertion of a whole paragraph).
+	blockVanished
+	// blockGroup is a run of paragraphs read shows as one, under the
+	// address of the last: every paragraph but the last has a paragraph
+	// mark the view removes (breakHidden), so it joins the next.
+	blockGroup
+)
+
+// blockStep classifies children[i] in view v as read lays a block list
+// out (renderFiltered) and returns how many children the block spans.
+// It is the one rule for which paragraphs of an unsettled block list
+// read shows with their own address (Visibility uses it too).
+func blockStep(children []*tree.Node, i int, v View) (blockKind, int) {
+	n := children[i]
+	switch {
+	case model.IsW(n, "tbl") && v != Markup && tableSettledAway(n, v):
+		return blockSettled, 1
+	case model.IsW(n, "tbl"):
+		return blockTable, 1
+	case v == Original && model.RejectedInsertionVanishes(n):
+		return blockVanished, 1
+	}
+	size := 1
+	for v != Markup && breakHidden(children[i+size-1], v) && i+size < len(children) && model.IsW(children[i+size], "p") {
+		size++
+	}
+	return blockGroup, size
 }
 
 // widenToLists selects every block of a run of numbered paragraph blocks

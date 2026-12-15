@@ -18,37 +18,12 @@ import (
 // paragraphs. It reports false when the copy cannot be settled; the caller
 // then renders the view from the unsettled document.
 func renderSettled(d *model.Document, v View, opt Options, agent bool) (*Rendered, bool, error) {
-	b, err := d.Pkg.DocumentXML()
-	if err != nil {
-		return nil, false, nil //nolint:nilerr // no copy: the caller renders unsettled, as docxdriver does
-	}
-	cp, err := model.ParseXML(b)
-	if err != nil {
-		return nil, false, nil //nolint:nilerr // as above
-	}
-	originals, copies := d.XML.AllParagraphs(), cp.AllParagraphs()
-	if len(originals) != len(copies) {
-		return nil, false, nil
-	}
-	source := d.ParaIDs().IDs
-	orig := make(map[*tree.Node]*tree.Node, len(copies))
-	for i, c := range copies {
-		if _, ok := source[originals[i]]; ok {
-			orig[c] = originals[i]
-		}
-	}
-	moved := func(from, to *tree.Node) {
-		if o, ok := orig[from]; ok {
-			orig[to] = o
-		}
-	}
-	accept := v == Final
-	if _, err := revise.Settle(core.Private(docxedit.Format, cp.Root()), revise.Scope(cp), revise.Options{Accept: accept, Moved: moved, DropEmptiedLinks: true}); err != nil {
-		if errors.Is(err, revise.ErrSettle) {
-			return nil, false, nil
-		}
+	cp, orig, ok, err := settleMain(d, v)
+	if !ok || err != nil {
 		return nil, false, err
 	}
+	accept := v == Final
+	source := d.ParaIDs().IDs
 	overlay := map[string]*model.XML{}
 	for _, part := range ChromePartNames(d.Pkg, cp) {
 		px, ok := d.Pkg.ParsePart(part)
@@ -92,4 +67,44 @@ func renderSettled(d *model.Document, v View, opt Options, agent bool) (*Rendere
 		out.Blocks[i].Paragraphs = remap(out.Blocks[i].Paragraphs)
 	}
 	return out, true, nil
+}
+
+// settleMain settles a private copy of the main document for view v
+// (Final accepts every revision, Original rejects them) and maps each
+// paragraph of the copy that has one to the source paragraph whose
+// address read shows for it (orig). It reports false, with no error,
+// when no copy can be settled; read then renders the view from the
+// unsettled document.
+func settleMain(d *model.Document, v View) (cp *model.XML, orig map[*tree.Node]*tree.Node, ok bool, err error) {
+	b, err := d.Pkg.DocumentXML()
+	if err != nil {
+		return nil, nil, false, nil //nolint:nilerr // no copy: the caller renders unsettled, as docxdriver does
+	}
+	cp, err = model.ParseXML(b)
+	if err != nil {
+		return nil, nil, false, nil //nolint:nilerr // as above
+	}
+	originals, copies := d.XML.AllParagraphs(), cp.AllParagraphs()
+	if len(originals) != len(copies) {
+		return nil, nil, false, nil
+	}
+	source := d.ParaIDs().IDs
+	orig = make(map[*tree.Node]*tree.Node, len(copies))
+	for i, c := range copies {
+		if _, ok := source[originals[i]]; ok {
+			orig[c] = originals[i]
+		}
+	}
+	moved := func(from, to *tree.Node) {
+		if o, ok := orig[from]; ok {
+			orig[to] = o
+		}
+	}
+	if _, err := revise.Settle(core.Private(docxedit.Format, cp.Root()), revise.Scope(cp), revise.Options{Accept: v == Final, Moved: moved, DropEmptiedLinks: true}); err != nil {
+		if errors.Is(err, revise.ErrSettle) {
+			return nil, nil, false, nil
+		}
+		return nil, nil, false, err
+	}
+	return cp, orig, true, nil
 }

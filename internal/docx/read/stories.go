@@ -29,9 +29,12 @@ type storyParagraph struct {
 // referenced. An entry is paragraphEntry's with the story's name; its
 // id is the address the text operations resolve it by (view's
 // StoryParagraphs), absent when it has none. keep, when not nil,
-// selects the entries by their paragraph and text in view v.
-func storyEntries(st *model.Document, v model.View, opt Options, keep func(p *tree.Node, text string) bool) ([]Object, error) {
-	paras := shownStoryParagraphs(st, v)
+// selects the entries by their paragraph and text in view v. main is
+// the main document read renders the view from (the settled copy in the
+// final and original views, view.Visibility.Settled): its sections name
+// the headers and footers and its references the notes.
+func storyEntries(st *model.Document, main *model.XML, v model.View, opt Options, keep func(p *tree.Node, text string) bool) ([]Object, error) {
+	paras := shownStoryParagraphs(st, main, v)
 	if len(paras) == 0 {
 		return nil, nil
 	}
@@ -57,12 +60,13 @@ func storyEntries(st *model.Document, v model.View, opt Options, keep func(p *tr
 }
 
 // shownStoryParagraphs lists the paragraphs of the headers, footers and
-// notes read shows in view v, in storyEntries' order.
-func shownStoryParagraphs(st *model.Document, v model.View) []storyParagraph {
+// notes read shows in view v, in storyEntries' order, as main's sections
+// and references name them.
+func shownStoryParagraphs(st *model.Document, main *model.XML, v model.View) []storyParagraph {
 	var out []storyParagraph
 	seen := map[string]bool{}
 	var chrome []*tree.Node
-	for _, s := range view.ChromeMap(st.Pkg, st.XML) {
+	for _, s := range view.ChromeMap(st.Pkg, main) {
 		for _, slot := range s.Slots {
 			if !slot.Explicit || seen[slot.Part] {
 				continue
@@ -82,7 +86,7 @@ func shownStoryParagraphs(st *model.Document, v model.View) []storyParagraph {
 			}
 		}
 	}
-	roots := []*tree.Node{st.XML.Doc.Node()}
+	roots := []*tree.Node{main.Doc.Node()}
 	roots = append(roots, chrome...)
 	for _, k := range []struct{ part, tag string }{{footnotesPart, "footnote"}, {endnotesPart, "endnote"}} {
 		notes := regularNotes(st.Pkg, k.part, k.tag)
