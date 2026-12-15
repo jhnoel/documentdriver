@@ -160,7 +160,7 @@ const (
 //   - AtomOpaque: Ref (its address, the paragraph part upper-cased),
 //     PlaceholderKind (data-kind, derived), Text (the element's text
 //     content, which must be the content's), Src (an <img>'s src, which
-//     must name the image read shows there), Ins, Del, Link, Field.
+//     must name the image read shows there), Image (written as an <img>), Ins, Del, Link, Field.
 type Atom struct {
 	Kind       AtomKind
 	Fmt        Fmt
@@ -223,9 +223,12 @@ type AtomObject struct {
 	PlaceholderKind string
 	Display         bool
 	Src, RID        string
-	Width           Opt[uint32]
-	Height          Opt[uint32]
-	Alt             Opt[string]
+	// Image is set on a placeholder written as an <img> (or <image>):
+	// read shows an image that way, and its Src must be read's.
+	Image  bool
+	Width  Opt[uint32]
+	Height Opt[uint32]
+	Alt    Opt[string]
 }
 
 // ListAttrs is the list membership of a paragraph.

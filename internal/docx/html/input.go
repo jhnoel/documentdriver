@@ -51,6 +51,7 @@ type ev struct {
 	ref         string // an equation's or placeholder's data-ref, carried to the atom
 	content     string // a placeholder's text content, carried to the atom
 	src         string // the src of an <img> placeholder, carried to the atom
+	img         bool   // the placeholder is an <img> (or <image>), carried to the atom
 }
 
 // textEv returns a text event holding s.
@@ -868,6 +869,7 @@ func placeholder(n *htmlx.Node, inline bool) ([]ev, error) {
 	e.content = n.TextContent()
 	if n.Tag == "img" || n.Tag == "image" {
 		e.src, _ = n.Attr("src")
+		e.img = true
 	}
 	return []ev{e}, nil
 }

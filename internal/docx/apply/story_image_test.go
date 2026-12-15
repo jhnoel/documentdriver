@@ -324,3 +324,52 @@ func TestStoryTableNew(t *testing.T) {
 		}
 	}
 }
+
+// TestImageSrcNotRead (lead ruling, no magic): an <img data-ref> whose
+// src is not the one read shows for that image (a data: URL, an http:
+// URL, a package path that is no assets/ name, or no src at all) is
+// refused invalid_operation at ops[0].html, the message naming the src
+// sent and read's src, as an assets/ name of another image is (ruling
+// B41): in header.set and paragraph.replace, both modes.
+func TestImageSrcNotRead(t *testing.T) {
+	in := imageDocx(t, imageStory)
+	alias, _ := readAssets(t, in)
+	own := alias["word/media/image1.png"]
+	header := storyMarkups(t, in)[1]["header default"]
+	_, els := paragraphElements(readMarkup(t, in))
+	para := els[imageParaID]
+	ops := map[string]string{
+		"header.set":        header,
+		"paragraph.replace": para,
+	}
+	for _, name := range []string{"header.set", "paragraph.replace"} {
+		markup := ops[name]
+		if !strings.Contains(markup, `src="`+own+`"`) {
+			t.Fatalf("%s: read shows no aliased image:\n%s", name, markup)
+		}
+		for _, src := range []string{"data:image/png;base64,AAAA", "http://example.com/i.png", "media/image1.png", ""} {
+			sent := strings.Replace(markup, `src="`+own+`"`, `src="`+src+`"`, 1)
+			named := `<img src="` + src + `">`
+			if src == "" {
+				sent = strings.Replace(markup, ` src="`+own+`"`, "", 1)
+				named = "has no src"
+			}
+			for _, mode := range []string{laws.Direct, laws.Track} {
+				path := laws.Private(t, in)
+				op := setStoryOp("header", "1", "default", sent)
+				if name == "paragraph.replace" {
+					op = `[{"op":"paragraph.replace","at":"` + imageParaID + `","html":` + jsonString(sent) + `}]`
+				}
+				r, err := runText(path, opsText(t, path, mode, op), Options{View: viewOpt})
+				if err != nil {
+					t.Fatal(err)
+				}
+				d := r.Diagnostic
+				if r.Outcome != Rejected || d.Code != "invalid_operation" || d.Path != "ops[0].html" ||
+					!strings.Contains(d.Message, named) || !strings.Contains(d.Message, `src="`+own+`"`) {
+					t.Errorf("%s, %s, src %q: %v %+v; want invalid_operation at ops[0].html naming %s and read's src", name, mode, src, r.Outcome, d, named)
+				}
+			}
+		}
+	}
+}
