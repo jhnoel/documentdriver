@@ -36,6 +36,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/plan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/integrity"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
 )
 
@@ -412,7 +413,12 @@ func invalidOutput(g *integrity.GateFailure, firstOp map[string]int) error {
 }
 
 // findingHazards are the gate's findings of the output on the changed
-// parts: pre-existing (an introduced one was refused).
+// parts. Each is at an address of the output (ruling C12): a finding
+// in a worksheet at its sheet's address as read shows it
+// (sheet:Budget), any other at its part name. A finding in a copy the
+// plan made (Finding.From set) is new: the output holds one more
+// occurrence than the input, its source's (ruling C21); every other one
+// was in the input, as an introduced finding was refused.
 func findingHazards(found *integrity.Findings, changed []string) []plan.Hazard {
 	in := map[string]bool{}
 	for _, c := range changed {
@@ -423,7 +429,11 @@ func findingHazards(found *integrity.Findings, changed []string) []plan.Hazard {
 		if k.Part == "" || !in[plan.PartKey(k.Part)] {
 			continue
 		}
-		out = append(out, plan.Hazard{Kind: string(k.Kind), ID: strings.TrimPrefix(k.Part, "/"), Detail: k.String()})
+		id := strings.TrimPrefix(k.Part, "/")
+		if name, ok := found.SheetName(k.Part); ok {
+			id = model.SheetID(name)
+		}
+		out = append(out, plan.Hazard{Kind: string(k.Kind), ID: id, Detail: k.String(), New: k.From != ""})
 	}
 	return out
 }

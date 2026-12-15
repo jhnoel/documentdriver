@@ -29,8 +29,9 @@ func defectBook() xlsxtest.Book {
 // the input already had applies (contract §10: a defect the input had
 // never blocks the save; the gate stops only what the tool
 // introduces), the copy reading as its source, and the copied defects
-// are reported as hazards on the copy's part, not new. A copy of the
-// copy in the same plan applies too.
+// are reported as hazards on the copy (its sheet address), new (the
+// output has one more occurrence, ruling C21), naming the source. A
+// copy of the copy in the same plan applies too.
 func TestSheetDuplicateCarriesDefects(t *testing.T) {
 	xlsxtest.Skip(t, func() {
 		src := writeBook(t, defectBook())
@@ -62,12 +63,8 @@ func TestSheetDuplicateCarriesDefects(t *testing.T) {
 						t.Errorf("%s reads differently from Budget:\n%s\n%s", c, a, b)
 					}
 				}
-				for _, part := range []string{"xl/worksheets/sheet3.xml", "xl/worksheets/sheet4.xml"}[:len(tc.copies)] {
-					for _, kind := range []string{"worksheet.empty-container", "worksheet.style-range"} {
-						if !slices.ContainsFunc(r.Hazards, func(h plan.Hazard) bool { return h.Kind == kind && h.ID == part && !h.New }) {
-							t.Errorf("no pre-existing %s hazard on %s: %+v", kind, part, r.Hazards)
-						}
-					}
+				for _, kind := range []string{"worksheet.empty-container", "worksheet.style-range"} {
+					wantCarried(t, r.Hazards, kind, tc.copies...)
 				}
 			})
 		}
@@ -120,15 +117,22 @@ var danglingCopyCases = []struct {
 	{"shared string past the count", `<row r="1"><c r="A1" t="s"><v>5</v></c></row>`, "", "worksheet.sst-range"},
 }
 
-// wantCarried fails unless hazards hold a kind hazard on each part,
-// not new, its detail naming the source sheet Budget (ruling C17).
-func wantCarried(t *testing.T, hazards []plan.Hazard, kind string, parts ...string) {
+// carriedSuffix ends the detail of a hazard a copy carries from the
+// input sheet Budget (ruling C21, in vsdx's wording).
+const carriedSuffix = "; copied from sheet:Budget, which has it in the input"
+
+// wantCarried fails unless hazards hold a kind hazard on each copy
+// sheet, its id the copy's address (sheet:<copy>), new (ruling C21: the
+// output has one more occurrence), its detail ending with the input
+// sheet Budget it was copied from.
+func wantCarried(t *testing.T, hazards []plan.Hazard, kind string, copies ...string) {
 	t.Helper()
-	for _, part := range parts {
+	for _, c := range copies {
+		id := model.SheetID(c)
 		if !slices.ContainsFunc(hazards, func(h plan.Hazard) bool {
-			return h.Kind == kind && h.ID == part && !h.New && strings.Contains(h.Detail, "copied from sheet Budget")
+			return h.Kind == kind && h.ID == id && h.New && strings.HasSuffix(h.Detail, carriedSuffix)
 		}) {
-			t.Errorf("no pre-existing %s hazard on %s naming the source Budget: %+v", kind, part, hazards)
+			t.Errorf("no new %s hazard on %s naming the source sheet:Budget: %+v", kind, id, hazards)
 		}
 	}
 }
@@ -138,7 +142,8 @@ func wantCarried(t *testing.T, hazards []plan.Hazard, kind string, parts ...stri
 // conditional format, a color filter or a sort condition, numeric or
 // not; a style index past cellXfs; a shared-string index past the
 // strings) applies; the copy reads as its source and the reference is
-// a hazard on the copy, new false, its detail naming the source sheet.
+// a hazard on the copy, new (ruling C21), its detail naming the source
+// sheet.
 // A copy of the copy carries it too, budgeted by the input's source.
 func TestSheetDuplicateCarriesDangling(t *testing.T) {
 	xlsxtest.Skip(t, func() {
@@ -164,7 +169,7 @@ func TestSheetDuplicateCarriesDangling(t *testing.T) {
 						t.Errorf("%s reads differently from Budget:\n%s\n%s", c, a, b)
 					}
 				}
-				wantCarried(t, r.Hazards, tc.kind, "xl/worksheets/sheet3.xml", "xl/worksheets/sheet4.xml")
+				wantCarried(t, r.Hazards, tc.kind, "Copy", "Copy2")
 			})
 		}
 	})

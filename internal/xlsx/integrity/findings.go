@@ -106,8 +106,9 @@ type Finding struct {
 	Key  string
 	// From is not part of the identity (Has, Count and the gate ignore
 	// it): on a finding GateScoped returns in a copy a plan made
-	// (Scope.Copies), the input sheet the copy's markup came from,
-	// whose finding it carries ("sheet Budget"); "" otherwise.
+	// (Scope.Copies), the address of the input sheet the copy's markup
+	// came from, whose finding it carries ("sheet:Budget"), or its part
+	// name when the input lists no sheet for it; "" otherwise.
 	From string
 }
 
@@ -126,7 +127,7 @@ func (f Finding) String() string {
 		s += " (" + f.Key + ")"
 	}
 	if f.From != "" {
-		s += ", copied from " + f.From + ", which holds it in the input"
+		s += "; copied from " + f.From + ", which has it in the input"
 	}
 	return s
 }
@@ -184,7 +185,7 @@ func (f *Findings) add(kind Kind, part, key, detail string) {
 }
 
 // sheet records that the worksheet at part is the sheet name, for
-// labelCopies; the first name the workbook gives a part is kept.
+// labelCopies and SheetName; the first name the workbook gives a part is kept.
 func (f *Findings) sheet(part, name string) {
 	if f.sheets == nil {
 		f.sheets = map[string]string{}
@@ -193,6 +194,15 @@ func (f *Findings) sheet(part, name string) {
 	if _, ok := f.sheets[k]; !ok {
 		f.sheets[k] = name
 	}
+}
+
+// SheetName returns the name the checked workbook gives the worksheet at
+// part (its first, when it lists the part twice), or false when it lists
+// no sheet there or its workbook could not be read. A hazard on a
+// worksheet's finding is reported at that sheet's address (ruling C12).
+func (f *Findings) SheetName(part string) (string, bool) {
+	name, ok := f.sheets[opc.PartKey(part)]
+	return name, ok
 }
 
 // note records a statement about what was not checked, once.

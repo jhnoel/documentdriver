@@ -76,7 +76,8 @@ func TestGateCopies(t *testing.T) {
 		}
 	})
 	t.Run("a copy's findings name its source sheet", func(t *testing.T) {
-		// Ruling C17: the agent is told where a carried defect came from;
+		// Rulings C17, C21: the agent is told where a carried defect came
+		// from, by the input sheet's address, in vsdx's wording;
 		// a copy of a copy names the input sheet. The label is not part
 		// of a finding's identity.
 		out := copyBook(t, copySource("A"), copySource("B"), copySource("C"))
@@ -91,7 +92,7 @@ func TestGateCopies(t *testing.T) {
 				continue
 			}
 			n++
-			if k.From != "sheet A" || !strings.HasSuffix(k.String(), ", copied from sheet A, which holds it in the input") {
+			if k.From != "sheet:A" || !strings.HasSuffix(k.String(), "; copied from sheet:A, which has it in the input") {
 				t.Errorf("%s: From %q", k, k.From)
 			}
 			if !after.Has(k) || !after.Has(Finding{Kind: k.Kind, Part: k.Part, Key: k.Key}) || after.Count(k) != 1 {

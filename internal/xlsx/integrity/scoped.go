@@ -3,8 +3,10 @@ package integrity
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/opc"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 )
 
 // Scope is what a scoped check reads: the parts a plan changed, by part
@@ -86,15 +88,16 @@ func GateScoped(input, output []byte, s Scope) (*Findings, error) {
 
 // labelCopies sets, for each copy in sources (copy part key to the key
 // of the input part its markup came from), what after's findings in
-// the copy say of their source (Finding.From): the source's sheet name
-// as before's workbook lists it, or its part name when it lists none.
-// A finding the copy carries is the input's, and the agent who did not
-// ask for it is told where it came from (ruling C17).
+// the copy say of their source (Finding.From): the address of the
+// source's sheet as before's workbook lists it (sheet:Budget), or its
+// part name, without the leading slash, when it lists none. A finding
+// the copy carries is the input's, and the agent is told where it came
+// from (rulings C17, C21).
 func labelCopies(after, before *Findings, sources map[string]string) {
 	for c, src := range sources {
-		label := "part " + src
+		label := strings.TrimPrefix(src, "/")
 		if name, ok := before.sheets[src]; ok {
-			label = "sheet " + name
+			label = model.SheetID(name)
 		}
 		if after.from == nil {
 			after.from = map[string]string{}
