@@ -20,7 +20,6 @@ comment_add/rule/2	*	path	the op table's rule names occurrence (the field set wi
 comment_add/negative/*/undefined-alias	*	path	contract §2: not_found names the address, ops[0].at; docxdriver gives no path
 comment_add/negative/*/select-not-found	*	path	contract §2: document errors name the field at fault, ops[0].select; docxdriver says ops[0]
 comment_add/negative/*/ambiguous-select	*	path	contract §2: ops[0].select, as above
-comment_add/negative/*/site-typed-rs-3252-select-with-markup	*	path	contract §2: ops[0].select, as above
 comment_add/negative/*/site-typed-rs-3291-selection-crosses-a-field	*	path	contract §2: ops[0].select, as above
 comment_add/*/write:malformed/*	*	code	as W10: the op's own target (commentsExtended.xml) is not well formed: unreadable_target at the op; docxdriver says operation_failed
 comment_add/negative/write:badroot/site-comments-rs-80-content-types-root-is-not-types	*	*	P4a: content-types root is not Types: the comment parts cannot be registered, so the op refuses up front (unreadable_target); docxdriver writes unregistered parts
@@ -352,7 +351,6 @@ text.insert/positive/write:mixed/in-a-foreign-insertion	direct	*	as above: Go in
 # text.format (format_text), P5 span agent, 2026-11-13.
 format_text/negative/*/select-not-found	*	path	contract §2: ops[0].select; docxdriver says ops[0]
 format_text/negative/*/ambiguous-select	*	path	contract §2: ops[0].select; docxdriver says ops[0]
-format_text/negative/*/site-typed-rs-2024-select-with-markup	*	path	contract §2: ops[0].select; docxdriver says ops[0]
 format_text/negative/write:mixed/site-typed-rs-2057-formatting-already-matches	*	proj:*	P4c: a plan that changes nothing writes nothing, not even the paragraph-id repair (read gives the same ids); docxdriver saves the repair, so its output reads idRepairsNeeded 0
 format_text/positive/write:mixed/run-with-a-foreign-rprchange	*	*	Word's rule (Reviser.Property): a run whose properties already record Bob's pending format change keeps that record, whose snapshot holds the properties before any pending change, and takes the new properties; docxdriver refuses the operation
 format_text/*/write:lazy/*	*	*	README item 13 (lazy open): docxdriver refuses lazy.docx (invalid_document); Go reads it
@@ -369,7 +367,6 @@ bookmark_rename/negative/*/to-an-existing-name	*	path	contract §2: the clash na
 bookmark_add/negative/*/an-existing-name	*	path	contract §2: ops[0].name, as above
 bookmark_add/negative/*/the-same-name-twice	*	path	contract §2: ops[1].name, as above
 bookmark_add/negative/*/select-not-found	*	path	contract §2: ops[0].select; docxdriver says ops[0]
-bookmark_add/negative/*/site-bookmarks-rs-409-select-with-markup	*	path	contract §2: ops[0].select; docxdriver says ops[0]
 bookmark_*/negative/*/site-bookmarks-rs-305-bookmark-in-a-header	*	*	span anchors in every story (P5): Go renames or deletes the header bookmark in word/header1.xml (and stores the body's missing paragraph ids on save); docxdriver refuses bookmarks outside document.xml
 bookmark_*/*/write:lazy/*	*	*	README item 13 (lazy open): docxdriver refuses lazy.docx (invalid_document); Go reads it
 bookmark_*/*/fixtures:crates.docxdriver-core.tests.fixtures.projection-parity.parity/*	*	*	README item 14 (stored paraIds): docxdriver's rewritten address (11543C1E) is not parity.docx's stored id
@@ -563,3 +560,16 @@ replace_equation/dirty/authored:rich/replace-equation	track	proj:revisions	T37 R
 # and tdf157011_ins_del_empty_cols (ids 0 and 1 on many revisions).
 revision_settle/positive/corpus-lo:ooxmlexport.UnknownStyleInRedline/sweep-first-id-*	*	*	a revision:N that read lists on two or more revisions (the file repeats the id in the body) is ambiguous (docs/contract.md section 6: an address names one thing), so revision.accept, revision.reject and revision.convert_to_formatting refuse it with ambiguous at ops[0].at and write nothing (contract change, owner sign-off pending); docxdriver settles the first match
 revision_settle/positive/corpus-lo:ooxmlexport.tdf157011_ins_del_empty_cols/sweep-first-id-*	*	*	a revision:N that read lists on two or more revisions (the file repeats the id in the body) is ambiguous (docs/contract.md section 6: an address names one thing), so revision.accept, revision.reject and revision.convert_to_formatting refuse it with ambiguous at ops[0].at and write nothing (contract change, owner sign-off pending); docxdriver settles the first match
+# B48 (T46, 2026-12-15): select is literal text, < and & included (contract §6; ops.DifferenceClasses literal-select). A select
+# spelling markup is looked up as text: absent from the paragraph, it is not_found at the select; docxdriver refuses it
+# as markup (operation_failed at ops[0]).
+bookmark_add/negative/*/site-bookmarks-rs-409-select-with-markup	*	code	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+bookmark_add/negative/*/site-bookmarks-rs-409-select-with-markup	*	path	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+comment_add/negative/*/site-typed-rs-3252-select-with-markup	*	code	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+comment_add/negative/*/site-typed-rs-3252-select-with-markup	*	path	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+format_text/negative/*/site-typed-rs-2024-select-with-markup	*	code	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+format_text/negative/*/site-typed-rs-2024-select-with-markup	*	path	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+replace_text/negative/*/site-typed-rs-494-select-with-markup	*	code	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+replace_text/negative/*/site-typed-rs-494-select-with-markup	*	path	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+revise_text/negative/*/site-typed-rs-1006-edit-select-with-markup	*	code	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])
+revise_text/negative/*/site-typed-rs-1006-edit-select-with-markup	*	path	B48: select is literal text; the markup-looking select is absent from the paragraph, so not_found at the select; docxdriver refuses it as markup (operation_failed at ops[0])

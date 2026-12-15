@@ -36,9 +36,6 @@ func (o *ReplaceText) Run(env *Env) error {
 	}
 	var edits []textEdit
 	if o.All {
-		if err := plainSelect(t.id, "select", o.Select); err != nil {
-			return err
-		}
 		ms := spanFind(t.p, o.Select)
 		if len(ms) == 0 {
 			_, _, _, err := selectOne(t.p, t.id, o.Select, nil)

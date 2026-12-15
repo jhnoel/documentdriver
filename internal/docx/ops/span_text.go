@@ -67,14 +67,6 @@ func (env *Env) textTargetOf(at ParagraphAddress) (*textTarget, error) {
 	return &textTarget{part: part, p: p, id: id, h: h, ids: func() (string, error) { return env.WS.RevisionID(part) }}, nil
 }
 
-// plainSelect is docxdriver's refusal of markup in a selector.
-func plainSelect(id, field, sel string) error {
-	if strings.Contains(sel, "<") {
-		return reject("operation_failed", field, "blocked in paragraph %s: %s must be plain text without HTML markup — select addresses the paragraph's visible text, never markup", id, field)
-	}
-	return nil
-}
-
 // hiddenClause is the not_found clause naming hidden deleted text, with
 // its leading " — ", when sel matches in paragraph para's all view
 // (model.All shows deleted text as well as current) but not in its
@@ -97,9 +89,6 @@ func hiddenClause(para *span.Para, sel string, advise bool) string {
 // (occurrence picks one of several), in final-view characters, and how
 // many matches there are.
 func selectOne(p *tree.Node, id, sel string, occurrence *uint32) (cs, ce, n int, err error) {
-	if err := plainSelect(id, "select", sel); err != nil {
-		return 0, 0, 0, err
-	}
 	para := span.Read(p)
 	ms := para.Find(model.Current, sel)
 	current := para.Text(model.Current)

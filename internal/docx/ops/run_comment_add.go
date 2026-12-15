@@ -85,9 +85,6 @@ func (o *CommentAdd) anchor(p *tree.Node, id string) (span.Span, error) {
 		return span.Span{Para: p, Start: 0, End: para.Len()}, nil
 	}
 	sel := *o.Select
-	if strings.Contains(sel, "<") {
-		return span.Span{}, reject("operation_failed", "select", "blocked in paragraph %s: select must be plain text without HTML markup — select addresses the paragraph's visible text, never markup", id)
-	}
 	matches := para.Find(model.Current, sel)
 	current := para.Text(model.Current)
 	switch n := len(matches); {

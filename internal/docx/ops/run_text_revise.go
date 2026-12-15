@@ -116,9 +116,6 @@ func (o *ReviseText) Run(env *Env) error {
 		return &Rejection{Code: code, Field: field, Msg: msg}
 	}
 	for i, e := range o.Edits {
-		if strings.Contains(e.Select, "<") {
-			return fail("operation_failed", fmt.Sprintf("edits[%d].select", i), "edits[%d].select must be plain text without HTML markup — it addresses visible text, never markup", i)
-		}
 		if err := checkWith(fmt.Sprintf("edits[%d].with", i), e.With); err != nil {
 			return err
 		}
