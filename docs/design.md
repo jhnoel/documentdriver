@@ -4227,13 +4227,28 @@ then a verification pass that owns the design. What it settled:
   with `MoveSheet`, so localSheetId and activeTab are renumbered by the
   one code that does it.
 - The part: the source's text as the plan leaves it (`Sheet.Text`),
-  through `ops.DuplicateSheetXML`, which walks only the elements before
-  sheetData (xmlscan tokens; everything else skipped whole by
-  `ElementEnd`) to drop `sheetView@tabSelected` and `sheetPr@codeName`,
-  and stops at sheetData: sheetData and everything after it are copied
-  as bytes, never parsed. Cost: one copy of the text plus the part
+  through `ops.DuplicateSheetXML`. It finds sheetData's span (xmlscan,
+  each top-level element skipped whole by `ElementEnd`) and scans the
+  rest of the sheet without it (`tree.ScanString` with `tree.NSStack`
+  over the text minus sheetData, a copy of the small remainder) to
+  drop `sheetView@tabSelected` and `sheetPr@codeName` before sheetData
+  and renew per-object GUIDs everywhere outside it; sheetData's bytes
+  are copied, never scanned. Cost: one copy of the text plus the part
   `AddPart` holds (`TestScalingSheetDuplicate`, bytes ratio about 4
   for 4 times the rows).
+- GUIDs (lead ruling, 2026-12-15): a copy carries none of its source's
+  per-object GUIDs. Renewed: every `uid` attribute in Excel's revision
+  namespaces (`sml.IsRevision`: xr, xr2, xr3; in the corpus on the
+  worksheet root, autoFilter, dataValidation, x14:dataValidation,
+  hyperlink and x14:sparklineGroup), an `x14:cfRule`'s `id`, and an
+  `x14:id`'s text (the main rule's pointer to that x14 rule). One
+  fresh GUID per source GUID, case ignored, braces kept as written, so
+  the pairs still match. The fresh GUIDs come from the transaction's
+  `ids.Source` (`Env.IDs`, `plan.Tx.IDs`), so `xlsx apply --seed`
+  (hidden, as pptx's) writes the same bytes twice. Kept: an ext's
+  `uri` (it names the extension type) and `customSheetView@guid` (it
+  names the workbook's custom view, shared by every sheet in it). A
+  uid that is not GUID-shaped stays.
 - Relationships (`edit.CopyableRel`): external hyperlinks are kept with
   their ids; a printer settings part is copied beside the source's
   (`printerSettingsN`, first free N) and the copied relationship

@@ -45,6 +45,8 @@ var (
 			cli.OutFlag(),
 			{Name: "changed", Value: "ids|full", Enum: []string{"ids", "full"}, Help: "show changed units as addresses only, or as read shows them (default)"},
 			{Name: "recalc", Help: "compute formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and store them"},
+			{Name: "seed", Value: "n", Hidden: true},
+			{Name: "clock", Value: "rfc3339", Hidden: true},
 		},
 		Help: applyHelp,
 	}

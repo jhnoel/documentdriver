@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
@@ -17,6 +18,9 @@ type Env struct {
 	WS *edit.Workspace
 	// Index is the operation's position in the plan.
 	Index int
+	// IDs is the transaction's source of fresh GUIDs (plan.Tx.IDs); nil
+	// means ids.Default(). Operations use nothing else for new ids.
+	IDs ids.Source
 
 	// Created is the address of what the operation created that its `as`
 	// names (sheet.add: "sheet:New").

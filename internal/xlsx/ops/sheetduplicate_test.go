@@ -1,6 +1,7 @@
 package ops_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -39,15 +40,69 @@ func TestDuplicateSheetXML(t *testing.T) {
 			`<worksheet ` + ns + `><customSheetViews><customSheetView tabSelected="1"/></customSheetViews><sheetData/></worksheet>`,
 		},
 	} {
-		got, err := ops.DuplicateSheetXML(c.in)
+		got, err := ops.DuplicateSheetXML(c.in, seqGUIDs())
 		if err != nil || got != c.want {
 			t.Errorf("DuplicateSheetXML(%s)\n= %s, %v\nwant %s", c.in, got, err, c.want)
 		}
 	}
 	for _, bad := range []string{`<worksheet><sheetViews><sheetView></worksheet>`, `<worksheet><sheetPr`} {
-		if _, err := ops.DuplicateSheetXML(bad); err == nil {
+		if _, err := ops.DuplicateSheetXML(bad, seqGUIDs()); err == nil {
 			t.Errorf("DuplicateSheetXML(%s) did not fail", bad)
 		}
+	}
+}
+
+// seqGUIDs returns a GUID source that counts: {00000000-0000-0000-0000-000000000001}, 2, ...
+func seqGUIDs() func() string {
+	n := 0
+	return func() string {
+		n++
+		return fmt.Sprintf("{00000000-0000-0000-0000-%012d}", n)
+	}
+}
+
+// TestDuplicateSheetXMLGUIDs: every per-object GUID outside sheetData
+// is fresh in the copy, one fresh GUID per source GUID (the main rule's
+// x14:id and its x14:cfRule twin stay paired, whatever their case),
+// braces kept as the source has them; an ext's uri, a customSheetView's
+// guid, a uid outside the revision namespaces, a uid that is not a GUID
+// and anything in sheetData stay.
+func TestDuplicateSheetXMLGUIDs(t *testing.T) {
+	const (
+		root = `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"` +
+			` xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"` +
+			` xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" xmlns:xr2="http://schemas.microsoft.com/office/spreadsheetml/2015/revision2"` +
+			` xmlns:o="urn:other" xr:uid="{AAAAAAAA-0000-0000-0000-000000000001}">`
+		cf  = `{BBBBBBBB-0000-0000-0000-000000000002}`
+		ext = `{78C0D931-6437-407d-A8EE-F0AAD7539E65}`
+	)
+	in := root +
+		`<sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>` +
+		`<sheetData><row r="1" xr:uid="{CCCCCCCC-0000-0000-0000-000000000003}"><c r="A1" t="inlineStr"><is><t>{AAAAAAAA-0000-0000-0000-000000000001}</t></is></c></row></sheetData>` +
+		`<autoFilter ref="A1:B2" xr:uid="DDDDDDDD-0000-0000-0000-000000000004"/>` +
+		`<customSheetViews><customSheetView guid="{EEEEEEEE-0000-0000-0000-000000000005}"/></customSheetViews>` +
+		`<conditionalFormatting sqref="A1"><cfRule type="dataBar" priority="1"><extLst><ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:id>` + cf + `</x14:id></ext></extLst></cfRule></conditionalFormatting>` +
+		`<dataValidations count="1"><dataValidation sqref="A1" xr:uid="{FFFFFFFF-0000-0000-0000-000000000006}"/></dataValidations>` +
+		`<hyperlinks><hyperlink ref="A1" r:id="rId1" xr:uid="{AAAAAAAA-0000-0000-0000-000000000001}" o:uid="{12345678-0000-0000-0000-000000000007}"/></hyperlinks>` +
+		`<extLst><ext uri="` + ext + `"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{bbbbbbbb-0000-0000-0000-000000000002}"/></x14:conditionalFormatting></x14:conditionalFormattings></ext>` +
+		`<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"><x14:sparklineGroups><x14:sparklineGroup xr2:uid="{99999999-0000-0000-0000-000000000008}" xr:uid="not-a-guid"/></x14:sparklineGroups></ext></extLst></worksheet>`
+	want := strings.NewReplacer(
+		`xr:uid="{AAAAAAAA-0000-0000-0000-000000000001}"`, `xr:uid="{00000000-0000-0000-0000-000000000001}"`,
+		`<sheetView tabSelected="1" workbookViewId="0"/>`, `<sheetView workbookViewId="0"/>`,
+		`xr:uid="DDDDDDDD-0000-0000-0000-000000000004"`, `xr:uid="00000000-0000-0000-0000-000000000002"`,
+		cf, `{00000000-0000-0000-0000-000000000003}`,
+		`xr:uid="{FFFFFFFF-0000-0000-0000-000000000006}"`, `xr:uid="{00000000-0000-0000-0000-000000000004}"`,
+		`id="{bbbbbbbb-0000-0000-0000-000000000002}"`, `id="{00000000-0000-0000-0000-000000000003}"`,
+		`xr2:uid="{99999999-0000-0000-0000-000000000008}"`, `xr2:uid="{00000000-0000-0000-0000-000000000005}"`,
+	).Replace(in)
+	// The sheetData row's uid and the cell text keep their GUIDs.
+	keep := `<row r="1" xr:uid="{CCCCCCCC-0000-0000-0000-000000000003}"><c r="A1" t="inlineStr"><is><t>{AAAAAAAA-0000-0000-0000-000000000001}</t></is></c></row>`
+	if !strings.Contains(want, keep) {
+		t.Fatal("fixture: the replacer reached sheetData")
+	}
+	got, err := ops.DuplicateSheetXML(in, seqGUIDs())
+	if err != nil || got != want {
+		t.Fatalf("DuplicateSheetXML\n= %s, %v\nwant %s", got, err, want)
 	}
 }
 
@@ -96,7 +151,7 @@ func FuzzDuplicateSheetXML(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		out, err := ops.DuplicateSheetXML(s)
+		out, err := ops.DuplicateSheetXML(s, seqGUIDs())
 		if err != nil {
 			return
 		}

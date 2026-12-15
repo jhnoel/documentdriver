@@ -2,6 +2,7 @@ package ops
 
 import (
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
@@ -109,7 +110,11 @@ func (o *SheetDuplicate) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	copied, err := DuplicateSheetXML(text)
+	src := env.IDs
+	if src == nil {
+		src = ids.Default()
+	}
+	copied, err := DuplicateSheetXML(text, src.GUID)
 	if err != nil {
 		return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: model.SheetID(ref.Name) + " cannot be edited safely",
 			Detail: "its markup cannot be read: " + err.Error()}

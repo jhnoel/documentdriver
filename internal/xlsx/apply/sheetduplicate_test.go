@@ -7,11 +7,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -456,35 +459,15 @@ func TestSheetDuplicateRecalc(t *testing.T) {
 // the new entry, and reads back.
 func TestSheetAddLocalRelNamespace(t *testing.T) {
 	xlsxtest.Skip(t, func() {
-		data, err := xlsxtest.Book{Sheets: []xlsxtest.Sheet{{Name: "Budget", Rows: `<row r="1"><c r="A1"><v>1</v></c></row>`}}}.Bytes()
-		if err != nil {
-			t.Fatal(err)
-		}
-		parts, err := xlsxtest.Parts(data)
-		if err != nil {
-			t.Fatal(err)
-		}
 		decl := ` xmlns:r="` + xlsxtest.NSRel + `"`
-		var members []opc.ZipMember
-		for _, name := range slices.Sorted(maps.Keys(parts)) {
-			body := string(parts[name])
-			if name == "xl/workbook.xml" {
-				body = strings.Replace(body, decl, "", 1)
-				body = strings.Replace(body, `<sheet name="Budget"`, `<sheet`+decl+` name="Budget"`, 1)
-				if strings.Count(body, decl) != 1 {
-					t.Fatalf("workbook: %s", body)
-				}
+		src := rezip(t, xlsxtest.Book{Sheets: []xlsxtest.Sheet{{Name: "Budget", Rows: `<row r="1"><c r="A1"><v>1</v></c></row>`}}}, "xl/workbook.xml", func(body string) string {
+			body = strings.Replace(body, decl, "", 1)
+			body = strings.Replace(body, `<sheet name="Budget"`, `<sheet`+decl+` name="Budget"`, 1)
+			if strings.Count(body, decl) != 1 {
+				t.Fatalf("workbook: %s", body)
 			}
-			members = append(members, opc.ZipMember{Name: name, Body: body})
-		}
-		zipped, err := opc.BuildZip(members...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		src := filepath.Join(t.TempDir(), "in.xlsx")
-		if err := os.WriteFile(src, zipped, 0o600); err != nil {
-			t.Fatal(err)
-		}
+			return body
+		})
 		for _, p := range []*ops.Plan{ops.NewPlan(&ops.SheetAdd{Name: "New"}), dupPlan("Budget", "New", "")} {
 			out := filepath.Join(t.TempDir(), "out.xlsx")
 			if _, err := Run(src, p, Options{Out: out}); err != nil {
@@ -494,6 +477,132 @@ func TestSheetAddLocalRelNamespace(t *testing.T) {
 			if err != nil || len(wb.Sheets) != 2 || wb.Sheets[1].Name != "New" {
 				t.Errorf("read back %+v, %v", wb, err)
 			}
+		}
+	})
+}
+
+// rezip writes book b with its part name (zip name, no leading slash)
+// passed through change, and returns the file's path: a fixture whose
+// markup xlsxtest does not write.
+func rezip(t *testing.T, b xlsxtest.Book, name string, change func(string) string) string {
+	t.Helper()
+	data, err := b.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, err := xlsxtest.Parts(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := parts[name]; !ok {
+		t.Fatalf("no part %s", name)
+	}
+	var members []opc.ZipMember
+	for _, n := range slices.Sorted(maps.Keys(parts)) {
+		body := string(parts[n])
+		if n == name {
+			body = change(body)
+		}
+		members = append(members, opc.ZipMember{Name: n, Body: body})
+	}
+	zipped, err := opc.BuildZip(members...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), "in.xlsx")
+	if err := os.WriteFile(src, zipped, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return src
+}
+
+// guidSheet is a worksheet with Excel's per-object GUIDs: xr:uid on the
+// root, the autoFilter, a data validation and a hyperlink (sharing the
+// root's GUID), and a data bar whose main rule names its x14:cfRule
+// twin by x14:id (in another case); the ext uris and the
+// customSheetView guid are not per-object.
+const (
+	guidRoot = `xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main" xr:uid="{0A1B2C3D-0000-4000-8000-000000000001}" `
+	guidTail = `<autoFilter ref="A1:A2" xr:uid="{0A1B2C3D-0000-4000-8000-000000000002}"/>` +
+		`<conditionalFormatting sqref="A1:A2"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>` +
+		`<extLst><ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"><x14:id>{0A1B2C3D-0000-4000-8000-000000000003}</x14:id></ext></extLst></cfRule></conditionalFormatting>` +
+		`<dataValidations count="1"><dataValidation type="whole" sqref="A1:A2" xr:uid="{0A1B2C3D-0000-4000-8000-000000000004}"><formula1>0</formula1><formula2>9</formula2></dataValidation></dataValidations>` +
+		`<hyperlinks><hyperlink ref="A1" location="Budget!A2" xr:uid="{0A1B2C3D-0000-4000-8000-000000000001}"/></hyperlinks>`
+	guidEnd = `<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}"><x14:conditionalFormattings><x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">` +
+		`<x14:cfRule type="dataBar" id="{0a1b2c3d-0000-4000-8000-000000000003}"><x14:dataBar minLength="0" maxLength="100"><x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule>` +
+		`<xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>`
+)
+
+// TestSheetDuplicateGUIDs: the copy carries none of its source's
+// per-object GUIDs; its fresh ones come from the transaction's id
+// source (the same seed writes the same bytes, another seed other
+// GUIDs), one per source GUID, so the data bar's x14:id still names its
+// x14:cfRule and the hyperlink shares the root's; the ext uris stay;
+// the gate passes and the source is untouched.
+func TestSheetDuplicateGUIDs(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		book := xlsxtest.Book{Sheets: []xlsxtest.Sheet{{Name: "Budget", Rows: `<row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row>`, Tail: guidTail, End: guidEnd}}}
+		src := rezip(t, book, "xl/worksheets/sheet1.xml", func(body string) string {
+			out := strings.Replace(body, "<worksheet ", "<worksheet "+guidRoot, 1)
+			if out == body {
+				t.Fatalf("sheet: %s", body)
+			}
+			return out
+		})
+		clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		run := func(seed int64) (string, []byte) {
+			out := filepath.Join(t.TempDir(), "out.xlsx")
+			if _, err := Run(src, dupPlan("Budget", "Copy", ""), Options{Out: out, IDs: ids.Fixed(seed, clock)}); err != nil {
+				t.Fatalf("seed %d: %v", seed, err)
+			}
+			data := stateOf(t, out).data
+			text, ok := sheetPart(data, "Copy")
+			if !ok {
+				t.Fatal("no copy")
+			}
+			return text, data
+		}
+		copied, first := run(1)
+		_, again := run(1)
+		other, _ := run(2)
+		if !bytes.Equal(first, again) {
+			t.Error("the same seed wrote different bytes")
+		}
+		source, ok := sheetPart(stateOf(t, src).data, "Budget")
+		if !ok {
+			t.Fatal("no source")
+		}
+		if after, _ := sheetPart(first, "Budget"); after != source {
+			t.Error("the source sheet changed")
+		}
+		was, now, then := objectGUIDs(source), objectGUIDs(copied), objectGUIDs(other)
+		if len(was) != 4 || len(now) != 4 || len(then) != 4 {
+			t.Fatalf("GUIDs: source %v, copy %v, other seed %v", was, now, then)
+		}
+		for g := range now {
+			if was[g] || then[g] {
+				t.Errorf("GUID %s is the source's or another seed's", g)
+			}
+		}
+		for _, keep := range []string{`ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"`, `ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}"`} {
+			if !strings.Contains(copied, keep) {
+				t.Errorf("the copy lost %s", keep)
+			}
+		}
+		// The pairs: the x14:id and the x14:cfRule id; the root and the
+		// hyperlink.
+		pair := func(re string) []string {
+			var got []string
+			for _, m := range regexp.MustCompile(re).FindAllStringSubmatch(copied, -1) {
+				got = append(got, strings.ToUpper(m[1]))
+			}
+			return got
+		}
+		if a, b := pair(`<x14:id>\{([^}]+)\}`), pair(`<x14:cfRule [^>]*id="\{([^}]+)\}"`); len(a) != 1 || len(b) != 1 || a[0] != b[0] {
+			t.Errorf("x14:id %v, x14:cfRule %v", a, b)
+		}
+		if a, b := pair(`<worksheet [^>]*xr:uid="\{([^}]+)\}"`), pair(`<hyperlink [^>]*xr:uid="\{([^}]+)\}"`); len(a) != 1 || len(b) != 1 || a[0] != b[0] {
+			t.Errorf("worksheet %v, hyperlink %v", a, b)
 		}
 	})
 }

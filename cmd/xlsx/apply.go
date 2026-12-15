@@ -37,7 +37,8 @@ type applyResult struct {
 	Parts   []string          `json:"parts"`
 }
 
-// runApply is the apply handler (chunk G19a): cli.ReadPlan, ops.ParsePlan
+// runApply is the apply handler (chunk G19a; the hidden --seed and
+// --clock select a deterministic id source): cli.ReadPlan, ops.ParsePlan
 // (its cli.Errors as they are), apply.Run with --dry-run, -o and
 // --recalc (apply.RecalcOptions{} with the binary from DD_SOFFICE, read
 // here and passed in), then the result as docs/xlsx-contract-draft.md §4
@@ -56,6 +57,13 @@ func runApply(p *cli.Parsed, stdout io.Writer) error {
 		return errs
 	}
 	opt := apply.Options{DryRun: p.Has("dry-run"), Out: p.Get("out")}
+	// Hidden: deterministic mode, as pptx apply's (the GUIDs of a
+	// sheet.duplicate copy).
+	src, err := cli.SeedClock(p)
+	if err != nil {
+		return err
+	}
+	opt.IDs = src
 	if p.Has("recalc") {
 		bin := os.Getenv("DD_SOFFICE")
 		found := ""

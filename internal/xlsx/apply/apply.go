@@ -45,9 +45,9 @@ type Options struct {
 	DryRun bool
 	// Out is the file to write; "" writes the input in place.
 	Out string
-	// IDs is the transaction's id source (nil: ids.Default()). xlsx
-	// writes no fresh ids or times today; it is kept for the contract's
-	// --seed and --clock.
+	// IDs is the transaction's id source (nil: ids.Default()): the
+	// fresh GUIDs of a sheet.duplicate copy come from it, so the hidden
+	// --seed and --clock make the output reproducible.
 	IDs ids.Source
 	// Recalc, when set, runs the --recalc step after the gate: the
 	// formula values LibreOffice computes are spliced into the output
@@ -141,7 +141,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	firstOp := map[string]int{}
 	var refErrs []string
 	for i, op := range p.Ops {
-		env := &ops.Env{WS: ws, Index: i}
+		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
 		if err := ops.ResolveAliases(op.Spec, res.Aliases); err != nil {
 			return nil, opRefusal(i, err)
 		}

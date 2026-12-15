@@ -36,6 +36,27 @@ const (
 	NSVMLExcel  = "urn:schemas-microsoft-com:office:excel"
 )
 
+// The namespaces of Excel's extensions that carry per-object GUIDs in a
+// worksheet (corpus: the xr:uid on worksheet roots, autoFilter,
+// dataValidation and hyperlink; xr2:uid on x14:sparklineGroup; the
+// x14:cfRule id and the x14:id that names it from the main rule).
+const (
+	// NSX14 is the Excel 2010 SpreadsheetML extension namespace (x14:).
+	NSX14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+	// NSRevision is the Excel revision namespace of xr:uid.
+	NSRevision = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+	// NSRevision2 is the namespace of xr2:uid.
+	NSRevision2 = "http://schemas.microsoft.com/office/spreadsheetml/2015/revision2"
+	// NSRevision3 is the namespace of xr3:uid.
+	NSRevision3 = "http://schemas.microsoft.com/office/spreadsheetml/2016/revision3"
+)
+
+// IsRevision reports whether uri is one of Excel's revision namespaces
+// (xr, xr2, xr3), whose uid attributes are per-object GUIDs.
+func IsRevision(uri string) bool {
+	return uri == NSRevision || uri == NSRevision2 || uri == NSRevision3
+}
+
 // IsMain reports whether uri is a SpreadsheetML main namespace
 // (Transitional or Strict).
 func IsMain(uri string) bool { return uri == NSMain || uri == NSStrict }

@@ -798,7 +798,11 @@ formats, validations, filter, hyperlinks (a URL's relationship keeps
 its id), page and print settings (a printer settings part is copied
 to a new part beside it) and extension lists, all as stored. Its code
 name (`sheetPr@codeName`) is dropped, as a code name is unique in a
-workbook. Formulas are copied as they are: a reference to the source
+workbook, and every per-object GUID of the sheet (`xr:uid`,
+`xr2:uid` and `xr3:uid` on any element, an `x14:cfRule`'s id and the
+`x14:id` that names it) is fresh, one fresh GUID per source GUID so
+that objects naming each other still match; an extension's `uri` and a
+custom view's `guid` stay. Formulas are copied as they are: a reference to the source
 by name (`=Budget!A1` on the copy) still reads the source, as in
 Excel, and an unqualified one reads the copy. Each sheet-scoped name
 of the source is copied with every attribute, scoped to the copy, and

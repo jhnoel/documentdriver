@@ -96,6 +96,22 @@ func TestSheetDuplicateCorpus(t *testing.T) {
 		if a, b := scopedNames(t, written, name), scopedNames(t, data, sh); !mapsEqual(a, b) {
 			t.Errorf("the copy's names %v, the source's %v", a, b)
 		}
+		src, okS := sheetPart(data, sh)
+		dst, okD := sheetPart(written, name)
+		if !okS || !okD {
+			t.Fatalf("no part for %s or %s", sh, name)
+		}
+		was, now := objectGUIDs(src), objectGUIDs(dst)
+		if len(was) > 0 {
+			(*r)["copied with object GUIDs"]++
+		}
+		for g := range now {
+			if was[g] {
+				t.Errorf("the copy keeps the source's GUID %s", g)
+				(*r)["copied with a GUID of the source"]++
+				break
+			}
+		}
 	})
 	if corpustest.Sharded() {
 		return
@@ -114,14 +130,41 @@ func TestSheetDuplicateCorpus(t *testing.T) {
 	}
 }
 
-// gateKind is a finding in a gate refusal's detail: its kind and part.
-var gateKind = regexp.MustCompile(`([a-z]+\.[a-z-]+) in (/[^ :(]+)`)
+// objectGUID finds the per-object GUIDs of a worksheet's markup: a uid
+// attribute (xr:uid, xr2:uid, ...), an x14:cfRule's id and an x14:id's
+// text.
+var objectGUID = regexp.MustCompile(`(?:\b[A-Za-z0-9]+:uid="|<x14:cfRule\b[^>]*?\bid="|<x14:id>)\{?([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})`)
 
-// copiedDefects reports whether every finding a gate refusal's detail
-// names (kind in part) is of a kind the integrity check also finds in
-// the source sheet sh of data: the copy carried its source's defect.
-func copiedDefects(t *testing.T, data []byte, sh, detail string) bool {
-	t.Helper()
+// objectGUIDs returns the per-object GUIDs of worksheet text, upper
+// case.
+func objectGUIDs(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range objectGUID.FindAllStringSubmatch(text, -1) {
+		out[strings.ToUpper(m[1])] = true
+	}
+	return out
+}
+
+// sheetPart returns the text of the worksheet part of sheet sh in the
+// package data.
+func sheetPart(data []byte, sh string) (string, bool) {
+	var text string
+	ok := onSheet(data, sh, func(pkg *opc.Package, ref edit.SheetRef) bool {
+		part, err := pkg.Part(ref.Part)
+		if err != nil {
+			return false
+		}
+		b, err := part.Bytes()
+		text = string(b)
+		return err == nil
+	})
+	return text, ok
+}
+
+// onSheet opens the package data and returns f's answer on sheet sh's
+// reference, or false when the package, its workbook or the sheet
+// cannot be read.
+func onSheet(data []byte, sh string, f func(*opc.Package, edit.SheetRef) bool) bool {
 	pkg, err := opc.OpenBytes(data, opc.DefaultLimits())
 	if err != nil {
 		return false
@@ -132,14 +175,27 @@ func copiedDefects(t *testing.T, data []byte, sh, detail string) bool {
 		return false
 	}
 	ref, ok := w.SheetRef(sh)
-	if !ok {
-		return false
-	}
+	return ok && f(pkg, ref)
+}
+
+// gateKind is a finding in a gate refusal's detail: its kind and part.
+var gateKind = regexp.MustCompile(`([a-z]+\.[a-z-]+) in (/[^ :(]+)`)
+
+// copiedDefects reports whether every finding a gate refusal's detail
+// names (kind in part) is of a kind the integrity check also finds in
+// the source sheet sh of data: the copy carried its source's defect.
+func copiedDefects(t *testing.T, data []byte, sh, detail string) bool {
+	t.Helper()
 	have := map[integrity.Kind]bool{}
-	for _, f := range integrity.CheckScoped(data, integrity.Scope{Parts: []string{ref.Part}}).Kinds() {
-		if opc.PartKey(f.Part) == opc.PartKey(ref.Part) {
-			have[f.Kind] = true
+	if !onSheet(data, sh, func(_ *opc.Package, ref edit.SheetRef) bool {
+		for _, f := range integrity.CheckScoped(data, integrity.Scope{Parts: []string{ref.Part}}).Kinds() {
+			if opc.PartKey(f.Part) == opc.PartKey(ref.Part) {
+				have[f.Kind] = true
+			}
 		}
+		return true
+	}) {
+		return false
 	}
 	found := gateKind.FindAllStringSubmatch(detail, -1)
 	for _, m := range found {
