@@ -66,12 +66,16 @@ func dropHeld(t StyleTable, xf int, f CellFormat) (rest CellFormat, held bool) {
 }
 
 // Holds reports whether cellXfs entry xf already has every field of f,
-// so that WithFormat would give xf back with nothing added; it changes
-// nothing. An entry that cannot be a base, or a value WithFormat
-// refuses, does not hold: the caller writes as it
-// would have and WithFormat reports the fault there.
+// as read --detail styles shows it, so that WithFormat gives xf back
+// with nothing added; it changes nothing. An entry that exists holds
+// even when it could not be the base of a new entry (checkBase): a
+// format equal to what read shows needs no new entry, so a defect
+// elsewhere in the styles part does not block it (contract §10). An
+// entry that does not exist, or a value WithFormat refuses, does not
+// hold: the caller writes as it would have and WithFormat reports the
+// fault there.
 func (st *Styles) Holds(xf int, f CellFormat) bool {
-	if st.checkBase(xf) != nil {
+	if xf < 0 || xf >= len(st.table.XFs) {
 		return false
 	}
 	p, err := PlanFormat(st.table, xf, f)

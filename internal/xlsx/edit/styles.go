@@ -189,8 +189,12 @@ func (st *Styles) WithNumFmt(xf, id int) (int, error) {
 // WithFormat returns the index of a cellXfs entry that is xf with f
 // applied (and the matching apply* attributes set), interning it and
 // any font, fill or numFmt it needs. A bad value is an error that
-// changes nothing.
+// changes nothing. An xf that already holds f (Holds) is given back as
+// it is, without checkBase: nothing is copied from it.
 func (st *Styles) WithFormat(xf int, f CellFormat) (int, error) {
+	if st.Holds(xf, f) {
+		return xf, nil
+	}
 	if err := st.checkBase(xf); err != nil {
 		return 0, err
 	}

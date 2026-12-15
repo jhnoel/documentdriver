@@ -15,8 +15,35 @@ import (
 // The value writer shared by cell.set, range.set and range.clear: the
 // designer-owned shell around the PlanCell kernel.
 
-// facts reads what PlanCell needs about (row, col) of s.
-func (e *Env) facts(s *edit.Sheet, row, col int) (CellFacts, error) {
+// facts reads what PlanCell needs about (row, col) of s. A styles part
+// that cannot be read (*edit.Unreadable) is not an error here: the
+// facts say no style can be added (HasStyles false, the format General)
+// and stylesErr is that fault, which only a write that needs a style
+// reports (contract §10: a defect elsewhere never blocks a write).
+func (e *Env) facts(s *edit.Sheet, row, col int) (f CellFacts, stylesErr error, err error) {
+	f, err = e.cellFacts(s, row, col)
+	if err != nil {
+		return CellFacts{}, nil, err
+	}
+	st, err := e.WS.Styles()
+	var u *edit.Unreadable
+	switch {
+	case errors.Is(err, edit.ErrNoStyles):
+	case errors.As(err, &u):
+		stylesErr = err
+	case err != nil:
+		return CellFacts{}, nil, err
+	default:
+		f.HasStyles = true
+		if _, code, ok := st.NumFmt(f.Style); ok {
+			f.NumFmt = numfmt.Classify(code)
+		}
+	}
+	return f, stylesErr, nil
+}
+
+// cellFacts reads the facts of (row, col) of s that need no styles.
+func (e *Env) cellFacts(s *edit.Sheet, row, col int) (CellFacts, error) {
 	c, err := s.Cell(row, col)
 	if err != nil {
 		return CellFacts{}, err
@@ -29,17 +56,6 @@ func (e *Env) facts(s *edit.Sheet, row, col int) (CellFacts, error) {
 		f.Style = c.Raw.S
 	} else if f.Style, err = s.DefaultStyle(row, col); err != nil {
 		return CellFacts{}, err
-	}
-	st, err := e.WS.Styles()
-	switch {
-	case errors.Is(err, edit.ErrNoStyles):
-	case err != nil:
-		return CellFacts{}, err
-	default:
-		f.HasStyles = true
-		if _, code, ok := st.NumFmt(f.Style); ok {
-			f.NumFmt = numfmt.Classify(code)
-		}
 	}
 	return f, nil
 }
@@ -56,11 +72,16 @@ func (e *Env) writeValue(s *edit.Sheet, row, col int, v CellValue, field string)
 	if e.unchanged(s, c, v) {
 		return false, nil
 	}
-	f, err := e.facts(s, row, col)
+	f, stylesErr, err := e.facts(s, row, col)
 	if err != nil {
 		return false, FromEdit(err, field)
 	}
 	w, err := PlanCell(f, v)
+	var r *Rejection
+	if stylesErr != nil && errors.As(err, &r) && r.Code == cli.CodeUnreadableTarget {
+		// The write needs a style and the styles part is the fault.
+		return false, FromEdit(stylesErr, field)
+	}
 	if err != nil {
 		return false, e.qualify(err, s.Name(), field)
 	}
