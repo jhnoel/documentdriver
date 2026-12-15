@@ -136,10 +136,10 @@ func (o *origins) step(name string, env *ops.Env, tables []string) ([]string, er
 		}
 	}
 	for _, u := range env.Changed {
-		// Only table.add reports a table unit, and only for a table it
-		// made (an identical table already there writes and reports
-		// nothing).
-		if u.Kind != ops.UnitTable {
+		// table.add reports a table unit only for a table it made (an
+		// identical table already there writes and reports nothing); the
+		// structural ops and sheet.rename report input tables they moved.
+		if name != "table.add" || u.Kind != ops.UnitTable {
 			continue
 		}
 		if ref, err := model.ParseRef(u.ID); err == nil && ref.Kind == model.RefTable {

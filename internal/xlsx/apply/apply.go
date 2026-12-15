@@ -151,6 +151,10 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// copies maps each part sheet.duplicate added to the part it copied,
 	// for the gate (integrity.Scope.Copies).
 	copies := map[string]string{}
+	// moved is whether an op shifted rows or columns or renamed a sheet
+	// in a plan of more than one op: the tables and names it listed may
+	// read as the input did by the end (moved and moved back).
+	moved, several := false, len(p.Ops) > 1
 	for i, op := range p.Ops {
 		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
 		if err := ops.ResolveAliases(op.Spec, res.Aliases); err != nil {
@@ -181,6 +185,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		// Units and aliases earlier ops reported move with this op's
 		// structural edits and renames: ids are final addresses.
 		rebase(res, env.Shifted, env.Renamed)
+		moved = moved || len(env.Shifted) > 0 || len(env.Renamed) > 0
 		dropRemoved(res, env.Removed)
 		refErrs = followIDs(dropRemovedIDs(refErrs, env.Removed), env)
 		refErrs = dropOverwritten(refErrs, op.Spec, env)
@@ -314,6 +319,9 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	res.Hazards = append(res.Hazards, dangling...)
 	if err := finishUnits(res, res.Output); err != nil {
 		return res, err
+	}
+	if moved && several {
+		remade = withMoved(remade, res.Units)
 	}
 	return res, dropUnread(res, input, remade)
 }

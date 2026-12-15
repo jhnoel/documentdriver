@@ -321,17 +321,17 @@ func resultSweepFiles(t *testing.T, dir string) []string {
 // (resultSweepFiles) and checks each result with resultMismatches:
 // every plan that is not refused with a corpus refusal code must agree
 // with read of its input and output (the plan's sheet renames passed
-// on), but for the pre-existing gap shiftGap counts and logs. After
+// on), the tables and names a shift or rename moved included. After
 // the row delete alone (overwriteBase) it runs overwritePlans on its
 // ref-error hazards (ruling C15). It logs the counts, and the ref-error
 // and dangling-link hazards checked.
 func TestResultReadCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}
 	files := resultSweepFiles(t, dir)
-	plans, refused, mismatched, shiftGaps := 0, 0, 0, 0
+	plans, refused, mismatched := 0, 0, 0
 	counts := map[string]int{}
 	for _, path := range files {
 		name := strings.TrimPrefix(path, dir)
@@ -364,14 +364,13 @@ func TestResultReadCorpus(t *testing.T) {
 			if out == nil {
 				out = data
 			}
-			bad, gap := shiftGap(p.specs, resultMismatches(t, data, out, res, specRenames(p.specs)...))
+			bad := resultMismatches(t, data, out, res, specRenames(p.specs)...)
 			if queue[q].check != nil {
 				bad = append(bad, queue[q].check(t, res, out, counts)...)
 			}
 			if p.name == overwriteBase {
 				queue = append(queue, overwritePlans(p.specs, res)...)
 			}
-			shiftGaps += gap
 			if len(bad) > 0 {
 				mismatched++
 				t.Errorf("%s: %s: %s", name, p.name, strings.Join(bad, "; "))
@@ -379,7 +378,6 @@ func TestResultReadCorpus(t *testing.T) {
 		}
 	}
 	t.Logf("%d workbooks, %d plans: %d refused, %d mismatched", len(files), plans, refused, mismatched)
-	t.Logf("pre-existing, not judged: %d tables and names a shift or rename moved that changed leaves out (shiftGap)", shiftGaps)
 	for _, k := range slices.Sorted(maps.Keys(counts)) {
 		t.Logf("  %s: %d", k, counts[k])
 	}
@@ -391,9 +389,7 @@ func TestResultReadCorpus(t *testing.T) {
 // TestResultMismatchesRows runs resultMismatches on the rulings' rows
 // (TestDeletedR1's plans on r1Book, and TestRenamedDeleted's renames),
 // where the result must agree with read, so the helper itself is
-// checked on known answers. A rename moves table TS's sheet, which
-// changed leaves out: the pre-existing gap shiftGap leaves out of the
-// sweep is left out here too.
+// checked on known answers.
 func TestResultMismatchesRows(t *testing.T) {
 	xlsxtest.Skip(t, func() {
 		for _, specs := range [][]ops.Spec{
@@ -416,7 +412,7 @@ func TestResultMismatchesRows(t *testing.T) {
 			if out == nil {
 				out = in
 			}
-			if bad, _ := shiftGap(specs, resultMismatches(t, in, out, res, specRenames(specs)...)); len(bad) > 0 {
+			if bad := resultMismatches(t, in, out, res, specRenames(specs)...); len(bad) > 0 {
 				t.Errorf("%T...: %q", specs[0], bad)
 			}
 		}

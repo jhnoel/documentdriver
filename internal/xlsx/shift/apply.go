@@ -34,6 +34,16 @@ type Report struct {
 	// validation blocks (their first area, "Budget!A1:C3") and names
 	// ("name:Tax") a delete turned into #REF! (the ref-error hazard).
 	RefErrors []string
+	// Tables are the tables of the edited sheet whose part the edit
+	// rewrote, by name, in the sheet's order (Workspace.Tables, read's
+	// order). Every ref a table part holds lies inside table@ref, so a
+	// rewrite always moves or grows table@ref: read shows each one
+	// differently.
+	Tables []string
+	// Names are the defined names whose text the edit rewrote, by
+	// address ("name:Tax", "name:Budget!Local"), in the workbook's
+	// order (read's order).
+	Names []string
 }
 
 // Apply performs e (formula.Edit: Sheet, Kind, At, Count) on ws (chunk
@@ -181,6 +191,9 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		if err != nil {
 			return Report{}, shiftError(err, e.Sheet)
 		}
+		if tableTexts[i] != text {
+			report.Tables = append(report.Tables, table.Name)
+		}
 	}
 	if err := s.SetPieces(pieces); err != nil {
 		return Report{}, err
@@ -205,6 +218,10 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 	for i, name := range names {
 		if nameTexts[i] != name.Text {
 			nameEdits = append(nameEdits, edit.NameText{Index: i, Text: nameTexts[i]})
+			if name.LocalID >= -1 {
+				// A name in no scope (an invalid localSheetId) has no address.
+				report.Names = append(report.Names, model.NameID(name.Sheet, name.Name))
+			}
 		}
 	}
 	if len(nameEdits) > 0 {

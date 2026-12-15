@@ -30,7 +30,7 @@ import (
 // reporting none (external links' locations, which name a place in the
 // other file).
 func TestDanglingLinkCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

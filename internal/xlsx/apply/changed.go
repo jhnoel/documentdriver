@@ -3,6 +3,7 @@ package apply
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -189,4 +190,27 @@ func dropUnread(res *Result, input []byte, remade map[string]bool) error {
 	}
 	res.Changed, res.ChangedIDs = res.Changed[:keep], res.ChangedIDs[:keep]
 	return nil
+}
+
+// withMoved returns remade (outputLacks's keys) with the key of every
+// table and name unit in units added, for dropUnread: in a plan that
+// shifts rows or columns or renames a sheet, a table or name an op
+// moved may read as the input did by the end (moved and moved back),
+// and R1 lists only what reads differently. remade is not modified.
+func withMoved(remade map[string]bool, units []ops.Unit) map[string]bool {
+	out := maps.Clone(remade)
+	for _, u := range units {
+		if u.Kind != ops.UnitTable && u.Kind != ops.UnitName {
+			continue
+		}
+		ref, err := model.ParseRef(u.ID)
+		if err != nil || ref.Kind != model.RefTable && ref.Kind != model.RefName {
+			continue
+		}
+		if out == nil {
+			out = map[string]bool{}
+		}
+		out[unitKey(ref.Kind, ref.Sheet, ref.Name)] = true
+	}
+	return out
 }

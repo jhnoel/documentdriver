@@ -47,9 +47,11 @@ var opSheetRename = OpDef{
 // and extLst (RenameExtLst: x14 formats, validations, sparklines;
 // Element/SetElement), and the changed table parts (SetPartText). It
 // records env.Renamed = [old, new] so apply rebases earlier units and
-// aliases. Changed: the renamed sheet, the names scoped to it (their
-// addresses carry its name) and every sheet whose formulas or
-// tables' formulas changed. Another worksheet that cannot be edited is
+// aliases. Changed: every sheet whose formulas or tables' formulas
+// changed and the renamed sheet, then its tables (read shows them
+// under its new name), then the names scoped to it (their addresses
+// carry its name) and the names whose text names it, in read's order.
+// Another worksheet that cannot be edited is
 // left alone when its text names nothing the rename changes
 // (Workspace.LeavesAlone); otherwise it is unreadable_target at at,
 // naming the renamed sheet by its old name.
@@ -76,7 +78,7 @@ func (o *SheetRename) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	tables, err := renameTables(env, ref.Name, o.Name)
+	tables, own, err := renameTables(env, ref.Name, o.Name)
 	if err != nil {
 		return err
 	}
@@ -181,6 +183,11 @@ func (o *SheetRename) Run(env *Env) error {
 		}
 		env.WS.Release(sr.Name)
 	}
+	// The renamed sheet's tables read under its new name (R1), after
+	// the sheets and before the names, as read lists them.
+	for _, t := range own {
+		env.ChangedTable(o.Name, t)
+	}
 	names, err := env.WS.DefinedNames()
 	if err != nil {
 		return err
@@ -191,12 +198,15 @@ func (o *SheetRename) Run(env *Env) error {
 		if !ok {
 			return invalidFormula(&InvalidFormula{}, ref.Name, "the defined name %s", n.Name)
 		}
-		if n.Sheet != "" && strings.EqualFold(n.Sheet, o.Name) {
-			// A name scoped to the sheet has a new address (ruling C14).
-			env.ChangedName(model.NameID(n.Sheet, n.Name))
-		}
+		// A name scoped to the sheet has a new address (ruling C14); a
+		// name whose text names the sheet reads differently (R1). Each is
+		// listed once, in the workbook's order (read's).
+		scoped := n.Sheet != "" && strings.EqualFold(n.Sheet, o.Name)
 		if text != n.Text {
 			texts = append(texts, edit.NameText{Index: i, Text: text})
+		}
+		if scoped || (text != n.Text && n.LocalID >= -1) {
+			env.ChangedName(model.NameID(n.Sheet, n.Name))
 		}
 	}
 	if err := env.WS.SetDefinedNameTexts(texts); err != nil {
@@ -328,32 +338,37 @@ type tableRename struct {
 // renameTables returns, by worksheet index (stable across the rename,
 // which changes the sheet's name), the table parts whose
 // calculated-column or totals-row formulas name sheet old (RenameTable
-// with name), nothing written yet. A worksheet whose tables cannot be
-// listed, or a table part that cannot be scanned, refuses with
+// with name), nothing written yet, and the names of the tables on sheet
+// old itself, in its order (read's): each is shown under the new name.
+// A worksheet whose tables cannot be listed, or a table part that cannot be scanned, refuses with
 // unreadable_target: its formulas could keep the old name.
-func renameTables(env *Env, old, name string) (map[int][]tableRename, error) {
+func renameTables(env *Env, old, name string) (map[int][]tableRename, []string, error) {
 	out := map[int][]tableRename{}
+	var own []string
 	for _, sr := range env.WS.Sheets() {
 		if sr.Kind != edit.KindWorksheet {
 			continue
 		}
 		refs, err := env.WS.Tables(sr.Name)
 		if err != nil {
-			return nil, &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table cannot be read",
+			return nil, nil, &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table cannot be read",
 				Detail: "the tables of sheet " + sr.Name + " cannot be read, so their formulas cannot be renamed"}
 		}
 		for _, t := range refs {
+			if sr.Name == old {
+				own = append(own, t.Name)
+			}
 			text, err := env.WS.PartText(t.Part)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			changed, count, err := RenameTable(text, old, name)
 			var bad *InvalidFormula
 			if errors.As(err, &bad) {
-				return nil, invalidFormula(err, old, "a column formula of table %s", t.Name)
+				return nil, nil, invalidFormula(err, old, "a column formula of table %s", t.Name)
 			}
 			if err != nil {
-				return nil, &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table cannot be read",
+				return nil, nil, &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "a table cannot be read",
 					Detail: "table " + t.Name + "'s column formulas cannot be read"}
 			}
 			if count > 0 {
@@ -361,7 +376,7 @@ func renameTables(env *Env, old, name string) (map[int][]tableRename, error) {
 			}
 		}
 	}
-	return out, nil
+	return out, own, nil
 }
 
 // invalidFormula turns a kernel's *InvalidFormula into the refusal help

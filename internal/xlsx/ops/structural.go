@@ -13,7 +13,8 @@ import (
 // structural is the glue of the four structural ops (designer-owned):
 // shift.Apply on the sheet (its real name), its Refused mapped to
 // operation_failed at "at" with the construct as detail, and the report
-// into the result (changed sheets, deleted address, ref errors).
+// into the result (changed sheets, then the tables and names the shift
+// rewrote, deleted address, ref errors).
 func (e *Env) structural(sheetName string, ed formula.Edit, deleted string) error {
 	ref, ok := e.WS.SheetRef(sheetName)
 	if !ok {
@@ -34,6 +35,14 @@ func (e *Env) structural(sheetName string, ed formula.Edit, deleted string) erro
 		if n != ref.Name {
 			e.ChangedSheet(n, rep.Adjusted[n])
 		}
+	}
+	// The tables and names the shift rewrote read differently (R1):
+	// after the sheets, in read's order.
+	for _, t := range rep.Tables {
+		e.ChangedTable(ref.Name, t)
+	}
+	for _, id := range rep.Names {
+		e.ChangedName(id)
 	}
 	if deleted != "" {
 		e.Deleted = append(e.Deleted, deleted)

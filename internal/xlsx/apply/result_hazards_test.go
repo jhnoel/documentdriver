@@ -297,37 +297,6 @@ func structuralPlans(wb *read.WorkbookResult, s string) []resultPlan {
 	)
 }
 
-// shiftGap splits bad, the mismatches of a plan of specs, into those
-// judged and the count of those it leaves out: when the plan shifts rows
-// or columns or renames a sheet, the tables and defined names read shows
-// differently because the shift or rename moved their ref or formula and
-// that changed leaves out. That gap is pre-existing (the structural ops
-// and sheet.rename report the sheets they adjust, not each table and
-// name; the same 244 entries on the sweep before and after T21) and is
-// for the owner to rank; TestResultReadCorpus logs its count.
-func shiftGap(specs []ops.Spec, bad []string) ([]string, int) {
-	shifts := slices.ContainsFunc(specs, func(s ops.Spec) bool {
-		switch s.(type) {
-		case *ops.RowInsert, *ops.RowDelete, *ops.ColumnInsert, *ops.ColumnDelete, *ops.SheetRename:
-			return true
-		}
-		return false
-	})
-	if !shifts {
-		return bad, 0
-	}
-	var out []string
-	gap := 0
-	for _, b := range bad {
-		if strings.HasPrefix(b, fmt.Sprintf("changed leaves out %d|", model.RefName)) || strings.HasPrefix(b, fmt.Sprintf("changed leaves out %d|", model.RefTable)) {
-			gap++
-			continue
-		}
-		out = append(out, b)
-	}
-	return out, gap
-}
-
 // locationSheet returns the sheet a hyperlink location names (the text
 // before its last "!", unquoted, read as a reference prefix: "$" flags
 // in the cell part, "Offering!$B$2", do not matter); false for a

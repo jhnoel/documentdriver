@@ -218,7 +218,8 @@ func TestSheetRenameOwnTable(t *testing.T) {
 	if got := r.part("/xl/tables/table1.xml"); !strings.Contains(got, `<calculatedColumnFormula>New!B1*2</calculatedColumnFormula>`) {
 		t.Errorf("table part:\n%s", got)
 	}
-	if c := r.env[0].Changed; len(c) != 1 || c[0].ID != "sheet:New" || c[0].FormulasAdjusted != 1 {
+	// The table reads under the sheet's new name (R1): changed lists it.
+	if c := r.env[0].Changed; len(c) != 2 || c[0].ID != "sheet:New" || c[0].FormulasAdjusted != 1 || c[1].ID != "table:T1" {
 		t.Errorf("changed: %+v", c)
 	}
 }
