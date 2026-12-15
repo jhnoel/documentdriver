@@ -127,6 +127,7 @@ FUZZ_TARGETS = \
 	./internal/docx/math:FuzzOMMLToLaTeX \
 	./internal/docx/math:FuzzLaTeXToOMML \
 	./internal/docx/read:FuzzRead \
+	./internal/docx/model:FuzzMeasure \
 	./cmd/xlsx:FuzzCommandLine \
 	./internal/xlsx/integrity:FuzzCheck \
 	./internal/xlsx/integrity:FuzzCheckParts \

@@ -66,7 +66,7 @@ func collectRunProps(p *tree.Node, r *runProps) {
 				r.colorSet, r.color = true, val
 			}
 		case "sz":
-			if v, ok := model.ParseU32(val); ok {
+			if v, ok := halfPoints(val); ok {
 				r.sizeSet, r.size = true, v
 			}
 		case "rFonts":

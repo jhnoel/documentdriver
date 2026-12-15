@@ -115,7 +115,7 @@ func (o *FormatTable) Run(env *Env) error {
 		if _, err := env.Rev.Property(h, grid, func() error {
 			w := propWriter{h, grid}
 			for i, c := range cols {
-				if err := w.set(c, "w", twips((*f.ColumnWidths)[i])); err != nil {
+				if err := w.twipsAttr(c, "w", int64((*f.ColumnWidths)[i])); err != nil {
 					return err
 				}
 			}

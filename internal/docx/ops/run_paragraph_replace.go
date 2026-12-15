@@ -789,6 +789,9 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 			if err := h.PlaceNew(ppr, n); err != nil {
 				return err
 			}
+			if err := classLengths(h, n); err != nil {
+				return err
+			}
 			if model.IsW(n, "ind") {
 				for _, local := range []string{"left", "right", "start", "end", "firstLine", "hanging"} {
 					if _, ok := model.Attr(n, local); !ok {
@@ -821,7 +824,10 @@ func heldStyle(p *tree.Node) string {
 // attribute already holds it (a character unit overrode them); it
 // replaces the attributes that state it another way and cancels a
 // character unit the paragraph inherits (writtenIndentForm, chars from
-// view.InheritedIndentChars). An alignment of start is left's other
+// view.InheritedIndentChars). A length (paragraphLengths) is compared
+// by value, not text: one held as "18pt" is the 360 twips the html
+// gives, and stays as stored; a changed one is written in the form old
+// holds it in (model.FormatTwips). An alignment of start is left's other
 // name, as read shows it, and end right's (model.SideOf), so either
 // stays. A multiple (a w:line with no rule) drops
 // a rule other than auto, so the element never says two things about
@@ -833,12 +839,22 @@ func mergeAttrs(h *core.Handle, old, n *tree.Node, chars []string) error {
 		if i := strings.IndexByte(local, ':'); i >= 0 {
 			local = local[i+1:]
 		}
-		if v, ok := model.Attr(old, local); ok && !ind && (v == a.Value || local == "lineRule" && v != "auto" ||
-			model.IsW(old, "jc") && model.SideOf(v) == model.SideOf(a.Value)) {
+		value := a.Value
+		v, ok := model.Attr(old, local)
+		if paragraphLengths[old.Local()][local] {
+			if t, isLength := model.TwipsMeasure(a.Value); isLength {
+				value = model.FormatTwips(v, ok, model.IsStrict(old), t)
+			}
+		}
+		same := ok && v == value
+		if ok && !ind && (same || local == "lineRule" && v != "auto" ||
+			model.IsW(old, "jc") && model.SideOf(v) == model.SideOf(value)) {
 			continue
 		}
-		if err := h.SetNodeAttr(old, qname(old, local), a.Value); err != nil {
-			return err
+		if !same {
+			if err := h.SetNodeAttr(old, qname(old, local), value); err != nil {
+				return err
+			}
 		}
 		if ind {
 			if err := writtenIndentForm(h, old, local, chars); err != nil {
@@ -857,6 +873,39 @@ func mergeAttrs(h *core.Handle, old, n *tree.Node, chars []string) error {
 	}
 	if v, ok := model.Attr(old, "lineRule"); ok && v != "auto" {
 		return h.RemoveNodeAttr(old, qname(old, "lineRule"))
+	}
+	return nil
+}
+
+// paragraphLengths are the length attributes paragraph.replace writes,
+// by element: w:spacing's (s:ST_TwipsMeasure, w:ST_SignedTwipsMeasure)
+// and w:ind's (the margins and the first line's offset).
+var paragraphLengths = map[string]map[string]bool{
+	"spacing": {"before": true, "after": true, "line": true},
+	"ind":     {"left": true, "right": true, "start": true, "end": true, "firstLine": true, "hanging": true},
+}
+
+// classLengths writes the length attributes of n, a new w:spacing or
+// w:ind written in twips, in the form of its part's conformance class
+// (model.FormatTwips with no stored value: in a Strict part a universal
+// measure in points, as Word's Strict files write them).
+func classLengths(h *core.Handle, n *tree.Node) error {
+	if !model.IsStrict(n) {
+		return nil
+	}
+	for _, a := range n.Attrs() {
+		local := a.Name
+		if i := strings.IndexByte(local, ':'); i >= 0 {
+			local = local[i+1:]
+		}
+		if !paragraphLengths[n.Local()][local] {
+			continue
+		}
+		if t, ok := model.TwipsMeasure(a.Value); ok {
+			if err := h.SetNodeAttr(n, a.Name, model.FormatTwips("", false, true, t)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

@@ -7,22 +7,38 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// nonNegative parses a finite, non-negative length.
-func nonNegative(v string, ok bool) (float64, bool) {
+// lengthPt returns attribute local of n, a twips measure
+// (model.TwipsMeasure: twips or a universal measure read to the twip),
+// in points, when it is present, reads and is not negative.
+func lengthPt(n *tree.Node, local string) (float64, bool) {
+	v, ok := model.Attr(n, local)
 	if !ok {
 		return 0, false
 	}
-	f, ok := parseRustF64(v)
-	if !ok || f != f || f < 0 || f > 1.7976931348623157e308 {
+	t, ok := model.TwipsMeasure(v)
+	if !ok || t < 0 {
 		return 0, false
 	}
-	return f, true
+	return float64(t) / 20, true
 }
 
-// attrF returns attribute local of n as a finite non-negative float, or false.
-func attrF(n *tree.Node, local string) (float64, bool) {
-	v, ok := model.Attr(n, local)
-	return nonNegative(v, ok)
+// widthCSS is the CSS width of a CT_TblWidth element c (w:tblW, w:tcW):
+// points for dxa, a percentage for pct (fiftieths or "50%"), auto for
+// auto (model.TableWidth); "" for one read does not show (a negative
+// length, nil, a w that is not a form its type takes).
+func widthCSS(c *tree.Node) string {
+	v, has := model.Attr(c, "w")
+	w, ok := model.TableWidth(v, has, model.AttrOr(c, "type"))
+	switch {
+	case !ok:
+	case w.Type == "dxa" && w.Twips >= 0:
+		return formatFloat(float64(w.Twips)/20) + "pt"
+	case w.Type == "pct" && w.Percent >= 0:
+		return formatFloat(w.Percent) + "%"
+	case w.Type == "auto":
+		return "auto"
+	}
+	return ""
 }
 
 // sideChild returns the child of margins or borders element c (w:tcMar,
@@ -62,15 +78,8 @@ func tableCSS(n *tree.Node, tag string, original bool) string {
 		v := model.AttrOr(c, "val")
 		switch localName(c) {
 		case "tblW", "tcW":
-			if w, ok := attrF(c, "w"); ok {
-				switch model.AttrOr(c, "type") {
-				case "dxa":
-					b.WriteString("width:" + formatFloat(w/20) + "pt;")
-				case "pct":
-					b.WriteString("width:" + formatFloat(w/50) + "%;")
-				case "auto":
-					b.WriteString("width:auto;")
-				}
+			if w := widthCSS(c); w != "" {
+				b.WriteString("width:" + w + ";")
 			}
 		case "tblLayout":
 			switch model.AttrOr(c, "type") {
@@ -100,22 +109,22 @@ func tableCSS(n *tree.Node, tag string, original bool) string {
 				b.WriteString("vertical-align:middle;")
 			}
 		case "trHeight":
-			if h, ok := attrF(c, "val"); ok {
-				b.WriteString("height:" + formatFloat(h/20) + "pt;")
+			if h, ok := lengthPt(c, "val"); ok {
+				b.WriteString("height:" + formatFloat(h) + "pt;")
 			}
 		case "cantSplit":
 			if !offValues[v] {
 				b.WriteString("break-inside:avoid;")
 			}
 		case "tblCellSpacing":
-			if w, ok := attrF(c, "w"); ok {
-				b.WriteString("border-collapse:separate;border-spacing:" + formatFloat(w/20) + "pt;")
+			if w, ok := lengthPt(c, "w"); ok {
+				b.WriteString("border-collapse:separate;border-spacing:" + formatFloat(w) + "pt;")
 			}
 		case "tcMar", "tblCellMar":
 			for _, side := range []string{"top", "left", "bottom", "right"} {
 				if s := sideChild(c, side); s != nil {
-					if w, ok := attrF(s, "w"); ok {
-						b.WriteString("padding-" + side + ":" + formatFloat(w/20) + "pt;")
+					if w, ok := lengthPt(s, "w"); ok {
+						b.WriteString("padding-" + side + ":" + formatFloat(w) + "pt;")
 					}
 				}
 			}
@@ -164,7 +173,7 @@ func TableInventory(x *model.XML) []any {
 		grid := []any{}
 		if g := model.ChildW(t, "tblGrid"); g != nil {
 			for _, col := range childrenW(g, "gridCol") {
-				if w, ok := model.ParseI64(model.AttrOr(col, "w")); ok {
+				if w, ok := model.TwipsMeasure(model.AttrOr(col, "w")); ok {
 					grid = append(grid, w)
 				} else {
 					grid = append(grid, nil)

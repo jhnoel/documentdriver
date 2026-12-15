@@ -113,42 +113,71 @@ func readPPr(p *tree.Node) pprState {
 	s.jc = attrStr(model.ChildW(ppr, "jc"), "val")
 	ind := model.ChildW(ppr, "ind")
 	s.firstLineChars, s.hangingChars = attrInt(ind, "firstLineChars"), attrInt(ind, "hangingChars")
-	s.firstLine, s.hanging = attrInt(ind, "firstLine"), attrInt(ind, "hanging")
+	s.firstLine, s.hanging = attrTwips(ind, "firstLine"), attrTwips(ind, "hanging")
 	s.left, s.leftForms = marginState(ind, model.Side(p, "left"))
 	s.right, s.rightForms = marginState(ind, model.Side(p, "right"))
 	sp := model.ChildW(ppr, "spacing")
-	s.spaceBefore, s.spaceAfter, s.line = attrInt(sp, "before"), attrInt(sp, "after"), attrInt(sp, "line")
+	s.spaceBefore, s.spaceAfter, s.line = attrTwips(sp, "before"), attrTwips(sp, "after"), attrTwips(sp, "line")
 	s.lineRule = attrStr(sp, "lineRule")
 	return s
 }
 
 // marginState returns the margin local w:ind element ind (nil for none)
-// states in twips, from local (left or right, or in a Strict part start
-// or end, a universal measure read to the twip) or, without it, the
-// margin's other name, and its other attributes (otherIndentForms) as
-// they stand, "" for none.
+// states in twips (attrTwips: a universal measure read to the twip),
+// from local (left or right, or in a Strict part start or end) or,
+// without it, the margin's other name, and its other attributes
+// (otherIndentForms) as they stand, "" for none.
 func marginState(ind *tree.Node, local string) (*int64, string) {
 	if ind == nil {
 		return nil, ""
 	}
-	v := attrInt(ind, local)
-	if a, ok := model.Attr(ind, local); ok && v == nil && (local == "start" || local == "end") {
-		if t, ok := model.TwipsMeasure(a); ok {
-			v = &t
-		}
-	}
+	v := attrTwips(ind, local)
 	var forms strings.Builder
 	for _, other := range otherIndentForms[local] {
 		if a, ok := model.Attr(ind, other); ok {
 			forms.WriteString(other + "=" + a + " ")
-			if v == nil && (other == "start" || other == "end") {
-				if t, ok := model.TwipsMeasure(a); ok {
-					v = &t
-				}
+			if v == nil && (other == "start" || other == "end" || other == "left" || other == "right") {
+				v = attrTwips(ind, other)
 			}
 		}
 	}
 	return v, forms.String()
+}
+
+// attrTwips returns length attribute local of node n (nil for none) in
+// twips (model.TwipsMeasure: twips or a universal measure read to the
+// twip), or nil when it is absent or in neither form.
+func attrTwips(n *tree.Node, local string) *int64 {
+	if n == nil {
+		return nil
+	}
+	v, ok := model.Attr(n, local)
+	if !ok {
+		return nil
+	}
+	t, ok := model.TwipsMeasure(v)
+	if !ok {
+		return nil
+	}
+	return &t
+}
+
+// setLength sets attribute local of a w:ind or w:spacing element c to
+// v: a character unit (leftChars and the like) as the integer, a length
+// in twips through model.FormatTwips (kept as stored when it already
+// reads as v; else in the form it is held in, or with none in the
+// form of the part's conformance class); an attribute already holding
+// the value is not touched.
+func setLength(h *core.Handle, c *tree.Node, local string, v int64) error {
+	cur, has := model.Attr(c, local)
+	value := strconv.FormatInt(v, 10)
+	if !strings.HasSuffix(local, "Chars") {
+		value = model.FormatTwips(cur, has, model.IsStrict(c), v)
+	}
+	if has && cur == value {
+		return nil
+	}
+	return h.SetNodeAttr(c, qname(c, local), value)
 }
 
 // eqS reports whether two optional strings are equally present and equal.
@@ -410,7 +439,7 @@ func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState, chars []string
 			name := qname(ppr, a.local)
 			switch {
 			case a.v != nil:
-				err = h.SetNodeAttr(c, name, strconv.FormatInt(*a.v, 10))
+				err = setLength(h, c, a.local, *a.v)
 			case a.s != nil:
 				err = h.SetNodeAttr(c, name, *a.s)
 			default:

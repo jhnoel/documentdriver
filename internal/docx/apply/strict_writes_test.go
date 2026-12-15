@@ -159,8 +159,10 @@ const strictBody = `<w:p w14:paraId="0000000A"><w:pPr><w:ind w:start="36pt" w:en
 // TestStrictFormatParagraph: paragraph.format in a Strict document
 // writes the margins as w:start and w:end and the alignment as start or
 // end, never Transitional's w:left, w:right or left and right, a
-// margin in place of its character units (w:startChars); read shows the
-// values set; in either mode (tracked, the change accepted).
+// margin in place of its character units (w:startChars), a new margin
+// as a universal measure in points and one held in twips in twips
+// (model.FormatTwips); read shows the values set; in either mode
+// (tracked, the change accepted).
 func TestStrictFormatParagraph(t *testing.T) {
 	src := strictDocx(t, strictBody)
 	for _, mode := range []string{laws.Direct, laws.Track} {
@@ -182,7 +184,7 @@ func TestStrictFormatParagraph(t *testing.T) {
 				t.Errorf("%s %s: Strict output holds Transitional forms %v:\n%s", mode, align, got, bodyParagraph(mainXML(t, path), "0000000B"))
 			}
 			want := map[string]string{"left": "start", "right": "end"}[align]
-			checkIndentWritten(t, mode+" "+align, path, "0000000B", []string{`w:start="1000"`, `w:end="200"`, `<w:jc w:val="` + want + `"/>`}, nil)
+			checkIndentWritten(t, mode+" "+align, path, "0000000B", []string{`w:start="50pt"`, `w:end="10pt"`, `<w:jc w:val="` + want + `"/>`}, nil)
 			if mode == laws.Track {
 				commit(t, path, planOf(t, path, laws.Direct, settle("all", "accept")))
 			}
@@ -234,7 +236,8 @@ func TestStrictIdentity(t *testing.T) {
 
 // TestStrictReplaceParagraph: paragraph.replace whose html changes the
 // indents and alignment of a paragraph in a Strict document writes them
-// in Strict form, and read shows the html's values.
+// in Strict form (names, and lengths as universal measures in points),
+// and read shows the html's values.
 func TestStrictReplaceParagraph(t *testing.T) {
 	src := strictDocx(t, strictBody)
 	for _, id := range []string{"0000000A", "0000000B"} {
@@ -248,7 +251,7 @@ func TestStrictReplaceParagraph(t *testing.T) {
 			if got := packageTransitional(t, path); len(got) != 0 {
 				t.Errorf("%s %s: Strict output holds Transitional forms %v:\n%s", id, mode, got, bodyParagraph(mainXML(t, path), id))
 			}
-			checkIndentWritten(t, id+" "+mode, path, id, []string{`w:start="1000"`, `w:end="200"`, `w:hanging="100"`, `<w:jc w:val="end"/>`}, nil)
+			checkIndentWritten(t, id+" "+mode, path, id, []string{`w:start="50pt"`, `w:end="10pt"`, `w:hanging="5pt"`, `<w:jc w:val="end"/>`}, nil)
 			if mode == laws.Track {
 				commit(t, path, planOf(t, path, laws.Direct, settle("all", "accept")))
 			}
@@ -287,10 +290,10 @@ func strictCases() []strictCase {
 	return []strictCase{
 		{"table.format", &ops.FormatTable{At: "table:1", Format: ops.TableFormat{Alignment: new("right"), Padding: pad,
 			Borders: &ops.TableBorders{Left: border, Right: border}}},
-			map[string][]string{"word/document.xml": {`<w:jc w:val="end"/>`, `<w:start w:w="100" w:type="dxa"/>`, `<w:end w:w="60" w:type="dxa"/>`,
+			map[string][]string{"word/document.xml": {`<w:jc w:val="end"/>`, `<w:start w:w="5pt" w:type="dxa"/>`, `<w:end w:w="3pt" w:type="dxa"/>`,
 				`<w:start w:val="single" w:sz="8"/>`, `<w:end w:val="single" w:sz="8"/>`}}},
 		{"cell.format", &ops.FormatCell{At: "table:1/row:1/cell:1", Format: ops.CellFormat{Padding: pad, Borders: &ops.TableBorders{Left: border}}},
-			map[string][]string{"word/document.xml": {`<w:tcMar><w:start w:w="100" w:type="dxa"/><w:end w:w="60" w:type="dxa"/></w:tcMar>`, `<w:tcBorders><w:start w:val="single" w:sz="8"/></w:tcBorders>`}}},
+			map[string][]string{"word/document.xml": {`<w:tcMar><w:start w:w="5pt" w:type="dxa"/><w:end w:w="3pt" w:type="dxa"/></w:tcMar>`, `<w:tcBorders><w:start w:val="single" w:sz="8"/></w:tcBorders>`}}},
 		{"row.format", &ops.FormatRow{At: "table:1/row:1", Format: ops.RowFormat{RepeatingHeader: new(false)}},
 			map[string][]string{"word/document.xml": {`<w:tblHeader w:val="0"/>`}}},
 		{"list.set format", &ops.SetList{At: one.Items, Format: new("decimal")},

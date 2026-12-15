@@ -1,6 +1,7 @@
 package build
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/docx/html"
@@ -68,8 +69,8 @@ func DirectFormat(rpr *tree.Node) html.Fmt {
 		}
 	}
 	if s := model.ChildW(rpr, "sz"); s != nil {
-		if n, ok := model.ParseU32(model.AttrOr(s, "val")); ok {
-			f.FontSize = html.Some(n)
+		if n, ok := model.HpsMeasure(model.AttrOr(s, "val")); ok && n <= math.MaxUint32 {
+			f.FontSize = html.Some(uint32(n)) //nolint:gosec // G115: n is checked to be within uint32 above
 		}
 	}
 	if r := model.ChildW(rpr, "rFonts"); r != nil {

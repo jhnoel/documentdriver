@@ -61,7 +61,7 @@ func (o *FormatRow) Run(env *Env) error {
 			if err != nil {
 				return err
 			}
-			if err := w.set(n, "val", twips(*f.Height)); err != nil {
+			if err := w.twipsAttr(n, "val", int64(*f.Height)); err != nil {
 				return err
 			}
 		}

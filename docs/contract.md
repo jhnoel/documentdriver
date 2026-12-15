@@ -606,6 +606,28 @@ is not taken); `text.format` `font_size` in whole half-points from 1 to
 1638 points, so what is written is what `read` shows (a size between
 half-points would be stored rounded).
 
+A length or percentage in a document is shown by `read` (a table's,
+cell's or margin's width, cell spacing, a row's height, the grid's
+`grid_twips`, a paragraph's spacing, line height and indents, a font
+size, a section's lengths) in whichever form the pinned schema's
+measure unions let it be stored: a count of the attribute's unit
+(twips, half points for a font size, fiftieths of a percent for a `pct`
+width), a universal measure (`5.40pt`, `1in`, `2.5cm`, `12mm`, `10pc`,
+`8pi`) read to the twip, or a percentage (`50%`) for a `pct` width. A
+font size is shown only when it is a whole number of half points. A
+value in no such form, or in a form its width's `w:type` does not take
+(a measure in a `pct` width), is left out with a note at its part
+(`w:tcW w:w="abc" is not a length read can show; it is left out`),
+never shown as zero. The value `read` shows, sent back (`table.format`,
+`cell.format`, `row.format`, `paragraph.format`, `text.format`, or
+`paragraph.replace` with read's markup), writes nothing: the stored
+form is kept. A changed value is written in the form the attribute
+holds (a universal measure as one in points, `6pt` or `5.40pt`; a count
+as a count; a percentage as a percentage), and a new attribute in the
+form of the document's conformance class: a count in a Transitional
+document, a universal measure in points or a percentage in a Strict
+one (contract change, owner sign-off pending).
+
 | Noun | Operations |
 | --- | --- |
 | `text` | `text.replace`, `text.revise`, `text.insert`, `text.format` |
@@ -2766,7 +2788,9 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   `paragraph.replace` or `paragraph.format` (`indent_left`,
   `indent_right`, `first_line_indent`), is written in twips (`w:left`,
   `w:right`, `w:firstLine` or `w:hanging`; in a Strict document
-  `w:start` and `w:end` for the margins) in place of its other forms,
+  `w:start` and `w:end` for the margins; as a universal measure in
+  points where the attribute holds one, or in a Strict document where it
+  is new: lengths in §3) in place of its other forms,
   with a zero character unit where the paragraph would inherit a
   nonzero one, so `read` then shows the value written; the other
   indents keep their form (contract change, owner sign-off pending).
@@ -3442,7 +3466,8 @@ Real files have defects the tool did not make. The rule:
   Strict document's writes take Strict's names where Transitional has
   two: margins, sides and alignments are `start` and `end`, never `left`
   and `right` (`w:ind`, `w:jc`, table and cell margins and borders), an
-  off is `0`, never `off`, and a part an operation adds (numbering,
+  off is `0`, never `off`, a new length is a universal measure in
+  points and a new percentage width a percentage (`50%`), and a part an operation adds (numbering,
   header, footer, notes, comments, settings, styles) and every
   relationship it adds (a hyperlink's included) are in the Strict
   namespaces and relationship types (contract change, owner sign-off

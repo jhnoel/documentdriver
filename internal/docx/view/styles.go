@@ -537,7 +537,7 @@ func collectRunCSS(n *tree.Node, name, val string, m map[string]string) {
 			m["color"] = "#" + val
 		}
 	case "sz":
-		if v, ok := model.ParseU32(val); ok {
+		if v, ok := halfPoints(val); ok {
 			m["font-size"] = formatFloat(float64(v)/2) + "pt"
 		}
 	case "rFonts":
@@ -569,11 +569,11 @@ func collectParagraphCSS(n *tree.Node, name, val string, m map[string]string) {
 		}
 	case "spacing":
 		for _, a := range [][2]string{{"before", "margin-top"}, {"after", "margin-bottom"}} {
-			if v, ok := model.ParseI64(model.AttrOr(n, a[0])); ok {
+			if v, ok := model.TwipsMeasure(model.AttrOr(n, a[0])); ok {
 				m[a[1]] = formatFloat(float64(v)/20) + "pt"
 			}
 		}
-		if v, ok := model.ParseU32(model.AttrOr(n, "line")); ok {
+		if v, ok := lineTwips(model.AttrOr(n, "line")); ok {
 			rule, has := model.Attr(n, "lineRule")
 			if !has {
 				rule = "auto"

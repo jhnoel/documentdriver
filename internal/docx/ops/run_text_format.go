@@ -121,6 +121,9 @@ func changes(run *tree.Node, want []runProp) []runProp {
 			n := nodes[0]
 			v, has := model.Attr(n, "val")
 			same := has && v == p.val
+			if p.name == "sz" {
+				same = has && sameFontSize(v, p.val)
+			}
 			if p.name == "b" || p.name == "i" || p.name == "strike" {
 				on := !has || v == "1" || v == "true" || v == "on"
 				off := has && (v == "0" || v == "false" || v == "off")
@@ -208,11 +211,17 @@ func (o *FormatText) Run(env *Env) error {
 
 // writeRunProps sets each property in rpr (typed.rs write_run_properties):
 // existing elements of its name go, and a set value is placed where the
-// schema puts it.
+// schema puts it. A font size is written in the form the size it
+// replaces was in, or with none in the form of the part's conformance
+// class (heldFontSize).
 func writeRunProps(t *textTarget, rpr *tree.Node, ch []runProp) error {
 	for _, p := range ch {
+		val, held := p.val, false
 		for _, c := range slices.Clone(rpr.Elements()) {
 			if model.IsW(c, p.name) {
+				if p.name == "sz" && !p.clear && !held {
+					val, held = heldFontSize(c, p.val), true
+				}
 				if err := t.h.RemoveNode(c); err != nil {
 					return err
 				}
@@ -225,7 +234,10 @@ func writeRunProps(t *textTarget, rpr *tree.Node, ch []runProp) error {
 		if err != nil {
 			return err
 		}
-		if err := t.h.SetNodeAttr(n, qualified(rpr, "val"), p.val); err != nil {
+		if p.name == "sz" && !held {
+			val = heldFontSize(n, p.val)
+		}
+		if err := t.h.SetNodeAttr(n, qualified(rpr, "val"), val); err != nil {
 			return err
 		}
 	}
@@ -239,4 +251,26 @@ func qualified(n *tree.Node, local string) string {
 		return p + ":" + local
 	}
 	return local
+}
+
+// sameFontSize reports whether held, a w:sz's w:val (half points or a
+// universal measure: model.HpsMeasure), is the size want, a count of
+// half points.
+func sameFontSize(held, want string) bool {
+	h, ok := model.HpsMeasure(held)
+	w, wok := model.ParseI64(want)
+	return ok && wok && h == w
+}
+
+// heldFontSize is the w:val to write for a font size of want half points
+// (a count) on w:sz element c, or on the one it replaces: want in the
+// form c's value is in, or with none the form of the part's conformance
+// class (model.FormatHalfPoints).
+func heldFontSize(c *tree.Node, want string) string {
+	w, ok := model.ParseI64(want)
+	if !ok {
+		return want
+	}
+	cur, has := model.Attr(c, "val")
+	return model.FormatHalfPoints(cur, has, model.IsStrict(c), w)
 }

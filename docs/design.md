@@ -3063,6 +3063,31 @@ byte-for-byte unchanged (below).
   not derived yet: pinning the Strict schema by checksum in an ignored
   cache, as the MS-VSDX one is, would let a script list them and the
   conformance gate validate Strict outputs.
+- **Measures (2026-12-15).** Every length and percentage read shows,
+  and every one an operation compares or writes, goes through
+  `internal/docx/model/measure.go`: `TwipsMeasure` (s:ST_TwipsMeasure,
+  w:ST_SignedTwipsMeasure), `HpsMeasure` (w:ST_HpsMeasure, a whole
+  number of half points), `TableWidth` (CT_TblWidth's
+  w:ST_MeasurementOrPercent by its `w:type`: dxa a twips measure, pct
+  fiftieths or `N%`) and the writers `FormatTwips`, `FormatHalfPoints`,
+  `FormatPercent` (keep a stored value that reads as the one asked;
+  else the held form, a universal measure written in points; else the
+  class's form, Strict points and percentages). The attributes typed
+  with a measure union were listed by script from the pinned
+  Transitional `wml.xsd` (CT_TblWidth, CT_Height, CT_TblGridCol,
+  CT_Spacing, CT_Ind, CT_HpsMeasure, CT_PageSz, CT_PageMar,
+  CT_Columns, CT_Column among others); read shows those of
+  `view.shownAttrs`, and `view.MeasureFaults` notes each of them whose
+  value is in no form read can show. A universal measure rounds to the
+  twip as before (sections, indents); a count written with a zero
+  fraction (`108.0`, LibreOffice) is the count, any other fraction or an
+  exponent form is not a value (tables accepted Rust float syntax
+  before). Word's own Strict files (corpus `strict.docx`,
+  `tdf79272_strictDxa.docx`) hold widths, margins, spacing and page
+  lengths as measures but `w:sz` and `w:trHeight` as counts; both forms
+  are valid in the pinned schema, and a new value in a Strict part is
+  written as a measure. Corpus count of attributes so held
+  (DOCX_CORPUS): 9 files, 200 attributes (one pct `9%`); read now shows 53 declarations of them where it showed 21.
 
 ### Engine additions (P4a, 2026-11-13)
 

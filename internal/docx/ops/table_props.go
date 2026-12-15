@@ -115,28 +115,53 @@ func (w propWriter) remove(tag string) error {
 	return nil
 }
 
-// twips rounds a length in points to twentieths, as docxdriver writes
-// lengths (f64::round of points times 20).
-func twips(p Points) string { return strconv.FormatInt(int64(p), 10) }
-
 // width writes a CT_TblWidth child w:tag of parent: auto, points (dxa
-// twips) or a percentage (pct fiftieths).
+// twips) or a percentage (pct). A width that already reads as the one
+// asked (model.TableWidth: "72pt" is 1440 twips, "50%" is 2500
+// fiftieths) is kept as it is stored; a changed one is written in the
+// form w:w already has, or with none in the form of the part's
+// conformance class (model.FormatTwips, model.FormatPercent).
 func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth) error {
 	n, err := w.ensure(parent, tag)
 	if err != nil {
 		return err
 	}
+	cur, has := model.Attr(n, "w")
+	strict := model.IsStrict(w.bag)
 	kind, value := "auto", "0"
 	switch tw.Unit {
 	case "points":
-		kind, value = "dxa", twips(tw.Points)
+		kind = "dxa"
+		value = model.FormatTwips(cur, has && model.AttrOr(n, "type") == kind, strict, int64(tw.Points))
 	case "percent":
-		kind, value = "pct", strconv.FormatInt(int64(math.Round(tw.Percent*50)), 10)
+		kind = "pct"
+		value = model.FormatPercent(cur, has && model.AttrOr(n, "type") == kind, strict, tw.Percent)
+	default:
+		if _, ok := model.TableWidth(cur, has, model.AttrOr(n, "type")); ok && model.AttrOr(n, "type") == kind {
+			value = cur
+		}
 	}
-	if err := w.set(n, "w", value); err != nil {
+	if err := w.setChanged(n, "w", value); err != nil {
 		return err
 	}
-	return w.set(n, "type", kind)
+	return w.setChanged(n, "type", kind)
+}
+
+// setChanged sets WordprocessingML attribute local on n to value unless
+// it already holds it.
+func (w propWriter) setChanged(n *tree.Node, local, value string) error {
+	if v, ok := model.Attr(n, local); ok && v == value {
+		return nil
+	}
+	return w.set(n, local, value)
+}
+
+// twipsAttr sets length attribute local of n to v twips: a value that
+// already reads as v is kept as stored, a changed one is written in its
+// form or the conformance class's (model.FormatTwips).
+func (w propWriter) twipsAttr(n *tree.Node, local string, v int64) error {
+	cur, has := model.Attr(n, local)
+	return w.setChanged(n, local, model.FormatTwips(cur, has, model.IsStrict(w.bag), v))
 }
 
 // padding writes the sides of a margins child w:tag (w:tblCellMar,

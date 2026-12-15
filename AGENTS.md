@@ -195,7 +195,7 @@ hang or exhaust memory.
   JSON (`FuzzParseJSON` in `internal/cli`, `FuzzPlan`), the HTML text grammar (`FuzzParse`), the shared
   HTML front end (`FuzzParseHTML`), the docx HTML input (`FuzzParseFragment`), the SVG path
   parser (`FuzzParsePath`), read on mutated decks (`FuzzRead`,
-  `FuzzReadEdits`), docx read (`FuzzRead` in `internal/docx/read`), and the docx equation converters (`FuzzOMMLToLaTeX`,
+  `FuzzReadEdits`), docx read (`FuzzRead` in `internal/docx/read`), the docx length and percentage parsers (`FuzzMeasure` in `internal/docx/model`), and the docx equation converters (`FuzzOMMLToLaTeX`,
   `FuzzLaTeXToOMML`), the xlsx command line (`FuzzCommandLine` in
   `cmd/xlsx`), the xlsx integrity check (`FuzzCheck`, `FuzzCheckParts`
   in `internal/xlsx/integrity`), splices (`FuzzPatch` in

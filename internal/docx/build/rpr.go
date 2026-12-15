@@ -6,6 +6,7 @@ import (
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -69,6 +70,15 @@ func runPropertiesOf(f html.Fmt) []runProperty {
 	return out
 }
 
+// fontSize is the w:val to write on w:sz element c for a size of v half
+// points: the one it holds when that already reads as v ("10pt" for
+// 20), else v in the form it holds or, with none, in the form of the
+// part's conformance class (model.FormatHalfPoints).
+func fontSize(c *tree.Node, v uint32) string {
+	cur, has := model.Attr(c, "val")
+	return model.FormatHalfPoints(cur, has, model.IsStrict(c), int64(v))
+}
+
 // runProperties gives run r (placed, held by h) the run properties of f:
 // a w:rPr where the schema puts it, and each property in it through
 // EnsureIn, so the children stand in the schema's declaration order.
@@ -88,7 +98,14 @@ func runProperties(h *core.Handle, r *tree.Node, f html.Fmt) error {
 			return err
 		}
 		for _, a := range p.attrs {
-			if err := h.SetNodeAttr(c, wq(c, a[0]), a[1]); err != nil {
+			v := a[1]
+			if p.local == "sz" {
+				v = fontSize(c, f.FontSize.V)
+			}
+			if cur, ok := model.Attr(c, a[0]); ok && cur == v {
+				continue
+			}
+			if err := h.SetNodeAttr(c, wq(c, a[0]), v); err != nil {
 				return err
 			}
 		}
