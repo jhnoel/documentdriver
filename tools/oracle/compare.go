@@ -241,6 +241,11 @@ func contractCompare(kase string, oracleOut []byte, oracleExit int, r result) (o
 	// The Go markup addresses other stories' paragraphs; docxdriver's
 	// does not (known difference 16).
 	got = docxread.WithoutStoryAddresses(got).(docxread.Object)
+	// The Go find also searches headers, footers and notes; docxdriver's
+	// searches the body alone (known difference 17).
+	if kind == "find" {
+		got["matches"] = bodyMatches(got["matches"])
+	}
 	for _, o := range []docxread.Object{want, got} {
 		delete(o, "notes")
 		// Core properties are Go-only: docxdriver 0.5.2 reads none
@@ -267,6 +272,25 @@ func contractCompare(kase string, oracleOut []byte, oracleExit int, r result) (o
 		return outIdentical, ""
 	}
 	return outDiffer, " " + lineDiff([]byte(w), []byte(g))
+}
+
+// bodyMatches returns find's matches without those of other stories
+// (headers, footers, notes: the matches with a story).
+func bodyMatches(v any) any {
+	ms, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	out := make([]any, 0, len(ms))
+	for _, m := range ms {
+		if o, ok := m.(docxread.Object); ok {
+			if _, story := o["story"]; story {
+				continue
+			}
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // lineDiff returns the first differing line between want and got, or empty if equal.

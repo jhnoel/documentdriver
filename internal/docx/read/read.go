@@ -209,7 +209,9 @@ func listing(v Object, kind string) Object {
 }
 
 // Find runs the find command: the paragraph entries whose text in view
-// contains query. view is "markup", "final" or "original".
+// contains query, the body's (paragraphEntries) then those of the
+// headers, footers and notes read shows (storyEntries). view is
+// "markup", "final" or "original".
 func Find(input []byte, query string, ignoreCase bool, view string, opt Options) (Result, error) {
 	res := Result{Base: SourceHash(input)}
 	st, msg := parse(input)
@@ -228,15 +230,21 @@ func Find(input []byte, query string, ignoreCase bool, view string, opt Options)
 	if ignoreCase {
 		needle = rustLower(query)
 	}
-	entries, err := paragraphEntries(st, v, opt, func(text string) bool {
+	keep := func(text string) bool {
 		if ignoreCase {
 			text = rustLower(text)
 		}
 		return containsString(text, needle)
-	})
+	}
+	entries, err := paragraphEntries(st, v, opt, keep)
 	if err != nil {
 		return Result{}, err
 	}
+	stories, err := storyEntries(st, v, opt, keep)
+	if err != nil {
+		return Result{}, err
+	}
+	entries = append(entries, stories...)
 	matches := make([]any, len(entries))
 	for i, e := range entries {
 		matches[i] = e

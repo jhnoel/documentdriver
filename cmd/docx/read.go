@@ -48,7 +48,9 @@ var findCommand = &cli.Command{
 contains the query, with its address (id), its text in the view and, only when different,
 selectable_text. Use selectable_text when present (even if empty), otherwise
 text, for select. The empty query matches
-every paragraph.`,
+every paragraph. Body matches come first, then those of headers and
+footers, then footnotes and endnotes; those have "story" (header, footer,
+footnote, endnote) and no index.`,
 }
 
 // readFile reads the document at the path the caller gave.

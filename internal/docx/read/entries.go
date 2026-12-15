@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
 // paragraphEntries returns the read/find entry of every body paragraph:
@@ -28,45 +29,12 @@ func paragraphEntries(st *model.Document, v model.View, opt Options, keep func(t
 		if keep != nil && !keep(text) {
 			continue
 		}
-		e := Object{"index": p.Index, "text": text}
-		if v != model.Current {
-			if current := model.ParagraphText(p.Node, model.Current); current != text {
-				e["selectable_text"] = current
-			}
+		id, hasID := ids.IDs[p.Node]
+		e, err := paragraphEntry(p.Node, text, id.ID, hasID, v, opt)
+		if err != nil {
+			return nil, err
 		}
-		if id, ok := ids.IDs[p.Node]; ok {
-			e["id"] = id.ID
-		}
-		if eqs := model.CurrentEquations(p.Node); len(eqs) > 0 {
-			if opt.Equation == nil {
-				return nil, ErrNoEquation
-			}
-			list := make([]any, len(eqs))
-			for i, eq := range eqs {
-				latex, _, losses := opt.Equation(eq)
-				entry := Object{
-					"index":    i + 1,
-					"latex":    latex,
-					"display":  model.IsLocal(eq, "oMathPara"),
-					"editable": eq.Parent() == p.Node,
-				}
-				if lost := view.ContentLosses(losses); len(lost) > 0 {
-					l := make([]any, len(lost))
-					for j, w := range lost {
-						l[j] = w
-					}
-					entry["loss"] = l
-				}
-				if id, ok := e["id"].(string); ok {
-					entry["id"] = EquationAddress(id, i+1)
-				}
-				list[i] = entry
-			}
-			e["equations"] = list
-		}
-		if s, ok := model.ParagraphStyle(p.Node); ok {
-			e["style"] = s
-		}
+		e["index"] = p.Index
 		if m, ok := markers[p.Node]; ok {
 			e["number"] = m
 		}
@@ -84,6 +52,55 @@ func paragraphEntries(st *model.Document, v model.View, opt Options, keep func(t
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// paragraphEntry is the find entry of paragraph p whose text in view v
+// is text: the text, the selectable (current-view) text when it differs,
+// the address id when hasID, the paragraph's current equations (as LaTeX,
+// with the content the LaTeX leaves out) and its style. The caller adds
+// what depends on the paragraph's story (a body paragraph's index and
+// list facts, another story's name).
+func paragraphEntry(p *tree.Node, text, id string, hasID bool, v model.View, opt Options) (Object, error) {
+	e := Object{"text": text}
+	if v != model.Current {
+		if current := model.ParagraphText(p, model.Current); current != text {
+			e["selectable_text"] = current
+		}
+	}
+	if hasID {
+		e["id"] = id
+	}
+	if eqs := model.CurrentEquations(p); len(eqs) > 0 {
+		if opt.Equation == nil {
+			return nil, ErrNoEquation
+		}
+		list := make([]any, len(eqs))
+		for i, eq := range eqs {
+			latex, _, losses := opt.Equation(eq)
+			entry := Object{
+				"index":    i + 1,
+				"latex":    latex,
+				"display":  model.IsLocal(eq, "oMathPara"),
+				"editable": eq.Parent() == p,
+			}
+			if lost := view.ContentLosses(losses); len(lost) > 0 {
+				l := make([]any, len(lost))
+				for j, w := range lost {
+					l[j] = w
+				}
+				entry["loss"] = l
+			}
+			if hasID {
+				entry["id"] = EquationAddress(id, i+1)
+			}
+			list[i] = entry
+		}
+		e["equations"] = list
+	}
+	if s, ok := model.ParagraphStyle(p); ok {
+		e["style"] = s
+	}
+	return e, nil
 }
 
 // containsString reports whether haystack contains needle.

@@ -2418,7 +2418,17 @@ form in `read` output and in plans (`help values`).
   document|comments|revisions|bookmarks|styles|assets`; `--view
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
   gives `{"base","matches":[…]}`. For each match use `selectable_text`
-  when present and `text` otherwise (§6).
+  when present and `text` otherwise (§6). find searches every paragraph
+  read shows: the body's matches come first (each with its `index`),
+  then those of the headers and footers (the parts the sections name, in
+  section order, headers before footers, each part once), then those of
+  the footnotes and then the endnotes whose references the view shows
+  (in the order first referenced; a note table's paragraphs included).
+  A match outside the body has `story` (`header`, `footer`, `footnote`
+  or `endnote`) and no `index`; its `id` is the address read shows and
+  the text operations take, absent when read shows the paragraph
+  without one. Comments are not searched (`read --kind comments`).
+  Contract change, owner sign-off pending.
   Document reads (projection version 6) keep section layout in `sections`.
   HTML keeps the section index and first-page flag. A section's lengths
   are points, as `section.set_margins` and `section.set_layout` take

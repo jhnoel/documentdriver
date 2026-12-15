@@ -272,3 +272,14 @@ counts as "intended", anything unlisted still fails. The evidence:
    `spacing`. The oracle projection (`read.FromOracle`) converts
    docxdriver's the same way, so no recorded run differs and
    `known/read.tsv` lists none.
+19. **Find searches headers, footers and notes** (intended surface
+   change, P5 find-stories; contract change, owner sign-off pending).
+   docxdriver's `find` searches body paragraphs only. The Go `find` gives
+   the body's matches first, as before, then those of the paragraphs read
+   shows in headers and footers (the parts the sections name, in section
+   order, each once) and in the footnotes and endnotes whose references
+   the view shows (in reference order), each with `story` (`header`,
+   `footer`, `footnote`, `endnote`), its address as `id` and no `index`.
+   `oracle compare` drops the matches with a `story` from the Go side
+   before comparing (`bodyMatches`), so no recorded run differs and
+   `known/read.tsv` lists none.
