@@ -99,10 +99,19 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 		return s.remove(r)
 	}
 	snapshot := model.ChildW(r, inner)
-	if snapshot == nil {
+	var old []*tree.Node
+	switch {
+	case snapshot != nil:
+		old = slices.Clone(snapshot.Children())
+	case inner != "pPr" && inner != "rPr":
+		// A table grid, section or table record with no snapshot only
+		// goes: restoring an empty one would break its container.
 		return s.remove(r)
 	}
-	old := slices.Clone(snapshot.Children())
+	// An empty paragraph or run record (no snapshot) records properties
+	// that were empty before the change (LibreOffice writes one for a
+	// paragraph that had only its default style, UnknownStyleInRedline
+	// .docx): rejecting it restores none.
 	// A paragraph mark's rPr snapshot can hold the mark's own revision
 	// (w:del, w:ins, w:moveFrom, w:moveTo): restoring it would bring back a
 	// revision this settle already resolved, so reject-all would leave one.

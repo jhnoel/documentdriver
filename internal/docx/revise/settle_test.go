@@ -61,6 +61,21 @@ func TestSettle(t *testing.T) {
 		{"rejected paragraph change keeps its section properties",
 			`<w:p><w:pPr><w:jc w:val="left"/><w:sectPr/><w:pPrChange w:id="1"><w:pPr/></w:pPrChange></w:pPr></w:p>`, false,
 			`<w:p><w:pPr><w:sectPr/></w:pPr></w:p>`},
+		// An empty record (no snapshot) recorded a paragraph or run that
+		// had no properties (UnknownStyleInRedline.docx): rejecting it
+		// restores none, the mark's properties kept.
+		{"rejected empty paragraph change restores no properties",
+			`<w:p><w:pPr><w:pStyle w:val="H1"/><w:jc w:val="left"/><w:pPrChange w:id="1"></w:pPrChange><w:rPr><w:b/></w:rPr></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr></w:p>`},
+		{"rejected empty run change restores no properties",
+			`<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id="1"/></w:rPr><w:t>a</w:t></w:r></w:p>`, false,
+			`<w:p><w:r><w:rPr></w:rPr><w:t>a</w:t></w:r></w:p>`},
+		{"accepted empty paragraph change keeps the properties",
+			`<w:p><w:pPr><w:pStyle w:val="H1"/><w:pPrChange w:id="1"></w:pPrChange></w:pPr></w:p>`, true,
+			`<w:p><w:pPr><w:pStyle w:val="H1"/></w:pPr></w:p>`},
+		{"rejected empty table grid change only drops the record",
+			`<w:tbl><w:tblGrid><w:gridCol w:w="5"/><w:tblGridChange w:id="1"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`, false,
+			`<w:tbl><w:tblGrid><w:gridCol w:w="5"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`},
 	} {
 		if got := settled(t, c.body, c.accept); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)
