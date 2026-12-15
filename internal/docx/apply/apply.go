@@ -266,6 +266,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(err))}, nil
 	}
 	before := paragraphsByID(inDoc)
+	sections := inputSections(inDoc)
 	if opt.Input != nil {
 		opt.Input(inDoc)
 	}
@@ -305,7 +306,9 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		mode = revise.Direct
 	}
 	// removed are the addresses the operations deleted through their
-	// delete fields (equations, placeholders), in operation order.
+	// delete fields (equations, placeholders) and the section
+	// boundaries they removed, in operation order; inputRemoved keeps
+	// those deleted lists.
 	var removed []string
 	changedBy := map[string]int{}
 	oplog := integrity.NewOpLog()
@@ -462,7 +465,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	after := paragraphsByID(f.output)
 	f.paras, f.deleted = paragraphChanges(before, after)
 	dropDeadParagraphs(f.aliases, after.sums)
-	f.deleted = append(f.deleted, removed...)
+	f.deleted = append(f.deleted, inputRemoved(removed, sections)...)
 	if f.markup, err = view.AffectedMarkup(f.output, f.paras, opt.View); err != nil {
 		return nil, err
 	}

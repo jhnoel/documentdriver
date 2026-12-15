@@ -46,3 +46,35 @@ func TestOpsOnInsertedParagraphs(t *testing.T) {
 		t.Errorf("boundary remove: %s deleted %v", r.Outcome, r.Deleted)
 	}
 }
+
+// TestBoundaryMadeAndRemoved: deleted lists only the sections the input
+// had, each once (docs/contract.md §4): a boundary a plan adds and then
+// removes is not listed, and an input boundary removed, added again and
+// removed again is listed once.
+func TestBoundaryMadeAndRemoved(t *testing.T) {
+	add := func(at string) string { return `{"op":"section.set_boundary","at":"` + at + `"}` }
+	remove := func(at string) string { return `{"op":"section.set_boundary","at":"` + at + `","remove":true}` }
+	for _, c := range []struct {
+		name, ops string
+		want      []string
+	}{
+		{"made", `[` + add("0000000A") + `,` + remove("0000000A") + `]`, nil},
+		{"made on an inserted paragraph", `[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"new","as":"n"},` + add("$n") + `,` + remove("$n") + `]`, nil},
+		{"input's, removed twice", `[` + remove("0000000B") + `,` + add("0000000B") + `,` + remove("0000000B") + `]`, []string{"section:0000000B"}},
+	} {
+		path := writeDocx(t, strings.ReplaceAll(boundaryBody, `r:id`, `w:dummy`))
+		r := commit(t, path, opsText(t, path, "direct", c.ops))
+		if r.Outcome != Committed {
+			t.Fatalf("%s: %s %+v", c.name, r.Outcome, r.Diagnostic)
+		}
+		var got []string
+		for _, d := range r.Deleted {
+			if strings.HasPrefix(d, "section:") {
+				got = append(got, d)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: deleted %v, want sections %v", c.name, r.Deleted, c.want)
+		}
+	}
+}
