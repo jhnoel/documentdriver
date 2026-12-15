@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/vsdx/model"
 	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
@@ -37,6 +38,14 @@ func groupMemberDrawing(t *testing.T) string {
 // values (finding 5), so its undo pair restores what read shows but
 // not the bytes, and every member is sticky.
 func memberBoxSuite() *laws.Suite[boxValue] {
+	return groupBoxSuite(true)
+}
+
+// groupBoxSuite is the box suite restricted to group members
+// (members, sticky as memberBoxSuite says) or to the groups
+// themselves (!members, not sticky: a group's box moved by +-1 pt in
+// x writes only the group).
+func groupBoxSuite(members bool) *laws.Suite[boxValue] {
 	s := boxSuite()
 	read := s.Read
 	s.Read = func(path string) ([]laws.Value[boxValue], error) {
@@ -48,23 +57,25 @@ func memberBoxSuite() *laws.Suite[boxValue] {
 		if err != nil {
 			return nil, err
 		}
-		member := map[string]bool{}
+		keep := map[string]bool{}
 		for _, lp := range pages {
 			for _, o := range lp.page.Objects {
-				if o.Parent != "" {
-					member[o.ID] = true
+				if members && o.Parent != "" || !members && o.Kind == model.Group {
+					keep[o.ID] = true
 				}
 			}
 		}
 		var out []laws.Value[boxValue]
 		for _, v := range vals {
-			if member[v.Target.Addr] {
+			if keep[v.Target.Addr] {
 				out = append(out, v)
 			}
 		}
 		return out, nil
 	}
-	s.Sticky = func(laws.Value[boxValue]) bool { return true }
+	if members {
+		s.Sticky = func(laws.Value[boxValue]) bool { return true }
+	}
 	return s
 }
 
@@ -84,5 +95,20 @@ func TestLawsGroupMembers(t *testing.T) {
 	}
 	if rep.InverseRefused != 0 || rep.UndoRefused != 0 {
 		t.Errorf("group members refused: %s", rep.String())
+	}
+}
+
+// TestLawsGroupFrames runs the box suite's five laws on the groups of
+// the same drawing: a box that moves a group (x +-1 pt, size kept)
+// must leave its members' bytes alone. Before, every group box write
+// re-evaluated the members' Sheet.<group>!Width*k cells, rewriting
+// their values in the last digits and listing them in changed though
+// nothing they show moved.
+func TestLawsGroupFrames(t *testing.T) {
+	var rep laws.Report
+	groupBoxSuite(false).Check(t, groupMemberDrawing(t), 52, &rep)
+	t.Logf("group frames: %s", rep.String())
+	if rep.Targets != 2 || rep.InverseOK == 0 || rep.UndoPlans == 0 {
+		t.Errorf("group frames exercised too little: %s", rep.String())
 	}
 }

@@ -38,7 +38,9 @@ import (
 // bound to its group's size (groupSizeBound), which gets the value
 // with the formula replaced. A 1-D shape, whose transform is
 // its ends, is operation_failed at at. A resized group then scales
-// its children bound to its size (scaleGroupChildren), and last the
+// its children bound to its size (scaleGroupChildren; only when Width
+// or Height was written, so a moved group's children are not
+// rewritten), and last the
 // connector ends point-glued to the shape or to a shape inside it
 // follow onto their sites' new positions (followGlue). Changed is
 // the shape, the scaled children and the followed connectors. Stale
@@ -238,9 +240,14 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	// A resized group scales its children bound to its size before
 	// glued ends follow, so the ends land on the children's new
 	// sites.
-	scaled, staleScale, err := scaleGroupChildren(ws, s, aliases)
-	if err != nil {
-		return nil, "", err
+	// Only a write that changes the group's size scales them: a box
+	// that moves the group leaves their cells (and bytes) alone.
+	var scaled, staleScale []string
+	if slices.Contains(changedNames, vsd.CellWidth) || slices.Contains(changedNames, vsd.CellHeight) {
+		scaled, staleScale, err = scaleGroupChildren(ws, s, aliases)
+		if err != nil {
+			return nil, "", err
+		}
 	}
 	changed = append(changed, scaled...)
 	if len(staleScale) > 0 {
