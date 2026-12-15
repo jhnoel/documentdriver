@@ -738,11 +738,19 @@ func (b *builder) pPr(src *tree.Node, p Para) ([]byte, error) {
 	f := p.PF
 	e := b.edit(src, "pPr", pPrSlots, pPrAttrs)
 	if oa != p.Algn {
+		if p.Algn != "" {
+			if err := writeCheck("", schemaValue("data-algn: ", "a:CT_TextParagraphProperties", "algn", p.Algn)); err != nil {
+				return nil, err
+			}
+		}
 		e.setAttr("algn", p.Algn)
 	}
 	if ol != p.Lvl {
 		v := ""
 		if p.Lvl > 1 {
+			if err := writeCheck("", level(p.Lvl)); err != nil {
+				return nil, err
+			}
 			v = strconv.Itoa(p.Lvl - 1)
 		}
 		e.setAttr("lvl", v)
@@ -798,6 +806,9 @@ func (b *builder) pPr(src *tree.Node, p Para) ([]byte, error) {
 		case "text":
 			el = b.empty("buClrTx", nil)
 		case "solid":
+			if err := writeCheck("data-bu-color: ", colorCheck(f.BuClr.Color.Color)); err != nil {
+				return nil, err
+			}
 			el = "<" + b.name("buClr") + ">" + b.color(f.BuClr.Color) + "</" + b.name("buClr") + ">"
 		}
 		if err := e.replaceSlot(slotIndex(pPrSlots, "buClr"), el); err != nil {
@@ -861,9 +872,16 @@ func (b *builder) pPr(src *tree.Node, p Para) ([]byte, error) {
 			el = b.empty("buNone", nil)
 		case p.Bullet == "picture":
 			return nil, fmt.Errorf("%w: a picture bullet cannot be created from HTML", ErrInexpressible)
+		case p.Bullet == "char:" && ob != p.Bullet:
+			return nil, writeCheck("", outOfRange("empty data-char"))
 		case strings.HasPrefix(p.Bullet, "char:"):
 			el = b.empty("buChar", []tree.Attribute{{Name: "char", Value: strings.TrimPrefix(p.Bullet, "char:")}})
 		case strings.HasPrefix(p.Bullet, "autonum:"):
+			if ob != p.Bullet {
+				if err := writeCheck("", schemaValue("data-type: ", "a:CT_TextAutonumberBullet", "type", strings.TrimPrefix(p.Bullet, "autonum:"))); err != nil {
+					return nil, err
+				}
+			}
 			attrs := []tree.Attribute{{Name: "type", Value: strings.TrimPrefix(p.Bullet, "autonum:")}}
 			if f.StartAt != "" {
 				attrs = append(attrs, tree.Attribute{Name: "startAt", Value: f.StartAt})
@@ -880,6 +898,9 @@ func (b *builder) pPr(src *tree.Node, p Para) ([]byte, error) {
 	if f.Tabs != of.Tabs {
 		var el string
 		if f.Tabs != "" {
+			if _, err := tabStops(f.Tabs); err != nil {
+				return nil, writeCheck("", err)
+			}
 			var stops bytes.Buffer
 			for _, s := range strings.Fields(f.Tabs) {
 				pos, algn, _ := strings.Cut(s, ":")
@@ -974,6 +995,11 @@ func (b *builder) rPr(src *tree.Node, f Fmt) ([]byte, error) {
 		e.setAttr("i", tri[f.I])
 	}
 	if f.U != old.U {
+		if f.U != "" {
+			if err := writeCheck("", schemaValue("data-u: ", "a:CT_TextCharacterProperties", "u", f.U)); err != nil {
+				return nil, err
+			}
+		}
 		e.setAttr("u", f.U)
 	}
 	if !sameFill(f.Fill, old.Fill) {
@@ -985,6 +1011,9 @@ func (b *builder) rPr(src *tree.Node, f Fmt) ([]byte, error) {
 		case "none":
 			el = b.empty("noFill", nil)
 		case "solid":
+			if err := writeCheck("color: ", colorCheck(f.Fill.Color.Color)); err != nil {
+				return nil, err
+			}
 			el = "<" + b.name("solidFill") + ">" + b.color(f.Fill.Color) + "</" + b.name("solidFill") + ">"
 		default:
 			return nil, fmt.Errorf("%w: a %s text fill cannot be created from HTML; keep the run's data-fill where it was", ErrInexpressible, f.Fill.Kind)
@@ -1005,12 +1034,20 @@ func (b *builder) rPr(src *tree.Node, f Fmt) ([]byte, error) {
 		}
 	}
 	if f.Strike != old.Strike {
+		if f.Strike != "" {
+			if err := writeCheck("", schemaValue("data-strike: ", "a:CT_TextCharacterProperties", "strike", f.Strike)); err != nil {
+				return nil, err
+			}
+		}
 		e.setAttr("strike", f.Strike)
 	}
 	if f.Cap != old.Cap {
 		e.setAttr("cap", f.Cap)
 	}
 	if f.Lang != old.Lang {
+		if err := writeCheck("lang: ", checkLang(f.Lang)); err != nil {
+			return nil, err
+		}
 		e.setAttr("lang", f.Lang)
 	}
 	for _, a := range []struct {
@@ -1037,6 +1074,9 @@ func (b *builder) rPr(src *tree.Node, f Fmt) ([]byte, error) {
 	if !sameFill(f.Highlight, old.Highlight) {
 		var el string
 		if f.Highlight.Kind == "solid" {
+			if err := writeCheck("background-color: ", colorCheck(f.Highlight.Color.Color)); err != nil {
+				return nil, err
+			}
 			el = "<" + b.name("highlight") + ">" + b.color(f.Highlight.Color) + "</" + b.name("highlight") + ">"
 		}
 		if err := e.replaceSlot(slotIndex(rPrSlots, "highlight"), el); err != nil {

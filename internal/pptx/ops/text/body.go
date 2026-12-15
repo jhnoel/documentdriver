@@ -500,9 +500,11 @@ func eqRef(at string, r Run) string {
 }
 
 // fontCSS writes a typeface as a CSS font-family value: var(--mj-lt) for
-// a theme font reference, else the quoted name.
+// a theme font reference, else the quoted name. A typeface starting
+// with + that no CSS variable can name ("+mj lt", a defect a file may
+// store) is quoted too, so the value reads back as stored.
 func fontCSS(tf string) string {
-	if strings.HasPrefix(tf, "+") {
+	if strings.HasPrefix(tf, "+") && reVar.MatchString("var(--"+tf[1:]+")") {
 		return "var(--" + tf[1:] + ")"
 	}
 	return "'" + cssStr(tf) + "'"

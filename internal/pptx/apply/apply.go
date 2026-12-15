@@ -139,9 +139,17 @@ func opError(i int, err error) *cli.Error {
 		e.Code, e.Matches, e.Path = cli.CodeAmbiguous, many.Matches, e.Path+".select"
 		e.Hint = "give occurrence (1-based) or all"
 	case errors.As(err, &rng):
-		// A value out of its schema range where the text does not
-		// already hold it: refused as Parse refuses it with the plan.
-		e.Code, e.Path, e.Message = cli.CodeInvalidOperation, e.Path+".html", "html: "+rng.Error()
+		// A value outside what its type allows where the target does
+		// not already hold it: refused as the plan's checks refuse it.
+		field := rng.Field
+		if field == "" {
+			field = "html"
+		}
+		msg := rng.Error()
+		if !strings.HasPrefix(msg, field) {
+			msg = field + ": " + msg // an object.set fault names its field already
+		}
+		e.Code, e.Path, e.Message = cli.CodeInvalidOperation, e.Path+"."+field, msg
 	case errors.Is(err, text.ErrNoMatch):
 		e.Code, e.Path = cli.CodeNotFound, e.Path+".select"
 	case errors.Is(err, prop.ErrNotDerived):

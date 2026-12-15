@@ -303,7 +303,9 @@ tables, below; contract change, owner sign-off pending),
 
 pptx values checked with the plan, before the deck is read
 (`invalid_operation` at the field, every fault of the plan together;
-contract change, owner sign-off pending):
+contract change, owner sign-off pending; for `object.set`, a value
+outside its schema type is checked once the target is read, since the
+object may already hold it, §10):
 
 - `rot` (object.set, object.add) is degrees clockwise, any number,
   stored modulo 360 as `read` shows it: `-90` is `270`, `450` is `90`.
@@ -3273,6 +3275,23 @@ Real files have defects the tool did not make. The rule:
   `slide.set_notes` and `object.set`: `ops[n].html`, found once the
   target is read, since only the target tells a kept value from a new
   one; `object.add`, whose text is all new, refuses it with the plan).
+  The same holds for every other value `read` shows that the plan's
+  checks refuse (contract change, owner sign-off pending): pptx text
+  values outside their schema type's values or the grammar's form for
+  new text (`data-algn`, `data-u`, `data-strike` or `data-type` the
+  type does not list, `data-level` past 9, a `data-start` that is not
+  a number, an empty `data-char`, a negative `font-size` or tab stop,
+  a tab alignment, a `lang` with a space, a colour the schema does not
+  know or a hex of other than six digits, `phClr`), and `object.set`
+  fields (`geom`, `adj`, `fill`, `line`, `text`, `box`, `from`, `to`,
+  `from_glue`, `to_glue`, `crop`, `fill_rect`, `descr`, `title`): sent
+  back unchanged they are accepted and write nothing, and a new one is
+  `invalid_operation` at the field (`ops[n].geom`, `ops[n].fill`),
+  found once the target is read. `read` quotes a theme font reference
+  no CSS variable can name (`'+mj lt'`), so it reads back as stored.
+  A fill `read --detail full` shows with its `xml` is taken back with
+  it when the object holds that fill; a connector's `box` sent back
+  beside its `from` and `to` is taken when it is the box shown.
 - **An op refuses only when its own target is too broken to edit
   safely**, and says so at that op with `unreadable_target` (`path`
   `ops[n].at`, `detail` saying what is wrong). This is the only refusal

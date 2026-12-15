@@ -3,7 +3,9 @@ package ops
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,7 +27,26 @@ import (
 // parse: text.Parse for a new object, text.ParseEdit for an existing
 // one, whose text may already hold a value out of its range (read shows
 // it; the build refuses it only where the text does not hold it).
-func checkFields(f fields, u prop.Units, html Opt[string], parse func(string) (text.Body, error)) error {
+//
+// kept is nil for a new object. For an existing one (object.set) a
+// field whose value the schema does not allow is not a fault of the
+// plan: read shows such a value as the file stores it, so the field's
+// schema fault is recorded in kept, by field, and the operation refuses
+// it only where it would write it (keptField).
+func checkFields(f fields, u prop.Units, html Opt[string], parse func(string) (text.Body, error), kept map[string]error) error {
+	fault := func(field, prefix string, err error) error {
+		if err == nil {
+			return nil
+		}
+		err = fmt.Errorf("%s%w", prefix, err)
+		if kept != nil && (errors.Is(err, edit.ErrSchema) || errors.Is(err, edit.ErrPlaceholderColor)) {
+			if _, ok := kept[field]; !ok {
+				kept[field] = err
+			}
+			return nil
+		}
+		return err
+	}
 	if f.Path.Set {
 		if _, err := f.Path.V.value(u); err != nil {
 			return err
@@ -37,21 +58,21 @@ func checkFields(f fields, u prop.Units, html Opt[string], parse func(string) (t
 		}
 	}
 	if f.Geom.Set && f.Geom.V != "custom" {
-		if err := edit.CheckAttr("a:CT_PresetGeometry2D", "prst", f.Geom.V); err != nil {
-			return fmt.Errorf("geom: %w", err)
+		if err := fault("geom", "geom: ", edit.CheckAttr("a:CT_PresetGeometry2D", "prst", f.Geom.V)); err != nil {
+			return err
 		}
 	}
 	if f.Adj.Set {
-		for name, v := range f.Adj.V {
-			fmla, err := adjFormula(name, v)
+		for _, name := range slices.Sorted(maps.Keys(f.Adj.V)) {
+			fmla, err := adjFormula(name, f.Adj.V[name])
 			if err != nil {
 				return err
 			}
-			if err := edit.CheckAttr("a:CT_GeomGuide", "name", name); err != nil {
-				return fmt.Errorf("adj %s: %w", name, err)
+			if err := fault("adj", "adj "+name+": ", edit.CheckAttr("a:CT_GeomGuide", "name", name)); err != nil {
+				return err
 			}
-			if err := edit.CheckAttr("a:CT_GeomGuide", "fmla", fmla); err != nil {
-				return fmt.Errorf("adj %s: %w", name, err)
+			if err := fault("adj", "adj "+name+": ", edit.CheckAttr("a:CT_GeomGuide", "fmla", fmla)); err != nil {
+				return err
 			}
 		}
 	}
@@ -61,8 +82,8 @@ func checkFields(f fields, u prop.Units, html Opt[string], parse func(string) (t
 			{"a:CT_Point2D", "x", "x"}, {"a:CT_Point2D", "y", "y"},
 			{"a:CT_PositiveSize2D", "cx", "width"}, {"a:CT_PositiveSize2D", "cy", "height"},
 		} {
-			if err := checkLength(c.typ, c.attr, u, b[i]); err != nil {
-				return fmt.Errorf("box %s %s: %w", c.name, derive.FormatNum(b[i]), err)
+			if err := fault("box", "box "+c.name+" "+derive.FormatNum(b[i])+": ", checkLength(c.typ, c.attr, u, b[i])); err != nil {
+				return err
 			}
 		}
 	}
@@ -74,8 +95,8 @@ func checkFields(f fields, u prop.Units, html Opt[string], parse func(string) (t
 			continue
 		}
 		for i, attr := range []string{"x", "y"} {
-			if err := checkLength("a:CT_Point2D", attr, u, e.pt.V[i]); err != nil {
-				return fmt.Errorf("%s %s: %w", e.name, attr, err)
+			if err := fault(e.name, e.name+" "+attr+": ", checkLength("a:CT_Point2D", attr, u, e.pt.V[i])); err != nil {
+				return err
 			}
 		}
 	}
@@ -87,23 +108,23 @@ func checkFields(f fields, u prop.Units, html Opt[string], parse func(string) (t
 		spec Opt[string]
 	}{{"from_glue", f.Start}, {"to_glue", f.End}} {
 		if g.spec.Set {
-			if err := checkGlue(g.spec.V); err != nil {
-				return fmt.Errorf("%s: %w", g.name, err)
+			if err := fault(g.name, g.name+": ", checkGlue(g.spec.V)); err != nil {
+				return err
 			}
 		}
 	}
 	if f.Fill.Set && !f.Fill.V.None && !f.Fill.V.Color.Type.Set {
-		if err := checkColor(f.Fill.V.Color); err != nil {
-			return fmt.Errorf("fill: %w", err)
+		if err := fault("fill", "fill: ", checkColor(f.Fill.V.Color)); err != nil {
+			return err
 		}
 	}
 	if f.Line.Set {
-		if err := checkLine(f.Line.V, u); err != nil {
-			return fmt.Errorf("line %w", err)
+		if err := fault("line", "line ", checkLine(f.Line.V, u)); err != nil {
+			return err
 		}
 	}
 	if f.Body.Set {
-		if err := checkBody(f.Body.V, u); err != nil {
+		if err := fault("text", "", checkBody(f.Body.V, u)); err != nil {
 			return err
 		}
 	}
@@ -120,12 +141,12 @@ func checkFields(f fields, u prop.Units, html Opt[string], parse func(string) (t
 			if err := checkChars(s.attr, s.v.V); err != nil {
 				return err
 			}
-			if err := edit.CheckAttr("a:CT_NonVisualDrawingProps", s.attr, s.v.V); err != nil {
-				return fmt.Errorf("%s: %w", s.attr, err)
+			if err := fault(s.attr, s.attr+": ", edit.CheckAttr("a:CT_NonVisualDrawingProps", s.attr, s.v.V)); err != nil {
+				return err
 			}
 		}
 	}
-	if err := checkPicture(f.Pic); err != nil {
+	if err := checkPicture(f.Pic, fault); err != nil {
 		return err
 	}
 	if html.Set {
@@ -188,12 +209,13 @@ func lockName(key string) (string, bool) {
 	return name, ok && typ == "xsd:boolean"
 }
 
-// checkPicture checks a plan's picture fields: crop and fill rectangle
+// checkPicture checks a plan's picture fields (a schema fault of crop
+// or fill_rect through fault, as checkFields does): crop and fill rectangle
 // sides in a:ST_Percentage once rounded to 1000ths of a percent, the fill
 // mode's name, the lock flags against a:CT_PictureLocking, and that image
 // and svg name something. Whether a file or part is an image of the
 // right format is checked when the operation runs, against the deck.
-func checkPicture(p PictureFields) error {
+func checkPicture(p PictureFields, fault func(field, prefix string, err error) error) error {
 	for _, r := range []struct {
 		name string
 		v    Opt[[4]float64]
@@ -207,7 +229,9 @@ func checkPicture(p PictureFields) error {
 		}
 		for i, side := range derive.RectSides {
 			if err := edit.CheckAttr("a:CT_RelativeRect", side, strconv.FormatInt(pct[i], 10)); err != nil {
-				return fmt.Errorf("%s %s %s: %w", r.name, side, derive.FormatNum(r.v.V[i]), err)
+				if err := fault(r.name, fmt.Sprintf("%s %s %s: ", r.name, side, derive.FormatNum(r.v.V[i])), err); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -324,6 +348,9 @@ func checkGlue(s string) error {
 // checkColor checks a plan colour: one kind, its value, components and
 // modifiers in the schema.
 func checkColor(cs *ColorSpec) error {
+	if cs.XML.Set {
+		return errors.New("colour: xml goes with type, a fill shown as raw XML")
+	}
 	var c derive.Color
 	kinds := 0
 	set := func(ok bool, kind, val string, comp [3]int64) {

@@ -182,11 +182,6 @@ var (
 	otherFills = set("gradFill", "blipFill", "pattFill", "grpFill")
 )
 
-// checkScheme checks a scheme colour name (a:ST_SchemeColorVal).
-func checkScheme(name string) error {
-	return edit.CheckSlideColor(derive.Color{Kind: "scheme", Val: name})
-}
-
 // set returns a set containing each given string.
 func set(s ...string) map[string]bool {
 	m := make(map[string]bool, len(s))
@@ -234,8 +229,8 @@ func (ps parser) para(n *hnode, list string) (Para, error) {
 		}
 	}
 	if v, ok := n.attr("data-algn"); ok {
-		if err := edit.CheckAttr("a:CT_TextParagraphProperties", "algn", v); err != nil {
-			return p, gerr(n.off, "data-algn: %v", err)
+		if err := ps.fault(n.off, schemaValue("data-algn: ", "a:CT_TextParagraphProperties", "algn", v)); err != nil {
+			return p, err
 		}
 		if p.Algn != "" && p.Algn != v {
 			return p, gerr(n.off, "text-align and data-algn=%q disagree", v)
@@ -244,9 +239,13 @@ func (ps parser) para(n *hnode, list string) (Para, error) {
 	}
 	if v, ok := n.attr("data-level"); ok {
 		// data-level is lvl+1 (a:ST_TextIndentLevelType, 0 to 8).
+		// A level past 9 is read's for a file that stores one.
 		l, err := strconv.Atoi(v)
-		if err != nil || strconv.Itoa(l) != v || edit.CheckAttr("a:CT_TextParagraphProperties", "lvl", strconv.Itoa(l-1)) != nil {
+		if err != nil || strconv.Itoa(l) != v || l < 1 {
 			return p, gerr(n.off, "data-level=%q: want 1 to 9", v)
+		}
+		if err := ps.fault(n.off, level(l)); err != nil {
+			return p, err
 		}
 		p.Lvl = l
 	}
@@ -264,7 +263,9 @@ func (ps parser) para(n *hnode, list string) (Para, error) {
 			return p, gerr(n.off, "<li> in <ul> needs data-char (the bullet character); for an inherited bullet use <p>")
 		}
 		if utf8.RuneCountInString(v) == 0 {
-			return p, gerr(n.off, "empty data-char")
+			if err := ps.fault(n.off, outOfRange("empty data-char")); err != nil {
+				return p, err
+			}
 		}
 		p.Bullet = "char:" + v
 	case "ol":
@@ -272,8 +273,8 @@ func (ps parser) para(n *hnode, list string) (Para, error) {
 		if !ok {
 			return p, gerr(n.off, "<li> in <ol> needs data-type (the autonumber scheme); for an inherited bullet use <p>")
 		}
-		if err := edit.CheckAttr("a:CT_TextAutonumberBullet", "type", v); err != nil {
-			return p, gerr(n.off, "data-type: %v", err)
+		if err := ps.fault(n.off, schemaValue("data-type: ", "a:CT_TextAutonumberBullet", "type", v)); err != nil {
+			return p, err
 		}
 		p.Bullet = "autonum:" + v
 		if s, ok := n.attr("data-start"); ok {
@@ -294,8 +295,8 @@ func (ps parser) para(n *hnode, list string) (Para, error) {
 	}
 	ctx := Fmt{}
 	if v, ok := n.attr("lang"); ok {
-		if err := checkLang(v); err != nil {
-			return p, gerr(n.off, "lang: %v", err)
+		if err := ps.fault(n.off, wrap("lang: ", checkLang(v))); err != nil {
+			return p, err
 		}
 		ctx.Lang = v
 	}
@@ -304,18 +305,10 @@ func (ps parser) para(n *hnode, list string) (Para, error) {
 	return p, err
 }
 
-// checkLang checks a language tag (s:ST_Lang); "" is no language.
-func checkLang(v string) error {
-	if strings.ContainsAny(v, " \t\r\n") {
-		return fmt.Errorf("%q: a language tag has no spaces", v)
-	}
-	return edit.CheckAttr("a:CT_TextCharacterProperties", "lang", v)
-}
-
 var (
 	reLen     = regexp.MustCompile(`^(-?([0-9]+(\.[0-9]+)?|\.[0-9]+))pt$`)
 	rePct     = regexp.MustCompile(`^(-?([0-9]+(\.[0-9]+)?|\.[0-9]+))%$`)
-	reTabStop = regexp.MustCompile(`^([0-9]+(\.[0-9]+)?pt)(:([A-Za-z]+))?$`)
+	reTabStop = regexp.MustCompile(`^(-?[0-9]+(?:\.[0-9]+)?pt)(:([^:\s]*))?$`)
 )
 
 // paraDecl applies one paragraph style declaration.
@@ -386,8 +379,8 @@ func (ps parser) bulletAttrs(n *hnode, f *PFmt) error {
 			f.BuClr = Fill{Kind: "text"}
 		} else {
 			c, disp, err := parseDataColor(v)
-			if err != nil {
-				return gerr(n.off, "data-bu-color=%q: %v", v, err)
+			if err := ps.fault(n.off, wrap(fmt.Sprintf("data-bu-color=%q: ", v), err)); err != nil {
+				return err
 			}
 			if disp == "?" {
 				disp = ""
@@ -396,30 +389,14 @@ func (ps parser) bulletAttrs(n *hnode, f *PFmt) error {
 		}
 	}
 	if v, ok := n.attr("data-tabs"); ok {
-		var stops []string
-		for _, s := range strings.Fields(v) {
-			m := reTabStop.FindStringSubmatch(s)
-			if m == nil {
-				return gerr(n.off, "data-tabs stop %q: want a position in points, optionally :l, :ctr, :r or :dec", s)
-			}
-			// a:ST_Coordinate32 holds every position a file can store,
-			// so one out of range is never read's and is refused here.
-			pos, _, err := lengthPt(m[1], false, "a:CT_TextTabStop", "pos")
-			if err != nil {
-				return gerr(n.off, "data-tabs: %v", err)
-			}
-			if m[4] != "" {
-				if err := edit.CheckAttr("a:CT_TextTabStop", "algn", m[4]); err != nil {
-					return gerr(n.off, "data-tabs stop %q: %v", s, err)
-				}
-				pos += ":" + m[4]
-			}
-			stops = append(stops, pos)
+		tabs, err := tabStops(v)
+		if tabs == "" {
+			return gerr(n.off, "%v", err)
 		}
-		if len(stops) == 0 {
-			return gerr(n.off, "empty data-tabs; leave it out for no tab stops")
+		if err := ps.fault(n.off, err); err != nil {
+			return err
 		}
-		f.Tabs = strings.Join(stops, " ")
+		f.Tabs = tabs
 	}
 	return nil
 }
@@ -532,8 +509,8 @@ func (ps parser) apply(n *hnode, ctx Fmt) (Fmt, error) {
 			if v == "none" {
 				return f, gerr(n.off, "data-u=\"none\": use text-decoration:none")
 			}
-			if err := edit.CheckAttr("a:CT_TextCharacterProperties", "u", v); err != nil {
-				return f, gerr(n.off, "data-u: %v", err)
+			if err := ps.fault(n.off, schemaValue("data-u: ", "a:CT_TextCharacterProperties", "u", v)); err != nil {
+				return f, err
 			}
 			u = v
 		}
@@ -550,8 +527,8 @@ func (ps parser) apply(n *hnode, ctx Fmt) (Fmt, error) {
 			if v == "noStrike" {
 				return f, gerr(n.off, "<s data-strike=\"noStrike\">: use <span data-strike=\"noStrike\">")
 			}
-			if err := edit.CheckAttr("a:CT_TextCharacterProperties", "strike", v); err != nil {
-				return f, gerr(n.off, "data-strike: %v", err)
+			if err := ps.fault(n.off, schemaValue("data-strike: ", "a:CT_TextCharacterProperties", "strike", v)); err != nil {
+				return f, err
 			}
 			st = v
 		}
@@ -601,8 +578,8 @@ func (ps parser) apply(n *hnode, ctx Fmt) (Fmt, error) {
 			f.Strike = v
 		}
 		if v, ok := n.attr("lang"); ok {
-			if err := checkLang(v); err != nil {
-				return f, gerr(n.off, "lang: %v", err)
+			if err := ps.fault(n.off, wrap("lang: ", checkLang(v))); err != nil {
+				return f, err
 			}
 			f.Lang = v
 		}
@@ -616,9 +593,8 @@ func (ps parser) apply(n *hnode, ctx Fmt) (Fmt, error) {
 }
 
 var (
-	reHex  = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
-	reVar  = regexp.MustCompile(`^var\(--([A-Za-z0-9-]+)\)$`)
-	reSize = regexp.MustCompile(`^([0-9]+(\.[0-9]+)?|\.[0-9]+)pt$`)
+	reHex = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+	reVar = regexp.MustCompile(`^var\(--([A-Za-z0-9-]+)\)$`)
 )
 
 // span adds a <span>'s formatting to f.
@@ -755,7 +731,7 @@ func (ps parser) span(n *hnode, f Fmt) (Fmt, error) {
 		fill = Fill{Kind: df}
 	default:
 		var err error
-		if fill, err = colorValue(n, "color", color, hasColor, "data-color", dc, hasDC, true); err != nil {
+		if fill, err = ps.colorValue(n, "color", color, hasColor, "data-color", dc, hasDC, true); err != nil {
 			return f, err
 		}
 	}
@@ -766,7 +742,7 @@ func (ps parser) span(n *hnode, f Fmt) (Fmt, error) {
 		f.Fill = fill
 	}
 	dh, hasDH := n.attr("data-highlight")
-	hl, err := colorValue(n, "background-color", bg, hasBG, "data-highlight", dh, hasDH, false)
+	hl, err := ps.colorValue(n, "background-color", bg, hasBG, "data-highlight", dh, hasDH, false)
 	if err != nil {
 		return f, err
 	}
@@ -783,12 +759,12 @@ func (ps parser) span(n *hnode, f Fmt) (Fmt, error) {
 // its data attribute (data, when hasData): var(--scheme), #RRGGBB, the
 // data attribute's colour as written with the #RRGGBB it displays beside
 // it, or (a text colour only) transparent.
-func colorValue(n *hnode, prop, css string, has bool, attr, data string, hasData, transparent bool) (Fill, error) {
+func (ps parser) colorValue(n *hnode, prop, css string, has bool, attr, data string, hasData, transparent bool) (Fill, error) {
 	switch {
 	case hasData:
 		c, disp, err := parseDataColor(data)
-		if err != nil {
-			return Fill{}, gerr(n.off, "%s=%q: %v", attr, data, err)
+		if err := ps.fault(n.off, wrap(fmt.Sprintf("%s=%q: ", attr, data), err)); err != nil {
+			return Fill{}, err
 		}
 		switch {
 		case !has:
@@ -823,8 +799,8 @@ func colorValue(n *hnode, prop, css string, has bool, attr, data string, hasData
 			}
 			return Fill{}, gerr(n.off, "%s:%s: want var(--scheme) or #RRGGBB", prop, css)
 		}
-		if err := checkScheme(m[1]); err != nil {
-			return Fill{}, gerr(n.off, "%s:%s: %v", prop, css, err)
+		if err := ps.fault(n.off, wrap(fmt.Sprintf("%s:%s: ", prop, css), colorCheck(derive.Color{Kind: "scheme", Val: m[1]}))); err != nil {
+			return Fill{}, err
 		}
 		return Fill{Kind: "solid", Color: Color{Color: derive.Color{Kind: "scheme", Val: m[1]}}}, nil
 	}
@@ -844,7 +820,9 @@ func sameFill(a, b Fill) bool {
 // "prst:name", "hsl:h,s,l", "scrgb:r,g,b", then modifiers "name=val" or
 // "name"), optionally followed by the displayed colour ("#RRGGBB", or "#?"
 // when unknown). It returns the colour and the displayed hex ("" if not
-// given, "?" if unknown).
+// given, "?" if unknown). A colour in that form that the schema does
+// not allow (an unknown name, a modifier out of range, a hex value of
+// other than six digits) comes back with a RangeError.
 func parseDataColor(s string) (derive.Color, string, error) {
 	toks := strings.Fields(s)
 	if len(toks) == 0 {
@@ -869,20 +847,18 @@ func parseDataColor(s string) (derive.Color, string, error) {
 	kind, val, hasKind := strings.Cut(base, ":")
 	switch {
 	case !hasKind && strings.HasPrefix(base, "#"):
-		if !reHex.MatchString(base) {
-			return c, "", fmt.Errorf("%q: want #RRGGBB", base)
-		}
 		if len(toks) > 0 || disp != "" {
 			return c, "", errors.New("a #RRGGBB colour takes no modifiers; use srgb:RRGGBB")
 		}
 		v := strings.ToUpper(base[1:])
-		return derive.Color{Kind: "srgb", Val: v}, v, nil
+		c = derive.Color{Kind: "srgb", Val: v}
+		if err := colorCheck(c); err != nil {
+			return c, "", outOfRange("%q: want #RRGGBB", base)
+		}
+		return c, v, nil
 	case !hasKind:
 		c = derive.Color{Kind: "scheme", Val: base}
 	case kind == "srgb":
-		if !reHex.MatchString("#" + val) {
-			return c, "", fmt.Errorf("srgb:%s: want six hex digits", val)
-		}
 		c = derive.Color{Kind: "srgb", Val: strings.ToUpper(val)}
 	case kind == "sys" || kind == "prst":
 		c = derive.Color{Kind: kind, Val: val}
@@ -909,9 +885,11 @@ func parseDataColor(s string) (derive.Color, string, error) {
 		}
 		c.Mods = append(c.Mods, derive.Mod{Name: name, Val: v})
 	}
-	// Names, components and modifiers against the generated schema tables.
-	if err := edit.CheckSlideColor(c); err != nil {
-		return c, "", err
+	// Names, components and modifiers against the generated schema
+	// tables: a colour they do not allow is a RangeError, which an edit
+	// keeps where the text already holds it.
+	if err := colorCheck(c); err != nil {
+		return c, disp, err
 	}
 	return c, disp, nil
 }

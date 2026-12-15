@@ -1,16 +1,24 @@
 package ops
 
 import (
+	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
+	"github.com/jhnoel/documentdriver/internal/pptx/ops/text"
 )
 
 // TestCompileRejectsOutOfSchema: a value outside the schema type of the
-// attribute it would be written to fails the plan at compile, before the
-// deck is opened, naming the field, the value and some valid values.
+// attribute it would be written to fails object.add's plan at compile,
+// before the deck is opened, naming the field, the value and some valid
+// values. For object.set the same fault, with the same message, is
+// recorded by field in the operation's Kept: the object may already
+// hold the value (read shows it as stored), so the operation refuses it
+// only where it would write it (docs/contract.md section 10).
 func TestCompileRejectsOutOfSchema(t *testing.T) {
 	set := func(f string) string { return `{"op": "object.set", "at": "slide1/s10", ` + f + `}` }
 	for _, c := range []struct{ op, field, value, valid string }{
@@ -37,7 +45,16 @@ func TestCompileRejectsOutOfSchema(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.op, err)
 		}
-		_, err = p.Compile()
+		ops, err := p.Compile()
+		if set, ok := firstSet(ops); ok && err == nil {
+			if len(set.Kept) != 1 {
+				t.Errorf("%s: kept %v, want one field", c.op, set.Kept)
+				continue
+			}
+			for _, e := range set.Kept {
+				err = e
+			}
+		}
 		if err == nil {
 			t.Errorf("%s: compiled", c.op)
 			continue
@@ -52,8 +69,39 @@ func TestCompileRejectsOutOfSchema(t *testing.T) {
 	}
 }
 
+// firstSet returns the first operation of ops if it is object.set.
+func firstSet(ops []Op) (*Set, bool) {
+	if len(ops) == 0 {
+		return nil, false
+	}
+	s, ok := ops[0].(*Set)
+	return s, ok
+}
+
+// planFault returns the fault the plan's checks find in the plan of
+// one op: the compile error, else, for object.set, the schema fault it
+// records in Kept (refused by the operation where the object does not
+// already hold the value; docs/contract.md section 10), else nil.
+func planFault(t *testing.T, op string) error {
+	t.Helper()
+	p, err := DecodePlan(strings.NewReader(`{"ops": [` + op + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, err := p.Compile()
+	if set, ok := firstSet(ops); ok && err == nil {
+		for _, k := range slices.Sorted(maps.Keys(set.Kept)) {
+			return set.Kept[k]
+		}
+	}
+	return err
+}
+
 // TestCompileRejectsPlaceholderColor: phClr, valid only in a theme's
-// style matrix, is refused as a slide colour wherever a plan gives one.
+// style matrix, is refused as a slide colour wherever a plan gives one:
+// object.add's with the plan; object.set's (a field kept in Kept) and
+// html sent to existing text (read by text.ParseEdit) where the object
+// does not already hold it, which the operation finds.
 func TestCompileRejectsPlaceholderColor(t *testing.T) {
 	for _, op := range []string{
 		`{"op": "object.set", "at": "slide1/s10", "fill": {"scheme": "phClr"}}`,
@@ -63,11 +111,15 @@ func TestCompileRejectsPlaceholderColor(t *testing.T) {
 		`{"op": "text.set", "at": "slide1/s10", "html": "<span style=\"color:var(--phClr)\">x</span>"}`,
 		`{"op": "object.set", "at": "slide1/s10", "html": "<span data-color=\"phClr lumMod=50000\">x</span>"}`,
 	} {
-		p, err := DecodePlan(strings.NewReader(`{"ops": [` + op + `]}`))
-		if err != nil {
-			t.Fatal(err)
+		err := planFault(t, op)
+		var withHTML struct {
+			HTML string `json:"html"`
 		}
-		if _, err := p.Compile(); err == nil || !strings.Contains(err.Error(), "phClr is the placeholder colour") {
+		if json.Unmarshal([]byte(op), &withHTML) == nil && withHTML.HTML != "" && err == nil {
+			// Accepted for existing text; Parse, as for new text, refuses it.
+			_, err = text.Parse(withHTML.HTML)
+		}
+		if err == nil || !strings.Contains(err.Error(), "phClr is the placeholder colour") {
 			t.Errorf("%s: %v", op, err)
 		}
 	}

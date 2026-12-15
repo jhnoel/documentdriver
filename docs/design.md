@@ -1265,6 +1265,25 @@ dash `"foo"`, arrows `"foo"`/`"huge"`, unknown colour names).
   from) holds another; there it is refused, `invalid_operation` at
   `ops[n].html` (contract section 10; hunt-docx-pptx finding 9).
   object.add parses with `text.Parse`, which refuses it with the plan.
+  The same split covers every value read can show that a new write may
+  not hold (hunt-docx-pptx follow-up, pptx-sendback-2): an
+  enumeration value the schema does not list (algn, u, strike, the
+  autonumber scheme, a tab stop's algn), a level past 9, a non-numeric
+  startAt, an empty bullet character, a negative font size or tab
+  position, a language tag with a space, and a colour `colorCheck`
+  refuses (schema names, modifiers, phClr, an sRGB value of other than
+  six hex digits). Each check returns the shown form with a
+  `RangeError`; `ParseEdit` keeps it and the builder runs the same
+  check (`schemaValue`, `level`, `checkLang`, `colorCheck`,
+  `tabStops`) only where it writes. object.set fields follow it too:
+  `checkFields` records a field's schema fault (`edit.ErrSchema`,
+  `ErrPlaceholderColor`) in `Set.Kept` instead of failing the plan, and
+  `fields.keptField` runs that field's write and refuses it, a
+  `RangeError` with `Field` set (invalid_operation at
+  `ops[n].<field>`), if it changed the object's XML: identity writes
+  are no-ops through the codecs, so a value the object holds passes.
+  The corpus sweep `TestSendBackCorpus` (internal/pptx/apply) sends
+  read's html, notes and --detail full fields of every object back.
   Not typed by the schema, so not limited: adjust-value formulas
   (`ST_GeomGuideFormula` is a string), names, typefaces, bullet
   characters. The tool's own words (`"custom"` geometry and dashes,

@@ -179,6 +179,9 @@ type ColorSpec struct {
 	Mods   Opt[[]json.RawMessage] `json:"mods"`
 	Hex    Opt[string]            `json:"hex"`
 	Type   Opt[string]            `json:"type"`
+	// XML is the raw fill element read --detail full shows beside type:
+	// sent back, it must be the fill the object holds.
+	XML Opt[string] `json:"xml"`
 }
 
 // FillSpec is a fill in the views' form: "none", a colour (a solid fill),

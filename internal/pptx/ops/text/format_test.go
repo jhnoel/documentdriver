@@ -205,9 +205,9 @@ func TestSetParagraphFormatting(t *testing.T) {
 }
 
 // TestParseEditOutOfRange: a value in the grammar's form that its
-// schema range does not allow (a defect read shows as the file stores
-// it) is a grammar error for Parse and read by ParseEdit, which renders
-// it back unchanged, so read's html for it is a fixed point.
+// schema range or values do not allow (a defect read shows as the file
+// stores it) is a grammar error for Parse and read by ParseEdit, which
+// renders it back unchanged, so read's html for it is a fixed point.
 func TestParseEditOutOfRange(t *testing.T) {
 	for _, h := range []string{
 		`<p data-bu-size="10%">x</p>`,
@@ -219,6 +219,14 @@ func TestParseEditOutOfRange(t *testing.T) {
 		`<ol><li data-type="arabicPeriod" data-start="0">x</li></ol>`,
 		`<p><span style="font-size:0.5pt">x</span></p>`,
 		`<p><span style="letter-spacing:-5000pt">x</span></p>`,
+		// Values outside their schema type's values, or the grammar's
+		// form for new values, that a file may store.
+		`<ol><li data-type="arabicPeriod" data-start="x">a</li></ol>`,
+		`<ol><li data-type="romanFoo">x</li></ol>`,
+		`<ul><li data-char="">x</li></ul>`,
+		`<p data-algn="middle" data-level="12" data-tabs="-1pt 2pt:mid">x</p>`,
+		`<p data-bu-color="accent9 #?" lang="en US">x</p>`,
+		`<p><u data-u="wavyTriple"><s data-strike="triple"><span style="font-size:-1pt;color:var(--phClr)" data-highlight="#F00">x</span></s></u></p>`,
 	} {
 		if _, err := Parse(h); !errors.Is(err, ErrGrammar) {
 			t.Errorf("Parse(%s): err = %v, want a grammar error", h, err)
@@ -233,7 +241,7 @@ func TestParseEditOutOfRange(t *testing.T) {
 		}
 	}
 	// Anything else Parse refuses, ParseEdit refuses too.
-	for _, h := range []string{`<p data-bu-size="75.0005%">x</p>`, `<p style="line-height:1.5">x</p>`, `<ol><li data-type="arabicPeriod" data-start="x">a</li></ol>`} {
+	for _, h := range []string{`<p data-bu-size="75.0005%">x</p>`, `<p style="line-height:1.5">x</p>`, `<p data-level="0">x</p>`, `<p data-tabs="1pt:a:b">x</p>`, `<p><span data-color="hsl:1,2">x</span></p>`} {
 		if _, err := ParseEdit(h); !errors.Is(err, ErrGrammar) {
 			t.Errorf("ParseEdit(%s): err = %v, want a grammar error", h, err)
 		}

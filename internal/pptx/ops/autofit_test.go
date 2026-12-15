@@ -69,11 +69,7 @@ func TestAutofitRejects(t *testing.T) {
 		{`{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "line", "from": [0, 0], "to": [1, 1], "fill": {"hex": "#FF0000"}}`, "only \"none\""},
 		{`{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "line", "from": [0, 0], "to": [1, 1], "tx_box": true}`, "tx_box is for shapes"},
 	} {
-		p, err := DecodePlan(strings.NewReader(`{"ops": [` + op.op + `]}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := p.Compile(); err == nil || !strings.Contains(err.Error(), op.want) {
+		if err := planFault(t, op.op); err == nil || !strings.Contains(err.Error(), op.want) {
 			t.Errorf("%s: %v, want %q", op.op, err, op.want)
 		}
 	}

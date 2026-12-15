@@ -66,11 +66,7 @@ func TestBodyPropertiesRejects(t *testing.T) {
 		{`{"op": "object.set", "at": "slide1/s10", "text": {"wrap": "auto"}}`, "a:ST_TextWrappingType"},
 		{`{"op": "object.set", "at": "slide1/s10", "text": {"insets": [0, 0, 0, 200000000]}}`, "a:ST_Coordinate32"},
 	} {
-		p, err := DecodePlan(strings.NewReader(`{"ops": [` + op.op + `]}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := p.Compile(); err == nil || !strings.Contains(err.Error(), op.want) {
+		if err := planFault(t, op.op); err == nil || !strings.Contains(err.Error(), op.want) {
 			t.Errorf("%s: %v, want %q", op.op, err, op.want)
 		}
 	}

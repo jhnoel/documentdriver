@@ -222,7 +222,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 	case *AddSpec:
 		slide, id, ok := c.addr("at", s.At, false)
 		c.check(checkAdd(s))
-		c.check(checkFields(s.fields(), units, s.HTML, text.Parse))
+		c.check(checkFields(s.fields(), units, s.HTML, text.Parse, nil))
 		if !ok {
 			return nil
 		}
@@ -233,12 +233,13 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		return &Add{Slide: slide, Units: units, Spec: *s}
 	case *SetSpec:
 		slide, id, ok := c.addr("at", s.Target, true)
-		c.check(checkFields(s.fields(), units, s.HTML, text.ParseEdit))
+		kept := map[string]error{}
+		c.check(checkFields(s.fields(), units, s.HTML, text.ParseEdit, kept))
 		s.Target = id
 		if !ok {
 			return nil
 		}
-		return &Set{Slide: slide, Units: units, Spec: *s}
+		return &Set{Slide: slide, Units: units, Spec: *s, Kept: kept}
 	case *TextSetSpec:
 		slide, id, cell := c.textAddr(s.Target)
 		if !s.HTML.Set {
@@ -606,6 +607,32 @@ func (o *SetTransform) apply(t *Tx) error {
 		return err
 	}
 	return setTransform(h, o.Units, o.Transform)
+}
+
+// transformHeld reports whether the object already shows the transform
+// fields tf sets (box, rotation, flips), so that writing them is a
+// no-op; false when its transform cannot be read.
+func transformHeld(h *edit.Handle, u prop.Units, tf Transform) bool {
+	c := prop.Transform(u)
+	cur, ok := c.Read(h, 0).Get()
+	if !ok {
+		return false
+	}
+	want := cur
+	if tf.Box.Set {
+		b := tf.Box.V
+		want.X, want.Y, want.W, want.H = u.ToEMU(b[0]), u.ToEMU(b[1]), u.ToEMU(b[2]), u.ToEMU(b[3])
+	}
+	if tf.Rot.Set {
+		want.Rot = geom.NormDeg(tf.Rot.V)
+	}
+	if tf.FlipH.Set {
+		want.FlipH = tf.FlipH.V
+	}
+	if tf.FlipV.Set {
+		want.FlipV = tf.FlipV.V
+	}
+	return c.Show(cur) == c.Show(want)
 }
 
 // setTransform writes the given box, rotation, or flips, keeping unset fields as shown.

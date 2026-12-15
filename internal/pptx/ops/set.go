@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,11 @@ type Set struct {
 	Slide string
 	Units prop.Units
 	Spec  SetSpec
+	// Kept holds, by field, the schema fault of a value the plan sends
+	// that a file may already store (read shows it as stored): the
+	// field is written only where the object already holds it, a no-op,
+	// and refused where it would write (checkFields, keptField).
+	Kept map[string]error
 }
 
 // Name implements Op.
@@ -37,7 +43,9 @@ func (o *Set) apply(t *Tx) error {
 		return err
 	}
 	s := o.Spec
-	if err := s.fields().write(t, h, o.Slide, o.Units); err != nil {
+	f := s.fields()
+	f.kept = o.Kept
+	if err := f.write(t, h, o.Slide, o.Units); err != nil {
 		return fmt.Errorf("%s: %w", h.Ref(), err)
 	}
 	if s.HTML.Set {
@@ -46,11 +54,46 @@ func (o *Set) apply(t *Tx) error {
 		}
 	}
 	if s.Text.Set {
-		if err := writeBody(h, o.Units, s.Text.V); err != nil {
+		if err := f.keptField(h, func() error { return writeBody(h, o.Units, s.Text.V) }, "text"); err != nil {
 			return fmt.Errorf("%s: %w", h.Ref(), err)
 		}
 	}
 	return nil
+}
+
+// keptField runs write, the write of the fields named. When none of
+// them holds a value kept (a schema fault checkFields recorded), that
+// is all; when one does, the write must leave the object's XML as it
+// was, the value already held there (identity is a no-op through the
+// codecs), else it is refused with a *text.RangeError naming the field:
+// invalid_operation at that field, as the plan's checks refuse it for
+// a new object.
+func (f fields) keptField(h *edit.Handle, write func() error, names ...string) error {
+	field := ""
+	for _, n := range names {
+		if f.kept[n] != nil {
+			field = n
+			break
+		}
+	}
+	if field == "" {
+		return write()
+	}
+	before := branchBytes(h)
+	if err := write(); err != nil || !bytes.Equal(before, branchBytes(h)) {
+		return &text.RangeError{Field: field, Msg: fmt.Sprintf("%v: a value outside what its type allows is kept only where the object already holds it", f.kept[field])}
+	}
+	return nil
+}
+
+// branchBytes returns the XML of the handle's object in every branch,
+// one after another.
+func branchBytes(h *edit.Handle) []byte {
+	var b []byte
+	for i := range h.Branches() {
+		b = append(b, h.Elem(i).Bytes()...)
+	}
+	return b
 }
 
 // writeBody sets a shape's text body properties, after its html (a
@@ -114,6 +157,9 @@ type fields struct {
 	// text body.
 	Body Opt[BodySpec]
 	NonVisual
+	// kept is object.set's record of fields whose value only an object
+	// that already holds it may take (Set.Kept).
+	kept map[string]error
 }
 
 // fields returns the properties object.set writes, each only when set.
@@ -165,23 +211,26 @@ func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units) error {
 			return err
 		}
 	}
-	if err := f.NonVisual.write(h); err != nil {
+	if err := f.keptField(h, func() error { return f.NonVisual.write(h) }, "descr", "title"); err != nil {
 		return err
 	}
 	if f.Geom.Set || f.Adj.Set || f.Path.Set || f.Custom.Set {
-		if err := writeGeom(h, f.Geom, f.Adj, f.Path.Set || f.Custom.Set); err != nil {
+		if err := f.keptField(h, func() error { return writeGeom(h, f.Geom, f.Adj, f.Path.Set || f.Custom.Set) }, "geom", "adj"); err != nil {
 			return err
 		}
 	}
 	ends := f.From.Set || f.To.Set || f.First.Set
 	if ends && (f.Box.Set || f.Rot.Set || f.FlipH.Set || f.FlipV.Set) {
-		return errors.New("give a connector's from and to, or its box, not both")
-	}
-	if err := setTransform(h, u, f.Transform); err != nil {
+		// read shows a connector's box beside its from and to: sent
+		// back as shown, the box is a no-op; changed, it is refused.
+		if !transformHeld(h, u, f.Transform) {
+			return errors.New("give a connector's from and to, or its box, not both")
+		}
+	} else if err := f.keptField(h, func() error { return setTransform(h, u, f.Transform) }, "box"); err != nil {
 		return err
 	}
 	if ends {
-		if err := writeEnds(h, u, f.From, f.To, f.First); err != nil {
+		if err := f.keptField(h, func() error { return writeEnds(h, u, f.From, f.To, f.First) }, "from", "to"); err != nil {
 			return err
 		}
 	}
@@ -217,35 +266,41 @@ func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units) error {
 		if !g.spec.Set {
 			continue
 		}
-		want, err := t.glueEnd(g.field, slide, g.spec.V)
-		if err != nil {
-			return err
-		}
-		if err := prop.Set(h, prop.Glue(g.el), want); err != nil {
+		if err := f.keptField(h, func() error {
+			want, err := t.glueEnd(g.field, slide, g.spec.V)
+			if err != nil {
+				return err
+			}
+			return prop.Set(h, prop.Glue(g.el), want)
+		}, g.field); err != nil {
 			return err
 		}
 	}
 	if f.Fill.Set {
-		want, err := fillValue(h, f.Fill.V)
-		if err != nil {
-			return err
-		}
-		if err := prop.Set(h, prop.Fill(), want); err != nil {
+		if err := f.keptField(h, func() error {
+			want, err := fillValue(h, f.Fill.V)
+			if err != nil {
+				return err
+			}
+			return prop.Set(h, prop.Fill(), want)
+		}, "fill"); err != nil {
 			return err
 		}
 	}
 	if f.Line.Set {
-		c := prop.Line(u)
-		want, err := lineValue(h, c, u, f.Line.V)
-		if err != nil {
-			return err
-		}
-		if err := prop.Set(h, c, want); err != nil {
+		if err := f.keptField(h, func() error {
+			c := prop.Line(u)
+			want, err := lineValue(h, c, u, f.Line.V)
+			if err != nil {
+				return err
+			}
+			return prop.Set(h, c, want)
+		}, "line"); err != nil {
 			return err
 		}
 	}
 	if f.Pic.any() {
-		if err := t.writePicture(h, f.Pic); err != nil {
+		if err := f.keptField(h, func() error { return t.writePicture(h, f.Pic) }, "crop", "fill_rect"); err != nil {
 			return err
 		}
 	}
@@ -420,8 +475,10 @@ func (t *Tx) glueEnd(field, slide, s string) (*prop.GlueEnd, error) {
 	if i < 0 {
 		return nil, fmt.Errorf("glue %q: want object:site, such as s12:3 or $cache:1, or none", s)
 	}
+	// A negative site is a schema fault checkFields records: kept where
+	// the connector holds it.
 	site, err := strconv.Atoi(s[i+1:])
-	if err != nil || site < 0 {
+	if err != nil {
 		return nil, fmt.Errorf("glue %q: site %q is not a site index", s, s[i+1:])
 	}
 	if raw, ok := strings.CutPrefix(s[:i], "#"); ok {
@@ -484,7 +541,9 @@ func colorValue(h *edit.Handle, cs *ColorSpec, prev *derive.ShownColor) (derive.
 	case kinds == 0:
 		return derive.ShownColor{}, errors.New("colour: give scheme or hex")
 	}
-	if c.Kind == "srgb" && !validHex(c.Val) {
+	// An rgb value of other than six hex digits is a schema fault
+	// checkFields records: kept where the object holds it.
+	if hexOnly && !validHex(c.Val) {
 		return derive.ShownColor{}, fmt.Errorf("colour: %q is not six hex digits", c.Val)
 	}
 	if cs.Mods.Set {
@@ -573,7 +632,13 @@ func fillValue(h *edit.Handle, f FillSpec) (derive.Fill, error) {
 	}
 	if f.Color.Type.Set {
 		// A fill shown by type only ({"type": "gradFill"}, or "solid"
-		// without a readable colour): writable back unchanged only.
+		// without a readable colour): writable back unchanged only. With
+		// the xml read --detail full shows, it must be the fill held.
+		if f.Color.XML.Set {
+			if cur, ok := prop.Fill().Read(h, 0).Get(); !ok || cur.Type != f.Color.Type.V || cur.XML != f.Color.XML.V {
+				return derive.Fill{}, fmt.Errorf("fill: %w: a %s fill is writable back unchanged only, and xml is not the fill the object holds", prop.ErrReadOnly, f.Color.Type.V)
+			}
+		}
 		return derive.Fill{Type: f.Color.Type.V}, nil
 	}
 	var prev *derive.ShownColor
@@ -597,7 +662,7 @@ func lineValue(h *edit.Handle, c prop.Codec[derive.Line], u prop.Units, l LineSp
 	if l.Color != nil {
 		want.None, want.Color, want.FillXML = false, nil, ""
 		if l.Color.Type.Set {
-			if cur.FillXML == "" || show.FillType(cur.FillXML) != l.Color.Type.V {
+			if cur.FillXML == "" || show.FillType(cur.FillXML) != l.Color.Type.V || l.Color.XML.Set && l.Color.XML.V != cur.FillXML {
 				return want, fmt.Errorf("line color: %w: %s line fills are not editable; give a colour", prop.ErrReadOnly, l.Color.Type.V)
 			}
 			want.FillXML = cur.FillXML
