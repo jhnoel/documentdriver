@@ -7,6 +7,7 @@ import (
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/edit"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
 const head = `<w:document xmlns:w="` + model.NSW + `"><w:body>`
@@ -54,6 +55,12 @@ func TestSettle(t *testing.T) {
 		{"rejected paragraph change keeps the mark properties",
 			`<w:p><w:pPr><w:jc w:val="left"/><w:rPr><w:b/></w:rPr><w:pPrChange w:id="1"><w:pPr><w:jc w:val="right"/></w:pPr></w:pPrChange></w:pPr></w:p>`, false,
 			`<w:p><w:pPr><w:jc w:val="right"/><w:rPr><w:b/></w:rPr></w:pPr></w:p>`},
+		{"rejected paragraph change made on no paragraph properties",
+			`<w:p><w:pPr><w:jc w:val="left"/><w:pPrChange w:id="1"><w:pPr/></w:pPrChange></w:pPr><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr></w:pPr></w:p><w:p><w:pPr/></w:p>`, false,
+			`<w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr></w:pPr></w:p><w:p><w:pPr/></w:p>`},
+		{"rejected paragraph change keeps its section properties",
+			`<w:p><w:pPr><w:jc w:val="left"/><w:sectPr/><w:pPrChange w:id="1"><w:pPr/></w:pPrChange></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:sectPr/></w:pPr></w:p>`},
 	} {
 		if got := settled(t, c.body, c.accept); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)
@@ -130,6 +137,18 @@ func TestSettleEmptiedMarkProperties(t *testing.T) {
 		{"rejected deleted mark of a styled paragraph",
 			`<w:p><w:pPr><w:pStyle w:val="Quote"/><w:rPr><w:del w:id="1"/></w:rPr></w:pPr></w:p><w:p/>`, false,
 			`<w:p><w:pPr><w:pStyle w:val="Quote"/></w:pPr></w:p><w:p/>`},
+		{"rejected mark property change made on no mark properties",
+			`<w:p><w:pPr><w:rPr><w:b/><w:rPrChange w:id="1"><w:rPr/></w:rPrChange></w:rPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>` + kept, false,
+			`<w:p><w:r><w:t>x</w:t></w:r></w:p>` + kept},
+		{"rejected mark property change of a styled paragraph",
+			`<w:p><w:pPr><w:jc w:val="center"/><w:rPr><w:i/><w:rPrChange w:id="1"><w:rPr></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:jc w:val="center"/></w:pPr></w:p>`},
+		{"rejected mark property change restoring properties",
+			`<w:p><w:pPr><w:rPr><w:i/><w:rPrChange w:id="1"><w:rPr><w:b/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr></w:p>`},
+		{"accepted mark property change that removed every property",
+			`<w:p><w:pPr><w:rPr><w:rPrChange w:id="1"><w:rPr><w:b/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p>` + kept, true,
+			`<w:p></w:p>` + kept},
 	} {
 		x, err := model.ParseXML([]byte(head + c.body + `</w:body></w:document>`))
 		if err != nil {
@@ -145,5 +164,25 @@ func TestSettleEmptiedMarkProperties(t *testing.T) {
 		if plain := settled(t, c.body, c.accept); strings.Count(plain, "<w:rPr></w:rPr>") <= strings.Count(c.want, "<w:rPr></w:rPr>") && !strings.Contains(c.body, "<w:b/>") {
 			t.Errorf("%s: without the option the emptied mark properties went: %s", c.name, plain)
 		}
+	}
+}
+
+// TestSettleSnapshotMarkProperties: settling only a w:rPrChange inside
+// a w:pPrChange's snapshot (a selection by id) leaves the snapshot's
+// w:rPr and w:pPr in place, emptied or not: they are not a paragraph's
+// mark properties, and the w:pPrChange needs its w:pPr.
+func TestSettleSnapshotMarkProperties(t *testing.T) {
+	const body = `<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="1"><w:pPr><w:rPr><w:i/><w:rPrChange w:id="2"><w:rPr/></w:rPrChange></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>`
+	const want = `<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="1"><w:pPr><w:rPr></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>`
+	x, err := model.ParseXML([]byte(head + body + `</w:body></w:document>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pick := func(n *tree.Node) bool { return model.IsW(n, "rPrChange") }
+	if _, err := Settle(private(x), Scope(x), Options{Select: pick, DropEmptiedLinks: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSuffix(strings.TrimPrefix(string(x.Doc.Bytes()), head), `</w:body></w:document>`); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }

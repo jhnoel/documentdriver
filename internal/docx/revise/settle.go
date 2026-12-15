@@ -37,12 +37,21 @@ type Options struct {
 	// DropEmptiedLinks removes a w:hyperlink that settling a content
 	// wrapper inside it leaves without content (its range markers stay,
 	// in its place), and the w:rPr of a paragraph mark that settling the
-	// mark's revision leaves empty, with its w:pPr when that is left
-	// empty too: revision.accept and revision.reject, and the views that
-	// show what they leave (docxdriver leaves the empty link and the
-	// empty mark properties). A tracked paragraph.insert creates them
-	// to hold its mark's w:ins, and direct mode drops them (R9).
+	// mark's revision or its w:rPrChange leaves empty, with its w:pPr
+	// when that is left empty too: revision.accept and revision.reject,
+	// and the views that show what they leave (docxdriver leaves the
+	// empty link and the empty mark properties). A tracked
+	// paragraph.insert creates them to hold its mark's w:ins, a tracked
+	// paragraph.delete its mark's w:del and w:rPrChange, and direct mode
+	// drops them (R9); rejecting restores the input's bytes (R2).
 	DropEmptiedLinks bool
+	// DropEmptiedRecordProps removes, without DropEmptiedLinks, only the
+	// w:rPr of a paragraph mark that settling its w:rPrChange leaves
+	// empty, with its w:pPr when that is left empty too: the Reviser's
+	// direct mode, where an operation that swaps a mark's formatting
+	// (paragraph.delete's adopted mark, ruling B37) can empty properties
+	// the input held, which direct mode never writes (R9).
+	DropEmptiedRecordProps bool
 }
 
 // Scope is what Settle settles in a part: its w:body, or its root element
@@ -83,8 +92,12 @@ type settler struct {
 	dropLinks bool
 	links     []*tree.Node
 	// markProps are the paragraph mark w:rPr elements that held a
-	// settled mark revision, kept when dropLinks.
+	// settled mark revision (kept when dropLinks) or w:rPrChange (kept
+	// when dropRecordProps).
 	markProps []*tree.Node
+	// dropRecordProps is Options.DropEmptiedLinks or
+	// Options.DropEmptiedRecordProps.
+	dropRecordProps bool
 }
 
 // picked reports whether this settler selects node n.
@@ -114,7 +127,8 @@ func (s *settler) remove(n *tree.Node) error {
 // markers of settled moves go. Every change goes through h, a region (a
 // story, a range, or a private copy) whose write set covers the scope.
 func Settle(h *edit.Handle, scope *tree.Node, o Options) (int, error) {
-	s := &settler{h: h, accept: o.Accept, sel: o.Select, moved: o.Moved, join: o.Join, moves: map[string]bool{}, dropLinks: o.DropEmptiedLinks}
+	s := &settler{h: h, accept: o.Accept, sel: o.Select, moved: o.Moved, join: o.Join, moves: map[string]bool{}, dropLinks: o.DropEmptiedLinks,
+		dropRecordProps: o.DropEmptiedLinks || o.DropEmptiedRecordProps}
 	if scope == nil {
 		return 0, nil
 	}
@@ -349,10 +363,11 @@ func (s *settler) resolveMark(p, m *tree.Node) error {
 }
 
 // emptiedMarkProps removes each paragraph mark w:rPr that held a settled
-// mark revision and is still in its document with no attributes and no
-// child elements, then its w:pPr when that is left the same way
-// (Options.DropEmptiedLinks). They held the revision before settling, so
-// an empty w:rPr or w:pPr the input had is never one of them.
+// mark revision or w:rPrChange and is still in its document with no
+// attributes and no child elements, then its w:pPr when that is left the
+// same way (Options.DropEmptiedLinks, DropEmptiedRecordProps). They
+// held the revision before settling, so an empty w:rPr or w:pPr the
+// input had is never one of them (R4).
 func (s *settler) emptiedMarkProps(*tree.Node) error {
 	empty := func(n *tree.Node) bool { return len(n.Attrs()) == 0 && len(n.Elements()) == 0 }
 	for _, rpr := range s.markProps {

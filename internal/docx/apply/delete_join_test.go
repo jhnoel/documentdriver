@@ -166,7 +166,7 @@ var joinRows = []joinRow{
 	{name: "P bold 14pt mark, L plain mark, delete L", pPPr: `<w:rPr><w:b/><w:sz w:val="28"/></w:rPr>`, pText: "a", lText: "b",
 		id: joinPID, text: "a", deleted: []string{joinLID}, ppr: `<w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:pPr>`},
 	{name: "P plain mark, L italic mark, delete L", pText: "a", lPPr: `<w:rPr><w:i/></w:rPr>`, lText: "b",
-		id: joinPID, text: "a", deleted: []string{joinLID}, ppr: `-`},
+		id: joinPID, text: "a", deleted: []string{joinLID}, ppr: ""},
 	{name: "L ends a section", pPPr: `<w:jc w:val="center"/>`, pText: "a", lPPr: `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>`, lText: "b",
 		id: joinPID, text: "a", deleted: []string{joinLID}, stories: []string{"body"},
 		ppr: `<w:pPr><w:jc w:val="center"/><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:pPr>`},
@@ -231,10 +231,8 @@ func TestDeleteJoinRows(t *testing.T) {
 			if row.changed != nil && !slices.Equal(r.Changed, row.changed) {
 				t.Errorf("%s: changed %v, want %v", name, r.Changed, row.changed)
 			}
-			// Track then reject gives the input's story parts back, but for
-			// the empty property containers the tracked mark left
-			// (emptyMarkShell): a pre-existing gap of revision.reject in
-			// revise.Settle, outside this change's files (NEEDS-DESIGN).
+			// Track then reject gives the input's story parts back, byte
+			// for byte (R2).
 			track, rejected := filepath.Join(t.TempDir(), "track.docx"), filepath.Join(t.TempDir(), "rejected.docx")
 			if err := applySpecs(t, src, track, laws.Track, del); err != nil {
 				t.Fatal(err)
@@ -244,11 +242,8 @@ func TestDeleteJoinRows(t *testing.T) {
 			}
 			in, out := zipEntries(t, mustRead(t, src)), zipEntries(t, mustRead(t, rejected))
 			for _, part := range []string{"word/document.xml", "word/header1.xml", "word/footer1.xml"} {
-				if emptyMarkShell.MatchString(string(in[part])) {
-					t.Fatalf("%s: the input's %s holds an empty mark container", name, part)
-				}
-				if got := emptyMarkShell.ReplaceAllString(string(out[part]), ""); string(in[part]) != got {
-					t.Errorf("%s: track then reject changed %s:\n%s", name, part, firstDifference(string(in[part]), got))
+				if string(in[part]) != string(out[part]) {
+					t.Errorf("%s: track then reject changed %s:\n%s", name, part, firstDifference(string(in[part]), string(out[part])))
 				}
 			}
 		}
@@ -299,12 +294,6 @@ func TestDeleteJoinRegistry(t *testing.T) {
 		}
 	}
 }
-
-// emptyMarkShell matches a paragraph's property container left empty by
-// settling its mark's revision: an empty mark w:rPr, alone in its w:pPr
-// or not. revision.reject removes the w:del marker the tracked delete
-// put there but keeps the containers created to hold it.
-var emptyMarkShell = regexp.MustCompile(`<w:pPr><w:rPr></w:rPr></w:pPr>|<w:rPr></w:rPr>`)
 
 // joinDelMark is a deleted paragraph mark of another author, as Word
 // writes it.

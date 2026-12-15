@@ -484,7 +484,7 @@ func (r *Reviser) Finish() (int, error) {
 			}
 			for _, h := range handles {
 				sel := mine[h]
-				n, err := Settle(h, scope, Options{Accept: true, Select: func(n *tree.Node) bool { return sel[n] }, Join: r.join})
+				n, err := Settle(h, scope, Options{Accept: true, Select: func(n *tree.Node) bool { return sel[n] }, Join: r.join, DropEmptiedRecordProps: true})
 				if err != nil {
 					return total, err
 				}

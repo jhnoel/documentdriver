@@ -81,6 +81,13 @@ func (s *settler) properties(scope *tree.Node) error {
 func (s *settler) resolveProperty(r *tree.Node) error {
 	inner := propChanges[r.Local()]
 	parent := r.Parent()
+	if s.dropRecordProps && inner == "rPr" && isMarkRPr(parent) {
+		// Settling the record can leave the mark's properties empty: a
+		// tracked change created them to hold it, or the change emptied
+		// what the input held. emptiedMarkProps drops them then, as it
+		// does for a settled mark revision.
+		s.markProps = append(s.markProps, parent)
+	}
 	if s.accept || inner == "" || parent == nil {
 		return s.remove(r)
 	}
@@ -149,12 +156,25 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 			return err
 		}
 	}
-	// A row or cell that had no properties before the change gets none
-	// back, rather than an empty optional container.
-	if (inner == "trPr" || inner == "tcPr") && len(parent.Children()) == 0 && len(parent.Attrs()) == 0 {
+	// A row, cell or paragraph that had no properties before the change
+	// gets none back, rather than an empty optional container (a tracked
+	// change creates the container to hold its record; R2). The container
+	// held the record, so it is never one the input stored empty (R4).
+	paragraph := inner == "pPr" && parent.Parent() != nil && model.IsW(parent.Parent(), "p")
+	if (inner == "trPr" || inner == "tcPr" || paragraph) && len(parent.Children()) == 0 && len(parent.Attrs()) == 0 {
 		return s.remove(parent)
 	}
 	return nil
+}
+
+// isMarkRPr reports whether n is a paragraph mark's w:rPr: the w:rPr of
+// a story paragraph's own w:pPr (not one inside a pPrChange snapshot).
+func isMarkRPr(n *tree.Node) bool {
+	if n == nil || !model.IsW(n, "rPr") {
+		return false
+	}
+	ppr := n.Parent()
+	return ppr != nil && model.IsW(ppr, "pPr") && ppr.Parent() != nil && model.IsW(ppr.Parent(), "p")
 }
 
 // boolInt returns 1 for true and 0 for false.
