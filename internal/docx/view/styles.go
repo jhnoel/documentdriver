@@ -323,7 +323,9 @@ func (s *Styles) chain(id string) []*tree.Node {
 	return ids
 }
 
-// applyChain adds style id's chain CSS to m, paragraph or run as run selects.
+// applyChain adds style id's chain CSS to m, paragraph or run as run
+// selects. A paragraph's resolved CSS goes through paragraphCascade,
+// which also resolves the indents.
 func (s *Styles) applyChain(id string, has, run bool, m map[string]string) {
 	if s.x == nil || !has {
 		return
@@ -339,7 +341,9 @@ func (s *Styles) applyChain(id string, has, run bool, m map[string]string) {
 	}
 }
 
-// defaults adds document default paragraph or run CSS to m.
+// defaults adds document default paragraph or run CSS to m. A
+// paragraph's resolved CSS goes through paragraphCascade, which also
+// resolves the indents.
 func (s *Styles) defaults(run bool, m map[string]string) {
 	d, name := s.pDefault, "pPr"
 	if run {
@@ -356,12 +360,8 @@ func (s *Styles) defaults(run bool, m map[string]string) {
 // paragraphDecls is the paragraph's resolved paragraph declarations.
 func (s *Styles) paragraphDecls(p *tree.Node, original bool) map[string]string {
 	m := map[string]string{}
-	s.defaults(false, m)
 	id, has := s.paragraphStyle(p, original)
-	s.applyChain(id, has, false, m)
-	if ppr := model.PropertyBag(p, "pPr", original); ppr != nil {
-		collectCSS(ppr, false, m)
-	}
+	s.paragraphCascade(id, has, model.PropertyBag(p, "pPr", original), m)
 	return m
 }
 
@@ -553,7 +553,9 @@ func collectRunCSS(n *tree.Node, name, val string, m map[string]string) {
 	}
 }
 
-// collectParagraphCSS adds paragraph property n's CSS for name and val to m.
+// collectParagraphCSS adds paragraph property n's CSS for name and val
+// to m. The indents (w:ind) resolve across the cascade's layers, not one
+// layer at a time: paragraphCascade declares them.
 func collectParagraphCSS(n *tree.Node, name, val string, m map[string]string) {
 	switch name {
 	case "jc":
@@ -579,15 +581,6 @@ func collectParagraphCSS(n *tree.Node, name, val string, m map[string]string) {
 			} else {
 				m["line-height"] = formatFloat(float64(v)/20) + "pt"
 			}
-		}
-	case "ind":
-		for _, a := range [][2]string{{"left", "margin-left"}, {"right", "margin-right"}, {"firstLine", "text-indent"}} {
-			if v, ok := model.ParseI64(model.AttrOr(n, a[0])); ok {
-				m[a[1]] = formatFloat(float64(v)/20) + "pt"
-			}
-		}
-		if v, ok := model.ParseU32(model.AttrOr(n, "hanging")); ok {
-			m["text-indent"] = "-" + formatFloat(float64(v)/20) + "pt"
 		}
 	}
 }

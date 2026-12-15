@@ -2,12 +2,14 @@ package ops
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -56,10 +58,16 @@ func (env *Env) paragraph(at ParagraphAddress) (*tree.Node, string, error) {
 }
 
 // pprState is the modelled paragraph-property state (typed.rs PPrState).
+// left and right are the margins in twips, read from w:left (w:right)
+// or, without it, its strict name w:start (w:end); leftForms and
+// rightForms are the margin's other attributes as they stand (w:start
+// beside w:left, the character units), "" for none, so a margin written
+// in another form is a change even where its twips are the same.
 type pprState struct {
 	style, jc                       *string
 	firstLineChars, hangingChars    *int64
 	firstLine, hanging, left, right *int64
+	leftForms, rightForms           string
 	spaceBefore, spaceAfter, line   *int64
 	lineRule                        *string
 }
@@ -103,11 +111,35 @@ func readPPr(p *tree.Node) pprState {
 	ind := model.ChildW(ppr, "ind")
 	s.firstLineChars, s.hangingChars = attrInt(ind, "firstLineChars"), attrInt(ind, "hangingChars")
 	s.firstLine, s.hanging = attrInt(ind, "firstLine"), attrInt(ind, "hanging")
-	s.left, s.right = attrInt(ind, "left"), attrInt(ind, "right")
+	s.left, s.leftForms = marginState(ind, "left")
+	s.right, s.rightForms = marginState(ind, "right")
 	sp := model.ChildW(ppr, "spacing")
 	s.spaceBefore, s.spaceAfter, s.line = attrInt(sp, "before"), attrInt(sp, "after"), attrInt(sp, "line")
 	s.lineRule = attrStr(sp, "lineRule")
 	return s
+}
+
+// marginState returns the margin local ("left" or "right") w:ind
+// element ind (nil for none) states in twips, from local or, without
+// it, its strict name, and its other attributes (otherIndentForms) as
+// they stand, "" for none.
+func marginState(ind *tree.Node, local string) (*int64, string) {
+	if ind == nil {
+		return nil, ""
+	}
+	v := attrInt(ind, local)
+	var forms strings.Builder
+	for _, other := range otherIndentForms[local] {
+		if a, ok := model.Attr(ind, other); ok {
+			forms.WriteString(other + "=" + a + " ")
+			if v == nil && (other == "start" || other == "end") {
+				if t, ok := model.TwipsMeasure(a); ok {
+					v = &t
+				}
+			}
+		}
+	}
+	return v, forms.String()
 }
 
 // eqS reports whether two optional strings are equally present and equal.
@@ -120,7 +152,8 @@ func eqI(a, b *int64) bool { return a == nil && b == nil || a != nil && b != nil
 func (s pprState) equal(t pprState) bool {
 	return eqS(s.style, t.style) && eqS(s.jc, t.jc) && eqI(s.firstLineChars, t.firstLineChars) &&
 		eqI(s.hangingChars, t.hangingChars) && eqI(s.firstLine, t.firstLine) && eqI(s.hanging, t.hanging) &&
-		eqI(s.left, t.left) && eqI(s.right, t.right) && eqI(s.spaceBefore, t.spaceBefore) &&
+		eqI(s.left, t.left) && eqI(s.right, t.right) && s.leftForms == t.leftForms && s.rightForms == t.rightForms &&
+		eqI(s.spaceBefore, t.spaceBefore) &&
 		eqI(s.spaceAfter, t.spaceAfter) && eqI(s.line, t.line) && eqS(s.lineRule, t.lineRule)
 }
 
@@ -138,10 +171,10 @@ func (o *FormatParagraph) target(cur pprState) pprState {
 		t.jc = &a
 	}
 	if o.IndentLeft != nil {
-		t.left = new(int64(*o.IndentLeft))
+		t.left, t.leftForms = new(int64(*o.IndentLeft)), ""
 	}
 	if o.IndentRight != nil {
-		t.right = new(int64(*o.IndentRight))
+		t.right, t.rightForms = new(int64(*o.IndentRight)), ""
 	}
 	if o.FirstLineIndent != nil {
 		v := int64(*o.FirstLineIndent)
@@ -175,9 +208,9 @@ func (o *FormatParagraph) target(cur pprState) pprState {
 		case "alignment":
 			t.jc = nil
 		case "indent_left":
-			t.left = nil
+			t.left, t.leftForms = nil, ""
 		case "indent_right":
-			t.right = nil
+			t.right, t.rightForms = nil, ""
 		case "first_line_indent":
 			t.firstLine, t.hanging, t.firstLineChars, t.hangingChars = nil, nil, nil, nil
 		case "space_before":
@@ -189,6 +222,30 @@ func (o *FormatParagraph) target(cur pprState) pprState {
 		}
 	}
 	return t
+}
+
+// cancelChars records in t, the state after the request, the zero
+// character unit each indent the request sets needs where the paragraph
+// inherits a nonzero one (chars, from view.InheritedIndentChars): the
+// written indent's own forms are then that zero alone (Word's way to
+// let twips override a style's character indent), so a paragraph
+// already holding it is unchanged.
+func (o *FormatParagraph) cancelChars(t *pprState, chars []string) {
+	zero := func(name string) *int64 {
+		if slices.Contains(chars, name) {
+			return new(int64(0))
+		}
+		return nil
+	}
+	if o.IndentLeft != nil && slices.Contains(chars, "leftChars") {
+		t.leftForms = "leftChars=0 "
+	}
+	if o.IndentRight != nil && slices.Contains(chars, "rightChars") {
+		t.rightForms = "rightChars=0 "
+	}
+	if o.FirstLineIndent != nil {
+		t.firstLineChars, t.hangingChars = zero("firstLineChars"), zero("hangingChars")
+	}
 }
 
 // roundHalfAway rounds as Rust's f64::round does.
@@ -264,6 +321,15 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 	}
 	cur := readPPr(p)
 	want := o.target(cur)
+	var chars []string
+	if o.IndentLeft != nil || o.IndentRight != nil || o.FirstLineIndent != nil {
+		style := ""
+		if want.style != nil {
+			style = *want.style
+		}
+		chars = view.LoadStyles(env.ReadModel()).InheritedIndentChars(style, want.style != nil)
+		o.cancelChars(&want, chars)
+	}
 	if want.equal(cur) {
 		return nil
 	}
@@ -275,7 +341,7 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 	if err != nil {
 		return err
 	}
-	if _, err := env.Rev.Property(h, ppr, func() error { return applyPPr(h, ppr, cur, want) }); err != nil {
+	if _, err := env.Rev.Property(h, ppr, func() error { return applyPPr(h, ppr, cur, want, chars) }); err != nil {
 		return err
 	}
 	return nil
@@ -283,9 +349,13 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 
 // applyPPr rewrites the modelled children of ppr from cur to want
 // (typed.rs apply_para_format); new children go where the schema puts
-// them. A left or right indent written or cleared takes its strict and
-// character-unit forms with it (otherIndentForms).
-func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState) error {
+// them. An indent written takes the other forms of the same indent
+// with it and cancels a character unit the paragraph inherits
+// (writtenIndentForm, chars from view.InheritedIndentChars); a left or
+// right indent cleared takes its strict and character-unit forms with
+// it (otherIndentForms). Each margin is written only when it changes,
+// so the other keeps its form.
+func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState, chars []string) error {
 	val := func(local string, v *string) error {
 		if v == nil {
 			if c := model.ChildW(ppr, local); c != nil {
@@ -336,10 +406,15 @@ func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState) error {
 			if err != nil {
 				return err
 			}
-			if a.local == "left" || a.local == "right" {
-				if err := removeOtherIndentForms(h, c, a.local); err != nil {
-					return err
-				}
+			switch {
+			case local != "ind":
+			case a.v != nil:
+				err = writtenIndentForm(h, c, a.local, chars)
+			case a.local == "left" || a.local == "right":
+				err = removeOtherIndentForms(h, c, a.local)
+			}
+			if err != nil {
+				return err
 			}
 		}
 		if len(c.Attrs()) == 0 {
@@ -354,8 +429,13 @@ func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState) error {
 			return err
 		}
 	}
-	if !eqI(cur.left, want.left) || !eqI(cur.right, want.right) {
-		if err := set("ind", []attr{{"left", want.left, nil}, {"right", want.right, nil}}); err != nil {
+	if !eqI(cur.left, want.left) || cur.leftForms != want.leftForms {
+		if err := set("ind", []attr{{"left", want.left, nil}}); err != nil {
+			return err
+		}
+	}
+	if !eqI(cur.right, want.right) || cur.rightForms != want.rightForms {
+		if err := set("ind", []attr{{"right", want.right, nil}}); err != nil {
 			return err
 		}
 	}

@@ -2747,6 +2747,28 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   document has no default paragraph style, and that markup sent back
   writes nothing. A property the paragraph sets directly is written
   where its value differs (contract change, owner sign-off pending).
+- Indents (`margin-left`, `margin-right`, `text-indent`; ECMA-376 Part
+  1 §17.3.1.12) are resolved attribute by attribute through the
+  document defaults, the style chain and the paragraph's own `w:ind`.
+  `read` shows a margin stated as `w:left` or `w:right`, or as their
+  strict names `w:start` or `w:end` (a universal measure such as
+  `-14.15pt` read to the twip), and the first line's offset (`w:hanging`
+  as a negative `text-indent`, winning over `w:firstLine`). An indent
+  in character units (`w:leftChars`, `w:startChars`, `w:rightChars`,
+  `w:endChars`, `w:firstLineChars`, `w:hangingChars`), nonzero,
+  overrides the twips beside it or inherited; its length depends on
+  the font's character width, which `read` does not derive, so that
+  indent is not shown (a zero character unit, Word's way to let twips
+  override a style's, leaves the twips shown). A margin whose `w:left`
+  and `w:start` disagree is not shown either. Replaced, an indent whose
+  value is the one `read` shows is unchanged whatever form holds it, so
+  `read`'s markup sent back writes nothing; an indent that changes, by
+  `paragraph.replace` or `paragraph.format` (`indent_left`,
+  `indent_right`, `first_line_indent`), is written in twips (`w:left`,
+  `w:right`, `w:firstLine` or `w:hanging`) in place of its other forms,
+  with a zero character unit where the paragraph would inherit a
+  nonzero one, so `read` then shows the value written; the other
+  indents keep their form (contract change, owner sign-off pending).
 - `paragraph.replace` refuses, in both modes and before it reads the
   html, a paragraph whose content it cannot keep whole, with
   `operation_failed` at `at` (`help paragraph.replace` lists these):

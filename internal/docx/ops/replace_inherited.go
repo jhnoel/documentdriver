@@ -10,7 +10,8 @@ import (
 
 // directParagraphAttrs names, for each paragraph CSS property read
 // shows, the w:pPr child and the attributes of it that set the property
-// directly.
+// directly (an indent in any of its forms: strict names and character
+// units included).
 var directParagraphAttrs = map[string]struct {
 	el    string
 	attrs []string
@@ -18,9 +19,9 @@ var directParagraphAttrs = map[string]struct {
 	"margin-top":    {"spacing", []string{"before"}},
 	"margin-bottom": {"spacing", []string{"after"}},
 	"line-height":   {"spacing", []string{"line"}},
-	"margin-left":   {"ind", []string{"left"}},
-	"margin-right":  {"ind", []string{"right"}},
-	"text-indent":   {"ind", []string{"firstLine", "hanging"}},
+	"margin-left":   {"ind", []string{"left", "start", "leftChars", "startChars"}},
+	"margin-right":  {"ind", []string{"right", "end", "rightChars", "endChars"}},
+	"text-indent":   {"ind", []string{"firstLine", "hanging", "firstLineChars", "hangingChars"}},
 	"text-align":    {"jc", []string{"val"}},
 }
 
@@ -80,4 +81,28 @@ func sameParagraphCSS(name, a, b string) bool {
 	}
 	y, err := html.ParagraphProperties(name + ":" + b)
 	return err == nil && x == y
+}
+
+// withoutShownIndent drops from css, a paragraph's inline style the html
+// gives (checked by html.ParagraphProperties), each indent (margin-left,
+// margin-right, text-indent) whose value is the one read shows for the
+// paragraph with its own properties under its new style (shown,
+// view.Styles.ResolvedParagraph): that indent is unchanged whatever
+// form the paragraph states it in (w:start, a zero character unit,
+// one inherited), so read's markup sent back writes nothing for it.
+func withoutShownIndent(css string, shown map[string]string) string {
+	decls, err := html.Declarations(css)
+	if err != nil {
+		return css
+	}
+	var b strings.Builder
+	for _, d := range decls {
+		if da, ok := directParagraphAttrs[d.Name]; ok && da.el == "ind" {
+			if v, ok := shown[d.Name]; ok && sameParagraphCSS(d.Name, d.Value, v) {
+				continue
+			}
+		}
+		b.WriteString(d.Name + ":" + d.Value + ";")
+	}
+	return b.String()
 }

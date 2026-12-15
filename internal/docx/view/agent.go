@@ -152,8 +152,7 @@ func (s *Styles) catalogDecls(id string) (map[string]string, string, bool) {
 	}
 	m := map[string]string{}
 	if model.AttrOr(s.nodes[id], "type") != "character" {
-		s.defaults(false, m)
-		s.applyChain(id, true, false, m)
+		s.paragraphCascade(id, true, nil, m)
 		s.defaults(true, m)
 	}
 	s.applyChain(id, true, true, m)

@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"slices"
 	"strings"
 
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
@@ -31,6 +32,37 @@ func removeOtherIndentForms(h *core.Handle, ind *tree.Node, local string) error 
 					return err
 				}
 				break
+			}
+		}
+	}
+	return nil
+}
+
+// overridingChars names, for each twips attribute of w:ind an operation
+// writes, the character-unit attributes that override it when nonzero
+// (ECMA-376 Part 1 §17.3.1.12), in the names read resolves them under
+// (view.Styles.InheritedIndentChars).
+var overridingChars = map[string][]string{
+	"left":      {"leftChars"},
+	"right":     {"rightChars"},
+	"firstLine": {"firstLineChars", "hangingChars"},
+	"hanging":   {"firstLineChars", "hangingChars"},
+}
+
+// writtenIndentForm finishes the write of twips attribute local (just
+// set on w:ind element ind): it removes the attributes that state the
+// same indent another way (otherIndentForms), then sets to zero each
+// character-unit attribute overriding local that the paragraph
+// inherits nonzero (inherited, from view.InheritedIndentChars), as
+// Word does, so the twips written take effect.
+func writtenIndentForm(h *core.Handle, ind *tree.Node, local string, inherited []string) error {
+	if err := removeOtherIndentForms(h, ind, local); err != nil {
+		return err
+	}
+	for _, c := range overridingChars[local] {
+		if slices.Contains(inherited, c) {
+			if err := h.SetNodeAttr(ind, qname(ind, c), "0"); err != nil {
+				return err
 			}
 		}
 	}

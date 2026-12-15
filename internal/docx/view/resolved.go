@@ -54,11 +54,38 @@ func (s *Styles) ResolvedRun(run *tree.Node) RunFormat {
 // which takes the default paragraph style when there is one. The map is
 // the caller's.
 func (s *Styles) InheritedParagraph(id string, has bool) map[string]string {
+	return s.ResolvedParagraph(id, has, nil)
+}
+
+// ResolvedParagraph is the paragraph CSS read resolves for a paragraph
+// of style id (has as for InheritedParagraph) whose own properties are
+// ppr (a w:pPr, nil for none): InheritedParagraph's, then ppr's, the
+// indents resolved attribute by attribute. The map is the caller's.
+func (s *Styles) ResolvedParagraph(id string, has bool, ppr *tree.Node) map[string]string {
 	m := map[string]string{}
-	s.defaults(false, m)
 	if !has {
 		id, has = s.def, s.hasDef
 	}
-	s.applyChain(id, has, false, m)
+	s.paragraphCascade(id, has, ppr, m)
 	return m
+}
+
+// InheritedIndentChars returns the character-unit indent attributes
+// (leftChars, rightChars, firstLineChars, hangingChars; the strict
+// startChars and endChars count as the first two) that a paragraph of style id (has as for
+// InheritedParagraph) inherits nonzero from the document defaults and
+// the style's chain: each overrides the twips form of its indent unless
+// the paragraph's own w:ind sets it to zero.
+func (s *Styles) InheritedIndentChars(id string, has bool) []string {
+	if !has {
+		id, has = s.def, s.hasDef
+	}
+	st := s.paragraphCascade(id, has, nil, map[string]string{})
+	var out []string
+	for i, names := range indentCharsNames {
+		if st.chars[i] {
+			out = append(out, names[0])
+		}
+	}
+	return out
 }

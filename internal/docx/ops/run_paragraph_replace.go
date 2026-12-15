@@ -751,6 +751,7 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 	css := ""
 	if a.CSS.OK {
 		own := withoutInherited(a.CSS.V, p, styles.InheritedParagraph(style, style != ""))
+		own = withoutShownIndent(own, styles.ResolvedParagraph(style, style != "", model.ChildW(p, "pPr")))
 		css, _ = html.ParagraphProperties(own) //nolint:errcheck // checked before any change
 	}
 	if style == current && css == "" {
@@ -777,15 +778,26 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 		if err != nil {
 			return err
 		}
+		chars := styles.InheritedIndentChars(style, style != "")
 		for _, n := range nodes {
 			if old := model.ChildW(ppr, n.Local()); old != nil {
-				if err := mergeAttrs(h, old, n); err != nil {
+				if err := mergeAttrs(h, old, n, chars); err != nil {
 					return err
 				}
 				continue
 			}
 			if err := h.PlaceNew(ppr, n); err != nil {
 				return err
+			}
+			if model.IsW(n, "ind") {
+				for _, local := range []string{"left", "right", "firstLine", "hanging"} {
+					if _, ok := model.Attr(n, local); !ok {
+						continue
+					}
+					if err := writtenIndentForm(h, n, local, chars); err != nil {
+						return err
+					}
+				}
 			}
 		}
 		return nil
@@ -804,25 +816,29 @@ func heldStyle(p *tree.Node) string {
 // values of n that differ from its own, keeping its other attributes: an
 // echo of read's CSS changes nothing. An exact line height read shows
 // in points is the same as an at-least one of the same height (read
-// writes both as points). An indent written replaces the attributes
-// that state it another way (otherIndentForms), and a multiple (a
-// w:line with no rule) drops a rule other than auto, so the element
-// never says two things about one property.
-func mergeAttrs(h *core.Handle, old, n *tree.Node) error {
+// writes both as points). An indent n holds is one whose shown value
+// changes (withoutShownIndent), so it is written even where old's twips
+// attribute already holds it (a character unit overrode them); it
+// replaces the attributes that state it another way and cancels a
+// character unit the paragraph inherits (writtenIndentForm, chars from
+// view.InheritedIndentChars). A multiple (a w:line with no rule) drops
+// a rule other than auto, so the element never says two things about
+// one property.
+func mergeAttrs(h *core.Handle, old, n *tree.Node, chars []string) error {
 	ind := model.IsW(old, "ind")
 	for _, a := range n.Attrs() {
 		local := a.Name
 		if i := strings.IndexByte(local, ':'); i >= 0 {
 			local = local[i+1:]
 		}
-		if v, ok := model.Attr(old, local); ok && (v == a.Value || local == "lineRule" && v != "auto") {
+		if v, ok := model.Attr(old, local); ok && !ind && (v == a.Value || local == "lineRule" && v != "auto") {
 			continue
 		}
 		if err := h.SetNodeAttr(old, qname(old, local), a.Value); err != nil {
 			return err
 		}
 		if ind {
-			if err := removeOtherIndentForms(h, old, local); err != nil {
+			if err := writtenIndentForm(h, old, local, chars); err != nil {
 				return err
 			}
 		}
