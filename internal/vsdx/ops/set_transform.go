@@ -182,6 +182,9 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	if len(cells) == 0 && len(held) == 0 {
 		return nil, "", nil
 	}
+	// An Angle or flip equal to the one the shape inherits removes a
+	// cell an earlier op of the plan made (markInherits).
+	cells = markInherits(&styleShape{res: r, shape: h}, cells)
 	staleEnds, err := ws.MoveShape(shapeAddr, cells)
 	if err != nil {
 		return nil, "", moveEditError(err)

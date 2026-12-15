@@ -230,9 +230,11 @@ func findPageEntry(d *doc.Document, a vsd.Address) (doc.PageEntry, int, bool) {
 
 // styleCells builds the cells setStyle writes for the fill and line
 // of s on st, in Visio order, skipping a field whose effective value
-// already equals the wanted one, and reports an operation_failed
-// fault when a cell to be written is outside formula.Allowed, in the
-// formula refusal form at fill or line.
+// already equals the wanted one and marking each field's cells
+// through markInherits (a solid fill also removes the background
+// cells an earlier op of the plan made), and reports an
+// operation_failed fault when a cell to be written is outside
+// formula.Allowed, in the formula refusal form at fill or line.
 func styleCells(st *styleShape, s *ObjectSetSpec, hex, color string, scale float64) ([]edit.Cell, error) {
 	var cells []edit.Cell
 	if s.Fill != nil {
@@ -241,7 +243,7 @@ func styleCells(st *styleShape, s *ObjectSetSpec, hex, color string, scale float
 				if c, ok := styleRefused(st, vsd.CellFillPattern); ok {
 					return nil, formulaRefusal(st.addr, "fill", []formulaCell{c})
 				}
-				cells = append(cells, edit.Cell{N: vsd.CellFillPattern, V: "0"})
+				cells = append(cells, markInherits(st, []edit.Cell{{N: vsd.CellFillPattern, V: "0"}})...)
 			}
 		} else if !styleFillMatches(st, s.Fill, hex) {
 			fill := fillCells(s.Fill, hex)
@@ -250,7 +252,14 @@ func styleCells(st *styleShape, s *ObjectSetSpec, hex, color string, scale float
 					return nil, formulaRefusal(st.addr, "fill", []formulaCell{fc})
 				}
 			}
-			cells = append(cells, fill...)
+			cells = append(cells, markInherits(st, fill)...)
+			if s.Fill.Pattern == "" {
+				// A solid fill shows no background: one an earlier op
+				// of the plan made goes.
+				cells = append(cells, dropCells(vsd.CellFillBkgnd, vsd.CellFillBkgndTrans)...)
+			} else if s.Fill.BgNone {
+				cells = append(cells, dropCells(vsd.CellFillBkgnd)...)
+			}
 		}
 	}
 	if s.Line == nil {
@@ -261,11 +270,15 @@ func styleCells(st *styleShape, s *ObjectSetSpec, hex, color string, scale float
 			if c, ok := styleRefused(st, vsd.CellLinePattern); ok {
 				return nil, formulaRefusal(st.addr, "line", []formulaCell{c})
 			}
-			cells = append(cells, edit.Cell{N: vsd.CellLinePattern, V: "0"})
+			cells = append(cells, markInherits(st, []edit.Cell{{N: vsd.CellLinePattern, V: "0"}})...)
 		}
 		return cells, nil
 	}
-	return styleLineCells(st, s, color, scale, cells)
+	line, err := styleLineCells(st, s, color, scale, nil)
+	if err != nil {
+		return nil, err
+	}
+	return append(cells, markInherits(st, line)...), nil
 }
 
 // styleLineCells builds the cells for a non-none line of s appended to
@@ -391,13 +404,19 @@ func styleInheritedCell(st *styleShape, name string) (string, bool) {
 	if st.shape == nil {
 		return "", false
 	}
+	return styleStoredCell(styleInheritedShape(st), name)
+}
+
+// styleInheritedShape returns st as it would be without a cell of its
+// own: the same shape with its sheet left out, so the style helpers
+// (styleStoredCell, styleNumberCell, styleColorCell, textBgOf) give
+// its master's cells, then its style chain's. st.shape is not nil.
+func styleInheritedShape(st *styleShape) *styleShape {
 	own := *st.shape
 	own.Sheet = nil
-	cell, _, ok := st.res.Cell(&own, sheet.ShapeCell(name))
-	if !ok {
-		return "", false
-	}
-	return cell.V, true
+	inh := *st
+	inh.shape = &own
+	return &inh
 }
 
 // styleColorCell returns the effective colour of cell name of st in

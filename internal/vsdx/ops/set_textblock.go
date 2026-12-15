@@ -59,17 +59,24 @@ func setTextBlock(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 			cells = append(cells, c)
 		}
 	}
+	// mark marks the cells of one member, from cells[from:], through
+	// markInherits.
+	mark := func(from int) { cells = append(cells[:from], markInherits(st, cells[from:])...) }
 	if tb.VAlign != "" {
 		v := valignCells[tb.VAlign]
 		got, ok := styleStoredCell(st, vsd.CellVerticalAlign)
 		want(edit.Cell{N: vsd.CellVerticalAlign, V: v}, ok && numberEquals(got, v))
 	}
+	mark(0)
+	from := len(cells)
 	for i, m := range tb.Margins {
 		pts := m * scale
 		got, ok := styleNumberCell(st, marginCells[i])
 		same := ok && shownLength(m, scale, got*vsd.PointsPerInch)
 		want(edit.Cell{N: marginCells[i], V: vsd.FormatInches(pts / vsd.PointsPerInch), U: "PT"}, same)
 	}
+	mark(from)
+	from = len(cells)
 	if bg := tb.Background; bg != nil {
 		cur, curOK := textBgOf(st)
 		trans := 0.0
@@ -79,6 +86,11 @@ func setTextBlock(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 		switch {
 		case bg.None:
 			want(edit.Cell{N: vsd.CellTextBkgnd, V: "0"}, curOK && cur.none)
+			if !curOK || !cur.none {
+				// A colour set again writes its transparency, so one
+				// an earlier op of the plan made goes.
+				cells = append(cells, dropCells(vsd.CellTextBkgndTrans)...)
+			}
 		default:
 			want(edit.Cell{N: vsd.CellTextBkgnd, V: bg.Hex}, curOK && !cur.none && cur.hex == bg.Hex)
 			got, ok := styleNumberCell(st, vsd.CellTextBkgndTrans)
@@ -86,7 +98,11 @@ func setTextBlock(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 			want(edit.Cell{N: vsd.CellTextBkgndTrans, V: strconv.FormatFloat(trans/100, 'f', -1, 64)}, same)
 		}
 	}
+	mark(from)
 	for _, c := range cells {
+		if c.Drop {
+			continue
+		}
 		if fc, ok := styleRefused(st, c.N); ok {
 			return nil, "", formulaRefusal(addr, "text_block", []formulaCell{fc})
 		}

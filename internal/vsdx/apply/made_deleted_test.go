@@ -97,52 +97,57 @@ var madeDeletedRows = []madeDeletedRow{
 }
 
 // TestMadeThenDeletedIsNoOp applies each pair of madeDeletedRows and
-// checks the contract's no-op (§4): parts, changed and deleted are
-// empty, new_base equals base, nothing is saved and no file is
-// written. An open row checks instead that read shows its page as the
-// input had it, and logs why it is not a no-op.
+// checks the contract's no-op (checkMadeDeleted).
 func TestMadeThenDeletedIsNoOp(t *testing.T) {
 	for _, row := range madeDeletedRows {
-		t.Run(row.name, func(t *testing.T) {
-			src := madeDeletedSource(t, row)
-			input, err := os.ReadFile(src)
-			if err != nil {
-				t.Fatal(err)
-			}
-			p, errs := ops.ParsePlan([]byte(row.plan))
-			if len(errs) != 0 {
-				t.Fatal(errs)
-			}
-			out := filepath.Join(t.TempDir(), "out.vsdx")
-			res, err := Run(src, p, Options{Out: out})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if row.open != "" {
-				t.Logf("open: %s", row.open)
-				madeDeletedSameRead(t, input, out, row.page)
-				return
-			}
-			if len(res.Parts) != 0 || len(res.Changed) != 0 || len(res.Deleted) != 0 {
-				t.Errorf("parts %v changed %s deleted %v, want all empty", res.Parts, res.Changed, res.Deleted)
-			}
-			if res.NewBase != res.Base || res.Saved != "" {
-				t.Errorf("new_base %s saved %q, want base %s and nothing saved", res.NewBase, res.Saved, res.Base)
-			}
-			if len(res.Hazards) != 0 {
-				t.Errorf("hazards %v, want none", res.Hazards)
-			}
-			if _, err := os.Stat(out); !os.IsNotExist(err) {
-				t.Errorf("%s was written (stat: %v)", out, err)
-			}
-			after, err := os.ReadFile(src)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !bytes.Equal(after, input) {
-				t.Error("the input file changed")
-			}
-		})
+		t.Run(row.name, func(t *testing.T) { checkMadeDeleted(t, row) })
+	}
+}
+
+// checkMadeDeleted applies the plan of row and checks the contract's
+// no-op (§4): parts, changed and deleted are empty, new_base equals
+// base, nothing is saved and no file is written. An open row checks
+// instead that read shows its page as the input had it, and logs why
+// it is not a no-op.
+func checkMadeDeleted(t *testing.T, row madeDeletedRow) {
+	t.Helper()
+	src := madeDeletedSource(t, row)
+	input, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, errs := ops.ParsePlan([]byte(row.plan))
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	out := filepath.Join(t.TempDir(), "out.vsdx")
+	res, err := Run(src, p, Options{Out: out})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.open != "" {
+		t.Logf("open: %s", row.open)
+		madeDeletedSameRead(t, input, out, row.page)
+		return
+	}
+	if len(res.Parts) != 0 || len(res.Changed) != 0 || len(res.Deleted) != 0 {
+		t.Errorf("parts %v changed %s deleted %v, want all empty", res.Parts, res.Changed, res.Deleted)
+	}
+	if res.NewBase != res.Base || res.Saved != "" {
+		t.Errorf("new_base %s saved %q, want base %s and nothing saved", res.NewBase, res.Saved, res.Base)
+	}
+	if len(res.Hazards) != 0 {
+		t.Errorf("hazards %v, want none", res.Hazards)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("%s was written (stat: %v)", out, err)
+	}
+	after, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(after, input) {
+		t.Error("the input file changed")
 	}
 }
 

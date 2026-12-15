@@ -112,8 +112,10 @@ func arrowKey(v string, ok bool) string {
 // object stores ShdwPattern 1, ShdwForegnd, ShdwForegndTrans,
 // ShapeShdwType 1 and the offsets (inches, y up), each only when the
 // shown value differs. On an object with no shadow every member is
-// needed. A connector, and a cell bound to a formula vsdx does not
-// evaluate, are operation_failed at shadow.
+// needed. The cells are marked through markInherits, and "none"
+// removes the members an earlier op of the plan made. A connector,
+// and a cell bound to a formula vsdx does not evaluate, are
+// operation_failed at shadow.
 func shadowCells(st *styleShape, s *ObjectSetSpec, scale float64) ([]edit.Cell, error) {
 	sh := s.Shadow
 	if sh == nil {
@@ -137,8 +139,11 @@ func shadowCells(st *styleShape, s *ObjectSetSpec, scale float64) ([]edit.Cell, 
 			if err := add(vsd.CellShdwPattern, "0"); err != nil {
 				return nil, err
 			}
+			// A shadow shown again needs all its members, so those
+			// an earlier op of the plan made go.
+			cells = append(cells, dropCells(vsd.CellShdwForegnd, vsd.CellShdwForegndTrans, vsd.CellShapeShdwType, vsd.CellShapeShdwOffsetX, vsd.CellShapeShdwOffsetY)...)
 		}
-		return cells, nil
+		return markInherits(st, cells), nil
 	}
 	if !shown {
 		var missing []string
@@ -194,7 +199,7 @@ func shadowCells(st *styleShape, s *ObjectSetSpec, scale float64) ([]edit.Cell, 
 			}
 		}
 	}
-	return cells, nil
+	return markInherits(st, cells), nil
 }
 
 // addExtras writes the line ends, shadow and text block of an

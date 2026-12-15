@@ -802,15 +802,22 @@ func findPageSheet(root *tree.Node, id uint32, dup int) *tree.Node {
 // writeCells sets cells on h's element el: an existing direct Cell
 // with the name gets V, U and F (an empty U or F removes the
 // attribute), a new one is appended at the end of the Cell slot in
-// child order.
+// child order. An Inherits or Drop cell removes the cell of its name
+// this plan created; otherwise an Inherits cell is written as any
+// other, and a Drop cell writes nothing.
 func writeCells(h *core.Handle, el *tree.Node, cells []Cell) error {
 	for _, c := range cells {
 		existing := findCell(el, c.N)
-		if c.Inherits && existing != nil && h.Created(existing) {
-			if err := h.RemoveNode(existing); err != nil {
-				return fmt.Errorf("vsdx edit: cell %s: %w", c.N, err)
+		if c.Inherits || c.Drop {
+			if existing != nil && h.Created(existing) {
+				if err := h.RemoveNode(existing); err != nil {
+					return fmt.Errorf("vsdx edit: cell %s: %w", c.N, err)
+				}
+				continue
 			}
-			continue
+			if c.Drop {
+				continue
+			}
 		}
 		if existing == nil {
 			attrs := [][2]string{{"N", c.N}, {"V", c.V}}
@@ -865,8 +872,12 @@ func findCell(el *tree.Node, name string) *tree.Node {
 // one the shape shows without a cell of its own (from its master or
 // style): a cell of that name this plan created is removed instead of
 // written, so a value set and restored in one plan leaves the input's
-// bytes; a cell the input stored is written as usual.
+// bytes; any other cell is written as usual. Drop marks a cell the write leaves
+// to inheritance (a solid fill's background): a cell of that name this
+// plan created is removed, and nothing else is written (V, U and F are
+// unused).
 type Cell struct {
 	N, V, U, F string
 	Inherits   bool
+	Drop       bool
 }
