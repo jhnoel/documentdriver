@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -29,17 +30,23 @@ func revisionKind(n *tree.Node) (string, bool) {
 	return "", false
 }
 
+// revisionEntry is one listed revision: its attributes, its paragraph's
+// part-local index, locator and text, and (not printed) the revision
+// element and its paragraph (nil for a table row's).
 type revisionEntry struct {
 	id, kind, author, date string
 	paragraph              int
 	locator, text          string
+	node, para             *tree.Node
 }
 
-// entryFor returns a revision entry from node n's revision attributes.
-func entryFor(n *tree.Node, kind string, paragraph int, locator, text string) revisionEntry {
+// entryFor returns a revision entry from node n's revision attributes;
+// para is the paragraph holding n, nil for a row revision.
+func entryFor(n, para *tree.Node, kind string, paragraph int, locator, text string) revisionEntry {
 	return revisionEntry{
 		id: model.AttrOr(n, "id"), kind: kind, author: model.AttrOr(n, "author"),
 		date: model.AttrOr(n, "date"), paragraph: paragraph, locator: locator, text: text,
+		node: n, para: para,
 	}
 }
 
@@ -79,7 +86,7 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 			if !ok {
 				kind = fallback
 			}
-			out = append(out, entryFor(w, kind, p.Index, loc(start, end), text.String()))
+			out = append(out, entryFor(w, p.Node, kind, p.Index, loc(start, end), text.String()))
 		}
 		for _, m := range []*tree.Node{model.ParagraphMarkIns(p.Node), model.ParagraphMarkDel(p.Node)} {
 			if m == nil {
@@ -90,7 +97,7 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 				kind = "ins"
 			}
 			n := utf8.RuneCountInString(model.AllText(segs))
-			out = append(out, entryFor(m, kind, p.Index, loc(n, n), ""))
+			out = append(out, entryFor(m, p.Node, kind, p.Index, loc(n, n), ""))
 		}
 		props := model.Descendants(p.Node, func(n *tree.Node) bool {
 			k, ok := revisionKind(n)
@@ -98,7 +105,7 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 		})
 		for _, n := range props {
 			kind, _ := revisionKind(n)
-			out = append(out, entryFor(n, kind, p.Index, loc(0, 0), ""))
+			out = append(out, entryFor(n, p.Node, kind, p.Index, loc(0, 0), ""))
 		}
 	}
 	rows := model.Descendants(container, func(n *tree.Node) bool { return model.IsW(n, "tr") })
@@ -111,17 +118,23 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 		if !ok {
 			kind = "ins"
 		}
-		out = append(out, entryFor(m, kind, 0, "row", ""))
+		out = append(out, entryFor(m, nil, kind, 0, "row", ""))
 	}
 	return out
 }
 
 // listRevisions is the revisions read kind: the body's tracked changes,
 // then those of every header and footer part the sections reference,
-// then those of the footnotes and endnotes parts (each with its part).
-func listRevisions(pkg *model.Package, x *model.XML) Object {
+// then those of the footnotes and endnotes read shows (view.NotesShown),
+// each with its part and, for a note's, the address read shows it under
+// (paragraph). A note revision whose id another story holds is left out:
+// read shows it with no number (ShownNotes.Collides). The notes are
+// rendered only when a notes part holds a revision element, so a
+// document without note revisions lists exactly what it listed before.
+func listRevisions(st *model.Document, opt Options) (Object, error) {
+	pkg, x := st.Pkg, st.XML
 	revisions := []any{}
-	add := func(entries []revisionEntry, part string) {
+	add := func(entries []revisionEntry, part string, where func(revisionEntry) string) {
 		for _, e := range entries {
 			o := Object{
 				"id": "revision:" + e.id, "kind": e.kind, "author": e.author, "date": e.date,
@@ -130,23 +143,125 @@ func listRevisions(pkg *model.Package, x *model.XML) Object {
 			if part != "" {
 				o["part"] = part
 			}
+			if where != nil {
+				if p := where(e); p != "" {
+					o["paragraph"] = p
+				}
+			}
 			revisions = append(revisions, o)
 		}
 	}
 	if b := x.Body(); b != nil {
-		add(collectRevisions(b), "")
+		add(collectRevisions(b), "", nil)
 	}
 	for _, name := range chromePartNames(pkg, x) {
 		px, ok := pkg.Part(name)
 		if !ok || px.Root() == nil {
 			continue
 		}
-		add(collectRevisions(px.Root()), name)
+		add(collectRevisions(px.Root()), name, nil)
 	}
+	if !notesHaveRevisions(pkg) {
+		return Object{"revisions": revisions}, nil
+	}
+	shown, err := view.NotesShownOf(st, view.Options{Equation: opt.Equation, SectionInventory: true})
+	if err != nil {
+		return nil, mathErr(err)
+	}
+	ids := map[*tree.Node]string{}
+	for _, p := range view.StoryParagraphs(st) {
+		ids[p.Node] = p.ID
+	}
+	refs := noteReferenceParagraphs(st)
 	for _, name := range []string{footnotesPart, endnotesPart} {
-		if px, ok := pkg.Part(name); ok && px.Root() != nil {
-			add(collectRevisions(px.Root()), name)
+		px, ok := pkg.Part(name)
+		if !ok || px.Root() == nil {
+			continue
+		}
+		var kept []revisionEntry
+		for _, e := range collectRevisions(px.Root()) {
+			if shown.Holds(e.node) && !shown.Collides(e.node) {
+				kept = append(kept, e)
+			}
+		}
+		add(kept, name, func(e revisionEntry) string { return noteRevisionLocation(ids, refs, e.node, e.para) })
+	}
+	return Object{"revisions": revisions}, nil
+}
+
+// noteRevisionLocation returns the address read shows a note paragraph
+// under (ruling B38): its own address when it has one (ids, from
+// view.StoryParagraphs), else that of the body paragraph holding the
+// first reference to the note holding rev (refs,
+// noteReferenceParagraphs), "" when neither exists.
+func noteRevisionLocation(ids map[*tree.Node]string, refs map[string]string, rev, paragraph *tree.Node) string {
+	if id, ok := ids[paragraph]; ok && paragraph != nil {
+		return id
+	}
+	for n := rev; n != nil; n = n.Parent() {
+		if model.IsW(n, "footnote") || model.IsW(n, "endnote") {
+			return refs[n.Local()+"\x00"+model.AttrOr(n, "id")]
 		}
 	}
-	return Object{"revisions": revisions}
+	return ""
+}
+
+// noteReferenceParagraphs maps each note a body reference names ("footnote"
+// or "endnote", a NUL and the note id) to the address of the body
+// paragraph holding its first reference in document order, in one walk
+// of the main document.
+func noteReferenceParagraphs(st *model.Document) map[string]string {
+	out := map[string]string{}
+	body := st.XML.Body()
+	if body == nil {
+		return out
+	}
+	addrs := st.ParaIDs().IDs
+	body.Walk(func(n *tree.Node) bool {
+		kind := ""
+		switch {
+		case model.IsW(n, "footnoteReference"):
+			kind = "footnote"
+		case model.IsW(n, "endnoteReference"):
+			kind = "endnote"
+		default:
+			return true
+		}
+		key := kind + "\x00" + model.AttrOr(n, "id")
+		if _, seen := out[key]; seen {
+			return true
+		}
+		for p := n.Parent(); p != nil; p = p.Parent() {
+			if model.IsW(p, "p") {
+				if a, ok := addrs[p]; ok {
+					out[key] = a.ID
+				}
+				break
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// notesHaveRevisions reports whether the footnotes or endnotes part
+// holds a revision element (revisionKind), without rendering.
+func notesHaveRevisions(pkg *model.Package) bool {
+	for _, name := range []string{footnotesPart, endnotesPart} {
+		px, ok := pkg.Part(name)
+		if !ok || px.Root() == nil {
+			continue
+		}
+		found := false
+		px.Root().Walk(func(n *tree.Node) bool {
+			if _, ok := revisionKind(n); ok {
+				found = true
+			}
+			return !found
+		})
+		if found {
+			return true
+		}
+	}
+	return false
 }

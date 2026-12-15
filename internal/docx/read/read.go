@@ -190,7 +190,11 @@ func Read(input []byte, kind, viewName string, opt Options) (Result, error) {
 		}
 		value = listing(Object{"comments": threads}, "comments")
 	case "revisions":
-		value = listing(listRevisions(st.Pkg, st.XML), "revisions")
+		v, err := listRevisions(st, opt)
+		if err != nil {
+			return Result{}, err
+		}
+		value = listing(v, "revisions")
 	case "bookmarks":
 		value = listing(listBookmarks(st), "bookmarks")
 	default:
