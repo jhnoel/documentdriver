@@ -1,6 +1,8 @@
 package model
 
 import (
+	"strconv"
+
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 )
@@ -43,7 +45,7 @@ func (r *reader) table(o *Object, frame *tree.Node) {
 			}
 			cell := Cell{ColSpan: c.GridSpan, RowSpan: c.RowSpan}
 			if c.Body != nil {
-				cell.HTML, _ = r.html(o, c.Body)
+				cell.HTML, _ = r.html(o, c.Body, r.s.Name+"/"+o.ID+"/row:"+strconv.Itoa(i+1)+"/cell:"+strconv.Itoa(k+1))
 				cell.HasText = true
 			}
 			t.Cells[i][k] = cell

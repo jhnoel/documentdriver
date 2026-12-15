@@ -452,8 +452,8 @@ func bulletAttrs(n *hnode, f *PFmt) error {
 // inline reads paragraph content under the formatting ctx.
 func inline(kids []*hnode, ctx Fmt) ([]Run, error) {
 	var out []Run
-	var walk func(kids []*hnode, ctx Fmt) error
-	walk = func(kids []*hnode, ctx Fmt) error {
+	var walk func(kids []*hnode, ctx Fmt, top bool) error
+	walk = func(kids []*hnode, ctx Fmt, top bool) error {
 		for _, k := range kids {
 			if k.tag == "" {
 				out = append(out, Run{Text: k.text, Fmt: ctx})
@@ -461,6 +461,14 @@ func inline(kids []*hnode, ctx Fmt) ([]Run, error) {
 			}
 			if k.tag == "br" {
 				out = append(out, Run{Br: true})
+				continue
+			}
+			if k.tag == "opaque" {
+				r, err := placeholder(k, top)
+				if err != nil {
+					return err
+				}
+				out = append(out, r)
 				continue
 			}
 			f, err := apply(k, ctx)
@@ -471,16 +479,45 @@ func inline(kids []*hnode, ctx Fmt) ([]Run, error) {
 				out = append(out, Run{Fmt: f}) // an empty formatted run
 				continue
 			}
-			if err := walk(k.kids, f); err != nil {
+			if err := walk(k.kids, f, false); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	if err := walk(kids, ctx); err != nil {
+	if err := walk(kids, ctx, true); err != nil {
 		return nil, err
 	}
 	return canonical(out), nil
+}
+
+// reEqRef is an equation's data-ref: an address ending in equation:n
+// (n from 1, no leading zero).
+var reEqRef = regexp.MustCompile(`^(?:.+/)?equation:[1-9][0-9]{0,8}$`)
+
+// placeholder reads an <opaque> element, the placeholder read shows for
+// an equation, as an equation run carrying its data-ref. data-kind is
+// derived and ignored. The placeholder is empty and stands directly in
+// its paragraph (top): formatting around it would say nothing about
+// the equation, and is refused rather than dropped.
+func placeholder(n *hnode, top bool) (Run, error) {
+	for _, a := range n.attrs {
+		if a.name != "data-ref" && a.name != "data-kind" {
+			return Run{}, gerr(n.off, "attribute %s on <opaque> not allowed", a.name)
+		}
+	}
+	ref, ok := n.attr("data-ref")
+	switch {
+	case !ok:
+		return Run{}, gerr(n.off, "<opaque> needs data-ref, the address read shows")
+	case !reEqRef.MatchString(ref):
+		return Run{}, gerr(n.off, "data-ref=%q on <opaque>: want an equation address as read shows it (slide3/s17/equation:1)", short(ref))
+	case len(n.kids) > 0:
+		return Run{}, gerr(n.off, "<opaque> is an empty placeholder; it holds nothing")
+	case !top:
+		return Run{}, gerr(n.off, "<opaque> inside formatting; it stands directly in its paragraph")
+	}
+	return Run{Ref: ref}, nil
 }
 
 // apply returns ctx with the formatting of element n added.
@@ -1054,7 +1091,7 @@ func fromHTMLX(n *htmlx.Node) *hnode {
 	return h
 }
 
-var grammarTags = set("p", "ul", "ol", "li", "b", "i", "u", "s", "a", "span", "br")
+var grammarTags = set("p", "ul", "ol", "li", "b", "i", "u", "s", "a", "span", "br", "opaque")
 
 // storable reports whether XML 1.0 can carry c.
 func storable(c rune) bool { return htmlx.Storable(c) }

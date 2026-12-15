@@ -45,6 +45,9 @@ type Tx struct {
 	// notedSlides are the addresses of the slides slide.set_notes
 	// wrote, in order.
 	notedSlides []string
+	// deletedEquations are the addresses of the equations text.set's
+	// delete lists removed (slide3/s17/equation:2), in order.
+	deletedEquations []string
 	// retired are the names of the parts this plan deleted, by PartKey:
 	// a new part never takes one, so a later operation that names a
 	// deleted slide stays not_found.

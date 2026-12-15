@@ -1,0 +1,214 @@
+package text
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+)
+
+// Equations (a14:m, PowerPoint's Office Math in a paragraph) are shown
+// as placeholders that carry their address, <opaque
+// data-ref="slide3/s17/equation:2" data-kind="equation"></opaque>
+// (docs/contract.md, section 7): HTML does not show their content. Sent
+// back, a placeholder keeps the equation's bytes exactly, wherever in the
+// same html it stands; one left out must be listed in delete, which
+// removes it.
+
+// RefError is a placeholder's data-ref, or an entry of the delete list,
+// that names no equation of the text being replaced, or names one twice.
+type RefError struct {
+	// Ref is the address as given.
+	Ref string
+	// Delete is the index of the entry in the delete list, -1 for a
+	// data-ref in the html.
+	Delete int
+	// Reason says what is wrong.
+	Reason string
+}
+
+// Error says which address names nothing, and why.
+func (e *RefError) Error() string {
+	where := "data-ref"
+	if e.Delete >= 0 {
+		where = "delete[" + strconv.Itoa(e.Delete) + "]"
+	}
+	return fmt.Sprintf("text: %s %q: %s", where, e.Ref, e.Reason)
+}
+
+// MissingError is an html that leaves out equations of the text it
+// replaces without listing them in delete: leaving something out is
+// refused, not a deletion.
+type MissingError struct {
+	// Refs are the addresses left out, in document order.
+	Refs []string
+}
+
+// Error lists the equations left out.
+func (e *MissingError) Error() string {
+	return fmt.Sprintf("text: the html leaves out %s; send each placeholder back as read shows it, or list it in delete to remove the equation", strings.Join(e.Refs, ", "))
+}
+
+// objChar stands for an equation in a paragraph's plain text, as in
+// docx's selectable text (docs/contract.md, section 6).
+const objChar = '\uFFFC'
+
+// eqAddress is the address of equation k of the text at the address at.
+func eqAddress(at string, k int) string { return eqRef(at, Run{Eq: k}) }
+
+// eqNumber returns the number of the equation ref names under the
+// address at, among n equations, or false.
+func eqNumber(ref, at string, n int) (int, bool) {
+	rest := ref
+	if at != "" {
+		var ok bool
+		if rest, ok = strings.CutPrefix(ref, at+"/"); !ok {
+			return 0, false
+		}
+	}
+	s, ok := strings.CutPrefix(rest, "equation:")
+	if !ok || s == "" || s[0] == '0' {
+		return 0, false
+	}
+	k, err := strconv.Atoi(s)
+	if err != nil || k < 1 || k > n {
+		return 0, false
+	}
+	return k, true
+}
+
+// resolve numbers the equation placeholders of want (Run.Ref) as the
+// equations they name among the n equations of the text at the address
+// at, and checks that each of the n is sent back exactly once or listed
+// in del, never both. It returns the numbers del lists.
+func resolve(want *Body, at string, n int, del []string) (map[int]bool, error) {
+	sent := map[int]bool{}
+	for pi := range want.Paras {
+		runs := want.Paras[pi].Runs
+		for ri := range runs {
+			r := &runs[ri]
+			if r.Ref == "" {
+				continue
+			}
+			k, ok := eqNumber(r.Ref, at, n)
+			switch {
+			case !ok:
+				return nil, &RefError{Ref: r.Ref, Delete: -1, Reason: fmt.Sprintf("names no equation of the text replaced (it has %d)", n)}
+			case sent[k]:
+				return nil, &RefError{Ref: r.Ref, Delete: -1, Reason: "sent back twice; an equation stands in one place"}
+			}
+			sent[k] = true
+			r.Eq, r.Ref = k, ""
+		}
+	}
+	var gone map[int]bool
+	for j, ref := range del {
+		k, ok := eqNumber(ref, at, n)
+		switch {
+		case !ok:
+			return nil, &RefError{Ref: ref, Delete: j, Reason: fmt.Sprintf("names no equation of the text replaced (it has %d)", n)}
+		case sent[k]:
+			return nil, &RefError{Ref: ref, Delete: j, Reason: "the html sends it back"}
+		case gone[k]:
+			return nil, &RefError{Ref: ref, Delete: j, Reason: "listed twice"}
+		}
+		if gone == nil {
+			gone = map[int]bool{}
+		}
+		gone[k] = true
+	}
+	var missing []string
+	for k := 1; k <= n; k++ {
+		if !sent[k] && !gone[k] {
+			missing = append(missing, eqAddress(at, k))
+		}
+	}
+	if missing != nil {
+		return nil, &MissingError{Refs: missing}
+	}
+	return gone, nil
+}
+
+// eqList returns the equations of a text body in document order (nil
+// for a nil body).
+func eqList(body *tree.Node) []*tree.Node {
+	if body == nil {
+		return nil
+	}
+	num := equations(body)
+	out := make([]*tree.Node, len(num))
+	for n, k := range num {
+		out[k-1] = n
+	}
+	return out
+}
+
+// sameEquations reports whether two lists of equations hold the same
+// equations, byte for byte, in the same order.
+func sameEquations(a, b []*tree.Node) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if string(a[i].Bytes()) != string(b[i].Bytes()) {
+			return false
+		}
+	}
+	return true
+}
+
+// inOrder reports whether want sends back equations 1 to n, each once,
+// in that order.
+func inOrder(want Body, n int) bool {
+	k := 0
+	for _, p := range want.Paras {
+		for _, r := range p.Runs {
+			if r.eq() {
+				k++
+				if r.Eq != k {
+					return false
+				}
+			}
+		}
+	}
+	return k == n
+}
+
+// withoutEquations returns want with its equation placeholders left out
+// (want itself is not changed).
+func withoutEquations(want Body) Body {
+	out := Body{Paras: make([]Para, len(want.Paras))}
+	for i, p := range want.Paras {
+		q := p
+		q.Runs = nil
+		for _, r := range p.Runs {
+			if !r.eq() {
+				q.Runs = append(q.Runs, r)
+			}
+		}
+		q.Runs = canonical(q.Runs)
+		out.Paras[i] = q
+	}
+	return out
+}
+
+// renumbered returns want with its equations numbered in the order they
+// stand, from 1, as a read of the text written shows them (want itself
+// is not changed).
+func renumbered(want Body) Body {
+	out := Body{Paras: make([]Para, len(want.Paras))}
+	k := 0
+	for i, p := range want.Paras {
+		q := p
+		q.Runs = append([]Run(nil), p.Runs...)
+		for j := range q.Runs {
+			if q.Runs[j].eq() {
+				k++
+				q.Runs[j].Eq, q.Runs[j].Ref = k, ""
+			}
+		}
+		out.Paras[i] = q
+	}
+	return out
+}

@@ -1,8 +1,13 @@
 package ops
 
 import (
+	"errors"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/text"
 )
@@ -20,6 +25,9 @@ type TextSet struct {
 	Slide, Target string
 	Cell          CellAt
 	HTML          string
+	// Delete lists the equations HTML leaves out, by address
+	// (slide3/s17/equation:1).
+	Delete []string
 }
 
 // Name implements Op.
@@ -31,10 +39,48 @@ func (o *TextSet) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := text.SetWith(h, o.HTML, h.Rels()); err != nil {
-		return fmt.Errorf("%s: %w", h.Ref(), err)
+	at := edit.SlideName(h.Ref().Part()) + "/" + h.Ref().Short()
+	if !o.Cell.IsZero() {
+		at += "/row:" + strconv.Itoa(o.Cell.Row) + "/cell:" + strconv.Itoa(o.Cell.Col)
 	}
+	if err := text.SetAt(h, o.HTML, h.Rels(), at, o.Delete); err != nil {
+		return fmt.Errorf("%s: %w", h.Ref(), placeholderError(err))
+	}
+	t.deletedEquations = append(t.deletedEquations, o.Delete...)
 	return nil
+}
+
+// DeletedEquations returns the addresses of the equations the plan's
+// text.set operations deleted (slide3/s17/equation:2, as read showed
+// them before the operation), in order.
+func (t *Tx) DeletedEquations() []string { return slices.Clone(t.deletedEquations) }
+
+// placeholderError classifies text.set's refusals of placeholders under
+// the contract (section 7): a data-ref or delete entry that names no
+// equation is not_found at the html or at the entry, and an html that
+// leaves equations out without listing them in delete is
+// operation_failed at the html, detail listing them. Other errors are
+// returned as they are.
+func placeholderError(err error) error {
+	var re *text.RefError
+	var me *text.MissingError
+	switch {
+	case errors.As(err, &re):
+		path := "html"
+		if re.Delete >= 0 {
+			path = cli.Index("delete", re.Delete)
+		}
+		e := cli.Errorf(cli.CodeNotFound, path, "%q: %s", re.Ref, re.Reason)
+		e.Hint = "send each placeholder back as read shows it, its data-ref unchanged"
+		e.Cause = err
+		return e
+	case errors.As(err, &me):
+		e := cli.Errorf(cli.CodeOperationFailed, "html", "%s", strings.TrimPrefix(me.Error(), "text: "))
+		e.Detail = strings.Join(me.Refs, ", ")
+		e.Cause = err
+		return e
+	}
+	return err
 }
 
 // TextReplace is text.replace: Find replaced by With in the object's text

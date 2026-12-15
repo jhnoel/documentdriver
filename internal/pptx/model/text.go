@@ -19,7 +19,7 @@ func (r *reader) text(o *Object, e *tree.Node, chain []link, style *tree.Node, p
 	t := &Text{}
 	o.Text = t
 	var levels map[int]bool
-	t.HTML, levels = r.html(o, body)
+	t.HTML, levels = r.html(o, body, r.s.Name+"/"+o.ID)
 	for l := range levels {
 		t.Levels = append(t.Levels, l)
 	}
@@ -222,10 +222,12 @@ func bulletOf(ppr *tree.Node) (string, bool) {
 // html projects a text body as an XHTML fragment of local formatting, in
 // the text grammar (internal/pptx/ops/text): text.ReadBodyWith reads it, with
 // the slide's theme for displayed colours and its relationships for
-// hyperlink targets, and text.Render writes it, so that the views show
-// exactly what text.set reads back. Inherited formatting is not repeated
-// in the HTML; it appears in the resolved level defaults.
-func (r *reader) html(o *Object, body *tree.Node) (string, map[int]bool) {
+// hyperlink targets, and text.RenderAt writes it, so that the views
+// show exactly what text.set reads back. Inherited formatting is not
+// repeated in the HTML; it appears in the resolved level defaults.
+// Equations show as placeholders under the address at of the text (the
+// object, or a table cell).
+func (r *reader) html(o *Object, body *tree.Node, at string) (string, map[int]bool) {
 	b := text.ReadBodyWith(body, textCtx{r: r, o: o})
 	levels := map[int]bool{}
 	for _, p := range b.Paras {
@@ -236,19 +238,30 @@ func (r *reader) html(o *Object, body *tree.Node) (string, map[int]bool) {
 			r.mathOmissions(o, p)
 		}
 	}
-	return text.Render(b), levels
+	return text.RenderAt(b, at), levels
 }
 
-// mathOmissions records equations (a14:m), which the HTML does not show.
+// mathOmissions records what the HTML does not show of equations
+// (a14:m): the content of one in the paragraph, which shows as a
+// placeholder, and the whole of one in a paragraph's
+// mc:AlternateContent, which does not show at all.
 func (r *reader) mathOmissions(o *Object, n *tree.Node) {
+	r.mathIn(o, n, false)
+}
+
+// mathIn is mathOmissions over the children of n, inMC when n is inside
+// a paragraph's mc:AlternateContent.
+func (r *reader) mathIn(o *Object, n *tree.Node, inMC bool) {
 	for c := range n.ElementsSeq() {
 		switch {
 		case derive.Is(c, derive.MC, "AlternateContent"):
 			if br := derive.SelectBranch(c); br.Node != nil {
-				r.mathOmissions(o, br.Node)
+				r.mathIn(o, br.Node, true)
 			}
+		case derive.Is(c, derive.A14, "m") && !inMC:
+			o.omit("text.math", "equation (a14:m) shown as a placeholder; its content (Office Math) is not projected")
 		case c.Local() == "m":
-			o.omit("text.math", "equation (a14:m) not projected")
+			o.omit("text.math", "equation (a14:m) in mc:AlternateContent not projected")
 		}
 	}
 }

@@ -87,8 +87,8 @@ func (o *SlideSetNotes) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := text.SetWith(h, o.HTML, h.Rels()); err != nil {
-		return fmt.Errorf("%s notes: %w", edit.SlideName(part), err)
+	if err := text.SetAt(h, o.HTML, h.Rels(), edit.SlideName(part), nil); err != nil {
+		return fmt.Errorf("%s notes: %w", edit.SlideName(part), placeholderError(err))
 	}
 	t.notedSlides = append(t.notedSlides, edit.SlideName(part))
 	return nil

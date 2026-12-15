@@ -140,6 +140,12 @@ Elements:
   <a href>                 a hyperlink
   <span style lang>        run formatting
   <br>                     a line break
+  <opaque data-ref         an equation, a placeholder read writes (its
+   data-kind>              content is not shown): data-ref is its address,
+                           slide3/s17/equation:1; data-kind="equation" is
+                           derived. Sent back it keeps the equation, where
+                           it stands in the html; leaving one out is
+                           refused unless text.set's delete lists it
 
 Attributes: the ones pptx read writes on these elements (style with the
 properties it shows, lang, dir, href and data-* such as data-level, the

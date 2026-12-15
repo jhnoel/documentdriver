@@ -266,6 +266,7 @@ tables, below; contract change, owner sign-off pending),
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
 | `slide.duplicate` | `at` (a slide); `to` (a slide) and `position` (`before`, `after`), together or not at all |
 | `slide.set_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
+| `text.set` (pptx) | `at` (an object or a table cell), `html`, `delete` (equation addresses, §7; contract change, owner sign-off pending) |
 | `document.set_properties` | `title`, `subject`, `creator`, `keywords`, `description`, `category`, `content_status` (at least one; no `at`; Core properties, below) |
 | `row.insert`, `column.insert` | `at` (a table row `slide3/s17/row:2` or grid column `slide3/s17/column:2`), `position` (`before`, `after`; required), `count` (1 to 1000, default 1) |
 | `row.delete`, `column.delete` | `at` (the first row or column deleted), `count` (1 to 1000, default 1) |
@@ -2224,6 +2225,7 @@ An address is a string that names one thing in one document.
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
 | table cell | `slide3/s17/row:2/cell:1` (1-based) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
 | table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias (contract change, owner sign-off pending) | pptx | positional |
+| equation | `slide3/s17/equation:1` (1-based, in document order in the text of the object, of the table cell `slide3/s17/row:2/cell:1/equation:1`, or of the slide's notes `slide3/equation:1`): a placeholder (§7), taken by `text.set`'s `delete` (contract change, owner sign-off pending) | pptx | positional |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |
 | opaque content | `0A1B2C3D/opaque:2` (1-based, in the paragraph): a placeholder (§7) | docx | positional |
@@ -2387,6 +2389,33 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   with `operation_failed`, `path` `ops[n].html`, and `detail` listing the
   addresses left out. What `delete` lists is deleted (in track mode, as
   a tracked deletion) and appears in the result's `deleted`.
+
+**pptx** equations (contract change, owner sign-off pending): an
+equation in a paragraph (`a14:m`, Office Math, as PowerPoint 2010 and
+later write it, in the paragraph itself) is a placeholder,
+`<opaque data-ref="slide3/s17/equation:1" data-kind="equation"></opaque>`
+(`data-kind` is derived): `read` does not show its content (LaTeX, as
+docx shows equations, needs the OMML converter in a package pptx may
+import), and in plain text it counts as U+FFFC, so `text.replace`
+matches no text across it and refuses (`operation_failed`) a match
+that crosses it. It follows the placeholder rules above in `text.set`
+and `slide.set_notes`: sent back, the equation keeps its bytes, in
+place or moved anywhere in the same `html` (into another paragraph
+included); left out, it is refused unless `text.set`'s `delete` lists
+it, which deletes it and lists it in the result's `deleted`
+(`slide.set_notes` has no `delete`). A `data-ref` or `delete` entry
+that names no equation of the text being replaced (another object's,
+a number past the last), or names one twice, is `not_found` at
+`ops[n].html` or `ops[n].delete[i]`. An object PowerPoint writes in
+`mc:AlternateContent`, an a14 choice with the equation and a fallback
+whose picture shows it, is written in both: the fallback takes the
+html's text without the equations, so an edit that keeps every
+equation, in its order, is written; deleting or reordering an
+equation, which the picture could not follow, is refused
+(`operation_failed`). An `a14:m` inside a paragraph's own
+`mc:AlternateContent` is not shown; such a paragraph is rewritten
+only when the `html` leaves it unchanged. Writing a new equation is
+not supported.
 
 **vsdx** text uses the pptx text grammar's subset that Visio stores
 (`help html`): `<p>`, `<ul><li>` (`data-char`), `<b> <i> <u> <s>`,

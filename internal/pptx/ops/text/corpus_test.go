@@ -216,7 +216,7 @@ func checkBodies(t *testing.T, path string, c tally) {
 		// Forced rewrite: every paragraph rewritten from the same HTML,
 		// carrying from itself. Which come out byte-identical, and why
 		// the others do not.
-		if rw, _, err := build(body, want, rewrite, nil); err != nil {
+		if rw, _, err := build(body, want, rewrite, nil, nil); err != nil {
 			c["rewrite refused: "+reason(err)]++
 		} else if nb, err := reparsed(src, body, rw); err != nil {
 			t.Errorf("%s: rewrite does not parse: %v", path, err)
@@ -237,7 +237,7 @@ func checkBodies(t *testing.T, path string, c tally) {
 		}
 		// Faithfulness: built from HTML alone, which paragraphs come out
 		// byte-identical, and why the others do not.
-		fresh, _, err := build(body, want, carryNone, nil)
+		fresh, _, err := build(body, want, carryNone, nil, nil)
 		if err != nil {
 			c["fresh build refused: "+reason(err)]++
 		} else {
@@ -304,7 +304,7 @@ func checkReplace(t *testing.T, path string, src []byte, body *tree.Node, c tall
 	var paras []*tree.Node
 	for _, p := range body.Elements() {
 		if derive.Is(p, derive.DML, "p") {
-			its := items(p, nil)
+			its := items(p, nil, nil)
 			for k := range its {
 				cands = append(cands, cand{len(paras), k, its})
 			}
@@ -312,11 +312,14 @@ func checkReplace(t *testing.T, path string, src []byte, body *tree.Node, c tall
 				all.WriteString("\n")
 			}
 			paras = append(paras, p)
-			// The text Replace searches: runs joined, line breaks as \v.
+			// The text Replace searches: runs joined, line breaks as \v,
+			// equations as U+FFFC.
 			for _, it := range its {
 				switch {
 				case it.run.Br:
 					all.WriteString("\v")
+				case it.run.eq():
+					all.WriteRune(objChar)
 				case it.text != nil:
 					all.WriteString(it.text.Text())
 				}
@@ -391,7 +394,7 @@ func replaceCase(t *testing.T, path string, src []byte, body *tree.Node, c tally
 	// In the changed paragraph, every run but the one where the match
 	// starts (and the one it merges, for a spanning match) keeps its
 	// bytes, and the text reads as replaced.
-	oi, ni := items(olds[pi], nil), items(news[pi], nil)
+	oi, ni := items(olds[pi], nil, nil), items(news[pi], nil, nil)
 	drop := 0
 	if kind == "spanning runs" {
 		drop = 1
@@ -446,7 +449,7 @@ func reason(err error) string { return reDigits.ReplaceAllString(err.Error(), "N
 
 // rewriteDiff names why a rewritten paragraph differs from the original.
 func rewriteDiff(o, n *tree.Node) string {
-	oi, ni := items(o, nil), items(n, nil)
+	oi, ni := items(o, nil, nil), items(n, nil, nil)
 	for _, it := range oi {
 		if it.mc != nil {
 			return "mc:AlternateContent in the paragraph"
@@ -479,7 +482,7 @@ func rewriteDiff(o, n *tree.Node) string {
 
 func plain(p *tree.Node) string {
 	var b strings.Builder
-	for _, it := range items(p, nil) {
+	for _, it := range items(p, nil, nil) {
 		if it.text != nil {
 			b.WriteString(it.text.Text())
 		}

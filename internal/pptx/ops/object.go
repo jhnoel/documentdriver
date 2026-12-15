@@ -242,7 +242,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		} else if _, err := text.Parse(s.HTML.V); err != nil {
 			c.check(fmt.Errorf("html: %w", err))
 		}
-		return &TextSet{Slide: slide, Target: id, Cell: cell, HTML: s.HTML.V}
+		return &TextSet{Slide: slide, Target: id, Cell: cell, HTML: s.HTML.V, Delete: s.Delete.V}
 	case *TextReplaceSpec:
 		slide, id, cell := c.textAddr(s.Target)
 		switch {

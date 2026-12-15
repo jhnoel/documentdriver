@@ -18,6 +18,9 @@ var (
 	// P15 is the PowerPoint 2013 extension namespace (comment replies:
 	// p15:parentCm).
 	P15 = []string{"http://schemas.microsoft.com/office/powerpoint/2012/main"}
+	// A14 is the Office 2010 drawing namespace (a14:m, an equation in a
+	// paragraph).
+	A14 = []string{"http://schemas.microsoft.com/office/drawing/2010/main"}
 	// A16 is the Office 2014 drawing namespace (a16:creationId).
 	A16 = []string{"http://schemas.microsoft.com/office/drawing/2014/main"}
 )

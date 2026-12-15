@@ -68,7 +68,7 @@ var Ops = []OpDef{
 	{Name: "object.reorder", New: func() PlanOp { return &ReorderSpec{} },
 		Summary: "Change the paint order: to is front or back, or the address of another object with position before or after."},
 	{Name: "text.set", New: func() PlanOp { return &TextSetSpec{} },
-		Summary: "Make the object's text body show html (\"\" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed)."},
+		Summary: "Make the object's text body show html (\"\" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref=\"slide3/s17/equation:1\" data-kind=\"equation\"></opaque>: sent back it keeps the equation, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names no equation of the text, or one twice, is not_found. A shape whose picture fallback shows its equations (as PowerPoint writes them) follows text edits but refuses (operation_failed) an equation's deletion or reordering, which its picture could not show."},
 	{Name: "text.replace", New: func() PlanOp { return &TextReplaceSpec{} },
 		Summary: "Replace select (not empty) by with (\"\" deletes) in the object's text, keeping the formatting of the run where each match starts. One match needs nothing more; several need occurrence (1-based) or all. at may be a table cell, slide3/s17/row:2/cell:1."},
 	{Name: "group.create", New: func() PlanOp { return &GroupCreateSpec{} },
@@ -515,10 +515,12 @@ type GroupFitSpec struct {
 
 // TextSetSpec is text.set: the object's text body becomes html, in the
 // grammar the read view emits (internal/pptx/ops/text). "" is a body with one
-// empty paragraph; the field itself is required.
+// empty paragraph; the field itself is required. Delete lists the
+// equations html leaves out.
 type TextSetSpec struct {
-	Target string      `json:"at"`
-	HTML   Opt[string] `json:"html" plan:"needed"`
+	Target string        `json:"at"`
+	HTML   Opt[string]   `json:"html" plan:"needed"`
+	Delete Opt[[]string] `json:"delete" doc:"Addresses of equations (slide3/s17/equation:1, as read shows them in data-ref) that html leaves out: they are deleted. An equation html leaves out and delete does not list is refused."`
 }
 
 // TextReplaceSpec is text.replace: select (non-empty) replaced by with

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -48,8 +49,12 @@ func Build(body *tree.Node, want Body) ([]byte, bool, error) {
 // BuildWith is Build with the relationships of the body's part, through
 // which hyperlinks are read, reused or added (nil: links show as
 // unresolved and none can be created).
+//
+// want's equations are numbered as the body's (Run.Eq; see SetAt for
+// placeholders as sent): each is written with its own bytes where want
+// places it, and every equation of the body must be in want.
 func BuildWith(body *tree.Node, want Body, rels Rels) ([]byte, bool, error) {
-	return build(body, want, carryAll, rels)
+	return build(body, want, carryAll, rels, nil)
 }
 
 // buildMode selects how much build keeps, for the laws.
@@ -61,8 +66,9 @@ const (
 	rewrite                    // no paragraph kept whole: every one paired and rewritten
 )
 
-// build is Build in the given mode.
-func build(body *tree.Node, want Body, mode buildMode, rels Rels) ([]byte, bool, error) {
+// build is Build in the given mode; the equations gone lists (by
+// number) are left out of the result, and must not be in want.
+func build(body *tree.Node, want Body, mode buildMode, rels Rels, gone map[int]bool) ([]byte, bool, error) {
 	var olds []*tree.Node
 	for _, c := range body.Elements() {
 		if derive.Is(c, derive.DML, "p") {
@@ -74,13 +80,17 @@ func build(body *tree.Node, want Body, mode buildMode, rels Rels) ([]byte, bool,
 		p.Runs = canonical(p.Runs)
 		paras[i] = p
 	}
+	paras = numbered(paras, len(equations(body)))
 	if len(paras) == 0 {
 		paras = []Para{{Lvl: 1}} // the schema needs one a:p
 	}
 	b := newBuilder(body, rels)
+	if err := b.checkEquations(paras, gone); err != nil {
+		return nil, false, err
+	}
 	oldKeys := make([]string, len(olds))
 	for i, o := range olds {
-		oldKeys[i] = paraKey(readPara(o, b.ctx))
+		oldKeys[i] = paraKey(readPara(o, b.ctx, b.eqs))
 	}
 	newKeys := make([]string, len(paras))
 	for i, p := range paras {
@@ -100,7 +110,7 @@ func build(body *tree.Node, want Body, mode buildMode, rels Rels) ([]byte, bool,
 		// Pair the rest within each gap between matches.
 		oldText := make([]string, len(olds))
 		for i, o := range olds {
-			oldText[i] = plainText(readPara(o, b.ctx))
+			oldText[i] = plainText(readPara(o, b.ctx, b.eqs))
 		}
 		oi := 0
 		for ni := 0; ni < len(paras); {
@@ -173,12 +183,15 @@ func build(body *tree.Node, want Body, mode buildMode, rels Rels) ([]byte, bool,
 
 // hiddenContent returns the first child of paragraph p that HTML does not
 // show and a rewrite would lose (an equation in mc:AlternateContent, or
-// an element the schema does not list), nil if none.
+// an element the schema does not list), nil if none. An equation in the
+// paragraph itself is shown, as a placeholder: where it goes is the
+// html's to say.
 func hiddenContent(p *tree.Node) *tree.Node {
 	for _, c := range p.Elements() {
 		switch {
 		case derive.Is(c, derive.DML, "pPr"), derive.Is(c, derive.DML, "endParaRPr"),
-			derive.Is(c, derive.DML, "r"), derive.Is(c, derive.DML, "br"), derive.Is(c, derive.DML, "fld"):
+			derive.Is(c, derive.DML, "r"), derive.Is(c, derive.DML, "br"), derive.Is(c, derive.DML, "fld"),
+			isEquation(c):
 		default:
 			return c
 		}
@@ -186,13 +199,17 @@ func hiddenContent(p *tree.Node) *tree.Node {
 	return nil
 }
 
-// plainText is a paragraph's text, line breaks as newlines.
+// plainText is a paragraph's text, line breaks as newlines, equations
+// as U+FFFC.
 func plainText(p Para) string {
 	var b strings.Builder
 	for _, r := range p.Runs {
-		if r.Br {
+		switch {
+		case r.Br:
 			b.WriteByte('\n')
-		} else {
+		case r.eq():
+			b.WriteRune(objChar)
+		default:
 			b.WriteString(r.Text)
 		}
 	}
@@ -318,12 +335,15 @@ func neighbour(olds []*tree.Node, match, pair []int, i int) *tree.Node {
 // paraKey returns the HTML key for a paragraph without displayed colour values.
 func paraKey(p Para) string {
 	var w strings.Builder
-	renderPara(&w, p, "p", false)
+	renderPara(&w, p, "p", false, "")
 	return w.String()
 }
 
 // runKey returns the HTML key for a run without displayed colour values.
 func runKey(r Run) string {
+	if r.eq() {
+		return "\x00" + eqRef("", r) // never a run's HTML
+	}
 	var w strings.Builder
 	renderRun(&w, r, false, "")
 	return w.String()
@@ -396,11 +416,19 @@ type builder struct {
 	rels Rels
 	ctx  Ctx
 	body *tree.Node
+	// eqs numbers the body's equations; eqNodes lists them by number
+	// (eqNodes[k-1] is equation k).
+	eqs     map[*tree.Node]int
+	eqNodes []*tree.Node
 }
 
 // newBuilder returns a builder for writing elements under a body.
 func newBuilder(body *tree.Node, rels Rels) *builder {
-	b := &builder{rels: rels, body: body}
+	b := &builder{rels: rels, body: body, eqs: equations(body)}
+	b.eqNodes = make([]*tree.Node, len(b.eqs))
+	for n, k := range b.eqs {
+		b.eqNodes[k-1] = n
+	}
 	if rels != nil {
 		b.ctx = rels
 	}
@@ -416,6 +444,67 @@ func newBuilder(body *tree.Node, rels Rels) *builder {
 	}
 	b.prefix, b.declare = "a", true
 	return b
+}
+
+// numbered returns paras with each placeholder Parse read and SetAt
+// has not resolved (Run.Ref, a data-ref as Render writes it,
+// equation:n) numbered as the equation it names among the body's n;
+// one that names none is left unresolved, for checkEquations to
+// refuse. paras itself is not changed.
+func numbered(paras []Para, n int) []Para {
+	out := paras
+	for i, p := range paras {
+		cloned := false
+		for j, r := range p.Runs {
+			if r.Eq != 0 || r.Ref == "" {
+				continue
+			}
+			if !cloned {
+				if &out[0] == &paras[0] {
+					out = slices.Clone(paras)
+				}
+				out[i].Runs, cloned = slices.Clone(p.Runs), true
+			}
+			if k, ok := eqNumber(r.Ref, "", n); ok {
+				out[i].Runs[j].Eq, out[i].Runs[j].Ref = k, ""
+			}
+		}
+	}
+	return out
+}
+
+// checkEquations checks that paras (want's paragraphs) place each
+// equation of the body once and every one that gone does not list: an
+// equation left out would be lost silently, and one placed twice would
+// be duplicated.
+func (b *builder) checkEquations(paras []Para, gone map[int]bool) error {
+	placed := map[int]bool{}
+	for _, p := range paras {
+		for _, r := range p.Runs {
+			if !r.eq() {
+				continue
+			}
+			switch {
+			case r.Eq == 0:
+				return fmt.Errorf("%w: data-ref %q names no equation of the text", ErrUnsupported, r.Ref)
+			case r.Eq < 1 || r.Eq > len(b.eqNodes):
+				return fmt.Errorf("%w: equation %s is not one of the text's %d", ErrUnsupported, eqRef("", r), len(b.eqNodes))
+			case placed[r.Eq] || gone[r.Eq]:
+				return fmt.Errorf("%w: equation %d placed twice, or placed and deleted", ErrUnsupported, r.Eq)
+			}
+			placed[r.Eq] = true
+		}
+	}
+	var missing []string
+	for k := 1; k <= len(b.eqNodes); k++ {
+		if !placed[k] && !gone[k] {
+			missing = append(missing, eqAddress("", k))
+		}
+	}
+	if missing != nil {
+		return &MissingError{Refs: missing}
+	}
+	return nil
 }
 
 // name returns local with the builder's prefix when one is set.
@@ -478,7 +567,7 @@ func (b *builder) newPara(out *bytes.Buffer, p Para, carry bool, from *tree.Node
 // unchanged keep their bytes; the others take the a:rPr of the old run
 // covering where they start.
 func (b *builder) runs(out *bytes.Buffer, o *tree.Node, want []Run) error {
-	its := items(o, b.ctx)
+	its := items(o, b.ctx, b.eqs)
 	oldKeys := make([]string, len(its))
 	for i, it := range its {
 		oldKeys[i] = runKey(it.run)
@@ -501,7 +590,7 @@ func (b *builder) runs(out *bytes.Buffer, o *tree.Node, want []Run) error {
 			continue
 		}
 		var src *tree.Node
-		if !r.Br {
+		if !r.Br && !r.eq() {
 			if k := cover(i); k >= 0 {
 				src = its[k].el
 			}
@@ -533,8 +622,11 @@ func coverer(its []item, want []Run) func(i int) int {
 	pos := 0
 	for i, it := range its {
 		t := it.run.Text
-		if it.run.Br {
+		switch {
+		case it.run.Br:
 			t = string(brMark)
+		case it.run.eq():
+			t = string(objChar)
 		}
 		oldStart[i] = pos
 		pos += len([]rune(t))
@@ -544,8 +636,11 @@ func coverer(its []item, want []Run) func(i int) int {
 	pos = 0
 	for i, r := range want {
 		t := r.Text
-		if r.Br {
+		switch {
+		case r.Br:
 			t = string(brMark)
+		case r.eq():
+			t = string(objChar)
 		}
 		newStart[i] = pos
 		pos += len([]rune(t))
@@ -573,7 +668,7 @@ func coverer(its []item, want []Run) func(i int) int {
 		}
 		last, first := -1, -1
 		for j, it := range its {
-			if it.run.Br {
+			if it.run.Br || it.run.eq() {
 				continue
 			}
 			if first < 0 {
@@ -594,10 +689,17 @@ func coverer(its []item, want []Run) func(i int) int {
 	}
 }
 
-// run writes one run or line break; src is the old a:r or a:fld whose
-// a:rPr it takes, or nil.
+// run writes one run, line break or equation; src is the old a:r or
+// a:fld whose a:rPr it takes, or nil. An equation is the body's own
+// a14:m, byte for byte (checkEquations has checked its number).
 func (b *builder) run(src *tree.Node, r Run) ([]byte, error) {
 	var out bytes.Buffer
+	if r.eq() {
+		if r.Eq < 1 || r.Eq > len(b.eqNodes) {
+			return nil, fmt.Errorf("%w: equation %s is not one of the text's", ErrUnsupported, eqRef("", r))
+		}
+		return b.eqNodes[r.Eq-1].Bytes(), nil
+	}
 	if r.Br {
 		writeElem(&out, b.name("br"), nil, nil)
 		return out.Bytes(), nil

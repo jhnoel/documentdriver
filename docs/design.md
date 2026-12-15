@@ -1606,6 +1606,23 @@ PowerPoint; each says what it rests on.
   and fallback with different text (pandoc's equations.pptx). Sending
   `read`'s html back is a no-op; any other html makes every branch show
   it.
+- Equations (`a14:m` children of an `a:p`; contract §7, owner sign-off
+  pending): a `Run` with `Eq`, its number among the body's equations in
+  document order, shown as `<opaque data-ref="<at>/equation:n"
+  data-kind="equation">`. `SetAt` resolves each placeholder's
+  `data-ref` against the projected branch's equations (`RefError` for
+  one naming nothing or named twice) and requires every equation sent
+  back or in `delete` (`MissingError`); the builder writes a placed
+  equation as the body's own `a14:m` bytes, so a move (within or across
+  paragraphs) keeps it exactly, and leaves out the ones deleted. A
+  paragraph holding one is no longer "hidden content". Another branch
+  with byte-identical equations follows every edit; one without them
+  (PowerPoint's picture fallback) is written with the html's text
+  alone when the equations stay, in order, and a delete or reorder is
+  `ErrUnsupported`. The read-back check renumbers the wanted body's
+  equations where they stand. The content is not shown: LaTeX needs
+  `internal/docx/math`, which pptx may not import (a move to a shared
+  package is proposed).
 
 ### text.replace
 

@@ -18,9 +18,9 @@ var (
 	// ErrManyMatches: the text was found more than once and all was not
 	// set.
 	ErrManyMatches = errors.New("text: text found more than once; give occurrence, or all to replace every one")
-	// ErrCrossing: a match crosses a paragraph or line break, a field, or
-	// content in mc:AlternateContent, which a replacement in one run
-	// cannot keep.
+	// ErrCrossing: a match crosses a paragraph or line break, an
+	// equation, a field, or content in mc:AlternateContent, which a
+	// replacement in one run cannot keep.
 	ErrCrossing = errors.New("text: match cannot be replaced in place")
 )
 
@@ -29,6 +29,7 @@ const (
 	segRun = iota
 	segBreak
 	segPara
+	segEq
 )
 
 // seg maps a byte range of the searched text to its source.
@@ -55,9 +56,9 @@ type match struct {
 // follows the match in the last one. Everything else keeps its bytes.
 //
 // It fails when find is empty, is not found, is found more than once
-// without all or occurrence (which picks one match, counting from 1), or a match crosses a paragraph break, a line break, a
-// field (a:fld, whose text PowerPoint regenerates) or content in
-// mc:AlternateContent.
+// without all or occurrence (which picks one match, counting from 1), or a match crosses a paragraph break, a line break, an
+// equation (U+FFFC in the searched text), a field (a:fld, whose text
+// PowerPoint regenerates) or content in mc:AlternateContent.
 func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]byte, int, error) {
 	if find == "" {
 		return nil, 0, errors.New("text: empty find")
@@ -76,16 +77,24 @@ func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]by
 	var sb strings.Builder
 	var segs []seg
 	its := make([][]item, len(paras))
+	eqs := equations(body)
 	for pi, p := range paras {
 		if pi > 0 {
 			segs = append(segs, seg{kind: segPara, start: sb.Len(), para: pi, n: 1})
 			sb.WriteByte('\n')
 		}
-		its[pi] = items(p, nil)
+		its[pi] = items(p, nil, eqs)
 		for k, it := range its[pi] {
 			if it.run.Br {
 				segs = append(segs, seg{kind: segBreak, start: sb.Len(), para: pi, item: k, n: 1})
 				sb.WriteByte('\v')
+				continue
+			}
+			if it.run.eq() {
+				// U+FFFC, as in docx's selectable text: text either side
+				// of an equation is not adjacent.
+				segs = append(segs, seg{kind: segEq, start: sb.Len(), para: pi, item: k, n: len(string(objChar))})
+				sb.WriteRune(objChar)
 				continue
 			}
 			t := ""
@@ -182,6 +191,8 @@ func locate(segs []seg, its [][]item, a, z int) (match, error) {
 			return m, fmt.Errorf("%w: it crosses a paragraph break", ErrCrossing)
 		case segBreak:
 			return m, fmt.Errorf("%w: it crosses a line break", ErrCrossing)
+		case segEq:
+			return m, fmt.Errorf("%w: it crosses an equation", ErrCrossing)
 		}
 		it := its[sg.para][sg.item]
 		if it.mc != nil {

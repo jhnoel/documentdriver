@@ -83,7 +83,7 @@ func (d *Deck) Notes(slide string) (Notes, error) {
 		return n, nil
 	}
 	if body := derive.Child(bodies[0], derive.PML, "txBody"); body != nil {
-		n.HTML = text.Render(text.ReadBodyWith(body, ctx))
+		n.HTML = text.RenderAt(text.ReadBodyWith(body, ctx), ShortName(slide))
 	}
 	n.Shown = true
 	return n, nil

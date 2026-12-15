@@ -266,6 +266,7 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 			res.Deleted = append(res.Deleted, s)
 		}
 	}
+	res.Deleted = append(res.Deleted, tx.DeletedEquations()...)
 	moved, err := slideChanges(in, out, tx.MovedSlides(), tx.NotedSlides(), created, opt)
 	if err != nil {
 		return nil, err

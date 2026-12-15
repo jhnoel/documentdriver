@@ -62,16 +62,29 @@ type PFmt struct {
 	BuClr Fill
 }
 
-// Run is one text run (a:r or a:fld) or, when Br is set, a line break
-// (a:br). Runs are kept canonical: adjacent runs that differ in nothing
-// HTML shows but their language are merged when their language agrees,
-// and empty ones that show nothing are dropped, because HTML cannot show
-// their boundaries.
+// Run is one text run (a:r or a:fld), or, when Br is set, a line break
+// (a:br), or, when Eq is not 0, an equation (a14:m). Runs are kept
+// canonical: adjacent runs that differ in nothing HTML shows but their
+// language are merged when their language agrees, and empty ones that
+// show nothing are dropped, because HTML cannot show their boundaries.
 type Run struct {
 	Br   bool
 	Text string
 	Fmt  Fmt
+	// Eq is, for an equation, its 1-based number among the equations of
+	// the text body in document order (-1 when read without its body);
+	// 0 for any other run. An equation shows as a placeholder,
+	// <opaque data-ref="<at>/equation:<Eq>" data-kind="equation">; its
+	// Text and Fmt are empty.
+	Eq int
+	// Ref is the placeholder's data-ref as Parse read it, for an
+	// equation sent back; SetAt resolves it to Eq against the body
+	// written. "" otherwise.
+	Ref string
 }
+
+// eq reports whether the run is an equation placeholder.
+func (r Run) eq() bool { return r.Eq != 0 || r.Ref != "" }
 
 // Fmt is a run's own formatting. The zero Fmt sets nothing.
 type Fmt struct {
@@ -193,8 +206,15 @@ func (c Color) dataColor(hex bool) string {
 }
 
 // Render writes b as HTML in the grammar the read view emits, with
-// displayed colours.
-func Render(b Body) string { return render(b, true) }
+// displayed colours; an equation's data-ref is equation:n alone (see
+// RenderAt).
+func Render(b Body) string { return render(b, true, "") }
+
+// RenderAt is Render for the text of the address at (slide3/s17, a
+// table cell slide3/s17/row:2/cell:1, or the slide whose notes these
+// are): an equation's data-ref is at/equation:n, the address SetAt and
+// the delete list take.
+func RenderAt(b Body, at string) string { return render(b, true, at) }
 
 // Equal reports whether a and b show the same text body, colours compared
 // as written rather than as displayed.
@@ -202,10 +222,11 @@ func Equal(a, b Body) bool { return key(a) == key(b) }
 
 // key renders b without displayed colour values: two bodies with the
 // same key show the same thing whatever the theme.
-func key(b Body) string { return render(b, false) }
+func key(b Body) string { return render(b, false, "") }
 
-// render writes a text body as HTML, with displayed colours when hex is set.
-func render(b Body, hex bool) string {
+// render writes a text body as HTML, with displayed colours when hex is
+// set and equations' data-ref under the address at.
+func render(b Body, hex bool, at string) string {
 	var w strings.Builder
 	list := ""
 	for _, p := range b.Paras {
@@ -225,7 +246,7 @@ func render(b Body, hex bool) string {
 			}
 			list = want
 		}
-		renderPara(&w, p, tag, hex)
+		renderPara(&w, p, tag, hex, at)
 	}
 	if list != "" {
 		w.WriteString("</" + list + ">")
@@ -240,7 +261,7 @@ var algnCSS = map[string]string{"l": "left", "ctr": "center", "r": "right", "jus
 func paraLang(runs []Run) string {
 	lang, n := "", 0
 	for _, r := range runs {
-		if r.Br {
+		if r.Br || r.eq() {
 			continue
 		}
 		if n == 0 {
@@ -272,8 +293,9 @@ func paraStyles(p Para) (styles []string) {
 	return styles
 }
 
-// renderPara writes one paragraph as HTML in the given tag.
-func renderPara(w *strings.Builder, p Para, tag string, hex bool) {
+// renderPara writes one paragraph as HTML in the given tag, equations'
+// data-ref under the address at.
+func renderPara(w *strings.Builder, p Para, tag string, hex bool, at string) {
 	runs := canonical(p.Runs)
 	lang := paraLang(runs)
 	w.WriteString("<" + tag)
@@ -327,6 +349,10 @@ func renderPara(w *strings.Builder, p Para, tag string, hex bool) {
 	}
 	w.WriteString(">")
 	for _, r := range runs {
+		if r.eq() {
+			w.WriteString(`<opaque data-ref="` + attrEsc(eqRef(at, r)) + `" data-kind="equation"></opaque>`)
+			continue
+		}
 		renderRun(w, r, hex, lang)
 	}
 	w.WriteString("</" + tag + ">")
@@ -459,6 +485,20 @@ func renderRun(w *strings.Builder, r Run, hex bool, plang string) {
 	}
 }
 
+// eqRef is the data-ref of equation run r under the address at:
+// at/equation:n, or equation:n when at is "". A run Parse read and SetAt
+// has not resolved keeps the data-ref it was given.
+func eqRef(at string, r Run) string {
+	if r.Eq == 0 {
+		return r.Ref
+	}
+	ref := "equation:" + strconv.Itoa(r.Eq)
+	if at != "" {
+		ref = at + "/" + ref
+	}
+	return ref
+}
+
 // fontCSS writes a typeface as a CSS font-family value: var(--mj-lt) for
 // a theme font reference, else the quoted name.
 func fontCSS(tf string) string {
@@ -473,11 +513,11 @@ func fontCSS(tf string) string {
 func canonical(runs []Run) []Run {
 	var out []Run
 	for _, r := range runs {
-		if !r.Br && r.Fmt.bare() {
+		if !r.Br && !r.eq() && r.Fmt.bare() {
 			if r.Text == "" {
 				continue
 			}
-			if n := len(out); n > 0 && !out[n-1].Br && out[n-1].Fmt.bare() && out[n-1].Fmt.Lang == r.Fmt.Lang {
+			if n := len(out); n > 0 && !out[n-1].Br && !out[n-1].eq() && out[n-1].Fmt.bare() && out[n-1].Fmt.Lang == r.Fmt.Lang {
 				out[n-1].Text += r.Text
 				continue
 			}
