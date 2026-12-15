@@ -1153,12 +1153,16 @@ func (t *tokenizer) stateCharRef() {
 // stateNamedCharRef keeps xmloxide's matching rule: consume alphanumerics
 // greedily; a name in the table immediately followed by ';' wins at once,
 // otherwise the longest legacy (semicolon-optional) name seen is used.
+// No name is longer than maxEntityName, so the scan stops there: past it
+// no prefix can match, and the position is reset to a match or the start
+// either way. Scanning on looked up every longer prefix, quadratic in a
+// long run of letters after an ampersand.
 func (t *tokenizer) stateNamedCharRef() {
 	start := t.pos
 	var semi, legacy string
 	semiEnd, legacyEnd := -1, -1
 	nameStart := t.pos
-	for ascii.IsAlnum(t.peek()) {
+	for t.pos-nameStart < maxEntityName && ascii.IsAlnum(t.peek()) {
 		t.consume()
 		name := t.input[nameStart:t.pos]
 		if repl, ok := lookupEntity(name); ok {
@@ -1397,6 +1401,11 @@ func numericRefReplacement(code uint32) rune {
 	}
 	return rune(code) //nolint:gosec // G115: callers pass code <= 0x10FFFF
 }
+
+// maxEntityName is the length of the longest name of a named character
+// reference, CounterClockwiseContourIntegral (the WHATWG list is closed:
+// it never changes).
+const maxEntityName = len("CounterClockwiseContourIntegral")
 
 // lookupEntity returns the replacement of a named character reference
 // (name without its semicolon), using the standard library's copy of the

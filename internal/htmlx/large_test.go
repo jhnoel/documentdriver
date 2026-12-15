@@ -11,9 +11,11 @@ import (
 
 // largeShapes are the pathological input shapes of TestScalingLargeInputs:
 // long text split by comments, many attributes, many paragraphs,
-// deep-but-capped nesting over long text, and many table cells. Each
-// builds its input for n laws units; at laws.Large units every shape is
-// the size this test has always parsed (200,000 comments or paragraphs,
+// deep-but-capped nesting over long text, many table cells, and one
+// long run of letters after an ampersand (20,000 at laws.Large), which
+// the character reference state reads. Each builds its input for n laws
+// units; at laws.Large units every shape but that is the size this test
+// has always parsed (200,000 comments or paragraphs,
 // 48,000 attributes or cells, 100,000 characters under MaxDepth-1
 // spans).
 var largeShapes = []struct {
@@ -25,6 +27,7 @@ var largeShapes = []struct {
 	{"paragraphs", func(n int) string { return strings.Repeat("<p>x", 50*n) }},
 	{"nesting", func(n int) string { return strings.Repeat("<span>", MaxDepth-1) + strings.Repeat("x", 25*n) }},
 	{"cells", func(n int) string { return "<table>" + strings.Repeat("<tr><td>x", 12*n) + "</table>" }},
+	{"reference", func(n int) string { return "<p>&" + strings.Repeat("a", 5*n) }},
 }
 
 // TestScalingLargeInputs guards the HTML parser against quadratic paths
@@ -61,4 +64,14 @@ func attrs(n int) string {
 		b.WriteString(strconv.Itoa(i))
 	}
 	return b.String()
+}
+
+// TestLongestReference checks that the bounded scan of a character
+// reference still reads the longest name. (Longer runs of letters are
+// among the inputs of TestFrozenResults.)
+func TestLongestReference(t *testing.T) {
+	in := "<p>&CounterClockwiseContourIntegral;x"
+	if got, want := parseDump(t, in, Options{}), "<p>\n  \"\u2233x\"\n"; got != want {
+		t.Errorf("%q:\n%s\nwant:\n%s", in, got, want)
+	}
 }
