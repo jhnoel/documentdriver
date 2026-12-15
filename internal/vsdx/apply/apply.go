@@ -176,16 +176,8 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 		return nil, fmt.Errorf("apply: changed parts: %w", err)
 	}
 	if len(finalParts) == 0 {
-		tx.Rollback()
-		if !opt.DryRun {
-			res.NewBase = res.Base
-		}
-		res.Changed = []json.RawMessage{}
-		res.Deleted = []string{}
-		res.Hazards = []plan.Hazard{}
-		res.Parts = []string{}
 		dropAliases(res.Aliases, dead)
-		return &res, nil
+		return netNothing(tx, &res, opt), nil
 	}
 	parts := make([]string, 0, len(finalParts))
 	for _, part := range finalParts {
@@ -196,11 +188,24 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 	if res.Deleted, err = inputDeleted(input, res.Base, p.Units, deleted); err != nil {
 		return nil, err
 	}
+	copies, err := copyPairs(ws, parts)
+	if err != nil {
+		return nil, cli.Errorf(cli.CodeInternal, "", "%v", err)
+	}
 
 	var sealedBytes []byte
 	var gateErr error
+	var carried []integrity.Carried
+	unchanged := false
 	_, err = tx.FinishSealed(plan.Options{DryRun: opt.DryRun, Out: opt.Out}, func(sealed []byte) (*plan.Result, error) {
-		introduced, gateErrInner := gateFindings(inputFindings, sealed, parts)
+		if bytes.Equal(sealed, input) {
+			// Every part the plan changed is back to the input's bytes
+			// (a copy a later operation deleted): nothing is written (R2).
+			unchanged = true
+			return nil, errUnchanged
+		}
+		introduced, kept, gateErrInner := gateFindings(inputFindings, sealed, parts, copies)
+		carried = kept
 		if gateErrInner != nil {
 			gateErr = gateErrInner
 			return nil, gateErrInner
@@ -214,8 +219,12 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 		if err := finishUnits(&res, input, sealed, p.Units, res.Base, changed, opt.ChangedIDs); err != nil {
 			return nil, err
 		}
+		res.Hazards = append(res.Hazards, carriedHazards(carried)...)
 		return &res, nil
 	})
+	if unchanged {
+		return netNothing(tx, &res, opt), nil
+	}
 	if gateErr != nil {
 		if gf, ok := errors.AsType[*gateFailure](gateErr); ok {
 			return nil, invalidOutput(gf.introduced, firstOp)
@@ -434,36 +443,42 @@ type gateFailure struct {
 // Error returns the refusal sentence.
 func (g *gateFailure) Error() string { return "the edit would damage the drawing" }
 
+// errUnchanged stops the commit of a plan whose output is the input's
+// bytes (netNothing).
+var errUnchanged = errors.New("apply: the plan changes nothing")
+
+// netNothing ends a plan that leaves the drawing as it was: the
+// transaction is rolled back, nothing is written, and res lists no
+// change, deletion, hazard or part (ruling R2).
+func netNothing(tx *plan.Tx, res *plan.Result, opt Options) *plan.Result {
+	tx.Rollback()
+	if !opt.DryRun {
+		res.NewBase = res.Base
+	}
+	res.Changed = []json.RawMessage{}
+	res.Deleted = []string{}
+	res.Hazards = []plan.Hazard{}
+	res.Parts = []string{}
+	return res
+}
+
 // gateFindings returns the findings of sealed on changed parts that the
-// input lacks, scoped to the changed parts.
-func gateFindings(inputFindings []integrity.Finding, sealed []byte, changed []string) ([]integrity.Finding, error) {
+// input lacks, scoped to the changed parts, and the findings carried
+// into copies (copies: copy to source, copyPairs), which a copy may
+// hold as often as its source held them in the input
+// (integrity.Gate).
+func gateFindings(inputFindings []integrity.Finding, sealed []byte, changed []string, copies map[integrity.ShapeRef]integrity.ShapeRef) ([]integrity.Finding, []integrity.Carried, error) {
 	pkg, err := opc.OpenBytes(sealed, opc.DefaultLimits())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer pkg.Close()
 	output, err := integrity.Check(pkg)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	inChanged := map[string]bool{}
-	for _, part := range changed {
-		inChanged[opc.PartKey(part)] = true
-	}
-	known := map[integrity.Finding]bool{}
-	for _, f := range inputFindings {
-		known[f] = true
-	}
-	var introduced []integrity.Finding
-	for _, f := range output {
-		if !inChanged[opc.PartKey(f.Part)] {
-			continue
-		}
-		if !known[f] {
-			introduced = append(introduced, f)
-		}
-	}
-	return introduced, nil
+	introduced, carried := integrity.Gate(inputFindings, output, changed, copies)
+	return introduced, carried, nil
 }
 
 // invalidOutput is the refusal of a plan whose output has a finding its

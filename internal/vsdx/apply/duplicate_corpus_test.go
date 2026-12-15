@@ -20,8 +20,8 @@ import (
 
 // dupCorpusCounts are one corpus file's object.duplicate tally.
 type dupCorpusCounts struct {
-	tried, ok, refused, gated, failed int
-	refusals                          map[string]int
+	tried, ok, refused, failed int
+	refusals                   map[string]int
 }
 
 // dupCorpusOffset is the offset each corpus copy is moved by, in
@@ -34,9 +34,10 @@ const dupCorpusOffset = 18.0
 // passes the integrity gate and read shows the copy right after the
 // original in paint order, with the original's kind, name, master and
 // text, its box the original's moved by the offset, and the original
-// unchanged), refused (operation_failed, a documented refusal, named),
-// gated (invalid_output whose finding's kind the input already has:
-// a copied defect) and failed (anything else, which fails the test).
+// unchanged), refused (operation_failed, a documented refusal, named)
+// and failed (anything else, which fails the test). A copy of a shape
+// with a defect of the input carries it (ruling C17): invalid_output is
+// a failure.
 // Visio is not available: that Visio opens the copies is not checked
 // here. It skips without VSDX_CORPUS.
 func TestDuplicateCorpus(t *testing.T) {
@@ -75,12 +76,6 @@ func TestDuplicateCorpus(t *testing.T) {
 		if len(top) > 1 {
 			targets = append(targets, top[len(top)-1])
 		}
-		inKinds := map[string]bool{}
-		if findings, err := inputFindings(input); err == nil {
-			for _, k := range findings {
-				inKinds[k] = true
-			}
-		}
 		for _, o := range targets {
 			r.tried++
 			out := filepath.Join(t.TempDir(), "out"+filepath.Ext(f.Path))
@@ -92,10 +87,6 @@ func TestDuplicateCorpus(t *testing.T) {
 			case errors.As(err, &ce) && ce.Code == cli.CodeOperationFailed:
 				r.refused++
 				r.refusals[refusalKind(ce.Message)]++
-				continue
-			case errors.As(err, &ce) && ce.Code == cli.CodeInvalidOutput && inKinds[firstWord(ce.Detail)]:
-				r.gated++
-				r.refusals["gate: "+firstWord(ce.Detail)]++
 				continue
 			default:
 				r.failed++
@@ -114,7 +105,7 @@ func TestDuplicateCorpus(t *testing.T) {
 			r.ok++
 		}
 	}, corpustest.MaxParallel(2))
-	var tried, ok, refused, gated, failed int
+	var tried, ok, refused, failed int
 	refusals := map[string]int{}
 	for _, r := range res {
 		if !r.Ran {
@@ -123,13 +114,12 @@ func TestDuplicateCorpus(t *testing.T) {
 		tried += r.Value.tried
 		ok += r.Value.ok
 		refused += r.Value.refused
-		gated += r.Value.gated
 		failed += r.Value.failed
 		for k, n := range r.Value.refusals {
 			refusals[k] += n
 		}
 	}
-	t.Logf("vsdx object.duplicate corpus: %d files, %d tried: ok %d, refused %d, gated %d, failed %d; refusals %v", len(res), tried, ok, refused, gated, failed, refusals)
+	t.Logf("vsdx object.duplicate corpus: %d files, %d tried: ok %d, refused %d, failed %d; refusals %v", len(res), tried, ok, refused, failed, refusals)
 	if !corpustest.Sharded() && ok == 0 {
 		t.Error("no corpus duplicate succeeded")
 	}

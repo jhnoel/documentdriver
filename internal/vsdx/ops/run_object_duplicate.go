@@ -2,6 +2,7 @@ package ops
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -62,7 +63,9 @@ func (s *ObjectDuplicateSpec) Run(ws *edit.Workspace, aliases map[string]string,
 }
 
 // duplicateSubtreeRefusal reports the refusal of copying the shape at
-// addr: the shape or any shape nested in it is a container, list or
+// addr: a shape nested in it whose ID does not parse
+// (unreadable_target: the op cannot number the copy), or the shape or
+// any shape nested in it is a container, list or
 // callout or a member of one (shapeRefusal with members), or an OLE
 // object or ink (a Foreign shape whose ForeignData is not a picture).
 // A shape or page that cannot be found gives nil, so the edit layer's
@@ -88,9 +91,17 @@ func duplicateSubtreeRefusal(ws *edit.Workspace, addr string) error {
 		at := addr
 		if n != node {
 			raw, _ := n.Attr("ID")
-			if id, err := strconv.ParseUint(raw, 10, 32); err == nil {
-				at = vsd.ShapeID(pageAddr, uint32(id), 1)
+			id, err := strconv.ParseUint(raw, 10, 32)
+			if err != nil {
+				// The copy needs every copied shape's ID to number it:
+				// the target is unreadable for this op (§10), refused
+				// here, not as internal or at save.
+				refusal = &cli.Error{Code: cli.CodeUnreadableTarget, Path: "at",
+					Message: addr + " cannot be duplicated: a shape inside it has no readable ID",
+					Detail:  fmt.Sprintf("Shape ID %q is not a shape ID", raw)}
+				return false
 			}
+			at = vsd.ShapeID(pageAddr, uint32(id), 1)
 		}
 		if err := nodeRefusal(r, n, at, "at", true); err != nil {
 			refusal = err
