@@ -113,6 +113,11 @@ func (d *Document) openDocument() (*tree.Node, error) {
 	if !ok {
 		return nil, &opc.MainPartError{Kind: mainKind}
 	}
+	if n := countByType(rootRels, ctypes.RelDocument); n > 1 {
+		// Several main relationships: no one of them is the document
+		// part (ruling C-batch3-8).
+		return nil, &opc.MainPartError{Kind: mainKind, Several: n, Rel: rel.Type[strings.LastIndexByte(rel.Type, '/')+1:]}
+	}
 	part, ok := relTarget(rootRels, rel)
 	if !ok {
 		return nil, &opc.MainPartError{Kind: mainKind, Err: fmt.Errorf("relationship %s names no part", rel.ID)}
@@ -351,4 +356,16 @@ func (d *Document) Master(id uint32) (*MasterEntry, bool) {
 		}
 	}
 	return nil, false
+}
+
+// countByType returns how many internal relationships of type want
+// rels holds.
+func countByType(rels *opc.Rels, want string) int {
+	n := 0
+	for _, rel := range rels.All() {
+		if !rel.External() && ctypes.Is(rel.Type, want) {
+			n++
+		}
+	}
+	return n
 }

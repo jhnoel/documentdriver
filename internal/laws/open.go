@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
@@ -68,13 +69,16 @@ func PackageCases(t testing.TB, ext string) []OpenCase {
 // document", ...) with the root element root: no main relationship,
 // the part missing, not well formed, and under another root, and package
 // relationships that are not well formed (nothing then names the main
-// part, rule R7).
+// part, rule R7), and package relationships that give the main
+// relationship twice (it may be given once, ruling C-batch3-8).
 func MainPartCases(t testing.TB, src, part, kind, root string) []OpenCase {
 	t.Helper()
 	const noRels = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`
+	two, relName := twoMainRels(t, src, part)
 	return []OpenCase{
 		{Name: "no main relationship", In: WithParts(t, src, map[string]string{"_rels/.rels": noRels}), Message: "the package has no " + kind + " part"},
 		{Name: "package relationships not well formed", In: WithParts(t, src, map[string]string{"_rels/.rels": "<Relationships"}), Message: "_rels/.rels is not well-formed XML (line ", Prefix: true},
+		{Name: "two main relationships", In: WithParts(t, src, map[string]string{opc.PackageRelsName[1:]: two}), Message: "the package has 2 " + relName + " relationships; it may have one"},
 		{Name: "main part missing", In: WithoutParts(t, src, part), Message: "the package has no " + kind + " part: its relationship names " + part + ", which is not in the package"},
 		{Name: "main part not well formed", In: WithParts(t, src, map[string]string{part: "<a"}), Message: part + " is not well-formed XML (line 1: ", Prefix: true},
 		{Name: "main part under another root", In: WithParts(t, src, map[string]string{part: "<x/>"}), Message: part + " has no " + root + " root"},
@@ -209,4 +213,40 @@ func noteAt(t testing.TB, out []byte, at string) string {
 		}
 	}
 	return ""
+}
+
+// twoMainRels returns the package relationships of the package at src
+// with its main relationship (the one whose target is part) given twice,
+// under a second Id, and that relationship's type name as a message says
+// it (the last segment of its Type: "officeDocument", "document").
+func twoMainRels(t testing.TB, src, part string) (rels, relName string) {
+	t.Helper()
+	parts, err := Parts(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(parts[opc.PackageRelsName])
+	doc, err := tree.ParseString(body)
+	if err != nil {
+		t.Fatalf("%s: %v", opc.PackageRelsName, err)
+	}
+	var main *tree.Node
+	doc.Node().Walk(func(n *tree.Node) bool {
+		if target, ok := n.Attr("Target"); ok && main == nil && n.Local() == "Relationship" && strings.TrimPrefix(target, "/") == part {
+			main = n
+		}
+		return main == nil
+	})
+	if main == nil {
+		t.Fatalf("%s: no relationship targets %s", opc.PackageRelsName, part)
+	}
+	typ, _ := main.Attr("Type")
+	id, _ := main.Attr("Id")
+	raw := main.RawString()
+	dup := strings.Replace(raw, `Id="`+id+`"`, `Id="`+id+`Again"`, 1)
+	if dup == raw {
+		t.Fatalf("%s: cannot give %s a second Id", opc.PackageRelsName, raw)
+	}
+	i := strings.Index(body, raw) + len(raw)
+	return body[:i] + dup + body[i:], typ[strings.LastIndexByte(typ, '/')+1:]
 }

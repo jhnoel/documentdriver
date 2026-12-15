@@ -26,8 +26,9 @@ func Open(path string) (*opc.Package, *Deck, error) {
 }
 
 // presentation locates the package's presentation part (the target of
-// its first internal officeDocument relationship) and parses it. A
-// package without one, whose relationship names no part, or whose part
+// its one internal officeDocument relationship) and parses it. A
+// package without one or with several (ruling C-batch3-8), whose
+// relationship names no part, or whose part
 // cannot be read or has another root than p:presentation is an
 // *opc.MainPartError; package relationships that cannot be read are
 // opc's *opc.PartError.
@@ -37,13 +38,19 @@ func presentation(p *opc.Package) (string, *tree.Document, error) {
 		return "", nil, err
 	}
 	var name string
+	count := 0
 	for _, r := range rels.All() {
 		if relType(r.Type, ctypes.RelOfficeDocument) && !r.External() {
+			if count++; count > 1 {
+				continue
+			}
 			if name, err = rels.TargetPart(r); err != nil {
 				return "", nil, &opc.MainPartError{Kind: "presentation", Err: err}
 			}
-			break
 		}
+	}
+	if count > 1 {
+		return "", nil, &opc.MainPartError{Kind: "presentation", Several: count, Rel: "officeDocument"}
 	}
 	doc, err := p.MainPart(name, "presentation", "presentation", func(n *tree.Node) bool { return derive.Is(n, derive.PML, "presentation") })
 	if err != nil {

@@ -283,13 +283,22 @@ func (p *Package) DocumentPartName() string {
 // leading-slash targets resolve as relationships do) and whether the
 // package relationships part is present, readable and holds one.
 func (p *Package) officeTarget() (name string, found bool) {
+	name, n := p.officeTargets()
+	return name, n > 0
+}
+
+// officeTargets returns the part the package's first internal
+// officeDocument relationship targets (officeTarget) and how many
+// internal officeDocument relationships with a target the package
+// relationships hold (0 when they are absent or cannot be read).
+func (p *Package) officeTargets() (name string, count int) {
 	x, ok := p.Part(packageRelsPart)
 	if !ok {
-		return "", false
+		return "", 0
 	}
 	x.Doc.Node().Walk(func(n *tree.Node) bool {
-		if found || !IsLocal(n, "Relationship") {
-			return !found
+		if !IsLocal(n, "Relationship") {
+			return true
 		}
 		t, ok := Attr(n, "Type")
 		if !ok || !strings.HasSuffix(t, officeDocumentRel) {
@@ -302,10 +311,13 @@ func (p *Package) officeTarget() (name string, found bool) {
 		if !ok {
 			return true
 		}
-		name, found = ResolveRelTarget("", target), true
-		return false
+		if count == 0 {
+			name = ResolveRelTarget("", target)
+		}
+		count++
+		return true
 	})
-	return name, found
+	return name, count
 }
 
 // MainDocumentPart returns the main document part's name
@@ -313,10 +325,15 @@ func (p *Package) officeTarget() (name string, found bool) {
 // found only by relationship, never by a conventional name (ruling B67).
 // Package relationships that are not well formed are opc's error, as the
 // other tools give it; package relationships that are absent or name no
-// main document, and a target the package does not hold, are an
-// *opc.MainPartError, worded by opc as in the other tools (rule R7).
+// main document or more than one (ruling C-batch3-8), and a target the
+// package does not hold, are an *opc.MainPartError, worded by opc as in
+// the other tools (rule R7).
 func (p *Package) MainDocumentPart() (string, error) {
-	if _, found := p.officeTarget(); !found {
+	_, count := p.officeTargets()
+	if count > 1 {
+		return "", &opc.MainPartError{Kind: "document", Several: count, Rel: "officeDocument"}
+	}
+	if count == 0 {
 		if p.Has(packageRelsPart) {
 			if _, err := p.XML(packageRelsPart); err != nil {
 				if _, err := p.opc.Rels("/"); err != nil {

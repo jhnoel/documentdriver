@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -114,7 +115,8 @@ func (e *PartError) Explain() string {
 
 // MainPartError is a package without a usable main part (the target of
 // its officeDocument relationship, or Visio's document relationship):
-// no relationship names one, the part it names is not in the package,
+// no relationship names one, several do, the part it names is not in
+// the package,
 // the part cannot be read or is not well formed, or its root is another
 // element. All four tools give it as invalid_document (rule R7); Explain
 // is its one wording.
@@ -132,6 +134,13 @@ type MainPartError struct {
 	// *PartError for one that cannot be read, the relationship's error
 	// when it names no part (Name is then ""); nil otherwise.
 	Err error
+	// Several, when above 1, is how many main relationships of type Rel
+	// the package has, though it may have one (ruling C-batch3-8): no
+	// one of them is the main part.
+	Several int
+	// Rel names the main relationship's type in words, the last segment
+	// of its type ("officeDocument", "document"); used with Several.
+	Rel string
 }
 
 // Error returns the error with its package prefix.
@@ -154,6 +163,8 @@ func (e *MainPartError) Explain() string {
 		return pe.Explain()
 	}
 	switch {
+	case e.Several > 1:
+		return "the package has " + strconv.Itoa(e.Several) + " " + e.Rel + " relationships; it may have one"
 	case name == "" && e.Err != nil:
 		return none + ": its relationship names no part"
 	case name == "":
