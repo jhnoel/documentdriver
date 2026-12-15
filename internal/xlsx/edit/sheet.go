@@ -3,6 +3,7 @@ package edit
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,11 +66,15 @@ type Sheet struct {
 
 type cellKey struct{ row, col int32 }
 
-// pendingCell is a cell edit: its new <c> (and the RawCell it reads
-// as), or a deletion.
+// pendingCell is a cell edit: its new <c>, or a deletion. It holds the
+// cell's bytes only: the RawCell it reads as is parsed again when an op
+// reads it (Cell, Each). Keeping the RawCell
+// held about 450 bytes a cell beside the 50 of its XML (a RawCell's
+// decoded strings point into the minimal worksheet parseCell builds),
+// so range.set over 1.6 million cells held 1.9 GB (docs/design.md, xlsx
+// scaling).
 type pendingCell struct {
 	xml string
-	raw sheet.RawCell
 	del bool
 }
 
@@ -233,13 +238,28 @@ func (s *Sheet) unreadable(err error) error {
 // Cost: the row's bytes in the base (the last row is cached), and a scan
 // of the cell's own bytes.
 func (s *Sheet) Cell(row, col int) (Cell, error) {
+	out, err := s.lookup(row, col)
+	if err != nil || !out.Exists {
+		return out, err
+	}
+	if out.Raw, err = s.parseCell(row, col, out.XML); err != nil {
+		return Cell{Row: row, Col: col}, s.unreadable(err)
+	}
+	return out, nil
+}
+
+// lookup is Cell without the parse: Exists and XML, Raw left zero. The
+// base was scanned whole when it was indexed and a pending cell when it
+// was set, so an edit that rewrites the cell's bytes (and parses what it
+// writes) needs no parse of the old ones.
+func (s *Sheet) lookup(row, col int) (Cell, error) {
 	out := Cell{Row: row, Col: col}
 	if !inGrid(row, col) {
 		return out, fmt.Errorf("edit: cell %d,%d is outside the grid", row, col)
 	}
 	if p, ok := s.cells[cellKey{int32(row), int32(col)}]; ok { //nolint:gosec // G115: inGrid bounds both
 		if !p.del {
-			out.Exists, out.Raw, out.XML = true, p.raw, p.xml
+			out.Exists, out.XML = true, p.xml
 		}
 		return out, nil
 	}
@@ -249,12 +269,7 @@ func (s *Sheet) Cell(row, col int) (Cell, error) {
 	}
 	for _, c := range rc.cells {
 		if c.col == col {
-			xml := s.base[c.start:c.end]
-			raw, err := s.parseCell(row, col, xml)
-			if err != nil {
-				return out, s.unreadable(err)
-			}
-			out.Exists, out.Raw, out.XML = true, raw, xml
+			out.Exists, out.XML = true, s.base[c.start:c.end]
 			return out, nil
 		}
 	}
@@ -329,7 +344,11 @@ func (s *Sheet) Each(r1, c1, r2, c2 int, fn func(Cell) error) error {
 			if p.del {
 				continue
 			}
-			if err := fn(Cell{Row: int(k.row), Col: int(k.col), Exists: true, Raw: p.raw}); err != nil {
+			raw, err := s.parseCell(int(k.row), int(k.col), p.xml)
+			if err != nil {
+				return s.unreadable(err)
+			}
+			if err := fn(Cell{Row: int(k.row), Col: int(k.col), Exists: true, Raw: raw}); err != nil {
 				return err
 			}
 		}
@@ -378,6 +397,18 @@ func (s *Sheet) setCell(row, col int, xml string, values bool) error {
 	if err != nil {
 		return err
 	}
+	return s.setCellOver(old, xml, values)
+}
+
+// setCellOver is setCell for the cell old, which the caller has just
+// read with Cell, or with lookup when values is false (old.Raw is read
+// only to mark the recalculation state), and not changed since: the
+// cell is not looked up and parsed a second time.
+func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
+	row, col := old.Row, old.Col
+	if !inGrid(row, col) {
+		return fmt.Errorf("edit: cell %d,%d is outside the grid", row, col)
+	}
 	k := cellKey{int32(row), int32(col)} //nolint:gosec // G115: inGrid bounds both
 	if xml == "" {
 		if !old.Exists {
@@ -396,7 +427,7 @@ func (s *Sheet) setCell(row, col int, xml string, values bool) error {
 	if old.Exists && old.XML == xml {
 		return nil
 	}
-	s.cells[k] = pendingCell{xml: xml, raw: raw}
+	s.cells[k] = pendingCell{xml: xml}
 	if !raw.Empty() {
 		s.grow.Add(row, col)
 	}
@@ -521,7 +552,7 @@ func (s *Sheet) SetElement(local, xml string) error {
 // result to SetText. It costs a copy of the text when the overlay is not
 // empty.
 func (s *Sheet) Text() (string, error) {
-	p, err := s.buildPatch()
+	p, err := s.buildPatch(false)
 	if err != nil {
 		return "", err
 	}
@@ -613,11 +644,14 @@ func (s *Sheet) DefaultStyle(row, col int) (int, error) {
 // original when no SetText ran, else one replacement of the original
 // root's content with the current text's. The replaced spans are
 // declared spliced.
-func (s *Sheet) flush() error {
+func (s *Sheet) flush() error { return s.write(false) }
+
+// write is flush; final is buildPatch's (the workspace's Finish).
+func (s *Sheet) write(final bool) error {
 	if !s.dirty() {
 		return nil
 	}
-	p, err := s.buildPatch()
+	p, err := s.buildPatch(final)
 	if err != nil {
 		return err
 	}
@@ -683,8 +717,12 @@ func (s *Sheet) overOriginal(text string) (*splice.Patch, error) {
 	return p, nil
 }
 
-// buildPatch turns the overlay into a patch over the base.
-func (s *Sheet) buildPatch() (*splice.Patch, error) {
+// buildPatch turns the overlay into a patch over the base. final (the
+// workspace's Finish, after which nothing reads or edits the sheet)
+// takes each row's cell edits out of the overlay as the row is patched,
+// so the edits' bytes the patch does not reference are freed as it is
+// built rather than held beside it.
+func (s *Sheet) buildPatch(final bool) (*splice.Patch, error) {
 	// index scanned the base in full (sheet.Scan), so it is proved well
 	// formed and Check stops after the last span.
 	p := splice.NewWellFormed(s.base)
@@ -701,7 +739,7 @@ func (s *Sheet) buildPatch() (*splice.Patch, error) {
 	if err := s.patchElements(p, elems); err != nil {
 		return nil, err
 	}
-	if err := s.patchRows(p); err != nil {
+	if err := s.patchRows(p, final); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -809,46 +847,60 @@ type colEdit struct {
 }
 
 // patchRows writes the cell and row edits, row by row in ascending
-// order.
-func (s *Sheet) patchRows(p *splice.Patch) error {
-	byRow := map[int]*rowEdit{}
-	get := func(n int) *rowEdit {
-		r := byRow[n]
-		if r == nil {
-			r = &rowEdit{num: n}
-			byRow[n] = r
+// order. The overlay's keys are sorted once (8 bytes a cell) and each
+// row's edits gathered into one reused buffer: no second copy of the
+// overlay is built. consume deletes each cell edit from the overlay as
+// its row is gathered (buildPatch's final).
+func (s *Sheet) patchRows(p *splice.Patch, consume bool) error {
+	if len(s.cells) == 0 && len(s.rows) == 0 {
+		return nil
+	}
+	keys := slices.SortedFunc(maps.Keys(s.cells), func(a, b cellKey) int {
+		if a.row != b.row {
+			return int(a.row - b.row)
 		}
-		return r
-	}
-	for k, c := range s.cells {
-		r := get(int(k.row))
-		r.cells = append(r.cells, colEdit{int(k.col), c})
-	}
-	for n, a := range s.rows {
-		get(n).attrs = a
-	}
-	nums := make([]int, 0, len(byRow))
-	for n, r := range byRow {
-		nums = append(nums, n)
-		// s.cells is a map: cells are written in column order (both
-		// branches below; an empty sheetData's new rows were written in
-		// map order, out of order and not deterministic).
-		slices.SortFunc(r.cells, func(a, b colEdit) int { return a.col - b.col })
-	}
-	slices.Sort(nums)
-	if len(nums) == 0 {
+		return int(a.col - b.col)
+	})
+	nums := slices.Sorted(maps.Keys(s.rows))
+	// rows visits every edited row in ascending order: the merge of the
+	// cells' rows and the attribute edits' rows.
+	rows := func(fn func(r *rowEdit) error) error {
+		r := &rowEdit{}
+		i, j := 0, 0
+		for i < len(keys) || j < len(nums) {
+			n := 0
+			switch {
+			case j == len(nums), i < len(keys) && int(keys[i].row) < nums[j]:
+				n = int(keys[i].row)
+			default:
+				n = nums[j]
+			}
+			r.num, r.cells, r.attrs = n, r.cells[:0], nil
+			for ; i < len(keys) && int(keys[i].row) == n; i++ {
+				r.cells = append(r.cells, colEdit{int(keys[i].col), s.cells[keys[i]]})
+				if consume {
+					delete(s.cells, keys[i])
+				}
+			}
+			if j < len(nums) && nums[j] == n {
+				r.attrs = s.rows[n]
+				j++
+			}
+			if err := fn(r); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	if s.lay.sdEmpty {
 		var b strings.Builder
 		b.WriteString("<" + s.lay.prefix + "sheetData>")
-		for _, n := range nums {
-			r := byRow[n]
+		if err := rows(func(r *rowEdit) error {
 			x, err := s.newRow(r)
-			if err != nil {
-				return err
-			}
 			b.WriteString(x)
+			return err
+		}); err != nil {
+			return err
 		}
 		b.WriteString("</" + s.lay.prefix + "sheetData>")
 		c := s.lay.children[s.lay.sd]
@@ -863,31 +915,21 @@ func (s *Sheet) patchRows(p *splice.Patch) error {
 		}
 		tail = last.end
 	}
-	for _, n := range nums {
-		r := byRow[n]
-		i, found := findRow(s.ix, n)
-		if !found {
-			x, err := s.newRow(r)
-			if err != nil {
-				return err
-			}
-			if x == "" {
-				continue
-			}
-			at := tail
-			if i < s.ix.Rows() {
-				_, _, at = s.ix.Row(i)
-			}
-			if err := p.Replace(at, at, x); err != nil {
-				return err
-			}
-			continue
+	return rows(func(r *rowEdit) error {
+		i, found := findRow(s.ix, r.num)
+		if found {
+			return s.patchRow(p, r)
 		}
-		if err := s.patchRow(p, r); err != nil {
+		x, err := s.newRow(r)
+		if err != nil || x == "" {
 			return err
 		}
-	}
-	return nil
+		at := tail
+		if i < s.ix.Rows() {
+			_, _, at = s.ix.Row(i)
+		}
+		return p.Replace(at, at, x)
+	})
 }
 
 // newRow renders a row the base does not hold: its r, its attribute
@@ -986,35 +1028,62 @@ func (s *Sheet) patchRow(p *splice.Patch, r *rowEdit) error {
 
 // spliceCells replaces, deletes or inserts the edited cells of one row
 // in place: a new cell goes just before the first cell after it, or
-// before the row's first non-cell child (or its end tag).
+// before the row's first non-cell child (or its end tag). A row with
+// more than one edit is one replacement, from the first edit to the end
+// of the last, the bytes between edits copied as they are: the output
+// is the same, and the patch (and the integrity check of it) holds one
+// span a row rather than one a cell (range.format over whole columns
+// edits every cell of every row).
 func (s *Sheet) spliceCells(p *splice.Patch, cells []cellSpan, other int, edits []colEdit) error {
-	j := 0
-	for _, e := range edits {
-		for j < len(cells) && cells[j].col < e.col {
-			j++
-		}
-		if j < len(cells) && cells[j].col == e.col {
-			repl := ""
-			if !e.p.del {
-				repl = e.p.xml
+	// each calls fn for every edit's span and replacement, in order.
+	each := func(fn func(start, end int, repl string)) {
+		j := 0
+		for _, e := range edits {
+			for j < len(cells) && cells[j].col < e.col {
+				j++
 			}
-			if err := p.Replace(cells[j].start, cells[j].end, repl); err != nil {
-				return err
+			if j < len(cells) && cells[j].col == e.col {
+				repl := ""
+				if !e.p.del {
+					repl = e.p.xml
+				}
+				fn(cells[j].start, cells[j].end, repl)
+				continue
 			}
-			continue
-		}
-		if e.p.del {
-			continue
-		}
-		at := other
-		if j < len(cells) {
-			at = cells[j].start
-		}
-		if err := p.Replace(at, at, e.p.xml); err != nil {
-			return err
+			if e.p.del {
+				continue
+			}
+			at := other
+			if j < len(cells) {
+				at = cells[j].start
+			}
+			fn(at, at, e.p.xml)
 		}
 	}
-	return nil
+	n, lo, hi, size := 0, 0, 0, 0
+	one := ""
+	each(func(start, end int, repl string) {
+		if n == 0 {
+			lo = start
+		}
+		n, hi, one = n+1, end, repl
+		size += len(repl) - (end - start)
+	})
+	switch n {
+	case 0:
+		return nil
+	case 1:
+		return p.Replace(lo, hi, one)
+	}
+	var b strings.Builder
+	b.Grow(hi - lo + size)
+	at := lo
+	each(func(start, end int, repl string) {
+		b.WriteString(s.base[at:start])
+		b.WriteString(repl)
+		at = end
+	})
+	return p.Replace(lo, hi, b.String())
 }
 
 // Piece is one run of the worksheet root's content: a top-level element

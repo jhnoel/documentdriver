@@ -4130,7 +4130,56 @@ then a verification pass that owns the design. What it settled:
   `WithFormat` asked once per base style), peak live 54.8 MB, 4.9 s
   on a loaded machine. What is left is linear: about 17 KB a cell of
   `edit.Sheet.parseCell` (a `sheet.Scan` of the one cell, done three
-  times a cell). The cap stands.
+  times a cell; once since 2026-12-15, below). The cap stands.
+- **Memory of range writes** (2026-12-15, bug hunt 2 finding 7).
+  `range.set` and `range.format` write every cell of their range, and
+  the edit layer's overlay held each written cell's parsed `RawCell`
+  beside its bytes (about 450 bytes a cell, its decoded strings pointing
+  into the minimal worksheet `parseCell` builds), `patchRows` copied the
+  whole overlay by row at flush, the patch held one span a cell, and
+  `range.format` parsed each cell three times. Now an overlay entry is
+  the cell's bytes only (`pendingCell`; `Cell` and `Each` parse a pending
+  cell when an op reads it), `SetCellStyle` rewrites the old cell's
+  bytes without parsing them (`Sheet.lookup`: the base was scanned whole
+  when indexed, a pending cell when set) and parses only the new ones,
+  `patchRows` walks the overlay's sorted keys, a row with several edits
+  is one span (the bytes between edits copied as they are: same output,
+  one integrity check of the span a row), and `Finish` takes the cell
+  edits out of the overlay as each row is patched. Output is byte for
+  byte the same (the 1.6 M-cell create and range.format, and 19 corpus workbooks
+  with `range.set`, `range.format` on an area, on whole columns, and
+  `range.set` then `border`: 73 outputs and 3 refusals alike).
+  Measured with `/usr/bin/time -l` on the CLI, one run at a time on a
+  loaded machine (load 13 to 98, so times are
+  loose), hunt2's `gen.py` plans (8 columns,
+  strings and numbers, 50,000-row `range.set` ops):
+
+  | command | before | after |
+  | --- | --- | --- |
+  | `create`, 400,000 cells | 492 MB, 2.8 s | 179 MB, 3.4 s |
+  | `apply range.format A:H`, 400,000 cells | 539 MB, 6.4 s | 207 MB, 5.3 s |
+  | `create`, 1.6 M cells (20 MB xlsx, 80 MB sheet XML) | 1,860 MB, 43 s (hunt); 1,624 MB, 77 s (load 98) | 528 to 669 MB, 20 to 43 s |
+  | `apply range.format A:H`, 1.6 M cells | 2,070 MB, 49 to 61 s (hunt); 2,055 MB, 83 s (load 98) | 611 to 665 MB, 16 to 36 s |
+  | `read` (summary / `--sheet` / `--sheet --limit 0`), 1.6 M cells | | 113 / 169 / 281 MB |
+
+  Outputs before and after are identical (`cmp`). So range.format is
+  3.6 to 3.9 times `read --sheet` (its default 10,000-cell limit) and
+  2.2 to 2.4 times a full read of the same workbook; create 3.1 to 4.0
+  and 1.9 to 2.4: within three times a full read, not yet within three
+  times the limited one. In process (`TestMemoryBudgetRangeCells`, 20,000
+  rows of 8 cells): `range.set` peak live 80.4 to 11.7 MB (503 to 73
+  bytes a cell), allocated 962 to 867 MB; `range.format` (N = 5.3 MB of
+  sheet XML) peak live 17.1 N to 4.4 N, allocated 461 N to 172 N. What
+  is left: create's peak is now the plan decoder, not the edit
+  (`cli.Value` is 112 bytes a JSON value: a 22 MB plan of 1.6 M values
+  holds about 330 MB live while it decodes, against about 280 MB at the
+  end of the ops), which is shared engine (`internal/cli`); range.format
+  holds the sheet's original (N) and an overlay of about 130 bytes a
+  cell (map entry and the cell's bytes) until Finish; allocation is
+  about 3.6 KB a written cell of `parseCell`'s `sheet.Scan` of a
+  minimal worksheet (a cheaper one-cell parse in `internal/xlsx/sheet`
+  is the follow-up). `TestScalingRangeCells` checks both ops are
+  linear (bytes and allocations, 1,000 and 4,000 rows).
 - **Corpus** (`TestApplyCorpus`, 1,484 workbooks, the first sheet of
   each): `cell.set` 1,430 ok, 15 refused (`unreadable_target`: a
   chartsheet first, rows out of order, styles without cellXfs);

@@ -353,11 +353,19 @@ func (w *Workspace) Touched() []string {
 // to see what ops wrote without the recalculation policy. A sheet
 // flushed once is written again by a later Flush only when it changed
 // since (its patch is rebuilt over the original).
-func (w *Workspace) Flush() error {
+func (w *Workspace) Flush() error { return w.flush(false) }
+
+// flush is Flush; final (Finish) takes the overlays' cell edits out as
+// they are written (Sheet.buildPatch) and drops the overlays' maps.
+func (w *Workspace) flush(final bool) error {
 	keys := slices.Sorted(maps.Keys(w.open))
 	for _, k := range keys {
-		if err := w.open[k].flush(); err != nil {
+		s := w.open[k]
+		if err := s.write(final); err != nil {
 			return err
+		}
+		if final {
+			s.cells = map[cellKey]pendingCell{}
 		}
 	}
 	return nil
@@ -374,7 +382,9 @@ func (w *Workspace) Finish() error {
 		return errors.New("edit: workspace already finished")
 	}
 	w.finished = true
-	if err := w.Flush(); err != nil {
+	// The patches hold what the overlays wrote; the overlays (about 100
+	// bytes a cell edited) are not kept beside them.
+	if err := w.flush(true); err != nil {
 		return err
 	}
 	if w.values || w.formulas {

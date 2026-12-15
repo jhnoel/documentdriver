@@ -280,12 +280,18 @@ func (s *Sheet) SetCellStyle(row, col, style int) error {
 	if style < 0 {
 		return fmt.Errorf("edit: style %d", style)
 	}
-	c, xml, err := s.current(row, col)
+	// The old cell is not parsed (lookup): only its bytes are rewritten,
+	// and the new ones are parsed by setCellOver.
+	c, err := s.lookup(row, col)
 	if err != nil {
 		return err
 	}
 	if !c.Exists && style == 0 {
 		return nil
+	}
+	xml := c.XML
+	if !c.Exists {
+		xml = s.emptyCell(row, col)
 	}
 	parts, err := splitCell(xml)
 	if err != nil {
@@ -300,7 +306,7 @@ func (s *Sheet) SetCellStyle(row, col, style int) error {
 	if err != nil {
 		return err
 	}
-	return s.setCell(row, col, out, false)
+	return s.setCellOver(c, out, false)
 }
 
 // ClearCell empties cell (row, col)'s content (range.clear): its <f>,
