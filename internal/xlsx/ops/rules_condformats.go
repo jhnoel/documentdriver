@@ -46,6 +46,26 @@ func textOperators() []string {
 	return out
 }
 
+// The messages of the rules checked in part without the document and
+// in part by Run (unkeptBounds, unkeptPriorities).
+const (
+	msgCondFormulaCount = "a cell_is rule takes one formula (two for between and not_between), an expression rule one; other types take none"
+	msgCondFormula      = "each formula must be = and a valid formula"
+	msgCondPriority     = "a priority must be 1 to 2147483647 and given to one rule only"
+)
+
+// maxCondFormulas is the most formula children CT_CfRule holds, from
+// the generated schema's content model (3).
+var maxCondFormulas = func() int {
+	m, _ := schema.ContentModel("x:CT_CfRule")
+	for _, c := range m.Children {
+		if c.Local == "formula" {
+			return c.Max
+		}
+	}
+	return 0
+}()
+
 // textTypes are the rule types that take text.
 var textTypes = []string{"contains_text", "not_contains_text", "begins_with", "ends_with"}
 
@@ -97,15 +117,23 @@ var setCondFormatRules = []Rule{
 			})
 		},
 		`{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"cell_is","operator":"greaterThan","formulas":["=1"]}]}`),
-	rule("a cell_is rule takes one formula (two for between and not_between), an expression rule one; other types take none", "rules",
-		func(o *RangeSetConditionalFormat) bool {
-			return anyRule(o, func(r *CondRule) bool { return len(r.Formulas) != formulaCount(r.Type, r.Operator) })
-		},
-		`{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"cell_is","operator":"between","formulas":["=1"]}]}`),
-	rule("each formula must be = and a valid formula", "rules",
+	// The formula count and each formula's validity are checked here as
+	// far as read can show a stored rule (up to the schema's three
+	// formulas, each = and its text); the rest when the rule is not kept
+	// as stored (unkeptBounds), so a stored rule read shows with more
+	// formulas, or an empty one, is taken back.
+	rule(msgCondFormulaCount, "rules",
 		func(o *RangeSetConditionalFormat) bool {
 			return anyRule(o, func(r *CondRule) bool {
-				return slices.ContainsFunc(r.Formulas, func(f string) bool { return !validRefersTo(f) })
+				n := len(r.Formulas)
+				return n > maxCondFormulas || (n > 0 && formulaCount(r.Type, r.Operator) == 0)
+			})
+		},
+		`{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"duplicate_values","formulas":["=1"]}]}`),
+	rule(msgCondFormula, "rules",
+		func(o *RangeSetConditionalFormat) bool {
+			return anyRule(o, func(r *CondRule) bool {
+				return slices.ContainsFunc(r.Formulas, func(f string) bool { return !strings.HasPrefix(f, "=") })
 			})
 		},
 		`{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"expression","formulas":["A1>0"]}]}`),
@@ -143,18 +171,12 @@ var setCondFormatRules = []Rule{
 			})
 		},
 		`{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"above_average","std_dev":4}]}`),
-	rule("a priority must be 1 to 2147483647 and given to one rule only", "rules",
+	// A priority given twice is refused when the rules giving it do
+	// not keep their replaced rules' (unkeptPriorities): a block read
+	// shows with rules sharing a priority is taken back.
+	rule(msgCondPriority, "rules",
 		func(o *RangeSetConditionalFormat) bool {
-			seen := map[int]bool{}
-			return anyRule(o, func(r *CondRule) bool {
-				if r.Priority == nil {
-					return false
-				}
-				p := *r.Priority
-				bad := p < 1 || p > math.MaxInt32 || seen[p]
-				seen[p] = true
-				return bad
-			})
+			return anyRule(o, func(r *CondRule) bool { return r.Priority != nil && (*r.Priority < 1 || *r.Priority > math.MaxInt32) })
 		},
 		`{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"unique_values","priority":0}]}`),
 	rule("a dxf sets bold, italic, underline, color, fill or border; colours are six hex digits, RRGGBB; border is a line style other than none ("+strings.Join(schema.Enum("x:ST_BorderStyle")[1:], ", ")+"), and border_color comes with it", "rules",

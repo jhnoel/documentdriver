@@ -674,7 +674,16 @@ deleted goes); `sheet.rename` and `sheet.delete` rewrite their formulas.
 Conditional formatting (contract change, owner sign-off pending):
 `range.set_conditional_format` gives the cells of `at` one block of
 conditional formatting rules whose range is `at` (one or more areas,
-as for `range.set_validation`). It replaces the blocks each of whose
+as for `range.set_validation`). A sheet may hold several blocks at
+the same range, or at ranges that overlap; `read` lists each, and its
+rules' priorities tell them apart (contract change, owner sign-off
+pending). When `rules` give a priority one of whose rules holds in
+exactly one block at the same areas as `at`, the set replaces that
+block alone, where it is stored: every other block, at the same areas,
+inside `at` or crossing it, stays as it is. When they name more than
+one such block it is `operation_failed` at `rules` (`detail` the
+range), unless the entry is one of them as `read` shows it, which
+writes nothing. Otherwise it replaces the blocks each of whose
 areas lies inside one area of `at`, and is `operation_failed` (path
 `at`, `detail` the block's range) when a block has cells both inside
 and outside `at`. `range.delete_conditional_format` removes the
@@ -705,7 +714,14 @@ that leaves it out keeps the priority of the rule it replaces (at the
 same index of the block at the same areas), and a new rule takes the
 next after the sheet's largest; a priority another rule on the sheet
 holds is `operation_failed` at `rules[i].priority` (a duplicate the
-file already had is kept, not refused). `dxf` is stored as a new
+file already had is kept, not refused; so are rules of one block that
+share a priority, each keeping its own). A rule kept as stored (equal
+to what `read` shows for it, as above) is not held to the formula
+count, formula and priority rules: `read` shows a stored rule's
+formulas as stored (more than its operator takes, or an empty one,
+`=`), and sending it back writes nothing; a rule the set writes is
+held to them, `invalid_operation` at `rules` (contract change, owner
+sign-off pending). `dxf` is stored as a new
 entry of the styles part's differential formats, or an existing one
 with the same bytes, in the form Excel writes; a workbook without a
 styles part gains one. `color_scale`, `data_bar`, `icon_set`,

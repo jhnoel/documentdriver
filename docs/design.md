@@ -4696,6 +4696,31 @@ changed.
   of touching elements as one span: one empty replacement per element
   made the splice's junction check quadratic (4,000 blocks took 24 s,
   ratio 13; now 1.9 s, ratio 4).
+- **Blocks sharing a range (2026-12-15, owner sign-off pending).**
+  LibreOffice writes one block per rule at the same sqref
+  (libreoffice-core `tdf148820.xlsx`: five at `Summary!D20`), and
+  blocks overlap (`tdf170298.xlsx`: `A7` and `A7:AP7`). Replacing
+  every block inside `at` made sending one entry back delete its
+  siblings, and an overlapping one was refused as crossing. Read
+  already shows every rule's priority (`sheet.ShowRule` requires one),
+  so the priorities are the block's identity; no field was added.
+  `ops.NamedCondBlocks` finds the blocks at exactly `at`'s areas that
+  hold a priority the entry gives: one is replaced alone, in place, and
+  nothing else is looked at (no crossing check: the others stay);
+  several is a refusal unless the entry is one of them unchanged; none
+  keeps the range semantics above. ClosedXML stores cell_is and
+  expression rules with extra or empty formulas
+  (`Extra_formulas_*.xlsx`) and rules of one block sharing a priority
+  (`TemplateWithTableSourcePivotTables.xlsx`); read shows them, so the
+  plan rules now check without the document only what read cannot show
+  (more than the schema's three formulas, a formula without `=`,
+  formulas on a type that takes none, a priority out of range), and
+  `Run` checks the rest (`unkeptBounds`, `unkeptPriorities`) on the
+  rules it writes, not on rules kept as stored. `AssignPriorities`
+  lets rules share a priority when each keeps its own. Messages, codes
+  and paths are those of the plan rules. `range.delete_conditional_format`
+  is unchanged: it takes no rules, so it cannot name one of several
+  blocks at a range.
 - **Read-only.** colorScale, dataBar, iconSet, timePeriod,
   containsErrors and notContainsErrors show type and priority with a
   note and are refused on write (their settings, cfvo lists and
@@ -4707,22 +4732,32 @@ changed.
   plans through the real gate with read-back, bytes, untouched parts,
   atomicity, determinism, shifts before and after), `Identity`,
   `Refused` (36), `KeepStoredFormula`, `KeepDxf`,
-  `InheritedDuplicatePriority`, `DxfsOther`, `NoStylesPart`, the
-  `laws.Suite` in `laws_condformats_test.go`, `TestScalingCondFormats`
+  `InheritedDuplicatePriority`, `DxfsOther`, `NoStylesPart`,
+  `SharedIdentity`, `SharedSetOne` (other blocks byte-identical),
+  `SharedRefused`, the
+  `laws.Suite` in `laws_condformats_test.go` (targets told apart by
+  their priorities; `TestLawsCondFormatsShared` with no budget), `TestScalingCondFormats`
   (apply set and delete, read), `FuzzReadConditionalFormats`, and
   LibreOffice's conversion of a written workbook, which keeps every
   rule and dxf (it renumbers priorities). Corpus (1,488 workbooks, 43
   without a readable summary): 927 blocks read (751 expression, 246
   cell_is, 160 color_scale, 146 data_bar, 120 icon_set, 90
-  above_average, 42 top10 rules, and fewer of the rest); 424 sendable
-  blocks sent back as one no-op plan per workbook (87 plans); not
-  sendable: 421 with a read-only type, 74 sharing cells with another
-  block, 8 with stored values outside the op's bounds; 73 x14 notes.
+  above_average, 42 top10 rules, and fewer of the rest); 506 sendable
+  blocks sent back as one no-op plan per workbook (98 plans; 424 and
+  87 before blocks sharing a range were sendable); not sendable: 421
+  with a read-only type (74 sharing cells with another block and 8
+  with stored values outside the op's bounds were not sendable
+  before); 73 x14 notes. Each block sent back alone through the CLI
+  (`--dry-run`, every sheet of every workbook): 470 no-ops, 374
+  refused as read-only types; before, 413 no-ops, 29 written (each
+  deleting sibling blocks), 20 refused as crossing, 8 refused for
+  stored formulas or a shared priority.
   A cell_is rule with a dxf on A1:A10 of the first sheet: 1,377 ok, 52
   refused by the op's rules (23 crossing, 15 x14, 14 read-only rules
   inside), 15 unreadable targets (11 sheets that are not worksheets or
   cannot be edited, 3 styles parts without cellXfs, 1 Hancell dxfs). The laws
-  ran on every workbook with blocks (227 inverses read back). Not
+  ran on every workbook with blocks (232 inverses read back, 6
+  documented refusals; 227 before). Not
   verified in Excel.
 
 ### Cell comments (2026-12-14, owner sign-off pending)

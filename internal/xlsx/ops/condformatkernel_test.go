@@ -11,7 +11,8 @@ import (
 
 // TestAssignPriorities: given priorities stay, the others follow the
 // largest of the sheet's and the given ones, and a priority given twice
-// or held by a rule left on the sheet is refused at its rule.
+// (unless every rule giving it keeps its replaced rule's) or held by a
+// rule left on the sheet is refused at its rule.
 func TestAssignPriorities(t *testing.T) {
 	p := func(n int) *int { return &n }
 	for _, c := range []struct {
@@ -26,7 +27,11 @@ func TestAssignPriorities(t *testing.T) {
 		{given: []*int{nil, p(20)}, all: []int{1}, want: []int{21, 20}},
 		{given: []*int{p(5)}, all: []int{5}, used: []int{5}, bad: "rules[0].priority"},
 		{given: []*int{p(5), nil}, own: []bool{true, false}, all: []int{5}, used: []int{5}, want: []int{5, 6}},
-		{given: []*int{p(5), p(5)}, own: []bool{true, true}, all: []int{5}, bad: "rules[1].priority"},
+		// Rules of a block sharing a priority each keep it (ClosedXML
+		// TemplateWithTableSourcePivotTables.xlsx); was refused before.
+		{given: []*int{p(5), p(5)}, own: []bool{true, true}, all: []int{5}, want: []int{5, 5}},
+		{given: []*int{p(5), p(5)}, own: []bool{true, false}, all: []int{5}, bad: "rules[1].priority"},
+		{given: []*int{p(5), p(5)}, own: []bool{false, true}, all: []int{5}, bad: "rules[1].priority"},
 		{given: []*int{p(4), p(4)}, bad: "rules[1].priority"},
 		{given: []*int{nil}, all: []int{2147483647}, bad: "rules[0].priority"},
 	} {
@@ -129,5 +134,36 @@ func TestCondBlockElement(t *testing.T) {
 	}
 	if _, err := CondBlockElement("", "A1", []CondRuleSource{{Kept: "<cfRule/>"}}, "", xmlscan.Token{}, 0, false); err == nil {
 		t.Error("a kept rule without its block: no error")
+	}
+}
+
+// TestCondFormatRulesWithoutDocument: what read shows of a stored rule
+// passes the rules checked without the document (more formulas than
+// the operator takes, up to the schema's three; an empty formula; two
+// rules sharing a priority), so a send-back reaches Run, which refuses
+// it only when the rule is not kept (TestCondFormatsShared* in apply);
+// more than three formulas, a formula without =, formulas on a type
+// that takes none, and priority 0 are refused at parse time.
+func TestCondFormatRulesWithoutDocument(t *testing.T) {
+	set := func(rules string) string {
+		return `{"ops":[{"op":"range.set_conditional_format","at":"Budget!A1","rules":` + rules + `}]}`
+	}
+	for _, c := range []struct {
+		rules string
+		bad   bool
+	}{
+		{`[{"type":"cell_is","operator":"between","formulas":["=$D$2","=$E$2","=$F$2"]}]`, false},
+		{`[{"type":"cell_is","operator":"less_than","formulas":["=$D$5","=","="]}]`, false},
+		{`[{"type":"expression","priority":6,"formulas":["=1"]},{"type":"expression","priority":6,"formulas":["=2"]}]`, false},
+		{`[{"type":"cell_is","operator":"between","formulas":["=1"]}]`, false},
+		{`[{"type":"cell_is","operator":"between","formulas":["=1","=2","=3","=4"]}]`, true},
+		{`[{"type":"expression","formulas":["A1>0"]}]`, true},
+		{`[{"type":"duplicate_values","formulas":["=1"]}]`, true},
+		{`[{"type":"unique_values","priority":0}]`, true},
+	} {
+		_, errs := ParsePlan([]byte(set(c.rules)))
+		if (len(errs) > 0) != c.bad {
+			t.Errorf("%s: %v, want refused %v", c.rules, errs, c.bad)
+		}
 	}
 }

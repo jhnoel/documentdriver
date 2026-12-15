@@ -174,18 +174,49 @@ func CondFormatsInside(blocks []sheet.CFBlock, sheetName string, at []sheet.Box,
 		if !b.AreasOK || !boxesMeet(b.Areas, at) {
 			continue
 		}
-		detail := sqrefText(sheetName, b.Areas)
-		switch {
-		case !boxesInside(b.Areas, at):
-			return nil, &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "the range cuts a conditional format: give a range that holds all of its cells, or none of them", Detail: detail}
-		case b.Pivot:
-			return nil, &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "a pivot table's conditional format is inside the range; the tool does not write it", Detail: detail}
-		case b.Opaque && !opaqueOK:
-			return nil, &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "a conditional format inside the range holds markup the tool does not model; it can be deleted but not replaced", Detail: detail}
+		if !boxesInside(b.Areas, at) {
+			return nil, &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "the range cuts a conditional format: give a range that holds all of its cells, or none of them", Detail: sqrefText(sheetName, b.Areas)}
+		}
+		if err := CondBlockReplaceable(b, sheetName, opaqueOK); err != nil {
+			return nil, err
 		}
 		in = append(in, i)
 	}
 	return in, nil
+}
+
+// CondBlockReplaceable returns nil when a set or delete may take out
+// block b: a pivot table's block is a Rejection (operation_failed at
+// at, detail its range; the pivot table names its rules), and with
+// opaqueOK false so is one holding markup the tool does not model.
+func CondBlockReplaceable(b sheet.CFBlock, sheetName string, opaqueOK bool) error {
+	switch {
+	case b.Pivot:
+		return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "a pivot table's conditional format is inside the range; the tool does not write it", Detail: sqrefText(sheetName, b.Areas)}
+	case b.Opaque && !opaqueOK:
+		return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "a conditional format inside the range holds markup the tool does not model; it can be deleted but not replaced", Detail: sqrefText(sheetName, b.Areas)}
+	}
+	return nil
+}
+
+// NamedCondBlocks returns, in order, the indexes of the blocks whose
+// areas are areas (in the same order, as read shows them) and one of
+// whose rules has one of the priorities given: the blocks an entry of
+// read's conditional_formats, sent back, names. Read shows each rule's
+// priority, so an entry sent back names the block it was read from
+// (and every block at the same areas that shares one of its
+// priorities).
+func NamedCondBlocks(blocks []sheet.CFBlock, areas []sheet.Box, given []int) []int {
+	var out []int
+	for i, b := range blocks {
+		if !b.AreasOK || !slices.Equal(b.Areas, areas) {
+			continue
+		}
+		if slices.ContainsFunc(b.Rules, func(r sheet.CFRule) bool { return r.HasPriority && slices.Contains(given, r.Priority) }) {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // RulePriorities returns the priorities of the rules of blocks, those
@@ -213,9 +244,10 @@ func RulePriorities(blocks []sheet.CFBlock, skip []int, extra []int) []int {
 // one used holds, is a Rejection at rules[i].priority; so is a next
 // priority past the largest int (2,147,483,647). own[i] (own may be
 // nil) marks given[i] as the priority the replaced rule at the same
-// index already held: it is not checked against used, since a
-// duplicate the input already had (LibreOffice writes them) is not one
-// the write introduces.
+// index already held: it is not checked against used, nor against the
+// other rules given it that are own too, since a duplicate the input
+// already had (LibreOffice writes blocks sharing priorities, ClosedXML
+// rules of one block sharing one) is not one the write introduces.
 func AssignPriorities(given []*int, own []bool, all, used []int) ([]int, error) {
 	next := 0
 	for _, p := range all {
@@ -227,6 +259,8 @@ func AssignPriorities(given []*int, own []bool, all, used []int) ([]int, error) 
 		}
 	}
 	out := make([]int, len(given))
+	// seen maps each priority given so far to whether every rule that
+	// took it keeps its replaced rule's (own).
 	seen := map[int]bool{}
 	for i, g := range given {
 		field := "rules[" + strconv.Itoa(i) + "].priority"
@@ -239,10 +273,12 @@ func AssignPriorities(given []*int, own []bool, all, used []int) ([]int, error) 
 			next++
 			out[i] = next
 		}
-		if seen[out[i]] || (!(i < len(own) && own[i]) && slices.Contains(used, out[i])) {
+		mine := i < len(own) && own[i]
+		allOwn, dup := seen[out[i]]
+		if (dup && !(allOwn && mine)) || (!mine && slices.Contains(used, out[i])) {
 			return nil, Refuse(cli.CodeOperationFailed, field, "priority %d is another rule's on the sheet; priorities are unique", out[i])
 		}
-		seen[out[i]] = true
+		seen[out[i]] = mine && (!dup || allOwn)
 	}
 	return out, nil
 }
