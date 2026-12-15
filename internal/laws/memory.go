@@ -53,10 +53,11 @@ func MB(n float64) uint64 { return uint64(n * (1 << 20)) }
 
 // MeasureMemory runs f once, giving it the checkpoint function, and
 // returns its peak live heap over the checkpoints and its allocation.
+// Objects f takes from a sync.Pool count as allocated.
 func MeasureMemory(f func(mark func(string)) error) (Memory, error) {
 	var m Memory
 	var ms runtime.MemStats
-	runtime.GC()
+	emptyPools()
 	runtime.ReadMemStats(&ms)
 	base, before := ms.HeapAlloc, ms.TotalAlloc
 	mark := func(name string) {

@@ -1,6 +1,10 @@
 package laws
 
-import "testing"
+import (
+	"errors"
+	"sync"
+	"testing"
+)
 
 // TestVerdict checks the scaling verdict, the absolute floor included:
 // near-zero noise passes, linear work passes, and quadratic work fails
@@ -27,6 +31,45 @@ func TestVerdict(t *testing.T) {
 	} {
 		if got := verdict(c.name, c.small, c.large); len(got) != c.fails {
 			t.Errorf("%s: %d failures %q, want %d", c.name, len(got), got, c.fails)
+		}
+	}
+}
+
+// TestMeasureCountsPooledObjects checks that Measure and MeasureMemory
+// count an object the run takes from a sync.Pool as allocated, every
+// time: a pool keeps // objects per P and across one garbage collection, so whether a run
+// reuses one depended on which P the run landed on, and a scaling row
+// whose operation takes a pooled 1 MB compressor (archive/zip's) measured
+// it in some runs and not in others.
+func TestMeasureCountsPooledObjects(t *testing.T) {
+	const size = 1 << 20
+	pool := sync.Pool{New: func() any { return new([size]byte) }}
+	run := func() error {
+		b, ok := pool.Get().(*[size]byte)
+		if !ok {
+			return errors.New("pool returned a foreign value")
+		}
+		b[0]++
+		pool.Put(b)
+		return nil
+	}
+	if err := run(); err != nil { // fill the pool, as a warm run does
+		t.Fatal(err)
+	}
+	for i := range 20 {
+		c, err := Measure(1, run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Bytes < size {
+			t.Fatalf("measure %d: %d bytes, want at least %d: a pooled object was reused across the measure", i, c.Bytes, size)
+		}
+		m, err := MeasureMemory(func(func(string)) error { return run() })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Alloc < size {
+			t.Fatalf("memory measure %d: %d bytes allocated, want at least %d: a pooled object was reused across the measure", i, m.Alloc, size)
 		}
 	}
 }

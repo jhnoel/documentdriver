@@ -30,12 +30,13 @@ type Cost struct {
 }
 
 // Measure runs f runs times (at least once) and returns the bytes and
-// allocations of the first run and the best time of all runs.
+// allocations of the first run and the best time of all runs. Objects
+// the run takes from a sync.Pool count as allocated.
 func Measure(runs int, f func() error) (Cost, error) {
 	var c Cost
 	for i := range max(runs, 1) {
 		var before, after runtime.MemStats
-		runtime.GC()
+		emptyPools()
 		runtime.ReadMemStats(&before)
 		start := time.Now()
 		if err := f(); err != nil {
@@ -52,6 +53,18 @@ func Measure(runs int, f func() error) (Cost, error) {
 		}
 	}
 	return c, nil
+}
+
+// emptyPools collects garbage twice, which empties every sync.Pool: the
+// first collection moves a pool's objects to its victim cache, the
+// second drops them. A measured run then counts an object it takes from
+// a pool (archive/zip's 1 MB flate compressor) as allocated every time,
+// as a fresh process does. After one collection the victim cache still
+// held them, and whether a run reused one depended on which P it ran on
+// (a pool's private slot is per P), so the count flipped between runs.
+func emptyPools() {
+	runtime.GC()
+	runtime.GC()
 }
 
 // Scales measures run on an input built for Small and for Large units

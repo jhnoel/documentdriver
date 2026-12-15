@@ -29,6 +29,16 @@ const officeCore = officeHead + `<dc:title>T &amp; U</dc:title><dc:subject>S</dc
 // officedocument spelling beside core.xml by the OPC type) holding body.
 func pkgWith(t *testing.T, relType, body string) *opc.Package {
 	t.Helper()
+	pkg, err := opc.OpenBytes(zipWith(t, relType, body), opc.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pkg
+}
+
+// zipWith returns the zip bytes of the package pkgWith opens.
+func zipWith(t *testing.T, relType, body string) []byte {
+	t.Helper()
 	rels := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
 	switch relType {
 	case "":
@@ -55,11 +65,7 @@ func pkgWith(t *testing.T, relType, body string) *opc.Package {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkg, err := opc.OpenBytes(b, opc.Limits{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return pkg
+	return b
 }
 
 // TestParse reads each property of an Office-form part, and the cases a
