@@ -183,13 +183,6 @@ func lawOwnsShape(t laws.Target, e *tree.Node) bool {
 	return lawOwns(t, e, false)
 }
 
-// lawOwnsConnector reports whether unit e belongs to the connector
-// a law target names: its Shape unit, and its Connect rows
-// (FromSheet is the connector).
-func lawOwnsConnector(t laws.Target, e *tree.Node) bool {
-	return lawOwns(t, e, true)
-}
-
 // lawOwns reports whether unit e belongs to the shape of t: a
 // Shape with its ID, and, when connector is set, a Connect whose
 // FromSheet is the shape. Container units (Shapes, Connects) are
@@ -628,9 +621,12 @@ func flipsSuite() *laws.Suite[flipsValue] {
 	}
 }
 
-// endsSuite is the connector ends suite: one target per free end,
-// object.set from or to. A glued end is not a target: sending it
-// back as a free point frees it, so it has no identity.
+// endsSuite is the connector ends suite: one target per end, free
+// or glued, object.set from or to. A glued end sent back as read
+// shows it keeps its glue and writes nothing (identity); varied, it
+// is placed at the point and freed, so its Connect row goes: the
+// suite compares Shape units and the Connects container, which the
+// connector owns (glueUnits, lawOwnsGlue).
 func endsSuite() *laws.Suite[[2]float64] {
 	return &laws.Suite[[2]float64]{
 		Name: "ends",
@@ -650,13 +646,13 @@ func endsSuite() *laws.Suite[[2]float64] {
 					if o.Kind != model.Connector || glued[lawShapeIDOf(o.ID)] || dup[lawShapeIDOf(o.ID)] {
 						continue
 					}
-					if o.From != nil && o.FromGlue == "" {
+					if o.From != nil {
 						out = append(out, laws.Value[[2]float64]{
 							Target: laws.Target{Part: lp.part, Addr: o.ID + "#from"},
 							V:      [2]float64{o.From.X, o.From.Y},
 						})
 					}
-					if o.To != nil && o.ToGlue == "" {
+					if o.To != nil {
 						out = append(out, laws.Value[[2]float64]{
 							Target: laws.Target{Part: lp.part, Addr: o.ID + "#to"},
 							V:      [2]float64{o.To.X, o.To.Y},
@@ -678,8 +674,8 @@ func endsSuite() *laws.Suite[[2]float64] {
 		Vary:    func(_ *rand.Rand, _ laws.Target, cur [2]float64) [2]float64 { return [2]float64{cur[0] + 10, cur[1]} },
 		Apply:   lawApply,
 		Refused: lawRefused,
-		Units:   edit.Units(),
-		Owns:    lawOwnsConnector,
+		Units:   glueUnits{},
+		Owns:    lawOwnsGlue,
 		Fail:    lawFail,
 		Budget:  3,
 	}

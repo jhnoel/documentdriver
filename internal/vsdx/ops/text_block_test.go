@@ -378,11 +378,11 @@ func TestTextBoxPlacements(t *testing.T) {
 }
 
 // TestTextBoxPlanErrors checks the plan-shape faults of box and angle.
+// A box whose width or height is not positive is checked against the
+// document (read's own box is a no-op): TestTextBoxNonPositive.
 func TestTextBoxPlanErrors(t *testing.T) {
 	for _, c := range []struct{ tb, code, path string }{
 		{`{"box":[0,0,10]}`, "invalid_operation", "ops[0].text_block.box"},
-		{`{"box":[0,0,0,10]}`, "invalid_operation", "ops[0].text_block.box"},
-		{`{"box":[0,0,10,-1]}`, "invalid_operation", "ops[0].text_block.box"},
 		{`{"angle":"30"}`, "invalid_plan", "ops[0].text_block.angle"},
 	} {
 		_, errs := ops.ParsePlan([]byte(`{"ops":[{"op":"object.set","at":"page0/s1","text_block":` + c.tb + `}]}`))

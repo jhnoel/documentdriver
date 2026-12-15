@@ -605,7 +605,8 @@ func (s *PageSetSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 
 // DecodePlan implements cli.PlanDecoder: an object {box, angle,
 // valign, margins, background} with at least one member. box is four
-// finite numbers with positive width and height, angle finite
+// finite numbers (positive width and height are checked when it is
+// written, as the box read shows is a no-op whatever its size), angle finite
 // degrees; valign is top, middle or
 // bottom; margins one number (all four sides) or four, each finite and
 // 0 or more; background "none", #RRGGBB, or {hex, transparency} with
@@ -632,8 +633,8 @@ func (tb *TextBlockSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			if len(d.Errs()) > n {
 				continue
 			}
-			if len(b) != 4 || !addFinite(b) || !(b[2] > 0) || !(b[3] > 0) {
-				d.Add(cli.Errorf(cli.CodeInvalidOperation, mp, "box: want [x, y, width, height], finite, with positive width and height"), m.Value)
+			if len(b) != 4 || !addFinite(b) {
+				d.Add(cli.Errorf(cli.CodeInvalidOperation, mp, "box: want [x, y, width, height], finite"), m.Value)
 				continue
 			}
 			tb.Box = b

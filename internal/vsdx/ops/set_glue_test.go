@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -261,10 +262,12 @@ func TestSetGlueIdentity(t *testing.T) {
 }
 
 // TestSetGlueFreeEnd checks the from/to form: moving V5 s4's end
-// to a free point frees it (its dangling Connect to s9 and its end
-// formula go) and the transform follows by OneD.
+// to a free point (6 pt right of where read shows it; the shown point
+// itself keeps the glue, TestSetGlueShownEndKeepsGlue) frees it (its
+// dangling Connect to s9 and its end formula go) and the transform
+// follows by OneD.
 func TestSetGlueFreeEnd(t *testing.T) {
-	out, changed, _, err := glueRun(t, &ObjectSetSpec{At: "page0/s4", To: []float64{504, 144}}, nil)
+	out, changed, _, err := glueRun(t, &ObjectSetSpec{At: "page0/s4", To: []float64{510, 144}}, nil)
 	if err != nil {
 		t.Fatalf("setEnds: %v", err)
 	}
@@ -276,12 +279,11 @@ func TestSetGlueFreeEnd(t *testing.T) {
 	if s4.ToGlue != "" {
 		t.Errorf("s4 to_glue = %q, want free after a to move", s4.ToGlue)
 	}
-	gluePt(t, "s4 to", s4.To, [2]float64{504, 144})
+	gluePt(t, "s4 to", s4.To, [2]float64{510, 144})
 	gluePt(t, "s4 from", s4.From, [2]float64{396, 144})
 	xml := glueShapeXML(t, out, "page0/s4")
-	// Ends are now 5.5 to 7 inches: PinX 6.25, Width 1.5 unchanged
-	// here, so check the end cells carry no formula.
-	if strings.Contains(xml, "EndX' V='7' F=") {
+	// The end cells carry no formula once freed.
+	if regexp.MustCompile(`N='EndX'[^>]*F=`).MatchString(xml) {
 		t.Errorf("s4 EndX still has a formula after freeing: %s", xml)
 	}
 	for _, raw := range page.Hazards {
@@ -299,14 +301,14 @@ func TestSetGlueFreeEnd(t *testing.T) {
 }
 
 // TestSetGlueUnitsIn checks from/to in inches: with units "in",
-// to [7,2] is the view point (504,144) points, stored (7,9).
+// to [7.25,2] is the view point (522,144) points, stored (7.25,9).
 func TestSetGlueUnitsIn(t *testing.T) {
 	src := vsdxtest.Fixture(t, "v5-glue")
 	w, err := edit.Begin(src)
 	if err != nil {
 		t.Fatalf("Begin: %v", err)
 	}
-	if _, _, err := setEnds(w, &ObjectSetSpec{At: "page0/s4", To: []float64{7, 2}}, nil, "in"); err != nil {
+	if _, _, err := setEnds(w, &ObjectSetSpec{At: "page0/s4", To: []float64{7.25, 2}}, nil, "in"); err != nil {
 		t.Fatalf("setEnds: %v", err)
 	}
 	if err := w.Verify(); err != nil {
@@ -318,9 +320,38 @@ func TestSetGlueUnitsIn(t *testing.T) {
 	}
 	w.Tx().Rollback()
 	s4 := glueFind(t, glueRead(t, out), "page0/s4")
-	gluePt(t, "s4 to", s4.To, [2]float64{504, 144})
+	gluePt(t, "s4 to", s4.To, [2]float64{522, 144})
 	if s4.ToGlue != "" {
 		t.Errorf("s4 to_glue = %q, want free", s4.ToGlue)
+	}
+}
+
+// TestSetGlueShownEndKeepsGlue checks finding 8 of the bug hunt: a
+// glued end's from or to sent back as read shows it (V5 s4's to,
+// glued to the missing s9; s3's from, glued to s1 by a Connect row,
+// in points and in inches) keeps its glue and writes nothing.
+func TestSetGlueShownEndKeepsGlue(t *testing.T) {
+	for _, c := range []struct {
+		spec  *ObjectSetSpec
+		units string
+	}{
+		{&ObjectSetSpec{At: "page0/s4", To: []float64{504, 144}}, "pt"},
+		{&ObjectSetSpec{At: "page0/s4", To: []float64{7, 2}}, "in"},
+		{&ObjectSetSpec{At: "page0/s3", From: []float64{180, 144}}, "pt"},
+	} {
+		src := vsdxtest.Fixture(t, "v5-glue")
+		w, err := edit.Begin(src)
+		if err != nil {
+			t.Fatalf("Begin: %v", err)
+		}
+		changed, stale, err := setEnds(w, c.spec, nil, c.units)
+		w.Tx().Rollback()
+		if err != nil {
+			t.Fatalf("%s %s: setEnds: %v", c.spec.At, c.units, err)
+		}
+		if len(changed) != 0 || stale != "" {
+			t.Errorf("%s %s: changed %v, stale %q; want nothing (the shown end keeps its glue)", c.spec.At, c.units, changed, stale)
+		}
 	}
 }
 

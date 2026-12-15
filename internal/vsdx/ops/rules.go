@@ -108,6 +108,18 @@ func pointOK(s string) bool {
 	return strconv.Itoa(n) == s
 }
 
+// boxRule is the rule a box breaks when it is not [x, y, width,
+// height] with positive width and height: object.add's check, and
+// object.set's (and text_block's) when the box is not the one read
+// shows.
+const boxRule = "box must be four numbers with positive width and height"
+
+// boxSetRule is object.set's document-independent box rule: four
+// numbers. Whether the width and height are positive is checked
+// against the document, as a box read shows (a connector drawn right
+// to left, a shape of zero height) sent back is a no-op.
+const boxSetRule = "box must be four numbers"
+
 // boxOK reports whether b is [x, y, width, height] with positive
 // width and height.
 func boxOK(b []float64) bool { return len(b) == 4 && b[2] > 0 && b[3] > 0 }
@@ -202,7 +214,7 @@ func checkObjectAdd(s *ObjectAddSpec) (string, string, bool) {
 		return "shape takes box or pin, not both", "pin", true
 	}
 	if s.Box != nil && !boxOK(s.Box) {
-		return "box must be four numbers with positive width and height", "box", true
+		return boxRule, "box", true
 	}
 	if s.Pin != nil && !pointOK2(s.Pin) {
 		return "pin must be two numbers", "pin", true
@@ -234,8 +246,8 @@ func checkObjectSet(s *ObjectSetSpec) (string, string, bool) {
 	if !addressOK(s.At, vsd.KindShape) {
 		return "at must be a shape address or $name", "at", true
 	}
-	if s.Box != nil && !boxOK(s.Box) {
-		return "box must be four numbers with positive width and height", "box", true
+	if s.Box != nil && len(s.Box) != 4 {
+		return boxSetRule, "box", true
 	}
 	if s.From != nil && !pointOK2(s.From) {
 		return "from must be two numbers", "from", true
@@ -433,7 +445,7 @@ func checkPictureAdd(s *ObjectAddSpec) (string, string, bool) {
 		return "shape takes box or pin, not both", "pin", true
 	}
 	if s.Box != nil && !boxOK(s.Box) {
-		return "box must be four numbers with positive width and height", "box", true
+		return boxRule, "box", true
 	}
 	if s.Pin != nil && !pointOK2(s.Pin) {
 		return "pin must be two numbers", "pin", true

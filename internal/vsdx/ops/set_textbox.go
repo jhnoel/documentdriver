@@ -33,7 +33,9 @@ type textBoxWrite struct {
 // scaled by scale; a member left out keeps its value), through
 // place.TextCellsFor: the block pinned at its centre. Nothing is
 // written when the box and angle read shows already equal the wanted
-// ones (in read's rounding). Each cell is written in Visio's form: a
+// ones (in read's rounding), whatever their size; a different box
+// whose width or height is not positive is invalid_operation at
+// text_block.box. Each cell is written in Visio's form: a
 // plain value, TxtLocPinX and TxtLocPinY with Visio's TxtWidth*0.5 and
 // TxtHeight*0.5 formulas, and, on a shape whose TxtPinX and TxtPinY
 // follow Controls.TextPosition (the Dynamic connector), the control's
@@ -73,6 +75,9 @@ func textBoxCells(ws *edit.Workspace, st *styleShape, a vsd.Address, addr string
 	}
 	if same {
 		return out, nil
+	}
+	if tb.Box != nil && !boxOK(tb.Box) {
+		return out, cli.Errorf(cli.CodeInvalidOperation, "text_block.box", "%s: %s", addr, boxRule)
 	}
 	next, err := place.TextCellsFor(want, loc.t, loc.f, pg.height)
 	if err != nil {

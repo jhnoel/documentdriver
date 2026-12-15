@@ -258,7 +258,7 @@ var objectAddRules = []string{
 	"shape takes no to_glue",
 	"shape needs box or pin",
 	"shape takes box or pin, not both",
-	"box must be four numbers with positive width and height",
+	boxRule,
 	"pin must be two numbers",
 	"from must be two numbers",
 	"to must be two numbers",
@@ -288,7 +288,7 @@ var objectAddRefuses = []string{
 // listed here.
 var objectSetRules = []string{
 	"at must be a shape address or $name",
-	"box must be four numbers with positive width and height",
+	boxSetRule,
 	"from must be two numbers",
 	"to must be two numbers",
 	"from_glue must name a shape or $name, with an optional point, or none",
@@ -300,6 +300,7 @@ var objectSetRules = []string{
 // per line. Chunk CC7.
 var objectSetRefuses = []string{
 	"formula-bound cells: a cell bound to a formula vsdx does not evaluate",
+	"box or text_block box with a width or height that is not positive, unless it is the box read shows (a no-op): invalid_operation",
 	"containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
 	"a member of a container or list (Relationships DEPENDSON): its geometry is not edited in v1",
 	"scaled-page geometry: geometry is not edited on a page with a drawing scale",

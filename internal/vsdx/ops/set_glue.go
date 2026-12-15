@@ -104,15 +104,6 @@ func setEnds(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, un
 	if err := nodeRefusal(r, node, shapeAddr, "at", false); err != nil {
 		return nil, "", err
 	}
-	if s.From != nil || s.To != nil {
-		field := "from"
-		if s.From == nil {
-			field = "to"
-		}
-		if err := scaledRefusal(r, d, a.Container, a.PageDup, pageAddr, field); err != nil {
-			return nil, "", err
-		}
-	}
 	h := addHead(node, 0, false)
 	if _, _, has := r.Cell(h, sheet.ShapeCell(vsd.CellBeginX)); !has {
 		return nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s is not a 1-D shape: from/to and glue apply to a connector", shapeAddr)
@@ -140,37 +131,34 @@ func setEnds(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, un
 	}
 	curBeginView := place.Point(loc.f, beginX, beginY, pg.height)
 	curEndView := place.Point(loc.f, endX, endY, pg.height)
-	// A glue equal to the end's current glue writes nothing
-	// (Fable identity): it is treated as unchanged, so its
-	// cached value (and the position's round-trip) is kept.
-	// The check needs the Connect equality and the end
-	// formulas already in the wanted form: a Connector with
-	// the row but no formula (V5 stores none) is a real
-	// write, not an identity.
-	if beginReq.glued && !beginReq.pointGiven {
-		if target, point, whole, present := currentGlue(pg.root, a.Shape, true); present && target == beginReq.glue.id && whole == beginReq.isWhole() && (whole || point == beginReq.glue.point) {
-			wantFormula := glueFormula(beginReq.glue.id, beginReq.glue.point)
-			if beginReq.isWhole() {
-				wantFormula = walkFormula(true)
-			}
-			xf, _ := cur.formula(vsd.CellBeginX)
-			yf, _ := cur.formula(vsd.CellBeginY)
-			if xf == wantFormula && yf == wantFormula {
-				beginReq = endRequest{}
-			}
-		}
+	// An end the plan gives as read shows it writes nothing (CC4,
+	// docs/contract.md: read's output sent back is a no-op): a
+	// point equal to the shown end, in read's rounding, with no
+	// glue given keeps the end's glue; a glue equal to the end's
+	// current glue, alone or with the shown point, is unchanged
+	// when the end already stores Visio's glue formulas. A
+	// Connector with the Connect row but no formula (V5 stores
+	// none) is a real write for its glue, not an identity.
+	if endUnchanged(beginReq, s.From, s.FromGlue, curBeginView, scale, func() bool {
+		return glueUnchanged(pg.root, a.Shape, true, beginReq, cur)
+	}) {
+		beginReq = endRequest{}
 	}
-	if endReq.glued && !endReq.pointGiven {
-		if target, point, whole, present := currentGlue(pg.root, a.Shape, false); present && target == endReq.glue.id && whole == endReq.isWhole() && (whole || point == endReq.glue.point) {
-			wantFormula := glueFormula(endReq.glue.id, endReq.glue.point)
-			if endReq.isWhole() {
-				wantFormula = walkFormula(false)
-			}
-			xf, _ := cur.formula(vsd.CellEndX)
-			yf, _ := cur.formula(vsd.CellEndY)
-			if xf == wantFormula && yf == wantFormula {
-				endReq = endRequest{}
-			}
+	if endUnchanged(endReq, s.To, s.ToGlue, curEndView, scale, func() bool {
+		return glueUnchanged(pg.root, a.Shape, false, endReq, cur)
+	}) {
+		endReq = endRequest{}
+	}
+	if !beginReq.present && !endReq.present {
+		return nil, "", nil
+	}
+	if beginReq.pointGiven || endReq.pointGiven {
+		field := "from"
+		if !beginReq.pointGiven {
+			field = "to"
+		}
+		if err := scaledRefusal(r, d, a.Container, a.PageDup, pageAddr, field); err != nil {
+			return nil, "", err
 		}
 	}
 	beginView, endView := curBeginView, curEndView
@@ -346,6 +334,61 @@ func setEnds(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, un
 		staleParts = append(staleParts, shapeAddr+" end left stale (stale-connector)")
 	}
 	return []string{shapeAddr}, strings.Join(staleParts, "; "), nil
+}
+
+// endUnchanged reports whether one end's request asks for nothing
+// read does not already show: a point with no glue field equal to
+// cur (the end as read shows it, in read's rounding: see
+// shownPoint), whatever glue the end has, which it keeps; or a
+// glue for which same reports true, given alone or with a point
+// equal to cur. "none" is never unchanged here: freeing an end is
+// setEnds' own write, an identity there when the end is free.
+func endUnchanged(req endRequest, point []float64, glue *string, cur geom.Pt, scale float64, same func() bool) bool {
+	if !req.present {
+		return false
+	}
+	if req.pointGiven && !shownPoint(cur, point, scale) {
+		return false
+	}
+	if glue == nil {
+		return req.pointGiven
+	}
+	return req.glued && same()
+}
+
+// shownPoint reports whether the plan point p (in the plan's units,
+// scale points each) is cur, a view point in points, as read shows
+// it: each coordinate equal in geom.FormatNum, read's two-decimal
+// form in points (in inches read prints every digit, so the scaled
+// point lands on the same two decimals).
+func shownPoint(cur geom.Pt, p []float64, scale float64) bool {
+	return len(p) == 2 && geom.FormatNum(cur.X) == geom.FormatNum(p[0]*scale) && geom.FormatNum(cur.Y) == geom.FormatNum(p[1]*scale)
+}
+
+// glueUnchanged reports whether the glue req asks for on one end
+// (the begin end when begin) of the connector with stored ID shape
+// is the end's current glue in full: the Connect row names the same
+// target and connection point (or the whole shape), and the end's X
+// and Y cells already hold the glue formula vsdx would write.
+func glueUnchanged(root *tree.Node, shape uint32, begin bool, req endRequest, cur endsCurrent) bool {
+	if !req.glued {
+		return false
+	}
+	target, point, whole, present := currentGlue(root, shape, begin)
+	if !present || target != req.glue.id || whole != req.isWhole() || (!whole && point != req.glue.point) {
+		return false
+	}
+	want := glueFormula(req.glue.id, req.glue.point)
+	xName, yName := vsd.CellEndX, vsd.CellEndY
+	if begin {
+		xName, yName = vsd.CellBeginX, vsd.CellBeginY
+	}
+	if req.isWhole() {
+		want = walkFormula(begin)
+	}
+	xf, _ := cur.formula(xName)
+	yf, _ := cur.formula(yName)
+	return xf == want && yf == want
 }
 
 // wholeEndView returns the cached whole-glue end of one request

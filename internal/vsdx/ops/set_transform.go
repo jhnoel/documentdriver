@@ -84,7 +84,7 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	if !ok {
 		return nil, "", cli.Errorf(cli.CodeNotFound, "at", "no shape %s: not found", shapeAddr)
 	}
-	if !loc.ok || !(loc.t.Width > 0) || !(loc.t.Height > 0) {
+	if !loc.ok {
 		return nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s has no readable transform", shapeAddr)
 	}
 	node := findTextShape(pg.root, a.Shape, a.Dup)
@@ -93,6 +93,19 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	}
 	if err := nodeRefusal(r, node, shapeAddr, "at", true); err != nil {
 		return nil, "", err
+	}
+	// The box read shows sent back writes nothing (CC4), before the
+	// refusals of a write: a scaled page, a 1-D shape, a box read
+	// shows with a width or height that is not positive (a
+	// connector drawn right to left, a shape of zero height).
+	if shown, err := place.Box(loc.f, loc.t, pg.height); err == nil && transformIdentity(shown, s, scale) {
+		return nil, "", nil
+	}
+	if s.Box != nil && !boxOK(s.Box) {
+		return nil, "", cli.Errorf(cli.CodeInvalidOperation, "box", "%s", boxRule)
+	}
+	if !(loc.t.Width > 0) || !(loc.t.Height > 0) {
+		return nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s has no readable transform", shapeAddr)
 	}
 	if err := scaledRefusal(r, d, a.Container, a.PageDup, pageAddr, transformField(s)); err != nil {
 		return nil, "", err
@@ -107,9 +120,6 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	curBox, err := place.Box(loc.f, loc.t, pg.height)
 	if err != nil {
 		return nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s cannot be placed: %s", shapeAddr, err.Error())
-	}
-	if transformIdentity(curBox, s, scale) {
-		return nil, "", nil
 	}
 	want := transformWantBox(curBox, s, scale)
 	locX := loc.t.LocPinX / loc.t.Width

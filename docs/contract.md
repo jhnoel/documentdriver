@@ -1005,6 +1005,11 @@ Layers.
   `from` and glued; an end off its site is reported as
   `stale-connector` and `stale-values` (Visio moves it to the site
   when it recalculates).
+  `from` (or `to`) without its glue field moves the end to the point
+  and frees it (its glue formulas and Connect row go), unless the
+  point is the end as `read` shows it (in `read`'s rounding): then the
+  end keeps its glue and nothing is written, so `read`'s ends sent
+  back are a no-op.
 - **Connectors** Visio drew are edited when their transform cells are
   constants, inherited, or Visio's standard 1-D forms (`GUARD(...)`,
   `SQRT`, `ATAN2` of the ends), and their ends are constants or glue. A
@@ -1615,7 +1620,19 @@ Layers.
   values, shape data, page values and text formats alike, whether the
   shown value is stored on the object or inherited (master, then style
   sheets): `read`'s output sent back is a no-op (one exception: glue on
-  an end that has only a Connect row, see "Moving a glue target"). A different value is
+  an end that has only a Connect row, see "Moving a glue target").
+  The comparison is in `read`'s form (its rounding; a solid `{"hex"}`
+  equal to a fill `read` shows as `{"hex"}`, whose `FillPattern` is 1,
+  stored on no sheet, or a gradient, keeps its cells), and it comes before the
+  refusals of a write: a `box` equal to the one `read` shows writes
+  nothing on a scaled page, on a 1-D shape, or when its width or
+  height is not positive (a connector drawn right to left, a shape of
+  zero height), where a different box is refused; a `box` or
+  `text_block` `box` that differs from it with a width or height that
+  is not positive is `invalid_operation` at the box. Refusals of the
+  object itself (a container, a member of a container or list, a
+  Foreign shape, a master or stencil shape) still apply (contract
+  change, owner sign-off pending). A different value is
   stored on the object, and its origin becomes `local`; that a local
   value with no formula overrides a formula the object inherits is
   **Visio unconfirmed (VE8)**. A text format

@@ -107,7 +107,7 @@ func helpRuleCases() []struct {
 		{"object.add", &ObjectAddSpec{At: "page0", Kind: "connector", From: pt, ToGlue: "bogus"}, "to_glue must name a shape or $name, with an optional point"},
 		{"object.add", &ObjectAddSpec{At: "page0", Geom: "rect", Box: box, HTML: new("<bogus>x</bogus>")}, ""},
 		{"object.set", &ObjectSetSpec{At: "x", Box: box}, "at must be a shape address or $name"},
-		{"object.set", &ObjectSetSpec{At: "page0/s1", Box: []float64{0, 0, 0, 10}}, "box must be four numbers with positive width and height"},
+		{"object.set", &ObjectSetSpec{At: "page0/s1", Box: []float64{0, 0, 10}}, "box must be four numbers"},
 		{"object.set", &ObjectSetSpec{At: "page0/s1", Box: box, From: []float64{0}}, "from must be two numbers"},
 		{"object.set", &ObjectSetSpec{At: "page0/s1", Box: box, From: pt, To: []float64{0}}, "to must be two numbers"},
 		{"object.set", &ObjectSetSpec{At: "page0/s1", Box: box, FromGlue: new("bogus")}, "from_glue must name a shape or $name, with an optional point, or none"},
