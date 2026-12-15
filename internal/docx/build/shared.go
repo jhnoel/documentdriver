@@ -74,10 +74,21 @@ func DirectFormat(rpr *tree.Node) html.Fmt {
 		}
 	}
 	if r := model.ChildW(rpr, "rFonts"); r != nil {
-		if v, ok := model.Attr(r, "ascii"); ok {
-			if ff, err := html.ParseFontFamily(v); err == nil {
+		// As read: w:ascii, else w:hAnsi, an empty name passed over as
+		// naming no font.
+		for _, a := range [...]string{"ascii", "hAnsi"} {
+			v, ok := model.Attr(r, a)
+			if !ok {
+				continue
+			}
+			ff, err := html.ParseFontFamily(v)
+			if err == nil && ff == "" {
+				continue
+			}
+			if err == nil {
 				f.FontFamily = html.Some(ff)
 			}
+			break
 		}
 	}
 	return f

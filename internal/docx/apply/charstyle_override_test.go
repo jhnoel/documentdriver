@@ -70,3 +70,32 @@ func paragraphElementsOf(t *testing.T, path string) map[string]string {
 	_, els := paragraphElements(readMarkup(t, path))
 	return els
 }
+
+// TestEmptyFontNameRoundTrip sends read's markup of runs whose w:rFonts
+// names an empty font (font-name-is-empty.docx) back through
+// paragraph.replace: read shows their bold and color and no font, and in
+// both modes nothing is written.
+func TestEmptyFontNameRoundTrip(t *testing.T) {
+	styles := `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/></w:rPr></w:style></w:styles>`
+	body := `<w:p w14:paraId="0000000A"><w:pPr><w:rPr><w:rFonts w:ascii="" w:cs="" w:hAnsi=""/></w:rPr></w:pPr>` +
+		`<w:r><w:rPr><w:rFonts w:ascii="" w:cs="" w:hAnsi=""/><w:b/><w:color w:val="00FF00"/></w:rPr><w:t>End</w:t></w:r>` +
+		`<w:r><w:rPr><w:rFonts w:ascii="" w:cs="" w:hAnsi=""/><w:color w:val="00FF00"/></w:rPr><w:t>.</w:t></w:r>` +
+		`<w:r><w:rPr><w:rFonts w:ascii="" w:hAnsi="Courier"/></w:rPr><w:t>c</w:t></w:r></w:p>`
+	path := runPropsDocx(t, body, styles)
+	_, els := paragraphElements(readMarkup(t, path))
+	for _, want := range []string{`<span style="color:#00FF00;"><b>End</b></span>`, `<span style="font-family:Courier;">c</span>`} {
+		if !strings.Contains(els["0000000A"], want) {
+			t.Errorf("reads %s, want %s", els["0000000A"], want)
+		}
+	}
+	for _, mode := range []string{"direct", "track"} {
+		r, err := runText(path, planOf(t, path, mode, &ops.ReplaceParagraph{At: "0000000A", HTML: els["0000000A"]}), Options{View: viewOpt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Outcome != Previewed || len(r.Parts) != 0 {
+			t.Errorf("%s: identity replace %s %+v writes %v: %v", mode, r.Outcome, r.Diagnostic, r.Parts, r.Markup)
+		}
+	}
+}
