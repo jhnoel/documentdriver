@@ -99,8 +99,10 @@ type Span struct {
 // ParsePlanJSON decodes, validates and normalises a plan in
 // docxdriver's envelope (base, author and change_mode required), as
 // docxdriver 0.5.2's parse_plan_json does: decoding faults first
-// (syntax, unknown or missing fields, wrong types, malformed values),
-// through the shared decoder, then an empty plan, an empty author, and
+// (syntax, unknown or missing fields, wrong types, malformed values,
+// each with the code the CLI gives it: invalid_plan, or
+// invalid_operation for a malformed address), through the shared
+// decoder, then an empty plan, an empty author, and
 // the first operation that breaks a rule. The diagnostic is the first
 // fault. It serves the parity tests and the tools that drive docxdriver
 // plans; the CLI reads plans with ParsePlan.
@@ -117,7 +119,7 @@ func ParsePlanJSON(text []byte) (*Plan, *Diagnostic) {
 	var p Plan
 	d.Struct(root, "", &p)
 	if errs := d.Errs(); len(errs) > 0 {
-		return nil, &Diagnostic{Code: "invalid_plan", Message: errs[0].Message, Path: errs[0].Path, Span: fieldSpan(string(text), errs[0].Path)}
+		return nil, &Diagnostic{Code: errs[0].Code, Message: errs[0].Message, Path: errs[0].Path, Span: fieldSpan(string(text), errs[0].Path)}
 	}
 	if dg := validate(&p); dg != nil {
 		dg.Span = fieldSpan(string(text), dg.Path)

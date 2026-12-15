@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
@@ -45,14 +46,14 @@ func (*GroupCreate) Name() string { return "group.create" }
 
 // apply groups the named objects into a new group with the enclosing frame.
 func (o *GroupCreate) apply(t *Tx) error {
-	part, err := t.slidePart(o.Slide)
+	part, err := t.slideAt(cli.Index("at", 0), o.Slide)
 	if err != nil {
 		return err
 	}
 	var refs []edit.Ref
 	var hs []*edit.Handle
-	for _, id := range o.Spec.Targets {
-		ref, err := t.resolve(o.Slide, id)
+	for k, id := range o.Spec.Targets {
+		ref, err := t.resolveAt(cli.Index("at", k), o.Slide, id)
 		if err != nil {
 			return err
 		}

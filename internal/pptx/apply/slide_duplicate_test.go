@@ -237,7 +237,7 @@ func TestSlideDuplicateLaterOps(t *testing.T) {
 	}
 	_, _, _, err = runChart(t, `{"ops":[{"op":"object.delete","at":"slide3/s2"},{"op":"slide.delete","at":"slide4"},{"op":"slide.duplicate","at":"slide1"},{"op":"object.set","at":"slide4/s2","name":"x"}]}`, nil, Options{})
 	var e *cli.Error
-	if !errors.As(err, &e) || e.Code != cli.CodeNotFound || e.Path != "ops[3]" {
+	if !errors.As(err, &e) || e.Code != cli.CodeNotFound || e.Path != "ops[3].at" {
 		t.Errorf("deleted slide after a copy: %v", err)
 	}
 }

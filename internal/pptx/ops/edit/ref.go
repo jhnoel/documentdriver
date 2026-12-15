@@ -78,13 +78,18 @@ var ErrBadAddress = errors.New("edit: bad address")
 var ErrNoObject = errors.New("edit: no such object")
 
 // parseID splits an object id as written in a plan or view (s17, 17,
-// s17~2, 17~2) into the cNvPr id and the ordinal.
+// s17~2, 17~2) into the cNvPr id and the ordinal. An id never holds an
+// address separator (/, #, :), so a whole address given where an id
+// belongs is refused, never read with its first letter taken for the s.
 func parseID(s string) (id string, ord int, err error) {
+	if strings.ContainsAny(s, "/#:") {
+		return "", 0, fmt.Errorf("%w: %q is not an object id such as s17", ErrBadAddress, s)
+	}
 	s = strings.TrimPrefix(s, "s")
 	id, n, dup := strings.Cut(s, "~")
 	ord = 1
 	if dup {
-		if ord, err = strconv.Atoi(n); err != nil || ord < 1 {
+		if ord, err = strconv.Atoi(n); err != nil || ord < 1 || strings.TrimLeft(n, "0123456789") != "" {
 			return "", 0, fmt.Errorf("%w: ordinal %q", ErrBadAddress, n)
 		}
 	}
@@ -92,4 +97,16 @@ func parseID(s string) (id string, ord int, err error) {
 		return "", 0, fmt.Errorf("%w: empty id", ErrBadAddress)
 	}
 	return id, ord, nil
+}
+
+// ValidObjectID reports whether s is an object id in a plan's grammar
+// (docs/contract.md, section 6): s, then the cNvPr id as read shows it,
+// then ~n (n from 1) for the nth object sharing that id. It checks the
+// form only; whether the slide has the object is known with the deck.
+func ValidObjectID(s string) bool {
+	if !strings.HasPrefix(s, "s") {
+		return false
+	}
+	_, _, err := parseID(s)
+	return err == nil
 }

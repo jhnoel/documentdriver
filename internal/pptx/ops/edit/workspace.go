@@ -198,7 +198,7 @@ func (w *Workspace) find(part, raw string, ord int) (*tree.Node, error) {
 		return true
 	})
 	if found == nil {
-		return nil, fmt.Errorf("%w: %s", ErrNoObject, Ref{part: part, id: raw, ord: ord})
+		return nil, fmt.Errorf("%w: %s has no object %s", ErrNoObject, SlideName(part), Ref{part: part, id: raw, ord: ord}.Short())
 	}
 	return found, nil
 }
@@ -224,7 +224,7 @@ func (w *Workspace) ResolveGlue(part, raw string) (Ref, error) {
 	})
 	switch n {
 	case 0:
-		return Ref{}, fmt.Errorf("%w: no object with id %s on %s (dangling glue)", ErrNoObject, raw, part)
+		return Ref{}, fmt.Errorf("%w: %s has no object with id %s (dangling glue)", ErrNoObject, SlideName(part), raw)
 	case 1:
 		return Ref{part: part, id: raw, ord: 1}, nil
 	}

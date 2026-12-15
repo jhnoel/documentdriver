@@ -2,6 +2,7 @@ package ops
 
 import (
 	"encoding/hex"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -15,7 +16,9 @@ import (
 // carries the path of every value, refuses unknown fields, missing
 // required ones and null, and reports every fault it finds. The types
 // below with a wire form of their own implement cli.PlanDecoder; every
-// fault is an invalid_plan error at the value's path.
+// fault is an invalid_plan error at the value's path, except a string
+// that is not an address in the contract's grammar, an invalid_operation
+// there (badAddress), as in the other tools.
 
 // bad records an invalid_plan fault about v at path.
 func bad(d *cli.Decoder, v *cli.Value, path, format string, args ...any) {
@@ -90,6 +93,10 @@ func (p *SignedPoints) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	*p = SignedPoints(n)
 }
 
+// paragraphForm is what a paragraph address is, for the message that
+// refuses one.
+const paragraphForm = "a paragraph address is the paragraph's id as read shows it, eight upper-case hexadecimal digits such as 0A1B2C3D (0A1B2C3D~2 for the second paragraph sharing it), or an alias $name an earlier operation's as defined"
+
 // parseParagraphAddress checks a paragraph address; msg says what is
 // wrong.
 func parseParagraphAddress(s string) (a ParagraphAddress, msg string) {
@@ -97,13 +104,20 @@ func parseParagraphAddress(s string) (a ParagraphAddress, msg string) {
 		if cli.ValidAlias(name) {
 			return ParagraphAddress(s), ""
 		}
-		return "", "alias must match [A-Za-z_][A-Za-z0-9_]*"
+		return "", fmt.Sprintf("%q is not a paragraph address: an alias is $ and a name of letters, digits and _ (not starting with a digit), and names the paragraph alone; %s", s, paragraphForm)
 	}
 	id, dup, hasDup := strings.Cut(s, "~")
 	if s == strings.ToUpper(s) && model.IsStoredParaID(id) && (!hasDup || validDuplicate(dup)) {
 		return ParagraphAddress(s), ""
 	}
-	return "", "paragraph id must be eight uppercase hexadecimal digits, with ~N (N from 2) for the Nth paragraph sharing it"
+	return "", fmt.Sprintf("%q is not a paragraph address: %s", s, paragraphForm)
+}
+
+// badAddress records a malformed address in v at path: an
+// invalid_operation (a value that breaks the address grammar, as in the
+// other tools), not invalid_plan (the plan's shape).
+func badAddress(d *cli.Decoder, v *cli.Value, path, format string, args ...any) {
+	d.Fail(cli.CodeInvalidOperation, path, v, format, args...)
 }
 
 // DecodePlan implements cli.PlanDecoder.
@@ -114,7 +128,7 @@ func (a *ParagraphAddress) DecodePlan(v *cli.Value, path string, d *cli.Decoder)
 	}
 	p, msg := parseParagraphAddress(s)
 	if msg != "" {
-		bad(d, v, path, "%s", msg)
+		badAddress(d, v, path, "%s", msg)
 		return
 	}
 	*a = p
@@ -129,7 +143,7 @@ func (a *InsertAnchor) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	if rest, ok := strings.CutPrefix(s, "table:"); ok {
 		n, ok := model.ParseU32(rest)
 		if !ok || n == 0 {
-			bad(d, v, path, "table anchor must be table:N with N >= 1")
+			badAddress(d, v, path, "%q is not a table address: a table anchor is table:N with N from 1, such as table:1", s)
 			return
 		}
 		*a = InsertAnchor("table:" + strconv.FormatUint(uint64(n), 10))
@@ -137,7 +151,7 @@ func (a *InsertAnchor) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	}
 	p, msg := parseParagraphAddress(s)
 	if msg != "" {
-		bad(d, v, path, "%s", msg)
+		badAddress(d, v, path, "%s", msg)
 		return
 	}
 	*a = InsertAnchor(p)

@@ -76,5 +76,8 @@ func (t *Tx) cellTarget(slide, id string, cell CellAt) (*edit.Handle, error) {
 	if errors.Is(err, edit.ErrTableUnreadable) {
 		return nil, fmt.Errorf("%w: %w", prop.ErrNotDerived, err)
 	}
-	return h, err
+	if err != nil {
+		return nil, addrNotFound("at", fmt.Sprintf("%s/row:%d/cell:%d", written(slide, id), cell.Row, cell.Col), err)
+	}
+	return h, nil
 }

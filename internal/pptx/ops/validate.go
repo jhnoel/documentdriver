@@ -306,10 +306,15 @@ func checkGlue(s string) error {
 	if err := edit.CheckAttr("a:CT_Connection", "idx", s[i+1:]); err != nil {
 		return fmt.Errorf("glue %q: site: %w", s, err)
 	}
-	if raw, ok := strings.CutPrefix(s[:i], "#"); ok {
+	obj := s[:i]
+	if raw, ok := strings.CutPrefix(obj, "#"); ok {
 		if err := edit.CheckAttr("a:CT_Connection", "id", raw); err != nil {
 			return fmt.Errorf("glue %q: id: %w", s, err)
 		}
+		return nil
+	}
+	if _, ok := edit.ParseAlias(obj); !ok && !edit.ValidObjectID(obj) {
+		return fmt.Errorf("glue %q: %q is not an object on the connector's slide; want object:site as pptx read shows it, such as s12:3, s12~2:3 or $cache:1, or none", s, obj)
 	}
 	return nil
 }

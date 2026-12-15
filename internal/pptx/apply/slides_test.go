@@ -165,10 +165,10 @@ func TestSlideDelete(t *testing.T) {
 // aliases.
 func TestSlideDeleteLaterOps(t *testing.T) {
 	for _, c := range []struct{ plan, path, says string }{
-		{`{"ops":[{"op":"slide.delete","at":"slide2"},{"op":"object.move","at":"slide2/s2","dx":1}]}`, "ops[1]", ""},
+		{`{"ops":[{"op":"slide.delete","at":"slide2"},{"op":"object.move","at":"slide2/s2","dx":1}]}`, "ops[1].at", ""},
 		{`{"ops":[{"op":"slide.delete","at":"slide2"},{"op":"slide.delete","at":"slide2"}]}`, "ops[1].at", ""},
 		{`{"ops":[{"op":"slide.delete","at":"slide2"},{"op":"slide.reorder","at":"slide1","to":"slide2","position":"after"}]}`, "ops[1].to", ""},
-		{`{"ops":[{"op":"object.duplicate","at":"slide2/s2","as":"c"},{"op":"slide.delete","at":"slide2"},{"op":"object.move","at":"$c","dx":1}]}`, "ops[2]", `no slide "slide2"`},
+		{`{"ops":[{"op":"object.duplicate","at":"slide2/s2","as":"c"},{"op":"slide.delete","at":"slide2"},{"op":"object.move","at":"$c","dx":1}]}`, "ops[2].at", `no slide "slide2"`},
 	} {
 		path, before, _, err := runSlides(t, c.plan, Options{})
 		var e *cli.Error

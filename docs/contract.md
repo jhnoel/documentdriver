@@ -2250,6 +2250,19 @@ An address is a string that names one thing in one document.
 | alias | `$name`, defined by an earlier op's `as` in the same plan. **vsdx**: followed by any suffix the named address takes (`$r/prop:Cost`, `$r:2`) | all | for the plan |
 
 - Composite addresses nest with `/`; a kind and its number join with `:`.
+- **Malformed and missing addresses** (all four tools). An address
+  outside the forms above is `invalid_operation` at the field that holds
+  it (`ops[n].at`, `ops[n].at[1]`, `ops[n].to`, `ops[n].from_glue`),
+  found with the plan and reported with its other faults, before the
+  document is read. A pptx object id is `s` and the id as `read` shows
+  it, with `~n` (n from 1) for the nth object sharing it: `slide3/zz`,
+  `slide3/s` and `slide3/s2~0` are malformed, and a connection site
+  names an object on the connector's own slide (`s12:3`, not
+  `slide3/s12:3`). A docx paragraph address is eight upper-case hex
+  digits (with `~n`) or an alias alone (`$t/row:1` is malformed). A
+  well-formed address that names nothing in the document is
+  `not_found` at that same field, its message naming the address as
+  the plan wrote it (contract change, owner sign-off pending).
 - **Stable** addresses are ids stored in the file. Editing other things
   does not change them.
 - **Positional** addresses are counted, so they are resolved against the

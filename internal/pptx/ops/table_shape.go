@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
@@ -121,7 +122,7 @@ func (o *LineInsert) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	return tableErr(t.ws.InsertLines(ref, o.Line, o.At, o.Count, o.After, t.lineID))
+	return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), t.ws.InsertLines(ref, o.Line, o.At, o.Count, o.After, t.lineID))
 }
 
 // LineDelete is row.delete or column.delete: Count rows (or columns)
@@ -142,16 +143,24 @@ func (o *LineDelete) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	return tableErr(t.ws.DeleteLines(ref, o.Line, o.At, o.Count))
+	return tableErr(lineAddr(o.Slide, o.Target, o.Line, o.At), t.ws.DeleteLines(ref, o.Line, o.At, o.Count))
 }
 
-// tableErr classifies a table edit's failure: an unreadable grid is
-// prop.ErrNotDerived (unreadable_target); the rest stand.
-func tableErr(err error) error {
+// tableErr classifies a table edit's failure at the address the plan
+// wrote (addr): an unreadable grid is prop.ErrNotDerived
+// (unreadable_target), an object that is not a table or a line it lacks
+// is not_found at at (addrNotFound); the rest stand.
+func tableErr(addr string, err error) error {
 	if errors.Is(err, edit.ErrTableUnreadable) {
 		return fmt.Errorf("%w: %w", prop.ErrNotDerived, err)
 	}
-	return err
+	return addrNotFound("at", addr, err)
+}
+
+// lineAddr returns a row or column address as a plan writes it
+// (slide3/s17/row:2, $t/column:1).
+func lineAddr(slide, id string, l edit.Line, at int) string {
+	return written(slide, id) + "/" + l.String() + ":" + strconv.Itoa(at)
 }
 
 // lineID returns the a16:rowId or a16:colId value for key (edit.LineIDs):

@@ -36,6 +36,8 @@ func TestResolve(t *testing.T) {
 		{"slide2#10", "", ErrBadAddress},
 		{"slide1#10~0", "", ErrBadAddress},
 		{"slide1", "", ErrBadAddress},
+		{"slide1#slide1/s10", "", ErrBadAddress},
+		{"slide1#s10~", "", ErrBadAddress},
 	}
 	for _, c := range cases {
 		r, err := w.Resolve(c.addr)
@@ -51,6 +53,20 @@ func TestResolve(t *testing.T) {
 	}
 	if r, _ := w.Resolve("slide1#40~2"); r.Short() != "s40~2" || r.ID() != "40" || r.Ord() != 2 {
 		t.Errorf("Short = %s", r.Short())
+	}
+}
+
+// TestValidObjectID: the plan grammar of an object id on a slide is s,
+// the id as read shows it, and ~n (n from 1) for the nth sharing it.
+func TestValidObjectID(t *testing.T) {
+	for s, want := range map[string]bool{
+		"s17": true, "s17~2": true, "s-1": true, "szz": true,
+		"": false, "s": false, "17": false, "zz": false, "s17~": false, "s17~0": false,
+		"s17~x": false, "s17~2~3": false, "s1/s2": false, "s1#2": false, "s1:3": false, "$a": false,
+	} {
+		if got := ValidObjectID(s); got != want {
+			t.Errorf("ValidObjectID(%q) = %v, want %v", s, got, want)
+		}
 	}
 }
 

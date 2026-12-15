@@ -214,7 +214,7 @@ func TestApplyDryRunAndOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, errs := runErr(t, "apply", deck, plan)
-	if code != 1 || len(errs) != 1 || errs[0].Code != cli.CodeNotFound || errs[0].Path != "ops[0]" {
+	if code != 1 || len(errs) != 1 || errs[0].Code != cli.CodeNotFound || errs[0].Path != "ops[0].at" {
 		t.Fatalf("exit %d: %+v", code, errs)
 	}
 	if after, _ := os.ReadFile(deck); !bytes.Equal(before, after) {

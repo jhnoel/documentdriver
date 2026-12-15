@@ -11,7 +11,8 @@ operation it runs as, which `tools/oracle` translates plans by for parity runs.
 
 A rejected plan gets one diagnostic: `invalid_json` (syntax, with the position), `invalid_plan`
 (an unknown, missing or mistyped field or a malformed value), `empty_plan`, `invalid_author`, or
-`invalid_operation` (the first operation that breaks a rule below; `path` names the field).
+`invalid_operation` (the first operation that breaks a rule below, or a malformed address; `path`
+names the field).
 
 Lengths are points in multiples of 0.05 (stored as twentieths of a point); indents may be
 negative (-100000 to 100000), other lengths may not. Paragraph addresses are eight uppercase
@@ -1040,6 +1041,7 @@ fails on any difference not listed here.
 | duplicate-keys | serde_json keeps the last of duplicate object keys, so {"select":"x","select":"z"} means z. The contract's parser refuses duplicate keys (invalid_json): which one was meant cannot be known. |
 | nesting-limit | serde_json stops at 127 levels of nesting (its recursion limit is 128 including the outermost value's frame); the shared parser takes 128 levels and then refuses the value as a plan (invalid_plan). Either way the text is refused. |
 | stored-para-ids | docxdriver refuses a paragraph address outside 00000001 to 7FFFFFFF (ECMA-376's range for w14:paraId) and rewrites such a stored id to a fresh provisional one on every read and save. A stored id of eight hex digits is the paragraph's address in the contract whatever its value (§6; tools/oracle/baseline/README.md item 14), and read shows it, so a plan takes it (§7: read never writes markup apply refuses); the tool never mints such an id. A plan naming one that no paragraph holds is refused at apply (not_found). |
+| address-code | docxdriver refuses a malformed paragraph address (not eight upper-case hex digits with an optional ~N, or an alias name that is not [A-Za-z_][A-Za-z0-9_]*) and a malformed table anchor as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as pptx, xlsx and vsdx refuse a malformed address, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together. |
 | revision-selection | docxdriver's convert_revisions_to_formatting has a required `target` (all, one id or one author); the contract says the same with three optional fields (`all`, `at`, `author`), so a plan that says neither `at` nor `all` breaks a rule (invalid_operation) where docxdriver's is missing a field (invalid_plan). |
 
 ### Cases
@@ -1077,3 +1079,23 @@ fails on any difference not listed here.
 | stored-para-ids | `serde/75` | invalid_plan | ok |
 | stored-para-ids | `src/packages/docxdriver/README.md:190#3` | invalid_plan | ok |
 | nesting-limit | `serde/depth128` | invalid_json | invalid_plan |
+| address-code | `serde/38` | invalid_plan | invalid_operation |
+| address-code | `serde/39` | invalid_plan | invalid_operation |
+| address-code | `serde/40` | invalid_plan | invalid_operation |
+| address-code | `serde/76` | invalid_plan | invalid_operation |
+| address-code | `serde/77` | invalid_plan | invalid_operation |
+| address-code | `serde/78` | invalid_plan | invalid_operation |
+| address-code | `serde/134` | invalid_plan | invalid_operation |
+| address-code | `serde/135` | invalid_plan | invalid_operation |
+| address-code | `serde/136` | invalid_plan | invalid_operation |
+| address-code | `serde/137` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:1150` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:1158` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:954` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/html_e2e.rs:922` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/html_e2e.rs:982` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/revision_time.rs:8` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/revision_time.rs:9` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/typed_api.rs:707` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/typed_api.rs:717` | invalid_plan | invalid_operation |
+| address-code | `src/docs/superpowers/plans/2026-08-11-docxdriver-mcp-server.md:148` | invalid_plan | invalid_operation |

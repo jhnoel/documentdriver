@@ -129,12 +129,16 @@ func (c *compiler) addr(field, at string, wantObject bool) (slide, id string, ok
 		id = at
 	default:
 		slide, id, _ = strings.Cut(at, "/")
-		if !strings.HasPrefix(slide, "slide") || strings.ContainsAny(id, "/#") {
+		if !strings.HasPrefix(slide, "slide") || strings.ContainsAny(slide, "#:~$") {
 			c.fail(field, "%q is not an address; an object is slide3/s17, an alias $name", at)
 			return "", "", false
 		}
-		if wantObject && id == "" {
+		if wantObject && id == "" && !strings.Contains(at, "/") {
 			c.fail(field, "%q names a slide; this operation needs an object, such as %s/s17", at, at)
+			return "", "", false
+		}
+		if (id != "" || strings.Contains(at, "/")) && !edit.ValidObjectID(id) {
+			c.fail(field, "%q is not an object address; an object is s and its id as pptx read shows it, such as slide3/s17 (slide3/s17~2 for the second sharing id 17), or an alias $name", at)
 			return "", "", false
 		}
 	}
@@ -477,13 +481,52 @@ func checkAddPicture(s *AddSpec) error {
 // slidePart resolves a plan's slide argument.
 func (t *Tx) slidePart(slide string) (string, error) { return t.ws.SlidePart(slide) }
 
-// resolve resolves an object id (s17, s17~2 or $alias) on a slide.
+// resolve resolves an object id (s17, s17~2 or $alias) on a slide that
+// the operation's at holds (resolveAt).
 func (t *Tx) resolve(slide, id string) (edit.Ref, error) {
+	return t.resolveAt("at", slide, id)
+}
+
+// resolveAt resolves an object id (s17, s17~2 or $alias) on a slide
+// that the plan field names. An address that names nothing in the deck
+// is not_found at that field, with the address as the plan wrote it
+// (addrNotFound).
+func (t *Tx) resolveAt(field, slide, id string) (edit.Ref, error) {
 	part, err := t.slidePart(slide)
-	if err != nil {
-		return edit.Ref{}, err
+	if err == nil {
+		var ref edit.Ref
+		if ref, err = t.ws.ResolveIn(part, id); err == nil {
+			return ref, nil
+		}
 	}
-	return t.ws.ResolveIn(part, id)
+	return edit.Ref{}, addrNotFound(field, written(slide, id), err)
+}
+
+// written returns an object address as a plan writes it: the alias
+// alone ($name), or the slide and the object id (slide3/s17).
+func written(slide, id string) string {
+	if strings.HasPrefix(id, "$") {
+		return id
+	}
+	return slide + "/" + id
+}
+
+// addrNotFound turns the edit layer's failure to find what addr names
+// (edit.ErrNoObject, edit.ErrBadAddress) into the contract's not_found
+// at the plan field holding it, worded with addr as the plan wrote it.
+// Any other error is returned as it is.
+func addrNotFound(field, addr string, err error) error {
+	if !errors.Is(err, edit.ErrNoObject) && !errors.Is(err, edit.ErrBadAddress) {
+		return err
+	}
+	why := err.Error()
+	for _, p := range []string{edit.ErrNoObject.Error() + ": ", edit.ErrBadAddress.Error() + ": "} {
+		why = strings.TrimPrefix(why, p)
+	}
+	e := cli.Errorf(cli.CodeNotFound, field, "%s names nothing in the deck: %s", addr, why)
+	e.Hint = "addresses are as `pptx read` shows them, such as slide3/s17"
+	e.Cause = err
+	return e
 }
 
 // target resolves an object id (s17, s17~2 or $alias) on a slide, checks
@@ -688,7 +731,7 @@ func (o *Reorder) apply(t *Tx) error {
 	case "back":
 		at = edit.Back()
 	default:
-		other, err := t.resolve(o.Slide, o.Spec.Ref.V)
+		other, err := t.resolveAt("to", o.Slide, o.Spec.Ref.V)
 		if err != nil {
 			return err
 		}

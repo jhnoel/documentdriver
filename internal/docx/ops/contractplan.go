@@ -14,9 +14,10 @@ import (
 // duplicate keys and null are errors.
 //
 // Every fault that can be found without the document is returned
-// together: the envelope's, then per operation its first decoding fault
-// (invalid_plan) or its first broken rule (invalid_operation), each with
-// the path of the value at fault.
+// together: the envelope's, then per operation its decoding faults
+// (invalid_plan, or invalid_operation for a malformed address) or its
+// first broken rule (invalid_operation), each with the path of the value
+// at fault.
 //
 // A plan without a base has an empty Base: the caller fills in the
 // document's hash, which is what "the file as it is" means.

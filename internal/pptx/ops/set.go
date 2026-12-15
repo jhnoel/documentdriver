@@ -211,13 +211,13 @@ func (f fields) write(t *Tx, h *edit.Handle, slide string, u prop.Units) error {
 		}
 	}
 	for _, g := range []struct {
-		el   string
-		spec Opt[string]
-	}{{"stCxn", f.Start}, {"endCxn", f.End}} {
+		el, field string
+		spec      Opt[string]
+	}{{"stCxn", "from_glue", f.Start}, {"endCxn", "to_glue", f.End}} {
 		if !g.spec.Set {
 			continue
 		}
-		want, err := t.glueEnd(slide, g.spec.V)
+		want, err := t.glueEnd(g.field, slide, g.spec.V)
 		if err != nil {
 			return err
 		}
@@ -410,8 +410,9 @@ func elbows(h *edit.Handle) ([]derive.Pt, error) {
 }
 
 // glueEnd parses a glue reference as the views show it ("s12:3",
-// "$cache:1") or "none", resolving the object on the slide.
-func (t *Tx) glueEnd(slide, s string) (*prop.GlueEnd, error) {
+// "$cache:1") or "none", resolving the object on the slide; an object
+// the slide lacks is not_found at field (from_glue or to_glue).
+func (t *Tx) glueEnd(field, slide, s string) (*prop.GlueEnd, error) {
 	if s == "none" {
 		return nil, nil
 	}
@@ -431,7 +432,7 @@ func (t *Tx) glueEnd(slide, s string) (*prop.GlueEnd, error) {
 		}
 		return &prop.GlueEnd{RawID: raw, Site: site}, nil
 	}
-	ref, err := t.resolve(slide, s[:i])
+	ref, err := t.resolveAt(field, slide, s[:i])
 	if err != nil {
 		return nil, fmt.Errorf("glue %q: %w", s, err)
 	}
@@ -714,7 +715,7 @@ func (*Add) Name() string { return "object.add" }
 // apply inserts a new object from a template and writes the specified fields.
 func (o *Add) apply(t *Tx) error {
 	s := o.Spec
-	part, err := t.slidePart(o.Slide)
+	part, err := t.slideAt("at", o.Slide)
 	if err != nil {
 		return err
 	}
