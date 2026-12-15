@@ -65,8 +65,8 @@ type reuse struct {
 	// there (span.Isolate) lets the next comparison keep the ends whole.
 	cuts []int
 	// in, when in.c is set, is the wrapper that holds the content to
-	// write (tracked, a change inside a link, smart tag or custom XML):
-	// it goes into in.c before before, or at its end.
+	// write (a change inside a link, smart tag or custom XML, in either
+	// mode): it goes into in.c before before, or at its end.
 	in inner
 }
 
@@ -177,20 +177,21 @@ func reuseContent(rd *partReads, p *tree.Node, atoms []html.Atom, pieces map[str
 	keepPre, keepSuf := 0, 0
 	if trim {
 		kpre, ksuf := pre, suf
+		wpre, wsuf := wordEnds(old, news, pre, suf)
 		if words {
-			kpre, ksuf = wordEnds(old, news, pre, suf)
+			kpre, ksuf = wpre, wsuf
 			out.cuts = cutsAt(p, old, kpre, nO-ksuf)
 		}
 		out.keep = map[*tree.Node]bool{}
-		if in, ok := innerContainer(p, old, news, kpre, ksuf); words && ok {
+		// Whether the change goes inside a wrapper is decided on the
+		// tracked (whole-word) change in both modes, so a direct plan
+		// leaves what track then accept leaves (rulings R9); a direct
+		// one then keeps every unchanged character beside it.
+		if in, ok := innerContainer(p, old, news, wpre, wsuf); ok {
 			out.in = in
 			keepPre, keepSuf, out.before = keptEndsInner(p, in.c, old, kpre, ksuf, out.keep)
 		} else {
-			tops := make([]*tree.Node, nO)
-			for i, u := range old {
-				tops[i] = u.ctx.top
-			}
-			keepPre, keepSuf = keptEnds(p, tops, kpre, ksuf, out.keep)
+			keepPre, keepSuf = keptEndsDeep(p, old, 0, nO, kpre, ksuf, out.keep)
 			if keepSuf > 0 {
 				out.before = old[nO-keepSuf].ctx.top
 			}
@@ -350,15 +351,15 @@ func keptEnds(p *tree.Node, tops []*tree.Node, pre, suf int, keep map[*tree.Node
 		return keepPre, 0
 	}
 	at := nO
-	for i := len(kids) - 1; i >= 0; i-- {
-		s, has := span[kids[i]]
+	for _, kid := range slices.Backward(kids) {
+		s, has := span[kid]
 		if !has {
 			continue
 		}
 		if s[1] != at || s[0] < nO-suf || s[0] < keepPre {
 			break
 		}
-		keep[kids[i]], at = true, s[0]
+		keep[kid], at = true, s[0]
 	}
 	return keepPre, nO - at
 }

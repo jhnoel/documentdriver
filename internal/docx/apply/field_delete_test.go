@@ -233,15 +233,11 @@ type fieldDeleteOutcome struct {
 	// addresses the paragraph read in the input and does not in the
 	// output, or the field's address still resolves), per mode, direct
 	// first. Differ: plans whose paragraph reads differently directly
-	// than after track then accept (R9), the field outside a hyperlink;
-	// LinkDiffer: the same, the field inside one (a defect that is not
-	// the field delete's: direct paragraph.replace rewrites a link whose
-	// content changes, and a tab in it can take the link text's
-	// formatting; it shows without a field too). Mixed: plans refused in
-	// one mode only.
-	Tried, Refused, Differ, LinkDiffer, Mixed int
-	Law                                       [2]int
-	Notes                                     []string
+	// than after track then accept (R9), the field in a hyperlink or not.
+	// Mixed: plans refused in one mode only.
+	Tried, Refused, Differ, Mixed int
+	Law                           [2]int
+	Notes                         []string
 }
 
 // applyResult applies specs in mode to a copy of src written to dst and
@@ -354,11 +350,7 @@ func TestFieldDeleteCorpus(t *testing.T) {
 				_, d := paragraphElements(readMarkup(t, direct))
 				_, s := paragraphElements(readMarkup(t, settled))
 				if d[id] != s[id] {
-					if inLink(els[id], ref) {
-						o.LinkDiffer++
-					} else {
-						o.Differ++
-					}
+					o.Differ++
 					note(id + " " + ref + " differs: " + firstDifference(s[id], d[id]))
 				}
 			}
@@ -370,15 +362,14 @@ func TestFieldDeleteCorpus(t *testing.T) {
 		sum.Refused += r.Value.Refused
 		sum.Mixed += r.Value.Mixed
 		sum.Differ += r.Value.Differ
-		sum.LinkDiffer += r.Value.LinkDiffer
 		sum.Law[0] += r.Value.Law[0]
 		sum.Law[1] += r.Value.Law[1]
 		for _, n := range r.Value.Notes {
 			t.Log(n)
 		}
 	}
-	t.Logf("%d files, %d fields deleted: %d refused (%d in one mode only); R1 failures: direct %d, track %d; read differently %d (and %d with the field in a hyperlink, not judged)",
-		len(results), sum.Tried, sum.Refused, sum.Mixed, sum.Law[0], sum.Law[1], sum.Differ, sum.LinkDiffer)
+	t.Logf("%d files, %d fields deleted: %d refused (%d in one mode only); R1 failures: direct %d, track %d; read differently %d",
+		len(results), sum.Tried, sum.Refused, sum.Mixed, sum.Law[0], sum.Law[1], sum.Differ)
 	if sum.Law != [2]int{} || sum.Differ != 0 || sum.Mixed != 0 {
 		t.Errorf("R1 failures %v, read differently %d, refused in one mode only %d; want none", sum.Law, sum.Differ, sum.Mixed)
 	}
@@ -403,11 +394,4 @@ func placeholderKeys(html string) []placeholderKey {
 		out = append(out, placeholderKey{ref: html[m[2]:m[3]], tag: html[max(lt, 0):m[0]]})
 	}
 	return out
-}
-
-// inLink reports whether the placeholder at address ref lies inside a
-// hyperlink (an <a> element) of html, read's markup of a paragraph.
-func inLink(html, ref string) bool {
-	at := strings.Index(html, ` data-ref="`+ref+`"`)
-	return at >= 0 && strings.Count(html[:at], "<a ") > strings.Count(html[:at], "</a>")
 }

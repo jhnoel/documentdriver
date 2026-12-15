@@ -370,7 +370,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 	if err != nil {
 		return err
 	}
-	if err := deleteLive(env, h, p, keepNodes); err != nil {
+	if err := deleteLive(env, h, p, keepNodes, ru.in.c); err != nil {
 		return err
 	}
 
@@ -688,8 +688,10 @@ func isolateObject(h *core.Handle, obj *tree.Node) (*tree.Node, error) {
 // descended into; a content control,
 // ruby, alternate content or unknown element (a placeholder delete
 // lists) is removed outright, which track mode refused beforehand.
-// Markers and properties stay.
-func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool) error {
+// Markers and properties stay. Directly, a wrapper holding no kept node
+// goes with its content, unless it is or holds into, the wrapper the new
+// content goes into (reuse.in; nil for none).
+func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool, into *tree.Node) error {
 	for _, n := range c.Elements() {
 		switch {
 		case keep[n], model.IsW(n, "pPr"), model.IsW(n, "p"):
@@ -702,7 +704,7 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 			}
 		case model.IsW(n, "hyperlink"), model.IsW(n, "fldSimple"), model.IsW(n, "smartTag"), model.IsW(n, "customXml"),
 			model.IsW(n, "dir"), model.IsW(n, "bdo"):
-			if env.Mode == ModeDirect && !holdsAny(n, keep) {
+			if env.Mode == ModeDirect && !holdsAny(n, keep) && (into == nil || !within(into, n)) {
 				// Directly, the wrapper goes with its content; its markers
 				// (a bookmark inside a link) stay, in its place.
 				for _, m := range n.Elements() {
@@ -723,9 +725,9 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 				if err := expandSimpleField(h, n); err != nil {
 					return err
 				}
-				return deleteLive(env, h, c, keep)
+				return deleteLive(env, h, c, keep, into)
 			}
-			if err := deleteLive(env, h, n, keep); err != nil {
+			if err := deleteLive(env, h, n, keep, into); err != nil {
 				return err
 			}
 		case model.IsW(n, "sdt"), model.IsW(n, "ruby"), model.IsLocal(n, "AlternateContent"), model.Classify(n) == model.KindUnknown:

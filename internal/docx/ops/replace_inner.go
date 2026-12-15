@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"slices"
+
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -37,7 +39,7 @@ func within(n, c *tree.Node) bool {
 	return false
 }
 
-// inner is where a tracked paragraph.replace writes a change that lies
+// inner is where paragraph.replace (either mode) writes a change that lies
 // wholly inside an inline wrapper of the paragraph (innerContainer).
 type inner struct {
 	// c is the innermost wrapper that holds the change.
@@ -77,8 +79,8 @@ func innerContainer(p *tree.Node, old, news []unit, kpre, ksuf int) (inner, bool
 		chain = append(chain, n)
 	}
 	var c *tree.Node
-	for i := len(chain) - 1; i >= 0; i-- {
-		w := chain[i]
+	for _, w := range slices.Backward(chain) {
+
 		if !keepsIdentity(w) {
 			break
 		}
@@ -120,6 +122,54 @@ func innerContainer(p *tree.Node, old, news []unit, kpre, ksuf int) (inner, bool
 		}
 	}
 	return inner{c: c, link: link}, true
+}
+
+// keptEndsDeep is keptEnds over the children of c (the paragraph, or a
+// wrapper in it) that hold the existing units old[s0:s1], given the
+// paragraph's common start pre and end suf: it keeps the children
+// wholly in either, and where the change begins (or ends) inside a
+// wrapper that keeps its identity (keepsIdentity) and holds none of the
+// common end (start), it keeps that wrapper's unchanged children the
+// same way, so a change across a link's end keeps the link and its
+// unchanged runs. It returns how many units of old[s0:s1] each kept end
+// covers.
+func keptEndsDeep(c *tree.Node, old []unit, s0, s1, pre, suf int, keep map[*tree.Node]bool) (keepPre, keepSuf int) {
+	n := s1 - s0
+	tops := make([]*tree.Node, n)
+	for i := range tops {
+		tops[i] = topChild(c, unitNode(old[s0+i]))
+	}
+	lp := min(max(pre-s0, 0), n)
+	ls := min(max(suf-(len(old)-s1), 0), n)
+	keepPre, keepSuf = keptEnds(c, tops, lp, ls, keep)
+	// span is the local range of the units of child w of c.
+	span := func(i int) (a, b int) {
+		a, b = i, i
+		for a > 0 && tops[a-1] == tops[i] {
+			a--
+		}
+		for b < n && tops[b] == tops[i] {
+			b++
+		}
+		return a, b
+	}
+	if keepPre < lp && keepPre < n-keepSuf {
+		if w := tops[keepPre]; w != nil && keepsIdentity(w) {
+			if a, b := span(keepPre); a == keepPre && b <= n-ls {
+				in, _ := keptEndsDeep(w, old, s0+a, s0+b, pre, 0, keep)
+				keepPre += in
+			}
+		}
+	}
+	if keepSuf < ls && n-keepSuf-1 >= keepPre {
+		if w := tops[n-keepSuf-1]; w != nil && keepsIdentity(w) {
+			if a, b := span(n - keepSuf - 1); b == n-keepSuf && a >= lp {
+				_, in := keptEndsDeep(w, old, s0+a, s0+b, 0, suf, keep)
+				keepSuf += in
+			}
+		}
+	}
+	return keepPre, keepSuf
 }
 
 // keptEndsInner keeps, for a change that lies inside wrapper c of

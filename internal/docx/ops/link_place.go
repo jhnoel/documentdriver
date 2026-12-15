@@ -22,7 +22,8 @@ type placeFunc func(container, before *tree.Node, seg []html.Atom) error
 //   - a hyperlink right after (kept content, direct mode) takes the atoms
 //     linking to its target at seg's end, at its start;
 //   - a hyperlink right before that holds live content (kept content, or
-//     a kept piece) takes those at seg's start, at its end;
+//     a kept piece), with nothing but deletions and markers between,
+//     takes those at seg's start, at its end;
 //   - otherwise, where the content right before tail is all deleted
 //     (track mode: the old content stays as the author's deletion), each
 //     hyperlink there holding nothing live takes, in document order, the
@@ -50,9 +51,9 @@ func placeBesideLinks(place placeFunc, p, tail *tree.Node, seg []html.Atom, href
 	for prev != nil && !model.IsElement(prev) {
 		prev = prev.PrevSibling()
 	}
-	if prev != nil && model.IsW(prev, "hyperlink") && holdsLive(prev) {
-		in, out := splitLinked(seg, view.HyperlinkHref(prev, hrefs), false)
-		if err := place(prev, nil, in); err != nil {
+	if hl := liveLinkBefore(prev); hl != nil {
+		in, out := splitLinked(seg, view.HyperlinkHref(hl, hrefs), false)
+		if err := place(hl, nil, in); err != nil {
 			return err
 		}
 		return place(p, tail, out)
@@ -116,4 +117,33 @@ func holdsLive(hl *tree.Node) bool {
 		}
 	}
 	return false
+}
+
+// liveLinkBefore returns the hyperlink holding live content (holdsLive)
+// that is last, or that comes right before last past deletions and
+// markers only (the old content after the link, deleted: new content
+// that follows the link's kept content still continues it), or that
+// ends a smart tag or custom XML there; nil for none.
+func liveLinkBefore(last *tree.Node) *tree.Node {
+	for n := last; n != nil; n = model.PrevElement(n) {
+		switch {
+		case model.IsW(n, "hyperlink"):
+			if holdsLive(n) {
+				return n
+			}
+			return nil
+		case model.IsW(n, "smartTag"), model.IsW(n, "customXml"):
+			// A link at the end of a smart tag or custom XML (the tree's
+			// depth is the tokenizer's, capped).
+			last := n.LastChild()
+			for last != nil && !model.IsElement(last) {
+				last = last.PrevSibling()
+			}
+			return liveLinkBefore(last)
+		case model.IsRevDel(n), model.Classify(n) == model.KindMarker:
+		default:
+			return nil
+		}
+	}
+	return nil
 }
