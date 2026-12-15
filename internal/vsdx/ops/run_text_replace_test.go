@@ -362,3 +362,45 @@ func TestScalingTextReplace(t *testing.T) {
 	laws.Scales(t, "vsdx text.replace page shapes", setup)
 	laws.TimeScales(t, "vsdx text.replace page shapes", setup)
 }
+
+// TestTextReplaceKeepsStoredBytes is the hunt7 #8 row: on V7 s1 with
+// its first paragraph ended by CR LF, the space before its field
+// stored as a character reference and a tp marker (which the emitted
+// form leaves out),
+// text.replace of "Title", "red" (in the text node the CR LF ends)
+// or "end" (just before the reference) changes only that span of the
+// stored Text (the CR LF, the reference and the markers stay as
+// stored), on the shape and on the page with all; and replacing it back writes
+// nothing (R2).
+func TestTextReplaceKeepsStoredBytes(t *testing.T) {
+	const page1 = "visio/pages/page1.xml"
+	storedText := "<Text><pp IX='0'/><cp IX='0'/>Title<cp IX='1'/> red\r\n<pp IX='1'/><cp IX='2'/><tp IX='0'/>item\u2028two\tend&#32;<fld IX='0'>3</fld>\n</Text>"
+	src := vsdxtest.Patched(t, "v7-text", map[string][2]string{page1: {
+		"<Text><pp IX='0'/><cp IX='0'/>Title<cp IX='1'/> red\n<pp IX='1'/><cp IX='2'/>item\u2028two\tend <fld IX='0'>3</fld>\n</Text>",
+		storedText,
+	}})
+	for _, sel := range [][2]string{{"Title", "Head"}, {"red", "blue"}, {"end", "fin"}, {"two", "2"}} {
+		want := strings.Replace(storedText, sel[0], sel[1], 1)
+		for _, at := range []string{"page0/s1", "page0"} {
+			out := filepath.Join(t.TempDir(), "out.vsdx")
+			if _, err := apply.Run(src, replacePlan(at, sel[0], sel[1], 0, at == "page0"), apply.Options{Out: out}); err != nil {
+				t.Fatalf("%s %s: Run: %v", at, sel[0], err)
+			}
+			if got := pagePart(t, out); !strings.Contains(got, want) {
+				i := strings.Index(got, "<Text>")
+				t.Errorf("%s %s: page1.xml Text = %q, want %q", at, sel[0], got[i:min(len(got), i+len(want)+20)], want)
+			}
+		}
+	}
+	back := &ops.Plan{Ops: []ops.Spec{
+		&ops.TextReplaceSpec{At: "page0/s1", Select: "Title", With: "Head"},
+		&ops.TextReplaceSpec{At: "page0/s1", Select: "Head", With: "Title"},
+	}}
+	res, err := apply.Run(src, back, apply.Options{Out: filepath.Join(t.TempDir(), "back.vsdx")})
+	if err != nil {
+		t.Fatalf("back: Run: %v", err)
+	}
+	if len(res.Parts) != 0 {
+		t.Errorf("replace and back wrote %v, want nothing", res.Parts)
+	}
+}

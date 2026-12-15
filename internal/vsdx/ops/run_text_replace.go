@@ -146,6 +146,9 @@ type replaceShape struct {
 	origin   inherit.Origin
 	sections []byte
 	matches  []replaceMatch
+	// stored is the shape's own Text element, nil when it shows its
+	// master's text (replaceInStored).
+	stored *tree.Node
 }
 
 // buildReplaceShape builds the replaceShape of node at address addr
@@ -158,6 +161,9 @@ func buildReplaceShape(node *tree.Node, addr string, r *inherit.Resolver) *repla
 	st := &replaceShape{addr: addr, node: node, shape: sh, origin: origin, sections: replaceSections(node)}
 	if eff == nil {
 		return st
+	}
+	if origin == inherit.Local {
+		st.stored = eff
 	}
 	st.body, _ = text.Parse(eff)
 	owner := sh
@@ -320,6 +326,9 @@ func (s *TextReplaceSpec) replacePage(ws *edit.Workspace, page *replacePage, _ s
 			}
 		}
 		st := &replaceShape{addr: vsd.ShapeID(page.addr, id, seen[id]), node: n, shape: sh, body: body, origin: origin, sections: replaceSections(n)}
+		if origin == inherit.Local {
+			st.stored = eff
+		}
 		st.form = textSetFormats(page.res, owner)
 		st.matches = selected
 		targets = append(targets, st)
@@ -507,15 +516,20 @@ func applyReplace(body text.Body, matches []replaceMatch, with string) text.Body
 }
 
 // write replaces the shown text of st with matches replaced by with:
-// the Text element is emitted from the new body under the shown
-// formats (so cp and pp markers are kept), and the shape's own
+// in the shape's own stored Text, only the matched spans change
+// (replaceInStored); otherwise (a match merging runs, a shape showing
+// its master's text) the Text element is emitted from the new body
+// under the shown formats (so cp and pp markers are kept). The shape's own
 // Character and Paragraph sections are put back as stored, which
 // for a shape showing its master's text copies no master rows.
 func (st *replaceShape) write(ws *edit.Workspace, matches []replaceMatch, with string) error {
-	body := applyReplace(st.body, matches, with)
-	_, textEl, err := emit.TextXML(body, st.form)
-	if err != nil {
-		return cli.Errorf(cli.CodeOperationFailed, "select", "%s", err)
+	textEl, ok := replaceInStored(st.stored, st.body, matches, with)
+	if !ok {
+		body := applyReplace(st.body, matches, with)
+		var err error
+		if _, textEl, err = emit.TextXML(body, st.form); err != nil {
+			return cli.Errorf(cli.CodeOperationFailed, "select", "%s", err)
+		}
 	}
 	if err := ws.SetText(st.addr, st.sections, textEl); err != nil {
 		if errors.Is(err, edit.ErrNotFound) {
