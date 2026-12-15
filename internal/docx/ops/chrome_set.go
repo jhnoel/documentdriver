@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/docx/build"
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
@@ -126,10 +128,10 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 			}
 		}
 	}
-	// delete names content by its story-wide address (the only form the
-	// plan decoder takes for a story); it stands for the address read
-	// shows.
-	del = shownDeletes(del, shown)
+	// delete names content by the address read shows (ruling B42).
+	if del, err = storyDeletes(c.word+".set", del, shown, keptRefs); err != nil {
+		return err
+	}
 	if err := accountFor(have, sent, del, "html"); err != nil {
 		return err
 	}
@@ -597,23 +599,33 @@ func titlePageOn(sect *tree.Node) bool {
 	return v != "0" && v != "false" && v != "off"
 }
 
-// shownDeletes returns del, a header or footer op's delete field of
-// story-wide addresses (equation:N, opaque:N), with each address read
-// shows another way (shown: <paragraph>/opaque:N in a paragraph read
-// addresses) replaced by that one; an address read does not show stays
-// as it is, for accountFor to refuse.
-func shownDeletes(del []string, shown map[string]string) []string {
+// storyDeletes checks del, the delete field of header.set or footer.set
+// (op), against the story (ruling B42) and returns its entries with
+// the paragraph part upper-cased, as read writes them. An entry names
+// an equation or placeholder by the address read shows: shown maps
+// each story-wide address (equation:N, opaque:N) to read's, and a
+// story-wide address read shows another way (<paragraph>/opaque:N in a
+// paragraph read addresses) is not_found at its index, the message
+// giving read's form. An entry of tabled, the content of a table the
+// html sends back (keptTableRefs), is invalid_operation: the table is
+// kept as sent. Any other entry is left for accountFor.
+func storyDeletes(op string, del []string, shown map[string]string, tabled []string) ([]string, error) {
 	if len(del) == 0 {
-		return del
+		return del, nil
 	}
 	out := make([]string, len(del))
 	for i, d := range del {
-		out[i] = d
-		if ref, ok := shown[d]; ok {
-			out[i] = ref
+		d = canonicalContentRef(d)
+		field := "delete[" + strconv.Itoa(i) + "]"
+		if ref, ok := shown[d]; ok && ref != d {
+			return nil, reject("not_found", field, "delete lists %s, which read shows as %s: name each equation and placeholder as read shows it", d, ref)
 		}
+		if slices.Contains(tabled, d) {
+			return nil, reject("invalid_operation", field, "delete lists %s, which is inside a table the html sends back: %s keeps a table as read shows it, its content included, and does not change it; leave %s out of delete", d, op, d)
+		}
+		out[i] = d
 	}
-	return out
+	return out, nil
 }
 
 // sentBackAsRead reports whether html src, with delete field del, is

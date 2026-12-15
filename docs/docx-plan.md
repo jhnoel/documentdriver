@@ -684,12 +684,12 @@ Change mode: KeepsAdditions.
 | `at` | SectionAddress | no |  |  |
 | `kind` | ChromeKind | no |  |  |
 | `html` | string | yes |  |  |
-| `delete` | list of string Addresses of the equations and placeholders of the header that `html` leaves out on purpose. | no (default `[]`) |  |  |
+| `delete` | list of string Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it. | no (default `[]`) |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | at must be a section address: section:&lt;paraId> (as read shows it), section:final, section:N (N from 1) or section:$name | `at` |
-| 2 | delete lists addresses of equations and placeholders (equation:N or opaque:N (header and footer content is counted across the story)), each once | by value, e.g. `delete[0]` |
+| 2 | delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once | by value, e.g. `delete[0]` |
 
 ### header.delete
 
@@ -717,12 +717,12 @@ Change mode: ComplexField.
 | `at` | SectionAddress | no |  |  |
 | `kind` | ChromeKind | no |  |  |
 | `html` | string | yes |  |  |
-| `delete` | list of string Addresses of the equations and placeholders of the footer that `html` leaves out on purpose. | no (default `[]`) |  |  |
+| `delete` | list of string Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it. | no (default `[]`) |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | at must be a section address: section:&lt;paraId> (as read shows it), section:final, section:N (N from 1) or section:$name | `at` |
-| 2 | delete lists addresses of equations and placeholders (equation:N or opaque:N (header and footer content is counted across the story)), each once | by value, e.g. `delete[0]` |
+| 2 | delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once | by value, e.g. `delete[0]` |
 
 ### footer.delete
 

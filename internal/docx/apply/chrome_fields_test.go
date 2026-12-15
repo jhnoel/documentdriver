@@ -21,7 +21,7 @@ func TestStoryFieldsNotDirty(t *testing.T) {
 	}
 	in := filepath.Join(root, "tools", "oracle", "testdata", "write", "sections.docx")
 	for _, op := range []string{
-		`[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number/> of <page-count/></p>","delete":["opaque:1"]}]`,
+		`[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number/> of <page-count/></p>","delete":["40000003/opaque:1"]}]`,
 		`[{"op":"header.set","at":"section:2","html":"<p>Page <page-number/></p>"}]`,
 	} {
 		for _, mode := range []string{laws.Track, laws.Direct} {

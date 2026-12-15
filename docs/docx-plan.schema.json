@@ -1520,7 +1520,7 @@
             },
             "delete": {
               "default": [],
-              "description": "Addresses of the equations and placeholders of the header that `html` leaves out on purpose.",
+              "description": "Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.",
               "items": {
                 "type": "string"
               },
@@ -1576,7 +1576,7 @@
             },
             "delete": {
               "default": [],
-              "description": "Addresses of the equations and placeholders of the footer that `html` leaves out on purpose.",
+              "description": "Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.",
               "items": {
                 "type": "string"
               },

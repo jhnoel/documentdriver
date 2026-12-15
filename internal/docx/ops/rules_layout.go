@@ -48,11 +48,11 @@ func sectionRules[T sectioned](example string) []Rule {
 
 var setHeaderRules = append(sectionRules[SetHeader](`{"op":"header.set","at":"section:0","html":"<p>x</p>"}`),
 	deleteRule[SetHeader](false, func(h *SetHeader) []string { return h.Delete },
-		`{"op":"header.set","html":"<p>x</p>","delete":["0000000A/equation:1"]}`))
+		`{"op":"header.set","html":"<p>x</p>","delete":["0000000A/opaque:0"]}`))
 
 var setFooterRules = append(sectionRules[SetFooter](`{"op":"footer.set","at":"section:0","html":"<p>x</p>"}`),
 	deleteRule[SetFooter](false, func(f *SetFooter) []string { return f.Delete },
-		`{"op":"footer.set","html":"<p>x</p>","delete":["0000000A/equation:1"]}`))
+		`{"op":"footer.set","html":"<p>x</p>","delete":["0000000A/opaque:0"]}`))
 
 var setPageMarginsRules = []Rule{
 	rule(sectionMsg, "at",

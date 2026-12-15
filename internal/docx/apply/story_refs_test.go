@@ -14,8 +14,8 @@ import (
 
 // TestStoryRefsDelete (R4): a header field in a paragraph read
 // addresses shows as 1A2B3C4D/opaque:1; header.set's delete names it by
-// its story-wide address opaque:1 (the form the plan takes for a
-// story), the field goes, and the result's deleted lists it as read
+// that address (ruling B42; its story-wide address opaque:1 is
+// not_found, TestStoryDeleteReadForm), the field goes, and the result's deleted lists it as read
 // showed it. Sending it back by that story-wide address is refused: the
 // html takes back what read shows.
 func TestStoryRefsDelete(t *testing.T) {
@@ -26,7 +26,7 @@ func TestStoryRefsDelete(t *testing.T) {
 	}
 	for _, mode := range []string{laws.Direct, laws.Track} {
 		path := laws.Private(t, in)
-		op := `[{"op":"header.set","at":"section:1","html":"<p>Page</p><p>end</p>","delete":["opaque:1"]}]`
+		op := `[{"op":"header.set","at":"section:1","html":"<p>Page</p><p>end</p>","delete":["1A2B3C4D/opaque:1"]}]`
 		r, err := runText(path, opsText(t, path, mode, op), Options{View: viewOpt})
 		if err != nil {
 			t.Fatal(err)

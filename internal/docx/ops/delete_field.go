@@ -18,14 +18,18 @@ import (
 var paragraphContentRef = regexp.MustCompile(`^[0-9A-Fa-f]{8}(~[1-9][0-9]*)?/(equation|opaque):[1-9][0-9]{0,8}$`)
 
 // storyContentRef matches the address of an equation or placeholder in a
-// header or footer, counted across it: equation:N, opaque:N.
-var storyContentRef = regexp.MustCompile(`^(equation|opaque):[1-9][0-9]{0,8}$`)
+// header or footer as read shows it (ruling B42): in a paragraph read
+// addresses, 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N (~n allowed), as
+// paragraphContentRef; elsewhere equation:N or opaque:N, counted across
+// the story. Which form a placeholder has is the document's to say
+// (setStory).
+var storyContentRef = regexp.MustCompile(`^([0-9A-Fa-f]{8}(~[1-9][0-9]*)?/)?(equation|opaque):[1-9][0-9]{0,8}$`)
 
 // deleteRule checks delete's entries without the document: each an
 // address of the right form (in a paragraph, or across a story), none
 // twice.
 func deleteRule[T any](paragraph bool, get func(*T) []string, example string) Rule {
-	form := "equation:N or opaque:N (header and footer content is counted across the story)"
+	form := "as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story"
 	re := storyContentRef
 	if paragraph {
 		form, re = "0A1B2C3D/equation:N or 0A1B2C3D/opaque:N", paragraphContentRef
