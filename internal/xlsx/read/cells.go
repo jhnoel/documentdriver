@@ -43,8 +43,9 @@ type CellsRequest struct {
 // sheet.Scan with the band r1..r2 and columns c1..c2 of the target (the
 // whole sheet when target.whole), converting each handed row's cells
 // with converter.entry and adding those Shown in the view to Cells.
-// Then, from the Index: Range and UsedRange, merges and hyperlinks
-// (Book.hyperlinks) that intersect the rectangle, data validations
+// Then, from the Index: Range and UsedRange, merges that intersect the
+// rectangle (for a whole sheet, every merge it holds, used range or
+// not), hyperlinks (Book.hyperlinks) that intersect the rectangle, data validations
 // (Book.validations) and conditional formats (Book.condFormats) with a
 // cell in it (in the whole grid for a whole
 // sheet, used range or not), hidden rows and columns clipped to it (HiddenRows,
