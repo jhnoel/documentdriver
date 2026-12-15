@@ -310,7 +310,7 @@ func openRefusal(err error) error {
 	if errors.As(err, &pe) {
 		return cli.Errorf(cli.CodeIO, "", "read the workbook: %v", err)
 	}
-	return cli.Errorf(cli.CodeInvalidDocument, "", "the file cannot be opened as a workbook: %v", err)
+	return cli.Errorf(cli.CodeInvalidDocument, "", "the file cannot be opened as a workbook: %s", ops.AgentText(err.Error()))
 }
 
 // unwrapRun takes the op's own error back out of plan.Tx.Run's wrapping.

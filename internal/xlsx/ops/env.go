@@ -3,6 +3,7 @@ package ops
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ids"
@@ -140,10 +141,21 @@ func FromEdit(err error, field string) error {
 	}
 	var u *edit.Unreadable
 	if errors.As(err, &u) {
-		return &Rejection{Code: cli.CodeUnreadableTarget, Field: field, Msg: u.Target + " cannot be edited safely", Detail: u.Detail}
+		return &Rejection{Code: cli.CodeUnreadableTarget, Field: field, Msg: u.Target + " cannot be edited safely", Detail: AgentText(u.Detail)}
 	}
 	if errors.Is(err, edit.ErrNotFound) {
-		return &Rejection{Code: cli.CodeNotFound, Field: field, Msg: err.Error()}
+		// The edit layer names what is missing after its sentinel
+		// ("edit: not in the workbook: sheet Nope").
+		what := err.Error()
+		if _, rest, ok := strings.Cut(what, edit.ErrNotFound.Error()+": "); ok {
+			what = rest
+		}
+		return &Rejection{Code: cli.CodeNotFound, Field: field, Msg: "the workbook has no " + AgentText(what)}
 	}
 	return err
 }
+
+// AgentText is an edit-layer message as an agent sees it: without the
+// layer's "edit: " prefixes, which name the package that failed, not
+// what is wrong.
+func AgentText(s string) string { return strings.ReplaceAll(s, "edit: ", "") }
