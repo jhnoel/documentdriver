@@ -3798,8 +3798,17 @@ The steps:
   `<p>`'s CSS merges into `w:pPr` attribute by attribute, so an echo of
   read's CSS changes nothing (an exact line height read shows in points
   equals an at-least one).
-- Track mode records whole-content revisions, not docxdriver's word
-  diff (listed in write-ops.tsv).
+- Track mode keeps the common start and end of the content as direct
+  mode does, shrunk to word boundaries (`wordEnds`: a change inside a
+  word records the whole word), and splits the run each end cuts
+  (`span.Isolate` at the all-view offsets `reuse.cuts`, then the
+  comparison again keeps the halves): only the middle is the author's
+  w:del and w:ins. Seeds come from the unit-level alignment in both
+  modes, so accepting gives direct mode's read. Kept ends are
+  paragraph children, so a hyperlink holding a change is rewritten
+  whole. docxdriver's word diff (WORD_LEVEL_REDLINES) also keeps
+  unchanged words between changes; that difference is listed in
+  write-ops.tsv.
 - What read shows unchanged stays (`ops/replace_keep.go`): the
   paragraph's content and the html are compared as units (a character,
   tab or break with its link and field; a placeholder or equation by

@@ -33,6 +33,18 @@ type identityCorpus struct {
 // paragraphs the result lists as changed and the refusals.
 func changedBy(t *testing.T, path, mode string, ids []string, markup map[string]string) (map[string]bool, []string) {
 	t.Helper()
+	_, changed, why := applyDropping(t, path, mode, ids, markup, false)
+	return changed, why
+}
+
+// applyDropping applies one plan of a paragraph.replace of each of ids
+// with markup[id] in mode to a copy of path, dropping the operations
+// refused for their target until the rest apply, and commits it when
+// write is set (else reviews it only); it returns the copy ("" when
+// every operation was refused or the plan failed), the paragraphs the
+// result lists as changed and the refusals.
+func applyDropping(t *testing.T, path, mode string, ids []string, markup map[string]string, write bool) (string, map[string]bool, []string) {
+	t.Helper()
 	var why []string
 	for len(ids) > 0 {
 		var ops []string
@@ -45,12 +57,18 @@ func changedBy(t *testing.T, path, mode string, ids []string, markup map[string]
 		if err != nil {
 			t.Fatal(err)
 		}
+		if r.Outcome == Previewed && write {
+			text := opsText(t, p, mode, "["+strings.Join(ops, ",")+"]")
+			if r, err = runText(p, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if r.Outcome != Rejected {
 			out := map[string]bool{}
 			for _, id := range r.Changed {
 				out[id] = true
 			}
-			return out, why
+			return p, out, why
 		}
 		k := -1
 		if rest, ok := strings.CutPrefix(r.Diagnostic.Path, "ops["); ok {
@@ -60,13 +78,13 @@ func changedBy(t *testing.T, path, mode string, ids []string, markup map[string]
 		}
 		if k < 0 || k >= len(ids) {
 			t.Errorf("%s: a refusal not at one operation: %+v", mode, r.Diagnostic)
-			return nil, why
+			return "", nil, why
 		}
 		msg := r.Diagnostic.Message
 		why = append(why, r.Diagnostic.Code+" "+strings.TrimPrefix(r.Diagnostic.Path, "ops["+strconv.Itoa(k)+"]")+" "+msgParaIDs.ReplaceAllString(msg[:min(len(msg), 60)], "P"))
 		ids = slices.Delete(slices.Clone(ids), k, k+1)
 	}
-	return map[string]bool{}, why
+	return "", map[string]bool{}, why
 }
 
 // TestReplaceIdentityTrackCorpus (DOCX_CORPUS) sends every paragraph read

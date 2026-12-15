@@ -3,6 +3,8 @@ package ops
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/docx/build"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
@@ -22,9 +24,13 @@ type unit struct {
 	kind html.AtomKind
 	br   html.BrKind
 	r    rune
-	// off is a new character's byte offset in its atom's text.
+	// off is a new character's byte offset in its atom's text; for
+	// existing content, the character's index among those of leaf.
 	off int32
-	ctx *unitCtx
+	// leaf is the run child that holds existing content (nil for a
+	// placeholder, an equation and new content).
+	leaf *tree.Node
+	ctx  *unitCtx
 }
 
 // unitCtx is what the units of one existing run (or one placeholder or
@@ -52,6 +58,10 @@ type reuse struct {
 	before *tree.Node
 	// same: nothing of the content changes (in either mode).
 	same bool
+	// cuts are the all-view offsets (model.BuildSegments) inside runs
+	// where the kept ends meet the content to write: splitting the runs
+	// there (span.Isolate) lets the next comparison keep the ends whole.
+	cuts []int
 }
 
 // reuseContent compares the new content atoms of paragraph p with what
@@ -61,7 +71,7 @@ type reuse struct {
 // value it resolves to (a break's formatting counts only in a
 // paragraph of breaks alone, the one place read shows it); a placeholder or an equation when its address
 // is. When nothing differs the content stays as it is, in either mode.
-// Otherwise, when trim is set (direct mode), the paragraph's children
+// Otherwise, when trim is set (kept pieces in order), the paragraph's children
 // whose content lies wholly in the common start or end stay as they
 // are, and only the content between is written. Every new
 // character, tab or break is seeded with the run at its place (by the
@@ -70,7 +80,7 @@ type reuse struct {
 // ones stay as they were. Content the comparison cannot follow (a
 // revision, an element read does not show as one of these) keeps none
 // and seeds none: the paragraph is rewritten from the HTML alone.
-func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, pieces map[string]kept, trim bool) reuse {
+func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, pieces map[string]kept, trim, words bool) reuse {
 	old, ok := env.oldUnits(part, p, pieces)
 	if !ok {
 		return reuse{atoms: atoms}
@@ -162,8 +172,13 @@ func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, piece
 	out := reuse{}
 	keepPre, keepSuf := 0, 0
 	if trim {
+		kpre, ksuf := pre, suf
+		if words {
+			kpre, ksuf = wordEnds(old, news, pre, suf)
+			out.cuts = cutsAt(p, old, kpre, nO-ksuf)
+		}
 		out.keep = map[*tree.Node]bool{}
-		keepPre, keepSuf = keptEnds(p, old, pre, suf, out.keep)
+		keepPre, keepSuf = keptEnds(p, old, kpre, ksuf, out.keep)
 		if keepSuf > 0 {
 			out.before = old[nO-keepSuf].ctx.top
 		}
@@ -204,6 +219,62 @@ func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, piece
 			j = end - 1
 		}
 		out.atoms = append(out.atoms, a)
+	}
+	return out
+}
+
+// wordEnds shrinks the common start pre and end suf of the existing
+// units old and the new units news to word boundaries: an end that
+// falls between two letters or digits (of either side) moves back to
+// the start (or forward to the end) of that word.
+func wordEnds(old, news []unit, pre, suf int) (kpre, ksuf int) {
+	nO, nN := len(old), len(news)
+	word := func(us []unit, i int) bool {
+		return i >= 0 && i < len(us) && us[i].kind == html.AtomChar && wordRune(us[i].r)
+	}
+	kpre, ksuf = pre, suf
+	for kpre > 0 && word(old, kpre-1) && (word(old, kpre) || word(news, kpre)) {
+		kpre--
+	}
+	for ksuf > 0 && word(old, nO-ksuf) && (word(old, nO-ksuf-1) || word(news, nN-ksuf-1)) {
+		ksuf--
+	}
+	return kpre, ksuf
+}
+
+// wordRune reports whether r is part of a word: a letter, a digit or a
+// combining mark.
+func wordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)
+}
+
+// cutsAt returns the all-view offsets (model.BuildSegments) of paragraph
+// p at the unit boundaries ends of its units old, for those inside the
+// content (neither 0 nor len(old)) whose units stand in a text or
+// character leaf the segments list; a boundary that cannot be placed is
+// left out (its run is then rewritten whole).
+func cutsAt(p *tree.Node, old []unit, ends ...int) []int {
+	var start map[*tree.Node]model.Segment
+	var out []int
+	for _, b := range ends {
+		if b <= 0 || b >= len(old) {
+			continue
+		}
+		if start == nil {
+			start = map[*tree.Node]model.Segment{}
+			for _, s := range model.BuildSegments(p) {
+				start[s.Leaf] = s
+			}
+		}
+		for _, side := range []struct{ i, add int }{{b, 0}, {b - 1, 1}} {
+			u := old[side.i]
+			s, ok := start[u.leaf]
+			if u.leaf == nil || !ok || int(u.off) >= utf8.RuneCountInString(s.Text) {
+				continue
+			}
+			out = append(out, s.Start+int(u.off)+side.add)
+			break
+		}
 	}
 	return out
 }
@@ -387,16 +458,18 @@ func runUnits(r *tree.Node, base unitCtx, inRun map[*tree.Node]string, out *[]un
 	ctx := &base
 	ctx.run = r
 	for _, ch := range r.Elements() {
-		u := unit{ctx: ctx}
+		u := unit{ctx: ctx, leaf: ch}
 		switch {
 		case inRun[ch] != "":
 			ph := base
 			ph.ref, ph.run = inRun[ch], nil
-			u.kind, u.ctx = html.AtomOpaque, &ph
+			u.kind, u.ctx, u.leaf = html.AtomOpaque, &ph, nil
 		case model.IsW(ch, "t"):
+			i := int32(0)
 			for _, c := range model.TextContent(ch) {
-				u.kind, u.r = html.AtomChar, c
+				u.kind, u.r, u.off = html.AtomChar, c, i
 				*out = append(*out, u)
+				i++
 			}
 			continue
 		case model.IsW(ch, "noBreakHyphen"):

@@ -2619,7 +2619,13 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   paragraph) is unchanged, and so is a placeholder or equation sent
   back by its address. In direct mode the content unchanged at the
   start and the end of the paragraph keeps its bytes, so `read`'s
-  markup sent back writes nothing. New text the html links where a link
+  markup sent back writes nothing. In track mode the unchanged start
+  and end stay too, to whole words: a run they cut is split there (its
+  properties on both halves), and only the content between is the
+  author's deletion and insertion, so a one-word change records that
+  word alone and a change inside a word records the whole word; a
+  hyperlink holding a change is recorded whole (contract change, owner
+  sign-off pending). New text the html links where a link
   beside it links goes into that link, never into a second link beside
   it: directly, into the kept link it touches; tracked, into the link
   whose old text it deletes, after the deletion (contract change, owner

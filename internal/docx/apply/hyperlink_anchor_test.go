@@ -58,6 +58,13 @@ func anchorPara(t *testing.T, markup, id string) string {
 	return m
 }
 
+// after0 is read's markup of paragraph 0000000A of the anchor fixture
+// at path.
+func after0(t *testing.T, path string) string {
+	t.Helper()
+	return anchorPara(t, readMarkup(t, path), "0000000A")
+}
+
 // TestHyperlinkAnchorRoundTrip: read shows an external link's w:anchor
 // as the href's fragment; read's own paragraph sent back through
 // paragraph.replace writes nothing, in both modes; an edited paragraph
@@ -111,12 +118,13 @@ func TestHyperlinkAnchorRoundTrip(t *testing.T) {
 				t.Errorf("%s: no %s in %s", mode, want, got)
 			}
 		}
-		// Track mode writes each link's new text into the link it
-		// deletes from (wt/docx-link-split), after the deletion;
+		// Track mode records only the words that change: the links,
+		// unchanged, stay as they are (wt/docx-hunt-fixes-f), after
+		// the deletion of "See" and the insertion of "Look at";
 		// paragraphs B and C hold one link each.
 		links, ins := 4, ""
-		if mode == "track" {
-			ins = `<del data-revision="\d+" data-author="Ann">\w+</del><ins data-revision="\d+" data-author="Ann">`
+		if mode == "track" && !strings.Contains(after0(t, path), `<del data-revision="1" data-author="Ann">See</del><ins data-revision="2" data-author="Ann">Look at</ins> <a`) {
+			t.Errorf("track: not only the changed words revised: %s", after0(t, path))
 		}
 		if n := strings.Count(got, "<w:hyperlink "); n != links {
 			t.Errorf("%s: %d hyperlinks in %s", mode, n, got)

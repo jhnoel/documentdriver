@@ -2,6 +2,7 @@ package ops
 
 import (
 	"bytes"
+	"errors"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/revise"
+	"github.com/jhnoel/documentdriver/internal/docx/span"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -70,6 +72,8 @@ type kept struct {
 // Old content goes as the author's deletions and new content in as the
 // author's insertions, each new segment beside the kept piece after it,
 // so rejecting gives the input back; direct mode accepts exactly those.
+// The unchanged start and end of the content stay in both modes (track
+// mode to whole words, splitting the runs they cut).
 // Kept pieces moved out of their order can only be made directly.
 // Paragraphs holding others' tracked changes or comment ranges are
 // refused, as docxdriver refuses them.
@@ -245,11 +249,13 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	if len(equations) > 0 {
 		eqTemplate = math.RunProperties(equations[0])
 	}
-	// What read shows unchanged stays: directly, the children holding
-	// only unchanged content keep their bytes (all of them for read's
-	// own markup sent back); new runs start from the runs they replace.
-	ru := env.reuseContent(part, p, atoms, pieces, env.Mode == ModeDirect && ordered)
-	atoms = ru.atoms
+	// What read shows unchanged stays: the children holding only
+	// unchanged content keep their bytes (all of them for read's own
+	// markup sent back); new runs start from the runs they replace.
+	// Tracked, the unchanged words of a run that changes are split off
+	// it and kept, so the revision records only the words that change.
+	track := env.Mode == ModeTrack
+	ru := env.reuseContent(part, p, atoms, pieces, ordered, track)
 
 	h := t.h
 	if h == nil {
@@ -257,6 +263,13 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 			return err
 		}
 	}
+	if len(ru.cuts) > 0 {
+		if err := cutRuns(h, p, ru.cuts); err != nil {
+			return err
+		}
+		ru = env.reuseContent(part, p, atoms, pieces, ordered, track)
+	}
+	atoms = ru.atoms
 	if !ru.same {
 		if err := o.replaceContent(env, h, t, atoms, sent, pieces, ordered, eqTemplate, ru); err != nil {
 			return err
@@ -419,6 +432,24 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 			}
 		}
 		if err := place(p, tail, segs[len(sent)]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cutRuns splits the runs of paragraph p (through h) at the all-view
+// offsets cuts (reuse.cuts), each into two runs with its properties: the
+// text, views and formatting stay. A cut span.Isolate refuses (inside an
+// alternate content, an unknown element, nested text) is left out, and
+// that run is rewritten whole.
+func cutRuns(h *core.Handle, p *tree.Node, cuts []int) error {
+	for _, c := range cuts {
+		_, err := span.Isolate(h, span.Span{Para: p, Start: c, End: c})
+		switch {
+		case err == nil, errors.Is(err, span.ErrBareText), errors.Is(err, span.ErrAlternateContent),
+			errors.Is(err, span.ErrNestedLeaf), errors.Is(err, span.ErrUnknown), errors.Is(err, span.ErrRunOrder):
+		default:
 			return err
 		}
 	}
