@@ -68,3 +68,8 @@ func AtName(s string) NameAddress {
 
 // Ptr returns a pointer to v, for optional fields.
 func Ptr[T any](v T) *T { return &v }
+
+// AtTable is TableAddress s ("table:Sales").
+func AtTable(s string) TableAddress {
+	return TableAddress{Raw: s, Name: mustRef(s).Name}
+}

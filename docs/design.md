@@ -4935,6 +4935,81 @@ not shown in `auto_filter`, and a sheet filter over a table is refused.
   the laws suite on 83 targets (43 inverses read back, 40 refused).
   Not verified in Excel.
 
+### Tables (2026-12-15, owner sign-off pending)
+
+`table.add` and `table.delete`: an Excel table (ListObject) is a table
+part, the sheet's relationship to it, its content-type override and a
+`tablePart` in the sheet's `tableParts`; `read` already lists tables
+(`sml.ParseTable`), and a written one reads exactly as an
+Excel-authored one.
+
+- **Markup.** Excel's for a new table (calamine temperature-table.xlsx,
+  apache-poi WithTable.xlsx; headerless: SingleCellTable.xlsx,
+  56170.xlsx): `id`, `name` = `displayName`, `ref`,
+  `headerRowCount="0"` only without a header row, `totalsRowShown="0"`,
+  a table-wide `autoFilter` only with a header row, `tableColumns`
+  (ids 1..n), `tableStyleInfo` with Excel's stripes. No `xr:uid` (the
+  older Excel files have none), so the output needs no ids source. The
+  id is one past the largest `table@id` of the package's table parts.
+  Column names are the header texts escaped as Excel stores them
+  (`ops.ColumnName`: `sml.EscapeX`, then a line feed and a tab as
+  `_x000a_` and `_x0009_`, the corpus form "Handle_x000a_Bars");
+  headerless columns are `Column1..n`.
+- **Header cells** are read with one `Sheet.Each` over the header row
+  (no tree of sheetData): text from shared strings or inline strings;
+  an empty cell, a number, boolean, error, date or formula, or a name
+  repeated ignoring case, is refused at the cell. Excel would turn a
+  number header into text; the tool does not change cells.
+- **Style.** The repository has no list of Excel's built-in table
+  styles (they are in ECMA-376's presetTableStyles.xml, not among the
+  pinned schemas), so `style` accepts only what the workbook names:
+  `tableStyles@defaultTableStyle`, its `tableStyle` names, and the
+  styles of its table parts. Left out: the workbook's default, or no
+  name when it has none. Gap: a built-in style the workbook does not
+  name is refused, and deleting the only table with a style and adding
+  it back loses the style (the laws count it).
+- **Delete** refuses rather than rewrite: any structured reference or
+  bare table name (`ops.ReadsTable`, on `formula.Lex` tokens) in
+  defined names, cell formulas (one `sheet.Scan` per worksheet behind
+  a case-folded byte prefilter), conditional formats, data
+  validations, extension-list `f` elements and other tables' column
+  formulas; a pivot cache on the table; slicer or timeline caches; a
+  filter with criteria; a table part with relationships (a query
+  table). Excel's Convert to Range rewrites such references to A1
+  ranges; that is left for later.
+- **Relationships.** A plan that creates a sheet's relationships part
+  and leaves it empty (an add and a delete) now drops it at Finish
+  (`Workspace.dropEmptyNewRels`), so such a plan writes nothing; this
+  also applies to comments added and deleted on a sheet without
+  relationships.
+- **Empty tableParts.** closedxml writes `<x:tableParts count="0" />`
+  on sheets without tables; a delete of the sheet's last table puts
+  back the element as it was before the plan (`Sheet.BaseElement`), so
+  an add and a delete there write nothing.
+- **Verified.** TestTableAdd (exact part, tableParts, override,
+  changed), TestTableAddOptions, TestTableAddRefusals,
+  TestTableAddRules, TestTableAddSendBack, TestTableDelete,
+  TestTableDeleteRefusals, TestTableAddDeleteNoOp, TestLawsTables (the
+  five laws with the table's own untargeted rule: laws.Suite allows one
+  changed part), TestScalingTables (add over every row, delete whose
+  reference scan reads every formula and name: bytes and allocations
+  linear), kernel tests, FuzzParsePlan seeds, TestTableLibreOffice
+  (LibreOffice keeps a new table's range). Corpus (1,488 workbooks, 43
+  without a readable summary): 318 tables, 149 workbooks send all
+  theirs back as one no-op plan; of up to two deleted per workbook 86
+  read back absent and, added back, as they were (15 without their
+  style: the style gap; 1 headerless table back with `Column1..n`
+  instead of LibreOffice's localized `Spalte1..n`), 104 refused for a
+  reference. A table with a header row over the used range of the
+  first worksheet whose first row has a cell: 251 added (each read
+  back, untargeted parts unchanged, add+delete writing nothing), 340
+  refused on header cells (165 numbers, 118 empty, 34 formulas, 17
+  repeats, 6 other), 128 over a table, 88 a pivot table, 86 merged
+  cells, 44 the sheet's filter, 12 array formulas, 6 data tables, 13
+  Strict; 227 one-row and 250 empty ranges not tried. LibreOffice
+  converted 6 sampled outputs and kept each table's range. Not
+  verified in Excel.
+
 ### Verification
 
 The corpus is `XLSX_CORPUS` (gitignored), fetched at pinned commits by

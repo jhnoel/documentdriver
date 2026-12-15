@@ -254,3 +254,23 @@ func (a *NameScope) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 func (p *Position) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	cli.DecodeEnum(d, v, path, []string{"before", "after"}, p)
 }
+
+// TableAddress is a table by its name: "table:Sales" (matched against
+// the workbook ignoring case when the op runs).
+type TableAddress struct {
+	Raw, Name string
+}
+
+// DecodePlan implements cli.PlanDecoder.
+func (a *TableAddress) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
+	s, ok := addressString(d, v, path)
+	if !ok {
+		return
+	}
+	r, err := model.ParseRef(s)
+	if err != nil || r.Kind != model.RefTable {
+		badAddress(d, v, path, err, "a table, such as table:Sales")
+		return
+	}
+	*a = TableAddress{Raw: s, Name: r.Name}
+}

@@ -103,6 +103,11 @@ type Workspace struct {
 	// added, removed or moved (the calcChain goes).
 	values, formulas bool
 	finished         bool
+
+	// newRels are the relationships parts this plan created (addRel),
+	// by part name, each with its source part: Finish drops those left
+	// empty (dropEmptyNewRels).
+	newRels map[string]string
 }
 
 // New returns a workspace over pkg: the workbook part is the target of
@@ -382,6 +387,9 @@ func (w *Workspace) Finish() error {
 		return errors.New("edit: workspace already finished")
 	}
 	w.finished = true
+	if err := w.dropEmptyNewRels(); err != nil {
+		return err
+	}
 	// The patches hold what the overlays wrote; the overlays (about 100
 	// bytes a cell edited) are not kept beside them.
 	if err := w.flush(true); err != nil {

@@ -2,6 +2,8 @@ package apply
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -15,17 +17,27 @@ import (
 // as read --range shows them in the cells view (at most read.DefaultLimit
 // cells; a cut range adds read's "truncated"); a sheet as {"id",
 // "formulas_adjusted"}; a name as {"id"} and read --kind names' entry
-// fields, with res.ChangedIDs beside res.Changed as each unit's id.
+// fields; a table as {"id"} and read's tables entry fields; with
+// res.ChangedIDs beside res.Changed as each unit's id.
 // A unit read cannot show (a range on a sheet the plan later
 // deleted, a name a later op deleted) is left out. The workbook is read
-// once for names and once per range (each read.Cells opens it from the
+// once for names and tables and once per range (each read.Cells opens it from the
 // bytes and scans the range's sheet up to the range's last row:
 // CellsOnly, since the gate has scanned the output in full).
 func finishUnits(res *Result, data []byte) error {
 	res.Changed = make([]json.RawMessage, 0, len(res.Units))
 	res.ChangedIDs = make([]string, 0, len(res.Units))
+	var wb *read.WorkbookResult
+	book := func() (*read.WorkbookResult, error) {
+		if wb == nil {
+			var err error
+			if wb, err = read.Workbook(data, read.Options{}); err != nil {
+				return nil, err
+			}
+		}
+		return wb, nil
+	}
 	var names map[nameKey]read.NameEntry
-	namesRead := false
 	for _, u := range res.Units {
 		var v any
 		switch u.Kind {
@@ -38,19 +50,28 @@ func finishUnits(res *Result, data []byte) error {
 		case ops.UnitSheet:
 			v = sheetUnit{ID: u.ID, FormulasAdjusted: u.FormulasAdjusted}
 		case ops.UnitName:
-			if !namesRead {
-				namesRead = true
-				wb, err := read.Workbook(data, read.Options{})
+			if names == nil {
+				b, err := book()
 				if err != nil {
 					return err
 				}
-				names = nameIndex(wb.Names)
+				names = nameIndex(b.Names)
 			}
 			e, ok := findName(names, u.ID)
 			if !ok {
 				continue
 			}
 			v = nameUnit{ID: u.ID, NameEntry: e}
+		case ops.UnitTable:
+			b, err := book()
+			if err != nil {
+				return err
+			}
+			i := slices.IndexFunc(b.Tables, func(t read.TableEntry) bool { return strings.EqualFold(model.TableID(t.Name), u.ID) })
+			if i < 0 {
+				continue
+			}
+			v = tableUnit{ID: u.ID, TableEntry: b.Tables[i]}
 		}
 		b, err := cli.Marshal(v)
 		if err != nil {
@@ -71,6 +92,11 @@ type rangeUnit struct {
 type sheetUnit struct {
 	ID               string `json:"id"`
 	FormulasAdjusted int    `json:"formulas_adjusted"`
+}
+
+type tableUnit struct {
+	ID string `json:"id"`
+	read.TableEntry
 }
 
 type nameUnit struct {

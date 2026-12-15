@@ -124,7 +124,7 @@ func dropRemoved(res *Result, removed []string) {
 		out := res.Units[:0]
 		for _, u := range res.Units {
 			switch u.Kind {
-			case ops.UnitRange, ops.UnitSheet:
+			case ops.UnitRange, ops.UnitSheet, ops.UnitTable:
 				if strings.EqualFold(u.Sheet, name) {
 					continue
 				}

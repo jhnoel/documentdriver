@@ -37,5 +37,7 @@ var Ops = []OpDef{
 	opCommentAdd,
 	opCommentSet,
 	opCommentDelete,
+	opTableAdd,
+	opTableDelete,
 	opDocumentSetProperties,
 }

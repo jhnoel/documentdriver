@@ -12,3 +12,6 @@ func NameID(sheet, name string) string {
 	}
 	return "name:" + formula.SheetPrefix(sheet, "") + name
 }
+
+// TableID is the address of a table: "table:Sales".
+func TableID(name string) string { return "table:" + name }

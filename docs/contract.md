@@ -557,6 +557,7 @@ half-points would be stored rounded).
 | `sheet` | `sheet.add`, `sheet.duplicate`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
 | `name` | `name.add`, `name.set`, `name.delete` |
 | `comment` | `comment.add`, `comment.set`, `comment.delete` |
+| `table` | `table.add`, `table.delete` (Tables, below; contract change, owner sign-off pending) |
 | `document` | `document.set_properties` (Core properties, below) |
 
 | Op | Fields |
@@ -590,6 +591,8 @@ half-points would be stored rounded).
 | `comment.add` | `at` (a cell), `text`, `author` (not empty) |
 | `comment.set` | `at` (a cell), `text` |
 | `comment.delete` | `at` (a cell) |
+| `table.add` | `at` (an area, its header row first), `name`, `header` (default `true`), `style` |
+| `table.delete` | `at` (a table: `table:Sales`) |
 
 `sheet.set` takes back what `read` shows: writing a sheet's `state` or
 `freeze` as the summary lists it (a sheet with no `freeze` is `A1`) is
@@ -797,6 +800,60 @@ the drawing. On a Strict workbook, an add that needs a new comments
 part or drawing is `operation_failed` at `at`. Row and column inserts
 and deletes do not move comments: they refuse with comments at or
 after the point (Structural lists, below).
+
+Tables (contract change, owner sign-off pending): a table is Excel's
+ListObject, as `read` lists it in `tables`. `table.add` makes the area
+`at` a table named `name`, as Excel's Format as Table does: a table
+part (`xl/tables/tableN.xml`) beside the sheet with the sheet's
+relationship to it and a `tablePart` in its `tableParts`, its id one
+past the workbook's largest, a filter over the whole range (the header
+row's buttons, the table's own: the sheet's filter is not touched), no
+totals row, and the stripes Excel gives a new table. No cell's value or
+format changes. `name` follows the defined-name rules (`help
+table.add`) and is unique among the workbook's tables and defined
+names, ignoring case (`operation_failed` at `name`, `detail` `table
+Sales` or `name Sales`). With `header` (the default) the first row is
+the header row and `at` has at least two rows: each header cell holds
+text, not empty, and no two the same ignoring case; a header cell that
+is empty, holds a number, a boolean, an error, a date or a formula, or
+repeats an earlier one is `operation_failed` at `at` (`detail` `header
+Budget!B1`). The column names are the header texts, stored as Excel
+stores them (a line break as `_x000a_`). `header` `false` makes a table
+without a header row (no filter), its columns named `Column1`,
+`Column2`, and so on. `style` is a table style the workbook already
+names: its default table style (`tableStyles@defaultTableStyle`), its
+own table styles, or one its tables use; any other is
+`operation_failed` at `style` with the list (the tool holds no list of
+Excel's built-in styles yet). Left out, the table takes the workbook's
+default table style, or none when the workbook names none. A range that
+meets another table (`detail` `table Sales`), merged cells (`detail`
+`merged cells Budget!A1:B2`), the sheet's filter (`detail` `auto_filter
+Budget!A1:C10`; `range.delete_auto_filter` removes it), a multi-cell
+array formula, a data table or a pivot table is `operation_failed` at
+`at`, and so is a sheet that is not a worksheet and a Strict workbook.
+A table of that name already at `at`, with the same header setting (and
+the same style, when `style` is given), is a no-op, so a table `read`
+lists, sent back as `table.add`, writes nothing. `changed` lists the
+new table as `read` lists it, with its `id` (`table:Sales`).
+`table.delete` turns a table back into a plain range, as Excel's
+Convert to Range does: the table part, its relationship, its override
+and its `tablePart` go (the `tableParts` element with the last); the
+cells keep their values, formulas and formats, and `deleted` lists the
+table (`table:Sales`). Structured references are not rewritten, so a
+table something refers to is `operation_failed` at `at`, `detail` the
+first found: a defined name (`name Total`), a cell formula (`formula
+Budget!B2`, row by row, sheets in tab order; inside the table a
+reference without a table name, `[@Qty]`, counts), a conditional
+format or data validation formula (`conditional format sheet:Budget`),
+a formula in a sheet's extension list, another table's column formula
+(`table Other`), a pivot cache whose source is the table, and any table
+of a workbook with slicer or timeline caches. A table whose filter has
+criteria (`detail` `auto_filter table:Sales`: the rows they hide would
+stay hidden) and one linked to a query (`detail` `query table`) are
+`operation_failed` too; an unknown table is `not_found`. A table added
+and deleted in one plan writes nothing. Row and column inserts and
+deletes treat a new table as any other (`help row.insert`); `help
+table.add` and `help table.delete` list the refusals.
 
 `sheet.reorder` moves a tab; sheet-scoped names and the active sheet
 stay with their sheets, and a move that leaves the order as it was is
@@ -1813,7 +1870,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table; contract change, owner sign-off pending); storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table; contract change, owner sign-off pending); storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry (contract change, owner sign-off pending). With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
 | `deleted` | addresses that no longer exist. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |

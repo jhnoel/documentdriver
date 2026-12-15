@@ -128,6 +128,10 @@ func (s *Sheet) addRel(relType, target string) (string, error) {
 	s.w.core.DeclarePart(rels.Name())
 	if !s.w.pkg.Has(rels.Name()) {
 		s.w.core.DeclarePart(opc.ContentTypesName)
+		if s.w.newRels == nil {
+			s.w.newRels = map[string]string{}
+		}
+		s.w.newRels[rels.Name()] = s.ref.Part
 	}
 	return rels.Add(relType, target, false)
 }

@@ -56,6 +56,8 @@ const (
 	// UnitName is a defined name, as read --kind names lists it
 	// ("name:Tax" or "name:Budget!Local").
 	UnitName
+	// UnitTable is a table, as read lists it in tables ("table:Sales").
+	UnitTable
 )
 
 // Unit is one changed unit.
@@ -88,6 +90,11 @@ func (e *Env) ChangedSheet(sheet string, adjusted int) {
 
 // ChangedName reports a defined name (its address) as changed.
 func (e *Env) ChangedName(id string) { e.Changed = append(e.Changed, Unit{Kind: UnitName, ID: id}) }
+
+// ChangedTable reports table name on sheet as changed (added).
+func (e *Env) ChangedTable(sheet, name string) {
+	e.Changed = append(e.Changed, Unit{Kind: UnitTable, ID: model.TableID(name), Sheet: sheet})
+}
 
 // Sheet opens the sheet named name for the operation, mapping the edit
 // layer's errors onto the contract's: not_found and unreadable_target
