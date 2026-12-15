@@ -113,7 +113,20 @@ func (w *Workspace) Styles() (*Styles, error) {
 	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "styleSheet" {
 		return nil, &Unreadable{Target: part, Detail: "the styles part has no cellXfs"}
 	}
-	st := &Styles{w: w, part: part, ns: ns, table: cellfmt.ReadLists(root), cellStyleXfs: countXfs(root)}
+	st := &Styles{w: w, part: part, ns: ns, table: cellfmt.ReadLists(root), cellStyleXfs: -1}
+	ambiguous := st.table.Ambiguous
+	if c := sml.MainChild(root, "cellStyleXfs"); c != nil {
+		xfs, ok := sml.Entries(c, "xf")
+		if !ok && ambiguous == "" {
+			ambiguous = "cellStyleXfs"
+		}
+		st.cellStyleXfs = len(xfs)
+	}
+	if ambiguous != "" {
+		// An index past the AlternateContent would name an entry
+		// whose position is not derived (sml.Entries).
+		return nil, &Unreadable{Target: part, Detail: "the styles part's " + ambiguous + " holds an mc:AlternateContent whose branches differ in entries"}
+	}
 	if part != "" && sml.MainChild(root, "cellXfs") == nil {
 		if err := st.planDefaults(root); err != nil {
 			return nil, err
@@ -326,7 +339,7 @@ func (st *Styles) open() error {
 // appendMember appends element x ("" for none) to the root's container
 // list (of schema type ctype, members named member), creating the
 // container where CT_Stylesheet puts it when the part has none, and
-// sets the container's count to its number of members. The part must
+// sets the container's count to its number of entries (sml.Entries). The part must
 // be open.
 func (st *Styles) appendMember(container, ctype, member, x string) error {
 	if x == "" {
@@ -343,11 +356,10 @@ func (st *Styles) appendMember(container, ctype, member, x string) error {
 	if err := st.w.insertSmall(st.part, c, ctype, member, x); err != nil {
 		return err
 	}
-	n := 0
-	for e := range c.ElementsSeq() {
-		if e.Local() == member {
-			n++
-		}
-	}
-	return st.h.SetAttr(core.Path{SML.Name(container)}, "count", strconv.Itoa(n))
+	// count is the number of entries (an mc:AlternateContent is its
+	// Fallback's members), what the index of the member just added is
+	// one below; a count the input had wrong is corrected, as the
+	// element is rewritten here anyway.
+	entries, _ := sml.Entries(c, member)
+	return st.h.SetAttr(core.Path{SML.Name(container)}, "count", strconv.Itoa(len(entries)))
 }

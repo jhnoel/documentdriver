@@ -30,15 +30,21 @@ func (c *checker) checkStyles(name string) styleCounts {
 		c.f.add(StylesMissing, name, "root", "root is not styleSheet")
 		return out
 	}
-	list := func(local string) (*tree.Node, int) {
+	// list returns the list element local and its entries
+	// (sml.Entries of members named member: an mc:AlternateContent is
+	// its Fallback's members; nil entries and k -1 when the list is
+	// absent), checking its count and emptiness. When its entries
+	// cannot be indexed, k is -1 and neither is checked.
+	list := func(local, member string) (*tree.Node, []*tree.Node, int) {
 		n := root.Child(sml.NSMain, local)
 		if n == nil {
-			return nil, -1
+			return nil, nil, -1
 		}
-		k := 0
-		for range n.ElementsSeq() {
-			k++
+		entries, ok := sml.Entries(n, member)
+		if !ok {
+			return n, entries, -1
 		}
+		k := len(entries)
 		if v, ok := n.Attr("count"); ok {
 			if cnt, ok := sml.ParseIndex(v); !ok || cnt != k {
 				c.f.add(StylesCount, name, local, local+" count "+v+", "+strconv.Itoa(k)+" children")
@@ -47,30 +53,28 @@ func (c *checker) checkStyles(name string) styleCounts {
 		if k == 0 && nonEmpty[local] {
 			c.f.add(StylesEmpty, name, local, local+" has no children")
 		}
-		return n, k
+		return n, entries, k
 	}
-	_, nFonts := list("fonts")
-	_, nFills := list("fills")
-	_, nBorders := list("borders")
-	_, nStyleXfs := list("cellStyleXfs")
-	xfs, nXfs := list("cellXfs")
-	numFmts, _ := list("numFmts")
-	list("cellStyles")
-	list("dxfs")
+	_, _, nFonts := list("fonts", "font")
+	_, _, nFills := list("fills", "fill")
+	_, _, nBorders := list("borders", "border")
+	_, _, nStyleXfs := list("cellStyleXfs", "xf")
+	xfs, xfEntries, nXfs := list("cellXfs", "xf")
+	_, numFmts, _ := list("numFmts", "numFmt")
+	list("cellStyles", "cellStyle")
+	list("dxfs", "dxf")
 	if xfs == nil {
 		c.f.add(StylesMissing, name, "cellXfs", "no cellXfs")
 		return out
 	}
 	out.cellXfs = nXfs
 	custom := map[int]bool{}
-	if numFmts != nil {
-		for e := range numFmts.ElementsSeq() {
-			if id, ok := sml.ParseIndex(attr(e, "numFmtId")); ok {
-				custom[id] = true
-			}
+	for _, e := range numFmts {
+		if id, ok := sml.ParseIndex(attr(e, "numFmtId")); ok {
+			custom[id] = true
 		}
 	}
-	for xf := range xfs.ElementsSeq() {
+	for _, xf := range xfEntries {
 		ref := func(attrName string, limit int, key string) {
 			v, ok := xf.Attr(attrName)
 			if !ok {

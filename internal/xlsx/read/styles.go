@@ -56,12 +56,15 @@ func (s *Styles) format(xf int) cellFormat {
 
 // parseStyles reads a parsed styles part: numFmts/numFmt (numFmtId,
 // formatCode; a custom id overrides a built-in one, as Excel does) and
-// cellXfs/xf@numFmtId in order (absent is 0). Each xf's code is the
+// cellXfs/xf@numFmtId in index order (sml.Entries: an
+// mc:AlternateContent entry is its Fallback's xf; absent is 0). Each xf's code is the
 // custom format of its id, else numfmt.BuiltIn(id), else "" (an id with
 // no format is General); its kind is numfmt.Classify(code), General for
 // "". Elements in other namespaces are ignored; both main namespaces
 // are read. It never fails on content: a numFmtId that does not parse is
-// treated as 0. It fails only when root is not a <styleSheet>.
+// treated as 0. It fails when root is not a <styleSheet>, and when a
+// list's entries cannot be indexed (cellfmt.Lists.Ambiguous): every
+// style index after it would be a guess.
 func parseStyles(doc *tree.Document) (*Styles, error) {
 	root := doc.Root()
 	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "styleSheet" {
@@ -80,11 +83,12 @@ func parseStyles(doc *tree.Document) (*Styles, error) {
 		}
 	}
 	s.lists = cellfmt.ReadLists(root)
+	if s.lists.Ambiguous != "" {
+		return nil, fmt.Errorf("styles: %s holds an mc:AlternateContent whose branches differ in entries", s.lists.Ambiguous)
+	}
 	if xfs := sml.MainChild(root, "cellXfs"); xfs != nil {
-		for n := range xfs.ElementsSeq() {
-			if !sml.IsMain(n.Space()) || n.Local() != "xf" {
-				continue
-			}
+		entries, _ := sml.Entries(xfs, "xf") // ok: Ambiguous is ""
+		for _, n := range entries {
 			text, _ := n.Attr("numFmtId")
 			id := formatID(text)
 			code, ok := custom[id]

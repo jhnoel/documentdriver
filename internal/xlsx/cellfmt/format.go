@@ -43,6 +43,11 @@ type Lists struct {
 	// style-alternate-content.xlsx): which entry a dxfId names is not
 	// derived, so none is shown or added.
 	DxfsOther bool
+	// Ambiguous names the first of fonts, fills, borders and cellXfs
+	// whose entries cannot be indexed ("" when all can): it holds an
+	// mc:AlternateContent whose branches differ in entries
+	// (sml.Entries). Its list holds the entries before it only.
+	Ambiguous string
 	// Strict is a styles part in the Strict namespace.
 	Strict bool
 }

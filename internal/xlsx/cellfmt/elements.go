@@ -115,10 +115,12 @@ func (e element) children() ([]element, error) {
 // (<styleSheet>): numFmts/numFmt by numFmtId (one that does not parse as
 // an unsigned 32-bit id is left out; a later one with the same id wins,
 // as Excel reads it) and the stored bytes of each fonts/font,
-// fills/fill, borders/border, cellXfs/xf and dxfs/dxf, in order. Elements in other
-// namespaces are ignored (but a dxfs list holding any sets DxfsOther
-// and lists no dxf); both main namespaces are read, and Strict says
-// which.
+// fills/fill, borders/border, cellXfs/xf (each entry of sml.Entries,
+// an mc:AlternateContent its Fallback's members; Ambiguous names a list
+// whose entries cannot be indexed) and dxfs/dxf, in order. Elements in
+// other namespaces are ignored (but a dxfs list holding any sets
+// DxfsOther and lists no dxf); both main namespaces are read, and
+// Strict says which.
 func ReadLists(root *tree.Node) Lists {
 	l := Lists{NumFmts: map[int]string{}, Strict: root.Space() == sml.NSStrict}
 	if c := sml.MainChild(root, "numFmts"); c != nil {
@@ -134,11 +136,11 @@ func ReadLists(root *tree.Node) Lists {
 			l.NumFmts[int(id)], _ = n.Attr("formatCode")
 		}
 	}
-	l.Fonts = memberBytes(root, "fonts", "font")
-	l.Fills = memberBytes(root, "fills", "fill")
-	l.Borders = memberBytes(root, "borders", "border")
-	l.XFs = memberBytes(root, "cellXfs", "xf")
-	l.Dxfs = memberBytes(root, "dxfs", "dxf")
+	l.Fonts = l.memberBytes(root, "fonts", "font")
+	l.Fills = l.memberBytes(root, "fills", "fill")
+	l.Borders = l.memberBytes(root, "borders", "border")
+	l.XFs = l.memberBytes(root, "cellXfs", "xf")
+	l.Dxfs = memberDxfs(root)
 	if c := sml.MainChild(root, "dxfs"); c != nil {
 		for n := range c.ElementsSeq() {
 			if !sml.IsMain(n.Space()) || n.Local() != "dxf" {
@@ -150,16 +152,38 @@ func ReadLists(root *tree.Node) Lists {
 	return l
 }
 
-// memberBytes returns the stored bytes of each main-namespace member
-// element of root's container child, in order.
-func memberBytes(root *tree.Node, container, member string) []string {
+// memberBytes returns the stored bytes of each entry of root's
+// container child, in index order (sml.Entries: an mc:AlternateContent
+// is its Fallback's members). When the entries cannot be indexed it
+// names the container in l.Ambiguous (the first such) and returns the
+// entries before the AlternateContent.
+func (l *Lists) memberBytes(root *tree.Node, container, member string) []string {
 	c := sml.MainChild(root, container)
+	if c == nil {
+		return nil
+	}
+	nodes, ok := sml.Entries(c, member)
+	if !ok && l.Ambiguous == "" {
+		l.Ambiguous = container
+	}
+	out := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, string(n.Bytes()))
+	}
+	return out
+}
+
+// memberDxfs returns the stored bytes of each main-namespace dxf child
+// of root's dxfs, in order (ReadLists clears them when the list holds
+// anything else: DxfsOther).
+func memberDxfs(root *tree.Node) []string {
+	c := sml.MainChild(root, "dxfs")
 	if c == nil {
 		return nil
 	}
 	var out []string
 	for n := range c.ElementsSeq() {
-		if sml.IsMain(n.Space()) && n.Local() == member {
+		if sml.IsMain(n.Space()) && n.Local() == "dxf" {
 			out = append(out, string(n.Bytes()))
 		}
 	}

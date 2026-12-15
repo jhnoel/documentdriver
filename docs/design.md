@@ -4071,6 +4071,30 @@ attributes, its diagonal and any vertical or horizontal child stay),
 replaces the four edges in CT_Border order, writes the automatic colour
 as `indexed="64"` the way Excel does, and keeps the `start`/`end` edge
 names when the base border uses them (Strict and some generators).
+
+A style list's entries are what its indexes count (`sml.Entries`, used
+by read, `cellfmt.ReadLists`, the edit layer and the integrity check
+alike): each main-namespace member, and in place of an
+`mc:AlternateContent` the members of its Fallback (ECMA-376 Part 3
+§10.2.1: a consumer that understands no Choice takes the Fallback, as
+Excel does for the Haansoft `hs:` Choice Hancell writes around xfs,
+fonts and borders in apache-poi `style-alternate-content.xlsx`). When
+the branches hold different numbers of members, or nest another
+AlternateContent, no index after it is derived: read notes the styles
+part as unreadable and a write that needs a style refuses with
+`unreadable_target` (contract §10). An append sets the list's `count`
+to its number of entries, correcting a count the input had wrong: the
+op rewrites that attribute anyway, and the true number is the one
+value that leaves no mismatch; a list no op appends to keeps its count,
+right or wrong, and the gate compares a count finding with the
+input's for the same list, so a wrong count the input had never
+blocks a write. Before this, the AlternateContent entries were skipped:
+read showed each cell after one with the format of a later entry, a
+date `cell.set` on that file gave the cell the index of the wrong entry
+(a centred General xf) or, appending, wrote `cellXfs count` as the
+plain xfs only, which the gate refused (`invalid_output`, "cellXfs
+count 23, 30 children"). The dxfs list keeps its own rule (below:
+dxfIds are not derived when it holds anything but dxf).
 Relationships to styles, tables and the calcChain are matched with
 `ctypes.Is`, so Strict (`purl.oclc.org`) workbooks resolve; before this
 an exact type match made `range.format` refuse 25 Strict corpus files

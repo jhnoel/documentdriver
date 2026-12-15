@@ -64,9 +64,9 @@ func storedLinksDeck(t *testing.T) string {
 	return testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": []byte(s), "ppt/slides/_rels/slide1.xml.rels": []byte(rl)})
 }
 
-// applyPlan writes ops as a plan and applies it to deck with the extra
+// applyLinkPlan writes ops as a plan and applies it to deck with the extra
 // arguments, returning the exit code, stdout and the errors.
-func applyPlan(t *testing.T, deck, ops string, extra ...string) (int, string, []cli.Error) {
+func applyLinkPlan(t *testing.T, deck, ops string, extra ...string) (int, string, []cli.Error) {
 	t.Helper()
 	plan := filepath.Join(t.TempDir(), "plan.json")
 	if err := os.WriteFile(plan, []byte(`{"ops":[`+ops+`]}`), 0o600); err != nil {
@@ -95,7 +95,7 @@ func TestLinkTargetsNew(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code, _, errs := applyPlan(t, deck, `{"op":"text.set","at":"slide1/s2","html":`+string(html)+`}`, "--dry-run")
+		code, _, errs := applyLinkPlan(t, deck, `{"op":"text.set","at":"slide1/s2","html":`+string(html)+`}`, "--dry-run")
 		switch {
 		case r.ok && code != 0:
 			t.Errorf("%q refused: %+v", r.target, errs)
@@ -137,7 +137,7 @@ func TestLinkTargetsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "out.pptx")
-	code, stdout, errs := applyPlan(t, deck, `{"op":"text.set","at":"slide1/s3","html":`+string(h)+`}`, "--out", out)
+	code, stdout, errs := applyLinkPlan(t, deck, `{"op":"text.set","at":"slide1/s3","html":`+string(h)+`}`, "--out", out)
 	if code != 0 {
 		t.Fatalf("send-back refused: %+v", errs)
 	}
@@ -155,7 +155,7 @@ func TestLinkTargetsStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errs := applyPlan(t, deck, `{"op":"text.set","at":"slide1/s3","html":`+string(edited)+`}`, "--dry-run"); code != 0 {
+	if code, _, errs := applyLinkPlan(t, deck, `{"op":"text.set","at":"slide1/s3","html":`+string(edited)+`}`, "--dry-run"); code != 0 {
 		t.Errorf("an edit keeping the stored links refused: %+v", errs)
 	}
 	for _, r := range linkTargetRows {
@@ -166,7 +166,7 @@ func TestLinkTargetsStored(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code, _, errs := applyPlan(t, deck, `{"op":"text.set","at":"slide1/s2","html":`+string(moved)+`}`, "--dry-run")
+		code, _, errs := applyLinkPlan(t, deck, `{"op":"text.set","at":"slide1/s2","html":`+string(moved)+`}`, "--dry-run")
 		if code != 1 || len(errs) != 1 || errs[0].Code != cli.CodeInvalidOperation || errs[0].Path != "ops[0].html" {
 			t.Errorf("stored %q on another shape: exit %d %+v, want invalid_operation at ops[0].html", r.target, code, errs)
 		}
