@@ -110,7 +110,7 @@ func TestReadFindCLI(t *testing.T) {
 		{[]string{"read", book, "--detail", "styles", "--sheet", "sheet:Budget"}, cli.ExitOK, "", "", `"styles":[`},
 		{[]string{"read", book, "--sheet", "Budget"}, cli.ExitUsage, cli.CodeUsage, "--sheet", ""},
 		{[]string{"read", book, "--sheet", "sheet:Nope"}, cli.ExitFailed, cli.CodeNotFound, "--sheet", ""},
-		{[]string{"read", book, "--range", "Budget!$A$1"}, cli.ExitFailed, cli.CodeInvalidOperation, "--range", ""},
+		{[]string{"read", book, "--range", "Budget!$A$1"}, cli.ExitUsage, cli.CodeUsage, "--range", ""},
 		{[]string{"read", filepath.Join(t.TempDir(), "absent.xlsx")}, cli.ExitFailed, cli.CodeIO, "", ""},
 		{[]string{"find", filepath.Join(t.TempDir(), "absent.xlsx"), "x"}, cli.ExitFailed, cli.CodeIO, "", ""},
 	} {

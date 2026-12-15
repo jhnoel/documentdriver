@@ -78,7 +78,8 @@ notes: what could not be read or shown. Read never writes.`,
 //   - --group without --view formulas: usage, path --group. --view or
 //     --limit without --sheet or --range: usage, path --view or --limit
 //     ("goes with --sheet or --range").
-//   - --sheet other than sheet:Name: usage, path --sheet (sheetFlag).
+//   - --sheet other than sheet:Name, or --range outside the address
+//     grammar: usage at the flag (sheetFlag, rangeFlag).
 //   - Neither --sheet nor --range: read.Workbook. Otherwise read.Cells
 //     with model.ParseView of --view (default cells).
 //   - The result is encoded with cli.Marshal and printed with
@@ -114,6 +115,9 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 		return err
 	}
 	if _, err := sheetFlag(p); err != nil {
+		return err
+	}
+	if err := rangeFlag(p); err != nil {
 		return err
 	}
 	input, err := os.ReadFile(p.Args[0]) //nolint:gosec // G304: the workbook is the file the caller named
@@ -207,21 +211,4 @@ func parseLimit(p *cli.Parsed) (int, error) {
 		n = n*10 + d
 	}
 	return n, nil
-}
-
-// sheetFlag checks --sheet for read, find and read --kind comments: the
-// sheet name of a sheet:Name address, or "" when --sheet is absent. Any
-// other value (a bare name, an empty value, a name, table or cell
-// address) is a bad flag value: usage at --sheet, exit 2 (contract
-// section 2). A well-formed sheet the workbook lacks is left to the
-// reader, which reports not_found.
-func sheetFlag(p *cli.Parsed) (string, error) {
-	if !p.Has("sheet") {
-		return "", nil
-	}
-	ref, err := model.ParseRef(p.Get("sheet"))
-	if err != nil || ref.Kind != model.RefSheet {
-		return "", cli.Errorf(cli.CodeUsage, "--sheet", "--sheet takes a sheet address: sheet:Budget")
-	}
-	return ref.Sheet, nil
 }
