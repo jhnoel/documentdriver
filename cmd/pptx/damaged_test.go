@@ -253,3 +253,49 @@ func TestMalformedSlideOps(t *testing.T) {
 		}
 	}
 }
+
+// TestNoContentTypes (contract section 10; hunt5 finding 7,
+// pptx-no-ct.pptx; as xlsx does): a deck without [Content_Types].xml
+// is read with a note at the stream saying so; an edit that registers
+// no part applies, copying the defect through; slide.duplicate, which
+// must register its copy, and document.set_properties adding a core
+// properties part are unreadable_target.
+func TestNoContentTypes(t *testing.T) {
+	in := laws.WithoutParts(t, testdeck.Slides(t), "[Content_Types].xml")
+	slides, notes := readNotes(t, in)
+	if len(slides) != 4 {
+		t.Errorf("read lists %v, want four slides", slides)
+	}
+	noted := false
+	for _, n := range notes {
+		noted = noted || n.At == "[Content_Types].xml" && strings.Contains(n.Reason, "no content types stream")
+	}
+	if !noted {
+		t.Errorf("no note at [Content_Types].xml: %+v", notes)
+	}
+	dir := t.TempDir()
+	for _, c := range []struct{ plan, code, path string }{
+		{`{"ops":[{"op":"object.move","at":"slide2/s2","dx":1,"dy":0}]}`, "", ""},
+		{`{"ops":[{"op":"slide.reorder","at":"slide2","to":"slide4","position":"after"}]}`, "", ""},
+		{`{"ops":[{"op":"slide.duplicate","at":"slide3"}]}`, "unreadable_target", "ops[0].at"},
+		// The deck has no core properties part: one must be added.
+		{`{"ops":[{"op":"document.set_properties","title":"T"}]}`, "unreadable_target", "ops[0]"},
+	} {
+		plan := filepath.Join(dir, "plan.json")
+		if err := os.WriteFile(plan, []byte(c.plan), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"apply", in, plan, "--dry-run"}
+		var stdout, stderr bytes.Buffer
+		code := run(args, &stdout, &stderr)
+		if c.code == "" {
+			if code != 0 {
+				t.Errorf("%s: exit %d %s", c.plan, code, stderr.String())
+			}
+			continue
+		}
+		if e := errorsOf(t, args, code, stderr.Bytes()); e.Code != c.code || e.Path != c.path || !strings.Contains(e.Detail, "content types") {
+			t.Errorf("%s: %+v", c.plan, e)
+		}
+	}
+}

@@ -3341,7 +3341,13 @@ Real files have defects the tool did not make. The rule:
   their `index` in presentation order; `--slide` on it and an op on it
   are `unreadable_target`; an edit result that lists it in `changed`
   (it moved) shows only `index`, `slide` and `part` (contract change,
-  owner sign-off pending). **xlsx**: also a binary workbook (`.xlsb`), a
+  owner sign-off pending). **pptx**: a content types stream that is missing, not well
+  formed or under another root is read with a note at
+  `[Content_Types].xml`, as for xlsx: an edit that registers no part
+  applies and copies the stream through, and an op that must register
+  a part (`slide.duplicate`, `slide.add`, `document.set_properties`
+  adding the core properties part, …) is `unreadable_target` at the op
+  (contract change, owner sign-off pending). **xlsx**: also a binary workbook (`.xlsb`), a
   legacy `.xls` and an encrypted workbook. `.xlsm` and `.xltx` are read
   and edited; a VBA project is copied through unchanged. A content types
   stream that is missing, not well formed or under another root is not

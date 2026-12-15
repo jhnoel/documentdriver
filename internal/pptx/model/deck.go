@@ -28,6 +28,9 @@ type Deck struct {
 	Omitted []Omission
 	// Slides are the slide part names in presentation order.
 	Slides []string
+	// Package are notes on the package itself (a defective content
+	// types stream), which the deck summary shows; Omitted repeats them.
+	Package []Omission
 	// Unlisted are the entries of the presentation's slide list that
 	// name no slide part of the package, each left out of Slides with
 	// the reason (Readable reports them).
@@ -75,6 +78,18 @@ func OpenDeck(p *opc.Package) (*Deck, error) {
 		return nil, err
 	}
 	d := &Deck{pkg: p}
+	if err := p.RegistersTypes(); err != nil {
+		// A content types stream that is missing, not well formed or
+		// under another root is the input's defect: the deck is read,
+		// with a note (contract section 10), as xlsx does.
+		cte, ok := errors.AsType[*opc.ContentTypesError](err)
+		if !ok || errors.Is(err, opc.ErrLimit) {
+			return nil, err
+		}
+		x := Omission{opc.ContentTypesName[1:], cte.Detail() + ": no content type is read from it"}
+		d.Omitted = append(d.Omitted, x)
+		d.Package = append(d.Package, x)
+	}
 	for _, r := range rels.All() {
 		if relType(r.Type, ctypes.RelOfficeDocument) && !r.External() {
 			if d.PresPart, err = rels.TargetPart(r); err != nil {
@@ -233,11 +248,12 @@ func (d *Deck) List() ([]SlideInfo, error) {
 // that a slide that cannot be read (a damaged zip member, XML that is
 // not well formed) is left out, with an omission at its short name
 // saying why (contract section 10); the others keep their presentation
-// index. The slide list's entries that name no slide part (Unlisted)
-// come first among the omissions.
+// index. The package's own notes (Package) and the slide list's
+// entries that name no slide part (Unlisted) come first among the
+// omissions.
 func (d *Deck) Readable() ([]SlideInfo, []Omission) {
 	var out []SlideInfo
-	om := slices.Clone(d.Unlisted)
+	om := slices.Concat(d.Package, d.Unlisted)
 	for i, s := range d.Slides {
 		info, err := d.Info(s)
 		if err != nil {
