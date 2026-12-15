@@ -49,6 +49,9 @@ type Tx struct {
 	// a new part never takes one, so a later operation that names a
 	// deleted slide stays not_found.
 	retired map[string]string
+	// lineSalt is the GUID new table row and column ids derive from
+	// (lineID), drawn at the first one.
+	lineSalt string
 }
 
 // Option configures a transaction.

@@ -452,6 +452,10 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `group.fit` | | | implemented (the frame recomputed from the children, which do not move (within 2 EMU)) | | | | | 
 | `text.set` | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
 | `text.replace` | implemented | refused-by-design | refused-by-design | refused-by-design | non-goal | | | 
+| `row.insert` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); the new rows copy the row's height and cell properties, empty; a row span the insertion falls inside grows) | | | 
+| `row.delete` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); a row span loses the deleted rows; refused for every row and for a merge's anchor row when the merge reaches past) | | | 
+| `column.insert` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); the new columns copy the column's width and cells, empty; the frame grows) | | | 
+| `column.delete` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); a column span loses the deleted columns; the frame shrinks) | | | 
 | `xml.set` | not-yet | not-yet | not-yet | not-yet | not-yet | | | 
 | `slide.add` | | | | | | implemented (run on the probe deck and the layouts fixture (testdeck.SlidesLayouts): a slide part with the layout's placeholders, empty, as PowerPoint writes a new slide, placed at the end or beside to and in its section; a deck with no slide list gets one where CT_Presentation places it) | | 
 | `slide.delete` | | | | | | implemented (run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to) | | 

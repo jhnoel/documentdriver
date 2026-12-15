@@ -255,6 +255,8 @@ Verbs, same meaning everywhere:
 `object.duplicate`, `object.reorder`, `text.set`, `text.replace`,
 `group.create`, `group.ungroup`, `group.fit`, `slide.add`,
 `slide.delete`, `slide.reorder`, `slide.duplicate`, `slide.set_notes`,
+`row.insert`, `row.delete`, `column.insert`, `column.delete` (pptx
+tables, below; contract change, owner sign-off pending),
 `document.set_properties` (Core properties, below).
 
 | Op | Fields |
@@ -265,6 +267,8 @@ Verbs, same meaning everywhere:
 | `slide.duplicate` | `at` (a slide); `to` (a slide) and `position` (`before`, `after`), together or not at all |
 | `slide.set_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
 | `document.set_properties` | `title`, `subject`, `creator`, `keywords`, `description`, `category`, `content_status` (at least one; no `at`; Core properties, below) |
+| `row.insert`, `column.insert` | `at` (a table row `slide3/s17/row:2` or grid column `slide3/s17/column:2`), `position` (`before`, `after`; required), `count` (1 to 1000, default 1) |
+| `row.delete`, `column.delete` | `at` (the first row or column deleted), `count` (1 to 1000, default 1) |
 
 pptx slide operations:
 
@@ -405,7 +409,8 @@ pptx slide operations:
 
 pptx tables (contract change, owner sign-off pending): a table is an
 object of kind `other`, type `table` (a `p:graphicFrame` holding an
-`a:tbl`), read-only except for its cells' text.
+`a:tbl`), read-only except for its cells' text and its rows and
+columns.
 
 - **`text.set` and `text.replace` at a cell**
   (`slide3/s17/row:2/cell:1`, §6) write that cell's text body exactly as
@@ -423,12 +428,47 @@ object of kind `other`, type `table` (a `p:graphicFrame` holding an
   on an object that is not a table. `unreadable_target` at `at`: a
   table whose grid `read` leaves out (its `cells`). A malformed cell
   suffix (`row:0`, `row:1` without `cell:`) is `invalid_operation`.
+- **Rows and columns** (contract change, owner sign-off pending):
+  `row.insert` and `column.insert` add `count` empty rows (grid
+  columns) before or after the row (column) `at`
+  (`slide3/s17/row:2`, `slide3/s17/column:2`, 1-based; §6). A new row
+  copies row `at`'s height and attributes; a new column copies column
+  `at`'s width and, in every row, the cell in that column. Every new
+  cell keeps the copied cell's properties (`a:tcPr`: borders, fill,
+  margins), its `a:bodyPr` and `a:lstStyle` and its first paragraph's
+  paragraph and end-of-paragraph formatting, and holds no text (`read`
+  shows an empty paragraph; a copied cell without a text body gets
+  one). Spans and merges are not copied, with one exception: lines
+  inserted strictly inside a merged cell's span (between two of the
+  rows, or columns, it covers) join it: its `row_span`
+  (`column_span`) grows by `count` and the new cells it covers are
+  `merged`. Inserting at a merge's edge leaves it as it is. The other
+  rows (columns) keep their heights (widths), and the frame grows by
+  the new lines' size. A copied `a16:rowId` or `a16:colId` gets a new
+  value, unique in the table.
+- `row.delete` and `column.delete` remove `count` rows (columns) from
+  `at`, with their cells and text; a merged cell that spans deleted and
+  kept lines loses the deleted ones from its span, one whose lines are
+  all deleted goes with them, and the frame shrinks by the deleted
+  lines' size. Relationships only the deleted cells used (a hyperlink)
+  are left in place. Refused with `operation_failed`: deleting every
+  row or every column (delete the table instead); deleting the row
+  (column) of a merged cell while its span reaches past the deleted
+  lines, since its text would have no cell (delete all its lines, or
+  the others first). `not_found`: a line outside the table (or `at`
+  plus `count` past the last), or an object that is not a table.
+  `unreadable_target` at `at`: a table whose `cols`, `rows` or `cells`
+  `read` leaves out, or whose frame size cannot be read. A malformed
+  address (`row:0`, a cell address, `column:` on a row operation) or a
+  `count` outside 1 to 1000 is `invalid_operation`. An insert and the
+  delete of what it inserted, in one plan, write nothing. `changed`
+  lists the table as `read` shows it.
 - The table frame itself stays read-only: `object.set`, `object.move`,
   `object.delete`, `object.duplicate`, `object.reorder`, and `text.set`
   or `text.replace` at the frame's own address are refused
   (`operation_failed`). Resizing a table (`box`), its column widths and
-  row heights, adding or deleting rows and columns, merging and
-  splitting cells and cell formatting are not in the contract yet.
+  row heights, merging and splitting cells and cell formatting are not
+  in the contract yet.
 
 pptx text body insets (`text.insets` on `object.set` and `object.add`,
 and in `read --detail full`) are in the plan's units and in the order
@@ -1947,6 +1987,7 @@ An address is a string that names one thing in one document.
 | object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17 | pptx | yes (`~n` is positional) |
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
 | table cell | `slide3/s17/row:2/cell:1` (1-based) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
+| table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias (contract change, owner sign-off pending) | pptx | positional |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |
 | opaque content | `0A1B2C3D/opaque:2` (1-based, in the paragraph): a placeholder (§7) | docx | positional |

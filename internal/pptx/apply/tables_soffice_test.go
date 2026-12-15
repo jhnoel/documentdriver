@@ -136,3 +136,49 @@ func renderCells(t *testing.T, r *render.Renderer, pdftotext string, decks []str
 		t.Error("no deck rendered")
 	}
 }
+
+// TestTableShapeLibreOffice: after a row and a column are inserted into
+// the merged fixture (inside its row span and its column span) and a row
+// and a column of the block fixture are deleted, LibreOffice renders a
+// marker written into a new cell and the text of every kept cell, and
+// not the text of a deleted one. A
+// render check, not proof that PowerPoint opens the file (no PowerPoint
+// run); it skips without LibreOffice or pdftotext.
+func TestTableShapeLibreOffice(t *testing.T) {
+	r, pdftotext := renderTools(t)
+	for _, c := range []struct {
+		slide      []byte
+		ops        []laws.Op
+		want, gone []string
+	}{
+		{pptxtest.MergedTableSlide(), []laws.Op{
+			map[string]any{"op": "row.insert", "at": "slide1/s3/row:2", "position": "after"},
+			map[string]any{"op": "column.insert", "at": "slide1/s3/column:1", "position": "after"},
+			map[string]any{"op": "text.set", "at": "slide1/s3/row:3/cell:1", "html": "<p>NEWROWQ</p>"},
+			map[string]any{"op": "text.set", "at": "slide1/s3/row:2/cell:2", "html": "<p>NEWCOLQ</p>"},
+		}, []string{"NEWROWQ", "NEWCOLQ", "Wide", "r1c3", "r2c1", "r2c2", "Tall"}, nil},
+		{blockSlide(), []laws.Op{
+			map[string]any{"op": "row.delete", "at": "slide1/s3/row:2"},
+			map[string]any{"op": "column.delete", "at": "slide1/s3/column:2"},
+		}, []string{"Block", "r1c3", "r3c1", "r3c3"}, []string{"r2c3", "r3c2"}},
+	} {
+		path := pptxtest.Deck(t, c.slide)
+		if err := lawPlanApply(path, path, c.ops); err != nil {
+			t.Fatal(err)
+		}
+		text, err := renderedText(t, r, pdftotext, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%v: %s is not rendered in %q", c.ops[0], w, text)
+			}
+		}
+		for _, g := range c.gone {
+			if strings.Contains(text, g) {
+				t.Errorf("%v: deleted %s is rendered in %q", c.ops[0], g, text)
+			}
+		}
+	}
+}

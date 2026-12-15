@@ -30,6 +30,9 @@ type OpRow struct {
 // content parts are read-only (design: Objects).
 var otherReadOnly = map[string]string{"other": "graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target"}
 
+// tableShapeNote begins the notes of the row and column operations.
+const tableShapeNote = "tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide)"
+
 // Operations is the operation matrix, checked by running each cell's plan
 // on the probe deck (TestOperationsMatchBehaviour): implemented cells
 // must succeed, not-yet cells fail with ops.ErrNotImplemented, refused
@@ -87,6 +90,10 @@ var Operations = []OpRow{
 	{Op: "text.set", Cells: map[string]OpStatus{"shape": Implemented, "connector": RefusedByDesign, "group": RefusedByDesign, "picture": RefusedByDesign, "other": OpNonGoal},
 		Notes: map[string]string{"connector": "only shapes hold text"}},
 	{Op: "text.replace", Cells: map[string]OpStatus{"shape": Implemented, "connector": RefusedByDesign, "group": RefusedByDesign, "picture": RefusedByDesign, "other": OpNonGoal}},
+	{Op: "row.insert", Cells: map[string]OpStatus{"other": Implemented}, Notes: map[string]string{"other": tableShapeNote + "; the new rows copy the row's height and cell properties, empty; a row span the insertion falls inside grows"}},
+	{Op: "row.delete", Cells: map[string]OpStatus{"other": Implemented}, Notes: map[string]string{"other": tableShapeNote + "; a row span loses the deleted rows; refused for every row and for a merge's anchor row when the merge reaches past"}},
+	{Op: "column.insert", Cells: map[string]OpStatus{"other": Implemented}, Notes: map[string]string{"other": tableShapeNote + "; the new columns copy the column's width and cells, empty; the frame grows"}},
+	{Op: "column.delete", Cells: map[string]OpStatus{"other": Implemented}, Notes: map[string]string{"other": tableShapeNote + "; a column span loses the deleted columns; the frame shrinks"}},
 	{Op: "xml.set", Cells: map[string]OpStatus{"shape": NotYet, "connector": NotYet, "group": NotYet, "picture": NotYet, "other": NotYet}},
 	{Op: "slide.add", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the probe deck and the layouts fixture (testdeck.SlidesLayouts): a slide part with the layout's placeholders, empty, as PowerPoint writes a new slide, placed at the end or beside to and in its section; a deck with no slide list gets one where CT_Presentation places it"}},
 	{Op: "slide.delete", Cells: map[string]OpStatus{"slide": Implemented}, Notes: map[string]string{"slide": "run on the four-slide fixture (testdeck.Slides): the slide list, custom shows, sections and what only the slide reaches; refused for the only slide and a slide another part links to"}},

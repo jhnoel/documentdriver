@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/pptx/ops"
+	"github.com/jhnoel/documentdriver/internal/pptx/pptxtest"
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
 
@@ -120,6 +121,14 @@ func cellOps(row OpRow, kind string) []map[string]any {
 		return one(map[string]any{"at": "slide1"})
 	case "slide.set_notes/":
 		return one(map[string]any{"at": "slide1", "html": "<p>New notes</p>"})
+	case "row.insert/":
+		return one(map[string]any{"at": "slide1/s3/row:2", "position": "after"})
+	case "row.delete/":
+		return one(map[string]any{"at": "slide1/s3/row:3"})
+	case "column.insert/":
+		return one(map[string]any{"at": "slide1/s3/column:1", "position": "after"})
+	case "column.delete/":
+		return one(map[string]any{"at": "slide1/s3/column:2"})
 	case "document.set_properties/":
 		return one(map[string]any{"title": "Probe"})
 	}
@@ -136,6 +145,11 @@ func runCell(t *testing.T, dir string, opsm []map[string]any) error {
 		// The probe deck has one slide; the slide operations run on the
 		// four-slide fixture.
 		src = testdeck.Slides(t)
+	}
+	if op, _ := opsm[0]["op"].(string); strings.HasPrefix(op, "row.") || strings.HasPrefix(op, "column.") {
+		// The probe deck's graphic frame holds no a:tbl; the table
+		// operations run on the merged table fixture.
+		src = pptxtest.Deck(t, pptxtest.MergedTableSlide())
 	}
 	if op, _ := opsm[0]["op"].(string); op == "slide.set_notes" {
 		// The probe deck has no notes master; the notes fixture has one.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -83,6 +84,26 @@ func TestScaling(t *testing.T) {
 			return err
 		}, nil
 	})
+	// The row and column operations on the same table: a row in the
+	// middle (one row copied, every row's grid read), and a column, which
+	// copies a cell in every row.
+	for _, op := range []string{
+		`{"op": "row.insert", "at": "slide1/s3/row:%d", "position": "after", "count": 2}`,
+		`{"op": "row.delete", "at": "slide1/s3/row:%d", "count": 2}`,
+		`{"op": "column.insert", "at": "slide1/s3/column:5", "position": "before"}`,
+		`{"op": "column.delete", "at": "slide1/s3/column:5"}`,
+	} {
+		name, _, _ := strings.Cut(strings.TrimPrefix(op, `{"op": "`), `"`)
+		laws.Scales(t, "pptx apply "+name+" table", func(n int) (func() error, error) {
+			path := table(n)
+			plan := []byte(`{"ops": [` + strings.ReplaceAll(op, "%d", strconv.Itoa(n/20)) + `]}`)
+			out := filepath.Join(t.TempDir(), "out.pptx")
+			return func() error {
+				_, err := Run(path, plan, Options{Out: out})
+				return err
+			}, nil
+		})
+	}
 	laws.Scales(t, "pptx apply slide.delete", func(n int) (func() error, error) {
 		path, err := manySlides(t, n)
 		if err != nil {

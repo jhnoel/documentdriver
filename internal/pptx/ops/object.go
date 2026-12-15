@@ -335,6 +335,18 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		op := &SlideAdd{Layout: s.Layout}
 		op.To, op.Position = c.beside(s.To, s.Pos, "the slide", "at the end of the deck")
 		return op
+	case *RowInsertSpec:
+		slide, id, line, n := c.lineOp(s.At, edit.Rows, s.Count)
+		return &LineInsert{Slide: slide, Target: id, Line: edit.Rows, At: line, Count: n, After: c.position(s.Pos, s.At)}
+	case *RowDeleteSpec:
+		slide, id, line, n := c.lineOp(s.At, edit.Rows, s.Count)
+		return &LineDelete{Slide: slide, Target: id, Line: edit.Rows, At: line, Count: n}
+	case *ColumnInsertSpec:
+		slide, id, line, n := c.lineOp(s.At, edit.Columns, s.Count)
+		return &LineInsert{Slide: slide, Target: id, Line: edit.Columns, At: line, Count: n, After: c.position(s.Pos, s.At)}
+	case *ColumnDeleteSpec:
+		slide, id, line, n := c.lineOp(s.At, edit.Columns, s.Count)
+		return &LineDelete{Slide: slide, Target: id, Line: edit.Columns, At: line, Count: n}
 	case *DocumentSetPropertiesSpec:
 		v := s.values()
 		if msg, field, bad := coreprops.Check(v); bad {

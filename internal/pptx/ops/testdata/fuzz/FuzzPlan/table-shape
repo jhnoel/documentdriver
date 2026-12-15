@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"ops\": [{\"op\": \"row.insert\", \"at\": \"slide1/s3/row:2\", \"position\": \"after\"}, {\"op\": \"column.delete\", \"at\": \"slide1/s3/column:2\", \"count\": 1}, {\"op\": \"column.insert\", \"at\": \"slide1/s3/column:1\", \"position\": \"after\", \"count\": 2}, {\"op\": \"row.delete\", \"at\": \"slide1/s3/row:4\"}]}")

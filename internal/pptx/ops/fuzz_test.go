@@ -3,16 +3,20 @@ package ops
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/pptx/pptxtest"
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
 
 // FuzzPlan decodes and compiles arbitrary plan JSON and, when it
-// compiles, runs it against the minimal deck and snapshots the result
-// (the write-set check and the well-formedness re-check). Any step may
-// refuse; none may panic or hang. The deck is never committed.
+// compiles, runs it against the minimal deck and against a deck whose
+// slide holds the merged table fixture (pptxtest.MergedTableSlide: a
+// shape s2, a table s3), and snapshots each result (the write-set check
+// and the well-formedness re-check). Any step may refuse; none may
+// panic or hang. The decks are never committed.
 func FuzzPlan(f *testing.F) {
 	for _, s := range []string{
 		`{"ops": [{"op": "object.set", "at": "slide1/s2", "box": [72, 120, 180, 54], "rot": 30}]}`,
@@ -29,17 +33,24 @@ func FuzzPlan(f *testing.F) {
 		`{"ops": [{"op": "slide.add", "layout": "slideLayout1"}, {"op": "slide.add", "layout": "slideLayout1", "to": "slide1", "position": "after"}, {"op": "text.set", "at": "slide3/s2", "html": "x"}]}`,
 		`{"ops": [{"op": "slide.set_notes", "at": "slide1", "html": "<p>Notes <b>here</b></p>"}, {"op": "slide.set_notes", "at": "slide1", "html": ""}]}`,
 		`{"ops": [{"op": "document.set_properties", "title": "T <&>", "content_status": ""}, {"op": "document.set_properties", "title": "T <&>"}, {"op": "document.set_properties"}]}`,
+		`{"ops": [{"op": "row.insert", "at": "slide1/s3/row:2", "position": "after", "count": 2}, {"op": "row.delete", "at": "slide1/s3/row:3"}, {"op": "text.set", "at": "slide1/s3/row:3/cell:1", "html": "x"}]}`,
+		`{"ops": [{"op": "column.insert", "at": "slide1/s3/column:1", "position": "before"}, {"op": "column.delete", "at": "slide1/s3/column:3", "count": 2}, {"op": "row.delete", "at": "slide1/s3/row:2"}]}`,
+		`{"ops": [{"op": "row.insert", "at": "slide1/s2/row:1"}, {"op": "column.insert", "at": "slide1/s3/column:0", "position": "after", "count": 1001}, {"op": "row.delete", "at": "slide1/s3/row:1/cell:1"}]}`,
 	} {
 		f.Add(s)
 	}
 	dir := f.TempDir()
-	deck := filepath.Join(dir, "deck.pptx")
-	src, err := os.ReadFile(testdeck.Minimal(f))
-	if err != nil {
-		f.Fatal(err)
-	}
-	if err := os.WriteFile(deck, src, 0o644); err != nil {
-		f.Fatal(err)
+	var decks []string
+	for i, from := range []string{testdeck.Minimal(f), pptxtest.Deck(f, pptxtest.MergedTableSlide())} {
+		src, err := os.ReadFile(from) //nolint:gosec // G304: a test deck
+		if err != nil {
+			f.Fatal(err)
+		}
+		deck := filepath.Join(dir, "deck"+strconv.Itoa(i)+".pptx")
+		if err := os.WriteFile(deck, src, 0o644); err != nil { //nolint:gosec // G306: a test deck
+			f.Fatal(err)
+		}
+		decks = append(decks, deck)
 	}
 	snap := filepath.Join(dir, "snap.pptx")
 	f.Fuzz(func(t *testing.T, s string) {
@@ -51,19 +62,27 @@ func FuzzPlan(f *testing.F) {
 		if err != nil {
 			return
 		}
-		tx, err := Begin(deck)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer tx.Rollback()
-		for _, op := range steps {
-			if err := tx.Run(op); err != nil {
-				return
-			}
-		}
-		os.Remove(snap)
-		if err := tx.Snapshot(snap); err != nil {
-			return
+		for _, deck := range decks {
+			fuzzRun(t, deck, snap, steps)
 		}
 	})
+}
+
+// fuzzRun runs compiled steps against deck and snapshots the result to
+// snap; a refusal at any step ends the run.
+func fuzzRun(t *testing.T, deck, snap string, steps []Op) {
+	tx, err := Begin(deck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, op := range steps {
+		if err := tx.Run(op); err != nil {
+			return
+		}
+	}
+	os.Remove(snap)
+	if err := tx.Snapshot(snap); err != nil {
+		return
+	}
 }

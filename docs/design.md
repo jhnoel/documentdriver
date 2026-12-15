@@ -2437,8 +2437,87 @@ contract change, owner sign-off pending).
   unchanged.
 - **Not done.** `object.set` `box` on a table frame (whether to scale
   the grid is a choice, so it stays refused), column widths and row
-  heights, row and column insert and delete, merge and split, cell
-  formatting.
+  heights, merge and split, cell formatting.
+
+### Table rows and columns (2026-12-15)
+
+`row.insert`, `row.delete`, `column.insert` and `column.delete` change
+a table's shape (contract §3 "pptx tables", §6; contract change, owner
+sign-off pending). Names and fields follow docx (`at`, `position`,
+`count`; no `as`, since pptx aliases name objects).
+
+- **Addresses.** `slide3/s17/row:R` and `slide3/s17/column:C`,
+  1-based, beside the cell form; `ops.lineSuffix` splits them.
+- **Edit layer.** `edit.Workspace.InsertLines` and `DeleteLines`
+  (`internal/pptx/ops/edit/table_shape.go`) read every branch's grid
+  through `derive.ReadTable` (cells, widths, heights and the frame's
+  `a:ext` must all be readable, else `ErrTableUnreadable`, so
+  `unreadable_target`), declare the frame as the target (the
+  verifier's unit) and change it only through the core: `Copy` and
+  `Insert` next to an existing sibling (`Before`, `JustAfter`), and
+  the handle's `SetNodeAttr`, `RemoveNodeAttr` and `RemoveNode`. No
+  schema-placed insert is needed: the generated dml table lacks
+  `CT_Table`, `CT_TableRow` and `CT_TableCell`, and every new row,
+  grid column and cell goes beside the one it copies; a copied cell
+  without a text body gets one first in the cell (`txBody` is
+  `CT_TableCell`'s first child).
+- **New lines.** A row copies the `a:tr` at `at`, a column the
+  `a:gridCol` and each row's cell in that column; each new cell loses
+  its spans, merge flags and `a:extLst`, and its text body keeps
+  `a:bodyPr`, `a:lstStyle` and its first paragraph's `a:pPr` and
+  `a:endParaRPr` only. Copying, not building, keeps the cell
+  properties and the row's extensions the agent cannot see.
+- **Merges.** An anchor (a cell with `rowSpan` or `gridSpan` above 1)
+  whose span the insertion falls strictly inside grows by `count`, and
+  the new cells it covers get `vMerge` (or `hMerge`) on its first line
+  and both on the others, as PowerPoint marks a block. Inserting at a
+  merge's edge does not extend it. A delete shrinks a span by the
+  deleted lines it covers (removing the attribute at 1); deleting an
+  anchor whose span reaches past the deleted lines is refused
+  (`ErrMergeCut`), as is deleting every line (`ErrLastLine`). Deletes
+  are checked in every branch before anything changes.
+- **Frame size.** The frame's `a:ext` `cy` (`cx`) grows or shrinks by
+  the inserted or deleted lines' size; other lines keep their size.
+  What PowerPoint does when its UI inserts a column (grow the frame or
+  narrow the others) cannot be derived from static corpus files (it
+  needs a before and after pair), so this is the brief's default and
+  an open question for the owner.
+- **Ids.** A copied `a16:rowId` or `a16:colId` gets FNV-1a of a salt
+  and a key (table, axis, place among the new lines, attempt), probing
+  past every id the table holds. The salt is one GUID from the
+  transaction's `ids.Source`, drawn at the first new id, so ids are
+  reproducible under `--seed` and random-looking otherwise, and an
+  operation's ids do not depend on GUIDs other operations drew before
+  it, which keeps the sequencing law byte-exact.
+- **Laws.** `internal/pptx/apply/laws_table_shape_test.go`: a target is
+  a table; its value is its shape (frame size, widths, heights, cells
+  with empty text as E) with the operations that make it. Identity is
+  an insert and the delete of what it inserted (bytes unchanged); Vary
+  picks a random insert or delete and an oracle written from the
+  contract gives the expected shape; untargeted, atomicity, undo pairs
+  and sequencing (on a two-table slide) run as usual, on the merged,
+  block-merge, two-table and plain fixtures with 10 seeds each.
+  `TestTableShape`, `TestTableShapeBlockMerge`, `TestTableShapeUndo`,
+  `TestTableShapeRefusals` and `TestTableShapeIDs` pin hand-derived
+  values. `TestTableShapeLibreOffice` renders new and kept cells (a
+  render check, not proof that PowerPoint opens the file; no PowerPoint
+  run).
+- **Corpus** (`TestTableShapeCorpus`, 2026-12-15): 148 decks, 274
+  tables. row.insert after row 1 and column.insert after column 1
+  applied on all 274, each read back as the oracle expects, with
+  untargeted units unchanged; each undo pair (insert then delete) wrote
+  nothing on all 274. row.delete of row 1: 188 applied, 71 refused (a
+  one-row table), 15 refused (a merge anchored in row 1 spans further);
+  column.delete of column 1: 194 applied, 36 refused (one column), 44
+  refused (merge cut); every refusal is the one the oracle predicts.
+  Laws: 148 identity plans, 187 read-backs, 335 failing plans and 1776
+  save-stage faults, 187 undo pairs, 39 sequence pairs.
+- **Scaling** (`laws.Scales`, 1000 vs 4000 cells): row.insert 18.6MB /
+  89154 allocs vs 68.4MB / 346017; row.delete 18.3MB vs 68.2MB;
+  column.insert 19.2MB / 95249 vs 71.0MB / 372853; column.delete 16.5MB
+  vs 60.6MB (3.7x bytes throughout).
+- **Coverage.** Four operation-matrix rows on kind `other`, run on the
+  merged table fixture (the probe deck's frame has no `a:tbl`).
 
 ## Coverage tracker
 
