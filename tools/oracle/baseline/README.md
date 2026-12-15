@@ -283,3 +283,15 @@ counts as "intended", anything unlisted still fails. The evidence:
    `oracle compare` drops the matches with a `story` from the Go side
    before comparing (`bodyMatches`), so no recorded run differs and
    `known/read.tsv` lists none.
+20. **Revisions in notes are listed and addressed** (intended surface
+   change, hunt 4 finding 1; contract change, owner sign-off pending).
+   The Go `read --kind revisions` lists the footnotes' and endnotes'
+   revisions after the headers' and footers', each with its `part`, and
+   `revision:n` resolves them; docxdriver lists and settles the body's,
+   headers' and footers' only. `oracle compare` drops the entries of
+   `word/footnotes.xml` and `word/endnotes.xml` from the Go side
+   (`withoutNoteRevisions`). The Go tool also writes revision ids unique
+   across the package, where docxdriver numbers each part on its own,
+   and refuses `revision:n` as `unreadable_target` when the input gives
+   the id to several revisions (docxdriver settles the first); write
+   differences from those are rows in `known/write-ops.tsv`.

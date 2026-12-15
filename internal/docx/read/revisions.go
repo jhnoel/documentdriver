@@ -117,7 +117,8 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 }
 
 // listRevisions is the revisions read kind: the body's tracked changes,
-// then those of every header and footer part the sections reference.
+// then those of every header and footer part the sections reference,
+// then those of the footnotes and endnotes parts (each with its part).
 func listRevisions(pkg *model.Package, x *model.XML) Object {
 	revisions := []any{}
 	add := func(entries []revisionEntry, part string) {
@@ -141,6 +142,11 @@ func listRevisions(pkg *model.Package, x *model.XML) Object {
 			continue
 		}
 		add(collectRevisions(px.Root()), name)
+	}
+	for _, name := range []string{footnotesPart, endnotesPart} {
+		if px, ok := pkg.Part(name); ok && px.Root() != nil {
+			add(collectRevisions(px.Root()), name)
+		}
 	}
 	return Object{"revisions": revisions}
 }

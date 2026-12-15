@@ -246,6 +246,11 @@ func contractCompare(kase string, oracleOut []byte, oracleExit int, r result) (o
 	if kind == "find" {
 		got["matches"] = bodyMatches(got["matches"])
 	}
+	// The Go listing also has the notes parts' revisions; docxdriver's
+	// lists the body's, headers' and footers' (known difference 20).
+	if kind == "revisions" {
+		got["revisions"] = withoutNoteRevisions(got["revisions"])
+	}
 	for _, o := range []docxread.Object{want, got} {
 		delete(o, "notes")
 		// Core properties are Go-only: docxdriver 0.5.2 reads none
@@ -289,6 +294,25 @@ func bodyMatches(v any) any {
 			}
 		}
 		out = append(out, m)
+	}
+	return out
+}
+
+// withoutNoteRevisions returns the revisions listing without the
+// entries of the footnotes and endnotes parts.
+func withoutNoteRevisions(v any) any {
+	rs, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	out := make([]any, 0, len(rs))
+	for _, r := range rs {
+		if o, ok := r.(docxread.Object); ok {
+			if part, _ := o["part"].(string); part == "word/footnotes.xml" || part == "word/endnotes.xml" {
+				continue
+			}
+		}
+		out = append(out, r)
 	}
 	return out
 }

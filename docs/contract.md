@@ -1985,10 +1985,19 @@ from the same table.
   and footers the sections use, and for `revision.accept` and
   `revision.reject` of the footnotes and endnotes too, as Word's Accept
   All and Reject All (contract change, owner sign-off pending;
-  docxdriver and `revision.convert_to_formatting` leave the notes). A
-  revision inside a note has no `revision:n` address (`read --kind
-  revisions` lists the body's, headers' and footers' only): `all`
-  settles it. An optional `author` narrows `all` or
+  docxdriver and `revision.convert_to_formatting` leave the notes).
+  `revision:n` names the one revision with that id among those `read
+  --kind revisions` lists: the body's, then the headers' and footers',
+  then the footnotes' and endnotes' (each listed with its `part`), so
+  the `data-revision` a note's markup shows is its address too. The tool
+  writes revision ids unique across the package, as Word does (docxdriver
+  numbers each part on its own, so its ids repeat across parts); when an
+  input gives one id to several revisions, `revision:n` names none of
+  them and is refused with `unreadable_target` naming the parts
+  (docxdriver settles the body's first). `revision.convert_to_formatting`
+  takes the id of a body, header or footer revision only (a note's is
+  `not_found`) and converts every revision holding it, as docxdriver
+  does. Contract change, owner sign-off pending. An optional `author` narrows `all` or
   a paragraph list to that author's revisions (not one revision).
   Settling a paragraph mark's revision can join its paragraph with the
   next one (docxdriver: `target`; its `revision_settle` takes one id or

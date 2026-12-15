@@ -3052,8 +3052,11 @@ byte-for-byte unchanged (below).
   bound to the nodes; `Finish` (below) persists missing ids and gives a
   created paragraph without a unique valid id (a copy) a fresh one, so an
   original keeps its id wherever its copy lands.
-- **One allocator** on the docx workspace, deterministic: revision ids per
-  part (`RevisionID`, `RenumberRevisions` for cloned revisions),
+- **One allocator** on the docx workspace, deterministic: revision ids
+  unique across the package (`RevisionID`, seeded once by the largest id
+  of every story part and by the ids each held as stored, and used by
+  the reviser's `Finish` through `SetIDs`; `RenumberRevisions` for
+  cloned revisions; hunt 4 finding 1: docxdriver numbers per part),
   inserted paragraph ids from `sha256(source) | op index | slot` (slot 0
   for `insert_paragraph`, 1..n for table cells; the plan's bytes are not
   mixed in, unlike docxdriver, and the comparator relabels inserted ids
@@ -5258,8 +5261,8 @@ v1.
   groups (`Rev.Insert`/`InsertPlaced`, so it shares the w:ins of the text
   around it), and the note's mark and content are the author's insertion
   in the notes part (one w:ins). Direct mode accepts both, as for every
-  other insertion. Revision ids in the notes part are numbered per part
-  (pre-existing behaviour of the reviser).
+  other insertion. Revision ids in the notes part come from the
+  package's one sequence (hunt 4 finding 1; before, per part).
 - text.insert gains `html` (one of `with` and `html`): text, `<br>`, tabs
   and `<footnote>` only, the text taking `with`'s run properties
   (`typingRPr`). Formatting and links stay out of text.insert (refused at
@@ -5413,9 +5416,10 @@ v1.
   docxdriver 0.5.2 leaves notes pending: 8 runs on tdf121784 and
   tdf141660 are rows in `write-ops.tsv`. A paragraph list stays body
   only; `revision.convert_to_formatting` all still leaves the notes; a
-  note revision has no `revision:n` address (`read --kind revisions`
-  does not list it, ids in the notes part are numbered per part, so the
-  `data-revision` read shows in a note may name a body revision).
+  note revision is addressed by `revision:n` like any other (hunt 4
+  finding 1: `read --kind revisions` lists the notes parts' revisions
+  with their `part`, ids are unique across the package, and an id an
+  input repeats is refused as `unreadable_target`).
   Rejecting a tracked `<footnote>` leaves its note with an empty
   paragraph and no reference (Word removes the note): open question.
 - changed: the markup records each block of a note body as a

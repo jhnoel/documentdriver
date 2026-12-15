@@ -32,8 +32,7 @@ var opRevisionAccept = OpDef{
 func (o *AcceptRevisions) Run(env *Env) error { return env.settle(o.At, o.Author, true) }
 
 // settle settles revisions (revisions.rs accept_reject_all and
-// accept_reject_one_typed): the one revision at names (the body's first
-// with that id, else the first header or footer part that has it), or a
+// accept_reject_one_typed): the one revision at names (settleOne), or a
 // selection: every revision of the body, of the header and footer parts
 // the sections use and of the notes parts (all), or those of the body paragraphs at lists,
 // narrowed to one author's when author is given. A rejection then drops
@@ -80,10 +79,30 @@ func (env *Env) settle(at *RevisionScope, author *RevisionAuthor, accept bool) e
 	return err
 }
 
-// settleOne settles the revision with id id: the body's first, else the
-// first header or footer part's.
+// settleOne settles the revision with id id: the one revision of the
+// body, the header and footer parts the sections use and the footnotes
+// and endnotes parts (the parts read --kind revisions lists) that has
+// it. Revision ids are unique in a package (the tool writes them so);
+// when the file gives the id to several revisions the address names
+// none of them, and it is refused as unreadable_target rather than
+// settle one by position (docxdriver settles the body's first, else the
+// first header or footer part's).
 func (env *Env) settleOne(snap *model.Package, main string, x *model.XML, id string, accept bool) error {
 	parts := append([]string{main}, view.ChromePartNames(snap, x)...)
+	for _, rel := range []string{ctypes.RelFootnotes, ctypes.RelEndnotes} {
+		// A notes part the relationships cannot name holds no revision
+		// read lists.
+		if part, ok, err := env.WS.NotesPart(rel); err == nil && ok && !slices.Contains(parts, part) {
+			parts = append(parts, part)
+		}
+	}
+	type found struct {
+		part string
+		px   *model.XML
+		rev  *tree.Node
+	}
+	var hits []found
+	var where []string
 	for i, part := range parts {
 		px := x
 		if i > 0 {
@@ -92,18 +111,28 @@ func (env *Env) settleOne(snap *model.Package, main string, x *model.XML, id str
 				continue
 			}
 		}
-		rev := revise.FindRevision(revise.Scope(px), id)
-		if rev == nil {
-			continue
+		for _, rev := range revise.FindRevisions(revise.Scope(px), id) {
+			hits = append(hits, found{part, px, rev})
+			if !slices.Contains(where, part) {
+				where = append(where, part)
+			}
 		}
-		o := revise.Options{Accept: accept, DropEmptiedLinks: true, Select: func(n *tree.Node) bool { return n == rev }}
-		if i == 0 {
-			o.Join = env.join
-		}
-		_, err := revise.Settle(env.Story(part, revise.Scope(px)), revise.Scope(px), o)
-		return err
 	}
-	return reject("not_found", "at", "revision not found: %s", id)
+	switch len(hits) {
+	case 0:
+		return reject("not_found", "at", "revision not found: %s", id)
+	case 1:
+	default:
+		return reject("unreadable_target", "at", "revision:%s names %d revisions (in %s): the file repeats the id; settle them with all, or a body revision by its paragraph",
+			id, len(hits), strings.Join(where, ", "))
+	}
+	h := hits[0]
+	o := revise.Options{Accept: accept, DropEmptiedLinks: true, Select: func(n *tree.Node) bool { return n == h.rev }}
+	if h.part == main {
+		o.Join = env.join
+	}
+	_, err := revise.Settle(env.Story(h.part, revise.Scope(h.px)), revise.Scope(h.px), o)
+	return err
 }
 
 // settleSelected settles every revision of the body, of the header and

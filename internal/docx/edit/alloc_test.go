@@ -21,8 +21,9 @@ func TestRevisionIDs(t *testing.T) {
 			t.Fatalf("RevisionID = %s, %v; want %s", got, err, want)
 		}
 	}
-	// A part without revisions starts at 1.
-	if got, _ := w.RevisionID(docPart); got != "1" {
+	// The ids are unique across the package: the document, which has no
+	// revisions of its own, continues the header's sequence.
+	if got, _ := w.RevisionID(docPart); got != "12" {
 		t.Fatalf("document RevisionID = %s", got)
 	}
 }

@@ -45,7 +45,8 @@ func partText(t *testing.T, path, part string) string {
 // TestStoryParagraphs: a paragraph of a header (or another story) is
 // addressed by its stored w14:paraId, as read lists bookmark anchors
 // there, and text operations edit it in its own part: revisions are
-// numbered in that part, and the body is untouched. A body paragraph
+// numbered from the package's one sequence (above the body's 70), and
+// the body is untouched. A body paragraph
 // with the same id would win.
 func TestStoryParagraphs(t *testing.T) {
 	in := writeFixture(t, "sections.docx")
@@ -55,7 +56,7 @@ func TestStoryParagraphs(t *testing.T) {
 			t.Fatalf("%s: %v", mode, err)
 		}
 		hdr := partText(t, out, "word/header1.xml")
-		want := `<w:ins w:id="52" w:author="Law Author" w:date="2026-01-01T00:00:00Z"><w:r><w:t>ONE</w:t></w:r></w:ins>`
+		want := `<w:ins w:id="72" w:author="Law Author" w:date="2026-01-01T00:00:00Z"><w:r><w:t>ONE</w:t></w:r></w:ins>`
 		if mode == laws.Direct {
 			want = `<w:r><w:t>ONE</w:t></w:r>`
 		}

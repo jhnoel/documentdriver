@@ -64,7 +64,23 @@ type Reviser struct {
 	// visited counts the nodes Finish's numbering walks visited: one
 	// walk of each part per Finish, which the tests hold it to.
 	visited int
+	// ids, when set, numbers the revisions from the package's one
+	// sequence (SetIDs).
+	ids IDs
 }
+
+// IDs is the package's revision id allocator (the docx workspace): ids
+// unique across every story part.
+type IDs interface {
+	// ReserveRevisionIDs makes later ids larger than top.
+	ReserveRevisionIDs(part string, top uint64) error
+	// RevisionID returns a fresh id for a revision in part.
+	RevisionID(part string) (string, error)
+}
+
+// SetIDs makes Finish number the revisions from ids, so they are unique
+// across the package; without it each part is numbered on its own.
+func (r *Reviser) SetIDs(ids IDs) { r.ids = ids }
 
 // shell is a property container the reviser created, and its editor.
 type shell struct {
@@ -390,8 +406,9 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 }
 
 // Finish ends the operation. In Track mode it gives the authored
-// revisions still in the document their ids: each part's highest revision
-// id plus one, then upwards, in document order. In Direct mode it accepts
+// revisions still in the document their ids, in document order: each
+// part's highest revision id plus one, then upwards, or with SetIDs the
+// package allocator's next ids above that. In Direct mode it accepts
 // exactly the authored revisions. It returns how many revisions it
 // numbered or accepted.
 func (r *Reviser) Finish() (int, error) {
@@ -449,8 +466,20 @@ func (r *Reviser) Finish() (int, error) {
 		top, ordered, seen := revisionIDs(root, mine)
 		r.visited += seen
 		next := top + 1
+		if r.ids != nil && len(ordered) > 0 {
+			if err := r.ids.ReserveRevisionIDs(handle[ordered[0]].Part(), top); err != nil {
+				return total, fmt.Errorf("%w: %w", ErrRevise, err)
+			}
+		}
 		for _, n := range ordered {
-			if err := handle[n].SetNodeAttr(n, wName(n, "id"), strconv.FormatUint(next, 10)); err != nil {
+			id := strconv.FormatUint(next, 10)
+			if r.ids != nil {
+				var err error
+				if id, err = r.ids.RevisionID(handle[n].Part()); err != nil {
+					return total, fmt.Errorf("%w: %w", ErrRevise, err)
+				}
+			}
+			if err := handle[n].SetNodeAttr(n, wName(n, "id"), id); err != nil {
 				return total, fmt.Errorf("%w: %w", ErrRevise, err)
 			}
 			next++

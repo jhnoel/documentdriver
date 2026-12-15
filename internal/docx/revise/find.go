@@ -37,13 +37,15 @@ func Revisions(scope *tree.Node) []*tree.Node {
 	return out
 }
 
-// FindRevision returns the first revision Revisions lists under scope
-// whose w:id is id, or nil.
-func FindRevision(scope *tree.Node, id string) *tree.Node {
+// FindRevisions returns the revisions Revisions lists under scope whose
+// w:id is id, in that order: one in a well-formed document, more when
+// the file repeats an id.
+func FindRevisions(scope *tree.Node, id string) []*tree.Node {
+	var out []*tree.Node
 	for _, n := range Revisions(scope) {
 		if v, ok := model.Attr(n, "id"); ok && v == id {
-			return n
+			out = append(out, n)
 		}
 	}
-	return nil
+	return out
 }
