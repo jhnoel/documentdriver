@@ -25,15 +25,17 @@ type paragraphs struct {
 // (view.StoryParagraphs; a comment's paragraphs are its thread's, which
 // the result reports as a comment unit), each with the hash of its read
 // (paragraphRead). opt is the render's (its equation converter;
-// math.OMMLToLaTeX when it has none).
-func paragraphsByID(d *model.Document, opt view.Options) (paragraphs, error) {
+// math.OMMLToLaTeX when it has none). It returns the whole-document
+// render too, for the changed paragraphs' markup
+// (view.AffectedMarkupOf).
+func paragraphsByID(d *model.Document, opt view.Options) (paragraphs, *view.Rendered, error) {
 	if opt.Equation == nil {
 		opt.Equation = math.OMMLToLaTeX
 	}
 	opt.SectionInventory = true // as read renders it
 	r, err := view.RenderAgent(d, view.Markup, opt)
 	if err != nil {
-		return paragraphs{}, err
+		return paragraphs{}, nil, err
 	}
 	shown := shownElements(r.HTML)
 	ids := d.ParaIDs().IDs
@@ -55,7 +57,7 @@ func paragraphsByID(d *model.Document, opt view.Options) (paragraphs, error) {
 			add(p.ID, p.Node)
 		}
 	}
-	return out, nil
+	return out, r, nil
 }
 
 // paragraphRead is the hash of what read shows of the paragraph p with
@@ -207,11 +209,11 @@ func paragraphChanges(before, after paragraphs) (changed, deleted []string) {
 // default render): changed are the paragraphs of after that are new or
 // whose read differs, deleted those of before that after lacks.
 func Compare(before, after *model.Document) (changed, deleted []string, err error) {
-	b, err := paragraphsByID(before, view.Options{})
+	b, _, err := paragraphsByID(before, view.Options{})
 	if err != nil {
 		return nil, nil, err
 	}
-	a, err := paragraphsByID(after, view.Options{})
+	a, _, err := paragraphsByID(after, view.Options{})
 	if err != nil {
 		return nil, nil, err
 	}

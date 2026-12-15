@@ -184,7 +184,8 @@ func readDocUnits(t *testing.T, b []byte) docUnits {
 // reverse, an entry in the wrong shape ({id, html} for a paragraph read
 // shows, {id} alone for one it does not), and a paragraph or comment
 // address of the input that stopped resolving that deleted leaves out or
-// the reverse. before are the input's units as the CLI takes them
+// the reverse, and changed markup other than view.AffectedMarkup's.
+// before are the input's units as the CLI takes them
 // (Options.Input). hidden counts the changed paragraphs read does not
 // show, gone the deleted ones.
 func resultMismatches(t *testing.T, in, out []byte, before read.Object, res *Result) (bad []string, hidden, gone int) {
@@ -210,6 +211,17 @@ func resultMismatches(t *testing.T, in, out []byte, before read.Object, res *Res
 	for id := range pre.comments {
 		if !post.comments[id] {
 			lost[id] = true
+		}
+	}
+	if res.Output != nil {
+		// The markup of changed paragraphs is the filtered render's, the
+		// reference view.AffectedMarkup is tested against.
+		wantMarkup, err := view.AffectedMarkup(res.Output, res.Changed, viewOpt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(wantMarkup, res.Markup) {
+			bad = append(bad, "changed markup differs from view.AffectedMarkup's")
 		}
 	}
 	ids, deleted := ChangedUnits(before, res, true)

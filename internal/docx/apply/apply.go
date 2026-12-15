@@ -264,7 +264,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if err != nil {
 		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(err))}, nil
 	}
-	before, err := paragraphsByID(inDoc, opt.View)
+	before, _, err := paragraphsByID(inDoc, opt.View)
 	if err != nil {
 		return nil, err
 	}
@@ -466,16 +466,16 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if f.output, err = model.OpenDocument(f.snapshot); err != nil {
 		return nil, err
 	}
-	after, err := paragraphsByID(f.output, opt.View)
+	after, rendered, err := paragraphsByID(f.output, opt.View)
 	if err != nil {
 		return nil, err
 	}
 	f.paras, f.deleted = paragraphChanges(before, after)
 	dropDeadParagraphs(f.aliases, after.sums)
 	f.deleted = append(f.deleted, inputRemoved(removed, sections)...)
-	if f.markup, err = view.AffectedMarkup(f.output, f.paras, opt.View); err != nil {
-		return nil, err
-	}
+	// The changed paragraphs' markup comes from the render that judged
+	// them: the output is rendered once.
+	f.markup = view.AffectedMarkupOf(rendered, f.output, f.paras)
 	opt.mark("output read")
 	return f, nil
 }

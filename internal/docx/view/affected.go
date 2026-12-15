@@ -209,3 +209,13 @@ func storyMarkup(r *Rendered, id string, form func(string) string) (string, bool
 	g := r.Regions[best]
 	return form(r.HTML[g.Start:g.End]), true
 }
+
+// AffectedMarkupOf is AffectedMarkup from r, a whole-document agent
+// render of d (RenderAgent, with an equation converter), for a caller
+// that already holds one: nothing is rendered again.
+func AffectedMarkupOf(r *Rendered, d *model.Document, paraIDs []string) map[string]string {
+	if len(paraIDs) == 0 {
+		return map[string]string{}
+	}
+	return markupOf(r, paraIDs, blockIndex(r, d.ParaIDs().IDs), func(s string) string { return s })
+}
