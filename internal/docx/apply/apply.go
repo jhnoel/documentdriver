@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/integrity"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -335,7 +336,13 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 			if errors.Is(err, opc.ErrContentTypes) {
 				// The package cannot register the part the operation
 				// needs: refused up front, at the operation.
-				err = &ops.Rejection{Code: "unreadable_target", Msg: err.Error()}
+				err = &ops.Rejection{Code: "unreadable_target", Msg: "the package's content types cannot be edited safely: " + cli.Explain(err)}
+			} else if x, ok := errors.AsType[cli.Explainer](err); ok && !ops.IsRejection(err) && !errors.Is(err, opc.ErrLimit) {
+				// A part the operation needs cannot be read (not well
+				// formed, a damaged zip member, a wrong root): its
+				// target is unreadable, refused at the operation
+				// (contract section 10).
+				err = &ops.Rejection{Code: "unreadable_target", Msg: op.Name + " needs a part that cannot be read: " + x.Explain()}
 			}
 			if !ops.IsRejection(err) {
 				return nil, fmt.Errorf("ops[%d] %s: %w", i, op.Name, err)

@@ -64,10 +64,18 @@ func New(pkg *opc.Package, opt Options) (*Workspace, error) {
 	return w, nil
 }
 
-// mainPart returns the main document part name reached from the package relationships.
+// mainPart returns the main document part name reached from the package
+// relationships. When they cannot be read (not well formed, a damaged
+// member) it is /word/document.xml if the package holds it, as read
+// finds it (model.Package.DocumentPartName): the defect is copied
+// through and only an operation that needs the package relationships
+// refuses (contract section 10).
 func mainPart(pkg *opc.Package) (string, error) {
 	rels, err := pkg.Rels("/")
 	if err != nil {
+		if fallback := "/" + model.DocumentPart; !errors.Is(err, opc.ErrLimit) && pkg.Has(fallback) {
+			return fallback, nil
+		}
 		return "", err
 	}
 	for _, r := range rels.All() {

@@ -409,6 +409,9 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 		return nil, &ElementError{Element: name, Msg: fmt.Sprintf("the document's %ss part is %s; %ss are written only to %s, the part read shows them from", name, part, name, want)}
 	}
 	if !ok {
+		if err := n.ws.MissingNotesPart(kind.rel()); err != nil {
+			return nil, err
+		}
 		if at := "/" + path.Join(strings.TrimPrefix(path.Dir(n.ws.DocumentPart()), "/"), path.Base(want)); at != want {
 			return nil, &ElementError{Element: name, Msg: fmt.Sprintf("the main document is %s; %ss are written only to %s, the part read shows them from", n.ws.DocumentPart(), name, want)}
 		}
@@ -428,7 +431,7 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 		return nil, err
 	}
 	if s.root = doc.Root(); s.root == nil || !model.IsW(s.root, name+"s") {
-		return nil, fmt.Errorf("build: the %ss part has no w:%ss root", name, name)
+		return nil, &docxedit.UnreadablePartError{Part: want, Why: "has no w:" + name + "s root"}
 	}
 	s.next = 1
 	for _, c := range s.root.Elements() {
