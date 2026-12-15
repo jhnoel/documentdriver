@@ -211,6 +211,13 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, p *tree.Node
 	for _, ref := range sent {
 		if !ru.keep[topChild(p, pieces[ref].nodes[0])] {
 			moved = append(moved, ref)
+			continue
+		}
+		// A piece kept in place stays whole: a complex field's runs
+		// after its begin (instruction, result, end) hold no unit of
+		// their own for reuseContent to keep.
+		for _, n := range pieces[ref].nodes {
+			keepNodes[n] = true
 		}
 	}
 	sent = moved
