@@ -46,7 +46,7 @@ const outsideRun = `<w:p w14:paraId="00000001"><w:br w:type="page"/><w:r><w:t>ke
 // in every view; a paragraph without any gets no note (ruling B76 (d),
 // contract §10).
 func TestContentOutsideRunNoted(t *testing.T) {
-	in := docOnly(t, outsideRun)
+	in := buildDocx(t, docTypes, part{"word/document.xml", docHead + outsideRun + docTail})
 	want := []string{"00000001|" + outsideRunNote, "00000002|" + outsideRunNote}
 	for _, v := range []string{"markup", "final", "original"} {
 		r, err := Read(in, "document", v, Options{})
