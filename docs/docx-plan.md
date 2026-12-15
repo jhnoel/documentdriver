@@ -25,11 +25,11 @@ hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, s
 | [`text.replace`](#textreplace) | `replace_text` | Exact | 3 |
 | [`text.revise`](#textrevise) | `revise_text` | Exact | 5 |
 | [`text.insert`](#textinsert) | – (new) | Exact | 5 |
-| [`text.format`](#textformat) | `format_text` | Exact | 6 |
+| [`text.format`](#textformat) | `format_text` | Exact | 7 |
 | [`paragraph.insert`](#paragraphinsert) | `insert_paragraph` | Exact | 2 |
 | [`paragraph.replace`](#paragraphreplace) | `replace_paragraph` | Exact | 1 |
 | [`paragraph.delete`](#paragraphdelete) | `delete_paragraphs` | Exact | 1 |
-| [`paragraph.format`](#paragraphformat) | `format_paragraph` | Exact | 5 |
+| [`paragraph.format`](#paragraphformat) | `format_paragraph` | Exact | 6 |
 | [`list.set`](#listset) | `set_list` | Exact | 6 |
 | [`equation.replace`](#equationreplace) | `replace_equation` | Exact | 2 |
 | [`equation.delete`](#equationdelete) | `delete_equation` | Exact | 1 |
@@ -44,7 +44,7 @@ hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, s
 | [`cell.merge`](#cellmerge) | `edit_table (action.kind "merge_cells")` | DirectOnly | 2 |
 | [`cell.split`](#cellsplit) | `edit_table (action.kind "split_cell")` | DirectOnly | 1 |
 | [`cell.format`](#cellformat) | `format_cell` | Exact | 29 |
-| [`section.set_margins`](#sectionset_margins) | `set_page_margins` | Exact | 2 |
+| [`section.set_margins`](#sectionset_margins) | `set_page_margins` | Exact | 3 |
 | [`section.set_layout`](#sectionset_layout) | `set_section_layout` | Exact | 16 |
 | [`section.set_boundary`](#sectionset_boundary) | `set_section_boundary` | DirectOnly | 2 |
 | [`section.set_first_page`](#sectionset_first_page) | `set_first_page_mode` | Exact | 1 |
@@ -110,7 +110,7 @@ Change mode: Exact.
 | 2 | occurrence must be positive | `occurrence` |
 | 3 | occurrence picks a within match; it requires within | `occurrence` |
 | 4 | edits must list at least one replacement | `edits` |
-| 5 | edits[N].select must be non-empty \| edits[N].occurrence must be positive \| edits[N] sets both all and occurrence; choose one | by value, e.g. `edits[1]` |
+| 5 | each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence | by value, e.g. `edits[1]` |
 
 ### text.insert
 
@@ -160,12 +160,13 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | select must be non-empty | `select` |
-| 2 | occurrence must be positive | `occurrence` |
-| 3 | superscript and subscript cannot both be enabled | `superscript` |
-| 4 | color must be #RRGGBB | `color` |
-| 5 | text.format requires a property | (the operation) |
-| 6 | text.format clear contains an unknown property | by value, e.g. `clear[1]` |
+| 1 | font_size must be a multiple of 0.5 between 1 and 1638 points | `font_size` |
+| 2 | select must be non-empty | `select` |
+| 3 | occurrence must be positive | `occurrence` |
+| 4 | superscript and subscript cannot both be enabled | `superscript` |
+| 5 | color must be #RRGGBB | `color` |
+| 6 | text.format requires a property | (the operation) |
+| 7 | text.format clear contains an unknown property | by value, e.g. `clear[1]` |
 
 ### paragraph.insert
 
@@ -183,7 +184,7 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | invalid alias | `as` |
+| 1 | as must match [A-Za-z_][A-Za-z0-9_]* | `as` |
 | 2 | an html list must not be empty | `html` |
 
 ### paragraph.replace
@@ -237,11 +238,12 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | paragraph indentation must be between -100000 and 100000 points | by value |
-| 2 | style must be non-empty | `style` |
-| 3 | alignment must be justify, not both | `alignment` |
-| 4 | invalid alignment | `alignment` |
-| 5 | paragraph.format requires a property | (the operation) |
+| 1 | space_before and space_after must be between 0 and 1584 points | by value, e.g. `space_before` |
+| 2 | paragraph indentation must be between -100000 and 100000 points | by value |
+| 3 | style must be non-empty | `style` |
+| 4 | alignment must be justify, not both | `alignment` |
+| 5 | invalid alignment | `alignment` |
+| 6 | paragraph.format requires a property | (the operation) |
 
 ### list.set
 
@@ -262,7 +264,7 @@ Change mode: Exact.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | levels requires a new list with 1..9 definitions covering the selected level | `levels` |
-| 2 | invalid list level format, label, start or restart ancestor \| list indentation is out of range \| list labels may only reference this level or ancestor %1..%9 counters \| invalid list marker font or six-digit RGB color | by value, e.g. `levels[0].marker_color` |
+| 2 | each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label that references only its own or an ancestor's counter (%1..%9), and a valid marker font and six-digit RGB marker color | by value, e.g. `levels[0].marker_color` |
 | 3 | list.set requires paragraphs, level 0..8 and IDs/starts in 1..2147483647 | by value, e.g. `num_id` |
 | 4 | list.set remove cannot be combined with list settings | `remove` |
 | 5 | unsupported list.set format | `format` |
@@ -282,7 +284,7 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | LaTeX errors from math.CanonicalLaTeX (internal/docx/math), in display math unless display is false | by value, e.g. `latex` |
+| 1 | latex is LaTeX the equation converter reads (display math unless display is false) | by value, e.g. `latex` |
 | 2 | equation must be positive (1-based) | `at` |
 
 ### equation.delete
@@ -317,9 +319,9 @@ Change mode: Exact.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | table.insert dimensions must be 1..100 | by value, e.g. `rows` |
-| 2 | invalid alias | `as` |
-| 3 | cells has N rows but the table has R: remove cells[R..] (row R+1[ to row N]) | by value, e.g. `cells` |
-| 4 | cells[I] (row I+1) has N cells but the table has C columns: remove cells[I][C..] (column C+1[ to column N]) | by value, e.g. `cells[1]` |
+| 2 | as must match [A-Za-z_][A-Za-z0-9_]* | `as` |
+| 3 | cells has at most rows rows | by value, e.g. `cells` |
+| 4 | each row of cells has at most columns cells | by value, e.g. `cells[1]` |
 
 ### table.delete
 
@@ -333,7 +335,7 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
+| 1 | at is a table:N address (N from 1), or $name with an alias an earlier as defined | by value, e.g. `at` |
 
 ### table.format
 
@@ -348,7 +350,7 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
+| 1 | at is a table:N address (N from 1), or $name with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.top` |
 | 3 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.right` |
 | 4 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.bottom` |
@@ -376,7 +378,7 @@ Change mode: Exact.
 | 26 | unsupported table border style | `format.borders.inside_vertical.style` |
 | 27 | border color must be #RRGGBB | `format.borders.inside_vertical.color` |
 | 28 | border width must be 0.25..12 points in quarter-point increments | `format.borders.inside_vertical.width` |
-| 29 | unknown clear property "…" | by value, e.g. `format.clear[0]` |
+| 29 | format.clear lists only width, column_widths, layout, alignment, borders, cell_spacing, padding, style | by value, e.g. `format.clear[0]` |
 | 30 | layout must be autofit or fixed | `format.layout` |
 | 31 | table alignment must be left, center or right | `format.alignment` |
 | 32 | column_widths must contain positive point widths | `format.column_widths` |
@@ -397,8 +399,8 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
-| 2 | invalid inserted table group alias | `as` |
+| 1 | at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined | by value, e.g. `at` |
+| 2 | as must match [A-Za-z_][A-Za-z0-9_]* | `as` |
 | 3 | count must be 1..100 | `count` |
 
 ### row.delete
@@ -414,7 +416,7 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
+| 1 | at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | count must be 1..100 | `count` |
 
 ### row.format
@@ -430,9 +432,9 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
+| 1 | at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.height` |
-| 3 | unknown clear property "…" | by value, e.g. `format.clear[0]` |
+| 3 | format.clear lists only height, height_rule, repeating_header, allow_split | by value, e.g. `format.clear[0]` |
 | 4 | height_rule must be auto, at_least or exact | `format.height_rule` |
 | 5 | row.format requires a property | `format` |
 
@@ -451,8 +453,8 @@ Change mode: DirectOnly.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
-| 2 | invalid inserted table group alias | `as` |
+| 1 | at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined | by value, e.g. `at` |
+| 2 | as must match [A-Za-z_][A-Za-z0-9_]* | `as` |
 | 3 | count must be 1..100 | `count` |
 
 ### column.delete
@@ -468,7 +470,7 @@ Change mode: DirectOnly.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
+| 1 | at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | count must be 1..100 | `count` |
 
 ### cell.merge
@@ -485,7 +487,7 @@ Change mode: DirectOnly.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
+| 1 | at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | row_span and column_span must be positive and cover more than one cell | by value, e.g. `column_span` |
 
 ### cell.split
@@ -500,7 +502,7 @@ Change mode: DirectOnly.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
+| 1 | at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined | by value, e.g. `at` |
 
 ### cell.format
 
@@ -515,7 +517,7 @@ Change mode: Exact.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | expected &lt;form> address, got "…" \| invalid table address component "…" | by value, e.g. `at` |
+| 1 | at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined | by value, e.g. `at` |
 | 2 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.top` |
 | 3 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.right` |
 | 4 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.bottom` |
@@ -540,7 +542,7 @@ Change mode: Exact.
 | 23 | unsupported table border style | `format.borders.inside_vertical.style` |
 | 24 | border color must be #RRGGBB | `format.borders.inside_vertical.color` |
 | 25 | border width must be 0.25..12 points in quarter-point increments | `format.borders.inside_vertical.width` |
-| 26 | unknown clear property "…" | by value, e.g. `format.clear[0]` |
+| 26 | format.clear lists only width, borders, fill, padding, vertical_alignment | by value, e.g. `format.clear[0]` |
 | 27 | cell fill must be #RRGGBB | `format.fill` |
 | 28 | vertical_alignment must be top, center or bottom | `format.vertical_alignment` |
 | 29 | cell.format requires a property | `format` |
@@ -565,7 +567,8 @@ Change mode: Exact.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | at must be a section address: section:&lt;paraId> (as read shows it), section:final, section:N (N from 1) or section:$name | `at` |
-| 2 | section.set_margins requires a margin | (the operation) |
+| 2 | page margins must be between 0 and 1584 points | by value, e.g. `top` |
+| 3 | section.set_margins requires a margin | (the operation) |
 
 ### section.set_layout
 
@@ -815,7 +818,7 @@ Change mode: Untracked.
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | name "…" starts with "_" … \| name "…" is not a valid bookmark name: … \| name "…" has N characters; … | by value, e.g. `name` |
+| 1 | name: a bookmark name starts with a letter, continues with letters, digits or underscores, and has at most 40 characters (for example "Clause_4_2") | by value, e.g. `name` |
 | 2 | select must be non-empty; omit it to bookmark the whole paragraph | `select` |
 | 3 | occurrence must be positive | `occurrence` |
 | 4 | occurrence requires select | `occurrence` |
@@ -834,7 +837,7 @@ Change mode: Untracked.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them | `at` |
-| 2 | name "…" starts with "_" … \| name "…" is not a valid bookmark name: … \| name "…" has N characters; … | by value, e.g. `name` |
+| 2 | name: a bookmark name starts with a letter, continues with letters, digits or underscores, and has at most 40 characters (for example "Clause_4_2") | by value, e.g. `name` |
 
 ### bookmark.move
 
@@ -1043,6 +1046,7 @@ fails on any difference not listed here.
 | stored-para-ids | docxdriver refuses a paragraph address outside 00000001 to 7FFFFFFF (ECMA-376's range for w14:paraId) and rewrites such a stored id to a fresh provisional one on every read and save. A stored id of eight hex digits is the paragraph's address in the contract whatever its value (§6; tools/oracle/baseline/README.md item 14), and read shows it, so a plan takes it (§7: read never writes markup apply refuses); the tool never mints such an id. A plan naming one that no paragraph holds is refused at apply (not_found). |
 | address-code | docxdriver refuses a malformed paragraph address (not eight upper-case hex digits with an optional ~N, or an alias name that is not [A-Za-z_][A-Za-z0-9_]*) and a malformed table anchor as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as pptx, xlsx and vsdx refuse a malformed address, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together. |
 | revision-selection | docxdriver's convert_revisions_to_formatting has a required `target` (all, one id or one author); the contract says the same with three optional fields (`all`, `at`, `author`), so a plan that says neither `at` nor `all` breaks a rule (invalid_operation) where docxdriver's is missing a field (invalid_plan). |
+| word-length-bounds | docxdriver bounds paragraph spacing, page margins and font size below only: a huge value is written int64-saturated (w:before="9223372036854775807") or as w:sz="2000000000", and a font size between half-points is stored rounded, so read shows another value. The contract refuses (invalid_operation at the field) spacing and margins over 1584 points (Word's largest page) and a font size that is not whole half-points from 1 to 1638 points (Word's range; w:ST_HpsMeasure is wider). |
 
 ### Cases
 
@@ -1079,6 +1083,20 @@ fails on any difference not listed here.
 | stored-para-ids | `serde/75` | invalid_plan | ok |
 | stored-para-ids | `src/packages/docxdriver/README.md:190#3` | invalid_plan | ok |
 | nesting-limit | `serde/depth128` | invalid_json | invalid_plan |
+| word-length-bounds | `valid/26` | ok | invalid_operation |
+| word-length-bounds | `valid/27` | ok | invalid_operation |
+| word-length-bounds | `valid/27/direct` | ok | invalid_operation |
+| word-length-bounds | `valid/28` | ok | invalid_operation |
+| word-length-bounds | `valid/31` | ok | invalid_operation |
+| word-length-bounds | `valid/32` | ok | invalid_operation |
+| word-length-bounds | `valid/33` | ok | invalid_operation |
+| word-length-bounds | `valid/33/direct` | ok | invalid_operation |
+| word-length-bounds | `valid/34` | ok | invalid_operation |
+| word-length-bounds | `valid/35` | ok | invalid_operation |
+| word-length-bounds | `valid/36` | ok | invalid_operation |
+| word-length-bounds | `valid/36/direct` | ok | invalid_operation |
+| word-length-bounds | `valid/37` | ok | invalid_operation |
+| word-length-bounds | `valid/38` | ok | invalid_operation |
 | address-code | `serde/38` | invalid_plan | invalid_operation |
 | address-code | `serde/39` | invalid_plan | invalid_operation |
 | address-code | `serde/40` | invalid_plan | invalid_operation |
