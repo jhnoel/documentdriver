@@ -227,6 +227,7 @@ replace_text/schema/*/bad-change-mode	*	path	contract §2: decoding names the fi
 replace_text/schema/*/malformed-base	*	path	contract §2: decoding names the field at fault, base; docxdriver serde says "ops"
 replace_text/schema/*/malformed-paragraph-address	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 replace_text/schema/*/malformed-paragraph-address	*	code	ops.Differences address-code: a malformed paragraph address is a value that breaks a rule, invalid_operation at the field (contract §2), as pptx, xlsx and vsdx refuse it; docxdriver serde refuses it as invalid_plan
+replace_text/schema/*/malformed-paragraph-address	*	code	ops.Differences address-code (contract §6, malformed and missing addresses): a malformed paragraph address ("12345") is invalid_operation at ops[i].at, found with the plan before the document is read and reported with its other faults; docxdriver serde says invalid_plan at "ops"
 replace_text/schema/*/missing-field-in-ops-1	*	path	contract §2: decoding names the field at fault, ops[i].select; docxdriver serde says "ops"
 replace_text/schema/*/missing-required-field-at	*	path	contract §2: decoding names the field at fault, ops[i].at; docxdriver serde says "ops"
 replace_text/schema/*/missing-required-field-select	*	path	contract §2: decoding names the field at fault, ops[i].select; docxdriver serde says "ops"
