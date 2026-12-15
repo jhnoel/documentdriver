@@ -200,7 +200,7 @@ hang or exhaust memory.
   in `internal/xlsx/sheet`) and xlsx read and find (`FuzzRead`,
   `FuzzReadParts`, `FuzzFind` in `internal/xlsx/read`), and the xlsx
   writes: plans and values (`FuzzParsePlan`, `FuzzDecodeValue` in
-  `internal/xlsx/ops`), the sheet view kernel (`FuzzFreezeViews`), formula storing (`FuzzStore`), the edit lexer
+  `internal/xlsx/ops`), the sheet view kernel (`FuzzFreezeViews`), the sheet duplicate kernel (`FuzzDuplicateSheetXML`), formula storing (`FuzzStore`), the edit lexer
   (`FuzzLexNode`), structural shifts (`FuzzSheetData`) and apply
   (`FuzzApply`), the vsdx number and address parsers (`FuzzNumber`,
   `FuzzParseAddress` in `internal/vsdx/vsd`), the vsdx section index

@@ -152,6 +152,7 @@ FUZZ_TARGETS = \
 	./internal/xlsx/ops:FuzzParsePlan \
 	./internal/xlsx/ops:FuzzDecodeValue \
 	./internal/xlsx/ops:FuzzFreezeViews \
+	./internal/xlsx/ops:FuzzDuplicateSheetXML \
 	./internal/xlsx/shift:FuzzSheetData \
 	./internal/xlsx/apply:FuzzApply \
 	./internal/ascii:FuzzLower \
