@@ -35,15 +35,19 @@ func cellSuffix(at string) (string, CellAt, error) {
 	row, err1 := positive(strings.TrimPrefix(r, "row:"))
 	col, err2 := positive(strings.TrimPrefix(c, "cell:"))
 	if err1 != nil || err2 != nil {
-		return "", CellAt{}, fmt.Errorf("%q: row and cell count from 1, such as %s/row:1/cell:2", at, at[:i])
+		return "", CellAt{}, fmt.Errorf("%q: row and cell count from 1, with no leading zero, such as %s/row:1/cell:2", at, at[:i])
 	}
 	return at[:i], CellAt{Row: row, Col: col}, nil
 }
 
-// positive parses a decimal integer of at least 1, digits only.
+// positive parses a decimal integer of at least 1, digits only, with no
+// leading zero (the form read shows; docx addresses refuse one too).
 func positive(s string) (int, error) {
 	if s == "" || strings.TrimLeft(s, "0123456789") != "" {
 		return 0, errors.New("not a number")
+	}
+	if s[0] == '0' && len(s) > 1 {
+		return 0, errors.New("a leading zero")
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil || n < 1 {

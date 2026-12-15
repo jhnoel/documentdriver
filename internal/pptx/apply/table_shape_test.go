@@ -277,10 +277,10 @@ func TestTableShapeRefusals(t *testing.T) {
 		code, msg string
 		path      string
 	}{
-		{nil, `{"op":"row.delete","at":"slide1/s3/row:2"}`, cli.CodeOperationFailed, "row 2 cell 3 spans rows 2 to 3", "ops[0]"},
-		{nil, `{"op":"column.delete","at":"slide1/s3/column:1"}`, cli.CodeOperationFailed, "row 1 cell 1 spans columns 1 to 2", "ops[0]"},
-		{nil, `{"op":"row.delete","at":"slide1/s3/row:1","count":3}`, cli.CodeOperationFailed, "would leave none", "ops[0]"},
-		{nil, `{"op":"column.delete","at":"slide1/s3/column:1","count":3}`, cli.CodeOperationFailed, "would leave none", "ops[0]"},
+		{nil, `{"op":"row.delete","at":"slide1/s3/row:2"}`, cli.CodeOperationFailed, "row 2 cell 3 spans rows 2 to 3", "ops[0].at"},
+		{nil, `{"op":"column.delete","at":"slide1/s3/column:1"}`, cli.CodeOperationFailed, "row 1 cell 1 spans columns 1 to 2", "ops[0].at"},
+		{nil, `{"op":"row.delete","at":"slide1/s3/row:1","count":3}`, cli.CodeOperationFailed, "would leave none", "ops[0].at"},
+		{nil, `{"op":"column.delete","at":"slide1/s3/column:1","count":3}`, cli.CodeOperationFailed, "would leave none", "ops[0].at"},
 		{nil, `{"op":"row.delete","at":"slide1/s3/row:3","count":2}`, cli.CodeNotFound, "reach past the last", "ops[0].at"},
 		{nil, `{"op":"row.insert","at":"slide1/s3/row:4","position":"after"}`, cli.CodeNotFound, "there is no row 4", "ops[0].at"},
 		{nil, `{"op":"column.insert","at":"slide1/s3/column:4","position":"after"}`, cli.CodeNotFound, "there is no column 4", "ops[0].at"},
@@ -508,5 +508,45 @@ func TestTableShapeSizeRange(t *testing.T) {
 	}
 	if _, err := Run(path, []byte(`{"ops":[{"op":"row.insert","at":"slide1/s3/row:1","position":"after"}]}`), Options{}); err != nil {
 		t.Errorf("row.insert beside a defective column: %v", err)
+	}
+}
+
+// TestTableShapeMessages: the row and column refusals name what is
+// wrong in the plan's terms: the path is the field (ops[0].at), the
+// message has no edit-layer prefix or internal address (slide1#3, a
+// bare s3), and a line number with a leading zero is refused as
+// malformed, as the docx grammar refuses one (hunt3 #11).
+func TestTableShapeMessages(t *testing.T) {
+	unreadable := pptxtest.Slide(pptxtest.TableFrame(3, pptxtest.TblPr+pptxtest.Grid(2)+pptxtest.Row(pptxtest.Cell("", "only one"))))
+	for _, c := range []struct {
+		slide           []byte
+		op              string
+		code, path, msg string
+	}{
+		{nil, `{"op":"row.delete","at":"slide1/s3/row:2"}`, cli.CodeOperationFailed, "ops[0].at", "the change cuts a merged cell: row 2 cell 3 spans rows 2 to 3"},
+		{nil, `{"op":"column.delete","at":"slide1/s3/column:1","count":3}`, cli.CodeOperationFailed, "ops[0].at", "deleting 3 of the 3 columns of the table would leave none"},
+		{nil, `{"op":"row.insert","at":"slide1/s3/row:4","position":"after"}`, cli.CodeNotFound, "ops[0].at", "slide1/s3/row:4 names nothing in the deck: the table has 3 rows; there is no row 4"},
+		{nil, `{"op":"row.insert","at":"slide1/s2/row:1","position":"after"}`, cli.CodeNotFound, "ops[0].at", "slide1/s2/row:1 names nothing in the deck: the object is not a table"},
+		{unreadable, `{"op":"row.insert","at":"slide1/s3/row:1","position":"after"}`, cli.CodeUnreadableTarget, "ops[0].at", "slide1/s3/row:1: the table cannot be read: table grid is inconsistent"},
+		{nil, `{"op":"row.insert","at":"slide1/s3/row:01","position":"after"}`, cli.CodeInvalidOperation, "ops[0].at", "no leading zero"},
+		{nil, `{"op":"column.delete","at":"slide1/s3/column:02"}`, cli.CodeInvalidOperation, "ops[0].at", "no leading zero"},
+		{nil, `{"op":"text.set","at":"slide1/s3/row:01/cell:1","html":"<p>x</p>"}`, cli.CodeInvalidOperation, "ops[0].at", "no leading zero"},
+	} {
+		slide := c.slide
+		if slide == nil {
+			slide = pptxtest.MergedTableSlide()
+		}
+		path := pptxtest.Deck(t, slide)
+		_, err := Run(path, []byte(`{"ops":[`+c.op+`]}`), Options{})
+		var ce *cli.Error
+		if !lawRefusal(err, &ce) {
+			t.Errorf("%s: %v, want %s", c.op, err, c.code)
+			continue
+		}
+		text := ce.Message + " " + ce.Detail
+		if ce.Code != c.code || ce.Path != c.path || !strings.Contains(text, c.msg) ||
+			strings.Contains(text, "edit:") || strings.Contains(text, "#") || strings.Contains(text, " s3 ") || strings.Contains(text, "EMU") {
+			t.Errorf("%s: %s at %s %q, want %s at %s with %q", c.op, ce.Code, ce.Path, text, c.code, c.path, c.msg)
+		}
 	}
 }

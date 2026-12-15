@@ -124,24 +124,24 @@ func (w *Workspace) tableBranches(ref Ref) ([]tableBranch, []*tree.Node, error) 
 	}
 	br, err := counterparts(e)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", ref, err)
+		return nil, nil, err
 	}
 	out := make([]tableBranch, 0, len(br))
 	for _, b := range br {
 		if !derive.Is(b, derive.PML, "graphicFrame") {
-			return nil, nil, fmt.Errorf("%w: %s is not a table, so it has no rows or columns", ErrNoObject, ref.Short())
+			return nil, nil, fmt.Errorf("%w: the object is not a table, so it has no rows or columns", ErrNoObject)
 		}
 		tbl, isTable := derive.TableElem(b)
 		switch {
 		case !isTable:
-			return nil, nil, fmt.Errorf("%w: %s is not a table, so it has no rows or columns", ErrNoObject, ref.Short())
+			return nil, nil, fmt.Errorf("%w: the object is not a table, so it has no rows or columns", ErrNoObject)
 		case tbl == nil:
-			return nil, nil, fmt.Errorf("%w: %s: the frame has no a:tbl", ErrTableUnreadable, ref.Short())
+			return nil, nil, fmt.Errorf("%w: the frame has no a:tbl", ErrTableUnreadable)
 		}
 		tb := tableBranch{frame: b, tbl: tbl, grid: derive.ReadTable(tbl)}
 		for _, perr := range []error{tb.grid.CellsErr, tb.grid.ColsErr, tb.grid.RowsErr} {
 			if perr != nil {
-				return nil, nil, fmt.Errorf("%w: %s: %w", ErrTableUnreadable, ref.Short(), perr)
+				return nil, nil, fmt.Errorf("%w: %w", ErrTableUnreadable, perr)
 			}
 		}
 		tb.ext = derive.Path(b, derive.PML, "xfrm")
@@ -150,7 +150,7 @@ func (w *Workspace) tableBranches(ref Ref) ([]tableBranch, []*tree.Node, error) 
 		tb.cx, errX = derive.AttrEMU(tb.ext, "cx")
 		tb.cy, errY = derive.AttrEMU(tb.ext, "cy")
 		if err := errors.Join(errX, errY); err != nil {
-			return nil, nil, fmt.Errorf("%w: %s: the frame's size: %w", ErrTableUnreadable, ref.Short(), err)
+			return nil, nil, fmt.Errorf("%w: the frame's size: %w", ErrTableUnreadable, err)
 		}
 		for c := range tbl.ElementsSeq() {
 			if derive.Is(c, derive.DML, "tr") {
@@ -250,7 +250,7 @@ func (w *Workspace) InsertLines(ref Ref, l Line, at, count int, after bool, ids 
 	for bi := range brs {
 		b := &brs[bi]
 		if at < 1 || at > b.count(l) {
-			return fmt.Errorf("%w: %s has %d %ss; there is no %s %d", ErrNoObject, ref.Short(), b.count(l), l, l, at)
+			return fmt.Errorf("%w: the table has %d %ss; there is no %s %d", ErrNoObject, b.count(l), l, l, at)
 		}
 		if err := checkSizes(b, l); err != nil {
 			return err
@@ -281,7 +281,7 @@ func (w *Workspace) InsertLines(ref Ref, l Line, at, count int, after bool, ids 
 			return v, nil
 		}
 		if err := w.insertBranch(h, ref.part, b, l, at-1, count, after, next); err != nil {
-			return fmt.Errorf("%s: %w", ref, err)
+			return err
 		}
 	}
 	return nil
@@ -592,11 +592,11 @@ func (w *Workspace) DeleteLines(ref Ref, l Line, at, count int) error {
 		n := b.count(l)
 		switch {
 		case at < 1 || at > n:
-			return fmt.Errorf("%w: %s has %d %ss; there is no %s %d", ErrNoObject, ref.Short(), n, l, l, at)
+			return fmt.Errorf("%w: the table has %d %ss; there is no %s %d", ErrNoObject, n, l, l, at)
 		case at-1+count > n:
-			return fmt.Errorf("%w: %s has %d %ss; %d from %s %d reach past the last", ErrNoObject, ref.Short(), n, l, count, l, at)
+			return fmt.Errorf("%w: the table has %d %ss; %d from %s %d reach past the last", ErrNoObject, n, l, count, l, at)
 		case count >= n:
-			return fmt.Errorf("%w: deleting %d of the %d %ss of %s would leave none; delete the table instead", ErrLastLine, count, n, l, ref.Short())
+			return fmt.Errorf("%w: deleting %d of the %d %ss of the table would leave none; delete the table instead", ErrLastLine, count, n, l)
 		}
 	}
 	// Check every branch before changing any.
@@ -604,14 +604,14 @@ func (w *Workspace) DeleteLines(ref Ref, l Line, at, count int) error {
 		if err := checkSizes(&brs[bi], l); err != nil {
 			return err
 		}
-		if err := checkCut(brs[bi].grid, l, at-1, count, ref); err != nil {
+		if err := checkCut(brs[bi].grid, l, at-1, count); err != nil {
 			return err
 		}
 	}
 	h := w.core.Target(ref.part, ref.String(), frames)
 	for bi := range brs {
 		if err := deleteBranch(h, &brs[bi], l, at-1, count); err != nil {
-			return fmt.Errorf("%s: %w", ref, err)
+			return err
 		}
 	}
 	return nil
@@ -619,7 +619,7 @@ func (w *Workspace) DeleteLines(ref Ref, l Line, at, count int) error {
 
 // checkCut refuses deleting lines [lo, lo+count) along l when a merged
 // region's anchor is among them while the region reaches past them.
-func checkCut(g derive.Table, l Line, lo, count int, ref Ref) error {
+func checkCut(g derive.Table, l Line, lo, count int) error {
 	hi := lo + count
 	for _, a := range anchors(g, l) {
 		if a.along >= lo && a.along < hi && a.along+a.span > hi {
@@ -627,8 +627,8 @@ func checkCut(g derive.Table, l Line, lo, count int, ref Ref) error {
 			if l == Columns {
 				r, c = a.over, a.along
 			}
-			return fmt.Errorf("%w: %s row %d cell %d spans %ss %d to %d, and deleting %ss %d to %d would delete the cell that holds the merge but not all the %ss it covers; delete them all, or delete the others first",
-				ErrMergeCut, ref.Short(), r+1, c+1, l, a.along+1, a.along+a.span, l, lo+1, hi, l)
+			return fmt.Errorf("%w: row %d cell %d spans %ss %d to %d, and deleting %ss %d to %d would delete the cell that holds the merge but not all the %ss it covers; delete them all, or delete the others first",
+				ErrMergeCut, r+1, c+1, l, a.along+1, a.along+a.span, l, lo+1, hi, l)
 		}
 	}
 	return nil

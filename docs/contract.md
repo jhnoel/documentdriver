@@ -516,7 +516,9 @@ columns.
   `a:ST_PositiveCoordinate` allows (contract change, owner sign-off
   pending). A malformed
   address (`row:0`, a cell address, `column:` on a row operation) or a
-  `count` outside 1 to 1000 is `invalid_operation`. An insert and the
+  `count` outside 1 to 1000 is `invalid_operation`. Every refusal is at
+  `ops[n].at` (`count`, `position` at theirs), worded with the plan's
+  address and units (contract change, owner sign-off pending). An insert and the
   delete of what it inserted, in one plan, write nothing. `changed`
   lists the table as `read` shows it.
 - The table frame itself stays read-only: `object.set`, `object.move`,
@@ -2297,8 +2299,8 @@ An address is a string that names one thing in one document.
 | layout | `slideLayout2` (part name, as `read` lists it in `layouts`; taken only by `slide.add`) | pptx | yes |
 | object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17 | pptx | yes (`~n` is positional) |
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
-| table cell | `slide3/s17/row:2/cell:1` (1-based) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
-| table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias (contract change, owner sign-off pending) | pptx | positional |
+| table cell | `slide3/s17/row:2/cell:1` (1-based, no leading zero: `row:01` is `invalid_operation`; contract change, owner sign-off pending) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
+| table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based, no leading zero; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias (contract change, owner sign-off pending) | pptx | positional |
 | equation | `slide3/s17/equation:1` (1-based, in document order in the text of the object, of the table cell `slide3/s17/row:2/cell:1/equation:1`, or of the slide's notes `slide3/equation:1`): a placeholder (§7), taken by `text.set`'s `delete` (contract change, owner sign-off pending) | pptx | positional |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |

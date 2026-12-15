@@ -69,7 +69,7 @@ func lineSuffix(at string, l edit.Line) (string, int, error) {
 	}
 	n, err := positive(at[i+len(key):])
 	if err != nil {
-		return "", 0, fmt.Errorf("%q: %ss count from 1, such as %s", at, l, example)
+		return "", 0, fmt.Errorf("%q: %ss count from 1, with no leading zero, such as %s", at, l, example)
 	}
 	return at[:i], n, nil
 }
@@ -153,9 +153,10 @@ func (o *LineDelete) apply(t *Tx) error {
 // wrote (addr): a size outside its schema range (edit.SizeError) is
 // unreadable_target when the file stores it and operation_failed when
 // the edit would write it, both at at and in the plan's units u; an
-// unreadable grid is prop.ErrNotDerived (unreadable_target), an object
-// that is not a table or a line it lacks is not_found at at
-// (addrNotFound); the rest stand.
+// unreadable grid is unreadable_target at at, a merge the delete would
+// cut or a delete of every line operation_failed at at, an object that
+// is not a table or a line it lacks not_found at at (addrNotFound),
+// each worded without the edit layer's prefix; the rest stand.
 func tableErr(addr string, u prop.Units, err error) error {
 	var se *edit.SizeError
 	if errors.As(err, &se) {
@@ -169,8 +170,15 @@ func tableErr(addr string, u prop.Units, err error) error {
 		e.Cause = err
 		return e
 	}
-	if errors.Is(err, edit.ErrTableUnreadable) {
-		return fmt.Errorf("%w: %w", prop.ErrNotDerived, err)
+	switch {
+	case errors.Is(err, edit.ErrTableUnreadable):
+		e := cli.Errorf(cli.CodeUnreadableTarget, "at", "the target stores a value this operation needs in a form that cannot be read")
+		e.Detail, e.Cause = addr+": "+strings.TrimPrefix(err.Error(), "edit: "), err
+		return e
+	case errors.Is(err, edit.ErrMergeCut), errors.Is(err, edit.ErrLastLine):
+		e := cli.Errorf(cli.CodeOperationFailed, "at", "%s", strings.TrimPrefix(err.Error(), "edit: "))
+		e.Cause = err
+		return e
 	}
 	return addrNotFound("at", addr, err)
 }
