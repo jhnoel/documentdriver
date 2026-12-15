@@ -2,6 +2,9 @@ package apply
 
 import (
 	"errors"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -23,9 +26,13 @@ func brokenStylesBook(body string) xlsxtest.Book {
 
 // TestDefectiveStylesBlockOnlyStyleWrites (contract §10): a styles part
 // that cannot be edited safely blocks only the writes that need a new
-// style. An empty <styleSheet/> (apache-poi 47889.xlsx) takes a number
-// into an unstyled cell and refuses a date, which needs a date format;
-// a cellXfs entry naming a font the part lacks (calamine
+// style. An empty <styleSheet/> (apache-poi 47889.xlsx) is not a defect
+// (every child of CT_Stylesheet is optional): it takes a number into an
+// unstyled cell, and a date applies, the missing lists added and the
+// cell given the date style, as TestStylesWithoutCellXfs asserts
+// (ruling C-batch3-1, superseding the earlier unreadable_target row;
+// what Excel shows for unstyled cells of such a file before and after
+// is Excel unconfirmed); a cellXfs entry naming a font the part lacks (calamine
 // date_east_asian_explicit.xlsx) takes range.format of the format read
 // shows as a no-op and refuses one that needs a new entry.
 func TestDefectiveStylesBlockOnlyStyleWrites(t *testing.T) {
@@ -42,8 +49,26 @@ func TestDefectiveStylesBlockOnlyStyleWrites(t *testing.T) {
 		if err != nil || len(res.ChangedIDs) != 1 {
 			t.Errorf("a number into an unstyled cell: %v", err)
 		}
-		if _, err := Run(empty, ops.NewPlan(&ops.CellSet{At: ops.AtCell("Sheet1!Z9"), Value: ops.DateOf("2024-03-01")}), Options{DryRun: true}); !refused(err) {
-			t.Errorf("a date without a usable styles part: %v, want unreadable_target", err)
+		res, err = Run(empty, ops.NewPlan(&ops.CellSet{At: ops.AtCell("Sheet1!Z9"), Value: ops.DateOf("2024-03-01")}), Options{DryRun: true})
+		if err != nil {
+			t.Fatalf("a date into a workbook whose styleSheet is empty: %v, want it applied", err)
+		}
+		if !slices.Contains(res.Parts, "/xl/styles.xml") {
+			t.Errorf("a date into an empty styleSheet changed %v, want /xl/styles.xml listed", res.Parts)
+		}
+		parts, err := xlsxtest.Parts(res.Output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		styles := string(parts["xl/styles.xml"])
+		if !strings.Contains(styles, `cellXfs count="2"`) {
+			t.Errorf("cellXfs after a date, want count 2:\n%s", styles)
+		}
+		if xfs := regexp.MustCompile(`<xf [^>]*>`).FindAllString(styles[strings.Index(styles, "cellXfs"):], -1); len(xfs) != 2 || !strings.Contains(xfs[1], `numFmtId="14"`) {
+			t.Errorf("cellXfs entries %q, want entry 1 with numFmtId 14", xfs)
+		}
+		if !strings.Contains(string(parts["xl/worksheets/sheet1.xml"]), `<c r="Z9" s="1"`) {
+			t.Errorf("Z9 does not have the date style 1: %s", parts["xl/worksheets/sheet1.xml"])
 		}
 
 		noFont, err := brokenStylesBook(`<styleSheet xmlns="`+xlsxtest.NSMain+`"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>`+
