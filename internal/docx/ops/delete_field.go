@@ -94,7 +94,7 @@ func accountFor(have, sent, del []string, htmlField string) error {
 	}
 	if len(missing) > 0 {
 		slices.Sort(missing)
-		r := &Rejection{Code: "operation_failed", Field: htmlField, Matches: missing,
+		r := &Rejection{Code: "operation_failed", Field: htmlField, Missing: missing,
 			Msg: "html leaves out " + strings.Join(missing, ", ") + ": send each back as read shows it (its data-ref), or list it in delete to delete it"}
 		return r
 	}

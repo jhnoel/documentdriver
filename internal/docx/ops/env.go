@@ -54,8 +54,12 @@ type Rejection struct {
 	// errors object's detail): a part that cannot be read, named as read
 	// shows parts.
 	Detail string
-	// Matches lists the candidates of an ambiguous address.
-	Matches []string
+	// Matches, on an ambiguous refusal, is how many matches the
+	// selection or address has (the errors object's matches).
+	Matches int
+	// Missing lists the units an html field left out, for an
+	// operation_failed refusal that names them.
+	Missing []string
 }
 
 // Error returns the message.
@@ -64,6 +68,15 @@ func (r *Rejection) Error() string { return r.Msg }
 // reject returns a Rejection with a code, field and formatted message.
 func reject(code, field, format string, args ...any) error {
 	return &Rejection{Code: code, Field: field, Msg: fmt.Sprintf(format, args...)}
+}
+
+// withMatches sets the number of matches on err, an ambiguous
+// refusal, and returns it; any other error is returned unchanged.
+func withMatches(err error, n int) error {
+	if r, ok := errors.AsType[*Rejection](err); ok {
+		r.Matches = n
+	}
+	return err
 }
 
 // IsRejection reports whether err is an operation's refusal rather than

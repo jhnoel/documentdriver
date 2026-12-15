@@ -107,7 +107,7 @@ func (o *CommentAdd) anchor(p *tree.Node, id string) (span.Span, error) {
 	case o.Occurrence != nil:
 		return matches[*o.Occurrence-1].Span, nil
 	case n > 1:
-		return span.Span{}, &Rejection{Code: "ambiguous", Field: "select",
+		return span.Span{}, &Rejection{Code: "ambiguous", Field: "select", Matches: n,
 			Msg: "blocked in paragraph " + id + ": select matched " + strconv.Itoa(n) + " times in this paragraph — pass occurrence (1-based) or extend select with more context (current visible text: " + strconv.Quote(current) + ")"}
 	}
 	return matches[0].Span, nil

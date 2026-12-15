@@ -113,7 +113,7 @@ func selectOne(p *tree.Node, id, sel string, occurrence *uint32) (cs, ce, n int,
 		m := ms[*occurrence-1]
 		return m.Start, m.End, n, nil
 	case n > 1:
-		return 0, 0, 0, &Rejection{Code: "ambiguous", Field: "select",
+		return 0, 0, 0, &Rejection{Code: "ambiguous", Field: "select", Matches: n,
 			Msg: "blocked in paragraph " + id + ": select matched " + strconv.Itoa(n) + " times in this paragraph — pass occurrence (1-based) or extend select with more context (current visible text: " + strconv.Quote(current) + ")"}
 	}
 	return ms[0].Start, ms[0].End, 1, nil

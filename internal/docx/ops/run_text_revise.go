@@ -165,7 +165,7 @@ func (o *ReviseText) Run(env *Env) error {
 		case n == 1:
 			spans = append(spans, ms[0])
 		default:
-			return fail("ambiguous", field+".select", "edits[%d].select %q matched %d times in %s — narrow the scope with within, lengthen select, or pass occurrence or all", i, e.Select, n, scope)
+			return withMatches(fail("ambiguous", field+".select", "edits[%d].select %q matched %d times in %s — narrow the scope with within, lengthen select, or pass occurrence or all", i, e.Select, n, scope), n)
 		}
 	}
 	sort.SliceStable(spans, func(i, j int) bool {
@@ -267,7 +267,7 @@ func (o *ReviseText) regions(cands []reviseRegion, at string, fail func(code, fi
 			}
 		}
 		ids = ids[:min(len(ids), 8)]
-		return nil, fail("ambiguous", "within", "within %q matched %d times in %s (paragraphs %s) — lengthen it, pass at, or pass occurrence (1-based)", within, n, place, strings.Join(slices.Clip(ids), ", "))
+		return nil, withMatches(fail("ambiguous", "within", "within %q matched %d times in %s (paragraphs %s) — lengthen it, pass at, or pass occurrence (1-based)", within, n, place, strings.Join(slices.Clip(ids), ", ")), n)
 	}
 }
 

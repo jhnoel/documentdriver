@@ -28,7 +28,7 @@ func (env *Env) equationTarget(at EquationAddress, op, verb string) (h *core.Han
 	case len(eqs) == 0:
 		return nil, nil, nil, "", 0, reject("not_found", "at", "paragraph %s has no current equations", id)
 	case at.N == nil && len(eqs) > 1:
-		return nil, nil, nil, "", 0, reject("ambiguous", "at", "paragraph %s has %d equations; choose one: %s/equation:1 to %s/equation:%d", id, len(eqs), id, id, len(eqs))
+		return nil, nil, nil, "", 0, withMatches(reject("ambiguous", "at", "paragraph %s has %d equations; choose one: %s/equation:1 to %s/equation:%d", id, len(eqs), id, id, len(eqs)), len(eqs))
 	case at.N == nil:
 		n = 1
 	case int(*at.N) > len(eqs):

@@ -31,7 +31,7 @@ func TestAccountFor(t *testing.T) {
 	}
 	err := accountFor(have, nil, nil, "html")
 	var r *Rejection
-	if !errors.As(err, &r) || len(r.Matches) != 3 {
+	if !errors.As(err, &r) || len(r.Missing) != 3 {
 		t.Errorf("left out: %v", err)
 	}
 }
