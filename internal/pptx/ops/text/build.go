@@ -1156,6 +1156,9 @@ func (b *builder) link(e *elemEdit, rpr *tree.Node, old, want Link) error {
 			return e.replaceSlot(k, string(he.bytes()))
 		}
 	}
+	if err := b.checkNewLink(want.Href); err != nil {
+		return err
+	}
 	if b.rels == nil {
 		return fmt.Errorf("%w: a hyperlink needs the part's relationships", ErrInexpressible)
 	}
