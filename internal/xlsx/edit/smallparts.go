@@ -47,7 +47,7 @@ func (w *Workspace) readBook() error {
 	}
 	root := doc.Root()
 	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "workbook" {
-		return fmt.Errorf("edit: %s has no workbook root", w.wb)
+		return fmt.Errorf("%w: %s", ErrNoWorkbookRoot, w.wb)
 	}
 	rels, err := w.pkg.Rels(w.wb)
 	if err != nil {

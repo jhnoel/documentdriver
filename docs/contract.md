@@ -3338,6 +3338,12 @@ Real files have defects the tool did not make. The rule:
   safety limit tripped. They never carry the tool's internal error
   chain or a path other than the one the caller gave (contract change,
   owner sign-off pending).
+  Notes and `unreadable_target` errors for a part that cannot be read
+  say the same in words: a part that is not well-formed XML is named as
+  read shows parts, with the line and what is wrong there
+  (`docProps/core.xml is not well-formed XML (line 3: invalid or
+  undefined reference)`), never the internal error chain or a byte
+  offset (contract change, owner sign-off pending).
 - **A read that asks for the damaged part itself** (`docx read --kind
   styles` on a file whose styles part is malformed) is refused with
   `unreadable_target`, path `--kind`: there is nothing else to show.

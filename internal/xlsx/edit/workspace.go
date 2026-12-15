@@ -26,6 +26,11 @@ var ErrNotFound = errors.New("edit: not in the workbook")
 // (invalid_document).
 var ErrNoWorkbook = errors.New("edit: package has no workbook part")
 
+// ErrNoWorkbookRoot is returned (wrapped, with the part) by New for a
+// workbook part whose root is not a SpreadsheetML workbook
+// (invalid_document).
+var ErrNoWorkbookRoot = errors.New("edit: no workbook root")
+
 // Unreadable is an op's own target that cannot be edited safely
 // (unreadable_target): its part is missing or not well formed, it is not
 // a worksheet, or its rows or cells are out of order or outside the grid

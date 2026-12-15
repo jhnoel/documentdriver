@@ -64,7 +64,7 @@ func (p *Package) RegistersTypes() error {
 
 // ContentTypesError is the error for a content types stream no part can
 // be registered in: one whose root is not Types (Root names it), or one
-// that does not parse (Err; ContentTypes returns it then). It matches
+// that is missing or does not parse (Err; ContentTypes returns it then). It matches
 // ErrContentTypes with errors.Is.
 type ContentTypesError struct {
 	// Root is the root element's name as written, "(none)" for a
@@ -96,22 +96,28 @@ func (e *ContentTypesError) Detail() string {
 	switch {
 	case errors.As(e.Err, &se):
 		return fmt.Sprintf("the content types stream [Content_Types].xml is not well-formed XML (line %d: %s)", se.Line, se.Msg)
+	case errors.Is(e.Err, ErrNoPart):
+		return "the package has no content types stream [Content_Types].xml"
 	case e.Err != nil:
 		return "the content types stream [Content_Types].xml cannot be read"
 	}
 	return "the content types stream [Content_Types].xml has the root " + e.Root + ", not Types"
 }
 
+// Explain is Detail: what is wrong with the stream, for cli.Explain.
+func (e *ContentTypesError) Explain() string { return e.Detail() }
+
 // ContentTypes parses and returns the package's content types stream. A
-// stream that does not parse is a *ContentTypesError (errors.Is
-// ErrContentTypes), unless reading it tripped a safety limit (ErrLimit).
+// stream that is missing or does not parse is a *ContentTypesError
+// (errors.Is ErrContentTypes; a missing one also ErrNoPart), unless
+// reading it tripped a safety limit (ErrLimit).
 func (p *Package) ContentTypes() (*ContentTypes, error) {
 	if p.ct != nil {
 		return p.ct, nil
 	}
 	pt, err := p.Part(ContentTypesName)
 	if err != nil {
-		return nil, err
+		return nil, &ContentTypesError{Err: err}
 	}
 	doc, err := pt.Tree()
 	if err != nil {

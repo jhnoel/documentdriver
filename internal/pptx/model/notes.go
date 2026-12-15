@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -59,12 +60,12 @@ func (d *Deck) Notes(slide string) (Notes, error) {
 	}
 	pt, err := d.pkg.Part(n.Part)
 	if err != nil {
-		n.Reason = "unreadable: " + err.Error()
+		n.Reason = "unreadable: " + cli.Explain(err)
 		return n, nil
 	}
 	doc, err := pt.Tree()
 	if err != nil {
-		n.Reason = "unreadable: " + err.Error()
+		n.Reason = "unreadable: " + cli.Explain(err)
 		return n, nil
 	}
 	bodies := derive.PlaceholdersOf(derive.Path(doc.Root(), derive.PML, "cSld", "spTree"), "body")
@@ -79,7 +80,7 @@ func (d *Deck) Notes(slide string) (Notes, error) {
 	}
 	ctx, err := d.notesCtx(n.Part, doc.Root())
 	if err != nil {
-		n.Reason = "unreadable: " + err.Error()
+		n.Reason = "unreadable: " + cli.Explain(err)
 		return n, nil
 	}
 	if body := derive.Child(bodies[0], derive.PML, "txBody"); body != nil {

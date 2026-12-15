@@ -127,7 +127,7 @@ type Note struct {
 func Locate(pkg *opc.Package) (string, error) {
 	rels, err := pkg.Rels("/")
 	if err != nil {
-		return "", fmt.Errorf("the package relationships cannot be read: %w", err)
+		return "", &readError{msg: "the package relationships cannot be read: " + cli.Explain(err), err: err}
 	}
 	// The OPC type first (ECMA-376 Part 2); another spelling only when
 	// the package relates none by it: Word files in DOCX_CORPUS such as
@@ -156,7 +156,7 @@ func Locate(pkg *opc.Package) (string, error) {
 	}
 	name, err := rels.TargetPart(found[0])
 	if err != nil {
-		return "", fmt.Errorf("the core properties relationship's target cannot be resolved: %w", err)
+		return "", &readError{msg: "the core properties relationship's target cannot be resolved: " + cli.Explain(err), err: err}
 	}
 	if !pkg.Has(name) {
 		return "", fmt.Errorf("the core properties relationship names %s, which the package does not hold", name)
@@ -177,13 +177,9 @@ func Read(pkg *opc.Package) (p Props, ok bool, notes []Note) {
 		return Props{}, false, nil
 	}
 	at := trimSlash(name)
-	pt, err := pkg.Part(name)
+	doc, err := partTree(pkg, name)
 	if err != nil {
-		return Props{}, false, []Note{{At: at, Reason: "the core properties part cannot be read: " + err.Error()}}
-	}
-	doc, err := pt.Tree()
-	if err != nil {
-		return Props{}, false, []Note{{At: at, Reason: "the core properties part cannot be read: " + err.Error()}}
+		return Props{}, false, []Note{{At: at, Reason: unreadablePart(err)}}
 	}
 	p, bad, err := fromDoc(doc)
 	if err != nil {
@@ -194,6 +190,37 @@ func Read(pkg *opc.Package) (p Props, ok bool, notes []Note) {
 	}
 	return p, true, notes
 }
+
+// partTree returns the parsed core properties part name of pkg.
+func partTree(pkg *opc.Package, name string) (*tree.Document, error) {
+	pt, err := pkg.Part(name)
+	if err != nil {
+		return nil, err
+	}
+	return pt.Tree()
+}
+
+// unreadablePart says why the core properties part cannot be read, from
+// the error reading or parsing it: what is wrong, in words (cli.Explain:
+// not well formed at a line, a safety limit), with the part's name and
+// no internal error chain.
+func unreadablePart(err error) string {
+	return "the core properties part cannot be read: " + cli.Explain(err)
+}
+
+// readError is a fault Locate found: Error says it in words, without
+// the engine's error chain; Unwrap keeps the cause for errors.Is (a
+// safety limit).
+type readError struct {
+	msg string
+	err error
+}
+
+// Error returns the fault in words.
+func (e *readError) Error() string { return e.msg }
+
+// Unwrap returns the cause.
+func (e *readError) Unwrap() error { return e.err }
 
 // Parse returns the core properties of a core properties part's bytes,
 // with the reasons for each property left out. It fails when the bytes

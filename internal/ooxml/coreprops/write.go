@@ -128,7 +128,7 @@ func Set(pkg *opc.Package, w *core.Workspace, v Values, addPart AddPart) (bool, 
 	if name != "" {
 		doc, err := w.Tree(name)
 		if err != nil {
-			return false, unreadable("", "the core properties part "+trimSlash(name)+" cannot be read: "+err.Error())
+			return false, unreadable("", unreadablePart(err))
 		}
 		if root, err = rootOf(doc); err != nil {
 			return false, unreadable("", err.Error())
@@ -205,7 +205,7 @@ func create(pkg *opc.Package, addPart AddPart) (string, error) {
 		return "", e
 	}
 	if _, err := pkg.Rels("/"); err != nil {
-		return "", unreadable("", "a core properties part must be added, but the package relationships cannot be read: "+err.Error())
+		return "", unreadable("", "a core properties part must be added, but the package relationships cannot be read: "+cli.Explain(err))
 	}
 	if pkg.Has(PartName) {
 		return "", &cli.Error{Code: cli.CodeOperationFailed, Message: "a core properties part must be added, but " + trimSlash(PartName) + " exists and the package does not relate it as its core properties"}

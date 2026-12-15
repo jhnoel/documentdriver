@@ -7,6 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
+	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
 // TestOpenErrorsSayWhatIsWrong: a file that is not a zip package (an
@@ -48,6 +53,51 @@ func TestOpenErrorsSayWhatIsWrong(t *testing.T) {
 				if e.Code != "invalid_document" || !strings.Contains(text, c.want) || strings.Contains(text, "opc:") || strings.Contains(text, "zip:") || strings.Contains(text, dir) {
 					t.Errorf("%v: %+v", args, e)
 				}
+			}
+		}
+	}
+}
+
+// TestNoWorkbookSaysWhatIsWrong: a package that relates no workbook
+// part (calamine backward_slash_part_name.xlsx), or whose workbook part
+// has another root (apache-poi sample-beta.xlsx), is invalid_document
+// from read and apply alike, in the same words and without the edit
+// layer's error prefix.
+func TestNoWorkbookSaysWhatIsWrong(t *testing.T) {
+	const ct = `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="` + ctypes.CTPackageRelationships + `"/><Override PartName="/xl/workbook.xml" ContentType="` + ctypes.CTSpreadsheetmlSheetMain + `"/></Types>`
+	rels := func(body string) string {
+		return `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + body + `</Relationships>`
+	}
+	wbRel := rels(`<Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="xl/workbook.xml"/>`)
+	dir := t.TempDir()
+	plan := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"document.set_properties","title":"T"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		members []opc.ZipMember
+		want    string
+	}{
+		{"no workbook", []opc.ZipMember{{Name: "[Content_Types].xml", Body: ct}, {Name: "_rels/.rels", Body: rels("")}}, "the package has no workbook part"},
+		{"another root", []opc.ZipMember{{Name: "[Content_Types].xml", Body: ct}, {Name: "_rels/.rels", Body: wbRel}, {Name: "xl/workbook.xml", Body: `<x/>`}}, "the workbook part has no workbook root"},
+	} {
+		data, err := opc.BuildZip(c.members...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := filepath.Join(dir, "in.xlsx")
+		if err := os.WriteFile(in, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"read", in}, {"apply", in, plan, "--dry-run"}} {
+			code, _, errs := runCLI(t, args...)
+			if code != 1 || len(errs) != 1 {
+				t.Fatalf("%s %v: exit %d %+v", c.name, args, code, errs)
+			}
+			e := errs[0]
+			if e.Code != cli.CodeInvalidDocument || e.Message != c.want || laws.Unexplained(e.Message+" "+e.Detail) != "" {
+				t.Errorf("%s %v: %+v, want invalid_document %q", c.name, args, e, c.want)
 			}
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -75,7 +76,7 @@ func (r *reader) loadContext(part string) error {
 	// and the slide's own objects are still read (docs/contract.md,
 	// section 10).
 	unreadable := func(what string, err error) {
-		r.s.Omitted = append(r.s.Omitted, Omission{what, "unreadable: " + err.Error()})
+		r.s.Omitted = append(r.s.Omitted, Omission{what, "unreadable: " + cli.Explain(err)})
 	}
 	layName, lay, err := r.d.related(part, ctypes.RelSlideLayout)
 	if err != nil {

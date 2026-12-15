@@ -1,8 +1,10 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -38,23 +40,23 @@ func (d *Deck) Layouts() ([]LayoutInfo, []Omission) {
 	seen := map[string]bool{}
 	prels, err := d.pkg.Rels(d.PresPart)
 	if err != nil {
-		return nil, []Omission{{d.PresPart, "relationships cannot be read: " + err.Error()}}
+		return nil, []Omission{{d.PresPart, "relationships cannot be read: " + cli.Explain(err)}}
 	}
 	for _, mid := range derive.ListRIDs(d.Pres.Root(), "sldMasterIdLst", "sldMasterId") {
 		master, doc, err := d.target(prels, mid, ctypes.RelSlideMaster)
 		if err != nil {
-			om = append(om, Omission{master, err.Error()})
+			om = append(om, Omission{master, cli.Explain(err)})
 			continue
 		}
 		mrels, err := d.pkg.Rels(master)
 		if err != nil {
-			om = append(om, Omission{master, "relationships cannot be read: " + err.Error()})
+			om = append(om, Omission{master, "relationships cannot be read: " + cli.Explain(err)})
 			continue
 		}
 		for _, lid := range derive.ListRIDs(doc.Root(), "sldLayoutIdLst", "sldLayoutId") {
 			layout, ldoc, err := d.target(mrels, lid, ctypes.RelSlideLayout)
 			if err != nil {
-				om = append(om, Omission{layout, err.Error()})
+				om = append(om, Omission{layout, cli.Explain(err)})
 				continue
 			}
 			if seen[opc.PartKey(layout)] {
@@ -101,7 +103,7 @@ func (d *Deck) target(rels *opc.Rels, rid, want string) (string, *tree.Document,
 	}
 	doc, err := pt.Tree()
 	if err != nil {
-		return name, nil, fmt.Errorf("the part cannot be read: %w", err)
+		return name, nil, errors.New("the part cannot be read: " + cli.Explain(err))
 	}
 	return name, doc, nil
 }

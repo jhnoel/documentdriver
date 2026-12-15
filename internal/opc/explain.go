@@ -2,8 +2,12 @@ package opc
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
 // OpenError is a file that cannot be opened as a zip package at all.
@@ -68,3 +72,34 @@ func (e *LimitError) Is(target error) bool { return target == ErrLimit }
 
 // Explain says which limit tripped, without a package prefix.
 func (e *LimitError) Explain() string { return "the package exceeds a safety limit: " + e.What }
+
+// PartError is a part that cannot be read: its zip member cannot be
+// decompressed, reading it trips a safety limit (Err is a *LimitError),
+// or its XML is not well formed (Err is a *tree.SyntaxError). Error
+// keeps the Go form ("opc: <part>: <cause>"); Explain says what is wrong
+// in words for a reader of the contract's errors.
+type PartError struct {
+	// Name is the part name, with its leading slash.
+	Name string
+	// Err is the cause.
+	Err error
+}
+
+// Error returns the error with its package prefix and part name.
+func (e *PartError) Error() string { return "opc: " + e.Name + ": " + e.Err.Error() }
+
+// Unwrap returns the cause.
+func (e *PartError) Unwrap() error { return e.Err }
+
+// Explain says what is wrong with the part, naming it as read shows
+// parts (no leading slash), without a package prefix or a byte offset.
+func (e *PartError) Explain() string {
+	name := strings.TrimPrefix(e.Name, "/")
+	if se, ok := errors.AsType[*tree.SyntaxError](e.Err); ok {
+		return fmt.Sprintf("%s is not well-formed XML (line %d: %s)", name, se.Line, se.Msg)
+	}
+	if le, ok := errors.AsType[*LimitError](e.Err); ok {
+		return name + " cannot be read: " + le.Explain()
+	}
+	return name + " cannot be read: its zip member is damaged"
+}

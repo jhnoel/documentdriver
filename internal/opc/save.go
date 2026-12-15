@@ -246,8 +246,9 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 			} else {
 				err = writeMember(zw, p.headerFor(m), pl.data)
 			}
-		} else {
-			err = copyMember(zw, m.zf)
+		} else if err = copyMember(zw, m.zf); err != nil {
+			// The input's own member is damaged: say which part.
+			return &PartError{Name: m.name, Err: err}
 		}
 		if err != nil {
 			return fmt.Errorf("opc: writing %s: %w", m.name, err)

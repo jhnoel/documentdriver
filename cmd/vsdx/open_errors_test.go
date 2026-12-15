@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/laws"
 )
 
 // TestOpenErrorsSayWhatIsWrong: a file that is not a zip package (an
@@ -49,6 +52,29 @@ func TestOpenErrorsSayWhatIsWrong(t *testing.T) {
 					t.Errorf("%v: %+v", args, e)
 				}
 			}
+		}
+	}
+}
+
+// TestNoContentTypesSaysWhatIsWrong: a drawing without a content types
+// stream (libvisio recursion-cycle.vsdx, tab-short-prefix.vsdx) is
+// invalid_document from read and apply, saying the stream is missing
+// without the tool's internal error chain.
+func TestNoContentTypesSaysWhatIsWrong(t *testing.T) {
+	in := laws.WithoutParts(t, drawingFile(t), "[Content_Types].xml")
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"document.set_properties","title":"T"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"read", in}, {"apply", in, plan, "--dry-run"}} {
+		code, _, errs := runCLI(t, args...)
+		if code != 1 || len(errs) != 1 {
+			t.Fatalf("%v: exit %d %+v", args, code, errs)
+		}
+		e := errs[0]
+		text := e.Message + " " + e.Detail
+		if e.Code != cli.CodeInvalidDocument || !strings.Contains(text, "no content types stream") || laws.Unexplained(text) != "" {
+			t.Errorf("%v: %+v", args, e)
 		}
 	}
 }

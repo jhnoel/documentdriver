@@ -302,7 +302,7 @@ func (m *member) original() (string, error) {
 	}
 	b, err := m.budget.read(m.zf)
 	if err != nil {
-		return "", fmt.Errorf("opc: %s: %w", m.name, err)
+		return "", &PartError{Name: m.name, Err: err}
 	}
 	m.orig, m.loaded = b, true
 	return b, nil
@@ -412,7 +412,7 @@ func (pt *Part) WriteTo(w io.Writer) (int64, error) {
 	if m.zf != nil && !m.loaded && m.doc == nil && !m.replaced && m.patch == nil && !m.dropped && !m.deleted {
 		cw := &countingWriter{w: w}
 		if err := m.budget.stream(m.zf, cw); err != nil {
-			return cw.n, fmt.Errorf("opc: %s: %w", m.name, err)
+			return cw.n, &PartError{Name: m.name, Err: err}
 		}
 		return cw.n, nil
 	}
@@ -483,7 +483,7 @@ func (pt *Part) Tree() (*tree.Document, error) {
 		doc, err = tree.ParseString(s) // shares the original's bytes
 	}
 	if err != nil {
-		return nil, fmt.Errorf("opc: %s: %w", m.name, err)
+		return nil, &PartError{Name: m.name, Err: err}
 	}
 	m.doc = doc
 	return doc, nil
