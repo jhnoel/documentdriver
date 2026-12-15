@@ -287,7 +287,7 @@ const joinedText = `<w:p w14:paraId="00000011"><w:pPr><w:rPr><w:del w:id="1" w:a
 // text has no note; the markup view finds the text in its own
 // paragraph; text the view removes is not found and not noted.
 func TestFindJoinedText(t *testing.T) {
-	in := docOnly(t, joinedText)
+	in := buildDocx(t, docTypes, part{"word/document.xml", docHead + joinedText + docTail})
 	del := func(at, from string) string {
 		return at + "|part of this text is in paragraph " + from + " in the document as plans address it (its paragraph mark is a tracked deletion)"
 	}
