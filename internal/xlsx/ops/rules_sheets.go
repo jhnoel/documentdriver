@@ -43,6 +43,31 @@ var (
 	}
 )
 
+// sheet.duplicate's rules and refusal list.
+var (
+	sheetDuplicateRules = []Rule{
+		rule("a sheet name is 1 to 31 characters, none of : \\ / ? * [ ], does not start or end with an apostrophe, and is not History", "name",
+			func(o *SheetDuplicate) bool { return sheetNameProblem(o.Name) != "" },
+			`{"op":"sheet.duplicate","at":"sheet:Budget","name":"Q1/Q2"}`),
+		rule("as must match [A-Za-z_][A-Za-z0-9_]*", "as",
+			func(o *SheetDuplicate) bool { return o.As != nil && !cli.ValidAlias(*o.As) },
+			`{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1x"}`),
+		rule("to and position go together", "position",
+			func(o *SheetDuplicate) bool { return (o.To == nil) != (o.Position == nil) },
+			`{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","position":"after"}`),
+	}
+	// duplicateRefuses is what sheet.duplicate refuses (operation_failed
+	// at at, detail the construct, unless said).
+	duplicateRefuses = []string{
+		"a sheet that is not a worksheet (chartsheet, dialog or macro sheet)",
+		"a workbook with a VBA project",
+		"a sheet holding any part but printer settings (a table, drawing or chart, comments or VML drawing, pivot table or control)",
+		"a hyperlink stored as a relationship to a part of the package",
+		"a sheet-scoped name whose formula names the sheet but does not lex cleanly",
+		"a relationships part that cannot be read (unreadable_target)",
+	}
+)
+
 // sheetNameProblem says what is wrong with a sheet name, "" when nothing
 // (Excel's rules; the integrity check's sheet.name-* kinds).
 func sheetNameProblem(name string) string {

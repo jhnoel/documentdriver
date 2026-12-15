@@ -4216,6 +4216,59 @@ then a verification pass that owns the design. What it settled:
   linear in the workbook, like sheet.rename; a worksheet that cannot
   be read counts as changed rather than blocking the move (§10).
 
+### sheet.duplicate (2026-12-15, owner sign-off pending)
+
+- Fields: `at`, `name`, `as` as sheet.add; `to` and `position` as
+  sheet.reorder, both or neither. Without them the copy goes right
+  after `at` (Excel's Move or Copy dialog has no default that fits;
+  after the source is where Google Sheets' Duplicate puts it, from
+  memory, not checked). The copy is added as sheet.add adds a sheet
+  (`Workspace.CopySheet` over the shared `addWorksheet`), then moved
+  with `MoveSheet`, so localSheetId and activeTab are renumbered by the
+  one code that does it.
+- The part: the source's text as the plan leaves it (`Sheet.Text`),
+  through `ops.DuplicateSheetXML`, which walks only the elements before
+  sheetData (xmlscan tokens; everything else skipped whole by
+  `ElementEnd`) to drop `sheetView@tabSelected` and `sheetPr@codeName`,
+  and stops at sheetData: sheetData and everything after it are copied
+  as bytes, never parsed. Cost: one copy of the text plus the part
+  `AddPart` holds (`TestScalingSheetDuplicate`, bytes ratio about 4
+  for 4 times the rows).
+- Relationships (`edit.CopyableRel`): external hyperlinks are kept with
+  their ids; a printer settings part is copied beside the source's
+  (`printerSettingsN`, first free N) and the copied relationship
+  retargeted; anything else refuses by name. Tables need workbook-wide
+  unique names and ids, drawings and charts their own parts and ids,
+  comments a VML drawing, pivot tables their caches: each is a copy of
+  its own with renaming rules, left for later.
+- Names: each sheet-scoped name of the source is appended with all its
+  attributes, scoped to the copy (`CopyDefinedName`), its formula
+  through `ops.DuplicateNameText`: references qualified by the source
+  alone name the copy (so the print area and filter database follow
+  the copy, as Excel does), 3-D spans, other workbooks and strings
+  stay; the rewrite must re-lex to the same token kinds and validate.
+- Cell formulas are not rewritten (the brief: Excel's copy keeps a
+  reference to the source by name pointing at the source; unverified
+  in Excel). Values are not stale: the copy's formulas read what the
+  source's read, except a copy inside a 3-D span, which asks for
+  recalculation (`spansMoved`, as sheet.reorder). A copy holding
+  formulas drops the calcChain (`DropCalcChain`), whose entries list
+  cells by sheetId.
+- Defects: the gate counts findings per part, so a copy of a sheet
+  the check finds a defect in has a finding the input lacks and is
+  refused (`invalid_output`), as vsdx `object.duplicate` refuses to
+  carry its source's defects. Corpus (`TestSheetDuplicateCorpus`,
+  first sheet of every workbook): 751 copied, each reading as its
+  source (cells, merges, hyperlinks, validations, CF, filter, hidden
+  rows and columns, notes) with the same sheet-scoped names and no
+  other part changed; 163 refused by the gate for the source's own
+  defects (154 ClosedXML empty `tableParts`, 6 shared string and 2
+  style indexes out of range, 1 dimension); 527 refused by name
+  (drawings 160, tables 125, pivot tables 95, comments 42, VBA 36,
+  VML 19, other parts 42, non-worksheets 8); 4 unreadable. 15 sampled
+  outputs recalculated by LibreOffice (`--recalc`) give the copy the
+  source's values. Not opened in Excel.
+
 ### sheet.rename: tables, extension lists, drawings and controls (2026-12-14, owner sign-off pending)
 
 - Rewritten as well as cell formulas, names, CF/DV and hyperlinks: each

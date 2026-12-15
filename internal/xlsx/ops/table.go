@@ -26,6 +26,7 @@ var Ops = []OpDef{
 	opCellMerge,
 	opCellSplit,
 	opSheetAdd,
+	opSheetDuplicate,
 	opSheetRename,
 	opSheetSet,
 	opSheetReorder,

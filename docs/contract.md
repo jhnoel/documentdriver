@@ -554,7 +554,7 @@ half-points would be stored rounded).
 | `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink`, `range.set_validation`, `range.delete_validation`, `range.set_conditional_format`, `range.delete_conditional_format`, `range.set_auto_filter`, `range.delete_auto_filter` |
 | `text` | `text.replace` |
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` |
-| `sheet` | `sheet.add`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
+| `sheet` | `sheet.add`, `sheet.duplicate`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
 | `name` | `name.add`, `name.set`, `name.delete` |
 | `comment` | `comment.add`, `comment.set`, `comment.delete` |
 | `document` | `document.set_properties` (Core properties, below) |
@@ -579,6 +579,7 @@ half-points would be stored rounded).
 | `range.set_auto_filter` | `at` (a cell or an area: the filter's range, its header row first), `columns` (the criteria as `read` shows them, each `{column, values, blank}` or `{column, custom, and}`; read-only) |
 | `range.delete_auto_filter` | `at` (a sheet, or a range holding the filter) |
 | `sheet.add` | `name`, `as`; the sheet is appended |
+| `sheet.duplicate` | `at` (a worksheet), `name`, `as`, `to` (another sheet) and `position` (`before`, `after`), together or neither; without them the copy goes right after `at` (contract change, owner sign-off pending) |
 | `sheet.rename` | `at` (a sheet), `name` |
 | `sheet.reorder` | `at` (a sheet), `to` (another sheet), `position` (`before`, `after`) |
 | `sheet.delete` | `at` (a sheet) |
@@ -787,6 +788,46 @@ a no-op. Formulas are not rewritten: a 3-D reference (`Jan:Mar!B2`)
 covers the sheets between its ends in the new order, as in Excel, so a
 move into, out of or across a span reports `stale-values` (as does a
 move in a workbook with a worksheet that cannot be read).
+
+`sheet.duplicate` copies a worksheet (contract change, owner sign-off
+pending). The copy is the sheet as the plan's earlier operations
+left it: its cells (values, formulas, styles by index), rows and
+columns, merges, views (no view of the copy is selected:
+`tabSelected` is dropped, and the source keeps its own), conditional
+formats, validations, filter, hyperlinks (a URL's relationship keeps
+its id), page and print settings (a printer settings part is copied
+to a new part beside it) and extension lists, all as stored. Its code
+name (`sheetPr@codeName`) is dropped, as a code name is unique in a
+workbook. Formulas are copied as they are: a reference to the source
+by name (`=Budget!A1` on the copy) still reads the source, as in
+Excel, and an unqualified one reads the copy. Each sheet-scoped name
+of the source is copied with every attribute, scoped to the copy, and
+its references to the source alone name the copy
+(`_xlnm.Print_Area`, `_xlnm._FilterDatabase` and the sheet's own
+names point at the copy; a 3-D span, another workbook and text in
+strings are kept). The copy is visible, goes right after `at`, or
+before or after `to` with `position`, and is added at the first free
+`xl/worksheets/sheetN.xml`; names by tab index follow as for
+`sheet.reorder`. A copy that lands inside a 3-D span (`Jan:Mar!B2`)
+reports `stale-values`; a copy holding formulas drops the calculation
+chain (its cells are not in it) without asking for recalculation.
+`changed` lists the copy (`sheet:Copy`, `formulas_adjusted` 0) and
+each copied name; `as` names the copy. A name in use (ignoring case)
+is `operation_failed` at `name`, an unknown `at` or `to` `not_found`.
+It is `operation_failed` at `at`, `detail` the construct, for a sheet
+that is not a worksheet, a workbook with a VBA project, a sheet
+holding any part but printer settings (a table, a drawing or chart,
+comments or a VML drawing, a pivot table, a form or ActiveX control,
+a background picture, an OLE object, anything unknown: names must be
+unique or a part is shared, which the tool does not model yet), a
+hyperlink stored as a relationship to a part of the package, and a
+sheet-scoped name whose formula names the sheet and does not lex; a
+relationships part that cannot be read is `unreadable_target`.
+A copy does not carry its source's defects: a sheet in which the
+integrity check finds a defect (an empty `tableParts`, a shared
+string or style index out of range) copies into an output the gate
+refuses with `invalid_output`, `detail` the finding in the copy's
+part.
 
 `sheet.delete` deletes a sheet with what only it holds (its drawings,
 charts, images, comments, VML and tables; a part another sheet or the
@@ -1747,7 +1788,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table; contract change, owner sign-off pending); storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table; contract change, owner sign-off pending); storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
 | `deleted` | addresses that no longer exist. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |
@@ -1891,7 +1932,7 @@ are the precise rules.
   formula, a date that is not a calendar date, an unknown error literal,
   text past 32,767 characters, a formula past 8,192, a new spill formula,
   the spill operator `A1#`, a ragged or empty `values`.
-- **Aliases:** only `sheet.add` takes `as`; `$name` is a sheet address
+- **Aliases:** only `sheet.add` and `sheet.duplicate` take `as` (contract change, owner sign-off pending); `$name` is a sheet address
   and follows its sheet through renames. `aliases` gives the final
   address (`sheet:Memo` after a rename).
 - **Inserts** take `position` and `count` (default 1); `at` is one row or
@@ -1926,7 +1967,7 @@ are the precise rules.
   (path `select`), several without `occurrence` or `all` `ambiguous`
   (`matches`), an `occurrence` past the matches `not_found` (path
   `occurrence`), a rich-text cell that would change `operation_failed`;
-  only text values are searched. `sheet.add`/`sheet.rename` to a taken
+  only text values are searched. `sheet.add`/`sheet.duplicate`/`sheet.rename` to a taken
   name and `name.add` of an existing name are `operation_failed` at
   `name`; `cell.merge` over a merge `operation_failed`; `cell.split` of a
   range that is not a merge `not_found`.

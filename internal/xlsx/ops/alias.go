@@ -5,12 +5,12 @@ import (
 	"strings"
 )
 
-// Aliases. sheet.add's `as` names the sheet it adds; a later op's
+// Aliases. sheet.add's and sheet.duplicate's `as` names the sheet it adds; a later op's
 // SheetAddress may be "$name". Aliases live for one plan, and the
 // result's aliases give each name's address ("sheet:New").
 
 // ResolveAliases replaces every "$name" SheetAddress in spec (a field of
-// the op struct) with the sheet it names in aliases (name to
+// the op struct, or a set optional *SheetAddress field) with the sheet it names in aliases (name to
 // "sheet:Name"). An alias no earlier op defined is not_found at the
 // field.
 func ResolveAliases(spec Spec, aliases map[string]string) error {
@@ -19,6 +19,9 @@ func ResolveAliases(spec Spec, aliases map[string]string) error {
 	for i := range rt.NumField() {
 		f := rv.Field(i)
 		a, ok := f.Addr().Interface().(*SheetAddress)
+		if p, isPtr := f.Interface().(*SheetAddress); isPtr && p != nil {
+			a, ok = p, true // an optional sheet (sheet.duplicate's to)
+		}
 		if !ok || a.Alias == "" {
 			continue
 		}
@@ -33,7 +36,7 @@ func ResolveAliases(spec Spec, aliases map[string]string) error {
 }
 
 // AliasOf returns the `as` name a spec defines, "" for none: the As
-// field of an op struct (sheet.add).
+// field of an op struct (sheet.add, sheet.duplicate).
 func AliasOf(spec Spec) string {
 	rv := reflect.ValueOf(spec).Elem()
 	if f := rv.FieldByName("As"); f.IsValid() && f.Kind() == reflect.Pointer && !f.IsNil() {

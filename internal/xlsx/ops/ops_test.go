@@ -29,8 +29,8 @@ func TestOpTable(t *testing.T) {
 			t.Errorf("%s: %s: %v", d.Name, file, err)
 		}
 	}
-	if len(ops.Ops) != 33 {
-		t.Errorf("%d ops, the contract has 33", len(ops.Ops))
+	if len(ops.Ops) != 34 {
+		t.Errorf("%d ops, the contract has 34", len(ops.Ops))
 	}
 }
 
@@ -139,6 +139,7 @@ func FuzzParsePlan(f *testing.F) {
 		`{"ops":[{"op":"text.replace","at":"sheet:Budget","select":"a","with":"b","all":true}]}`,
 		`{"ops":[{"op":"name.add","name":"Tax","refers_to":"=0.2","scope":"sheet:Budget"}]}`,
 		`{"ops":[{"op":"range.format","at":"Budget!A1:B2","bold":true,"fill":"FFEE00"}]}`,
+		`{"ops":[{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"c","to":"sheet:Sum","position":"before"},{"op":"cell.set","at":"c!A1","value":1}]}`,
 	} {
 		f.Add(s)
 	}

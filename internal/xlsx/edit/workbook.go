@@ -2,6 +2,7 @@ package edit
 
 import (
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 
@@ -231,20 +232,42 @@ func (w *Workspace) AddSheet(name string) (SheetRef, error) {
 	if err != nil {
 		return SheetRef{}, err
 	}
+	return w.addWorksheet(name, []byte(BlankWorksheet(root.Space())))
+}
+
+// addWorksheet adds the worksheet part /xl/worksheets/sheetN.xml (the
+// first free N) holding data, its content-type override, a workbook
+// relationship and a <sheet> entry named name after the last one
+// (sheetId the largest plus one), then ReloadBook. It returns the new
+// entry.
+func (w *Workspace) addWorksheet(name string, data []byte) (SheetRef, error) {
 	n := 1
 	for w.pkg.Has("/xl/worksheets/sheet" + strconv.Itoa(n) + ".xml") {
 		n++
 	}
 	part := "/xl/worksheets/sheet" + strconv.Itoa(n) + ".xml"
-	if err := w.AddPart(part, []byte(BlankWorksheet(root.Space())), ctypes.CTSpreadsheetmlWorksheet); err != nil {
+	if err := w.AddPart(part, data, ctypes.CTSpreadsheetmlWorksheet); err != nil {
 		return SheetRef{}, err
+	}
+	return w.addSheetEntry(name, part)
+}
+
+// addSheetEntry adds a workbook relationship to the worksheet part
+// and a <sheet> entry named name for it after the last one (sheetId the
+// largest plus one), then ReloadBook. The relationship's target is
+// relative to the workbook's folder when the part is under it (as
+// Excel writes worksheets/sheetN.xml), else absolute.
+func (w *Workspace) addSheetEntry(name, part string) (SheetRef, error) {
+	target := part
+	if rel, ok := strings.CutPrefix(part, path.Dir(w.wb)+"/"); ok {
+		target = rel
 	}
 	rels, err := w.pkg.Rels(w.wb)
 	if err != nil {
 		return SheetRef{}, err
 	}
 	w.core.DeclarePart(rels.Name())
-	rid, err := rels.Add(ctypes.RelWorksheet, "worksheets/sheet"+strconv.Itoa(n)+".xml", false)
+	rid, err := rels.Add(ctypes.RelWorksheet, target, false)
 	if err != nil {
 		return SheetRef{}, err
 	}
@@ -260,16 +283,26 @@ func (w *Workspace) AddSheet(name string) (SheetRef, error) {
 	if sheets == nil {
 		return SheetRef{}, fmt.Errorf("edit: the workbook has no sheets element")
 	}
+	// The relationships prefix in scope at sheets; a workbook that
+	// declares it on each <sheet> instead (as some generators write)
+	// gets the declaration on the new entry too.
+	decl := ""
 	rp, ok := sheets.LookupNamespace(sml.NSRel)
 	if !ok || rp == "" {
 		if rp, ok = sheets.LookupNamespace(sml.NSRelStrict); !ok || rp == "" {
-			return SheetRef{}, fmt.Errorf("edit: the workbook does not declare the relationships namespace")
+			rp, decl = "r", sml.NSRel
+			if sheets.Space() == sml.NSStrict {
+				decl = sml.NSRelStrict
+			}
 		}
 	}
 	var wr splice.Writer
 	wr.Start("sheet")
 	wr.Attr("name", name)
 	wr.Attr("sheetId", strconv.Itoa(id+1))
+	if decl != "" {
+		wr.Attr("xmlns:"+rp, decl)
+	}
 	wr.Attr(rp+":id", rid)
 	wr.End()
 	frag, err := wr.String()
