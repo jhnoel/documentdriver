@@ -314,8 +314,10 @@ func TestChangedEveryShowingAddress(t *testing.T) {
 				`<w:r><w:t>Plain text.</w:t></w:r><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="1"/></w:r>`)
 		case "word/footnotes.xml":
 			xml = mustReplace(t, xml, ` w14:paraId="00000001"`, "")
-			return mustReplace(t, xml, `<w:r><w:t xml:space="preserve"> First.</w:t></w:r>`,
-				`<w:ins `+nearestRev+`><w:r><w:t xml:space="preserve"> First.</w:t></w:r></w:ins>`)
+			// create writes the space after the mark as Word's own run
+			// (ruling B11, 38bf7ec).
+			return mustReplace(t, xml, `<w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>First.</w:t></w:r>`,
+				`<w:ins `+nearestRev+`><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>First.</w:t></w:r></w:ins>`)
 		}
 		return xml
 	})

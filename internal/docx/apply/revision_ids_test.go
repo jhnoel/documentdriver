@@ -138,11 +138,11 @@ func TestRevisionIDsUniqueAcrossParts(t *testing.T) {
 // dataRevision matches a revision id the markup shows.
 var dataRevision = regexp.MustCompile(`data-revision="([^"]+)"`)
 
-// TestRevisionAddressInNotes: read --kind revisions lists every revision
+// TestRevisionAddressInNotesAllParts: read --kind revisions lists every revision
 // id the markup shows, the notes' included, each once, and accepting one
 // of them by its address settles that revision alone: its id is gone,
 // every other id is still in the package.
-func TestRevisionAddressInNotes(t *testing.T) {
+func TestRevisionAddressInNotesAllParts(t *testing.T) {
 	src := notesTrackDoc(t)
 	opt := read.Options{Equation: math.OMMLToLaTeX}
 	doc, err := read.Read(mustRead(t, src), "document", "", opt)

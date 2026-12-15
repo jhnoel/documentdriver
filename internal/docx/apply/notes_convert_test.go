@@ -3,7 +3,6 @@ package apply
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -206,30 +205,69 @@ func TestConvertNotesCorpus(t *testing.T) {
 	}
 }
 
-// TestNoteConvertByAddress (B32): a revision address names a revision
-// read lists (the body's, a header's or a footer's), never a note's, so
-// converting revision:N where only a note holds a revision with id N is
-// refused (not_found) and writes nothing, as before all covered the
-// notes.
-func TestNoteConvertByAddress(t *testing.T) {
-	in, _ := trackedNoteEdits(t)
-	doc, err := tree.ParseString(partXML(t, in, "word/footnotes.xml"))
+// firstMark returns the first w:<name> revision mark of the footnotes of
+// the document at path.
+func firstMark(t *testing.T, path, name string) *tree.Node {
+	t.Helper()
+	doc, err := tree.ParseString(partXML(t, path, "word/footnotes.xml"))
 	if err != nil || doc.Root() == nil {
 		t.Fatalf("footnotes: %v", err)
 	}
-	var id string
+	var found *tree.Node
 	doc.Root().Walk(func(e *tree.Node) bool {
-		if id == "" && model.IsElement(e) && model.IsW(e, e.Local()) && revisionMark[e.Local()] {
-			id = model.AttrOr(e, "id")
+		if found == nil && model.IsW(e, name) {
+			found = e
 		}
-		return id == ""
+		return found == nil
 	})
-	if id == "" {
-		t.Fatal("no revision in the footnotes")
+	if found == nil {
+		t.Fatalf("no w:%s in the footnotes", name)
 	}
-	err = runPlan(in, filepath.Join(t.TempDir(), "out.docx"), laws.Direct, `[{"op":"revision.convert_to_formatting","at":"revision:`+id+`"}]`)
-	r, ok := errors.AsType[refusal](err)
-	if !ok || r.d.Code != "not_found" {
-		t.Errorf("converting the note's revision:%s: %v, want not_found", id, err)
+	return found
+}
+
+// TestNoteConvertByAddress (B32; T37 row X7, ruling B39): a revision
+// address names a revision of any story read shows, so converting
+// revision:N where only a shown footnote holds a revision with id N
+// converts it: for its tracked deletion, changed is the note paragraph,
+// parts the footnotes part, and no revision with that id is left.
+func TestNoteConvertByAddress(t *testing.T) {
+	in, second := trackedNoteEdits(t)
+	// marks lists the ids of the footnotes' revision marks at path.
+	marks := func(path string) []string {
+		doc, err := tree.ParseString(partXML(t, path, "word/footnotes.xml"))
+		if err != nil || doc.Root() == nil {
+			t.Fatalf("footnotes: %v", err)
+		}
+		var ids []string
+		doc.Root().Walk(func(e *tree.Node) bool {
+			if model.IsElement(e) && model.IsW(e, e.Local()) && revisionMark[e.Local()] {
+				ids = append(ids, model.AttrOr(e, "id"))
+			}
+			return true
+		})
+		return ids
+	}
+	ids := marks(in)
+	// The tracked deletion read shows (the paragraph-format change, a
+	// w:pPrChange, changes nothing read shows).
+	id := model.AttrOr(firstMark(t, in, "del"), "id")
+	if id == "" || !slices.Contains(ids, id) {
+		t.Fatalf("the footnotes' w:del has no id among the marks %v", ids)
+	}
+	ops := `[{"op":"revision.convert_to_formatting","at":"revision:` + id + `"}]`
+	path := laws.Private(t, in)
+	if got := changedIDsOf(t, path, laws.Direct, ops); !slices.Equal(got, []string{second}) {
+		t.Errorf("converting the note's revision:%s: changed %v, want [%s]", id, got, second)
+	}
+	r := commit(t, path, opsText(t, path, laws.Direct, ops))
+	if r.Outcome != Committed {
+		t.Fatalf("converting the note's revision:%s: %s %+v", id, r.Outcome, r.Diagnostic)
+	}
+	if !slices.Equal(r.Parts, []string{"/word/footnotes.xml"}) {
+		t.Errorf("converting the note's revision:%s: parts %v, want [/word/footnotes.xml]", id, r.Parts)
+	}
+	if left := marks(path); slices.Contains(left, id) || len(left) != len(ids)-1 {
+		t.Errorf("converting the note's revision:%s left the marks %v of %v", id, left, ids)
 	}
 }
