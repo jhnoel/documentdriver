@@ -151,8 +151,8 @@ const (
 //     Field. Rust has one atom per character; a run of them is one atom
 //     here, so the items stay proportional to the markup, not to its
 //     characters times the atom's size.
-//   - AtomBr: Br, Ins, Del, Link, Field.
-//   - AtomTab: Ins, Del, Link, Field.
+//   - AtomBr: Br, Fmt, Ins, Del, Link, Field.
+//   - AtomTab: Fmt, Ins, Del, Link, Field.
 //   - AtomMilestone: Start, ID (a comment range start or end).
 //   - AtomNote: Endnote, NoteID, Inner, Body, Ins, Del.
 //   - AtomEquation: Text (the LaTeX), OMML, Ref, Display (block), Ins, Del.

@@ -313,7 +313,14 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 				return nil, err
 			}
 		case html.AtomBr:
-			if err := ensure(runFmt, runSeed); err != nil {
+			// A break rides in the run before it; one that starts a
+			// run (a paragraph that is one line break) has its own
+			// formatting, which read shows.
+			f, seed := runFmt, runSeed
+			if run == nil {
+				f, seed = a.Fmt, a.Seed
+			}
+			if err := ensure(f, seed); err != nil {
 				return nil, err
 			}
 			frag := `<w:br/>`

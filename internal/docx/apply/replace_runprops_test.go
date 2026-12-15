@@ -28,7 +28,8 @@ import (
 // between runs and a revision id on a run (B), a size the paragraph's
 // style gives, with only a complex-script font set directly (C), and a
 // table-of-contents entry, a link to a bookmark holding its text, a tab
-// and its PAGEREF field (D).
+// and its PAGEREF field (D), and a paragraph that is one formatted line
+// break, whose formatting read shows on the paragraph (E).
 const runPropsBody = `<w:p w14:paraId="0000001A"><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:szCs w:val="28"/></w:rPr><w:t>Something</w:t></w:r></w:p>` +
 	`<w:p w14:paraId="0000001B"><w:r w:rsidRPr="00A1B2C3"><w:rPr><w:noProof/><w:webHidden/><w:lang w:val="en-GB" w:bidi="ar-SA"/></w:rPr><w:t xml:space="preserve">Plain </w:t></w:r>` +
 	`<w:proofErr w:type="spellStart"/><w:r><w:rPr><w:b/><w:bCs/><w:noProof/></w:rPr><w:t>bold</w:t></w:r><w:proofErr w:type="spellEnd"/>` +
@@ -41,6 +42,7 @@ const runPropsBody = `<w:p w14:paraId="0000001A"><w:r><w:rPr><w:rFonts w:ascii="
 	`<w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r>` +
 	`<w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:t>3</w:t></w:r>` +
 	`<w:r><w:rPr><w:noProof/><w:webHidden/></w:rPr><w:fldChar w:fldCharType="end"/></w:r></w:hyperlink></w:p>` +
+	`<w:p w14:paraId="0000001E"><w:pPr><w:rPr><w:color w:val="0000FF"/></w:rPr></w:pPr><w:r w:rsidRPr="003260F1"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:color w:val="0000FF"/><w:sz w:val="4"/><w:szCs w:val="32"/></w:rPr><w:br/></w:r></w:p>` +
 	`<w:p w14:paraId="0000001F"><w:bookmarkStart w:id="1" w:name="_Toc1"/><w:r><w:t>Heading</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>`
 
 // runPropsStyles are the fixture's styles: a 11pt default size and a
@@ -279,5 +281,41 @@ func TestReplaceKeepsInheritedSize(t *testing.T) {
 	}
 	if got := mainXML(t, path); strings.Contains(got, "<w:sz ") || strings.Count(got, `w:cs="Arial"`) != 2 {
 		t.Errorf("the inherited size became direct, or the complex-script font went: %s", got)
+	}
+}
+
+// TestReplaceBreakFormat: a paragraph that is one formatted line break
+// sent back as read shows it writes nothing, and with its formatting
+// changed keeps the break's run formatting the html names, with the
+// properties read does not show.
+func TestReplaceBreakFormat(t *testing.T) {
+	path := runPropsDocx(t, runPropsBody, runPropsStyles)
+	m, err := markupOf(mustRead(t, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, els := paragraphElements(m)
+	el := els["0000001E"]
+	if want := `<p id="0000001E" style="color:#0000FF;font-family:Arial;font-size:2pt;"><br></p>`; el != want {
+		t.Fatalf("read: %s, want %s", el, want)
+	}
+	c := commit(t, path, planOf(t, path, "direct", &ops.ReplaceParagraph{At: "0000001E", HTML: el}))
+	if c.Outcome != Committed || len(c.Parts) != 0 {
+		t.Errorf("identity: %s %v", c.Outcome, c.Parts)
+	}
+	red := strings.Replace(el, "#0000FF", "#FF0000", 1)
+	c = commit(t, path, planOf(t, path, "direct", &ops.ReplaceParagraph{At: "0000001E", HTML: red}))
+	if c.Outcome != Committed {
+		t.Fatalf("%s %+v", c.Outcome, c.Diagnostic)
+	}
+	if want := `<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:color w:val="FF0000"/><w:sz w:val="4"/><w:szCs w:val="32"/></w:rPr><w:br/>`; !strings.Contains(mainXML(t, path), want) {
+		t.Errorf("no %s in %s", want, mainXML(t, path))
+	}
+	after, err := markupOf(mustRead(t, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, now := paragraphElements(after); now["0000001E"] != red {
+		t.Errorf("read after write %s, want %s", now["0000001E"], red)
 	}
 }

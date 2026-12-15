@@ -621,7 +621,7 @@ func (s *dialectState) br(t *tag) error {
 		}
 		kind = k
 	}
-	s.atom(Atom{Kind: AtomBr, Br: kind, Ins: s.ins, Del: s.del, Link: s.link, Field: s.field})
+	s.atom(Atom{Kind: AtomBr, Br: kind, Fmt: s.fmt, Ins: s.ins, Del: s.del, Link: s.link, Field: s.field})
 	return nil
 }
 

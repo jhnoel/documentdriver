@@ -2247,6 +2247,10 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   sizes, language, proofing, hidden in web view) is kept, a property
   inherited from a style stays inherited, and only the properties whose
   value the html changes are written.
+- A line break rides in the run of the text before it; one that starts
+  a run takes the formatting around it, so a paragraph that is one
+  formatted break (read shows its formatting on the `<p>`) keeps it,
+  in `create` too.
 - A `<span data-style="Key">` names an existing character style or one
   defined in the same plan. Direct formatting inside the span takes
   precedence. Removing the reference leaves any direct formatting.
