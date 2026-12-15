@@ -383,7 +383,12 @@ func (w *Workspace) RenameSheet(old, name string) error {
 			continue
 		}
 		if i == ref.Index {
-			if err := h.SetNodeAttr(e, "name", name); err != nil {
+			// The input's name back is the input's bytes (R2(b)).
+			set := func() error { return h.SetNodeAttr(e, "name", name) }
+			if was, ok := h.OriginalAttr(e, "name"); ok && was == name {
+				set = func() error { return h.RestoreAttr(e, "name") }
+			}
+			if err := set(); err != nil {
 				return err
 			}
 			return w.ReloadBook()

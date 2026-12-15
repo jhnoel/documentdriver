@@ -104,6 +104,21 @@ type Workspace struct {
 	// by part name, each with its source part: Finish drops those left
 	// empty (dropEmptyNewRels).
 	newRels map[string]string
+
+	// dropped are the table parts the plan removed and made the table
+	// parts it added, in op order: Finish puts back a removed table the
+	// plan made again as read shows it (reviveTables).
+	dropped []tableDrop
+	made    []tableMade
+
+	// namesIn and sheetsIn are the input's definedNames and sheets
+	// elements (nil for none), and sheetParts the keys of every sheet
+	// part the input or the plan has: the parts whose change is a change
+	// of values (Finish).
+	namesIn, sheetsIn *tree.Node
+	sheetParts        map[string]bool
+	// recalc is what Finish decided: the save asks for recalculation.
+	recalc bool
 }
 
 // New returns a workspace over pkg: the workbook part is the target of
@@ -130,6 +145,16 @@ func New(pkg *opc.Package) (*Workspace, error) {
 	}
 	if err := w.readBook(); err != nil {
 		return nil, err
+	}
+	w.sheetParts = map[string]bool{}
+	for _, s := range w.sheets {
+		if s.Part != "" {
+			w.sheetParts[opc.PartKey(s.Part)] = true
+		}
+	}
+	if doc, err := w.WorkbookTree(); err == nil {
+		w.namesIn = sml.MainChild(doc.Root(), "definedNames")
+		w.sheetsIn = sml.MainChild(doc.Root(), "sheets")
 	}
 	return w, nil
 }
@@ -316,8 +341,16 @@ func (w *Workspace) MarkFormulas() { w.values, w.formulas = true, true }
 func (w *Workspace) DropCalcChain() { w.formulas = true }
 
 // RecalcRequested reports whether the save asks for recalculation (the
-// stale-values hazard).
-func (w *Workspace) RecalcRequested() bool { return w.values }
+// stale-values hazard): before Finish, whether an op marked a value,
+// formula or structure change; after it, what Finish decided from the
+// parts the plan leaves (a marked change that left every value as it
+// was asks for none).
+func (w *Workspace) RecalcRequested() bool {
+	if w.finished {
+		return w.recalc
+	}
+	return w.values
+}
 
 // AddPart adds a part of the given content type, declared as a whole
 // (sheet.add's worksheet). The content type must be a ctypes constant.
@@ -373,22 +406,33 @@ func (w *Workspace) flush(final bool) error {
 	return nil
 }
 
-// Finish ends the operations: the dxfs entries the plan made and
-// nothing names are removed (dropMadeDxfs), then Flush, then the
-// recalculation policy (applyRecalcPolicy). It is called once, after
-// the last op and before the transaction seals; a no-op plan's Finish changes nothing. A plan
-// whose ops marked values or formulas but left every part as it was (a
-// value set and set back, a name set to what it was) is a no-op too: the
-// policy runs only when some part changed.
+// Finish ends the operations. What the plan made and then made
+// unneeded goes, and what it left as the input had it gets the input's
+// bytes back (rulings R2): a table deleted and made again as read shows
+// it (reviveTables), relationships parts it created and left empty
+// (dropEmptyNewRels), dxfs entries it made that nothing names
+// (dropMadeDxfs), defined names as the input had them (restoreNames).
+// Then Flush, then the recalculation policy (applyRecalcPolicy), which
+// runs only when a part holding values changed (valuesChanged): a plan
+// whose marked changes left every value as it was (a value set and set
+// back, a sheet renamed and renamed back) asks for no recalculation.
+// It is called once, after the last op and before the transaction
+// seals; a no-op plan's Finish changes nothing.
 func (w *Workspace) Finish() error {
 	if w.finished {
 		return errors.New("edit: workspace already finished")
 	}
 	w.finished = true
+	if err := w.reviveTables(); err != nil {
+		return err
+	}
 	if err := w.dropEmptyNewRels(); err != nil {
 		return err
 	}
 	if err := w.dropMadeDxfs(); err != nil {
+		return err
+	}
+	if err := w.restoreNames(); err != nil {
 		return err
 	}
 	// The patches hold what the overlays wrote; the overlays (about 100
@@ -396,16 +440,44 @@ func (w *Workspace) Finish() error {
 	if err := w.flush(true); err != nil {
 		return err
 	}
-	if w.values || w.formulas {
-		changed, err := w.pkg.ChangedParts()
-		if err != nil {
-			return err
-		}
-		if len(changed) == 0 {
-			return nil
+	if !w.values && !w.formulas {
+		return nil
+	}
+	changed, err := w.pkg.ChangedParts()
+	if err != nil {
+		return err
+	}
+	if ok, err := w.valuesChanged(changed); err != nil || !ok {
+		return err
+	}
+	w.recalc = w.values
+	return w.applyRecalcPolicy()
+}
+
+// valuesChanged reports whether a part of changed holds values the
+// recalculation depends on: a sheet part of the input or of the plan
+// (cells, formulas, a sheet deleted or added), or the workbook when its
+// defined names or its sheet entries are not the input's bytes. A
+// workbook changed elsewhere only (a view, a sheet's state) does not
+// count.
+func (w *Workspace) valuesChanged(changed []string) (bool, error) {
+	for _, s := range w.sheets {
+		if s.Part != "" {
+			w.sheetParts[opc.PartKey(s.Part)] = true
 		}
 	}
-	return w.applyRecalcPolicy()
+	book := false
+	for _, c := range changed {
+		k := opc.PartKey(c)
+		if w.sheetParts[k] {
+			return true, nil
+		}
+		book = book || k == opc.PartKey(w.wb)
+	}
+	if !book {
+		return false, nil
+	}
+	return w.bookValuesChanged()
 }
 
 // Verify implements plan.Workspace: the working copy against the

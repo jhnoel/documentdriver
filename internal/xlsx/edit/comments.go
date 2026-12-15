@@ -155,6 +155,7 @@ func (s *Sheet) declareRels() (*opc.Rels, error) {
 // as one object for the whole plan, so a part deleted here could not
 // take a later op's relationship.
 func (s *Sheet) DropRelPart(rid, part string) error {
+	s.noteTableDrop(rid, part)
 	if err := s.RemoveRel(rid); err != nil {
 		return err
 	}

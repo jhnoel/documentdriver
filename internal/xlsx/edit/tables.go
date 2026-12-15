@@ -30,8 +30,11 @@ func (s *Sheet) AddTablePart(text string) (part, rid string, err error) {
 	if err := s.w.AddPart(part, []byte(text), ctypes.CTSpreadsheetmlTable); err != nil {
 		return "", "", err
 	}
-	rid, err = s.addRel(ctypes.RelTable, prefix+base)
-	return part, rid, err
+	if rid, err = s.addRel(ctypes.RelTable, prefix+base); err != nil {
+		return "", "", err
+	}
+	s.w.made = append(s.w.made, tableMade{sheet: s.ref.Part, rid: rid, part: part})
+	return part, rid, nil
 }
 
 // PartRels reports whether part has relationships of its own (a table
