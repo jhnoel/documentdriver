@@ -592,19 +592,27 @@ func collectParagraphCSS(n *tree.Node, name, val string, m map[string]string) {
 	}
 }
 
+// shownCharacterStyle is the character style read shows for a run's
+// properties rpr (nil for none): its w:rStyle when that names a declared
+// character style, else "".
+func (s *Styles) shownCharacterStyle(rpr *tree.Node) string {
+	if rpr == nil {
+		return ""
+	}
+	if rs := model.ChildW(rpr, "rStyle"); rs != nil {
+		id := model.AttrOr(rs, "val")
+		if n := s.nodes[id]; n != nil && model.AttrOr(n, "type") == "character" {
+			return id
+		}
+	}
+	return ""
+}
+
 // projectRun renders direct properties separately from named styles.
 // Where the markup has no style reference, retain the resolved values.
 func (s *Styles) projectRun(run *tree.Node, original, direct bool) fmtState {
 	rpr := model.PropertyBag(run, "rPr", original)
-	var style string
-	if rpr != nil {
-		if rs := model.ChildW(rpr, "rStyle"); rs != nil {
-			id := model.AttrOr(rs, "val")
-			if n := s.nodes[id]; n != nil && model.AttrOr(n, "type") == "character" {
-				style = id
-			}
-		}
-	}
+	style := s.shownCharacterStyle(rpr)
 	if !direct && style == "" {
 		return s.runFormat(run, original)
 	}

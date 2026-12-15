@@ -434,6 +434,9 @@ func unlinked(seg []html.Atom, href string) []html.Atom {
 // in the HTML input's terms, a property switched off a reset.
 func resolvedFmt(r view.RunFormat) html.Fmt {
 	f := html.Fmt{Bold: r.Bold, Italic: r.Italic, Underline: r.Underline, Strike: r.Strike}
+	if r.CharacterStyle != "" {
+		f.CharacterStyle = html.Some(r.CharacterStyle)
+	}
 	for _, o := range []struct {
 		bit uint8
 		off bool
