@@ -225,9 +225,19 @@ func lineTwips(n, per float64) (int64, bool) {
 func roundTwips(points float64) int64 { return int64(math.Round(points * 20)) }
 
 // ParagraphProperties validates a paragraph's inline style and returns its
-// w:pPr children (alignment, spacing, indentation) as XML. Run properties
-// in the style are accepted and left to the paragraph's content.
-func ParagraphProperties(css string) (string, error) {
+// w:pPr children (alignment, spacing, indentation) as XML, in the
+// Transitional names. Run properties in the style are accepted and left
+// to the paragraph's content.
+func ParagraphProperties(css string) (string, error) { return ParagraphPropertiesIn(css, nil) }
+
+// ParagraphPropertiesIn is ParagraphProperties naming the margins
+// (w:ind's left and right) and the alignments left and right as side
+// maps their Transitional names (nil keeps them): the names a Strict
+// part takes are start and end (model.Side).
+func ParagraphPropertiesIn(css string, side func(string) string) (string, error) {
+	if side == nil {
+		side = func(s string) string { return s }
+	}
 	decls, err := Declarations(css)
 	if err != nil {
 		return "", err
@@ -246,7 +256,7 @@ func ParagraphProperties(css string) (string, error) {
 			if value == "justify" {
 				value = "both"
 			}
-			out.WriteString(`<w:jc w:val="` + value + `"/>`)
+			out.WriteString(`<w:jc w:val="` + side(value) + `"/>`)
 		case "margin-top", "margin-bottom":
 			p, err := Points(value)
 			if err != nil {
@@ -262,7 +272,7 @@ func ParagraphProperties(css string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			indent[strings.TrimPrefix(d.Name, "margin-")] = roundTwips(p)
+			indent[side(strings.TrimPrefix(d.Name, "margin-"))] = roundTwips(p)
 		case "text-indent":
 			p, err := signedPoints(value)
 			if err != nil {

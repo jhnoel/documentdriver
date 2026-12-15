@@ -752,7 +752,7 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 	if a.CSS.OK {
 		own := withoutInherited(a.CSS.V, p, styles.InheritedParagraph(style, style != ""))
 		own = withoutShownIndent(own, styles.ResolvedParagraph(style, style != "", model.ChildW(p, "pPr")))
-		css, _ = html.ParagraphProperties(own) //nolint:errcheck // checked before any change
+		css, _ = html.ParagraphPropertiesIn(own, func(n string) string { return model.Side(p, n) }) //nolint:errcheck // checked before any change
 	}
 	if style == current && css == "" {
 		return nil
@@ -790,7 +790,7 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 				return err
 			}
 			if model.IsW(n, "ind") {
-				for _, local := range []string{"left", "right", "firstLine", "hanging"} {
+				for _, local := range []string{"left", "right", "start", "end", "firstLine", "hanging"} {
 					if _, ok := model.Attr(n, local); !ok {
 						continue
 					}
@@ -821,7 +821,9 @@ func heldStyle(p *tree.Node) string {
 // attribute already holds it (a character unit overrode them); it
 // replaces the attributes that state it another way and cancels a
 // character unit the paragraph inherits (writtenIndentForm, chars from
-// view.InheritedIndentChars). A multiple (a w:line with no rule) drops
+// view.InheritedIndentChars). An alignment of start is left's other
+// name, as read shows it, and end right's (model.SideOf), so either
+// stays. A multiple (a w:line with no rule) drops
 // a rule other than auto, so the element never says two things about
 // one property.
 func mergeAttrs(h *core.Handle, old, n *tree.Node, chars []string) error {
@@ -831,7 +833,8 @@ func mergeAttrs(h *core.Handle, old, n *tree.Node, chars []string) error {
 		if i := strings.IndexByte(local, ':'); i >= 0 {
 			local = local[i+1:]
 		}
-		if v, ok := model.Attr(old, local); ok && !ind && (v == a.Value || local == "lineRule" && v != "auto") {
+		if v, ok := model.Attr(old, local); ok && !ind && (v == a.Value || local == "lineRule" && v != "auto" ||
+			model.IsW(old, "jc") && model.SideOf(v) == model.SideOf(a.Value)) {
 			continue
 		}
 		if err := h.SetNodeAttr(old, qname(old, local), a.Value); err != nil {

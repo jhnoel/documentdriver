@@ -458,7 +458,11 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 	link := Linker(n.ws, want)
 	s.link = func(href string) (string, error) {
 		if !s.declaredRelPrefix {
-			if err := n.ws.Core().EnsureRootNamespace(want, core.REL.Prefix, core.REL.URIs[0], false); err != nil {
+			uri := core.REL.URIs[0]
+			if n.ws.Strict() {
+				uri = core.REL.URIs[1]
+			}
+			if err := n.ws.Core().EnsureRootNamespace(want, core.REL.Prefix, uri, false); err != nil {
 				return "", err
 			}
 			s.declaredRelPrefix = true

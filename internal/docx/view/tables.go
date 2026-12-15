@@ -25,10 +25,25 @@ func attrF(n *tree.Node, local string) (float64, bool) {
 	return nonNegative(v, ok)
 }
 
+// sideChild returns the child of margins or borders element c (w:tcMar,
+// w:tblCellMar, w:tcBorders, w:tblBorders) for side (top, left, bottom,
+// right): w:left or, without it, its Strict name w:start, likewise
+// w:right or w:end (model.Side); nil for none.
+func sideChild(c *tree.Node, side string) *tree.Node {
+	if s := model.ChildW(c, side); s != nil {
+		return s
+	}
+	if strict := model.SideIn(true, side); strict != side {
+		return model.ChildW(c, strict)
+	}
+	return nil
+}
+
 // tableCSS is the CSS of a table, row or cell's supported direct
 // properties (docxdriver's commands/tables.rs css): widths, layout,
 // alignment, shading, cell alignment, row height, cantSplit, cell spacing,
-// margins and borders. With original, a tracked property change's
+// margins and borders (a side or an alignment under its Strict name,
+// start or end, shows as left or right). With original, a tracked property change's
 // snapshot stands in for the properties.
 func tableCSS(n *tree.Node, tag string, original bool) string {
 	p := model.ChildW(n, tag)
@@ -65,7 +80,7 @@ func tableCSS(n *tree.Node, tag string, original bool) string {
 				b.WriteString("table-layout:auto;")
 			}
 		case "jc":
-			switch v {
+			switch model.SideOf(v) {
 			case "center":
 				b.WriteString("margin-left:auto;margin-right:auto;")
 			case "right":
@@ -98,7 +113,7 @@ func tableCSS(n *tree.Node, tag string, original bool) string {
 			}
 		case "tcMar", "tblCellMar":
 			for _, side := range []string{"top", "left", "bottom", "right"} {
-				if s := model.ChildW(c, side); s != nil {
+				if s := sideChild(c, side); s != nil {
 					if w, ok := attrF(s, "w"); ok {
 						b.WriteString("padding-" + side + ":" + formatFloat(w/20) + "pt;")
 					}
@@ -106,7 +121,7 @@ func tableCSS(n *tree.Node, tag string, original bool) string {
 			}
 		case "tcBorders", "tblBorders":
 			for _, side := range []string{"top", "left", "bottom", "right"} {
-				s := model.ChildW(c, side)
+				s := sideChild(c, side)
 				if s == nil {
 					continue
 				}

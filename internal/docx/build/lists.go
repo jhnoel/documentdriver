@@ -66,7 +66,8 @@ func NewList(h *core.Handle, root *tree.Node, numID, abstractID string, levels [
 }
 
 // listNodes parses a definition's abstractNum and num, detached, for
-// placement in root.
+// placement in root, its level indents named as root's conformance
+// class spells them (model.Side: w:start and w:end in a Strict part).
 func listNodes(h *core.Handle, root *tree.Node, numID, abstractID string, levels []ListLevel) (abs, num *tree.Node, err error) {
 	var b strings.Builder
 	b.WriteString(`<w:abstractNum w:abstractNumId="` + abstractID + `"><w:multiLevelType w:val="multilevel"/>`)
@@ -85,10 +86,10 @@ func listNodes(h *core.Handle, root *tree.Node, numID, abstractID string, levels
 		if l.IndentLeft != nil || l.IndentRight != nil || l.FirstLine != nil {
 			b.WriteString(`<w:pPr><w:ind`)
 			if l.IndentLeft != nil {
-				b.WriteString(` w:left="` + strconv.FormatInt(*l.IndentLeft, 10) + `"`)
+				b.WriteString(` w:` + model.Side(root, "left") + `="` + strconv.FormatInt(*l.IndentLeft, 10) + `"`)
 			}
 			if l.IndentRight != nil {
-				b.WriteString(` w:right="` + strconv.FormatInt(*l.IndentRight, 10) + `"`)
+				b.WriteString(` w:` + model.Side(root, "right") + `="` + strconv.FormatInt(*l.IndentRight, 10) + `"`)
 			}
 			if l.FirstLine != nil {
 				if *l.FirstLine < 0 {

@@ -94,6 +94,17 @@ func (w propWriter) val(tag, v string) error {
 	return w.set(n, "val", v)
 }
 
+// align gives child w:jc (a CT_JcTable) the alignment v (left, center or
+// right), named as the container's conformance class spells it
+// (model.Side: start and end in a Strict part); an alignment it has
+// under its other name (start for left: model.SideOf) is kept.
+func (w propWriter) align(v string) error {
+	if c := model.ChildW(w.bag, "jc"); c != nil && model.SideOf(model.AttrOr(c, "val")) == v {
+		return nil
+	}
+	return w.val("jc", model.Side(w.bag, v))
+}
+
 // remove removes every child w:tag of the container.
 func (w propWriter) remove(tag string) error {
 	for _, c := range childrenW(w.bag, tag) {
@@ -129,7 +140,8 @@ func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth) error {
 }
 
 // padding writes the sides of a margins child w:tag (w:tblCellMar,
-// w:tcMar).
+// w:tcMar), each named as the container's conformance class spells it
+// (model.Side: w:start and w:end in a Strict part).
 func (w propWriter) padding(tag string, p CellPadding) error {
 	n, err := w.ensure(w.bag, tag)
 	if err != nil {
@@ -142,7 +154,7 @@ func (w propWriter) padding(tag string, p CellPadding) error {
 		if s.v == nil {
 			continue
 		}
-		if err := w.width(n, s.side, TableWidth{Unit: "points", Points: *s.v}); err != nil {
+		if err := w.width(n, model.Side(w.bag, s.side), TableWidth{Unit: "points", Points: *s.v}); err != nil {
 			return err
 		}
 	}
@@ -151,7 +163,8 @@ func (w propWriter) padding(tag string, p CellPadding) error {
 
 // borders writes the sides of a borders child w:tag (w:tblBorders,
 // w:tcBorders): style, colour (theme colour attributes go) and width in
-// eighths of a point.
+// eighths of a point, each side named as the container's conformance
+// class spells it (model.Side: w:start and w:end in a Strict part).
 func (w propWriter) borders(tag string, b TableBorders) error {
 	n, err := w.ensure(w.bag, tag)
 	if err != nil {
@@ -165,7 +178,7 @@ func (w propWriter) borders(tag string, b TableBorders) error {
 		if s.v == nil {
 			continue
 		}
-		e, err := w.ensure(n, s.side)
+		e, err := w.ensure(n, model.Side(w.bag, s.side))
 		if err != nil {
 			return err
 		}
@@ -194,7 +207,11 @@ func (w propWriter) borders(tag string, b TableBorders) error {
 }
 
 // onOff writes an on/off row property: Word's bare element for on, "off"
-// for off.
+// for off, or "0" in a Strict part. The pinned Transitional schema's
+// ST_OnOff (shared-commonSimpleTypes.xsd) is the union of xsd:boolean
+// and ST_OnOff1, on and off; "0" is xsd:boolean's, valid in both
+// classes, and what Word's Strict files write for off (w:autoSpaceDN in
+// the styles of the corpus's tdf116410.docx).
 func (w propWriter) onOff(tag string, on bool) error {
 	n, err := w.ensure(w.bag, tag)
 	if err != nil {
@@ -203,7 +220,11 @@ func (w propWriter) onOff(tag string, on bool) error {
 	if on {
 		return w.unset(n, "val")
 	}
-	return w.set(n, "val", "off")
+	off := "off"
+	if model.IsStrict(w.bag) {
+		off = "0"
+	}
+	return w.set(n, "val", off)
 }
 
 // clears removes the children the clear list names, by field.

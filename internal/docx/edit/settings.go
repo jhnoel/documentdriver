@@ -43,7 +43,7 @@ func (w *Workspace) EnsureSettingsPart() (string, error) {
 	}
 	w.core.DeclarePart(name)
 	w.core.DeclarePart(opc.ContentTypesName)
-	if _, err := w.pkg.AddPart(name, []byte(emptySettings), ctypes.CTWordprocessingmlSettings); err != nil {
+	if _, err := w.pkg.AddPart(name, []byte(w.PartXML(emptySettings)), ctypes.CTWordprocessingmlSettings); err != nil {
 		return "", err
 	}
 	rels, err := w.pkg.Rels(w.doc)
@@ -51,7 +51,7 @@ func (w *Workspace) EnsureSettingsPart() (string, error) {
 		return "", err
 	}
 	w.core.DeclarePart(rels.Name())
-	if _, err := rels.Add(ctypes.RelSettings, path.Base(name), false); err != nil {
+	if _, err := rels.Add(w.RelType(ctypes.RelSettings), path.Base(name), false); err != nil {
 		return "", err
 	}
 	return name, nil

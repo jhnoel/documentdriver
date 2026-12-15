@@ -410,7 +410,7 @@ func (env *Env) hyperlink(target string) (string, error) {
 		}
 	}
 	env.WS.Core().DeclarePart(rels.Name())
-	id, err := rels.Add(ctypes.RelHyperlink, target, true)
+	id, err := rels.Add(env.WS.RelType(ctypes.RelHyperlink), target, true)
 	if err != nil {
 		return "", err
 	}
@@ -418,18 +418,24 @@ func (env *Env) hyperlink(target string) (string, error) {
 }
 
 // declareRelPrefix makes sure the part's root binds a prefix to the
-// relationships namespace (r, transitional, unless one is bound).
+// relationships namespace (r, in the URI of the root's conformance
+// class: Strict in a Strict part, else Transitional, unless one is
+// bound).
 func (env *Env) declareRelPrefix(part string) error {
 	doc, err := env.WS.Tree(part)
 	if err != nil {
 		return err
 	}
+	uri := core.REL.URIs[0]
 	if root := doc.Root(); root != nil {
 		for _, uri := range core.REL.URIs {
 			if p, ok := root.LookupNamespace(uri); ok && p != "" {
 				return nil
 			}
 		}
+		if model.IsStrict(root) {
+			uri = core.REL.URIs[1]
+		}
 	}
-	return env.WS.Core().EnsureRootNamespace(part, core.REL.Prefix, core.REL.URIs[0], false)
+	return env.WS.Core().EnsureRootNamespace(part, core.REL.Prefix, uri, false)
 }

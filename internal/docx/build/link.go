@@ -29,7 +29,7 @@ func Linker(ws *docxedit.Workspace, part string) func(string) (string, error) {
 			return id, nil
 		}
 		ws.Core().DeclarePart(rels.Name())
-		id, err := rels.Add(ctypes.RelHyperlink, href, true)
+		id, err := rels.Add(ws.RelType(ctypes.RelHyperlink), href, true)
 		if err == nil {
 			links[href] = id
 		}

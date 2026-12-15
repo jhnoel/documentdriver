@@ -398,7 +398,6 @@ var clonePairAllowed = map[string]string{ //nolint:gosec // G101: pair keys name
 	"internal/docx/integrity/zip.go:countingReader.ReadByte=internal/opc/limits.go:countReader.ReadByte": "docx side left by this pass; docx consolidation pass",
 	"internal/docx/math/xml.go:escapeText=internal/docx/view/render.go:escapeText":                       "docx side left by this pass; docx consolidation pass",
 	"internal/docx/math/xml.go:localName=internal/docx/model/xml.go:attrLocal":                           "docx side left by this pass; docx consolidation pass",
-	"internal/docx/ops/run_paragraph_format.go:qname=internal/docx/revise/settle.go:wName":               "docx side left by this pass; docx consolidation pass",
 	"internal/ooxml/tree/chars.go:allDigits=internal/ooxml/xmlscan/codec.go:allDigits":                   "tokenizer keeps its private validating helper (S1b); xmlscan's decoder is the shared codec",
 	"internal/ooxml/tree/chars.go:allHex=internal/ooxml/xmlscan/codec.go:allHex":                         "tokenizer keeps its private validating helper (S1b); xmlscan's decoder is the shared codec",
 	"internal/opc/save.go:samePath=internal/plan/tx.go:sameFile":                                         "plan imports opc, so opc cannot import plan's helper; shared-engine keep",

@@ -58,11 +58,14 @@ func (env *Env) paragraph(at ParagraphAddress) (*tree.Node, string, error) {
 }
 
 // pprState is the modelled paragraph-property state (typed.rs PPrState).
-// left and right are the margins in twips, read from w:left (w:right)
-// or, without it, its strict name w:start (w:end); leftForms and
-// rightForms are the margin's other attributes as they stand (w:start
-// beside w:left, the character units), "" for none, so a margin written
-// in another form is a change even where its twips are the same.
+// left and right are the margins in twips, read from the name the
+// part's conformance class writes them under (w:left and w:right in a
+// Transitional part, w:start and w:end in a Strict one: model.Side) or,
+// without it, the other (marginState); leftForms and rightForms are the
+// margin's other attributes as they stand (w:start beside w:left, the
+// character units), "" for none, so a margin written in another form is
+// a change even where its twips are the same. jc is the alignment as
+// the part spells it (start for left in a Strict part).
 type pprState struct {
 	style, jc                       *string
 	firstLineChars, hangingChars    *int64
@@ -111,23 +114,29 @@ func readPPr(p *tree.Node) pprState {
 	ind := model.ChildW(ppr, "ind")
 	s.firstLineChars, s.hangingChars = attrInt(ind, "firstLineChars"), attrInt(ind, "hangingChars")
 	s.firstLine, s.hanging = attrInt(ind, "firstLine"), attrInt(ind, "hanging")
-	s.left, s.leftForms = marginState(ind, "left")
-	s.right, s.rightForms = marginState(ind, "right")
+	s.left, s.leftForms = marginState(ind, model.Side(p, "left"))
+	s.right, s.rightForms = marginState(ind, model.Side(p, "right"))
 	sp := model.ChildW(ppr, "spacing")
 	s.spaceBefore, s.spaceAfter, s.line = attrInt(sp, "before"), attrInt(sp, "after"), attrInt(sp, "line")
 	s.lineRule = attrStr(sp, "lineRule")
 	return s
 }
 
-// marginState returns the margin local ("left" or "right") w:ind
-// element ind (nil for none) states in twips, from local or, without
-// it, its strict name, and its other attributes (otherIndentForms) as
+// marginState returns the margin local w:ind element ind (nil for none)
+// states in twips, from local (left or right, or in a Strict part start
+// or end, a universal measure read to the twip) or, without it, the
+// margin's other name, and its other attributes (otherIndentForms) as
 // they stand, "" for none.
 func marginState(ind *tree.Node, local string) (*int64, string) {
 	if ind == nil {
 		return nil, ""
 	}
 	v := attrInt(ind, local)
+	if a, ok := model.Attr(ind, local); ok && v == nil && (local == "start" || local == "end") {
+		if t, ok := model.TwipsMeasure(a); ok {
+			v = &t
+		}
+	}
 	var forms strings.Builder
 	for _, other := range otherIndentForms[local] {
 		if a, ok := model.Attr(ind, other); ok {
@@ -157,8 +166,12 @@ func (s pprState) equal(t pprState) bool {
 		eqI(s.spaceAfter, t.spaceAfter) && eqI(s.line, t.line) && eqS(s.lineRule, t.lineRule)
 }
 
-// target is para_format_target: the state after the request.
-func (o *FormatParagraph) target(cur pprState) pprState {
+// target is para_format_target: the state after the request, in the
+// names of the conformance class strict says the paragraph's part is
+// in (an alignment of left is start in a Strict part: model.SideIn).
+// An alignment the paragraph already has under its other name (start
+// for left, as read shows it: model.SideOf) is kept.
+func (o *FormatParagraph) target(cur pprState, strict bool) pprState {
 	t := cur
 	if o.Style != nil {
 		t.style = new(*o.Style)
@@ -168,7 +181,9 @@ func (o *FormatParagraph) target(cur pprState) pprState {
 		if a == "justify" {
 			a = "both"
 		}
-		t.jc = &a
+		if cur.jc == nil || model.SideOf(*cur.jc) != model.SideOf(a) {
+			t.jc = new(model.SideIn(strict, a))
+		}
 	}
 	if o.IndentLeft != nil {
 		t.left, t.leftForms = new(int64(*o.IndentLeft)), ""
@@ -226,11 +241,12 @@ func (o *FormatParagraph) target(cur pprState) pprState {
 
 // cancelChars records in t, the state after the request, the zero
 // character unit each indent the request sets needs where the paragraph
-// inherits a nonzero one (chars, from view.InheritedIndentChars): the
-// written indent's own forms are then that zero alone (Word's way to
-// let twips override a style's character indent), so a paragraph
-// already holding it is unchanged.
-func (o *FormatParagraph) cancelChars(t *pprState, chars []string) {
+// inherits a nonzero one (chars, from view.InheritedIndentChars, in
+// Transitional names): the written indent's own forms are then that
+// zero alone (Word's way to let twips override a style's character
+// indent), named as the conformance class strict says the part is in
+// spells it, so a paragraph already holding it is unchanged.
+func (o *FormatParagraph) cancelChars(t *pprState, chars []string, strict bool) {
 	zero := func(name string) *int64 {
 		if slices.Contains(chars, name) {
 			return new(int64(0))
@@ -238,10 +254,10 @@ func (o *FormatParagraph) cancelChars(t *pprState, chars []string) {
 		return nil
 	}
 	if o.IndentLeft != nil && slices.Contains(chars, "leftChars") {
-		t.leftForms = "leftChars=0 "
+		t.leftForms = model.SideIn(strict, "leftChars") + "=0 "
 	}
 	if o.IndentRight != nil && slices.Contains(chars, "rightChars") {
-		t.rightForms = "rightChars=0 "
+		t.rightForms = model.SideIn(strict, "rightChars") + "=0 "
 	}
 	if o.FirstLineIndent != nil {
 		t.firstLineChars, t.hangingChars = zero("firstLineChars"), zero("hangingChars")
@@ -320,7 +336,7 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 		return reject("operation_failed", "at", "blocked in paragraph %s: the paragraph already has a pending format change (w:pPrChange) — incompatible with a new change; accept or reject it before formatting again", id)
 	}
 	cur := readPPr(p)
-	want := o.target(cur)
+	want := o.target(cur, model.IsStrict(p))
 	var chars []string
 	if o.IndentLeft != nil || o.IndentRight != nil || o.FirstLineIndent != nil {
 		style := ""
@@ -328,7 +344,7 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 			style = *want.style
 		}
 		chars = view.LoadStyles(env.ReadModel()).InheritedIndentChars(style, want.style != nil)
-		o.cancelChars(&want, chars)
+		o.cancelChars(&want, chars, model.IsStrict(p))
 	}
 	if want.equal(cur) {
 		return nil
@@ -354,7 +370,8 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 // (writtenIndentForm, chars from view.InheritedIndentChars); a left or
 // right indent cleared takes its strict and character-unit forms with
 // it (otherIndentForms). Each margin is written only when it changes,
-// so the other keeps its form.
+// so the other keeps its form, under the name the part's conformance
+// class gives it (model.Side: w:start and w:end in a Strict part).
 func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState, chars []string) error {
 	val := func(local string, v *string) error {
 		if v == nil {
@@ -410,7 +427,7 @@ func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState, chars []string
 			case local != "ind":
 			case a.v != nil:
 				err = writtenIndentForm(h, c, a.local, chars)
-			case a.local == "left" || a.local == "right":
+			case a.local == "left" || a.local == "right" || a.local == "start" || a.local == "end":
 				err = removeOtherIndentForms(h, c, a.local)
 			}
 			if err != nil {
@@ -430,12 +447,12 @@ func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState, chars []string
 		}
 	}
 	if !eqI(cur.left, want.left) || cur.leftForms != want.leftForms {
-		if err := set("ind", []attr{{"left", want.left, nil}}); err != nil {
+		if err := set("ind", []attr{{model.Side(ppr, "left"), want.left, nil}}); err != nil {
 			return err
 		}
 	}
 	if !eqI(cur.right, want.right) || cur.rightForms != want.rightForms {
-		if err := set("ind", []attr{{"right", want.right, nil}}); err != nil {
+		if err := set("ind", []attr{{model.Side(ppr, "right"), want.right, nil}}); err != nil {
 			return err
 		}
 	}
@@ -449,8 +466,15 @@ func applyPPr(h *core.Handle, ppr *tree.Node, cur, want pprState, chars []string
 	return nil
 }
 
-// qname is the qualified name of WordprocessingML attribute local at n.
+// qname is the qualified name of WordprocessingML attribute local at n:
+// in the prefix bound to n's own WordprocessingML namespace (Strict in
+// a Strict part), else to the Transitional one, else w.
 func qname(n *tree.Node, local string) string {
+	if docxedit.WML.Has(n) {
+		if p, ok := n.LookupNamespace(n.Space()); ok && p != "" {
+			return p + ":" + local
+		}
+	}
 	if p, ok := n.LookupNamespace(model.NSW); ok && p != "" {
 		return p + ":" + local
 	}

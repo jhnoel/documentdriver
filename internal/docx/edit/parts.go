@@ -17,7 +17,7 @@ import (
 // cannot register a part (opc.ErrContentTypes) or the name is taken. A
 // name for a part that may occur more than once comes from PartName.
 func (w *Workspace) AddPart(rel, ct, name, empty string) (string, error) {
-	return w.AddPartFrom(w.doc, rel, ct, name, []byte(empty))
+	return w.AddPartFrom(w.doc, rel, ct, name, []byte(w.PartXML(empty)))
 }
 
 // AddPartFrom is AddPart with the part's bytes and the relationship from
@@ -42,7 +42,7 @@ func (w *Workspace) AddPartFrom(source, rel, ct, name string, data []byte) (stri
 		return "", err
 	}
 	w.core.DeclarePart(rels.Name())
-	return rels.Add(rel, relTarget(source, name), false)
+	return rels.Add(w.RelType(rel), relTarget(source, name), false)
 }
 
 // RelateFrom adds a relationship of type rel from part source to the
@@ -54,7 +54,7 @@ func (w *Workspace) RelateFrom(source, rel, name string) (string, error) {
 		return "", err
 	}
 	w.core.DeclarePart(rels.Name())
-	return rels.Add(rel, relTarget(source, name), false)
+	return rels.Add(w.RelType(rel), relTarget(source, name), false)
 }
 
 // relTarget is the relationship target of part name from part source:

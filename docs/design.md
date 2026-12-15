@@ -3042,6 +3042,27 @@ byte-for-byte unchanged (below).
 - Each docx property or operation lands as a `laws.Suite` entry whose
   `Read` goes through the docx read model, as the pptx ones go through
   the views.
+- **Strict writes (2026-12-15).** The edit core already maps a new
+  element's namespace to the family the part uses; names and values do
+  not map, so a write into a Strict part asks `model.Side` (left, right,
+  leftChars, rightChars become start, end, startChars, endChars) and
+  read and the no-op checks fold them back with `model.SideOf`. The
+  table is every pair the pinned Transitional `wml.xsd` declares in one
+  type (CT_Ind's attributes; CT_TblBorders, CT_TcBorders, CT_TblCellMar
+  and CT_TcMar's children; ST_Jc, ST_JcTable and ST_TabJc's values),
+  found by script, and the corpus's Word-saved Strict files use only the
+  second names; `w:pgMar` keeps `w:left`/`w:right`. A row's off is `0`
+  in a Strict part (ST_OnOff's `on`/`off` are its Transitional union
+  member ST_OnOff1). A part or relationship an operation adds goes
+  through `edit.Workspace.AddPart`/`AddPartFrom`/`RelType`/`PartXML`,
+  which write the Strict namespaces and rebase officeDocument
+  relationship types on the package's own officeDocument relationship.
+  No Strict schema is pinned (the 5th-edition Strict zip was checked
+  once for run-property order and not kept), so other differences
+  between the classes (percentage and measure forms, other unions) are
+  not derived yet: pinning the Strict schema by checksum in an ignored
+  cache, as the MS-VSDX one is, would let a script list them and the
+  conformance gate validate Strict outputs.
 
 ### Engine additions (P4a, 2026-11-13)
 

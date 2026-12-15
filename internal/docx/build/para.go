@@ -5,6 +5,7 @@ import (
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -55,7 +56,7 @@ func Properties(h *core.Handle, p *tree.Node, a html.ParaAttrs) error {
 	css := ""
 	if a.CSS.OK {
 		var err error
-		if css, err = html.ParagraphProperties(a.CSS.V); err != nil {
+		if css, err = html.ParagraphPropertiesIn(a.CSS.V, func(n string) string { return model.Side(p, n) }); err != nil {
 			return contentErr("%s", err.Error())
 		}
 	}

@@ -85,27 +85,8 @@ func (p *Plan) DefineStyles(ws *docxedit.Workspace) error {
 		if pkg.Has(name) {
 			return reject("unreadable_target", "styles", "%s exists without a styles relationship", name)
 		}
-		ns, rel := model.NSW, ctypes.RelStyles
-		_, doc, err := env.Main()
-		if err != nil {
-			return err
-		}
-		if doc.Root() != nil && doc.Root().Space() == model.NSStrictW {
-			ns = model.NSStrictW
-			roots, err := pkg.Rels("/")
-			if err != nil {
-				return reject("unreadable_target", "styles", "cannot read package relationships: %v", err)
-			}
-			for _, r := range roots.All() {
-				if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
-					if strict, ok := ctypes.Rebase(r.Type, rel); ok {
-						rel = strict
-					}
-					break
-				}
-			}
-		}
-		if _, err := ws.AddPart(rel, ctypes.CTWordprocessingmlStyles, name, `<w:styles xmlns:w="`+ns+`"/>`); err != nil {
+		// AddPart writes it in the main document's conformance class.
+		if _, err := ws.AddPart(ctypes.RelStyles, ctypes.CTWordprocessingmlStyles, name, `<w:styles xmlns:w="`+model.NSW+`"/>`); err != nil {
 			return reject("unreadable_target", "styles", "cannot add styles part: %v", err)
 		}
 	}

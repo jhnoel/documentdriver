@@ -554,12 +554,14 @@ func collectRunCSS(n *tree.Node, name, val string, m map[string]string) {
 }
 
 // collectParagraphCSS adds paragraph property n's CSS for name and val
-// to m. The indents (w:ind) resolve across the cascade's layers, not one
+// to m. An alignment of start or end, Strict's names of left and right
+// (model.SideOf), shows as left or right, as w:start shows as a left
+// margin. The indents (w:ind) resolve across the cascade's layers, not one
 // layer at a time: paragraphCascade declares them.
 func collectParagraphCSS(n *tree.Node, name, val string, m map[string]string) {
 	switch name {
 	case "jc":
-		switch val {
+		switch val = model.SideOf(val); val {
 		case "left", "right", "center":
 			m["text-align"] = val
 		case "both":

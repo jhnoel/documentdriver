@@ -2765,10 +2765,17 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   `read`'s markup sent back writes nothing; an indent that changes, by
   `paragraph.replace` or `paragraph.format` (`indent_left`,
   `indent_right`, `first_line_indent`), is written in twips (`w:left`,
-  `w:right`, `w:firstLine` or `w:hanging`) in place of its other forms,
+  `w:right`, `w:firstLine` or `w:hanging`; in a Strict document
+  `w:start` and `w:end` for the margins) in place of its other forms,
   with a zero character unit where the paragraph would inherit a
   nonzero one, so `read` then shows the value written; the other
   indents keep their form (contract change, owner sign-off pending).
+- An alignment held as `start` or `end` (Strict's names of `left` and
+  `right`, which Transitional also has: a paragraph's `w:jc`, a
+  table's or row's), and a table's or cell's margin or border held as
+  `w:start` or `w:end`, show as `left` or `right`; an alignment set to
+  the one `read` shows under either name is unchanged (contract change,
+  owner sign-off pending).
 - `paragraph.replace` refuses, in both modes and before it reads the
   html, a paragraph whose content it cannot keep whole, with
   `operation_failed` at `at` (`help paragraph.replace` lists these):
@@ -3431,7 +3438,15 @@ Real files have defects the tool did not make. The rule:
   `--kind document` on the same file succeeds, with a note.
 - **Strict OOXML** (ISO/IEC 29500 Strict namespaces) is opened, read and
   edited like Transitional; new content is written in the namespaces the
-  part already uses, and the file is never converted. **xlsx**: a Strict
+  part already uses, and the file is never converted. **docx**: a
+  Strict document's writes take Strict's names where Transitional has
+  two: margins, sides and alignments are `start` and `end`, never `left`
+  and `right` (`w:ind`, `w:jc`, table and cell margins and borders), an
+  off is `0`, never `off`, and a part an operation adds (numbering,
+  header, footer, notes, comments, settings, styles) and every
+  relationship it adds (a hyperlink's included) are in the Strict
+  namespaces and relationship types (contract change, owner sign-off
+  pending). **xlsx**: a Strict
   workbook's ISO 8601 date cells (`t="d"`) are read as dates.
 - Unknown extensions, vendor markup and `mc:AlternateContent` are kept as
   they are and edited only when an op targets them.

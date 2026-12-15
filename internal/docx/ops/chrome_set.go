@@ -323,7 +323,7 @@ func (env *Env) storyLink(part string) func(string) (string, error) {
 			return "", err
 		}
 		env.WS.Core().DeclarePart(rels.Name())
-		if id, err = rels.Add(ctypes.RelHyperlink, target, true); err != nil {
+		if id, err = rels.Add(env.WS.RelType(ctypes.RelHyperlink), target, true); err != nil {
 			return "", err
 		}
 		return id, env.declareRelPrefix(part)

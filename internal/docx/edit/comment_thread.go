@@ -246,7 +246,7 @@ func (w *Workspace) addCommentPart(k int) (string, error) {
 	}
 	w.core.DeclarePart(name)
 	w.core.DeclarePart(opc.ContentTypesName)
-	if _, err := w.pkg.AddPart(name, []byte(kind.empty), kind.ct); err != nil {
+	if _, err := w.pkg.AddPart(name, []byte(w.PartXML(kind.empty)), kind.ct); err != nil {
 		return "", err
 	}
 	rels, err := w.pkg.Rels(w.doc)
@@ -254,7 +254,7 @@ func (w *Workspace) addCommentPart(k int) (string, error) {
 		return "", err
 	}
 	w.core.DeclarePart(rels.Name())
-	if _, err := rels.Add(kind.rel, path.Base(name), false); err != nil {
+	if _, err := rels.Add(w.RelType(kind.rel), path.Base(name), false); err != nil {
 		return "", err
 	}
 	return name, nil

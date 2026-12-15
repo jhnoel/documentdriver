@@ -163,7 +163,7 @@ func (f *TableFormat) apply(w propWriter) error {
 		}
 	}
 	if f.Alignment != nil {
-		if err := w.val("jc", *f.Alignment); err != nil {
+		if err := w.align(*f.Alignment); err != nil {
 			return err
 		}
 	}
