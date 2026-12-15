@@ -1160,10 +1160,10 @@ func pageNameSuite() *laws.Suite[string] {
 	}
 }
 
-// pageSizeSuite is the page size suite: page.set size. A page
-// whose print orientation disagrees with its size orientation is
-// not a target: setting its size materialises the print cell, so
-// it has no size identity.
+// pageSizeSuite is the page size suite: page.set size. Every page
+// with a derived size is a target, including one whose print
+// orientation disagrees with its size orientation: read's size sent
+// back alone leaves the print cell as stored (hunt finding 7).
 func pageSizeSuite() *laws.Suite[[2]float64] {
 	return &laws.Suite[[2]float64]{
 		Name: "page-size",
@@ -1175,9 +1175,6 @@ func pageSizeSuite() *laws.Suite[[2]float64] {
 			var out []laws.Value[[2]float64]
 			for _, lp := range pages {
 				if !lp.page.HasSize || lawThePageDependent(lp) {
-					continue
-				}
-				if lp.page.Orientation != "" && lp.page.PrintOrientation != "" && lp.page.PrintOrientation != lp.page.Orientation {
 					continue
 				}
 				out = append(out, laws.Value[[2]float64]{

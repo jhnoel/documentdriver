@@ -1975,7 +1975,10 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   orientation alone (it stored the size's print orientation on the 4
   corpus pages whose print orientation differs from their shape:
   apache-poi and apache-tika 60489, vsdx-js BasicShapes and
-  FlowchartShapes).
+  FlowchartShapes). The `page-size` law suite no longer skips those
+  pages: `TestPageSizeLawsCorpus` runs it, stored and as read shows
+  it, over the corpus (84 page targets, 4 with a differing print
+  orientation, every identity a no-op, 76 varied sizes read back).
 - **prop.set identity on formula-bound rows (corpus sweep).** prop.set
   checked the Value formula before comparing values, so read's value
   sent back to a row bound to a formula vsdx does not evaluate
