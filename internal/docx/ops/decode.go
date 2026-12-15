@@ -340,8 +340,15 @@ func (r *RevisionScope) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	switch v.Kind {
 	case cli.String:
 		id, ok := strings.CutPrefix(v.Str, "revision:")
-		if !ok || !isRevisionNumber(id) {
+		if !ok {
 			bad(d, v, path, "at must be a revision address (revision:N, N the revision's decimal id, with ~k (k from 2) for the kth revision read lists with that id) or a list of paragraph addresses")
+			return
+		}
+		if !isRevisionNumber(id) {
+			// A malformed address is a value that breaks a rule, found with
+			// the plan (5596cfd, contract section 6), as a malformed
+			// paragraph address is.
+			badAddress(d, v, path, "at must be a revision address (revision:N, N the revision's decimal id, with ~k (k from 2) for the kth revision read lists with that id) or a list of paragraph addresses")
 			return
 		}
 		*r = RevisionScope{ID: id}

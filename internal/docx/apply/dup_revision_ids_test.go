@@ -88,14 +88,14 @@ func TestDuplicateRevisionIDsInOneStory(t *testing.T) {
 
 // TestRevisionAddressTildeForm: revision:N~k takes k from 2 without a
 // leading zero, as a repeated paragraph id does; any other form is
-// invalid_plan at the field (the decoder's code, as for a malformed
-// paragraph address), before the document is read.
+// invalid_operation at the field, as a malformed paragraph address is
+// (5596cfd, contract section 6), found before the document is read.
 func TestRevisionAddressTildeForm(t *testing.T) {
 	in := dupRevisionDoc(t)
 	for _, at := range []string{"5~1", "5~0", "5~02", "5~", "~2", "5~2~2", "5~x"} {
 		d := refusedAt(t, in, laws.Direct, atRevision("accept", at))
-		if d.Code != "invalid_plan" || d.Path != "ops[0].at" {
-			t.Errorf("revision:%s: %s at %s (%s), want invalid_plan at ops[0].at", at, d.Code, d.Path, d.Message)
+		if d.Code != "invalid_operation" || d.Path != "ops[0].at" {
+			t.Errorf("revision:%s: %s at %s (%s), want invalid_operation at ops[0].at", at, d.Code, d.Path, d.Message)
 		}
 	}
 	if d := refusedAt(t, in, laws.Direct, atRevision("accept", "0~9")); d.Code != "not_found" {
