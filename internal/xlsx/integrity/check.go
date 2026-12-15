@@ -100,27 +100,19 @@ func (c *checker) run() {
 		c.f.add(PackageContentTypes, "", "", err.Error())
 		c.ct = nil
 	}
-	root, err := c.pkg.Rels("/")
-	if err != nil {
+	if _, err := c.pkg.Rels("/"); err != nil {
 		c.f.add(PackageRels, opc.PackageRelsName, "", err.Error())
 		return
 	}
-	var wb string
-	for _, r := range root.All() {
-		if !ctypes.Is(r.Type, ctypes.RelOfficeDocument) || r.External() {
-			continue
+	wb, err := sml.WorkbookPart(c.pkg)
+	if err != nil {
+		var mp *sml.MainPartError
+		switch {
+		case errors.As(err, &mp) && mp.Missing != "":
+			c.f.add(PackagePartMissing, "", mp.Missing, mp.Message)
+		default:
+			c.f.add(PackageNoWorkbook, "", "", err.Error())
 		}
-		if wb, err = root.TargetPart(r); err != nil {
-			continue
-		}
-		break
-	}
-	if wb == "" {
-		c.f.add(PackageNoWorkbook, "", "", "no officeDocument relationship")
-		return
-	}
-	if !c.pkg.Has(wb) {
-		c.f.add(PackagePartMissing, "", wb, "workbook part "+wb+" is missing")
 		return
 	}
 	c.expectType(wb, ctypes.CTSpreadsheetmlSheetMain, ctypes.CTSpreadsheetmlTemplateMain,

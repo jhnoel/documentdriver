@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
@@ -98,6 +99,8 @@ func TestKinds(t *testing.T) {
 		{"content type mismatch", baseParts().set("[Content_Types].xml", strings.Replace(baseParts()["[Content_Types].xml"], "spreadsheetml.styles+xml", "spreadsheetml.sharedStrings+xml", 1)), PackageTypeMismatch},
 		{"calcChain without rel", baseParts().set("xl/calcChain.xml", hdrMain+`<calcChain `+xmlnsS+`/>`), PackageCalcChain},
 		{"no workbook", baseParts().set("_rels/.rels", hdrMain+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`), PackageNoWorkbook},
+		{"two workbooks", baseParts().set("_rels/.rels", hdrMain+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="`+ctypes.RelOfficeDocument+`" Target="xl/gone.xml"/><Relationship Id="rId2" Type="`+ctypes.RelOfficeDocument+`" Target="xl/workbook.xml"/></Relationships>`), PackageNoWorkbook},
+		{"workbook target missing", baseParts().set("_rels/.rels", hdrMain+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="`+ctypes.RelOfficeDocument+`" Target="xl/gone.xml"/></Relationships>`), PackagePartMissing},
 		{"workbook root", baseParts().set("xl/workbook.xml", hdrMain+`<styleSheet `+xmlnsS+`/>`), WorkbookRoot},
 		{"workbook malformed", baseParts().set("xl/workbook.xml", `<workbook>`), XMLMalformed},
 	}

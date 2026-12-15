@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/schema"
 	"github.com/jhnoel/documentdriver/internal/ooxml/splice"
@@ -127,28 +126,20 @@ type Workspace struct {
 	recalc bool
 }
 
-// New returns a workspace over pkg: the workbook part is the target of
-// the package's officeDocument relationship, and its sheets are read
-// from its tree. Errors (invalid_document): an *opc.MainPartError for a
-// workbook part that is not related, missing, not well formed or under
-// another root, or the workbook's relationships failing to parse.
+// New returns a workspace over pkg: the workbook part is the one
+// sml.WorkbookPart resolves, as read takes it, and its sheets are read
+// from its tree. Errors (invalid_document): sml.WorkbookPart's (an
+// *sml.MainPartError, or opc's error for unreadable package
+// relationships), an *opc.MainPartError for a workbook
+// part that is not well formed or under another root, or the workbook's
+// relationships failing to parse.
 func New(pkg *opc.Package) (*Workspace, error) {
 	w := &Workspace{pkg: pkg, core: core.New(pkg, coreFormat), big: map[string]bool{}, open: map[string]*Sheet{}}
-	rels, err := pkg.Rels("/")
+	wb, err := sml.WorkbookPart(pkg)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range rels.All() {
-		if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
-			if p, err := rels.TargetPart(r); err == nil {
-				w.wb = p
-				break
-			}
-		}
-	}
-	if w.wb == "" || !pkg.Has(w.wb) {
-		return nil, mainPartError(w.wb, opc.ErrNoPart)
-	}
+	w.wb = wb
 	if err := w.readBook(); err != nil {
 		return nil, err
 	}

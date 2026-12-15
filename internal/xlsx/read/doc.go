@@ -28,12 +28,13 @@
 //
 //   - invalid_document: not a zip, a safety limit tripped (opc; also
 //     when it trips on a part read lazily, such as a worksheet or the
-//     shared strings: any error wrapping opc.ErrLimit), no
-//     officeDocument relationship or workbook part, a workbook part whose
-//     content type is not a SpreadsheetML workbook (a binary .xlsb), or a
-//     workbook part that is not well-formed XML or has no <workbook>
-//     root. An encrypted workbook is a compound file, not a zip: the
-//     first case.
+//     shared strings: any error wrapping opc.ErrLimit), no workbook part
+//     (sml.WorkbookPart: no officeDocument relationship, several, or a
+//     target the package lacks; read and apply word it the same), a
+//     workbook part whose content type is not a SpreadsheetML workbook
+//     (a binary .xlsb), or a workbook part that is not well-formed XML or
+//     has no <workbook> root. An encrypted workbook is a compound file,
+//     not a zip: the first case.
 //   - usage (cmd/xlsx checks): a bad --limit; --kind workbook with
 //     --range or --sheet; --view, --limit or --group out of place.
 //   - invalid_operation: a malformed address (path --range or --sheet,
