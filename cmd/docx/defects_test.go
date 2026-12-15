@@ -88,21 +88,29 @@ func TestUnreadablePartsRefuseAtTheOp(t *testing.T) {
 	}
 }
 
-// TestUnreadablePackageRelationships (contract section 10): a document
-// whose _rels/.rels is not well formed is read with a note, and a body
-// edit applies: the main part is found as read finds it.
+// TestUnreadablePackageRelationships (contract section 10, rulings R7
+// and C-batch3-3, replacing the read-with-a-note and apply this test
+// first asserted): a document whose _rels/.rels is not well formed has
+// no relationship that names its main part, so read and a body edit are
+// invalid_document, no path, in opc's words ("_rels/.rels is not
+// well-formed XML (line ..."), as in the other three tools, and nothing
+// is written.
 func TestUnreadablePackageRelationships(t *testing.T) {
 	doc, second := noteDoc(t)
 	in := laws.WithParts(t, doc, map[string]string{"_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relation`})
-	code, stdout, errs := runCLI(t, "read", in)
-	if code != 0 || !strings.Contains(stdout, "_rels/.rels") || laws.Unexplained(stdout) != "" {
-		t.Errorf("read: exit %d %+v %.400s", code, errs, stdout)
+	refused := func(what string, code int, errs []cli.Error) {
+		t.Helper()
+		if code != 1 || len(errs) != 1 || errs[0].Code != cli.CodeInvalidDocument || errs[0].Path != "" ||
+			!strings.HasPrefix(errs[0].Message, "_rels/.rels is not well-formed XML (line ") || laws.Unexplained(errs[0].Message+" "+errs[0].Detail) != "" {
+			t.Errorf("%s: exit %d %+v, want invalid_document, no path, _rels/.rels is not well-formed XML", what, code, errs)
+		}
 	}
+	code, _, errs := runCLI(t, "read", in)
+	refused("read", code, errs)
 	out := filepath.Join(t.TempDir(), "out.docx")
-	if code, _, errs := runCLI(t, "apply", in, planFile(t, `[{"op":"paragraph.insert","at":"`+second+`","position":"after","html":"<p>added</p>"}]`), "-o", out); code != 0 {
-		t.Fatalf("paragraph.insert: exit %d %+v", code, errs)
-	}
-	if _, stdout, _ := runCLI(t, "read", out); !strings.Contains(stdout, ">added<") {
-		t.Errorf("read back: %.400s", stdout)
+	code, _, errs = runCLI(t, "apply", in, planFile(t, `[{"op":"paragraph.insert","at":"`+second+`","position":"after","html":"<p>added</p>"}]`), "-o", out)
+	refused("paragraph.insert", code, errs)
+	if _, err := os.Stat(out); err == nil {
+		t.Errorf("a refused plan wrote %s", out)
 	}
 }

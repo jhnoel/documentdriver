@@ -61,6 +61,15 @@ func writeDocx(t *testing.T, path, document string) {
 	if _, err := w.Write([]byte(document)); err != nil {
 		t.Fatal(err)
 	}
+	// The relationship that names the main part: it is found only by
+	// relationship (ruling B67).
+	rels, err := zw.Create("_rels/.rels")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rels.Write([]byte(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="word/document.xml"/></Relationships>`)); err != nil {
+		t.Fatal(err)
+	}
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
