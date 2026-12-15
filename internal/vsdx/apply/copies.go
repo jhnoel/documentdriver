@@ -96,16 +96,98 @@ func shapeID(n *tree.Node) (uint32, bool) {
 }
 
 // carriedHazards returns the hazards of the findings carried into
-// copies: each on the copy's output address, its detail the finding's
-// and the input shape it was copied from, new false (ruling C17).
+// copies: each on the copy's output address, new (the output has an
+// occurrence the input did not; ruling C21), its detail the finding's
+// ending with the input shape it was copied from.
 func carriedHazards(carried []integrity.Carried) []plan.Hazard {
 	out := make([]plan.Hazard, 0, len(carried))
 	for _, c := range carried {
 		out = append(out, plan.Hazard{
 			Kind:   c.Kind,
 			ID:     c.At,
-			Detail: c.Detail + "; copied from " + c.Source + ", which has it in the input",
+			Detail: c.Detail + copiedFrom(c.Source),
+			New:    true,
 		})
 	}
 	return out
+}
+
+// copiedFrom returns the detail suffix of a hazard on a copy whose
+// source has the same kind in the input (ruling C21).
+func copiedFrom(source string) string {
+	return "; copied from " + source + ", which has it in the input"
+}
+
+// copyOrigin is where a copy came from: the page address it and its
+// source are on, and the source's shape ID in the input.
+type copyOrigin struct {
+	page   string
+	source uint32
+}
+
+// copyOrigins returns, for each copy of copies (copyPairs), its output
+// address mapped to its origin. A page's address is the one read gives
+// it: its ID, with ~n for the n-th page sharing that ID. A copy on a
+// part that is not a page of the drawing is left out.
+func copyOrigins(ws *edit.Workspace, copies map[integrity.ShapeRef]integrity.ShapeRef) map[string]copyOrigin {
+	if len(copies) == 0 {
+		return nil
+	}
+	pages := ws.Doc().Pages
+	pageAt := make(map[string]string, len(pages))
+	counts := make(map[uint32]int, len(pages))
+	for i := range pages {
+		counts[pages[i].ID]++
+		key := opc.PartKey(pages[i].Part)
+		if _, seen := pageAt[key]; !seen && pages[i].Part != "" {
+			pageAt[key] = vsd.PageID(pages[i].ID, counts[pages[i].ID])
+		}
+	}
+	out := make(map[string]copyOrigin, len(copies))
+	for c, s := range copies {
+		page, ok := pageAt[c.Part]
+		if !ok {
+			continue
+		}
+		out[vsd.ShapeID(page, c.ID, 1)] = copyOrigin{page: page, source: s.ID}
+	}
+	return out
+}
+
+// markCopies applies ruling C21 to the read-model hazards of the
+// output: a hazard on a copy (origins, by output address) is new,
+// even where its address had that kind in the input (a copy can take
+// the ID of a deleted shape), and when the copy's source has the same
+// kind in the input (input, as read shows it) its detail ends by
+// naming that source.
+func markCopies(hazards, input []plan.Hazard, origins map[string]copyOrigin) {
+	if len(origins) == 0 {
+		return
+	}
+	for i := range hazards {
+		o, ok := origins[hazards[i].ID]
+		if !ok {
+			continue
+		}
+		hazards[i].New = true
+		if src := sourceHazard(input, hazards[i].Kind, o); src != "" {
+			hazards[i].Detail += copiedFrom(src)
+		}
+	}
+}
+
+// sourceHazard returns the address of the input hazard of kind on
+// o's source shape, or "" when the source has no hazard of that kind.
+func sourceHazard(input []plan.Hazard, kind string, o copyOrigin) string {
+	for _, h := range input {
+		if h.Kind != kind {
+			continue
+		}
+		a, err := vsd.Parse(h.ID)
+		if err != nil || a.Kind != vsd.KindShape || a.InMaster || a.Shape != o.source || containerOf(a) != o.page {
+			continue
+		}
+		return h.ID
+	}
+	return ""
 }

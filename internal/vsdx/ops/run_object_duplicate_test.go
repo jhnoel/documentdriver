@@ -290,19 +290,19 @@ func TestObjectDuplicatePicture(t *testing.T) {
 	expectRefusal(t, src, `{"ops":[{"op":"object.duplicate","at":"page0/s2"}]}`, "at", "OLE object or ink")
 	// The guide s3 refers to style 4, which V15 lacks: its copy carries
 	// that unresolved style reference, the input's own defect (ruling
-	// C17), reported as a hazard on the copy, not new, naming s3.
+	// C17), reported as a hazard on the copy, new (ruling C21), naming s3.
 	res, err := apply.Run(src, parsePlan(t, `{"ops":[{"op":"object.duplicate","at":"page0/s3"}]}`), apply.Options{DryRun: true})
 	if err != nil {
 		t.Fatalf("guide with a missing style: %v, want the copy to carry it", err)
 	}
 	carried := false
 	for _, h := range res.Hazards {
-		if h.Kind == "unresolved-style" && h.ID == "page0/s4" && !h.New && strings.Contains(h.Detail, "page0/s4 has FillStyle 4") && strings.Contains(h.Detail, "copied from page0/s3") {
+		if h.Kind == "unresolved-style" && h.ID == "page0/s4" && h.New && strings.Contains(h.Detail, "page0/s4 has FillStyle 4") && strings.Contains(h.Detail, "copied from page0/s3") {
 			carried = true
 		}
 	}
 	if !carried {
-		t.Errorf("guide with a missing style: hazards %+v, want unresolved-style on page0/s4, new false, copied from page0/s3", res.Hazards)
+		t.Errorf("guide with a missing style: hazards %+v, want unresolved-style on page0/s4, new true, copied from page0/s3", res.Hazards)
 	}
 }
 

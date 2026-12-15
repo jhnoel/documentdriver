@@ -18,7 +18,8 @@ import (
 // The tests here hold ruling C17 for vsdx object.duplicate: a copy
 // carries what its source holds, defects of the input included. Each
 // integrity finding copied into the copy is a hazard on the copy, new
-// false, its detail naming the source; the copy never holds a kind of
+// true (ruling C21: the output has an occurrence the input did not),
+// its detail naming the source; the copy never holds a kind of
 // finding, or more of one, than its source held in the input.
 
 // styleDefectGroup is fixture V4 with child page0/s11 of group
@@ -50,7 +51,7 @@ func copiedHazards(res *plan.Result, kind string) []plan.Hazard {
 // TestDuplicateCarriesInputDefects: a copy of a shape holding an
 // integrity finding the input already had applies (contract §10), and
 // each copied finding is a hazard on the copy's output address, new
-// false, its detail naming the input shape it was copied from. A copy
+// true (ruling C21), its detail naming the input shape it was copied from. A copy
 // of the copy is budgeted by the input shape too.
 func TestDuplicateCarriesInputDefects(t *testing.T) {
 	for _, tc := range []struct {
@@ -85,8 +86,8 @@ func TestDuplicateCarriesInputDefects(t *testing.T) {
 			}
 			for _, h := range got {
 				src, ok := tc.want[h.ID]
-				if !ok || h.New || !strings.Contains(h.Detail, "copied from "+src) {
-					t.Errorf("hazard %+v: want id in %v, new false, detail naming %s", h, tc.want, src)
+				if !ok || !h.New || !strings.HasSuffix(h.Detail, "; copied from "+src+", which has it in the input") {
+					t.Errorf("hazard %+v: want id in %v, new true, detail ending with the source %s", h, tc.want, src)
 				}
 			}
 		})

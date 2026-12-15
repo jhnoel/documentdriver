@@ -192,6 +192,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 	if err != nil {
 		return nil, cli.Errorf(cli.CodeInternal, "", "%v", err)
 	}
+	origins := copyOrigins(ws, copies)
 
 	var sealedBytes []byte
 	var gateErr error
@@ -216,7 +217,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 		}
 		sealedBytes = sealed
 		res.Deleted = outputLacks(sealed, res.Base, p.Units, res.Deleted)
-		if err := finishUnits(&res, input, sealed, p.Units, res.Base, changed, opt.ChangedIDs); err != nil {
+		if err := finishUnits(&res, input, sealed, p.Units, res.Base, changed, opt.ChangedIDs, origins); err != nil {
 			return nil, err
 		}
 		res.Hazards = append(res.Hazards, carriedHazards(carried)...)
@@ -538,8 +539,9 @@ type objectProps struct {
 
 // finishUnits fills res.Changed from changed, read back from sealed
 // (the package as the plan leaves it), and res.Hazards from the hazards
-// of the changed pages in input and sealed, marked new with plan.MarkNew.
-func finishUnits(res *plan.Result, input, sealed []byte, units, base string, changed []string, changedIDs bool) error {
+// of the changed pages in input and sealed, marked new with plan.MarkNew
+// and, for the copies of origins, by markCopies (ruling C21).
+func finishUnits(res *plan.Result, input, sealed []byte, units, base string, changed []string, changedIDs bool, origins map[string]copyOrigin) error {
 	res.Changed = make([]json.RawMessage, 0, len(changed))
 	if len(changed) == 0 {
 		res.Hazards = []plan.Hazard{}
@@ -581,6 +583,7 @@ func finishUnits(res *plan.Result, input, sealed []byte, units, base string, cha
 		}
 	}
 	res.Hazards = plan.MarkNew(inHazards, outHazards)
+	markCopies(res.Hazards, inHazards, origins)
 	changed = withDescendants(changed, outParts, inParts)
 	for _, a := range changed {
 		addr, err := vsd.Parse(a)
