@@ -45,15 +45,15 @@ func newUnitGeo(boxes []sheet.Box, size int) unitGeo {
 	return g
 }
 
-// jsonSize is the encoded size of v through cli.Marshal (an estimate of
-// a list entry's share of the output), or a fixed 256 when it does not
-// encode.
+// jsonSize is the encoded size of v through cli.Marshal (cli.Size, which
+// counts without building the output; an estimate of a list entry's
+// share of the output), or a fixed 256 when it does not encode.
 func jsonSize(v any) int {
-	b, err := cli.Marshal(v)
+	n, err := cli.Size(v)
 	if err != nil {
 		return 256
 	}
-	return len(b) + 1
+	return n + 1
 }
 
 // pageUnits are a read's unit lists over its whole rectangle, before
