@@ -360,6 +360,15 @@ func (s *dialectState) tag(c *cursor, t *tag) error {
 		if id := t.value("data-style"); id.OK {
 			s.fmt.CharacterStyle = id
 		}
+		if add := t.value(addDecoration); add.OK {
+			f, err := ApplyInlineCSS(s.fmt, add.V)
+			if err != nil {
+				return err
+			}
+			f.Underline = f.Underline || s.fmt.Underline
+			f.Strike = f.Strike || s.fmt.Strike
+			s.fmt = f
+		}
 		if style := t.value("style"); style.OK {
 			f, err := ApplyInlineCSS(s.fmt, style.V)
 			if err != nil {

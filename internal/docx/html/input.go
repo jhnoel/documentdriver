@@ -652,6 +652,11 @@ func (l *lower) listItem(n *htmlx.Node, inline bool) ([]ev, error) {
 	return out, nil
 }
 
+// addDecoration is the lowered span's private attribute for <u> and <s>:
+// its value is a text-decoration declaration whose line is added to the
+// enclosing decoration. The span lowering never copies it from input.
+const addDecoration = "add-decoration"
+
 // formatting lowers inline formatting elements into their dialect tags.
 func (l *lower) formatting(n *htmlx.Node, inline bool) ([]ev, error) {
 	name := n.Tag
@@ -687,6 +692,12 @@ func (l *lower) formatting(n *htmlx.Node, inline bool) ([]ev, error) {
 		// Nested native formatting is legal HTML; a stack of spans keeps
 		// the inherited format instead of toggling it off.
 		body, err := l.children(n, true)
+		if tag == "u" || tag == "s" {
+			// <u> and <s> add their line to the decoration around them
+			// (<u><s> is underlined and struck, as read shows such a
+			// run), where a span's text-decoration sets both outright.
+			return wrap("span", []tagAttr{valued(addDecoration, base), valued("style", style)}, body), err
+		}
 		return wrap("span", []tagAttr{valued("style", base+";"+style)}, body), err
 	}
 	a := attrs(n,
