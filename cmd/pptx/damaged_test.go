@@ -202,3 +202,54 @@ func TestMissingSlidePart(t *testing.T) {
 		t.Errorf("no note at slide2 says %s is missing: %+v", damagedSlide, notes)
 	}
 }
+
+// TestDuplicateMalformedNotes (contract section 10; hunt5 finding 2b,
+// pptx-trunc-notes.pptx): slide.duplicate of a slide whose notes slide
+// is not well formed cannot make the copy; it is unreadable_target at
+// ops[0].at naming the part, refused at the operation, not io at save.
+func TestDuplicateMalformedNotes(t *testing.T) {
+	const notes = "ppt/notesSlides/notesSlide1.xml"
+	in := laws.WithParts(t, testdeck.Slides(t), map[string]string{notes: "<p:notes>\n<p:cSld"})
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"slide.duplicate","at":"slide2"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"apply", in, plan, "--dry-run"}
+	var stdout, stderr bytes.Buffer
+	e := errorsOf(t, args, run(args, &stdout, &stderr), stderr.Bytes())
+	if e.Code != "unreadable_target" || e.Path != "ops[0].at" || !strings.Contains(e.Message+" "+e.Detail, notes+" is not well-formed XML") {
+		t.Errorf("%+v, want unreadable_target at ops[0].at naming %s", e, notes)
+	}
+}
+
+// TestMalformedSlideOps (contract section 10; hunt5 finding 2b,
+// pptx-trunc-slide1.pptx): on a deck whose slide2 is not well formed,
+// slide.reorder of slide2 needs none of its XML and applies (it was io
+// at save); object.move on it is unreadable_target
+// at ops[0].at naming the part and line, without the opc: chain.
+func TestMalformedSlideOps(t *testing.T) {
+	in := laws.WithParts(t, testdeck.Slides(t), map[string]string{damagedSlide: "<p:sld>\n<p:cSld"})
+	dir := t.TempDir()
+	for _, c := range []struct{ plan, code string }{
+		{`{"ops":[{"op":"slide.reorder","at":"slide2","to":"slide4","position":"after"}]}`, ""},
+		{`{"ops":[{"op":"object.move","at":"slide2/s2","dx":1,"dy":0}]}`, "unreadable_target"},
+	} {
+		plan := filepath.Join(dir, "plan.json")
+		if err := os.WriteFile(plan, []byte(c.plan), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"apply", in, plan, "--dry-run"}
+		var stdout, stderr bytes.Buffer
+		code := run(args, &stdout, &stderr)
+		if c.code == "" {
+			if code != 0 {
+				t.Errorf("%s: exit %d %s", c.plan, code, stderr.String())
+			}
+			continue
+		}
+		e := errorsOf(t, args, code, stderr.Bytes())
+		if e.Code != c.code || e.Path != "ops[0].at" || !strings.Contains(e.Detail, damagedSlide+" is not well-formed XML (line 2: ") {
+			t.Errorf("%s: %+v", c.plan, e)
+		}
+	}
+}

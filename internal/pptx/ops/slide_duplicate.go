@@ -69,12 +69,12 @@ func (o *SlideDuplicate) apply(t *Tx) error {
 		field, position = "to", o.Position
 	}
 	if _, err := t.pkg.Rels(part); err != nil {
-		return &cli.Error{Code: cli.CodeUnreadableTarget, Path: "at", Message: "the slide's relationships cannot be read, so what it holds cannot be copied", Detail: err.Error(), Cause: err}
+		return &cli.Error{Code: cli.CodeUnreadableTarget, Path: "at", Message: "the slide's relationships cannot be read, so what it holds cannot be copied", Detail: cli.Explain(err), Cause: err}
 	}
 	if pt, err := t.pkg.Part(part); err != nil {
 		return err
 	} else if _, err := pt.Tree(); err != nil {
-		return &cli.Error{Code: cli.CodeUnreadableTarget, Path: "at", Message: "the slide part is not well formed, so it cannot be copied", Detail: err.Error(), Cause: err}
+		return &cli.Error{Code: cli.CodeUnreadableTarget, Path: "at", Message: "the slide part is not well formed, so it cannot be copied", Detail: cli.Explain(err), Cause: err}
 	}
 	pres, err := t.ws.Presentation()
 	if err != nil {
@@ -422,8 +422,13 @@ func (c *slideCopy) copyPart(src string) error {
 		case t.legacyComments(src) || opc.PartKey(src) == opc.PartKey(c.slide):
 			return refuse("at", "", "%s cannot be read to copy it: %v", src, err)
 		default:
-			// A part that is not well formed is copied as it is: the
-			// defect is the input's, and nothing in it is renumbered.
+			// A part the slide holds that is not well formed cannot be
+			// copied: a second copy of the defect would be the tool's
+			// (contract section 10), so the operation refuses.
+			if _, terr := pt.Tree(); terr != nil {
+				err = terr
+			}
+			return &cli.Error{Code: cli.CodeUnreadableTarget, Path: "at", Message: "the slide holds a part that cannot be read, so it cannot be copied", Detail: cli.Explain(err), Cause: err}
 		}
 	}
 	name := c.names[opc.PartKey(src)]

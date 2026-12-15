@@ -393,6 +393,9 @@ pptx slide operations:
     and the slide's `p14:creationId` get new values;
   - links and actions on the copy keep their targets: one that jumps
     to `at` itself still jumps to `at`, not to the copy.
+  - an XML part only `at` holds that is not well formed (its notes
+    slide, …) cannot be copied: `unreadable_target` at `at`, naming
+    the part (contract change, owner sign-off pending).
 
   `changed` lists the copy as `read` lists it (`{"index", "slide",
   "part", "title", "objects", "notes"}`, §8, or `slideN` with `--changed ids`); a
