@@ -546,7 +546,8 @@ func rootOf(n *tree.Node) *tree.Node {
 }
 
 // revisionIDTags are the revision elements whose w:id the revision ids
-// share (move range markers pair under their own ids), by local name.
+// share (revision range markers pair under their own ids and count only
+// through the floor, SetFloor; ruling B56), by local name.
 var revisionIDTags = map[string]bool{
 	"ins": true, "del": true, "cellIns": true, "cellDel": true, "cellMerge": true, "moveFrom": true, "moveTo": true, "rPrChange": true,
 	"pPrChange": true, "tblPrChange": true, "trPrChange": true, "tcPrChange": true, "sectPrChange": true, "tblGridChange": true,

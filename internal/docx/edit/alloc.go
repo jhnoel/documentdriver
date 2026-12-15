@@ -42,24 +42,22 @@ type allocState struct {
 }
 
 // revisionTags are the WordprocessingML elements whose w:id is a revision
-// id; they share one sequence per part. The last four, move range
-// markers, pair a start with its end by id and are never renumbered.
+// id; they share one sequence per part. The revision range markers
+// (revisionRangeMarkers) pair a start with its end by id, are never
+// renumbered, and count only for the ids new ones are given above.
 var revisionTags = []string{
 	"ins", "del", "cellIns", "cellDel", "cellMerge", "moveFrom", "moveTo", "rPrChange",
 	"pPrChange", "tblPrChange", "trPrChange", "tcPrChange", "sectPrChange", "tblGridChange",
 	"numberingChange", "tblPrExChange",
-	"moveFromRangeStart", "moveFromRangeEnd", "moveToRangeStart", "moveToRangeEnd",
 }
 
-const revisionRangeMarkers = 16
-
-// isRevision reports whether n is a revision element, including range markers when withMarkers.
+// isRevision reports whether n is a revision element, including the
+// revision range markers (isRevisionRangeMarker) when withMarkers.
 func isRevision(n *tree.Node, withMarkers bool) bool {
-	tags := revisionTags
-	if !withMarkers {
-		tags = tags[:revisionRangeMarkers]
+	if withMarkers && isRevisionRangeMarker(n) {
+		return true
 	}
-	return model.IsElement(n) && slices.ContainsFunc(tags, func(t string) bool { return model.IsW(n, t) })
+	return model.IsElement(n) && slices.ContainsFunc(revisionTags, func(t string) bool { return model.IsW(n, t) })
 }
 
 // idAttr returns the qualified name of n's id attribute (w:id), or "".
@@ -84,7 +82,7 @@ func storyScope(doc *tree.Document) *tree.Node {
 
 // RevisionID returns a fresh revision id for part (docxdriver's
 // next_revision_id, from the document-wide floor, ruling B39): one more
-// than the largest revision id (every revision element, move range
+// than the largest revision id (every revision element, revision range
 // markers included) the part held when it was first asked, and not
 // below NextRevisionID's floor, then counting up; every call returns a
 // new id, never one the part held as stored.
@@ -112,8 +110,8 @@ func (w *Workspace) RevisionID(part string) (string, error) {
 }
 
 // NextRevisionID implements revise.Floor: one more than the highest
-// revision id of every story part (StoryParts, move range markers left
-// out as Finish leaves them out), read once per workspace from the
+// revision id and revision range marker id of every story part
+// (StoryParts; ruling B56), read once per workspace from the
 // working trees, and above every id RevisionID, an earlier call or a
 // reservation gave; at least 1. The id it returns counts as given.
 func (w *Workspace) NextRevisionID() (uint64, error) {
@@ -132,8 +130,10 @@ func (w *Workspace) ReserveRevisionIDs(last uint64) {
 }
 
 // revisionFloor returns the lowest id the document-wide counter may give:
-// above every story part's revision ids (scanned once per workspace, one
-// walk of each story part) and every id given, at least 1.
+// above every story part's revision ids and revision range marker ids
+// (ruling B56; an id that is not a decimal number is ignored), scanned
+// once per workspace, one walk of each story part, and above every id
+// given; at least 1.
 func (w *Workspace) revisionFloor() (uint64, error) {
 	if !w.alloc.revStoriesRead {
 		parts, err := w.StoryParts()
@@ -151,7 +151,7 @@ func (w *Workspace) revisionFloor() (uint64, error) {
 				continue
 			}
 			s.Walk(func(n *tree.Node) bool {
-				if isRevision(n, false) {
+				if isRevision(n, true) {
 					if id, ok := model.ParseU64(model.AttrOr(n, "id")); ok && id < math.MaxUint64 {
 						next = max(next, id+1)
 					}
@@ -223,7 +223,7 @@ func (w *Workspace) initRevisions(part string) error {
 }
 
 // RenumberRevisions gives each revision element the plan created in part
-// (move range markers excepted) whose id another revision already holds
+// (revision range markers excepted) whose id another revision already holds
 // a fresh one (docxdriver's renumber_allocated_revision_ids): a split
 // clones a revision wrapper with its id, and only the first holder keeps
 // it. Elements are taken in creation order, each once over the life of
