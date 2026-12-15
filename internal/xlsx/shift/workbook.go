@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 )
@@ -32,12 +33,11 @@ type FormulaEdit struct {
 // cleanly (formula.Validate fails) and mentions the sheet's name is
 // refused (*Refused naming the cell, survey R6).
 func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, Stats, error) {
-	name := strings.ToLower(e.Sheet)
-	lower := strings.ToLower(src)
-	quoted := strings.ReplaceAll(name, "'", "''")
-	if name != "" && !strings.Contains(lower, name) && !strings.Contains(lower, quoted) && !strings.Contains(src, "&") {
+	if !mayName(src, e.Sheet) {
 		return nil, Stats{}, nil
 	}
+	name := strings.ToLower(e.Sheet)
+	quoted := strings.ReplaceAll(name, "'", "''")
 	var edits []FormulaEdit
 	var stats Stats
 	_, err := sheet.Scan(src, sheet.ScanOptions{From: 1, To: formula.MaxRows, Row: func(row *sheet.Row) error {
@@ -83,4 +83,106 @@ func DefinedName(text string, sh formula.Sheets, e formula.Edit) (out string, re
 		return "", false, err
 	}
 	return out, strings.Count(out, "#REF!") > strings.Count(text, "#REF!"), nil
+}
+
+// mayName is OtherSheet's byte prefilter: whether src may hold a
+// reference to sheet (its name, bare or quoted, ignoring case, or an
+// entity or character reference that could spell it).
+func mayName(src, sheet string) bool {
+	name := strings.ToLower(sheet)
+	if name == "" || strings.Contains(src, "&") {
+		return true
+	}
+	lower := strings.ToLower(src)
+	return strings.Contains(lower, name) || strings.Contains(lower, strings.ReplaceAll(name, "'", "''"))
+}
+
+// OtherElements rewrites the formulas of another worksheet's
+// conditionalFormatting or dataValidations elements (local; xml every
+// occurrence's bytes in document order, as edit.Sheet.Element returns
+// them) for e: on another sheet no cell moves, so the sqrefs stay and
+// each formula text is shifted with sh (sh.Own the other sheet's name),
+// which moves only its references to e.Sheet (RewriteFormulas).
+func OtherElements(local, xml string, sh formula.Sheets, e formula.Edit) (string, Stats, error) {
+	if !mayName(xml, e.Sheet) {
+		return xml, Stats{}, nil
+	}
+	return RewriteFormulas(local, xml, func(text string) (string, error) { return formula.Shift(text, sh, e) })
+}
+
+// RewriteFormulas rewrites every formula text of a worksheet's
+// conditionalFormatting or dataValidations elements (local; xml every
+// occurrence's bytes in document order, as edit.Sheet.Element returns
+// them) with fn, their ranges kept: a rewrite of references to another
+// sheet (OtherElements; ops' sheet.delete). Stats.Adjusted counts the
+// texts changed; Stats.RefErrors are the first area of each block
+// (a conditionalFormatting element, a dataValidation) whose formula
+// gained #REF!, once per block. It returns xml itself when nothing
+// changes; the bytes between the elements are kept.
+func RewriteFormulas(local, xml string, fn func(text string) (string, error)) (string, Stats, error) {
+	rewrite := func(text string, _ anchor) (string, error) { return fn(text) }
+	var patches []xmlscan.Edit
+	var stats Stats
+	for pos := 0; pos < len(xml); {
+		t, err := xmlscan.Next(xml, pos)
+		if err != nil {
+			return "", Stats{}, err
+		}
+		end := t.End
+		if t.Kind == xmlscan.StartTag {
+			if _, end, err = xmlscan.ElementEnd(xml, t); err != nil {
+				return "", Stats{}, err
+			}
+		}
+		if t.IsElement() && t.Local(xml) == local {
+			out, st, err := rewriteSqXML(xml[t.Start:end], formula.Edit{}, local == "dataValidations", false, rewrite)
+			if err != nil {
+				return "", Stats{}, err
+			}
+			if out != xml[t.Start:end] {
+				patches = append(patches, xmlscan.Edit{Start: t.Start, End: end, Text: out})
+			}
+			stats.Adjusted += st.Adjusted
+			stats.RefErrors = append(stats.RefErrors, st.RefErrors...)
+		}
+		pos = end
+	}
+	if len(patches) == 0 {
+		return xml, stats, nil
+	}
+	out, err := xmlscan.Apply(xml, patches)
+	if err != nil {
+		return "", Stats{}, err
+	}
+	return out, stats, nil
+}
+
+// ExtLst refuses a worksheet's extension list (xml, its extLst element;
+// sh.Own the sheet's name) when e would move a reference of one of its
+// formulas (the xm:f of x14 conditional formats, validations and
+// sparklines): the contract's structural list refuses x14 extension
+// references at or after the point, on every sheet, and the tool does
+// not rewrite them. A formula that does not lex and may name e.Sheet is
+// refused as OtherSheet refuses one.
+func ExtLst(xml string, sh formula.Sheets, e formula.Edit) error {
+	if !mayName(xml, e.Sheet) && !strings.EqualFold(sh.Own, e.Sheet) {
+		return nil
+	}
+	_, err := sheet.ExtLstFormulas(xml, func(text string) (string, error) {
+		if formula.Validate(text) != nil {
+			if mayName(text, e.Sheet) || strings.EqualFold(sh.Own, e.Sheet) {
+				return "", &Refused{Construct: "an invalid x14 extension formula on " + sh.Own}
+			}
+			return text, nil
+		}
+		out, err := formula.Shift(text, sh, e)
+		if err != nil {
+			return "", err
+		}
+		if out != text {
+			return "", &Refused{Construct: "an x14 extension reference on " + sh.Own}
+		}
+		return text, nil
+	})
+	return err
 }

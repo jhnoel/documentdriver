@@ -48,7 +48,7 @@ func ShiftSqref(sqref string, e formula.Edit) (string, error) {
 //
 //nolint:revive // exported: the frozen API specifies this name.
 func ShiftConditionalFormatting(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, error) {
-	return rewriteSqXML(xml, sh, e, false)
+	return rewriteSqXML(xml, e, false, true, anchored(sh, e))
 }
 
 // ShiftDataValidations rewrites a <dataValidations> element: each
@@ -58,7 +58,7 @@ func ShiftConditionalFormatting(xml string, sh formula.Sheets, e formula.Edit) (
 //
 //nolint:revive // exported: the frozen API specifies this name.
 func ShiftDataValidations(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, error) {
-	return rewriteSqXML(xml, sh, e, true)
+	return rewriteSqXML(xml, e, true, true, anchored(sh, e))
 }
 
 // frame is one open element while rewriting an sqref element.
@@ -88,10 +88,7 @@ type anchor struct {
 // insert never moves the top-left away from its cell: from is to. A
 // sqref that does not parse as areas (one with #REF!) keeps its anchor.
 func reanchor(old, shifted string, e formula.Edit) anchor {
-	a := anchor{}
-	if f := strings.Fields(shifted); len(f) > 0 {
-		a.first = f[0]
-	}
+	a := anchor{first: firstField(shifted)}
 	before, ok1 := sheet.SqrefBoxes(old)
 	after, ok2 := sheet.SqrefBoxes(shifted)
 	if !ok1 || !ok2 || len(before) == 0 || len(after) == 0 {
@@ -117,6 +114,14 @@ func reanchor(old, shifted string, e formula.Edit) anchor {
 	return a
 }
 
+// firstField is the first area of an sqref value ("" when it has none).
+func firstField(sqref string) string {
+	if f := strings.Fields(sqref); len(f) > 0 {
+		return f[0]
+	}
+	return ""
+}
+
 // shiftAnchored rewrites one formula text of a block with anchor a for
 // e: written for the block's new top-left (formula.Translate from a.from
 // to a.to; when that would push a reference off the grid, the text as
@@ -130,13 +135,24 @@ func shiftAnchored(text string, a anchor, sh formula.Sheets, e formula.Edit) (st
 	return formula.Shift(text, sh, e)
 }
 
+// anchored is shiftAnchored for sh and e, as rewriteSqXML takes it.
+func anchored(sh formula.Sheets, e formula.Edit) func(string, anchor) (string, error) {
+	return func(text string, a anchor) (string, error) { return shiftAnchored(text, a, sh, e) }
+}
+
 // rewriteSqXML rewrites one <conditionalFormatting> element (dv false)
 // or one <dataValidations> element (dv true) of src for e: the root
 // sqref (conditional formatting) or each dataValidation's sqref, and
 // every formula text of a rule that stays (shiftAnchored), with the
 // count kept right. A formula that gains a #REF! adds the block's first
 // area after the edit to Stats.RefErrors, once per block.
-func rewriteSqXML(src string, sh formula.Sheets, e formula.Edit, dv bool) (string, Stats, error) {
+//
+// own is whether the element is on the edited sheet. On another sheet
+// (own false) no cell moves: the sqrefs stay (e is not used), every
+// block keeps its anchor, and only the formula texts are rewritten.
+// rewrite is the formula rewrite, given the block's anchor (anchored
+// for a shift).
+func rewriteSqXML(src string, e formula.Edit, dv, own bool, rewrite func(text string, a anchor) (string, error)) (string, Stats, error) {
 	local := "conditionalFormatting"
 	if dv {
 		local = "dataValidations"
@@ -203,17 +219,24 @@ func rewriteSqXML(src string, sh formula.Sheets, e formula.Edit, dv bool) (strin
 				return "", Stats{}, fmt.Errorf("missing sqref")
 			}
 			val := xmlscan.DecodeAttr(a.Raw(src))
-			shifted, err := ShiftSqref(val, e)
-			if err != nil {
-				return "", Stats{}, err
+			shifted := val
+			if own {
+				shifted, err = ShiftSqref(val, e)
+				if err != nil {
+					return "", Stats{}, err
+				}
 			}
-			if shifted == "" {
+			switch {
+			case !own:
+				kept++
+				anchors = append(anchors, anchor{first: firstField(val)})
+			case shifted == "":
 				anchors = append(anchors, anchor{})
 				remove = true
 				if rule >= 0 {
 					removed[rule] = true
 				}
-			} else {
+			default:
 				kept++
 				anchors = append(anchors, reanchor(val, shifted, e))
 				if shifted != val {
@@ -248,7 +271,7 @@ func rewriteSqXML(src string, sh formula.Sheets, e formula.Edit, dv bool) (strin
 		if block >= 0 && block < len(anchors) {
 			a = anchors[block]
 		}
-		shifted, err := shiftAnchored(text, a, sh, e)
+		shifted, err := rewrite(text, a)
 		if err != nil {
 			return err
 		}

@@ -3,6 +3,8 @@ package shift
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
@@ -28,8 +30,9 @@ type Report struct {
 	// edited sheet included when any of its formulas changed; a sheet
 	// with none is left out, the edited sheet always in).
 	Adjusted map[string]int
-	// RefErrors are the cells ("Budget!B2") and names ("name:Tax") a
-	// delete turned into #REF! (the ref-error hazard).
+	// RefErrors are the cells ("Budget!B2"), conditional formatting and
+	// validation blocks (their first area, "Budget!A1:C3") and names
+	// ("name:Tax") a delete turned into #REF! (the ref-error hazard).
 	RefErrors []string
 }
 
@@ -37,10 +40,14 @@ type Report struct {
 // 10). It is the imperative shell over the pure rewrites: it reads the
 // inputs through the edit layer, computes every rewrite first (Guard
 // over Parts; SheetData and Element over the edited sheet's
-// Sheet.Pieces; OtherSheet over each other worksheet's text, Released
-// when it needs nothing; DefinedName over each definedName; Table over
+// Sheet.Pieces, and ExtLst over its extLst; OtherSheet over each other
+// worksheet's text and OtherElements over its conditionalFormatting and
+// dataValidations (their formulas may name the edited sheet), with
+// ExtLst over its extLst, Released when it needs nothing; DefinedName
+// over each definedName; Table over
 // each table part of the sheet), and only when none refused writes them:
-// Sheet.SetPieces, Sheet.SetFormulaText per FormulaEdit (masters stay shared), the definedNames'
+// Sheet.SetPieces, Sheet.SetFormulaText per FormulaEdit (masters stay
+// shared) and Sheet.SetElement per rewritten element, the definedNames'
 // text (SetDefinedNameTexts, one call for all of them) and the table parts (SetPartText). It
 // marks values and formulas (Sheet.SetText does). The glue in
 // ops/structural.go records the edit in Env.Shifted. Errors are *Refused, *edit.Unreadable,
@@ -74,7 +81,7 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 			report.Adjusted[name] += stats.Adjusted
 		}
 		for _, cell := range stats.RefErrors {
-			report.RefErrors = append(report.RefErrors, name+"!"+cell)
+			report.RefErrors = append(report.RefErrors, formula.SheetPrefix(name, "")+cell)
 		}
 	}
 	for i := range pieces {
@@ -89,6 +96,9 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		} else {
 			out, stats, err = Element(p.Local, p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
 		}
+		if err == nil && p.Local == "extLst" {
+			err = ExtLst(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
+		}
 		if err != nil {
 			return Report{}, shiftError(err, e.Sheet)
 		}
@@ -98,6 +108,9 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 	type sheetEdits struct {
 		name  string
 		edits []FormulaEdit
+		// elems are the rewritten conditionalFormatting and
+		// dataValidations elements, by local name.
+		elems map[string]string
 	}
 	var others []sheetEdits
 	for _, ref := range ws.Sheets() {
@@ -120,13 +133,18 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
-		edits, stats, err := OtherSheet(text, formula.Sheets{Own: ref.Name, Order: order}, e)
+		sh := formula.Sheets{Own: ref.Name, Order: order}
+		edits, stats, err := OtherSheet(text, sh, e)
 		if err != nil {
 			return Report{}, shiftError(err, e.Sheet)
 		}
 		addStats(ref.Name, stats)
-		if len(edits) > 0 {
-			others = append(others, sheetEdits{ref.Name, edits})
+		elems, err := otherElements(other, sh, e, addStats)
+		if err != nil {
+			return Report{}, err
+		}
+		if len(edits) > 0 || len(elems) > 0 {
+			others = append(others, sheetEdits{ref.Name, edits, elems})
 		}
 		ws.Release(ref.Name)
 	}
@@ -173,6 +191,11 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 				return Report{}, err
 			}
 		}
+		for _, local := range slices.Sorted(maps.Keys(other.elems)) {
+			if err := sheet.SetElement(local, other.elems[local]); err != nil {
+				return Report{}, err
+			}
+		}
 	}
 	var nameEdits []edit.NameText
 	for i, name := range names {
@@ -192,6 +215,43 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		}
 	}
 	return report, nil
+}
+
+// otherElements computes the rewrites another worksheet s needs for e
+// outside its cells (sh.Own its name): the formulas of its conditional
+// formatting and data validations (OtherElements), by local name, only
+// those that change, with their stats given to addStats; and a refusal
+// when its extension list holds a reference e moves (ExtLst). It
+// writes nothing.
+func otherElements(s *edit.Sheet, sh formula.Sheets, e formula.Edit, addStats func(string, Stats)) (map[string]string, error) {
+	var elems map[string]string
+	for _, local := range []string{"conditionalFormatting", "dataValidations", "extLst"} {
+		xml, present, err := s.Element(local)
+		if err != nil {
+			return nil, err
+		}
+		if !present {
+			continue
+		}
+		if local == "extLst" {
+			if err := ExtLst(xml, sh, e); err != nil {
+				return nil, shiftError(err, e.Sheet)
+			}
+			continue
+		}
+		out, stats, err := OtherElements(local, xml, sh, e)
+		if err != nil {
+			return nil, shiftError(err, e.Sheet)
+		}
+		addStats(sh.Own, stats)
+		if out != xml {
+			if elems == nil {
+				elems = map[string]string{}
+			}
+			elems[local] = out
+		}
+	}
+	return elems, nil
 }
 
 // shiftError translates a kernel's error: a formula rewrite refusal is a
