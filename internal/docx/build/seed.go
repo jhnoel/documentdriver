@@ -77,6 +77,24 @@ func SameAsShown(f html.Fmt, seed *html.RunSeed) bool {
 	return true
 }
 
+// SameOnParagraph is SameAsShown for a run read shows only through its
+// paragraph (a paragraph of line breaks alone): of its formatting read
+// shows on the paragraph only the font, colour, size and bold or italic
+// switched off (view's inheritable formatting), so only those count.
+func SameOnParagraph(f html.Fmt, seed *html.RunSeed) bool {
+	onParagraph := func(f html.Fmt) html.Fmt {
+		var off uint8
+		if f.Resets&1 != 0 && !f.Bold {
+			off |= 1
+		}
+		if f.Resets&2 != 0 && !f.Italic {
+			off |= 2
+		}
+		return html.Fmt{Resets: off, Color: f.Color, FontSize: f.FontSize, FontFamily: f.FontFamily}
+	}
+	return SameAsShown(onParagraph(f), &html.RunSeed{Direct: onParagraph(seed.Direct), Resolved: onParagraph(seed.Resolved)})
+}
+
 // changedProp reports whether the property only selects differs in f
 // from both the seed's direct and its resolved formatting.
 func changedProp(only func(html.Fmt) html.Fmt, f html.Fmt, seed *html.RunSeed) bool {

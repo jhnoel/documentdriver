@@ -78,8 +78,9 @@ func (env *Env) reuseContent(p *tree.Node, atoms []html.Atom, pieces map[string]
 	news := newUnits(atoms)
 	// read shows a break inside the formatting of the content around
 	// it, never its own run's: only a paragraph of breaks alone shows
-	// their formatting (on the paragraph), so only there does a break's
-	// formatting take part in the comparison.
+	// their formatting, the part read puts on the paragraph
+	// (build.SameOnParagraph), so only there, and only that part, takes
+	// part in the comparison.
 	breaksShown := !slices.ContainsFunc(old, func(u unit) bool { return u.kind != html.AtomBr })
 	seeds := map[*tree.Node]*html.RunSeed{}
 	var styles *view.Styles
@@ -129,8 +130,16 @@ func (env *Env) reuseContent(p *tree.Node, atoms []html.Atom, pieces map[string]
 		}
 		switch n.kind {
 		case html.AtomChar, html.AtomTab, html.AtomBr:
-			return nc.field.OK == oc.field.OK && strings.TrimSpace(nc.field.V) == strings.TrimSpace(oc.field.V) &&
-				(n.kind == html.AtomBr && !breaksShown || build.SameAsShown(nc.atom.Fmt, seedOf(oc.run)))
+			if nc.field.OK != oc.field.OK || strings.TrimSpace(nc.field.V) != strings.TrimSpace(oc.field.V) {
+				return false
+			}
+			switch {
+			case n.kind != html.AtomBr:
+				return build.SameAsShown(nc.atom.Fmt, seedOf(oc.run))
+			case breaksShown:
+				return build.SameOnParagraph(nc.atom.Fmt, seedOf(oc.run))
+			}
+			return true
 		}
 		// A placeholder is its address (a field placeholder shows its
 		// own instruction).

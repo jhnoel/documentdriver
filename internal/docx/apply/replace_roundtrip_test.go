@@ -19,7 +19,9 @@ import (
 // formatting (D), and a page break alone in a run with formatting,
 // which read shows on the paragraph (tdf123636_newlinePageBreak2.docx)
 // (E), and text before a complex field whose result is a run of its own
-// (FDO77715.docx 59D7803E) (F).
+// (FDO77715.docx 59D7803E) (F), and a page break alone in a bold run of
+// a character style, neither of which read shows on a paragraph
+// (FDO77715.docx 2CB63F9F, fdo69649.docx 32BEACCB) (G).
 const roundTripBody = `<w:p w14:paraId="0000003A"><w:r><w:rPr><w:strike/><w:u w:val="single"/></w:rPr><w:t>Both lines</w:t></w:r></w:p>` +
 	`<w:p w14:paraId="0000003B"><w:r><w:t xml:space="preserve">See </w:t></w:r><w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId2"><w:r><w:t>the file</w:t></w:r></w:hyperlink></w:p>` +
 	`<w:p w14:paraId="0000003C"><w:pPr><w:jc w:val="center"/><w:rPr><w:sz w:val="34"/></w:rPr></w:pPr><w:r><w:rPr><w:i/><w:iCs/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr><w:t>Librarian, P.U</w:t></w:r>` +
@@ -27,7 +29,12 @@ const roundTripBody = `<w:p w14:paraId="0000003A"><w:r><w:rPr><w:strike/><w:u w:
 	`<w:p w14:paraId="0000003D"><w:r><w:rPr><w:b/></w:rPr><w:t>Last line</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/></w:rPr><w:br w:type="page"/></w:r></w:p>` +
 	`<w:p w14:paraId="0000003E"><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:br w:type="page"/></w:r></w:p>` +
 	`<w:p w14:paraId="0000003F"><w:r><w:t xml:space="preserve">Hello world </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>` +
-	`<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>[5]</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`
+	`<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>[5]</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>` +
+	`<w:p w14:paraId="00000040"><w:r><w:rPr><w:rStyle w:val="Tag"/><w:b/><w:color w:val="486A3B"/><w:sz w:val="14"/></w:rPr><w:br w:type="page"/></w:r></w:p>`
+
+// roundTripStyles are runPropsStyles with the character style Tag.
+var roundTripStyles = strings.Replace(runPropsStyles, `</w:styles>`,
+	`<w:style w:type="character" w:styleId="Tag"><w:name w:val="Tag"/><w:rPr><w:i/></w:rPr></w:style></w:styles>`, 1)
 
 // roundTripRels are the fixture's relationships beyond its styles: the
 // file: link of B.
@@ -39,7 +46,7 @@ var roundTripRels = `<Relationship Id="rId2" Type="` + ctypes.RelHyperlink + `" 
 // is atomic and sequences.
 func TestReplaceRoundTripLaws(t *testing.T) {
 	var rep laws.Report
-	replaceValueSuite().Check(t, runPropsDocx(t, roundTripBody, runPropsStyles, roundTripRels), 1, &rep)
+	replaceValueSuite().Check(t, runPropsDocx(t, roundTripBody, roundTripStyles, roundTripRels), 1, &rep)
 	if rep.IdentityPlans != 1 || rep.InverseOK == 0 {
 		t.Errorf("laws exercised too little: %s", rep)
 	}
@@ -49,7 +56,7 @@ func TestReplaceRoundTripLaws(t *testing.T) {
 // TestReplaceRoundTrips: each fixture paragraph sent back as read shows
 // it writes nothing, and with one letter changed reads back as sent.
 func TestReplaceRoundTrips(t *testing.T) {
-	path := runPropsDocx(t, roundTripBody, runPropsStyles, roundTripRels)
+	path := runPropsDocx(t, roundTripBody, roundTripStyles, roundTripRels)
 	m, err := markupOf(mustRead(t, path))
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +104,7 @@ func TestDataHrefAddsNoTarget(t *testing.T) {
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			path := runPropsDocx(t, roundTripBody, runPropsStyles, roundTripRels)
+			path := runPropsDocx(t, roundTripBody, roundTripStyles, roundTripRels)
 			m, err := markupOf(mustRead(t, path))
 			if err != nil {
 				t.Fatal(err)
