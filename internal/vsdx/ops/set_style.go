@@ -384,6 +384,22 @@ func styleStoredCell(st *styleShape, name string) (string, bool) {
 	return cell.V, true
 }
 
+// styleInheritedCell returns the V of cell name as st would show it
+// without a cell of its own (its master shape's, then its style
+// chain's), and whether any sheet on that chain stores it.
+func styleInheritedCell(st *styleShape, name string) (string, bool) {
+	if st.shape == nil {
+		return "", false
+	}
+	own := *st.shape
+	own.Sheet = nil
+	cell, _, ok := st.res.Cell(&own, sheet.ShapeCell(name))
+	if !ok {
+		return "", false
+	}
+	return cell.V, true
+}
+
 // styleColorCell returns the effective colour of cell name of st in
 // upper-case hex, a theme value included, and false when it is
 // absent, themed and not derived, or unresolvable.

@@ -806,6 +806,12 @@ func findPageSheet(root *tree.Node, id uint32, dup int) *tree.Node {
 func writeCells(h *core.Handle, el *tree.Node, cells []Cell) error {
 	for _, c := range cells {
 		existing := findCell(el, c.N)
+		if c.Inherits && existing != nil && h.Created(existing) {
+			if err := h.RemoveNode(existing); err != nil {
+				return fmt.Errorf("vsdx edit: cell %s: %w", c.N, err)
+			}
+			continue
+		}
 		if existing == nil {
 			attrs := [][2]string{{"N", c.N}, {"V", c.V}}
 			if c.U != "" {
@@ -855,7 +861,12 @@ func findCell(el *tree.Node, name string) *tree.Node {
 	return nil
 }
 
-// Cell is one cell a write sets.
+// Cell is one cell a write sets. Inherits marks a value equal to the
+// one the shape shows without a cell of its own (from its master or
+// style): a cell of that name this plan created is removed instead of
+// written, so a value set and restored in one plan leaves the input's
+// bytes; a cell the input stored is written as usual.
 type Cell struct {
 	N, V, U, F string
+	Inherits   bool
 }

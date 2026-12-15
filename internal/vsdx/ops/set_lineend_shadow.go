@@ -37,7 +37,9 @@ func styleIsOpenPath(st *styleShape) bool {
 // stored index, an index "0" to vsd.ArrowMax is stored as given, any
 // other string is accepted only when it equals the shown arrow (and
 // then writes nothing), a size left out keeps the size, and a value
-// equal to the effective one writes nothing. Any other arrow is
+// equal to the effective one writes nothing. An arrow equal to the one
+// the shape inherits (without its own cell) is marked Inherits, so a
+// cell an earlier op of the plan made is removed. Any other arrow is
 // invalid_operation at the field. A line end on a shape that is
 // neither a connector nor an open path, and a cell bound to a formula
 // vsdx does not evaluate, are operation_failed at the field.
@@ -60,13 +62,8 @@ func lineEndCells(st *styleShape, s *ObjectSetSpec) ([]edit.Cell, error) {
 		if !styleIsConnector(st) && !styleIsOpenPath(st) {
 			return nil, cli.Errorf(cli.CodeOperationFailed, e.field, "%s is not a connector or an open path: line ends apply to connectors (1-D shapes) and open polylines and curves only", st.addr)
 		}
-		cur, hasCur := styleStoredCell(st, e.arrow)
-		curKey := ""
-		if n, ok := vsd.Number(cur); hasCur && ok {
-			curKey = vsd.FormatInches(n)
-		} else if !hasCur {
-			curKey = "0"
-		}
+		curKey := arrowKey(styleStoredCell(st, e.arrow))
+		inhKey := arrowKey(styleInheritedCell(st, e.arrow))
 		want, writable := vsd.ArrowStored(e.spec.Arrow)
 		if !writable {
 			if e.spec.Arrow != curKey || curKey == "" {
@@ -81,7 +78,7 @@ func lineEndCells(st *styleShape, s *ObjectSetSpec) ([]edit.Cell, error) {
 			if c, ok := styleRefused(st, e.arrow); ok {
 				return nil, formulaRefusal(st.addr, e.field, []formulaCell{c})
 			}
-			cells = append(cells, edit.Cell{N: e.arrow, V: want})
+			cells = append(cells, edit.Cell{N: e.arrow, V: want, Inherits: want == inhKey})
 		}
 		if e.spec.Size != nil {
 			got, ok := styleNumberCell(st, e.size)
@@ -94,6 +91,20 @@ func lineEndCells(st *styleShape, s *ObjectSetSpec) ([]edit.Cell, error) {
 		}
 	}
 	return cells, nil
+}
+
+// arrowKey returns the stored arrow index v (present when ok) in the
+// form lineEndCells compares: its number in FormatInches digits, "0"
+// for an absent cell (no arrowhead), "" for a value that is not a
+// number.
+func arrowKey(v string, ok bool) string {
+	if !ok {
+		return "0"
+	}
+	if n, isNum := vsd.Number(v); isNum {
+		return vsd.FormatInches(n)
+	}
+	return ""
 }
 
 // shadowCells returns the cells that write the shadow of s on st

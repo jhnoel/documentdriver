@@ -86,6 +86,14 @@ var madeDeletedRows = []madeDeletedRow{
 	{name: "connector add/delete, Dynamic connector master", corpus: "libvisio/src/test/data/color-boxes.vsdx", plan: `{"ops":[
  {"op":"object.add","at":"page0","as":"c","master":"master4","from_glue":"s68","to_glue":"s69"},
  {"op":"object.delete","at":"$c"}]}`},
+	{name: "arrowheads set/restored", fixture: "v5-glue", plan: `{"ops":[
+ {"op":"object.set","at":"page0/s3","line":{"begin":"triangle","end":"stealth"}},
+ {"op":"object.set","at":"page0/s3","line":{"begin":"none","end":"none"}}]}`},
+	{name: "arrowheads set/restored, stored arrow kept", fixture: "v5-glue",
+		patch: map[string][2]string{"visio/pages/page1.xml": {"<Cell N='EndX' V='4.5'/><Cell N='EndY' V='9'/><Cell N='ObjType' V='2'/>", "<Cell N='EndX' V='4.5'/><Cell N='EndY' V='9'/><Cell N='ObjType' V='2'/><Cell N='EndArrow' V='0'/>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s3","line":{"end":"stealth"}},
+ {"op":"object.set","at":"page0/s3","line":{"end":"none"}}]}`},
 }
 
 // TestMadeThenDeletedIsNoOp applies each pair of madeDeletedRows and
