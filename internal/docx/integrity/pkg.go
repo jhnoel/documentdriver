@@ -5,6 +5,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 )
 
 // relationship is one relationship of a source part.
@@ -252,4 +254,27 @@ func relsSource(name string) (string, bool) {
 		return "", false
 	}
 	return dir + source, true
+}
+
+// namesMain reports whether the package relationships have an
+// officeDocument relationship, Transitional or Strict.
+func (p *pkg) namesMain() bool {
+	return len(p.targets("", typeIs(ctypes.RelOfficeDocument))) > 0 ||
+		len(p.targets("", typeIs(strictRel(ctypes.RelOfficeDocument)))) > 0
+}
+
+// mainPart returns the stored name of the main document part the checks
+// cover: the target of the first Transitional officeDocument
+// relationship; or, when the package relationships name no main document
+// at all, the part read and apply take as the main document
+// (model.DocumentPart), so that validate and the apply gate check the
+// part an edit changes. It reports false when that part is missing.
+func (p *pkg) mainPart() (string, bool) {
+	if mains := p.targets("", typeIs(ctypes.RelOfficeDocument)); len(mains) > 0 {
+		return p.actual(mains[0])
+	}
+	if p.namesMain() {
+		return "", false
+	}
+	return p.actual(model.DocumentPart)
 }

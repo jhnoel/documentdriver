@@ -1,10 +1,7 @@
 package edit
 
 import (
-	"errors"
-
 	"github.com/jhnoel/documentdriver/internal/docx/model"
-	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -40,8 +37,8 @@ type Options struct {
 	Source [32]byte
 }
 
-// New returns a workspace over pkg. The main document part is the target
-// of the package's officeDocument relationship. Every paragraph of that
+// New returns a workspace over pkg. The main document part is the one
+// the read model reads (see mainPart). Every paragraph of that
 // part gets its identity now (see ParaID): valid w14:paraIds are kept,
 // and missing, malformed or duplicate ones are repaired from opt.Source,
 // bound to their paragraphs, and written at Finish.
@@ -60,33 +57,18 @@ func New(pkg *opc.Package, opt Options) (*Workspace, error) {
 	return w, nil
 }
 
-// mainPart returns the main document part name reached from the package
-// relationships. When they cannot be read (not well formed, a damaged
-// member) it is /word/document.xml if the package holds it, as read
-// finds it (model.Package.DocumentPartName): the defect is copied
-// through and only an operation that needs the package relationships
-// refuses (contract section 10).
+// mainPart returns the main document part's name, with a leading slash:
+// the part the read model reads (model.Package.DocumentPartName), so that
+// read and apply agree on a package whose relationships are absent,
+// cannot be read or name no main document (then word/document.xml). A
+// main part the package does not hold is an *opc.MainPartError, worded
+// by opc as in the other tools (rule R7).
 func mainPart(pkg *opc.Package) (string, error) {
-	rels, err := pkg.Rels("/")
-	if err != nil {
-		if fallback := "/" + model.DocumentPart; !errors.Is(err, opc.ErrLimit) && pkg.Has(fallback) {
-			return fallback, nil
-		}
-		return "", err
+	name := "/" + model.OpenPackage(pkg).DocumentPartName()
+	if !pkg.Has(name) {
+		return "", &opc.MainPartError{Kind: "document", Name: name, Err: opc.ErrNoPart}
 	}
-	for _, r := range rels.All() {
-		if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
-			name, err := rels.TargetPart(r)
-			if err != nil {
-				return "", &opc.MainPartError{Kind: "document", Err: err}
-			}
-			if !pkg.Has(name) {
-				return "", &opc.MainPartError{Kind: "document", Name: name, Err: opc.ErrNoPart}
-			}
-			return name, nil
-		}
-	}
-	return "", &opc.MainPartError{Kind: "document"}
+	return name, nil
 }
 
 // Core returns the edit core's workspace: unit placement (SlotEnd,

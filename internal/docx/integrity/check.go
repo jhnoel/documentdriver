@@ -77,11 +77,7 @@ func check(a *archive, scope map[string]bool) *Findings {
 	}
 	p.checkRelationships()
 
-	mains := p.targets("", typeIs(ctypes.RelOfficeDocument))
-	if len(mains) == 0 {
-		return findings
-	}
-	main, ok := p.actual(mains[0])
+	main, ok := p.mainPart()
 	if !ok || p.doc(main) == nil {
 		return findings
 	}
@@ -104,7 +100,8 @@ func check(a *archive, scope map[string]bool) *Findings {
 // isRelsName reports whether name ends in .rels.
 func isRelsName(name string) bool { return strings.HasSuffix(ascii.Lower(name), ".rels") }
 
-// expandScope adds a scope's partners (see check) and returns the main
+// expandScope adds a scope's partners (see check), and the main document's
+// parts when the package relationships changed, and returns the main
 // document, which is parsed even when out of scope. The relationships
 // parts are parsed.
 func (p *pkg) expandScope(scope map[string]bool) (map[string]bool, string) {
@@ -120,16 +117,19 @@ func (p *pkg) expandScope(scope map[string]bool) (map[string]bool, string) {
 			}
 		}
 	}
-	mains := p.targets("", typeIs(ctypes.RelOfficeDocument))
-	if len(mains) == 0 {
-		return out, ""
-	}
-	main, ok := p.actual(mains[0])
+	main, ok := p.mainPart()
 	if !ok {
 		return out, ""
 	}
+	// A change to the package relationships can change which part is the
+	// main document (mainPart), so it brings the main document's parts
+	// into scope.
+	packageRels := false
+	for name := range scope {
+		packageRels = packageRels || ascii.EqualFold(name, relsName(""))
+	}
 	wml := p.wmlParts(main)
-	if slices.ContainsFunc(wml, func(n string) bool { return out[n] }) {
+	if packageRels || slices.ContainsFunc(wml, func(n string) bool { return out[n] }) {
 		for _, n := range wml {
 			out[n] = true
 		}
@@ -452,8 +452,7 @@ func (p *pkg) checkRelationships() {
 			}
 		}
 	}
-	if len(p.targets("", typeIs(ctypes.RelOfficeDocument))) == 0 &&
-		len(p.targets("", typeIs(strictRel(ctypes.RelOfficeDocument)))) == 0 {
+	if !p.namesMain() {
 		p.add("_rels/.rels", "no officeDocument relationship")
 	}
 }

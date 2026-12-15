@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
 )
@@ -254,25 +255,36 @@ func (p *Package) Has(name string) bool {
 	return ok
 }
 
-// DocumentPartName returns the main document part's name, discovered
-// through the package relationships (the officeDocument relationship's
-// target), or DocumentPart when the relationships are absent, unreadable
-// or name a part the package does not have.
+// DocumentPartName returns the main document part's name: the target of
+// the package's officeDocument relationship (its first one), whether or
+// not the package has that part, so that a relationship naming a missing
+// part is a missing main document; or DocumentPart when the package
+// relationships are absent, not well formed or name no main document.
+// A target that differs from a part's name only in ASCII case names that
+// part.
 func (p *Package) DocumentPartName() string {
-	if name, found, _ := p.officeTarget(); found && p.Has(name) {
-		return name
+	name, found := p.officeTarget()
+	if !found {
+		return DocumentPart
 	}
-	return DocumentPart
+	if !p.Has(name) {
+		for _, n := range p.names {
+			if ascii.EqualFold(n, name) {
+				return n
+			}
+		}
+	}
+	return name
 }
 
-// officeTarget returns the target of the package's first
-// officeDocument relationship (no leading slash) and whether there is
-// one, and whether the package relationships part is present and
-// readable at all.
-func (p *Package) officeTarget() (name string, found, readable bool) {
+// officeTarget returns the part the package's first internal
+// officeDocument relationship targets (no leading slash; "./" and
+// leading-slash targets resolve as relationships do) and whether the
+// package relationships part is present, readable and holds one.
+func (p *Package) officeTarget() (name string, found bool) {
 	x, ok := p.Part(packageRelsPart)
 	if !ok {
-		return "", false, false
+		return "", false
 	}
 	x.Doc.Node().Walk(func(n *tree.Node) bool {
 		if found || !IsLocal(n, "Relationship") {
@@ -282,32 +294,32 @@ func (p *Package) officeTarget() (name string, found, readable bool) {
 		if !ok || !strings.HasSuffix(t, officeDocumentRel) {
 			return true
 		}
+		if mode, _ := Attr(n, "TargetMode"); mode == "External" {
+			return true
+		}
 		target, ok := Attr(n, "Target")
 		if !ok {
 			return true
 		}
-		name, found = strings.TrimLeft(target, "/"), true
+		name, found = ResolveRelTarget("", target), true
 		return false
 	})
-	return name, found, true
+	return name, found
 }
 
-// mainDocument returns the main document part's name and its parsed
-// tree. Package relationships that are absent or cannot be read fall
-// back to DocumentPart (that defect is copied through, contract section
-// 10); readable ones that relate no document part, or one the package
-// does not hold, a document part that cannot be read or is not well
-// formed, and one whose root is not w:document are an
-// *opc.MainPartError, worded by opc as in the other tools (rule R7).
+// mainDocument returns the main document part's name (DocumentPartName)
+// and its parsed tree. Package relationships that are absent, cannot be
+// read or name no main document fall back to DocumentPart (that defect
+// is copied through, contract section 10); a main part the package
+// does not hold, one that cannot be read or is not well formed, and
+// one whose root is not w:document are an *opc.MainPartError, worded
+// by opc as in the other tools (rule R7).
 func (p *Package) mainDocument() (string, *XML, error) {
-	name, found, readable := p.officeTarget()
-	if !readable {
-		name, found = DocumentPart, p.Has(DocumentPart)
-	}
-	if !found {
-		return "", nil, &opc.MainPartError{Kind: "document"}
-	}
+	name := p.DocumentPartName()
 	if !p.Has(name) {
+		if _, found := p.officeTarget(); !found {
+			return "", nil, &opc.MainPartError{Kind: "document"}
+		}
 		return "", nil, &opc.MainPartError{Kind: "document", Name: "/" + name, Err: opc.ErrNoPart}
 	}
 	x, err := p.XML(name)
@@ -320,14 +332,22 @@ func (p *Package) mainDocument() (string, *XML, error) {
 	return name, x, nil
 }
 
-// ErrNoDocument is returned when the package has no main document part.
+// ErrNoDocument is the cause of every missing main document failure
+// (errors.Is); the error's message names the part.
 var ErrNoDocument = errors.New("package has no " + DocumentPart)
+
+// noDocument is the failure of a package that lacks name, its main
+// document part.
+func noDocument(name string) error {
+	return &packageError{"package has no " + name, ErrNoDocument}
+}
 
 // DocumentXML returns the main document part's bytes.
 func (p *Package) DocumentXML() ([]byte, error) {
-	b, ok := p.Get(p.DocumentPartName())
+	name := p.DocumentPartName()
+	b, ok := p.Get(name)
 	if !ok {
-		return nil, ErrNoDocument
+		return nil, noDocument(name)
 	}
 	return b, nil
 }
