@@ -20,6 +20,7 @@ page is the target; `docs/plan.md` says what is implemented.
 <tool> find  <file> <query> [flags]      docx: paragraphs; xlsx: cells; vsdx: shapes and shape data containing text
 <tool> apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
 <tool> diff  <file> <other> [--changed ids|full]   docx: what turns one document into the other
+<tool> validate <file> [--against <original>]  docx: every fault in the file
 <tool> create <doc.html|-> [--dry-run] -o <out>     docx: a new document from HTML
 <tool> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
 <tool> xml   <file> <address>            pptx, vsdx: source bytes of one object
@@ -1747,6 +1748,24 @@ address (§6): the copy `apply` writes keeps them, and so does Word, so
 `docx diff report.docx edited.docx` lists exactly what a plan, or a
 person, changed. Tables and sections are matched by position, as in
 `changed`. `diff` never writes.
+**docx** `validate <file>` runs on the whole file the check `apply`
+runs on its output (§9) and prints every fault it finds, whoever made
+it: `{"base", "valid", "findings"}`. `valid` is true when `findings` is
+empty. Each finding is a kind of fault in one part: `{"part", "message",
+"count", "at"}`, `part` the zip entry (`""` for the package as a whole),
+`message` as the gate words it, `count` how often it occurs, and `at`
+up to five places, each `{"element", "offset"}`: the element's name as
+the part writes it (`w:ins`) and the byte offset in the part where its
+start tag begins. For XML that does not parse, `at` is the offset where
+parsing stopped and `element` is empty; for a fault of a part as a
+whole or of the package, `at` is empty. With `--against <original>`
+each finding also has `new`: true when the file has more of that fault
+than the original, which is the rule by which `apply` refuses an edit.
+`validate` never writes, and it exits 0 whether or not the file is
+valid, a file that is not a package at all included (a fault of the
+package); only a file it cannot open fails, with `io`. It is the check for a document edited by other
+means, such as its XML by hand: a fault it reports, old or new, can
+then be fixed there.
 
 **docx** `create` prints `{"dry_run", "saved", "new_base"}`: the file
 written and its hash, to use as the `base` of a plan on the new
