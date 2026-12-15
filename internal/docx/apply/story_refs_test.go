@@ -61,8 +61,9 @@ const storyTable = `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr><
 
 // TestStoryTableSentBack (R2, R4): read's own markup of a header holding
 // a table (a <table style> header.set's html otherwise refuses) writes
-// nothing, in both modes; the same markup with a word changed is still
-// refused, at the html.
+// nothing, in both modes; the same markup with a word changed in the
+// paragraph after the table is applied, the table kept as it was
+// (ruling B40, which replaced the refusal of any edit to such a story).
 func TestStoryTableSentBack(t *testing.T) {
 	in := storyKeepDocx(t, storyTable)
 	header := storyMarkups(t, in)[1]["header default"]
@@ -84,8 +85,12 @@ func TestStoryTableSentBack(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Outcome != Rejected || r.Diagnostic.Path != "ops[0].html" {
-			t.Errorf("%s: an edited table story %v %+v, want refused at ops[0].html", mode, r.Outcome, r.Diagnostic)
+		if r.Outcome == Rejected {
+			t.Errorf("%s: a word changed after the table refused: %+v", mode, r.Diagnostic)
+			continue
+		}
+		if out := string(zipEntries(t, r.Snapshot)["word/header1.xml"]); !strings.Contains(out, storyTable+"<w:p>") || !strings.Contains(out, ">fin<") {
+			t.Errorf("%s: a word changed after the table, want the table kept:\n%s", mode, out)
 		}
 	}
 }

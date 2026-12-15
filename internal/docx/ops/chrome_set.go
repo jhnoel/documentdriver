@@ -48,15 +48,14 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	if same {
 		return nil
 	}
-	items, err := html.ParseFragment(src, math.LaTeXToOMML)
+	// A table read shows of the story is sent back as read shows it and
+	// kept whole; the html around it is the story's paragraphs (ruling
+	// B40).
+	paras, tables, err := splitStoryTables(c.word+".set", read.HTML, src)
 	if err != nil {
-		return parseRejection(err, "html")
+		return err
 	}
-	paras, err := build.Paragraphs(items)
-	if err != nil {
-		return buildRejection(err, "html")
-	}
-	if len(paras) == 0 {
+	if len(paras) == 0 && len(tables.gaps) == 0 {
 		paras = []build.Para{{Attrs: html.ParaAttrs{Tag: "p"}}}
 	}
 	track := env.Mode == ModeTrack
@@ -83,6 +82,9 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	// untracked names the first story child the tracked layout cannot
 	// hold (a table, a content control).
 	untracked := ""
+	// keptRefs are the equations and placeholders of the tables the html
+	// sent back, kept with them.
+	var keptRefs []string
 	if part != "" {
 		root, err := env.storyRoot(part)
 		if err != nil {
@@ -101,13 +103,17 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 			id.Equations[ref] = build.Equation{Node: e, LaTeX: latex}
 		}
 		id.Placeholders = phs
+		if len(tables.gaps) > 0 {
+			keptRefs = keptTableRefs(eqs, phs, order)
+		}
 		for _, ch := range root.Elements() {
-			if !isParagraphOrMarker(ch) && untracked == "" {
+			// A table sent back is kept, not tracked (ruling B40).
+			if !isParagraphOrMarker(ch) && untracked == "" && !(model.IsW(ch, "tbl") && len(tables.gaps) > 0) {
 				untracked = ch.Local()
 			}
 		}
 	}
-	var sent []string
+	sent := keptRefs
 	keptPlaceholder := ""
 	for _, p := range paras {
 		for _, a := range p.Atoms {
@@ -140,7 +146,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	// Tracked, a story that the html leaves as it is records nothing, as
 	// directly (rulings B21, R2): read's own markup sent back is a no-op,
 	// its kept placeholders and content controls included.
-	if track && part != "" && len(del) == 0 && (kind != "first" || titlePageOn(sect)) && env.storyUnchanged(part, paras, opt, shown) {
+	if track && part != "" && len(del) == 0 && (kind != "first" || titlePageOn(sect)) && env.storyUnchanged(part, paras, opt, shown, tables) {
 		return nil
 	}
 	if track && untracked != "" {
@@ -174,7 +180,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 		return err
 	}
 	opt.Link, opt.LinkAnchor = env.storyLink(part), build.LinkSplitter(env.WS, part)
-	if err := env.fillStory(env.Story(part, root), part, root, paras, opt, lists, track, nil, shown); err != nil {
+	if err := env.fillStory(env.Story(part, root), part, root, paras, opt, lists, track, nil, shown, tables); err != nil {
 		return err
 	}
 	env.Deleted = append(env.Deleted, del...)
@@ -187,8 +193,10 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 // layout, or, directly, outright when the layout cannot hold the story.
 // shown are the addresses read shows for the story's equations and
 // placeholders (readStory).
-func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []build.Para, opt build.Options, lists *build.Lists, track bool, link func(string) (string, error), shown map[string]string) error {
-	if kept, err := env.keepStory(h, part, root, paras, lists, link, shown); kept || err != nil {
+// tables are the story's tables the html sent back (splitStoryTables),
+// which keepStory keeps whole or refuses.
+func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []build.Para, opt build.Options, lists *build.Lists, track bool, link func(string) (string, error), shown map[string]string, tables *storyTables) error {
+	if kept, err := env.keepStory(h, part, root, paras, lists, link, shown, tables); kept || err != nil {
 		return err
 	}
 	olds := root.Elements()
@@ -242,8 +250,9 @@ func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []
 // direct revise.Reviser, links only to relationships the part has, no
 // new list definition), as paragraph.replace's unchanged does. A
 // refusal or failure there is false: the real run decides. shown
-// are the addresses read shows (readStory).
-func (env *Env) storyUnchanged(part string, paras []build.Para, opt build.Options, shown map[string]string) bool {
+// are the addresses read shows (readStory); tables the tables the html
+// sent back (splitStoryTables).
+func (env *Env) storyUnchanged(part string, paras []build.Para, opt build.Options, shown map[string]string, tables *storyTables) bool {
 	root, err := env.storyRoot(part)
 	if err != nil {
 		return false
@@ -265,7 +274,7 @@ func (env *Env) storyUnchanged(part string, paras []build.Para, opt build.Option
 	priv.Deleted, priv.Created = nil, nil
 	opt.ComplexFields = false
 	opt.Link, opt.LinkAnchor = env.existingLink(part), build.LinkSplitter(env.WS, part)
-	if err := priv.fillStory(core.Private(docxedit.Format, cp.Root()), part, cp.Root(), paras, opt, lists, false, opt.Link, shown); err != nil {
+	if err := priv.fillStory(core.Private(docxedit.Format, cp.Root()), part, cp.Root(), paras, opt, lists, false, opt.Link, shown, tables); err != nil {
 		return false
 	}
 	if _, err := priv.Rev.Finish(); err != nil {

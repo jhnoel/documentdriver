@@ -32,6 +32,10 @@ type storyKeepCorpus struct {
 	Refused []string
 	// Word counts the one-word changes by mode and outcome: "kept" (only
 	// the edited paragraph's content changed), "refused", "no word".
+	// Its "beside a table, ..." keys count the one-word changes outside
+	// every table of a story holding one (ruling B40): "kept" (the tables
+	// byte for byte as they were), "lost" (a table changed), or the
+	// refusal's code and message head.
 	Word map[string]int
 }
 
@@ -153,6 +157,10 @@ func TestStoryKeepCorpus(t *testing.T) {
 						}
 					}
 
+					if beside := oneWordBesideTable(markup); beside != "" {
+						o.Word[mode+" beside a table, "+besideTable(t, f.Path, part, mode, word, n, kind, beside, olds)]++
+					}
+
 					edited := oneWordChanged(markup)
 					if edited == "" {
 						o.Word[mode+" no word"]++
@@ -269,4 +277,56 @@ func storyPartNames(t *testing.T, path string) map[int]map[string]string {
 		}
 	}
 	return out
+}
+
+// oneWordBesideTable returns read's markup of a story holding a table
+// with one word changed outside every table (oneWordChanged of the text
+// after the last table, else of the text before the first), or "" when
+// the markup holds no table or no such word.
+func oneWordBesideTable(markup string) string {
+	first, last := strings.Index(markup, "<table"), strings.LastIndex(markup, "</table>")
+	if first < 0 || last < 0 {
+		return ""
+	}
+	after := last + len("</table>")
+	if w := oneWordChanged(markup[after:]); w != "" {
+		return markup[:after] + w
+	}
+	if w := oneWordChanged(markup[:first]); w != "" {
+		return w + markup[first:]
+	}
+	return ""
+}
+
+// besideTable sends html, read's markup of the story of part with one
+// word changed beside its tables, back with word.set (section n, kind)
+// in mode, and says what came of it: "kept" when every table of the
+// story (olds, its children before) is byte for byte as it was, "lost"
+// when one is not (a test error), else the refusal.
+func besideTable(t *testing.T, doc, part, mode, word string, n int, kind, html string, olds []string) string {
+	t.Helper()
+	path := laws.Private(t, doc)
+	r, err := runText(path, opsText(t, path, mode, setStoryOp(word, strconv.Itoa(n), kind, html)), Options{View: viewOpt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Outcome == Rejected {
+		msg := r.Diagnostic.Message
+		return "refused " + r.Diagnostic.Code + " " + msg[:min(len(msg), 70)]
+	}
+	news, _ := storyChildren(t, string(zipEntries(t, r.Snapshot)[part]))
+	tables := func(children []string) []string {
+		var out []string
+		for _, c := range children {
+			if strings.HasPrefix(c, "<w:tbl") {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	if !slices.Equal(tables(olds), tables(news)) {
+		t.Errorf("%s section %d %s %s: one word changed beside a table changed a table", mode, n, word, kind)
+		return "lost"
+	}
+	return "kept"
 }
