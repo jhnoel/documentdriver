@@ -8,6 +8,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/splice"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
+	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 )
@@ -57,12 +58,26 @@ type Stats struct {
 // gained #REF!. The output is well formed (each piece is built with
 // splice.Writer or copied); the caller re-indexes it (SetPieces).
 func SheetData(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, error) {
+	out, stats, _, err := sheetData(xml, sh, e, false)
+	return out, stats, err
+}
+
+// sheetDataHeld is SheetData that returns the formatting an insert
+// pushes past the grid (whole rows and cells, each with the text before
+// it, at their positions after e) instead of dropping it, to be held
+// for the rest of the plan (ruling B52).
+func sheetDataHeld(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, *edit.Held, error) {
+	return sheetData(xml, sh, e, true)
+}
+
+// sheetData is SheetData, and with hold sheetDataHeld.
+func sheetData(xml string, sh formula.Sheets, e formula.Edit, hold bool) (string, Stats, *edit.Held, error) {
 	if _, err := formula.Shift("", sh, e); err != nil {
-		return "", Stats{}, err
+		return "", Stats{}, nil, err
 	}
 	groups, nextSI, err := sdSharedGroups(xml)
 	if err != nil {
-		return "", Stats{}, err
+		return "", Stats{}, nil, err
 	}
 	stats := Stats{}
 	var plan map[formula.Cell]SharedCell
@@ -70,16 +85,19 @@ func SheetData(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, er
 		var ps Stats
 		plan, ps, err = PlanShared(groups, nextSI, sh, e)
 		if err != nil {
-			return "", Stats{}, err
+			return "", Stats{}, nil, err
 		}
 		stats.Adjusted = ps.Adjusted
 		stats.RefErrors = append(stats.RefErrors, ps.RefErrors...)
 	}
 	w := &sdW{xml: xml, sh: sh, e: e, plan: plan, stats: &stats,
 		isRow: e.Kind == formula.InsertRows || e.Kind == formula.DeleteRows}
+	if hold {
+		w.held = &edit.Held{}
+	}
 	w.b.Grow(len(xml) + len(xml)/16 + 64)
 	if err := w.run(); err != nil {
-		return "", Stats{}, err
+		return "", Stats{}, nil, err
 	}
 	if len(stats.RefErrors) > 1 {
 		sort.Slice(stats.RefErrors, func(i, j int) bool {
@@ -91,7 +109,7 @@ func SheetData(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, er
 			return ci.Col < cj.Col
 		})
 	}
-	return w.b.String(), stats, nil
+	return w.b.String(), stats, w.held, nil
 }
 
 // sdSharedGroups collects the shared-formula groups of xml (pre-edit
@@ -248,6 +266,31 @@ type sdW struct {
 	// inR, inC are the current cell's position before the edit (the
 	// address an Unlexed names).
 	inR, inC int
+	// held, when set, collects the formatting the edit pushes past the
+	// grid instead of dropping it (sheetDataHeld).
+	held *edit.Held
+}
+
+// holdOff drops the element starting at t, which the edit pushes past
+// the grid to row row and column col (formatting alone), together with
+// the text before it, and keeps both in w.held when it is set; it
+// returns where scanning goes on.
+func (w *sdW) holdOff(t xmlscan.Token, kind, row, col int) (int, error) {
+	if w.held == nil {
+		return w.drop(t, kind), nil
+	}
+	_, end, err := xmlscan.ElementEnd(w.xml, t)
+	if err != nil {
+		return 0, err
+	}
+	text := w.xml[w.at:end]
+	if kind == sdKRow {
+		w.held.Rows = append(w.held.Rows, edit.HeldRow{Num: row, XML: text})
+	} else {
+		w.held.Cells = append(w.held.Cells, edit.HeldCell{Row: row, Col: col, XML: text})
+	}
+	w.at = end
+	return end, nil
 }
 
 // emitTo copies the input up to pos into the output.
@@ -414,8 +457,9 @@ func (w *sdW) rowTag(t xmlscan.Token) (int, error) {
 			}
 			// A row pushed past row 1,048,576 that holds only
 			// formatting (its attributes, cells with only a style)
-			// goes, as Excel drops it (ruling C7).
-			d = true
+			// goes, as Excel drops it (ruling C7), or is held
+			// (ruling B52).
+			return w.holdOff(t, sdKRow, n+w.e.Count, 0)
 		}
 		newRow, del = nv, d
 	}
@@ -532,8 +576,9 @@ func (w *sdW) cellTag(t xmlscan.Token) (int, error) {
 				return 0, err
 			}
 			// A cell pushed past column XFD with only a style goes,
-			// as a cols run there does (ruling C7).
-			d = true
+			// as a cols run there does (ruling C7), or is held
+			// (ruling B52).
+			return w.holdOff(t, sdKCell, r, c+w.e.Count)
 		}
 		newC, del = nv, d
 	}

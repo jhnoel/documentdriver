@@ -6,21 +6,25 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 )
 
-// The deleted side of ruling C7: an insert drops formatting alone that
-// it pushes past row 1,048,576 or column XFD (a cols run, a row's
-// attributes, a cell with only a style; internal/xlsx/shift), and the
-// result lists the rows or columns it dropped in deleted, by their
-// input numbers. A line is listed when it held formatting before the
-// insert and reads differently after it: a cols run that still reaches
-// XFD with the same attributes leaves the last column reading as before,
-// and lists nothing.
+// The deleted side of rulings C7 and B52: formatting alone an insert
+// pushes past row 1,048,576 or column XFD (a cols run, a row's
+// attributes, a cell with only a style) is held for the rest of the
+// plan (internal/xlsx/shift) and cut only if it is still past the grid
+// when the plan ends; the result then lists the rows or columns it held,
+// by their input numbers, where the output differs: a line is listed
+// when it held formatting when it was pushed off and the output's line
+// of that number reads differently. A cols run that still reaches XFD
+// with the same attributes leaves the last column reading as before and
+// lists nothing; a row with no attributes and no cells held nothing.
 
 // edgeBand is the lines one insert pushes past the grid, read before it
 // runs.
@@ -120,27 +124,6 @@ func rowsIn(ix *sheet.Index, lo, hi int) []int {
 	return out
 }
 
-// lost returns the lines of the band that held formatting before the
-// insert and read differently after it (in the frame before the
-// insert), ascending; none when the sheet cannot be read after it.
-func (b *edgeBand) lost(ws *edit.Workspace) []int {
-	s, err := ws.Sheet(b.sheet)
-	if err != nil {
-		return nil
-	}
-	after, err := edgeLines(s, b.rows, b.lo, b.hi, b.before)
-	if err != nil {
-		return nil
-	}
-	var out []int
-	for _, l := range slices.Sorted(maps.Keys(b.before)) {
-		if after[l] != b.before[l] {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
 // edgeLines returns what each line lo..hi of s holds (rows: the row's
 // attributes but r and spans, and its cells; columns: the attributes of
 // the cols run covering it but min and max, and its cells), keyed by
@@ -168,13 +151,16 @@ func edgeLines(s *edit.Sheet, rows bool, lo, hi int, only map[int]string) (map[i
 				continue
 			}
 			b.Reset()
-			b.WriteString("row")
 			for _, a := range attrs {
 				if a.Name != "r" && a.Name != "spans" {
 					fmt.Fprintf(&b, " %s=%q", a.Name, a.Value)
 				}
 			}
-			add(l, b.String())
+			if b.Len() > 0 {
+				// A row with no attributes but r and spans holds
+				// nothing of its own (ruling B52).
+				add(l, "row"+b.String())
+			}
 		}
 	} else {
 		runs, err := colRunAttrs(s)
@@ -250,25 +236,120 @@ func colRunAttrs(s *edit.Sheet) ([]colRun, error) {
 	return out, nil
 }
 
-// edgeDeleted returns the lines insert b dropped (b.lost) as deleted
-// addresses in the input's numbering: each run of consecutive lines
-// mapped back through the plan's earlier edits on the sheet
-// (inputLines), without lines an earlier insert made. It is called
-// before step records the insert's own edit.
-func (o *origins) edgeDeleted(b *edgeBand, ws *edit.Workspace) []string {
-	lines := b.lost(ws)
-	kind := formula.DeleteCols
-	if b.rows {
-		kind = formula.DeleteRows
+// edgeRecord is what one insert pushed past the grid that held
+// formatting: the lines, by input number, with what each held then.
+type edgeRecord struct {
+	// in is the sheet's input name; s the sheet (the output is read
+	// from it when the plan ends).
+	in   string
+	s    *edit.Sheet
+	rows bool
+	// lines are the input numbers of the lines pushed off, ascending,
+	// and before what each held (edgeLines).
+	lines  []int
+	before []string
+}
+
+// edgeHeld records what insert b pushed past the grid, by input line
+// number (lines an earlier op of the plan made are left out). It is
+// called after the insert ran and before step records its edit, so
+// b's lines are in the frame of the plan's earlier edits.
+func (o *origins) edgeHeld(b *edgeBand, ws *edit.Workspace) *edgeRecord {
+	in, ok := o.sheet(b.sheet)
+	if !ok {
+		return nil
 	}
-	var out []string
-	for i := 0; i < len(lines); {
-		j := i
-		for j+1 < len(lines) && lines[j+1] == lines[j]+1 {
-			j++
+	s, err := ws.Sheet(b.sheet)
+	if err != nil {
+		return nil
+	}
+	r := &edgeRecord{in: in, s: s, rows: b.rows}
+	prior := o.edits[casefold.Simple(in)]
+	for _, l := range slices.Sorted(maps.Keys(b.before)) {
+		runs := [][2]int{{l, l}}
+		for i := len(prior) - 1; i >= 0 && len(runs) > 0; i-- {
+			if isRowEdit(prior[i]) == b.rows {
+				runs = undo(runs, prior[i])
+			}
 		}
-		out = append(out, o.inputLines(formula.Edit{Kind: kind, Sheet: b.sheet, At: lines[i], Count: lines[j] - lines[i] + 1})...)
-		i = j + 1
+		if len(runs) == 1 {
+			r.lines = append(r.lines, runs[0][0])
+			r.before = append(r.before, b.before[l])
+		}
+	}
+	if len(r.lines) == 0 {
+		return nil
+	}
+	return r
+}
+
+// isRowEdit reports whether e inserts or deletes rows.
+func isRowEdit(e formula.Edit) bool {
+	return e.Kind == formula.InsertRows || e.Kind == formula.DeleteRows
+}
+
+// edgeCut returns, when the plan has ended, the deleted addresses of
+// the lines recs held that are still past the grid (their input number
+// carried through every edit of the plan on the sheet lands past the
+// last row or column) and whose number reads differently in the output
+// than it read when pushed off: each run of consecutive lines of one
+// record as one address, in the input's numbering, records in plan
+// order. A line a later delete brought back is not listed; nor is one
+// on a sheet the plan deleted.
+func (o *origins) edgeCut(ws *edit.Workspace, recs []*edgeRecord) []string {
+	var out []string
+	for _, r := range recs {
+		now, ok := ws.Sheet(r.s.Name())
+		if ok != nil || now != r.s {
+			continue
+		}
+		limit := formula.MaxCols
+		if r.rows {
+			limit = formula.MaxRows
+			if _, err := now.Pieces(); err != nil {
+				continue
+			}
+		}
+		var cut []int
+		for i, l := range r.lines {
+			if o.forward(r.in, r.rows, l) <= limit {
+				continue
+			}
+			after, err := edgeLines(now, r.rows, l, l, nil)
+			if err != nil || after[l] != r.before[i] {
+				cut = append(cut, l)
+			}
+		}
+		for i := 0; i < len(cut); {
+			j := i
+			for j+1 < len(cut) && cut[j+1] == cut[j]+1 {
+				j++
+			}
+			if r.rows {
+				out = append(out, model.Rows(r.in, cut[i], cut[j]))
+			} else {
+				out = append(out, model.Cols(r.in, cut[i], cut[j]))
+			}
+			i = j + 1
+		}
 	}
 	return out
+}
+
+// forward returns where input line l of the sheet whose input name is
+// in lies after every edit of the plan on it along the axis (rows or
+// columns), on a grid with no last line: what an insert pushed past the
+// edge is past it by that much, and a delete brings it back.
+func (o *origins) forward(in string, rows bool, l int) int {
+	for _, e := range o.edits[casefold.Simple(in)] {
+		if isRowEdit(e) != rows || l < e.At {
+			continue
+		}
+		if e.Kind == formula.InsertRows || e.Kind == formula.InsertCols {
+			l += e.Count
+		} else {
+			l -= e.Count
+		}
+	}
+	return l
 }

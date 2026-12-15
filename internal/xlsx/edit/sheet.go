@@ -60,6 +60,8 @@ type Sheet struct {
 	elems map[string]string
 	// cache is the last row located in the base.
 	cache rowCache
+	// held is what the plan's inserts pushed past the grid (Held).
+	held *Held
 }
 
 type cellKey struct{ row, col int32 }

@@ -291,14 +291,15 @@ func (w *Workspace) Sheet(name string) (*Sheet, error) {
 
 // Release drops an open sheet that has no edits, so that a pass over
 // many sheets (a structural op's other sheets, sheet.rename) holds one
-// at a time. It does nothing for a sheet with edits.
+// at a time. It does nothing for a sheet with edits or with formatting
+// held past its grid (Held).
 func (w *Workspace) Release(name string) {
 	ref, ok := w.SheetRef(name)
 	if !ok {
 		return
 	}
 	s, ok := w.open[opc.PartKey(ref.Part)]
-	if !ok || s.dirty() {
+	if !ok || s.dirty() || s.held != nil {
 		return
 	}
 	delete(w.open, opc.PartKey(ref.Part))

@@ -164,6 +164,9 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// in a plan of more than one op: the tables and names it listed may
 	// read as the input did by the end (moved and moved back).
 	moved, several := false, len(p.Ops) > 1
+	// edges are the formatting inserts pushed past the grid, in plan
+	// order (edgeCut lists what is still past it at the end).
+	var edges []*edgeRecord
 	for i, op := range p.Ops {
 		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
 		if err := ops.ResolveAliases(op.Spec, res.Aliases); err != nil {
@@ -182,14 +185,16 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 			goneTables = org.sheetTables(ws, sd.At.Name)
 		}
 		// What an insert pushes past the grid, read before it runs
-		// (ruling C7: the lines it drops are listed in deleted).
+		// (rulings C7 and B52: held, and listed in deleted only if
+		// it is still past the grid when the plan ends).
 		edge := edgeBefore(ws, op.Spec)
 		if err := tx.Run(op.Name, func() error { return op.Spec.Run(env) }); err != nil {
 			return nil, opRefusal(i, unwrapRun(err))
 		}
-		var pushedOff []string
 		if edge != nil {
-			pushedOff = org.edgeDeleted(edge, ws)
+			if r := org.edgeHeld(edge, ws); r != nil {
+				edges = append(edges, r)
+			}
 		}
 		// Units and aliases earlier ops reported move with this op's
 		// structural edits and renames: ids are final addresses.
@@ -226,12 +231,12 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 			return nil, err
 		}
 		res.Deleted = append(res.Deleted, goneNow...)
-		res.Deleted = append(res.Deleted, pushedOff...)
 		refErrs = append(refErrs, env.RefErrors...)
 		if env.Copied[0] != "" {
 			copies[env.Copied[0]] = env.Copied[1]
 		}
 	}
+	res.Deleted = append(res.Deleted, org.edgeCut(ws, edges)...)
 	// A ref-error is reported only where the output still holds the
 	// #REF! (ruling C15).
 	refErrs = keepHeld(ws, refErrs)

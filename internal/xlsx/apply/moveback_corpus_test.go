@@ -129,52 +129,8 @@ func movebackOne(t *testing.T, path string, data []byte, plan, kind string, r ma
 		t.Logf("%s: read differs (%s); deleted %q; read %s; parts %v%s", plan, why, got.Deleted, firstDiff(*shown, now), got.Parts, firstDiffs(t, data, written, got.Parts))
 		return
 	}
-	if why := lostByInsert(t, data, written, got.Parts); why != "" {
-		r[kind+": wrote, read the same ("+why+")"]++
-		return
-	}
 	r["BUG "+kind+": wrote, read the same"]++
 	t.Errorf("%s: read shows the input, but it wrote %v%s", plan, got.Parts, firstDiffs(t, data, written, got.Parts))
-}
-
-// lostByInsert says what the insert of a moved-back plan lost that its
-// delete cannot bring back and read does not show, in the worksheets of
-// parts ("" when it finds nothing): a cols run or a row that reaches
-// column XFD or row 1048576 (the insert cuts it at the grid's edge).
-// It is counted in the raw bytes of the input and the output, which is
-// enough to tell it from a loss the sweep does not excuse.
-func lostByInsert(t *testing.T, in, out []byte, parts []string) string {
-	t.Helper()
-	a, err := xlsxtest.Parts(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := xlsxtest.Parts(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	why := ""
-	for _, p := range parts {
-		if !strings.HasPrefix(p, "/xl/worksheets/") {
-			continue
-		}
-		x, y := string(a[p[1:]]), string(b[p[1:]])
-		lost := func(marks ...string) bool {
-			for _, m := range marks {
-				if strings.Count(x, m) > strings.Count(y, m) {
-					return true
-				}
-			}
-			return false
-		}
-		switch {
-		case lost(`max="16384"`, `r="1048576"`, `1048576"`, `r="XFD`):
-			why = "the insert cut what reaches the grid's edge"
-		default:
-			return ""
-		}
-	}
-	return why
 }
 
 // firstDiffs describes, for each part of parts, where the packages in

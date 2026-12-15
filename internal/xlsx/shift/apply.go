@@ -97,6 +97,15 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 			report.RefErrors = append(report.RefErrors, formula.SheetPrefix(name, "")+cell)
 		}
 	}
+	// held is what the sheet holds past its grid after e (ruling B52):
+	// moved through e (back is what e brings inside the grid again), and
+	// what e itself pushes past the grid added.
+	held := cloneHeld(s.Held())
+	back, err := moveHeld(held, e)
+	if err != nil {
+		return Report{}, shiftError(err, e.Sheet)
+	}
+	sdPiece, colsPiece := -1, -1
 	for i := range pieces {
 		p := &pieces[i]
 		if p.Local == "" {
@@ -104,11 +113,18 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		}
 		var out string
 		var stats Stats
-		if p.Local == "sheetData" {
-			out, stats, err = SheetData(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
-		} else {
+		var pushed *edit.Held
+		switch p.Local {
+		case "sheetData":
+			sdPiece = i
+			out, stats, pushed, err = sheetDataHeld(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
+		case "cols":
+			colsPiece = i
+			out, pushed, err = shiftCols(p.XML, e, true)
+		default:
 			out, stats, err = Element(p.Local, p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
 		}
+		addHeld(held, pushed)
 		if err == nil && p.Local == "extLst" {
 			err = ExtLst(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
 		}
@@ -117,6 +133,10 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		}
 		p.XML = out
 		addStats(e.Sheet, stats)
+	}
+	newCols, later, err := restoreHeld(pieces, sdPiece, colsPiece, back, held)
+	if err != nil {
+		return Report{}, shiftError(err, e.Sheet)
 	}
 	type sheetEdits struct {
 		name  string
@@ -198,6 +218,15 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 	if err := s.SetPieces(pieces); err != nil {
 		return Report{}, err
 	}
+	if newCols != "" {
+		if err := s.SetElement("cols", newCols); err != nil {
+			return Report{}, err
+		}
+	}
+	if err := putBackLater(s, later); err != nil {
+		return Report{}, err
+	}
+	s.SetHeld(held)
 	for _, other := range others {
 		sheet, err := ws.Sheet(other.name)
 		if err != nil {
