@@ -72,7 +72,8 @@ func relType(t, want string) bool {
 }
 
 // OpenDeck locates the presentation part and reads the slide list. A
-// package without a readable presentation part is an *OpenError.
+// package without a readable presentation part is an
+// *opc.MainPartError (Open lists the other failures).
 func OpenDeck(p *opc.Package) (*Deck, error) {
 	pres, doc, err := presentation(p)
 	if err != nil {
@@ -105,7 +106,7 @@ func OpenDeck(p *opc.Package) (*Deck, error) {
 	}
 	prels, err := p.Rels(d.PresPart)
 	if err != nil {
-		return nil, partError(opc.RelsName(d.PresPart), err)
+		return nil, err
 	}
 	lst := derive.Child(root, derive.PML, "sldIdLst")
 	if lst == nil {

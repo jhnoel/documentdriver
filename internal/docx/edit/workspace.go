@@ -2,7 +2,6 @@ package edit
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
@@ -10,9 +9,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
 )
-
-// ErrNoDocument is returned when the package has no main document part.
-var ErrNoDocument = errors.New("edit: package has no main document part")
 
 // Workspace is a plan's editing view of a docx package: the edit core's
 // workspace over the WordprocessingML Format, with the main document
@@ -82,15 +78,15 @@ func mainPart(pkg *opc.Package) (string, error) {
 		if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
 			name, err := rels.TargetPart(r)
 			if err != nil {
-				return "", err
+				return "", &opc.MainPartError{Kind: "document", Err: err}
 			}
 			if !pkg.Has(name) {
-				return "", fmt.Errorf("%w: %s", ErrNoDocument, name)
+				return "", &opc.MainPartError{Kind: "document", Name: name, Err: opc.ErrNoPart}
 			}
 			return name, nil
 		}
 	}
-	return "", ErrNoDocument
+	return "", &opc.MainPartError{Kind: "document"}
 }
 
 // Core returns the edit core's workspace: unit placement (SlotEnd,

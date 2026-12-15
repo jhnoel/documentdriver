@@ -30,8 +30,8 @@ type LayerEdit struct {
 // section, which is created at the end of the page sheet's sections
 // when the page has none. A section left without rows is removed. It
 // checks nothing about membership or numbering: the caller refuses a
-// removal shapes depend on. A missing page, page sheet or row is an
-// ErrNotFound error.
+// removal shapes depend on. A missing page or row is an ErrNotFound
+// error, a page without a page sheet an ErrNoPageSheet one.
 func (w *Workspace) SetLayers(page string, edits []LayerEdit) error {
 	if len(edits) == 0 {
 		return nil
@@ -94,7 +94,7 @@ func (w *Workspace) layerTarget(page string) (string, *core.Handle, *tree.Node, 
 	}
 	ps := findPageSheet(d.Root(), a.Container, a.PageDup)
 	if ps == nil {
-		return "", nil, nil, fmt.Errorf("%w: %s page sheet", ErrNotFound, page)
+		return "", nil, nil, fmt.Errorf("%w: %s", ErrNoPageSheet, page)
 	}
 	return part, w.core.Target(part, page, []*tree.Node{ps}), ps, nil
 }

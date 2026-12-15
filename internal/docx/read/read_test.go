@@ -15,6 +15,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/corpustest"
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/repo"
 )
@@ -55,6 +56,12 @@ func buildDocx(t testing.TB, parts ...part) []byte {
 func docOnly(t testing.TB, body string) []byte {
 	return buildDocx(t, part{"word/document.xml", docHead + body + docTail})
 }
+
+// docTypes is a content types stream for a package whose parts are XML
+// and whose document part is word/document.xml.
+var docTypes = part{"[Content_Types].xml", `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+	`<Default Extension="xml" ContentType="` + ctypes.CTApplicationXml + `"/>` +
+	`<Override PartName="/word/document.xml" ContentType="` + ctypes.CTWordprocessingmlDocumentMain + `"/></Types>`}
 
 func encodeResult(t *testing.T, r Result) string {
 	t.Helper()
@@ -186,9 +193,9 @@ func TestRejections(t *testing.T) {
 		input []byte
 		want  string
 	}{
-		{"not a zip", []byte("plain text"), "not a DOCX package: invalid Zip archive: Could not find EOCD"},
-		{"no document", buildDocx(t, part{"word/other.xml", "<x/>"}), "package has no word/document.xml"},
-		{"malformed", buildDocx(t, part{"word/document.xml", "<w:document>"}), "document.xml parse failed: "},
+		{"not a zip", []byte("plain text"), "the file is not a zip package"},
+		{"no document", buildDocx(t, part{"word/other.xml", "<x/>"}), "the package has no document part"},
+		{"malformed", buildDocx(t, part{"word/document.xml", "<w:document>"}), "word/document.xml is not well-formed XML (line 1: "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			// A file that cannot be opened at all is invalid_document,
@@ -217,7 +224,9 @@ func TestRejections(t *testing.T) {
 // TestResultShape: every result is one object with base first, notes
 // always present, snake_case keys and no null.
 func TestResultShape(t *testing.T) {
-	in := docOnly(t, `<w:p w14:paraId="00000001"><w:r><w:t>a</w:t></w:r></w:p>`)
+	// With a content types stream: a package without one reads with a
+	// note (rule R7), and this checks an empty notes list.
+	in := buildDocx(t, docTypes, part{"word/document.xml", docHead + `<w:p w14:paraId="00000001"><w:r><w:t>a</w:t></w:r></w:p>` + docTail})
 	for _, kind := range Kinds {
 		r, err := Read(in, kind, "", Options{})
 		if err != nil {

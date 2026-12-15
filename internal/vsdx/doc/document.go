@@ -96,24 +96,19 @@ func Open(p *opc.Package) (*Document, error) {
 func (d *Document) openDocument() (*tree.Node, error) {
 	rootRels, err := d.Pkg.Rels("/")
 	if err != nil {
-		return nil, fmt.Errorf("vsdx: package relationships: %w", err)
+		return nil, err
 	}
 	rel, ok := relByType(rootRels, ctypes.RelDocument)
 	if !ok {
-		return nil, errors.New("the package has no Visio document part")
+		return nil, &opc.MainPartError{Kind: mainKind}
 	}
 	part, ok := relTarget(rootRels, rel)
 	if !ok {
-		return nil, fmt.Errorf("the Visio document relationship %s names no part of the package", rel.ID)
+		return nil, &opc.MainPartError{Kind: mainKind, Err: fmt.Errorf("relationship %s names no part", rel.ID)}
 	}
 	d.Part = part
-	pt, err := d.Pkg.Part(part)
-	if err != nil {
-		return nil, documentPartError(part, err)
-	}
-	ct, err := pt.ContentType()
-	if err != nil {
-		return nil, documentPartError(part, err)
+	if !d.Pkg.Has(part) {
+		return nil, &opc.MainPartError{Kind: mainKind, Name: part, Err: opc.ErrNoPart}
 	}
 	doc, err := partTree(d.Pkg, part)
 	if err != nil {
@@ -121,7 +116,27 @@ func (d *Document) openDocument() (*tree.Node, error) {
 	}
 	root := doc.Root()
 	if !isMain(root, vsd.ElemVisioDocument) {
-		return nil, fmt.Errorf("%s has no VisioDocument root", strings.TrimPrefix(part, "/"))
+		return nil, &opc.MainPartError{Kind: mainKind, Name: part, Root: vsd.ElemVisioDocument}
+	}
+	// A content types stream that is missing, not well formed or under
+	// another root is the input's defect (contract section 10, rule
+	// R7): the drawing is read with a note, and its kind comes from
+	// its relationships alone.
+	ct := ""
+	if err := d.Pkg.RegistersTypes(); err != nil {
+		cte, ok := errors.AsType[*opc.ContentTypesError](err)
+		if !ok || errors.Is(err, opc.ErrLimit) {
+			return nil, err
+		}
+		d.Notes = append(d.Notes, Note{At: opc.ContentTypesName[1:], Reason: cte.Detail() + ": no content type is read from it"})
+	} else {
+		pt, err := d.Pkg.Part(part)
+		if err != nil {
+			return nil, documentPartError(part, err)
+		}
+		if ct, err = pt.ContentType(); err != nil {
+			return nil, documentPartError(part, err)
+		}
 	}
 	switch ct {
 	case ctypes.CTMsVisioDrawingMain:
@@ -131,7 +146,7 @@ func (d *Document) openDocument() (*tree.Node, error) {
 	default:
 		docRels, err := d.Pkg.Rels(part)
 		if err != nil {
-			return nil, fmt.Errorf("vsdx: document relationships: %w", err)
+			return nil, err
 		}
 		if _, ok := relByType(docRels, ctypes.RelPages); ok {
 			d.Kind = Template
@@ -143,14 +158,18 @@ func (d *Document) openDocument() (*tree.Node, error) {
 	return root, nil
 }
 
-// documentPartError wraps err naming the document part, unless err
-// already carries the "vsdx:" prefix (partTree's own message names
-// the part), so every error names its context once. Chunk MF6.
+// mainKind names the Visio document part in opc's open failure wording.
+const mainKind = "Visio document"
+
+// documentPartError is the error for the document part, which cannot
+// be read because of err: an *opc.MainPartError, whose wording is opc's
+// (rule R7), wrapping err as an *opc.PartError naming the part unless
+// it already is one.
 func documentPartError(part string, err error) error {
-	if strings.HasPrefix(err.Error(), "vsdx:") {
-		return err
+	if _, ok := errors.AsType[*opc.PartError](err); !ok {
+		err = &opc.PartError{Name: part, Err: err}
 	}
-	return fmt.Errorf("vsdx: document part %s: %w", part, err)
+	return &opc.MainPartError{Kind: mainKind, Name: part, Err: err}
 }
 
 // partTree parses the part's original bytes with tree.ParseString,

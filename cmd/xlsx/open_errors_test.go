@@ -80,7 +80,7 @@ func TestNoWorkbookSaysWhatIsWrong(t *testing.T) {
 		want    string
 	}{
 		{"no workbook", []opc.ZipMember{{Name: "[Content_Types].xml", Body: ct}, {Name: "_rels/.rels", Body: rels("")}}, "the package has no workbook part"},
-		{"another root", []opc.ZipMember{{Name: "[Content_Types].xml", Body: ct}, {Name: "_rels/.rels", Body: wbRel}, {Name: "xl/workbook.xml", Body: `<x/>`}}, "the workbook part has no workbook root"},
+		{"another root", []opc.ZipMember{{Name: "[Content_Types].xml", Body: ct}, {Name: "_rels/.rels", Body: wbRel}, {Name: "xl/workbook.xml", Body: `<x/>`}}, "xl/workbook.xml has no workbook root"},
 	} {
 		data, err := opc.BuildZip(c.members...)
 		if err != nil {
@@ -101,4 +101,42 @@ func TestNoWorkbookSaysWhatIsWrong(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestOpenFailures (rules R7, A8, A9): every way a file fails to open
+// as a workbook is invalid_document from read and apply, in opc's
+// words, which the four tools share: not a zip, an OLE compound file,
+// a safety limit, and a workbook part that is not related, missing,
+// not well formed or under another root. No message carries an
+// internal error chain or the file's directory.
+func TestOpenFailures(t *testing.T) {
+	dir := t.TempDir()
+	plan, base := filepath.Join(dir, "plan.json"), filepath.Join(dir, "base.xlsx")
+	if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"cell.set","at":"Sheet1!B1","value":5}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := runCLI(t, "create", "-o", base); code != 0 {
+		t.Fatalf("create: exit %d %+v", code, errs)
+	}
+	laws.OpenFailures(t, run, plan, append(laws.PackageCases(t, ".xlsx"), laws.MainPartCases(t, base, "xl/workbook.xml", "workbook", "workbook")...))
+}
+
+// TestContentTypesDefects (rules R7, C6): a workbook whose content
+// types stream is missing, truncated or under another root is read
+// with a note, an edit that registers no part applies and copies the
+// stream through, and document.set_properties, which must add the core
+// properties part, is unreadable_target at ops[0].
+func TestContentTypesDefects(t *testing.T) {
+	dir := t.TempDir()
+	edit, register, base := filepath.Join(dir, "edit.json"), filepath.Join(dir, "register.json"), filepath.Join(dir, "base.xlsx")
+	if err := os.WriteFile(edit, []byte(`{"ops":[{"op":"cell.set","at":"Sheet1!B1","value":5}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(register, []byte(`{"ops":[{"op":"document.set_properties","title":"T"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := runCLI(t, "create", "-o", base); code != 0 {
+		t.Fatalf("create: exit %d %+v", code, errs)
+	}
+	laws.ContentTypesDefects(t, run, base, edit, register)
 }

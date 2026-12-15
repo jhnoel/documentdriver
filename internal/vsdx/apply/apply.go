@@ -283,10 +283,8 @@ func openRefusal(err error) error {
 	if _, ok := errors.AsType[*os.PathError](err); ok {
 		return cli.Errorf(cli.CodeIO, "", "read the drawing: %v", err)
 	}
-	if errors.Is(err, opc.ErrLimit) {
-		return cli.Because(cli.CodeInvalidDocument, "", "the drawing exceeds a safety limit", err)
-	}
-	return cli.Because(cli.CodeInvalidDocument, "", "the file cannot be opened as a drawing", err)
+	// opc's words, as read and the other tools give them (rule R7).
+	return cli.Wrap(cli.CodeInvalidDocument, "", err)
 }
 
 // unwrapRun takes the op's own error back out of plan.Tx.Run's wrapping.
@@ -294,7 +292,9 @@ func unwrapRun(err error) error { return err }
 
 // opRefusal maps op i's error: a *cli.Error is the contract error at
 // ops[i] or ops[i].<field>; an edit not-found or unreadable error is
-// not_found or unreadable_target at ops[i]; anything else is internal.
+// not_found or unreadable_target at ops[i], as is a content types
+// stream an op must register a part in and cannot; anything else is
+// internal.
 func opRefusal(i int, err error) error {
 	path := cli.Index("ops", i)
 	if ce, ok := errors.AsType[*cli.Error](err); ok {
@@ -320,6 +320,14 @@ func opRefusal(i int, err error) error {
 	if u, ok := errors.AsType[*edit.Unreadable](err); ok {
 		e := cli.Errorf(cli.CodeUnreadableTarget, path, "%s cannot be edited safely", u.Target)
 		e.Detail = u.Detail
+		return e
+	}
+	if ct, ok := errors.AsType[*opc.ContentTypesError](err); ok {
+		// An op that must register a part in a content types stream the
+		// input has broken refuses at the op (contract section 10, rule
+		// R7), as in xlsx and pptx.
+		e := cli.Errorf(cli.CodeUnreadableTarget, path, "the package's content types cannot be edited safely")
+		e.Detail = ct.Detail()
 		return e
 	}
 	return cli.Errorf(cli.CodeInternal, path, "%v", err)

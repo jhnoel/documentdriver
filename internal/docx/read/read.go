@@ -142,11 +142,12 @@ func invalid(msg string) error {
 	return &cli.Error{Code: cli.CodeInvalidDocument, Message: msg}
 }
 
-// parse opens the document; a failure is the rejection message.
+// parse opens the document; a failure is the rejection message, in
+// opc's words (cli.Explain), as the other tools give it (rule R7).
 func parse(b []byte) (*model.Document, string) {
 	d, err := model.OpenDocument(b)
 	if err != nil {
-		return nil, err.Error()
+		return nil, cli.Explain(err)
 	}
 	return d, ""
 }

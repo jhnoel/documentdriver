@@ -354,7 +354,11 @@ func TestApplyCorpus(t *testing.T) {
 			_, err := Run(f.Path, trial.plan, Options{Out: out})
 			if err != nil {
 				var ce *cli.Error
-				if errors.As(err, &ce) && ce.Code == cli.CodeOperationFailed {
+				// unreadable_target is the documented refusal of an op
+				// that must register a part in a defective content
+				// types stream (contract section 10, rule R7:
+				// libvisio tab-short-prefix.vsdx has none).
+				if errors.As(err, &ce) && (ce.Code == cli.CodeOperationFailed || ce.Code == cli.CodeUnreadableTarget) {
 					r.refused++
 					r.refusedNames[ce.Message]++
 					continue

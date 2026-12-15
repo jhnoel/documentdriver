@@ -30,8 +30,9 @@ type Document struct {
 	lists     map[View]map[*tree.Node]ListInfo
 }
 
-// OpenDocument opens the package in b and parses its main document. Errors
-// are worded as docxdriver's rejections.
+// OpenDocument opens the package in b and parses its main document. Its
+// errors are opc's (Open, and an *opc.MainPartError for the main
+// document part), worded by cli.Explain as in the other tools (rule R7).
 func OpenDocument(b []byte) (*Document, error) {
 	pkg, err := Open(b)
 	if err != nil {
@@ -44,10 +45,7 @@ func OpenDocument(b []byte) (*Document, error) {
 // bytes hash to source (an edit workspace's package, after edits: its
 // views read the working trees).
 func NewDocument(pkg *Package, source [32]byte) (*Document, error) {
-	if !pkg.Has(pkg.DocumentPartName()) {
-		return nil, ErrNoDocument
-	}
-	x, err := pkg.XML(pkg.DocumentPartName())
+	_, x, err := pkg.mainDocument()
 	if err != nil {
 		return nil, err
 	}

@@ -27,6 +27,11 @@ import (
 // or shape the drawing does not have: not_found.
 var ErrNotFound = errors.New("vsdx edit: not found")
 
+// ErrNoPageSheet is returned (wrapped, with the page) by SetLayers and
+// RenumberLayers for a page that read shows but whose Page element has
+// no PageSheet to hold a Layer section (as libvisio tab-short-prefix.vsdx's page0).
+var ErrNoPageSheet = errors.New("vsdx edit: the page has no page sheet")
+
 // Unreadable is an operation's own target that cannot be edited safely
 // (unreadable_target): its part is missing, or its page part is not
 // well formed.

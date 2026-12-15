@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -167,7 +168,9 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 	if len(edits) == 0 {
 		return false, nil
 	}
-	if err := ws.SetLayers(page, edits); err != nil {
+	if err := ws.SetLayers(page, edits); errors.Is(err, edit.ErrNoPageSheet) {
+		return false, cli.Errorf(cli.CodeOperationFailed, "layers", "%s has no page sheet; its layers cannot be set", page)
+	} else if err != nil {
 		return false, err
 	}
 	return true, writeMembers(ws, writes)

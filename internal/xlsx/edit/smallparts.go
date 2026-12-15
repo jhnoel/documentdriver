@@ -36,6 +36,16 @@ func defaultStylesRoot(ns string) (*tree.Node, error) {
 	return doc.Root(), nil
 }
 
+// mainPartError is the error for the workbook part called name ("" when
+// no relationship names one) that cannot be found or read, because of
+// cause: opc's one wording (rule R7).
+func mainPartError(name string, cause error) error {
+	if name == "" {
+		return &opc.MainPartError{Kind: "workbook"}
+	}
+	return &opc.MainPartError{Kind: "workbook", Name: name, Err: cause}
+}
+
 // readBook reads the workbook tree: its sheets in tab order (with their
 // relationship's part and kind), workbookPr@date1904 and
 // calcPr@fullCalcOnLoad. A sheet whose relationship or part is missing
@@ -43,11 +53,11 @@ func defaultStylesRoot(ns string) (*tree.Node, error) {
 func (w *Workspace) readBook() error {
 	doc, err := w.smallTree(w.wb)
 	if err != nil {
-		return err
+		return mainPartError(w.wb, err)
 	}
 	root := doc.Root()
 	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "workbook" {
-		return fmt.Errorf("%w: %s", ErrNoWorkbookRoot, w.wb)
+		return &opc.MainPartError{Kind: "workbook", Name: w.wb, Root: "workbook"}
 	}
 	rels, err := w.pkg.Rels(w.wb)
 	if err != nil {

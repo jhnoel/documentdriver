@@ -56,29 +56,6 @@ func TestOpenErrorsSayWhatIsWrong(t *testing.T) {
 	}
 }
 
-// TestNoContentTypesSaysWhatIsWrong: a drawing without a content types
-// stream (libvisio recursion-cycle.vsdx, tab-short-prefix.vsdx) is
-// invalid_document from read and apply, saying the stream is missing
-// without the tool's internal error chain.
-func TestNoContentTypesSaysWhatIsWrong(t *testing.T) {
-	in := laws.WithoutParts(t, drawingFile(t), "[Content_Types].xml")
-	plan := filepath.Join(t.TempDir(), "plan.json")
-	if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"document.set_properties","title":"T"}]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"read", in}, {"apply", in, plan, "--dry-run"}} {
-		code, _, errs := runCLI(t, args...)
-		if code != 1 || len(errs) != 1 {
-			t.Fatalf("%v: exit %d %+v", args, code, errs)
-		}
-		e := errs[0]
-		text := e.Message + " " + e.Detail
-		if e.Code != cli.CodeInvalidDocument || !strings.Contains(text, "no content types stream") || laws.Unexplained(text) != "" {
-			t.Errorf("%v: %+v", args, e)
-		}
-	}
-}
-
 // TestNoVisioDocumentSaysWhatIsWrong: a package without a Visio
 // document relationship (a pptx), or whose document part has another
 // root, is invalid_document from read and apply, saying so in the
@@ -149,4 +126,49 @@ func TestDefectivePageLists(t *testing.T) {
 			t.Errorf("%s: read carries an internal chain: %s", name, out)
 		}
 	}
+}
+
+// vsdxPlans writes a plan that moves the drawing's one shape (it
+// registers no part) and a plan of document.set_properties, which must
+// add the core properties part, and returns their paths.
+func vsdxPlans(t *testing.T) (edit, register string) {
+	t.Helper()
+	dir := t.TempDir()
+	edit, register = filepath.Join(dir, "edit.json"), filepath.Join(dir, "register.json")
+	if err := os.WriteFile(edit, []byte(`{"ops":[{"op":"object.move","at":"page0/s1","dx":1}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(register, []byte(`{"ops":[{"op":"document.set_properties","title":"T"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return edit, register
+}
+
+// TestOpenFailures (rules R7, A8, A9): every way a file fails to open
+// as a drawing is invalid_document from read and apply, in opc's
+// words, which the four tools share: not a zip, an OLE compound file,
+// a safety limit, and a Visio document part that is not related,
+// missing, not well formed or under another root. No message carries
+// an internal error chain or the file's directory.
+func TestOpenFailures(t *testing.T) {
+	edit, _ := vsdxPlans(t)
+	laws.OpenFailures(t, run, edit, append(laws.PackageCases(t, ".vsdx"), laws.MainPartCases(t, drawingFile(t), "visio/document.xml", "Visio document", "VisioDocument")...))
+}
+
+// TestContentTypesDefects (rules R7, C6): a drawing whose content
+// types stream is missing, truncated or under another root is read
+// with a note, an edit that registers no part applies and copies the
+// stream through, and document.set_properties, which must add the core
+// properties part, is unreadable_target at ops[0], as is page.add,
+// which must register a page part.
+func TestContentTypesDefects(t *testing.T) {
+	edit, register := vsdxPlans(t)
+	laws.ContentTypesDefects(t, run, drawingFile(t), edit, register)
+	// page.add registers a page part (libvisio tab-short-prefix.vsdx,
+	// which has no content types stream, gave internal before).
+	pageAdd := filepath.Join(t.TempDir(), "page_add.json")
+	if err := os.WriteFile(pageAdd, []byte(`{"ops":[{"op":"page.add","name":"New"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	laws.ContentTypesDefects(t, run, drawingFile(t), edit, pageAdd)
 }

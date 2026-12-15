@@ -81,8 +81,9 @@ type Part struct {
 	Name string // without a leading slash, as stored in the zip
 }
 
-// Open reads the package in b with opc.DefaultLimits. Errors read like
-// docxdriver's: "not a DOCX package: ..." for an unreadable zip.
+// Open reads the package in b with opc.DefaultLimits. A failure is
+// opc's (an *opc.OpenError or *opc.LimitError), worded by its Explain
+// as in the other tools (rule R7).
 // docxdriver decompresses every part at open, so a corrupt member it
 // never uses still fails it; this reads a part only when a view needs it,
 // and a part that cannot be read is left out with a Note (an intended
@@ -90,9 +91,20 @@ type Part struct {
 func Open(b []byte) (*Package, error) {
 	p, err := opc.OpenBytes(b, opc.Limits{})
 	if err != nil {
-		return nil, zipError(err)
+		return nil, err
 	}
-	return OpenPackage(p), nil
+	pkg := OpenPackage(p)
+	// A content types stream that is missing, not well formed or under
+	// another root is the input's defect (contract section 10, rule R7):
+	// the document is read with a note, as in the other tools.
+	if err := p.RegistersTypes(); err != nil {
+		cte, ok := errors.AsType[*opc.ContentTypesError](err)
+		if !ok {
+			return nil, err
+		}
+		pkg.Note(opc.ContentTypesName[1:], cte.Detail()+": no content type is read from it")
+	}
+	return pkg, nil
 }
 
 // OpenPackage returns the read model of an opened opc package, such as
@@ -247,28 +259,65 @@ func (p *Package) Has(name string) bool {
 // target), or DocumentPart when the relationships are absent, unreadable
 // or name a part the package does not have.
 func (p *Package) DocumentPartName() string {
-	if x, ok := p.Part(packageRelsPart); ok {
-		name, found := "", false
-		x.Doc.Node().Walk(func(n *tree.Node) bool {
-			if found || !IsLocal(n, "Relationship") {
-				return !found
-			}
-			t, ok := Attr(n, "Type")
-			if !ok || !strings.HasSuffix(t, officeDocumentRel) {
-				return true
-			}
-			target, ok := Attr(n, "Target")
-			if !ok {
-				return true
-			}
-			name, found = strings.TrimLeft(target, "/"), true
-			return false
-		})
-		if found && p.Has(name) {
-			return name
-		}
+	if name, found, _ := p.officeTarget(); found && p.Has(name) {
+		return name
 	}
 	return DocumentPart
+}
+
+// officeTarget returns the target of the package's first
+// officeDocument relationship (no leading slash) and whether there is
+// one, and whether the package relationships part is present and
+// readable at all.
+func (p *Package) officeTarget() (name string, found, readable bool) {
+	x, ok := p.Part(packageRelsPart)
+	if !ok {
+		return "", false, false
+	}
+	x.Doc.Node().Walk(func(n *tree.Node) bool {
+		if found || !IsLocal(n, "Relationship") {
+			return !found
+		}
+		t, ok := Attr(n, "Type")
+		if !ok || !strings.HasSuffix(t, officeDocumentRel) {
+			return true
+		}
+		target, ok := Attr(n, "Target")
+		if !ok {
+			return true
+		}
+		name, found = strings.TrimLeft(target, "/"), true
+		return false
+	})
+	return name, found, true
+}
+
+// mainDocument returns the main document part's name and its parsed
+// tree. Package relationships that are absent or cannot be read fall
+// back to DocumentPart (that defect is copied through, contract section
+// 10); readable ones that relate no document part, or one the package
+// does not hold, a document part that cannot be read or is not well
+// formed, and one whose root is not w:document are an
+// *opc.MainPartError, worded by opc as in the other tools (rule R7).
+func (p *Package) mainDocument() (string, *XML, error) {
+	name, found, readable := p.officeTarget()
+	if !readable {
+		name, found = DocumentPart, p.Has(DocumentPart)
+	}
+	if !found {
+		return "", nil, &opc.MainPartError{Kind: "document"}
+	}
+	if !p.Has(name) {
+		return "", nil, &opc.MainPartError{Kind: "document", Name: "/" + name, Err: opc.ErrNoPart}
+	}
+	x, err := p.XML(name)
+	if err != nil {
+		return "", nil, &opc.MainPartError{Kind: "document", Name: "/" + name, Err: &opc.PartError{Name: "/" + name, Err: err}}
+	}
+	if !IsW(x.Doc.Root(), "document") {
+		return "", nil, &opc.MainPartError{Kind: "document", Name: "/" + name, Root: "document"}
+	}
+	return name, x, nil
 }
 
 // ErrNoDocument is returned when the package has no main document part.

@@ -1,6 +1,7 @@
 package opc
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"fmt"
@@ -31,12 +32,17 @@ func (e *OpenError) Error() string { return "opc: " + e.Name + ": " + e.Err.Erro
 func (e *OpenError) Unwrap() error { return e.Err }
 
 // Explain says what is wrong with the file, without a package prefix
-// or a path.
+// or a path: the one wording of the four tools (rule R7).
 func (e *OpenError) Explain() string {
-	if e.Compound {
+	switch {
+	case e.Compound:
 		return "the file is not a zip package but an OLE compound file: a legacy binary Office file, or an encrypted or password-protected one"
+	case errors.Is(e.Err, zip.ErrFormat):
+		return "the file is not a zip package"
+	case errors.Is(e.Err, zip.ErrAlgorithm):
+		return "the package uses a zip compression method other than stored or deflated"
 	}
-	return "the file is not a zip package"
+	return "the file cannot be opened as a zip package"
 }
 
 // compoundMagic starts every OLE compound file ([MS-CFB] 2.2).
@@ -102,4 +108,84 @@ func (e *PartError) Explain() string {
 		return name + " cannot be read: " + le.Explain()
 	}
 	return name + " cannot be read: its zip member is damaged"
+}
+
+// MainPartError is a package without a usable main part (the target of
+// its officeDocument relationship, or Visio's document relationship):
+// no relationship names one, the part it names is not in the package,
+// the part cannot be read or is not well formed, or its root is another
+// element. All four tools give it as invalid_document (rule R7); Explain
+// is its one wording.
+type MainPartError struct {
+	// Kind names the main part in words: "document", "presentation",
+	// "workbook" or "Visio document".
+	Kind string
+	// Name is the part name the relationship names, with its leading
+	// slash; "" when no relationship names a part.
+	Name string
+	// Root, when set, is the local name of the root element the part
+	// should have and does not.
+	Root string
+	// Err is the cause: ErrNoPart for a part not in the package, a
+	// *PartError for one that cannot be read, the relationship's error
+	// when it names no part (Name is then ""); nil otherwise.
+	Err error
+}
+
+// Error returns the error with its package prefix.
+func (e *MainPartError) Error() string {
+	if e.Err != nil {
+		return "opc: " + e.Explain() + ": " + e.Err.Error()
+	}
+	return "opc: " + e.Explain()
+}
+
+// Unwrap returns the cause, or nil.
+func (e *MainPartError) Unwrap() error { return e.Err }
+
+// Explain says what is wrong with the main part, naming it as read
+// shows parts (no leading slash), without a package prefix.
+func (e *MainPartError) Explain() string {
+	name := strings.TrimPrefix(e.Name, "/")
+	none := "the package has no " + e.Kind + " part"
+	if pe, ok := errors.AsType[*PartError](e.Err); ok {
+		return pe.Explain()
+	}
+	switch {
+	case name == "" && e.Err != nil:
+		return none + ": its relationship names no part"
+	case name == "":
+		return none
+	case e.Root != "":
+		return name + " has no " + e.Root + " root"
+	case errors.Is(e.Err, ErrNoPart):
+		return none + ": its relationship names " + name + ", which is not in the package"
+	}
+	return none + ": " + name + " cannot be read"
+}
+
+// MainPart returns the tree of the package's main part called name (a
+// relationship's target, with its leading slash; "" when no
+// relationship names one) and checks its root with isRoot. A part that
+// is missing, cannot be read, is not well formed or whose root isRoot
+// refuses is a *MainPartError of kind, whose root is root.
+func (p *Package) MainPart(name, kind, root string, isRoot func(*tree.Node) bool) (*tree.Document, error) {
+	if name == "" {
+		return nil, &MainPartError{Kind: kind}
+	}
+	if !p.Has(name) {
+		return nil, &MainPartError{Kind: kind, Name: name, Err: ErrNoPart}
+	}
+	pt, err := p.Part(name)
+	if err != nil {
+		return nil, &MainPartError{Kind: kind, Name: name, Err: err}
+	}
+	doc, err := pt.Tree()
+	if err != nil {
+		return nil, &MainPartError{Kind: kind, Name: name, Err: err}
+	}
+	if r := doc.Root(); r == nil || !isRoot(r) {
+		return nil, &MainPartError{Kind: kind, Name: name, Root: root}
+	}
+	return doc, nil
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/ops"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
@@ -44,6 +45,15 @@ func writeDocx(t *testing.T, path, document string) {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
+	// A content types stream for the one part: a package without one
+	// reads with a note (rule R7).
+	ct, err := zw.Create("[Content_Types].xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ct.Write([]byte(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="` + ctypes.CTApplicationXml + `"/><Override PartName="/word/document.xml" ContentType="` + ctypes.CTWordprocessingmlDocumentMain + `"/></Types>`)); err != nil {
+		t.Fatal(err)
+	}
 	w, err := zw.Create("word/document.xml")
 	if err != nil {
 		t.Fatal(err)

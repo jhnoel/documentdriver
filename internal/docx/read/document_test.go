@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,6 +80,10 @@ func TestDocumentMatchesOracle(t *testing.T) {
 			t.Errorf("%s: properties = %v, want {}", c.name, r.Value["properties"])
 		}
 		delete(r.Value, "properties")
+		// rich.docx, as recorded for the oracle, has no content types
+		// stream: read notes it (rule R7, C6) and docxdriver does not,
+		// an intended difference. Only that note is taken out.
+		r.Notes = slices.DeleteFunc(r.Notes, func(n model.Note) bool { return n.At == "[Content_Types].xml" })
 		got, err := EncodeResult(r, true)
 		if err != nil {
 			t.Fatal(err)

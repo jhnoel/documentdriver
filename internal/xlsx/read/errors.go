@@ -16,6 +16,14 @@ func invalidDocument(msg string, cause error) error {
 	return cli.Because(cli.CodeInvalidDocument, "", msg, cause)
 }
 
+// cannotOpen is the error for a package that cannot be opened, or whose
+// workbook part cannot be found or read: invalid_document whose
+// message is opc's wording (cli.Explain), the same in the four tools
+// (rule R7).
+func cannotOpen(err error) error {
+	return &cli.Error{Code: cli.CodeInvalidDocument, Message: cli.Explain(err), Cause: err}
+}
+
 // unreadable is the error for a targeted sheet whose part cannot be read.
 func unreadable(path, sheet string, cause error) error {
 	e := &cli.Error{Code: cli.CodeUnreadableTarget, Path: path, Message: "sheet " + sheet + " cannot be read", Cause: cause}

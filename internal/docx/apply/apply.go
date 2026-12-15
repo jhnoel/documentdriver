@@ -252,14 +252,15 @@ func emptyReport() *Report { return &Report{StoppedAt: -1} }
 
 // fold runs the plan's operations on a transaction over the package.
 func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time, opt Options) (*folded, error) {
-	// The read model's open gives docxdriver's wording for a package it
-	// refuses (not a zip, no document part, Strict, malformed XML). It
+	// The read model's open refuses a package that is not a zip or has
+	// no usable document part, in opc's words (cli.Explain), as read and
+	// the other tools give them (rule R7). It
 	// is read once, for everything the run needs of the input (the
 	// paragraphs before the plan, the caller's own reading), and not kept
 	// while the operations run.
 	inDoc, err := model.OpenDocument(input)
 	if err != nil {
-		return &folded{report: emptyReport(), diag: diag("source_invalid", err.Error())}, nil
+		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(err))}, nil
 	}
 	before := paragraphsByID(inDoc)
 	if opt.Input != nil {
@@ -277,14 +278,14 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		return ws
 	})
 	if err != nil {
-		return &folded{report: emptyReport(), diag: diag("source_invalid", err.Error())}, nil
+		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(err))}, nil
 	}
 	defer tx.Rollback()
 	if openErr != nil {
 		if errors.Is(openErr, model.ErrParaIDSpace) {
 			return &folded{report: emptyReport(), diag: diag("paragraph_id_allocation", openErr.Error())}, nil
 		}
-		return &folded{report: emptyReport(), diag: diag("source_invalid", openErr.Error())}, nil
+		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(openErr))}, nil
 	}
 	rep := &Report{StoppedAt: -1}
 	if len(p.Styles) > 0 {

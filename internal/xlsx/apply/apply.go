@@ -310,16 +310,8 @@ func openRefusal(err error) error {
 	if errors.As(err, &pe) {
 		return cli.Errorf(cli.CodeIO, "", "read the workbook: %v", err)
 	}
-	// The same words read uses for a package without a workbook.
-	switch {
-	case errors.Is(err, edit.ErrNoWorkbook):
-		return &cli.Error{Code: cli.CodeInvalidDocument, Message: "the package has no workbook part", Cause: err}
-	case errors.Is(err, edit.ErrNoWorkbookRoot):
-		return &cli.Error{Code: cli.CodeInvalidDocument, Message: "the workbook part has no workbook root", Cause: err}
-	}
-	e := cli.Because(cli.CodeInvalidDocument, "", "the file cannot be opened as a workbook", err)
-	e.Detail = ops.AgentText(e.Detail)
-	return e
+	// opc's words, as read and the other tools give them (rule R7).
+	return cli.Wrap(cli.CodeInvalidDocument, "", err)
 }
 
 // unwrapRun takes the op's own error back out of plan.Tx.Run's wrapping.

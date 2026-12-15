@@ -22,15 +22,6 @@ import (
 // table or name the workbook does not have: not_found.
 var ErrNotFound = errors.New("edit: not in the workbook")
 
-// ErrNoWorkbook is returned by New for a package without a workbook part
-// (invalid_document).
-var ErrNoWorkbook = errors.New("edit: package has no workbook part")
-
-// ErrNoWorkbookRoot is returned (wrapped, with the part) by New for a
-// workbook part whose root is not a SpreadsheetML workbook
-// (invalid_document).
-var ErrNoWorkbookRoot = errors.New("edit: no workbook root")
-
 // Unreadable is an op's own target that cannot be edited safely
 // (unreadable_target): its part is missing or not well formed, it is not
 // a worksheet, or its rows or cells are out of order or outside the grid
@@ -117,8 +108,9 @@ type Workspace struct {
 
 // New returns a workspace over pkg: the workbook part is the target of
 // the package's officeDocument relationship, and its sheets are read
-// from its tree. Errors: ErrNoWorkbook, or the workbook's tree or
-// relationships failing to parse (invalid_document).
+// from its tree. Errors (invalid_document): an *opc.MainPartError for a
+// workbook part that is not related, missing, not well formed or under
+// another root, or the workbook's relationships failing to parse.
 func New(pkg *opc.Package) (*Workspace, error) {
 	w := &Workspace{pkg: pkg, core: core.New(pkg, coreFormat), big: map[string]bool{}, open: map[string]*Sheet{}}
 	rels, err := pkg.Rels("/")
@@ -127,14 +119,14 @@ func New(pkg *opc.Package) (*Workspace, error) {
 	}
 	for _, r := range rels.All() {
 		if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
-			if p, err := rels.TargetPart(r); err == nil && pkg.Has(p) {
+			if p, err := rels.TargetPart(r); err == nil {
 				w.wb = p
 				break
 			}
 		}
 	}
-	if w.wb == "" {
-		return nil, ErrNoWorkbook
+	if w.wb == "" || !pkg.Has(w.wb) {
+		return nil, mainPartError(w.wb, opc.ErrNoPart)
 	}
 	if err := w.readBook(); err != nil {
 		return nil, err

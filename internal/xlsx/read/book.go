@@ -167,16 +167,22 @@ type Book struct {
 func openBook(input []byte, opt Options) (*Book, error) {
 	pkg, err := opc.OpenBytes(input, opt.Limits)
 	if err != nil {
-		return nil, invalidDocument("the file cannot be opened as a workbook", err)
+		return nil, cannotOpen(err)
 	}
 	fail := func(msg string, cause error) (*Book, error) {
 		pkg.Close() //nolint:errcheck // an in-memory package holds nothing to release
 		return nil, invalidDocument(msg, cause)
 	}
 
+	// A package the workbook cannot be found in is worded by opc, as in
+	// the other tools (rule R7).
+	failOpen := func(err error) (*Book, error) {
+		pkg.Close() //nolint:errcheck // an in-memory package holds nothing to release
+		return nil, cannotOpen(err)
+	}
 	root, err := pkg.Rels("/")
 	if err != nil {
-		return fail("the package relationships cannot be read", err)
+		return failOpen(err)
 	}
 	var wb string
 	for _, r := range root.All() {
@@ -187,11 +193,9 @@ func openBook(input []byte, opt Options) (*Book, error) {
 			break
 		}
 	}
-	if wb == "" {
-		return fail("the package has no workbook part", nil)
-	}
-	if !pkg.Has(wb) {
-		return fail("the workbook part is missing", nil)
+	if wb == "" || !pkg.Has(wb) {
+		_, err := pkg.MainPart(wb, "workbook", "workbook", isWorkbookRoot)
+		return failOpen(err)
 	}
 
 	// A content types stream that is missing, not well formed or under
@@ -221,18 +225,11 @@ func openBook(input []byte, opt Options) (*Book, error) {
 		}
 	}
 
-	pt, err := pkg.Part(wb)
+	doc, err := pkg.MainPart(wb, "workbook", "workbook", isWorkbookRoot)
 	if err != nil {
-		return fail("the workbook part is missing", err)
-	}
-	doc, err := pt.Tree()
-	if err != nil {
-		return fail("the workbook part is not well-formed XML", err)
+		return failOpen(err)
 	}
 	wroot := doc.Root()
-	if wroot == nil || !isWorkbookRoot(wroot) {
-		return fail("the workbook part has no workbook root", nil)
-	}
 	rels, err := pkg.Rels(wb)
 	if err != nil {
 		return fail("the workbook relationships cannot be read", err)

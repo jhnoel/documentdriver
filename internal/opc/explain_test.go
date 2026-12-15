@@ -1,9 +1,13 @@
 package opc
 
 import (
+	"archive/zip"
 	"errors"
+	"io"
 	"strings"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
 // TestOpenErrorExplain: a file that is not a zip package is an
@@ -91,5 +95,59 @@ func TestDamagedMemberExplain(t *testing.T) {
 		if !ok || !strings.HasPrefix(pe.Explain(), want) {
 			t.Errorf("%s: %v, want %q", name, err, want)
 		}
+	}
+}
+
+// TestOpenErrorCauses: an open failure that is neither a compound file
+// nor a zip format error is worded by its cause, still without a
+// prefix or the name (rule A8).
+func TestOpenErrorCauses(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{zip.ErrFormat, "the file is not a zip package"},
+		{zip.ErrAlgorithm, "the package uses a zip compression method other than stored or deflated"},
+		{io.ErrUnexpectedEOF, "the file cannot be opened as a zip package"},
+	} {
+		if got := (&OpenError{Name: "deck.pptx", Err: c.err}).Explain(); got != c.want {
+			t.Errorf("%v: %q, want %q", c.err, got, c.want)
+		}
+	}
+}
+
+// TestMainPartExplain: each way a main part is unusable (no
+// relationship, a missing part, a part that is not well formed, another
+// root) is a MainPartError whose Explain is the one wording rule R7
+// gives, naming the part without its leading slash.
+func TestMainPartExplain(t *testing.T) {
+	data, err := BuildZip(
+		ZipMember{Name: "[Content_Types].xml", Body: `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`},
+		ZipMember{Name: "w/bad.xml", Body: "<a"},
+		ZipMember{Name: "w/other.xml", Body: "<x/>"},
+		ZipMember{Name: "w/good.xml", Body: "<document/>"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := OpenBytes(data, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	isDoc := func(n *tree.Node) bool { return n.Local() == "document" }
+	for _, c := range []struct{ name, want string }{
+		{"", "the package has no document part"},
+		{"/w/missing.xml", "the package has no document part: its relationship names w/missing.xml, which is not in the package"},
+		{"/w/bad.xml", "w/bad.xml is not well-formed XML (line 1: "},
+		{"/w/other.xml", "w/other.xml has no document root"},
+	} {
+		_, err := p.MainPart(c.name, "document", "document", isDoc)
+		me, ok := errors.AsType[*MainPartError](err)
+		if !ok || !strings.HasPrefix(me.Explain(), c.want) || strings.Contains(me.Explain(), "opc:") {
+			t.Errorf("%q: %v, want %q", c.name, err, c.want)
+		}
+	}
+	if doc, err := p.MainPart("/w/good.xml", "document", "document", isDoc); err != nil || doc.Root().Local() != "document" {
+		t.Errorf("good: %v", err)
 	}
 }
