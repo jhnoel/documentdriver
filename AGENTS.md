@@ -214,8 +214,9 @@ hang or exhaust memory.
   (`FuzzRenumberSheets` in `internal/vsdx/formula`), the vsdx text layout (`FuzzText` in
   `internal/vsdx/text`), vsdx read and find (`FuzzRead`, `FuzzFind` in
   `internal/vsdx/read`), vsdx plans (`FuzzParsePlan` in `internal/vsdx/ops`),
-  the vsdx command line (`FuzzCommandLine` in `cmd/vsdx`), and the
-  embedded font reader (`FuzzParse` in `internal/render/ttf`). Each keeps a seed corpus in its package's
+  the vsdx command line (`FuzzCommandLine` in `cmd/vsdx`), the
+  embedded font reader (`FuzzParse` in `internal/render/ttf`), and the link-target
+  rule (`FuzzAllowed` in `internal/linkurl`). Each keeps a seed corpus in its package's
   `testdata/fuzz`, which `make check` runs as tests **[enforced for the
   seeds; `make fuzz` (FUZZTIME, default 10s per target) fuzzes them, to
   run on a schedule in CI; add a new parser's target to `FUZZ_TARGETS`
@@ -304,7 +305,7 @@ All **[enforced: `internal/archtest`]** unless marked.
   `cmd/pptx`, and from the dev-only `eval/` and `tools/`; likewise for
   `internal/docx` with `cmd/docx`, `internal/xlsx` with `cmd/xlsx` and `internal/vsdx` with `cmd/vsdx`. The shared engine (`internal/opc`,
   `internal/ooxml/...` including the edit core, `internal/plan`,
-  `internal/ids`, `internal/ascii`, `internal/geom`, `internal/casefold`, the HTML front end `internal/htmlx`, and the test-only law
+  `internal/ids`, `internal/ascii`, `internal/geom`, `internal/casefold`, the link-target rule `internal/linkurl`, the HTML front end `internal/htmlx`, and the test-only law
   harness `internal/laws`) never depends on a format, not even through
   another package. `internal/laws` is imported only by tests. The shared
   agent surface `internal/cli` (command grammar, errors object, exit

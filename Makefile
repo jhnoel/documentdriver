@@ -156,6 +156,7 @@ FUZZ_TARGETS = \
 	./internal/xlsx/shift:FuzzSheetData \
 	./internal/xlsx/apply:FuzzApply \
 	./internal/ascii:FuzzLower \
+	./internal/linkurl:FuzzAllowed \
 	./internal/vsdx/vsd:FuzzNumber \
 	./internal/vsdx/vsd:FuzzParseAddress \
 	./internal/vsdx/sheet:FuzzIndex \
