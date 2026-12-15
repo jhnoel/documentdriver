@@ -20,7 +20,7 @@ import (
 
 // The speaker notes laws. A slide's notes, as read lists them, are a
 // harness suite: the target is the slide (its notes slide the part
-// written), its value the notes HTML, set by slide.set_notes; the
+// written), its value the notes HTML, set by slide.set_speaker_notes; the
 // notes slide's body placeholder is the one unit it owns. Making a notes
 // slide for a slide without one adds parts, which the harness does not
 // model, so those laws are checked beside it (checkNotesCreate).
@@ -64,7 +64,7 @@ func notesSuite(budget int) *harness.Suite[string] {
 		},
 		Show: func(v string) string { return v },
 		Set: func(t harness.Target, v string) harness.Op {
-			return slidePlan(map[string]any{"op": "slide.set_notes", "at": t.Addr, "html": v})
+			return slidePlan(map[string]any{"op": "slide.set_speaker_notes", "at": t.Addr, "html": v})
 		},
 		Vary: func(rng *rand.Rand, _ harness.Target, cur string) string {
 			var cands []string
@@ -112,7 +112,7 @@ func (c notesCounts) String() string {
 		c.decks, c.tried, c.created, c.refused, c.atomic, c.sequenced)
 }
 
-// checkNotesCreate checks the laws of slide.set_notes on the first slide
+// checkNotesCreate checks the laws of slide.set_speaker_notes on the first slide
 // of the deck without a notes slide, which makes one:
 //
 //   - read after write: the slide reads with the notes set, every other
@@ -149,9 +149,9 @@ func checkNotesCreate(t *testing.T, src string, c *notesCounts) {
 		return
 	}
 	slide := before[i].Name
-	set := slidePlan(map[string]any{"op": "slide.set_notes", "at": slide, "html": notesValues[0]})
+	set := slidePlan(map[string]any{"op": "slide.set_speaker_notes", "at": slide, "html": notesValues[0]})
 	c.tried++
-	if err := applyPlan(path, path, []harness.Op{slidePlan(map[string]any{"op": "slide.set_notes", "at": slide, "html": ""})}); err != nil {
+	if err := applyPlan(path, path, []harness.Op{slidePlan(map[string]any{"op": "slide.set_speaker_notes", "at": slide, "html": ""})}); err != nil {
 		t.Errorf("%s: \"\" on a slide without notes: %v", slide, err)
 	} else if err := harness.SameParts(src, path, ""); err != nil {
 		t.Errorf("%s: \"\" on a slide without notes wrote: %v", slide, err)
@@ -203,7 +203,7 @@ func checkNotesCreate(t *testing.T, src string, c *notesCounts) {
 	}
 }
 
-// notesAfter checks what a plan of slide.set_notes of notesValues[0]
+// notesAfter checks what a plan of slide.set_speaker_notes of notesValues[0]
 // on slide followed by op (slide.duplicate or slide.delete of it) leaves,
 // in a deck where base slides showed those notes before: the copy shows
 // them too, or the notes slide went with the slide.
@@ -236,7 +236,7 @@ func showing(list []model.SlideInfo) int {
 	return n
 }
 
-// notesCreateLaws checks the deck dst that slide.set_notes of
+// notesCreateLaws checks the deck dst that slide.set_speaker_notes of
 // notesValues[0] on slide before[i] (which had no notes slide) made from
 // src.
 func notesCreateLaws(src, dst string, before []model.SlideInfo, i int) error {

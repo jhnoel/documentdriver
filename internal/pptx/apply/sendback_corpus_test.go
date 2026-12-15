@@ -59,7 +59,7 @@ func sendBackCause(op string, err error) string {
 
 // sendBackOps returns the identity ops of one slide as read --detail
 // full shows it: text.set of every object's and table cell's html,
-// object.set of every object's own fields, and slide.set_notes of its
+// object.set of every object's own fields, and slide.set_speaker_notes of its
 // notes; each op's JSON with a label naming it.
 func sendBackOps(t *testing.T, d *model.Deck, part string) ([]string, []string, error) {
 	t.Helper()
@@ -119,7 +119,7 @@ func sendBackOps(t *testing.T, d *model.Deck, part string) ([]string, []string, 
 	}
 	n, err := d.Notes(part)
 	if err == nil && n.Shown {
-		add(model.ShortName(part)+" notes", map[string]any{"op": "slide.set_notes", "at": model.ShortName(part), "html": n.HTML})
+		add(model.ShortName(part)+" notes", map[string]any{"op": "slide.set_speaker_notes", "at": model.ShortName(part), "html": n.HTML})
 	}
 	return ops, labels, nil
 }
@@ -135,7 +135,7 @@ func planOf(ops ...string) []byte {
 // deck: for every object of every slide, read's html sent back with
 // text.set (each table cell's too), read's own fields (--detail full)
 // sent back with object.set and the slide's notes with
-// slide.set_notes, each as a dry run, are accepted and write nothing.
+// slide.set_speaker_notes, each as a dry run, are accepted and write nothing.
 // object.set on an object it does not edit (a graphic frame: a table,
 // chart, SmartArt or OLE object, read-only by the contract) is counted
 // apart. It logs the refusals and writes by cause.

@@ -14,7 +14,7 @@ import (
 
 // Notes is a slide's speaker notes as read shows them: the text of its
 // notes slide's body placeholder (p:ph type="body"), in the text grammar
-// text.set and slide.set_notes take.
+// text.set and slide.set_speaker_notes take.
 type Notes struct {
 	// Part is the notes slide part; "" when the slide has none, and then
 	// read shows no notes.

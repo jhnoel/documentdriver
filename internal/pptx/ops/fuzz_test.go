@@ -31,7 +31,7 @@ func FuzzPlan(f *testing.F) {
 		`{"ops": [{"op": "slide.duplicate"}, {"op": "slide.add"}]}`,
 		`{"ops": [{"op": "slide.duplicate", "at": "slide1"}, {"op": "slide.duplicate", "at": "slide2", "to": "slide1", "position": "before"}, {"op": "object.set", "at": "slide2/s2", "name": "x"}]}`,
 		`{"ops": [{"op": "slide.add", "layout": "slideLayout1"}, {"op": "slide.add", "layout": "slideLayout1", "to": "slide1", "position": "after"}, {"op": "text.set", "at": "slide3/s2", "html": "x"}]}`,
-		`{"ops": [{"op": "slide.set_notes", "at": "slide1", "html": "<p>Notes <b>here</b></p>"}, {"op": "slide.set_notes", "at": "slide1", "html": ""}]}`,
+		`{"ops": [{"op": "slide.set_speaker_notes", "at": "slide1", "html": "<p>Notes <b>here</b></p>"}, {"op": "slide.set_speaker_notes", "at": "slide1", "html": ""}]}`,
 		`{"ops": [{"op": "document.set_properties", "title": "T <&>", "content_status": ""}, {"op": "document.set_properties", "title": "T <&>"}, {"op": "document.set_properties"}]}`,
 		`{"ops": [{"op": "row.insert", "at": "slide1/s3/row:2", "position": "after", "count": 2}, {"op": "row.delete", "at": "slide1/s3/row:3"}, {"op": "text.set", "at": "slide1/s3/row:3/cell:1", "html": "x"}]}`,
 		`{"ops": [{"op": "column.insert", "at": "slide1/s3/column:1", "position": "before"}, {"op": "column.delete", "at": "slide1/s3/column:3", "count": 2}, {"op": "row.delete", "at": "slide1/s3/row:2"}]}`,

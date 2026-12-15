@@ -358,7 +358,7 @@ func TestSlideAddRefusals(t *testing.T) {
 		{name: "position alone", plan: `{"ops":[{"op":"slide.add","layout":"slideLayout2","position":"after"}]}`, code: cli.CodeInvalidOperation, path: "ops[0].position"},
 		{name: "to alone", plan: `{"ops":[{"op":"slide.add","layout":"slideLayout2","to":"slide2"}]}`, code: cli.CodeInvalidOperation, path: "ops[0].position"},
 		{name: "object to", plan: `{"ops":[{"op":"slide.add","layout":"slideLayout2","to":"slide1/s2","position":"after"}]}`, code: cli.CodeInvalidOperation, path: "ops[0].to"},
-		{name: "as", plan: `{"ops":[{"op":"slide.add","layout":"slideLayout2","as":"x"}]}`, code: cli.CodeInvalidPlan, path: "ops[0].as"},
+		{name: "as", plan: `{"ops":[{"op":"slide.add","layout":"slideLayout2","as":"x y"}]}`, code: cli.CodeInvalidOperation, path: "ops[0].as"},
 		{name: "twice", plan: `{"ops":[{"op":"slide.add","layout":"slideLayout2","to":"slide1","position":"before"}]}`, code: cli.CodeOperationFailed, path: "ops[0].to", detail: "2 times",
 			over: map[string][]byte{"ppt/presentation.xml": []byte(strings.Replace(part("ppt/presentation.xml"), `<p14:sldId id="258"/>`, `<p14:sldId id="258"/><p14:sldId id="256"/>`, 1))}},
 	} {

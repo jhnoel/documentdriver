@@ -12,18 +12,18 @@ import (
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/text"
 )
 
-// SlideSetNotes is slide.set_notes: the slide's speaker notes, the text
+// SlideSetSpeakerNotes is slide.set_speaker_notes: the slide's speaker notes, the text
 // of its notes slide's body placeholder (p:ph type="body"), are made to
 // show HTML, through text.set's writer. A slide without a notes slide
 // gets one made from the deck's notes master; "" (or any HTML that is
 // one empty paragraph) on such a slide writes nothing.
-type SlideSetNotes struct {
+type SlideSetSpeakerNotes struct {
 	Slide string
 	HTML  string
 }
 
 // Name implements Op.
-func (*SlideSetNotes) Name() string { return "slide.set_notes" }
+func (*SlideSetSpeakerNotes) Name() string { return "slide.set_speaker_notes" }
 
 // notesSlideXML is a new notes slide: PowerPoint's own, derived from
 // ppt/notesSlides/notesSlide1.xml of the PowerPoint 16 deck
@@ -43,7 +43,7 @@ func (*SlideSetNotes) Name() string { return "slide.set_notes" }
 var notesSlideXML []byte
 
 // apply makes the slide's notes show the operation's HTML.
-func (o *SlideSetNotes) apply(t *Tx) error {
+func (o *SlideSetSpeakerNotes) apply(t *Tx) error {
 	part, err := t.slideAt("at", o.Slide)
 	if err != nil {
 		return err
@@ -87,7 +87,7 @@ func (o *SlideSetNotes) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := text.SetAt(h, o.HTML, h.Rels(), edit.SlideName(part), nil); err != nil {
+	if err := text.SetAt(h, o.HTML, h.Rels(), edit.SlideName(part), nil, t.slideSpellings(part)...); err != nil {
 		return fmt.Errorf("%s notes: %w", edit.SlideName(part), placeholderError(err))
 	}
 	t.notedSlides = append(t.notedSlides, edit.SlideName(part))
@@ -209,6 +209,6 @@ func (t *Tx) notesMasterBody(master string) error {
 	return nil
 }
 
-// NotedSlides returns the addresses of the slides slide.set_notes
+// NotedSlides returns the addresses of the slides slide.set_speaker_notes
 // wrote, in order (a slide may repeat).
 func (t *Tx) NotedSlides() []string { return append([]string(nil), t.notedSlides...) }

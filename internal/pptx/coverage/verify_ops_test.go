@@ -119,7 +119,7 @@ func cellOps(row OpRow, kind string) []map[string]any {
 		return one(map[string]any{"at": "slide4", "to": "slide1", "position": "before"})
 	case "slide.duplicate/":
 		return one(map[string]any{"at": "slide1"})
-	case "slide.set_notes/":
+	case "slide.set_speaker_notes/":
 		return one(map[string]any{"at": "slide1", "html": "<p>New notes</p>"})
 	case "row.insert/":
 		return one(map[string]any{"at": "slide1/s3/row:2", "position": "after"})
@@ -151,7 +151,7 @@ func runCell(t *testing.T, dir string, opsm []map[string]any) error {
 		// operations run on the merged table fixture.
 		src = pptxtest.Deck(t, pptxtest.MergedTableSlide())
 	}
-	if op, _ := opsm[0]["op"].(string); op == "slide.set_notes" {
+	if op, _ := opsm[0]["op"].(string); op == "slide.set_speaker_notes" {
 		// The probe deck has no notes master; the notes fixture has one.
 		src = testdeck.Notes(t)
 	}

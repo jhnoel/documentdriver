@@ -27,8 +27,8 @@ var readCommand = &cli.Command{
 	},
 	Help: `Without --slide, lists the slides in presentation order with part names,
 titles and object counts, each slide's speaker notes (the text of its notes
-slide's body placeholder) as notes, HTML in text.set's grammar, when it has a
-notes slide (slide.set_notes takes that value), and the slide layouts
+slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when it has a
+notes slide (slide.set_speaker_notes takes that value), and the slide layouts
 slide.add makes slides from. With --slide, prints the slide's objects in
 paint order (first is bottom). Every result starts with base, the deck's
 hash, and has notes: what the tool left out or could not read (a list,

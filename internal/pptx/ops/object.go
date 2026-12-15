@@ -3,6 +3,7 @@ package ops
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ooxml/coreprops"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/edit"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops/prop"
@@ -33,7 +35,7 @@ func (p *Plan) Compile() ([]Op, error) {
 	units := prop.Units(p.Units)
 	var out []Op
 	var errs cli.Errors
-	c := &compiler{aliases: map[string]string{}}
+	c := &compiler{aliases: map[string]string{}, slideAlias: map[string]bool{}}
 	for i, spec := range p.Ops {
 		c.path, c.fields = cli.Index("ops", i), cli.Fields(reflect.TypeOf(spec).Elem())
 		n := len(c.errs)
@@ -55,13 +57,18 @@ func (p *Plan) Compile() ([]Op, error) {
 func (p *Plan) Slides() []string { return p.slides }
 
 // compiler holds what Compile tracks across operations: the slide each
-// alias was defined on, the slides used, and the errors.
+// alias was defined on (an object alias's slide; a slide alias's is
+// $name itself, which the transaction resolves when it runs), which
+// aliases name slides, the slides used, and the errors.
 type compiler struct {
 	aliases map[string]string
-	slides  []string
-	errs    cli.Errors
-	path    string
-	fields  []cli.Field
+	// slideAlias holds the aliases slide.add and slide.duplicate
+	// defined.
+	slideAlias map[string]bool
+	slides     []string
+	errs       cli.Errors
+	path       string
+	fields     []cli.Field
 }
 
 // fail records an invalid_operation at field ("" for the operation).
@@ -113,20 +120,35 @@ var (
 )
 
 // addr splits an address into its slide and the object id on it: a
-// slide ("slide3": id ""), an object ("slide3/s17") or an alias
-// ("$name", whose slide is the one it was defined on).
+// slide ("slide3": id ""), an object ("slide3/s17"), an object alias
+// ("$name", whose slide is the one it was defined on), or a slide alias
+// alone ("$name") or followed by an object id ("$name/s17").
 func (c *compiler) addr(field, at string, wantObject bool) (slide, id string, ok bool) {
 	switch {
 	case at == "":
 		c.fail(field, "%s is empty; give an address such as slide3/s17", field)
 		return "", "", false
 	case strings.HasPrefix(at, "$"):
-		slide, ok = c.aliases[at[1:]]
-		if !ok {
-			c.fail(field, "alias %s is not defined by an earlier operation's as", at)
+		name, rest, nested := strings.Cut(at[1:], "/")
+		slide, ok = c.aliases[name]
+		switch {
+		case !ok:
+			c.fail(field, "alias $%s is not defined by an earlier operation's as", name)
 			return "", "", false
+		case !c.slideAlias[name] && nested:
+			c.fail(field, "%q: $%s names an object, and an object alias stands alone; a slide alias (slide.add or slide.duplicate with as) takes an object id, such as $%s/s2", at, name, name)
+			return "", "", false
+		case !c.slideAlias[name]:
+			id = at
+		case !nested && wantObject:
+			c.fail(field, "%q names a slide; this operation needs an object, such as %s/s17", at, at)
+			return "", "", false
+		case nested && !edit.ValidObjectID(rest):
+			c.fail(field, "%q is not an object address; after a slide alias comes s and an object id as pptx read shows it, such as $%s/s17", at, name)
+			return "", "", false
+		default:
+			id = rest
 		}
-		id = at
 	default:
 		slide, id, _ = strings.Cut(at, "/")
 		if !strings.HasPrefix(slide, "slide") || strings.ContainsAny(slide, "#:~$") {
@@ -142,7 +164,9 @@ func (c *compiler) addr(field, at string, wantObject bool) (slide, id string, ok
 			return "", "", false
 		}
 	}
-	if !slices.Contains(c.slides, slide) {
+	// A slide alias names a slide the plan made, which the result lists
+	// whole, not one whose objects it compares with the input's.
+	if !strings.HasPrefix(slide, "$") && !slices.Contains(c.slides, slide) {
 		c.slides = append(c.slides, slide)
 	}
 	return slide, id, true
@@ -160,17 +184,22 @@ func (c *compiler) textAddr(at string) (slide, id string, cell CellAt) {
 	return slide, id, cell
 }
 
-// slide checks a slide address of a slide operation (slide3): not an
-// object, and not an alias, which names objects only. Slide operations
+// slide checks a slide address of a slide operation: a slide (slide3)
+// or a slide alias ($name, defined by an earlier slide.add or
+// slide.duplicate), not an object or an object alias. Slide operations
 // do not add their slides to the ones the result reads objects of.
 func (c *compiler) slide(field, at string) string {
 	switch {
 	case at == "":
 		c.fail(field, "%s is empty; give a slide such as slide3", field)
-	case strings.HasPrefix(at, "$"):
-		c.fail(field, "%s is an alias; aliases name objects, and %s takes a slide such as slide3", at, field)
 	case strings.Contains(at, "/"):
 		c.fail(field, "%q names an object; %s takes a slide such as slide3", at, field)
+	case strings.HasPrefix(at, "$"):
+		if _, ok := c.aliases[at[1:]]; !ok {
+			c.fail(field, "alias %s is not defined by an earlier operation's as", at)
+		} else if !c.slideAlias[at[1:]] {
+			c.fail(field, "%s is an alias of an object; %s takes a slide such as slide3, or the alias of one slide.add or slide.duplicate made", at, field)
+		}
 	case !strings.HasPrefix(at, "slide"):
 		c.fail(field, "%q is not a slide address; a slide is slide3", at)
 	}
@@ -201,19 +230,32 @@ func (c *compiler) beside(to, pos Opt[string], what, otherwise string) (string, 
 // define records the slide of the alias an operation creates, refusing
 // at as a name an alias cannot have or one an earlier operation of the
 // plan already defined.
-func (c *compiler) define(as Opt[string], slide string) {
+func (c *compiler) define(as Opt[string], slide string) bool {
 	if !as.Set {
-		return
+		return false
 	}
 	if _, ok := edit.ParseAlias("$" + as.V); !ok {
 		c.fail("as", "alias %q: letters, digits, _ and - only, at least one", as.V)
-		return
+		return false
 	}
 	if _, dup := c.aliases[as.V]; dup {
 		c.fail("as", "alias %q is already defined by an earlier operation", as.V)
-		return
+		return false
 	}
 	c.aliases[as.V] = slide
+	return true
+}
+
+// defineSlide records the alias of the slide a slide.add or
+// slide.duplicate makes, refused as define refuses one, and returns its
+// name ("" for none or a refused one). Its slide is $name, which the
+// transaction binds to the new slide when the operation runs.
+func (c *compiler) defineSlide(as Opt[string]) string {
+	if !c.define(as, "$"+as.V) {
+		return ""
+	}
+	c.slideAlias[as.V] = true
+	return as.V
 }
 
 // compile resolves one plan specification into a runnable operation or records its faults.
@@ -348,17 +390,18 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 			c.fail("position", "position is before or after, not %q", s.Pos.V)
 		}
 		return &SlideReorder{Slide: at, To: to, Position: s.Pos.V}
-	case *SlideSetNotesSpec:
+	case *SlideSetSpeakerNotesSpec:
 		at := c.slide("at", s.At)
 		if !s.HTML.Set {
 			c.check(fmt.Errorf("%w: html (the notes; \"\" for none)", ErrMissing))
 		} else if _, err := text.ParseEdit(s.HTML.V); err != nil {
 			c.check(fmt.Errorf("html: %w", err))
 		}
-		return &SlideSetNotes{Slide: at, HTML: s.HTML.V}
+		return &SlideSetSpeakerNotes{Slide: at, HTML: s.HTML.V}
 	case *SlideDuplicateSpec:
 		op := &SlideDuplicate{Slide: c.slide("at", s.At)}
 		op.To, op.Position = c.beside(s.To, s.Pos, "the copy", "right after "+s.At)
+		op.Alias = c.defineSlide(s.Alias)
 		return op
 	case *SlideAddSpec:
 		if s.Layout == "" {
@@ -366,6 +409,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		}
 		op := &SlideAdd{Layout: s.Layout}
 		op.To, op.Position = c.beside(s.To, s.Pos, "the slide", "at the end of the deck")
+		op.Alias = c.defineSlide(s.Alias)
 		return op
 	case *RowInsertSpec:
 		slide, id, line, n := c.lineOp(s.At, edit.Rows, s.Count)
@@ -485,8 +529,48 @@ func checkAddPicture(s *AddSpec) error {
 	return nil
 }
 
-// slidePart resolves a plan's slide argument.
-func (t *Tx) slidePart(slide string) (string, error) { return t.ws.SlidePart(slide) }
+// slidePart resolves a plan's slide argument: a slide (slide3), or a
+// slide alias ($name) bound to the slide part an earlier slide.add or
+// slide.duplicate made, which must still be in the slide list.
+func (t *Tx) slidePart(slide string) (string, error) {
+	name, ok := strings.CutPrefix(slide, "$")
+	if !ok {
+		return t.ws.SlidePart(slide)
+	}
+	part, bound := t.slideAliases[name]
+	if !bound {
+		return "", fmt.Errorf("%w: alias %s is not bound to a slide", edit.ErrBadAddress, slide)
+	}
+	if _, err := t.ws.SlidePart(part); err != nil {
+		return "", fmt.Errorf("%w: alias %s names %s, which is no longer in the presentation's slide list", edit.ErrBadAddress, slide, edit.SlideName(part))
+	}
+	return part, nil
+}
+
+// bindSlide binds the slide alias name ("" for none) to the slide part
+// an operation made.
+func (t *Tx) bindSlide(name, part string) {
+	if name == "" {
+		return
+	}
+	if t.slideAliases == nil {
+		t.slideAliases = map[string]string{}
+	}
+	t.slideAliases[name] = part
+}
+
+// slideSpellings returns the ways a plan may spell the slide part
+// besides its address: $name for each slide alias bound to it, in
+// sorted order.
+func (t *Tx) slideSpellings(part string) []string {
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(t.slideAliases)) {
+		if opc.PartKey(t.slideAliases[name]) == opc.PartKey(part) {
+			out = append(out, "$"+name)
+		}
+	}
+	return out
+}
 
 // resolve resolves an object id (s17, s17~2 or $alias) on a slide that
 // the operation's at holds (resolveAt).

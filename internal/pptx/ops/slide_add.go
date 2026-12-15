@@ -30,6 +30,8 @@ type SlideAdd struct {
 	// To is the slide to place the new slide beside ("" for the end of
 	// the deck); Position is "before" or "after" it.
 	To, Position string
+	// Alias is the slide alias the new slide is bound to ("" for none).
+	Alias string
 }
 
 // Name implements Op.
@@ -219,6 +221,7 @@ func (o *SlideAdd) apply(t *Tx) error {
 	}
 	t.ws.SlidesChanged()
 	t.createdSlides = append(t.createdSlides, edit.SlideName(name))
+	t.bindSlide(o.Alias, name)
 	return nil
 }
 

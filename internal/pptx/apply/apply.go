@@ -317,7 +317,8 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 	res.Hazards = plan.MarkNew(hzPre, hzPost)
 	for a, addr := range res.Aliases {
 		slide, id, _ := strings.Cut(addr, "/")
-		if ids, ok := present[ascii.Lower(slide)]; ok && !ids[id] {
+		if ids, ok := present[ascii.Lower(slide)]; ok && id != "" && !ids[id] {
+			// A slide alias ($name, no object id) stays while its slide does.
 			delete(res.Aliases, a)
 		}
 	}
@@ -352,10 +353,10 @@ func slideName(arg string) string { return model.ShortName(arg) }
 // slideChanges returns the changed entries of the slides whose index
 // differs between the input and the output, when the plan reordered,
 // added or deleted slides (rulings R1 and A4: slide.reorder, slide.add,
-// slide.duplicate and slide.delete alike), of the slides slide.set_notes
+// slide.duplicate and slide.delete alike), of the slides slide.set_speaker_notes
 // wrote whose notes read differently, and of the slides slide.duplicate
 // or slide.add created, in the output's order, each once: as `pptx read`
-// lists it ({index, slide, part, title, objects, notes}), or its address
+// lists it ({index, slide, part, title, objects, speaker_notes}), or its address
 // with ChangedIDs.
 func slideChanges(in, out string, restructured bool, noted, created []string, opt Options) ([]json.RawMessage, error) {
 	if !restructured && len(noted) == 0 && len(created) == 0 {

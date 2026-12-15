@@ -295,7 +295,7 @@ func TestSlideDuplicateRefusals(t *testing.T) {
 			over: map[string][]byte{"ppt/presentation.xml": []byte(strings.ReplaceAll(part("ppt/presentation.xml"), `id="259"`, `id="2147483647"`))}},
 		{name: "unknown", plan: `{"ops":[{"op":"slide.duplicate","at":"slide9"}]}`, code: cli.CodeNotFound, path: "ops[0].at"},
 		{name: "unknown to", plan: `{"ops":[{"op":"slide.duplicate","at":"slide1","to":"slide9","position":"after"}]}`, code: cli.CodeNotFound, path: "ops[0].to"},
-		{name: "as", plan: `{"ops":[{"op":"slide.duplicate","at":"slide1","as":"x"}]}`, code: cli.CodeInvalidPlan, path: "ops[0].as"},
+		{name: "as", plan: `{"ops":[{"op":"slide.duplicate","at":"slide1","as":"x y"}]}`, code: cli.CodeInvalidOperation, path: "ops[0].as"},
 		{name: "position alone", plan: `{"ops":[{"op":"slide.duplicate","at":"slide1","position":"after"}]}`, code: cli.CodeInvalidOperation, path: "ops[0].position"},
 		{name: "to alone", plan: `{"ops":[{"op":"slide.duplicate","at":"slide1","to":"slide2"}]}`, code: cli.CodeInvalidOperation, path: "ops[0].position"},
 		{name: "object", plan: `{"ops":[{"op":"slide.duplicate","at":"slide1/s2"}]}`, code: cli.CodeInvalidOperation, path: "ops[0].at"},

@@ -43,7 +43,10 @@ type Tx struct {
 	// createdSlides are the addresses of the slides slide.duplicate
 	// made, in order.
 	createdSlides []string
-	// notedSlides are the addresses of the slides slide.set_notes
+	// slideAliases maps the aliases slide.add and slide.duplicate bound
+	// (without $) to the slide parts they made.
+	slideAliases map[string]string
+	// notedSlides are the addresses of the slides slide.set_speaker_notes
 	// wrote, in order.
 	notedSlides []string
 	// deletedEquations are the addresses of the equations text.set's
@@ -106,11 +109,14 @@ func (t *Tx) Snapshot(dst string) error { return t.tx.Snapshot(dst) }
 func (t *Tx) ChangedParts() ([]string, error) { return t.tx.ChangedParts() }
 
 // Aliases returns the plan's aliases (without $) and the full addresses
-// (slide3/s1001) they are bound to.
+// they are bound to: an object's (slide3/s1001), a slide's (slide5).
 func (t *Tx) Aliases() map[string]string {
 	out := map[string]string{}
 	for a, r := range t.ws.Aliases() {
 		out[string(a)] = r.String()
+	}
+	for a, part := range t.slideAliases {
+		out[a] = edit.SlideName(part)
 	}
 	return out
 }

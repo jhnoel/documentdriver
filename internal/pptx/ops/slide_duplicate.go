@@ -41,6 +41,8 @@ type SlideDuplicate struct {
 	// To is the slide to place the copy beside ("" for right after
 	// Slide); Position is "before" or "after" it.
 	To, Position string
+	// Alias is the slide alias the copy is bound to ("" for none).
+	Alias string
 }
 
 // Name implements Op.
@@ -160,6 +162,7 @@ func (o *SlideDuplicate) apply(t *Tx) error {
 	}
 	t.ws.SlidesChanged()
 	t.createdSlides = append(t.createdSlides, edit.SlideName(copied))
+	t.bindSlide(o.Alias, copied)
 	return nil
 }
 

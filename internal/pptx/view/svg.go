@@ -799,7 +799,7 @@ func slideEntry(index int, s model.SlideInfo) *obj {
 	}
 	e.set("title", s.Title).set("objects", s.Objects)
 	if s.Notes.Shown {
-		e.set("notes", s.Notes.HTML)
+		e.set("speaker_notes", s.Notes.HTML)
 	}
 	return e
 }

@@ -302,7 +302,7 @@ func TestNoContentTypes(t *testing.T) {
 }
 
 // TestMalformedSlideNotes (ruling A10; contract section 10):
-// slide.set_notes needs only the slide's relationships and its notes
+// slide.set_speaker_notes needs only the slide's relationships and its notes
 // slide, not the slide's own XML, so on a slide whose part is not well
 // formed it applies: with a notes slide (slide2 of the notes fixture,
 // whose notes slide has a body) it writes that notes slide alone, and
@@ -329,7 +329,7 @@ func TestMalformedSlideNotes(t *testing.T) {
 	} {
 		in := laws.WithParts(t, src, c.over)
 		plan := filepath.Join(dir, "plan.json")
-		if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"slide.set_notes","at":"`+c.slide+`","html":"`+notes+`"}]}`), 0o600); err != nil {
+		if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"slide.set_speaker_notes","at":"`+c.slide+`","html":"`+notes+`"}]}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		out := filepath.Join(dir, c.slide+".pptx")

@@ -48,6 +48,10 @@ func (o *TextSet) apply(t *Tx) error {
 			also = append(also, strings.Replace(at, h.Ref().String(), "$"+string(a), 1))
 		}
 	}
+	// An object on a slide a slide alias names is also $name/s17.
+	for _, s := range t.slideSpellings(h.Ref().Part()) {
+		also = append(also, s+strings.TrimPrefix(at, edit.SlideName(h.Ref().Part())))
+	}
 	if err := text.SetAt(h, o.HTML, h.Rels(), at, o.Delete, also...); err != nil {
 		field := "html"
 		if errors.Is(err, text.ErrUnsupported) && len(o.Delete) > 0 {

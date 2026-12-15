@@ -162,10 +162,10 @@ func TestScaling(t *testing.T) {
 			return err
 		}, nil
 	})
-	laws.Scales(t, "pptx apply slide.set_notes", func(n int) (func() error, error) {
+	laws.Scales(t, "pptx apply slide.set_speaker_notes", func(n int) (func() error, error) {
 		path := notedSlides(t, n)
 		// slide1 has no notes slide (one is made); the last slide has one.
-		plan := fmt.Appendf(nil, `{"ops": [{"op": "slide.set_notes", "at": "slide1", "html": "<p>New</p>"}, {"op": "slide.set_notes", "at": "slide%d", "html": "<p>Changed</p>"}]}`, n)
+		plan := fmt.Appendf(nil, `{"ops": [{"op": "slide.set_speaker_notes", "at": "slide1", "html": "<p>New</p>"}, {"op": "slide.set_speaker_notes", "at": "slide%d", "html": "<p>Changed</p>"}]}`, n)
 		out := filepath.Join(t.TempDir(), "out.pptx")
 		return func() error {
 			_, err := Run(path, plan, Options{Out: out})

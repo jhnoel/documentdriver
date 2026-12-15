@@ -46,7 +46,7 @@ func summary(t *testing.T, path string) string {
 }
 
 // slide2Notes is slide2's notes as read lists them.
-const slide2Notes = `"notes":"<p lang=\"en-US\">Speaker <b>notes</b></p><p lang=\"en-US\"><span style=\"color:var(--accent1)\">in accent one</span></p>"`
+const slide2Notes = `"speaker_notes":"<p lang=\"en-US\">Speaker <b>notes</b></p><p lang=\"en-US\"><span style=\"color:var(--accent1)\">in accent one</span></p>"`
 
 // TestNotesRead: the slide list shows the body placeholder's text of
 // each notes slide that has one (not the slide number placeholder's),
@@ -58,35 +58,35 @@ func TestNotesRead(t *testing.T) {
 		`{"index":1,"slide":"slide1","part":"/ppt/slides/slide1.xml","title":"","objects":4}`,
 		`{"index":2,"slide":"slide2","part":"/ppt/slides/slide2.xml","title":"","objects":3,` + slide2Notes + `}`,
 		`{"index":3,"slide":"slide3","part":"/ppt/slides/slide3.xml","title":"","objects":1}`,
-		`{"index":4,"slide":"slide4","part":"/ppt/slides/slide4.xml","title":"","objects":1,"notes":"<p></p>"}`,
+		`{"index":4,"slide":"slide4","part":"/ppt/slides/slide4.xml","title":"","objects":1,"speaker_notes":"<p></p>"}`,
 		`{"at":"slide3","reason":"notes: the notes slide has no body placeholder (p:ph type=\"body\") to hold its text"}`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("slide list lacks %s:\n%s", want, got)
 		}
 	}
-	// A deck without notes slides reads as before: no notes keys, no
+	// A deck without notes slides reads as before: no speaker_notes keys, no
 	// notes entries.
-	if got := summary(t, testdeck.Minimal(t)); strings.Contains(got, `"notes":"`) || !strings.Contains(got, `"notes": []`) {
+	if got := summary(t, testdeck.Minimal(t)); strings.Contains(got, `"speaker_notes":"`) || !strings.Contains(got, `"notes": []`) {
 		t.Errorf("minimal deck:\n%s", got)
 	}
 }
 
-// TestSetNotes: slide.set_notes rewrites only the notes slide's body
+// TestSetNotes: slide.set_speaker_notes rewrites only the notes slide's body
 // placeholder, read shows the value back, changed lists the slide as
 // read lists it, writing read's value back writes nothing, and "" empties
 // the notes.
 func TestSetNotes(t *testing.T) {
 	path := testdeck.Notes(t)
 	before := deckParts(t, path)
-	res, err := Run(path, []byte(`{"ops":[{"op":"slide.set_notes","at":"slide2","html":"<p>New <i>notes</i></p>"}]}`), Options{})
+	res, err := Run(path, []byte(`{"ops":[{"op":"slide.set_speaker_notes","at":"slide2","html":"<p>New <i>notes</i></p>"}]}`), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(res.Parts, " "); got != "/ppt/notesSlides/notesSlide1.xml" {
 		t.Errorf("parts %s", got)
 	}
-	if len(res.Changed) != 1 || string(res.Changed[0]) != `{"index":2,"slide":"slide2","part":"/ppt/slides/slide2.xml","title":"","objects":3,"notes":"<p>New <i>notes</i></p>"}` {
+	if len(res.Changed) != 1 || string(res.Changed[0]) != `{"index":2,"slide":"slide2","part":"/ppt/slides/slide2.xml","title":"","objects":3,"speaker_notes":"<p>New <i>notes</i></p>"}` {
 		t.Errorf("changed %s", res.Changed)
 	}
 	after := deckParts(t, path)
@@ -99,7 +99,7 @@ func TestSetNotes(t *testing.T) {
 			t.Errorf("untargeted part %s changed", n)
 		}
 	}
-	if !strings.Contains(summary(t, path), `"notes":"<p>New <i>notes</i></p>"`) {
+	if !strings.Contains(summary(t, path), `"speaker_notes":"<p>New <i>notes</i></p>"`) {
 		t.Error("read does not show the notes set")
 	}
 
@@ -107,7 +107,7 @@ func TestSetNotes(t *testing.T) {
 	// notes slide.
 	path = testdeck.Notes(t)
 	raw, _ := os.ReadFile(path)
-	plan := `{"ops":[{"op":"slide.set_notes","at":"slide2","html":` + strings.TrimPrefix(slide2Notes, `"notes":`) + `},{"op":"slide.set_notes","at":"slide4","html":"<p></p>"},{"op":"slide.set_notes","at":"slide1","html":""}]}`
+	plan := `{"ops":[{"op":"slide.set_speaker_notes","at":"slide2","html":` + strings.TrimPrefix(slide2Notes, `"speaker_notes":`) + `},{"op":"slide.set_speaker_notes","at":"slide4","html":"<p></p>"},{"op":"slide.set_speaker_notes","at":"slide1","html":""}]}`
 	res, err = Run(path, []byte(plan), Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -120,10 +120,10 @@ func TestSetNotes(t *testing.T) {
 	}
 
 	// "" empties the notes to one empty paragraph.
-	if _, err := Run(path, []byte(`{"ops":[{"op":"slide.set_notes","at":"slide2","html":""}]}`), Options{}); err != nil {
+	if _, err := Run(path, []byte(`{"ops":[{"op":"slide.set_speaker_notes","at":"slide2","html":""}]}`), Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(summary(t, path), `"slide":"slide2","part":"/ppt/slides/slide2.xml","title":"","objects":3,"notes":"<p></p>"}`) {
+	if !strings.Contains(summary(t, path), `"slide":"slide2","part":"/ppt/slides/slide2.xml","title":"","objects":3,"speaker_notes":"<p></p>"}`) {
 		t.Errorf("after \"\":\n%s", summary(t, path))
 	}
 }
@@ -135,7 +135,7 @@ func TestSetNotes(t *testing.T) {
 func TestSetNotesCreate(t *testing.T) {
 	path := testdeck.Notes(t)
 	before := deckParts(t, path)
-	res, err := Run(path, []byte(`{"ops":[{"op":"slide.set_notes","at":"slide1","html":"<p>Made <b>here</b></p>"}]}`), Options{})
+	res, err := Run(path, []byte(`{"ops":[{"op":"slide.set_speaker_notes","at":"slide1","html":"<p>Made <b>here</b></p>"}]}`), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestSetNotesCreate(t *testing.T) {
 	if got := strings.Join(res.Parts, " "); got != want {
 		t.Errorf("parts %s, want %s", got, want)
 	}
-	if len(res.Changed) != 1 || !strings.HasSuffix(string(res.Changed[0]), `"slide":"slide1","part":"/ppt/slides/slide1.xml","title":"","objects":4,"notes":"<p>Made <b>here</b></p>"}`) {
+	if len(res.Changed) != 1 || !strings.HasSuffix(string(res.Changed[0]), `"slide":"slide1","part":"/ppt/slides/slide1.xml","title":"","objects":4,"speaker_notes":"<p>Made <b>here</b></p>"}`) {
 		t.Errorf("changed %s", res.Changed)
 	}
 	after := deckParts(t, path)
@@ -170,7 +170,7 @@ func TestSetNotesCreate(t *testing.T) {
 			t.Errorf("untargeted part %s changed", n)
 		}
 	}
-	if !strings.Contains(summary(t, path), `"notes":"<p>Made <b>here</b></p>"`) {
+	if !strings.Contains(summary(t, path), `"speaker_notes":"<p>Made <b>here</b></p>"`) {
 		t.Error("read does not show the notes made")
 	}
 }
@@ -184,19 +184,19 @@ func TestSetNotesSequence(t *testing.T) {
 	path := testdeck.Notes(t)
 	before := deckParts(t, path)
 	res, err := Run(path, []byte(`{"ops":[
-		{"op":"slide.set_notes","at":"slide1","html":"<p>One</p>"},
+		{"op":"slide.set_speaker_notes","at":"slide1","html":"<p>One</p>"},
 		{"op":"slide.duplicate","at":"slide1"},
 		{"op":"slide.duplicate","at":"slide2"},
-		{"op":"slide.set_notes","at":"slide6","html":"<p>Copy</p>"},
+		{"op":"slide.set_speaker_notes","at":"slide6","html":"<p>Copy</p>"},
 		{"op":"slide.delete","at":"slide1"}]}`), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := summary(t, path)
 	for _, w := range []string{
-		`"slide":"slide5","part":"/ppt/slides/slide5.xml","title":"","objects":4,"notes":"<p>One</p>"}`,
+		`"slide":"slide5","part":"/ppt/slides/slide5.xml","title":"","objects":4,"speaker_notes":"<p>One</p>"}`,
 		`"slide":"slide2","part":"/ppt/slides/slide2.xml","title":"","objects":3,` + slide2Notes + `}`,
-		`"slide":"slide6","part":"/ppt/slides/slide6.xml","title":"","objects":3,"notes":"<p>Copy</p>"}`,
+		`"slide":"slide6","part":"/ppt/slides/slide6.xml","title":"","objects":3,"speaker_notes":"<p>Copy</p>"}`,
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("slide list lacks %s:\n%s", w, got)
@@ -218,7 +218,7 @@ func TestSetNotesSequence(t *testing.T) {
 	if strings.Join(res.Deleted, " ") != "slide1" {
 		t.Errorf("deleted %v", res.Deleted)
 	}
-	_, err = Run(path, []byte(`{"ops":[{"op":"slide.delete","at":"slide5"},{"op":"slide.set_notes","at":"slide5","html":"x"}]}`), Options{})
+	_, err = Run(path, []byte(`{"ops":[{"op":"slide.delete","at":"slide5"},{"op":"slide.set_speaker_notes","at":"slide5","html":"x"}]}`), Options{})
 	var e *cli.Error
 	if !errors.As(err, &e) || e.Code != cli.CodeNotFound || e.Path != "ops[1].at" {
 		t.Errorf("notes on a deleted slide: %v", err)
@@ -226,7 +226,7 @@ func TestSetNotesSequence(t *testing.T) {
 }
 
 // TestSetNotesAfterSlideAdd: slide.add's new slide has no notes slide,
-// so read shows no notes for it; slide.set_notes on a slide slide.add
+// so read shows no notes for it; slide.set_speaker_notes on a slide slide.add
 // made earlier in the same plan makes it one, related to that slide, and
 // changed lists both new slides as read lists them.
 func TestSetNotesAfterSlideAdd(t *testing.T) {
@@ -234,7 +234,7 @@ func TestSetNotesAfterSlideAdd(t *testing.T) {
 	res, err := Run(path, []byte(`{"ops":[
 		{"op":"slide.add","layout":"slideLayout1"},
 		{"op":"slide.add","layout":"slideLayout1"},
-		{"op":"slide.set_notes","at":"slide6","html":"<p>Added</p>"}]}`), Options{})
+		{"op":"slide.set_speaker_notes","at":"slide6","html":"<p>Added</p>"}]}`), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,10 +251,10 @@ func TestSetNotesAfterSlideAdd(t *testing.T) {
 	if len(res.Changed) != 2 || five == "" || six == "" {
 		t.Fatalf("changed %s", res.Changed)
 	}
-	if strings.Contains(five, `"notes"`) {
+	if strings.Contains(five, `"speaker_notes"`) {
 		t.Errorf("slide.add's slide shows notes in changed: %s", five)
 	}
-	if !strings.HasSuffix(six, `"notes":"<p>Added</p>"}`) {
+	if !strings.HasSuffix(six, `"speaker_notes":"<p>Added</p>"}`) {
 		t.Errorf("changed lacks the notes set on the added slide: %s", six)
 	}
 	if !strings.Contains(got, five) || !strings.Contains(got, six) {
@@ -291,24 +291,24 @@ func TestSetNotesRefusals(t *testing.T) {
 		name, plan, code, path, msg string
 		deck                        func() string
 	}{
-		{name: "no notes master", deck: func() string { return testdeck.Minimal(t) }, plan: `{"ops":[{"op":"slide.set_notes","at":"slide1","html":"x"}]}`,
+		{name: "no notes master", deck: func() string { return testdeck.Minimal(t) }, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide1","html":"x"}]}`,
 			code: cli.CodeOperationFailed, path: "ops[0].at", msg: "no notes master"},
-		{name: "master without body", deck: func() string { return testdeck.Slides(t) }, plan: `{"ops":[{"op":"slide.set_notes","at":"slide1","html":"x"}]}`,
+		{name: "master without body", deck: func() string { return testdeck.Slides(t) }, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide1","html":"x"}]}`,
 			code: cli.CodeOperationFailed, path: "ops[0].at", msg: "no body placeholder"},
-		{name: "notes slide without body", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_notes","at":"slide3","html":"x"}]}`,
+		{name: "notes slide without body", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide3","html":"x"}]}`,
 			code: cli.CodeOperationFailed, path: "ops[0].at", msg: "no body placeholder"},
 		{name: "unreadable notes slide", deck: func() string {
 			return notesWith(map[string][]byte{"ppt/notesSlides/notesSlide1.xml": []byte("<p:notes")})
-		}, plan: `{"ops":[{"op":"slide.set_notes","at":"slide2","html":"x"}]}`, code: cli.CodeUnreadableTarget, path: "ops[0].at"},
-		{name: "unknown slide", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_notes","at":"slide9","html":"x"}]}`,
+		}, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide2","html":"x"}]}`, code: cli.CodeUnreadableTarget, path: "ops[0].at"},
+		{name: "unknown slide", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide9","html":"x"}]}`,
 			code: cli.CodeNotFound, path: "ops[0].at"},
-		{name: "no html", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_notes","at":"slide2"}]}`,
+		{name: "no html", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide2"}]}`,
 			code: cli.CodeInvalidOperation, path: "ops[0]"},
-		{name: "bad html", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_notes","at":"slide2","html":"<div>x</div>"}]}`,
+		{name: "bad html", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide2","html":"<div>x</div>"}]}`,
 			code: cli.CodeInvalidOperation, path: "ops[0].html"},
-		{name: "object address", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_notes","at":"slide2/s2","html":"x"}]}`,
+		{name: "object address", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide2/s2","html":"x"}]}`,
 			code: cli.CodeInvalidOperation, path: "ops[0].at"},
-		{name: "fails later", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_notes","at":"slide1","html":"x"},{"op":"slide.set_notes","at":"slide3","html":"x"}]}`,
+		{name: "fails later", deck: func() string { return testdeck.Notes(t) }, plan: `{"ops":[{"op":"slide.set_speaker_notes","at":"slide1","html":"x"},{"op":"slide.set_speaker_notes","at":"slide3","html":"x"}]}`,
 			code: cli.CodeOperationFailed, path: "ops[1].at"},
 	} {
 		path := c.deck()
@@ -329,7 +329,7 @@ func TestSetNotesRefusals(t *testing.T) {
 }
 
 // TestNotesLibreOffice exports the notes pages of a deck whose notes
-// slide.set_notes made to PDF with headless LibreOffice and finds the
+// slide.set_speaker_notes made to PDF with headless LibreOffice and finds the
 // notes text on the slide's notes page. LibreOffice import is a render
 // check, not proof that PowerPoint opens the file. It skips without
 // LibreOffice or pdftotext.
@@ -344,7 +344,7 @@ func TestNotesLibreOffice(t *testing.T) {
 		t.Skip("no pdftotext")
 	}
 	path := testdeck.Notes(t)
-	if _, err := Run(path, []byte(`{"ops":[{"op":"slide.set_notes","at":"slide1","html":"<p>Made by set notes</p>"},{"op":"slide.set_notes","at":"slide2","html":"<p>Changed by set notes</p>"}]}`), Options{}); err != nil {
+	if _, err := Run(path, []byte(`{"ops":[{"op":"slide.set_speaker_notes","at":"slide1","html":"<p>Made by set notes</p>"},{"op":"slide.set_speaker_notes","at":"slide2","html":"<p>Changed by set notes</p>"}]}`), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	pdf, err := r.Convert(path, "deck.pptx", `pdf:impress_pdf_Export:{"ExportNotesPages":{"type":"boolean","value":"true"},"ExportOnlyNotesPages":{"type":"boolean","value":"true"}}`, 2*time.Minute)

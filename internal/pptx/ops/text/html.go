@@ -77,7 +77,7 @@ func gerr(off int, format string, args ...any) error {
 func Parse(h string) (Body, error) { return parser{}.parse(h) }
 
 // ParseEdit is Parse for html that replaces existing text (text.set,
-// slide.set_notes, object.set): a value its schema type's range does not
+// slide.set_speaker_notes, object.set): a value its schema type's range does not
 // allow is read, since the text may already hold it (a defect read shows
 // as stored), and the build refuses it with a *RangeError wherever it
 // would write it. Every other error is Parse's.
