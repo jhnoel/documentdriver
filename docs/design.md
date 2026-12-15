@@ -5056,3 +5056,34 @@ v1.
   108, then accept all and reject all (216 runs) left no revision in
   the notes and read back as settling the input (accept: plus the
   insertions, a deleted mark joining paragraphs carrying them along).
+
+## Header and footer paragraphs in the paragraph operations (2026-12-15)
+
+- One resolver, `Env.storyParagraph` (`ops/span_story.go`), serves
+  every paragraph address: the body first (`Env.paragraph`), then the
+  stored `w14:paraId` across the other stories (`~n` counting, an alias
+  resolving to its id). Each operation names the stories it takes:
+  the text and bookmark operations all (`textParagraph`),
+  paragraph.format headers, footers and notes, paragraph.replace,
+  paragraph.insert and paragraph.delete headers and footers. A
+  paragraph of a story the operation does not take is
+  `operation_failed` naming it (it was `not_found`, as if read had
+  not shown the id). The note-only `formatParagraphTarget` is gone.
+- paragraph.replace and paragraph.insert write a link as a
+  relationship of the paragraph's own part (`storyLink`); a
+  `<footnote>` there is refused as before (`noteWriter`).
+- paragraph.insert into a header or footer stores the new paragraph's
+  id: `Workspace.ParaIDs` on a part other than the main document
+  reserves the ids of every story and the main document's resolved ids,
+  so the new id shadows nothing and nothing shadows it. It is not bound
+  in the body registry; a later operation (its alias included) finds it
+  by the stored id.
+- paragraph.delete groups its targets by part, the body first, then
+  the others by name; each part is one `Reviser.DeleteParagraphs` over
+  its story root (`topLevel` against that root). The join hook moves an
+  address only in the body (`Workspace.JoinParagraphs` tracks the body's
+  resolved ids); in a header or footer the settled join carries the
+  stored ids, as `revision.accept` settles a header, so direct mode is
+  track mode with its revisions accepted. Deleting a story's last
+  paragraph takes the previous mark, and the only paragraph is left
+  empty, as in the body.

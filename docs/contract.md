@@ -507,9 +507,18 @@ creation, so track plans may only use existing styles.
 
 `paragraph.format` accepts a single `at` address or a nonempty list of
 addresses, including aliases: body paragraphs, and paragraphs of
-footnotes and endnotes by the `id` `read` shows them with (contract
-change, owner sign-off pending); a header, footer or comment
-paragraph is `not_found`. A group alias in the list expands in place.
+headers, footers, footnotes and endnotes by the `id` `read` shows them
+with (contract change, owner sign-off pending). `paragraph.replace`,
+`paragraph.insert` (a paragraph `at`) and `paragraph.delete` take body,
+header and footer paragraphs the same way; a paragraph they insert into
+a header or footer gets a stored id unique across the document's
+stories, and its alias reaches it. A paragraph of a story the operation
+does not take (a comment's, or a note's for these three) is refused
+with `operation_failed` naming the story, at the address; an id found
+nowhere is `not_found`. `paragraph.delete` of a header's or footer's
+last paragraph behaves as for the body's: the previous paragraph's mark
+goes instead, and the only paragraph of the story is left empty. A
+group alias in the list expands in place.
 The operation applies the same properties once per distinct paragraph.
 A bad list target identifies its original array index and rejects the plan.
 

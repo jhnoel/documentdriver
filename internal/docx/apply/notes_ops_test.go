@@ -275,8 +275,14 @@ var noteAlignments = map[string]string{"left": "left", "center": "center", "righ
 // the stored alignment of every paragraph of the regular footnotes and
 // endnotes ("" for none, written back by clearing it), set by its id.
 func noteFormatSuite() *laws.Suite[string] {
+	return storyFormatSuite("paragraph.format note alignment", noteParagraphs)
+}
+
+// storyFormatSuite is paragraph.format's alignment suite over the
+// paragraphs list gives (each with its part, stored id and node).
+func storyFormatSuite(name string, list func(path string) ([]noteParagraph, error)) *laws.Suite[string] {
 	readJC := func(path string) ([]laws.Value[string], error) {
-		ps, err := noteParagraphs(path)
+		ps, err := list(path)
 		if err != nil {
 			return nil, err
 		}
@@ -290,7 +296,7 @@ func noteFormatSuite() *laws.Suite[string] {
 		return out, nil
 	}
 	return &laws.Suite[string]{
-		Name: "paragraph.format note alignment",
+		Name: name,
 		Read: readJC,
 		Show: func(v string) string { return v },
 		Set: func(t laws.Target, v string) laws.Op {

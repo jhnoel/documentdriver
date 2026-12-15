@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
 const revHdr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -129,5 +130,38 @@ func TestOtherIDs(t *testing.T) {
 	parts, err := w.StoryParts()
 	if err != nil || strings.Join(parts, " ") != "/word/document.xml /word/header1.xml" {
 		t.Fatalf("StoryParts = %v %v", parts, err)
+	}
+}
+
+// TestHeaderParaIDsAvoidOtherStories: an id allocated for a new header
+// paragraph is not one the main document's paragraphs hold (read
+// addresses a header paragraph by its stored id, and a body paragraph
+// with the same id would win): with the same seed, a document whose body
+// already holds the id a header allocation gave gets another one.
+func TestHeaderParaIDsAvoidOtherStories(t *testing.T) {
+	open := func(doc string) *Workspace {
+		path := writeDocx(t, map[string]string{"word/document.xml": doc})
+		pkg, err := opc.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { pkg.Close() })
+		w, err := New(pkg, Options{Source: [32]byte{7}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	first, err := open(idDoc).ParaIDs(hdrPart, 0, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken := strings.Replace(idDoc, `<w:p><w:r><w:t>b</w:t>`, `<w:p w14:paraId="`+first[0]+`"><w:r><w:t>b</w:t>`, 1)
+	again, err := open(taken).ParaIDs(hdrPart, 0, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again[0] == first[0] {
+		t.Errorf("the header got id %s, which a body paragraph holds", again[0])
 	}
 }

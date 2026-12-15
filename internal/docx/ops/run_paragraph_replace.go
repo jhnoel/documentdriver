@@ -40,8 +40,8 @@ type kept struct {
 	inRun bool
 }
 
-// Run replaces the current content of a paragraph of the main document,
-// keeping its properties, its paragraph mark and its id (typed.rs
+// Run replaces the current content of a paragraph of the main document
+// or of a header or footer (storyParagraph), keeping its properties, its paragraph mark and its id (typed.rs
 // replace_paragraph_typed). The html is the paragraph's content as read
 // shows it: equations and placeholders it sends back by their data-ref
 // stay (byte for byte), what delete lists is deleted, and anything else
@@ -59,11 +59,7 @@ type kept struct {
 // Paragraphs holding others' tracked changes or comment ranges are
 // refused, as docxdriver refuses them.
 func (o *ReplaceParagraph) Run(env *Env) error {
-	part, _, err := env.Main()
-	if err != nil {
-		return err
-	}
-	p, id, err := env.paragraph(o.At)
+	part, p, id, err := env.storyParagraph(o.At, storyChrome, "paragraph.replace")
 	if err != nil {
 		return err
 	}
@@ -241,7 +237,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, p *tree.Node
 	if ru.before != nil {
 		tail = ru.before
 	}
-	links, ownLink, err := env.reusingLinks(p)
+	links, ownLink, err := env.reusingLinks(p, env.storyLink(part))
 	if err != nil {
 		return err
 	}

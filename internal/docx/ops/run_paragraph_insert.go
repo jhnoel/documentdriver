@@ -33,8 +33,8 @@ var opParagraphInsert = OpDef{
 }
 
 // Run inserts one new paragraph, or one per item of a list html, before
-// or after a paragraph or a body-level table of the main document
-// (typed.rs insert_paragraph_typed). Each gets a fresh w14:paraId from
+// or after a paragraph or a body-level table of the main document, or a
+// paragraph of a header or footer (typed.rs insert_paragraph_typed). Each gets a fresh w14:paraId from
 // the allocator (slot n for item n), an explicit style alone, or else
 // the properties Word's Enter gives a paragraph typed beside a paragraph
 // anchor (inherit_paragraph_properties), and its inline content through
@@ -45,11 +45,11 @@ var opParagraphInsert = OpDef{
 // those. Items inserted after one anchor, by this operation or earlier
 // ones, keep the plan's order.
 func (o *InsertParagraph) Run(env *Env) error {
-	part, x, err := env.Main()
+	_, x, err := env.Main()
 	if err != nil {
 		return err
 	}
-	anchor, address, isTable, err := env.insertAnchor(x, o.At)
+	part, anchor, address, isTable, err := env.insertAnchor(x, o.At)
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (o *InsertParagraph) Run(env *Env) error {
 	if err := env.WS.Core().EnsureRootNamespace(part, docxedit.W14.Prefix, docxedit.W14.URIs[0], true); err != nil {
 		return err
 	}
-	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.hyperlink, LinkAnchor: build.LinkSplitter(env.WS, env.WS.DocumentPart()), Note: env.noteWriter(part, anchor, address)}
+	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.storyLink(part), LinkAnchor: build.LinkSplitter(env.WS, part), Note: env.noteWriter(part, anchor, address)}
 	var ids []string
 	for i, p := range ps {
 		got, err := env.WS.ParaIDs(part, env.Index, uint64(i), 1)
@@ -177,21 +177,25 @@ func (o *InsertParagraph) Run(env *Env) error {
 		if _, err := env.Rev.MarkParagraph(region, p, "ins"); err != nil {
 			return err
 		}
-		reg.BindParagraph(id, p)
+		if part == env.WS.DocumentPart() {
+			// A header or footer paragraph is found by its stored id.
+			reg.BindParagraph(id, p)
+		}
 		ids = append(ids, id)
 	}
 	env.Created = append(env.Created, ids...)
 	return nil
 }
 
-// insertAnchor resolves paragraph.insert's at: a main-document paragraph
-// (by id or alias), or "table:N", the Nth table among the body's
+// insertAnchor resolves paragraph.insert's at, with the part it is in: a
+// main-document paragraph (by id or alias) or one of a header or footer
+// (storyParagraph), or "table:N", the Nth table among the body's
 // effective blocks as they stand (render.rs body_table_insert_targets).
-func (env *Env) insertAnchor(x *model.XML, at InsertAnchor) (anchor *tree.Node, address string, isTable bool, err error) {
+func (env *Env) insertAnchor(x *model.XML, at InsertAnchor) (part string, anchor *tree.Node, address string, isTable bool, err error) {
 	rest, ok := strings.CutPrefix(string(at), "table:")
 	if !ok {
-		p, id, err := env.paragraph(ParagraphAddress(at))
-		return p, id, false, err
+		part, p, id, err := env.storyParagraph(ParagraphAddress(at), storyChrome, "paragraph.insert")
+		return part, p, id, false, err
 	}
 	n, _ := strconv.Atoi(rest) //nolint:errcheck // decoding wrote N >= 1
 	var tables []*tree.Node
@@ -203,9 +207,9 @@ func (env *Env) insertAnchor(x *model.XML, at InsertAnchor) (anchor *tree.Node, 
 		}
 	}
 	if n < 1 || n > len(tables) {
-		return nil, "", true, reject("not_found", "at", "no body-level table %d (document has %d)", n, len(tables))
+		return "", nil, "", true, reject("not_found", "at", "no body-level table %d (document has %d)", n, len(tables))
 	}
-	return tables[n-1], string(at), true, nil
+	return env.WS.DocumentPart(), tables[n-1], string(at), true, nil
 }
 
 // effectiveBlocks are a story container's paragraphs and tables,

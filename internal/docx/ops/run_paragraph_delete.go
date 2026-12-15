@@ -2,11 +2,13 @@ package ops
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/revise"
+	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -40,9 +42,12 @@ func topLevel(p, body *tree.Node) bool {
 
 // Run deletes the paragraphs (typed.rs delete_paragraphs_typed): targets
 // resolve against the document as earlier operations left it, then go in
-// document order without repeats. The revision core does the deletion
+// document order without repeats, story by story (the body first, then
+// headers and footers by part name). The revision core does the deletion
 // (revise.Reviser.DeleteParagraphs); direct mode accepts exactly what it
-// authored, joining through the workspace.
+// authored, joining through the workspace. A header's or footer's last
+// paragraph keeps its mark, as the body's does: the story is left with
+// an empty paragraph.
 func (o *DeleteParagraphs) Run(env *Env) error {
 	main, x, err := env.Main()
 	if err != nil {
@@ -56,34 +61,74 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 		p  *tree.Node
 		id string
 	}
-	var targets []target
+	byPart := map[string][]target{}
+	roots := map[string]*tree.Node{main: body}
 	for i, at := range o.At {
-		p, id, err := env.paragraph(at)
+		part, p, id, err := env.storyParagraph(at, storyChrome, "paragraph.delete")
 		if err != nil {
 			if r, ok := errors.AsType[*Rejection](err); ok {
 				r.Field = "at[" + strconv.Itoa(i) + "]"
 			}
 			return err
 		}
-		if !topLevel(p, body) {
-			return reject("operation_failed", "", "blocked in paragraph %s: the paragraph is not a top-level body paragraph in word/document.xml — paragraph.delete targets top-level body paragraphs; table cells, text boxes and other embedded scopes are outside it", id)
+		if part == main {
+			if !topLevel(p, body) {
+				return reject("operation_failed", "", "blocked in paragraph %s: the paragraph is not a top-level body paragraph in word/document.xml — paragraph.delete targets top-level body paragraphs; table cells, text boxes and other embedded scopes are outside it", id)
+			}
+		} else {
+			root := p
+			for root.Parent() != nil && root.Parent().Kind() == tree.ElementNode {
+				root = root.Parent()
+			}
+			if !topLevel(p, root) {
+				return reject("operation_failed", "", "blocked in paragraph %s: the paragraph is not a top-level paragraph of its header or footer — paragraph.delete targets top-level paragraphs; table cells, text boxes and other embedded scopes are outside it", id)
+			}
+			roots[part] = root
 		}
-		targets = append(targets, target{p, id})
+		byPart[part] = append(byPart[part], target{p, id})
 	}
-	order := map[*tree.Node]int{}
-	for i, p := range x.AllParagraphs() {
-		order[p] = i
+	// A join in the body moves its address through the workspace
+	// (env.join); a header's or footer's paragraphs are addressed by their
+	// stored ids, which the join itself carries, as revision.accept
+	// settles a header.
+	env.Rev.SetJoin(func(h *core.Handle, survivor, absorbed *tree.Node) error {
+		if h.Part() != main {
+			return nil
+		}
+		return env.join(h, survivor, absorbed)
+	})
+	parts := slices.Sorted(maps.Keys(byPart))
+	if i := slices.Index(parts, main); i > 0 {
+		parts = append(append([]string{main}, parts[:i]...), parts[i+1:]...)
 	}
-	slices.SortStableFunc(targets, func(a, b target) int { return order[a.p] - order[b.p] })
-	targets = slices.CompactFunc(targets, func(a, b target) bool { return a.p == b.p })
-	ps := make([]*tree.Node, len(targets))
-	for i, t := range targets {
-		ps[i] = t.p
-		if err := revise.ContentBlocker(t.p); err != nil && !env.Rev.OwnParagraph(t.p) {
-			return reject("operation_failed", "", "blocked in paragraph %s: %s", t.id, err.Error())
+	for _, part := range parts {
+		targets := byPart[part]
+		order := map[*tree.Node]int{}
+		root := roots[part]
+		if part != main {
+			root.Walk(func(n *tree.Node) bool {
+				if model.IsW(n, "p") {
+					order[n] = len(order)
+				}
+				return true
+			})
+		} else {
+			for i, p := range x.AllParagraphs() {
+				order[p] = i
+			}
+		}
+		slices.SortStableFunc(targets, func(a, b target) int { return order[a.p] - order[b.p] })
+		targets = slices.CompactFunc(targets, func(a, b target) bool { return a.p == b.p })
+		ps := make([]*tree.Node, len(targets))
+		for i, t := range targets {
+			ps[i] = t.p
+			if err := revise.ContentBlocker(t.p); err != nil && !env.Rev.OwnParagraph(t.p) {
+				return reject("operation_failed", "", "blocked in paragraph %s: %s", t.id, err.Error())
+			}
+		}
+		if _, err := env.Rev.DeleteParagraphs(env.Story(part, root), ps); err != nil {
+			return err
 		}
 	}
-	env.Rev.SetJoin(env.join)
-	_, err = env.Rev.DeleteParagraphs(env.Story(main, body), ps)
-	return err
+	return nil
 }

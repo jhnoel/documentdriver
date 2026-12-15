@@ -226,8 +226,7 @@ func (env *Env) paragraphStyleExists(snap *model.Package, id string) bool {
 // A paragraph with a pending w:pPrChange is refused, as is a style the
 // document does not declare.
 func (o *FormatParagraph) Run(env *Env) error {
-	main, _, err := env.Main()
-	if err != nil {
+	if _, _, err := env.Main(); err != nil {
 		return err
 	}
 	if o.Style != nil {
@@ -241,7 +240,7 @@ func (o *FormatParagraph) Run(env *Env) error {
 			continue
 		}
 		seen[at] = true
-		if err := o.formatOne(env, main, at); err != nil {
+		if err := o.formatOne(env, at); err != nil {
 			if r, ok := errors.AsType[*Rejection](err); ok && r.Field == "at" && o.At.List {
 				if len(o.At.Origins) > 0 {
 					i = o.At.Origins[i]
@@ -255,8 +254,8 @@ func (o *FormatParagraph) Run(env *Env) error {
 }
 
 // formatOne applies the same direct or tracked change used by scalar plans.
-func (o *FormatParagraph) formatOne(env *Env, main string, at ParagraphAddress) error {
-	part, p, id, err := env.formatParagraphTarget(main, at)
+func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
+	part, p, id, err := env.storyParagraph(at, storyChrome|storyNote, "paragraph.format")
 	if err != nil {
 		return err
 	}
@@ -280,33 +279,6 @@ func (o *FormatParagraph) formatOne(env *Env, main string, at ParagraphAddress) 
 		return err
 	}
 	return nil
-}
-
-// formatParagraphTarget resolves paragraph.format's address: a body
-// paragraph (env.paragraph), or else a paragraph of a footnote or endnote
-// by the stored id read shows it with (textParagraph). A paragraph of a
-// header, footer or comment is not one paragraph.format takes: the body
-// lookup's not_found stands.
-func (env *Env) formatParagraphTarget(main string, at ParagraphAddress) (string, *tree.Node, string, error) {
-	p, id, err := env.paragraph(at)
-	if err == nil {
-		return main, p, id, nil
-	}
-	part, np, nid, nerr := env.textParagraph(at)
-	if nerr != nil || !inNotes(np) {
-		return "", nil, "", err
-	}
-	return part, np, nid, nil
-}
-
-// inNotes reports whether node n is inside a footnotes or endnotes part.
-func inNotes(n *tree.Node) bool {
-	for a := n; a != nil; a = a.Parent() {
-		if model.IsW(a, "footnote") || model.IsW(a, "endnote") {
-			return true
-		}
-	}
-	return false
 }
 
 // applyPPr rewrites the modelled children of ppr from cur to want

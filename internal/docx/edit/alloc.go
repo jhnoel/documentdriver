@@ -216,25 +216,37 @@ func (w *Workspace) paraIDSeed(op int, slot uint64) []byte {
 
 // paraIDAllocator returns an allocator over part with every valid
 // paragraph id in it reserved, and, for the main document part, every id
-// resolved at open (repairs not yet written included).
+// resolved at open (repairs not yet written included). For another story
+// (a header or footer) the ids of the main document and of every other
+// story are reserved too: read addresses those paragraphs by stored id
+// across the stories, a body paragraph winning, so a new one there must
+// share its id with none.
 func (w *Workspace) paraIDAllocator(part string) (*model.ParaIDAllocator, error) {
-	doc, err := w.Tree(part)
-	if err != nil {
-		return nil, err
-	}
 	a := model.NewParaIDAllocator()
-	for _, p := range (&model.XML{Doc: doc}).AllParagraphs() {
-		if v, ok := model.Attr(p, "paraId"); ok {
-			if n, ok := model.ParaIDValue(v); ok {
-				a.Reserve(n)
+	parts := []string{part}
+	if plan.PartKey(part) != plan.PartKey(w.doc) {
+		all, err := w.StoryParts()
+		if err != nil {
+			return nil, err
+		}
+		parts = all
+	}
+	for _, name := range parts {
+		doc, err := w.Tree(name)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range (&model.XML{Doc: doc}).AllParagraphs() {
+			if v, ok := model.Attr(p, "paraId"); ok {
+				if n, ok := model.ParaIDValue(v); ok {
+					a.Reserve(n)
+				}
 			}
 		}
 	}
-	if plan.PartKey(part) == plan.PartKey(w.doc) {
-		for _, id := range w.ids {
-			if n, ok := model.ParaIDValue(id.ID); ok {
-				a.Reserve(n)
-			}
+	for _, id := range w.ids {
+		if n, ok := model.ParaIDValue(id.ID); ok {
+			a.Reserve(n)
 		}
 	}
 	return a, nil
