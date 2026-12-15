@@ -260,7 +260,15 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		res.Hazards = append([]plan.Hazard{{Kind: "stale-values", ID: "workbook", New: !inputStale,
 			Detail: "the workbook asks Excel to recalculate on open: stored values of formula cells may be out of date until then"}}, res.Hazards...)
 	}
+	// One hazard per id: a cell and a conditional format or validation
+	// at the same address, or two ops turning the same cell, are one
+	// entry, not the same entry twice.
+	reported := map[string]bool{}
 	for _, r := range refErrs {
+		if reported[r] {
+			continue
+		}
+		reported[r] = true
 		res.Hazards = append(res.Hazards, plan.Hazard{Kind: "ref-error", ID: r, New: true, Detail: "a delete turned a reference into #REF!"})
 	}
 	return res, finishUnits(res, res.Output)

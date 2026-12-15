@@ -92,10 +92,15 @@ func TestSheetDelete(t *testing.T) {
 		if want := []string{"sheet:Gone", "name:Gone!L"}; !slices.Equal(env.Deleted, want) {
 			t.Errorf("deleted %v, want %v", env.Deleted, want)
 		}
-		for _, want := range []string{"Sum!A1", "Sum!A3", "sheet:Sum", "name:Rate"} {
+		for _, want := range []string{"Sum!A1", "Sum!A3", "name:Rate"} {
 			if !slices.Contains(env.RefErrors, want) {
 				t.Errorf("ref errors %v lack %s", env.RefErrors, want)
 			}
+		}
+		// The conditional format on Sum!A1 is named by its first area
+		// (hunt 6 #9; it was sheet:Sum), beside the cell A1 itself.
+		if n := strings.Count(strings.Join(env.RefErrors, " ")+" ", "Sum!A1 "); n != 2 {
+			t.Errorf("ref errors %v: Sum!A1 %d times, want the cell and the conditional format", env.RefErrors, n)
 		}
 		if !slices.Equal(env.Removed, []string{"Gone"}) {
 			t.Errorf("removed %v", env.Removed)

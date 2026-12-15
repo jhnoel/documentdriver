@@ -8,9 +8,9 @@ import (
 	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
-	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
+	"github.com/jhnoel/documentdriver/internal/xlsx/shift"
 )
 
 // The sheet delete kernel: pure.
@@ -24,6 +24,9 @@ type Dropped struct {
 	RefErrors [][2]int
 	// Count is the number of texts rewritten (DropElement).
 	Count int
+	// RefBlocks are the first areas (A1, no sheet) of the conditional
+	// formats and validations whose formula gained #REF! (DropElement).
+	RefBlocks []string
 	// RefError says some reference became #REF!; Depends that some
 	// formula read the deleted sheet (formula.Drop).
 	RefError, Depends bool
@@ -70,14 +73,16 @@ func DropInSheet(src string, order []string, name string, tables []string) (Drop
 // DropElement rewrites the formula texts of a worksheet's
 // conditionalFormatting or dataValidations elements (xml as
 // Sheet.Element returns it: one element or a run of siblings) for deleting sheet
-// name with tables (formula.DropSheet); any other element is returned
-// as it is. Count is the number of texts changed.
+// name with tables (formula.DropSheet, through shift.RewriteFormulas);
+// any other element is returned as it is. Count is the number of texts
+// changed; RefBlocks the first area of each block (a conditional format,
+// a validation) whose formula gained #REF!.
 func DropElement(local, xml string, order []string, name string, tables []string) (string, Dropped, error) {
 	var out Dropped
 	if local != "conditionalFormatting" && local != "dataValidations" {
 		return xml, out, nil
 	}
-	edits, err := elementFormulaEdits(local, xml, func(text string) (string, error) {
+	res, stats, err := shift.RewriteFormulas(local, xml, func(text string) (string, error) {
 		d, err := formula.DropSheet(text, order, name, tables)
 		if err != nil {
 			return "", dropRefusal(err)
@@ -89,14 +94,8 @@ func DropElement(local, xml string, order []string, name string, tables []string
 	if err != nil {
 		return "", Dropped{}, err
 	}
-	if len(edits) == 0 {
-		return xml, out, nil
-	}
-	res, err := xmlscan.Apply(xml, edits)
-	if err != nil {
-		return "", Dropped{}, err
-	}
-	out.Count = len(edits)
+	out.Count = stats.Adjusted
+	out.RefBlocks = stats.RefErrors
 	return res, out, nil
 }
 

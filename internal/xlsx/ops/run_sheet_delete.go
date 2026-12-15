@@ -219,8 +219,8 @@ func (o *SheetDelete) Run(env *Env) error {
 				return err
 			}
 			depends = depends || ed.Depends
-			if ed.RefError {
-				env.RefErrors = append(env.RefErrors, model.SheetID(sr.Name))
+			for _, area := range ed.RefBlocks {
+				env.RefErrors = append(env.RefErrors, formula.SheetPrefix(sr.Name, "")+area)
 			}
 			if ed.Count > 0 {
 				sd.elems[local] = out
