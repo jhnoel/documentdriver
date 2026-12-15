@@ -176,6 +176,8 @@ func compare(args []string) error {
 
 // loadKnown reads the intended differences of a set from the known
 // differences file: tab-separated set, file, case and reason, "#" comments.
+// A set, file and case listed twice (in any set) is an error: a second
+// row would silently replace the first one's reason.
 func loadKnown(path, set string) (map[key]string, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -185,6 +187,7 @@ func loadKnown(path, set string) (map[key]string, error) {
 		return nil, err
 	}
 	out := map[key]string{}
+	seen := map[[3]string]int{}
 	for n, line := range strings.Split(string(b), "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -193,6 +196,11 @@ func loadKnown(path, set string) (map[key]string, error) {
 		if len(f) != 4 {
 			return nil, fmt.Errorf("%s:%d: want set, file, case and reason", path, n+1)
 		}
+		k := [3]string{f[0], f[1], f[2]}
+		if first, dup := seen[k]; dup {
+			return nil, fmt.Errorf("%s:%d: %s %s %s is already listed at line %d; merge the reasons into one row", path, n+1, f[0], f[1], f[2], first)
+		}
+		seen[k] = n + 1
 		if f[0] == set {
 			out[key{f[1], f[2]}] = f[3]
 		}

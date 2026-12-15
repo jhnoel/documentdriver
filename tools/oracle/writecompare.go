@@ -114,9 +114,13 @@ type knownWrite struct{ id, mode, field, reason string }
 // known/README.md). The read side's are known/read.tsv.
 const knownWriteGlob = "write-*.tsv"
 
-// loadKnownWrite reads intended-difference entries from the given files, skipping missing ones.
+// loadKnownWrite reads intended-difference entries from the given files,
+// skipping missing ones. A plan id, mode and field listed twice (in any
+// of the files) is an error: explained takes the first match, so the
+// second row's reason would never be reported.
 func loadKnownWrite(paths ...string) ([]knownWrite, error) {
 	var out []knownWrite
+	seen := map[[3]string]string{}
 	for _, path := range paths {
 		b, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -133,6 +137,11 @@ func loadKnownWrite(paths ...string) ([]knownWrite, error) {
 			if len(f) != 4 {
 				return nil, fmt.Errorf("%s:%d: want plan id, mode, field and reason", path, n+1)
 			}
+			k := [3]string{f[0], f[1], f[2]}
+			if first, dup := seen[k]; dup {
+				return nil, fmt.Errorf("%s:%d: %s %s %s is already listed at %s; merge the reasons into one row", path, n+1, f[0], f[1], f[2], first)
+			}
+			seen[k] = fmt.Sprintf("%s:%d", path, n+1)
 			out = append(out, knownWrite{f[0], f[1], f[2], f[3]})
 		}
 	}

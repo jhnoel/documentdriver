@@ -19,4 +19,6 @@ matches a prefix; mode is `track`, `direct` or `*`; field is `outcome`,
 `code`, `path`, `proj:<name>`, `integrity`, `dropped`, `part:<part>` or
 `*`, and a field ending in `*` matches a prefix (`proj:*`). A case
 counts as intended only when entries account for every field that
-differs.
+differs. A key (`read.tsv`: set, file and case; `write-*.tsv`: plan id,
+mode and field, across all the files) is listed once: a second row is a
+load error, so a new reason for a listed key is merged into its row.
