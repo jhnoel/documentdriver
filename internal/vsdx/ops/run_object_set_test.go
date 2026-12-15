@@ -506,3 +506,28 @@ func TestScalingObjectSet(t *testing.T) {
 	laws.Scales(t, "vsdx object.set shapes", setup)
 	laws.TimeScales(t, "vsdx object.set shapes", setup)
 }
+
+// TestObjectSetNameBackRestoresNameU is the hunt7 #9 row (R2(b)): on
+// V1 s1 stored with NameU Rectangle and Name Rechteck, object.set
+// name "x" writes Name and NameU "x" (name sets both, as page.rename
+// does), and name "x" then "Rechteck", the name read showed, writes
+// nothing: the input's NameU comes back with its Name.
+func TestObjectSetNameBackRestoresNameU(t *testing.T) {
+	src := vsdxtest.Patched(t, "v1-minimal", map[string][2]string{"visio/pages/page1.xml": {"NameU='Rectangle' Name='Rectangle'", "NameU='Rectangle' Name='Rechteck'"}})
+	x, back := "x", "Rechteck"
+	out := filepath.Join(t.TempDir(), "x.vsdx")
+	if _, err := apply.Run(src, &ops.Plan{Ops: []ops.Spec{&ops.ObjectSetSpec{At: "page0/s1", Name: &x}}}, apply.Options{Out: out}); err != nil {
+		t.Fatalf("name x: %v", err)
+	}
+	if got := pagePart(t, out); !strings.Contains(got, "NameU='x' Name='x'") {
+		t.Errorf("name x: page1.xml has no NameU='x' Name='x'")
+	}
+	plan := &ops.Plan{Ops: []ops.Spec{&ops.ObjectSetSpec{At: "page0/s1", Name: &x}, &ops.ObjectSetSpec{At: "page0/s1", Name: &back}}}
+	res, err := apply.Run(src, plan, apply.Options{Out: filepath.Join(t.TempDir(), "back.vsdx")})
+	if err != nil {
+		t.Fatalf("name x then back: %v", err)
+	}
+	if len(res.Parts) != 0 || len(res.Changed) != 0 {
+		t.Errorf("name x then back: parts %v, changed %v, want nothing", res.Parts, res.Changed)
+	}
+}

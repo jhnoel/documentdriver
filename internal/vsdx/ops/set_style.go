@@ -1,6 +1,8 @@
 package ops
 
 import (
+	"errors"
+
 	"math"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -457,9 +459,21 @@ func styleRefused(st *styleShape, name string) (formulaCell, bool) {
 }
 
 // styleSetName writes name as the Name and NameU attributes of st's
-// shape, removing both when name is empty.
+// shape, removing both when name is empty. The name the input's shape
+// showed (its stored Name, or none for "") puts back the input's own
+// Name and NameU bytes instead (R2(b), hunt7 #9), so a rename and its
+// opposite write nothing and keep a universal name that differs.
 func styleSetName(ws *edit.Workspace, st *styleShape, name string) error {
 	h := ws.Core().Target(st.part, st.addr, []*tree.Node{st.node})
+	if orig, had := h.OriginalAttr(st.node, "Name"); had == (name != "") && orig == name {
+		err := h.RestoreAttr(st.node, "Name")
+		if err == nil {
+			return h.RestoreAttr(st.node, "NameU")
+		}
+		if !errors.Is(err, core.ErrNotInput) {
+			return err
+		}
+	}
 	if name == "" {
 		if err := h.RemoveAttr(core.Path{}, "NameU"); err != nil {
 			return err
