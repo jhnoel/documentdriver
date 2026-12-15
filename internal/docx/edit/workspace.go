@@ -66,17 +66,16 @@ func New(pkg *opc.Package, opt Options) (*Workspace, error) {
 }
 
 // mainPart returns the main document part's name, with a leading slash:
-// the part the read model reads (model.Package.DocumentPartName), so that
-// read and apply agree on a package whose relationships are absent,
-// cannot be read or name no main document (then word/document.xml). A
-// main part the package does not hold is an *opc.MainPartError, worded
-// by opc as in the other tools (rule R7).
+// the part the read model reads (model.Package.MainDocumentPart), so that
+// read and apply agree. A package without one (no package relationships,
+// ones that are not well formed or name no main document, or a target
+// the package does not hold) is MainDocumentPart's error.
 func mainPart(pkg *opc.Package) (string, error) {
-	name := "/" + model.OpenPackage(pkg).DocumentPartName()
-	if !pkg.Has(name) {
-		return "", &opc.MainPartError{Kind: "document", Name: name, Err: opc.ErrNoPart}
+	name, err := model.OpenPackage(pkg).MainDocumentPart()
+	if err != nil {
+		return "", err
 	}
-	return name, nil
+	return "/" + name, nil
 }
 
 // Core returns the edit core's workspace: unit placement (SlotEnd,

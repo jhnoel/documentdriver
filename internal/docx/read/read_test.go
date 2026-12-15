@@ -32,10 +32,33 @@ const (
 // part is one zip member of a test package.
 type part struct{ name, body string }
 
-// buildDocx zips parts in order, stored, with a fixed time, so the bytes
-// (and the source hash that seeds paragraph ids) are stable.
+// mainRels is a package relationships part naming word/document.xml
+// the main document: the main part is found only by relationship
+// (ruling B67), so every test package that has a document part carries
+// one unless the test gives its own.
+var mainRels = part{"_rels/.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+	`<Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="word/document.xml"/></Relationships>`}
+
+// withMainRels returns parts with mainRels appended when they hold
+// word/document.xml and no _rels/.rels.
+func withMainRels(parts []part) []part {
+	hasDoc, hasRels := false, false
+	for _, p := range parts {
+		hasDoc = hasDoc || p.name == "word/document.xml"
+		hasRels = hasRels || p.name == "_rels/.rels"
+	}
+	if hasDoc && !hasRels {
+		return append(parts[:len(parts):len(parts)], mainRels)
+	}
+	return parts
+}
+
+// buildDocx zips parts in order (and mainRels after them, withMainRels),
+// stored, with a fixed time, so the bytes (and the source hash that seeds
+// paragraph ids) are stable.
 func buildDocx(t testing.TB, parts ...part) []byte {
 	t.Helper()
+	parts = withMainRels(parts)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	for _, p := range parts {
@@ -276,7 +299,7 @@ func TestEquationsNeedConverter(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := encodeResult(t, r)
-	if !strings.Contains(got, `"equations":[{"display":false,"editable":true,"id":"4AAD0223/equation:1","index":1,"latex":"x"}]`) {
+	if !strings.Contains(got, `"equations":[{"display":false,"editable":true,"id":"3B811AE4/equation:1","index":1,"latex":"x"}]`) {
 		t.Errorf("equations missing: %s", got)
 	}
 }
@@ -292,8 +315,8 @@ func TestEquationLossInEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := encodeResult(t, r)
-	want := `"equations":[{"display":false,"editable":true,"id":"66C9DB0F/equation:1","index":1,"latex":"x"},` +
-		`{"display":false,"editable":true,"id":"66C9DB0F/equation:2","index":2,"latex":"yz","loss":["w:ins"]}]`
+	want := `"equations":[{"display":false,"editable":true,"id":"53D60F9F/equation:1","index":1,"latex":"x"},` +
+		`{"display":false,"editable":true,"id":"53D60F9F/equation:2","index":2,"latex":"yz","loss":["w:ins"]}]`
 	if !strings.Contains(got, want) {
 		t.Errorf("got %s\nwant %s", got, want)
 	}

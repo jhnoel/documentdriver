@@ -358,12 +358,6 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 				// before it changes anything: the plan writes nothing.
 				err = &ops.Rejection{Code: "operation_failed", Msg: op.Name + " is not implemented yet; nothing was written"}
 			}
-			if errors.Is(err, opc.ErrNoPackageRels) {
-				// The operation must add a relationship, and the package has
-				// no _rels/.rels to hold or model it: refused at the
-				// operation; the tool never makes the part the input lacked.
-				err = &ops.Rejection{Code: "unreadable_target", Msg: op.Name + " must add a relationship, and the package has no _rels/.rels", Detail: noPackageRelsDetail}
-			}
 			if !ops.IsRejection(err) {
 				err = unreadableAt(op.Name, err)
 			}
@@ -582,7 +576,3 @@ func hazardsIn(found *integrity.Findings, changed []string) []Hazard {
 	}
 	return out
 }
-
-// noPackageRelsDetail is the detail of the refusal of an operation that
-// must add a relationship to a package with no _rels/.rels.
-const noPackageRelsDetail = "the package has no relationships part (_rels/.rels), so this operation cannot add a relationship"

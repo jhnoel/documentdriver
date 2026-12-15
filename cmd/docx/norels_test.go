@@ -47,15 +47,17 @@ func relsOf(part string) string {
 
 // TestPackageRelationshipsDefects: read, apply, validate and diff agree on
 // a document whose package relationships do not name its main part
-// (docs/contract.md, section 10; rulings R7). With no _rels/.rels, or
-// one with no officeDocument relationship, the main part is
-// word/document.xml: read shows it, a text.replace applies in track and
-// direct mode without adding or touching _rels/.rels, a no-op plan
-// writes nothing, and validate lists the defect. A relationship naming a
-// part the package lacks is a missing main part: invalid_document from
-// read, apply and diff, naming that part. A main part at another name
-// reached by the relationship, or named in another ASCII case, reads and
-// applies as before.
+// (docs/contract.md, section 10; rulings R7, B67). The main part is found
+// only by relationship, never by the name word/document.xml (ruling
+// C-batch3-2, replacing the fallback this test first asserted): with no
+// _rels/.rels, or one with no officeDocument relationship, read, apply
+// in both modes, a no-op apply and diff exit 1 with one invalid_document,
+// no path, message exactly "the package has no document part", and write
+// nothing; validate still lists the defect. A relationship naming a part
+// the package lacks is a missing main part: invalid_document from read,
+// apply and diff, naming that part. A main part at another name reached
+// by the relationship, or named in another ASCII case, reads and applies
+// as before.
 func TestPackageRelationshipsDefects(t *testing.T) {
 	src := helloDocx(t)
 	id := firstParagraph(t, src)
@@ -65,12 +67,13 @@ func TestPackageRelationshipsDefects(t *testing.T) {
 		edit    func(map[string][]byte)
 		main    string // the main part apply edits; "" when refused
 		missing string // the missing main part invalid_document names
+		message string // invalid_document's whole message; "" to check missing only
 		finding string // validate's finding at _rels/.rels; "" for none
 	}{
-		{name: "no package relationships", main: "word/document.xml",
+		{name: "no package relationships", message: "the package has no document part",
 			edit:    func(e map[string][]byte) { delete(e, "_rels/.rels") },
 			finding: "no officeDocument relationship"},
-		{name: "no officeDocument relationship", main: "word/document.xml",
+		{name: "no officeDocument relationship", message: "the package has no document part",
 			edit:    func(e map[string][]byte) { e["_rels/.rels"] = packageRels(meta) },
 			finding: "no officeDocument relationship"},
 		{name: "officeDocument names a missing part", missing: "word/missing.xml",
@@ -106,8 +109,8 @@ func TestPackageRelationshipsDefects(t *testing.T) {
 			refused := func(what string, code int, errs []cli.Error) {
 				t.Helper()
 				if code != cli.ExitFailed || len(errs) != 1 || errs[0].Code != cli.CodeInvalidDocument ||
-					!strings.Contains(errs[0].Message, tc.missing) {
-					t.Errorf("%s: exit %d %+v, want invalid_document naming %s", what, code, errs, tc.missing)
+					!strings.Contains(errs[0].Message, tc.missing) || tc.message != "" && (errs[0].Message != tc.message || errs[0].Path != "") {
+					t.Errorf("%s: exit %d %+v, want invalid_document naming %s (message %q, no path)", what, code, errs, tc.missing, tc.message)
 				}
 			}
 
@@ -218,21 +221,21 @@ func TestValidateWithoutPackageRelationships(t *testing.T) {
 	}
 }
 
-// noRelsDetail is the detail of the refusal of an operation that must add
-// a relationship to a package without a relationships part.
-const noRelsDetail = "the package has no relationships part (_rels/.rels), so this operation cannot add a relationship"
-
 // TestRelationshipsPartNeeded: on a package with no _rels/.rels, an
 // operation that must add a relationships part (the package's, for a new
-// core properties part; a new header's, for its hyperlink) refuses with
-// unreadable_target at the operation and writes nothing: the tool never
-// makes a _rels/.rels the input lacked (owner ruling). With a _rels/.rels
-// that only lacks the officeDocument relationship, the same operations
-// apply, adding their relationships to it.
+// core properties part; a new header's, for its hyperlink) is refused
+// and nothing is written: the tool never makes a _rels/.rels the input
+// lacked (owner ruling). Such a package names no main part, so the
+// refusal is now the open's: invalid_document, no path, "the package has
+// no document part" (ruling C-batch3-2, replacing the unreadable_target
+// at the operation this test first asserted). With a _rels/.rels that
+// holds only the officeDocument relationship, the same operations apply,
+// adding their relationships to it.
 func TestRelationshipsPartNeeded(t *testing.T) {
 	src := helloDocx(t)
 	setProps := `{"change_mode":"direct","ops":[{"op":"document.set_properties","title":"T"}]}`
 	header := `{"author":"Ed","change_mode":"direct","ops":[{"op":"header.set","at":"section:final","html":"<p>See <a href=\"https://example.com/\">x</a></p>"}]}`
+	office := [2]string{ctypes.RelOfficeDocument, "word/document.xml"}
 	for _, tc := range []struct {
 		name, plan string
 		rels       []byte // nil: no _rels/.rels
@@ -241,8 +244,8 @@ func TestRelationshipsPartNeeded(t *testing.T) {
 	}{
 		{name: "set_properties without _rels/.rels", plan: setProps, refused: true},
 		{name: "header.set with a link without _rels/.rels", plan: header, refused: true},
-		{name: "set_properties with no officeDocument relationship", plan: setProps, rels: packageRels(), show: `"title":"T"`},
-		{name: "header.set with a link with no officeDocument relationship", plan: header, rels: packageRels(), show: `https://example.com/`},
+		{name: "set_properties with only the officeDocument relationship", plan: setProps, rels: packageRels(office), show: `"title":"T"`},
+		{name: "header.set with a link with only the officeDocument relationship", plan: header, rels: packageRels(office), show: `https://example.com/`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			entries := zipEntries(t, src)
@@ -262,9 +265,9 @@ func TestRelationshipsPartNeeded(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.refused {
-				if code != cli.ExitFailed || len(errs) != 1 || errs[0].Code != cli.CodeUnreadableTarget ||
-					errs[0].Path != "ops[0]" || errs[0].Detail != noRelsDetail {
-					t.Errorf("apply: exit %d %+v, want unreadable_target at ops[0] with detail %q", code, errs, noRelsDetail)
+				if code != cli.ExitFailed || len(errs) != 1 || errs[0].Code != cli.CodeInvalidDocument ||
+					errs[0].Path != "" || errs[0].Message != "the package has no document part" {
+					t.Errorf("apply: exit %d %+v, want invalid_document, no path, %q", code, errs, "the package has no document part")
 				}
 				if !bytes.Equal(after, input) {
 					t.Error("a refused plan changed the file")

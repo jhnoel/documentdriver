@@ -66,12 +66,15 @@ func PackageCases(t testing.TB, ext string) []OpenCase {
 // for the package at src, whose main part is the zip member part,
 // related from _rels/.rels, a kind part ("presentation", "Visio
 // document", ...) with the root element root: no main relationship,
-// the part missing, not well formed, and under another root.
+// the part missing, not well formed, and under another root, and package
+// relationships that are not well formed (nothing then names the main
+// part, rule R7).
 func MainPartCases(t testing.TB, src, part, kind, root string) []OpenCase {
 	t.Helper()
 	const noRels = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`
 	return []OpenCase{
 		{Name: "no main relationship", In: WithParts(t, src, map[string]string{"_rels/.rels": noRels}), Message: "the package has no " + kind + " part"},
+		{Name: "package relationships not well formed", In: WithParts(t, src, map[string]string{"_rels/.rels": "<Relationships"}), Message: "_rels/.rels is not well-formed XML (line ", Prefix: true},
 		{Name: "main part missing", In: WithoutParts(t, src, part), Message: "the package has no " + kind + " part: its relationship names " + part + ", which is not in the package"},
 		{Name: "main part not well formed", In: WithParts(t, src, map[string]string{part: "<a"}), Message: part + " is not well-formed XML (line 1: ", Prefix: true},
 		{Name: "main part under another root", In: WithParts(t, src, map[string]string{part: "<x/>"}), Message: part + " has no " + root + " root"},

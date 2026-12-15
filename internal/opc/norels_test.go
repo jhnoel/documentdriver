@@ -7,7 +7,7 @@ import (
 
 // TestAddWithoutPackageRels: in a package with no /_rels/.rels, adding a
 // relationship to the package, or to a part that has no relationships
-// part yet, fails with ErrNoPackageRels (errors.Is), with the messages it
+// part yet, fails with errNoPackageRels (errors.Is), with the messages it
 // always had, and adds no part.
 func TestAddWithoutPackageRels(t *testing.T) {
 	data, err := BuildZip(
@@ -32,8 +32,8 @@ func TestAddWithoutPackageRels(t *testing.T) {
 			t.Fatalf("%s: %v", tc.source, err)
 		}
 		_, err = rels.Add("http://example.com/t", "x.xml", false)
-		if !errors.Is(err, ErrNoPackageRels) || err.Error() != tc.msg {
-			t.Errorf("%s: Add = %v, want ErrNoPackageRels %q", tc.source, err, tc.msg)
+		if !errors.Is(err, errNoPackageRels) || err.Error() != tc.msg {
+			t.Errorf("%s: Add = %v, want errNoPackageRels %q", tc.source, err, tc.msg)
 		}
 		if got := len(p.Names()); got != before {
 			t.Errorf("%s: %d parts after the failed Add, want %d", tc.source, got, before)

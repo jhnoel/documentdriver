@@ -47,8 +47,9 @@ func docxFiles(t *testing.T) (base, edit, register string, cmd laws.CLI) {
 // TestOpenFailures (rules R7, A8, A9): every way a file fails to open
 // as a Word document is invalid_document from read and apply, in opc's
 // words, which the four tools share: not a zip, an OLE compound file,
-// a safety limit, and a document part that is not related, missing,
-// not well formed or under another root. No message carries an
+// a safety limit, package relationships that are not well formed, and a
+// document part that is not related, missing, not well formed or under
+// another root (rulings B67, C-batch3-2 and 3). No message carries an
 // internal error chain or the file's directory.
 func TestOpenFailures(t *testing.T) {
 	base, edit, _, cmd := docxFiles(t)

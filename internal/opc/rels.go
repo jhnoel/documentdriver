@@ -274,7 +274,7 @@ func (r *Rels) SetTarget(id, target string) error {
 // declarations, and no children.
 func (r *Rels) create() error {
 	if r.source == "/" {
-		return ErrNoPackageRels
+		return errNoPackageRels
 	}
 	if err := r.pkg.RegistersTypes(); err != nil {
 		return err // refused before the part is added
@@ -324,15 +324,16 @@ func (r *Rels) create() error {
 	return err
 }
 
-// ErrNoPackageRels is the cause (errors.Is) of every failure to add a
+// errNoPackageRels is the cause (errors.Is) of every failure to add a
 // relationship that needs a relationships part the package cannot have
 // without /_rels/.rels: the package's own, or a new part's, which is
-// modelled on it. A format refuses the operation; it never makes the
-// part the input lacked.
-var ErrNoPackageRels = errors.New("opc: package has no /_rels/.rels")
+// modelled on it. opc never makes the part the input lacked. No tool
+// reaches it: a package without /_rels/.rels names no main part and does
+// not open (ruling C-batch3-2).
+var errNoPackageRels = errors.New("opc: package has no /_rels/.rels")
 
 // noModelRels is the failure to create a part's relationships part in a
-// package with no /_rels/.rels to model it on; it is ErrNoPackageRels.
+// package with no /_rels/.rels to model it on; it is errNoPackageRels.
 type noModelRels struct{}
 
 // Error returns the failure's message.
@@ -340,5 +341,5 @@ func (noModelRels) Error() string {
 	return "opc: cannot create a relationships part: package has no /_rels/.rels to model it on"
 }
 
-// Is reports whether target is ErrNoPackageRels.
-func (noModelRels) Is(target error) bool { return target == ErrNoPackageRels }
+// Is reports whether target is errNoPackageRels.
+func (noModelRels) Is(target error) bool { return target == errNoPackageRels }

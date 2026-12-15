@@ -62,11 +62,26 @@ func termsDoc(t *testing.T) (path, first, last string) {
 // the path is the field at fault, and ops[n] only when no field names
 // what is wrong (an unreadable part the operation needs as a container:
 // rulings A7, B14 and R6). A part that cannot be read is named in the
-// detail, never in the message.
+// detail, never in the message. Package relationships that cannot be
+// read are no longer a refusal at an operation but an open failure
+// (ruling C-batch3-3, laws.MainPartCases in cmd/docx's TestOpenFailures);
+// the row in their place cuts the core properties part, which the
+// document is given first (bases).
 func TestRefusalsInPlanTerms(t *testing.T) {
 	src, first, last := termsDoc(t)
+	props := filepath.Join(t.TempDir(), "props.docx")
+	if err := runPlan(src, props, laws.Direct, `[{"op":"document.set_properties","title":"T"}]`); err != nil {
+		t.Fatalf("document.set_properties: %v", err)
+	}
+	bases := map[string]string{"docProps/core.xml": props} // the document a part is cut into; src for the others
+	base := func(name string) string {
+		if b, ok := bases[name]; ok {
+			return b
+		}
+		return src
+	}
 	cut := func(name string) string { // the part's first half
-		body := partOf(t, src, name)
+		body := partOf(t, base(name), name)
 		return body[:len(body)/2]
 	}
 	for _, c := range []struct {
@@ -88,8 +103,8 @@ func TestRefusalsInPlanTerms(t *testing.T) {
 			`{"op":"list.set","at":["` + last + `"],"level":0}`, "unreadable_target", "ops[0]", "list definitions (numbering) cannot be read", "word/numbering.xml"},
 		{"footnotes part cut in half", "word/footnotes.xml", cut("word/footnotes.xml"),
 			`{"op":"text.insert","at":"` + last + `","position":"after","html":"<footnote>n</footnote>"}`, "unreadable_target", "ops[0]", "text.insert needs a part that cannot be read", "word/footnotes.xml is not well-formed XML (line"},
-		{"package relationships unreadable", "_rels/.rels", cut("_rels/.rels"),
-			`{"op":"document.set_properties","title":"T"}`, "unreadable_target", "ops[0]", "_rels/.rels is not well-formed XML", ""},
+		{"core properties cut in half", "docProps/core.xml", cut("docProps/core.xml"),
+			`{"op":"document.set_properties","title":"T"}`, "unreadable_target", "ops[0]", "the document's properties cannot be read, so document.set_properties cannot set them", "docProps/core.xml is not well-formed XML (line "},
 		// A point or selection that cannot be isolated: at the field that placed it.
 		{"insertion point inside a run whose properties follow its text", "", "",
 			`{"op":"text.insert","at":"` + last + `","select":"Secondab","position":"after","with":"X"}`, "operation_failed", "ops[0].select", "the insertion point cannot be isolated", "(w:rPr) follow its content"},
@@ -104,7 +119,7 @@ func TestRefusalsInPlanTerms(t *testing.T) {
 	} {
 		in := src
 		if c.part != "" {
-			in = withPart(t, src, t.TempDir(), c.part, c.body)
+			in = withPart(t, base(c.part), t.TempDir(), c.part, c.body)
 		}
 		r, err := runText(in, opsText(t, in, "direct", "["+c.op+"]"), Options{View: viewOpt})
 		if err != nil {

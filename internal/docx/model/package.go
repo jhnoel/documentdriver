@@ -258,10 +258,11 @@ func (p *Package) Has(name string) bool {
 // DocumentPartName returns the main document part's name: the target of
 // the package's officeDocument relationship (its first one), whether or
 // not the package has that part, so that a relationship naming a missing
-// part is a missing main document; or DocumentPart when the package
-// relationships are absent, not well formed or name no main document.
-// A target that differs from a part's name only in ASCII case names that
-// part.
+// part is a missing main document. A target that differs from a part's
+// name only in ASCII case names that part. A package whose relationships
+// are absent, not well formed or name no main document has no main part
+// and does not open (MainDocumentPart, ruling B67); the name is then
+// DocumentPart, which no opened document reaches.
 func (p *Package) DocumentPartName() string {
 	name, found := p.officeTarget()
 	if !found {
@@ -307,20 +308,40 @@ func (p *Package) officeTarget() (name string, found bool) {
 	return name, found
 }
 
-// mainDocument returns the main document part's name (DocumentPartName)
-// and its parsed tree. Package relationships that are absent, cannot be
-// read or name no main document fall back to DocumentPart (that defect
-// is copied through, contract section 10); a main part the package
-// does not hold, one that cannot be read or is not well formed, and
-// one whose root is not w:document are an *opc.MainPartError, worded
-// by opc as in the other tools (rule R7).
-func (p *Package) mainDocument() (string, *XML, error) {
+// MainDocumentPart returns the main document part's name
+// (DocumentPartName), which the package must hold: the main part is
+// found only by relationship, never by a conventional name (ruling B67).
+// Package relationships that are not well formed are opc's error, as the
+// other tools give it; package relationships that are absent or name no
+// main document, and a target the package does not hold, are an
+// *opc.MainPartError, worded by opc as in the other tools (rule R7).
+func (p *Package) MainDocumentPart() (string, error) {
+	if _, found := p.officeTarget(); !found {
+		if p.Has(packageRelsPart) {
+			if _, err := p.XML(packageRelsPart); err != nil {
+				if _, err := p.opc.Rels("/"); err != nil {
+					return "", err
+				}
+			}
+		}
+		return "", &opc.MainPartError{Kind: "document"}
+	}
 	name := p.DocumentPartName()
 	if !p.Has(name) {
-		if _, found := p.officeTarget(); !found {
-			return "", nil, &opc.MainPartError{Kind: "document"}
-		}
-		return "", nil, &opc.MainPartError{Kind: "document", Name: "/" + name, Err: opc.ErrNoPart}
+		return "", &opc.MainPartError{Kind: "document", Name: "/" + name, Err: opc.ErrNoPart}
+	}
+	return name, nil
+}
+
+// mainDocument returns the main document part's name (MainDocumentPart)
+// and its parsed tree. A package without a main part is
+// MainDocumentPart's error; a main part that cannot be read or is not
+// well formed, and one whose root is not w:document, are an
+// *opc.MainPartError, worded by opc as in the other tools (rule R7).
+func (p *Package) mainDocument() (string, *XML, error) {
+	name, err := p.MainDocumentPart()
+	if err != nil {
+		return "", nil, err
 	}
 	x, err := p.XML(name)
 	if err != nil {

@@ -13,6 +13,11 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
+// mainRels is a package relationships part naming word/document.xml
+// the main document; build adds it when the test gives none.
+const mainRels = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+	`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`
+
 const docHead = `<w:document xmlns:w="` + model.NSW + `" xmlns:w14="` + model.NSW14 +
 	`" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>`
 
@@ -20,8 +25,12 @@ func build(t testing.TB, parts map[string]string) *model.Document {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	for _, name := range []string{"[Content_Types].xml", "word/document.xml", "word/styles.xml", "word/numbering.xml", "word/_rels/document.xml.rels"} {
+	for _, name := range []string{"[Content_Types].xml", "word/document.xml", "word/styles.xml", "word/numbering.xml", "word/_rels/document.xml.rels", "_rels/.rels"} {
 		body, ok := parts[name]
+		if name == "_rels/.rels" && !ok {
+			// The main part is found only by relationship (ruling B67).
+			body, ok = mainRels, true
+		}
 		if !ok {
 			continue
 		}

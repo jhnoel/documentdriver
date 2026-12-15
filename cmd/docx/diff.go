@@ -146,7 +146,10 @@ type diffResult struct {
 	Unchanged unchanged `json:"unchanged"`
 }
 
-// openForDiff reads and models one of diff's two documents.
+// openForDiff reads and models one of diff's two documents. A file that
+// does not open is invalid_document in opc's words (cli.Explain), as
+// read and apply give it (rule R7): never the internal error chain or
+// the file's path.
 func openForDiff(path string) ([]byte, *model.Document, error) {
 	b, err := readFile(path)
 	if err != nil {
@@ -154,7 +157,7 @@ func openForDiff(path string) ([]byte, *model.Document, error) {
 	}
 	d, err := model.OpenDocument(b)
 	if err != nil {
-		return nil, nil, cli.Errorf(cli.CodeInvalidDocument, "", "%s: %v", path, err)
+		return nil, nil, &cli.Error{Code: cli.CodeInvalidDocument, Message: cli.Explain(err), Cause: err}
 	}
 	return b, d, nil
 }
