@@ -175,7 +175,8 @@ func layerNameOK(s string) bool {
 // (page0/layer:Connector, or $name/layer:Connector). A value of
 // another form and an item that is not a string are invalid_plan
 // faults; an item that is not a layer address and an address given
-// twice are invalid_operation faults at the item.
+// twice, and one holding a character XML cannot store, are
+// invalid_operation faults at the item.
 func decodeLayerMembers(v *cli.Value, path string, d *cli.Decoder) *[]string {
 	if v.Kind != cli.Array {
 		d.Fail(cli.CodeInvalidPlan, path, v, "expected an array of layer addresses, found %s", v.Kind)
@@ -188,6 +189,12 @@ func decodeLayerMembers(v *cli.Value, path string, d *cli.Decoder) *[]string {
 		n := len(d.Errs())
 		d.Value(item, ip, &out[i])
 		if len(d.Errs()) > n {
+			continue
+		}
+		// A character XML cannot store names no layer of any
+		// document: a malformed address, refused with the plan
+		// (ruling D4), not a layer the run fails to find.
+		if !d.XMLText(item, ip, "layer address") {
 			continue
 		}
 		if !layerAddressOK(out[i]) {
