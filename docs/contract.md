@@ -2235,7 +2235,9 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   `<p>`, the paragraph CSS in `style`); its derived attributes (`id`,
   list markers, revision marks, an equation's `data-ref` on insert) are
   ignored. A paragraph's markup from `read`, sent back, makes a
-  paragraph that reads the same.
+  paragraph that reads the same. `read` names no style for the
+  document's default paragraph style; replaced with no style named, a
+  paragraph that names the default style keeps it.
 - Replaced, content the html shows as `read` does is the content
   already there: a character, tab or break whose text, link, field and
   formatting are the run's (each property its direct value or the value

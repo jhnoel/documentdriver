@@ -597,6 +597,13 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 			current = model.AttrOr(ps, "val")
 		}
 	}
+	if style == "" && current != "" {
+		// read does not name the default paragraph style: html naming
+		// no style leaves a w:pStyle naming it as it is.
+		if def, ok := view.LoadStyles(env.ReadModel()).DefaultParagraphStyle(); ok && def == current {
+			style = current
+		}
+	}
 	css := ""
 	if a.CSS.OK {
 		css, _ = html.ParagraphProperties(a.CSS.V) //nolint:errcheck // checked before any change
