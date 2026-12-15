@@ -160,7 +160,7 @@ func checkStyles(blocks []build.Block) error {
 			continue
 		}
 		if a := b.Para.Attrs; a.Class.OK && !templateStyles[a.Class.V] {
-			return refuse("html@"+a.ClassAttr, "%s %q names no paragraph style of a new document", a.ClassAttr, a.Class.V)
+			return refuse("html@"+a.StyleAttr(), "%s %q names no paragraph style of a new document", a.StyleAttr(), a.Class.V)
 		}
 	}
 	return nil

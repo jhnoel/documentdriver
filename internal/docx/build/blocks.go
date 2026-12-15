@@ -1,6 +1,7 @@
 package build
 
 import (
+	"fmt"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/docx/html"
@@ -207,7 +208,7 @@ func checkPara(a html.ParaAttrs) error {
 	// read writes a heading's own style as its data-style (the class
 	// here), which is the tag's and changes nothing.
 	if a.Tag != "p" && a.Class.OK && a.Class.V != StyleOf(html.ParaAttrs{Tag: a.Tag}) {
-		return contentErr("<%s> takes its style from the tag; class is only for <p>", a.Tag)
+		return &AttributeError{Attr: a.StyleAttr(), Msg: fmt.Sprintf("<%s> takes its style from the tag; %s is only for <p>", a.Tag, a.StyleAttr())}
 	}
 	return nil
 }

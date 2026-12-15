@@ -73,7 +73,7 @@ func (o *DeleteParagraphs) Run(env *Env) error {
 		}
 		if part == main {
 			if !topLevel(p, body) {
-				return reject("operation_failed", "", "blocked in paragraph %s: the paragraph is not a top-level body paragraph in word/document.xml — paragraph.delete targets top-level body paragraphs; table cells, text boxes and other embedded scopes are outside it", id)
+				return reject("operation_failed", "", "blocked in paragraph %s: the paragraph is not a top-level paragraph of the body — paragraph.delete targets top-level paragraphs of the body, headers and footers; table cells, text boxes and other embedded scopes are outside it", id)
 			}
 		} else {
 			root := p

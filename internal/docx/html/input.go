@@ -524,18 +524,13 @@ func (l *lower) paragraph(n *htmlx.Node, inline bool) ([]ev, error) {
 	}
 	a := attrs(n,
 		"id", "id",
-		"data-style", "class",
+		"data-style", "data-style",
 		"class", "class",
 		"style", "style",
 		"break-ins", "break-ins",
 		"break-del", "break-del",
 		"data-break-ins", "break-ins",
 		"data-break-del", "break-del")
-	if _, ok := n.Attr("data-style"); ok {
-		// data-style is read's spelling of class and wins over it; the
-		// caller's attribute is named in a refusal.
-		a = append(a, valued("class-attr", "data-style"))
-	}
 	if len(l.lists) > 0 {
 		a = append(a, listAttrs(l.lists[len(l.lists)-1])...)
 	}

@@ -86,7 +86,7 @@ func parseParagraph(s string, inline func([]html.Item) ([]html.Atom, error)) (pa
 	if attrs.Tag != "p" && attrs.Class.OK {
 		// read shows a heading's style as data-style; it is the tag's.
 		if attrs.Class.V != build.StyleOf(html.ParaAttrs{Tag: attrs.Tag}) {
-			return paragraphHTML{}, errors.New("<" + attrs.Tag + "> takes its style from the tag; data-style or class is only for <p>")
+			return paragraphHTML{}, errors.New("<" + attrs.Tag + "> takes its style from the tag; " + attrs.StyleAttr() + " is only for <p>")
 		}
 		attrs.Class = html.Opt[string]{}
 	}

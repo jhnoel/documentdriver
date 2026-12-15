@@ -180,17 +180,16 @@ func (s *dialectState) paraOpen(t *tag) error {
 	*s = dialectState{items: s.items, inPara: true, paraStart: len(s.items), spans: s.spans, blockEquations: s.blockEquations}
 	attrs := ParaAttrs{
 		Tag:      t.name,
-		Class:    t.value("class"),
+		Class:    t.value("data-style"),
 		BreakIns: t.marker("break-ins"),
 		BreakDel: t.marker("break-del"),
 		Num:      t.value("num"),
 		CSS:      t.value("style"),
 	}
-	if attrs.Class.OK {
+	if attrs.Class.OK || t.get("data-style").OK {
+		attrs.ClassAttr = "data-style"
+	} else if attrs.Class = t.value("class"); attrs.Class.OK || t.get("class").OK {
 		attrs.ClassAttr = "class"
-		if v := t.value("class-attr"); v.OK {
-			attrs.ClassAttr = v.V
-		}
 	}
 	if id := t.value("list-id"); id.OK {
 		n, ok := parseU32(id.V)

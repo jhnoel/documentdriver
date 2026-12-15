@@ -12,9 +12,21 @@ import (
 var ErrContent = errors.New("html")
 
 // contentErr returns a refusal of the content with a formatted message.
+// The message is the reader's alone: the field the refusal names is the
+// path's, so no "html:" prefix (contract §2).
 func contentErr(format string, args ...any) error {
-	return fmt.Errorf("%w: %s", ErrContent, fmt.Sprintf(format, args...))
+	return contentError(fmt.Sprintf(format, args...))
 }
+
+// contentError is a refusal of the content: its message, errors.Is
+// ErrContent.
+type contentError string
+
+// Error returns the message.
+func (e contentError) Error() string { return string(e) }
+
+// Is makes a contentError a refusal of the content.
+func (e contentError) Is(target error) bool { return target == ErrContent }
 
 // ElementError is content the lowering does not build yet, named by its
 // HTML element ("table", "ol", "img", "footnote"). It is a refusal of the
@@ -48,7 +60,7 @@ func (e *RefError) Error() string {
 
 // ErrStrict is returned for an equation in a Strict document: the
 // converter writes transitional Office Math only.
-var ErrStrict = errors.New("build: new equations cannot be written into a Strict document")
+var ErrStrict = errors.New("new equations cannot be written into a Strict document")
 
 // AttributeError is a refusal of an attribute's value, named by the
 // attribute ("style"). It is a refusal of the content (errors.Is

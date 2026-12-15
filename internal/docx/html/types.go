@@ -240,14 +240,24 @@ type ListAttrs struct {
 type ParaAttrs struct {
 	Tag   string
 	Class Opt[string]
-	// ClassAttr is the attribute Class was written as: "data-style"
-	// (read's form) or "class"; "" when Class is absent.
+	// ClassAttr is the attribute Class came from, "data-style" or
+	// "class" (a <blockquote> lowers to class Quote), for a refusal to
+	// name what the input wrote.
 	ClassAttr string
 	BreakIns  WrapID
 	BreakDel  WrapID
 	Num       Opt[string]
 	List      Opt[ListAttrs]
 	CSS       Opt[string]
+}
+
+// StyleAttr is the attribute that named the paragraph's style in the
+// input, data-style or class, as a refusal names it.
+func (a ParaAttrs) StyleAttr() string {
+	if a.ClassAttr == "" {
+		return "class"
+	}
+	return a.ClassAttr
 }
 
 // ItemKind is the variant of an Item.
