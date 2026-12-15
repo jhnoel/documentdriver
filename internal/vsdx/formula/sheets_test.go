@@ -39,11 +39,44 @@ func TestRenumberSheets(t *testing.T) {
 	}
 }
 
+// TestMaxSheetRef checks that MaxSheetRef finds the largest N of the
+// Sheet.N! references RenumberSheets rewrites, in any case of "Sheet",
+// and nothing in a string literal, a name or page prefix, or an N past
+// 32 bits.
+func TestMaxSheetRef(t *testing.T) {
+	for _, tc := range []struct {
+		in    string
+		want  uint32
+		found bool
+	}{
+		{"Width*0.5", 0, false},
+		{"Sheet.5!Width*0.25", 5, true},
+		{"PAR(PNT(Sheet.7!Connections.X1,Sheet.12!Connections.Y1))", 12, true},
+		{"sheet.30!Height+Sheet.9!Height", 30, true},
+		{`"Sheet.50!Width"&Sheet.5!Width`, 5, true},
+		{`LEN("Sheet.50!Width")`, 0, false},
+		{"ThePage!PageHeight", 0, false},
+		{"Rectangle.12!Width", 0, false},
+		{"Pages[Page-2]!Sheet.4!Width", 4, true},
+		{"Sheet.4294967295!Width", 4294967295, true},
+		{"Sheet.4294967296!Width", 0, false},
+		{"Sheet.0!Width", 0, true},
+		{"", 0, false},
+	} {
+		got, found := MaxSheetRef(tc.in)
+		if got != tc.want || found != tc.found {
+			t.Errorf("MaxSheetRef(%q) = %d, %v; want %d, %v", tc.in, got, found, tc.want, tc.found)
+		}
+	}
+}
+
 // FuzzRenumberSheets feeds arbitrary formulas to RenumberSheets: it
 // never panics; with an empty map, or a map of every ID to itself, it
 // returns the input unchanged; and renumbering by a map and back by
 // its inverse returns the input whenever the input names none of the
-// map's targets (a round trip over disjoint IDs).
+// map's targets (a round trip over disjoint IDs). MaxSheetRef agrees
+// with it: renumbering the largest N it finds changes the formula,
+// and no N above it is a reference RenumberSheets would rewrite.
 func FuzzRenumberSheets(f *testing.F) {
 	for _, s := range []string{
 		"", "Sheet.5!Width*0.25", "GUARD(Sheet.5!Width)", `"Sheet.5!x"`, "PAR(PNT(Sheet.7!Connections.X1,Sheet.7!Connections.Y1))",
@@ -57,6 +90,18 @@ func FuzzRenumberSheets(f *testing.F) {
 		}
 		if got, changed, _ := RenumberSheets(s, map[uint32]uint32{5: 5, 7: 7}); got != s || changed {
 			t.Errorf("identity map: RenumberSheets(%q) = %q, %v; want the input", s, got, changed)
+		}
+		if top, found := MaxSheetRef(s); found {
+			if _, changed, _ := RenumberSheets(s, map[uint32]uint32{top: top ^ 1}); !changed {
+				t.Errorf("MaxSheetRef(%q) = %d, which RenumberSheets does not rewrite", s, top)
+			}
+			if top < ^uint32(0) {
+				if _, changed, _ := RenumberSheets(s, map[uint32]uint32{top + 1: top}); changed {
+					t.Errorf("MaxSheetRef(%q) = %d, but RenumberSheets rewrites %d", s, top, top+1)
+				}
+			}
+		} else if _, changed, _ := RenumberSheets(s, map[uint32]uint32{5: 6, 7: 8, 0: 1}); changed {
+			t.Errorf("MaxSheetRef(%q) finds none, but RenumberSheets rewrites one", s)
 		}
 		fwd := map[uint32]uint32{5: 1000005, 7: 1000007}
 		back := map[uint32]uint32{1000005: 5, 1000007: 7}

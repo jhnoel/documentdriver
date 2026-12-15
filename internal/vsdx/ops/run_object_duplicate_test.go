@@ -63,9 +63,11 @@ func objectOrder(t *testing.T, path string) []string {
 }
 
 // TestObjectDuplicateShape checks the plain shape row on V5: s1 (a
-// glue target, with connection points) is copied as s7 (the page's
-// largest ID is 6) right after s1 in paint order, byte for byte but
-// its ID, with its name kept (Box.1); no Connect row names s7 (the
+// glue target, with connection points) is copied as s10 (the page's
+// largest shape ID is 6, but s4's glue names the absent s9, and new
+// IDs are above every ID the page holds or names: ruling D11) right
+// after s1 in paint order, byte for byte but
+// its ID, with its name kept (Box.1); no Connect row names s10 (the
 // connectors stay glued to s1 only); dx 36, dy 18 move the copy's box
 // [108, 126, 72, 36] to [144, 144, 72, 36]; the alias names the copy
 // for a later op (object.set name); changed lists the copy; and the
@@ -73,15 +75,15 @@ func objectOrder(t *testing.T, path string) []string {
 func TestObjectDuplicateShape(t *testing.T) {
 	src := vsdxtest.Fixture(t, "v5-glue")
 	out, changed := dupRun(t, src, `{"ops":[{"op":"object.duplicate","at":"page0/s1","as":"c","dx":36,"dy":18},{"op":"object.set","at":"$c","name":"Box copy"}]}`)
-	if !slices.Equal(changed, []string{"page0/s7"}) {
-		t.Errorf("changed = %v, want [page0/s7]", changed)
+	if !slices.Equal(changed, []string{"page0/s10"}) {
+		t.Errorf("changed = %v, want [page0/s10]", changed)
 	}
 	order := objectOrder(t, out)
-	if len(order) < 2 || order[0] != "page0/s1" || order[1] != "page0/s7" {
-		t.Errorf("paint order = %v, want page0/s1 then page0/s7", order)
+	if len(order) < 2 || order[0] != "page0/s1" || order[1] != "page0/s10" {
+		t.Errorf("paint order = %v, want page0/s1 then page0/s10", order)
 	}
 	page := readPage(t, out)
-	c := page.Objects[findObject(t, page, "page0/s7")]
+	c := page.Objects[findObject(t, page, "page0/s10")]
 	checkBox(t, "copy", c.Box, [4]float64{144, 144, 72, 36})
 	if c.Name != "Box copy" {
 		t.Errorf("copy name = %q, want the alias's later name", c.Name)
@@ -89,7 +91,7 @@ func TestObjectDuplicateShape(t *testing.T) {
 	o := page.Objects[findObject(t, page, "page0/s1")]
 	checkBox(t, "original", o.Box, [4]float64{108, 126, 72, 36})
 	for _, cn := range page.Connections {
-		if cn.Connector == "page0/s7" || strings.Contains(cn.From, "s7") || strings.Contains(cn.To, "s7") {
+		if cn.Connector == "page0/s10" || strings.Contains(cn.From, "s10") || strings.Contains(cn.To, "s10") {
 			t.Errorf("a connection names the copy: %+v", cn)
 		}
 	}
@@ -98,7 +100,7 @@ func TestObjectDuplicateShape(t *testing.T) {
 	// Without an offset or a rename the copy is the original's bytes
 	// but its ID, name included (Visio's renaming is not assumed).
 	out2, _ := dupRun(t, src, `{"ops":[{"op":"object.duplicate","at":"page0/s1"}]}`)
-	orig, cp := shapeXML(t, out2, "page0/s1"), shapeXML(t, out2, "page0/s7")
+	orig, cp := shapeXML(t, out2, "page0/s1"), shapeXML(t, out2, "page0/s10")
 	if idAttr.ReplaceAllString(orig, "") != idAttr.ReplaceAllString(cp, "") {
 		t.Errorf("copy differs from the original beyond its ID:\n%s\n%s", orig, cp)
 	}
@@ -119,7 +121,7 @@ func TestObjectDuplicateConnectorUnglued(t *testing.T) {
 	src := vsdxtest.Fixture(t, "v5-glue")
 	out, _ := dupRun(t, src, `{"ops":[{"op":"object.duplicate","at":"page0/s3"}]}`)
 	page := readPage(t, out)
-	c := page.Objects[findObject(t, page, "page0/s7")]
+	c := page.Objects[findObject(t, page, "page0/s10")]
 	if c.FromGlue != "" || c.ToGlue != "" {
 		t.Errorf("copy glue = %q, %q, want free ends", c.FromGlue, c.ToGlue)
 	}
@@ -132,18 +134,18 @@ func TestObjectDuplicateConnectorUnglued(t *testing.T) {
 	checkNoNewFindings(t, src, out)
 
 	added, _ := dupRun(t, src, `{"ops":[{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1","as":"k"}]}`)
-	before := shapeXML(t, added, "page0/s7")
+	before := shapeXML(t, added, "page0/s10")
 	if !strings.Contains(before, "Sheet.1!") || !strings.Contains(before, "Sheet.2!") {
 		t.Fatalf("the glued connector holds no glue formulas to rewrite: %s", before)
 	}
-	out2, _ := dupRun(t, added, `{"ops":[{"op":"object.duplicate","at":"page0/s7","as":"k2","dx":0,"dy":36}]}`)
-	cp := shapeXML(t, out2, "page0/s8")
+	out2, _ := dupRun(t, added, `{"ops":[{"op":"object.duplicate","at":"page0/s10","as":"k2","dx":0,"dy":36}]}`)
+	cp := shapeXML(t, out2, "page0/s11")
 	if strings.Contains(cp, "Sheet.1!") || strings.Contains(cp, "Sheet.2!") {
 		t.Errorf("copy still names a glue target: %s", cp)
 	}
 	page2 := readPage(t, out2)
-	k := page2.Objects[findObject(t, page2, "page0/s7")]
-	k2 := page2.Objects[findObject(t, page2, "page0/s8")]
+	k := page2.Objects[findObject(t, page2, "page0/s10")]
+	k2 := page2.Objects[findObject(t, page2, "page0/s11")]
 	if k2.FromGlue != "" || k2.ToGlue != "" {
 		t.Errorf("copy glue = %q, %q, want free", k2.FromGlue, k2.ToGlue)
 	}
@@ -436,11 +438,12 @@ func TestObjectDuplicateUniqueID(t *testing.T) {
 // TestObjectDuplicateThenAdd checks the shape index after a copy of a
 // shape that is not the last of its container: an object.add later
 // in the plan still appends at the end of paint order (V5: s1 copied
-// as s7 after s1, the added rect s8 after s6).
+// as s10 after s1, the added rect s11 after s6; 10, not 7, because
+// s4's glue names the absent s9: ruling D11).
 func TestObjectDuplicateThenAdd(t *testing.T) {
 	src := vsdxtest.Fixture(t, "v5-glue")
 	out, _ := dupRun(t, src, `{"ops":[{"op":"object.duplicate","at":"page0/s1"},{"op":"object.add","at":"page0","geom":"rect","box":[0,0,10,10]}]}`)
-	want := []string{"page0/s1", "page0/s7", "page0/s2", "page0/s3", "page0/s4", "page0/s5", "page0/s6", "page0/s8"}
+	want := []string{"page0/s1", "page0/s10", "page0/s2", "page0/s3", "page0/s4", "page0/s5", "page0/s6", "page0/s11"}
 	if got := objectOrder(t, out); !slices.Equal(got, want) {
 		t.Errorf("paint order = %v, want %v", got, want)
 	}

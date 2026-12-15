@@ -110,4 +110,4 @@ func init() {
 
 // noFreeShapeID is the refusal of every op that makes a shape when
 // the page has no ID left for it (edit.ShapeIDsExhausted).
-const noFreeShapeID = "a page with no free shape ID: its highest shape ID is 4294967295, and new IDs are the highest plus one"
+const noFreeShapeID = "a page with no free shape ID: the highest ID it holds or names (a Connect row, a Sheet.N! formula reference) is 4294967295, and new IDs are above every ID the page holds or names"
