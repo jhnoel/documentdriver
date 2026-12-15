@@ -10,14 +10,19 @@ import (
 
 // scopeRefusals are an input refused at each path Scope lists.
 var scopeRefusals = map[string]string{
-	"html<img>":           `<p><img src="data:image/png;base64,iVBORw0KGgo="></p>`,
-	"html<footnote>":      `<p>a<footnote>n<footnote>m</footnote></footnote></p>`,
-	"html<endnote>":       `<section><header><p>h<endnote>n</endnote></p></header><p>a</p></section>`,
-	"html<comment-start>": `<p>a<comment-start id="1"/>b</p>`,
-	"html@class":          `<p class="NoSuchStyle">x</p>`,
-	"html@data-style":     `<p data-style="NoSuchStyle">x</p>`,
-	"html@style":          `<table style="color:#FF0000"><tr><td>x</td></tr></table>`,
-	"html":                `<p>a<ins>b</ins></p>`,
+	"html<img>":              `<p><img src="data:image/png;base64,iVBORw0KGgo="></p>`,
+	"html<footnote>":         `<p>a<footnote>n<footnote>m</footnote></footnote></p>`,
+	"html<endnote>":          `<section><header><p>h<endnote>n</endnote></p></header><p>a</p></section>`,
+	"html<comment-start>":    `<p>a<comment-start id="1"/>b</p>`,
+	"html@class":             `<p class="NoSuchStyle">x</p>`,
+	"html@data-style":        `<p data-style="NoSuchStyle">x</p>`,
+	"html@style":             `<table style="color:#FF0000"><tr><td>x</td></tr></table>`,
+	"html@data-indent-chars": `<p data-indent-chars="left:x">x</p>`,
+	"html@data-level":        `<ol data-level="9"><li>a</li></ol>`,
+	"html@data-list":         `<ol data-list="1"><li>a</li></ol><ul data-list="1"><li>b</li></ul>`,
+	"html@data-format":       `<ol data-format="bullet"><li>a</li></ol>`,
+	"html@start":             `<ol data-list="1"><li>a</li></ol><ol data-list="1" start="1"><li>b</li></ol>`,
+	"html":                   `<p>a<ins>b</ins></p>`,
 }
 
 // scopeBuilds are an input of each family Scope says create builds.
@@ -25,6 +30,7 @@ var scopeBuilds = []string{
 	`<h2>h</h2><p class="Title" style="text-align:center;margin-top:6pt;text-indent:12pt;line-height:1.5">t</p>`,
 	`<p><b>b</b> <a href="https://e.com/">l</a><br>&#9;<equation display="inline">x</equation> <page-number/> <page-count/></p>`,
 	`<ol start="2" type="a"><li>a<ul><li>b</li></ul></li></ol>`,
+	`<ol data-list="1" data-level="1" data-format="decimalZero"><li data-marker="01.">a</li></ol><p data-indent-chars="left:2">b</p><ol data-list="1" data-level="1" data-format="decimalZero"><li>c</li></ol>`,
 	`<section first-page/><header first><p>h</p></header><header even><p>e</p></header><footer><p>f</p></footer><p>a</p><section/><p>b</p>`,
 	`<table style="width:50%"><tr><th colspan="2">a</th></tr><tr><td style="padding-left:2pt"><table><tr><td>n</td></tr></table></td><td>b</td></tr></table>`,
 	`<equation display="block">a+b</equation>`,

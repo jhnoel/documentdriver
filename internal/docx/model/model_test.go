@@ -253,8 +253,8 @@ func TestFormatNumber(t *testing.T) {
 		{7, "decimalZero", "07"}, {-5, "decimalZero", "0-5"}, {12, "decimalZero", "12"},
 		{3, "ordinal", "3"},
 	} {
-		if got := formatNumber(c.v, c.f); got != c.want {
-			t.Errorf("formatNumber(%d, %s) = %q, want %q", c.v, c.f, got, c.want)
+		if got := FormatNumber(c.v, c.f); got != c.want {
+			t.Errorf("FormatNumber(%d, %s) = %q, want %q", c.v, c.f, got, c.want)
 		}
 	}
 }

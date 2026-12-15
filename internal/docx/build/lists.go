@@ -12,7 +12,8 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// Lists. An HTML list (<ol>, <ul>) is a numbering definition of its own:
+// Lists. An HTML list (<ol>, <ul>) is a numbering definition of its own
+// (or, planned, one per data-list: list_plan.go):
 // one w:abstractNum with nine levels and one w:num instance, in the
 // numbering part's working tree, placed where CT_Numbering puts them (every
 // abstractNum before every num). The levels are docxdriver's create
@@ -42,14 +43,23 @@ type ListLevel struct {
 func TemplateLevels(format string, start uint32) []ListLevel {
 	out := make([]ListLevel, 9)
 	for i := range out {
-		label := "%" + strconv.Itoa(i+1) + "."
-		if format == "bullet" {
-			label = "•"
-		}
 		left, hanging := int64(i+1)*720, int64(-360)
-		out[i] = ListLevel{Format: format, Label: label, Start: start, RestartAfter: -1, IndentLeft: &left, FirstLine: &hanging}
+		out[i] = ListLevel{Format: format, Label: templateLabel(format, i), Start: start, RestartAfter: -1, IndentLeft: &left, FirstLine: &hanging}
 	}
 	return out
+}
+
+// templateLabel is the template's level text of level i of format: "•"
+// for bullets, nothing for the none format (whose level text is shown
+// as it is), and "%N." for the others.
+func templateLabel(format string, i int) string {
+	switch format {
+	case "bullet":
+		return "•"
+	case "none":
+		return ""
+	}
+	return "%" + strconv.Itoa(i+1) + "."
 }
 
 // NewList writes a numbering definition with levels into root, the
@@ -192,14 +202,22 @@ func Membership(h *core.Handle, p *tree.Node, numID string, level uint32) error 
 	return nil
 }
 
-// Lists gives the paragraphs of one lowering their numbering: each HTML
-// list (by its id in the parsed items) gets a definition of its own, the
-// first time a paragraph of it is built.
+// Lists gives the paragraphs of one lowering their numbering. Unplanned,
+// each HTML list (by its id in the parsed items) gets a definition of
+// its own, of the template levels for its format and start, the first
+// time a paragraph of it is built. Planned (Plan, create), the lists of
+// one data-list share one definition whose levels are the formats,
+// starts and level texts the plan derived, and whose w:numId is the
+// data-list value where the part can give it; every planned definition
+// is written on the first paragraph, those keeping their data-list
+// first, so a new id never takes one a later data-list names.
 type Lists struct {
-	// New writes a definition of the template levels for format and
-	// start into the numbering part and returns its w:numId.
-	New func(format string, start uint32) (string, error)
-	ids map[uint32]string
+	// New writes a definition of levels into the numbering part, with
+	// w:numId numID when that is given and free, and returns its w:numId.
+	New   func(numID string, levels []ListLevel) (string, error)
+	ids   map[string]string
+	plan  map[string][]ListLevel
+	order []string
 }
 
 // Apply gives paragraph p the membership a's list asks for; nothing for a
@@ -213,15 +231,44 @@ func (l *Lists) Apply(h *core.Handle, p *tree.Node, a html.ParaAttrs) error {
 	}
 	list := a.List.V
 	if l.ids == nil {
-		l.ids = map[uint32]string{}
-	}
-	id, ok := l.ids[list.ID]
-	if !ok {
-		var err error
-		if id, err = l.New(list.Format, list.Start); err != nil {
+		l.ids = map[string]string{}
+		if err := l.writePlan(); err != nil {
 			return err
 		}
-		l.ids[list.ID] = id
+	}
+	key := ownKey(list)
+	if l.plan != nil {
+		key = planKey(list)
+	}
+	id, ok := l.ids[key]
+	if !ok {
+		var err error
+		if id, err = l.New("", TemplateLevels(list.Format, list.Start)); err != nil {
+			return err
+		}
+		l.ids[key] = id
 	}
 	return Membership(h, p, id, list.Level)
+}
+
+// writePlan writes every planned definition: first those whose
+// data-list is a w:numId, with it, then the others.
+func (l *Lists) writePlan() error {
+	for _, keep := range []bool{true, false} {
+		for _, key := range l.order {
+			want, named := strings.CutPrefix(key, "=")
+			if !named {
+				want = ""
+			}
+			if _, ok := numIDValue(want); ok != keep {
+				continue
+			}
+			id, err := l.New(want, l.plan[key])
+			if err != nil {
+				return err
+			}
+			l.ids[key] = id
+		}
+	}
+	return nil
 }

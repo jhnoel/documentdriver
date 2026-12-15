@@ -230,10 +230,23 @@ type AtomObject struct {
 // ListAttrs is the list membership of a paragraph.
 type ListAttrs struct {
 	Continuation bool
-	ID           uint32
-	Level        uint32
-	Format       string
-	Start        uint32
+	// ID is the paragraph's <ol> or <ul>, one per list element.
+	ID uint32
+	// Level is the list's data-level, or one below its enclosing list's
+	// level (0 at the top).
+	Level uint32
+	// Format is the list's number format (w:numFmt): its data-format, or
+	// what its type or <ul> says.
+	Format string
+	Start  uint32
+	// StartSet: the list's start attribute was given.
+	StartSet bool
+	// Key is the list's data-list: lists of one key are one numbering
+	// definition. Absent, the list is a definition of its own.
+	Key Opt[string]
+	// Marker is the data-marker of the paragraph's <li>, on its first
+	// paragraph: derived, the marker read showed.
+	Marker Opt[string]
 }
 
 // ParaAttrs is paragraph open-tag data. Tag is "p" or "h1".."h6".

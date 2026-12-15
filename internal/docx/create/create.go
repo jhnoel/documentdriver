@@ -7,7 +7,8 @@
 // style), inline content (formatted runs, links, breaks, tabs,
 // equations, page-number and page-count fields), tables (build's table
 // lowering: spans, nested tables, the style read writes for a table, row
-// or cell), lists (each <ol>/<ul> a numbering definition of its own),
+// or cell), lists (each <ol>/<ul> a numbering definition of its own, or
+// one per data-list, planned by build.Lists.Plan),
 // sections (<section/>, first-page) and their headers and footers
 // (default, first, even), and images (data: URLs of PNG, JPEG or GIF,
 // one media part per distinct image), and footnotes and endnotes in the
@@ -77,7 +78,7 @@ func BuildAt(input string, mark func(string)) ([]byte, error) {
 	var secs []section
 	for _, sec := range sections {
 		if sec.BodyErr != nil {
-			return nil, refuse("html", "%s", sec.BodyErr.Error())
+			return nil, htmlRefusal(sec.BodyErr)
 		}
 		blocks, err := build.Blocks(sec.Body)
 		if err != nil {
@@ -107,6 +108,10 @@ func BuildAt(input string, mark func(string)) ([]byte, error) {
 		secs = append(secs, s)
 	}
 	mark("create lowered")
+	lists, err := planLists(secs)
+	if err != nil {
+		return nil, err
+	}
 	total := 0
 	for _, s := range secs {
 		total += len(s.blocks)
@@ -118,7 +123,7 @@ func BuildAt(input string, mark func(string)) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := fill(tpl, input, secs, read, mark)
+	out, err := fill(tpl, input, secs, lists, read, mark)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +131,28 @@ func BuildAt(input string, mark func(string)) ([]byte, error) {
 		return nil, &Error{Code: "invalid_output", Path: "html", Msg: err.Error()}
 	}
 	return out, nil
+}
+
+// planLists plans the numbering of the sections' lists (build.Lists.Plan):
+// the body, every section's in order, is one story, and each header and
+// footer is one. A list attribute it cannot build is refused at the
+// attribute.
+func planLists(secs []section) (*build.Lists, error) {
+	var body []html.ListAttrs
+	var stories [][]html.ListAttrs
+	for _, s := range secs {
+		body = build.ListParagraphs(body, s.blocks)
+		for _, st := range s.stories {
+			if ps := build.ListParagraphs(nil, st.blocks); len(ps) > 0 {
+				stories = append(stories, ps)
+			}
+		}
+	}
+	lists := &build.Lists{}
+	if err := lists.Plan(append([][]html.ListAttrs{body}, stories...)); err != nil {
+		return nil, contentRefusal(err)
+	}
+	return lists, nil
 }
 
 // section is one section of the input: its title-page flag, its body
@@ -166,10 +193,15 @@ func checkStyles(blocks []build.Block) error {
 	return nil
 }
 
-// htmlRefusal maps a refusal of the HTML front end to the input's.
+// htmlRefusal maps a refusal of the HTML front end to the input's: an
+// attribute's value at html@<attribute> (html.AttrError), as an
+// operation's html field reports it.
 func htmlRefusal(err error) error {
 	if _, ok := errors.AsType[*html.ImageSourceError](err); ok {
 		return refuse("html<img>", "%s", err.Error())
+	}
+	if at, ok := errors.AsType[*html.AttrError](err); ok {
+		return refuse("html@"+at.Attr, "%s", err.Error())
 	}
 	return refuse("html", "%s", err.Error())
 }
@@ -188,14 +220,14 @@ func contentRefusal(err error) error {
 	return err
 }
 
-// fill places the sections in the template's body and returns the
-// package: each section's paragraphs, a copy of the template's section
+// fill places the sections in the template's body, their lists numbered
+// as lists planned, and returns the package: each section's paragraphs, a copy of the template's section
 // properties ending every section but the last (on its last paragraph,
 // an empty one when it has none), its headers and footers as new parts
 // referenced from its section properties, w:titlePg for a first-page
 // section, the document's even and odd headers when a story is even, and
 // read's notes (read) where their references stand.
-func fill(tpl []byte, input string, secs []section, read *readNotes, mark func(string)) ([]byte, error) {
+func fill(tpl []byte, input string, secs []section, lists *build.Lists, read *readNotes, mark func(string)) ([]byte, error) {
 	pkg, err := opc.OpenBytes(tpl, opc.DefaultLimits())
 	if err != nil {
 		return nil, err
@@ -212,7 +244,7 @@ func fill(tpl []byte, input string, secs []section, read *readNotes, mark func(s
 	body := (&model.XML{Doc: doc}).Body()
 	final := model.ChildW(body, "sectPr")
 	h := ws.Core().Story(part, "create", body)
-	lists := &build.Lists{New: build.NewListIn(ws)}
+	lists.New = build.NewListIn(ws)
 	even := false
 	pics := newMedia(ws)
 	notes := build.NewNotes(ws, build.NoteOptions{Styles: func(kind build.NoteKind) error { return addNoteStyles(ws, kind) }})

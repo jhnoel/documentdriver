@@ -1,13 +1,20 @@
 package create
 
+import "github.com/jhnoel/documentdriver/internal/docx/html"
+
 // Scope is what create builds and what it refuses, for `docx help create`
 // (the command's help is its introduction followed by Scope). TestScope
 // builds every family it lists and checks every refusal path it lists.
 const Scope = `Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of
 the new document: Normal, Title, Quote, Heading1 to Heading6), paragraph
-CSS (text-align, margins, text-indent, line-height), inline content
-(formatted runs, links, line breaks, tabs, equations, page-number and
-page-count fields), lists (<ol start type>, <ul>, nested), sections
+CSS (text-align, margins, text-indent, line-height) and ` + html.IndentCharsAttr + `
+(indents in characters), inline content (formatted runs, links, line
+breaks, tabs, equations, page-number and page-count fields), lists
+(<ol start type>, <ul>, nested; data-list, data-level and data-format
+as read shows them: the lists of one data-list are one numbering,
+continuing from list to list, data-level its level, and a level's
+marker text the one that gives read's data-marker where one does;
+otherwise the markers are derived), sections
 (<section/>, <section first-page/>) with their headers and footers
 (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
@@ -23,8 +30,9 @@ is the note's text: a reference where it stands and a note in the
 top-level <equation display="block"> is a paragraph of its own.
 
 read's markup of a whole document is accepted unchanged: its <section>
-wrappers and derived attributes (ids, markers, data-section, the page
-attributes, data-ref on an equation or a page field) are ignored. An
+wrappers and derived attributes (ids, data-section, the page
+attributes, data-ref on an equation or a page field, and markers no
+level text gives, as above) are ignored. An
 image read shows is an asset address (src="assets/i1.png"): put the
 asset's data_url from docx read --kind assets in src.
 
@@ -39,7 +47,19 @@ refused):
   html<comment-start>      comment markers
   html@class               a class that names no style of the new document
   html@data-style          likewise a data-style (read's form of class)
-  html@style               a table, row or cell style read does not write
+  html@style               a table, row or cell style read does not write;
+                           run CSS on a paragraph with no content
+  html@` + html.IndentCharsAttr + `  a value that is not left, right and
+                           first-line in characters, or an indent CSS
+                           also gives
+  html@data-level          a level that is not 0 to 8
+  html@data-list           lists of one data-list with different formats
+                           at one level
+  html@data-format         a value that is not a number format, bullet on
+                           an <ol>, a number format on a <ul>, or one
+                           type contradicts
+  html@start               a list continuing its data-list whose start is
+                           not the number it continues with
   html                     a placeholder read wrote (data-ref) for
                            content HTML cannot express; and the rest:
                            revision markup (<ins>, <del>,

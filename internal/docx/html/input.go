@@ -122,6 +122,11 @@ type list struct {
 	id, level int
 	format    string
 	start     uint32
+	// startSet: the start attribute was given (a list continuing an
+	// earlier one of its data-list checks it).
+	startSet bool
+	// key is the data-list value, absent for a list of its own.
+	key Opt[string]
 }
 
 type lower struct {
@@ -226,9 +231,10 @@ var knownAttrs = set(
 	"first-page", "first", "even", "default", "latex", "name", "title",
 	// What the lowering reads.
 	"data-comment-start", "data-comment-end", "data-field", "data-first-page", "data-format-change", "data-kind",
-	"data-highlight", "data-break", "data-format", "data-style", IndentCharsAttr,
+	"data-highlight", "data-break", "data-format", "data-style", IndentCharsAttr, "data-list", "data-level",
+	"data-marker",
 	// What read writes to describe the document; ignored on input.
-	"data-ref", "data-ord", "data-revision", "data-author", "data-number", "data-marker", "data-list", "data-level",
+	"data-ref", "data-ord", "data-revision", "data-author", "data-number",
 	"data-tab", "data-loss", "data-table", "data-section", "data-paragraph", "data-notes", "data-note", "data-note-id",
 	"data-note-body", "data-break-ins", "data-break-del", "data-href", "data-image-part", "data-image-rid",
 	"data-image-width", "data-image-height", "data-image-alt", "data-image-unavailable",
@@ -508,12 +514,19 @@ func (l *lower) chrome(n *htmlx.Node, inline bool) ([]ev, error) {
 
 // listAttrs returns the tag attributes describing list li.
 func listAttrs(li list) []tagAttr {
-	return []tagAttr{
+	a := []tagAttr{
 		valued("list-id", strconv.Itoa(li.id)),
 		valued("list-level", strconv.Itoa(li.level)),
 		valued("list-format", li.format),
 		valued("list-start", strconv.FormatUint(uint64(li.start), 10)),
 	}
+	if li.startSet {
+		a = append(a, valued("list-start-set", "true"))
+	}
+	if li.key.OK {
+		a = append(a, valued("list-key", li.key.V))
+	}
+	return a
 }
 
 var runCSSProperties = []string{
@@ -559,6 +572,9 @@ func (l *lower) paragraph(n *htmlx.Node, inline bool) ([]ev, error) {
 			return nil, err
 		}
 		run := paragraphRunCSS(decls)
+		if err := checkEmptyRunCSS(decls, body); err != nil {
+			return nil, err
+		}
 		if run != "" {
 			body = wrap("span", []tagAttr{valued("style", run)}, body)
 		}
@@ -604,7 +620,11 @@ func (l *lower) list(n *htmlx.Node, inline bool) ([]ev, error) {
 			return nil, errorf("unsupported ordered list type")
 		}
 	}
-	l.lists = append(l.lists, list{id: l.nextList, level: len(l.lists), format: format, start: start})
+	li, err := l.listAttributes(n, list{id: l.nextList, format: format, start: start})
+	if err != nil {
+		return nil, err
+	}
+	l.lists = append(l.lists, li)
 	out, err := l.children(n, false)
 	l.lists = l.lists[:len(l.lists)-1]
 	return out, err
@@ -663,6 +683,8 @@ func (l *lower) listItem(n *htmlx.Node, inline bool) ([]ev, error) {
 				na = append(na, e.attrs[:j+1]...)
 				na = append(na, valued("list-continuation", "true"))
 				out[i].attrs = append(na, e.attrs[j+1:]...)
+			} else if marker, ok := n.Attr("data-marker"); ok {
+				out[i].attrs = append(e.attrs[:len(e.attrs):len(e.attrs)], valued("list-marker", marker))
 			}
 			seen = true
 			break

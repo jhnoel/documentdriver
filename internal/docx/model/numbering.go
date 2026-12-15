@@ -440,8 +440,25 @@ func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]
 	if d.fmt == "none" {
 		return strings.TrimSpace(d.text)
 	}
+	return ExpandLevelText(d.text, func(ref uint32) (string, bool) {
+		rd := t.effectiveLevel(numID, ref)
+		if rd == nil {
+			return "", false
+		}
+		val, ok := counters[ref]
+		if !ok {
+			val = t.effectiveStart(numID, ref)
+		}
+		return FormatNumber(val, rd.fmt), true
+	})
+}
+
+// ExpandLevelText is a level text (w:lvlText) with %1..%9 replaced by
+// number of levels 0..8 (a level number gives false for nothing), trimmed:
+// a list marker as read shows it. A % not before 1..9 is itself.
+func ExpandLevelText(text string, number func(level uint32) (string, bool)) string {
 	var b strings.Builder
-	rs := []rune(d.text)
+	rs := []rune(text)
 	for i := 0; i < len(rs); i++ {
 		if rs[i] != '%' {
 			b.WriteRune(rs[i])
@@ -449,16 +466,9 @@ func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]
 		}
 		if i+1 < len(rs) && rs[i+1] >= '1' && rs[i+1] <= '9' {
 			i++
-			ref := uint32(rs[i] - '1')
-			rd := t.effectiveLevel(numID, ref)
-			if rd == nil {
-				continue
+			if n, ok := number(uint32(rs[i] - '1')); ok {
+				b.WriteString(n)
 			}
-			val, ok := counters[ref]
-			if !ok {
-				val = t.effectiveStart(numID, ref)
-			}
-			b.WriteString(formatNumber(val, rd.fmt))
 			continue
 		}
 		b.WriteRune('%')
@@ -466,8 +476,10 @@ func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]
 	return strings.TrimSpace(b.String())
 }
 
-// formatNumber formats v as decimal, zero-padded decimal, letters or Roman numerals per f.
-func formatNumber(v int64, f string) string {
+// FormatNumber formats v as a list marker shows a counter of number
+// format f (w:numFmt): zero-padded decimal, letters or Roman numerals,
+// and decimal for every other format.
+func FormatNumber(v int64, f string) string {
 	switch {
 	case f == "decimalZero" && v < 10:
 		return "0" + strconv.FormatInt(v, 10)

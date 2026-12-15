@@ -218,6 +218,9 @@ func (s *dialectState) paraOpen(t *tag) error {
 				la.Start = st
 			}
 		}
+		la.StartSet = t.value("list-start-set") == Some("true")
+		la.Key = t.value("list-key")
+		la.Marker = t.value("list-marker")
 		attrs.List = Some(la)
 	}
 	s.items = append(s.items, Item{Kind: ItemParaOpen, Para: &attrs})
