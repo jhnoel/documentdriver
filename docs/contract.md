@@ -2111,6 +2111,13 @@ Text inside a paragraph is addressed by content, never by offsets.
   start or end of the paragraph). `text.insert` takes one.
 - A selection may contain an equation or a break; the op then replaces
   or keeps it as the op's help says, and never drops it silently.
+- docx: a span that overlaps a ruby's text (its annotation or base, in
+  part or whole), or an insertion point inside a ruby, is refused with
+  `operation_failed` at `select`, naming the ruby's placeholder address
+  (`0A1B2C3D/opaque:1`), by `text.replace`, `text.revise`,
+  `text.insert`, `text.format`, `comment.add` and `bookmark.add`;
+  points at a ruby's start or end are outside it (contract change,
+  owner sign-off pending).
 - **Anchors** (where a comment or bookmark sits) have one shape wherever
   they appear: `{"at","select","occurrence","start","end"}`. `start` and
   `end` (offsets in the final-view text) are output only, for

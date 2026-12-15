@@ -164,6 +164,9 @@ func (o *FormatText) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
+	if err := rubyGuard(t.p, t.id, s, "select"); err != nil {
+		return err
+	}
 	want := o.requested()
 	// The runs whose properties change, found before anything is split.
 	var touched bool

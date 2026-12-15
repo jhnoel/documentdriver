@@ -189,10 +189,14 @@ func (t *textTarget) isolate(s span.Span, field string) (*span.Isolated, error) 
 }
 
 // checkSelection refuses a selection a replacement may not touch: a
+// ruby's text, or an insertion point inside a ruby (rubyGuard), a
 // blocking structure (a comment, field, drawing, note or content
 // control) in it, and in direct mode a tracked change or comment range
 // it overlaps.
 func (env *Env) checkSelection(t *textTarget, s span.Span, field string) error {
+	if err := rubyGuard(t.p, t.id, s, field); err != nil {
+		return err
+	}
 	if s.Empty() {
 		return nil
 	}

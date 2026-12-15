@@ -135,6 +135,11 @@ func (o *CommentAdd) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
+	if o.Select != nil {
+		if err := rubyGuard(p, id, s, "select"); err != nil {
+			return err
+		}
+	}
 	if err := env.commentParts(); err != nil {
 		return err
 	}

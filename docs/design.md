@@ -3627,6 +3627,22 @@ The steps:
   and end among one container's children, or shares its first or last
   run with other content, is no placeholder and `blocked` says "field":
   an operation that would have to keep it whole refuses the paragraph.
+- A span op's select over a ruby's text (`ops.rubyGuard`, 2026-12-15):
+  `text.replace`, `text.revise`, `text.insert`, `text.format`,
+  `comment.add` and `bookmark.add` refuse a span that overlaps a ruby's
+  annotation or base, or a point strictly inside one, with
+  `operation_failed` at the select naming `<id>/opaque:N`. Before, a
+  base-text replacement kept the ruby and only inserted (tdf49073
+  "鬼門" to "X" gave "鬼門X"), an annotation edit or a comment or
+  bookmark there failed with an internal schema error, and a partial
+  selection rewrote the base. Parity: docxdriver 0.5.2 applies these
+  (replace_text in direct mode puts the new text at the paragraph's
+  end and drops the selected ruby text; in track mode it records the
+  deletion and inserts after the ruby; a selection from the base into the text after it is
+  refused, "covered range is not contiguous", in direct mode only), so
+  this is an intended difference; no write-baseline plan selects ruby
+  text (no baseline source holds a `w:ruby`), so it needs no
+  `write-ops.tsv` row.
 - Read never loses text for this: the projection keeps the rendering it
   had and adds `data-ref` (`<img>`, the unavailable-image span, `<sup
   data-note>`, `<span data-field>`); a wrapper whose text it shows is a

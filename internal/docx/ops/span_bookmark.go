@@ -307,6 +307,9 @@ func (env *Env) placeBookmark(part string, p *tree.Node, pid, id, name string, s
 	if err != nil {
 		return err
 	}
+	if err := rubyGuard(p, pid, s, "select"); err != nil {
+		return err
+	}
 	iso, err := span.Isolate(h, s, func() (string, error) { return env.WS.RevisionID(part) })
 	if err != nil {
 		if errors.Is(err, span.ErrRange) {
