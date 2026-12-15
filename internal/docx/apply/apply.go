@@ -516,7 +516,7 @@ func paragraphsByID(d *model.Document) paragraphs {
 }
 
 // paragraphSum is the hash of paragraph p's bytes with the stored
-// paraId of every paragraph in them (p's own, and those of a text box
+// address (paraId and textId) of every paragraph in them (p's own, and those of a text box
 // inside it) left out: storing an id a paragraph was already addressed
 // by (the repair every save writes, docs/contract.md section 6) does not
 // change it. The address keys the comparison, so a paragraph whose id
@@ -533,7 +533,7 @@ func paragraphSum(p *tree.Node) [sha256.Size]byte {
 		if t.IsElement() && t.Local(src) == "p" {
 			for a := range xmlscan.Attrs(src, t) {
 				name := a.Name(src)
-				if _, local, ok := strings.Cut(name, ":"); ok && local == "paraId" && !strings.HasPrefix(name, "xmlns:") {
+				if _, local, ok := strings.Cut(name, ":"); ok && (local == "paraId" || local == "textId") && !strings.HasPrefix(name, "xmlns:") {
 					h.Write([]byte(src[from:a.Start]))
 					from = a.End()
 				}
@@ -546,6 +546,18 @@ func paragraphSum(p *tree.Node) [sha256.Size]byte {
 	h.Sum(sum[:0])
 	return sum
 }
+
+// Compare compares two documents' paragraphs by address, as an edit
+// result's changed and deleted lists do: changed are the paragraphs of
+// after that are new or whose XML differs other than by the address
+// attributes, deleted those of before that after lacks.
+func Compare(before, after *model.Document) (changed, deleted []string) {
+	return paragraphChanges(paragraphsByID(before), paragraphsByID(after))
+}
+
+// ParagraphCount is the number of paragraphs Compare and an edit result
+// compare in d.
+func ParagraphCount(d *model.Document) int { return len(paragraphsByID(d).order) }
 
 // paragraphChanges compares the main document's paragraphs by address:
 // new or changed ones, and those that went.
