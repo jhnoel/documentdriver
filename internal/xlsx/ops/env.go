@@ -43,6 +43,10 @@ type Env struct {
 	// Removed are the sheets the op deleted, by name: apply drops the
 	// units earlier ops reported on them.
 	Removed []string
+	// Copied is the part the op added as a copy and the part it copied,
+	// by part name ([copy, source]; sheet.duplicate): the commit gate
+	// lets the copy hold its source's own defects (integrity.Scope.Copies).
+	Copied [2]string
 }
 
 // UnitKind is the kind of a changed unit.

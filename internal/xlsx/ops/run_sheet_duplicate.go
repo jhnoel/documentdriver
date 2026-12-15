@@ -48,7 +48,10 @@ var opSheetDuplicate = OpDef{
 // asks for recalculation when the copy lands inside a 3-D span, and
 // drops the calculation chain when the copy holds formulas (their cells
 // are not in it). Created: "sheet:Name". Changed: the copy and each
-// copied name.
+// copied name. Copied: the copy's part and the source's, so that the
+// gate lets the copy hold the defects its source had in the input
+// (an empty tableParts, a style index out of range: contract §10),
+// reported as hazards, and refuses anything more.
 func (o *SheetDuplicate) Run(env *Env) error {
 	ref, ok := env.WS.SheetRef(o.At.Name)
 	if !ok {
@@ -163,6 +166,7 @@ func (o *SheetDuplicate) Run(env *Env) error {
 	if hadFormulas {
 		env.WS.DropCalcChain()
 	}
+	env.Copied = [2]string{nref.Part, ref.Part}
 	env.Created = model.SheetID(nref.Name)
 	env.ChangedSheet(nref.Name, 0)
 	for _, c := range copies {

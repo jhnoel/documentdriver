@@ -1,6 +1,11 @@
 package integrity
 
-import "github.com/jhnoel/documentdriver/internal/opc"
+import (
+	"maps"
+	"slices"
+
+	"github.com/jhnoel/documentdriver/internal/opc"
+)
 
 // Scope is what a scoped check reads: the parts a plan changed, by part
 // name. The package (content types, relationships), the workbook part,
@@ -12,6 +17,12 @@ import "github.com/jhnoel/documentdriver/internal/opc"
 // header cells).
 type Scope struct {
 	Parts []string
+	// Copies maps a part the plan added as a copy (sheet.duplicate's new
+	// worksheet) to the part it copied, by part name. A source that is
+	// itself a copy is followed to the input part it came from. Only
+	// GateScoped reads it: a copy's findings are budgeted by its
+	// source's findings in the input (copyBudget).
+	Copies map[string]string
 }
 
 // CheckScoped is Check restricted to s: the same findings
@@ -42,6 +53,13 @@ func CheckScoped(data []byte, s Scope) *Findings {
 // returns the output's findings either way (the caller reports those on
 // the changed parts as pre-existing hazards).
 //
+// A part in s.Copies is a copy of an input part: the copy may hold
+// each finding its source held in the input, as often as the source
+// held it (with the copy's part in place of the source's). Those are
+// the input's defects carried into the copy, not the tool's (contract
+// §10); more of them, or another kind, is introduced. The input check
+// reads the sources too.
+//
 // The output is checked first; when it has no finding in the scope,
 // nothing can be introduced and the input is not checked, so a clean
 // output costs one check. (A narrower input scope, the parts with
@@ -55,5 +73,69 @@ func GateScoped(input, output []byte, s Scope) (*Findings, error) {
 	if after.Empty() {
 		return after, nil
 	}
-	return after, GateFindings(CheckScoped(input, s), after)
+	sources := copySources(s.Copies)
+	in := Scope{Parts: s.Parts}
+	if len(sources) > 0 {
+		in.Parts = append(append([]string(nil), s.Parts...), slices.Sorted(maps.Values(sources))...)
+	}
+	before := CheckScoped(input, in)
+	return after, GateFindings(copyBudget(before, after, sources), after)
+}
+
+// copySources resolves copies (copy part to the part it copied) to
+// part keys, each copy to the first source that is not itself a copy:
+// the input part its markup came from. A copy on a cycle (never made by
+// a plan) has no source and carries nothing.
+func copySources(copies map[string]string) map[string]string {
+	if len(copies) == 0 {
+		return nil
+	}
+	keyed := make(map[string]string, len(copies))
+	for c, src := range copies {
+		keyed[opc.PartKey(c)] = opc.PartKey(src)
+	}
+	out := make(map[string]string, len(keyed))
+	for c, src := range keyed {
+		// At most len(keyed) steps: a longer walk has met a cycle.
+		for range len(keyed) {
+			next, ok := keyed[src]
+			if !ok {
+				break
+			}
+			src = next
+		}
+		if _, cyc := keyed[src]; !cyc {
+			out[c] = src
+		}
+	}
+	return out
+}
+
+// copyBudget returns before with, for each finding of after in a copy
+// (sources: copy part key to source part key), the count before has of
+// that finding in the copy's source: what the copy may hold without
+// introducing anything. Before's own counts in the copy's part (a part
+// the input held under the same name) are not added: the copy's markup
+// is its source's.
+func copyBudget(before, after *Findings, sources map[string]string) *Findings {
+	if len(sources) == 0 {
+		return before
+	}
+	byKey := map[Finding]int{}
+	for k, n := range before.counts {
+		k.Part = opc.PartKey(k.Part)
+		byKey[k] += n
+	}
+	out := &Findings{counts: make(map[Finding]int, len(before.counts))}
+	for k, n := range before.counts {
+		out.counts[k] = n
+	}
+	for _, k := range after.Kinds() {
+		src, ok := sources[opc.PartKey(k.Part)]
+		if !ok {
+			continue
+		}
+		out.counts[k] = byKey[Finding{Kind: k.Kind, Part: src, Key: k.Key}]
+	}
+	return out
 }

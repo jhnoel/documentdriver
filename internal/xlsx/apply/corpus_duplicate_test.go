@@ -14,7 +14,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/corpustest"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
-	"github.com/jhnoel/documentdriver/internal/xlsx/integrity"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
 	"github.com/jhnoel/documentdriver/internal/xlsx/read"
@@ -23,10 +22,11 @@ import (
 // TestSheetDuplicateCorpus: on every corpus workbook, sheet.duplicate
 // of its first sheet, through ParsePlan and Run with the real gate,
 // either succeeds or is refused with a contract code a broken file or
-// the op's own refusals explain (never internal or invalid_output). A
-// copy keeps every other part byte for byte (checkDuplicateParts),
-// reads as its source (sheetLook) and has the source's sheet-scoped
-// names, and the source reads as before. It logs the outcomes, and
+// the op's own refusals explain (never internal or invalid_output: a
+// copy carries its source's own defects, contract §10). A copy keeps
+// every other part byte for byte (checkDuplicateParts), reads as its
+// source (sheetLook) and has the source's sheet-scoped names, and the
+// source reads as before. It logs the outcomes, and
 // the refusals by their detail with XLSX_CORPUS_REPORT set.
 func TestSheetDuplicateCorpus(t *testing.T) {
 	dir := xlsxCorpus(t)
@@ -59,15 +59,6 @@ func TestSheetDuplicateCorpus(t *testing.T) {
 		got, err := Run(f.Path, p, Options{Out: out})
 		if err != nil {
 			var e *cli.Error
-			if errors.As(err, &e) && e.Code == cli.CodeInvalidOutput && copiedDefects(t, data, sh, e.Detail) {
-				// A copy does not carry its source's defects: refused, as
-				// the contract says (sheet.duplicate).
-				(*r)["refused invalid_output (the source's own defects)"]++
-				if os.Getenv("XLSX_CORPUS_REPORT") != "" {
-					(*r)["refused invalid_output: "+classify(e)]++
-				}
-				return
-			}
 			if !errors.As(err, &e) || !corpusRefusals[e.Code] {
 				t.Errorf("sheet.duplicate: %v", err)
 				(*r)["BUG"]++
@@ -176,32 +167,4 @@ func onSheet(data []byte, sh string, f func(*opc.Package, edit.SheetRef) bool) b
 	}
 	ref, ok := w.SheetRef(sh)
 	return ok && f(pkg, ref)
-}
-
-// gateKind is a finding in a gate refusal's detail: its kind and part.
-var gateKind = regexp.MustCompile(`([a-z]+\.[a-z-]+) in (/[^ :(]+)`)
-
-// copiedDefects reports whether every finding a gate refusal's detail
-// names (kind in part) is of a kind the integrity check also finds in
-// the source sheet sh of data: the copy carried its source's defect.
-func copiedDefects(t *testing.T, data []byte, sh, detail string) bool {
-	t.Helper()
-	have := map[integrity.Kind]bool{}
-	if !onSheet(data, sh, func(_ *opc.Package, ref edit.SheetRef) bool {
-		for _, f := range integrity.CheckScoped(data, integrity.Scope{Parts: []string{ref.Part}}).Kinds() {
-			if opc.PartKey(f.Part) == opc.PartKey(ref.Part) {
-				have[f.Kind] = true
-			}
-		}
-		return true
-	}) {
-		return false
-	}
-	found := gateKind.FindAllStringSubmatch(detail, -1)
-	for _, m := range found {
-		if !have[integrity.Kind(m[1])] {
-			return false
-		}
-	}
-	return len(found) > 0
 }

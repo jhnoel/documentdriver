@@ -142,6 +142,9 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	firstOp := map[string]int{}
 	var refErrs []string
 	org := newOrigins()
+	// copies maps each part sheet.duplicate added to the part it copied,
+	// for the gate (integrity.Scope.Copies).
+	copies := map[string]string{}
 	for i, op := range p.Ops {
 		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
 		if err := ops.ResolveAliases(op.Spec, res.Aliases); err != nil {
@@ -183,6 +186,9 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		}
 		res.Deleted = append(res.Deleted, org.step(op.Name, env)...)
 		refErrs = append(refErrs, env.RefErrors...)
+		if env.Copied[0] != "" {
+			copies[env.Copied[0]] = env.Copied[1]
+		}
 	}
 	opt.mark("operations done")
 	if err := ws.Finish(); err != nil {
@@ -215,7 +221,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		if gate == nil {
 			gate = integrity.GateScoped
 		}
-		found, err := gate(input, sealed, integrity.Scope{Parts: changed})
+		found, err := gate(input, sealed, integrity.Scope{Parts: changed, Copies: copies})
 		opt.mark("gate")
 		if err != nil {
 			gateErr = err
@@ -243,7 +249,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		if target == "" {
 			target = path
 		}
-		out, parts, err := recalcCommit(input, res.Output, path, target, integrity.Scope{Parts: changed}, opt)
+		out, parts, err := recalcCommit(input, res.Output, path, target, integrity.Scope{Parts: changed, Copies: copies}, opt)
 		if err != nil {
 			return nil, err
 		}

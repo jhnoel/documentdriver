@@ -110,7 +110,7 @@ func recalcCommit(input, sealed []byte, path, target string, scope integrity.Sco
 		}
 	}
 	slices.Sort(parts)
-	scope = integrity.Scope{Parts: parts}
+	scope.Parts = parts
 	var second []byte
 	_, err = tx.FinishSealed(plan.Options{DryRun: opt.DryRun, Out: target}, func(out []byte) (*plan.Result, error) {
 		second = out
