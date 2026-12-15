@@ -68,17 +68,44 @@ func loadPageLayers(ws *edit.Workspace, page string) (*pageLayerState, error) {
 // layers[i].index), a section with rows read does not show (layers),
 // a name another layer of the result has (ignoring case;
 // layers[i].name), a cell to write bound to a formula, and a
-// membership that cannot be rewritten (memberRewrites).
-func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []LayerSpec) (bool, error) {
+// membership that cannot be rewritten (memberRewrites). Besides
+// whether it wrote, it reports the objects whose layers read shows
+// differently (members of a deleted or renamed layer) and the
+// addresses of the layers deleted or renamed away (pageLayerChange).
+func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []LayerSpec) (pageLayerChange, error) {
 	st, err := loadPageLayers(ws, page)
 	if err != nil {
-		return false, err
+		return pageLayerChange{}, err
 	}
 	if pageLayersEqual(ws.Doc(), want, st.layers) {
-		return false, nil
+		return pageLayerChange{}, nil
 	}
+	wrote, objects, gone, err := writePageLayerRows(ws, r, page, st, want)
+	if err != nil {
+		return pageLayerChange{}, err
+	}
+	return pageLayerChange{wrote: wrote, objects: objects, gone: gone}, nil
+}
+
+// pageLayerChange is what a page.set layers wrote: whether it wrote
+// anything, the objects of the page whose layers read shows
+// differently afterwards (in document order), and the addresses of
+// the layers that no longer exist under their input name (deleted, or
+// renamed), for the result's changed and deleted (docs/contract.md §4).
+type pageLayerChange struct {
+	wrote   bool
+	objects []string
+	gone    []string
+}
+
+// writePageLayerRows is setPageLayers past its no-op check: it
+// validates want against st and writes it, and returns whether it
+// wrote, the objects whose shown layers change and the layer addresses
+// that go (layerChangeOf, found before anything is written).
+func writePageLayerRows(ws *edit.Workspace, r *inherit.Resolver, page string, st *pageLayerState, want []LayerSpec) (bool, []string, []string, error) {
+	var err error
 	if st.skipped > 0 {
-		return false, cli.Errorf(cli.CodeOperationFailed, "layers", "%s has %d Layer rows read does not show (deleted, or with no Name): its layers are not edited in v1", page, st.skipped)
+		return false, nil, nil, cli.Errorf(cli.CodeOperationFailed, "layers", "%s has %d Layer rows read does not show (deleted, or with no Name): its layers are not edited in v1", page, st.skipped)
 	}
 	byIndex := map[int]int{} // layer index -> place in st.layers
 	for i, l := range st.layers {
@@ -93,7 +120,7 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 		}
 		at, ok := byIndex[*l.Index]
 		if !ok {
-			return false, cli.Errorf(cli.CodeNotFound, cli.Index("layers", i)+".index", "%s has no layer with index %d", page, *l.Index)
+			return false, nil, nil, cli.Errorf(cli.CodeNotFound, cli.Index("layers", i)+".index", "%s has no layer with index %d", page, *l.Index)
 		}
 		if sawNew || at < last {
 			reorder = true
@@ -103,11 +130,11 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 	}
 	for i, l := range want {
 		if l.Index != nil && l.Name != nil && *l.Name == "" && st.layers[byIndex[*l.Index]].Name != "" {
-			return false, cli.Errorf(cli.CodeOperationFailed, cli.Index("layers", i)+".name", "a layer name may not be empty: %s keeps its name or takes another", vsd.LayerID(page, st.layers[byIndex[*l.Index]].Name))
+			return false, nil, nil, cli.Errorf(cli.CodeOperationFailed, cli.Index("layers", i)+".name", "a layer name may not be empty: %s keeps its name or takes another", vsd.LayerID(page, st.layers[byIndex[*l.Index]].Name))
 		}
 	}
 	if err := layerNamesFree(want, st.layers, byIndex); err != nil {
-		return false, err
+		return false, nil, nil, err
 	}
 	var removed []inherit.Layer
 	for _, l := range st.layers {
@@ -116,12 +143,15 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 		}
 	}
 	adding := slices.ContainsFunc(want, func(l LayerSpec) bool { return l.Index == nil })
+	renamed := renamedLayers(st, want, byIndex)
 	var refs map[int][]string
-	if len(removed) > 0 || adding || reorder {
-		if refs, err = pageLayerRefs(ws, r, page); err != nil {
-			return false, err
+	var order []string
+	if len(removed) > 0 || len(renamed) > 0 || adding || reorder {
+		if refs, order, err = pageLayerRefs(ws, r, page); err != nil {
+			return false, nil, nil, err
 		}
 	}
+	objects, goneAddrs := layerChangeOf(page, removed, renamed, refs, order)
 	gone := map[int]bool{}
 	for _, l := range removed {
 		gone[l.Index] = true
@@ -131,14 +161,14 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 		}
 	}
 	if reorder {
-		return true, renumberPageLayers(ws, r, page, st, want, byIndex, removed)
+		return true, objects, goneAddrs, renumberPageLayers(ws, r, page, st, want, byIndex, removed)
 	}
 	// Deleting only the last layers keeps every index; members of a
 	// deleted layer lose that membership.
 	var writes []memberWrite
 	if slices.ContainsFunc(removed, func(l inherit.Layer) bool { return len(refs[l.Index]) > 0 }) {
 		if writes, err = memberRewrites(ws, r, page, nil, gone, 0); err != nil {
-			return false, err
+			return false, nil, nil, err
 		}
 	}
 	// A new layer takes the index after every kept layer and every
@@ -156,7 +186,7 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 	}
 	edits, err := layerEdits(ws.Doc(), page, st, want, byIndex, func(int) int { n := next; next++; return n })
 	if err != nil {
-		return false, err
+		return false, nil, nil, err
 	}
 	// Removals first: a new layer may take the index of one deleted
 	// at the end.
@@ -166,14 +196,14 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 	}
 	edits = append(removals, edits...)
 	if len(edits) == 0 {
-		return false, nil
+		return false, nil, nil, nil
 	}
 	if err := ws.SetLayers(page, edits); errors.Is(err, edit.ErrNoPageSheet) {
-		return false, cli.Errorf(cli.CodeOperationFailed, "layers", "%s has no page sheet; its layers cannot be set", page)
+		return false, nil, nil, cli.Errorf(cli.CodeOperationFailed, "layers", "%s has no page sheet; its layers cannot be set", page)
 	} else if err != nil {
-		return false, err
+		return false, nil, nil, err
 	}
-	return true, writeMembers(ws, writes)
+	return true, objects, goneAddrs, writeMembers(ws, writes)
 }
 
 // pageLayersEqual reports whether want is the list read shows, cur:
@@ -280,28 +310,75 @@ func layerNamesFree(want []LayerSpec, cur []inherit.Layer, byIndex map[int]int) 
 // master's, as read resolves it), the objects that name it, in
 // document order. An index with no layer row is included: it is what
 // read notes and leaves out.
-func pageLayerRefs(ws *edit.Workspace, r *inherit.Resolver, page string) (map[int][]string, error) {
+func pageLayerRefs(ws *edit.Workspace, r *inherit.Resolver, page string) (map[int][]string, []string, error) {
 	a, err := vsd.Parse(page)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	_, root, err := pageContents(ws, a)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	refs := map[int][]string{}
+	var order []string
 	walkPageShapes(root, page, func(addr string, n *tree.Node) {
 		cell, _, ok := r.Cell(textShapeOf(n), sheet.ShapeCell(vsd.CellLayerMember))
 		if !ok {
 			return
 		}
+		named := false
 		for tok := range inherit.MemberTokens(cell.V) {
 			if ix, ok := inherit.MemberIndex(tok); ok && !slices.Contains(refs[ix], addr) {
 				refs[ix] = append(refs[ix], addr)
+				named = true
 			}
 		}
+		if named {
+			order = append(order, addr)
+		}
 	})
-	return refs, nil
+	return refs, order, nil
+}
+
+// renamedLayers returns the layers of st that want keeps under
+// another name.
+func renamedLayers(st *pageLayerState, want []LayerSpec, byIndex map[int]int) []inherit.Layer {
+	var out []inherit.Layer
+	for _, l := range want {
+		if l.Index == nil || l.Name == nil {
+			continue
+		}
+		if c := st.layers[byIndex[*l.Index]]; *l.Name != c.Name {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// layerChangeOf returns what deleting removed and renaming renamed
+// does to read's view of page: the objects on any of those layers
+// (refs maps a stored index to the objects naming it, order is every
+// such object in document order), which lose the layer or show its
+// new name, and the layer addresses (vsd.LayerID, by name) of those
+// layers' old names. A name a new layer takes again still resolves:
+// apply drops such addresses against the output (outputLacks).
+func layerChangeOf(page string, removed, renamed []inherit.Layer, refs map[int][]string, order []string) (objects, gone []string) {
+	if len(removed)+len(renamed) == 0 {
+		return nil, nil
+	}
+	hit := map[string]bool{}
+	for _, l := range slices.Concat(removed, renamed) {
+		for _, a := range refs[l.Index] {
+			hit[a] = true
+		}
+		gone = append(gone, vsd.LayerID(page, l.Name))
+	}
+	for _, a := range order {
+		if hit[a] {
+			objects = append(objects, a)
+		}
+	}
+	return objects, gone
 }
 
 // walkPageShapes calls visit for every Shape element of the page

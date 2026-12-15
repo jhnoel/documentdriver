@@ -339,6 +339,9 @@ func unwritableCells(pageSheet *tree.Node, names []string) []formulaCell {
 
 // Run applies page.set (decision 6): size and orientation, then
 // background and background_page, then layers (setPageLayers).
+// Changed: the page when it wrote, and the objects whose layers read
+// shows differently; deleted: the layer addresses that no longer
+// resolve (a deleted layer, a renamed layer's old name).
 func (s *PageSetSpec) Run(ws *edit.Workspace, aliases map[string]string, units string, src ids.Source) (string, []string, []string, string, error) {
 	addr, err := resolvePage(s.At, aliases)
 	if err != nil {
@@ -360,16 +363,30 @@ func (s *PageSetSpec) Run(ws *edit.Workspace, aliases map[string]string, units s
 	if wrote && !slices.Contains(changed, addr) {
 		changed = append([]string{addr}, changed...)
 	}
+	var deleted []string
 	if s.Layers != nil {
-		wrote, err := setPageLayers(ws, inherit.New(ws.Doc()), addr, *s.Layers)
+		lc, err := setPageLayers(ws, inherit.New(ws.Doc()), addr, *s.Layers)
 		if err != nil {
 			return "", nil, nil, "", err
 		}
-		if wrote && !slices.Contains(changed, addr) {
+		if lc.wrote && !slices.Contains(changed, addr) {
 			changed = append([]string{addr}, changed...)
 		}
+		// Objects whose layers read shows differently, and the layer
+		// addresses that no longer resolve (§4).
+		listed := map[string]bool{}
+		for _, c := range changed {
+			listed[c] = true
+		}
+		for _, o := range lc.objects {
+			if !listed[o] {
+				listed[o] = true
+				changed = append(changed, o)
+			}
+		}
+		deleted = lc.gone
 	}
-	return "", changed, nil, stale, nil
+	return "", changed, deleted, stale, nil
 }
 
 // runSize applies page.set's size and orientation.

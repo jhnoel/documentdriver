@@ -45,7 +45,7 @@ func inputDeleted(input []byte, base, units string, deleted []string) ([]string,
 		if !pages[page] {
 			continue
 		}
-		if addr.Kind != vsd.KindPage && addr.Kind != vsd.KindLayer {
+		if addr.Kind != vsd.KindPage {
 			in, ok := pageRead[page]
 			if !ok {
 				in, err = readPageParts(input, base, page, units)
@@ -68,6 +68,8 @@ func inputDeleted(input []byte, base, units string, deleted []string) ([]string,
 // row or field a (parsed as addr).
 func inputHas(in *pageParts, addr vsd.Address, a string) bool {
 	switch addr.Kind {
+	case vsd.KindLayer:
+		return in.layers[a]
 	case vsd.KindProp:
 		_, ok := in.props[a]
 		return ok
@@ -78,6 +80,38 @@ func inputHas(in *pageParts, addr vsd.Address, a string) bool {
 		_, ok := in.objects[a]
 		return ok
 	}
+}
+
+// outputLacks returns deleted without the layer addresses the output
+// drawing (sealed) still has: a layer is addressed by its name, so a
+// layer deleted or renamed and then added or renamed back under the
+// same name is not deleted (docs/contract.md §4: addresses that no
+// longer exist). Other addresses are kept as they are; an output page
+// that cannot be read keeps its layer addresses. Only the pages of
+// layer addresses are read, once each.
+func outputLacks(sealed []byte, base, units string, deleted []string) []string {
+	out := deleted[:0:0]
+	pageRead := map[string]*pageParts{}
+	for _, a := range deleted {
+		addr, err := vsd.Parse(a)
+		if err != nil || addr.Kind != vsd.KindLayer {
+			out = append(out, a)
+			continue
+		}
+		page := containerOf(addr)
+		in, ok := pageRead[page]
+		if !ok {
+			in, err = readPageParts(sealed, base, page, units)
+			if err != nil {
+				in = nil // unreadable: the deletion is kept
+			}
+			pageRead[page] = in
+		}
+		if in == nil || !in.layers[a] {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // markDeadAliases marks, in dead, each alias of aliases whose address

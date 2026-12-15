@@ -1743,7 +1743,14 @@ Layers.
     lacks in an object's `layers` (`layers[i]`; the latter
     `not_found`); a container, list or callout (`at`), as for every
     write.
-  - `changed` lists the page (page.set) or the object. A hidden
+  - `changed` lists the page (page.set) or the object; page.set also
+    lists every object whose `layers` read shows differently (an
+    object on a deleted layer, which leaves it, or on a renamed one,
+    which shows the new name; a reorder changes no object's `layers`).
+    `deleted` lists the address of each layer deleted and the old
+    address of each layer renamed (`page0/layer:Flowchart`), when the
+    input had it and the output has no layer of that name (§4). A
+    hidden
     layer's objects are not drawn by `read --format svg` and `render`
     (both renderers), as Visio hides them. That Visio reads the layers
     and memberships as vsdx writes them, including a new layer's index

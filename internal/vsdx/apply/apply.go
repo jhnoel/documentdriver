@@ -189,6 +189,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 			return nil, gateErr
 		}
 		sealedBytes = sealed
+		res.Deleted = outputLacks(sealed, res.Base, p.Units, res.Deleted)
 		if err := finishUnits(&res, input, sealed, p.Units, res.Base, changed, opt.ChangedIDs); err != nil {
 			return nil, err
 		}
@@ -477,6 +478,7 @@ type hazardJSON struct {
 // pageForChanged is the part of a page JSON the edit result reads: its
 // objects and hazards, as raw messages so each keeps read's key order.
 type pageForChanged struct {
+	Layers  []objectID        `json:"layers"`
 	Objects []json.RawMessage `json:"objects"`
 	Hazards []json.RawMessage `json:"hazards"`
 	Notes   []struct {
@@ -674,6 +676,8 @@ type pageParts struct {
 	parent  map[string]string
 	props   map[string]json.RawMessage
 	hazards []plan.Hazard
+	// layers holds the page's layer addresses as read shows them.
+	layers map[string]bool
 	// noted holds each address read's notes name: an object read
 	// left out is listed there.
 	noted map[string]bool
@@ -690,7 +694,10 @@ func readPageParts(data []byte, base, address, units string) (*pageParts, error)
 	if err := json.Unmarshal(b, &page); err != nil {
 		return nil, err
 	}
-	out := &pageParts{objects: map[string]json.RawMessage{}, props: map[string]json.RawMessage{}, parent: map[string]string{}, noted: map[string]bool{}}
+	out := &pageParts{objects: map[string]json.RawMessage{}, props: map[string]json.RawMessage{}, parent: map[string]string{}, layers: map[string]bool{}, noted: map[string]bool{}}
+	for _, l := range page.Layers {
+		out.layers[l.ID] = true
+	}
 	for _, n := range page.Notes {
 		out.noted[n.At] = true
 	}

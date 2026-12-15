@@ -69,7 +69,8 @@ func TestLayerRenumberGenerated(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer w.Tx().Rollback()
-	wrote, err := setPageLayers(w, inherit.New(w.Doc()), "page0", reverseLayers())
+	lc, err := setPageLayers(w, inherit.New(w.Doc()), "page0", reverseLayers())
+	wrote := lc.wrote
 	if err != nil || !wrote {
 		t.Fatalf("setPageLayers = %v, %v", wrote, err)
 	}
