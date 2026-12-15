@@ -13,8 +13,9 @@ import (
 // affected_markup). One render serves every address; an address no block
 // lists (a text box paragraph) is found by its rendered id attribute, and
 // an address not rendered at all is absent from the result. A paragraph
-// of a header, footer or note (StoryParagraphs) has the markup of the
-// header, footer or notes it is in.
+// of a header or footer (StoryParagraphs) has the markup of the header or
+// footer it is in, one of a note the markup of the note's block holding
+// it.
 //
 // The render emits only what the addresses need: the top-level body
 // blocks that hold their paragraphs (whole lists, as the markup groups
@@ -161,8 +162,10 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]int, form func(s
 	return found
 }
 
-// storyMarkup is the agent markup of the header, footer or notes whose
-// rendering holds the paragraph with address id.
+// storyMarkup is the agent markup of the header or footer whose
+// rendering holds the paragraph with address id, or of the block of a
+// note that does (the paragraph, or the list or table holding it, as for
+// a body paragraph).
 func storyMarkup(r *Rendered, id string, form func(string) string) (string, bool) {
 	needle := `id="` + id + `"`
 	at := strings.Index(r.HTML, needle)
@@ -174,10 +177,5 @@ func storyMarkup(r *Rendered, id string, form func(string) string) (string, bool
 			return form(r.HTML[g.Start:g.End]), true
 		}
 	}
-	start := strings.LastIndex(r.HTML[:at], "<aside data-notes=")
-	end := strings.Index(r.HTML[at:], "</aside>")
-	if start < 0 || end < 0 {
-		return "", false
-	}
-	return form(r.HTML[start : at+end+len("</aside>")]), true
+	return "", false
 }

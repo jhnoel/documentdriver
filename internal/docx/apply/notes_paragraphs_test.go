@@ -124,9 +124,8 @@ func TestNoteLaterParagraphLaws(t *testing.T) {
 		word := strings.Fields(v.V)[0]
 		ops := `[{"op":"text.replace","at":"` + v.Target.Addr + `","select":"` + word + `","with":"Changed"}]`
 		m := spanSuite("text.replace "+v.Target.Part+" "+v.Target.Addr, ops, laws.AcceptAuthored)
-		// revision.reject's all is the body's and the headers' and
-		// footers' revisions (docs/contract.md): the notes parts are
-		// settled by the revision core directly.
+		// The revision core settles every story part directly (as
+		// revision.reject's all now does for the notes parts too).
 		m.Settle = func(src, dst string, accept bool) error {
 			return settleStories(src, dst, revise.Options{Accept: accept})
 		}

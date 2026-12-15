@@ -466,7 +466,10 @@ Definitions are atomic with the operations. Word does not track style
 creation, so track plans may only use existing styles.
 
 `paragraph.format` accepts a single `at` address or a nonempty list of
-addresses, including aliases. A group alias in the list expands in place.
+addresses, including aliases: body paragraphs, and paragraphs of
+footnotes and endnotes by the `id` `read` shows them with (contract
+change, owner sign-off pending); a header, footer or comment
+paragraph is `not_found`. A group alias in the list expands in place.
 The operation applies the same properties once per distinct paragraph.
 A bad list target identifies its original array index and rejects the plan.
 
@@ -1633,7 +1636,13 @@ from the same table.
   table, row and cell changes alone, `revision.convert_to_formatting`
   also converts the insertion or deletion of a row holding a listed
   paragraph); `all` is every revision of the body and of the headers
-  and footers the sections use. An optional `author` narrows `all` or
+  and footers the sections use, and for `revision.accept` and
+  `revision.reject` of the footnotes and endnotes too, as Word's Accept
+  All and Reject All (contract change, owner sign-off pending;
+  docxdriver and `revision.convert_to_formatting` leave the notes). A
+  revision inside a note has no `revision:n` address (`read --kind
+  revisions` lists the body's, headers' and footers' only): `all`
+  settles it. An optional `author` narrows `all` or
   a paragraph list to that author's revisions (not one revision).
   Settling a paragraph mark's revision can join its paragraph with the
   next one (docxdriver: `target`; its `revision_settle` takes one id or
@@ -1985,8 +1994,11 @@ An address is a string that names one thing in one document.
   `w14:paraId` only (the read markup shows it as the paragraph's `id`;
   one without a stored id has none), counted with `~n` across those
   stories; a body paragraph with the same address wins. Such a
-  paragraph is listed in `changed` with the markup of its header,
-  footer or notes.
+  paragraph is listed in `changed` with the markup of its header or
+  footer; a note's paragraph with the markup of the block of its note
+  that holds it (the paragraph as `read` shows it in the note, or its
+  list or table), as a body paragraph is (contract change, owner
+  sign-off pending).
 - **Cells and grid columns.** A table has a grid of columns; a cell
   that spans several (`colspan`) takes that many. `table:1/row:2/cell:3`
   is the third cell of the row, wherever it sits in the grid;
@@ -2152,13 +2164,14 @@ are the author's insertion.
 - `read` shows a note as it shows existing ones: the reference as the
   placeholder `<sup data-note="footnote" data-note-id data-ref>` and the
   content in `<aside data-notes="footnote">` (`"endnote"` for endnotes), its paragraph with its `id`
-  (address it with the text ops). Sent back, the `<sup>` keeps its note;
+  (address it with the text ops and `paragraph.format`; contract
+  change, owner sign-off pending). Sent back, the `<sup>` keeps its note;
   a `<footnote>` or `<endnote>` always makes a new one. To `create`, the `<sup>` and its
   note in the `<aside>` make a new note with that content (§4).
 - A note of several paragraphs (contract change, owner sign-off
   pending): `read` shows each of them in the note's
-  `<div data-note-body>`, with its `id`, and the text ops edit each by
-  that id; `create` writes one from `read`'s markup (§4). A
+  `<div data-note-body>`, with its `id`, and the text ops and
+  `paragraph.format` edit each by that id; `create` writes one from `read`'s markup (§4). A
   `<footnote>` or `<endnote>` holds inline content, one paragraph:
   block content inside it is refused, so an operation writes a new
   note of one paragraph only.

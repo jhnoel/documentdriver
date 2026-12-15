@@ -140,9 +140,9 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 		html.WriteString("\n</section>")
 	}
 	for _, k := range []struct {
-		kind  string
-		notes map[string]*noteBody
-	}{{"footnote", notes.footnotes}, {"endnote", notes.endnotes}} {
+		kind, part string
+		notes      map[string]*noteBody
+	}{{"footnote", footnotesPart, notes.footnotes}, {"endnote", endnotesPart, notes.endnotes}} {
 		if f != nil {
 			break // a filtered render emits no notes
 		}
@@ -177,13 +177,20 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 		}
 		html.WriteString("\n<aside data-notes=\"" + k.kind + "\">")
 		for _, id := range ids {
+			b := k.notes[id]
 			if r.agent {
-				ctx.sink.add(k.notes[id].sink)
-				html.WriteString(`<div data-note-body="` + k.kind + `" data-note-id="` + escapeAttr(id) + `">` + k.notes[id].html + "</div>")
-				continue
+				ctx.sink.add(b.sink)
+				html.WriteString(`<div data-note-body="` + k.kind + `" data-note-id="` + escapeAttr(id) + `">`)
+			} else {
+				html.WriteString(`<div id="` + escapeAttr(ctx.noteDOMID(k.kind, id)) + `" data-note-body="` + k.kind +
+					`" data-note-id="` + escapeAttr(id) + `">`)
 			}
-			html.WriteString(`<div id="` + escapeAttr(ctx.noteDOMID(k.kind, id)) + `" data-note-body="` + k.kind +
-				`" data-note-id="` + escapeAttr(id) + `">` + k.notes[id].html + "</div>")
+			at := html.Len()
+			html.WriteString(b.html)
+			for _, blk := range b.blocks {
+				out.Regions = append(out.Regions, Region{Kind: RegionNote, Start: at + blk.Start, End: at + blk.End, Part: k.part, Paragraphs: blk.Paragraphs})
+			}
+			html.WriteString("</div>")
 		}
 		html.WriteString("</aside>")
 	}
@@ -289,6 +296,9 @@ func (r *renderer) renderChromeInner(part string) (string, []*tree.Node, bool, *
 // show.
 type noteBody struct {
 	html, label string
+	// blocks are the body's blocks (a paragraph, a list, a table), their
+	// spans relative to html.
+	blocks []Block
 	// sink is what the body's agent markup holds (agent mode).
 	sink *sink
 }
@@ -343,7 +353,8 @@ func (r *renderer) loadNotePart(part, tag string, bodies bool) map[string]*noteB
 		b := &noteBody{label: id}
 		if bodies {
 			ctx.sink = newSink()
-			b.html = ctx.renderBlocks(note).html
+			rendered := ctx.renderBlocks(note)
+			b.html, b.blocks = rendered.html, rendered.blocks
 			b.sink = ctx.sink
 		}
 		out[id] = b

@@ -105,11 +105,14 @@ const (
 	RegionHeader
 	RegionFooter
 	RegionSection
+	// RegionNote is one block of a footnote's or endnote's content.
+	RegionNote
 )
 
 // Region is a span of the rendered HTML (byte offsets) and the paragraphs
 // it renders: main-document paragraphs of the source for a body block,
-// paragraphs of the header or footer part for chrome.
+// paragraphs of the header or footer part for chrome, paragraphs of the
+// notes part for a block of a note.
 type Region struct {
 	Kind       RegionKind
 	Start, End int

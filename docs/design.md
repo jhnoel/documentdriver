@@ -4899,3 +4899,48 @@ v1.
   an existing endnotes part, 488 footnotes). LibreOffice (headless PDF)
   shows a created document's endnotes after the last body paragraph and
   its footnote at the page foot; Word was not run.
+
+## Note paragraphs: paragraph.format, settling all, changed (2026-12-15)
+
+- paragraph.format resolves its `at` as the text ops do after the body
+  (`Env.textParagraph`), but takes only a paragraph inside a w:footnote
+  or w:endnote (`formatParagraphTarget`); a header, footer or comment
+  paragraph keeps the body lookup's `not_found` (open question: headers
+  and footers could take it the same way). The format change and its
+  w:pPrChange are written in the notes part through the same Reviser,
+  so direct mode is track mode accepted, as in the body. Before, every
+  note paragraph was `not_found`.
+- revision.accept and revision.reject with `all` (and `all` with
+  `author`) settle the notes parts after the body, headers and footers:
+  the parts `Workspace.NotesPart` names for the footnotes and endnotes
+  relationships, one `revise.Settle` run each, without the join hook
+  (as headers and footers). Word's Accept All and Reject All cover
+  notes; before, a tracked edit in a note (text.insert, text.replace,
+  a new `<footnote>`'s content) could not be settled at all. Joins stay
+  inside a note: `ParagraphJoinTarget` takes only the next sibling.
+  docxdriver 0.5.2 leaves notes pending: 8 runs on tdf121784 and
+  tdf141660 are rows in `write-ops.tsv`. A paragraph list stays body
+  only; `revision.convert_to_formatting` all still leaves the notes; a
+  note revision has no `revision:n` address (`read --kind revisions`
+  does not list it, ids in the notes part are numbered per part, so the
+  `data-revision` read shows in a note may name a body revision).
+  Rejecting a tracked `<footnote>` leaves its note with an empty
+  paragraph and no reference (Word removes the note): open question.
+- changed: the markup records each block of a note body as a
+  `RegionNote` region (`view/surface.go`), so `AffectedMarkup` reports a
+  note paragraph as the block holding it in its note (the paragraph,
+  or its list or table), as a body paragraph, not the whole
+  `<aside data-notes>`.
+- Laws (`internal/docx/apply/notes_ops_test.go`): paragraph.format's
+  value laws on all five paragraphs of the two-note fixture and its
+  change-mode law on each; settling all on a document whose only
+  revisions are in one footnote paragraph: change-mode law, idempotence,
+  only that paragraph of the footnotes part changes, atomicity,
+  sequencing. Corpus (`TestNoteOpsCorpus`, DOCX_CORPUS=corpus/lo): 500
+  documents with a notes part, 108 with addressed note paragraphs (482
+  paragraphs; a note paragraph without a stored w14:paraId has no
+  address): paragraph.format centred every one in both modes on all
+  108; a tracked text.insert in every note paragraph committed on all
+  108, then accept all and reject all (216 runs) left no revision in
+  the notes and read back as settling the input (accept: plus the
+  insertions, a deleted mark joining paragraphs carrying them along).

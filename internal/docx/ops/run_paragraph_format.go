@@ -256,7 +256,7 @@ func (o *FormatParagraph) Run(env *Env) error {
 
 // formatOne applies the same direct or tracked change used by scalar plans.
 func (o *FormatParagraph) formatOne(env *Env, main string, at ParagraphAddress) error {
-	p, id, err := env.paragraph(at)
+	part, p, id, err := env.formatParagraphTarget(main, at)
 	if err != nil {
 		return err
 	}
@@ -268,7 +268,7 @@ func (o *FormatParagraph) formatOne(env *Env, main string, at ParagraphAddress) 
 	if want.equal(cur) {
 		return nil
 	}
-	h, err := env.WS.Core().Range(main, "paragraph "+id, p, p)
+	h, err := env.WS.Core().Range(part, "paragraph "+id, p, p)
 	if err != nil {
 		return err
 	}
@@ -280,6 +280,33 @@ func (o *FormatParagraph) formatOne(env *Env, main string, at ParagraphAddress) 
 		return err
 	}
 	return nil
+}
+
+// formatParagraphTarget resolves paragraph.format's address: a body
+// paragraph (env.paragraph), or else a paragraph of a footnote or endnote
+// by the stored id read shows it with (textParagraph). A paragraph of a
+// header, footer or comment is not one paragraph.format takes: the body
+// lookup's not_found stands.
+func (env *Env) formatParagraphTarget(main string, at ParagraphAddress) (string, *tree.Node, string, error) {
+	p, id, err := env.paragraph(at)
+	if err == nil {
+		return main, p, id, nil
+	}
+	part, np, nid, nerr := env.textParagraph(at)
+	if nerr != nil || !inNotes(np) {
+		return "", nil, "", err
+	}
+	return part, np, nid, nil
+}
+
+// inNotes reports whether node n is inside a footnotes or endnotes part.
+func inNotes(n *tree.Node) bool {
+	for a := n; a != nil; a = a.Parent() {
+		if model.IsW(a, "footnote") || model.IsW(a, "endnote") {
+			return true
+		}
+	}
+	return false
 }
 
 // applyPPr rewrites the modelled children of ppr from cur to want

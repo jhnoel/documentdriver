@@ -1,11 +1,13 @@
 package ops
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/revise"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -32,8 +34,8 @@ func (o *AcceptRevisions) Run(env *Env) error { return env.settle(o.At, o.Author
 // settle settles revisions (revisions.rs accept_reject_all and
 // accept_reject_one_typed): the one revision at names (the body's first
 // with that id, else the first header or footer part that has it), or a
-// selection: every revision of the body and of the header and footer
-// parts the sections use (all), or those of the body paragraphs at lists,
+// selection: every revision of the body, of the header and footer parts
+// the sections use and of the notes parts (all), or those of the body paragraphs at lists,
 // narrowed to one author's when author is given. A rejection then drops
 // the list definitions it orphaned. It writes no revision, so both change
 // modes run it alike.
@@ -104,12 +106,14 @@ func (env *Env) settleOne(snap *model.Package, main string, x *model.XML, id str
 	return reject("not_found", "at", "revision not found: %s", id)
 }
 
-// settleSelected settles every revision of the body and of the header
-// and footer parts the sections use, or, when at lists paragraphs, those
-// of the listed body paragraphs (revise.Owners); author narrows
-// either. A header or footer part is opened as a region only when it has
-// a revision to settle under a narrowed selection, so that an untouched
-// part stays undeclared. It returns how many revisions it settled.
+// settleSelected settles every revision of the body, of the header and
+// footer parts the sections use and of the footnotes and endnotes parts
+// (as Word's Accept All and Reject All do; docxdriver 0.5.2 leaves the
+// notes), or, when at lists paragraphs, those of the listed body
+// paragraphs (revise.Owners); author narrows either. A header, footer or
+// notes part is opened as a region only when it has a revision to settle
+// under a narrowed selection, so that an untouched part stays
+// undeclared. It returns how many revisions it settled.
 func (env *Env) settleSelected(snap *model.Package, main string, x *model.XML, at *RevisionScope, author *RevisionAuthor, accept bool) (int, error) {
 	var paragraphs map[*tree.Node]bool
 	if at != nil && at.Paragraphs != nil {
@@ -134,7 +138,17 @@ func (env *Env) settleSelected(snap *model.Package, main string, x *model.XML, a
 	if err != nil || paragraphs != nil {
 		return count, err
 	}
-	for _, part := range view.ChromePartNames(snap, x) {
+	parts := view.ChromePartNames(snap, x)
+	for _, rel := range []string{ctypes.RelFootnotes, ctypes.RelEndnotes} {
+		part, ok, err := env.WS.NotesPart(rel)
+		if err != nil {
+			return count, err
+		}
+		if ok && !slices.Contains(parts, part) {
+			parts = append(parts, part)
+		}
+	}
+	for _, part := range parts {
 		px, ok := env.part(part)
 		if !ok {
 			continue
