@@ -101,7 +101,7 @@ type CellsResult struct {
 	// for --sheet), unclipped, sheet-qualified, in document order.
 	Merges []string `json:"merges"`
 	// Hyperlinks are the cell hyperlinks whose range intersects Range
-	// (the whole sheet for --sheet), unclipped, in document order (hyperlinks.go); range.set_hyperlink
+	// (with --sheet, every hyperlink of the sheet), unclipped, in document order (hyperlinks.go); range.set_hyperlink
 	// takes an entry back as it is.
 	Hyperlinks []HyperlinkEntry `json:"hyperlinks"`
 	// Validations are the data validations with a cell in Range (the
@@ -120,7 +120,8 @@ type CellsResult struct {
 	AutoFilter *AutoFilterEntry `json:"auto_filter,omitempty"`
 	// Hidden are the hidden row runs ("Budget!5:7") then hidden column
 	// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
-	// clipping approved).
+	// clipping approved); with --sheet, every run of the sheet, inside
+	// the used range or not.
 	Hidden []string `json:"hidden"`
 	// Styles are --detail styles' regions: rectangles of stored cells
 	// in the rows read that share a format other than the default, in

@@ -43,13 +43,13 @@ type CellsRequest struct {
 // sheet.Scan with the band r1..r2 and columns c1..c2 of the target (the
 // whole sheet when target.whole), converting each handed row's cells
 // with converter.entry and adding those Shown in the view to Cells.
-// Then, from the Index: Range and UsedRange, merges that intersect the
-// rectangle (for a whole sheet, every merge it holds, used range or
-// not), hyperlinks (Book.hyperlinks) that intersect the rectangle, data validations
+// Then, from the Index: Range and UsedRange; merges and hyperlinks
+// (Book.hyperlinks) that intersect the rectangle, and hidden rows and
+// columns clipped to it (HiddenRows, HiddenCols), where for a whole sheet
+// the rectangle is the whole grid, used range or not; data validations
 // (Book.validations) and conditional formats (Book.condFormats) with a
-// cell in it (in the whole grid for a whole
-// sheet, used range or not), hidden rows and columns clipped to it (HiddenRows,
-// HiddenCols), and the notes. sheet.Scan's Problems become NoteOrder and
+// cell in it (likewise the whole grid for a whole sheet), and the
+// notes. sheet.Scan's Problems become NoteOrder and
 // NoteGrid notes (AddCell for cells, Add at the row for rows).
 //
 // Limit (decision 6): rows are added whole. Before adding a row, its
@@ -190,27 +190,27 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 		regions := rd.styler.finish(ix, c1, c2)
 		res.Styles = &regions
 	}
-	// Merges and hyperlinks are listed whole and, for --sheet, over the
-	// whole sheet, as validations are: one outside the used range (a
-	// merge of empty cells) is still the sheet's.
-	mr1, mc1, mr2, mc2 := r1, c1, r2, c2
+	// A whole sheet lists every merge, hyperlink and hidden row and
+	// column run it holds, inside its used range or not (R3: a merge of
+	// empty cells, a link on an empty cell or a hidden empty row is still
+	// a unit a plan made), as it lists every validation and conditional
+	// format; a range lists those that meet it, hidden runs clipped to it.
+	lr1, lc1, lr2, lc2 := r1, c1, r2, c2
 	if t.whole {
-		mr1, mc1, mr2, mc2 = 1, 1, formula.MaxRows, formula.MaxCols
+		lr1, lc1, lr2, lc2 = 1, 1, formula.MaxRows, formula.MaxCols
 	}
 	for _, m := range ix.Merges() {
 		a, b1, c, d := m.Bounds()
-		if a <= mr2 && c >= mr1 && b1 <= mc2 && d >= mc1 {
+		if a <= lr2 && c >= lr1 && b1 <= lc2 && d >= lc1 {
 			res.Merges = append(res.Merges, model.Qualified(sh.Name, m))
 		}
 	}
-	res.Hyperlinks = b.hyperlinks(sh, ix.Hyperlinks(), mr1, mc1, mr2, mc2)
-	if !t.whole || used {
-		for _, run := range ix.HiddenRows(r1, r2) {
-			res.Hidden = append(res.Hidden, model.Rows(sh.Name, run[0], run[1]))
-		}
-		for _, run := range ix.HiddenCols(c1, c2) {
-			res.Hidden = append(res.Hidden, model.Cols(sh.Name, run[0], run[1]))
-		}
+	res.Hyperlinks = b.hyperlinks(sh, ix.Hyperlinks(), lr1, lc1, lr2, lc2)
+	for _, run := range ix.HiddenRows(lr1, lr2) {
+		res.Hidden = append(res.Hidden, model.Rows(sh.Name, run[0], run[1]))
+	}
+	for _, run := range ix.HiddenCols(lc1, lc2) {
+		res.Hidden = append(res.Hidden, model.Cols(sh.Name, run[0], run[1]))
 	}
 	if t.whole {
 		res.Validations = b.validations(sh, text, ix, 1, 1, formula.MaxRows, formula.MaxCols)
