@@ -28,8 +28,8 @@ import (
 // with an empty one (ruling Q1 (c)).
 var shownNumber = regexp.MustCompile(`data-(?:revision|break-ins|break-del)="([^"]*)"`)
 
-// noteAside matches one notes aside of read's markup and its kind.
-var noteAside = regexp.MustCompile(`(?s)<aside data-notes="(footnote|endnote)">.*?</aside>`)
+// noteAsideRE matches one notes aside of read's markup and its kind.
+var noteAsideRE = regexp.MustCompile(`(?s)<aside data-notes="(footnote|endnote)">.*?</aside>`)
 
 // listedRevision is one entry of read --kind revisions: its number, its
 // part ("" for the main document) and, for a note entry, the address
@@ -133,7 +133,7 @@ func dryRunAccept(t *testing.T, path, number string) (parts, changed, deleted []
 // the reference's address as its nearest).
 func checkNoteNumbers(t *testing.T, path, markup string, list []listedRevision, o *revisionLaws) {
 	t.Helper()
-	for _, aside := range noteAside.FindAllStringSubmatch(markup, -1) {
+	for _, aside := range noteAsideRE.FindAllStringSubmatch(markup, -1) {
 		part := notesPartOf(aside[1])
 		for _, m := range shownNumber.FindAllStringSubmatch(aside[0], -1) {
 			number := m[1]
@@ -264,7 +264,7 @@ func TestNoteRevisionAfterBodyEdit(t *testing.T) {
 	} {
 		inBytes := mustRead(t, path)
 		want := substitute(t, readMarkup(t, path), step.subs)
-		if got := changedIDs(t, path, "direct", atRevision("accept", step.id)); !slices.Equal(got, step.changed) {
+		if got := changedIDsOf(t, path, "direct", atRevision("accept", step.id)); !slices.Equal(got, step.changed) {
 			t.Errorf("accept revision:%s: changed %v, want %v", step.id, got, step.changed)
 		}
 		r := commit(t, path, opsText(t, path, "direct", atRevision("accept", step.id)))

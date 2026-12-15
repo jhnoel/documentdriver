@@ -12,13 +12,13 @@ import (
 	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
-// TestFindRevisionSharesTrees (T37 C3's precondition, DOCX_CORPUS): the
+// TestRevisionAtSharesTrees (T37 C3's precondition, DOCX_CORPUS): the
 // read model the resolver renders (env.ReadModel) holds the workspace's
 // own trees, so the notes it says read shows are the elements
-// findRevision returns from the working tree: on tdf121784, revision:3
+// revisionAt returns from the working tree: on tdf121784, revision:3
 // resolves to footnote 2's insertion in the working footnotes tree, and
 // ShownNotes holds it and that note is the working tree's.
-func TestFindRevisionSharesTrees(t *testing.T) {
+func TestRevisionAtSharesTrees(t *testing.T) {
 	dir := os.Getenv("DOCX_CORPUS")
 	if dir == "" {
 		t.Skip("DOCX_CORPUS is not set")
@@ -41,7 +41,7 @@ func TestFindRevisionSharesTrees(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap := env.ReadModel()
-	got, err := env.findRevision(snap, main, x, "3")
+	part, gotX, rev, err := env.revisionAt(snap, main, x, "3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,14 +49,14 @@ func TestFindRevisionSharesTrees(t *testing.T) {
 	if !ok {
 		t.Fatal("no working footnotes tree")
 	}
-	if strings.TrimPrefix(got.part, "/") != "word/footnotes.xml" || got.x.Root() != px.Root() || !model.IsW(got.rev, "ins") {
-		t.Fatalf("revision:3 resolved to %s %v", got.part, got.rev)
+	if strings.TrimPrefix(part, "/") != "word/footnotes.xml" || gotX.Root() != px.Root() || !model.IsW(rev, "ins") {
+		t.Fatalf("revision:3 resolved to %s %v", part, rev)
 	}
 	shown, err := env.noteFilter(snap)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !shown.Holds(got.rev) {
+	if !shown.Holds(rev) {
 		t.Error("the rendered notes do not hold the working tree's revision")
 	}
 	inWorking := false

@@ -93,11 +93,6 @@ const (
 	timesSpan = `<span style="font-family:Times New Roman;">`
 )
 
-// atRevision is a one-operation plan of op at revision:id.
-func atRevision(op, id string) string {
-	return `[{"op":"revision.` + op + `","at":"revision:` + id + `"}]`
-}
-
 // addressRows are the design's rows X1 to X6b, X9 and X10.
 func addressRows() []addressRow {
 	tabFootnote := `<span data-tab="true">` + "\t" + `</span>footnote`

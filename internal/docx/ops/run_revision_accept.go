@@ -29,9 +29,10 @@ var opRevisionAccept = OpDef{
 func (o *AcceptRevisions) Run(env *Env) error { return env.settle(o.At, o.Author, true) }
 
 // settle settles revisions (revisions.rs accept_reject_all and
-// accept_reject_one_typed): the one revision at names (findRevision: the
-// body's first with that id, else the first header or footer part's,
-// else the first in a footnote or endnote read shows), or a
+// accept_reject_one_typed): the one revision at names (revisionAt: in
+// the body, a header or footer, or a footnote or endnote read shows; an
+// id two listed revisions share is refused as ambiguous, where
+// docxdriver settles the first), or a
 // selection: every revision of the body, of the header and footer parts
 // the sections use and of the notes parts (all), or those of the body paragraphs at lists,
 // narrowed to one author's when author is given. A rejection then drops
@@ -78,18 +79,19 @@ func (env *Env) settle(at *RevisionScope, author *RevisionAuthor, accept bool) e
 	return err
 }
 
-// settleOne settles the revision with id id that findRevision names: the
-// body's first, else the first header or footer part's, else the first
-// in a footnote or endnote read shows.
+// settleOne settles the one revision revision:id names (revisionAt: in
+// the body, a header or footer the sections use, or a footnote or
+// endnote read shows and numbers; none is not_found, two or more
+// ambiguous, only in notes read does not show operation_failed).
 func (env *Env) settleOne(snap *model.Package, main string, x *model.XML, id string, accept bool) error {
-	t, err := env.findRevision(snap, main, x, id)
+	part, px, rev, err := env.revisionAt(snap, main, x, id)
 	if err != nil {
 		return err
 	}
-	o := revise.Options{Accept: accept, DropEmptiedLinks: true, Select: func(n *tree.Node) bool { return n == t.rev }}
+	o := revise.Options{Accept: accept, DropEmptiedLinks: true, Select: func(n *tree.Node) bool { return n == rev }}
 	// Every story gets the join hook (c862e55, ruling B37).
 	o.Join = env.join
-	_, err = revise.Settle(env.Story(t.part, revise.Scope(t.x)), revise.Scope(t.x), o)
+	_, err = revise.Settle(env.Story(part, revise.Scope(px)), revise.Scope(px), o)
 	return err
 }
 
