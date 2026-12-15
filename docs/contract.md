@@ -2422,7 +2422,12 @@ Text inside a paragraph is addressed by content, never by offsets.
 - **A whole paragraph** is `at` with no `select`.
 - **An insertion point** is `position: "before" | "after"` with a span
   (just before or after the selected text), or with `at` alone (the
-  start or end of the paragraph). `text.insert` takes one.
+  start or end of the paragraph). `text.insert` takes one. docx: text
+  inserted at a point takes the formatting of the text before it, else
+  after it, passing over line, page and column breaks (`read` shows a
+  break beside text in that text's formatting); only in a paragraph of
+  breaks alone does it take a break's (contract change, owner sign-off
+  pending).
 - A selection may contain an equation or a break; the op then replaces
   or keeps it as the op's help says, and never drops it silently.
 - docx: a span that overlaps a ruby's text (its annotation or base, in

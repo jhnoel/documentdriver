@@ -45,12 +45,21 @@ func changedBy(t *testing.T, path, mode string, ids []string, markup map[string]
 // result lists as changed and the refusals.
 func applyDropping(t *testing.T, path, mode string, ids []string, markup map[string]string, write bool) (string, map[string]bool, []string) {
 	t.Helper()
+	return applyOpsDropping(t, path, mode, ids, func(id string) string {
+		op := replaceOp(id, markup[id])
+		return op[1 : len(op)-1]
+	}, write)
+}
+
+// applyOpsDropping is applyDropping of the operation opOf gives each of
+// ids (one JSON object).
+func applyOpsDropping(t *testing.T, path, mode string, ids []string, opOf func(id string) string, write bool) (string, map[string]bool, []string) {
+	t.Helper()
 	var why []string
 	for len(ids) > 0 {
 		var ops []string
 		for _, id := range ids {
-			op := replaceOp(id, markup[id])
-			ops = append(ops, op[1:len(op)-1])
+			ops = append(ops, opOf(id))
 		}
 		p := laws.Private(t, path)
 		r, err := runText(p, opsText(t, p, mode, "["+strings.Join(ops, ",")+"]"), Options{View: viewOpt})

@@ -26,7 +26,7 @@ var opTextInsert = OpDef{
 // view (docs/contract.md, section 6): just before or after the selected
 // text, or at the start or end of the paragraph. The new text is one run
 // wearing the run properties of the text before the point (else after
-// it), recorded as a tracked insertion; inside or beside the author's own
+// it; breaks passed over, typingRPr), recorded as a tracked insertion; inside or beside the author's own
 // pending insertion it joins that insertion. It is text.replace of an
 // empty range: the text around the point is never rewritten, so the
 // direct-mode guard of a replacement does not apply. With html, the text

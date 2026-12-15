@@ -349,18 +349,22 @@ func ownChars(env *Env, para *span.Para, s span.Span) int {
 
 // typingRPr returns the run properties new text at final-view character
 // a takes: the replaced text's (replacing), else those of the text just
-// before a, else just after; nil for none. Text of a ruby's annotation
-// (w:rt) never gives them: its ruby's base text does (rubyBaseRPr).
+// before a, else just after; nil for none. Inserted, it passes over
+// breaks to the nearest text before a, else after it (read shows a
+// break beside text in that text's formatting, never its own run's);
+// only a paragraph of breaks alone gives a break's. Text of a ruby's
+// annotation (w:rt) never gives them: its ruby's base text does
+// (rubyBaseRPr).
 func typingRPr(para *span.Para, a int, replacing bool) *tree.Node {
 	to := para.Offsets(model.Current)
 	at := -1
 	switch {
 	case replacing && a < len(to):
 		at = to[a]
-	case !replacing && a > 0:
-		at = to[a-1]
-	case !replacing && a < len(to):
-		at = to[a]
+	case !replacing:
+		if i := besideText(para, a); i >= 0 {
+			at = to[i]
+		}
 	}
 	if at < 0 {
 		return nil
@@ -377,6 +381,31 @@ func typingRPr(para *span.Para, a int, replacing bool) *tree.Node {
 		}
 	}
 	return nil
+}
+
+// besideText is the final-view character of para whose run properties
+// text inserted at a takes: the nearest before a that is not a break,
+// else the nearest after it, else the one just before (or after) a;
+// -1 for an empty paragraph.
+func besideText(para *span.Para, a int) int {
+	text := []rune(para.Text(model.Current))
+	for i := a - 1; i >= 0; i-- {
+		if text[i] != '\n' {
+			return i
+		}
+	}
+	for i := a; i < len(text); i++ {
+		if text[i] != '\n' {
+			return i
+		}
+	}
+	switch {
+	case a > 0:
+		return a - 1
+	case a < len(text):
+		return a
+	}
+	return -1
 }
 
 // enclosingW is the w:<local> element that holds n inside paragraph p,
