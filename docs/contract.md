@@ -2279,6 +2279,11 @@ are the precise rules.
 - Paths: any path the caller gives, relative to the working directory or
   absolute. The plan is a file or `-` for stdin. The tool writes only the
   file named by `-o`, or the input in place (atomically) without `-o`.
+  **pptx, vsdx**: a plan that changes nothing writes no file, `-o`
+  included: the
+  result has no `saved`, empty `parts` and `new_base` equal to `base`,
+  so the input is still the document (a caller that needs the file at
+  `-o` copies it; contract change, owner sign-off pending).
   It never writes anywhere else and never follows a path taken from
   inside a document. Confining the tool to a directory is the caller's
   job (sandbox, working directory).
