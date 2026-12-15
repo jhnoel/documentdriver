@@ -7,7 +7,7 @@ var opDocs = map[string]string{
 	"equation.delete":                "Delete one current equation while preserving the surrounding paragraph. Tracked: a tracked deletion. Direct: removed.",
 	"text.replace":                   "Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision.",
 	"text.revise":                    "Several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body when `at` is omitted), or the whole body. Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.",
-	"paragraph.replace":              "Tracked: old content deleted, new inserted. Direct: replaced, no revision.",
+	"paragraph.replace":              "Tracked: old content deleted, new inserted. Direct: replaced, no revision. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.",
 	"table.insert":                   "A `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, cell row N column M is the paragraph alias `$<as>_rNcM` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.",
 	"table.format":                   "Tracked: w:tblPrChange. Direct: applied, no revision.",
 	"row.format":                     "Tracked: w:trPrChange. Direct: applied, no revision.",

@@ -311,21 +311,50 @@ func (env *Env) evenAndOdd() error {
 // the relationships prefix declared on the part's root.
 func (env *Env) storyLink(part string) func(string) (string, error) {
 	return func(target string) (string, error) {
+		id, err := env.findLink(part, target)
+		if err != nil || id != "" {
+			if err == nil {
+				err = env.declareRelPrefix(part)
+			}
+			return id, err
+		}
 		rels, err := env.WS.Package().Rels(part)
 		if err != nil {
 			return "", err
 		}
-		for _, rel := range rels.All() {
-			if ctypes.Is(rel.Type, ctypes.RelHyperlink) && rel.External() && rel.Target == target {
-				return rel.ID, env.declareRelPrefix(part)
-			}
-		}
 		env.WS.Core().DeclarePart(rels.Name())
-		id, err := rels.Add(ctypes.RelHyperlink, target, true)
-		if err != nil {
+		if id, err = rels.Add(ctypes.RelHyperlink, target, true); err != nil {
 			return "", err
 		}
 		return id, env.declareRelPrefix(part)
+	}
+}
+
+// findLink returns the id of part's external hyperlink relationship to
+// target, or "" when it has none.
+func (env *Env) findLink(part, target string) (string, error) {
+	rels, err := env.WS.Package().Rels(part)
+	if err != nil {
+		return "", err
+	}
+	for _, rel := range rels.All() {
+		if ctypes.Is(rel.Type, ctypes.RelHyperlink) && rel.External() && rel.Target == target {
+			return rel.ID, nil
+		}
+	}
+	return "", nil
+}
+
+// existingLink returns a Link that names the external hyperlink
+// relationship of part to a target only if the part already has one,
+// changing nothing; another target is an error.
+func (env *Env) existingLink(part string) func(string) (string, error) {
+	return func(target string) (string, error) {
+		id, err := env.findLink(part, target)
+		if err == nil && id == "" {
+			err = errors.New("ops: no relationship to " + target)
+		}
+		return id, err
 	}
 }
 

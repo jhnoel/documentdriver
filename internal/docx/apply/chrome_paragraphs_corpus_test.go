@@ -56,8 +56,9 @@ type chromeCorpusOps struct {
 // TestChromeOpsCorpus (DOCX_CORPUS) runs, on every corpus document with
 // an addressed header or footer paragraph, in both modes: paragraph.format
 // centring them all (one plan), which must read back centred with the
-// same text; paragraph.replace of each with read's own markup, counted
-// as a no-op or a write; a paragraph.insert after each and a paragraph.delete of
+// same text; paragraph.replace of each with read's own markup, which
+// in track mode must write nothing whenever it writes nothing directly;
+// a paragraph.insert after each and a paragraph.delete of
 // all (one plan each), which must commit or be refused for their target.
 func TestChromeOpsCorpus(t *testing.T) {
 	dir := os.Getenv("DOCX_CORPUS")
@@ -74,6 +75,7 @@ func TestChromeOpsCorpus(t *testing.T) {
 		}
 		o.Paragraphs = len(ids)
 		o.Identity, o.Wrote = map[string]int{}, map[string]int{}
+		noop := map[string]bool{}
 		list := `"` + strings.Join(ids, `","`) + `"`
 		markup := paragraphMarkup(t, f.Path, ids)
 		var inserts []string
@@ -120,6 +122,7 @@ func TestChromeOpsCorpus(t *testing.T) {
 					o.Refused = append(o.Refused, mode+" replace "+r.Diagnostic.Code+" "+r.Diagnostic.Path+" "+msgParaIDs.ReplaceAllString(msg[:min(len(msg), 70)], "P"))
 				case len(r.Parts) == 0:
 					o.Identity[mode]++
+					noop[mode+" "+id] = true
 				default:
 					o.Wrote[mode]++
 				}
@@ -129,6 +132,11 @@ func TestChromeOpsCorpus(t *testing.T) {
 			}
 			try("[" + strings.Join(inserts, ",") + "]")
 			try(`[{"op":"paragraph.delete","at":[` + list + `]}]`)
+		}
+		for _, id := range ids {
+			if noop["direct "+id] && !noop["track "+id] {
+				t.Errorf("read's markup of %s sent back: a no-op directly, not in track mode: %s", id, markup[id])
+			}
 		}
 	})
 	files, paras, committed := 0, 0, 0

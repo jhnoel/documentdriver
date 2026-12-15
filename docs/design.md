@@ -5087,3 +5087,20 @@ v1.
   track mode with its revisions accepted. Deleting a story's last
   paragraph takes the previous mark, and the only paragraph is left
   empty, as in the body.
+
+## paragraph.replace identity in track mode (2026-12-15)
+
+- Direct mode deletes and rebuilds the paragraph's content and the save
+  finds the bytes unchanged; track mode wrapped the same content in the
+  author's w:del and w:ins, so read's own markup sent back became a full
+  delete and reinsert. Now a track-mode replace first makes the
+  replacement directly on a private copy of the paragraph
+  (`ReplaceParagraph.unchanged`: the paragraph's bytes inside a copy of
+  its part's root start tag, `core.Private`, a direct `revise.Reviser`,
+  links only to relationships the part already has, notes refused) and
+  writes nothing when that gives the paragraph's own bytes back. Track
+  mode is thus a no-op exactly where direct mode is; any refusal or
+  failure on the copy falls through to the real run, which refuses or
+  writes as before. Direct mode's own round-trip writes (paragraph CSS a
+  style gave written as direct properties, some placeholders) are
+  unchanged and still turn into full revisions in track mode.

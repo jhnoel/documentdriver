@@ -774,7 +774,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "Tracked: old content deleted, new inserted. Direct: replaced, no revision.",
+          "description": "Tracked: old content deleted, new inserted. Direct: replaced, no revision. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.",
           "properties": {
             "at": {
               "$ref": "#/$defs/ParagraphAddress"

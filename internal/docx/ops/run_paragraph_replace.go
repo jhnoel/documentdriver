@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/revise"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -58,11 +60,71 @@ type kept struct {
 // Kept pieces moved out of their order can only be made directly.
 // Paragraphs holding others' tracked changes or comment ranges are
 // refused, as docxdriver refuses them.
+//
+// In track mode a replacement that changes nothing (read's own markup
+// sent back) writes nothing, as in direct mode: unchanged makes it
+// directly on a private copy first.
 func (o *ReplaceParagraph) Run(env *Env) error {
 	part, p, id, err := env.storyParagraph(o.At, storyChrome, "paragraph.replace")
 	if err != nil {
 		return err
 	}
+	if env.Mode == ModeTrack && o.unchanged(env, part, p, id) {
+		return nil
+	}
+	return o.replace(env, replaceTarget{part: part, p: p, id: id})
+}
+
+// replaceTarget is where replace works: paragraph p (address id) of
+// part, through h, or a new region over p when h is nil. link and note
+// stand for the part's link and note writers when set (a private copy
+// writes neither).
+type replaceTarget struct {
+	part, id string
+	p        *tree.Node
+	h        *core.Handle
+	link     func(string) (string, error)
+	note     func(build.NoteKind, []html.Atom) (build.Note, error)
+}
+
+// unchanged reports whether paragraph.replace leaves paragraph p of part
+// as it is: made directly on a private copy of p (inside a copy of its
+// part's root start tag, never saved), with links only to relationships
+// the part has and no new note, it gives p's own bytes back. Any refusal
+// or failure there is "changed": the real run then refuses or writes as
+// before.
+func (o *ReplaceParagraph) unchanged(env *Env, part string, p *tree.Node, id string) bool {
+	doc, err := env.WS.Tree(part)
+	if err != nil || doc.Root() == nil {
+		return false
+	}
+	root := doc.Root()
+	orig := p.Bytes()
+	src := append(append(append([]byte{}, root.StartTag()...), orig...), "</"+root.Name()+">"...)
+	cp, err := tree.Parse(src)
+	if err != nil || cp.Root() == nil || cp.Root().FirstElement() == nil {
+		return false
+	}
+	cpP := cp.Root().FirstElement()
+	priv := *env
+	priv.Mode = ModeDirect
+	priv.Rev = revise.New(env.Author, env.Now, revise.Direct)
+	priv.Deleted, priv.Created = nil, nil
+	t := replaceTarget{part: part, p: cpP, id: id, h: core.Private(docxedit.Format, cp.Root()),
+		link: env.existingLink(part),
+		note: refuseNote("a new note is never unchanged")}
+	if err := o.replace(&priv, t); err != nil {
+		return false
+	}
+	if _, err := priv.Rev.Finish(); err != nil {
+		return false
+	}
+	return bytes.Equal(cpP.Bytes(), orig)
+}
+
+// replace replaces the content of the target paragraph (Run).
+func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
+	part, p, id := t.part, t.p, t.id
 	if label := replaceBlocker(p, env.Author); label != "" {
 		return reject("operation_failed", "at", "the paragraph contains a %s that cannot be safely preserved — paragraph.replace requires unambiguous content; accept, resolve, or remove it first", label)
 	}
@@ -172,12 +234,14 @@ func (o *ReplaceParagraph) Run(env *Env) error {
 	ru := env.reuseContent(p, atoms, pieces, env.Mode == ModeDirect && ordered)
 	atoms = ru.atoms
 
-	h, err := env.WS.Core().Range(part, "paragraph.replace at "+id, p, p)
-	if err != nil {
-		return err
+	h := t.h
+	if h == nil {
+		if h, err = env.WS.Core().Range(part, "paragraph.replace at "+id, p, p); err != nil {
+			return err
+		}
 	}
 	if !ru.same {
-		if err := o.replaceContent(env, h, p, id, part, atoms, sent, pieces, ordered, eqTemplate, ru); err != nil {
+		if err := o.replaceContent(env, h, t, atoms, sent, pieces, ordered, eqTemplate, ru); err != nil {
 			return err
 		}
 	}
@@ -192,13 +256,14 @@ func (o *ReplaceParagraph) Run(env *Env) error {
 	return nil
 }
 
-// replaceContent replaces the content of paragraph p (address id, in
-// part, through h) but what ru keeps with atoms: the pieces sent
+// replaceContent replaces the content of the target paragraph (through
+// h) but what ru keeps with atoms: the pieces sent
 // (equations and placeholders, by address) stay or move, the rest goes
 // (as the author's deletion when tracking), and the new content goes in
 // beside the kept pieces (ordered) or after the old content in the
 // html's order.
-func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, p *tree.Node, id, part string, atoms []html.Atom, sent []string, pieces map[string]kept, ordered bool, eqTemplate string, ru reuse) error {
+func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTarget, atoms []html.Atom, sent []string, pieces map[string]kept, ordered bool, eqTemplate string, ru reuse) error {
+	part, p, id := t.part, t.p, t.id
 	keepNodes := map[*tree.Node]bool{}
 	for n := range ru.keep {
 		keepNodes[n] = true
@@ -237,7 +302,13 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, p *tree.Node
 	if ru.before != nil {
 		tail = ru.before
 	}
-	links, ownLink, err := env.reusingLinks(p, env.storyLink(part))
+	// A private copy (t.link set) names only the part's existing links
+	// and declares nothing.
+	next, declare := t.link, false
+	if next == nil {
+		next, declare = env.storyLink(part), true
+	}
+	links, ownLink, err := env.reusingLinks(env.WS.DocumentPart(), p, next, declare)
 	if err != nil {
 		return err
 	}
@@ -246,7 +317,10 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, p *tree.Node
 	}
 
 	opt := build.Options{CharacterStyle: env.characterStyle, Link: links, LinkAnchor: build.LinkSplitter(env.WS, env.WS.DocumentPart()), OwnLink: ownLink, EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
-		Note: env.noteWriter(part, p, id)}
+		Note: t.note}
+	if opt.Note == nil {
+		opt.Note = env.noteWriter(part, p, id)
+	}
 	place := func(container, before *tree.Node, seg []html.Atom) error {
 		if len(seg) == 0 {
 			return nil

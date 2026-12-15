@@ -187,7 +187,7 @@ Change mode: Exact.
 
 ### paragraph.replace
 
-Tracked: old content deleted, new inserted. Direct: replaced, no revision.
+Tracked: old content deleted, new inserted. Direct: replaced, no revision. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
 
 Change mode: Exact.
 
