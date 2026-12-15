@@ -116,7 +116,8 @@ func TestCreateReadNotesRoundTrip(t *testing.T) {
 
 // TestCreateReadNotesKeepParagraph: a note written from read's markup
 // keeps its paragraph as read shows it (its style or none, its CSS, no
-// space added after the mark), unlike <footnote>, whose paragraph is
+// space added after the mark, a plain space read shows there written as
+// Word's space run, ruling B11), unlike <footnote>, whose paragraph is
 // Word's new note.
 func TestCreateReadNotesKeepParagraph(t *testing.T) {
 	out := created(t, `<p>a<sup data-note="footnote" data-note-id="7"><a>1</a></sup> b<sup data-note="footnote" data-note-id="3"><a>2</a></sup></p>`+
@@ -126,7 +127,7 @@ func TestCreateReadNotesKeepParagraph(t *testing.T) {
 	for _, w := range []string{
 		`<w:footnote w:id="1"><w:p w14:paraId="`,
 		`<w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t>First, no space.</w:t></w:r>`,
-		`<w:footnote w:id="2">`, `<w:pPr><w:pStyle w:val="Quote"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> Second.</w:t></w:r>`,
+		`<w:footnote w:id="2">`, `<w:pPr><w:pStyle w:val="Quote"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>Second.</w:t></w:r>`,
 	} {
 		if !strings.Contains(notes, w) {
 			t.Errorf("footnotes part has no %s:\n%s", w, notes)
@@ -156,7 +157,7 @@ func TestCreateReadNotesSeveralParagraphs(t *testing.T) {
 	notes := createdPart(t, out, "/word/footnotes.xml")
 	for _, w := range []string{
 		`<w:footnote w:id="1"><w:p w14:paraId="`,
-		`<w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> First </w:t></w:r>`,
+		`<w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t xml:space="preserve">First </w:t></w:r>`,
 		`</w:p><w:p w14:paraId="`,
 		`<w:pPr><w:pStyle w:val="Quote"/><w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve">Second, </w:t></w:r><w:hyperlink`,
 		`"><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr></w:p></w:footnote><w:footnote w:id="2">`,

@@ -54,15 +54,19 @@ func (o *InsertParagraph) Run(env *Env) error {
 		return err
 	}
 	contents := make([]paragraphHTML, len(o.HTML.Items))
+	reads := make([]*build.ReadNotes, len(o.HTML.Items))
 	fields := make([]string, len(o.HTML.Items))
 	for i, s := range o.HTML.Items {
 		fields[i] = "html"
 		if o.HTML.List {
 			fields[i] += "[" + strconv.Itoa(i) + "]"
 		}
-		c, err := parseParagraphHTML(s)
+		c, err := parseInsertHTML(s)
 		if err != nil {
 			return parseRejection(err, fields[i])
+		}
+		if reads[i], err = env.planNotes(c, fields[i], nil); err != nil {
+			return err
 		}
 		// A new paragraph replaces nothing, so an equation's data-ref (the
 		// address read gave the equation it was copied from) names
@@ -77,7 +81,7 @@ func (o *InsertParagraph) Run(env *Env) error {
 		contents[i] = c
 	}
 	if len(contents) == 0 {
-		contents, fields = []paragraphHTML{{}}, []string{"html"}
+		contents, fields, reads = []paragraphHTML{{}}, []string{"html"}, []*build.ReadNotes{nil}
 	}
 	styles, fault := env.readStyles()
 	if o.Style != nil && fault != "" {
@@ -136,7 +140,11 @@ func (o *InsertParagraph) Run(env *Env) error {
 	if err := env.WS.Core().EnsureRootNamespace(part, docxedit.W14.Prefix, docxedit.W14.URIs[0], true); err != nil {
 		return err
 	}
-	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.storyLink(part), LinkAnchor: build.LinkSplitter(env.WS, part), Note: env.noteWriter(part, anchor, address)}
+	notes, noNote := env.notesIn(part, anchor, address)
+	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.storyLink(part), LinkAnchor: build.LinkSplitter(env.WS, part), Note: refuseNote(noNote)}
+	if notes != nil {
+		opt.Note = notes.Add
+	}
 	var ids []string
 	for i, p := range ps {
 		got, err := env.WS.ParaIDs(part, env.Index, uint64(i), 1)
@@ -168,9 +176,15 @@ func (o *InsertParagraph) Run(env *Env) error {
 				return err
 			}
 		}
+		opt.ReadNote = readNoteWriter(notes, noNote, reads[i])
 		content, err := build.Inline(region, p, nil, contents[i].Atoms, opt)
 		if err != nil {
-			return buildRejection(err, fields[i])
+			return noteRejection(err, fields[i])
+		}
+		if reads[i] != nil {
+			if err := reads[i].Unreferenced(); err != nil {
+				return noteRejection(err, fields[i])
+			}
 		}
 		for _, g := range content.Groups {
 			if _, err := env.Rev.Insert(region, g); err != nil {

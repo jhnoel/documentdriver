@@ -102,6 +102,10 @@ type replaceTarget struct {
 	h        *core.Handle
 	link     func(string) (string, error)
 	note     func(build.NoteKind, []html.Atom) (build.Note, error)
+	readNote func(build.NoteKind, string) (build.Note, error)
+	// read are the notes of the html's <aside data-notes> its references
+	// write (planNotes), nil for none.
+	read *build.ReadNotes
 }
 
 // unchanged reports whether paragraph.replace leaves paragraph p of part
@@ -129,7 +133,7 @@ func (o *ReplaceParagraph) unchanged(env *Env, part string, p *tree.Node, id str
 	priv.Deleted, priv.Created = nil, nil
 	t := replaceTarget{part: part, p: cpP, id: id, h: core.Private(docxedit.Format, cp.Root()),
 		link: env.existingLink(part),
-		note: refuseNote("a new note is never unchanged")}
+		note: refuseNote("a new note is never unchanged"), readNote: readNoteWriter(nil, "a new note is never unchanged", nil)}
 	if err := o.replace(&priv, t); err != nil {
 		return false
 	}
@@ -204,6 +208,15 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	if err := accountFor(have, sent, o.Delete, "html"); err != nil {
 		return err
 	}
+	var kept []keptNote
+	for _, ref := range sent {
+		if k, ok := keptNoteOf(phs[ref], ref); ok {
+			kept = append(kept, k)
+		}
+	}
+	if t.read, err = env.planNotes(c, "html", kept); err != nil {
+		return err
+	}
 	ordered := inDocumentOrder(p, sent, pieces)
 	if !ordered && env.Mode == ModeTrack {
 		return reject("refused_in_mode", "html", "the html moves an equation or placeholder to another place in the paragraph; a move cannot be tracked here: keep their order, or use direct mode")
@@ -273,6 +286,11 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	if !ru.same {
 		if err := o.replaceContent(env, h, t, atoms, sent, pieces, ordered, eqTemplate, ru); err != nil {
 			return err
+		}
+	}
+	if t.read != nil {
+		if err := t.read.Unreferenced(); err != nil {
+			return noteRejection(err, "html")
 		}
 	}
 	if c.Attrs != nil {
@@ -347,9 +365,13 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 	}
 
 	opt := build.Options{CharacterStyle: env.characterStyle, Link: links, LinkAnchor: build.LinkSplitter(env.WS, part), OwnLink: ownLink, EquationRunProperties: eqTemplate, ComplexFields: env.Mode == ModeTrack,
-		Note: t.note}
+		Note: t.note, ReadNote: t.readNote}
 	if opt.Note == nil {
-		opt.Note = env.noteWriter(part, p, id)
+		notes, noNote := env.notesIn(part, p, id)
+		opt.Note, opt.ReadNote = refuseNote(noNote), readNoteWriter(notes, noNote, t.read)
+		if notes != nil {
+			opt.Note = notes.Add
+		}
 	}
 	place := func(container, before *tree.Node, seg []html.Atom) error {
 		if len(seg) == 0 {
@@ -357,7 +379,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 		}
 		content, err := build.Inline(h, container, before, seg, opt)
 		if err != nil {
-			return buildRejection(err, "html")
+			return noteRejection(err, "html")
 		}
 		for _, g := range content.Groups {
 			if _, err := env.Rev.Insert(h, g); err != nil {

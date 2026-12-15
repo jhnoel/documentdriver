@@ -13,7 +13,8 @@ import (
 // paragraph and no other mark; the created document passes the
 // created-file gate, reads with the note's tables as written, and reads
 // the same when created again from that read, ids aside. Notes without
-// a table write what they wrote before.
+// a table write what they wrote before (the plain space after the mark
+// as Word's space run, ruling B11).
 func TestCreateReadNotesTables(t *testing.T) {
 	mark := func(n string) string { return `<opaque data-ref="opaque:` + n + `" data-kind="note-mark"></opaque>` }
 	table := `<table><tr><td colspan="2" style="background-color:#FFFF00;">Wide <a href="https://example.com/c">cell link</a></td><td rowspan="2">Tall</td></tr>` +
@@ -26,7 +27,7 @@ func TestCreateReadNotesTables(t *testing.T) {
 	out := created(t, in)
 	notes := createdPart(t, out, "/word/footnotes.xml")
 	for _, w := range []string{
-		`<w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> Before.</w:t></w:r></w:p><w:tbl>`,
+		`<w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>Before.</w:t></w:r></w:p><w:tbl>`,
 		`<w:gridSpan w:val="2"/>`,
 		`<w:vMerge w:val="restart"/>`,
 		`<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>`,
@@ -34,7 +35,7 @@ func TestCreateReadNotesTables(t *testing.T) {
 		`<w:t>Nested</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p w14:paraId="`,
 		`<w:t>After.</w:t></w:r></w:p><w:tbl>`,
 		`<w:t>Last</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:footnote><w:footnote w:id="2"><w:p w14:paraId="`,
-		`<w:t xml:space="preserve"> Plain.</w:t></w:r></w:p></w:footnote>`,
+		`<w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>Plain.</w:t></w:r></w:p></w:footnote>`,
 	} {
 		if !strings.Contains(notes, w) {
 			t.Errorf("footnotes part has no %s:\n%s", w, notes)
@@ -52,7 +53,7 @@ func TestCreateReadNotesTables(t *testing.T) {
 		t.Errorf("the cell's link has no relationship of the footnotes part:\n%s", rels)
 	}
 	end := createdPart(t, out, "/word/endnotes.xml")
-	if !strings.Contains(end, `<w:t xml:space="preserve"> E</w:t></w:r></w:p><w:tbl>`) || !strings.Contains(end, `<w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:endnote>`) {
+	if !strings.Contains(end, `<w:t xml:space="preserve"> </w:t></w:r><w:r><w:t>E</w:t></w:r></w:p><w:tbl>`) || !strings.Contains(end, `<w:t>x</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:endnote>`) {
 		t.Errorf("endnotes part does not hold the note's paragraph and table:\n%s", end)
 	}
 	m := markupOf(t, out)

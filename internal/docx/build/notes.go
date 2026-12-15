@@ -288,7 +288,10 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteBlock) (No
 		ppr = `<w:pPr><w:pStyle w:val="` + string(tree.EscapeText(s.textStyle)) + `"/></w:pPr>`
 	}
 	if attrs != nil {
-		space = ""
+		var ok bool
+		if bodies[0], ok = cutSpace(bodies[0]); !ok {
+			space = ""
+		}
 	}
 	frag := `<w:` + name + ` w:id="` + id + `"><w:p>` + ppr +
 		`<w:r>` + s.refRPr + `<w:` + name + `Ref/></w:r>` + space + `</w:p>` +
@@ -356,6 +359,28 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteBlock) (No
 		}
 	}
 	return Note{Kind: kind, ID: id, RunProperties: s.refRPr}, nil
+}
+
+// cutSpace returns the content after a note's mark, in read's form,
+// without the plain space it opens with, and whether it had one: that
+// space is Word's (and <footnote>'s) space run after the mark, written
+// as such, so a note read showed is written as Word writes one and the
+// one-paragraph form gives <footnote>'s bytes (ruling B11). A formatted
+// leading space stays in its text.
+func cutSpace(body []html.Atom) ([]html.Atom, bool) {
+	if len(body) == 0 {
+		return body, false
+	}
+	a := body[0]
+	if a.Kind != html.AtomChar || a.Text == "" || a.Text[0] != ' ' || a.Fmt != (html.Fmt{}) || a.FmtPending.OK ||
+		a.Link.OK || a.Field.OK || a.Ins.OK || a.Del.OK || a.Seed != nil {
+		return body, false
+	}
+	if a.Text == " " {
+		return body[1:], true
+	}
+	a.Text = a.Text[1:]
+	return append([]html.Atom{a}, body[1:]...), true
 }
 
 // setParaID gives p, a new paragraph of the note story s, the next

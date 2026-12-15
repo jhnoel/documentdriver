@@ -170,8 +170,12 @@ data-note data-note-id data-ref>, and its content in <aside data-notes>
 at its paragraph's id. create takes read's whole markup of a document
 with notes: each <sup> with its note in the <aside> becomes a new
 footnote or endnote with those paragraphs and tables (a note opens with
-the paragraph holding its mark). A <footnote> holds inline
-content only: one paragraph.
+the paragraph holding its mark). paragraph.insert and paragraph.replace
+take the same form for new notes: a <sup data-note data-note-id> with
+no data-ref and, after the paragraph, its note in an <aside
+data-notes>, paragraphs only; a kept reference's note may be sent back
+in the aside only as read shows it. A <footnote> is the short form of
+a note of one paragraph: it holds inline content only.
 
 Placeholders: content the HTML cannot edit (a drawing, a chart, an
 object, a symbol, a note reference, a field, a content control, a ruby,

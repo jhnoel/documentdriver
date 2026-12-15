@@ -329,8 +329,9 @@ func (k noteKind) noteRefusals() []noteRefusal {
 // TestNoteRefusals: footnotes and endnotes are refused where Word has
 // none and inside a note (noteRefusals); a footnote inside an endnote
 // and an endnote inside a footnote are refused at the inner note; and
-// text.insert's html takes text, <footnote> and <endnote> only. A
-// refused plan writes nothing.
+// text.insert's html takes text, <footnote> and <endnote> only (an
+// <aside> is read's form of notes in paragraph.insert, ruling B11, and is
+// refused there for its own faults). A refused plan writes nothing.
 func TestNoteRefusals(t *testing.T) {
 	cases := []noteRefusal{
 		{"footnote in an endnote", `[{"op":"text.insert","at":"0000000A","position":"after","html":"<endnote>a<footnote>b</footnote></endnote>"}]`, "invalid_operation", "ops[0].html<footnote>", "an endnote's body cannot hold a footnote"},
@@ -339,7 +340,7 @@ func TestNoteRefusals(t *testing.T) {
 		{"formatted text.insert", `[{"op":"text.insert","at":"0000000A","position":"after","html":"<b>x</b>"}]`, "invalid_operation", "ops[0].html", ""},
 		{"link in text.insert", `[{"op":"text.insert","at":"0000000A","position":"after","html":"<a href=\"https://e.com/\">x</a>"}]`, "invalid_operation", "ops[0].html<a>", ""},
 		{"paragraph in text.insert", `[{"op":"text.insert","at":"0000000A","position":"after","html":"<p>x</p>"}]`, "invalid_operation", "ops[0].html", ""},
-		{"aside in paragraph.insert", `[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"<aside data-notes=\"footnote\"><div data-note-body=\"footnote\" data-note-id=\"1\"><p>x</p></div></aside>"}]`, "invalid_operation", "ops[0].html", "unsupported HTML element <aside>"},
+		{"aside in paragraph.insert", `[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"<aside data-notes=\"footnote\"><div data-note-body=\"footnote\" data-note-id=\"1\"><p>x</p></div></aside>"}]`, "invalid_operation", "ops[0].html<aside>", "its first paragraph must open with its note mark"},
 		{"aside in text.insert", `[{"op":"text.insert","at":"0000000A","position":"after","html":"<aside>x</aside>"}]`, "invalid_operation", "ops[0].html", "unsupported HTML element <aside>"},
 		{"with and html", `[{"op":"text.insert","at":"0000000A","position":"after","with":"x","html":"y"}]`, "invalid_operation", "ops[0].html", ""},
 		{"neither", `[{"op":"text.insert","at":"0000000A","position":"after"}]`, "invalid_operation", "ops[0].with", ""},

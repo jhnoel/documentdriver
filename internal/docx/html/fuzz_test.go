@@ -24,13 +24,24 @@ func FuzzParseFragment(f *testing.F) {
 		`<p>Claim<footnote>Source, <i>2024</i>, <a href="https://x">l</a>.</footnote> continues<footnote></footnote></p>`,
 		`<p>a<footnote>b<footnote>c</footnote><br><equation display="inline">x</equation></footnote><endnote>e</endnote></p>`,
 		`<p>a<sup data-note="footnote" data-note-id="1" data-ref="0A1B2C3D/opaque:1"><a>1</a></sup></p><aside data-notes="footnote"><div data-note-body="footnote" data-note-id="1"><p><opaque data-ref="opaque:1" data-kind="note-mark"></opaque> n</p></div></aside>`,
+		`<p>a<sup data-note="endnote" data-note-id="n1"><a>1</a></sup></p><aside data-notes="endnote"><div data-note-body="endnote" data-note-id="n1"><p><opaque data-kind="note-mark"></opaque> n</p><p>m</p></div></aside>`,
 	} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, in string) {
 		_, err1 := ParseFragment(in, math.LaTeXToOMML)
 		_, err2 := ParseDocument(in, math.LaTeXToOMML)
-		for _, err := range []error{err1, err2} {
+		// Plan HTML with notes in read's form (ruling B11).
+		content, asides, err3 := SplitNotes(in)
+		var err4, err5 error
+		if err3 == nil {
+			if content+asides != in {
+				t.Fatalf("SplitNotes(%q) = %q + %q", in, content, asides)
+			}
+			_, err4 = ParseFragmentNoteRefs(content, math.LaTeXToOMML)
+			_, err5 = ParseNotes(asides, math.LaTeXToOMML)
+		}
+		for _, err := range []error{err1, err2, err3, err4, err5} {
 			if err != nil && err.Error() == "" {
 				t.Fatalf("empty error for %q", in)
 			}

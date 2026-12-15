@@ -208,6 +208,12 @@ func htmlRefusal(err error) error {
 
 // contentRefusal maps a refusal of the build lowering to the input's.
 func contentRefusal(err error) error {
+	if _, ok := errors.AsType[*build.NoteError](err); ok {
+		return noteRefusal(err)
+	}
+	if _, ok := errors.AsType[*build.InNoteError](err); ok {
+		return noteRefusal(err)
+	}
 	if el, ok := errors.AsType[*build.ElementError](err); ok {
 		return refuse("html<"+el.Element+">", "%s", err.Error())
 	}
@@ -227,7 +233,7 @@ func contentRefusal(err error) error {
 // referenced from its section properties, w:titlePg for a first-page
 // section, the document's even and odd headers when a story is even, and
 // read's notes (read) where their references stand.
-func fill(tpl []byte, input string, secs []section, lists *build.Lists, read *readNotes, mark func(string)) ([]byte, error) {
+func fill(tpl []byte, input string, secs []section, lists *build.Lists, read *build.ReadNotes, mark func(string)) ([]byte, error) {
 	pkg, err := opc.OpenBytes(tpl, opc.DefaultLimits())
 	if err != nil {
 		return nil, err
@@ -248,8 +254,7 @@ func fill(tpl []byte, input string, secs []section, lists *build.Lists, read *re
 	even := false
 	pics := newMedia(ws)
 	notes := build.NewNotes(ws, build.NoteOptions{Styles: func(kind build.NoteKind) error { return addNoteStyles(ws, kind) }})
-	read.writer = notes
-	opt := build.Options{CharacterStyle: templateCharacterStyle, Link: build.Linker(ws, part), LinkAnchor: build.LinkSplitter(ws, part), Image: pics.in(part), Note: notes.Add, ReadNote: read.write}
+	opt := build.Options{CharacterStyle: templateCharacterStyle, Link: build.Linker(ws, part), LinkAnchor: build.LinkSplitter(ws, part), Image: pics.in(part), Note: notes.Add, ReadNote: read.Writer(notes)}
 	for i, sec := range secs {
 		last, err := placeBlocks(h, body, final, sec.blocks, lists, opt, i+1 < len(secs) || len(sec.blocks) > 0, func(j int) {
 			if i == len(secs)/2 && j == len(sec.blocks)/2 {
@@ -293,7 +298,7 @@ func fill(tpl []byte, input string, secs []section, lists *build.Lists, read *re
 			return nil, err
 		}
 	}
-	if err := read.unreferenced(); err != nil {
+	if err := noteRefusal(read.Unreferenced()); err != nil {
 		return nil, err
 	}
 	// Finish gives every new paragraph its id.

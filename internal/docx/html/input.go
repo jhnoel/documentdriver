@@ -82,10 +82,15 @@ var emptyMarkers = map[string]bool{
 // the HTML5 parse. Document HTML (create) may hold read's <aside
 // data-notes>; elsewhere <aside> stays an unsupported element.
 func parseHTML(input string, documentHTML bool) (*htmlx.Node, error) {
-	full := ascii.Lower(strings.TrimLeftFunc(input, unicode.IsSpace))
-	document := strings.HasPrefix(full, "<!doctype") || strings.HasPrefix(full, "<html")
-	root, err := htmlx.ParseHTML(input, htmlx.Options{Document: document, SelfClosing: emptyMarkers, Strict: true, Aside: documentHTML})
+	root, err := htmlx.ParseHTML(input, htmlx.Options{Document: document(input), SelfClosing: emptyMarkers, Strict: true, Aside: documentHTML})
 	return root, htmlError("invalid HTML: ", err)
+}
+
+// document reports whether input is a whole HTML document (it opens with
+// a doctype or <html>) rather than a fragment.
+func document(input string) bool {
+	full := ascii.Lower(strings.TrimLeftFunc(input, unicode.IsSpace))
+	return strings.HasPrefix(full, "<!doctype") || strings.HasPrefix(full, "<html")
 }
 
 // errMathML replaces the parser's rejection of <math>.
@@ -138,6 +143,10 @@ type lower struct {
 	eq       LatexToOMML
 	// inNotes is set while an <aside data-notes> is lowered.
 	inNotes bool
+	// planNotes lowers a plan paragraph's notes in read's form
+	// (plan_notes.go): a <sup data-note> without data-ref is a reference
+	// to a note of the value's <aside data-notes>.
+	planNotes bool
 }
 
 // hasAttr reports whether node n carries attribute name.
@@ -306,7 +315,7 @@ func (l *lower) node(n *htmlx.Node, inline bool) ([]ev, error) {
 		// <page-number/> and <page-count/> are.
 		return l.span(n, inline)
 	}
-	if l.document && name == "sup" && hasAttr(n, "data-note") {
+	if (l.document || l.planNotes && !hasAttr(n, "data-ref")) && name == "sup" && hasAttr(n, "data-note") {
 		return noteRef(n, inline)
 	}
 	if l.document && name == "aside" {

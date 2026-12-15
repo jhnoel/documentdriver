@@ -17,6 +17,10 @@ import (
 // content, which is the content alone.
 type paragraphHTML struct {
 	Atoms []html.Atom
+	// Notes are the notes of the value's trailing <aside data-notes>,
+	// read's form of the notes its references name (paragraph.insert and
+	// paragraph.replace only; plan_notes.go).
+	Notes []html.Note
 	// Attrs are the block element's storable attributes (its tag, its
 	// style and its paragraph CSS); nil for bare inline content.
 	Attrs *html.ParaAttrs
@@ -37,7 +41,13 @@ var blockStart = regexp.MustCompile(`(?i)^\s*<(p|h[1-6])[\s/>]`)
 // own) are ignored, so a paragraph's markup as read shows it can be
 // sent back as it is.
 func parseParagraphHTML(s string) (paragraphHTML, error) {
-	return parseParagraph(s, build.InlineAtoms)
+	return parseParagraph(s, build.InlineAtoms, html.ParseFragment)
+}
+
+// parseInsertHTML is parseParagraphHTML for paragraph.insert, whose
+// html may carry new notes in read's form (parseNotesForm).
+func parseInsertHTML(s string) (paragraphHTML, error) {
+	return parseNotesForm(s, build.InlineAtoms)
 }
 
 // parseReplacementHTML reads the html of paragraph.replace: a whole
@@ -45,13 +55,14 @@ func parseParagraphHTML(s string) (paragraphHTML, error) {
 // several links may mix (docxdriver's one-link rule is for inserted
 // text), and placeholders and equations carry their addresses.
 func parseReplacementHTML(s string) (paragraphHTML, error) {
-	return parseParagraph(s, build.ParagraphAtoms)
+	return parseNotesForm(s, build.ParagraphAtoms)
 }
 
-// parseParagraph parses html s into a paragraph's atoms and attributes.
-func parseParagraph(s string, inline func([]html.Item) ([]html.Atom, error)) (paragraphHTML, error) {
+// parseParagraph parses html s into a paragraph's atoms and attributes,
+// its content lowered by fragment.
+func parseParagraph(s string, inline func([]html.Item) ([]html.Atom, error), fragment func(string, html.LatexToOMML) ([]html.Item, error)) (paragraphHTML, error) {
 	if !blockStart.MatchString(s) {
-		items, err := html.ParseFragment("<p>"+s+"</p>", math.LaTeXToOMML)
+		items, err := fragment("<p>"+s+"</p>", math.LaTeXToOMML)
 		if err != nil {
 			if isStrayParagraphEnd(err) {
 				return paragraphHTML{}, errors.New(errMixedParagraph)
@@ -61,7 +72,7 @@ func parseParagraph(s string, inline func([]html.Item) ([]html.Atom, error)) (pa
 		atoms, err := inline(items)
 		return paragraphHTML{Atoms: atoms}, err
 	}
-	items, err := html.ParseFragment(s, math.LaTeXToOMML)
+	items, err := fragment(s, math.LaTeXToOMML)
 	if err != nil {
 		if isStrayParagraphEnd(err) {
 			return paragraphHTML{}, errors.New(errMixedParagraph)
