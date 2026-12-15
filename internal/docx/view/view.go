@@ -152,9 +152,9 @@ type Rendered struct {
 	// AffectedMarkup appends to markup that references them. A filtered
 	// render has none.
 	Notes []NoteSpan
-	// unnumbered are the note revisions the markup writes with no
-	// number (ShownNotes.Collides).
-	unnumbered map[*tree.Node]bool
+	// numbers are the numbers the markup shows revisions under whose
+	// id repeats (ShownNotes.Number).
+	numbers RevisionNumbers
 }
 
 // NoteSpan is one note body of a render's asides: the note's kind
@@ -214,10 +214,10 @@ type renderer struct {
 	// docSink collects what the document's agent markup holds: the main
 	// part's, and the headers, footers and notes it includes.
 	docSink *sink
-	// unnumbered are the note revisions the markup writes with no
-	// number (noteCollisions), and numbersDecided is set once they are
-	// known, or for the render noteCollisions makes to learn them.
-	unnumbered     map[*tree.Node]bool
+	// numbers are the numbers the markup shows revisions under whose id
+	// repeats (revisionNumbers), and numbersDecided is set once they are
+	// known, or for the render revisionNumbers makes to learn them.
+	numbers        RevisionNumbers
 	numbersDecided bool
 }
 

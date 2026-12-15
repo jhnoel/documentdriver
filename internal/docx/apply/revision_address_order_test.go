@@ -14,11 +14,10 @@ import (
 )
 
 // One resolver (revisionAt) over read's list in story order: the body,
-// the headers and footers, then the notes read shows. A note revision
-// whose id an earlier story already holds has no number (ruling Q1 (c)),
-// so a body revision and a numbered note revision never share a number,
-// and the only way one address names two revisions is two in the same
-// story (ambiguous).
+// the headers and footers, then the notes read shows. A revision whose id
+// an earlier listed revision holds is numbered N~k (ruling B46), in the
+// markup, in the list and for the resolver alike, so no address names
+// two revisions.
 
 // sameIDMarks are the words of sameIDDocx that can be tracked
 // insertions: BODYA in the body, NOTEA and NOTEB in footnote 1, NOTEC in
@@ -78,70 +77,49 @@ func stillTracked(t *testing.T, path, word string) bool {
 }
 
 // TestRevisionAddressStoryOrder pins the order read numbers and the
-// resolver searches: a body revision and a footnote revision with the
-// same id show the number on the body's (the footnote's has none, and is
-// not listed), and revision:N settles the body's; two footnotes with the
-// same id show it on the first footnote's; two revisions with one id in
-// the same note are both listed, so the address is ambiguous; an id only
-// a shown note holds resolves there.
+// resolver counts (ruling B46): a body revision and a footnote revision
+// with the same id are revision:5 (the body's) and revision:5~2 (the
+// footnote's); two footnotes with one id are numbered in note order; two
+// revisions with one id in the same note in their order there; an id
+// only a shown note holds resolves there. Each number settles its own
+// word alone.
 func TestRevisionAddressStoryOrder(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		ids     map[string]string
-		number  string
-		listed  []string // the parts of the list entries with that number ("" the body)
-		markup  []string // substrings of read's markup
-		settled string   // the word accept revision:number settles; "" ambiguous
+		numbers []string // listed numbers, in list order
+		words   []string // the word each number is shown on and settles
 	}{
-		{"body then note", map[string]string{"BODYA": "5", "NOTEA": "5"}, "5", []string{""},
-			[]string{`<ins data-revision="5" data-author="X">BODYA</ins>`, `<ins data-author="X">NOTEA</ins>`}, "BODYA"},
-		{"note then later note", map[string]string{"NOTEA": "5", "NOTEC": "5"}, "5", []string{"word/footnotes.xml"},
-			[]string{`<ins data-revision="5" data-author="X">NOTEA</ins>`, `<ins data-author="X">NOTEC</ins>`}, "NOTEA"},
-		{"one note twice", map[string]string{"NOTEA": "5", "NOTEB": "5"}, "5", []string{"word/footnotes.xml", "word/footnotes.xml"},
-			[]string{`<ins data-revision="5" data-author="X">NOTEA</ins>`, `<ins data-revision="5" data-author="X">NOTEB</ins>`}, ""},
-		{"note only", map[string]string{"BODYA": "5", "NOTEA": "6"}, "6", []string{"word/footnotes.xml"},
-			[]string{`<ins data-revision="5" data-author="X">BODYA</ins>`, `<ins data-revision="6" data-author="X">NOTEA</ins>`}, "NOTEA"},
+		{"body then note", map[string]string{"BODYA": "5", "NOTEA": "5"}, []string{"5", "5~2"}, []string{"BODYA", "NOTEA"}},
+		{"note then later note", map[string]string{"NOTEA": "5", "NOTEC": "5"}, []string{"5", "5~2"}, []string{"NOTEA", "NOTEC"}},
+		{"one note twice", map[string]string{"NOTEA": "5", "NOTEB": "5"}, []string{"5", "5~2"}, []string{"NOTEA", "NOTEB"}},
+		{"body and two notes", map[string]string{"BODYA": "5", "NOTEB": "5", "NOTEC": "5"}, []string{"5", "5~2", "5~3"}, []string{"BODYA", "NOTEB", "NOTEC"}},
+		{"note only", map[string]string{"BODYA": "5", "NOTEA": "6"}, []string{"5", "6"}, []string{"BODYA", "NOTEA"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := sameIDDocx(t, c.ids)
 			markup := readMarkup(t, src)
-			for _, m := range c.markup {
-				if !strings.Contains(markup, m) {
+			for i, n := range c.numbers {
+				if m := `<ins data-revision="` + n + `" data-author="X">` + c.words[i] + `</ins>`; !strings.Contains(markup, m) {
 					t.Errorf("markup lacks %s:\n%s", m, markup)
 				}
 			}
-			_, list, ok := readRevisionLaws(t, mustRead(t, src))
-			if !ok {
-				t.Fatal("read refuses the document")
+			if got := listedRevisionIDs(t, src); !slices.Equal(got, c.numbers) {
+				t.Errorf("list %v, want %v", got, c.numbers)
 			}
-			var listed []string
-			for _, e := range list {
-				if e.number == c.number {
-					listed = append(listed, e.part)
+			for i, n := range c.numbers {
+				path := laws.Private(t, src)
+				r := commit(t, path, opsText(t, path, "direct", atRevision("accept", n)))
+				if r.Outcome != Committed {
+					t.Fatalf("accept revision:%s: %s %+v", n, r.Outcome, r.Diagnostic)
 				}
-			}
-			if !slices.Equal(listed, c.listed) {
-				t.Errorf("revision:%s listed in %q, want %q", c.number, listed, c.listed)
-			}
-			if c.settled == "" {
-				for _, op := range []string{"accept", "reject", "convert_to_formatting"} {
-					if d := refusedAt(t, src, "direct", atRevision(op, c.number)); d.Code != "ambiguous" || d.Path != "ops[0].at" {
-						t.Errorf("%s revision:%s: %s at %s (%s), want ambiguous at ops[0].at", op, c.number, d.Code, d.Path, d.Message)
+				if want := "/" + sameIDMarks[c.words[i]]; !slices.Equal(r.Parts, []string{want}) {
+					t.Errorf("accept revision:%s: parts %v, want [%s]", n, r.Parts, want)
+				}
+				for word := range c.ids {
+					if got, want := stillTracked(t, path, word), word != c.words[i]; got != want {
+						t.Errorf("accept revision:%s: %s still tracked %v, want %v", n, word, got, want)
 					}
-				}
-				return
-			}
-			path := laws.Private(t, src)
-			r := commit(t, path, opsText(t, path, "direct", atRevision("accept", c.number)))
-			if r.Outcome != Committed {
-				t.Fatalf("accept revision:%s: %s %+v", c.number, r.Outcome, r.Diagnostic)
-			}
-			if want := "/" + sameIDMarks[c.settled]; !slices.Equal(r.Parts, []string{want}) {
-				t.Errorf("accept revision:%s: parts %v, want [%s]", c.number, r.Parts, want)
-			}
-			for word := range c.ids {
-				if got, want := stillTracked(t, path, word), word != c.settled; got != want {
-					t.Errorf("accept revision:%s: %s still tracked %v, want %v", c.number, word, got, want)
 				}
 			}
 		})

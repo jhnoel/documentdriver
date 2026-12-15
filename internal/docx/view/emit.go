@@ -9,13 +9,11 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// wrapper is a revision wrapper as rendered: its id and author, and
-// whether its number is left off (bare: a note revision whose id another
-// story holds, noteCollisions).
+// wrapper is a revision wrapper as rendered: its number (the w:id, with
+// "~k" when the id repeats, renderer.numbers) and author.
 type wrapper struct {
 	set        bool
 	id, author string
-	bare       bool
 }
 
 // wrapperOf returns the revision wrapper for n, unset when n is nil.
@@ -23,15 +21,11 @@ func (e *emitter) wrapperOf(n *tree.Node) wrapper {
 	if n == nil {
 		return wrapper{}
 	}
-	return wrapper{set: true, id: model.AttrOr(n, "id"), author: model.AttrOr(n, "author"), bare: e.c.r.unnumbered[n]}
+	return wrapper{set: true, id: e.c.r.numbers.Of(n), author: model.AttrOr(n, "author")}
 }
 
-// revisionAttr is the data-revision attribute of a wrapper, empty when
-// its number is left off.
+// revisionAttr is the data-revision attribute of a wrapper.
 func (w wrapper) revisionAttr() string {
-	if w.bare {
-		return ""
-	}
 	return `data-revision="` + escapeAttr(w.id) + `" `
 }
 
@@ -559,8 +553,7 @@ func (e *emitter) content(n, ins, del *tree.Node) {
 }
 
 // runPending is the run's w:rPr/w:rPrChange identity, if it has one,
-// without its number when the change is a note revision whose id
-// another story holds (noteCollisions).
+// with the change's number (renderer.numbers).
 func (e *emitter) runPending(run *tree.Node) pending {
 	rpr := model.ChildW(run, "rPr")
 	if rpr == nil {
@@ -572,7 +565,7 @@ func (e *emitter) runPending(run *tree.Node) pending {
 	}
 	p := pending{set: true}
 	if v, ok := model.Attr(ch, "id"); ok && v != "" {
-		p.id, p.hasID = v, !e.c.r.unnumbered[ch]
+		p.id, p.hasID = e.c.r.numbers.Of(ch), true
 	}
 	if v, ok := model.Attr(ch, "author"); ok && v != "" {
 		p.author, p.hasAuthor = v, true

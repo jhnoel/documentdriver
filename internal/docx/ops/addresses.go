@@ -118,9 +118,11 @@ func (a EquationAddress) encodeJSON() *value {
 }
 
 // RevisionScope is what a revision operation's `at` names: one revision
-// ("revision:7"), or the paragraphs whose revisions are meant.
+// ("revision:7", "revision:7~2" for the second read lists with id 7), or
+// the paragraphs whose revisions are meant.
 type RevisionScope struct {
-	// ID is the revision's id in the file, "" when paragraphs are given.
+	// ID is the revision's number as read shows it (the id in the file,
+	// with "~k" when it repeats), "" when paragraphs are given.
 	ID string
 	// Paragraphs are the paragraphs whose revisions are meant.
 	Paragraphs []ParagraphAddress

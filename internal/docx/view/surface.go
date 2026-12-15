@@ -34,9 +34,9 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 	if r.story == nil {
 		r.story = r.storyParaIDs(ids)
 	}
-	if r.view == Markup && f == nil && !r.numbersDecided {
+	if r.view == Markup && !r.numbersDecided {
 		r.numbersDecided = true
-		r.unnumbered = r.noteCollisions(ids)
+		r.numbers = r.revisionNumbers(ids)
 	}
 	notes := r.loadNotes(f == nil)
 	r.assignNoteLabels(notes)
@@ -44,7 +44,7 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 	ctx.notes = notes
 	ctx.paraIDs = ids
 	r.docSink = ctx.sink
-	out := &Rendered{unnumbered: r.unnumbered}
+	out := &Rendered{numbers: r.numbers}
 	if r.agent {
 		out.StyleIDs, out.Sources = ctx.sink.classes, ctx.sink.sources
 	}

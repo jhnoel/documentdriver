@@ -124,20 +124,23 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 }
 
 // listRevisions is the revisions read kind: the body's tracked changes,
-// then those of every header and footer part the sections reference,
-// then those of the footnotes and endnotes read shows (view.NotesShown),
-// each with its part and, for a note's, the address read shows it under
-// (paragraph). A note revision whose id another story holds is left out:
-// read shows it with no number (ShownNotes.Collides). The notes are
-// rendered only when a notes part holds a revision element, so a
-// document without note revisions lists exactly what it listed before.
+// then those of every header and footer part the sections use
+// (view.ChromePartNames, the order the markup and the revision address
+// resolver use), then those of the footnotes and endnotes read shows
+// (view.NotesShown), each with its part and, for a note's, the address
+// read shows it under (paragraph). Each is listed under the number read's
+// markup shows (ruling B46): its stored id, with "~k" for the kth entry
+// with that id. The notes are rendered only when a notes part holds a
+// revision element, so a document without note revisions lists exactly
+// what it listed before.
 func listRevisions(st *model.Document, opt Options) (Object, error) {
 	pkg, x := st.Pkg, st.XML
 	revisions := []any{}
+	var number func(*tree.Node) string
 	add := func(entries []revisionEntry, part string, where func(revisionEntry) string) {
 		for _, e := range entries {
 			o := Object{
-				"id": "revision:" + e.id, "kind": e.kind, "author": e.author, "date": e.date,
+				"id": "revision:" + number(e.node), "kind": e.kind, "author": e.author, "date": e.date,
 				"paragraph_index": e.paragraph, "locator": e.locator, "text": e.text,
 			}
 			if part != "" {
@@ -151,22 +154,28 @@ func listRevisions(st *model.Document, opt Options) (Object, error) {
 			revisions = append(revisions, o)
 		}
 	}
+	var shown *view.ShownNotes
+	if notesHaveRevisions(pkg) {
+		var err error
+		if shown, err = view.NotesShownOf(st, view.Options{Equation: opt.Equation, SectionInventory: true}); err != nil {
+			return nil, mathErr(err)
+		}
+		number = shown.Number
+	} else {
+		number = view.StoryRevisionNumbers(pkg, x).Of
+	}
 	if b := x.Body(); b != nil {
 		add(collectRevisions(b), "", nil)
 	}
-	for _, name := range chromePartNames(pkg, x) {
+	for _, name := range view.ChromePartNames(pkg, x) {
 		px, ok := pkg.Part(name)
 		if !ok || px.Root() == nil {
 			continue
 		}
 		add(collectRevisions(px.Root()), name, nil)
 	}
-	if !notesHaveRevisions(pkg) {
+	if shown == nil {
 		return Object{"revisions": revisions}, nil
-	}
-	shown, err := view.NotesShownOf(st, view.Options{Equation: opt.Equation, SectionInventory: true})
-	if err != nil {
-		return nil, mathErr(err)
 	}
 	ids := map[*tree.Node]string{}
 	for _, p := range view.StoryParagraphs(st) {
@@ -180,7 +189,7 @@ func listRevisions(st *model.Document, opt Options) (Object, error) {
 		}
 		var kept []revisionEntry
 		for _, e := range collectRevisions(px.Root()) {
-			if shown.Holds(e.node) && !shown.Collides(e.node) {
+			if shown.Holds(e.node) {
 				kept = append(kept, e)
 			}
 		}

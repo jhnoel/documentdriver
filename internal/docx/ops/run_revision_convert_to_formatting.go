@@ -25,9 +25,10 @@ var opRevisionConvertToFormatting = OpDef{
 // struck through and live again, paragraph marks and rows kept unmarked,
 // property changes accepted (revise.Convert). A revision address converts
 // the one revision it names (revisionAt, as revision.accept and
-// revision.reject resolve it: in the body, a header or footer, or a
-// footnote or endnote read shows and numbers; none is not_found, two or
-// more ambiguous, only in notes read does not show operation_failed; docxdriver
+// revision.reject resolve it: the revision read lists under that number,
+// "N" or "N~k", in the body, a header or footer, or a footnote or
+// endnote read shows; none is not_found, only in notes read does not
+// show operation_failed; docxdriver
 // converts every revision with the id and writes the file when there is
 // none). With all (or an author alone), the other stories all covers
 // are converted too, as revision.accept and revision.reject settle them

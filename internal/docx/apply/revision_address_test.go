@@ -19,8 +19,8 @@ import (
 // Ruling B39 (T37 C3): revision:N names the revision whose file id is N
 // in the body, then the headers and footers the sections use, then the
 // footnotes and endnotes read shows; one in a note read does not show is
-// refused (operation_failed), and a note revision whose id another story
-// holds has no number (ruling Q1 (c)) and is never named.
+// refused (operation_failed). A revision whose id an earlier listed one
+// holds is revision:N~k (ruling B46).
 
 // listedRevisionIDs returns the numbers of read --kind revisions of the
 // document at path, in list order.
@@ -315,7 +315,7 @@ func TestRevisionAddressSequence(t *testing.T) {
 }
 
 // collidingNotesPackage writes a document whose note revisions repeat ids
-// other stories hold (ruling Q1 (c)) and returns its path: the body holds
+// other stories hold (ruling B46) and returns its path: the body holds
 // w:ins 1, the header w:del 9; footnote 1 w:ins 1 and w:ins 20;
 // footnote 2 a deleted paragraph mark 9 and a w:rPrChange 20; footnote
 // 3, which nothing references, w:ins 30 and w:ins 7; footnote 4 w:ins
@@ -373,12 +373,12 @@ func collidingNotesPackage(t *testing.T) string {
 	return path
 }
 
-// TestRevisionAddressCollisions (T37 C3 with ruling Q1 (c), and row X14):
-// on a built document, revision:N settles or converts the revision read
-// shows number N on, never a note revision that has no number because
-// another story holds its id, nor one in a note nothing references; an
-// id only an unshown note holds is operation_failed, and all still
-// settles that note.
+// TestRevisionAddressCollisions (T37 C3 with ruling B46, and row X14):
+// on a built document, revision:N settles or converts the first listed
+// revision with id N, revision:N~k the kth (a note revision whose id an
+// earlier story holds), never one in a note nothing references (it is
+// not listed and does not count); an id only an unshown note holds is
+// operation_failed, and all still settles that note.
 func TestRevisionAddressCollisions(t *testing.T) {
 	src := collidingNotesPackage(t)
 	for _, c := range []struct {
@@ -431,6 +431,41 @@ func TestRevisionAddressCollisions(t *testing.T) {
 				t.Errorf("%s: the revision on %q was settled too (left %q)", label, k, left)
 			}
 		}
+	}
+	for _, c := range []struct {
+		op, at, part string
+		gone, kept   string // the stored revision the op settles, and the one with its id that stays
+	}{
+		{"accept", "1~2", footnotes, `<w:ins w:id="1" w:author="A" w:date="2020-01-01T00:00:00Z"><w:r><w:t xml:space="preserve"> One`, `<w:t xml:space="preserve">Body`},
+		{"convert_to_formatting", "1~2", footnotes, `<w:ins w:id="1" w:author="A" w:date="2020-01-01T00:00:00Z"><w:r><w:t xml:space="preserve"> One`, `<w:t xml:space="preserve">Body`},
+		{"reject", "9~2", footnotes, `<w:rPr><w:del w:id="9"`, `<w:p><w:del w:id="9"`},
+		{"accept", "20~2", footnotes, `<w:rPrChange w:id="20"`, `<w:ins w:id="20"`},
+		{"accept", "41~2", endnotes, `<w:del w:id="41"`, `<w:ins w:id="41"`},
+	} {
+		label := c.op + " revision:" + c.at
+		path := laws.Private(t, src)
+		r := commit(t, path, opsText(t, path, "direct", atRevision(c.op, c.at)))
+		if r.Outcome != Committed {
+			t.Fatalf("%s: %s %+v", label, r.Outcome, r.Diagnostic)
+		}
+		if !slices.Equal(r.Parts, []string{c.part}) {
+			t.Errorf("%s: parts %v, want [%s]", label, r.Parts, c.part)
+		}
+		xml := ""
+		for _, part := range []string{"word/document.xml", "word/header1.xml", "word/footnotes.xml", "word/endnotes.xml"} {
+			xml += partXML(t, path, part)
+		}
+		if strings.Contains(xml, c.gone) {
+			t.Errorf("%s: %s is still there", label, c.gone)
+		}
+		if !strings.Contains(xml, c.kept) {
+			t.Errorf("%s: %s was settled too", label, c.kept)
+		}
+	}
+	// The unshown footnote 3's w:ins 30 is not listed, so footnote 4's
+	// is revision:30 and there is no revision:30~2.
+	if d := refusedAt(t, src, "direct", atRevision("accept", "30~2")); d.Code != "not_found" || d.Path != "ops[0].at" {
+		t.Errorf("accept revision:30~2: %s at %s (%s), want not_found", d.Code, d.Path, d.Message)
 	}
 	// X14: an id only the unreferenced footnote 3 holds.
 	for _, op := range []string{"accept", "reject", "convert_to_formatting"} {

@@ -340,8 +340,8 @@ func (r *RevisionScope) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	switch v.Kind {
 	case cli.String:
 		id, ok := strings.CutPrefix(v.Str, "revision:")
-		if !ok || !ascii.Digits(id) {
-			bad(d, v, path, "at must be a revision address (revision:N, N the revision's decimal id) or a list of paragraph addresses")
+		if !ok || !isRevisionNumber(id) {
+			bad(d, v, path, "at must be a revision address (revision:N, N the revision's decimal id, with ~k (k from 2) for the kth revision read lists with that id) or a list of paragraph addresses")
 			return
 		}
 		*r = RevisionScope{ID: id}
@@ -355,6 +355,14 @@ func (r *RevisionScope) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		return
 	}
 	bad(d, v, path, "at is a revision address (revision:7) or a list of paragraph addresses")
+}
+
+// isRevisionNumber reports whether s is a revision number as read shows
+// it: the decimal id, optionally followed by "~k" (k from 2, no leading
+// zero), as a repeated paragraph id is numbered.
+func isRevisionNumber(s string) bool {
+	id, dup, hasDup := strings.Cut(s, "~")
+	return ascii.Digits(id) && (!hasDup || validDuplicate(dup))
 }
 
 // validDuplicate reports whether n is the N of a duplicated id's "~N":

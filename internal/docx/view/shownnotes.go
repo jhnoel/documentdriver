@@ -19,9 +19,9 @@ type ShownNotes struct {
 	// each in the aside's order.
 	Order []ShownNote
 	set   map[*tree.Node]bool
-	// unnumbered are the revisions inside these notes the markup
-	// writes with no number (Collides).
-	unnumbered map[*tree.Node]bool
+	// numbers are the numbers the render's markup shows revisions
+	// under whose id repeats (Number).
+	numbers RevisionNumbers
 }
 
 // NotesShown returns the notes r's asides show: for each note region
@@ -34,7 +34,7 @@ func NotesShown(r *Rendered) *ShownNotes {
 	if r == nil {
 		return s
 	}
-	s.unnumbered = r.unnumbered
+	s.numbers = r.numbers
 	for _, g := range r.Regions {
 		if g.Kind != RegionNote {
 			continue
@@ -83,13 +83,14 @@ func noteOf(n *tree.Node) *tree.Node {
 	return nil
 }
 
-// Collides reports whether rev, a revision inside one of s's notes,
-// repeats the id of a revision another story holds: the body, a header
-// or footer part the sections use, or a note s shows earlier in story
-// order (the footnotes part, then the endnotes part, each in document
-// order). The markup s came from writes such a revision with no number,
-// so read does not list it and revision:N never names it (T37, ruling
-// Q1 (c)); only all settles it. A nil s reports nothing.
-func (s *ShownNotes) Collides(rev *tree.Node) bool {
-	return s != nil && s.unnumbered[rev]
+// Number returns the number the markup s came from shows revision rev
+// under (ruling B46): its w:id, with "~k" when it is the kth revision
+// with that id in read --kind revisions' order (the body, the header and
+// footer parts the sections use, then the revisions of the notes s
+// shows). A nil s gives the stored id.
+func (s *ShownNotes) Number(rev *tree.Node) string {
+	if s == nil {
+		return model.AttrOr(rev, "id")
+	}
+	return s.numbers.Of(rev)
 }

@@ -140,7 +140,7 @@ func TestNoteRevisionsListedCorpus(t *testing.T) {
 }
 
 // collidingNotesDocx is a document whose note revisions repeat ids other
-// stories hold (T37 ruling Q1 (c)): the body holds w:ins 1, the header
+// stories hold (ruling B46): the body holds w:ins 1, the header
 // w:del 9; footnote 1 holds w:ins 1 and w:ins 20; footnote 2 a deleted
 // paragraph mark 9 and a w:rPrChange 20; footnote 3, which nothing
 // references, w:ins 30; footnote 4 (its paragraph addressed 0000F004)
@@ -186,11 +186,11 @@ func collidingNotesDocx(t *testing.T) []byte {
 	)
 }
 
-// TestNoteRevisionsListedFixture (T37 C2): the list shows the body's and
-// the header's revisions as before, then the revisions of the notes read
-// shows, footnotes then endnotes; a note nothing references is not
-// listed, nor a note revision whose id another story holds (ruling
-// Q1 (c): read shows it with no number).
+// TestNoteRevisionsListedFixture (T37 C2, ruling B46): the list shows
+// the body's and the header's revisions, then the revisions of the notes
+// read shows, footnotes then endnotes; a note nothing references is not
+// listed and does not count; a revision whose id an earlier entry holds
+// is listed as revision:N~k, k counting the entries with that id.
 func TestNoteRevisionsListedFixture(t *testing.T) {
 	list := listedRevisions(t, collidingNotesDocx(t))
 	var got []string
@@ -201,9 +201,13 @@ func TestNoteRevisionsListedFixture(t *testing.T) {
 	want := []string{
 		`revision:1 ins  1 p1:0-4 "Body" -`,
 		`revision:9 del word/header1.xml 1 p1:0-4 "Head" -`,
+		`revision:1~2 ins word/footnotes.xml 2 p2:1-5 " One" 0000B001`,
 		`revision:20 ins word/footnotes.xml 2 p2:5-12 " Twenty" 0000B001`,
+		`revision:9~2 del word/footnotes.xml 3 p3:6-6 "" 0000B001`,
+		`revision:20~2 rPrChange word/footnotes.xml 3 p3:0-0 "" 0000B001`,
 		`revision:30 ins word/footnotes.xml 6 p6:1-8 " Thirty" 0000F004`,
 		`revision:41 ins word/footnotes.xml 6 p6:8-17 " FortyOne" 0000F004`,
+		`revision:41~2 del word/endnotes.xml 2 p2:1-6 " Gone" 0000B001`,
 		`revision:50 del word/endnotes.xml 2 p2:6-12 " Fifty" 0000B001`,
 	}
 	if !slices.Equal(got, want) {
@@ -229,5 +233,32 @@ func TestNoteRevisionsNoRender(t *testing.T) {
 	}
 	if got := encodeResult(t, r); !strings.Contains(got, `"id":"revision:1"`) || strings.Contains(got, `"part"`) {
 		t.Errorf("revisions: %s", got)
+	}
+}
+
+// TestRepeatedRevisionIDsListed (ruling B46): with no note revisions (no
+// render), a body id held by three revisions and a header revision with
+// the same id are listed as revision:5, revision:5~2, revision:5~3, then
+// the header's revision:5~4; ids that do not repeat are listed as stored.
+func TestRepeatedRevisionIDsListed(t *testing.T) {
+	ins := func(id, text string) string {
+		return `<w:ins w:id="` + id + `" w:author="A"><w:r><w:t>` + text + `</w:t></w:r></w:ins>`
+	}
+	b := buildDocx(t,
+		part{"word/document.xml", docHead + `<w:p w14:paraId="0000B001">` + ins("5", "a") + ins("5", "b") + ins("6", "c") + `</w:p>` +
+			`<w:p w14:paraId="0000B002">` + ins("5", "d") + `</w:p>` +
+			`<w:sectPr><w:headerReference w:type="default" r:id="r3"/></w:sectPr>` + docTail},
+		part{"word/_rels/document.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="r3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>`},
+		part{"word/header1.xml", `<w:hdr xmlns:w="` + nsW + `"><w:p>` + ins("5", "h") + `</w:p></w:hdr>`},
+	)
+	var got []string
+	for _, e := range listedRevisions(t, b) {
+		n := asNoteEntry(e)
+		got = append(got, n.id+" "+n.text+" "+n.part)
+	}
+	want := []string{"revision:5 a ", "revision:5~2 b ", "revision:6 c ", "revision:5~3 d ", "revision:5~4 h word/header1.xml"}
+	if !slices.Equal(got, want) {
+		t.Errorf("revisions %q, want %q", got, want)
 	}
 }

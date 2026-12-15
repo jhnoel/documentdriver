@@ -79,10 +79,11 @@ func (env *Env) settle(at *RevisionScope, author *RevisionAuthor, accept bool) e
 	return err
 }
 
-// settleOne settles the one revision revision:id names (revisionAt: in
-// the body, a header or footer the sections use, or a footnote or
-// endnote read shows and numbers; none is not_found, two or more
-// ambiguous, only in notes read does not show operation_failed).
+// settleOne settles the one revision revision:id names (revisionAt: the
+// revision read lists under that number, "N" or "N~k", in the body, a
+// header or footer the sections use, or a footnote or endnote read
+// shows; none is not_found, only in notes read does not show
+// operation_failed).
 func (env *Env) settleOne(snap *model.Package, main string, x *model.XML, id string, accept bool) error {
 	part, px, rev, err := env.revisionAt(snap, main, x, id)
 	if err != nil {

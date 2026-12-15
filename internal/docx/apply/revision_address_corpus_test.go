@@ -1,10 +1,12 @@
 package apply
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -24,8 +26,8 @@ import (
 
 // shownNumber matches a revision number in read's markup: a tracked
 // change's data-revision and a paragraph mark's data-break-ins or
-// data-break-del. A note revision whose id another story holds is shown
-// with an empty one (ruling Q1 (c)).
+// data-break-del. Every revision the markup shows has one (ruling B46:
+// a repeated id is shown as "N~k"), so an empty one is a defect.
 var shownNumber = regexp.MustCompile(`data-(?:revision|break-ins|break-del)="([^"]*)"`)
 
 // noteAsideRE matches one notes aside of read's markup and its kind.
@@ -42,11 +44,12 @@ type listedRevision struct {
 type revisionLaws struct {
 	// Read is 1 when read accepted the document.
 	Read int
-	// Numbers counts the revision numbers its markup shows, Unnumbered
-	// the revisions shown with an empty one, NoteNumbers those of its
-	// notes' asides, and Settled the note numbers whose dry-run accept
-	// held L2 and L3.
-	Numbers, Unnumbered, NoteNumbers, Settled int
+	// Numbers counts the revision numbers its markup shows, NoteNumbers
+	// those of its notes' asides, and Settled the note numbers whose
+	// dry-run accept held L2 and L3; Repeated counts the body, header and
+	// footer entries whose id another entry holds, and RepeatedSettled
+	// those whose dry-run accept held L3.
+	Numbers, NoteNumbers, Settled, Repeated, RepeatedSettled int
 }
 
 // readRevisionLaws returns read's markup and its revisions list of b,
@@ -162,7 +165,7 @@ func checkNoteNumbers(t *testing.T, path, markup string, list []listedRevision, 
 				t.Errorf("L2 accept revision:%s (a paragraph mark): changed %v deleted %v, want %s in one of them", number, changed, deleted, entry.paragraph)
 				ok = false
 			}
-			want := slices.Delete(slices.Clone(list), at, at+1)
+			want := renumbered(slices.Delete(slices.Clone(list), at, at+1))
 			if !sameEntries(after, want) {
 				t.Errorf("L3 accept revision:%s: list after %v, want %v", number, after, want)
 				ok = false
@@ -174,20 +177,98 @@ func checkNoteNumbers(t *testing.T, path, markup string, list []listedRevision, 
 	}
 }
 
+// checkRepeatedNumbers holds law L3 for every entry of the body, a
+// header or a footer whose id another entry holds (ruling B46): a
+// dry-run accept at its address (N or N~k) commits and takes exactly
+// that entry off the list, the rest renumbered positionally (renumbered),
+// so each address names the element its entry came from. Note entries
+// are checkNoteNumbers'.
+func checkRepeatedNumbers(t *testing.T, path string, list []listedRevision, o *revisionLaws) {
+	t.Helper()
+	for at, e := range list {
+		if !repeatedID(list, e.number) || strings.HasPrefix(e.part, "word/footnotes") || strings.HasPrefix(e.part, "word/endnotes") {
+			continue
+		}
+		o.Repeated++
+		_, _, _, after := dryRunAccept(t, path, e.number)
+		if want := renumbered(slices.Delete(slices.Clone(list), at, at+1)); !sameEntries(after, want) {
+			t.Errorf("L3 accept revision:%s: list after %v, want %v", e.number, after, want)
+			continue
+		}
+		o.RepeatedSettled++
+	}
+}
+
+// storedID is the stored w:id of a listed number: the number without
+// its "~k".
+func storedID(number string) string {
+	id, _, _ := strings.Cut(number, "~")
+	return id
+}
+
+// repeatedID reports whether another entry of list has number's stored
+// id.
+func repeatedID(list []listedRevision, number string) bool {
+	n := 0
+	for _, e := range list {
+		if storedID(e.number) == storedID(number) {
+			n++
+		}
+	}
+	return n > 1
+}
+
+// renumbered returns list numbered as read numbers it (ruling B46): the
+// first entry with a stored id under the id, the kth under "id~k".
+func renumbered(list []listedRevision) []listedRevision {
+	seen := map[string]int{}
+	out := make([]listedRevision, len(list))
+	for i, e := range list {
+		id := storedID(e.number)
+		seen[id]++
+		e.number = id
+		if k := seen[id]; k > 1 {
+			e.number = id + "~" + strconv.Itoa(k)
+		}
+		out[i] = e
+	}
+	return out
+}
+
+// distinctNumbers returns what is wrong with list's numbers (L1, ruling
+// B46): an address listed twice, or a list not numbered positionally;
+// "" when nothing is.
+func distinctNumbers(list []listedRevision) string {
+	seen := map[string]bool{}
+	for _, e := range list {
+		if seen[e.number] {
+			return "revision:" + e.number + " is listed twice"
+		}
+		seen[e.number] = true
+	}
+	if want := renumbered(list); !sameEntries(list, want) {
+		return fmt.Sprintf("list %v is not numbered in list order (want %v)", list, want)
+	}
+	return ""
+}
+
 // sameEntries reports whether two lists hold the same numbers in the
 // same parts in the same order (positions and locations may move).
 func sameEntries(a, b []listedRevision) bool {
 	return slices.EqualFunc(a, b, func(x, y listedRevision) bool { return x.number == y.number && x.part == y.part })
 }
 
-// TestRevisionNumbersCorpus (T37 laws L1, L2 and L3, DOCX_CORPUS): on
-// every corpus document read accepts, every revision number its markup
-// shows (data-revision, data-break-ins, data-break-del; an empty one is
-// a number left off, ruling Q1 (c)) is the number of an entry of read
-// --kind revisions (L1). Every number a note's aside shows names, as
-// revision:N, the revision of that note: a dry-run revision.accept
-// commits, its parts are that notes part, its changed is the entry's
-// paragraph (L2), and the list after lacks exactly that entry (L3).
+// TestRevisionNumbersCorpus (T37 laws L1, L2 and L3 with ruling B46,
+// DOCX_CORPUS): on every corpus document read accepts, every revision
+// its markup shows has a number (data-revision, data-break-ins,
+// data-break-del), each the number of an entry of read --kind
+// revisions, and the list holds no address twice and is numbered in
+// list order (N, then N~2, ...) (L1). Every number a note's aside shows
+// names, as revision:N, the revision of that note: a dry-run
+// revision.accept commits, its parts are that notes part, its changed is
+// the entry's paragraph (L2), and the list after lacks exactly that
+// entry, the rest renumbered positionally (L3); likewise every body,
+// header and footer entry whose id repeats (L3).
 func TestRevisionNumbersCorpus(t *testing.T) {
 	dir := os.Getenv("DOCX_CORPUS")
 	if dir == "" {
@@ -206,12 +287,11 @@ func TestRevisionNumbersCorpus(t *testing.T) {
 		for _, e := range list {
 			listed[e.number] = true
 		}
+		if err := distinctNumbers(list); err != "" {
+			t.Errorf("L1: %s", err)
+		}
 		var missing []string
 		for _, m := range shownNumber.FindAllStringSubmatch(markup, -1) {
-			if m[1] == "" {
-				o.Unnumbered++
-				continue
-			}
 			o.Numbers++
 			if !listed[m[1]] && !slices.Contains(missing, m[0]) {
 				missing = append(missing, m[0])
@@ -220,16 +300,19 @@ func TestRevisionNumbersCorpus(t *testing.T) {
 		if len(missing) > 0 {
 			t.Errorf("L1: markup shows revision numbers read --kind revisions does not list: %v", missing)
 		}
-		checkNoteNumbers(t, laws.Private(t, f.Path), markup, list, o)
+		private := laws.Private(t, f.Path)
+		checkNoteNumbers(t, private, markup, list, o)
+		checkRepeatedNumbers(t, private, list, o)
 	}) {
 		sum.Read += r.Value.Read
 		sum.Numbers += r.Value.Numbers
-		sum.Unnumbered += r.Value.Unnumbered
+		sum.Repeated += r.Value.Repeated
+		sum.RepeatedSettled += r.Value.RepeatedSettled
 		sum.NoteNumbers += r.Value.NoteNumbers
 		sum.Settled += r.Value.Settled
 	}
-	t.Logf("documents read %d; numbers shown %d (unnumbered %d); note numbers %d, settled by address %d",
-		sum.Read, sum.Numbers, sum.Unnumbered, sum.NoteNumbers, sum.Settled)
+	t.Logf("documents read %d; numbers shown %d; note numbers %d, settled by address %d; repeated-id entries %d, settled by address %d",
+		sum.Read, sum.Numbers, sum.NoteNumbers, sum.Settled, sum.Repeated, sum.RepeatedSettled)
 	if !corpustest.Sharded() && sum.NoteNumbers == 0 {
 		t.Error("no corpus document shows a note revision number: L2 checked nothing")
 	}
