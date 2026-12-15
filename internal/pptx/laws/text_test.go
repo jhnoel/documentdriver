@@ -22,9 +22,10 @@ import (
 
 // The text laws through the read model:
 //
-//   - agreement: the read model's HTML parses in the text grammar, is a
-//     fixed point of text.Normalise, and shows the same body as
-//     text.ReadBody of the same p:txBody;
+//   - agreement: the read model's HTML parses in the text grammar (its
+//     equations under the object's address, text.ParseAt), is a fixed
+//     point of text.Normalise, and shows the same body as text.ReadBody
+//     of the same p:txBody;
 //   - set round trip: html(read(set(h))) == Normalise(h), for h an edit
 //     of every text body (text appended, bold toggled, a scheme colour,
 //     alignment, a new paragraph), all bodies of a deck written at once
@@ -144,6 +145,20 @@ func agentEdit(b text.Body) text.Body {
 	return out
 }
 
+// foreignRef returns the first equation placeholder's data-ref that
+// text.ParseAt left unresolved, one not under the address it was given,
+// or "".
+func foreignRef(b text.Body) string {
+	for _, p := range b.Paras {
+		for _, r := range p.Runs {
+			if r.Ref != "" {
+				return r.Ref
+			}
+		}
+	}
+	return ""
+}
+
 // span is a byte range of a slide part to replace.
 type span struct {
 	s, e int
@@ -259,13 +274,19 @@ func checkTextDeck(t *testing.T, path string, c textTally) {
 		want[part] = map[string]string{}
 		for _, o := range objs {
 			c["bodies"]++
-			b, err := text.Parse(o.html)
+			at := s.Name + "/" + o.id // equations show under it
+			b, err := text.ParseAt(o.html, at)
 			if err != nil {
 				c["model html does not parse: "+reNum.ReplaceAllString(err.Error(), "N")]++
 				t.Errorf("%s %s %s: %v\n%s", path, part, o.id, err, o.html)
 				continue
 			}
-			if got := text.Render(b); got != o.html {
+			if ref := foreignRef(b); ref != "" {
+				c["model data-ref not under the object's address"]++
+				t.Errorf("%s %s %s: data-ref %q is not an equation of %s\n%s", path, part, o.id, ref, at, o.html)
+				continue
+			}
+			if got := text.RenderAt(b, at); got != o.html {
 				c["model html not a fixed point of Normalise"]++
 				t.Errorf("%s %s %s: Normalise\n%s\n%s", path, part, o.id, o.html, got)
 			}
@@ -285,7 +306,7 @@ func checkTextDeck(t *testing.T, path string, c textTally) {
 			}
 			s, e2 := paragraphSpan(o.body)
 			spans = append(spans, span{s, e2, frag})
-			want[part][o.id] = text.Render(e)
+			want[part][o.id] = text.RenderAt(e, at)
 		}
 		if len(spans) == 0 {
 			continue

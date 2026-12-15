@@ -41,6 +41,31 @@ func TestEquationRead(t *testing.T) {
 	}
 }
 
+// TestEquationParseAt: read's html of the text at an address parses
+// back, under that address, to the body ReadBody reads; a data-ref under
+// another address is not taken as one of its equations.
+func TestEquationParseAt(t *testing.T) {
+	f := newFake(t, sp(eqBody))
+	read := ReadBody(f.body(0))
+	b, err := ParseAt(eqHTML, "slide1/s3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !Equal(b, read) {
+		t.Errorf("ParseAt(read's html) shows\n%s\nReadBody\n%s", Render(b), Render(read))
+	}
+	if got := RenderAt(b, "slide1/s3"); got != eqHTML {
+		t.Errorf("RenderAt(ParseAt(h)):\n got %s\nwant %s", got, eqHTML)
+	}
+	other, err := ParseAt(eqHTML, "slide1/s4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Equal(other, read) {
+		t.Errorf("another shape's equations read as this one's: %s", Render(other))
+	}
+}
+
 func TestEquationIdentity(t *testing.T) {
 	f := newFake(t, sp(eqBody))
 	if err := SetAt(f, eqHTML, nil, "slide1/s3", nil); err != nil {

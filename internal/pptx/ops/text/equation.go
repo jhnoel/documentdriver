@@ -2,6 +2,7 @@ package text
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -76,6 +77,28 @@ func eqNumber(ref, at string, n int) (int, bool) {
 		return 0, false
 	}
 	return k, true
+}
+
+// ParseAt is Parse for the html read shows of the text at the address
+// at (the inverse of RenderAt): a placeholder whose data-ref is
+// at/equation:n is read as equation n (Run.Eq), so the body shows the
+// same as ReadBody of that text. A data-ref under another address keeps
+// it (Run.Ref), as Parse reads it.
+func ParseAt(h, at string) (Body, error) {
+	b, err := Parse(h)
+	if err != nil {
+		return Body{}, err
+	}
+	for pi := range b.Paras {
+		runs := b.Paras[pi].Runs
+		for ri := range runs {
+			// The body is not known here, so any n the grammar allows.
+			if k, ok := eqNumber(runs[ri].Ref, at, math.MaxInt); ok {
+				runs[ri].Eq, runs[ri].Ref = k, ""
+			}
+		}
+	}
+	return b, nil
 }
 
 // resolve numbers the equation placeholders of want (Run.Ref) as the
