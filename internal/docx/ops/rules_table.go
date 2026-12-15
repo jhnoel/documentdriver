@@ -59,6 +59,22 @@ func asciiWord(s string) bool {
 	return true
 }
 
+// tableAddressRule states the table address rule for the given kinds,
+// as help lists it: "at is a table:N/row:N address (N from 1), or
+// $name/row:N with an alias an earlier as defined".
+func tableAddressRule(kinds []string) string {
+	var form, alias strings.Builder
+	alias.WriteString("$name")
+	for i, k := range kinds {
+		if i > 0 {
+			form.WriteString("/")
+			alias.WriteString("/" + k + "N")
+		}
+		form.WriteString(k + "N")
+	}
+	return "at is a " + form.String() + " address (N from 1), or " + alias.String() + " with an alias an earlier as defined"
+}
+
 // addressRule returns the table address rule for the given depth.
 func addressRule[T any](depth int, at func(*T) string, example string) Rule {
 	return addressRuleAs([]string{"table:", "row:", "cell:"}[:depth], at, example)
@@ -66,7 +82,7 @@ func addressRule[T any](depth int, at func(*T) string, example string) Rule {
 
 // addressRuleAs returns the table address rule for the given kinds.
 func addressRuleAs[T any](kinds []string, at func(*T) string, example string) Rule {
-	return ruleX(`expected <form> address, got "…" | invalid table address component "…"`,
+	return ruleX(tableAddressRule(kinds),
 		func(t *T) (string, string, bool) {
 			msg, bad := tableAddressAs(at(t), kinds)
 			return msg, "at", bad
@@ -172,7 +188,7 @@ func borderRules[T any](borders func(*T) *TableBorders, op, at string) []Rule {
 
 // clearRule is clear_valid: the first clear entry not in names.
 func clearRule[T any](clearOf func(*T) []string, names []string, example string) Rule {
-	return ruleX(`unknown clear property "…"`,
+	return ruleX("format.clear lists only "+strings.Join(names, ", "),
 		func(t *T) (string, string, bool) {
 			for i, c := range clearOf(t) {
 				if !slices.Contains(names, c) {
@@ -294,7 +310,8 @@ const countMsg = "count must be 1..100"
 // badCount reports whether count n lies outside 1 to 100.
 func badCount(n uint32) bool { return n == 0 || n > 100 }
 
-const groupAliasMsg = "invalid inserted table group alias"
+// aliasMsg is the rule of an op's `as`: the alias grammar.
+const aliasMsg = "as must match [A-Za-z_][A-Za-z0-9_]*"
 
 var deleteTableRules = []Rule{
 	addressRule(1, func(d *DeleteTable) string { return d.At },
@@ -304,7 +321,7 @@ var deleteTableRules = []Rule{
 var insertRowsRules = []Rule{
 	addressRule(2, func(r *InsertRows) string { return r.At },
 		`{"op":"row.insert","at":"table:1/row:0","position":"after","count":1}`),
-	rule(groupAliasMsg, "as",
+	rule(aliasMsg, "as",
 		func(r *InsertRows) bool { return r.Alias != nil && !cli.ValidAlias(*r.Alias) },
 		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"as":"new rows"}`),
 	rule(countMsg, "count",
@@ -323,7 +340,7 @@ var deleteRowsRules = []Rule{
 var insertColumnsRules = []Rule{
 	addressRuleAs(columnAddress, func(c *InsertColumns) string { return c.At },
 		`{"op":"column.insert","at":"table:1/row:1","position":"after","count":1}`),
-	rule(groupAliasMsg, "as",
+	rule(aliasMsg, "as",
 		func(c *InsertColumns) bool { return c.Alias != nil && !cli.ValidAlias(*c.Alias) },
 		`{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"as":"new columns"}`),
 	rule(countMsg, "count",
@@ -372,10 +389,10 @@ var insertTableRules = []Rule{
 			}
 			return "", "", false
 		}, `{"op":"table.insert","at":"0000000A","position":"after","rows":0,"columns":2}`),
-	rule("invalid alias", "as",
+	rule(aliasMsg, "as",
 		func(t *InsertTable) bool { return t.Alias != nil && !cli.ValidAlias(*t.Alias) },
 		`{"op":"table.insert","at":"0000000A","position":"after","rows":1,"columns":1,"as":"t-1"}`),
-	ruleX("cells has N rows but the table has R: remove cells[R..] (row R+1[ to row N])",
+	ruleX("cells has at most rows rows",
 		func(t *InsertTable) (string, string, bool) {
 			if t.Cells == nil || len(*t.Cells) <= int(t.Rows) {
 				return "", "", false
@@ -388,7 +405,7 @@ var insertTableRules = []Rule{
 			return fmt.Sprintf("cells has %d rows but the table has %d: remove cells[%d..] (row %d%s)",
 				n, t.Rows, t.Rows, t.Rows+1, to), "cells", true
 		}, `{"op":"table.insert","at":"0000000A","position":"after","rows":1,"columns":1,"cells":[["a"],["b"],["c"]]}`),
-	ruleX("cells[I] (row I+1) has N cells but the table has C columns: remove cells[I][C..] (column C+1[ to column N])",
+	ruleX("each row of cells has at most columns cells",
 		func(t *InsertTable) (string, string, bool) {
 			if t.Cells == nil {
 				return "", "", false

@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -68,7 +69,10 @@ func opDocs() []cli.OpDoc {
 		doc := cli.OpDoc{Name: d.Name, Summary: d.Description(),
 			Fields: cli.FieldDocs(reflect.TypeOf(d.New()).Elem(), typeName)}
 		for _, r := range d.Rules {
-			doc.Rules = append(doc.Rules, r.Msg)
+			// A rule several fields share (one per field) is listed once.
+			if !slices.Contains(doc.Rules, r.Msg) {
+				doc.Rules = append(doc.Rules, r.Msg)
+			}
 		}
 		for _, r := range d.Refuses {
 			doc.Rules = append(doc.Rules, r.Help())

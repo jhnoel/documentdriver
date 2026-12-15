@@ -55,7 +55,7 @@ const existingBookmarkMsg = `at must name an existing bookmark as bookmark:Name;
 
 // newNameRule returns the rule checking a new bookmark name field.
 func newNameRule[T any](field string, name func(*T) string, example string) Rule {
-	return ruleX(field+` "…" starts with "_" … | `+field+` "…" is not a valid bookmark name: … | `+field+` "…" has N characters; …`,
+	return ruleX(field+": "+bookmarkNameRule,
 		func(t *T) (string, string, bool) {
 			msg := newBookmarkName(name(t), field)
 			return msg, field, msg != ""

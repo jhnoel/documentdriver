@@ -56,7 +56,7 @@ func asciiOnlyLower(s string) string {
 func zero32(p *uint32) bool { return p != nil && *p == 0 }
 
 var replaceEquationRules = []Rule{
-	ruleX("LaTeX errors from math.CanonicalLaTeX (internal/docx/math), in display math unless display is false",
+	ruleX("latex is LaTeX the equation converter reads (display math unless display is false)",
 		func(e *ReplaceEquation) (string, string, bool) {
 			if _, err := canonicalLaTeX(e); err != nil {
 				return err.Error(), "latex", true
@@ -122,7 +122,7 @@ var reviseTextRules = []Rule{
 	rule("edits must list at least one replacement", "edits",
 		func(r *ReviseText) bool { return len(r.Edits) == 0 },
 		`{"op":"text.revise","edits":[]}`),
-	ruleX("edits[N].select must be non-empty | edits[N].occurrence must be positive | edits[N] sets both all and occurrence; choose one",
+	ruleX("each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence",
 		func(r *ReviseText) (string, string, bool) {
 			for i, e := range r.Edits {
 				at := fmt.Sprintf("edits[%d]", i)
@@ -246,7 +246,7 @@ var formatParagraphRules = []Rule{
 }
 
 var insertParagraphRules = []Rule{
-	rule("invalid alias", "as",
+	rule(aliasMsg, "as",
 		func(p *InsertParagraph) bool { return p.Alias != nil && !cli.ValidAlias(*p.Alias) },
 		`{"op":"paragraph.insert","at":"0000000A","position":"after","as":"1st"}`),
 	rule("an html list must not be empty", "html",
@@ -320,7 +320,7 @@ var setListRules = []Rule{
 			n := len(*l.Levels)
 			return n == 0 || n > 9 || l.NumID != nil || l.Remove || l.Format != nil || int(l.Level) >= n
 		}, `{"op":"list.set","at":["0000000A"],"level":1,"levels":[{"format":"decimal","label":"%1."}]}`),
-	ruleX("invalid list level format, label, start or restart ancestor | list indentation is out of range | list labels may only reference this level or ancestor %1..%9 counters | invalid list marker font or six-digit RGB color",
+	ruleX("each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label that references only its own or an ancestor's counter (%1..%9), and a valid marker font and six-digit RGB marker color",
 		func(l *SetList) (string, string, bool) {
 			if l.Levels == nil {
 				return "", "", false

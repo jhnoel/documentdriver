@@ -2079,7 +2079,7 @@ Hazard kinds:
   it does not refuse.
 - **docx**: the findings of the integrity check, which is the same
   check that guards a save (§10); there is no second detector. `kind` is
-  the finding's class (`help hazards` lists them), `id` the part or the
+  the finding's class (`schema`, `xml`, `integrity` or `package`), `id` the part or the
   nearest address, `detail` the finding. Because a plan that would add a
   finding is refused (`invalid_output`), docx hazards are pre-existing
   ones on the parts the plan touched, and `new` is false. More kinds may
