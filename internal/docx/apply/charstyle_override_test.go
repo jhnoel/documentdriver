@@ -99,3 +99,29 @@ func TestEmptyFontNameRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// TestBadRunValuesRoundTrip sends read's markup of runs with a run
+// property value read leaves out (a size of 0, a font CSS cannot hold,
+// a hash color, an on/off value that is neither) back through
+// paragraph.replace: in both modes nothing is written, so the value
+// read could not show stays as it was.
+func TestBadRunValuesRoundTrip(t *testing.T) {
+	styles := `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="22"/></w:rPr></w:style></w:styles>`
+	body := `<w:p w14:paraId="0000000A">` +
+		`<w:r><w:rPr><w:sz w:val="0"/><w:b/></w:rPr><w:t>a</w:t></w:r>` +
+		`<w:r><w:rPr><w:rFonts w:ascii="Bad!Font" w:hAnsi="Bad!Font"/><w:i/></w:rPr><w:t>b</w:t></w:r>` +
+		`<w:r><w:rPr><w:color w:val="#004080"/><w:u/></w:rPr><w:t>c</w:t></w:r>` +
+		`<w:r><w:rPr><w:b w:val="maybe"/><w:vertAlign w:val="up"/><w:color w:val="00FF00"/></w:rPr><w:t>d</w:t></w:r></w:p>`
+	path := runPropsDocx(t, body, styles)
+	_, els := paragraphElements(readMarkup(t, path))
+	for _, mode := range []string{"direct", "track"} {
+		r, err := runText(path, planOf(t, path, mode, &ops.ReplaceParagraph{At: "0000000A", HTML: els["0000000A"]}), Options{View: viewOpt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Outcome != Previewed || len(r.Parts) != 0 {
+			t.Errorf("%s: identity replace of %s: %s %+v writes %v: %v", mode, els["0000000A"], r.Outcome, r.Diagnostic, r.Parts, r.Markup)
+		}
+	}
+}

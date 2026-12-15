@@ -29,9 +29,13 @@ type runProps struct {
 }
 
 // collectRunProps adds the properties of the w:rPr p to r, as
-// collectRunCSS does to its CSS map.
+// collectRunCSS does to its CSS map. A property whose value read cannot
+// show (model.BadRunValue) is left out, so r keeps what it inherits.
 func collectRunProps(p *tree.Node, r *runProps) {
 	for n := range p.ChildrenSeq() {
+		if model.BadRunValue(n) != "" {
+			continue
+		}
 		name := localName(n)
 		val := model.AttrOr(n, "val")
 		switch name {
@@ -70,7 +74,7 @@ func collectRunProps(p *tree.Node, r *runProps) {
 				r.sizeSet, r.size = true, v
 			}
 		case "rFonts":
-			if v, ok := runFont(n); ok {
+			if v, ok := model.RunFont(n); ok {
 				r.fontSet, r.font = true, v
 			}
 		}
@@ -119,9 +123,8 @@ func cssValue(v string) (value string, keep, unsafe bool) {
 }
 
 // format resolves the cascade to the formatting the projection renders.
-// It is the CSS round trip the projection is defined by (the cascade
-// written as CSS, read back by applyInlineCSS) on typed values: a
-// property it cannot carry gives no formatting at all.
+// Every value in r is one the projection can show (collectRunProps
+// leaves the others out), so each property is carried on its own.
 func (r *runProps) format() fmtState {
 	var f fmtState
 	f.highlight = r.highlight
@@ -142,30 +145,18 @@ func (r *runProps) format() fmtState {
 		f.vert = r.vert
 	}
 	if r.colorSet {
-		v, err := strconv.ParseUint(r.color, 16, 32)
-		if err != nil {
-			return fmtState{}
+		if v, err := strconv.ParseUint(r.color, 16, 32); err == nil {
+			f.color, f.hasColor = uint32(v), true
 		}
-		f.color, f.hasColor = uint32(v), true
 	}
 	if r.sizeSet {
-		// font-size:<size/20>pt reads back only between 0.5pt and 100000pt.
-		if r.size < 10 || r.size > 2000000 {
-			return fmtState{}
-		}
 		f.size, f.hasSize = r.size, true
 	}
 	if r.fontSet {
-		v, keep, unsafe := cssValue(r.font)
-		if unsafe {
-			return fmtState{}
-		}
-		if keep {
-			font, ok := parseFontFamily(v)
-			if !ok {
-				return fmtState{}
+		if v, keep, unsafe := cssValue(r.font); keep && !unsafe {
+			if font, ok := parseFontFamily(v); ok {
+				f.font, f.hasFont = font, true
 			}
-			f.font, f.hasFont = font, true
 		}
 	}
 	return f
@@ -193,16 +184,12 @@ type inheritFmt struct {
 // inheritable is the inheritable part of the inline CSS of a run with
 // formatting f, without color when the paragraph has a hyperlink: what
 // parsing inlineCSS(f) with declarations and keeping those properties
-// gives. A font name that does not read back fails the whole list, as
-// in declarations.
+// gives.
 func inheritable(f fmtState, hasLink bool) inheritFmt {
 	var in inheritFmt
 	if f.hasFont {
 		v, keep, unsafe := cssValue(f.font)
-		if unsafe {
-			return inheritFmt{}
-		}
-		in.font, in.hasFont = v, keep
+		in.font, in.hasFont = v, keep && !unsafe
 	}
 	in.weightNormal = f.resets&resetBold != 0 && !f.bold
 	in.styleNormal = f.resets&resetItalic != 0 && !f.italic

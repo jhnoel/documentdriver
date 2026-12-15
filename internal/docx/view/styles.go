@@ -228,6 +228,10 @@ type Styles struct {
 	// charProps are the run properties of each character style's chain
 	// (characterProps).
 	charProps map[string]runProps
+	// pkg takes the notes on run property values read cannot show
+	// (noteBad), noted the values already noted.
+	pkg   *model.Package
+	noted map[*tree.Node]bool
 }
 
 type runKey struct {
@@ -252,7 +256,7 @@ func LoadStyles(pkg *model.Package) *Styles {
 	s := &Styles{
 		nodes: map[string]*tree.Node{}, chains: map[string][]*tree.Node{}, runFmt: map[runKey]fmtState{},
 		fmtMemo: map[fmtKey]map[string]fmtState{}, catalog: map[string]catalogEntry{},
-		charProps: map[string]runProps{},
+		charProps: map[string]runProps{}, pkg: pkg, noted: map[*tree.Node]bool{},
 	}
 	x, ok := pkg.Part(pkg.StylesPartName())
 	if !ok {
@@ -340,6 +344,9 @@ func (s *Styles) applyChain(id string, has, run bool, m map[string]string) {
 	}
 	for _, n := range s.chain(id) {
 		if p := model.ChildW(n, name); p != nil {
+			if run {
+				s.noteBad(p)
+			}
 			collectCSS(p, run, m)
 		}
 	}
@@ -359,6 +366,9 @@ func (s *Styles) defaults(run bool, m map[string]string) {
 		return
 	}
 	if p := model.ChildW(d, name); p != nil {
+		if run {
+			s.noteBad(p)
+		}
 		collectCSS(p, run, m)
 	}
 }
@@ -433,7 +443,7 @@ func (s *Styles) paragraphKey(run *tree.Node, original bool) fmtKey {
 func (s *Styles) paragraphRunProps(key fmtKey, r *runProps) {
 	if s.rDefault != nil {
 		if p := model.ChildW(s.rDefault, "rPr"); p != nil {
-			collectRunProps(p, r)
+			s.collectRun(p, r)
 		}
 	}
 	if key.inPara {
@@ -451,7 +461,7 @@ func (s *Styles) resolveRunFormat(key fmtKey, rpr *tree.Node) fmtState {
 		if key.hasRStyle {
 			s.runChain(key.rStyle, true, &r)
 		}
-		collectRunProps(rpr, &r)
+		s.collectRun(rpr, &r)
 	}
 	return r.format()
 }
@@ -468,6 +478,35 @@ func (s *Styles) characterProps(id string) runProps {
 	return r
 }
 
+// collectRun adds the run properties of the w:rPr p to r
+// (collectRunProps), noting the values it leaves out (noteBad).
+func (s *Styles) collectRun(p *tree.Node, r *runProps) {
+	s.noteBad(p)
+	collectRunProps(p, r)
+}
+
+// noteBad records one read note for each run property of the w:rPr p
+// whose value read cannot show (model.BadRunValue), at the part that
+// holds it (the main document part for a private copy): the value is
+// left out and the text shows what it inherits.
+func (s *Styles) noteBad(p *tree.Node) {
+	if s.pkg == nil {
+		return
+	}
+	for n := range p.ChildrenSeq() {
+		why := model.BadRunValue(n)
+		if why == "" || s.noted[n] {
+			continue
+		}
+		s.noted[n] = true
+		at, ok := s.pkg.PartOf(n)
+		if !ok {
+			at = s.pkg.DocumentPartName()
+		}
+		s.pkg.Note(at, model.BadRunValueShown(n)+" is "+why+": read leaves it out, and the text shows what it inherits")
+	}
+}
+
 // runChain adds the run properties of style id's chain to r, base first.
 func (s *Styles) runChain(id string, has bool, r *runProps) {
 	if s.x == nil || !has {
@@ -475,7 +514,7 @@ func (s *Styles) runChain(id string, has bool, r *runProps) {
 	}
 	for _, n := range s.chain(id) {
 		if p := model.ChildW(n, "rPr"); p != nil {
-			collectRunProps(p, r)
+			s.collectRun(p, r)
 		}
 	}
 }
@@ -519,8 +558,12 @@ func collectCSS(p *tree.Node, run bool, m map[string]string) {
 	}
 }
 
-// collectRunCSS adds run property n's CSS for name and val to m.
+// collectRunCSS adds run property n's CSS for name and val to m. A
+// value read cannot show (model.BadRunValue) adds nothing.
 func collectRunCSS(n *tree.Node, name, val string, m map[string]string) {
+	if model.BadRunValue(n) != "" {
+		return
+	}
 	switch name {
 	case "highlight":
 		if isHighlight(val) {
@@ -573,29 +616,10 @@ func collectRunCSS(n *tree.Node, name, val string, m map[string]string) {
 			m["font-size"] = sizeCSS(v)
 		}
 	case "rFonts":
-		if v, ok := runFont(n); ok {
+		if v, ok := model.RunFont(n); ok {
 			m["font-family"] = v
 		}
 	}
-}
-
-// runFont is the font family a w:rFonts gives the projection: its
-// w:ascii, else its w:hAnsi, as written, when valid by parseFontFamily.
-// An empty name (blank, or only quotes) names no font, so it is passed
-// over as absent: it gives no font family and takes no formatting away.
-func runFont(n *tree.Node) (string, bool) {
-	for _, a := range [...]string{"ascii", "hAnsi"} {
-		v, ok := model.Attr(n, a)
-		if !ok {
-			continue
-		}
-		name, valid := parseFontFamily(v)
-		if name == "" {
-			continue
-		}
-		return v, valid
-	}
-	return "", false
 }
 
 // collectParagraphCSS adds paragraph property n's CSS for name and val
@@ -668,7 +692,7 @@ func (s *Styles) projectRun(run *tree.Node, original, direct bool) fmtState {
 		s.paragraphRunProps(s.paragraphKey(run, original), &props)
 		props.clearSetBy(s.characterProps(style))
 	}
-	collectRunProps(rpr, &props)
+	s.collectRun(rpr, &props)
 	f := props.format()
 	f.characterStyle = style
 	return f

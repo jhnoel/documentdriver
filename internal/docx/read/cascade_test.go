@@ -116,7 +116,31 @@ func (c *ooxmlCascade) run(p, r *tree.Node, original bool) charFmt {
 // isOff reports whether an on/off property's w:val turns it off.
 func isOff(v string) bool { return v == "0" || v == "false" || v == "off" }
 
+// onOff, underlines and highlightValues are the values of ST_OnOff,
+// ST_Underline and ST_HighlightColor (ECMA-376 Part 1, 17.18): a value
+// outside them names no formatting Word applies, so the resolver
+// leaves it out, as it does a size or font CSS cannot show.
+var (
+	onOff      = map[string]bool{"": true, "1": true, "0": true, "true": true, "false": true, "on": true, "off": true}
+	underlines = map[string]bool{"single": true, "words": true, "double": true, "thick": true, "dotted": true,
+		"dottedHeavy": true, "dash": true, "dashedHeavy": true, "dashLong": true, "dashLongHeavy": true,
+		"dotDash": true, "dashDotHeavy": true, "dotDotDash": true, "dashDotDotHeavy": true, "wave": true,
+		"wavyHeavy": true, "wavyDouble": true, "none": true, "": true, "0": true, "false": true, "off": true}
+	highlightValues = map[string]bool{"black": true, "blue": true, "cyan": true, "green": true, "magenta": true,
+		"red": true, "yellow": true, "white": true, "darkBlue": true, "darkCyan": true, "darkGreen": true,
+		"darkMagenta": true, "darkRed": true, "darkYellow": true, "darkGray": true, "lightGray": true, "none": true}
+)
+
+// showableFont reports whether a CSS font-family can hold name.
+func showableFont(name string) bool {
+	return len(name) <= 127 && !strings.ContainsAny(name, ";<>{}\\!") &&
+		!strings.Contains(ascii.Lower(name), "url(") && !ascii.EqualFold(name, "unset") &&
+		!strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f })
+}
+
 // applyRPr applies the properties of the w:rPr rpr (nil for none) to f.
+// A value outside its type, or one CSS cannot show, is left out: the
+// character keeps what the cascade gave it so far.
 func applyRPr(rpr *tree.Node, f *charFmt) {
 	if rpr == nil {
 		return
@@ -128,20 +152,28 @@ func applyRPr(rpr *tree.Node, f *charFmt) {
 		v := model.AttrOr(n, "val")
 		switch n.Local() {
 		case "b":
-			f.bold = !isOff(v)
+			if onOff[v] {
+				f.bold = !isOff(v)
+			}
 		case "i":
-			f.italic = !isOff(v)
+			if onOff[v] {
+				f.italic = !isOff(v)
+			}
 		case "u":
-			f.underline = !isOff(v) && v != "none"
+			if underlines[v] {
+				f.underline = !isOff(v) && v != "none"
+			}
 		case "strike":
-			f.strike = !isOff(v) && v != "none"
+			if onOff[v] {
+				f.strike = !isOff(v)
+			}
 		case "vertAlign":
 			switch v {
 			case "superscript":
 				f.vert = "super"
 			case "subscript":
 				f.vert = "sub"
-			default:
+			case "baseline":
 				f.vert = ""
 			}
 		case "color":
@@ -156,16 +188,19 @@ func applyRPr(rpr *tree.Node, f *charFmt) {
 			// An empty name names no font: the next attribute, else
 			// what the cascade gave so far.
 			for _, a := range []string{"ascii", "hAnsi"} {
-				if name := strings.TrimSpace(model.AttrOr(n, a)); name != "" {
-					f.font = strings.Trim(name, `'"`)
+				if name := strings.Trim(strings.TrimSpace(model.AttrOr(n, a)), `'"`); name != "" {
+					if showableFont(strings.TrimSpace(model.AttrOr(n, a))) {
+						f.font = name
+					}
 					break
 				}
 			}
 		case "highlight":
-			if v != "" && v != "none" {
+			if highlightValues[v] {
 				f.highlight = v
-			} else if v == "none" {
-				f.highlight = ""
+				if v == "none" {
+					f.highlight = ""
+				}
 			}
 		}
 	}
@@ -547,14 +582,64 @@ func TestEmptyFontName(t *testing.T) {
 	}
 }
 
-// TestCharacterStyleCascadeCorpus is the property: on every corpus
-// paragraph with a run that has a character style and direct
-// properties, each character's formatting resolved from read's markup
-// (paragraph style, paragraph delta, character style span, inline tags
-// and styles) equals its formatting resolved from the OOXML (document
-// defaults, paragraph style, character style, direct properties), in
-// all three views. Needs DOCX_CORPUS.
-func TestCharacterStyleCascadeCorpus(t *testing.T) {
+// TestBadRunValues reads runs with one run property value read cannot
+// show each: that property alone is left out (the text shows what it
+// inherits), the run keeps its others, and one read note names it.
+func TestBadRunValues(t *testing.T) {
+	styles := `<w:styles xmlns:w="` + nsW + `">` +
+		`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:rFonts w:ascii="Calibri"/><w:sz w:val="22"/><w:color w:val="111111"/></w:rPr></w:style>` +
+		`<w:style w:type="character" w:styleId="Odd"><w:name w:val="Odd"/><w:rPr><w:sz w:val="0"/><w:i/></w:rPr></w:style>` +
+		`</w:styles>`
+	runs := []struct{ rpr, want, note string }{
+		{`<w:sz w:val="0"/><w:b/>`, `<b>ab</b>`, `w:sz "0" is not a font size read can show (0.5pt to 100000pt)`},
+		{`<w:sz w:val="400002"/><w:b/>`, `<b>ab</b>`, `w:sz "400002" is not a font size`},
+		{`<w:rFonts w:ascii="Bad!Font"/><w:i/>`, `<i>c</i>`, `w:rFonts "Bad!Font" is a font name CSS cannot hold`},
+		{`<w:rFonts w:ascii="url(x)"/><w:u/>`, `<u>d</u>`, `w:rFonts "url(x)" is a font name CSS cannot hold`},
+		{`<w:color w:val="#004080"/><w:strike/>`, `<s>e</s>`, `w:color "#004080" is not a color (six hex digits or auto)`},
+		{`<w:b w:val="maybe"/><w:color w:val="00FF00"/>`, `<span style="color:#00FF00;">f</span>`, `w:b "maybe" is not an on/off value`},
+		{`<w:vertAlign w:val="up"/><w:i/>`, `<i>g</i>`, `w:vertAlign "up" is not a vertical alignment`},
+		{`<w:highlight w:val="orange"/><w:b/>`, `<b>hj</b>`, `w:highlight "orange" is not a highlight color`},
+		{`<w:u w:val="squiggle"/><w:b/>`, `<b>hj</b>`, `w:u "squiggle" is not an underline style`},
+		{`<w:rStyle w:val="Odd"/>`, `<span data-style="Odd">k</span>`, `w:sz "0" is not a font size`},
+	}
+	body := `<w:p w14:paraId="00000001">`
+	for i, r := range runs {
+		body += `<w:r><w:rPr>` + r.rpr + `</w:rPr><w:t>` + string(rune('a'+i+i/8)) + `</w:t></w:r>`
+	}
+	body += `</w:p>`
+	b := buildDocx(t, part{"word/document.xml", docHead + body + docTail}, part{"word/styles.xml", styles})
+	r, err := Read(b, "document", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := r.Value["markup"].(string)
+	notes := fmt.Sprint(r.Notes)
+	for _, c := range runs {
+		if !strings.Contains(m, c.want) {
+			t.Errorf("%s: markup %s lacks %s", c.rpr, m, c.want)
+		}
+		if !strings.Contains(notes, c.note) {
+			t.Errorf("%s: notes %s lack %s", c.rpr, notes, c.note)
+		}
+	}
+	if css := fmt.Sprint(r.Value["styles"]); strings.Contains(css, "font-size:0pt") {
+		t.Errorf("styles %s show the bad size", css)
+	}
+	for _, v := range []string{"", "final", "original"} {
+		if st := checkCascade(t, b, v, true); st.Chars == 0 || st.Mismatches != 0 {
+			t.Errorf("view %q: %+v\n%s", v, st, m)
+		}
+	}
+}
+
+// TestCascadeCorpus is the property: on every corpus paragraph (body
+// paragraphs with an address), each character's formatting resolved
+// from read's markup (paragraph style, paragraph delta, character style
+// span, inline tags and styles) equals its formatting resolved from the
+// OOXML (document defaults, paragraph style, character style, direct
+// properties; a value read cannot show left out), in all three views.
+// Needs DOCX_CORPUS.
+func TestCascadeCorpus(t *testing.T) {
 	dir := os.Getenv("DOCX_CORPUS")
 	if dir == "" {
 		t.Skip("DOCX_CORPUS is not set")
@@ -569,7 +654,7 @@ func TestCharacterStyleCascadeCorpus(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, v := range []string{"", "final", "original"} {
-			s := checkCascade(t, b, v, false)
+			s := checkCascade(t, b, v, true)
 			st.Paragraphs += s.Paragraphs
 			st.Chars += s.Chars
 			st.Skipped += s.Skipped

@@ -13,11 +13,21 @@ import (
 // rpr set directly (the inverse of runPropertiesOf): character style, bold, italic,
 // underline, strike, vertical alignment, highlight, colour, size and the
 // ascii font. A property switched off explicitly (w:b w:val="0") is a
-// reset. Properties the HTML cannot carry are not part of it.
+// reset. Properties the HTML cannot carry are not part of it, nor is a
+// value read leaves out (model.BadRunValue).
 func DirectFormat(rpr *tree.Node) html.Fmt {
 	var f html.Fmt
 	if rpr == nil {
 		return f
+	}
+	// prop is rpr's child local, nil when its value is one read leaves
+	// out (model.BadRunValue): read and the direct format agree.
+	prop := func(local string) *tree.Node {
+		c := model.ChildW(rpr, local)
+		if c != nil && model.BadRunValue(c) != "" {
+			return nil
+		}
+		return c
 	}
 	if rs := model.ChildW(rpr, "rStyle"); rs != nil {
 		if id, ok := model.Attr(rs, "val"); ok {
@@ -25,7 +35,7 @@ func DirectFormat(rpr *tree.Node) html.Fmt {
 		}
 	}
 	toggle := func(local string, bit uint8, on *bool) {
-		c := model.ChildW(rpr, local)
+		c := prop(local)
 		if c == nil {
 			return
 		}
@@ -39,14 +49,14 @@ func DirectFormat(rpr *tree.Node) html.Fmt {
 	toggle("b", 1, &f.Bold)
 	toggle("i", 2, &f.Italic)
 	toggle("strike", 8, &f.Strike)
-	if u := model.ChildW(rpr, "u"); u != nil {
+	if u := prop("u"); u != nil {
 		if v := model.AttrOr(u, "val"); v == "none" {
 			f.Resets |= 4
 		} else if v == "single" || v == "" {
 			f.Underline = true
 		}
 	}
-	if v := model.ChildW(rpr, "vertAlign"); v != nil {
+	if v := prop("vertAlign"); v != nil {
 		switch model.AttrOr(v, "val") {
 		case "superscript":
 			f.VertAlign = html.Some(html.Superscript)
@@ -56,39 +66,30 @@ func DirectFormat(rpr *tree.Node) html.Fmt {
 			f.Resets |= 16
 		}
 	}
-	if h := model.ChildW(rpr, "highlight"); h != nil {
+	if h := prop("highlight"); h != nil {
 		if c, err := html.ParseHighlightColor(model.AttrOr(h, "val")); err == nil && model.AttrOr(h, "val") != "none" {
 			f.Highlight = html.Some(c)
 		}
 	}
-	if c := model.ChildW(rpr, "color"); c != nil {
+	if c := prop("color"); c != nil {
 		if v := model.AttrOr(c, "val"); len(v) == 6 {
 			if n, err := strconv.ParseUint(v, 16, 32); err == nil {
 				f.Color = html.Some(uint32(n))
 			}
 		}
 	}
-	if s := model.ChildW(rpr, "sz"); s != nil {
+	if s := prop("sz"); s != nil {
 		if n, ok := model.HpsMeasure(model.AttrOr(s, "val")); ok && n <= math.MaxUint32 {
 			f.FontSize = html.Some(uint32(n)) //nolint:gosec // G115: n is checked to be within uint32 above
 		}
 	}
-	if r := model.ChildW(rpr, "rFonts"); r != nil {
+	if r := prop("rFonts"); r != nil {
 		// As read: w:ascii, else w:hAnsi, an empty name passed over as
 		// naming no font.
-		for _, a := range [...]string{"ascii", "hAnsi"} {
-			v, ok := model.Attr(r, a)
-			if !ok {
-				continue
-			}
-			ff, err := html.ParseFontFamily(v)
-			if err == nil && ff == "" {
-				continue
-			}
-			if err == nil {
+		if v, ok := model.RunFont(r); ok {
+			if ff, err := html.ParseFontFamily(v); err == nil {
 				f.FontFamily = html.Some(ff)
 			}
-			break
 		}
 	}
 	return f

@@ -462,3 +462,19 @@ func (p *Package) RelTargets() map[string]string {
 	p.relTargets = out
 	return out
 }
+
+// PartOf returns the name of the parsed part whose tree holds n, and
+// false when n is in none of them (a private copy, such as a settled
+// view's).
+func (p *Package) PartOf(n *tree.Node) (string, bool) {
+	root := n
+	for root.Parent() != nil {
+		root = root.Parent()
+	}
+	for name, x := range p.xml {
+		if x != nil && x.Doc != nil && x.Doc.Node() == root {
+			return name, true
+		}
+	}
+	return "", false
+}
