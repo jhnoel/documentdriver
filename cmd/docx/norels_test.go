@@ -217,3 +217,69 @@ func TestValidateWithoutPackageRelationships(t *testing.T) {
 		t.Errorf("findings %q, want %q", got, want)
 	}
 }
+
+// noRelsDetail is the detail of the refusal of an operation that must add
+// a relationship to a package without a relationships part.
+const noRelsDetail = "the package has no relationships part (_rels/.rels), so this operation cannot add a relationship"
+
+// TestRelationshipsPartNeeded: on a package with no _rels/.rels, an
+// operation that must add a relationships part (the package's, for a new
+// core properties part; a new header's, for its hyperlink) refuses with
+// unreadable_target at the operation and writes nothing: the tool never
+// makes a _rels/.rels the input lacked (owner ruling). With a _rels/.rels
+// that only lacks the officeDocument relationship, the same operations
+// apply, adding their relationships to it.
+func TestRelationshipsPartNeeded(t *testing.T) {
+	src := helloDocx(t)
+	setProps := `{"change_mode":"direct","ops":[{"op":"document.set_properties","title":"T"}]}`
+	header := `{"author":"Ed","change_mode":"direct","ops":[{"op":"header.set","at":"section:final","html":"<p>See <a href=\"https://example.com/\">x</a></p>"}]}`
+	for _, tc := range []struct {
+		name, plan string
+		rels       []byte // nil: no _rels/.rels
+		refused    bool
+		show       string // what read shows of the applied edit
+	}{
+		{name: "set_properties without _rels/.rels", plan: setProps, refused: true},
+		{name: "header.set with a link without _rels/.rels", plan: header, refused: true},
+		{name: "set_properties with no officeDocument relationship", plan: setProps, rels: packageRels(), show: `"title":"T"`},
+		{name: "header.set with a link with no officeDocument relationship", plan: header, rels: packageRels(), show: `https://example.com/`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entries := zipEntries(t, src)
+			delete(entries, "_rels/.rels")
+			if tc.rels != nil {
+				entries["_rels/.rels"] = tc.rels
+			}
+			doc := filepath.Join(t.TempDir(), "in.docx")
+			writeZip(t, doc, entries)
+			input, err := os.ReadFile(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, _, errs := applyPlan(t, doc, tc.plan)
+			after, err := os.ReadFile(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.refused {
+				if code != cli.ExitFailed || len(errs) != 1 || errs[0].Code != cli.CodeUnreadableTarget ||
+					errs[0].Path != "ops[0]" || errs[0].Detail != noRelsDetail {
+					t.Errorf("apply: exit %d %+v, want unreadable_target at ops[0] with detail %q", code, errs, noRelsDetail)
+				}
+				if !bytes.Equal(after, input) {
+					t.Error("a refused plan changed the file")
+				}
+				return
+			}
+			if code != cli.ExitOK {
+				t.Fatalf("apply: exit %d %+v", code, errs)
+			}
+			if _, ok := zipEntries(t, doc)["_rels/.rels"]; !ok {
+				t.Error("the output lost _rels/.rels")
+			}
+			if code, out, errs := runCLI(t, "read", doc); code != cli.ExitOK || !strings.Contains(out, tc.show) {
+				t.Errorf("read of the output: exit %d %+v, want %s in %s", code, errs, tc.show, out)
+			}
+		})
+	}
+}
