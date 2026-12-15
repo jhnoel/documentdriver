@@ -310,10 +310,10 @@ func newUnits(atoms []html.Atom) []unit {
 // non-breaking hyphens of runs, its placeholders and equations by
 // address (pieces), inside hyperlinks (with their href as read shows
 // it), simple fields (with their instruction), smart tags and custom
-// XML. Run content read does not show (a last rendered page break, a
-// soft hyphen) is no unit. False when p holds content the comparison
-// does not follow: a revision, deleted text, or an element read shows
-// some other way.
+// XML. Run content read does not show (a last rendered page break) is
+// no unit; a soft hyphen is the character U+00AD. False when p holds
+// content the comparison does not follow: a revision, deleted text, or
+// an element read shows some other way.
 func (env *Env) oldUnits(p *tree.Node, pieces map[string]kept) ([]unit, bool) {
 	first, inner, inRun := map[*tree.Node]string{}, map[*tree.Node]bool{}, map[*tree.Node]string{}
 	for ref, k := range pieces {
@@ -392,6 +392,9 @@ func runUnits(r *tree.Node, base unitCtx, inRun map[*tree.Node]string, out *[]un
 			continue
 		case model.IsW(ch, "noBreakHyphen"):
 			u.kind, u.r = html.AtomChar, '\u2011'
+		case model.IsW(ch, "softHyphen"):
+			// read shows a soft hyphen as U+00AD (wt/docx-ruby-shy).
+			u.kind, u.r = html.AtomChar, '\u00AD'
 		case model.IsW(ch, "tab"), model.IsW(ch, "ptab"):
 			u.kind = html.AtomTab
 		case model.IsW(ch, "br"):
