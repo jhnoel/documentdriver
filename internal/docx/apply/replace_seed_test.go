@@ -31,14 +31,16 @@ func TestReplaceSeedLaws(t *testing.T) {
 }
 
 // TestReplaceSeeds: html that leaves a character style out removes it,
-// and new text does not take the character style of the old run it
-// lines up with; each edit reads back as sent (review batch 2, finding
-// 1).
+// and new text takes neither the character style nor a property read
+// does not show (w:vanish) from the old run it lines up with; each edit
+// reads back as sent (review batch 2, findings 1 and 2).
 func TestReplaceSeeds(t *testing.T) {
 	for _, c := range []struct{ at, html, want string }{
 		{"0000004A", `<p id="0000004A">Hello bold world</p>`, `<p id="0000004A">Hello bold world</p>`},
 		{"0000004A", `<p id="0000004A">Hello plain world</p>`, `<p id="0000004A">Hello plain world</p>`},
 		{"0000004A", `<p id="0000004A">Hello <span data-style="Link">blue</span> world</p>`, `<p id="0000004A">Hello <span data-style="Link">blue</span> world</p>`},
+		{"0000004B", `<p id="0000004B">Completely different words here</p>`, `<p id="0000004B">Completely different words here</p>`},
+		{"0000004B", `<p id="0000004B">Hello public world</p>`, `<p id="0000004B">Hello public world</p>`},
 	} {
 		path := runPropsDocx(t, seedBody, seedStyles)
 		r := commit(t, path, planOf(t, path, "direct", &ops.ReplaceParagraph{At: ops.ParagraphAddress(c.at), HTML: c.html}))
@@ -54,6 +56,9 @@ func TestReplaceSeeds(t *testing.T) {
 			t.Errorf("%s: read after write %s", c.html, now[c.at])
 		}
 		para := regexp.MustCompile(`<w:p w14:paraId="` + c.at + `".*?</w:p>`).FindString(mainXML(t, path))
+		if c.at == "0000004B" && strings.HasPrefix(c.html, `<p id="0000004B">Completely`) && strings.Count(para, "<w:r>") != 1 {
+			t.Errorf("%s: wholly new text in more than one run: %s", c.html, para)
+		}
 		if strings.Contains(para, "<w:vanish/>") || !strings.Contains(c.want, "data-style") && strings.Contains(para, "rStyle") {
 			t.Errorf("%s: wrote %s", c.html, para)
 		}

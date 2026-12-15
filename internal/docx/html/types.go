@@ -191,6 +191,12 @@ type RunSeed struct {
 	// to through the styles. A property of the new formatting equal to
 	// either is the run's own and is left as it is.
 	Direct, Resolved Fmt
+	// Changed marks a seed for content the html changes (not the same
+	// unit at the same place): the copy keeps, of what read does not
+	// show, only the properties every text of the run's script and
+	// language shares (build.KeptForNewText), and a character style
+	// only where the html names it.
+	Changed bool
 }
 
 // AtomObject is the part of an Atom only milestones, notes, equations

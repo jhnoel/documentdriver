@@ -3713,6 +3713,15 @@ The steps:
   properties whose value differs from what the run shows
   (`build.seededProperties`), so complex-script fonts and sizes,
   language, proofing and theme attributes it does not override stay.
+  That whole copy is for units that stay the same at their place (the
+  common start and end). Changed content gets a changed seed
+  (`RunSeed.Changed`): the copy keeps, beyond the properties the HTML
+  carries, only `build.keptForNewText` (rFonts, bCs, iCs, szCs, lang,
+  noProof) and a character style only where the html names it, so
+  w:vanish, w:webHidden, caps, spacing and an unshown w:rStyle never
+  spread from an old run to text that lines up with it (review batch 2,
+  findings 1 and 2). Changed seeds are shared by what they write, so new
+  text over several old runs that seed it alike is one run.
   Content the comparison does not follow (a pending insertion, deleted
   text, a complex field that is no placeholder, an object read does not
   show as a placeholder) keeps and seeds nothing: the paragraph is

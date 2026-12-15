@@ -2,10 +2,12 @@ package build
 
 import (
 	"errors"
+	"strings"
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -26,6 +28,40 @@ var seedProps = []struct {
 	{"color", func(f html.Fmt) html.Fmt { return html.Fmt{Color: f.Color} }},
 	{"sz", func(f html.Fmt) html.Fmt { return html.Fmt{FontSize: f.FontSize} }},
 	{"rFonts", func(f html.Fmt) html.Fmt { return html.Fmt{FontFamily: f.FontFamily} }},
+}
+
+// keptForNewText are the w:rPr properties read does not show that new
+// text keeps from the run at its place: fonts (their other scripts'),
+// complex-script bold, italic and size, language and proofing. Nothing
+// that hides, moves or restyles text (w:vanish, w:caps, w:position, an
+// effect) is among them.
+var keptForNewText = map[string]bool{"rFonts": true, "bCs": true, "iCs": true, "szCs": true, "lang": true, "noProof": true}
+
+// seedShown reports whether property local is one the HTML carries.
+func seedShown(local string) bool {
+	for _, p := range seedProps {
+		if p.local == local {
+			return true
+		}
+	}
+	return false
+}
+
+// KeptForNewText returns the bytes of what a changed seed (RunSeed.Changed)
+// copies of run properties rpr (nil for none) besides the properties the
+// HTML carries: the keptForNewText children, in order. Two runs with the
+// same such bytes seed new text alike.
+func KeptForNewText(rpr *tree.Node) string {
+	if rpr == nil {
+		return ""
+	}
+	var b strings.Builder
+	for c := range rpr.ElementsSeq() {
+		if keptForNewText[c.Local()] && model.IsW(c, c.Local()) {
+			b.Write(c.Bytes())
+		}
+	}
+	return b.String()
 }
 
 // SameAsShown reports whether formatting f is what the seed's run
@@ -82,9 +118,14 @@ func (b *builder) seededProperties(r *tree.Node, f html.Fmt, seed *html.RunSeed)
 			return err
 		}
 		rpr = nodes[0]
+		if seed.Changed {
+			if err := dropForNewText(h, rpr); err != nil {
+				return err
+			}
+		}
 	}
 	for _, p := range seedProps {
-		if !changedProp(p.only, f, seed) {
+		if !changedProp(p.only, f, seed) && !(seed.Changed && p.local == "rStyle" && f.CharacterStyle != seed.Direct.CharacterStyle) {
 			continue
 		}
 		want := runPropertiesOf(p.only(f))
@@ -130,6 +171,40 @@ func (b *builder) seededProperties(r *tree.Node, f html.Fmt, seed *html.RunSeed)
 	}
 	if rpr != nil && rpr.FirstElement() == nil {
 		return h.RemoveNode(rpr)
+	}
+	return nil
+}
+
+// ChangedDiffers reports whether a changed seed of seed's run
+// (RunSeed.Changed) would give new text other properties than seed
+// itself: its w:rPr has a property dropForNewText removes, or a
+// character style read does not show.
+func ChangedDiffers(seed *html.RunSeed) bool {
+	if seed.RPr == nil {
+		return false
+	}
+	if seed.Direct.CharacterStyle != seed.Resolved.CharacterStyle {
+		return true
+	}
+	for c := range seed.RPr.ElementsSeq() {
+		if !model.IsW(c, c.Local()) || !seedShown(c.Local()) && !keptForNewText[c.Local()] {
+			return true
+		}
+	}
+	return false
+}
+
+// dropForNewText removes from rpr, a copy for new text, every property
+// that is neither one the HTML carries nor one new text keeps
+// (keptForNewText).
+func dropForNewText(h *core.Handle, rpr *tree.Node) error {
+	for _, c := range rpr.Elements() {
+		if model.IsW(c, c.Local()) && (seedShown(c.Local()) || keptForNewText[c.Local()]) {
+			continue
+		}
+		if err := h.RemoveNode(c); err != nil {
+			return err
+		}
 	}
 	return nil
 }

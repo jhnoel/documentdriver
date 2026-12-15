@@ -2244,10 +2244,13 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   back by its address. In direct mode the content unchanged at the
   start and the end of the paragraph keeps its bytes, so `read`'s
   markup sent back writes nothing. Every new run starts from the run at
-  its place: what the HTML does not show (complex-script fonts and
-  sizes, language, proofing, hidden in web view) is kept, a property
-  inherited from a style stays inherited, and only the properties whose
-  value the html changes are written.
+  its place: a property inherited from a style stays inherited, and
+  only the properties whose value the html changes are written. Content
+  that stays the same at its place keeps everything the HTML does not
+  show; changed or new text keeps of that only fonts, complex-script
+  bold, italic and size, language and proofing, never hidden text, a
+  character style the html does not name, or another property `read`
+  does not show.
 - A line break rides in the run of the text before it; one that starts
   a run takes the formatting around it, so a paragraph that is one
   formatted break (read shows its formatting on the `<p>`) keeps it,

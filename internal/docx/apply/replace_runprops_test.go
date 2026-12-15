@@ -240,8 +240,16 @@ func TestReplaceKeepsRunProperties(t *testing.T) {
 			t.Errorf("A: no %s in %s", want, para("0000001A"))
 		}
 	}
-	if want := `<w:rPr><w:noProof/><w:webHidden/><w:lang w:val="en-GB" w:bidi="ar-SA"/></w:rPr><w:t xml:space="preserve">Plainer </w:t>`; !strings.Contains(para("0000001B"), want) {
-		t.Errorf("B: no %s in %s", want, para("0000001B"))
+	// The unchanged "Plain" keeps its run's properties; the new "er"
+	// keeps language and proofing but not w:webHidden, which hides text
+	// and which read does not show (review batch 2, finding 2).
+	for _, want := range []string{
+		`<w:rPr><w:noProof/><w:webHidden/><w:lang w:val="en-GB" w:bidi="ar-SA"/></w:rPr><w:t>Plain</w:t>`,
+		`<w:rPr><w:noProof/><w:lang w:val="en-GB" w:bidi="ar-SA"/></w:rPr><w:t>er</w:t>`,
+	} {
+		if !strings.Contains(para("0000001B"), want) {
+			t.Errorf("B: no %s in %s", want, para("0000001B"))
+		}
 	}
 	if strings.Contains(para("0000001C"), "<w:sz ") || !strings.Contains(para("0000001C"), `<w:rFonts w:cs="Tahoma"/>`) {
 		t.Errorf("C: the inherited size became direct, or the complex-script font went: %s", para("0000001C"))

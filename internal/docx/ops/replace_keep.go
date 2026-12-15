@@ -98,6 +98,29 @@ func (env *Env) reuseContent(p *tree.Node, atoms []html.Atom, pieces map[string]
 		seeds[run] = s
 		return s
 	}
+	// changedSeeds are the seeds of changed content (RunSeed.Changed),
+	// one per kind of run they make (the kept properties, the direct and
+	// the resolved formatting), so new text over several old runs that
+	// seed it alike stays one run.
+	type seedKey struct {
+		kept             string
+		direct, resolved html.Fmt
+	}
+	changedSeeds := map[seedKey]*html.RunSeed{}
+	changedSeedOf := func(run *tree.Node) *html.RunSeed {
+		s := seedOf(run)
+		if s == nil {
+			return nil
+		}
+		k := seedKey{build.KeptForNewText(s.RPr), s.Direct, s.Resolved}
+		if c, ok := changedSeeds[k]; ok {
+			return c
+		}
+		c := *s
+		c.Changed = true
+		changedSeeds[k] = &c
+		return &c
+	}
 	same := func(n, o unit) bool {
 		nc, oc := n.ctx, o.ctx
 		if n.kind != o.kind || n.r != o.r || n.br != o.br || nc.ref != oc.ref || nc.link != oc.link ||
@@ -136,25 +159,32 @@ func (env *Env) reuseContent(p *tree.Node, atoms []html.Atom, pieces map[string]
 			out.before = old[nO-keepSuf].ctx.top
 		}
 	}
-	// The new content between what is kept, each character, tab and
-	// break seeded with the run at its place: the same unit in the
-	// common start and end, else the old content between at the same
-	// offset (the last of it beyond), else the run before or after.
+	// seedAt is the seed of new unit j: the run at its place, the same
+	// unit's in the common start and end, else (changed content, seeded
+	// as changed) the old content between at the same offset (the last
+	// of it beyond), else the run before or after; nil for none.
+	seedAt := func(j int) *html.RunSeed {
+		i := alignedUnit(j, pre, suf, nO, nN)
+		switch {
+		case i < 0:
+			return nil
+		case (j < pre || j >= nN-suf) && build.ChangedDiffers(seedOf(old[i].ctx.run)):
+			return seedOf(old[i].ctx.run)
+		}
+		// A changed seed of a run that has nothing it drops seeds as the
+		// run does: unchanged and changed text beside it stay one run.
+		return changedSeedOf(old[i].ctx.run)
+	}
 	for j := keepPre; j < nN-keepSuf; j++ {
 		u := news[j]
 		a := *u.ctx.atom
 		if a.Kind == html.AtomChar || a.Kind == html.AtomTab || a.Kind == html.AtomBr {
-			if i := alignedUnit(j, pre, suf, nO, nN); i >= 0 {
-				a.Seed = seedOf(old[i].ctx.run)
-			}
+			a.Seed = seedAt(j)
 		}
 		if a.Kind == html.AtomChar {
 			// The characters of one atom with one seed stay one atom.
 			end := j + 1
-			for end < nN-keepSuf && news[end].ctx == u.ctx {
-				if i := alignedUnit(end, pre, suf, nO, nN); i < 0 && a.Seed != nil || i >= 0 && seedOf(old[i].ctx.run) != a.Seed {
-					break
-				}
+			for end < nN-keepSuf && news[end].ctx == u.ctx && seedAt(end) == a.Seed {
 				end++
 			}
 			stop := len(a.Text)
