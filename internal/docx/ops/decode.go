@@ -18,11 +18,20 @@ import (
 // below with a wire form of their own implement cli.PlanDecoder; every
 // fault is an invalid_plan error at the value's path, except a string
 // that is not an address in the contract's grammar, an invalid_operation
-// there (badAddress), as in the other tools.
+// there (badAddress), as in the other tools, and a length out of its
+// field's range or precision (badValue).
 
 // bad records an invalid_plan fault about v at path.
 func bad(d *cli.Decoder, v *cli.Value, path, format string, args ...any) {
 	d.Fail(cli.CodeInvalidPlan, path, v, format, args...)
+}
+
+// badValue records an invalid_operation fault about v at path: a
+// number of the right type that the field does not take (out of range,
+// finer than the field stores), a rule a value breaks rather than the
+// plan's shape (docs/contract.md section 2), still found with the plan.
+func badValue(d *cli.Decoder, v *cli.Value, path, format string, args ...any) {
+	d.Fail(cli.CodeInvalidOperation, path, v, format, args...)
 }
 
 // planString returns v's string, or records a fault.
@@ -64,12 +73,12 @@ func (p *Points) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		return
 	}
 	if f < 0 {
-		bad(d, v, path, "point value must be finite and >= 0")
+		badValue(d, v, path, "point value must be finite and >= 0")
 		return
 	}
 	n, msg := pointsFrom(f)
 	if msg != "" {
-		bad(d, v, path, "%s", msg)
+		badValue(d, v, path, "%s", msg)
 		return
 	}
 	*p = Points(n)
@@ -82,12 +91,12 @@ func (p *SignedPoints) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		return
 	}
 	if math.Abs(f) > 100000 {
-		bad(d, v, path, "indentation must be finite and between -100000 and 100000 points")
+		badValue(d, v, path, "indentation must be finite and between -100000 and 100000 points")
 		return
 	}
 	n, msg := pointsFrom(f)
 	if msg != "" {
-		bad(d, v, path, "%s", msg)
+		badValue(d, v, path, "%s", msg)
 		return
 	}
 	*p = SignedPoints(n)

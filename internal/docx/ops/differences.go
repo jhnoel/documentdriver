@@ -23,6 +23,7 @@ var DifferenceClasses = []DifferenceClass{
 	{"nesting-limit", "serde_json stops at 127 levels of nesting (its recursion limit is 128 including the outermost value's frame); the shared parser takes 128 levels and then refuses the value as a plan (invalid_plan). Either way the text is refused."},
 	{"stored-para-ids", "docxdriver refuses a paragraph address outside 00000001 to 7FFFFFFF (ECMA-376's range for w14:paraId) and rewrites such a stored id to a fresh provisional one on every read and save. A stored id of eight hex digits is the paragraph's address in the contract whatever its value (§6; tools/oracle/baseline/README.md item 14), and read shows it, so a plan takes it (§7: read never writes markup apply refuses); the tool never mints such an id. A plan naming one that no paragraph holds is refused at apply (not_found)."},
 	{"address-code", "docxdriver refuses a malformed paragraph address (not eight upper-case hex digits with an optional ~N, or an alias name that is not [A-Za-z_][A-Za-z0-9_]*) and a malformed table anchor as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as pptx, xlsx and vsdx refuse a malformed address, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together."},
+	{"length-value-code", "docxdriver refuses a length that is a number but not one its field takes (negative where it cannot be, past ±100000pt for an indent, not a multiple of 0.05pt) as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as the docx table and section range errors and the other tools do, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together."},
 	{"revision-selection", "docxdriver's convert_revisions_to_formatting has a required `target` (all, one id or one author); the contract says the same with three optional fields (`all`, `at`, `author`), so a plan that says neither `at` nor `all` breaks a rule (invalid_operation) where docxdriver's is missing a field (invalid_plan)."},
 	{"word-length-bounds", "docxdriver bounds paragraph spacing, page margins and font size below only: a huge value is written int64-saturated (w:before=\"9223372036854775807\") or as w:sz=\"2000000000\", and a font size between half-points is stored rounded, so read shows another value. The contract refuses (invalid_operation at the field) spacing and margins over 1584 points (Word's largest page) and a font size that is not whole half-points from 1 to 1638 points (Word's range; w:ST_HpsMeasure is wider)."},
 }
@@ -105,4 +106,13 @@ var Differences = []Difference{
 	{Class: "address-code", Case: "src/crates/docxdriver-core/tests/typed_api.rs:707", Rust: "invalid_plan", Go: "invalid_operation"},
 	{Class: "address-code", Case: "src/crates/docxdriver-core/tests/typed_api.rs:717", Rust: "invalid_plan", Go: "invalid_operation"},
 	{Class: "address-code", Case: "src/docs/superpowers/plans/2026-08-11-docxdriver-mcp-server.md:148", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/17", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/18", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/110", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/113", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/116", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/117", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/118", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/120", Rust: "invalid_plan", Go: "invalid_operation"},
+	{Class: "length-value-code", Case: "serde/131", Rust: "invalid_plan", Go: "invalid_operation"},
 }
