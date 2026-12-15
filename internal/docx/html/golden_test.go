@@ -118,7 +118,8 @@ func TestGolden(t *testing.T) {
 	// for a reason this test knows (without an oracle run): an input that
 	// strict input now refuses takes the class strict-input, one with an
 	// attribute the input does not know takes unknown-attribute, one whose
-	// old attribute names were rewritten takes attribute-names, and a
+	// old attribute names were rewritten takes attribute-names, a
+	// fragment image without data-ref takes fragment-image-source, and a
 	// reworded duplicate-attribute refusal keeps its class. Any other
 	// change still fails.
 	update := os.Getenv("DOCX_HTML_GOLDEN_UPDATE") == "1"
@@ -148,6 +149,8 @@ func TestGolden(t *testing.T) {
 					want.Hash = h
 				case isErr && name == "doc" && (strings.Contains(msg, "is read's address of an image") || strings.Contains(msg, "create fetches nothing")):
 					want = goldenAspect{Class: "document-image-source", Hash: h}
+				case isErr && name == "frag" && strings.Contains(msg, "> has no data-ref: an image the document has"):
+					want = goldenAspect{Class: "fragment-image-source", Hash: h}
 				case !isErr && name == "doc" && documentTableStyle.MatchString(c.Input):
 					want = goldenAspect{Class: "document-table-style", Hash: h}
 				case name == "doc" && documentNotes.MatchString(c.Input):

@@ -276,6 +276,11 @@ var emptyMarkerSelfClosing = regexp.MustCompile(`<(image|comment-start|comment-e
 //   - document-image-source: an image of document HTML whose src is not
 //     a data: URL; both refuse it, Go's create with a message that names
 //     read's asset address and where its bytes are (ImageSourceError).
+//   - fragment-image-source: an <img> of fragment HTML without data-ref
+//     whose src is not a data: URL; both refuse it, Go with a message in
+//     the agent's terms (send the image back as read shows it, with its
+//     data-ref, or list it in delete) instead of docxdriver's, which
+//     names its internal <image/> syntax (rulings R6).
 //   - document-notes: read's notes markup in document HTML (<aside
 //     data-notes>, <sup data-note data-note-id>): docxdriver refuses
 //     <aside>; Go's create takes the notes back (ParseDocumentNotes), and
@@ -305,6 +310,8 @@ func intendedClass(input string, goV, rustV any) string {
 		return "link-target-no-scheme"
 	case isErr && rustIsErr && (strings.Contains(goErr, "is read's address of an image") || strings.Contains(goErr, "create fetches nothing")):
 		return "document-image-source"
+	case isErr && rustIsErr && strings.Contains(goErr, "> has no data-ref: an image the document has"):
+		return "fragment-image-source"
 	case !isErr && rustIsErr && strings.Contains(rustErr, "unsupported table formatting attribute style"):
 		return "document-table-style"
 	case documentNotes.MatchString(input) && (isErr || rustIsErr):

@@ -663,7 +663,9 @@ func (s *dialectState) image(t *tag) error {
 	// authored inserts carry src="data:<mime>;base64,<payload>".
 	src := t.value("src").V
 	if src != "" && !strings.HasPrefix(src, "data:") {
-		return errors.New("image src must be a data: URL (data:<mime>;base64,…); existing images reappear as bare <image/>")
+		// Document HTML refuses such a src before this (ImageSourceError);
+		// here it is fragment html, whose images are the document's.
+		return errors.New(`<img src="` + src + `"> has no data-ref: an image the document has is sent back as read shows it, with its data-ref and src (or left out and its address listed in delete); a src is never read as a file or URL`)
 	}
 	a := Atom{Kind: AtomImage, AtomObject: &AtomObject{Src: src, RID: t.value("rid").V, Alt: t.value("alt")},
 		Ins: s.ins, Del: s.del, Link: s.link, Field: s.field}
