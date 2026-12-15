@@ -1,9 +1,11 @@
 package model
 
 import (
+	"iter"
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -455,27 +457,65 @@ func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]
 	})
 }
 
-// ExpandLevelText is a level text (w:lvlText) with %1..%9 replaced by
-// number of levels 0..8 (a level number gives false for nothing), trimmed:
-// a list marker as read shows it. A % not before 1..9 is itself.
+// ExpandLevelText is a level text (w:lvlText) with each placeholder %1..%9
+// replaced by number of levels 0..8 (a level number gives false for
+// nothing), trimmed: a list marker as read shows it. The text is split by
+// LevelTextParts; every other part, %0 included, is itself.
 func ExpandLevelText(text string, number func(level uint32) (string, bool)) string {
 	var b strings.Builder
-	rs := []rune(text)
-	for i := 0; i < len(rs); i++ {
-		if rs[i] != '%' {
-			b.WriteRune(rs[i])
-			continue
-		}
-		if i+1 < len(rs) && rs[i+1] >= '1' && rs[i+1] <= '9' {
-			i++
-			if n, ok := number(uint32(rs[i] - '1')); ok {
+	for p := range LevelTextParts(text) {
+		if p.Placeholder && p.Digit > 0 {
+			if n, ok := number(p.Digit - 1); ok {
 				b.WriteString(n)
 			}
 			continue
 		}
-		b.WriteRune('%')
+		b.WriteString(p.Text)
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// LevelTextPart is one part of a level text (w:lvlText): a placeholder
+// or literal text.
+type LevelTextPart struct {
+	// Text is the part as written: the literal text, or the placeholder's
+	// "%" and digit.
+	Text string
+	// Placeholder reports whether the part is a placeholder, "%" and one
+	// digit; Digit is that digit. %n with n from 1 to 9 stands for the
+	// number of level n-1; %0 names no level.
+	Placeholder bool
+	Digit       uint32
+}
+
+// LevelTextParts splits a level text into its parts, in order. It is the
+// one parser of a level text (ruling B23): read derives a list marker
+// with it (ExpandLevelText) and create checks data-level-text with it,
+// so the two agree on every string. A numbering definition has nine
+// levels (w:ilvl 0 to 8), so a level's number is one digit and a
+// placeholder is "%" followed by one digit: "%10" is the placeholder %1
+// and the text "0". Every other character, a "%" before no digit
+// included, is literal text.
+func LevelTextParts(text string) iter.Seq[LevelTextPart] {
+	return func(yield func(LevelTextPart) bool) {
+		lit := 0
+		for i := 0; i+1 < len(text); i++ {
+			if text[i] != '%' || !ascii.IsDigit(rune(text[i+1])) {
+				continue
+			}
+			if lit < i && !yield(LevelTextPart{Text: text[lit:i]}) {
+				return
+			}
+			if !yield(LevelTextPart{Text: text[i : i+2], Placeholder: true, Digit: uint32(text[i+1] - '0')}) {
+				return
+			}
+			i++
+			lit = i + 1
+		}
+		if lit < len(text) {
+			yield(LevelTextPart{Text: text[lit:]})
+		}
+	}
 }
 
 // FormatNumber formats v as a list marker shows a counter of number

@@ -157,7 +157,6 @@ func TestCreateListAttributeRefusals(t *testing.T) {
 		{`<ol data-list=""><li>a</li></ol>`, "html@data-list", "1 to 2147483647"},
 		{`<ol data-level-text="%3."><li>a</li></ol>`, "html@data-level-text", "%1"},
 		{`<ol data-level-text="%0."><li>a</li></ol>`, "html@data-level-text", "%1"},
-		{`<ol data-level="8" data-level-text="%10."><li>a</li></ol>`, "html@data-level-text", "%1 to %9"},
 		{`<ol data-level="1"><li>a<ol data-level-text="%1.%4."><li>b</li></ol></li></ol>`, "html@data-level-text", "%1 to %3"},
 		{`<ol data-list="3" data-level-text="%1."><li>a</li></ol><ol data-list="3" data-level-text="%1)"><li>b</li></ol>`, "html@data-level-text", "level 0"},
 	} {

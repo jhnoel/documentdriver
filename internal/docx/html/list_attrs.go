@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/htmlx"
 	"github.com/jhnoel/documentdriver/internal/ooxml/schema"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
@@ -66,35 +67,25 @@ func ListNumber(s string) bool {
 	return err == nil && n != 0 && strconv.FormatUint(n, 10) == s
 }
 
-// checkLevelText checks data-level-text v of a list at level (0..8): XML
-// characters only, and each % before a digit a level number %1..%9 no
-// deeper than the list's own level (%<level+1>). A % before anything
-// else is literal text, as read renders it.
+// checkLevelText checks data-level-text v of a list at level (0..8):
+// XML characters only, and each placeholder of v (model.LevelTextParts,
+// the parser read derives markers with: % and one digit, ruling B23) a
+// level number %1..%9 no deeper than the list's own level
+// (%<level+1>). Every other character is text, as read renders it.
 func checkLevelText(v string, level int) error {
 	fail := func(msg string) error { return &AttrError{Attr: "data-level-text", Msg: strconv.Quote(v) + " " + msg} }
 	if !xmlscan.ValidChars(v) {
 		return fail("holds a character a document cannot store")
 	}
 	own := "%" + strconv.Itoa(level+1)
-	for i := 0; i < len(v); i++ {
-		if v[i] != '%' {
-			continue
-		}
-		j := i + 1
-		for j < len(v) && '0' <= v[j] && v[j] <= '9' {
-			j++
-		}
-		if j == i+1 {
-			continue
-		}
-		n, err := strconv.Atoi(v[i+1 : j])
+	for p := range model.LevelTextParts(v) {
 		switch {
-		case err != nil || n < 1 || n > maxListLevel+1:
-			return fail("names " + v[i:j] + ", which is no level: a level's number is %1 to %9")
-		case n > level+1:
-			return fail("names " + v[i:j] + " at level " + strconv.Itoa(level) + ": a level text shows the numbers of its own level and those above it, %1 to " + own)
+		case !p.Placeholder:
+		case p.Digit == 0:
+			return fail("names " + p.Text + ", which is no level: a level's number is %1 to %9")
+		case int(p.Digit) > level+1:
+			return fail("names " + p.Text + " at level " + strconv.Itoa(level) + ": a level text shows the numbers of its own level and those above it, %1 to " + own)
 		}
-		i = j - 1
 	}
 	return nil
 }

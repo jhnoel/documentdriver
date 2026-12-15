@@ -70,6 +70,12 @@ func TestCreateReadEmptyParagraph(t *testing.T) {
 // withDocumentXML is the package doc with its main part rewritten by edit.
 func withDocumentXML(t *testing.T, doc []byte, edit func(string) string) []byte {
 	t.Helper()
+	return withPart(t, doc, "word/document.xml", edit)
+}
+
+// withPart is the package doc with its zip member name rewritten by edit.
+func withPart(t *testing.T, doc []byte, name string, edit func(string) string) []byte {
+	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(doc), int64(len(doc)))
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +94,7 @@ func withDocumentXML(t *testing.T, doc []byte, edit func(string) string) []byte 
 			t.Fatal(err)
 		}
 		body := string(b)
-		if f.Name == "word/document.xml" {
+		if f.Name == name {
 			body = edit(body)
 		}
 		members = append(members, opc.ZipMember{Name: f.Name, Body: body})

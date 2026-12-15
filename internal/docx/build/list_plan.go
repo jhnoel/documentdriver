@@ -23,8 +23,11 @@ import (
 //     are refused at data-level-text, and a level no list gives one has
 //     the template's ("%N.", "•", nothing for none). data-marker is
 //     derived from the level text and never read;
-//   - levels no list uses take the first used level's format and start,
-//     as the template gives every level the list's.
+//   - a level no list of the data-list is at takes create's own template
+//     for it (ruling B20): decimal, start 1 and the template's text
+//     ("%N."), never a value of another level. A level text may name such
+//     a level (tdf148455_1's %1.%2.%3. at level 2), so create writes one,
+//     and the template is the only source it can state for it.
 //
 // Counters run as read counts them for a definition create writes (one
 // w:num per w:abstractNum, no restart overrides): within a story, an
@@ -57,12 +60,17 @@ type planLevel struct {
 // planDef is a planned numbering definition.
 type planDef struct {
 	levels [maxLevels]planLevel
-	// first is the first level a list used, -1 before one did.
-	first int
 }
 
 // maxLevels is the number of levels of a numbering definition.
 const maxLevels = 9
+
+// The format and start of create's template for a level no list is at
+// (ruling B20); its text is templateLabel's for the format.
+const (
+	unusedFormat = "decimal"
+	unusedStart  = 1
+)
 
 // Plan derives the numbering definitions of stories, the list
 // paragraphs of each story (the body, then each header and footer) in
@@ -82,7 +90,7 @@ func (l *Lists) Plan(stories [][]html.ListAttrs) error {
 			key := planKey(a)
 			d := defs[key]
 			if d == nil {
-				d = &planDef{first: -1}
+				d = &planDef{}
 				defs[key] = d
 				order = append(order, key)
 			}
@@ -90,9 +98,6 @@ func (l *Lists) Plan(stories [][]html.ListAttrs) error {
 			switch {
 			case !lv.set:
 				lv.set, lv.format, lv.start = true, a.Format, a.Start
-				if d.first < 0 {
-					d.first = int(a.Level)
-				}
 			case lv.format != a.Format:
 				return &AttributeError{Attr: "data-list", Msg: fmt.Sprintf("%q: level %d of this list is %s in an earlier list and %s here; a level of one list has one format", a.Key.V, a.Level, lv.format, a.Format)}
 			}
@@ -108,8 +113,7 @@ func (l *Lists) Plan(stories [][]html.ListAttrs) error {
 	for _, d := range defs {
 		for i := range d.levels {
 			if !d.levels[i].set {
-				first := d.levels[d.first]
-				d.levels[i].format, d.levels[i].start = first.format, first.start
+				d.levels[i].format, d.levels[i].start = unusedFormat, unusedStart
 			}
 		}
 	}

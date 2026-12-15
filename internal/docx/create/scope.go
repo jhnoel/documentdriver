@@ -15,7 +15,10 @@ data-level-text as read shows them: the lists of one data-list are one
 numbering, its number the data-list, continuing from list to list,
 data-level its level and data-level-text its level's number text; a
 list without data-list takes the lowest number no data-list names, and
-one without data-level-text the template's; data-marker is derived
+one without data-level-text the template's; a level of a numbering no
+list of its data-list is at takes the template's format (decimal),
+start 1 and text; in a level text, % and one digit n stands for level
+n's number, so %10 is level 1's number and a 0; data-marker is derived
 from the level text and ignored), sections
 (<section/>, <section first-page/>) with their headers and footers
 (<header>, <header first>, <header even>, likewise <footer>), and
@@ -58,8 +61,8 @@ refused):
   html@data-list           a value that is not a decimal from 1 to
                            2147483647, or lists of one data-list with
                            different formats at one level
-  html@data-level-text     a level number other than %1 up to the list's
-                           own level, a character a document cannot
+  html@data-level-text     a level number (% and one digit) other than %1
+                           up to the list's own level, a character a document cannot
                            store, or lists of one data-list with
                            different level texts at one level
   html@data-format         a value that is not a number format, bullet on
