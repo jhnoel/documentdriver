@@ -59,6 +59,12 @@ func benchSource(b *testing.B) (path, mid string) {
 // excluded): fold, gate, report, changed paragraphs and hazards.
 func BenchmarkApplyLarge(b *testing.B) {
 	path, mid := benchSource(b)
+	// The generated document's middle paragraph holds a tracked insertion,
+	// which paragraph.replace refuses; the next one holds none.
+	replaceAt := mid
+	if os.Getenv("DOCX_BENCH") == "" {
+		replaceAt = fmt.Sprintf("%08X", 2001)
+	}
 	out := filepath.Join(b.TempDir(), "out.docx")
 	for _, c := range []struct {
 		name string
@@ -66,6 +72,7 @@ func BenchmarkApplyLarge(b *testing.B) {
 	}{
 		{"insert", &ops.InsertParagraph{At: ops.InsertAnchor(mid), Position: "after", HTML: ops.ParagraphContent{Items: []string{"<b>new</b> text"}}}},
 		{"format", &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(mid)), Alignment: new("center")}},
+		{"replace", &ops.ReplaceParagraph{At: ops.ParagraphAddress(replaceAt), HTML: `<p style="text-align:center;">Replaced <b>text</b> of the paragraph, &amp; <i>more</i>.</p>`}},
 		{"comment", &ops.CommentAdd{At: ops.ParagraphAddress(mid), Text: "a note"}},
 		{"delete", &ops.DeleteParagraphs{At: []ops.ParagraphAddress{ops.ParagraphAddress(mid)}}},
 		{"accept-all", &ops.AcceptRevisions{All: true}},
