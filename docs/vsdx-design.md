@@ -1955,3 +1955,11 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   Visio's own limit is unknown; the bound is what read can show. The
   apply result lists a changed unit that read leaves out as `{"id"}`
   (its address with `--changed ids`) instead of dropping it.
+- **Sub-shape data rows (finding 6).** prop.set and prop.delete
+  resolved a row on the shape's own `Master` only, so a sub-shape of a
+  group master instance (`MasterShape`, no `Master`) had no inherited
+  rows and an address read prints was `not_found`. The edit layer now
+  resolves the shape as read does (`edit.propShape`: the master of the
+  nearest shape at or above it); prop.set writes a local override and
+  prop.delete hides the row with a `Del` row, as on a top-level
+  instance.

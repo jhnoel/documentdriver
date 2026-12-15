@@ -8,7 +8,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
-	"github.com/jhnoel/documentdriver/internal/vsdx/sheet"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
@@ -78,19 +77,7 @@ func (w *Workspace) PropState(shape, row string) (PropState, error) {
 		return PropState{}, err
 	}
 	_ = part
-	s, skips := sheet.Index(shapeNode)
-	_ = skips
-	is := &inherit.Shape{Sheet: s}
-	if master, ok := shapeNode.Attr("Master"); ok {
-		if id, err := strconv.ParseUint(master, 10, 32); err == nil {
-			is.Master, is.HasMaster = uint32(id), true
-		}
-	}
-	if mshape, ok := shapeNode.Attr("MasterShape"); ok {
-		if id, err := strconv.ParseUint(mshape, 10, 32); err == nil {
-			is.MasterShape, is.HasMShape = uint32(id), true
-		}
-	}
+	is := propShape(shapeNode)
 	r := inherit.New(w.doc)
 	for _, eff := range r.Rows(is, vsd.SectionProperty) {
 		if eff.Key.Row != row {

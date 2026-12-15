@@ -2,12 +2,10 @@ package edit
 
 import (
 	"fmt"
-	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
-	"github.com/jhnoel/documentdriver/internal/vsdx/sheet"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
@@ -90,18 +88,7 @@ func (w *Workspace) DeleteProp(shape, row string) error {
 // shapeNode defines the Property row row, as PropState resolves it: the
 // master shape's own row, not one it deletes.
 func (w *Workspace) masterDefinesRow(shapeNode *tree.Node, row string) bool {
-	s, _ := sheet.Index(shapeNode)
-	is := &inherit.Shape{Sheet: s}
-	if master, ok := shapeNode.Attr("Master"); ok {
-		if id, err := strconv.ParseUint(master, 10, 32); err == nil {
-			is.Master, is.HasMaster = uint32(id), true
-		}
-	}
-	if mshape, ok := shapeNode.Attr("MasterShape"); ok {
-		if id, err := strconv.ParseUint(mshape, 10, 32); err == nil {
-			is.MasterShape, is.HasMShape = uint32(id), true
-		}
-	}
+	is := propShape(shapeNode)
 	r := inherit.New(w.doc)
 	ms, ok := r.MasterShape(is)
 	if !ok || ms == nil || ms.Sheet == nil {
