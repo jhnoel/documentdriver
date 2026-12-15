@@ -206,6 +206,21 @@ func ApplyInlineCSS(fmt Fmt, css string) (Fmt, error) {
 	return fmt, nil
 }
 
+// lineTwips converts a line height n in units of 1/per of a w:line
+// count (240 for a multiple, 20 for points) to that count, reporting
+// false unless it is finite and within what read shows: 0 to the
+// largest unsigned 32-bit value.
+func lineTwips(n, per float64) (int64, bool) {
+	if math.IsInf(n, 0) || math.IsNaN(n) || n < 0 {
+		return 0, false
+	}
+	v := math.Round(n * per)
+	if v > math.MaxUint32 {
+		return 0, false
+	}
+	return int64(v), true
+}
+
 // roundTwips converts points to twips by rounding points times twenty.
 func roundTwips(points float64) int64 { return int64(math.Round(points * 20)) }
 
@@ -262,26 +277,27 @@ func ParagraphProperties(css string) (string, error) {
 				indent["firstLine"] = offset
 			}
 		case "line-height":
-			if pt, ok := strings.CutSuffix(value, "pt"); ok {
-				// An exact line height, as read writes w:spacing w:line
-				// with a lineRule other than auto.
-				p, err := Points(value)
-				if err != nil || pt == "" {
-					return "", errorf("invalid line-height")
+			// Every height read shows is taken back: a w:line of 0 to
+			// the largest unsigned 32-bit count, as a multiple of 240
+			// under the auto rule or in points under another.
+			number, exact := strings.CutSuffix(value, "pt")
+			n, ok := parseF64(number)
+			if !ok || exact && number == "" {
+				if !exact {
+					return "", errorf("line-height must be a positive number")
 				}
-				spacing["line"] = roundTwips(p)
-				lineExact = true
-				continue
-			}
-			multiple, ok := parseF64(value)
-			if !ok {
-				return "", errorf("line-height must be a positive number")
-			}
-			if math.IsInf(multiple, 0) || math.IsNaN(multiple) || multiple < 0.1 || multiple > 100 {
 				return "", errorf("invalid line-height")
 			}
-			spacing["line"] = int64(math.Round(multiple * 240))
-			lineExact = false
+			per := 240.0
+			if exact {
+				per = 20
+			}
+			line, ok := lineTwips(n, per)
+			if !ok {
+				return "", errorf("invalid line-height")
+			}
+			spacing["line"] = line
+			lineExact = exact
 		case "color", "font-size", "font-family", "font-weight", "font-style", "text-decoration", "vertical-align":
 		case "white-space":
 			if value != "pre-wrap" && value != "normal" && value != "pre" {

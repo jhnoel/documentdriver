@@ -2268,6 +2268,13 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   a run takes the formatting around it, so a paragraph that is one
   formatted break (read shows its formatting on the `<p>`) keeps it,
   in `create` too.
+- The paragraph style named (`data-style`, `class` or a heading tag)
+  must be declared, or defined in the same plan, unless it is the style
+  the replaced paragraph already holds: a reference the styles part
+  lacks, shown by `read`, is kept as it is; a change to an undeclared
+  style is `not_found`. `line-height` takes every value `read` shows: a
+  multiple of single spacing (stored to 1/240) or a length in `pt`
+  (stored to 1/20 pt), from 0 up to what a stored line height holds.
 - A `<span data-style="Key">` names an existing character style or one
   defined in the same plan. Direct formatting inside the span takes
   precedence. Removing the reference leaves any direct formatting.

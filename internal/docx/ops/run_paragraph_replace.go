@@ -211,7 +211,10 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	style := ""
 	if c.Attrs != nil {
 		style = build.StyleOf(*c.Attrs)
-		if style != "" && !paragraphStyleDeclared(styles, style) {
+		// The style the paragraph holds is kept as it is, declared or
+		// not (read shows a reference styles.xml lacks; contract 10):
+		// only a change to an undeclared style is refused.
+		if style != "" && style != heldStyle(p) && !paragraphStyleDeclared(styles, style) {
 			return reject("not_found", "html", "style %q (from <%s>) is not a declared paragraph style of the document", style, c.Attrs.Tag)
 		}
 		if c.Attrs.CSS.OK {
@@ -661,12 +664,7 @@ func onlyProps(r *tree.Node) bool {
 // html's block element where they differ from what it has, as one
 // tracked property change.
 func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.ParaAttrs, style string) error {
-	current := ""
-	if ppr := model.ChildW(p, "pPr"); ppr != nil {
-		if ps := model.ChildW(ppr, "pStyle"); ps != nil {
-			current = model.AttrOr(ps, "val")
-		}
-	}
+	current := heldStyle(p)
 	if style == "" && current != "" {
 		// read does not name the default paragraph style: html naming
 		// no style leaves a w:pStyle naming it as it is.
@@ -716,6 +714,13 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 		return nil
 	})
 	return err
+}
+
+// heldStyle returns the style id paragraph p's own w:pStyle names, or
+// "" when it names none.
+func heldStyle(p *tree.Node) string {
+	s, _ := model.ParagraphStyle(p)
+	return s
 }
 
 // mergeAttrs gives the existing property element old the attribute
