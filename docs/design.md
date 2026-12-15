@@ -2078,7 +2078,7 @@ supersedes "custGeom is read-only until M4" under Codecs.
 operations"). Both change `presentation.xml`, which has no units: the
 operations take it through the core's whole-part region
 (`Workspace.PresentationRegion`, `core.Workspace.Part`) and edit it with
-the region's `RemoveNode`, `PutBefore` and `PutAfter`, so the write set
+the region's `RemoveNode`, `PutBefore`, `PutAfter` and `ReplaceWith`, so the write set
 is the part and Verify checks nothing else changed.
 
 - **Addresses.** A slide's address is its part name, so neither
@@ -2119,7 +2119,18 @@ is the part and Verify checks nothing else changed.
   both slides exactly once, since the move could not be placed.
 - **No-op.** A reorder whose resulting order equals the current one
   writes nothing, so sections are not touched either (a slide already
-  before `to` but in another section stays in its section).
+  before `to` but in another section stays in its section). A move
+  inside one list (the slide list, or one section's list) keeps the
+  list's whitespace where it was (`ops.reslot`, hunt3 #6): each entry
+  whose place changes is replaced in its place by a copy of the entry
+  that goes there, through the region's `ReplaceWith`, so moves that
+  end where they started leave an indented list's bytes as they were
+  and the plan writes nothing. The core can move only elements, never
+  the text beside them, so a slide that leaves one section's list for
+  another's still moves without its indentation, and a plan that moves
+  a slide to another section and back rewrites that whitespace in an
+  indented deck (no corpus deck sampled has both); fixing it needs a
+  core verb that moves an element with its leading whitespace.
 - **Results.** `deleted` gets the slide address after the object
   deletions; `changed` gets, for a reorder, every slide whose index
   differs between the input and the output, as `read` lists it.

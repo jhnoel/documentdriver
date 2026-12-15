@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"regexp"
@@ -261,14 +262,14 @@ func slidesWith(t *testing.T, over map[string][]byte) string {
 // the slide already is writing nothing.
 func TestSlideReorder(t *testing.T) {
 	for _, c := range []struct {
-		plan, order, sections, changed string
+		plan, order, sections, changed, ids string
 	}{
 		{`{"ops":[{"op":"slide.reorder","at":"slide4","to":"slide1","position":"before"}]}`, "slide4 slide1 slide2 slide3", "Intro: 259 256 257; Body: 258; End: ",
-			`{"index":1,"slide":"slide4","part":"/ppt/slides/slide4.xml","title":"","objects":1}`},
+			`{"index":1,"slide":"slide4","part":"/ppt/slides/slide4.xml","title":"","objects":1}`, "slide4 slide1 slide2 slide3"},
 		{`{"ops":[{"op":"slide.reorder","at":"slide1","to":"slide3","position":"after"}]}`, "slide2 slide3 slide1 slide4", "Intro: 257; Body: 258 256; End: 259",
-			`{"index":3,"slide":"slide1","part":"/ppt/slides/slide1.xml","title":"","objects":4}`},
+			`{"index":3,"slide":"slide1","part":"/ppt/slides/slide1.xml","title":"","objects":4}`, "slide2 slide3 slide1"},
 		{`{"ops":[{"op":"slide.reorder","at":"slide3","to":"slide2","position":"before"},{"op":"slide.reorder","at":"slide3","to":"slide1","position":"before"}]}`, "slide3 slide1 slide2 slide4", "Intro: 258 256 257; Body: ; End: 259",
-			`{"index":1,"slide":"slide3","part":"/ppt/slides/slide3.xml","title":"","objects":1}`},
+			`{"index":1,"slide":"slide3","part":"/ppt/slides/slide3.xml","title":"","objects":1}`, "slide3 slide1 slide2"},
 	} {
 		path, before, res, err := runSlides(t, c.plan, Options{})
 		if err != nil {
@@ -289,7 +290,19 @@ func TestSlideReorder(t *testing.T) {
 				t.Errorf("%s: %s changed", c.plan, n)
 			}
 		}
-		if len(res.Changed) != 1 || string(res.Changed[0]) != c.changed || len(res.Deleted) != 0 || strings.Join(res.Parts, " ") != "/ppt/presentation.xml" {
+		// changed lists every slide whose index changed, in deck order,
+		// the moved one among them as read lists it.
+		var ids []string
+		moved := false
+		for _, ch := range res.Changed {
+			var v struct{ Slide string }
+			if err := json.Unmarshal(ch, &v); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, v.Slide)
+			moved = moved || string(ch) == c.changed
+		}
+		if strings.Join(ids, " ") != c.ids || !moved || len(res.Deleted) != 0 || strings.Join(res.Parts, " ") != "/ppt/presentation.xml" {
 			t.Errorf("%s: changed %s, deleted %v, parts %v", c.plan, res.Changed, res.Deleted, res.Parts)
 		}
 	}
@@ -314,8 +327,46 @@ func TestSlideReorder(t *testing.T) {
 	}
 	// Ids form of changed.
 	_, _, res, err := runSlides(t, `{"ops":[{"op":"slide.reorder","at":"slide4","to":"slide1","position":"before"}]}`, Options{ChangedIDs: true})
-	if err != nil || len(res.Changed) != 1 || string(res.Changed[0]) != `"slide4"` {
+	if err != nil || len(res.Changed) != 4 || string(res.Changed[0]) != `"slide4"` || string(res.Changed[3]) != `"slide3"` {
 		t.Errorf("ids: %v %s", err, res.Changed)
+	}
+}
+
+// TestSlideReorderWhitespace: in a presentation part whose slide lists
+// are indented (as python-pptx and others write them), a move keeps the
+// whitespace between the list's entries where it was, so a plan whose
+// moves end where they started writes nothing, within a section and in
+// a deck without sections (hunt3 #6).
+func TestSlideReorderWhitespace(t *testing.T) {
+	pres := slidesPart(t, "ppt/presentation.xml")
+	pretty := strings.NewReplacer("<p:sldId ", "\n    <p:sldId ", "</p:sldIdLst>", "\n  </p:sldIdLst>",
+		"<p14:sldId ", "\n      <p14:sldId ", "</p14:sldIdLst>", "\n    </p14:sldIdLst>").Replace(pres)
+	i, j := strings.Index(pretty, "<p:extLst>"), strings.Index(pretty, "</p:extLst>")
+	flat := pretty[:i] + pretty[j+len("</p:extLst>"):]
+	for _, c := range []struct{ name, pres, plan string }{
+		{"no sections", flat, `{"ops":[{"op":"slide.reorder","at":"slide1","to":"slide4","position":"after"},{"op":"slide.reorder","at":"slide1","to":"slide2","position":"before"}]}`},
+		{"no sections, three moves", flat, `{"ops":[{"op":"slide.reorder","at":"slide3","to":"slide1","position":"before"},{"op":"slide.reorder","at":"slide2","to":"slide4","position":"after"},{"op":"slide.reorder","at":"slide2","to":"slide1","position":"after"},{"op":"slide.reorder","at":"slide3","to":"slide2","position":"after"}]}`},
+		{"within a section", pretty, `{"ops":[{"op":"slide.reorder","at":"slide1","to":"slide2","position":"after"},{"op":"slide.reorder","at":"slide1","to":"slide2","position":"before"}]}`},
+	} {
+		path := slidesWith(t, map[string][]byte{"ppt/presentation.xml": []byte(c.pres)})
+		before, _ := os.ReadFile(path)
+		res, err := Run(path, []byte(c.plan), Options{})
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		after, _ := os.ReadFile(path)
+		if string(after) != string(before) || len(res.Parts) != 0 || len(res.Changed) != 0 {
+			t.Errorf("%s: wrote %v, changed %s", c.name, res.Parts, res.Changed)
+		}
+	}
+	// One move: the entries trade places, the indentation stays.
+	path := slidesWith(t, map[string][]byte{"ppt/presentation.xml": []byte(flat)})
+	if _, err := Run(path, []byte(`{"ops":[{"op":"slide.reorder","at":"slide1","to":"slide4","position":"after"}]}`), Options{}); err != nil {
+		t.Fatal(err)
+	}
+	want := "<p:sldIdLst>\n    <p:sldId id=\"257\" r:id=\"rId4\"/>\n    <p:sldId id=\"258\" r:id=\"rId5\"/>\n    <p:sldId id=\"259\" r:id=\"rId6\"/>\n    <p:sldId id=\"256\" r:id=\"rId2\"/>\n  </p:sldIdLst>"
+	if got := deckParts(t, path)["/ppt/presentation.xml"]; !strings.Contains(got, want) {
+		t.Errorf("one move:\n%s\nwant %s", got, want)
 	}
 }
 
@@ -327,7 +378,8 @@ func TestSlideReorderAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Changed) != 2 || !strings.Contains(string(res.Changed[0]), `"id":"slide3/s2","kind":"shape","name":"Moved"`) || !strings.Contains(string(res.Changed[1]), `"index":1,"slide":"slide3"`) {
+	if len(res.Changed) != 4 || !strings.Contains(string(res.Changed[0]), `"id":"slide3/s2","kind":"shape","name":"Moved"`) || !strings.Contains(string(res.Changed[1]), `"index":1,"slide":"slide3"`) ||
+		!strings.Contains(string(res.Changed[3]), `"index":3,"slide":"slide2"`) {
 		t.Errorf("changed %s", res.Changed)
 	}
 }

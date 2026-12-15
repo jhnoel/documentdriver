@@ -424,7 +424,8 @@ func (o *SlideReorder) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	if slices.Equal(moved(slides, part, to, o.Position), slides) {
+	order := moved(slides, part, to, o.Position)
+	if slices.Equal(order, slides) {
 		return nil
 	}
 	pres, err := t.ws.Presentation()
@@ -449,7 +450,7 @@ func (o *SlideReorder) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := put(h, x.el, y.el, o.Position); err != nil {
+	if err := reslot(h, x.el, y.el, o.Position); err != nil {
 		return err
 	}
 	xs, has := sectionSlides(root, x.id)
@@ -463,12 +464,67 @@ func (o *SlideReorder) apply(t *Tx) error {
 				return refuse(c.field, "", "the sections (p14:sectionLst) list %s %d times, not once; the tool does not choose its section", edit.SlideName(c.slide), c.n)
 			}
 		}
-		if err := put(h, xs[0], ys[0], o.Position); err != nil {
+		if err := reslot(h, xs[0], ys[0], o.Position); err != nil {
 			return err
 		}
 	}
 	t.ws.SlidesChanged()
-	t.movedSlides = append(t.movedSlides, edit.SlideName(part))
+	// Every slide whose index the move changes: the moved one and those
+	// between its old and new place.
+	for i, s := range order {
+		if opc.PartKey(s) != opc.PartKey(slides[i]) {
+			t.movedSlides = append(t.movedSlides, edit.SlideName(s))
+		}
+	}
+	return nil
+}
+
+// reslot moves n immediately before or after ref. When both are entries
+// of one list, the whitespace between the entries stays where it is:
+// each entry whose place changes is replaced, in its place, by a copy
+// of the one that goes there (an entry is one empty element, p:sldId or
+// p14:sldId, so the copy is its bytes), and moves that end where they
+// started leave the list's bytes as they were. Entries of two lists (a
+// slide joining another section) move as put moves them.
+func reslot(h *core.Handle, n, ref *tree.Node, position string) error {
+	list := n.Parent()
+	if list == nil || list != ref.Parent() {
+		return put(h, n, ref, position)
+	}
+	var cur, want []*tree.Node
+	for e := range list.ElementsSeq() {
+		cur = append(cur, e)
+		switch {
+		case e == n:
+		case e != ref:
+			want = append(want, e)
+		case position == "before":
+			want = append(want, n, e)
+		default:
+			want = append(want, e, n)
+		}
+	}
+	// Copy every entry that changes place while all are in the list
+	// (their namespaces in scope), then put each copy in its place.
+	cp := make([]*tree.Node, len(cur))
+	for i, e := range cur {
+		if want[i] == e {
+			continue
+		}
+		c, err := h.Workspace().Copy(want[i])
+		if err != nil {
+			return err
+		}
+		cp[i] = c
+	}
+	for i, c := range cp {
+		if c == nil {
+			continue
+		}
+		if err := h.ReplaceWith(cur[i], c); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -504,8 +560,9 @@ func moved(slides []string, part, to, position string) []string {
 // deleted so far, in the order deleted.
 func (t *Tx) DeletedSlides() []string { return slices.Clone(t.deletedSlides) }
 
-// MovedSlides returns the addresses of the slides slide.reorder moved so
-// far, each once, in the order first moved.
+// MovedSlides returns the addresses of the slides whose index a
+// slide.reorder changed so far (the moved slide and those it passed),
+// each once, in the order first changed.
 func (t *Tx) MovedSlides() []string {
 	var out []string
 	for _, s := range t.movedSlides {

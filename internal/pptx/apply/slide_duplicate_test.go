@@ -221,7 +221,10 @@ func TestSlideDuplicateLaterOps(t *testing.T) {
 	if got := slideOrder(t, path); got != "slide5 slide1 slide2 slide3 slide4" {
 		t.Errorf("slides %s", got)
 	}
-	if len(res.Changed) != 1 || string(res.Changed[0]) != `{"index":1,"slide":"slide5","part":"/ppt/slides/slide5.xml","title":"","objects":4}` || res.Aliases["d"] != "slide5/s5" {
+	// The copy once, then the slides the reorder moved down (contract:
+	// every slide whose index changed).
+	if len(res.Changed) != 3 || string(res.Changed[0]) != `{"index":1,"slide":"slide5","part":"/ppt/slides/slide5.xml","title":"","objects":4}` ||
+		!strings.Contains(string(res.Changed[1]), `"index":2,"slide":"slide1"`) || !strings.Contains(string(res.Changed[2]), `"index":3,"slide":"slide2"`) || res.Aliases["d"] != "slide5/s5" {
 		t.Errorf("changed %s, aliases %v", res.Changed, res.Aliases)
 	}
 	// Duplicated, then deleted: nothing to report.
