@@ -2,6 +2,7 @@ package revise
 
 import (
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -10,8 +11,16 @@ import (
 // markers move just before the hyperlink, which goes. A hyperlink that
 // was empty before settling, or that holds anything else, stays.
 func (s *settler) emptiedLinks(*tree.Node) error {
+	return dropEmptiedLinks(s.h, s.links)
+}
+
+// dropEmptiedLinks removes each hyperlink of links (which held content
+// that was deleted, settled or removed) that is still in its document and
+// holds nothing but range markers: the markers move just before it, in
+// order, and it goes, through h. A link listed twice is handled once.
+func dropEmptiedLinks(h *edit.Handle, links []*tree.Node) error {
 	seen := map[*tree.Node]bool{}
-	for _, hl := range s.links {
+	for _, hl := range links {
 		if seen[hl] || !attached(hl) {
 			continue
 		}
@@ -29,11 +38,46 @@ func (s *settler) emptiedLinks(*tree.Node) error {
 			continue
 		}
 		for _, m := range markers {
-			if err := s.h.PutBefore(m, hl); err != nil {
+			if err := h.PutBefore(m, hl); err != nil {
 				return wrap(err)
 			}
 		}
-		if err := s.remove(hl); err != nil {
+		if err := wrap(h.RemoveNode(hl)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// noteLinks records the hyperlinks n lies in, inside its paragraph, as
+// links whose content the reviser deleted or removed (Finish drops those
+// it leaves empty: rulings B8).
+func (r *Reviser) noteLinks(h *edit.Handle, n *tree.Node) {
+	for a := n.Parent(); a != nil && !model.IsW(a, "p"); a = a.Parent() {
+		if model.IsW(a, "hyperlink") {
+			r.links = append(r.links, shell{h, a})
+		}
+	}
+}
+
+// dropLinks removes the hyperlinks noteLinks recorded that the operation
+// left without content (only range markers, which stay in their place):
+// in track mode those whose content was the author's own pending
+// insertion, removed outright; in direct mode also those whose content
+// Finish's acceptance removed. A link that still holds a tracked
+// deletion is not empty, and one that was empty before was never
+// recorded.
+func (r *Reviser) dropLinks() error {
+	byHandle := map[*edit.Handle][]*tree.Node{}
+	var handles []*edit.Handle
+	for _, l := range r.links {
+		if _, ok := byHandle[l.h]; !ok {
+			handles = append(handles, l.h)
+		}
+		byHandle[l.h] = append(byHandle[l.h], l.n)
+	}
+	for _, h := range handles {
+		if err := dropEmptiedLinks(h, byHandle[h]); err != nil {
 			return err
 		}
 	}

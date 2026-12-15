@@ -79,9 +79,9 @@ func (o *InsertParagraph) Run(env *Env) error {
 	if len(contents) == 0 {
 		contents, fields = []paragraphHTML{{}}, []string{"html"}
 	}
-	var styles *model.XML
-	if sx, ok := env.part(env.stylesPart()); ok {
-		styles = sx
+	styles, fault := env.readStyles()
+	if o.Style != nil && fault != "" {
+		return styleUnreadable("style", *o.Style, fault)
 	}
 	if o.Style != nil && !paragraphStyleDeclared(styles, *o.Style) {
 		return reject("not_found", "style", "style %q is not a declared paragraph style — paragraph.insert requires an existing paragraph style", *o.Style)
@@ -89,6 +89,9 @@ func (o *InsertParagraph) Run(env *Env) error {
 	for i, c := range contents {
 		if c.Attrs == nil || o.Style != nil {
 			continue
+		}
+		if id := build.StyleOf(*c.Attrs); id != "" && fault != "" {
+			return styleUnreadable(fields[i], id, fault)
 		}
 		if id := build.StyleOf(*c.Attrs); id != "" && !paragraphStyleDeclared(styles, id) {
 			return reject("not_found", fields[i], "style %q (from <%s>) is not a declared paragraph style of the document", id, c.Attrs.Tag)

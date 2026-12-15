@@ -175,8 +175,10 @@ func TestReviser(t *testing.T) {
 		// Accepting only Ann's revisions with the reviser's own ledger is
 		// what Direct does; here the tracked output's Ann revisions dated
 		// by the clock are the authored ones.
+		// Accepted as revision.accept accepts them, removing a link it
+		// leaves without content (rulings R9, B8).
 		x := parse(t, track)
-		if _, err := Settle(private(x), Scope(x), Options{Accept: true, Select: func(n *tree.Node) bool {
+		if _, err := Settle(private(x), Scope(x), Options{Accept: true, DropEmptiedLinks: true, Select: func(n *tree.Node) bool {
 			return model.AttrOr(n, "date") == clock.Format(DateLayout)
 		}}); err != nil {
 			t.Fatal(err)

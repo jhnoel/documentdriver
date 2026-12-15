@@ -284,11 +284,15 @@ func (env *Env) replaceRange(t *textTarget, e textEdit) error {
 // text: a tracked deletion of the range (if any), then a tracked
 // insertion of text wearing the run properties of the text it replaces
 // or follows (typed.rs typing_rpr: "<b>bold text</b>", text -> words,
-// gives "<b>words</b>").
+// gives "<b>words</b>"). Replacing, the text goes where the first
+// replaced character was: after the replaced characters that share its
+// hyperlink, inside that hyperlink when it has one (firstCharacterRange,
+// rulings B8).
 func (env *Env) change(t *textTarget, a, b int, text, field string) error {
 	para := span.Read(t.p)
 	like := typingRPr(para, a, a < b)
 	var point int
+	var link *tree.Node
 	join := true
 	if a < b {
 		s, err := para.Select(model.Current, a, b)
@@ -302,11 +306,13 @@ func (env *Env) change(t *textTarget, a, b int, text, field string) error {
 		if u := iso.Unknown(); len(u) > 0 && textUnder(span.Read(t.p), u) {
 			return reject("operation_failed", field, "blocked in paragraph %s: the replaced text is inside content the engine does not know (%s); it is left as it is", t.id, u[0].Name())
 		}
-		own := ownChars(env, span.Read(t.p), s)
+		cut := span.Read(t.p)
+		end, in := firstCharacterRange(cut, s)
+		own, ownBefore := ownChars(env, cut, s), ownChars(env, cut, span.Span{Para: s.Para, Start: s.Start, End: end})
 		if err := env.Rev.DeleteUnits(t.h, iso.Units); err != nil {
 			return err
 		}
-		point = s.End - own
+		point, link = end-ownBefore, in
 		join = own == s.End-s.Start
 	} else {
 		var err error
@@ -317,7 +323,7 @@ func (env *Env) change(t *textTarget, a, b int, text, field string) error {
 	if text == "" {
 		return nil
 	}
-	return env.insertText(t, point, text, like, join, field)
+	return env.insertText(t, point, link, text, like, join, field)
 }
 
 // textUnder reports whether some segment of para lies under one of nodes.
@@ -475,12 +481,13 @@ func isAlternate(n *tree.Node) bool {
 // placement returns where new runs go for all-view point off of t's
 // paragraph (isolated there): beside the text just before it (after), or
 // else just after it, climbing out of every wrapper the point is at the
-// edge of. The author's own pending insertion is entered (its text is
+// edge of, but never out of stay (a hyperlink the text must go into; nil
+// for none). The author's own pending insertion is entered (its text is
 // edited in place); another author's revision wrapper the point falls
 // inside is split there, the second half taking a fresh id, so the new
 // insertion never nests in it; mc:AlternateContent and unknown elements
 // are kept whole.
-func (env *Env) placement(t *textTarget, off int) (parent, before *tree.Node, err error) {
+func (env *Env) placement(t *textTarget, off int, stay *tree.Node) (parent, before *tree.Node, err error) {
 	para := span.Read(t.p)
 	var left, right *model.Segment
 	for i := range para.Segs {
@@ -510,6 +517,9 @@ func (env *Env) placement(t *textTarget, off int) (parent, before *tree.Node, er
 		w := n.Parent()
 		if w == nil {
 			return nil, nil, errors.New("text: the anchor is detached")
+		}
+		if w == stay {
+			break
 		}
 		if model.IsW(w, "ins") && model.AttrOr(w, "author") == env.Author {
 			break
@@ -569,9 +579,10 @@ func (env *Env) splitRevision(t *textTarget, w, n *tree.Node, after bool) error 
 // new run (tabs and breaks as w:tab and w:br) with a copy of like (run
 // properties, nil for none; a pending format change is not copied), and
 // records it (Reviser.InsertPlaced; join lets it extend the author's own
-// insertion beside it).
-func (env *Env) insertText(t *textTarget, off int, text string, like *tree.Node, join bool, field string) error {
-	return env.insertRuns(t, off, []runPiece{{text: text}}, like, join, field)
+// insertion beside it). stay is placement's: a hyperlink the run goes
+// into, or nil.
+func (env *Env) insertText(t *textTarget, off int, stay *tree.Node, text string, like *tree.Node, join bool, field string) error {
+	return env.insertRuns(t, off, stay, []runPiece{{text: text}}, like, join, field)
 }
 
 // runPiece is one new run of an insertion: text, or (note set) the
@@ -586,12 +597,12 @@ type runPiece struct {
 // reference run its note's run properties. They are recorded as one
 // insertion (Reviser.InsertPlaced; join lets it extend the author's own
 // insertion beside it). An insertion point that cannot be isolated is
-// refused at field, the field that placed it.
-func (env *Env) insertRuns(t *textTarget, off int, pieces []runPiece, like *tree.Node, join bool, field string) error {
+// refused at field, the field that placed it. stay is placement's.
+func (env *Env) insertRuns(t *textTarget, off int, stay *tree.Node, pieces []runPiece, like *tree.Node, join bool, field string) error {
 	if _, err := span.Isolate(t.h, span.Span{Para: t.p, Start: off, End: off}, t.ids); err != nil {
 		return refuseAt("operation_failed", field, "blocked in paragraph "+t.id+": the insertion point cannot be isolated", isolationFault(err))
 	}
-	parent, before, err := env.placement(t, off)
+	parent, before, err := env.placement(t, off, stay)
 	if err != nil {
 		return err
 	}

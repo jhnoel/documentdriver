@@ -20,7 +20,10 @@ var opTextReplace = OpDef{
 // replace_text_typed; with all, every non-overlapping match, as
 // revise_text's all does) through the text engine (span_text.go): word by
 // word, a tracked deletion and insertion per changed word, the new text
-// wearing the run properties of what it replaces. A selection crossing a
+// wearing the run properties of what it replaces: the new text takes the
+// place of the first selected character, its formatting and, when that
+// character is in a link, the link (rulings B8; a link the replacement
+// leaves without content is removed, Reviser.Finish). A selection crossing a
 // comment, field, drawing, note or content control is refused; in direct
 // mode so is one overlapping a tracked change or a comment range.
 func (o *ReplaceText) Run(env *Env) error {

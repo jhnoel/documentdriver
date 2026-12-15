@@ -22,9 +22,9 @@ type indentSwitchCase struct {
 // writes, an indent given in characters (which Word lets override the
 // twips) to twips, and a line height between a multiple and points.
 var indentSwitchCases = []indentSwitchCase{
-	{"first line to hanging", `<w:ind w:left="720" w:firstLine="360"/>`, "text-indent:-18pt", "text-indent:-18pt",
+	{"first line to hanging", `<w:ind w:left="720" w:firstLine="360"/>`, "margin-left:36pt;text-indent:-18pt", "text-indent:-18pt",
 		[]string{`w:left="720"`, `w:hanging="360"`}, []string{"w:firstLine="}},
-	{"hanging to first line", `<w:ind w:left="720" w:hanging="360"/>`, "text-indent:18pt", "text-indent:18pt",
+	{"hanging to first line", `<w:ind w:left="720" w:hanging="360"/>`, "margin-left:36pt;text-indent:18pt", "text-indent:18pt",
 		[]string{`w:left="720"`, `w:firstLine="360"`}, []string{"w:hanging="}},
 	{"chars to twips", `<w:ind w:firstLineChars="200" w:firstLine="420"/>`, "text-indent:-18pt", "text-indent:-18pt",
 		[]string{`w:hanging="360"`}, []string{"w:firstLine=", "w:firstLineChars=", "w:hangingChars="}},

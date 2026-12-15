@@ -61,6 +61,9 @@ type Reviser struct {
 	// removes those the accepted mark leaves empty. Containers that were
 	// already there belong to the source and stay, empty or not.
 	shells []shell
+	// links are the hyperlinks that held content the reviser deleted
+	// or removed (noteLinks): Finish drops those it leaves empty.
+	links []shell
 	// visited counts the nodes Finish's numbering walks visited: one
 	// walk of each part per Finish, which the tests hold it to.
 	visited int
@@ -207,7 +210,9 @@ func contiguous(nodes []*tree.Node) error {
 // paragraph: they go into one w:del (several when the author's own
 // insertions split them), and their text and field code become deleted
 // text. Content inside the author's own pending insertion is removed
-// instead, and an insertion it empties goes too.
+// instead, and an insertion it empties goes too. A hyperlink the deleted
+// nodes lie in is noted: Finish removes it if the operation leaves it
+// without content.
 func (r *Reviser) Delete(h *edit.Handle, nodes []*tree.Node) error {
 	if err := contiguous(nodes); err != nil {
 		return err
@@ -225,6 +230,7 @@ func (r *Reviser) Delete(h *edit.Handle, nodes []*tree.Node) error {
 		return markLeaves(h, w, true)
 	}
 	for _, n := range nodes {
+		r.noteLinks(h, n)
 		own := r.ownInsertion(n, nil)
 		if own == nil {
 			group = append(group, n)
@@ -437,8 +443,10 @@ func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
 // revisions still in the document their ids, in document order: each
 // part's highest revision id plus one, then upwards, or with SetIDs the
 // package allocator's next ids above that. In Direct mode it accepts
-// exactly the authored revisions. It returns how many revisions it
-// numbered or accepted.
+// exactly the authored revisions. In either mode it then removes the
+// hyperlinks whose content the operation deleted and that it leaves
+// without content (dropLinks: rulings B8, R9, as revision.accept does).
+// It returns how many revisions it numbered or accepted.
 func (r *Reviser) Finish() (int, error) {
 	byPart := map[*tree.Node][]authored{}
 	var roots []*tree.Node
@@ -514,12 +522,15 @@ func (r *Reviser) Finish() (int, error) {
 			total++
 		}
 	}
+	if err := r.dropLinks(); err != nil {
+		return total, err
+	}
 	if r.mode == Direct {
 		if err := r.dropEmptyShells(); err != nil {
 			return total, err
 		}
 	}
-	r.ledger, r.shells = nil, nil
+	r.ledger, r.shells, r.links = nil, nil, nil
 	return total, nil
 }
 

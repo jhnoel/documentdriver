@@ -222,16 +222,16 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	}
 
 	// New paragraph properties, checked before anything changes.
-	var styles *model.XML
-	if sx, ok := env.part(env.stylesPart()); ok {
-		styles = sx
-	}
+	styles, fault := env.readStyles()
 	style := ""
 	if c.Attrs != nil {
 		style = build.StyleOf(*c.Attrs)
 		// The style the paragraph holds is kept as it is, declared or
 		// not (read shows a reference styles.xml lacks; contract 10):
 		// only a change to an undeclared style is refused.
+		if style != "" && style != heldStyle(p) && fault != "" {
+			return styleUnreadable("html", style, fault)
+		}
 		if style != "" && style != heldStyle(p) && !paragraphStyleDeclared(styles, style) {
 			return reject("not_found", "html", "style %q (from <%s>) is not a declared paragraph style of the document", style, c.Attrs.Tag)
 		}
@@ -734,12 +734,10 @@ func onlyProps(r *tree.Node) bool {
 // html's block element where they differ from what it has, as one
 // tracked property change. A property p does not set directly whose
 // value is the one it inherits under that style is not written
-// (withoutInherited).
+// (withoutInherited); one read shows on p that the block element leaves
+// out is removed, so p inherits it (omittedProperties, rulings B10).
 func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.ParaAttrs, style string) error {
 	current := heldStyle(p)
-	if style == current && !a.CSS.OK && !a.IndentChars.OK {
-		return nil
-	}
 	styles := view.LoadStyles(env.ReadModel())
 	if style == "" && current != "" {
 		// read does not name the default paragraph style: html naming
@@ -755,7 +753,8 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 		chars := withoutShownChars(a.IndentChars.V, styles.ResolvedIndentChars(style, style != "", model.ChildW(p, "pPr")))
 		css, _ = html.ParagraphPropertiesWith(own, chars, func(n string) string { return model.Side(p, n) }) //nolint:errcheck // checked before any change
 	}
-	if style == current && css == "" {
+	omitted := omittedProperties(a, p, styles, style, style != "")
+	if style == current && css == "" && len(omitted) == 0 {
 		return nil
 	}
 	ppr, err := h.EnsureIn(p, docxedit.W("pPr"))
@@ -763,6 +762,9 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 		return err
 	}
 	_, err = env.Rev.Property(h, ppr, func() error {
+		if err := removeProperties(h, ppr, omitted); err != nil {
+			return err
+		}
 		if style != current {
 			if style == "" {
 				if ps := model.ChildW(ppr, "pStyle"); ps != nil {

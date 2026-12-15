@@ -332,6 +332,9 @@ func (o *FormatParagraph) Run(env *Env) error {
 		return err
 	}
 	if o.Style != nil {
+		if _, fault := env.readStyles(); fault != "" {
+			return styleUnreadable("style", *o.Style, fault)
+		}
 		if !env.paragraphStyleExists(env.ReadModel(), *o.Style) {
 			return reject("not_found", "style", "style %q is not a declared paragraph style — paragraph.format requires an existing paragraph style", *o.Style)
 		}

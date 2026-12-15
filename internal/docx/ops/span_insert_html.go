@@ -101,5 +101,5 @@ func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece, field
 		}
 		runs = append(runs, runPiece{note: &n})
 	}
-	return env.insertRuns(t, off, runs, like, true, field)
+	return env.insertRuns(t, off, nil, runs, like, true, field)
 }
