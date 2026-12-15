@@ -244,9 +244,11 @@ type ListAttrs struct {
 	// Key is the list's data-list: lists of one key are one numbering
 	// definition. Absent, the list is a definition of its own.
 	Key Opt[string]
-	// Marker is the data-marker of the paragraph's <li>, on its first
-	// paragraph: derived, the marker read showed.
-	Marker Opt[string]
+	// LevelText is the list's data-level-text: its level's number text
+	// (w:lvlText), %n standing for level n's number. Absent, the level
+	// text is the template's, or another list's of the definition at
+	// this level.
+	LevelText Opt[string]
 }
 
 // ParaAttrs is paragraph open-tag data. Tag is "p" or "h1".."h6".

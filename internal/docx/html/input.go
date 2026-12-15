@@ -127,6 +127,8 @@ type list struct {
 	startSet bool
 	// key is the data-list value, absent for a list of its own.
 	key Opt[string]
+	// levelText is the data-level-text value, absent when not given.
+	levelText Opt[string]
 }
 
 type lower struct {
@@ -232,6 +234,8 @@ var knownAttrs = set(
 	// What the lowering reads.
 	"data-comment-start", "data-comment-end", "data-field", "data-first-page", "data-format-change", "data-kind",
 	"data-highlight", "data-break", "data-format", "data-style", IndentCharsAttr, "data-list", "data-level",
+	"data-level-text",
+	// Derived from the level text: accepted and ignored.
 	"data-marker",
 	// What read writes to describe the document; ignored on input.
 	"data-ref", "data-ord", "data-revision", "data-author", "data-number",
@@ -526,6 +530,9 @@ func listAttrs(li list) []tagAttr {
 	if li.key.OK {
 		a = append(a, valued("list-key", li.key.V))
 	}
+	if li.levelText.OK {
+		a = append(a, valued("list-level-text", li.levelText.V))
+	}
 	return a
 }
 
@@ -683,8 +690,6 @@ func (l *lower) listItem(n *htmlx.Node, inline bool) ([]ev, error) {
 				na = append(na, e.attrs[:j+1]...)
 				na = append(na, valued("list-continuation", "true"))
 				out[i].attrs = append(na, e.attrs[j+1:]...)
-			} else if marker, ok := n.Attr("data-marker"); ok {
-				out[i].attrs = append(e.attrs[:len(e.attrs):len(e.attrs)], valued("list-marker", marker))
 			}
 			seen = true
 			break

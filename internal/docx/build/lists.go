@@ -242,8 +242,13 @@ func (l *Lists) Apply(h *core.Handle, p *tree.Node, a html.ParaAttrs) error {
 	}
 	id, ok := l.ids[key]
 	if !ok {
+		levels := TemplateLevels(list.Format, list.Start)
+		if list.LevelText.OK && list.Level < maxLevels {
+			// A new list takes its data-level-text (ruling B18).
+			levels[list.Level].Label = list.LevelText.V
+		}
 		var err error
-		if id, err = l.New("", TemplateLevels(list.Format, list.Start)); err != nil {
+		if id, err = l.New("", levels); err != nil {
 			return err
 		}
 		l.ids[key] = id

@@ -15,12 +15,12 @@ func TestCreateLists(t *testing.T) {
 			`<ul><li>e<ul><li>f<ol type="I"><li>g</li></ol></li></ul></li></ul><p>h</p>`+
 			`<ol type="A" start="2"><li>i</li></ol><ol type="i"><li>j</li></ol>`+
 			`<table><tr><td><ol><li>in a cell</li></ol></td></tr></table>`,
-		`<ol data-list="1" data-level="0" start="3" type="1"><li data-marker="3."><p id="`,
-		`<ol data-list="2" data-level="1" start="1" type="a"><li data-marker="a."><p id="`,
+		`<ol data-list="1" data-level="0" start="3" type="1" data-level-text="%1."><li data-marker="3."><p id="`,
+		`<ol data-list="2" data-level="1" start="1" type="a" data-level-text="%2."><li data-marker="a."><p id="`,
 		`<li data-marker="b."><h2 id="`, `<li data-marker="4.">`,
-		`<ul data-list="3" data-level="0"><li data-marker="•">`, `<ul data-list="4" data-level="1">`,
-		`type="I"><li data-marker="I.">`, `start="2" type="A"><li data-marker="B.">`,
-		`type="i"><li data-marker="i.">`, `in a cell`)
+		`<ul data-list="3" data-level="0" data-level-text="•"><li data-marker="•">`, `<ul data-list="4" data-level="1" data-level-text="•">`,
+		`type="I" data-level-text="%3."><li data-marker="I.">`, `start="2" type="A" data-level-text="%1."><li data-marker="B.">`,
+		`type="i" data-level-text="%1."><li data-marker="i.">`, `in a cell`)
 	if strings.Count(m, "<li ") != 10 {
 		t.Errorf("want 10 list items:\n%s", m)
 	}

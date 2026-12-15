@@ -62,6 +62,7 @@ func (p *Package) NumberingPartName() string {
 type levelDef struct {
 	fmt     string
 	text    string
+	hasText bool // w:lvlText with a w:val: text is stored
 	start   int64
 	restart uint32
 	hasRst  bool
@@ -123,6 +124,7 @@ func parseLevel(lvl *tree.Node) *levelDef {
 		case IsW(c, "lvlText"):
 			if v, ok := Attr(c, "val"); ok {
 				d.text = v
+				d.hasText = true
 			}
 		case IsW(c, "lvlRestart"):
 			v, _ := Attr(c, "val")
@@ -540,6 +542,10 @@ type ListInfo struct {
 	Value        int64
 	Start        int64
 	Continued    bool // the count does not start at Start here
+	// LevelText is the level's number text as stored (w:lvlText),
+	// HasLevelText whether one is stored.
+	LevelText    string
+	HasLevelText bool
 }
 
 type listKey struct {
@@ -592,6 +598,7 @@ func (t *Numbering) ListInfo(scope *tree.Node, v View) map[*tree.Node]ListInfo {
 		out[p] = ListInfo{
 			Continuation: cont, ID: id, Level: level, Format: d.fmt,
 			Value: count, Start: start, Continued: count != start,
+			LevelText: d.text, HasLevelText: d.hasText,
 		}
 	}
 	return out

@@ -20,6 +20,7 @@ var scopeRefusals = map[string]string{
 	"html@data-indent-chars": `<p data-indent-chars="left:x">x</p>`,
 	"html@data-level":        `<ol data-level="9"><li>a</li></ol>`,
 	"html@data-list":         `<ol data-list="1"><li>a</li></ol><ul data-list="1"><li>b</li></ul>`,
+	"html@data-level-text":   `<ol data-level-text="%2."><li>a</li></ol>`,
 	"html@data-format":       `<ol data-format="bullet"><li>a</li></ol>`,
 	"html@start":             `<ol data-list="1"><li>a</li></ol><ol data-list="1" start="1"><li>b</li></ol>`,
 	"html":                   `<p>a<ins>b</ins></p>`,

@@ -24,6 +24,9 @@ var (
 	// A placeholder the projection marks (docs/contract.md, section 7)
 	// around content docxdriver shows bare: an intended difference.
 	placeholderSpan = regexp.MustCompile(`<span data-ref=\\"[^"\\]*opaque:\d+\\" data-kind=\\"[a-z-]+\\">(.*?)</span>`)
+	// A list level's stored number text (ruling B18), which docxdriver
+	// does not show: an intended difference.
+	levelTextAttr = regexp.MustCompile(` data-level-text=\\"[^"\\]*\\"`)
 )
 
 func latexStub(*tree.Node) (string, bool, []math.Loss) { return "x^{2}<1", false, nil }
@@ -109,6 +112,7 @@ func TestDocumentMatchesOracle(t *testing.T) {
 		// difference), so those characters and the offsets are masked.
 		g := strings.ReplaceAll(goEquation.ReplaceAllString(got, "EQ"), model.EquationChar, "")
 		g = placeholderSpan.ReplaceAllString(g, "$1")
+		g = levelTextAttr.ReplaceAllString(g, "")
 		g = textKey.ReplaceAllStringFunc(g, func(m string) string { return strings.ReplaceAll(m, `\t`, "") })
 		g = offsetKey.ReplaceAllString(g, `"$1": N`)
 		w := offsetKey.ReplaceAllString(oracleMath.ReplaceAllString(want, "EQ"), `"$1": N`)

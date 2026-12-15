@@ -10,11 +10,13 @@ the new document: Normal, Title, Quote, Heading1 to Heading6), paragraph
 CSS (text-align, margins, text-indent, line-height) and ` + html.IndentCharsAttr + `
 (indents in characters), inline content (formatted runs, links, line
 breaks, tabs, equations, page-number and page-count fields), lists
-(<ol start type>, <ul>, nested; data-list, data-level and data-format
-as read shows them: the lists of one data-list are one numbering,
-continuing from list to list, data-level its level, and a level's
-marker text the one that gives read's data-marker where one does;
-otherwise the markers are derived), sections
+(<ol start type>, <ul>, nested; data-list, data-level, data-format and
+data-level-text as read shows them: the lists of one data-list are one
+numbering, its number the data-list, continuing from list to list,
+data-level its level and data-level-text its level's number text; a
+list without data-list takes the lowest number no data-list names, and
+one without data-level-text the template's; data-marker is derived
+from the level text and ignored), sections
 (<section/>, <section first-page/>) with their headers and footers
 (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
@@ -31,8 +33,8 @@ top-level <equation display="block"> is a paragraph of its own.
 
 read's markup of a whole document is accepted unchanged: its <section>
 wrappers and derived attributes (ids, data-section, the page
-attributes, data-ref on an equation or a page field, and markers no
-level text gives, as above) are ignored. An
+attributes, data-ref on an equation or a page field, and data-marker) are
+ignored. An
 image read shows is an asset address (src="assets/i1.png"): put the
 asset's data_url from docx read --kind assets in src.
 
@@ -53,8 +55,13 @@ refused):
                            first-line in characters, or an indent CSS
                            also gives
   html@data-level          a level that is not 0 to 8
-  html@data-list           lists of one data-list with different formats
-                           at one level
+  html@data-list           a value that is not a decimal from 1 to
+                           2147483647, or lists of one data-list with
+                           different formats at one level
+  html@data-level-text     a level number other than %1 up to the list's
+                           own level, a character a document cannot
+                           store, or lists of one data-list with
+                           different level texts at one level
   html@data-format         a value that is not a number format, bullet on
                            an <ol>, a number format on a <ul>, or one
                            type contradicts

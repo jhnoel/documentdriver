@@ -352,6 +352,11 @@ func (c *partCtx) renderList(in body, cursor *int, end int, level uint32, out *s
 			out.WriteString(` data-format="` + escapeAttr(first.Format) + `"`)
 		}
 	}
+	if first.HasLevelText {
+		// The level's number text as stored (ruling B18): a fact create
+		// and a new list take; the item markers are derived from it.
+		out.WriteString(` data-level-text="` + escapeAttr(first.LevelText) + `"`)
+	}
 	out.WriteByte('>')
 	identity := first.ID
 	for *cursor < end {
