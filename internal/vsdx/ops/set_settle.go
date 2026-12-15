@@ -87,7 +87,13 @@ func SettleCells(ws *edit.Workspace) error {
 	// when another cell of the shape is kept, as a text block moved
 	// on purpose keeps its own).
 	placeIsBack := func(c edit.WrittenCell) bool {
-		return verdict(c).shape
+		v := verdict(c)
+		if textControl(c.Key) {
+			// A control row a connector's text pins read follows only
+			// when the text block is back too.
+			return v.shape && v.text
+		}
+		return v.shape
 	}
 	// placeCellBack: the cell is a place cell of a shape read shows
 	// where the input placed it (a text cell needs the text block
@@ -180,6 +186,13 @@ var placeCells = map[string]bool{
 var textCells = map[string]bool{
 	vsd.CellTxtPinX: true, vsd.CellTxtPinY: true, vsd.CellTxtWidth: true, vsd.CellTxtHeight: true,
 	vsd.CellTxtLocPinX: true, vsd.CellTxtLocPinY: true, vsd.CellTxtAngle: true,
+}
+
+// textControl reports whether key is a cell of a control handle's row,
+// which a Dynamic connector's TxtPinX and TxtPinY read (text_block
+// writes its TextPosition row).
+func textControl(key sheet.Key) bool {
+	return key.Section == "Control" || key.Section == "Controls"
 }
 
 // placeDependent reports whether key names a cell a place write

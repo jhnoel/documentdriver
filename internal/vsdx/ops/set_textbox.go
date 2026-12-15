@@ -92,8 +92,16 @@ func textBoxCells(ws *edit.Workspace, st *styleShape, a vsd.Address, addr string
 			next.PinX, next.PinY = cur.PinX, cur.PinY
 		} else {
 			// Only the centre moves: shift the pin by the move, in the
-			// shape's local space.
-			moved, err := place.TextCellsFor(geom.Box{X: want.X, Y: want.Y, W: curBox.W, H: curBox.H, Rot: curBox.Rot}, loc.t, loc.f, pg.height)
+			// shape's local space. An axis the plan keeps as read shows
+			// it keeps its exact place (no drift from read's rounding).
+			mx, my := want.X, want.Y
+			if eq(want.X, curBox.X) {
+				mx = curBox.X
+			}
+			if eq(want.Y, curBox.Y) {
+				my = curBox.Y
+			}
+			moved, err := place.TextCellsFor(geom.Box{X: mx, Y: my, W: curBox.W, H: curBox.H, Rot: curBox.Rot}, loc.t, loc.f, pg.height)
 			if err != nil {
 				return out, cli.Errorf(cli.CodeOperationFailed, "text_block.box", "%s: %s", addr, err)
 			}
