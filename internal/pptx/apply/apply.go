@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
@@ -332,6 +333,19 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 			// A slide alias ($name, no object id) stays while its slide does.
 			delete(res.Aliases, a)
 		}
+	}
+	kept := slices.Clone(created)
+	for _, slide := range p.Slides() {
+		if s := slideName(slide); !made[ascii.Lower(s)] && !gone[ascii.Lower(s)] {
+			kept = append(kept, s)
+		}
+	}
+	copies, err := copiesOf(in, tx, kept)
+	if err != nil {
+		return nil, err
+	}
+	if err := nameSources(in, copies, res.Hazards); err != nil {
+		return nil, err
 	}
 	for _, s := range tx.DeletedSlides() {
 		if !made[ascii.Lower(s)] {
