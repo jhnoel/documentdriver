@@ -175,12 +175,13 @@ func TestChangedLinkLocations(t *testing.T) {
 			[]string{}, false},
 		{"rename there and back beside a cell", []ops.Spec{rename("Other", "Else"),
 			&ops.CellSet{At: ops.AtCell("Spare!A1"), Value: ops.Str("x")}, rename("Else", "Other")},
-			[]string{"sheet:Other", "Spare!A1"}, true},
-		// The format is not in what dropSameLinks compares: the range is
-		// listed because range.format listed it, not for its link.
+			[]string{"Spare!A1"}, true},
+		// The format is not in what dropSameReads compares of a link
+		// range: the range is listed because range.format listed it, not
+		// for its link.
 		{"range.format of a link's range, rename there and back", []ops.Spec{
 			&ops.RangeFormat{At: ops.AtRange("Data!C3:C4"), Bold: ops.Ptr(true)}, rename("Other", "Else"), rename("Else", "Other")},
-			[]string{"Data!C3:C4", "sheet:Other"}, true},
+			[]string{"Data!C3:C4"}, true},
 		{"row.insert above the links", []ops.Spec{&ops.RowInsert{At: ops.AtRows("Data!1:1"), Position: ops.Before}},
 			[]string{"sheet:Data"}, true},
 		{"row.insert on the sheet a link names", []ops.Spec{&ops.RowInsert{At: ops.AtRows("Target!1:1"), Position: ops.Before}},

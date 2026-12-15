@@ -2,7 +2,6 @@ package apply
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
@@ -11,9 +10,12 @@ import (
 
 // movesBook is r1Book with a workbook-scoped name, Pick, that reads
 // Side!$B$2, beside Side's own Loc (Side!$A$1) and its table TS
-// (Side!A1:B3).
+// (Side!A1:B3), and Data's dimension covering the F6 r1Book adds (a
+// stale dimension is rewritten when the sheet is saved, so a plan that
+// moves and moves back would read differently there).
 func movesBook() xlsxtest.Book {
 	b := r1Book()
+	b.Sheets[0].Dimension = "A1:F6"
 	b.DefinedNames += `<definedName name="Pick">Side!$B$2</definedName>`
 	return b
 }
@@ -22,17 +24,14 @@ func movesBook() xlsxtest.Book {
 // changed lists every table and defined name whose read form the op
 // changed (a table's ref or sheet, a name's refers_to or scope), after
 // the sheets, tables then names in read's order, and nothing an op
-// leaves as read shows it. Each result must also agree with read of its
+// leaves as read shows it: a plan that moves and moves back lists no
+// sheet, table or name. Each result must also agree with read of its
 // input and output (resultMismatches).
 func TestChangedMoves(t *testing.T) {
 	cases := []struct {
 		name    string
 		specs   []ops.Spec
 		changed []string
-		// tablesNames compares only the table and name ids: a sheet a
-		// plan moves and moves back is still listed (its write is the R2
-		// gap, outside this test).
-		tablesNames bool
 	}{
 		{name: "row.insert above the table and the names",
 			specs:   []ops.Spec{&ops.RowInsert{At: ops.AtRows("Side!1:1"), Position: ops.Before}},
@@ -65,11 +64,11 @@ func TestChangedMoves(t *testing.T) {
 		{name: "row.insert then row.delete of the inserted row",
 			specs: []ops.Spec{&ops.RowInsert{At: ops.AtRows("Side!1:1"), Position: ops.Before},
 				&ops.RowDelete{At: ops.AtRows("Side!1:1")}},
-			changed: []string{}, tablesNames: true},
+			changed: []string{}},
 		{name: "sheet.rename there and back",
 			specs: []ops.Spec{&ops.SheetRename{At: ops.AtSheet("sheet:Side"), Name: "Final"},
 				&ops.SheetRename{At: ops.AtSheet("sheet:Final"), Name: "Side"}},
-			changed: []string{}, tablesNames: true},
+			changed: []string{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -82,11 +81,6 @@ func TestChangedMoves(t *testing.T) {
 					out = in // nothing written
 				}
 				got := res.ChangedIDs
-				if c.tablesNames {
-					got = slices.DeleteFunc(slices.Clone(got), func(id string) bool {
-						return !strings.HasPrefix(id, "table:") && !strings.HasPrefix(id, "name:")
-					})
-				}
 				if !slices.Equal(got, c.changed) {
 					t.Errorf("changed %q, want %q", got, c.changed)
 				}

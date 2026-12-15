@@ -215,41 +215,39 @@ func withMoved(remade map[string]bool, units []ops.Unit) map[string]bool {
 	return out
 }
 
-// dropSameLinks removes from res.Changed (and res.ChangedIDs) every
-// range listed only for a hyperlink location (ops.Unit.Link) that read
-// shows in input exactly as in output, its cells and its hyperlinks
-// (R1: a sheet renamed there and back leaves its links' locations as
-// they were). Only those ranges are read, each once in each package.
-func dropSameLinks(res *Result, input, output []byte) error {
-	links := map[string]bool{}
+// dropSameReads removes from res.Changed (and res.ChangedIDs) every unit
+// a later op of the plan may have put back that read shows in input
+// exactly as in output (R1: changed lists what the input lacked or reads
+// differently): a range listed only for a hyperlink location
+// (ops.Unit.Link), compared by its cells and hyperlinks (linkRange),
+// and a sheet, compared by everything read shows of it (sheetRead). A
+// sheet renamed there and back, or whose references to such a sheet
+// were rewritten there and back, reads as it did. Only those units are
+// read, each once in each package; a unit either package cannot show
+// reads differently.
+func dropSameReads(res *Result, input, output []byte) error {
+	kinds := map[string]ops.UnitKind{}
 	for _, u := range res.Units {
-		if u.Kind == ops.UnitRange && u.Link {
-			links[u.ID] = true
+		if u.Kind == ops.UnitRange && u.Link || u.Kind == ops.UnitSheet {
+			kinds[u.ID] = u.Kind
 		}
 	}
-	if len(links) == 0 {
+	if len(kinds) == 0 {
 		return nil
 	}
-	shown := func(data []byte, id string) ([]byte, bool, error) {
-		c, err := read.Cells(data, read.CellsRequest{Range: id, Limit: read.DefaultLimit}, read.Options{})
-		if err != nil {
-			return nil, false, nil // a range the package cannot show reads differently
-		}
-		b, err := cli.Marshal(linkRange{Cells: c.Cells, Truncated: c.Truncated, Hyperlinks: c.Hyperlinks})
-		return b, err == nil, err
-	}
+	was, now := &shownReader{data: input}, &shownReader{data: output}
 	keep := 0
 	for i, id := range res.ChangedIDs {
-		if links[id] {
-			was, okIn, err := shown(input, id)
+		if kind, ok := kinds[id]; ok {
+			a, okIn, err := was.shown(kind, id)
 			if err != nil {
 				return err
 			}
-			now, okOut, err := shown(output, id)
+			b, okOut, err := now.shown(kind, id)
 			if err != nil {
 				return err
 			}
-			if okIn && okOut && bytes.Equal(was, now) {
+			if okIn && okOut && bytes.Equal(a, b) {
 				continue
 			}
 		}
@@ -260,10 +258,77 @@ func dropSameLinks(res *Result, input, output []byte) error {
 	return nil
 }
 
-// linkRange is what dropSameLinks compares of a range: what read
-// --range shows of its cells and its hyperlinks.
+// shownReader reads what dropSameReads compares of a unit in one
+// package, its workbook summary read once, on the first sheet asked.
+type shownReader struct {
+	data []byte
+	wb   *read.WorkbookResult
+}
+
+// shown returns what read shows of unit id of kind in r's package, as
+// JSON, and false when the package cannot show it (a range on a sheet
+// it lacks, a sheet it lacks).
+func (r *shownReader) shown(kind ops.UnitKind, id string) ([]byte, bool, error) {
+	var v any
+	if kind == ops.UnitRange {
+		c, err := read.Cells(r.data, read.CellsRequest{Range: id, Limit: read.DefaultLimit}, read.Options{})
+		if err != nil {
+			return nil, false, nil
+		}
+		v = linkRange{Cells: c.Cells, Truncated: c.Truncated, Hyperlinks: c.Hyperlinks}
+	} else {
+		s, ok, err := r.sheet(id)
+		if err != nil || !ok {
+			return nil, false, err
+		}
+		v = s
+	}
+	b, err := cli.Marshal(v)
+	return b, err == nil, err
+}
+
+// sheet returns sheetRead of sheet id ("sheet:Budget") in r's package,
+// and false when the package has no such sheet or cannot read it.
+func (r *shownReader) sheet(id string) (sheetRead, bool, error) {
+	if r.wb == nil {
+		wb, err := read.Workbook(r.data, read.Options{})
+		if err != nil {
+			return sheetRead{}, false, nil // an unreadable package reads differently
+		}
+		r.wb = wb
+	}
+	i := slices.IndexFunc(r.wb.Sheets, func(s read.SheetEntry) bool { return s.ID == id })
+	if i < 0 {
+		return sheetRead{}, false, nil
+	}
+	e := r.wb.Sheets[i]
+	c, err := read.Cells(r.data, read.CellsRequest{Sheet: e.ID, Styles: true}, read.Options{})
+	if err != nil {
+		return sheetRead{}, false, nil
+	}
+	c.Base, c.ValuesStale = "", false // the package's, not the sheet's
+	cm, err := read.Comments(r.data, e.Name, read.Options{})
+	if err != nil {
+		return sheetRead{}, false, nil
+	}
+	return sheetRead{Entry: e, Cells: c, Comments: cm.Comments, CommentNotes: cm.Notes}, true, nil
+}
+
+// linkRange is what dropSameReads compares of a range listed for a
+// hyperlink location: what read --range shows of its cells and its
+// hyperlinks.
 type linkRange struct {
 	Cells      *read.CellMap         `json:"cells"`
 	Truncated  *read.Truncated       `json:"truncated,omitempty"`
 	Hyperlinks []read.HyperlinkEntry `json:"hyperlinks"`
+}
+
+// sheetRead is what dropSameReads compares of a sheet: its summary
+// entry, read --sheet with --detail styles and no limit (without the
+// package's base and values_stale), and read --kind comments --sheet.
+type sheetRead struct {
+	Entry        read.SheetEntry     `json:"entry"`
+	Cells        *read.CellsResult   `json:"cells"`
+	Comments     []read.CommentEntry `json:"comments"`
+	CommentNotes []model.Note        `json:"comment_notes"`
 }

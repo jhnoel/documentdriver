@@ -239,6 +239,9 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	if res.Deleted, remade, err = outputLacks(ws, res.Deleted); err != nil {
 		return nil, err
 	}
+	if res.Deleted, err = shownLines(input, res.Deleted); err != nil {
+		return nil, err
+	}
 	dangling := danglingHazards(ws, gone)
 	opt.mark("operations done")
 	if err := ws.Finish(); err != nil {
@@ -335,7 +338,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		remade = withMoved(remade, res.Units)
 	}
 	if several {
-		if err := dropSameLinks(res, input, res.Output); err != nil {
+		if err := dropSameReads(res, input, res.Output); err != nil {
 			return res, err
 		}
 	}
