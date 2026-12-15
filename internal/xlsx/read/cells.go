@@ -189,14 +189,21 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 		regions := rd.styler.finish(ix, c1, c2)
 		res.Styles = &regions
 	}
-	if !t.whole || used {
-		for _, m := range ix.Merges() {
-			a, b1, c, d := m.Bounds()
-			if a <= r2 && c >= r1 && b1 <= c2 && d >= c1 {
-				res.Merges = append(res.Merges, model.Qualified(sh.Name, m))
-			}
+	// Merges and hyperlinks are listed whole and, for --sheet, over the
+	// whole sheet, as validations are: one outside the used range (a
+	// merge of empty cells) is still the sheet's.
+	mr1, mc1, mr2, mc2 := r1, c1, r2, c2
+	if t.whole {
+		mr1, mc1, mr2, mc2 = 1, 1, formula.MaxRows, formula.MaxCols
+	}
+	for _, m := range ix.Merges() {
+		a, b1, c, d := m.Bounds()
+		if a <= mr2 && c >= mr1 && b1 <= mc2 && d >= mc1 {
+			res.Merges = append(res.Merges, model.Qualified(sh.Name, m))
 		}
-		res.Hyperlinks = b.hyperlinks(sh, ix.Hyperlinks(), r1, c1, r2, c2)
+	}
+	res.Hyperlinks = b.hyperlinks(sh, ix.Hyperlinks(), mr1, mc1, mr2, mc2)
+	if !t.whole || used {
 		for _, run := range ix.HiddenRows(r1, r2) {
 			res.Hidden = append(res.Hidden, model.Rows(sh.Name, run[0], run[1]))
 		}

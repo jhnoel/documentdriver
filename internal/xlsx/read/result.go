@@ -97,11 +97,11 @@ type CellsResult struct {
 	// Groups are the formula groups of --group (formulas view only);
 	// left out otherwise.
 	Groups []Group `json:"groups,omitempty"`
-	// Merges are the merged ranges that intersect Range, unclipped,
-	// sheet-qualified, in document order.
+	// Merges are the merged ranges that intersect Range (the whole sheet
+	// for --sheet), unclipped, sheet-qualified, in document order.
 	Merges []string `json:"merges"`
-	// Hyperlinks are the cell hyperlinks whose range intersects Range,
-	// unclipped, in document order (hyperlinks.go); range.set_hyperlink
+	// Hyperlinks are the cell hyperlinks whose range intersects Range
+	// (the whole sheet for --sheet), unclipped, in document order (hyperlinks.go); range.set_hyperlink
 	// takes an entry back as it is.
 	Hyperlinks []HyperlinkEntry `json:"hyperlinks"`
 	// Validations are the data validations with a cell in Range (the
