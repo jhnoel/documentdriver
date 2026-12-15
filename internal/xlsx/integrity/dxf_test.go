@@ -59,6 +59,15 @@ func TestDxfRange(t *testing.T) {
 		{"two dangling", []string{oneDxf}, cf("0", "4", "4"), []string{"4"}},
 		// Which entry an id past an AlternateContent whose branches
 		// differ names is not derived: no finding.
+		// Every ST_DxfId attribute of a worksheet, not only a rule's
+		// (rulings C16, C18): a color filter and a sort condition,
+		// top-level, in a filter, and in a custom view's filter.
+		{"color filter past the end", []string{oneDxf}, `<autoFilter ref="A1"><filterColumn colId="0"><colorFilter dxfId="3"/></filterColumn></autoFilter>`, []string{"3"}},
+		{"color filter in range", []string{oneDxf}, `<autoFilter ref="A1"><filterColumn colId="0"><colorFilter dxfId="0"/></filterColumn></autoFilter>`, nil},
+		{"color filter without dxfId", []string{oneDxf}, `<autoFilter ref="A1"><filterColumn colId="0"><colorFilter/></filterColumn></autoFilter>`, nil},
+		{"sort condition past the end", []string{oneDxf}, `<sortState ref="A1"><sortCondition ref="A1" sortBy="cellColor" dxfId="2"/></sortState>`, []string{"2"}},
+		{"filter's sort condition not an index", []string{oneDxf}, `<autoFilter ref="A1"><sortState ref="A1"><sortCondition ref="A1" sortBy="fontColor" dxfId="y"/></sortState></autoFilter>`, []string{"y"}},
+		{"custom view's color filter", []string{oneDxf}, `<customSheetViews><customSheetView guid="{00000000-0000-0000-0000-000000000001}"><autoFilter ref="A1"><filterColumn colId="0"><colorFilter dxfId="7"/></filterColumn></autoFilter></customSheetView></customSheetViews>`, []string{"7"}},
 		{"ambiguous dxfs", []string{`<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x14">` + oneDxf + oneDxf + `</mc:Choice><mc:Fallback>` + oneDxf + `</mc:Fallback></mc:AlternateContent>`}, cf("5"), nil},
 	}
 	for _, tc := range cases {
@@ -85,7 +94,7 @@ func TestDxfRange(t *testing.T) {
 	}
 	// The second "4" is a second occurrence.
 	f := Check(dxfBook(t, []string{oneDxf}, cf("0", "4", "4")))
-	if n := f.Count(Finding{WorksheetDxf, sheet1, "4"}); n != 2 {
+	if n := f.Count(Finding{Kind: WorksheetDxf, Part: sheet1, Key: "4"}); n != 2 {
 		t.Errorf("two rules naming dxfId 4: count %d", n)
 	}
 }
@@ -99,7 +108,7 @@ func TestDxfRangeNoStyles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !Check(data).Has(Finding{WorksheetDxf, sheet1, "0"}) {
+	if !Check(data).Has(Finding{Kind: WorksheetDxf, Part: sheet1, Key: "0"}) {
 		t.Errorf("no finding for dxfId 0 with no styles part: %v", Check(data).Kinds())
 	}
 }
@@ -156,5 +165,22 @@ func TestDxfRangeX14(t *testing.T) {
 	}
 	if f := Check(data); f.HasKind(WorksheetDxf) {
 		t.Errorf("an x14 rule was checked: %v", f.Kinds())
+	}
+}
+
+// TestWorksheetDxfAttrs: the attributes the worksheet scan checks are
+// the ones the pinned schema types ST_DxfId under CT_Worksheet (a
+// conditional format rule's, a color filter's, a sort condition's
+// dxfId), derived from the generated table, not listed by hand.
+func TestWorksheetDxfAttrs(t *testing.T) {
+	got := worksheetDxfAttrs()
+	want := map[string]string{"cfRule": "dxfId", "colorFilter": "dxfId", "sortCondition": "dxfId"}
+	if len(got) != len(want) {
+		t.Fatalf("worksheetDxfAttrs() = %v, want %v", got, want)
+	}
+	for elem, attr := range want {
+		if a := got[elem]; len(a) != 1 || a[0] != attr {
+			t.Errorf("worksheetDxfAttrs()[%s] = %v, want [%s]", elem, a, attr)
+		}
 	}
 }

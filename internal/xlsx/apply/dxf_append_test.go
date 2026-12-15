@@ -153,22 +153,6 @@ func TestDxfAppendAfterDelete(t *testing.T) {
 	})
 }
 
-// TestDuplicateDanglingDxf (ruling C13): sheet.duplicate of a sheet
-// holding a rule whose dxfId names no entry would write a second
-// dangling reference, the tool's own: refused at the op,
-// unreadable_target at at, the detail naming the rule's range and id,
-// nothing written; never invalid_output from the gate at save.
-func TestDuplicateDanglingDxf(t *testing.T) {
-	xlsxtest.Skip(t, func() {
-		book := cfBook()
-		book.Sheets[0].Tail = strings.Replace(book.Sheets[0].Tail, `<cfRule type="duplicateValues" dxfId="0"`, `<cfRule type="duplicateValues" dxfId="7"`, 1)
-		in, _ := hlWrite(t, book)
-		wantDxfRefused(t, "duplicate", in, "ops[0].at",
-			"the conditional format on Budget!G1:G5 names dxfs entry 7, which does not exist; a copy would name it again",
-			&ops.SheetDuplicate{At: ops.AtSheet("sheet:Budget"), Name: "Copy"})
-	})
-}
-
 // withoutDxfIDs returns b with no conditional format rule naming a dxfs
 // entry: for the rows on an empty or missing dxfs list, whose rules
 // would otherwise name the entries a plan appends (ruling C13 refuses

@@ -131,6 +131,11 @@ func (c *checker) run() {
 		rels = nil
 	}
 	sheets := c.checkWorkbook(wb, rels)
+	for _, sh := range sheets {
+		if sh.isCell && sh.part != "" {
+			c.f.sheet(sh.part, sh.name)
+		}
+	}
 
 	// Shared strings and styles, by the workbook's relationships.
 	nsst, nxf, ndxf := 0, -1, -1

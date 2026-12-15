@@ -138,7 +138,7 @@ func TestDefects(t *testing.T) {
 		set("[Content_Types].xml", strings.Replace(baseParts()["[Content_Types].xml"], "</Types>", `<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`, 1))
 	p["xl/worksheets/sheet1.xml"] = sheet(`<row r="2"/><row r="1"/>`, "")
 	f := Check(p.zip(t))
-	if !f.Has(Finding{XMLMalformed, "/xl/worksheets/sheet2.xml", ""}) {
+	if !f.Has(Finding{Kind: XMLMalformed, Part: "/xl/worksheets/sheet2.xml", Key: ""}) {
 		t.Errorf("malformed sheet not found:\n%s", f.dump())
 	}
 	if !f.HasKind(WorksheetRowOrder) {

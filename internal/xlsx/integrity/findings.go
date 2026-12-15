@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
 // Kind names a class of fault. Kinds are internal: they map to no hazard
@@ -102,6 +104,11 @@ type Finding struct {
 	// package as a whole.
 	Part string
 	Key  string
+	// From is not part of the identity (Has, Count and the gate ignore
+	// it): on a finding GateScoped returns in a copy a plan made
+	// (Scope.Copies), the input sheet the copy's markup came from,
+	// whose finding it carries ("sheet Budget"); "" otherwise.
+	From string
 }
 
 // compareFindings compares two findings by part, kind and key for sorting.
@@ -117,6 +124,9 @@ func (f Finding) String() string {
 	}
 	if f.Key != "" {
 		s += " (" + f.Key + ")"
+	}
+	if f.From != "" {
+		s += ", copied from " + f.From + ", which holds it in the input"
 	}
 	return s
 }
@@ -144,6 +154,10 @@ type Findings struct {
 	perKind   map[[2]string]int
 	keys      map[[2]string]int
 	notes     []string
+	// sheets maps each worksheet's part key to its sheet name, as the
+	// workbook lists it; from maps a copy's part key to what Finding.From
+	// says of its findings (labelCopies).
+	sheets, from map[string]string
 }
 
 // add records one occurrence.
@@ -154,7 +168,7 @@ func (f *Findings) add(kind Kind, part, key, detail string) {
 		f.keys = map[[2]string]int{}
 	}
 	kp := [2]string{string(kind), part}
-	k := Finding{kind, part, key}
+	k := Finding{Kind: kind, Part: part, Key: key}
 	if _, seen := f.counts[k]; !seen && key != "" {
 		if f.keys[kp] >= maxKeys {
 			k.Key = ""
@@ -169,6 +183,18 @@ func (f *Findings) add(kind Kind, part, key, detail string) {
 	}
 }
 
+// sheet records that the worksheet at part is the sheet name, for
+// labelCopies; the first name the workbook gives a part is kept.
+func (f *Findings) sheet(part, name string) {
+	if f.sheets == nil {
+		f.sheets = map[string]string{}
+	}
+	k := opc.PartKey(part)
+	if _, ok := f.sheets[k]; !ok {
+		f.sheets[k] = name
+	}
+}
+
 // note records a statement about what was not checked, once.
 func (f *Findings) note(s string) {
 	if !slices.Contains(f.notes, s) {
@@ -176,18 +202,30 @@ func (f *Findings) note(s string) {
 	}
 }
 
-// Kinds returns the findings, ordered by part, kind, then key.
+// Kinds returns the findings, ordered by part, kind, then key, a
+// finding in a copy with its From.
 func (f *Findings) Kinds() []Finding {
 	out := slices.Collect(maps.Keys(f.counts))
 	slices.SortFunc(out, compareFindings)
+	if len(f.from) > 0 {
+		for i := range out {
+			out[i].From = f.from[opc.PartKey(out[i].Part)]
+		}
+	}
 	return out
 }
 
-// Count returns how often the finding k occurs.
-func (f *Findings) Count(k Finding) int { return f.counts[k] }
+// identity returns k without its From, the key its count is kept under.
+func identity(k Finding) Finding {
+	k.From = ""
+	return k
+}
 
-// Has reports whether the finding k occurs.
-func (f *Findings) Has(k Finding) bool { return f.counts[k] > 0 }
+// Count returns how often the finding k occurs (k.From is ignored).
+func (f *Findings) Count(k Finding) int { return f.counts[identity(k)] }
+
+// Has reports whether the finding k occurs (k.From is ignored).
+func (f *Findings) Has(k Finding) bool { return f.Count(k) > 0 }
 
 // HasKind reports whether any finding of the kind occurs.
 func (f *Findings) HasKind(k Kind) bool {
@@ -270,7 +308,7 @@ func GateFindings(before, after *Findings) error {
 	}
 	g := &GateFailure{Introduced: intro}
 	for _, in := range after.instances {
-		if slices.Contains(intro, in.Finding) {
+		if slices.ContainsFunc(intro, func(k Finding) bool { return identity(k) == in.Finding }) {
 			g.Instances = append(g.Instances, in)
 		}
 	}

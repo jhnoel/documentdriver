@@ -155,7 +155,7 @@ func TestStylesAlternateContentCount(t *testing.T) {
 		t.Errorf("count 3 with an AlternateContent entry: %s", f.dump())
 	}
 	f := Check(withCell(altXfs("2", choice)))
-	if !f.Has(Finding{StylesCount, "/xl/styles.xml", "cellXfs"}) {
+	if !f.Has(Finding{Kind: StylesCount, Part: "/xl/styles.xml", Key: "cellXfs"}) {
 		t.Errorf("count 2 with three entries: %s, want styles.count", f.dump())
 	}
 	if f.HasKind(WorksheetStyle) {
@@ -165,7 +165,7 @@ func TestStylesAlternateContentCount(t *testing.T) {
 		t.Errorf("branches of 2 and 1 entries are not judged: %s", f.dump())
 	}
 	bad := strings.Replace(altXfs("3", choice), `<mc:Fallback><xf numFmtId="14" fontId="0"`, `<mc:Fallback><xf numFmtId="14" fontId="7"`, 1)
-	if f := Check(withCell(bad)); !f.Has(Finding{StylesRange, "/xl/styles.xml", "fontId"}) {
+	if f := Check(withCell(bad)); !f.Has(Finding{Kind: StylesRange, Part: "/xl/styles.xml", Key: "fontId"}) {
 		t.Errorf("a Fallback xf naming font 7 of 1: %s, want styles.id-range", f.dump())
 	}
 }

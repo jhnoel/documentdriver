@@ -2,6 +2,7 @@ package integrity
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/xlsx/xlsxtest"
@@ -72,6 +73,33 @@ func TestGateCopies(t *testing.T) {
 			if !after.Has(Finding{Kind: k, Part: copySheet2, Key: map[Kind]string{WorksheetEmpty: "mergeCells", WorksheetStyle: "5"}[k]}) {
 				t.Errorf("the copy's %s is not among the output's findings: %v", k, after.Kinds())
 			}
+		}
+	})
+	t.Run("a copy's findings name its source sheet", func(t *testing.T) {
+		// Ruling C17: the agent is told where a carried defect came from;
+		// a copy of a copy names the input sheet. The label is not part
+		// of a finding's identity.
+		out := copyBook(t, copySource("A"), copySource("B"), copySource("C"))
+		copies := map[string]string{copySheet2: copySheet1, copySheet3: copySheet2}
+		after, err := GateScoped(in, out, scope(copies, copySheet2, copySheet3))
+		if err != nil {
+			t.Fatalf("gate: %v", err)
+		}
+		n := 0
+		for _, k := range after.Kinds() {
+			if k.Part != copySheet2 && k.Part != copySheet3 {
+				continue
+			}
+			n++
+			if k.From != "sheet A" || !strings.HasSuffix(k.String(), ", copied from sheet A, which holds it in the input") {
+				t.Errorf("%s: From %q", k, k.From)
+			}
+			if !after.Has(k) || !after.Has(Finding{Kind: k.Kind, Part: k.Part, Key: k.Key}) || after.Count(k) != 1 {
+				t.Errorf("%s: Has and Count do not ignore From", k)
+			}
+		}
+		if n != 4 {
+			t.Errorf("%d findings in the copies, want 4: %v", n, after.Kinds())
 		}
 	})
 	t.Run("the same part not declared a copy is refused", func(t *testing.T) {

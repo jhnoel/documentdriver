@@ -79,7 +79,28 @@ func GateScoped(input, output []byte, s Scope) (*Findings, error) {
 		in.Parts = append(append([]string(nil), s.Parts...), slices.Sorted(maps.Values(sources))...)
 	}
 	before := CheckScoped(input, in)
-	return after, GateFindings(copyBudget(before, after, sources), after)
+	err := GateFindings(copyBudget(before, after, sources), after)
+	labelCopies(after, before, sources)
+	return after, err
+}
+
+// labelCopies sets, for each copy in sources (copy part key to the key
+// of the input part its markup came from), what after's findings in
+// the copy say of their source (Finding.From): the source's sheet name
+// as before's workbook lists it, or its part name when it lists none.
+// A finding the copy carries is the input's, and the agent who did not
+// ask for it is told where it came from (ruling C17).
+func labelCopies(after, before *Findings, sources map[string]string) {
+	for c, src := range sources {
+		label := "part " + src
+		if name, ok := before.sheets[src]; ok {
+			label = "sheet " + name
+		}
+		if after.from == nil {
+			after.from = map[string]string{}
+		}
+		after.from[c] = label
+	}
 }
 
 // copySources resolves copies (copy part to the part it copied) to
@@ -135,7 +156,7 @@ func copyBudget(before, after *Findings, sources map[string]string) *Findings {
 		if !ok {
 			continue
 		}
-		out.counts[k] = byKey[Finding{Kind: k.Kind, Part: src, Key: k.Key}]
+		out.counts[identity(k)] = byKey[Finding{Kind: k.Kind, Part: src, Key: k.Key}]
 	}
 	return out
 }
