@@ -8,7 +8,9 @@ import (
 )
 
 // AffectedMarkup returns, for each requested paragraph address, the agent
-// markup of the body block that renders it in the markup view: the
+// markup of the body block that renders it in the markup view (for a
+// paragraph in a table cell, the smallest block of the cell holding it:
+// the paragraph, or its list; blockIndex): the
 // "affected" markup edit reports carry (docxdriver's commands/mod.rs
 // affected_markup). One render serves every address; an address no block
 // lists (a text box paragraph) is found by its rendered id attribute, and
@@ -59,15 +61,33 @@ func AffectedMarkupFull(d *model.Document, paraIDs []string, opt Options) (map[s
 	return markupOf(r, paraIDs, blockIndex(r, d.ParaIDs().IDs), agentForm(LoadStyles(d.Pkg))), nil
 }
 
+// blockSpan is where a paragraph's markup is: body block i, or within
+// it, its inner block j (Block.Inner; -1 for the block itself).
+type blockSpan struct{ i, j int }
+
 // blockIndex maps each body paragraph address to the first body block
-// listing its paragraph.
-func blockIndex(r *Rendered, ids map[*tree.Node]model.ParaID) map[string]int {
-	blockOf := map[string]int{}
+// listing its paragraph and, for a table, to the smallest of the
+// table's inner blocks listing it (a cell's paragraph, or the list it is
+// an item of), so a cell paragraph is reported as read shows it in its
+// cell, not as the whole table.
+func blockIndex(r *Rendered, ids map[*tree.Node]model.ParaID) map[string]blockSpan {
+	blockOf := map[string]blockSpan{}
 	for i, b := range r.Blocks {
 		for _, p := range b.Paragraphs {
 			if id, ok := ids[p]; ok {
 				if _, seen := blockOf[id.ID]; !seen {
-					blockOf[id.ID] = i
+					blockOf[id.ID] = blockSpan{i, -1}
+				}
+			}
+		}
+		for j, n := range b.Inner {
+			for _, p := range n.Paragraphs {
+				id, ok := ids[p]
+				if !ok {
+					continue
+				}
+				if at := blockOf[id.ID]; at.i == i && (at.j < 0 || n.End-n.Start < b.Inner[at.j].End-b.Inner[at.j].Start) {
+					blockOf[id.ID] = blockSpan{i, j}
 				}
 			}
 		}
@@ -131,16 +151,16 @@ func agentForm(styles *Styles) func(string) string {
 
 // markupOf finds each address's markup in a rendering, through form:
 // agentForm for a full render, the identity for one in agent mode.
-func markupOf(r *Rendered, paraIDs []string, blockOf map[string]int, form func(string) string) map[string]string {
-	rendered := map[int]string{}
+func markupOf(r *Rendered, paraIDs []string, blockOf map[string]blockSpan, form func(string) string) map[string]string {
+	rendered := map[blockSpan]string{}
 	found := map[string]string{}
 	for _, id := range paraIDs {
-		i, ok := blockOf[id]
+		at, ok := blockOf[id]
 		if !ok {
 			needle := `id="` + id + `"`
 			for j, b := range r.Blocks {
 				if strings.Contains(r.Body[b.Start:b.End], needle) {
-					i, ok = j, true
+					at, ok = blockSpan{j, -1}, true
 					break
 				}
 			}
@@ -151,11 +171,16 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]int, form func(s
 			}
 			continue
 		}
-		m, done := rendered[i]
+		m, done := rendered[at]
 		if !done {
-			b := r.Blocks[i]
-			m = form(r.Body[b.Start:b.End])
-			rendered[i] = m
+			b := r.Blocks[at.i]
+			start, end := b.Start, b.End
+			if at.j >= 0 {
+				n := b.Inner[at.j]
+				start, end = b.Start+n.Start, b.Start+n.End
+			}
+			m = form(r.Body[start:end])
+			rendered[at] = m
 		}
 		found[id] = m
 	}
@@ -163,19 +188,24 @@ func markupOf(r *Rendered, paraIDs []string, blockOf map[string]int, form func(s
 }
 
 // storyMarkup is the agent markup of the header or footer whose
-// rendering holds the paragraph with address id, or of the block of a
-// note that does (the paragraph, or the list or table holding it, as for
-// a body paragraph).
+// rendering holds the paragraph with address id, or of the smallest
+// block of a note that does (the paragraph, or the list holding it, in
+// a table's cell too, as for a body paragraph).
 func storyMarkup(r *Rendered, id string, form func(string) string) (string, bool) {
 	needle := `id="` + id + `"`
 	at := strings.Index(r.HTML, needle)
 	if at < 0 {
 		return "", false
 	}
-	for _, g := range r.Regions {
-		if g.Part != "" && g.Start <= at && at < g.End {
-			return form(r.HTML[g.Start:g.End]), true
+	best := -1
+	for i, g := range r.Regions {
+		if g.Part != "" && g.Start <= at && at < g.End && (best < 0 || g.End-g.Start < r.Regions[best].End-r.Regions[best].Start) {
+			best = i
 		}
 	}
-	return "", false
+	if best < 0 {
+		return "", false
+	}
+	g := r.Regions[best]
+	return form(r.HTML[g.Start:g.End]), true
 }

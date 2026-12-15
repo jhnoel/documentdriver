@@ -105,7 +105,8 @@ const (
 	RegionHeader
 	RegionFooter
 	RegionSection
-	// RegionNote is one block of a footnote's or endnote's content.
+	// RegionNote is one block of a footnote's or endnote's content, or
+	// one of a table's cells there (Block.Inner).
 	RegionNote
 )
 
@@ -126,6 +127,10 @@ type Region struct {
 type Block struct {
 	Start, End int
 	Paragraphs []*tree.Node
+	// Inner are, for a table, the blocks of its cells (a paragraph, a
+	// list or a nested table) and theirs in turn, outer before inner,
+	// their spans relative to the block's start.
+	Inner []Block
 }
 
 // Rendered is the projection of a whole document.

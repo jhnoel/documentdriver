@@ -200,6 +200,7 @@ func (c *partCtx) renderFiltered(children []*tree.Node, tableN *int, keep blockF
 	var nums [][2]int
 	for _, it := range items {
 		var paras []*tree.Node
+		var inner []Block
 		var text strings.Builder
 		num := [2]int{-1, -1}
 		if it.table != nil {
@@ -209,7 +210,7 @@ func (c *partCtx) renderFiltered(children []*tree.Node, tableN *int, keep blockF
 				if tableN == nil {
 					n = nil
 				}
-				c.renderTable(it.table, &text, &paras, n)
+				c.renderTable(it.table, &text, &paras, n, &inner)
 			}
 		} else {
 			paras = it.nodes
@@ -225,7 +226,7 @@ func (c *partCtx) renderFiltered(children []*tree.Node, tableN *int, keep blockF
 		}
 		start := html.Len()
 		html.WriteString(text.String())
-		blocks = append(blocks, Block{Start: start, End: html.Len(), Paragraphs: paras})
+		blocks = append(blocks, Block{Start: start, End: html.Len(), Paragraphs: paras, Inner: inner})
 		if keep != nil {
 			skipped = append(skipped, !it.emit)
 		}
@@ -294,6 +295,7 @@ func (c *partCtx) groupLists(in body) body {
 		}
 		start := html.Len()
 		var paras []*tree.Node
+		var inner []Block
 		skip := in.skipped != nil && in.skipped[i]
 		if c.listBlock(in, in.blocks[i]) {
 			begin := i
@@ -314,9 +316,10 @@ func (c *partCtx) groupLists(in body) body {
 			b := in.blocks[i]
 			html.WriteString(in.html[b.Start:b.End])
 			paras = append(paras, b.Paragraphs...)
+			inner = b.Inner
 			i++
 		}
-		blocks = append(blocks, Block{Start: start, End: html.Len(), Paragraphs: paras})
+		blocks = append(blocks, Block{Start: start, End: html.Len(), Paragraphs: paras, Inner: inner})
 		if in.skipped != nil {
 			skipped = append(skipped, skip)
 		}
@@ -692,8 +695,11 @@ func tableSettledAway(t *tree.Node, v View) bool {
 	return true
 }
 
-// renderTable writes table t as HTML, appending its paragraphs to paras.
-func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree.Node, tableN *int) {
+// renderTable writes table t as HTML, appending its paragraphs to paras
+// and the blocks of its cells, and theirs, to inner (Block.Inner, spans
+// relative to where the table starts in out).
+func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree.Node, tableN *int, inner *[]Block) {
+	base := out.Len()
 	v := c.r.view
 	original := v == Original
 	var rows [][]cellInfo
@@ -740,8 +746,13 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 			}
 			out.WriteByte('>')
 			rendered := c.renderBlockList(effectiveBlockChildren(cell.node), nil)
+			at := out.Len() - base + 1 // after the newline
 			for _, b := range rendered.blocks {
 				*paras = append(*paras, b.Paragraphs...)
+				*inner = append(*inner, Block{Start: at + b.Start, End: at + b.End, Paragraphs: b.Paragraphs})
+				for _, n := range b.Inner {
+					*inner = append(*inner, Block{Start: at + b.Start + n.Start, End: at + b.Start + n.End, Paragraphs: n.Paragraphs})
+				}
 			}
 			out.WriteString("\n" + rendered.html + "\n</td>")
 		}

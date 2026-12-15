@@ -258,7 +258,7 @@ func TestAffectedMarkup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["00000001"] != `<p id="00000001">a</p>` || !strings.HasPrefix(got["00000002"], `<table data-table="1"`) || len(got) != 2 {
+	if got["00000001"] != `<p id="00000001">a</p>` || got["00000002"] != `<p id="00000002">b</p>` || len(got) != 2 {
 		t.Errorf("got %v", got)
 	}
 }

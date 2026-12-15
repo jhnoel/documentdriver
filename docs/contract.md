@@ -1743,7 +1743,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table; contract change, owner sign-off pending); storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only |
 | `deleted` | addresses that no longer exist. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), sheets (`sheet:Draft`) and names |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts that changed |
@@ -2054,10 +2054,10 @@ An address is a string that names one thing in one document.
   one without a stored id has none), counted with `~n` across those
   stories; a body paragraph with the same address wins. Such a
   paragraph is listed in `changed` with the markup of its header or
-  footer; a note's paragraph with the markup of the block of its note
-  that holds it (the paragraph as `read` shows it in the note, or its
-  list or table), as a body paragraph is (contract change, owner
-  sign-off pending).
+  footer; a note's paragraph with the markup of the smallest block of
+  its note that holds it (the paragraph as `read` shows it in the note,
+  or its list, in a table cell too), as a body paragraph is (contract
+  change, owner sign-off pending).
 - **Cells and grid columns.** A table has a grid of columns; a cell
   that spans several (`colspan`) takes that many. `table:1/row:2/cell:3`
   is the third cell of the row, wherever it sits in the grid;

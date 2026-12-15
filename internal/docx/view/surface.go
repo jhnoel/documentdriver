@@ -135,7 +135,7 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 			}
 			bs := bodyHTML.Len()
 			bodyHTML.WriteString(text)
-			out.Blocks = append(out.Blocks, Block{Start: bs, End: bodyHTML.Len(), Paragraphs: blk.Paragraphs})
+			out.Blocks = append(out.Blocks, Block{Start: bs, End: bodyHTML.Len(), Paragraphs: blk.Paragraphs, Inner: blk.Inner})
 		}
 		html.WriteString("\n</section>")
 	}
@@ -189,6 +189,9 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 			html.WriteString(b.html)
 			for _, blk := range b.blocks {
 				out.Regions = append(out.Regions, Region{Kind: RegionNote, Start: at + blk.Start, End: at + blk.End, Part: k.part, Paragraphs: blk.Paragraphs})
+				for _, n := range blk.Inner {
+					out.Regions = append(out.Regions, Region{Kind: RegionNote, Start: at + blk.Start + n.Start, End: at + blk.Start + n.End, Part: k.part, Paragraphs: n.Paragraphs})
+				}
 			}
 			html.WriteString("</div>")
 		}

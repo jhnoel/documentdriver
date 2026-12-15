@@ -5104,3 +5104,22 @@ v1.
   writes as before. Direct mode's own round-trip writes (paragraph CSS a
   style gave written as direct properties, some placeholders) are
   unchanged and still turn into full revisions in track mode.
+
+## changed: a cell paragraph's own block, stored ids left out (2026-12-15)
+
+- A rendered table block carries the blocks of its cells, and of nested
+  tables in turn (`view.Block.Inner`, spans relative to the table,
+  recorded by `renderTable`, kept through `groupLists` and the body
+  render). `AffectedMarkup` reports a body paragraph as the smallest
+  block that lists it (`blockIndex`): the paragraph itself, or the list
+  it is an item of, in a cell too; never the whole table, which a
+  table-heavy document repeated once per changed cell paragraph (1.15
+  MB of changed on fdo78420 against 95 KB of read markup). A note's
+  table cells are regions of their own the same way (`RegionNote`), and
+  `storyMarkup` takes the smallest region holding the paragraph; a
+  header's or footer's paragraph is still the whole header or footer.
+- `paragraphChanges` hashes a paragraph without its stored paraId
+  (`paragraphSum`, `StartTagWithout`): the id repair every save writes
+  (contract section 6) no longer lists every repaired paragraph in
+  changed. The address keys the comparison, so a paragraph whose id
+  changed is still another paragraph.

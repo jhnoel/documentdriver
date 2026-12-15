@@ -29,6 +29,8 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/revise"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ids"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/plan"
 )
@@ -496,17 +498,49 @@ func paragraphsByID(d *model.Document) paragraphs {
 	out := paragraphs{sums: map[string][sha256.Size]byte{}}
 	for _, p := range d.XML.AllParagraphs() {
 		if id, ok := ids[p]; ok {
-			out.sums[id.ID] = sha256.Sum256(p.Bytes())
+			out.sums[id.ID] = paragraphSum(p)
 			out.order = append(out.order, id.ID)
 		}
 	}
 	for _, p := range view.StoryParagraphs(d) {
 		if !p.Comment {
-			out.sums[p.ID] = sha256.Sum256(p.Node.Bytes())
+			out.sums[p.ID] = paragraphSum(p.Node)
 			out.order = append(out.order, p.ID)
 		}
 	}
 	return out
+}
+
+// paragraphSum is the hash of paragraph p's bytes with the stored
+// paraId of every paragraph in them (p's own, and those of a text box
+// inside it) left out: storing an id a paragraph was already addressed
+// by (the repair every save writes, docs/contract.md section 6) does not
+// change it. The address keys the comparison, so a paragraph whose id
+// changed is still another paragraph.
+func paragraphSum(p *tree.Node) [sha256.Size]byte {
+	src := string(p.Bytes())
+	h := sha256.New()
+	from := 0
+	for i := 0; i < len(src); {
+		t, err := xmlscan.Next(src, i)
+		if err != nil {
+			break // the tree wrote it, so it lexes; the rest is hashed as is
+		}
+		if t.IsElement() && t.Local(src) == "p" {
+			for a := range xmlscan.Attrs(src, t) {
+				name := a.Name(src)
+				if _, local, ok := strings.Cut(name, ":"); ok && local == "paraId" && !strings.HasPrefix(name, "xmlns:") {
+					h.Write([]byte(src[from:a.Start]))
+					from = a.End()
+				}
+			}
+		}
+		i = t.End
+	}
+	h.Write([]byte(src[from:]))
+	var sum [sha256.Size]byte
+	h.Sum(sum[:0])
+	return sum
 }
 
 // paragraphChanges compares the main document's paragraphs by address:
