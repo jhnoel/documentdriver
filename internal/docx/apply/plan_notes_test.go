@@ -160,6 +160,8 @@ func TestPlanNotesRefusals(t *testing.T) {
 			{"two notes with one id", `<p>a` + ref + `</p>` + noteAside(kind, one("n1"), one("n1")), "html<aside>", `two notes in <aside data-notes> have data-note-id "n1"`},
 			{"a first paragraph without its mark", `<p>a` + ref + `</p>` + noteAside(kind, [2]string{"n1", `<p>x</p>`}), "html<aside>", "its first paragraph must open with its note mark"},
 			{"a second bare mark", `<p>a` + ref + `</p>` + noteAside(kind, [2]string{"n1", `<p>` + bareMark + ` x</p><p>` + bareMark + `</p>`}), "html", kind + " n1 in <aside data-notes>: a note has one note mark"},
+			{"a deleted bare mark", `<p>a` + ref + `</p>` + noteAside(kind, [2]string{"n1", `<p><del>` + bareMark + `</del> x</p>`}), "html", kind + ` n1 in <aside data-notes>: its note mark (<opaque data-kind="note-mark">) is inside <del>`},
+			{"an inserted mark", `<p>a` + ref + `</p>` + noteAside(kind, [2]string{"n1", `<p><ins>` + noteMark + `</ins> x</p>`}), "html", kind + ` n1 in <aside data-notes>: its note mark (<opaque data-kind="note-mark">) is inside <ins>`},
 			{"a bare placeholder of another kind", `<p>a` + ref + `</p>` + noteAside(kind, [2]string{"n1", `<p>` + bareMark + ` x<opaque data-kind="drawing"></opaque></p>`}), "html", "needs the data-ref read gave it"},
 			{"a bare mark outside a note", `<p>a` + bareMark + ref + `</p>` + noteAside(kind, one("n1")), "html", "needs the data-ref read gave it"},
 			{"a table, bare mark", `<p>a` + ref + `</p>` + noteAside(kind, [2]string{"n1", `<p>` + bareMark + ` x</p><table><tr><td>y</td></tr></table>`}), "html<aside>", kind + " n1 in <aside data-notes> has a table: a note a plan writes holds paragraphs only"},

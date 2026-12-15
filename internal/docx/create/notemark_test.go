@@ -103,7 +103,9 @@ func TestCreateBareNoteMarks(t *testing.T) {
 }
 
 // TestCreateBareNoteMarkRefusals: a second mark in one note, bare, is
-// refused as one with data-ref is; a bare placeholder of another kind is
+// refused as one with data-ref is; a mark inside <del> or <ins>, bare or
+// not, is refused (a new note's mark carries no revision markup, and
+// dropping it would drop the revision); a bare placeholder of another kind is
 // refused as before (it needs read's data-ref); a bare mark outside a
 // note is too.
 func TestCreateBareNoteMarkRefusals(t *testing.T) {
@@ -115,6 +117,9 @@ func TestCreateBareNoteMarkRefusals(t *testing.T) {
 	for _, c := range []struct{ name, in, path, msg string }{
 		{"a second mark", `<p>a` + ref + `</p>` + aside(`<p>`+mark+` x</p><p>`+mark+` y</p>`), "html", "footnote 1 in <aside data-notes>: a note has one note mark"},
 		{"a second mark in the first paragraph", `<p>a` + ref + `</p>` + aside(`<p>`+mark+` x`+mark+`</p>`), "html", "footnote 1 in <aside data-notes>: a note has one note mark"},
+		{"a deleted bare mark", `<p>a` + ref + `</p>` + aside(`<p><del>`+mark+`</del> x</p>`), "html", "footnote 1 in <aside data-notes>: its note mark (<opaque data-kind=\"note-mark\">) is inside <del>"},
+		{"an inserted bare mark", `<p>a` + ref + `</p>` + aside(`<p><ins>`+mark+`</ins> x</p>`), "html", "footnote 1 in <aside data-notes>: its note mark (<opaque data-kind=\"note-mark\">) is inside <ins>"},
+		{"a deleted mark with data-ref", `<p>a` + ref + `</p>` + aside(`<p><del><opaque data-ref="opaque:1" data-kind="note-mark"></opaque></del> x</p>`), "html", "footnote 1 in <aside data-notes>: its note mark (<opaque data-kind=\"note-mark\">) is inside <del>"},
 		{"another kind", `<p>a` + ref + `</p>` + aside(`<p>`+mark+` x<opaque data-kind="drawing"></opaque></p>`), "html", "needs the data-ref read gave it"},
 		{"a mark outside a note", `<p>a` + mark + `</p>`, "html", "needs the data-ref read gave it"},
 	} {

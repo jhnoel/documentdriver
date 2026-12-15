@@ -110,6 +110,9 @@ func NewReadNotes(notes []html.Note, opt ReadNotesOptions) (*ReadNotes, error) {
 		if r.byID[k] != nil {
 			return nil, &NoteError{At: "<aside>", Msg: "two notes in <aside data-notes> have data-note-id " + strconv.Quote(n.ID) + " (" + name + "s)"}
 		}
+		if err := markInRevision(k, n.Items); err != nil {
+			return nil, err
+		}
 		blocks, err := Blocks(n.Items)
 		if err != nil {
 			return nil, &InNoteError{Kind: k.kind, ID: k.id, Err: err}
@@ -214,6 +217,29 @@ func noteTable(k noteKey, t *Table, opt ReadNotesOptions) error {
 				}
 			}
 		}
+	}
+	return nil
+}
+
+// markInRevision refuses a note mark of note k inside <del> or <ins>,
+// naming the mark: a new note's mark carries no revision markup, and the
+// note writer, which writes the mark itself, would drop the revision.
+func markInRevision(k noteKey, items []html.Item) error {
+	for _, it := range items {
+		a := it.Atom
+		if it.Kind != html.ItemAtom || a.Kind != html.AtomOpaque || a.PlaceholderKind != "note-mark" {
+			continue
+		}
+		wrap := ""
+		switch {
+		case a.Del.OK:
+			wrap = "del"
+		case a.Ins.OK:
+			wrap = "ins"
+		default:
+			continue
+		}
+		return &InNoteError{Kind: k.kind, ID: k.id, Err: contentErr("its note mark (<opaque data-kind=\"note-mark\">) is inside <%s>: a new note's mark carries no revision markup", wrap)}
 	}
 	return nil
 }
