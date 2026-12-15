@@ -32,7 +32,7 @@ type layerOrderCounts struct {
 // not available: that Visio reads the renumbered layers is not
 // checked here (VE25). It skips without VSDX_CORPUS.
 func TestLayersOrderCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

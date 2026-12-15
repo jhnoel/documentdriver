@@ -30,7 +30,7 @@ import (
 // that kind that the rename rewrote, and the refusals by code and
 // detail.
 func TestRenameCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

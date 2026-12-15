@@ -15,27 +15,17 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/corpustest"
-	"github.com/jhnoel/documentdriver/internal/repo"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
 	"github.com/jhnoel/documentdriver/internal/xlsx/read"
 )
 
-// xlsxCorpus is XLSX_CORPUS, else the xlsx directory of the repository
-// corpus, or "".
-func xlsxCorpus() string {
-	if d := os.Getenv("XLSX_CORPUS"); d != "" {
-		return d
-	}
-	dir, err := repo.Corpus()
-	if err != nil {
-		return ""
-	}
-	dir = filepath.Join(dir, "xlsx")
-	if _, err := os.Stat(dir); err != nil {
-		return ""
-	}
-	return dir
+// xlsxCorpus is XLSX_CORPUS, or "" when it is unset (the suite skips);
+// set to something that is not a directory, it fails t. There is no
+// default: make corpus sets the variable.
+func xlsxCorpus(t testing.TB) string {
+	t.Helper()
+	return corpustest.Dir(t, "XLSX_CORPUS")
 }
 
 func xlsxFiles(dir string) []string {
@@ -73,7 +63,7 @@ var corpusRefusals = map[string]bool{
 // internal or invalid_output; a success leaves the other parts byte for
 // byte, and a cell.set reads back. It logs outcomes by op and code.
 func TestApplyCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

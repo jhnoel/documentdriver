@@ -34,7 +34,7 @@ import (
 // It logs the counts: blocks and rules read by type, sent back, not
 // sendable and why, and the notes read gave.
 func TestCondFormatsCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

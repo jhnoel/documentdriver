@@ -49,7 +49,7 @@ type followEndRec struct {
 // neither fails the test. Visio is not available: that Visio keeps
 // the moved ends is unverified. It skips without VSDX_CORPUS.
 func TestGlueFollowCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

@@ -20,7 +20,8 @@ import (
 //
 //	DOCXDRIVER_REPO  docxdriver checkout (default ../docxdriver from the
 //	                 main checkout of this repository)
-//	DOCX_CORPUS      .docx corpus (default corpus/lo in DOCXDRIVER_REPO)
+//	DOCX_CORPUS      .docx corpus (no default: unset, the corpus is
+//	                 left out; make corpus sets it)
 //	INTEGRITY_ORACLE_TSV  docxdriver's findings, as its examples/integrity.rs
 //	                 prints them, for TestOracleParity
 //
@@ -46,15 +47,9 @@ func docxdriverRepo(t *testing.T) string {
 	return dir
 }
 
-func docxCorpus(t *testing.T, docxdriver string) string {
+func docxCorpus(t *testing.T) string {
 	t.Helper()
-	if dir := os.Getenv("DOCX_CORPUS"); dir != "" {
-		return dir
-	}
-	if docxdriver == "" {
-		return ""
-	}
-	return filepath.Join(docxdriver, "corpus", "lo")
+	return corpustest.Dir(t, "DOCX_CORPUS")
 }
 
 // docxFiles returns the .docx files under dir, skipping build output and
@@ -109,7 +104,7 @@ func parityFiles(t *testing.T) map[string]string {
 			}
 		}
 	}
-	if c := docxCorpus(t, dd); c != "" {
+	if c := docxCorpus(t); c != "" {
 		if _, err := os.Stat(c); err == nil {
 			for _, p := range docxFiles(t, c) {
 				add(p)

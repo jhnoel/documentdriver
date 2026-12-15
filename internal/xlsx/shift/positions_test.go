@@ -9,7 +9,6 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/corpustest"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
-	"github.com/jhnoel/documentdriver/internal/repo"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 	"github.com/jhnoel/documentdriver/internal/xlsx/xlsxtest"
@@ -81,13 +80,8 @@ func TestImplicitPositionsAgree(t *testing.T) {
 // that is not a worksheet is skipped, not failed.
 func testImplicitPositionsCorpus(t *testing.T, identity formula.Edit) {
 	t.Helper()
-	dir := ""
-	if d := os.Getenv("XLSX_CORPUS"); d != "" {
-		dir = d
-	} else if cd, err := repo.Corpus(); err == nil {
-		dir = filepath.Join(cd, "xlsx")
-	}
-	if _, err := os.Stat(dir); err != nil {
+	dir := corpustest.Dir(t, "XLSX_CORPUS")
+	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}
 	var paths []string

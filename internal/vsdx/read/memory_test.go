@@ -332,7 +332,7 @@ func TestFindCorpusMatchesBuildPage(t *testing.T) {
 	if os.Getenv("VSDX_CORPUS") == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}
-	dir := vsdxCorpus()
+	dir := vsdxCorpus(t)
 	if dir == "" {
 		t.Fatalf("VSDX_CORPUS=%q: no corpus with repos/ under it", os.Getenv("VSDX_CORPUS"))
 	}

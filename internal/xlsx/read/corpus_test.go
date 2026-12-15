@@ -18,26 +18,16 @@ import (
 	"github.com/jhnoel/documentdriver/internal/corpustest"
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/opc"
-	"github.com/jhnoel/documentdriver/internal/repo"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 )
 
-// xlsxCorpus returns the xlsx corpus directory: XLSX_CORPUS, else the
-// xlsx directory of the repository corpus, or "" (as integrity's corpus
-// test finds it).
-func xlsxCorpus() string {
-	if d := os.Getenv("XLSX_CORPUS"); d != "" {
-		return d
-	}
-	dir, err := repo.Corpus()
-	if err != nil {
-		return ""
-	}
-	dir = filepath.Join(dir, "xlsx")
-	if _, err := os.Stat(dir); err != nil {
-		return ""
-	}
-	return dir
+// xlsxCorpus returns the xlsx corpus directory: XLSX_CORPUS, or "" when
+// it is unset (the suite skips); set to something that is not a
+// directory, it fails t. There is no default: make corpus sets the
+// variable.
+func xlsxCorpus(t testing.TB) string {
+	t.Helper()
+	return corpustest.Dir(t, "XLSX_CORPUS")
 }
 
 func corpusFiles(dir string) []string {
@@ -81,7 +71,7 @@ type corpusCounts struct {
 // code, limit trips and files that hit the timeout, for the report.
 func TestCorpus(t *testing.T) {
 	skipIfUnimplemented(t, probeAll)
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}
@@ -220,7 +210,7 @@ func sweepFile(input []byte) sweepResult {
 func TestOracleDump(t *testing.T) {
 	skipIfUnimplemented(t, probeAll)
 	out := os.Getenv("XLSX_ORACLE_OUT")
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if out == "" || dir == "" {
 		t.Skip("set XLSX_ORACLE_OUT and XLSX_CORPUS")
 	}

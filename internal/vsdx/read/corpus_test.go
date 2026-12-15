@@ -16,7 +16,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/corpustest"
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/opc"
-	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
 // fuzzInvalidDocuments are the 8 POI clusterfuzz files of the corpus
@@ -41,30 +40,24 @@ var classifiedInvalidDocuments = map[string]string{
 	"tab-short-prefix.vsdx": "minimal libvisio file with no [Content_Types].xml: opc cannot resolve content types",
 }
 
-// vsdxCorpus returns the vsdx corpus directory: VSDX_CORPUS (directly, below
-// corpus/vsdx when VSDX_CORPUS is a worktree root, or the vsdx directory of the
-// repository corpus when unset), or "" when there is none.
-func vsdxCorpus() string {
-	if d := os.Getenv("VSDX_CORPUS"); d != "" {
-		for _, cand := range []string{d, filepath.Join(d, "corpus", "vsdx"), filepath.Join(d, "vsdx")} {
-			if _, err := os.Stat(filepath.Join(cand, "repos")); err == nil {
-				return cand
-			}
+// vsdxCorpus returns the vsdx corpus directory named by VSDX_CORPUS:
+// the variable directly, below corpus/vsdx when it is a worktree root,
+// or its vsdx directory, preferring one that holds repos/. It returns
+// "" when VSDX_CORPUS is unset (the suite skips) and fails t when it
+// is set and names no directory. There is no default: make corpus
+// sets the variable.
+func vsdxCorpus(t testing.TB) string {
+	t.Helper()
+	d := os.Getenv("VSDX_CORPUS")
+	if d == "" {
+		return ""
+	}
+	for _, cand := range []string{d, filepath.Join(d, "corpus", "vsdx"), filepath.Join(d, "vsdx")} {
+		if _, err := os.Stat(filepath.Join(cand, "repos")); err == nil {
+			return cand
 		}
-		if _, err := os.Stat(d); err == nil {
-			return d
-		}
-		return ""
 	}
-	dir, err := repo.Corpus()
-	if err != nil {
-		return ""
-	}
-	dir = filepath.Join(dir, "vsdx")
-	if _, err := os.Stat(dir); err != nil {
-		return ""
-	}
-	return dir
+	return corpustest.Dir(t, "VSDX_CORPUS")
 }
 
 // corpusDrawings lists the drawings under dir in traversal order, sorted:
@@ -205,7 +198,7 @@ func sweepPage(input []byte, id string) (notes, objects int, unread bool, proble
 // unless it is listed in classifiedInvalidDocuments; outcome counts
 // are logged. It skips without VSDX_CORPUS.
 func TestReadCorpus(t *testing.T) {
-	dir := vsdxCorpus()
+	dir := vsdxCorpus(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

@@ -13,8 +13,9 @@ import (
 )
 
 // inputsForFiles returns the resolved XSD path and corpus file paths
-// for a test, skipping (as the chunk requires) when the XSD cache or
-// the corpus is not present.
+// for a test, skipping (as the chunk requires) when the XSD cache is
+// not present or VSDX_CORPUS is unset; with VSDX_CORPUS set, a corpus
+// that cannot be resolved or holds no drawings fails the test.
 func inputsForFiles(t *testing.T) (string, []string, []string) {
 	t.Helper()
 	xsdPath, err := resolveXSD("")
@@ -24,13 +25,16 @@ func inputsForFiles(t *testing.T) (string, []string, []string) {
 	if _, err := os.Stat(xsdPath); err != nil {
 		t.Skip("no schema cache: make vsdx-schema (run eval/corpus/fetch-vsdx-schema.sh)", err)
 	}
+	if os.Getenv("VSDX_CORPUS") == "" {
+		t.Skip("no vsdx corpus (set VSDX_CORPUS; eval/corpus/fetch-vsdx.sh)")
+	}
 	root, err := resolveCorpus("")
 	if err != nil {
-		t.Skip("no Visio corpus: set VSDX_CORPUS (eval/corpus/fetch-vsdx.sh)", err)
+		t.Fatalf("VSDX_CORPUS=%s: %v", os.Getenv("VSDX_CORPUS"), err)
 	}
 	files, err := listCorpusFiles(root)
 	if err != nil || len(files) == 0 {
-		t.Skip("no Visio corpus: set VSDX_CORPUS (eval/corpus/fetch-vsdx.sh)", err)
+		t.Fatalf("VSDX_CORPUS=%s: no drawings under %s (%v)", os.Getenv("VSDX_CORPUS"), root, err)
 	}
 	var paths, ids []string
 	for _, rel := range files {

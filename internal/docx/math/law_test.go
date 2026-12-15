@@ -121,9 +121,9 @@ func TestRoundTripGoldens(t *testing.T) {
 
 // docxSource is the docxdriver checkout holding test-docs and
 // crates/docxdriver-core/tests/fixtures: $DOCXDRIVER_REPO, or the
-// checkout beside the repository. docxCorpus is the corpus/lo directory:
-// $DOCX_CORPUS (as for tools/oracle and the integrity tests), or corpus/lo
-// in that checkout.
+// checkout beside the repository. The corpus is $DOCX_CORPUS (as for
+// tools/oracle and the integrity tests), with no default: unset, the
+// corpus is left out and only the checkout's documents are checked.
 func docxSource(t *testing.T) string {
 	t.Helper()
 	if dir := os.Getenv("DOCXDRIVER_REPO"); dir != "" {
@@ -139,13 +139,6 @@ func docxSource(t *testing.T) string {
 	return filepath.Join(root, "..", "docxdriver")
 }
 
-func docxCorpus(src string) string {
-	if dir := os.Getenv("DOCX_CORPUS"); dir != "" {
-		return dir
-	}
-	return filepath.Join(src, "corpus", "lo")
-}
-
 // TestRoundTripCorpus checks the laws on every equation of the docx
 // corpus (skipped when it is absent) and reports what the grammar drops.
 func TestRoundTripCorpus(t *testing.T) {
@@ -153,9 +146,13 @@ func TestRoundTripCorpus(t *testing.T) {
 	if _, err := os.Stat(src); err != nil {
 		t.Skip("no docx corpus at ", src)
 	}
-	corpus := docxCorpus(src)
+	corpus := corpustest.Dir(t, "DOCX_CORPUS")
+	dirs := []string{filepath.Join(src, "test-docs"), filepath.Join(src, "crates", "docxdriver-core", "tests", "fixtures")}
+	if corpus != "" {
+		dirs = append(dirs, corpus)
+	}
 	var paths []string
-	for _, dir := range []string{filepath.Join(src, "test-docs"), filepath.Join(src, "crates", "docxdriver-core", "tests", "fixtures"), corpus} {
+	for _, dir := range dirs {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".docx") {
 				return err

@@ -12,7 +12,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
-	"github.com/jhnoel/documentdriver/internal/repo"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
@@ -159,26 +158,20 @@ func TestLexScaling(t *testing.T) {
 
 // lexCorpusDir returns the vsdx corpus directory: VSDX_CORPUS
 // (directly, below corpus/vsdx when VSDX_CORPUS is a worktree root, or
-// the vsdx directory of the repository corpus when unset), or "" when
-// there is none.
+// its vsdx directory), or "" when it is unset or holds no repos/
+// directory (callers fail the latter). There is no default: make
+// corpus sets the variable.
 func lexCorpusDir() string {
-	if d := os.Getenv("VSDX_CORPUS"); d != "" {
-		for _, cand := range []string{d, filepath.Join(d, "corpus", "vsdx"), filepath.Join(d, "vsdx")} {
-			if _, err := os.Stat(filepath.Join(cand, "repos")); err == nil {
-				return cand
-			}
+	d := os.Getenv("VSDX_CORPUS")
+	if d == "" {
+		return ""
+	}
+	for _, cand := range []string{d, filepath.Join(d, "corpus", "vsdx"), filepath.Join(d, "vsdx")} {
+		if _, err := os.Stat(filepath.Join(cand, "repos")); err == nil {
+			return cand
 		}
-		return ""
 	}
-	dir, err := repo.Corpus()
-	if err != nil {
-		return ""
-	}
-	dir = filepath.Join(dir, "vsdx")
-	if _, err := os.Stat(dir); err != nil {
-		return ""
-	}
-	return dir
+	return ""
 }
 
 // lexCorpusDrawings lists the drawings under dir in traversal order,

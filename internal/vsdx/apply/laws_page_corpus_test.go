@@ -24,7 +24,7 @@ type pageSizeCorpusCounts struct {
 // opens the outputs is not checked here. It skips without
 // VSDX_CORPUS.
 func TestPageSizeLawsCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

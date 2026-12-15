@@ -37,7 +37,7 @@ const linkCorpusAddress = "https://example.com/corpus"
 // opens the outputs is not checked here. It skips without
 // VSDX_CORPUS.
 func TestHyperlinksCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

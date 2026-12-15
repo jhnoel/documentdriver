@@ -29,7 +29,7 @@ import (
 // names, and the source reads as before. It logs the outcomes, and
 // the refusals by their detail with XLSX_CORPUS_REPORT set.
 func TestSheetDuplicateCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

@@ -72,7 +72,7 @@ func TestCellsOnlyMatchesRead(t *testing.T) {
 			check(t, f.zip(t))
 		}
 	})
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		return
 	}

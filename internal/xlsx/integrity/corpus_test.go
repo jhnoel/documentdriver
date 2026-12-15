@@ -10,25 +10,15 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/corpustest"
-	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
-// xlsxCorpus returns the xlsx corpus directory: XLSX_CORPUS, else the
-// xlsx directory of the pptx corpus (as make corpus finds it), or "".
-func xlsxCorpus(t *testing.T) string {
+// xlsxCorpus returns the xlsx corpus directory: XLSX_CORPUS, or "" when
+// it is unset (the suite skips); set to something that is not a
+// directory, it fails t. There is no default: make corpus sets the
+// variable.
+func xlsxCorpus(t testing.TB) string {
 	t.Helper()
-	if d := os.Getenv("XLSX_CORPUS"); d != "" {
-		return d
-	}
-	dir, err := repo.Corpus()
-	if err != nil {
-		return ""
-	}
-	dir = filepath.Join(dir, "xlsx")
-	if _, err := os.Stat(dir); err != nil {
-		return ""
-	}
-	return dir
+	return corpustest.Dir(t, "XLSX_CORPUS")
 }
 
 type corpusCounts struct {

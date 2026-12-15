@@ -120,7 +120,7 @@ func TestNoNullInReadOrFind(t *testing.T) {
 		}
 		noNullDrawing(t, e.Name(), b)
 	}
-	dir := vsdxCorpus()
+	dir := vsdxCorpus(t)
 	if dir == "" {
 		return
 	}
@@ -139,7 +139,7 @@ func TestNoNullInReadOrFind(t *testing.T) {
 // no value key (never "value":null). It skips only when the corpus is
 // absent; with the corpus present a missing file fails.
 func TestDateNotInDateFormHasNoValue(t *testing.T) {
-	dir := vsdxCorpus()
+	dir := vsdxCorpus(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

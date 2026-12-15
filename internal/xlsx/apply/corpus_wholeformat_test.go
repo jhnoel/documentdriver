@@ -38,7 +38,7 @@ const wholeTargetsPerSheet = 12
 // is refused is counted by code; one that writes fails the file, with
 // the target that wrote.
 func TestWholeFormatCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

@@ -31,7 +31,7 @@ import (
 //
 // It logs the counts: links read, sent back, not sendable and why.
 func TestHyperlinksCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

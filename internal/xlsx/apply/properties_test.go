@@ -204,7 +204,7 @@ func TestSetPropertiesDefects(t *testing.T) {
 // relationships byte for byte; a refusal must be one the contract lists
 // for a broken file. It logs the counts.
 func TestSetPropertiesCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

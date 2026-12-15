@@ -74,7 +74,7 @@ func connectorSVG(svg, id string) string {
 // each arrow as its own shape, is not checked here (VE15). It skips
 // without VSDX_CORPUS.
 func TestLineEndsCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

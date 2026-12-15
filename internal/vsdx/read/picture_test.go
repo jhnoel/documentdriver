@@ -13,7 +13,7 @@ import (
 // pictureObj returns object id of container in a corpus drawing.
 func pictureObj(t *testing.T, rel, container, id string) map[string]json.RawMessage {
 	t.Helper()
-	dir := vsdxCorpus()
+	dir := vsdxCorpus(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

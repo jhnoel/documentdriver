@@ -39,7 +39,7 @@ const layerCorpusName = "Corpus layer"
 // test. Visio is not available: that Visio opens the outputs is not
 // checked here (VE25). It skips without VSDX_CORPUS.
 func TestLayersCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

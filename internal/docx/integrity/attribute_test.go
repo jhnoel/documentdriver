@@ -399,12 +399,9 @@ func TestGateEditFallsBackToCounts(t *testing.T) {
 // left to the unit tests: moving a paragraph can split a field that spans
 // paragraphs, a fault the edit does introduce).
 func TestGateEditCorpusPreexisting(t *testing.T) {
-	dir := docxCorpus(t, docxdriverRepo(t))
+	dir := docxCorpus(t)
 	if dir == "" {
-		t.Skip("no corpus")
-	}
-	if _, err := os.Stat(dir); err != nil {
-		t.Skip("no corpus")
+		t.Skip("no docx corpus (set DOCX_CORPUS)")
 	}
 	// Document by document in parallel; each reports whether it was
 	// edited.

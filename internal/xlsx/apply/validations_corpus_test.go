@@ -32,7 +32,7 @@ import (
 // It logs the counts: validations read, sent back, not sendable and
 // why, and the notes read gave.
 func TestValidationsCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

@@ -31,7 +31,7 @@ const deleteCorpusSheets = 8
 // form controls, hyperlinks) that did not already name it in a part
 // that does not lex.
 func TestSheetDeleteCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

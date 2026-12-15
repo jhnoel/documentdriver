@@ -153,7 +153,7 @@ func readDependents(t *testing.T, path string) (map[string]string, []byte) {
 // those are counted, not failed, when folding case and CDATA makes the
 // two equal. It logs the counts by outcome.
 func TestRenameDependentsCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

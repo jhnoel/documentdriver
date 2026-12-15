@@ -42,7 +42,7 @@ const tableCorpusSample = 25
 //
 // It logs the counts.
 func TestTableCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}

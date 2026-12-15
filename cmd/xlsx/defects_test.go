@@ -7,25 +7,16 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
-	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
 // corpusFile returns the path of the corpus workbook rel (relative to
-// the directory that holds repos/): XLSX_CORPUS, else the repository's
-// corpus/xlsx. The test skips when neither is there; with a corpus, a
-// missing file fails it.
+// XLSX_CORPUS, the directory that holds repos/). The test skips when
+// XLSX_CORPUS is unset; with it set, a missing file fails it.
 func corpusFile(t *testing.T, rel string) string {
 	t.Helper()
 	dir := os.Getenv("XLSX_CORPUS")
 	if dir == "" {
-		root, err := repo.Corpus()
-		if err != nil {
-			t.Skip("no xlsx corpus (set XLSX_CORPUS)")
-		}
-		dir = filepath.Join(root, "xlsx")
-		if _, err := os.Stat(dir); err != nil {
-			t.Skip("no xlsx corpus (set XLSX_CORPUS)")
-		}
+		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}
 	p := filepath.Join(dir, filepath.FromSlash(rel))
 	if _, err := os.Stat(p); err != nil {

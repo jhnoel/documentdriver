@@ -40,7 +40,7 @@ const dupCorpusOffset = 18.0
 // Visio is not available: that Visio opens the copies is not checked
 // here. It skips without VSDX_CORPUS.
 func TestDuplicateCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

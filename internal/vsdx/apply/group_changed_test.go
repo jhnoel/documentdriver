@@ -24,7 +24,7 @@ import (
 // showed [56.69, 311.34, 96.38, 65.2]. It skips only when the corpus
 // is absent.
 func TestGroupResizeListsDescendants(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

@@ -14,32 +14,14 @@ import (
 	"github.com/jhnoel/documentdriver/internal/corpustest"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
-	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
-// corpusDir is $DOCX_CORPUS, else corpus/lo of the docxdriver checkout
-// beside the main checkout ($DOCXDRIVER_REPO overrides it), or "".
+// corpusDir is $DOCX_CORPUS, or "" when it is unset (the test skips);
+// set to something that is not a directory, it fails t. There is no
+// default: make corpus sets the variable.
 func corpusDir(t *testing.T) string {
 	t.Helper()
-	if d := os.Getenv("DOCX_CORPUS"); d != "" {
-		return d
-	}
-	dd := os.Getenv("DOCXDRIVER_REPO")
-	if dd == "" {
-		root, err := repo.Root()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if main, ok := repo.MainCheckout(root); ok {
-			root = main
-		}
-		dd = filepath.Join(filepath.Dir(root), "docxdriver")
-	}
-	d := filepath.Join(dd, "corpus", "lo")
-	if _, err := os.Stat(d); err != nil {
-		return ""
-	}
-	return d
+	return corpustest.Dir(t, "DOCX_CORPUS")
 }
 
 // TestCorpus: on every corpus document, the span engine's text over the

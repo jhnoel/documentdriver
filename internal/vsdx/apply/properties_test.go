@@ -213,7 +213,7 @@ func TestSetPropertiesDefects(t *testing.T) {
 // part is added, the content types and package relationships). Visio
 // is not available: that Visio opens the outputs is not checked here.
 func TestSetPropertiesCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

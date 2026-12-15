@@ -35,7 +35,7 @@ import (
 //
 // It logs the counts.
 func TestAutoFilterCorpus(t *testing.T) {
-	dir := xlsxCorpus()
+	dir := xlsxCorpus(t)
 	if dir == "" {
 		t.Skip("no xlsx corpus (set XLSX_CORPUS)")
 	}
