@@ -3693,6 +3693,26 @@ The steps:
   equals an at-least one).
 - Track mode records whole-content revisions, not docxdriver's word
   diff (listed in write-ops.tsv).
+- What read shows unchanged stays (`ops/replace_keep.go`): the
+  paragraph's content and the html are compared as units (a character,
+  tab or break with its link and field; a placeholder or equation by
+  address). A unit's formatting is unchanged when each property the
+  HTML carries equals the run's direct value or the value it resolves
+  to through the styles (`view.Styles.ResolvedRun`), so read's
+  projection, which shows inherited values where no style is named, is
+  not turned into direct formatting. Directly, the paragraph children
+  wholly inside the common start and end are kept byte for byte (all of
+  them when nothing differs: no write), and only the middle is
+  rewritten. In both modes each new character, tab or break carries a
+  seed (`html.RunSeed`): the run at its place by the same alignment;
+  the new run copies its `w:rPr` (`RecordCopy`) and changes only the
+  properties whose value differs from what the run shows
+  (`build.seededProperties`), so complex-script fonts and sizes,
+  language, proofing and theme attributes it does not override stay.
+  Content the comparison does not follow (a pending insertion, deleted
+  text, a complex field that is no placeholder, an object read does not
+  show as a placeholder) keeps and seeds nothing: the paragraph is
+  rewritten from the html as before.
 
 ### Equations
 

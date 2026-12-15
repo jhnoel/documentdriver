@@ -2236,6 +2236,17 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   list markers, revision marks, an equation's `data-ref` on insert) are
   ignored. A paragraph's markup from `read`, sent back, makes a
   paragraph that reads the same.
+- Replaced, content the html shows as `read` does is the content
+  already there: a character, tab or break whose text, link, field and
+  formatting are the run's (each property its direct value or the value
+  it inherits) is unchanged, and so is a placeholder or equation sent
+  back by its address. In direct mode the content unchanged at the
+  start and the end of the paragraph keeps its bytes, so `read`'s
+  markup sent back writes nothing. Every new run starts from the run at
+  its place: what the HTML does not show (complex-script fonts and
+  sizes, language, proofing, hidden in web view) is kept, a property
+  inherited from a style stays inherited, and only the properties whose
+  value the html changes are written.
 - A `<span data-style="Key">` names an existing character style or one
   defined in the same plan. Direct formatting inside the span takes
   precedence. Removing the reference leaves any direct formatting.

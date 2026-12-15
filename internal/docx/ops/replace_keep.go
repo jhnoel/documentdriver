@@ -1,0 +1,461 @@
+package ops
+
+import (
+	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/docx/build"
+	"github.com/jhnoel/documentdriver/internal/docx/html"
+	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+)
+
+// unitNew is the kind of a unit only new content has (a new equation,
+// an image, a note): it never matches existing content.
+const unitNew html.AtomKind = 255
+
+// unit is one piece of a paragraph's content as its HTML gives it: a
+// character, a tab, a break, or a placeholder or equation by address.
+// What the pieces of one run or one atom share is in their context.
+type unit struct {
+	kind html.AtomKind
+	br   html.BrKind
+	r    rune
+	// off is a new character's byte offset in its atom's text.
+	off int32
+	ctx *unitCtx
+}
+
+// unitCtx is what the units of one existing run (or one placeholder or
+// equation), or of one new atom, share: the address of a placeholder or
+// equation, the link and field, and for existing content its run (none
+// for a placeholder) and the paragraph child that holds it, for new
+// content the atom.
+type unitCtx struct {
+	ref         string
+	link, field html.Opt[string]
+	run, top    *tree.Node
+	atom        *html.Atom
+}
+
+// reuse is what paragraph.replace keeps of a paragraph's content and
+// what it still writes (reuseContent).
+type reuse struct {
+	// keep are the paragraph's children that stay as they are.
+	keep map[*tree.Node]bool
+	// atoms is the content still to write, seeded from the runs it
+	// replaces.
+	atoms []html.Atom
+	// before is the first kept child after the content to write (where
+	// it goes), nil when none is kept there.
+	before *tree.Node
+	// same: nothing of the content changes (in either mode).
+	same bool
+}
+
+// reuseContent compares the new content atoms of paragraph p with what
+// the paragraph holds, as its HTML shows it, unit by unit: a character,
+// a tab or a break is the same when its text, link and field are, and
+// each property of its formatting is the run's direct value or the
+// value it resolves to; a placeholder or an equation when its address
+// is. When nothing differs the content stays as it is, in either mode.
+// Otherwise, when trim is set (direct mode), the paragraph's children
+// whose content lies wholly in the common start or end stay as they
+// are, and only the content between is written. Every new
+// character, tab or break is seeded with the run at its place (by the
+// same alignment), so the run properties the HTML does not show
+// (complex-script fonts and sizes, language, proofing) and inherited
+// ones stay as they were. Content the comparison cannot follow (a
+// revision, an element read does not show as one of these) keeps none
+// and seeds none: the paragraph is rewritten from the HTML alone.
+func (env *Env) reuseContent(p *tree.Node, atoms []html.Atom, pieces map[string]kept, trim bool) reuse {
+	old, ok := env.oldUnits(p, pieces)
+	if !ok {
+		return reuse{atoms: atoms}
+	}
+	news := newUnits(atoms)
+	seeds := map[*tree.Node]*html.RunSeed{}
+	var styles *view.Styles
+	seedOf := func(run *tree.Node) *html.RunSeed {
+		if run == nil {
+			return nil
+		}
+		if s, ok := seeds[run]; ok {
+			return s
+		}
+		if styles == nil {
+			styles = view.LoadStyles(env.ReadModel())
+		}
+		rpr := model.ChildW(run, "rPr")
+		s := &html.RunSeed{RPr: rpr, Direct: build.DirectFormat(rpr), Resolved: resolvedFmt(styles.ResolvedRun(run))}
+		seeds[run] = s
+		return s
+	}
+	same := func(n, o unit) bool {
+		nc, oc := n.ctx, o.ctx
+		if n.kind != o.kind || n.r != o.r || n.br != o.br || nc.ref != oc.ref || nc.link != oc.link ||
+			nc.atom.Ins.OK || nc.atom.Del.OK || nc.atom.FmtPending.OK {
+			return false
+		}
+		switch n.kind {
+		case html.AtomChar, html.AtomTab, html.AtomBr:
+			return nc.field.OK == oc.field.OK && strings.TrimSpace(nc.field.V) == strings.TrimSpace(oc.field.V) &&
+				build.SameAsShown(nc.atom.Fmt, seedOf(oc.run))
+		}
+		// A placeholder is its address (a field placeholder shows its
+		// own instruction).
+		return true
+	}
+	nO, nN := len(old), len(news)
+
+	pre := 0
+	for pre < nO && pre < nN && same(news[pre], old[pre]) {
+		pre++
+	}
+	suf := 0
+	for suf < nO-pre && suf < nN-pre && same(news[nN-1-suf], old[nO-1-suf]) {
+		suf++
+	}
+	if pre == nO && nO == nN {
+		// Nothing changes, in either mode.
+		return reuse{same: true}
+	}
+	out := reuse{}
+	keepPre, keepSuf := 0, 0
+	if trim {
+		out.keep = map[*tree.Node]bool{}
+		keepPre, keepSuf = keptEnds(p, old, pre, suf, out.keep)
+		if keepSuf > 0 {
+			out.before = old[nO-keepSuf].ctx.top
+		}
+	}
+	// The new content between what is kept, each character, tab and
+	// break seeded with the run at its place: the same unit in the
+	// common start and end, else the old content between at the same
+	// offset (the last of it beyond), else the run before or after.
+	for j := keepPre; j < nN-keepSuf; j++ {
+		u := news[j]
+		a := *u.ctx.atom
+		if a.Kind == html.AtomChar || a.Kind == html.AtomTab || a.Kind == html.AtomBr {
+			if i := alignedUnit(j, pre, suf, nO, nN); i >= 0 {
+				a.Seed = seedOf(old[i].ctx.run)
+			}
+		}
+		if a.Kind == html.AtomChar {
+			// The characters of one atom with one seed stay one atom.
+			end := j + 1
+			for end < nN-keepSuf && news[end].ctx == u.ctx {
+				if i := alignedUnit(end, pre, suf, nO, nN); i < 0 && a.Seed != nil || i >= 0 && seedOf(old[i].ctx.run) != a.Seed {
+					break
+				}
+				end++
+			}
+			stop := len(a.Text)
+			if end < len(news) && news[end].ctx == u.ctx {
+				stop = int(news[end].off)
+			}
+			a.Text = a.Text[u.off:stop]
+			j = end - 1
+		}
+		out.atoms = append(out.atoms, a)
+	}
+	return out
+}
+
+// alignedUnit is the existing unit at the place of new unit j, given the
+// common start pre and end suf of nO existing and nN new units: -1 when
+// the paragraph had none.
+func alignedUnit(j, pre, suf, nO, nN int) int {
+	switch {
+	case j < pre:
+		return j
+	case j >= nN-suf:
+		return j - nN + nO
+	case nO-suf > pre:
+		return min(j, nO-suf-1)
+	case pre > 0:
+		return pre - 1
+	case nO > 0:
+		return 0
+	}
+	return -1
+}
+
+// keptEnds adds to keep the paragraph children whose units lie wholly in
+// the common start (the first pre units) or end (the last suf) and
+// returns how many units each kept end covers. A child holding no unit
+// (a marker, an empty run) is kept only when every unit is the same;
+// otherwise it is the rewrite's, which keeps markers.
+func keptEnds(p *tree.Node, old []unit, pre, suf int, keep map[*tree.Node]bool) (keepPre, keepSuf int) {
+	nO := len(old)
+	span := map[*tree.Node][2]int{}
+	for i, u := range old {
+		s, ok := span[u.ctx.top]
+		if !ok {
+			s[0] = i
+		}
+		s[1] = i + 1
+		span[u.ctx.top] = s
+	}
+	kids := p.Elements()
+	all := pre == nO && suf == 0
+	for _, ch := range kids {
+		s, has := span[ch]
+		switch {
+		case !has:
+			if all {
+				keep[ch] = true
+			}
+			continue
+		case s[0] != keepPre || s[1] > pre:
+		default:
+			keep[ch], keepPre = true, s[1]
+			continue
+		}
+		break
+	}
+	if all {
+		return keepPre, 0
+	}
+	at := nO
+	for i := len(kids) - 1; i >= 0; i-- {
+		s, has := span[kids[i]]
+		if !has {
+			continue
+		}
+		if s[1] != at || s[0] < nO-suf || s[0] < keepPre {
+			break
+		}
+		keep[kids[i]], at = true, s[0]
+	}
+	return keepPre, nO - at
+}
+
+// newUnits flattens new content into units: one per character, tab,
+// break, placeholder and equation sent back; anything else new is a
+// unit of its own kind that matches nothing.
+func newUnits(atoms []html.Atom) []unit {
+	var out []unit
+	for i := range atoms {
+		a := &atoms[i]
+		ctx := &unitCtx{link: a.Link, field: a.Field, atom: a}
+		u := unit{kind: a.Kind, ctx: ctx}
+		switch a.Kind {
+		case html.AtomChar:
+			for off, r := range a.Text {
+				c := u
+				c.r, c.off = r, int32(off) //nolint:gosec // G115: a paragraph's html is far below 2 GiB
+				out = append(out, c)
+			}
+			continue
+		case html.AtomBr:
+			u.br = a.Br
+		case html.AtomTab:
+		case html.AtomOpaque:
+			ctx.ref = a.Ref
+		case html.AtomEquation:
+			if !isKept(*a) {
+				u.kind = unitNew
+			}
+			if a.AtomObject != nil {
+				ctx.ref = a.Ref
+			}
+		default:
+			u.kind = unitNew
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// oldUnits lists the content of paragraph p as units, each with the
+// child of p that holds it: text, tabs (w:ptab too), line breaks and
+// non-breaking hyphens of runs, its placeholders and equations by
+// address (pieces), inside hyperlinks (with their href as read shows
+// it), simple fields (with their instruction), smart tags and custom
+// XML. Run content read does not show (a last rendered page break, a
+// soft hyphen) is no unit. False when p holds content the comparison
+// does not follow: a revision, deleted text, or an element read shows
+// some other way.
+func (env *Env) oldUnits(p *tree.Node, pieces map[string]kept) ([]unit, bool) {
+	first, inner, inRun := map[*tree.Node]string{}, map[*tree.Node]bool{}, map[*tree.Node]string{}
+	for ref, k := range pieces {
+		if k.inRun {
+			inRun[k.nodes[0]] = ref
+			continue
+		}
+		first[k.nodes[0]] = ref
+		for _, n := range k.nodes[1:] {
+			inner[n] = true
+		}
+	}
+	hrefs, err := env.linkHrefs()
+	if err != nil {
+		return nil, false
+	}
+	var out []unit
+	ok := true
+	var walk func(c, top *tree.Node, link, field html.Opt[string], depth int)
+	walk = func(c, top *tree.Node, link, field html.Opt[string], depth int) {
+		if depth > tree.MaxDepth {
+			ok = false
+			return
+		}
+		for _, n := range c.Elements() {
+			if !ok {
+				return
+			}
+			t := top
+			if c == p {
+				t = n
+			}
+			switch {
+			case first[n] != "":
+				u := unit{kind: html.AtomOpaque, ctx: &unitCtx{ref: first[n], link: link, field: field, top: t}}
+				if model.IsLocal(n, "oMath") || model.IsLocal(n, "oMathPara") {
+					u.kind = html.AtomEquation
+				}
+				out = append(out, u)
+			case inner[n], model.Classify(n) == model.KindProps, model.Classify(n) == model.KindMarker:
+			case model.IsW(n, "r"):
+				ok = runUnits(n, unitCtx{link: link, field: field, top: t}, inRun, &out)
+			case model.IsW(n, "hyperlink"):
+				walk(n, t, html.Some(view.HyperlinkHref(n, hrefs)), field, depth+1)
+			case model.IsW(n, "fldSimple"):
+				walk(n, t, link, html.Some(model.AttrOr(n, "instr")), depth+1)
+			case model.IsW(n, "smartTag"), model.IsW(n, "customXml"):
+				walk(n, t, link, field, depth+1)
+			default:
+				ok = false
+			}
+		}
+	}
+	walk(p, nil, html.Opt[string]{}, html.Opt[string]{}, 0)
+	return out, ok
+}
+
+// runUnits appends the units of run r (base gives its link, field and
+// paragraph child) to out; false when r holds what the comparison does
+// not follow.
+func runUnits(r *tree.Node, base unitCtx, inRun map[*tree.Node]string, out *[]unit) bool {
+	ctx := &base
+	ctx.run = r
+	for _, ch := range r.Elements() {
+		u := unit{ctx: ctx}
+		switch {
+		case inRun[ch] != "":
+			ph := base
+			ph.ref, ph.run = inRun[ch], nil
+			u.kind, u.ctx = html.AtomOpaque, &ph
+		case model.IsW(ch, "t"):
+			for _, c := range model.TextContent(ch) {
+				u.kind, u.r = html.AtomChar, c
+				*out = append(*out, u)
+			}
+			continue
+		case model.IsW(ch, "noBreakHyphen"):
+			u.kind, u.r = html.AtomChar, '\u2011'
+		case model.IsW(ch, "tab"), model.IsW(ch, "ptab"):
+			u.kind = html.AtomTab
+		case model.IsW(ch, "br"):
+			u.kind = html.AtomBr
+			if t, ok := model.Attr(ch, "type"); ok {
+				u.br = html.BrKindFromDocx(html.Some(t))
+			}
+		case model.IsW(ch, "delText"), model.IsW(ch, "fldChar"), model.IsW(ch, "instrText"),
+			model.Classify(ch) == model.KindObject, model.Classify(ch) == model.KindUnknown,
+			model.Classify(ch) == model.KindWrapper:
+			return false
+		default:
+			continue
+		}
+		*out = append(*out, u)
+	}
+	return true
+}
+
+// linkHrefs maps the main document part's relationship ids to their
+// targets, as read takes a hyperlink's href from them.
+func (env *Env) linkHrefs() (map[string]string, error) {
+	rels, err := env.WS.Package().Rels(env.WS.DocumentPart())
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, rel := range rels.All() {
+		out[rel.ID] = rel.Target
+	}
+	return out, nil
+}
+
+// splitLinked splits seg, new content beside a piece kept in a hyperlink
+// to href, into the part outside the hyperlink and the part that goes
+// into it, unlinked (the hyperlink holds it): the atoms linking to href
+// at the end of seg when the piece follows it (atEnd), at its start when
+// the piece precedes it. A piece's own link is never a second hyperlink
+// beside it.
+func splitLinked(seg []html.Atom, href string, atEnd bool) (first, second []html.Atom) {
+	linked := func(a html.Atom) bool { return a.Link.OK && a.Link.V == href && !a.Field.OK }
+	if atEnd {
+		i := len(seg)
+		for i > 0 && linked(seg[i-1]) {
+			i--
+		}
+		return seg[:i], unlinked(seg[i:], href)
+	}
+	i := 0
+	for i < len(seg) && linked(seg[i]) {
+		i++
+	}
+	return unlinked(seg[:i], href), seg[i:]
+}
+
+// unlinked returns seg with the link to href taken off the atoms that
+// have it, for content placed inside a hyperlink to href.
+func unlinked(seg []html.Atom, href string) []html.Atom {
+	out := make([]html.Atom, len(seg))
+	for i, a := range seg {
+		if a.Link.OK && a.Link.V == href {
+			a.Link = html.Opt[string]{}
+		}
+		out[i] = a
+	}
+	return out
+}
+
+// resolvedFmt is a run's resolved formatting (view.Styles.ResolvedRun)
+// in the HTML input's terms, a property switched off a reset.
+func resolvedFmt(r view.RunFormat) html.Fmt {
+	f := html.Fmt{Bold: r.Bold, Italic: r.Italic, Underline: r.Underline, Strike: r.Strike}
+	for _, o := range []struct {
+		bit uint8
+		off bool
+	}{{1, r.BoldOff}, {2, r.ItalicOff}, {4, r.UnderlineOff}, {8, r.StrikeOff}, {16, r.Vert == "baseline"}} {
+		if o.off {
+			f.Resets |= o.bit
+		}
+	}
+	switch r.Vert {
+	case "superscript":
+		f.VertAlign = html.Some(html.Superscript)
+	case "subscript":
+		f.VertAlign = html.Some(html.Subscript)
+	}
+	if r.Highlight != "" && r.Highlight != "none" {
+		if c, err := html.ParseHighlightColor(r.Highlight); err == nil {
+			f.Highlight = html.Some(c)
+		}
+	}
+	if r.HasColor {
+		f.Color = html.Some(r.Color)
+	}
+	if r.HasSize {
+		f.FontSize = html.Some(r.Size)
+	}
+	if r.HasFont {
+		if ff, err := html.ParseFontFamily(r.Font); err == nil {
+			f.FontFamily = html.Some(ff)
+		}
+	}
+	return f
+}

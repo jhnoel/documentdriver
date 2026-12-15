@@ -7,7 +7,11 @@
 // and the parity oracle compares them.
 package html
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+)
 
 // Opt is an optional value, the port of Rust's Option. The zero value is
 // absent. Opt is comparable when T is.
@@ -165,10 +169,28 @@ type Atom struct {
 	Link       Opt[string]
 	Field      Opt[string]
 	Text       string
+	// Seed is the existing run whose properties a new run of this
+	// content starts from (a replaced paragraph's run at its place), nil
+	// for none. Parsing never sets it.
+	Seed *RunSeed
 	// *AtomObject holds the fields of milestones, notes, equations and
 	// images (nil for the other kinds), so that a run of characters,
 	// the common atom, does not carry them.
 	*AtomObject
+}
+
+// RunSeed is an existing run a new run's properties start from: a copy
+// of its w:rPr, changed only where the new formatting differs from what
+// the run shows, so properties the HTML does not carry (complex-script
+// fonts and sizes, language, proofing) stay and inherited ones stay
+// inherited.
+type RunSeed struct {
+	// RPr is the run's w:rPr, nil when it has none.
+	RPr *tree.Node
+	// Direct is the formatting RPr sets; Resolved what the run resolves
+	// to through the styles. A property of the new formatting equal to
+	// either is the run's own and is left as it is.
+	Direct, Resolved Fmt
 }
 
 // AtomObject is the part of an Atom only milestones, notes, equations

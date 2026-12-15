@@ -87,19 +87,28 @@ func linkTargets(pkg *model.Package, part string, scope *tree.Node) map[*tree.No
 		if n == scope || !model.IsW(n, "hyperlink") {
 			return true
 		}
-		href := ""
-		if id, ok := model.Attr(n, "id"); ok {
-			href = rels[id]
-			if a, ok := model.Attr(n, "anchor"); ok && a != "" && href != "" {
-				href += "#" + a
-			}
-		} else if a, ok := model.Attr(n, "anchor"); ok {
-			href = "#" + a
-		}
-		links[n] = href
+		links[n] = HyperlinkHref(n, rels)
 		return true
 	})
 	return links
+}
+
+// HyperlinkHref is the href read shows for hyperlink n given its part's
+// relationship targets by id: the target of its relationship (r:id)
+// followed by "#" and its w:anchor when it has one, "#anchor" for an
+// internal link, else "".
+func HyperlinkHref(n *tree.Node, rels map[string]string) string {
+	if id, ok := model.Attr(n, "id"); ok {
+		href := rels[id]
+		if a, ok := model.Attr(n, "anchor"); ok && a != "" && href != "" {
+			href += "#" + a
+		}
+		return href
+	}
+	if a, ok := model.Attr(n, "anchor"); ok {
+		return "#" + a
+	}
+	return ""
 }
 
 // tablePositions maps every body table, its direct rows and their direct

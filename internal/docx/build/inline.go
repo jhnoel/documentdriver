@@ -263,8 +263,11 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 	var placed []*tree.Node
 	var run *tree.Node
 	var runFmt html.Fmt
-	ensure := func(f html.Fmt) error {
-		if run != nil && runFmt == f {
+	var runSeed *html.RunSeed
+	// ensure makes the current run one with formatting f, its
+	// properties started from seed's run when there is one.
+	ensure := func(f html.Fmt, seed *html.RunSeed) error {
+		if run != nil && runFmt == f && runSeed == seed {
 			return nil
 		}
 		r, err := b.elem(container, `<w:r/>`)
@@ -274,10 +277,15 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 		if err := b.h.PlaceAt(container, r, at); err != nil {
 			return err
 		}
-		if err := runProperties(b.h, r, f); err != nil {
+		if seed != nil {
+			err = b.seededProperties(r, f, seed)
+		} else {
+			err = runProperties(b.h, r, f)
+		}
+		if err != nil {
 			return err
 		}
-		run, runFmt = r, f
+		run, runFmt, runSeed = r, f, seed
 		placed = append(placed, r)
 		return nil
 	}
@@ -294,18 +302,18 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 		case html.AtomChar:
 			var text strings.Builder
 			text.WriteString(a.Text)
-			for i+1 < len(atoms) && atoms[i+1].Kind == html.AtomChar && atoms[i+1].Fmt == a.Fmt {
+			for i+1 < len(atoms) && atoms[i+1].Kind == html.AtomChar && atoms[i+1].Fmt == a.Fmt && atoms[i+1].Seed == a.Seed {
 				i++
 				text.WriteString(atoms[i].Text)
 			}
-			if err := ensure(a.Fmt); err != nil {
+			if err := ensure(a.Fmt, a.Seed); err != nil {
 				return nil, err
 			}
 			if err := add(textElement(text.String())); err != nil {
 				return nil, err
 			}
 		case html.AtomBr:
-			if err := ensure(runFmt); err != nil {
+			if err := ensure(runFmt, runSeed); err != nil {
 				return nil, err
 			}
 			frag := `<w:br/>`
@@ -316,11 +324,11 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 				return nil, err
 			}
 		case html.AtomTab:
-			f := runFmt
+			f, seed := runFmt, runSeed
 			if run == nil {
-				f = a.Fmt
+				f, seed = a.Fmt, a.Seed
 			}
-			if err := ensure(f); err != nil {
+			if err := ensure(f, seed); err != nil {
 				return nil, err
 			}
 			if err := add(`<w:tab/>`); err != nil {
@@ -358,7 +366,7 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 			// A picture is a run of its own, with the run formatting
 			// the HTML gives it.
 			run = nil
-			if err := ensure(a.Fmt); err != nil {
+			if err := ensure(a.Fmt, nil); err != nil {
 				return nil, err
 			}
 			if err := add(drawing(a, pic, cx, cy)); err != nil {

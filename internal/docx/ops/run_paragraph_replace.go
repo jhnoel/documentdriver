@@ -9,6 +9,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -169,12 +170,50 @@ func (o *ReplaceParagraph) Run(env *Env) error {
 	if len(equations) > 0 {
 		eqTemplate = math.RunProperties(equations[0])
 	}
+	// What read shows unchanged stays: directly, the children holding
+	// only unchanged content keep their bytes (all of them for read's
+	// own markup sent back); new runs start from the runs they replace.
+	ru := env.reuseContent(p, atoms, pieces, env.Mode == ModeDirect && ordered)
+	atoms = ru.atoms
 
 	h, err := env.WS.Core().Range(part, "paragraph.replace at "+id, p, p)
 	if err != nil {
 		return err
 	}
+	if !ru.same {
+		if err := o.replaceContent(env, h, p, id, part, atoms, sent, pieces, ordered, eqTemplate, ru); err != nil {
+			return err
+		}
+	}
+	if c.Attrs != nil {
+		if err := replaceParagraphProperties(env, h, p, *c.Attrs, style); err != nil {
+			return err
+		}
+	}
+	for _, d := range o.Delete {
+		env.Deleted = append(env.Deleted, canonicalContentRef(d))
+	}
+	return nil
+}
+
+// replaceContent replaces the content of paragraph p (address id, in
+// part, through h) but what ru keeps with atoms: the pieces sent
+// (equations and placeholders, by address) stay or move, the rest goes
+// (as the author's deletion when tracking), and the new content goes in
+// beside the kept pieces (ordered) or after the old content in the
+// html's order.
+func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, p *tree.Node, id, part string, atoms []html.Atom, sent []string, pieces map[string]kept, ordered bool, eqTemplate string, ru reuse) error {
 	keepNodes := map[*tree.Node]bool{}
+	for n := range ru.keep {
+		keepNodes[n] = true
+	}
+	var moved []string
+	for _, ref := range sent {
+		if !ru.keep[topChild(p, pieces[ref].nodes[0])] {
+			moved = append(moved, ref)
+		}
+	}
+	sent = moved
 	var keepList []kept
 	for _, ref := range sent {
 		k := pieces[ref]
@@ -192,6 +231,9 @@ func (o *ReplaceParagraph) Run(env *Env) error {
 		keepList = append(keepList, k)
 	}
 	tail := contentEnd(p)
+	if ru.before != nil {
+		tail = ru.before
+	}
 	links, err := env.reusingLinks(p)
 	if err != nil {
 		return err
@@ -219,18 +261,46 @@ func (o *ReplaceParagraph) Run(env *Env) error {
 	}
 	segs := splitAtKept(atoms)
 	if ordered {
+		hrefs, err := env.linkHrefs()
+		if err != nil {
+			return err
+		}
 		// Each new segment goes just before the kept piece after it, the
-		// last after the paragraph's old content.
+		// last after the paragraph's old content; the part of a segment
+		// next to a piece kept in a hyperlink that links where it does
+		// goes into that hyperlink.
 		for i, k := range keepList {
 			container, before := p, topChild(p, k.nodes[0])
 			if i > 0 && topChild(p, keepList[i-1].nodes[0]) == before && before != k.nodes[0] {
 				container, before = k.nodes[0].Parent(), k.nodes[0]
 			}
-			if err := place(container, before, segs[i]); err != nil {
+			seg := segs[i]
+			if hl := k.nodes[0].Parent(); container == p && model.IsW(hl, "hyperlink") && hl.Parent() == p {
+				out, in := splitLinked(seg, view.HyperlinkHref(hl, hrefs), true)
+				if err := place(p, before, out); err != nil {
+					return err
+				}
+				container, before, seg = hl, k.nodes[0], in
+			} else if model.IsW(container, "hyperlink") {
+				seg = unlinked(seg, view.HyperlinkHref(container, hrefs))
+			}
+			if err := place(container, before, seg); err != nil {
 				return err
 			}
 		}
-		if err := place(p, tail, segs[len(keepList)]); err != nil {
+		last := segs[len(keepList)]
+		if n := len(keepList); n > 0 {
+			k := keepList[n-1]
+			end := k.nodes[len(k.nodes)-1]
+			if hl := end.Parent(); model.IsW(hl, "hyperlink") && hl.Parent() == p {
+				in, out := splitLinked(last, view.HyperlinkHref(hl, hrefs), false)
+				if err := place(hl, model.NextElement(end), in); err != nil {
+					return err
+				}
+				last = out
+			}
+		}
+		if err := place(p, tail, last); err != nil {
 			return err
 		}
 	} else {
@@ -255,14 +325,6 @@ func (o *ReplaceParagraph) Run(env *Env) error {
 		if err := place(p, tail, segs[len(sent)]); err != nil {
 			return err
 		}
-	}
-	if c.Attrs != nil {
-		if err := replaceParagraphProperties(env, h, p, *c.Attrs, style); err != nil {
-			return err
-		}
-	}
-	for _, d := range o.Delete {
-		env.Deleted = append(env.Deleted, canonicalContentRef(d))
 	}
 	return nil
 }
