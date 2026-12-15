@@ -68,6 +68,17 @@ var restoreBytesRows = []madeDeletedRow{
 	{name: "A5 rot restored keeps the stored Angle digits", fixture: "v9-rotation", plan: `{"ops":[
  {"op":"object.set","at":"page0/s1","rot":0},
  {"op":"object.set","at":"page0/s1","rot":270}]}`},
+	{name: "A5 rot set and restored skips the unchanged size a formula holds", fixture: "v1-minimal",
+		// A rotation about the centre leaves PinX, PinY, Width and
+		// Height as stored: setTransform skips a cell whose value it
+		// would write unchanged, so the GUARD formulas (outside the
+		// allow list) are not written and the rotation is not refused.
+		patch: map[string][2]string{"visio/pages/page1.xml": {
+			"<Cell N='Width' V='1'/><Cell N='Height' V='0.5'/>",
+			"<Cell N='Width' V='1' F='GUARD(1)'/><Cell N='Height' V='0.5' F='GUARD(0.5)'/>"}},
+		plan: `{"ops":[
+ {"op":"object.set","at":"page0/s1","rot":90},
+ {"op":"object.set","at":"page0/s1","rot":0}]}`},
 	{name: "A5 box restored brings back a group-bound formula", fixture: "v4-groups",
 		patch: map[string][2]string{"visio/pages/page1.xml": {"<Shape ID='11' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='PinX' V='0.5'/>", "<Shape ID='11' Type='Shape' LineStyle='3' FillStyle='3' TextStyle='3'><Cell N='PinX' V='0.5' F='Sheet.10!Width*0.25'/>"}},
 		plan: `{"ops":[
