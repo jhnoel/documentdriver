@@ -142,6 +142,9 @@ func setTransform(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]strin
 	// directly below.
 	var held []transformWant
 	for _, want := range wants {
+		if !placeable(want.value) {
+			return nil, "", placeRefusal(shapeAddr, transformField(s))
+		}
 		formatted := vsd.FormatInches(want.value)
 		if want.present {
 			if old, numOK := vsd.Number(want.cell.V); numOK && vsd.FormatInches(old) == formatted {

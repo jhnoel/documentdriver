@@ -448,6 +448,9 @@ type hazardJSON struct {
 type pageForChanged struct {
 	Objects []json.RawMessage `json:"objects"`
 	Hazards []json.RawMessage `json:"hazards"`
+	Notes   []struct {
+		At string `json:"at"`
+	} `json:"notes"`
 }
 
 // objectID reads the id (and parent) of one object JSON.
@@ -486,6 +489,7 @@ func finishUnits(res *plan.Result, input, sealed []byte, units, base string, cha
 	}
 	outObjects := map[string]map[string]json.RawMessage{}
 	outParts, inParts := map[string]*pageParts{}, map[string]*pageParts{}
+	unreadPages := map[string]bool{}
 	outProps := map[string]json.RawMessage{}
 	var outHazards, inHazards []plan.Hazard
 	for _, pageAddr := range slices.Sorted(maps.Keys(pages)) {
@@ -495,6 +499,8 @@ func finishUnits(res *plan.Result, input, sealed []byte, units, base string, cha
 			outObjects[pageAddr] = out.objects
 			maps.Copy(outProps, out.props)
 			outHazards = append(outHazards, out.hazards...)
+		} else if !isNotFound(outErr) {
+			unreadPages[pageAddr] = true
 		}
 		in, inErr := readPageParts(input, base, pageAddr, units)
 		if inErr == nil {
@@ -531,6 +537,14 @@ func finishUnits(res *plan.Result, input, sealed []byte, units, base string, cha
 		case vsd.KindShape:
 			raw, ok := outObjects[containerOf(addr)][a]
 			if !ok {
+				if !unreadable(a, a, addr, outParts, unreadPages) {
+					continue
+				}
+				raw, err = unreadEntry(a, changedIDs)
+				if err != nil {
+					return err
+				}
+				res.Changed = append(res.Changed, raw)
 				continue
 			}
 			if changedIDs {
@@ -545,6 +559,15 @@ func finishUnits(res *plan.Result, input, sealed []byte, units, base string, cha
 		case vsd.KindProp:
 			raw, ok := outProps[a]
 			if !ok {
+				shape := vsd.ShapeID(containerOf(addr), addr.Shape, addr.Dup)
+				if !unreadable(a, shape, addr, outParts, unreadPages) {
+					continue
+				}
+				raw, err = unreadEntry(a, changedIDs)
+				if err != nil {
+					return err
+				}
+				res.Changed = append(res.Changed, raw)
 				continue
 			}
 			if changedIDs {
@@ -562,6 +585,38 @@ func finishUnits(res *plan.Result, input, sealed []byte, units, base string, cha
 		res.Hazards = []plan.Hazard{}
 	}
 	return nil
+}
+
+// unreadable reports whether the changed unit a (in shape, its own
+// address for a shape) is absent from the read-back because read
+// cannot show it, not because the plan removed it: its page cannot be
+// read (unreadPages), or read left the shape (or the unit) out with a
+// note at its address (contract §10).
+func unreadable(a, shape string, addr vsd.Address, out map[string]*pageParts, unreadPages map[string]bool) bool {
+	page := containerOf(addr)
+	if unreadPages[page] {
+		return true
+	}
+	pp := out[page]
+	return pp != nil && (pp.noted[shape] || pp.noted[a])
+}
+
+// unreadEntry is the changed entry of a unit the read-back cannot
+// show: its address with --changed ids, else {"id"} alone.
+func unreadEntry(a string, changedIDs bool) (json.RawMessage, error) {
+	if changedIDs {
+		return cli.Marshal(a)
+	}
+	return cli.Marshal(struct {
+		ID string `json:"id"`
+	}{a})
+}
+
+// isNotFound reports whether err is a not_found refusal: the page the
+// read-back asked for is gone (the plan deleted it), not unreadable.
+func isNotFound(err error) bool {
+	ce, ok := errors.AsType[*cli.Error](err)
+	return ok && ce.Code == cli.CodeNotFound
 }
 
 // containerOf returns the page or master address holding addr.
@@ -588,6 +643,9 @@ type pageParts struct {
 	parent  map[string]string
 	props   map[string]json.RawMessage
 	hazards []plan.Hazard
+	// noted holds each address read's notes name: an object read
+	// left out is listed there.
+	noted map[string]bool
 }
 
 // readPageParts reads one page of data and returns its objects, props
@@ -601,7 +659,10 @@ func readPageParts(data []byte, base, address, units string) (*pageParts, error)
 	if err := json.Unmarshal(b, &page); err != nil {
 		return nil, err
 	}
-	out := &pageParts{objects: map[string]json.RawMessage{}, props: map[string]json.RawMessage{}, parent: map[string]string{}}
+	out := &pageParts{objects: map[string]json.RawMessage{}, props: map[string]json.RawMessage{}, parent: map[string]string{}, noted: map[string]bool{}}
+	for _, n := range page.Notes {
+		out.noted[n.At] = true
+	}
 	for _, raw := range page.Objects {
 		var id objectID
 		if err := json.Unmarshal(raw, &id); err != nil {

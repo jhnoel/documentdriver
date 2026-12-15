@@ -119,8 +119,8 @@ func (s *ObjectMoveSpec) Run(ws *edit.Workspace, aliases map[string]string, unit
 	}
 	var cells []edit.Cell
 	for _, want := range wants {
-		if math.IsNaN(want.value) || math.IsInf(want.value, 0) {
-			return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s cannot be placed", shapeAddr)
+		if !placeable(want.value) {
+			return "", nil, nil, "", placeRefusal(shapeAddr, moveField(want.name))
 		}
 		formatted := vsd.FormatInches(want.value)
 		if want.present {
@@ -186,8 +186,11 @@ func moveConnector(ws *edit.Workspace, r *inherit.Resolver, d *doc.Document, h *
 	if !endGlued {
 		newEndX, newEndY = endX+deltaX, endY+deltaY
 	}
-	if math.IsNaN(newBeginX) || math.IsInf(newBeginX, 0) || math.IsNaN(newEndX) || math.IsInf(newEndX, 0) {
-		return false, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s cannot be placed", shapeAddr)
+	if !placeable(newBeginX, newEndX) {
+		return false, "", placeRefusal(shapeAddr, "dx")
+	}
+	if !placeable(newBeginY, newEndY) {
+		return false, "", placeRefusal(shapeAddr, "dy")
 	}
 	beginEnd := edit.GlueEnd{X: newBeginX, Y: newBeginY}
 	endEnd := edit.GlueEnd{X: newEndX, Y: newEndY}

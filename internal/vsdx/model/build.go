@@ -120,6 +120,7 @@ func build(p *Page, d *doc.Document, r *inherit.Resolver, contents *tree.Documen
 		o.Checkpoint("walk")
 	}
 	linkConnects(p, r, connects, w.placed, p.H)
+	dropUnreadable(p)
 	offPage(p)
 	if o.ReleaseNodes {
 		for _, obj := range p.Objects {

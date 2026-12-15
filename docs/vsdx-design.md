@@ -1935,3 +1935,23 @@ adds a layer to page 1 with its first object on it: 55 tried, 49 ok, 6
 refused (containers), 0 failed. No new op, so no new scaling row;
 `page.set`, `object.set` and `object.add` keep theirs. Visio is not
 available: that Visio opens the outputs is not verified (VE25).
+
+## 24. Bug-hunt fixes (2026-12-15, owner sign-off pending)
+
+Findings 5 to 7 of the xlsx/vsdx bug hunt.
+
+- **Non-finite places (finding 5).** A stored length can be finite in
+  inches and overflow in points (`PinX` `1E+307`), and JSON has no
+  infinity, so read failed for the whole page with `io`. The builder
+  (`model.dropUnreadable`, after the glue pass) now leaves out an
+  object whose box, points, paths, ends, line weight, shadow offset,
+  text block or sites are not finite, with a note at its address, and
+  drops the connections of a dropped connector; a page or master size
+  that overflows is not derived (note at the page). Writes are bounded
+  by `ops.maxPlace` (1e300, plan units for plan numbers, inches for
+  stored cells): a plan rule refuses larger `box`, `pin`, `from`, `to`,
+  `dx`, `dy` before open, and object.move and object.set box refuse a
+  result beyond it (`invalid_operation` at `dx`, `dy` or `box`).
+  Visio's own limit is unknown; the bound is what read can show. The
+  apply result lists a changed unit that read leaves out as `{"id"}`
+  (its address with `--changed ids`) instead of dropping it.

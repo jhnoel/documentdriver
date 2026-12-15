@@ -57,11 +57,11 @@ func masterFacts(p *Page, r *inherit.Resolver, m *doc.MasterEntry) bool {
 	hCell, _, hOK := r.Cell(pageShape, sheet.ShapeCell(vsd.CellPageHeight))
 	w, wNum := vsd.Number(wCell.V)
 	h, hNum := vsd.Number(hCell.V)
-	hasHeight := hOK && hNum
+	hasHeight := hOK && hNum && finiteSize(0, h)
 	if hasHeight {
 		p.H = h
 	}
-	if wOK && hasHeight && wNum {
+	if wOK && hasHeight && wNum && finiteSize(w, h) {
 		p.W = w
 		p.HasSize = true
 		switch {
@@ -110,7 +110,7 @@ func pageFacts(p *Page, d *doc.Document, r *inherit.Resolver, e *doc.PageEntry) 
 	hCell, _, hOK := r.Cell(pageShape, sheet.ShapeCell(vsd.CellPageHeight))
 	w, wNum := vsd.Number(wCell.V)
 	h, hNum := vsd.Number(hCell.V)
-	if wOK && hOK && wNum && hNum {
+	if wOK && hOK && wNum && hNum && finiteSize(w, h) {
 		p.W, p.H = w, h
 		p.HasSize = true
 		switch {
