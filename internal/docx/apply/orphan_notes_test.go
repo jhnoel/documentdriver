@@ -130,7 +130,14 @@ func notesIn(t *testing.T, path, name string) string {
 // the reference keeps the note (the deleted reference still names it)
 // until the deletion is accepted. A note another reference still names
 // stays (in the body, or in a header, though Word writes none there), and so do the notes the input already left unreferenced
-// (footnote 5 and endnote 5, §10).
+// (footnote 5 and endnote 5, §10), byte for byte.
+//
+// Ruling B36 (2026-12-15) rows: tracked, the deletion of the only
+// reference is the whole record (the notes parts are byte-identical, the
+// reference inside w:del); accepted, the note goes and is listed;
+// rejected, the input comes back; and accepting the input's own tracked
+// deletion of the reference (a document a tracked plan left) removes the
+// note and lists it.
 func TestNoteReferenceRemoved(t *testing.T) {
 	const allFoot, allEnd = "-1 0 3 4 5 6 7", "-1 0 3 5"
 	paras := func(ids ...string) []ops.ParagraphAddress {
@@ -146,34 +153,54 @@ func TestNoteReferenceRemoved(t *testing.T) {
 		foot, end      string
 		deletedNotes   []string
 		notesUntouched bool
+		// pre is a tracked plan committed first: its output is the input.
+		pre []ops.Spec
+		// refDeleted: the output's main document holds the paragraph's
+		// references inside w:del.
+		refDeleted bool
+		// sameInput: the plan writes nothing.
+		sameInput bool
 	}{
 		{"paragraph.delete", "direct", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}},
-			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false},
+			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false, nil, false, false},
 		{"paragraph.delete tracked", "track", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}},
-			allFoot, allEnd, nil, true},
+			allFoot, allEnd, nil, true, nil, true, false},
 		{"paragraph.delete tracked, accepted", "track", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}, settle("all", "accept")},
-			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false},
+			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false, nil, false, false},
 		{"paragraph.delete tracked, rejected", "track", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}, settle("all", "reject")},
-			allFoot, allEnd, nil, true},
+			// The input's bytes come back (sameInput) only with 4672a17
+			// (wt/docx-accept-residue): before it, reject leaves the
+			// paragraph mark's emptied <w:pPr><w:rPr/></w:pPr>. Set
+			// sameInput when the branches meet.
+			allFoot, allEnd, nil, true, nil, false, false},
+		{"the input's own tracked deletion, accepted", "direct", []ops.Spec{settle("all", "accept")},
+			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false, []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}}, false, false},
+		{"the input's own tracked deletion, rejected", "direct", []ops.Spec{settle("all", "reject")},
+			allFoot, allEnd, nil, true, []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}}, false, false},
 		{"one of two references", "direct", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000B")}},
-			allFoot, allEnd, nil, true},
+			allFoot, allEnd, nil, true, nil, false, false},
 		{"both references", "direct", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000B", "0000000C")}},
-			"-1 0 3 5 6 7", allEnd, []string{"00000024"}, false},
+			"-1 0 3 5 6 7", allEnd, []string{"00000024"}, false, nil, false, false},
 		{"a reference left in the header", "direct", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000D")}},
-			allFoot, allEnd, nil, true},
+			allFoot, allEnd, nil, true, nil, false, false},
 		{"no reference", "direct", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000E")}},
-			allFoot, allEnd, nil, true},
+			allFoot, allEnd, nil, true, nil, false, false},
 		{"paragraph.replace deleting the references", "direct", []ops.Spec{&ops.ReplaceParagraph{At: "0000000A", HTML: "Alpha", Delete: []string{"0000000A/opaque:1", "0000000A/opaque:2"}}},
-			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false},
+			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false, nil, false, false},
 		{"row.delete", "direct", []ops.Spec{&ops.DeleteRows{At: "table:1/row:1", Count: 1}},
-			"-1 0 3 4 5 7", allEnd, []string{"00000026"}, false},
+			"-1 0 3 4 5 7", allEnd, []string{"00000026"}, false, nil, false, false},
 		{"row.delete tracked", "track", []ops.Spec{&ops.DeleteRows{At: "table:1/row:1", Count: 1}},
-			allFoot, allEnd, nil, true},
+			allFoot, allEnd, nil, true, nil, false, false},
 		{"table.delete", "direct", []ops.Spec{&ops.DeleteTable{At: "table:1"}},
-			"-1 0 3 4 5 7", allEnd, []string{"00000026"}, false},
+			"-1 0 3 4 5 7", allEnd, []string{"00000026"}, false, nil, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := referencedNotesDoc(t, true)
+			if c.pre != nil {
+				if r := commit(t, src, planOf(t, src, "track", c.pre...)); r.Outcome != Committed {
+					t.Fatalf("first plan: %s %+v", r.Outcome, r.Diagnostic)
+				}
+			}
 			path := filepath.Join(t.TempDir(), "out.docx")
 			b, err := os.ReadFile(src) //nolint:gosec // G304: the test's own copy
 			if err != nil {
@@ -200,6 +227,27 @@ func TestNoteReferenceRemoved(t *testing.T) {
 			for _, part := range []string{"word/footnotes.xml", "word/endnotes.xml", "word/settings.xml"} {
 				if c.notesUntouched && !bytes.Equal([]byte(partXML(t, src, part)), []byte(partXML(t, path, part))) {
 					t.Errorf("%s changed", part)
+				}
+			}
+			if c.refDeleted {
+				for _, kind := range []string{"footnote", "endnote"} {
+					if n := referencesInDel(t, path, kind); n != 1 {
+						t.Errorf("%d %s references inside w:del, want 1", n, kind)
+					}
+				}
+			}
+			if c.sameInput {
+				if len(r.Parts) != 0 {
+					t.Errorf("parts %v, want none", r.Parts)
+				}
+				if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, b) { //nolint:gosec // G304: the test's own copy
+					t.Errorf("the output is not the input (%v):\n%s\n%s", err, partXML(t, src, "word/document.xml"), partXML(t, path, "word/document.xml"))
+				}
+			}
+			for _, kind := range []string{"footnote", "endnote"} {
+				name := "word/" + kind + "s.xml"
+				if x, y := notesByID(t, src, name, kind)["5"], notesByID(t, path, name, kind)["5"]; x == "" || x != y {
+					t.Errorf("the input's orphan %s 5 changed:\n%s\n%s", kind, x, y)
 				}
 			}
 			for _, h := range r.Hazards {
@@ -229,6 +277,29 @@ func TestNoteReferenceRemoved(t *testing.T) {
 			}
 		})
 	}
+}
+
+// referencesInDel counts the references of kind (footnote, endnote) in
+// the main document of the package at path that sit inside a w:del.
+func referencesInDel(t *testing.T, path, kind string) int {
+	t.Helper()
+	doc, err := tree.Parse([]byte(partXML(t, path, "word/document.xml")))
+	if err != nil || doc.Root() == nil {
+		t.Fatalf("document.xml: %v", err)
+	}
+	n := 0
+	doc.Root().Walk(func(e *tree.Node) bool {
+		if model.IsW(e, kind+"Reference") {
+			for a := e.Parent(); a != nil; a = a.Parent() {
+				if model.IsW(a, "del") {
+					n++
+					break
+				}
+			}
+		}
+		return true
+	})
+	return n
 }
 
 // TestNoteMadeAndDeleted: a plan that writes a note and deletes the
