@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"io"
-	"slices"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/apply"
@@ -45,8 +44,13 @@ type unchanged struct {
 
 // partChanges compares two packages part by part: the names of the parts
 // that differ, were added or were removed, in the order of b then a, and
-// the number that are byte-identical. b nil is a and nothing changed.
-func partChanges(a, b []byte) (differ []string, same int, err error) {
+// the number that are the same. b nil is a and nothing changed. A part
+// stored as the same zip member on both sides is the same without being
+// decompressed, so a corrupt member copied through compares equal; other
+// parts compare by their bytes. A part in listed (keys from opc.PartKey,
+// the parts a plan says it changed) whose bytes cannot be read counts as
+// differing; any other unreadable part is an error.
+func partChanges(a, b []byte, listed map[string]bool) (differ []string, same int, err error) {
 	pa, err := opc.OpenBytes(a, opc.DefaultLimits())
 	if err != nil {
 		return nil, 0, err
@@ -63,12 +67,13 @@ func partChanges(a, b []byte) (differ []string, same int, err error) {
 	differ = []string{}
 	seen := map[string]bool{}
 	for _, name := range pb.Names() {
-		seen[opc.PartKey(name)] = true
+		key := opc.PartKey(name)
+		seen[key] = true
 		eq, err := samePart(pa, pb, name)
-		if err != nil {
+		if err != nil && !listed[key] {
 			return nil, 0, err
 		}
-		if eq {
+		if eq && err == nil {
 			same++
 		} else {
 			differ = append(differ, name)
@@ -82,10 +87,14 @@ func partChanges(a, b []byte) (differ []string, same int, err error) {
 	return differ, same, nil
 }
 
-// samePart reports whether part name of b exists in a with the same bytes.
+// samePart reports whether part name of b exists in a with the same
+// bytes: the same stored zip member, or else the same decompressed bytes.
 func samePart(a, b *opc.Package, name string) (bool, error) {
 	if !a.Has(name) {
 		return false, nil
+	}
+	if stored, err := a.SameStored(b, name); err != nil || stored {
+		return stored, err
 	}
 	pa, err := a.Part(name)
 	if err != nil {
@@ -111,16 +120,16 @@ func samePart(a, b *opc.Package, name string) (bool, error) {
 // (the parts the plan changed) is a broken promise: the run is refused
 // with internal rather than reported as if nothing else changed.
 func checkParts(input, output []byte, listed []string, kept *unchanged) error {
-	differ, same, err := partChanges(input, output)
+	keys := make(map[string]bool, len(listed))
+	for _, l := range listed {
+		keys[opc.PartKey(l)] = true
+	}
+	differ, same, err := partChanges(input, output, keys)
 	if err != nil {
 		return cli.Errorf(cli.CodeInternal, "", "compare the output with the input: %v", err)
 	}
-	keys := make([]string, len(listed))
-	for i, l := range listed {
-		keys[i] = opc.PartKey(l)
-	}
 	for _, d := range differ {
-		if !slices.Contains(keys, opc.PartKey(d)) {
+		if !keys[opc.PartKey(d)] {
 			return cli.Errorf(cli.CodeInternal, "", "part %s changed but the plan did not list it", d)
 		}
 	}
@@ -168,7 +177,7 @@ func runDiff(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 	}
 	out.Unchanged.Paragraphs = apply.ParagraphCount(db) - len(paras)
 	out.Changed, out.Deleted = changedUnits(read.Units(da), read.Units(db), paras, gone, markup, p.Get("changed") == "ids", &out.Unchanged)
-	if out.Parts, out.Unchanged.Parts, err = partChanges(a, b); err != nil {
+	if out.Parts, out.Unchanged.Parts, err = partChanges(a, b, nil); err != nil {
 		return cli.Errorf(cli.CodeInvalidDocument, "", "%v", err)
 	}
 	bs, err := cli.Marshal(out)
