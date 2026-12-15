@@ -2625,8 +2625,12 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   and end stay too, to whole words: a run they cut is split there (its
   properties on both halves), and only the content between is the
   author's deletion and insertion, so a one-word change records that
-  word alone and a change inside a word records the whole word; a
-  hyperlink holding a change is recorded whole (contract change, owner
+  word alone and a change inside a word records the whole word. A
+  change that lies inside a hyperlink, a smart tag or custom XML is
+  recorded inside it, and the element stays: only the changed words
+  are revised (a simple field beside them stays as it is; a change
+  inside a field's result, or one that links its text elsewhere, is
+  recorded with the field or link whole) (contract change, owner
   sign-off pending). New text the html links where a link
   beside it links goes into that link, never into a second link beside
   it: directly, into the kept link it touches; tracked, into the link

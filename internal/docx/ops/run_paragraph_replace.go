@@ -300,7 +300,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 	}
 	var moved []string
 	for _, ref := range sent {
-		if !ru.keep[topChild(p, pieces[ref].nodes[0])] {
+		if !keptWithin(p, pieces[ref].nodes[0], ru.keep) {
 			moved = append(moved, ref)
 			continue
 		}
@@ -407,10 +407,22 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 				last = out
 			}
 		}
-		// Text linked where a hyperlink beside the place links goes into
-		// it, never into a second hyperlink beside it.
-		if err := placeBesideLinks(place, p, tail, last, hrefs); err != nil {
-			return err
+		switch {
+		case ru.in.c != nil && ru.in.link.OK:
+			// A change inside a link goes into it as it is, unlinked.
+			if err := place(ru.in.c, ru.before, unlinked(last, ru.in.link.V)); err != nil {
+				return err
+			}
+		case ru.in.c != nil:
+			if err := placeBesideLinks(place, ru.in.c, ru.before, last, hrefs); err != nil {
+				return err
+			}
+		default:
+			// Text linked where a hyperlink beside the place links goes
+			// into it, never into a second hyperlink beside it.
+			if err := placeBesideLinks(place, p, tail, last, hrefs); err != nil {
+				return err
+			}
 		}
 	} else {
 		// Direct mode only: the kept pieces move after the old content in
@@ -538,6 +550,17 @@ func splitAtKept(atoms []html.Atom) [][]html.Atom {
 		out[len(out)-1] = append(out[len(out)-1], a)
 	}
 	return out
+}
+
+// keptWithin reports whether n, inside paragraph p, is kept or lies in
+// a kept element (keep: what reuseContent keeps).
+func keptWithin(p, n *tree.Node, keep map[*tree.Node]bool) bool {
+	for ; n != nil && n != p; n = n.Parent() {
+		if keep[n] {
+			return true
+		}
+	}
+	return false
 }
 
 // topChild is the child of p that holds n.

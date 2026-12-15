@@ -42,7 +42,9 @@ type unitCtx struct {
 	ref         string
 	link, field html.Opt[string]
 	run, top    *tree.Node
-	atom        *html.Atom
+	// at is a placeholder's or equation's own element (its first node).
+	at   *tree.Node
+	atom *html.Atom
 }
 
 // reuse is what paragraph.replace keeps of a paragraph's content and
@@ -62,6 +64,10 @@ type reuse struct {
 	// where the kept ends meet the content to write: splitting the runs
 	// there (span.Isolate) lets the next comparison keep the ends whole.
 	cuts []int
+	// in, when in.c is set, is the wrapper that holds the content to
+	// write (tracked, a change inside a link, smart tag or custom XML):
+	// it goes into in.c before before, or at its end.
+	in inner
 }
 
 // reuseContent compares the new content atoms of paragraph p with what
@@ -178,9 +184,18 @@ func (env *Env) reuseContent(part string, p *tree.Node, atoms []html.Atom, piece
 			out.cuts = cutsAt(p, old, kpre, nO-ksuf)
 		}
 		out.keep = map[*tree.Node]bool{}
-		keepPre, keepSuf = keptEnds(p, old, kpre, ksuf, out.keep)
-		if keepSuf > 0 {
-			out.before = old[nO-keepSuf].ctx.top
+		if in, ok := innerContainer(p, old, news, kpre, ksuf); words && ok {
+			out.in = in
+			keepPre, keepSuf, out.before = keptEndsInner(p, in.c, old, kpre, ksuf, out.keep)
+		} else {
+			tops := make([]*tree.Node, nO)
+			for i, u := range old {
+				tops[i] = u.ctx.top
+			}
+			keepPre, keepSuf = keptEnds(p, tops, kpre, ksuf, out.keep)
+			if keepSuf > 0 {
+				out.before = old[nO-keepSuf].ctx.top
+			}
 		}
 	}
 	// seedAt is the seed of new unit j: the run at its place, the same
@@ -298,21 +313,23 @@ func alignedUnit(j, pre, suf, nO, nN int) int {
 	return -1
 }
 
-// keptEnds adds to keep the paragraph children whose units lie wholly in
-// the common start (the first pre units) or end (the last suf) and
-// returns how many units each kept end covers. A child holding no unit
-// (a marker, an empty run) is kept only when every unit is the same;
-// otherwise it is the rewrite's, which keeps markers.
-func keptEnds(p *tree.Node, old []unit, pre, suf int, keep map[*tree.Node]bool) (keepPre, keepSuf int) {
-	nO := len(old)
+// keptEnds adds to keep the children of p (the paragraph, or a wrapper
+// in it) whose units lie wholly in the common start (the first pre
+// units) or end (the last suf) and returns how many units each kept end
+// covers; tops are the children of p that hold the units, one per unit
+// in order. A child holding no unit (a marker, an empty run) is kept
+// only when every unit is the same; otherwise it is the rewrite's,
+// which keeps markers.
+func keptEnds(p *tree.Node, tops []*tree.Node, pre, suf int, keep map[*tree.Node]bool) (keepPre, keepSuf int) {
+	nO := len(tops)
 	span := map[*tree.Node][2]int{}
-	for i, u := range old {
-		s, ok := span[u.ctx.top]
+	for i, top := range tops {
+		s, ok := span[top]
 		if !ok {
 			s[0] = i
 		}
 		s[1] = i + 1
-		span[u.ctx.top] = s
+		span[top] = s
 	}
 	kids := p.Elements()
 	all := pre == nO && suf == 0
@@ -428,7 +445,7 @@ func (env *Env) oldUnits(part string, p *tree.Node, pieces map[string]kept) ([]u
 			}
 			switch {
 			case first[n] != "":
-				u := unit{kind: html.AtomOpaque, ctx: &unitCtx{ref: first[n], link: link, field: field, top: t}}
+				u := unit{kind: html.AtomOpaque, ctx: &unitCtx{ref: first[n], link: link, field: field, top: t, at: n}}
 				if model.IsLocal(n, "oMath") || model.IsLocal(n, "oMathPara") {
 					u.kind = html.AtomEquation
 				}
@@ -462,7 +479,7 @@ func runUnits(r *tree.Node, base unitCtx, inRun map[*tree.Node]string, out *[]un
 		switch {
 		case inRun[ch] != "":
 			ph := base
-			ph.ref, ph.run = inRun[ch], nil
+			ph.ref, ph.run, ph.at = inRun[ch], nil, ch
 			u.kind, u.ctx, u.leaf = html.AtomOpaque, &ph, nil
 		case model.IsW(ch, "t"):
 			i := int32(0)

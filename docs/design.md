@@ -3805,8 +3805,15 @@ The steps:
   comparison again keeps the halves): only the middle is the author's
   w:del and w:ins. Seeds come from the unit-level alignment in both
   modes, so accepting gives direct mode's read. Kept ends are
-  paragraph children, so a hyperlink holding a change is rewritten
-  whole. docxdriver's word diff (WORD_LEVEL_REDLINES) also keeps
+  paragraph children, except that a change lying wholly inside a
+  hyperlink, smart tag or custom XML (every wrapper on the way too;
+  `innerContainer` in `ops/replace_inner.go`) keeps the ends inside the
+  innermost such wrapper: its kept children stay, its changed runs are
+  the author's w:del, and the new text goes into it before its kept end
+  (unlinked inside a link). The new text must be plain text, tabs or
+  breaks, outside a field and linked where the wrapper is; otherwise
+  the wrapper is rewritten whole as before. A simple field is never
+  descended into. docxdriver's word diff (WORD_LEVEL_REDLINES) also keeps
   unchanged words between changes; that difference is listed in
   write-ops.tsv.
 - What read shows unchanged stays (`ops/replace_keep.go`): the
