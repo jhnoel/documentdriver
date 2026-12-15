@@ -2,6 +2,7 @@ package apply
 
 import (
 	"github.com/jhnoel/documentdriver/internal/casefold"
+	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
@@ -47,11 +48,33 @@ func (o *origins) sheet(name string) (string, bool) {
 	return in, in != ""
 }
 
+// sheetTables returns the tables on the sheet now called name that the
+// plan did not make, in read's order (the sheet's relationships), as
+// table addresses: what goes with the sheet when sheet.delete deletes
+// it, taken before it runs. A sheet whose tables cannot be listed has
+// none here: sheet.delete lists them with the same call and refuses on
+// its error, so no result is built from such a sheet.
+func (o *origins) sheetTables(ws *edit.Workspace, name string) []string {
+	refs, err := ws.Tables(name)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, t := range refs {
+		if !o.newTables[casefold.Simple(t.Name)] {
+			out = append(out, model.TableID(t.Name))
+		}
+	}
+	return out
+}
+
 // step takes what op name reported in env and returns its deleted
 // addresses as the input had them (none for what the plan made), then
 // records what the op made, its structural edits and its renames for
-// the ops after it.
-func (o *origins) step(name string, env *ops.Env) []string {
+// the ops after it. tables are the input tables on a sheet the op
+// deletes (sheetTables, taken before it ran): they follow the sheet's
+// address, before its names.
+func (o *origins) step(name string, env *ops.Env, tables []string) []string {
 	var out []string
 	var deletes []formula.Edit
 	for _, e := range env.Shifted {
@@ -67,6 +90,8 @@ func (o *origins) step(name string, env *ops.Env) []string {
 		case ref.Kind == model.RefSheet:
 			if in, ok := o.sheet(ref.Sheet); ok {
 				out = append(out, model.SheetID(in))
+				out = append(out, tables...)
+				tables = nil
 			}
 		case ref.Kind == model.RefName:
 			if o.newNames[newNameKey(ref)] {
@@ -140,6 +165,83 @@ func (o *origins) step(name string, env *ops.Env) []string {
 		}
 	}
 	return out
+}
+
+// outputLacks returns deleted without the sheet, table and name
+// addresses that resolve in ws at the end of the plan (R1: deleted is
+// what resolved in the input and does not in the output; an address
+// deleted and made again is not listed). Rows and columns are
+// positions, not names, and stay as origins mapped them. Each address
+// is listed once already (origins drops a delete of what the plan made
+// again). The end state is read only for the kinds deleted holds.
+//
+// remade are the unitKeys of the addresses it leaves out: made again
+// after their delete, they are in changed only if they read differently
+// (dropUnread).
+func outputLacks(ws *edit.Workspace, deleted []string) (out []string, remade map[string]bool, err error) {
+	keys := make([]string, len(deleted))
+	kinds := map[model.RefKind]bool{}
+	for i, d := range deleted {
+		if ref, err := model.ParseRef(d); err == nil {
+			switch ref.Kind {
+			case model.RefSheet, model.RefTable, model.RefName:
+				keys[i] = unitKey(ref.Kind, ref.Sheet, ref.Name)
+				kinds[ref.Kind] = true
+			}
+		}
+	}
+	if len(kinds) == 0 {
+		return deleted, nil, nil
+	}
+	have := map[string]bool{}
+	if kinds[model.RefSheet] {
+		for _, s := range ws.Sheets() {
+			have[unitKey(model.RefSheet, s.Name, "")] = true
+		}
+	}
+	if kinds[model.RefTable] {
+		for _, s := range ws.Sheets() {
+			ts, err := ws.Tables(s.Name)
+			if err != nil {
+				// No op can have made a table on a sheet whose
+				// relationships cannot be read (table.add needs them).
+				continue
+			}
+			for _, t := range ts {
+				have[unitKey(model.RefTable, "", t.Name)] = true
+			}
+		}
+	}
+	if kinds[model.RefName] {
+		ns, err := ws.DefinedNames()
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, n := range ns {
+			if n.Sheet == "" && n.LocalID >= 0 {
+				continue // a scope naming no sheet: no address reaches it
+			}
+			have[unitKey(model.RefName, n.Sheet, n.Name)] = true
+		}
+	}
+	out = make([]string, 0, len(deleted))
+	remade = map[string]bool{}
+	for i, d := range deleted {
+		if have[keys[i]] {
+			remade[keys[i]] = true
+			continue
+		}
+		out = append(out, d)
+	}
+	return out, remade, nil
+}
+
+// unitKey is the key outputLacks compares a sheet, table or name by:
+// its kind and the simple case folds of its sheet and name (a sheet's
+// name is its sheet; a table has no sheet; a name's sheet is "" for
+// workbook scope), so quoting and case do not tell two spellings apart.
+func unitKey(kind model.RefKind, sheet, name string) string {
+	return string(rune('0'+kind)) + "\x00" + casefold.Simple(sheet) + "\x00" + casefold.Simple(name)
 }
 
 // newNameKey is the key of the defined name ref in origins.newNames: its

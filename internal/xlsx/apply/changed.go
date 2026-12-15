@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -139,4 +140,53 @@ func findName(names map[nameKey]read.NameEntry, id string) (read.NameEntry, bool
 	}
 	n, ok := names[nameKey{casefold.Simple(ref.Name), casefold.Simple(scope)}]
 	return n, ok
+}
+
+// dropUnread removes from res.Changed (and res.ChangedIDs) every table
+// and name the plan deleted and made again (remade, outputLacks's keys)
+// that read shows in input exactly as the output shows it (R1: changed
+// lists what the input lacked or reads differently). The input's
+// summary is read only when changed holds such a unit.
+func dropUnread(res *Result, input []byte, remade map[string]bool) error {
+	key := func(id string) (model.Ref, bool) {
+		ref, err := model.ParseRef(id)
+		if err != nil || ref.Kind != model.RefTable && ref.Kind != model.RefName {
+			return ref, false
+		}
+		return ref, remade[unitKey(ref.Kind, ref.Sheet, ref.Name)]
+	}
+	if !slices.ContainsFunc(res.ChangedIDs, func(id string) bool { _, ok := key(id); return ok }) {
+		return nil
+	}
+	wb, err := read.Workbook(input, read.Options{})
+	if err != nil {
+		return err
+	}
+	names := nameIndex(wb.Names)
+	keep := 0
+	for i, id := range res.ChangedIDs {
+		var was any
+		if ref, ok := key(id); ok {
+			if ref.Kind == model.RefTable {
+				if j := slices.IndexFunc(wb.Tables, func(t read.TableEntry) bool { return strings.EqualFold(model.TableID(t.Name), id) }); j >= 0 {
+					was = tableUnit{ID: id, TableEntry: wb.Tables[j]}
+				}
+			} else if e, ok := findName(names, id); ok {
+				was = nameUnit{ID: id, NameEntry: e}
+			}
+		}
+		if was != nil {
+			b, err := cli.Marshal(was)
+			if err != nil {
+				return err
+			}
+			if bytes.Equal(b, res.Changed[i]) {
+				continue
+			}
+		}
+		res.Changed[keep], res.ChangedIDs[keep] = res.Changed[i], id
+		keep++
+	}
+	res.Changed, res.ChangedIDs = res.Changed[:keep], res.ChangedIDs[:keep]
+	return nil
 }

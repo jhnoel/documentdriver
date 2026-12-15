@@ -157,6 +157,12 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 				return nil, opRefusal(i, ops.Refuse(cli.CodeOperationFailed, "as", "the alias $%s is already defined by an earlier operation", alias))
 			}
 		}
+		// The tables that go with a sheet sheet.delete deletes, read before
+		// it runs (deleted lists them after the sheet).
+		var goneTables []string
+		if sd, ok := op.Spec.(*ops.SheetDelete); ok {
+			goneTables = org.sheetTables(ws, sd.At.Name)
+		}
 		if err := tx.Run(op.Name, func() error { return op.Spec.Run(env) }); err != nil {
 			return nil, opRefusal(i, unwrapRun(err))
 		}
@@ -185,11 +191,15 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 			units[u.ID] = len(res.Units)
 			res.Units = append(res.Units, u)
 		}
-		res.Deleted = append(res.Deleted, org.step(op.Name, env)...)
+		res.Deleted = append(res.Deleted, org.step(op.Name, env, goneTables)...)
 		refErrs = append(refErrs, env.RefErrors...)
 		if env.Copied[0] != "" {
 			copies[env.Copied[0]] = env.Copied[1]
 		}
+	}
+	var remade map[string]bool
+	if res.Deleted, remade, err = outputLacks(ws, res.Deleted); err != nil {
+		return nil, err
 	}
 	opt.mark("operations done")
 	if err := ws.Finish(); err != nil {
@@ -278,7 +288,10 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		reported[r] = true
 		res.Hazards = append(res.Hazards, plan.Hazard{Kind: "ref-error", ID: r, New: true, Detail: "a delete turned a reference into #REF!"})
 	}
-	return res, finishUnits(res, res.Output)
+	if err := finishUnits(res, res.Output); err != nil {
+		return res, err
+	}
+	return res, dropUnread(res, input, remade)
 }
 
 // failing is the workspace of a package the edit layer refused.
