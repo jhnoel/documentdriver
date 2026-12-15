@@ -57,6 +57,7 @@ const (
 	WorksheetCellRef    Kind = "worksheet.cell-ref"
 	WorksheetCellType   Kind = "worksheet.cell-type"
 	WorksheetStyle      Kind = "worksheet.style-range"
+	WorksheetDxf        Kind = "worksheet.dxf-range"
 	WorksheetSST        Kind = "worksheet.sst-range"
 	WorksheetSharedOrph Kind = "worksheet.shared-orphan"
 	WorksheetSharedDup  Kind = "worksheet.shared-duplicate-master"

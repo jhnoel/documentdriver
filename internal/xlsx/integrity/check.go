@@ -133,7 +133,7 @@ func (c *checker) run() {
 	sheets := c.checkWorkbook(wb, rels)
 
 	// Shared strings and styles, by the workbook's relationships.
-	nsst, nxf := 0, -1
+	nsst, nxf, ndxf := 0, -1, -1
 	if rels != nil {
 		if p := c.target(rels, ctypes.RelSharedStrings, wb); p != "" {
 			c.expectType(p, ctypes.CTSpreadsheetmlSharedStrings)
@@ -142,9 +142,11 @@ func (c *checker) run() {
 				nsst, _ = scanSST(c.f, p, src, nil)
 			}
 		}
+		ndxf = 0 // no styles part: no dxfs entry
 		if p := c.target(rels, ctypes.RelStyles, wb); p != "" {
 			c.expectType(p, ctypes.CTSpreadsheetmlStyles)
-			nxf = c.checkStyles(p).cellXfs
+			sc := c.checkStyles(p)
+			nxf, ndxf = sc.cellXfs, sc.dxfs
 		}
 	}
 
@@ -186,7 +188,7 @@ func (c *checker) run() {
 		if !ok {
 			continue
 		}
-		s := newSheetScan(c.f, sh.part, sh.name, nxf, nsst, wants)
+		s := newSheetScan(c.f, sh.part, sh.name, nxf, ndxf, nsst, wants)
 		if err := tree.ScanString(src, s); err != nil {
 			c.f.add(XMLMalformed, sh.part, "", err.Error())
 		}

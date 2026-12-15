@@ -52,6 +52,7 @@ type sheetScan struct {
 	f           *Findings
 	part, sheet string
 	nxf, nsst   int // cellXfs and shared strings counts, -1 unknown
+	ndxf        int // dxfs entries, -1 unknown
 	wants       map[int][][2]int
 	hdr         map[[2]int]headerCell
 
@@ -86,8 +87,8 @@ type sheetScan struct {
 }
 
 // newSheetScan returns a sheetScan checking part for sheet with the given counts and header requests.
-func newSheetScan(f *Findings, part, sheet string, nxf, nsst int, wants map[int][][2]int) *sheetScan {
-	return &sheetScan{f: f, part: part, sheet: sheet, nxf: nxf, nsst: nsst, wants: wants,
+func newSheetScan(f *Findings, part, sheet string, nxf, ndxf, nsst int, wants map[int][][2]int) *sheetScan {
+	return &sheetScan{f: f, part: part, sheet: sheet, nxf: nxf, ndxf: ndxf, nsst: nsst, wants: wants,
 		hdr: map[[2]int]headerCell{}, counts: map[string]int{},
 		masters: map[string]struct{}{}, children: map[string]struct{}{}}
 }
@@ -133,6 +134,8 @@ func (s *sheetScan) Start(n *tree.Node) error {
 			s.merge(n)
 		case parent == "cols" && local == "col":
 			s.col(n)
+		case parent == "conditionalFormatting" && local == "cfRule":
+			s.checkDxf(n)
 		case parent == "tableParts" && local == "tablePart":
 			if _, ok := s.ns.AttrNS(n, sml.NSRel, "id"); !ok {
 				s.f.add(WorksheetTableRel, s.part, "", "tablePart without r:id")
@@ -206,6 +209,21 @@ func (s *sheetScan) checkStyle(v, where string) {
 	i, ok := sml.ParseIndex(v)
 	if !ok || s.nxf >= 0 && i >= s.nxf {
 		s.f.add(WorksheetStyle, s.part, v, "style "+v+" at "+s.at(where)+" with "+strconv.Itoa(s.nxf)+" cell formats")
+	}
+}
+
+// checkDxf checks a conditional format rule's dxfId against the dxfs
+// entries: one that is not an index, or names no entry, is a
+// WorksheetDxf finding keyed by the value (each rule one occurrence,
+// so a plan's rule naming the entry an input rule already misses is
+// still one more). Nothing is checked when the count is unknown.
+func (s *sheetScan) checkDxf(n *tree.Node) {
+	v, ok := n.Attr("dxfId")
+	if !ok || s.ndxf < 0 {
+		return
+	}
+	if i, ok := sml.ParseIndex(v); !ok || i >= s.ndxf {
+		s.f.add(WorksheetDxf, s.part, v, "a conditional format rule in "+s.sheet+" has dxfId="+v+", the styles part has "+strconv.Itoa(s.ndxf)+" dxfs entries")
 	}
 }
 

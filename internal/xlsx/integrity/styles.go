@@ -10,6 +10,10 @@ import (
 // styleCounts is what styles.xml says the sheets may index.
 type styleCounts struct {
 	cellXfs int // -1 unknown
+	// dxfs is the number of dxfs entries (sml.Entries; 0 when the list
+	// is absent), -1 when it is unknown: the part cannot be read, or the
+	// list holds an mc:AlternateContent whose branches differ.
+	dxfs int
 }
 
 // nonEmpty are the style lists Excel needs at least one entry in (dxfs may
@@ -20,7 +24,7 @@ var nonEmpty = map[string]bool{"fonts": true, "fills": true, "borders": true, "c
 // lists the gate cares about: the cellXfs count, the ids each xf holds
 // against the lists they index, and the counts and emptiness of lists.
 func (c *checker) checkStyles(name string) styleCounts {
-	out := styleCounts{cellXfs: -1}
+	out := styleCounts{cellXfs: -1, dxfs: -1}
 	doc := c.tree(name)
 	if doc == nil {
 		return out
@@ -62,7 +66,11 @@ func (c *checker) checkStyles(name string) styleCounts {
 	xfs, xfEntries, nXfs := list("cellXfs", "xf")
 	_, numFmts, _ := list("numFmts", "numFmt")
 	list("cellStyles", "cellStyle")
-	list("dxfs", "dxf")
+	if dxfs, _, k := list("dxfs", "dxf"); dxfs == nil {
+		out.dxfs = 0
+	} else {
+		out.dxfs = k
+	}
 	if xfs == nil {
 		c.f.add(StylesMissing, name, "cellXfs", "no cellXfs")
 		return out
