@@ -205,7 +205,7 @@ Change mode: Exact.
 
 ### paragraph.delete
 
-Tracked: content and paragraph mark deleted; accept-all leaves the following paragraph's id and properties as they were. A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties (its own in a pPrChange) and keeps its section properties, and accept-all leaves the previous paragraph, with its id, in its place. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
+Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
 
 Change mode: Exact.
 
@@ -264,7 +264,7 @@ Change mode: Exact.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | levels requires a new list with 1..9 definitions covering the selected level | `levels` |
-| 2 | each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label that references only its own or an ancestor's counter (%1..%9), and a valid marker font and six-digit RGB marker color | by value, e.g. `levels[0].marker_color` |
+| 2 | each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color | by value, e.g. `levels[0].marker_color` |
 | 3 | list.set requires paragraphs, level 0..8 and IDs/starts in 1..2147483647 | by value, e.g. `num_id` |
 | 4 | list.set remove cannot be combined with list settings | `remove` |
 | 5 | unsupported list.set format | `format` |
@@ -875,7 +875,7 @@ Change mode: Untracked.
 
 ### revision.accept
 
-Accept revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Accepting a paragraph mark's revision can join the paragraph with the next one. Settles revisions in both change modes; it writes none.
+Accept revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Accepting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
 
 Change mode: Untracked.
 
@@ -894,7 +894,7 @@ Change mode: Untracked.
 
 ### revision.reject
 
-Reject revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Rejecting a paragraph mark's revision can join the paragraph with the next one. Settles revisions in both change modes; it writes none.
+Reject revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Rejecting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
 
 Change mode: Untracked.
 
@@ -913,7 +913,7 @@ Change mode: Untracked.
 
 ### revision.convert_to_formatting
 
-Turn tracked changes into amendment formatting (37 CFR 1.121): an insertion's text stays, underlined; a deletion's text comes back, struck through; no revision is left. A deleted paragraph mark stays (the paragraph's struck text keeps its own line); an inserted paragraph stays with its text underlined; inserted and deleted table rows stay, their text underlined or struck. Formatting, table and section property changes have no amendment form and are accepted. Moves convert as deletion (source) and insertion (destination). Where struck and underlined text meet with a word character on both sides (a replaced word, whose redline shares one surrounding space), one plain space goes between them: "~~attached~~ <u>secured</u>", as in MPEP 714 examples; none is added next to whitespace or untouched punctuation, or for a pure insertion or deletion. Existing underline and strike are kept. `all` converts every revision, `at` one revision (`revision:7`) or those in the listed body paragraphs, `author` those of one author. Settles revisions, so it writes none of its own in either change mode.
+Turn tracked changes into amendment formatting (37 CFR 1.121): an insertion's text stays, underlined; a deletion's text comes back, struck through; no revision is left. A deleted paragraph mark stays (the paragraph's struck text keeps its own line); an inserted paragraph stays with its text underlined; inserted and deleted table rows stay, their text underlined or struck. Formatting, table and section property changes have no amendment form and are accepted. Moves convert as deletion (source) and insertion (destination). Where struck and underlined text meet with a word character on both sides (a replaced word, whose redline shares one surrounding space), one plain space goes between them: "~~attached~~ <u>secured</u>", as in MPEP 714 examples; none is added next to whitespace or untouched punctuation, or for a pure insertion or deletion. Existing underline and strike are kept. `all` converts every revision, `at` one revision (`revision:7`) or those in the listed body paragraphs, `author` those of one author. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions, so it writes none of its own in either change mode.
 
 Change mode: Untracked.
 
@@ -1044,7 +1044,7 @@ fails on any difference not listed here.
 | duplicate-keys | serde_json keeps the last of duplicate object keys, so {"select":"x","select":"z"} means z. The contract's parser refuses duplicate keys (invalid_json): which one was meant cannot be known. |
 | nesting-limit | serde_json stops at 127 levels of nesting (its recursion limit is 128 including the outermost value's frame); the shared parser takes 128 levels and then refuses the value as a plan (invalid_plan). Either way the text is refused. |
 | stored-para-ids | docxdriver refuses a paragraph address outside 00000001 to 7FFFFFFF (ECMA-376's range for w14:paraId) and rewrites such a stored id to a fresh provisional one on every read and save. A stored id of eight hex digits is the paragraph's address in the contract whatever its value (§6; tools/oracle/baseline/README.md item 14), and read shows it, so a plan takes it (§7: read never writes markup apply refuses); the tool never mints such an id. A plan naming one that no paragraph holds is refused at apply (not_found). |
-| address-code | docxdriver refuses a malformed paragraph address (not eight upper-case hex digits with an optional ~N, or an alias name that is not [A-Za-z_][A-Za-z0-9_]*) and a malformed table anchor as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as pptx, xlsx and vsdx refuse a malformed address, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together. |
+| address-code | docxdriver refuses a malformed paragraph address (not eight upper-case hex digits with an optional ~N, or an alias name that is not [A-Za-z_][A-Za-z0-9_]*) a malformed table anchor and a malformed revision address (revision: followed by anything but a decimal id with an optional ~k, k from 2) as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as pptx, xlsx and vsdx refuse a malformed address, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together. |
 | length-value-code | docxdriver refuses a length that is a number but not one its field takes (negative where it cannot be, past ±100000pt for an indent, not a multiple of 0.05pt) as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as the docx table and section range errors and the other tools do, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together. |
 | revision-selection | docxdriver's convert_revisions_to_formatting has a required `target` (all, one id or one author); the contract says the same with three optional fields (`all`, `at`, `author`), so a plan that says neither `at` nor `all` breaks a rule (invalid_operation) where docxdriver's is missing a field (invalid_plan). |
 | literal-select | docxdriver refuses a select (text.replace, text.insert, text.format, text.revise's edits, comment.add, bookmark.add and bookmark.move) holding "&lt;" when the operation runs, as markup (operation_failed, "select must be plain text without HTML markup"), so text find reports cannot be edited. The contract matches every character of select literally, &lt; and & included (§6, Text selection; ruling B48), so such a select is matched as text, and one the paragraph does not hold is not_found. Both sides parse the plan alike, so no case below shows it; the write baseline's rows marked B48 in tools/oracle/baseline/known/write-ops.tsv do. |
@@ -1109,6 +1109,10 @@ fails on any difference not listed here.
 | address-code | `serde/135` | invalid_plan | invalid_operation |
 | address-code | `serde/136` | invalid_plan | invalid_operation |
 | address-code | `serde/137` | invalid_plan | invalid_operation |
+| address-code | `serde/150` | invalid_plan | invalid_operation |
+| address-code | `serde/44` | invalid_plan | invalid_operation |
+| address-code | `serde/45` | invalid_plan | invalid_operation |
+| address-code | `src/crates/docxdriver-core/tests/change_mode.rs:604` | invalid_plan | invalid_operation |
 | address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:1150` | invalid_plan | invalid_operation |
 | address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:1158` | invalid_plan | invalid_operation |
 | address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:954` | invalid_plan | invalid_operation |
