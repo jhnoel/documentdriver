@@ -2431,7 +2431,9 @@ Text inside a paragraph is addressed by content, never by offsets.
   (`0A1B2C3D/opaque:1`), by `text.replace`, `text.revise`,
   `text.insert`, `text.format`, `comment.add` and `bookmark.add`;
   points at a ruby's start or end are outside it (contract change,
-  owner sign-off pending).
+  owner sign-off pending). Text inserted at such a point takes the
+  formatting of the ruby's base text where that is the text beside
+  it, never the annotation's (contract change, owner sign-off pending).
 - **Anchors** (where a comment or bookmark sits) have one shape wherever
   they appear: `{"at","select","occurrence","start","end"}`. `start` and
   `end` (offsets in the final-view text) are output only, for

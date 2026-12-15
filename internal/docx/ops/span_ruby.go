@@ -40,12 +40,7 @@ func rubyGuard(p *tree.Node, id string, s span.Span, field string) error {
 
 // enclosingRuby is the w:ruby that holds leaf inside paragraph p, or nil.
 func enclosingRuby(leaf, p *tree.Node) *tree.Node {
-	for a := leaf.Parent(); a != nil && a != p; a = a.Parent() {
-		if model.IsW(a, "ruby") {
-			return a
-		}
-	}
-	return nil
+	return enclosingW(leaf, p, "ruby")
 }
 
 // rubyName is how a refusal names ruby of paragraph p: its placeholder

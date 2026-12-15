@@ -349,7 +349,8 @@ func ownChars(env *Env, para *span.Para, s span.Span) int {
 
 // typingRPr returns the run properties new text at final-view character
 // a takes: the replaced text's (replacing), else those of the text just
-// before a, else just after; nil for none.
+// before a, else just after; nil for none. Text of a ruby's annotation
+// (w:rt) never gives them: its ruby's base text does (rubyBaseRPr).
 func typingRPr(para *span.Para, a int, replacing bool) *tree.Node {
 	to := para.Offsets(model.Current)
 	at := -1
@@ -369,8 +370,39 @@ func typingRPr(para *span.Para, a int, replacing bool) *tree.Node {
 			if s.Run == nil {
 				return nil
 			}
+			if rt := enclosingW(s.Run, para.Node, "rt"); rt != nil {
+				return rubyBaseRPr(para, rt)
+			}
 			return model.ChildW(s.Run, "rPr")
 		}
+	}
+	return nil
+}
+
+// enclosingW is the w:<local> element that holds n inside paragraph p,
+// or nil.
+func enclosingW(n, p *tree.Node, local string) *tree.Node {
+	for a := n.Parent(); a != nil && a != p; a = a.Parent() {
+		if model.IsW(a, local) {
+			return a
+		}
+	}
+	return nil
+}
+
+// rubyBaseRPr returns the run properties of the first text of the base
+// (w:rubyBase) of the ruby whose annotation is rt, else those of the run
+// that holds the ruby; nil for none.
+func rubyBaseRPr(para *span.Para, rt *tree.Node) *tree.Node {
+	ruby := rt.Parent()
+	base := model.ChildW(ruby, "rubyBase")
+	for _, s := range para.Segs {
+		if base != nil && s.Run != nil && s.Start < s.End && model.Within(s.Leaf, base) {
+			return model.ChildW(s.Run, "rPr")
+		}
+	}
+	if model.IsW(ruby.Parent(), "r") {
+		return model.ChildW(ruby.Parent(), "rPr")
 	}
 	return nil
 }
