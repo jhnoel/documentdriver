@@ -137,14 +137,21 @@ func TestSlideDuplicate(t *testing.T) {
 			t.Errorf("content types lack %s", n)
 		}
 	}
+	// The copies, and slide3 and slide4, which the first moved down (ruling A4).
 	want := []string{`{"index":3,"slide":"slide5","part":"/ppt/slides/slide5.xml","title":"","objects":3}`,
+		`{"index":4,"slide":"slide3","part":"/ppt/slides/slide3.xml","title":"","objects":1}`,
+		`{"index":5,"slide":"slide4","part":"/ppt/slides/slide4.xml","title":"","objects":2}`,
 		`{"index":6,"slide":"slide6","part":"/ppt/slides/slide6.xml","title":"","objects":2}`}
-	if len(res.Changed) != 2 || string(res.Changed[0]) != want[0] || string(res.Changed[1]) != want[1] || len(res.Deleted) != 0 || len(res.Hazards) != 0 {
+	var got []string
+	for _, c := range res.Changed {
+		got = append(got, string(c))
+	}
+	if !slices.Equal(got, want) || len(res.Deleted) != 0 || len(res.Hazards) != 0 {
 		t.Errorf("changed %s, deleted %v, hazards %v", res.Changed, res.Deleted, res.Hazards)
 	}
 	// The ids form.
 	_, _, res, err = runChart(t, `{"ops":[{"op":"slide.duplicate","at":"slide2"}]}`, nil, Options{ChangedIDs: true})
-	if err != nil || len(res.Changed) != 1 || string(res.Changed[0]) != `"slide5"` {
+	if err != nil || len(res.Changed) != 3 || string(res.Changed[0]) != `"slide5"` || string(res.Changed[1]) != `"slide3"` || string(res.Changed[2]) != `"slide4"` {
 		t.Errorf("ids: %v %s", err, res.Changed)
 	}
 }
@@ -221,10 +228,11 @@ func TestSlideDuplicateLaterOps(t *testing.T) {
 	if got := slideOrder(t, path); got != "slide5 slide1 slide2 slide3 slide4" {
 		t.Errorf("slides %s", got)
 	}
-	// The copy once, then the slides the reorder moved down (contract:
-	// every slide whose index changed).
-	if len(res.Changed) != 3 || string(res.Changed[0]) != `{"index":1,"slide":"slide5","part":"/ppt/slides/slide5.xml","title":"","objects":4}` ||
-		!strings.Contains(string(res.Changed[1]), `"index":2,"slide":"slide1"`) || !strings.Contains(string(res.Changed[2]), `"index":3,"slide":"slide2"`) || res.Aliases["d"] != "slide5/s5" {
+	// The copy once, then every slide of the input, each moved down one
+	// (ruling A4: every slide whose index changed).
+	if len(res.Changed) != 5 || string(res.Changed[0]) != `{"index":1,"slide":"slide5","part":"/ppt/slides/slide5.xml","title":"","objects":4}` ||
+		!strings.Contains(string(res.Changed[1]), `"index":2,"slide":"slide1"`) || !strings.Contains(string(res.Changed[2]), `"index":3,"slide":"slide2"`) ||
+		!strings.Contains(string(res.Changed[3]), `"index":4,"slide":"slide3"`) || !strings.Contains(string(res.Changed[4]), `"index":5,"slide":"slide4"`) || res.Aliases["d"] != "slide5/s5" {
 		t.Errorf("changed %s, aliases %v", res.Changed, res.Aliases)
 	}
 	// Duplicated, then deleted: nothing to report.

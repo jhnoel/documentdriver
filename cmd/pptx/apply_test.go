@@ -163,7 +163,9 @@ func TestApplyDryRunAndOut(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if !res.DryRun || res.Aliases["db"] != "slide1/s1000" || len(res.Changed) != 2 || len(res.Deleted) != 1 || res.Deleted[0] != "slide1/s11" {
+	// changed: the two new objects, and s12, whose end glue now reads
+	// #11:2 (rulings R1, A3: changed is decided by what read shows).
+	if !res.DryRun || res.Aliases["db"] != "slide1/s1000" || len(res.Changed) != 3 || res.Changed[0]["id"] != "slide1/s12" || len(res.Deleted) != 1 || res.Deleted[0] != "slide1/s11" {
 		t.Fatalf("result:\n%s", out.String())
 	}
 	// A dry run names the input's hash and no new one.

@@ -111,14 +111,7 @@ func ParseAt(h, at string) (Body, error) {
 // the plan made), each taking the same equation:n suffixes.
 func resolve(want *Body, ats []string, n int, del []string) (map[int]bool, error) {
 	at := ats[0]
-	number := func(ref string) (int, bool) {
-		for _, a := range ats {
-			if k, ok := eqNumber(ref, a, n); ok {
-				return k, true
-			}
-		}
-		return 0, false
-	}
+	number := func(ref string) (int, bool) { return numberIn(ref, ats, n) }
 	sent := map[int]bool{}
 	for pi := range want.Paras {
 		runs := want.Paras[pi].Runs
@@ -263,4 +256,41 @@ func noEquation(at string, n int) string {
 		return "names no equation of " + what + ", whose one equation is " + eqAddress(at, 1)
 	}
 	return fmt.Sprintf("names no equation of %s, whose equations are %s to %s", what, eqAddress(at, 1), eqAddress(at, n))
+}
+
+// numberIn returns the number of the equation ref names under any of
+// the names ats, among n equations, or false.
+func numberIn(ref string, ats []string, n int) (int, bool) {
+	for _, a := range ats {
+		if k, ok := eqNumber(ref, a, n); ok {
+			return k, true
+		}
+	}
+	return 0, false
+}
+
+// Kept returns what an html SetAt accepted for the text named ats (its
+// address first, then the plan's other names for it) does to the
+// text's equations: kept holds, in document order, the number each
+// equation of the new text had before (its placeholder's), and gone
+// the numbers del lists, in its order. Callers use it to follow an
+// equation's number through the plan's renumberings.
+func Kept(html string, ats []string, del []string) (kept, gone []int, err error) {
+	want, err := ParseEdit(html)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, p := range want.Paras {
+		for _, r := range p.Runs {
+			if k, ok := numberIn(r.Ref, ats, math.MaxInt); ok && r.Ref != "" {
+				kept = append(kept, k)
+			}
+		}
+	}
+	for _, ref := range del {
+		if k, ok := numberIn(ref, ats, math.MaxInt); ok {
+			gone = append(gone, k)
+		}
+	}
+	return kept, gone, nil
 }

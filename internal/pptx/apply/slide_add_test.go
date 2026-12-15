@@ -153,11 +153,21 @@ func TestSlideAdd(t *testing.T) {
 	if len(before) != len(after)-len(added) {
 		t.Errorf("parts went: %d before, %d after", len(before), len(after))
 	}
+	// The new slides, and every slide the one placed first moved down
+	// (ruling A4).
 	want := []string{
 		`{"index":1,"slide":"slide6","part":"/ppt/slides/slide6.xml","title":"","objects":3}`,
+		`{"index":2,"slide":"slide1","part":"/ppt/slides/slide1.xml","title":"","objects":4}`,
+		`{"index":3,"slide":"slide2","part":"/ppt/slides/slide2.xml","title":"","objects":3}`,
+		`{"index":4,"slide":"slide3","part":"/ppt/slides/slide3.xml","title":"","objects":1}`,
+		`{"index":5,"slide":"slide4","part":"/ppt/slides/slide4.xml","title":"","objects":1}`,
 		`{"index":6,"slide":"slide5","part":"/ppt/slides/slide5.xml","title":"","objects":2}`,
 	}
-	if len(res.Changed) != 2 || string(res.Changed[0]) != want[0] || string(res.Changed[1]) != want[1] || len(res.Hazards) != 0 {
+	var got []string
+	for _, c := range res.Changed {
+		got = append(got, string(c))
+	}
+	if !slices.Equal(got, want) || len(res.Hazards) != 0 {
 		t.Errorf("changed %s, hazards %v", res.Changed, res.Hazards)
 	}
 }

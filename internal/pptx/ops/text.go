@@ -58,14 +58,44 @@ func (o *TextSet) apply(t *Tx) error {
 	if t.isMade(h.Ref()) {
 		return nil // the plan made the object: its equations are not the input's
 	}
-	for _, d := range o.Delete {
-		for _, a := range also {
-			if rest, ok := strings.CutPrefix(d, a+"/"); ok {
-				d = at + "/" + rest
-			}
-		}
-		t.deletedEquations = append(t.deletedEquations, d)
+	return t.followEquations(at, o.HTML, append([]string{at}, also...), o.Delete)
+}
+
+// followEquations records what an html SetAt accepted did to the
+// equations of the text at the address at (named ats in the html):
+// the input's number of each equation it keeps, in their new order,
+// and each one del deleted under the number the input gave it
+// (contract section 4: deleted lists addresses as the input addressed
+// them), however earlier operations of the plan renumbered them.
+func (t *Tx) followEquations(at, html string, ats, del []string) error {
+	kept, gone, err := text.Kept(html, ats, del)
+	if err != nil {
+		return err
 	}
+	prev, renumbered := t.eqOrigin[at]
+	origin := func(k int) int {
+		if renumbered && k >= 1 && k <= len(prev) {
+			return prev[k-1]
+		}
+		return k
+	}
+	for _, k := range gone {
+		t.deletedEquations = append(t.deletedEquations, at+"/equation:"+strconv.Itoa(origin(k)))
+	}
+	next := make([]int, len(kept))
+	same := true
+	for i, k := range kept {
+		next[i] = origin(k)
+		same = same && next[i] == i+1
+	}
+	if same {
+		delete(t.eqOrigin, at) // numbered as the input numbered them again
+		return nil
+	}
+	if t.eqOrigin == nil {
+		t.eqOrigin = map[string][]int{}
+	}
+	t.eqOrigin[at] = next
 	return nil
 }
 

@@ -282,8 +282,14 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		vo := view.Options{Units: p.Units, Slide: post.Name}
 		for _, o := range post.Objects {
 			b := before[o.ID]
-			if b != nil && b.Kind == o.Kind && bytes.Equal(ownXML(pre, b), ownXML(post, o)) && !moved[o.ID] {
-				continue
+			if b != nil && !moved[o.ID] {
+				same, err := readsSame(b, o, post.Name)
+				if err != nil {
+					return nil, err
+				}
+				if same {
+					continue
+				}
 			}
 			if b != nil {
 				hzPre = append(hzPre, insetHazards(pre.Name, b)...)
@@ -321,7 +327,8 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 		}
 	}
 	res.Deleted = append(res.Deleted, tx.DeletedEquations()...)
-	moved, err := slideChanges(in, out, tx.MovedSlides(), tx.NotedSlides(), created, opt)
+	restructured := len(tx.MovedSlides())+len(tx.DeletedSlides())+len(tx.CreatedSlides()) > 0
+	moved, err := slideChanges(in, out, restructured, tx.NotedSlides(), created, opt)
 	if err != nil {
 		return nil, err
 	}
@@ -342,14 +349,16 @@ func objectIDs(s *model.Slide) map[string]bool {
 // names: slide3 for slide3, slide3.xml or /ppt/slides/slide3.xml.
 func slideName(arg string) string { return model.ShortName(arg) }
 
-// slideChanges returns the changed entries of the slides slide.reorder
-// moved whose index differs between the input and the output, of the
-// slides slide.set_notes wrote whose notes read differently, and of the
-// slides slide.duplicate created, in the output's order, each once: as
-// `pptx read` lists it ({index, slide, part, title, objects, notes}), or
-// its address with ChangedIDs.
-func slideChanges(in, out string, names, noted, created []string, opt Options) ([]json.RawMessage, error) {
-	if len(names) == 0 && len(noted) == 0 && len(created) == 0 {
+// slideChanges returns the changed entries of the slides whose index
+// differs between the input and the output, when the plan reordered,
+// added or deleted slides (rulings R1 and A4: slide.reorder, slide.add,
+// slide.duplicate and slide.delete alike), of the slides slide.set_notes
+// wrote whose notes read differently, and of the slides slide.duplicate
+// or slide.add created, in the output's order, each once: as `pptx read`
+// lists it ({index, slide, part, title, objects, notes}), or its address
+// with ChangedIDs.
+func slideChanges(in, out string, restructured bool, noted, created []string, opt Options) ([]json.RawMessage, error) {
+	if !restructured && len(noted) == 0 && len(created) == 0 {
 		return nil, nil
 	}
 	index := func(path string) (map[string]int, *model.Deck, func(), error) {
@@ -378,10 +387,7 @@ func slideChanges(in, out string, names, noted, created []string, opt Options) (
 		return nil, err
 	}
 	defer closeOut()
-	want, isNew, notesSet := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, n := range names {
-		want[ascii.Lower(n)] = true
-	}
+	isNew, notesSet := map[string]bool{}, map[string]bool{}
 	for _, n := range created {
 		isNew[ascii.Lower(n)] = true
 	}
@@ -391,7 +397,7 @@ func slideChanges(in, out string, names, noted, created []string, opt Options) (
 	var res []json.RawMessage
 	for i, part := range d.Slides {
 		k := ascii.Lower(model.ShortName(part))
-		changed := isNew[k] || want[k] && before[k] != after[k]
+		changed := isNew[k] || before[k] > 0 && before[k] != after[k]
 		if !changed && notesSet[k] && before[k] > 0 {
 			pre, err := din.Notes(din.Slides[before[k]-1])
 			if err != nil {
@@ -427,20 +433,39 @@ func slideChanges(in, out string, names, noted, created []string, opt Options) (
 	return res, nil
 }
 
-// ownXML returns an object's own bytes: its element (or mc:AlternateContent)
-// with the bytes of its child objects cut out, so a group changes only
-// when the group itself does.
-func ownXML(s *model.Slide, o *model.Object) []byte {
-	b := o.XML()
-	if o.Kind != model.Group {
-		return b
+// readsSame reports whether an object of the input and the same object
+// of the output read the same (rulings R1, A3): their `read --detail
+// full` entries, in EMU, are equal but for z, the paint position, whose
+// change is judged by reordered instead (an object a plan adds in front
+// shifts every z behind it without changing those objects). A group's
+// member whose parent or box reads differently is therefore changed,
+// though its own bytes are not.
+//
+// An object outside any group and not a connector reads only its own
+// bytes and the layout, master and theme parts, which no operation
+// writes, so equal bytes read the same without rendering the entries
+// (on a 1000-object slide, rendering every object's entry twice for an
+// object.set on one doubled apply's bytes). A group member's entry also
+// reads its ancestors (parent, box) and a connector's its glue targets
+// (from_glue reads "#17:3" once s17 is gone): those are always rendered.
+// TestResultMatchesReadCorpus checks the shortcut against the rendered
+// entries.
+func readsSame(pre, post *model.Object, slide string) (bool, error) {
+	if pre.Parent == "" && post.Parent == "" && pre.Conn == nil && post.Conn == nil && pre.Kind == post.Kind && bytes.Equal(pre.XML(), post.XML()) {
+		return true, nil
 	}
-	for _, c := range s.Objects {
-		if c.Parent == o.ID {
-			b = bytes.Replace(b, c.XML(), []byte{0}, 1)
-		}
+	a, b := *pre, *post
+	a.Z, b.Z = 0, 0
+	o := view.Options{Detail: view.Full, Units: "emu", Slide: slide}
+	x, err := view.ObjectJSON(&a, o)
+	if err != nil {
+		return false, err
 	}
-	return b
+	y, err := view.ObjectJSON(&b, o)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Equal(x, y), nil
 }
 
 // reordered returns the objects (present before and after) whose paint

@@ -130,7 +130,9 @@ func TestSlideDelete(t *testing.T) {
 			t.Errorf("content types still name %s", n)
 		}
 	}
-	if len(res.Deleted) != 1 || res.Deleted[0] != "slide2" || len(res.Changed) != 0 || res.Saved != path {
+	// changed: slide3 and slide4, whose index moved up one (ruling A4).
+	if len(res.Deleted) != 1 || res.Deleted[0] != "slide2" || len(res.Changed) != 2 || !strings.Contains(string(res.Changed[0]), `"index":2,"slide":"slide3"`) ||
+		!strings.Contains(string(res.Changed[1]), `"index":3,"slide":"slide4"`) || res.Saved != path {
 		t.Errorf("deleted %v, changed %d, saved %q", res.Deleted, len(res.Changed), res.Saved)
 	}
 	if !strings.Contains(strings.Join(res.Parts, " "), "/ppt/media/image2.png") {
@@ -186,9 +188,10 @@ func TestSlideDeleteLaterOps(t *testing.T) {
 	}
 	var ids []string
 	for _, c := range res.Changed {
-		ids = append(ids, regexp.MustCompile(`"id":"([^"]*)"`).FindStringSubmatch(string(c))[1])
+		ids = append(ids, regexp.MustCompile(`"(?:id|slide)":"([^"]*)"`).FindStringSubmatch(string(c))[1])
 	}
-	if strings.Join(ids, " ") != "slide1/s2 slide3/s2" || len(res.Aliases) != 0 || strings.Join(res.Deleted, " ") != "slide2" {
+	// slide3 and slide4 moved up one (ruling A4).
+	if strings.Join(ids, " ") != "slide1/s2 slide3/s2 slide3 slide4" || len(res.Aliases) != 0 || strings.Join(res.Deleted, " ") != "slide2" {
 		t.Errorf("changed %v, aliases %v, deleted %v", ids, res.Aliases, res.Deleted)
 	}
 	if got := slideOrder(t, path); got != "slide1 slide3 slide4" {

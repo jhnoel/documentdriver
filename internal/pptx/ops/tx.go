@@ -49,6 +49,11 @@ type Tx struct {
 	// deletedEquations are the addresses of the equations text.set's
 	// delete lists removed (slide3/s17/equation:2), in order.
 	deletedEquations []string
+	// eqOrigin maps a text the plan renumbered the equations of (its
+	// address, slide3/s17 or slide3/s17/row:2/cell:1) to the input's
+	// number of each equation it now holds, in order; a text it lacks
+	// still numbers its equations as the input did.
+	eqOrigin map[string][]int
 	// made are the objects the plan created (object.add, the copy of
 	// object.duplicate with its descendants, group.create), by
 	// edit.Ref.Key: their equations are not the input's, so deleting

@@ -56,6 +56,13 @@ func (o *Set) apply(t *Tx) error {
 		if err := text.SetWith(h, s.HTML.V, h.Rels()); err != nil {
 			return refuseAt("html", who, err)
 		}
+		if !t.isMade(h.Ref()) {
+			// html may send the equations back in another order
+			// (data-ref equation:n): later deletions follow them.
+			if err := t.followEquations(who, s.HTML.V, []string{""}, nil); err != nil {
+				return refuseAt("html", who, err)
+			}
+		}
 	}
 	if s.Text.Set {
 		if err := f.keptField(h, func() error { return writeBody(h, o.Units, s.Text.V) }, "text"); err != nil {
