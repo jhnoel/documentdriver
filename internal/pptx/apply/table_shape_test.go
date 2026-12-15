@@ -393,3 +393,39 @@ func TestTableShapeIDs(t *testing.T) {
 		t.Error("a fixed id source gave two outputs")
 	}
 }
+
+// TestTableShapeManyInserts: a plan of 100 single-line inserts on one
+// table (more than the 64 candidates one id key once probed) applies,
+// every new row and column gets an id unique in the table, and a fixed
+// id source gives the same output twice (hunt3 #2).
+func TestTableShapeManyInserts(t *testing.T) {
+	for _, op := range []string{
+		`{"op":"row.insert","at":"slide1/s3/row:1","position":"after"}`,
+		`{"op":"column.insert","at":"slide1/s3/column:1","position":"after"}`,
+	} {
+		ops := strings.Repeat(op+",", 99) + op
+		clock := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+		var outs [][]byte
+		for range 2 {
+			path := pptxtest.Deck(t, idsSlide())
+			if _, err := Run(path, []byte(`{"ops":[`+ops+`]}`), Options{IDs: ids.Fixed(7, clock)}); err != nil {
+				t.Fatalf("%s: %v", op, err)
+			}
+			outs = append(outs, fileBytes(t, path))
+			got := lineIDs(t, path)
+			if len(got) != 104 {
+				t.Fatalf("%s: %d ids, want 104", op, len(got))
+			}
+			seen := map[string]bool{}
+			for _, g := range got {
+				if seen[g] {
+					t.Errorf("%s: id %s twice", op, g)
+				}
+				seen[g] = true
+			}
+		}
+		if !bytes.Equal(outs[0], outs[1]) {
+			t.Errorf("%s: a fixed id source gave two outputs", op)
+		}
+	}
+}

@@ -181,7 +181,8 @@ type LineIDs func(key string) uint32
 // the insertion falls strictly inside a merged region: the anchor's span
 // grows by count and the new cells it covers are merged into it (vMerge,
 // hMerge). The frame's a:ext grows by the new lines' size. A copied
-// a16:rowId or a16:colId gets a new value from ids, unique in the table.
+// a16:rowId or a16:colId gets a new value from ids, unique in the table
+// (unusedID).
 func (w *Workspace) InsertLines(ref Ref, l Line, at, count int, after bool, ids LineIDs) error {
 	brs, frames, err := w.tableBranches(ref)
 	if err != nil {
@@ -208,22 +209,40 @@ func (w *Workspace) InsertLines(ref Ref, l Line, at, count int, after bool, ids 
 				k++
 				return fresh[k-1], nil
 			}
-			for attempt := range 64 {
-				v := ids(fmt.Sprintf("%s/%s/%d/%d", ref, l, len(fresh), attempt))
-				if !used[v] {
-					used[v] = true
-					fresh = append(fresh, v)
-					k++
-					return v, nil
-				}
-			}
-			return 0, errors.New("edit: no unused row or column id found")
+			v := unusedID(used, func(attempt int) uint32 {
+				return ids(fmt.Sprintf("%s/%s/%d/%d", ref, l, len(fresh), attempt))
+			})
+			used[v] = true
+			fresh = append(fresh, v)
+			k++
+			return v, nil
 		}
 		if err := w.insertBranch(h, ref.part, b, l, at-1, count, after, next); err != nil {
 			return fmt.Errorf("%s: %w", ref, err)
 		}
 	}
 	return nil
+}
+
+// unusedID returns the first of candidate(0), candidate(1), ... that
+// used does not hold. Earlier operations of the plan probed the same keys
+// (a key names the table, the axis and the new line's place, not the
+// operation, so that an operation's ids depend only on the table it
+// edits), so the probe runs past every id the table holds; should the
+// hashed candidates all be taken, the first unused value after the last
+// one is returned, which exists while the table holds fewer than 2^32
+// ids.
+func unusedID(used map[uint32]bool, candidate func(attempt int) uint32) uint32 {
+	var v uint32
+	for attempt := range len(used) + 64 {
+		if v = candidate(attempt); !used[v] {
+			return v
+		}
+	}
+	for used[v] {
+		v++
+	}
+	return v
 }
 
 // insertBranch is InsertLines on one branch; at is 0-based.

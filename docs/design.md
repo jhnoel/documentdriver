@@ -2520,7 +2520,12 @@ sign-off pending). Names and fields follow docx (`at`, `position`,
   transaction's `ids.Source`, drawn at the first new id, so ids are
   reproducible under `--seed` and random-looking otherwise, and an
   operation's ids do not depend on GUIDs other operations drew before
-  it, which keeps the sequencing law byte-exact.
+  it, which keeps the sequencing law byte-exact. The key does not
+  name the operation, so every operation of a plan probes the same
+  candidates; the probe therefore runs past every id the table holds
+  (`len(used)+64` attempts, then the first unused value after the last
+  candidate). Until hunt3 #2 it stopped at 64 attempts, and the 65th
+  single-line insert on one table was refused.
 - **Laws.** `internal/pptx/apply/laws_table_shape_test.go`: a target is
   a table; its value is its shape (frame size, widths, heights, cells
   with empty text as E) with the operations that make it. Identity is
