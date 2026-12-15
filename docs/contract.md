@@ -1776,12 +1776,17 @@ its note in `<aside data-notes="footnote">` (`"endnote"`), the note's
 paragraphs as `read` shows them, one or more (each one's style, which
 must be one of the new document's, `FootnoteText` or `EndnoteText`, its
 paragraph CSS, and its content; the first opens with its note mark, and
-its content after the mark follows with no space added). Notes take the
+its content after the mark follows with no space added), and the tables
+`read` shows between or after them, built as the body's tables are
+(spans, nested tables, the style `read` writes; their cell paragraphs
+take the note paragraphs' rules, and get ids that the text operations
+and `paragraph.format` take) (contract change, owner sign-off pending). Notes take the
 next free id of their kind, so each kind is numbered in reference order; the markup then reads
 the same, but for addresses, note ids and the section's page. Refused
 with `invalid_operation`: a reference naming no note, or a second
 reference to one note (`html<sup>`); a note no reference names, a
-second note with an id, a note with a table, or one whose first
+second note with an id, a note whose first block is a table (its note
+mark in a cell: the mark opens the note's first paragraph), or one whose first
 paragraph does not open with its note mark (`html<aside>`); a
 reference in a header or footer (`html<sup>`); and content of a note
 create cannot build, at its

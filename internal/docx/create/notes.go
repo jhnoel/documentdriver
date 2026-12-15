@@ -11,10 +11,11 @@ import (
 // reference, <sup data-note="footnote" data-note-id="N">, where it
 // stands, and its content in <aside data-notes="footnote">, one <div
 // data-note-body data-note-id="N"> per note holding the note's
-// paragraphs, the first opening with its note mark (a placeholder,
-// data-kind="note-mark") and then its content. create writes each
-// reference as a new note of its kind with those paragraphs, through
-// the note writer (build.Notes.AddParagraphs): the note takes the next
+// paragraphs and tables, the first a paragraph opening with its note
+// mark (a placeholder, data-kind="note-mark") and then its content.
+// create writes each reference as a new note of its kind with those
+// blocks, through the note writer (build.Notes.AddBlocks), its tables
+// built as the body's are: the note takes the next
 // free id of its kind, so ids are renumbered in reference order.
 
 // noteKey names a note of read's markup: its kind and data-note-id.
@@ -31,10 +32,10 @@ type readNotes struct {
 	writer *build.Notes
 }
 
-// readNote is one note to write: its paragraphs (the first one's
+// readNote is one note to write: its blocks (the first paragraph's
 // content after the note mark), and whether a reference has written it.
 type readNote struct {
-	paras []build.NoteParagraph
+	paras []build.NoteBlock
 	used  bool
 }
 
@@ -77,24 +78,32 @@ func lowerNotes(notes []html.Note) (*readNotes, error) {
 	return r, nil
 }
 
-// noteParagraphs returns the paragraphs of note k from its blocks: the
-// first opens with its note mark, which is dropped (the note writer
-// writes it); the paragraphs after it hold no mark. A note with no
-// paragraph or with a table, a paragraph style a new document does not
-// have, and content create cannot build are refused.
-func noteParagraphs(k noteKey, blocks []build.Block) ([]build.NoteParagraph, error) {
+// noteParagraphs returns the blocks of note k from its blocks: the
+// first is a paragraph that opens with its note mark, which is dropped
+// (the note writer writes it); the paragraphs after it, in the note or
+// in its tables' cells, hold no mark. A note with no paragraph or
+// opening with a table, a paragraph style a new document does not have,
+// and content create cannot build are refused.
+func noteParagraphs(k noteKey, blocks []build.Block) ([]build.NoteBlock, error) {
 	name := k.kind.Name()
 	if len(blocks) == 0 {
-		return nil, refuse("html<aside>", "%s %s in <aside data-notes> has no paragraph; a note is written as one or more paragraphs", name, k.id)
+		return nil, refuse("html<aside>", "%s %s in <aside data-notes> has no paragraph; a note is written as one or more paragraphs and tables", name, k.id)
 	}
-	paras := make([]build.NoteParagraph, 0, len(blocks))
+	paras := make([]build.NoteBlock, 0, len(blocks))
 	for i, b := range blocks {
-		if b.Para == nil {
-			return nil, refuse("html<aside>", "%s %s in <aside data-notes> has a table; a note is written as one or more paragraphs", name, k.id)
+		if b.Table != nil {
+			if i == 0 {
+				return nil, refuse("html<aside>", "%s %s in <aside data-notes> has a table before its first paragraph; a note opens with a paragraph holding its note mark, so a mark in a table cell is not written", name, k.id)
+			}
+			if err := noteTable(k, b.Table); err != nil {
+				return nil, err
+			}
+			paras = append(paras, build.NoteBlock{Table: b.Table})
+			continue
 		}
 		p := b.Para
-		if c := p.Attrs.Class; c.OK && !noteStyle(c.V) {
-			return nil, refuse("html@class", "%s %s in <aside data-notes>: class %q names no paragraph style of a new document", name, k.id, c.V)
+		if err := noteClass(k, p.Attrs); err != nil {
+			return nil, err
 		}
 		atoms := p.Atoms
 		if i == 0 {
@@ -107,9 +116,44 @@ func noteParagraphs(k noteKey, blocks []build.Block) ([]build.NoteParagraph, err
 		if err != nil {
 			return nil, inNote(k, err)
 		}
-		paras = append(paras, build.NoteParagraph{Attrs: p.Attrs, Body: body})
+		paras = append(paras, build.NoteBlock{Attrs: p.Attrs, Body: body})
 	}
 	return paras, nil
+}
+
+// noteClass refuses a paragraph of note k whose class names a paragraph
+// style a new document's note does not have.
+func noteClass(k noteKey, a html.ParaAttrs) error {
+	if c := a.Class; c.OK && !noteStyle(c.V) {
+		return refuse("html@class", "%s %s in <aside data-notes>: class %q names no paragraph style of a new document", k.kind.Name(), k.id, c.V)
+	}
+	return nil
+}
+
+// noteTable checks the cells of a table in note k, nested tables
+// included, as the note's own paragraphs are checked: each paragraph's
+// style and its content as new content (fresh: equations lose their
+// addresses, a placeholder, a note mark among them, is refused).
+func noteTable(k noteKey, t *build.Table) error {
+	for _, r := range t.Rows {
+		for _, c := range r.Cells {
+			for _, b := range c.Blocks {
+				if b.Table != nil {
+					if err := noteTable(k, b.Table); err != nil {
+						return err
+					}
+					continue
+				}
+				if err := noteClass(k, b.Para.Attrs); err != nil {
+					return err
+				}
+				if _, err := fresh(b.Para.Atoms); err != nil {
+					return inNote(k, err)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // isNoteMark reports whether a is read's placeholder for a note's mark,
@@ -131,7 +175,7 @@ func (r *readNotes) write(kind build.NoteKind, id string) (build.Note, error) {
 		return build.Note{}, refuse("html<sup>", "a second reference to %s %s: each note in <aside data-notes> is referenced once", kind.Name(), id)
 	}
 	n.used = true
-	note, err := r.writer.AddParagraphs(kind, n.paras)
+	note, err := r.writer.AddBlocks(kind, n.paras)
 	if err != nil {
 		return build.Note{}, inNote(k, contentRefusal(err))
 	}

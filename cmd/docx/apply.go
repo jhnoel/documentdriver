@@ -162,7 +162,8 @@ data-note data-note-id data-ref>, and its content in <aside data-notes>
 <footnote> is only for a new note. Edit a note's text with the text ops
 at its paragraph's id. create takes read's whole markup of a document
 with notes: each <sup> with its note in the <aside> becomes a new
-footnote or endnote with those paragraphs. A <footnote> holds inline
+footnote or endnote with those paragraphs and tables (a note opens with
+the paragraph holding its mark). A <footnote> holds inline
 content only: one paragraph.
 
 Placeholders: content the HTML cannot edit (a drawing, a chart, an

@@ -4927,7 +4927,7 @@ v1.
   docx lowering turns the `<sup>` into an `html.AtomNote` with `NoteID`
   and the aside into notes events, which `html.ParseDocumentNotes`
   takes out of the sections (`html.Note`: kind, id, blocks).
-- One writer: `build.Notes.AddParagraphs` is `Add` with the note's
+- One writer: `build.Notes.AddParagraphs` (now `AddBlocks`) is `Add` with the note's
   paragraphs as read shows them, one or more: each paragraph's
   `build.Properties` of its attributes (style or none, paragraph CSS)
   instead of the note text style, the mark opening the first, and no
@@ -4952,6 +4952,25 @@ v1.
   Notes of several paragraphs since: 8 equal; of the 8 documents refused
   only for that before, 1 is equal, 3 are refused for a table in a note
   and 4 for a paragraph style a new document does not have.
+- Tables in notes (2026-12-15): `build.Notes.AddBlocks` (was
+  `AddParagraphs`) takes `NoteBlock`s, a paragraph or a table; a table
+  is built by `PlaceTable`, the body's table writer, in the note element
+  before the next paragraph's skeleton (or at its end), its cell
+  paragraphs by `Notes.cellParagraph`: a paragraph id from the shared
+  allocator, `Properties`, and `Inline` with the notes part's links,
+  the content checked as a note paragraph's (`checkNoteBody`; a list is
+  refused). The first block must be a paragraph (it holds the mark), so
+  create refuses a note opening with a table by name (`html<aside>`,
+  "has a table before its first paragraph"); `AddBlocks` refuses it too,
+  and refuses a table when the writer tracks (no operation writes one).
+  create's `noteTable` checks cell paragraphs as the note's own (style,
+  placeholders). Notes without a table are written byte for byte as
+  before (the 8 corpus documents created before: identical output).
+  Text operations and `paragraph.format` take a note cell paragraph's
+  id; `paragraph.replace`/`insert`/`delete` take no note paragraph at
+  all (pre-existing). Corpus: 9 equal (was 8): tdf141172 (an endnote
+  table after the mark paragraph) round-trips; tdf146346 and tdf66496
+  hold the mark in a table cell and are refused by name.
 
 ## Endnotes: `<endnote>` beside `<footnote>` (2026-12-14)
 

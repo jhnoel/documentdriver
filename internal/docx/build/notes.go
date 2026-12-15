@@ -185,35 +185,44 @@ func NewNotes(ws *docxedit.Workspace, opt NoteOptions) *Notes {
 // document whose notes part of the kind read cannot show (not
 // word/footnotes.xml, word/endnotes.xml) is refused as well.
 func (n *Notes) Add(kind NoteKind, body []html.Atom) (Note, error) {
-	return n.add(kind, nil, []NoteParagraph{{Body: body}})
+	return n.add(kind, nil, []NoteBlock{{Body: body}})
 }
 
-// NoteParagraph is one paragraph of a note read showed: its properties
-// as read shows them (build.Properties: its style, or none, and its
-// paragraph CSS) and its content (in the first paragraph, the content
-// after its note mark).
-type NoteParagraph struct {
+// NoteBlock is one block of a note read showed: a paragraph, its
+// properties as read shows them (build.Properties: its style, or none,
+// and its paragraph CSS) and its content (in the first paragraph, the
+// content after its note mark), or, when Table is set, a table.
+type NoteBlock struct {
 	// Attrs are the paragraph's properties.
 	Attrs html.ParaAttrs
 	// Body is the paragraph's inline content.
 	Body []html.Atom
+	// Table, when set, makes the block a table, built as create builds
+	// a table of the body (PlaceTable); Attrs and Body are then unused.
+	Table *Table
 }
 
-// AddParagraphs is Add for a note read showed (create given read's
-// <aside data-notes>): the note has one paragraph per entry of paras, at
-// least one, each with the properties its Attrs give instead of the
-// note text style; the first opens with the note mark, its Body
-// following the mark with no space added. A list paragraph is refused.
-func (n *Notes) AddParagraphs(kind NoteKind, paras []NoteParagraph) (Note, error) {
-	if len(paras) == 0 {
-		return Note{}, &ElementError{Element: kind.Name(), Msg: kind.Article() + " has at least one paragraph"}
+// AddBlocks is Add for a note read showed (create given read's <aside
+// data-notes>): the note has one block per entry of blocks, at least
+// one, each paragraph with the properties its Attrs give instead of the
+// note text style and each table built as the body's tables are; the
+// first block is a paragraph, which opens with the note mark, its Body
+// following the mark with no space added. A list paragraph (in a table
+// cell too) is refused, and so is a table when the writer records
+// insertions (Track).
+func (n *Notes) AddBlocks(kind NoteKind, blocks []NoteBlock) (Note, error) {
+	if len(blocks) == 0 || blocks[0].Table != nil {
+		return Note{}, &ElementError{Element: kind.Name(), Msg: kind.Article() + " opens with a paragraph, which holds its note mark"}
 	}
-	for _, p := range paras {
-		if p.Attrs.List.OK || p.Attrs.Num.OK {
+	for _, b := range blocks {
+		if b.Table != nil && n.opt.Track != nil {
+			return Note{}, &ElementError{Element: kind.Name(), Msg: kind.Article() + "'s table cannot be recorded as an insertion"}
+		}
+		if b.Attrs.List.OK || b.Attrs.Num.OK {
 			return Note{}, &ElementError{Element: kind.Name(), Msg: "a note's paragraph cannot be a list item"}
 		}
 	}
-	return n.add(kind, &paras[0].Attrs, paras)
+	return n.add(kind, &blocks[0].Attrs, blocks)
 }
 
 // checkNoteBody returns a copy of a new note's body with copied
@@ -240,13 +249,19 @@ func checkNoteBody(kind NoteKind, body []html.Atom) ([]html.Atom, error) {
 	return body, nil
 }
 
-// add writes a note of the kind, one paragraph per entry of paras. Its
-// first paragraph is in the note text style and holds the mark, a space
-// and its body; with attrs (a note read showed), every paragraph is in
-// its own entry's properties and the first holds the mark and its body.
-func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteParagraph) (Note, error) {
+// add writes a note of the kind, one block per entry of paras (a
+// paragraph, or a table after the first). Its first paragraph is in the
+// note text style and holds the mark, a space and its body; with attrs
+// (a note read showed), every paragraph is in its own entry's properties
+// and the first holds the mark and its body.
+func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteBlock) (Note, error) {
 	bodies := make([][]html.Atom, len(paras))
+	nparas := 0
 	for i, p := range paras {
+		if p.Table != nil {
+			continue
+		}
+		nparas++
 		body, err := checkNoteBody(kind, p.Body)
 		if err != nil {
 			return Note{}, err
@@ -273,7 +288,7 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteParagraph)
 	}
 	frag := `<w:` + name + ` w:id="` + id + `"><w:p>` + ppr +
 		`<w:r>` + s.refRPr + `<w:` + name + `Ref/></w:r>` + space + `</w:p>` +
-		strings.Repeat(`<w:p/>`, len(paras)-1) + `</w:` + name + `>`
+		strings.Repeat(`<w:p/>`, nparas-1) + `</w:` + name + `>`
 	nodes, err := n.ws.Core().Parse(s.root, []byte(frag), nsW)
 	if err != nil || len(nodes) != 1 {
 		return Note{}, errors.Join(fmt.Errorf("build: a new %s did not parse", name), err)
@@ -289,13 +304,16 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteParagraph)
 		s.declaredParaPrefix = true
 	}
 	var groups [][]*tree.Node
-	i := 0
-	for p := model.ChildW(note, "p"); p != nil; p = model.NextElement(p) {
-		pid, err := n.paraID()
-		if err != nil {
-			return Note{}, err
+	p := model.ChildW(note, "p")
+	for i, blk := range paras {
+		if blk.Table != nil {
+			// Before the next paragraph's skeleton, or at the note's end.
+			if _, err := PlaceTable(s.h, note, p, blk.Table, n.cellParagraph(s)); err != nil {
+				return Note{}, err
+			}
+			continue
 		}
-		if err := s.h.SetNodeAttr(p, docxedit.W14.Prefix+":paraId", pid); err != nil {
+		if err := n.setParaID(s, p); err != nil {
 			return Note{}, err
 		}
 		var mark []*tree.Node
@@ -324,7 +342,7 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteParagraph)
 			pg = append([][]*tree.Node{mark}, pg...)
 		}
 		groups = append(groups, pg...)
-		i++
+		p = model.NextElement(p)
 	}
 	if n.opt.Track != nil {
 		for _, g := range groups {
@@ -334,6 +352,47 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteParagraph)
 		}
 	}
 	return Note{Kind: kind, ID: id, RunProperties: s.refRPr}, nil
+}
+
+// setParaID gives p, a new paragraph of the note story s, the next
+// paragraph id.
+func (n *Notes) setParaID(s *noteStory, p *tree.Node) error {
+	pid, err := n.paraID()
+	if err != nil {
+		return err
+	}
+	return s.h.SetNodeAttr(p, docxedit.W14.Prefix+":paraId", pid)
+}
+
+// cellParagraph returns the PlaceParagraph that builds a paragraph of a
+// table in a note of story s: a new paragraph with its id, its
+// properties and its content, checked as a note paragraph's body is (no
+// note, image or placeholder in it, no list).
+func (n *Notes) cellParagraph(s *noteStory) PlaceParagraph {
+	return func(h *core.Handle, container, at *tree.Node, para Para) error {
+		if para.Attrs.List.OK || para.Attrs.Num.OK {
+			return &ElementError{Element: s.kind.Name(), Msg: "a note's paragraph cannot be a list item"}
+		}
+		body, err := checkNoteBody(s.kind, para.Atoms)
+		if err != nil {
+			return err
+		}
+		p, err := parseOne(h, container, `<w:p/>`)
+		if err != nil {
+			return err
+		}
+		if err := h.PlaceAt(container, p, at); err != nil {
+			return err
+		}
+		if err := n.setParaID(s, p); err != nil {
+			return err
+		}
+		if err := Properties(h, p, para.Attrs); err != nil {
+			return err
+		}
+		_, err = Inline(h, p, nil, body, Options{Link: s.link, ComplexFields: n.opt.ComplexFields})
+		return err
+	}
 }
 
 // setup finds or adds the notes part of the kind and reads what every
