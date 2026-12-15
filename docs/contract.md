@@ -2297,7 +2297,7 @@ An address is a string that names one thing in one document.
 | --- | --- | --- | --- |
 | slide | `slide3` (part name; not its place in the order, which `read` lists as `index`) | pptx | yes, across `slide.reorder`, `slide.duplicate`, `slide.add` and `slide.delete` of other slides |
 | layout | `slideLayout2` (part name, as `read` lists it in `layouts`; taken only by `slide.add`) | pptx | yes |
-| object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17 | pptx | yes (`~n` is positional) |
+| object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17. An object whose `cNvPr` id is empty or holds `/`, `#`, `:` or `~` has no address: `read` leaves it (and a group's members) out with a slide note (§10; contract change, owner sign-off pending) | pptx | yes (`~n` is positional) |
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
 | table cell | `slide3/s17/row:2/cell:1` (1-based, no leading zero: `row:01` is `invalid_operation`; contract change, owner sign-off pending) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
 | table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based, no leading zero; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias (contract change, owner sign-off pending) | pptx | positional |

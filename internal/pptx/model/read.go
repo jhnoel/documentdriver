@@ -196,6 +196,15 @@ func (r *reader) walk(container *tree.Node, pobj *Object, pp derive.Parent, ppEr
 		if !ok || !(derive.In(e, derive.PML) || e.Local() == "contentPart") {
 			continue
 		}
+		if raw, ok := storedID(e); ok && !Addressable(raw) {
+			// No address names it, so read leaves it (and a group's
+			// members) out with a note rather than show an address
+			// every operation refuses. An object with no cNvPr at all
+			// (a p:contentPart may have none) is still shown, its raw
+			// XML kept, with id in its omitted list.
+			r.s.Omitted = append(r.s.Omitted, Omission{e.Name(), fmt.Sprintf("cNvPr id %q, which no address can name; left out", raw)})
+			continue
+		}
 		o := r.object(e, kind, pobj, pp, ppErr, gfill, source)
 		if kind == Group {
 			var gx derive.GroupXfrm
@@ -691,4 +700,23 @@ func (r *reader) hazards() {
 			}
 		}
 	}
+}
+
+// storedID returns the cNvPr id of object element e as stored, and
+// whether e has a cNvPr (an absent id attribute reads as "").
+func storedID(e *tree.Node) (string, bool) {
+	c := childLocal(nvOf(e), "cNvPr")
+	if c == nil {
+		return "", false
+	}
+	id, _ := c.Attr("id")
+	return id, true
+}
+
+// Addressable reports whether an object with cNvPr id raw can be named
+// by an address (contract section 6: s, the id as stored, then ~n for
+// the nth object sharing it): raw is not empty and holds none of the
+// characters the address grammar uses ("/", "#", ":", "~").
+func Addressable(raw string) bool {
+	return raw != "" && !strings.ContainsAny(raw, "/#:~")
 }

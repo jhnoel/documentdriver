@@ -140,6 +140,17 @@ one-to-one into `custGeom` commands. Arcs (A) are excluded because DrawingML
   tool never renumbers existing ids.
 - New objects get the next free id on the slide. Plan aliases such as
   `$cache` resolve to them.
+- An object whose `cNvPr` id is empty (or absent) or holds a character
+  the grammar uses (`/`, `#`, `:`, `~`) has no address (hunt3 #7,
+  2026-12-15). The read model leaves it out, a group with its members,
+  with a slide note (`model.Addressable`), as degraded read leaves out
+  what it cannot model (contract §10): showing `slide1/s`, which every
+  operation refuses, was the alternative, and inventing an address (by
+  position) would add a grammar form. The edits copy it through
+  untouched. No corpus deck has one (1291 decks). An object with no
+  `cNvPr` at all (a `p:contentPart` may have none) is still shown, as
+  `s` with `id` omitted and its raw XML kept (the coverage claim for
+  `p:contentPart`); that address is refused too, an open question.
 
 ### Units
 
