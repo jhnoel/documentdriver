@@ -2280,7 +2280,10 @@ are the precise rules.
   adjust cell formulas on every sheet, defined names, dimension, merges,
   cols, breaks, hyperlinks, conditional formatting and data validation,
   the sheet's filter (its range, filtered columns and sort state) and
-  sort state, view selections and panes, and table ranges on row shifts;
+  sort state, view selections and panes (a frozen pane keeps its split
+  and the cell its lower pane is scrolled to, so `freeze` is unchanged
+  and the lower pane never starts inside the frozen rows or columns),
+  and table ranges on row shifts;
   they refuse with `operation_failed`, `detail` naming the construct, a
   cut multi-cell array, spill or data table, a pivot table or pivot cache
   source on the sheet, a table crossed by a column shift or losing its

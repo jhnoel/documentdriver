@@ -4421,6 +4421,17 @@ then a verification pass that owns the design. What it settled:
   `Sheet.SetElement`, so the streaming rule holds. A view the
   unfreeze leaves empty is written as an empty tag, so freezing and
   unfreezing in one plan is a no-op.
+- **Shifts and freeze (hunt 6 #4).** Row and column inserts and
+  deletes leave a frozen (or frozenSplit) pane's topLeftCell, as they
+  leave sheetView@topLeftCell: both are scroll positions, not
+  references, and the splits are counts. Shifting it as a cell moved
+  the lower pane into the frozen area (freeze B2, `row.delete 1:1`
+  gave topLeftCell B1 with ySplit 1) or past rows nobody scrolled
+  (insert three rows before row 1 gave B5), while `freeze` still read
+  B2. Kept, the freeze `read` shows is the one the sheet keeps, and
+  the lower pane starts where it did. A pane that is only split (not
+  frozen) still moves with its cells. Excel's own behaviour is
+  unverified.
 - **Unverified in Excel.** Only Excel proves a file opens without
   repair; `make excel-smoke` needs the maintainer. LibreOffice opened
   the outputs (render check only).

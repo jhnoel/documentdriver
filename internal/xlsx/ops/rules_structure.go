@@ -32,7 +32,7 @@ var (
 		"hyperlink ranges",
 		"conditional formatting and data validation ranges and formulas",
 		"the sheet's filter (its range, the filtered columns, its sort state) and the sheet's sort state",
-		"selections and panes of the sheet's views",
+		"selections and panes of the sheet's views (a frozen pane keeps its split and its scroll position, so the frozen rows and columns read shows stay)",
 		"table ranges (row shifts), with their autoFilter and sortState",
 	}
 	// structuralRefuses is the closed list of constructs a shift refuses

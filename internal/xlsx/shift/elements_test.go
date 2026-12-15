@@ -64,7 +64,7 @@ func TestElementMore(t *testing.T) {
 		{"colBreaks", "colBreaks", `<colBreaks count="1" manualBreakCount="1"><brk id="3" max="1048575" man="1"/></colBreaks>`,
 			`<colBreaks count="1" manualBreakCount="1"><brk id="4" max="1048575" man="1"/></colBreaks>`, insC},
 		{"pane", "sheetViews", `<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`,
-			`<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`, ins1},
+			`<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`, ins1},
 		{"sqref cell removed", "conditionalFormatting", `<conditionalFormatting sqref="A1 A3 B2:B4"><cfRule type="expression" priority="1"><formula>TRUE</formula></cfRule></conditionalFormatting>`,
 			`<conditionalFormatting sqref="A1 B2:B3"><cfRule type="expression" priority="1"><formula>TRUE</formula></cfRule></conditionalFormatting>`, del3},
 		{"sqref emptied", "conditionalFormatting", `<conditionalFormatting sqref="A3"><cfRule type="expression" priority="1"><formula>TRUE</formula></cfRule></conditionalFormatting>`, ``, del3},
