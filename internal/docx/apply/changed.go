@@ -8,6 +8,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/htmlx"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
@@ -62,102 +63,82 @@ func paragraphsByID(d *model.Document, opt view.Options) (paragraphs, *view.Rend
 
 // paragraphRead is the hash of what read shows of the paragraph p with
 // address id (rulings R1, R3): for a paragraph the markup shows, its
-// element there with the start tags of the list item it leads and of
-// that item's list (its label and list); for one it does not (in a text
-// box), its bytes, since nothing else can tell a change of it. The two
+// hash in shown (shownElements); for one it does not (in a text box),
+// that of its bytes, since nothing else can tell a change of it. The two
 // forms never hash alike.
-func paragraphRead(shown map[string]string, id string, p *tree.Node) [sha256.Size]byte {
-	h := sha256.New()
-	if el, ok := shown[id]; ok {
-		h.Write([]byte("shown\x00"))
-		h.Write([]byte(el))
-	} else {
-		h.Write([]byte("hidden\x00"))
-		writeParagraphBytes(h, p)
+func paragraphRead(shown map[string][sha256.Size]byte, id string, p *tree.Node) [sha256.Size]byte {
+	if sum, ok := shown[id]; ok {
+		return sum
 	}
+	h := sha256.New()
+	h.Write([]byte("hidden\x00"))
+	writeParagraphBytes(h, p)
 	var sum [sha256.Size]byte
 	h.Sum(sum[:0])
 	return sum
 }
 
 // shownElements returns, for each paragraph of the agent markup html, by
-// address, its element after the start tags of the list item it is the
-// first child of and of that item's list (a list item's label and list
-// are what read shows of its paragraph outside its own element). A
+// address, the hash of what read shows of it: its element as written,
+// after the start tags of the list item it is the first child element of
+// and of that item's list (a list item's label and list are what read
+// shows of its paragraph outside its own element). The markup is parsed
+// once by the shared HTML front end (htmlx, Aside for the notes), and
+// each piece is the markup between a node's Start and its End or Off. A
 // repeated address keeps its first element (a header rendered for each
-// section that uses it).
-//
-// The renderer escapes '<' and '>' in text and attribute values, so
-// they delimit tags; it opens a paragraph as <p id="…" or <hN id="…"
-// (the address first), and a paragraph holds no paragraph (a text box is
-// a placeholder), so a paragraph's element ends at the first end tag of
-// its name.
-func shownElements(html string) map[string]string {
-	out := map[string]string{}
-	var lists []string // the start tags of the open lists, innermost last
-	for i := strings.IndexByte(html, '<'); i >= 0 && i < len(html); {
-		end := strings.IndexByte(html[i:], '>')
-		if end < 0 {
-			break
+// section that uses it). Markup the front end refuses, or a paragraph
+// no end tag of its own closed, gives no entry, so it is judged by its
+// bytes.
+func shownElements(html string) map[string][sha256.Size]byte {
+	out := map[string][sha256.Size]byte{}
+	html = htmlx.NormalizeNewlines(html) // the string the offsets index
+	root, err := htmlx.ParseHTML(html, htmlx.Options{Aside: true})
+	if err != nil {
+		return out
+	}
+	type frame struct{ n, parent, grand *htmlx.Node }
+	var buf []byte // reused: one paragraph's read at a time
+	stack := []frame{{n: root}}
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if isParagraphTag(f.n.Tag) {
+			if id, ok := f.n.Attr("id"); ok {
+				if _, seen := out[id]; !seen && f.n.Start >= 0 && f.n.End >= 0 {
+					buf = append(buf[:0], "shown\x00"...)
+					if f.grand != nil && f.parent.Tag == "li" && firstElement(f.parent) == f.n && f.grand.Start >= 0 && f.parent.Start >= 0 {
+						buf = append(buf, html[f.grand.Start:f.grand.Off]...)
+						buf = append(buf, html[f.parent.Start:f.parent.Off]...)
+					}
+					buf = append(buf, html[f.n.Start:f.n.End]...)
+					out[id] = sha256.Sum256(buf)
+				}
+				continue // a paragraph holds no paragraph
+			}
 		}
-		end += i + 1
-		tag := html[i:end]
-		next := end
-		switch {
-		case strings.HasPrefix(tag, "<ol ") || strings.HasPrefix(tag, "<ul ") || tag == "<ol>" || tag == "<ul>":
-			lists = append(lists, tag)
-		case tag == "</ol>" || tag == "</ul>":
-			if len(lists) > 0 {
-				lists = lists[:len(lists)-1]
+		for i := len(f.n.Kids) - 1; i >= 0; i-- {
+			if f.n.Kids[i].Tag != "" {
+				stack = append(stack, frame{n: f.n.Kids[i], parent: f.n, grand: f.parent})
 			}
-		default:
-			name, id, ok := paragraphStart(tag)
-			if !ok {
-				break
-			}
-			stop := strings.Index(html[end:], "</"+name+">")
-			if stop < 0 {
-				break
-			}
-			next = end + stop + len("</"+name+">")
-			if _, seen := out[id]; seen {
-				break
-			}
-			var b strings.Builder
-			if li := strings.LastIndexByte(html[:i], '<'); li >= 0 && strings.HasPrefix(html[li:i], "<li") && len(lists) > 0 {
-				b.WriteString(lists[len(lists)-1])
-				b.WriteString(html[li:i])
-			}
-			b.WriteString(html[i:next])
-			out[id] = b.String()
 		}
-		k := strings.IndexByte(html[next:], '<')
-		if k < 0 {
-			break
-		}
-		i = next + k
 	}
 	return out
 }
 
-// paragraphStart reports whether tag is a paragraph's start tag as the
-// renderer writes it (<p id="…"…> or <h1 id="…"…> to <h6 …>), with its
-// name and address.
-func paragraphStart(tag string) (name, id string, ok bool) {
-	switch {
-	case strings.HasPrefix(tag, "<p "):
-		name = "p"
-	case len(tag) > 3 && tag[1] == 'h' && tag[2] >= '1' && tag[2] <= '6' && tag[3] == ' ':
-		name = tag[1:3]
-	default:
-		return "", "", false
+// isParagraphTag reports whether tag is one the renderer writes a
+// paragraph as: p, or h1 to h6.
+func isParagraphTag(tag string) bool {
+	return tag == "p" || len(tag) == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6'
+}
+
+// firstElement returns n's first child element, or nil.
+func firstElement(n *htmlx.Node) *htmlx.Node {
+	for _, k := range n.Kids {
+		if k.Tag != "" {
+			return k
+		}
 	}
-	rest, ok := strings.CutPrefix(tag[1+len(name):], ` id="`)
-	if !ok {
-		return "", "", false
-	}
-	id, _, ok = strings.Cut(rest, `"`)
-	return name, xmlscan.DecodeAttr(id), ok
+	return nil
 }
 
 // writeParagraphBytes writes paragraph p's bytes to h with the stored
