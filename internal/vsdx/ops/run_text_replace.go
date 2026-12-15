@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"errors"
 	"slices"
 	"sort"
@@ -14,6 +15,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/emit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
+	"github.com/jhnoel/documentdriver/internal/vsdx/sheet"
 	"github.com/jhnoel/documentdriver/internal/vsdx/text"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
@@ -24,11 +26,14 @@ import (
 // With occurrence it replaces that one match (1-based, across the
 // scope in order), with all it replaces every match, and with neither
 // a scope with more than one match is ambiguous and a scope with none
-// is not_found at select. A shape showing its master's text gains a
-// local Text only, with the master's cp, pp and fld markup and no
-// local Character or Paragraph rows copied. A match crossing a
-// paragraph or line break or touching a field is operation_failed at
-// select. Changed: the shapes written.
+// is not_found at select. Only the shape's Text changes, and in it
+// only the matched spans (replaceInStored). A shape showing its
+// master's text gains a local Text only, the master's stored Text
+// with the spans replaced, and no local Character or Paragraph rows;
+// a replace that gives back the text the input showed puts the
+// input's own Text back (none, for a shape that showed its
+// master's). A match crossing a paragraph or line break or touching
+// a field is operation_failed at select. Changed: the shapes written.
 func (s *TextReplaceSpec) Run(ws *edit.Workspace, aliases map[string]string, _ string, _ ids.Source) (string, []string, []string, string, error) {
 	if s.Select == "" {
 		return "", nil, nil, "", cli.Errorf(cli.CodeInvalidOperation, "select", "select must not be empty")
@@ -134,37 +139,51 @@ func loadReplacePage(ws *edit.Workspace, a vsd.Address, resolved string) (*repla
 }
 
 // replaceShape is one shape a text.replace may write: its address,
-// its node in the working tree, its resolver shape, the shown body
-// and formats, where the shown Text came from, and the bytes of its
-// own Character and Paragraph sections.
+// its node in the working tree, its resolver shape and the page's
+// resolver, the shown body and formats, and where the shown Text came
+// from.
 type replaceShape struct {
-	addr     string
-	node     *tree.Node
-	shape    *inherit.Shape
-	body     text.Body
-	form     text.Formats
-	origin   inherit.Origin
-	sections []byte
-	matches  []replaceMatch
-	// stored is the shape's own Text element, nil when it shows its
-	// master's text (replaceInStored).
+	addr    string
+	node    *tree.Node
+	shape   *inherit.Shape
+	res     *inherit.Resolver
+	body    text.Body
+	form    text.Formats
+	origin  inherit.Origin
+	matches []replaceMatch
+	// stored is the shown Text element as stored (replaceInStored):
+	// the shape's own, or its master's when it can be copied into
+	// the page (portableText); else nil.
 	stored *tree.Node
+}
+
+// storedText returns the shown Text eff of page shape node, of origin
+// origin, as replaceInStored edits it: the shape's own Text, or its
+// master's when portableText allows the copy; otherwise nil.
+func storedText(eff *tree.Node, origin inherit.Origin, node *tree.Node) *tree.Node {
+	switch {
+	case eff == nil:
+		return nil
+	case origin == inherit.Local:
+		return eff
+	case origin == inherit.Master && portableText(eff, node):
+		return eff
+	}
+	return nil
 }
 
 // buildReplaceShape builds the replaceShape of node at address addr
 // from the page's resolver r: the shown body parsed once, the shown
-// formats of the sheet that owns the shown Text, and the shape's own
-// Character and Paragraph sections as stored.
+// formats of the sheet that owns the shown Text, and the shown Text
+// as stored (storedText).
 func buildReplaceShape(node *tree.Node, addr string, r *inherit.Resolver) *replaceShape {
 	sh := textShapeOf(node)
 	eff, origin := r.Text(sh)
-	st := &replaceShape{addr: addr, node: node, shape: sh, origin: origin, sections: replaceSections(node)}
+	st := &replaceShape{addr: addr, node: node, shape: sh, res: r, origin: origin}
 	if eff == nil {
 		return st
 	}
-	if origin == inherit.Local {
-		st.stored = eff
-	}
+	st.stored = storedText(eff, origin, node)
 	st.body, _ = text.Parse(eff)
 	owner := sh
 	if origin == inherit.Master {
@@ -174,25 +193,6 @@ func buildReplaceShape(node *tree.Node, addr string, r *inherit.Resolver) *repla
 	}
 	st.form = textSetFormats(r, owner)
 	return st
-}
-
-// replaceSections returns the bytes of node's own Character and
-// Paragraph Sections in document order, so a write through SetText
-// (which replaces those sections) puts back exactly the rows the
-// shape already stored.
-func replaceSections(node *tree.Node) []byte {
-	var out []byte
-	for c := range node.ElementsSeq() {
-		if c.Kind() != tree.ElementNode || c.Local() != vsd.ElemSection || !vsd.IsMain(c.Space()) {
-			continue
-		}
-		n, _ := c.Attr("N")
-		if n != vsd.SectionCharacter && n != vsd.SectionParagraph {
-			continue
-		}
-		out = append(out, c.Bytes()...)
-	}
-	return out
 }
 
 // replaceShape runs text.replace at one shape: count the matches in
@@ -325,10 +325,8 @@ func (s *TextReplaceSpec) replacePage(ws *edit.Workspace, page *replacePage, _ s
 				owner = master
 			}
 		}
-		st := &replaceShape{addr: vsd.ShapeID(page.addr, id, seen[id]), node: n, shape: sh, body: body, origin: origin, sections: replaceSections(n)}
-		if origin == inherit.Local {
-			st.stored = eff
-		}
+		st := &replaceShape{addr: vsd.ShapeID(page.addr, id, seen[id]), node: n, shape: sh, res: page.res, body: body, origin: origin}
+		st.stored = storedText(eff, origin, n)
 		st.form = textSetFormats(page.res, owner)
 		st.matches = selected
 		targets = append(targets, st)
@@ -515,30 +513,99 @@ func applyReplace(body text.Body, matches []replaceMatch, with string) text.Body
 	return text.Body{Paras: paras, Terminated: body.Terminated}
 }
 
-// write replaces the shown text of st with matches replaced by with:
-// in the shape's own stored Text, only the matched spans change
-// (replaceInStored); otherwise (a match merging runs, a shape showing
-// its master's text) the Text element is emitted from the new body
-// under the shown formats (so cp and pp markers are kept). The shape's own
-// Character and Paragraph sections are put back as stored, which
-// for a shape showing its master's text copies no master rows.
+// write replaces the shown text of st with matches replaced by with,
+// changing only the shape's Text (edit.ReplaceText: its Character and
+// Paragraph sections stay where and as stored). When the new text is
+// the input's (replaceRestore), the input's own Text is put back
+// instead (R2(b)), which for a shape that showed its master's text
+// takes the local Text away. Otherwise the stored Text (its own or its
+// master's) changes only in the matched spans (replaceInStored);
+// failing that, the Text element is emitted from the new body under
+// the shown formats (so cp and pp markers are kept).
 func (st *replaceShape) write(ws *edit.Workspace, matches []replaceMatch, with string) error {
+	body := applyReplace(st.body, matches, with)
+	restored, err := st.restore(ws, body)
+	if err != nil || restored {
+		return replaceWriteErr(err)
+	}
 	textEl, ok := replaceInStored(st.stored, st.body, matches, with)
 	if !ok {
-		body := applyReplace(st.body, matches, with)
-		var err error
 		if _, textEl, err = emit.TextXML(body, st.form); err != nil {
 			return cli.Errorf(cli.CodeOperationFailed, "select", "%s", err)
 		}
 	}
-	if err := ws.SetText(st.addr, st.sections, textEl); err != nil {
-		if errors.Is(err, edit.ErrNotFound) {
-			return cli.Errorf(cli.CodeNotFound, "at", "%s", err)
-		}
-		if _, ok := errors.AsType[*edit.Unreadable](err); ok {
-			return err
-		}
-		return cli.Errorf(cli.CodeOperationFailed, "at", "%s", err)
+	return replaceWriteErr(ws.ReplaceText(st.addr, textEl))
+}
+
+// restore puts back the input's own Text and Character and Paragraph
+// sections of st (edit.RestoreText) and reports true when body, the
+// text after the replace, is the body the input showed (the same
+// paragraphs, runs, cp, pp and field markers) and the shape's
+// Character and Paragraph sections are still the input's: then the
+// input's bytes read exactly as the text would. A shape the plan made,
+// or whose input text the edit layer did not record, reports false.
+func (st *replaceShape) restore(ws *edit.Workspace, body text.Body) (bool, error) {
+	orig, ok, err := ws.InputTextShape(st.addr)
+	if err != nil || !ok {
+		return false, err
 	}
-	return nil
+	in := *st.shape
+	in.Sheet, _ = sheet.Index(orig)
+	eff, _ := st.res.Text(&in)
+	if eff == nil {
+		return false, nil
+	}
+	inBody, _ := text.Parse(eff)
+	if !sameBody(inBody, body) || !bytes.Equal(textSections(orig), textSections(st.node)) {
+		return false, nil
+	}
+	if err := ws.RestoreText(st.addr); err != nil {
+		if errors.Is(err, edit.ErrNoInputText) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// sameBody reports whether a and b hold the same paragraphs with the
+// same pp markers and the same runs (text, cp, breaks and fields).
+func sameBody(a, b text.Body) bool {
+	return a.Terminated == b.Terminated && slices.EqualFunc(a.Paras, b.Paras, func(p, q text.Para) bool {
+		return p.PP == q.PP && slices.Equal(p.Runs, q.Runs)
+	})
+}
+
+// textSections returns the bytes of node's own Character and Paragraph
+// Sections in document order.
+func textSections(node *tree.Node) []byte {
+	var out []byte
+	for c := range node.ElementsSeq() {
+		if c.Kind() != tree.ElementNode || c.Local() != vsd.ElemSection || !vsd.IsMain(c.Space()) {
+			continue
+		}
+		n, _ := c.Attr("N")
+		if n != vsd.SectionCharacter && n != vsd.SectionParagraph {
+			continue
+		}
+		out = append(out, c.Bytes()...)
+	}
+	return out
+}
+
+// replaceWriteErr returns err of an edit-layer call of text.replace
+// in the contract's terms: a missing shape is not_found at at, an
+// unreadable part stays unreadable_target, anything else is
+// operation_failed at at; nil stays nil.
+func replaceWriteErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, edit.ErrNotFound):
+		return cli.Errorf(cli.CodeNotFound, "at", "%s", err)
+	}
+	if _, ok := errors.AsType[*edit.Unreadable](err); ok {
+		return err
+	}
+	return cli.Errorf(cli.CodeOperationFailed, "at", "%s", err)
 }

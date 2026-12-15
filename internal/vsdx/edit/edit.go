@@ -653,21 +653,9 @@ func (w *Workspace) connectPos(connects *tree.Node, nodes []*tree.Node, i int) (
 // sections with emit.TextXML's bytes (sections placed by the
 // corpus-derived child order). Chunk E1.
 func (w *Workspace) SetText(shape string, sections, text []byte) error {
-	a, err := vsd.Parse(shape)
-	if err != nil {
-		return fmt.Errorf("vsdx edit: %w", err)
-	}
-	if a.Kind != vsd.KindShape || a.InMaster {
-		return fmt.Errorf("vsdx edit: %s: want a shape address (page0/s5)", shape)
-	}
-	page := vsd.Address{Kind: vsd.KindPage, Container: a.Container, PageDup: a.PageDup}
-	_, part, d, err := w.pageTree(page)
+	part, shapeNode, err := w.textShape(shape)
 	if err != nil {
 		return err
-	}
-	shapeNode := w.shapeIndexFor(part, d.Root()).find(a.Shape, a.Dup)
-	if shapeNode == nil {
-		return fmt.Errorf("%w: %s", ErrNotFound, shape)
 	}
 	var sectionNodes []*tree.Node
 	if len(bytes.TrimSpace(sections)) > 0 {
@@ -682,16 +670,9 @@ func (w *Workspace) SetText(shape string, sections, text []byte) error {
 			sectionNodes = append(sectionNodes, n)
 		}
 	}
-	var textNode *tree.Node
-	if len(bytes.TrimSpace(text)) > 0 {
-		parsed, err := w.core.Parse(shapeNode, text, nil)
-		if err != nil {
-			return fmt.Errorf("vsdx edit: text: %w", err)
-		}
-		if len(parsed) != 1 || parsed[0].Kind() != tree.ElementNode || !isElem(parsed[0], vsd.ElemText) {
-			return errors.New("vsdx edit: text fragment is not a single Text element")
-		}
-		textNode = parsed[0]
+	textNode, err := w.parseText(shapeNode, text)
+	if err != nil {
+		return err
 	}
 	w.noteText(part, shapeNode)
 	h := w.core.Target(part, shape, []*tree.Node{shapeNode})
@@ -714,24 +695,7 @@ func (w *Workspace) SetText(shape string, sections, text []byte) error {
 			return err
 		}
 	}
-	if old := child(shapeNode, vsd.ElemText); old != nil && textNode == nil {
-		if err := h.Remove(core.Path{vsdxNS.Name(vsd.ElemText)}); err != nil {
-			return err
-		}
-	} else if old != nil {
-		if err := h.ReplaceWith(old, textNode); err != nil {
-			return err
-		}
-	} else if textNode != nil {
-		pos, err := w.core.SlotEnd(shapeNode, "v:Shape", vsdxNS.Name(vsd.ElemText), true, nil, nil)
-		if err != nil {
-			return err
-		}
-		if err := w.core.Insert(part, pos, textNode, nil); err != nil {
-			return err
-		}
-	}
-	return nil
+	return w.putText(part, h, shapeNode, textNode)
 }
 
 // SetCells sets shape-level or page-sheet cells (name, V, U, F; an

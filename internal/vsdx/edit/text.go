@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 
@@ -183,4 +184,98 @@ func (w *Workspace) textPos(node *tree.Node, rec *textOriginal, i int, copies ma
 		return core.Position{}, fmt.Errorf("vsdx edit: %w", err)
 	}
 	return pos, nil
+}
+
+// ReplaceText replaces only a shape's own Text with text (one Text
+// element), or puts text at the end of the Text slot when the shape
+// has none (it showed its master's text); its Character and Paragraph
+// sections stay where and as they are stored. It records the shape's
+// input text parts first, as SetText does, so RestoreText can put them
+// back. text.replace writes through it: the replace changes nothing
+// but the text.
+func (w *Workspace) ReplaceText(shape string, text []byte) error {
+	part, shapeNode, err := w.textShape(shape)
+	if err != nil {
+		return err
+	}
+	textNode, err := w.parseText(shapeNode, text)
+	if err != nil {
+		return err
+	}
+	if textNode == nil {
+		return errors.New("vsdx edit: ReplaceText needs a Text element")
+	}
+	w.noteText(part, shapeNode)
+	return w.putText(part, w.core.Target(part, shape, []*tree.Node{shapeNode}), shapeNode, textNode)
+}
+
+// InputTextShape is InputShape for text.replace: it finds the shape
+// through the page's shape index, the lookup SetText and ReplaceText
+// use, so a page-wide replace looks each shape up in constant time.
+func (w *Workspace) InputTextShape(shape string) (*tree.Node, bool, error) {
+	part, node, err := w.textShape(shape)
+	if err != nil {
+		return nil, false, err
+	}
+	return w.InputSheet(part, node)
+}
+
+// textShape returns the part and the node of the page shape at shape
+// (a shape address, not a master's), through the page's shape index;
+// a missing shape is an ErrNotFound error.
+func (w *Workspace) textShape(shape string) (string, *tree.Node, error) {
+	a, err := vsd.Parse(shape)
+	if err != nil {
+		return "", nil, fmt.Errorf("vsdx edit: %w", err)
+	}
+	if a.Kind != vsd.KindShape || a.InMaster {
+		return "", nil, fmt.Errorf("vsdx edit: %s: want a shape address (page0/s5)", shape)
+	}
+	page := vsd.Address{Kind: vsd.KindPage, Container: a.Container, PageDup: a.PageDup}
+	_, part, d, err := w.pageTree(page)
+	if err != nil {
+		return "", nil, err
+	}
+	shapeNode := w.shapeIndexFor(part, d.Root()).find(a.Shape, a.Dup)
+	if shapeNode == nil {
+		return "", nil, fmt.Errorf("%w: %s", ErrNotFound, shape)
+	}
+	return part, shapeNode, nil
+}
+
+// parseText parses text, in the scope of shapeNode, as the one Text
+// element it must be; empty text (after whitespace) is nil.
+func (w *Workspace) parseText(shapeNode *tree.Node, text []byte) (*tree.Node, error) {
+	if len(bytes.TrimSpace(text)) == 0 {
+		return nil, nil
+	}
+	parsed, err := w.core.Parse(shapeNode, text, nil)
+	if err != nil {
+		return nil, fmt.Errorf("vsdx edit: text: %w", err)
+	}
+	if len(parsed) != 1 || parsed[0].Kind() != tree.ElementNode || !isElem(parsed[0], vsd.ElemText) {
+		return nil, errors.New("vsdx edit: text fragment is not a single Text element")
+	}
+	return parsed[0], nil
+}
+
+// putText makes textNode the Text of shapeNode in part through h: it
+// replaces the shape's Text in place, puts textNode at the end of the
+// Text slot when the shape has none, and removes the shape's Text
+// when textNode is nil.
+func (w *Workspace) putText(part string, h *core.Handle, shapeNode, textNode *tree.Node) error {
+	old := child(shapeNode, vsd.ElemText)
+	switch {
+	case old != nil && textNode == nil:
+		return h.Remove(core.Path{vsdxNS.Name(vsd.ElemText)})
+	case old != nil:
+		return h.ReplaceWith(old, textNode)
+	case textNode != nil:
+		pos, err := w.core.SlotEnd(shapeNode, "v:Shape", vsdxNS.Name(vsd.ElemText), true, nil, nil)
+		if err != nil {
+			return err
+		}
+		return w.core.Insert(part, pos, textNode, nil)
+	}
+	return nil
 }
