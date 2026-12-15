@@ -27,7 +27,7 @@ func odpMeta(t *testing.T, so, path string) string {
 	if err := os.WriteFile(src, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := soffice.Run(3*time.Minute, work, so, "-env:UserInstallation=file://"+filepath.Join(work, "profile"),
+	out, err := soffice.Run(soffice.Within(t, 3*time.Minute), work, so, "-env:UserInstallation=file://"+filepath.Join(work, "profile"),
 		"--headless", "--norestore", "--nolockcheck", "--nodefault", "--nologo", "--convert-to", "odp", "--outdir", work, src)
 	if err != nil {
 		t.Fatalf("soffice: %v: %s", err, out)

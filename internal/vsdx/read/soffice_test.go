@@ -49,7 +49,7 @@ func convertToSVG(t *testing.T, bin, srcPath string) string {
 		t.Fatalf("output dir: %v", err)
 	}
 	profile := filepath.Join(dir, "profile")
-	out, err := soffice.Run(60*time.Second, dir, bin,
+	out, err := soffice.Run(soffice.Within(t, 60*time.Second), dir, bin,
 		"-env:UserInstallation=file://"+profile,
 		"--headless", "--norestore", "--nolockcheck", "--nodefault", "--nologo",
 		"--convert-to", "svg", "--outdir", outdir, src)

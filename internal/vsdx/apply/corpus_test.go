@@ -284,7 +284,7 @@ func libreOfficePages(t *testing.T, outputs []string, want map[string]int) (chec
 		"--convert-to", "pdf", "--outdir", outdir,
 	}
 	args = append(args, inputs...)
-	out, err := soffice.Run(120*time.Second, dir, bin, args...)
+	out, err := soffice.Run(soffice.Within(t, 120*time.Second), dir, bin, args...)
 	if err != nil {
 		return 0, []string{fmt.Sprintf("soffice convert: %v: %s", err, strings.TrimSpace(string(out)))}
 	}

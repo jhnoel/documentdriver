@@ -83,7 +83,7 @@ func acceptanceSVG(t *testing.T, bin string, data []byte) string {
 	if err := os.MkdirAll(outdir, 0o700); err != nil {
 		t.Fatalf("output dir: %v", err)
 	}
-	out, err := soffice.Run(60*time.Second, dir, bin,
+	out, err := soffice.Run(soffice.Within(t, 60*time.Second), dir, bin,
 		"-env:UserInstallation=file://"+filepath.Join(dir, "profile"),
 		"--headless", "--norestore", "--nolockcheck", "--nodefault", "--nologo",
 		"--convert-to", "svg", "--outdir", outdir, src)

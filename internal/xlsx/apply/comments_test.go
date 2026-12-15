@@ -446,7 +446,7 @@ func TestCommentsLibreOffice(t *testing.T) {
 		}
 		profile := (&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(dir, "profile"))}).String()
 		conv := filepath.Join(dir, "conv")
-		if b, err := soffice.Run(2*time.Minute, "", bin, "-env:UserInstallation="+profile, "--headless", "--norestore", "--nologo",
+		if b, err := soffice.Run(soffice.Within(t, 2*time.Minute), "", bin, "-env:UserInstallation="+profile, "--headless", "--norestore", "--nologo",
 			"--nodefault", "--nolockcheck", "--convert-to", "xlsx", "--outdir", conv, out); err != nil {
 			t.Fatalf("soffice: %v: %s", err, b)
 		}
