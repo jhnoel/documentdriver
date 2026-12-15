@@ -872,7 +872,12 @@ array formula, a data table, a table crossed by a column shift, an
 extension list reference at or after the shift, or a reference to the
 sheet from another workbook) is refused with `operation_failed`, and
 `detail` names the construct. Anything not on either list is never
-touched.
+touched. Conditional-format and data-validation formulas are relative
+to the top-left cell of their range, as Excel keeps them: when a delete
+removes that cell, they are re-anchored at the range's new top-left
+cell, so each remaining cell keeps referring to what it referred to,
+and only a reference into the deleted rows or columns becomes `#REF!`
+(a `ref-error` hazard).
 
 **vsdx**:
 
@@ -1896,7 +1901,8 @@ Hazard kinds:
 - **xlsx**: `stale-values` (cached values may be out of date: the save
   asked Excel to recalculate, §9; `new` is true on the plan that first
   set the request), `ref-error` (a delete turned a reference into
-  `#REF!`; `id` is the cell or name), and the findings of the integrity
+  `#REF!`; `id` is the cell or name, or for a conditional format or a
+  data validation the first area of its range after the delete), and the findings of the integrity
   check on the parts the plan touched, which are pre-existing (`new`
   false), as in docx.
 - **vsdx**: `stale-connector` and `dangling-glue` as pptx (vsdx
@@ -2006,7 +2012,8 @@ are the precise rules.
   `row.format` and `column.format` report no unit. A plan that changes
   nothing reports `changed: []`.
 - **Hazards:** `stale-values` with `id` `"workbook"`; `ref-error` with `id`
-  the cell or the name, `new` true; gate findings with `kind` the check's
+  the cell or the name (a conditional format's or data validation's
+  first area, `"Budget!A1:A9"`), `new` true; gate findings with `kind` the check's
   kind and `id` the part without its leading slash.
 - **`apply --recalc` and `create --recalc`:** after the gate, LibreOffice
   headless computes the formula values on a private copy (a private
