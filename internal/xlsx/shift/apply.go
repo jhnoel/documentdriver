@@ -41,7 +41,7 @@ type Report struct {
 // when it needs nothing; DefinedName over each definedName; Table over
 // each table part of the sheet), and only when none refused writes them:
 // Sheet.SetPieces, Sheet.SetFormulaText per FormulaEdit (masters stay shared), the definedNames'
-// text (SetDefinedNameText) and the table parts (SetPartText). It
+// text (SetDefinedNameTexts, one call for all of them) and the table parts (SetPartText). It
 // marks values and formulas (Sheet.SetText does). The glue in
 // ops/structural.go records the edit in Env.Shifted. Errors are *Refused, *edit.Unreadable,
 // edit.ErrNotFound (the sheet) or a bug.
@@ -162,13 +162,17 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 			}
 		}
 	}
+	var nameEdits []edit.NameText
 	for i, name := range names {
 		if nameTexts[i] != name.Text {
-			if err := ws.SetDefinedNameText(i, nameTexts[i]); err != nil {
-				return Report{}, err
-			}
-			ws.MarkValues()
+			nameEdits = append(nameEdits, edit.NameText{Index: i, Text: nameTexts[i]})
 		}
+	}
+	if len(nameEdits) > 0 {
+		if err := ws.SetDefinedNameTexts(nameEdits); err != nil {
+			return Report{}, err
+		}
+		ws.MarkValues()
 	}
 	for i, table := range tables {
 		if err := ws.SetPartText(table.Part, tableTexts[i]); err != nil {

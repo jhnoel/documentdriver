@@ -192,13 +192,6 @@ func (w *Workspace) DeleteDefinedName(name, sheet string) error {
 	return nil
 }
 
-// SetDefinedNameText rewrites the stored formula of the i-th definedName
-// in document order (the structural shift's write-back of
-// shift.DefinedName).
-func (w *Workspace) SetDefinedNameText(i int, text string) error {
-	return w.SetDefinedNameTexts([]NameText{{Index: i, Text: text}})
-}
-
 // NameText is a new stored formula for the Index-th definedName in
 // document order.
 type NameText struct {
@@ -207,7 +200,8 @@ type NameText struct {
 }
 
 // SetDefinedNameTexts rewrites the stored formula of each named
-// definedName, in one walk of the names and with one workbook handle,
+// definedName (the structural shift's write-back of shift.DefinedName,
+// and sheet.rename's and sheet.delete's), in one walk of the names and with one workbook handle,
 // so its cost is linear in the names, not in the names times the
 // edits; edits are in ascending Index order. An edit whose text the
 // name already has changes nothing; an index that is not ascending or
