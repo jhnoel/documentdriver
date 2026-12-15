@@ -2,6 +2,7 @@ package view
 
 import (
 	"errors"
+	"slices"
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -18,10 +19,11 @@ import (
 // paragraphs. It reports false when the copy cannot be settled; the caller
 // then renders the view from the unsettled document.
 func renderSettled(d *model.Document, v View, opt Options, agent bool) (*Rendered, bool, error) {
-	cp, orig, ok, err := settleMain(d, v)
+	sm, ok, err := settleMain(d, v)
 	if !ok || err != nil {
 		return nil, false, err
 	}
+	cp, orig := sm.cp, sm.orig
 	accept := v == Final
 	source := d.ParaIDs().IDs
 	overlay := map[string]*model.XML{}
@@ -69,42 +71,60 @@ func renderSettled(d *model.Document, v View, opt Options, agent bool) (*Rendere
 	return out, true, nil
 }
 
+// settledMain is a settled copy of the main document (settleMain).
+type settledMain struct {
+	// cp is the settled copy read renders the view from.
+	cp *model.XML
+	// orig maps each paragraph of the copy that has an address to the
+	// source paragraph whose address read shows for it.
+	orig map[*tree.Node]*tree.Node
+	// parts maps each paragraph of the copy to the source paragraphs
+	// whose content it holds, in order: its own alone, unless settling
+	// joined others into it (a paragraph mark the view removes).
+	parts map[*tree.Node][]*tree.Node
+}
+
 // settleMain settles a private copy of the main document for view v
-// (Final accepts every revision, Original rejects them) and maps each
-// paragraph of the copy that has one to the source paragraph whose
-// address read shows for it (orig). It reports false, with no error,
-// when no copy can be settled; read then renders the view from the
-// unsettled document.
-func settleMain(d *model.Document, v View) (cp *model.XML, orig map[*tree.Node]*tree.Node, ok bool, err error) {
+// (Final accepts every revision, Original rejects them), recording for
+// each paragraph of the copy the source paragraph whose address read
+// shows for it and the source paragraphs whose content it holds. It
+// reports false, with no error, when no copy can be settled; read then
+// renders the view from the unsettled document.
+func settleMain(d *model.Document, v View) (settledMain, bool, error) {
 	b, err := d.Pkg.DocumentXML()
 	if err != nil {
-		return nil, nil, false, nil //nolint:nilerr // no copy: the caller renders unsettled, as docxdriver does
+		return settledMain{}, false, nil //nolint:nilerr // no copy: the caller renders unsettled, as docxdriver does
 	}
-	cp, err = model.ParseXML(b)
+	cp, err := model.ParseXML(b)
 	if err != nil {
-		return nil, nil, false, nil //nolint:nilerr // as above
+		return settledMain{}, false, nil //nolint:nilerr // as above
 	}
 	originals, copies := d.XML.AllParagraphs(), cp.AllParagraphs()
 	if len(originals) != len(copies) {
-		return nil, nil, false, nil
+		return settledMain{}, false, nil
 	}
 	source := d.ParaIDs().IDs
-	orig = make(map[*tree.Node]*tree.Node, len(copies))
+	sm := settledMain{cp: cp, orig: make(map[*tree.Node]*tree.Node, len(copies)), parts: make(map[*tree.Node][]*tree.Node, len(copies))}
 	for i, c := range copies {
+		sm.parts[c] = []*tree.Node{originals[i]}
 		if _, ok := source[originals[i]]; ok {
-			orig[c] = originals[i]
+			sm.orig[c] = originals[i]
 		}
 	}
 	moved := func(from, to *tree.Node) {
-		if o, ok := orig[from]; ok {
-			orig[to] = o
+		if o, ok := sm.orig[from]; ok {
+			sm.orig[to] = o
 		}
 	}
-	if _, err := revise.Settle(core.Private(docxedit.Format, cp.Root()), revise.Scope(cp), revise.Options{Accept: v == Final, Moved: moved, DropEmptiedLinks: true}); err != nil {
+	join := func(_ *core.Handle, survivor, absorbed *tree.Node) error {
+		sm.parts[survivor] = append(slices.Clone(sm.parts[absorbed]), sm.parts[survivor]...)
+		return nil
+	}
+	if _, err := revise.Settle(core.Private(docxedit.Format, cp.Root()), revise.Scope(cp), revise.Options{Accept: v == Final, Join: join, Moved: moved, DropEmptiedLinks: true}); err != nil {
 		if errors.Is(err, revise.ErrSettle) {
-			return nil, nil, false, nil
+			return settledMain{}, false, nil
 		}
-		return nil, nil, false, err
+		return settledMain{}, false, err
 	}
-	return cp, orig, true, nil
+	return sm, true, nil
 }

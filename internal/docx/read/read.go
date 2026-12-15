@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
@@ -218,14 +217,16 @@ func listing(v Object, kind string) Object {
 // Find runs the find command: the paragraph entries whose text in view
 // contains query, the body's (paragraphEntries) then those of the
 // headers, footers and notes read shows (storyEntries). viewName is
-// "markup", "final" or "original". A paragraph read does not show with
-// its own address in that view is not listed: one in a vertically merged
-// continuation cell or a removed row, and, in the final and original
-// views, one a tracked change removes or joins into the next paragraph
-// (view.ForDocument). find lists only what read shows. With
-// ignoreCase, query and text are compared by simple Unicode case folding
-// (casefold.Simple), the rule of every tool's find; the text a match
-// reports is the stored text, never the folded one.
+// "markup", "final" or "original". find searches the text read shows in
+// that view under the address read shows it under (matcher): a paragraph
+// read does not show with its own address is not listed (one in a
+// vertically merged continuation cell or a removed row, and, in the final
+// and original views, one a tracked change removes or joins into the
+// next), and text the view joins into a paragraph is found there, with a
+// note naming the paragraph plans address it in. With ignoreCase, query
+// and text are compared by simple Unicode case folding (casefold.Simple),
+// the rule of every tool's find; the text a match reports is the stored
+// text, never the folded one.
 func Find(input []byte, query string, ignoreCase bool, viewName string, opt Options) (Result, error) {
 	res := Result{Base: SourceHash(input)}
 	st, msg := parse(input)
@@ -244,17 +245,15 @@ func Find(input []byte, query string, ignoreCase bool, viewName string, opt Opti
 	if err != nil {
 		return Result{}, err
 	}
-	needle := query
-	if ignoreCase {
-		needle = casefold.Simple(query)
+	ids := map[*tree.Node]string{}
+	for p, id := range st.ParaIDs().IDs {
+		ids[p] = id.ID
 	}
-	keep := func(p *tree.Node, text string) bool {
-		if ignoreCase {
-			text = casefold.Simple(text)
-		}
-		return containsString(text, needle) && shown.Shown(p)
+	for _, p := range view.StoryParagraphs(st) {
+		ids[p.Node] = p.ID
 	}
-	entries, err := paragraphEntries(st, v, opt, keep)
+	m := matcher{shown: shown, view: v, ids: ids, query: query, ignoreCase: ignoreCase, pkg: st.Pkg}
+	entries, err := paragraphEntries(st, opt, m.match)
 	if err != nil {
 		return Result{}, err
 	}
@@ -262,7 +261,7 @@ func Find(input []byte, query string, ignoreCase bool, viewName string, opt Opti
 	if s := shown.Settled(); s != nil {
 		main = s
 	}
-	stories, err := storyEntries(st, main, v, opt, keep)
+	stories, err := storyEntries(st, main, ids, v, opt, m.match)
 	if err != nil {
 		return Result{}, err
 	}

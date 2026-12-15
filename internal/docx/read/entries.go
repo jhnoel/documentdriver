@@ -1,8 +1,6 @@
 package read
 
 import (
-	"strings"
-
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -13,22 +11,23 @@ import (
 // selectable (current-view) text, equations (as LaTeX, with the content
 // the LaTeX leaves out), style, list label (number)
 // and list membership. Labels and lists are counted as the markup view
-// shows them, whatever view the text is in. keep, when not nil, selects
-// the entries by their paragraph and text first, so equations are
-// converted only for the entries returned.
-func paragraphEntries(st *model.Document, v model.View, opt Options, keep func(p *tree.Node, text string) bool) ([]Object, error) {
+// shows them, whatever view the text is in. match gives each
+// paragraph's text, as read shows it under the paragraph's address, and
+// whether to list it, so equations are converted only for the entries
+// returned.
+func paragraphEntries(st *model.Document, opt Options, match func(p *tree.Node) (string, bool)) ([]Object, error) {
 	ids := st.ParaIDs()
 	markers := st.ListMarkers(model.All)
 	lists := st.Lists(model.All)
 	paras := st.XML.Paragraphs()
 	out := make([]Object, 0, len(paras))
 	for _, p := range paras {
-		text := model.ParagraphText(p.Node, v)
-		if keep != nil && !keep(p.Node, text) {
+		text, ok := match(p.Node)
+		if !ok {
 			continue
 		}
 		id, hasID := ids.IDs[p.Node]
-		e, err := paragraphEntry(p.Node, text, id.ID, hasID, v, opt)
+		e, err := paragraphEntry(p.Node, text, id.ID, hasID, opt)
 		if err != nil {
 			return nil, err
 		}
@@ -52,18 +51,18 @@ func paragraphEntries(st *model.Document, v model.View, opt Options, keep func(p
 	return out, nil
 }
 
-// paragraphEntry is the find entry of paragraph p whose text in view v
-// is text: the text, the selectable (current-view) text when it differs,
+// paragraphEntry is the find entry of paragraph p whose text read shows
+// is text: the text, the selectable text (p's own current text, what
+// select matches) when it differs (in the final view only when the view
+// joins another paragraph's text into p's),
 // the address id when hasID, the paragraph's current equations (as LaTeX,
 // with the content the LaTeX leaves out) and its style. The caller adds
 // what depends on the paragraph's story (a body paragraph's index and
 // list facts, another story's name).
-func paragraphEntry(p *tree.Node, text, id string, hasID bool, v model.View, opt Options) (Object, error) {
+func paragraphEntry(p *tree.Node, text, id string, hasID bool, opt Options) (Object, error) {
 	e := Object{"text": text}
-	if v != model.Current {
-		if current := model.ParagraphText(p, model.Current); current != text {
-			e["selectable_text"] = current
-		}
+	if current := model.ParagraphText(p, model.Current); current != text {
+		e["selectable_text"] = current
 	}
 	if hasID {
 		e["id"] = id
@@ -100,6 +99,3 @@ func paragraphEntry(p *tree.Node, text, id string, hasID bool, v model.View, opt
 	}
 	return e, nil
 }
-
-// containsString reports whether haystack contains needle.
-func containsString(haystack, needle string) bool { return strings.Contains(haystack, needle) }

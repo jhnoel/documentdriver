@@ -1,6 +1,8 @@
 package view
 
 import (
+	"slices"
+
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -65,24 +67,48 @@ func hiddenCells(t *tree.Node, v View) map[*tree.Node]bool {
 }
 
 // Visibility answers, for one view, whether read shows a paragraph with
-// its own address. It caches what it judges (each table's hidden cells,
-// each block list's hidden paragraphs), so one Visibility serves a whole
-// listing; it must not outlive an edit to what it has judged.
+// its own address, and what read renders under that address. It caches
+// what it judges (each table's hidden cells, each block list's groups),
+// so one Visibility serves a whole listing; it must not outlive an edit
+// to what it has judged.
 type Visibility struct {
 	view   View
 	tables map[*tree.Node]map[*tree.Node]bool
-	// blocks are the paragraphs each block list (keyed by its container)
-	// leaves out in an unsettled render (blockStep).
-	blocks map[*tree.Node]map[*tree.Node]bool
+	// blocks are the block lists (keyed by their container) laid out for
+	// an unsettled render (blockStep).
+	blocks map[*tree.Node]blockLayout
 	// main is the root of the main document whose paragraphs kept
 	// judges; nil when read renders the view unsettled.
 	main *tree.Node
 	// settled is the settled copy of the main document read renders the
 	// view from; nil when it renders unsettled.
 	settled *model.XML
-	// kept are the main document's paragraphs whose address the settled
-	// render of the view shows (ForDocument).
-	kept map[*tree.Node]bool
+	// kept maps each main-document paragraph whose address the settled
+	// render of the view shows to what it renders there (ForDocument).
+	kept map[*tree.Node]Rendering
+}
+
+// Rendering is what read renders under one paragraph's address in a
+// view: Node is the paragraph whose text the render shows (a paragraph
+// of the settled copy in the final and original views, else the
+// addressed paragraph), and Parts are the paragraphs of the document, in
+// order, whose content the view shows there: the addressed paragraph
+// alone, unless the view joins others into it (their paragraph marks are
+// tracked deletions in the final view, insertions in the original view).
+// Joined is true when Node is the addressed paragraph's group (Parts
+// rendered one after the other) rather than one paragraph.
+type Rendering struct {
+	Node   *tree.Node
+	Parts  []*tree.Node
+	Joined bool
+}
+
+// blockLayout is one block list laid out for an unsettled render: the
+// paragraphs it leaves out and the paragraph groups it shows, keyed by
+// their last paragraph (blockStep).
+type blockLayout struct {
+	hidden map[*tree.Node]bool
+	groups map[*tree.Node][]*tree.Node
 }
 
 // NewVisibility returns a Visibility for view v that judges a paragraph
@@ -90,23 +116,24 @@ type Visibility struct {
 // markup, the block lists (blockStep). In the markup view this is what
 // read shows; ForDocument is exact in every view.
 func NewVisibility(v View) *Visibility {
-	return &Visibility{view: v, tables: map[*tree.Node]map[*tree.Node]bool{}, blocks: map[*tree.Node]map[*tree.Node]bool{}}
+	return &Visibility{view: v, tables: map[*tree.Node]map[*tree.Node]bool{}, blocks: map[*tree.Node]blockLayout{}}
 }
 
 // ForDocument returns the Visibility of read's render of d in view v.
 // read renders the final and original views from a settled copy of the
 // main document (renderSettled); a main-document paragraph is then shown
 // when the copy keeps a paragraph carrying its address outside a cell
-// the copy's tables hide. A paragraph a tracked change removes, or joins
-// into the next by removing its mark, is not shown. Other stories, and
-// every story when no copy can be settled, are judged by NewVisibility's
-// rules, which are how read renders them.
+// the copy's tables hide, and that copy paragraph is what read renders
+// under it. A paragraph a tracked change removes, or joins into the next
+// by removing its mark, is not shown under its own address. Other
+// stories, and every story when no copy can be settled, are judged by
+// NewVisibility's rules, which are how read renders them.
 func ForDocument(d *model.Document, v View) (*Visibility, error) {
 	s := NewVisibility(v)
 	if v == Markup {
 		return s, nil
 	}
-	cp, orig, ok, err := settleMain(d, v)
+	sm, ok, err := settleMain(d, v)
 	if err != nil {
 		return nil, err
 	}
@@ -115,26 +142,42 @@ func ForDocument(d *model.Document, v View) (*Visibility, error) {
 	}
 	copyShown := NewVisibility(v)
 	s.main = d.XML.Root()
-	s.settled = cp
-	s.kept = map[*tree.Node]bool{}
-	for _, c := range cp.AllParagraphs() {
-		if o, ok := orig[c]; ok && copyShown.Shown(c) {
-			s.kept[o] = true
+	s.settled = sm.cp
+	s.kept = map[*tree.Node]Rendering{}
+	for _, c := range sm.cp.AllParagraphs() {
+		if o, ok := sm.orig[c]; ok && copyShown.Shown(c) {
+			s.kept[o] = Rendering{Node: c, Parts: sm.parts[c]}
 		}
 	}
 	return s, nil
 }
 
+// Settled returns the settled copy of the main document that read renders
+// the view from (ForDocument), or nil when read renders the view from the
+// document itself. Its sections name the headers and footers the view
+// shows, and its note references the notes.
+func (s *Visibility) Settled() *model.XML { return s.settled }
+
 // Shown reports whether read shows paragraph p, with its own address,
-// in the view: for a main-document paragraph of a settled view, whether
-// the settled copy keeps it (ForDocument); otherwise false when p lies,
-// at any depth, inside a cell hiddenCells leaves out of its table, or,
-// outside markup, when its block list joins it into the next paragraph
-// or drops it (blockStep).
+// in the view (Rendered).
 func (s *Visibility) Shown(p *tree.Node) bool {
+	_, ok := s.Rendered(p)
+	return ok
+}
+
+// Rendered reports whether read shows paragraph p, with its own address,
+// in the view, and what it renders there. For a main-document paragraph
+// of a settled view, the settled copy decides (ForDocument). Otherwise p
+// is not shown when it lies, at any depth, inside a cell hiddenCells
+// leaves out of its table, or, outside markup, when its block list joins
+// it into the next paragraph or drops it (blockStep); a shown paragraph
+// renders as its group, the paragraphs joined into it and itself.
+func (s *Visibility) Rendered(p *tree.Node) (Rendering, bool) {
 	if s.kept != nil && s.inMain(p) {
-		return s.kept[p]
+		r, ok := s.kept[p]
+		return r, ok
 	}
+	own := Rendering{Node: p, Parts: []*tree.Node{p}}
 	for n := p.Parent(); n != nil; n = n.Parent() {
 		if !model.IsW(n, "tc") {
 			continue
@@ -152,36 +195,36 @@ func (s *Visibility) Shown(p *tree.Node) bool {
 			s.tables[t] = hidden
 		}
 		if hidden[n] {
-			return false
+			return Rendering{}, false
 		}
 	}
 	if s.view == Markup {
-		return true
+		return own, true
 	}
 	c := blockContainer(p)
 	if c == nil {
-		return true
+		return own, true
 	}
-	hidden, ok := s.blocks[c]
+	layout, ok := s.blocks[c]
 	if !ok {
-		hidden = map[*tree.Node]bool{}
+		layout = blockLayout{hidden: map[*tree.Node]bool{}, groups: map[*tree.Node][]*tree.Node{}}
 		if model.IsW(c, "body") {
 			for _, list := range partitionSections(c) {
-				hiddenInBlocks(list, s.view, hidden)
+				layoutBlocks(list, s.view, layout)
 			}
 		} else {
-			hiddenInBlocks(effectiveBlockChildren(c), s.view, hidden)
+			layoutBlocks(effectiveBlockChildren(c), s.view, layout)
 		}
-		s.blocks[c] = hidden
+		s.blocks[c] = layout
 	}
-	return !hidden[p]
+	if layout.hidden[p] {
+		return Rendering{}, false
+	}
+	if g, ok := layout.groups[p]; ok {
+		return Rendering{Node: p, Parts: g, Joined: true}, true
+	}
+	return own, true
 }
-
-// Settled returns the settled copy of the main document that read renders
-// the view from (ForDocument), or nil when read renders the view from the
-// document itself. Its sections name the headers and footers the view
-// shows, and its note references the notes.
-func (s *Visibility) Settled() *model.XML { return s.settled }
 
 // inMain reports whether p lies in the main document s.kept judges.
 func (s *Visibility) inMain(p *tree.Node) bool {
@@ -208,19 +251,22 @@ func blockContainer(p *tree.Node) *tree.Node {
 	return nil
 }
 
-// hiddenInBlocks adds to hidden the paragraphs of block list children
-// that read does not show with their own address in view v: a paragraph
-// the view drops, and every paragraph of a group but the last
-// (blockStep).
-func hiddenInBlocks(children []*tree.Node, v View, hidden map[*tree.Node]bool) {
+// layoutBlocks adds block list children, laid out for view v, to layout:
+// a paragraph the view drops and every paragraph of a group but the last
+// are hidden, and a group of more than one paragraph is recorded under
+// its last (blockStep).
+func layoutBlocks(children []*tree.Node, v View, layout blockLayout) {
 	for i := 0; i < len(children); {
 		kind, size := blockStep(children, i, v)
 		switch kind {
 		case blockVanished:
-			hidden[children[i]] = true
+			layout.hidden[children[i]] = true
 		case blockGroup:
 			for _, p := range children[i : i+size-1] {
-				hidden[p] = true
+				layout.hidden[p] = true
+			}
+			if size > 1 {
+				layout.groups[children[i+size-1]] = slices.Clip(children[i : i+size])
 			}
 		}
 		i += size

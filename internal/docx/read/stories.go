@@ -28,28 +28,24 @@ type storyParagraph struct {
 // endnotes whose references the view shows, each in the order first
 // referenced. An entry is paragraphEntry's with the story's name; its
 // id is the address the text operations resolve it by (view's
-// StoryParagraphs), absent when it has none. keep, when not nil,
-// selects the entries by their paragraph and text in view v. main is
+// StoryParagraphs, given in ids), absent when it has none. match gives each
+// paragraph's text as read shows it and whether to list it. main is
 // the main document read renders the view from (the settled copy in the
 // final and original views, view.Visibility.Settled): its sections name
 // the headers and footers and its references the notes.
-func storyEntries(st *model.Document, main *model.XML, v model.View, opt Options, keep func(p *tree.Node, text string) bool) ([]Object, error) {
+func storyEntries(st *model.Document, main *model.XML, ids map[*tree.Node]string, v model.View, opt Options, match func(p *tree.Node) (string, bool)) ([]Object, error) {
 	paras := shownStoryParagraphs(st, main, v)
 	if len(paras) == 0 {
 		return nil, nil
 	}
-	ids := map[*tree.Node]string{}
-	for _, p := range view.StoryParagraphs(st) {
-		ids[p.Node] = p.ID
-	}
 	var out []Object
 	for _, p := range paras {
-		text := model.ParagraphText(p.node, v)
-		if keep != nil && !keep(p.node, text) {
+		text, ok := match(p.node)
+		if !ok {
 			continue
 		}
 		id, hasID := ids[p.node]
-		e, err := paragraphEntry(p.node, text, id, hasID, v, opt)
+		e, err := paragraphEntry(p.node, text, id, hasID, opt)
 		if err != nil {
 			return nil, err
 		}
