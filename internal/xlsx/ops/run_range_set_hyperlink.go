@@ -1,11 +1,13 @@
 package ops
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
@@ -166,9 +168,13 @@ func linkTarget(s *edit.Sheet, rid string) (string, bool, error) {
 	return r.Target, true, nil
 }
 
-// linkRelsErr is the sheet's relationships failing to parse: the op's
+// linkRelsErr is the sheet's relationships failing to parse, or a new
+// relationships part that the content types cannot register: the op's
 // target cannot be edited safely.
 func linkRelsErr(err error) error {
+	if _, ok := errors.AsType[*opc.ContentTypesError](err); ok {
+		return FromEdit(err, "at")
+	}
 	return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "the sheet's relationships cannot be read", Detail: err.Error()}
 }
 

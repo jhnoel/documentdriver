@@ -67,7 +67,9 @@ func (o *DocumentSetProperties) Run(env *Env) error {
 	})
 	var ce *cli.Error
 	if errors.As(err, &ce) {
-		return Refuse(ce.Code, ce.Path, "%s", ce.Message)
+		r := Refuse(ce.Code, ce.Path, "%s", ce.Message)
+		r.Detail = ce.Detail
+		return r
 	}
 	return err
 }

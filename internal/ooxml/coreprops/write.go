@@ -198,7 +198,11 @@ func Set(pkg *opc.Package, w *core.Workspace, v Values, addPart AddPart) (bool, 
 // package does not relate as its core properties.
 func create(pkg *opc.Package, addPart AddPart) (string, error) {
 	if err := pkg.RegistersTypes(); err != nil {
-		return "", unreadable("", "a core properties part must be added, but "+err.Error())
+		e := &cli.Error{Code: cli.CodeUnreadableTarget, Message: "a core properties part must be added, but the package's content types cannot be edited safely", Detail: err.Error()}
+		if ct, ok := errors.AsType[*opc.ContentTypesError](err); ok {
+			e.Detail = ct.Detail()
+		}
+		return "", e
 	}
 	if _, err := pkg.Rels("/"); err != nil {
 		return "", unreadable("", "a core properties part must be added, but the package relationships cannot be read: "+err.Error())

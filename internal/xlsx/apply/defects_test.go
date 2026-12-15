@@ -244,3 +244,67 @@ func TestWorksheetUndeclaredRelNamespace(t *testing.T) {
 		}
 	})
 }
+
+// TestContentTypesUnregistrable: a content types stream no part can be
+// registered in (one that does not parse, as apache-poi 54764-2.xlsx's
+// undefined entity reference; one whose root is not Types) refuses,
+// up front with unreadable_target at the op, every op that would add a
+// part: sheet.add, comment.add (comments, VML and the sheet's
+// relationships), range.set_hyperlink with a url on a sheet without a
+// relationships part, range.format on a workbook without styles, and
+// document.set_properties on one without core properties; and the ops
+// that read the stream to drop or find parts (sheet.delete,
+// sheet.rename). An edit that touches no part's type still saves
+// (contract section 10).
+func TestContentTypesUnregistrable(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		for name, ct := range map[string]func(string) string{
+			"undefined entity": func(s string) string {
+				return strings.Replace(s, `</Types>`, `<Override PartName="/&lol;.xml" ContentType="text/xml"/></Types>`, 1)
+			},
+			"root not Types": func(s string) string {
+				return strings.ReplaceAll(strings.ReplaceAll(s, `<Types `, `<Typez `), `</Types>`, `</Typez>`)
+			},
+		} {
+			b := xlsxtest.Book{NoStyles: true, Sheets: []xlsxtest.Sheet{{Name: "A", Rows: `<row r="1"><c r="A1"><v>1</v></c></row>`}, {Name: "B"}}}
+			in := rewritten(t, b, func(part, body string) string {
+				if part == "[Content_Types].xml" {
+					return ct(body)
+				}
+				return body
+			})
+			for _, c := range []struct {
+				op    ops.Spec
+				path  string
+				parse bool // only when the stream does not parse
+			}{
+				{&ops.SheetAdd{Name: "New"}, "ops[1]", false},
+				{&ops.CommentAdd{At: ops.AtCell("A!A1"), Text: "note", Author: "me"}, "ops[1]", false},
+				{&ops.RangeSetHyperlink{At: ops.AtRange("A!B2"), URL: ops.Ptr("https://example.com/")}, "ops[1].at", false},
+				{&ops.RangeFormat{At: ops.AtRange("A!A1"), Bold: ops.Ptr(true)}, "ops[1].at", false},
+				{&ops.DocumentSetProperties{Title: ops.Ptr("T")}, "ops[1]", false},
+				// Dropping a part's override, and finding every part that
+				// can name a sheet,
+				// need the stream to parse (a root that is not Types reads
+				// as declaring nothing).
+				{&ops.SheetDelete{At: ops.AtSheet("sheet:B")}, "ops[1]", true},
+				{&ops.SheetRename{At: ops.AtSheet("sheet:B"), Name: "C"}, "ops[1]", true},
+			} {
+				if c.parse && name != "undefined entity" {
+					continue
+				}
+				_, err := Run(in, ops.NewPlan(&ops.CellSet{At: ops.AtCell("A!C3"), Value: ops.Num(2)}, c.op), Options{DryRun: true})
+				var e *cli.Error
+				if !errors.As(err, &e) || e.Code != cli.CodeUnreadableTarget || e.Path != c.path || !strings.Contains(e.Detail, "[Content_Types].xml") || strings.Contains(e.Message+e.Detail, "opc:") {
+					t.Errorf("%s: %T: %v (%+v)", name, c.op, err, e)
+				}
+			}
+			out := filepath.Join(t.TempDir(), "out.xlsx")
+			if _, err := Run(in, ops.NewPlan(&ops.CellSet{At: ops.AtCell("A!C3"), Value: ops.Num(2)}), Options{Out: out}); err != nil {
+				t.Errorf("%s: an edit that adds no part: %v", name, err)
+			} else if got := partOf(t, fileOf(t, out), "[Content_Types].xml"); got != partOf(t, fileOf(t, in), "[Content_Types].xml") {
+				t.Errorf("%s: the content types changed: %s", name, got)
+			}
+		}
+	})
+}

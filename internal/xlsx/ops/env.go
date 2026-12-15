@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ids"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
@@ -129,7 +130,9 @@ func Refuse(code, field, format string, args ...any) *Rejection {
 
 // FromEdit maps an error of the edit layer onto a Rejection at field:
 // edit.ErrNotFound is not_found, *edit.Unreadable unreadable_target with
-// its detail; a Rejection passes; anything else is returned as it is (a
+// its detail, and a content types stream no part can be registered in
+// (*opc.ContentTypesError) unreadable_target with what is wrong with it;
+// a Rejection passes; anything else is returned as it is (a
 // bug or an I/O failure: internal).
 func FromEdit(err error, field string) error {
 	if err == nil {
@@ -151,6 +154,13 @@ func FromEdit(err error, field string) error {
 			what = rest
 		}
 		return &Rejection{Code: cli.CodeNotFound, Field: field, Msg: "the workbook has no " + AgentText(what)}
+	}
+	var ct *opc.ContentTypesError
+	if errors.As(err, &ct) {
+		// A defect of the input's content types stream: the op that must
+		// register or drop a part's type refuses up front (contract
+		// section 10).
+		return &Rejection{Code: cli.CodeUnreadableTarget, Field: field, Msg: "the package's content types cannot be edited safely", Detail: ct.Detail()}
 	}
 	return err
 }

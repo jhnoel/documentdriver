@@ -32,7 +32,7 @@ func (o *SheetAdd) Run(env *Env) error {
 	}
 	ref, err := env.WS.AddSheet(o.Name)
 	if err != nil {
-		return FromEdit(err, "name")
+		return FromEdit(err, "")
 	}
 	env.Created = model.SheetID(ref.Name)
 	env.ChangedSheet(ref.Name, 0)

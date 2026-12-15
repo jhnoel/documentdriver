@@ -70,3 +70,26 @@ func TestSheetAddRelNamespaceOnEntries(t *testing.T) {
 		})
 	}
 }
+
+// TestContentTypesDefectCorpus: apache-poi 54764-2.xlsx's content types
+// stream does not parse (an entity the tool never expands): ops that
+// would register a part are unreadable_target at the op, with what is
+// wrong in detail; an edit that registers none still applies.
+func TestContentTypesDefectCorpus(t *testing.T) {
+	in := corpusFile(t, "repos/apache-poi/test-data/spreadsheet/54764-2.xlsx")
+	for _, op := range []string{
+		`{"op":"sheet.add","name":"N"}`,
+		`{"op":"comment.add","at":"Sheet1!A1","text":"t","author":"a"}`,
+		`{"op":"range.set_hyperlink","at":"Sheet1!A1","url":"https://example.com/"}`,
+		`{"op":"sheet.delete","at":"sheet:Sheet3"}`,
+	} {
+		code, _, errs := applyPlan(t, in, `{"ops":[`+op+`]}`, "")
+		if code != cli.ExitFailed || len(errs) != 1 || errs[0].Code != cli.CodeUnreadableTarget || !strings.HasPrefix(errs[0].Path, "ops[0]") ||
+			!strings.Contains(errs[0].Detail, "[Content_Types].xml") || strings.Contains(errs[0].Message+errs[0].Detail, "opc:") {
+			t.Errorf("%s: exit %d %+v", op, code, errs)
+		}
+	}
+	if code, _, errs := applyPlan(t, in, `{"ops":[{"op":"cell.set","at":"Sheet1!B1","value":2}]}`, filepath.Join(t.TempDir(), "out.xlsx")); code != 0 {
+		t.Errorf("cell.set: exit %d %+v", code, errs)
+	}
+}

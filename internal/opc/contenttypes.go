@@ -19,6 +19,9 @@ type ContentTypes struct {
 	root *tree.Node
 	ns   string
 	bad  bool // the root is not Types: reads find nothing, writes fail
+	// badRoot is the root element's name as written ("(none)" for no
+	// root) when bad.
+	badRoot string
 	// idx answers lookups while the stream is unmodified (see index).
 	idx *ctIndex
 }
@@ -54,12 +57,54 @@ func (p *Package) RegistersTypes() error {
 		return fmt.Errorf("%w: %w", ErrContentTypes, err)
 	}
 	if ct.bad {
-		return ErrContentTypes
+		return &ContentTypesError{Root: ct.badRoot}
 	}
 	return nil
 }
 
-// ContentTypes parses and returns the package's content types stream.
+// ContentTypesError is the error for a content types stream no part can
+// be registered in: one whose root is not Types (Root names it), or one
+// that does not parse (Err; ContentTypes returns it then). It matches
+// ErrContentTypes with errors.Is.
+type ContentTypesError struct {
+	// Root is the root element's name as written, "(none)" for a
+	// stream without one; "" when the stream does not parse.
+	Root string
+	// Err is why the stream does not parse; nil when it parses.
+	Err error
+}
+
+// Error returns ErrContentTypes' text for a wrong root, else the parse
+// error's.
+func (e *ContentTypesError) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return ErrContentTypes.Error()
+}
+
+// Is reports whether target is ErrContentTypes.
+func (e *ContentTypesError) Is(target error) bool { return target == ErrContentTypes }
+
+// Unwrap returns the parse error.
+func (e *ContentTypesError) Unwrap() error { return e.Err }
+
+// Detail says what is wrong with the stream in words for a reader of
+// the contract's errors: no package prefix, no file path.
+func (e *ContentTypesError) Detail() string {
+	var se *tree.SyntaxError
+	switch {
+	case errors.As(e.Err, &se):
+		return fmt.Sprintf("the content types stream [Content_Types].xml is not well-formed XML (line %d: %s)", se.Line, se.Msg)
+	case e.Err != nil:
+		return "the content types stream [Content_Types].xml cannot be read"
+	}
+	return "the content types stream [Content_Types].xml has the root " + e.Root + ", not Types"
+}
+
+// ContentTypes parses and returns the package's content types stream. A
+// stream that does not parse is a *ContentTypesError (errors.Is
+// ErrContentTypes), unless reading it tripped a safety limit (ErrLimit).
 func (p *Package) ContentTypes() (*ContentTypes, error) {
 	if p.ct != nil {
 		return p.ct, nil
@@ -70,7 +115,10 @@ func (p *Package) ContentTypes() (*ContentTypes, error) {
 	}
 	doc, err := pt.Tree()
 	if err != nil {
-		return nil, err
+		if errors.Is(err, ErrLimit) {
+			return nil, err
+		}
+		return nil, &ContentTypesError{Err: err}
 	}
 	root := doc.Root()
 	if root == nil || root.Local() != "Types" {
@@ -81,7 +129,7 @@ func (p *Package) ContentTypes() (*ContentTypes, error) {
 			name = "<" + root.Name() + ">"
 		}
 		p.notes = append(p.notes, "content types root is "+name+", not Types: no content types are read from it")
-		p.ct = &ContentTypes{doc: doc, bad: true}
+		p.ct = &ContentTypes{doc: doc, bad: true, badRoot: name}
 		return p.ct, nil
 	}
 	p.ct = &ContentTypes{doc: doc, root: root, ns: root.Space()}
@@ -205,7 +253,7 @@ func (c *ContentTypes) Lookup(name string) (string, bool) {
 // (or the last child) if there is none.
 func (c *ContentTypes) SetOverride(name, contentType string) error {
 	if c.bad {
-		return ErrContentTypes
+		return &ContentTypesError{Root: c.badRoot}
 	}
 	if !strings.HasPrefix(name, "/") {
 		name = "/" + name
@@ -220,7 +268,7 @@ func (c *ContentTypes) SetOverride(name, contentType string) error {
 // Default if there is none.
 func (c *ContentTypes) SetDefault(ext, contentType string) error {
 	if c.bad {
-		return ErrContentTypes
+		return &ContentTypesError{Root: c.badRoot}
 	}
 	if e := c.defaultEl(ext); e != nil {
 		return e.SetAttr("ContentType", contentType)
