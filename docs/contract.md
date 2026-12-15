@@ -1704,7 +1704,11 @@ from the same table.
   a paragraph list to that author's revisions (not one revision).
   Settling a paragraph mark's revision can join its paragraph with the
   next one (docxdriver: `target`; its `revision_settle` takes one id or
-  all).
+  all). A link that accepting or rejecting leaves without content goes
+  (its bookmarks and other range markers stay in its place), and the
+  `final` and `original` views show it so; docxdriver leaves the empty
+  link, which `read` showed as `<a href="..."></a>` (contract change,
+  owner sign-off pending).
 - **pptx** fields follow it too: `at` (was `target`, `targets`, and
   `parent` on `object.add`, whose `at` is the slide or group to add
   into), `as` (was `alias`), `select` (was `find`), `to` on

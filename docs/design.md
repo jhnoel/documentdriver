@@ -3219,6 +3219,13 @@ Settled 2026-11-13.
   accept_reject_one, accept_new_revisions), which disagree: the last one
   skipped row marks and picked "new" revisions by author and node age, so
   it also accepted split copies of existing revisions.
+  `Options.DropEmptiedLinks` (revision.accept and revision.reject, and
+  the final and original views) then removes a w:hyperlink that
+  settling a wrapper inside it left holding only range markers, which
+  stay in its place; docxdriver leaves `<w:hyperlink/>`, which read
+  showed as an empty `<a>`. A hyperlink empty before settling stays. The
+  Reviser's own settling (direct mode) does not ask for it, so direct
+  writes keep docxdriver's shape (wt/docx-link-split).
 - The `Reviser` authors content wrappers (`Insert`, `Delete`), marks
   (`MarkParagraph`, `MarkRow`) and property records (`Property`:
   snapshot, mutate, record only if the base properties changed; an

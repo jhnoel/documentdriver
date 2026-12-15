@@ -43,7 +43,7 @@ func renderSettled(d *model.Document, v View, opt Options, agent bool) (*Rendere
 		}
 	}
 	accept := v == Final
-	if _, err := revise.Settle(core.Private(docxedit.Format, cp.Root()), revise.Scope(cp), revise.Options{Accept: accept, Moved: moved}); err != nil {
+	if _, err := revise.Settle(core.Private(docxedit.Format, cp.Root()), revise.Scope(cp), revise.Options{Accept: accept, Moved: moved, DropEmptiedLinks: true}); err != nil {
 		if errors.Is(err, revise.ErrSettle) {
 			return nil, false, nil
 		}
@@ -55,7 +55,7 @@ func renderSettled(d *model.Document, v View, opt Options, agent bool) (*Rendere
 		if !ok {
 			continue
 		}
-		if _, err := revise.Settle(core.Private(docxedit.Format, px.Root()), revise.Scope(px), revise.Options{Accept: accept}); err != nil {
+		if _, err := revise.Settle(core.Private(docxedit.Format, px.Root()), revise.Scope(px), revise.Options{Accept: accept, DropEmptiedLinks: true}); err != nil {
 			if errors.Is(err, revise.ErrSettle) {
 				return nil, false, nil
 			}

@@ -34,6 +34,11 @@ type Options struct {
 	// to the next paragraph (docxedit.IdentityMoves): for a private copy,
 	// whose views key paragraphs by identity.
 	Moved func(from, to *tree.Node)
+	// DropEmptiedLinks removes a w:hyperlink that settling a content
+	// wrapper inside it leaves without content (its range markers stay,
+	// in its place): revision.accept and revision.reject, and the views
+	// that show what they leave (docxdriver leaves the empty link).
+	DropEmptiedLinks bool
 }
 
 // Scope is what Settle settles in a part: its w:body, or its root element
@@ -69,6 +74,10 @@ type settler struct {
 	moves map[string]bool
 	// short are rows that lost a cell, padded at the end.
 	short []*tree.Node
+	// dropLinks is Options.DropEmptiedLinks; links are the hyperlinks
+	// that held a settled content wrapper.
+	dropLinks bool
+	links     []*tree.Node
 }
 
 // picked reports whether this settler selects node n.
@@ -91,17 +100,18 @@ func (s *settler) remove(n *tree.Node) error {
 // revisions it settled, as docxdriver counts them.
 //
 // The order is docxdriver's: table rows (a row that goes takes its
-// revisions with it), content wrappers first first, paragraph marks last
+// revisions with it), content wrappers first first (then, when asked,
+// the hyperlinks they left empty), paragraph marks last
 // first (a join consumes the next paragraph), cells, property records;
 // then rows that lost a cell are padded with w:gridAfter and the range
 // markers of settled moves go. Every change goes through h, a region (a
 // story, a range, or a private copy) whose write set covers the scope.
 func Settle(h *edit.Handle, scope *tree.Node, o Options) (int, error) {
-	s := &settler{h: h, accept: o.Accept, sel: o.Select, moved: o.Moved, join: o.Join, moves: map[string]bool{}}
+	s := &settler{h: h, accept: o.Accept, sel: o.Select, moved: o.Moved, join: o.Join, moves: map[string]bool{}, dropLinks: o.DropEmptiedLinks}
 	if scope == nil {
 		return 0, nil
 	}
-	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.marks, s.cells, s.properties, s.pad, s.moveMarkers} {
+	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedLinks, s.marks, s.cells, s.properties, s.pad, s.moveMarkers} {
 		if err := step(scope); err != nil {
 			return s.count, err
 		}
@@ -218,6 +228,9 @@ func (s *settler) content(scope *tree.Node) error {
 
 // resolveContent settles one content wrapper under accept or reject.
 func (s *settler) resolveContent(w *tree.Node) error {
+	if hl := w.Parent(); s.dropLinks && hl != nil && model.IsW(hl, "hyperlink") {
+		s.links = append(s.links, hl)
+	}
 	if model.IsRevIns(w) != s.accept {
 		return s.removeContent(w)
 	}

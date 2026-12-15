@@ -63,3 +63,41 @@ func TestSettle(t *testing.T) {
 
 // private is a region over a private copy of the parsed part x.
 func private(x *model.XML) *edit.Handle { return edit.Private(docxedit.Format, x.Root()) }
+
+// TestSettleEmptiedLinks: with DropEmptiedLinks, a hyperlink that
+// settling a wrapper inside it leaves without content goes, its range
+// markers staying in its place; a hyperlink that keeps content, or that
+// was empty before, stays; without the option every hyperlink stays.
+func TestSettleEmptiedLinks(t *testing.T) {
+	const keptEmpty = `<w:hyperlink w:anchor="a"/>`
+	for _, c := range []struct {
+		name, body string
+		accept     bool
+		want       string
+	}{
+		{"accepted deletion empties the link",
+			`<w:p><w:hyperlink w:anchor="a"><w:del w:id="1"><w:bookmarkStart w:id="0" w:name="b"/><w:r><w:delText>x</w:delText></w:r></w:del></w:hyperlink>` + keptEmpty + `</w:p>`, true,
+			`<w:p><w:bookmarkStart w:id="0" w:name="b"/>` + keptEmpty + `</w:p>`},
+		{"rejected insertion empties the link",
+			`<w:p><w:r><w:t>a</w:t></w:r><w:hyperlink w:anchor="a"><w:ins w:id="1"><w:r><w:t>x</w:t></w:r></w:ins></w:hyperlink></w:p>`, false,
+			`<w:p><w:r><w:t>a</w:t></w:r></w:p>`},
+		{"a link with content left stays",
+			`<w:p><w:hyperlink w:anchor="a"><w:del w:id="1"><w:r><w:delText>x</w:delText></w:r></w:del><w:ins w:id="2"><w:r><w:t>y</w:t></w:r></w:ins></w:hyperlink></w:p>`, true,
+			`<w:p><w:hyperlink w:anchor="a"><w:r><w:t>y</w:t></w:r></w:hyperlink></w:p>`},
+	} {
+		x, err := model.ParseXML([]byte(head + c.body + `</w:body></w:document>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Settle(private(x), Scope(x), Options{Accept: c.accept, DropEmptiedLinks: true}); err != nil {
+			t.Fatal(err)
+		}
+		got := strings.TrimSuffix(strings.TrimPrefix(string(x.Doc.Bytes()), head), `</w:body></w:document>`)
+		if got != c.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)
+		}
+		if plain := settled(t, c.body, c.accept); !strings.Contains(plain, "<w:hyperlink") {
+			t.Errorf("%s: without the option the link went: %s", c.name, plain)
+		}
+	}
+}

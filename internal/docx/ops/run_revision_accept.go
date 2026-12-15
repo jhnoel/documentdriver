@@ -96,7 +96,7 @@ func (env *Env) settleOne(snap *model.Package, main string, x *model.XML, id str
 		if rev == nil {
 			continue
 		}
-		o := revise.Options{Accept: accept, Select: func(n *tree.Node) bool { return n == rev }}
+		o := revise.Options{Accept: accept, DropEmptiedLinks: true, Select: func(n *tree.Node) bool { return n == rev }}
 		if i == 0 {
 			o.Join = env.join
 		}
@@ -134,7 +134,7 @@ func (env *Env) settleSelected(snap *model.Package, main string, x *model.XML, a
 		name = &s
 	}
 	sel := revise.Selection(paragraphs, name)
-	count, err := revise.Settle(env.Story(main, revise.Scope(x)), revise.Scope(x), revise.Options{Accept: accept, Select: sel, Join: env.join})
+	count, err := revise.Settle(env.Story(main, revise.Scope(x)), revise.Scope(x), revise.Options{Accept: accept, Select: sel, Join: env.join, DropEmptiedLinks: true})
 	if err != nil || paragraphs != nil {
 		return count, err
 	}
@@ -156,7 +156,7 @@ func (env *Env) settleSelected(snap *model.Package, main string, x *model.XML, a
 		if sel != nil && !hasRevision(revise.Scope(px), sel) {
 			continue
 		}
-		n, err := revise.Settle(env.Story(part, revise.Scope(px)), revise.Scope(px), revise.Options{Accept: accept, Select: sel})
+		n, err := revise.Settle(env.Story(part, revise.Scope(px)), revise.Scope(px), revise.Options{Accept: accept, Select: sel, DropEmptiedLinks: true})
 		if err != nil {
 			return count, err
 		}
