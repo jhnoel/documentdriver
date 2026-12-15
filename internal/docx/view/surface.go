@@ -34,13 +34,17 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 	if r.story == nil {
 		r.story = r.storyParaIDs(ids)
 	}
+	if r.view == Markup && f == nil && !r.numbersDecided {
+		r.numbersDecided = true
+		r.unnumbered = r.noteCollisions(ids)
+	}
 	notes := r.loadNotes(f == nil)
 	r.assignNoteLabels(notes)
 	ctx := r.newPartCtx(x, r.pkg.DocumentPartName())
 	ctx.notes = notes
 	ctx.paraIDs = ids
 	r.docSink = ctx.sink
-	out := &Rendered{}
+	out := &Rendered{unnumbered: r.unnumbered}
 	if r.agent {
 		out.StyleIDs, out.Sources = ctx.sink.classes, ctx.sink.sources
 	}

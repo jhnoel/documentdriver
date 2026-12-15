@@ -488,10 +488,10 @@ func (c *partCtx) renderParagraphGroup(group []*tree.Node, out *strings.Builder)
 	}
 	if v == Markup {
 		if m := model.ParagraphMarkIns(ld); m != nil {
-			out.WriteString(` data-break-ins="` + escapeAttr(model.AttrOr(m, "id")) + `"`)
+			out.WriteString(` data-break-ins="` + c.markNumber(m) + `"`)
 		}
 		if m := model.ParagraphMarkDel(ld); m != nil {
-			out.WriteString(` data-break-del="` + escapeAttr(model.AttrOr(m, "id")) + `"`)
+			out.WriteString(` data-break-del="` + c.markNumber(m) + `"`)
 		}
 	}
 	styles := c.r.styles

@@ -9,18 +9,30 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// wrapper is a revision wrapper as rendered: its id and author.
+// wrapper is a revision wrapper as rendered: its id and author, and
+// whether its number is left off (bare: a note revision whose id another
+// story holds, noteCollisions).
 type wrapper struct {
 	set        bool
 	id, author string
+	bare       bool
 }
 
 // wrapperOf returns the revision wrapper for n, unset when n is nil.
-func wrapperOf(n *tree.Node) wrapper {
+func (e *emitter) wrapperOf(n *tree.Node) wrapper {
 	if n == nil {
 		return wrapper{}
 	}
-	return wrapper{set: true, id: model.AttrOr(n, "id"), author: model.AttrOr(n, "author")}
+	return wrapper{set: true, id: model.AttrOr(n, "id"), author: model.AttrOr(n, "author"), bare: e.c.r.unnumbered[n]}
+}
+
+// revisionAttr is the data-revision attribute of a wrapper, empty when
+// its number is left off.
+func (w wrapper) revisionAttr() string {
+	if w.bare {
+		return ""
+	}
+	return `data-revision="` + escapeAttr(w.id) + `" `
 }
 
 // pending is a run's tracked property change (w:rPrChange) identity.
@@ -157,12 +169,12 @@ func (e *emitter) transition(ins, del wrapper, f fmtState, p pending) {
 				e.out.WriteString("</ins>")
 			}
 			if ins.set {
-				e.out.WriteString(`<ins data-revision="` + escapeAttr(ins.id) + `" data-author="` + escapeAttr(ins.author) + `">`)
+				e.out.WriteString(`<ins ` + ins.revisionAttr() + `data-author="` + escapeAttr(ins.author) + `">`)
 			}
 			e.ins = ins
 		}
 		if del.set {
-			e.out.WriteString(`<del data-revision="` + escapeAttr(del.id) + `" data-author="` + escapeAttr(del.author) + `">`)
+			e.out.WriteString(`<del ` + del.revisionAttr() + `data-author="` + escapeAttr(del.author) + `">`)
 		}
 		e.del = del
 	}
@@ -526,14 +538,14 @@ func (e *emitter) content(n, ins, del *tree.Node) {
 			e.fieldDepth--
 		case model.IsW(ch, "commentRangeStart"), model.IsW(ch, "commentRangeEnd"):
 			if e.view == Markup {
-				e.milestone(model.IsW(ch, "commentRangeStart"), model.AttrOr(ch, "id"), wrapperOf(ins), wrapperOf(del))
+				e.milestone(model.IsW(ch, "commentRangeStart"), model.AttrOr(ch, "id"), e.wrapperOf(ins), e.wrapperOf(del))
 			}
 		case model.IsW(ch, "r"):
 			e.run(ch, ins, del)
 		case model.IsLocal(ch, "oMath"), model.IsLocal(ch, "oMathPara"):
 			latex, lost := c.r.latex(ch)
 			if !e.hidden(ins, del) {
-				e.equation(ch, latex, lost, wrapperOf(ins), wrapperOf(del))
+				e.equation(ch, latex, lost, e.wrapperOf(ins), e.wrapperOf(del))
 			}
 		case model.Classify(ch) == model.KindProps:
 			// Properties describe their parent (w:smartTagPr holds
@@ -546,8 +558,10 @@ func (e *emitter) content(n, ins, del *tree.Node) {
 	}
 }
 
-// runPending is the run's w:rPr/w:rPrChange identity, if it has one.
-func runPending(run *tree.Node) pending {
+// runPending is the run's w:rPr/w:rPrChange identity, if it has one,
+// without its number when the change is a note revision whose id
+// another story holds (noteCollisions).
+func (e *emitter) runPending(run *tree.Node) pending {
 	rpr := model.ChildW(run, "rPr")
 	if rpr == nil {
 		return pending{}
@@ -558,7 +572,7 @@ func runPending(run *tree.Node) pending {
 	}
 	p := pending{set: true}
 	if v, ok := model.Attr(ch, "id"); ok && v != "" {
-		p.id, p.hasID = v, true
+		p.id, p.hasID = v, !e.c.r.unnumbered[ch]
 	}
 	if v, ok := model.Attr(ch, "author"); ok && v != "" {
 		p.author, p.hasAuthor = v, true
@@ -571,9 +585,9 @@ func (e *emitter) run(run, ins, del *tree.Node) {
 	f := e.c.r.styles.projectRun(run, e.view == Original, e.direct)
 	var p pending
 	if e.view == Markup {
-		p = runPending(run)
+		p = e.runPending(run)
 	}
-	e.runChildren(run, ins, del, wrapperOf(ins), wrapperOf(del), f, p)
+	e.runChildren(run, ins, del, e.wrapperOf(ins), e.wrapperOf(del), f, p)
 }
 
 // runChildren emits a run's children, skipping content hidden in the view.
