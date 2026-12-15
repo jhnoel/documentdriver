@@ -29,7 +29,7 @@ func TestApplyUnitsEcho(t *testing.T) {
 	if len(keys) < 2 || keys[0] != "base" || keys[1] != "units" {
 		t.Errorf("apply keys %v, want units second after base: %s", keys, stdout)
 	}
-	if !strings.Contains(stdout, `"units": "in"`) {
+	if !strings.Contains(stdout, `"units":"in"`) {
 		t.Errorf("apply stdout lacks units in: %s", stdout)
 	}
 	file2 := drawingFile(t)
@@ -64,7 +64,7 @@ func TestCreateUnitsEcho(t *testing.T) {
 	if len(keys) < 2 || keys[0] != "new_base" || keys[1] != "units" {
 		t.Errorf("create keys %v, want units after new_base: %s", keys, stdout)
 	}
-	if !strings.Contains(stdout, `"units": "in"`) {
+	if !strings.Contains(stdout, `"units":"in"`) {
 		t.Errorf("create stdout lacks units in: %s", stdout)
 	}
 	planPath2 := filepath.Join(dir, "plan2.json")

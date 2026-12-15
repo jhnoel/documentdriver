@@ -68,5 +68,8 @@ func runApply(p *cli.Parsed, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if b, err = compactResult(b); err != nil {
+		return err
+	}
 	return cli.WriteJSON(stdout, b, p.Has("pretty"))
 }

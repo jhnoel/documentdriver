@@ -111,9 +111,13 @@ func TestApplyEqualsLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("library result JSON: %v", err)
 	}
-	// CLI prints the result JSON through cli.WriteJSON: trimmed plus a
-	// newline.
-	if want := strings.TrimRight(string(libJSON), "\n") + "\n"; cliOutBytes != want {
+	// CLI prints the result JSON compact (contract §2) through
+	// cli.WriteJSON: trimmed plus a newline.
+	libCompact, err := compactResult(libJSON)
+	if err != nil {
+		t.Fatalf("compact library result: %v", err)
+	}
+	if want := strings.TrimRight(string(libCompact), "\n") + "\n"; cliOutBytes != want {
 		t.Errorf("apply stdout differs from library result JSON\n got %s\nwant %s", cliOutBytes, want)
 	}
 	if cliErr != nil {
