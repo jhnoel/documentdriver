@@ -115,23 +115,25 @@ func field(key string) *Field {
 // invalid_operation for a value Check refuses, unreadable_target when
 // the part (or the property's element) cannot be read or the package
 // cannot take a new part, each with the key as its path where one
-// property is at fault.
+// property is at fault. Core properties that cannot be read (an
+// *UnreadableError) are refused at the operation with Refused as the
+// message and what is wrong with the part as the detail.
 func Set(pkg *opc.Package, w *core.Workspace, v Values, addPart AddPart) (bool, error) {
 	if msg, path, bad := Check(v); bad {
 		return false, &cli.Error{Code: cli.CodeInvalidOperation, Path: path, Message: msg}
 	}
 	name, err := Locate(pkg)
 	if err != nil {
-		return false, unreadable("", "the core properties cannot be written: "+err.Error())
+		return false, refuse(err)
 	}
 	var root *tree.Node
 	if name != "" {
 		doc, err := w.Tree(name)
 		if err != nil {
-			return false, unreadable("", unreadablePart(err))
+			return false, refuse(partFault(name, err))
 		}
-		if root, err = rootOf(doc); err != nil {
-			return false, unreadable("", err.Error())
+		if root, err = rootOf(doc, name); err != nil {
+			return false, refuse(err)
 		}
 	}
 	type change struct {
@@ -147,8 +149,8 @@ func Set(pkg *opc.Package, w *core.Workspace, v Values, addPart AddPart) (bool, 
 		}
 		var e *tree.Node
 		if root != nil {
-			if e, err = find(root, f); err != nil {
-				return false, unreadable(f.Key, err.Error())
+			if e, err = find(root, f, name); err != nil {
+				return false, cli.Because(cli.CodeUnreadableTarget, f.Key, f.Key+" cannot be read in the document's properties, so document.set_properties cannot set it", err)
 			}
 		}
 		if e != nil && e.Text() == val {
@@ -205,7 +207,7 @@ func create(pkg *opc.Package, addPart AddPart) (string, error) {
 		return "", e
 	}
 	if _, err := pkg.Rels("/"); err != nil {
-		return "", unreadable("", "a core properties part must be added, but the package relationships cannot be read: "+cli.Explain(err))
+		return "", cli.Because(cli.CodeUnreadableTarget, "", "a core properties part must be added, but the package relationships cannot be read", err)
 	}
 	if pkg.Has(PartName) {
 		return "", &cli.Error{Code: cli.CodeOperationFailed, Message: "a core properties part must be added, but " + trimSlash(PartName) + " exists and the package does not relate it as its core properties"}
@@ -216,7 +218,9 @@ func create(pkg *opc.Package, addPart AddPart) (string, error) {
 	return PartName, nil
 }
 
-// unreadable is the unreadable_target error at path.
-func unreadable(path, msg string) error {
-	return &cli.Error{Code: cli.CodeUnreadableTarget, Path: path, Message: msg}
+// refuse is document.set_properties's refusal of core properties that
+// cannot be read (err, an *UnreadableError): unreadable_target at the
+// operation, Refused as its message and what is wrong as its detail.
+func refuse(err error) error {
+	return &cli.Error{Code: cli.CodeUnreadableTarget, Message: Refused, Detail: unreadableOf(err).Detail, Cause: err}
 }

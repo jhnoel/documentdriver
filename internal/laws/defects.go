@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
@@ -83,67 +84,167 @@ func Unexplained(s string) string {
 	return ""
 }
 
+// The wording every tool gives for core properties that cannot be read
+// (contract section 10, rules R6 and R7): read's note and
+// document.set_properties's refusal say it in the agent's terms, and
+// what is wrong with the part follows (a note's reason) or is the
+// error's detail.
+const (
+	corePropsLeftOut = "the document's properties cannot be read and are left out: "
+	corePropsRefused = "the document's properties cannot be read, so document.set_properties cannot set them"
+)
+
+// corePropsCase is one damaged core properties part: how the package is
+// changed, where read's note is, and the detail that says what is wrong
+// ("" for a part read shows: no note, and set_properties applies).
+type corePropsCase struct {
+	name   string
+	edit   func(t testing.TB, src string) string
+	noteAt string
+	detail string
+}
+
+// coreHead starts a core properties part, on two lines, with the
+// namespaces the cases use.
+const coreHead = `<?xml version="1.0"?>` + "\n" + `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` + "\n"
+
+// badDate is a created property whose value is not a W3CDTF date.
+const badDate = `<dcterms:created xsi:type="dcterms:W3CDTF">not a date</dcterms:created>`
+
+// withCore returns an edit replacing docProps/core.xml with body.
+func withCore(body string) func(testing.TB, string) string {
+	return func(t testing.TB, src string) string {
+		return WithParts(t, src, map[string]string{"docProps/core.xml": body})
+	}
+}
+
+// corePropsCases are the damaged parts MalformedCoreProps runs.
+var corePropsCases = []corePropsCase{
+	{"not well formed", withCore(coreHead + `<dc:title>&bad;</dc:title></cp:coreProperties>`), "docProps/core.xml",
+		"docProps/core.xml is not well-formed XML (line 3: invalid or undefined reference)"},
+	{"another root", withCore(`<Properties xmlns="x"/>`), "docProps/core.xml",
+		"docProps/core.xml has no cp:coreProperties root (its root is <Properties>)"},
+	{"missing part", func(t testing.TB, src string) string { return WithoutParts(t, src, "docProps/core.xml") }, "_rels/.rels",
+		"the package relationship to the core properties names docProps/core.xml, which is not in the package"},
+	{"bad date", withCore(coreHead + `<dc:title>old</dc:title>` + badDate + `</cp:coreProperties>`), "", ""},
+}
+
 // MalformedCoreProps checks contract section 10 for a core properties
-// part that is not well formed (an undefined entity on line 3) or has
-// another root, through a tool's command line: read of the package at
-// src with docProps/core.xml replaced succeeds with a note at the part
-// that says what is wrong, and apply of setProps (a plan file holding
-// one document.set_properties) is unreadable_target at ops[0] saying
-// what is wrong; neither carries an internal error prefix. src must
-// relate docProps/core.xml as its core properties. It returns read's
-// stdout for each case, so the caller can check the rest of the
-// document is shown.
-func MalformedCoreProps(t *testing.T, run CLI, src, setProps string) []string {
+// part that cannot be read (not well formed, another root, a package
+// relationship to a part the package does not hold) and for one with a
+// property whose value is not what its type allows (a created date that
+// is not a date), through a tool's command line, on copies of the
+// package at src (which relates docProps/core.xml as its core
+// properties):
+//
+//   - read succeeds; for an unreadable part with one note at the part
+//     (or at _rels/.rels) saying the properties are left out and what
+//     is wrong; for the bad date with no note and the value as stored;
+//   - apply of setProps (a plan file holding one
+//     document.set_properties setting title to "T") is
+//     unreadable_target at ops[0] whose message says the properties
+//     cannot be read, naming no part, and whose detail says what is
+//     wrong; on the bad date it applies and keeps the date's bytes;
+//   - apply of other (a plan that does not touch core properties)
+//     applies and leaves docProps/core.xml as it was (absent stays
+//     absent).
+//
+// No field carries an internal error prefix. It returns read's stdout
+// for each case, so the caller can check the rest of the document is
+// shown.
+func MalformedCoreProps(t *testing.T, run CLI, src, setProps, other string) []string {
 	t.Helper()
-	head := `<?xml version="1.0"?>` + "\n" + `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/">` + "\n"
 	var reads []string
-	for _, c := range []struct{ name, body, want string }{
-		{"undefined entity", head + `<dc:title>&bad;</dc:title></cp:coreProperties>`, "docProps/core.xml is not well-formed XML (line 3: "},
-		{"another root", `<Properties xmlns="x"/>`, "root is <Properties>, not cp:coreProperties"},
-	} {
-		in := WithParts(t, src, map[string]string{"docProps/core.xml": c.body})
+	for _, c := range corePropsCases {
+		in := c.edit(t, src)
 		var stdout, stderr bytes.Buffer
 		if code := run([]string{"read", in}, &stdout, &stderr); code != 0 {
 			t.Fatalf("%s: read: exit %d %s", c.name, code, stderr.String())
 		}
 		var r struct {
-			Notes []struct{ At, Reason string } `json:"notes"`
+			Properties map[string]string             `json:"properties"`
+			Notes      []struct{ At, Reason string } `json:"notes"`
 		}
 		if err := json.Unmarshal(stdout.Bytes(), &r); err != nil {
 			t.Fatalf("%s: read: %v", c.name, err)
 		}
-		noted := false
+		var notes []string
 		for _, n := range r.Notes {
-			if strings.TrimPrefix(n.At, "/") != "docProps/core.xml" {
-				continue
-			}
-			noted = strings.Contains(n.Reason, c.want)
-			if p := Unexplained(n.Reason); p != "" {
-				t.Errorf("%s: read's note carries %q: %s", c.name, p, n.Reason)
+			at := strings.TrimPrefix(n.At, "/")
+			if at == "docProps/core.xml" || at == "_rels/.rels" {
+				notes = append(notes, at+": "+n.Reason)
 			}
 		}
-		if !noted {
-			t.Errorf("%s: read's notes do not say %q: %+v", c.name, c.want, r.Notes)
+		if c.detail == "" {
+			if len(notes) != 0 || r.Properties["created"] != "not a date" {
+				t.Errorf("%s: read shows %v with notes %q, want created as stored and no note", c.name, r.Properties, notes)
+			}
+		} else if want := c.noteAt + ": " + corePropsLeftOut + c.detail; len(notes) != 1 || notes[0] != want {
+			t.Errorf("%s: read's notes %q, want [%q]", c.name, notes, want)
+		}
+		if p := Unexplained(stdout.String()); p != "" {
+			t.Errorf("%s: read carries %q: %s", c.name, p, stdout.String())
 		}
 		reads = append(reads, stdout.String())
+
+		out := filepath.Join(t.TempDir(), filepath.Base(in))
 		stdout.Reset()
 		stderr.Reset()
-		if code := run([]string{"apply", in, setProps, "--dry-run"}, &stdout, &stderr); code != 1 {
-			t.Fatalf("%s: apply: exit %d %s", c.name, code, stdout.String())
+		code := run([]string{"apply", in, setProps, "-o", out}, &stdout, &stderr)
+		if c.detail == "" {
+			if code != 0 {
+				t.Errorf("%s: set_properties: exit %d %s", c.name, code, stderr.String())
+			} else if b, _ := corePart(t, out); !strings.Contains(b, "<dc:title>T</dc:title>"+badDate) {
+				t.Errorf("%s: set_properties wrote %s, want the title set and the date's bytes kept", c.name, b)
+			}
+		} else {
+			var e struct {
+				Errors []struct{ Code, Path, Message, Detail string } `json:"errors"`
+			}
+			if code != 1 {
+				t.Fatalf("%s: set_properties: exit %d %s", c.name, code, stdout.String())
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &e); err != nil || len(e.Errors) != 1 {
+				t.Fatalf("%s: set_properties: %v %s", c.name, err, stderr.String())
+			}
+			got := e.Errors[0]
+			if got.Code != "unreadable_target" || got.Path != "ops[0]" || got.Message != corePropsRefused || got.Detail != c.detail {
+				t.Errorf("%s: set_properties: %+v\nwant unreadable_target at ops[0], message %q, detail %q", c.name, got, corePropsRefused, c.detail)
+			}
+			if p := Unexplained(stderr.String()); p != "" {
+				t.Errorf("%s: set_properties's error carries %q: %s", c.name, p, stderr.String())
+			}
 		}
-		var e struct {
-			Errors []struct{ Code, Path, Message, Detail string } `json:"errors"`
+
+		out = filepath.Join(t.TempDir(), filepath.Base(in))
+		stdout.Reset()
+		stderr.Reset()
+		if code := run([]string{"apply", in, other, "-o", out}, &stdout, &stderr); code != 0 {
+			t.Errorf("%s: an op elsewhere: exit %d %s", c.name, code, stderr.String())
+			continue
 		}
-		if err := json.Unmarshal(stderr.Bytes(), &e); err != nil || len(e.Errors) != 1 {
-			t.Fatalf("%s: apply: %v %s", c.name, err, stderr.String())
-		}
-		got := e.Errors[0]
-		if got.Code != "unreadable_target" || got.Path != "ops[0]" || !strings.Contains(got.Message, c.want) {
-			t.Errorf("%s: apply: %+v, want unreadable_target at ops[0] saying %q", c.name, got, c.want)
-		}
-		if p := Unexplained(got.Message + " " + got.Detail); p != "" {
-			t.Errorf("%s: apply's error carries %q: %+v", c.name, p, got)
+		was, had := corePart(t, in)
+		now, has := corePart(t, out)
+		if had != has || was != now {
+			t.Errorf("%s: an op elsewhere changed docProps/core.xml:\n%s\nto\n%s", c.name, was, now)
 		}
 	}
 	return reads
+}
+
+// corePart returns the bytes of docProps/core.xml of the package at
+// path (its name compared case-insensitively, as OPC part names are)
+// and whether it has the part.
+func corePart(t testing.TB, path string) (string, bool) {
+	t.Helper()
+	parts, err := Parts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range parts {
+		if ascii.EqualFold(name, "/docProps/core.xml") {
+			return string(b), true
+		}
+	}
+	return "", false
 }

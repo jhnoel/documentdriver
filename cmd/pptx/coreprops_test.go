@@ -12,14 +12,21 @@ import (
 )
 
 // TestMalformedCoreProps (contract section 10): a deck whose
-// docProps/core.xml is not well formed, or has another root, is read
+// docProps/core.xml cannot be read (not well formed, another root, or
+// related but missing) or holds a bad date is read
 // with its slides and a note that says what is wrong, and
-// document.set_properties is unreadable_target saying it, with no
-// internal error chain.
+// document.set_properties is unreadable_target saying it (message in
+// the agent's terms, detail what is wrong with the part), with no
+// internal error chain; an op elsewhere applies and leaves the part's
+// bytes alone.
 func TestMalformedCoreProps(t *testing.T) {
 	dir := t.TempDir()
 	plan := filepath.Join(dir, "plan.json")
 	if err := os.WriteFile(plan, []byte(`{"ops":[{"op":"document.set_properties","title":"T"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "other.json")
+	if err := os.WriteFile(other, []byte(`{"ops":[{"op":"slide.duplicate","at":"slide1"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	base := filepath.Join(dir, "base.pptx")
@@ -27,7 +34,7 @@ func TestMalformedCoreProps(t *testing.T) {
 	if code := run([]string{"apply", testdeck.Minimal(t), plan, "-o", base}, &stdout, &stderr); code != 0 {
 		t.Fatalf("set_properties: exit %d %s", code, stderr.String())
 	}
-	for _, out := range laws.MalformedCoreProps(t, run, base, plan) {
+	for _, out := range laws.MalformedCoreProps(t, run, base, plan, other) {
 		if !strings.Contains(out, `"slide1"`) {
 			t.Errorf("read does not show the slide: %s", out)
 		}

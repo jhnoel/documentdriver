@@ -226,7 +226,7 @@ func TestSetPropertiesDefects(t *testing.T) {
 	ins := propsInputs(t)
 	for _, c := range []struct{ name, body, note string }{
 		{"malformed", `<?xml version="1.0"?><cp:coreProperties xmlns:cp="` + coreprops.NSCore + `"><dc:title>`, "cannot be read"},
-		{"wrong root", `<Properties xmlns="x"/>`, "not cp:coreProperties"},
+		{"wrong root", `<Properties xmlns="x"/>`, "has no cp:coreProperties root"},
 	} {
 		dir := t.TempDir()
 		src := withPart(t, ins[0], dir, "docProps/core.xml", c.body)

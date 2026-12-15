@@ -93,10 +93,11 @@ const (
 
 // Diagnostic is why a plan was rejected: a code, a message, and the
 // offending field's path ("ops[2].format.width") and plan-text span when
-// known.
+// known, and the detail that says what is wrong with the target when
+// an operation gave one.
 type Diagnostic struct {
-	Code, Message, Path string
-	Span                *ops.Span
+	Code, Message, Path, Detail string
+	Span                        *ops.Span
 }
 
 // OpReport is one operation's outcome.
@@ -352,15 +353,15 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 			msg := rejectionMessage(err)
 			rep.Ops = append(rep.Ops, entry)
 			rep.Completed, rep.StoppedAt = i, i
-			code, field := "operation_failed", ""
+			code, field, detail := "operation_failed", "", ""
 			if r, ok := errors.AsType[*ops.Rejection](err); ok {
-				code, field = r.Code, r.Field
+				code, field, detail = r.Code, r.Field, r.Detail
 			}
 			path := "ops[" + strconv.Itoa(i) + "]"
 			if field != "" {
 				path += "." + field
 			}
-			return &folded{report: rep, diag: &Diagnostic{Code: code, Message: msg, Path: path}}, nil
+			return &folded{report: rep, diag: &Diagnostic{Code: code, Message: msg, Path: path, Detail: detail}}, nil
 		}
 		if err := oplog.Record(i, ws.Core()); err != nil {
 			return nil, err

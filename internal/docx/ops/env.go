@@ -50,6 +50,10 @@ type Env struct {
 // message, the report's summary.
 type Rejection struct {
 	Code, Field, Msg string
+	// Detail, when set, says what is wrong with the target in words (the
+	// errors object's detail): a part that cannot be read, named as read
+	// shows parts.
+	Detail string
 	// Matches lists the candidates of an ambiguous address.
 	Matches []string
 }

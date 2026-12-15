@@ -22,6 +22,7 @@
 package coreprops
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -118,16 +119,61 @@ type Note struct {
 	At, Reason string
 }
 
+// The one wording of core properties that cannot be read, in every
+// tool (rules R6 and R7): read's note starts with LeftOut and goes on
+// with what is wrong; document.set_properties's refusal has Refused as
+// its message and what is wrong as its detail.
+const (
+	LeftOut = "the document's properties cannot be read and are left out: "
+	Refused = "the document's properties cannot be read, so document.set_properties cannot set them"
+)
+
+// UnreadableError is core properties that cannot be read: the package
+// relationships do not locate one part that is in the package, or the
+// part is not a well-formed cp:coreProperties. It is a cli.Explainer:
+// Explain (and Error) is Detail, what is wrong in words, naming parts
+// as read shows them and never the engine's error chain; Unwrap keeps
+// the cause for errors.Is (a safety limit).
+type UnreadableError struct {
+	// At is where the fault is, as read shows parts: the core
+	// properties part, or _rels/.rels when the package relationships
+	// do not locate one.
+	At string
+	// Detail says what is wrong.
+	Detail string
+	// Err is the cause, or nil.
+	Err error
+}
+
+// Error returns Detail.
+func (e *UnreadableError) Error() string { return e.Detail }
+
+// Explain returns Detail, for cli.Explain.
+func (e *UnreadableError) Explain() string { return e.Detail }
+
+// Unwrap returns the cause.
+func (e *UnreadableError) Unwrap() error { return e.Err }
+
+// relsName is the package relationships part as read shows parts.
+const relsName = "_rels/.rels"
+
+// relsFault returns the UnreadableError at the package relationships
+// saying detail, caused by err.
+func relsFault(detail string, err error) *UnreadableError {
+	return &UnreadableError{At: relsName, Detail: detail, Err: err}
+}
+
 // Locate returns the name of the core properties part: the target of
 // the package's one internal relationship of the OPC core-properties
 // type (or, when it has none, of its one relationship of another
-// spelling ending in /core-properties), or "" when there is none. It fails when the package relationships
-// cannot be read, when there are several, or when the target is not a
-// part of the package.
+// spelling ending in /core-properties), or "" when there is none. It
+// fails with an *UnreadableError when the package relationships cannot
+// be read, when there are several, or when the target is not a part of
+// the package.
 func Locate(pkg *opc.Package) (string, error) {
 	rels, err := pkg.Rels("/")
 	if err != nil {
-		return "", &readError{msg: "the package relationships cannot be read: " + cli.Explain(err), err: err}
+		return "", relsFault("the package relationships cannot be read: "+cli.Explain(err), err)
 	}
 	// The OPC type first (ECMA-376 Part 2); another spelling only when
 	// the package relates none by it: Word files in DOCX_CORPUS such as
@@ -152,43 +198,53 @@ func Locate(pkg *opc.Package) (string, error) {
 		return "", nil
 	case 1:
 	default:
-		return "", fmt.Errorf("the package relates %d core properties parts; it may have one", len(found))
+		return "", relsFault(fmt.Sprintf("the package has %d relationships to core properties; it may have one", len(found)), nil)
 	}
 	name, err := rels.TargetPart(found[0])
 	if err != nil {
-		return "", &readError{msg: "the core properties relationship's target cannot be resolved: " + cli.Explain(err), err: err}
+		return "", relsFault("the package relationship to the core properties names no part", err)
 	}
 	if !pkg.Has(name) {
-		return "", fmt.Errorf("the core properties relationship names %s, which the package does not hold", name)
+		return "", relsFault("the package relationship to the core properties names "+trimSlash(name)+", which is not in the package", nil)
 	}
 	return name, nil
 }
 
 // Read returns the package's core properties. ok is false when the
 // package has none or they cannot be read; notes say what was left out
-// (an unreadable part, or a property that cannot be read on its own),
-// so a damaged part never fails the read.
+// (core properties that cannot be read, LeftOut and what is wrong; or a
+// property that cannot be read on its own), so a damaged part never
+// fails the read.
 func Read(pkg *opc.Package) (p Props, ok bool, notes []Note) {
-	name, err := Locate(pkg)
+	p, at, bad, err := read(pkg)
 	if err != nil {
-		return Props{}, false, []Note{{At: "_rels/.rels", Reason: err.Error()}}
+		u := unreadableOf(err)
+		return Props{}, false, []Note{{At: u.At, Reason: LeftOut + u.Detail}}
 	}
-	if name == "" {
+	if at == "" {
 		return Props{}, false, nil
-	}
-	at := trimSlash(name)
-	doc, err := partTree(pkg, name)
-	if err != nil {
-		return Props{}, false, []Note{{At: at, Reason: unreadablePart(err)}}
-	}
-	p, bad, err := fromDoc(doc)
-	if err != nil {
-		return Props{}, false, []Note{{At: at, Reason: err.Error()}}
 	}
 	for _, b := range bad {
 		notes = append(notes, Note{At: at, Reason: b})
 	}
 	return p, true, notes
+}
+
+// read locates and reads pkg's core properties: the properties, the
+// part's name as read shows parts ("" when the package has none), and
+// the reasons a property is left out. It fails with an
+// *UnreadableError when they cannot be read.
+func read(pkg *opc.Package) (Props, string, []string, error) {
+	name, err := Locate(pkg)
+	if err != nil || name == "" {
+		return Props{}, "", nil, err
+	}
+	doc, err := partTree(pkg, name)
+	if err != nil {
+		return Props{}, "", nil, partFault(name, err)
+	}
+	p, bad, err := fromDoc(doc, name)
+	return p, trimSlash(name), bad, err
 }
 
 // partTree returns the parsed core properties part name of pkg.
@@ -200,52 +256,47 @@ func partTree(pkg *opc.Package, name string) (*tree.Document, error) {
 	return pt.Tree()
 }
 
-// unreadablePart says why the core properties part cannot be read, from
-// the error reading or parsing it: what is wrong, in words (cli.Explain:
-// not well formed at a line, a safety limit), with the part's name and
-// no internal error chain.
-func unreadablePart(err error) string {
-	return "the core properties part cannot be read: " + cli.Explain(err)
+// partFault returns the UnreadableError of the core properties part
+// name (with its leading slash) that cannot be read or parsed: what is
+// wrong in opc's words (cli.Explain: not well formed at a line, a
+// safety limit, a damaged zip member), naming the part, without the
+// engine's error chain or a byte offset.
+func partFault(name string, err error) *UnreadableError {
+	detail := cli.Explain(err)
+	if _, ok := errors.AsType[cli.Explainer](err); !ok {
+		// A tokenizer error from Parse, which knows no part: opc's
+		// wording for the part, the one every tool gives (R7).
+		detail = (&opc.PartError{Name: name, Err: err}).Explain()
+	}
+	return &UnreadableError{At: trimSlash(name), Detail: detail, Err: err}
 }
-
-// readError is a fault Locate found: Error says it in words, without
-// the engine's error chain; Unwrap keeps the cause for errors.Is (a
-// safety limit).
-type readError struct {
-	msg string
-	err error
-}
-
-// Error returns the fault in words.
-func (e *readError) Error() string { return e.msg }
-
-// Unwrap returns the cause.
-func (e *readError) Unwrap() error { return e.err }
 
 // Parse returns the core properties of a core properties part's bytes,
-// with the reasons for each property left out. It fails when the bytes
-// are not a well-formed cp:coreProperties.
+// with the reasons for each property left out. It fails with an
+// *UnreadableError (named PartName) when the bytes are not a
+// well-formed cp:coreProperties.
 func Parse(b []byte) (Props, []string, error) {
 	doc, err := tree.Parse(b)
 	if err != nil {
-		return Props{}, nil, fmt.Errorf("the core properties part cannot be read: %w", err)
+		return Props{}, nil, partFault(PartName, err)
 	}
-	return fromDoc(doc)
+	return fromDoc(doc, PartName)
 }
 
-// fromDoc reads the properties of a parsed core properties part.
-func fromDoc(doc *tree.Document) (Props, []string, error) {
-	root, err := rootOf(doc)
+// fromDoc reads the properties of a parsed core properties part called
+// name (with its leading slash).
+func fromDoc(doc *tree.Document, name string) (Props, []string, error) {
+	root, err := rootOf(doc, name)
 	if err != nil {
 		return Props{}, nil, err
 	}
 	p := Props{values: map[string]string{}}
 	var bad []string
 	for _, f := range Fields {
-		e, err := find(root, f)
+		e, err := find(root, f, name)
 		switch {
 		case err != nil:
-			bad = append(bad, err.Error())
+			bad = append(bad, f.Key+" is left out: "+err.Error())
 		case e != nil:
 			p.values[f.Key] = e.Text()
 		}
@@ -253,35 +304,36 @@ func fromDoc(doc *tree.Document) (Props, []string, error) {
 	return p, bad, nil
 }
 
-// rootOf returns the cp:coreProperties root of doc, or why it is not
-// one.
-func rootOf(doc *tree.Document) (*tree.Node, error) {
+// rootOf returns the cp:coreProperties root of doc, the part called
+// name, or an *UnreadableError saying it is not one.
+func rootOf(doc *tree.Document, name string) (*tree.Node, error) {
 	root := doc.Root()
-	if root == nil || !root.Is(NSCore, "coreProperties") {
-		name := "nothing"
-		if root != nil {
-			name = "<" + root.Name() + ">"
-		}
-		return nil, fmt.Errorf("the core properties part's root is %s, not cp:coreProperties", name)
+	if root != nil && root.Is(NSCore, "coreProperties") {
+		return root, nil
 	}
-	return root, nil
+	found := "it has none"
+	if root != nil {
+		found = "its root is <" + root.Name() + ">"
+	}
+	return nil, &UnreadableError{At: trimSlash(name), Detail: trimSlash(name) + " has no cp:coreProperties root (" + found + ")"}
 }
 
-// find returns the element of field f in root (nil when absent), or why
-// it cannot be read: the schema allows one of each, holding text.
-func find(root *tree.Node, f Field) (*tree.Node, error) {
+// find returns the element of field f in root (nil when absent), or
+// what is wrong with it in the part called name: the schema allows one
+// of each, holding text.
+func find(root *tree.Node, f Field, name string) (*tree.Node, error) {
 	var found *tree.Node
 	for e := range root.ElementsSeq() {
 		if !e.Is(f.Space, f.Local) {
 			continue
 		}
 		if found != nil {
-			return nil, fmt.Errorf("%s is left out: the part holds more than one %s:%s", f.Key, f.Prefix, f.Local)
+			return nil, fmt.Errorf("%s holds more than one %s:%s", trimSlash(name), f.Prefix, f.Local)
 		}
 		found = e
 	}
 	if found != nil && found.HasElements() {
-		return nil, fmt.Errorf("%s is left out: %s:%s holds elements, not only text", f.Key, f.Prefix, f.Local)
+		return nil, fmt.Errorf("%s:%s in %s holds elements, not only text", f.Prefix, f.Local, trimSlash(name))
 	}
 	return found, nil
 }
@@ -292,4 +344,14 @@ func trimSlash(name string) string {
 		return name[1:]
 	}
 	return name
+}
+
+// unreadableOf returns the *UnreadableError in err's chain; every
+// fault read finds is one, and any other error is taken as one at the
+// package relationships, in its explained words.
+func unreadableOf(err error) *UnreadableError {
+	if u, ok := errors.AsType[*UnreadableError](err); ok {
+		return u
+	}
+	return relsFault(cli.Explain(err), err)
 }

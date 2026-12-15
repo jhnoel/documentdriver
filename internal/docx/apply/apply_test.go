@@ -319,7 +319,7 @@ func TestAuthoredFixtureSettles(t *testing.T) {
 func runText(path string, text []byte, opt Options) (*Result, error) {
 	p, d := ops.ParsePlanJSON(text)
 	if d != nil {
-		return &Result{Outcome: Rejected, Diagnostic: &Diagnostic{d.Code, d.Message, d.Path, d.Span}}, nil
+		return &Result{Outcome: Rejected, Diagnostic: &Diagnostic{Code: d.Code, Message: d.Message, Path: d.Path, Span: d.Span}}, nil
 	}
 	opt.gate = lazyIsEager
 	return Run(path, p, opt)

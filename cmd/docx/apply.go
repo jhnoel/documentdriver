@@ -248,7 +248,7 @@ func refusal(d *apply.Diagnostic) error {
 	if !contractSet[code] {
 		code = cli.CodeOperationFailed
 	}
-	e := &cli.Error{Code: code, Path: d.Path, Message: d.Message}
+	e := &cli.Error{Code: code, Path: d.Path, Message: d.Message, Detail: d.Detail}
 	if code == cli.CodeUsage {
 		e.Path = "--clock"
 	}

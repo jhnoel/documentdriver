@@ -122,11 +122,11 @@ func TestRead(t *testing.T) {
 		{"office", ctypes.RelMetadataCoreProperties, officeCore, true, ""},
 		{"officeDocument spelling", ctypes.RelCoreProperties, officeCore, true, ""},
 		{"none", "", "", false, ""},
-		{"two", "two", officeCore, false, "relates 2"},
+		{"two", "two", officeCore, false, "_rels/.rels: " + LeftOut + "the package has 2 relationships to core properties; it may have one"},
 		{"OPC type beside another spelling", "both", officeCore, true, ""},
-		{"part missing", ctypes.RelMetadataCoreProperties, "", false, "does not hold"},
-		{"malformed", ctypes.RelMetadataCoreProperties, officeHead + "<dc:title>", false, "cannot be read"},
-		{"wrong root", ctypes.RelMetadataCoreProperties, `<x/>`, false, "not cp:coreProperties"},
+		{"part missing", ctypes.RelMetadataCoreProperties, "", false, "_rels/.rels: " + LeftOut + "the package relationship to the core properties names docProps/core.xml, which is not in the package"},
+		{"malformed", ctypes.RelMetadataCoreProperties, officeHead + "\n<dc:title>", false, "docProps/core.xml: " + LeftOut + "docProps/core.xml is not well-formed XML (line 3: element <dc:title> not closed)"},
+		{"wrong root", ctypes.RelMetadataCoreProperties, `<x/>`, false, "docProps/core.xml: " + LeftOut + "docProps/core.xml has no cp:coreProperties root (its root is <x>)"},
 	} {
 		p, ok, notes := Read(pkgWith(t, c.rel, c.body))
 		if ok != c.ok {
@@ -135,7 +135,7 @@ func TestRead(t *testing.T) {
 		if ok && p.Len() != len(Fields) {
 			t.Errorf("%s: %d properties", c.name, p.Len())
 		}
-		if c.note == "" && len(notes) != 0 || c.note != "" && (len(notes) != 1 || !strings.Contains(notes[0].Reason, c.note)) {
+		if c.note == "" && len(notes) != 0 || c.note != "" && (len(notes) != 1 || notes[0].At+": "+notes[0].Reason != c.note) {
 			t.Errorf("%s: notes %v, want %q", c.name, notes, c.note)
 		}
 	}
@@ -223,21 +223,31 @@ c</dc:title><cp:category>x</cp:category></cp:coreProperties>`
 		name, body string
 		v          Values
 		code, path string
+		detail     string // an unreadable_target's detail
 	}{
-		{"nothing", officeCore, Values{}, cli.CodeInvalidOperation, ""},
-		{"not writable", officeCore, Values{"modified": "x"}, cli.CodeInvalidOperation, "modified"},
-		{"unknown", officeCore, Values{"version": "x"}, cli.CodeInvalidOperation, "version"},
-		{"control character", officeCore, Values{"title": "a\x01"}, cli.CodeInvalidOperation, "title"},
-		{"malformed", officeHead + "<dc:title>", Values{"title": "x"}, cli.CodeUnreadableTarget, ""},
-		{"wrong root", "<x/>", Values{"title": "x"}, cli.CodeUnreadableTarget, ""},
-		{"duplicate", officeHead + `<dc:title>a</dc:title><dc:title>b</dc:title></cp:coreProperties>`, Values{"title": "x"}, cli.CodeUnreadableTarget, "title"},
-		{"keyword values", officeHead + `<cp:keywords><cp:value>b</cp:value></cp:keywords></cp:coreProperties>`, Values{"keywords": "x"}, cli.CodeUnreadableTarget, "keywords"},
+		{"nothing", officeCore, Values{}, cli.CodeInvalidOperation, "", ""},
+		{"not writable", officeCore, Values{"modified": "x"}, cli.CodeInvalidOperation, "modified", ""},
+		{"unknown", officeCore, Values{"version": "x"}, cli.CodeInvalidOperation, "version", ""},
+		{"control character", officeCore, Values{"title": "a\x01"}, cli.CodeInvalidOperation, "title", ""},
+		{"malformed", officeHead + "<dc:title>", Values{"title": "x"}, cli.CodeUnreadableTarget, "", "docProps/core.xml is not well-formed XML (line 2: element <dc:title> not closed)"},
+		{"wrong root", "<x/>", Values{"title": "x"}, cli.CodeUnreadableTarget, "", "docProps/core.xml has no cp:coreProperties root (its root is <x>)"},
+		{"duplicate", officeHead + `<dc:title>a</dc:title><dc:title>b</dc:title></cp:coreProperties>`, Values{"title": "x"}, cli.CodeUnreadableTarget, "title", "docProps/core.xml holds more than one dc:title"},
+		{"keyword values", officeHead + `<cp:keywords><cp:value>b</cp:value></cp:keywords></cp:coreProperties>`, Values{"keywords": "x"}, cli.CodeUnreadableTarget, "keywords", "cp:keywords in docProps/core.xml holds elements, not only text"},
 	} {
 		pkg := pkgWith(t, ctypes.RelMetadataCoreProperties, c.body)
 		_, err := set(t, pkg, c.v)
 		var ce *cli.Error
 		if !errors.As(err, &ce) || ce.Code != c.code || ce.Path != c.path {
 			t.Errorf("%s: %v, want %s at %q", c.name, err, c.code, c.path)
+		}
+		if c.code == cli.CodeUnreadableTarget && ce != nil {
+			want := Refused
+			if c.path != "" {
+				want = c.path + " cannot be read in the document's properties, so document.set_properties cannot set it"
+			}
+			if ce.Message != want || ce.Detail != c.detail {
+				t.Errorf("%s: message %q detail %q, want %q and %q", c.name, ce.Message, ce.Detail, want, c.detail)
+			}
 		}
 		if names, _ := pkg.ChangedParts(); len(names) != 0 {
 			t.Errorf("%s: refused but changed %v", c.name, names)

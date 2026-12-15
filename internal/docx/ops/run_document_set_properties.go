@@ -50,7 +50,7 @@ func (o *SetProperties) Run(env *Env) error {
 	})
 	var ce *cli.Error
 	if errors.As(err, &ce) {
-		return &Rejection{Code: ce.Code, Field: ce.Path, Msg: ce.Message}
+		return &Rejection{Code: ce.Code, Field: ce.Path, Msg: ce.Message, Detail: ce.Detail}
 	}
 	return err
 }
