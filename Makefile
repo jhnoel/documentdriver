@@ -1,4 +1,4 @@
-.PHONY: build test vet fmt norequire wasip1 check corpus fuzz tools tool-golangci-lint tool-govulncheck lint vuln race repro release release-check release-smoke publish ship ci hooks powerpoint-smoke word-smoke excel-smoke conformance oracle-write-gen oracle-write-record oracle-write-compare oracle-write-gate vsdx-schema vsdx-schema-check
+.PHONY: build test vet fmt norequire wasip1 check corpus fuzz tools tool-golangci-lint tool-govulncheck lint vuln race repro release release-check release-smoke publish ship ci hooks powerpoint-smoke word-smoke excel-smoke conformance oracle-write-gen oracle-write-record oracle-write-compare oracle-write-gate vsdx-schema vsdx-schema-check ooxml-strict-schema
 
 # Builds and tests are pure Go: no cgo. The one exception is `make race`,
 # because the race detector needs cgo on macOS and Linux (see below).
@@ -474,7 +474,13 @@ excel-smoke:
 # integrity rules (content types from internal/ooxml/ctypes) and the Open
 # XML SDK validator. It is slow and needs uv and dotnet (the validator is
 # built into bin/ on first use), so it is manual: not part of check or ci.
-# Errors already in an input deck are listed, not failed on. Usage:
+# Errors already in an input deck are listed, not failed on. Strict parts
+# are validated against the ECMA-376 Strict schemas of the gitignored cache
+# `make ooxml-strict-schema` fills, and with DOCX_CORPUS set its Strict
+# documents get tools/conformance/docx-strict-plans.json in both modes
+# (CONFORMANCE_ARGS=--no-docx-strict leaves them out); without the cache
+# one line says Strict validation is skipped and the exit is unaffected.
+# Usage:
 #   make conformance [CONFORMANCE_ARGS="--jobs 4"]
 CONFORMANCE_ARGS ?=
 
@@ -514,6 +520,15 @@ oracle-write-compare:
 oracle-write-gate:
 	@[ -z "$(OPS)" ] || { echo "oracle-write-gate runs every operation; unset OPS"; exit 2; }
 	go run ./tools/oracle write compare -require-implemented
+
+# ooxml-strict-schema fetches the ECMA-376 Part 1 5th edition Strict
+# XML schemas into the gitignored cache ($OOXML_STRICT_SCHEMA, default
+# corpus/ooxml-strict-schema of the main checkout), pinned by sha256. The
+# schemas are used, never committed (owner, 2026-12-15); the opt-in
+# conformance gate validates Strict parts against them. Neither check nor
+# ci needs them.
+ooxml-strict-schema:
+	eval/corpus/fetch-ooxml-strict-schema.sh
 
 # vsdx-schema fetches the Visio VSDX schema (MS-VSDX's XSD) into the
 # gitignored cache ($VSDX_SCHEMA, default corpus/vsdx-schema of the main

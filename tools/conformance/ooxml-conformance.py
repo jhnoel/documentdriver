@@ -15,11 +15,22 @@ Every input deck is checked, and every plan is applied to its deck with
 the write baseline's plans (tools/oracle/baseline/write/plans) for each
 ported operation, positive and dirty kinds, applied with `docx apply` in
 track and direct mode to their sources, and `docx create` on each
---docx-create HTML file. Each input and each output is checked three ways:
+--docx-create HTML file. With --docx-corpus and a valid Strict cache,
+every Strict document of the corpus (its package relationship to the main
+part in the Strict vocabulary) is a source too, for the plans of
+tools/conformance/docx-strict-plans.json (the operation families that
+write differently in Strict documents), each in both modes. Each input and each output is checked three ways:
 
 - the ECMA-376 Transitional and OPC schemas (lxml), from
   tools/conformance/ooxml-schemas or $OOXML_SCHEMAS; they are not in git,
-  so copy them there first;
+  so copy them there first; and the ECMA-376 Part 1 5th edition Strict
+  schemas for parts in the Strict namespaces (http://purl.oclc.org/ooxml/),
+  from the gitignored cache `make ooxml-strict-schema` fills
+  ($OOXML_STRICT_SCHEMA, default corpus/ooxml-strict-schema of the main
+  checkout; its xsd/ directory, pinned by sha256). In a Strict package a
+  part whose root is in a Transitional namespace is an error kind too.
+  Without a valid Strict cache Strict parts are not schema-checked: one
+  line says so and the exit status is unaffected;
 - package and cross-part integrity rules no schema expresses: content types
   Office writes for each relationship type (from internal/ooxml/ctypes via
   ctypes.json), relationship targets and r:id references
@@ -48,6 +59,7 @@ Requires uv (lxml comes from the inline script metadata) and the .NET SDK
 (10 or later). `--keep-outputs DIR` saves every applied output.
 """
 import argparse
+import atexit
 import collections
 from concurrent.futures import ProcessPoolExecutor
 import hashlib
@@ -80,6 +92,21 @@ PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False
 SEED_ARGS = ['--seed', '1', '--clock', '2000-01-01T00:00:00Z']
 DOCX_CLOCK = ['--clock', '2000-01-01T00:00:00Z']
 WRITE_PLANS = ROOT / 'tools' / 'oracle' / 'baseline' / 'write' / 'plans'
+XS = 'http://www.w3.org/2001/XMLSchema'
+XML_NS = 'http://www.w3.org/XML/1998/namespace'
+# The Strict vocabulary's namespaces start with STRICT_PREFIX; in a Strict
+# package a part whose root is in a Transitional namespace (one starting
+# with TRANSITIONAL_PREFIX that is not OPC's or markup compatibility's,
+# which both classes share) is out of class.
+STRICT_PREFIX = 'http://purl.oclc.org/ooxml/'
+TRANSITIONAL_PREFIX = 'http://schemas.openxmlformats.org/'
+SHARED_PREFIXES = ('http://schemas.openxmlformats.org/package/', MC)
+STRICT_OFFICE_DOCUMENT = STRICT_PREFIX + 'officeDocument/relationships/officeDocument'
+# sha256 of `shasum -a 256 *.xsd` in the Strict cache's xsd/ directory (C
+# order), pinned in eval/corpus/fetch-ooxml-strict-schema.sh too.
+STRICT_XSDS_SHA256 = '7152b20787080f1209549c82710f7ca3408cb7cd15e46f85863daad8a1566ed6'
+STRICT_SKIP_LINE = 'Strict schema check skipped: no valid Strict schema cache (run make ooxml-strict-schema)'
+STRICT_PLANS = HERE / 'docx-strict-plans.json'
 DOCX_MODES = ['track', 'direct']
 
 
@@ -132,8 +159,46 @@ class SdkValidator:
         return found
 
 
+def strict_cache_dir():
+    """The Strict schema cache: $OOXML_STRICT_SCHEMA, else corpus/ooxml-strict-schema
+    of the main checkout (go run ./tools/corpusdir). An explicitly set
+    $OOXML_STRICT_SCHEMA that points nowhere is a cache miss, never a fallback."""
+    env = os.environ.get('OOXML_STRICT_SCHEMA')
+    if env is not None:
+        return Path(env)
+    result = subprocess.run(['go', 'run', './tools/corpusdir'], cwd=ROOT, capture_output=True, text=True, check=True)
+    return Path(result.stdout.strip()) / 'ooxml-strict-schema'
+
+
+def strict_schema_dir(cache):
+    """The xsd/ directory of Strict cache `cache` when its XSDs are the pinned ones
+    (STRICT_XSDS_SHA256 over their sha256 listing), else None."""
+    xsd = Path(cache) / 'xsd'
+    files = sorted(xsd.glob('*.xsd'))
+    if not files:
+        return None
+    listing = ''.join(f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n' for path in files)
+    return xsd if hashlib.sha256(listing.encode()).hexdigest() == STRICT_XSDS_SHA256 else None
+
+
+def strict_compilable(xsd):
+    """A private copy of the Strict XSDs in xsd (or None for None) that libxml2
+    compiles. ECMA's Strict wml.xsd gives three ST_OnOff attributes
+    (beforeAutospacing, afterAutospacing, nlCheck) the default "off", which is not
+    an xsd:boolean (Strict's ST_OnOff), so the schema is refused; the copy's
+    defaults are false. Nothing else changes, and the cache is never written."""
+    if xsd is None:
+        return None
+    copy = Path(tempfile.mkdtemp(prefix='conformance-strict-xsd-'))
+    atexit.register(shutil.rmtree, copy, True)
+    for path in xsd.glob('*.xsd'):
+        data = re.sub(rb'(type="s:ST_OnOff"[^>]*default=")off"', rb'\1false"', path.read_bytes())
+        (copy / path.name).write_bytes(data)
+    return copy
+
+
 class Validator:
-    def __init__(self):
+    def __init__(self, sdk=True):
         self.paths = {}
         if not any(SCHEMA_DIR.glob('*.xsd')):
             sys.exit(f'ooxml-conformance: no schemas in {SCHEMA_DIR} (not in git; copy them there or set OOXML_SCHEMAS)')
@@ -141,20 +206,48 @@ class Validator:
             namespace = etree.parse(str(path), PARSER).getroot().get('targetNamespace')
             if namespace:
                 self.paths[namespace] = path
+        # The Strict namespaces are disjoint from the Transitional ones, so
+        # one map serves both: a part is validated by its root's namespace.
+        self.strict = strict_compilable(strict_schema_dir(strict_cache_dir()))
+        for path in sorted(self.strict.glob('*.xsd')) if self.strict else []:
+            namespace = etree.parse(str(path), PARSER).getroot().get('targetNamespace')
+            if namespace:
+                self.paths[namespace] = path
         self.compiled = {}
-        self.sdk = SdkValidator()
+        self.sdk = SdkValidator() if sdk else None
+
+    def compile(self, namespace):
+        """The schema for root namespace `namespace`. The Strict XSDs import the XML
+        namespace without a schemaLocation, so a Strict one is compiled through a
+        wrapper that first imports it from the Transitional set's xml.xsd."""
+        path = self.paths[namespace]
+        if self.strict is None or path.parent != self.strict:
+            return etree.XMLSchema(etree.parse(str(path), PARSER))
+        xml_xsd = SCHEMA_DIR / 'xml.xsd'
+        if not xml_xsd.is_file():
+            sys.exit(f'ooxml-conformance: the Strict schemas need {xml_xsd} (the XML namespace schema of the Transitional set)')
+        wrapper = (f'<xs:schema xmlns:xs="{XS}">'
+                   f'<xs:import namespace="{XML_NS}" schemaLocation="{xml_xsd.resolve().as_uri()}"/>'
+                   f'<xs:import namespace="{namespace}" schemaLocation="{path.resolve().as_uri()}"/></xs:schema>')
+        return etree.XMLSchema(etree.fromstring(wrapper, PARSER))
 
     def errors(self, data, extension='.pptx'):
         """Error kinds per part: schema, integrity, and Open XML SDK."""
         found = self.schema_errors(data)
         with zipfile.ZipFile(io.BytesIO(data)) as package:
             found.update(integrity_errors({entry.filename: package.read(entry) for entry in package.infolist()}))
-        found.update(self.sdk.errors(data, extension))
+        if self.sdk is not None:
+            sdk = self.sdk.errors(data, extension)
+            with zipfile.ZipFile(io.BytesIO(data)) as package:
+                if strict_package(package):
+                    sdk = collections.Counter({kind: n for kind, n in sdk.items() if not strict_value_kind(kind[1])})
+            found.update(sdk)
         return found
 
     def schema_errors(self, data):
         """Schema error kinds per part, after ECMA-376 Part 3 markup-compatibility processing."""
         found = collections.Counter()
+        roots = {}
         with zipfile.ZipFile(io.BytesIO(data)) as package:
             for entry in package.infolist():
                 if not entry.filename.lower().endswith(('.xml', '.rels')):
@@ -164,6 +257,7 @@ class Validator:
                 except etree.XMLSyntaxError as error:
                     found[(entry.filename, 'malformed XML: ' + str(error).splitlines()[0])] += 1
                     continue
+                roots[entry.filename] = etree.QName(root).namespace or ''
                 for alternate in list(root.iter(f'{{{MC}}}AlternateContent')):
                     parent = alternate.getparent()
                     if parent is None:
@@ -187,7 +281,7 @@ class Validator:
                 if namespace not in self.paths:
                     continue
                 if namespace not in self.compiled:
-                    self.compiled[namespace] = etree.XMLSchema(etree.parse(str(self.paths[namespace]), PARSER))
+                    self.compiled[namespace] = self.compile(namespace)
                 schema = self.compiled[namespace]
                 if not schema.validate(root.getroottree()):
                     for issue in schema.error_log:
@@ -196,7 +290,57 @@ class Validator:
                         # error would otherwise read as a new kind.
                         message = re.sub(r' Expected is .*', '', issue.message)
                         found[(entry.filename, re.sub(r'\d+', 'N', message))] += 1
+        found.update(class_mix_errors(roots))
         return found
+
+
+# The Open XML SDK opens a Strict package by renaming its namespaces to the
+# Transitional ones and then checks values against Transitional's types, so
+# it reports every Strict-only value form, in Word's own Strict files too: a
+# universal measure ("72pt", "595.30pt") or a percentage ("50%") where
+# Transitional has a count, xsd:boolean's 0, 1, true and false where it
+# types the attribute on/off only (w:tblHeader), and start and end where its
+# enumeration has left and right only (w:lvlJc). In a Strict package those
+# SDK value kinds are dropped; the Strict XSD pass judges the values.
+SDK_VALUE_KIND = re.compile(r"sdk (?:Sch_AttributeValueDataTypeDetailed|Sch_AttributeUnionFailedEx|Sch_ElementValueDataTypeDetailed): .*?"
+                            r"(?:has invalid value|The value) '([^']*)'(.*)")
+STRICT_ONLY_VALUE = re.compile(r'-?N(\.N)?(mm|cm|in|pt|pc|pi|%)')
+
+
+def strict_value_kind(message):
+    """Whether SDK error kind message is about a value only Strict allows
+    (SDK_VALUE_KIND, STRICT_ONLY_VALUE, or a boolean, start or end failing an
+    enumeration)."""
+    match = SDK_VALUE_KIND.match(message)
+    if match is None:
+        return False
+    value, rest = match.groups()
+    if STRICT_ONLY_VALUE.fullmatch(value):
+        return True
+    return value in ('N', 'true', 'false', 'start', 'end') and 'Enumeration constraint failed' in rest
+
+
+def strict_package(package):
+    """Whether ZipFile package is Strict: its package relationship to the main
+    part has the Strict type."""
+    try:
+        rels = etree.fromstring(package.read('_rels/.rels'), PARSER)
+    except (KeyError, etree.XMLSyntaxError):
+        return False
+    return any(rel.get('Type') == STRICT_OFFICE_DOCUMENT for rel in rels)
+
+
+def class_mix_errors(roots):
+    """Error kinds for the parts of a Strict package (one with a part whose root is
+    in a Strict namespace) whose root is in a Transitional namespace; `roots` maps
+    part names to their root element's namespace."""
+    found = collections.Counter()
+    if not any(namespace.startswith(STRICT_PREFIX) for namespace in roots.values()):
+        return found
+    for part, namespace in roots.items():
+        if namespace.startswith(TRANSITIONAL_PREFIX) and not namespace.startswith(SHARED_PREFIXES):
+            found[(part, f'Transitional root namespace {namespace} in a Strict package')] += 1
+    return found
 
 
 
@@ -403,6 +547,73 @@ def load_docx_jobs(args):
     return [(f'docx {source.name}', source, plans) for source, plans in sorted(by_source.items())]
 
 
+def is_strict_docx(path):
+    """Whether the package at path is a Strict document: its package relationship
+    to the main part has the Strict type. A file that is not a readable zip is not."""
+    try:
+        with zipfile.ZipFile(path) as package:
+            return strict_package(package)
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
+def strict_values(binary, source):
+    """The placeholder values of the Strict plans for one document, from `docx read`:
+    P, the first body paragraph holding only plain text, and WORD, its first word;
+    TABLE when the document has a table (table:1)."""
+    result = subprocess.run([binary, 'read', str(source)], capture_output=True, text=True)
+    if result.returncode != 0:
+        return {}
+    document = json.loads(result.stdout)
+    values = {}
+    for pid, text in re.findall(r'<p id="([0-9A-F]{8})"[^>]*>([^<]+)</p>', document.get('markup', '')):
+        word = re.search(r'[A-Za-z0-9]+', text)
+        if word:
+            values['P'], values['WORD'] = pid, word.group(0)
+            break
+    if document.get('tables'):
+        values['TABLE'] = 'table:1'
+    return values
+
+
+def fill(value, values):
+    """value with each @NAME placeholder of its strings replaced from values; None
+    when a placeholder it uses has no value."""
+    if isinstance(value, str):
+        missing = False
+
+        def one(match):
+            nonlocal missing
+            if match.group(1) not in values:
+                missing = True
+                return match.group(0)
+            return values[match.group(1)]
+        out = re.sub(r'@([A-Z]+)', one, value)
+        return None if missing else out
+    if isinstance(value, list):
+        out = [fill(v, values) for v in value]
+        return None if any(v is None for v in out) else out
+    if isinstance(value, dict):
+        out = {k: fill(v, values) for k, v in value.items()}
+        return None if any(v is None for v in out.values()) else out
+    return value
+
+
+def load_docx_strict_jobs(args, binary):
+    """(label, source, [(plan id, ops)]): every Strict document of --docx-corpus with
+    the plans of docx-strict-plans.json whose placeholders it can fill."""
+    templates = json.loads(STRICT_PLANS.read_text())
+    jobs = []
+    corpus = Path(args.docx_corpus)
+    for source in sorted(corpus.rglob('*.docx')):
+        if not is_strict_docx(source):
+            continue
+        values = strict_values(binary, source)
+        plans = [(t['id'], ops) for t in templates if (ops := fill(t['ops'], values)) is not None]
+        jobs.append((f'docx strict {source.relative_to(corpus)}', source, plans))
+    return jobs
+
+
 def load_jobs(args):
     """(label, deck, [(plan name, plan path)]) for every deck to check."""
     jobs, skipped = [], []
@@ -440,6 +651,8 @@ def main():
                         help='plans per ported operation, kind (positive, dirty) and source set (default: 4)')
     parser.add_argument('--docx-corpus', help='docxdriver corpus/lo, for the write baseline plans on corpus files')
     parser.add_argument('--docxdriver', help='the docxdriver checkout, for the plans on its fixtures')
+    parser.add_argument('--no-docx-strict', action='store_true',
+                        help='do not apply docx-strict-plans.json to the Strict documents of --docx-corpus')
     parser.add_argument('--docx-create', nargs='*', default=sorted(str(p) for p in (HERE / 'docx').glob('*.html')),
                         help='HTML files for docx create (default: tools/conformance/docx/*.html)')
     args = parser.parse_args()
@@ -447,6 +660,11 @@ def main():
         parser.error('--jobs must be positive')
     if args.repo_plans and not args.corpus:
         parser.error('--repo-plans needs --corpus')
+    # Resolve the Strict cache once; workers (spawned processes) inherit it.
+    os.environ['OOXML_STRICT_SCHEMA'] = str(strict_cache_dir())
+    strict = strict_schema_dir(os.environ['OOXML_STRICT_SCHEMA'])
+    if strict is None:
+        print(STRICT_SKIP_LINE)
     problem = build_sdk_validator()
     if problem:
         print('FAIL', problem)
@@ -467,7 +685,10 @@ def main():
     if args.docx_cli:
         docx = str(Path(args.docx_cli).resolve())
         keep_docx = keep
-        docx_jobs = [(label, source.resolve(), plans, docx, keep_docx) for label, source, plans in load_docx_jobs(args)]
+        loaded_docx = load_docx_jobs(args)
+        if strict is not None and args.docx_corpus and not args.no_docx_strict:
+            loaded_docx += load_docx_strict_jobs(args, docx)
+        docx_jobs = [(label, source.resolve(), plans, docx, keep_docx) for label, source, plans in loaded_docx]
         create_jobs = [(f'docx create {Path(h).name}', Path(h).resolve(), docx, keep_docx) for h in args.docx_create]
         if args.jobs == 1:
             results += list(map(check_docx_source, docx_jobs)) + list(map(check_docx_create, create_jobs))
