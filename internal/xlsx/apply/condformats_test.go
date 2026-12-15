@@ -605,20 +605,21 @@ func TestCondFormatsInheritedDuplicatePriority(t *testing.T) {
 	})
 }
 
-// TestCondFormatsDxfsOther: a dxfs list holding mc:AlternateContent
-// (Hancell's form, apache-poi style-alternate-content.xlsx) shows no
-// rule's format, with a note, and refuses a new format at the rule's
-// dxf; a rule without a dxf is still written.
+// TestCondFormatsDxfsOther: a dxfs list holding an mc:AlternateContent
+// whose branches differ in entries shows no format for a rule naming an
+// entry after it, with a note, and refuses a new format at the rule's
+// dxf; a rule without a dxf is still written. Equal branches are
+// covered by TestCondFormatDxfsAlternateContent.
 func TestCondFormatsDxfsOther(t *testing.T) {
 	xlsxtest.Skip(t, func() {
 		b := cfBook()
-		b.Dxfs = []string{`<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="hs"><dxf><font><b/></font></dxf></mc:Choice><mc:Fallback><dxf><font><b/></font></dxf></mc:Fallback></mc:AlternateContent>`, cfDxfs[0]}
+		b.Dxfs = []string{`<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="hs"><dxf><font><b/></font></dxf><dxf><font><i/></font></dxf></mc:Choice><mc:Fallback><dxf><font><b/></font></dxf></mc:Fallback></mc:AlternateContent>`, cfDxfs[0]}
 		in, before := hlWrite(t, b)
 		c, err := read.Cells(before, read.CellsRequest{Range: "Budget!G1"}, read.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(c.ConditionalFormats) != 1 || c.ConditionalFormats[0].Rules[0].Dxf != nil || len(c.Notes) == 0 || !strings.Contains(c.Notes[0].Reason, "dxfs list holds elements other than dxf") {
+		if len(c.ConditionalFormats) != 1 || c.ConditionalFormats[0].Rules[0].Dxf != nil || len(c.Notes) == 0 || !strings.Contains(c.Notes[0].Reason, "dxfs list holds an mc:AlternateContent whose branches differ") {
 			t.Errorf("read %+v notes %+v", c.ConditionalFormats, c.Notes)
 		}
 		p := ops.NewPlan(&ops.RangeSetConditionalFormat{At: ops.AtSqref("Budget!J1"), Rules: []cfRule{{Type: "unique_values", Dxf: &ops.CondDxf{Bold: ops.Ptr(true)}}}})
