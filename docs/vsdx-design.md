@@ -1970,4 +1970,9 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   page.set `size` compares each length in the domain read shows it
   (points to two decimals, or inches as stored): a length equal to
   the stored one as shown keeps the stored value, so read's rounded A4
-  size sent back writes nothing and moves no shape.
+  size sent back writes nothing and moves no shape. A size equal to
+  the stored one, given without `orientation`, also leaves the print
+  orientation alone (it stored the size's print orientation on the 4
+  corpus pages whose print orientation differs from their shape:
+  apache-poi and apache-tika 60489, vsdx-js BasicShapes and
+  FlowchartShapes).

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
@@ -64,4 +65,26 @@ func TestLawsPageIdentityShown(t *testing.T) {
 		t.Errorf("page-name: %s, want a varied name read back", rep.String())
 	}
 	t.Logf("page-name: %s", rep.String())
+}
+
+// TestPageSizeIdentityPrintDiffers checks that read's size sent back
+// alone on a page whose print orientation differs from its size's
+// (V1 portrait with PrintPageOrientation 2, as apache-poi 60489.vsdx
+// and vsdx-js BasicShapes.vsdx store) writes nothing: it used to store
+// the size's print orientation.
+func TestPageSizeIdentityPrintDiffers(t *testing.T) {
+	src := vsdxtest.Patched(t, "v1-minimal", map[string][2]string{
+		"visio/pages/pages.xml": {"<Cell N='PageHeight' V='11'/>", "<Cell N='PageHeight' V='11'/><Cell N='PrintPageOrientation' V='2'/>"},
+	})
+	p, errs := ops.ParsePlan([]byte(`{"ops":[{"op":"page.set","at":"page0","size":[612,792]}]}`))
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	res, err := Run(src, p, Options{DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Parts) != 0 || len(res.Changed) != 0 {
+		t.Errorf("parts %v changed %s, want a no-op", res.Parts, res.Changed)
+	}
 }

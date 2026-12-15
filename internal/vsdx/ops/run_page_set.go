@@ -430,6 +430,11 @@ func (s *PageSetSpec) runSize(ws *edit.Workspace, aliases map[string]string, uni
 		desired = orientationInt(s.Orientation)
 	}
 	sizeChanged := newW != oldW || newH != oldH
+	if s.Orientation == "" && !sizeChanged {
+		// The size read shows, sent back alone, is a no-op: it
+		// does not align the print orientation either.
+		desired = 0
+	}
 	if sizeChanged {
 		if err := scaledRefusal(r, d, a.Container, a.PageDup, addr, "size"); err != nil {
 			return "", nil, nil, "", err
