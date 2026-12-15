@@ -376,7 +376,12 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 	if err != nil || len(nodes) != 1 {
 		return true, fmt.Errorf("%w: the property snapshot does not parse: %w", ErrRevise, err)
 	}
-	h.Workspace().RecordCopies(model.ChildW(nodes[0], bag.Local()), originals)
+	// The snapshot's container is a copy of bag, so a fault bag already
+	// had in its own content (a child repeated or out of order) is
+	// bag's; its children are copies of the originals.
+	snap := model.ChildW(nodes[0], bag.Local())
+	h.Workspace().RecordCopy(snap, bag)
+	h.Workspace().RecordCopies(snap, originals)
 	if err := h.PlaceNew(bag, nodes[0]); err != nil {
 		return true, fmt.Errorf("%w: %w", ErrRevise, err)
 	}

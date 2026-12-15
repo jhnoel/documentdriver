@@ -27,6 +27,21 @@ func TestRebuiltPropertiesKeepTheirFaults(t *testing.T) {
 			t.Error("no property change was recorded")
 		}
 	})
+	// Tdf147485: a pPr holding two w:pBdr. The snapshot repeats the
+	// duplicate, a fault of the snapshot's own w:pPr (not of a child),
+	// which is its container's copy.
+	t.Run("track paragraph.format snapshots a pPr with a repeated child", func(t *testing.T) {
+		path := writeDocx(t, `<w:p w14:paraId="0000000A"><w:pPr><w:pBdr></w:pBdr><w:jc w:val="left"/><w:pBdr></w:pBdr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`)
+		mustFault(t, path, "pBdr occurs too often")
+		c := commit(t, path, planOf(t, path, "track", &ops.FormatParagraph{At: ops.OneParagraph("0000000A"), Alignment: new("right")}))
+		if c.Outcome != Committed {
+			t.Fatalf("%s %+v", c.Outcome, c.Diagnostic)
+		}
+		doc := documentXML(t, path)
+		if strings.Count(doc, "<w:pBdr></w:pBdr>") != 4 || !strings.Contains(doc, "pPrChange") {
+			t.Errorf("the snapshot does not keep the input's properties: %s", doc)
+		}
+	})
 	t.Run("track paragraph.delete adopts a faulty pPr", func(t *testing.T) {
 		path := writeDocx(t, `<w:p w14:paraId="0000000A"><w:pPr><w:ind w:left="abc"/></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`+
 			`<w:p w14:paraId="0000000B"><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>b</w:t></w:r></w:p>`)
