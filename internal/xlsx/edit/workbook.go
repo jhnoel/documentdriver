@@ -251,7 +251,8 @@ func (w *Workspace) SetDefinedNameTexts(edits []NameText) error {
 }
 
 // AddSheet adds an empty worksheet named name after the last sheet: the
-// part /xl/worksheets/sheetN.xml (the first free N) holding
+// part worksheets/sheetN.xml beside the workbook part
+// (/xl/worksheets/sheetN.xml for /xl/workbook.xml; the first free N) holding
 // BlankWorksheet in the workbook's namespace, its content-type override,
 // a workbook relationship and a <sheet> entry (sheetId the largest plus
 // one), then ReloadBook. The caller checks the name.
@@ -269,11 +270,14 @@ func (w *Workspace) AddSheet(name string) (SheetRef, error) {
 // (sheetId the largest plus one), then ReloadBook. It returns the new
 // entry.
 func (w *Workspace) addWorksheet(name string, data []byte) (SheetRef, error) {
+	// Beside the workbook part, wherever the package keeps it, so that
+	// the relationship's relative target names the part added.
+	dir := path.Dir(w.wb)
 	n := 1
-	for w.pkg.Has("/xl/worksheets/sheet" + strconv.Itoa(n) + ".xml") {
+	for w.pkg.Has(path.Join(dir, "worksheets", "sheet"+strconv.Itoa(n)+".xml")) {
 		n++
 	}
-	part := "/xl/worksheets/sheet" + strconv.Itoa(n) + ".xml"
+	part := path.Join(dir, "worksheets", "sheet"+strconv.Itoa(n)+".xml")
 	if err := w.AddPart(part, data, ctypes.CTSpreadsheetmlWorksheet); err != nil {
 		return SheetRef{}, err
 	}

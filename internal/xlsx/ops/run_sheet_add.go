@@ -20,7 +20,8 @@ var opSheetAdd = OpDef{
 
 // Run (chunk G11): a sheet whose name equals an existing one ignoring
 // case is operation_failed (path name). It adds the part
-// /xl/worksheets/sheetN.xml (the first free N) with a blank worksheet
+// worksheets/sheetN.xml beside the workbook part (/xl/worksheets/ for
+// /xl/workbook.xml; the first free N) with a blank worksheet
 // in the workbook's namespace (Transitional or Strict, as the workbook
 // part), its content-type override (ctypes.CTSpreadsheetmlWorksheet),
 // a workbook relationship (ctypes.RelWorksheet, Rels.Add) and

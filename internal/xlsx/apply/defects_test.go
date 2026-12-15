@@ -10,9 +10,11 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
 	"github.com/jhnoel/documentdriver/internal/xlsx/read"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 	"github.com/jhnoel/documentdriver/internal/xlsx/xlsxtest"
 )
 
@@ -307,4 +309,59 @@ func TestContentTypesUnregistrable(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestSheetAddWorkbookAtRoot: a workbook part at the package root (as
+// calamine minimal_package.xlsx keeps workbook.xml and sheet1.xml) takes
+// sheet.add: the new sheet goes beside the workbook, its relationship
+// resolves to it, and a cell set on it reads back. The new sheet's
+// relationship must not target a part the plan never added.
+func TestSheetAddWorkbookAtRoot(t *testing.T) {
+	const decl = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
+	rels := func(body string) string {
+		return decl + `<Relationships xmlns="` + sml.NSPackageRel + `">` + body + `</Relationships>`
+	}
+	data, err := opc.BuildZip(
+		opc.ZipMember{Name: "[Content_Types].xml", Body: decl + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="` + ctypes.CTPackageRelationships + `"/>` +
+			`<Override PartName="/workbook.xml" ContentType="` + ctypes.CTSpreadsheetmlSheetMain + `"/><Override PartName="/sheet1.xml" ContentType="` + ctypes.CTSpreadsheetmlWorksheet + `"/></Types>`},
+		opc.ZipMember{Name: "_rels/.rels", Body: rels(`<Relationship Id="rId1" Type="` + ctypes.RelOfficeDocument + `" Target="workbook.xml"/>`)},
+		opc.ZipMember{Name: "workbook.xml", Body: decl + `<workbook xmlns="` + sml.NSMain + `" xmlns:r="` + sml.NSRel + `"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`},
+		opc.ZipMember{Name: "_rels/workbook.xml.rels", Body: rels(`<Relationship Id="rId1" Type="` + ctypes.RelWorksheet + `" Target="sheet1.xml"/>`)},
+		opc.ZipMember{Name: "sheet1.xml", Body: decl + `<worksheet xmlns="` + sml.NSMain + `"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>`},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "in.xlsx"), filepath.Join(dir, "out.xlsx")
+	if err := os.WriteFile(in, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := ops.NewPlan(&ops.SheetAdd{Name: "New"}, &ops.CellSet{At: ops.AtCell("New!A1"), Value: ops.Num(5)})
+	if _, err := Run(in, p, Options{Out: out}); err != nil {
+		t.Fatalf("sheet.add: %v", err)
+	}
+	pkg, err := opc.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pkg.Close()
+	wr, err := pkg.Rels("/workbook.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range wr.All() {
+		name, err := wr.TargetPart(r)
+		if err != nil || !pkg.Has(name) {
+			t.Errorf("relationship %s targets %s, which the package does not hold (%v)", r.ID, name, err)
+		}
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wb, err := read.Workbook(b, read.Options{})
+	if err != nil || len(wb.Sheets) != 2 || wb.Sheets[1].Name != "New" || len(wb.Notes) != 0 {
+		t.Fatalf("read back: %+v (%v)", wb, err)
+	}
 }
