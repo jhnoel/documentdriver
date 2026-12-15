@@ -117,20 +117,75 @@ func TestDxfAppendDanglingCopy(t *testing.T) {
 }
 
 // TestXfAppendManyDangling (ruling C18): a sheet naming more distinct
-// missing cellXfs entries than the integrity check keeps by value
-// (256 a part) refuses every append past the list: the index it would
-// take may be one the check did not keep.
+// missing cellXfs entries than the integrity check keeps by value (256
+// a part) is judged at the op from the workbook itself: an append on
+// an index no style names applies, and one on an index a style names
+// is refused, naming it, also when the check did not keep that index
+// (entry 1 named last, after 398 others).
 func TestXfAppendManyDangling(t *testing.T) {
 	xlsxtest.Skip(t, func() {
-		var rows strings.Builder
-		for i := 2; i < 400; i++ {
-			fmt.Fprintf(&rows, `<row r="%d"><c r="A%d" s="%d"><v>1</v></c></row>`, i, i, i)
+		// book names styles first, first-1, ..., last, one a row.
+		book := func(first, last int) string {
+			var rows strings.Builder
+			for r, s := 1, first; s != last-1; r, s = r+1, s-1 {
+				fmt.Fprintf(&rows, `<row r="%d"><c r="A%d" s="%d"><v>1</v></c></row>`, r, r, s)
+			}
+			b := styleBook("0")
+			b.Sheets[0].Rows = rows.String()
+			return writeBook(t, b)
 		}
-		b := styleBook("0")
-		b.Sheets[0].Rows = rows.String()
-		in := writeBook(t, b)
-		wantDxfRefused(t, "many dangling", in, "ops[0].at",
-			"the input names more cellXfs entries that do not exist than the tool keeps count of, so entry 1 may be one of them (in /xl/worksheets/sheet1.xml); the tool does not add a cell format there",
+		res, data := runPlan(t, book(399, 2), formatOp("Other!A1"))
+		if res.Saved == "" || cellXfsCount(t, data) != "2" {
+			t.Errorf("1 not named: saved %q, cellXfs count %s; want saved, 2", res.Saved, cellXfsCount(t, data))
+		}
+		wantDxfRefused(t, "1 named", book(399, 1), "ops[0].at",
+			"a cell, row or column style of the input names cellXfs entry 1, which does not exist (style 1 at Budget!A399 with 1 cell formats); the tool does not add a cell format there",
+			formatOp("Other!A1"))
+	})
+}
+
+// TestXfAppendAfterRemove: the cellXfs guard judges the workbook as
+// the plan has left it at the op, as the dxfs guard does (one rule). A
+// plan that deletes the sheet or the row holding the dangling style
+// first appends at its index; one that copied the sheet first is still
+// refused, the detail naming the copy's cell.
+func TestXfAppendAfterRemove(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		in := writeBook(t, styleBook("1"))
+		for _, tc := range []struct {
+			name   string
+			remove ops.Spec
+		}{
+			{"sheet.delete", &ops.SheetDelete{At: ops.AtSheet(model.SheetID("Budget"))}},
+			{"row.delete", &ops.RowDelete{At: ops.AtRows("Budget!1:1")}},
+		} {
+			res, data := runPlan(t, in, tc.remove, formatOp("Other!A1"))
+			if res.Saved == "" || cellXfsCount(t, data) != "2" {
+				t.Errorf("%s first: saved %q, cellXfs count %s; want saved, 2", tc.name, res.Saved, cellXfsCount(t, data))
+			}
+		}
+		wantDxfRefused(t, "copied, then the source deleted", in, "ops[2].at",
+			"a cell, row or column style of the input names cellXfs entry 1, which does not exist (style 1 at Copy!A1 with 1 cell formats); the tool does not add a cell format there",
+			&ops.SheetDuplicate{At: ops.AtSheet(model.SheetID("Budget")), Name: "Copy"},
+			&ops.SheetDelete{At: ops.AtSheet(model.SheetID("Budget"))},
+			formatOp("Other!A1"))
+	})
+}
+
+// TestXfAppendRowColStyles (ruling C18): a row's s and a column's
+// style that name a missing cellXfs entry block an append there like a
+// cell's, the detail naming the row or the column.
+func TestXfAppendRowColStyles(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		row := styleBook("0")
+		row.Sheets[0].Rows = `<row r="3" s="1" customFormat="1"><c r="A3"><v>1</v></c></row>`
+		wantDxfRefused(t, "row", writeBook(t, row), "ops[0].at",
+			"a cell, row or column style of the input names cellXfs entry 1, which does not exist (style 1 at Budget!row 3 with 1 cell formats); the tool does not add a cell format there",
+			formatOp("Other!A1"))
+		col := styleBook("0")
+		col.Sheets[0].Head = `<cols><col min="3" max="4" width="9" style="1"/></cols>`
+		wantDxfRefused(t, "column", writeBook(t, col), "ops[0].at",
+			"a cell, row or column style of the input names cellXfs entry 1, which does not exist (style 1 at Budget!column 3 with 1 cell formats); the tool does not add a cell format there",
 			formatOp("Other!A1"))
 	})
 }

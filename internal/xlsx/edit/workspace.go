@@ -93,9 +93,12 @@ type Workspace struct {
 
 	styles *Styles
 	// danglingFn gives the input's dangling cellXfs indices (SetDangling)
-	// and dangling holds what it gave, once asked (xfNamedAt).
+	// and dangling holds what it gave, once asked, or what the last scan
+	// of the plan's state found (xfNamedAt); xfsIn is the cellXfs
+	// length at the first ask, the input's.
 	danglingFn func() Dangling
 	dangling   *Dangling
+	xfsIn      int
 
 	// values is set when a cell value, formula or structure changed (the
 	// save must ask for recalculation); formulas when a formula cell was

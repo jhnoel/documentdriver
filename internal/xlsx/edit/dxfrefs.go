@@ -154,42 +154,54 @@ func sheetDxfRefs(s *Sheet) ([]DxfRef, bool) {
 }
 
 // partDxfRefs returns the ST_DxfId attributes of part name as the plan
-// has left it: an open sheet through sheetDxfRefs, a part the plan
-// changed or added from its current bytes, any other from its original
-// string, forgotten after (opc.Part.Forget), so a pass over every
-// worksheet holds one at a time. ok is false for a part that cannot be
-// read or is not well formed. A read past the package's limits is an
-// error (opc.ErrLimit), never a skipped part.
+// has left it: an open sheet through sheetDxfRefs, any other part
+// through partText. ok is false for a part that cannot be read or is
+// not well formed. A read past the package's limits is an error
+// (opc.ErrLimit), never a skipped part.
 func (w *Workspace) partDxfRefs(name string) ([]DxfRef, bool, error) {
 	if s, open := w.open[opc.PartKey(name)]; open {
 		refs, ok := sheetDxfRefs(s)
 		return refs, ok, nil
 	}
+	var refs []DxfRef
+	ok := false
+	read, err := w.partText(name, func(src string) { refs, ok = scanDxfRefs(name, src) })
+	return refs, read && ok, err
+}
+
+// partText calls fn with the text of part name, a part no sheet holds
+// open, as the plan has left it: a part the plan changed or added from
+// its current bytes, any other from its original string, forgotten
+// after fn returns (opc.Part.Forget), so a pass over every worksheet
+// holds one at a time. It reports false, without calling fn, for a
+// part that cannot be read; a read past the package's limits is an
+// error (opc.ErrLimit).
+func (w *Workspace) partText(name string, fn func(src string)) (bool, error) {
 	pt, err := w.pkg.Part(name)
 	if err != nil {
-		return nil, false, nil
+		return false, nil
 	}
 	changed, err := pt.Modified()
 	if err != nil {
-		return nil, false, limitErr(err)
+		return false, limitErr(err)
 	}
 	src, orig := "", false
 	if !changed {
 		src, orig, err = pt.OriginalString()
 		if err != nil {
-			return nil, false, limitErr(err)
+			return false, limitErr(err)
 		}
 		defer pt.Forget()
 	}
 	if !orig {
 		b, err := pt.Bytes()
 		if err != nil {
-			return nil, false, limitErr(err)
+			return false, limitErr(err)
 		}
 		src = string(b)
 	}
-	refs, ok := scanDxfRefs(name, src)
-	return refs, ok, nil
+	fn(src)
+	return true, nil
 }
 
 // limitErr returns err when it is the package's read limit
