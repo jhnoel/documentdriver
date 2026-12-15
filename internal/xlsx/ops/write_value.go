@@ -100,7 +100,7 @@ func (e *Env) writeValue(s *edit.Sheet, row, col int, v CellValue, field string)
 			return false, FromEdit(err, field)
 		}
 		if style, err = st.WithNumFmt(style, w.DateFormat); err != nil {
-			return false, err
+			return false, FromEdit(err, field)
 		}
 	}
 	x, err := edit.RenderCell(s.Prefix(), row, col, style, w.Content)

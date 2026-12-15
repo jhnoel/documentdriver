@@ -93,6 +93,10 @@ type Workspace struct {
 	stringsErr  error
 
 	styles *Styles
+	// danglingFn gives the input's dangling cellXfs indices (SetDangling)
+	// and dangling holds what it gave, once asked (xfNamedAt).
+	danglingFn func() Dangling
+	dangling   *Dangling
 
 	// values is set when a cell value, formula or structure changed (the
 	// save must ask for recalculation); formulas when a formula cell was

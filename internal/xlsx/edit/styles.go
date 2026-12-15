@@ -286,10 +286,17 @@ func (st *Styles) WithFormat(xf int, f CellFormat) (int, error) {
 	return st.apply(p)
 }
 
-// apply appends what plan p says, in list order, and returns p.XF.
+// apply appends what plan p says, in list order, and returns p.XF. A
+// new cellXfs entry whose index a style of the input already names is
+// *Unreadable, nothing appended (xfNamedAt, ruling C18).
 func (st *Styles) apply(p StylePlan) (int, error) {
 	if p.NewNumFmt == "" && p.NewFont == "" && p.NewFill == "" && p.NewBorder == "" && p.NewXF == "" {
 		return p.XF, nil
+	}
+	if p.NewXF != "" {
+		if err := st.xfNamedAt(p.XF); err != nil {
+			return 0, err
+		}
 	}
 	if err := st.open(); err != nil {
 		return 0, err

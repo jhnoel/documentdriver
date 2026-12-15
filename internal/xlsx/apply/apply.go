@@ -140,6 +140,15 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	}
 	defer tx.Rollback()
 
+	// The input's worksheets, for the append guard's check (xfDangling).
+	var inputSheets []string
+	for _, s := range ws.Sheets() {
+		if s.Part != "" && s.Kind == edit.KindWorksheet {
+			inputSheets = append(inputSheets, s.Part)
+		}
+	}
+	ws.SetDangling(func() edit.Dangling { return xfDangling(input, inputSheets) })
+
 	// firstOp names, by part key, the op that first changed the part, for
 	// invalid_output's path.
 	firstOp := map[string]int{}
