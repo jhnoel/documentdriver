@@ -22,7 +22,8 @@ import (
 //   - rewritten: dimension@ref; cols (min/max runs shifted on column
 //     edits, split or shortened on deletes, unchanged on row edits);
 //     mergeCells (refs shifted; a merge a delete removes or cuts to one
-//     cell goes; an emptied mergeCells is removed, R7; count kept
+//     cell goes, while one the input stored as one cell is moved and
+//     kept, R4; an emptied mergeCells is removed, R7; count kept
 //     right); conditionalFormatting (sqref shifted, cells removed from
 //     it; cfRule/formula texts shifted; an emptied one removed);
 //     dataValidations (sqref and formula1/formula2 as above; count);
@@ -191,11 +192,14 @@ func elementSimple(local, src string, e formula.Edit, rule string) (string, erro
 					return "", &Refused{Construct: local + " reference"}
 				}
 				if local == "mergeCells" {
-					r, bad, ok := formula.ParseRefBody(shifted)
+					_, bad, ok := formula.ParseRefBody(shifted)
 					if !ok || bad {
 						return "", fmt.Errorf("invalid merge ref")
 					}
-					if shifted != value && (e.Kind == formula.DeleteRows || e.Kind == formula.DeleteCols) && r.From.Row == r.To.Row && r.From.Col == r.To.Col {
+					if shifted != value && (e.Kind == formula.DeleteRows || e.Kind == formula.DeleteCols) && oneCell(shifted) && !oneCell(value) {
+						// The delete cut the merge down to one cell. A
+						// merge the input stored as one cell is kept and
+						// moved (R4: read shows it).
 						remove = true
 						break
 					}
@@ -313,4 +317,15 @@ func elementGuard(value string, e formula.Edit) error {
 		}
 	}
 	return nil
+}
+
+// oneCell reports whether ref, a merge's A1 reference, names one cell
+// (A6, or A6:A6); false when it does not parse.
+func oneCell(ref string) bool {
+	r, bad, ok := formula.ParseRefBody(ref)
+	if !ok || bad {
+		return false
+	}
+	r1, c1, r2, c2 := r.Bounds()
+	return r1 == r2 && c1 == c2
 }
