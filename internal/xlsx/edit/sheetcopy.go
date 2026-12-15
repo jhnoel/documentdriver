@@ -6,8 +6,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/splice"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
@@ -159,12 +161,26 @@ func (w *Workspace) copyPrinterSettings(rels *opc.Rels, r opc.Relationship, from
 	return path.Join(path.Dir(target), path.Base(name)), nil
 }
 
-// CopyDefinedName appends a copy of the i-th definedName in document
-// order (DefinedNames' order) scoped to sheet, with text as its
-// formula: every attribute but localSheetId is kept as stored, in its
-// order. A name already in that scope (ignoring case) is an error; a
-// scope sheet the workbook does not have is ErrNotFound.
-func (w *Workspace) CopyDefinedName(i int, sheet, text string) error {
+// NameCopy is one definedName CopyDefinedNames copies: the Index-th
+// definedName in document order (DefinedNames' order), given Text as
+// its formula.
+type NameCopy struct {
+	Index int
+	Text  string
+}
+
+// CopyDefinedNames appends, in the order of copies, a copy of each
+// named definedName scoped to sheet, with its Text as the formula:
+// every attribute but localSheetId is kept as stored, in its order. A
+// name already in that scope (ignoring case, as strings.EqualFold, so
+// one copied earlier counts) is an error; so is an index past the last
+// definedName; a scope sheet the workbook does not have is
+// ErrNotFound. It reads the names once, so its cost is linear in the
+// names, not in the names times the copies.
+func (w *Workspace) CopyDefinedNames(sheet string, copies []NameCopy) error {
+	if len(copies) == 0 {
+		return nil
+	}
 	ref, ok := w.SheetRef(sheet)
 	if !ok {
 		return fmt.Errorf("%w: sheet %s", ErrNotFound, sheet)
@@ -175,24 +191,37 @@ func (w *Workspace) CopyDefinedName(i int, sheet, text string) error {
 	}
 	c := sml.MainChild(root, "definedNames")
 	if c == nil {
-		return fmt.Errorf("edit: no definedName %d", i)
+		return fmt.Errorf("edit: no definedName %d", copies[0].Index)
 	}
-	k := 0
+	// One pass: the elements by index, and the names already in the
+	// scope, keyed by their simple case fold (equal exactly when
+	// strings.EqualFold is, as findName compares). The scope of an
+	// entry is the sheet at its localSheetId; sheet names are unique
+	// ignoring case, so that is ref.Index.
+	var els []*tree.Node
+	taken := map[string]bool{}
+	entries := sml.DefinedNames(c, len(w.sheets))
 	for e := range c.ElementsSeq() {
 		if !e.Is(c.Space(), "definedName") {
 			continue
 		}
-		if k < i {
-			k++
-			continue
+		if n := entries[len(els)]; n.Local == ref.Index {
+			taken[casefold.Simple(n.Name)] = true
 		}
+		els = append(els, e)
+	}
+	frags := make([]string, len(copies))
+	for k, cp := range copies {
+		if cp.Index < 0 || cp.Index >= len(els) {
+			return fmt.Errorf("edit: no definedName %d", cp.Index)
+		}
+		e := els[cp.Index]
 		name, _ := e.Attr("name")
-		if dup, err := w.findName(name, ref.Name); err != nil || dup != nil {
-			if err == nil {
-				err = fmt.Errorf("edit: the name %s exists in sheet %s", name, ref.Name)
-			}
-			return err
+		key := casefold.Simple(name)
+		if taken[key] {
+			return fmt.Errorf("edit: the name %s exists in sheet %s", name, ref.Name)
 		}
+		taken[key] = true
 		var wr splice.Writer
 		wr.Start("definedName")
 		for q, v := range e.AttrsSeq() {
@@ -204,16 +233,14 @@ func (w *Workspace) CopyDefinedName(i int, sheet, text string) error {
 				wr.Attr(q, v)
 			}
 		}
-		wr.Text(text)
+		wr.Text(cp.Text)
 		wr.End()
-		frag, err := wr.String()
-		if err != nil {
+		if frags[k], err = wr.String(); err != nil {
 			return err
 		}
-		if _, err := w.WorkbookHandle(); err != nil {
-			return err
-		}
-		return w.insertSmall(w.wb, c, "x:CT_DefinedNames", "definedName", frag)
 	}
-	return fmt.Errorf("edit: no definedName %d", i)
+	if _, err := w.WorkbookHandle(); err != nil {
+		return err
+	}
+	return w.insertSmallEach(w.wb, c, "x:CT_DefinedNames", "definedName", frags)
 }

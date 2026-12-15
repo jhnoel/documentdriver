@@ -37,7 +37,7 @@ var opSheetDuplicate = OpDef{
 // be read. Then the sheet's text as the plan leaves it is copied
 // (DuplicateSheetXML) into a new part with its relationships
 // (Workspace.CopySheet), its sheet-scoped names are copied scoped to the
-// copy (CopyDefinedName, DuplicateNameText), and the copy moves next to
+// copy (CopyDefinedNames, DuplicateNameText), and the copy moves next to
 // to, or right after at (MoveSheet; names by tab index follow). The save
 // asks for recalculation when the copy lands inside a 3-D span, and
 // drops the calculation chain when the copy holds formulas (their cells
@@ -129,10 +129,12 @@ func (o *SheetDuplicate) Run(env *Env) error {
 	if err != nil {
 		return FromEdit(err, "at")
 	}
-	for _, c := range copies {
-		if err := env.WS.CopyDefinedName(c.i, nref.Name, c.text); err != nil {
-			return FromEdit(err, "at")
-		}
+	nc := make([]edit.NameCopy, len(copies))
+	for k, c := range copies {
+		nc[k] = edit.NameCopy{Index: c.i, Text: c.text}
+	}
+	if err := env.WS.CopyDefinedNames(nref.Name, nc); err != nil {
+		return FromEdit(err, "at")
 	}
 	perm, err := env.WS.MoveSheet(nref.Index, to.Index, after)
 	if err != nil {

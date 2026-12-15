@@ -2,8 +2,8 @@ package apply
 
 import (
 	"encoding/json"
-	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
@@ -24,7 +24,7 @@ import (
 func finishUnits(res *Result, data []byte) error {
 	res.Changed = make([]json.RawMessage, 0, len(res.Units))
 	res.ChangedIDs = make([]string, 0, len(res.Units))
-	var names []read.NameEntry
+	var names map[nameKey]read.NameEntry
 	namesRead := false
 	for _, u := range res.Units {
 		var v any
@@ -44,7 +44,7 @@ func finishUnits(res *Result, data []byte) error {
 				if err != nil {
 					return err
 				}
-				names = wb.Names
+				names = nameIndex(wb.Names)
 			}
 			e, ok := findName(names, u.ID)
 			if !ok {
@@ -78,12 +78,31 @@ type nameUnit struct {
 	read.NameEntry
 }
 
+// nameKey is a defined name's lookup key: the simple case folds of its
+// name and of its scope ("workbook" or a sheet address), equal exactly
+// when strings.EqualFold says both are.
+type nameKey struct{ name, scope string }
+
+// nameIndex maps the entries of names by nameKey, the first entry of a
+// key winning (as a scan in order finds it), so that each changed
+// name is one lookup, not a scan of every name.
+func nameIndex(names []read.NameEntry) map[nameKey]read.NameEntry {
+	m := make(map[nameKey]read.NameEntry, len(names))
+	for _, n := range names {
+		k := nameKey{casefold.Simple(n.Name), casefold.Simple(n.Scope)}
+		if _, dup := m[k]; !dup {
+			m[k] = n
+		}
+	}
+	return m
+}
+
 // findName finds the entry of name address id ("name:Tax" for workbook
 // scope, "name:Budget!Local" for sheet scope; names match ignoring
-// case). The id is parsed with model.ParseRef, which splits at the
-// last "!" outside quotes, so a sheet name holding a quoted "!" is
-// read back as written.
-func findName(names []read.NameEntry, id string) (read.NameEntry, bool) {
+// case) in names (nameIndex). The id is parsed with model.ParseRef,
+// which splits at the last "!" outside quotes, so a sheet name holding
+// a quoted "!" is read back as written.
+func findName(names map[nameKey]read.NameEntry, id string) (read.NameEntry, bool) {
 	ref, err := model.ParseRef(id)
 	if err != nil || ref.Kind != model.RefName {
 		return read.NameEntry{}, false
@@ -92,10 +111,6 @@ func findName(names []read.NameEntry, id string) (read.NameEntry, bool) {
 	if ref.Sheet != "" {
 		scope = model.SheetID(ref.Sheet)
 	}
-	for _, n := range names {
-		if strings.EqualFold(n.Name, ref.Name) && strings.EqualFold(n.Scope, scope) {
-			return n, true
-		}
-	}
-	return read.NameEntry{}, false
+	n, ok := names[nameKey{casefold.Simple(ref.Name), casefold.Simple(scope)}]
+	return n, ok
 }

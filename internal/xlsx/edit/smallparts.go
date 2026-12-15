@@ -172,20 +172,38 @@ func (w *Workspace) SmallTree(part string) (*tree.Document, error) { return w.sm
 // and Insert, so the element lands where the schema orders it, in the
 // part's own main namespace (Transitional or Strict).
 func (w *Workspace) insertSmall(part string, c *tree.Node, typ, local, frag string) error {
+	return w.insertSmallEach(part, c, typ, local, []string{frag})
+}
+
+// insertSmallEach is insertSmall for several fragments, inserted in
+// order as the last members of their slot: the slot's end is found
+// once, so the cost is linear in the container and the fragments.
+func (w *Workspace) insertSmallEach(part string, c *tree.Node, typ, local string, frags []string) error {
 	ns := sml.NSMain
 	if c.Space() == sml.NSStrict {
 		ns = sml.NSStrict
 	}
-	nodes, err := w.core.Parse(c, []byte(frag), map[string]string{"": ns})
-	if err != nil {
-		return err
-	}
-	if len(nodes) != 1 {
-		return fmt.Errorf("edit: %s: the fragment is not one element", local)
+	nodes := make([]*tree.Node, len(frags))
+	for i, frag := range frags {
+		parsed, err := w.core.Parse(c, []byte(frag), map[string]string{"": ns})
+		if err != nil {
+			return err
+		}
+		if len(parsed) != 1 {
+			return fmt.Errorf("edit: %s: the fragment is not one element", local)
+		}
+		nodes[i] = parsed[0]
 	}
 	pos, err := w.core.SlotEnd(c, typ, SML.Name(local), true, nil, nil)
 	if err != nil {
 		return err
 	}
-	return w.core.Insert(part, pos, nodes[0], nil)
+	// SlotEnd's front is before the first later element, or the end:
+	// inserting each node there keeps their order.
+	for _, n := range nodes {
+		if err := w.core.Insert(part, pos, n, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }

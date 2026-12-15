@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -604,5 +605,37 @@ func TestSheetDuplicateGUIDs(t *testing.T) {
 		if a, b := pair(`<worksheet [^>]*xr:uid="\{([^}]+)\}"`), pair(`<hyperlink [^>]*xr:uid="\{([^}]+)\}"`); len(a) != 1 || len(b) != 1 || a[0] != b[0] {
 			t.Errorf("worksheet %v, hyperlink %v", a, b)
 		}
+	})
+}
+
+// namesBook is a two-sheet book whose first sheet, Budget, holds n
+// sheet-scoped defined names (each naming a cell of the sheet).
+func namesBook(t *testing.T, n int) string {
+	t.Helper()
+	var names strings.Builder
+	for i := 1; i <= n; i++ {
+		k := strconv.Itoa(i)
+		names.WriteString(`<definedName name="Name_` + k + `" localSheetId="0">Budget!$A$` + k + `</definedName>`)
+	}
+	return writeBook(t, xlsxtest.Book{SST: []string{"<t>x</t>"}, DefinedNames: names.String(), Sheets: []xlsxtest.Sheet{
+		{Name: "Budget", Rows: xlsxtest.Grid(2, 2)},
+		{Name: "Other", Rows: xlsxtest.Grid(1, 1)},
+	}})
+}
+
+// TestScalingSheetDuplicateNames: sheet.duplicate copying a sheet's
+// scoped defined names, and reporting each copy as changed, is linear
+// in the names (one unit is one name), not a rescan of every name per
+// copied name: in bytes and allocations (Scales), and in time
+// (TimeScales) for the alloc-free scans.
+func TestScalingSheetDuplicateNames(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		setup := func(n int) (func() error, error) {
+			in := namesBook(t, n)
+			p := dupPlan("Budget", "Copy", "")
+			return func() error { _, err := Run(in, p, Options{DryRun: true}); return err }, nil
+		}
+		laws.Scales(t, "xlsx apply sheet.duplicate, many sheet-scoped names", setup)
+		laws.TimeScales(t, "xlsx apply sheet.duplicate, many sheet-scoped names", setup)
 	})
 }
