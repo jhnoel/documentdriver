@@ -194,10 +194,8 @@ func targetNode(ws *edit.Workspace, addr string) (*doc.Document, *tree.Node, vsd
 	if err != nil || a.Kind != vsd.KindShape || a.InMaster {
 		return nil, nil, vsd.Address{}, false
 	}
-	d, err := doc.Open(ws.Package())
-	if err != nil {
-		return nil, nil, vsd.Address{}, false
-	}
+	// ws.Doc has the pages earlier operations added (hunt7 #1).
+	d := ws.Doc()
 	var entry *doc.PageEntry
 	seen := 0
 	for i := range d.Pages {

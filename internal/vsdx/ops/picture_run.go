@@ -132,10 +132,8 @@ func loadPicture(ws *edit.Workspace, addr, field string) (*pictureNode, error) {
 	if err != nil || a.Kind != vsd.KindShape || a.InMaster {
 		return nil, cli.Errorf(cli.CodeOperationFailed, "at", "%s is not a page shape", addr)
 	}
-	d, err := doc.Open(ws.Package())
-	if err != nil {
-		return nil, err
-	}
+	// ws.Doc has the pages earlier operations added (hunt7 #1).
+	d := ws.Doc()
 	var entry *doc.PageEntry
 	seen := 0
 	for i := range d.Pages {
@@ -297,10 +295,8 @@ type idSource = ids.Source
 
 // picturePage returns the page part and working root of a's page.
 func picturePage(ws *edit.Workspace, a vsd.Address) (*pictureNode, error) {
-	d, err := doc.Open(ws.Package())
-	if err != nil {
-		return nil, err
-	}
+	// ws.Doc has the pages earlier operations added (hunt7 #1).
+	d := ws.Doc()
 	seen := 0
 	for i := range d.Pages {
 		if d.Pages[i].ID != a.Container {

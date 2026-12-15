@@ -80,10 +80,9 @@ func (s *PropSetSpec) Run(ws *edit.Workspace, aliases map[string]string, _ strin
 // the working tree, then its master), or "" when no sheet stores a
 // Value. Chunk CC8.
 func propEffectiveText(ws *edit.Workspace, shapeAddr, rowName string) (string, error) {
-	d, err := doc.Open(ws.Package())
-	if err != nil {
-		return "", cli.Errorf(cli.CodeInternal, "", "%v", err)
-	}
+	// The workspace's document has the pages earlier operations
+	// added; doc.Open of the package does not (hunt7 #1).
+	d := ws.Doc()
 	if d.Kind == doc.Stencil {
 		return "", cli.Errorf(cli.CodeOperationFailed, "at", "%s is in a stencil: stencils cannot be edited", shapeAddr)
 	}
@@ -91,32 +90,9 @@ func propEffectiveText(ws *edit.Workspace, shapeAddr, rowName string) (string, e
 	if err != nil {
 		return "", cli.Errorf(cli.CodeNotFound, "at", "%s", err)
 	}
-	var entry *doc.PageEntry
-	depth := 0
-	for i := range d.Pages {
-		p := &d.Pages[i]
-		if p.ID != a.Container {
-			continue
-		}
-		depth++
-		if depth == a.PageDup {
-			entry = p
-			break
-		}
-	}
-	if entry == nil {
-		return "", cli.Errorf(cli.CodeNotFound, "at", "no %s: not found", vsd.PageID(a.Container, a.PageDup))
-	}
-	if entry.Part == "" {
-		return "", &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: "it has no part"}
-	}
-	coreDoc, err := ws.Core().Tree(entry.Part)
+	_, root, err := pageContents(ws, a)
 	if err != nil {
-		return "", &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: err.Error()}
-	}
-	root := coreDoc.Root()
-	if root == nil || !vsd.IsMain(root.Space()) || root.Local() != vsd.ElemPageContents {
-		return "", &edit.Unreadable{Target: vsd.PageID(entry.ID, depth), Detail: "it is not a " + vsd.ElemPageContents + " part"}
+		return "", err
 	}
 	node := findTextShape(root, a.Shape, a.Dup)
 	if node == nil {
