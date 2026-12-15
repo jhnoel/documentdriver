@@ -14,7 +14,9 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/corpustest"
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
+	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/read"
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/repo"
@@ -24,6 +26,14 @@ import (
 // property of each format operation, and the change-mode law
 // (laws.ModeSuite) of every table operation, on the authored fixtures and,
 // with DOCX_CORPUS, on the corpus documents that have tables.
+
+// boxTableBody holds a table inside a text box, which read shows as a
+// placeholder and does not list (contract section 7), before a body table
+// that read lists: the table laws exercise the second and never the
+// first, which the table operations refuse (ruling R3).
+const boxTableBody = `<w:p w14:paraId="0000000B"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>` +
+	`<w:tbl><w:tblPr><w:tblW w:w="2000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="400"/></w:trPr><w:tc><w:tcPr><w:shd w:val="clear" w:fill="ABCDEF"/></w:tcPr><w:p w14:paraId="0000000C"><w:r><w:t>in a box</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+	`</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>` + tableBody
 
 // tableLawLimit bounds the corpus documents the table laws run on (the
 // smallest first), so that the suite stays within a quick-check budget.
@@ -41,7 +51,7 @@ func tableInputs(t *testing.T) []string {
 	for _, f := range []string{"mixed.docx", "sections.docx"} {
 		ins = append(ins, filepath.Join(root, "tools", "oracle", "testdata", "write", f))
 	}
-	ins = append(ins, filepath.Join(root, "testdata", "docx", "rich.docx"), writeDocx(t, gridBody), writeDocx(t, tableBody))
+	ins = append(ins, filepath.Join(root, "testdata", "docx", "rich.docx"), writeDocx(t, gridBody), writeDocx(t, tableBody), writeDocx(t, boxTableBody))
 	dir := os.Getenv("DOCX_CORPUS")
 	if dir == "" {
 		return ins
@@ -96,26 +106,6 @@ func elementsW(n *tree.Node, local string) []*tree.Node {
 	return out
 }
 
-// openXML reads the main document of the file at path.
-func openXML(path string) (*model.XML, error) {
-	x, _, err := openMain(path)
-	return x, err
-}
-
-// openMain reads the main document of the file at path and its part
-// name.
-func openMain(path string) (*model.XML, string, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: a law input
-	if err != nil {
-		return nil, "", err
-	}
-	d, err := model.OpenDocument(b)
-	if err != nil {
-		return nil, "", err
-	}
-	return d.XML, d.Pkg.DocumentPartName(), nil
-}
-
 // applyInPlace applies ops (JSON op objects) as one plan to src, writing
 // dst (src itself when they are the same).
 func applyInPlace(src, dst, mode string, ops []string) error {
@@ -161,12 +151,68 @@ type propTarget struct {
 	node *tree.Node
 }
 
-// tableUnits lists every table, row and logical cell of the main body by
-// address.
-func tableUnits(x *model.XML) (tables, rows, cells []propTarget) {
-	for ti, tbl := range tableNodes(x) {
-		ta := "table:" + strconv.Itoa(ti+1)
-		tables = append(tables, propTarget{ta, tbl})
+// shownTables opens the document at path and returns the body tables
+// read lists in its tables (contract section 8), by address, and the
+// main part's name. A table read does not list (one inside a text box,
+// which read shows as a placeholder) is left out: the table operations
+// refuse it (ruling R3), so no table law targets it; every table read
+// lists is a target.
+func shownTables(path string) ([]propTarget, string, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // G304: a law input
+	if err != nil {
+		return nil, "", err
+	}
+	d, err := model.OpenDocument(b)
+	if err != nil {
+		return nil, "", err
+	}
+	res, err := read.Read(b, "document", "", read.Options{Equation: math.OMMLToLaTeX})
+	if err != nil {
+		return nil, "", err
+	}
+	listed := map[string]bool{}
+	inv, _ := res.Object()["tables"].([]any)
+	for _, e := range inv {
+		if m, ok := e.(map[string]any); ok {
+			if id, ok := m["id"].(string); ok {
+				listed[id] = true
+			}
+		}
+	}
+	var out []propTarget
+	for ti, tbl := range tableNodes(d.XML) {
+		if at := "table:" + strconv.Itoa(ti+1); listed[at] {
+			out = append(out, propTarget{at, tbl})
+		}
+	}
+	if len(out) != len(listed) {
+		return nil, "", fmt.Errorf("%w: read lists %d tables, %d of them at a body table's address", errNotListed, len(listed), len(out))
+	}
+	return out, d.Pkg.DocumentPartName(), nil
+}
+
+// errNotListed is shownTables' error when a table read lists is not
+// among the tables it returns: the law would leave out a table read shows.
+var errNotListed = errors.New("a table read lists is not a law target")
+
+// inputTables is shownTables for a law input: false when the document
+// cannot be read (it has no targets), and a fatal failure when a table
+// read lists would not be a target (errNotListed).
+func inputTables(t *testing.T, path string) ([]propTarget, bool) {
+	t.Helper()
+	shown, _, err := shownTables(path)
+	if errors.Is(err, errNotListed) {
+		t.Fatalf("%s: %v", filepath.Base(path), err)
+	}
+	return shown, err == nil
+}
+
+// tableUnits lists every table, row and logical cell of the shown tables
+// (shownTables) by address.
+func tableUnits(shown []propTarget) (tables, rows, cells []propTarget) {
+	for _, st := range shown {
+		ta, tbl := st.at, st.node
+		tables = append(tables, st)
 		for ri, tr := range elementsW(tbl, "tr") {
 			ra := ta + "/row:" + strconv.Itoa(ri+1)
 			rows = append(rows, propTarget{ra, tr})
@@ -255,11 +301,11 @@ func (l formatLaw) suite() *laws.Suite[string] {
 	return &laws.Suite[string]{
 		Name: l.name,
 		Read: func(path string) ([]laws.Value[string], error) {
-			x, part, err := openMain(path)
+			shown, part, err := shownTables(path)
 			if err != nil {
 				return nil, err
 			}
-			tables, rows, cells := tableUnits(x)
+			tables, rows, cells := tableUnits(shown)
 			var out []laws.Value[string]
 			for _, t := range l.pick(tables, rows, cells) {
 				if v, ok := l.read(t.node); ok {
@@ -406,11 +452,11 @@ var formatLaws = []formatLaw{
 // first cell, or in itself when that is refused.
 func storedTableIDs(t *testing.T, in string) string {
 	t.Helper()
-	x, err := openXML(in)
-	if err != nil {
+	shown, ok := inputTables(t, in)
+	if !ok {
 		return in
 	}
-	tables, rows, cells := tableUnits(x)
+	tables, rows, cells := tableUnits(shown)
 	var tries []string
 	for _, c := range cells {
 		tries = append(tries, `{"op":"cell.format","at":"`+c.at+`","format":{"fill":"#123456"}}`)
@@ -467,11 +513,11 @@ func tableModeSuite(name string, class laws.ModeClass, ops ...string) *laws.Mode
 // the document at path ("" when it has none).
 func firstTargets(t *testing.T, path string) (table, row, cell string) {
 	t.Helper()
-	x, err := openXML(path)
-	if err != nil {
+	shown, ok := inputTables(t, path)
+	if !ok {
 		return "", "", ""
 	}
-	tables, rows, cells := tableUnits(x)
+	tables, rows, cells := tableUnits(shown)
 	if len(tables) > 0 {
 		table = tables[0].at
 	}
@@ -505,10 +551,11 @@ func TestTableFormatModeLaws(t *testing.T) {
 }
 
 // firstMerged returns the address of the first merged logical cell (a
-// gridSpan above one or a vertical merge's restart) of the document, or
+// gridSpan above one or a vertical merge's restart) of the shown tables
 // "".
-func firstMerged(x *model.XML) string {
-	for ti, tbl := range tableNodes(x) {
+func firstMerged(shown []propTarget) string {
+	for _, st := range shown {
+		tbl := st.node
 		for ri, tr := range elementsW(tbl, "tr") {
 			for ci, tc := range elementsW(tr, "tc") {
 				pr := model.ChildW(tc, "tcPr")
@@ -517,7 +564,7 @@ func firstMerged(x *model.XML) string {
 				}
 				gs, vm := model.ChildW(pr, "gridSpan"), model.ChildW(pr, "vMerge")
 				if gs != nil && model.AttrOr(gs, "val") != "1" || vm != nil && model.AttrOr(vm, "val") == "restart" {
-					return "table:" + strconv.Itoa(ti+1) + "/row:" + strconv.Itoa(ri+1) + "/cell:" + strconv.Itoa(ci+1)
+					return st.at + "/row:" + strconv.Itoa(ri+1) + "/cell:" + strconv.Itoa(ci+1)
 				}
 			}
 		}
@@ -531,11 +578,11 @@ func firstMerged(x *model.XML) string {
 // tracked output), the column, merge and split edits direct only.
 func TestTableStructureModeLaws(t *testing.T) {
 	eachInput(t, tableInputs(t), func(t *testing.T, in string, _ int) {
-		x, err := openXML(in)
-		if err != nil {
+		shown, ok := inputTables(t, in)
+		if !ok {
 			return
 		}
-		tables, _, _ := tableUnits(x)
+		tables, _, _ := tableUnits(shown)
 		if len(tables) == 0 {
 			return
 		}
@@ -550,7 +597,7 @@ func TestTableStructureModeLaws(t *testing.T) {
 			tableModeSuite("column.delete", laws.OnlyDirect, `{"op":"column.delete","at":"`+tb+`/column:1","count":1}`),
 			tableModeSuite("cell.merge", laws.OnlyDirect, `{"op":"cell.merge","at":"`+tb+`/row:1/cell:1","row_span":2,"column_span":2}`),
 		}
-		if m := firstMerged(x); m != "" {
+		if m := firstMerged(shown); m != "" {
 			suites = append(suites, tableModeSuite("cell.split", laws.OnlyDirect, `{"op":"cell.split","at":"`+m+`"}`))
 		}
 		for _, s := range suites {
@@ -568,11 +615,11 @@ func TestTableStructureInverse(t *testing.T) {
 	// Input by input in parallel, each counting its own plans.
 	for _, r := range corpustest.Run(t, inputFiles(t, tableInputs(t)), func(t *testing.T, f corpustest.File, checked *int) {
 		in := f.Path
-		x, err := openXML(in)
-		if err != nil {
+		shown, ok := inputTables(t, in)
+		if !ok {
 			return
 		}
-		tables, _, _ := tableUnits(x)
+		tables, _, _ := tableUnits(shown)
 		if len(tables) == 0 {
 			return
 		}
