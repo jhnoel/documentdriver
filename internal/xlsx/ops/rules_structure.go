@@ -37,7 +37,8 @@ var (
 	}
 	// structuralRefuses is the closed list of constructs a shift refuses
 	// when it would cut or move them (decision 12), each with the
-	// operation_failed detail it gives.
+	// operation_failed detail it gives, except the one marked
+	// unreadable_target (a defect of the input, ruling C2).
 	structuralRefuses = []string{
 		"a multi-cell array formula or a dynamic-array spill the shift cuts",
 		"a data table the shift cuts",
@@ -47,7 +48,7 @@ var (
 		"a reference to the sheet from another workbook (external link)",
 		"drawing anchors and chart ranges at or after the shift (charts, images, shapes)",
 		"comments and threaded comments at or after the shift",
-		"a formula on any sheet that does not lex cleanly and names the sheet",
-		"a shift of a cell or a reference past row 1,048,576 or column XFD (formatting pushed past the edge, a column run or an empty row, is dropped; a range that ends at the edge keeps its end there)",
+		"a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)",
+		"a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target, detail naming the cell and the formula)",
 	}
 )

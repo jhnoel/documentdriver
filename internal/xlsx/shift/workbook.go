@@ -6,6 +6,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 )
 
@@ -30,8 +31,8 @@ type FormulaEdit struct {
 // sheet that cannot reference it; otherwise one sheet.Scan finds every
 // <f> with text and formula.Shift rewrites it. Stats.RefErrors are the
 // cells (A1, no sheet) that gained #REF!. A formula that does not lex
-// cleanly (formula.Validate fails) and mentions the sheet's name is
-// refused (*Refused naming the cell, survey R6).
+// cleanly (formula.Validate fails) and mentions the sheet's name is an
+// *Unlexed naming the cell (unreadable_target, ruling C2).
 func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, Stats, error) {
 	if !mayName(src, e.Sheet) {
 		return nil, Stats{}, nil
@@ -50,7 +51,9 @@ func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, S
 			if err := formula.Validate(text); err != nil {
 				lowerText := strings.ToLower(text)
 				if name == "" || strings.Contains(lowerText, name) || strings.Contains(lowerText, quoted) {
-					return &Refused{Construct: fmt.Sprintf("an invalid formula at %s!%s", sh.Own, address)}
+					u := cellFormula(sh.Own, formula.Cell{Row: cell.Row, Col: cell.Col})
+					u.Text = text
+					return &u
 				}
 				continue
 			}
@@ -107,7 +110,10 @@ func OtherElements(local, xml string, sh formula.Sheets, e formula.Edit) (string
 	if !mayName(xml, e.Sheet) {
 		return xml, Stats{}, nil
 	}
-	return RewriteFormulas(local, xml, func(text string) (string, error) { return formula.Shift(text, sh, e) })
+	return RewriteFormulas(local, xml, func(text string) (string, error) {
+		out, err := formula.Shift(text, sh, e)
+		return out, unlexed(err, blockFormula(local, sh.Own), text)
+	})
 }
 
 // RewriteFormulas rewrites every formula text of a worksheet's
@@ -163,7 +169,7 @@ func RewriteFormulas(local, xml string, fn func(text string) (string, error)) (s
 // sparklines): the contract's structural list refuses x14 extension
 // references at or after the point, on every sheet, and the tool does
 // not rewrite them. A formula that does not lex and may name e.Sheet is
-// refused as OtherSheet refuses one.
+// an *Unlexed, as in OtherSheet.
 func ExtLst(xml string, sh formula.Sheets, e formula.Edit) error {
 	if !mayName(xml, e.Sheet) && !strings.EqualFold(sh.Own, e.Sheet) {
 		return nil
@@ -171,7 +177,9 @@ func ExtLst(xml string, sh formula.Sheets, e formula.Edit) error {
 	_, err := sheet.ExtLstFormulas(xml, func(text string) (string, error) {
 		if formula.Validate(text) != nil {
 			if mayName(text, e.Sheet) || strings.EqualFold(sh.Own, e.Sheet) {
-				return "", &Refused{Construct: "an invalid x14 extension formula on " + sh.Own}
+				u := blockFormula("extLst", sh.Own)
+				u.Text = text
+				return "", &u
 			}
 			return text, nil
 		}
@@ -185,4 +193,11 @@ func ExtLst(xml string, sh formula.Sheets, e formula.Edit) error {
 		return text, nil
 	})
 	return err
+}
+
+// blockFormula is the Unlexed of a formula in a worksheet element
+// (local: conditionalFormatting, dataValidations or extLst) of sheet.
+func blockFormula(local, sheet string) Unlexed {
+	what := map[string]string{"conditionalFormatting": "a conditional format", "dataValidations": "a data validation", "extLst": "an x14 extension formula"}[local]
+	return Unlexed{Target: model.SheetID(sheet), Where: what + " on " + sheet}
 }

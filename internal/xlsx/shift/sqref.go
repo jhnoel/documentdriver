@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 )
 
@@ -137,7 +138,10 @@ func shiftAnchored(text string, a anchor, sh formula.Sheets, e formula.Edit) (st
 
 // anchored is shiftAnchored for sh and e, as rewriteSqXML takes it.
 func anchored(sh formula.Sheets, e formula.Edit) func(string, anchor) (string, error) {
-	return func(text string, a anchor) (string, error) { return shiftAnchored(text, a, sh, e) }
+	return func(text string, a anchor) (string, error) {
+		out, err := shiftAnchored(text, a, sh, e)
+		return out, unlexed(err, Unlexed{Target: model.SheetID(sh.Own), Where: "a conditional format or data validation on " + sh.Own}, text)
+	}
 }
 
 // rewriteSqXML rewrites one <conditionalFormatting> element (dv false)

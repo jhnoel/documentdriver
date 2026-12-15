@@ -43,7 +43,7 @@ func PlanShared(groups []SharedGroup, nextSI int, sh formula.Sheets, e formula.E
 	for _, g := range groups {
 		d, err := formula.DecideShared(formula.Group{Ref: g.Ref, Master: g.Master, Text: g.Text, Members: g.Members}, sh, e)
 		if err != nil {
-			return nil, Stats{}, err
+			return nil, Stats{}, unlexed(err, cellFormula(sh.Own, g.Master), g.Text)
 		}
 		// Map surviving positions back to their original members for statistics.
 		original := make(map[formula.Cell]formula.Cell, len(g.Members))

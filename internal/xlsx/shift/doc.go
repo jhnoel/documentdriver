@@ -18,7 +18,9 @@
 // resolves to the edited sheet, every other byte verbatim) and shared
 // groups with formula.DecideShared (by position: kept, split or
 // unshared). Errors: *Refused (operation_failed with the construct as
-// detail), *edit.Unreadable (unreadable_target), or a bug.
+// detail), *edit.Unreadable (unreadable_target: content the shift must
+// edit cannot be read, including a formula it must rewrite that does
+// not lex, *Unlexed from the kernels), or a bug.
 //
 // Memory: the target sheet's original, its current text and the new
 // text (3 N at most); other sheets one at a time (Workspace.Release).

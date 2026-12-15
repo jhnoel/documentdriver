@@ -9,6 +9,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/splice"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 )
 
 // Stats is what one rewrite did.
@@ -45,7 +46,10 @@ type Stats struct {
 //     whole (ref shifted) when the edit is entirely before or after
 //     them; refused (*Refused) when it cuts them; a delete that removes
 //     one whole removes it.
-//   - A cell left past the grid by an insert is refused (*Refused).
+//   - A cell holding a value or a formula left past the grid by an
+//     insert is refused (*Refused); formatting alone pushed past it (a
+//     row with only attributes or style-only cells, a cell with only a
+//     style) goes (ruling C7).
 //   - row@spans is left as it is (E12: a stale spans loses nothing).
 //
 // Stats.Adjusted counts the <f> texts that changed (shared children
@@ -241,6 +245,9 @@ type sdW struct {
 	lastOutRow, outRow    int
 	lastOutCol            int
 	cellR, cellC          int
+	// inR, inC are the current cell's position before the edit (the
+	// address an Unlexed names).
+	inR, inC int
 }
 
 // emitTo copies the input up to pos into the output.
@@ -402,11 +409,12 @@ func (w *sdW) rowTag(t xmlscan.Token) (int, error) {
 	if w.isRow {
 		nv, d, err := sdMapCoord(n, w.e, formula.MaxRows)
 		if err != nil {
-			if !sdEmptyElement(w.xml, t) {
+			if !sdFormatOnlyRow(w.xml, t) {
 				return 0, err
 			}
-			// An empty row pushed past row 1,048,576 holds only
-			// formatting, which goes as Excel drops it.
+			// A row pushed past row 1,048,576 that holds only
+			// formatting (its attributes, cells with only a style)
+			// goes, as Excel drops it (ruling C7).
 			d = true
 		}
 		newRow, del = nv, d
@@ -430,6 +438,39 @@ func (w *sdW) rowTag(t xmlscan.Token) (int, error) {
 		w.stack = append(w.stack, sdFr{t.Local(w.xml), sdKRow, false})
 	}
 	return t.End, nil
+}
+
+// sdFormatOnlyRow reports whether the row starting at t holds only
+// formatting: no child element but cells, and no cell with a child
+// element (a value, a formula, an inline string); false when what
+// follows does not lex.
+func sdFormatOnlyRow(xml string, t xmlscan.Token) bool {
+	if t.Kind == xmlscan.EmptyTag {
+		return true
+	}
+	for pos := t.End; pos < len(xml); {
+		c, err := xmlscan.Next(xml, pos)
+		if err != nil {
+			return false
+		}
+		if c.Kind == xmlscan.EndTag {
+			return true
+		}
+		if c.IsElement() {
+			if c.Local(xml) != "c" || !sdEmptyElement(xml, c) {
+				return false
+			}
+			if c.Kind == xmlscan.StartTag {
+				if _, end, err := xmlscan.ElementEnd(xml, c); err == nil {
+					pos = end
+					continue
+				}
+				return false
+			}
+		}
+		pos = c.End
+	}
+	return false
 }
 
 // sdEmptyElement reports whether the element starting at t has no
@@ -471,7 +512,12 @@ func (w *sdW) cellTag(t xmlscan.Token) (int, error) {
 	} else {
 		nv, d, err := sdMapCoord(c, w.e, formula.MaxCols)
 		if err != nil {
-			return 0, err
+			if !sdEmptyElement(w.xml, t) {
+				return 0, err
+			}
+			// A cell pushed past column XFD with only a style goes,
+			// as a cols run there does (ruling C7).
+			d = true
 		}
 		newC, del = nv, d
 	}
@@ -490,6 +536,7 @@ func (w *sdW) cellTag(t xmlscan.Token) (int, error) {
 		del = whole
 	}
 	w.cellR, w.cellC = newR, newC
+	w.inR, w.inC = r, c
 	if del {
 		return w.drop(t, sdKCell), nil
 	}
@@ -547,7 +594,7 @@ func (w *sdW) formulaTag(t xmlscan.Token) (int, error) {
 		}
 		shifted, err := formula.Shift(f.text, w.sh, w.e)
 		if err != nil {
-			return 0, err
+			return 0, w.unlexed(err, f.text)
 		}
 		if shifted != f.text {
 			w.emitTo(f.textVS)
@@ -561,6 +608,17 @@ func (w *sdW) formulaTag(t xmlscan.Token) (int, error) {
 		w.emitTo(f.end)
 		return f.end, nil
 	}
+}
+
+// unlexed is the package's unlexed for a formula text of the current
+// cell (named by its address before the edit).
+func (w *sdW) unlexed(err error, text string) error {
+	return unlexed(err, cellFormula(w.sh.Own, formula.Cell{Row: w.inR, Col: w.inC}), text)
+}
+
+// cellFormula is the Unlexed of a cell formula of sheet at c.
+func cellFormula(sheet string, c formula.Cell) Unlexed {
+	return Unlexed{Target: model.SheetID(sheet), Where: formula.SheetPrefix(sheet, "") + c.String()}
 }
 
 // arrayF shifts an array or data-table formula and emits its edits.
@@ -579,7 +637,7 @@ func (w *sdW) arrayF(f sdF, post formula.Cell) error {
 	if f.typ == "array" && !f.empty {
 		shifted, err := formula.Shift(f.text, w.sh, w.e)
 		if err != nil {
-			return err
+			return w.unlexed(err, f.text)
 		}
 		if shifted != f.text {
 			edits = append(edits, sdEdit{f.textVS, f.textVE, sdEscape(shifted)})

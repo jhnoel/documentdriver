@@ -29,13 +29,30 @@ func xrefWorkspace(t *testing.T, tail, ext string) *edit.Workspace {
 // xrefWorkspaceNamed is xrefWorkspace with the first sheet named data.
 func xrefWorkspaceNamed(t *testing.T, data, tail, ext string) *edit.Workspace {
 	t.Helper()
-	b := xlsxtest.Book{
+	return openBook(t, xlsxtest.Book{
 		Dxfs: []string{`<font><b/></font>`},
 		Sheets: []xlsxtest.Sheet{
 			{Name: data, Rows: `<row r="1"><c r="A1"><v>1</v></c></row>`, Tail: tail, End: ext},
-			{Name: "Other", Rows: `<row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c></row>`},
+			{Name: "Other", Rows: otherRows},
 		},
-	}
+	})
+}
+
+// otherRows are sheet Other's rows in the xref workbooks: three values
+// in column A.
+const otherRows = `<row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c></row>`
+
+// xrefWorkspaceRows is xrefWorkspace with rows as sheet Data's rows and
+// no tail.
+func xrefWorkspaceRows(t *testing.T, rows string) *edit.Workspace {
+	t.Helper()
+	return openBook(t, xlsxtest.Book{Sheets: []xlsxtest.Sheet{{Name: "Data", Rows: rows}, {Name: "Other", Rows: otherRows}}})
+}
+
+// openBook writes b and opens it as an edit workspace, closed when the
+// test ends.
+func openBook(t *testing.T, b xlsxtest.Book) *edit.Workspace {
+	t.Helper()
 	path, err := b.Write(t.TempDir(), "in.xlsx")
 	if err != nil {
 		t.Fatal(err)

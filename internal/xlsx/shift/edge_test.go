@@ -53,9 +53,64 @@ func TestSheetDataEmptyRowsPastEdge(t *testing.T) {
 			t.Errorf("%s:\n got  %s %v\n want %s", tc.name, got, err, tc.want)
 		}
 	}
-	_, _, err := SheetData(`<sheetData><row r="1048576"><c r="B1048576" s="1"/></row></sheetData>`, own, e)
+	// Ruling C7: a row holding a value past the edge still refuses (the
+	// style-only cell this row had is dropped now: TestFormattingPastEdge).
+	_, _, err := SheetData(`<sheetData><row r="1048576"><c r="B1048576"><v>1</v></c></row></sheetData>`, own, e)
 	var r *Refused
 	if !errors.As(err, &r) {
 		t.Errorf("a row with a cell past the edge: %v", err)
+	}
+}
+
+// TestFormattingPastEdge (ruling C7): one rule for formatting at the
+// edge. An insert drops formatting alone that it pushes past the last
+// row or column (a cols run, an empty row's attributes, a cell with
+// only a style, a row of such cells); a cell holding a value or a
+// formula there refuses.
+func TestFormattingPastEdge(t *testing.T) {
+	colG := formula.Edit{Sheet: "Budget", Kind: formula.InsertCols, At: 7, Count: 1}
+	row5 := formula.Edit{Sheet: "Budget", Kind: formula.InsertRows, At: 5, Count: 1}
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{"a run to the edge across the point", `<cols><col min="5" max="16384"/></cols>`, `<cols><col min="5" max="16384"/></cols>`},
+		{"a run at the last column only", `<cols><col min="1" max="1"/><col min="16384" max="16384" width="30" customWidth="1"/></cols>`, `<cols><col min="1" max="1"/></cols>`},
+	} {
+		if got, err := ShiftCols(tc.in, colG); err != nil || got != tc.want {
+			t.Errorf("%s: got %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		name, in, want string
+		e              formula.Edit
+	}{
+		{"an empty formatted last row", `<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="1048576" ht="30" customHeight="1"/></sheetData>`,
+			`<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>`, row5},
+		{"a style-only cell at XFD", `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="XFD1" s="3"/></row></sheetData>`,
+			`<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>`, colG},
+		{"a style-only cell at XFD with an end tag", `<sheetData><row r="1"><c r="XFD1" s="3"></c></row></sheetData>`,
+			`<sheetData><row r="1"></row></sheetData>`, colG},
+		{"a last row of style-only cells", `<sheetData><row r="2"><c r="A2"><v>1</v></c></row><row r="1048576" s="2" customFormat="1"><c r="A1048576" s="2"/><c r="B1048576" s="2"></c></row></sheetData>`,
+			`<sheetData><row r="2"><c r="A2"><v>1</v></c></row></sheetData>`, row5},
+	} {
+		got, _, err := SheetData(tc.in, own, tc.e)
+		if err != nil || got != tc.want {
+			t.Errorf("%s:\n got  %s %v\n want %s", tc.name, got, err, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		name, in string
+		e        formula.Edit
+	}{
+		{"a value at XFD", `<sheetData><row r="1"><c r="XFD1"><v>1</v></c></row></sheetData>`, colG},
+		{"a formula at XFD", `<sheetData><row r="1"><c r="XFD1"><f>1+1</f></c></row></sheetData>`, colG},
+		{"an inline string at XFD", `<sheetData><row r="1"><c r="XFD1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>`, colG},
+		{"a value in the last row", `<sheetData><row r="1048576"><c r="A1048576" s="2"/><c r="B1048576"><v>1</v></c></row></sheetData>`, row5},
+	} {
+		_, _, err := SheetData(tc.in, own, tc.e)
+		var r *Refused
+		if !errors.As(err, &r) {
+			t.Errorf("%s: %v, want *Refused", tc.name, err)
+		}
 	}
 }

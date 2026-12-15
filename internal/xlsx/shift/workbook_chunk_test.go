@@ -21,8 +21,10 @@ func TestWorkbookChunk(t *testing.T) {
 	}
 	bad := strings.Replace(doc, "Budget!A2</f>", "Budget!A2&amp;?</f>", 1)
 	_, _, err = OtherSheet(bad, sh, insRow2)
-	var refusal *Refused
-	if !errors.As(err, &refusal) || !strings.Contains(err.Error(), "Other!A1") {
+	// Ruling C2: a formula that does not lex and names the shifted
+	// sheet is the op's unreadable target (*Unlexed), not a *Refused.
+	var unlexed *Unlexed
+	if !errors.As(err, &unlexed) || !strings.Contains(err.Error(), "Other!A1") {
 		t.Fatalf("invalid formula: %v", err)
 	}
 }

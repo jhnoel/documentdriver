@@ -57,10 +57,13 @@ type Report struct {
 // holds no reference the edit moves (Workspace.LeavesAlone, contract
 // §10); otherwise its *edit.Unreadable stops the edit.
 //
-// The edit must stay inside the grid: an insert that would push a
-// non-empty row (column) past row 1,048,576 (column XFD) refuses
+// The edit must stay inside the grid: an insert that would push a cell
+// holding a value or a formula past row 1,048,576 (column XFD) refuses
 // (*Refused "a cell past row 1,048,576"), as does any reference
-// formula.Shift refuses.
+// formula.Shift refuses; formatting alone pushed past it goes (ruling
+// C7: a cols run, a row's attributes, a cell with only a style). A
+// formula the shift must rewrite that does not lex is *edit.Unreadable
+// (ruling C2).
 func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 	s, err := ws.Sheet(e.Sheet)
 	if err != nil {
@@ -157,7 +160,8 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		var refError bool
 		nameTexts[i], refError, err = DefinedName(name.Text, formula.Sheets{Own: name.Sheet, Order: order}, e)
 		if err != nil {
-			return Report{}, shiftError(err, e.Sheet)
+			id := model.NameID(name.Sheet, name.Name)
+			return Report{}, shiftError(unlexed(err, Unlexed{Target: id, Where: id}, name.Text), e.Sheet)
 		}
 		if refError {
 			report.RefErrors = append(report.RefErrors, model.NameID(name.Sheet, name.Name))
@@ -254,13 +258,18 @@ func otherElements(s *edit.Sheet, sh formula.Sheets, e formula.Edit, addStats fu
 	return elems, nil
 }
 
-// shiftError translates a kernel's error: a formula rewrite refusal is a
-// structural refusal; a Refused or an edit.Unreadable stays; any other
+// shiftError translates a kernel's error: an *Unlexed formula is the
+// op's unreadable target (*edit.Unreadable naming what holds it, ruling
+// C2); any other formula rewrite refusal is a structural refusal; a Refused or an edit.Unreadable stays; any other
 // is content of the sheet's parts the kernel cannot read (a malformed
 // sqref, a VML drawing that is not well formed), which the shift cannot
 // adjust safely: the op's own target is unreadable (contract §10), never
 // an internal error.
 func shiftError(err error, sheet string) error {
+	var unlexed *Unlexed
+	if errors.As(err, &unlexed) {
+		return &edit.Unreadable{Target: unlexed.Target, Detail: unlexed.Error()}
+	}
 	var refusal *formula.Refusal
 	if errors.As(err, &refusal) {
 		return &Refused{Construct: "a reference (" + refusal.Reason + ")"}
