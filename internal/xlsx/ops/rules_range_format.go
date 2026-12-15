@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/schema"
+	"github.com/jhnoel/documentdriver/internal/xlsx/numfmt"
 )
 
 // range.format's rules (designer-owned).
@@ -19,6 +20,11 @@ var rangeFormatRules = []Rule{
 			return o.NumberFormat != nil && (*o.NumberFormat == "" || len(*o.NumberFormat) > 255)
 		},
 		`{"op":"range.format","at":"Budget!A1","number_format":""}`),
+	rule("number_format must be an Excel format code: quotes and [ ] groups closed, a character after each \\, _ and *, at most four sections separated by ;", "number_format",
+		func(o *RangeFormat) bool {
+			return o.NumberFormat != nil && *o.NumberFormat != "" && numfmt.Check(*o.NumberFormat) != nil
+		},
+		`{"op":"range.format","at":"Budget!A1","number_format":"[Red"}`),
 	rule("color must be six hex digits, RRGGBB", "color",
 		func(o *RangeFormat) bool { return o.Color != nil && !isRGB(*o.Color) },
 		`{"op":"range.format","at":"Budget!A1","color":"red"}`),

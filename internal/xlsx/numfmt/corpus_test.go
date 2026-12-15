@@ -25,7 +25,8 @@ type stylesResult struct {
 // TestCorpusNumFmts streams the custom number formats (the numFmt children
 // of styles.xml's numFmts element) of every workbook under XLSX_CORPUS,
 // classifies each formatCode, and logs the counts per Kind with the first
-// ten examples.
+// ten examples. Every non-empty formatCode passes Check: range.format refuses what
+// Check refuses, so a code read shows must be one a plan can send back.
 func TestCorpusNumFmts(t *testing.T) {
 	root := os.Getenv("XLSX_CORPUS")
 	if root == "" {
@@ -52,7 +53,7 @@ func TestCorpusNumFmts(t *testing.T) {
 		t.Fatalf("no workbooks under %s", root)
 	}
 
-	res := corpustest.Run(t, corpustest.Files(paths, root), func(_ *testing.T, f corpustest.File, r *stylesResult) {
+	res := corpustest.Run(t, corpustest.Files(paths, root), func(t *testing.T, f corpustest.File, r *stylesResult) {
 		r.counts = map[Kind]int{}
 		r.examples = map[Kind][]string{}
 		pkg, err := opc.Open(f.Path)
@@ -75,6 +76,11 @@ func TestCorpusNumFmts(t *testing.T) {
 			return
 		}
 		for _, code := range v.formats {
+			// An empty code (closedxml writes numFmt 0 as "") is
+			// General to read, which leaves it out.
+			if err := Check(code); code != "" && err != nil {
+				t.Errorf("Check(%q): %v", code, err)
+			}
 			k := Classify(code)
 			r.counts[k]++
 			if len(r.examples[k]) < 10 {

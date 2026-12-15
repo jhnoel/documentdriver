@@ -8,6 +8,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/numfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
@@ -15,7 +16,7 @@ import (
 // RangeFormat is range.format.
 type RangeFormat struct {
 	At           RangeAddress `json:"at" doc:"The range: Budget!A1:D10 (whole rows or columns format their row or column style)."`
-	NumberFormat *string      `json:"number_format" chars:"xml" doc:"An Excel format code: 0.00, #,##0, yyyy-mm-dd, @."`
+	NumberFormat *string      `json:"number_format" chars:"xml" doc:"An Excel format code: 0.00, #,##0, yyyy-mm-dd, @; General in any case is the built-in General."`
 	Bold         *bool        `json:"bold"`
 	Italic       *bool        `json:"italic"`
 	Underline    *bool        `json:"underline" doc:"Single underline."`
@@ -64,7 +65,14 @@ func (o *RangeFormat) Run(env *Env) error {
 	if err != nil {
 		return FromEdit(err, "at")
 	}
-	f := edit.CellFormat{NumberFormat: o.NumberFormat, Bold: o.Bold, Italic: o.Italic, Underline: o.Underline, Color: o.Color, Fill: o.Fill, Align: o.Align, Valign: o.Valign, Wrap: o.Wrap, Border: o.Border, BorderColor: o.BorderColor}
+	number := o.NumberFormat
+	if number != nil && numfmt.IsGeneral(*number) {
+		// General in any case is the built-in format 0 (ECMA-376 Part 1
+		// §18.8.30), never a custom format.
+		general, _ := numfmt.BuiltIn(0)
+		number = &general
+	}
+	f := edit.CellFormat{NumberFormat: number, Bold: o.Bold, Italic: o.Italic, Underline: o.Underline, Color: o.Color, Fill: o.Fill, Align: o.Align, Valign: o.Valign, Wrap: o.Wrap, Border: o.Border, BorderColor: o.BorderColor}
 	// WithFormat interns: the same base gives the same style, so it is
 	// asked once per distinct base, not once per cell.
 	memo := map[int]int{}
