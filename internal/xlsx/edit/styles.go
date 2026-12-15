@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
@@ -31,6 +32,10 @@ type Styles struct {
 	// cellStyleXfs is the number of cellStyleXfs entries (-1 when the
 	// part has none), for checkBase.
 	cellStyleXfs int
+	// missing are the lists of DefaultStyles (whole elements) a styles
+	// part without cellXfs lacks, planned against and added by open
+	// (planDefaults).
+	missing []string
 }
 
 // CellFormat is a set of formatting changes (range.format). A nil field
@@ -105,20 +110,75 @@ func (w *Workspace) Styles() (*Styles, error) {
 		}
 		root = doc.Root()
 	}
-	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "styleSheet" || sml.MainChild(root, "cellXfs") == nil {
+	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "styleSheet" {
 		return nil, &Unreadable{Target: part, Detail: "the styles part has no cellXfs"}
 	}
-	st := &Styles{w: w, part: part, ns: ns, table: cellfmt.ReadLists(root), cellStyleXfs: -1}
-	if c := sml.MainChild(root, "cellStyleXfs"); c != nil {
-		st.cellStyleXfs = 0
-		for e := range c.ElementsSeq() {
-			if e.Local() == "xf" {
-				st.cellStyleXfs++
-			}
+	st := &Styles{w: w, part: part, ns: ns, table: cellfmt.ReadLists(root), cellStyleXfs: countXfs(root)}
+	if part != "" && sml.MainChild(root, "cellXfs") == nil {
+		if err := st.planDefaults(root); err != nil {
+			return nil, err
 		}
 	}
 	w.styles = st
 	return st, nil
+}
+
+// countXfs is the number of xf entries of root's cellStyleXfs, -1 when
+// it has none.
+func countXfs(root *tree.Node) int {
+	c := sml.MainChild(root, "cellStyleXfs")
+	if c == nil {
+		return -1
+	}
+	n := 0
+	for e := range c.ElementsSeq() {
+		if e.Local() == "xf" {
+			n++
+		}
+	}
+	return n
+}
+
+// defaultLists are the lists of DefaultStyles that its cellXfs entry 0
+// stands on, in CT_Stylesheet's order: what a styles part without
+// cellXfs is given, each only when the part lacks it, before the first
+// entry a plan appends.
+var defaultLists = []string{"fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "cellStyles"}
+
+// planDefaults plans against a styles part whose styleSheet has no
+// cellXfs (calamine nonstandard-xml-ns-prefix.xlsx, apache-poi
+// 47889.xlsx, closedxml EmptyStyles.xlsx): every unstyled cell has the
+// format cellXfs entry 0 of DefaultStyles gives (General, the default
+// font), so a write that needs no style changes nothing here, and the
+// lists the part lacks are taken from DefaultStyles, in the part's
+// namespace, and written (open) only when a plan first appends an
+// entry. A cell whose style names an entry is still a defect: checkBase
+// refuses it (contract section 10).
+func (st *Styles) planDefaults(root *tree.Node) error {
+	def, err := defaultStylesRoot(root.Space())
+	if err != nil {
+		return err
+	}
+	dt := cellfmt.ReadLists(def)
+	for _, name := range defaultLists {
+		if sml.MainChild(root, name) != nil {
+			continue
+		}
+		st.missing = append(st.missing, string(sml.MainChild(def, name).Bytes()))
+		switch name {
+		case "fonts":
+			st.table.Fonts = dt.Fonts
+		case "fills":
+			st.table.Fills = dt.Fills
+		case "borders":
+			st.table.Borders = dt.Borders
+		case "cellStyleXfs":
+			st.cellStyleXfs = countXfs(def)
+		case "cellXfs":
+			st.table.XFs = dt.XFs
+		}
+	}
+	return nil
 }
 
 // Count returns the number of cellXfs entries: a valid s is below it.
@@ -234,8 +294,9 @@ func (st *Styles) apply(p StylePlan) (int, error) {
 }
 
 // open makes the styles part editable: added (DefaultStyles in the
-// workbook's namespace) when the workbook has none, and its handle
-// taken from the edit core.
+// workbook's namespace) when the workbook has none, its handle taken
+// from the edit core, and the lists a part without cellXfs lacks
+// (planDefaults) inserted where CT_Stylesheet puts them.
 func (st *Styles) open() error {
 	if st.part == "" {
 		name, err := st.w.addStylesPart(st.ns)
@@ -250,6 +311,14 @@ func (st *Styles) open() error {
 			return err
 		}
 		st.h = h
+	}
+	for len(st.missing) > 0 {
+		x := st.missing[0]
+		name := x[1:strings.IndexAny(x, " >")]
+		if err := st.w.insertSmall(st.part, st.h.Elem(0), "x:CT_Stylesheet", name, x); err != nil {
+			return err
+		}
+		st.missing = st.missing[1:]
 	}
 	return nil
 }

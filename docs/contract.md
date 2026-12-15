@@ -3342,7 +3342,15 @@ Real files have defects the tool did not make. The rule:
   `[Content_Types].xml`, `apply` copies the stream through, and only an
   op that must register a part (`sheet.add`, `comment.add`, …) refuses,
   `unreadable_target` at the op (contract change, owner sign-off
-  pending). **vsdx**: also
+  pending). A styles part whose `styleSheet` has no `cellXfs` is a
+  defect only for a cell whose style names an entry: a write that needs
+  no style goes through, and one that needs a style (a date, a
+  `range.format`) first adds the lists the part lacks with the entries
+  of `xlsx create`'s blank workbook (one font, the `none` and `gray125`
+  fills, one border, one cell style xf, `cellXfs` entry 0 = General,
+  the Normal cell style), so every unstyled cell keeps its look, then
+  its own entry; `parts` lists the styles part (contract change, owner
+  sign-off pending). **vsdx**: also
   a legacy binary or XML Visio file (`.vsd`, `.vdx`, `.vsx`); a
   malformed page or master part is a note in the summary and
   `unreadable_target` (path `--page`) when read; a shape whose master is
