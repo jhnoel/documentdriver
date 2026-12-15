@@ -83,6 +83,9 @@ var madeDeletedRows = []madeDeletedRow{
  {"op":"object.set","at":"$c","from_glue":"s1:1"},
  {"op":"object.set","at":"$c","from_glue":"none"},
  {"op":"object.delete","at":"$c"}]}`},
+	{name: "connector add/delete, Dynamic connector master", corpus: "libvisio/src/test/data/color-boxes.vsdx", plan: `{"ops":[
+ {"op":"object.add","at":"page0","as":"c","master":"master4","from_glue":"s68","to_glue":"s69"},
+ {"op":"object.delete","at":"$c"}]}`},
 }
 
 // TestMadeThenDeletedIsNoOp applies each pair of madeDeletedRows and

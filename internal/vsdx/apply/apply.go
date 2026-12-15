@@ -135,6 +135,18 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 			return nil, err
 		}
 	}
+	// A plan that leaves every part as the input had it (a dynamic
+	// connector made and deleted again) left no value stale: it asks
+	// for no recalculation, so it stays a no-op.
+	if staleDetail != "" {
+		before, err := ws.Package().ChangedParts()
+		if err != nil {
+			return nil, fmt.Errorf("apply: changed parts: %w", err)
+		}
+		if len(before) == 0 {
+			staleDetail = ""
+		}
+	}
 	if staleDetail != "" {
 		if _, err := ws.SetRecalcDocument(); err != nil {
 			if !errors.Is(err, edit.ErrCustomUnreadable) {
