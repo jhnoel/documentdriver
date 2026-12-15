@@ -38,12 +38,11 @@ const readdSweepNames = 25
 // workbook summary or a sheet's cells, compared as JSON): one that
 // writes while read shows the input fails. Refusals must be contract
 // codes. It logs the outcomes by kind: "nothing written", "read
-// differs" (with why where the sweep can tell: the rename respells a
-// reference, a hidden name name.add cannot make, a totals row table.add
-// cannot make), "wrote, read the same" for what read cannot show (a
-// totals row, a table without a style; and, pre-existing in the
-// rename, quotes a reference to the sheet did not need, dropped) and
-// the refusals.
+// differs" (with why where the sweep can tell: a hidden name name.add
+// cannot make, a totals row table.add cannot make), "wrote, read the
+// same" for what read cannot show (a totals row, a table without a
+// style) and the refusals. A rename and back that writes anything
+// fails: it keeps every reference's input spelling (rulings R2, R4).
 func TestReaddSweepCorpus(t *testing.T) {
 	dir := os.Getenv("XLSX_CORPUS")
 	if dir == "" {
@@ -65,7 +64,6 @@ func TestReaddSweepCorpus(t *testing.T) {
 			if strings.EqualFold(s.Name, readdSweepName) {
 				continue
 			}
-			sw.renamed = s.Name
 			sw.run("rename", sheetRenameOp(s.Name, readdSweepName)+`,`+sheetRenameOp(readdSweepName, s.Name))
 		}
 		for _, tb := range wb.Tables {
@@ -102,8 +100,6 @@ type readdSweep struct {
 	r    map[string]int
 	// shown is read's view of the input, made on first use.
 	shown string
-	// renamed is the sheet the rename plan renames.
-	renamed string
 }
 
 // sheetRenameOp is a sheet.rename op from one name to another, as JSON.
@@ -205,19 +201,14 @@ func (sw *readdSweep) runWhy(kind, opsJSON, why string) {
 			sw.r[kind+": wrote, read the same ("+why+")"]++
 			return
 		}
-		if kind == "rename" && quotesOnly(t, sw.data, written, got.Parts, sw.renamed) {
-			// Pre-existing: the rename writes a reference the input quoted
-			// by choice ('Sheet2'!B5) without the quotes, through a name
-			// that needs them; read does not show the quotes.
-			sw.r[kind+": wrote, read the same (quotes the name does not need dropped)"]++
-			return
-		}
 		t.Errorf("%s %s: read shows the input, but it wrote %v", kind, opsJSON, got.Parts)
 		sw.r["BUG "+kind+": wrote, read the same"]++
 		return
 	}
-	if why == "" && kind == "rename" {
-		why = "a reference respelt"
+	if kind == "rename" {
+		t.Errorf("%s %s: read differs after a rename and back; parts %v", kind, opsJSON, got.Parts)
+		sw.r["BUG "+kind+": read differs"]++
+		return
 	}
 	if why == "" {
 		why = "unexplained"
@@ -309,28 +300,6 @@ func tablePartFacts(data []byte, name string) (header, style string, totals bool
 		return header, attrs["style"], attrs["totalsRowCount"] != "" && attrs["totalsRowCount"] != "0"
 	}
 	return header, "", false
-}
-
-// quotesOnly reports whether every part of parts differs between the
-// packages in and out only in references to sheet name written in
-// quotes it does not need ('Sheet2'! in, Sheet2! out).
-func quotesOnly(t *testing.T, in, out []byte, parts []string, name string) bool {
-	t.Helper()
-	a, err := xlsxtest.Parts(in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := xlsxtest.Parts(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range parts {
-		k := strings.TrimPrefix(p, "/")
-		if strings.ReplaceAll(string(a[k]), "'"+name+"'!", name+"!") != string(b[k]) {
-			return false
-		}
-	}
-	return true
 }
 
 // defaultColumns reports whether cols are the names table.add gives a

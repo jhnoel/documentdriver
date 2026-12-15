@@ -94,6 +94,14 @@ func FuzzShift(f *testing.F) {
 			if there := Rename(s, "S", "Tq"); Rename(there, "Tq", "S") != s {
 				t.Fatalf("rename of %q to Tq and back: %q then %q", s, there, Rename(there, "Tq", "S"))
 			}
+			// Through a name that needs quotes the bytes may change, but
+			// only in spelling (sheet.rename then keeps the input's).
+			if !SameReferences(s, r2, false) {
+				t.Fatalf("rename of %q to My Sheet and back: %q names other references", s, r2)
+			}
+		}
+		if SameReferences(s, r1, true) != SameReferences(r1, s, true) {
+			t.Fatalf("SameReferences(%q, %q) is not symmetric", s, r1)
 		}
 		if Validate(s) == nil {
 			for _, rn := range [][2]string{{"S", "My Sheet"}, {"Gone", "Q"}} {

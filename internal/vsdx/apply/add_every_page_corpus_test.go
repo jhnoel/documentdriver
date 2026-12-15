@@ -37,7 +37,7 @@ type addEveryPageCounts struct {
 // internal). Visio is not available: that Visio opens the outputs is
 // not checked. It skips without VSDX_CORPUS.
 func TestObjectAddEveryPageCorpus(t *testing.T) {
-	dir := corpusDir()
+	dir := corpusDir(t)
 	if dir == "" || os.Getenv("VSDX_CORPUS") == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}

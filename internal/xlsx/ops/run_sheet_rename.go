@@ -47,14 +47,17 @@ var opSheetRename = OpDef{
 // and extLst (RenameExtLst: x14 formats, validations, sparklines;
 // Element/SetElement), and the changed table parts (SetPartText). It
 // records env.Renamed = [old, new] so apply rebases earlier units and
-// aliases. Changed: every sheet whose formulas or tables' formulas
-// changed and the renamed sheet, then its tables (read shows them
-// under its new name), then the names scoped to it (their addresses
-// carry its name) and the names whose text names it, in read's order.
-// Another worksheet that cannot be edited is
-// left alone when its text names nothing the rename changes
-// (Workspace.LeavesAlone); otherwise it is unreadable_target at at,
-// naming the renamed sheet by its old name.
+// aliases. When an earlier operation of the plan renamed the sheet, a
+// rewritten text that differs from the input's only in how sheet
+// prefixes are spelt is written as the input held it
+// (renamerestore.go: rulings R2, R4). Changed: every sheet whose
+// formulas or tables' formulas changed and the renamed sheet, then its
+// tables (read shows them under its new name), then the names scoped to
+// it (their addresses carry its name) and the names whose text names it,
+// in read's order. Another worksheet that cannot be edited is left alone
+// when its text names nothing the rename changes (Workspace.LeavesAlone);
+// otherwise it is unreadable_target at at, naming the renamed sheet by
+// its old name.
 func (o *SheetRename) Run(env *Env) error {
 	ref, ok := env.WS.SheetRef(o.At.Name)
 	if !ok {
@@ -78,7 +81,11 @@ func (o *SheetRename) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	tables, own, err := renameTables(env, ref.Name, o.Name)
+	keep, err := newRenameRestore(env, ref, o.Name)
+	if err != nil {
+		return err
+	}
+	tables, own, err := renameTables(env, ref.Name, o.Name, keep)
 	if err != nil {
 		return err
 	}
@@ -121,10 +128,8 @@ func (o *SheetRename) Run(env *Env) error {
 		if err != nil {
 			return invalidFormula(err, ref.Name, "the cell formula at %s", shown)
 		}
-		for _, f := range rewrites {
-			if err := s.SetFormulaText(f.Row, f.Col, f.Text); err != nil {
-				return err
-			}
+		if err := keep.cells(s, rewrites); err != nil {
+			return err
 		}
 		adjusted := len(rewrites)
 		ext, present, err := s.Element("extLst")
@@ -137,7 +142,7 @@ func (o *SheetRename) Run(env *Env) error {
 				return invalidFormula(err, ref.Name, "a formula in the extension list of sheet %s", shown)
 			}
 			if count > 0 {
-				if err := s.SetElement("extLst", out); err != nil {
+				if err := s.SetElement("extLst", keep.element(s, "extLst", out, "", "")); err != nil {
 					return err
 				}
 				adjusted += count
@@ -173,7 +178,7 @@ func (o *SheetRename) Run(env *Env) error {
 					adjusted += count
 				}
 				out = out[len(open) : len(out)-len(root)-3]
-				if err := s.SetElement(local, out); err != nil {
+				if err := s.SetElement(local, keep.element(s, local, out, open, "</"+root+">")); err != nil {
 					return err
 				}
 			}
@@ -208,6 +213,9 @@ func (o *SheetRename) Run(env *Env) error {
 		if scoped || (text != n.Text && n.LocalID >= -1) {
 			env.ChangedName(model.NameID(n.Sheet, n.Name))
 		}
+	}
+	if err := keep.names(texts); err != nil {
+		return err
 	}
 	if err := env.WS.SetDefinedNameTexts(texts); err != nil {
 		return err
@@ -340,9 +348,11 @@ type tableRename struct {
 // calculated-column or totals-row formulas name sheet old (RenameTable
 // with name), nothing written yet, and the names of the tables on sheet
 // old itself, in its order (read's): each is shown under the new name.
-// A worksheet whose tables cannot be listed, or a table part that cannot be scanned, refuses with
-// unreadable_target: its formulas could keep the old name.
-func renameTables(env *Env, old, name string) (map[int][]tableRename, []string, error) {
+// A worksheet whose tables cannot be listed, or a table part that cannot
+// be scanned, refuses with unreadable_target: its formulas could keep the
+// old name. A part keep finds differs from its input only in spelling
+// gets its input text.
+func renameTables(env *Env, old, name string, keep *renameRestore) (map[int][]tableRename, []string, error) {
 	out := map[int][]tableRename{}
 	var own []string
 	for _, sr := range env.WS.Sheets() {
@@ -372,6 +382,9 @@ func renameTables(env *Env, old, name string) (map[int][]tableRename, []string, 
 					Detail: "table " + t.Name + "'s column formulas cannot be read"}
 			}
 			if count > 0 {
+				if changed, err = keep.table(t.Part, changed); err != nil {
+					return nil, nil, err
+				}
 				out[sr.Index] = append(out[sr.Index], tableRename{part: t.Part, text: changed, count: count})
 			}
 		}

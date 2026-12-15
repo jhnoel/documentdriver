@@ -24,7 +24,7 @@ func RenameElement(local, xml, old, name string) (string, int, error) {
 	}
 	var edits []xmlscan.Edit
 	if local == "hyperlinks" {
-		v := &renameElementVisitor{src: xml, old: old, name: name}
+		v := &renameElementVisitor{src: xml, fn: func(text string) string { return formula.Rename(text, old, name) }}
 		if err := tree.ScanString(xml, v); err != nil {
 			return "", 0, err
 		}
@@ -149,19 +149,19 @@ func formulaEdits(local, child string, base int, fn func(string) (string, error)
 	return edits, nil
 }
 
-// renameElementVisitor collects the renames of a hyperlinks element
-// scan: the changed hyperlink locations, as byte edits for
+// renameElementVisitor collects the rewrites of a hyperlinks element
+// scan: the hyperlink locations fn changes, as byte edits for
 // xmlscan.Apply.
 type renameElementVisitor struct {
-	src   string
-	old   string
-	name  string
+	src string
+	// fn is a location in, its rewrite out (formula.Rename).
+	fn    func(string) string
 	edits []xmlscan.Edit
 }
 
 // Start records the edit for a hyperlink node's location attribute
-// whose decoded value renames the sheet, keeping the attribute's
-// quote: the replacement is xmlscan.EscapeAttr of the renamed decoded
+// whose decoded value fn changes, keeping the attribute's
+// quote: the replacement is xmlscan.EscapeAttr of the changed decoded
 // value, at the raw span tree.Node.AttrSpan returns.
 func (v *renameElementVisitor) Start(n *tree.Node) error {
 	if n.Local() != "hyperlink" {
@@ -171,7 +171,7 @@ func (v *renameElementVisitor) Start(n *tree.Node) error {
 	if !ok {
 		return nil
 	}
-	changed := formula.Rename(value, v.old, v.name)
+	changed := v.fn(value)
 	if changed == value {
 		return nil
 	}
