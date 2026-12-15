@@ -24,7 +24,7 @@ const TimeRounds = 11
 // timeVerdictEnv is the environment variable that turns TimeScales'
 // time ratio into a verdict: LAWS_TIME_VERDICT=1, a test-configuration
 // variable like the corpus variables, never read by the binaries.
-// make scaling sets it; every other run only logs the ratio, because
+// make scaling sets it; every other run takes no time samples, because
 // package-level parallel load moves time ratios on linear work past
 // the bound while bytes and allocations stay deterministic (TSG).
 const timeVerdictEnv = "LAWS_TIME_VERDICT"
@@ -36,9 +36,10 @@ const timeVerdictEnv = "LAWS_TIME_VERDICT"
 // machine load, and compares the best time of each against
 // MaxTimeRatio. The ratio is a verdict only when LAWS_TIME_VERDICT=1
 // (make scaling, which runs packages one at a time); in every other
-// run it is logged, so make check never fails on load. Under -race it
-// is not measured at all: the detector distorts ratios. Bytes and
-// allocations are Scales' job and stay strict there.
+// run it is not measured at all, only logged as such, so make check
+// never fails on load and spends no time on a sample no one judges.
+// Under -race it is not measured either: the detector distorts ratios.
+// Bytes and allocations are Scales' job and stay strict there.
 func TimeScales(t *testing.T, name string, setup func(n int) (func() error, error)) {
 	t.Helper()
 	if RaceEnabled {
@@ -48,6 +49,12 @@ func TimeScales(t *testing.T, name string, setup func(n int) (func() error, erro
 		// scaling run without -race; Scales keeps bytes and allocations
 		// enforced under -race too.
 		t.Logf("%s: time not checked under -race", name)
+		return
+	}
+	if os.Getenv(timeVerdictEnv) != "1" {
+		// A ratio with no verdict is cost with no check: the samples
+		// cost internal/xlsx/apply about 117 s of a plain run.
+		t.Logf("%s: time not measured (verdict in make scaling)", name)
 		return
 	}
 	var runs [2]func() error
@@ -62,15 +69,11 @@ func TimeScales(t *testing.T, name string, setup func(n int) (func() error, erro
 		runs[i] = run
 	}
 	_, best := timeRatio(t, name, runs, TimeRounds)
-	if os.Getenv(timeVerdictEnv) == "1" {
-		t.Logf("%s: best %v at n=%d, %v at n=%d (setup's n): time ratio %.2f",
-			name, best[0], Small, best[1], Large, float64(best[1])/float64(max(best[0], 1)))
-		if fail := timeVerdict(name, best); fail != "" {
-			t.Error(fail)
-		}
-		return
+	t.Logf("%s: best %v at n=%d, %v at n=%d (setup's n): time ratio %.2f",
+		name, best[0], Small, best[1], Large, float64(best[1])/float64(max(best[0], 1)))
+	if fail := timeVerdict(name, best); fail != "" {
+		t.Error(fail)
 	}
-	t.Logf("%s: time ratio %.2f (verdict in make scaling)", name, float64(best[1])/float64(max(best[0], 1)))
 }
 
 // timeVerdict returns the TimeScales failure of name at best times, or

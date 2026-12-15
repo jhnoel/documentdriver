@@ -33,7 +33,7 @@ func TestTimeVerdict(t *testing.T) {
 }
 
 // TestTimeScalesVerdictMode checks that a TimeScales case whose setup
-// is quadratic in time passes without LAWS_TIME_VERDICT (logged) and
+// is quadratic in time passes without LAWS_TIME_VERDICT (not measured) and
 // fails with it, so the verdict lives only in make scaling.
 func TestTimeScalesVerdictMode(t *testing.T) {
 	if RaceEnabled {
@@ -102,5 +102,22 @@ func TestTimeRatio(t *testing.T) {
 	}
 	if quad < MaxTimeRatio {
 		t.Errorf("quadratic work measured at ratio %.2f, under the bound %d: the check cannot fail", quad, MaxTimeRatio)
+	}
+}
+
+// TestTimeScalesNoVerdictNoSamples checks that TimeScales without
+// LAWS_TIME_VERDICT=1 takes no time samples: a ratio no one judges is
+// cost with no check, so it neither sets up nor runs the case and logs
+// that the verdict is in make scaling (where the variable is set and
+// TestTimeScalesVerdictMode's child shows the samples are taken).
+func TestTimeScalesNoVerdictNoSamples(t *testing.T) {
+	t.Setenv(timeVerdictEnv, "")
+	calls := 0
+	TimeScales(t, "counted", func(int) (func() error, error) {
+		calls++
+		return func() error { calls++; return nil }, nil
+	})
+	if calls != 0 {
+		t.Errorf("TimeScales without %s=1 made %d setup and run calls, want 0", timeVerdictEnv, calls)
 	}
 }
