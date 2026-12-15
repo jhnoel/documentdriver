@@ -83,3 +83,10 @@ func (r *Reviser) dropLinks() error {
 	}
 	return nil
 }
+
+// NoteLink records hyperlink hl, made by the operation through h (one
+// half of a split hyperlink) beside content the reviser deleted, as a
+// link noteLinks would record: Finish drops it if it leaves it empty.
+func (r *Reviser) NoteLink(h *edit.Handle, hl *tree.Node) {
+	r.links = append(r.links, shell{h, hl})
+}

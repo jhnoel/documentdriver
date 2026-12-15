@@ -214,6 +214,16 @@ func (b *builder) wrapper(before *tree.Node, atoms []html.Atom) error {
 	return nil
 }
 
+// Hyperlink places a new, empty w:hyperlink to href in container (an
+// element h's region holds) before its child before (nil: at its end)
+// and returns it, as Inline writes the hyperlink of linked content (the
+// link's relationship from opt.Link, its fragment from opt.LinkAnchor),
+// for existing content to move into.
+func Hyperlink(h *core.Handle, container, before *tree.Node, href string, opt Options) (*tree.Node, error) {
+	b := &builder{h: h, p: container, opt: opt}
+	return b.hyperlink(container, href, func(n *tree.Node) error { return h.PlaceAt(container, n, before) })
+}
+
 // hyperlink places a new w:hyperlink to href with place and returns it:
 // an r:id naming the relationship to the target (Link), and a w:anchor
 // when LinkAnchor splits a fragment off (none and no r:id for an

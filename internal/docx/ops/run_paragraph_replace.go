@@ -399,10 +399,17 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 		return nil
 	}
 	segs := splitAtKept(atoms)
+	want := keptLinks(atoms)
 	if ordered {
 		hrefs, err := t.reads.hrefs()
 		if err != nil {
 			return err
+		}
+		// A kept piece is in a link only where the html has it in one.
+		for i, k := range keepList {
+			if err := relinkKept(h, env.Rev, p, k, want[k.ref], segs[i], segs[i+1], hrefs, opt); err != nil {
+				return err
+			}
 		}
 		// Each new segment goes just before the kept piece after it, the
 		// last after the paragraph's old content; the part of a segment
@@ -422,6 +429,13 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 				container, before, seg = hl, k.nodes[0], in
 			} else if model.IsW(container, "hyperlink") {
 				seg = unlinked(seg, view.HyperlinkHref(container, hrefs))
+			} else if container == p {
+				// Text linked where a hyperlink right before links (the
+				// piece taken out of it, say) goes into it.
+				if err := placeBesideLinks(place, p, before, seg, hrefs); err != nil {
+					return err
+				}
+				continue
 			}
 			if err := place(container, before, seg); err != nil {
 				return err
@@ -471,6 +485,15 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 					err = h.Append(p, n)
 				}
 				if err != nil {
+					return err
+				}
+			}
+			if l := want[ref]; l.OK {
+				hrefs, err := t.reads.hrefs()
+				if err != nil {
+					return err
+				}
+				if err := relinkKept(h, env.Rev, p, pieces[ref], l, segs[i], segs[i+1], hrefs, opt); err != nil {
 					return err
 				}
 			}
