@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 
@@ -103,6 +104,21 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	if err := accountFor(have, sent, del, "html"); err != nil {
 		return err
 	}
+	lists, err := env.storyLists(paras, nil)
+	if err != nil {
+		return err
+	}
+	eqTemplate := ""
+	for _, e := range id.Equations {
+		eqTemplate = math.RunProperties(e.Node)
+		break
+	}
+	opt := build.Options{CharacterStyle: env.characterStyle, Identity: id, EquationRunProperties: eqTemplate, ComplexFields: track}
+	// Tracked, a story that the html leaves as it is records nothing, as
+	// directly (rulings B21, R2): read's own markup sent back is a no-op.
+	if track && part != "" && len(have) == 0 && (kind != "first" || titlePageOn(sect)) && env.storyUnchanged(part, paras, opt) {
+		return nil
+	}
 
 	sh, err := env.sectionHandle(sect)
 	if err != nil {
@@ -127,14 +143,18 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	if err != nil {
 		return err
 	}
-	h := env.Story(part, root)
-	eqTemplate := ""
-	for _, e := range id.Equations {
-		eqTemplate = math.RunProperties(e.Node)
-		break
+	opt.Link, opt.LinkAnchor = env.storyLink(part), build.LinkSplitter(env.WS, part)
+	if err := env.fillStory(env.Story(part, root), root, paras, opt, lists, track); err != nil {
+		return err
 	}
-	opt := build.Options{CharacterStyle: env.characterStyle, Identity: id, Link: env.storyLink(part), LinkAnchor: build.LinkSplitter(env.WS, part), EquationRunProperties: eqTemplate, ComplexFields: track}
-	lists := &build.Lists{New: build.NewListIn(env.WS)}
+	env.Deleted = append(env.Deleted, del...)
+	return nil
+}
+
+// fillStory gives story root (held by h) paras as its whole content
+// (setStory): through the tracked layout, or, directly, outright when
+// the layout cannot hold the story.
+func (env *Env) fillStory(h *core.Handle, root *tree.Node, paras []build.Para, opt build.Options, lists *build.Lists, track bool) error {
 	olds := root.Elements()
 	fill := func(p *tree.Node, para build.Para) ([][]*tree.Node, error) {
 		if err := build.Properties(h, p, para.Attrs); err != nil {
@@ -175,11 +195,46 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 				return err
 			}
 		}
-	} else if err := env.trackStory(h, olds, paras, newParagraph, fill); err != nil {
-		return err
+		return nil
 	}
-	env.Deleted = append(env.Deleted, del...)
-	return nil
+	return env.trackStory(h, olds, paras, newParagraph, fill)
+}
+
+// storyUnchanged reports whether setting story part's content to paras
+// directly leaves the story's bytes as they are: it makes the
+// replacement on a private copy of the part's root (core.Private, a
+// direct revise.Reviser, links only to relationships the part has, no
+// new list definition), as paragraph.replace's unchanged does. A
+// refusal or failure there is false: the real run decides.
+func (env *Env) storyUnchanged(part string, paras []build.Para, opt build.Options) bool {
+	root, err := env.storyRoot(part)
+	if err != nil {
+		return false
+	}
+	orig := root.Bytes()
+	cp, err := tree.Parse(orig)
+	if err != nil || cp.Root() == nil {
+		return false
+	}
+	lists, err := env.storyLists(paras, func(string, []build.ListLevel) (string, error) {
+		return "", errors.New("ops: a new list is never unchanged")
+	})
+	if err != nil {
+		return false
+	}
+	priv := *env
+	priv.Mode = ModeDirect
+	priv.Rev = revise.New(env.Author, env.Now, revise.Direct)
+	priv.Deleted, priv.Created = nil, nil
+	opt.ComplexFields = false
+	opt.Link, opt.LinkAnchor = env.existingLink(part), build.LinkSplitter(env.WS, part)
+	if err := priv.fillStory(core.Private(docxedit.Format, cp.Root()), cp.Root(), paras, opt, lists, false); err != nil {
+		return false
+	}
+	if _, err := priv.Rev.Finish(); err != nil {
+		return false
+	}
+	return bytes.Equal(cp.Root().Bytes(), orig)
 }
 
 // trackStory lays a tracked story replacement out (see setStory).
@@ -257,12 +312,10 @@ func (env *Env) trackStory(h *core.Handle, olds []*tree.Node, paras []build.Para
 // section property change in track mode; nothing when it is on. A
 // w:titlePg it makes is marked implied (dropTitlePage).
 func (env *Env) titlePage(h *core.Handle, sect *tree.Node) error {
-	t := model.ChildW(sect, "titlePg")
-	if t != nil {
-		if v, _ := model.Attr(t, "val"); v != "0" && v != "false" && v != "off" {
-			return nil
-		}
+	if titlePageOn(sect) {
+		return nil
 	}
+	t := model.ChildW(sect, "titlePg")
 	made := t == nil
 	_, err := env.Rev.Property(h, sect, func() error {
 		t, err := h.EnsureIn(sect, docxedit.W("titlePg"))
@@ -440,4 +493,49 @@ func (env *Env) dropEvenAndOdd() error {
 		return err
 	}
 	return h.RemoveNode(e)
+}
+
+// storyLists is the list builder of a story's paragraphs (ruling B21):
+// a list whose data-list names a list the document defines joins it, as
+// read shows it, and writes no definition; the others are planned as
+// create plans them (data-list the new w:numId where it is free, the
+// lists of one data-list one definition). A list attribute that cannot
+// hold is refused at it (html@<attribute>). newList writes a definition
+// (nil: build.NewListIn of the workspace).
+func (env *Env) storyLists(paras []build.Para, newList func(string, []build.ListLevel) (string, error)) (*build.Lists, error) {
+	var story []html.ParaAttrs
+	for _, p := range paras {
+		if p.Attrs.List.OK {
+			story = append(story, p.Attrs)
+		}
+	}
+	if newList == nil {
+		newList = build.NewListIn(env.WS)
+	}
+	lists := &build.Lists{New: newList}
+	if len(story) == 0 {
+		return lists, nil
+	}
+	rest, err := lists.Join(story, model.LoadNumbering(env.ReadModel()))
+	if err == nil {
+		err = lists.Plan([][]html.ListAttrs{rest})
+	}
+	if at, ok := errors.AsType[*build.AttributeError](err); ok {
+		return nil, reject("invalid_operation", "html@"+at.Attr, "%s", err.Error())
+	}
+	if err != nil {
+		return nil, buildRejection(err, "html")
+	}
+	return lists, nil
+}
+
+// titlePageOn reports whether section sect's title page is on: a
+// w:titlePg that is not off.
+func titlePageOn(sect *tree.Node) bool {
+	t := model.ChildW(sect, "titlePg")
+	if t == nil {
+		return false
+	}
+	v, _ := model.Attr(t, "val")
+	return v != "0" && v != "false" && v != "off"
 }

@@ -218,6 +218,12 @@ type Lists struct {
 	ids   map[string]string
 	plan  map[string][]ListLevel
 	order []string
+	// join holds the data-list values that join a list the document
+	// defines (Join): their paragraphs take that w:numId.
+	join map[string]bool
+	// styled maps a joining paragraph style to the membership it gives
+	// (Join).
+	styled map[string]string
 }
 
 // Apply gives paragraph p the membership a's list asks for; nothing for a
@@ -230,6 +236,12 @@ func (l *Lists) Apply(h *core.Handle, p *tree.Node, a html.ParaAttrs) error {
 		return unsupported("ol")
 	}
 	list := a.List.V
+	if list.Key.OK && l.join[list.Key.V] {
+		if s := StyleOf(a); s != "" && l.styled[s] == membershipKey(list.Key.V, list.Level) {
+			return nil // the style gives it, as read showed
+		}
+		return Membership(h, p, list.Key.V, list.Level)
+	}
 	if l.ids == nil {
 		l.ids = map[string]string{}
 		if err := l.writePlan(); err != nil {
