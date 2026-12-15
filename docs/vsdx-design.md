@@ -1963,3 +1963,11 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   nearest shape at or above it); prop.set writes a local override and
   prop.delete hides the row with a `Del` row, as on a top-level
   instance.
+- **Page values sent back (finding 7).** page.rename with the name
+  read shows (the stored `Name`) wrote `Name` and `NameU`, replacing
+  the universal name with the localized one; it now writes nothing. A
+  different name still sets both, as before (§3, Layers, cites it).
+  page.set `size` compares each length in the domain read shows it
+  (points to two decimals, or inches as stored): a length equal to
+  the stored one as shown keeps the stored value, so read's rounded A4
+  size sent back writes nothing and moves no shape.

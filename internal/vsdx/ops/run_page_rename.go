@@ -6,9 +6,11 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
+	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
-// Run applies page.rename.
+// Run applies page.rename: the name read shows for the page is a
+// no-op (NameU is kept); any other name sets Name and NameU.
 func (s *PageRenameSpec) Run(ws *edit.Workspace, aliases map[string]string, _ string, _ ids.Source) (string, []string, []string, string, error) {
 	addr, err := resolvePage(s.At, aliases)
 	if err != nil {
@@ -17,10 +19,34 @@ func (s *PageRenameSpec) Run(ws *edit.Workspace, aliases map[string]string, _ st
 	if s.Name == "" {
 		return "", nil, nil, "", cli.Errorf(cli.CodeInvalidOperation, "name", "name must not be empty")
 	}
+	if shown, ok := shownPageName(ws, addr); ok && shown == s.Name {
+		return "", nil, nil, "", nil
+	}
 	if err := ws.RenamePage(addr, s.Name); err != nil {
 		return "", nil, nil, "", renameRefusal(err, s.Name)
 	}
 	return "", []string{addr}, nil, "", nil
+}
+
+// shownPageName returns the name read shows for the page at addr
+// (its stored Name), false when the page is not in the drawing's
+// page list: a rename to it writes nothing, so NameU is kept.
+func shownPageName(ws *edit.Workspace, addr string) (string, bool) {
+	a, err := vsd.Parse(addr)
+	if err != nil || a.Kind != vsd.KindPage {
+		return "", false
+	}
+	seen := 0
+	for _, p := range ws.Doc().Pages {
+		if p.ID != a.Container {
+			continue
+		}
+		seen++
+		if seen == a.PageDup {
+			return p.Name, true
+		}
+	}
+	return "", false
 }
 
 // renameRefusal maps a duplicate-name edit error to operation_failed.

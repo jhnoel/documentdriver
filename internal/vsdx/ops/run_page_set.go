@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -46,6 +47,16 @@ func sizeOkay(size []float64) bool {
 	return len(size) == 2 && size[0] > 0 && size[1] > 0 &&
 		!math.IsNaN(size[0]) && !math.IsInf(size[0], 0) &&
 		!math.IsNaN(size[1]) && !math.IsInf(size[1], 0)
+}
+
+// sameShownLength reports whether given (in the plan's units) is the
+// stored length stored (inches) as read shows it in those units:
+// points to two decimals (geom.FormatNum), inches as stored.
+func sameShownLength(stored, given float64, units string) bool {
+	if units == "in" {
+		return vsd.FormatInches(stored) == vsd.FormatInches(given)
+	}
+	return geom.FormatNum(stored*vsd.PointsPerInch) == geom.FormatNum(given)
 }
 
 // orientationOf returns the shape of a w by h inch page.
@@ -391,6 +402,14 @@ func (s *PageSetSpec) runSize(ws *edit.Workspace, aliases map[string]string, uni
 	var desired int
 	if s.Size != nil {
 		newW, newH = sizeInches(s.Size, units)
+		// A length equal to the stored one as read shows it is the
+		// stored one: read's rounded size sent back writes nothing.
+		if sameShownLength(oldW, s.Size[0], units) {
+			newW = oldW
+		}
+		if sameShownLength(oldH, s.Size[1], units) {
+			newH = oldH
+		}
 		if s.Orientation != "" && orientationOf(newW, newH) != s.Orientation {
 			return "", nil, nil, "", orientationMismatch(s.Size, orientationOf(newW, newH), s.Orientation)
 		}
