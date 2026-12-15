@@ -23,6 +23,7 @@ const (
 	ElemStyleSheet      = "StyleSheet"
 	ElemFaceNames       = "FaceNames"
 	ElemForeignData     = "ForeignData"
+	ElemComments        = "Comments"
 	ElemRel             = "Rel"
 	ElemCharMark        = "cp"
 	ElemParaMark        = "pp"

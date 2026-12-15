@@ -67,7 +67,8 @@ type Note struct {
 // an error, which the caller reports as invalid_document, when the
 // package has no Visio document relationship or its part is
 // malformed), then pages.xml, masters.xml, document.xml's StyleSheets
-// and FaceNames and the custom properties. A malformed pages or masters
+// and FaceNames, the custom properties, and whether document.xml holds
+// comments (a note). A malformed pages or masters
 // part is a note, not an error (contract section 10). Uses ctypes
 // constants generated in chunk S0. Chunk D1.
 func Open(p *opc.Package) (*Document, error) {
@@ -84,7 +85,17 @@ func Open(p *opc.Package) (*Document, error) {
 	}
 	d.readStyles(root)
 	d.readCustom()
+	d.noteComments(root)
 	return d, nil
+}
+
+// noteComments adds a note at document when the document part's root
+// holds a Comments element (the pinned visio.xsd's Comments_Type):
+// read does not show comments, and says so (ruling D5).
+func (d *Document) noteComments(root *tree.Node) {
+	if root != nil && childMain(root, vsd.ElemComments) != nil {
+		d.Notes = append(d.Notes, Note{At: "document", Reason: "comments not read"})
+	}
 }
 
 // openDocument finds and checks the document part, sets Kind, Macro
