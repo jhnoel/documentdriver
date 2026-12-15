@@ -93,6 +93,12 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 		return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s: its transform is not derived, so it cannot be ungrouped", addr)
 	}
 	outer := gloc.f
+	// An unturned, unflipped group moves its children by its corner
+	// alone: they are moved in exact decimals (hunt3 finding 10).
+	var corner *[2]string
+	if origin, ok := groupOriginOf(st, gloc.t); ok {
+		corner = &origin
+	}
 	type rewrite struct {
 		addr  string
 		cells []edit.Cell
@@ -121,7 +127,7 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 		if err != nil {
 			return "", nil, nil, "", err
 		}
-		cells, err := ungroupCells(cst, loc, outer, pg.height, a.Shape)
+		cells, err := ungroupCells(cst, loc, outer, pg.height, a.Shape, corner)
 		if err != nil {
 			return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s: child %s: %s", addr, ch, err)
 		}
@@ -135,25 +141,39 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 	return "", children, []string{addr}, "", nil
 }
 
+// groupOriginOf returns the exact corner of the group st whose
+// transform is t (groupOrigin over its stored PinX, PinY, LocPinX and
+// LocPinY), and false when it is turned, flipped or a value is not
+// stored as a plain decimal.
+func groupOriginOf(st *styleShape, t place.Transform) ([2]string, bool) {
+	var v [4]string
+	for i, name := range [4]string{vsd.CellPinX, vsd.CellPinY, vsd.CellLocPinX, vsd.CellLocPinY} {
+		s, ok := styleStoredCell(st, name)
+		if !ok {
+			return [2]string{}, false
+		}
+		v[i] = s
+	}
+	return groupOrigin(t, v[0], v[1], v[2], v[3])
+}
+
 // ungroupCells returns the place cells of the child cst (located at
 // loc inside a group of stored ID gid) for the same place in the
-// group's container frame outer, as Run describes.
-func ungroupCells(cst *styleShape, loc addLocated, outer place.Frame, pageH float64, gid uint32) ([]edit.Cell, error) {
+// group's container frame outer, as Run describes. With corner, the
+// exact corner of an unturned, unflipped group (groupOriginOf), the
+// child moves by it alone: its position cells are its stored values
+// plus the corner in exact decimals and its size, angle and flips keep
+// their stored values (ungroupExact), so a group.create then
+// group.ungroup restores them byte for byte.
+func ungroupCells(cst *styleShape, loc addLocated, outer place.Frame, pageH float64, gid uint32, corner *[2]string) ([]edit.Cell, error) {
+	if corner != nil {
+		if cells, ok := ungroupExact(cst, gid, *corner); ok {
+			return cells, nil
+		}
+	}
 	var cells []edit.Cell
 	put := func(name string, v float64) {
-		c := edit.Cell{N: name, V: vsd.FormatInches(v)}
-		f, origin := textCellFormula(cst, name)
-		switch _, _, onGroup := groupScaleFormula(f, gid); {
-		case onGroup, f == "", formula.Allowed(f):
-		case origin == inherit.Local:
-			c.F = f
-		default:
-			c.F = vsd.FormulaInherited
-		}
-		if u, ok := storedUnit(cst, name); ok {
-			c.U = u
-		}
-		cells = append(cells, c)
+		cells = append(cells, ungroupCell(cst, name, vsd.FormatInches(v), gid))
 	}
 	if bx, ok := styleNumberCell(cst, vsd.CellBeginX); ok {
 		by, _ := styleNumberCell(cst, vsd.CellBeginY)
@@ -211,4 +231,60 @@ func ungroupCells(cst *styleShape, loc addLocated, outer place.Frame, pageH floa
 	flip(vsd.CellFlipX, t.FlipX)
 	flip(vsd.CellFlipY, t.FlipY)
 	return cells, nil
+}
+
+// ungroupExact returns the place cells of the child cst of an
+// unturned, unflipped group of stored ID gid whose local space has its
+// corner at corner (stored decimals) in the container: BeginX, EndX
+// and PinX (BeginY, EndY, PinY) are the stored values plus corner[0]
+// (corner[1]) in exact decimals; Width, Height and Angle keep their
+// stored values (the group neither scales nor turns them); formulas
+// as ungroupCells handles them. ok is false when a cell it needs is
+// not a plain decimal, and the caller computes in floats.
+func ungroupExact(cst *styleShape, gid uint32, corner [2]string) ([]edit.Cell, bool) {
+	type move struct {
+		name string
+		axis int // 0 x, 1 y, -1 kept
+	}
+	var moves []move
+	if _, ok := styleNumberCell(cst, vsd.CellBeginX); ok {
+		moves = []move{{vsd.CellBeginX, 0}, {vsd.CellBeginY, 1}, {vsd.CellEndX, 0}, {vsd.CellEndY, 1}, {vsd.CellPinX, 0}, {vsd.CellPinY, 1}}
+	} else {
+		moves = []move{{vsd.CellPinX, 0}, {vsd.CellPinY, 1}, {vsd.CellWidth, -1}, {vsd.CellHeight, -1}, {vsd.CellAngle, -1}}
+	}
+	var cells []edit.Cell
+	for _, m := range moves {
+		sv, ok := styleStoredCell(cst, m.name)
+		if !ok || !plainDecimal(sv) {
+			return nil, false
+		}
+		v := sv
+		if m.axis >= 0 {
+			if v, ok = exactShift(sv, corner[m.axis], "0"); !ok {
+				return nil, false
+			}
+		}
+		cells = append(cells, ungroupCell(cst, m.name, v, gid))
+	}
+	return cells, true
+}
+
+// ungroupCell is the cell name of the child cst with stored value v
+// after ungrouping from the group of stored ID gid: a formula on the
+// group (Sheet.<gid>!...) or a constant one is dropped, any other kept
+// (an inherited one as F="Inh"), and the stored unit kept.
+func ungroupCell(cst *styleShape, name, v string, gid uint32) edit.Cell {
+	c := edit.Cell{N: name, V: v}
+	f, origin := textCellFormula(cst, name)
+	switch _, _, onGroup := groupScaleFormula(f, gid); {
+	case onGroup, f == "", formula.Allowed(f):
+	case origin == inherit.Local:
+		c.F = f
+	default:
+		c.F = vsd.FormulaInherited
+	}
+	if u, ok := storedUnit(cst, name); ok {
+		c.U = u
+	}
+	return c
 }

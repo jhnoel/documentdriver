@@ -15,6 +15,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/formula"
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
+	"github.com/jhnoel/documentdriver/internal/vsdx/place"
 	"github.com/jhnoel/documentdriver/internal/vsdx/sheet"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
@@ -132,7 +133,10 @@ func (s *GroupCreateSpec) Run(ws *edit.Workspace, aliases map[string]string, _ s
 	if err != nil {
 		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}
-	group, err := ws.GroupShapes(addrs, groupFragment(s.Name, x0+w/2, y0+h/2, w, h))
+	pinX, pinY := vsd.FormatInches(x0+w/2), vsd.FormatInches(y0+h/2)
+	locX, locY := vsd.FormatInches(w/2), vsd.FormatInches(h/2)
+	origin, exact := groupOrigin(place.Transform{}, pinX, pinY, locX, locY)
+	group, err := ws.GroupShapes(addrs, groupFragment(s.Name, pinX, pinY, vsd.FormatInches(w), vsd.FormatInches(h), locX, locY))
 	if err != nil {
 		if errors.Is(err, edit.ErrNotFound) {
 			return "", nil, nil, "", cli.Errorf(cli.CodeNotFound, "at", "%s", err)
@@ -145,7 +149,11 @@ func (s *GroupCreateSpec) Run(ws *edit.Workspace, aliases map[string]string, _ s
 	changed := []string{group}
 	sheetRef := "Sheet." + strconv.FormatUint(uint64(gid), 10) + "!"
 	for _, m := range members {
-		cells := groupMemberCells(m, x0, y0, w, h, sheetRef)
+		var corner *[2]string
+		if exact {
+			corner = &origin
+		}
+		cells := groupMemberCells(m, x0, y0, w, h, sheetRef, corner)
 		if err := ws.SetCells(m.addr, cells); err != nil {
 			return "", nil, nil, "", moveEditError(err)
 		}
@@ -156,8 +164,9 @@ func (s *GroupCreateSpec) Run(ws *edit.Workspace, aliases map[string]string, _ s
 
 // groupFragment is the new group's Shape element, without its ID:
 // Visio's cells for a group whose centre is (pinX, pinY) in its
-// container, w by h inches, and an empty Shapes.
-func groupFragment(name *string, pinX, pinY, w, h float64) []byte {
+// container, w by h inches, with LocPin (locX, locY), all stored
+// values, and an empty Shapes.
+func groupFragment(name *string, pinX, pinY, w, h, locX, locY string) []byte {
 	var b strings.Builder
 	b.WriteString("<Shape")
 	if name != nil && *name != "" {
@@ -172,12 +181,12 @@ func groupFragment(name *string, pinX, pinY, w, h float64) []byte {
 		}
 		b.WriteString("/>")
 	}
-	cell(vsd.CellPinX, vsd.FormatInches(pinX), "")
-	cell(vsd.CellPinY, vsd.FormatInches(pinY), "")
-	cell(vsd.CellWidth, vsd.FormatInches(w), "")
-	cell(vsd.CellHeight, vsd.FormatInches(h), "")
-	cell(vsd.CellLocPinX, vsd.FormatInches(w/2), "Width*0.5")
-	cell(vsd.CellLocPinY, vsd.FormatInches(h/2), "Height*0.5")
+	cell(vsd.CellPinX, pinX, "")
+	cell(vsd.CellPinY, pinY, "")
+	cell(vsd.CellWidth, w, "")
+	cell(vsd.CellHeight, h, "")
+	cell(vsd.CellLocPinX, locX, "Width*0.5")
+	cell(vsd.CellLocPinY, locY, "Height*0.5")
 	cell(vsd.CellAngle, "0", "")
 	cell(vsd.CellFlipX, "0", "")
 	cell(vsd.CellFlipY, "0", "")
@@ -191,25 +200,31 @@ func groupFragment(name *string, pinX, pinY, w, h float64) []byte {
 // is w by h inches (sheetRef "Sheet.<id>!"): each place cell moved by
 // the corner, with Visio's Sheet.<id>!Width*k or Height*k formula
 // where the cell's formula is a constant (or none), else its value
-// moved and its formula kept (an inherited one as F="Inh").
-func groupMemberCells(m groupMember, x0, y0, w, h float64, sheetRef string) []edit.Cell {
+// moved and its formula kept (an inherited one as F="Inh"). With
+// corner, the group's exact lower-left corner as stored decimals
+// (groupOrigin), a moved cell is its stored value minus the corner in
+// exact decimal arithmetic and an unmoved one keeps its stored value,
+// so ungrouping gives the stored values back byte for byte; a value
+// that is not a plain decimal falls back to floats.
+func groupMemberCells(m groupMember, x0, y0, w, h float64, sheetRef string, corner *[2]string) []edit.Cell {
 	type place struct {
 		name  string
 		shift float64
+		axis  int // 0 x, 1 y, -1 not moved
 		side  string
 		size  float64
 	}
 	var places []place
 	if m.oneD {
 		places = []place{
-			{vsd.CellBeginX, x0, "Width", w}, {vsd.CellBeginY, y0, "Height", h},
-			{vsd.CellEndX, x0, "Width", w}, {vsd.CellEndY, y0, "Height", h},
-			{vsd.CellPinX, x0, "", 0}, {vsd.CellPinY, y0, "", 0},
+			{vsd.CellBeginX, x0, 0, "Width", w}, {vsd.CellBeginY, y0, 1, "Height", h},
+			{vsd.CellEndX, x0, 0, "Width", w}, {vsd.CellEndY, y0, 1, "Height", h},
+			{vsd.CellPinX, x0, 0, "", 0}, {vsd.CellPinY, y0, 1, "", 0},
 		}
 	} else {
 		places = []place{
-			{vsd.CellPinX, x0, "Width", w}, {vsd.CellPinY, y0, "Height", h},
-			{vsd.CellWidth, 0, "Width", w}, {vsd.CellHeight, 0, "Height", h},
+			{vsd.CellPinX, x0, 0, "Width", w}, {vsd.CellPinY, y0, 1, "Height", h},
+			{vsd.CellWidth, 0, -1, "Width", w}, {vsd.CellHeight, 0, -1, "Height", h},
 		}
 	}
 	var cells []edit.Cell
@@ -219,8 +234,20 @@ func groupMemberCells(m groupMember, x0, y0, w, h float64, sheetRef string) []ed
 			continue
 		}
 		nv := v - p.shift
+		stored := vsd.FormatInches(nv)
+		if corner != nil {
+			if sv, ok := styleStoredCell(m.st, p.name); ok {
+				if p.axis < 0 && plainDecimal(sv) {
+					stored = sv
+				} else if p.axis >= 0 {
+					if ev, ok := exactShift(sv, "0", corner[p.axis]); ok {
+						stored = ev
+					}
+				}
+			}
+		}
 		f, origin := textCellFormula(m.st, p.name)
-		c := edit.Cell{N: p.name, V: vsd.FormatInches(nv)}
+		c := edit.Cell{N: p.name, V: stored}
 		if u, ok := storedUnit(m.st, p.name); ok {
 			c.U = u
 		}

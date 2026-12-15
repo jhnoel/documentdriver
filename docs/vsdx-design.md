@@ -1694,6 +1694,16 @@ as a fraction of the box, which the first version passed in inches)
 and drops formulas on the group; it refuses what it would destroy: the
 group's own text and data, and glue to or from the group.
 
+A group that is neither turned nor flipped only translates its
+children by its corner (PinX - LocPinX, PinY - LocPinY). For such a
+group both ops move the position cells in exact decimal arithmetic on
+the stored values (`exactShift`), and the size and angle cells keep
+their stored values, so `group.create` then `group.ungroup` restores
+every member's cells byte for byte (hunt3 finding 10: through floats
+60489.vsdx's s111 came back as 3.6318405859880665 for
+3.631840585988066, a 0.01 pt drift of a text block). Turned or flipped
+groups, and values that are not plain decimals, keep the float path.
+
 LibreOffice draws the groups as the Go renderer does, resized or not
 (the group page matches to 0.00% in the render comparison). Tests:
 `TestGroupHatchedBox` (the kit's case, formula factors derived by
