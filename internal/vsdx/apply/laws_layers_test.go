@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/model"
@@ -15,14 +16,32 @@ import (
 )
 
 // lawLayers returns the layers of page p in page.set's form, as read
-// shows them: id, name, index and the three booleans of each.
+// shows them: id, name, index, the three booleans and the colour of
+// each (nil when read shows none).
 func lawLayers(p *model.Page) []ops.LayerSpec {
 	out := make([]ops.LayerSpec, 0, len(p.Layers))
 	for _, l := range p.Layers {
 		ix, name, visible, printLayer, lock := l.Index, l.Name, l.Visible, l.Print, l.Lock
-		out = append(out, ops.LayerSpec{ID: l.ID, Index: &ix, Name: &name, Visible: &visible, Print: &printLayer, Lock: &lock})
+		spec := ops.LayerSpec{ID: l.ID, Index: &ix, Name: &name, Visible: &visible, Print: &printLayer, Lock: &lock}
+		if l.Color != "" {
+			spec.Color = &ops.LayerColorSpec{Hex: l.Color}
+			if l.HasTransparency {
+				spec.Color.Transparency = l.Transparency
+			}
+		}
+		out = append(out, spec)
 	}
 	return out
+}
+
+// showLayerColor formats a layer colour for the laws: "none" for nil
+// or "none" (read shows no colour for either), else the colour and
+// its transparency as read prints it (geom.FormatNum).
+func showLayerColor(c *ops.LayerColorSpec) string {
+	if c == nil || c.None {
+		return "none"
+	}
+	return c.Hex + "/" + geom.FormatNum(c.Transparency)
 }
 
 // showLayers formats page layers for the laws: each layer's name and
@@ -36,7 +55,7 @@ func showLayers(v []ops.LayerSpec) string {
 		if l.Name != nil {
 			name = *l.Name
 		}
-		fmt.Fprintf(&b, "[%q v=%v p=%v l=%v]", name, lawFlag(l.Visible, true), lawFlag(l.Print, true), lawFlag(l.Lock, false))
+		fmt.Fprintf(&b, "[%q v=%v p=%v l=%v c=%s]", name, lawFlag(l.Visible, true), lawFlag(l.Print, true), lawFlag(l.Lock, false), showLayerColor(l.Color))
 	}
 	return b.String()
 }
@@ -89,6 +108,31 @@ func pageLayersSuite() *laws.Suite[[]ops.LayerSpec] {
 		Fail:    lawFail,
 		Budget:  3,
 	}
+}
+
+// pageLayerColorSuite is the layer colour suite: page.set layers on
+// every page, its value the list read shows ([] for a page with
+// none), varied by giving the first layer a colour (with a
+// transparency) other than the one it shows or, on a page with none,
+// adding a coloured layer. The write changes only the page's Layer
+// rows in pages.xml.
+func pageLayerColorSuite() *laws.Suite[[]ops.LayerSpec] {
+	s := pageLayersSuite()
+	s.Name = "page-layer-color"
+	s.Vary = func(rng *rand.Rand, _ laws.Target, cur []ops.LayerSpec) []ops.LayerSpec {
+		c := &ops.LayerColorSpec{Hex: fmt.Sprintf("#%06X", rng.IntN(1<<24)), Transparency: float64(rng.IntN(101))}
+		if len(cur) == 0 {
+			name := fmt.Sprintf("Law %d", rng.IntN(10000))
+			return []ops.LayerSpec{{Name: &name, Color: c}}
+		}
+		out := append([]ops.LayerSpec{}, cur...)
+		if showLayerColor(out[0].Color) == showLayerColor(c) {
+			c.Transparency = float64((int(c.Transparency) + 50) % 101)
+		}
+		out[0].Color = c
+		return out
+	}
+	return s
 }
 
 // objectLayersSuite is the object layers suite: object.set layers on

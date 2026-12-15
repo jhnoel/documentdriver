@@ -968,7 +968,7 @@ S0's ctypes extraction runs over the Visio-authored subset
 per entry; a type seen in fewer files stays out of the table and the
 code that needs it waits (S0 reports which).
 
-### Visio experiments (VE1 to VE25; not yet run, dependent claims labelled Visio unconfirmed)
+### Visio experiments (VE1 to VE26; not yet run, dependent claims labelled Visio unconfirmed)
 
 Fixtures under `testdata/vsdx/experiments`, written by a Go generator,
 with a README of what to look for; run by the owner if and when a Visio
@@ -1002,6 +1002,7 @@ labelled "LibreOffice ...: Visio unconfirmed" as xlsx did.
 | VE23 | When Visio duplicates a shape (Ctrl+D, or copy and paste on the page), does it rename the copy (`Name`/`NameU` `base.<new ID>`), and does it accept a copy that keeps the original's names, as `object.duplicate` writes it? Does it keep glue between copied shapes and drop glue to shapes outside the selection, as `object.duplicate` does? |
 | VE24 | Does Visio read a Hyperlink section as vsdx writes it (a full row of Description, Address, SubAddress, ExtraInfo, Frame, SortKey, NewWindow, Default, Invisible, booleans 0 or 1, rows named Row_<n> or by the plan), list the links on the shape's menu and follow an address, a relative file path and a sub_address page? Does an instance whose master has Hyperlink rows show local rows merged by name, as vsdx reads them? |
 | VE25 | Does Visio read Layer rows as `page.set` writes them (a new row's eleven cells in the corpus's order, Color 255, Snap 1, Glue 1, NameUniv the name), show a renamed layer's members on it, hide a layer's shapes when Visible is 0, and read a shape's LayerMember `"1;0"` as both layers? Does it accept a new layer whose index skips one a shape names with no layer row (IX 1 with no row 0), and what does it do with such a dangling index? |
+| VE26 | Does Visio draw a layer's shapes in the layer's colour as `page.set` writes it (Color `#RRGGBB` in a Layer row, ColorTrans the transparency as a fraction, `0.25` for 25%), and show `255` as no colour? The only corpus values are Color 255 and ColorTrans 0. |
 
 ### What cannot be verified without real Visio
 
@@ -1936,9 +1937,37 @@ cannot settle them:
 - A layer cell to write that is bound to a formula is refused in the
   formula refusal form (`Layer[2].Visible F=...`, the cell naming
   `--detail full` uses).
-- Colour, Active, Snap, Glue and transparency are not shown by read,
-  so they are not written: kept as stored on existing rows, Visio's
-  defaults on new ones. Showing and writing them is an open question.
+- Active, Snap and Glue are not shown by read, so they are not
+  written: kept as stored on existing rows, Visio's defaults on new
+  ones. Colour is shown and written since 2026-12-15 (below, Layer
+  colour).
+
+**Layer colour (2026-12-15, owner sign-off pending).** The meaning is
+from the Visio ShapeSheet reference at the schema's pinned commit
+(MicrosoftDocs/office-developer-client-docs f8c5dfe,
+`docs/visio/color-cell-layers-section.md` and
+`transparency-cell-layers-section.md`): Color is "the color used to
+display the layer", 0 to 23 the standard colours, a custom colour its
+RGB, and 255 "the layer has no color"; Transparency (stored as
+ColorTrans) is 0 to 100 percent. The corpus has only Color 255 and
+ColorTrans 0 (46 page and 99 master Layer rows), so the stored form
+of a colour follows the other colour cells: `#RRGGBB`, and Trans cells
+as a fraction (as ShdwForegndTrans and TextBkgndTrans). One decoding,
+`inherit.LayerColor`, resolves Color through `doc.Document.Color`
+(hex, the document's colours, Visio's palette) for read and for
+page.set's comparison, so an index sent back as its colour writes
+nothing. Read shows `color` only for a resolved colour; 255 and an
+absent cell show none; an index no table holds is left out with a
+note. `"none"` stores 255; a colour writes Color only when the shown
+colour differs and ColorTrans only when the shown transparency (0
+when none is shown) differs, compared as read prints numbers
+(`geom.FormatNum`; 0.29 reads back as 28.999999999999996 before
+formatting). A cell bound to a formula is refused in the formula form.
+The renderers do not apply layer colours (contract §12): which of a
+shape's line, fill and text Visio recolours is not derivable from the
+reference. Laws: suite `page-layer-color` (TestLawsWrite, V1 to V17:
+22 targets, 21 read back); tests `ops/layer_color_test.go`,
+`TestDecodeLayerColor`; VE26.
 
 **Object layers.** `layers` on object.set and object.add stores the
 indices of the named layers in the object's own LayerMember

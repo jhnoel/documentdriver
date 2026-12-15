@@ -82,7 +82,9 @@ func masterFacts(p *Page, r *inherit.Resolver, m *doc.MasterEntry) bool {
 // pageFacts fills the page's size (PageWidth, PageHeight), Orientation
 // (from the size), PrintOrientation (PrintPageOrientation of the page
 // sheet through its style chain), the drawing-scale note and Layers
-// (Layer rows: Name, IX, Visible, Print, Lock) from its PageSheet.
+// (Layer rows: Name, IX, Visible, Print, Lock and the colour,
+// inherit.LayerColor, with a note for a colour not derived) from its
+// PageSheet.
 // Chunk M6.
 func pageFacts(p *Page, d *doc.Document, r *inherit.Resolver, e *doc.PageEntry) {
 	if p == nil || e == nil {
@@ -143,14 +145,22 @@ func pageFacts(p *Page, d *doc.Document, r *inherit.Resolver, e *doc.PageEntry) 
 	}
 	layers, _ := inherit.PageLayers(pageSheet)
 	for _, l := range layers {
-		p.Layers = append(p.Layers, Layer{
+		layer := Layer{
 			ID:      vsd.LayerID(p.ID, l.Name),
 			Name:    l.Name,
 			Index:   l.Index,
 			Visible: l.Visible,
 			Print:   l.Print,
 			Lock:    l.Lock,
-		})
+		}
+		paint := inherit.LayerColor(d, l)
+		switch {
+		case paint.Underived:
+			p.Notes = append(p.Notes, doc.Note{At: layer.ID, Reason: "layer colour " + l.Color + " not derived"})
+		case paint.Hex != "":
+			layer.Color, layer.Transparency, layer.HasTransparency = paint.Hex, paint.Trans, paint.HasTrans
+		}
+		p.Layers = append(p.Layers, layer)
 	}
 }
 

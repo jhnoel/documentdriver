@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"ops\":[{\"op\":\"page.set\",\"at\":\"page0\",\"layers\":[{\"index\":0,\"color\":\"none\"},{\"index\":1,\"color\":\"#ff0000\"},{\"name\":\"N\",\"color\":{\"hex\":\"#00FF00\",\"transparency\":12.5}},{\"index\":2,\"color\":{\"transparency\":101}}]}]}")

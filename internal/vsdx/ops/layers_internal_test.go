@@ -78,3 +78,46 @@ func TestLayersAloneIsAField(t *testing.T) {
 		t.Errorf("ParsePlan: %v", errs)
 	}
 }
+
+// TestDecodeLayerColor checks page.set layers' color: "none", a bare
+// "#rrggbb" (stored upper case) and {"hex", "transparency"} decode;
+// each fault is at its member's path with its code, together: a hex
+// that is not #RRGGBB, another string and a transparency outside 0 to
+// 100 are invalid_operation; a missing hex, an unknown member and
+// another JSON kind are invalid_plan.
+func TestDecodeLayerColor(t *testing.T) {
+	p, errs := ParsePlan([]byte(`{"ops":[{"op":"page.set","at":"page0","layers":[
+		{"index":0,"color":"none"},{"index":1,"color":"#ff0000"},{"name":"N","color":{"hex":"#00FF00","transparency":12.5}}]}]}`))
+	if len(errs) != 0 {
+		t.Fatalf("ParsePlan: %v", errs)
+	}
+	got := *p.Ops[0].(*PageSetSpec).Layers
+	want := []*LayerColorSpec{{None: true}, {Hex: "#FF0000"}, {Hex: "#00FF00", Transparency: 12.5}}
+	for i, w := range want {
+		if !reflect.DeepEqual(got[i].Color, w) {
+			t.Errorf("layers[%d].color = %+v, want %+v", i, got[i].Color, w)
+		}
+	}
+	_, errs = ParsePlan([]byte(`{"ops":[{"op":"page.set","at":"page0","layers":[
+		{"index":0,"color":"#GG0000"},{"index":1,"color":"red"},{"index":2,"color":{"hex":"#000000","transparency":101}},
+		{"index":3,"color":{"transparency":5}},{"index":4,"color":{"hex":"#000000","alpha":1}},{"index":5,"color":5},
+		{"index":6,"color":{"hex":"#000000","transparency":-1}},{"index":7,"color":{"hex":"#00000"}}]}]}`))
+	type fault struct{ code, path string }
+	var faults []fault
+	for _, e := range errs {
+		faults = append(faults, fault{e.Code, e.Path})
+	}
+	wantFaults := []fault{
+		{cli.CodeInvalidOperation, "ops[0].layers[0].color"},
+		{cli.CodeInvalidOperation, "ops[0].layers[1].color"},
+		{cli.CodeInvalidOperation, "ops[0].layers[2].color.transparency"},
+		{cli.CodeInvalidPlan, "ops[0].layers[3].color.hex"},
+		{cli.CodeInvalidPlan, "ops[0].layers[4].color.alpha"},
+		{cli.CodeInvalidPlan, "ops[0].layers[5].color"},
+		{cli.CodeInvalidOperation, "ops[0].layers[6].color.transparency"},
+		{cli.CodeInvalidOperation, "ops[0].layers[7].color.hex"},
+	}
+	if !reflect.DeepEqual(faults, wantFaults) {
+		t.Errorf("faults =\n%v\nwant\n%v", faults, wantFaults)
+	}
+}

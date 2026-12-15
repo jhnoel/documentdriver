@@ -208,6 +208,12 @@ type Layer struct {
 	Name                 string
 	Index                int // the row's IX, as LayerMember stores it
 	Visible, Print, Lock bool
+	// Color is the layer's colour (#RRGGBB), "" when it has none or
+	// it is not derived; Transparency its transparency in percent
+	// (HasTransparency when ColorTrans is a number).
+	Color           string
+	Transparency    float64
+	HasTransparency bool
 }
 
 // Connection is one connector's glue as a graph edge: the connector,

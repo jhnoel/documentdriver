@@ -36,6 +36,15 @@ type layerJSON struct {
 	Visible bool   `json:"visible"`
 	Print   bool   `json:"print"`
 	Lock    bool   `json:"lock,omitempty"`
+	// Color is the layer's colour, absent when it has none.
+	Color *layerColorJSON `json:"color,omitempty"`
+}
+
+// layerColorJSON is a layer's colour as read shows it: the colour and
+// its transparency in percent, absent when 0.
+type layerColorJSON struct {
+	Hex          string      `json:"hex"`
+	Transparency json.Number `json:"transparency,omitempty"`
 }
 
 // connectionJSON is one connector's glue as read shows it.

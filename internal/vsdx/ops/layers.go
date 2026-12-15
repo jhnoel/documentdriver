@@ -13,17 +13,29 @@ import (
 // used: a layer is matched by index), the index of an existing layer
 // (absent for a new layer), and the members to set (nil keeps the
 // stored value on an existing layer; on a new one Visible and Print
-// default to true and Lock to false, as Visio adds a layer).
+// default to true and Lock to false, as Visio adds a layer), and the
+// layer's colour (nil keeps it; a new layer has none).
 type LayerSpec struct {
 	ID                   string
 	Index                *int
 	Name                 *string
 	Visible, Print, Lock *bool
+	Color                *LayerColorSpec
+}
+
+// LayerColorSpec is a layer's colour in page.set's layers: None
+// ("none") stores Color 255, a layer with no colour, whose shapes keep
+// their own; otherwise Hex (#RRGGBB, upper case) with Transparency in
+// percent, 0 to 100 (0 when not given).
+type LayerColorSpec struct {
+	None         bool
+	Hex          string
+	Transparency float64
 }
 
 // layerFields are the members a layer object takes, for the
 // unknown-field hint.
-var layerFields = []string{"id", "name", "index", "visible", "print", "lock"}
+var layerFields = []string{"id", "name", "index", "visible", "print", "lock", "color"}
 
 // decodeLayers decodes page.set's layers: an array (possibly empty)
 // of layer objects. A value of another form, an item that is not an
@@ -75,6 +87,8 @@ func decodeLayers(v *cli.Value, path string, d *cli.Decoder) *[]LayerSpec {
 				d.Value(m.Value, fp, &l.Print)
 			case "lock":
 				d.Value(m.Value, fp, &l.Lock)
+			case "color":
+				l.Color = decodeLayerColor(m.Value, fp, d)
 			default:
 				e := cli.Errorf(cli.CodeInvalidPlan, fp, "unknown field %q", m.Key)
 				e.Hint = "fields: " + strings.Join(layerFields, ", ")
@@ -86,6 +100,62 @@ func decodeLayers(v *cli.Value, path string, d *cli.Decoder) *[]LayerSpec {
 		}
 	}
 	return &out
+}
+
+// decodeLayerColor decodes a layer's color at path: "none", a string
+// "#RRGGBB", or {"hex": "#RRGGBB", "transparency": percent}. Another
+// JSON kind, an unknown member or a missing hex is an invalid_plan
+// fault; a hex that is not #RRGGBB, another string, and a
+// transparency that is not from 0 to 100 are invalid_operation faults
+// at the member. It returns nil after a fault.
+func decodeLayerColor(v *cli.Value, path string, d *cli.Decoder) *LayerColorSpec {
+	switch v.Kind {
+	case cli.String:
+		if v.Str == "none" {
+			return &LayerColorSpec{None: true}
+		}
+		hex, ok := checkFillHex(v.Str, path, v, d)
+		if !ok {
+			return nil
+		}
+		return &LayerColorSpec{Hex: hex}
+	case cli.Object:
+	default:
+		d.Fail(cli.CodeInvalidPlan, path, v, "expected \"none\", a string #RRGGBB or an object, found %s", v.Kind)
+		return nil
+	}
+	out := &LayerColorSpec{}
+	seenHex, n := false, len(d.Errs())
+	for _, m := range v.Members {
+		mp := cli.Join(path, m.Key)
+		switch m.Key {
+		case "hex":
+			seenHex = true
+			var hex string
+			k := len(d.Errs())
+			d.Value(m.Value, mp, &hex)
+			if len(d.Errs()) == k {
+				out.Hex, _ = checkFillHex(hex, mp, m.Value, d)
+			}
+		case "transparency":
+			k := len(d.Errs())
+			d.Value(m.Value, mp, &out.Transparency)
+			if len(d.Errs()) == k && !(out.Transparency >= 0 && out.Transparency <= 100) {
+				d.Add(cli.Errorf(cli.CodeInvalidOperation, mp, "transparency %v: want a percent from 0 to 100", out.Transparency), m.Value)
+			}
+		default:
+			e := cli.Errorf(cli.CodeInvalidPlan, mp, "unknown field %q", m.Key)
+			e.Hint = "fields: hex, transparency"
+			d.Add(e, m.Value)
+		}
+	}
+	if !seenHex {
+		d.Fail(cli.CodeInvalidPlan, cli.Join(path, "hex"), v, "missing field %q", "hex")
+	}
+	if len(d.Errs()) > n {
+		return nil
+	}
+	return out
 }
 
 // layerNameOK reports whether s may be stored as a layer's Name: not

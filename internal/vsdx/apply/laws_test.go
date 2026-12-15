@@ -1275,6 +1275,7 @@ func lawSuiteRuns() []lawSuiteRun {
 		mk("hyperlinks", func(t *testing.T, src string, rep *laws.Report) { hyperlinksSuite().Check(t, src, 26, rep) }),
 		mk("page-layers", func(t *testing.T, src string, rep *laws.Report) { pageLayersSuite().Check(t, src, 27, rep) }),
 		mk("object-layers", func(t *testing.T, src string, rep *laws.Report) { objectLayersSuite().Check(t, src, 28, rep) }),
+		mk("page-layer-color", func(t *testing.T, src string, rep *laws.Report) { pageLayerColorSuite().Check(t, src, 33, rep) }),
 		mk("line-ends", func(t *testing.T, src string, rep *laws.Report) { lineEndsSuite().Check(t, src, 31, rep) }),
 	}
 }

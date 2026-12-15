@@ -77,7 +77,14 @@ func WritePage(w io.Writer, input []byte, base, address string, o Options) error
 		}
 	}
 	for _, l := range p.Layers {
-		head.Layers = append(head.Layers, layerJSON{ID: l.ID, Name: l.Name, Index: l.Index, Visible: l.Visible, Print: l.Print, Lock: l.Lock})
+		lj := layerJSON{ID: l.ID, Name: l.Name, Index: l.Index, Visible: l.Visible, Print: l.Print, Lock: l.Lock}
+		if l.Color != "" {
+			lj.Color = &layerColorJSON{Hex: l.Color}
+			if l.HasTransparency && l.Transparency != 0 {
+				lj.Color.Transparency = json.Number(geom.FormatNum(l.Transparency))
+			}
+		}
+		head.Layers = append(head.Layers, lj)
 	}
 	tail := pageTailJSON{Connections: []connectionJSON{}, Hazards: []hazardJSON{}, Notes: []Note{}}
 	for _, c := range p.Connections {

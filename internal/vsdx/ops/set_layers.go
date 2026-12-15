@@ -7,7 +7,9 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/vsdx/doc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/sheet"
@@ -68,7 +70,7 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 	if err != nil {
 		return false, err
 	}
-	if pageLayersEqual(want, st.layers) {
+	if pageLayersEqual(ws.Doc(), want, st.layers) {
 		return false, nil
 	}
 	if st.skipped > 0 {
@@ -130,7 +132,7 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 			next = max(next, ix+1)
 		}
 	}
-	edits, err := layerEdits(page, st, want, byIndex, next)
+	edits, err := layerEdits(ws.Doc(), page, st, want, byIndex, next)
 	if err != nil {
 		return false, err
 	}
@@ -149,8 +151,9 @@ func setPageLayers(ws *edit.Workspace, r *inherit.Resolver, page string, want []
 
 // pageLayersEqual reports whether want is the list read shows, cur:
 // the same layers by index in order, each given member equal to the
-// layer's (a member left out is equal), and no new layer.
-func pageLayersEqual(want []LayerSpec, cur []inherit.Layer) bool {
+// layer's (a member left out is equal; a colour as layerColorIs
+// compares it through d), and no new layer.
+func pageLayersEqual(d *doc.Document, want []LayerSpec, cur []inherit.Layer) bool {
 	if len(want) != len(cur) {
 		return false
 	}
@@ -162,8 +165,44 @@ func pageLayersEqual(want []LayerSpec, cur []inherit.Layer) bool {
 		if (l.Name != nil && *l.Name != c.Name) || !boolIs(l.Visible, c.Visible) || !boolIs(l.Print, c.Print) || !boolIs(l.Lock, c.Lock) {
 			return false
 		}
+		if l.Color != nil && len(layerColorCells(l.Color, inherit.LayerColor(d, c))) > 0 {
+			return false
+		}
 	}
 	return true
+}
+
+// layerColorCells returns the Layer cells to write so that a layer
+// whose colour read shows as cur shows want: "none" is Color 255
+// (none when it is stored); a colour is Color #RRGGBB when the shown
+// colour differs, and ColorTrans, the percent as a fraction, when the
+// shown transparency (0 when read shows none) differs. Nothing to
+// write is an empty list.
+func layerColorCells(want *LayerColorSpec, cur inherit.LayerPaint) []edit.Cell {
+	if want.None {
+		if cur.None {
+			return nil
+		}
+		return []edit.Cell{{N: vsd.CellLayerColor, V: inherit.NoLayerColor}}
+	}
+	var cells []edit.Cell
+	if cur.Hex != want.Hex {
+		cells = append(cells, edit.Cell{N: vsd.CellLayerColor, V: want.Hex})
+	}
+	shown := 0.0
+	if cur.Hex != "" && cur.HasTrans {
+		shown = cur.Trans
+	}
+	if geom.FormatNum(shown) != geom.FormatNum(want.Transparency) {
+		cells = append(cells, edit.Cell{N: vsd.CellLayerColorTrans, V: transFraction(want.Transparency)})
+	}
+	return cells
+}
+
+// transFraction returns a transparency in percent as the fraction
+// Visio stores in a ...Trans cell.
+func transFraction(percent float64) string {
+	return strconv.FormatFloat(percent/100, 'f', -1, 64)
 }
 
 // boolIs reports whether an optional boolean is absent or equal to
@@ -295,10 +334,12 @@ func walkPageShapes(root *tree.Node, page string, visit func(addr string, n *tre
 // bound to a formula (the formula refusal form at layers[i]), and
 // each new layer as a full row in vsd.LayerCells order with the
 // indices from next on (one past the highest kept layer, so a layer
-// deleted at the end is not left as a gap): Color 255 (no layer colour), Status 0,
-// Active 0, Snap 1, Glue 1, NameUniv the name and ColorTrans 0, as
-// Visio writes a layer it adds.
-func layerEdits(page string, st *pageLayerState, want []LayerSpec, byIndex map[int]int, next int) ([]edit.LayerEdit, error) {
+// deleted at the end is not left as a gap): Color 255 (no layer
+// colour) or the colour given, Status 0, Active 0, Snap 1, Glue 1,
+// NameUniv the name and ColorTrans 0 or the transparency given, as
+// Visio writes a layer it adds. A kept layer's colour is compared
+// through d (layerColorCells).
+func layerEdits(d *doc.Document, page string, st *pageLayerState, want []LayerSpec, byIndex map[int]int, next int) ([]edit.LayerEdit, error) {
 	var edits []edit.LayerEdit
 	for i, l := range want {
 		if l.Index == nil {
@@ -317,6 +358,10 @@ func layerEdits(page string, st *pageLayerState, want []LayerSpec, byIndex map[i
 				vsd.CellLayerVisible: linkBool(visible), vsd.CellLayerPrint: linkBool(printLayer),
 				vsd.CellLayerActive: "0", vsd.CellLayerLock: linkBool(lock), vsd.CellLayerSnap: "1",
 				vsd.CellLayerGlue: "1", vsd.CellLayerNameUniv: *l.Name, vsd.CellLayerColorTrans: "0",
+			}
+			if l.Color != nil && !l.Color.None {
+				v[vsd.CellLayerColor] = l.Color.Hex
+				v[vsd.CellLayerColorTrans] = transFraction(l.Color.Transparency)
 			}
 			cells := make([]edit.Cell, len(vsd.LayerCells))
 			for k, n := range vsd.LayerCells {
@@ -339,6 +384,9 @@ func layerEdits(page string, st *pageLayerState, want []LayerSpec, byIndex map[i
 			if f.want != nil && *f.want != f.cur {
 				cells = append(cells, edit.Cell{N: f.cell, V: linkBool(*f.want)})
 			}
+		}
+		if l.Color != nil {
+			cells = append(cells, layerColorCells(l.Color, inherit.LayerColor(d, c))...)
 		}
 		if len(cells) == 0 {
 			continue

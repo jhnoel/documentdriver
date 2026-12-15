@@ -1594,11 +1594,11 @@ Layers.
   the layers its LayerMember cell names by index. Both are written in
   `read`'s forms (§8).
   - `page.set` `layers` is the page's list as `read` shows it,
-    `[{id, name, index, visible, print, lock}, ...]`. An entry with
+    `[{id, name, index, visible, print, lock, color}, ...]`. An entry with
     `index` is that layer: a different `name` renames it (its index,
     so its members, stay; the stored universal name follows, as
-    page.rename sets `NameU`), and `visible`, `print` and `lock` set
-    it; a member left out keeps its value; `id` is taken as `read`
+    page.rename sets `NameU`), and `visible`, `print`, `lock` and
+    `color` set it; a member left out keeps its value; `id` is taken as `read`
     shows it and not used. An entry without `index` is a new layer,
     added after the others: `name` is needed, `visible` and `print`
     default to true and `lock` to false, and the row is stored as
@@ -1608,6 +1608,22 @@ Layers.
     of the page names: a stored index with no layer row, which `read`
     leaves out with a note, never comes to mean the new layer. A
     layer the list leaves out is deleted; `[]` deletes them all.
+  - `color` is the layer's colour, which Visio draws the layer's
+    shapes in instead of their own (the Layers section's Color and
+    Transparency cells): `"none"` (no layer colour, the shapes keep
+    their own; stored as Color 255, the value Visio stores for it),
+    `"#RRGGBB"`, or `{"hex": "#RRGGBB", "transparency": t}` with `t`
+    from 0 (opaque, the default) to 100 percent, as `read` shows it.
+    A colour is stored as Color `#RRGGBB` and ColorTrans the percent
+    as a fraction; only cells whose shown value differs are written
+    (the same colour stored as an index writes nothing). A new layer
+    has no colour unless given one. A hex that is not `#RRGGBB`,
+    another string, or a transparency outside 0 to 100 is
+    `invalid_operation` at the member; an object without `hex`, an
+    unknown member or another JSON kind is `invalid_plan`. That
+    Visio draws a layer's shapes in a colour vsdx writes, including
+    the transparency fraction, is **Visio unconfirmed (VE26)**;
+    `read --format svg` and `render` do not apply layer colours.
   - `object.set` and `object.add` `layers` is the object's
     membership as `read` shows it: layer addresses of the object's
     page (`page0/layer:Connector`, or `$name/layer:Connector` for a
@@ -2912,8 +2928,10 @@ form in `read` output and in plans (`help values`).
   page's top-left corner, y down. A master is shown in the frame of
   its own page sheet; one with no stored PageHeight shows no `box`,
   `from` or `to`, with a note. The page also has `layers`
-  (`{id, name, index, visible, print}` and `lock` when set; written by
-  `page.set`, §3 Layers),
+  (`{id, name, index, visible, print}`, `lock` when set, and `color`
+  when the layer has one: `{"hex": "#RRGGBB"}`, with `transparency`
+  in percent when not 0; a colour the drawing cannot resolve is left
+  out with a note; written by `page.set`, §3 Layers),
   `connections` (`{connector, from, to, from_glue, to_glue}`),
   `hazards` and `notes`. In the summary and in the page result,
   `background` is true on a page that is a background page (left out
@@ -3139,8 +3157,9 @@ Real files have defects the tool did not make. The rule:
 - MCP, WASM and language bindings. Agents run the binaries.
 - **vsdx** in v1 (deferred, not refused by name unless listed in §3):
   comments (not read either), reordering layers, deleting a layer
-  below one that stays, a layer's colour, snap, glue and active
-  cells (not read either),
+  below one that stays, a layer's snap, glue and active
+  cells (not read either), drawing a layer's colour in
+  `read --format svg` and `render`,
   master import and editing
   masters; formula and ShapeSheet cell writes
   (there is no `cell.set`); names for the built-in arrowheads other
