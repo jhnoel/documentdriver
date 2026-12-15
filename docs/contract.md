@@ -2904,7 +2904,14 @@ form in `read` output and in plans (`help values`).
   `[at, selectable_text]`. Repeated cell `properties` objects may be
   integer indexes into the result's zero-based `cell_properties` array.
   Dereferencing them restores the same objects. Row and cell positions
-  and grid columns are unchanged.
+  and grid columns are unchanged. A table's, row's and cell's
+  `properties` list the child elements of `w:tblPr`, `w:trPr` and
+  `w:tcPr` (tracked change records left out) by local name, each with
+  its attributes by local name and its own child elements shown the same
+  way, as `"tblBorders":{"top":{"val":"single","sz":"4"}}` (docxdriver
+  shows the attributes alone, so borders and margins read `{}`, and the
+  whitespace of pretty-printed XML read as a property `""`; contract
+  change, owner sign-off pending).
 - **xlsx** `read <file>` gives the workbook summary:
   `{"base","sheets":[{"id","name","state","dimension","tables","opaque"}],"names","tables","properties","notes"}`.
   `dimension` is the range the file stores; the used range is shown

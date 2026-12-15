@@ -243,6 +243,14 @@ func contractCompare(kase string, oracleOut []byte, oracleExit int, r result) (o
 	// docxdriver's list the body's alone (known difference 21).
 	if kind == "document" {
 		bodySelections(got)
+		// The Go table properties skip whitespace and show nested
+		// elements; docxdriver's give whitespace a "" key and nested
+		// elements as {} (known difference 22).
+		for _, o := range []docxread.Object{want, got} {
+			if err := docxread.FlatTableProperties(o); err != nil {
+				return outDiffer, err.Error()
+			}
+		}
 	}
 	// The Go markup addresses other stories' paragraphs; docxdriver's
 	// does not (known difference 16).

@@ -201,9 +201,8 @@ func TableInventory(x *model.XML) []any {
 	return out
 }
 
-// properties lists a property container's children (except tracked
-// change records) by local name, each with its attributes by local name;
-// a non-element child is listed under "" with none.
+// properties lists a property container's child elements (except
+// tracked change records) by local name, each as propertyValue shows it.
 func properties(n *tree.Node, tag string) map[string]any {
 	props := map[string]any{}
 	p := model.ChildW(n, tag)
@@ -211,13 +210,37 @@ func properties(n *tree.Node, tag string) map[string]any {
 		return props
 	}
 	for c := range p.ChildrenSeq() {
+		if !model.IsElement(c) {
+			continue // whitespace of pretty-printed XML (docxdriver shows it as "")
+		}
 		name := localName(c)
 		if strings.HasSuffix(name, "Change") {
 			continue
 		}
-		props[name] = AttrMap(c)
+		props[name] = propertyValue(c, 1)
 	}
 	return props
+}
+
+// maxPropertyDepth bounds how deep propertyValue shows a property's child
+// elements; table properties nest two levels (w:tblBorders/w:top).
+const maxPropertyDepth = 8
+
+// propertyValue is property element n as read shows it: its attributes by
+// local name (AttrMap) and its child elements by local name, each shown
+// the same way, to maxPropertyDepth levels (docxdriver shows the
+// attributes alone, so w:tblBorders read as {}).
+func propertyValue(n *tree.Node, depth int) map[string]any {
+	v := AttrMap(n)
+	if depth >= maxPropertyDepth {
+		return v
+	}
+	for c := range n.ChildrenSeq() {
+		if model.IsElement(c) {
+			v[localName(c)] = propertyValue(c, depth+1)
+		}
+	}
+	return v
 }
 
 // AttrMap is an element's attributes by local name (namespace

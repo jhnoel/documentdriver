@@ -327,3 +327,84 @@ func sectionPoints(s Object) {
 		pointLengths(def, []string{"width", "spacing"})
 	}
 }
+
+// FlatTableProperties puts the tables of a document read, Go's or the
+// oracle's converted one, in docxdriver's terms of table properties for
+// the oracle comparison (known difference 22 in
+// tools/oracle/baseline/README.md): the shared cell properties and
+// repeated rows are expanded, every table, row and cell property loses
+// the "" key docxdriver gives whitespace and the child elements the Go
+// read shows inside a property, and the result is shared again.
+func FlatTableProperties(value Object) error {
+	pool, _ := value["cell_properties"].([]any)
+	delete(value, "cell_properties")
+	tables, _ := value["tables"].([]any)
+	for _, t := range tables {
+		table, _ := t.(Object)
+		flatProperties(table)
+		rows, _ := table["rows"].([]any)
+		for i, r := range rows {
+			row, _ := r.(Object)
+			if n, ok := jsonInt(row["same_as_row"]); ok && n >= 1 && n <= i {
+				row, _ = cloneJSON(rows[n-1]).(Object)
+				rows[i] = row
+			}
+			flatProperties(row)
+			cells, _ := row["cells"].([]any)
+			for _, c := range cells {
+				cell, _ := c.(Object)
+				if k, ok := jsonInt(cell["properties"]); ok && k >= 0 && k < len(pool) {
+					cell["properties"] = cloneJSON(pool[k])
+				}
+				flatProperties(cell)
+			}
+		}
+	}
+	return shareCellProperties(value)
+}
+
+// flatProperties drops from o's properties the "" key and every value
+// that is itself an object.
+func flatProperties(o Object) {
+	props, _ := o["properties"].(Object)
+	delete(props, "")
+	for _, v := range props {
+		attrs, _ := v.(Object)
+		for k, a := range attrs {
+			if _, nested := a.(Object); nested {
+				delete(attrs, k)
+			}
+		}
+	}
+}
+
+// jsonInt returns v as an int when it is one: an int64 decoded or an
+// int shareCellProperties wrote.
+func jsonInt(v any) (int, bool) {
+	switch x := v.(type) {
+	case int:
+		return x, true
+	case int64:
+		return int(x), true
+	}
+	return 0, false
+}
+
+// cloneJSON returns a deep copy of a decoded JSON value.
+func cloneJSON(v any) any {
+	switch x := v.(type) {
+	case Object:
+		out := make(Object, len(x))
+		for k, e := range x {
+			out[k] = cloneJSON(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = cloneJSON(e)
+		}
+		return out
+	}
+	return v
+}

@@ -304,3 +304,14 @@ counts as "intended", anything unlisted still fails. The evidence:
    the body's alone. `oracle compare` drops the pairs of the addresses
    the Go markup shows in those stories (`bodySelections`, before
    `WithoutStoryAddresses`), so no recorded run differs.
+22. **Table properties without whitespace keys, with nested values**
+   (intended surface change, hunt 4 finding 10). docxdriver's table, row
+   and cell `properties` list every child of `w:tblPr`, `w:trPr` and
+   `w:tcPr` with its attributes only, so the whitespace of
+   pretty-printed XML reads as a property `""` and `w:tblBorders`,
+   `w:tcBorders`, `w:tblCellMar` and `w:tcMar` read as `{}`. The Go read
+   skips non-element children and shows a property's child elements by
+   local name with their attributes. `oracle compare` puts both sides in
+   docxdriver's terms (`read.FlatTableProperties`: shared cells and
+   repeated rows expanded, the `""` key and nested objects dropped,
+   shared again), so no recorded run differs.
