@@ -1,10 +1,10 @@
-package main
+package apply
 
 import (
 	"github.com/jhnoel/documentdriver/internal/docx/read"
 )
 
-// changedUnits builds the edit result's changed and deleted lists
+// ChangedUnits builds the edit result's changed and deleted lists
 // (docs/contract.md, section 4) by reading the document before and after
 // the plan through the read side, as pptx does: nothing comes from what
 // the operations reported. One entry per unit, in read's shape and under
@@ -21,13 +21,30 @@ import (
 // sections are addressed by position, so one that was removed shows as a
 // change of those after it.
 //
-// With idsOnly each entry is the unit's address alone. before and now
-// are the two documents' units (read.Units); now is nil when a plan
-// changed nothing, and then every unit of before is unchanged. paras,
-// gone and markup are the changed and deleted paragraphs and the
-// changed ones' markup (apply.Compare, view.AffectedMarkup). The counts
-// of units left as they were go into kept.
-func changedUnits(before, now read.Object, paras, gone []string, markup map[string]string, idsOnly bool, kept *unchanged) (changed []any, deleted []string) {
+// With idsOnly each entry is the unit's address alone. A plan that
+// changed nothing has no output model and no units. before are the
+// input's units, read from apply's model of it (Options.Input); the
+// output's model and the paragraphs' markup are apply's too.
+func ChangedUnits(before read.Object, res *Result, idsOnly bool) (changed []any, deleted []string) {
+	var now read.Object
+	if res.Output != nil {
+		now = read.Units(res.Output)
+	}
+	var kept Kept
+	return UnitChanges(before, now, res.Changed, res.Deleted, res.Markup, idsOnly, &kept)
+}
+
+// Kept counts the tables, sections and comment threads read shows the
+// same before and after a plan (the result's unchanged counts).
+type Kept struct{ Tables, Sections, Comments int }
+
+// UnitChanges is ChangedUnits over two documents' units (read.Units):
+// now is nil when a plan changed nothing, and then every unit of before
+// is unchanged. paras, gone and markup are the changed and deleted
+// paragraphs and the changed ones' markup (Compare,
+// view.AffectedMarkup). The counts of units left as they were go into
+// kept. docx diff calls it for two documents.
+func UnitChanges(before, now read.Object, paras, gone []string, markup map[string]string, idsOnly bool, kept *Kept) (changed []any, deleted []string) {
 	changed, deleted = []any{}, append([]string{}, gone...)
 	counts := map[string]*int{"tables": &kept.Tables, "sections": &kept.Sections, "comments": &kept.Comments}
 	if now == nil {

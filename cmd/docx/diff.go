@@ -176,7 +176,9 @@ func runDiff(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 		return err
 	}
 	out.Unchanged.Paragraphs = apply.ParagraphCount(db) - len(paras)
-	out.Changed, out.Deleted = changedUnits(read.Units(da), read.Units(db), paras, gone, markup, p.Get("changed") == "ids", &out.Unchanged)
+	var kept apply.Kept
+	out.Changed, out.Deleted = apply.UnitChanges(read.Units(da), read.Units(db), paras, gone, markup, p.Get("changed") == "ids", &kept)
+	out.Unchanged.Tables, out.Unchanged.Sections, out.Unchanged.Comments = kept.Tables, kept.Sections, kept.Comments
 	if out.Parts, out.Unchanged.Parts, err = partChanges(a, b, nil); err != nil {
 		return cli.Errorf(cli.CodeInvalidDocument, "", "%v", err)
 	}
