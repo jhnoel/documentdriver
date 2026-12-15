@@ -11,9 +11,12 @@ import (
 
 // ShiftCols rewrites a <cols> element for e (chunk K8b): a column insert
 // moves runs at or after the point and widens a run that spans it (the
-// new columns take the run's attributes, as Excel does); a delete
-// shortens or removes the runs it covers; a row edit returns xml as it
-// is. Runs stay sorted and disjoint; "" when every run goes.
+// new columns take the run's attributes, as Excel does) and clips a
+// run at column XFD, dropping a run it pushes wholly past it (Excel
+// drops the formatting of columns pushed off the sheet; a run to 16384
+// keeps its end there); a delete shortens or removes the runs it
+// covers; a row edit returns xml as it is. Runs stay sorted and
+// disjoint; "" when every run goes.
 //
 //nolint:revive // exported: the frozen API names this operation ShiftCols.
 func ShiftCols(xml string, e formula.Edit) (string, error) {
@@ -38,9 +41,13 @@ func ShiftCols(xml string, e formula.Edit) (string, error) {
 			if hi >= e.At {
 				hi += e.Count
 			}
-			if hi > formula.MaxCols {
-				return "", fmt.Errorf("column run exceeds sheet")
+			if lo > formula.MaxCols {
+				// Every column of the run is pushed past XFD: its
+				// formatting goes, as Excel drops it.
+				edits = append(edits, xmlscan.Edit{Start: run.Start, End: run.End, Text: ""})
+				continue
 			}
+			hi = min(hi, formula.MaxCols)
 		} else {
 			endDelete := e.At + e.Count - 1
 			if hi >= e.At {

@@ -4117,6 +4117,11 @@ change font once the part is added (seen in a headless conversion of
   insert moves coordinates at or after the point (a spanning range
   grows); a delete turns a ref wholly inside into `#REF!` and clips a
   partial overlap; a shift past row 1,048,576 or column XFD refuses.
+  Formatting is not a reference: an insert clips a `cols` run at XFD
+  (a run to 16384 keeps its end, one pushed wholly past goes) and drops
+  an empty row pushed past row 1,048,576, as Excel drops formatting
+  pushed off the sheet; a cell pushed past still refuses (hunt4
+  finding 5: 94 corpus workbooks have a run to 16384).
   Shared formulas whose master mentions the sheet are unshared first.
 
 References are rewritten in three closed tiers, one test per entry:

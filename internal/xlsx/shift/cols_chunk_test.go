@@ -23,7 +23,8 @@ func TestShiftColsChunk(t *testing.T) {
 			t.Errorf("got %q, %v; want %q", got, err, tc.want)
 		}
 	}
-	if _, err := ShiftCols(`<cols><col min="2" max="16384"/></cols>`, formula.Edit{Kind: formula.InsertCols, At: 2, Count: 1}); err == nil {
-		t.Error("expected overflow error")
+	// A run to the last column keeps its end there (TestShiftColsClipsAtEdge).
+	if got, err := ShiftCols(`<cols><col min="2" max="16384"/></cols>`, formula.Edit{Kind: formula.InsertCols, At: 2, Count: 1}); err != nil || got != `<cols><col min="3" max="16384"/></cols>` {
+		t.Errorf("run to the edge: got %q, %v", got, err)
 	}
 }

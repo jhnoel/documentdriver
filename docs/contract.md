@@ -2287,7 +2287,10 @@ are the precise rules.
   header or last data row, x14 extension references, protected ranges,
   drawing anchors, chart ranges and comments at or after the point, an
   external link naming the sheet, a formula naming the sheet that does
-  not lex, and a shift past the grid. `sheet.rename` adjusts cell
+  not lex, and a shift of a cell or a reference past the grid
+  (formatting pushed past it, a column run or an empty row, is dropped,
+  as Excel drops it; a range that ends at the last row or column keeps
+  its end there). `sheet.rename` adjusts cell
   formulas, defined names, conditional formatting and data validation
   formulas, hyperlink locations, tables' calculated-column and
   totals-row formulas, and the formulas of every sheet's extension list

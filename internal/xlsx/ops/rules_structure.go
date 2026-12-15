@@ -48,6 +48,6 @@ var (
 		"drawing anchors and chart ranges at or after the shift (charts, images, shapes)",
 		"comments and threaded comments at or after the shift",
 		"a formula on any sheet that does not lex cleanly and names the sheet",
-		"a shift past row 1,048,576 or column XFD",
+		"a shift of a cell or a reference past row 1,048,576 or column XFD (formatting pushed past the edge, a column run or an empty row, is dropped; a range that ends at the edge keeps its end there)",
 	}
 )

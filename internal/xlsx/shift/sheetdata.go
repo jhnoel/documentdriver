@@ -402,7 +402,12 @@ func (w *sdW) rowTag(t xmlscan.Token) (int, error) {
 	if w.isRow {
 		nv, d, err := sdMapCoord(n, w.e, formula.MaxRows)
 		if err != nil {
-			return 0, err
+			if !sdEmptyElement(w.xml, t) {
+				return 0, err
+			}
+			// An empty row pushed past row 1,048,576 holds only
+			// formatting, which goes as Excel drops it.
+			d = true
 		}
 		newRow, del = nv, d
 	}
@@ -425,6 +430,29 @@ func (w *sdW) rowTag(t xmlscan.Token) (int, error) {
 		w.stack = append(w.stack, sdFr{t.Local(w.xml), sdKRow, false})
 	}
 	return t.End, nil
+}
+
+// sdEmptyElement reports whether the element starting at t has no
+// child element (self-closing, or only text, comments and processing
+// instructions before its end tag); false when what follows does not lex.
+func sdEmptyElement(xml string, t xmlscan.Token) bool {
+	if t.Kind == xmlscan.EmptyTag {
+		return true
+	}
+	for pos := t.End; pos < len(xml); {
+		c, err := xmlscan.Next(xml, pos)
+		if err != nil {
+			return false
+		}
+		if c.Kind == xmlscan.EndTag {
+			return true
+		}
+		if c.IsElement() {
+			return false
+		}
+		pos = c.End
+	}
+	return false
 }
 
 // cellTag handles one cell tag, refusing a cut array formula, and returns its end.
