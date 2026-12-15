@@ -32,6 +32,7 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 		return nil, mathErr(err)
 	}
 	noteMeasureFaults(st)
+	noteOutsideRuns(st)
 	ids := st.ParaIDs()
 	value := inspectionHeader(ids.Repairs)
 	value["kind"] = "document"

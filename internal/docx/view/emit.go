@@ -616,6 +616,12 @@ func (e *emitter) runChildren(n, ins, del *tree.Node, iw, dw wrapper, f fmtState
 			if !e.hidden(ins, del) {
 				e.br(model.AttrOr(ch, "type"), iw, dw)
 			}
+		case model.IsW(ch, "cr"):
+			// A carriage return is a line break (B76): the text model
+			// counts it as "\n", as it does a w:br.
+			if !e.hidden(ins, del) {
+				e.br("", iw, dw)
+			}
 		case model.IsW(ch, "tab"):
 			if !e.hidden(ins, del) {
 				e.tab(iw, dw, f, p)

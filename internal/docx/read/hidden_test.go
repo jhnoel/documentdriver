@@ -141,11 +141,7 @@ func TestFindShowsReadCorpus(t *testing.T) {
 // caused by a view joining paragraphs; each needs an owner ruling on
 // which side is right (T56 report).
 var textDivergences = map[string]string{
-	"ooxmlexport/testOuterShdw.docx|60C951DC":               "w:cr: find counts a line break, read's markup shows none",
-	"ooxmlexport/testOuterShdw.docx|794F3C8F":               "w:cr: find counts a line break, read's markup shows none",
-	"ooxmlexport/tdf118691.docx|6FC324EC":                   "w:cr: find counts a line break, read's markup shows none",
 	"ooxmlimport/tdf108714.docx|77456D6F":                   "find counts a line break read's markup leaves out",
-	"ooxmlimport/tdf170171.docx|5D387741":                   "find counts a line break read's markup leaves out",
 	"ooxmlexport/tdf159158_zOrder_behindDocA.docx|13B0C425": "read shows two drawings, find counts one object",
 	"ooxmlexport/tdf159158_zOrder_behindDocB.docx|005B8614": "read shows two drawings, find counts one object",
 	"testdata/docx/rich-bare-text.docx|3AD8DD8D":            "a w:t outside a w:r: find counts its text, read's markup leaves it out",

@@ -504,7 +504,8 @@ func runUnits(r *tree.Node, base unitCtx, inRun map[*tree.Node]string, out *[]un
 			u.kind, u.r = html.AtomChar, '\u00AD'
 		case model.IsW(ch, "tab"), model.IsW(ch, "ptab"):
 			u.kind = html.AtomTab
-		case model.IsW(ch, "br"):
+		case model.IsW(ch, "br"), model.IsW(ch, "cr"):
+			// read shows a carriage return as a plain line break (B76).
 			u.kind = html.AtomBr
 			if t, ok := model.Attr(ch, "type"); ok {
 				u.br = html.BrKindFromDocx(html.Some(t))
