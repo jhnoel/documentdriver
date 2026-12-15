@@ -7,6 +7,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/vsdx/read"
+	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
 var findCommand = &cli.Command{
@@ -46,11 +47,17 @@ func parseLimit(p *cli.Parsed) (int, error) {
 }
 
 // runFind is the find handler (chunk C1): --limit as xlsx parses it,
-// read.Find, the result through cli.Marshal.
+// --page checked as read checks it (checkPageValue: a value that is not a
+// page address is usage), read.Find, the result through cli.Marshal.
 func runFind(p *cli.Parsed, stdout io.Writer) error {
 	limit, err := parseLimit(p)
 	if err != nil {
 		return err
+	}
+	if p.Has("page") {
+		if err := checkPageValue(p.Get("page"), "--page", vsd.KindPage); err != nil {
+			return err
+		}
 	}
 	input, err := readInput(p.Args[0])
 	if err != nil {

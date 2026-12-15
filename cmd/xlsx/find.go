@@ -31,12 +31,16 @@ matches (default 10000; 0 is no limit); a cut search has
 truncated.after, the last cell matched.`,
 }
 
-// runFind is the find handler (chunk 7): the input read once; --limit as
+// runFind is the find handler (chunk 7): --sheet checked by sheetFlag (usage
+// unless sheet:Name); the input read once; --limit as
 // parseLimit; read.Find with --view values (default) or formulas; the
 // result printed as runRead prints.
 func runFind(p *cli.Parsed, stdout io.Writer) error {
 	limit, err := parseLimit(p)
 	if err != nil {
+		return err
+	}
+	if _, err := sheetFlag(p); err != nil {
 		return err
 	}
 	input, err := os.ReadFile(p.Args[0]) //nolint:gosec // G304: the workbook is the file the caller named
