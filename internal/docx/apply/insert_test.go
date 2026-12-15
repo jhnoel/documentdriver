@@ -50,7 +50,9 @@ func TestInsertParagraph(t *testing.T) {
 			t.Errorf("%s: aliases %v, ids %v", mode, c.Aliases, ids)
 		}
 		for _, want := range []string{
-			`<w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t><w:br/></w:r>`,
+			// The break is outside <b>: a run of its own formatting
+			// (ruling R1), with the text after it.
+			`<w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r><w:r><w:br/><w:t>y</w:t></w:r>`,
 			`<m:oMath xmlns:m=`,
 			`<w:hyperlink r:id="rId1">`,
 			`<w:jc w:val="right"/>`,

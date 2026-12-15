@@ -114,8 +114,9 @@ func wq(e *tree.Node, local string) string {
 // Inline places atoms, one paragraph's inline content, in paragraph p
 // (an element h's region holds) before its child before, or at its end
 // when before is nil, and returns what it placed. Consecutive characters
-// with the same formatting share a run and a w:t; a break or a tab rides
-// in the run before it; a change of formatting starts a new run; content
+// with the same formatting share a run and a w:t; a break or a tab has
+// the formatting of the markup it sits in, and shares the run before it
+// only when that has the same; a change of formatting starts a new run; content
 // with a link goes into one w:hyperlink per link, content of a field
 // (PAGE, NUMPAGES) into a w:fldSimple. Refusals of the content wrap
 // ErrContent; an unknown data-ref is a RefError.
@@ -328,14 +329,10 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 				return nil, err
 			}
 		case html.AtomBr:
-			// A break rides in the run before it; one that starts a
-			// run (a paragraph that is one line break) has its own
-			// formatting, which read shows.
-			f, seed := runFmt, runSeed
-			if run == nil {
-				f, seed = a.Fmt, a.Seed
-			}
-			if err := ensure(f, seed); err != nil {
+			// A break, like a tab, has the formatting of the markup it
+			// sits in (ruling R1): it shares the run before it only
+			// when that run has the same formatting.
+			if err := ensure(a.Fmt, a.Seed); err != nil {
 				return nil, err
 			}
 			frag := `<w:br/>`
@@ -346,11 +343,7 @@ func (b *builder) runs(container, at *tree.Node, atoms []html.Atom) ([]*tree.Nod
 				return nil, err
 			}
 		case html.AtomTab:
-			f, seed := runFmt, runSeed
-			if run == nil {
-				f, seed = a.Fmt, a.Seed
-			}
-			if err := ensure(f, seed); err != nil {
+			if err := ensure(a.Fmt, a.Seed); err != nil {
 				return nil, err
 			}
 			if err := add(`<w:tab/>`); err != nil {

@@ -72,12 +72,13 @@ func TestRunPropertyOrder(t *testing.T) {
 }
 
 // TestRunsAndGroups: characters with one formatting share a run, breaks
-// and tabs ride in the run before them, an equation ends a run, and a
+// and tabs share the run before them when formatted alike
+// (TestAtomFormat has the other rows), an equation ends a run, and a
 // link's content is its own group.
 func TestRunsAndGroups(t *testing.T) {
 	h, p, _ := fixture(t)
 	opt := Options{Link: func(string) (string, error) { return "rId7", nil }}
-	c, err := Inline(h, p, nil, atoms(t, `a  b<br/>c<b>d</b>&#9;<equation display="inline">x</equation>e`), opt)
+	c, err := Inline(h, p, nil, atoms(t, `a  b<br/>c<b>d&#9;</b><equation display="inline">x</equation>e`), opt)
 	if err != nil {
 		t.Fatal(err)
 	}

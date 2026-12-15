@@ -66,11 +66,6 @@ func TestReplaceInsideLink(t *testing.T) {
 		from, to string
 		keep     []string
 		gone     []string
-		// tabRewritten: the row rewrites the italic tab, which then
-		// rides in the run before it (build.Inline), so read does not
-		// show its italic; read-back is not judged (a defect of the
-		// rewrite, not of this ruling, reported with the change).
-		tabRewritten bool
 	}{
 		{name: "word change inside the link", wrap: plain, from: tab + `2</a>`, to: tab + `9</a>`,
 			keep: []string{innerLinkTag + boldHow + innerTabRun, `</w:hyperlink>` + innerTailRun}},
@@ -85,7 +80,7 @@ func TestReplaceInsideLink(t *testing.T) {
 		{name: "link replaced by plain text", wrap: plain, from: a + `<b>How</b>` + tab + `2</a>`, to: `plain`,
 			keep: []string{innerTailRun}, gone: []string{`<w:hyperlink`}},
 		{name: "link removed by markup", wrap: plain, from: a + `<b>How</b>` + tab + `2</a>`, to: `<b>How</b>` + tab + `2`,
-			keep: []string{innerTailRun}, gone: []string{`<w:hyperlink`}, tabRewritten: true},
+			keep: []string{innerTailRun}, gone: []string{`<w:hyperlink`}},
 		{name: "hyperlink in a smart tag", wrap: func(l string) string { return tag + l + `</w:smartTag>` },
 			from: `<b>How</b>`, to: `<b>Who</b>`,
 			keep: []string{tag + innerLinkTag, innerTabRun + innerPageRun + `</w:hyperlink></w:smartTag>` + innerTailRun}},
@@ -108,7 +103,7 @@ func TestReplaceInsideLink(t *testing.T) {
 			t.Fatalf("%s: refused: %v", row.name, err)
 		}
 		for mode, path := range map[string]string{"direct": direct, "track then accept": settled} {
-			if got := paragraphMarkup(t, path, []string{innerLinkID})[innerLinkID]; got != html && !row.tabRewritten {
+			if got := paragraphMarkup(t, path, []string{innerLinkID})[innerLinkID]; got != html {
 				t.Errorf("%s, %s: reads %s, want %s", row.name, mode, got, html)
 			}
 			p := bodyParagraph(mainXML(t, path), innerLinkID)
