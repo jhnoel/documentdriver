@@ -15,7 +15,7 @@ import (
 // RangeFormat is range.format.
 type RangeFormat struct {
 	At           RangeAddress `json:"at" doc:"The range: Budget!A1:D10 (whole rows or columns format their row or column style)."`
-	NumberFormat *string      `json:"number_format" doc:"An Excel format code: 0.00, #,##0, yyyy-mm-dd, @."`
+	NumberFormat *string      `json:"number_format" chars:"xml" doc:"An Excel format code: 0.00, #,##0, yyyy-mm-dd, @."`
 	Bold         *bool        `json:"bold"`
 	Italic       *bool        `json:"italic"`
 	Underline    *bool        `json:"underline" doc:"Single underline."`

@@ -94,6 +94,12 @@ func (c *CellValue) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 				invalid(cli.CodeInvalidOperation, "invalid formula length")
 				return
 			}
+			// A text value stores such characters as _xHHHH_; a formula
+			// refuses them (whether Excel reads the escape in <f> is
+			// unverified).
+			if !d.XMLText(v, path, "the formula") {
+				return
+			}
 			stored, err := formula.Store(text)
 			if err != nil {
 				invalid(cli.CodeInvalidOperation, err.Error())

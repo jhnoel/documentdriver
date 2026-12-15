@@ -43,23 +43,29 @@ func IsXMLChar(r rune) bool {
 // ValidChars reports whether s is valid UTF-8 made only of characters
 // XML 1.0 allows (tab, line feed, carriage return and the ranges from
 // U+0020; no other control characters, surrogates, U+FFFE or U+FFFF).
-func ValidChars(s string) bool {
+func ValidChars(s string) bool { return InvalidCharAt(s) < 0 }
+
+// InvalidCharAt returns the byte offset of the first character of s
+// that XML 1.0 cannot hold (a control character other than tab, line
+// feed and carriage return, a surrogate, U+FFFE, U+FFFF, or a byte that
+// is not valid UTF-8), or -1 when every character can be stored.
+func InvalidCharAt(s string) int {
 	for i := 0; i < len(s); {
 		c := s[i]
 		if c < utf8.RuneSelf {
 			if c < 0x20 && c != '\t' && c != '\n' && c != '\r' {
-				return false
+				return i
 			}
 			i++
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
 		if r == utf8.RuneError && size <= 1 || !IsXMLChar(r) {
-			return false
+			return i
 		}
 		i += size
 	}
-	return true
+	return -1
 }
 
 // ValidName reports whether s is an XML Name.

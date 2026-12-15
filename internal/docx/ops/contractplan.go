@@ -47,6 +47,7 @@ func ParsePlan(text []byte) (*Plan, cli.Errors) {
 		if author.Kind == cli.String && p.Author == "" {
 			d.Fail(cli.CodeInvalidPlan, "author", author, "author must not be empty")
 		}
+		d.XMLText(author, "author", "author")
 	}
 	if v := env.Settings["styles"]; v != nil {
 		n := len(d.Errs())

@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/build"
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
@@ -60,6 +61,9 @@ func Build(input string) ([]byte, error) { return BuildAt(input, nil) }
 func BuildAt(input string, mark func(string)) ([]byte, error) {
 	if mark == nil {
 		mark = func(string) {}
+	}
+	if msg := cli.CharFault("html", input); msg != "" {
+		return nil, refuse("html", "%s", msg)
 	}
 	sections, notes, err := html.ParseDocumentNotes(input, math.LaTeXToOMML)
 	if err != nil {

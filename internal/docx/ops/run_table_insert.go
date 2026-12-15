@@ -16,7 +16,7 @@ type InsertTable struct {
 	Position InsertPosition   `json:"position"`
 	Rows     uint32           `json:"rows"`
 	Columns  uint32           `json:"columns"`
-	Cells    *[][]string      `json:"cells" default:"null"`
+	Cells    *[][]string      `json:"cells" default:"null" chars:"xml"`
 	Alias    *string          `json:"as" default:"null"`
 }
 

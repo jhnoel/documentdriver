@@ -10,7 +10,7 @@ import (
 // NameSet is name.set.
 type NameSet struct {
 	At       NameAddress `json:"at" doc:"The name: name:Tax_Rate or name:Budget!Local."`
-	RefersTo string      `json:"refers_to" doc:"What it refers to, as a formula."`
+	RefersTo string      `json:"refers_to" chars:"xml" doc:"What it refers to, as a formula."`
 }
 
 // opNameSet is name.set's entry in the operation table.

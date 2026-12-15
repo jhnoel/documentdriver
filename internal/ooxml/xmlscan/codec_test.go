@@ -73,6 +73,16 @@ func FuzzCodec(f *testing.F) {
 				}
 			}
 		}
+		// InvalidCharAt agrees with the tree's character check on text
+		// with no markup, and points at the first bad character.
+		if i := xmlscan.InvalidCharAt(s); !strings.ContainsAny(s, "<&") && !strings.Contains(s, "]]>") {
+			if _, err := tree.ParseString(`<a>` + s + `</a>`); (err == nil) != (i < 0) {
+				t.Fatalf("InvalidCharAt(%q) = %d, tree: %v", s, i, err)
+			}
+		}
+		if i := xmlscan.InvalidCharAt(s); i >= 0 && (xmlscan.InvalidCharAt(s[:i]) >= 0 || xmlscan.ValidChars(s[i:])) {
+			t.Fatalf("InvalidCharAt(%q) = %d is not the first bad character", s, i)
+		}
 		if !xmlscan.ValidChars(s) {
 			return
 		}

@@ -27,7 +27,7 @@ func (s *GroupCreateSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) 
 	decodeFields(v, path, d, []planField{
 		{Name: "at", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.At) }},
 		{Name: "as", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.As) }},
-		{Name: "name", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) {
+		{Name: "name", XML: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) {
 			var str string
 			dd.Value(mv, fp, &str)
 			s.Name = &str

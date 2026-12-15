@@ -13,7 +13,7 @@ import (
 // NameAdd is name.add.
 type NameAdd struct {
 	Name     string     `json:"name" doc:"The name: starts with a letter, _ or \\; letters, digits, _ and . after; not a cell reference such as A1 or R1C1; at most 255 characters."`
-	RefersTo string     `json:"refers_to" doc:"What it refers to, as a formula: =Budget!$A$1:$B$10, =0.2."`
+	RefersTo string     `json:"refers_to" chars:"xml" doc:"What it refers to, as a formula: =Budget!$A$1:$B$10, =0.2."`
 	Scope    *NameScope `json:"scope" doc:"workbook (default) or a sheet: sheet:Budget."`
 }
 

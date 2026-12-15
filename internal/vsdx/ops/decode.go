@@ -11,12 +11,15 @@ import (
 )
 
 // planField is one plan field of a spec, for decodeFields: its wire
-// name, whether a rule of the operation's grammar requires it, and the
-// decode of a present value.
+// name, whether a rule of the operation's grammar requires it, the
+// decode of a present value, and whether its strings reach the
+// drawing's XML as they are (XML: decodeFields refuses a character XML
+// cannot store, cli.Decoder.XMLText).
 type planField struct {
 	Name     string
 	Required bool
 	Decode   func(*cli.Value, string, *cli.Decoder)
+	XML      bool
 }
 
 // decodeFields decodes the object v into the handlers fields at path:
@@ -54,6 +57,9 @@ func decodeFields(v *cli.Value, path string, d *cli.Decoder, fields []planField)
 		}
 		seen[idx] = true
 		fields[idx].Decode(m.Value, cli.Join(path, m.Key), d)
+		if fields[idx].XML {
+			d.XMLText(m.Value, cli.Join(path, m.Key), m.Key)
+		}
 	}
 	for i, f := range fields {
 		if !seen[i] && f.Required {
@@ -423,7 +429,7 @@ func (s *ObjectAddSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		{Name: "points", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Points) }},
 		{Name: "closed", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Closed) }},
 		{Name: "paths", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { s.Paths = decodePaths(mv, fp, dd) }},
-		{Name: "name", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Name) }},
+		{Name: "name", XML: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Name) }},
 		{Name: "html", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) {
 			var str string
 			dd.Value(mv, fp, &str)
@@ -480,7 +486,7 @@ func (s *ObjectSetSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			dd.Value(mv, fp, &b)
 			s.FlipV = &b
 		}},
-		{Name: "name", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) {
+		{Name: "name", XML: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) {
 			var str string
 			dd.Value(mv, fp, &str)
 			s.Name = &str
@@ -542,12 +548,12 @@ func (s *PropAddSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	decodeFields(v, path, d, []planField{
 		{Name: "at", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.At) }},
 		{Name: "name", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Name) }},
-		{Name: "label", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Label) }},
+		{Name: "label", XML: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Label) }},
 		{Name: "type", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) {
 			cli.DecodeEnum(dd, mv, fp, []string{"string", "number", "boolean", "date", "duration", "currency", "fixed_list", "variable_list"}, &s.Type)
 		}},
-		{Name: "value", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Value) }},
-		{Name: "format", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Format) }},
+		{Name: "value", XML: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Value) }},
+		{Name: "format", XML: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Format) }},
 	})
 }
 
@@ -555,14 +561,14 @@ func (s *PropAddSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 func (s *PropSetSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	decodeFields(v, path, d, []planField{
 		{Name: "at", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.At) }},
-		{Name: "value", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Value) }},
+		{Name: "value", XML: true, Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Value) }},
 	})
 }
 
 // DecodePlan implements cli.PlanDecoder for page.add.
 func (s *PageAddSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	decodeFields(v, path, d, []planField{
-		{Name: "name", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Name) }},
+		{Name: "name", XML: true, Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Name) }},
 		{Name: "as", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.As) }},
 		{Name: "at", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.At) }},
 		{Name: "position", Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) {
@@ -583,7 +589,7 @@ func (s *PageAddSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 func (s *PageRenameSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	decodeFields(v, path, d, []planField{
 		{Name: "at", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.At) }},
-		{Name: "name", Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Name) }},
+		{Name: "name", XML: true, Required: true, Decode: func(mv *cli.Value, fp string, dd *cli.Decoder) { dd.Value(mv, fp, &s.Name) }},
 	})
 }
 

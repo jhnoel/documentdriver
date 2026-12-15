@@ -19,7 +19,7 @@ import (
 // ReplaceParagraph is paragraph.replace (docxdriver's replace_paragraph).
 type ReplaceParagraph struct {
 	At     ParagraphAddress `json:"at"`
-	HTML   string           `json:"html"`
+	HTML   string           `json:"html" chars:"xml"`
 	Delete []string         "json:\"delete\" default:\"[]\" doc:\"Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.\""
 }
 

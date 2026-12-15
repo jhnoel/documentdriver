@@ -20,7 +20,7 @@ import (
 type InsertParagraph struct {
 	At       InsertAnchor     `json:"at"`
 	Position InsertPosition   `json:"position"`
-	HTML     ParagraphContent `json:"html" default:"\"\""`
+	HTML     ParagraphContent `json:"html" default:"\"\"" chars:"xml"`
 	Style    *string          `json:"style" default:"null"`
 	Alias    *string          `json:"as" default:"null"`
 }

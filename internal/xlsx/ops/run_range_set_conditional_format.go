@@ -27,7 +27,7 @@ type CondRule struct {
 	Type         string   `json:"type" doc:"cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only)."`
 	Priority     *int     `json:"priority" doc:"The rule's precedence on the sheet, 1 first; unique on the sheet. It names the conditional format read lists it in: a priority of a rule of one block at the same areas replaces that block alone. Left out: the replaced rule's at the same place in the same areas, else after the sheet's last."`
 	Operator     *string  `json:"operator" doc:"For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between."`
-	Formulas     []string `json:"formulas" plan:"optional" doc:"= and a formula: cell_is's value (two for between and not_between), expression's test (=$A2>B2). References are relative to the top-left cell of at."`
+	Formulas     []string `json:"formulas" plan:"optional" chars:"xml" doc:"= and a formula: cell_is's value (two for between and not_between), expression's test (=$A2>B2). References are relative to the top-left cell of at."`
 	Text         *string  `json:"text" doc:"For contains_text, not_contains_text, begins_with and ends_with: the text, matched without regard to case."`
 	Rank         *int     `json:"rank" doc:"For top10: how many items (1 to 1000), or with percent the percentage (1 to 100)."`
 	Percent      *bool    `json:"percent" doc:"For top10: rank is a percentage."`

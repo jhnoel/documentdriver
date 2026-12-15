@@ -230,6 +230,31 @@ Rules for both tools:
 - A plan that changes nothing writes nothing.
 - Values take the form `read` shows them in.
 - Ops apply in order, each to the document as the ops before it left it.
+- **Characters XML cannot store.** XML 1.0 has no control characters
+  other than tab, line feed and carriage return (U+0000 to U+0008,
+  U+000B, U+000C, U+000E to U+001F), and no U+FFFE or U+FFFF. A field
+  whose text goes into the document's XML as written refuses them
+  before the document is opened: `invalid_operation` at the string's
+  own path (`ops[0].name`, `ops[0].cells[0][1]`,
+  `ops[0].rules[0].formulas[0]`), with the character and its byte
+  offset in the message (`name holds the character U+0001 at byte 1,
+  …`). These fields are: docx `html` (`paragraph.replace`,
+  `paragraph.insert`, `header.set`, `footer.set`), `table.insert`
+  `cells`, `comment.add` and `comment.reply` `text`, and the plan's
+  `author`; pptx `name`, `descr` and `title` (`object.add`,
+  `object.set`), `group.create` `name` and `text.replace` `with`; xlsx
+  `number_format`, formulas (a value starting with `=`, `formula1`,
+  `formula2`, a rule's `formulas`, `refers_to`); vsdx `name`
+  (`object.add`, `object.set`, `page.add`, `page.rename`,
+  `group.create`) and a data row's `label`, `value` and `format`
+  (`prop.add`, `prop.set`). docx `create` refuses them in its HTML the
+  same way, at `html`. Other text fields already refused them on their
+  own terms, with their own messages (docx `with`, pptx and vsdx
+  `text.set` `html`, core properties); xlsx text values and comments
+  store them escaped (`_x0001_`), as Excel does. U+000B, the vertical
+  tab Word puts in pasted text for a line break, is no line break in
+  any field: write `<br>` in HTML. Contract change, owner sign-off
+  pending.
 
 ### Operation names
 
@@ -2646,7 +2671,9 @@ form in `read` output and in plans (`help values`).
   formulas are refused by writes, and a shift that cuts a spill is
   refused.
 - A malformed formula is refused with `invalid_operation`, path
-  `ops[n].value` (or the `values` element).
+  `ops[n].value` (or the `values` element); so is a formula holding a
+  character XML cannot store (§3), which a string value stores
+  escaped.
 - Rich text in a cell is read as its plain text; `text.replace` on a
   rich-text cell is refused with `operation_failed`.
 

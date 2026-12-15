@@ -20,7 +20,7 @@ type CommentAdd struct {
 	At         ParagraphAddress `json:"at"`
 	Select     *string          `json:"select" default:"null"`
 	Occurrence *uint32          `json:"occurrence" default:"null"`
-	Text       string           `json:"text"`
+	Text       string           `json:"text" chars:"xml"`
 }
 
 // opCommentAdd is comment.add's entry in the operation table.

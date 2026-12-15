@@ -162,6 +162,9 @@ members:
 		}
 		seen[k] = true
 		d.value(m.Value, Join(path, m.Key), rv.FieldByIndex(fields[k].Index))
+		if fields[k].Tag.Get(CharsTag) == "xml" {
+			d.XMLText(m.Value, Join(path, m.Key), m.Key)
+		}
 	}
 	for i, f := range fields {
 		if !seen[i] && f.Required {

@@ -12,7 +12,7 @@ import (
 // CommentReply is comment.reply (docxdriver's comment_reply).
 type CommentReply struct {
 	At   CommentAddress `json:"at" doc:"The comment replied to (comment:N)."`
-	Text string         `json:"text"`
+	Text string         `json:"text" chars:"xml"`
 }
 
 // opCommentReply is comment.reply's entry in the operation table.

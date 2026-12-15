@@ -43,6 +43,17 @@ func TestNames(t *testing.T) {
 			t.Errorf("ValidChars(%q) = %v", tc.s, got)
 		}
 	}
+	for _, tc := range []struct {
+		s  string
+		at int
+	}{
+		{"", -1}, {"plain\t\n\r é\U0001F600", -1}, {"\x00", 0}, {"ab\x0b", 2}, {"a\x0cb\x01", 1},
+		{"é\xff", 2}, {"x\uFFFE", 1}, {"xy\uFFFF", 2}, {"\xed\xa0\x80", 0}, {"\U0010FFFF\x1f", 4},
+	} {
+		if got := xmlscan.InvalidCharAt(tc.s); got != tc.at {
+			t.Errorf("InvalidCharAt(%q) = %d, want %d", tc.s, got, tc.at)
+		}
+	}
 	for _, c := range []byte(" \t\n\r") {
 		if !xmlscan.IsSpace(c) {
 			t.Errorf("IsSpace(%q) = false", c)

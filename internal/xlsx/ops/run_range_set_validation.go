@@ -17,8 +17,8 @@ type RangeSetValidation struct {
 	At               SqrefAddress     `json:"at" doc:"The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations)."`
 	Type             string           `json:"type" doc:"none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom."`
 	Operator         *string          `json:"operator" doc:"For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal."`
-	Formula1         *string          `json:"formula1" doc:"= and a formula: the bound (=0, =Budget!$E$1), a list's source range (=$E$1:$E$4), or custom's test (=A2>B2). References are relative to the first cell of at."`
-	Formula2         *string          `json:"formula2" doc:"= and a formula: the upper bound, for between and not_between."`
+	Formula1         *string          `json:"formula1" chars:"xml" doc:"= and a formula: the bound (=0, =Budget!$E$1), a list's source range (=$E$1:$E$4), or custom's test (=A2>B2). References are relative to the first cell of at."`
+	Formula2         *string          `json:"formula2" chars:"xml" doc:"= and a formula: the upper bound, for between and not_between."`
 	Items            []string         `json:"items" plan:"optional" doc:"For a list, its choices, instead of formula1: [\"Yes\",\"No\"], stored as Excel stores a typed list."`
 	AllowBlank       *bool            `json:"allow_blank" doc:"true: an empty cell passes (Excel's Ignore blank). Left out: false."`
 	ShowDropDown     *bool            `json:"show_drop_down" doc:"true HIDES a list's in-cell drop-down arrow (OOXML's showDropDown is inverted). Left out: false, the arrow is shown."`
