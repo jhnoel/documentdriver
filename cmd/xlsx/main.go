@@ -71,7 +71,7 @@ func app() *cli.App {
 		Version:  version,
 		Summary:  "xlsx reads and edits Excel workbooks: cells, formulas, sheets, names and formats.",
 		Commands: []*cli.Command{readCommand, findCommand, applyCommand, createCommand},
-		Topics:   map[string]func() string{"values": valuesHelp, "ops": opsHelp},
+		Topics:   map[string]func() string{"values": valuesHelp, "ops": opsHelp, "hazards": hazardsHelp},
 		Topic:    opHelp,
 		Handlers: map[string]cli.Handler{
 			"read": runRead, "find": runFind, "apply": runApply, "create": runCreate,

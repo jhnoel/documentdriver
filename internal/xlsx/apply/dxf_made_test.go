@@ -101,10 +101,11 @@ func wantNoOp(t *testing.T, label string, res *Result) {
 // TestCondFormatSetDeleteNoOp (rulings A5, R2): a conditional format
 // set with a new dxf and deleted again in the same plan writes nothing,
 // on a workbook whose dxfs holds entries, one whose dxfs is empty
-// (<dxfs count="0"/>; its rules' dxfIds dangle, which keeps no made
-// entry), one whose styles part has no dxfs, one without a styles part
-// (the part the set added goes, with its relationship and content
-// type), one whose dxfs tag has single quotes and spaces and one whose
+// (<dxfs count="0"/>), one whose styles part has no dxfs, one without
+// a styles part (the part the set added goes, with its relationship
+// and content type; in these two its rules name no dxfs entry: with a
+// rule naming one, the append is refused, ruling C13,
+// TestDxfAppendDangling), one whose dxfs tag has single quotes and spaces and one whose
 // dxfs has no count (the input's own bytes come back), and when the
 // set is first replaced by a second set with another new dxf; and on a
 // sheet whose conditional formats are apart (whitespace between them),
@@ -120,6 +121,7 @@ func TestCondFormatSetDeleteNoOp(t *testing.T) {
 			`<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="1"><xf xfId="0"/></cellXfs></styleSheet>`)
 		noPart := cfBook()
 		noPart.NoStyles = true
+		noDxfs, noPart = withoutDxfIDs(noDxfs), withoutDxfIDs(noPart)
 		quoted := brokenStylesBook(`<styleSheet xmlns="` + xlsxtest.NSMain + `"><fonts count="1"><font/></fonts><fills count="1"><fill/></fills>` +
 			`<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="1"><xf xfId="0"/></cellXfs>` +
 			`<dxfs  count='1' >` + cfDxfs[0] + `</dxfs></styleSheet>`)

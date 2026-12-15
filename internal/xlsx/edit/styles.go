@@ -41,6 +41,9 @@ type Styles struct {
 	// added the part (open): dropMadeDxfs restores them.
 	dxfsIn dxfsInput
 	added  bool
+	// named is the plan's scan for references past the end of the
+	// dxfs list (dxfNamedAt, ruling C13).
+	named dxfNamedSet
 }
 
 // CellFormat is a set of formatting changes (range.format). A nil field

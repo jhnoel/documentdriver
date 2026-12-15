@@ -209,7 +209,7 @@ func cfCases() []cfCase {
 		{name: "a sheet with an x14 data bar elsewhere", sheet: 2,
 			plan: ops.NewPlan(&ops.RangeSetConditionalFormat{At: ops.AtSqref("Other!C1:C2"), Rules: []cfRule{{Type: "duplicate_values", Dxf: red}}}),
 			rng:  "Other!A1:C5", want: "[" + cfO + `,{"at":"Other!C1:C2","rules":[{"type":"duplicate_values","priority":10,` + cfDxf0 + `}]}]`},
-		{name: "a workbook with an empty dxfs gets its first entry", book: func() xlsxtest.Book { b := cfBook(); b.Dxfs = nil; return b },
+		{name: "a workbook with an empty dxfs gets its first entry", book: func() xlsxtest.Book { b := withoutDxfIDs(cfBook()); b.Dxfs = nil; return b },
 			plan: ops.NewPlan(&ops.RangeSetConditionalFormat{At: ops.AtSqref("Budget!J1"), Rules: []cfRule{{Type: "duplicate_values", Dxf: red}}}),
 			rng:  "Budget!J1", want: `[{"at":"Budget!J1","rules":[{"type":"duplicate_values","priority":9,` + cfDxf0 + `}]}]`,
 			styles: []string{`<dxfs count="1"><dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf></dxfs>`}},
@@ -283,10 +283,11 @@ func TestCondFormatsWrite(t *testing.T) {
 }
 
 // TestCondFormatsNoStylesPart: a rule with a dxf on a workbook without
-// a styles part adds one, with the dxf as its only dxfs entry.
+// a styles part adds one, with the dxf as its only dxfs entry (its
+// other rules name no entry: ruling C13).
 func TestCondFormatsNoStylesPart(t *testing.T) {
 	xlsxtest.Skip(t, func() {
-		b := cfBook()
+		b := withoutDxfIDs(cfBook())
 		b.NoStyles = true
 		in, _ := hlWrite(t, b)
 		out := filepath.Join(t.TempDir(), "out.xlsx")

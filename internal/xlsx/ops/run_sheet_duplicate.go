@@ -1,10 +1,13 @@
 package ops
 
 import (
+	"strings"
+
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
+	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 )
 
@@ -34,7 +37,10 @@ var opSheetDuplicate = OpDef{
 // and a sheet-scoped name whose formula DuplicateNameText cannot
 // rewrite; operation_failed at name for a name in use (ignoring case);
 // unreadable_target at at for a sheet or relationships part that cannot
-// be read. Then the sheet's text as the plan leaves it is copied
+// be read, and for a sheet holding a conditional format, filter
+// or sort whose dxfId names no dxfs entry (edit.Workspace.DanglingDxf;
+// the copy would be a second dangling reference, the tool's own:
+// ruling C13). Then the sheet's text as the plan leaves it is copied
 // (DuplicateSheetXML) into a new part with its relationships
 // (Workspace.CopySheet), its sheet-scoped names are copied scoped to the
 // copy (CopyDefinedNames, DuplicateNameText), and the copy moves next to
@@ -74,6 +80,10 @@ func (o *SheetDuplicate) Run(env *Env) error {
 	s, err := env.Sheet(ref.Name, "at")
 	if err != nil {
 		return err
+	}
+	if r, ok := env.WS.DanglingDxf(s); ok {
+		return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: model.SheetID(ref.Name) + " cannot be copied safely",
+			Detail: danglingDxfDetail(ref.Name, r)}
 	}
 	rels, err := env.WS.SheetRels(ref)
 	if err != nil {
@@ -159,6 +169,18 @@ func (o *SheetDuplicate) Run(env *Env) error {
 		env.ChangedName(model.NameID(nref.Name, c.name))
 	}
 	return nil
+}
+
+// danglingDxfDetail is the detail of sheet.duplicate's refusal of sheet
+// name, which holds r, a reference naming no dxfs entry: the
+// conditional format by its range ("Budget!G1:G5"), anything else by
+// what it is.
+func danglingDxfDetail(name string, r edit.DxfRef) string {
+	what := "the sheet's " + strings.TrimPrefix(r.What(), "a ")
+	if r.Element == "cfRule" {
+		what = "the conditional format on " + formula.QuoteSheet(name) + "!" + r.Sqref
+	}
+	return what + " names dxfs entry " + r.Value + ", which does not exist; a copy would name it again"
 }
 
 // relConstruct names what a worksheet relationship of type typ holds,

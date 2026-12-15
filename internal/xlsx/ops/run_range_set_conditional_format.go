@@ -8,6 +8,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
@@ -378,7 +379,15 @@ func (r *CondRule) stored(i, priority int, was []string, oldDxf, row, col int, e
 		if errors.Is(err, edit.ErrDxfsOther) {
 			return sheet.CFRule{}, &Rejection{Code: cli.CodeUnreadableTarget, Field: field + ".dxf", Msg: err.Error()}
 		}
+		var taken *edit.DxfTaken
+		if errors.As(err, &taken) {
+			return sheet.CFRule{}, &Rejection{Code: cli.CodeUnreadableTarget, Field: field + ".dxf",
+				Msg: "the workbook already names the dxfs entry this format would be added as", Detail: err.Error()}
+		}
 		if err != nil {
+			if errors.Is(err, opc.ErrLimit) {
+				return sheet.CFRule{}, err
+			}
 			return sheet.CFRule{}, Refuse(cli.CodeInvalidOperation, field+".dxf", "%v", err)
 		}
 		out.DxfID, out.HasDxf = id, true

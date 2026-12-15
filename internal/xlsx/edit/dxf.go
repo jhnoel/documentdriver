@@ -135,8 +135,10 @@ var ErrDxfsOther = errors.New("the styles part's dxfs list holds an mc:Alternate
 // WithDxf returns the dxfId of the differential format f (DxfXML):
 // an existing entry with the same bytes, else one appended to dxfs
 // (created where CT_Stylesheet puts it, count kept right). A bad f is
-// an error that changes nothing; so is ErrDxfsOther (an entry would be
-// appended past an mc:AlternateContent whose branches differ).
+// an error that changes nothing; so are ErrDxfsOther (an entry would be
+// appended past an mc:AlternateContent whose branches differ) and
+// *DxfTaken (a reference the workbook already holds names the index the
+// entry would take, ruling C13: dxfNamedAt).
 func (st *Styles) WithDxf(f CellFormat) (int, error) {
 	x, err := DxfXML(f)
 	if err != nil {
@@ -148,6 +150,9 @@ func (st *Styles) WithDxf(f CellFormat) (int, error) {
 	}
 	if st.table.DxfsAmbiguous {
 		return 0, ErrDxfsOther
+	}
+	if err := st.dxfNamedAt(id); err != nil {
+		return 0, err
 	}
 	if err := st.open(); err != nil {
 		return 0, err

@@ -65,6 +65,7 @@ var (
 		"a hyperlink stored as a relationship to a part of the package",
 		"a sheet-scoped name whose formula names the sheet but does not lex cleanly",
 		"a relationships part that cannot be read (unreadable_target)",
+		"a sheet holding a conditional format, filter or sort whose dxfId names no dxfs entry (unreadable_target)",
 	}
 )
 
