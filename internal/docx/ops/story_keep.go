@@ -361,7 +361,8 @@ func keptTableRefs(eqs map[string]*tree.Node, phs map[string]model.Placeholder, 
 // splitStoryTables parses html src of header.set or footer.set (op)
 // into the story's paragraphs. readHTML is read's markup of the
 // existing story (view.ReadStory; "" for none). When it shows no table,
-// src is parsed whole, as any story html. Otherwise each table read
+// src holding one is refused as a table added (storyTables.changed),
+// else parsed whole, as any story html. Otherwise each table read
 // shows must be in src as read renders it, byte for byte, in the same
 // order, and src may hold no other table: the tables are cut out, the
 // html between them parsed as paragraphs, and gaps counts the
@@ -372,6 +373,9 @@ func splitStoryTables(op, readHTML, src string) ([]build.Para, *storyTables, err
 	t := &storyTables{op: op}
 	tables := readTables(readHTML)
 	if len(tables) == 0 {
+		if hasTable(src) {
+			return nil, nil, t.changed()
+		}
 		paras, err := storyParas(src)
 		return paras, t, err
 	}

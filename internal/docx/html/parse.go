@@ -23,6 +23,7 @@ type tag struct {
 	omml        string
 	ref         string
 	content     string
+	src         string
 }
 
 // get returns the attribute named name: absent, bare (present, value
@@ -283,7 +284,7 @@ func (c *cursor) nextTag() *tag {
 	}
 	e := c.evs[c.i]
 	c.i++
-	return &tag{name: e.name, attrs: e.attrs, closing: e.kind == evClose, selfClosing: e.selfClosing, omml: e.omml, ref: e.ref, content: e.content}
+	return &tag{name: e.name, attrs: e.attrs, closing: e.kind == evClose, selfClosing: e.selfClosing, omml: e.omml, ref: e.ref, content: e.content, src: e.src}
 }
 
 // parseEvents runs the dialect state machine (parse.rs parse_dialect)
@@ -432,7 +433,7 @@ func (s *dialectState) tag(c *cursor, t *tag) error {
 		if !s.inPara {
 			return errors.New("<opaque> outside a paragraph")
 		}
-		s.atom(Atom{Kind: AtomOpaque, Text: t.content, AtomObject: &AtomObject{Ref: t.ref, PlaceholderKind: t.value("data-kind").V},
+		s.atom(Atom{Kind: AtomOpaque, Text: t.content, AtomObject: &AtomObject{Ref: t.ref, PlaceholderKind: t.value("data-kind").V, Src: t.src},
 			Ins: s.ins, Del: s.del, Link: s.link, Field: s.field})
 	case name == "opaque":
 		return errors.New("</opaque> without a matching <opaque>")

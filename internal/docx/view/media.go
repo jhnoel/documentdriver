@@ -190,3 +190,37 @@ func imageSources(pkg *model.Package, part string) (urls, parts map[string]strin
 	}
 	return urls, parts
 }
+
+// ImageSources returns the src read's markup gives a picture of part
+// of pkg (no leading slash), by the placeholder's key (model.Placeholder
+// Key: the w:drawing, w:pict, w:object or mc:AlternateContent read
+// shows as an <img>): the image's alias (model.Assets), as the render
+// derives it (pictureInfo, imageSources) and read names it
+// (AliasSources). False for a key read shows as no <img>: no picture,
+// or one whose bytes the package lacks. The part's relationships are
+// read once, the package's assets at the first picture asked for.
+func ImageSources(pkg *model.Package, part string) func(key *tree.Node) (string, bool) {
+	var urls map[string]string
+	var aliases map[string]string
+	return func(key *tree.Node) (string, bool) {
+		if key == nil || !isImageContainer(key) {
+			return "", false
+		}
+		info, ok := pictureInfo(key)
+		if !ok {
+			return "", false
+		}
+		if urls == nil {
+			urls, _ = imageSources(pkg, part)
+		}
+		url, ok := urls[info.rid]
+		if !ok {
+			return "", false
+		}
+		if aliases == nil {
+			aliases = model.AssetAliases(pkg)
+		}
+		alias, ok := aliases[url]
+		return alias, ok
+	}
+}

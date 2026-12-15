@@ -1,9 +1,6 @@
 package model
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -45,11 +42,4 @@ func InsidePPr(n, p *tree.Node) bool {
 		}
 	}
 	return false
-}
-
-// AssetURL is the stable URL of an image part's bytes:
-// "assets/<sha256 hex of b>.<ImageExt(part)>".
-func AssetURL(part string, b []byte) string {
-	s := sha256.Sum256(b)
-	return "assets/" + hex.EncodeToString(s[:]) + "." + ImageExt(part)
 }

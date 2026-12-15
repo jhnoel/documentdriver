@@ -159,7 +159,8 @@ const (
 //   - AtomImage: Src, RID, Width, Height, Alt, Ins, Del, Link, Field.
 //   - AtomOpaque: Ref (its address, the paragraph part upper-cased),
 //     PlaceholderKind (data-kind, derived), Text (the element's text
-//     content, which must be the content's), Ins, Del, Link, Field.
+//     content, which must be the content's), Src (an <img>'s src, which
+//     must name the image read shows there), Ins, Del, Link, Field.
 type Atom struct {
 	Kind       AtomKind
 	Fmt        Fmt

@@ -184,6 +184,7 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 		phs[ref] = ph
 		pieces[ref] = kept{ref: ref, nodes: ph.Nodes, inRun: ph.InRun}
 	}
+	imgs := env.keptImagesIn(part)
 	var sent []string
 	seen := map[string]bool{}
 	for _, a := range c.Atoms {
@@ -207,6 +208,9 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 			ph := phs[a.Ref]
 			if want := model.PlaceholderText(ph); a.Text != want && !build.Textless(ph.Kind) {
 				return reject("invalid_operation", "html", "placeholder %s: its text differs from the document's; the content of a %s is not editable through html", a.Ref, ph.Kind)
+			}
+			if err := imgs.check(a, ph); err != nil {
+				return err
 			}
 		}
 		sent = append(sent, a.Ref)

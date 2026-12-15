@@ -3,7 +3,6 @@ package view
 import (
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -154,37 +153,9 @@ func rewrite(html string, edits []edit) string {
 	return out.String()
 }
 
-// AssetAliases gives each asset a short alias URL "assets/i<n>.<ext>"
-// (its canonical URL moves to asset_url) and rewrites the src attributes
-// that name a canonical URL (html/compact.rs asset_aliases).
-func AssetAliases(html string, assets []any) string {
-	return AliasSources(html, AliasAssets(assets))
-}
-
-// AliasAssets gives each asset its alias URL (AssetAliases) and returns
-// the aliases by canonical URL.
-func AliasAssets(assets []any) map[string]string {
-	aliases := map[string]string{}
-	for i, a := range assets {
-		m, ok := a.(map[string]any)
-		if !ok {
-			continue
-		}
-		url, ok := m["url"].(string)
-		if !ok {
-			continue
-		}
-		ext := url[strings.LastIndexByte(url, '.')+1:]
-		alias := "assets/i" + strconv.Itoa(i+1) + "." + ext
-		m["url"] = alias
-		m["asset_url"] = url
-		aliases[url] = alias
-	}
-	return aliases
-}
-
-// AliasSources rewrites the src attributes of html that name a canonical
-// URL to its alias.
+// AliasSources rewrites the src attributes of html that name an asset's
+// stable URL to its alias (aliases, model.Aliases: read's assets/iN
+// names; html/compact.rs asset_aliases).
 func AliasSources(html string, aliases map[string]string) string {
 	var edits []edit
 	for _, t := range scanTags(html) {

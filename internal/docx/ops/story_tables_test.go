@@ -24,7 +24,7 @@ func TestReadTables(t *testing.T) {
 // byte are cut out and the paragraphs before each counted; a table
 // changed, left out, added (in any case of the tag) is refused at html
 // with the op's name; without a table read shows, the html is parsed
-// whole.
+// whole, and a table in it is refused the same way.
 func TestSplitStoryTables(t *testing.T) {
 	table := `<table style="width:100%;"><tbody><tr><td><p>cell</p></td></tr></tbody></table>`
 	read := "<p>a</p>\n" + table + "\n<p>b</p>\n<p>c</p>"
@@ -47,5 +47,15 @@ func TestSplitStoryTables(t *testing.T) {
 	}
 	if paras, tables, err := splitStoryTables("header.set", "<p>a</p>", "<p>x</p><p>y</p>"); err != nil || len(paras) != 2 || tables.gaps != nil {
 		t.Errorf("no table: %d paragraphs, %+v, %v", len(paras), tables, err)
+	}
+	// A table in html for a story read shows no table in (or no story)
+	// is a table added, refused with the same message.
+	for _, readHTML := range []string{"<p>a</p>", ""} {
+		_, _, err := splitStoryTables("header.set", readHTML, "<p>x</p>"+table)
+		var r *Rejection
+		if !errors.As(err, &r) || r.Code != "operation_failed" || r.Field != "html" ||
+			r.Msg != "header.set does not change a table: send the table back as read shows it, with the same paragraphs before it" {
+			t.Errorf("a table added to a story of none (read %q): %v, want the table refusal at html", readHTML, err)
+		}
 	}
 }

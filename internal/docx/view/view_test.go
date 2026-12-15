@@ -216,14 +216,12 @@ func TestModelHTML(t *testing.T) {
 	}
 }
 
-func TestAssetAliases(t *testing.T) {
-	assets := []any{map[string]any{"url": "assets/hash.png", "parts": []any{"word/media/a.png"}}}
-	got := AssetAliases(`<p>assets/hash.png<img src="assets/hash.png" alt="assets/hash.png"></p>`, assets)
-	if got != `<p>assets/hash.png<img src="assets/i1.png" alt="assets/hash.png"></p>` {
+// TestAliasSources: a src naming an asset's stable URL takes its alias;
+// text and other attributes naming it stay.
+func TestAliasSources(t *testing.T) {
+	got := AliasSources(`<p>assets/hash.png<img src="assets/hash.png" alt="assets/hash.png"><img src="assets/other.png"></p>`, map[string]string{"assets/hash.png": "assets/i1.png"})
+	if got != `<p>assets/hash.png<img src="assets/i1.png" alt="assets/hash.png"><img src="assets/other.png"></p>` {
 		t.Errorf("got %s", got)
-	}
-	if a := assets[0].(map[string]any); a["asset_url"] != "assets/hash.png" || a["url"] != "assets/i1.png" {
-		t.Errorf("asset %v", a)
 	}
 }
 

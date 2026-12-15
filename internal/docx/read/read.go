@@ -176,7 +176,7 @@ func Read(input []byte, kind, viewName string, opt Options) (Result, error) {
 		}
 		value = v
 	case "assets":
-		value = Object{"kind": "assets", "assets": assetManifest(st.Pkg, true)}
+		value = Object{"kind": "assets", "assets": assetManifest(model.Assets(st.Pkg, true), false, true)}
 	case "styles":
 		v, reject := listStyles(st.Pkg)
 		if reject != "" {

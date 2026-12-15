@@ -79,15 +79,15 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 		value["selection_space"] = selectionSpace()
 		value["selections"] = Object{"paragraphs": sel}
 	}
-	if assets := assetManifest(st.Pkg, false); len(assets) > 0 {
-		aliases := view.AliasAssets(assets)
+	if assets := model.Assets(st.Pkg, false); len(assets) > 0 {
+		aliases := model.Aliases(assets)
 		for src := range rendered.Sources {
 			if _, ok := aliases[src]; ok { // the markup names an asset
 				markup = view.AliasSources(markup, aliases)
 				break
 			}
 		}
-		value["assets"] = assets
+		value["assets"] = assetManifest(assets, true, false)
 	}
 	value["markup"] = markup
 	threads, msg := commentThreads(st)

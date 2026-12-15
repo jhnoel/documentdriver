@@ -7,8 +7,9 @@ import (
 
 // Story is what read shows of a header or footer part (ReadStory).
 type Story struct {
-	// HTML is the markup read writes inside the part's <header> or
-	// <footer> element (before read aliases asset sources), "" when Blank.
+	// HTML is the markup read shows inside the part's <header> or
+	// <footer> element, its images' src the aliases read gives them
+	// (model.Assets), "" when Blank.
 	HTML string
 	// Blank: read shows the story as an empty element.
 	Blank bool
@@ -26,16 +27,20 @@ type Story struct {
 
 // ReadStory renders story part, a header or footer part of d, as read
 // renders it (the markup view in agent form, renderChromeInner) and
-// returns what that render wrote, so header.set and footer.set take
-// back exactly what read sends. A part that is absent or does not parse
+// returns what that render wrote, its images named as read names them
+// (AliasSources), so header.set and footer.set take back exactly what
+// read sends. A part that is absent or does not parse
 // is a blank story.
 func ReadStory(d *model.Document, part string, opt Options) (Story, error) {
 	r := newRenderer(d, d.XML, Markup, opt, nil, true)
 	r.story = r.storyParaIDs(d.ParaIDs().IDs)
 	r.shown = map[string]string{}
-	html, _, blank, _ := r.renderChromeInner(part)
+	html, _, blank, sink := r.renderChromeInner(part)
 	if r.err != nil {
 		return Story{}, r.err
+	}
+	if sink != nil && len(sink.sources) > 0 {
+		html = AliasSources(html, model.AssetAliases(d.Pkg))
 	}
 	return Story{HTML: html, Blank: blank, Refs: r.shown}, nil
 }

@@ -133,6 +133,17 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	if err := accountFor(have, sent, del, "html"); err != nil {
 		return err
 	}
+	// An image sent back is named by the src read gave it (ruling B41).
+	imgs := env.keptImagesIn(part)
+	for _, p := range paras {
+		for _, a := range p.Atoms {
+			if isKept(a) {
+				if err := imgs.check(a, id.Placeholders[a.Ref]); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	lists, err := env.storyLists(paras, nil)
 	if err != nil {
 		return err

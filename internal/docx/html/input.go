@@ -50,6 +50,7 @@ type ev struct {
 	omml        string // an equation's Office Math, carried to the atom
 	ref         string // an equation's or placeholder's data-ref, carried to the atom
 	content     string // a placeholder's text content, carried to the atom
+	src         string // the src of an <img> placeholder, carried to the atom
 }
 
 // textEv returns a text event holding s.
@@ -842,7 +843,9 @@ var opaqueRef = regexp.MustCompile(`^([0-9A-Fa-f]{8}(~[1-9][0-9]*)?/)?opaque:[1-
 // a field's or content control's <span>) with its data-ref. It stands
 // for that existing content, wherever the HTML puts it; its other
 // attributes are derived, and its text must be the content's as read
-// shows it (it is not editable here).
+// shows it (it is not editable here). An <img>'s src goes to the atom,
+// for the operation to resolve in the document (ruling B41); it is never
+// opened as a file.
 func placeholder(n *htmlx.Node, inline bool) ([]ev, error) {
 	ref, ok := n.Attr("data-ref")
 	if !ok {
@@ -863,6 +866,9 @@ func placeholder(n *htmlx.Node, inline bool) ([]ev, error) {
 	e := emptyEv("opaque", []tagAttr{valued("data-ref", ref), valued("data-kind", kind)})
 	e.ref = strings.ToUpper(ref[:strings.LastIndex(ref, "opaque:")]) + ref[strings.LastIndex(ref, "opaque:"):]
 	e.content = n.TextContent()
+	if n.Tag == "img" || n.Tag == "image" {
+		e.src, _ = n.Attr("src")
+	}
 	return []ev{e}, nil
 }
 
