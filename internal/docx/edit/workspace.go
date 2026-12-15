@@ -28,6 +28,9 @@ type Workspace struct {
 	// implied are the elements operations made as side effects
 	// (MarkImplied).
 	implied map[*tree.Node]bool
+	// splits are the paragraphs comment.add split runs in, by comment
+	// id (comment_splits.go).
+	splits map[string]CommentSplit
 }
 
 // Options are the inputs of a workspace's deterministic ids.

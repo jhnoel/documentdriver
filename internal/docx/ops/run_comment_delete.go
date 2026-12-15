@@ -15,8 +15,10 @@ var opCommentDelete = OpDef{
 // Run deletes a comment thread (comments.rs delete_comment_typed): the
 // comment and every reply chained to it, from each comment part that
 // exists, and their range markers and reference runs from every story
-// (docxdriver strips the body's only). Comments are not tracked, so both
-// change modes write the same.
+// (docxdriver strips the body's only). The runs an earlier comment.add
+// of the plan split for a comment of the thread are put back as the
+// input had them when nothing else changed their paragraph (unsplit).
+// Comments are not tracked, so both change modes write the same.
 func (o *CommentDelete) Run(env *Env) error {
 	if err := env.existingCommentParts(); err != nil {
 		return err
@@ -44,6 +46,11 @@ func (o *CommentDelete) Run(env *Env) error {
 	}
 	if err := env.WS.RemoveComments(thread); err != nil {
 		return err
+	}
+	for _, c := range thread {
+		if err := env.unsplit(c.ID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

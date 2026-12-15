@@ -113,7 +113,10 @@ func (o *CommentAdd) anchor(p *tree.Node, id string) (span.Span, error) {
 // AddCommentRecords), with ids from the workspace's allocator. The span
 // comes from the span engine (span.Isolate); a selection that crosses a
 // comment, field, drawing, note or content control is refused. Comments
-// are not tracked, so both change modes write the same.
+// are not tracked, so both change modes write the same. When the span
+// splits runs of a paragraph the plan has not changed, the split is
+// recorded, so that deleting the comment again restores the input's
+// runs (comment_unsplit.go).
 func (o *CommentAdd) Run(env *Env) error {
 	main, _, err := env.Main()
 	if err != nil {
@@ -139,6 +142,10 @@ func (o *CommentAdd) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
+	pristine, err := env.inputUnchanged(main, p)
+	if err != nil {
+		return err
+	}
 	// Isolation refusals come before any change. A blocker is found on
 	// the isolated span; the refusal then fails the plan, so the run
 	// splits it made are never saved.
@@ -157,6 +164,9 @@ func (o *CommentAdd) Run(env *Env) error {
 	cid, err := env.WS.CommentID()
 	if err != nil {
 		return err
+	}
+	if pristine && p.Modified() {
+		env.WS.NoteCommentSplit(cid, docxedit.CommentSplit{Para: p, Split: string(p.Bytes())})
 	}
 	if err := placeAnchor(h, p, iso.Units, cid); err != nil {
 		return err
