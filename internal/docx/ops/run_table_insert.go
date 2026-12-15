@@ -126,7 +126,7 @@ func (o *InsertTable) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.hyperlink}
+	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.hyperlink, LinkAnchor: build.LinkSplitter(env.WS, env.WS.DocumentPart())}
 	var groups [][]*tree.Node
 	for i, cp := range paras {
 		if err := h.SetNodeAttr(cp, docxedit.W14.Prefix+":paraId", ids[i]); err != nil {

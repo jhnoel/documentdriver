@@ -1,0 +1,45 @@
+package ops
+
+import (
+	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+)
+
+// reusingLinks returns the hyperlink allocator of a paragraph being
+// replaced, called before its content goes: a link to a target one of
+// p's own hyperlinks names takes that hyperlink's relationship, in
+// document order (Word gives each link its own relationship, so read's
+// markup sent back keeps every r:id and writes nothing); once those are
+// used up it is env.hyperlink's.
+func (env *Env) reusingLinks(p *tree.Node) (func(string) (string, error), error) {
+	part := env.WS.DocumentPart()
+	rels, err := env.WS.Package().Rels(part)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]string{}
+	for _, rel := range rels.All() {
+		if ctypes.Is(rel.Type, ctypes.RelHyperlink) && rel.External() {
+			byID[rel.ID] = rel.Target
+		}
+	}
+	queue := map[string][]string{}
+	p.Walk(func(n *tree.Node) bool {
+		if model.IsW(n, "hyperlink") {
+			if id, ok := model.Attr(n, "id"); ok {
+				if t, ok := byID[id]; ok {
+					queue[t] = append(queue[t], id)
+				}
+			}
+		}
+		return true
+	})
+	return func(target string) (string, error) {
+		if ids := queue[target]; len(ids) > 0 {
+			queue[target] = ids[1:]
+			return ids[0], env.declareRelPrefix(part)
+		}
+		return env.hyperlink(target)
+	}, nil
+}

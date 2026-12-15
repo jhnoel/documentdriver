@@ -69,7 +69,9 @@ func (c *partCtx) noteDOMID(kind, id string) string {
 func noteScope(source [32]byte) string { return hex.EncodeToString(source[:])[:24] }
 
 // linkTargets maps every w:hyperlink under scope to its href: the target
-// of its relationship (r:id), "#anchor" for an internal link, else "".
+// of its relationship (r:id) followed by "#" and its w:anchor when it has
+// one (Word keeps a link's fragment in w:anchor), "#anchor" for an
+// internal link, else "".
 func linkTargets(pkg *model.Package, part string, scope *tree.Node) map[*tree.Node]string {
 	rels := map[string]string{}
 	for _, r := range pkg.Rels(part) {
@@ -88,6 +90,9 @@ func linkTargets(pkg *model.Package, part string, scope *tree.Node) map[*tree.No
 		href := ""
 		if id, ok := model.Attr(n, "id"); ok {
 			href = rels[id]
+			if a, ok := model.Attr(n, "anchor"); ok && a != "" && href != "" {
+				href += "#" + a
+			}
 		} else if a, ok := model.Attr(n, "anchor"); ok {
 			href = "#" + a
 		}

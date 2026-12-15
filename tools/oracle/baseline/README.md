@@ -252,3 +252,13 @@ counts as "intended", anything unlisted still fails. The evidence:
    side before comparing (`read.WithoutStoryAddresses`: inside `<header>`,
    `<footer>` and `<aside data-notes>`), so no recorded run differs and
    `known/read.tsv` lists none; `TestDocumentMatchesOracle` does the same.
+17. **Hyperlink anchors** (intended surface change, hunt finding 1). Word
+   stores a link to a place in a page as a relationship plus
+   `w:anchor`; docxdriver shows only the relationship target, so two
+   links to different places in one page read the same and read's
+   markup sent back merges them and drops both anchors. The Go markup
+   shows the anchor as the href's fragment (`http://a.example/x#sec1`),
+   and html writes it back into `w:anchor`. The oracle's output has no
+   anchor to convert, so the corpus files holding such links
+   (`fdo76597.docx`, `tdf170602_exportContext.docx`) list their
+   read-document runs in `known/read.tsv`.

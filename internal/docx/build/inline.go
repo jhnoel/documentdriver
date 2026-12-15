@@ -33,6 +33,10 @@ type Options struct {
 	// from the part being built (the caller allocates it). Nil: links are
 	// refused.
 	Link func(href string) (string, error)
+	// LinkAnchor splits an href into the relationship target Link is
+	// given and the hyperlink's w:anchor (LinkSplitter); a target "" is
+	// an internal link, w:anchor alone. Nil: the href is the target.
+	LinkAnchor func(href string) (target, anchor string)
 	// Note writes a new note of the kind (a footnote or an endnote)
 	// whose body is the given atoms (one paragraph's inline content) and
 	// returns its reference (Note). Nil: notes are refused, as in a
@@ -144,21 +148,8 @@ func (b *builder) wrapper(before *tree.Node, atoms []html.Atom) error {
 		return nil
 	}
 	if link.OK {
-		if b.opt.Link == nil {
-			return contentErr("links cannot be written here")
-		}
-		rid, err := b.opt.Link(link.V)
+		hl, err := b.hyperlink(container, link.V, place)
 		if err != nil {
-			return err
-		}
-		hl, err := b.elem(container, `<w:hyperlink/>`)
-		if err != nil {
-			return err
-		}
-		if err := place(hl); err != nil {
-			return err
-		}
-		if err := b.h.SetNodeAttr(hl, relID(hl), rid); err != nil {
 			return err
 		}
 		container, at = hl, nil
@@ -214,6 +205,45 @@ func (b *builder) wrapper(before *tree.Node, atoms []html.Atom) error {
 		b.out.Groups = append(b.out.Groups, cur)
 	}
 	return nil
+}
+
+// hyperlink places a new w:hyperlink to href with place and returns it:
+// an r:id naming the relationship to the target (Link), and a w:anchor
+// when LinkAnchor splits a fragment off (none and no r:id for an
+// internal link).
+func (b *builder) hyperlink(container *tree.Node, href string, place func(*tree.Node) error) (*tree.Node, error) {
+	if b.opt.Link == nil {
+		return nil, contentErr("links cannot be written here")
+	}
+	target, anchor := href, ""
+	if b.opt.LinkAnchor != nil {
+		target, anchor = b.opt.LinkAnchor(href)
+	}
+	rid := ""
+	if target != "" {
+		var err error
+		if rid, err = b.opt.Link(target); err != nil {
+			return nil, err
+		}
+	}
+	hl, err := b.elem(container, `<w:hyperlink/>`)
+	if err != nil {
+		return nil, err
+	}
+	if err := place(hl); err != nil {
+		return nil, err
+	}
+	if rid != "" {
+		if err := b.h.SetNodeAttr(hl, relID(hl), rid); err != nil {
+			return nil, err
+		}
+	}
+	if anchor != "" {
+		if err := b.h.SetNodeAttr(hl, wq(hl, "anchor"), anchor); err != nil {
+			return nil, err
+		}
+	}
+	return hl, nil
 }
 
 // relID is the qualified name of the relationship id attribute on e: r:id

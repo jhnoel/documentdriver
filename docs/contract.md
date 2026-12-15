@@ -2237,6 +2237,19 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   inline content, are refused (`invalid_operation`, `path` the field):
   one paragraph per html value; use the list form for several.
 
+docx hyperlinks: `read` shows a link's `href` as Word stores it: the
+target of its relationship, followed by `#` and its `w:anchor` when it
+has one (a place in the target page: `http://a.example/x#sec1`), or
+`#` and the anchor alone for a link to a bookmark of the document. In
+html, an `href` is written back the same way: split at its last `#`
+into the relationship target and `w:anchor`, unless the part already
+has a hyperlink relationship to the whole `href` (then that one, no
+anchor); `#name` is a link to bookmark `name` with no relationship.
+Replaced, a paragraph's links keep the relationships its own links
+named, in order, so read's markup sent back writes nothing; adjacent
+links with different `href`s stay separate links. Links in a new
+note's content keep the whole `href` as their target.
+
 docx `create`: the body is paragraphs, headings, lists and tables; a
 top-level `<equation display="block">` is a paragraph of its own. An
 inline equation, like any inline content, goes inside a `<p>` (a
