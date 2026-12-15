@@ -28,9 +28,10 @@ func TestSheetRenameChunkReferences(t *testing.T) {
 		t.Errorf("renamed: %v", r.env[0].Renamed)
 	}
 	// Ruling C14: the name scoped to the sheet has a new address, so it
-	// is changed too.
-	if len(r.env[0].Changed) != 3 || r.env[0].Changed[0].FormulasAdjusted != 1 || r.env[0].Changed[1].FormulasAdjusted != 3 ||
-		r.env[0].Changed[2].ID != "name:'New Name'!Local" {
+	// is changed too. R1: Other's link reads a new location, so its
+	// range is listed after its sheet.
+	if len(r.env[0].Changed) != 4 || r.env[0].Changed[0].FormulasAdjusted != 1 || r.env[0].Changed[1].FormulasAdjusted != 3 ||
+		r.env[0].Changed[2].ID != "Other!A1" || !r.env[0].Changed[2].Link || r.env[0].Changed[3].ID != "name:'New Name'!Local" {
 		t.Errorf("changed: %+v", r.env[0].Changed)
 	}
 }

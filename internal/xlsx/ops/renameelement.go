@@ -192,3 +192,39 @@ func (v *renameElementVisitor) End(_ *tree.Node) error {
 func (v *renameElementVisitor) Leaf(_ *tree.Node) error {
 	return nil
 }
+
+// linkRenames is what a rename did to one sheet's hyperlinks: the
+// ranges (hyperlink@ref, parsed and normalised) of the links whose
+// location it rewrote, in document order, and whether it rewrote the
+// location of a link whose ref does not parse (read leaves that link
+// out, so its sheet stands for it).
+type linkRenames struct {
+	areas    []formula.Range
+	unparsed bool
+}
+
+// renamedLinks returns the linkRenames of xml, a worksheet's
+// <hyperlinks> element as Sheet.Element gives it (decls the
+// worksheet root's namespace declarations), for sheet old becoming
+// name: the links whose location formula.Rename rewrites, as
+// RenameElement's visitor decides. An element that ReadHyperlinks cannot
+// read as one hyperlinks element (RenameElement has rewritten it all
+// the same) is unparsed: its sheet stands for its links.
+func renamedLinks(xml, decls, old, name string) linkRenames {
+	list, err := sheet.ReadHyperlinks(xml, decls)
+	if err != nil {
+		return linkRenames{unparsed: true}
+	}
+	var out linkRenames
+	for _, h := range list.Links {
+		if h.Location == "" || formula.Rename(h.Location, old, name) == h.Location {
+			continue
+		}
+		if !h.AreaOK {
+			out.unparsed = true
+			continue
+		}
+		out.areas = append(out.areas, h.Area)
+	}
+	return out
+}

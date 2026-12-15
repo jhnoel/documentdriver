@@ -51,13 +51,15 @@ var opSheetRename = OpDef{
 // rewritten text that differs from the input's only in how sheet
 // prefixes are spelt is written as the input held it
 // (renamerestore.go: rulings R2, R4). Changed: every sheet whose
-// formulas or tables' formulas changed and the renamed sheet, then its
-// tables (read shows them under its new name), then the names scoped to
-// it (their addresses carry its name) and the names whose text names it,
-// in read's order. Another worksheet that cannot be edited is left alone
-// when its text names nothing the rename changes (Workspace.LeavesAlone);
-// otherwise it is unreadable_target at at, naming the renamed sheet by
-// its old name.
+// formulas or tables' formulas changed and the renamed sheet, each
+// followed by the ranges of its hyperlinks whose location the rename
+// rewrote (Env.ChangedLink; the sheet, for such a link whose ref does
+// not parse), then its tables (read shows them under its new name), then
+// the names scoped to it (their addresses carry its name) and the names
+// whose text names it, in read's order. Another worksheet that cannot
+// be edited is left alone when its text names nothing the rename changes
+// (Workspace.LeavesAlone); otherwise it is unreadable_target at at,
+// naming the renamed sheet by its old name.
 func (o *SheetRename) Run(env *Env) error {
 	ref, ok := env.WS.SheetRef(o.At.Name)
 	if !ok {
@@ -132,6 +134,7 @@ func (o *SheetRename) Run(env *Env) error {
 			return err
 		}
 		adjusted := len(rewrites)
+		var links linkRenames
 		ext, present, err := s.Element("extLst")
 		if err != nil {
 			return err
@@ -174,7 +177,9 @@ func (o *SheetRename) Run(env *Env) error {
 				return invalidFormula(err, ref.Name, what+" formula on sheet %s", shown)
 			}
 			if count > 0 {
-				if local != "hyperlinks" {
+				if local == "hyperlinks" {
+					links = renamedLinks(xml, s.RootDeclarations(), ref.Name, o.Name)
+				} else {
 					adjusted += count
 				}
 				out = out[len(open) : len(out)-len(root)-3]
@@ -183,8 +188,15 @@ func (o *SheetRename) Run(env *Env) error {
 				}
 			}
 		}
-		if adjusted > 0 || strings.EqualFold(sr.Name, o.Name) {
+		if adjusted > 0 || strings.EqualFold(sr.Name, o.Name) || links.unparsed {
 			env.ChangedSheet(sr.Name, adjusted)
+		}
+		// A link whose location now names the new name reads
+		// differently at its range (R1), listed as range.set_hyperlink
+		// lists it.
+		for _, a := range links.areas {
+			r1, c1, r2, c2 := a.Bounds()
+			env.ChangedLink(sr.Name, r1, c1, r2, c2)
 		}
 		env.WS.Release(sr.Name)
 	}

@@ -213,6 +213,8 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		}
 		for _, u := range env.Changed {
 			if j, ok := units[u.ID]; ok {
+				// A range is link-only while every report of it is.
+				u.Link = u.Link && res.Units[j].Link
 				res.Units[j] = u
 				continue
 			}
@@ -331,6 +333,11 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	}
 	if moved && several {
 		remade = withMoved(remade, res.Units)
+	}
+	if several {
+		if err := dropSameLinks(res, input, res.Output); err != nil {
+			return res, err
+		}
 	}
 	return res, dropUnread(res, input, remade)
 }

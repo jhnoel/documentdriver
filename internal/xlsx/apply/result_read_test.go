@@ -97,12 +97,14 @@ func readBookUnits(t *testing.T, data []byte) bookUnits {
 // newly or differently that changed leaves out, or one changed lists
 // that reads the same; a new sheet changed leaves out; and a hazard
 // whose id does not resolve in the output, or a dangling link the
-// output has that hazards leave out (hazardMismatches).
+// output has that hazards leave out (hazardMismatches); and a
+// hyperlink read shows differently that changed leaves out
+// (linkMismatches, following the sheet renames given, [old, new] in plan order).
 //
 // Addresses are compared folded (resultKey), as plans resolve them
 // (ruling C20): a sheet renamed in case only still resolves, so neither
 // it nor the names scoped to it are deleted.
-func resultMismatches(t *testing.T, in, out []byte, res *Result) []string {
+func resultMismatches(t *testing.T, in, out []byte, res *Result, renames ...[2]string) []string {
 	t.Helper()
 	pre, post := readBookUnits(t, in), readBookUnits(t, out)
 	var bad []string
@@ -151,6 +153,7 @@ func resultMismatches(t *testing.T, in, out []byte, res *Result) []string {
 		}
 	}
 	bad = append(bad, hazardMismatches(t, in, out, res)...)
+	bad = append(bad, linkMismatches(t, in, out, res, renames)...)
 	slices.Sort(bad)
 	return bad
 }
@@ -168,7 +171,8 @@ type resultPlan struct {
 // and deleted then made again as read shows it. The sheet of a sheet-scoped
 // name renamed (ruling C14). New cells, links,
 // validations and formats go in column XFA, which no corpus sheet uses.
-// Then structuralPlans (rulings C7, C10, C12).
+// Then structuralPlans (rulings C7, C10, C12), then linkPlans
+// (R1 for hyperlink locations; cell, at XFA8).
 func resultPlans(t *testing.T, data []byte) []resultPlan {
 	t.Helper()
 	wb, err := read.Workbook(data, read.Options{})
@@ -286,7 +290,8 @@ func resultPlans(t *testing.T, data []byte) []resultPlan {
 		c := cells.ConditionalFormats[0]
 		again("conditional format", &ops.RangeDeleteConditionalFormat{At: ops.AtSqref(c.At)}, sendBackCondFormat(c))
 	}
-	return append(out, structuralPlans(wb, s)...)
+	out = append(out, structuralPlans(wb, s)...)
+	return append(out, linkPlans(data, wb, at(8))...)
 }
 
 // resultSweepFiles is the sweep's sample of the corpus: files of at most

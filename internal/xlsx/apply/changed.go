@@ -214,3 +214,56 @@ func withMoved(remade map[string]bool, units []ops.Unit) map[string]bool {
 	}
 	return out
 }
+
+// dropSameLinks removes from res.Changed (and res.ChangedIDs) every
+// range listed only for a hyperlink location (ops.Unit.Link) that read
+// shows in input exactly as in output, its cells and its hyperlinks
+// (R1: a sheet renamed there and back leaves its links' locations as
+// they were). Only those ranges are read, each once in each package.
+func dropSameLinks(res *Result, input, output []byte) error {
+	links := map[string]bool{}
+	for _, u := range res.Units {
+		if u.Kind == ops.UnitRange && u.Link {
+			links[u.ID] = true
+		}
+	}
+	if len(links) == 0 {
+		return nil
+	}
+	shown := func(data []byte, id string) ([]byte, bool, error) {
+		c, err := read.Cells(data, read.CellsRequest{Range: id, Limit: read.DefaultLimit}, read.Options{})
+		if err != nil {
+			return nil, false, nil // a range the package cannot show reads differently
+		}
+		b, err := cli.Marshal(linkRange{Cells: c.Cells, Truncated: c.Truncated, Hyperlinks: c.Hyperlinks})
+		return b, err == nil, err
+	}
+	keep := 0
+	for i, id := range res.ChangedIDs {
+		if links[id] {
+			was, okIn, err := shown(input, id)
+			if err != nil {
+				return err
+			}
+			now, okOut, err := shown(output, id)
+			if err != nil {
+				return err
+			}
+			if okIn && okOut && bytes.Equal(was, now) {
+				continue
+			}
+		}
+		res.Changed[keep], res.ChangedIDs[keep] = res.Changed[i], id
+		keep++
+	}
+	res.Changed, res.ChangedIDs = res.Changed[:keep], res.ChangedIDs[:keep]
+	return nil
+}
+
+// linkRange is what dropSameLinks compares of a range: what read
+// --range shows of its cells and its hyperlinks.
+type linkRange struct {
+	Cells      *read.CellMap         `json:"cells"`
+	Truncated  *read.Truncated       `json:"truncated,omitempty"`
+	Hyperlinks []read.HyperlinkEntry `json:"hyperlinks"`
+}

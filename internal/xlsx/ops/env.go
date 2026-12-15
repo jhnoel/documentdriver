@@ -76,11 +76,23 @@ type Unit struct {
 	R1, C1, R2, C2 int
 	// FormulasAdjusted is a UnitSheet's count of rewritten formulas.
 	FormulasAdjusted int
+	// Link is set on a UnitRange reported only because a hyperlink's
+	// location in it changed (ChangedLink): a later op may change it
+	// back (a sheet renamed there and back), so apply lists it only
+	// when read shows it differently from the input.
+	Link bool
 }
 
 // ChangedRange reports rows r1..r2, columns c1..c2 of sheet as changed.
 func (e *Env) ChangedRange(sheet string, r1, c1, r2, c2 int) {
 	e.Changed = append(e.Changed, Unit{Kind: UnitRange, ID: model.Area(sheet, r1, c1, r2, c2), Sheet: sheet, R1: r1, C1: c1, R2: r2, C2: c2})
+}
+
+// ChangedLink reports rows r1..r2, columns c1..c2 of sheet, the range
+// of a hyperlink whose location the op rewrote, as changed (Unit.Link).
+func (e *Env) ChangedLink(sheet string, r1, c1, r2, c2 int) {
+	e.ChangedRange(sheet, r1, c1, r2, c2)
+	e.Changed[len(e.Changed)-1].Link = true
 }
 
 // ChangedSheet reports sheet as restructured or adjusted.
