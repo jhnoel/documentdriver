@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 )
@@ -75,7 +76,11 @@ type rowLoad struct {
 // (first row of their areas), summed per row: one pass over the lists
 // and one sort, never a search per row.
 func (u *pageUnits) startLoads(from, to int) []rowLoad {
-	var loads []rowLoad
+	n := 0
+	for k := range u.geo {
+		n += len(u.geo[k])
+	}
+	loads := make([]rowLoad, 0, n)
 	for k := range u.geo {
 		for _, g := range u.geo[k] {
 			if g.first >= from && g.first <= to {
@@ -233,29 +238,50 @@ func listedNote(kept, total [nLists]int) string {
 // hyperlinks, validations and conditional formats as their builders
 // give them, each entry with its geometry.
 func (b *Book) units(sh *SheetInfo, text string, ix *sheet.Index, page sheet.Box) *pageUnits {
-	u := &pageUnits{merges: []string{}}
+	// Each list and its geometry is sized once, to the entries that meet
+	// the page, and one backing array holds every merge's one area: no
+	// regrowth and no slice per merge.
+	n := 0
 	for _, m := range ix.Merges() {
-		r1, c1, r2, c2 := m.Bounds()
-		box := sheet.Box{R1: r1, C1: c1, R2: r2, C2: c2}
+		if mergeBox(m).Meets(page) {
+			n++
+		}
+	}
+	u := &pageUnits{merges: make([]string, 0, n)}
+	mergeBoxes := make([]sheet.Box, 0, n)
+	u.geo[listMerges] = make([]unitGeo, 0, n)
+	for _, m := range ix.Merges() {
+		box := mergeBox(m)
 		if !box.Meets(page) {
 			continue
 		}
 		at := model.Qualified(sh.Name, m)
 		u.merges = append(u.merges, at)
-		u.geo[listMerges] = append(u.geo[listMerges], newUnitGeo([]sheet.Box{box}, len(at)+3))
+		mergeBoxes = append(mergeBoxes, box)
+		k := len(mergeBoxes)
+		u.geo[listMerges] = append(u.geo[listMerges], newUnitGeo(mergeBoxes[k-1:k:k], len(at)+3))
 	}
 	var boxes [][]sheet.Box
 	u.hyperlinks, boxes = b.hyperlinks(sh, ix.Hyperlinks(), page.R1, page.C1, page.R2, page.C2)
-	for i, e := range u.hyperlinks {
-		u.geo[listHyperlinks] = append(u.geo[listHyperlinks], newUnitGeo(boxes[i], jsonSize(e)))
+	u.geo[listHyperlinks] = make([]unitGeo, 0, len(u.hyperlinks))
+	for i := range u.hyperlinks {
+		u.geo[listHyperlinks] = append(u.geo[listHyperlinks], newUnitGeo(boxes[i], jsonSize(&u.hyperlinks[i])))
 	}
 	u.validations, boxes = b.validations(sh, text, ix, page.R1, page.C1, page.R2, page.C2)
-	for i, e := range u.validations {
-		u.geo[listValidations] = append(u.geo[listValidations], newUnitGeo(boxes[i], jsonSize(e)))
+	u.geo[listValidations] = make([]unitGeo, 0, len(u.validations))
+	for i := range u.validations {
+		u.geo[listValidations] = append(u.geo[listValidations], newUnitGeo(boxes[i], jsonSize(&u.validations[i])))
 	}
 	u.condFormats, boxes = b.condFormats(sh, text, ix, page.R1, page.C1, page.R2, page.C2)
-	for i, e := range u.condFormats {
-		u.geo[listCondFormats] = append(u.geo[listCondFormats], newUnitGeo(boxes[i], jsonSize(e)))
+	u.geo[listCondFormats] = make([]unitGeo, 0, len(u.condFormats))
+	for i := range u.condFormats {
+		u.geo[listCondFormats] = append(u.geo[listCondFormats], newUnitGeo(boxes[i], jsonSize(&u.condFormats[i])))
 	}
 	return u
+}
+
+// mergeBox returns the cells merge m covers as a box.
+func mergeBox(m formula.Range) sheet.Box {
+	r1, c1, r2, c2 := m.Bounds()
+	return sheet.Box{R1: r1, C1: c1, R2: r2, C2: c2}
 }
