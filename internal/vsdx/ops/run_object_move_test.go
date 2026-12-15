@@ -230,3 +230,34 @@ func TestScalingObjectMove(t *testing.T) {
 	laws.Scales(t, "vsdx object.move", setup)
 	laws.TimeScales(t, "vsdx object.move", setup)
 }
+
+// TestTransformKeepsUnchangedCellBytes is the hunt7 #2 row (R8): on
+// V1 s1 stored with the 17-digit place cells of a Visio drawing
+// (dave-howard-vsdx test8 s1), rot 30 or flip_h, which change neither
+// size nor local pin, leave the stored Width, Height, LocPinX and
+// LocPinY bytes as they are (the round trip through the box gives
+// Height 1.5748031251300887; SettleCells puts the stored digits back).
+func TestTransformKeepsUnchangedCellBytes(t *testing.T) {
+	const page1 = "visio/pages/page1.xml"
+	kept := []string{
+		"<Cell N='Width' V='2.165354297053872'/>", "<Cell N='Height' V='1.574803125130089'/>",
+		"<Cell N='LocPinX' V='1.082677148526936' F='Width*0.5'/>", "<Cell N='LocPinY' V='0.7874015625650443' F='Height*0.5'/>",
+	}
+	src := vsdxtest.Patched(t, "v1-minimal", map[string][2]string{page1: {
+		"<Cell N='PinX' V='2'/><Cell N='PinY' V='9'/><Cell N='Width' V='1'/><Cell N='Height' V='0.5'/><Cell N='LocPinX' V='0.5' F='Width*0.5'/><Cell N='LocPinY' V='0.25' F='Height*0.5'/>",
+		"<Cell N='PinX' V='1.332677148526936'/><Cell N='PinY' V='10.65551182326173'/>" + strings.Join(kept, ""),
+	}})
+	rot, flip := 30.0, true
+	for _, spec := range []*ops.ObjectSetSpec{{At: "page0/s1", Rot: &rot}, {At: "page0/s1", FlipH: &flip}} {
+		out := filepath.Join(t.TempDir(), "out.vsdx")
+		if _, err := apply.Run(src, &ops.Plan{Ops: []ops.Spec{spec}}, apply.Options{Out: out}); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		got := pagePart(t, out)
+		for _, c := range kept {
+			if !strings.Contains(got, c) {
+				t.Errorf("rot %v flip_h %v: page1.xml lost %s", spec.Rot != nil, spec.FlipH != nil, c)
+			}
+		}
+	}
+}
