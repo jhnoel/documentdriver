@@ -168,11 +168,9 @@ func TestNoteReferenceRemoved(t *testing.T) {
 		{"paragraph.delete tracked, accepted", "track", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}, settle("all", "accept")},
 			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false, nil, false, false},
 		{"paragraph.delete tracked, rejected", "track", []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}, settle("all", "reject")},
-			// The input's bytes come back (sameInput) only with 4672a17
-			// (wt/docx-accept-residue): before it, reject leaves the
-			// paragraph mark's emptied <w:pPr><w:rPr/></w:pPr>. Set
-			// sameInput when the branches meet.
-			allFoot, allEnd, nil, true, nil, false, false},
+			// The input's bytes come back: reject drops the paragraph
+			// mark's emptied <w:pPr><w:rPr/></w:pPr> (4672a17).
+			allFoot, allEnd, nil, true, nil, false, true},
 		{"the input's own tracked deletion, accepted", "direct", []ops.Spec{settle("all", "accept")},
 			"-1 0 4 5 6 7", "-1 0 5", []string{"00000023", "00000033"}, false, []ops.Spec{&ops.DeleteParagraphs{At: paras("0000000A")}}, false, false},
 		{"the input's own tracked deletion, rejected", "direct", []ops.Spec{settle("all", "reject")},
