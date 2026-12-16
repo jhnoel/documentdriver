@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/laws"
 )
 
 // spaced is a json.Marshaler whose output carries whitespace and HTML
@@ -154,7 +156,9 @@ func heapBytes(runs int, fn func()) uint64 {
 // TestSizeAllocs holds Size to fewer allocations than Marshal and to
 // bytes that do not grow with the value: on an entry four times the
 // size, Marshal's bytes grow with the output while Size's stay the
-// encoder's fixed cost (counts, never time).
+// encoder's fixed cost (counts, never time). The bytes are not
+// judged under the race detector: sync.Pool drops entries at random
+// there, so the encoder allocates its pooled buffers again.
 func TestSizeAllocs(t *testing.T) {
 	entry := func(k int) *sizeEntry {
 		s := strings.Repeat("<cell \"text\"> ", 64*k)
@@ -188,6 +192,9 @@ func TestSizeAllocs(t *testing.T) {
 	sSmall, sLarge := heapBytes(runs, size(small))/runs, heapBytes(runs, size(large))/runs
 	mLarge := heapBytes(runs, marsh(large)) / runs
 	t.Logf("bytes per call: Size %d (small) %d (large), Marshal %d (large); allocs Size %v Marshal %v", sSmall, sLarge, mLarge, sa, ma)
+	if laws.RaceEnabled {
+		return
+	}
 	if sLarge > 2*sSmall+512 {
 		t.Errorf("Size allocates %d bytes on the large entry, %d on the small one: it grows with the output", sLarge, sSmall)
 	}
