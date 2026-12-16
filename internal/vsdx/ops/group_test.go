@@ -18,7 +18,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
-// hatchedBoxPlan is the patent kit's labelled hatched box: an outline
+// hatchedBoxPlan is a labelled hatched box: an outline
 // rect [100, 100, 200, 120] with a 1.5 pt line carrying the label, and
 // four 0.35 pt hatch lines clipped to it, grouped as $g.
 const hatchedBoxPlan = `{"ops":[
@@ -305,7 +305,7 @@ func pageXML(t *testing.T, data []byte) string {
 // hatchSegments returns n parallel segments of slope 1 on the page (x -
 // y constant, a "\" hatch with y down) clipped to the box [x0, y0, w,
 // h], spaced evenly over the box's x - y range, each [[x, y], [x, y]]
-// rounded to read's two decimals, as the patent kit clips its hatch.
+// rounded to read's two decimals.
 func hatchSegments(n int, x0, y0, w, h float64) [][][]float64 {
 	r := func(v float64) float64 { return math.Round(v*100) / 100 }
 	var out [][][]float64

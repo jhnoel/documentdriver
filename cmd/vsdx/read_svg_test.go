@@ -15,7 +15,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// figurePlan is a figure-like page, as a patent figure kit draws one:
+// figurePlan is a figure-like page:
 // two labelled boxes (one with a bold word and a label that wraps), an
 // arrowed connector glued between them, a hatched ellipse with a white
 // background, a cross-hatched closed region with a label, a curve with
@@ -57,7 +57,7 @@ const placementPlan = `{"ops":[
 {"op":"object.add","at":"page0","geom":"rect","box":[400,250,120,80],"html":"<p>turned 314</p>","text_block":{"box":[400,280,120,20],"angle":30}}
 ]}`
 
-// groupPlan is the group page: the patent kit's labelled hatched box
+// groupPlan is the group page: a labelled hatched box
 // (a 1.5 pt outline rect carrying its label over 0.35 pt hatch lines
 // clipped to it) grouped, then resized to most of the page.
 const groupPlan = `{"ops":[

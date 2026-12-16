@@ -300,7 +300,7 @@ func TestTextRunsVisioForm(t *testing.T) {
 }
 
 // TestTextBoxPlacements checks text_block box on the three placements
-// patent figures use, and an angle, written on a blank page (11 in
+// line drawings use, and an angle, written on a blank page (11 in
 // high): read shows each box as written, writing it back changes
 // nothing, and the cells are Visio's text transform cells in the
 // shape's local inches (y up from its bottom left, along the line for

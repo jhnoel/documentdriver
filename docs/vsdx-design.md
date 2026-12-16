@@ -1265,8 +1265,7 @@ each write stores, and its grounding:
 
 ## 14. Pattern fills and paths (2026-11-24, accepted by the owner 2026-12-16)
 
-For patent-style line art (37 CFR 1.84: black and white, hatching in
-place of colour), `fill` gains patterns and `object.add` gains
+For black-and-white line art (hatching in place of colour), `fill` gains patterns and `object.add` gains
 `geom: "polyline"` and `"curve"` (contract §3, Pattern fills and
 Paths). What each write stores, and its grounding:
 
@@ -1330,9 +1329,8 @@ Paths). What each write stores, and its grounding:
 
 ## 15. The drawing view: read --format svg and render without LibreOffice (2026-11-25, accepted by the owner 2026-12-16)
 
-A patent-figure kit builds figures through vsdx inside Open WebUI Code
-Mode, which has no LibreOffice, so `render` could not show an agent its
-own figure. `read --format svg` and `render --renderer svg` draw the
+On a machine without LibreOffice `render` could not show an agent its
+own drawing. `read --format svg` and `render --renderer svg` draw the
 page from the read model instead (contract §1, vsdx). The layers:
 
 - **Model** (`internal/vsdx/model`, `Options.Draw`, built only for the
@@ -1415,7 +1413,7 @@ Grounding and choices:
   embedded fonts' outlines.
 - **Renderer choice**: `--renderer auto` keeps LibreOffice where it is
   installed (existing callers get the same picture) and falls back to
-  `svg` where it is not (Code Mode gets a picture, not an error); the
+  `svg` where it is not (a picture, not an error); the
   result's `renderer` says which drew it, and `libreoffice` still
   refuses without LibreOffice. A `DD_SOFFICE` that names no file counts
   as not installed for `auto`. No dependency was added: the standard
@@ -1446,9 +1444,8 @@ values. Visio's drawing of either is unverified (no Visio here).
 
 ## 16. Text blocks and text runs (2026-11-25, accepted by the owner 2026-12-16)
 
-Asked for by the patent-figure kit, which placed labels with blank
-paragraphs, separate white rectangles and invisible label shapes
-because the engine had no text block fields and its multi-run text
+Labels had to be placed with blank paragraphs, separate white
+rectangles and invisible label shapes because the engine had no text block fields and its multi-run text
 drew wrongly in LibreOffice. Contract: §3, Text blocks and Text runs.
 
 ### Text runs: what was wrong, and whose bug
@@ -1538,8 +1535,8 @@ test was seen to fail with the code it checks removed.
 
 ## 17. Outline fonts in the Go renderer (2026-11-25, owner decision pending on embedding)
 
-Code Mode has no LibreOffice, so `--renderer svg` (and `auto`) is the
-picture its agents check. The 7x13 bitmap font drew a box for every
+Without LibreOffice, `--renderer svg` (and `auto`) is the picture an
+agent checks. The 7x13 bitmap font drew a box for every
 character outside printable ASCII: `•`, `₀`, `→`, `…`, Greek, primes.
 
 The renderer now fills glyph outlines from embedded fonts
@@ -1585,13 +1582,12 @@ block 0.39% and 0.00%, paths unchanged).
 
 ## 18. Placing the text block (2026-11-25, accepted by the owner 2026-12-16)
 
-Patent figures put a label outside its shape's geometry: a region's
+Line drawings put a label outside its shape's geometry: a region's
 title on its border, an arrow's label beside its line, a numeral at a
 leader's end. `text_block.box` `[x, y, w, h]` and `text_block.angle`
 place it, in page view points like `box`, `from`, `to` and `points`,
 so an agent derives a label's place from what `read` shows without
-frame arithmetic, and the same form works for 2-D and 1-D shapes. The
-peer's suggestion was the shape's local space; page space was chosen
+frame arithmetic, and the same form works for 2-D and 1-D shapes. An alternative was the shape's local space; page space was chosen
 because 1-D shapes' local frames run along the line (Visio's `Width` is
 the length) and a rotated shape's local frame is turned, both of which
 an agent would have to invert.
@@ -1642,7 +1638,7 @@ copied without the wheel prints the notices and licence texts with
 
 ## 19. Groups: group.create and group.ungroup (2026-11-25, accepted by the owner 2026-12-16)
 
-The patent kit draws hatching as real lines with their own weight
+Hatching is best drawn as real lines with their own weight
 (LibreOffice's pattern fills are fixed hairlines whose densities are
 hard to tell apart in black-and-white reproduction), so a box and its
 hatch lines must be one object: moving or resizing the box carries the
@@ -1732,8 +1728,8 @@ fail with its code removed.
 
 ## 20. Several paths in one shape (2026-11-25, accepted by the owner 2026-12-16)
 
-Patent hatching is N parallel lines clipped to a box with one line
-style. One path per shape left the kit two bad options: N connectors,
+Hatching is N parallel lines clipped to a box with one line
+style. One path per shape left two bad options: N connectors,
 or one polyline joining the lines along the outline (the joins show
 once the outline is dashed). Visio draws such a shape with several
 Geometry sections (32 shapes of the corpus have more than one, most of
