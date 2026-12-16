@@ -20,8 +20,10 @@ The wheel's import package (`packaging/python/documentdriver`, standard
 library only, Python 3.8 and later) is small:
 
 - `documentdriver.run(tool, args, files=None, *, stdin=None, output=None,
-  parse=True, timeout=60)` runs one command in a new private directory
-  and returns `Run(result, output)`. `files` (`{name: bytes}`) are written
+  parse=True, raw=False, timeout=60)` runs one command in a new private
+  directory and returns `Run(result, output)`. `parse=False` gives the
+  result as text (svg, xml, help) and `raw=True` as the stdout bytes, for
+  `docx xml` of a part stored in another encoding than UTF-8. `files` (`{name: bytes}`) are written
   there first and `args` name them; `stdin` (str, bytes, or a dict or
   list sent as JSON) feeds a `-` argument; `output` names the `-o` file
   whose bytes come back. The binary runs from argv with an empty

@@ -146,7 +146,8 @@ vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids i
   or logs, on success or failure. Things worth knowing that are not
   errors are in the result (`hazards`).
 - The exceptions are outputs that are not JSON by request: `pptx read
-  --format svg`, `vsdx read --format svg`, `pptx xml`, `vsdx xml`, and
+  --format svg`, `vsdx read --format svg`, `pptx xml`, `vsdx xml`,
+  `docx xml` of a part or a paragraph (its list of parts is JSON), and
   `--help` text.
 - The result object is the top-level value; there is no `outcome` wrapper.
   Success and failure are told apart by the exit code and the stream.

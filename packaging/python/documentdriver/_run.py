@@ -19,7 +19,7 @@ STDOUT_CAP = 64 << 20  # a whole document's markup and an apply's changed units 
 STDERR_CAP = 1 << 20
 
 Run = collections.namedtuple("Run", ["result", "output"])
-Run.__doc__ = """What run() returns: the result (a dict, or str when parse=False)
+Run.__doc__ = """What run() returns: the result (a dict, str when parse=False, bytes when raw=True)
 and the bytes of the `output` file (None when no output was asked for or
 the tool wrote none, as a no-op apply or a dry run does)."""
 
@@ -106,7 +106,7 @@ def _failure(tool, code, stderr):
     return RuntimeError("%s: exit %d: %s" % (tool, code, snippet))
 
 
-def run(tool, args, files=None, *, stdin=None, output=None, parse=True,
+def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=False,
         timeout=DEFAULT_TIMEOUT, stdout_cap=STDOUT_CAP, stderr_cap=STDERR_CAP):
     """Run the bundled binary `tool` once with `args` and return a Run(result, output).
 
@@ -122,7 +122,9 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True,
     The binary runs from argv (no shell) with an empty environment; stdout
     and stderr go to files in the directory, so a large result cannot
     deadlock a pipe. With exit 0, Run.result is the parsed JSON object
-    (parse=False: the stdout text, for svg, xml and help output).
+    (parse=False: the stdout text, for svg, xml and help output; raw=True:
+    the stdout bytes, unparsed and undecoded, for `docx xml` of a part,
+    which may be stored in another encoding than UTF-8).
 
     Raises EngineError for the contract's errors object (exit 1 or 2),
     RuntimeError when the binary runs past `timeout` seconds (it is
@@ -163,7 +165,9 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True,
         stderr = _read_capped(err_path, stderr_cap, tool, "stderr")
         if completed.returncode != 0:
             raise _failure(tool, completed.returncode, stderr)
-        if parse:
+        if raw:
+            result = stdout
+        elif parse:
             try:
                 result = json.loads(stdout.decode("utf-8"))
             except ValueError:

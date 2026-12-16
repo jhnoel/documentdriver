@@ -9,9 +9,11 @@ self-check refuses a binary whose recorded digest differs. Dev only; it
 is not part of the wheel.
 """
 
+import io
 import json
 import subprocess
 import sys
+import zipfile
 from importlib import metadata
 
 import documentdriver
@@ -73,7 +75,7 @@ def check_licences():
 
 
 def check_run(release):
-    """run(): results, stdin, outputs, parse=False, the errors object, and file-name refusals."""
+    """run(): results, stdin, outputs, parse=False, raw=True, the errors object, and file-name refusals."""
     run, EngineError = documentdriver.run, documentdriver.EngineError
     for name in documentdriver.names():
         v, out = run(name, ["--version"])
@@ -83,6 +85,22 @@ def check_run(release):
     assert docx and docx[:2] == b"PK", res
     found, _ = run("docx", ["find", "in.docx", "Hello"], {"in.docx": docx})
     assert found["matches"], found
+
+    # docx xml: the part list is JSON; a part or a paragraph is XML, as text or as the stored bytes.
+    parts, _ = run("docx", ["xml", "in.docx"], {"in.docx": docx})
+    assert "/word/document.xml" in [p["name"] for p in parts["parts"]], parts
+    para, _ = run("docx", ["xml", "in.docx", found["matches"][0]["id"]], {"in.docx": docx}, parse=False)
+    assert para.startswith("<w:p") and "Hello run" in para, para
+    with zipfile.ZipFile(io.BytesIO(docx)) as z:
+        stored = {i.filename: z.read(i) for i in z.infolist()}
+    utf16 = stored["word/document.xml"].decode("utf-8").replace('encoding="UTF-8"', 'encoding="UTF-16"').encode("utf-16")
+    stored["word/document.xml"] = utf16
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for part, data in stored.items():
+            z.writestr(part, data)
+    raw, _ = run("docx", ["xml", "in.docx", "word/document.xml"], {"in.docx": buf.getvalue()}, raw=True)
+    assert raw == utf16, raw[:80]
 
     res, xlsx = run("xlsx", ["create", "-o", "new.xlsx"], output="new.xlsx")
     assert xlsx and xlsx[:2] == b"PK", res
