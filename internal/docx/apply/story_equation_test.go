@@ -41,7 +41,7 @@ func TestStoryNewEquationFormat(t *testing.T) {
 				t.Errorf("%s %s: %s %+v", name, mode, r.Outcome, r.Diagnostic)
 				continue
 			}
-			if _, err = runText(path, opsText(t, path, mode, setStoryOp("header", "1", "default", html)), Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil {
+			if _, err = runText(path, opsText(t, path, mode, setStoryOp("header", "1", "default", html)), Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil {
 				t.Fatal(err)
 			}
 			out := ""
