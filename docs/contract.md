@@ -178,7 +178,7 @@ error.
 | --- | --- | --- | --- |
 | `usage` | unknown command or flag, missing argument, bad flag value | no | 2 |
 | `io` | a file the caller named (the document, the plan, an image, the output) cannot be read or written. A damaged zip member inside the document is not `io` (§10) | – | 1 |
-| `invalid_json` | the plan is not JSON, or has a duplicate key | no | 1 |
+| `invalid_json` | the plan is not JSON, has a duplicate key, or nests more than 128 levels deep (contract change, owner sign-off pending) | no | 1 |
 | `invalid_plan` | the plan's shape is wrong: unknown or missing field, wrong type, unknown op, empty `ops` (path `ops`), unsupported `contract` | no | 1 |
 | `invalid_operation` | an op's values break a rule (`path` names the field), including HTML the format cannot store | no | 1 |
 | `invalid_document` | the container is unreadable (not a zip, no main part) or a safety limit trips (§10). Never for a defect in a part the command did not need | yes | 1 |
@@ -235,7 +235,9 @@ Rules for both tools:
   every op names what it acts on in `at` (pptx has no plan-level `slide`).
 - Unknown keys are errors at every level. `null` is not a value: leave a
   field out (one exception: a cell of xlsx `range.set` `values`, §7a).
-  Duplicate keys are errors. Numbers are plain JSON numbers.
+  Duplicate keys are errors. Numbers are plain JSON numbers. A plan
+  nested more than 128 levels deep is `invalid_json` (contract change,
+  owner sign-off pending).
 - All or nothing: if any op fails, no file changes.
 - A plan that changes nothing writes nothing.
 - Values take the form `read` shows them in.
@@ -2075,7 +2077,9 @@ from the same table.
   ops take `at: "comment:3"` (docxdriver: `comment_id`); bookmark ops
   take `at: "bookmark:Name"`, with `name` only for the name being given
   and `to` for the new anchor of `bookmark.move`; equation ops take
-  `at: "0A1B2C3D/equation:2"` (docxdriver: `equation`); row, column and
+  `at: "0A1B2C3D/equation:2"` (docxdriver: `equation`), and
+  `equation.replace` takes `latex`; MathML is refused (contract change,
+  owner sign-off pending); row, column and
   cell ops take the row, column or cell address (docxdriver: `row`,
   `column` numbers inside an `action`); revision ops take `at` or
   `all: true`, not both: `at` is one revision (`revision:7`) or a list
@@ -2728,6 +2732,48 @@ Attribute conventions, both tools:
 - The same name means the same thing in both tools: `data-level` (0-based
   list or outline level), `data-color`, `data-highlight`, `data-kind`.
 - Equations are `<equation display="inline|block">LaTeX</equation>`.
+
+docx dialect (contract change, owner sign-off pending): the elements,
+attributes and style properties docx `html` takes. `create` takes them
+all; the plan operations take those their own rules below allow. Any
+other is refused.
+
+- Elements: `<p>`, `<h1>` to `<h6>`, `<ul>`, `<ol>`, `<li>`, `<table>`,
+  `<thead>`, `<tbody>`, `<tfoot>`, `<tr>`, `<td>`, `<th>`, `<b>`,
+  `<strong>`, `<i>`, `<em>`, `<u>`, `<s>`, `<strike>`, `<sup>`, `<sub>`,
+  `<mark>`, `<span>`, `<a>`, `<br>`, `<img>` (also `<image>`),
+  `<equation>`, `<footnote>`, `<endnote>`, `<field>`, `<format>`,
+  `<page-number>`, `<page-count>`, `<opaque>`, `<ins>`, `<del>`,
+  `<comment-start>`, `<comment-end>`, `<header>`, `<footer>`,
+  `<section>`, `<aside>`, `<div>`, `<blockquote>`, and around a whole
+  document `<html>`, `<head>`, `<body>`, `<main>`, `<article>`.
+- Attributes: `id`, `style`, `class`, `href`, `src`, `alt`, `width`,
+  `height`, `w`, `h`, `type`, `start`, `colspan`, `rowspan`, `lang`,
+  `dir`, `hidden`, `display`, `pending`, `contenteditable`, `xmlns`,
+  `instr`, `author`, `rid`, `kind`, `first-page`, `first`, `even`,
+  `default`, `latex`, `name`, `title`; `data-style`, `data-highlight`,
+  `data-break`, `data-format`, `data-format-change`, `data-kind`,
+  `data-field`, `data-first-page`, `data-indent-chars`, `data-list`,
+  `data-level`, `data-level-text`, `data-comment-start`,
+  `data-comment-end`; and those `read` writes to describe the document:
+  `data-ref`, `data-ord`, `data-revision`, `data-author`, `data-number`,
+  `data-marker`, `data-tab`, `data-loss`, `data-table`, `data-section`,
+  `data-paragraph`, `data-notes`, `data-note`, `data-note-id`,
+  `data-note-body`, `data-break-ins`, `data-break-del`, `data-href`,
+  `data-image-part`, `data-image-rid`, `data-image-width`,
+  `data-image-height`, `data-image-alt`, `data-image-unavailable`, and on
+  a `<section>` `data-page-width-twips`, `data-page-height-twips`,
+  `data-orientation`, `data-columns`, `data-column-spacing-twips`,
+  `data-column-separator`, `data-break-type`, `data-page-number-format`,
+  `data-page-number-start`.
+- Style properties: of text, `font-weight`, `font-style`,
+  `text-decoration` (also `text-decoration-line`), `vertical-align`,
+  `color`, `font-size`, `font-family`, `background-color` (one of Word's
+  highlight colours) and `white-space`; of a paragraph, those but
+  `text-decoration-line` and `background-color`, and
+  `text-align`, `margin-top`, `margin-bottom`, `margin-left`,
+  `margin-right`, `text-indent` and `line-height`. A `<div>`,
+  `<blockquote>`, list, section or link takes no `style`.
 
 docx footnotes and endnotes: `<footnote>…</footnote>` is inline content
 that writes a **new** footnote: its reference where the element stands
