@@ -15,8 +15,9 @@ import (
 // page whose IDs are used up is refused as a document limit, not a
 // tool bug: new IDs are above every ID the page holds or names
 // (contract, object.duplicate; ruling D11), so a page holding ID
-// 4294967295 (the largest a 32-bit ID can be; 60973.vsdx page4 and
-// page7 do) has none, and a copy
+// 4294967295 (the largest a 32-bit ID can be) in a live shape has
+// none (no corpus page does: 60973.vsdx holds it only in deleted
+// sub-shape markers, which hold no ID; TestShapeIDLimitCorpus), and a copy
 // needing more IDs than are left above the largest has too few. Each
 // is operation_failed at ops[0] naming the page, its highest ID and
 // the shape that holds it (D11), and writes no out file.

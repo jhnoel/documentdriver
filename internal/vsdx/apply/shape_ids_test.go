@@ -211,39 +211,44 @@ func TestNamedLimit(t *testing.T) {
 	}
 }
 
-// TestShapeIDLimitCorpus checks the D11 rows on 60973.vsdx, whose
-// page4 holds shape ID 4294967295: object.add, group.create and
-// object.duplicate there are operation_failed at ops[0] naming the
-// page and the shape that holds the highest ID, and an object.add on
-// page0 of the same drawing applies. Whether Visio itself refuses
-// or reuses a lower ID at the limit is Visio unconfirmed. It skips
-// without VSDX_CORPUS; with it set, a missing file fails.
+// TestShapeIDLimitCorpus checks the D11 rows on 60973.vsdx under the
+// rule that a deleted master sub-shape holds no ID (83dec49, hunt3
+// finding 1): page4 (visio/pages/page2.xml) holds ID 4294967295 only
+// in Visio's Shape Del='1' markers, and its live shapes go up to 859,
+// so object.add, group.create and object.duplicate there apply and
+// give the new shape 860, one past the largest live ID. No corpus page
+// has a live shape holding 4294967295, so the refusal at the limit is
+// covered by the fixture test TestShapeIDsExhausted. An object.add on
+// page0 of the same drawing applies too. It skips without
+// VSDX_CORPUS; with it set, a missing file fails.
 func TestShapeIDLimitCorpus(t *testing.T) {
 	dir := os.Getenv("VSDX_CORPUS")
 	if dir == "" {
 		t.Skip("no vsdx corpus (set VSDX_CORPUS)")
 	}
 	in := filepath.Join(dir, "repos", "apache-poi", "test-data", "diagram", "60973.vsdx")
-	if _, err := os.Stat(in); err != nil {
+	data, err := os.ReadFile(in)
+	if err != nil {
 		t.Fatalf("corpus file: %v", err)
 	}
-	want := "page4 has no shape ID above 4294967295 (held by page4/s4294967295)"
+	page := string(sweepPart(data, "/visio/pages/page2.xml"))
+	for _, s := range []string{"<Shape Del='1' MasterShape='8' ID='4294967295'/>", "ID='859'"} {
+		if !strings.Contains(page, s) {
+			t.Fatalf("page4 no longer holds %s: the rows below assume it", s)
+		}
+	}
 	for _, c := range []struct{ name, plan string }{
-		{"object.add", `{"ops":[{"op":"object.add","at":"page4","geom":"rect","pin":[100,100]}]}`},
-		{"group.create", `{"ops":[{"op":"group.create","at":["page4/s847","page4/s526"]}]}`},
-		{"object.duplicate", `{"ops":[{"op":"object.duplicate","at":"page4/s847"}]}`},
+		{"object.add", `{"ops":[{"op":"object.add","at":"page4","geom":"rect","pin":[100,100],"as":"n"}]}`},
+		{"group.create", `{"ops":[{"op":"group.create","at":["page4/s847","page4/s526"],"as":"n"}]}`},
+		{"object.duplicate", `{"ops":[{"op":"object.duplicate","at":"page4/s847","as":"n"}]}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, out, err := runPlan(t, in, c.plan)
-			ce, ok := errors.AsType[*cli.Error](err)
-			if !ok {
-				t.Fatalf("error %v, want a *cli.Error", err)
+			res, _, err := runPlan(t, in, c.plan)
+			if err != nil {
+				t.Fatalf("apply: %v", err)
 			}
-			if ce.Code != cli.CodeOperationFailed || ce.Path != "ops[0]" || ce.Message != want {
-				t.Errorf("got %s at %q: %q, want operation_failed at ops[0]: %q", ce.Code, ce.Path, ce.Message, want)
-			}
-			if _, statErr := os.Stat(out); !errors.Is(statErr, os.ErrNotExist) {
-				t.Error("a refused op wrote its out file")
+			if got := res.Aliases["n"]; got != "page4/s860" {
+				t.Errorf("new shape %q, want page4/s860 (one past the largest live ID, 859)", got)
 			}
 		})
 	}
