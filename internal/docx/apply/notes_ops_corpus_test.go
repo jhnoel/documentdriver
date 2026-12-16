@@ -153,15 +153,25 @@ func TestNoteOpsCorpus(t *testing.T) {
 			// paragraph reads as accepting the input, with the insertions
 			// taken out, and every insertion is somewhere.
 			want, got := noteFinalTexts(t, ref), noteFinalTexts(t, path)
+			wantIDs, _ := addressedNoteParagraphs(t, ref)
+			gotIDs, _ := addressedNoteParagraphs(t, path)
+			if len(gotIDs) != len(wantIDs) {
+				t.Errorf("%s all: %d note paragraphs, want %d", action, len(gotIDs), len(wantIDs))
+				continue
+			}
 			added := 0
-			for _, id := range slices.Sorted(maps.Keys(want)) {
-				g := got[id]
+			for i, id := range wantIDs {
+				// At a join the id follows the content (ruling B37), and an
+				// insertion is content: accepted, paragraphs pair by position.
+				g := got[gotIDs[i]]
 				if action == "accept" {
 					added += strings.Count(g, " Corpus.")
 					g = strings.ReplaceAll(g, " Corpus.", "")
+				} else if gotIDs[i] != id {
+					t.Errorf("reject all: note paragraph %d is %s, want %s", i+1, gotIDs[i], id)
 				}
 				if g != want[id] {
-					t.Errorf("%s all: note paragraph %s reads %q, want %q", action, id, got[id], want[id])
+					t.Errorf("%s all: note paragraph %s reads %q, want %q", action, id, g, want[id])
 				}
 			}
 			if action == "accept" && added != len(ids) {
