@@ -200,6 +200,7 @@ func TestHelpAndVersion(t *testing.T) {
 		"help row.insert":        "position           before|after, required",
 		"help text.replace":      "all                boolean, default false",
 		"help paragraph.replace": "refused (operation_failed at at) when the target contains a field that is not one placeholder",
+		"help text.revise":       "  edits[].select   string, required",
 		"help html":              "<equation display=",
 		"--version":              `{"tool":"docx","version":"` + version + `","contract":1}`,
 	} {

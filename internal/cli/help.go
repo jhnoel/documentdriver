@@ -22,22 +22,34 @@ type FieldDoc struct {
 	Required        bool
 	Default         string
 	Enum            []string
+	// Fields are the fields of the object the field holds, or of each
+	// object in its list, named by path (`edits[].select`, `box.width`);
+	// empty for any other type.
+	Fields []FieldDoc
 }
 
 // FieldDocs describes the plan fields of a spec struct type from its
 // tags: json (the name), doc, default and enum (comma-separated; an
 // entry "a=b" documents a). typeName names a field's type for the
-// reference; nil uses TypeName.
+// reference; nil uses TypeName. A field typeName calls "object" or
+// "list of object" also lists the fields of that object.
 func FieldDocs(t reflect.Type, typeName func(reflect.Type) string) []FieldDoc {
 	if typeName == nil {
 		typeName = TypeName
 	}
+	return fieldDocs(t, typeName, "", map[reflect.Type]bool{t: true})
+}
+
+// fieldDocs is FieldDocs for the fields of t named under prefix. seen
+// holds the struct types being described, so a type that holds itself
+// is listed once.
+func fieldDocs(t reflect.Type, typeName func(reflect.Type) string, prefix string, seen map[reflect.Type]bool) []FieldDoc {
 	var out []FieldDoc
 	for _, f := range Fields(t) {
 		if f.Name == "op" {
 			continue
 		}
-		fd := FieldDoc{Name: f.Name, Type: typeName(f.Type), Doc: f.Tag.Get("doc"), Required: f.Required || f.Needed}
+		fd := FieldDoc{Name: prefix + f.Name, Type: typeName(f.Type), Doc: f.Tag.Get("doc"), Required: f.Required || f.Needed}
 		if def, ok := f.Tag.Lookup("default"); ok && def != "null" {
 			fd.Default = def
 		}
@@ -47,10 +59,47 @@ func FieldDocs(t reflect.Type, typeName func(reflect.Type) string) []FieldDoc {
 				fd.Enum = append(fd.Enum, name)
 			}
 		}
+		if sub, sep := objectOf(f.Type, fd.Type); sub != nil && !seen[sub] {
+			seen[sub] = true
+			fd.Fields = fieldDocs(sub, typeName, fd.Name+sep, seen)
+			delete(seen, sub)
+		}
 		out = append(out, fd)
 	}
 	return out
 }
+
+// objectOf returns the struct type a field of type t holds when the
+// reference calls it typ "object" or "list of object", with the
+// separator its fields' paths take ("." or "[]."); nil otherwise.
+func objectOf(t reflect.Type, typ string) (reflect.Type, string) {
+	sep := "."
+	if typ == "list of object" {
+		sep = "[]."
+	} else if typ != "object" {
+		return nil, ""
+	}
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if sep == "[]." {
+		if t.Kind() != reflect.Slice {
+			return nil, ""
+		}
+		t = t.Elem()
+		for t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+	}
+	if t.Kind() != reflect.Struct || len(Fields(t)) == 0 || reflect.PointerTo(t).Implements(planDecoderType) {
+		return nil, ""
+	}
+	return t, sep
+}
+
+// planDecoderType is PlanDecoder: a type with its own wire form, whose
+// Go fields are not the fields a plan writes.
+var planDecoderType = reflect.TypeFor[PlanDecoder]()
 
 // HelpTyper is a plan field type that names its own help type, for a
 // field that takes more than one JSON form ("none" or an object).
@@ -134,22 +183,7 @@ func OpHelp(op OpDoc) string {
 		b.WriteString("\nfields:\n")
 	}
 	for _, f := range op.Fields {
-		kind := f.Type
-		if len(f.Enum) > 0 {
-			kind = strings.Join(f.Enum, "|")
-		}
-		need := "optional"
-		switch {
-		case f.Required:
-			need = "required"
-		case f.Default != "":
-			need = "default " + f.Default
-		}
-		fmt.Fprintf(&b, "  %-18s %s, %s", f.Name, kind, need)
-		if f.Doc != "" {
-			b.WriteString(". " + f.Doc)
-		}
-		b.WriteString("\n")
+		writeFieldHelp(&b, f, "  ", 18)
 	}
 	if len(op.Rules) > 0 {
 		b.WriteString("\nrules:\n")
@@ -158,4 +192,29 @@ func OpHelp(op OpDoc) string {
 		}
 	}
 	return b.String()
+}
+
+// writeFieldHelp writes one field's line of `help <op>`, indented and
+// padded to width, then the fields of the object it holds, two spaces
+// further in.
+func writeFieldHelp(b *strings.Builder, f FieldDoc, indent string, width int) {
+	kind := f.Type
+	if len(f.Enum) > 0 {
+		kind = strings.Join(f.Enum, "|")
+	}
+	need := "optional"
+	switch {
+	case f.Required:
+		need = "required"
+	case f.Default != "":
+		need = "default " + f.Default
+	}
+	fmt.Fprintf(b, "%s%-*s %s, %s", indent, width, f.Name, kind, need)
+	if f.Doc != "" {
+		b.WriteString(". " + f.Doc)
+	}
+	b.WriteString("\n")
+	for _, sub := range f.Fields {
+		writeFieldHelp(b, sub, indent+"  ", max(width-2, 1))
+	}
 }

@@ -1987,7 +1987,10 @@ The `delete` field of `replace` and `set` ops (§7) has no docxdriver
 form: docxdriver deletes what the replacement leaves out.
 
 `<tool> help ops` lists every op with its fields; `<tool> help <op>`
-gives one op's fields, types, defaults and rules. Both are generated from
+gives one op's fields, types, defaults and rules. A field that holds an
+object, or a list of objects, is followed by that object's fields, named
+by their path in the plan (`edits[].select`, `format.borders.top.style`);
+a field whose value has its own form (an address, points) is not. Both are generated from
 the op table the tool decodes and validates with, so they cannot drift.
 **docx** `help schema` prints the plan JSON Schema (draft-07), generated
 from the same table.
