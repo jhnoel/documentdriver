@@ -311,12 +311,11 @@ func TestContentTypesUnregistrable(t *testing.T) {
 	})
 }
 
-// TestSheetAddWorkbookAtRoot: a workbook part at the package root (as
-// calamine minimal_package.xlsx keeps workbook.xml and sheet1.xml) takes
-// sheet.add: the new sheet goes beside the workbook, its relationship
-// resolves to it, and a cell set on it reads back. The new sheet's
-// relationship must not target a part the plan never added.
-func TestSheetAddWorkbookAtRoot(t *testing.T) {
+// rootWorkbook is a workbook package keeping its parts at the package
+// root, as calamine minimal_package.xlsx does: /workbook.xml with one
+// sheet, Sheet1, whose part is /sheet1.xml (A1 holds 1).
+func rootWorkbook(t *testing.T) []byte {
+	t.Helper()
 	const decl = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
 	rels := func(body string) string {
 		return decl + `<Relationships xmlns="` + sml.NSPackageRel + `">` + body + `</Relationships>`
@@ -332,6 +331,16 @@ func TestSheetAddWorkbookAtRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return data
+}
+
+// TestSheetAddWorkbookAtRoot: a workbook part at the package root (as
+// calamine minimal_package.xlsx keeps workbook.xml and sheet1.xml) takes
+// sheet.add: the new sheet goes beside the workbook, its relationship
+// resolves to it, and a cell set on it reads back. The new sheet's
+// relationship must not target a part the plan never added.
+func TestSheetAddWorkbookAtRoot(t *testing.T) {
+	data := rootWorkbook(t)
 	dir := t.TempDir()
 	in, out := filepath.Join(dir, "in.xlsx"), filepath.Join(dir, "out.xlsx")
 	if err := os.WriteFile(in, data, 0o600); err != nil {
@@ -363,5 +372,69 @@ func TestSheetAddWorkbookAtRoot(t *testing.T) {
 	wb, err := read.Workbook(b, read.Options{})
 	if err != nil || len(wb.Sheets) != 2 || wb.Sheets[1].Name != "New" || len(wb.Notes) != 0 {
 		t.Fatalf("read back: %+v (%v)", wb, err)
+	}
+}
+
+// TestSheetDuplicateWorkbookAtRoot: sheet.duplicate in a package whose
+// workbook part is at the root (rootWorkbook) puts the copy beside the
+// workbook, at /worksheets/sheet1.xml (/sheet1.xml is the source), with
+// the source's bytes; the workbook's relationships resolve to exactly
+// the source and the copy; the parts listed are the content types, the
+// workbook, its relationships and the copy; checkDuplicateParts holds;
+// and the copy reads back with A1 1.
+func TestSheetDuplicateWorkbookAtRoot(t *testing.T) {
+	data := rootWorkbook(t)
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "in.xlsx"), filepath.Join(dir, "out.xlsx")
+	if err := os.WriteFile(in, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(in, dupPlan("Sheet1", "Copy", ""), Options{Out: out})
+	if err != nil {
+		t.Fatalf("sheet.duplicate: %v", err)
+	}
+	wantParts := []string{"/[Content_Types].xml", "/_rels/workbook.xml.rels", "/workbook.xml", "/worksheets/sheet1.xml"}
+	if !slices.Equal(res.Parts, wantParts) {
+		t.Errorf("parts %q, want %q", res.Parts, wantParts)
+	}
+	written, err := os.ReadFile(out) //nolint:gosec // test output
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDuplicateParts(t, data, written, res.Parts)
+	pkg, err := opc.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pkg.Close() //nolint:errcheck // read only
+	wr, err := pkg.Rels("/workbook.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var targets []string
+	for _, r := range wr.All() {
+		name, err := wr.TargetPart(r)
+		if err != nil || !pkg.Has(name) {
+			t.Errorf("relationship %s targets %s, which the package does not hold (%v)", r.ID, name, err)
+		}
+		targets = append(targets, name)
+	}
+	slices.Sort(targets)
+	if want := []string{"/sheet1.xml", "/worksheets/sheet1.xml"}; !slices.Equal(targets, want) {
+		t.Errorf("workbook relationships target %q, want %q", targets, want)
+	}
+	parts, err := xlsxtest.Parts(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(parts["worksheets/sheet1.xml"]) != string(parts["sheet1.xml"]) {
+		t.Errorf("the copy's part is not the source's bytes: %q", parts["worksheets/sheet1.xml"])
+	}
+	c, err := read.Cells(written, read.CellsRequest{Range: "Copy!A1"}, read.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := cli.Marshal(c.Cells); err != nil || string(got) != `{"A1":1}` {
+		t.Errorf("Copy!A1 reads %s (%v), want {\"A1\":1}", got, err)
 	}
 }

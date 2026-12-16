@@ -343,7 +343,8 @@ func workbookPartOf(t *testing.T, data []byte) string {
 // checkDuplicateParts: a copy's output (written, from in) keeps every
 // input part but the content types, the workbook, its relationships and
 // a calculation chain byte for byte, lists the parts it
-// changed (changed), adds only a worksheet, its relationships and
+// changed (changed), adds only a worksheet beside the workbook part
+// (worksheets/ in its folder), its relationships and
 // printer settings, and changes in the workbook part only the elements
 // workbookRest leaves out.
 func checkDuplicateParts(t *testing.T, in, written []byte, changed []string) {
@@ -386,7 +387,7 @@ func checkDuplicateParts(t *testing.T, in, written []byte, changed []string) {
 		if !slices.Contains(changed, name) {
 			t.Errorf("added %s is not listed", name)
 		}
-		if !strings.HasPrefix(name, "/xl/worksheets/") && !strings.Contains(name, "/printerSettings") {
+		if !strings.HasPrefix(name, path.Join(path.Dir(wbPart), "worksheets")+"/") && !strings.Contains(name, "/printerSettings") {
 			t.Errorf("added %s", name)
 		}
 	}
