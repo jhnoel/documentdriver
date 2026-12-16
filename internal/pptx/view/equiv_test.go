@@ -262,7 +262,7 @@ func fromJSON(b []byte) (facts, error) {
 						f.set(id, "text."+tk, canonV(tv))
 					}
 				}
-			case "origins", "props", "omitted":
+			case "origins", "props", "omitted", "cols", "rows", "cells":
 				f.set(id, k, canonV(v))
 			case "xml":
 				f.set(id, k, v.(string))
@@ -498,9 +498,19 @@ func svgObject(f facts, e *tree.Node, parent string, a attrFn, has hasFn, paintO
 	if kind == "connector" {
 		stroke(e)
 	}
+	for _, k := range []string{"cols", "rows"} {
+		if has(e, "data-"+k) {
+			f.set(id, k, canon([]byte("["+strings.Join(strings.Fields(a(e, "data-"+k)), ",")+"]")))
+		}
+	}
 	var sites []string
+	var rows []any
 	for _, c := range e.Elements() {
 		if _, isObj := c.Attr("data-kind"); isObj {
+			continue
+		}
+		if at := id + "/row:" + strconv.Itoa(len(rows)+1); a(c, "id") == at {
+			rows = append(rows, svgRow(c, at, a, has))
 			continue
 		}
 		geomEl := c
@@ -591,6 +601,39 @@ func svgObject(f facts, e *tree.Node, parent string, a attrFn, has hasFn, paintO
 	if len(sites) > 0 {
 		f.set(id, "sites", strings.Join(sites, ";"))
 	}
+	if rows != nil {
+		f.set(id, "cells", canonV(rows))
+	}
+}
+
+// svgRow reads the table row at address at, as the JSON view writes one.
+// A cell whose id is not its place in the row reads as that id, which no
+// JSON cell equals.
+func svgRow(row *tree.Node, at string, a attrFn, has hasFn) []any {
+	out := []any{}
+	for i, c := range row.Elements() {
+		cell := map[string]any{}
+		if want := at + "/cell:" + strconv.Itoa(i+1); a(c, "id") != want {
+			cell["id"] = a(c, "id")
+		}
+		if has(c, "data-merged") {
+			cell["merged"] = true
+		}
+		for k, attr := range map[string]string{"column_span": "data-column-span", "row_span": "data-row-span"} {
+			if has(c, attr) {
+				cell[k] = json.Number(a(c, attr))
+			}
+		}
+		var html bytes.Buffer
+		for _, ch := range c.Children() {
+			html.Write(ch.Bytes())
+		}
+		if html.Len() > 0 {
+			cell["html"] = html.String()
+		}
+		out = append(out, cell)
+	}
+	return out
 }
 
 // customFacts reads a custom geometry's data-paths (which replaces the

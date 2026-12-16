@@ -2963,6 +2963,13 @@ form in `read` output and in plans (`help values`).
   `a:tblGrid`; `cols` or `rows` alone when a width or height is not a
   whole number of EMU. `--detail full` adds `xml`, as for every object
   of kind `other` (contract change, owner sign-off pending).
+  `--format svg` shows the same grid: `data-cols` and `data-rows` on the
+  table's `<g>`, and in it one `<g id="slide3/s17/row:1">` per row with one
+  `<foreignObject id="slide3/s17/row:1/cell:1">` per grid column, whose
+  ids are the addresses of §6. A cell holds its `html`, with
+  `data-column-span` and `data-row-span` as above, and `data-merged="1"`
+  for a merged cell; one without a text body is empty (contract change,
+  owner sign-off pending).
 - **pptx** `layouts` lists the slide layouts, for each slide master in
   the presentation's order, its layouts in the master's order:
   `{"layout":"slideLayout2","part":"/ppt/slideLayouts/slideLayout2.xml","name":"Title and Content","type":"obj","master":"/ppt/slideMasters/slideMaster1.xml","placeholders":[{"type":"title"},{"idx":"1"}]}`.

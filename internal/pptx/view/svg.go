@@ -329,6 +329,14 @@ func (w *svgw) common(ob *model.Object, nestParent string) {
 	if p := ob.Pic; p != nil {
 		w.pictureAttrs(p)
 	}
+	if t := ob.Table; t != nil {
+		if t.Cols != nil {
+			w.attr("data-cols", w.nums(t.Cols))
+		}
+		if t.Rows != nil {
+			w.attr("data-rows", w.nums(t.Rows))
+		}
+	}
 	if w.o.full() {
 		w.attr("data-z", fmt.Sprint(ob.Z))
 		if len(ob.Origin) > 0 {
@@ -676,6 +684,9 @@ func (w *svgw) object(ob *model.Object, nestParent string, children func()) {
 			w.attr("data-body", string(show.BodyJSON(show.Body{Attrs: rest, Autofit: ob.Text.Autofit}, o.num)))
 		}
 		w.b.WriteString(">" + ob.Text.HTML + "</foreignObject>\n")
+	}
+	if ob.Table != nil {
+		w.tableCells(ob, b)
 	}
 	if o.full() && ob.Kind == model.Other && ob.XML() != nil {
 		w.b.WriteString("    <desc>" + escText(string(ob.XML())) + "</desc>\n")
