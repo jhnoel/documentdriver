@@ -72,8 +72,8 @@ A [review] rule is still a rule; when you automate one, change its mark.
     work only.
 - `make corpus` is the full corpus sweep: every test with `PPTX_CORPUS`
   (default the repository's `corpus/`) and `DOCX_CORPUS` (default
-  `corpus/lo` of `DOCXDRIVER_REPO`, the docxdriver checkout beside the
-  main checkout) set. It is manual, not part of `make ci`. Corpus suites
+  the repository's `corpus/docx`, filled by `eval/corpus/fetch-docx.sh`)
+  set. It is manual, not part of `make ci`. Corpus suites
   run their per-file work through `internal/corpustest` **[review]**: one
   subtest per file (named by its corpus-relative path, so `-run
   'TestLawsCorpus/repos/...'` reruns one file), `CORPUS_PARALLEL` files at
@@ -595,7 +595,8 @@ specific to this repository:
 - Corpora are fetched by `eval/corpus/fetch-*.sh` at pinned commits into
   the gitignored `corpus/` (`PPTX_CORPUS`, `DOCX_CORPUS`, `XLSX_CORPUS`,
   `VSDX_CORPUS`, each the directory that holds `repos/`, not `repos/`
-  itself). A corpus test skips only when its variable is unset;
+  itself, except `DOCX_CORPUS`, which holds `ooxmlexport/` and
+  `ooxmlimport/` directly). A corpus test skips only when its variable is unset;
   with it set, a named file that is missing fails the test. Third-party
   schemas whose licence forbids redistribution (MS-VSDX) are fetched by
   checksum into an ignored cache (`make vsdx-schema`); only data derived

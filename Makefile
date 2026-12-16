@@ -57,9 +57,9 @@ recipes:
 
 # corpus is the full corpus sweep: every test of the module with both
 # corpora set, PPTX_CORPUS (default: the repository's corpus/, from a
-# worktree too, via tools/corpusdir) and DOCX_CORPUS (default: corpus/lo
-# of DOCXDRIVER_REPO, which defaults to the docxdriver checkout beside the
-# main checkout), XLSX_CORPUS (default: the xlsx/ directory of the
+# worktree too, via tools/corpusdir) and DOCX_CORPUS (default: the
+# docx/ directory of the main checkout's corpus/, where
+# eval/corpus/fetch-docx.sh puts it), XLSX_CORPUS (default: the xlsx/ directory of the
 # pptx corpus, where eval/corpus/fetch-xlsx.sh puts it; passed through
 # only when it exists, and an error when set to a missing directory),
 # and VSDX_CORPUS (default: the vsdx/ directory of the pptx corpus,
@@ -82,10 +82,9 @@ corpus:
 	@set -e; \
 	main="$$(go run ./tools/corpusdir)"; \
 	pptx="$${PPTX_CORPUS:-$$main}"; \
-	dd="$${DOCXDRIVER_REPO:-$$(dirname "$$(dirname "$$main")")/docxdriver}"; \
-	docx="$${DOCX_CORPUS:-$$dd/corpus/lo}"; \
+	docx="$${DOCX_CORPUS:-$$main/docx}"; \
 	for d in "$$pptx" "$$docx"; do \
-		[ -d "$$d" ] || { echo "corpus: $$d is not a directory (set PPTX_CORPUS and DOCX_CORPUS)"; exit 2; }; \
+		[ -d "$$d" ] || { echo "corpus: $$d is not a directory (set PPTX_CORPUS and DOCX_CORPUS, or run eval/corpus/fetch.sh and fetch-docx.sh)"; exit 2; }; \
 	done; \
 	xlsx="$${XLSX_CORPUS:-}"; \
 	if [ -n "$$xlsx" ]; then \
