@@ -5760,6 +5760,10 @@ errors object. There is no startup gate.
   format's name. With the format left out, every command whose document
   states a known format gave the named form's bytes; the rest were
   refused before a format was established, each counted by reason.
+  Run again on 2026-12-16 after the docx cleanup (old binaries at
+  bbc292a7, the conformance gate's docx plans in place of the write
+  baseline): 12,538 command lines, all exit codes and 1,250 output files
+  identical, the same nine kinds of difference and no other.
   The tool stays for one release and is then removed.
 - **Cost.** Plain build 30.96 MB, against 13.05, 18.00, 11.63 and
   18.93 MB (61.6 MB) for docx, pptx, xlsx and vsdx. Bytes allocated in
