@@ -2,8 +2,10 @@ package read
 
 import (
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -139,6 +141,43 @@ func showableFont(name string) bool {
 		!strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f })
 }
 
+// universalMeasure is s:ST_PositiveUniversalMeasure (ECMA-376 Part 1,
+// 22.9.2.12), and pointsPerUnit the points in each of its units.
+var (
+	universalMeasure = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(mm|cm|in|pt|pc|pi)$`)
+	pointsPerUnit    = map[string]*big.Rat{"mm": big.NewRat(360, 127), "cm": big.NewRat(3600, 127), "in": big.NewRat(72, 1),
+		"pt": big.NewRat(1, 1), "pc": big.NewRat(12, 1), "pi": big.NewRat(12, 1)}
+)
+
+// fontSizePoints is the size in points a w:sz value v stores: its type,
+// w:ST_HpsMeasure, is a whole number of half points or a positive
+// universal measure, read to the twip (1/20 point). False for a value
+// outside the type or outside 0.5pt to 100000pt. It computes in exact
+// fractions and shares nothing with read's own conversion
+// (model.HpsMeasure).
+func fontSizePoints(v string) (string, bool) {
+	size := new(big.Rat)
+	if hp, ok := model.ParseU32(v); ok {
+		size.SetFrac64(int64(hp), 2)
+	} else {
+		m := universalMeasure.FindStringSubmatch(v)
+		if m == nil {
+			return "", false
+		}
+		if _, ok := size.SetString(m[1]); !ok {
+			return "", false
+		}
+		size.Mul(size, pointsPerUnit[m[2]])
+		// To the nearest twip: floor(20 * size + 1/2) / 20.
+		size.Mul(size, big.NewRat(20, 1)).Add(size, big.NewRat(1, 2))
+		size.SetFrac(new(big.Int).Quo(size.Num(), size.Denom()), big.NewInt(20))
+	}
+	if size.Cmp(big.NewRat(1, 2)) < 0 || size.Cmp(big.NewRat(100000, 1)) > 0 {
+		return "", false
+	}
+	return strings.TrimSuffix(strings.TrimRight(size.FloatString(2), "0"), "."), true
+}
+
 // applyRPr applies the properties of the w:rPr rpr (nil for none) to f.
 // A value outside its type, or one CSS cannot show, is left out: the
 // character keeps what the cascade gave it so far.
@@ -182,8 +221,8 @@ func applyRPr(rpr *tree.Node, f *charFmt) {
 				f.color = "#" + ascii.Lower(v)
 			}
 		case "sz":
-			if hp, ok := model.ParseU32(v); ok && hp >= 1 && hp <= 200000 {
-				f.size = fmt.Sprint(float64(hp)/2) + "pt"
+			if size, ok := fontSizePoints(v); ok {
+				f.size = size + "pt"
 			}
 		case "rFonts":
 			// An empty name names no font: the next attribute, else
@@ -629,6 +668,33 @@ func TestBadRunValues(t *testing.T) {
 	for _, v := range []string{"", "final", "original"} {
 		if st := checkCascade(t, b, v, true); st.Chars == 0 || st.Mismatches != 0 {
 			t.Errorf("view %q: %+v\n%s", v, st, m)
+		}
+	}
+}
+
+// TestCascadeSizes checks both sides of the cascade property on each form
+// of a font size (w:ST_HpsMeasure): read and the test's own resolver
+// give the size written here.
+func TestCascadeSizes(t *testing.T) {
+	for _, c := range []struct{ val, want string }{
+		{"40", "20pt"}, {"21", "10.5pt"}, {"20pt", "20pt"}, {"11.3pt", "11.3pt"}, {"0.5in", "36pt"},
+		{"1cm", "28.35pt"}, {"10mm", "28.35pt"}, {"2pc", "24pt"}, {"1pi", "12pt"}, {"100pt", "100pt"},
+		{"0.1pt", ""}, {"-20pt", ""}, {"20px", ""}, {"0", ""},
+	} {
+		if got, ok := fontSizePoints(c.val); ok != (c.want != "") || ok && got+"pt" != c.want {
+			t.Errorf("%s: the resolver gives %q, want %q", c.val, got, c.want)
+		}
+		b := buildDocx(t, part{"word/document.xml", docHead + `<w:p w14:paraId="00000001"><w:r><w:rPr><w:sz w:val="` + c.val + `"/></w:rPr><w:t>a</w:t></w:r></w:p>` + docTail})
+		r, err := Read(b, "document", "", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := r.Value["markup"].(string)
+		if c.want == "" && strings.Contains(m, "font-size") || c.want != "" && !strings.Contains(m, "font-size:"+c.want+";") {
+			t.Errorf("%s: markup %s, want size %q", c.val, m, c.want)
+		}
+		if st := checkCascade(t, b, "", true); st.Chars != 1 || st.Mismatches != 0 {
+			t.Errorf("%s: %+v", c.val, st)
 		}
 	}
 }
