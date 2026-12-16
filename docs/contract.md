@@ -23,7 +23,7 @@ page is the target; `docs/plan.md` says what is implemented.
 <tool> validate <file> [--against <original>]  docx: every fault in the file
 <tool> create <doc.html|-> [--dry-run] -o <out>     docx: a new document from HTML
 <tool> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
-<tool> xml   <file> <address>            pptx, vsdx: source bytes of one object
+<tool> xml   <file> <address>            pptx, vsdx: source bytes of one object; docx: also of a part, or the list of parts
 <tool> render <file> ... -o <out.png>    pptx, vsdx: picture of a slide or page
 <tool> help [<command>|ops|<op>|html|schema|values|fonts]   same text as --help
 <tool> --version
@@ -3307,6 +3307,21 @@ form in `read` output and in plans (`help values`).
   `"truncated":{"after":"<last at>"}` and a note.
 - **vsdx** `xml <file> page0/s5` prints the shape's source bytes, its
   nested shapes included.
+- **docx** `xml <file>` lists the package's parts as
+  `{"base","parts":[{"name","content_type","size"}]}`, `name` as `apply`'s
+  `parts` writes it (`/word/document.xml`), `content_type` the type the
+  content types stream gives the name (empty when it gives none, or the
+  package has no stream), `size` in bytes. `xml <file>
+  <part>` prints that part's bytes exactly as the file holds them (the
+  name with or without its leading slash, case ignored); a part that is
+  not XML is refused with `usage`. `xml <file> <address>` prints the
+  source bytes of the paragraph `read` shows with that `id`, in the main
+  document, a header, a footer or a note: the `<w:p>` element as the part
+  writes it, without the namespace declarations of its ancestors. A
+  paragraph whose address the file does not yet hold (`read` gives it
+  one; the tool writes it the first time it saves the document) prints
+  without `w14:paraId`. An address no paragraph has is `not_found`. The
+  output is the XML itself, not JSON, except for the list of parts.
 - The same thing has the same shape in every kind and view that shows it
   (a comment thread in `--kind document` and `--kind comments`).
 

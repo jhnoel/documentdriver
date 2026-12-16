@@ -33,7 +33,11 @@ same_as_row points to an earlier row layout in this table (1-based).
 Each row retains its own text and addresses in markup.
 A cell's properties are inline or a zero-based index into cell_properties.
 HTML retains direct formatting and names paragraph and character styles
-with data-style. --kind styles lists their resolved CSS.`,
+with data-style. --kind styles lists their resolved CSS.
+
+read is a projection of the package's XML. Each paragraph's id is its
+address in the XML: docx xml <file> <id> prints that <w:p> as the file
+holds it, and docx xml <file> lists the parts.`,
 }
 
 var findCommand = &cli.Command{
