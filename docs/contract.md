@@ -178,7 +178,7 @@ error.
 | --- | --- | --- | --- |
 | `usage` | unknown command or flag, missing argument, bad flag value | no | 2 |
 | `io` | a file the caller named (the document, the plan, an image, the output) cannot be read or written. A damaged zip member inside the document is not `io` (§10) | – | 1 |
-| `invalid_json` | the plan is not JSON, has a duplicate key, or nests more than 128 levels deep (contract change, owner sign-off pending) | no | 1 |
+| `invalid_json` | the plan is not JSON, has a duplicate key, or nests more than 128 levels deep | no | 1 |
 | `invalid_plan` | the plan's shape is wrong: unknown or missing field, wrong type, unknown op, empty `ops` (path `ops`), unsupported `contract` | no | 1 |
 | `invalid_operation` | an op's values break a rule (`path` names the field), including HTML the format cannot store | no | 1 |
 | `invalid_document` | the container is unreadable (not a zip, no main part) or a safety limit trips (§10). Never for a defect in a part the command did not need | yes | 1 |
@@ -192,8 +192,7 @@ error.
 | `internal` | a bug in the tool | – | 1 |
 
 docx: `invalid_plan` is the plan's shape; a number of the right kind with
-a wrong sign, range or step is `invalid_operation` at its field (contract
-change, owner sign-off pending).
+a wrong sign, range or step is `invalid_operation` at its field.
 
 For document errors `path` is `ops[n]`, or the field when one field is
 at fault (`ops[n].at`, `ops[n].select`). pptx places every operation
@@ -236,8 +235,7 @@ Rules for both tools:
 - Unknown keys are errors at every level. `null` is not a value: leave a
   field out (one exception: a cell of xlsx `range.set` `values`, §7a).
   Duplicate keys are errors. Numbers are plain JSON numbers. A plan
-  nested more than 128 levels deep is `invalid_json` (contract change,
-  owner sign-off pending).
+  nested more than 128 levels deep is `invalid_json`.
 - All or nothing: if any op fails, no file changes.
 - A plan that changes nothing writes nothing.
 - Values take the form `read` shows them in.
@@ -601,7 +599,7 @@ group alias in the list expands in place.
 The operation applies the same properties once per distinct paragraph.
 A bad list target identifies its original array index and rejects the plan.
 
-docx values (contract change, owner sign-off pending). These are the
+docx values. These are the
 ranges, units and shapes a docx plan's values take; `help <op>` renders
 them per operation.
 
@@ -2020,14 +2018,13 @@ from the same table.
   `at: "section:0A1B2C3D"` or `"section:2"`;
   header and footer ops name their section in `at`; `text.revise` takes
   `at` or `all: true` (the whole body), not both, and `within` narrows
-  either (a plan that leaves the target out is `invalid_plan`; contract
-  change, owner sign-off pending); comment
+  either (a plan that leaves the target out is `invalid_plan`); comment
   ops take `at: "comment:3"`; bookmark ops
   take `at: "bookmark:Name"`, with `name` only for the name being given
   and `to` for the new anchor of `bookmark.move`; equation ops take
   `at: "0A1B2C3D/equation:2"`, and
-  `equation.replace` takes `latex`; MathML is refused (contract change,
-  owner sign-off pending); row, column and
+  `equation.replace` takes `latex`; MathML is refused;
+  row, column and
   cell ops take the row, column or cell address; revision ops take `at` or
   `all: true`, not both: `at` is one revision (`revision:7`) or a list
   of body paragraphs, meaning the revisions in them (their content,
@@ -2038,8 +2035,7 @@ from the same table.
   paragraph); `all` is every revision of the body and of the headers
   and footers the sections use, and for `revision.accept` and
   `revision.reject` of the footnotes and endnotes too, as Word's Accept
-  All and Reject All (contract change, owner sign-off pending;
-  `revision.convert_to_formatting` leaves the notes).
+  All and Reject All (`revision.convert_to_formatting` leaves the notes).
   `revision:n` names the one revision with that id among those `read
   --kind revisions` lists: the body's, then the headers' and footers',
   then the footnotes' and endnotes' (each listed with its `part`), so
@@ -2048,13 +2044,12 @@ from the same table.
   input gives one id to several revisions, `revision:n` names none of
   them and is refused with `unreadable_target` naming the parts. `revision.convert_to_formatting`
   takes the id of a body, header or footer revision only (a note's is
-  `not_found`) and converts every revision holding it. Contract change, owner sign-off pending. An optional `author` narrows `all` or
+  `not_found`) and converts every revision holding it. An optional `author` narrows `all` or
   a paragraph list to that author's revisions (not one revision).
   Settling a paragraph mark's revision can join its paragraph with the
   next one. A link that accepting or rejecting leaves without content goes
   (its bookmarks and other range markers stay in its place), and the
-  `final` and `original` views show it so (contract change, owner sign-off
-  pending).
+  `final` and `original` views show it so.
 - **pptx** fields follow it too: `at` (was `target`, `targets`, and
   `parent` on `object.add`, whose `at` is the slide or group to add
   into), `as` (was `alias`), `select` (was `find`), `to` on
@@ -2432,8 +2427,7 @@ An address is a string that names one thing in one document.
 
 - Composite addresses nest with `/`; a kind and its number join with `:`.
 - Numbers in addresses have no sign and no leading zero: `row:01`,
-  `table:+1` and `comment:007` are malformed (contract change, owner
-  sign-off pending).
+  `table:+1` and `comment:007` are malformed.
 - **Malformed and missing addresses** (all four tools). An address
   outside the forms above is `invalid_operation` at the field that holds
   it (`ops[n].at`, `ops[n].at[1]`, `ops[n].to`, `ops[n].from_glue`),
@@ -2677,7 +2671,7 @@ Attribute conventions, both tools:
   list or outline level), `data-color`, `data-highlight`, `data-kind`.
 - Equations are `<equation display="inline|block">LaTeX</equation>`.
 
-docx dialect (contract change, owner sign-off pending): the elements,
+docx dialect: the elements,
 attributes and style properties docx `html` knows. Any other is refused.
 Knowing one does not mean every surface takes it: `create` and each plan
 operation take those their own rules allow (`create` refuses `<ins>`,
@@ -2751,8 +2745,8 @@ are the author's insertion.
   (address it with the text ops and `paragraph.format`). Sent back, the `<sup>` keeps its note;
   a `<footnote>` or `<endnote>` always makes a new one. To `create`, the `<sup>` and its
   note in the `<aside>` make a new note with that content (§4).
-- A note goes with its last reference (contract change, owner sign-off
-  pending): when a plan removes every reference
+- A note goes with its last reference:
+  when a plan removes every reference
   to a note, with the paragraph, row, table or placeholder (a
   `delete` address) that held it, or by settling a revision, the note
   is removed too, and its paragraphs are listed in `deleted`. A
@@ -3058,8 +3052,7 @@ form in `read` output and in plans (`help values`).
   `properties` list the child elements of `w:tblPr`, `w:trPr` and
   `w:tcPr` (tracked change records left out) by local name, each with
   its attributes by local name and its own child elements shown the same
-  way, as `"tblBorders":{"top":{"val":"single","sz":"4"}}` (contract
-  change, owner sign-off pending).
+  way, as `"tblBorders":{"top":{"val":"single","sz":"4"}}`.
 - **xlsx** `read <file>` gives the workbook summary:
   `{"base","sheets":[{"id","name","state","dimension","tables","opaque"}],"names","tables","properties","notes"}`.
   `dimension` is the range the file stores; the used range is shown
