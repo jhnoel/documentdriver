@@ -98,10 +98,11 @@ func (env *Env) keepStory(h *core.Handle, part string, root *tree.Node, paras []
 	// The styles and the part's relationships are read once for the
 	// story, not once per paragraph.
 	reads := env.partReads(part)
+	// A new equation takes the formatting of the story's first.
 	eqTemplate := ""
-	for _, k := range pieces {
-		if model.IsLocal(k.nodes[0], "oMath") || model.IsLocal(k.nodes[0], "oMathPara") {
-			eqTemplate = math.RunProperties(k.nodes[0])
+	for _, p := range ps {
+		if eqs := model.CurrentEquations(p); len(eqs) > 0 {
+			eqTemplate = math.RunProperties(eqs[0])
 			break
 		}
 	}

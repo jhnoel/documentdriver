@@ -146,10 +146,13 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	if err != nil {
 		return err
 	}
+	// A new equation takes the formatting of the story's first.
 	eqTemplate := ""
-	for _, e := range id.Equations {
-		eqTemplate = math.RunProperties(e.Node)
-		break
+	for _, ref := range have {
+		if e, ok := id.Equations[ref]; ok {
+			eqTemplate = math.RunProperties(e.Node)
+			break
+		}
 	}
 	opt := build.Options{CharacterStyle: env.characterStyle, Identity: id, EquationRunProperties: eqTemplate, ComplexFields: track}
 	// Tracked, a story that the html leaves as it is records nothing, as
