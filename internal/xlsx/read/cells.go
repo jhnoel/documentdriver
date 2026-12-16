@@ -19,11 +19,11 @@ type CellsRequest struct {
 	Range, Sheet string
 	// View is --view (default model.ViewCells).
 	View model.View
-	// Limit is the most cells to return; 0 is no limit. cmd/xlsx passes
+	// Limit is the most cells to return; 0 is no limit. internal/xlsx/cli passes
 	// DefaultLimit when --limit is absent.
 	Limit int
 	// Group is --group: shared-formula groups as Groups (formulas view
-	// only; cmd/xlsx refuses it with another view: usage, path --group).
+	// only; internal/xlsx/cli refuses it with another view: usage, path --group).
 	Group bool
 	// Styles is --detail styles: the stored cells' formats as Styles
 	// regions.

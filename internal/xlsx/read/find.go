@@ -23,7 +23,7 @@ type FindRequest struct {
 	Sheet string
 	// View is model.ViewValues (default) or model.ViewFormulas.
 	View model.View
-	// Limit is the most matches; 0 is no limit. cmd/xlsx passes
+	// Limit is the most matches; 0 is no limit. internal/xlsx/cli passes
 	// DefaultLimit when --limit is absent.
 	Limit int
 }

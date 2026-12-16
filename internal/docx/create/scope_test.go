@@ -45,7 +45,7 @@ var scopePath = regexp.MustCompile(`html[<@]?[a-z-]*>?`)
 // lists builds, and each path it lists is where a refusal is reported,
 // with no path unlisted.
 func TestScope(t *testing.T) {
-	_, refused, ok := strings.Cut(Scope, "\nRefused")
+	_, refused, ok := strings.Cut(Scope(), "\nRefused")
 	if !ok {
 		t.Fatal("Scope lists no refusals")
 	}

@@ -41,6 +41,9 @@ type Command struct {
 	Help    string
 	// Hidden commands run but are not listed.
 	Hidden bool
+	// NoDocument marks a command whose first argument is not a document
+	// of the format (create's plan or HTML), so its format must be named.
+	NoDocument bool
 }
 
 // Parsed is what a command line held.
@@ -50,6 +53,8 @@ type Parsed struct {
 	values map[string]string
 	// Help is set when --help was given; nothing else was checked.
 	Help bool
+	// format is the format the command runs as: its result's format key.
+	format string
 }
 
 // Has reports whether the flag was given.
@@ -92,14 +97,14 @@ func (c *Command) flag(name string) (Flag, bool) {
 
 // usageErr builds a usage error for the command, hinting at its help.
 func (c *Command) usageErr(tool, path, format string, args ...any) *Error {
-	return Errorf(CodeUsage, path, format, args...).WithHint("run `" + tool + " help " + c.Name + "`")
+	return Errorf(CodeUsage, path, format, args...).WithHint("run `" + Spell(tool, "help "+c.Name) + "`")
 }
 
 // Parse parses the arguments after the command name: --name value or
 // --name=value anywhere, -o as --out, -h as --help, "--" ending flags,
 // and "-" as a positional. Anything else is a usage error.
 func (c *Command) Parse(tool string, args []string) (*Parsed, *Error) {
-	p := &Parsed{values: map[string]string{}}
+	p := &Parsed{values: map[string]string{}, format: tool}
 	onlyArgs := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -156,10 +161,10 @@ func (c *Command) Parse(tool string, args []string) (*Parsed, *Error) {
 	return p, nil
 }
 
-// Usage is the command's usage line.
+// Usage is the command's usage line, for the format tool.
 func (c *Command) Usage(tool string) string {
 	var b strings.Builder
-	b.WriteString(tool + " " + c.Name)
+	b.WriteString(Spell(tool, c.Name))
 	for _, a := range c.Args {
 		b.WriteString(" <" + a + ">")
 	}

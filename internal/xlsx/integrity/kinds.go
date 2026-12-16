@@ -9,7 +9,7 @@ type KindDoc struct {
 
 // Kinds returns every finding kind with what it means, in the order
 // findings.go declares them. `xlsx help hazards` is generated from it;
-// cmd/xlsx's TestHelpHazards fails when a kind of findings.go is
+// internal/xlsx/cli's TestHelpHazards fails when a kind of findings.go is
 // missing here.
 func Kinds() []KindDoc {
 	return []KindDoc{

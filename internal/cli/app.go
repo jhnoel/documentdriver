@@ -11,9 +11,9 @@ import (
 // when it fails, having written nothing to stdout.
 type Handler func(p *Parsed, stdout io.Writer) error
 
-// App is one binary: its commands, help topics and version.
+// App is one format of the program: its commands, help topics and version.
 type App struct {
-	// Tool is the binary's name; Version its release.
+	// Tool is the format's name ("docx"); Version the program's release.
 	Tool, Version string
 	// Summary is one line about the tool.
 	Summary string
@@ -25,6 +25,9 @@ type App struct {
 	// operation's reference).
 	Topics map[string]func() string
 	Topic  func(name string) (string, bool)
+	// Debug, when set, runs the hidden debug command, whose output is
+	// outside the contract.
+	Debug func(args []string, stdout, stderr io.Writer) int
 }
 
 // command returns the named command, or nil when the app has none.
@@ -40,7 +43,7 @@ func (a *App) command(name string) *Command {
 // Usage is the top-level help.
 func (a *App) Usage() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\nusage: %s <command> [arguments]\n\ncommands:\n", a.Summary, a.Tool)
+	fmt.Fprintf(&b, "%s\n\nusage: %s\n\ncommands:\n", a.Summary, Spell(a.Tool, "<command> [arguments]"))
 	for _, c := range a.Commands {
 		if !c.Hidden {
 			fmt.Fprintf(&b, "  %-8s %s\n", c.Name, c.Summary)
@@ -52,7 +55,7 @@ func (a *App) Usage() string {
 	}
 	sortStrings(topics)
 	fmt.Fprintf(&b, "  %-8s help [<command>%s]\n", "help", prefixedBar(topics))
-	fmt.Fprintf(&b, "\n%s --version prints the tool, release and contract version.\nThe contract is docs/contract.md: one JSON result on stdout; on failure\none errors object on stderr and exit 1 (2 for a wrong command line).\n", a.Tool)
+	fmt.Fprintf(&b, "\n%s prints the tool, release and contract version.\nThe contract is docs/contract.md: one JSON result on stdout; on failure\none errors object on stderr and exit 1 (2 for a wrong command line).\n", Spell(a.Tool, "--version"))
 	return b.String()
 }
 
@@ -89,65 +92,86 @@ func (a *App) help(topic string) (string, *Error) {
 			return text, nil
 		}
 	}
-	return "", Errorf(CodeUsage, "", "no help for %q", topic).WithHint("run `" + a.Tool + " help`")
+	return "", Errorf(CodeUsage, "", "no help for %q", topic).WithHint("run `" + Spell(a.Tool, "help") + "`")
 }
 
-// Run is the binary: it parses the command line, runs the command and
+// Run runs a format's command line: it parses it, runs the command and
 // returns the exit code. On failure stdout is empty and stderr holds one
-// errors object.
+// errors object, which names the format.
 func (a *App) Run(args []string, stdout, stderr io.Writer) int {
+	fail := func(err error) int { return WriteErrors(stderr, a.Tool, err) }
+	hint := "run `" + Spell(a.Tool, "help") + "`"
 	if len(args) == 0 {
-		return WriteErrors(stderr, Errorf(CodeUsage, "", "no command").WithHint("run `"+a.Tool+" help`"))
+		return fail(Errorf(CodeUsage, "", "no command").WithHint(hint))
 	}
-	text := func(s string, err *Error) int {
+	help := func(topic string) int {
+		s, err := a.help(topic)
 		if err != nil {
-			return WriteErrors(stderr, err)
+			return fail(err)
 		}
-		if _, werr := io.WriteString(stdout, s); werr != nil {
-			return WriteErrors(stderr, Errorf(CodeIO, "", "write the help: %v", werr))
-		}
-		return ExitOK
+		return writeText(stdout, stderr, a.Tool, s)
 	}
 	switch args[0] {
 	case "-h", "--help":
-		return text(a.help(""))
+		return help("")
 	case "help":
 		switch len(args) {
 		case 1:
-			return text(a.help(""))
+			return help("")
 		case 2:
-			return text(a.help(args[1]))
+			return help(args[1])
 		}
-		return WriteErrors(stderr, Errorf(CodeUsage, "", "help takes one topic"))
-	case "--version":
-		b, err := marshal(struct {
-			Tool     string `json:"tool"`
-			Version  string `json:"version"`
-			Contract int    `json:"contract"`
-		}{a.Tool, a.Version, Contract})
-		if err != nil {
-			return WriteErrors(stderr, err)
+		return fail(Errorf(CodeUsage, "", "help takes one topic"))
+	case "debug":
+		if a.Debug != nil {
+			return a.Debug(args[1:], stdout, stderr)
 		}
-		return text(string(b)+"\n", nil)
 	}
 	c := a.command(args[0])
 	if c == nil {
-		return WriteErrors(stderr, Errorf(CodeUsage, "", "unknown command %q", args[0]).WithHint("run `"+a.Tool+" help`"))
+		return fail(Errorf(CodeUsage, "", "%s has no command %s", a.Tool, args[0]).WithHint(hint))
 	}
 	p, perr := c.Parse(a.Tool, args[1:])
 	if perr != nil {
-		return WriteErrors(stderr, perr)
+		return fail(a.naming(c, perr))
 	}
 	if p.Help {
-		return text(c.HelpText(a.Tool), nil)
+		return help(c.Name)
 	}
 	// The result is buffered so that a failure leaves stdout empty.
 	var out strings.Builder
 	if err := a.Handlers[c.Name](p, &out); err != nil {
-		return WriteErrors(stderr, err)
+		return fail(a.naming(c, err))
 	}
 	if _, err := io.WriteString(stdout, out.String()); err != nil {
-		return WriteErrors(stderr, Errorf(CodeIO, "", "write the result: %v", err))
+		return fail(Errorf(CodeIO, "", "write the result: %v", err))
+	}
+	return ExitOK
+}
+
+// naming returns err with the command in front of the message of each
+// entry about the command line (usage): "xlsx read: unknown flag
+// --view". Which grammar applied is not plain from a command line that
+// leaves the format out.
+func (a *App) naming(c *Command, err error) error {
+	es := AsErrors(err)
+	out := make(Errors, len(es))
+	for i, e := range es {
+		out[i] = e
+		if e.Code == CodeUsage {
+			named := *e
+			named.Message = a.Tool + " " + c.Name + ": " + e.Message
+			out[i] = &named
+		}
+	}
+	return out
+}
+
+// writeText writes a text answer (help, --version) and returns the exit
+// code; format is the format it is about, or "".
+func writeText(stdout, stderr io.Writer, format, s string) int {
+	if _, err := io.WriteString(stdout, s); err != nil {
+		return WriteErrors(stderr, format, Errorf(CodeIO, "", "write the help: %v", err))
 	}
 	return ExitOK
 }

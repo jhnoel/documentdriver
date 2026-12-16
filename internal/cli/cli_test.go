@@ -179,7 +179,6 @@ func TestAppRun(t *testing.T) {
 		{[]string{"nope"}, 2, "", "usage", ""},
 		{nil, 2, "", "usage", ""},
 		{[]string{"read", "missing"}, 1, "", "io", ""},
-		{[]string{"--version"}, 0, `{"tool":"tool","version":"0.1.0","contract":1}` + "\n", "", ""},
 		{[]string{"help", "ops"}, 0, "the ops\n", "", ""},
 		{[]string{"help", "zzz"}, 2, "", "usage", ""},
 	} {
@@ -195,9 +194,10 @@ func TestAppRun(t *testing.T) {
 			continue
 		}
 		var got struct {
+			Format string  `json:"format"`
 			Errors []Error `json:"errors"`
 		}
-		if err := json.Unmarshal(stderr.Bytes(), &got); err != nil || len(got.Errors) != 1 {
+		if err := json.Unmarshal(stderr.Bytes(), &got); err != nil || got.Format != "tool" || len(got.Errors) != 1 {
 			t.Errorf("%v: stderr is not one errors object: %q", c.args, stderr.String())
 			continue
 		}
@@ -207,7 +207,7 @@ func TestAppRun(t *testing.T) {
 	}
 	for _, args := range [][]string{{"help"}, {"--help"}, {"read", "--help"}, {"help", "read"}} {
 		var stdout, stderr bytes.Buffer
-		if exit := testApp().Run(args, &stdout, &stderr); exit != 0 || !strings.Contains(stdout.String(), "usage: tool") || stderr.Len() != 0 {
+		if exit := testApp().Run(args, &stdout, &stderr); exit != 0 || !strings.Contains(stdout.String(), "usage: documentdriver tool") || stderr.Len() != 0 {
 			t.Errorf("%v: exit %d, stdout %q", args, exit, stdout.String())
 		}
 	}

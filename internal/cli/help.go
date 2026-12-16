@@ -168,7 +168,7 @@ func OpsHelp(tool, intro string, ops []OpDoc) string {
 		}
 		fmt.Fprintf(&b, "%-*s  %s\n", width, op.Name, line)
 	}
-	fmt.Fprintf(&b, "\n`%s help <op>` gives one operation's fields, types and rules.\n", tool)
+	fmt.Fprintf(&b, "\n`%s` gives one operation's fields, types and rules.\n", Spell(tool, "help <op>"))
 	return b.String()
 }
 

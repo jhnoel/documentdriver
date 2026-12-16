@@ -72,22 +72,22 @@ linters:
     rules:
       - linters: [errcheck]
         text: 'Error return value of `fmt\.(Fprint|Fprintf|Fprintln)` is not checked'
-        path: '^(cmd|tools|eval)/'
+        path: '^(internal/(docx|pptx|xlsx|vsdx)/cli|tools|eval)/'
         # CLI diagnostics and results go to stdout/stderr; a failed write to a
         # closed pipe is not actionable and the exit status carries the result.
       - linters: [gosec]
         text: 'G304:'
-        path: '^(cmd|tools|eval)/'
+        path: '^(tools|eval)/'
         # The CLIs open exactly the paths their caller names (AGENTS.md:
         # the tool writes only to paths its caller gave it).
       - linters: [gosec]
         text: 'G(301|306):'
-        path: '^(cmd|tools|eval)/'
+        path: '^(tools|eval)/'
         # Files and directories the CLIs write are deliverables for the user
         # (decks, reports, results) and need normal 0644/0755 modes.
       - linters: [gosec]
         text: 'G(204|702):'
-        path: '^(cmd|tools|eval)/'
+        path: '^(tools|eval)/'
         # The renderer, oracle and pi launchers run commands named by flags or
         # fixed in the harness, never taken from a document.
       - linters: [gosec]
@@ -96,7 +96,7 @@ linters:
         # Tests read fixtures and write under t.TempDir().
       - linters: [gosec]
         text: 'G703:'
-        path: '^(cmd|tools|eval)/'
+        path: '^(internal/(docx|pptx|xlsx|vsdx)/cli|tools|eval)/'
         # Same as G304: paths come from the CLI's caller, not from a document.
       - linters: [gosec]
         text: 'G(115|122|404|703):'
@@ -106,7 +106,7 @@ linters:
         # under t.TempDir() or the repo's testdata.
       - linters: [errcheck]
         text: 'Error return value of `(os\.Remove|os\.RemoveAll|syscall\.Kill|fs\.Parse|tw\.Flush|stdout\.Write|[A-Za-z0-9_.]+\.Close)` is not checked'
-        path: '^(cmd|tools|eval)/'
+        path: '^(internal/(docx|pptx|xlsx|vsdx)/cli|tools|eval)/'
         # CLIs and harnesses: cleanup after the result is decided, best-effort
         # process kills, tabwriter and stdout output, flag.FlagSet with
         # ExitOnError (Parse never returns an error), and Close on handles

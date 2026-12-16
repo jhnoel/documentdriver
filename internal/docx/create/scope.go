@@ -1,11 +1,15 @@
 package create
 
-import "github.com/jhnoel/documentdriver/internal/docx/html"
+import (
+	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/docx/html"
+)
 
 // Scope is what create builds and what it refuses, for `docx help create`
 // (the command's help is its introduction followed by Scope). TestScope
 // builds every family it lists and checks every refusal path it lists.
-const Scope = `Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of
+func Scope() string {
+	return `Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of
 the new document: Normal, Title, Quote, Heading1 to Heading6), paragraph
 CSS (text-align, margins, text-indent, line-height) and ` + html.IndentCharsAttr + `
 (indents in characters), inline content (formatted runs, links, line
@@ -40,7 +44,7 @@ wrappers and derived attributes (ids, data-section, the page
 attributes, data-ref on an equation or a page field, and data-marker) are
 ignored. An
 image read shows is an asset address (src="assets/i1.png"): put the
-asset's data_url from docx read --kind assets in src.
+asset's data_url from ` + cli.Spell("docx", "read --kind assets") + ` in src.
 
 Refused, with nothing written (invalid_operation; path names what is
 refused):
@@ -84,5 +88,6 @@ refused):
                            other than page-number and page-count, a link
                            in a link, table structure out of place or
                            wider than 63 grid columns, HTML that does not
-                           parse (strict HTML5: docx help html), and no
+                           parse (strict HTML5: ` + cli.Spell("docx", "help html") + `), and no
                            paragraph at all.`
+}

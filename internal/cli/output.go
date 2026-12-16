@@ -32,6 +32,48 @@ func WriteJSON(w io.Writer, b []byte, pretty bool) error {
 	return nil
 }
 
+// Result returns the writer a command writes its JSON result to: it
+// adds "format", the format the command ran as, as the object's first
+// key, in the layout --pretty asks for, and passes the rest on as it
+// comes. A result always has keys of its own (base).
+func (p *Parsed) Result(w io.Writer) io.Writer {
+	open := `{"format":"` + p.format + `",`
+	if p.Has("pretty") {
+		open = "{\n  \"format\": \"" + p.format + "\","
+	}
+	return &resultWriter{w: w, open: open}
+}
+
+// WriteResult writes b, a command's JSON result, as WriteJSON does, with
+// its format first (Result).
+func (p *Parsed) WriteResult(w io.Writer, b []byte) error {
+	return WriteJSON(p.Result(w), b, p.Has("pretty"))
+}
+
+// resultWriter replaces the opening brace of the JSON object written
+// through it with open.
+type resultWriter struct {
+	w    io.Writer
+	open string
+	done bool
+}
+
+// Write passes b on, the first brace replaced.
+func (r *resultWriter) Write(b []byte) (int, error) {
+	if r.done || len(b) == 0 {
+		return r.w.Write(b)
+	}
+	if b[0] != '{' {
+		return 0, Errorf(CodeInternal, "", "the result is not a JSON object")
+	}
+	r.done = true
+	if _, err := io.WriteString(r.w, r.open); err != nil {
+		return 0, err
+	}
+	n, err := r.w.Write(b[1:])
+	return n + 1, err
+}
+
 // Marshal is the JSON of v without HTML escaping, for results built from
 // Go values.
 func Marshal(v any) ([]byte, error) { return marshal(v) }

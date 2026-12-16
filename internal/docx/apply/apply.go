@@ -266,6 +266,14 @@ type folded struct {
 // diag returns a Diagnostic with the given code and message.
 func diag(code, msg string) *Diagnostic { return &Diagnostic{Code: code, Message: msg} }
 
+// sourceInvalid is the Diagnostic of an input that cannot be opened as a
+// Word document, in opc's words (cli.Explain), with its detail.
+func sourceInvalid(err error) *Diagnostic {
+	d := diag("source_invalid", cli.Explain(err))
+	d.Detail = cli.ExplainDetail(err)
+	return d
+}
+
 // emptyReport returns a Report whose StoppedAt is -1.
 func emptyReport() *Report { return &Report{StoppedAt: -1} }
 
@@ -279,7 +287,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	// while the operations run.
 	inDoc, err := model.OpenDocument(input)
 	if err != nil {
-		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(err))}, nil
+		return &folded{report: emptyReport(), diag: sourceInvalid(err)}, nil
 	}
 	before := readFacts(inDoc)
 	sections := inputSections(inDoc)
@@ -298,14 +306,14 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		return ws
 	})
 	if err != nil {
-		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(err))}, nil
+		return &folded{report: emptyReport(), diag: sourceInvalid(err)}, nil
 	}
 	defer tx.Rollback()
 	if openErr != nil {
 		if errors.Is(openErr, model.ErrParaIDSpace) {
 			return &folded{report: emptyReport(), diag: diag("paragraph_id_allocation", openErr.Error())}, nil
 		}
-		return &folded{report: emptyReport(), diag: diag("source_invalid", cli.Explain(openErr))}, nil
+		return &folded{report: emptyReport(), diag: sourceInvalid(openErr)}, nil
 	}
 	rep := &Report{StoppedAt: -1}
 	if len(p.Styles) > 0 {
@@ -467,7 +475,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	if _, ok := errors.AsType[*opc.PartError](err); ok {
 		// A member of the input the save must copy is too damaged to
 		// copy: the input is at fault (contract sections 2 and 10).
-		return &folded{report: rep, diag: diag("source_invalid", cli.Explain(err))}, nil
+		return &folded{report: rep, diag: sourceInvalid(err)}, nil
 	}
 	if err != nil {
 		return nil, err

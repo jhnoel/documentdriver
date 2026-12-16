@@ -258,7 +258,7 @@ func TestOneXMLLexer(t *testing.T) {
 			for _, im := range f.Imports {
 				imports[im.Path] = true
 			}
-			isXlsx := strings.HasPrefix(rel, "internal/xlsx/") || strings.HasPrefix(rel, "cmd/xlsx/")
+			isXlsx := strings.HasPrefix(rel, "internal/xlsx/")
 			ast.Inspect(f, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.BasicLit:
@@ -337,11 +337,16 @@ func dupQuoteTracking(body *ast.BlockStmt) bool {
 }
 
 // jsonAllowed lists where encoding/json may be called: the cli
-// package (cli.Marshal, cli.WriteJSON) and CLI glue under cmd/.
+// package (cli.Marshal, cli.WriteJSON) and CLI glue: cmd/ and each
+// format's internal/<format>/cli.
 // Directory entries end in "/".
 var jsonAllowed = map[string]string{
-	"internal/cli/": "cli.Marshal and cli.WriteJSON live here",
-	"cmd/":          "CLI glue",
+	"internal/cli/":      "cli.Marshal and cli.WriteJSON live here",
+	"cmd/":               "CLI glue",
+	"internal/docx/cli/": "CLI glue",
+	"internal/pptx/cli/": "CLI glue",
+	"internal/vsdx/cli/": "CLI glue",
+	"internal/xlsx/cli/": "CLI glue",
 }
 
 // jsonGrandfathered lists files that call encoding/json.Marshal,
@@ -359,7 +364,7 @@ var jsonGrandfathered = map[string]string{
 
 // TestJSONThroughCLI fails on a call of encoding/json.Marshal,
 // MarshalIndent or NewEncoder (by type info) outside
-// internal/cli and cmd/. Use cli.Marshal or cli.WriteJSON.
+// internal/cli, cmd/ and internal/<format>/cli. Use cli.Marshal or cli.WriteJSON.
 func TestJSONThroughCLI(t *testing.T) {
 	scan := dupUnits(t)
 	var violations []dupViolation
@@ -393,7 +398,6 @@ var cloneAllowed = map[string]string{
 // (frozen from E1's first run on the post-M7 tree; entries only
 // shrink).
 var clonePairAllowed = map[string]string{ //nolint:gosec // G101: pair keys name tokenizer.go files, no credential
-	"cmd/pptx/main.go:main=cmd/xlsx/main.go:main":                                                        "per-CLI main glue keep; docx/pptx consolidation pass",
 	"internal/docx/html/input.go:set=internal/pptx/ops/text/html.go:set":                                 "docx/pptx side left by this pass; docx/pptx consolidation pass",
 	"internal/docx/integrity/zip.go:countingReader.ReadByte=internal/opc/limits.go:countReader.ReadByte": "docx side left by this pass; docx consolidation pass",
 	"internal/docx/math/xml.go:escapeText=internal/docx/view/render.go:escapeText":                       "docx side left by this pass; docx consolidation pass",
@@ -688,7 +692,7 @@ func TestXlsxVocabulary(t *testing.T) {
 	for _, u := range scan.units {
 		for i, f := range u.files {
 			rel := u.names[i]
-			if !strings.HasPrefix(rel, "internal/xlsx/") && !strings.HasPrefix(rel, "cmd/xlsx/") {
+			if !strings.HasPrefix(rel, "internal/xlsx/") {
 				continue
 			}
 			imports := map[*ast.BasicLit]bool{}

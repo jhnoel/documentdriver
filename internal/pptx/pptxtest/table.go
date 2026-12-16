@@ -1,5 +1,5 @@
 // Package pptxtest builds small slides for the pptx tests (model, view,
-// ops, apply, laws, cmd/pptx) on top of internal/testdeck's minimal deck.
+// ops, apply, laws, cli) on top of internal/testdeck's minimal deck.
 // It is imported only by tests. The table markup follows what PowerPoint
 // writes for an inserted table (a p:graphicFrame holding an a:tbl, as
 // in the corpus decks); every cell's text is authored by the builders.

@@ -160,6 +160,15 @@ type Detailer interface {
 	ExplainDetail() string
 }
 
+// ExplainDetail returns the detail of the first Detailer in err's chain,
+// or "": for a caller that turns err into a message of its own.
+func ExplainDetail(err error) string {
+	if d, ok := errors.AsType[Detailer](err); ok {
+		return d.ExplainDetail()
+	}
+	return ""
+}
+
 // Because returns an Error with code, path and message msg, whose
 // detail is what err says is wrong (Explain).
 func Because(code, path, msg string, err error) *Error {
@@ -187,17 +196,20 @@ func (es Errors) ExitCode() int {
 }
 
 // WriteErrors writes the errors object, the only thing a failed command
-// puts on stderr, and returns the exit code.
-func WriteErrors(stderr io.Writer, err error) int {
+// puts on stderr, and returns the exit code. format is the format the
+// command ran as, or "" when none was established: the object then has
+// no format key.
+func WriteErrors(stderr io.Writer, format string, err error) int {
 	es := AsErrors(err)
 	for _, e := range es {
-		if d, ok := errors.AsType[Detailer](e.Cause); ok && e.Detail == "" {
-			e.Detail = d.ExplainDetail()
+		if e.Detail == "" {
+			e.Detail = ExplainDetail(e.Cause)
 		}
 	}
 	b, merr := marshal(struct {
+		Format string `json:"format,omitempty"`
 		Errors Errors `json:"errors"`
-	}{es})
+	}{format, es})
 	if merr != nil {
 		b = []byte(`{"errors":[{"code":"internal","message":"cannot encode the errors"}]}`)
 	}

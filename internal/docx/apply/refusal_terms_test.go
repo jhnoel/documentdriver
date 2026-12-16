@@ -64,7 +64,7 @@ func termsDoc(t *testing.T) (path, first, last string) {
 // rulings A7, B14 and R6). A part that cannot be read is named in the
 // detail, never in the message. Package relationships that cannot be
 // read are no longer a refusal at an operation but an open failure
-// (ruling C-batch3-3, laws.MainPartCases in cmd/docx's TestOpenFailures);
+// (ruling C-batch3-3, laws.MainPartCases in internal/docx/cli's TestOpenFailures);
 // the row in their place cuts the core properties part, which the
 // document is given first (bases).
 func TestRefusalsInPlanTerms(t *testing.T) {

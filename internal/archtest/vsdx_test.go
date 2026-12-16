@@ -21,7 +21,7 @@ func vsdxVocabViolations(fset *token.FileSet, rel string, f *ast.File) []dupViol
 	if strings.HasPrefix(rel, "internal/vsdx/vsd/") || strings.HasSuffix(rel, "_test.go") {
 		return nil
 	}
-	if !strings.HasPrefix(rel, "internal/vsdx/") && !strings.HasPrefix(rel, "cmd/vsdx/") {
+	if !strings.HasPrefix(rel, "internal/vsdx/") {
 		return nil
 	}
 	imports := map[*ast.BasicLit]bool{}

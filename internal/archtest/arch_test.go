@@ -45,7 +45,8 @@ const (
 )
 
 // formats are the per-format trees under internal/. Nothing outside
-// internal/<format> imports it except that format's CLI (cmd/<format>) and
+// internal/<format> imports it except the program (cmd/documentdriver),
+// which imports only the format's CLI (internal/<format>/cli), and
 // the dev-only harnesses under eval/ and tools/: the shared engine
 // (internal/opc, internal/ooxml, ...) never depends on a format, and one
 // format never depends on the other.
@@ -62,15 +63,42 @@ func importsFormat(path string) string {
 	return ""
 }
 
-// mayImportFormat reports whether package pkg may import format f.
-func mayImportFormat(pkg, f string) bool {
-	for _, prefix := range []string{"/internal/" + f, "/cmd/" + f, "/eval", "/tools"} {
-		root := module + prefix
-		if pkg == root || strings.HasPrefix(pkg, root+"/") {
-			return true
+// mayImportFormat reports whether package pkg may import path, a package
+// of format f. The format's CLI (internal/<f>/cli) is for the program and
+// the harnesses only, and the program imports nothing else of a format.
+func mayImportFormat(pkg, f, path string) bool {
+	within := func(root string) bool { return pkg == module+root || strings.HasPrefix(pkg, module+root+"/") }
+	if within("/eval") || within("/tools") {
+		return true
+	}
+	if path == module+"/internal/"+f+"/cli" {
+		return pkg == module+"/cmd/documentdriver" || pkg == path
+	}
+	return within("/internal/" + f)
+}
+
+// TestMayImportFormat: who may import a format's packages and its CLI.
+func TestMayImportFormat(t *testing.T) {
+	for _, c := range []struct {
+		pkg, path string
+		want      bool
+	}{
+		{"/cmd/documentdriver", "/internal/xlsx/cli", true},
+		{"/cmd/documentdriver", "/internal/xlsx/read", false},
+		{"/cmd/xlsx", "/internal/xlsx/cli", false},
+		{"/cmd/xlsx", "/internal/xlsx/read", false},
+		{"/internal/xlsx/cli", "/internal/xlsx/read", true},
+		{"/internal/xlsx/read", "/internal/xlsx/cli", false},
+		{"/internal/docx/cli", "/internal/xlsx/cli", false},
+		{"/internal/docx/cli", "/internal/xlsx/read", false},
+		{"/internal/cli", "/internal/xlsx/cli", false},
+		{"/eval/cmd/pptxbench", "/internal/xlsx/cli", true},
+		{"/tools/memgate", "/internal/xlsx/read", true},
+	} {
+		if got := mayImportFormat(module+c.pkg, "xlsx", module+c.path); got != c.want {
+			t.Errorf("%s may import %s: %v, want %v", c.pkg, c.path, got, c.want)
 		}
 	}
-	return false
 }
 
 // treeMutators are the *tree.Node methods that change a document.
@@ -339,8 +367,8 @@ func TestArchitecture(t *testing.T) {
 				if path == pkgCorpus && !u.test {
 					report(name, is.Pos(), "imports internal/corpustest, the corpus runner, outside a test")
 				}
-				if fm := importsFormat(path); fm != "" && !mayImportFormat(u.pkg, fm) {
-					report(name, is.Pos(), "imports "+path+"; only internal/"+fm+", cmd/"+fm+", eval and tools may import internal/"+fm)
+				if fm := importsFormat(path); fm != "" && !mayImportFormat(u.pkg, fm, path) {
+					report(name, is.Pos(), "imports "+path+"; only internal/"+fm+", eval and tools may import internal/"+fm+", and only cmd/documentdriver, eval and tools its cli")
 				}
 			}
 			ast.Inspect(f, func(n ast.Node) bool {

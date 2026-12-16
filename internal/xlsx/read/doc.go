@@ -35,13 +35,13 @@
 //     (a binary .xlsb), or a workbook part that is not well-formed XML or
 //     has no <workbook> root. An encrypted workbook is a compound file,
 //     not a zip: the first case.
-//   - usage (cmd/xlsx checks): a bad --limit; --kind workbook with
+//   - usage (internal/xlsx/cli checks): a bad --limit; --kind workbook with
 //     --range or --sheet; --view, --limit or --group out of place.
 //   - invalid_operation: a malformed address (path --range or --sheet,
 //     detail the model.AddressError reason); a name or table that does
 //     not resolve to one plain range; a flag or kind A1 does not
 //     implement ("not yet supported", path the flag): --detail, --kind
-//     names|tables|styles|comments. cmd/xlsx checks --kind first: a kind
+//     names|tables|styles|comments. internal/xlsx/cli checks --kind first: a kind
 //     other than workbook is this error whatever else is given, before
 //     any usage check.
 //   - not_found: a sheet, name, table or table column the workbook does

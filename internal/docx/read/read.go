@@ -133,20 +133,15 @@ func unreadable(detail string) error {
 	return &cli.Error{Code: cli.CodeUnreadableTarget, Path: "--kind", Message: "the part this kind reads cannot be read", Detail: detail}
 }
 
-// invalid is the error for a file that cannot be opened as a Word
-// document at all.
-func invalid(msg string) error {
-	return &cli.Error{Code: cli.CodeInvalidDocument, Message: msg}
-}
-
-// parse opens the document; a failure is the rejection message, in
-// opc's words (cli.Explain), as the other tools give it (rule R7).
-func parse(b []byte) (*model.Document, string) {
+// parse opens the document; a file that cannot be opened as a Word
+// document at all is an invalid_document error in opc's words
+// (cli.Wrap), as the other tools give it (rule R7).
+func parse(b []byte) (*model.Document, error) {
 	d, err := model.OpenDocument(b)
 	if err != nil {
-		return nil, cli.Explain(err)
+		return nil, cli.Wrap(cli.CodeInvalidDocument, "", err)
 	}
-	return d, ""
+	return d, nil
 }
 
 // Kinds are the read kinds, in help order.
@@ -159,9 +154,9 @@ var Kinds = []string{"document", "comments", "revisions", "bookmarks", "styles",
 // a note, and the rest is read (docs/contract.md, section 10).
 func Read(input []byte, kind, viewName string, opt Options) (Result, error) {
 	res := Result{Base: SourceHash(input)}
-	st, msg := parse(input)
-	if st == nil {
-		return Result{}, invalid(msg)
+	st, err := parse(input)
+	if err != nil {
+		return Result{}, err
 	}
 	opt.mark("read parsed")
 	var value Object
@@ -225,9 +220,9 @@ func listing(v Object, kind string) Object {
 // text, never the folded one.
 func Find(input []byte, query string, ignoreCase bool, viewName string, opt Options) (Result, error) {
 	res := Result{Base: SourceHash(input)}
-	st, msg := parse(input)
-	if st == nil {
-		return Result{}, invalid(msg)
+	st, err := parse(input)
+	if err != nil {
+		return Result{}, err
 	}
 	opt.mark("find parsed")
 	v, rv := model.All, view.Markup

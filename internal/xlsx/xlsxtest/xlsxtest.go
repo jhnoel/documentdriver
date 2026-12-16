@@ -1,5 +1,5 @@
 // Package xlsxtest builds small workbooks for the xlsx write tests
-// (internal/xlsx/edit, ops, apply, shift, create, recalc, cmd/xlsx). It
+// (internal/xlsx/edit, ops, apply, shift, create, recalc, cli). It
 // is imported only by tests. The markup follows the Excel-written source
 // the experiment fixtures name (internal/xlsx/experiments_test.go,
 // provenance there): content types, relationship types and the styles

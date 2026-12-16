@@ -225,7 +225,7 @@ func TestMemoryBudget(t *testing.T) {
 // Cost.Time ratio.
 func TestScalingUsesTimeScales(t *testing.T) {
 	files := []string{
-		"cmd/vsdx/render_test.go",
+		"internal/vsdx/cli/render_test.go",
 		"internal/vsdx/doc/contents_test.go",
 		"internal/vsdx/edit/edit_test.go",
 		"internal/vsdx/edit/pages_test.go",
