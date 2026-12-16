@@ -45,7 +45,7 @@ func fixedDefs() map[string]obj {
 	return map[string]obj{
 		"SourceHash":       {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
 		"Points":           {"type": "number", "minimum": 0, "multipleOf": float(0.05)},
-		"SignedPoints":     {"type": "number", "minimum": -100000, "maximum": 100000, "multipleOf": float(0.05)},
+		"SignedPoints":     {"type": "number", "minimum": -1584, "maximum": 1584, "multipleOf": float(0.05)},
 		"ParagraphAddress": {"type": "string", "pattern": `^(?:[A-F0-9]{8}(?:~[1-9][0-9]*)?|\$[A-Za-z_][A-Za-z0-9_]*)$`},
 		"InsertAnchor":     {"type": "string", "pattern": `^(?:[A-F0-9]{8}(?:~[1-9][0-9]*)?|\$[A-Za-z_][A-Za-z0-9_]*|table:[1-9][0-9]*)$`},
 		"SectionAddress":   {"type": "string", "pattern": `^section:(?:[0-9A-Fa-f]{8}(?:~[1-9][0-9]*)?|[1-9][0-9]*|final|\$[A-Za-z_][A-Za-z0-9_]*)$`},

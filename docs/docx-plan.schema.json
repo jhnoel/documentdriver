@@ -345,8 +345,8 @@
       "type": "string"
     },
     "SignedPoints": {
-      "maximum": 100000,
-      "minimum": -100000,
+      "maximum": 1584,
+      "minimum": -1584,
       "multipleOf": 0.05,
       "type": "number"
     },

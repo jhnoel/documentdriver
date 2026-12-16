@@ -239,7 +239,7 @@ Change mode: Exact.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | space_before and space_after must be between 0 and 1584 points | by value, e.g. `space_before` |
-| 2 | paragraph indentation must be between -100000 and 100000 points | by value |
+| 2 | indent_left, indent_right and first_line_indent must be between -1584 and 1584 points | by value |
 | 3 | style must be non-empty | `style` |
 | 4 | alignment must be justify, not both | `alignment` |
 | 5 | invalid alignment | `alignment` |
