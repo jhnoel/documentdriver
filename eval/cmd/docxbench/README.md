@@ -5,7 +5,7 @@ byte-identical, independently authored fixtures for both arms. The harness
 alternates the order and gives each run a fresh working directory.
 
 ```sh
-go run ./eval/cmd/docxbench -baseline bin/docx-before -candidate bin/docx
+go run ./eval/cmd/docxbench -baseline bin/documentdriver-before -candidate bin/documentdriver
 ```
 
 This offline check uses reference plans, including separate and batched
@@ -13,7 +13,8 @@ paragraph assignments. It tests the binaries and grader. It does not run
 an agent or estimate its token use.
 
 For agent trials add `-runner ./your-adapter -pairs 20`. The executable
-receives three arguments, the absolute DOCX CLI path, a fresh document
+receives three arguments, the absolute path of the documentdriver executable (its
+DOCX commands are `<path> docx <command>`), a fresh document
 path to edit in place, and the task prompt. Give each invocation a fresh
 agent session with identical model settings, tool access and retry budget.
 Use only the supplied CLI to inspect and change the document. The adapter

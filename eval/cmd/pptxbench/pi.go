@@ -128,7 +128,7 @@ func piExtEnv(o *runOpts, t string, base, work string) []string {
 	if o.cond.Render {
 		render = "1"
 	}
-	return []string{"PPTXBENCH_PPTX=" + filepath.Join(base, "lib", "pptx"), "PPTXBENCH_WORK=" + work,
+	return []string{"PPTXBENCH_PPTX=" + filepath.Join(base, "lib", "documentdriver"), "PPTXBENCH_WORK=" + work,
 		"PPTXBENCH_VIEW=" + o.cond.View, "PPTXBENCH_RENDER=" + render, "PPTXBENCH_TASK=" + task}
 }
 

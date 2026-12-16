@@ -1,7 +1,7 @@
 // Command release builds a documentdriver release into a directory
-// (default dist/): every CLI under cmd/ for linux/amd64, linux/arm64 and
-// darwin/arm64 as <cmd>-<version>-<os>-<arch>, one Python wheel per
-// platform carrying the docx, pptx and xlsx binaries (packaging/python) —
+// (default dist/): the program for linux/amd64, linux/arm64 and
+// darwin/arm64 as documentdriver-<version>-<os>-<arch>, one Python wheel
+// per platform carrying it (packaging/python) —
 // the linux wheels under a compressed manylinux/musllinux tag set, one
 // file per architecture — and SHA256SUMS over all of them. Builds are
 // CGO_ENABLED=0 -trimpath with the version stamped into main.version,
@@ -34,6 +34,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/repo"
 )
 
@@ -110,15 +111,6 @@ func run(version, out string, checkOnly bool) error {
 
 // buildRelease writes the binaries, the wheels and SHA256SUMS into out.
 func buildRelease(root, version, pyVersion, out string) error {
-	cmds, err := commands(root)
-	if err != nil {
-		return err
-	}
-	for _, w := range wheelCommands {
-		if !slices.Contains(cmds, w) {
-			return fmt.Errorf("the wheel carries %s, but there is no cmd/%s", w, w)
-		}
-	}
 	pkg, err := readPackage(root)
 	if err != nil {
 		return err
@@ -128,28 +120,22 @@ func buildRelease(root, version, pyVersion, out string) error {
 	}
 	var files []string
 	for _, t := range targets {
-		bins := map[string][]byte{}
-		for _, c := range cmds {
-			name := binaryName(c, version, t)
-			p := filepath.Join(out, name)
-			fmt.Fprintf(os.Stderr, "build %s\n", name)
-			if err := build(root, c, version, t, p); err != nil {
-				return err
-			}
-			files = append(files, name)
-			if slices.Contains(wheelCommands, c) {
-				b, err := os.ReadFile(p) //nolint:gosec // G304: the binary just built
-				if err != nil {
-					return fmt.Errorf("read %s: %w", name, err)
-				}
-				bins[c] = b
-			}
+		name := binaryName(version, t)
+		p := filepath.Join(out, name)
+		fmt.Fprintf(os.Stderr, "build %s\n", name)
+		if err := build(root, version, t, p); err != nil {
+			return err
 		}
-		whl, err := makeWheel(pyVersion, t.WheelTags, pkg, bins)
+		files = append(files, name)
+		bin, err := os.ReadFile(p) //nolint:gosec // G304: the binary just built
+		if err != nil {
+			return fmt.Errorf("read %s: %w", name, err)
+		}
+		whl, err := makeWheel(pyVersion, t.WheelTags, pkg, map[string][]byte{cli.ProgramName: bin})
 		if err != nil {
 			return fmt.Errorf("wheel for %v: %w", t.WheelTags, err)
 		}
-		name := wheelName(pyVersion, t.WheelTags)
+		name = wheelName(pyVersion, t.WheelTags)
 		fmt.Fprintf(os.Stderr, "wheel %s\n", name)
 		if err := os.WriteFile(filepath.Join(out, name), whl, 0o644); err != nil { //nolint:gosec // G306: a release file others read
 			return fmt.Errorf("write %s: %w", name, err)
@@ -213,22 +199,16 @@ func checkRelease(out, version, pyVersion string) error {
 		return fmt.Errorf("read %s: %w", sumsName, err)
 	}
 	for _, t := range targets {
-		var bins int
-		for name := range listed {
-			if strings.HasSuffix(name, "-"+version+"-"+t.GOOS+"-"+t.GOARCH) {
-				bins++
-				if t.GOOS == runtime.GOOS && t.GOARCH == runtime.GOARCH {
-					tool := strings.TrimSuffix(name, "-"+version+"-"+t.GOOS+"-"+t.GOARCH)
-					if err := runVersion(filepath.Join(out, name), tool, version); err != nil {
-						return err
-					}
-				}
+		name := binaryName(version, t)
+		if !listed[name] {
+			return fmt.Errorf("%s does not list %s", sumsName, name)
+		}
+		if t.GOOS == runtime.GOOS && t.GOARCH == runtime.GOARCH {
+			if err := runProgram(filepath.Join(out, name), version); err != nil {
+				return err
 			}
 		}
-		if bins < len(wheelCommands) {
-			return fmt.Errorf("%s lists %d binaries for %s/%s", sumsName, bins, t.GOOS, t.GOARCH)
-		}
-		name := wheelName(pyVersion, t.WheelTags)
+		name = wheelName(pyVersion, t.WheelTags)
 		if !listed[name] {
 			return fmt.Errorf("%s does not list %s", sumsName, name)
 		}
@@ -240,8 +220,8 @@ func checkRelease(out, version, pyVersion string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		if got := sortedKeys(wbins); strings.Join(got, ",") != strings.Join(wheelCommands, ",") {
-			return fmt.Errorf("%s carries %v, want %v", name, got, wheelCommands)
+		if got := sortedKeys(wbins); !slices.Equal(got, []string{cli.ProgramName}) {
+			return fmt.Errorf("%s carries %v, want %s alone", name, got, cli.ProgramName)
 		}
 		if t.GOOS == runtime.GOOS && t.GOARCH == runtime.GOARCH {
 			if err := runWheelBinaries(wbins, "", version); err != nil {

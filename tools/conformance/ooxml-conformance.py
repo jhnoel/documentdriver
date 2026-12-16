@@ -11,7 +11,7 @@ differential rule are unchanged; the docx-specific CLI and operation
 scenarios are replaced by `pptx apply`.
 
 Every input deck is checked, and every plan is applied to its deck with
-`pptx apply`. With --docx-cli, docx outputs are checked too: the plans of
+`pptx apply`. With --docx, docx outputs are checked too: the plans of
 tools/conformance/docx-plans.jsonl (README there), applied with `docx
 apply` in track and direct mode to their sources, and `docx create` on
 each --docx-create HTML file. The plans on corpus documents need
@@ -53,7 +53,7 @@ Inputs, all optional but at least one plan source is needed:
   --repo-plans DIR      plans (eval/plans) applied to the corpus deck their task
                         names (--tasks DIR, task.json deck.path under --corpus)
 
-    uv run tools/conformance/ooxml-conformance.py --cli bin/pptx --decks DIR
+    uv run tools/conformance/ooxml-conformance.py --cli bin/documentdriver --decks DIR
 
 Requires uv (lxml comes from the inline script metadata) and the .NET SDK
 (10 or later). `--keep-outputs DIR` saves every applied output.
@@ -371,7 +371,7 @@ class Pptx:
 
     def apply(self, deck, plan, out):
         """Apply `plan` to `deck`, writing `out`; returns None or the reason it was rejected."""
-        result = subprocess.run([self.binary, 'apply', str(Path(deck).resolve()), str(Path(plan).resolve()), '-o', str(Path(out).resolve()), *SEED_ARGS],
+        result = subprocess.run([self.binary, 'pptx', 'apply', str(Path(deck).resolve()), str(Path(plan).resolve()), '-o', str(Path(out).resolve()), *SEED_ARGS],
                                 cwd=self.cwd, capture_output=True, text=True)
         if result.returncode != 0 or not Path(out).exists():
             return (result.stderr or result.stdout).strip().splitlines()[0][:300] if (result.stderr or result.stdout).strip() else 'failed'
@@ -423,7 +423,7 @@ class Docx:
 
     def apply(self, source, plan, out):
         """Apply plan (a JSON file) to source, writing out; returns None or why it was refused."""
-        result = subprocess.run([self.binary, 'apply', str(source), str(plan), '-o', str(out), *DOCX_CLOCK],
+        result = subprocess.run([self.binary, 'docx', 'apply', str(source), str(plan), '-o', str(out), *DOCX_CLOCK],
                                 capture_output=True, text=True)
         if result.returncode != 0:
             return (result.stderr or result.stdout).strip()[:300] or 'failed'
@@ -433,7 +433,7 @@ class Docx:
         return None
 
     def create(self, html, out):
-        result = subprocess.run([self.binary, 'create', str(html), '-o', str(out)], capture_output=True, text=True)
+        result = subprocess.run([self.binary, 'docx', 'create', str(html), '-o', str(out)], capture_output=True, text=True)
         if result.returncode != 0 or not Path(out).exists():
             return (result.stderr or result.stdout).strip()[:300] or 'failed'
         return None
@@ -533,7 +533,7 @@ def strict_values(binary, source):
     """The placeholder values of the Strict plans for one document, from `docx read`:
     P, the first body paragraph holding only plain text, and WORD, its first word;
     TABLE when the document has a table (table:1)."""
-    result = subprocess.run([binary, 'read', str(source)], capture_output=True, text=True)
+    result = subprocess.run([binary, 'docx', 'read', str(source)], capture_output=True, text=True)
     if result.returncode != 0:
         return {}
     document = json.loads(result.stdout)
@@ -610,7 +610,7 @@ def load_jobs(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--cli', default=str(ROOT / 'bin' / 'pptx'))
+    parser.add_argument('--cli', default=str(ROOT / 'bin' / 'documentdriver'))
     parser.add_argument('--decks', help='directory of fixture .pptx decks (and assets/ for plans)')
     parser.add_argument('--fixture-plans', default=str(HERE / 'plans'))
     parser.add_argument('--repo-plans', help='directory of plans whose task names a corpus deck (eval/plans)')
@@ -618,7 +618,7 @@ def main():
     parser.add_argument('--corpus', help='corpus directory (decks named by task.json deck.path)')
     parser.add_argument('--jobs', type=int, default=1, help='independent deck workers (default: 1)')
     parser.add_argument('--keep-outputs', metavar='DIR', help='save every applied output to DIR')
-    parser.add_argument('--docx-cli', help='the docx CLI: also check docx apply and create outputs')
+    parser.add_argument('--docx', action='store_true', help='also check docx apply and create outputs')
     parser.add_argument('--docx-corpus', help='the docx corpus (DOCX_CORPUS, filled by eval/corpus/fetch-docx.sh), for the plans on corpus files')
     parser.add_argument('--no-docx-strict', action='store_true',
                         help='do not apply docx-strict-plans.json to the Strict documents of --docx-corpus')
@@ -651,8 +651,8 @@ def main():
     else:
         with ProcessPoolExecutor(max_workers=args.jobs) as pool:
             results = list(pool.map(check_deck, jobs))
-    if args.docx_cli:
-        docx = str(Path(args.docx_cli).resolve())
+    if args.docx:
+        docx = binary
         keep_docx = keep
         loaded_docx = load_docx_jobs(args)
         if strict is not None and args.docx_corpus and not args.no_docx_strict:

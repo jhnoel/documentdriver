@@ -4,8 +4,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/cli"
+	docxcli "github.com/jhnoel/documentdriver/internal/docx/cli"
+	pptxcli "github.com/jhnoel/documentdriver/internal/pptx/cli"
+	vsdxcli "github.com/jhnoel/documentdriver/internal/vsdx/cli"
+	xlsxcli "github.com/jhnoel/documentdriver/internal/xlsx/cli"
 )
 
 // target is one platform a release builds for, with the wheel platform
@@ -28,32 +34,37 @@ var targets = []target{
 	{"darwin", "arm64", []string{"macosx_11_0_arm64"}},
 }
 
-// wheelCommands are the CLIs the Python wheel carries, sorted: every CLI
-// with real commands.
-var wheelCommands = []string{"docx", "pptx", "vsdx", "xlsx"}
+// apps are the program's formats, whose names and commands the Python
+// package checks a caller's strings against.
+var apps = []*cli.App{docxcli.App(""), pptxcli.App(""), vsdxcli.App(""), xlsxcli.App("")}
 
-// binaryName is the release file name of a CLI for a target, e.g.
-// docx-0.1.0-linux-amd64.
-func binaryName(cmd, version string, t target) string {
-	return cmd + "-" + version + "-" + t.GOOS + "-" + t.GOARCH
+// formatNames returns the program's formats, sorted.
+func formatNames() []string {
+	var out []string
+	for _, a := range apps {
+		out = append(out, a.Tool)
+	}
+	slices.Sort(out)
+	return out
 }
 
-// commands lists the CLIs under cmd/ of the repository, sorted.
-func commands(root string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(root, "cmd"))
-	if err != nil {
-		return nil, fmt.Errorf("list the commands: %w", err)
-	}
-	var out []string
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(root, "cmd", e.Name(), "main.go")); err == nil {
-			out = append(out, e.Name())
+// commandNames returns every command some format has, and help, sorted:
+// what may follow the program's name when the format is left out.
+func commandNames() []string {
+	out := []string{"help"}
+	for _, a := range apps {
+		for _, c := range a.Commands {
+			out = append(out, c.Name)
 		}
 	}
-	return out, nil
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// binaryName is the release file name of the program for a target:
+// documentdriver-0.1.0-linux-amd64.
+func binaryName(version string, t target) string {
+	return cli.ProgramName + "-" + version + "-" + t.GOOS + "-" + t.GOARCH
 }
 
 // buildEnv is the environment of a release build: the caller's, with
@@ -82,20 +93,20 @@ func buildEnv(t target) []string {
 	return env
 }
 
-// build compiles ./cmd/<cmd> of the repository at root for t into out, with
+// build compiles the program of the repository at root for t into out, with
 // the version stamped into main.version. -trimpath, -buildvcs=false and an
 // empty build id keep the binary a function of the source, the version and
 // the Go toolchain alone: a checkout and a `git archive` of the same commit
 // build the same bytes.
-func build(root, cmd, version string, t target, out string) error {
+func build(root, version string, t target, out string) error {
 	ldflags := "-s -w -buildid= -X main.version=" + version
-	c := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", out, "./cmd/"+cmd) //nolint:gosec // G204: go with arguments built from the fixed command list and a validated version
+	c := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", out, "./cmd/"+cli.ProgramName) //nolint:gosec // G204: go with fixed arguments and a validated version
 	c.Dir = root
 	c.Env = buildEnv(t)
 	c.Stdout = os.Stderr
 	c.Stderr = os.Stderr
 	if err := c.Run(); err != nil {
-		return fmt.Errorf("build %s for %s/%s: %w", cmd, t.GOOS, t.GOARCH, err)
+		return fmt.Errorf("build %s for %s/%s: %w", cli.ProgramName, t.GOOS, t.GOARCH, err)
 	}
 	return nil
 }

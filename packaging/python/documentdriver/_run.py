@@ -1,6 +1,6 @@
-"""run(): one call of a bundled binary, in a private directory.
+"""run(): one call of the bundled program, in a private directory.
 
-The binaries follow the agent contract (docs/contract.md): exit 0 with one
+It follows the agent contract (docs/contract.md): exit 0 with one
 JSON document on stdout, exit 1 or 2 with one errors object on stderr.
 run() turns that into a return value or an EngineError, so callers do not
 each reimplement the subprocess, temp-file and error handling.
@@ -25,8 +25,10 @@ the tool wrote none, as a no-op apply or a dry run does)."""
 
 
 class EngineError(ValueError):
-    """A binary refused or failed with the contract's errors object.
+    """The program refused or failed with the contract's errors object.
 
+    tool: the format the call named, or, when run() was given None, the one
+    the program recognised, or None when it recognised none.
     errors: the list from {"errors": [...]}, each with code and message and
     optionally path, hint, span, matches, detail. exit_code is 1 (refused or
     failed) or 2 (wrong command line, code "usage"). It is a ValueError:
@@ -50,6 +52,11 @@ class EngineError(ValueError):
         return self.errors[0].get("path")
 
 
+def _label(tool):
+    """What to call the program in a message: the format, or its own name when there is none."""
+    return tool or "documentdriver"
+
+
 def _error_text(tool, errors):
     """One line for a reader: '<tool>: <code>[ at <path>]: <message>; ...', at most five errors."""
     parts = []
@@ -62,7 +69,7 @@ def _error_text(tool, errors):
         parts.append(text)
     if len(errors) > 5:
         parts.append("and %d more" % (len(errors) - 5))
-    return "%s: %s" % (tool, "; ".join(parts))
+    return "%s: %s" % (_label(tool), "; ".join(parts))
 
 
 def _check_name(name):
@@ -102,16 +109,37 @@ def _failure(tool, code, stderr):
         errors = payload.get("errors") if isinstance(payload, dict) else None
         if (isinstance(errors, list) and errors
                 and all(isinstance(e, dict) and "code" in e and "message" in e for e in errors)):
-            return EngineError(tool, errors, code)
-    return RuntimeError("%s: exit %d: %s" % (tool, code, snippet))
+            return EngineError(tool or payload.get("format"), errors, code)
+    return RuntimeError("%s: exit %d: %s" % (_label(tool), code, snippet))
+
+
+def _argv(tool, args):
+    """The argv after the executable: tool (checked) and args, or args alone, starting with a command (checked)."""
+    from ._digests import COMMANDS, TOOLS
+
+    args = [str(a) for a in args]
+    if tool is not None:
+        if tool not in TOOLS:
+            raise ValueError("documentdriver.run: no format %r (it has: %s)" % (tool, ", ".join(TOOLS)))
+        return [tool] + args
+    if not args or args[0] not in COMMANDS:
+        raise ValueError("documentdriver.run: with no format, args must start with a command (%s), not %r"
+                         % (", ".join(COMMANDS), args[0] if args else None))
+    return args
 
 
 def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=False,
         timeout=DEFAULT_TIMEOUT, stdout_cap=STDOUT_CAP, stderr_cap=STDERR_CAP):
-    """Run the bundled binary `tool` once with `args` and return a Run(result, output).
+    """Run `documentdriver <tool> <args>` once and return a Run(result, output).
+
+    `tool` is a format ("docx", "pptx", "vsdx", "xlsx"): the program then
+    treats the document as that format whatever it is. With None the format
+    is left out and the program takes it from the document, which must be
+    the first argument after the command (create has none, so it needs a
+    format); the result's "format" says which it was.
 
     Each call gets a new private directory (mode 0700, removed on every
-    path) that is the binary's working directory. `files` maps plain file
+    path) that is the program's working directory. `files` maps plain file
     names to bytes (or str, written as UTF-8); they are written there first
     and `args` name them, e.g. run("docx", ["read", "in.docx"], {"in.docx": data}).
     `stdin` (str, bytes, or a dict or list sent as JSON) feeds a `-`
@@ -119,7 +147,7 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=Fals
     stdin is empty. `output` names a file the command writes (its `-o`);
     its bytes come back in Run.output.
 
-    The binary runs from argv (no shell) with an empty environment; stdout
+    The program runs from argv (no shell) with an empty environment; stdout
     and stderr go to files in the directory, so a large result cannot
     deadlock a pipe. With exit 0, Run.result is the parsed JSON object
     (parse=False: the stdout text, for svg, xml and help output; raw=True:
@@ -127,15 +155,16 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=Fals
     which may be stored in another encoding than UTF-8).
 
     Raises EngineError for the contract's errors object (exit 1 or 2),
-    RuntimeError when the binary runs past `timeout` seconds (it is
+    RuntimeError when the program runs past `timeout` seconds (it is
     killed), writes more than stdout_cap or stderr_cap bytes, prints
     something the contract does not allow, or cannot be started, and
-    ValueError for a bad file name or tool name.
+    ValueError for a bad file name, format or command.
     """
     from . import binary  # late: __init__ imports this module
 
-    exe = binary(tool)
-    args = [str(a) for a in args]
+    argv = _argv(tool, args)
+    exe = binary()
+    label = _label(tool)
     files = files or {}
     for name in files:
         _check_name(name)
@@ -144,7 +173,7 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=Fals
     data_in = _stdin_bytes(stdin) if stdin is not None else None
 
     with tempfile.TemporaryDirectory(prefix="documentdriver-") as private:
-        directory = os.path.join(private, "work")  # the binary's cwd; stdout and stderr stay outside it
+        directory = os.path.join(private, "work")  # the program's cwd; stdout and stderr stay outside it
         os.mkdir(directory, 0o700)
         for name, data in files.items():
             with open(os.path.join(directory, name), "wb") as f:
@@ -154,15 +183,15 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=Fals
         with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
             try:
                 completed = subprocess.run(
-                    [exe] + args, cwd=directory, env={},
+                    [exe] + argv, cwd=directory, env={},
                     input=data_in, stdin=None if data_in is not None else subprocess.DEVNULL,
                     stdout=out_f, stderr=err_f, timeout=timeout)
             except subprocess.TimeoutExpired:
-                raise RuntimeError("%s: ran past its %g s limit" % (tool, timeout)) from None
+                raise RuntimeError("%s: ran past its %g s limit" % (label, timeout)) from None
             except OSError as error:
-                raise RuntimeError("%s: cannot run the binary: %s" % (tool, error)) from None
-        stdout = _read_capped(out_path, stdout_cap, tool, "stdout")
-        stderr = _read_capped(err_path, stderr_cap, tool, "stderr")
+                raise RuntimeError("%s: cannot run the binary: %s" % (label, error)) from None
+        stdout = _read_capped(out_path, stdout_cap, label, "stdout")
+        stderr = _read_capped(err_path, stderr_cap, label, "stderr")
         if completed.returncode != 0:
             raise _failure(tool, completed.returncode, stderr)
         if raw:
@@ -171,9 +200,9 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=Fals
             try:
                 result = json.loads(stdout.decode("utf-8"))
             except ValueError:
-                raise RuntimeError("%s: output is not JSON: %s" % (tool, stdout[:300].decode("utf-8", "replace"))) from None
+                raise RuntimeError("%s: output is not JSON: %s" % (label, stdout[:300].decode("utf-8", "replace"))) from None
             if not isinstance(result, dict):
-                raise RuntimeError("%s: output is not a JSON object" % tool)
+                raise RuntimeError("%s: output is not a JSON object" % label)
         else:
             result = stdout.decode("utf-8", "replace")
         produced = None

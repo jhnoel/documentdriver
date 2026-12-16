@@ -1,7 +1,8 @@
-"""The documentdriver command-line tools, as static binaries.
+"""The documentdriver program, as a static binary.
 
-This wheel carries the docx, pptx, vsdx and xlsx binaries for one platform.
-Their command line, results and errors follow the agent contract
+This wheel carries the one documentdriver executable for one platform. It
+reads, edits and creates docx, pptx, vsdx and xlsx documents; its command
+line, results and errors follow the agent contract
 (docs/contract.md in the documentdriver repository). run() makes one call
 in a private directory and returns the parsed result, or raises
 EngineError with the contract's errors:
@@ -11,7 +12,11 @@ EngineError with the contract's errors:
     res, out = documentdriver.run("docx", ["apply", "in.docx", "-", "-o", "out.docx"],
                                   {"in.docx": data}, stdin=plan, output="out.docx")
 
-binary() returns a binary's path, to run it yourself.
+run(None, ...) leaves the format out: the program takes it from the
+document, and the result's "format" says which it was.
+
+command("docx") returns the argv prefix of one format's commands, and
+binary() the executable's path, to run it yourself.
 
 binary() checks the file against the SHA-256 recorded when the wheel was
 built and raises if it differs, so a damaged or replaced install fails
@@ -22,10 +27,10 @@ import hashlib
 import os
 import stat
 
-from ._digests import DIGESTS, VERSION
+from ._digests import DIGESTS, TOOLS, VERSION
 from ._run import DEFAULT_TIMEOUT, STDERR_CAP, STDOUT_CAP, EngineError, Run, run
 
-__all__ = ["binary", "names", "run", "Run", "EngineError", "DEFAULT_TIMEOUT",
+__all__ = ["binary", "command", "names", "run", "Run", "EngineError", "DEFAULT_TIMEOUT",
            "STDOUT_CAP", "STDERR_CAP", "__version__"]
 
 __version__ = VERSION
@@ -34,23 +39,34 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _checked = set()
 
 
+_PROGRAM = "documentdriver"
+
+
 def names():
-    """Return the names of the binaries this wheel carries, sorted."""
-    return sorted(DIGESTS)
+    """Return the formats the program has, sorted: what run() and command() take as `tool`."""
+    return list(TOOLS)
 
 
-def binary(name):
-    """Return the absolute path of the bundled binary `name` ("docx", "pptx", "vsdx", "xlsx").
+def command(tool):
+    """Return [path, tool], the argv prefix of one format's commands ("docx", "pptx", "vsdx", "xlsx")."""
+    if tool not in TOOLS:
+        raise ValueError("documentdriver has no format %r (it has: %s)" % (tool, ", ".join(TOOLS)))
+    return [binary(), tool]
 
-    The first call per binary hashes it and compares the digest recorded at
-    build time; a mismatch raises RuntimeError. It also restores the
-    executable bit if an installer dropped it.
+
+def binary(name=_PROGRAM):
+    """Return the absolute path of the bundled documentdriver executable.
+
+    The first call hashes it and compares the digest recorded at build
+    time; a mismatch raises RuntimeError. It also restores the executable
+    bit if an installer dropped it. There is one executable: any other
+    name, "docx" included, is a ValueError (see command()).
     """
     want = DIGESTS.get(name)
     if want is None:
         raise ValueError(
-            "documentdriver has no binary %r (it has: %s)"
-            % (name, ", ".join(names()))
+            "documentdriver has no binary %r: it is one program, %s; "
+            "command(%r) gives the argv prefix of a format's commands" % (name, _PROGRAM, name)
         )
     path = os.path.join(_HERE, "bin", name)
     if path in _checked:

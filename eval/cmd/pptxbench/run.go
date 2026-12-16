@@ -159,7 +159,7 @@ type runOpts struct {
 	allowEdit  bool
 	maxBudget  float64
 	instrDir   string
-	realPptx   string
+	realBin    string
 	binDir     string
 	claudeVers string
 	runner     string // claude or pi
@@ -185,7 +185,7 @@ func cmdRun(args []string) error {
 	fs.BoolVar(&o.dryRun, "dry-run", false, "print the plan and write work dirs under <out>/dry-run; do not call claude")
 	fs.DurationVar(&o.timeout, "timeout", 15*time.Minute, "per-trial timeout (the process group is killed)")
 	fs.Int64Var(&o.seed, "seed", 0, "shuffle seed (default: clock)")
-	fs.StringVar(&o.repo, "repo", ".", "repository root (builds ./cmd/pptx; reads eval/arms)")
+	fs.StringVar(&o.repo, "repo", ".", "repository root (builds ./cmd/documentdriver; reads eval/arms)")
 	fs.StringVar(&o.tasksDir, "tasks-dir", "eval/tasks", "task specs")
 	fs.StringVar(&o.bundles, "bundles", "eval/bundles", "bundle directory (materialised when missing)")
 	fs.StringVar(&o.corpus, "corpus", "", "corpus root (default $PPTX_CORPUS or "+defaultCorpusDoc+")")
@@ -249,11 +249,11 @@ func cmdRun(args []string) error {
 	if err := os.MkdirAll(o.binDir, 0o755); err != nil {
 		return err
 	}
-	o.realPptx = filepath.Join(o.binDir, "pptx-real")
-	build := exec.Command("go", "build", "-trimpath", "-o", o.realPptx, "./cmd/pptx")
+	o.realBin = filepath.Join(o.binDir, "documentdriver-real")
+	build := exec.Command("go", "build", "-trimpath", "-o", o.realBin, "./cmd/documentdriver")
 	build.Dir = o.repo
 	if b, err := build.CombinedOutput(); err != nil {
-		return fmt.Errorf("building pptx: %v\n%s", err, b)
+		return fmt.Errorf("building documentdriver: %v\n%s", err, b)
 	}
 	if o.runner == "pi" {
 		o.piVers = piVersion(o.pi)
@@ -282,7 +282,7 @@ func cmdRun(args []string) error {
 		cfg.Order = append(cfg.Order, fmt.Sprintf("%s/%s/%d", s.Task.ID, s.Cond.Name(), s.Repeat))
 	}
 	cfg.GitCommit, cfg.GitDirty = gitState(o.repo)
-	if b, err := os.ReadFile(o.realPptx); err == nil {
+	if b, err := os.ReadFile(o.realBin); err == nil {
 		sum := sha256.Sum256(b)
 		cfg.PptxSHA256 = hex.EncodeToString(sum[:])
 	}
@@ -408,8 +408,9 @@ func gitState(repo string) (string, bool) {
 	return strings.TrimSpace(string(b)), len(bytes.TrimSpace(s)) > 0
 }
 
-// wrapperScript is the pptx on the agent's PATH. It fixes the read view
-// and rejects the other one and, outside render conditions, pptx render.
+// wrapperScript is the documentdriver on the agent's PATH. It takes the
+// pptx format only, named, fixes the read view and rejects the other one
+// and, outside render conditions, render.
 func wrapperScript(realBin string, c condition) string {
 	other := "svg"
 	if c.View == "svg" {
@@ -426,12 +427,12 @@ VIEW=%[2]s
 OTHER=%[3]s
 RENDER=%[5]s
 usage() {
-  echo "usage: pptx <command> [args]"
+  echo "usage: documentdriver pptx <command> [args]"
   echo
   echo "commands:"
   echo "  read    deck.pptx [--slide slideN] [--detail sites|full] [--ids slide1/s12,slide1/s13] [--region x,y,w,h]"
   echo "          (a slide's objects are always shown in the %[2]s view)"
-  echo "  apply   deck.pptx plan.json [--dry-run] [-o out.pptx]   (pptx help ops lists the operations)"
+  echo "  apply   deck.pptx plan.json [--dry-run] [-o out.pptx]   (documentdriver pptx help ops lists the operations)"
   echo "  xml     deck.pptx slideN/sID"
   if [ "$RENDER" = 1 ]; then
     echo "  render  deck.pptx --slide slideN [--overlay ids,sites,glue] [--ids slide1/s12] -o out.png"
@@ -442,14 +443,19 @@ refuse() {
   printf '{"errors":[{"code":"usage","message":"%%s"}]}\n' "$1" >&2; exit 2
 }
 case "$1" in
+  ""|-h|--help|help) usage; exit 0 ;;
+  pptx) shift ;;
+  *) refuse "name the format: documentdriver pptx <command>" ;;
+esac
+case "$1" in
   ""|-h|--help) usage; exit 0 ;;
   help)
     shift
     case "$1" in
       "") usage; exit 0 ;;
-      render) if [ "$RENDER" != 1 ]; then refuse "render is not available here"; fi; exec "$REAL" help "$@" ;;
+      render) if [ "$RENDER" != 1 ]; then refuse "render is not available here"; fi; exec "$REAL" pptx help "$@" ;;
       read) usage; exit 0 ;;
-      *) exec "$REAL" help "$@" ;;
+      *) exec "$REAL" pptx help "$@" ;;
     esac ;;
   read)
     shift
@@ -461,20 +467,20 @@ case "$1" in
         -h|--help) usage; exit 0 ;;
       esac
     done
-    if [ "$slide" = 1 ]; then exec "$REAL" read "$@" --format $VIEW; fi
-    exec "$REAL" read "$@" ;;
-  xml) shift; exec "$REAL" xml "$@" ;;
-  apply) shift; exec "$REAL" apply "$@" ;;
+    if [ "$slide" = 1 ]; then exec "$REAL" pptx read "$@" --format $VIEW; fi
+    exec "$REAL" pptx read "$@" ;;
+  xml) shift; exec "$REAL" pptx xml "$@" ;;
+  apply) shift; exec "$REAL" pptx apply "$@" ;;
   render)
     if [ "$RENDER" != 1 ]; then refuse "render is not available here"; fi
-    shift; exec "$REAL" render "$@" ;;
+    shift; exec "$REAL" pptx render "$@" ;;
   *) usage >&2; refuse "unknown command $1" ;;
 esac
 `, realBin, c.View, other, map[bool]string{true: "available", false: "not available"}[c.Render], render)
 }
 
 // prepareTrial creates a work directory holding only input.pptx and
-// task.md, and a bin directory (outside it) with the pptx wrapper.
+// task.md, and a bin directory (outside it) with the documentdriver wrapper.
 // root, when set, is where both go (dry runs); otherwise temp dirs.
 func prepareTrial(o *runOpts, s trialSpec, root string) (work, bin string, err error) {
 	if root != "" {
@@ -525,16 +531,16 @@ func prepareTrial(o *runOpts, s trialSpec, root string) (work, bin string, err e
 	if err = os.MkdirAll(lib, 0o755); err != nil {
 		return
 	}
-	cp := filepath.Join(lib, "pptx")
-	if err = copyFile(o.realPptx, cp, 0o755); err != nil {
+	cp := filepath.Join(lib, "documentdriver")
+	if err = copyFile(o.realBin, cp, 0o755); err != nil {
 		return
 	}
-	err = os.WriteFile(filepath.Join(bin, "pptx"), []byte(wrapperScript(cp, s.Cond)), 0o755)
+	err = os.WriteFile(filepath.Join(bin, "documentdriver"), []byte(wrapperScript(cp, s.Cond)), 0o755)
 	return
 }
 
 // allowedBash are the Bash command prefixes the agent may run.
-var allowedBash = []string{"pptx", "ls", "cat", "head", "tail", "grep", "wc", "echo", "cp", "mkdir", "jq", "sort"}
+var allowedBash = []string{"documentdriver", "ls", "cat", "head", "tail", "grep", "wc", "echo", "cp", "mkdir", "jq", "sort"}
 
 // claudeArgv is the claude command line. instr is the instruction text
 // (or a placeholder when recording the command).

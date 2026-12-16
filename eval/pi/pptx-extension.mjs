@@ -1,4 +1,4 @@
-// Pi extension for the pptxbench Pi runner: wraps the pptx CLI as tools so
+// Pi extension for the pptxbench Pi runner: wraps documentdriver pptx as tools so
 // the model needs no bash, read, edit or write tool. The model never gives
 // a file path: every tool works on input.pptx / output.pptx / answer.txt in
 // the trial's work directory.
@@ -7,7 +7,7 @@
 // set by the runner before the model starts. The model has no tool that can
 // read or change that environment or any file, so it cannot alter it:
 //
-//   PPTXBENCH_PPTX    absolute path of the pptx binary (a copy inside the trial dir)
+//   PPTXBENCH_PPTX    absolute path of the documentdriver binary (a copy inside the trial dir)
 //   PPTXBENCH_WORK    the work directory (input.pptx lives here)
 //   PPTXBENCH_VIEW    json or svg: the read view; not a tool parameter
 //   PPTXBENCH_RENDER  1 registers pptx_render
@@ -34,12 +34,12 @@ const OBJ = /^[A-Za-z0-9$][A-Za-z0-9_$.~:\/]*$/;
 
 function run(args, { signal, timeout = 60000 } = {}) {
   return new Promise((resolve) => {
-    execFile(PPTX, args, { cwd: WORK, timeout, signal, maxBuffer: 64 * 1024 * 1024, env: { PATH: "/usr/bin:/bin:/opt/homebrew/bin", HOME: tmpdir(), TMPDIR: tmpdir(), LANG: "en_US.UTF-8" } },
+    execFile(PPTX, ["pptx", ...args], { cwd: WORK, timeout, signal, maxBuffer: 64 * 1024 * 1024, env: { PATH: "/usr/bin:/bin:/opt/homebrew/bin", HOME: tmpdir(), TMPDIR: tmpdir(), LANG: "en_US.UTF-8" } },
       (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout, stderr, err }));
   });
 }
 
-// helpBody is a `pptx help <topic>` text without its usage line and flags
+// helpBody is a `documentdriver pptx help <topic>` text without its usage line and flags
 // list, which name flags the model does not control.
 async function helpBody(...topic) {
   const r = await run(["help", ...topic], { timeout: 10000 });

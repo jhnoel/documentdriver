@@ -1,5 +1,5 @@
 // Package memgate is the vsdx process-memory gate (chunk RSS1,
-// docs/vsdx-design.md section 11, decision 9): it builds cmd/vsdx and
+// docs/vsdx-design.md section 11, decision 9): it builds cmd/documentdriver and
 // runs read --page page0, read --page page0 --detail full and find 3
 // times on Generated(20000) and 3 times on Generated(5000),
 // interleaved, reading each child's peak RSS from
@@ -65,21 +65,23 @@ func gateCases() []gateCase {
 	return []gateCase{
 		{
 			name: "read page0",
-			args: func(file string) []string { return []string{"read", file, "--page", "page0"} },
+			args: func(file string) []string { return []string{"vsdx", "read", file, "--page", "page0"} },
 			ceiling: func(outBytes int) uint64 {
 				return 2 * memoryCeiling(objects(bigShapes), outBytes)
 			},
 		},
 		{
 			name: "read page0 full",
-			args: func(file string) []string { return []string{"read", file, "--page", "page0", "--detail", "full"} },
+			args: func(file string) []string {
+				return []string{"vsdx", "read", file, "--page", "page0", "--detail", "full"}
+			},
 			ceiling: func(outBytes int) uint64 {
 				return 2 * memoryCeiling(objects(bigShapes), outBytes)
 			},
 		},
 		{
 			name: "find Box",
-			args: func(file string) []string { return []string{"find", file, "Box", "--limit", "0"} },
+			args: func(file string) []string { return []string{"vsdx", "find", file, "Box", "--limit", "0"} },
 			ceiling: func(int) uint64 {
 				return 2 * findCeiling(objects(bigShapes))
 			},
@@ -120,19 +122,19 @@ func generated(t *testing.T, n int) string {
 	return vsdxtest.Generated(t, n)
 }
 
-// buildVsdx builds cmd/vsdx into a fresh binary in a temporary
+// buildProgram builds cmd/documentdriver into a fresh binary in a temporary
 // directory and returns its path.
-func buildVsdx(t *testing.T) string {
+func buildProgram(t *testing.T) string {
 	t.Helper()
 	root, err := repo.Root()
 	if err != nil {
 		t.Fatalf("memgate: repo root: %v", err)
 	}
-	bin := filepath.Join(t.TempDir(), "vsdx")
-	cmd := exec.Command("go", "build", "-o", bin, "./cmd/vsdx") //nolint:gosec // G204: go with the fixed argument list above
+	bin := filepath.Join(t.TempDir(), "documentdriver")
+	cmd := exec.Command("go", "build", "-o", bin, "./cmd/documentdriver") //nolint:gosec // G204: go with the fixed argument list above
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("memgate: build cmd/vsdx: %v: %s", err, out)
+		t.Fatalf("memgate: build cmd/documentdriver: %v: %s", err, out)
 	}
 	return bin
 }
@@ -249,7 +251,7 @@ func TestMemGate(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		t.Skipf("memgate: peak RSS needs getrusage (darwin, linux), not %s", runtime.GOOS)
 	}
-	bin := buildVsdx(t)
+	bin := buildProgram(t)
 	files := map[int]string{smallShapes: generated(t, smallShapes), bigShapes: generated(t, bigShapes)}
 	for _, tc := range gateCases() {
 		var largestSmall, largestBig uint64

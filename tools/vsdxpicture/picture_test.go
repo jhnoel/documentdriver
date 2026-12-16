@@ -128,14 +128,14 @@ func TestPictureRendersInLibreOffice(t *testing.T) {
 	pngPath, _ := writeImages(t, dir)
 	out := filepath.Join(dir, "pic.vsdx")
 	run(t, vsdxtest.Blank(t), out, `{"ops":[{"op":"object.add","at":"page0","kind":"picture","image":"`+pngPath+`","box":[100,100,200,100]}]}`)
-	bin := filepath.Join(dir, "vsdx")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/vsdx") //nolint:gosec // G204: fixed arguments
+	bin := filepath.Join(dir, "documentdriver")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/documentdriver") //nolint:gosec // G204: fixed arguments
 	build.Dir = root
 	if b, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v %s", err, b)
 	}
 	pngOut := filepath.Join(dir, "page.png")
-	r := exec.Command(bin, "render", out, "--page", "page0", "-o", pngOut, "--scale", "1") //nolint:gosec // G204: the built binary
+	r := exec.Command(bin, "vsdx", "render", out, "--page", "page0", "-o", pngOut, "--scale", "1") //nolint:gosec // G204: the built binary
 	r.Env = append(os.Environ(), "DD_SOFFICE="+soffice)
 	if b, err := r.CombinedOutput(); err != nil {
 		if strings.Contains(string(b), "rasteriser") {

@@ -214,7 +214,7 @@ To eyeball references in LibreOffice:
 
 ```sh
 go run ./eval/cmd/pptxbench reference --bundle eval/bundles/<task> -o /tmp/ref.pptx
-go run ./cmd/pptx render /tmp/ref.pptx --slide slide7 --overlay glue -o /tmp/ref.png
+go run ./cmd/documentdriver pptx render /tmp/ref.pptx --slide slide7 --overlay glue -o /tmp/ref.png
 ```
 
 PowerPoint smoke of every reference (user's machine; PowerPoint closed):

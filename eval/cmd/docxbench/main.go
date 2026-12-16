@@ -76,7 +76,7 @@ func (t task) trial(binary, runner, arm string, pair int, input []byte) (r resul
 			r.Error = err.Error()
 			return r
 		}
-		cmd := exec.CommandContext(ctx, binary, "apply", path, "-") //nolint:gosec // G204: caller-selected local CLI, fixed arguments
+		cmd := exec.CommandContext(ctx, binary, "docx", "apply", path, "-") //nolint:gosec // G204: caller-selected local CLI, fixed arguments
 		cmd.Stdin = strings.NewReader(plan)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			r.Error = fmt.Sprintf("reference: %v: %.500s", err, out)
@@ -112,8 +112,8 @@ func (t task) trial(binary, runner, arm string, pair int, input []byte) (r resul
 
 // run alternates arm order and writes a JSON record for every trial.
 func run() error {
-	base := flag.String("baseline", "", "baseline docx executable")
-	next := flag.String("candidate", "", "candidate docx executable")
+	base := flag.String("baseline", "", "baseline documentdriver executable (run as documentdriver docx)")
+	next := flag.String("candidate", "", "candidate documentdriver executable (run as documentdriver docx)")
 	runner := flag.String("runner", "", "agent adapter executable, omitted for offline reference plans")
 	pairs := flag.Int("pairs", 1, "paired repetitions per task")
 	flag.Parse()

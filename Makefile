@@ -12,10 +12,7 @@ GOVULNCHECK_VERSION = v1.9.0
 BIN = $(CURDIR)/bin
 
 build:
-	go build -o pptx ./cmd/pptx
-	go build -o docx ./cmd/docx
-	go build -o xlsx ./cmd/xlsx
-	go build -o vsdx ./cmd/vsdx
+	go build -o bin/documentdriver ./cmd/documentdriver
 
 test:
 	go test ./...
@@ -30,7 +27,7 @@ fmt:
 norequire:
 	@if grep -Eq '^[[:space:]]*require([[:space:](]|$$)' go.mod; then echo "go.mod has a require line; the module is stdlib only"; exit 1; fi
 
-# Portability guard: everything (cmd/... is pptx, docx and xlsx) but the
+# Portability guard: everything (cmd/... is the one program) but the
 # bench harness eval/cmd/pptxbench (which sets process groups through
 # syscall.SysProcAttr.Setpgid) builds for wasip1.
 WASIP1_PKGS = ./cmd/... ./internal/... ./tools/... ./eval/grade/... ./eval/oracle/... ./eval/corpus/...
@@ -196,7 +193,7 @@ SCALING_PKGS := ./internal/docx/apply ./internal/docx/create ./internal/pptx/app
 # SCALING_PKGS; make test runs it too, this target runs it alone and
 # uncached.
 # With it runs the vsdx process-memory gate (tools/memgate, RSS1):
-# each of cmd/vsdx's read --page page0, read --detail full and find
+# each of documentdriver vsdx's read --page page0, read --detail full and find
 # runs 3 times on Generated(20000) and 3 on Generated(5000),
 # interleaved, every run at most twice the RM1 live-heap ceiling of
 # the same command, and the 20k/5k ratio of the largest runs at most 5.5 (darwin and linux; other platforms skip).
@@ -204,11 +201,11 @@ scaling:
 	LAWS_TIME_VERDICT=1 go test -p 1 -count=1 -run 'Scaling|^TestMemoryBudget' $(SCALING_PKGS)
 	go test -count=1 -run '^TestMemGate$$' ./tools/memgate
 
-# repro builds each CLI of REPRO_CMDS twice from `git archive HEAD` in two
+# repro builds each program of REPRO_CMDS twice from `git archive HEAD` in two
 # separate clean directories (fresh build caches, different paths) with
 # CGO_ENABLED=0 -trimpath and fails if any binary differs. It checks the
 # committed HEAD, not uncommitted changes.
-REPRO_CMDS = pptx docx xlsx vsdx
+REPRO_CMDS = documentdriver
 
 repro:
 	@set -e; \
@@ -228,10 +225,10 @@ repro:
 	echo "reproducible: $(REPRO_CMDS)"
 
 # release builds a release into dist/ (gitignored) with tools/release:
-# every CLI under cmd/ for linux/amd64, linux/arm64 and darwin/arm64 as
-# <cmd>-<VERSION>-<os>-<arch> (CGO_ENABLED=0 -trimpath, VERSION stamped
-# into --version), one documentdriver wheel per platform carrying docx,
-# pptx and xlsx (packaging/python), and SHA256SUMS. It then checks what it wrote
+# the program for linux/amd64, linux/arm64 and darwin/arm64 as
+# documentdriver-<VERSION>-<os>-<arch> (CGO_ENABLED=0 -trimpath, VERSION
+# stamped into --version), one documentdriver wheel per platform carrying
+# it (packaging/python), and SHA256SUMS. It then checks what it wrote
 # (digests, each wheel's RECORD, --version of this machine's binaries).
 # It publishes nothing; RELEASING.md has the procedure.
 # Usage: make release VERSION=0.1.0
@@ -433,14 +430,13 @@ CONFORMANCE_ARGS ?=
 conformance:
 	@command -v uv >/dev/null || { echo "uv is required (Python runs through uv run)"; exit 1; }
 	@command -v dotnet >/dev/null || { echo "dotnet (SDK 10 or later) is required for the Open XML SDK validator: brew install dotnet"; exit 1; }
-	go build -o bin/pptx ./cmd/pptx
-	go build -o bin/docx ./cmd/docx
+	go build -o bin/documentdriver ./cmd/documentdriver
 	@set -e; d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; \
 	TESTDECK_EXPORT="$$d" go test ./internal/testdeck -run '^TestExport$$' -count=1 >/dev/null; \
 	docx=""; if [ -n "$$DOCX_CORPUS" ]; then docx="$$docx --docx-corpus $$DOCX_CORPUS"; fi; \
-	uv run --script tools/conformance/ooxml-conformance.py --cli bin/pptx --decks "$$d" \
+	uv run --script tools/conformance/ooxml-conformance.py --cli bin/documentdriver --decks "$$d" \
 		--repo-plans eval/plans --tasks eval/tasks --corpus "$$(go run ./tools/corpusdir)" \
-		--docx-cli bin/docx $$docx $(CONFORMANCE_ARGS)
+		--docx $$docx $(CONFORMANCE_ARGS)
 	uv run --script tools/conformance/test_ooxml_conformance.py
 
 # ooxml-strict-schema fetches the ECMA-376 Part 1 5th edition Strict

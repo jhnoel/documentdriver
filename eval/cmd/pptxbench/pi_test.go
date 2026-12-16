@@ -51,7 +51,7 @@ func TestCheckPiToolArgs(t *testing.T) {
 	}
 }
 
-// TestPiExtension runs the extension against the real pptx binary with a
+// TestPiExtension runs the extension against the real documentdriver binary with a
 // fake pi (no model). Rendering is covered when soffice is available.
 func TestPiExtension(t *testing.T) {
 	node, err := exec.LookPath("node")
@@ -59,11 +59,11 @@ func TestPiExtension(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	if testing.Short() {
-		t.Skip("builds pptx")
+		t.Skip("builds documentdriver")
 	}
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "pptx")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/pptx")
+	bin := filepath.Join(dir, "documentdriver")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/documentdriver")
 	build.Dir = "../../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)

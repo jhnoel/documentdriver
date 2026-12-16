@@ -33,33 +33,43 @@ func TestWrapper(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := func(c condition, args ...string) (string, error) {
-		p := filepath.Join(dir, "pptx-"+c.Name())
+		p := filepath.Join(dir, "documentdriver-"+c.Name())
 		if err := os.WriteFile(p, []byte(wrapperScript(realBin, c)), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		out, err := exec.Command(p, args...).CombinedOutput()
+		out, err := exec.Command(p, append([]string{"pptx"}, args...)...).CombinedOutput()
 		return strings.TrimSpace(string(out)), err
 	}
 	j, js := condition{"json", false}, condition{"json", true}
-	if out, err := run(j, "read", "d.pptx", "--slide", "slide1"); err != nil || out != "real: read d.pptx --slide slide1 --format json" {
+	// The format is named, and only pptx: nothing else reaches the binary.
+	for _, args := range [][]string{{"read", "d.pptx"}, {"docx", "read", "d.docx"}, {"debug", "x"}} {
+		if err := os.WriteFile(filepath.Join(dir, "wrapper"), []byte(wrapperScript(realBin, j)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command(filepath.Join(dir, "wrapper"), args...).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "name the format: documentdriver pptx <command>") {
+			t.Errorf("%v: %q %v", args, out, err)
+		}
+	}
+	if out, err := run(j, "read", "d.pptx", "--slide", "slide1"); err != nil || out != "real: pptx read d.pptx --slide slide1 --format json" {
 		t.Errorf("json read: %q %v", out, err)
 	}
-	if out, err := run(j, "read", "d.pptx"); err != nil || out != "real: read d.pptx" {
+	if out, err := run(j, "read", "d.pptx"); err != nil || out != "real: pptx read d.pptx" {
 		t.Errorf("json list: %q %v", out, err)
 	}
-	if out, err := run(condition{"svg", false}, "read", "d.pptx", "--slide=slide1"); err != nil || out != "real: read d.pptx --slide=slide1 --format svg" {
+	if out, err := run(condition{"svg", false}, "read", "d.pptx", "--slide=slide1"); err != nil || out != "real: pptx read d.pptx --slide=slide1 --format svg" {
 		t.Errorf("svg read: %q %v", out, err)
 	}
 	if out, err := run(j, "read", "d.pptx", "--slide", "slide1", "--format", "svg"); err == nil || !strings.Contains(out, `{"errors":[{"code":"usage","message":"--format is not available`) {
 		t.Errorf("json read --format svg: %q %v", out, err)
 	}
-	if out, err := run(j, "help", "ops"); err != nil || out != "real: help ops" {
+	if out, err := run(j, "help", "ops"); err != nil || out != "real: pptx help ops" {
 		t.Errorf("help ops: %q %v", out, err)
 	}
 	if out, err := run(j, "render", "d.pptx"); err == nil || !strings.Contains(out, "render is not available") {
 		t.Errorf("render without access: %q %v", out, err)
 	}
-	if out, err := run(js, "render", "d.pptx", "--slide", "slide1"); err != nil || out != "real: render d.pptx --slide slide1" {
+	if out, err := run(js, "render", "d.pptx", "--slide", "slide1"); err != nil || out != "real: pptx render d.pptx --slide slide1" {
 		t.Errorf("render with access: %q %v", out, err)
 	}
 	if out, _ := run(j, "--help"); strings.Contains(out, "render") || strings.Contains(out, "svg") {

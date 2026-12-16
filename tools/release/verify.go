@@ -11,8 +11,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/cli"
 )
 
 // maxEntry bounds what verifyWheel decompresses per entry; a wheel's
@@ -148,15 +151,17 @@ func verifyWheel(b []byte, pyVersion string, tags []string) (map[string][]byte, 
 	return bins, nil
 }
 
-// versionInfo is what `<tool> --version` prints.
+// versionInfo is what `documentdriver --version` prints.
 type versionInfo struct {
-	Tool     string `json:"tool"`
-	Version  string `json:"version"`
-	Contract int    `json:"contract"`
+	Tool     string   `json:"tool"`
+	Version  string   `json:"version"`
+	Contract int      `json:"contract"`
+	Formats  []string `json:"formats"`
 }
 
-// runVersion runs `<bin> --version` and checks it names tool and version.
-func runVersion(bin, tool, version string) error {
+// runProgram runs `<bin> --version` and checks it names the program, the
+// version and every format, then each format's help.
+func runProgram(bin, version string) error {
 	out, err := exec.Command(bin, "--version").Output() //nolint:gosec // G204: a binary this release just built
 	if err != nil {
 		return fmt.Errorf("%s --version: %w", bin, err)
@@ -165,14 +170,23 @@ func runVersion(bin, tool, version string) error {
 	if err := json.Unmarshal(out, &v); err != nil {
 		return fmt.Errorf("%s --version printed %q: %w", bin, out, err)
 	}
-	if v.Tool != tool || v.Version != version {
-		return fmt.Errorf("%s --version = %s, want tool %s version %s", bin, strings.TrimSpace(string(out)), tool, version)
+	if v.Tool != cli.ProgramName || v.Version != version || !slices.Equal(v.Formats, formatNames()) {
+		return fmt.Errorf("%s --version = %s, want tool %s version %s formats %v", bin, strings.TrimSpace(string(out)), cli.ProgramName, version, formatNames())
+	}
+	for _, f := range v.Formats {
+		help, err := exec.Command(bin, f, "help").Output() //nolint:gosec // G204: a binary this release just built
+		if err != nil {
+			return fmt.Errorf("%s %s help: %w", bin, f, err)
+		}
+		if !strings.Contains(string(help), "usage: "+cli.Spell(f, "")) {
+			return fmt.Errorf("%s %s help printed %q", bin, f, help)
+		}
 	}
 	return nil
 }
 
 // runWheelBinaries writes the binaries of a verified wheel into a fresh
-// directory under dir and runs each one's --version.
+// directory under dir and runs each (runProgram).
 func runWheelBinaries(bins map[string][]byte, dir, version string) (err error) {
 	d, err := os.MkdirTemp(dir, "wheel-bin-")
 	if err != nil {
@@ -184,7 +198,7 @@ func runWheelBinaries(bins map[string][]byte, dir, version string) (err error) {
 		if err := os.WriteFile(p, bins[name], 0o755); err != nil { //nolint:gosec // G306: an executable, written to a private temp directory
 			return fmt.Errorf("unpack %s: %w", name, err)
 		}
-		if err := runVersion(p, name, version); err != nil {
+		if err := runProgram(p, version); err != nil {
 			return err
 		}
 	}

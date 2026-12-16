@@ -1,6 +1,6 @@
 // Exercises the extension without pi or a model: loads it against a fake
 // pi, checks the registered tool set per condition and calls the tools.
-// Run by TestPiExtension (node eval/pi/extension_test.mjs <pptx> <deck>).
+// Run by TestPiExtension (node eval/pi/extension_test.mjs <documentdriver> <deck>).
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,7 +37,7 @@ assert.equal(readFileSync(join(work, "answer.txt"), "utf8"), "s7\ns9\n");
 
 ({ tools, work } = await load("edit", true, "svg"));
 assert.deepEqual(Object.keys(tools).sort(), ["pptx_apply", "pptx_list", "pptx_read", "pptx_read_output", "pptx_render", "pptx_xml"]);
-assert.match(tools.pptx_apply.description, /object\.add +at, kind/); // from pptx help ops
+assert.match(tools.pptx_apply.description, /object\.add +at, kind/); // from documentdriver pptx help ops
 assert.match(tools.pptx_read.description, /always shown in the svg view/);
 const plan = { units: "pt", ops: [{ op: "object.add", at: slide, kind: "shape", name: "probe", geom: "rect", box: [10, 10, 50, 50] }] };
 await tools.pptx_apply.execute("6", { plan, dry_run: true });
