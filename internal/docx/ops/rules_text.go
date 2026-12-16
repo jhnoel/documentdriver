@@ -54,8 +54,8 @@ func asciiOnlyLower(s string) string {
 	return string(b)
 }
 
-// zero32 reports whether an optional uint32 is present and zero.
-func zero32(p *uint32) bool { return p != nil && *p == 0 }
+// isZero reports whether an optional number is present and zero.
+func isZero(p *uint32) bool { return p != nil && *p == 0 }
 
 var replaceEquationRules = []Rule{
 	ruleX("latex is LaTeX the equation converter reads (display math unless display is false)",
@@ -66,13 +66,13 @@ var replaceEquationRules = []Rule{
 			return "", "", false
 		}, `{"op":"equation.replace","at":"0000000A","latex":"\\frac{a}"}`),
 	rule("equation must be positive (1-based)", "at",
-		func(e *ReplaceEquation) bool { return zero32(e.At.N) },
+		func(e *ReplaceEquation) bool { return isZero(e.At.N) },
 		`{"op":"equation.replace","at":"0000000A/equation:0","latex":"x^2"}`),
 }
 
 var deleteEquationRules = []Rule{
 	rule("equation must be positive (1-based)", "at",
-		func(e *DeleteEquation) bool { return zero32(e.At.N) },
+		func(e *DeleteEquation) bool { return isZero(e.At.N) },
 		`{"op":"equation.delete","at":"0000000A/equation:0"}`),
 }
 
@@ -81,7 +81,7 @@ var replaceTextRules = []Rule{
 		func(r *ReplaceText) bool { return r.Select == "" },
 		`{"op":"text.replace","at":"0000000A","select":"","with":"y"}`),
 	rule("occurrence must be positive", "occurrence",
-		func(r *ReplaceText) bool { return zero32(r.Occurrence) },
+		func(r *ReplaceText) bool { return isZero(r.Occurrence) },
 		`{"op":"text.replace","at":"0000000A","select":"x","with":"y","occurrence":0}`),
 	rule("occurrence and all exclude each other", "all",
 		func(r *ReplaceText) bool { return r.All && r.Occurrence != nil },
@@ -104,7 +104,7 @@ var insertTextRules = []Rule{
 		func(i *InsertText) bool { return i.Select != nil && *i.Select == "" },
 		`{"op":"text.insert","at":"0000000A","select":"","position":"after","with":"y"}`),
 	rule("occurrence must be positive", "occurrence",
-		func(i *InsertText) bool { return zero32(i.Occurrence) },
+		func(i *InsertText) bool { return isZero(i.Occurrence) },
 		`{"op":"text.insert","at":"0000000A","select":"x","occurrence":0,"position":"after","with":"y"}`),
 	rule("occurrence requires select", "occurrence",
 		func(i *InsertText) bool { return i.Occurrence != nil && i.Select == nil },
@@ -116,7 +116,7 @@ var reviseTextRules = []Rule{
 		func(r *ReviseText) bool { return r.Within != nil && *r.Within == "" },
 		`{"op":"text.revise","within":"","edits":[{"select":"a","with":"b"}]}`),
 	rule("occurrence must be positive", "occurrence",
-		func(r *ReviseText) bool { return zero32(r.Occurrence) },
+		func(r *ReviseText) bool { return isZero(r.Occurrence) },
 		`{"op":"text.revise","within":"w","occurrence":0,"edits":[{"select":"a","with":"b"}]}`),
 	rule("occurrence picks a within match; it requires within", "occurrence",
 		func(r *ReviseText) bool { return r.Occurrence != nil && r.Within == nil },
@@ -131,7 +131,7 @@ var reviseTextRules = []Rule{
 				switch {
 				case e.Select == "":
 					return at + ".select must be non-empty", at + ".select", true
-				case zero32(e.Occurrence):
+				case isZero(e.Occurrence):
 					return at + ".occurrence must be positive", at + ".occurrence", true
 				case e.All && e.Occurrence != nil:
 					return at + " sets both all and occurrence; choose one", at, true
@@ -152,7 +152,7 @@ var formatTextRules = []Rule{
 		func(f *FormatText) bool { return f.Select == "" },
 		`{"op":"text.format","at":"0000000A","select":"","bold":true}`),
 	rule("occurrence must be positive", "occurrence",
-		func(f *FormatText) bool { return zero32(f.Occurrence) },
+		func(f *FormatText) bool { return isZero(f.Occurrence) },
 		`{"op":"text.format","at":"0000000A","select":"x","occurrence":0,"bold":true}`),
 	rule("superscript and subscript cannot both be enabled", "superscript",
 		func(f *FormatText) bool { return isTrue(f.Superscript) && isTrue(f.Subscript) },
