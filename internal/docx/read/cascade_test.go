@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -675,5 +676,35 @@ func TestCascadeCorpus(t *testing.T) {
 		sum.Paragraphs, sum.Chars, sum.Skipped, sum.Mismatches)
 	if !corpustest.Sharded() && sum.Chars == 0 {
 		t.Error("no corpus paragraph was compared")
+	}
+}
+
+// TestStyleNotesInOrder reads a document whose styles, used by no paragraph,
+// each hold a color read cannot show: the notes come in style id order, so
+// the same file always reads as the same bytes.
+func TestStyleNotesInOrder(t *testing.T) {
+	styles := `<w:styles xmlns:w="` + nsW + `">`
+	var want []string
+	for i := range 12 {
+		styles += fmt.Sprintf(`<w:style w:type="paragraph" w:styleId="S%02d"><w:rPr><w:color w:val="#0000%02d"/></w:rPr></w:style>`, 11-i, 11-i)
+		want = append(want, fmt.Sprintf(`w:color "#0000%02d"`, i))
+	}
+	styles += `</w:styles>`
+	body := `<w:p w14:paraId="00000001"><w:r><w:t>a</w:t></w:r></w:p>`
+	b := buildDocx(t, part{"word/document.xml", docHead + body + docTail}, part{"word/styles.xml", styles})
+	for _, kind := range []string{"document", "styles"} {
+		r, err := Read(b, kind, "", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, n := range r.Notes {
+			if v, _, ok := strings.Cut(n.Reason, " is not a color"); ok {
+				got = append(got, v)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: color notes %q, want %q", kind, got, want)
+		}
 	}
 }

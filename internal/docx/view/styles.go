@@ -382,10 +382,12 @@ func (s *Styles) paragraphDecls(p *tree.Node, original bool) (map[string]string,
 	return m, st.charsAttr()
 }
 
-// Catalog is the resolved CSS of every style, keyed by style id.
+// Catalog is the resolved CSS of every style, keyed by style id. It resolves
+// them in id order: resolving a style records the read notes on its values
+// (noteBad), and a read lists its notes in the order they were recorded.
 func (s *Styles) Catalog() map[string]string {
 	out := map[string]string{}
-	for id := range s.nodes {
+	for _, id := range slices.Sorted(maps.Keys(s.nodes)) {
 		_, out[id], _ = s.catalogDecls(id)
 	}
 	return out
