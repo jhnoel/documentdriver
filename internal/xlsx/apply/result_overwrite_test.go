@@ -130,7 +130,7 @@ func sheetFormulasHoldRef(t *testing.T, out []byte, id string) bool {
 	if err != nil || ref.Sheet == "" {
 		return false
 	}
-	c, err := read.Cells(out, read.CellsRequest{Sheet: model.SheetID(ref.Sheet), Limit: 1}, read.Options{})
+	c, err := read.Cells(out, read.CellsRequest{Sheet: model.SheetID(ref.Sheet)}, read.Options{})
 	if err != nil {
 		return false
 	}

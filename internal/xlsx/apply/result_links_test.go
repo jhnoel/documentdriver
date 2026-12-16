@@ -31,7 +31,7 @@ func readSheetLinks(t *testing.T, data []byte) sheetLinks {
 	}
 	out := sheetLinks{}
 	for _, s := range wb.Sheets {
-		c, err := read.Cells(data, read.CellsRequest{Sheet: s.ID, Limit: 1}, read.Options{})
+		c, err := read.Cells(data, read.CellsRequest{Sheet: s.ID}, read.Options{})
 		if err != nil {
 			continue
 		}
@@ -224,7 +224,7 @@ func TestChangedLinkLocations(t *testing.T) {
 // there and back, and renamed there and back with cell set in between.
 func linkPlans(data []byte, wb *read.WorkbookResult, cell string) []resultPlan {
 	for _, e := range wb.Sheets {
-		c, err := read.Cells(data, read.CellsRequest{Sheet: e.ID, Limit: 1}, read.Options{})
+		c, err := read.Cells(data, read.CellsRequest{Sheet: e.ID}, read.Options{})
 		if err != nil {
 			continue
 		}

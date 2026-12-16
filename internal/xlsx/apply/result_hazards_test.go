@@ -52,7 +52,7 @@ func hazardMismatches(t *testing.T, in, out []byte, res *Result) []string {
 		}
 	}
 	for _, s := range wb.Sheets {
-		c, err := read.Cells(out, read.CellsRequest{Sheet: s.ID, Limit: 1}, read.Options{})
+		c, err := read.Cells(out, read.CellsRequest{Sheet: s.ID}, read.Options{})
 		if err != nil {
 			continue // a chartsheet, or a sheet read cannot show
 		}
@@ -170,7 +170,7 @@ func danglingResolves(t *testing.T, out []byte, has map[string]bool, id, detail 
 	default:
 		return false
 	}
-	c, err := read.Cells(out, read.CellsRequest{Range: id, Limit: 1}, read.Options{})
+	c, err := read.Cells(out, read.CellsRequest{Range: id}, read.Options{})
 	if err != nil {
 		return false
 	}
