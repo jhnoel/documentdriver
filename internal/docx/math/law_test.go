@@ -119,35 +119,18 @@ func TestRoundTripGoldens(t *testing.T) {
 	t.Logf("goldens: %d equations, %d with losses:%s", total, lossy, lt)
 }
 
-// docxSource is the docxdriver checkout holding test-docs and
-// crates/docxdriver-core/tests/fixtures: $DOCXDRIVER_REPO, or the
-// checkout beside the repository. The corpus is $DOCX_CORPUS (as for
-// tools/oracle and the integrity tests), with no default: unset, the
-// corpus is left out and only the checkout's documents are checked.
-func docxSource(t *testing.T) string {
-	t.Helper()
-	if dir := os.Getenv("DOCXDRIVER_REPO"); dir != "" {
-		return dir
-	}
+// TestRoundTripCorpus checks the laws on every equation of the documents
+// in testdata/docx (parity.docx holds one of each construct) and, with
+// DOCX_CORPUS set, of the docx corpus, and reports what the grammar
+// drops.
+func TestRoundTripCorpus(t *testing.T) {
 	root, err := repo.Root()
 	if err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
-	if main, ok := repo.MainCheckout(root); ok {
-		root = main
-	}
-	return filepath.Join(root, "..", "docxdriver")
-}
-
-// TestRoundTripCorpus checks the laws on every equation of the docx
-// corpus (skipped when it is absent) and reports what the grammar drops.
-func TestRoundTripCorpus(t *testing.T) {
-	src := docxSource(t)
-	if _, err := os.Stat(src); err != nil {
-		t.Skip("no docx corpus at ", src)
-	}
+	src := filepath.Join(root, "testdata", "docx")
 	corpus := corpustest.Dir(t, "DOCX_CORPUS")
-	dirs := []string{filepath.Join(src, "test-docs"), filepath.Join(src, "crates", "docxdriver-core", "tests", "fixtures")}
+	dirs := []string{src}
 	if corpus != "" {
 		dirs = append(dirs, corpus)
 	}

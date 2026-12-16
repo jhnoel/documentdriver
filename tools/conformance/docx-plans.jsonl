@@ -1,0 +1,670 @@
+{"id":"bookmark.add/badroot/bookmark-a-word","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"bookmark.add","at":"71000002","name":"SampleWord","select":"neighbours"}]}
+{"id":"bookmark.add/badroot/bookmark-a-paragraph","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"bookmark.add","at":"71000002","name":"SamplePara"}]}
+{"id":"bookmark.add/dirty/bookmark-a-word","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"bookmark.add","at":"50000004","name":"SampleWord","select":"Hinted"}]}
+{"id":"bookmark.add/dirty/bookmark-a-paragraph","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"bookmark.add","at":"50000004","name":"SamplePara"}]}
+{"id":"bookmark.add/mixed/over-a-bold-run","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.add","at":"10000002","name":"Runs","select":"beta gamma"}]}
+{"id":"bookmark.add/mixed/second-occurrence","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.add","at":"10000012","name":"Rep2","select":"repeat","occurrence":2}]}
+{"id":"bookmark.add/mixed/add-rename-move-delete-in-one-plan","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.add","at":"10000014","name":"Temp"},{"op":"bookmark.rename","at":"bookmark:Temp","name":"Temp2"},{"op":"bookmark.move","select":"delta","at":"bookmark:Temp2","to":"10000002"},{"op":"bookmark.delete","at":"bookmark:Temp2"}]}
+{"id":"bookmark.add/mixed/bookmark-a-word","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.add","at":"1000000E","name":"SampleWord","select":"lettered"}]}
+{"id":"bookmark.add/sample/bookmark-a-word","source":"testdata/docx/sample.docx","ops":[{"op":"bookmark.add","at":"2D4D22AD","name":"SampleWord","select":"Payment"}]}
+{"id":"bookmark.add/sample/bookmark-a-paragraph","source":"testdata/docx/sample.docx","ops":[{"op":"bookmark.add","at":"2D4D22AD","name":"SamplePara"}]}
+{"id":"bookmark.add/parity/bookmark-a-word","source":"testdata/docx/parity.docx","ops":[{"op":"bookmark.add","at":"99999998","name":"SampleWord","select":"Inserted"}]}
+{"id":"bookmark.add/parity/bookmark-a-paragraph","source":"testdata/docx/parity.docx","ops":[{"op":"bookmark.add","at":"99999998","name":"SamplePara"}]}
+{"id":"bookmark.add/form/bookmark-a-word","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"bookmark.add","at":"38AF3AA8","name":"SampleWord","select":"representative"}]}
+{"id":"bookmark.add/form/bookmark-a-paragraph","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"bookmark.add","at":"38AF3AA8","name":"SamplePara"}]}
+{"id":"bookmark.add/comments/bookmark-a-word","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"bookmark.add","at":"36299B89","name":"SampleWord","select":"information"}]}
+{"id":"bookmark.add/comments/bookmark-a-paragraph","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"bookmark.add","at":"36299B89","name":"SamplePara"}]}
+{"id":"bookmark.add/tableCurrupt/bookmark-a-word","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"bookmark.add","at":"6CB082C7","name":"SampleWord","select":"Disquisitiones"}]}
+{"id":"bookmark.add/tableCurrupt/bookmark-a-paragraph","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"bookmark.add","at":"6CB082C7","name":"SamplePara"}]}
+{"id":"bookmark.add/tdf123054/bookmark-a-word","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"bookmark.add","at":"17116F5E","name":"SampleWord","select":"Eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}]}
+{"id":"bookmark.add/tdf123054/bookmark-a-paragraph","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"bookmark.add","at":"17116F5E","name":"SamplePara"}]}
+{"id":"bookmark.add/tdf125298_crossreflink_nonascii_charlimit/bookmark-a-word","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"bookmark.add","at":"36019FDA","name":"SampleWord","select":"sollicitudin"}]}
+{"id":"bookmark.add/tdf125298_crossreflink_nonascii_charlimit/bookmark-a-paragraph","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"bookmark.add","at":"36019FDA","name":"SamplePara"}]}
+{"id":"bookmark.add/tdf131203/bookmark-a-word","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"bookmark.add","at":"56B2BEB6","name":"SampleWord","select":"Standardlieferzeit"}]}
+{"id":"bookmark.add/tdf131203/bookmark-a-paragraph","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"bookmark.add","at":"56B2BEB6","name":"SamplePara"}]}
+{"id":"bookmark.delete/mixed/delete-a-whole-paragraph-bookmark","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.delete","at":"bookmark:Whole"}]}
+{"id":"bookmark.delete/mixed/delete","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.delete","at":"bookmark:Target"}]}
+{"id":"bookmark.delete/rich/delete","source":"testdata/docx/rich.docx","ops":[{"op":"bookmark.delete","at":"bookmark:B"}]}
+{"id":"bookmark.delete/sample/delete","source":"testdata/docx/sample.docx","ops":[{"op":"bookmark.delete","at":"bookmark:service-agreement"}]}
+{"id":"bookmark.delete/form/delete","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"bookmark.delete","at":"bookmark:FilingDates"}]}
+{"id":"bookmark.delete/tdf125298_crossreflink_nonascii_charlimit/delete","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"bookmark.delete","at":"bookmark:árvíztűrő_tükörfúrógép"}]}
+{"id":"bookmark.delete/tdf86926_A3/delete","corpus":"ooxmlexport/tdf86926_A3.docx","ops":[{"op":"bookmark.delete","at":"bookmark:h.5tkvcgf554ho"}]}
+{"id":"bookmark.delete/tdf92157/delete","corpus":"ooxmlexport/tdf92157.docx","ops":[{"op":"bookmark.delete","at":"bookmark:woordmerk"}]}
+{"id":"bookmark.delete/tdf57589_hashColor/delete","corpus":"ooxmlexport/tdf57589_hashColor.docx","ops":[{"op":"bookmark.delete","at":"bookmark:BKM_ED7E7A65_5AF9_4E4F_BB87_63056F65B027"}]}
+{"id":"bookmark.move/mixed/move-into-a-list-item","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.move","select":"numbered","at":"bookmark:Target","to":"1000000D"}]}
+{"id":"bookmark.move/mixed/move-a-paragraph-bookmark-to-a-table-cell","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.move","at":"bookmark:Whole","to":"20000001"}]}
+{"id":"bookmark.move/mixed/move-to-a-paragraph","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.move","at":"bookmark:Target","to":"10000014"}]}
+{"id":"bookmark.move/mixed/move-to-a-word","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.move","select":"paragraph","at":"bookmark:Target","to":"10000014"}]}
+{"id":"bookmark.move/sample/move-to-a-paragraph","source":"testdata/docx/sample.docx","ops":[{"op":"bookmark.move","at":"bookmark:service-agreement","to":"01DB86EE"}]}
+{"id":"bookmark.move/sample/move-to-a-word","source":"testdata/docx/sample.docx","ops":[{"op":"bookmark.move","select":"kickoff","at":"bookmark:service-agreement","to":"01DB86EE"}]}
+{"id":"bookmark.move/form/move-to-a-paragraph","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"bookmark.move","at":"bookmark:FilingDates","to":"00C8C253"}]}
+{"id":"bookmark.move/form/move-to-a-word","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"bookmark.move","select":"June","at":"bookmark:FilingDates","to":"00C8C253"}]}
+{"id":"bookmark.move/tdf125298_crossreflink_nonascii_charlimit/move-to-a-paragraph","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"bookmark.move","at":"bookmark:árvíztűrő_tükörfúrógép","to":"4F262264"}]}
+{"id":"bookmark.move/tdf125298_crossreflink_nonascii_charlimit/move-to-a-word","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"bookmark.move","select":"Aliquam","at":"bookmark:árvíztűrő_tükörfúrógép","to":"4F262264"}]}
+{"id":"bookmark.move/tdf86926_A3/move-to-a-paragraph","corpus":"ooxmlexport/tdf86926_A3.docx","ops":[{"op":"bookmark.move","at":"bookmark:h.5tkvcgf554ho","to":"0D3B2AEA"}]}
+{"id":"bookmark.move/tdf86926_A3/move-to-a-word","corpus":"ooxmlexport/tdf86926_A3.docx","ops":[{"op":"bookmark.move","select":"Importing","at":"bookmark:h.5tkvcgf554ho","to":"0D3B2AEA"}]}
+{"id":"bookmark.rename/mixed/rename-a-whole-paragraph-bookmark","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.rename","at":"bookmark:Whole","name":"Entire"}]}
+{"id":"bookmark.rename/mixed/rename","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"bookmark.rename","at":"bookmark:Target","name":"SampleRenamed"}]}
+{"id":"bookmark.rename/rich/rename","source":"testdata/docx/rich.docx","ops":[{"op":"bookmark.rename","at":"bookmark:B","name":"SampleRenamed"}]}
+{"id":"bookmark.rename/sample/rename","source":"testdata/docx/sample.docx","ops":[{"op":"bookmark.rename","at":"bookmark:service-agreement","name":"SampleRenamed"}]}
+{"id":"bookmark.rename/form/rename","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"bookmark.rename","at":"bookmark:FilingDates","name":"SampleRenamed"}]}
+{"id":"bookmark.rename/tdf125298_crossreflink_nonascii_charlimit/rename","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"bookmark.rename","at":"bookmark:árvíztűrő_tükörfúrógép","name":"SampleRenamed"}]}
+{"id":"bookmark.rename/tdf86926_A3/rename","corpus":"ooxmlexport/tdf86926_A3.docx","ops":[{"op":"bookmark.rename","at":"bookmark:h.5tkvcgf554ho","name":"SampleRenamed"}]}
+{"id":"bookmark.rename/tdf92157/rename","corpus":"ooxmlexport/tdf92157.docx","ops":[{"op":"bookmark.rename","at":"bookmark:woordmerk","name":"SampleRenamed"}]}
+{"id":"bookmark.rename/tdf57589_hashColor/rename","corpus":"ooxmlexport/tdf57589_hashColor.docx","ops":[{"op":"bookmark.rename","at":"bookmark:BKM_ED7E7A65_5AF9_4E4F_BB87_63056F65B027","name":"SampleRenamed"}]}
+{"id":"footer.delete/sections/section-1-default-with-a-field","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"footer.delete","at":"section:1"}]}
+{"id":"footer.delete/sections/section-2-inherits-nothing-explicit","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"footer.delete","at":"section:2"}]}
+{"id":"footer.delete/sections/clear-an-explicit-default-footer","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"footer.delete","at":"section:1"}]}
+{"id":"footer.delete/parity/clear-an-explicit-default-footer","source":"testdata/docx/parity.docx","ops":[{"op":"footer.delete","at":"section:1"}]}
+{"id":"footer.delete/parity/clear-an-explicit-default-footer-2","source":"testdata/docx/parity.docx","ops":[{"op":"footer.delete","at":"section:2"}]}
+{"id":"footer.delete/tdf131203/clear-an-explicit-default-footer","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"footer.delete","at":"section:1"}]}
+{"id":"footer.delete/tdf159032/clear-an-explicit-default-footer","corpus":"ooxmlexport/tdf159032.docx","ops":[{"op":"footer.delete","at":"section:2"}]}
+{"id":"footer.delete/tdf57589_hashColor/clear-an-explicit-default-footer","corpus":"ooxmlexport/tdf57589_hashColor.docx","ops":[{"op":"footer.delete","at":"section:1"}]}
+{"id":"footer.delete/tdf97090/clear-an-explicit-default-footer","corpus":"ooxmlexport/tdf97090.docx","ops":[{"op":"footer.delete","at":"section:1"}]}
+{"id":"header.delete/sections/section-1-default","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"header.delete","at":"section:1"}]}
+{"id":"header.delete/sections/section-1-first","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"header.delete","kind":"first","at":"section:1"}]}
+{"id":"header.delete/sections/section-3-default-after-section-1","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"header.delete","at":"section:3"}]}
+{"id":"header.delete/sections/section-3-even","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"header.delete","kind":"even","at":"section:3"}]}
+{"id":"header.delete/rich/clear-an-explicit-default-header","source":"testdata/docx/rich.docx","ops":[{"op":"header.delete","at":"section:1"}]}
+{"id":"header.delete/parity/clear-an-explicit-default-header","source":"testdata/docx/parity.docx","ops":[{"op":"header.delete","at":"section:1"}]}
+{"id":"header.delete/parity/clear-the-first-header","source":"testdata/docx/parity.docx","ops":[{"op":"header.delete","kind":"first","at":"section:1"}]}
+{"id":"header.delete/parity/clear-the-even-header","source":"testdata/docx/parity.docx","ops":[{"op":"header.delete","kind":"even","at":"section:1"}]}
+{"id":"header.delete/parity/clear-an-explicit-default-header-2","source":"testdata/docx/parity.docx","ops":[{"op":"header.delete","at":"section:2"}]}
+{"id":"header.delete/form/clear-an-explicit-default-header","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"header.delete","at":"section:1"}]}
+{"id":"header.delete/tableCurrupt/clear-an-explicit-default-header","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"header.delete","at":"section:1"}]}
+{"id":"header.delete/tableCurrupt/clear-the-first-header","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"header.delete","kind":"first","at":"section:1"}]}
+{"id":"header.delete/tableCurrupt/clear-the-even-header","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"header.delete","kind":"even","at":"section:1"}]}
+{"id":"header.delete/tdf131203/clear-an-explicit-default-header","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"header.delete","at":"section:1"}]}
+{"id":"header.delete/tdf163894_from_top/clear-an-explicit-default-header","corpus":"ooxmlexport/tdf163894_from_top.docx","ops":[{"op":"header.delete","at":"section:1"}]}
+{"id":"header.delete/tdf57589_hashColor/clear-an-explicit-default-header","corpus":"ooxmlexport/tdf57589_hashColor.docx","ops":[{"op":"header.delete","at":"section:1"}]}
+{"id":"comment.add/badroot/comment-on-a-word","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"comment.add","at":"71000002","select":"neighbours","text":"Sample comment."}]}
+{"id":"comment.add/badroot/comment-on-a-paragraph","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"comment.add","at":"71000002","text":"Whole paragraph."}]}
+{"id":"comment.add/dirty/comment-on-a-word","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"comment.add","at":"50000004","select":"Hinted","text":"Sample comment."}]}
+{"id":"comment.add/dirty/comment-on-a-paragraph","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"comment.add","at":"50000004","text":"Whole paragraph."}]}
+{"id":"comment.add/mixed/over-a-bold-run","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000002","select":"beta gamma","text":"Spans runs"}]}
+{"id":"comment.add/mixed/second-occurrence","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000012","select":"repeat","occurrence":2,"text":"Second repeat"}]}
+{"id":"comment.add/mixed/in-an-own-insertion","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000004","select":"insertion","text":"On my text"}]}
+{"id":"comment.add/mixed/add-then-reply-in-one-plan","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.add","at":"10000014","text":"New"},{"op":"comment.reply","text":"Reply to new","at":"comment:3"}]}
+{"id":"comment.add/sample/comment-on-a-word","source":"testdata/docx/sample.docx","ops":[{"op":"comment.add","at":"2D4D22AD","select":"Payment","text":"Sample comment."}]}
+{"id":"comment.add/sample/comment-on-a-paragraph","source":"testdata/docx/sample.docx","ops":[{"op":"comment.add","at":"2D4D22AD","text":"Whole paragraph."}]}
+{"id":"comment.add/parity/comment-on-a-word","source":"testdata/docx/parity.docx","ops":[{"op":"comment.add","at":"99999998","select":"Inserted","text":"Sample comment."}]}
+{"id":"comment.add/parity/comment-on-a-paragraph","source":"testdata/docx/parity.docx","ops":[{"op":"comment.add","at":"99999998","text":"Whole paragraph."}]}
+{"id":"comment.add/form/comment-on-a-word","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"comment.add","at":"38AF3AA8","select":"representative","text":"Sample comment."}]}
+{"id":"comment.add/form/comment-on-a-paragraph","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"comment.add","at":"38AF3AA8","text":"Whole paragraph."}]}
+{"id":"comment.add/comments/comment-on-a-word","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"comment.add","at":"36299B89","select":"information","text":"Sample comment."}]}
+{"id":"comment.add/comments/comment-on-a-paragraph","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"comment.add","at":"36299B89","text":"Whole paragraph."}]}
+{"id":"comment.add/tableCurrupt/comment-on-a-word","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"comment.add","at":"6CB082C7","select":"Disquisitiones","text":"Sample comment."}]}
+{"id":"comment.add/tableCurrupt/comment-on-a-paragraph","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"comment.add","at":"6CB082C7","text":"Whole paragraph."}]}
+{"id":"comment.add/tdf123054/comment-on-a-word","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"comment.add","at":"17116F5E","select":"Eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","text":"Sample comment."}]}
+{"id":"comment.add/tdf123054/comment-on-a-paragraph","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"comment.add","at":"17116F5E","text":"Whole paragraph."}]}
+{"id":"comment.add/tdf125298_crossreflink_nonascii_charlimit/comment-on-a-word","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"comment.add","at":"36019FDA","select":"sollicitudin","text":"Sample comment."}]}
+{"id":"comment.add/tdf125298_crossreflink_nonascii_charlimit/comment-on-a-paragraph","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"comment.add","at":"36019FDA","text":"Whole paragraph."}]}
+{"id":"comment.add/tdf131203/comment-on-a-word","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"comment.add","at":"56B2BEB6","select":"Standardlieferzeit","text":"Sample comment."}]}
+{"id":"comment.add/tdf131203/comment-on-a-paragraph","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"comment.add","at":"56B2BEB6","text":"Whole paragraph."}]}
+{"id":"comment.delete/dirty/delete","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"comment.delete","at":"comment:7"}]}
+{"id":"comment.delete/malformed/delete","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/mixed/comment-with-a-reply","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/mixed/cross-paragraph-comment","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.delete","at":"comment:1"}]}
+{"id":"comment.delete/mixed/delete","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/mixed/delete-a-reply","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.delete","at":"comment:2"}]}
+{"id":"comment.delete/rich/delete","source":"testdata/docx/rich.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/rich/delete-a-reply","source":"testdata/docx/rich.docx","ops":[{"op":"comment.delete","at":"comment:1"}]}
+{"id":"comment.delete/parity/delete","source":"testdata/docx/parity.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/loose-comment/delete","source":"tools/conformance/docx/sources/loose-comment.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/comment-types/delete","source":"tools/conformance/docx/sources/comment-types.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/comments/delete","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/tdf153526_commentInNumbering/delete","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.delete/tdf153804/delete","corpus":"ooxmlexport/tdf153804.docx","ops":[{"op":"comment.delete","at":"comment:0"}]}
+{"id":"comment.reply/dirty/reply","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:7"}]}
+{"id":"comment.reply/malformed/reply","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.reply/mixed/reply-to-the-cross-paragraph-comment","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.reply","text":"Reply across","at":"comment:1"}]}
+{"id":"comment.reply/mixed/reply-to-a-reply","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.reply","text":"Nested","at":"comment:2"}]}
+{"id":"comment.reply/mixed/reply","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.reply/rich/reply","source":"testdata/docx/rich.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.reply/parity/reply","source":"testdata/docx/parity.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.reply/loose-comment/reply","source":"tools/conformance/docx/sources/loose-comment.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.reply/comment-types/reply","source":"tools/conformance/docx/sources/comment-types.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.reply/comments/reply","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.reply/tdf153526_commentInNumbering/reply","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.reply/tdf153804/reply","corpus":"ooxmlexport/tdf153804.docx","ops":[{"op":"comment.reply","text":"Sample reply.","at":"comment:0"}]}
+{"id":"comment.set_status/dirty/resolve","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:7"}]}
+{"id":"comment.set_status/dirty/reopen","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:7"}]}
+{"id":"comment.set_status/malformed/resolve","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:0"}]}
+{"id":"comment.set_status/malformed/reopen","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:0"}]}
+{"id":"comment.set_status/mixed/reopen-a-resolved-comment","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:1"}]}
+{"id":"comment.set_status/mixed/resolve-a-reply","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:2"}]}
+{"id":"comment.set_status/mixed/resolve","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:0"}]}
+{"id":"comment.set_status/mixed/reopen","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:0"}]}
+{"id":"comment.set_status/rich/resolve","source":"testdata/docx/rich.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:0"}]}
+{"id":"comment.set_status/rich/reopen","source":"testdata/docx/rich.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:0"}]}
+{"id":"comment.set_status/parity/resolve","source":"testdata/docx/parity.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:0"}]}
+{"id":"comment.set_status/parity/reopen","source":"testdata/docx/parity.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:0"}]}
+{"id":"comment.set_status/loose-comment/resolve","source":"tools/conformance/docx/sources/loose-comment.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:0"}]}
+{"id":"comment.set_status/loose-comment/reopen","source":"tools/conformance/docx/sources/loose-comment.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:0"}]}
+{"id":"comment.set_status/comments/resolve","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:0"}]}
+{"id":"comment.set_status/comments/reopen","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:0"}]}
+{"id":"comment.set_status/tdf153526_commentInNumbering/resolve","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:0"}]}
+{"id":"comment.set_status/tdf153526_commentInNumbering/reopen","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:0"}]}
+{"id":"comment.set_status/tdf153804/resolve","corpus":"ooxmlexport/tdf153804.docx","ops":[{"op":"comment.set_status","status":"resolved","at":"comment:0"}]}
+{"id":"comment.set_status/tdf153804/reopen","corpus":"ooxmlexport/tdf153804.docx","ops":[{"op":"comment.set_status","status":"open","at":"comment:0"}]}
+{"id":"revision.convert_to_formatting/mixed/one-author-one-paragraph","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"revision.convert_to_formatting","all":true,"author":"Alice"}]}
+{"id":"revision.convert_to_formatting/mixed/own-insertions","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"revision.convert_to_formatting","all":true,"author":"Oracle"}]}
+{"id":"revision.convert_to_formatting/mixed/tracked-rows","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"revision.convert_to_formatting","at":"revision:41"}]}
+{"id":"revision.convert_to_formatting/mixed/all","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"revision.convert_to_formatting","all":true}]}
+{"id":"revision.convert_to_formatting/rich/all","source":"testdata/docx/rich.docx","ops":[{"op":"revision.convert_to_formatting","all":true}]}
+{"id":"revision.convert_to_formatting/rich/one-author","source":"testdata/docx/rich.docx","ops":[{"op":"revision.convert_to_formatting","all":true,"author":"a"}]}
+{"id":"revision.convert_to_formatting/rich/one-id","source":"testdata/docx/rich.docx","ops":[{"op":"revision.convert_to_formatting","at":"revision:1"}]}
+{"id":"revision.convert_to_formatting/parity/all","source":"testdata/docx/parity.docx","ops":[{"op":"revision.convert_to_formatting","all":true}]}
+{"id":"revision.convert_to_formatting/parity/one-author","source":"testdata/docx/parity.docx","ops":[{"op":"revision.convert_to_formatting","all":true,"author":"Format Editor"}]}
+{"id":"revision.convert_to_formatting/parity/one-id","source":"testdata/docx/parity.docx","ops":[{"op":"revision.convert_to_formatting","at":"revision:31"}]}
+{"id":"revision.convert_to_formatting/loose-comment/all","source":"tools/conformance/docx/sources/loose-comment.docx","ops":[{"op":"revision.convert_to_formatting","all":true}]}
+{"id":"revision.convert_to_formatting/tdf123054/all","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"revision.convert_to_formatting","all":true}]}
+{"id":"revision.convert_to_formatting/tdf123054/one-author","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"revision.convert_to_formatting","all":true,"author":"Szerző"}]}
+{"id":"revision.convert_to_formatting/tdf123054/one-id","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"revision.convert_to_formatting","at":"revision:0"}]}
+{"id":"revision.convert_to_formatting/bnc821804/all","corpus":"ooxmlimport/bnc821804.docx","ops":[{"op":"revision.convert_to_formatting","all":true}]}
+{"id":"equation.delete/mixed/inline-equation-no-index","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"equation.delete","at":"1000000A"}]}
+{"id":"equation.delete/mixed/display-equation","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"equation.delete","at":"1000000B/equation:1"}]}
+{"id":"equation.delete/mixed/delete-equation","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"equation.delete","at":"1000000A/equation:1"}]}
+{"id":"equation.delete/mixed/delete-equation-2","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"equation.delete","at":"1000000B/equation:1"}]}
+{"id":"equation.delete/rich/delete-equation","source":"testdata/docx/rich.docx","ops":[{"op":"equation.delete","at":"00000001/equation:1"}]}
+{"id":"equation.delete/parity/delete-equation","source":"testdata/docx/parity.docx","ops":[{"op":"equation.delete","at":"F0000000/equation:1"}]}
+{"id":"equation.delete/parity/delete-equation-2","source":"testdata/docx/parity.docx","ops":[{"op":"equation.delete","at":"F0000001/equation:1"}]}
+{"id":"equation.delete/tableCurrupt/delete-equation","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"equation.delete","at":"6D117B54/equation:1"}]}
+{"id":"equation.delete/tableCurrupt/delete-equation-2","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"equation.delete","at":"6D117B54/equation:2"}]}
+{"id":"equation.delete/inline-formula-text-mode/delete-equation","corpus":"ooxmlimport/inline-formula-text-mode.docx","ops":[{"op":"equation.delete","at":"36D242DC/equation:1"}]}
+{"id":"paragraph.delete/badroot/one-paragraph","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"paragraph.delete","at":["71000002"]}]}
+{"id":"paragraph.delete/badroot/two-paragraphs","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"paragraph.delete","at":["71000002","71000003"]}]}
+{"id":"paragraph.delete/dirty/one-paragraph","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"paragraph.delete","at":["50000004"]}]}
+{"id":"paragraph.delete/dirty/two-paragraphs","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"paragraph.delete","at":["50000004","50000006"]}]}
+{"id":"paragraph.delete/mixed/own-inserted-text-paragraph","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.delete","at":["10000004"]}]}
+{"id":"paragraph.delete/mixed/foreign-revisions-paragraph","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.delete","at":["266DCA57"]}]}
+{"id":"paragraph.delete/mixed/last-paragraph-of-the-body","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.delete","at":["10000014"]}]}
+{"id":"paragraph.delete/mixed/paragraph-before-a-table","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.delete","at":["10000011"]}]}
+{"id":"paragraph.delete/sample/one-paragraph","source":"testdata/docx/sample.docx","ops":[{"op":"paragraph.delete","at":["2D4D22AD"]}]}
+{"id":"paragraph.delete/sample/two-paragraphs","source":"testdata/docx/sample.docx","ops":[{"op":"paragraph.delete","at":["2D4D22AD","01DB86EE"]}]}
+{"id":"paragraph.delete/parity/one-paragraph","source":"testdata/docx/parity.docx","ops":[{"op":"paragraph.delete","at":["99999998"]}]}
+{"id":"paragraph.delete/parity/two-paragraphs","source":"testdata/docx/parity.docx","ops":[{"op":"paragraph.delete","at":["99999998","BB000002"]}]}
+{"id":"paragraph.delete/form/one-paragraph","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"paragraph.delete","at":["38AF3AA8"]}]}
+{"id":"paragraph.delete/form/two-paragraphs","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"paragraph.delete","at":["38AF3AA8","00C8C253"]}]}
+{"id":"paragraph.delete/comments/one-paragraph","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"paragraph.delete","at":["36299B89"]}]}
+{"id":"paragraph.delete/comments/two-paragraphs","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"paragraph.delete","at":["36299B89","5232A0D6"]}]}
+{"id":"paragraph.delete/tableCurrupt/one-paragraph","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"paragraph.delete","at":["6CB082C7"]}]}
+{"id":"paragraph.delete/tableCurrupt/two-paragraphs","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"paragraph.delete","at":["6CB082C7","4F7A77B5"]}]}
+{"id":"paragraph.delete/tdf123054/one-paragraph","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"paragraph.delete","at":["17116F5E"]}]}
+{"id":"paragraph.delete/tdf123054/two-paragraphs","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"paragraph.delete","at":["17116F5E","24C6AEEC"]}]}
+{"id":"paragraph.delete/tdf125298_crossreflink_nonascii_charlimit/one-paragraph","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"paragraph.delete","at":["36019FDA"]}]}
+{"id":"paragraph.delete/tdf125298_crossreflink_nonascii_charlimit/two-paragraphs","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"paragraph.delete","at":["36019FDA","4F262264"]}]}
+{"id":"paragraph.delete/tdf131203/one-paragraph","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"paragraph.delete","at":["56B2BEB6"]}]}
+{"id":"paragraph.delete/tdf131203/two-paragraphs","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"paragraph.delete","at":["56B2BEB6","79E158B4"]}]}
+{"id":"row.delete/mixed/delete-a-foreign-tracked-inserted-row","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"row.delete","at":"table:1/row:4","count":1}]}
+{"id":"row.delete/mixed/delete-a-tracked-deleted-row","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"row.delete","at":"table:1/row:5","count":1}]}
+{"id":"row.insert/mixed/insert-rows-after-a-tracked-row","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"row.insert","at":"table:1/row:4","position":"after","count":1}]}
+{"id":"row.insert/mixed/insert-rows-then-delete-them-own-rows-go-outright","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"as":"new"},{"op":"row.delete","at":"table:1/row:2","count":1}]}
+{"id":"row.insert/rich/insert-rows-after-row-1-with-alias","source":"testdata/docx/rich.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"as":"rows"}]}
+{"id":"row.insert/rich/insert-a-row-before-row-1","source":"testdata/docx/rich.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"before","count":1}]}
+{"id":"column.insert/rich/insert-a-column","source":"testdata/docx/rich.docx","ops":[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}]}
+{"id":"table.delete/rich/delete-the-table","source":"testdata/docx/rich.docx","ops":[{"op":"table.delete","at":"table:1"}]}
+{"id":"row.insert/parity/insert-rows-after-row-1-with-alias","source":"testdata/docx/parity.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"as":"rows"}]}
+{"id":"row.insert/parity/insert-a-row-before-row-1","source":"testdata/docx/parity.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"before","count":1}]}
+{"id":"row.delete/parity/delete-the-last-row","source":"testdata/docx/parity.docx","ops":[{"op":"row.delete","at":"table:1/row:2","count":1}]}
+{"id":"column.insert/parity/insert-a-column","source":"testdata/docx/parity.docx","ops":[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}]}
+{"id":"row.insert/tdf123054/insert-rows-after-row-1-with-alias","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"as":"rows"}]}
+{"id":"row.insert/tdf123054/insert-a-row-before-row-1","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"before","count":1}]}
+{"id":"row.delete/tdf123054/delete-the-last-row","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"row.delete","at":"table:1/row:4","count":1}]}
+{"id":"column.insert/tdf123054/insert-a-column","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}]}
+{"id":"row.insert/tdf131203/insert-rows-after-row-1-with-alias","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"as":"rows"}]}
+{"id":"row.insert/tdf131203/insert-a-row-before-row-1","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"row.insert","at":"table:1/row:1","position":"before","count":1}]}
+{"id":"row.delete/tdf131203/delete-the-last-row","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"row.delete","at":"table:1/row:3","count":1}]}
+{"id":"column.insert/tdf131203/insert-a-column","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}]}
+{"id":"cell.format/mixed/vertically-merged-cell","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"cell.format","at":"table:1/row:2/cell:2","format":{"fill":"#EEEEEE","width":{"unit":"points","value":120}}}]}
+{"id":"cell.format/mixed/percent-width-all-borders","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:3","format":{"width":{"unit":"percent","value":25},"borders":{"top":{"style":"single"},"left":{"style":"dotted"},"bottom":{"style":"triple"},"right":{"style":"wave"}}}}]}
+{"id":"cell.format/mixed/fill-alignment-padding-border","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#DDEEFF","vertical_alignment":"center","padding":{"left":4},"borders":{"bottom":{"style":"double","width":0.75}}}}]}
+{"id":"cell.format/mixed/auto-width-clear-fill","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"width":{"unit":"auto"},"clear":["fill"]}}]}
+{"id":"cell.format/rich/fill-alignment-padding-border","source":"testdata/docx/rich.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#DDEEFF","vertical_alignment":"center","padding":{"left":4},"borders":{"bottom":{"style":"double","width":0.75}}}}]}
+{"id":"cell.format/rich/auto-width-clear-fill","source":"testdata/docx/rich.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"width":{"unit":"auto"},"clear":["fill"]}}]}
+{"id":"cell.format/parity/fill-alignment-padding-border","source":"testdata/docx/parity.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#DDEEFF","vertical_alignment":"center","padding":{"left":4},"borders":{"bottom":{"style":"double","width":0.75}}}}]}
+{"id":"cell.format/parity/auto-width-clear-fill","source":"testdata/docx/parity.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"width":{"unit":"auto"},"clear":["fill"]}}]}
+{"id":"cell.format/tdf123054/fill-alignment-padding-border","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#DDEEFF","vertical_alignment":"center","padding":{"left":4},"borders":{"bottom":{"style":"double","width":0.75}}}}]}
+{"id":"cell.format/tdf123054/auto-width-clear-fill","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"width":{"unit":"auto"},"clear":["fill"]}}]}
+{"id":"cell.format/tdf131203/fill-alignment-padding-border","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#DDEEFF","vertical_alignment":"center","padding":{"left":4},"borders":{"bottom":{"style":"double","width":0.75}}}}]}
+{"id":"cell.format/tdf131203/auto-width-clear-fill","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"width":{"unit":"auto"},"clear":["fill"]}}]}
+{"id":"cell.format/tdf159032/fill-alignment-padding-border","corpus":"ooxmlexport/tdf159032.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#DDEEFF","vertical_alignment":"center","padding":{"left":4},"borders":{"bottom":{"style":"double","width":0.75}}}}]}
+{"id":"cell.format/tdf159032/auto-width-clear-fill","corpus":"ooxmlexport/tdf159032.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"width":{"unit":"auto"},"clear":["fill"]}}]}
+{"id":"cell.format/tdf92157/fill-alignment-padding-border","corpus":"ooxmlexport/tdf92157.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#DDEEFF","vertical_alignment":"center","padding":{"left":4},"borders":{"bottom":{"style":"double","width":0.75}}}}]}
+{"id":"cell.format/tdf92157/auto-width-clear-fill","corpus":"ooxmlexport/tdf92157.docx","ops":[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"width":{"unit":"auto"},"clear":["fill"]}}]}
+{"id":"paragraph.format/badroot/alignment-and-spacing","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"paragraph.format","at":"71000002","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/badroot/indents-hanging-first-line","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"paragraph.format","at":"71000002","indent_left":36,"indent_right":18,"first_line_indent":-18}]}
+{"id":"paragraph.format/badroot/style","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"paragraph.format","at":"71000001","style":"Heading1"}]}
+{"id":"paragraph.format/dirty/alignment-and-spacing","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"paragraph.format","at":"50000004","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/mixed/paragraph-with-a-foreign-pprchange","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.format","at":"10000005","alignment":"justify","clear":["alignment"]}]}
+{"id":"paragraph.format/mixed/exact-line-spacing","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.format","at":"033C5217","line_spacing":{"mode":"exact","value":14}}]}
+{"id":"paragraph.format/mixed/at-least-line-spacing-zero-first-line","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.format","at":"10000002","line_spacing":{"mode":"at_least","value":12},"first_line_indent":0}]}
+{"id":"paragraph.format/mixed/alignment-and-spacing","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.format","at":"1000000E","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/sample/alignment-and-spacing","source":"testdata/docx/sample.docx","ops":[{"op":"paragraph.format","at":"2D4D22AD","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/sample/indents-hanging-first-line","source":"testdata/docx/sample.docx","ops":[{"op":"paragraph.format","at":"2D4D22AD","indent_left":36,"indent_right":18,"first_line_indent":-18}]}
+{"id":"paragraph.format/sample/style","source":"testdata/docx/sample.docx","ops":[{"op":"paragraph.format","at":"19FA2AE0","style":"Heading1"}]}
+{"id":"paragraph.format/parity/alignment-and-spacing","source":"testdata/docx/parity.docx","ops":[{"op":"paragraph.format","at":"99999998","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/form/alignment-and-spacing","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"paragraph.format","at":"38AF3AA8","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/form/indents-hanging-first-line","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"paragraph.format","at":"38AF3AA8","indent_left":36,"indent_right":18,"first_line_indent":-18}]}
+{"id":"paragraph.format/form/style","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"paragraph.format","at":"252FB9E4","style":"Heading1"}]}
+{"id":"paragraph.format/comments/alignment-and-spacing","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"paragraph.format","at":"36299B89","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/tableCurrupt/alignment-and-spacing","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"paragraph.format","at":"6CB082C7","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/tableCurrupt/indents-hanging-first-line","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"paragraph.format","at":"6CB082C7","indent_left":36,"indent_right":18,"first_line_indent":-18}]}
+{"id":"paragraph.format/tableCurrupt/style","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"paragraph.format","at":"5E07BA56","style":"Heading1"}]}
+{"id":"paragraph.format/tdf123054/alignment-and-spacing","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"paragraph.format","at":"17116F5E","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/tdf125298_crossreflink_nonascii_charlimit/alignment-and-spacing","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"paragraph.format","at":"36019FDA","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"paragraph.format/tdf125298_crossreflink_nonascii_charlimit/indents-hanging-first-line","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"paragraph.format","at":"36019FDA","indent_left":36,"indent_right":18,"first_line_indent":-18}]}
+{"id":"paragraph.format/tdf125298_crossreflink_nonascii_charlimit/style","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"paragraph.format","at":"47867D4A","style":"Heading1"}]}
+{"id":"paragraph.format/tdf131203/alignment-and-spacing","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"paragraph.format","at":"56B2BEB6","alignment":"center","space_before":6,"space_after":12.5,"line_spacing":{"mode":"multiple","value":1.5}}]}
+{"id":"row.format/mixed/a-tracked-row","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"row.format","at":"table:1/row:4","format":{"height":30,"height_rule":"exact"}}]}
+{"id":"row.format/mixed/clear-a-row-property","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"repeating_header":true,"clear":["height"]}}]}
+{"id":"row.format/mixed/height-header-split","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/sections/height-header-split","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/rich/height-header-split","source":"testdata/docx/rich.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/parity/height-header-split","source":"testdata/docx/parity.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/tdf123054/height-header-split","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/tdf131203/height-header-split","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/tdf159032/height-header-split","corpus":"ooxmlexport/tdf159032.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/tdf92157/height-header-split","corpus":"ooxmlexport/tdf92157.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/tdf108714/height-header-split","corpus":"ooxmlimport/tdf108714.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"row.format/tdf57589_hashColor/height-header-split","corpus":"ooxmlexport/tdf57589_hashColor.docx","ops":[{"op":"row.format","at":"table:1/row:1","format":{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}}]}
+{"id":"table.format/mixed/column-widths-and-clear","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"table.format","at":"table:1","format":{"column_widths":[100,150,200],"clear":["style","layout"]}}]}
+{"id":"table.format/mixed/width-layout-alignment-borders","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":80},"layout":"fixed","alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5},"inside_horizontal":{"style":"dashed"}}}}]}
+{"id":"table.format/mixed/padding-spacing-style-clear","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"table.format","at":"table:1","format":{"cell_spacing":2,"padding":{"top":3,"left":5.5},"style":"TableGrid","clear":["borders"]}}]}
+{"id":"table.format/mixed/points-width","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"points","value":400}}}]}
+{"id":"table.format/rich/width-layout-alignment-borders","source":"testdata/docx/rich.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":80},"layout":"fixed","alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5},"inside_horizontal":{"style":"dashed"}}}}]}
+{"id":"table.format/rich/padding-spacing-style-clear","source":"testdata/docx/rich.docx","ops":[{"op":"table.format","at":"table:1","format":{"cell_spacing":2,"padding":{"top":3,"left":5.5},"style":"TableGrid","clear":["borders"]}}]}
+{"id":"table.format/rich/points-width","source":"testdata/docx/rich.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"points","value":400}}}]}
+{"id":"table.format/parity/width-layout-alignment-borders","source":"testdata/docx/parity.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":80},"layout":"fixed","alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5},"inside_horizontal":{"style":"dashed"}}}}]}
+{"id":"table.format/parity/padding-spacing-style-clear","source":"testdata/docx/parity.docx","ops":[{"op":"table.format","at":"table:1","format":{"cell_spacing":2,"padding":{"top":3,"left":5.5},"style":"TableGrid","clear":["borders"]}}]}
+{"id":"table.format/parity/points-width","source":"testdata/docx/parity.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"points","value":400}}}]}
+{"id":"table.format/tdf123054/width-layout-alignment-borders","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":80},"layout":"fixed","alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5},"inside_horizontal":{"style":"dashed"}}}}]}
+{"id":"table.format/tdf123054/padding-spacing-style-clear","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"table.format","at":"table:1","format":{"cell_spacing":2,"padding":{"top":3,"left":5.5},"style":"TableGrid","clear":["borders"]}}]}
+{"id":"table.format/tdf123054/points-width","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"points","value":400}}}]}
+{"id":"table.format/tdf131203/width-layout-alignment-borders","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":80},"layout":"fixed","alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5},"inside_horizontal":{"style":"dashed"}}}}]}
+{"id":"table.format/tdf131203/padding-spacing-style-clear","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"table.format","at":"table:1","format":{"cell_spacing":2,"padding":{"top":3,"left":5.5},"style":"TableGrid","clear":["borders"]}}]}
+{"id":"table.format/tdf131203/points-width","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"points","value":400}}}]}
+{"id":"table.format/tdf159032/width-layout-alignment-borders","corpus":"ooxmlexport/tdf159032.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":80},"layout":"fixed","alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5},"inside_horizontal":{"style":"dashed"}}}}]}
+{"id":"table.format/tdf92157/width-layout-alignment-borders","corpus":"ooxmlexport/tdf92157.docx","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"percent","value":80},"layout":"fixed","alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5},"inside_horizontal":{"style":"dashed"}}}}]}
+{"id":"text.format/badroot/bold-colour-and-size","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"text.format","at":"71000002","select":"neighbours","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/dirty/bold-colour-and-size","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"text.format","at":"50000004","select":"Hinted","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/dupname/bold-colour-and-size","source":"tools/conformance/docx/sources/dupname.docx","ops":[{"op":"text.format","at":"70000002","select":"neighbours","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/malformed/bold-colour-and-size","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"text.format","at":"72000002","select":"Commented","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/mixed/own-insertion","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.format","at":"10000004","select":"my insertion","strike":true}]}
+{"id":"text.format/mixed/run-with-a-foreign-rprchange","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.format","at":"10000005","select":"formatted","bold":true,"superscript":true}]}
+{"id":"text.format/mixed/clear-properties","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.format","at":"10000002","select":"gamma","clear":["bold"],"subscript":true}]}
+{"id":"text.format/mixed/bold-colour-and-size","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.format","at":"1000000E","select":"lettered","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/sample/bold-colour-and-size","source":"testdata/docx/sample.docx","ops":[{"op":"text.format","at":"2D4D22AD","select":"Payment","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/parity/bold-colour-and-size","source":"testdata/docx/parity.docx","ops":[{"op":"text.format","at":"99999998","select":"Inserted","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/loose-comment/bold-colour-and-size","source":"tools/conformance/docx/sources/loose-comment.docx","ops":[{"op":"text.format","at":"24CDAFB0","select":"paragraph","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/form/bold-colour-and-size","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"text.format","at":"38AF3AA8","select":"representative","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/form/italic-underline-on-second-occurrence","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"text.format","at":"38AF3AA8","select":"the","occurrence":2,"italic":true,"underline":true,"highlight":"yellow"}]}
+{"id":"text.format/comment-types/bold-colour-and-size","source":"tools/conformance/docx/sources/comment-types.docx","ops":[{"op":"text.format","at":"36299B89","select":"information","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/comments/bold-colour-and-size","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"text.format","at":"36299B89","select":"information","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/comments/italic-underline-on-second-occurrence","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"text.format","at":"36299B89","select":"Confidential","occurrence":2,"italic":true,"underline":true,"highlight":"yellow"}]}
+{"id":"text.format/tableCurrupt/bold-colour-and-size","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"text.format","at":"6CB082C7","select":"Disquisitiones","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/tdf123054/bold-colour-and-size","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"text.format","at":"17116F5E","select":"Eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/tdf123054/italic-underline-on-second-occurrence","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"text.format","at":"17116F5E","select":"eeee","occurrence":2,"italic":true,"underline":true,"highlight":"yellow"}]}
+{"id":"text.format/tdf125298_crossreflink_nonascii_charlimit/bold-colour-and-size","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"text.format","at":"36019FDA","select":"sollicitudin","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/tdf125298_crossreflink_nonascii_charlimit/italic-underline-on-second-occurrence","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"text.format","at":"36019FDA","select":"vel","occurrence":2,"italic":true,"underline":true,"highlight":"yellow"}]}
+{"id":"text.format/tdf131203/bold-colour-and-size","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"text.format","at":"56B2BEB6","select":"Standardlieferzeit","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/tdf141966_chapterNumberTortureTest/bold-colour-and-size","corpus":"ooxmlexport/tdf141966_chapterNumberTortureTest.docx","ops":[{"op":"text.format","at":"013277B2","select":"inheritOnly","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"text.format/tdf153526_commentInNumbering/bold-colour-and-size","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"text.format","at":"0A1D3F1C","select":"following","bold":true,"color":"#C00000","font_size":14.5}]}
+{"id":"paragraph.insert/badroot/after-with-html","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"paragraph.insert","at":"71000002","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/badroot/before-list-of-items-with-alias","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"paragraph.insert","at":"71000002","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/dirty/after-with-html","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"paragraph.insert","at":"50000004","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/dirty/before-list-of-items-with-alias","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"paragraph.insert","at":"50000004","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/mixed/after-a-heading-next-style","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.insert","at":"10000001","position":"after","html":"Body after heading"}]}
+{"id":"paragraph.insert/mixed/after-a-list-item-inherits-the-list","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.insert","at":"60B3C18C","position":"after","html":"Third numbered item"}]}
+{"id":"paragraph.insert/mixed/with-an-explicit-style","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.insert","at":"10000014","position":"after","html":"Styled","style":"Quote"}]}
+{"id":"paragraph.insert/mixed/chained-on-an-alias","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.insert","at":"10000002","position":"after","html":"One","as":"one"},{"op":"paragraph.insert","at":"$one","position":"after","html":"Two"}]}
+{"id":"paragraph.insert/rich/before-a-table","source":"testdata/docx/rich.docx","ops":[{"op":"paragraph.insert","at":"table:1","position":"before","html":"Before the table."}]}
+{"id":"paragraph.insert/rich/in-a-table-cell","source":"testdata/docx/rich.docx","ops":[{"op":"paragraph.insert","at":"5661E360","position":"after","html":"Second cell paragraph"}]}
+{"id":"paragraph.insert/sample/after-with-html","source":"testdata/docx/sample.docx","ops":[{"op":"paragraph.insert","at":"2D4D22AD","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/sample/before-list-of-items-with-alias","source":"testdata/docx/sample.docx","ops":[{"op":"paragraph.insert","at":"2D4D22AD","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/parity/after-with-html","source":"testdata/docx/parity.docx","ops":[{"op":"paragraph.insert","at":"99999998","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/parity/before-list-of-items-with-alias","source":"testdata/docx/parity.docx","ops":[{"op":"paragraph.insert","at":"99999998","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/form/after-with-html","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"paragraph.insert","at":"38AF3AA8","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/form/before-list-of-items-with-alias","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"paragraph.insert","at":"38AF3AA8","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/comments/after-with-html","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"paragraph.insert","at":"36299B89","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/comments/before-list-of-items-with-alias","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"paragraph.insert","at":"36299B89","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/tableCurrupt/after-with-html","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"paragraph.insert","at":"6CB082C7","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/tableCurrupt/before-list-of-items-with-alias","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"paragraph.insert","at":"6CB082C7","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/tdf123054/after-with-html","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"paragraph.insert","at":"17116F5E","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/tdf123054/before-list-of-items-with-alias","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"paragraph.insert","at":"17116F5E","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/tdf125298_crossreflink_nonascii_charlimit/after-with-html","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"paragraph.insert","at":"36019FDA","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/tdf125298_crossreflink_nonascii_charlimit/before-list-of-items-with-alias","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"paragraph.insert","at":"36019FDA","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"paragraph.insert/tdf131203/after-with-html","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"paragraph.insert","at":"56B2BEB6","position":"after","html":"Inserted <b>after</b>."}]}
+{"id":"paragraph.insert/tdf131203/before-list-of-items-with-alias","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"paragraph.insert","at":"56B2BEB6","position":"before","html":["Item one","Item two"],"as":"items"},{"op":"paragraph.format","at":"$items_2","alignment":"right"}]}
+{"id":"table.insert/badroot/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"table.insert","at":"71000002","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/dirty/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"table.insert","at":"50000004","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/dupname/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/dupname.docx","ops":[{"op":"table.insert","at":"70000002","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/malformed/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"table.insert","at":"72000002","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/mixed/before-a-paragraph-larger-empty","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"table.insert","at":"10000014","position":"before","rows":3,"columns":4}]}
+{"id":"table.insert/mixed/in-a-table-cell","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"table.insert","at":"20000003","position":"before","rows":1,"columns":1}]}
+{"id":"table.insert/mixed/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"table.insert","at":"1000000E","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/sections/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"table.insert","at":"0627C354","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/sample/2x2-with-cells-and-alias","source":"testdata/docx/sample.docx","ops":[{"op":"table.insert","at":"2D4D22AD","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/parity/2x2-with-cells-and-alias","source":"testdata/docx/parity.docx","ops":[{"op":"table.insert","at":"99999998","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/loose-comment/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/loose-comment.docx","ops":[{"op":"table.insert","at":"24CDAFB0","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/form/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"table.insert","at":"38AF3AA8","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/comment-types/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/comment-types.docx","ops":[{"op":"table.insert","at":"36299B89","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/comments/2x2-with-cells-and-alias","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"table.insert","at":"36299B89","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/tableCurrupt/2x2-with-cells-and-alias","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"table.insert","at":"6CB082C7","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/tdf123054/2x2-with-cells-and-alias","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"table.insert","at":"17116F5E","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/tdf125298_crossreflink_nonascii_charlimit/2x2-with-cells-and-alias","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"table.insert","at":"36019FDA","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/tdf131203/2x2-with-cells-and-alias","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"table.insert","at":"56B2BEB6","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/tdf141966_chapterNumberTortureTest/2x2-with-cells-and-alias","corpus":"ooxmlexport/tdf141966_chapterNumberTortureTest.docx","ops":[{"op":"table.insert","at":"013277B2","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/tdf153526_commentInNumbering/2x2-with-cells-and-alias","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"table.insert","at":"0A1D3F1C","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/tdf153804/2x2-with-cells-and-alias","corpus":"ooxmlexport/tdf153804.docx","ops":[{"op":"table.insert","at":"7C2B7B7B","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"table.insert/tdf86926_A3/2x2-with-cells-and-alias","corpus":"ooxmlexport/tdf86926_A3.docx","ops":[{"op":"table.insert","at":"6B2CE366","position":"after","rows":2,"columns":2,"cells":[["A1","<b>B1</b>"],["A2"]],"as":"t"},{"op":"paragraph.format","at":"$t_r2c2","alignment":"center"}]}
+{"id":"equation.replace/mixed/inline-equation-keep-form","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"equation.replace","at":"1000000A","latex":"\\frac{a+1}{b}"}]}
+{"id":"equation.replace/mixed/display-equation-display-true","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"equation.replace","at":"1000000B/equation:1","latex":"x^{2}","display":true}]}
+{"id":"equation.replace/mixed/inline-equation-made-display","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"equation.replace","at":"1000000A/equation:1","latex":"\\sqrt{y}","display":true}]}
+{"id":"equation.replace/mixed/replace-equation","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"equation.replace","at":"1000000A/equation:1","latex":"x^{2}"}]}
+{"id":"equation.replace/rich/replace-equation","source":"testdata/docx/rich.docx","ops":[{"op":"equation.replace","at":"00000001/equation:1","latex":"x^{2}"}]}
+{"id":"equation.replace/parity/replace-equation","source":"testdata/docx/parity.docx","ops":[{"op":"equation.replace","at":"F0000000/equation:1","latex":"x^{2}"}]}
+{"id":"equation.replace/parity/replace-equation-2","source":"testdata/docx/parity.docx","ops":[{"op":"equation.replace","at":"F0000001/equation:1","latex":"\\frac{a+1}{b}"}]}
+{"id":"equation.replace/tableCurrupt/replace-equation","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"equation.replace","at":"6D117B54/equation:1","latex":"x^{2}"}]}
+{"id":"equation.replace/tableCurrupt/replace-equation-2","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"equation.replace","at":"6D117B54/equation:2","latex":"\\frac{a+1}{b}"}]}
+{"id":"equation.replace/inline-formula-text-mode/replace-equation","corpus":"ooxmlimport/inline-formula-text-mode.docx","ops":[{"op":"equation.replace","at":"36D242DC/equation:1","latex":"x^{2}"}]}
+{"id":"paragraph.replace/badroot/inline-html","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"paragraph.replace","at":"71000002","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/dirty/inline-html","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"paragraph.replace","at":"50000004","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/dupname/inline-html","source":"tools/conformance/docx/sources/dupname.docx","ops":[{"op":"paragraph.replace","at":"70000002","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/malformed/inline-html","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"paragraph.replace","at":"72000002","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/mixed/paragraph-holding-a-comment-range","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.replace","at":"10000006","html":"Comment-free text"}]}
+{"id":"paragraph.replace/mixed/bookmarked-paragraph","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.replace","at":"10000009","html":"Still bookmarked?"}]}
+{"id":"paragraph.replace/mixed/foreign-revisions-paragraph","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.replace","at":"266DCA57","html":"Clean text"}]}
+{"id":"paragraph.replace/mixed/with-a-list-of-runs-and-a-break","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.replace","at":"10000002","html":"Before<br/>after <u>under</u> <s>struck</s> <sup>up</sup><sub>down</sub>"}]}
+{"id":"paragraph.replace/rich/in-a-table-cell","source":"testdata/docx/rich.docx","ops":[{"op":"paragraph.replace","at":"5661E360","html":"Cell text"}]}
+{"id":"paragraph.replace/sample/inline-html","source":"testdata/docx/sample.docx","ops":[{"op":"paragraph.replace","at":"2D4D22AD","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/parity/inline-html","source":"testdata/docx/parity.docx","ops":[{"op":"paragraph.replace","at":"99999998","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/parity/in-a-table-cell","source":"testdata/docx/parity.docx","ops":[{"op":"paragraph.replace","at":"AA000001","html":"Cell text"}]}
+{"id":"paragraph.replace/loose-comment/inline-html","source":"tools/conformance/docx/sources/loose-comment.docx","ops":[{"op":"paragraph.replace","at":"24CDAFB0","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/form/inline-html","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"paragraph.replace","at":"38AF3AA8","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/comments/inline-html","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"paragraph.replace","at":"36299B89","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/tableCurrupt/inline-html","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"paragraph.replace","at":"6CB082C7","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/tdf123054/inline-html","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"paragraph.replace","at":"17116F5E","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/tdf123054/in-a-table-cell","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"paragraph.replace","at":"09675D04","html":"Cell text"}]}
+{"id":"paragraph.replace/tdf125298_crossreflink_nonascii_charlimit/inline-html","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"paragraph.replace","at":"36019FDA","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/tdf131203/inline-html","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"paragraph.replace","at":"56B2BEB6","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/tdf131203/in-a-table-cell","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"paragraph.replace","at":"773E26BF","html":"Cell text"}]}
+{"id":"paragraph.replace/tdf141966_chapterNumberTortureTest/inline-html","corpus":"ooxmlexport/tdf141966_chapterNumberTortureTest.docx","ops":[{"op":"paragraph.replace","at":"013277B2","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"paragraph.replace/tdf153526_commentInNumbering/inline-html","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"paragraph.replace","at":"0A1D3F1C","html":"Replaced with <b>bold</b>, <i>italic</i> and <a href=\"https://example.com/\">a link</a>."}]}
+{"id":"text.replace/badroot/unique-word","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"text.replace","at":"71000002","select":"neighbours","with":"REPLACED"}]}
+{"id":"text.replace/badroot/delete-a-word","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"text.replace","at":"71000002","select":"neighbours","with":""}]}
+{"id":"text.replace/dirty/unique-word","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"text.replace","at":"50000004","select":"Hinted","with":"REPLACED"}]}
+{"id":"text.replace/dirty/delete-a-word","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"text.replace","at":"50000004","select":"Hinted","with":""}]}
+{"id":"text.replace/mixed/inside-the-author-s-own-pending-insertion","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.replace","at":"10000004","select":"insertion","with":"addition"}]}
+{"id":"text.replace/mixed/over-own-insertion-and-plain-text","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.replace","at":"10000004","select":"my insertion then","with":"rewritten"}]}
+{"id":"text.replace/mixed/inside-a-foreign-insertion","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.replace","at":"266DCA57","select":"inserted","with":"changed"}]}
+{"id":"text.replace/mixed/across-a-foreign-insertion-s-edge","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.replace","at":"266DCA57","select":"keep inserted","with":"hold added"}]}
+{"id":"text.replace/sample/unique-word","source":"testdata/docx/sample.docx","ops":[{"op":"text.replace","at":"2D4D22AD","select":"Payment","with":"REPLACED"}]}
+{"id":"text.replace/sample/delete-a-word","source":"testdata/docx/sample.docx","ops":[{"op":"text.replace","at":"2D4D22AD","select":"Payment","with":""}]}
+{"id":"text.replace/parity/unique-word","source":"testdata/docx/parity.docx","ops":[{"op":"text.replace","at":"99999998","select":"Inserted","with":"REPLACED"}]}
+{"id":"text.replace/parity/delete-a-word","source":"testdata/docx/parity.docx","ops":[{"op":"text.replace","at":"99999998","select":"Inserted","with":""}]}
+{"id":"text.replace/form/unique-word","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"text.replace","at":"38AF3AA8","select":"representative","with":"REPLACED"}]}
+{"id":"text.replace/form/delete-a-word","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"text.replace","at":"38AF3AA8","select":"representative","with":""}]}
+{"id":"text.replace/form/second-occurrence","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"text.replace","at":"38AF3AA8","select":"the","with":"SECOND","occurrence":2}]}
+{"id":"text.replace/comments/unique-word","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"text.replace","at":"36299B89","select":"information","with":"REPLACED"}]}
+{"id":"text.replace/tableCurrupt/unique-word","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"text.replace","at":"6CB082C7","select":"Disquisitiones","with":"REPLACED"}]}
+{"id":"text.replace/tableCurrupt/delete-a-word","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"text.replace","at":"6CB082C7","select":"Disquisitiones","with":""}]}
+{"id":"text.replace/tdf123054/unique-word","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"text.replace","at":"17116F5E","select":"Eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","with":"REPLACED"}]}
+{"id":"text.replace/tdf123054/delete-a-word","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"text.replace","at":"17116F5E","select":"Eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","with":""}]}
+{"id":"text.replace/tdf125298_crossreflink_nonascii_charlimit/unique-word","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"text.replace","at":"36019FDA","select":"sollicitudin","with":"REPLACED"}]}
+{"id":"text.replace/tdf125298_crossreflink_nonascii_charlimit/delete-a-word","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"text.replace","at":"36019FDA","select":"sollicitudin","with":""}]}
+{"id":"text.replace/tdf125298_crossreflink_nonascii_charlimit/second-occurrence","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"text.replace","at":"36019FDA","select":"vel","with":"SECOND","occurrence":2}]}
+{"id":"text.replace/tdf131203/unique-word","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"text.replace","at":"56B2BEB6","select":"Standardlieferzeit","with":"REPLACED"}]}
+{"id":"text.revise/badroot/two-edits-in-one-paragraph","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"text.revise","at":"71000002","edits":[{"select":"Only","with":"FIRST"},{"select":"this","with":"LAST"}]}]}
+{"id":"text.revise/badroot/body-scope-replace-all","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/dirty/two-edits-in-one-paragraph","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"text.revise","at":"50000004","edits":[{"select":"Hinted","with":"FIRST"},{"select":"fonts","with":"LAST"}]}]}
+{"id":"text.revise/dirty/body-scope-replace-all","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/mixed/edits-over-own-and-foreign-insertions","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.revise","at":"10000004","edits":[{"select":"Own","with":"Mine"},{"select":"tail","with":"end"}]}]}
+{"id":"text.revise/mixed/within-a-span-every-match","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.revise","at":"10000012","within":"repeat repeat repeat","edits":[{"select":"repeat","with":"again","all":true}]}]}
+{"id":"text.revise/mixed/within-a-body-wide-unique-span","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.revise","all":true,"within":"Alpha beta","edits":[{"select":"beta","with":"BETA"}]}]}
+{"id":"text.revise/mixed/occurrence-of-within","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.revise","at":"10000012","within":"repeat","occurrence":2,"edits":[{"select":"repeat","with":"twice"}]}]}
+{"id":"text.revise/rich/body-scope-replace-all","source":"testdata/docx/rich.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/sample/two-edits-in-one-paragraph","source":"testdata/docx/sample.docx","ops":[{"op":"text.revise","at":"2D4D22AD","edits":[{"select":"Payment","with":"FIRST"},{"select":"due","with":"LAST"}]}]}
+{"id":"text.revise/sample/body-scope-replace-all","source":"testdata/docx/sample.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/blank/body-scope-replace-all","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/parity/two-edits-in-one-paragraph","source":"testdata/docx/parity.docx","ops":[{"op":"text.revise","at":"99999998","edits":[{"select":"Inserted","with":"FIRST"},{"select":"break","with":"LAST"}]}]}
+{"id":"text.revise/parity/body-scope-replace-all","source":"testdata/docx/parity.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/form/two-edits-in-one-paragraph","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"text.revise","at":"38AF3AA8","edits":[{"select":"The","with":"FIRST"},{"select":"method","with":"LAST"}]}]}
+{"id":"text.revise/form/body-scope-replace-all","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/comments/two-edits-in-one-paragraph","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"text.revise","at":"36299B89","edits":[{"select":"For","with":"FIRST"},{"select":"purposes","with":"LAST"}]}]}
+{"id":"text.revise/tableCurrupt/two-edits-in-one-paragraph","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"text.revise","at":"6CB082C7","edits":[{"select":"Gauss","with":"FIRST"},{"select":"Disquisitiones","with":"LAST"}]}]}
+{"id":"text.revise/tableCurrupt/body-scope-replace-all","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/tdf123054/body-scope-replace-all","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/tdf125298_crossreflink_nonascii_charlimit/two-edits-in-one-paragraph","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"text.revise","at":"36019FDA","edits":[{"select":"Aliquam","with":"FIRST"},{"select":"velit","with":"LAST"}]}]}
+{"id":"text.revise/tdf125298_crossreflink_nonascii_charlimit/body-scope-replace-all","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/tdf131203/two-edits-in-one-paragraph","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"text.revise","at":"56B2BEB6","edits":[{"select":"Die","with":"FIRST"},{"select":"Standardlieferzeit","with":"LAST"}]}]}
+{"id":"text.revise/tdf131203/body-scope-replace-all","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"text.revise","all":true,"edits":[{"select":"the","with":"THE","all":true}]}]}
+{"id":"text.revise/tdf153526_commentInNumbering/two-edits-in-one-paragraph","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"text.revise","at":"0A1D3F1C","edits":[{"select":"lists","with":"FIRST"},{"select":"the","with":"LAST"}]}]}
+{"id":"revision.accept/CT-with-frame/settle-by-author-accept","corpus":"ooxmlexport/CT-with-frame.docx","ops":[{"op":"revision.accept","all":true,"author":"Gábor Kelemen2010"}]}
+{"id":"revision.reject/CT-with-frame/settle-by-author-reject","corpus":"ooxmlexport/CT-with-frame.docx","ops":[{"op":"revision.reject","all":true,"author":"Gábor Kelemen2010"}]}
+{"id":"revision.accept/CT-with-frame/settle-by-first-paragraph-accept","corpus":"ooxmlexport/CT-with-frame.docx","ops":[{"op":"revision.accept","at":["276F3BC1"]}]}
+{"id":"revision.reject/CT-with-frame/settle-by-first-paragraph-reject","corpus":"ooxmlexport/CT-with-frame.docx","ops":[{"op":"revision.reject","at":["276F3BC1"]}]}
+{"id":"revision.accept/mixed/accept-revision-1","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"revision.accept","at":"revision:1"}]}
+{"id":"revision.reject/mixed/reject-revision-1","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"revision.reject","at":"revision:1"}]}
+{"id":"revision.accept/mixed/accept-revision-2","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"revision.accept","at":"revision:2"}]}
+{"id":"revision.reject/mixed/reject-revision-2","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"revision.reject","at":"revision:2"}]}
+{"id":"revision.accept/rich/accept-one","source":"testdata/docx/rich.docx","ops":[{"op":"revision.accept","at":"revision:1"}]}
+{"id":"revision.reject/rich/reject-one","source":"testdata/docx/rich.docx","ops":[{"op":"revision.reject","at":"revision:1"}]}
+{"id":"revision.accept/rich/accept-all","source":"testdata/docx/rich.docx","ops":[{"op":"revision.accept","all":true}]}
+{"id":"revision.reject/rich/reject-all","source":"testdata/docx/rich.docx","ops":[{"op":"revision.reject","all":true}]}
+{"id":"revision.accept/parity/accept-one","source":"testdata/docx/parity.docx","ops":[{"op":"revision.accept","at":"revision:31"}]}
+{"id":"revision.reject/parity/reject-one","source":"testdata/docx/parity.docx","ops":[{"op":"revision.reject","at":"revision:31"}]}
+{"id":"revision.accept/parity/accept-all","source":"testdata/docx/parity.docx","ops":[{"op":"revision.accept","all":true}]}
+{"id":"revision.reject/parity/reject-all","source":"testdata/docx/parity.docx","ops":[{"op":"revision.reject","all":true}]}
+{"id":"revision.accept/rich-bare-text/sweep-all-accept","source":"testdata/docx/rich-bare-text.docx","ops":[{"op":"revision.accept","all":true}]}
+{"id":"document.set_even_odd_headers/badroot/on","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/badroot/off","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/dirty/on","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/dirty/off","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/mixed/on","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/mixed/off","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"header.set/sections/on-then-an-even-header-in-section-3","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true},{"op":"header.set","kind":"even","html":"<p>Even three</p>","at":"section:3"}]}
+{"id":"document.set_even_odd_headers/sections/on","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/rich/on","source":"testdata/docx/rich.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/rich/off","source":"testdata/docx/rich.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/sample/on","source":"testdata/docx/sample.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/sample/off","source":"testdata/docx/sample.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/blank/on","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/blank/off","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/parity/on","source":"testdata/docx/parity.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/parity/off","source":"testdata/docx/parity.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/form/on","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/form/off","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/tableCurrupt/on","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/tableCurrupt/off","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/tdf123054/on","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/tdf123054/off","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/tdf125298_crossreflink_nonascii_charlimit/on","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/tdf125298_crossreflink_nonascii_charlimit/off","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"document.set_even_odd_headers/tdf131203/on","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}
+{"id":"document.set_even_odd_headers/tdf131203/off","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":false}]}
+{"id":"section.set_first_page/badroot/enable","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/badroot/disable","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/dirty/enable","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/dirty/disable","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/mixed/enable","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/mixed/disable","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/sections/section-1-off-removes-titlepg","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"section.set_first_page","enabled":false,"at":"section:1"}]}
+{"id":"section.set_first_page/sections/section-3-on","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:3"}]}
+{"id":"section.set_first_page/rich/enable","source":"testdata/docx/rich.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/rich/disable","source":"testdata/docx/rich.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/sample/enable","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/sample/disable","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/blank/enable","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/blank/disable","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/parity/enable","source":"testdata/docx/parity.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/parity/disable","source":"testdata/docx/parity.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/form/enable","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/form/disable","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/tableCurrupt/enable","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/tableCurrupt/disable","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/tdf123054/enable","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/tdf123054/disable","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/tdf125298_crossreflink_nonascii_charlimit/enable","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/tdf125298_crossreflink_nonascii_charlimit/disable","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"section.set_first_page/tdf131203/enable","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"section.set_first_page","enabled":true,"at":"section:1"}]}
+{"id":"section.set_first_page/tdf131203/disable","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"section.set_first_page","enabled":false}]}
+{"id":"footer.set/badroot/footer-with-page-field","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/badroot/last-section-footer","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/dirty/footer-with-page-field","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/dirty/last-section-footer","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/mixed/footer-with-page-field","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/mixed/last-section-footer","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/sections/replace-a-footer-holding-a-page-field","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"footer.set","html":"<p>Folio <page-number></page-number></p>","at":"section:1"}]}
+{"id":"footer.set/sections/a-footer-with-a-simple-field-span","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"footer.set","html":"<p><span data-field=\"NUMPAGES\">3</span> pages</p>","at":"section:3"}]}
+{"id":"footer.set/rich/footer-with-page-field","source":"testdata/docx/rich.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/rich/last-section-footer","source":"testdata/docx/rich.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/sample/footer-with-page-field","source":"testdata/docx/sample.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/sample/last-section-footer","source":"testdata/docx/sample.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/blank/footer-with-page-field","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/blank/last-section-footer","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/parity/footer-with-page-field","source":"testdata/docx/parity.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/parity/last-section-footer","source":"testdata/docx/parity.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:2"}]}
+{"id":"footer.set/form/footer-with-page-field","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/form/last-section-footer","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/tableCurrupt/footer-with-page-field","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/tableCurrupt/last-section-footer","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/tdf123054/footer-with-page-field","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/tdf123054/last-section-footer","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/tdf125298_crossreflink_nonascii_charlimit/footer-with-page-field","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/tdf125298_crossreflink_nonascii_charlimit/last-section-footer","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"footer.set/tdf131203/footer-with-page-field","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number></page-number> of <page-count></page-count></p>"}]}
+{"id":"footer.set/tdf131203/last-section-footer","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"footer.set","html":"<p>Last section</p>","at":"section:1"}]}
+{"id":"header.set/badroot/default-header","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/badroot/first-page-header","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"header.set","kind":"first","html":"<p>First page</p>","at":"section:1"}]}
+{"id":"header.set/badroot/even-header-after-enabling-even-and-odd","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true},{"op":"header.set","at":"section:1","kind":"even","html":"<p>Even page</p>"}]}
+{"id":"header.set/dirty/default-header","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/mixed/default-header","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/mixed/first-page-header","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"header.set","kind":"first","html":"<p>First page</p>","at":"section:1"}]}
+{"id":"header.set/mixed/even-header-after-enabling-even-and-odd","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true},{"op":"header.set","at":"section:1","kind":"even","html":"<p>Even page</p>"}]}
+{"id":"header.set/sections/section-2-inherits-new-header-part","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"header.set","html":"<p>Section two header</p>","at":"section:2"}]}
+{"id":"header.set/rich/default-header","source":"testdata/docx/rich.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/rich/first-page-header","source":"testdata/docx/rich.docx","ops":[{"op":"header.set","kind":"first","html":"<p>First page</p>","at":"section:1"}]}
+{"id":"header.set/rich/even-header-after-enabling-even-and-odd","source":"testdata/docx/rich.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true},{"op":"header.set","at":"section:1","kind":"even","html":"<p>Even page</p>"}]}
+{"id":"header.set/sample/default-header","source":"testdata/docx/sample.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/sample/first-page-header","source":"testdata/docx/sample.docx","ops":[{"op":"header.set","kind":"first","html":"<p>First page</p>","at":"section:1"}]}
+{"id":"header.set/sample/even-header-after-enabling-even-and-odd","source":"testdata/docx/sample.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true},{"op":"header.set","at":"section:1","kind":"even","html":"<p>Even page</p>"}]}
+{"id":"header.set/blank/default-header","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/blank/first-page-header","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"header.set","kind":"first","html":"<p>First page</p>","at":"section:1"}]}
+{"id":"header.set/blank/even-header-after-enabling-even-and-odd","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true},{"op":"header.set","at":"section:1","kind":"even","html":"<p>Even page</p>"}]}
+{"id":"header.set/parity/default-header","source":"testdata/docx/parity.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/form/default-header","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/tableCurrupt/default-header","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/tableCurrupt/first-page-header","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"header.set","kind":"first","html":"<p>First page</p>","at":"section:1"}]}
+{"id":"header.set/tableCurrupt/even-header-after-enabling-even-and-odd","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true},{"op":"header.set","at":"section:1","kind":"even","html":"<p>Even page</p>"}]}
+{"id":"header.set/tdf123054/default-header","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/tdf125298_crossreflink_nonascii_charlimit/default-header","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"header.set/tdf125298_crossreflink_nonascii_charlimit/first-page-header","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"header.set","kind":"first","html":"<p>First page</p>","at":"section:1"}]}
+{"id":"header.set/tdf125298_crossreflink_nonascii_charlimit/even-header-after-enabling-even-and-odd","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true},{"op":"header.set","at":"section:1","kind":"even","html":"<p>Even page</p>"}]}
+{"id":"header.set/tdf131203/default-header","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"header.set","at":"section:1","html":"<p>Sample <b>header</b></p>"}]}
+{"id":"list.set/badroot/new-decimal-list","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"list.set","at":["71000002"],"format":"decimal","start":3}]}
+{"id":"list.set/dirty/new-decimal-list","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"list.set","at":["50000004"],"format":"decimal","start":3}]}
+{"id":"list.set/dupname/new-decimal-list","source":"tools/conformance/docx/sources/dupname.docx","ops":[{"op":"list.set","at":["70000002"],"format":"decimal","start":3}]}
+{"id":"list.set/malformed/new-decimal-list","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"list.set","at":["72000002"],"format":"decimal","start":3}]}
+{"id":"list.set/mixed/custom-levels","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"list.set","at":["10000002","033C5217"],"levels":[{"format":"upperRoman","label":"%1.","start":2,"indent_left":36,"first_line_indent":-18,"marker_bold":true},{"format":"lowerLetter","label":"%1.%2)","restart_after":0,"marker_color":"336699","marker_font":"Arial"}]}]}
+{"id":"list.set/mixed/bullet-list-at-level-2","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"list.set","at":["10000012"],"format":"bullet","level":2}]}
+{"id":"list.set/mixed/change-level-in-an-existing-list","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"list.set","at":["1000000E"],"num_id":1,"level":0}]}
+{"id":"paragraph.insert/mixed/insert-then-list-the-alias-group","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"paragraph.insert","at":"10000014","position":"before","html":["a","b","c"],"as":"g"},{"op":"list.set","at":["$g"],"format":"lowerRoman"}]}
+{"id":"list.set/rich/remove-numbering","source":"testdata/docx/rich.docx","ops":[{"op":"list.set","at":["00000001"],"remove":true}]}
+{"id":"list.set/rich/join-an-existing-list-one-level-down","source":"testdata/docx/rich.docx","ops":[{"op":"list.set","at":["00000001"],"num_id":1,"level":1}]}
+{"id":"list.set/sample/new-decimal-list","source":"testdata/docx/sample.docx","ops":[{"op":"list.set","at":["2D4D22AD"],"format":"decimal","start":3}]}
+{"id":"list.set/parity/new-decimal-list","source":"testdata/docx/parity.docx","ops":[{"op":"list.set","at":["99999998"],"format":"decimal","start":3}]}
+{"id":"list.set/parity/remove-numbering","source":"testdata/docx/parity.docx","ops":[{"op":"list.set","at":["33333333"],"remove":true}]}
+{"id":"list.set/parity/join-an-existing-list-one-level-down","source":"testdata/docx/parity.docx","ops":[{"op":"list.set","at":["33333333"],"num_id":42,"level":1}]}
+{"id":"list.set/form/new-decimal-list","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"list.set","at":["38AF3AA8"],"format":"decimal","start":3}]}
+{"id":"list.set/form/remove-numbering","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"list.set","at":["42A430CA"],"remove":true}]}
+{"id":"list.set/form/join-an-existing-list-one-level-down","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"list.set","at":["42A430CA"],"num_id":1,"level":1}]}
+{"id":"list.set/comments/new-decimal-list","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"list.set","at":["36299B89"],"format":"decimal","start":3}]}
+{"id":"list.set/tableCurrupt/new-decimal-list","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"list.set","at":["6CB082C7"],"format":"decimal","start":3}]}
+{"id":"list.set/tableCurrupt/remove-numbering","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"list.set","at":["4A0B9F90"],"remove":true}]}
+{"id":"list.set/tableCurrupt/join-an-existing-list-one-level-down","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"list.set","at":["4A0B9F90"],"num_id":1,"level":1}]}
+{"id":"list.set/tdf123054/new-decimal-list","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"list.set","at":["17116F5E"],"format":"decimal","start":3}]}
+{"id":"list.set/tdf125298_crossreflink_nonascii_charlimit/new-decimal-list","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"list.set","at":["36019FDA"],"format":"decimal","start":3}]}
+{"id":"list.set/tdf131203/new-decimal-list","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"list.set","at":["56B2BEB6"],"format":"decimal","start":3}]}
+{"id":"list.set/tdf141966_chapterNumberTortureTest/new-decimal-list","corpus":"ooxmlexport/tdf141966_chapterNumberTortureTest.docx","ops":[{"op":"list.set","at":["013277B2"],"format":"decimal","start":3}]}
+{"id":"list.set/tdf141966_chapterNumberTortureTest/remove-numbering","corpus":"ooxmlexport/tdf141966_chapterNumberTortureTest.docx","ops":[{"op":"list.set","at":["0839697C"],"remove":true}]}
+{"id":"section.set_margins/badroot/all-margins-of-section-1","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/badroot/last-section-one-margin","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/dirty/all-margins-of-section-1","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/dirty/last-section-one-margin","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/mixed/all-margins-of-section-1","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/mixed/last-section-one-margin","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/sections/section-2","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"section.set_margins","top":36,"bottom":36,"at":"section:2"}]}
+{"id":"section.set_margins/sections/all-margins-of-section-1","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/rich/all-margins-of-section-1","source":"testdata/docx/rich.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/rich/last-section-one-margin","source":"testdata/docx/rich.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/sample/all-margins-of-section-1","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/sample/last-section-one-margin","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/blank/all-margins-of-section-1","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/blank/last-section-one-margin","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/parity/all-margins-of-section-1","source":"testdata/docx/parity.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/parity/last-section-one-margin","source":"testdata/docx/parity.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:2"}]}
+{"id":"section.set_margins/form/all-margins-of-section-1","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/form/last-section-one-margin","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/tableCurrupt/all-margins-of-section-1","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/tableCurrupt/last-section-one-margin","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/tdf123054/all-margins-of-section-1","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/tdf123054/last-section-one-margin","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/tdf125298_crossreflink_nonascii_charlimit/all-margins-of-section-1","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/tdf125298_crossreflink_nonascii_charlimit/last-section-one-margin","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_margins/tdf131203/all-margins-of-section-1","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"section.set_margins","top":72,"right":54,"bottom":72,"left":54,"header":36,"footer":36,"gutter":0,"at":"section:1"}]}
+{"id":"section.set_margins/tdf131203/last-section-one-margin","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"section.set_margins","left":90.5,"at":"section:1"}]}
+{"id":"section.set_boundary/badroot/new-boundary-after-a-paragraph","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_boundary","at":"71000001","break_type":"nextPage"}]}
+{"id":"section.set_boundary/dirty/new-boundary-after-a-paragraph","source":"tools/conformance/docx/sources/dirty.docx","ops":[{"op":"section.set_boundary","at":"50000001","break_type":"nextPage"}]}
+{"id":"section.set_boundary/dupname/new-boundary-after-a-paragraph","source":"tools/conformance/docx/sources/dupname.docx","ops":[{"op":"section.set_boundary","at":"70000001","break_type":"nextPage"}]}
+{"id":"section.set_boundary/malformed/new-boundary-after-a-paragraph","source":"tools/conformance/docx/sources/malformed.docx","ops":[{"op":"section.set_boundary","at":"72000001","break_type":"nextPage"}]}
+{"id":"section.set_boundary/mixed/new-boundary-after-a-paragraph","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_boundary","at":"10000001","break_type":"nextPage"}]}
+{"id":"section.set_boundary/sections/remove-the-section-2-boundary-no-paraid","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"section.set_boundary","at":"0627C354","remove":true}]}
+{"id":"section.set_boundary/sections/remove-the-section-1-boundary-carries-headers","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"section.set_boundary","at":"30000003","remove":true}]}
+{"id":"section.set_boundary/sections/new-boundary-in-section-3","source":"tools/conformance/docx/sources/sections.docx","ops":[{"op":"section.set_boundary","at":"30000006","break_type":"evenPage"}]}
+{"id":"section.set_boundary/sample/new-boundary-after-a-paragraph","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_boundary","at":"19FA2AE0","break_type":"nextPage"}]}
+{"id":"section.set_boundary/parity/new-boundary-after-a-paragraph","source":"testdata/docx/parity.docx","ops":[{"op":"section.set_boundary","at":"11111111","break_type":"nextPage"}]}
+{"id":"section.set_boundary/parity/remove-the-first-boundary","source":"testdata/docx/parity.docx","ops":[{"op":"section.set_boundary","at":"BB000001","remove":true}]}
+{"id":"section.set_boundary/parity/change-the-first-boundary-s-break","source":"testdata/docx/parity.docx","ops":[{"op":"section.set_boundary","at":"BB000001","break_type":"continuous"}]}
+{"id":"section.set_boundary/form/new-boundary-after-a-paragraph","source":"tools/conformance/docx/sources/form.docx","ops":[{"op":"section.set_boundary","at":"252FB9E4","break_type":"nextPage"}]}
+{"id":"section.set_boundary/comments/new-boundary-after-a-paragraph","source":"tools/conformance/docx/sources/comments.docx","ops":[{"op":"section.set_boundary","at":"130918DC","break_type":"nextPage"}]}
+{"id":"section.set_boundary/tableCurrupt/new-boundary-after-a-paragraph","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_boundary","at":"5E07BA56","break_type":"nextPage"}]}
+{"id":"section.set_boundary/tdf123054/new-boundary-after-a-paragraph","corpus":"ooxmlexport/tdf123054.docx","ops":[{"op":"section.set_boundary","at":"48787C63","break_type":"nextPage"}]}
+{"id":"section.set_boundary/tdf125298_crossreflink_nonascii_charlimit/new-boundary-after-a-paragraph","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_boundary","at":"47867D4A","break_type":"nextPage"}]}
+{"id":"section.set_boundary/tdf131203/new-boundary-after-a-paragraph","corpus":"ooxmlexport/tdf131203.docx","ops":[{"op":"section.set_boundary","at":"7B4C3642","break_type":"nextPage"}]}
+{"id":"section.set_boundary/tdf141966_chapterNumberTortureTest/new-boundary-after-a-paragraph","corpus":"ooxmlexport/tdf141966_chapterNumberTortureTest.docx","ops":[{"op":"section.set_boundary","at":"75C44E87","break_type":"nextPage"}]}
+{"id":"section.set_boundary/tdf153526_commentInNumbering/new-boundary-after-a-paragraph","corpus":"ooxmlexport/tdf153526_commentInNumbering.docx","ops":[{"op":"section.set_boundary","at":"02F00181","break_type":"nextPage"}]}
+{"id":"section.set_boundary/tdf153804/new-boundary-after-a-paragraph","corpus":"ooxmlexport/tdf153804.docx","ops":[{"op":"section.set_boundary","at":"5A961B0F","break_type":"nextPage"}]}
+{"id":"section.set_boundary/tdf86926_A3/new-boundary-after-a-paragraph","corpus":"ooxmlexport/tdf86926_A3.docx","ops":[{"op":"section.set_boundary","at":"46A15795","break_type":"nextPage"}]}
+{"id":"section.set_layout/badroot/landscape-a4","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_layout","page_size":"a4","orientation":"landscape","at":"section:1"}]}
+{"id":"section.set_layout/badroot/columns","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_layout","columns":2,"column_spacing":18,"column_separator":true,"at":"section:1"}]}
+{"id":"section.set_layout/badroot/explicit-column-widths","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_layout","columns":2,"column_widths":[200,250],"at":"section:1"}]}
+{"id":"section.set_layout/badroot/custom-size-page-numbers","source":"tools/conformance/docx/sources/badroot.docx","ops":[{"op":"section.set_layout","width":500,"height":700,"page_number_format":"upperRoman","page_number_start":5,"at":"section:final"}]}
+{"id":"section.set_layout/mixed/landscape-a4","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_layout","page_size":"a4","orientation":"landscape","at":"section:1"}]}
+{"id":"section.set_layout/mixed/columns","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_layout","columns":2,"column_spacing":18,"column_separator":true,"at":"section:1"}]}
+{"id":"section.set_layout/mixed/explicit-column-widths","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_layout","columns":2,"column_widths":[200,250],"at":"section:1"}]}
+{"id":"section.set_layout/mixed/custom-size-page-numbers","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"section.set_layout","width":500,"height":700,"page_number_format":"upperRoman","page_number_start":5,"at":"section:final"}]}
+{"id":"section.set_layout/rich/landscape-a4","source":"testdata/docx/rich.docx","ops":[{"op":"section.set_layout","page_size":"a4","orientation":"landscape","at":"section:1"}]}
+{"id":"section.set_layout/rich/columns","source":"testdata/docx/rich.docx","ops":[{"op":"section.set_layout","columns":2,"column_spacing":18,"column_separator":true,"at":"section:1"}]}
+{"id":"section.set_layout/rich/explicit-column-widths","source":"testdata/docx/rich.docx","ops":[{"op":"section.set_layout","columns":2,"column_widths":[200,250],"at":"section:1"}]}
+{"id":"section.set_layout/rich/custom-size-page-numbers","source":"testdata/docx/rich.docx","ops":[{"op":"section.set_layout","width":500,"height":700,"page_number_format":"upperRoman","page_number_start":5,"at":"section:final"}]}
+{"id":"section.set_layout/sample/landscape-a4","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_layout","page_size":"a4","orientation":"landscape","at":"section:1"}]}
+{"id":"section.set_layout/sample/columns","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_layout","columns":2,"column_spacing":18,"column_separator":true,"at":"section:1"}]}
+{"id":"section.set_layout/sample/explicit-column-widths","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_layout","columns":2,"column_widths":[200,250],"at":"section:1"}]}
+{"id":"section.set_layout/sample/custom-size-page-numbers","source":"testdata/docx/sample.docx","ops":[{"op":"section.set_layout","width":500,"height":700,"page_number_format":"upperRoman","page_number_start":5,"at":"section:final"}]}
+{"id":"section.set_layout/blank/landscape-a4","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"section.set_layout","page_size":"a4","orientation":"landscape","at":"section:1"}]}
+{"id":"section.set_layout/blank/columns","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"section.set_layout","columns":2,"column_spacing":18,"column_separator":true,"at":"section:1"}]}
+{"id":"section.set_layout/blank/explicit-column-widths","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"section.set_layout","columns":2,"column_widths":[200,250],"at":"section:1"}]}
+{"id":"section.set_layout/blank/custom-size-page-numbers","source":"tools/conformance/docx/sources/blank.docx","ops":[{"op":"section.set_layout","width":500,"height":700,"page_number_format":"upperRoman","page_number_start":5,"at":"section:final"}]}
+{"id":"section.set_layout/tableCurrupt/landscape-a4","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_layout","page_size":"a4","orientation":"landscape","at":"section:1"}]}
+{"id":"section.set_layout/tableCurrupt/columns","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_layout","columns":2,"column_spacing":18,"column_separator":true,"at":"section:1"}]}
+{"id":"section.set_layout/tableCurrupt/explicit-column-widths","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_layout","columns":2,"column_widths":[200,250],"at":"section:1"}]}
+{"id":"section.set_layout/tableCurrupt/custom-size-page-numbers","corpus":"ooxmlexport/tableCurrupt.docx","ops":[{"op":"section.set_layout","width":500,"height":700,"page_number_format":"upperRoman","page_number_start":5,"at":"section:final"}]}
+{"id":"section.set_layout/tdf125298_crossreflink_nonascii_charlimit/landscape-a4","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_layout","page_size":"a4","orientation":"landscape","at":"section:1"}]}
+{"id":"section.set_layout/tdf125298_crossreflink_nonascii_charlimit/columns","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_layout","columns":2,"column_spacing":18,"column_separator":true,"at":"section:1"}]}
+{"id":"section.set_layout/tdf125298_crossreflink_nonascii_charlimit/explicit-column-widths","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_layout","columns":2,"column_widths":[200,250],"at":"section:1"}]}
+{"id":"section.set_layout/tdf125298_crossreflink_nonascii_charlimit/custom-size-page-numbers","corpus":"ooxmlexport/tdf125298_crossreflink_nonascii_charlimit.docx","ops":[{"op":"section.set_layout","width":500,"height":700,"page_number_format":"upperRoman","page_number_start":5,"at":"section:final"}]}
+{"id":"text.insert/mixed/after-a-word","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.insert","at":"10000002","select":"gamma","position":"after","with":" INSERTED"}]}
+{"id":"text.insert/mixed/before-a-word","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.insert","at":"10000002","select":"delta","position":"before","with":"NEW "}]}
+{"id":"text.insert/mixed/after-own-insertion","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.insert","at":"10000004","select":"insertion","position":"after","with":"!"}]}
+{"id":"text.insert/mixed/in-a-foreign-insertion","source":"tools/conformance/docx/sources/mixed.docx","ops":[{"op":"text.insert","at":"266DCA57","select":"inserted","position":"after","with":" really"}]}

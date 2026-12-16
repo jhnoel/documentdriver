@@ -11,11 +11,11 @@ differential rule are unchanged; the docx-specific CLI and operation
 scenarios are replaced by `pptx apply`.
 
 Every input deck is checked, and every plan is applied to its deck with
-`pptx apply`. With --docx-cli, docx outputs are checked too: a sample of
-the write baseline's plans (tools/oracle/baseline/write/plans) for each
-ported operation, positive and dirty kinds, applied with `docx apply` in
-track and direct mode to their sources, and `docx create` on each
---docx-create HTML file. With --docx-corpus and a valid Strict cache,
+`pptx apply`. With --docx-cli, docx outputs are checked too: the plans of
+tools/conformance/docx-plans.jsonl (README there), applied with `docx
+apply` in track and direct mode to their sources, and `docx create` on
+each --docx-create HTML file. The plans on corpus documents need
+--docx-corpus. With --docx-corpus and a valid Strict cache,
 every Strict document of the corpus (its package relationship to the main
 part in the Strict vocabulary) is a source too, for the plans of
 tools/conformance/docx-strict-plans.json (the operation families that
@@ -91,7 +91,7 @@ OFFICE_EXTENSIONS = 'http://schemas.microsoft.com/office/'
 PARSER = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
 SEED_ARGS = ['--seed', '1', '--clock', '2000-01-01T00:00:00Z']
 DOCX_CLOCK = ['--clock', '2000-01-01T00:00:00Z']
-WRITE_PLANS = ROOT / 'tools' / 'oracle' / 'baseline' / 'write' / 'plans'
+DOCX_PLANS = HERE / 'docx-plans.jsonl'
 XS = 'http://www.w3.org/2001/XMLSchema'
 XML_NS = 'http://www.w3.org/XML/1998/namespace'
 # The Strict vocabulary's namespaces start with STRICT_PREFIX; in a Strict
@@ -108,15 +108,6 @@ STRICT_XSDS_SHA256 = '7152b20787080f1209549c82710f7ca3408cb7cd15e46f85863daad8a1
 STRICT_SKIP_LINE = 'Strict schema check skipped: no valid Strict schema cache (run make ooxml-strict-schema)'
 STRICT_PLANS = HERE / 'docx-strict-plans.json'
 DOCX_MODES = ['track', 'direct']
-
-
-def docx_ported():
-    """The ported docx operations (contract names), from the op table:
-    those whose Spec no longer embeds pending (go run ./tools/oracle write
-    ported), so the list is never kept here."""
-    result = subprocess.run(['go', 'run', './tools/oracle', 'write', 'ported'], cwd=ROOT,
-                            capture_output=True, text=True, check=True)
-    return set(result.stdout.split())
 
 
 def build_sdk_validator():
@@ -509,41 +500,22 @@ def check_docx_create(job):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def docx_source_path(args, set_name, file):
-    """The file of a write-baseline source, or None when its set is not available."""
-    roots = {'write': ROOT / 'tools' / 'oracle' / 'testdata' / 'write', 'authored': ROOT / 'testdata' / 'docx'}
-    if args.docx_corpus:
-        roots['corpus-lo'] = Path(args.docx_corpus)
-    if args.docxdriver:
-        roots['fixtures'] = Path(args.docxdriver)
-    root = roots.get(set_name)
-    if root is None:
-        return None
-    path = root / file
-    return path if path.exists() else None
-
-
 def load_docx_jobs(args):
-    """(label, source, [(plan id, ops)]): per ported op, the first --docx-per-op
-    positive and dirty plans of each available source set, by id."""
+    """(label, source, [(plan id, ops)]) for the plans of docx-plans.jsonl: `source` is
+    a file of this repository, `corpus` one of --docx-corpus, without which its
+    plans are left out; with it a missing file is an error."""
     by_source = collections.defaultdict(list)
-    ported = docx_ported()
-    for plans_file in sorted(WRITE_PLANS.glob('*.jsonl')):
-        picked = collections.Counter()
-        for line in plans_file.read_text().splitlines():
-            plan = json.loads(line)
-            if plan['kind'] not in ('positive', 'dirty') or 'plan' in plan or not plan.get('ops'):
-                continue
-            if not all(op.get('op') in ported for op in plan['ops']):
-                continue
-            key = (plan['kind'], plan['set'])
-            if picked[key] >= args.docx_per_op:
-                continue
-            source = docx_source_path(args, plan['set'], plan['file'])
-            if source is None:
-                continue
-            picked[key] += 1
-            by_source[source].append((plan['id'], plan['ops']))
+    for line in DOCX_PLANS.read_text().splitlines():
+        plan = json.loads(line)
+        if 'source' in plan:
+            source = ROOT / plan['source']
+        elif args.docx_corpus:
+            source = Path(args.docx_corpus) / plan['corpus']
+        else:
+            continue
+        if not source.exists():
+            raise FileNotFoundError(f"{source}, the source of plan {plan['id']}")
+        by_source[source].append((plan['id'], plan['ops']))
     return [(f'docx {source.name}', source, plans) for source, plans in sorted(by_source.items())]
 
 
@@ -647,10 +619,7 @@ def main():
     parser.add_argument('--jobs', type=int, default=1, help='independent deck workers (default: 1)')
     parser.add_argument('--keep-outputs', metavar='DIR', help='save every applied output to DIR')
     parser.add_argument('--docx-cli', help='the docx CLI: also check docx apply and create outputs')
-    parser.add_argument('--docx-per-op', type=int, default=4,
-                        help='plans per ported operation, kind (positive, dirty) and source set (default: 4)')
-    parser.add_argument('--docx-corpus', help='docxdriver corpus/lo, for the write baseline plans on corpus files')
-    parser.add_argument('--docxdriver', help='the docxdriver checkout, for the plans on its fixtures')
+    parser.add_argument('--docx-corpus', help='the docx corpus (DOCX_CORPUS, filled by eval/corpus/fetch-docx.sh), for the plans on corpus files')
     parser.add_argument('--no-docx-strict', action='store_true',
                         help='do not apply docx-strict-plans.json to the Strict documents of --docx-corpus')
     parser.add_argument('--docx-create', nargs='*', default=sorted(str(p) for p in (HERE / 'docx').glob('*.html')),

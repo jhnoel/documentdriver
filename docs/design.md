@@ -3270,6 +3270,84 @@ Settled 2026-11-13 with the port of docxdriver 0.5.2's read and find.
   tab, symbol, equation or drawing unseen; docxdriver counts only `w:t` and
   `w:delText` (an intended difference).
 
+### What read, find and the writes decided (moved from the parity baseline, 2026-12-16)
+
+The docx tool was compared with docxdriver 0.5.2 until 2026-12-15. Each
+difference was decided on its merits and recorded beside the comparison;
+the ones that are design decisions, and not recorded elsewhere in this
+file or in `docs/contract.md`, are these.
+
+Reading:
+
+- A text leaf outside any run (`w:t` directly in a paragraph,
+  `testdata/docx/rich-bare-text.docx`) belongs to no run; it is listed
+  and counted like any other text.
+- Comment anchors are in the paragraph's text space (`model.LeafText`):
+  the branch of an `mc:AlternateContent` read does not show and the
+  paragraphs of a nested text box do not count (`tdf154478.docx`). A
+  comment range stops at an end marker between paragraphs; it does not
+  add an empty range to the next one.
+- Headers, footers, notes and the comment parts are found through the
+  main part's relationships, the target resolved like every other, with no
+  fallback to a conventional name
+  (`TestCommentPartsByRelationship`).
+- A part with a UTF-16 byte order mark is transcoded before it is parsed.
+- A stored `w14:paraId` is the paragraph's address even when it repeats
+  (`id~2`) or is 80000000 or above: rewriting it would change addresses
+  between saves and break the `w15` references to it. Only a value that is
+  not eight hex digits gets a provisional address, with a note.
+- Grid columns count `w:gridBefore`, as `table:N/column:N` does.
+- A hyperlink's `w:anchor` is shown as the fragment of its href and
+  written back from there, so two links to different places in one page
+  stay apart.
+- Table, row and cell `properties` hold element children only, each with
+  its attributes and its own child elements (borders, cell margins).
+- Indents are resolved attribute by attribute through the document
+  defaults, the style chain and the paragraph; a nonzero character-unit
+  indent overrides the twips beside it or inherited and is not shown as a
+  length, a zero one leaves the twips (`cjklist30.docx`).
+- Lengths and percentages go through one parser
+  (`internal/docx/model/measure.go`) that takes every form the schema's
+  measure unions allow; a value in none of them is left out with a note.
+- Find lists the paragraphs read shows and no others, in each view: not a
+  vertically merged continuation cell, a row or paragraph the view
+  removes, or the stories of a section whose break it removes
+  (`view.Visibility`, `view.ForDocument`). Apply refuses an address read
+  does not show as `not_found`.
+- A run's direct properties, its character style and its paragraph's
+  style are kept apart in the markup; a direct override of a character
+  style sits on the style's span.
+- Content after the last body-level `w:sectPr` belongs to the last
+  section, and an empty last section is shown.
+- A `w:rFonts` whose font name is empty names no font; the run keeps its
+  other formatting (`font-name-is-empty.docx`).
+
+Writing:
+
+- An operation that must add a part to a package whose content types
+  cannot register one refuses up front (`unreadable_target`); one whose
+  own target part is malformed refuses with the same code. A defect an
+  operation does not need never blocks it.
+- A copied or merged cell paragraph gets a new id, never the original's.
+- Direct replacement of text keeps the replaced run's properties, as the
+  tracked form does.
+- A reply is anchored where its thread is, and `comment.set_status`
+  registers the parts it writes. A comment on a selection inside an
+  insertion covers the selection, not the whole insertion.
+- A direct deletion inside the author's own pending insertion removes the
+  text and does not leave an empty pending revision. Direct mode never
+  settles another author's revision, also where it empties it.
+- A note goes with its last reference. Settling all settles the notes'
+  revisions too.
+- Deleting a story's last paragraph keeps the previous paragraph's
+  properties, its mark's run properties included; the last paragraph's own
+  are recorded as tracked changes (ruling B37).
+- Each authored revision has its own id, and ids are unique across the
+  package; `revision:n` is refused as `unreadable_target` when the input
+  gives one id to several revisions.
+- A plan that asks for what the document already has writes nothing, so
+  provisional paragraph ids stay unstored.
+
 ## docx span engine (P4e)
 
 Settled 2026-11-13. `internal/docx/span` is the one span engine of

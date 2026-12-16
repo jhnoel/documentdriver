@@ -638,15 +638,13 @@ func addresses(t *testing.T, path string) map[string]bool {
 // stored ids (settle one revision, then all): every address the second
 // and the third version show, the version before showed too.
 func TestAddressesStableAcrossSaves(t *testing.T) {
-	var files []string
+	root, err := repo.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := []string{filepath.Join(root, "testdata", "docx", "parity.docx")}
 	if dir := os.Getenv("DOCX_CORPUS"); dir != "" {
 		files = append(files, filepath.Join(dir, "ooxmlexport", "tdf154478.docx"), filepath.Join(dir, "ooxmlexport", "tdf154481.docx"))
-	}
-	if repo := os.Getenv("DOCXDRIVER_REPO"); repo != "" {
-		files = append(files, filepath.Join(repo, "crates", "docxdriver-core", "tests", "fixtures", "projection-parity", "parity.docx"))
-	}
-	if len(files) == 0 {
-		t.Skip("DOCX_CORPUS and DOCXDRIVER_REPO not set")
 	}
 	for _, f := range files {
 		src, err := os.ReadFile(f) //nolint:gosec // G304: the corpus the caller named

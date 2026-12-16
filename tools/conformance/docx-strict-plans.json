@@ -8,7 +8,7 @@
   {"id": "paragraph.format", "ops": [{"op": "paragraph.format", "at": "@P", "alignment": "right", "indent_left": 50, "indent_right": 10, "first_line_indent": -5, "space_before": 6}]},
   {"id": "paragraph.replace footnote and link", "ops": [{"op": "paragraph.replace", "at": "@P", "html": "x<footnote>Note</footnote> <a href=\"https://e.example/\">link</a>"}]},
   {"id": "text.format", "ops": [{"op": "text.format", "at": "@P", "select": "@WORD", "occurrence": 1, "bold": true, "color": "#FF0000", "font_size": 14}]},
-  {"id": "header.set", "ops": [{"op": "header.set", "html": "<p style=\"margin-top:6pt;margin-left:10pt;text-indent:-3pt;line-height:14pt;\">x</p><ul><li>x</li></ul>"}]},
+  {"id": "header.set", "ops": [{"op": "header.set", "at": "section:1", "html": "<p style=\"margin-top:6pt;margin-left:10pt;text-indent:-3pt;line-height:14pt;\">x</p><ul><li>x</li></ul>"}]},
   {"id": "comment.add", "ops": [{"op": "comment.add", "at": "@P", "text": "note"}]},
   {"id": "document.set_even_odd_headers", "ops": [{"op": "document.set_even_odd_headers", "even_and_odd": true}]},
   {"id": "table.format", "ops": [{"op": "table.format", "at": "@TABLE", "format": {"alignment": "right", "padding": {"left": 5, "right": 3}, "borders": {"left": {"style": "single", "width": 1}, "right": {"style": "single", "width": 1}}}}]},

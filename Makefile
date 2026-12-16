@@ -438,7 +438,6 @@ conformance:
 	@set -e; d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; \
 	TESTDECK_EXPORT="$$d" go test ./internal/testdeck -run '^TestExport$$' -count=1 >/dev/null; \
 	docx=""; if [ -n "$$DOCX_CORPUS" ]; then docx="$$docx --docx-corpus $$DOCX_CORPUS"; fi; \
-	if [ -n "$$DOCXDRIVER_REPO" ]; then docx="$$docx --docxdriver $$DOCXDRIVER_REPO"; fi; \
 	uv run --script tools/conformance/ooxml-conformance.py --cli bin/pptx --decks "$$d" \
 		--repo-plans eval/plans --tasks eval/tasks --corpus "$$(go run ./tools/corpusdir)" \
 		--docx-cli bin/docx $$docx $(CONFORMANCE_ARGS)

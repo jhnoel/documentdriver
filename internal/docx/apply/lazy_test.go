@@ -60,7 +60,7 @@ func TestLazyDamagedMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(root, "tools", "oracle", "testdata", "write", "lazy.docx")
+	src := filepath.Join(root, "testdata", "docx", "lazy.docx")
 	want := rawEntryOf(t, src, "word/unused.xml")
 	for _, ops := range []string{
 		`[{"op":"paragraph.insert","at":"60000001","position":"after","html":"x"}]`,
