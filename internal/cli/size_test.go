@@ -156,9 +156,11 @@ func heapBytes(runs int, fn func()) uint64 {
 // TestSizeAllocs holds Size to fewer allocations than Marshal and to
 // bytes that do not grow with the value: on an entry four times the
 // size, Marshal's bytes grow with the output while Size's stay the
-// encoder's fixed cost (counts, never time). The bytes are not
-// judged under the race detector: sync.Pool drops entries at random
-// there, so the encoder allocates its pooled buffers again.
+// encoder's fixed cost (counts, never time). Neither is judged under
+// the race detector, only logged: sync.Pool drops entries at random
+// there, so the encoder allocates its pooled buffers again (Size 8 to
+// 10 allocations against Marshal's 10 to 13, where without it they are
+// always 5 and 7). make test judges both.
 func TestSizeAllocs(t *testing.T) {
 	entry := func(k int) *sizeEntry {
 		s := strings.Repeat("<cell \"text\"> ", 64*k)
@@ -185,15 +187,15 @@ func TestSizeAllocs(t *testing.T) {
 		}
 	}
 	sa, ma := testing.AllocsPerRun(100, size(large)), testing.AllocsPerRun(100, marsh(large))
-	if sa >= ma {
-		t.Errorf("Size: %v allocations per call, Marshal %v; want fewer", sa, ma)
-	}
 	const runs = 200
 	sSmall, sLarge := heapBytes(runs, size(small))/runs, heapBytes(runs, size(large))/runs
 	mLarge := heapBytes(runs, marsh(large)) / runs
 	t.Logf("bytes per call: Size %d (small) %d (large), Marshal %d (large); allocs Size %v Marshal %v", sSmall, sLarge, mLarge, sa, ma)
 	if laws.RaceEnabled {
 		return
+	}
+	if sa >= ma {
+		t.Errorf("Size: %v allocations per call, Marshal %v; want fewer", sa, ma)
 	}
 	if sLarge > 2*sSmall+512 {
 		t.Errorf("Size allocates %d bytes on the large entry, %d on the small one: it grows with the output", sLarge, sSmall)
