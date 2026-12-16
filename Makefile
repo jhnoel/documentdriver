@@ -109,6 +109,8 @@ corpus:
 # anything (the coordinator sees its deadline before the workers' context
 # is cancelled; most often under load); a run whose only failure is that,
 # with no failing input written, counts as a pass.
+# -fuzzminimizetime is 1s, not go's 60s: on slow targets minimising ate
+# the run (vsdx FuzzPageSVG, 40s: 54k execs at 60s, 226k at 1s).
 FUZZTIME ?= 10s
 FUZZ_TARGETS := $(shell grep -rnoE --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+' internal cmd tools | sed -E 's|^(.*)/[^/]+:[0-9]+:func (Fuzz.*)$$|./\1:\2|' | sort -u)
 
@@ -118,7 +120,7 @@ fuzz:
 	for t in $(FUZZ_TARGETS); do \
 		pkg=$${t%%:*}; name=$${t##*:}; \
 		echo "fuzz $$pkg $$name ($(FUZZTIME))"; \
-		if go test "$$pkg" -run '^$$' -fuzz "^$$name\$$" -fuzztime $(FUZZTIME) >"$$log" 2>&1; then \
+		if go test "$$pkg" -run '^$$' -fuzz "^$$name\$$" -fuzztime $(FUZZTIME) -fuzzminimizetime 1s >"$$log" 2>&1; then \
 			tail -n 1 "$$log"; \
 		elif grep -q 'context deadline exceeded' "$$log" && ! grep -q 'Failing input written' "$$log"; then \
 			tail -n 4 "$$log"; echo "fuzz: $$name: deadline race only, no failing input; counted as a pass"; \
