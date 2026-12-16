@@ -387,7 +387,7 @@ mentioning the repository, `/Users/`, `~/`, `$HOME`, `.claude`, `.pi`,
 `eval/bundles`, `results` or `../` (`access_notes`). A mention of `task.json`
 or `rubric` is a leak: `leak: true`, status `runner_error`, excluded from
 pass rates. The process group gets SIGTERM, then SIGKILL after 5 s, on
-timeout. `node eval/pi/extension_test.mjs <pptx> <deck>` (run by the Go tests)
+timeout. `node eval/pi/extension_test.mjs <documentdriver> <deck>` (run by the Go tests)
 exercises the extension without a model.
 
 `trial.json` for Pi (`runner` `pptxbench-pi/1`) adds `pi_version`,

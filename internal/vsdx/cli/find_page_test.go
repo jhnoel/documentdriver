@@ -16,12 +16,17 @@ func TestFindPageUsage(t *testing.T) {
 	for _, value := range []string{"1", "master2", "page0/s1", "slide1", ""} {
 		args := []string{"find", file, "Hello", "--page", value}
 		code, _, errs := runCLI(t, args...)
-		want := `"` + value + `" is not a page address`
+		want := `vsdx find: "` + value + `" is not a page address`
 		if code != cli.ExitUsage || len(errs) != 1 || errs[0].Code != cli.CodeUsage || errs[0].Path != "--page" ||
 			errs[0].Message != want || errs[0].Hint != "want page<id>, as read lists them" {
 			t.Errorf("vsdx %q: exit %d, errors %+v; want usage at --page %q", args, code, errs, want)
 		}
-		if _, _, readErrs := runCLI(t, "read", file, "--page", value); len(readErrs) != 1 || len(errs) != 1 || readErrs[0] != errs[0] {
+		// read says the same, under its own name.
+		_, _, readErrs := runCLI(t, "read", file, "--page", value)
+		for i := range readErrs {
+			readErrs[i].Message = strings.Replace(readErrs[i].Message, "vsdx read: ", "vsdx find: ", 1)
+		}
+		if len(readErrs) != 1 || len(errs) != 1 || readErrs[0] != errs[0] {
 			t.Errorf("vsdx find/read --page %q disagree: find %+v, read %+v", value, errs, readErrs)
 		}
 	}
