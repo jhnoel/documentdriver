@@ -2734,9 +2734,10 @@ Attribute conventions, both tools:
 - Equations are `<equation display="inline|block">LaTeX</equation>`.
 
 docx dialect (contract change, owner sign-off pending): the elements,
-attributes and style properties docx `html` takes. `create` takes them
-all; the plan operations take those their own rules below allow. Any
-other is refused.
+attributes and style properties docx `html` knows. Any other is refused.
+Knowing one does not mean every surface takes it: `create` and each plan
+operation take those their own rules allow (`create` refuses `<ins>`,
+`<del>` and comment markers, for example).
 
 - Elements: `<p>`, `<h1>` to `<h6>`, `<ul>`, `<ol>`, `<li>`, `<table>`,
   `<thead>`, `<tbody>`, `<tfoot>`, `<tr>`, `<td>`, `<th>`, `<b>`,
@@ -2772,8 +2773,10 @@ other is refused.
   highlight colours) and `white-space`; of a paragraph, those but
   `text-decoration-line` and `background-color`, and
   `text-align`, `margin-top`, `margin-bottom`, `margin-left`,
-  `margin-right`, `text-indent` and `line-height`. A `<div>`,
-  `<blockquote>`, list, section or link takes no `style`.
+  `margin-right`, `text-indent` and `line-height`. `style` is taken on
+  a paragraph or heading, a `<span>` and the formatting elements `<b>` to
+  `<sub>` above, and in `create` on a table, row or cell with the
+  properties `read` writes there; on any other element it is refused.
 
 docx footnotes and endnotes: `<footnote>…</footnote>` is inline content
 that writes a **new** footnote: its reference where the element stands
