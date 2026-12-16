@@ -209,10 +209,12 @@ func (o *SetSectionLayout) apply(h *core.Handle, sect *tree.Node, p layoutPlan) 
 			return err
 		}
 		// A page already of this size and orientation is left as it is
-		// (an absent w:orient is portrait); otherwise all three are
-		// written, as docxdriver writes them: a length already of its
-		// value as it is stored, a changed one in the form it holds and
-		// a new one in the conformance class's (setTwips).
+		// (an absent w:orient is portrait); otherwise the size is
+		// written, a length already of its value as it is stored, a
+		// changed one in the form it holds and a new one in the
+		// conformance class's (setTwips), and w:orient only where the
+		// plan gives an orientation: a stored one is kept, and none is
+		// made for a size alone (ruling B65).
 		orient, ok := model.Attr(n, "orient")
 		if !ok {
 			orient = "portrait"
@@ -225,8 +227,10 @@ func (o *SetSectionLayout) apply(h *core.Handle, sect *tree.Node, p layoutPlan) 
 			if err := setTwips(h, n, "h", p.h); err != nil {
 				return err
 			}
-			if err := setW(h, n, "orient", p.orient); err != nil {
-				return err
+			if o.Orientation != nil {
+				if err := setW(h, n, "orient", p.orient); err != nil {
+					return err
+				}
 			}
 		}
 	}
