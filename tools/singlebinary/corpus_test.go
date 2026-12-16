@@ -104,7 +104,7 @@ func (b *builder) documents(create func(format string, args ...string) string) {
 	html := b.write("in.html", []byte("<h1>Title</h1><p>One <b>bold</b> word</p><table><tbody><tr><td><p>a</p></td></tr></tbody></table>"))
 	b.docs = map[string][]string{"docx": {create("docx", html)}, "xlsx": {create("xlsx")}, "vsdx": {create("vsdx")}}
 	b.docs["docx"] = append(b.docs["docx"], b.walk(filepath.Join(b.root, "testdata", "docx"), ".docx")...)
-	b.docs["docx"] = append(b.docs["docx"], b.walk(filepath.Join(b.root, "tools", "oracle", "testdata", "write"), ".docx")...)
+	b.docs["docx"] = append(b.docs["docx"], b.walk(filepath.Join(b.root, "tools", "conformance", "docx", "sources"), ".docx")...)
 	b.docs["xlsx"] = append(b.docs["xlsx"], b.walk(filepath.Join(b.root, "testdata", "xlsx"), ".xlsx")...)
 	decks := testdeck.All(b.t)
 	for _, name := range []string{"minimal", "quirky", "soffice", "diagram"} {
@@ -369,7 +369,7 @@ func sha(body []byte) string {
 }
 
 // writes adds apply and create: the plans of the conformance gate, the
-// bench and the write baseline, and a few for the two formats that have
+// bench and the conformance gate, and a few for the two formats that have
 // none, each as a dry run and with its output file compared.
 func (b *builder) writes() {
 	b.t.Helper()
@@ -424,7 +424,7 @@ func (b *builder) writes() {
 	b.add(testCase{group: "LibreOffice", format: "vsdx", args: []string{"render", b.docs["vsdx"][1], "--page", "page0", "--renderer", "libreoffice", "-o", "out.png"}})
 	b.add(testCase{group: "LibreOffice", format: "xlsx", args: append([]string{"apply", b.docs["xlsx"][0], "-", "--recalc", "-o", "out.xlsx"}, fixed["xlsx"]...), stdin: authored["xlsx"][0]})
 	b.creates(fixed)
-	b.baseline(fixed["docx"])
+	b.docxPlans(fixed["docx"])
 }
 
 // creates adds the create commands: docx's HTML and the other two
@@ -451,45 +451,40 @@ func (b *builder) creates(fixed map[string][]string) {
 	}
 }
 
-// baseline adds the plans of the docx write baseline, in both change
+// docxPlans adds the conformance gate's docx plans, in both change
 // modes, whose document is on this machine.
-func (b *builder) baseline(fixed []string) {
+func (b *builder) docxPlans(fixed []string) {
 	b.t.Helper()
-	dirs := map[string]string{
-		"write": filepath.Join(b.root, "tools", "oracle", "testdata", "write"), "authored": filepath.Join(b.root, "testdata", "docx"),
-		"corpus-lo": os.Getenv("DOCX_CORPUS"), "fixtures": os.Getenv("DOCXDRIVER_REPO"),
-	}
-	left := map[string]int{}
-	for _, path := range b.walk(filepath.Join(b.root, "tools", "oracle", "baseline", "write", "plans"), ".jsonl") {
-		for line := range bytes.Lines(b.read(path)) {
-			var p struct {
-				Set, File, Plan, Author string
-				Ops                     json.RawMessage
-			}
-			if err := json.Unmarshal(line, &p); err != nil {
-				b.t.Fatalf("%s: %v", path, err)
-			}
-			if dirs[p.Set] == "" {
-				left[p.Set]++
+	const group = "docx conformance plans"
+	corpus, left := os.Getenv("DOCX_CORPUS"), 0
+	for line := range bytes.Lines(b.read(filepath.Join(b.root, "tools", "conformance", "docx-plans.jsonl"))) {
+		var p struct {
+			Source, Corpus string
+			Ops            json.RawMessage
+		}
+		if err := json.Unmarshal(line, &p); err != nil {
+			b.t.Fatalf("docx-plans.jsonl: %v", err)
+		}
+		doc := filepath.Join(b.root, p.Source)
+		if p.Source == "" {
+			if corpus == "" {
+				left++
 				continue
 			}
-			doc := filepath.Join(dirs[p.Set], p.File)
-			base := sha(b.read(doc))
-			for i, mode := range []string{"track", "direct"} {
-				plan := fmt.Sprintf(`{"base":%q,"author":"A","change_mode":%q,"ops":%s}`, base, mode, p.Ops)
-				if p.Plan != "" {
-					plan = strings.NewReplacer("$BASE", base, "$MODE", mode).Replace(p.Plan)
-				}
-				// The dry run of one mode and the output file of both.
-				b.add(testCase{group: "docx write baseline", format: "docx", args: append([]string{"apply", doc, "-", "-o", "out.docx"}, fixed...), stdin: plan})
-				if i == 0 {
-					b.add(testCase{group: "docx write baseline", format: "docx", args: append([]string{"apply", doc, "-", "--dry-run"}, fixed...), stdin: plan})
-				}
+			doc = filepath.Join(corpus, p.Corpus)
+		}
+		base := sha(b.read(doc))
+		for i, mode := range []string{"track", "direct"} {
+			plan := fmt.Sprintf(`{"base":%q,"author":"A","change_mode":%q,"ops":%s}`, base, mode, p.Ops)
+			// The dry run of one mode and the output file of both.
+			b.add(testCase{group: group, format: "docx", args: append([]string{"apply", doc, "-", "-o", "out.docx"}, fixed...), stdin: plan})
+			if i == 0 {
+				b.add(testCase{group: group, format: "docx", args: append([]string{"apply", doc, "-", "--dry-run"}, fixed...), stdin: plan})
 			}
 		}
 	}
-	for set, n := range left {
-		b.t.Logf("docx write baseline: %d plans left out: set %s has no directory", n, set)
+	if left > 0 {
+		b.t.Logf("%s: %d left out: DOCX_CORPUS is not set", group, left)
 	}
 }
 

@@ -1,7 +1,7 @@
 # The agent contract (version 1)
 
 `documentdriver` is one program for four formats, `docx`, `pptx`, `xlsx`
-and `vsdx`, with one contract (contract change, owner sign-off pending).
+and `vsdx`, with one contract.
 This page is the whole of what an agent may rely on; anything not
 written here (whitespace, message wording, key order) may change.
 Format-specific parts are marked **pptx**, **docx**, **xlsx** or
@@ -24,7 +24,7 @@ type it does not know is a `usage` error that says to name the format. A
 named format is never overridden: `documentdriver docx read book.xlsx` is
 `invalid_document`. `create` has no input document and always names the
 format. Apart from errors found before a format is established (§2), both
-forms print the same result (contract change, owner sign-off pending).
+forms print the same result.
 
 ```
 documentdriver [<format>] read  <file> [flags]              facts about the document; never writes
@@ -146,8 +146,7 @@ documentdriver vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites
 - A flag or command the tool does not know is a `usage` error; nothing is
   guessed. No command, an unknown command, a command the format does not
   have, `create` without a format, a flag where the document must be, or
-  a format that cannot be recognised: exit 2, code `usage` (contract
-  change, owner sign-off pending).
+  a format that cannot be recognised: exit 2, code `usage`.
 
 ## 2. Output and exit codes
 
@@ -178,8 +177,7 @@ documentdriver vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites
 
 `errors` always has at least one entry. The errors object has `format`
 beside `errors` when the format was named or recognised before the
-failure: `{"format":"docx","errors":[…]}` (contract change, owner
-sign-off pending).
+failure: `{"format":"docx","errors":[…]}`.
 
 | Field | Meaning |
 | --- | --- |
@@ -2094,7 +2092,7 @@ from the same table.
 ## 4. Results
 
 Every result starts with `format`, the format the command ran as, named
-or recognised (contract change, owner sign-off pending); the field lists
+or recognised; the field lists
 below leave it out.
 
 `read` and `find` print an object with `base`, the hash of
@@ -3520,15 +3518,15 @@ Real files have defects the tool did not make. The rule:
   file: a legacy binary Office file, or an encrypted or
   password-protected one"; never the tool's internal error chain or the
   file's path. The main part is found only by relationship, never by a
-  conventional name (contract change, owner sign-off pending). With the
+  conventional name. With the
   format left out, the same faults are worded for any format: "the
   package names no main document", "the package has 2 main-document
   relationships; it may have one"; and `validate`, which lists the faults
   of such a file when its format is named, is refused like every other
   command. A file that is a document of another format than the one named
   has in `detail` what it states it is: "the package states its main part
-  is a spreadsheet workbook (xlsx)" (contract change, owner sign-off
-  pending). **xlsx**: also a binary workbook (`.xlsb`), a
+  is a spreadsheet workbook (xlsx)".
+  **xlsx**: also a binary workbook (`.xlsb`), a
   legacy `.xls` and an encrypted workbook. `.xlsm` and `.xltx` are read
   and edited; a VBA project is copied through unchanged. A content types
   stream that is missing, not well formed or under another root is not
@@ -3588,8 +3586,7 @@ Real files have defects the tool did not make. The rule:
 
 - The contract has one integer version, now `1`. `documentdriver
   --version` prints `{"tool":"documentdriver","version":"<release>",
-  "contract":1,"formats":["docx","pptx","vsdx","xlsx"]}` (contract
-  change, owner sign-off pending).
+  "contract":1,"formats":["docx","pptx","vsdx","xlsx"]}`.
 - A plan may say `"contract": 1`. A tool refuses a plan with a higher
   number than it implements (`invalid_plan`, path `contract`).
 - Additive changes keep the version: new ops, new optional fields, new

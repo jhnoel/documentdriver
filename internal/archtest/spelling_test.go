@@ -16,9 +16,7 @@ var spelledCommand = regexp.MustCompile(`(^|[^\w/.-])((docx|pptx|xlsx|vsdx) (rea
 
 // spelledGrandfathered lists the files that still spell a command. It
 // only shrinks: a file that no longer does fails the test.
-var spelledGrandfathered = map[string]string{
-	"internal/docx/ops/plan.go": "the docx operations are being changed on another branch; one hint to move to cli.Spell",
-}
+var spelledGrandfathered = map[string]string{}
 
 // spelledCommands returns the string literals of f that spell a command.
 // Struct tags count: a field's doc text is printed by help <op>.

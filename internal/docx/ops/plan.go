@@ -55,7 +55,7 @@ func (o *Op) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	}
 	def, ok := Lookup(name)
 	if !ok {
-		bad(d, t, cli.Join(path, "op"), "unknown operation %q (docx help ops lists them)", name)
+		bad(d, t, cli.Join(path, "op"), "unknown operation %q (%s lists them)", name, cli.Spell("docx", "help ops"))
 		return
 	}
 	spec := def.New()
