@@ -272,6 +272,29 @@ func (o *FormatParagraph) target(cur pprState, strict bool) pprState {
 	return t
 }
 
+// checkStored refuses an indent outside Word's range unless it is the one
+// the paragraph holds, cur (Rule.Stored): read shows a stored indent
+// whatever its size, so sent back it is kept.
+func (o *FormatParagraph) checkStored(cur pprState) error {
+	firstLine := cur.firstLine
+	if cur.hanging != nil {
+		firstLine = new(-*cur.hanging)
+	}
+	for _, x := range []struct {
+		v     *SignedPoints
+		cur   *int64
+		field string
+	}{{o.IndentLeft, cur.left, "indent_left"}, {o.IndentRight, cur.right, "indent_right"}, {o.FirstLineIndent, firstLine, "first_line_indent"}} {
+		if x.v == nil {
+			continue
+		}
+		if err := beyondStored(int64(*x.v), -maxLength, maxLength, x.cur, x.field, indentMsg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // cancelChars records in t, the state after the request, the zero
 // character unit each indent the request sets needs where the paragraph
 // inherits a nonzero one (chars, from view.InheritedIndentChars, in
@@ -373,6 +396,9 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 	}
 	cur := readPPr(p)
 	want := o.target(cur, model.IsStrict(p))
+	if err := o.checkStored(cur); err != nil {
+		return err
+	}
 	var chars []string
 	if o.IndentLeft != nil || o.IndentRight != nil || o.FirstLineIndent != nil {
 		style := ""

@@ -131,6 +131,12 @@ type Rule struct {
 	// breaks this rule and no earlier one; "" for a rule decoding makes
 	// unreachable.
 	Example string
+	// Stored marks a range the operation's target may already lie outside:
+	// read shows such a value as it is stored and sent back it is kept, so
+	// only the target tells it from a new one. ParsePlan does not check
+	// the rule; Run refuses a value that breaks it and is not the stored
+	// one, with the rule's message at its path (beyondStored).
+	Stored bool
 }
 
 // Track is how an operation behaves in track mode, as docxdriver's
@@ -215,11 +221,26 @@ func ruleX[T any](doc string, explain func(*T) (msg, path string, bad bool), exa
 	}
 }
 
+// stored marks r as a rule Run checks against the target (Rule.Stored).
+func stored(r Rule) Rule {
+	r.Stored = true
+	return r
+}
+
+// beyondStored refuses v, the twips the plan gives field, when it lies
+// outside lo to hi and is not cur, the value the target holds (nil: none).
+func beyondStored(v, lo, hi int64, cur *int64, field, msg string) error {
+	if v >= lo && v <= hi || cur != nil && *cur == v {
+		return nil
+	}
+	return reject("invalid_operation", field, "%s", msg)
+}
+
 // check runs def's rules over s and returns the first broken rule's
-// message and path.
+// message and path. A Stored rule needs the target: Run checks it.
 func (d *OpDef) check(s Spec) (msg, path string, bad bool) {
 	for _, r := range d.Rules {
-		if !r.Bad(s) {
+		if r.Stored || !r.Bad(s) {
 			continue
 		}
 		if r.Explain != nil {

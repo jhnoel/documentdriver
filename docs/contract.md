@@ -600,7 +600,12 @@ in the range Word stores, refused otherwise with `invalid_operation` at
 the field: `paragraph.format` `space_before` and `space_after` and the
 seven `section.set_margins` margins from 0 to 1584 points (Word's
 largest page; a negative top or bottom margin, which `read` can show,
-is not taken); `text.format` `font_size` in whole half-points from 1 to
+is not taken); `indent_left`, `indent_right` and `first_line_indent`
+(`paragraph.format`, and the levels of `list.set`) from -1584 to 1584
+points, where a longer indent the paragraph already holds, sent back as
+`read` shows it, is kept, so `paragraph.format` refuses an indent out of
+range when the operation runs (contract change, owner sign-off pending);
+`text.format` `font_size` in whole half-points from 1 to
 1638 points, so what is written is what `read` shows (a size between
 half-points would be stored rounded).
 

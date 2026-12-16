@@ -1,0 +1,151 @@
+package apply
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/docx/ops"
+)
+
+// contractRun parses a plan of one operation in change mode mode through
+// the contract's entry point (ops.ParsePlan) and writes it into the
+// document at path. It returns the committed result, or the first error
+// as "code path" and its message.
+func contractRun(t *testing.T, path, mode, op string) (r *Result, refused, message string) {
+	t.Helper()
+	p, errs := ops.ParsePlan([]byte(`{"author":"Ann","change_mode":"` + mode + `","ops":[` + op + `]}`))
+	if errs != nil {
+		return nil, errs[0].Code + " " + errs[0].Path, errs[0].Message
+	}
+	p.Base = ops.SourceHash(cli.Hash(mustRead(t, path)))
+	opt := Options{View: viewOpt, gate: lazyIsEager, crossCheck: true}
+	r, err := Run(path, p, opt)
+	if err != nil {
+		t.Fatalf("%s: %v", op, err)
+	}
+	if r.Outcome == Rejected {
+		return nil, r.Diagnostic.Code + " " + r.Diagnostic.Path, r.Diagnostic.Message
+	}
+	opt.Commit, opt.Now = r.PreviewKey, "2026-01-01T00:00:00Z"
+	if r, err = Run(path, p, opt); err != nil {
+		t.Fatalf("%s: %v", op, err)
+	}
+	if r.Outcome == Rejected {
+		t.Fatalf("%s: refused only when written: %+v", op, r.Diagnostic)
+	}
+	return r, "", ""
+}
+
+// ruleBody holds what the rule examples address: paragraph 0000000A and
+// a table of one row and one cell.
+const ruleBody = `<w:p w14:paraId="0000000A"><w:r><w:t>x</w:t></w:r></w:p>` +
+	`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid><w:tr><w:tc><w:p w14:paraId="0000000B"/></w:tc></w:tr></w:tbl>`
+
+// TestStoredRuleExamples: the example of each rule that only the target
+// can judge (Rule.Stored) is refused when the operation runs, with the
+// rule's code, path and message, in both change modes.
+func TestStoredRuleExamples(t *testing.T) {
+	n := 0
+	for _, d := range ops.Ops {
+		for i, r := range d.Rules {
+			if !r.Stored {
+				continue
+			}
+			n++
+			p, errs := ops.ParsePlan([]byte(`{"change_mode":"direct","ops":[` + r.Example + `]}`))
+			if errs != nil {
+				t.Errorf("%s rule %d: %v", d.Name, i, errs)
+				continue
+			}
+			msg, path := r.Msg, r.Path
+			if r.Explain != nil {
+				msg, path = r.Explain(p.Ops[0].Spec)
+			}
+			for _, mode := range []string{"direct", "track"} {
+				_, refused, got := contractRun(t, writeDocx(t, ruleBody), mode, r.Example)
+				if refused != "invalid_operation "+cli.Join("ops[0]", path) || got != msg {
+					t.Errorf("%s rule %d, %s: %q %q, want invalid_operation at %s: %s", d.Name, i, mode, refused, got, path, msg)
+				}
+			}
+		}
+	}
+	if n == 0 {
+		t.Error("no stored rules")
+	}
+}
+
+// storedCase is an operation over a body with the attributes the document
+// must then hold, or the refusal ("code path").
+type storedCase struct {
+	name, body, op, refused string
+	has                     string
+	noop                    bool
+}
+
+// checkStored runs each case in both change modes.
+func checkStored(t *testing.T, cases []storedCase) {
+	t.Helper()
+	for _, c := range cases {
+		for _, mode := range []string{"direct", "track"} {
+			path := writeDocx(t, c.body)
+			before := mainXML(t, path)
+			r, refused, msg := contractRun(t, path, mode, c.op)
+			after := mainXML(t, path)
+			switch {
+			case refused != c.refused:
+				t.Errorf("%s, %s: refused %q (%s), want %q", c.name, mode, refused, msg, c.refused)
+			case c.refused != "" || c.noop:
+				if before != after {
+					t.Errorf("%s, %s: the document changed:\n%s", c.name, mode, after)
+				}
+				if r != nil && len(r.Parts) > 0 {
+					t.Errorf("%s, %s: wrote %v, want nothing", c.name, mode, r.Parts)
+				}
+			case !strings.Contains(after, c.has):
+				t.Errorf("%s, %s: no %s in\n%s", c.name, mode, c.has, after)
+			}
+		}
+	}
+}
+
+// indented is a paragraph holding w:ind with attrs.
+func indented(attrs string) string {
+	return `<w:p w14:paraId="0000000A"><w:pPr><w:ind ` + attrs + `/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`
+}
+
+// TestIndentBound: an indent is at most 1584 points either way, as
+// spacing and margins are; a longer one the paragraph already holds is
+// kept when sent back (contract section 3, docx lengths; rulings B64,
+// R4).
+func TestIndentBound(t *testing.T) {
+	plain := `<w:p w14:paraId="0000000A"><w:r><w:t>x</w:t></w:r></w:p>`
+	set := func(field, v string) string {
+		return `{"op":"paragraph.format","at":"0000000A","` + field + `":` + v + `}`
+	}
+	checkStored(t, []storedCase{
+		{name: "left at the bound", body: plain, op: set("indent_left", "1584"), has: `w:left="31680"`},
+		{name: "right at the lower bound", body: plain, op: set("indent_right", "-1584"), has: `w:right="-31680"`},
+		{name: "hanging at the bound", body: plain, op: set("first_line_indent", "-1584"), has: `w:hanging="31680"`},
+		{name: "left over", body: plain, op: set("indent_left", "1584.1"), refused: "invalid_operation ops[0].indent_left"},
+		{name: "left under", body: plain, op: set("indent_left", "-1584.1"), refused: "invalid_operation ops[0].indent_left"},
+		{name: "right over", body: plain, op: set("indent_right", "1584.1"), refused: "invalid_operation ops[0].indent_right"},
+		{name: "first line over", body: plain, op: set("first_line_indent", "1584.1"), refused: "invalid_operation ops[0].first_line_indent"},
+		{name: "first line under", body: plain, op: set("first_line_indent", "-1584.1"), refused: "invalid_operation ops[0].first_line_indent"},
+		{name: "far over", body: plain, op: set("indent_left", "1e300"), refused: "invalid_operation ops[0].indent_left"},
+		{name: "far under", body: plain, op: set("first_line_indent", "-1e300"), refused: "invalid_operation ops[0].first_line_indent"},
+		{name: "stored left sent back", body: indented(`w:left="40000"`), op: set("indent_left", "2000"), noop: true},
+		{name: "stored left changed", body: indented(`w:left="40000"`), op: set("indent_left", "2001"), refused: "invalid_operation ops[0].indent_left"},
+		{name: "stored hanging sent back", body: indented(`w:hanging="40000"`), op: set("first_line_indent", "-2000"), noop: true},
+		{name: "stored hanging as a first line", body: indented(`w:hanging="40000"`), op: set("first_line_indent", "2000"), refused: "invalid_operation ops[0].first_line_indent"},
+		{name: "not a number", body: plain, op: set("indent_left", `"NaN"`), refused: "invalid_plan ops[0].indent_left"},
+		{name: "a new list level over", body: plain, op: `{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","indent_left":1584.1}]}`,
+			refused: "invalid_operation ops[0].levels[0].indent_left"},
+		{name: "a new list level at the bound", body: plain, op: `{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","indent_left":1584}]}`,
+			has: `<w:numPr>`},
+	})
+	// read shows the stored value, so what is sent back is what it showed.
+	if m := readMarkup(t, writeDocx(t, indented(`w:left="40000"`))); !strings.Contains(m, "margin-left:2000pt") {
+		t.Errorf("read does not show the stored indent: %s", m)
+	}
+}

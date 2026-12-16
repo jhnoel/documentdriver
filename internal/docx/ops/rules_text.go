@@ -195,15 +195,22 @@ func textColor(c string) bool {
 	return c == strings.ToUpper(c)
 }
 
-// indentOutOfRange is docxdriver's 2,000,000-twip indentation bound,
-// which SignedPoints decoding already enforces.
-func indentOutOfRange(ps ...*SignedPoints) bool {
-	for _, p := range ps {
-		if p != nil && (*p > 2_000_000 || *p < -2_000_000) {
-			return true
-		}
+// overIndent reports whether an indentation is present and longer, in
+// either direction, than Word's largest length.
+func overIndent(p *SignedPoints) bool { return p != nil && (*p > maxLength || *p < -maxLength) }
+
+// badIndent returns the first of the three indents overIndent holds for,
+// by its field name, or "".
+func badIndent(left, right, firstLine *SignedPoints) string {
+	switch {
+	case overIndent(left):
+		return "indent_left"
+	case overIndent(right):
+		return "indent_right"
+	case overIndent(firstLine):
+		return "first_line_indent"
 	}
-	return false
+	return ""
 }
 
 var formatParagraphRules = []Rule{
@@ -217,18 +224,11 @@ var formatParagraphRules = []Rule{
 			}
 			return "", "", false
 		}, `{"op":"paragraph.format","at":"0000000A","space_before":1600}`),
-	ruleX("paragraph indentation must be between -100000 and 100000 points",
+	stored(ruleX(indentMsg,
 		func(f *FormatParagraph) (string, string, bool) {
-			for _, x := range []struct {
-				p    *SignedPoints
-				name string
-			}{{f.IndentLeft, "indent_left"}, {f.IndentRight, "indent_right"}, {f.FirstLineIndent, "first_line_indent"}} {
-				if indentOutOfRange(x.p) {
-					return "paragraph indentation must be between -100000 and 100000 points", x.name, true
-				}
-			}
-			return "", "", false
-		}, ""),
+			field := badIndent(f.IndentLeft, f.IndentRight, f.FirstLineIndent)
+			return indentMsg, field, field != ""
+		}, `{"op":"paragraph.format","at":"0000000A","indent_left":1584.1}`)),
 	rule("style must be non-empty", "style",
 		func(f *FormatParagraph) bool { return f.Style != nil && *f.Style == "" },
 		`{"op":"paragraph.format","at":"0000000A","style":""}`),
@@ -282,8 +282,9 @@ func levelProblem(i int, l ListLevel) (string, string, bool) {
 		return "invalid list level format, label, start or restart ancestor", at + ".label", true
 	case l.RestartAfter != nil && int(*l.RestartAfter) >= i:
 		return "invalid list level format, label, start or restart ancestor", at + ".restart_after", true
-	case indentOutOfRange(l.IndentLeft, l.IndentRight, l.FirstLineIndent):
-		return "list indentation is out of range", at, true
+	}
+	if field := badIndent(l.IndentLeft, l.IndentRight, l.FirstLineIndent); field != "" {
+		return indentMsg, at + "." + field, true
 	}
 	if msg, bad := model.LevelTextFault(l.Label, i); bad {
 		return strconv.Quote(l.Label) + " " + msg, at + ".label", true

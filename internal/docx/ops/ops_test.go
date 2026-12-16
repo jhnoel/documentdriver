@@ -199,7 +199,9 @@ func TestNewPlan(t *testing.T) {
 }
 
 // TestRuleExamples checks that each rule's example breaks that rule and
-// no earlier one, and gets the rule's message and path.
+// no earlier one, and gets the rule's message and path. A Stored rule is
+// left to the document: the plan is accepted, and apply's
+// TestStoredRuleExamples runs the example.
 func TestRuleExamples(t *testing.T) {
 	for _, d := range Ops {
 		for i, r := range d.Rules {
@@ -207,7 +209,11 @@ func TestRuleExamples(t *testing.T) {
 				continue
 			}
 			_, diag := ParsePlanJSON([]byte(wrapOps("[" + r.Example + "]")))
-			if diag == nil || diag.Code != "invalid_operation" {
+			if r.Stored && diag != nil {
+				t.Errorf("%s rule %d: refused with the plan (%+v), not by the document's value", d.Name, i, diag)
+				continue
+			}
+			if !r.Stored && (diag == nil || diag.Code != "invalid_operation") {
 				t.Errorf("%s rule %d: example gives %+v, want invalid_operation", d.Name, i, diag)
 				continue
 			}
@@ -229,7 +235,7 @@ func TestRuleExamples(t *testing.T) {
 			if !r.Bad(p.Ops[0].Spec) {
 				t.Errorf("%s rule %d: example does not break it", d.Name, i)
 			}
-			if r.Explain == nil {
+			if r.Explain == nil && !r.Stored {
 				if diag.Message != r.Msg || diag.Path != cli.Join("ops[0]", r.Path) {
 					t.Errorf("%s rule %d: got %s %q, want %s %q", d.Name, i, diag.Path, diag.Message, cli.Join("ops[0]", r.Path), r.Msg)
 				}

@@ -90,10 +90,6 @@ func (p *SignedPoints) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	if !ok {
 		return
 	}
-	if math.Abs(f) > 100000 {
-		badValue(d, v, path, "indentation must be finite and between -100000 and 100000 points")
-		return
-	}
 	n, msg := pointsFrom(f)
 	if msg != "" {
 		badValue(d, v, path, "%s", msg)

@@ -10,7 +10,9 @@ import (
 // multiple of 0.05pt) breaks a rule, invalid_operation at the field, as
 // table and section range errors are; invalid_plan stays for the plan's
 // shape (docs/contract.md section 2), such as a string where a number
-// goes. All are found with the plan, together.
+// goes. All are found with the plan, together, but an indent past the
+// bound, which the paragraph may hold already (rulings B64, R5): that is
+// found when the operation runs (apply's TestIndentBound).
 func TestLengthValueFaults(t *testing.T) {
 	plan := `{"change_mode":"direct","ops":[
 		{"op":"paragraph.format","at":"0000000A","space_after":-5},
@@ -19,8 +21,7 @@ func TestLengthValueFaults(t *testing.T) {
 		{"op":"paragraph.format","at":"0000000A","space_before":0.03},
 		{"op":"paragraph.format","at":"0000000A","indent_left":0.03},
 		{"op":"paragraph.format","at":"0000000A","space_after":"5pt"}]}`
-	want := []string{"invalid_operation ops[0].space_after", "invalid_operation ops[1].indent_left",
-		"invalid_operation ops[2].indent_right", "invalid_operation ops[3].space_before",
+	want := []string{"invalid_operation ops[0].space_after", "invalid_operation ops[3].space_before",
 		"invalid_operation ops[4].indent_left", "invalid_plan ops[5].space_after"}
 	_, errs := ParsePlan([]byte(plan))
 	var got []string

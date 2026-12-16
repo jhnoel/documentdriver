@@ -12,8 +12,8 @@ import (
 // integer when whole and as a float otherwise.
 type Points int64
 
-// SignedPoints is a paragraph indentation in twentieths of a point,
-// between -100000 and 100000 points. It is always written as a float.
+// SignedPoints is a paragraph indentation in twentieths of a point; the
+// rules bound it (indentMsg). It is always written as a float.
 type SignedPoints int64
 
 // pointsFrom converts points to twips as docxdriver's Points::from_points
