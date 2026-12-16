@@ -5,6 +5,7 @@ package read
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/jhnoel/documentdriver/internal/ooxml/coreprops"
 	"strings"
@@ -106,7 +107,7 @@ func Document(input []byte, base string) (*Summary, error) {
 			entry.Size = []json.Number{json.Number(vsd.ShowInches(p.W, false)), json.Number(vsd.ShowInches(p.H, false))}
 		}
 		if e.Part != "" {
-			n, err := countObjects(pkg, e.Part)
+			n, err := countObjects(pkg, e.Part, vsd.ElemPageContents)
 			if err != nil {
 				sum.Notes = append(sum.Notes, Note{At: p.ID, Reason: "unreadable: " + cli.Explain(err)})
 			} else {
@@ -125,7 +126,7 @@ func Document(input []byte, base string) (*Summary, error) {
 			entry.NameU = m.NameU
 		}
 		if m.Part != "" {
-			n, err := countObjects(pkg, m.Part)
+			n, err := countObjects(pkg, m.Part, vsd.ElemMasterContents)
 			if err != nil {
 				sum.Notes = append(sum.Notes, Note{At: entry.ID, Reason: "unreadable: " + cli.Explain(err)})
 			} else {
@@ -157,8 +158,11 @@ func wrapPart(part string, err error) error {
 
 // countObjects counts the Shape elements of the part at part in pkg
 // with a streaming tree.ScanString, dropping the part's cached bytes
-// after (Part.Forget) so one page is held at a time. Chunk R1.
-func countObjects(pkg *opc.Package, part string) (int, error) {
+// after (Part.Forget) so one page is held at a time. Chunk R1. A part
+// whose root is not root (PageContents or MasterContents) in a Visio
+// main namespace is an error, as the page and master readers report
+// it, never a count.
+func countObjects(pkg *opc.Package, part, root string) (int, error) {
 	pt, err := pkg.Part(part)
 	if err != nil {
 		return 0, wrapPart(part, err)
@@ -170,9 +174,12 @@ func countObjects(pkg *opc.Package, part string) (int, error) {
 	if !ok {
 		return 0, fmt.Errorf("vsdx: %s has no original bytes", part)
 	}
-	c := &shapeCounter{}
+	c := &shapeCounter{part: part, root: root}
 	err = tree.ScanString(s, c)
 	pt.Forget()
+	if errors.Is(err, c.notRoot()) {
+		return 0, c.notRoot()
+	}
 	if err != nil {
 		return 0, wrapPart(part, err)
 	}
@@ -184,6 +191,12 @@ func countObjects(pkg *opc.Package, part string) (int, error) {
 // ancestors' declarations). Chunk R1.
 type shapeCounter struct {
 	ns tree.NSStack
+	// part and root are the part scanned and the root element it must
+	// have in a Visio main namespace.
+	part, root string
+	// errRoot is the error Start returns for another root, made once
+	// (notRoot), so countObjects tells it from the scanner's own.
+	errRoot error
 	// count is the Shape elements in a Visio main namespace seen so far.
 	count int
 	// depth is the open elements; deletedAt is the depth of the open
@@ -192,12 +205,16 @@ type shapeCounter struct {
 	depth, deletedAt int
 }
 
-// Start records the namespace declarations of element n and counts it
+// Start records the namespace declarations of element n, refuses a
+// root other than c.root in a Visio main namespace, and counts n
 // when it is a Shape in a Visio main namespace, leaving out a deleted
 // shape and everything under it (they are not objects).
 func (c *shapeCounter) Start(n *tree.Node) error {
 	c.ns.Push(n)
 	c.depth++
+	if c.depth == 1 && (n.Local() != c.root || !vsd.IsMain(c.ns.Space(n))) {
+		return c.notRoot()
+	}
 	if c.deletedAt == 0 && n.Local() == vsd.ElemShape && vsd.IsMain(c.ns.Space(n)) {
 		if vsd.Deleted(n) {
 			c.deletedAt = c.depth
@@ -217,6 +234,15 @@ func (c *shapeCounter) End(*tree.Node) error {
 	}
 	c.depth--
 	return nil
+}
+
+// notRoot returns the error of a part whose root is not c.root in a
+// Visio main namespace, the same value on every call.
+func (c *shapeCounter) notRoot() error {
+	if c.errRoot == nil {
+		c.errRoot = fmt.Errorf("vsdx: %s is not a %s part", c.part, c.root)
+	}
+	return c.errRoot
 }
 
 // Leaf ignores the non-element node n.
