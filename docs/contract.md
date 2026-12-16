@@ -1951,7 +1951,7 @@ It takes no `at`: a package has one set of core properties.
   `read` but are not fields: the tool never writes them, not even on
   save (it does not decide facts, §9).
 - **docx**: applied directly in both change modes (Word records no
-  revision for core properties); no docxdriver counterpart (below).
+  revision for core properties).
 - **pptx**: `changed` is empty (no slide or object changes); `parts`
   lists what was written. It goes in a plan with slide and object
   operations like any other, each writing its own parts.
@@ -1966,59 +1966,7 @@ It takes no `at`: a package has one set of core properties.
 
 `text.insert` is new (an insertion point, §6); it needs its own laws and
 a Word check before it ships. Its text is `with` (plain) or `html` (text,
-`<br>`, `<footnote>` and `<endnote>` only, §7): exactly one of the two. The other docx ops are docxdriver 0.5.2's
-34, renamed. The table is the mapping `tools/oracle` and the op table
-key on: each contract op, the docxdriver op it runs as, and the fields
-that are fixed or moved.
-
-| Contract op | docxdriver op | Fixed or moved fields |
-| --- | --- | --- |
-| `text.replace` | `replace_text` | `all` has no docxdriver form: one op per match |
-| `text.revise` | `revise_text` | |
-| `text.insert` | – | none (new) |
-| `document.set_properties` | – | none (new; Core properties) |
-| `text.format` | `format_text` | |
-| `paragraph.insert` | `insert_paragraph` | `html` ← `with` |
-| `paragraph.replace` | `replace_paragraph` | `html` ← `with` |
-| `paragraph.delete` | `delete_paragraphs` | |
-| `paragraph.format` | `format_paragraph` | |
-| `list.set` | `set_list` | |
-| `equation.replace` | `replace_equation` | `at` `P/equation:n` ← `at` + `equation`; `latex` (docxdriver: `mathml`) |
-| `equation.delete` | `delete_equation` | `at` `P/equation:n` ← `at` + `equation` |
-| `table.insert` | `insert_table` | `cells` hold `html` |
-| `table.delete` | `edit_table` | `action.kind: delete` |
-| `table.format` | `format_table` | |
-| `row.insert` | `edit_table` | `action.kind: insert_rows`; `at` `table:t/row:r` ← `at` + `action.row` |
-| `row.delete` | `edit_table` | `action.kind: delete_rows`; `at` ← `at` + `action.row` |
-| `row.format` | `format_row` | |
-| `column.insert` | `edit_table` | `action.kind: insert_columns`; `at` `table:t/column:c` ← `at` + `action.column` |
-| `column.delete` | `edit_table` | `action.kind: delete_columns`; `at` ← `at` + `action.column` |
-| `cell.merge` | `edit_table` | `action.kind: merge_cells`; `at` `table:t/row:r/cell:c` ← `at` + `action.row`, `action.column` (a grid column: the cell is the one at it) |
-| `cell.split` | `edit_table` | `action.kind: split_cell`; `at` ← `at` + `action.row`, `action.column` (a grid column) |
-| `cell.format` | `format_cell` | |
-| `section.set_margins` | `set_page_margins` | `at` `section:n` ← `section` |
-| `section.set_layout` | `set_section_layout` | `at` ← `section` or `section_handle` |
-| `section.set_boundary` | `set_section_boundary` | |
-| `section.set_first_page` | `set_first_page_mode` | `at` ← `section` |
-| `document.set_even_odd_headers` | `set_even_and_odd_headers` | |
-| `header.set` | `set_header` | `at` ← `section`; `html` ← `with` |
-| `header.delete` | `clear_header` | `at` ← `section` |
-| `footer.set` | `set_footer` | `at` ← `section`; `html` ← `with` |
-| `footer.delete` | `clear_footer` | `at` ← `section` |
-| `comment.add` | `comment_add` | |
-| `comment.reply` | `comment_reply` | `at` `comment:n` ← `comment_id` |
-| `comment.set_status` | `comment_set_status` | `at` ← `comment_id` |
-| `comment.delete` | `comment_delete` | `at` ← `comment_id` |
-| `bookmark.add` | `bookmark_add` | |
-| `bookmark.rename` | `bookmark_rename` | `at` `bookmark:Name` ← `name`; `name` ← `new_name` |
-| `bookmark.move` | `bookmark_move` | `at` ← `name`; `to` ← `at` |
-| `bookmark.delete` | `bookmark_delete` | `at` ← `name` |
-| `revision.accept` | `revision_settle` | `action: accept`; `at` / `all` / `author` ← `target` |
-| `revision.reject` | `revision_settle` | `action: reject`; `at` / `all` / `author` ← `target` |
-| `revision.convert_to_formatting` | `convert_revisions_to_formatting` | `at` / `all` / `author` ← `target`, `at` |
-
-The `delete` field of `replace` and `set` ops (§7) has no docxdriver
-form: docxdriver deletes what the replacement leaves out.
+`<br>`, `<footnote>` and `<endnote>` only, §7): exactly one of the two.
 
 `<tool> help ops` lists every op with its fields; `<tool> help <op>`
 gives one op's fields, types, defaults and rules. A field that holds an
@@ -2068,20 +2016,19 @@ from the same table.
 - `text.replace` is `{at, select, with, occurrence | all}` in both tools.
 - **docx** fields follow the vocabulary: the HTML of `paragraph.insert`,
   `paragraph.replace`, `header.set`, `footer.set` and table cells is
-  `html` (docxdriver: `with`); section, header and footer ops take
-  `at: "section:0A1B2C3D"` or `"section:2"` (docxdriver: `section_handle`, `section`);
+  `html`; section, header and footer ops take
+  `at: "section:0A1B2C3D"` or `"section:2"`;
   header and footer ops name their section in `at`; `text.revise` takes
   `at` or `all: true` (the whole body), not both, and `within` narrows
   either (a plan that leaves the target out is `invalid_plan`; contract
   change, owner sign-off pending); comment
-  ops take `at: "comment:3"` (docxdriver: `comment_id`); bookmark ops
+  ops take `at: "comment:3"`; bookmark ops
   take `at: "bookmark:Name"`, with `name` only for the name being given
   and `to` for the new anchor of `bookmark.move`; equation ops take
-  `at: "0A1B2C3D/equation:2"` (docxdriver: `equation`), and
+  `at: "0A1B2C3D/equation:2"`, and
   `equation.replace` takes `latex`; MathML is refused (contract change,
   owner sign-off pending); row, column and
-  cell ops take the row, column or cell address (docxdriver: `row`,
-  `column` numbers inside an `action`); revision ops take `at` or
+  cell ops take the row, column or cell address; revision ops take `at` or
   `all: true`, not both: `at` is one revision (`revision:7`) or a list
   of body paragraphs, meaning the revisions in them (their content,
   paragraph marks and paragraph, run and section property changes, a
@@ -2091,26 +2038,23 @@ from the same table.
   paragraph); `all` is every revision of the body and of the headers
   and footers the sections use, and for `revision.accept` and
   `revision.reject` of the footnotes and endnotes too, as Word's Accept
-  All and Reject All (docxdriver and `revision.convert_to_formatting` leave the notes).
+  All and Reject All (contract change, owner sign-off pending;
+  `revision.convert_to_formatting` leaves the notes).
   `revision:n` names the one revision with that id among those `read
   --kind revisions` lists: the body's, then the headers' and footers',
   then the footnotes' and endnotes' (each listed with its `part`), so
   the `data-revision` a note's markup shows is its address too. The tool
-  writes revision ids unique across the package, as Word does (docxdriver
-  numbers each part on its own, so its ids repeat across parts); when an
+  writes revision ids unique across the package, as Word does; when an
   input gives one id to several revisions, `revision:n` names none of
-  them and is refused with `unreadable_target` naming the parts
-  (docxdriver settles the body's first). `revision.convert_to_formatting`
+  them and is refused with `unreadable_target` naming the parts. `revision.convert_to_formatting`
   takes the id of a body, header or footer revision only (a note's is
-  `not_found`) and converts every revision holding it, as docxdriver
-  does. An optional `author` narrows `all` or
+  `not_found`) and converts every revision holding it. Contract change, owner sign-off pending. An optional `author` narrows `all` or
   a paragraph list to that author's revisions (not one revision).
   Settling a paragraph mark's revision can join its paragraph with the
-  next one (docxdriver: `target`; its `revision_settle` takes one id or
-  all). A link that accepting or rejecting leaves without content goes
+  next one. A link that accepting or rejecting leaves without content goes
   (its bookmarks and other range markers stay in its place), and the
-  `final` and `original` views show it so; docxdriver leaves the empty
-  link, which `read` showed as `<a href="..."></a>`.
+  `final` and `original` views show it so (contract change, owner sign-off
+  pending).
 - **pptx** fields follow it too: `at` (was `target`, `targets`, and
   `parent` on `object.add`, whose `at` is the slide or group to add
   into), `as` (was `alias`), `select` (was `find`), `to` on
@@ -2807,7 +2751,8 @@ are the author's insertion.
   (address it with the text ops and `paragraph.format`). Sent back, the `<sup>` keeps its note;
   a `<footnote>` or `<endnote>` always makes a new one. To `create`, the `<sup>` and its
   note in the `<aside>` make a new note with that content (§4).
-- A note goes with its last reference (docxdriver keeps it): when a plan removes every reference
+- A note goes with its last reference (contract change, owner sign-off
+  pending): when a plan removes every reference
   to a note, with the paragraph, row, table or placeholder (a
   `delete` address) that held it, or by settling a revision, the note
   is removed too, and its paragraphs are listed in `deleted`. A
@@ -3113,9 +3058,8 @@ form in `read` output and in plans (`help values`).
   `properties` list the child elements of `w:tblPr`, `w:trPr` and
   `w:tcPr` (tracked change records left out) by local name, each with
   its attributes by local name and its own child elements shown the same
-  way, as `"tblBorders":{"top":{"val":"single","sz":"4"}}` (docxdriver
-  shows the attributes alone, so borders and margins read `{}`, and the
-  whitespace of pretty-printed XML read as a property `""`).
+  way, as `"tblBorders":{"top":{"val":"single","sz":"4"}}` (contract
+  change, owner sign-off pending).
 - **xlsx** `read <file>` gives the workbook summary:
   `{"base","sheets":[{"id","name","state","dimension","tables","opaque"}],"names","tables","properties","notes"}`.
   `dimension` is the range the file stores; the used range is shown
@@ -3621,9 +3565,6 @@ Real files have defects the tool did not make. The rule:
 
 ## 12. What is not in the contract
 
-- docxdriver 0.5.2 plans, its `outcome` envelope, preview keys, the
-  working-directory path rule and `document_ui`. `tools/oracle`
-  translates plans and results for parity runs; the binaries do not.
 - MCP, WASM and language bindings. Agents run the binaries.
 - **vsdx** in v1 (deferred, not refused by name unless listed in §3):
   comments (not read either), a layer's snap, glue and active
