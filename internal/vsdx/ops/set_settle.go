@@ -5,6 +5,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/edit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/formula"
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
@@ -144,11 +145,11 @@ func SettleCells(ws *edit.Workspace, inches bool) error {
 		st := shapes[c.Sheet]
 		if st == nil {
 			st = &styleShape{res: r, shape: textShapeOf(c.Sheet)}
+			st.shape.Page = pageShapeOf(r, c.Part)
 			shapes[c.Sheet] = st
 		}
-		inh := styleInheritedShape(st)
-		cell, _, ok := r.Cell(inh.shape, c.Key)
-		inherited := ok && cell.V != vsd.ValueThemed && shownSame(r, c.Key, cell.V, c.V, inches)
+		shown, ok := shownWithout(r, st.shape, c.Key)
+		inherited := ok && shownSame(r, c.Key, shown, c.V, inches)
 		if style {
 			// A cell markInherits wrote to keep a field whole goes
 			// once the rest of the shape is back to the input's.
@@ -168,6 +169,39 @@ func SettleCells(ws *edit.Workspace, inches bool) error {
 		}
 		return edit.Keep
 	})
+}
+
+// shownWithout returns the value read would show for the cell at key
+// of shape s without that cell of its own: the effective value from
+// its master shape or style chain, a theme value included
+// (inherit.Resolver.Effective), evaluated with the rest of s's own
+// sheet in place, since a theme value depends on the shape's own theme
+// index and quick style cells. It reports false when no sheet on that
+// chain stores the cell or its themed value is not derived.
+func shownWithout(r *inherit.Resolver, s *inherit.Shape, key sheet.Key) (string, bool) {
+	if s == nil {
+		return "", false
+	}
+	without := *s
+	without.Sheet = s.Sheet.Without(key)
+	cell, _, ok, _ := r.Effective(&without, key)
+	if !ok || cell.V == vsd.ValueThemed {
+		return "", false
+	}
+	return cell.V, true
+}
+
+// pageShapeOf returns the page sheet of the page stored in part, for a
+// theme index cell that stores 65534 (inherit.Shape.Page), and nil
+// when no page of the document is stored there or it has no page sheet.
+func pageShapeOf(r *inherit.Resolver, part string) *inherit.Shape {
+	key := opc.PartKey(part)
+	for _, e := range r.Doc().Pages {
+		if opc.PartKey(e.Part) == key && e.PageSheet != nil {
+			return inherit.PageShape(e.PageSheet)
+		}
+	}
+	return nil
 }
 
 // settleStyleCell reports whether c is a shape-level style cell
