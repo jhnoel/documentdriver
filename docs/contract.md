@@ -58,10 +58,10 @@ with the binary; the wheel carries the same files under
 Bitstream-Vera AND LicenseRef-Arev`).
 
 ```
-xlsx read  <file> [--range A] [--sheet sheet:Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|names|tables|styles|comments] [--limit n]
-xlsx find  <file> <query> [--ignore-case] [--sheet sheet:Name] [--view values|formulas] [--limit n]
-xlsx apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full] [--recalc]
-xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
+documentdriver xlsx read  <file> [--range A] [--sheet sheet:Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|names|tables|styles|comments] [--limit n]
+documentdriver xlsx find  <file> <query> [--ignore-case] [--sheet sheet:Name] [--view values|formulas] [--limit n]
+documentdriver xlsx apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full] [--recalc]
+documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
 ```
 
 **vsdx** has `read`, `find`, `xml`, `media`, `apply`, `create`, `render`,
@@ -69,13 +69,13 @@ xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
 there is no `schema` or `values` topic.
 
 ```
-vsdx read   <file> [--page pageN | --master masterN] [--format json|svg] [--detail sites|full] [--ids ids] [--region x,y,w,h] [--units pt|in]
-vsdx find   <file> <query> [--ignore-case] [--page pageN] [--limit n]
-vsdx xml    <file> <address>
-vsdx media  <file> <address> -o <out>
-vsdx apply  <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
-vsdx create [<plan.json|->] [--dry-run] -o <out>
-vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids ids] [--scale n] [--renderer auto|libreoffice|svg]
+documentdriver vsdx read   <file> [--page pageN | --master masterN] [--format json|svg] [--detail sites|full] [--ids ids] [--region x,y,w,h] [--units pt|in]
+documentdriver vsdx find   <file> <query> [--ignore-case] [--page pageN] [--limit n]
+documentdriver vsdx xml    <file> <address>
+documentdriver vsdx media  <file> <address> -o <out>
+documentdriver vsdx apply  <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
+documentdriver vsdx create [<plan.json|->] [--dry-run] -o <out>
+documentdriver vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids ids] [--scale n] [--renderer auto|libreoffice|svg]
 ```
 
 - Files: `.vsdx`, `.vsdm` (VBA copied through), `.vstx` and `.vstm`
@@ -163,9 +163,9 @@ vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids i
 - stderr holds the errors object and nothing else: no warnings, progress
   or logs, on success or failure. Things worth knowing that are not
   errors are in the result (`hazards`).
-- The exceptions are outputs that are not JSON by request: `pptx read
-  --format svg`, `vsdx read --format svg`, `pptx xml`, `vsdx xml`,
-  `docx xml` of a part or a paragraph (its list of parts is JSON), and
+- The exceptions are outputs that are not JSON by request: `documentdriver pptx read
+  --format svg`, `documentdriver vsdx read --format svg`, `documentdriver pptx xml`, `documentdriver vsdx xml`,
+  `documentdriver docx xml` of a part or a paragraph (its list of parts is JSON), and
   `--help` text.
 - The result object is the top-level value; there is no `outcome` wrapper.
   Success and failure are told apart by the exit code and the stream.
@@ -1613,7 +1613,7 @@ Layers.
   form for an inherited cell, which `read` does not show as
   formatting. `html` reads back unchanged. LibreOffice 26.2 still
   draws a shape's whole text in its last row's formatting, Visio's
-  own files included (`vsdx help render`).
+  own files included (`documentdriver vsdx help render`).
 - **Pictures.** `image` names a local image file: a path, absolute
   or relative to the working directory (never to the plan file, also
   when the plan is `-`), read as the operating system resolves it
@@ -2006,7 +2006,7 @@ from the same table.
 
 - Keys are snake_case, in plans and in output. A key that mirrors an
   OOXML name is that name converted mechanically, so the OOXML name can
-  be guessed back when reading `pptx xml`: put `_` before each upper-case
+  be guessed back when reading `documentdriver pptx xml`: put `_` before each upper-case
   letter that follows a lower-case letter or digit, and before the last
   letter of an upper-case run that is followed by a lower-case letter;
   then lower-case everything. `flipH` → `flip_h`, `txBox` → `tx_box`,
@@ -2137,7 +2137,7 @@ their addresses); `deleted` the paragraphs and comment threads of `base`
 that `other` lacks; `parts` the parts that differ, were added or were
 removed; `unchanged` the rest, counted. Paragraphs are matched by
 address (§6): the copy `apply` writes keeps them, and so does Word, so
-`docx diff report.docx edited.docx` lists exactly what a plan, or a
+`documentdriver docx diff report.docx edited.docx` lists exactly what a plan, or a
 person, changed. Tables and sections are matched by position, as in
 `changed`. `diff` never writes.
 **docx** `validate <file>` runs on the whole file the check `apply`
@@ -2314,7 +2314,7 @@ are the precise rules.
   reads as Excel's defaults: every cell has the default format, and
   `read --detail styles` shows `[]`. A write that needs a style
   (`range.format` with a field the cells do not already have, a date or
-  time into a cell) adds the minimal styles part `xlsx create` writes,
+  time into a cell) adds the minimal styles part `documentdriver xlsx create` writes,
   with its content type and workbook relationship, so `parts` lists
   `[Content_Types].xml`, `xl/_rels/workbook.xml.rels` and
   `xl/styles.xml`; every other cell keeps the default format, which the
@@ -2416,7 +2416,7 @@ are the precise rules.
 - **pptx, vsdx**: an op's `image` (and pptx `svg`) may name a file to
   read, by the same path rule. The tool reads it and never writes it;
   it is the only file besides the document and the plan that a
-  command reads. `vsdx media` writes only its `-o`.
+  command reads. `documentdriver vsdx media` writes only its `-o`.
 - Output is deterministic: the same document and the same ops give the
   same bytes, except fresh GUIDs and timestamps the format requires.
 
@@ -2453,7 +2453,7 @@ An address is a string that names one thing in one document.
 | shape data row | `page0/s5/prop:Cost` (the row name) | vsdx | yes |
 | layer | `page0/layer:Connector` (the layer's name; `page0/layer:` for a layer stored with an empty name); `page.set` `layers` writes them by `index` | vsdx | until renamed |
 | field | `page0/s5/field:1` (1-based in the shape's text): a placeholder (§7) | vsdx | positional |
-| media part | `/visio/media/image1.png` (the part name), as `read` shows it in a picture's `image`; taken by `image` and by `vsdx media` | vsdx | until the image is replaced |
+| media part | `/visio/media/image1.png` (the part name), as `read` shows it in a picture's `image`; taken by `image` and by `documentdriver vsdx media` | vsdx | until the image is replaced |
 | alias | `$name`, defined by an earlier op's `as` in the same plan. **pptx**: an alias of `slide.add` or `slide.duplicate` is a slide address wherever one is taken, and the first segment of an object address (`$name/s2`). **vsdx**: followed by any suffix the named address takes (`$r/prop:Cost`, `$r:2`) | all | for the plan |
 
 - Composite addresses nest with `/`; a kind and its number join with `:`.
@@ -3289,7 +3289,7 @@ form in `read` output and in plans (`help values`).
   `media.px` in `omitted`, as for EMF), and `crop` `[l, t, r, b]` in
   percent when the Img cells are in the forms §3 writes and not all
   zero (any other form is `crop` in `omitted`). `read` never contains
-  image bytes; `vsdx media` extracts them. A picture whose
+  image bytes; `documentdriver vsdx media` extracts them. A picture whose
   relationship or part is missing shows no `image`, with a note.
 - `origins` values: `local`, `inherited` (stored value, inherited
   formula), `master`, `style`, `theme`. A property shown from several
@@ -3540,7 +3540,7 @@ Real files have defects the tool did not make. The rule:
   defect only for a cell whose style names an entry: a write that needs
   no style goes through, and one that needs a style (a date, a
   `range.format`) first adds the lists the part lacks with the entries
-  of `xlsx create`'s blank workbook (one font, the `none` and `gray125`
+  of `documentdriver xlsx create`'s blank workbook (one font, the `none` and `gray125`
   fills, one border, one cell style xf, `cellXfs` entry 0 = General,
   the Normal cell style), so every unstyled cell keeps its look, then
   its own entry; `parts` lists the styles part.
@@ -3552,7 +3552,7 @@ Real files have defects the tool did not make. The rule:
   before the document opens (§3); an existing picture whose media part
   is missing or malformed is read with a note, can be moved, deleted
   and given a new `image`, and is `unreadable_target` only for `crop`
-  and for `vsdx media`.
+  and for `documentdriver vsdx media`.
   Its `message` and (xlsx, vsdx `apply`; xlsx `read`) `detail` say what
   is wrong in words: not a zip package; an OLE compound file (a legacy
   binary Office file, or an encrypted or password-protected one); which
@@ -3564,7 +3564,7 @@ Real files have defects the tool did not make. The rule:
   (`docProps/core.xml is not well-formed XML (line 3: invalid or
   undefined reference)`), never the internal error chain or a byte
   offset.
-- **A read that asks for the damaged part itself** (`docx read --kind
+- **A read that asks for the damaged part itself** (`documentdriver docx read --kind
   styles` on a file whose styles part is malformed) is refused with
   `unreadable_target`, path `--kind`: there is nothing else to show.
   `--kind document` on the same file succeeds, with a note.
