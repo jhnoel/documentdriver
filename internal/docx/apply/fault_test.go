@@ -62,7 +62,7 @@ func TestGateRefusesAtTheOp(t *testing.T) {
 			{Name: "paragraph.format", Spec: &ops.FormatParagraph{At: ops.OneParagraph("0000000B"), Alignment: new("right")}},
 			{Name: "test.fault", Spec: &faultOp{At: "0000000A"}},
 		}}
-		for _, opt := range []Options{{View: viewOpt}, {Commit: p.PreviewKey(), Now: "2026-01-01T00:00:00Z", View: viewOpt}} {
+		for _, opt := range []Options{{View: viewOpt}, {Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt}} {
 			r, err := Run(path, p, opt)
 			if err != nil {
 				t.Fatal(err)
@@ -76,7 +76,7 @@ func TestGateRefusesAtTheOp(t *testing.T) {
 		}
 		// Without the fault the same plan saves.
 		p.Ops = p.Ops[:1]
-		if r, err := Run(path, p, Options{Commit: p.PreviewKey(), Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil || r.Outcome != Committed {
+		if r, err := Run(path, p, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil || r.Outcome != Committed {
 			t.Errorf("%s: %v %+v", mode, err, r)
 		}
 	}
@@ -111,7 +111,7 @@ func TestGateRefusesMalformedPart(t *testing.T) {
 		{Name: "paragraph.format", Spec: &ops.FormatParagraph{At: ops.OneParagraph("0000000A"), Alignment: new("right")}},
 		{Name: "test.broken", Spec: &brokenPartOp{Name: "/word/broken.xml"}},
 	}}
-	for _, opt := range []Options{{View: viewOpt}, {Commit: p.PreviewKey(), Now: "2026-01-01T00:00:00Z", View: viewOpt}} {
+	for _, opt := range []Options{{View: viewOpt}, {Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt}} {
 		r, err := Run(path, p, opt)
 		if err != nil {
 			t.Fatalf("internal error: %v", err)

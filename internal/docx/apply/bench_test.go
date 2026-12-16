@@ -79,11 +79,11 @@ func BenchmarkApplyLarge(b *testing.B) {
 	} {
 		for _, mode := range []string{"track", "direct"} {
 			b.Run(c.name+"/"+mode, func(b *testing.B) {
-				p, d := ops.ParsePlanJSON(planOf(b, path, mode, c.spec))
+				p, d := ops.ParsePlan(planOf(b, path, mode, c.spec))
 				if d != nil {
-					b.Fatal(d.Message)
+					b.Fatal(d)
 				}
-				opt := Options{Commit: p.PreviewKey(), Out: out, Now: "2026-01-01T00:00:00Z", View: viewOpt}
+				opt := Options{Commit: true, Out: out, Now: "2026-01-01T00:00:00Z", View: viewOpt}
 				b.ReportAllocs()
 				for b.Loop() {
 					r, err := Run(path, p, opt)

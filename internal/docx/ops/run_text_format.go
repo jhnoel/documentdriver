@@ -32,7 +32,7 @@ type FormatText struct {
 
 // opTextFormat is text.format's entry in the operation table.
 var opTextFormat = OpDef{
-	Name: "text.format", Oracle: "format_text", New: func() Spec { return &FormatText{} },
+	Name: "text.format", New: func() Spec { return &FormatText{} },
 	Rules: formatTextRules,
 }
 

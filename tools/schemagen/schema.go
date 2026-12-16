@@ -8,16 +8,13 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/ops"
 )
 
-// obj is a JSON object; the writer sorts its keys, as serde_json's
-// BTreeMap does.
+// obj is a JSON object; the writer sorts its keys.
 type obj map[string]any
 
-// float is a JSON number written with a decimal point ("0.0"), as
-// schemars writes a minimum of 0 for unsigned integers.
+// float is a JSON number written with a decimal point ("0.0").
 type float float64
 
-// typeDocs are the type-level descriptions docxdriver's doc comments
-// give, which schemars copies into the schema.
+// typeDocs are the type-level descriptions the schema gives.
 var typeDocs = map[string]string{
 	"TableWidth":       "Table widths use auto, points, or percent (0 < value <= 100 for percent).",
 	"ListLevel":        "One bounded level in a new multilevel list definition. Array position is level (0..8).",
@@ -28,8 +25,7 @@ var typeDocs = map[string]string{
 	"ParagraphContent": "`paragraph.insert`'s `html`: one paragraph's inline content, or a list of them inserted as consecutive paragraphs in list order.",
 }
 
-// fixedDefs are the definitions of types with their own wire form, as
-// docxdriver's generate_typed_schema writes them.
+// fixedDefs are the definitions of types with their own wire form.
 func fixedDefs() map[string]obj {
 	enum := func(name string) obj {
 		o := obj{"type": "string", "enum": toAny(ops.UnitEnum(name))}

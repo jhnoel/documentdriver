@@ -30,11 +30,11 @@ func TestScalingRootNamespaces(t *testing.T) {
 	} {
 		laws.Scales(t, "docx apply paragraph.insert, root without mc:Ignorable, "+c.name, func(n int) (func() error, error) {
 			path := writeDocxNS(t, bareNS+w14NS, largeBody(n))
-			p, d := ops.ParsePlanJSON(planOf(t, path, "direct", c.specs(fmt.Sprintf("%08X", n/2))...))
+			p, d := ops.ParsePlan(planOf(t, path, "direct", c.specs(fmt.Sprintf("%08X", n/2))...))
 			if d != nil {
-				return nil, fmt.Errorf("%s", d.Message)
+				return nil, fmt.Errorf("%s", d)
 			}
-			opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+			opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
 			return func() error {
 				r, err := Run(path, p, opt)
 				if err == nil && r.Outcome != Committed {

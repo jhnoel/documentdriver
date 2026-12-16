@@ -7,8 +7,7 @@ type BookmarkDelete struct {
 
 // opBookmarkDelete is bookmark.delete's entry in the operation table.
 var opBookmarkDelete = OpDef{
-	Name: "bookmark.delete", Oracle: "bookmark_delete", New: func() Spec { return &BookmarkDelete{} },
-	Moved: "`at` ← `name`",
+	Name: "bookmark.delete", New: func() Spec { return &BookmarkDelete{} },
 	Rules: bookmarkDeleteRules, Track: Untracked, Direct: Same,
 }
 

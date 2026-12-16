@@ -17,8 +17,7 @@ type InsertText struct {
 
 // opTextInsert is text.insert's entry in the operation table.
 var opTextInsert = OpDef{
-	Name: "text.insert", Oracle: "", New: func() Spec { return &InsertText{} },
-	Moved: "none (new)",
+	Name: "text.insert", New: func() Spec { return &InsertText{} },
 	Rules: insertTextRules,
 }
 

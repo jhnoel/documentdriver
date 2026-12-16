@@ -63,11 +63,11 @@ func TestMemoryBudget(t *testing.T) {
 		{"paragraph.insert", &ops.InsertParagraph{At: ops.InsertAnchor(mid), Position: "after", HTML: ops.ParagraphContent{Items: []string{"<b>new</b> text"}}}},
 		{"paragraph.delete", &ops.DeleteParagraphs{At: []ops.ParagraphAddress{ops.ParagraphAddress(mid)}}},
 	} {
-		p, d := ops.ParsePlanJSON(planOf(t, path, "direct", c.spec))
+		p, d := ops.ParsePlan(planOf(t, path, "direct", c.spec))
 		if d != nil {
-			t.Fatalf("%s: %s", c.name, d.Message)
+			t.Fatalf("%s: %s", c.name, d)
 		}
-		opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+		opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
 		laws.WithinMemory(t, "docx apply "+c.name, memoryBudgets[c.name], func(mark func(string)) error {
 			opt.Checkpoint = mark
 			r, err := Run(path, p, opt)

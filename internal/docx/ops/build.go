@@ -7,7 +7,7 @@ import "strconv"
 // With: "b"}), each named by its type's entry in the operation table. The
 // plan is checked and normalised exactly as a decoded one is (an empty
 // plan, an empty author, then each operation's rules), so what NewPlan
-// returns is what ParsePlanJSON would return for the same plan written
+// returns is what ParsePlan would return for the same plan written
 // out. It is how tests and tools make plans; Plan.CanonicalJSON gives the
 // text when one is needed.
 //

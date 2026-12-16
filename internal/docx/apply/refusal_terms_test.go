@@ -192,7 +192,7 @@ func TestInvalidOutputDetail(t *testing.T) {
 	opt := Options{View: viewOpt, gate: func(_, _ []byte, _ integrity.Workspace, _ *integrity.OpLog, _ integrity.GateOptions) (*integrity.Findings, error) {
 		return nil, &integrity.GateFailure{Introduced: []integrity.Finding{{Part: "/word/document.xml", Message: "schema: w:p has unexpected attribute w:x"}}}
 	}}
-	p, perr := ops.ParsePlanJSON(opsText(t, src, "direct", `[{"op":"text.replace","at":"`+last+`","select":"Second","with":"Third"}]`))
+	p, perr := ops.ParsePlan(opsText(t, src, "direct", `[{"op":"text.replace","at":"`+last+`","select":"Second","with":"Third"}]`))
 	if perr != nil {
 		t.Fatal(perr)
 	}

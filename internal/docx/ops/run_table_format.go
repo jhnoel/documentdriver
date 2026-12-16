@@ -17,7 +17,7 @@ type FormatTable struct {
 
 // opTableFormat is table.format's entry in the operation table.
 var opTableFormat = OpDef{
-	Name: "table.format", Oracle: "format_table", New: func() Spec { return &FormatTable{} },
+	Name: "table.format", New: func() Spec { return &FormatTable{} },
 	Rules: formatTableRules,
 }
 

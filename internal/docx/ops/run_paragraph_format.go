@@ -30,7 +30,7 @@ type FormatParagraph struct {
 
 // opParagraphFormat is paragraph.format's entry in the operation table.
 var opParagraphFormat = OpDef{
-	Name: "paragraph.format", Oracle: "format_paragraph", New: func() Spec { return &FormatParagraph{} },
+	Name: "paragraph.format", New: func() Spec { return &FormatParagraph{} },
 	Rules: formatParagraphRules,
 }
 

@@ -72,7 +72,7 @@ vsdx create plan.json -o new.vsdx         # a new drawing with the plan applied
 | `internal/geom`, `internal/casefold`, `internal/render` | Shared geometry, find's case folding, the LibreOffice render pipeline |
 | `internal/laws`, `internal/archtest` | The law harness and the architecture rules |
 | `eval` | pptxbench: corpus, tasks, graders, the agent arms and the Pi extension |
-| `tools` | Dev-only: parity oracle, conformance gate, generators |
+| `tools` | Dev-only: conformance gate, generators |
 | `tools/release`, `packaging/python` | Release builds, the `documentdriver` wheels and SHA256SUMS ([RELEASING.md](RELEASING.md)) |
 
 ## Build and check

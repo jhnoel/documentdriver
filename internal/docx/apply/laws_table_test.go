@@ -49,7 +49,7 @@ func tableInputs(t *testing.T) []string {
 	}
 	var ins []string
 	for _, f := range []string{"mixed.docx", "sections.docx"} {
-		ins = append(ins, filepath.Join(root, "tools", "oracle", "testdata", "write", f))
+		ins = append(ins, filepath.Join(root, "tools", "conformance", "docx", "sources", f))
 	}
 	ins = append(ins, filepath.Join(root, "testdata", "docx", "rich.docx"), writeDocx(t, gridBody), writeDocx(t, tableBody), writeDocx(t, boxTableBody))
 	dir := os.Getenv("DOCX_CORPUS")
@@ -129,7 +129,7 @@ func applyInPlace(src, dst, mode string, ops []string) error {
 	if r.Outcome == Rejected {
 		return refusal{r.Diagnostic}
 	}
-	c, err := runText(path, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt})
+	c, err := runText(path, text, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt})
 	if err != nil {
 		return err
 	}

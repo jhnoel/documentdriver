@@ -10,8 +10,7 @@ type SetHeader struct {
 
 // opHeaderSet is header.set's entry in the operation table.
 var opHeaderSet = OpDef{
-	Name: "header.set", Oracle: "set_header", New: func() Spec { return &SetHeader{} },
-	Moved: "`at` ← `section`; `html` ← `with`",
+	Name: "header.set", New: func() Spec { return &SetHeader{} },
 	Rules: setHeaderRules, Track: KeepsAdditions, Direct: OwnPath,
 	TrackGuards: storySetGuards,
 }

@@ -10,9 +10,8 @@ type RejectRevisions struct {
 
 // opRevisionReject is revision.reject's entry in the operation table.
 var opRevisionReject = OpDef{
-	Name: "revision.reject", Oracle: "revision_settle", New: func() Spec { return &RejectRevisions{} },
-	Moved: "`at` / `all` / `author` ← `target`",
-	Fixed: map[string]string{"action": `"reject"`}, Rules: revisionRules(func(a *RejectRevisions) (*RevisionScope, bool, *RevisionAuthor) { return a.At, a.All, a.Author }, "revision.reject"),
+	Name: "revision.reject", New: func() Spec { return &RejectRevisions{} },
+	Rules: revisionRules(func(a *RejectRevisions) (*RevisionScope, bool, *RevisionAuthor) { return a.At, a.All, a.Author }, "revision.reject"),
 	Track: Untracked, Direct: Same,
 }
 

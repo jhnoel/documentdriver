@@ -15,8 +15,7 @@ type ConvertRevisionsToFormatting struct {
 
 // opRevisionConvertToFormatting is revision.convert_to_formatting's entry in the operation table.
 var opRevisionConvertToFormatting = OpDef{
-	Name: "revision.convert_to_formatting", Oracle: "convert_revisions_to_formatting", New: func() Spec { return &ConvertRevisionsToFormatting{} },
-	Moved: "`at` / `all` / `author` ← `target`, `at`",
+	Name: "revision.convert_to_formatting", New: func() Spec { return &ConvertRevisionsToFormatting{} },
 	Rules: convertRules, Track: Untracked, Direct: Same,
 }
 

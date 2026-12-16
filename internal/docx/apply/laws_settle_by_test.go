@@ -424,7 +424,7 @@ func TestSettleByAtomicity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(root, "tools", "oracle", "testdata", "write", "mixed.docx")
+	src := filepath.Join(root, "tools", "conformance", "docx", "sources", "mixed.docx")
 	f := factsOf(t, src)
 	if len(f.authors) == 0 || len(f.owning) == 0 {
 		t.Fatal("mixed.docx has no revisions to settle")
@@ -465,7 +465,7 @@ func TestSettleByAtomicity(t *testing.T) {
 			r, err := runText(path, text, Options{View: viewOpt})
 			if err == nil && r.Outcome != Rejected {
 				var cerr error
-				r, cerr = runText(path, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt})
+				r, cerr = runText(path, text, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt})
 				err = cerr
 			}
 			restore()

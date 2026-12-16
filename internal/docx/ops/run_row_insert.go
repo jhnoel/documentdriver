@@ -17,9 +17,8 @@ type InsertRows struct {
 
 // opRowInsert is row.insert's entry in the operation table.
 var opRowInsert = OpDef{
-	Name: "row.insert", Oracle: "edit_table", New: func() Spec { return &InsertRows{} },
-	Moved: "`at` `table:t/row:r` ← `at` + `action.row`",
-	Fixed: map[string]string{"action.kind": `"insert_rows"`}, Rules: insertRowsRules,
+	Name: "row.insert", New: func() Spec { return &InsertRows{} },
+	Rules: insertRowsRules,
 }
 
 // Run inserts count rows before or after a row of a plain grid

@@ -68,7 +68,7 @@ func commitOrRefusal(t *testing.T, path string, text []byte) string {
 		t.Fatal(err)
 	}
 	if r.Outcome == Previewed {
-		if r, err = runText(path, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil {
+		if r, err = runText(path, text, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil {
 			t.Fatal(err)
 		}
 	}

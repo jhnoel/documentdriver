@@ -92,11 +92,11 @@ func TestHeaderOnlyEditStoresParaIDs(t *testing.T) {
 	for _, mode := range []string{"track", "direct"} {
 		out := filepath.Join(t.TempDir(), mode+".docx")
 		text := planOf(t, path, mode, settle("all", "accept"))
-		p, d := ops.ParsePlanJSON(text)
+		p, d := ops.ParsePlan(text)
 		if d != nil {
-			t.Fatalf("%s: %s", mode, d.Message)
+			t.Fatalf("%s: %s", mode, d)
 		}
-		r, err := Run(path, p, Options{Commit: p.PreviewKey(), Out: out, Now: "2026-01-01T00:00:00Z", View: viewOpt})
+		r, err := Run(path, p, Options{Commit: true, Out: out, Now: "2026-01-01T00:00:00Z", View: viewOpt})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,11 +122,11 @@ func TestHeaderOnlyEditStoresParaIDs(t *testing.T) {
 // its header's markup, where read shows it as the paragraph's id.
 func TestHeaderParagraphChanged(t *testing.T) {
 	path := headerDocx(t)
-	p, d := ops.ParsePlanJSON(planOf(t, path, "direct", settle("all", "accept")))
+	p, d := ops.ParsePlan(planOf(t, path, "direct", settle("all", "accept")))
 	if d != nil {
-		t.Fatal(d.Message)
+		t.Fatal(d)
 	}
-	r, err := Run(path, p, Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt})
+	r, err := Run(path, p, Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt})
 	if err != nil || r.Outcome != Committed {
 		t.Fatalf("%v %+v", err, r)
 	}

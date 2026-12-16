@@ -209,23 +209,19 @@ func randomInput(r *rand.Rand, n int) string {
 	return b.String()
 }
 
-// goldenInputs are the HTML inputs of the docx golden file, the
-// docxdriver test inputs the front end's parse is checked against.
-func goldenInputs(t *testing.T) []string {
+// docxInputs are testdata/docx-inputs.json: the HTML strings up to 300
+// bytes in the sources, tests, skills and docs of docxdriver 0.5.2
+// (commit 1ffb0d7, MIT: testdata/docx/LICENSE-docxdriver), with
+// hand-written cases and one mutated input per tokenizer error code.
+func docxInputs(t *testing.T) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "docx", "html", "testdata", "golden.json"))
+	data, err := os.ReadFile(filepath.Join("testdata", "docx-inputs.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rows []struct {
-		Input string `json:"input"`
-	}
-	if err := json.Unmarshal(data, &rows); err != nil {
+	var out []string
+	if err := json.Unmarshal(data, &out); err != nil {
 		t.Fatal(err)
-	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = r.Input
 	}
 	return out
 }
@@ -234,10 +230,10 @@ func goldenInputs(t *testing.T) []string {
 // per-character oracle: the same token stream once characters are
 // coalesced, the same position after each token, the same error, and the
 // same tree or error from ParseHTML in each option set, on the fuzz
-// seeds, the rejection table, the docx golden inputs, every single piece
+// seeds, the rejection table, the docx inputs, every single piece
 // and pair of textPieces, and seeded random inputs.
 func TestTextTokensMatchCharacters(t *testing.T) {
-	inputs := append(parseHTMLSeeds(), goldenInputs(t)...)
+	inputs := append(parseHTMLSeeds(), docxInputs(t)...)
 	inputs = append(inputs, "<p>a<b>b<p>c", "<table>x</table>", "<p>x<!-->", "<p>\r\n&bogus;", "<p>x\xff</p>", strings.Repeat("<b>", 200)+"x", `<p a="1" a="2">x</p>`)
 	inputs = append(inputs, "", strings.Repeat("x", 5000), "<p>"+strings.Repeat("a b\r\n", 1000), "<table>  \n<tr><td>x</td></tr>\t</table>")
 	for _, a := range textPieces {

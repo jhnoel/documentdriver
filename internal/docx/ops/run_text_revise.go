@@ -25,7 +25,7 @@ type ReviseText struct {
 
 // opTextRevise is text.revise's entry in the operation table.
 var opTextRevise = OpDef{
-	Name: "text.revise", Oracle: "revise_text", New: func() Spec { return &ReviseText{} },
+	Name: "text.revise", New: func() Spec { return &ReviseText{} },
 	Rules: reviseTextRules, DirectGuards: textGuard,
 }
 

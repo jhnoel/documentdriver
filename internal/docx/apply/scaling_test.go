@@ -98,11 +98,11 @@ func TestScaling(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			p, d := ops.ParsePlanJSON(planOf(t, path, "track", c.spec(fmt.Sprintf("%08X", n/2))))
+			p, d := ops.ParsePlan(planOf(t, path, "track", c.spec(fmt.Sprintf("%08X", n/2))))
 			if d != nil {
-				return nil, fmt.Errorf("%s", d.Message)
+				return nil, fmt.Errorf("%s", d)
 			}
-			opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+			opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
 			return func() error {
 				r, err := Run(path, p, opt)
 				if err == nil && r.Outcome != Committed {
@@ -121,11 +121,11 @@ func TestScaling(t *testing.T) {
 		for k := range n / 50 {
 			targets.Items = append(targets.Items, ops.ParagraphAddress(fmt.Sprintf("%08X", 1+k*50)))
 		}
-		p, d := ops.ParsePlanJSON(planOf(t, path, "track", &ops.FormatParagraph{At: targets, Alignment: new("center")}))
+		p, d := ops.ParsePlan(planOf(t, path, "track", &ops.FormatParagraph{At: targets, Alignment: new("center")}))
 		if d != nil {
-			return nil, fmt.Errorf("%s", d.Message)
+			return nil, fmt.Errorf("%s", d)
 		}
-		opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+		opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
 		return func() error {
 			r, err := Run(path, p, opt)
 			if err != nil {
@@ -154,11 +154,11 @@ func TestScaling(t *testing.T) {
 		for k := range n / 50 {
 			specs = append(specs, &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(fmt.Sprintf("%08X", 1+k*50))), Alignment: new("center")})
 		}
-		p, d := ops.ParsePlanJSON(planOf(t, path, "track", specs...))
+		p, d := ops.ParsePlan(planOf(t, path, "track", specs...))
 		if d != nil {
-			return nil, fmt.Errorf("%s", d.Message)
+			return nil, fmt.Errorf("%s", d)
 		}
-		opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+		opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
 		return func() error {
 			r, err := Run(path, p, opt)
 			if err == nil && r.Outcome != Committed {

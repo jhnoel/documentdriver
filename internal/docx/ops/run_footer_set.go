@@ -10,8 +10,7 @@ type SetFooter struct {
 
 // opFooterSet is footer.set's entry in the operation table.
 var opFooterSet = OpDef{
-	Name: "footer.set", Oracle: "set_footer", New: func() Spec { return &SetFooter{} },
-	Moved: "`at` ← `section`; `html` ← `with`",
+	Name: "footer.set", New: func() Spec { return &SetFooter{} },
 	Rules: setFooterRules, Track: ComplexField, Direct: OwnPath,
 	TrackGuards: storySetGuards,
 }

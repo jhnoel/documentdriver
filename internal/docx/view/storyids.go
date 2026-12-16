@@ -1,7 +1,6 @@
 package view
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -97,40 +96,6 @@ func (r *renderer) storyParagraphs(body map[*tree.Node]model.ParaID) []StoryPara
 			}
 			return true
 		})
-	}
-	return out
-}
-
-// storyRegion matches the markup of the other stories: a header, a
-// footer, the notes.
-var storyRegion = regexp.MustCompile(`(?s)<header[ >].*?</header>|<footer[ >].*?</footer>|<aside data-notes=.*?</aside>`)
-
-// storyAddress matches what storyParaIDs adds to that markup: a
-// paragraph's id and the paragraph prefix of an equation's data-ref.
-var storyAddress = regexp.MustCompile(` id="[0-9A-F]{8}(?:~[0-9]+)?"|(data-ref=")[0-9A-F]{8}(?:~[0-9]+)?/`)
-
-// WithoutStoryAddresses removes from markup the addresses of other
-// stories' paragraphs (storyParaIDs), which docxdriver's markup does not
-// carry: the oracle comparison's normalisation of the Go side (known
-// difference 16 in tools/oracle/baseline/README.md).
-func WithoutStoryAddresses(markup string) string {
-	return storyRegion.ReplaceAllStringFunc(markup, func(region string) string {
-		return storyAddress.ReplaceAllString(region, "$1")
-	})
-}
-
-// storyID matches a paragraph address storyParaIDs adds to the markup.
-var storyID = regexp.MustCompile(` id="([0-9A-F]{8}(?:~[0-9]+)?)"`)
-
-// StoryAddresses returns the paragraph addresses markup shows in the
-// other stories' regions (a header, a footer, the notes): the
-// addresses WithoutStoryAddresses removes.
-func StoryAddresses(markup string) map[string]bool {
-	out := map[string]bool{}
-	for _, region := range storyRegion.FindAllString(markup, -1) {
-		for _, m := range storyID.FindAllStringSubmatch(region, -1) {
-			out[m[1]] = true
-		}
 	}
 	return out
 }

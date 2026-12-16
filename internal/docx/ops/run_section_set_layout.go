@@ -28,8 +28,7 @@ type SetSectionLayout struct {
 
 // opSectionSetLayout is section.set_layout's entry in the operation table.
 var opSectionSetLayout = OpDef{
-	Name: "section.set_layout", Oracle: "set_section_layout", New: func() Spec { return &SetSectionLayout{} },
-	Moved:        "`at` ← `section` or `section_handle`",
+	Name: "section.set_layout", New: func() Spec { return &SetSectionLayout{} },
 	Rules:        setSectionLayoutRules,
 	TrackGuards:  []string{"a pending section property change by another author"},
 	DirectGuards: []string{"a pending section property change"},

@@ -68,7 +68,7 @@ func applyOpsDropping(t *testing.T, path, mode string, ids []string, opOf func(i
 		}
 		if r.Outcome == Previewed && write {
 			text := opsText(t, p, mode, "["+strings.Join(ops, ",")+"]")
-			if r, err = runText(p, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil {
+			if r, err = runText(p, text, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt}); err != nil {
 				t.Fatal(err)
 			}
 		}

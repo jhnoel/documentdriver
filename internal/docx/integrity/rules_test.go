@@ -1,20 +1,15 @@
 package integrity
 
 import (
-	"bufio"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strconv"
-	"strings"
 	"testing"
 	"unicode/utf16"
 )
 
 // ruleCases are packages written to break the rules the corpus never
-// breaks. testdata/rules.golden holds docxdriver 0.5.2's findings on each
-// (its examples/integrity.rs output on the files TestRulesWrite writes,
-// paths reduced to the case name); TestRulesMatchDocxdriver compares.
+// breaks; testdata/findings.tsv lists the findings on each
+// (TestRuleFindings).
 
 const (
 	relNS    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -206,69 +201,6 @@ var ruleCases = []struct {
 		part{"word/./d.xml", "<x/>"},
 		part{"word/", ""},
 	)},
-}
-
-// TestRulesWrite writes the rule packages to $INTEGRITY_RULES_DIR, to run
-// docxdriver's examples/integrity.rs on and refresh testdata/rules.golden.
-func TestRulesWrite(t *testing.T) {
-	dir := os.Getenv("INTEGRITY_RULES_DIR")
-	if dir == "" {
-		t.Skip("INTEGRITY_RULES_DIR not set")
-	}
-	for _, c := range ruleCases {
-		if err := os.WriteFile(filepath.Join(dir, c.name+".docx"), zipParts(t, c.parts), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestRulesMatchDocxdriver(t *testing.T) {
-	want := map[string][]string{}
-	f, err := os.Open(filepath.Join("testdata", "rules.golden"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := f.Close(); err != nil {
-			t.Error(err)
-		}
-	}()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		name, rest, _ := strings.Cut(sc.Text(), "\t")
-		want[name] = append(want[name], rest)
-	}
-	if err := sc.Err(); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range ruleCases {
-		got := map[Finding]int{}
-		findings := Check(zipParts(t, c.parts))
-		for _, k := range findings.Kinds() {
-			got[k] = findings.Count(k)
-		}
-		exp := map[Finding]int{}
-		for _, line := range want[c.name] {
-			f := strings.Split(line, "\t")
-			n, err := strconv.Atoi(f[len(f)-1])
-			if len(f) != 3 || err != nil {
-				t.Fatalf("rules.golden: %s: %q", c.name, line)
-			}
-			exp[Finding{f[0], f[1]}] = n
-		}
-		if len(exp) == 0 {
-			t.Errorf("%s: docxdriver found nothing; the case tests no rule", c.name)
-		}
-		rustOnly, goOnly := diffFindings(exp, got)
-		if len(rustOnly)+len(goOnly) == 0 {
-			continue
-		}
-		if names, ok := explained(rustOnly, goOnly); ok {
-			t.Logf("%s: intended (%s): docxdriver only %q, Go only %q", c.name, strings.Join(names, "; "), rustOnly, goOnly)
-		} else {
-			t.Errorf("%s: unexplained difference: docxdriver only %q, Go only %q", c.name, rustOnly, goOnly)
-		}
-	}
 }
 
 // Checking a package twice finds the same instances in the same order:

@@ -25,8 +25,7 @@ type SetList struct {
 
 // opListSet is list.set's entry in the operation table.
 var opListSet = OpDef{
-	Name: "list.set", Oracle: "set_list", New: func() Spec { return &SetList{} },
-	Moved: "direct equals accepted track up to the relabelling of new list ids",
+	Name: "list.set", New: func() Spec { return &SetList{} },
 	Rules: setListRules,
 }
 

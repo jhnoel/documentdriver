@@ -27,10 +27,9 @@
 // plan's working trees: only what the edit's own elements introduced is
 // refused, named with the element and the operation.
 //
-// The package is a port of the integrity module of docxdriver 0.5.2
-// (crates/docxdriver-core/src/integrity at 1ffb0d7) and reports the same
-// findings, part and message, as that version; docs/docx-integrity.md lists
-// where it cannot and why. Every input is untrusted: reading is bounded by
+// The package began as a port of the integrity module of docxdriver 0.5.2;
+// docs/docx-integrity.md lists what it decides differently and why. The
+// findings its rules give are pinned in testdata/findings.tsv. Every input is untrusted: reading is bounded by
 // [opc.Limits], and no input makes it panic.
 //
 // The parts are read with the engine's own tokenizer, so these checks are

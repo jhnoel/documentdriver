@@ -106,7 +106,7 @@ func build(t *testing.T, html string, lists ...string) []byte {
 			t.Fatal(errs)
 		}
 		p.Base = ops.SourceHash(read.SourceHash(b))
-		res, err := apply.Run(path, p, apply.Options{Commit: p.PreviewKey(), IDs: ids.Fixed(1, time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))})
+		res, err := apply.Run(path, p, apply.Options{Commit: true, IDs: ids.Fixed(1, time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))})
 		if err != nil {
 			t.Fatal(err)
 		}

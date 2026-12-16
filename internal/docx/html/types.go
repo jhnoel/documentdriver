@@ -3,8 +3,8 @@
 // ParseFragment and ParseDocument parse HTML5 with the shared front end
 // (internal/htmlx) and lower the supported subset into dialect items.
 //
-// Errors carry docxdriver's messages verbatim, because agents read them
-// and the parity oracle compares them.
+// Errors are written for the agent that reads them; most keep
+// docxdriver's wording.
 package html
 
 import (

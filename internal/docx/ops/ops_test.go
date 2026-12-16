@@ -12,6 +12,15 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 )
 
+// zeroBase is a well-formed document hash for plans no document is
+// checked against.
+const zeroBase = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+// wrapOps wraps a JSON list of operations in a tracked plan.
+func wrapOps(list string) string {
+	return `{"base":"` + zeroBase + `","author":"Reviewer","change_mode":"track","ops":` + list + `}`
+}
+
 // isPorted reports whether an operation runs: its Spec no longer embeds
 // pending. The list comes from the op table, so porting an operation
 // needs no edit here.
@@ -25,14 +34,13 @@ var portedInP4 = []string{"revision.accept", "revision.reject", "paragraph.forma
 
 // TestOpTable checks the table against the contract (docs/contract.md,
 // section 3): 43 operations, each with its own Spec type, description and
-// run file, and each docxdriver operation reached by the oracle mapping.
+// run file.
 func TestOpTable(t *testing.T) {
 	if len(Ops) != 43 {
 		t.Fatalf("%d operations, want 43", len(Ops))
 	}
 	seen := map[string]bool{}
 	types := map[reflect.Type]string{}
-	reached := map[string]bool{}
 	for _, d := range Ops {
 		if seen[d.Name] {
 			t.Errorf("%s listed twice", d.Name)
@@ -53,32 +61,11 @@ func TestOpTable(t *testing.T) {
 		if got, ok := OpOf(d.New()); !ok || got.Name != d.Name {
 			t.Errorf("OpOf(%s) does not find %s", typ, d.Name)
 		}
-		if d.Oracle == "" {
-			if d.Name != "text.insert" && d.Name != "document.set_properties" {
-				t.Errorf("%s names no docxdriver operation", d.Name)
-			}
-		} else if o, ok := OracleLookup(d.Oracle); !ok {
-			t.Errorf("%s runs as unknown %s", d.Name, d.Oracle)
-		} else {
-			reached[d.Oracle] = true
-			// One docxdriver operation shared by several is told apart
-			// by what each fixes.
-			if len(ContractOps(d.Oracle)) > 1 && len(d.Fixed) == 0 {
-				t.Errorf("%s shares %s and fixes nothing", d.Name, o.Name)
-			}
-		}
 		if d.Description() == "" {
 			t.Errorf("%s has no description", d.Name)
 		}
 		if slices.Contains(portedInP4, d.Name) && !isPorted(d.New()) {
 			t.Errorf("%s was ported in P4 but its spec embeds pending again", d.Name)
-		}
-		// The Direct column follows the Track class where the class
-		// decides it.
-		switch {
-		case d.Track == Untracked && d.Direct != Same, d.Track == DirectOnly && d.Direct != OnlyDirect,
-			d.Direct == Same && d.Track != Untracked, d.Direct == OnlyDirect && d.Track != DirectOnly:
-			t.Errorf("%s: Track %s and Direct %s disagree", d.Name, d.Track, d.Direct)
 		}
 		// The Direct column follows the Track class where the class
 		// decides it.
@@ -95,70 +82,6 @@ func TestOpTable(t *testing.T) {
 	}
 	if len(opDocs) != len(Ops) {
 		t.Errorf("%d descriptions for %d operations", len(opDocs), len(Ops))
-	}
-	if n := len(OracleOps()); n != 34 {
-		t.Errorf("%d docxdriver operations, want 34", n)
-	}
-	for _, o := range OracleOps() {
-		if !reached[o.Name] {
-			t.Errorf("no contract operation runs as %s", o.Name)
-		}
-	}
-}
-
-// TestFromOracle: a docxdriver plan translated into the contract's
-// grammar names the contract's operations and carries each moved field.
-func TestFromOracle(t *testing.T) {
-	for _, c := range []struct{ oracle, want string }{
-		{`{"op":"replace_text","at":"0000000A","select":"a","with":"b"}`, `{"at":"0000000A","op":"text.replace","select":"a","with":"b"}`},
-		{`{"op":"insert_paragraph","at":"0000000A","position":"after","with":"<b>x</b>"}`, `{"at":"0000000A","html":"<b>x</b>","op":"paragraph.insert","position":"after"}`},
-		{`{"op":"replace_equation","at":"0000000A","latex":"x","equation":2}`, `{"at":"0000000A/equation:2","latex":"x","op":"equation.replace"}`},
-		{`{"op":"delete_equation","at":"0000000A"}`, `{"at":"0000000A","op":"equation.delete"}`},
-		{`{"op":"edit_table","at":"table:1","action":{"kind":"delete"}}`, `{"at":"table:1","op":"table.delete"}`},
-		{`{"op":"edit_table","at":"table:1","action":{"kind":"insert_rows","row":2,"position":"before","count":3,"as":"r"}}`,
-			`{"as":"r","at":"table:1/row:2","count":3,"op":"row.insert","position":"before"}`},
-		{`{"op":"edit_table","at":"$t","action":{"kind":"delete_columns","column":4,"count":1}}`, `{"at":"$t/column:4","count":1,"op":"column.delete"}`},
-		{`{"op":"edit_table","at":"table:2","action":{"kind":"merge_cells","row":1,"column":2,"row_span":2,"column_span":1}}`,
-			`{"at":"table:2/row:1/cell:2","column_span":1,"op":"cell.merge","row_span":2}`},
-		{`{"op":"edit_table","at":"table:2","action":{"kind":"split_cell","row":1,"column":2}}`, `{"at":"table:2/row:1/cell:2","op":"cell.split"}`},
-		{`{"op":"set_page_margins","section":2,"top":72}`, `{"at":"section:2","op":"section.set_margins","top":72}`},
-		{`{"op":"set_section_layout","section_handle":"section:final","columns":2}`, `{"at":"section:final","columns":2,"op":"section.set_layout"}`},
-		{`{"op":"set_header","section":1,"kind":"first","with":"<p>h</p>"}`, `{"at":"section:1","html":"<p>h</p>","kind":"first","op":"header.set"}`},
-		{`{"op":"clear_footer"}`, `{"op":"footer.delete"}`},
-		{`{"op":"comment_reply","comment_id":"3","text":"t"}`, `{"at":"comment:3","op":"comment.reply","text":"t"}`},
-		{`{"op":"bookmark_rename","name":"Old","new_name":"New"}`, `{"at":"bookmark:Old","name":"New","op":"bookmark.rename"}`},
-		{`{"op":"bookmark_move","name":"B","at":"0000000A","select":"x"}`, `{"at":"bookmark:B","op":"bookmark.move","select":"x","to":"0000000A"}`},
-		{`{"op":"revision_settle","target":"all","action":"reject"}`, `{"all":true,"op":"revision.reject"}`},
-		{`{"op":"revision_settle","target":"7","action":"accept"}`, `{"at":"revision:7","op":"revision.accept"}`},
-		{`{"op":"convert_revisions_to_formatting","target":"all"}`, `{"all":true,"op":"revision.convert_to_formatting"}`},
-		{`{"op":"convert_revisions_to_formatting","target":"all","at":["0000000A"]}`, `{"at":["0000000A"],"op":"revision.convert_to_formatting"}`},
-		{`{"op":"convert_revisions_to_formatting","target":{"author":"Ann"},"at":["0000000A"]}`, `{"at":["0000000A"],"author":"Ann","op":"revision.convert_to_formatting"}`},
-		{`{"op":"convert_revisions_to_formatting","target":{"author":"Ann"}}`, `{"all":true,"author":"Ann","op":"revision.convert_to_formatting"}`},
-		{`{"op":"convert_revisions_to_formatting","target":{"id":"4"}}`, `{"at":"revision:4","op":"revision.convert_to_formatting"}`},
-		// What the contract has no name for stays docxdriver's and is refused.
-		{`{"op":"edit_table","at":"table:1","action":{"kind":"transpose"}}`, `{"action":{"kind":"transpose"},"at":"table:1","op":"edit_table"}`},
-		{`{"op":"frobnicate","at":"x"}`, `{"at":"x","op":"frobnicate"}`},
-	} {
-		got, err := OpFromOracle([]byte(c.oracle))
-		if err != nil || string(got) != c.want {
-			t.Errorf("%s:\n got %s (%v)\nwant %s", c.oracle, got, err, c.want)
-		}
-	}
-	// Every docxdriver operation has a translation the table knows.
-	for _, o := range OracleOps() {
-		for _, r := range o.Rules {
-			if r.Example == "" {
-				continue
-			}
-			got, err := OpFromOracle([]byte(r.Example))
-			if err != nil {
-				t.Fatalf("%s: %v", r.Example, err)
-			}
-			v, _ := parseJSON(got)
-			if _, ok := Lookup(v.get("op").s); !ok {
-				t.Errorf("%s translates to %s, which names no contract operation", r.Example, got)
-			}
-		}
 	}
 }
 
@@ -181,9 +104,9 @@ func TestNewPlan(t *testing.T) {
 	if got := p.CanonicalJSON(); got != want {
 		t.Errorf("canonical JSON:\n got %s\nwant %s", got, want)
 	}
-	q, d := ParsePlanJSON([]byte(p.CanonicalJSON()))
-	if d != nil || q.CanonicalJSON() != p.CanonicalJSON() {
-		t.Errorf("the built plan does not parse back to itself: %v", d)
+	q, errs := ParsePlan([]byte(p.CanonicalJSON()))
+	if errs != nil || q.CanonicalJSON() != p.CanonicalJSON() {
+		t.Errorf("the built plan does not parse back to itself: %v", errs)
 	}
 	// The rules run: the first broken one refuses the plan with its path.
 	_, d = NewPlan(zeroBase, "Ann", ModeTrack, &AcceptRevisions{All: true}, &DeleteRows{At: "table:1", Count: 1})
@@ -208,7 +131,11 @@ func TestRuleExamples(t *testing.T) {
 			if r.Example == "" {
 				continue
 			}
-			_, diag := ParsePlanJSON([]byte(wrapOps("[" + r.Example + "]")))
+			_, errs := ParsePlan([]byte(wrapOps("[" + r.Example + "]")))
+			var diag *cli.Error
+			if len(errs) > 0 {
+				diag = errs[0]
+			}
 			if r.Stored && diag != nil {
 				t.Errorf("%s rule %d: refused with the plan (%+v), not by the document's value", d.Name, i, diag)
 				continue
@@ -431,12 +358,5 @@ func TestParsePlanEnvelope(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s:\n got %q\nwant %q", c.plan, got, c.want)
 		}
-	}
-	// What ParsePlan accepts is what ParsePlanJSON accepts with the same
-	// operations, and gives the same operations.
-	a := ok(`{"author":"Ann","change_mode":"track","ops":[{"op":"paragraph.format","at":"0000000A","alignment":"center","indent_left":36.5}]}`)
-	b, d := ParsePlanJSON([]byte(wrapOps(`[{"op":"paragraph.format","at":"0000000A","alignment":"center","indent_left":36.5}]`)))
-	if d != nil || !reflect.DeepEqual(a.Ops, b.Ops) {
-		t.Errorf("the two entry points decode operations differently: %v", d)
 	}
 }

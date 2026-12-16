@@ -35,13 +35,9 @@ type Workspace struct {
 
 // Options are the inputs of a workspace's deterministic ids.
 type Options struct {
-	// Source is the SHA-256 of the input package's bytes, docxdriver's
-	// source hash: the seed of repaired and inserted paragraph ids.
+	// Source is the SHA-256 of the input package's bytes: the seed of repaired and inserted paragraph ids.
 	// Content-derived ids come from the source document and the
-	// operation's position in the plan only, never from the plan's bytes,
-	// so the parity comparator relabels them by document order rather
-	// than matching docxdriver's (which also hash the serde-canonical
-	// plan).
+	// operation's position in the plan only, never from the plan's bytes.
 	Source [32]byte
 }
 

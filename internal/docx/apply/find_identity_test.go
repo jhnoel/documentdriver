@@ -29,7 +29,7 @@ func identityInputs(t *testing.T) []corpustest.File {
 		t.Fatal(err)
 	}
 	var paths []string
-	for _, g := range []string{filepath.Join(root, "testdata", "docx", "*.docx"), filepath.Join(root, "tools", "oracle", "testdata", "write", "*.docx")} {
+	for _, g := range []string{filepath.Join(root, "testdata", "docx", "*.docx"), filepath.Join(root, "tools", "conformance", "docx", "sources", "*.docx")} {
 		m, err := filepath.Glob(g)
 		if err != nil {
 			t.Fatal(err)

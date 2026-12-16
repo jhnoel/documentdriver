@@ -36,7 +36,7 @@ func clockDoc(t *testing.T) (doc, plan string) {
 }
 
 // TestClockDeterminism: with the same file, plan and clock (the hidden
-// --clock, the parity oracle's), two runs of apply write byte-identical
+// --clock), two runs of apply write byte-identical
 // documents and print the same result; the clock is the time stamped,
 // and a dry run with that clock describes the commit.
 func TestClockDeterminism(t *testing.T) {

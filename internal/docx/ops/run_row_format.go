@@ -12,7 +12,7 @@ type FormatRow struct {
 
 // opRowFormat is row.format's entry in the operation table.
 var opRowFormat = OpDef{
-	Name: "row.format", Oracle: "format_row", New: func() Spec { return &FormatRow{} },
+	Name: "row.format", New: func() Spec { return &FormatRow{} },
 	Rules: formatRowRules,
 }
 

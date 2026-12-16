@@ -63,3 +63,21 @@ func TestRuleFindings(t *testing.T) {
 	}
 	t.Logf("findings by basis: %v", bases)
 }
+
+// diffFindings returns the kinds (with counts folded in) only want and
+// only got have.
+func diffFindings(want, got map[Finding]int) (wantOnly, gotOnly []Finding) {
+	for k, n := range want {
+		if got[k] != n {
+			wantOnly = append(wantOnly, k)
+		}
+	}
+	for k, n := range got {
+		if want[k] != n {
+			gotOnly = append(gotOnly, k)
+		}
+	}
+	slices.SortFunc(wantOnly, compareFindings)
+	slices.SortFunc(gotOnly, compareFindings)
+	return wantOnly, gotOnly
+}

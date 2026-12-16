@@ -129,8 +129,8 @@ type CommentStatus string
 // ChromeKind is a header or footer slot: default, first or even.
 type ChromeKind string
 
-// unitEnums are the plan's unit enums (serialised as their variant
-// names) by Rust type name, each in docxdriver's variant order.
+// unitEnums are the plan's unit enums by type name, each in the order the
+// reference lists them.
 var unitEnums = map[string][]string{
 	"ChangeMode":     {"track", "direct"},
 	"InsertPosition": {"before", "after"},
@@ -144,7 +144,7 @@ var unitEnums = map[string][]string{
 	},
 }
 
-// UnitEnum returns the values of the plan's unit enum named by its Rust
+// UnitEnum returns the values of the plan's unit enum named by its
 // type name ("ChangeMode", "HighlightColor"), or nil.
 func UnitEnum(name string) []string { return slices.Clone(unitEnums[name]) }
 

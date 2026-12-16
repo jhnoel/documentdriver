@@ -14,9 +14,8 @@ type MergeCells struct {
 
 // opCellMerge is cell.merge's entry in the operation table.
 var opCellMerge = OpDef{
-	Name: "cell.merge", Oracle: "edit_table", New: func() Spec { return &MergeCells{} },
-	Moved: "`at` `table:t/row:r/cell:c` ← `at` + `action.row`, `action.column` (a grid column: the cell is the one at it)",
-	Fixed: map[string]string{"action.kind": `"merge_cells"`}, Rules: mergeCellsRules,
+	Name: "cell.merge", New: func() Spec { return &MergeCells{} },
+	Rules: mergeCellsRules,
 	Track: DirectOnly, Direct: OnlyDirect, TrackGuards: refusedInTrack,
 }
 

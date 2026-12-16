@@ -18,25 +18,19 @@ func reference() string {
 	w("`sha256:` hash of the document it was written against), `author`, `change_mode` (`track` or `direct`)\n")
 	w("optional `styles` (direct only, an array of new styles with `id`, `css`, optional `type` and `based_on`),\n")
 	w("and `ops`, the operations in order. `docs/docx-plan.schema.json` is its JSON Schema. Plans are JSON\n")
-	w("only. The operation names and fields are the contract's; each operation names the docxdriver 0.5.2\n")
-	w("operation it runs as, which `tools/oracle` translates plans by for parity runs.\n\n")
-	w("A rejected plan gets one diagnostic: `invalid_json` (syntax, with the position), `invalid_plan`\n")
-	w("(an unknown, missing or mistyped field or a malformed value), `empty_plan`, `invalid_author`, or\n")
-	w("`invalid_operation` (the first operation that breaks a rule below, or a malformed address; `path`\n")
-	w("names the field).\n\n")
-	w("Lengths are points in multiples of 0.05 (stored as twentieths of a point); indents may be\n")
-	w("negative (-100000 to 100000), other lengths may not. Paragraph addresses are eight uppercase\n")
+	w("only. The operation names and fields are the contract's.\n\n")
+	w("A rejected plan gets every fault found without the document, each with a `path`: `invalid_json`\n")
+	w("(syntax, with the position), `invalid_plan` (an unknown, missing or mistyped field or a malformed\n")
+	w("value) or `invalid_operation` (an operation that breaks a rule below, or a malformed address).\n\n")
+	w("Lengths are points in multiples of 0.05 (stored as twentieths of a point), 0 to 1584; indents\n")
+	w("are -1584 to 1584. Paragraph addresses are eight uppercase\n")
 	w("hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, section 6, gives them.\n\n")
 
-	w("## Operations\n\n| Operation | Runs as docxdriver's | Change mode | Rules |\n| --- | --- | --- | --- |\n")
+	w("## Operations\n\n| Operation | Change mode | Rules |\n| --- | --- | --- |\n")
 	for _, d := range ops.Ops {
-		oracle := "– (new)"
-		if d.Oracle != "" {
-			oracle = "`" + d.OracleName() + "`"
-		}
-		w("| [`%s`](#%s) | %s | %s | %d |\n", d.Name, strings.ReplaceAll(d.Name, ".", ""), oracle, trackText(d), len(d.Rules))
+		w("| [`%s`](#%s) | %s | %d |\n", d.Name, strings.ReplaceAll(d.Name, ".", ""), trackText(d), len(d.Rules))
 	}
-	w("\nChange-mode classes (docxdriver's tests/change_mode.rs): Exact records revisions only (accept-all\n")
+	w("\nChange-mode classes: Exact records revisions only (accept-all\n")
 	w("gives the direct result, reject-all the input); KeepsAdditions keeps an empty new header on\n")
 	w("reject-all; EmptiesStory leaves an empty story on accept-all; ComplexField writes simple fields as\n")
 	w("complex field runs; DirectOnly is refused in track mode; Untracked applies directly in both modes.\n")
@@ -65,7 +59,6 @@ func reference() string {
 	w("`{\"unit\": \"percent\", \"value\": <0 < n <= 100>}`. LineSpacing: `{\"mode\": \"multiple\", \"value\": <number>}`,\n")
 	w("`{\"mode\": \"exact\" | \"at_least\", \"value\": <points>}`.\n")
 
-	differences(&b)
 	return b.String()
 }
 
@@ -144,25 +137,6 @@ func typeText(t reflect.Type) string {
 	return t.Name()
 }
 
-// differences writes the intended differences from docxdriver.
-func differences(b *strings.Builder) {
-	w := func(format string, args ...any) { fmt.Fprintf(b, format, args...) }
-	w("\n## Intended differences from docxdriver 0.5.2\n\n")
-	w("Parity with docxdriver's plan parsing is on whether a plan is accepted and, when it is refused, the\n")
-	w("code (docs/plan.md, decision 2); names, fields, messages and paths are the contract's. The\n")
-	w("differential test (internal/docx/ops/oracle_test.go) translates each recorded docxdriver plan into\n")
-	w("the contract's grammar (ops.FromOracle), compares the outcome with the recorded oracle result and\n")
-	w("fails on any difference not listed here.\n\n")
-	w("| Class | Why |\n| --- | --- |\n")
-	for _, c := range ops.DifferenceClasses {
-		w("| %s | %s |\n", c.Name, cell(c.Why))
-	}
-	w("\n### Cases\n\n| Class | Case | docxdriver | Go |\n| --- | --- | --- | --- |\n")
-	for _, d := range ops.Differences {
-		w("| %s | `%s` | %s | %s |\n", d.Class, d.Case, d.Rust, d.Go)
-	}
-}
-
 // examplePath is the path a by-value rule gives its example, relative to
 // the operation.
 func examplePath(r ops.Rule) string {
@@ -170,9 +144,9 @@ func examplePath(r ops.Rule) string {
 		return ""
 	}
 	plan := `{"base":"sha256:` + strings.Repeat("0", 64) + `","author":"a","change_mode":"track","ops":[` + r.Example + `]}`
-	_, d := ops.ParsePlanJSON([]byte(plan))
-	if d == nil || d.Code != "invalid_operation" {
+	_, errs := ops.ParsePlan([]byte(plan))
+	if len(errs) == 0 || errs[0].Code != "invalid_operation" {
 		return ""
 	}
-	return strings.TrimPrefix(strings.TrimPrefix(d.Path, "ops[0]"), ".")
+	return strings.TrimPrefix(strings.TrimPrefix(errs[0].Path, "ops[0]"), ".")
 }

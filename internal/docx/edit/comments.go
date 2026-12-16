@@ -25,12 +25,9 @@ import (
 // their content type and relationship; removing a thread removes its
 // records from each existing part.
 //
-// docxdriver always uses word/comments.xml and its siblings; here the
-// parts the main document's relationships name are used, and the
-// default names only for parts that do not exist yet. docxdriver's
-// delete also writes empty commentsExtended, commentsIds and
-// commentsExtensible parts into packages that had none (unregistered);
-// here removal touches only existing parts. Both are known differences.
+// The parts are those the main document's relationships name, and the
+// default names (word/comments.xml and its siblings) only for parts that
+// do not exist yet. Removal touches only existing parts.
 
 // Comment-part namespace families.
 var (

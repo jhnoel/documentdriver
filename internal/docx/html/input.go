@@ -24,8 +24,7 @@ import (
 // for a block equation one m:oMathPara of m:oMath elements, with the m
 // prefix declared on the root (the merge of consecutive block equations
 // relies on that shape). math.LaTeXToOMML is the converter callers pass;
-// tests may pass stubs. Equations are LaTeX only: docx drops 0.5.2's
-// MathML input (an intended difference).
+// tests may pass stubs. Equations are LaTeX only: MathML is refused.
 type LatexToOMML func(latex string, block bool) (omml string, err error)
 
 var errNoEquations = errors.New("equation support is not configured")

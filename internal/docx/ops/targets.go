@@ -6,7 +6,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/cli"
 )
 
-// ParagraphTargets retains the input shape for preview keys and diagnostics.
+// ParagraphTargets retains the input shape for canonical JSON and diagnostics.
 type ParagraphTargets struct {
 	Items []ParagraphAddress
 	List  bool

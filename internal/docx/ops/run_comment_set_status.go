@@ -14,8 +14,7 @@ type CommentSetStatus struct {
 
 // opCommentSetStatus is comment.set_status's entry in the operation table.
 var opCommentSetStatus = OpDef{
-	Name: "comment.set_status", Oracle: "comment_set_status", New: func() Spec { return &CommentSetStatus{} },
-	Moved: "`at` ← `comment_id`",
+	Name: "comment.set_status", New: func() Spec { return &CommentSetStatus{} },
 	Rules: commentAtRules[CommentSetStatus](`{"op":"comment.set_status","at":"comment:x1","status":"open"}`), Track: Untracked, Direct: Same,
 }
 

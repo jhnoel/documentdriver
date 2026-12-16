@@ -13,8 +13,7 @@ type DeleteEquation struct {
 
 // opEquationDelete is equation.delete's entry in the operation table.
 var opEquationDelete = OpDef{
-	Name: "equation.delete", Oracle: "delete_equation", New: func() Spec { return &DeleteEquation{} },
-	Moved: "`at` `P/equation:n` ← `at` + `equation`",
+	Name: "equation.delete", New: func() Spec { return &DeleteEquation{} },
 	Rules: deleteEquationRules,
 }
 

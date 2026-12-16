@@ -238,7 +238,6 @@ var contractCodes = map[string]string{
 	"paragraph_id_allocation": cli.CodeInvalidDocument,
 	"paragraph_id_repair":     cli.CodeInvalidDocument,
 	"invalid_now":             cli.CodeUsage,
-	"preview_key_mismatch":    cli.CodeInternal,
 }
 
 var contractSet = map[string]bool{
@@ -291,7 +290,7 @@ func runApply(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 	if !out.DryRun {
 		// One run commits: a refusal, at an operation or at the gate,
 		// writes nothing, so no separate review is needed.
-		opt.Commit = plan.PreviewKey()
+		opt.Commit = true
 	}
 	res, err := apply.Run(path, plan, opt)
 	if err != nil {

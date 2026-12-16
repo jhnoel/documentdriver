@@ -116,7 +116,7 @@ func propsInputs(t *testing.T) []string {
 	}
 	made := filepath.Join(t.TempDir(), "mixed-props.docx")
 	ops := `[{"op":"document.set_properties","title":"T","subject":"S","creator":"C","keywords":"K","description":"D","category":"G","content_status":"Draft"}]`
-	if err := runPlan(filepath.Join(root, "tools", "oracle", "testdata", "write", "mixed.docx"), made, laws.Direct, ops); err != nil {
+	if err := runPlan(filepath.Join(root, "tools", "conformance", "docx", "sources", "mixed.docx"), made, laws.Direct, ops); err != nil {
 		t.Fatal(err)
 	}
 	ins := []string{made}
@@ -156,7 +156,7 @@ func TestSetPropertiesNewPart(t *testing.T) {
 	}
 	dst := filepath.Join(t.TempDir(), "new.docx")
 	ops := `[{"op":"document.set_properties","title":"A & B","keywords":""}]`
-	if err := runPlan(filepath.Join(root, "tools", "oracle", "testdata", "write", "mixed.docx"), dst, laws.Direct, ops); err != nil {
+	if err := runPlan(filepath.Join(root, "tools", "conformance", "docx", "sources", "mixed.docx"), dst, laws.Direct, ops); err != nil {
 		t.Fatal(err)
 	}
 	got := partOf(t, dst, "docProps/core.xml")

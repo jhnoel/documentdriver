@@ -13,8 +13,7 @@ import (
 )
 
 // corruptName is the zip name of the member writeCorrupt stores with a
-// wrong checksum, like the docxdriver write baseline's dirty/write:lazy
-// fixtures.
+// wrong checksum, like the one testdata/docx/lazy.docx has.
 const corruptName = "word/unused.xml"
 
 // writeCorrupt writes the package writePackage writes for document plus

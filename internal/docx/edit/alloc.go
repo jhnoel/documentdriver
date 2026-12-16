@@ -271,9 +271,8 @@ func (w *Workspace) RenumberRevisions(part string) error {
 }
 
 // paraIDSeed is the seed of an inserted paragraph's id: source | op
-// index | slot, the integers little-endian. docxdriver also mixes in the
-// sha256 of the serde-canonical plan; the plan's bytes are left out here
-// (an intended difference: inserted ids are compared by document order).
+// index | slot, the integers little-endian. The plan's bytes are not part of
+// it.
 func (w *Workspace) paraIDSeed(op int, slot uint64) []byte {
 	b := make([]byte, 0, 50)
 	b = append(b, w.opt.Source[:]...)

@@ -19,7 +19,7 @@ import (
 var ctypesAllowed = map[string]string{
 	"internal/ooxml/ctypes/":      "the table, generated from Office-authored files",
 	"tools/ctypesgen/":            "the generator that builds the table",
-	"internal/docx/model/mime.go": "docxdriver 0.5.2's asset-manifest media type labels (its output vocabulary, compared by the parity oracle); image/bmp and image/webp have no Office-authored source",
+	"internal/docx/model/mime.go": "the asset manifest's media type labels (read's output vocabulary, not a package's content types); image/bmp and image/webp have no Office-authored source",
 }
 
 // typeContains are fragments only a content type or relationship type

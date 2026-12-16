@@ -138,7 +138,7 @@ func TestCommentInsideRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := filepath.Join(root, "tools", "oracle", "testdata", "write", "mixed.docx")
+	in := filepath.Join(root, "tools", "conformance", "docx", "sources", "mixed.docx")
 	out := filepath.Join(t.TempDir(), "out.docx")
 	for _, mode := range []string{laws.Track, laws.Direct} {
 		if err := runPlan(laws.Private(t, in), out, mode, `[{"op":"comment.add","at":"10000004","select":"insertion","text":"On my text"}]`); err != nil {

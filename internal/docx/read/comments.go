@@ -10,9 +10,8 @@ import (
 
 // commentPartName finds a comment part the OPC way: the target of the main
 // document part's internal relationship of type relType, when that part
-// exists; "" when there is none. docxdriver reads the parts at fixed names
-// (word/comments.xml, ...), so it misses renamed parts and reads orphaned
-// ones no relationship names (an intended difference).
+// exists; "" when there is none. A renamed part is found,
+// and an orphaned one no relationship names is not read.
 func commentPartName(pkg *model.Package, relType string) string {
 	main := pkg.DocumentPartName()
 	for _, r := range pkg.Rels(main) {

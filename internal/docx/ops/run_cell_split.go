@@ -11,9 +11,8 @@ type SplitCell struct {
 
 // opCellSplit is cell.split's entry in the operation table.
 var opCellSplit = OpDef{
-	Name: "cell.split", Oracle: "edit_table", New: func() Spec { return &SplitCell{} },
-	Moved: "`at` ← `at` + `action.row`, `action.column` (a grid column: the cell is the one at it)",
-	Fixed: map[string]string{"action.kind": `"split_cell"`}, Rules: splitCellRules,
+	Name: "cell.split", New: func() Spec { return &SplitCell{} },
+	Rules: splitCellRules,
 	Track: DirectOnly, Direct: OnlyDirect, TrackGuards: refusedInTrack,
 }
 

@@ -121,9 +121,7 @@ func Classify(n *tree.Node) LeafKind {
 // only views showing deletions show), a KindChar leaf its character, and
 // an object one U+FFFC; nothing inside such an element counts. It judges
 // the element alone; whether and how a paragraph's text counts it, by
-// where it stands, is ShownAs (B89). docxdriver 0.5.2 counts only w:t
-// and w:delText (an intended difference, see
-// tools/oracle/baseline/README.md, items 10 and 11).
+// where it stands, is ShownAs (B89).
 func LeafText(n *tree.Node) (text string, deleted, ok bool) {
 	switch Classify(n) {
 	case KindText:

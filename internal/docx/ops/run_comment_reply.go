@@ -17,8 +17,7 @@ type CommentReply struct {
 
 // opCommentReply is comment.reply's entry in the operation table.
 var opCommentReply = OpDef{
-	Name: "comment.reply", Oracle: "comment_reply", New: func() Spec { return &CommentReply{} },
-	Moved: "`at` `comment:n` ← `comment_id`",
+	Name: "comment.reply", New: func() Spec { return &CommentReply{} },
 	Rules: commentReplyRules, Track: Untracked, Direct: Same,
 }
 

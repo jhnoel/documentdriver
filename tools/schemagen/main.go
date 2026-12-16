@@ -3,8 +3,8 @@
 //
 //	docs/docx-plan.schema.json   the plan JSON Schema (draft-07), which
 //	                             package docs embeds for docx help schema
-//	docs/docx-plan.md            the operation reference, rules, change-mode
-//	                             classes and intended differences
+//	docs/docx-plan.md            the operation reference, rules, and
+//	                             change-mode classes
 //
 // Run it from the repository root after changing internal/docx/ops. With
 // -check it writes nothing and fails if the committed files are stale

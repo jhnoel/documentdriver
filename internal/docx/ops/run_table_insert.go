@@ -23,8 +23,7 @@ type InsertTable struct {
 
 // opTableInsert is table.insert's entry in the operation table.
 var opTableInsert = OpDef{
-	Name: "table.insert", Oracle: "insert_table", New: func() Spec { return &InsertTable{} },
-	Moved: "`cells` hold `html`",
+	Name: "table.insert", New: func() Spec { return &InsertTable{} },
 	Rules: insertTableRules, TrackGuards: []string{"inserting after the last block of a table cell"},
 }
 

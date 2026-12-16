@@ -7,14 +7,13 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 )
 
-// ImageMIME returns the media type docxdriver 0.5.2 labels an image part
-// with in its asset manifest and asset URLs, by the part name's extension
+// ImageMIME returns the media type read labels an image part with in its
+// asset manifest, by the part name's extension
 // (after the last ".", ASCII case-insensitive), and false for a part it
 // does not list as an asset.
 //
-// These labels are docxdriver's output vocabulary, compared byte for byte
-// by the parity oracle, not content types read from or written to a
-// package; bmp and webp have no Office-authored source in the ctypes table,
+// These labels are read's output vocabulary, taken over from docxdriver
+// 0.5.2, not content types read from or written to a package; bmp and webp have no Office-authored source in the ctypes table,
 // so this file is exempt from TestContentTypesFromTable.
 func ImageMIME(part string) (string, bool) {
 	switch ImageExt(part) {

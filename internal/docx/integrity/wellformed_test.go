@@ -197,10 +197,19 @@ var wellFormedness = []struct {
 	}},
 }
 
+// wellFormedInputs lists the inputs of wellFormedness, as fuzz seeds.
+func wellFormedInputs() []string {
+	var out []string
+	for _, g := range wellFormedness {
+		out = append(out, g.inputs...)
+	}
+	return out
+}
+
 // TestXMLWellFormedness: the part parser accepts well-formed XML and
-// refuses the rest with the message of the rule broken. One input of
-// TestParseMatchesDocxdriver is left out: the parser accepts two byte
-// order marks before the root element, where XML 1.0 [22] prolog allows
+// refuses the rest with the message of the rule broken. One input is not
+// listed, since its verdict is not the standard's: the parser accepts two
+// byte order marks before the root element, where XML 1.0 [22] prolog allows
 // no character but white space after the first.
 func TestXMLWellFormedness(t *testing.T) {
 	for _, g := range wellFormedness {

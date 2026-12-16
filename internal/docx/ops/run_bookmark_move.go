@@ -14,8 +14,7 @@ type BookmarkMove struct {
 
 // opBookmarkMove is bookmark.move's entry in the operation table.
 var opBookmarkMove = OpDef{
-	Name: "bookmark.move", Oracle: "bookmark_move", New: func() Spec { return &BookmarkMove{} },
-	Moved: "`at` ← `name`; `to` ← `at`",
+	Name: "bookmark.move", New: func() Spec { return &BookmarkMove{} },
 	Rules: bookmarkMoveRules, Track: Untracked, Direct: Same,
 }
 

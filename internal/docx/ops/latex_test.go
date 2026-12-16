@@ -27,9 +27,9 @@ func TestReplaceEquationLaTeX(t *testing.T) {
 		{`{"op":"equation.replace","at":"0000000A","latex":"\\text{if } x<1","display":true}`,
 			prefix + `"display":true,"latex":"\\text{if }x<1","op":"equation.replace"}]}`},
 	} {
-		p, d := ParsePlanJSON([]byte(wrapOps("[" + c.op + "]")))
+		p, d := ParsePlan([]byte(wrapOps("[" + c.op + "]")))
 		if d != nil {
-			t.Errorf("%s: %s %s: %s", c.op, d.Code, d.Path, d.Message)
+			t.Errorf("%s: %v", c.op, d)
 			continue
 		}
 		got := p.CanonicalJSON()
@@ -38,8 +38,8 @@ func TestReplaceEquationLaTeX(t *testing.T) {
 			continue
 		}
 		// Canonical JSON is a fixed point: parsing it gives it back.
-		q, d := ParsePlanJSON([]byte(got))
-		if d != nil || q.CanonicalJSON() != got || q.PreviewKey() != p.PreviewKey() {
+		q, d := ParsePlan([]byte(got))
+		if d != nil || q.CanonicalJSON() != got {
 			t.Errorf("%s: canonical JSON does not parse back to itself: %v", c.op, d)
 		}
 	}
@@ -50,19 +50,19 @@ func TestReplaceEquationLaTeX(t *testing.T) {
 		{`{"op":"equation.replace","at":"0000000A","latex":"\\bogus"}`, `invalid LaTeX at character 0: unknown command \bogus; supported commands: `},
 		{`{"op":"equation.replace","at":"0000000A/equation:0","latex":"x"}`, "equation must be positive (1-based)"},
 	} {
-		_, d := ParsePlanJSON([]byte(wrapOps("[" + c.op + "]")))
-		if d == nil || d.Code != "invalid_operation" || !strings.HasPrefix(d.Message, c.msg) {
+		_, d := ParsePlan([]byte(wrapOps("[" + c.op + "]")))
+		if len(d) == 0 || d[0].Code != "invalid_operation" || !strings.HasPrefix(d[0].Message, c.msg) {
 			t.Errorf("%s: got %+v, want invalid_operation %q", c.op, d, c.msg)
 			continue
 		}
-		if want := "ops[0].latex"; !strings.HasPrefix(c.msg, "equation must") && d.Path != want {
-			t.Errorf("%s: path %q, want %q", c.op, d.Path, want)
+		if want := "ops[0].latex"; !strings.HasPrefix(c.msg, "equation must") && d[0].Path != want {
+			t.Errorf("%s: path %q, want %q", c.op, d[0].Path, want)
 		}
 	}
 	// Equivalent spellings are one plan.
-	a, _ := ParsePlanJSON([]byte(wrapOps(`[{"op":"equation.replace","at":"0000000A","latex":"x^2"}]`)))
-	b, _ := ParsePlanJSON([]byte(wrapOps(`[{"op":"equation.replace","at":"0000000A","latex":"x^{2}"}]`)))
-	if a == nil || b == nil || a.PreviewKey() != b.PreviewKey() {
+	a, _ := ParsePlan([]byte(wrapOps(`[{"op":"equation.replace","at":"0000000A","latex":"x^2"}]`)))
+	b, _ := ParsePlan([]byte(wrapOps(`[{"op":"equation.replace","at":"0000000A","latex":"x^{2}"}]`)))
+	if a == nil || b == nil || a.CanonicalJSON() != b.CanonicalJSON() {
 		t.Error("x^2 and x^{2} give different plans")
 	}
 }

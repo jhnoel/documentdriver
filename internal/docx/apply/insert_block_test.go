@@ -22,7 +22,7 @@ func TestInsertParagraphAsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(root, "tools", "oracle", "testdata", "write", "mixed.docx")
+	src := filepath.Join(root, "tools", "conformance", "docx", "sources", "mixed.docx")
 	in, err := os.ReadFile(src) //nolint:gosec // G304: a fixture
 	if err != nil {
 		t.Fatal(err)
@@ -48,11 +48,11 @@ func TestInsertParagraphAsRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		spec := &ops.InsertParagraph{At: ops.InsertAnchor(id), Position: "after", HTML: ops.ParagraphContent{Items: []string{m}}, Alias: new("n")}
-		p, dg := ops.ParsePlanJSON(planOf(t, dst, "direct", spec))
+		p, dg := ops.ParsePlan(planOf(t, dst, "direct", spec))
 		if dg != nil {
-			t.Fatalf("%s: %s", id, dg.Message)
+			t.Fatalf("%s: %s", id, dg)
 		}
-		r, err := Run(dst, p, Options{Commit: p.PreviewKey(), Now: "2026-01-01T00:00:00Z", View: viewOpt})
+		r, err := Run(dst, p, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt})
 		if err != nil || r.Outcome != Committed {
 			t.Fatalf("%s: %v %+v\n%s", id, err, r.Diagnostic, m)
 		}

@@ -97,28 +97,24 @@ func TestGateMatchesFullCheck(t *testing.T) {
 	if refused < 50 {
 		t.Errorf("only %d edits refused: the mutations test little", refused)
 	}
-	files := parityFiles(t)
-	if len(files) == 0 {
-		return
-	}
 	corpusRefused := 0
 	defer func() {
 		if corpusRefused == 0 {
 			t.Error("no corpus edit was refused")
 		}
 	}()
-	for i, key := range slices.Sorted(maps.Keys(files)) {
-		if i%25 != 0 {
+	for _, f := range checkedFiles(t) {
+		if !strings.HasPrefix(f.Name, "testdata/docx/") && f.Index%25 != 0 {
 			continue
 		}
-		data, err := os.ReadFile(files[key])
+		data, err := os.ReadFile(f.Path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for k, m := range mutations[1:4] {
 			out, ok := rewritePart(t, data, "word/document.xml", m)
 			if ok {
-				if gateAgrees(t, key+"/"+string(rune('1'+k)), data, out) {
+				if gateAgrees(t, f.Name+"/"+string(rune('1'+k)), data, out) {
 					corpusRefused++
 				}
 			}

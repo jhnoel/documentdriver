@@ -15,7 +15,7 @@ type SetEvenAndOddHeaders struct {
 
 // opDocumentSetEvenOddHeaders is document.set_even_odd_headers's entry in the operation table.
 var opDocumentSetEvenOddHeaders = OpDef{
-	Name: "document.set_even_odd_headers", Oracle: "set_even_and_odd_headers", New: func() Spec { return &SetEvenAndOddHeaders{} },
+	Name: "document.set_even_odd_headers", New: func() Spec { return &SetEvenAndOddHeaders{} },
 	Track: DirectOnly, Direct: OnlyDirect, TrackGuards: refusedInTrack,
 }
 

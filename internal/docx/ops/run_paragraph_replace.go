@@ -27,8 +27,7 @@ type ReplaceParagraph struct {
 
 // opParagraphReplace is paragraph.replace's entry in the operation table.
 var opParagraphReplace = OpDef{
-	Name: "paragraph.replace", Oracle: "replace_paragraph", New: func() Spec { return &ReplaceParagraph{} },
-	Moved: "`html` ← `with`",
+	Name: "paragraph.replace", New: func() Spec { return &ReplaceParagraph{} },
 	Rules: replaceParagraphRules, DirectGuards: textGuard,
 	TrackGuards: []string{"moving an equation or placeholder to another place in the paragraph",
 		"deleting a content control, ruby, alternate content or unknown element"},

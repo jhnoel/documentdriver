@@ -21,7 +21,7 @@ type DeleteParagraphs struct {
 
 // opParagraphDelete is paragraph.delete's entry in the operation table.
 var opParagraphDelete = OpDef{
-	Name: "paragraph.delete", Oracle: "delete_paragraphs", New: func() Spec { return &DeleteParagraphs{} },
+	Name: "paragraph.delete", New: func() Spec { return &DeleteParagraphs{} },
 	Rules: deleteParagraphsRules,
 }
 

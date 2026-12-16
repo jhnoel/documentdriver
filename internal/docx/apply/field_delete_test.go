@@ -255,7 +255,7 @@ func applyResult(t *testing.T, src, dst, mode string, specs ...ops.Spec) *Result
 	if r.Outcome == Rejected {
 		return nil
 	}
-	c, err := runText(dst, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt})
+	c, err := runText(dst, text, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt})
 	if err != nil {
 		t.Fatal(err)
 	}

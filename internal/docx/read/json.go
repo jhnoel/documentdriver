@@ -10,12 +10,11 @@ import (
 	"unicode/utf8"
 )
 
-// Object is a JSON object. Like docxdriver's serde_json maps, its keys
-// are written in sorted (byte) order.
+// Object is a JSON object. Its keys are written in sorted (byte) order.
 type Object = map[string]any
 
-// Encode writes v as JSON exactly as docxdriver's serde_json does:
-// pretty-printed with two-space indents, or compact. v may hold nil, bool,
+// Encode writes v as JSON, pretty-printed with two-space indents or
+// compact. v may hold nil, bool,
 // string, the integer types, []any, []Object, []string and Object.
 // Strings escape only '"', '\\' and control characters (\b, \f, \n, \r,
 // \t, else \u00xx with lowercase hex); everything else is written as is.
@@ -45,7 +44,7 @@ func encode(b *strings.Builder, v any, pretty bool, depth int) error {
 	case uint64:
 		b.WriteString(strconv.FormatUint(x, 10))
 	case json.Number:
-		b.WriteString(string(x)) // a number carried as its text (FromOracle)
+		b.WriteString(string(x)) // a section's length in points (points)
 	case []string:
 		items := make([]any, len(x))
 		for i, s := range x {
@@ -162,8 +161,7 @@ func writeString(b *strings.Builder, s string) {
 			b.WriteByte(c)
 		default:
 			// Invalid UTF-8 cannot come from the parsed parts (the
-			// tokenizer checks it); write U+FFFD as Rust's lossy
-			// conversions would.
+			// tokenizer checks it); write U+FFFD.
 			r, n := utf8.DecodeRuneInString(s[i:])
 			if r == utf8.RuneError && n == 1 {
 				b.WriteString("�")

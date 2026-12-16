@@ -17,9 +17,8 @@ type InsertColumns struct {
 
 // opColumnInsert is column.insert's entry in the operation table.
 var opColumnInsert = OpDef{
-	Name: "column.insert", Oracle: "edit_table", New: func() Spec { return &InsertColumns{} },
-	Moved: "`at` `table:t/column:c` ← `at` + `action.column`",
-	Fixed: map[string]string{"action.kind": `"insert_columns"`}, Rules: insertColumnsRules,
+	Name: "column.insert", New: func() Spec { return &InsertColumns{} },
+	Rules: insertColumnsRules,
 	Track: DirectOnly, Direct: OnlyDirect, TrackGuards: refusedInTrack,
 }
 

@@ -23,8 +23,7 @@ type SetPageMargins struct {
 
 // opSectionSetMargins is section.set_margins's entry in the operation table.
 var opSectionSetMargins = OpDef{
-	Name: "section.set_margins", Oracle: "set_page_margins", New: func() Spec { return &SetPageMargins{} },
-	Moved:       "`at` `section:n` ← `section`",
+	Name: "section.set_margins", New: func() Spec { return &SetPageMargins{} },
 	Rules:       setPageMarginsRules,
 	TrackGuards: []string{"a pending section property change by another author"},
 }

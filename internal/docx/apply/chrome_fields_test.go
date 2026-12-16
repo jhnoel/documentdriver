@@ -19,7 +19,7 @@ func TestStoryFieldsNotDirty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := filepath.Join(root, "tools", "oracle", "testdata", "write", "sections.docx")
+	in := filepath.Join(root, "tools", "conformance", "docx", "sources", "sections.docx")
 	for _, op := range []string{
 		`[{"op":"footer.set","at":"section:1","html":"<p>Page <page-number/> of <page-count/></p>","delete":["40000003/opaque:1"]}]`,
 		`[{"op":"header.set","at":"section:2","html":"<p>Page <page-number/></p>"}]`,

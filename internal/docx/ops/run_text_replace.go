@@ -11,8 +11,7 @@ type ReplaceText struct {
 
 // opTextReplace is text.replace's entry in the operation table.
 var opTextReplace = OpDef{
-	Name: "text.replace", Oracle: "replace_text", New: func() Spec { return &ReplaceText{} },
-	Moved: "`all` has no docxdriver form: one op per match",
+	Name: "text.replace", New: func() Spec { return &ReplaceText{} },
 	Rules: replaceTextRules, DirectGuards: textGuard,
 }
 

@@ -22,7 +22,7 @@ func stylePlan(t testing.TB, path, id string, ats ...string) []byte {
 	for _, at := range ats {
 		specs = append(specs, &ops.FormatParagraph{At: ops.OneParagraph(ops.ParagraphAddress(at)), Style: &id})
 	}
-	p, d := ops.ParsePlanJSON(planOf(t, path, "direct", specs...))
+	p, d := ops.ParsePlan(planOf(t, path, "direct", specs...))
 	if d != nil {
 		t.Fatal(d)
 	}
@@ -58,11 +58,11 @@ func TestStyleReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ id, at, field string }{{"callout", "0000000C", "styles[0].id"}, {"Another", "0000000F", "ops[0].at"}} {
-		p, d := ops.ParsePlanJSON(stylePlan(t, path, tc.id, tc.at))
+		p, d := ops.ParsePlan(stylePlan(t, path, tc.id, tc.at))
 		if d != nil {
 			t.Fatal(d)
 		}
-		got, err := Run(path, p, Options{Commit: p.PreviewKey()})
+		got, err := Run(path, p, Options{Commit: true})
 		if err != nil || got.Outcome != Rejected || got.Diagnostic.Path != tc.field {
 			t.Fatalf("%v %+v", err, got.Diagnostic)
 		}
@@ -97,7 +97,7 @@ func TestStyleLaws(t *testing.T) {
 		}
 		path := laws.Private(t, in)
 		insert := &ops.InsertParagraph{At: ops.InsertAnchor(ids[0]), Position: "before", HTML: ops.ParagraphContent{List: true, Items: []string{`<p data-style="LawBlue"><span data-style="LawKey">One</span></p>`, `<p data-style="LawBlue"><span data-style="LawKey">Two</span></p>`}}}
-		p, d := ops.ParsePlanJSON(planOf(t, path, "direct", insert))
+		p, d := ops.ParsePlan(planOf(t, path, "direct", insert))
 		if d != nil {
 			t.Fatal(d)
 		}
@@ -105,7 +105,7 @@ func TestStyleLaws(t *testing.T) {
 			{ID: "LawBlue", CSS: "color:#0000FF"}, {ID: "LawRed", BasedOn: new("LawBlue"), CSS: "color:#FF0000"},
 			{ID: "LawKey", Type: new("character"), CSS: "font-style:italic"}, {ID: "LawStrong", Type: new("character"), BasedOn: new("LawKey"), CSS: "font-weight:bold"},
 		}
-		got, err := Run(path, p, Options{Commit: p.PreviewKey(), View: viewOpt})
+		got, err := Run(path, p, Options{Commit: true, View: viewOpt})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -178,11 +178,11 @@ func TestStyleLaws(t *testing.T) {
 				for i, o := range list {
 					specs[i] = o.(ops.Spec)
 				}
-				plan, d := ops.ParsePlanJSON(planOf(t, src, "direct", specs...))
+				plan, d := ops.ParsePlan(planOf(t, src, "direct", specs...))
 				if d != nil {
 					return d
 				}
-				r, err := Run(src, plan, Options{Commit: plan.PreviewKey(), Out: dst, View: viewOpt})
+				r, err := Run(src, plan, Options{Commit: true, Out: dst, View: viewOpt})
 				if err != nil {
 					return err
 				}
@@ -201,7 +201,7 @@ func TestStyleLaws(t *testing.T) {
 func TestScalingStyles(t *testing.T) {
 	laws.Scales(t, "docx define style", func(n int) (func() error, error) {
 		path := writeDocx(t, largeBody(n))
-		p, d := ops.ParsePlanJSON(stylePlan(t, path, "Callout", "00000001"))
+		p, d := ops.ParsePlan(stylePlan(t, path, "Callout", "00000001"))
 		if d != nil {
 			return nil, d
 		}
@@ -242,7 +242,7 @@ func TestStyleRoundTrip(t *testing.T) {
 func TestCharacterStyles(t *testing.T) {
 	path := writeDocx(t, `<w:p w14:paraId="0000000A"><w:r><w:t>Key rest</w:t></w:r></w:p>`)
 	op := &ops.FormatText{At: "0000000A", Select: "Key", Style: new("StrongKey")}
-	plan, d := ops.ParsePlanJSON(planOf(t, path, "direct", op))
+	plan, d := ops.ParsePlan(planOf(t, path, "direct", op))
 	if d != nil {
 		t.Fatal(d)
 	}
@@ -312,13 +312,13 @@ func TestInvalidStyleBases(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, base := range []string{"Missing", "Self", "Key"} {
-		p, d := ops.ParsePlanJSON(stylePlan(t, path, "Self", "0000000A"))
+		p, d := ops.ParsePlan(stylePlan(t, path, "Self", "0000000A"))
 		if d != nil {
 			t.Fatal(d)
 		}
 		p.Styles[0].BasedOn = &base
 		p.Styles = append([]ops.StyleDefinition{{ID: "Key", Type: new("character"), CSS: "color:#123456"}}, p.Styles...)
-		got, err := Run(path, p, Options{Commit: p.PreviewKey()})
+		got, err := Run(path, p, Options{Commit: true})
 		if err != nil || got.Outcome != Rejected || got.Diagnostic.Path != "styles[1].based_on" {
 			t.Fatalf("%s: %v %+v", base, err, got)
 		}

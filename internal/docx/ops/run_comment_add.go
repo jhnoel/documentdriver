@@ -25,7 +25,7 @@ type CommentAdd struct {
 
 // opCommentAdd is comment.add's entry in the operation table.
 var opCommentAdd = OpDef{
-	Name: "comment.add", Oracle: "comment_add", New: func() Spec { return &CommentAdd{} },
+	Name: "comment.add", New: func() Spec { return &CommentAdd{} },
 	Rules: commentAddRules, Track: Untracked, Direct: Same,
 }
 

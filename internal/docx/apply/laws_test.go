@@ -53,7 +53,7 @@ func runPlan(src, dst, mode, opsJSON string) error {
 	if r.Outcome == Rejected {
 		return refusal{r.Diagnostic}
 	}
-	c, err := runText(dst, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt})
+	c, err := runText(dst, text, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt})
 	if err != nil {
 		return err
 	}

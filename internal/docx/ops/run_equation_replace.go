@@ -17,8 +17,7 @@ type ReplaceEquation struct {
 
 // opEquationReplace is equation.replace's entry in the operation table.
 var opEquationReplace = OpDef{
-	Name: "equation.replace", Oracle: "replace_equation", New: func() Spec { return &ReplaceEquation{} },
-	Moved: "`at` `P/equation:n` ← `at` + `equation`; `latex` (docxdriver: `mathml`)",
+	Name: "equation.replace", New: func() Spec { return &ReplaceEquation{} },
 	Rules: replaceEquationRules, Normalize: normalizeEquation,
 }
 

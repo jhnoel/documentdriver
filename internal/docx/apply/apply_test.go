@@ -125,7 +125,7 @@ func commit(t *testing.T, path string, text []byte) *Result {
 	if r.Outcome != Previewed {
 		t.Fatalf("review: %s %+v", r.Outcome, r.Diagnostic)
 	}
-	c, err := runText(path, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt})
+	c, err := runText(path, text, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestEmptyPlanPassesGate(t *testing.T) {
 	input, _ := os.ReadFile(path) //nolint:errcheck // checked by fold
 	st, _ := os.Stat(path)        //nolint:errcheck // compared below
 	p := &ops.Plan{Author: "Ann", ChangeMode: "track"}
-	f, err := fold(path, input, sha256.Sum256(input), p, time.Now(), Options{Commit: "x"})
+	f, err := fold(path, input, sha256.Sum256(input), p, time.Now(), Options{Commit: true})
 	if err != nil || f.diag != nil {
 		t.Fatalf("fold: %v %+v", err, f.diag)
 	}
@@ -258,7 +258,7 @@ func TestSettleCommits(t *testing.T) {
 }
 
 // TestSettleRefusals: an unknown id is refused (not_found at the
-// operation), a stale base and a wrong key are refused; nothing is written.
+// operation) and a stale base is refused; nothing is written.
 func TestSettleRefusals(t *testing.T) {
 	path := writeDocx(t, `<w:p w14:paraId="0000000A"><w:ins w:id="1" w:author="Bob"><w:r><w:t>a</w:t></w:r></w:ins></w:p>`)
 	before, _ := os.ReadFile(path) //nolint:errcheck // compared below
@@ -272,9 +272,6 @@ func TestSettleRefusals(t *testing.T) {
 		t.Errorf("unknown id: %+v %+v", r.Diagnostic, r.Report)
 	}
 	text := planText(t, path, "track", "1", "reject")
-	if r, _ := runText(path, text, Options{Commit: "p1:sha256:00"}); r == nil || r.Diagnostic == nil || r.Diagnostic.Code != "preview_key_mismatch" {
-		t.Errorf("wrong key: %+v", r)
-	}
 	// Another base: the first hex digit of the hash changed.
 	stale := bytes.Clone(text)
 	digit := bytes.Index(stale, []byte(`"base":"sha256:`)) + len(`"base":"sha256:`)
@@ -327,9 +324,9 @@ func TestAuthoredFixtureSettles(t *testing.T) {
 
 // runText decodes plan text and runs it, as the CLI will.
 func runText(path string, text []byte, opt Options) (*Result, error) {
-	p, d := ops.ParsePlanJSON(text)
+	p, d := ops.ParsePlan(text)
 	if d != nil {
-		return &Result{Outcome: Rejected, Diagnostic: &Diagnostic{Code: d.Code, Message: d.Message, Path: d.Path, Span: d.Span}}, nil
+		return &Result{Outcome: Rejected, Diagnostic: &Diagnostic{Code: d[0].Code, Message: d[0].Message, Path: d[0].Path}}, nil
 	}
 	opt.gate = lazyIsEager
 	opt.crossCheck = true

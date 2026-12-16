@@ -37,10 +37,8 @@ func mustFragment(t *testing.T, input string, eq LatexToOMML) []Item {
 	return items
 }
 
-// Equations are LaTeX only (the docx surface change recorded as the
-// latex-equations intended difference): parse.rs's equation tests, which
-// covered MathML children, latex attributes and display inferred from the
-// paragraph, give way to these.
+// Equations are LaTeX only (docs/contract.md, section 7): no MathML
+// children, latex attributes or display inferred from the paragraph.
 
 func TestEquations(t *testing.T) {
 	s := &convStub{}
@@ -114,8 +112,7 @@ func TestListContinuation(t *testing.T) {
 }
 
 func TestListContinuationIgnoresText(t *testing.T) {
-	// docxdriver inserts list-continuation into text that spells
-	// ` list-id="1"` (intended difference list-continuation-text).
+	// Text that spells the dialect's own ` list-id="1"` stays text.
 	items := mustFragment(t, `<ul><li>a list-id="1" b<p>c</p></li></ul>`, nil)
 	var text strings.Builder
 	for _, it := range items {

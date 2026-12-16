@@ -23,7 +23,7 @@ func fixtures(t *testing.T) map[string]*model.Document {
 	}
 	globs := []string{
 		filepath.Join(root, "testdata", "docx", "*.docx"),
-		filepath.Join(root, "tools", "oracle", "testdata", "write", "*.docx"),
+		filepath.Join(root, "tools", "conformance", "docx", "sources", "*.docx"),
 	}
 	if dir := os.Getenv("DOCX_CORPUS"); dir != "" {
 		globs = append(globs, filepath.Join(dir, "*", "*.docx"))

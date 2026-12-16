@@ -22,22 +22,10 @@ type Spec interface {
 // OpDef is one operation of the agent contract (docs/contract.md,
 // section 3): its noun.verb name, its fields (the struct New returns),
 // its validation rules, how a tracked edit records it and how its direct
-// mode is made, and the docxdriver 0.5.2 operation it runs as with what
-// the contract fixes or moves. Several operations may run as one
-// docxdriver operation (the row, column and cell edits are its
-// edit_table; revision.accept and revision.reject its revision_settle).
+// mode is made.
 type OpDef struct {
 	// Name is the contract name ("text.replace").
 	Name string
-	// Oracle is the docxdriver operation it runs as ("replace_text"), ""
-	// for one docxdriver does not have (text.insert).
-	Oracle string
-	// Fixed are the docxdriver fields the operation fixes, as dotted path
-	// and JSON value ("action.kind": `"insert_rows"`).
-	Fixed map[string]string
-	// Moved says which contract fields carry which docxdriver fields, as
-	// the contract's mapping table words it.
-	Moved string
 	// New returns a zero Spec to decode into.
 	New func() Spec
 	// Rules are checked in order after decoding; the first that is Bad
@@ -113,8 +101,7 @@ func (d Direct) String() string {
 }
 
 // Rule is one validation check of an operation's values, made without
-// the document (ported from docxdriver's normalize_op, in the contract's
-// field names).
+// the document.
 type Rule struct {
 	// Msg is the message. A rule with Explain has several or formatted
 	// messages; Msg then documents them.
@@ -157,8 +144,8 @@ func missing(r Rule) Rule {
 	return r
 }
 
-// Track is how an operation behaves in track mode, as docxdriver's
-// change-mode tests (tests/change_mode.rs) classify it.
+// Track is how an operation behaves in track mode, which the change-mode
+// law (internal/laws) checks.
 type Track uint8
 
 const (

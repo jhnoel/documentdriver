@@ -1,12 +1,8 @@
 // Package read is the docx read surface: the read and find commands,
-// ported from docxdriver 0.5.2 (api.rs typed_read and typed_find,
-// commands/readonly.rs, and the listing halves of commands/comments.rs,
-// revisions.rs and bookmarks.rs, html/assets.rs). The content is
-// docxdriver's; the shape follows the agent contract (docs/contract.md):
-// no outcome wrapper, base and notes on every result, snake_case keys,
-// addresses in the form a plan takes them, one comment thread shape, and
-// no nulls. tools/oracle maps a result back to docxdriver's shape for
-// parity runs. Reading never changes a document.
+// in the shape of the agent contract (docs/contract.md): base and notes
+// on every result, snake_case keys, addresses in the form a plan takes
+// them, one comment thread shape, and no nulls. Reading never changes a
+// document.
 package read
 
 import (

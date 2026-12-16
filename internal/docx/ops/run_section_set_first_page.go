@@ -15,8 +15,7 @@ type SetFirstPageMode struct {
 
 // opSectionSetFirstPage is section.set_first_page's entry in the operation table.
 var opSectionSetFirstPage = OpDef{
-	Name: "section.set_first_page", Oracle: "set_first_page_mode", New: func() Spec { return &SetFirstPageMode{} },
-	Moved:        "`at` ← `section`",
+	Name: "section.set_first_page", New: func() Spec { return &SetFirstPageMode{} },
 	Rules:        sectionRules[SetFirstPageMode](`{"op":"section.set_first_page","at":"section:0","enabled":true}`),
 	TrackGuards:  []string{"a pending section property change by another author"},
 	DirectGuards: []string{"a pending section property change"},

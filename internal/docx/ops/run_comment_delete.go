@@ -7,8 +7,7 @@ type CommentDelete struct {
 
 // opCommentDelete is comment.delete's entry in the operation table.
 var opCommentDelete = OpDef{
-	Name: "comment.delete", Oracle: "comment_delete", New: func() Spec { return &CommentDelete{} },
-	Moved: "`at` ← `comment_id`",
+	Name: "comment.delete", New: func() Spec { return &CommentDelete{} },
 	Rules: commentAtRules[CommentDelete](`{"op":"comment.delete","at":"comment:"}`), Track: Untracked, Direct: Same,
 }
 

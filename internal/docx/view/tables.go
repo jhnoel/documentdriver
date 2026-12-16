@@ -394,12 +394,12 @@ func GridBefore(tr *tree.Node) uint64 {
 	if gb == nil {
 		return 0
 	}
-	return GridBeforeVal(model.AttrOr(gb, "val"))
+	return gridBeforeVal(model.AttrOr(gb, "val"))
 }
 
-// GridBeforeVal reads a w:gridBefore val: 0 when it is not a count up to
+// gridBeforeVal reads a w:gridBefore val: 0 when it is not a count up to
 // 65536.
-func GridBeforeVal(v string) uint64 {
+func gridBeforeVal(v string) uint64 {
 	n, ok := model.ParseU32(v)
 	if !ok || n > 1<<16 {
 		return 0

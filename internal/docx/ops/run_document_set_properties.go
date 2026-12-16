@@ -22,7 +22,7 @@ type SetProperties struct {
 // opDocumentSetProperties is document.set_properties's entry in the
 // operation table.
 var opDocumentSetProperties = OpDef{
-	Name: "document.set_properties", Oracle: "", New: func() Spec { return &SetProperties{} },
+	Name: "document.set_properties", New: func() Spec { return &SetProperties{} },
 	Rules: []Rule{ruleX("a property value XML can store; at least one property",
 		func(o *SetProperties) (string, string, bool) {
 			msg, path, bad := coreprops.Check(o.values())

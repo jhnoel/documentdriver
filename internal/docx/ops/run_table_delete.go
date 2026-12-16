@@ -16,8 +16,8 @@ type DeleteTable struct {
 
 // opTableDelete is table.delete's entry in the operation table.
 var opTableDelete = OpDef{
-	Name: "table.delete", Oracle: "edit_table", New: func() Spec { return &DeleteTable{} },
-	Fixed: map[string]string{"action.kind": `"delete"`}, Rules: deleteTableRules,
+	Name: "table.delete", New: func() Spec { return &DeleteTable{} },
+	Rules: deleteTableRules,
 }
 
 // Run deletes a table (table_structure.rs edit, delete). Tracked, every

@@ -5,9 +5,8 @@
 // recalculation policy), seals the working copy once (FinishSealed),
 // holds the sealed bytes to the scoped integrity gate, and, unless a dry
 // run, writes those same bytes. It is internal/docx/apply/apply.go's
-// shape without the docxdriver oracle fields (no preview key, no
-// outcome, no review run): a refusal is a *cli.Error, and a plan that
-// changes nothing writes nothing.
+// shape without its outcome and review run: a refusal is a *cli.Error,
+// and a plan that changes nothing writes nothing.
 //
 // The result's changed units are read back from the sealed bytes
 // through internal/xlsx/read (ranges as read --range shows them, names

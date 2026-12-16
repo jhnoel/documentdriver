@@ -15,7 +15,7 @@ type FormatCell struct {
 
 // opCellFormat is cell.format's entry in the operation table.
 var opCellFormat = OpDef{
-	Name: "cell.format", Oracle: "format_cell", New: func() Spec { return &FormatCell{} },
+	Name: "cell.format", New: func() Spec { return &FormatCell{} },
 	Rules: formatCellRules,
 }
 

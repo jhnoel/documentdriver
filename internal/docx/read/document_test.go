@@ -2,122 +2,55 @@ package read
 
 import (
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/docx/math"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
-	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-var (
-	oracleMath = regexp.MustCompile(`<math[^>]*>.*?</math>`)
-	goEquation = regexp.MustCompile(`<equation[^>]*>.*?</equation>`)
-	offsetKey  = regexp.MustCompile(`"(start|end)": \d+`)
-	textKey    = regexp.MustCompile(`"(select|selectable_text|marked_text)": "[^"]*"`)
-	// A placeholder the projection marks (docs/contract.md, section 7)
-	// around content docxdriver shows bare: an intended difference.
-	placeholderSpan = regexp.MustCompile(`<span data-ref=\\"[^"\\]*opaque:\d+\\" data-kind=\\"[a-z-]+\\">(.*?)</span>`)
-	// A list level's stored number text (ruling B18), which docxdriver
-	// does not show: an intended difference.
-	levelTextAttr = regexp.MustCompile(` data-level-text=\\"[^"\\]*\\"`)
-)
-
+// latexStub converts any equation to one fixed LaTeX text.
 func latexStub(*tree.Node) (string, bool, []math.Loss) { return "x^{2}<1", false, nil }
 
-// TestDocumentMatchesOracle compares the document read of the authored
-// rich.docx with the recorded docxdriver output put into the contract's
-// shape (FromOracle), equations aside: the Go projection renders them as
-// LaTeX in <equation> (an intended change).
-func TestDocumentMatchesOracle(t *testing.T) {
+// TestRichDocument: in each view, the document read of the authored
+// rich.docx shows its equation as LaTeX, gives its header paragraph an
+// address and lists that paragraph in the selections after the body's,
+// shows no core property where it has none, and notes the missing
+// content types stream (docs/contract.md, sections 5 to 7 and 10).
+func TestRichDocument(t *testing.T) {
 	b := richDoc(t, false)
-	for _, c := range []struct{ name, view string }{
-		{"read-document", ""}, {"read-document-final", "final"}, {"read-document-original", "original"},
-	} {
-		oracle, err := os.ReadFile(filepath.Join("..", "..", "..", "tools", "oracle", "baseline", "authored", "rich.docx", c.name+".stdout"))
+	for _, name := range []string{"", "final", "original"} {
+		r, err := Read(b, "document", name, Options{Equation: latexStub})
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, err := Read(b, "document", c.view, Options{Equation: latexStub})
-		if err != nil {
-			t.Fatal(err)
-		}
-		// The header's paragraph has an address docxdriver does not show
-		// (known difference 16).
-		if !strings.Contains(fmt.Sprint(r.Value["markup"]), `<p id="ABCDEF01">`) {
-			t.Errorf("%s: the header paragraph has no id", c.name)
-		}
-		// The pinned oracle omits tabs from selectable text. Mask just
-		// that difference in the second member of each selection pair.
-		if sel, ok := r.Value["selections"].(Object); ok {
-			for _, entry := range sel["paragraphs"].([]any) {
-				pair := entry.([]any)
-				pair[1] = strings.ReplaceAll(pair[1].(string), "\t", "")
+		markup, _ := r.Value["markup"].(string)
+		for _, want := range []string{`<p id="ABCDEF01">`, `/equation:1">x^{2}&lt;1</equation>`} {
+			if !strings.Contains(markup, want) {
+				t.Errorf("view %q: no %s in\n%s", name, want, markup)
 			}
 		}
-		// The selections also list the header paragraph's pair after the
-		// body's; docxdriver lists the body's alone (known difference 21).
-		story := view.StoryAddresses(fmt.Sprint(r.Value["markup"]))
-		if sel, ok := r.Value["selections"].(Object); ok {
-			var body []any
-			for _, entry := range sel["paragraphs"].([]any) {
-				if !story[entry.([]any)[0].(string)] {
-					body = append(body, entry)
-				}
+		sel, _ := r.Value["selections"].(Object)
+		pairs, _ := sel["paragraphs"].([]any)
+		var inStory []bool
+		for _, entry := range pairs {
+			pair, _ := entry.([]any)
+			if len(pair) != 2 {
+				t.Fatalf("view %q: selection %v is not an address and its text", name, entry)
 			}
-			if len(body) == len(sel["paragraphs"].([]any)) {
-				t.Errorf("%s: no story paragraph in selections", c.name)
-			}
-			sel["paragraphs"] = body
+			id, _ := pair[0].(string)
+			inStory = append(inStory, id == "ABCDEF01")
 		}
-		r.Value = WithoutStoryAddresses(r.Value).(Object)
-		// docxdriver shows no core properties (a contract-only key, an
-		// intended difference); rich.docx has none, so read shows {}.
+		if first := slices.Index(inStory, true); first < 1 || slices.Contains(inStory[first:], false) {
+			t.Errorf("view %q: selections do not list the body's paragraphs, then the header's: %v", name, pairs)
+		}
 		if p, ok := r.Value["properties"].(Object); !ok || len(p) != 0 {
-			t.Errorf("%s: properties = %v, want {}", c.name, r.Value["properties"])
+			t.Errorf("view %q: properties = %v, want {}", name, r.Value["properties"])
 		}
-		delete(r.Value, "properties")
-		// rich.docx, as recorded for the oracle, has no content types
-		// stream: read notes it (rule R7, C6) and docxdriver does not,
-		// an intended difference. Only that note is taken out.
-		r.Notes = slices.DeleteFunc(r.Notes, func(n model.Note) bool { return n.At == "[Content_Types].xml" })
-		got, err := EncodeResult(r, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(got, `/equation:1\">x^{2}&lt;1</equation>`) {
-			t.Errorf("%s: no LaTeX equation in\n%s", c.name, got)
-		}
-		// The oracle's result in the contract's shape (FromOracle): the
-		// content must be the same.
-		wantObj, err := FromOracle("document", oracle)
-		if err != nil {
-			t.Fatal(err)
-		}
-		base := wantObj["base"].(string)
-		delete(wantObj, "base")
-		rest, err := Encode(wantObj, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := "{\n  \"base\": \"" + base + "\"," + strings.TrimPrefix(rest, "{")
-		// An equation counts as one U+FFFC and a tab as "\t" in selectable
-		// text and anchor offsets (docxdriver counts neither; an intended
-		// difference), so those characters and the offsets are masked.
-		g := strings.ReplaceAll(goEquation.ReplaceAllString(got, "EQ"), model.EquationChar, "")
-		g = placeholderSpan.ReplaceAllString(g, "$1")
-		g = levelTextAttr.ReplaceAllString(g, "")
-		g = textKey.ReplaceAllStringFunc(g, func(m string) string { return strings.ReplaceAll(m, `\t`, "") })
-		g = offsetKey.ReplaceAllString(g, `"$1": N`)
-		w := offsetKey.ReplaceAllString(oracleMath.ReplaceAllString(want, "EQ"), `"$1": N`)
-		if g != w {
-			t.Errorf("%s differs from the oracle:\ngot  %s\nwant %s", c.name, g, w)
+		if !slices.ContainsFunc(r.Notes, func(n model.Note) bool { return n.At == "[Content_Types].xml" }) {
+			t.Errorf("view %q: no note on the missing content types stream: %v", name, r.Notes)
 		}
 	}
 }

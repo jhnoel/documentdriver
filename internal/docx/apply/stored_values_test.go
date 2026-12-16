@@ -27,7 +27,7 @@ func contractRun(t *testing.T, path, mode, op string) (r *Result, refused, messa
 	if r.Outcome == Rejected {
 		return nil, r.Diagnostic.Code + " " + r.Diagnostic.Path, r.Diagnostic.Message
 	}
-	opt.Commit, opt.Now = r.PreviewKey, "2026-01-01T00:00:00Z"
+	opt.Commit, opt.Now = true, "2026-01-01T00:00:00Z"
 	if r, err = Run(path, p, opt); err != nil {
 		t.Fatalf("%s: %v", op, err)
 	}

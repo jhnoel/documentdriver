@@ -8,8 +8,7 @@ type ClearFooter struct {
 
 // opFooterDelete is footer.delete's entry in the operation table.
 var opFooterDelete = OpDef{
-	Name: "footer.delete", Oracle: "clear_footer", New: func() Spec { return &ClearFooter{} },
-	Moved: "`at` ← `section`",
+	Name: "footer.delete", New: func() Spec { return &ClearFooter{} },
 	Rules: sectionRules[ClearFooter](`{"op":"footer.delete","at":"section:0"}`), Track: EmptiesStory, Direct: OwnPath,
 	TrackGuards: storyDeleteGuards,
 }

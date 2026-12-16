@@ -1,8 +1,6 @@
 package ops
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"math"
 	"reflect"
 	"slices"
@@ -10,33 +8,19 @@ import (
 	"strings"
 )
 
-// CanonicalJSON is the plan's canonical JSON, byte for byte what
-// docxdriver 0.5.2's canonical_json writes: keys sorted, nulls left out,
-// values normalised, Points as an integer when whole, SignedPoints and
-// other floats as serde_json writes f64, no HTML or U+2028/U+2029
-// escaping. The plan must come from ParsePlan or ParsePlanJSON.
+// CanonicalJSON is the plan's canonical JSON: keys sorted, nulls left
+// out, values normalised, Points as an integer when whole, SignedPoints
+// and other floats as formatFloat writes them, no HTML or U+2028/U+2029
+// escaping. Its hash seeds the ids an apply makes, so a change to these
+// bytes changes the ids of every output. The plan must come from
+// ParsePlan or NewPlan.
 func (p *Plan) CanonicalJSON() string {
 	var b strings.Builder
 	writeCanonical(&b, encodeStruct(reflectOf(p)))
 	return b.String()
 }
 
-// PreviewKey is docxdriver's preview key for the plan against its base:
-// "p1:sha256:" and the hex SHA-256 of the domain tag, the protocol
-// version, the base and the canonical JSON.
-func (p *Plan) PreviewKey() string {
-	h := sha256.New()
-	h.Write([]byte("docxdriver-plan-preview\x00"))
-	h.Write([]byte("1"))
-	h.Write([]byte{0})
-	h.Write([]byte(p.Base))
-	h.Write([]byte{0})
-	h.Write([]byte(p.CanonicalJSON()))
-	return "p1:sha256:" + hex.EncodeToString(h.Sum(nil))
-}
-
-// writeCanonical writes v as serde_json::to_string writes a Value whose
-// maps are BTreeMaps.
+// writeCanonical writes v compactly, object members sorted by key.
 func writeCanonical(b *strings.Builder, v *value) {
 	switch v.kind {
 	case kNull:
@@ -81,7 +65,7 @@ func writeCanonical(b *strings.Builder, v *value) {
 	}
 }
 
-// writeString quotes s as serde_json does: only '"', '\\' and control
+// writeString quotes s, escaping only '"', '\\' and control
 // characters are escaped.
 func writeString(b *strings.Builder, s string) {
 	const hexDigits = "0123456789abcdef"
@@ -213,8 +197,7 @@ func encodeStruct(rv reflect.Value) *value {
 	return out
 }
 
-// formatFloat formats a finite f64 as serde_json 1.0.150 writes it (the
-// zmij crate): the shortest round-trip digits, positional when the
+// formatFloat formats a finite float64 for CanonicalJSON: the shortest round-trip digits, positional when the
 // decimal exponent is in -5..=15 (whole values end in ".0"), otherwise
 // scientific with an explicit exponent sign ("1e+16", "1.5e-7").
 func formatFloat(f float64) string {

@@ -45,11 +45,11 @@ func siblingCase(t *testing.T, name string, body func(n int) string, spec func(n
 	t.Helper()
 	laws.Scales(t, name, func(n int) (func() error, error) {
 		path := writeDocx(t, body(n))
-		p, d := ops.ParsePlanJSON(planOf(t, path, "track", spec(n)))
+		p, d := ops.ParsePlan(planOf(t, path, "track", spec(n)))
 		if d != nil {
-			return nil, fmt.Errorf("%s", d.Message)
+			return nil, fmt.Errorf("%s", d)
 		}
-		opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+		opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
 		return func() error {
 			r, err := Run(path, p, opt)
 			if err == nil && r.Outcome != Committed {

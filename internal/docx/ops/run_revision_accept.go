@@ -19,9 +19,8 @@ type AcceptRevisions struct {
 
 // opRevisionAccept is revision.accept's entry in the operation table.
 var opRevisionAccept = OpDef{
-	Name: "revision.accept", Oracle: "revision_settle", New: func() Spec { return &AcceptRevisions{} },
-	Moved: "`at` / `all` / `author` ← `target`",
-	Fixed: map[string]string{"action": `"accept"`}, Rules: revisionRules(func(a *AcceptRevisions) (*RevisionScope, bool, *RevisionAuthor) { return a.At, a.All, a.Author }, "revision.accept"),
+	Name: "revision.accept", New: func() Spec { return &AcceptRevisions{} },
+	Rules: revisionRules(func(a *AcceptRevisions) (*RevisionScope, bool, *RevisionAuthor) { return a.At, a.All, a.Author }, "revision.accept"),
 	Track: Untracked, Direct: Same,
 }
 

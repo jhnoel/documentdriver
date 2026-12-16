@@ -76,11 +76,11 @@ func TestScalingStoryKeep(t *testing.T) {
 		if edited == markup {
 			return nil, fmt.Errorf("read's markup has no first link text:\n%.400s", markup)
 		}
-		p, d := ops.ParsePlanJSON(opsText(t, path, laws.Direct, setStoryOp("header", "1", "default", edited)))
+		p, d := ops.ParsePlan(opsText(t, path, laws.Direct, setStoryOp("header", "1", "default", edited)))
 		if d != nil {
-			return nil, fmt.Errorf("%s", d.Message)
+			return nil, fmt.Errorf("%s", d)
 		}
-		opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+		opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
 		return func() error {
 			r, err := Run(path, p, opt)
 			if err == nil && r.Outcome != Committed {

@@ -19,7 +19,7 @@ type SetSectionBoundary struct {
 
 // opSectionSetBoundary is section.set_boundary's entry in the operation table.
 var opSectionSetBoundary = OpDef{
-	Name: "section.set_boundary", Oracle: "set_section_boundary", New: func() Spec { return &SetSectionBoundary{} },
+	Name: "section.set_boundary", New: func() Spec { return &SetSectionBoundary{} },
 	Rules: setSectionBoundaryRules, Track: DirectOnly, Direct: OnlyDirect, TrackGuards: refusedInTrack,
 }
 

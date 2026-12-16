@@ -38,7 +38,7 @@ var attrPieces = []string{
 // and attribute values longer than any name, and markup.
 func frozenResults(t *testing.T) []string {
 	t.Helper()
-	inputs := append(parseHTMLSeeds(), goldenInputs(t)...)
+	inputs := append(parseHTMLSeeds(), docxInputs(t)...)
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 3000 {
 		inputs = append(inputs, randomInput(r, 1+r.IntN(24)))

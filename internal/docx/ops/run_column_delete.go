@@ -8,9 +8,8 @@ type DeleteColumns struct {
 
 // opColumnDelete is column.delete's entry in the operation table.
 var opColumnDelete = OpDef{
-	Name: "column.delete", Oracle: "edit_table", New: func() Spec { return &DeleteColumns{} },
-	Moved: "`at` ← `at` + `action.column`",
-	Fixed: map[string]string{"action.kind": `"delete_columns"`}, Rules: deleteColumnsRules,
+	Name: "column.delete", New: func() Spec { return &DeleteColumns{} },
+	Rules: deleteColumnsRules,
 	Track: DirectOnly, Direct: OnlyDirect, TrackGuards: refusedInTrack,
 }
 

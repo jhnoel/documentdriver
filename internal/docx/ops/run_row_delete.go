@@ -8,9 +8,8 @@ type DeleteRows struct {
 
 // opRowDelete is row.delete's entry in the operation table.
 var opRowDelete = OpDef{
-	Name: "row.delete", Oracle: "edit_table", New: func() Spec { return &DeleteRows{} },
-	Moved: "`at` ← `at` + `action.row`",
-	Fixed: map[string]string{"action.kind": `"delete_rows"`}, Rules: deleteRowsRules,
+	Name: "row.delete", New: func() Spec { return &DeleteRows{} },
+	Rules: deleteRowsRules,
 }
 
 // Run deletes count rows of a plain grid from the row at

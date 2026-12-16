@@ -24,8 +24,8 @@ func FuzzCheck(f *testing.F) {
 // arbitrary, so the fuzzer works on the XML and story checks rather than
 // the zip container.
 func FuzzCheckDocument(f *testing.F) {
-	for _, c := range parseCases {
-		f.Add([]byte(c.in))
+	for _, c := range wellFormedInputs() {
+		f.Add([]byte(c))
 	}
 	f.Add([]byte(`<w:document xmlns:w="` + testW + `" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><w:body>` +
 		`<w:p><mc:AlternateContent><mc:Choice Requires="w"/><mc:Fallback><w:r/></mc:Fallback></mc:AlternateContent></w:p>` +
@@ -41,8 +41,8 @@ func FuzzCheckDocument(f *testing.F) {
 // the one built from the part's tree, and refuses what the tree path
 // refuses with the same message.
 func FuzzScanView(f *testing.F) {
-	for _, c := range parseCases {
-		f.Add([]byte(c.in))
+	for _, c := range wellFormedInputs() {
+		f.Add([]byte(c))
 	}
 	f.Add([]byte(`<w:document xmlns:w="` + testW + `"><w:body><w:p> a <!--c--> b <w:r><w:t>t</w:t></w:r> c</w:p></w:body></w:document>`))
 	f.Fuzz(func(t *testing.T, in []byte) {

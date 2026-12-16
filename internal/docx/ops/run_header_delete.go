@@ -8,8 +8,7 @@ type ClearHeader struct {
 
 // opHeaderDelete is header.delete's entry in the operation table.
 var opHeaderDelete = OpDef{
-	Name: "header.delete", Oracle: "clear_header", New: func() Spec { return &ClearHeader{} },
-	Moved: "`at` ← `section`",
+	Name: "header.delete", New: func() Spec { return &ClearHeader{} },
 	Rules: sectionRules[ClearHeader](`{"op":"header.delete","at":"section:0"}`), Track: EmptiesStory, Direct: OwnPath,
 	TrackGuards: storyDeleteGuards,
 }

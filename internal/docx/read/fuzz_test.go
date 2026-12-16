@@ -151,8 +151,7 @@ func indexOf(s, sub string) int {
 	return -1
 }
 
-// authored are the fixtures under testdata/docx, built by richDoc; the
-// parity oracle runs them as its "authored" set.
+// authored are the fixtures under testdata/docx, built by richDoc.
 var authored = map[string]bool{"rich.docx": false, "rich-bare-text.docx": true}
 
 // TestAuthoredFixtures keeps testdata/docx equal to what richDoc builds;

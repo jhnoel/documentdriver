@@ -7,23 +7,10 @@
 // whose tags give the contract's field name, default, plan enum, the
 // WordprocessingML simple type a stored value must satisfy, and doc
 // text) and its Run. An entry holds the validation rules, the
-// change-mode class, how direct mode is made, and the docxdriver 0.5.2
-// operation it runs as with what the contract fixes or moves.
-// tools/schemagen generates the plan JSON Schema and the operation
-// reference (docs/docx-plan.md) from the table.
-//
-// docxdriver's side of the mapping is a record (OracleOps): its 34
-// operations with their fields and rule examples, which the parity
-// baseline is keyed by. FromOracle translates a docxdriver plan into the
-// contract's grammar; the differential test (oracle_test.go) checks that
-// each recorded docxdriver plan, translated, is accepted or refused as
-// docxdriver's recorded verdict says, with the same code, apart from the
-// cases listed in Differences.
+// change-mode class and how direct mode is made. tools/schemagen
+// generates the plan JSON Schema and the operation reference
+// (docs/docx-plan.md) from the table.
 //
 // NewPlan builds a plan from Go values. Plans are JSON only: the docx
 // CLI does not read TOML.
-//
-// revision.accept, revision.reject, paragraph.format and paragraph.insert
-// run; every other Spec's Run returns ErrNotImplemented until its
-// operation is ported.
 package ops

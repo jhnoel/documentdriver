@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestPlanStyles checks the public decoder and canonical preview input.
+// TestPlanStyles checks the public decoder and canonical JSON.
 func TestPlanStyles(t *testing.T) {
 	for _, tc := range []struct{ mode, styles, field string }{
 		{"direct", `[{"type":"character","id":"Key","css":"color:#123456"}]`, ""},
@@ -30,10 +30,10 @@ func TestPlanStyles(t *testing.T) {
 		if len(errs) > 0 || len(p.Styles) != 1 {
 			t.Fatal(errs)
 		}
-		key := p.PreviewKey()
+		with := p.CanonicalJSON()
 		p.Styles = nil
-		if p.PreviewKey() == key {
-			t.Fatal("styles not covered by preview")
+		if p.CanonicalJSON() == with {
+			t.Fatal("canonical JSON leaves the styles out")
 		}
 	}
 }

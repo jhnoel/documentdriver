@@ -6,67 +6,65 @@ A docx plan is a JSON object in the grammar of the agent contract (`docs/contrac
 `sha256:` hash of the document it was written against), `author`, `change_mode` (`track` or `direct`)
 optional `styles` (direct only, an array of new styles with `id`, `css`, optional `type` and `based_on`),
 and `ops`, the operations in order. `docs/docx-plan.schema.json` is its JSON Schema. Plans are JSON
-only. The operation names and fields are the contract's; each operation names the docxdriver 0.5.2
-operation it runs as, which `tools/oracle` translates plans by for parity runs.
+only. The operation names and fields are the contract's.
 
-A rejected plan gets one diagnostic: `invalid_json` (syntax, with the position), `invalid_plan`
-(an unknown, missing or mistyped field or a malformed value), `empty_plan`, `invalid_author`, or
-`invalid_operation` (the first operation that breaks a rule below, or a malformed address; `path`
-names the field).
+A rejected plan gets every fault found without the document, each with a `path`: `invalid_json`
+(syntax, with the position), `invalid_plan` (an unknown, missing or mistyped field or a malformed
+value) or `invalid_operation` (an operation that breaks a rule below, or a malformed address).
 
-Lengths are points in multiples of 0.05 (stored as twentieths of a point); indents may be
-negative (-100000 to 100000), other lengths may not. Paragraph addresses are eight uppercase
+Lengths are points in multiples of 0.05 (stored as twentieths of a point), 0 to 1584; indents
+are -1584 to 1584. Paragraph addresses are eight uppercase
 hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, section 6, gives them.
 
 ## Operations
 
-| Operation | Runs as docxdriver's | Change mode | Rules |
-| --- | --- | --- | --- |
-| [`text.replace`](#textreplace) | `replace_text` | Exact | 3 |
-| [`text.revise`](#textrevise) | `revise_text` | Exact | 7 |
-| [`text.insert`](#textinsert) | – (new) | Exact | 5 |
-| [`text.format`](#textformat) | `format_text` | Exact | 7 |
-| [`paragraph.insert`](#paragraphinsert) | `insert_paragraph` | Exact | 2 |
-| [`paragraph.replace`](#paragraphreplace) | `replace_paragraph` | Exact | 1 |
-| [`paragraph.delete`](#paragraphdelete) | `delete_paragraphs` | Exact | 1 |
-| [`paragraph.format`](#paragraphformat) | `format_paragraph` | Exact | 8 |
-| [`list.set`](#listset) | `set_list` | Exact | 6 |
-| [`equation.replace`](#equationreplace) | `replace_equation` | Exact | 2 |
-| [`equation.delete`](#equationdelete) | `delete_equation` | Exact | 1 |
-| [`table.insert`](#tableinsert) | `insert_table` | Exact | 4 |
-| [`table.delete`](#tabledelete) | `edit_table (action.kind "delete")` | Exact | 1 |
-| [`table.format`](#tableformat) | `format_table` | Exact | 33 |
-| [`row.insert`](#rowinsert) | `edit_table (action.kind "insert_rows")` | Exact | 3 |
-| [`row.delete`](#rowdelete) | `edit_table (action.kind "delete_rows")` | Exact | 2 |
-| [`row.format`](#rowformat) | `format_row` | Exact | 5 |
-| [`column.insert`](#columninsert) | `edit_table (action.kind "insert_columns")` | DirectOnly | 3 |
-| [`column.delete`](#columndelete) | `edit_table (action.kind "delete_columns")` | DirectOnly | 2 |
-| [`cell.merge`](#cellmerge) | `edit_table (action.kind "merge_cells")` | DirectOnly | 2 |
-| [`cell.split`](#cellsplit) | `edit_table (action.kind "split_cell")` | DirectOnly | 1 |
-| [`cell.format`](#cellformat) | `format_cell` | Exact | 29 |
-| [`section.set_margins`](#sectionset_margins) | `set_page_margins` | Exact | 3 |
-| [`section.set_layout`](#sectionset_layout) | `set_section_layout` | Exact | 16 |
-| [`section.set_boundary`](#sectionset_boundary) | `set_section_boundary` | DirectOnly | 2 |
-| [`section.set_first_page`](#sectionset_first_page) | `set_first_page_mode` | Exact | 1 |
-| [`document.set_even_odd_headers`](#documentset_even_odd_headers) | `set_even_and_odd_headers` | DirectOnly | 0 |
-| [`document.set_properties`](#documentset_properties) | – (new) | Untracked | 1 |
-| [`header.set`](#headerset) | `set_header` | KeepsAdditions | 2 |
-| [`header.delete`](#headerdelete) | `clear_header` | EmptiesStory | 1 |
-| [`footer.set`](#footerset) | `set_footer` | ComplexField | 2 |
-| [`footer.delete`](#footerdelete) | `clear_footer` | EmptiesStory | 1 |
-| [`comment.add`](#commentadd) | `comment_add` | Untracked | 3 |
-| [`comment.reply`](#commentreply) | `comment_reply` | Untracked | 2 |
-| [`comment.set_status`](#commentset_status) | `comment_set_status` | Untracked | 1 |
-| [`comment.delete`](#commentdelete) | `comment_delete` | Untracked | 1 |
-| [`bookmark.add`](#bookmarkadd) | `bookmark_add` | Untracked | 4 |
-| [`bookmark.rename`](#bookmarkrename) | `bookmark_rename` | Untracked | 2 |
-| [`bookmark.move`](#bookmarkmove) | `bookmark_move` | Untracked | 4 |
-| [`bookmark.delete`](#bookmarkdelete) | `bookmark_delete` | Untracked | 1 |
-| [`revision.accept`](#revisionaccept) | `revision_settle (action "accept")` | Untracked | 4 |
-| [`revision.reject`](#revisionreject) | `revision_settle (action "reject")` | Untracked | 4 |
-| [`revision.convert_to_formatting`](#revisionconvert_to_formatting) | `convert_revisions_to_formatting` | Untracked | 4 |
+| Operation | Change mode | Rules |
+| --- | --- | --- |
+| [`text.replace`](#textreplace) | Exact | 3 |
+| [`text.revise`](#textrevise) | Exact | 7 |
+| [`text.insert`](#textinsert) | Exact | 5 |
+| [`text.format`](#textformat) | Exact | 7 |
+| [`paragraph.insert`](#paragraphinsert) | Exact | 2 |
+| [`paragraph.replace`](#paragraphreplace) | Exact | 1 |
+| [`paragraph.delete`](#paragraphdelete) | Exact | 1 |
+| [`paragraph.format`](#paragraphformat) | Exact | 8 |
+| [`list.set`](#listset) | Exact | 6 |
+| [`equation.replace`](#equationreplace) | Exact | 2 |
+| [`equation.delete`](#equationdelete) | Exact | 1 |
+| [`table.insert`](#tableinsert) | Exact | 4 |
+| [`table.delete`](#tabledelete) | Exact | 1 |
+| [`table.format`](#tableformat) | Exact | 33 |
+| [`row.insert`](#rowinsert) | Exact | 3 |
+| [`row.delete`](#rowdelete) | Exact | 2 |
+| [`row.format`](#rowformat) | Exact | 5 |
+| [`column.insert`](#columninsert) | DirectOnly | 3 |
+| [`column.delete`](#columndelete) | DirectOnly | 2 |
+| [`cell.merge`](#cellmerge) | DirectOnly | 2 |
+| [`cell.split`](#cellsplit) | DirectOnly | 1 |
+| [`cell.format`](#cellformat) | Exact | 29 |
+| [`section.set_margins`](#sectionset_margins) | Exact | 3 |
+| [`section.set_layout`](#sectionset_layout) | Exact | 16 |
+| [`section.set_boundary`](#sectionset_boundary) | DirectOnly | 2 |
+| [`section.set_first_page`](#sectionset_first_page) | Exact | 1 |
+| [`document.set_even_odd_headers`](#documentset_even_odd_headers) | DirectOnly | 0 |
+| [`document.set_properties`](#documentset_properties) | Untracked | 1 |
+| [`header.set`](#headerset) | KeepsAdditions | 2 |
+| [`header.delete`](#headerdelete) | EmptiesStory | 1 |
+| [`footer.set`](#footerset) | ComplexField | 2 |
+| [`footer.delete`](#footerdelete) | EmptiesStory | 1 |
+| [`comment.add`](#commentadd) | Untracked | 3 |
+| [`comment.reply`](#commentreply) | Untracked | 2 |
+| [`comment.set_status`](#commentset_status) | Untracked | 1 |
+| [`comment.delete`](#commentdelete) | Untracked | 1 |
+| [`bookmark.add`](#bookmarkadd) | Untracked | 4 |
+| [`bookmark.rename`](#bookmarkrename) | Untracked | 2 |
+| [`bookmark.move`](#bookmarkmove) | Untracked | 4 |
+| [`bookmark.delete`](#bookmarkdelete) | Untracked | 1 |
+| [`revision.accept`](#revisionaccept) | Untracked | 4 |
+| [`revision.reject`](#revisionreject) | Untracked | 4 |
+| [`revision.convert_to_formatting`](#revisionconvert_to_formatting) | Untracked | 4 |
 
-Change-mode classes (docxdriver's tests/change_mode.rs): Exact records revisions only (accept-all
+Change-mode classes: Exact records revisions only (accept-all
 gives the direct result, reject-all the input); KeepsAdditions keeps an empty new header on
 reject-all; EmptiesStory leaves an empty story on accept-all; ComplexField writes simple fields as
 complex field runs; DirectOnly is refused in track mode; Untracked applies directly in both modes.
@@ -1028,112 +1026,3 @@ Change mode: Untracked.
 TableWidth: `{"unit": "auto"}`, `{"unit": "points", "value": <points>}` or
 `{"unit": "percent", "value": <0 < n <= 100>}`. LineSpacing: `{"mode": "multiple", "value": <number>}`,
 `{"mode": "exact" | "at_least", "value": <points>}`.
-
-## Intended differences from docxdriver 0.5.2
-
-Parity with docxdriver's plan parsing is on whether a plan is accepted and, when it is refused, the
-code (docs/plan.md, decision 2); names, fields, messages and paths are the contract's. The
-differential test (internal/docx/ops/oracle_test.go) translates each recorded docxdriver plan into
-the contract's grammar (ops.FromOracle), compares the outcome with the recorded oracle result and
-fails on any difference not listed here.
-
-| Class | Why |
-| --- | --- |
-| positional-form | serde accepts a struct (the plan, a format, an edit) or an internally or adjacently tagged enum (an operation, a table edit, a line spacing) written as a JSON array of its fields in declaration order. The plan schema allows only objects, and a positional plan is unreadable and breaks silently when a field is added, so the Go parser refuses arrays where objects are expected. |
-| enum-map-form | serde accepts a unit enum value (change_mode, position, highlight, …) written as a one-key map {"track": null}, and reports an empty or larger map as "expected map with a single key". The schema allows only the string; the Go parser refuses maps with "invalid type: map, expected a string". |
-| unit-variant-members | serde ignores members next to the tag of a unit variant ({"unit": "auto", "value": 3}, {"kind": "delete", "x": 1}) despite deny_unknown_fields, so a mistyped edit is silently dropped. The Go parser refuses them as unknown fields. |
-| latex-equation | The docx CLI takes equations as LaTeX only (planner decision): equation.replace has a required `latex` field where docxdriver's replace_equation has `mathml`, and canonical JSON holds the canonical LaTeX (math.CanonicalLaTeX), and malformed LaTeX is an invalid_operation at `latex`. A docxdriver plan with `mathml` gets the unknown-field error; docxdriver refuses `latex` the same way. The schema's replace_equation variant differs accordingly. |
-| variant-index | serde accepts an integer tag as a variant index ({"kind": 3} is delete_columns). The schema allows only names; the Go parser refuses integers as it refuses other non-string tags. |
-| contract-addresses | The contract names a section by one address (`at`: section:N, section:final or a section alias) where docxdriver has two fields, a number (`section`) and a handle (`section_handle`), and refuses a plan that gives both. FromOracle cannot say "both" in the contract's grammar, so it keeps the two docxdriver fields and the plan is refused as having unknown fields (invalid_plan) where docxdriver refuses it by rule (invalid_operation). |
-| null-refused | serde reads null as an absent optional field. The contract's decoder (internal/cli, shared with pptx) refuses null everywhere: a plan leaves a field out instead, so a null that was meant as a value is never silently dropped. |
-| duplicate-keys | serde_json keeps the last of duplicate object keys, so {"select":"x","select":"z"} means z. The contract's parser refuses duplicate keys (invalid_json): which one was meant cannot be known. |
-| nesting-limit | serde_json stops at 127 levels of nesting (its recursion limit is 128 including the outermost value's frame); the shared parser takes 128 levels and then refuses the value as a plan (invalid_plan). Either way the text is refused. |
-| stored-para-ids | docxdriver refuses a paragraph address outside 00000001 to 7FFFFFFF (ECMA-376's range for w14:paraId) and rewrites such a stored id to a fresh provisional one on every read and save. A stored id of eight hex digits is the paragraph's address in the contract whatever its value (§6; tools/oracle/baseline/README.md item 14), and read shows it, so a plan takes it (§7: read never writes markup apply refuses); the tool never mints such an id. A plan naming one that no paragraph holds is refused at apply (not_found). |
-| address-code | docxdriver refuses a malformed paragraph address (not eight upper-case hex digits with an optional ~N, or an alias name that is not [A-Za-z_][A-Za-z0-9_]*) a malformed table anchor and a malformed revision address (revision: followed by anything but a decimal id with an optional ~k, k from 2) as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as pptx, xlsx and vsdx refuse a malformed address, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together. |
-| length-value-code | docxdriver refuses a length that is a number but not one its field takes (negative where it cannot be, past ±100000pt for an indent, not a multiple of 0.05pt) as invalid_plan. The contract keeps invalid_plan for the plan's shape (§2) and names invalid_operation for a value that breaks a rule, as the docx table and section range errors and the other tools do, so the docx CLI refuses these at the field with invalid_operation, still found with the plan and reported together. |
-| revision-selection | docxdriver's convert_revisions_to_formatting has a required `target` (all, one id or one author); the contract says the same with three optional fields (`all`, `at`, `author`), so a plan that says neither `at` nor `all` breaks a rule (invalid_operation) where docxdriver's is missing a field (invalid_plan). |
-| literal-select | docxdriver refuses a select (text.replace, text.insert, text.format, text.revise's edits, comment.add, bookmark.add and bookmark.move) holding "&lt;" when the operation runs, as markup (operation_failed, "select must be plain text without HTML markup"), so text find reports cannot be edited. The contract matches every character of select literally, &lt; and & included (§6, Text selection; ruling B48), so such a select is matched as text, and one the paragraph does not hold is not_found. Both sides parse the plan alike, so no case below shows it; the write baseline's rows marked B48 in tools/oracle/baseline/known/write-ops.tsv do. |
-| word-length-bounds | docxdriver bounds paragraph spacing, page margins and font size below only: a huge value is written int64-saturated (w:before="9223372036854775807") or as w:sz="2000000000", and a font size between half-points is stored rounded, so read shows another value. The contract refuses (invalid_operation at the field) spacing and margins over 1584 points (Word's largest page) and a font size that is not whole half-points from 1 to 1638 points (Word's range; w:ST_HpsMeasure is wider). |
-
-### Cases
-
-| Class | Case | docxdriver | Go |
-| --- | --- | --- | --- |
-| latex-equation | `rule/replace_equation/0` | invalid_plan | invalid_operation |
-| latex-equation | `rule/replace_equation/1` | invalid_plan | invalid_operation |
-| latex-equation | `valid/0` | invalid_plan | ok |
-| latex-equation | `valid/0/direct` | invalid_plan | ok |
-| latex-equation | `valid/1` | ok | invalid_plan |
-| latex-equation | `src/crates/docxdriver-core/tests/change_mode.rs:358` | ok | invalid_plan |
-| enum-map-form | `serde/15` | ok | invalid_plan |
-| unit-variant-members | `serde/25` | ok | invalid_plan |
-| positional-form | `serde/30` | invalid_operation | invalid_plan |
-| unit-variant-members | `serde/33` | ok | invalid_plan |
-| positional-form | `serde/95` | ok | invalid_plan |
-| positional-form | `serde/100` | ok | invalid_plan |
-| positional-form | `serde/126` | ok | invalid_plan |
-| enum-map-form | `serde/140` | ok | invalid_plan |
-| enum-map-form | `serde/178` | ok | invalid_plan |
-| positional-form | `serde/195` | ok | invalid_plan |
-| contract-addresses | `rule/set_section_layout/0` | invalid_operation | invalid_plan |
-| revision-selection | `serde/158` | invalid_plan | invalid_operation |
-| duplicate-keys | `serde/71` | ok | invalid_json |
-| duplicate-keys | `serde/72` | invalid_plan | invalid_json |
-| duplicate-keys | `serde/73` | invalid_plan | invalid_json |
-| null-refused | `serde/80` | ok | invalid_plan |
-| null-refused | `serde/102` | ok | invalid_plan |
-| null-refused | `serde/125` | ok | invalid_plan |
-| null-refused | `serde/144` | ok | invalid_plan |
-| null-refused | `valid/39` | ok | invalid_plan |
-| null-refused | `valid/39/direct` | ok | invalid_plan |
-| stored-para-ids | `serde/74` | invalid_plan | ok |
-| stored-para-ids | `serde/75` | invalid_plan | ok |
-| stored-para-ids | `src/packages/docxdriver/README.md:190#3` | invalid_plan | ok |
-| nesting-limit | `serde/depth128` | invalid_json | invalid_plan |
-| word-length-bounds | `valid/26` | ok | invalid_operation |
-| word-length-bounds | `valid/27` | ok | invalid_operation |
-| word-length-bounds | `valid/27/direct` | ok | invalid_operation |
-| word-length-bounds | `valid/28` | ok | invalid_operation |
-| word-length-bounds | `valid/31` | ok | invalid_operation |
-| word-length-bounds | `valid/32` | ok | invalid_operation |
-| word-length-bounds | `valid/33` | ok | invalid_operation |
-| word-length-bounds | `valid/33/direct` | ok | invalid_operation |
-| word-length-bounds | `valid/34` | ok | invalid_operation |
-| word-length-bounds | `valid/35` | ok | invalid_operation |
-| word-length-bounds | `valid/36` | ok | invalid_operation |
-| word-length-bounds | `valid/36/direct` | ok | invalid_operation |
-| word-length-bounds | `valid/37` | ok | invalid_operation |
-| word-length-bounds | `valid/38` | ok | invalid_operation |
-| address-code | `serde/38` | invalid_plan | invalid_operation |
-| address-code | `serde/39` | invalid_plan | invalid_operation |
-| address-code | `serde/40` | invalid_plan | invalid_operation |
-| address-code | `serde/76` | invalid_plan | invalid_operation |
-| address-code | `serde/77` | invalid_plan | invalid_operation |
-| address-code | `serde/78` | invalid_plan | invalid_operation |
-| address-code | `serde/134` | invalid_plan | invalid_operation |
-| address-code | `serde/135` | invalid_plan | invalid_operation |
-| address-code | `serde/136` | invalid_plan | invalid_operation |
-| address-code | `serde/137` | invalid_plan | invalid_operation |
-| address-code | `serde/150` | invalid_plan | invalid_operation |
-| address-code | `serde/44` | invalid_plan | invalid_operation |
-| address-code | `serde/45` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/change_mode.rs:604` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:1150` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:1158` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/formatting_fidelity.rs:954` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/html_e2e.rs:922` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/html_e2e.rs:982` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/revision_time.rs:8` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/revision_time.rs:9` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/typed_api.rs:707` | invalid_plan | invalid_operation |
-| address-code | `src/crates/docxdriver-core/tests/typed_api.rs:717` | invalid_plan | invalid_operation |
-| address-code | `src/docs/superpowers/plans/2026-08-11-docxdriver-mcp-server.md:148` | invalid_plan | invalid_operation |
-| length-value-code | `serde/17` | invalid_plan | invalid_operation |
-| length-value-code | `serde/18` | invalid_plan | invalid_operation |
-| length-value-code | `serde/110` | invalid_plan | invalid_operation |
-| length-value-code | `serde/113` | invalid_plan | invalid_operation |
-| length-value-code | `serde/116` | invalid_plan | invalid_operation |
-| length-value-code | `serde/117` | invalid_plan | invalid_operation |
-| length-value-code | `serde/118` | invalid_plan | invalid_operation |
-| length-value-code | `serde/120` | invalid_plan | invalid_operation |
-| length-value-code | `serde/131` | invalid_plan | invalid_operation |

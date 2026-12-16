@@ -28,8 +28,7 @@ type InsertParagraph struct {
 
 // opParagraphInsert is paragraph.insert's entry in the operation table.
 var opParagraphInsert = OpDef{
-	Name: "paragraph.insert", Oracle: "insert_paragraph", New: func() Spec { return &InsertParagraph{} },
-	Moved: "`html` ← `with`",
+	Name: "paragraph.insert", New: func() Spec { return &InsertParagraph{} },
 	Rules: insertParagraphRules,
 }
 

@@ -1,4 +1,4 @@
-.PHONY: build test vet fmt norequire wasip1 check corpus fuzz tools tool-golangci-lint tool-govulncheck lint vuln race repro release release-check release-smoke publish ship ci hooks powerpoint-smoke word-smoke excel-smoke conformance oracle-write-gen oracle-write-record oracle-write-compare oracle-write-gate vsdx-schema vsdx-schema-check ooxml-strict-schema
+.PHONY: build test vet fmt norequire wasip1 check corpus fuzz tools tool-golangci-lint tool-govulncheck lint vuln race repro release release-check release-smoke publish ship ci hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
 
 # Builds and tests are pure Go: no cgo. The one exception is `make race`,
 # because the race detector needs cgo on macOS and Linux (see below).
@@ -442,29 +442,6 @@ conformance:
 		--repo-plans eval/plans --tasks eval/tasks --corpus "$$(go run ./tools/corpusdir)" \
 		--docx-cli bin/docx $$docx $(CONFORMANCE_ARGS)
 	uv run --script tools/conformance/test_ooxml_conformance.py
-
-# The docx write baseline (tools/oracle/baseline/write, README there):
-# every plan in the agent contract's form, run by the pinned docxdriver
-# 0.5.2 (translated down) in track and direct mode. Needs the oracle CLI
-# (bin/oracle-target, or DOCX_ORACLE), the docxdriver checkout and its
-# corpus. OPS narrows to a comma-separated list of docxdriver op names,
-# e.g. make oracle-write-compare OPS=format_paragraph,set_page_margins
-OPS ?=
-oracle-write-gen:
-	go run ./tools/oracle write gen
-
-oracle-write-record:
-	go run ./tools/oracle write record $(if $(OPS),-ops $(OPS))
-
-oracle-write-compare:
-	go run ./tools/oracle write compare $(if $(OPS),-ops $(OPS))
-
-# The write-parity gate: the full, unnarrowed compare, which fails on any
-# differ, no-baseline or not-implemented run. A narrowed compare (OPS) is
-# for a wave's triage only; its counts never stand for the gate.
-oracle-write-gate:
-	@[ -z "$(OPS)" ] || { echo "oracle-write-gate runs every operation; unset OPS"; exit 2; }
-	go run ./tools/oracle write compare -require-implemented
 
 # ooxml-strict-schema fetches the ECMA-376 Part 1 5th edition Strict
 # XML schemas into the gitignored cache ($OOXML_STRICT_SCHEMA, default

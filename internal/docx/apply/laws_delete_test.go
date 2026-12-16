@@ -128,7 +128,7 @@ func deleteInputs(t *testing.T) []string {
 	}
 	ins := lawInputs(t)
 	for _, f := range []string{"mixed.docx", "sections.docx"} {
-		ins = append(ins, filepath.Join(root, "tools", "oracle", "testdata", "write", f))
+		ins = append(ins, filepath.Join(root, "tools", "conformance", "docx", "sources", f))
 	}
 	return ins
 }
@@ -157,7 +157,7 @@ func TestDeleteParagraphsLaws(t *testing.T) {
 			plans["two"] = atJSON(ids[len(ids)/2-1], ids[len(ids)/2])
 			plans["all"] = atJSON(ids...)
 		}
-		if strings.Contains(in, filepath.Join("testdata", "write")) {
+		if strings.Contains(in, filepath.Join("docx", "sources")) {
 			for i, id := range ids {
 				plans["paragraph "+string(rune('a'+i%26))+id] = atJSON(id)
 			}

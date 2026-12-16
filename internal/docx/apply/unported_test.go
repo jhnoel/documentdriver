@@ -35,7 +35,7 @@ func TestUnportedOpsRefuse(t *testing.T) {
 			first := &ops.FormatParagraph{At: ops.OneParagraph("0000000A"), Alignment: new("center")}
 			p := &ops.Plan{Base: base, Author: "Ann", ChangeMode: mode,
 				Ops: []ops.Op{{Name: "paragraph.format", Spec: first}, {Name: d.Name, Spec: spec}}}
-			for _, opt := range []Options{{View: viewOpt}, {Commit: p.PreviewKey(), Now: "2026-01-01T00:00:00Z", View: viewOpt}} {
+			for _, opt := range []Options{{View: viewOpt}, {Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt}} {
 				r, err := Run(path, p, opt)
 				if err != nil {
 					t.Fatalf("%s %s: %v", d.Name, mode, err)

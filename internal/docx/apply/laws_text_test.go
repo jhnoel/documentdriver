@@ -263,7 +263,7 @@ func writeFixture(t *testing.T, name string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(root, "tools", "oracle", "testdata", "write", name)
+	return filepath.Join(root, "tools", "conformance", "docx", "sources", name)
 }
 
 // runInPlace is runPlan for the value laws, which also apply a plan to
@@ -285,7 +285,7 @@ func runInPlace(src, dst, mode, opsJSON string) error {
 	if r.Outcome == Rejected {
 		return refusal{r.Diagnostic}
 	}
-	c, err := runText(dst, text, Options{Commit: r.PreviewKey, Now: "2026-01-01T00:00:00Z", View: viewOpt})
+	c, err := runText(dst, text, Options{Commit: true, Now: "2026-01-01T00:00:00Z", View: viewOpt})
 	if err != nil {
 		return err
 	}

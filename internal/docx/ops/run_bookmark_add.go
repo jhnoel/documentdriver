@@ -10,7 +10,7 @@ type BookmarkAdd struct {
 
 // opBookmarkAdd is bookmark.add's entry in the operation table.
 var opBookmarkAdd = OpDef{
-	Name: "bookmark.add", Oracle: "bookmark_add", New: func() Spec { return &BookmarkAdd{} },
+	Name: "bookmark.add", New: func() Spec { return &BookmarkAdd{} },
 	Rules: bookmarkAddRules, Track: Untracked, Direct: Same,
 }
 

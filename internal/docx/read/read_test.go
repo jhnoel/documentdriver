@@ -498,7 +498,7 @@ func unitFixtures(t *testing.T) []string {
 	var out []string
 	for _, g := range []string{
 		filepath.Join(root, "testdata", "docx", "*.docx"),
-		filepath.Join(root, "tools", "oracle", "testdata", "write", "*.docx"),
+		filepath.Join(root, "tools", "conformance", "docx", "sources", "*.docx"),
 	} {
 		m, err := filepath.Glob(g)
 		if err != nil {

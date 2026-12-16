@@ -1,14 +1,12 @@
 // Package apply runs a docx plan: open the package as a plan transaction,
 // repair paragraph identity, run the operations in their change mode,
-// check the result against the integrity gate and save it, as docxdriver
-// 0.5.2's plan command does (api.rs execute_plan and fold_typed). Run
+// check the result against the integrity gate and save it. Run
 // returns a Result value (outcome, diagnostic, report of the operations
 // that applied, changed parts and the markup of the changed paragraphs
 // from the HTML projection of the saved snapshot); the CLI renders it.
 //
-// Intended difference from docxdriver: a plan that changes nothing writes
-// nothing (docxdriver re-serialises and writes the package, persisting the
-// paragraph-id repair, which reads the same).
+// A plan that changes nothing writes nothing, not even the repair of a
+// duplicate paragraph id.
 package apply
 
 import (
@@ -35,18 +33,19 @@ import (
 )
 
 // PreviewTime is the stamp a review without a given time writes into its
-// discarded dry run (api.rs PREVIEW_TIME).
+// discarded dry run.
 const PreviewTime = "2000-01-01T00:00:00Z"
 
 // Options control a run.
 type Options struct {
-	// Commit is the preview key: set, the plan commits (when it matches);
-	// empty, the plan is reviewed and nothing is written.
-	Commit string
+	// Commit writes the result; false, the plan is reviewed and nothing
+	// is written.
+	Commit bool
 	// Out is the file a commit writes; "" writes the input in place.
 	Out string
-	// Now is the revision time a caller gave (DOCXDRIVER_NOW), "" for none:
-	// a review then stamps PreviewTime and a commit the clock's time.
+	// Now is the revision time a caller gave (docx apply --clock), "" for
+	// none: a review then stamps PreviewTime and a commit the time of
+	// IDs's clock.
 	Now string
 	// PreviewClock: a dry run (no Commit) stamps the clock's
 	// time instead of PreviewTime; a given Now still wins.
@@ -89,18 +88,16 @@ type Outcome string
 // The outcomes.
 const (
 	Previewed Outcome = "previewed" // reviewed; nothing written
-	Committed Outcome = "committed" // the preview key matched; saved
+	Committed Outcome = "committed" // saved
 	Rejected  Outcome = "rejected"  // refused; nothing written
 )
 
 // Diagnostic is why a plan was rejected: a code, a message, and the
-// offending field's path ("ops[2].format.width") and plan-text span when
-// known, the detail that says what is wrong with the target when an
+// offending field's path ("ops[2].format.width") when known, the detail that says what is wrong with the target when an
 // operation gave one, and, on an ambiguous refusal, how many matches
 // the selection or address has.
 type Diagnostic struct {
 	Code, Message, Path, Detail string
-	Span                        *ops.Span
 	Matches                     int
 }
 
@@ -126,8 +123,6 @@ type Result struct {
 	Source string
 	// Plan is the parsed plan (nil when it did not parse).
 	Plan *ops.Plan
-	// PreviewKey is the key that commits this plan against this input.
-	PreviewKey string
 	// Diagnostic is set when the outcome is Rejected.
 	Diagnostic *Diagnostic
 	// Report is set once the operations ran (also for some rejections).
@@ -202,10 +197,6 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	if string(p.Base) != res.Source {
 		return reject(&Diagnostic{Code: "source_mismatch", Message: "plan base does not match input bytes", Path: "base"}, nil)
 	}
-	res.PreviewKey = p.PreviewKey()
-	if opt.Commit != "" && opt.Commit != res.PreviewKey {
-		return reject(&Diagnostic{Code: "preview_key_mismatch", Message: "preview key does not match source and canonical plan", Path: "preview_key"}, nil)
-	}
 	now, bad := revisionTime(opt)
 	if bad != nil {
 		return reject(bad, nil)
@@ -226,18 +217,18 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		res.Aliases = map[string]string{}
 	}
 	res.Outcome = Previewed
-	if opt.Commit != "" {
+	if opt.Commit {
 		res.Outcome = Committed
 	}
 	return res, nil
 }
 
-// revisionTime is api.rs revision_time: a review without a given time
+// revisionTime is the time revisions are stamped with: a review without a given time
 // stamps PreviewTime; a given time must be a real UTC second; otherwise
 // the clock's.
 func revisionTime(opt Options) (time.Time, *Diagnostic) {
 	if opt.Now == "" {
-		if opt.Commit == "" && !opt.PreviewClock {
+		if !opt.Commit && !opt.PreviewClock {
 			t, _ := time.Parse(revise.DateLayout, PreviewTime) //nolint:errcheck // a constant that parses
 			return t, nil
 		}
@@ -450,7 +441,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	// bytes and a commit writes them. The gate parses every changed part
 	// and refuses one that is not well formed (an "xml:" finding the input
 	// lacks), so the seal does not tokenise them first.
-	_, err = tx.FinishSealed(plan.Options{DryRun: opt.Commit == "", Out: opt.Out, Unchecked: true}, func(out []byte) (*plan.Result, error) {
+	_, err = tx.FinishSealed(plan.Options{DryRun: !opt.Commit, Out: opt.Out, Unchecked: true}, func(out []byte) (*plan.Result, error) {
 		// One check of the output: the gate's, whose findings on the
 		// changed parts are the hazards.
 		gate := opt.gate

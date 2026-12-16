@@ -61,11 +61,11 @@ func TestScalingProperty(t *testing.T) {
 			if c.pre != nil {
 				specs = append([]ops.Spec{c.pre(mid)}, specs...)
 			}
-			p, d := ops.ParsePlanJSON(planOf(t, path, mode, specs...))
+			p, d := ops.ParsePlan(planOf(t, path, mode, specs...))
 			if d != nil {
-				return nil, fmt.Errorf("%s", d.Message)
+				return nil, fmt.Errorf("%s", d)
 			}
-			opt := Options{Commit: p.PreviewKey(), Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
+			opt := Options{Commit: true, Out: filepath.Join(t.TempDir(), "out.docx"), Now: "2026-01-01T00:00:00Z", View: viewOpt}
 			return func() error {
 				r, err := Run(path, p, opt)
 				if err == nil && r.Outcome != Committed {

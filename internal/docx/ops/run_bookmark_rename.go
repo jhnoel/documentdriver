@@ -8,8 +8,7 @@ type BookmarkRename struct {
 
 // opBookmarkRename is bookmark.rename's entry in the operation table.
 var opBookmarkRename = OpDef{
-	Name: "bookmark.rename", Oracle: "bookmark_rename", New: func() Spec { return &BookmarkRename{} },
-	Moved: "`at` `bookmark:Name` ← `name`; `name` ← `new_name`",
+	Name: "bookmark.rename", New: func() Spec { return &BookmarkRename{} },
 	Rules: bookmarkRenameRules, Track: Untracked, Direct: Same,
 }
 
