@@ -67,17 +67,19 @@ func TestTextReplaceV1(t *testing.T) {
 
 // TestTextReplaceV2Master checks the TRP row: V2 at page0 "Process"
 // to "Step" with all gives s1 the local Text `<cp IX='0'/>Step\n`
-// with no local Character or Paragraph row, html `<p>Step</p>` with
-// text origin local, and the resolver's Character row 0 Style still
-// "2" with origin master.
+// with no local Character or Paragraph row, html `<p><i>Step</i></p>`
+// with text origin local (ruling B78: the text keeps its master's
+// italic row 0, and read shows the format in force; the value before
+// B78, `<p>Step</p>`, asserted the defect; Visio unconfirmed), and the
+// resolver's Character row 0 Style still "2" with origin master.
 func TestTextReplaceV2Master(t *testing.T) {
 	res, data := replaceRun(t, "v2-master", replacePlan("page0", "Process", "Step", 0, true))
 	if len(res.Changed) != 1 || !strings.Contains(string(res.Changed[0]), `"id":"page0/s1"`) {
 		t.Fatalf("changed %v, want [page0/s1]", res.Changed)
 	}
 	obj := textSetObject(t, data, "page0", "page0/s1")
-	if got, _ := obj["html"].(string); got != `<p>Step</p>` {
-		t.Errorf("html = %q, want <p>Step</p>", got)
+	if got, _ := obj["html"].(string); got != `<p><i>Step</i></p>` {
+		t.Errorf("html = %q, want <p><i>Step</i></p>", got)
 	}
 	origins, _ := obj["origins"].(map[string]any)
 	if origins["html"] != "local" {
@@ -144,7 +146,10 @@ func TestTextReplaceV2Master(t *testing.T) {
 }
 
 // TestTextReplaceV2Identity checks the TRP row: text.set of the V2
-// result's html `<p>Step</p>` on the result writes nothing.
+// result's html `<p><i>Step</i></p>` on the result writes nothing
+// (ruling B78: read shows the master's italic under the local Text;
+// the html before B78, `<p>Step</p>`, was the defect's; Visio
+// unconfirmed).
 func TestTextReplaceV2Identity(t *testing.T) {
 	_, data := replaceRun(t, "v2-master", replacePlan("page0", "Process", "Step", 0, true))
 	path := filepath.Join(t.TempDir(), "result.vsdx")
@@ -152,7 +157,7 @@ func TestTextReplaceV2Identity(t *testing.T) {
 		t.Fatalf("write result: %v", err)
 	}
 	out := filepath.Join(t.TempDir(), "out.vsdx")
-	res, err := apply.Run(path, textSetPlan("page0/s1", `<p>Step</p>`), apply.Options{Out: out})
+	res, err := apply.Run(path, textSetPlan("page0/s1", `<p><i>Step</i></p>`), apply.Options{Out: out})
 	if err != nil {
 		t.Fatalf("identity text.set: %v", err)
 	}

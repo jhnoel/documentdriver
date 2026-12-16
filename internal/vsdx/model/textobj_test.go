@@ -54,14 +54,16 @@ func TestTextV1(t *testing.T) {
 }
 
 // TestTextV2 checks the V2 rows: s1 `<p><i>Process</i></p>` origin
-// master; s2 `<p>Review</p>` local (the master rows are not shown
-// under its own text); s4 `<p>Left</p>` master; s5 `<p>Right</p>`
-// local; s3 HasText false with no html.
+// master; s2 `<p><i>Review</i></p>` local (ruling B78: its own text
+// runs under its master's Character row 0, italic; the rule before
+// B78 showed `<p>Review</p>`, leaving out a format in force; Visio
+// unconfirmed); s4 `<p>Left</p>` master; s5 `<p>Right</p>` local; s3
+// HasText false with no html.
 func TestTextV2(t *testing.T) {
 	d, r := openFixture(t, "v2-master")
 	p := buildPageOf(t, d, r, 0)
 	checkText(t, byID(t, p, "page0/s1"), "<p><i>Process</i></p>", "Process", inherit.Master)
-	checkText(t, byID(t, p, "page0/s2"), "<p>Review</p>", "Review", inherit.Local)
+	checkText(t, byID(t, p, "page0/s2"), "<p><i>Review</i></p>", "Review", inherit.Local)
 	checkText(t, byID(t, p, "page0/s4"), "<p>Left</p>", "Left", inherit.Master)
 	checkText(t, byID(t, p, "page0/s5"), "<p>Right</p>", "Right", inherit.Local)
 	if o := byID(t, p, "page0/s3"); o.HasText || o.HTML != "" || o.Text != "" || o.Origins["html"] != "" {

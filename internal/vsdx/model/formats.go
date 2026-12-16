@@ -11,40 +11,73 @@ import (
 )
 
 // formats builds the Character and Paragraph formats the HTML shows
-// for the shape's text, by the rule of text.Formats: only the cells of
-// owner (the sheet whose Text is shown), Style bits split into Bold,
-// Italic and Underline, Size inches to points (geom.FormatNum), Color
-// through doc.Document.Color, Font the stored face name ("Themed"
-// omitted), HorzAlign 0 to 3, Bullet, BulletStr, IndLeft, IndRight,
-// IndFirst, SpBefore, SpAfter, SpLine. Chunk M5.
-func formats(r *inherit.Resolver, owner *inherit.Shape) text.Formats {
-	if r == nil || owner == nil {
-		return text.Formats{}
-	}
-	below := *owner
-	below.Sheet = nil
+// for the text of shape s, whichever sheet owns the Text (ruling B78):
+// each row s has through its own sheet or its master shape is shown
+// with its effective cells (formatsCells: the shape's local cell, else
+// its master's), each field shown when it differs from the shape's
+// text style chain (inherit.Resolver.StyleBase and StyleCell; ruling
+// B90), a field that chain has no value for always. By the rule of
+// text.Formats: Style bits split into Bold, Italic and
+// Underline, Size inches to points (geom.FormatNum), Color through
+// doc.Document.Color, Font the stored face name ("Themed" omitted),
+// HorzAlign 0 to 3, Bullet, BulletStr, IndLeft, IndRight, IndFirst,
+// SpBefore, SpAfter, SpLine. It also returns the row IXs of each
+// section only a text style holds (the formats' keys are the others),
+// for textOf's note on a row the text names that no sheet stores.
+// Each section's rows are resolved once. Chunk M5.
+func formats(r *inherit.Resolver, s *inherit.Shape) (text.Formats, formatRows) {
 	var out text.Formats
-	charRows := r.Rows(owner, vsd.SectionCharacter)
+	have := formatsInto(r, s, &out)
+	return out, have
+}
+
+// formatsInto is formats writing into out, whose maps it clears and
+// reuses (a page walk keeps one out for all its shapes: the formats
+// only live until the shape's html is rendered).
+func formatsInto(r *inherit.Resolver, s *inherit.Shape, out *text.Formats) formatRows {
+	clear(out.Char)
+	clear(out.Para)
+	if r == nil || s == nil {
+		return formatRows{}
+	}
+	below := r.StyleBase(s)
+	var have formatRows
+	charRows := r.Rows(s, vsd.SectionCharacter)
 	for _, row := range charRows {
-		if row.Origin != inherit.Local || row.Key.RowIX < 0 {
+		if row.Key.RowIX < 0 {
+			continue
+		}
+		if row.Origin == inherit.Style {
+			have.char = append(have.char, row.Key.RowIX)
 			continue
 		}
 		if out.Char == nil {
 			out.Char = make(map[int]text.CharFormat, len(charRows))
 		}
-		out.Char[row.Key.RowIX] = formatsChar(r, owner, &below, row.Key)
+		out.Char[row.Key.RowIX] = formatsChar(r, s, &below, row.Key)
 	}
-	paraRows := r.Rows(owner, vsd.SectionParagraph)
+	paraRows := r.Rows(s, vsd.SectionParagraph)
 	for _, row := range paraRows {
-		if row.Origin != inherit.Local || row.Key.RowIX < 0 {
+		if row.Key.RowIX < 0 {
+			continue
+		}
+		if row.Origin == inherit.Style {
+			have.para = append(have.para, row.Key.RowIX)
 			continue
 		}
 		if out.Para == nil {
 			out.Para = make(map[int]text.ParaFormat, len(paraRows))
 		}
-		out.Para[row.Key.RowIX] = formatsPara(r, owner, &below, row.Key)
+		out.Para[row.Key.RowIX] = formatsPara(r, s, &below, row.Key)
 	}
-	return out
+	return have
+}
+
+// formatRows is the row IXs of the Character and Paragraph sections a
+// shape has only through its text style, in the resolver's order
+// (rarely any: most shapes' rows are on their own sheet or master).
+type formatRows struct {
+	char, para []int
 }
 
 // formatsChar builds the character format of one owner row: Style bits
@@ -120,18 +153,18 @@ func formatsPara(r *inherit.Resolver, owner, below *inherit.Shape, row sheet.Key
 	return f
 }
 
-// formatsCells returns the cell owner stores at key and the inherited
-// cell below owner (the master shape's or the style chain's),
-// reporting whether each is present. A cell the owner does not store,
-// or stores only as inherited (F="Inh"), or holds only through the
-// master or a style, is not present: only a local cell is the owner's
-// formatting.
+// formatsCells returns the effective cell of owner (the shape whose
+// text is shown) at key, from its own sheet or its master shape
+// (inherit.Resolver.ShapeCell), and the text style chain's cell at key
+// (below is the shape's StyleBase; inherit.Resolver.StyleCell),
+// reporting whether each is present. A cell only a style holds is not
+// present: it is not the shape's formatting.
 func formatsCells(r *inherit.Resolver, owner, below *inherit.Shape, key sheet.Key) (sheet.Cell, sheet.Cell, bool, bool) {
-	own, origin, ok := r.Cell(owner, key)
-	if !ok || origin != inherit.Local {
+	own, _, ok := r.ShapeCell(owner, key)
+	if !ok {
 		return sheet.Cell{}, sheet.Cell{}, false, false
 	}
-	inh, _, inhOK := r.Cell(below, key)
+	inh, inhOK := r.StyleCell(below, key)
 	return own, inh, true, inhOK
 }
 

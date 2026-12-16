@@ -73,33 +73,35 @@ func formatsStyleResolver(t *testing.T) *inherit.Resolver {
 func TestFormatsV1(t *testing.T) {
 	r := formatsOpenFixture(t, "v1-minimal")
 	owner := formatsParseShape(t, `<Shape ID='1'><Section N='Character'><Row IX='0'><Cell N='Style' V='1'/></Row></Section></Shape>`, 3)
-	got := formats(r, owner)
+	got, _ := formats(r, owner)
 	want := text.Formats{Char: map[int]text.CharFormat{0: {Bold: "on"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("formats(V1 s1) = %#v, want %#v", got, want)
 	}
 }
 
-// TestFormatsV2 checks the V2 rows: s1 shows its master shape's text,
-// so its owner is master shape 5 (Char {0: {Italic "on"}}); s2 has
-// its own text and no Character or Paragraph rows, so it shows {}.
+// TestFormatsV2 checks the V2 rows (ruling B78: a shape's text shows
+// its effective rows, whichever sheet owns the Text): s1 shows its
+// master shape's text and has the master's row 0 (Char {0: {Italic
+// "on"}}); s2 has its own text and no Character or Paragraph rows of
+// its own, and shows the same master row 0 (italic), where the rule
+// before B78 showed {} (the old value asserted the defect: the format
+// in force did not change, only which sheet owns the Text). That
+// Visio applies the master's rows to a shape's own Text is the
+// inheritance model of docs/vsdx-design.md: Visio unconfirmed.
 func TestFormatsV2(t *testing.T) {
 	r := formatsOpenFixture(t, "v2-master")
 	s1 := formatsParseShape(t, `<Shape ID='1'><Cell N='PinX' V='2'/><Cell N='PinY' V='9'/></Shape>`, -1)
 	s1.Master, s1.HasMaster = 2, true
-	master, ok := r.MasterShape(s1)
-	if !ok {
-		t.Fatal("MasterShape(s1) absent, want master2 shape 5")
-	}
-	got := formats(r, master)
+	got, _ := formats(r, s1)
 	want := text.Formats{Char: map[int]text.CharFormat{0: {Italic: "on"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("formats(V2 s1) = %#v, want %#v", got, want)
 	}
 	s2 := formatsParseShape(t, `<Shape ID='2'><Cell N='PinX' V='4'/><Cell N='PinY' V='9'/><Cell N='Width' V='1' F='Inh'/></Shape>`, -1)
 	s2.Master, s2.HasMaster = 2, true
-	if got := formats(r, s2); len(got.Char) != 0 || len(got.Para) != 0 {
-		t.Errorf("formats(V2 s2) = %#v, want {}", got)
+	if got, _ := formats(r, s2); !reflect.DeepEqual(got, want) {
+		t.Errorf("formats(V2 s2) = %#v, want %#v", got, want)
 	}
 }
 
@@ -111,7 +113,7 @@ func TestFormatsV7(t *testing.T) {
 	r := formatsOpenFixture(t, "v7-text")
 	src := `<Shape ID='1'><Section N='Character'><Row IX='0'><Cell N='Size' V='0.1666666666666667'/></Row><Row IX='1'><Cell N='Style' V='1'/><Cell N='Color' V='#FF0000'/></Row><Row IX='2'><Cell N='Font' V='Arial'/><Cell N='Size' V='0.1388888888888889'/></Row></Section><Section N='Paragraph'><Row IX='0'><Cell N='HorzAlign' V='0'/></Row><Row IX='1'><Cell N='IndFirst' V='-0.25'/><Cell N='IndLeft' V='0.25'/><Cell N='Bullet' V='1'/><Cell N='BulletStr' V='•'/></Row></Section></Shape>`
 	owner := formatsParseShape(t, src, 3)
-	got := formats(r, owner)
+	got, _ := formats(r, owner)
 	want := text.Formats{
 		Char: map[int]text.CharFormat{0: {}, 1: {Bold: "on", Color: "#FF0000"}, 2: {Size: "10", Font: "Arial"}},
 		Para: map[int]text.ParaFormat{0: {Align: "left"}, 1: {Bullet: true, BulletChar: "•", MarginLeft: "18pt", Indent: "-18pt"}},
@@ -158,7 +160,7 @@ func TestFormatsInTest(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := formatsStyleResolver(t)
 			owner := formatsParseShape(t, tc.src, 9)
-			if got := formats(r, owner); !reflect.DeepEqual(got, tc.want) {
+			if got, _ := formats(r, owner); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("formats(%s) = %#v, want %#v", tc.name, got, tc.want)
 			}
 		})
@@ -167,11 +169,11 @@ func TestFormatsInTest(t *testing.T) {
 
 // TestFormatsNil checks that a nil resolver or owner shows nothing.
 func TestFormatsNil(t *testing.T) {
-	if got := formats(nil, nil); len(got.Char) != 0 || len(got.Para) != 0 {
+	if got, _ := formats(nil, nil); len(got.Char) != 0 || len(got.Para) != 0 {
 		t.Errorf("formats(nil, nil) = %#v, want {}", got)
 	}
 	r := formatsStyleResolver(t)
-	if got := formats(r, nil); len(got.Char) != 0 || len(got.Para) != 0 {
+	if got, _ := formats(r, nil); len(got.Char) != 0 || len(got.Para) != 0 {
 		t.Errorf("formats(r, nil) = %#v, want {}", got)
 	}
 }
@@ -189,7 +191,7 @@ func TestScalingFormats(t *testing.T) {
 		}
 		return func() error {
 			for _, s := range many {
-				if got := formats(r, s); got.Char[0].Bold != "on" {
+				if got, _ := formats(r, s); got.Char[0].Bold != "on" {
 					return fmt.Errorf("formats = %#v, want Char[0].Bold %q", got, "on")
 				}
 			}

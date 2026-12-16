@@ -111,7 +111,7 @@ func TestObjectOmittedV6BadValue(t *testing.T) {
 		t.Fatal("separately computed omissions are empty, want geometry, paint and props omissions")
 	}
 	fresh := &Object{ID: "page0/s1", Kind: Shape}
-	fillObject(fresh, r, head.s, place.Page, 11, Options{})
+	fillObject(fresh, r, head.s, place.Page, 11, Options{}, nil)
 	propWant := Omission{Prop: "page0/s1/prop:Num", Reason: `value "abc" is not a number`}
 	found := false
 	for _, got := range fresh.Omitted {

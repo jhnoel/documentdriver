@@ -174,8 +174,8 @@ func storedText(eff *tree.Node, origin inherit.Origin, node *tree.Node) *tree.No
 
 // buildReplaceShape builds the replaceShape of node at address addr
 // from the page's resolver r: the shown body parsed once, the shown
-// formats of the sheet that owns the shown Text, and the shown Text
-// as stored (storedText).
+// formats of the shape (textSetFormats, as read shows them), and the
+// shown Text as stored (storedText).
 func buildReplaceShape(node *tree.Node, addr string, r *inherit.Resolver) *replaceShape {
 	sh := textShapeOf(node)
 	eff, origin := r.Text(sh)
@@ -185,13 +185,7 @@ func buildReplaceShape(node *tree.Node, addr string, r *inherit.Resolver) *repla
 	}
 	st.stored = storedText(eff, origin, node)
 	st.body, _ = text.Parse(eff)
-	owner := sh
-	if origin == inherit.Master {
-		if master, ok := r.MasterShape(sh); ok {
-			owner = master
-		}
-	}
-	st.form = textSetFormats(r, owner)
+	st.form = textSetFormats(r, sh)
 	return st
 }
 
@@ -319,15 +313,9 @@ func (s *TextReplaceSpec) replacePage(ws *edit.Workspace, page *replacePage, _ s
 		if len(selected) == 0 {
 			return true
 		}
-		owner := sh
-		if origin == inherit.Master {
-			if master, ok := page.res.MasterShape(sh); ok {
-				owner = master
-			}
-		}
 		st := &replaceShape{addr: vsd.ShapeID(page.addr, id, seen[id]), node: n, shape: sh, res: page.res, body: body, origin: origin}
 		st.stored = storedText(eff, origin, n)
-		st.form = textSetFormats(page.res, owner)
+		st.form = textSetFormats(page.res, sh)
 		st.matches = selected
 		targets = append(targets, st)
 		return true

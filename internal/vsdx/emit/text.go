@@ -49,6 +49,11 @@ func TextXML(b text.Body, f text.Formats) (sections, textEl []byte, err error) {
 	return []byte(sec.String()), textEl, nil
 }
 
+// TextElement returns the Text element of b with every cp and pp
+// marker its runs and paragraphs name (IX 0 and up), for a write that
+// keeps the shape's rows (text.set's words-only change, ruling B90).
+func TextElement(b text.Body) ([]byte, error) { return textElement(b, true, true) }
+
 // textElement writes the Text element of b: cp markers where the run's
 // row changes when chars is set, pp markers where the paragraph's row
 // changes when paras is set, line feeds between paragraphs (and after

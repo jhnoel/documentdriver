@@ -167,3 +167,50 @@ func TestTextReplaceFallbacksKeepBytes(t *testing.T) {
 		}
 	}
 }
+
+// TestTextSetReadHTMLAfterReplaceV2 is the B78 row for R8: after
+// text.replace "Process" to "Step" on V2 s1 (which showed its master's
+// italic text), text.set with the html read shows for s1
+// (`<p><i>Step</i></p>`) writes nothing. Visio unconfirmed (the
+// master's rows applying to the local Text).
+func TestTextSetReadHTMLAfterReplaceV2(t *testing.T) {
+	src := vsdxtest.Fixture(t, "v2-master")
+	out := filepath.Join(t.TempDir(), "out.vsdx")
+	if _, err := apply.Run(src, replacePlan("page0/s1", "Process", "Step", 0, false), apply.Options{Out: out}); err != nil {
+		t.Fatalf("replace: %v", err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html, _ := textSetObject(t, data, "page0", "page0/s1")["html"].(string)
+	if html != "<p><i>Step</i></p>" {
+		t.Errorf("read html after replace = %q, want <p><i>Step</i></p>", html)
+	}
+	p := &ops.Plan{Ops: []ops.Spec{&ops.TextSetSpec{At: "page0/s1", HTML: html}}}
+	if parts, _ := replaceBackPage(t, out, p); len(parts) != 0 {
+		t.Errorf("text.set of read's html wrote %v, want nothing", parts)
+	}
+}
+
+// TestTextSetReadHTMLKeepsLocalOverMaster is the B90 row for a local
+// cell equal to the text style but not to the master: V2 s1 with its
+// own Character row 0 Style 0 over the master's italic reads
+// `<p>Process</p>` (upright, as the style); text.set of that html
+// writes nothing (R8), and with only the word changed writes the Text
+// and leaves the Character section as stored, so the italic stays
+// off. Visio unconfirmed.
+func TestTextSetReadHTMLKeepsLocalOverMaster(t *testing.T) {
+	const local = "<Section N='Character'><Row IX='0'><Cell N='Style' V='0'/></Row></Section>"
+	src := vsdxtest.Patched(t, "v2-master", map[string][2]string{"visio/pages/page1.xml": {
+		"<Cell N='PinY' V='9'/></Shape>",
+		"<Cell N='PinY' V='9'/>" + local + "<Text><cp IX='0'/>Process\n</Text></Shape>",
+	}})
+	if parts, _ := replaceBackPage(t, src, textSetPlan("page0/s1", "<p>Process</p>")); len(parts) != 0 {
+		t.Errorf("text.set of read's html wrote %v, want nothing", parts)
+	}
+	_, page := replaceBackPage(t, src, textSetPlan("page0/s1", "<p>Step</p>"))
+	if !strings.Contains(page, local+"<Text><cp IX='0'/>Step\n</Text>") {
+		t.Errorf("page after the words-only text.set = %q, want the Character section as stored and Text Step", page)
+	}
+}

@@ -288,3 +288,58 @@ func (r *Resolver) Doc() *doc.Document { return r.doc }
 // Notes returns what the resolver could not read (a master part, a
 // style cycle), each once.
 func (r *Resolver) Notes() []doc.Note { return r.notes }
+
+// ShapeCell returns the cell s holds at k through its own sheet or its
+// master shape, and its origin (Local or Master): the effective cell
+// when it comes from one of them. A local F="Inh" cell stands for the
+// master shape's cell under it; a cell only a style holds, or only a
+// local F="Inh" cell with no master cell under it, reports false.
+// Text formats read a shape's rows this way (ruling B78).
+func (r *Resolver) ShapeCell(s *Shape, k sheet.Key) (sheet.Cell, Origin, bool) {
+	c, origin, ok := r.Cell(s, k)
+	if ok && origin == Inherited && s != nil {
+		noSheet := *s
+		noSheet.Sheet = nil
+		c, origin, ok = r.Cell(&noSheet, k)
+	}
+	if !ok || (origin != Local && origin != Master) {
+		return sheet.Cell{}, "", false
+	}
+	return c, origin, true
+}
+
+// StyleBase returns the shape whose cells are the style chain below s
+// and its master shape: no sheet and no master, with s's own style
+// attributes, each one s lacks taken from its master shape (the chain
+// Cell walks after the master). Text formats show a shape's cells
+// against it (ruling B78).
+func (r *Resolver) StyleBase(s *Shape) Shape {
+	if s == nil {
+		return Shape{}
+	}
+	base := Shape{Styles: s.Styles, HasStyle: s.HasStyle}
+	if ms, ok := r.MasterShape(s); ok {
+		for i := range base.HasStyle {
+			if !base.HasStyle[i] && ms.HasStyle[i] {
+				base.Styles[i], base.HasStyle[i] = ms.Styles[i], true
+			}
+		}
+	}
+	return base
+}
+
+// StyleCell returns the cell the text style chain stores at k for the
+// shape whose style chain is base (StyleBase): base's own lookup, and
+// for a Character or Paragraph row above 0 that no style stores, the
+// style's row 0, since a style sheet stores only row 0 and Visio
+// formats a later row with the text style's values (as textBase
+// writes them). Text formats compare a shape's effective cells with it
+// (ruling B90).
+func (r *Resolver) StyleCell(base *Shape, k sheet.Key) (sheet.Cell, bool) {
+	c, _, ok := r.Cell(base, k)
+	if !ok && k.RowIX > 0 && (k.Section == vsd.SectionCharacter || k.Section == vsd.SectionParagraph) {
+		k.RowIX = 0
+		c, _, ok = r.Cell(base, k)
+	}
+	return c, ok
+}

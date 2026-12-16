@@ -217,7 +217,10 @@ func textSetSectionRows(t *testing.T, data []byte, id uint32, section string) []
 }
 
 // TestTextSetMaster checks the OT1 row: a shape showing master text
-// (V2 s1) gets a local Text with origin local afterwards.
+// (V2 s1) gets a local Text with origin local afterwards. The html
+// `<p>Bye</p>` states no italic, which means the text style's upright
+// (ruling B90; Visio unconfirmed), so the write turns the master's
+// italic off and read shows `<p>Bye</p>`.
 func TestTextSetMaster(t *testing.T) {
 	_, data := textSetRun(t, "v2-master", "page0/s1", `<p>Bye</p>`)
 	obj := textSetObject(t, data, "page0", "page0/s1")
@@ -542,39 +545,22 @@ func TestTextSetFieldSentBackAndDeleted(t *testing.T) {
 
 // TestTextSetInheritedItalic checks the CC11 row: text.set
 // '<p><i>Step</i></p>' on V2 s1 (master text italic) gives local Text
-// 'Step' and html '<p>Step</p>' (the italic is inherited, decision f).
-// The local Character row 0 holds only inherited cells (F="Inh",
-// Visio's form, which read does not show): every row is written whole
-// so LibreOffice reads it as Visio does (docs/vsdx-design.md, Text
-// runs; this replaces the earlier "no local Character row").
+// 'Step' and html '<p><i>Step</i></p>'. The format is the one the
+// shape already shows through its master's row 0, so the write is the
+// local Text only, pointing at that row, with no Character section
+// (ruling B90's row, which replaces the earlier whole inherited row;
+// Visio unconfirmed).
 func TestTextSetInheritedItalic(t *testing.T) {
 	_, data := textSetRun(t, "v2-master", "page0/s1", `<p><i>Step</i></p>`)
 	obj := textSetObject(t, data, "page0", "page0/s1")
-	if got, _ := obj["html"].(string); got != `<p>Step</p>` {
-		t.Errorf("html = %q, want <p>Step</p>", got)
+	if got, _ := obj["html"].(string); got != `<p><i>Step</i></p>` {
+		t.Errorf("html = %q, want <p><i>Step</i></p>", got)
 	}
 	if got, _ := obj["text"].(string); got != "Step" {
 		t.Errorf("text = %q, want Step", got)
 	}
-	if rows := textSetSectionRows(t, data, 1, vsd.SectionCharacter); len(rows) != 1 || rows[0] != "0" {
-		t.Errorf("Character rows = %v, want [0]", rows)
-	}
-	shape := textSetShapeNode(t, data, 1)
-	for c := range shape.ElementsSeq() {
-		if n, _ := c.Attr("N"); c.Local() != vsd.ElemSection || n != vsd.SectionCharacter {
-			continue
-		}
-		for r := range c.ElementsSeq() {
-			for cell := range r.ElementsSeq() {
-				name, _ := cell.Attr("N")
-				if f, _ := cell.Attr("F"); f != vsd.FormulaInherited {
-					t.Errorf("Character cell %s F = %q, want Inh (no local formatting)", name, f)
-				}
-				if v, _ := cell.Attr("V"); name == "Style" && v != "2" {
-					t.Errorf("Character Style V = %q, want the inherited 2 (italic)", v)
-				}
-			}
-		}
+	if rows := textSetSectionRows(t, data, 1, vsd.SectionCharacter); len(rows) != 0 {
+		t.Errorf("Character rows = %v, want none (local Text only)", rows)
 	}
 }
 

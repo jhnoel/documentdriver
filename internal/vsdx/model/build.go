@@ -9,6 +9,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
 	"github.com/jhnoel/documentdriver/internal/vsdx/place"
 	"github.com/jhnoel/documentdriver/internal/vsdx/sheet"
+	"github.com/jhnoel/documentdriver/internal/vsdx/text"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
@@ -188,6 +189,7 @@ type walker struct {
 	part      string                 // the contents part, for picture relationships
 	media     map[string]*mediaFacts // media facts by part, read once per walk
 	page      *inherit.Shape         // the page sheet, every shape's Page
+	form      text.Formats           // text formats scratch, reused for every shape (formatsInto)
 }
 
 // place records obj in the placed map, taking its placed value from
@@ -244,7 +246,7 @@ func (w *walker) step(fr frame) {
 	if head.hasStored {
 		obj.StoredMaster = vsd.MasterID(head.stored)
 	}
-	fillObject(obj, w.r, head.s, fr.f, w.p.H, w.o)
+	fillObject(obj, w.r, head.s, fr.f, w.p.H, w.o, &w.form)
 	if obj.Kind == Picture {
 		if w.media == nil {
 			w.media = map[string]*mediaFacts{}

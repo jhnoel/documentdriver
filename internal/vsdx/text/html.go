@@ -31,19 +31,24 @@ type ParaFormat struct {
 	MarginLeft, MarginRight string
 	Indent, SpaceBefore     string
 	SpaceAfter, LineHeight  string
+	// BulletOff is set only by text.set's writer, for a Bullet cell
+	// of 0 over an inherited bullet (html cannot state "no bullet";
+	// ruling B90). ParseHTML and the read model never set it, and
+	// Render ignores it.
+	BulletOff bool
 }
 
 // Formats gives the formats of the shape's rows by IX; a row it has no
-// entry for shows no formatting. As pptx shows only an object's own run
-// and paragraph properties, never inherited ones, a format holds only
-// the cells stored on the sheet that owns the shown Text: the shape's
-// own rows when it has its own Text, the master shape's rows when it
-// shows the master's Text. Values from style sheets, and master rows
-// under a shape's own Text, are not shown. An "off" (Bold "off") is
-// shown only when that sheet stores the bit cleared and the next sheet
-// on the chain sets it; a stored cell equal to what it inherits shows
-// nothing (Visio stores Style and Size on most rows). Built by
-// model.formats (chunk M5).
+// entry for shows no formatting. A format holds the shape's effective
+// cells, whichever sheet owns the shown Text (rulings B78, B90): its
+// own cell, else its master shape's, so master rows under a shape's
+// own Text are shown (Visio unconfirmed). Each is shown where it
+// differs from the shape's text style chain, the one baseline: an
+// "off" (Bold "off") is shown only when the cell clears the bit and
+// the style sets it; a cell equal to the style's shows nothing (Visio
+// stores Style and Size on most rows); values only style sheets hold
+// are not shown. text.set reads html the same way: a field it leaves
+// out is the text style's. Built by model.formats (chunk M5).
 type Formats struct {
 	Char map[int]CharFormat
 	Para map[int]ParaFormat

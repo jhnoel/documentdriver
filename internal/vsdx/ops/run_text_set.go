@@ -2,6 +2,8 @@ package ops
 
 import (
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -74,8 +76,23 @@ func (s *TextSetSpec) Run(ws *edit.Workspace, aliases map[string]string, _ strin
 			return "", []string{resolved}, nil, "", nil
 		}
 	}
+	if len(deleted) == 0 {
+		if kept, ok := textSetKeepRows(st, body, formats); ok {
+			textEl, err := emit.TextElement(kept)
+			if err != nil {
+				return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "html", "%s", err)
+			}
+			if err := ws.ReplaceText(resolved, textEl); err != nil {
+				return "", nil, nil, "", err
+			}
+			return "", []string{resolved}, nil, "", nil
+		}
+	}
 	body, formats = text.Renumber(body, formats)
-	filtered := textSetFilter(st, formats)
+	filtered, err := textSetFilter(st, formats)
+	if err != nil {
+		return "", nil, nil, "", err
+	}
 	sections, textEl, err := emit.CanonicalTextXML(body, filtered, textBase(st.res, st.shape))
 	if err != nil {
 		return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "html", "%s", err)
@@ -209,15 +226,9 @@ func fillShownText(st *textShape) {
 		st.body, st.form = text.Body{}, text.Formats{}
 		return
 	}
-	owner := sh
-	if origin == inherit.Master {
-		st.masterText = true
-		if master, ok := r.MasterShape(sh); ok {
-			owner = master
-		}
-	}
+	st.masterText = origin == inherit.Master
 	st.body, _ = text.Parse(eff)
-	st.form = textSetFormats(r, owner)
+	st.form = textSetFormats(r, sh)
 	st.fields = textSetFields(eff)
 }
 
@@ -462,18 +473,21 @@ func stripTextDeletes(body *text.Body, deleted []int) {
 	}
 }
 
-// textSetFormats builds the formats the HTML shows for a shape's Text:
-// only the owner sheet's own rows, a stored value the inherited one
-// already shows (12 pt spelled either way) shown as nothing.
+// textSetFormats builds the formats the HTML shows for the text of
+// shape owner, as read shows them (ruling B78): the rows owner has
+// through its own sheet or its master shape, whichever sheet owns the
+// Text, with their effective cells (textSetPair), each field shown
+// when it differs from the shape's text style chain, as model.formats
+// does (ruling B90); a value the style already shows (12 pt spelled
+// either way) is shown as nothing.
 func textSetFormats(r *inherit.Resolver, owner *inherit.Shape) text.Formats {
 	if r == nil || owner == nil {
 		return text.Formats{}
 	}
-	below := *owner
-	below.Sheet = nil
+	below := r.StyleBase(owner)
 	var out text.Formats
 	for _, row := range r.Rows(owner, vsd.SectionCharacter) {
-		if row.Origin != inherit.Local || row.Key.RowIX < 0 {
+		if row.Origin == inherit.Style || row.Key.RowIX < 0 {
 			continue
 		}
 		if out.Char == nil {
@@ -482,7 +496,7 @@ func textSetFormats(r *inherit.Resolver, owner *inherit.Shape) text.Formats {
 		out.Char[row.Key.RowIX] = textSetChar(r, owner, &below, row.Key)
 	}
 	for _, row := range r.Rows(owner, vsd.SectionParagraph) {
-		if row.Origin != inherit.Local || row.Key.RowIX < 0 {
+		if row.Origin == inherit.Style || row.Key.RowIX < 0 {
 			continue
 		}
 		if out.Para == nil {
@@ -501,14 +515,15 @@ type textSetCellPair struct {
 }
 
 // textSetPair returns the pair of owner and below at key: the own cell
-// only when owner stores it locally, the inherited cell whenever the
-// chain below owner stores it.
+// when owner holds it through its own sheet or its master shape
+// (inherit.Resolver.ShapeCell), the text style chain's cell at key
+// (below is owner's StyleBase; inherit.Resolver.StyleCell).
 func textSetPair(r *inherit.Resolver, owner, below *inherit.Shape, key sheet.Key) textSetCellPair {
 	var p textSetCellPair
-	if own, origin, ok := r.Cell(owner, key); ok && origin == inherit.Local {
+	if own, _, ok := r.ShapeCell(owner, key); ok {
 		p.own, p.hasOwn = own, true
 	}
-	p.inh, _, p.hasInh = r.Cell(below, key)
+	p.inh, p.hasInh = r.StyleCell(below, key)
 	return p
 }
 
@@ -690,102 +705,279 @@ func textSetLineHeight(n float64) string {
 	return geom.FormatNum(-n*100) + "%"
 }
 
-// textSetFilter returns a copy of formats with every field the
-// inherited rows already show cleared, so a write stores local cells
-// only where the HTML differs from what the shape inherits: Style is
-// kept as one value that carries the inherited bits the HTML does not
-// mention, and clears when it would equal the inheritance.
-func textSetFilter(st *textShape, in text.Formats) text.Formats {
-	below := *st.shape
-	below.Sheet = nil
+// textSetKeepRows returns body with each run and paragraph pointed at
+// a Character or Paragraph row the shape already shows with the
+// html's format for it (st.form, the lowest such IX), and true when
+// every one has such a row: text.set then writes only the Text and
+// every row and cell stays as stored (a words-only change keeps the
+// format; ruling B90). A plain run or paragraph may also take no
+// marker when the shape shows nothing for row 0. It reports false when
+// some format has no such row, and the caller writes the rows.
+func textSetKeepRows(st *textShape, body text.Body, formats text.Formats) (text.Body, bool) {
+	charRow := func(cf text.CharFormat) (int, bool) {
+		for _, ix := range slices.Sorted(maps.Keys(st.form.Char)) {
+			if st.form.Char[ix] == cf {
+				return ix, true
+			}
+		}
+		if _, ok := st.form.Char[0]; !ok && cf == (text.CharFormat{}) {
+			return -1, true
+		}
+		return 0, false
+	}
+	paraRow := func(pf text.ParaFormat) (int, bool) {
+		for _, ix := range slices.Sorted(maps.Keys(st.form.Para)) {
+			if st.form.Para[ix] == pf {
+				return ix, true
+			}
+		}
+		if _, ok := st.form.Para[0]; !ok && pf == (text.ParaFormat{}) {
+			return -1, true
+		}
+		return 0, false
+	}
+	out := text.Body{Terminated: body.Terminated, Paras: make([]text.Para, len(body.Paras))}
+	for i, p := range body.Paras {
+		pp, ok := paraRow(formats.Para[max(p.PP, 0)])
+		if !ok {
+			return text.Body{}, false
+		}
+		np := text.Para{PP: pp, Runs: make([]text.Run, len(p.Runs))}
+		for j, r := range p.Runs {
+			cp, ok := charRow(formats.Char[max(r.CP, 0)])
+			if !ok {
+				return text.Body{}, false
+			}
+			r.CP = cp
+			np.Runs[j] = r
+		}
+		out.Paras[i] = np
+	}
+	return out, true
+}
+
+// textSetFilter returns the formats text.set writes for the html's
+// formats in (renumbered): the effective format is what the html says,
+// a field it leaves out meaning the text style's value (ruling B90;
+// Visio unconfirmed). For each field of each row the wanted value is
+// compared with what the shape shows there without a local cell
+// (textBase: its master shape's row, then the styles): equal, the
+// field is cleared and the writer keeps the cell in its inherited
+// form; different, the field holds the wanted value, the html's form
+// for a stated field and the style's stored value (emit.Stored) for an
+// unstated one. Style is written as the value without a local cell
+// with bits 1, 2 and 4 as wanted. A field the html leaves out that the
+// style chain has no value for while the shape has one from its master
+// is an error naming the field.
+func textSetFilter(st *textShape, in text.Formats) (text.Formats, error) {
+	w := textSetWriter{st: st, base: textBase(st.res, st.shape), style: st.res.StyleBase(st.shape)}
 	out := text.Formats{}
 	if len(in.Char) > 0 {
 		out.Char = make(map[int]text.CharFormat, len(in.Char))
 		for ix, cf := range in.Char {
-			out.Char[ix] = textSetFilterChar(st, &below, ix, cf)
+			f, err := w.char(ix, cf)
+			if err != nil {
+				return text.Formats{}, err
+			}
+			out.Char[ix] = f
 		}
 	}
 	if len(in.Para) > 0 {
 		out.Para = make(map[int]text.ParaFormat, len(in.Para))
 		for ix, pf := range in.Para {
-			out.Para[ix] = textSetFilterPara(st, &below, ix, pf)
+			f, err := w.para(ix, pf)
+			if err != nil {
+				return text.Formats{}, err
+			}
+			out.Para[ix] = f
 		}
 	}
-	return out
+	return out, nil
 }
 
-// textSetFilterChar clears the character fields of one row that the
-// inheritance already shows, merging Style with the inherited bits.
-func textSetFilterChar(st *textShape, below *inherit.Shape, ix int, cf text.CharFormat) text.CharFormat {
-	key := sheet.IndexedRowCell(vsd.SectionCharacter, -1, ix, "")
-	if cf.Bold != "" || cf.Italic != "" || cf.Underline != "" {
-		inh := 0
-		if c, _, ok := st.res.Cell(below, key.WithCell("Style")); ok {
-			if n, ok := vsd.Number(c.V); ok {
-				inh = int(n)
+// textSetWriter holds what textSetFilter compares a row's fields with:
+// the values without a local cell (base) and the shape's text style
+// chain (style, its inherit.Resolver.StyleBase).
+type textSetWriter struct {
+	st    *textShape
+	base  emit.Base
+	style inherit.Shape
+}
+
+// textSetNoStyle is the error for a field the html leaves out whose
+// text style has no value: name is the field as the detail names it.
+func textSetNoStyle(name string) error {
+	e := cli.Errorf(cli.CodeInvalidOperation, "html", "a format the html leaves out is the text style's, and the text's style gives no %s", name)
+	e.Detail = "the text's style gives no " + name + "; state one"
+	return e
+}
+
+// styleValue returns the text style chain's stored value of cell in
+// row ix of section (inherit.Resolver.StyleCell).
+func (w *textSetWriter) styleValue(section string, ix int, cell string) (string, bool) {
+	c, ok := w.st.res.StyleCell(&w.style, sheet.IndexedRowCell(section, -1, ix, cell))
+	return c.V, ok
+}
+
+// decide returns the value field holds for cell of row ix: stated is
+// the html's value ("" when left out) and statedNorm its normal form;
+// norm puts a stored value in the same form. It returns "" when the
+// wanted value equals the one without a local cell, stated when a
+// stated value differs, and the style's value as emit.Stored when an
+// unstated one does; name is the field for textSetNoStyle.
+func (w *textSetWriter) decide(section string, ix int, cell, name, stated, statedNorm string, norm func(string) string) (string, error) {
+	baseV, baseOK := w.base(section, ix, cell)
+	want, out := statedNorm, stated
+	if stated == "" {
+		styleV, ok := w.styleValue(section, ix, cell)
+		if !ok {
+			if baseOK {
+				return "", textSetNoStyle(name)
 			}
+			return "", nil
 		}
-		effective := inh
-		if cf.Bold != "" {
-			effective = textSetBit(effective, 1, cf.Bold == "on")
+		want, out = norm(styleV), emit.Stored(styleV)
+	}
+	if baseOK && norm(baseV) == want {
+		return "", nil
+	}
+	return out, nil
+}
+
+// textSetStyleBits returns a stored Style value's bits, 0 when absent
+// or not a number (Visio's default).
+func textSetStyleBits(v string, ok bool) int {
+	if !ok {
+		return 0
+	}
+	n, ok := vsd.Number(v)
+	if !ok {
+		return 0
+	}
+	return int(n)
+}
+
+// textSetOn returns "on" when bit is set in bits, else "off".
+func textSetOn(bits, bit int) string {
+	if bits&bit != 0 {
+		return "on"
+	}
+	return "off"
+}
+
+// char decides the cells of Character row ix for the html's cf.
+func (w *textSetWriter) char(ix int, cf text.CharFormat) (text.CharFormat, error) {
+	sec := vsd.SectionCharacter
+	var out text.CharFormat
+	without := textSetStyleBits(w.base(sec, ix, "Style"))
+	styleBits := textSetStyleBits(w.styleValue(sec, ix, "Style"))
+	want := without
+	for _, b := range [...]struct {
+		v   string
+		bit int
+	}{{cf.Bold, 1}, {cf.Italic, 2}, {cf.Underline, 4}} {
+		on := styleBits&b.bit != 0
+		if b.v != "" {
+			on = b.v == "on"
 		}
-		if cf.Italic != "" {
-			effective = textSetBit(effective, 2, cf.Italic == "on")
+		want = textSetBit(want, b.bit, on)
+	}
+	if want != without {
+		out.Bold, out.Italic, out.Underline = textSetOn(want, 1), textSetOn(want, 2), textSetOn(want, 4)
+	}
+	var err error
+	if out.Size, err = w.decide(sec, ix, "Size", "font size", cf.Size, textSetSizeNorm(cf.Size), textSetStoredPoints); err != nil {
+		return out, err
+	}
+	colorNorm := func(v string) string {
+		if hex, ok := w.st.res.Doc().Color(v); ok {
+			return hex
 		}
-		if cf.Underline != "" {
-			effective = textSetBit(effective, 4, cf.Underline == "on")
+		return v
+	}
+	statedColor := ""
+	if hex, ok := vsd.Color(cf.Color); ok {
+		statedColor = hex
+	}
+	if out.Color, err = w.decide(sec, ix, "Color", "font colour", cf.Color, statedColor, colorNorm); err != nil {
+		return out, err
+	}
+	if out.Font, err = w.decide(sec, ix, "Font", "font", cf.Font, cf.Font, func(v string) string { return v }); err != nil {
+		return out, err
+	}
+	out.Strike = w.flag(sec, ix, "Strikethru", cf.Strike)
+	return out, nil
+}
+
+// flag decides a cell that is 0 when no sheet stores it (Strikethru):
+// stated "on" or "off", else the style's; it returns the wanted
+// "on"/"off" where it differs from the value without a local cell,
+// else "".
+func (w *textSetWriter) flag(section string, ix int, cell, stated string) string {
+	baseV, baseOK := w.base(section, ix, cell)
+	have := baseOK && textSetIsOn(baseV)
+	want := stated == "on"
+	if stated == "" {
+		styleV, ok := w.styleValue(section, ix, cell)
+		want = ok && textSetIsOn(styleV)
+	}
+	if want == have {
+		return ""
+	}
+	if want {
+		return "on"
+	}
+	return "off"
+}
+
+// para decides the cells of Paragraph row ix for the html's pf.
+func (w *textSetWriter) para(ix int, pf text.ParaFormat) (text.ParaFormat, error) {
+	sec := vsd.SectionParagraph
+	var out text.ParaFormat
+	var err error
+	if out.Align, err = w.decide(sec, ix, "HorzAlign", "alignment", pf.Align, textSetAlignCode(pf.Align), textSetStoredNumber); err != nil {
+		return out, err
+	}
+	stated := ""
+	if pf.Bullet {
+		stated = "on"
+	}
+	switch w.flag(sec, ix, "Bullet", stated) {
+	case "on":
+		out.Bullet = true
+	case "off":
+		out.BulletOff = true
+	}
+	if out.BulletChar, err = w.decide(sec, ix, "BulletStr", "bullet character", pf.BulletChar, pf.BulletChar, func(v string) string { return v }); err != nil {
+		return out, err
+	}
+	for _, l := range [...]struct {
+		cell, name string
+		in         string
+		set        *string
+	}{
+		{"IndLeft", "left margin", pf.MarginLeft, &out.MarginLeft},
+		{"IndRight", "right margin", pf.MarginRight, &out.MarginRight},
+		{"IndFirst", "first-line indent", pf.Indent, &out.Indent},
+		{"SpBefore", "space before", pf.SpaceBefore, &out.SpaceBefore},
+		{"SpAfter", "space after", pf.SpaceAfter, &out.SpaceAfter},
+	} {
+		norm := ""
+		if l.in != "" {
+			norm = textSetLengthPoints(l.in)
 		}
-		if effective == inh {
-			cf.Bold, cf.Italic, cf.Underline = "", "", ""
-		} else {
-			cf.Bold = textSetOnOff(effective&1 != 0, inh&1 != 0)
-			cf.Italic = textSetOnOff(effective&2 != 0, inh&2 != 0)
-			cf.Underline = textSetOnOff(effective&4 != 0, inh&4 != 0)
-			// TextXML combines the bits into Style; a bit the HTML
-			// did not mention and the inheritance agrees on must not
-			// be lost when it is written as a combined value.
-			if cf.Bold == "" && effective&1 != 0 {
-				cf.Bold = "on"
-			}
-			if cf.Italic == "" && effective&2 != 0 {
-				cf.Italic = "on"
-			}
-			if cf.Underline == "" && effective&4 != 0 {
-				cf.Underline = "on"
-			}
+		if *l.set, err = w.decide(sec, ix, l.cell, l.name, l.in, norm, textSetStoredLength); err != nil {
+			return out, err
 		}
 	}
-	if cf.Size != "" {
-		if inh, ok := textSetInherited(st, below, key.WithCell("Size")); ok {
-			want, err := strconv.ParseFloat(strings.TrimSuffix(cf.Size, "pt"), 64)
-			if err == nil {
-				want /= vsd.PointsPerInch
-			}
-			if n, ok := vsd.Number(inh.V); ok && err == nil && textSetPoints(n) == textSetPoints(want) {
-				cf.Size = ""
-			}
-		}
+	lineNorm := ""
+	if pf.LineHeight != "" {
+		lineNorm = textSetLineHeightPoints(pf.LineHeight)
 	}
-	if cf.Color != "" {
-		if inh, ok := textSetInherited(st, below, key.WithCell("Color")); ok {
-			if hex, ok := st.res.Doc().Color(inh.V); ok && hex == cf.Color {
-				cf.Color = ""
-			}
-		}
+	if out.LineHeight, err = w.decide(sec, ix, "SpLine", "line height", pf.LineHeight, lineNorm, textSetStoredLineHeight); err != nil {
+		return out, err
 	}
-	if cf.Font != "" {
-		if inh, ok := textSetInherited(st, below, key.WithCell("Font")); ok && inh.V == cf.Font {
-			cf.Font = ""
-		}
-	}
-	if cf.Strike != "" {
-		if inh, ok := textSetInherited(st, below, key.WithCell("Strikethru")); ok {
-			if textSetIsOn(inh.V) == (cf.Strike == "on") {
-				cf.Strike = ""
-			}
-		}
-	}
-	return cf
+	return out, nil
 }
 
 // textSetBit returns style with bit set or cleared.
@@ -796,54 +988,70 @@ func textSetBit(style, bit int, on bool) int {
 	return style &^ bit
 }
 
-// textSetInherited returns the cell the chain below shape stores at
-// key, or false when no sheet there stores it.
-func textSetInherited(st *textShape, below *inherit.Shape, key sheet.Key) (sheet.Cell, bool) {
-	c, _, ok := st.res.Cell(below, key)
-	return c, ok
+// textSetSizeNorm returns an html font size ("12pt" or "12") in the
+// form textSetStoredPoints gives a stored Size, or the value itself
+// when it is not a number ("" stays "").
+func textSetSizeNorm(v string) string {
+	if v == "" {
+		return ""
+	}
+	n, err := strconv.ParseFloat(strings.TrimSuffix(v, "pt"), 64)
+	if err != nil {
+		return v
+	}
+	return geom.FormatNum(n)
 }
 
-// textSetFilterPara clears the paragraph fields of one row that the
-// inheritance already shows.
-func textSetFilterPara(st *textShape, below *inherit.Shape, ix int, pf text.ParaFormat) text.ParaFormat {
-	key := sheet.IndexedRowCell(vsd.SectionParagraph, -1, ix, "")
-	if pf.Align != "" {
-		if inh, ok := textSetInherited(st, below, key.WithCell("HorzAlign")); ok {
-			if textSetAlign(inh, sheet.Cell{}, false) == pf.Align {
-				pf.Align = ""
-			}
-		}
+// textSetStoredPoints returns a stored Size (inches) in points as
+// read shows it, or the value itself when it is not a number.
+func textSetStoredPoints(v string) string {
+	if n, ok := vsd.Number(v); ok {
+		return textSetPoints(n)
 	}
-	clearLength := func(cell, value string) string {
-		if value == "" {
-			return ""
-		}
-		inh, ok := textSetInherited(st, below, key.WithCell(cell))
-		if !ok {
-			return value
-		}
-		n, ok := vsd.Number(inh.V)
-		if !ok {
-			return value
-		}
-		if textSetLength(n) == textSetLengthPoints(value) {
-			return ""
-		}
-		return value
+	return v
+}
+
+// textSetStoredLength returns a stored indent or spacing (inches) as
+// read shows it, or the value itself when it is not a number.
+func textSetStoredLength(v string) string {
+	if n, ok := vsd.Number(v); ok {
+		return textSetLength(n)
 	}
-	pf.MarginLeft = clearLength("IndLeft", pf.MarginLeft)
-	pf.MarginRight = clearLength("IndRight", pf.MarginRight)
-	pf.Indent = clearLength("IndFirst", pf.Indent)
-	pf.SpaceBefore = clearLength("SpBefore", pf.SpaceBefore)
-	pf.SpaceAfter = clearLength("SpAfter", pf.SpaceAfter)
-	if pf.LineHeight != "" {
-		if inh, ok := textSetInherited(st, below, key.WithCell("SpLine")); ok {
-			if n, ok := vsd.Number(inh.V); ok && textSetLineHeight(n) == textSetLineHeightPoints(pf.LineHeight) {
-				pf.LineHeight = ""
-			}
-		}
+	return v
+}
+
+// textSetStoredLineHeight returns a stored SpLine as read shows it, or
+// the value itself when it is not a number.
+func textSetStoredLineHeight(v string) string {
+	if n, ok := vsd.Number(v); ok {
+		return textSetLineHeight(n)
 	}
-	return pf
+	return v
+}
+
+// textSetStoredNumber returns a stored number in canonical form, or
+// the value itself when it is not a number.
+func textSetStoredNumber(v string) string {
+	if n, ok := vsd.Number(v); ok {
+		return geom.FormatNum(n)
+	}
+	return v
+}
+
+// textSetAlignCode returns the HorzAlign number of an html alignment
+// ("" for none or an unknown one).
+func textSetAlignCode(align string) string {
+	switch align {
+	case "left":
+		return "0"
+	case "center":
+		return "1"
+	case "right":
+		return "2"
+	case "justify":
+		return "3"
+	}
+	return ""
 }
 
 // textSetLengthPoints returns a point length as textSetLength spells

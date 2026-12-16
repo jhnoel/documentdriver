@@ -24,6 +24,19 @@ var charRowCells = []string{"Font", "Color", "Style", "Size", "Strikethru"}
 // Paragraph row, in Visio's order.
 var paraRowCells = []string{"IndFirst", "IndLeft", "IndRight", "SpLine", "SpBefore", "SpAfter", "HorzAlign", "Bullet", "BulletStr"}
 
+// storedMark starts a format value that is a cell's stored value, to
+// be written as it is rather than converted from the html's form.
+const storedMark = "\x00"
+
+// Stored returns v marked as a cell's stored value: a CharFormat or
+// ParaFormat field holding it makes CanonicalTextXML write v as the
+// cell's V unconverted (text.set writes the text style's stored value
+// this way; ruling B90). ParseHTML never produces the mark.
+func Stored(v string) string { return storedMark + v }
+
+// stored reports whether v is a Stored value, and its stored text.
+func stored(v string) (string, bool) { return strings.CutPrefix(v, storedMark) }
+
 // zeroDefault lists the cells whose value is 0 when no sheet stores
 // one (Visio's default for an absent bit or flag).
 var zeroDefault = map[string]bool{"Style": true, "Strikethru": true, "Bullet": true}
@@ -37,7 +50,9 @@ var zeroDefault = map[string]bool{"Style": true, "Strikethru": true, "Bullet": t
 // others hold base's value with F="Inh", Visio's form for an inherited
 // cell, which read shows as no formatting; a cell base does not have
 // is left out, except Style, Strikethru and Bullet, which hold 0 with
-// F="Inh", and a Themed value is left out.
+// F="Inh", and a Themed value is left out. A field holding a Stored
+// value is written as that stored text, and ParaFormat.BulletOff
+// writes Bullet 0.
 //
 // LibreOffice's import takes row 0 as the defaults of every other row
 // and drops an empty row, so a row that leaves a cell out shows row
@@ -141,21 +156,31 @@ func canonicalCharCells(ix int, cf text.CharFormat, base Base) (string, error) {
 		}
 		rc.own["Style"] = strconv.Itoa(bits)
 	}
-	if cf.Size != "" {
+	if v, ok := stored(cf.Size); ok {
+		rc.own["Size"] = xmlscan.EscapeAttr(v, '\'')
+	} else if cf.Size != "" {
 		inches, err := pointsInches(ix, "Size", cf.Size)
 		if err != nil {
 			return "", err
 		}
 		rc.own["Size"] = inches
 	}
-	if cf.Color != "" {
+	if v, ok := stored(cf.Color); ok {
+		rc.own["Color"] = xmlscan.EscapeAttr(v, '\'')
+	} else if cf.Color != "" {
 		if _, ok := vsd.Color(cf.Color); !ok {
 			return "", fmt.Errorf("vsdx emit: CanonicalTextXML: character row %d: color %q is not #RRGGBB", ix, cf.Color)
 		}
 		rc.own["Color"] = xmlscan.EscapeAttr(cf.Color, '\'')
 	}
-	if cf.Font != "" {
+	if v, ok := stored(cf.Font); ok {
+		rc.own["Font"] = xmlscan.EscapeAttr(v, '\'')
+	} else if cf.Font != "" {
 		rc.own["Font"] = xmlscan.EscapeAttr(cf.Font, '\'')
+	}
+	if v, ok := stored(cf.Strike); ok {
+		cf.Strike = ""
+		rc.own["Strikethru"] = xmlscan.EscapeAttr(v, '\'')
 	}
 	switch cf.Strike {
 	case "":
@@ -175,6 +200,10 @@ func canonicalCharCells(ix int, cf text.CharFormat, base Base) (string, error) {
 // from pf or base.
 func canonicalParaCells(ix int, pf text.ParaFormat, base Base) (string, error) {
 	rc := rowCells{own: map[string]string{}}
+	if v, ok := stored(pf.Align); ok {
+		pf.Align = ""
+		rc.own["HorzAlign"] = xmlscan.EscapeAttr(v, '\'')
+	}
 	switch pf.Align {
 	case "":
 	case "left":
@@ -188,10 +217,15 @@ func canonicalParaCells(ix int, pf text.ParaFormat, base Base) (string, error) {
 	default:
 		return "", fmt.Errorf("vsdx emit: CanonicalTextXML: paragraph row %d: align %q is not left, center, right, justify or empty", ix, pf.Align)
 	}
-	if pf.Bullet {
+	switch {
+	case pf.Bullet:
 		rc.own["Bullet"] = one
+	case pf.BulletOff:
+		rc.own["Bullet"] = zero
 	}
-	if pf.BulletChar != "" {
+	if v, ok := stored(pf.BulletChar); ok {
+		rc.own["BulletStr"] = xmlscan.EscapeAttr(v, '\'')
+	} else if pf.BulletChar != "" {
 		rc.own["BulletStr"] = xmlscan.EscapeAttr(pf.BulletChar, '\'')
 	}
 	for _, cell := range []struct {
@@ -206,13 +240,19 @@ func canonicalParaCells(ix int, pf text.ParaFormat, base Base) (string, error) {
 		if cell.value == "" {
 			continue
 		}
+		if v, ok := stored(cell.value); ok {
+			rc.own[cell.name] = xmlscan.EscapeAttr(v, '\'')
+			continue
+		}
 		inches, err := pointsInches(ix, cell.name, cell.value)
 		if err != nil {
 			return "", err
 		}
 		rc.own[cell.name] = inches
 	}
-	if pf.LineHeight != "" {
+	if v, ok := stored(pf.LineHeight); ok {
+		rc.own["SpLine"] = xmlscan.EscapeAttr(v, '\'')
+	} else if pf.LineHeight != "" {
 		inches, err := lineHeightInches(ix, pf.LineHeight)
 		if err != nil {
 			return "", err
