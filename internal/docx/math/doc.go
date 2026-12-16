@@ -55,7 +55,8 @@
 //	                              (unbraced: up to + - = < > , ; or a relation at its level)
 //	m:rad                         \sqrt{x}, \sqrt[n]{x}
 //	m:d                           \left( a \middle| b \right); . is no delimiter; \{ \| \langle
-//	                              \lceil \lfloor \llbracket \backslash and the closing forms by name
+//	                              \lceil \lfloor \llbracket \backslash and the closing forms by name;
+//	                              a full stop or a space is \unicode{xHEX}
 //	m:acc                         \hat \check \tilde \acute \grave \dot \ddot \dddot \breve \bar
 //	                              (U+0305) \vec \mathring \overleftarrow \overleftrightarrow; also
 //	                              \widehat \widetilde \overrightarrow; others \docxaccent{c}{x}
@@ -97,9 +98,11 @@
 // or radical degree that has content, a line break or alignment point
 // inside a structure, comment and bookmark anchors and other WordprocessingML
 // elements inside an equation, m:groupChr with a non-standard m:vertJc,
-// an m:oMath inside an m:oMath, and unknown elements. Formatting: w:rPr
-// (fonts, size, colour, ...) and m:ctrlPr, m:naryPr/m:grow, m:dPr/m:grow
-// and m:shp, matrix and equation-array spacing and justification
+// an m:oMath inside an m:oMath, what follows the first character of an
+// m:d delimiter (the schema allows one), and unknown elements.
+// Formatting: w:rPr (fonts, size, colour, ...) and m:ctrlPr,
+// m:naryPr/m:grow, m:dPr/m:grow and m:shp, the m:sepChr of an m:d with
+// one entry, matrix and equation-array spacing and justification
 // (m:mPr, m:eqArrPr), m:oMathParaPr/m:jc, and the style of an alignment
 // &. The docx read surface lists only the content losses
 // ([LossContent]); run formatting is not part of the LaTeX surface (LaTeX

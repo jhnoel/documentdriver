@@ -301,16 +301,23 @@ func writeDelim(d delim) string {
 	return join(parts)
 }
 
-// delimToken returns the LaTeX token for delimiter character c.
+// delimToken returns the LaTeX token for delimiter character c, "" for
+// none. A full stop, which \left reads as no delimiter, and the spacing
+// characters, whose commands are not delimiters, are written by code.
 func delimToken(c string) string {
 	if name, ok := delimiterNames[c]; ok {
 		return name
 	}
-	if len([]rune(c)) == 1 {
-		r := firstRune(c)
-		return writeChar(r, ctxMath)
+	r := firstRune(c)
+	if _, space := spaceCommands[r]; space || r == '.' {
+		return unicodeCommand(r)
 	}
-	return `\unicode{` + c + "}"
+	return writeChar(r, ctxMath)
+}
+
+// unicodeCommand returns the \unicode command that names character r by its code.
+func unicodeCommand(r rune) string {
+	return `\unicode{x` + strings.ToUpper(strconv.FormatInt(int64(r), 16)) + "}"
 }
 
 // writeMatrix writes matrix m as a begin-end environment named env.
@@ -546,7 +553,7 @@ func writeChar(r rune, ctx writeCtx) string {
 	if r > 0x7f && unicode.IsPrint(r) && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Me, r) && !unicode.IsSpace(r) {
 		return string(r)
 	}
-	return `\unicode{x` + strings.ToUpper(strconv.FormatInt(int64(r), 16)) + "}"
+	return unicodeCommand(r)
 }
 
 // writeText writes normal text as \text{...}; in an equation-array row
@@ -587,7 +594,7 @@ func writeText(text string, ctx writeCtx) string {
 			if unicode.IsPrint(r) && !unicode.Is(unicode.Mn, r) && (r < 0x80 || !unicode.IsSpace(r)) {
 				b.WriteRune(r)
 			} else {
-				b.WriteString(`\unicode{x` + strings.ToUpper(strconv.FormatInt(int64(r), 16)) + "}")
+				b.WriteString(unicodeCommand(r))
 			}
 		}
 		prevSpace = false

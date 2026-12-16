@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -190,7 +191,7 @@ func (rd *reader) readElement(l list, n *tree.Node, depth int, top bool) list {
 	case "d":
 		bag := childElem(n, "dPr")
 		rd.props(bag, map[string]bool{"begChr": true, "endChr": true, "sepChr": true})
-		d := delim{beg: charProp(bag, "begChr", "("), end: charProp(bag, "endChr", ")"), sep: charProp(bag, "sepChr", "|")}
+		d := delim{beg: rd.delimiter(bag, "begChr", "("), end: rd.delimiter(bag, "endChr", ")"), sep: "|"}
 		for e := range n.ChildrenSeq() {
 			if isElem(e, "e") {
 				d.entries = append(d.entries, rd.readList(e, depth, false))
@@ -198,6 +199,12 @@ func (rd *reader) readElement(l list, n *tree.Node, depth int, top bool) list {
 		}
 		if len(d.entries) == 0 {
 			d.entries = []list{nil}
+		}
+		if len(d.entries) > 1 {
+			d.sep = rd.delimiter(bag, "sepChr", "|")
+		} else if charProp(bag, "sepChr", "|") != "|" {
+			// One entry shows no separator.
+			rd.lose(LossFormatting, "m:dPr/m:sepChr")
 		}
 		return append(l, d)
 	case "m":
@@ -314,6 +321,18 @@ func charProp(bag *tree.Node, local, def string) string {
 		return v
 	}
 	return def
+}
+
+// delimiter returns the delimiter character property local in bag as
+// charProp does. The schema allows one character (ST_Char); of a longer
+// value it returns the first and reports the rest as lost content.
+func (rd *reader) delimiter(bag *tree.Node, local, def string) string {
+	s := charProp(bag, local, def)
+	_, size := utf8.DecodeRuneInString(s)
+	if size < len(s) {
+		rd.lose(LossContent, "m:dPr/m:"+local+" after its first character")
+	}
+	return s[:size]
 }
 
 // readNary reads an m:nary element and returns its nary, reporting hidden limits as losses.
