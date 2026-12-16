@@ -2,8 +2,8 @@ package ops
 
 // ClearFooter is footer.delete (docxdriver's clear_footer).
 type ClearFooter struct {
-	At   *SectionAddress `json:"at" default:"null"`
-	Kind *ChromeKind     `json:"kind" default:"null"`
+	At   SectionAddress `json:"at"`
+	Kind *ChromeKind    `json:"kind" default:"null"`
 }
 
 // opFooterDelete is footer.delete's entry in the operation table.
@@ -16,5 +16,5 @@ var opFooterDelete = OpDef{
 
 // Run deletes the section's footer of a kind (deleteStory).
 func (o *ClearFooter) Run(env *Env) error {
-	return env.deleteStory(footerStory, o.At, o.Kind)
+	return env.deleteStory(footerStory, &o.At, o.Kind)
 }

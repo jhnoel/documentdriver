@@ -213,8 +213,12 @@ func TestRuleExamples(t *testing.T) {
 				t.Errorf("%s rule %d: refused with the plan (%+v), not by the document's value", d.Name, i, diag)
 				continue
 			}
-			if !r.Stored && (diag == nil || diag.Code != "invalid_operation") {
-				t.Errorf("%s rule %d: example gives %+v, want invalid_operation", d.Name, i, diag)
+			want := "invalid_operation"
+			if r.Missing {
+				want = "invalid_plan"
+			}
+			if !r.Stored && (diag == nil || diag.Code != want) {
+				t.Errorf("%s rule %d: example gives %+v, want %s", d.Name, i, diag, want)
 				continue
 			}
 			var p Plan

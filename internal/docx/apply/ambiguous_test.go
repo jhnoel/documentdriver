@@ -24,7 +24,7 @@ func TestAmbiguousMatches(t *testing.T) {
 			{`[{"op":"text.insert","at":"0000000C","select":"ab","with":"x","position":"after"}]`, "ops[0].select", 3},
 			{`[{"op":"comment.add","at":"0000000C","select":"ab","text":"note"}]`, "ops[0].select", 3},
 			{`[{"op":"text.revise","at":"0000000C","edits":[{"select":"ab","with":"x"}]}]`, "ops[0].edits[0].select", 3},
-			{`[{"op":"text.revise","within":"ab","edits":[{"select":"a","with":"x"}]}]`, "ops[0].within", 4},
+			{`[{"op":"text.revise","all":true,"within":"ab","edits":[{"select":"a","with":"x"}]}]`, "ops[0].within", 4},
 			{`[{"op":"equation.delete","at":"0000000B"}]`, "ops[0].at", 2},
 		} {
 			path := writeDocx(t, ambBody)

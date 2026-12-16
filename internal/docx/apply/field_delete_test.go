@@ -186,7 +186,7 @@ func TestStoryFieldDelete(t *testing.T) {
 			t.Fatalf("%s: read shows no field placeholder:\n%s", row.name, header)
 		}
 		sect := ops.SectionAddress("section:1")
-		spec := &ops.SetHeader{At: &sect, HTML: row.html, Delete: []string{"opaque:1"}}
+		spec := &ops.SetHeader{At: sect, HTML: row.html, Delete: []string{"opaque:1"}}
 		for _, mode := range []string{laws.Direct, laws.Track} {
 			path := laws.Private(t, in)
 			r := commit(t, path, planOf(t, path, mode, spec))

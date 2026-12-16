@@ -330,7 +330,7 @@ func TestTextReviseLaws(t *testing.T) {
 		in = storedIDs(t, in)
 		plans := map[string]string{}
 		if id, w := repeatedWord(t, in); w != "" {
-			plans["document all"] = `[{"op":"text.revise","edits":[{"select":"` + w + `","with":"` + strings.ToUpper(w) + `x","all":true}]}]`
+			plans["document all"] = `[{"op":"text.revise","all":true,"edits":[{"select":"` + w + `","with":"` + strings.ToUpper(w) + `x","all":true}]}]`
 			plans["within"] = `[{"op":"text.revise","at":"` + id + `","within":"` + w + `","occurrence":1,"edits":[{"select":"` + w + `","with":"W"}]}]`
 		}
 		if ps, err := plainParagraphs(in); err == nil {

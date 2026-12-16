@@ -47,20 +47,20 @@ func TestMadeAndDeleted(t *testing.T) {
 			&ops.CommentReply{At: "comment:0", Text: "reply"},
 			&ops.CommentDelete{At: "comment:0"}}},
 		{"header", both, []ops.Spec{
-			&ops.SetHeader{At: final, HTML: "<p>head</p>"},
-			&ops.ClearHeader{At: final}}},
+			&ops.SetHeader{At: *final, HTML: "<p>head</p>"},
+			&ops.ClearHeader{At: *final}}},
 		{"first page header", both, []ops.Spec{
-			&ops.SetHeader{At: final, Kind: kind("first"), HTML: "<p>head</p>"},
-			&ops.ClearHeader{At: final, Kind: kind("first")}}},
+			&ops.SetHeader{At: *final, Kind: kind("first"), HTML: "<p>head</p>"},
+			&ops.ClearHeader{At: *final, Kind: kind("first")}}},
 		{"footer", both, []ops.Spec{
-			&ops.SetFooter{At: final, HTML: "<p>foot</p>"},
-			&ops.ClearFooter{At: final}}},
+			&ops.SetFooter{At: *final, HTML: "<p>foot</p>"},
+			&ops.ClearFooter{At: *final}}},
 		{"even page header", direct, []ops.Spec{
-			&ops.SetHeader{At: final, Kind: kind("even"), HTML: "<p>head</p>"},
-			&ops.ClearHeader{At: final, Kind: kind("even")}}},
+			&ops.SetHeader{At: *final, Kind: kind("even"), HTML: "<p>head</p>"},
+			&ops.ClearHeader{At: *final, Kind: kind("even")}}},
 		{"first page footer", both, []ops.Spec{
-			&ops.SetFooter{At: final, Kind: kind("first"), HTML: "<p>foot</p>"},
-			&ops.ClearFooter{At: final, Kind: kind("first")}}},
+			&ops.SetFooter{At: *final, Kind: kind("first"), HTML: "<p>foot</p>"},
+			&ops.ClearFooter{At: *final, Kind: kind("first")}}},
 		{"first page", both, []ops.Spec{
 			&ops.SetFirstPageMode{Enabled: true},
 			&ops.SetFirstPageMode{Enabled: false}}},
@@ -72,8 +72,8 @@ func TestMadeAndDeleted(t *testing.T) {
 			&ops.ReplaceParagraph{At: "$n", HTML: "plain"},
 			&ops.DeleteParagraphs{At: []ops.ParagraphAddress{"$n"}}}},
 		{"header with a hyperlink", both, []ops.Spec{
-			&ops.SetHeader{At: final, HTML: `<p><a href="https://example.com/x">link</a></p>`},
-			&ops.ClearHeader{At: final}}},
+			&ops.SetHeader{At: *final, HTML: `<p><a href="https://example.com/x">link</a></p>`},
+			&ops.ClearHeader{At: *final}}},
 		{"paragraph", both, []ops.Spec{
 			&ops.InsertParagraph{At: "0000000A", Position: "after", HTML: ops.ParagraphContent{Items: []string{"new"}}, Alias: new("n")},
 			&ops.DeleteParagraphs{At: []ops.ParagraphAddress{"$n"}}}},
@@ -140,33 +140,33 @@ func TestMadeAndDeletedKeeps(t *testing.T) {
 			"word/document.xml", `<w:p w14:paraId="0000000A"><w:pPr></w:pPr>`},
 		{"first page asked for", madeBody, "direct", []ops.Spec{
 			&ops.SetFirstPageMode{Enabled: true},
-			&ops.SetHeader{At: final, Kind: kind("first"), HTML: "<p>head</p>"},
-			&ops.ClearHeader{At: final, Kind: kind("first")}},
+			&ops.SetHeader{At: *final, Kind: kind("first"), HTML: "<p>head</p>"},
+			&ops.ClearHeader{At: *final, Kind: kind("first")}},
 			"word/document.xml", `<w:titlePg w:val="1"/>`},
 		{"first page asked for, tracked", madeBody, "track", []ops.Spec{
 			&ops.SetFirstPageMode{Enabled: true},
-			&ops.SetHeader{At: final, Kind: kind("first"), HTML: "<p>head</p>"},
-			&ops.ClearHeader{At: final, Kind: kind("first")}},
+			&ops.SetHeader{At: *final, Kind: kind("first"), HTML: "<p>head</p>"},
+			&ops.ClearHeader{At: *final, Kind: kind("first")}},
 			"word/document.xml", `<w:titlePg w:val="1"/>`},
 		{"even pages asked for", madeBody, "direct", []ops.Spec{
 			&ops.SetEvenAndOddHeaders{EvenAndOdd: true},
-			&ops.SetHeader{At: final, Kind: kind("even"), HTML: "<p>head</p>"},
-			&ops.ClearHeader{At: final, Kind: kind("even")}},
+			&ops.SetHeader{At: *final, Kind: kind("even"), HTML: "<p>head</p>"},
+			&ops.ClearHeader{At: *final, Kind: kind("even")}},
 			"word/settings.xml", `<w:evenAndOddHeaders/>`},
 		{"first page asked for later", madeBody, "direct", []ops.Spec{
-			&ops.SetHeader{At: final, Kind: kind("first"), HTML: "<p>head</p>"},
+			&ops.SetHeader{At: *final, Kind: kind("first"), HTML: "<p>head</p>"},
 			&ops.SetFirstPageMode{Enabled: true},
-			&ops.ClearHeader{At: final, Kind: kind("first")}},
+			&ops.ClearHeader{At: *final, Kind: kind("first")}},
 			"word/document.xml", `<w:titlePg/>`},
 		{"even pages asked for later", madeBody, "direct", []ops.Spec{
-			&ops.SetHeader{At: final, Kind: kind("even"), HTML: "<p>head</p>"},
+			&ops.SetHeader{At: *final, Kind: kind("even"), HTML: "<p>head</p>"},
 			&ops.SetEvenAndOddHeaders{EvenAndOdd: true},
-			&ops.ClearHeader{At: final, Kind: kind("even")}},
+			&ops.ClearHeader{At: *final, Kind: kind("even")}},
 			"word/settings.xml", `<w:evenAndOddHeaders/>`},
 		{"first page footer left", madeBody, "direct", []ops.Spec{
-			&ops.SetHeader{At: final, Kind: kind("first"), HTML: "<p>head</p>"},
-			&ops.SetFooter{At: final, Kind: kind("first"), HTML: "<p>foot</p>"},
-			&ops.ClearHeader{At: final, Kind: kind("first")}},
+			&ops.SetHeader{At: *final, Kind: kind("first"), HTML: "<p>head</p>"},
+			&ops.SetFooter{At: *final, Kind: kind("first"), HTML: "<p>foot</p>"},
+			&ops.ClearHeader{At: *final, Kind: kind("first")}},
 			"word/document.xml", `<w:titlePg/>`},
 	} {
 		path := writeDocx(t, c.body)
@@ -192,8 +192,8 @@ func TestUnusedInputRelationshipStays(t *testing.T) {
 	final := new(ops.SectionAddress("section:final"))
 	path := writeDocxNS(t, nsDecl+madeNS, madeBody)
 	for _, specs := range [][]ops.Spec{
-		{&ops.SetHeader{At: final, HTML: "<p>head</p>"}},
-		{&ops.ClearHeader{At: final}},
+		{&ops.SetHeader{At: *final, HTML: "<p>head</p>"}},
+		{&ops.ClearHeader{At: *final}},
 		{&ops.CommentAdd{At: "0000000A", Text: "note"}},
 	} {
 		if r := commit(t, path, planOf(t, path, "direct", specs...)); r.Outcome != Committed {

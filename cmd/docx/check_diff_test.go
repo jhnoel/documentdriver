@@ -53,7 +53,7 @@ func writePackage(t *testing.T, path, document string) {
 	}
 }
 
-const reviseBeta = `{"author":"Ed","change_mode":"track","ops":[{"op":"text.revise","edits":[{"select":"acme corp","with":"Globex Ltd","all":true}]}]}`
+const reviseBeta = `{"author":"Ed","change_mode":"track","ops":[{"op":"text.revise","all":true,"edits":[{"select":"acme corp","with":"Globex Ltd","all":true}]}]}`
 
 // partCount is the number of parts in the package at path.
 func partCount(t *testing.T, path string) int {

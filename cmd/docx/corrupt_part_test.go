@@ -95,7 +95,7 @@ func TestApplyCorruptUntouchedPart(t *testing.T) {
 	inHeader, inStored := storedMember(t, doc, corruptName)
 	for _, mode := range []string{"direct", "track"} {
 		t.Run(mode, func(t *testing.T) {
-			plan := `{"author":"Ed","change_mode":"` + mode + `","ops":[{"op":"text.revise","edits":[{"select":"acme corp","with":"Globex Ltd","all":true}]}]}`
+			plan := `{"author":"Ed","change_mode":"` + mode + `","ops":[{"op":"text.revise","all":true,"edits":[{"select":"acme corp","with":"Globex Ltd","all":true}]}]}`
 			out := filepath.Join(t.TempDir(), "out.docx")
 			code, res, errs := applyPlan(t, doc, plan, "-o", out, "--changed", "ids")
 			if code != 0 {

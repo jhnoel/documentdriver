@@ -17,6 +17,7 @@ import (
 // ReviseText is text.revise (docxdriver's revise_text).
 type ReviseText struct {
 	At         *ParagraphAddress `json:"at" default:"null"`
+	All        bool              `json:"all,omitzero" default:"false" doc:"The whole body, in place of at."`
 	Within     *string           `json:"within" default:"null"`
 	Occurrence *Whole            `json:"occurrence" default:"null"`
 	Edits      []TextEdit        `json:"edits"`
@@ -70,8 +71,8 @@ func charMatches(text []rune, needle string) [][2]int {
 	}
 }
 
-// candidates are the paragraphs the operation may edit: at's, or every
-// paragraph of the main document part with its address (typed.rs
+// candidates are the paragraphs the operation may edit: at's, or (all)
+// every paragraph of the main document part with its address (typed.rs
 // addressable_paragraphs).
 func (o *ReviseText) candidates(env *Env) ([]reviseRegion, error) {
 	if o.At != nil {
@@ -99,7 +100,7 @@ func (o *ReviseText) candidates(env *Env) ([]reviseRegion, error) {
 
 // Run makes several exact replacements inside one scope (typed.rs
 // revise_text_typed): a paragraph (at), a match of within (in at, or in
-// the document), or the whole document; every edit's select is matched
+// the document, with all), or the whole document (all); every edit's select is matched
 // in the scope as it stands when the operation starts, so earlier edits
 // never shift later ones, and edits may not overlap. Each replacement
 // goes through the text engine as text.replace's does.

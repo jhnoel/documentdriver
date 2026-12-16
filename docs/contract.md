@@ -2067,7 +2067,11 @@ from the same table.
 - **docx** fields follow the vocabulary: the HTML of `paragraph.insert`,
   `paragraph.replace`, `header.set`, `footer.set` and table cells is
   `html` (docxdriver: `with`); section, header and footer ops take
-  `at: "section:0A1B2C3D"` or `"section:2"` (docxdriver: `section_handle`, `section`); comment
+  `at: "section:0A1B2C3D"` or `"section:2"` (docxdriver: `section_handle`, `section`);
+  header and footer ops name their section in `at`; `text.revise` takes
+  `at` or `all: true` (the whole body), not both, and `within` narrows
+  either (a plan that leaves the target out is `invalid_plan`; contract
+  change, owner sign-off pending); comment
   ops take `at: "comment:3"` (docxdriver: `comment_id`); bookmark ops
   take `at: "bookmark:Name"`, with `name` only for the name being given
   and `to` for the new anchor of `bookmark.move`; equation ops take

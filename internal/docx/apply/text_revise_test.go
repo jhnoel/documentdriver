@@ -15,16 +15,16 @@ func TestTextRevise(t *testing.T) {
 		want     []string
 		refused  string
 	}{
-		{"document all", `{"op":"text.revise","edits":[{"select":"one","with":"two","all":true}]}`,
+		{"document all", `{"op":"text.revise","all":true,"edits":[{"select":"one","with":"two","all":true}]}`,
 			[]string{">two<", "> bird<"}, ""},
 		{"within", `{"op":"text.revise","at":"0000000A","within":"one dog","edits":[{"select":"one","with":"a"}]}`,
 			[]string{">one cat, <", ">a<"}, ""},
 		{"two edits", `{"op":"text.revise","at":"0000000A","edits":[{"select":"cat","with":"cow"},{"select":"dog","with":"pig"}]}`,
 			[]string{">cow<", ">pig<"}, ""},
-		{"ambiguous edit", `{"op":"text.revise","edits":[{"select":"one","with":"two"}]}`, nil, "ambiguous ops[0].edits[0].select"},
+		{"ambiguous edit", `{"op":"text.revise","all":true,"edits":[{"select":"one","with":"two"}]}`, nil, "ambiguous ops[0].edits[0].select"},
 		{"edit occurrence", `{"op":"text.revise","at":"0000000A","edits":[{"select":"one","with":"two","occurrence":3}]}`, nil, "not_found ops[0].edits[0].occurrence"},
-		{"within not found", `{"op":"text.revise","within":"zebra","edits":[{"select":"one","with":"two"}]}`, nil, "not_found ops[0].within"},
-		{"within ambiguous", `{"op":"text.revise","within":"one","edits":[{"select":"one","with":"two"}]}`, nil, "ambiguous ops[0].within"},
+		{"within not found", `{"op":"text.revise","all":true,"within":"zebra","edits":[{"select":"one","with":"two"}]}`, nil, "not_found ops[0].within"},
+		{"within ambiguous", `{"op":"text.revise","all":true,"within":"one","edits":[{"select":"one","with":"two"}]}`, nil, "ambiguous ops[0].within"},
 		{"overlap", `{"op":"text.revise","at":"0000000A","edits":[{"select":"one cat","with":"x"},{"select":"cat,","with":"y"}]}`, nil, "operation_failed ops[0].edits"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

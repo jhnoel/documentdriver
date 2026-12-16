@@ -87,12 +87,12 @@ func TestMadeAndDeletedBareRoot(t *testing.T) {
 				&ops.CommentDelete{At: "comment:0"}}
 		}},
 		{"header", both, func(string) []ops.Spec {
-			return []ops.Spec{&ops.SetHeader{At: final, HTML: "<p>head</p>"}, &ops.ClearHeader{At: final}}
+			return []ops.Spec{&ops.SetHeader{At: *final, HTML: "<p>head</p>"}, &ops.ClearHeader{At: *final}}
 		}},
 		{"first page footer", both, func(string) []ops.Spec {
 			return []ops.Spec{
-				&ops.SetFooter{At: final, Kind: kind("first"), HTML: "<p>foot</p>"},
-				&ops.ClearFooter{At: final, Kind: kind("first")}}
+				&ops.SetFooter{At: *final, Kind: kind("first"), HTML: "<p>foot</p>"},
+				&ops.ClearFooter{At: *final, Kind: kind("first")}}
 		}},
 		{"hyperlink", direct, func(id string) []ops.Spec {
 			return []ops.Spec{

@@ -71,7 +71,7 @@ func TestScaling(t *testing.T) {
 			return &ops.ReplaceParagraph{At: ops.ParagraphAddress(fmt.Sprintf("%08X", n+1)), HTML: "new <i>text</i>"}
 		}},
 		{"header.set", func(string) ops.Spec {
-			return &ops.SetHeader{HTML: "<p>Header <b>text</b></p>"}
+			return &ops.SetHeader{At: "section:1", HTML: "<p>Header <b>text</b></p>"}
 		}},
 		{"list.set", func(mid string) ops.Spec {
 			return &ops.SetList{At: []ops.ParagraphAddress{ops.ParagraphAddress(mid)}, Format: new("bullet")}
@@ -84,7 +84,7 @@ func TestScaling(t *testing.T) {
 		}},
 		{"text.revise (document scope)", func(mid string) ops.Spec {
 			n, _ := strconv.ParseUint(mid, 16, 32) //nolint:errcheck // mid is the test's own hex
-			return &ops.ReviseText{Within: new(fmt.Sprintf("Paragraph %d opens", n)), Edits: []ops.TextEdit{{Select: "opens", With: "starts"}}}
+			return &ops.ReviseText{All: true, Within: new(fmt.Sprintf("Paragraph %d opens", n)), Edits: []ops.TextEdit{{Select: "opens", With: "starts"}}}
 		}},
 		{"text.format", func(mid string) ops.Spec {
 			return &ops.FormatText{At: ops.ParagraphAddress(mid), Select: "ordinary", Italic: new(true)}

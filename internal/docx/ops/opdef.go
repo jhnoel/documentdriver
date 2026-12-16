@@ -137,6 +137,24 @@ type Rule struct {
 	// the rule; Run refuses a value that breaks it and is not the stored
 	// one, with the rule's message at its path (beyondStored).
 	Stored bool
+	// Missing marks a field the operation needs and the plan leaves out
+	// (one of several, so decoding cannot require it): the plan's shape,
+	// invalid_plan, where any other broken rule is invalid_operation.
+	Missing bool
+}
+
+// code is the contract's code for an operation that breaks the rule.
+func (r *Rule) code() string {
+	if r.Missing {
+		return cli.CodeInvalidPlan
+	}
+	return cli.CodeInvalidOperation
+}
+
+// missing marks r a rule about a field left out (Rule.Missing).
+func missing(r Rule) Rule {
+	r.Missing = true
+	return r
 }
 
 // Track is how an operation behaves in track mode, as docxdriver's
@@ -236,18 +254,18 @@ func beyondStored(v, lo, hi int64, cur *int64, field, msg string) error {
 	return reject("invalid_operation", field, "%s", msg)
 }
 
-// check runs def's rules over s and returns the first broken rule's
+// check runs def's rules over s and returns the first broken rule's code,
 // message and path. A Stored rule needs the target: Run checks it.
-func (d *OpDef) check(s Spec) (msg, path string, bad bool) {
+func (d *OpDef) check(s Spec) (code, msg, path string, bad bool) {
 	for _, r := range d.Rules {
 		if r.Stored || !r.Bad(s) {
 			continue
 		}
 		if r.Explain != nil {
 			msg, path = r.Explain(s)
-			return msg, path, true
+			return r.code(), msg, path, true
 		}
-		return r.Msg, r.Path, true
+		return r.code(), r.Msg, r.Path, true
 	}
-	return "", "", false
+	return "", "", "", false
 }

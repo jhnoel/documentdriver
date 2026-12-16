@@ -75,8 +75,8 @@ func ParsePlan(text []byte) (*Plan, cli.Errors) {
 		if !decodeSpec(d, op, at, spec) {
 			continue
 		}
-		if msg, path, bad := def.check(spec); bad {
-			d.Fail(cli.CodeInvalidOperation, cli.Join(at, path), op, "%s", msg)
+		if code, msg, path, bad := def.check(spec); bad {
+			d.Fail(code, cli.Join(at, path), op, "%s", msg)
 			continue
 		}
 		if def.Normalize != nil {

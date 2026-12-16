@@ -23,7 +23,7 @@ hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, s
 | Operation | Runs as docxdriver's | Change mode | Rules |
 | --- | --- | --- | --- |
 | [`text.replace`](#textreplace) | `replace_text` | Exact | 3 |
-| [`text.revise`](#textrevise) | `revise_text` | Exact | 5 |
+| [`text.revise`](#textrevise) | `revise_text` | Exact | 7 |
 | [`text.insert`](#textinsert) | – (new) | Exact | 5 |
 | [`text.format`](#textformat) | `format_text` | Exact | 7 |
 | [`paragraph.insert`](#paragraphinsert) | `insert_paragraph` | Exact | 2 |
@@ -93,24 +93,27 @@ Change mode: Exact.
 
 ### text.revise
 
-Several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body when `at` is omitted), or the whole body. Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
+Several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body with `all`), or the whole body (`all: true`). Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
 
 Change mode: Exact.
 
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
 | `at` | ParagraphAddress | no |  |  |
+| `all` | boolean The whole body, in place of at. | no (default `false`) |  |  |
 | `within` | string | no |  |  |
 | `occurrence` | Whole | no |  |  |
 | `edits` | list of TextEdit | yes |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
-| 1 | within must be non-empty when given | `within` |
-| 2 | occurrence must be positive | `occurrence` |
-| 3 | occurrence picks a within match; it requires within | `occurrence` |
-| 4 | edits must list at least one replacement | `edits` |
-| 5 | each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence | by value, e.g. `edits[1]` |
+| 1 | give at (a paragraph) or all: true (the whole body) | (the operation) |
+| 2 | at and all exclude each other | `all` |
+| 3 | within must be non-empty when given | `within` |
+| 4 | occurrence must be positive | `occurrence` |
+| 5 | occurrence picks a within match; it requires within | `occurrence` |
+| 6 | edits must list at least one replacement | `edits` |
+| 7 | each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence | by value, e.g. `edits[1]` |
 
 ### text.insert
 
@@ -683,7 +686,7 @@ Change mode: KeepsAdditions.
 
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
-| `at` | SectionAddress | no |  |  |
+| `at` | SectionAddress | yes |  |  |
 | `kind` | ChromeKind | no |  |  |
 | `html` | string | yes |  |  |
 | `delete` | list of string Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it. | no (default `[]`) |  |  |
@@ -701,7 +704,7 @@ Change mode: EmptiesStory.
 
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
-| `at` | SectionAddress | no |  |  |
+| `at` | SectionAddress | yes |  |  |
 | `kind` | ChromeKind | no |  |  |
 
 | # | Rule message | Path |
@@ -716,7 +719,7 @@ Change mode: ComplexField.
 
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
-| `at` | SectionAddress | no |  |  |
+| `at` | SectionAddress | yes |  |  |
 | `kind` | ChromeKind | no |  |  |
 | `html` | string | yes |  |  |
 | `delete` | list of string Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it. | no (default `[]`) |  |  |
@@ -734,7 +737,7 @@ Change mode: EmptiesStory.
 
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
-| `at` | SectionAddress | no |  |  |
+| `at` | SectionAddress | yes |  |  |
 | `kind` | ChromeKind | no |  |  |
 
 | # | Rule message | Path |

@@ -49,23 +49,23 @@ func TestDeleteRule(t *testing.T) {
 		{[]string{"0000000A/opaque:1", "0000000a/opaque:1"}, true},
 		{[]string{"0000000A"}, true},
 	} {
-		_, _, bad := def.check(&ReplaceParagraph{At: "0000000A", HTML: "x", Delete: c.del})
+		_, _, _, bad := def.check(&ReplaceParagraph{At: "0000000A", HTML: "x", Delete: c.del})
 		if bad != c.bad {
 			t.Errorf("%v: bad %v", c.del, bad)
 		}
 	}
 	h, _ := Lookup("header.set")
-	if _, _, bad := h.check(&SetHeader{HTML: "x", Delete: []string{"opaque:1", "equation:2"}}); bad {
+	if _, _, _, bad := h.check(&SetHeader{At: "section:1", HTML: "x", Delete: []string{"opaque:1", "equation:2"}}); bad {
 		t.Error("header delete refused")
 	}
 	// Ruling B42: a story's delete takes read's form, a paragraph address
 	// in a paragraph read addresses; which form a placeholder has is
 	// checked against the document.
-	if _, _, bad := h.check(&SetHeader{HTML: "x", Delete: []string{"0000000A/opaque:1", "0000000a~2/equation:1"}}); bad {
+	if _, _, _, bad := h.check(&SetHeader{At: "section:1", HTML: "x", Delete: []string{"0000000A/opaque:1", "0000000a~2/equation:1"}}); bad {
 		t.Error("header delete with a paragraph address refused")
 	}
 	for _, d := range []string{"0000000A", "opaque:0", "0000000A/opaque:x", "0000000A/opaque:1 "} {
-		if _, _, bad := h.check(&SetHeader{HTML: "x", Delete: []string{d}}); !bad {
+		if _, _, _, bad := h.check(&SetHeader{At: "section:1", HTML: "x", Delete: []string{d}}); !bad {
 			t.Errorf("header delete %q accepted", d)
 		}
 	}

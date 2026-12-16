@@ -301,7 +301,7 @@ func strictCases() []strictCase {
 				rels: {`Type="` + strictType(ctypes.RelNumbering) + `"`}}},
 		{"list.set levels", &ops.SetList{At: one.Items, Levels: &[]ops.ListLevel{{Format: "decimal", Label: "%1.", IndentLeft: new(ops.SignedPoints(400)), IndentRight: new(ops.SignedPoints(200))}}},
 			map[string][]string{"word/numbering.xml": {`<w:ind w:start="20pt" w:end="10pt"/>`}}},
-		{"header.set", &ops.SetHeader{HTML: "<p>Head</p>"},
+		{"header.set", &ops.SetHeader{At: "section:1", HTML: "<p>Head</p>"},
 			map[string][]string{"word/header1.xml": {`xmlns:w="` + model.NSStrictW + `"`, `xmlns:r="` + strictRels + `"`}, rels: {`Type="` + strictType(ctypes.RelHeader) + `"`}}},
 		{"comment.add", &ops.CommentAdd{At: "0000000B", Text: "note"},
 			map[string][]string{"word/comments.xml": {`xmlns:w="` + model.NSStrictW + `"`}, rels: {`Type="` + strictType(ctypes.RelComments) + `"`}}},

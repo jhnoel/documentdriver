@@ -157,7 +157,7 @@ func lengthWrites() []lengthWrite {
 		{"list levels", &ops.SetList{At: one, Levels: &[]ops.ListLevel{{Format: "decimal", Label: "%1.", IndentLeft: new(ops.SignedPoints(400)),
 			IndentRight: new(ops.SignedPoints(200)), FirstLineIndent: new(ops.SignedPoints(-100))}}}, "word/numbering.xml",
 			[]string{`<w:ind w:left="400" w:right="200" w:hanging="100"/>`}, []string{`<w:ind w:start="20pt" w:end="10pt" w:hanging="5pt"/>`}, nil},
-		{"list template", &ops.SetHeader{HTML: `<ul><li>x</li></ul>`}, "word/numbering.xml",
+		{"list template", &ops.SetHeader{At: "section:1", HTML: `<ul><li>x</li></ul>`}, "word/numbering.xml",
 			[]string{`<w:ind w:left="720" w:hanging="360"/>`, `<w:ind w:left="6480" w:hanging="360"/>`},
 			[]string{`<w:ind w:start="36pt" w:hanging="18pt"/>`, `<w:ind w:start="324pt" w:hanging="18pt"/>`}, nil},
 		{"table.insert", &ops.InsertTable{At: "0000000A", Position: "after", Rows: 1, Columns: 2, Cells: &[][]string{{styled, "y"}}}, doc,
@@ -170,7 +170,7 @@ func lengthWrites() []lengthWrite {
 			[]string{`<w:spacing w:before="120" w:line="280" w:lineRule="exact"/><w:ind w:hanging="60" w:left="200"/>`},
 			[]string{`<w:spacing w:before="6pt" w:line="14pt" w:lineRule="exact"/><w:ind w:hanging="3pt" w:start="10pt"/>`},
 			markupShown("margin-top:6pt;", "margin-left:10pt;", "text-indent:-3pt;", "line-height:14pt;")},
-		{"header.set", &ops.SetHeader{HTML: styled}, "word/header1.xml",
+		{"header.set", &ops.SetHeader{At: "section:1", HTML: styled}, "word/header1.xml",
 			[]string{`<w:spacing w:before="120" w:line="280" w:lineRule="exact"/><w:ind w:hanging="60" w:left="200"/>`},
 			[]string{`<w:spacing w:before="6pt" w:line="14pt" w:lineRule="exact"/><w:ind w:hanging="3pt" w:start="10pt"/>`}, nil},
 		{"new notes part", &ops.ReplaceParagraph{At: "0000000B", HTML: `b<footnote>Note</footnote>`}, "word/footnotes.xml",
@@ -405,7 +405,7 @@ func lengthSweepSpecs(id string) map[string]ops.Spec {
 			IndentLeft: new(ops.SignedPoints(400)), IndentRight: new(ops.SignedPoints(200)), FirstLineIndent: new(ops.SignedPoints(-100))}}},
 		"table.insert":     &ops.InsertTable{At: ops.ParagraphAddress(id), Position: "after", Rows: 1, Columns: 2, Cells: &[][]string{{styled, "y"}}},
 		"paragraph.insert": &ops.InsertParagraph{At: ops.InsertAnchor(id), Position: "after", HTML: ops.ParagraphContent{Items: []string{styled}}},
-		"header.set":       &ops.SetHeader{HTML: styled + `<ul><li>x</li></ul>`},
+		"header.set":       &ops.SetHeader{At: "section:1", HTML: styled + `<ul><li>x</li></ul>`},
 		"footnote":         &ops.ReplaceParagraph{At: ops.ParagraphAddress(id), HTML: `x<footnote>Note</footnote>`},
 	}
 }

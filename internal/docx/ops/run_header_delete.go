@@ -2,8 +2,8 @@ package ops
 
 // ClearHeader is header.delete (docxdriver's clear_header).
 type ClearHeader struct {
-	At   *SectionAddress `json:"at" default:"null"`
-	Kind *ChromeKind     `json:"kind" default:"null"`
+	At   SectionAddress `json:"at"`
+	Kind *ChromeKind    `json:"kind" default:"null"`
 }
 
 // opHeaderDelete is header.delete's entry in the operation table.
@@ -16,5 +16,5 @@ var opHeaderDelete = OpDef{
 
 // Run deletes the section's header of a kind (deleteStory).
 func (o *ClearHeader) Run(env *Env) error {
-	return env.deleteStory(headerStory, o.At, o.Kind)
+	return env.deleteStory(headerStory, &o.At, o.Kind)
 }

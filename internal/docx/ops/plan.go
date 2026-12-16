@@ -143,8 +143,8 @@ func validate(p *Plan) *Diagnostic {
 	for i, op := range p.Ops {
 		d := op.Def()
 		at := "ops[" + strconv.Itoa(i) + "]"
-		if msg, path, bad := d.check(op.Spec); bad {
-			return &Diagnostic{Code: "invalid_operation", Message: msg, Path: cli.Join(at, path)}
+		if code, msg, path, bad := d.check(op.Spec); bad {
+			return &Diagnostic{Code: code, Message: msg, Path: cli.Join(at, path)}
 		}
 		if d.Normalize != nil {
 			d.Normalize(op.Spec)

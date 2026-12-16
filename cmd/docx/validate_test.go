@@ -25,7 +25,7 @@ func trackedDoc(t *testing.T) (string, string) {
 	if code, _, errs := runCLI(t, "create", html, "-o", doc); code != 0 {
 		t.Fatalf("create: %d %+v", code, errs)
 	}
-	plan := `{"author":"Ed","change_mode":"track","ops":[{"op":"text.revise","edits":[{"select":"Acme Corp","with":"Globex Ltd"}]}]}`
+	plan := `{"author":"Ed","change_mode":"track","ops":[{"op":"text.revise","all":true,"edits":[{"select":"Acme Corp","with":"Globex Ltd"}]}]}`
 	if code, _, errs := applyPlan(t, doc, plan); code != 0 {
 		t.Fatalf("apply: %d %+v", code, errs)
 	}

@@ -91,18 +91,24 @@ var insertTextRules = []Rule{
 }
 
 var reviseTextRules = []Rule{
+	missing(rule("give at (a paragraph) or all: true (the whole body)", "",
+		func(r *ReviseText) bool { return r.At == nil && !r.All },
+		`{"op":"text.revise","edits":[{"select":"a","with":"b"}]}`)),
+	rule("at and all exclude each other", "all",
+		func(r *ReviseText) bool { return r.At != nil && r.All },
+		`{"op":"text.revise","at":"0000000A","all":true,"edits":[{"select":"a","with":"b"}]}`),
 	rule("within must be non-empty when given", "within",
 		func(r *ReviseText) bool { return r.Within != nil && *r.Within == "" },
-		`{"op":"text.revise","within":"","edits":[{"select":"a","with":"b"}]}`),
+		`{"op":"text.revise","all":true,"within":"","edits":[{"select":"a","with":"b"}]}`),
 	rule("occurrence must be positive", "occurrence",
 		func(r *ReviseText) bool { return isZero(r.Occurrence) },
-		`{"op":"text.revise","within":"w","occurrence":0,"edits":[{"select":"a","with":"b"}]}`),
+		`{"op":"text.revise","all":true,"within":"w","occurrence":0,"edits":[{"select":"a","with":"b"}]}`),
 	rule("occurrence picks a within match; it requires within", "occurrence",
 		func(r *ReviseText) bool { return r.Occurrence != nil && r.Within == nil },
-		`{"op":"text.revise","occurrence":1,"edits":[{"select":"a","with":"b"}]}`),
+		`{"op":"text.revise","all":true,"occurrence":1,"edits":[{"select":"a","with":"b"}]}`),
 	rule("edits must list at least one replacement", "edits",
 		func(r *ReviseText) bool { return len(r.Edits) == 0 },
-		`{"op":"text.revise","edits":[]}`),
+		`{"op":"text.revise","all":true,"edits":[]}`),
 	ruleX("each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence",
 		func(r *ReviseText) (string, string, bool) {
 			for i, e := range r.Edits {
@@ -117,7 +123,7 @@ var reviseTextRules = []Rule{
 				}
 			}
 			return "", "", false
-		}, `{"op":"text.revise","edits":[{"select":"a","with":"b"},{"select":"c","with":"d","all":true,"occurrence":2}]}`),
+		}, `{"op":"text.revise","all":true,"edits":[{"select":"a","with":"b"},{"select":"c","with":"d","all":true,"occurrence":2}]}`),
 }
 
 // formatTextClear are the properties format_text's clear may name.

@@ -22,7 +22,7 @@ func TestStoryTrackKeepsPlaceholder(t *testing.T) {
 	}
 	drawing := drawingXML.FindString(partOf(t, in, "word/header1.xml"))
 	at := ops.SectionAddress("section:1")
-	spec := &ops.SetHeader{At: &at, HTML: edited}
+	spec := &ops.SetHeader{At: at, HTML: edited}
 	direct, settled, err := directTrackAcceptRuns(t, "a word beside an image", in, spec)
 	if err != nil {
 		t.Fatalf("refused: %v", err)
