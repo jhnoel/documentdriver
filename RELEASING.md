@@ -12,8 +12,8 @@ CI.
 
 | File | What |
 | --- | --- |
-| `<cmd>-<version>-<os>-<arch>` | Every CLI under `cmd/` (today `docx`, `pptx`, `vsdx` and `xlsx`) for `linux-amd64`, `linux-arm64` and `darwin-arm64`: static, `CGO_ENABLED=0 -trimpath`, with the version stamped into `--version` |
-| `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `docx`, `pptx`, `vsdx` and `xlsx`. The linux wheels use a compressed platform tag set (PEP 425: tags joined with `.`), so one file per architecture covers both libc families: `manylinux2014_x86_64.musllinux_1_1_x86_64` and `manylinux2014_aarch64.musllinux_1_1_aarch64`; darwin is `macosx_11_0_arm64`. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
+| `documentdriver-<version>-<os>-<arch>` | The program, for `linux-amd64`, `linux-arm64` and `darwin-arm64`: static, `CGO_ENABLED=0 -trimpath`, with the version stamped into `--version` |
+| `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` as `documentdriver/bin/documentdriver`. The linux wheels use a compressed platform tag set (PEP 425: tags joined with `.`), so one file per architecture covers both libc families: `manylinux2014_x86_64.musllinux_1_1_x86_64` and `manylinux2014_aarch64.musllinux_1_1_aarch64`; darwin is `macosx_11_0_arm64`. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
 
 The wheel's import package (`packaging/python/documentdriver`, standard
@@ -26,7 +26,11 @@ library only, Python 3.8 and later) is small:
   `docx xml` of a part stored in another encoding than UTF-8. `files` (`{name: bytes}`) are written
   there first and `args` name them; `stdin` (str, bytes, or a dict or
   list sent as JSON) feeds a `-` argument; `output` names the `-o` file
-  whose bytes come back. The binary runs from argv with an empty
+  whose bytes come back. `tool` is a format (`"docx"`), checked against
+  the four, and the program is then told that format whatever the file
+  is. `run(None, args, …)` leaves it out: the program takes the format
+  from the document, which comes first after the command, and the
+  result's `format` says which it was. The program runs from argv with an empty
   environment, stdout and stderr go to files (capped at 64 MiB and
   1 MiB), and past `timeout` it is killed. Exit 1 or 2 with the
   contract's errors object raises `EngineError` (a `ValueError` with
@@ -34,16 +38,24 @@ library only, Python 3.8 and later) is small:
   does not allow raises `RuntimeError`. It knows the contract's streams
   and exit codes, not its commands or operations: those stay in
   `help`.
-- `documentdriver.binary("docx")` returns the bundled binary's path
-  after checking it against the SHA-256 recorded at build time (it raises
-  `RuntimeError` on a mismatch), and `documentdriver.names()` lists the
-  binaries (`wheelCommands` in `tools/release/build.go`).
+- `documentdriver.binary()` returns the program's path after checking it
+  against the SHA-256 recorded at build time (it raises `RuntimeError` on
+  a mismatch); `documentdriver.command("docx")` is `[path, "docx"]`, the
+  start of an argv; and `documentdriver.names()` lists the formats.
+
+Earlier releases carried four programs in the wheel, and four files per
+platform, named `docx`, `pptx`, `xlsx` and `vsdx`. Those commands no
+longer exist: `docx read f` is `documentdriver docx read f`, and
+`binary("docx")`, now a `ValueError`, is `command("docx")`. Calls of
+`run("docx", …)` need no change; every result gains `"format"` as its
+first key. The release note of the first version with one
+program says so.
 
 `packaging/python/smoke.py` (`make release-smoke`) checks both on the
 installed wheel.
 
 Versions are `MAJOR.MINOR.PATCH`, optionally with one pre-release label.
-The binaries report the version as given; the wheel uses its PEP 440
+The program reports the version as given; the wheel uses its PEP 440
 spelling:
 
 | `VERSION` | `--version` | wheel |
@@ -52,8 +64,7 @@ spelling:
 | `0.1.0-dev`, `0.1.0-dev3` | as given | `0.1.0.dev0`, `0.1.0.dev3` |
 | `0.1.0-a1`, `-b1`, `-rc1` | as given | `0.1.0a1`, `0.1.0b1`, `0.1.0rc1` |
 
-A plain `go build` (no release flags) reports the default in each
-`cmd/<cmd>/main.go`.
+A plain `go build` (no release flags) reports `0.0.0`.
 
 Everything is reproducible: two releases of one commit with one Go
 toolchain give byte-identical files, so identical `SHA256SUMS`. The
@@ -90,8 +101,9 @@ The steps one by one:
 
    `make release` checks what it wrote: every digest in `SHA256SUMS`, each
    wheel's `RECORD` (every entry's hash and size, nothing missing or
-   extra), the `WHEEL` tag, the recorded digests, and `--version` of the
-   binaries for this machine, raw and unpacked from its wheel.
+   extra), the `WHEEL` tag, the recorded digests, and `--version` and every
+   format's `help` of the program for this machine, raw and unpacked from
+   its wheel.
    `go run ./tools/release -version 0.1.0 -check` repeats the check alone.
 3. Tag the commit locally: `git tag -a v0.1.0 -m "documentdriver 0.1.0"`.
 4. Publish (the owner's call; nothing runs it automatically):
@@ -166,19 +178,19 @@ set -euo pipefail
 version=0.1.0
 base="<download host>/v$version"
 case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64)  platform=linux-amd64;  sha=<docx-$version-linux-amd64 digest from SHA256SUMS> ;;
-  Linux-aarch64) platform=linux-arm64;  sha=<docx-$version-linux-arm64 digest> ;;
-  Darwin-arm64)  platform=darwin-arm64; sha=<docx-$version-darwin-arm64 digest> ;;
+  Linux-x86_64)  platform=linux-amd64;  sha=<documentdriver-$version-linux-amd64 digest from SHA256SUMS> ;;
+  Linux-aarch64) platform=linux-arm64;  sha=<documentdriver-$version-linux-arm64 digest> ;;
+  Darwin-arm64)  platform=darwin-arm64; sha=<documentdriver-$version-darwin-arm64 digest> ;;
   *) echo 'Unsupported documentdriver platform' >&2; exit 1 ;;
 esac
-file="docx-$version-$platform"
+file="documentdriver-$version-$platform"
 curl --fail --location --retry 3 "$base/$file" -o "$file.part"
 actual=$( (command -v sha256sum >/dev/null && sha256sum "$file.part" || shasum -a 256 "$file.part") | cut -d ' ' -f 1)
 if [[ "$actual" != "$sha" ]]; then
   echo "documentdriver SHA-256 mismatch: expected $sha, got $actual" >&2
   exit 1
 fi
-chmod +x "$file.part" && mv "$file.part" docx
+chmod +x "$file.part" && mv "$file.part" documentdriver
 ```
 
 Pinning the digest in the script (not fetching `SHA256SUMS` next to the

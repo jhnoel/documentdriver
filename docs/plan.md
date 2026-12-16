@@ -44,8 +44,7 @@ MCP, WASM, Python and Monty bindings are out of scope; agents call the binaries.
 documentdriver/
   go.mod                        no require lines
   Makefile                      check = norequire + vet + test + gofmt; ci adds lint, vuln, race, repro, wasip1
-  cmd/pptx/                     read, apply, xml, render (and the hidden debug)
-  cmd/docx/                     read, find, apply, create
+  cmd/documentdriver/           the one program; each format's commands are internal/<format>/cli
   internal/cli/                 the agent contract's shared code: command grammar, errors object,
                                 exit codes, plan envelope and decoder, generated help
   internal/opc/                 zip package: lazy reads, copy-through, atomic save, limits
@@ -94,8 +93,8 @@ Architecture rules carried over and extended to docx:
   write set at commit.
 - Never serialise a read model back into OOXML.
 - `internal/pptx` may be imported only from inside `internal/pptx`, from
-  `cmd/pptx`, and from the dev-only `eval/` and `tools/`; likewise for
-  `internal/docx` with `cmd/docx`. The shared engine never depends on a
+  `cmd/documentdriver` (its `cli` package), and from the dev-only `eval/`
+  and `tools/`; likewise for `internal/docx`. The shared engine never depends on a
   format.
 
 ## Phases

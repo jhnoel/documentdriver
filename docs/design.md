@@ -27,6 +27,11 @@ Nov 12, 2026 · @jamie
 > | strict XML-like text grammar (`htmlx.ParseStrict`) | HTML5 syntax, strict meaning (`htmlx.ParseHTML` with `Strict`) |
 > | `data-lvl` | `data-level` |
 > | slide-level `omitted` | `notes`: `{at, reason}` |
+>
+> **One program (2026-12-15).** `pptx read`, `docx apply` and the like, in
+> this document, in `docs/plan.md` and in `docs/vsdx-design.md`, are now
+> `documentdriver pptx read` and `documentdriver docx apply`; `cmd/pptx` is
+> `internal/pptx/cli`, and so for each format. See "One program" at the end.
 
 ## Purpose and premise
 
@@ -760,8 +765,8 @@ from `go list -export`) and runs in `make check`. It fails on:
   core's `place.go` and `unit.go` (see "Edit core and law harness (P4)").
 - any dependency of `internal/pptx/ops/...` on `internal/pptx/model`.
 - an import of `internal/pptx/...` from anywhere but inside `internal/pptx`,
-  `cmd/pptx`, and the dev-only `eval/` and `tools/`; likewise for
-  `internal/docx/...` (once it exists) with `cmd/docx`. The shared engine
+  `cmd/documentdriver` (its `cli` package only), and the dev-only
+  `eval/` and `tools/`; likewise for the other formats. The shared engine
   never depends on a format, and one format never depends on the other.
 - any dependency, direct or through other packages, of the shared engine
   (`internal/opc`, `internal/ooxml/...`, `internal/plan`, `internal/ids`)
@@ -3193,7 +3198,7 @@ Settled 2026-11-13 with the port of docxdriver 0.5.2's read and find.
   equation format: `read.Options.Equation` (from `internal/docx/math`)
   converts them for paragraph entries (`equations[].latex`) and the HTML
   projection alike; there is no MathML on the docx side.
-- `cmd/docx` is built on `internal/cli`, like the other tools; it takes a
+- `cmd/docx` (now `internal/docx/cli`) is built on `internal/cli`, like the other tools; it takes a
   file at any path.
 - `internal/docx/view` is the HTML projection (docxdriver's `html/render.rs`,
   `surface.rs`, `ctx.rs`, `styles.rs`, `chrome.rs`, `compact.rs`,
@@ -4075,14 +4080,13 @@ What changed:
   map, `ParseFragment` shares its caller's hint map, and the checks'
   `visible` yields instead of building a list.
 - **GC**: the docx CLI runs at GOGC 50 unless `GOGC` is set
-  (`cmd/docx/main.go`). Measured at 20,000 paragraphs, three runs each
+  (now `cmd/documentdriver/main.go`, for every format). Measured at 20,000 paragraphs, three runs each
   of the same build: apply RSS 346 -> 289 MB for 2.84 -> 2.97 s, read 328
   -> 279 MB for 1.04 -> 1.08 s; create gained nothing (its RSS is set by
   the HTML front end's short peak) and lost about 8%. A memory limit
   (GOMEMLIMIT 150 MiB) cut RSS further but cost apply 75% more time, and
   GOGC 25 cost about 10%; neither is used.
-- **GC (pptx)**: the pptx CLI also runs at GOGC 50 unless `GOGC` is set
-  (`cmd/pptx/main.go`), because memory outranks a few percent of time
+- **GC (pptx)**: the pptx CLI also runs at GOGC 50 unless `GOGC` is set, because memory outranks a few percent of time
   for tools that run on servers and beside many parallel agents.
   Measured on a Sprite (8 vCPU x86) at tree-flat a195016, pptx read of
   a 5,000-shape slide, median of 5: GOGC 100 0.25 s, 63 MB RSS, 10
@@ -5708,3 +5712,62 @@ v1.
   ("a footer"). `bodyParagraph` sits on the same resolver
   (`textParagraph`, every story) and keeps its own refusal, which
   names the part (`word/footer1.xml`), as its tests assert.
+
+## One program (2026-12-15)
+
+Owner decisions: one executable, `documentdriver <format> <command>`, with
+no links or copies named after the formats and nothing read from
+`argv[0]`; the format may be left out and is then recognised; `create`
+names its format, never taken from `-o`; a usable package whose format
+cannot be stated is `usage`, "name the format"; recognition uses only
+content types in the generated table; `"format"` in every result and
+errors object. There is no startup gate.
+
+- **Layout.** `cmd/documentdriver` is the one main. Each format's commands
+  are `internal/<format>/cli`, whose `App(version)` returns a `cli.App`;
+  `cli.Program` dispatches. A format's name as the first argument names
+  it; a command's name leaves it out, and the document must follow
+  (the flag grammar belongs to the format, so nothing later can be found
+  without knowing it).
+- **Recognition** (`opc.Recognise`) is a table lookup on a fact the
+  package states: the content type of its one main part, through
+  `ctypes.FormatOf`, whose table `ctypesgen` derives from the
+  Office-authored samples. It never looks at the file's name, part names
+  or a root element, and has no fallback. `opc.MainPart` is the one
+  resolver of the main part: recognition and the four openers call it.
+  `TestEveryRowOpens` holds the table and the openers together. Variants
+  with no sample yet (`.docm`, `.dotx`, `.pptm`, `.ppsx`, `.vstx` and
+  others) are refused with the format left out, until `ctypesgen -extract`
+  has a sample.
+- **Stricter than a named format**, by design: with the format left out,
+  a file with no usable main part is refused in every command, also by
+  `docx validate` and `docx xml`, which read what they can of it when it
+  is named; and an Office and a Visio main relationship in one package
+  are two, where a named format counts only its own.
+- **Where the format shows.** `cli.Parsed.WriteResult` puts `"format"`
+  first in every JSON result and `cli.WriteErrors` in the errors object
+  once a format is established. Help, XML and SVG output have none.
+- **Equivalence** (`tools/singlebinary`, with the old binaries built at
+  9f573f26): 21,850 command lines over the fixtures, 660 corpus
+  documents, the docx write baseline's 3,809 plans in both modes,
+  `eval/plans`, and every help topic and usage error the tables give.
+  Exit codes and all 4,599 output files are identical. stdout and stderr
+  differ in nine listed kinds and nothing else: the `format` key (compact
+  19,913, `--pretty` 984), command spellings (1,079 in 758 cases), usage
+  messages that name the command (505) or say the format has no such
+  command (46), the detail naming what another format's package states it
+  is (30), `--version` (4), and three lines of field help that lost a
+  format's name. With the format left out, every command whose document
+  states a known format gave the named form's bytes; the rest were
+  refused before a format was established, each counted by reason.
+  The tool stays for one release and is then removed.
+- **Cost.** Plain build 30.96 MB, against 13.05, 18.00, 11.63 and
+  18.93 MB (61.6 MB) for docx, pptx, xlsx and vsdx. Bytes allocated in
+  package inits (`GODEBUG=inittrace=1`, deterministic): 1.49 MB, against
+  0.88, 0.53, 1.10 and 0.45 MB. Peak RSS of the memgate cases, old vsdx
+  against the new program, 20 interleaved runs each on a 20,000-shape
+  page, median: read 159.1 and 159.2 MB, `--detail full` 225.4 and
+  235.6 MB, find 46.4 and 50.9 MB. memgate's ceilings are unchanged and
+  hold; its largest `--detail full` peak was 266.2 MB in one run, under
+  the ceiling of 275.9 MB by 3.5%, where the old binary's was 233.5 MB.
+  Startup wall time is not recorded: it needs an idle machine.

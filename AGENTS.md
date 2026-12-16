@@ -1,15 +1,15 @@
 # Agent notes
 
-documentdriver is one Go module, standard library only, that ships four CLIs
-on one OOXML engine: `pptx` (moved in from pptxdriver), `docx` (a port of
-docxdriver 0.5.2, which was its reference until 2026-12-15; see
-`docs/plan.md`), `xlsx` and `vsdx` (Visio; design in
-`docs/vsdx-design.md`, agent surface in `docs/contract.md`; the merged draft is kept as the record in `docs/vsdx-contract-draft.md`). Agents run these
-binaries on documents they did not write, so every input is untrusted.
+documentdriver is one Go module, standard library only, that ships one
+program, `documentdriver <format> <command>`, with four formats on one OOXML
+engine: `pptx` (moved in from pptxdriver), `docx` (a port of
+docxdriver 0.5.2, its reference until 2026-12-15; see `docs/plan.md`), `xlsx` and `vsdx` (Visio; design in
+`docs/vsdx-design.md`, agent surface in `docs/contract.md`; the merged draft is kept as the record in `docs/vsdx-contract-draft.md`). Agents run the
+program on documents they did not write, so every input is untrusted.
 
 Read before changing anything:
 
-- `docs/contract.md`: the agent contract both CLIs follow (commands, plans,
+- `docs/contract.md`: the agent contract every format follows (commands, plans,
   results, errors, addresses, HTML). It is signed off by the owner; a change
   to what an agent sees starts there.
 - `docs/plan.md`: the monorepo plan and phases.
@@ -67,7 +67,7 @@ A [review] rule is still a rule; when you automate one, change its mark.
   - `make vuln`: govulncheck (pinned, installed by `make tools`).
   - `make race`: `go test -race ./...` without the scaling and
     memory-budget tests, which `make test` and `make scaling` run.
-  - `make repro`: builds `cmd/pptx` twice from `git archive HEAD` in clean
+  - `make repro`: builds `cmd/documentdriver` twice from `git archive HEAD` in clean
     directories and fails if the binaries differ; it checks committed
     work only.
 - `make corpus` is the full corpus sweep: every test with `PPTX_CORPUS`
@@ -196,13 +196,13 @@ hang or exhaust memory.
   the filesystem; the tool writes only to paths its caller gave it.
 - Fuzz every parser of untrusted input with native Go fuzzing: the XML
   tokenizer (`FuzzRoundTrip`, `FuzzSetAttr`, and `FuzzDifferential`
-  against the frozen `treeoracle`), OPC open (`FuzzOpen`), plan
+  against the frozen `treeoracle`), OPC open (`FuzzOpen`) and format recognition (`FuzzRecognise`), plan
   JSON (`FuzzParseJSON` in `internal/cli`, `FuzzPlan`), the HTML text grammar (`FuzzParse`), the shared
   HTML front end (`FuzzParseHTML`), the docx HTML input (`FuzzParseFragment`), the SVG path
   parser (`FuzzParsePath`), read on mutated decks (`FuzzRead`,
   `FuzzReadEdits`), docx read (`FuzzRead` in `internal/docx/read`), the docx length and percentage parsers (`FuzzMeasure` in `internal/docx/model`), and the docx equation converters (`FuzzOMMLToLaTeX`,
   `FuzzLaTeXToOMML`), the xlsx command line (`FuzzCommandLine` in
-  `cmd/xlsx`), the xlsx integrity check (`FuzzCheck`, `FuzzCheckParts`
+  `internal/xlsx/cli`), the xlsx integrity check (`FuzzCheck`, `FuzzCheckParts`
   in `internal/xlsx/integrity`), splices (`FuzzPatch` in
   `internal/ooxml/splice`), core properties (`FuzzRead` in `internal/ooxml/coreprops`), and xlsx formulas (`FuzzLex`, `FuzzShift`, `FuzzDropSheet`, `FuzzDisplay` in
   `internal/xlsx/formula`), cell formats (`FuzzOf` in `internal/xlsx/cellfmt`), number formats (`FuzzClassify` in
@@ -219,7 +219,7 @@ hang or exhaust memory.
   (`FuzzRenumberSheets` in `internal/vsdx/formula`), the vsdx text layout (`FuzzText` in
   `internal/vsdx/text`), vsdx read and find (`FuzzRead`, `FuzzFind` in
   `internal/vsdx/read`), vsdx plans (`FuzzParsePlan` in `internal/vsdx/ops`),
-  the vsdx command line (`FuzzCommandLine` in `cmd/vsdx`), the
+  the vsdx command line (`FuzzCommandLine` in `internal/vsdx/cli`), the
   embedded font reader (`FuzzParse` in `internal/render/ttf`), and the link-target
   rule (`FuzzAllowed` in `internal/linkurl`). Each keeps a seed corpus in its package's
   `testdata/fuzz`, which `make check` runs as tests **[enforced for the
@@ -251,7 +251,7 @@ Measure before and after; do not optimise by intuition.
   integrity checks or an operation; add a `laws.Scales` case for a new
   command or operation family. The budget and the measured numbers are
   in `docs/design.md` (Scaling and memory budget): a one-paragraph
-  `docx apply` costs at most three times `docx read` of the document,
+  `documentdriver docx apply` costs at most three times `documentdriver docx read` of the document,
   and peak memory stays the order of one parsed tree.
 - Never build a list of a node's children, scan every relationship, or
   re-read a part inside a per-element or per-operation loop; walk the
@@ -271,13 +271,13 @@ Measure before and after; do not optimise by intuition.
   edit at about 32x the size of `document.xml`). Do not hold more than one
   copy of a part's bytes when the tree already references them.
 - Profile-guided optimisation: once a representative CPU profile exists,
-  commit it as `cmd/<tool>/default.pgo` and refresh it when hot paths
+  commit it as `cmd/documentdriver/default.pgo`, merged from one profile per format, and refresh it when hot paths
   change.
 - Do not tune the GC (`GOGC`, `GOMEMLIMIT`) in library code. The one
-  setting is in each CLI's `main`: GOGC 50 unless the environment sets
+  setting is in `cmd/documentdriver`'s `main`: GOGC 50 unless the environment sets
   `GOGC` (docx: about 15% less peak RSS for about 4% more time; pptx:
   about 16% less RSS on read, time within noise; measured in
-  `docs/design.md`). The tools run on servers and beside many parallel
+  `docs/design.md`). The program runs on servers and beside many parallel
   agents, so memory outranks a few percent of time. A change to the
   setting comes with new measurements.
 
@@ -306,16 +306,26 @@ All **[enforced: `internal/archtest`]** unless marked.
   its operations, plan schema, units and hazard kinds on top
   (`internal/pptx/ops.Tx` wraps a `plan.Tx`).
 - Never serialise a read model back into OOXML.
-- `internal/pptx` may be imported only from inside `internal/pptx`, from
-  `cmd/pptx`, and from the dev-only `eval/` and `tools/`; likewise for
-  `internal/docx` with `cmd/docx`, `internal/xlsx` with `cmd/xlsx` and `internal/vsdx` with `cmd/vsdx`. The shared engine (`internal/opc`,
+- A format's packages (`internal/pptx`, `internal/docx`, `internal/xlsx`,
+  `internal/vsdx`) may be imported only from inside the format and from the
+  dev-only `eval/` and `tools/`. `cmd/documentdriver` imports one package
+  of each, its commands: `internal/<format>/cli`, whose `App(version)` the
+  dispatcher runs. The shared engine (`internal/opc`,
   `internal/ooxml/...` including the edit core, `internal/plan`,
   `internal/ids`, `internal/ascii`, `internal/geom`, `internal/casefold`, the link-target rule `internal/linkurl`, the HTML front end `internal/htmlx`, and the test-only law
   harness `internal/laws`) never depends on a format, not even through
   another package. `internal/laws` is imported only by tests. The shared
-  agent surface `internal/cli` (command grammar, errors object, exit
+  agent surface `internal/cli` (the dispatcher `cli.Program`, command grammar, errors object, exit
   codes, plan envelope and decoder, generated help) is part of the shared
   engine and imports no format.
+- A command line shown to anyone (help, hint, message, a field's doc text)
+  is built by `cli.Spell(format, rest)` and always names the format; a
+  usage message names the command in words ("xlsx read: …"). No string
+  spells one out (grandfathered shrink-only) **[enforced:
+  `TestCommandsSpelledOnce`]**.
+- The format of a document comes from `opc.Recognise` (its main part's
+  content type in the generated table, `ctypes.FormatOf`), never from its
+  name, its part names or a root element **[review]**.
 - Content and relationship types come from Office-authored files, never
   from memory: they are constants of `internal/ooxml/ctypes`, generated by
   `tools/ctypesgen` from `provenance.json` (which names the source file of
@@ -329,7 +339,7 @@ All **[enforced: `internal/archtest`]** unless marked.
   (allow xmlscan/tree/splice Writer/htmlx/formula; grandfathered
   shrink-only) **[enforced: `TestOneXMLLexer`]**.
 - JSON only via `cli`: no `encoding/json.Marshal`/`MarshalIndent`/
-  `NewEncoder` outside `internal/cli`,`cmd/` (grandfathered shrink-only)
+  `NewEncoder` outside `internal/cli`, the formats' `cli` and `cmd/` (grandfathered shrink-only)
   **[enforced: `TestJSONThroughCLI`]**.
 - No exact clone (≥6 body lines, locals renamed by position) across files
   except listed pairs/treeoracle/xlsxtest `colName` (shrink-only)
@@ -380,6 +390,9 @@ it.
 | docx body blocks | `model.FindSectPr`, `model.AssetURL`, `model.InsidePPr` | a sectPr, asset or pPr walk in a reader |
 | Map keys in sorted order | `slices.Sorted(maps.Keys(m))` | a range over a map plus a sort |
 | Content and relationship types | `ctypes` constants | a type string |
+| The main part of a package, its format | `opc.MainPart`, `opc.Recognise` | a walk over `_rels/.rels`, a guess from the extension |
+| A command line in a text | `cli.Spell` | "`docx help ops`" in a string |
+| A command's JSON result | `p.WriteResult` (adds `format`) | `cli.WriteJSON` of a struct with its own `format` |
 
 Before writing a helper, search the repository for an existing one; if
 the one you need is unexported or in a package you may not edit, do not
@@ -387,7 +400,7 @@ copy it: stop that piece and report `NEEDS-EXPORT: <package>.<name>: <why>`.
 
 ## Contract and correctness
 
-- The agent surface is `docs/contract.md`, and both binaries reach it
+- The agent surface is `docs/contract.md`, and every format reaches it
   through `internal/cli`: a command is a `cli.Command`, a failure is a
   `*cli.Error` or `cli.Errors` with one of the contract's codes and the
   path of what is wrong, and a plan is decoded by the `cli` decoder
@@ -428,7 +441,7 @@ copy it: stop that piece and report `NEEDS-EXPORT: <package>.<name>: <why>`.
   those come from one injectable `ids.Source` (`internal/ids`: `GUID()`,
   `Now()`), carried by the transaction (`ops.WithIDs`, `apply.Options.IDs`).
   Production default is crypto-random GUIDs and the real clock; `ids.Fixed`
-  takes a seed and a clock. The hidden flags `pptx apply --seed N --clock
+  takes a seed and a clock. The hidden flags `documentdriver pptx apply --seed N --clock
   RFC3339` select it (either one; defaults seed 0, clock 2000-01-01T00:00:00Z)
   for the bench and for comparing two builds' output; flags, not env vars, and not
   part of the agent contract. Operations
