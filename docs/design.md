@@ -2821,9 +2821,8 @@ engine. pptx outputs are byte-for-byte unchanged (see each part).
 
 ## docx integrity (P4, pulled forward)
 
-`internal/docx/integrity` ports docxdriver 0.5.2's integrity checks with
-the same findings (docs/docx-integrity.md lists the measured parity and
-every difference). Intended differences from docxdriver, decided
+`internal/docx/integrity` began as a port of docxdriver 0.5.2's integrity
+checks (docs/docx-integrity.md). What it decides differently, since
 2026-11-13:
 
 - No round-trip check. docxdriver refused an edit when a part it rewrote
@@ -2835,7 +2834,7 @@ every difference). Intended differences from docxdriver, decided
 - The commit gate is scoped: `integrity.Gate` checks the changed parts and
   their cross-referenced partners in both packages, and gives the same
   answer as comparing full checks (`TestGateMatchesFullCheck`). Full
-  checks stay for comparing inputs with the oracle (`integrity.Check`).
+  checks stay for `docx validate` and `create` (`integrity.Check`).
 - Expected content types come from `internal/ooxml/ctypes`, not a hand-kept
   list; the entries docxdriver had and the table lacks are listed in
   docs/docx-integrity.md. ctypesgen keeps types two Office-authored files
@@ -2851,8 +2850,7 @@ every difference). Intended differences from docxdriver, decided
 - Where docxdriver's checks are wrong (non-well-formed XML it accepted,
   attribute errors it named "position ", Rust character classes for
   NCNames, lax xsd:double and xsd:dateTime, unreachable zip checks), the
-  Go checks are right; docs/docx-integrity.md gives the evidence, and the
-  parity tests accept only the listed differences.
+  Go checks are right; docs/docx-integrity.md gives the evidence.
 
 ## Edit core and law harness (P4)
 
@@ -3110,9 +3108,8 @@ byte-for-byte unchanged (below).
   the reviser's `Finish` through `SetIDs`; `RenumberRevisions` for
   cloned revisions; hunt 4 finding 1: docxdriver numbers per part),
   inserted paragraph ids from `sha256(source) | op index | slot` (slot 0
-  for `insert_paragraph`, 1..n for table cells; the plan's bytes are not
-  mixed in, unlike docxdriver, and the comparator relabels inserted ids
-  by document order), comment ids, comment paragraph ids unique across
+  for `paragraph.insert`, 1..n for table cells; the plan's bytes are not
+  mixed in), comment ids, comment paragraph ids unique across
   every part, durable ids, bookmark ids across stories, `numId` and
   `abstractNumId` from the numbering part's working tree (no cache),
   relationship ids and part names.
@@ -3179,9 +3176,9 @@ byte-for-byte unchanged (below).
 
 Settled 2026-11-13 with the port of docxdriver 0.5.2's read and find.
 
-- `internal/docx/model` is the one read model: `Package` (every part read
-  at open, like docxdriver, so a corrupt member fails the open; exact,
-  case-sensitive part names over `opc.OpenBytes`), `XML` with docxdriver's
+- `internal/docx/model` is the one read model: `Package` (a part is read
+  when it is first used, so a corrupt member nothing needs does not fail
+  the open; exact, case-sensitive part names over `opc.OpenBytes`), `XML` with docxdriver's
   name rules (elements by local name, a `w` check also accepting no
   namespace, attributes by local name whatever the prefix), paragraphs and
   their views, revision markers, `w14:paraId` resolution, segments,
@@ -3190,18 +3187,14 @@ Settled 2026-11-13 with the port of docxdriver 0.5.2's read and find.
   the shared derived facts once (paragraph ids, list markers and lists per
   view) for every view over it: read, find, and next the HTML
   projection.
-- `internal/docx/read` is the read and find surface; its results are the
-  CommandResult JSON docxdriver prints, written by its own encoder with
-  serde_json's key order and escaping. Equations are LaTeX, the CLI's one
+- `internal/docx/read` is the read and find surface; its results have the
+  shape of `docs/contract.md`, written by its own encoder (keys in sorted
+  order, only quotes, backslashes and control characters escaped). Equations are LaTeX, the CLI's one
   equation format: `read.Options.Equation` (from `internal/docx/math`)
   converts them for paragraph entries (`equations[].latex`) and the HTML
   projection alike; there is no MathML on the docx side.
-- `cmd/docx` follows docxdriver's clap grammar and error wording under its
-  own program name, and its path rule (the input must lie inside the
-  working directory, symlinks resolved).
-- Parity: `tools/oracle` runs the pinned docxdriver CLI and `cmd/docx` on
-  the same inputs; `tools/oracle/baseline/README.md` has the commands, the
-  counts and the known differences (one docxdriver panic not copied).
+- `cmd/docx` is built on `internal/cli`, like the other tools; it takes a
+  file at any path.
 - `internal/docx/view` is the HTML projection (docxdriver's `html/render.rs`,
   `surface.rs`, `ctx.rs`, `styles.rs`, `chrome.rs`, `compact.rs`,
   `assets.rs`), a third view over `model.Document`: sections, explicit
@@ -3452,10 +3445,7 @@ Settled 2026-11-13.
   (direct). Nothing else decides what direct mode accepts.
 - Direct mode per operation is table data: `OpDef.Direct` is
   AcceptAuthored, OwnPath, Same or OnlyDirect, with `TrackGuards` and
-  `DirectGuards` for refusals in one mode only; `ops.Contract` is the
-  contract's 42 operations with their docxdriver mapping. Two rows may
-  share one Spec and Run (the contract's revision.accept and revision.reject
-  share RevisionSettle's Run with a fixed action).
+  `DirectGuards` for refusals in one mode only.
 - Mutation goes through region handles of the edit core (`Story` per
   settled scope, `Part` for numbering, `Private` for the projection's
   copies), whose write set is declared when they open; an edit that
@@ -3484,14 +3474,6 @@ Settled 2026-11-13.
   invalid_output at the operation that first changed the part. Attributing
   findings to created and changed nodes needs located findings from
   `internal/docx/integrity` (open).
-- Parity of revision_settle (live differential against the pinned
-  docxdriver CLI, both modes, all and first id, accept and reject, read
-  back through docxdriver's reader): fixtures 7/7, authored 1 (+1 oracle
-  panic), corpus-lo 1531 files on the repair path and all 8 plans on the
-  75 with revisions, every one identical. The oracle lists repaired_ids in
-  HashSet order, which changes between runs; the comparison treats them as
-  a set.
-
 ### Settling by author and by paragraph (D6, 2026-11-14)
 
 - revision.accept and revision.reject take the selection
@@ -3528,12 +3510,6 @@ Settled 2026-11-13.
   equals the direct form (the AcceptAuthored mode law with the
   pipeline's accept by author); atomicity at an operation and at each
   save stage.
-- Oracle: docxdriver's revision_settle takes one id or all, so the
-  write baseline records each settle-by case through an equivalent:
-  settle-all when every revision of the source is that author's, else
-  the selected listed revisions one id at a time, last first (a nested
-  revision before the one that would remove it), rows last. The
-  differences that remain are listed in `known/write-ops.tsv`.
 
 ### paragraph.delete and comment.add (P4, 2026-11-13)
 
@@ -3570,9 +3546,6 @@ Settled 2026-11-13.
   wrappers; only that one wml type changed, pptx tables are unchanged. Comment
   parts that cannot be read, or registered when missing, refuse the
   operation with unreadable_target before any change.
-- `oracle write compare` runs plans through `docx apply` itself (it
-  builds `./cmd/docx` unless `-docx` names a binary); the stand-in
-  `tools/oracle/goapply` is gone.
 
 ## HTML lowering and paragraph.insert (P4, 2026-11-13)
 
@@ -3858,14 +3831,7 @@ The steps:
   base-text replacement kept the ruby and only inserted (tdf49073
   "鬼門" to "X" gave "鬼門X"), an annotation edit or a comment or
   bookmark there failed with an internal schema error, and a partial
-  selection rewrote the base. Parity: docxdriver 0.5.2 applies these
-  (replace_text in direct mode puts the new text at the paragraph's
-  end and drops the selected ruby text; in track mode it records the
-  deletion and inserts after the ruby; a selection from the base into the text after it is
-  refused, "covered range is not contiguous", in direct mode only), so
-  this is an intended difference; no write-baseline plan selects ruby
-  text (no baseline source holds a `w:ruby`), so it needs no
-  `write-ops.tsv` row.
+  selection rewrote the base.
 - Read never loses text for this: the projection keeps the rendering it
   had and adds `data-ref` (`<img>`, the unavailable-image span, `<sup
   data-note>`, `<span data-field>`); a wrapper whose text it shows is a
@@ -3888,9 +3854,6 @@ The steps:
   it (never a copy; twice is refused); an object of a run goes into a
   new run carrying a copy of its run's `w:rPr`. Moved content is left
   out of `Content.Groups`, so no revision wraps it.
-- Read parity: `tools/oracle compare` takes the additions out of the Go
-  markup (`withoutPlaceholders`) before comparing; the rest is
-  docxdriver's byte for byte.
 
 ### The delete field
 
@@ -3946,9 +3909,8 @@ The steps:
   (unlinked inside a link). The new text must be plain text, tabs or
   breaks, outside a field and linked where the wrapper is; otherwise
   the wrapper is rewritten whole as before. A simple field is never
-  descended into. docxdriver's word diff (WORD_LEVEL_REDLINES) also keeps
-  unchanged words between changes; that difference is listed in
-  write-ops.tsv.
+  descended into. Unchanged words between changes are not kept
+  (docxdriver's word diff kept them).
 - What read shows unchanged stays (`ops/replace_keep.go`): the
   paragraph's content and the html are compared as units (a character,
   tab or break with its link and field; a placeholder or equation by
@@ -4060,9 +4022,7 @@ The steps:
   the note writer added with it is marked implied and goes with it.
   `revise.OwnParagraph` counts note references among the plain
   content of the author's own inserted paragraph, so deleting it
-  withdraws it whole as it does a paragraph of text. docxdriver 0.5.2
-  writes no notes and keeps a note whose reference was deleted: the
-  differences are rows of `tools/oracle/baseline/known/write-ops.tsv`.
+  withdraws it whole as it does a paragraph of text.
 - section.set_boundary is direct only. Adding a boundary at X copies the
   properties of the section it splits into `section:X`; removing one
   merges into the next section, which takes the removed section's story
@@ -5633,8 +5593,7 @@ v1.
   notes; before, a tracked edit in a note (text.insert, text.replace,
   a new `<footnote>`'s content) could not be settled at all. Joins stay
   inside a note: `ParagraphJoinTarget` takes only the next sibling.
-  docxdriver 0.5.2 leaves notes pending: 8 runs on tdf121784 and
-  tdf141660 are rows in `write-ops.tsv`. A paragraph list stays body
+  A paragraph list stays body
   only; `revision.convert_to_formatting` all still leaves the notes; a
   note revision is addressed by `revision:n` like any other (hunt 4
   finding 1: `read --kind revisions` lists the notes parts' revisions

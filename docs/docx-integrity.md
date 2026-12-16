@@ -1,11 +1,16 @@
 # docx integrity checks
 
-`internal/docx/integrity` ports the WML integrity checks of docxdriver 0.5.2
+`internal/docx/integrity` checks a Word package: its zip and relationships,
+the well-formedness of its XML, its WordprocessingML against the ECMA-376
+schemas, and references and pairings between its parts. `Check` reports
+every finding, part and message; `Gate` is the commit rule (an edit may not
+introduce an error kind its input lacked). `go run ./tools/docxintegrity
+FILE...` prints the findings of files.
+
+It began as a port of docxdriver 0.5.2's checks
 (`crates/docxdriver-core/src/integrity/{mod,schema,tree}.rs` at 1ffb0d7).
-`Check` reports the same findings, part and message, as docxdriver's
-`integrity::check`; `Gate` is the commit rule (an edit may not introduce an
-error kind its input lacked). `go run ./tools/docxintegrity FILE...` prints
-findings in the format of docxdriver's `examples/integrity.rs`.
+docxdriver was its reference until 2026-12-15; the last comparison
+(2026-11-13, 1,538 documents) differed on 2, each by a decision below.
 
 ## Located findings and the edit gate
 
@@ -40,42 +45,19 @@ element (else the part); `GateFailure.Op` is the earliest, and
 paragraph 1A2B3C4D"). `Gate` (by count) and `GateCreated` (create: no
 fault at all) are kept.
 
-## Parity
+## What the checks rest on
 
-The Go checks keep docxdriver's findings where docxdriver is right and
-fix it where it is wrong; every difference is listed below and in
-`intendedDifferences` (`differences_test.go`), and the parity tests accept
-a difference only when a listed one accounts for every finding involved.
+- `TestRuleFindings`: the exact findings on packages written to break the
+  rules, in `testdata/findings.tsv`, each with its basis (the schema, XML
+  1.0, OPC, or Word behaviour not yet confirmed in Word).
+- `TestXMLWellFormedness` (`wellformed_test.go`): the parser's verdict on
+  XML inputs, each citing the production or constraint it follows.
+- `TestCorpus` and `TestGateMatchesFullCheck`: the documents of
+  `testdata/docx`, and those of `DOCX_CORPUS` when it is set.
 
-Measured 2026-11-13 on docxdriver's `test-docs`, its test fixtures under
-`crates/` and `corpus/lo` (1,538 documents): 1,536 identical, 2 differ, each
-by a listed difference (a template main part the ctypes table does not
-list, and one named attribute error). `testdata/rules.golden` holds docxdriver's findings on 22 packages
-written to break the rules the corpus never breaks (145 finding kinds): 21
-identical, one differs by two listed differences (an impossible date, the
-xml:space type's name).
-`xml_test.go` records docxdriver's parser verdicts on 120 XML inputs; 96 are
-kept and the 24 in `parseFixes` corrected.
+## Decisions
 
-To compare again, build docxdriver's own example outside its tree and run
-it from its checkout, then point the test at the output:
-
-```sh
-# in the docxdriver checkout (nothing is written there)
-cargo build --locked --release -p docxdriver-core --example integrity \
-  --target-dir <this repo>/bin/rust-target
-find test-docs crates -name '*.docx' -not -path '*/target/*' | sort > /tmp/f
-find corpus/lo -name '*.docx' | sort >> /tmp/f
-tr '\n' '\0' < /tmp/f | xargs -0 <this repo>/bin/rust-target/release/examples/integrity > oracle.tsv
-# here
-INTEGRITY_ORACLE_TSV=oracle.tsv go test ./internal/docx/integrity -run TestOracleParity -v
-```
-
-`DOCXDRIVER_REPO` (default `../docxdriver` beside the main checkout) and
-`DOCX_CORPUS` (default its `corpus/lo`) locate the inputs; `TestCorpus`
-runs on them whenever they exist.
-
-## Intended differences
+Where the checks differ from docxdriver's, and why.
 
 docxdriver wrong, fixed here:
 
@@ -88,7 +70,7 @@ docxdriver wrong, fixed here:
   `xml` bound to the xml namespace or any prefix bound to the xmlns
   namespace (Namespaces in XML 1.0, 3), and a CDATA section outside the
   root element ([1] document). Each is now an `xml:` finding naming the
-  fault. Evidence: `parseFixes`.
+  fault. Evidence: `TestXMLWellFormedness`.
 - **Attribute errors named.** docxdriver kept the text before the first
   colon of quick-xml's message, so every attribute syntax error read
   "not well-formed: position " (from "position 197: duplicated
@@ -176,9 +158,9 @@ type (above). Simple types are checked through the tables' resolved form
 lengths), which is equivalent to docxdriver's step-by-step walk for every
 type the model uses.
 
-## Not ported yet
+## Gate tests on committed edits
 
-The tests of docxdriver's `tests/integrity.rs` that commit edits through
-the plan engine (11) wait for the docx operations (P5); their integrity
-assertions on inputs are ported, and `TestEngineDependentGateTests` names
-each with what to assert.
+Eleven tests of docxdriver's `tests/integrity.rs` commit edits through its
+plan engine. They are not written here yet: `TestEngineDependentGateTests`
+names each with what to assert, and skips it. Their integrity assertions on
+inputs are in `integrity_test.go`.

@@ -21,14 +21,15 @@ MCP, WASM, Python and Monty bindings are out of scope; agents call the binaries.
 | Question | Decision | Reason |
 | --- | --- | --- |
 | Starting point | This repo (started with the plan), with pptxdriver merged in with its full history | pptxdriver already builds, passes `make check`, and holds the shared engine; merging keeps `git log --follow` and blame on its files |
-| docxdriver history | Not imported. The Rust repo stays read-only as the reference and parity oracle | None of the Rust code carries over; tooling is copied with its source SHA noted |
+| docxdriver history | Not imported. The Rust repo stayed read-only as the reference and parity oracle until 2026-12-15 (below) | None of the Rust code carries over; tooling is copied with its source SHA noted |
 | Module | `github.com/jhnoel/documentdriver`, one `go.mod`, no `require` lines | Stdlib only, enforced by `make norequire` |
 | `golang.org/x/image` | Removed: the render overlay draws its labels with an embedded 7x13 bitmap font | It is used only for `basicfont.Face7x13` in `render/overlay.go` |
 | Binaries | Two: `docx` and `pptx` | Narrow tools suit agents; each has its own read model and ops |
-| Agent contract (2026-11-13, decision 1) | One contract for `pptx` and `docx`, `docs/contract.md`, designed before the docx operations are written; pptx moved to it. Greenfield: neither the pptxdriver surface nor the docxdriver 0.5.2 surface is a constraint, and the binaries take only the contract's plan grammar. This replaces the earlier decision to keep the plan schemas separate and the 0.5.2 plan JSON unchanged | Nothing has shipped and no one depends on either CLI. One vocabulary (`at`, `as`, `select`, `with`, `html`), one envelope, one errors object and one address model are cheaper for an agent than two, and the 34 operations had not been written yet. `tools/oracle` translates plans and results for parity runs (the mapping table is in the contract) |
-| Parity with docxdriver (2026-11-13, decision 2) | Narrowed to three things: what the output document means; the content of read and find results; and whether a plan is accepted or refused, with the error code and field path. Exact clap, serde, stderr and Rust-Debug wording is not a goal. The oracle's surface warts are bugs, fixed here and listed: mixed camelCase and snake_case keys, comment anchors shaped differently in `--kind document` and `--kind comments`, the working-directory path rule, the `outcome` wrapper, preview keys | Wording parity cost a clap emulation and a serde-compatible parser and bought nothing an agent sees. `encoding/json` is allowed; only `encoding/xml` is banned outside `eval/` |
+| Agent contract (2026-11-13, decision 1) | One contract for `pptx` and `docx`, `docs/contract.md`, designed before the docx operations are written; pptx moved to it. Greenfield: neither the pptxdriver surface nor the docxdriver 0.5.2 surface is a constraint, and the binaries take only the contract's plan grammar. This replaces the earlier decision to keep the plan schemas separate and the 0.5.2 plan JSON unchanged | Nothing has shipped and no one depends on either CLI. One vocabulary (`at`, `as`, `select`, `with`, `html`), one envelope, one errors object and one address model are cheaper for an agent than two, and the 34 operations had not been written yet. |
+| Parity with docxdriver (2026-11-13, decision 2; ended 2026-12-15, next row) | Narrowed to three things: what the output document means; the content of read and find results; and whether a plan is accepted or refused, with the error code and field path. Exact clap, serde, stderr and Rust-Debug wording is not a goal. The oracle's surface warts are bugs, fixed here and listed: mixed camelCase and snake_case keys, comment anchors shaped differently in `--kind document` and `--kind comments`, the working-directory path rule, the `outcome` wrapper, preview keys | Wording parity cost a clap emulation and a serde-compatible parser and bought nothing an agent sees. `encoding/json` is allowed; only `encoding/xml` is banned outside `eval/` |
+| Parity with docxdriver retired (owner, 2026-12-15) | docxdriver is no longer a reference. The comparison tool, its recorded baseline and the parity tests are deleted (last at commit 942ba6f1). What an operation accepts and refuses is tested against the contract; what it writes passes `make conformance`, the laws and the corpus sweeps; the fixtures and plans those need are committed here with their provenance, and the docx corpus is fetched by `eval/corpus/fetch-docx.sh` | The contract had moved past docxdriver in many places, each by a decision. A gate that holds the tool to a program that is not its reference catches only its own drift, and it froze behaviour nobody had reviewed |
 | Documents with defects (2026-11-13) | Checks only stop the tool from introducing nonconformities. A defect the input already had never blocks a read, an edit elsewhere or the save; a part or object that cannot be read is a note; an operation refuses only when its own target is unreadable, at that operation (`unreadable_target`), never at save time. Strict OOXML is read and edited in its own namespaces | Real files have latent defects the tool did not make; refusing them makes the tool useless on exactly the documents agents are given (`docs/contract.md`, section 10) |
-| HTML input (2026-11-13) | HTML5 syntax, strict meaning, through one front end (`internal/htmlx`, `ParseHTML` with `Strict`): a tokenizer error refuses; only repairs that cannot change meaning are applied (optional end tags, void elements, character references); anything a format cannot store is refused, never dropped. Both tools use it. For docx this refuses 137 of the 624 recorded docxdriver inputs that docxdriver accepted, or refused for another reason (stray end tags, unclosed elements, comments): the golden set records them as the difference class `strict-input` | Agents write HTML5, not XML; silent repair hides their mistakes. One policy for both tools replaces a strict XML-like grammar (pptx) and a lenient HTML5 one (docx) |
+| HTML input (2026-11-13) | HTML5 syntax, strict meaning, through one front end (`internal/htmlx`, `ParseHTML` with `Strict`): a tokenizer error refuses; only repairs that cannot change meaning are applied (optional end tags, void elements, character references); anything a format cannot store is refused, never dropped. Both tools use it. For docx this refuses 137 of the 624 recorded docxdriver inputs that docxdriver accepted, or refused for another reason (stray end tags, unclosed elements, comments) | Agents write HTML5, not XML; silent repair hides their mistakes. One policy for both tools replaces a strict XML-like grammar (pptx) and a lenient HTML5 one (docx) |
 | Canonical TOML plan | Replaced with canonical JSON | Only the Pi formatter and tests use TOML; removing it removes the dependency |
 | Per-op docx subcommands (`replace-text`, …) | Not ported at first | The skills drive `apply` with plans, not the per-op commands; add later from the op table if needed |
 | JSON Schema for plans | A small reflect-based generator under `tools/`, output committed, drift test in `make check` | Replaces `schemars` |
@@ -74,7 +75,6 @@ documentdriver/
   tools/
     conformance/                ooxml-conformance.py, ooxml_integrity.py, ooxml-schemas/
     openxml-validator/          .NET Open XML SDK validator
-    oracle/                     runs docxdriver 0.5.2 and the Go docx side by side
     pptoracle/                  PowerPoint as the oracle for "opens without repair"
     schemagen/                  docx plan JSON Schema and operation reference
     ctypesgen/, coverage/, corpusdir/, docxintegrity/
@@ -103,7 +103,11 @@ Architecture rules carried over and extended to docx:
 Every phase ends green on `make check`, the conformance gate, and (on macOS)
 the Word or PowerPoint smoke test.
 
-### P0. Freeze the oracle
+P0 and the parity conditions in the phases below are the record of how the
+port was done. They ended on 2026-12-15 (Decisions), and the files they name
+as the baseline or the oracle are no longer in the repository.
+
+### P0. Freeze the oracle (done; retired 2026-12-15)
 
 - Tag docxdriver `v0.5.2-oracle`; build the release CLI.
 - Record the baseline: conformance results for every source × operation ×
@@ -116,7 +120,7 @@ the Word or PowerPoint smoke test.
   call order. docx ids are content-derived instead (see Architecture
   refinements), so the docx side takes only the clock.
 
-Exit: baseline files committed under `tools/oracle/baseline/`.
+Exit: baseline files committed.
 
 ### P1. Bootstrap the repo
 
@@ -160,7 +164,7 @@ That is roughly 12k lines of Rust.
 Exit: read, find and HTML content is identical to the oracle on fixtures and
 `corpus/lo`, apart from the listed differences. Reading is deterministic, so
 the bar is exact match of content; key spelling, the envelope and attribute
-names follow `docs/contract.md`, and `tools/oracle` maps between the two.
+names follow `docs/contract.md`.
 
 ### Architecture refinements (2026-11-13)
 
@@ -209,8 +213,7 @@ Facts the design study found that change earlier assumptions:
   `sha256(source) | sha256(canonical_json(plan)) | op index | slot`. The
   docx side needs only the clock from `internal/ids`, and canonical JSON
   must match serde byte for byte.
-- The oracle CLI reads plans as TOML; `tools/oracle` renders JSON plans to
-  TOML for it. The Go CLI takes JSON only.
+- The oracle CLI reads plans as TOML. The Go CLI takes JSON only.
 - Committed plan output carries `bytes` and `canonical_toml`, which the
   comparator drops as intended differences.
 - Every plan report embeds post-edit HTML, so write-side CLI parity rests on
@@ -245,7 +248,7 @@ Facts the design study found that change earlier assumptions:
   created nodes; ctypes entries for comment and header parts.
 - **P4b plan contract for all 42 contract operations at once** (the
   contract's names and fields, `docs/contract.md` section 3; the 34
-  docxdriver operations they run as are a record, `ops.OracleOps`): op
+  docxdriver operations among them renamed): op
   table, decoding through the shared decoder (`internal/cli`), validation
   (each rule names the field that is actually wrong; Rust guesses it from
   the message text, which is a bug), canonical JSON, schema generation,
@@ -256,7 +259,7 @@ Facts the design study found that change earlier assumptions:
 - **P4d write baseline:** generate and record oracle results for every
   operation in track and direct mode before porting any: positive plans
   from the oracle's read output, targeted negative plans, one plan per
-  validation rule (`tools/oracle/baseline/write`).
+  validation rule.
 - The WML integrity checks (`integrity/*`).
 
 Exit (met 2026-11-13, P4 close-out):
@@ -264,8 +267,7 @@ Exit (met 2026-11-13, P4 close-out):
 - invalid-plan parity for all 42 operations, ported or not: accept or
   refuse, the code and the path (never wording), on the negative, rule
   and schema kinds of the write baseline, every difference listed with
-  its reason (`tools/oracle/baseline/known/write-plan.tsv`: 0 unexplained
-  of 2,486 runs) and the parse-level ones in `ops.Differences`;
+  its reason (0 unexplained of 2,486 runs);
 - schema drift clean (`TestCommittedOutputs`);
 - a plan whose operations change nothing writes nothing, bytes and mtime
   (`TestNoOpPlanWritesNothing`; this replaces the earlier "empty plan"
@@ -299,9 +301,8 @@ Exit (met 2026-11-13, P4 close-out):
   `--dry-run`, `-o`, `--changed`, and `create`; any path; no
   `document_ui`); read and
   find results in the contract's shape (base, notes, snake_case keys, no
-  nulls, addresses, one comment thread shape), with `read.FromOracle` for
-  parity runs; the 42 operations in one table (`ops.Ops`), one run file
-  each, with the oracle mapping and `ops.FromOracle`; the contract's
+  nulls, addresses, one comment thread shape); the 42 operations in one
+  table (`ops.Ops`), one run file each; the contract's
   envelope (`ops.ParsePlan`: base optional, author when tracking or
   commenting, every fault together); strict HTML input; HTML attributes
   without the `data-docx-` prefix, `id` as a table, row or cell's address,
@@ -316,9 +317,7 @@ Exit (met 2026-11-13, P4 close-out):
     `text.replace` with `all`, the `delete` field and `<opaque>`
     placeholders (the view has nothing to emit them for yet);
 - **docx, done in the P4 close-out:** fields decode through the shared
-  decoder (the serde emulation is gone; `ops.ParsePlanJSON` reads
-  docxdriver's envelope with the same decoder, for the parity tests), and
-  `apply` runs once (no preview key).
+  decoder (the serde emulation is gone), and `apply` runs once (no preview key).
 - **vsdx, in (2026-11-17):** the contract's vsdx parts, merged into
   `docs/contract.md` from `docs/vsdx-contract-draft.md` (kept as the
   record): `read`, `find`, `xml`, `apply`, `create`, `render`, `help`;
@@ -358,8 +357,7 @@ own that is merged to main for every agent at once.
 
 Each op agent changes its operations' run files (`run_<name>.go`,
 removing `pending`), helpers in files of its own in `internal/docx/ops`,
-its tests, its rows of `tools/oracle/baseline/known/write-ops.tsv`, and
-the shared code it owns:
+its tests, and the shared code it owns:
 
 | Owner | Code |
 | --- | --- |
@@ -385,11 +383,8 @@ An operation is done when:
    sequencing) and its change-mode law holds (direct equals accept-all of
    tracked; reject-all equals the input, per its class), on the fixtures
    and on `DOCX_CORPUS`;
-3. `go run ./tools/oracle write compare -ops <oracle name>` shows no
-   `differ` and no `not-implemented` (`-require-implemented`): every
-   remaining difference is fixed, or listed in `write-ops.tsv` with its
-   reason; oracle bugs are fixed, never inherited, and listed with
-   evidence;
+3. (until 2026-12-15) the write comparison with docxdriver shows no
+   difference that is not listed with its reason;
 4. documents with defects: a pre-existing fault never blocks it or the
    save; it refuses only its own unreadable target, before any change
    (`unreadable_target`), and the dirty kind passes;
@@ -401,7 +396,7 @@ An operation is done when:
 7. the pre-commit hook, `go test` of `internal/docx/...` and
    `cmd/docx`, and `make lint` are clean.
 
-Parity method (`tools/oracle`): run each source x plan through both engines
+Parity method (until 2026-12-15): run each source x plan through both engines
 in track and direct mode. Read the Go output with the oracle's reader and
 compare the projections (markup, final and original views, comments,
 revisions, bookmarks, styles), the same projections after accept-all and

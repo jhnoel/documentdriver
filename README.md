@@ -7,8 +7,8 @@ Go:
 - `pptx` reads and edits the objects on PowerPoint slides (shapes,
   connectors, groups, pictures and their text) as native DrawingML.
 - `docx` reads Word documents (text, tables, sections, comments, tracked
-  changes, equations as LaTeX). Editing is being ported from docxdriver
-  0.5.2; see [docs/plan.md](docs/plan.md) for what is in.
+  changes, equations as LaTeX), edits them, with changes tracked or direct,
+  and creates new ones from HTML.
 - `xlsx` reads and edits Excel workbooks: cells, formulas, sheets,
   defined names and formats, and creates new workbooks.
 - `vsdx` reads, edits and creates Visio drawings: pages, shapes,
