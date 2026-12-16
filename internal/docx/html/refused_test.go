@@ -22,15 +22,15 @@ type refusedRow struct {
 // refusalSentences are the sentences of docs/contract.md the rows of
 // testdata/refused.json follow, by the rows' key.
 var refusalSentences = map[string]string{
-	"tokenizer": `§7 "A tokenizer parse error refuses the plan"`,
-	"misnested": `§7 "Unknown things are refused: … misnested tags, repairs that would move or duplicate content"`,
-	"unknown":   `§7 "Unknown things are refused, never dropped or guessed: an element or attribute that is not in" the docx dialect`,
-	"mathml":    `§7 "Equations are <equation display="inline|block">LaTeX</equation>"`,
-	"handler":   `§7 "Unknown things are refused: … event handlers"`,
-	"style":     `§7 "Unknown things are refused: … a style property the format cannot store"; "Style properties"`,
-	"link":      `§7 "a target html refuses (a scheme other than http, https, mailto and tel)"`,
-	"inline":    `§7 docx create: "any inline content, goes inside a <p> (a top-level one is refused)"`,
-	"image":     `§4 create: "images (<img> whose src is a data: URL …)"; "so is an image whose src is read's asset address"`,
+	"parse-error": `§7 "A tokenizer parse error refuses the plan"`,
+	"misnested":   `§7 "Unknown things are refused: … misnested tags, repairs that would move or duplicate content"`,
+	"unknown":     `§7 "Unknown things are refused, never dropped or guessed: an element or attribute that is not in" the docx dialect`,
+	"mathml":      `§7 "Equations are <equation display="inline|block">LaTeX</equation>"`,
+	"handler":     `§7 "Unknown things are refused: … event handlers"`,
+	"style":       `§7 "Unknown things are refused: … a style property the format cannot store"; "Style properties"`,
+	"link":        `§7 "a target html refuses (a scheme other than http, https, mailto and tel)"`,
+	"inline":      `§7 docx create: "any inline content, goes inside a <p> (a top-level one is refused)"`,
+	"image":       `§4 create: "images (<img> whose src is a data: URL …)"; "so is an image whose src is read's asset address"`,
 }
 
 // TestRefusedHTML: each surface's parser refuses the html the contract
