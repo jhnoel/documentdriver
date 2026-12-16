@@ -41,7 +41,7 @@ wasip1:
 check: norequire vet test fmt recipes
 
 # recipes syntax-checks the shell of every target make ci runs (and
-# fuzz, which ci adds): make -n prints each recipe as the shell gets it,
+# fuzz): make -n prints each recipe as the shell gets it,
 # after make's own $ expansion, and bash -n parses it without running
 # anything. A quoting slip that only the slow step would hit (RSS1's
 # unescaped $' in scaling) then fails make check. ci itself is left
@@ -100,80 +100,21 @@ corpus:
 		go test -count=1 -timeout $(CORPUS_TIMEOUT) -p $(CORPUS_P) ./...
 
 # Native Go fuzzing, FUZZTIME per target (go test fuzzes one target per
-# run). Not part of check; make ci runs it with the default FUZZTIME. A crasher lands in the
+# run). Not part of check or ci: the saved seeds run there as tests, and
+# the maintainer runs this nightly. Every target runs even after one
+# fails, and the failed ones are listed. The targets are every Fuzz
+# function in the tree, so a new one needs no edit here. A crasher lands in the
 # package's testdata/fuzz; commit it with its fix. When -fuzztime runs out,
 # go test can report "context deadline exceeded" without having found
 # anything (the coordinator sees its deadline before the workers' context
 # is cancelled; most often under load); a run whose only failure is that,
 # with no failing input written, counts as a pass.
 FUZZTIME ?= 10s
-FUZZ_TARGETS = \
-	./internal/ooxml/tree:FuzzRoundTrip \
-	./internal/ooxml/tree:FuzzDifferential \
-	./internal/ooxml/tree:FuzzSetAttr \
-	./internal/opc:FuzzOpen \
-	./internal/cli:FuzzParseJSON \
-	./internal/docx/ops:FuzzParsePlan \
-	./internal/pptx/ops:FuzzPlan \
-	./internal/pptx/ops/text:FuzzParse \
-	./internal/pptx/derive:FuzzParsePath \
-	./internal/pptx/derive:FuzzUnplace \
-	./internal/pptx/view:FuzzRead \
-	./internal/pptx/view:FuzzReadEdits \
-	./internal/docx/integrity:FuzzCheck \
-	./internal/docx/integrity:FuzzCheckDocument \
-	./internal/htmlx:FuzzParseHTML \
-	./internal/docx/html:FuzzParseFragment \
-	./internal/docx/math:FuzzOMMLToLaTeX \
-	./internal/docx/math:FuzzLaTeXToOMML \
-	./internal/docx/read:FuzzRead \
-	./internal/docx/model:FuzzMeasure \
-	./cmd/xlsx:FuzzCommandLine \
-	./internal/xlsx/integrity:FuzzCheck \
-	./internal/xlsx/integrity:FuzzCheckParts \
-	./internal/ooxml/splice:FuzzPatch \
-	./internal/ooxml/coreprops:FuzzRead \
-	./internal/xlsx/formula:FuzzLex \
-	./internal/xlsx/formula:FuzzShift \
-	./internal/xlsx/formula:FuzzDropSheet ./internal/xlsx/cellfmt:FuzzOf \
-	./internal/xlsx/formula:FuzzDisplay \
-	./internal/xlsx/numfmt:FuzzClassify \
-	./internal/xlsx/sheet:FuzzScan \
-	./internal/xlsx/sheet:FuzzSST \
-	./internal/xlsx/sheet:FuzzReadValidations \
-	./internal/xlsx/sheet:FuzzReadConditionalFormats \
-	./internal/xlsx/sheet:FuzzReadAutoFilter \
-	./internal/xlsx/sheet:FuzzReadComments \
-	./internal/xlsx/sheet:FuzzReadVML \
-	./internal/xlsx/read:FuzzRead \
-	./internal/xlsx/read:FuzzReadParts \
-	./internal/xlsx/read:FuzzFind \
-	./internal/xlsx/formula:FuzzStore \
-	./internal/xlsx/edit:FuzzLexNode \
-	./internal/xlsx/ops:FuzzParsePlan \
-	./internal/xlsx/ops:FuzzDecodeValue \
-	./internal/xlsx/ops:FuzzFreezeViews \
-	./internal/xlsx/ops:FuzzDuplicateSheetXML \
-	./internal/xlsx/shift:FuzzSheetData \
-	./internal/xlsx/shift:FuzzOtherExtLst \
-	./internal/xlsx/apply:FuzzApply \
-	./internal/ascii:FuzzLower \
-	./internal/linkurl:FuzzAllowed \
-	./internal/vsdx/vsd:FuzzNumber \
-	./internal/vsdx/vsd:FuzzParseAddress \
-	./internal/vsdx/sheet:FuzzIndex \
-	./internal/vsdx/theme:FuzzParse \
-	./internal/vsdx/formula:FuzzRenumberSheets \
-	./internal/vsdx/text:FuzzText \
-	./internal/vsdx/read:FuzzRead \
-	./internal/vsdx/read:FuzzFind \
-	./internal/vsdx/read:FuzzPageSVG \
-	./internal/render/ttf:FuzzParse \
-	./internal/vsdx/ops:FuzzParsePlan \
-	./cmd/vsdx:FuzzCommandLine
+FUZZ_TARGETS := $(shell grep -rnoE --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+' internal cmd tools | sed -E 's|^(.*)/[^/]+:[0-9]+:func (Fuzz.*)$$|./\1:\2|' | sort -u)
 
 fuzz:
-	@set -e; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	@log=$$(mktemp); trap 'rm -f "$$log"' EXIT; failed=""; \
+	[ -n "$(FUZZ_TARGETS)" ] || { echo "fuzz: no targets found"; exit 1; }; \
 	for t in $(FUZZ_TARGETS); do \
 		pkg=$${t%%:*}; name=$${t##*:}; \
 		echo "fuzz $$pkg $$name ($(FUZZTIME))"; \
@@ -182,9 +123,10 @@ fuzz:
 		elif grep -q 'context deadline exceeded' "$$log" && ! grep -q 'Failing input written' "$$log"; then \
 			tail -n 4 "$$log"; echo "fuzz: $$name: deadline race only, no failing input; counted as a pass"; \
 		else \
-			cat "$$log"; exit 1; \
+			cat "$$log"; failed="$$failed $$t"; \
 		fi; \
-	done
+	done; \
+	if [ -n "$$failed" ]; then echo "make fuzz FAILED:$$failed"; exit 1; fi
 
 # Install the pinned dev tools into bin/ (not into go.mod, not globally).
 tools: tool-golangci-lint tool-govulncheck
@@ -409,8 +351,8 @@ ship:
 
 # ci is the single local gate (run before merging to main, and by the
 # pre-push hook for a commit it has not passed). It runs every step even
-# after a failure and lists what failed. fuzz is included only when the
-# target exists.
+# after a failure and lists what failed. fuzz is
+# not a step: it is never cached, so it runs nightly instead.
 #
 # When it passes on a clean tree (git status --porcelain empty, so no
 # untracked or modified file took part), and the tree is still the same
@@ -424,7 +366,6 @@ CI_PASSED = documentdriver-ci-passed
 
 ci:
 	@steps="$(CI_STEPS)"; \
-	if grep -Eq '^fuzz:' Makefile; then steps="$$steps fuzz"; fi; \
 	tree=""; \
 	if [ -z "$$(git status --porcelain)" ]; then tree="$$(git rev-parse HEAD^{tree})"; fi; \
 	failed=""; \

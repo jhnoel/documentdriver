@@ -58,8 +58,8 @@ A [review] rule is still a rule; when you automate one, change its mark.
   `go vet`, all tests including `internal/archtest`, gofmt, and
   `make norequire`.
 - Run `make ci` before merging to main **[enforced: `.githooks/pre-push`]**. It
-  runs norequire, vet, test, fmt, lint, vuln, race, repro and wasip1 (and
-  fuzz once that target exists) and lists every step that failed. The
+  runs norequire, vet, test, fmt, lint, vuln, race, repro, wasip1 and
+  scaling and lists every step that failed. The
   steps:
   - `make lint`: golangci-lint v2 with `.golangci.yml`. It needs a local
     install: `make tools` installs the pinned version into the gitignored
@@ -225,9 +225,9 @@ hang or exhaust memory.
   embedded font reader (`FuzzParse` in `internal/render/ttf`), and the link-target
   rule (`FuzzAllowed` in `internal/linkurl`). Each keeps a seed corpus in its package's
   `testdata/fuzz`, which `make check` runs as tests **[enforced for the
-  seeds; `make fuzz` (FUZZTIME, default 10s per target) fuzzes them, to
-  run on a schedule in CI; add a new parser's target to `FUZZ_TARGETS`
-  (review)]**. Commit every crasher as a seed corpus entry with its fix.
+  seeds; `make fuzz` (FUZZTIME, default 10s per target) fuzzes every
+  `Fuzz` function in the tree; it is not in `make ci`, the maintainer runs
+  it nightly]**. Commit every crasher as a seed corpus entry with its fix.
 - Run tests with `-race` when touching anything concurrent, and before
   merging engine changes **[enforced: `make race`]**.
 - `govulncheck ./...` must be clean **[enforced: `make vuln`]**. With no dependencies it reports toolchain and standard-library
