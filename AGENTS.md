@@ -65,7 +65,8 @@ A [review] rule is still a rule; when you automate one, change its mark.
     install: `make tools` installs the pinned version into the gitignored
     `bin/`.
   - `make vuln`: govulncheck (pinned, installed by `make tools`).
-  - `make race`: `go test -race ./...`.
+  - `make race`: `go test -race ./...` without the scaling and
+    memory-budget tests, which `make test` and `make scaling` run.
   - `make repro`: builds `cmd/pptx` twice from `git archive HEAD` in clean
     directories and fails if the binaries differ; it checks committed
     work only.

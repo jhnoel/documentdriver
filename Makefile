@@ -221,8 +221,12 @@ vuln:
 # The timeout is 60m, not go test's 10m: from a worktree the docx and
 # xlsx corpus suites fall back to the local corpus, which takes longer
 # than 10m per package under the race detector.
+# The scaling and memory-budget tests are left out: they measure bytes
+# and allocations, which the detector distorts, start no goroutine, and
+# run in make test and make scaling. With them internal/xlsx/apply alone
+# took 41 minutes of a 67 minute make ci; without them it takes 70 s.
 race:
-	CGO_ENABLED=1 go test -race -timeout 60m ./...
+	CGO_ENABLED=1 go test -race -timeout 60m -skip '^TestScaling|^TestMemoryBudget' ./...
 
 # SCALING_PKGS is every package with a test file that calls
 # laws.TimeScales or laws.Scales, found by the grep below (so a new
