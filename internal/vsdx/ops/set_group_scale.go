@@ -21,7 +21,7 @@ var groupScaleCells = []string{vsd.CellPinX, vsd.CellPinY, vsd.CellWidth, vsd.Ce
 // s.At, the children cells whose own formula is Visio's
 // Sheet.<group>!Width*k or Sheet.<group>!Height*k (groupScaleFormula):
 // each gets the group's new Width or Height times k, and the child's
-// dependents are recomputed (RecomputeShape); a child that is itself a
+// dependents are recomputed (RecomputeShapeFixed); a child that is itself a
 // group scales its children in turn. A cell with any other formula
 // keeps its value, as the contract's group rule says. written names
 // the group cells the resize wrote: an axis whose Width or Height it
@@ -108,8 +108,10 @@ func scaleGroup(ws *edit.Workspace, addr string, axes scaleAxes, field string, d
 			var cells []edit.Cell
 			// names are the cells written; settled adds the bound
 			// cells of a written axis whose value read shows already,
-			// so RecomputeShape takes them as given, not as
-			// dependents of the written ones it cannot evaluate.
+			// which RecomputeShapeFixed takes as given: not
+			// dependents of the written ones it cannot evaluate, and
+			// not changed, so what depends only on them (a Geometry
+			// Y of Height*0, its input value stale) is left alone.
 			var names, settled []string
 			for _, name := range groupScaleCells {
 				cell, origin, ok := st.res.Cell(cshape, sheet.ShapeCell(name))
@@ -137,7 +139,7 @@ func scaleGroup(ws *edit.Workspace, addr string, axes scaleAxes, field string, d
 			if err := ws.SetCells(child, cells); err != nil {
 				return nil, moveEditError(err)
 			}
-			stale, err := ws.RecomputeShape(child, settled)
+			stale, err := ws.RecomputeShapeFixed(child, names, settled)
 			if err != nil {
 				return nil, moveEditError(err)
 			}

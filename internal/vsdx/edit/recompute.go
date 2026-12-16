@@ -43,6 +43,18 @@ import (
 //
 // A missing shape is an ErrNotFound error.
 func (w *Workspace) RecomputeShape(shape string, changed []string) ([]string, error) {
+	return w.RecomputeShapeFixed(shape, changed, nil)
+}
+
+// RecomputeShapeFixed is RecomputeShape with cells fixed: cells the
+// caller left as they were and takes as given. A fixed cell is never
+// a dependent, so a formula of it that names a changed cell (a group
+// child's Sheet.3!Height*0.5, whose bare Height the qualified
+// reference also collects) is neither rewritten nor reported stale;
+// and, not being changed, its own dependents are not recomputed for
+// it, so a stale cached value of the input that only depends on it
+// keeps its bytes. A name in both lists counts as changed.
+func (w *Workspace) RecomputeShapeFixed(shape string, changed, fixed []string) ([]string, error) {
 	a, err := vsd.Parse(shape)
 	if err != nil {
 		return nil, fmt.Errorf("vsdx edit: %w", err)
@@ -84,6 +96,11 @@ func (w *Workspace) RecomputeShape(shape string, changed []string) ([]string, er
 		keyIndex[cells[i].key] = i
 	}
 	changedIdx := map[int]bool{}
+	for _, name := range fixed {
+		if i, ok := recomputeIndex(refIndex, keyIndex, strings.TrimSpace(name)); ok {
+			changedIdx[i] = true
+		}
+	}
 	closure := map[string]bool{}
 	queue := make([]string, 0, len(changed))
 	for _, name := range changed {
@@ -93,12 +110,7 @@ func (w *Workspace) RecomputeShape(shape string, changed []string) ([]string, er
 			closure[low] = true
 			queue = append(queue, low)
 		}
-		i, ok := refIndex[low]
-		if !ok {
-			if key, parsed := recomputeParseRef(name); parsed {
-				i, ok = keyIndex[key]
-			}
-		}
+		i, ok := recomputeIndex(refIndex, keyIndex, name)
 		if !ok {
 			continue
 		}
@@ -177,6 +189,21 @@ func (w *Workspace) RecomputeShape(shape string, changed []string) ([]string, er
 		}
 	}
 	return nil, nil
+}
+
+// recomputeIndex returns the index in RecomputeShape's effective
+// cells of the cell name (trimmed): by its reference name (refIndex,
+// lower-cased keys), else by the sheet key it parses to (keyIndex).
+// It reports false for a cell the shape does not have.
+func recomputeIndex(refIndex map[string]int, keyIndex map[sheet.Key]int, name string) (int, bool) {
+	if i, ok := refIndex[ascii.Lower(name)]; ok {
+		return i, true
+	}
+	if key, parsed := recomputeParseRef(name); parsed {
+		i, ok := keyIndex[key]
+		return i, ok
+	}
+	return 0, false
 }
 
 // recomputeMasterShape returns the master shape of shapeNode, through
