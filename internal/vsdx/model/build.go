@@ -186,10 +186,11 @@ type walker struct {
 	ids       map[uint32]bool
 	count     int
 	stop      bool
-	part      string                 // the contents part, for picture relationships
-	media     map[string]*mediaFacts // media facts by part, read once per walk
-	page      *inherit.Shape         // the page sheet, every shape's Page
-	form      text.Formats           // text formats scratch, reused for every shape (formatsInto)
+	part      string                      // the contents part, for picture relationships
+	media     map[string]*mediaFacts      // media facts by part, read once per walk
+	page      *inherit.Shape              // the page sheet, every shape's Page
+	form      text.Formats                // text formats scratch, reused for every shape (formatsInto)
+	origins   []map[string]inherit.Origin // distinct Origins seen, shared by equal objects (shareOrigins)
 }
 
 // place records obj in the placed map, taking its placed value from
@@ -247,6 +248,7 @@ func (w *walker) step(fr frame) {
 		obj.StoredMaster = vsd.MasterID(head.stored)
 	}
 	fillObject(obj, w.r, head.s, fr.f, w.p.H, w.o, &w.form)
+	w.shareOrigins(obj)
 	if obj.Kind == Picture {
 		if w.media == nil {
 			w.media = map[string]*mediaFacts{}

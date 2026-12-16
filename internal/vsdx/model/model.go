@@ -106,9 +106,11 @@ type Object struct {
 	Sites      []Site
 	Glued      []Glued // Connects from this shape's non-end cells (Controls.Row_1)
 	Z          int
-	Origins    map[string]inherit.Origin
-	Cells      []RawCell // --detail full: the shape's own stored cells
-	Omitted    []Omission
+	// Origins is shared by the objects of a page with equal origins
+	// (shareOrigins): read it, never write it.
+	Origins map[string]inherit.Origin
+	Cells   []RawCell // --detail full: the shape's own stored cells
+	Omitted []Omission
 	// Draw is the object's drawing (geometry and placed text), built
 	// only with Options.Draw.
 	Draw *Drawing
