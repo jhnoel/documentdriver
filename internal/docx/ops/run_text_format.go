@@ -16,7 +16,7 @@ import (
 type FormatText struct {
 	At          ParagraphAddress `json:"at"`
 	Select      string           `json:"select"`
-	Occurrence  *uint32          `json:"occurrence" default:"null"`
+	Occurrence  *Whole           `json:"occurrence" default:"null"`
 	Style       *string          `json:"style" default:"null" doc:"Declared character style id."`
 	Bold        *bool            `json:"bold" default:"null"`
 	Italic      *bool            `json:"italic" default:"null"`

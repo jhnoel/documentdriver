@@ -2,6 +2,7 @@ package ops
 
 import (
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -93,15 +94,25 @@ const maxLength = 31680
 
 // The messages of the length bounds.
 const (
-	spacingMsg  = "space_before and space_after must be between 0 and 1584 points"
-	indentMsg   = "indent_left, indent_right and first_line_indent must be between -1584 and 1584 points"
-	marginMsg   = "page margins must be between 0 and 1584 points"
-	fontSizeMsg = "font_size must be a multiple of 0.5 between 1 and 1638 points"
+	spacingMsg = "space_before and space_after must be between 0 and 1584 points"
+	indentMsg  = "indent_left, indent_right and first_line_indent must be between -1584 and 1584 points"
+	// The limit of a multiple is maxLength in 240ths of a line.
+	lineSpacingMsg  = "an exact or at_least line_spacing must be between 0 and 1584 points"
+	lineMultipleMsg = "a multiple line_spacing must be greater than 0 (at least 1/240, what a document stores) and at most 132 lines"
+	marginMsg       = "page margins must be between 0 and 1584 points"
+	fontSizeMsg     = "font_size must be a multiple of 0.5 between 1 and 1638 points"
 )
 
 // overLength reports whether points are present and longer than Word's
 // largest length.
 func overLength(p *Points) bool { return p != nil && *p > maxLength }
+
+// lineUnits is a line-spacing multiple in 240ths of a line, the nearest.
+func lineUnits(multiple float64) float64 { return math.Round(multiple * 240) }
+
+// badMultiple reports whether a line-spacing multiple lies outside the
+// range a line height is stored in.
+func badMultiple(multiple float64) bool { return lineUnits(multiple) < 1 || multiple*240 > maxLength }
 
 // fontSizeStored reports whether a font size is one w:sz stores as
 // given: whole half-points (w:ST_HpsMeasure) from 1 to 1638 points,

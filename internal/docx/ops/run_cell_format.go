@@ -106,7 +106,7 @@ func (o *FormatCell) Run(env *Env) error {
 // apply writes the cell format into one w:tcPr.
 func (f *CellFormat) apply(w propWriter) error {
 	if f.Width != nil {
-		if err := w.width(w.bag, "tcW", *f.Width); err != nil {
+		if err := w.width(w.bag, "tcW", *f.Width, "format.width.value"); err != nil {
 			return err
 		}
 	}

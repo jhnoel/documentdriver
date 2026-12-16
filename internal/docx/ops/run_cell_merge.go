@@ -8,8 +8,8 @@ import (
 // MergeCells is cell.merge (docxdriver's edit_table).
 type MergeCells struct {
 	At         string `json:"at"`
-	RowSpan    uint32 `json:"row_span"`
-	ColumnSpan uint32 `json:"column_span"`
+	RowSpan    Whole  `json:"row_span"`
+	ColumnSpan Whole  `json:"column_span"`
 }
 
 // opCellMerge is cell.merge's entry in the operation table.
@@ -54,7 +54,7 @@ func (o *MergeCells) Run(env *Env) error {
 	if c0 < 0 {
 		return reject("not_found", "at", "%s is not a cell of its table", o.At)
 	}
-	r1, c1 := r0+int(o.RowSpan), c0+int(o.ColumnSpan)
+	r1, c1 := r0+o.RowSpan.Int(), c0+o.ColumnSpan.Int()
 	if r1 > len(g.rows) {
 		return reject("operation_failed", "row_span", "%s: a block of %d rows runs past the table's %d", o.At, o.RowSpan, len(g.rows))
 	}

@@ -9,7 +9,7 @@ import (
 type InsertText struct {
 	At         ParagraphAddress `json:"at"`
 	Select     *string          "json:\"select\" default:\"null\" doc:\"Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.\""
-	Occurrence *uint32          `json:"occurrence" default:"null"`
+	Occurrence *Whole           `json:"occurrence" default:"null"`
 	Position   InsertPosition   `json:"position"`
 	With       *string          `json:"with" default:"null" doc:"Plain text: a tab is \\t, a line break \\n; no U+FFFC. One of with and html."`
 	HTML       *string          "json:\"html\" default:\"null\" doc:\"Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.\""

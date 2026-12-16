@@ -27,7 +27,7 @@ var propertyScaling = []struct {
 		return &ops.SetPageMargins{Top: new(ops.Points(720)), Left: new(ops.Points(1800))}
 	}, false, nil},
 	{"section.set_layout", func(string) ops.Spec {
-		return &ops.SetSectionLayout{Orientation: new("landscape"), Columns: new(uint32(2))}
+		return &ops.SetSectionLayout{Orientation: new("landscape"), Columns: new(ops.Whole(2))}
 	}, false, nil},
 	{"section.set_first_page", func(string) ops.Spec { return &ops.SetFirstPageMode{Enabled: true} }, false, nil},
 	{"document.set_even_odd_headers", func(string) ops.Spec { return &ops.SetEvenAndOddHeaders{EvenAndOdd: true} }, true, nil},

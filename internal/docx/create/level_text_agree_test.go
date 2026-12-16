@@ -43,7 +43,7 @@ func TestLevelTextOneRule(t *testing.T) {
 		}
 		levels[c.level].Label = c.text
 		_, d := ops.NewPlan(ops.SourceHash("sha256:"+strings.Repeat("0", 64)), "Ann", ops.ModeDirect,
-			&ops.SetList{At: []ops.ParagraphAddress{"0000000A"}, Level: uint8(c.level), Levels: &levels})
+			&ops.SetList{At: []ops.ParagraphAddress{"0000000A"}, Level: ops.Whole(c.level), Levels: &levels})
 		if c.ok {
 			if err != nil || d != nil {
 				t.Errorf("%q at level %d: create %v, list.set %+v; want both to accept", c.text, c.level, err, d)

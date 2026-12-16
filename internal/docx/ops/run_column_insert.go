@@ -11,7 +11,7 @@ import (
 type InsertColumns struct {
 	At       string         `json:"at"`
 	Position InsertPosition `json:"position"`
-	Count    uint32         `json:"count"`
+	Count    Whole          `json:"count"`
 	Alias    *string        `json:"as" default:"null"`
 }
 
@@ -75,7 +75,7 @@ func (o *InsertColumns) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	if width+int(o.Count) > structuralLimit {
+	if width+o.Count.Int() > structuralLimit {
 		return reject("operation_failed", "count", "the table would have more than %d columns", structuralLimit)
 	}
 	_, main, err := env.tableRegion(t.table, o.At)
@@ -86,7 +86,7 @@ func (o *InsertColumns) Run(env *Env) error {
 	place := func(anchor *tree.Node, build func() (*tree.Node, error)) ([]*tree.Node, error) {
 		var made []*tree.Node
 		cursor := anchor
-		for range int(o.Count) {
+		for range o.Count.Int() {
 			n, err := build()
 			if err != nil {
 				return nil, err

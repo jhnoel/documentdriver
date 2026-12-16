@@ -29,7 +29,7 @@ hexadecimal digits or `$alias`; the other addresses are as `docs/contract.md`, s
 | [`paragraph.insert`](#paragraphinsert) | `insert_paragraph` | Exact | 2 |
 | [`paragraph.replace`](#paragraphreplace) | `replace_paragraph` | Exact | 1 |
 | [`paragraph.delete`](#paragraphdelete) | `delete_paragraphs` | Exact | 1 |
-| [`paragraph.format`](#paragraphformat) | `format_paragraph` | Exact | 6 |
+| [`paragraph.format`](#paragraphformat) | `format_paragraph` | Exact | 8 |
 | [`list.set`](#listset) | `set_list` | Exact | 6 |
 | [`equation.replace`](#equationreplace) | `replace_equation` | Exact | 2 |
 | [`equation.delete`](#equationdelete) | `delete_equation` | Exact | 1 |
@@ -82,7 +82,7 @@ Change mode: Exact.
 | `at` | ParagraphAddress | yes |  |  |
 | `select` | string | yes |  |  |
 | `with` | string Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here. | yes |  |  |
-| `occurrence` | integer | no |  |  |
+| `occurrence` | Whole | no |  |  |
 | `all` | boolean Replace every match of `select` in the paragraph. Not with `occurrence`. | no (default `false`) |  |  |
 
 | # | Rule message | Path |
@@ -101,7 +101,7 @@ Change mode: Exact.
 | --- | --- | --- | --- | --- |
 | `at` | ParagraphAddress | no |  |  |
 | `within` | string | no |  |  |
-| `occurrence` | integer | no |  |  |
+| `occurrence` | Whole | no |  |  |
 | `edits` | list of TextEdit | yes |  |  |
 
 | # | Rule message | Path |
@@ -122,7 +122,7 @@ Change mode: Exact.
 | --- | --- | --- | --- | --- |
 | `at` | ParagraphAddress | yes |  |  |
 | `select` | string Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph. | no |  |  |
-| `occurrence` | integer | no |  |  |
+| `occurrence` | Whole | no |  |  |
 | `position` | InsertPosition | yes |  |  |
 | `with` | string Plain text: a tab is \t, a line break \n; no U+FFFC. One of with and html. | no |  |  |
 | `html` | string Instead of with: inline HTML of text, &lt;footnote> and &lt;endnote> elements (a &lt;br> is a line break). Each &lt;footnote> or &lt;endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would. | no |  |  |
@@ -145,7 +145,7 @@ Change mode: Exact.
 | --- | --- | --- | --- | --- |
 | `at` | ParagraphAddress | yes |  |  |
 | `select` | string | yes |  |  |
-| `occurrence` | integer | no |  |  |
+| `occurrence` | Whole | no |  |  |
 | `style` | string Declared character style id. | no |  |  |
 | `bold` | boolean | no |  |  |
 | `italic` | boolean | no |  |  |
@@ -240,10 +240,12 @@ Change mode: Exact.
 | --- | --- | --- |
 | 1 | space_before and space_after must be between 0 and 1584 points | by value, e.g. `space_before` |
 | 2 | indent_left, indent_right and first_line_indent must be between -1584 and 1584 points | by value |
-| 3 | style must be non-empty | `style` |
-| 4 | alignment must be justify, not both | `alignment` |
-| 5 | invalid alignment | `alignment` |
-| 6 | paragraph.format requires a property | (the operation) |
+| 3 | an exact or at_least line_spacing must be between 0 and 1584 points | by value |
+| 4 | a multiple line_spacing must be greater than 0 (at least 1/240, what a document stores) and at most 132 lines | by value |
+| 5 | style must be non-empty | `style` |
+| 6 | alignment must be justify, not both | `alignment` |
+| 7 | invalid alignment | `alignment` |
+| 8 | paragraph.format requires a property | (the operation) |
 
 ### list.set
 
@@ -255,17 +257,17 @@ Change mode: Exact.
 | --- | --- | --- | --- | --- |
 | `levels` | list of ListLevel | no |  |  |
 | `at` | list of ParagraphAddress | yes |  |  |
-| `num_id` | integer | no |  |  |
+| `num_id` | Whole | no |  |  |
 | `format` | string | no | `bullet`, `decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman` | w:ST_NumberFormat |
-| `level` | integer | no (default `0`) |  |  |
-| `start` | integer | no |  |  |
+| `level` | Whole | no (default `0`) |  |  |
+| `start` | Whole | no |  |  |
 | `remove` | boolean | no (default `false`) |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | levels requires a new list with 1..9 definitions covering the selected level | `levels` |
 | 2 | each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color | by value, e.g. `levels[0].marker_color` |
-| 3 | list.set requires paragraphs, level 0..8 and IDs/starts in 1..2147483647 | by value, e.g. `num_id` |
+| 3 | list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647 | by value, e.g. `num_id` |
 | 4 | list.set remove cannot be combined with list settings | `remove` |
 | 5 | unsupported list.set format | `format` |
 | 6 | format cannot restyle an existing list; create a new list | `format` |
@@ -311,8 +313,8 @@ Change mode: Exact.
 | --- | --- | --- | --- | --- |
 | `at` | ParagraphAddress | yes |  |  |
 | `position` | InsertPosition | yes |  |  |
-| `rows` | integer | yes |  |  |
-| `columns` | integer | yes |  |  |
+| `rows` | Whole | yes |  |  |
+| `columns` | Whole | yes |  |  |
 | `cells` | list of list of string | no |  |  |
 | `as` | string | no |  |  |
 
@@ -351,14 +353,14 @@ Change mode: Exact.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | at is a table:N address (N from 1), or $name with an alias an earlier as defined | by value, e.g. `at` |
-| 2 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.top` |
-| 3 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.right` |
-| 4 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.bottom` |
-| 5 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.left` |
-| 6 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.cell_spacing` |
-| 7 | table dimensions must be nonnegative and fit signed 32-bit twips | by value, e.g. `format.column_widths[1]` |
+| 2 | table, row and cell lengths must be between 0 and 1584 points | `format.padding.top` |
+| 3 | table, row and cell lengths must be between 0 and 1584 points | `format.padding.right` |
+| 4 | table, row and cell lengths must be between 0 and 1584 points | `format.padding.bottom` |
+| 5 | table, row and cell lengths must be between 0 and 1584 points | `format.padding.left` |
+| 6 | table, row and cell lengths must be between 0 and 1584 points | `format.cell_spacing` |
+| 7 | table, row and cell lengths must be between 0 and 1584 points | by value |
 | 8 | column_widths cannot be cleared: the grid must retain its dimensions | by value, e.g. `format.clear[0]` |
-| 9 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.width.value` |
+| 9 | table, row and cell lengths must be between 0 and 1584 points | `format.width.value` |
 | 10 | table percentage width must be > 0 and &lt;= 100 | `format.width.value` |
 | 11 | unsupported table border style | `format.borders.top.style` |
 | 12 | border color must be #RRGGBB | `format.borders.top.color` |
@@ -394,7 +396,7 @@ Change mode: Exact.
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
 | `position` | InsertPosition | yes |  |  |
-| `count` | integer | yes |  |  |
+| `count` | Whole | yes |  |  |
 | `as` | string | no |  |  |
 
 | # | Rule message | Path |
@@ -412,7 +414,7 @@ Change mode: Exact.
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
-| `count` | integer | yes |  |  |
+| `count` | Whole | yes |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
@@ -433,7 +435,7 @@ Change mode: Exact.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined | by value, e.g. `at` |
-| 2 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.height` |
+| 2 | table, row and cell lengths must be between 0 and 1584 points | `format.height` |
 | 3 | format.clear lists only height, height_rule, repeating_header, allow_split | by value, e.g. `format.clear[0]` |
 | 4 | height_rule must be auto, at_least or exact | `format.height_rule` |
 | 5 | row.format requires a property | `format` |
@@ -448,7 +450,7 @@ Change mode: DirectOnly.
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
 | `position` | InsertPosition | yes |  |  |
-| `count` | integer | yes |  |  |
+| `count` | Whole | yes |  |  |
 | `as` | string | no |  |  |
 
 | # | Rule message | Path |
@@ -466,7 +468,7 @@ Change mode: DirectOnly.
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
-| `count` | integer | yes |  |  |
+| `count` | Whole | yes |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
@@ -482,8 +484,8 @@ Change mode: DirectOnly.
 | Field | Type | Required | Values | Stored as |
 | --- | --- | --- | --- | --- |
 | `at` | string | yes |  |  |
-| `row_span` | integer | yes |  |  |
-| `column_span` | integer | yes |  |  |
+| `row_span` | Whole | yes |  |  |
+| `column_span` | Whole | yes |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
@@ -518,11 +520,11 @@ Change mode: Exact.
 | # | Rule message | Path |
 | --- | --- | --- |
 | 1 | at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined | by value, e.g. `at` |
-| 2 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.top` |
-| 3 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.right` |
-| 4 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.bottom` |
-| 5 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.padding.left` |
-| 6 | table dimensions must be nonnegative and fit signed 32-bit twips | `format.width.value` |
+| 2 | table, row and cell lengths must be between 0 and 1584 points | `format.padding.top` |
+| 3 | table, row and cell lengths must be between 0 and 1584 points | `format.padding.right` |
+| 4 | table, row and cell lengths must be between 0 and 1584 points | `format.padding.bottom` |
+| 5 | table, row and cell lengths must be between 0 and 1584 points | `format.padding.left` |
+| 6 | table, row and cell lengths must be between 0 and 1584 points | `format.width.value` |
 | 7 | table percentage width must be > 0 and &lt;= 100 | `format.width.value` |
 | 8 | unsupported table border style | `format.borders.top.style` |
 | 9 | border color must be #RRGGBB | `format.borders.top.color` |
@@ -583,13 +585,13 @@ Change mode: Exact.
 | `width` | Points | no |  |  |
 | `height` | Points | no |  |  |
 | `orientation` | string | no | `portrait`, `landscape` | w:ST_PageOrientation |
-| `columns` | integer | no |  |  |
+| `columns` | Whole | no |  |  |
 | `column_spacing` | Points | no |  |  |
 | `column_widths` | list of Points | no |  |  |
 | `column_separator` | boolean | no |  |  |
 | `break_type` | string | no | `nextPage`, `continuous`, `oddPage`, `evenPage`, `nextColumn` | w:ST_SectionMark |
 | `page_number_format` | string | no | `decimal`, `upperRoman`, `lowerRoman`, `upperLetter`, `lowerLetter` | w:ST_NumberFormat |
-| `page_number_start` | integer | no |  |  |
+| `page_number_start` | Whole | no |  |  |
 | `page_number_continue` | boolean | no |  |  |
 
 | # | Rule message | Path |
@@ -749,7 +751,7 @@ Change mode: Untracked.
 | --- | --- | --- | --- | --- |
 | `at` | ParagraphAddress | yes |  |  |
 | `select` | string | no |  |  |
-| `occurrence` | integer | no |  |  |
+| `occurrence` | Whole | no |  |  |
 | `text` | string | yes |  |  |
 
 | # | Rule message | Path |
@@ -814,7 +816,7 @@ Change mode: Untracked.
 | `at` | ParagraphAddress | yes |  |  |
 | `name` | string | yes |  |  |
 | `select` | string | no |  |  |
-| `occurrence` | integer | no |  |  |
+| `occurrence` | Whole | no |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
@@ -850,7 +852,7 @@ Change mode: Untracked.
 | `at` | BookmarkAddress | yes |  |  |
 | `to` | ParagraphAddress The paragraph the bookmark moves to. | yes |  |  |
 | `select` | string | no |  |  |
-| `occurrence` | integer | no |  |  |
+| `occurrence` | Whole | no |  |  |
 
 | # | Rule message | Path |
 | --- | --- | --- |
@@ -1001,8 +1003,8 @@ Change mode: Untracked.
 | --- | --- | --- | --- | --- |
 | `format` | string | yes | `bullet`, `decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman` | w:ST_NumberFormat |
 | `label` | string | yes |  |  |
-| `start` | integer | no |  |  |
-| `restart_after` | integer Restart after this zero-based ancestor level; omitted uses Word's default. | no |  |  |
+| `start` | Whole | no |  |  |
+| `restart_after` | Whole Restart after this zero-based ancestor level; omitted uses Word's default. | no |  |  |
 | `indent_left` | SignedPoints | no |  |  |
 | `indent_right` | SignedPoints | no |  |  |
 | `first_line_indent` | SignedPoints | no |  |  |
@@ -1017,7 +1019,7 @@ Change mode: Untracked.
 | --- | --- | --- | --- | --- |
 | `select` | string | yes |  |  |
 | `with` | string | yes |  |  |
-| `occurrence` | integer 1-based match within the scope; omit when `select` is unique there. | no |  |  |
+| `occurrence` | Whole 1-based match within the scope; omit when `select` is unique there. | no |  |  |
 | `all` | boolean Replace every match within the scope. | no (default `false`) |  |  |
 
 TableWidth: `{"unit": "auto"}`, `{"unit": "points", "value": <points>}` or

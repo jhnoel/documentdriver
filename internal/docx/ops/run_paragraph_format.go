@@ -31,7 +31,7 @@ type FormatParagraph struct {
 // opParagraphFormat is paragraph.format's entry in the operation table.
 var opParagraphFormat = OpDef{
 	Name: "paragraph.format", Oracle: "format_paragraph", New: func() Spec { return &FormatParagraph{} },
-	Rules: formatParagraphRules, Normalize: normalizeAlignment,
+	Rules: formatParagraphRules,
 }
 
 // paragraph resolves a paragraph address of the main document: an id as
@@ -242,7 +242,11 @@ func (o *FormatParagraph) target(cur pprState, strict bool) pprState {
 	if l := o.LineSpacing; l != nil {
 		switch l.Mode {
 		case "multiple":
-			t.line, t.lineRule = new(int64(roundHalfAway(l.Multiple*240))), new("auto")
+			// Without a w:lineRule the line is a multiple already.
+			t.line = new(int64(lineUnits(l.Multiple)))
+			if cur.line == nil || cur.lineRule != nil {
+				t.lineRule = new("auto")
+			}
 		case "exact":
 			t.line, t.lineRule = new(int64(l.Points)), new("exact")
 		case "at_least":
@@ -272,9 +276,9 @@ func (o *FormatParagraph) target(cur pprState, strict bool) pprState {
 	return t
 }
 
-// checkStored refuses an indent outside Word's range unless it is the one
-// the paragraph holds, cur (Rule.Stored): read shows a stored indent
-// whatever its size, so sent back it is kept.
+// checkStored refuses an indent or a line spacing outside Word's range
+// unless it is the one the paragraph holds, cur (Rule.Stored): read shows
+// a stored one whatever its size, so sent back it is kept.
 func (o *FormatParagraph) checkStored(cur pprState) error {
 	firstLine := cur.firstLine
 	if cur.hanging != nil {
@@ -292,7 +296,27 @@ func (o *FormatParagraph) checkStored(cur pprState) error {
 			return err
 		}
 	}
-	return nil
+	l := o.LineSpacing
+	if l == nil {
+		return nil
+	}
+	rule := "auto"
+	if cur.lineRule != nil {
+		rule = *cur.lineRule
+	}
+	const field = "line_spacing.value"
+	if l.Mode == "multiple" {
+		kept := cur.line != nil && rule == "auto" && lineUnits(l.Multiple) == float64(*cur.line)
+		if badMultiple(l.Multiple) && !kept {
+			return reject("invalid_operation", field, "%s", lineMultipleMsg)
+		}
+		return nil
+	}
+	var line *int64
+	if rule == map[string]string{"exact": "exact", "at_least": "atLeast"}[l.Mode] {
+		line = cur.line
+	}
+	return beyondStored(int64(l.Points), 0, maxLength, line, field, lineSpacingMsg)
 }
 
 // cancelChars records in t, the state after the request, the zero
@@ -318,14 +342,6 @@ func (o *FormatParagraph) cancelChars(t *pprState, chars []string, strict bool) 
 	if o.FirstLineIndent != nil {
 		t.firstLineChars, t.hangingChars = zero("firstLineChars"), zero("hangingChars")
 	}
-}
-
-// roundHalfAway rounds as Rust's f64::round does.
-func roundHalfAway(f float64) float64 {
-	if f < 0 {
-		return -roundHalfAway(-f)
-	}
-	return float64(int64(f + 0.5))
 }
 
 // paragraphStyleExists reports whether the styles part declares a

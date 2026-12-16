@@ -9,7 +9,7 @@ type BookmarkMove struct {
 	At         BookmarkAddress  `json:"at"`
 	To         ParagraphAddress `json:"to" doc:"The paragraph the bookmark moves to."`
 	Select     *string          `json:"select" default:"null"`
-	Occurrence *uint32          `json:"occurrence" default:"null"`
+	Occurrence *Whole           `json:"occurrence" default:"null"`
 }
 
 // opBookmarkMove is bookmark.move's entry in the operation table.

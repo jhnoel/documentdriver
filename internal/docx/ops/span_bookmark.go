@@ -262,7 +262,7 @@ func markerAnchor(p, n *tree.Node, start bool) *tree.Node {
 // placeBookmark puts a bookmark's markers (w:id id, w:name name) in
 // paragraph p of part, around the whole paragraph or the select span
 // (bookmarks.rs place).
-func (env *Env) placeBookmark(part string, p *tree.Node, pid, id, name string, sel *string, occurrence *uint32) error {
+func (env *Env) placeBookmark(part string, p *tree.Node, pid, id, name string, sel *string, occurrence *Whole) error {
 	h, err := env.WS.Core().Range(part, "paragraph "+pid, p, p)
 	if err != nil {
 		return err

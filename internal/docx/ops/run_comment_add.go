@@ -19,7 +19,7 @@ import (
 type CommentAdd struct {
 	At         ParagraphAddress `json:"at"`
 	Select     *string          `json:"select" default:"null"`
-	Occurrence *uint32          `json:"occurrence" default:"null"`
+	Occurrence *Whole           `json:"occurrence" default:"null"`
 	Text       string           `json:"text" chars:"xml"`
 }
 
@@ -91,7 +91,7 @@ func (o *CommentAdd) anchor(p *tree.Node, id string) (span.Span, error) {
 	case n == 0:
 		clause := hiddenClause(para, sel, true)
 		return span.Span{}, reject("not_found", "select", "blocked in paragraph %s: select matched nothing (current visible text: %q)%s", id, current, clause)
-	case o.Occurrence != nil && int(*o.Occurrence) > n:
+	case o.Occurrence != nil && *o.Occurrence > Whole(n):
 		return span.Span{}, reject("not_found", "occurrence", "blocked in paragraph %s: occurrence %d is out of range: select matched %d times in this paragraph", id, *o.Occurrence, n)
 	case o.Occurrence != nil:
 		return matches[*o.Occurrence-1].Span, nil

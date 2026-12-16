@@ -68,7 +68,7 @@ func existingNameRule[T any](at func(*T) BookmarkAddress, example string) Rule {
 }
 
 // selectRules is validate_bookmark_select.
-func selectRules[T any](sel func(*T) (*string, *uint32), op, head string) []Rule {
+func selectRules[T any](sel func(*T) (*string, *Whole), op, head string) []Rule {
 	return []Rule{
 		rule("select must be non-empty; omit it to bookmark the whole paragraph", "select",
 			func(t *T) bool { s, _ := sel(t); return s != nil && *s == "" },
@@ -85,13 +85,13 @@ func selectRules[T any](sel func(*T) (*string, *uint32), op, head string) []Rule
 var bookmarkAddRules = append([]Rule{
 	newNameRule("name", func(b *BookmarkAdd) string { return b.Name },
 		`{"op":"bookmark.add","at":"0000000A","name":"Clause 4"}`),
-}, selectRules(func(b *BookmarkAdd) (*string, *uint32) { return b.Select, b.Occurrence },
+}, selectRules(func(b *BookmarkAdd) (*string, *Whole) { return b.Select, b.Occurrence },
 	"bookmark.add", `"at":"0000000A","name":"Mark"`)...)
 
 var bookmarkMoveRules = append([]Rule{
 	existingNameRule(func(b *BookmarkMove) BookmarkAddress { return b.At },
 		`{"op":"bookmark.move","at":"bookmark:","to":"0000000A"}`),
-}, selectRules(func(b *BookmarkMove) (*string, *uint32) { return b.Select, b.Occurrence },
+}, selectRules(func(b *BookmarkMove) (*string, *Whole) { return b.Select, b.Occurrence },
 	"bookmark.move", `"at":"bookmark:Mark","to":"0000000A"`)...)
 
 var bookmarkRenameRules = []Rule{

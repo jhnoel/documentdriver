@@ -180,7 +180,7 @@ func encodeValue(rv reflect.Value) *value {
 		return &value{kind: kString, s: rv.String()}
 	case reflect.Bool:
 		return &value{kind: kBool, b: rv.Bool()}
-	case reflect.Uint32, reflect.Uint8:
+	case reflect.Uint64:
 		return &value{kind: kU64, u: rv.Uint()}
 	case reflect.Float64:
 		return &value{kind: kF64, f: rv.Float()}

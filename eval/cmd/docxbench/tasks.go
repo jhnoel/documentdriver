@@ -52,7 +52,7 @@ func (t task) reference(input []byte, bulk bool) (string, error) {
 	var specs []ops.Spec
 	switch t.name {
 	case "occurrence":
-		specs = append(specs, &ops.ReplaceText{At: addr(1), Select: "red", Occurrence: new(uint32(2)), With: "blue"})
+		specs = append(specs, &ops.ReplaceText{At: addr(1), Select: "red", Occurrence: new(ops.Whole(2)), With: "blue"})
 	case "format":
 		specs = append(specs, &ops.ReplaceText{At: addr(0), Select: "June", With: "July"})
 	case "styles":

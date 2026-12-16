@@ -24,6 +24,7 @@ var typeDocs = map[string]string{
 	"TextEdit":         "One replacement inside a `text.revise` scope.",
 	"HighlightColor":   "The exact ECMA-376 ST_HighlightColor palette; None is an explicit off override.",
 	"ParagraphTargets": "One paragraph address or a nonempty list of addresses. A group alias expands in a list.",
+	"Whole":            "A whole number; 1.0 is 1. The operation's rules give each field's range.",
 	"ParagraphContent": "`paragraph.insert`'s `html`: one paragraph's inline content, or a list of them inserted as consecutive paragraphs in list order.",
 }
 
@@ -46,6 +47,7 @@ func fixedDefs() map[string]obj {
 		"SourceHash":       {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
 		"Points":           {"type": "number", "minimum": 0, "multipleOf": float(0.05)},
 		"SignedPoints":     {"type": "number", "minimum": -1584, "maximum": 1584, "multipleOf": float(0.05)},
+		"Whole":            {"type": "integer", "minimum": 0, "maximum": 1<<53 - 1, "description": typeDocs["Whole"]},
 		"ParagraphAddress": {"type": "string", "pattern": `^(?:[A-F0-9]{8}(?:~[1-9][0-9]*)?|\$[A-Za-z_][A-Za-z0-9_]*)$`},
 		"InsertAnchor":     {"type": "string", "pattern": `^(?:[A-F0-9]{8}(?:~[1-9][0-9]*)?|\$[A-Za-z_][A-Za-z0-9_]*|table:[1-9][0-9]*)$`},
 		"SectionAddress":   {"type": "string", "pattern": `^section:(?:[0-9A-Fa-f]{8}(?:~[1-9][0-9]*)?|[1-9][0-9]*|final|\$[A-Za-z_][A-Za-z0-9_]*)$`},

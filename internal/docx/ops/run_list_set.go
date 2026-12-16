@@ -16,10 +16,10 @@ import (
 type SetList struct {
 	Levels *[]ListLevel       `json:"levels" default:"null"`
 	At     []ParagraphAddress `json:"at"`
-	NumID  *uint32            `json:"num_id" default:"null"`
+	NumID  *Whole             `json:"num_id" default:"null"`
 	Format *string            `json:"format" default:"null" enum:"bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman" schema:"w:ST_NumberFormat"`
-	Level  uint8              `json:"level" default:"0"`
-	Start  *uint32            `json:"start" default:"null"`
+	Level  Whole              `json:"level" default:"0"`
+	Start  *Whole             `json:"start" default:"null"`
 	Remove bool               `json:"remove" default:"false"`
 }
 
@@ -99,7 +99,7 @@ func (o *SetList) Run(env *Env) error {
 // membership replaces only the list membership in w:pPr ppr: w:ilvl and
 // w:numId (no w:ilvl when the paragraph leaves its list); its other
 // properties stay.
-func membership(h *core.Handle, ppr *tree.Node, numID string, level uint8, remove bool) error {
+func membership(h *core.Handle, ppr *tree.Node, numID string, level Whole, remove bool) error {
 	np, err := h.EnsureIn(ppr, docxedit.W("numPr"))
 	if err != nil {
 		return err
@@ -110,7 +110,7 @@ func membership(h *core.Handle, ppr *tree.Node, numID string, level uint8, remov
 				return err
 			}
 		}
-	} else if err := setVal(h, np, "ilvl", strconv.Itoa(int(level))); err != nil {
+	} else if err := setVal(h, np, "ilvl", strconv.FormatUint(uint64(level), 10)); err != nil {
 		return err
 	}
 	return setVal(h, np, "numId", numID)
@@ -154,7 +154,7 @@ func (env *Env) listInstance(o *SetList, x *model.XML, mainPart, numbering strin
 			abstracts[model.AttrOr(c, "abstractNumId")] = c
 		}
 	}
-	level := strconv.Itoa(int(o.Level))
+	level := strconv.FormatUint(uint64(o.Level), 10)
 	if o.NumID == nil {
 		num, err := env.WS.NumID(numbering)
 		if err != nil {
@@ -251,12 +251,12 @@ func (o *SetList) newLevels() []build.ListLevel {
 		for i, l := range *o.Levels {
 			b := build.ListLevel{Format: l.Format, Label: l.Label, RestartAfter: -1}
 			if l.Start != nil {
-				b.Start = *l.Start
-			} else if i == int(o.Level) && o.Start != nil {
-				b.Start = *o.Start
+				b.SetStart(uint32(*l.Start)) //nolint:gosec // G115: badStart bounds it to 31 bits
+			} else if i == o.Level.Int() && o.Start != nil {
+				b.SetStart(uint32(*o.Start)) //nolint:gosec // G115: badStart bounds it to 31 bits
 			}
 			if l.RestartAfter != nil {
-				b.RestartAfter = int(*l.RestartAfter)
+				b.RestartAfter = l.RestartAfter.Int()
 			}
 			for _, v := range []struct {
 				src *SignedPoints
@@ -289,8 +289,8 @@ func (o *SetList) newLevels() []build.ListLevel {
 			label = "•"
 		}
 		out[i] = build.ListLevel{Format: format, Label: label, RestartAfter: -1}
-		if i == int(o.Level) && o.Start != nil {
-			out[i].Start = *o.Start
+		if i == o.Level.Int() && o.Start != nil {
+			out[i].SetStart(uint32(*o.Start)) //nolint:gosec // G115: badStart bounds it to 31 bits
 		}
 	}
 	return out

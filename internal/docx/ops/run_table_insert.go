@@ -15,8 +15,8 @@ import (
 type InsertTable struct {
 	At       ParagraphAddress `json:"at"`
 	Position InsertPosition   `json:"position"`
-	Rows     uint32           `json:"rows"`
-	Columns  uint32           `json:"columns"`
+	Rows     Whole            `json:"rows"`
+	Columns  Whole            `json:"columns"`
 	Cells    *[][]string      `json:"cells" default:"null" chars:"xml"`
 	Alias    *string          `json:"as" default:"null"`
 }
@@ -55,7 +55,7 @@ func (o *InsertTable) Run(env *Env) error {
 	if c == nil || !model.IsW(c, "body") && !model.IsW(c, "tc") {
 		return reject("operation_failed", "at", "paragraph %s is not a paragraph of the body or of a table cell", id)
 	}
-	rows, cols := int(o.Rows), int(o.Columns)
+	rows, cols := o.Rows.Int(), o.Columns.Int()
 	contents := make([]paragraphHTML, rows*cols)
 	if o.Cells != nil {
 		for r, row := range *o.Cells {

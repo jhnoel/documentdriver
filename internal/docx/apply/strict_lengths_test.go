@@ -145,7 +145,7 @@ func lengthWrites() []lengthWrite {
 		{"page size kept count", &ops.SetSectionLayout{At: &sd, PageSize: new("a4")}, doc,
 			[]string{`<w:pgSz w:w="11906" w:h="16838"/>`}, []string{`<w:pgSz w:w="11906" w:h="16838"/>`},
 			sectionShown("section:0000000D", "page_size", map[string]float64{"w": 595.3, "h": 841.9})},
-		{"columns new", &ops.SetSectionLayout{At: &final, Columns: new(uint32(2)), ColumnSpacing: new(ops.Points(360))}, doc,
+		{"columns new", &ops.SetSectionLayout{At: &final, Columns: new(ops.Whole(2)), ColumnSpacing: new(ops.Points(360))}, doc,
 			[]string{`<w:cols w:num="2" w:space="360" w:equalWidth="1"/>`}, []string{`<w:cols w:num="2" w:space="18pt" w:equalWidth="1"/>`},
 			sectionShown("section:final", "columns", map[string]float64{"space": 18})},
 		{"column widths new", &ops.SetSectionLayout{At: &final, ColumnWidths: &[]ops.Points{4000, 4000}, ColumnSpacing: new(ops.Points(720))}, doc,

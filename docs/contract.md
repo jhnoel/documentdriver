@@ -191,6 +191,10 @@ error.
 | `invalid_output` | this plan would introduce a nonconformity; `path` names the op, `detail` what it would introduce (§10) | yes | 1 |
 | `internal` | a bug in the tool | – | 1 |
 
+docx: `invalid_plan` is the plan's shape; a number of the right kind with
+a wrong sign, range or step is `invalid_operation` at its field (contract
+change, owner sign-off pending).
+
 For document errors `path` is `ops[n]`, or the field when one field is
 at fault (`ops[n].at`, `ops[n].select`). pptx places every operation
 refusal at the field it is about (`ops[n].at`, `ops[n].at[1]` of
@@ -595,19 +599,51 @@ group alias in the list expands in place.
 The operation applies the same properties once per distinct paragraph.
 A bad list target identifies its original array index and rejects the plan.
 
-Lengths in docx plans are points, multiples of 0.05 (a twip), and stay
-in the range Word stores, refused otherwise with `invalid_operation` at
-the field: `paragraph.format` `space_before` and `space_after` and the
-seven `section.set_margins` margins from 0 to 1584 points (Word's
-largest page; a negative top or bottom margin, which `read` can show,
-is not taken); `indent_left`, `indent_right` and `first_line_indent`
-(`paragraph.format`, and the levels of `list.set`) from -1584 to 1584
-points, where a longer indent the paragraph already holds, sent back as
-`read` shows it, is kept, so `paragraph.format` refuses an indent out of
-range when the operation runs (contract change, owner sign-off pending);
-`text.format` `font_size` in whole half-points from 1 to
-1638 points, so what is written is what `read` shows (a size between
-half-points would be stored rounded).
+docx values (contract change, owner sign-off pending). These are the
+ranges, units and shapes a docx plan's values take; `help <op>` renders
+them per operation.
+
+- **Lengths** are points. A length is the JSON number of a multiple of
+  0.05 (a twip), with no tolerance (12.000000000001 is not 12), from 0 to
+  1584 points (Word's largest page). `indent_left`, `indent_right` and
+  `first_line_indent` are signed: -1584 to 1584. Page and column widths
+  and heights are more than 0. `font_size` is whole half-points from 1 to
+  1638 points, so what is written is what `read` shows (a size between
+  half-points would be stored rounded). A border's `width` is 0.25 to 12
+  points in quarter points. A negative top or bottom margin, which `read`
+  can show, is not taken.
+- **Kept values.** `read` shows a stored value whatever its size. For the
+  three indents, `line_spacing` and the lengths of `table.format`,
+  `row.format` and `cell.format`, the one the target holds is kept when
+  sent back, so a value out of range is refused when the operation runs;
+  every other fault of these values is found with the plan.
+- **`line_spacing`** is `{mode, value}`. `exact` and `at_least` take a
+  length; `multiple` takes a number of lines greater than 0 and at most
+  132 (the same stored limit), stored to the nearest 240th of a line; a
+  value equal to the one `read` shows is unchanged.
+- **`width`** of a table or cell is `{unit, value}`: `points` takes a
+  length, `percent` a number greater than 0 and at most 100, and `auto`
+  no `value`.
+- **Whole numbers** are JSON numbers without a fraction (`1.0` is 1), up
+  to 9007199254740991 (2^53 - 1), past which a JSON number is not exact.
+  `occurrence` is 1 or more, with no upper bound of its own: one past the
+  last match is `not_found`. `level` and `restart_after` are 0 to 8, the
+  nine levels a list has (`restart_after` names a level above its own).
+  `start` is 0 to 2147483647, the tool's limit (Word's is unconfirmed).
+  `count` of rows or columns, and `rows` and `columns` of `table.insert`,
+  are 1 to 100, the tool's limit. `columns` of `section.set_layout` is 1
+  to 45; `num_id` and `page_number_start` are 1 to 2147483647.
+- **Values that are not OOXML tokens**, matched exactly as spelled, as
+  every enumerated value is: paragraph `alignment` `left`, `center`,
+  `right`, `justify`; `line_spacing` `mode` `multiple`, `exact`,
+  `at_least`; `width` `unit` `auto`, `points`, `percent`; `height_rule`
+  `auto`, `at_least`, `exact`; `page_size` `letter`, `legal`, `a4`, `a3`,
+  `a5`; a header's or footer's `kind` `default` (the one meant when left
+  out), `first`, `even`; a comment's `status` `open`, `resolved`.
+- **Colours** are `#RRGGBB` in upper case; `marker_color` of a `list.set`
+  level is six hex digits without the `#`.
+- **`html`** of `paragraph.insert` is a string, or a list of strings: a
+  list gives one paragraph per string.
 
 A length or percentage in a document is shown by `read` (a table's,
 cell's or margin's width, cell spacing, a row's height, the grid's

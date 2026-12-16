@@ -3,6 +3,7 @@ package ops
 import (
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -115,7 +116,7 @@ func (o *FormatTable) Run(env *Env) error {
 		if _, err := env.Rev.Property(h, grid, func() error {
 			w := propWriter{h, grid}
 			for i, c := range cols {
-				if err := w.twipsAttr(c, "w", int64((*f.ColumnWidths)[i])); err != nil {
+				if err := w.twipsAttr(c, "w", int64((*f.ColumnWidths)[i]), cli.Index("format.column_widths", i)); err != nil {
 					return err
 				}
 			}
@@ -149,7 +150,7 @@ func (o *FormatTable) Run(env *Env) error {
 // apply writes the table format into w:tblPr.
 func (f *TableFormat) apply(w propWriter) error {
 	if f.Width != nil {
-		if err := w.width(w.bag, "tblW", *f.Width); err != nil {
+		if err := w.width(w.bag, "tblW", *f.Width, "format.width.value"); err != nil {
 			return err
 		}
 	}
@@ -183,7 +184,7 @@ func (f *TableFormat) apply(w propWriter) error {
 		}
 	}
 	if f.CellSpacing != nil {
-		if err := w.width(w.bag, "tblCellSpacing", TableWidth{Unit: "points", Points: *f.CellSpacing}); err != nil {
+		if err := w.width(w.bag, "tblCellSpacing", TableWidth{Unit: "points", Points: *f.CellSpacing}, "format.cell_spacing"); err != nil {
 			return err
 		}
 	}

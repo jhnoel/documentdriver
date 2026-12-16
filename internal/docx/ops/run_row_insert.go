@@ -11,7 +11,7 @@ import (
 type InsertRows struct {
 	At       string         `json:"at"`
 	Position InsertPosition `json:"position"`
-	Count    uint32         `json:"count"`
+	Count    Whole          `json:"count"`
 	Alias    *string        `json:"as" default:"null"`
 }
 
@@ -42,7 +42,7 @@ func (o *InsertRows) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	if len(g.rows)+int(o.Count) > structuralLimit {
+	if len(g.rows)+o.Count.Int() > structuralLimit {
 		return reject("operation_failed", "count", "the table would have more than %d rows", structuralLimit)
 	}
 	h, main, err := env.tableRegion(t.table, o.At)
@@ -51,7 +51,7 @@ func (o *InsertRows) Run(env *Env) error {
 	}
 	bound := map[string]*tree.Node{}
 	cursor := t.row
-	for i := range int(o.Count) {
+	for i := range o.Count.Int() {
 		r, cells, err := blankRow(env, t.row, width)
 		if err != nil {
 			return err

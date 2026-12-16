@@ -51,10 +51,30 @@ func planNumber(d *cli.Decoder, v *cli.Value, path string) (float64, bool) {
 	}
 	f, err := strconv.ParseFloat(v.Num, 64)
 	if err != nil || math.IsInf(f, 0) {
-		bad(d, v, path, "the number %s is out of range", v.Num)
+		badValue(d, v, path, "the number %s is out of range", v.Num)
 		return 0, false
 	}
 	return f, true
+}
+
+// DecodePlan implements cli.PlanDecoder: a number that is not whole is
+// the wrong shape; a negative one, or one too large to be exact, is a
+// value the field does not take. 1.0 is the number 1.
+func (w *Whole) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
+	f, ok := planNumber(d, v, path)
+	if !ok {
+		return
+	}
+	switch {
+	case f != math.Trunc(f):
+		bad(d, v, path, "expected a whole number, found %s", v.Num)
+	case f < 0:
+		badValue(d, v, path, "expected a whole number from 0, found %s", v.Num)
+	case f > maxWhole:
+		badValue(d, v, path, "the whole number %s is past %d, the largest a plan states exactly", v.Num, int64(maxWhole))
+	default:
+		*w = Whole(f)
+	}
 }
 
 // decodeSpec decodes an operation object into its Spec; the "op" member
@@ -73,7 +93,7 @@ func (p *Points) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		return
 	}
 	if f < 0 {
-		badValue(d, v, path, "point value must be finite and >= 0")
+		badValue(d, v, path, "expected a length from 0 points, found %s", v.Num)
 		return
 	}
 	n, msg := pointsFrom(f)
@@ -222,6 +242,16 @@ func (c *HighlightColor) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	cli.DecodeEnum(d, v, path, unitEnums["HighlightColor"], c)
 }
 
+// percentage is the value of a width in percent.
+type percentage float64
+
+// DecodePlan implements cli.PlanDecoder.
+func (p *percentage) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
+	if f, ok := planNumber(d, v, path); ok {
+		*p = percentage(f)
+	}
+}
+
 // DecodePlan implements cli.PlanDecoder: an object whose unit names the
 // kind, with a value for points and percent.
 func (w *TableWidth) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
@@ -248,10 +278,10 @@ func (w *TableWidth) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		w.Points = f.Value
 	case "percent":
 		var f struct {
-			Value float64 `json:"value"`
+			Value percentage `json:"value"`
 		}
 		d.Struct(v, path, &f, "unit")
-		w.Percent = f.Value
+		w.Percent = float64(f.Value)
 	default:
 		var f struct{}
 		d.Struct(v, path, &f, "unit")
@@ -286,9 +316,11 @@ func (l *LineSpacing) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	case content == nil:
 		bad(d, v, cli.Join(path, "value"), "missing field \"value\"")
 	case l.Mode == "multiple":
-		if f, ok := planNumber(d, content, cli.Join(path, "value")); ok {
-			l.Multiple = f
+		f, ok := planNumber(d, content, cli.Join(path, "value"))
+		if ok && f < 0 {
+			badValue(d, content, cli.Join(path, "value"), "%s", lineMultipleMsg)
 		}
+		l.Multiple = f
 	case l.Mode != "":
 		l.Points.DecodePlan(content, cli.Join(path, "value"), d)
 	}

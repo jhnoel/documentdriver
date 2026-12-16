@@ -3,7 +3,7 @@ package ops
 // DeleteRows is row.delete (docxdriver's edit_table).
 type DeleteRows struct {
 	At    string `json:"at"`
-	Count uint32 `json:"count"`
+	Count Whole  `json:"count"`
 }
 
 // opRowDelete is row.delete's entry in the operation table.
@@ -37,7 +37,7 @@ func (o *DeleteRows) Run(env *Env) error {
 	if first < 0 {
 		return reject("not_found", "at", "%s is not a row of its table", o.At)
 	}
-	end := first + int(o.Count)
+	end := first + o.Count.Int()
 	if end > len(g.rows) {
 		return reject("operation_failed", "count", "%s: %d rows from it run past the table's %d", o.At, o.Count, len(g.rows))
 	}

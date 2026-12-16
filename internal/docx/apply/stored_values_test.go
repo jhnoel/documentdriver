@@ -149,3 +149,84 @@ func TestIndentBound(t *testing.T) {
 		t.Errorf("read does not show the stored indent: %s", m)
 	}
 }
+
+// TestStoredValues: a line spacing is at most 1584 points or 132 lines,
+// and more than no line; a table, row or cell length at most 1584 points.
+// A value past the bound the document already holds is kept when sent
+// back (contract section 3, docx lengths; rulings B81, R4).
+func TestStoredValues(t *testing.T) {
+	para := func(spacing string) string {
+		return `<w:p w14:paraId="0000000A"><w:pPr><w:spacing ` + spacing + `/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`
+	}
+	line := func(mode, v string) string {
+		return `{"op":"paragraph.format","at":"0000000A","line_spacing":{"mode":"` + mode + `","value":` + v + `}}`
+	}
+	plain, single := `<w:p w14:paraId="0000000A"><w:r><w:t>x</w:t></w:r></w:p>`, "invalid_operation ops[0].line_spacing.value"
+	table := func(tblPr, grid, trPr, tcPr string) string {
+		return `<w:tbl><w:tblPr>` + tblPr + `</w:tblPr><w:tblGrid><w:gridCol w:w="` + grid + `"/></w:tblGrid><w:tr><w:trPr>` + trPr +
+			`</w:trPr><w:tc><w:tcPr>` + tcPr + `</w:tcPr><w:p w14:paraId="0000000B"/></w:tc></w:tr></w:tbl>`
+	}
+	big := table(`<w:tblW w:w="40000" w:type="dxa"/>`, "40000", `<w:trHeight w:val="40000"/>`, `<w:tcW w:w="40000" w:type="dxa"/><w:tcMar><w:top w:w="40000" w:type="dxa"/></w:tcMar>`)
+	small := table(`<w:tblW w:w="5000" w:type="dxa"/>`, "5000", "", "")
+	op := func(name, at, format string) string {
+		return `{"op":"` + name + `","at":"` + at + `","format":{` + format + `}}`
+	}
+	width := func(v string) string { return `"width":{"unit":"points","value":` + v + `}` }
+	checkStored(t, []storedCase{
+		{name: "0 lines", body: plain, op: line("multiple", "0"), refused: single},
+		{name: "a multiple no 240th holds", body: plain, op: line("multiple", "0.001"), refused: single},
+		{name: "132.1 lines", body: plain, op: line("multiple", "132.1"), refused: single},
+		{name: "1e16 lines", body: plain, op: line("multiple", "1e16"), refused: single},
+		{name: "1e300 lines", body: plain, op: line("multiple", "1e300"), refused: single},
+		{name: "132 lines", body: plain, op: line("multiple", "132"), has: `w:line="31680" w:lineRule="auto"`},
+		{name: "1.15 lines", body: plain, op: line("multiple", "1.15"), has: `w:line="276" w:lineRule="auto"`},
+		{name: "exact at the bound", body: plain, op: line("exact", "1584"), has: `w:line="31680" w:lineRule="exact"`},
+		{name: "exact past it", body: plain, op: line("exact", "1584.05"), refused: single},
+		{name: "at_least past it", body: plain, op: line("at_least", "1584.05"), refused: single},
+		{name: "the multiple read shows", body: para(`w:line="320"`), op: line("multiple", "1.3333333333333333"), noop: true},
+		{name: "the same with its rule", body: para(`w:line="320" w:lineRule="auto"`), op: line("multiple", "1.3333333333333333"), noop: true},
+		{name: "a stored multiple past the bound", body: para(`w:line="36000"`), op: line("multiple", "150"), noop: true},
+		{name: "another one", body: para(`w:line="36000"`), op: line("multiple", "151"), refused: single},
+		{name: "a stored zero", body: para(`w:line="0"`), op: line("multiple", "0"), noop: true},
+		{name: "a stored height past the bound", body: para(`w:line="40000" w:lineRule="exact"`), op: line("exact", "2000"), noop: true},
+		{name: "the same height under another rule", body: para(`w:line="40000" w:lineRule="exact"`), op: line("at_least", "2000"), refused: single},
+		{name: "a multiple over an exact height", body: para(`w:line="280" w:lineRule="exact"`), op: line("multiple", "2"), has: `w:line="480" w:lineRule="auto"`},
+
+		{name: "table width at the bound", body: small, op: op("table.format", "table:1", width("1584")), has: `<w:tblW w:w="31680" w:type="dxa"/>`},
+		{name: "table width past it", body: small, op: op("table.format", "table:1", width("1584.05")), refused: "invalid_operation ops[0].format.width.value"},
+		{name: "stored table width", body: big, op: op("table.format", "table:1", width("2000")), noop: true},
+		{name: "another table width", body: big, op: op("table.format", "table:1", width("2001")), refused: "invalid_operation ops[0].format.width.value"},
+		{name: "stored column widths", body: big, op: op("table.format", "table:1", `"column_widths":[2000]`), noop: true},
+		{name: "another column width", body: big, op: op("table.format", "table:1", `"column_widths":[2001]`), refused: "invalid_operation ops[0].format.column_widths[0]"},
+		{name: "cell spacing past it", body: small, op: op("table.format", "table:1", `"cell_spacing":1584.05`), refused: "invalid_operation ops[0].format.cell_spacing"},
+		{name: "stored row height", body: big, op: op("row.format", "table:1/row:1", `"height":2000`), noop: true},
+		{name: "another row height", body: big, op: op("row.format", "table:1/row:1", `"height":2001`), refused: "invalid_operation ops[0].format.height"},
+		{name: "stored cell width", body: big, op: op("cell.format", "table:1/row:1/cell:1", width("2000")), noop: true},
+		{name: "stored cell padding", body: big, op: op("cell.format", "table:1/row:1/cell:1", `"padding":{"top":2000}`), noop: true},
+		{name: "another cell padding", body: big, op: op("cell.format", "table:1/row:1/cell:1", `"padding":{"top":2001}`), refused: "invalid_operation ops[0].format.padding.top"},
+
+		{name: "an occurrence past the last match", body: plain, op: `{"op":"text.replace","at":"0000000A","select":"x","with":"y","occurrence":4294967296}`,
+			refused: "not_found ops[0].occurrence"},
+	})
+}
+
+// TestListStartsAtZero: list.set start 0 is written as 0, for a list of
+// the template's levels and for a level of its own; left out, the level
+// starts at 1 (contract section 3: "start is 0 to 2147483647").
+func TestListStartsAtZero(t *testing.T) {
+	for _, c := range []struct{ fields, want string }{
+		{`"start":0`, `<w:lvl w:ilvl="0"><w:start w:val="0"/>`},
+		{`"levels":[{"format":"decimal","label":"%1.","start":0}]`, `<w:lvl w:ilvl="0"><w:start w:val="0"/>`},
+		{`"levels":[{"format":"decimal","label":"%1."}]`, `<w:lvl w:ilvl="0"><w:start w:val="1"/>`},
+		{`"start":0`, `<w:lvl w:ilvl="1"><w:start w:val="1"/>`},
+	} {
+		path := writeDocx(t, ruleBody)
+		if _, refused, msg := contractRun(t, path, "direct", `{"op":"list.set","at":["0000000A"],`+c.fields+`}`); refused != "" {
+			t.Errorf("%s: %s: %s", c.fields, refused, msg)
+			continue
+		}
+		if got := string(zipEntries(t, mustRead(t, path))["word/numbering.xml"]); !strings.Contains(got, c.want) {
+			t.Errorf("%s: no %s in %s", c.fields, c.want, got)
+		}
+	}
+}

@@ -5,7 +5,7 @@ type BookmarkAdd struct {
 	At         ParagraphAddress `json:"at"`
 	Name       string           `json:"name"`
 	Select     *string          `json:"select" default:"null"`
-	Occurrence *uint32          `json:"occurrence" default:"null"`
+	Occurrence *Whole           `json:"occurrence" default:"null"`
 }
 
 // opBookmarkAdd is bookmark.add's entry in the operation table.

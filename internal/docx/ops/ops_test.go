@@ -166,10 +166,10 @@ func TestFromOracle(t *testing.T) {
 // to, checked by the same rules.
 func TestNewPlan(t *testing.T) {
 	p, d := NewPlan(zeroBase, "Ann", ModeTrack,
-		&ReplaceText{At: "0000000A", Select: "a", With: "b", Occurrence: new(uint32(2))},
+		&ReplaceText{At: "0000000A", Select: "a", With: "b", Occurrence: new(Whole(2))},
 		&InsertRows{At: "table:1/row:2", Position: "after", Count: 1, Alias: new("r")},
 		&AcceptRevisions{All: true},
-		&FormatParagraph{At: OneParagraph("0000000A"), Alignment: new("CENTER")})
+		&FormatParagraph{At: OneParagraph("0000000A"), Alignment: new("center")})
 	if d != nil {
 		t.Fatal(d)
 	}
@@ -430,8 +430,8 @@ func TestParsePlanEnvelope(t *testing.T) {
 	}
 	// What ParsePlan accepts is what ParsePlanJSON accepts with the same
 	// operations, and gives the same operations.
-	a := ok(`{"author":"Ann","change_mode":"track","ops":[{"op":"paragraph.format","at":"0000000A","alignment":"CENTER","indent_left":36.5}]}`)
-	b, d := ParsePlanJSON([]byte(wrapOps(`[{"op":"paragraph.format","at":"0000000A","alignment":"CENTER","indent_left":36.5}]`)))
+	a := ok(`{"author":"Ann","change_mode":"track","ops":[{"op":"paragraph.format","at":"0000000A","alignment":"center","indent_left":36.5}]}`)
+	b, d := ParsePlanJSON([]byte(wrapOps(`[{"op":"paragraph.format","at":"0000000A","alignment":"center","indent_left":36.5}]`)))
 	if d != nil || !reflect.DeepEqual(a.Ops, b.Ops) {
 		t.Errorf("the two entry points decode operations differently: %v", d)
 	}

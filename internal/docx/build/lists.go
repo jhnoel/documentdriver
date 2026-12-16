@@ -27,6 +27,9 @@ type ListLevel struct {
 	Format string
 	Label  string
 	Start  uint32
+	// StartsAtZero tells a level that starts at 0 from one that leaves
+	// its start to the template (Start 0 alone).
+	StartsAtZero bool
 	// RestartAfter is the 0-based level after which numbering restarts,
 	// -1 for none.
 	RestartAfter int
@@ -37,6 +40,9 @@ type ListLevel struct {
 	MarkerBold, MarkerItalic *bool
 	MarkerFont, MarkerColor  string
 }
+
+// SetStart sets the number the level starts at, 0 included.
+func (l *ListLevel) SetStart(n uint32) { l.Start, l.StartsAtZero = n, n == 0 }
 
 // TemplateLevels are the nine levels docxdriver's create writes for a list
 // of format starting at start.
@@ -84,7 +90,7 @@ func listNodes(h *core.Handle, root *tree.Node, numID, abstractID string, levels
 	for i, l := range levels {
 		b.WriteString(`<w:lvl w:ilvl="` + strconv.Itoa(i) + `">`)
 		start := l.Start
-		if start == 0 {
+		if start == 0 && !l.StartsAtZero {
 			start = 1
 		}
 		b.WriteString(`<w:start w:val="` + strconv.FormatUint(uint64(start), 10) + `"/>`)

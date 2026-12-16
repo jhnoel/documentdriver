@@ -123,8 +123,9 @@ func (w propWriter) remove(tag string) error {
 // conformance class (model.FormatTwips, model.FormatPercent); a new
 // auto width's w:w is zero in that form ("0pt" in a Strict part, whose
 // ST_MeasurementOrPercent takes no count), and an auto width held
-// without a w:w is left so.
-func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth) error {
+// without a w:w is left so. A length past Word's largest that is not the
+// one held is refused at field (beyondStored).
+func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth, field string) error {
 	n, err := w.ensure(parent, tag)
 	if err != nil {
 		return err
@@ -135,6 +136,13 @@ func (w propWriter) width(parent *tree.Node, tag string, tw TableWidth) error {
 	switch tw.Unit {
 	case "points":
 		kind = "dxa"
+		var held *int64
+		if t, ok := model.TableWidth(cur, has, model.AttrOr(n, "type")); ok && t.Type == kind {
+			held = &t.Twips
+		}
+		if err := beyondStored(int64(tw.Points), 0, maxLength, held, field, dimensionMsg); err != nil {
+			return err
+		}
 		value = model.FormatTwips(cur, has && model.AttrOr(n, "type") == kind, strict, int64(tw.Points))
 	case "percent":
 		kind = "pct"
@@ -166,8 +174,12 @@ func (w propWriter) setChanged(n *tree.Node, local, value string) error {
 
 // twipsAttr sets length attribute local of n to v twips: a value that
 // already reads as v is kept as stored, a changed one is written in its
-// form or the conformance class's (model.FormatTwips).
-func (w propWriter) twipsAttr(n *tree.Node, local string, v int64) error {
+// form or the conformance class's (model.FormatTwips), and one past
+// Word's largest length that is not the one held is refused at field.
+func (w propWriter) twipsAttr(n *tree.Node, local string, v int64, field string) error {
+	if err := beyondStored(v, 0, maxLength, attrTwips(n, local), field, dimensionMsg); err != nil {
+		return err
+	}
 	cur, has := model.Attr(n, local)
 	return w.setChanged(n, local, model.FormatTwips(cur, has, model.IsStrict(w.bag), v))
 }
@@ -187,7 +199,7 @@ func (w propWriter) padding(tag string, p CellPadding) error {
 		if s.v == nil {
 			continue
 		}
-		if err := w.width(n, model.Side(w.bag, s.side), TableWidth{Unit: "points", Points: *s.v}); err != nil {
+		if err := w.width(n, model.Side(w.bag, s.side), TableWidth{Unit: "points", Points: *s.v}, "format.padding."+s.side); err != nil {
 			return err
 		}
 	}

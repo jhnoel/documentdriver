@@ -16,14 +16,29 @@ type Points int64
 // rules bound it (indentMsg). It is always written as a float.
 type SignedPoints int64
 
-// pointsFrom converts points to twips as docxdriver's Points::from_points
-// does, saturating as Rust's float-to-int cast does.
+// Whole is a whole number a plan gives: a count, a position, a level, a
+// start. Its size is bounded by its field's rule, and by what a JSON
+// number holds exactly (maxWhole).
+type Whole uint64
+
+// maxWhole is the largest whole number up to which every one is exact as
+// a JSON number (2^53 - 1).
+const maxWhole = 1<<53 - 1
+
+// Int is w as an int, the largest int when it does not fit.
+func (w Whole) Int() int {
+	if w > math.MaxInt {
+		return math.MaxInt
+	}
+	return int(w)
+}
+
+// pointsFrom converts points to twips. The number must be the one a
+// multiple of 0.05 is written as (the float64 nearest it), with no
+// tolerance: 0.15 is, 12.000000000001 is not.
 func pointsFrom(f float64) (int64, string) {
-	// float64() keeps the compiler from fusing the multiply and subtract
-	// into one rounding (an FMA), which Rust does not do.
-	scaled := float64(f * 20)
-	n := math.Round(scaled)
-	if math.Abs(scaled-n) > 1e-8 {
+	n := math.Round(f * 20)
+	if n/20 != f {
 		return 0, "point values must be multiples of 0.05"
 	}
 	switch {
@@ -238,8 +253,8 @@ type RowFormat struct {
 type ListLevel struct {
 	Format          string        `json:"format" enum:"bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman" schema:"w:ST_NumberFormat"`
 	Label           string        `json:"label"`
-	Start           *uint32       `json:"start" default:"null"`
-	RestartAfter    *uint8        `json:"restart_after" default:"null" doc:"Restart after this zero-based ancestor level; omitted uses Word's default."`
+	Start           *Whole        `json:"start" default:"null"`
+	RestartAfter    *Whole        `json:"restart_after" default:"null" doc:"Restart after this zero-based ancestor level; omitted uses Word's default."`
 	IndentLeft      *SignedPoints `json:"indent_left" default:"null"`
 	IndentRight     *SignedPoints `json:"indent_right" default:"null"`
 	FirstLineIndent *SignedPoints `json:"first_line_indent" default:"null"`
@@ -251,10 +266,10 @@ type ListLevel struct {
 
 // TextEdit is one replacement inside a revise_text scope.
 type TextEdit struct {
-	Select     string  `json:"select"`
-	With       string  `json:"with"`
-	Occurrence *uint32 "json:\"occurrence\" default:\"null\" doc:\"1-based match within the scope; omit when `select` is unique there.\""
-	All        bool    `json:"all,omitzero" default:"false" doc:"Replace every match within the scope."`
+	Select     string `json:"select"`
+	With       string `json:"with"`
+	Occurrence *Whole "json:\"occurrence\" default:\"null\" doc:\"1-based match within the scope; omit when `select` is unique there.\""
+	All        bool   `json:"all,omitzero" default:"false" doc:"Replace every match within the scope."`
 }
 
 // reflectOf returns the struct p points to.

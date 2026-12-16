@@ -33,29 +33,8 @@ func normalizeEquation(s Spec) {
 	}
 }
 
-// normalizeAlignment lowercases a format-paragraph alignment value.
-func normalizeAlignment(s Spec) {
-	p := s.(*FormatParagraph)
-	if p.Alignment != nil {
-		a := asciiOnlyLower(*p.Alignment)
-		p.Alignment = &a
-	}
-}
-
-// asciiOnlyLower lowercases ASCII letters only, as Rust's
-// to_ascii_lowercase does.
-func asciiOnlyLower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
-}
-
-// isZero reports whether an optional number is present and zero.
-func isZero(p *uint32) bool { return p != nil && *p == 0 }
+// isZero reports whether an optional whole number is present and zero.
+func isZero(p *Whole) bool { return p != nil && *p == 0 }
 
 var replaceEquationRules = []Rule{
 	ruleX("latex is LaTeX the equation converter reads (display math unless display is false)",
@@ -66,13 +45,13 @@ var replaceEquationRules = []Rule{
 			return "", "", false
 		}, `{"op":"equation.replace","at":"0000000A","latex":"\\frac{a}"}`),
 	rule("equation must be positive (1-based)", "at",
-		func(e *ReplaceEquation) bool { return isZero(e.At.N) },
+		func(e *ReplaceEquation) bool { return e.At.N != nil && *e.At.N == 0 },
 		`{"op":"equation.replace","at":"0000000A/equation:0","latex":"x^2"}`),
 }
 
 var deleteEquationRules = []Rule{
 	rule("equation must be positive (1-based)", "at",
-		func(e *DeleteEquation) bool { return isZero(e.At.N) },
+		func(e *DeleteEquation) bool { return e.At.N != nil && *e.At.N == 0 },
 		`{"op":"equation.delete","at":"0000000A/equation:0"}`),
 }
 
@@ -229,15 +208,23 @@ var formatParagraphRules = []Rule{
 			field := badIndent(f.IndentLeft, f.IndentRight, f.FirstLineIndent)
 			return indentMsg, field, field != ""
 		}, `{"op":"paragraph.format","at":"0000000A","indent_left":1584.1}`)),
+	stored(ruleX(lineSpacingMsg,
+		func(f *FormatParagraph) (string, string, bool) {
+			return lineSpacingMsg, "line_spacing.value", f.LineSpacing != nil && f.LineSpacing.Mode != "multiple" && overLength(&f.LineSpacing.Points)
+		}, `{"op":"paragraph.format","at":"0000000A","line_spacing":{"mode":"exact","value":1584.05}}`)),
+	stored(ruleX(lineMultipleMsg,
+		func(f *FormatParagraph) (string, string, bool) {
+			return lineMultipleMsg, "line_spacing.value", f.LineSpacing != nil && f.LineSpacing.Mode == "multiple" && badMultiple(f.LineSpacing.Multiple)
+		}, `{"op":"paragraph.format","at":"0000000A","line_spacing":{"mode":"multiple","value":132.1}}`)),
 	rule("style must be non-empty", "style",
 		func(f *FormatParagraph) bool { return f.Style != nil && *f.Style == "" },
 		`{"op":"paragraph.format","at":"0000000A","style":""}`),
 	rule("alignment must be justify, not both", "alignment",
-		func(f *FormatParagraph) bool { return f.Alignment != nil && asciiOnlyLower(*f.Alignment) == "both" },
-		`{"op":"paragraph.format","at":"0000000A","alignment":"Both"}`),
+		func(f *FormatParagraph) bool { return f.Alignment != nil && *f.Alignment == "both" },
+		`{"op":"paragraph.format","at":"0000000A","alignment":"both"}`),
 	rule("invalid alignment", "alignment",
 		func(f *FormatParagraph) bool {
-			return f.Alignment != nil && !slices.Contains([]string{"left", "center", "right", "justify"}, asciiOnlyLower(*f.Alignment))
+			return f.Alignment != nil && !slices.Contains([]string{"left", "center", "right", "justify"}, *f.Alignment)
 		}, `{"op":"paragraph.format","at":"0000000A","alignment":"start"}`),
 	rule("paragraph.format requires a property", "",
 		func(f *FormatParagraph) bool {
@@ -268,7 +255,11 @@ var listFormats = []string{"bullet", "decimal", "lowerLetter", "upperLetter", "l
 const maxI32 = 1<<31 - 1
 
 // badID reports whether an optional id is zero or above signed 32-bit max.
-func badID(p *uint32) bool { return p != nil && (*p == 0 || *p > maxI32) }
+func badID(p *Whole) bool { return p != nil && (*p == 0 || *p > maxI32) }
+
+// badStart reports whether an optional list start is above the tool's
+// limit, signed 32-bit max (Word's own limit is unconfirmed).
+func badStart(p *Whole) bool { return p != nil && *p > maxI32 }
 
 // levelProblem is set_list's check of one new list level, at index i.
 func levelProblem(i int, l ListLevel) (string, string, bool) {
@@ -276,11 +267,11 @@ func levelProblem(i int, l ListLevel) (string, string, bool) {
 	switch {
 	case !slices.Contains(listFormats, l.Format):
 		return "invalid list level format, label, start or restart ancestor", at + ".format", true
-	case badID(l.Start):
+	case badStart(l.Start):
 		return "invalid list level format, label, start or restart ancestor", at + ".start", true
 	case l.Label == "" || len(l.Label) > 255:
 		return "invalid list level format, label, start or restart ancestor", at + ".label", true
-	case l.RestartAfter != nil && int(*l.RestartAfter) >= i:
+	case l.RestartAfter != nil && l.RestartAfter.Int() >= i:
 		return "invalid list level format, label, start or restart ancestor", at + ".restart_after", true
 	}
 	if field := badIndent(l.IndentLeft, l.IndentRight, l.FirstLineIndent); field != "" {
@@ -318,7 +309,7 @@ var setListRules = []Rule{
 				return false
 			}
 			n := len(*l.Levels)
-			return n == 0 || n > 9 || l.NumID != nil || l.Remove || l.Format != nil || int(l.Level) >= n
+			return n == 0 || n > 9 || l.NumID != nil || l.Remove || l.Format != nil || l.Level >= Whole(n)
 		}, `{"op":"list.set","at":["0000000A"],"level":1,"levels":[{"format":"decimal","label":"%1."}]}`),
 	ruleX("each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color",
 		func(l *SetList) (string, string, bool) {
@@ -332,15 +323,15 @@ var setListRules = []Rule{
 			}
 			return "", "", false
 		}, `{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","marker_color":"red"},{"format":"roman","label":"%2"}]}`),
-	ruleX("list.set requires paragraphs, level 0..8 and IDs/starts in 1..2147483647",
+	ruleX("list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647",
 		func(l *SetList) (string, string, bool) {
-			const msg = "list.set requires paragraphs, level 0..8 and IDs/starts in 1..2147483647"
+			const msg = "list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647"
 			switch {
 			case len(l.At) == 0:
 				return msg, "at", true
 			case l.Level > 8:
 				return msg, "level", true
-			case badID(l.Start):
+			case badStart(l.Start):
 				return msg, "start", true
 			case badID(l.NumID):
 				return msg, "num_id", true

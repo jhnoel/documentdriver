@@ -208,15 +208,11 @@
           "type": "boolean"
         },
         "restart_after": {
-          "description": "Restart after this zero-based ancestor level; omitted uses Word's default.",
-          "format": "uint8",
-          "minimum": 0.0,
-          "type": "integer"
+          "$ref": "#/$defs/Whole",
+          "description": "Restart after this zero-based ancestor level; omitted uses Word's default."
         },
         "start": {
-          "format": "uint32",
-          "minimum": 0.0,
-          "type": "integer"
+          "$ref": "#/$defs/Whole"
         }
       },
       "required": [
@@ -534,10 +530,8 @@
           "type": "boolean"
         },
         "occurrence": {
-          "description": "1-based match within the scope; omit when `select` is unique there.",
-          "format": "uint32",
-          "minimum": 0.0,
-          "type": "integer"
+          "$ref": "#/$defs/Whole",
+          "description": "1-based match within the scope; omit when `select` is unique there."
         },
         "select": {
           "type": "string"
@@ -551,6 +545,12 @@
         "with"
       ],
       "type": "object"
+    },
+    "Whole": {
+      "description": "A whole number; 1.0 is 1. The operation's rules give each field's range.",
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
     },
     "editOp": {
       "oneOf": [
@@ -566,9 +566,7 @@
               "$ref": "#/$defs/ParagraphAddress"
             },
             "occurrence": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -606,9 +604,7 @@
               "type": "array"
             },
             "occurrence": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -638,9 +634,7 @@
               "type": "string"
             },
             "occurrence": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -697,9 +691,7 @@
               "type": "boolean"
             },
             "occurrence": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -894,10 +886,12 @@
               "type": "string"
             },
             "level": {
-              "default": 0,
-              "format": "uint8",
-              "minimum": 0.0,
-              "type": "integer"
+              "allOf": [
+                {
+                  "$ref": "#/$defs/Whole"
+                }
+              ],
+              "default": 0
             },
             "levels": {
               "items": {
@@ -906,9 +900,7 @@
               "type": "array"
             },
             "num_id": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -921,9 +913,7 @@
               "type": "boolean"
             },
             "start": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             }
           },
           "required": [
@@ -1000,9 +990,7 @@
               "type": "array"
             },
             "columns": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -1014,9 +1002,7 @@
               "$ref": "#/$defs/InsertPosition"
             },
             "rows": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             }
           },
           "required": [
@@ -1083,9 +1069,7 @@
               "type": "string"
             },
             "count": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -1113,9 +1097,7 @@
               "type": "string"
             },
             "count": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -1166,9 +1148,7 @@
               "type": "string"
             },
             "count": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -1196,9 +1176,7 @@
               "type": "string"
             },
             "count": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -1222,9 +1200,7 @@
               "type": "string"
             },
             "column_span": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -1233,9 +1209,7 @@
               "type": "string"
             },
             "row_span": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             }
           },
           "required": [
@@ -1355,9 +1329,7 @@
               "type": "array"
             },
             "columns": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "height": {
               "$ref": "#/$defs/Points"
@@ -1378,9 +1350,7 @@
               "type": "string"
             },
             "page_number_start": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "page_size": {
               "type": "string"
@@ -1631,9 +1601,7 @@
               "$ref": "#/$defs/ParagraphAddress"
             },
             "occurrence": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -1737,9 +1705,7 @@
               "type": "string"
             },
             "occurrence": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [
@@ -1791,9 +1757,7 @@
               "$ref": "#/$defs/BookmarkAddress"
             },
             "occurrence": {
-              "format": "uint32",
-              "minimum": 0.0,
-              "type": "integer"
+              "$ref": "#/$defs/Whole"
             },
             "op": {
               "enum": [

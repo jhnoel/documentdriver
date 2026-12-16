@@ -88,7 +88,7 @@ func hiddenClause(para *span.Para, sel string, advise bool) string {
 // selectOne is the one match of sel in paragraph p's final view
 // (occurrence picks one of several), in final-view characters, and how
 // many matches there are.
-func selectOne(p *tree.Node, id, sel string, occurrence *uint32) (cs, ce, n int, err error) {
+func selectOne(p *tree.Node, id, sel string, occurrence *Whole) (cs, ce, n int, err error) {
 	para := span.Read(p)
 	ms := para.Find(model.Current, sel)
 	current := para.Text(model.Current)
@@ -96,7 +96,7 @@ func selectOne(p *tree.Node, id, sel string, occurrence *uint32) (cs, ce, n int,
 	case n == 0:
 		clause := hiddenClause(para, sel, true)
 		return 0, 0, 0, reject("not_found", "select", "blocked in paragraph %s: select matched nothing (current visible text: %q)%s", id, current, clause)
-	case occurrence != nil && int(*occurrence) > n:
+	case occurrence != nil && *occurrence > Whole(n):
 		return 0, 0, 0, reject("not_found", "occurrence", "blocked in paragraph %s: occurrence %d is out of range: select matched %d times in this paragraph", id, *occurrence, n)
 	case occurrence != nil:
 		m := ms[*occurrence-1]

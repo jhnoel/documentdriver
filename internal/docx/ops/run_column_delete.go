@@ -3,7 +3,7 @@ package ops
 // DeleteColumns is column.delete (docxdriver's edit_table).
 type DeleteColumns struct {
 	At    string `json:"at"`
-	Count uint32 `json:"count"`
+	Count Whole  `json:"count"`
 }
 
 // opColumnDelete is column.delete's entry in the operation table.
@@ -36,7 +36,7 @@ func (o *DeleteColumns) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	end := col + int(o.Count)
+	end := col + o.Count.Int()
 	if end > width {
 		return reject("operation_failed", "count", "%s: %d columns from it run past the table's %d", o.At, o.Count, width)
 	}

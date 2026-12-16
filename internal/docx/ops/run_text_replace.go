@@ -5,7 +5,7 @@ type ReplaceText struct {
 	At         ParagraphAddress `json:"at"`
 	Select     string           `json:"select"`
 	With       string           "json:\"with\" doc:\"Plain text: a tab is \\\\t, a line break \\\\n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.\""
-	Occurrence *uint32          `json:"occurrence" default:"null"`
+	Occurrence *Whole           `json:"occurrence" default:"null"`
 	All        bool             "json:\"all,omitzero\" default:\"false\" doc:\"Replace every match of `select` in the paragraph. Not with `occurrence`.\""
 }
 

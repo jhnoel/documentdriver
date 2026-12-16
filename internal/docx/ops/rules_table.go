@@ -89,10 +89,9 @@ func addressRuleAs[T any](kinds []string, at func(*T) string, example string) Ru
 		}, example)
 }
 
-const dimensionMsg = "table dimensions must be nonnegative and fit signed 32-bit twips"
-
-// badDimension is tables::dimension_valid's complement.
-func badDimension(p *Points) bool { return p != nil && (*p < 0 || *p > maxI32) }
+// dimensionMsg is the range of a table, row or cell length. Its rules are
+// Stored: read shows a longer length a table holds.
+const dimensionMsg = "table, row and cell lengths must be between 0 and 1584 points"
 
 // tableColor is the table validators' color check.
 func tableColor(c string) bool {
@@ -130,9 +129,9 @@ var paddingSides = []side{
 func paddingRules[T any](pad func(*T) *CellPadding, op, at string) []Rule {
 	var out []Rule
 	for _, s := range paddingSides {
-		out = append(out, rule(dimensionMsg, "format.padding."+s.name,
-			func(t *T) bool { p := pad(t); return p != nil && badDimension(s.pad(p)) },
-			fmt.Sprintf(`{"op":%q,"at":%q,"format":{"padding":{%q:3e9}}}`, op, at, s.name)))
+		out = append(out, stored(rule(dimensionMsg, "format.padding."+s.name,
+			func(t *T) bool { p := pad(t); return p != nil && overLength(s.pad(p)) },
+			fmt.Sprintf(`{"op":%q,"at":%q,"format":{"padding":{%q:1584.05}}}`, op, at, s.name))))
 	}
 	return out
 }
@@ -140,11 +139,11 @@ func paddingRules[T any](pad func(*T) *CellPadding, op, at string) []Rule {
 // widthRules are width_valid's checks.
 func widthRules[T any](width func(*T) *TableWidth, op, at string) []Rule {
 	return []Rule{
-		rule(dimensionMsg, "format.width.value",
+		stored(rule(dimensionMsg, "format.width.value",
 			func(t *T) bool {
 				w := width(t)
-				return w != nil && w.Unit == "points" && badDimension(&w.Points)
-			}, fmt.Sprintf(`{"op":%q,"at":%q,"format":{"width":{"unit":"points","value":2e9}}}`, op, at)),
+				return w != nil && w.Unit == "points" && overLength(&w.Points)
+			}, fmt.Sprintf(`{"op":%q,"at":%q,"format":{"width":{"unit":"points","value":1584.05}}}`, op, at))),
 		rule("table percentage width must be > 0 and <= 100", "format.width.value",
 			func(t *T) bool {
 				w := width(t)
@@ -204,20 +203,20 @@ var formatTableRules = slices.Concat(
 		`{"op":"table.format","at":"table:1/row:1","format":{"alignment":"center"}}`)},
 	paddingRules(func(f *FormatTable) *CellPadding { return f.Format.Padding }, "table.format", "table:1"),
 	[]Rule{
-		rule(dimensionMsg, "format.cell_spacing",
-			func(f *FormatTable) bool { return badDimension(f.Format.CellSpacing) },
-			`{"op":"table.format","at":"table:1","format":{"cell_spacing":2e9}}`),
-		ruleX(dimensionMsg,
+		stored(rule(dimensionMsg, "format.cell_spacing",
+			func(f *FormatTable) bool { return overLength(f.Format.CellSpacing) },
+			`{"op":"table.format","at":"table:1","format":{"cell_spacing":1584.05}}`)),
+		stored(ruleX(dimensionMsg,
 			func(f *FormatTable) (string, string, bool) {
 				if f.Format.ColumnWidths != nil {
 					for i, w := range *f.Format.ColumnWidths {
-						if badDimension(&w) {
+						if overLength(&w) {
 							return dimensionMsg, fmt.Sprintf("format.column_widths[%d]", i), true
 						}
 					}
 				}
 				return "", "", false
-			}, `{"op":"table.format","at":"table:1","format":{"column_widths":[72,2e9]}}`),
+			}, `{"op":"table.format","at":"table:1","format":{"column_widths":[1584.05]}}`)),
 		ruleX("column_widths cannot be cleared: the grid must retain its dimensions",
 			func(f *FormatTable) (string, string, bool) {
 				i := slices.Index(f.Format.Clear, "column_widths")
@@ -283,9 +282,9 @@ var formatCellRules = slices.Concat(
 var formatRowRules = []Rule{
 	addressRule(2, func(f *FormatRow) string { return f.At },
 		`{"op":"row.format","at":"table:1/cell:1","format":{"allow_split":true}}`),
-	rule(dimensionMsg, "format.height",
-		func(f *FormatRow) bool { return badDimension(f.Format.Height) },
-		`{"op":"row.format","at":"table:1/row:1","format":{"height":2e9}}`),
+	stored(rule(dimensionMsg, "format.height",
+		func(f *FormatRow) bool { return overLength(f.Format.Height) },
+		`{"op":"row.format","at":"table:1/row:1","format":{"height":1584.05}}`)),
 	clearRule(func(f *FormatRow) []string { return f.Format.Clear }, []string{"height", "height_rule", "repeating_header", "allow_split"},
 		`{"op":"row.format","at":"table:1/row:1","format":{"clear":["width"]}}`),
 	rule("height_rule must be auto, at_least or exact", "format.height_rule",
@@ -308,7 +307,7 @@ var columnAddress = []string{"table:", "column:"}
 const countMsg = "count must be 1..100"
 
 // badCount reports whether count n lies outside 1 to 100.
-func badCount(n uint32) bool { return n == 0 || n > 100 }
+func badCount(n Whole) bool { return n == 0 || n > 100 }
 
 // aliasMsg is the rule of an op's `as`: the alias grammar.
 const aliasMsg = "as must match [A-Za-z_][A-Za-z0-9_]*"

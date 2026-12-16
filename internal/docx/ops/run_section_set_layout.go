@@ -16,13 +16,13 @@ type SetSectionLayout struct {
 	Width              *Points         `json:"width" default:"null"`
 	Height             *Points         `json:"height" default:"null"`
 	Orientation        *string         `json:"orientation" default:"null" enum:"portrait,landscape" schema:"w:ST_PageOrientation"`
-	Columns            *uint32         `json:"columns" default:"null"`
+	Columns            *Whole          `json:"columns" default:"null"`
 	ColumnSpacing      *Points         `json:"column_spacing" default:"null"`
 	ColumnWidths       *[]Points       `json:"column_widths" default:"null"`
 	ColumnSeparator    *bool           `json:"column_separator" default:"null"`
 	BreakType          *string         `json:"break_type" default:"null" enum:"nextPage,continuous,oddPage,evenPage,nextColumn" schema:"w:ST_SectionMark"`
 	PageNumberFormat   *string         `json:"page_number_format" default:"null" enum:"decimal,upperRoman,lowerRoman,upperLetter,lowerLetter" schema:"w:ST_NumberFormat"`
-	PageNumberStart    *uint32         `json:"page_number_start" default:"null"`
+	PageNumberStart    *Whole          `json:"page_number_start" default:"null"`
 	PageNumberContinue *bool           `json:"page_number_continue" default:"null"`
 }
 
@@ -121,7 +121,7 @@ func (o *SetSectionLayout) plan(sect *tree.Node, label string) (layoutPlan, erro
 	}
 	switch {
 	case o.Columns != nil:
-		p.count = int64(*o.Columns)
+		p.count = int64(o.Columns.Int())
 	case o.ColumnWidths != nil:
 		p.count = int64(len(*o.ColumnWidths))
 	default:

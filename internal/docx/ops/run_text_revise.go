@@ -18,7 +18,7 @@ import (
 type ReviseText struct {
 	At         *ParagraphAddress `json:"at" default:"null"`
 	Within     *string           `json:"within" default:"null"`
-	Occurrence *uint32           `json:"occurrence" default:"null"`
+	Occurrence *Whole            `json:"occurrence" default:"null"`
 	Edits      []TextEdit        `json:"edits"`
 }
 
@@ -155,7 +155,7 @@ func (o *ReviseText) Run(env *Env) error {
 			return fail("not_found", field+".select", "edits[%d].select %q matched nothing in %s", i, e.Select, scope)
 		case e.All:
 			spans = append(spans, ms...)
-		case e.Occurrence != nil && int(*e.Occurrence) <= n:
+		case e.Occurrence != nil && *e.Occurrence <= Whole(n):
 			spans = append(spans, ms[*e.Occurrence-1])
 		case e.Occurrence != nil:
 			return fail("not_found", field+".occurrence", "edits[%d].occurrence %d is out of range: select %q matched %d times in %s", i, *e.Occurrence, e.Select, n, scope)
@@ -250,7 +250,7 @@ func (o *ReviseText) regions(cands []reviseRegion, at string, fail func(code, fi
 			}
 		}
 		return nil, fail("not_found", "within", "within %q matched nothing in %s%s%s", within, place, detail, clause)
-	case o.Occurrence != nil && int(*o.Occurrence) <= n:
+	case o.Occurrence != nil && *o.Occurrence <= Whole(n):
 		return found[*o.Occurrence-1 : *o.Occurrence], nil
 	case o.Occurrence != nil:
 		return nil, fail("not_found", "occurrence", "occurrence %d is out of range: within matched %d times in %s", *o.Occurrence, n, place)
