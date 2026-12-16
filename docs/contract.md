@@ -1,29 +1,50 @@
 # The agent contract (version 1)
 
-`pptx`, `docx`, `xlsx` and `vsdx` are four CLIs with one contract.
+`documentdriver` is one program for four formats, `docx`, `pptx`, `xlsx`
+and `vsdx`, with one contract (contract change, owner sign-off pending).
 This page is the whole of what an agent may rely on; anything not
 written here (whitespace, message wording, key order) may change.
 Format-specific parts are marked **pptx**, **docx**, **xlsx** or
-**vsdx**. `<tool>` is any of the binaries.
+**vsdx**; "the tools" below are the program's four formats.
 
 Where the code differs, this page is the target; `docs/plan.md` says what
 is implemented.
 
 ## 1. Commands
 
+There is one executable, `documentdriver`. A command is `documentdriver
+<format> <command> …`, where `<format>` is `docx`, `pptx`, `xlsx` or
+`vsdx`. For a command that takes a document, the format may be left out,
+with the document as the first argument: `documentdriver read in.docx`.
+The tool then takes the format from what the package states: the content
+type of its one main part, found through the package relationship. It
+never uses the file's extension and never guesses: a package whose main
+part it cannot identify is `invalid_document`, and one whose main content
+type it does not know is a `usage` error that says to name the format. A
+named format is never overridden: `documentdriver docx read book.xlsx` is
+`invalid_document`. `create` has no input document and always names the
+format. Apart from errors found before a format is established (§2), both
+forms print the same result (contract change, owner sign-off pending).
+
 ```
-<tool> read  <file> [flags]              facts about the document; never writes
-<tool> find  <file> <query> [flags]      docx: paragraphs; xlsx: cells; vsdx: shapes and shape data containing text
-<tool> apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
-<tool> diff  <file> <other> [--changed ids|full]   docx: what turns one document into the other
-<tool> validate <file> [--against <original>]  docx: every fault in the file
-<tool> create <doc.html|-> [--dry-run] -o <out>     docx: a new document from HTML
-<tool> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
-<tool> xml   <file> <address>            pptx, vsdx: source bytes of one object; docx: also of a part, or the list of parts
-<tool> render <file> ... -o <out.png>    pptx, vsdx: picture of a slide or page
-<tool> help [<command>|ops|<op>|html|schema|values|fonts]   same text as --help
-<tool> --version
+documentdriver [<format>] read  <file> [flags]              facts about the document; never writes
+documentdriver [<format>] find  <file> <query> [flags]      docx: paragraphs; xlsx: cells; vsdx: shapes and shape data containing text
+documentdriver [<format>] apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
+documentdriver [<format>] diff  <file> <other> [--changed ids|full]   docx: what turns one document into the other
+documentdriver [<format>] validate <file> [--against <original>]  docx: every fault in the file
+documentdriver <format> create <doc.html|-> [--dry-run] -o <out>     docx: a new document from HTML
+documentdriver <format> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
+documentdriver [<format>] xml   <file> <address>            pptx, vsdx: source bytes of one object; docx: also of a part, or the list of parts
+documentdriver [<format>] render <file> ... -o <out.png>    pptx, vsdx: picture of a slide or page
+documentdriver <format> help [<command>|ops|<op>|html|schema|values|fonts]   same text as --help
+documentdriver help [<format> [<topic>]]   the formats and their commands; the same text as `<format> help`
+documentdriver --version
 ```
+
+Every further document a command takes (`diff`'s second file,
+`validate --against`) is opened as the first one's format. Help and
+hints always show the form that names the format. `help <topic>` without
+a format is `usage`, naming the formats that have the topic.
 
 **xlsx** has `read`, `find`, `apply`, `create`, `help` and `--version`;
 there is no `xml` or `render`. Its help topics are `ops`, `<op>` and
@@ -123,7 +144,10 @@ vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids i
   except `-o` (`--out`) and `-h` (`--help`).
 - Shared flags: `--pretty` (indent JSON), `--help`.
 - A flag or command the tool does not know is a `usage` error; nothing is
-  guessed.
+  guessed. No command, an unknown command, a command the format does not
+  have, `create` without a format, a flag where the document must be, or
+  a format that cannot be recognised: exit 2, code `usage` (contract
+  change, owner sign-off pending).
 
 ## 2. Output and exit codes
 
@@ -152,7 +176,10 @@ vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids i
 {"errors":[{"code":"invalid_operation","path":"ops[2].format.width","message":"width must be positive","hint":"…"}]}
 ```
 
-`errors` always has at least one entry.
+`errors` always has at least one entry. The errors object has `format`
+beside `errors` when the format was named or recognised before the
+failure: `{"format":"docx","errors":[…]}` (contract change, owner
+sign-off pending).
 
 | Field | Meaning |
 | --- | --- |
@@ -176,7 +203,7 @@ error.
 
 | Code | When | Needs the document | Exit |
 | --- | --- | --- | --- |
-| `usage` | unknown command or flag, missing argument, bad flag value | no | 2 |
+| `usage` | unknown command or flag, missing argument, bad flag value, or a format left out that the file does not state in a way the tool knows | no | 2 |
 | `io` | a file the caller named (the document, the plan, an image, the output) cannot be read or written. A damaged zip member inside the document is not `io` (§10) | – | 1 |
 | `invalid_json` | the plan is not JSON, has a duplicate key, or nests more than 128 levels deep | no | 1 |
 | `invalid_plan` | the plan's shape is wrong: unknown or missing field, wrong type, unknown op, empty `ops` (path `ops`), unsupported `contract` | no | 1 |
@@ -1966,7 +1993,7 @@ It takes no `at`: a package has one set of core properties.
 a Word check before it ships. Its text is `with` (plain) or `html` (text,
 `<br>`, `<footnote>` and `<endnote>` only, §7): exactly one of the two.
 
-`<tool> help ops` lists every op with its fields; `<tool> help <op>`
+`documentdriver <format> help ops` lists every op with its fields; `documentdriver <format> help <op>`
 gives one op's fields, types, defaults and rules. A field that holds an
 object, or a list of objects, is followed by that object's fields, named
 by their path in the plan (`edits[].select`, `format.borders.top.style`);
@@ -2066,8 +2093,12 @@ from the same table.
 
 ## 4. Results
 
-`read` and `find` print an object that starts with `base`, the hash of
-the file read, and always has `notes`: a list of `{"at","reason"}`, one
+Every result starts with `format`, the format the command ran as, named
+or recognised (contract change, owner sign-off pending); the field lists
+below leave it out.
+
+`read` and `find` print an object with `base`, the hash of
+the file read, first after `format`, and it always has `notes`: a list of `{"at","reason"}`, one
 for each thing the tool left out or could not read (a malformed part, an
 object the reader could not model). `at` is the nearest address or the
 part name. An empty list means the output is complete.
@@ -2075,7 +2106,7 @@ part name. An empty list means the output is complete.
 `apply` prints the edit result:
 
 ```json
-{"base":"sha256:…","new_base":"sha256:…","dry_run":false,"saved":"out.pptx",
+{"format":"pptx","base":"sha256:…","new_base":"sha256:…","dry_run":false,"saved":"out.pptx",
  "aliases":{"box":"slide3/s1001"},"changed":[…],"deleted":["slide3/s12"],
  "hazards":[{"kind":"dangling-glue","id":"slide3/s9","detail":"…","new":true}],
  "parts":["/ppt/slides/slide3.xml"]}
@@ -3489,7 +3520,15 @@ Real files have defects the tool did not make. The rule:
   file: a legacy binary Office file, or an encrypted or
   password-protected one"; never the tool's internal error chain or the
   file's path. The main part is found only by relationship, never by a
-  conventional name. **xlsx**: also a binary workbook (`.xlsb`), a
+  conventional name (contract change, owner sign-off pending). With the
+  format left out, the same faults are worded for any format: "the
+  package names no main document", "the package has 2 main-document
+  relationships; it may have one"; and `validate`, which lists the faults
+  of such a file when its format is named, is refused like every other
+  command. A file that is a document of another format than the one named
+  has in `detail` what it states it is: "the package states its main part
+  is a spreadsheet workbook (xlsx)" (contract change, owner sign-off
+  pending). **xlsx**: also a binary workbook (`.xlsb`), a
   legacy `.xls` and an encrypted workbook. `.xlsm` and `.xltx` are read
   and edited; a VBA project is copied through unchanged. A content types
   stream that is missing, not well formed or under another root is not
@@ -3547,9 +3586,10 @@ Real files have defects the tool did not make. The rule:
 
 ## 11. Versioning
 
-- The contract has one integer version, now `1`. `<tool> --version`
-  prints `{"tool":"docx","version":"<release>","contract":1}` (`"tool"` is
-  the binary: `pptx`, `docx`, `xlsx` or `vsdx`).
+- The contract has one integer version, now `1`. `documentdriver
+  --version` prints `{"tool":"documentdriver","version":"<release>",
+  "contract":1,"formats":["docx","pptx","vsdx","xlsx"]}` (contract
+  change, owner sign-off pending).
 - A plan may say `"contract": 1`. A tool refuses a plan with a higher
   number than it implements (`invalid_plan`, path `contract`).
 - Additive changes keep the version: new ops, new optional fields, new
@@ -3558,7 +3598,7 @@ Real files have defects the tool did not make. The rule:
 
 ## 12. What is not in the contract
 
-- MCP, WASM and language bindings. Agents run the binaries.
+- MCP, WASM and language bindings. Agents run the program.
 - **vsdx** in v1 (deferred, not refused by name unless listed in §3):
   comments (not read either), a layer's snap, glue and active
   cells (not read either), drawing a layer's colour in
