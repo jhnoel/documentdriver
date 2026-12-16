@@ -10,8 +10,9 @@ Status: signed off by the owner on 2026-11-13; the **xlsx** parts on
 2026-11-14 (the owner's decisions and the design approver's rulings for
 the owner, recorded in `docs/xlsx-contract-draft.md`). The **vsdx**
 parts on 2026-11-17 (Fable for the owner; the amendments and rulings are
-recorded in `docs/vsdx-contract-draft.md`). Where the code differs, this
-page is the target; `docs/plan.md` says what is implemented.
+recorded in `docs/vsdx-contract-draft.md`). Every change made after those
+dates was accepted by the owner on 2026-12-16. Where the code differs,
+this page is the target; `docs/plan.md` says what is implemented.
 
 ## 1. Commands
 
@@ -64,8 +65,7 @@ vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids i
 - Files: `.vsdx`, `.vsdm` (VBA copied through), `.vstx` and `.vstm`
   are read and edited; `.vssx` and `.vssm` (stencils) are read only:
   their masters, and `pages` is `[]`.
-- `read --format svg` (with `--page` or `--master`; owner sign-off
-  pending) writes the page as a self-contained SVG document in points
+- `read --format svg` (with `--page` or `--master`) writes the page as a self-contained SVG document in points
   instead of JSON: the drawing view. It is drawn from the read model's
   effective values (master, style and theme inheritance; the values
   Visio last cached), the page's background pages first: every
@@ -94,8 +94,7 @@ vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites,glue] [--ids i
   `--ids` and `--region` keep objects as for JSON; `--detail` and
   `--units` with `--format svg` are `usage`. What it never draws is
   listed in `help read`.
-- `render` rasterises one page with one of two renderers (owner
-  sign-off pending for `--renderer` and the two result keys):
+- `render` rasterises one page with one of two renderers:
   `libreoffice`, headless LibreOffice, with pptx render's flags, and
   `svg`, the `read --format svg` drawing rasterised in Go with no
   other program (text drawn with embedded open fonts metric-compatible
@@ -207,8 +206,7 @@ as a plan writes them (`slide3/s17`), kinds as `read` shows them
 (shape, connector, picture, group), with no internal form of the tool.
 An object `group.create` names twice is `invalid_operation` at the
 second entry, checked with the plan; an alias and an address naming one
-object are `operation_failed` there (contract change, owner sign-off
-pending).
+object are `operation_failed` there.
 
 ## 3. Plans
 
@@ -273,8 +271,7 @@ Rules for both tools:
   vsdx `text.set` `html`, core properties); xlsx text values and comments
   store them escaped (`_x0001_`), as Excel does. U+000B, the vertical
   tab Word puts in pasted text for a line break, is no line break in
-  any field: write `<br>` in HTML. Contract change, owner sign-off
-  pending.
+  any field: write `<br>` in HTML.
 
 ### Operation names
 
@@ -301,7 +298,7 @@ Verbs, same meaning everywhere:
 `group.create`, `group.ungroup`, `group.fit`, `slide.add`,
 `slide.delete`, `slide.reorder`, `slide.duplicate`, `slide.set_notes`,
 `row.insert`, `row.delete`, `column.insert`, `column.delete` (pptx
-tables, below; contract change, owner sign-off pending),
+tables, below),
 `document.set_properties` (Core properties, below).
 
 | Op | Fields |
@@ -311,14 +308,13 @@ tables, below; contract change, owner sign-off pending),
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
 | `slide.duplicate` | `at` (a slide); `to` (a slide) and `position` (`before`, `after`), together or not at all |
 | `slide.set_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
-| `text.set` (pptx) | `at` (an object or a table cell), `html`, `delete` (equation addresses, §7; contract change, owner sign-off pending) |
+| `text.set` (pptx) | `at` (an object or a table cell), `html`, `delete` (equation addresses, §7) |
 | `document.set_properties` | `title`, `subject`, `creator`, `keywords`, `description`, `category`, `content_status` (at least one; no `at`; Core properties, below) |
 | `row.insert`, `column.insert` | `at` (a table row `slide3/s17/row:2` or grid column `slide3/s17/column:2`), `position` (`before`, `after`; required), `count` (1 to 1000, default 1) |
 | `row.delete`, `column.delete` | `at` (the first row or column deleted), `count` (1 to 1000, default 1) |
 
 pptx values checked with the plan, before the deck is read
-(`invalid_operation` at the field, every fault of the plan together;
-contract change, owner sign-off pending; for `object.set`, a value
+(`invalid_operation` at the field, every fault of the plan together; for `object.set`, a value
 outside its schema type is checked once the target is read, since the
 object may already hold it, §10):
 
@@ -400,7 +396,7 @@ pptx slide operations:
     to `at` itself still jumps to `at`, not to the copy.
   - an XML part only `at` holds that is not well formed (its notes
     slide, …) cannot be copied: `unreadable_target` at `at`, naming
-    the part (contract change, owner sign-off pending).
+    the part.
 
   `changed` lists the copy as `read` lists it (`{"index", "slide",
   "part", "title", "objects", "notes"}`, §8, or `slideN` with `--changed ids`); a
@@ -476,7 +472,7 @@ pptx slide operations:
   `docProps/app.xml`, and a slide show range (`p:showPr` `p:sldRg`) in
   presentation properties, which counts slides by position.
 
-pptx tables (contract change, owner sign-off pending): a table is an
+pptx tables: a table is an
 object of kind `other`, type `table` (a `p:graphicFrame` holding an
 `a:tbl`), read-only except for its cells' text and its rows and
 columns.
@@ -497,7 +493,7 @@ columns.
   on an object that is not a table. `unreadable_target` at `at`: a
   table whose grid `read` leaves out (its `cells`). A malformed cell
   suffix (`row:0`, `row:1` without `cell:`) is `invalid_operation`.
-- **Rows and columns** (contract change, owner sign-off pending):
+- **Rows and columns**:
   `row.insert` and `column.insert` add `count` empty rows (grid
   columns) before or after the row (column) `at`
   (`slide3/s17/row:2`, `slide3/s17/column:2`, 1-based; §6). A new row
@@ -521,7 +517,7 @@ columns.
   all deleted goes with them, and the frame shrinks by the deleted
   lines' size; a frame smaller than the deleted lines (smaller than
   its grid, as Google Slides writes) takes the remaining lines' size
-  instead (contract change, owner sign-off pending). Relationships only the deleted cells used (a hyperlink)
+  instead. Relationships only the deleted cells used (a hyperlink)
   are left in place. Refused with `operation_failed`: deleting every
   row or every column (delete the table instead); deleting the row
   (column) of a merged cell while its span reaches past the deleted
@@ -535,12 +531,12 @@ columns.
   outside `a:ST_PositiveCoordinate` (`read` still shows them; `detail`
   names the value, in the plan's units). `operation_failed` at `at`:
   an insert that would make the frame wider or taller than
-  `a:ST_PositiveCoordinate` allows (contract change, owner sign-off
-  pending). A malformed
+  `a:ST_PositiveCoordinate` allows.
+  A malformed
   address (`row:0`, a cell address, `column:` on a row operation) or a
   `count` outside 1 to 1000 is `invalid_operation`. Every refusal is at
   `ops[n].at` (`count`, `position` at theirs), worded with the plan's
-  address and units (contract change, owner sign-off pending). An insert and the
+  address and units. An insert and the
   delete of what it inserted, in one plan, write nothing. `changed`
   lists the table as `read` shows it.
 - The table frame itself stays read-only: `object.set`, `object.move`,
@@ -588,7 +584,7 @@ creation, so track plans may only use existing styles.
 `paragraph.format` accepts a single `at` address or a nonempty list of
 addresses, including aliases: body paragraphs, and paragraphs of
 headers, footers, footnotes and endnotes by the `id` `read` shows them
-with (contract change, owner sign-off pending). `paragraph.replace`,
+with. `paragraph.replace`,
 `paragraph.insert` (a paragraph `at`) and `paragraph.delete` take body,
 header and footer paragraphs the same way; a paragraph they insert into
 a header or footer gets a stored id unique across the document's
@@ -640,8 +636,7 @@ table's grid (`table.insert`) and the widths, spacing, margins and
 heights of a table from html, the spacing and indents of a paragraph
 from html (`paragraph.insert`, `paragraph.replace`, `table.insert`
 cells, `header.set`, `footer.set`), and the separators of a new notes
-part (`0pt` and `12pt` in a Strict one, as Word writes them) (contract
-change, owner sign-off pending).
+part (`0pt` and `12pt` in a Strict one, as Word writes them).
 
 | Noun | Operations |
 | --- | --- |
@@ -669,7 +664,7 @@ change, owner sign-off pending).
 | `sheet` | `sheet.add`, `sheet.duplicate`, `sheet.rename`, `sheet.set`, `sheet.reorder`, `sheet.delete` |
 | `name` | `name.add`, `name.set`, `name.delete` |
 | `comment` | `comment.add`, `comment.set`, `comment.delete` |
-| `table` | `table.add`, `table.delete` (Tables, below; contract change, owner sign-off pending) |
+| `table` | `table.add`, `table.delete` (Tables, below) |
 | `document` | `document.set_properties` (Core properties, below) |
 
 | Op | Fields |
@@ -692,7 +687,7 @@ change, owner sign-off pending).
 | `range.set_auto_filter` | `at` (a cell or an area: the filter's range, its header row first), `columns` (the criteria as `read` shows them, each `{column, values, blank}` or `{column, custom, and}`; read-only) |
 | `range.delete_auto_filter` | `at` (a sheet, or a range holding the filter) |
 | `sheet.add` | `name`, `as`; the sheet is appended |
-| `sheet.duplicate` | `at` (a worksheet), `name`, `as`, `to` (another sheet) and `position` (`before`, `after`), together or neither; without them the copy goes right after `at` (contract change, owner sign-off pending) |
+| `sheet.duplicate` | `at` (a worksheet), `name`, `as`, `to` (another sheet) and `position` (`before`, `after`), together or neither; without them the copy goes right after `at` |
 | `sheet.rename` | `at` (a sheet), `name` |
 | `sheet.reorder` | `at` (a sheet), `to` (another sheet), `position` (`before`, `after`) |
 | `sheet.delete` | `at` (a sheet) |
@@ -718,7 +713,7 @@ leaves it) and scrolls it to the top left; a selection in a pane the
 freeze removes is dropped; it is `operation_failed` (path `freeze`)
 on a chartsheet or other non-worksheet.
 
-Cell hyperlinks (contract change, owner sign-off pending):
+Cell hyperlinks:
 `range.set_hyperlink` links every cell of `at` to `url` or `location`
 with one hyperlink whose range is `at`; it replaces the hyperlinks
 whose range lies inside `at`, and is `operation_failed` (path `at`,
@@ -744,7 +739,7 @@ workbook is `operation_failed` at `url`. Row and column inserts and
 deletes move hyperlink ranges (a link whose cells are all deleted
 goes); `location` texts are rewritten only by `sheet.rename`.
 
-Data validation (contract change, owner sign-off pending):
+Data validation:
 `range.set_validation` gives the cells of `at` one data validation
 whose range is `at`; `at` is one range or several separated by spaces
 with the sheet given once (`Budget!A2:A10 C2`, the form Excel stores
@@ -786,13 +781,13 @@ is `operation_failed`. Row and column inserts and deletes move
 validation ranges and formulas (a validation whose cells are all
 deleted goes); `sheet.rename` and `sheet.delete` rewrite their formulas.
 
-Conditional formatting (contract change, owner sign-off pending):
+Conditional formatting:
 `range.set_conditional_format` gives the cells of `at` one block of
 conditional formatting rules whose range is `at` (one or more areas,
 as for `range.set_validation`). A sheet may hold several blocks at
 the same range, or at ranges that overlap; `read` lists each, and its
-rules' priorities tell them apart (contract change, owner sign-off
-pending). When `rules` give a priority one of whose rules holds in
+rules' priorities tell them apart.
+When `rules` give a priority one of whose rules holds in
 exactly one block at the same areas as `at`, the set replaces that
 block alone, where it is stored: every other block, at the same areas,
 inside `at` or crossing it, stays as it is. When they name more than
@@ -835,8 +830,8 @@ to what `read` shows for it, as above) is not held to the formula
 count, formula and priority rules: `read` shows a stored rule's
 formulas as stored (more than its operator takes, or an empty one,
 `=`), and sending it back writes nothing; a rule the set writes is
-held to them, `invalid_operation` at `rules` (contract change, owner
-sign-off pending). `dxf` is stored as a new
+held to them, `invalid_operation` at `rules`.
+`dxf` is stored as a new
 entry of the styles part's differential formats, or an existing one
 with the same bytes, in the form Excel writes; a workbook without a
 styles part gains one. `color_scale`, `data_bar`, `icon_set`,
@@ -853,7 +848,7 @@ with a note, and a set or delete over any of their cells is
 formulas, and `sheet.rename` and `sheet.delete` rewrite their
 formulas, as before.
 
-Sheet filters (contract change, owner sign-off pending): a sheet has
+Sheet filters: a sheet has
 at most one filter (Excel's AutoFilter, the header-row buttons; a
 table's own filter is the table's and is not written).
 `range.set_auto_filter` turns the sheet's filter on over `at`, or moves
@@ -885,7 +880,7 @@ deleted column's criteria go) and move its sort state, and a sheet
 sort state with them; `sheet.rename` and `sheet.delete` rewrite or
 remove the name.
 
-Cell comments (contract change, owner sign-off pending): the
+Cell comments: the
 comments are Excel's notes (legacy comments). A cell has at most one:
 `comment.add` where one exists is `operation_failed` at `at` (`detail`
 `comment Budget!A1`; use `comment.set`), and `comment.set` or
@@ -913,7 +908,7 @@ part or drawing is `operation_failed` at `at`. Row and column inserts
 and deletes do not move comments: they refuse with comments at or
 after the point (Structural lists, below).
 
-Tables (contract change, owner sign-off pending): a table is Excel's
+Tables: a table is Excel's
 ListObject, as `read` lists it in `tables`. `table.add` makes the area
 `at` a table named `name`, as Excel's Format as Table does: a table
 part (`xl/tables/tableN.xml`) beside the sheet with the sheet's
@@ -974,8 +969,8 @@ covers the sheets between its ends in the new order, as in Excel, so a
 move into, out of or across a span reports `stale-values` (as does a
 move in a workbook with a worksheet that cannot be read).
 
-`sheet.duplicate` copies a worksheet (contract change, owner sign-off
-pending). The copy is the sheet as the plan's earlier operations
+`sheet.duplicate` copies a worksheet.
+The copy is the sheet as the plan's earlier operations
 left it: its cells (values, formulas, styles by index), rows and
 columns, merges, views (no view of the copy is selected:
 `tabSelected` is dropped, and the source keeps its own), conditional
@@ -1021,7 +1016,7 @@ part.
 `sheet.delete` deletes a sheet with what only it holds (its drawings,
 charts, images, comments, VML and tables; a part another sheet or the
 workbook also uses stays) and is listed in `deleted` with its own
-sheet-scoped names (contract change, owner sign-off pending). A
+sheet-scoped names. A
 reference to it elsewhere becomes `#REF!` as a whole (`=Gone!A1+1` is
 `=#REF!+1`, as Excel stores it), in cell formulas on every other
 sheet, conditional formatting and data validation formulas, and
@@ -1165,8 +1160,8 @@ Layers.
   moved connector`. Ends glued to a connector the op moved this way
   are not followed in turn (`"<address> moved: ends glued to it
   left stale (stale-connector)"`). That Visio keeps the moved ends without recalculating them
-  is **Visio unconfirmed** (contract change, owner sign-off
-  pending). Glue given without `from`/`to` places the
+  is **Visio unconfirmed**.
+  Glue given without `from`/`to` places the
   end on the site. Glue equal to what `read` shows writes nothing when
   the end already stores Visio's glue formulas; an end glued only by a
   Connect row gets the formulas written and is placed on the site. To
@@ -1187,7 +1182,7 @@ Layers.
   dependents the tool cannot recompute (a formula outside the ones it
   evaluates) is refused, `operation_failed` at `ops[n].box`, naming the
   child and its cells, and writes nothing; it is never applied with
-  those cells left stale (contract change, owner sign-off pending).
+  those cells left stale.
   A member bound that way can itself be moved (object.move, and
   object.duplicate with `dx`/`dy`), given a `box`, or given `from`/`to`
   (a 1-D member): each cell written gets its new value in the group's
@@ -1205,7 +1200,7 @@ Layers.
   Sheet.<N>, not the member's own group"), `detail` as the Formulas
   rule's.
   That Visio keeps the written value as a drag leaves it is **Visio
-  unconfirmed** (contract change, owner sign-off pending).
+  unconfirmed**.
 - **Creating and removing groups.** `group.create {at, as, name}`
   groups two or more shapes (2-D shapes, connectors, pictures,
   groups) of one container, the page or one group, as Visio's Group
@@ -1820,8 +1815,8 @@ Layers.
   `text_block` `box` that differs from it with a width or height that
   is not positive is `invalid_operation` at the box. Refusals of the
   object itself (a container, a member of a container or list, a
-  Foreign shape, a master or stencil shape) still apply (contract
-  change, owner sign-off pending). A different value is
+  Foreign shape, a master or stencil shape) still apply.
+  A different value is
   stored on the object, and its origin becomes `local`; that a local
   value with no formula overrides a formula the object inherits is
   **Visio unconfirmed (VE8)**. A text format
@@ -1896,8 +1891,7 @@ description?, category?, content_status?}` sets the package's core
 properties (OPC `docProps/core.xml`: `dc:title`, `dc:subject`,
 `dc:creator`, `cp:keywords`, `dc:description`, `cp:category`,
 `cp:contentStatus`), the values `read` shows under `properties` (§8).
-It takes no `at`: a package has one set of core properties. Contract
-change, owner sign-off pending.
+It takes no `at`: a package has one set of core properties.
 
 - At least one field; a value is a string (`null` is `invalid_plan`,
   as everywhere: leave the field out). `""` writes an empty element,
@@ -2052,8 +2046,7 @@ from the same table.
   paragraph); `all` is every revision of the body and of the headers
   and footers the sections use, and for `revision.accept` and
   `revision.reject` of the footnotes and endnotes too, as Word's Accept
-  All and Reject All (contract change, owner sign-off pending;
-  docxdriver and `revision.convert_to_formatting` leave the notes).
+  All and Reject All (docxdriver and `revision.convert_to_formatting` leave the notes).
   `revision:n` names the one revision with that id among those `read
   --kind revisions` lists: the body's, then the headers' and footers',
   then the footnotes' and endnotes' (each listed with its `part`), so
@@ -2065,15 +2058,14 @@ from the same table.
   (docxdriver settles the body's first). `revision.convert_to_formatting`
   takes the id of a body, header or footer revision only (a note's is
   `not_found`) and converts every revision holding it, as docxdriver
-  does. Contract change, owner sign-off pending. An optional `author` narrows `all` or
+  does. An optional `author` narrows `all` or
   a paragraph list to that author's revisions (not one revision).
   Settling a paragraph mark's revision can join its paragraph with the
   next one (docxdriver: `target`; its `revision_settle` takes one id or
   all). A link that accepting or rejecting leaves without content goes
   (its bookmarks and other range markers stay in its place), and the
   `final` and `original` views show it so; docxdriver leaves the empty
-  link, which `read` showed as `<a href="..."></a>` (contract change,
-  owner sign-off pending).
+  link, which `read` showed as `<a href="..."></a>`.
 - **pptx** fields follow it too: `at` (was `target`, `targets`, and
   `parent` on `object.add`, whose `at` is the slide or group to add
   into), `as` (was `alias`), `select` (was `find`), `to` on
@@ -2111,11 +2103,11 @@ part name. An empty list means the output is complete.
 | `new_base` | hash of the file written; use it as `base` of the next plan. Absent on a dry run; equal to `base` for a no-op |
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
-| `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and `column.insert` each inserted cell (`c/row:1/cell:1`), the alias forms a plan uses for them (contract change, owner sign-off pending) |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table; contract change, owner sign-off pending); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed (contract change, owner sign-off pending); storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry (contract change, owner sign-off pending). With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
-| `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed; a row or column that held nothing, no cell and no row or column formatting, is not listed), sheets (`sheet:Draft`) and names, under the sheet's input name (contract change, owner sign-off pending) |
+| `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and `column.insert` each inserted cell (`c/row:1/cell:1`), the alias forms a plan uses for them |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed; storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
+| `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed; a row or column that held nothing, no cell and no row or column formatting, is not listed), sheets (`sheet:Draft`) and names, under the sheet's input name |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
-| `parts` | package parts whose bytes differ from the input's. A plan whose operations leave every part as it was (an object made and deleted again) is a no-op: `parts` is `[]`, there is no `saved`, `new_base` equals `base` and nothing is written. docx: parts, relationships and settings an operation added only for what a later one deleted (a comment's parts, a header's part and reference, its first-page or even-and-odd setting, a note's notes part and the settings' note properties) go with it (contract change, owner sign-off pending) |
+| `parts` | package parts whose bytes differ from the input's. A plan whose operations leave every part as it was (an object made and deleted again) is a no-op: `parts` is `[]`, there is no `saved`, `new_base` equals `base` and nothing is written. docx: parts, relationships and settings an operation added only for what a later one deleted (a comment's parts, a header's part and reference, its first-page or even-and-odd setting, a note's notes part and the settings' note properties) go with it |
 | `unchanged` | docx: what the plan left as it was, counted: `{"paragraphs", "tables", "sections", "comments", "parts"}`. A paragraph counts when its XML is the same apart from its address (`w14:paraId`, `w14:textId`), which the tool writes on every paragraph that has none the first time it saves a document, so a paragraph that only gained its address is not in `changed`; a table, section or comment thread counts when `read` shows it the same; a part when its bytes are the same. Every unit and part of the output that is not in `changed` or `parts` is counted here, on a dry run too: before printing, the tool compares every part of the output with the input and refuses with `internal` a plan whose output differs in a part `parts` does not list |
 
 Format fields (pptx `units`; docx `author`, `change_mode`) follow `base`
@@ -2182,7 +2174,7 @@ its content after the mark follows with no space added), and the tables
 `read` shows between or after them, built as the body's tables are
 (spans, nested tables, the style `read` writes; their cell paragraphs
 take the note paragraphs' rules, and get ids that the text operations
-and `paragraph.format` take) (contract change, owner sign-off pending). Notes take the
+and `paragraph.format` take). Notes take the
 next free id of their kind, so each kind is numbered in reference order; the markup then reads
 the same, but for addresses, note ids and the section's page. Refused
 with `invalid_operation`: a reference naming no note, or a second
@@ -2290,7 +2282,7 @@ are the precise rules.
   formula, a date that is not a calendar date, an unknown error literal,
   text past 32,767 characters, a formula past 8,192, a new spill formula,
   the spill operator `A1#`, a ragged or empty `values`.
-- **Aliases:** only `sheet.add` and `sheet.duplicate` take `as` (contract change, owner sign-off pending); `$name` is a sheet address
+- **Aliases:** only `sheet.add` and `sheet.duplicate` take `as`; `$name` is a sheet address
   and follows its sheet through renames. `aliases` gives the final
   address (`sheet:Memo` after a rename).
 - **Inserts** take `position` and `count` (default 1); `at` is one row or
@@ -2298,13 +2290,12 @@ are the precise rules.
 - **`range.format`:** `underline` is a boolean; the `align`/`valign`
   enums stand; `border` sets the left, right, top and bottom edges of
   each cell (`start` and `end` in a workbook that already names them so)
-  and keeps the cell's diagonal; `none` clears the four edges (contract
-  change, owner sign-off pending); an area over 100,000 cells is `operation_failed` (use
+  and keeps the cell's diagonal; `none` clears the four edges;
+  an area over 100,000 cells is `operation_failed` (use
   whole rows or columns; raising the cap later is not breaking). A
   field a cell already has, as `read --detail styles` shows it, is not
   written again: sending `read`'s `styles` back is a no-op, whatever
-  bytes the file uses for them (contract change, owner sign-off
-  pending).
+  bytes the file uses for them.
 - **A workbook without a styles part** (some generators write none)
   reads as Excel's defaults: every cell has the default format, and
   `read --detail styles` shows `[]`. A write that needs a style
@@ -2315,7 +2306,7 @@ are the precise rules.
   `xl/styles.xml`; every other cell keeps the default format, which the
   new part names (Calibri 11, as in Excel's blank workbook). A plan
   that needs no style adds no part. A Strict workbook without one is
-  still `unreadable_target` (contract change, owner sign-off pending).
+  still `unreadable_target`.
 - **Shared formulas:** writing over a master unshares its group (every
   member keeps its formula); a master whose `ref` does not parse is
   refused with `operation_failed`.
@@ -2357,7 +2348,7 @@ are the precise rules.
   hyperlink to it, a form control (ctrlProp or legacy VML) whose
   formulas name it, a relationships part that cannot be read, and a
   formula naming it that does not lex; a table that cannot be read is
-  `unreadable_target` (contract change, owner sign-off pending).
+  `unreadable_target`.
 - **`changed` units** have final addresses (an earlier op's range is
   reported where later inserts, deletes and renames left it; one a
   delete removed whole is left out): a range is
@@ -2404,7 +2395,7 @@ are the precise rules.
   included: the
   result has no `saved`, empty `parts` and `new_base` equal to `base`,
   so the input is still the document (a caller that needs the file at
-  `-o` copies it; contract change, owner sign-off pending).
+  `-o` copies it).
   It never writes anywhere else and never follows a path taken from
   inside a document. Confining the tool to a directory is the caller's
   job (sandbox, working directory).
@@ -2423,15 +2414,15 @@ An address is a string that names one thing in one document.
 | --- | --- | --- | --- |
 | slide | `slide3` (part name; not its place in the order, which `read` lists as `index`) | pptx | yes, across `slide.reorder`, `slide.duplicate`, `slide.add` and `slide.delete` of other slides |
 | layout | `slideLayout2` (part name, as `read` lists it in `layouts`; taken only by `slide.add`) | pptx | yes |
-| object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17. An object whose `cNvPr` id is empty or holds `/`, `#`, `:` or `~` has no address: `read` leaves it (and a group's members) out with a slide note (§10; contract change, owner sign-off pending) | pptx | yes (`~n` is positional) |
+| object | `slide3/s17`; `slide3/s17~2` for the second object sharing id 17. An object whose `cNvPr` id is empty or holds `/`, `#`, `:` or `~` has no address: `read` leaves it (and a group's members) out with a slide note (§10) | pptx | yes (`~n` is positional) |
 | connection site | `s12:3`: object on the connector's own slide, site index; `none` | pptx | yes |
-| table cell | `slide3/s17/row:2/cell:1` (1-based, no leading zero: `row:01` is `invalid_operation`; contract change, owner sign-off pending) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
-| table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based, no leading zero; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias (contract change, owner sign-off pending) | pptx | positional |
-| equation | `slide3/s17/equation:1` (1-based, in document order in the text of the object, of the table cell `slide3/s17/row:2/cell:1/equation:1`, or of the slide's notes `slide3/equation:1`): a placeholder (§7), taken by `text.set`'s `delete` (contract change, owner sign-off pending). `$name/equation:1` (`$name/row:2/cell:1/equation:1`) with an alias, in `delete` and in a placeholder's `data-ref` (contract change, owner sign-off pending) | pptx | positional |
+| table cell | `slide3/s17/row:2/cell:1` (1-based, no leading zero: `row:01` is `invalid_operation`) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
+| table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based, no leading zero; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias | pptx | positional |
+| equation | `slide3/s17/equation:1` (1-based, in document order in the text of the object, of the table cell `slide3/s17/row:2/cell:1/equation:1`, or of the slide's notes `slide3/equation:1`): a placeholder (§7), taken by `text.set`'s `delete`. `$name/equation:1` (`$name/row:2/cell:1/equation:1`) with an alias, in `delete` and in a placeholder's `data-ref` | pptx | positional |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |
 | opaque content | `0A1B2C3D/opaque:2` (1-based, in the paragraph): a placeholder (§7) | docx | positional |
-| table, row, column, cell | `table:1`, `table:1/row:2`, `table:1/column:3`, `table:1/row:2/cell:1` (1-based). `cell:c` counts the row's cells (the `<td>` position `read` shows); `column:n` counts grid columns. Tables are counted in document order, nested ones and those `read` does not show included; a table the markup does not show (inside a text box, which `read` shows as a placeholder, or inside other content `read` leaves out, such as a run) is left out of `tables` with a note at its address, and the table operations refuse it with `operation_failed` (contract change, owner sign-off pending) | docx | positional |
+| table, row, column, cell | `table:1`, `table:1/row:2`, `table:1/column:3`, `table:1/row:2/cell:1` (1-based). `cell:c` counts the row's cells (the `<td>` position `read` shows); `column:n` counts grid columns. Tables are counted in document order, nested ones and those `read` does not show included; a table the markup does not show (inside a text box, which `read` shows as a placeholder, or inside other content `read` leaves out, such as a run) is left out of `tables` with a note at its address, and the table operations refuse it with `operation_failed` | docx | positional |
 | section | `section:0A1B2C3D` (the id of the paragraph that ends it, as `read` shows it), `section:final` (the last section, which no paragraph ends); `section:2` (1-based) as a shorthand | docx | yes (`section:N` is positional) |
 | comment, revision | `comment:3`, `revision:7` (the file's id) | docx | yes |
 | bookmark | `bookmark:Name` | docx | yes |
@@ -2464,7 +2455,7 @@ An address is a string that names one thing in one document.
   digits (with `~n`) or an alias alone (`$t/row:1` is malformed). A
   well-formed address that names nothing in the document is
   `not_found` at that same field, its message naming the address as
-  the plan wrote it (contract change, owner sign-off pending).
+  the plan wrote it.
 - **Stable** addresses are ids stored in the file. Editing other things
   does not change them.
 - **Positional** addresses are counted, so they are resolved against the
@@ -2491,13 +2482,12 @@ An address is a string that names one thing in one document.
   paragraph is listed in `changed` with the markup of its header or
   footer; a note's paragraph with the markup of the smallest block of
   its note that holds it (the paragraph as `read` shows it in the note,
-  or its list, in a table cell too), as a body paragraph is (contract change, owner
-  sign-off pending). An operation that edits main-document paragraphs
+  or its list, in a table cell too), as a body paragraph is.
+  An operation that edits main-document paragraphs
   only (`table.insert`, `list.set`, `section.set_boundary`,
   `comment.add`, `equation.replace`, `equation.delete`) refuses such an
   address with `operation_failed` at `at`, naming the part that holds
-  the paragraph; `not_found` is for an address no story holds (contract
-  change, owner sign-off pending).
+  the paragraph; `not_found` is for an address no story holds.
 - **Cells and grid columns.** A table has a grid of columns; a cell
   that spans several (`colspan`) takes that many. `table:1/row:2/cell:3`
   is the third cell of the row, wherever it sits in the grid;
@@ -2537,8 +2527,7 @@ Text inside a paragraph is addressed by content, never by offsets.
   for ambiguous paragraphs in `selections.paragraphs` as `[at, selectable_text]`:
   the body's, then those read shows with an address in the headers,
   footers, footnotes and endnotes, in `find`'s order (a note's first
-  paragraph, whose mark is a placeholder, included; contract change,
-  owner sign-off pending).
+  paragraph, whose mark is a placeholder, included).
   `find` uses `text` for selection unless `selectable_text` is present.
   The override appears exactly when the strings differ, even when empty.
 - **A span** is `at` + `select`, plus `occurrence` (1-based) or `all`
@@ -2551,8 +2540,7 @@ Text inside a paragraph is addressed by content, never by offsets.
   inserted at a point takes the formatting of the text before it, else
   after it, passing over line, page and column breaks (`read` shows a
   break beside text in that text's formatting); only in a paragraph of
-  breaks alone does it take a break's (contract change, owner sign-off
-  pending).
+  breaks alone does it take a break's.
 - A selection may contain an equation or a break; the op then replaces
   or keeps it as the op's help says, and never drops it silently.
 - docx: a span that overlaps a ruby's text (its annotation or base, in
@@ -2560,10 +2548,10 @@ Text inside a paragraph is addressed by content, never by offsets.
   `operation_failed` at `select`, naming the ruby's placeholder address
   (`0A1B2C3D/opaque:1`), by `text.replace`, `text.revise`,
   `text.insert`, `text.format`, `comment.add` and `bookmark.add`;
-  points at a ruby's start or end are outside it (contract change,
-  owner sign-off pending). Text inserted at such a point takes the
+  points at a ruby's start or end are outside it.
+  Text inserted at such a point takes the
   formatting of the ruby's base text where that is the text beside
-  it, never the annotation's (contract change, owner sign-off pending).
+  it, never the annotation's.
 - **Anchors** (where a comment or bookmark sits) have one shape wherever
   they appear: `{"at","select","occurrence","start","end"}`. `start` and
   `end` (offsets in the final-view text) are output only, for
@@ -2606,12 +2594,12 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   text read shows: `<span data-ref="0A1B2C3D/opaque:1"
   data-kind="ruby">` around its annotation and then its base text, the
   text `find` gives; sent back it keeps its bytes, and an edit to its
-  text is refused (contract change, owner sign-off pending). An
+  text is refused. An
   optional hyphen (`w:softHyphen`) is the character U+00AD in read's
   markup and in `find`'s text, as a non-breaking hyphen is U+2011; U+00AD
   in `html` (`&shy;`) or in a text op's `with` is written as
   `w:softHyphen`, and U+2011 as `w:noBreakHyphen`, never as a character
-  inside `w:t` (contract change, owner sign-off pending).
+  inside `w:t`.
 - **Leaving something out is refused, not a deletion.** The `html` of a
   `replace` or `set` op must account for every placeholder, equation and
   paragraph of the content it replaces: each is either sent back or
@@ -2621,7 +2609,7 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   addresses left out. What `delete` lists is deleted (in track mode, as
   a tracked deletion) and appears in the result's `deleted`.
 
-**pptx** equations (contract change, owner sign-off pending): an
+**pptx** equations: an
 equation in a paragraph (`a14:m`, Office Math, as PowerPoint 2010 and
 later write it, in the paragraph itself) is a placeholder,
 `<opaque data-ref="slide3/s17/equation:1" data-kind="equation"></opaque>`
@@ -2636,7 +2624,7 @@ included); left out, it is refused unless `text.set`'s `delete` lists
 it, which deletes it and lists it in the result's `deleted` when the
 input had it: the equations of an object the plan made (object.add,
 object.duplicate's copy and what it holds, an object on a slide the
-plan made) are not listed (contract change, owner sign-off pending)
+plan made) are not listed
 (`slide.set_notes` has no `delete`). An object the plan made names its
 equations through its alias, `$name/equation:1`, as read would show
 them under its address. A `data-ref` or `delete` entry
@@ -2649,7 +2637,7 @@ html's text without the equations, so an edit that keeps every
 equation, in its order, is written; deleting or reordering an
 equation, which the picture could not follow, is refused
 (`operation_failed` at `ops[n].delete`, or `ops[n].html` for a
-reorder; contract change, owner sign-off pending). An `a14:m` inside a paragraph's own
+reorder). An `a14:m` inside a paragraph's own
 `mc:AlternateContent` is not shown; such a paragraph is rewritten
 only when the `html` leaves it unchanged. Writing a new equation is
 not supported.
@@ -2724,12 +2712,10 @@ are the author's insertion.
 - `read` shows a note as it shows existing ones: the reference as the
   placeholder `<sup data-note="footnote" data-note-id data-ref>` and the
   content in `<aside data-notes="footnote">` (`"endnote"` for endnotes), its paragraph with its `id`
-  (address it with the text ops and `paragraph.format`; contract
-  change, owner sign-off pending). Sent back, the `<sup>` keeps its note;
+  (address it with the text ops and `paragraph.format`). Sent back, the `<sup>` keeps its note;
   a `<footnote>` or `<endnote>` always makes a new one. To `create`, the `<sup>` and its
   note in the `<aside>` make a new note with that content (§4).
-- A note goes with its last reference (contract change, owner sign-off
-  pending; docxdriver keeps it): when a plan removes every reference
+- A note goes with its last reference (docxdriver keeps it): when a plan removes every reference
   to a note, with the paragraph, row, table or placeholder (a
   `delete` address) that held it, or by settling a revision, the note
   is removed too, and its paragraphs are listed in `deleted`. A
@@ -2739,8 +2725,8 @@ are the author's insertion.
   note the input already had with no reference is left as it is
   (§10). A plan that writes a note and deletes its reference again
   writes nothing.
-- A note of several paragraphs (contract change, owner sign-off
-  pending): `read` shows each of them in the note's
+- A note of several paragraphs:
+  `read` shows each of them in the note's
   `<div data-note-body>`, with its `id`, and the text ops and
   `paragraph.format` edit each by that id; `create` writes one from `read`'s markup (§4). A
   `<footnote>` or `<endnote>` holds inline content, one paragraph:
@@ -2777,12 +2763,12 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   recorded inside it, and the element stays: only the changed words
   are revised (a simple field beside them stays as it is; a change
   inside a field's result, or one that links its text elsewhere, is
-  recorded with the field or link whole) (contract change, owner
-  sign-off pending). New text the html links where a link
+  recorded with the field or link whole).
+  New text the html links where a link
   beside it links goes into that link, never into a second link beside
   it: directly, into the kept link it touches; tracked, into the link
-  whose old text it deletes, after the deletion (contract change, owner
-  sign-off pending). Every new run starts from the run at
+  whose old text it deletes, after the deletion.
+  Every new run starts from the run at
   its place: a property inherited from a style stays inherited, and
   only the properties whose value the html changes are written. Content
   that stays the same at its place keeps everything the HTML does not
@@ -2810,7 +2796,7 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   document defaults on a paragraph that names no style where the
   document has no default paragraph style, and that markup sent back
   writes nothing. A property the paragraph sets directly is written
-  where its value differs (contract change, owner sign-off pending).
+  where its value differs.
 - Indents (`margin-left`, `margin-right`, `text-indent`; ECMA-376 Part
   1 §17.3.1.12) are resolved attribute by attribute through the
   document defaults, the style chain and the paragraph's own `w:ind`.
@@ -2835,13 +2821,12 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   is new: lengths in §3) in place of its other forms,
   with a zero character unit where the paragraph would inherit a
   nonzero one, so `read` then shows the value written; the other
-  indents keep their form (contract change, owner sign-off pending).
+  indents keep their form.
 - An alignment held as `start` or `end` (Strict's names of `left` and
   `right`, which Transitional also has: a paragraph's `w:jc`, a
   table's or row's), and a table's or cell's margin or border held as
   `w:start` or `w:end`, show as `left` or `right`; an alignment set to
-  the one `read` shows under either name is unchanged (contract change,
-  owner sign-off pending).
+  the one `read` shows under either name is unchanged.
 - `paragraph.replace` refuses, in both modes and before it reads the
   html, a paragraph whose content it cannot keep whole, with
   `operation_failed` at `at` (`help paragraph.replace` lists these):
@@ -2852,7 +2837,7 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   formatting change; the author's own pending insertion is edited, and
   a paragraph mark's revision stays); and one holding a comment's
   range or reference. Accept or reject the change, or resolve or
-  remove the comment, first (contract change, owner sign-off pending).
+  remove the comment, first.
 - A `<span data-style="Key">` names an existing character style or one
   defined in the same plan. Direct formatting inside the span takes
   precedence. Removing the reference leaves any direct formatting.
@@ -2962,14 +2947,13 @@ form in `read` output and in plans (`help values`).
   flag is not a boolean, a row holds another element, or there is no
   `a:tblGrid`; `cols` or `rows` alone when a width or height is not a
   whole number of EMU. `--detail full` adds `xml`, as for every object
-  of kind `other` (contract change, owner sign-off pending).
+  of kind `other`.
   `--format svg` shows the same grid: `data-cols` and `data-rows` on the
   table's `<g>`, and in it one `<g id="slide3/s17/row:1">` per row with one
   `<foreignObject id="slide3/s17/row:1/cell:1">` per grid column, whose
   ids are the addresses of §6. A cell holds its `html`, with
   `data-column-span` and `data-row-span` as above, and `data-merged="1"`
-  for a merged cell; one without a text body is empty (contract change,
-  owner sign-off pending).
+  for a merged cell; one without a text body is empty.
 - **pptx** `layouts` lists the slide layouts, for each slide master in
   the presentation's order, its layouts in the master's order:
   `{"layout":"slideLayout2","part":"/ppt/slideLayouts/slideLayout2.xml","name":"Title and Content","type":"obj","master":"/ppt/slideMasters/slideMaster1.xml","placeholders":[{"type":"title"},{"idx":"1"}]}`.
@@ -2978,7 +2962,7 @@ form in `read` output and in plans (`help values`).
   when the layout stores them; `placeholders` are those `slide.add`
   gives a slide made from the layout, in order, each as `read` shows an
   object's `ph`. A master or layout that cannot be read is left out,
-  with a note at its part (contract change, owner sign-off pending).
+  with a note at its part.
 - **docx**, **xlsx**, **vsdx** and **pptx** `read <file>` (the summary;
   for docx `--kind document`) has `properties`: the core properties
   (`docProps/core.xml`) the package stores, each key only when its
@@ -2994,7 +2978,6 @@ form in `read` output and in plans (`help values`).
   (`/docProps/core.xml`, `/_rels/.rels`). In the pptx summary
   `properties` comes after `layouts` and before `notes`:
   `{"base","slides","layouts","properties","notes"}`.
-  Contract change, owner sign-off pending.
 - **docx** `read <file>` gives the document (`markup` and the tables,
   sections, styles, equations, comments it refers to); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view
@@ -3010,7 +2993,6 @@ form in `read` output and in plans (`help values`).
   or `endnote`) and no `index`; its `id` is the address read shows and
   the text operations take, absent when read shows the paragraph
   without one. Comments are not searched (`read --kind comments`).
-  Contract change, owner sign-off pending.
   Document reads (projection version 6) keep section layout in `sections`.
   HTML keeps the section index and first-page flag. A section's lengths
   are points, as `section.set_margins` and `section.set_layout` take
@@ -3041,8 +3023,7 @@ form in `read` output and in plans (`help values`).
   its attributes by local name and its own child elements shown the same
   way, as `"tblBorders":{"top":{"val":"single","sz":"4"}}` (docxdriver
   shows the attributes alone, so borders and margins read `{}`, and the
-  whitespace of pretty-printed XML read as a property `""`; contract
-  change, owner sign-off pending).
+  whitespace of pretty-printed XML read as a property `""`).
 - **xlsx** `read <file>` gives the workbook summary:
   `{"base","sheets":[{"id","name","state","dimension","tables","opaque"}],"names","tables","properties","notes"}`.
   `dimension` is the range the file stores; the used range is shown
@@ -3068,8 +3049,7 @@ form in `read` output and in plans (`help values`).
   or size other than the workbook's default font, a value the schema
   does not allow) is left out with a `style` note, and so is the
   format a row or column gives the cells the file does not store. A
-  region sent back as `range.format` changes nothing (contract change,
-  owner sign-off pending).
+  region sent back as `range.format` changes nothing.
 - **xlsx** `read --sheet` and `--range` list in `hyperlinks` the cell
   hyperlinks whose range intersects the range read (with `--sheet`,
   every hyperlink of the sheet, as validations), unclipped, in the
@@ -3079,8 +3059,7 @@ form in `read` output and in plans (`help values`).
   the link's external relationship and `location`, `display` and
   `tooltip` its attributes, each as stored and left out when absent
   or empty. A link whose range does not parse, or whose relationship
-  is missing, not a hyperlink or not external, is left out with a note
-  (contract change, owner sign-off pending).
+  is missing, not a hyperlink or not external, is left out with a note.
 - **xlsx** `read --sheet` and `--range` list in `validations` the data
   validations with a cell in the range read (`--sheet`: the whole
   sheet, used range or not), each at its whole range, in the order the
@@ -3097,7 +3076,7 @@ form in `read` output and in plans (`help values`).
   validation whose range does not parse, whose `type`, `operator` or
   `errorStyle` is not a schema value, or that holds markup the tool
   does not model, and every extension-list (x14) validation, is left
-  out with a note (contract change, owner sign-off pending).
+  out with a note.
 - **xlsx** `read --sheet` and `--range` list in `conditional_formats`
   the conditional formatting blocks with a cell in the range read
   (`--sheet`: the whole sheet), each at its whole range, in the order
@@ -3119,8 +3098,7 @@ form in `read` output and in plans (`help values`).
   shows its `type` and `priority` only, with a note that it is
   read-only. A block whose range does not parse, or a pivot table's,
   and every rule an extension list (x14) holds, is left out with a
-  note (note kind `conditional_format`; contract change, owner
-  sign-off pending).
+  note (note kind `conditional_format`).
 - **xlsx** `read --sheet` and `--range` show in `auto_filter` the
   sheet's filter when its range meets the range read (`--sheet`: any),
   left out otherwise: `{"at":"Budget!A1:C10","columns":[{"column":"A","values":["East","West"],"blank":true},{"column":"C","custom":[{"operator":"greater_than","value":"100"},{"operator":"less_than","value":"500"}],"and":true}]}`.
@@ -3134,8 +3112,7 @@ form in `read` output and in plans (`help values`).
   Excel 2010 criteria in an extension list), button settings, a column
   outside the range and the sort state are left out with a note; a
   sheet with two filters, a filter that cannot be read or whose range
-  does not parse is left out with a note (note kind `auto_filter`;
-  contract change, owner sign-off pending). The summary does not show
+  does not parse is left out with a note (note kind `auto_filter`). The summary does not show
   filters.
 - **xlsx** `read --kind comments` (alone or with `--sheet`; `--range`,
   `--view`, `--group`, `--limit` and `--detail` are `usage`) lists
@@ -3147,8 +3124,7 @@ form in `read` output and in plans (`help values`).
   when absent. A cell with a threaded comment shows the thread (its
   first comment, its author from the persons part, its replies in
   order), not the placeholder note Excel stores with it. A comments
-  part or threaded part that cannot be read is left out with a note
-  (contract change, owner sign-off pending).
+  part or threaded part that cannot be read is left out with a note.
 - **xlsx** `read` returns at most `--limit` cells (default 10,000; `0`
   is no limit), cut at a row boundary. A cut read has
   `"truncated":{"next":"Budget!A501:D1000"}`, the range to read next,
@@ -3170,8 +3146,7 @@ form in `read` output and in plans (`help values`).
   `{"base","pages":[{"id","name","size","orientation","print_orientation","background","background_page","objects"}],"masters":[{"id","name","name_u","objects"}],"properties","notes"}`.
   `objects` is left out of a page or master whose part cannot be found
   or read, with a note saying why; a drawing whose document
-  relationships are missing lists no pages, with a note at that part
-  (contract change, owner sign-off pending).
+  relationships are missing lists no pages, with a note at that part.
   `--page page0` (or `--master master2`, read only) gives the page's
   objects in paint order, groups before their children, with
   **effective** values (after master and style inheritance), lengths
@@ -3260,7 +3235,7 @@ form in `read` output and in plans (`help values`).
   formula), `master`, `style`, `theme`. A property shown from several
   cells takes the most inherited of their origins, in that order.
   Palette-index colours are shown resolved (`#RRGGBB`).
-- Theme values (owner sign-off pending). A cell stored as `Themed`
+- Theme values. A cell stored as `Themed`
   (Visio's value for a cell whose bare `THEMEVAL()` formula, or an
   `Inh` over one, takes its value from the drawing's theme) is
   evaluated from the theme part and the shape's theme and quick style
@@ -3348,7 +3323,7 @@ are the precise rules.
 - **find scope**: every worksheet in tab order, hidden ones included; `--sheet` takes `sheet:Name`. The empty query matches every cell with a value (or formula). Rationale: as docx's find.
 - **`--ignore-case`** uses simple Unicode case folding (one rune to one rune, no locale tailoring: `ß` does not match `ss`). Rationale: predictable and allocation-free.
 - **read limit and truncation**: decision 6. `next` keeps the requested range's form: `Budget!A501:D1000` for an area, `Budget!501:1000` for whole rows; its last row is the smaller of the range's and the used range's. A first row larger than the limit is read whole. Rationale: a read always progresses and `next` can be passed back as `--range`.
-- **summary entries**: `sheets:[{"id","name","state","dimension","freeze","tables"}]` with `state` one of `visible`, `hidden`, `very_hidden` (**new**: snake_case of the stored value), `dimension` sheet-qualified (`Budget!A1:D10`; **new**), `freeze` the first cell that scrolls when the sheet's first view has frozen panes (`B2`: row 1 and column A stay in view; derived on each frozen axis from the view's top-left cell plus the pane's split count, never from where the frozen pane is scrolled, so a view scrolled to row 5 before rows 5 to 7 were frozen shows `A8`; left out when nothing is frozen, and with a note when a frozen pane does not parse; added with `sheet.set`, owner sign-off pending), `tables` the names of the sheet's tables; `names:[{"name","scope","refers_to","hidden"}]` (`hidden` true for definedName@hidden, left out otherwise) with `scope` `"workbook"` or `"sheet:Budget"` (left out, with a note, when localSheetId is invalid) and `refers_to` `"="` plus the display form; hidden and `_xlnm.` names are listed as stored (**new**); `tables:[{"name","sheet","ref","columns"}]` with `sheet` `"sheet:Budget"` and `ref` sheet-qualified, header and totals rows included. A1 has no `opaque` key (A2). Rationale: every value is an address or form the agent can type back.
+- **summary entries**: `sheets:[{"id","name","state","dimension","freeze","tables"}]` with `state` one of `visible`, `hidden`, `very_hidden` (**new**: snake_case of the stored value), `dimension` sheet-qualified (`Budget!A1:D10`; **new**), `freeze` the first cell that scrolls when the sheet's first view has frozen panes (`B2`: row 1 and column A stay in view; derived on each frozen axis from the view's top-left cell plus the pane's split count, never from where the frozen pane is scrolled, so a view scrolled to row 5 before rows 5 to 7 were frozen shows `A8`; left out when nothing is frozen, and with a note when a frozen pane does not parse; added with `sheet.set`), `tables` the names of the sheet's tables; `names:[{"name","scope","refers_to","hidden"}]` (`hidden` true for definedName@hidden, left out otherwise) with `scope` `"workbook"` or `"sheet:Budget"` (left out, with a note, when localSheetId is invalid) and `refers_to` `"="` plus the display form; hidden and `_xlnm.` names are listed as stored (**new**); `tables:[{"name","sheet","ref","columns"}]` with `sheet` `"sheet:Budget"` and `ref` sheet-qualified, header and totals rows included. A1 has no `opaque` key (A2). Rationale: every value is an address or form the agent can type back.
 - **notes** use contract §8's `{"at","reason"}`. **new**: per-cell notes (durations, serials, unreadable values) are aggregated per sheet and reason, `at` the first cell and the reason giving the count; at most 1,000 notes, then one note counting what was left out. Rationale: a sheet of a million duration cells must not print a million notes.
 - **CSE arrays**: the anchor is a normal formula value plus `"array":"cse"`; members are `{"v":…,"spill":"…","array":"cse"}`; dynamic spill members omit `array`. A single-cell CSE formula is marked on its cell. **new**: data tables (`t="dataTable"`) mark anchor and members `"array":"data_table"`, the anchor shows its stored formula when the file has one (Excel stores none) and a note names its inputs; an array formula whose dynamic/CSE kind cannot be derived from `xl/metadata.xml` marks members with `spill` only, and a note says why (never guessed from the function name).
 - **views of spills (new)**: `--view values` shows plain stored values for anchors and members (no marks); `--view formulas` shows a formula as the string `"=…"`, a CSE or data-table anchor as `{"f":"=…","array":"cse"}`, and members as `{"spill":"Budget!A1"}` (plus `array`). Rationale: values is the cached grid; formulas keeps the membership facts.
@@ -3424,7 +3399,7 @@ Real files have defects the tool did not make. The rule:
   target is read, since only the target tells a kept value from a new
   one; `object.add`, whose text is all new, refuses it with the plan).
   The same holds for every other value `read` shows that the plan's
-  checks refuse (contract change, owner sign-off pending): pptx text
+  checks refuse: pptx text
   values outside their schema type's values or the grammar's form for
   new text (`data-algn`, `data-u`, `data-strike` or `data-type` the
   type does not list, `data-level` past 9, a `data-start` that is not
@@ -3459,7 +3434,7 @@ Real files have defects the tool did not make. The rule:
   its zip member is damaged`), in all four tools. A member that cannot
   be decompressed but can be copied (a wrong checksum) is copied
   through unchanged; read leaves it out with a note, and only an op
-  that targets it refuses (contract change, owner sign-off pending).
+  that targets it refuses.
   **pptx**: a slide that cannot be read is left out of `read`'s
   `slides` with a note at its address (`{"at":"slide2","reason":"ppt/slides/slide2.xml
   cannot be read: its zip member is damaged"}`); a slide the
@@ -3469,14 +3444,14 @@ Real files have defects the tool did not make. The rule:
   is missing has a note at the presentation part; the other slides keep
   their `index` in presentation order; `--slide` on it and an op on it
   are `unreadable_target`; an edit result that lists it in `changed`
-  (it moved) shows only `index`, `slide` and `part` (contract change,
-  owner sign-off pending). **pptx**: a content types stream that is missing, not well
+  (it moved) shows only `index`, `slide` and `part`.
+  **pptx**: a content types stream that is missing, not well
   formed or under another root is read with a note at
   `[Content_Types].xml`, as for xlsx: an edit that registers no part
   applies and copies the stream through, and an op that must register
   a part (`slide.duplicate`, `slide.add`, `document.set_properties`
-  adding the core properties part, …) is `unreadable_target` at the op
-  (contract change, owner sign-off pending). A main part that is
+  adding the core properties part, …) is `unreadable_target` at the op.
+  A main part that is
   missing, not well formed or under another root, package relationships
   that cannot be read, and package relationships that name no main part
   or name more than one are `invalid_document` in every command, worded
@@ -3487,23 +3462,23 @@ Real files have defects the tool did not make. The rule:
   file: a legacy binary Office file, or an encrypted or
   password-protected one"; never the tool's internal error chain or the
   file's path. The main part is found only by relationship, never by a
-  conventional name (contract change, owner sign-off pending). **xlsx**: also a binary workbook (`.xlsb`), a
+  conventional name. **xlsx**: also a binary workbook (`.xlsb`), a
   legacy `.xls` and an encrypted workbook. `.xlsm` and `.xltx` are read
   and edited; a VBA project is copied through unchanged. A content types
   stream that is missing, not well formed or under another root is not
   `invalid_document` either: `read` shows the workbook with a note at
   `[Content_Types].xml`, `apply` copies the stream through, and only an
   op that must register a part (`sheet.add`, `comment.add`, …) refuses,
-  `unreadable_target` at the op (contract change, owner sign-off
-  pending). A styles part whose `styleSheet` has no `cellXfs` is a
+  `unreadable_target` at the op.
+  A styles part whose `styleSheet` has no `cellXfs` is a
   defect only for a cell whose style names an entry: a write that needs
   no style goes through, and one that needs a style (a date, a
   `range.format`) first adds the lists the part lacks with the entries
   of `xlsx create`'s blank workbook (one font, the `none` and `gray125`
   fills, one border, one cell style xf, `cellXfs` entry 0 = General,
   the Normal cell style), so every unstyled cell keeps its look, then
-  its own entry; `parts` lists the styles part (contract change, owner
-  sign-off pending). **vsdx**: also
+  its own entry; `parts` lists the styles part.
+  **vsdx**: also
   a legacy binary or XML Visio file (`.vsd`, `.vdx`, `.vsx`); a
   malformed page or master part is a note in the summary and
   `unreadable_target` (path `--page`) when read; a shape whose master is
@@ -3516,14 +3491,13 @@ Real files have defects the tool did not make. The rule:
   is wrong in words: not a zip package; an OLE compound file (a legacy
   binary Office file, or an encrypted or password-protected one); which
   safety limit tripped. They never carry the tool's internal error
-  chain or a path other than the one the caller gave (contract change,
-  owner sign-off pending).
+  chain or a path other than the one the caller gave.
   Notes and `unreadable_target` errors for a part that cannot be read
   say the same in words: a part that is not well-formed XML is named as
   read shows parts, with the line and what is wrong there
   (`docProps/core.xml is not well-formed XML (line 3: invalid or
   undefined reference)`), never the internal error chain or a byte
-  offset (contract change, owner sign-off pending).
+  offset.
 - **A read that asks for the damaged part itself** (`docx read --kind
   styles` on a file whose styles part is malformed) is refused with
   `unreadable_target`, path `--kind`: there is nothing else to show.
@@ -3538,8 +3512,8 @@ Real files have defects the tool did not make. The rule:
   points and a new percentage width a percentage (`50%`), and a part an operation adds (numbering,
   header, footer, notes, comments, settings, styles) and every
   relationship it adds (a hyperlink's included) are in the Strict
-  namespaces and relationship types (contract change, owner sign-off
-  pending). **xlsx**: a Strict
+  namespaces and relationship types.
+  **xlsx**: a Strict
   workbook's ISO 8601 date cells (`t="d"`) are read as dates.
 - Unknown extensions, vendor markup and `mc:AlternateContent` are kept as
   they are and edited only when an op targets them.

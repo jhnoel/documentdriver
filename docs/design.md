@@ -1646,8 +1646,8 @@ PowerPoint; each says what it rests on.
   and fallback with different text (pandoc's equations.pptx). Sending
   `read`'s html back is a no-op; any other html makes every branch show
   it.
-- Equations (`a14:m` children of an `a:p`; contract §7, owner sign-off
-  pending): a `Run` with `Eq`, its number among the body's equations in
+- Equations (`a14:m` children of an `a:p`; contract §7, accepted by the owner
+  2026-12-16): a `Run` with `Eq`, its number among the body's equations in
   document order, shown as `<opaque data-ref="<at>/equation:n"
   data-kind="equation">`. `SetAt` resolves each placeholder's
   `data-ref` against the projected branch's equations (`RefError` for
@@ -2445,7 +2445,7 @@ from.
 
 `read` shows a table frame's grid and its cells' text; `text.set` and
 `text.replace` write one cell (contract §3 "pptx tables", §6, §8;
-contract change, owner sign-off pending).
+contract change, accepted by the owner 2026-12-16).
 
 - **Before.** A table frame was kind `other`, type `table`, with its
   box and, under `--detail full`, its XML: no text. 148 decks of
@@ -2525,8 +2525,8 @@ contract change, owner sign-off pending).
 ### Table rows and columns (2026-12-15)
 
 `row.insert`, `row.delete`, `column.insert` and `column.delete` change
-a table's shape (contract §3 "pptx tables", §6; contract change, owner
-sign-off pending). Names and fields follow docx (`at`, `position`,
+a table's shape (contract §3 "pptx tables", §6; contract change, accepted
+by the owner 2026-12-16). Names and fields follow docx (`at`, `position`,
 `count`; no `as`, since pptx aliases name objects).
 
 - **Addresses.** `slide3/s17/row:R` and `slide3/s17/column:C`,
@@ -4494,7 +4494,7 @@ then a verification pass that owns the design. What it settled:
   stage, identity writes, sequencing and aliases, and `--recalc` with
   LibreOffice 26.2.4.2. Excel itself is unconfirmed (E1 to E13).
 
-### sheet.set: sheet state and frozen panes (2026-12-13, owner sign-off pending)
+### sheet.set: sheet state and frozen panes (2026-12-13, accepted by the owner 2026-12-16)
 
 - **What it adds.** `sheet.set` (`state`, `freeze`) and the summary's
   `freeze`. Agents asked to "freeze the header row" or "hide the
@@ -4543,7 +4543,7 @@ then a verification pass that owns the design. What it settled:
   repair; `make excel-smoke` needs the maintainer. LibreOffice opened
   the outputs (render check only).
 
-### sheet.reorder (2026-12-13, owner sign-off pending)
+### sheet.reorder (2026-12-13, accepted by the owner 2026-12-16)
 
 - `at`, `to`, `position`, as vsdx `page.reorder`. The `<sheet>` entry
   moves in the workbook tree (`Handle.PutBefore`/`PutAfter`); what
@@ -4563,7 +4563,7 @@ then a verification pass that owns the design. What it settled:
   linear in the workbook, like sheet.rename; a worksheet that cannot
   be read counts as changed rather than blocking the move (§10).
 
-### sheet.duplicate (2026-12-15, owner sign-off pending)
+### sheet.duplicate (2026-12-15, accepted by the owner 2026-12-16)
 
 - Fields: `at`, `name`, `as` as sheet.add; `to` and `position` as
   sheet.reorder, both or neither. Without them the copy goes right
@@ -4631,7 +4631,7 @@ then a verification pass that owns the design. What it settled:
   outputs recalculated by LibreOffice (`--recalc`) give the copy the
   source's values. Not opened in Excel.
 
-### sheet.rename: tables, extension lists, drawings and controls (2026-12-14, owner sign-off pending)
+### sheet.rename: tables, extension lists, drawings and controls (2026-12-14, accepted by the owner 2026-12-16)
 
 - Rewritten as well as cell formulas, names, CF/DV and hyperlinks: each
   table part's calculatedColumnFormula and totalsRowFormula
@@ -4672,7 +4672,7 @@ then a verification pass that owns the design. What it settled:
   corrupt drawing (which also has a corrupt worksheet). Not opened in
   Excel.
 
-### sheet.delete (2026-12-13, owner sign-off pending)
+### sheet.delete (2026-12-13, accepted by the owner 2026-12-16)
 
 - What goes: the `<sheet>` entry, its workbook relationship, the part,
   and the parts it owns (`edit.OwnedParts`: reachable from the sheet
@@ -4729,7 +4729,7 @@ then a verification pass that owns the design. What it settled:
   unmodelled part kinds (about 17). LibreOffice opens the outputs and
   keeps the `#REF!` formulas. Not opened in Excel.
 
-### read --detail styles (2026-12-13, owner sign-off pending)
+### read --detail styles (2026-12-13, accepted by the owner 2026-12-16)
 
 `internal/xlsx/cellfmt` derives a cell's format, in `range.format`'s
 fields, from the stored bytes of the styles part's lists (`Lists`, read
@@ -4766,7 +4766,7 @@ none changed; 6 refuse (styles parts `checkBase` finds broken, one
 unreadable sheet). Notes over the corpus: theme or indexed colour 173,
 row or column format 173, font face 152, edges that differ 147.
 
-### Cell hyperlinks (2026-12-14, owner sign-off pending)
+### Cell hyperlinks (2026-12-14, accepted by the owner 2026-12-16)
 
 Read and write share one reader of `<hyperlink>` (`sheet.hyperlinkOf`):
 `sheet.Scan` indexes a sheet's hyperlinks beside its merges (O(links)),
@@ -4830,7 +4830,7 @@ prefix `r`.
   sheet: 1,408 ok, 25 refused on Strict workbooks, 12 on sheets that are
   not worksheets or cannot be read. Not verified in Excel.
 
-### Data validation (2026-12-14, owner sign-off pending)
+### Data validation (2026-12-14, accepted by the owner 2026-12-16)
 
 Read and write share one reader of `<dataValidations>`
 (`sheet.ReadValidations`, on xmlscan: each validation's attributes,
@@ -4914,7 +4914,7 @@ and formulas (`shift.ShiftDataValidations`, `RenameElement`,
   hold an x14 or unmodeled one, 12 on sheets that are not worksheets or
   cannot be read. Not verified in Excel.
 
-### Conditional formatting (2026-12-14, owner sign-off pending)
+### Conditional formatting (2026-12-14, accepted by the owner 2026-12-16)
 
 The data validation design is the model: one reader shared by read
 and write (`sheet.ReadConditionalFormats`, on xmlscan: each block's
@@ -4983,7 +4983,7 @@ changed.
   of touching elements as one span: one empty replacement per element
   made the splice's junction check quadratic (4,000 blocks took 24 s,
   ratio 13; now 1.9 s, ratio 4).
-- **Blocks sharing a range (2026-12-15, owner sign-off pending).**
+- **Blocks sharing a range (2026-12-15, accepted by the owner 2026-12-16).**
   LibreOffice writes one block per rule at the same sqref
   (libreoffice-core `tdf148820.xlsx`: five at `Summary!D20`), and
   blocks overlap (`tdf170298.xlsx`: `A7` and `A7:AP7`). Replacing
@@ -5047,7 +5047,7 @@ changed.
   documented refusals; 227 before). Not
   verified in Excel.
 
-### Cell comments (2026-12-14, owner sign-off pending)
+### Cell comments (2026-12-14, accepted by the owner 2026-12-16)
 
 `read --kind comments` and `comment.add`, `comment.set`,
 `comment.delete` (Excel's notes; threaded comments read-only). The
@@ -5116,7 +5116,7 @@ placeholder note and a persons part), closedxml CommentAndButton.xlsx
   workbooks, 12 on sheets that are not worksheets or cannot be read,
   1 on BrNotClosed.xlsx's `<br>`. Not verified in Excel.
 
-### Sheet filters (2026-12-14, owner sign-off pending)
+### Sheet filters (2026-12-14, accepted by the owner 2026-12-16)
 
 `read`'s `auto_filter` and `range.set_auto_filter`,
 `range.delete_auto_filter`: a worksheet's `<autoFilter>` (one per
@@ -5160,7 +5160,7 @@ not shown in `auto_filter`, and a sheet filter over a table is refused.
   settings, a column outside the ref, the sort state, an extension
   list. Fuzzed by `FuzzReadAutoFilter`. The summary does not show
   filters: it does not scan past `sheetData`.
-- **Op shape** (for owner sign-off). The read form is an entry like
+- **Op shape** (accepted by the owner 2026-12-16). The read form is an entry like
   `hyperlinks` and `conditional_formats` (`at` plus fields), so the
   write is a `range.` pair taking that entry back,
   `range.set_auto_filter` and `range.delete_auto_filter` (named after
@@ -5222,7 +5222,7 @@ not shown in `auto_filter`, and a sheet filter over a table is refused.
   the laws suite on 83 targets (43 inverses read back, 40 refused).
   Not verified in Excel.
 
-### Tables (2026-12-15, owner sign-off pending)
+### Tables (2026-12-15, accepted by the owner 2026-12-16)
 
 `table.add` and `table.delete`: an Excel table (ListObject) is a table
 part, the sheet's relationship to it, its content-type override and a

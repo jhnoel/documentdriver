@@ -324,7 +324,7 @@ Policy (the xlsx precedent made explicit for Visio):
    pin can depend on nothing that moves. Point-glued connector ends
    whose target moved (or whose connector moved inside a group while
    the target did not) follow their site (`ops/glue_follow.go`,
-   task vsdx-glue-follow, contract change, owner sign-off pending):
+   task vsdx-glue-follow, contract change, accepted by the owner 2026-12-16):
    after every write of the op (a resized group's children scaled
    first) the page is re-read once, the Connect rows indexed once,
    the site placed by `addLocate` and `place.Site` (the frames
@@ -1263,7 +1263,7 @@ each write stores, and its grounding:
   pinned CC1 corpus tables; the fetch script gained single-file source
   kinds for later use.
 
-## 14. Pattern fills and paths (2026-11-24, owner sign-off pending)
+## 14. Pattern fills and paths (2026-11-24, accepted by the owner 2026-12-16)
 
 For patent-style line art (37 CFR 1.84: black and white, hatching in
 place of colour), `fill` gains patterns and `object.add` gains
@@ -1328,7 +1328,7 @@ Paths). What each write stores, and its grounding:
   such drawings (an added key `pattern` and `bg` on `fill`), which the
   owner signs off with the contract change.
 
-## 15. The drawing view: read --format svg and render without LibreOffice (2026-11-25, owner sign-off pending)
+## 15. The drawing view: read --format svg and render without LibreOffice (2026-11-25, accepted by the owner 2026-12-16)
 
 A patent-figure kit builds figures through vsdx inside Open WebUI Code
 Mode, which has no LibreOffice, so `render` could not show an agent its
@@ -1444,7 +1444,7 @@ row's style, so it shows "Controller 104 ..." all bold and carries an
 italic into later shapes; the drawing view and `read` show the file's
 values. Visio's drawing of either is unverified (no Visio here).
 
-## 16. Text blocks and text runs (2026-11-25, owner sign-off pending)
+## 16. Text blocks and text runs (2026-11-25, accepted by the owner 2026-12-16)
 
 Asked for by the patent-figure kit, which placed labels with blank
 paragraphs, separate white rectangles and invisible label shapes
@@ -1583,7 +1583,7 @@ fontTools), `TestParseTruncated`, `FuzzParse`. The LibreOffice
 comparisons stay within bound (figure 0.02% and 0.52% unmatched, text
 block 0.39% and 0.00%, paths unchanged).
 
-## 18. Placing the text block (2026-11-25, owner sign-off pending)
+## 18. Placing the text block (2026-11-25, accepted by the owner 2026-12-16)
 
 Patent figures put a label outside its shape's geometry: a region's
 title on its border, an arrow's label beside its line, a numeral at a
@@ -1640,7 +1640,7 @@ allows `LicenseRef-`). `verifyWheel` (every release) and
 copied without the wheel prints the notices and licence texts with
 `vsdx help fonts`.
 
-## 19. Groups: group.create and group.ungroup (2026-11-25, owner sign-off pending)
+## 19. Groups: group.create and group.ungroup (2026-11-25, accepted by the owner 2026-12-16)
 
 The patent kit draws hatching as real lines with their own weight
 (LibreOffice's pattern fills are fixed hairlines whose densities are
@@ -1674,7 +1674,7 @@ after a vsdx resize before). Scaling runs only when the transform
 changed, so sending back the box read shows writes nothing.
 
 A member of such a group can be moved, given a box or given ends
-(hunt2 finding 5; contract change, owner sign-off pending). Before,
+(hunt2 finding 5; contract change, accepted by the owner 2026-12-16). Before,
 object.move, `object.set box` and `object.duplicate` with an offset
 refused every member bound to its group's size under the Formulas
 rule, though vsdx writes that form itself and evaluates it on resize,
@@ -1730,7 +1730,7 @@ every member shows what it showed; identity resize writes nothing) and
 the group page of `TestRenderSVGMatchesLibreOffice`. Each was seen to
 fail with its code removed.
 
-## 20. Several paths in one shape (2026-11-25, owner sign-off pending)
+## 20. Several paths in one shape (2026-11-25, accepted by the owner 2026-12-16)
 
 Patent hatching is N parallel lines clipped to a box with one line
 style. One path per shape left the kit two bad options: N connectors,
@@ -1763,7 +1763,7 @@ kept, text carried, a 2x group resize scales every segment),
 LibreOffice comparison; each was seen to fail with its code removed
 (path.Parse refusing a second section; emit writing one).
 
-## 21. object.duplicate (2026-12-14, owner sign-off pending)
+## 21. object.duplicate (2026-12-14, accepted by the owner 2026-12-16)
 
 The contract (§3, Duplicating objects) has the behaviour; this records
 how it is built and why each choice was made.
@@ -1845,7 +1845,7 @@ alias and deletes `$alias`, which proves sequencing.
 Visio is not available: that Visio opens the copies without repair is
 not verified (VE23).
 
-## 22. Hyperlinks (2026-12-14, owner sign-off pending)
+## 22. Hyperlinks (2026-12-14, accepted by the owner 2026-12-16)
 
 Writing hyperlinks was deferred in v1 (contract §12); `read` showed
 them only as raw `cells` with `--detail full`, so there was no form to
@@ -1912,7 +1912,7 @@ the output). No new op, so no new scaling row; object.set's and
 object.add's existing rows still pass. Visio is not available: that
 Visio opens the outputs and follows the links is not verified (VE24).
 
-## 23. Layers (2026-12-14, owner sign-off pending)
+## 23. Layers (2026-12-14, accepted by the owner 2026-12-16)
 
 Writing layers was deferred in v1 (contract §12). `read` already showed
 a page's `layers` (`{id, name, index, visible, print}`, `lock` when
@@ -1977,7 +1977,7 @@ cannot settle them:
   ones. Colour is shown and written since 2026-12-15 (below, Layer
   colour).
 
-**Reordering layers (2026-12-15, owner sign-off pending).** The
+**Reordering layers (2026-12-15, accepted by the owner 2026-12-16).** The
 contract's pattern for an ordered list written whole (page.set
 `layers` is the page's list) makes the list's order the layers' order,
 so no new op: a list whose kept layers leave read's order, or with a
@@ -2016,7 +2016,7 @@ reversing two layers under N and 4N rectangles on both (1000: 16.7 MB,
 70k allocs; 4000: 65.9 MB, 280k; time ratio 3.9 to 4.5). Corpus:
 `TestLayersOrderCorpus`, every page with two or more layers.
 
-**Deleting layers (2026-12-15, owner sign-off pending).** A deleted
+**Deleting layers (2026-12-15, accepted by the owner 2026-12-16).** A deleted
 layer's index is taken out of every object's own LayerMember on the
 page (memberRewrites with the layer in `gone`; other tokens, dangling
 ones included, are kept as stored). Deleting only the last layers
@@ -2038,7 +2038,7 @@ deletes the first layer of every page with two or more; corpus:
 `TestLayersOrderCorpus`; unit: `TestLayersDelete`,
 `TestLayersDeleteInherited`.
 
-**Layer colour (2026-12-15, owner sign-off pending).** The meaning is
+**Layer colour (2026-12-15, accepted by the owner 2026-12-16).** The meaning is
 from the Visio ShapeSheet reference at the schema's pinned commit
 (MicrosoftDocs/office-developer-client-docs f8c5dfe,
 `docs/visio/color-cell-layers-section.md` and
@@ -2098,7 +2098,7 @@ refused (containers), 0 failed. No new op, so no new scaling row;
 `page.set`, `object.set` and `object.add` keep theirs. Visio is not
 available: that Visio opens the outputs is not verified (VE25).
 
-## 24. Bug-hunt fixes (2026-12-15, owner sign-off pending)
+## 24. Bug-hunt fixes (2026-12-15, accepted by the owner 2026-12-16)
 
 Findings 5 to 7 of the xlsx/vsdx bug hunt.
 
@@ -2166,7 +2166,7 @@ Findings 5 to 7 of the xlsx/vsdx bug hunt.
   Tests: `TestTextBlockBoxUnparsable` (V1 patched),
   `TestTextBlockBoxUnparsableCorpus`.
 
-## 25. Theme resolution (2026-12-15, task vsdx-theme, owner sign-off pending)
+## 25. Theme resolution (2026-12-15, task vsdx-theme, accepted by the owner 2026-12-16)
 
 **What changed for an agent.** `read --page` and `--master` show the
 value of a cell stored `Themed` for `FillForegnd`, `FillPattern`,
@@ -2285,7 +2285,7 @@ suite), `apply` TestThemeIdentityCorpus (68 pages: 559 theme fills and
 object.set and dropped). Visio is not available: nothing here is
 confirmed in Visio (VE27).
 
-### 25.1 Inherited THEMEVAL formulas and group theme indexes (2026-12-15, task vsdx-theme-2, owner sign-off pending)
+### 25.1 Inherited THEMEVAL formulas and group theme indexes (2026-12-15, task vsdx-theme-2, accepted by the owner 2026-12-16)
 
 **What changed for an agent.** A cell a shape inherits from its master
 shape or a style sheet (origin `master` or `style`) whose formula, or
