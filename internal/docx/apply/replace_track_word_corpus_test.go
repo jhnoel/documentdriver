@@ -128,7 +128,7 @@ func TestReplaceTrackWordCorpus(t *testing.T) {
 		_, final := paragraphElements(viewMarkup(t, track, "final"))
 		_, original := paragraphElements(viewMarkup(t, track, "original"))
 		_, want := paragraphElements(viewMarkup(t, direct, ""))
-		_, input := paragraphElements(viewMarkup(t, f.Path, ""))
+		_, input := paragraphElements(viewMarkup(t, f.Path, "original"))
 		for _, id := range applied {
 			if final[id] != want[id] {
 				o.Differ = append(o.Differ, id+" final")
