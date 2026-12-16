@@ -24,8 +24,11 @@ func TestDocumentMF6NonZip(t *testing.T) {
 // TestDocumentMF6RecursionCycle checks the MF6 row: Document of
 // libvisio's recursion-cycle.vsdx (skipped without VSDX_CORPUS,
 // failed when VSDX_CORPUS is set but the file is missing) is an
-// error or notes naming the cycle's part (/visio/document.xml) once,
-// with no repeated "vsdx:" prefix.
+// error or notes naming the cycle's part once, with no repeated
+// "vsdx:" prefix. The cycle is page0's relationship, which targets
+// /visio/pages/pages.xml itself. The file has no content types
+// stream, which since R7 (b22f296d) is a note, so it opens and the
+// summary notes page0 as unreadable, naming that part.
 func TestDocumentMF6RecursionCycle(t *testing.T) {
 	dir := os.Getenv("VSDX_CORPUS")
 	if dir == "" {
@@ -54,8 +57,8 @@ func TestDocumentMF6RecursionCycle(t *testing.T) {
 		if got := strings.Count(err.Error(), "vsdx:"); got != 1 {
 			t.Errorf("error = %q, want \"vsdx:\" exactly once", err)
 		}
-		if got := strings.Count(err.Error(), "/visio/document.xml"); got != 1 {
-			t.Errorf("error = %q, want /visio/document.xml exactly once", err)
+		if got := strings.Count(err.Error(), "/visio/pages/pages.xml"); got != 1 {
+			t.Errorf("error = %q, want /visio/pages/pages.xml exactly once", err)
 		}
 		return
 	}
@@ -67,7 +70,16 @@ func TestDocumentMF6RecursionCycle(t *testing.T) {
 	if got := strings.Count(joined, "vsdx:"); got > 1 {
 		t.Errorf("notes = %q, want at most one \"vsdx:\"", joined)
 	}
-	if strings.Count(joined, "/visio/document.xml") != 1 {
-		t.Errorf("notes = %q, want /visio/document.xml exactly once", joined)
+	named := 0
+	for _, n := range sum.Notes {
+		if strings.Contains(n.At+" "+n.Reason, "/visio/pages/pages.xml") {
+			named++
+			if n.At != "page0" {
+				t.Errorf("note %q at %q names the cycle's part, want it at page0", n.Reason, n.At)
+			}
+		}
+	}
+	if named != 1 {
+		t.Errorf("notes = %q, want exactly one naming /visio/pages/pages.xml", joined)
 	}
 }
