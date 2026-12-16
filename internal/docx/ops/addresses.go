@@ -14,6 +14,23 @@ import (
 // read shows; a rule of the operation checks the form, so that a
 // malformed address is an invalid_operation naming the field.
 
+// addressNumber parses a number in an address as read shows it: decimal
+// digits with no sign and no leading zero ("0" is the number 0), of at
+// most 32 bits.
+func addressNumber(s string) (uint32, bool) {
+	if !canonicalDigits(s) {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(s, 10, 32)
+	return uint32(n), err == nil
+}
+
+// canonicalDigits reports whether s is decimal digits with no leading
+// zero, of any length: the form of a file's id in an address.
+func canonicalDigits(s string) bool {
+	return ascii.Digits(s) && (s == "0" || s[0] != '0')
+}
+
 // SectionAddress is a section: "section:<paraId>" (eight hex digits, the
 // w14:paraId of the paragraph that ends it, which carries its w:sectPr),
 // the stable form read shows; "section:final" for the body's last
@@ -58,7 +75,7 @@ func (a SectionAddress) Number() (n uint32, final, ok bool) {
 	if rest == "final" {
 		return 0, true, true
 	}
-	v, isNumber := model.ParseU32(rest)
+	v, isNumber := addressNumber(rest)
 	return v, false, isNumber && v > 0
 }
 
@@ -82,7 +99,7 @@ type CommentAddress string
 // ID returns the comment's id; ok is false for a malformed address.
 func (a CommentAddress) ID() (string, bool) {
 	id, ok := strings.CutPrefix(string(a), "comment:")
-	return id, ok && ascii.Digits(id)
+	return id, ok && canonicalDigits(id)
 }
 
 // BookmarkAddress is "bookmark:Name".

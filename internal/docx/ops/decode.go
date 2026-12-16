@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 )
@@ -166,7 +165,7 @@ func (a *InsertAnchor) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		return
 	}
 	if rest, ok := strings.CutPrefix(s, "table:"); ok {
-		n, ok := model.ParseU32(rest)
+		n, ok := addressNumber(rest)
 		if !ok || n == 0 {
 			badAddress(d, v, path, "%q is not a table address: a table anchor is table:N with N from 1, such as table:1", s)
 			return
@@ -335,14 +334,14 @@ func (a *EquationAddress) DecodePlan(v *cli.Value, path string, d *cli.Decoder) 
 	para, num, numbered := strings.Cut(s, equationInfix)
 	p, msg := parseParagraphAddress(para)
 	if msg != "" {
-		bad(d, v, path, "%s", msg)
+		badAddress(d, v, path, "%s", msg)
 		return
 	}
 	*a = EquationAddress{Paragraph: p}
 	if numbered {
-		n, ok := model.ParseU32(num)
+		n, ok := addressNumber(num)
 		if !ok {
-			bad(d, v, path, "an equation address is <paragraph>/equation:N")
+			badAddress(d, v, path, "an equation address is <paragraph>/equation:N, N without a sign or a leading zero")
 			return
 		}
 		a.N = &n
@@ -393,16 +392,16 @@ func (r *RevisionScope) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 }
 
 // isRevisionNumber reports whether s is a revision number as read shows
-// it: the decimal id, optionally followed by "~k" (k from 2, no leading
+// it: the decimal id (no leading zero), optionally followed by "~k" (k from 2, no leading
 // zero), as a repeated paragraph id is numbered.
 func isRevisionNumber(s string) bool {
 	id, dup, hasDup := strings.Cut(s, "~")
-	return ascii.Digits(id) && (!hasDup || validDuplicate(dup))
+	return canonicalDigits(id) && (!hasDup || validDuplicate(dup))
 }
 
 // validDuplicate reports whether n is the N of a duplicated id's "~N":
 // decimal, from 2, without a leading zero (as read numbers duplicates).
 func validDuplicate(n string) bool {
-	v, ok := model.ParseU32(n)
-	return ok && v >= 2 && n[0] >= '1' && n[0] <= '9'
+	v, ok := addressNumber(n)
+	return ok && v >= 2
 }

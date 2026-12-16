@@ -2479,6 +2479,9 @@ An address is a string that names one thing in one document.
 | alias | `$name`, defined by an earlier op's `as` in the same plan. **pptx**: an alias of `slide.add` or `slide.duplicate` is a slide address wherever one is taken, and the first segment of an object address (`$name/s2`). **vsdx**: followed by any suffix the named address takes (`$r/prop:Cost`, `$r:2`) | all | for the plan |
 
 - Composite addresses nest with `/`; a kind and its number join with `:`.
+- Numbers in addresses have no sign and no leading zero: `row:01`,
+  `table:+1` and `comment:007` are malformed (contract change, owner
+  sign-off pending).
 - **Malformed and missing addresses** (all four tools). An address
   outside the forms above is `invalid_operation` at the field that holds
   it (`ops[n].at`, `ops[n].at[1]`, `ops[n].to`, `ops[n].from_glue`),

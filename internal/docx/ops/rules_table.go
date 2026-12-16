@@ -6,19 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/cli"
 )
-
-// parseRustUsize parses as Rust's usize::from_str on a 64-bit target.
-func parseRustUsize(s string) (uint64, bool) {
-	s = strings.TrimPrefix(s, "+")
-	if !ascii.Digits(s) {
-		return 0, false
-	}
-	n, err := strconv.ParseUint(s, 10, 64)
-	return n, err == nil
-}
 
 // tableAddressAs is docxdriver's tables::address check, over the given
 // components: each a prefix and a number from 1 ("table:", "row:",
@@ -41,7 +30,7 @@ func tableAddressAs(at string, kinds []string) (string, bool) {
 			continue
 		}
 		rest, ok := strings.CutPrefix(p, kinds[i])
-		if n, num := parseRustUsize(rest); !ok || !num || n == 0 {
+		if n, num := addressNumber(rest); !ok || !num || n == 0 {
 			return "invalid table address component " + strconv.Quote(p), true
 		}
 	}
