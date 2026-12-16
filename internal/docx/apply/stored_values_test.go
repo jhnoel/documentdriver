@@ -230,3 +230,34 @@ func TestListStartsAtZero(t *testing.T) {
 		}
 	}
 }
+
+// TestContractVerdictsOfTheDocument holds the plans of ops'
+// TestContractVerdicts that only the document can judge: an indent or a
+// line spacing past its range, which no paragraph here holds (contract
+// section 3, docx values; rulings B64, B81).
+func TestContractVerdictsOfTheDocument(t *testing.T) {
+	const body = `<w:p w14:paraId="0000000A"><w:r><w:t>x</w:t></w:r></w:p>`
+	row := func(name, fields, at string) storedCase {
+		return storedCase{name: name, body: body, op: `{"op":"paragraph.format","at":"0000000A",` + fields + `}`, refused: "invalid_operation ops[0]." + at}
+	}
+	checkStored(t, []storedCase{
+		row("serde/116", `"indent_left":100000.05`, "indent_left"),
+		row("serde/117", `"indent_left":-100001`, "indent_left"),
+		row("valid/48", `"indent_left":100000,"indent_right":-100000,"first_line_indent":0.05`, "indent_left"),
+		row("valid/45", `"line_spacing":{"mode":"multiple","value":1e+16}`, "line_spacing.value"),
+		row("valid/47", `"line_spacing":{"mode":"multiple","value":123456789012345.6}`, "line_spacing.value"),
+	})
+}
+
+// TestUnheldParagraphID: an address of the right form that no paragraph
+// holds is not_found at its field, whatever its range (contract section
+// 6: "A well-formed address that names nothing in the document is
+// not_found at that same field").
+func TestUnheldParagraphID(t *testing.T) {
+	for _, id := range []string{"00000000", "80000000", "87654321", "0000000C"} {
+		_, refused, _ := contractRun(t, writeDocx(t, ruleBody), "direct", `{"op":"paragraph.format","at":"`+id+`","alignment":"center"}`)
+		if refused != "not_found ops[0].at" {
+			t.Errorf("%s: %q, want not_found ops[0].at", id, refused)
+		}
+	}
+}
