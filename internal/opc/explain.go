@@ -122,10 +122,12 @@ func (e *PartError) Explain() string {
 // is its one wording.
 type MainPartError struct {
 	// Kind names the main part in words: "document", "presentation",
-	// "workbook" or "Visio document".
+	// "workbook", "Visio document", or MainDocument when no format is
+	// named.
 	Kind string
 	// Name is the part name the relationship names, with its leading
-	// slash; "" when no relationship names a part.
+	// slash (the first one's, with Several); "" when no relationship
+	// names a part.
 	Name string
 	// Root, when set, is the local name of the root element the part
 	// should have and does not.
@@ -141,6 +143,10 @@ type MainPartError struct {
 	// Rel names the main relationship's type in words, the last segment
 	// of its type ("officeDocument", "document"); used with Several.
 	Rel string
+	// States says which other kind of document the package states its
+	// main part is (StatesOther), or "": why the part asked for is not
+	// there.
+	States string
 }
 
 // Error returns the error with its package prefix.
@@ -153,6 +159,10 @@ func (e *MainPartError) Error() string {
 
 // Unwrap returns the cause, or nil.
 func (e *MainPartError) Unwrap() error { return e.Err }
+
+// ExplainDetail returns States, for cli: the detail of the errors
+// object's entry.
+func (e *MainPartError) ExplainDetail() string { return e.States }
 
 // Explain says what is wrong with the main part, naming it as read
 // shows parts (no leading slash), without a package prefix.
@@ -167,6 +177,8 @@ func (e *MainPartError) Explain() string {
 		return "the package has " + strconv.Itoa(e.Several) + " " + e.Rel + " relationships; it may have one"
 	case name == "" && e.Err != nil:
 		return none + ": its relationship names no part"
+	case name == "" && e.Kind == MainDocument:
+		return "the package names no main document"
 	case name == "":
 		return none
 	case e.Root != "":
@@ -177,12 +189,12 @@ func (e *MainPartError) Explain() string {
 	return none + ": " + name + " cannot be read"
 }
 
-// MainPart returns the tree of the package's main part called name (a
-// relationship's target, with its leading slash; "" when no
-// relationship names one) and checks its root with isRoot. A part that
+// MainTree returns the tree of the package's main part called name (a
+// relationship's target, with its leading slash, as MainPart returns it;
+// "" when no relationship names one) and checks its root with isRoot. A part that
 // is missing, cannot be read, is not well formed or whose root isRoot
 // refuses is a *MainPartError of kind, whose root is root.
-func (p *Package) MainPart(name, kind, root string, isRoot func(*tree.Node) bool) (*tree.Document, error) {
+func (p *Package) MainTree(name, kind, root string, isRoot func(*tree.Node) bool) (*tree.Document, error) {
 	if name == "" {
 		return nil, &MainPartError{Kind: kind}
 	}
@@ -198,7 +210,7 @@ func (p *Package) MainPart(name, kind, root string, isRoot func(*tree.Node) bool
 		return nil, &MainPartError{Kind: kind, Name: name, Err: err}
 	}
 	if r := doc.Root(); r == nil || !isRoot(r) {
-		return nil, &MainPartError{Kind: kind, Name: name, Root: root}
+		return nil, p.WrongRoot(kind, name, root)
 	}
 	return doc, nil
 }

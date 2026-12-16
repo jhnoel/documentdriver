@@ -91,18 +91,9 @@ func (w *Workspace) Slides() ([]string, error) {
 }
 
 // Presentation returns the presentation part's name: the target of the
-// package's officeDocument relationship.
+// package's one officeDocument relationship (opc's MainPart).
 func (w *Workspace) Presentation() (string, error) {
-	rels, err := w.pkg.Rels("/")
-	if err != nil {
-		return "", err
-	}
-	for _, r := range rels.All() {
-		if ctypes.Is(r.Type, ctypes.RelOfficeDocument) && !r.External() {
-			return rels.TargetPart(r)
-		}
-	}
-	return "", fmt.Errorf("no presentation part")
+	return w.pkg.MainPart("presentation", ctypes.RelOfficeDocument)
 }
 
 // SlidePart maps a slide argument (slide3, slide3.xml, or the part name

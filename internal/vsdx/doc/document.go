@@ -105,34 +105,18 @@ func (d *Document) noteComments(root *tree.Node) {
 // template when it relates a pages part and a stencil otherwise,
 // macro-enabled when it relates a vbaProject part.
 func (d *Document) openDocument() (*tree.Node, error) {
-	rootRels, err := d.Pkg.Rels("/")
+	part, err := d.Pkg.MainPart(mainKind, ctypes.RelDocument)
 	if err != nil {
 		return nil, err
 	}
-	rel, ok := relByType(rootRels, ctypes.RelDocument)
-	if !ok {
-		return nil, &opc.MainPartError{Kind: mainKind}
-	}
-	if n := countByType(rootRels, ctypes.RelDocument); n > 1 {
-		// Several main relationships: no one of them is the document
-		// part (ruling C-batch3-8).
-		return nil, &opc.MainPartError{Kind: mainKind, Several: n, Rel: rel.Type[strings.LastIndexByte(rel.Type, '/')+1:]}
-	}
-	part, ok := relTarget(rootRels, rel)
-	if !ok {
-		return nil, &opc.MainPartError{Kind: mainKind, Err: fmt.Errorf("relationship %s names no part", rel.ID)}
-	}
 	d.Part = part
-	if !d.Pkg.Has(part) {
-		return nil, &opc.MainPartError{Kind: mainKind, Name: part, Err: opc.ErrNoPart}
-	}
 	doc, err := partTree(d.Pkg, part)
 	if err != nil {
 		return nil, documentPartError(part, err)
 	}
 	root := doc.Root()
 	if !isMain(root, vsd.ElemVisioDocument) {
-		return nil, &opc.MainPartError{Kind: mainKind, Name: part, Root: vsd.ElemVisioDocument}
+		return nil, d.Pkg.WrongRoot(mainKind, part, vsd.ElemVisioDocument)
 	}
 	// A content types stream that is missing, not well formed or under
 	// another root is the input's defect (contract section 10, rule
@@ -356,16 +340,4 @@ func (d *Document) Master(id uint32) (*MasterEntry, bool) {
 		}
 	}
 	return nil, false
-}
-
-// countByType returns how many internal relationships of type want
-// rels holds.
-func countByType(rels *opc.Rels, want string) int {
-	n := 0
-	for _, rel := range rels.All() {
-		if !rel.External() && ctypes.Is(rel.Type, want) {
-			n++
-		}
-	}
-	return n
 }

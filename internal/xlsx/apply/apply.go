@@ -37,7 +37,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/xlsx/integrity"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
-	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // Options control a run.
@@ -384,20 +383,13 @@ func begin(path string, opt Options) (*plan.Tx, *edit.Workspace, error) {
 	return tx, ws, nil
 }
 
-// openRefusal maps a failure to open the package or its workbook. A
-// missing main part (sml.MainPartError) is invalid_document with the
-// message read gives it.
+// openRefusal maps a failure to open the package or its workbook: a
+// file that cannot be read is io, anything else invalid_document in
+// opc's words, as read gives it.
 func openRefusal(err error) error {
 	var ce *cli.Error
 	if errors.As(err, &ce) {
 		return ce
-	}
-	var mp *sml.MainPartError
-	if errors.As(err, &mp) {
-		if mp.Cause == nil {
-			return &cli.Error{Code: cli.CodeInvalidDocument, Message: mp.Message}
-		}
-		return cli.Because(cli.CodeInvalidDocument, "", mp.Message, mp.Cause)
 	}
 	var pe *os.PathError
 	if errors.As(err, &pe) {

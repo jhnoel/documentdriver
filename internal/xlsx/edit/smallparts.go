@@ -41,9 +41,9 @@ func defaultStylesRoot(ns string) (*tree.Node, error) {
 // cause: opc's one wording (rule R7).
 func mainPartError(name string, cause error) error {
 	if name == "" {
-		return &opc.MainPartError{Kind: "workbook"}
+		return &opc.MainPartError{Kind: sml.MainKind}
 	}
-	return &opc.MainPartError{Kind: "workbook", Name: name, Err: cause}
+	return &opc.MainPartError{Kind: sml.MainKind, Name: name, Err: cause}
 }
 
 // readBook reads the workbook tree: its sheets in tab order (with their
@@ -57,7 +57,7 @@ func (w *Workspace) readBook() error {
 	}
 	root := doc.Root()
 	if root == nil || !sml.IsMain(root.Space()) || root.Local() != "workbook" {
-		return &opc.MainPartError{Kind: "workbook", Name: w.wb, Root: "workbook"}
+		return w.pkg.WrongRoot(sml.MainKind, w.wb, "workbook")
 	}
 	rels, err := w.pkg.Rels(w.wb)
 	if err != nil {

@@ -33,26 +33,11 @@ func Open(path string) (*opc.Package, *Deck, error) {
 // *opc.MainPartError; package relationships that cannot be read are
 // opc's *opc.PartError.
 func presentation(p *opc.Package) (string, *tree.Document, error) {
-	rels, err := p.Rels("/")
+	name, err := p.MainPart("presentation", ctypes.RelOfficeDocument)
 	if err != nil {
 		return "", nil, err
 	}
-	var name string
-	count := 0
-	for _, r := range rels.All() {
-		if relType(r.Type, ctypes.RelOfficeDocument) && !r.External() {
-			if count++; count > 1 {
-				continue
-			}
-			if name, err = rels.TargetPart(r); err != nil {
-				return "", nil, &opc.MainPartError{Kind: "presentation", Err: err}
-			}
-		}
-	}
-	if count > 1 {
-		return "", nil, &opc.MainPartError{Kind: "presentation", Several: count, Rel: "officeDocument"}
-	}
-	doc, err := p.MainPart(name, "presentation", "presentation", func(n *tree.Node) bool { return derive.Is(n, derive.PML, "presentation") })
+	doc, err := p.MainTree(name, "presentation", "presentation", func(n *tree.Node) bool { return derive.Is(n, derive.PML, "presentation") })
 	if err != nil {
 		return "", nil, err
 	}

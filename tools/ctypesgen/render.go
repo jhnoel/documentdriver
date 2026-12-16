@@ -166,6 +166,17 @@ func RenderGo(p *Provenance) ([]byte, error) {
 		fmt.Fprintf(&b, "\t{Rel: %s, ContentType: %s, Files: %d, Word: %d, PowerPoint: %d, Excel: %d, Visio: %d, Source: %q},\n",
 			relName(rn, t.Rel), ctName(cn, t.ContentType), t.Files, t.Word, t.PowerPoint, t.Excel, t.Visio, t.Source.Label+"/"+t.Source.Path)
 	}
+	b.WriteString("}\n\n// mainFormats gives the format of each main part content type.\nvar mainFormats = []MainFormat{\n")
+	for _, t := range p.RelTargets {
+		if rel := relName(rn, t.Rel); rel != "RelOfficeDocument" && rel != "RelDocument" {
+			continue
+		}
+		f, err := formatOf(t)
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(&b, "\t{ContentType: %s, Format: %q},\n", ctName(cn, t.ContentType), f)
+	}
 	b.WriteString("}\n")
 	fmt.Fprintf(&b, "\n// minFiles is the evidence threshold the table was extracted with.\nconst minFiles = %d\n", p.MinFiles)
 
@@ -174,6 +185,29 @@ func RenderGo(p *Provenance) ([]byte, error) {
 		return nil, fmt.Errorf("gofmt generated table: %w", err)
 	}
 	return out, nil
+}
+
+// formatOf returns the format of the one product whose files relate a
+// main part as t does; a pair that files of two products (or none)
+// show names no format and is an error, never a choice.
+func formatOf(t Pair) (string, error) {
+	format := ""
+	for _, c := range []struct {
+		files  int
+		format string
+	}{{t.Word, "docx"}, {t.PowerPoint, "pptx"}, {t.Excel, "xlsx"}, {t.Visio, "vsdx"}} {
+		if c.files == 0 {
+			continue
+		}
+		if format != "" {
+			return "", fmt.Errorf("main content type %s is in both %s and %s files", t.ContentType, format, c.format)
+		}
+		format = c.format
+	}
+	if format == "" {
+		return "", fmt.Errorf("main content type %s is in no product's files", t.ContentType)
+	}
+	return format, nil
 }
 
 // relName returns the constant for a relationship type in a target

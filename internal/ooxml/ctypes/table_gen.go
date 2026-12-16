@@ -660,5 +660,18 @@ var relTargets = []Target{
 	{Rel: RelN2006FontTable, ContentType: CTWordprocessingmlFontTable, Files: 2, Word: 2, PowerPoint: 0, Excel: 0, Visio: 0, Source: "docx-lo/ooxmlexport/tdf90789-2.docx"},
 }
 
+// mainFormats gives the format of each main part content type.
+var mainFormats = []MainFormat{
+	{ContentType: CTMsVisioDrawingMacroEnabledMain, Format: "vsdx"},
+	{ContentType: CTMsVisioDrawingMain, Format: "vsdx"},
+	{ContentType: CTMsExcelSheetMacroEnabledMain, Format: "xlsx"},
+	{ContentType: CTMsExcelTemplateMacroEnabledMain, Format: "xlsx"},
+	{ContentType: CTPresentationmlPresentationMain, Format: "pptx"},
+	{ContentType: CTPresentationmlTemplateMain, Format: "pptx"},
+	{ContentType: CTSpreadsheetmlSheetMain, Format: "xlsx"},
+	{ContentType: CTSpreadsheetmlTemplateMain, Format: "xlsx"},
+	{ContentType: CTWordprocessingmlDocumentMain, Format: "docx"},
+}
+
 // minFiles is the evidence threshold the table was extracted with.
 const minFiles = 2

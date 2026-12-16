@@ -152,6 +152,14 @@ type Explainer interface {
 	Explain() string
 }
 
+// Detailer is an error that also has a detail for the errors object's
+// entry that reports it: WriteErrors shows it when the entry has none of
+// its own (opc's main part errors, which say what the file is instead).
+type Detailer interface {
+	error
+	ExplainDetail() string
+}
+
 // Because returns an Error with code, path and message msg, whose
 // detail is what err says is wrong (Explain).
 func Because(code, path, msg string, err error) *Error {
@@ -182,6 +190,11 @@ func (es Errors) ExitCode() int {
 // puts on stderr, and returns the exit code.
 func WriteErrors(stderr io.Writer, err error) int {
 	es := AsErrors(err)
+	for _, e := range es {
+		if d, ok := errors.AsType[Detailer](e.Cause); ok && e.Detail == "" {
+			e.Detail = d.ExplainDetail()
+		}
+	}
 	b, merr := marshal(struct {
 		Errors Errors `json:"errors"`
 	}{es})

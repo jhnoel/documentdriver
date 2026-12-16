@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
 )
@@ -23,10 +24,8 @@ import (
 // DocumentPart is the conventional main document part name.
 const DocumentPart = "word/document.xml"
 
-const (
-	packageRelsPart   = "_rels/.rels"
-	officeDocumentRel = "/officeDocument"
-)
+// packageRelsPart is the package relationships part.
+const packageRelsPart = "_rels/.rels"
 
 // Package is a docx package: its part names in zip order over an
 // internal/opc package, each part read (and parsed) lazily on first use,
@@ -264,8 +263,12 @@ func (p *Package) Has(name string) bool {
 // and does not open (MainDocumentPart, ruling B67); the name is then
 // DocumentPart, which no opened document reaches.
 func (p *Package) DocumentPartName() string {
-	name, found := p.officeTarget()
-	if !found {
+	name, err := p.mainPart()
+	if me, ok := errors.AsType[*opc.MainPartError](err); ok {
+		name = me.Name // a relationship naming a missing part
+	}
+	name = strings.TrimPrefix(name, "/")
+	if name == "" {
 		return DocumentPart
 	}
 	if !p.Has(name) {
@@ -278,46 +281,40 @@ func (p *Package) DocumentPartName() string {
 	return name
 }
 
-// officeTarget returns the part the package's first internal
-// officeDocument relationship targets (no leading slash; "./" and
-// leading-slash targets resolve as relationships do) and whether the
-// package relationships part is present, readable and holds one.
-func (p *Package) officeTarget() (name string, found bool) {
-	name, n := p.officeTargets()
-	return name, n > 0
+// mainPart is opc's MainPart, the resolver the four tools share, for the
+// officeDocument relationship. Package relationships in UTF-16, which
+// the engine does not read, are read here through the model's private
+// transcoded tree (XML) and resolved by the same rule.
+func (p *Package) mainPart() (string, error) {
+	name, err := p.opc.MainPart(mainKind, ctypes.RelOfficeDocument)
+	if _, unread := errors.AsType[*opc.PartError](err); unread {
+		if b, rerr := p.read(packageRelsPart); rerr == nil && isUTF16(b) {
+			if x, ok := p.Part(packageRelsPart); ok {
+				return p.opc.MainPartOf(mainKind, packageRels(x), ctypes.RelOfficeDocument)
+			}
+		}
+	}
+	return name, err
 }
 
-// officeTargets returns the part the package's first internal
-// officeDocument relationship targets (officeTarget) and how many
-// internal officeDocument relationships with a target the package
-// relationships hold (0 when they are absent or cannot be read).
-func (p *Package) officeTargets() (name string, count int) {
-	x, ok := p.Part(packageRelsPart)
-	if !ok {
-		return "", 0
-	}
+// mainKind names the main document part in opc's open failure wording.
+const mainKind = "document"
+
+// packageRels returns the relationships x, a relationships part, holds.
+func packageRels(x *XML) []opc.Relationship {
+	var out []opc.Relationship
 	x.Doc.Node().Walk(func(n *tree.Node) bool {
-		if !IsLocal(n, "Relationship") {
-			return true
+		if IsLocal(n, "Relationship") {
+			var r opc.Relationship
+			r.ID, _ = Attr(n, "Id")
+			r.Type, _ = Attr(n, "Type")
+			r.Target, _ = Attr(n, "Target")
+			r.TargetMode, _ = Attr(n, "TargetMode")
+			out = append(out, r)
 		}
-		t, ok := Attr(n, "Type")
-		if !ok || !strings.HasSuffix(t, officeDocumentRel) {
-			return true
-		}
-		if mode, _ := Attr(n, "TargetMode"); mode == "External" {
-			return true
-		}
-		target, ok := Attr(n, "Target")
-		if !ok {
-			return true
-		}
-		if count == 0 {
-			name = ResolveRelTarget("", target)
-		}
-		count++
 		return true
 	})
-	return name, count
+	return out
 }
 
 // MainDocumentPart returns the main document part's name
@@ -329,25 +326,10 @@ func (p *Package) officeTargets() (name string, count int) {
 // package does not hold, are an *opc.MainPartError, worded by opc as in
 // the other tools (rule R7).
 func (p *Package) MainDocumentPart() (string, error) {
-	_, count := p.officeTargets()
-	if count > 1 {
-		return "", &opc.MainPartError{Kind: "document", Several: count, Rel: "officeDocument"}
+	if _, err := p.mainPart(); err != nil {
+		return "", err
 	}
-	if count == 0 {
-		if p.Has(packageRelsPart) {
-			if _, err := p.XML(packageRelsPart); err != nil {
-				if _, err := p.opc.Rels("/"); err != nil {
-					return "", err
-				}
-			}
-		}
-		return "", &opc.MainPartError{Kind: "document"}
-	}
-	name := p.DocumentPartName()
-	if !p.Has(name) {
-		return "", &opc.MainPartError{Kind: "document", Name: "/" + name, Err: opc.ErrNoPart}
-	}
-	return name, nil
+	return p.DocumentPartName(), nil
 }
 
 // mainDocument returns the main document part's name (MainDocumentPart)
@@ -362,10 +344,10 @@ func (p *Package) mainDocument() (string, *XML, error) {
 	}
 	x, err := p.XML(name)
 	if err != nil {
-		return "", nil, &opc.MainPartError{Kind: "document", Name: "/" + name, Err: &opc.PartError{Name: "/" + name, Err: err}}
+		return "", nil, &opc.MainPartError{Kind: mainKind, Name: "/" + name, Err: &opc.PartError{Name: "/" + name, Err: err}}
 	}
 	if !IsW(x.Doc.Root(), "document") {
-		return "", nil, &opc.MainPartError{Kind: "document", Name: "/" + name, Root: "document"}
+		return "", nil, p.opc.WrongRoot(mainKind, "/"+name, "document")
 	}
 	return name, x, nil
 }

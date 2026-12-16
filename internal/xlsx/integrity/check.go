@@ -106,10 +106,12 @@ func (c *checker) run() {
 	}
 	wb, err := sml.WorkbookPart(c.pkg)
 	if err != nil {
-		var mp *sml.MainPartError
+		mp, ok := errors.AsType[*opc.MainPartError](err)
 		switch {
-		case errors.As(err, &mp) && mp.Missing != "":
-			c.f.add(PackagePartMissing, "", mp.Missing, mp.Message)
+		case ok && errors.Is(err, opc.ErrNoPart):
+			c.f.add(PackagePartMissing, "", mp.Name, mp.Explain())
+		case ok:
+			c.f.add(PackageNoWorkbook, "", "", mp.Explain())
 		default:
 			c.f.add(PackageNoWorkbook, "", "", err.Error())
 		}

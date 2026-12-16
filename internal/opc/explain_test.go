@@ -141,13 +141,13 @@ func TestMainPartExplain(t *testing.T) {
 		{"/w/bad.xml", "w/bad.xml is not well-formed XML (line 1: "},
 		{"/w/other.xml", "w/other.xml has no document root"},
 	} {
-		_, err := p.MainPart(c.name, "document", "document", isDoc)
+		_, err := p.MainTree(c.name, "document", "document", isDoc)
 		me, ok := errors.AsType[*MainPartError](err)
 		if !ok || !strings.HasPrefix(me.Explain(), c.want) || strings.Contains(me.Explain(), "opc:") {
 			t.Errorf("%q: %v, want %q", c.name, err, c.want)
 		}
 	}
-	if doc, err := p.MainPart("/w/good.xml", "document", "document", isDoc); err != nil || doc.Root().Local() != "document" {
+	if doc, err := p.MainTree("/w/good.xml", "document", "document", isDoc); err != nil || doc.Root().Local() != "document" {
 		t.Errorf("good: %v", err)
 	}
 }

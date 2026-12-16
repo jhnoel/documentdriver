@@ -142,8 +142,8 @@ type Book struct {
 }
 
 // openBook opens input as a workbook: opc.OpenBytes with opt.Limits, the
-// workbook part sml.WorkbookPart resolves (its MainPartError is
-// invalid_document with its message), its content type (one of the SpreadsheetML or macro-enabled workbook
+// workbook part sml.WorkbookPart resolves (its *opc.MainPartError is
+// invalid_document, in opc's words), its content type (one of the SpreadsheetML or macro-enabled workbook
 // and template main types: ctypes.CTSpreadsheetmlSheetMain,
 // CTSpreadsheetmlTemplateMain, CTMsExcelSheetMacroEnabledMain,
 // CTMsExcelTemplateMacroEnabledMain; anything else, such as a binary
@@ -208,11 +208,13 @@ func openBook(input []byte, opt Options) (*Book, error) {
 		case ctypes.CTSpreadsheetmlSheetMain, ctypes.CTSpreadsheetmlTemplateMain,
 			ctypes.CTMsExcelSheetMacroEnabledMain, ctypes.CTMsExcelTemplateMacroEnabledMain:
 		default:
-			return fail("the workbook part is not a SpreadsheetML workbook", nil)
+			detail := pkg.StatesOther(sml.MainKind)
+			pkg.Close() //nolint:errcheck // an in-memory package holds nothing to release
+			return nil, &cli.Error{Code: cli.CodeInvalidDocument, Message: "the workbook part is not a SpreadsheetML workbook", Detail: detail}
 		}
 	}
 
-	doc, err := pkg.MainPart(wb, "workbook", "workbook", isWorkbookRoot)
+	doc, err := pkg.MainTree(wb, sml.MainKind, "workbook", isWorkbookRoot)
 	if err != nil {
 		return failOpen(err)
 	}

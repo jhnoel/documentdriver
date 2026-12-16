@@ -132,7 +132,7 @@ type Workspace struct {
 // New returns a workspace over pkg: the workbook part is the one
 // sml.WorkbookPart resolves, as read takes it, and its sheets are read
 // from its tree. Errors (invalid_document): sml.WorkbookPart's (an
-// *sml.MainPartError, or opc's error for unreadable package
+// *opc.MainPartError, or opc's error for unreadable package
 // relationships), an *opc.MainPartError for a workbook
 // part that is not well formed or under another root, or the workbook's
 // relationships failing to parse.

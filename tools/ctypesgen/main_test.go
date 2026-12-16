@@ -122,3 +122,17 @@ func TestProvenanceCanonical(t *testing.T) {
 		t.Errorf("%s is not in the form -extract writes", provenanceFile)
 	}
 }
+
+// TestFormatOfIsOneProducts: a main content type names the format of the
+// one product whose files have it; one two products' files share, or
+// none's, stops the generator rather than picking.
+func TestFormatOfIsOneProducts(t *testing.T) {
+	if f, err := formatOf(Pair{ContentType: "x", Excel: 2}); err != nil || f != "xlsx" {
+		t.Errorf("Excel alone: %q, %v", f, err)
+	}
+	for _, p := range []Pair{{ContentType: "x", Word: 2, Visio: 1}, {ContentType: "x"}} {
+		if f, err := formatOf(p); err == nil {
+			t.Errorf("%+v: %q, want an error", p, f)
+		}
+	}
+}

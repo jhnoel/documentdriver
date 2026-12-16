@@ -68,6 +68,31 @@ func ExpectedContentTypes(rel string) []string {
 	return out
 }
 
+// MainFormat says which format a main part's content type is: the one
+// table a file's format is recognised from.
+type MainFormat struct {
+	// ContentType is the content type of the part a package relationship
+	// of type RelOfficeDocument or RelDocument targets.
+	ContentType string
+	// Format is "docx", "pptx", "xlsx" or "vsdx", for the product whose
+	// files have such a main part.
+	Format string
+}
+
+// MainFormats returns a copy of the main content type to format table.
+func MainFormats() []MainFormat { return append([]MainFormat(nil), mainFormats...) }
+
+// FormatOf returns the format whose main part has the content type ct,
+// and false when no Office-authored file in the table has one like it.
+func FormatOf(ct string) (string, bool) {
+	for _, m := range mainFormats {
+		if m.ContentType == ct {
+			return m.Format, true
+		}
+	}
+	return "", false
+}
+
 // Last returns the final path segment of a relationship type URI, which is
 // the same in the transitional and strict vocabularies.
 func Last(rel string) string {

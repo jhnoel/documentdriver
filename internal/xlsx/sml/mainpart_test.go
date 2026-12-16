@@ -11,7 +11,7 @@ import (
 
 // TestWorkbookPart: the workbook part is the target of the package's one
 // internal officeDocument relationship; none, several, or a target the
-// package lacks is a MainPartError with one message each, worded as
+// package lacks is an opc.MainPartError with one message each, worded as
 // opc.MainPartError words it for every tool (ruling C-batch3-8, rule
 // R7, superseding d09c490's "package has no ..." strings); several is
 // "the package has N officeDocument relationships; it may have one".
@@ -66,8 +66,12 @@ func TestWorkbookPart(t *testing.T) {
 				}
 				return
 			}
-			var mp *MainPartError
-			if !errors.As(err, &mp) || got != "" || mp.Message != c.msg || mp.Missing != c.miss || mp.Cause != nil {
+			mp, ok := errors.AsType[*opc.MainPartError](err)
+			miss := ""
+			if ok && errors.Is(err, opc.ErrNoPart) {
+				miss = mp.Name
+			}
+			if !ok || got != "" || mp.Explain() != c.msg || miss != c.miss || miss == "" && mp.Err != nil {
 				t.Errorf("got %q, %#v; want %q missing %q", got, err, c.msg, c.miss)
 			}
 		})
@@ -91,7 +95,7 @@ func TestWorkbookPartRelsUnreadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = WorkbookPart(pkg)
-	if _, wrapped := errors.AsType[*MainPartError](err); wrapped {
+	if _, wrapped := errors.AsType[*opc.MainPartError](err); wrapped {
 		t.Errorf("got %#v, want opc's part error itself, not a MainPartError", err)
 	}
 	pe, ok := errors.AsType[*opc.PartError](err)
