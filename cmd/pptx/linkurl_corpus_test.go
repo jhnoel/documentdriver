@@ -22,7 +22,7 @@ import (
 // TestLinkTargetsCorpus: on every corpus deck with an external
 // hyperlink on a slide or notes slide, every text body and every
 // slide's notes whose HTML read shows with a link is sent back as read
-// shows it, in one plan (text.set, slide.set_notes): it is accepted
+// shows it, in one plan (text.set, slide.set_speaker_notes): it is accepted
 // whatever the stored targets are (rulings R4) and writes nothing. It
 // logs the stored hyperlink targets by class under rulings F3.
 func TestLinkTargetsCorpus(t *testing.T) {
@@ -42,7 +42,7 @@ func TestLinkTargetsCorpus(t *testing.T) {
 		var list struct {
 			Slides []struct {
 				Slide string `json:"slide"`
-				Notes string `json:"notes"`
+				Notes string `json:"speaker_notes"`
 			} `json:"slides"`
 		}
 		if err := json.Unmarshal(out.Bytes(), &list); err != nil {
@@ -51,7 +51,7 @@ func TestLinkTargetsCorpus(t *testing.T) {
 		var ops []string
 		for _, s := range list.Slides {
 			if strings.Contains(s.Notes, "href=") {
-				ops = append(ops, `{"op":"slide.set_notes","at":"`+s.Slide+`","html":`+marshal(t, s.Notes)+`}`)
+				ops = append(ops, `{"op":"slide.set_speaker_notes","at":"`+s.Slide+`","html":`+marshal(t, s.Notes)+`}`)
 			}
 			out.Reset()
 			errb.Reset()

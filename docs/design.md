@@ -1259,7 +1259,7 @@ dash `"foo"`, arrows `"foo"`/`"huge"`, unknown colour names).
   range rejects it (`text.RangeError`: spacing, margins, indent, tab
   size, bullet size, start number, font size, baseline, letter
   spacing): a file may already store one, and read shows it as stored,
-  so `text.ParseEdit` (text.set, slide.set_notes, object.set) reads it
+  so `text.ParseEdit` (text.set, slide.set_speaker_notes, object.set) reads it
   and the builder checks each value only where it writes it, that is
   where the paragraph or run it lands on (or carries its properties
   from) holds another; there it is refused, `invalid_operation` at
@@ -2361,18 +2361,18 @@ from.
 
 ### Speaker notes (2026-12-14)
 
-`read`'s slide list shows a slide's speaker notes as `notes`, and
-`slide.set_notes {at, html}` writes them (contract §3 and §8).
+`read`'s slide list shows a slide's speaker notes as `speaker_notes`, and
+`slide.set_speaker_notes {at, html}` writes them (contract §3 and §8).
 
 - **Where.** In the slide list entry, not in `read --slide`: the notes
   belong to the slide, not to an object on it, and the slide entry is
   what `changed` already returns for slide-level changes (a moved or
-  copied slide), so a `slide.set_notes` result shows the value in the
+  copied slide), so a `slide.set_speaker_notes` result shows the value in the
   form read shows it. `--slide` output is unchanged. The key is
-  `notes`, the property `set_notes` names; the result-level `notes`
-  list of §4 is a different level (open question for the owner:
-  `speaker_notes` instead).
-- **Name.** `slide.set_notes`: `at` addresses a slide, so the noun is
+  `speaker_notes`, the property `set_speaker_notes` names, and not
+  `notes`, which is the result-level list of §4 (owner decision on
+  ruling E3).
+- **Name.** `slide.set_speaker_notes`: `at` addresses a slide, so the noun is
   `slide`, and `set_<property>` sets one property of it. The value is
   `html`, the shared field for HTML content.
 - **What the notes are.** The text of the notes slide's body
@@ -2380,14 +2380,14 @@ from.
   `p:ph@type` is `body` (`derive.PlaceholdersOf`, shared by the read
   model and `edit.Workspace.NotesBody`). The slide image, header,
   footer, date and number placeholders are not notes. A notes slide
-  with none or several shows no `notes` and a result-level note, and
-  `set_notes` refuses it: the tool does not choose where notes go. The
+  with none or several shows no `speaker_notes` and a result-level note, and
+  `set_speaker_notes` refuses it: the tool does not choose where notes go. The
   HTML is `text.ReadBodyWith` and `text.Render`, the object text path:
   colours through the notes master's colour map and theme
   (`derive.SlideColorCtx` with the notes slide and the notes master),
   links through the notes slide's relationships. Decks without notes
   slides read byte for byte as before.
-- **Write.** `slide.set_notes` targets the body placeholder through
+- **Write.** `slide.set_speaker_notes` targets the body placeholder through
   `Workspace.Target` and writes it with `text.SetWith`, text.set's
   writer: the write set is that one unit (plus the notes slide's
   relationships when a link is added), read's value back changes
@@ -2435,7 +2435,7 @@ from.
   sequencing pairs. End to end, `TestNotesLibreOffice` exports the
   notes pages with LibreOffice and finds the text (a render check, not
   proof PowerPoint opens it). Scaling: `pptx read slide list with
-  notes` and `pptx apply slide.set_notes` in `internal/pptx/apply`
+  notes` and `pptx apply slide.set_speaker_notes` in `internal/pptx/apply`
   (1000 against 4000 slides: 4.0x bytes and allocations for both).
 - **Not done.** A slide number placeholder on a new notes slide;
   notes shared by two slides (the tool writes the one part both name);

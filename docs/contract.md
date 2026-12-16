@@ -296,18 +296,18 @@ Verbs, same meaning everywhere:
 **pptx**: `object.add`, `object.set`, `object.move`, `object.delete`,
 `object.duplicate`, `object.reorder`, `text.set`, `text.replace`,
 `group.create`, `group.ungroup`, `group.fit`, `slide.add`,
-`slide.delete`, `slide.reorder`, `slide.duplicate`, `slide.set_notes`,
+`slide.delete`, `slide.reorder`, `slide.duplicate`, `slide.set_speaker_notes`,
 `row.insert`, `row.delete`, `column.insert`, `column.delete` (pptx
 tables, below),
 `document.set_properties` (Core properties, below).
 
 | Op | Fields |
 | --- | --- |
-| `slide.add` | `layout` (a layout, `slideLayout2`, as `read` lists the deck's layouts); `to` (a slide) and `position` (`before`, `after`), together or not at all |
+| `slide.add` | `layout` (a layout, `slideLayout2`, as `read` lists the deck's layouts); `as`; `to` (a slide) and `position` (`before`, `after`), together or not at all |
 | `slide.delete` | `at` (a slide, `slide3`) |
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
-| `slide.duplicate` | `at` (a slide); `to` (a slide) and `position` (`before`, `after`), together or not at all |
-| `slide.set_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
+| `slide.duplicate` | `at` (a slide); `as`; `to` (a slide) and `position` (`before`, `after`), together or not at all |
+| `slide.set_speaker_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
 | `text.set` (pptx) | `at` (an object or a table cell), `html`, `delete` (equation addresses, §7) |
 | `document.set_properties` | `title`, `subject`, `creator`, `keywords`, `description`, `category`, `content_status` (at least one; no `at`; Core properties, below) |
 | `row.insert`, `column.insert` | `at` (a table row `slide3/s17/row:2` or grid column `slide3/s17/column:2`), `position` (`before`, `after`; required), `count` (1 to 1000, default 1) |
@@ -370,7 +370,7 @@ pptx slide operations:
   their own order. A move that leaves the slide order as it was is a
   no-op: nothing is written, sections included. `changed` lists every
   slide whose index changed, as `read` lists it (`{"index", "slide",
-  "part", "title", "objects", "notes"}`, §8, or the slide's address with
+  "part", "title", "objects", "speaker_notes"}`, §8, or the slide's address with
   `--changed ids`). Refused with `operation_failed`: `to` equal to
   `at` (at `to`), a slide the sections do not list exactly once or the
   slide list names more than once (at `at`).
@@ -399,12 +399,14 @@ pptx slide operations:
     the part.
 
   `changed` lists the copy as `read` lists it (`{"index", "slide",
-  "part", "title", "objects", "notes"}`, §8, or `slideN` with `--changed ids`); a
+  "part", "title", "objects", "speaker_notes"}`, §8, or `slideN` with `--changed ids`); a
   later operation in the plan reaches it as `slideN` (`slideN/s2` for
   its objects), and changes made to it there are reported only through
   that entry; its hazards are reported as new (`hazards`), since the
   input has no such slide. A copy a later operation deletes leaves `changed` and
-  `deleted`. There is no `as`: aliases name objects. Refused with
+  `deleted`. With `as`, a later operation reaches the copy as
+  `$name` (`$name/s2` for its objects), and `aliases` gives its
+  address (§6). Refused with
   `operation_failed` at `at`: a slide with modern comments
   (`ppt/comments/modernComment_*.xml`), comments whose author the
   comment authors do not list (or a deck without comment authors), no
@@ -413,7 +415,7 @@ pptx slide operations:
   once. `unreadable_target` at `at`: the slide or its relationships
   cannot be read. `position` without `to`, or `to` without `position`,
   is `invalid_operation`.
-- **`slide.add {layout, to?, position?}`** makes a new, empty slide
+- **`slide.add {layout, as?, to?, position?}`** makes a new, empty slide
   from the layout `layout`, one of the layouts the deck summary of
   `read` lists (`slideLayout2`; the layout's part name is accepted
   too). Its address is `slideN`, numbered as `slide.duplicate`
@@ -431,9 +433,9 @@ pptx slide operations:
   nor its shapes that are not placeholders (they show from the layout).
   Each object gets a new `a16:creationId` and the slide a new
   `p14:creationId`. `changed` lists the slide as `read` lists it, as
-  for a copy; a later operation reaches it as `slideN` (`slideN/s2`
-  for its first placeholder, so `text.set` can fill the title in the
-  same plan). `not_found` at `layout`: a layout the summary does not
+  for a copy; a later operation reaches it as `slideN`, or `$name`
+  with `as` (`$name/s2` for its first placeholder, so `text.set` can
+  fill the title in the same plan). `not_found` at `layout`: a layout the summary does not
   list. A presentation with no slide list (`p:sldIdLst`: a template
   or an empty deck) gets one, holding the new slide. Refused with
   `operation_failed`: no slide id left below 2147483648
@@ -442,11 +444,11 @@ pptx slide operations:
   `unreadable_target` at `layout`: the layout cannot be read.
   `position` without `to`, or `to` without `position`, is
   `invalid_operation`.
-- **`slide.set_notes {at, html}`** makes the slide's speaker notes show
+- **`slide.set_speaker_notes {at, html}`** makes the slide's speaker notes show
   `html`, in `text.set`'s grammar (§7; `help html`). The notes are the
   text of the body placeholder (`p:ph type="body"`) of the slide's notes
   slide; its slide image, header, footer, date and number placeholders
-  are not touched. `read` lists them as the slide's `notes` (§8), and
+  are not touched. `read` lists them as the slide's `speaker_notes` (§8), and
   writing that value back writes nothing; `""` (one empty paragraph)
   empties them, keeping the notes slide. The body is written as
   `text.set` writes an object's: paragraphs and runs the HTML leaves
@@ -457,7 +459,7 @@ pptx slide operations:
   master), related to the notes master and to the slide, the slide to
   it; it is named `/ppt/notesSlides/notesSlideN.xml`, N the next free
   number. `""` on a slide without a notes slide writes nothing.
-  `changed` lists the slide as `read` lists it (with its `notes`), or
+  `changed` lists the slide as `read` lists it (with its `speaker_notes`), or
   its address with `--changed ids`. A later `slide.duplicate` copies
   the notes with the slide; `slide.delete` deletes them with it.
   Refused with `operation_failed` at `at`: a deck without a notes
@@ -2104,7 +2106,7 @@ part name. An empty list means the output is complete.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and `column.insert` each inserted cell (`c/row:1/cell:1`), the alias forms a plan uses for them |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed; storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
+| `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_speaker_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed; storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
 | `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed; a row or column that held nothing, no cell and no row or column formatting, is not listed), sheets (`sheet:Draft`) and names, under the sheet's input name |
 | `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts whose bytes differ from the input's. A plan whose operations leave every part as it was (an object made and deleted again) is a no-op: `parts` is `[]`, there is no `saved`, `new_base` equals `base` and nothing is written. docx: parts, relationships and settings an operation added only for what a later one deleted (a comment's parts, a header's part and reference, its first-page or even-and-odd setting, a note's notes part and the settings' note properties) go with it |
@@ -2440,7 +2442,7 @@ An address is a string that names one thing in one document.
 | layer | `page0/layer:Connector` (the layer's name; `page0/layer:` for a layer stored with an empty name); `page.set` `layers` writes them by `index` | vsdx | until renamed |
 | field | `page0/s5/field:1` (1-based in the shape's text): a placeholder (§7) | vsdx | positional |
 | media part | `/visio/media/image1.png` (the part name), as `read` shows it in a picture's `image`; taken by `image` and by `vsdx media` | vsdx | until the image is replaced |
-| alias | `$name`, defined by an earlier op's `as` in the same plan. **vsdx**: followed by any suffix the named address takes (`$r/prop:Cost`, `$r:2`) | all | for the plan |
+| alias | `$name`, defined by an earlier op's `as` in the same plan. **pptx**: an alias of `slide.add` or `slide.duplicate` is a slide address wherever one is taken, and the first segment of an object address (`$name/s2`). **vsdx**: followed by any suffix the named address takes (`$r/prop:Cost`, `$r:2`) | all | for the plan |
 
 - Composite addresses nest with `/`; a kind and its number join with `:`.
 - **Malformed and missing addresses** (all four tools). An address
@@ -2618,14 +2620,14 @@ docx shows equations, needs the OMML converter in a package pptx may
 import), and in plain text it counts as U+FFFC, so `text.replace`
 matches no text across it and refuses (`operation_failed`) a match
 that crosses it. It follows the placeholder rules above in `text.set`
-and `slide.set_notes`: sent back, the equation keeps its bytes, in
+and `slide.set_speaker_notes`: sent back, the equation keeps its bytes, in
 place or moved anywhere in the same `html` (into another paragraph
 included); left out, it is refused unless `text.set`'s `delete` lists
 it, which deletes it and lists it in the result's `deleted` when the
 input had it: the equations of an object the plan made (object.add,
 object.duplicate's copy and what it holds, an object on a slide the
 plan made) are not listed
-(`slide.set_notes` has no `delete`). An object the plan made names its
+(`slide.set_speaker_notes` has no `delete`). An object the plan made names its
 equations through its alias, `$name/equation:1`, as read would show
 them under its address. A `data-ref` or `delete` entry
 that names no equation of the text being replaced (another object's,
@@ -2918,16 +2920,16 @@ form in `read` output and in plans (`help values`).
 - `read` is cheap to narrow: ask for less (`--slide`, `--ids`, `--region`,
   `--kind`, `--view`) instead of filtering afterwards.
 - **pptx** `read <file>` gives the deck summary (`{"base","slides":[…],"layouts":[…],"properties":{…},"notes"}`),
-  each `{"index","slide","part","title","objects","notes"}`: `notes` is
+  each `{"index","slide","part","title","objects","speaker_notes"}`: `speaker_notes` is
   the slide's speaker notes, the text of its notes slide's body
   placeholder (`p:ph type="body"`, not the slide image, header,
   footer, date or number placeholders) as HTML in `text.set`'s grammar
-  (§7), the value `slide.set_notes` takes; an empty body is `"<p></p>"`.
-  A slide without a notes slide has no `notes` key. A notes slide whose
+  (§7), the value `slide.set_speaker_notes` takes; an empty body is `"<p></p>"`.
+  A slide without a notes slide has no `speaker_notes` key. A notes slide whose
   text cannot be shown (it cannot be read, or has no body placeholder or
-  several) has no `notes` key either, and the result's `notes` list
+  several) has no `speaker_notes` key either, and the result's `notes` list
   says why (`{"at":"slide3","reason":"notes: …"}`): the slide entry's
-  `notes` is the speaker notes, the result's is the list of §4;
+  `speaker_notes` is its notes, the result's `notes` the list of §4;
   `--slide slideN` gives its objects; `--format json|svg`; `--detail
   sites|full`; `--units pt|emu`.
 - **pptx** a table object (kind `other`, type `table`) shows its grid
@@ -3395,7 +3397,7 @@ Real files have defects the tool did not make. The rule:
   write writes nothing, and an edit beside it keeps it. A value the
   target does not already hold there is checked as always: out of range,
   it is `invalid_operation` at the field (pptx `text.set`,
-  `slide.set_notes` and `object.set`: `ops[n].html`, found once the
+  `slide.set_speaker_notes` and `object.set`: `ops[n].html`, found once the
   target is read, since only the target tells a kept value from a new
   one; `object.add`, whose text is all new, refuses it with the plan).
   The same holds for every other value `read` shows that the plan's
