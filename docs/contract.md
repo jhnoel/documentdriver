@@ -6,13 +6,8 @@ written here (whitespace, message wording, key order) may change.
 Format-specific parts are marked **pptx**, **docx**, **xlsx** or
 **vsdx**. `<tool>` is any of the binaries.
 
-Status: signed off by the owner on 2026-11-13; the **xlsx** parts on
-2026-11-14 (the owner's decisions and the design approver's rulings for
-the owner, recorded in `docs/xlsx-contract-draft.md`). The **vsdx**
-parts on 2026-11-17 (Fable for the owner; the amendments and rulings are
-recorded in `docs/vsdx-contract-draft.md`). Every change made after those
-dates was accepted by the owner on 2026-12-16. Where the code differs,
-this page is the target; `docs/plan.md` says what is implemented.
+Where the code differs, this page is the target; `docs/plan.md` says what
+is implemented.
 
 ## 1. Commands
 
@@ -1607,8 +1602,7 @@ Layers.
     picture's (`ForeignData ForeignType='Bitmap' CompressionType='JPEG'`,
     media `imageN.jpeg`, `<Default Extension="jpeg"
     ContentType="image/jpeg"/>`); PNG takes the same form with
-    `CompressionType='PNG'`, `imageN.png` and `image/png` (the owner's
-    ruling of 2026-11-18 grounds the writes in MS-VSDX and that sample).
+    `CompressionType='PNG'`, `imageN.png` and `image/png`.
   - A replaced or deleted picture (the object, or any picture in a
     deleted group) releases its media: the page's relationship is
     removed when no shape of the page uses it, and the part when no
@@ -2268,11 +2262,10 @@ Conventions for all output:
 
 ### xlsx apply and create details
 
-Approved by the design approver for the owner, 2026-11-14; the doc
-comments of the types in `internal/xlsx/ops` and `internal/xlsx/apply`
+The doc comments of the types in `internal/xlsx/ops` and `internal/xlsx/apply`
 are the precise rules.
 
-- **`""` and `null` in plans (signed off by the owner, 2026-11-14).** In
+- **`""` and `null` in plans.** In
   `range.set`, `null` leaves a cell empty and `""` writes an empty
   string, so a value `read` shows (`""` for an empty-string cell) writes
   back as itself. `cell.set` takes no `null` (use `range.clear`). The
@@ -2888,7 +2881,7 @@ form in `read` output and in plans (`help values`).
 | error | `{"error":"#N/A"}` (one of Excel's error values) |
 | date and time | `{"date":"2024-03-01"}`, `{"date":"2024-03-01T13:30:00"}`, `{"time":"13:30:00"}` |
 | formula | in a plan, a string starting with `=` (`"=B2+C2"`), up to 8,192 characters. In `read`, see below |
-| empty | in `range.set`, `null` leaves the cell empty; `""` is the empty string (owner decision, 2026-11-14) |
+| empty | in `range.set`, `null` leaves the cell empty; `""` is the empty string |
 
 - **Dates** are derived from the cell's number format and the
   workbook's date system (1900 or 1904). A serial number outside the
@@ -3315,8 +3308,7 @@ form in `read` output and in plans (`help values`).
 
 ### xlsx read and find details
 
-Approved by the design approver for the owner, 2026-11-14. The doc
-comments of the types in `internal/xlsx/model` and `internal/xlsx/read`
+The doc comments of the types in `internal/xlsx/model` and `internal/xlsx/read`
 are the precise rules.
 
 - **find matches**: `{"base","matches":[{"cell":"Budget!A1","value":…}],"notes"}`; `value` is the cell as read shows it in the searched view (`--view values`: the value form of §7a; `--view formulas`: the formula string `"=…"`). Rationale: the address and the value are directly actionable.
@@ -3324,22 +3316,22 @@ are the precise rules.
 - **find limit (new)**: default 10,000 matches, `--limit 0` unlimited; a search with more matches than the limit has `"truncated":{"after":"Budget!C17"}` (the last match returned) and a note; exactly `--limit` matches is not a cut. Rationale: find has no `--range` to resume with, so it names where it stopped.
 - **find scope**: every worksheet in tab order, hidden ones included; `--sheet` takes `sheet:Name`. The empty query matches every cell with a value (or formula). Rationale: as docx's find.
 - **`--ignore-case`** uses simple Unicode case folding (one rune to one rune, no locale tailoring: `ß` does not match `ss`). Rationale: predictable and allocation-free.
-- **read limit and truncation**: decision 6. `next` keeps the requested range's form: `Budget!A501:D1000` for an area, `Budget!501:1000` for whole rows; its last row is the smaller of the range's and the used range's. A first row larger than the limit is read whole. Rationale: a read always progresses and `next` can be passed back as `--range`.
+- **read limit and truncation**: `next` keeps the requested range's form: `Budget!A501:D1000` for an area, `Budget!501:1000` for whole rows; its last row is the smaller of the range's and the used range's. A first row larger than the limit is read whole. Rationale: a read always progresses and `next` can be passed back as `--range`.
 - **summary entries**: `sheets:[{"id","name","state","dimension","freeze","tables"}]` with `state` one of `visible`, `hidden`, `very_hidden` (**new**: snake_case of the stored value), `dimension` sheet-qualified (`Budget!A1:D10`; **new**), `freeze` the first cell that scrolls when the sheet's first view has frozen panes (`B2`: row 1 and column A stay in view; derived on each frozen axis from the view's top-left cell plus the pane's split count, never from where the frozen pane is scrolled, so a view scrolled to row 5 before rows 5 to 7 were frozen shows `A8`; left out when nothing is frozen, and with a note when a frozen pane does not parse; added with `sheet.set`), `tables` the names of the sheet's tables; `names:[{"name","scope","refers_to","hidden"}]` (`hidden` true for definedName@hidden, left out otherwise) with `scope` `"workbook"` or `"sheet:Budget"` (left out, with a note, when localSheetId is invalid) and `refers_to` `"="` plus the display form; hidden and `_xlnm.` names are listed as stored (**new**); `tables:[{"name","sheet","ref","columns"}]` with `sheet` `"sheet:Budget"` and `ref` sheet-qualified, header and totals rows included. A1 has no `opaque` key (A2). Rationale: every value is an address or form the agent can type back.
 - **notes** use contract §8's `{"at","reason"}`. **new**: per-cell notes (durations, serials, unreadable values) are aggregated per sheet and reason, `at` the first cell and the reason giving the count; at most 1,000 notes, then one note counting what was left out. Rationale: a sheet of a million duration cells must not print a million notes.
 - **CSE arrays**: the anchor is a normal formula value plus `"array":"cse"`; members are `{"v":…,"spill":"…","array":"cse"}`; dynamic spill members omit `array`. A single-cell CSE formula is marked on its cell. **new**: data tables (`t="dataTable"`) mark anchor and members `"array":"data_table"`, the anchor shows its stored formula when the file has one (Excel stores none) and a note names its inputs; an array formula whose dynamic/CSE kind cannot be derived from `xl/metadata.xml` marks members with `spill` only, and a note says why (never guessed from the function name).
 - **views of spills (new)**: `--view values` shows plain stored values for anchors and members (no marks); `--view formulas` shows a formula as the string `"=…"`, a CSE or data-table anchor as `{"f":"=…","array":"cse"}`, and members as `{"spill":"Budget!A1"}` (plus `array`). Rationale: values is the cached grid; formulas keeps the membership facts.
 - **`range` and `used_range`**: `--sheet` without `--range` reads the sheet's used range, and `range` is that used range; `read --range sheet:Budget` is the same. The scanned used range (non-empty cells only) is `used_range`. Both are left out for a sheet with no non-empty cell. Rationale: the read range is always explicit.
 - **hidden and merges (new detail)**: `hidden` lists hidden row runs then column runs that intersect the range, clipped to it; `merges` lists merged ranges that intersect the range (with `--sheet`, every merge of the sheet, a merge of empty cells outside the used range included), unclipped. A row of height zero is not hidden. Rationale: clipping keeps `hidden` about what was read; a merge is only meaningful whole.
-- **`--group` (new)**: decision 4's opt-in, `--view formulas` only: each shared-formula group whose members inside the range fill a rectangle of two or more cells is listed once in `"groups":[{"at":"Budget!D2:D100","f":"=B2+C2"}]` (`f` written for the top-left cell) and its cells are left out of `cells`. Rationale: one entry per formula Excel filled.
+- **`--group` (new)**: `--view formulas` only: each shared-formula group whose members inside the range fill a rectangle of two or more cells is listed once in `"groups":[{"at":"Budget!D2:D100","f":"=B2+C2"}]` (`f` written for the top-left cell) and its cells are left out of `cells`. Rationale: one entry per formula Excel filled.
 - **`--sheet` input (new)**: only `sheet:Name` (`--sheet Budget` is refused with a hint), matching the address table; sheet, name, table and column names match ignoring case.
 - **chartsheets, dialogsheets and macrosheets**: listed in the summary with a note; `read --sheet` of one is an empty result (`cells` `{}`) with a note, not an error.
 - **an empty-string cell (new)** (`t="str"` with an empty value) reads as `""`.
 - **safety limits and broken main parts**: a limit trip on any part, including one read lazily (a worksheet, the shared strings), a malformed workbook part and a binary `.xlsb` are all `invalid_document`.
 
-- **Output bounds (added in A1 verification; approved by the design approver for the owner, 2026-11-14).** `--limit` counts cells, but one corpus file (apache-poi `poc-shared-strings.xlsx`: 12,000 cells referencing one 1 MB shared string) made a default read print about 10 GB. Read now does two things:
+- **Output bounds.** `--limit` counts cells, but one corpus file (apache-poi `poc-shared-strings.xlsx`: 12,000 cells referencing one 1 MB shared string) made a default read print about 10 GB. Read now does two things:
   - It leaves out, with one aggregated note, a stored text longer than Excel's 32,767 characters or a formula longer than 8,192: no file Excel wrote holds one.
-  - It bounds one read's or find's output at 64 MiB. A read past it stops at a row boundary with the decision-6 `truncated.next` and a note naming the output limit; find stops with `truncated.after`. A single row whose cells alone pass it is refused with `operation_failed` and a hint to read fewer columns.
+  - It bounds one read's or find's output at 64 MiB. A read past it stops at a row boundary with `truncated.next` and a note naming the output limit; find stops with `truncated.after`. A single row whose cells alone pass it is refused with `operation_failed` and a hint to read fewer columns.
 
   No new keys; the 64 MiB bound is a fixed constant with no flag. docx and pptx read have no such bound; this is an xlsx rule.
 
@@ -3374,8 +3366,7 @@ are the precise rules.
     open. That Visio does so, and opens a created
     `docProps/custom.xml` cleanly, is **Visio unconfirmed** until
     experiments VE2, VE3 and VE12 are recorded in
-    `docs/vsdx-design.md`; this exception must not be signed off as
-    confirmed before then. vsdx writes computed values only for the
+    `docs/vsdx-design.md`. vsdx writes computed values only for the
     formulas its closed evaluator handles (decision c of
     `docs/vsdx-design.md`). The result reports `stale-values`.
 - The tool derives facts and never decides: it reports hazards, and does
