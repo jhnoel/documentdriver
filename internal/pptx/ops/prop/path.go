@@ -34,7 +34,7 @@ var (
 )
 
 // custLists are a new custom geometry's lists, in schema order, before
-// a:pathLst: written empty, as PowerPoint writes them (and pdraw).
+// a:pathLst: written empty, as PowerPoint writes them.
 var custLists = []string{"avLst", "gdLst", "ahLst", "cxnLst"}
 
 // newRect is the text rectangle of a new custom geometry: the whole box,

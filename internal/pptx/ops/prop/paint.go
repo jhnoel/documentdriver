@@ -104,7 +104,7 @@ func writeFill(h *edit.Handle, f derive.Fill) error {
 	switch {
 	case kind == "cxnSp" && f.Type != "none":
 		// Connectors draw no fill (design: connectors have no fill); the
-		// a:noFill PowerPoint and pdraw write on them is settable.
+		// a:noFill PowerPoint writes on them is settable.
 		return fmt.Errorf("%w: a connector's fill is never drawn; only \"none\" can be set", ErrNoProperty)
 	case kind != "sp" && kind != "grpSp" && kind != "cxnSp":
 		return fmt.Errorf("%w: a %s has no fill", ErrNoProperty, edit.KindName(kind))

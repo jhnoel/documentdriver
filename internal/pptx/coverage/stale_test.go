@@ -26,11 +26,6 @@ func TestCommittedReportIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prof, err := LoadProfile(filepath.Join(dir, ProfileFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.AddParity(u, prof)
 	want, err := MarshalStable(r)
 	if err != nil {
 		t.Fatal(err)
@@ -45,68 +40,6 @@ func TestCommittedReportIsCurrent(t *testing.T) {
 		}
 		if !bytes.Equal(got, f.want) {
 			t.Errorf("eval/coverage/%s is stale: run go run ./tools/coverage", f.name)
-		}
-	}
-}
-
-// TestProfileMatchesUniverse fails when the committed pdraw profile names
-// paths or values the committed universe does not have: the universe was
-// regenerated without rebuilding the profile (eval/parity/build.sh, then
-// go run ./tools/coverage --profile). Every path must also fall in a named
-// parity area, so that a new kind of item is placed on purpose.
-func TestProfileMatchesUniverse(t *testing.T) {
-	u := loadUniverse(t)
-	p, err := LoadProfile(filepath.Join(repoRoot(), "eval", "coverage", ProfileFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p.Commit == "" || len(p.Decks) == 0 || len(p.Paths) == 0 {
-		t.Fatalf("%s is empty: build it with eval/parity/build.sh and go run ./tools/coverage --profile", ProfileFile)
-	}
-	by := u.ByPath()
-	for path := range p.Paths {
-		it := by[path]
-		if it == nil {
-			t.Errorf("%s names %s, which is not in universe.json", ProfileFile, path)
-			continue
-		}
-		if parityArea(path) == "other" {
-			t.Errorf("%s: no parity area for %s: extend parityArea", ProfileFile, path)
-		}
-	}
-	for path, vals := range p.Values {
-		it := by[path]
-		if it == nil || it.Enum == "" {
-			t.Errorf("%s counts values of %s, which is not an enumerated universe item", ProfileFile, path)
-			continue
-		}
-		for v := range vals {
-			ok := false
-			for _, e := range u.Enums[it.Enum] {
-				ok = ok || e == v
-			}
-			if !ok {
-				t.Errorf("%s: %s = %q is not in enumeration %s", ProfileFile, path, v, it.Enum)
-			}
-		}
-	}
-}
-
-// TestParityExemptionsAreUsed fails on an exemption that matches no
-// profile item: the list stays small by dropping what no longer applies.
-func TestParityExemptionsAreUsed(t *testing.T) {
-	p, err := LoadProfile(filepath.Join(repoRoot(), "eval", "coverage", ProfileFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range ParityExemptions {
-		c := &Claim{Paths: e.Patterns}
-		used := false
-		for path := range p.Paths {
-			used = used || c.Matches(path)
-		}
-		if !used {
-			t.Errorf("parity exemption %q matches no profile path: remove it", e.Patterns)
 		}
 	}
 }

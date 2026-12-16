@@ -271,7 +271,7 @@ var Claims = []*Claim{
 	}, Note: "all six colour types, with modifiers; a system colour's lastClr is the displayed hex given without modifiers, or the one it already has"},
 	{By: "prop.Fill (connectors: none only)", Dim: Write, Status: RoundTripLaw, Paths: []string{
 		"p:cxnSp/p:spPr/a:noFill",
-	}, Note: "a connector's fill is never drawn (design: connectors have no fill); the a:noFill PowerPoint and pdraw write is settable"},
+	}, Note: "a connector's fill is never drawn (design: connectors have no fill); the a:noFill PowerPoint writes is settable"},
 	{By: "prop.Line", Dim: Write, Status: RoundTripLaw, Paths: []string{
 		spPrOwners + "/p:spPr/a:ln", spPrOwners + "/p:spPr/a:ln/@{w,cap}",
 		spPrOwners + "/p:spPr/a:ln/{a:noFill,a:solidFill}",

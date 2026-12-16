@@ -106,8 +106,7 @@ A [review] rule is still a rule; when you automate one, change its mark.
 - Paths are repo-relative. Find the root with `internal/repo`; never write
   an absolute home, temp or user path into a tracked file **[enforced:
   `TestNoAbsoluteHomePaths`]**. Overrides come from flags or environment
-  variables (`PPTX_CORPUS`, `DOCX_CORPUS`, `PPTORACLE_WORKDIR`,
-  `PDRAW_REPO`).
+  variables (`PPTX_CORPUS`, `DOCX_CORPUS`, `PPTORACLE_WORKDIR`).
 - Credentials come from the environment or the caller, never from code,
   files in the repo, or the keychain.
 - Data stays out of git: `corpus/`, `eval/bundles/` and `results/` are

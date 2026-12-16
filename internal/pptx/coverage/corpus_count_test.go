@@ -51,7 +51,7 @@ func TestCountDeepGroups(t *testing.T) {
 	u := loadUniverse(t)
 	deck := filepath.Join(t.TempDir(), "deep.pptx")
 	writeZip(t, deck, map[string]string{"ppt/slides/slide1.xml": string(testdeck.DeepGroupsSlide(tree.MaxDepth))})
-	c, err := countDecks(u, []string{deck}, "", false)
+	c, err := CountCorpus(u, []string{deck}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,28 +62,21 @@ func TestCountDeepGroups(t *testing.T) {
 
 // TestCountOutside is the regression test for the stack overflow in
 // tools/coverage --corpus: an element outside the universe is recorded,
-// in the corpus count and (inside objects only) in the profile count.
+// inside an object and at slide level.
 func TestCountOutside(t *testing.T) {
 	u := loadUniverse(t)
 	deck := filepath.Join(t.TempDir(), "outside.pptx")
 	writeZip(t, deck, map[string]string{"ppt/slides/slide1.xml": outsideSlide})
-	for _, objOnly := range []bool{false, true} {
-		c, err := countDecks(u, []string{deck}, "", objOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if c.Decks != 1 || c.Unreadable != 0 {
-			t.Fatalf("objOnly=%v: decks=%d unreadable=%d", objOnly, c.Decks, c.Unreadable)
-		}
-		if got := c.Outside["p:sp/x:unknown"]; got != 1 {
-			t.Errorf("objOnly=%v: outside p:sp/x:unknown = %d, want 1 (%v)", objOnly, got, c.Outside)
-		}
-		want := int64(1)
-		if objOnly {
-			want = 0
-		}
-		if got := c.Outside["p:sld/x:unknown"]; got != want {
-			t.Errorf("objOnly=%v: outside p:sld/x:unknown = %d, want %d (%v)", objOnly, got, want, c.Outside)
+	c, err := CountCorpus(u, []string{deck}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Decks != 1 || c.Unreadable != 0 {
+		t.Fatalf("decks=%d unreadable=%d", c.Decks, c.Unreadable)
+	}
+	for _, path := range []string{"p:sp/x:unknown", "p:sld/x:unknown"} {
+		if got := c.Outside[path]; got != 1 {
+			t.Errorf("outside %s = %d, want 1 (%v)", path, got, c.Outside)
 		}
 	}
 }

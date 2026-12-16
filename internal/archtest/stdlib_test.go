@@ -13,7 +13,6 @@ import (
 var handSortedGrandfathered = map[string]string{
 	"eval/cmd/pptxbench/main.go":       "not in cleanup chunk E's owns; hand sort left for a follow-up",
 	"internal/ooxml/edit/place.go":     "not in cleanup chunk E's owns; hand sort left for a follow-up",
-	"internal/pptx/coverage/parity.go": "not in cleanup chunk E's owns; hand sort left for a follow-up",
 	"internal/pptx/coverage/report.go": "not in cleanup chunk E's owns; hand sort left for a follow-up",
 	"internal/xlsx/edit/sheet.go":      "locals are sorted by worksheetRank, a custom schema order, not alphabetical; slices.Sorted would change patch order",
 }

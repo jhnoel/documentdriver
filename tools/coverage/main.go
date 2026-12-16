@@ -1,6 +1,6 @@
 // Command coverage writes the coverage tracker under eval/coverage:
 //
-//	go run ./tools/coverage [--xsd zip] [--corpus dir] [--profile dir] [--out dir]
+//	go run ./tools/coverage [--xsd zip] [--corpus dir] [--out dir]
 //
 // universe.json is the enumerated universe, generated from the pinned
 // ECMA-376 transitional schemas only when --xsd names the schema zip
@@ -10,10 +10,6 @@
 // the corpus manifest (<corpus>/manifest.jsonl unless --manifest says
 // otherwise), refreshed only when --corpus names the corpus directory
 // (PPTX_CORPUS). coverage.json and coverage.md are
-// pdraw-profile.json holds what pdraw's output uses inside objects (every
-// universe path and enumerated value, with counts), refreshed only when
-// --profile names the output directory of eval/parity/build.sh.
-// coverage.json and coverage.md, with their "pdraw parity" section, are
 // always rebuilt from those files, the registry of what each reader
 // and codec honours (internal/pptx/coverage) and the operation matrix.
 // internal/pptx/coverage's tests fail when the committed coverage.json is
@@ -34,21 +30,20 @@ func main() {
 	xsd := flag.String("xsd", "", "schema zip to regenerate universe.json from ("+coverage.SchemaURL+")")
 	corpus := flag.String("corpus", "", "corpus directory to refresh corpus.json from (PPTX_CORPUS)")
 	out := flag.String("out", filepath.Join("eval", "coverage"), "output directory")
-	profile := flag.String("profile", "", "pdraw reference set (the output directory of eval/parity/build.sh) to refresh "+coverage.ProfileFile+" from")
 	manifest := flag.String("manifest", "", "corpus manifest (default <corpus>/manifest.jsonl)")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(*xsd, *corpus, *profile, *out, *manifest); err != nil {
+	if err := run(*xsd, *corpus, *out, *manifest); err != nil {
 		fmt.Fprintln(os.Stderr, "coverage:", err)
 		os.Exit(1)
 	}
 }
 
 // run regenerates the requested coverage files under out and returns any error.
-func run(xsd, corpus, profile, out, manifest string) error {
+func run(xsd, corpus, out, manifest string) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
@@ -87,20 +82,6 @@ func run(xsd, corpus, profile, out, manifest string) error {
 			return err
 		}
 	}
-	pPath := filepath.Join(out, coverage.ProfileFile)
-	if profile != "" {
-		p, err := coverage.BuildProfile(u, profile)
-		if err != nil {
-			return err
-		}
-		if err := write(pPath, p); err != nil {
-			return err
-		}
-	}
-	prof, err := coverage.LoadProfile(pPath)
-	if err != nil {
-		return fmt.Errorf("%w (generate it with --profile)", err)
-	}
 	counts, err := coverage.LoadCounts(cPath)
 	if err != nil {
 		return err
@@ -109,7 +90,6 @@ func run(xsd, corpus, profile, out, manifest string) error {
 	if err != nil {
 		return err
 	}
-	rep.AddParity(u, prof)
 	if err := write(filepath.Join(out, coverage.ReportFile), rep); err != nil {
 		return err
 	}

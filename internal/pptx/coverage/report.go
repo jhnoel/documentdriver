@@ -127,7 +127,6 @@ type Report struct {
 	Operations []ReportOp         `json:"operations"`
 	Claims     []ReportClaim      `json:"claims"`
 	Items      []ReportItem       `json:"items"`
-	Parity     *Parity            `json:"parity,omitempty"`
 }
 
 // ReportClaim lists a registry claim and how many items it decides.
@@ -383,7 +382,6 @@ func (r *Report) Markdown() []byte {
 	w("Weight is the number of occurrences of an item in the corpus (slides' objects and slide-level context, layouts' colour maps, masters' colour maps and text styles, the presentation, themes); ")
 	w("object weight counts occurrences inside objects only. %d occurrences fell outside the universe (extensions, mc:AlternateContent).\n\n", r.Corpus.Outside)
 
-	r.parityMarkdown(&b)
 	w("## Headline\n\n")
 	all, obj := r.totalWeight()
 	share := func(s Summary, sts ...Status) (float64, float64, float64) {

@@ -1087,8 +1087,8 @@ the view's colour, fill, line, arrow and adjust formatting into
   `txBox` on a connector fails at compile.
 - Connector fill (2026-11-13): connectors were refused fills by design
   ("connectors have no fill": every tabulated connector path is
-  unfilled, so a fill is never drawn). PowerPoint and pdraw nevertheless
-  write `a:noFill` in a connector's `spPr`. The read model and the fill
+  unfilled, so a fill is never drawn). PowerPoint nevertheless
+  writes `a:noFill` in a connector's `spPr`. The read model and the fill
   codec now read a connector's own fill (its `spPr` only: a style's
   fill reference shows nothing, and no fill is no value, not an
   omission), and a plan can set `"fill": "none"`; any other fill on a
@@ -1411,7 +1411,7 @@ these was checked against PowerPoint; the smoke pairs are ready for
   xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main"
   r:embed="rIdN"/></a:ext>`, appended after any other extension
   (`Handle.AppendExt`, a placed insert in `edit/schema.go`; `a:extLst`
-  through `Ensure`). pdraw's emitter writes the same. The fallback is the
+  through `Ensure`). The fallback is the
   agent's: `image` is required with `svg`, and the tool never rasterises
   (the standard library has no SVG renderer, and a fallback of its own
   making would be a decision). Replacing `image` on a picture that shows
@@ -1499,12 +1499,10 @@ these was checked against PowerPoint; the smoke pairs are ready for
   image, crop, fit, fill rectangle and locks as round-trip-law, checked by
   the probes (the probe picture now carries an SVG blip; the extension
   URI is probed with the SVG and useLocalDpi URIs). The wildcard content
-  of the extension (`(a:CT_Blip)/a:extLst/a:ext/*`, where pdraw's
+  of the extension (`(a:CT_Blip)/a:extLst/a:ext/*`, where
   `asvg:svgBlip` sits) cannot be probed, since only a non-goal claim
-  decides an `xsd:any`, so it is exempt from both requirements with that
-  reason. pdraw parity moved from 145 of 185 items (78.4%) to 156
-  (84.3%); read-modelled 162 → 170, settable 126 → 132; no picture item
-  fails. The operation matrix gains `object.set` rows for `image, svg`,
+  decides an `xsd:any`. The operation matrix gains `object.set` rows
+  for `image, svg`,
   `crop, fit, fillRect` and `locks`, and `object.add` of a picture is
   implemented.
 
@@ -1743,7 +1741,7 @@ Corpus run, 2026-11-12, 1024 decks (7 listed but missing, 1 unreadable):
 
 ### Formatting, body settings and links (2026-11-13)
 
-Added for parity with pdraw's text boxes and labels and for the
+Added for text boxes and labels and for the
 paragraph and run properties with corpus weight. None of it was checked
 against PowerPoint; the smoke pairs are ready for `pptoracle smoke`.
 
@@ -1904,7 +1902,7 @@ missing, 2 unreadable), after these changes:
   property: autofit modes and scale, vertical text, columns, body
   flags, spacing, indents and tabs, bullets, strike, baseline, caps,
   letter spacing, highlight, hyperlinks shared and new, language, alt
-  text, hidden, txBox, connector noFill, a pdraw-style text box) was
+  text, hidden, txBox, connector noFill, a plain text box) was
   written from the PowerPoint-authored `connectors.pptx` and
   `spade-standards-roadmap.pptx` for `pptoracle smoke --all`; not yet
   opened in PowerPoint.
@@ -1974,11 +1972,11 @@ supersedes "custGeom is read-only until M4" under Codecs.
   replaces `a:prstGeom` by `a:custGeom` in the same choice slot. The new
   custGeom is `<a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="l"
   t="t" r="r" b="b"/><a:pathLst>`. PowerPoint writes all four lists, empty
-  for freeforms without handles; pdraw writes the same empty lists. For
+  for freeforms without handles. For
   the rectangle the corpus has two forms: `l="0" t="0" r="r" b="b"` (1339
   occurrences, 1244 of them in one PowerPoint 12 deck) and `l t r b` (117);
   every PowerPoint freeform with connsite guides (66) uses `l t r b`, and
-  both mean the whole box, so new geometries use it. pdraw's literal
+  both mean the whole box, so new geometries use it. A literal
   `0 0 cx cy` means the same box at its size but does not follow a
   resize. Writing a preset (`geom`) over a custom geometry is the
   explicit switch back; adjust values of a preset are not carried into a
@@ -2003,7 +2001,7 @@ supersedes "custGeom is read-only until M4" under Codecs.
 - Paths go on shapes and pictures (a picture is clipped to it). A
   connector is drawn by its preset, so a path on one is refused; an open
   polyline is a shape with `fill: "none"`, arrows through the existing
-  line head and tail, as pdraw draws it.
+  line head and tail.
 
 ### Groups
 
@@ -2062,11 +2060,9 @@ supersedes "custGeom is read-only until M4" under Codecs.
 
 ### Coverage and laws
 
-- pdraw parity (coverage.md): 145/185 items (78.4%) before, 167/185
-  (90.3%) after; read-modelled 162 → 168, settable 126 → 148. All 22
-  geometry items that failed (the custGeom lists, path, w, h, moveTo and
-  lnTo with their points, ahLst, rect and its attributes) now have
-  parity. The headline: settable by plans 7.0% → 8.1% of items, 18.1% →
+- The custGeom lists, path, w, h, moveTo and lnTo with their points,
+  ahLst, rect and its attributes are now shown and settable. The
+  headline: settable by plans 7.0% → 8.1% of items, 18.1% →
   38.6% of corpus weight, 21.6% → 70.0% of object weight (custom path
   points are most of the corpus's object weight).
 - Operation matrix: object.set `path` and `custom (cxn, rect)`
@@ -2676,42 +2672,6 @@ Added 2026-11-13 so that coverage is measured, not claimed
   Body insets, anchor and wrap are read but not writable, although
   "Properties" lists them as writable. Graphic frames, read-only in the
   design, accept name, transform, move, delete, duplicate and reorder.
-- pdraw parity (2026-11-13): the requirement is at least parity with the
-  sibling project pdraw for the styles pdraw uses. `eval/parity/build.sh`
-  builds pdraw's CLI (read-only use of its repo; cargo's target directory
-  only) and runs `pdraw create` over its skill examples (positioned,
-  method, branching, communication, leader, loss lanes), the benchmark's
-  positioned branching example, `eval/parity/examples/vocabulary.pdrawml`
-  (dashed boxes, bottom and top labels, arrows at both ends, elbow and
-  straight connectors, plain and arrowed polylines, which the upstream
-  examples leave out) and a PNG and an SVG image, into a scratch
-  directory, recording pdraw's commit (`-dirty` if its tracked files have
-  uncommitted changes). Decks are never committed.
-  `go run ./tools/coverage --profile <dir>` counts those decks with the
-  corpus counter, restricted to objects, into `pdraw-profile.json`: every
-  universe path and enumerated value pdraw's output uses, with counts.
-  pdraw's emitter has no roundRect and no object groups (only the
-  spTree root), so neither is in the profile; the profile is what it
-  does emit, not the vocabulary one might expect. Without `--profile`
-  the profile is read as committed, so `make check` needs no pdraw build.
-  The "pdraw parity" section of `coverage.md` (and `parity` in
-  `coverage.json`) looks every profile item up in the registry: parity
-  needs read-modelled and settable (round-trip-law or write-codec), the
-  headline gives both as counts and percentages, and the items that fail
-  are listed by area (geometry, line, fill, connector glue, text body,
-  paragraph, run, picture, group, non-visual properties). Derived items
-  (object roots and shared-type roots: strongest status of their
-  content) are listed but not counted. Exemptions from the settable
-  requirement are explicit in `ParityExemptions` and kept small: shape
-  ids (allocated, referenced by glue), relationship ids, the SVG
-  extension list, wrapper elements without a value of their own (their
-  attributes and children are separate items), and the proofing `dirty`
-  flag (also exempt from reading). Transform children (`a:off`, `a:ext`,
-  `a:chOff`, `a:chExt`) need no exemption: the transform codec settles
-  them at their parent and the registry marks them settable. Tests fail
-  when the committed report is stale against the registry or the profile,
-  when the profile names items the universe lacks, when a path has no
-  area, and when an exemption matches nothing.
 - Fixed 2026-11-13 (each described where it now lives under M3): values
   are validated at compile against tables generated from the same
   schemas ("Schema values"); all six colour types take modifiers
@@ -2733,13 +2693,10 @@ Added 2026-11-13 so that coverage is measured, not claimed
   refused-by-design, and a row for `object.set` `text` (anchor, wrap,
   insets) is implemented for shapes.
 - Text formatting, body settings, non-visual properties and connector
-  fill (2026-11-13, "Text writes (M3)"): every pdraw parity item in the
-  text body, run, non-visual and fill areas now has parity
+  fill (2026-11-13, "Text writes (M3)"): the items that were
+  missing are now shown and settable
   (`bodyPr/a:spAutoFit`, `rPr/@lang`, `cNvPr/@descr` on shapes and
-  connectors, `cNvSpPr` and `@txBox`, `p:cxnSp/p:spPr/a:noFill`): parity
-  145 → 152 of 185 items (78.4% → 82.2%; paths 116 → 123 of 156, 74.4%
-  → 78.8%; read-modelled 162 → 169, settable 126 → 132). What still
-  fails is geometry (`custGeom`) and pictures, other work. The overall
+  connectors, `cNvSpPr` and `@txBox`, `p:cxnSp/p:spPr/a:noFill`). The overall
   headline: read-modelled 16.4% → 17.9% of items (57.2% → 58.9% of
   corpus weight, 78.5% → 82.6% of object weight); settable 7.0% → 8.2%
   (18.1% → 19.5%, 21.6% → 25.1%); settable or carried 31.9% → 31.9%

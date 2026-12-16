@@ -55,7 +55,7 @@ var Operations = []OpRow{
 	{Op: "object.set", Field: "fill", Cells: map[string]OpStatus{"shape": Implemented, "connector": RefusedByDesign, "group": Implemented, "picture": RefusedByDesign, "other": OpNonGoal},
 		Notes: map[string]string{"connector": "a connector's fill is never drawn: only none (fill none row)", "picture": "a picture's fill is its image"}},
 	{Op: "object.set", Field: "fill none", Cells: map[string]OpStatus{"shape": Implemented, "connector": Implemented, "group": Implemented, "picture": RefusedByDesign, "other": OpNonGoal},
-		Notes: map[string]string{"connector": "a:noFill, as PowerPoint and pdraw write it on connectors", "picture": "a picture's fill is its image"}},
+		Notes: map[string]string{"connector": "a:noFill, as PowerPoint writes it on connectors", "picture": "a picture's fill is its image"}},
 	{Op: "object.set", Field: "line", Cells: map[string]OpStatus{"shape": Implemented, "connector": Implemented, "group": RefusedByDesign, "picture": Implemented, "other": OpNonGoal},
 		Notes: map[string]string{"group": "a group has no outline"}},
 	{Op: "object.set", Field: "from_glue, to_glue", Cells: map[string]OpStatus{"shape": RefusedByDesign, "connector": Implemented, "group": RefusedByDesign, "picture": RefusedByDesign, "other": OpNonGoal},

@@ -80,17 +80,10 @@ type counter struct {
 	items map[string]*Item
 	c     *Counts
 	obj   bool // inside an object
-	// objOnly restricts enumerated values and outside counts to objects
-	// too (Paths and ObjectPaths are always both kept): a profile of
-	// objects must not count a theme's or a master's values.
-	objOnly bool
 }
 
 // outside counts an element or attribute the universe has no item for.
 func (k *counter) outside(path string) {
-	if k.objOnly && !k.obj {
-		return
-	}
 	k.c.Outside[path]++
 }
 
@@ -110,12 +103,7 @@ func (k *counter) count(path string) {
 // colour, font and format schemes of themes. Layout and master
 // placeholders are not counted as objects.
 func CountCorpus(u *Universe, decks []string, label string) (*Counts, error) {
-	return countDecks(u, decks, label, false)
-}
-
-// countDecks counts universe paths across the given decks.
-func countDecks(u *Universe, decks []string, label string, objOnly bool) (*Counts, error) {
-	k := &counter{objOnly: objOnly, items: u.ByPath(), c: &Counts{Corpus: label, Paths: map[string]int64{}, ObjectPaths: map[string]int64{}, Values: map[string]map[string]int64{}, Outside: map[string]int64{}}}
+	k := &counter{items: u.ByPath(), c: &Counts{Corpus: label, Paths: map[string]int64{}, ObjectPaths: map[string]int64{}, Values: map[string]map[string]int64{}, Outside: map[string]int64{}}}
 	for _, d := range decks {
 		if _, err := os.Stat(d); err != nil {
 			k.c.Missing++
@@ -292,7 +280,7 @@ func (k *counter) walk(e *tree.Node, parentPath string) {
 			continue
 		}
 		k.count(ap)
-		if ai.Enum != "" && (k.obj || !k.objOnly) {
+		if ai.Enum != "" {
 			m := k.c.Values[ap]
 			if m == nil {
 				m = map[string]int64{}

@@ -484,7 +484,7 @@ func checkAdd(s *AddSpec) error {
 			return errors.New("box: a connector is placed by from and to, not by box, rot or flips")
 		}
 		if s.Fill.Set && !s.Fill.V.None {
-			return errors.New("fill: a connector's fill is never drawn: only \"none\" (a:noFill, as PowerPoint and pdraw write it)")
+			return errors.New("fill: a connector's fill is never drawn: only \"none\" (a:noFill, as PowerPoint writes it)")
 		}
 		if s.TxBox.Set {
 			return errors.New("tx_box is for shapes")
