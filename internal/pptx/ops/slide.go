@@ -62,7 +62,7 @@ func (t *Tx) slideAt(field, slide string) (string, error) {
 	part, err := t.slidePart(slide)
 	if errors.Is(err, edit.ErrBadAddress) {
 		e := cli.Errorf(cli.CodeNotFound, field, "%s", strings.TrimPrefix(err.Error(), "edit: "))
-		e.Hint = "slides are as `pptx read` lists them, such as slide3"
+		e.Hint = "slides are as `" + cli.Spell("pptx", "read") + "` lists them, such as slide3"
 		e.Cause = err
 		return "", e
 	}

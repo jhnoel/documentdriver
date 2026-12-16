@@ -350,7 +350,7 @@ func opRefusal(i int, err error) error {
 	}
 	if errors.Is(err, edit.ErrNotFound) {
 		e := cli.Errorf(cli.CodeNotFound, path, "%v", err)
-		e.Hint = "addresses are as `vsdx read` shows them, such as page0/s1"
+		e.Hint = "addresses are as `" + cli.Spell("vsdx", "read") + "` shows them, such as page0/s1"
 		return e
 	}
 	if u, ok := errors.AsType[*edit.Unreadable](err); ok {

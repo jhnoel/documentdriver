@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/htmlx"
 	"github.com/jhnoel/documentdriver/internal/linkurl"
 )
@@ -473,7 +474,7 @@ func (e *ImageSourceError) Error() string {
 	if strings.HasPrefix(e.Src, "assets/") {
 		return `<img src="` + e.Src + `"> is read's address of an image of the document it read; ` +
 			`a new document builds an image from its bytes: put the asset's data_url from ` +
-			"`docx read <file> --kind assets` in src"
+			"`" + cli.Spell("docx", "read <file> --kind assets") + "` in src"
 	}
 	return "an image's src is a data: URL (data:<mime>;base64,<bytes>); create fetches nothing"
 }

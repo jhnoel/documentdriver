@@ -114,7 +114,7 @@ func layoutAt(list []layoutRef, arg string) (layoutRef, error) {
 	switch len(found) {
 	case 0:
 		e := cli.Errorf(cli.CodeNotFound, "layout", "the deck has no slide layout %q", arg)
-		e.Hint = "layouts are as `pptx read` lists them, such as slideLayout2"
+		e.Hint = "layouts are as `" + cli.Spell("pptx", "read") + "` lists them, such as slideLayout2"
 		return layoutRef{}, e
 	case 1:
 		return found[0], nil

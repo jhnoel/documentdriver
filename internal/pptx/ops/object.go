@@ -144,7 +144,7 @@ func (c *compiler) addr(field, at string, wantObject bool) (slide, id string, ok
 			c.fail(field, "%q names a slide; this operation needs an object, such as %s/s17", at, at)
 			return "", "", false
 		case nested && !edit.ValidObjectID(rest):
-			c.fail(field, "%q is not an object address; after a slide alias comes s and an object id as pptx read shows it, such as $%s/s17", at, name)
+			c.fail(field, "%q is not an object address; after a slide alias comes s and an object id as %s shows it, such as $%s/s17", at, cli.Spell("pptx", "read"), name)
 			return "", "", false
 		default:
 			id = rest
@@ -160,7 +160,7 @@ func (c *compiler) addr(field, at string, wantObject bool) (slide, id string, ok
 			return "", "", false
 		}
 		if (id != "" || strings.Contains(at, "/")) && !edit.ValidObjectID(id) {
-			c.fail(field, "%q is not an object address; an object is s and its id as pptx read shows it, such as slide3/s17 (slide3/s17~2 for the second sharing id 17), or an alias $name", at)
+			c.fail(field, "%q is not an object address; an object is s and its id as %s shows it, such as slide3/s17 (slide3/s17~2 for the second sharing id 17), or an alias $name", at, cli.Spell("pptx", "read"))
 			return "", "", false
 		}
 	}
@@ -405,7 +405,7 @@ func (c *compiler) compile(spec PlanOp, units prop.Units) Op {
 		return op
 	case *SlideAddSpec:
 		if s.Layout == "" {
-			c.fail("layout", "layout is empty; give a layout as pptx read lists it, such as slideLayout2")
+			c.fail("layout", "layout is empty; give a layout as %s lists it, such as slideLayout2", cli.Spell("pptx", "read"))
 		}
 		op := &SlideAdd{Layout: s.Layout}
 		op.To, op.Position = c.beside(s.To, s.Pos, "the slide", "at the end of the deck")
@@ -615,7 +615,7 @@ func addrNotFound(field, addr string, err error) error {
 		why = strings.TrimPrefix(why, p)
 	}
 	e := cli.Errorf(cli.CodeNotFound, field, "%s names nothing in the deck: %s", addr, why)
-	e.Hint = "addresses are as `pptx read` shows them, such as slide3/s17"
+	e.Hint = "addresses are as `" + cli.Spell("pptx", "read") + "` shows them, such as slide3/s17"
 	e.Cause = err
 	return e
 }

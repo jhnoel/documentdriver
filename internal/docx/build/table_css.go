@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -176,7 +177,7 @@ func (w cssWriter) decl(name, v string, all map[string]string) error {
 		}
 		return w.side("tblBorders", "tcBorders", strings.TrimPrefix(name, "border-"), kv...)
 	}
-	return styleErr("%s is not a table property docx stores (docx help html)", name)
+	return styleErr("%s is not a table property docx stores (%s)", name, cli.Spell("docx", "help html"))
 }
 
 // width writes a preferred width: auto, a percentage or points, a

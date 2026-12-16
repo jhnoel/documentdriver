@@ -184,7 +184,7 @@ func opError(i int, err error) *cli.Error {
 		e.Message = "the target stores a value this operation needs in a form that cannot be read"
 	case errors.Is(err, edit.ErrNoObject), errors.Is(err, edit.ErrBadAddress):
 		e.Code = cli.CodeNotFound
-		e.Hint = "addresses are as `pptx read` shows them, such as slide3/s17"
+		e.Hint = "addresses are as `" + cli.Spell("pptx", "read") + "` shows them, such as slide3/s17"
 	}
 	return e
 }

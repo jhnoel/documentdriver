@@ -340,7 +340,7 @@ func checkGlue(s string) error {
 		return nil
 	}
 	if _, ok := edit.ParseAlias(obj); !ok && !edit.ValidObjectID(obj) {
-		return fmt.Errorf("glue %q: %q is not an object on the connector's slide; want object:site as pptx read shows it, such as s12:3, s12~2:3 or $cache:1, or none", s, obj)
+		return fmt.Errorf("glue %q: %q is not an object on the connector's slide; want object:site as %s shows it, such as s12:3, s12~2:3 or $cache:1, or none", s, obj, cli.Spell("pptx", "read"))
 	}
 	return nil
 }

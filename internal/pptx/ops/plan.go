@@ -59,7 +59,7 @@ var Ops = []OpDef{
 	{Name: "object.add", New: func() PlanOp { return &AddSpec{} },
 		Summary: "Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), from and to, first (h or v) for elbow presets, and from_glue and to_glue (\"s12:3\", \"$name:1\" or \"none\"); a picture takes image and box. name is required (\"\" allowed)."},
 	{Name: "object.set", New: func() PlanOp { return &SetSpec{} },
-		Summary: "Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `pptx read` shows."},
+		Summary: "Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `" + cli.Spell("pptx", "read") + "` shows."},
 	{Name: "object.move", New: func() PlanOp { return &MoveSpec{} },
 		Summary: "Translate the object by dx, dy, applied to the exact stored position."},
 	{Name: "object.delete", New: func() PlanOp { return &DeleteSpec{} }, Summary: "Delete the object."},
@@ -540,7 +540,7 @@ type TextReplaceSpec struct {
 // SlideAddSpec is slide.add: a new slide made from the layout, at the
 // end of the deck or before or after the slide to.
 type SlideAddSpec struct {
-	Layout string      `json:"layout" doc:"A slide layout as pptx read lists it, such as slideLayout2."`
+	Layout string      `json:"layout" doc:"A slide layout as read lists it, such as slideLayout2."`
 	Alias  Opt[string] `json:"as" doc:"An alias for the new slide: $name names it in later operations, as a slide and as the first segment of an object address ($name/s2)."`
 	To     Opt[string] `json:"to" doc:"A slide to place the new slide beside, such as slide1; with position."`
 	Pos    Opt[string] `json:"position" enum:"before,after" doc:"before or after to; only with to."`
