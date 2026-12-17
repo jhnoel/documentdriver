@@ -83,6 +83,14 @@ func wheelName(pyVersion string, tags []string) string {
 	return distName + "-" + pyVersion + "-py3-none-" + strings.Join(tags, ".") + ".whl"
 }
 
+// scriptsDir is the wheel's directory of installed programs: an
+// installer copies what is under it into the environment's scripts
+// directory (bin/ of a venv), which puts documentdriver on PATH for pip,
+// uv tool install and uvx (the wheel spec's .data/scripts).
+func scriptsDir(pyVersion string) string {
+	return distName + "-" + pyVersion + ".data/scripts/"
+}
+
 // distInfo is the wheel's .dist-info directory.
 func distInfo(pyVersion string) string {
 	return distName + "-" + pyVersion + ".dist-info"
@@ -205,6 +213,11 @@ func metadata(pyVersion string) []byte {
 		"no libc) that reads and edits " + names + " documents for\n" +
 		"agents, with one JSON result or one errors object per call. Wheels exist\n" +
 		"for linux x86_64 and aarch64 (glibc and musl) and macOS arm64.\n\n" +
+		"Installing puts the program on PATH as `documentdriver`:\n\n" +
+		"```sh\nuv tool install documentdriver   # or: pip install documentdriver\n" +
+		"uvx " + cli.Spell("docx", "read report.docx") + "   # once, without installing\n" +
+		"```\n\n" +
+		"From Python, the package runs it for you:\n\n" +
 		"```python\nimport documentdriver\n\n" +
 		"with open(\"report.docx\", \"rb\") as f:\n" +
 		"    data = f.read()\n" +
@@ -244,14 +257,15 @@ func wheelMeta(tags []string) []byte {
 }
 
 // makeWheel builds the wheel for one platform: the import package, the
-// generated digests, the binaries under documentdriver/bin, and the
+// generated digests, the binaries under the scripts directory
+// (scriptsDir), and the
 // .dist-info files (the licence files under licenses/) with RECORD last. The bytes are a function of the
 // inputs: sorted entries, one fixed time, fixed modes.
 func makeWheel(pyVersion string, tags []string, pkg pyPackage, bins map[string][]byte) ([]byte, error) {
 	files := append([]wheelFile(nil), pkg.Files...)
 	files = append(files, wheelFile{Name: distName + "/_digests.py", Data: digestsModule(pyVersion, bins)})
 	for _, name := range sortedKeys(bins) {
-		files = append(files, wheelFile{Name: distName + "/bin/" + name, Data: bins[name], Exec: true})
+		files = append(files, wheelFile{Name: scriptsDir(pyVersion) + name, Data: bins[name], Exec: true})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
 	info := distInfo(pyVersion)

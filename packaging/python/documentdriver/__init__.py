@@ -16,16 +16,20 @@ run(None, ...) leaves the format out: the program takes it from the
 document, and the result's "format" says which it was.
 
 command("docx") returns the argv prefix of one format's commands, and
-binary() the executable's path, to run it yourself.
+binary() the executable's path, to run it yourself. Installing the wheel
+also puts the documentdriver command on PATH (pip install, uv tool
+install, uvx), and python -m documentdriver runs it.
 
 binary() checks the file against the SHA-256 recorded when the wheel was
 built and raises if it differs, so a damaged or replaced install fails
 loudly instead of running something else.
 """
 
+import csv
 import hashlib
 import os
 import stat
+import sysconfig
 
 from ._digests import DIGESTS, TOOLS, VERSION
 from ._run import DEFAULT_TIMEOUT, STDERR_CAP, STDOUT_CAP, EngineError, Run, run
@@ -54,6 +58,40 @@ def command(tool):
     return [binary(), tool]
 
 
+def _installed(name):
+    """Return where the installer put the program `name`.
+
+    The wheel ships it in its scripts directory, which the installer
+    copies to the environment's bin/ (a venv, --user, --prefix, --target
+    or a uv tool all differ), so the path comes from this distribution's
+    own RECORD, beside the package; then bin/ beside the package (where
+    pip install --target puts it); then the interpreter's scripts
+    directory. Raises RuntimeError when neither has it.
+    """
+    site = os.path.dirname(_HERE)
+    record = os.path.join(site, "%s-%s.dist-info" % (_PROGRAM, VERSION), "RECORD")
+    tried = []
+    try:
+        with open(record, newline="", encoding="utf-8") as f:
+            for row in csv.reader(f):
+                parts = row[0].replace("\\", "/").split("/") if row else []
+                if len(parts) >= 2 and parts[-1] == name and parts[-2] in ("bin", "Scripts") and parts[0] != _PROGRAM:
+                    tried.append(os.path.normpath(os.path.join(site, row[0])))
+    except OSError:
+        pass
+    tried.append(os.path.join(site, "bin", name))  # pip install --target: RECORD names a temporary layout
+    scripts = sysconfig.get_path("scripts")
+    if scripts:
+        tried.append(os.path.join(scripts, name))
+    for path in tried:
+        if os.path.isfile(path):
+            return path
+    raise RuntimeError(
+        "documentdriver: the %s program is not installed beside this package (looked in %s); "
+        "reinstall documentdriver==%s" % (name, ", ".join(tried) or record, VERSION)
+    )
+
+
 def binary(name=_PROGRAM):
     """Return the absolute path of the bundled documentdriver executable.
 
@@ -68,7 +106,7 @@ def binary(name=_PROGRAM):
             "documentdriver has no binary %r: it is one program, %s; "
             "command(%r) gives the argv prefix of a format's commands" % (name, _PROGRAM, name)
         )
-    path = os.path.join(_HERE, "bin", name)
+    path = _installed(name)
     if path in _checked:
         return path
     h = hashlib.sha256()

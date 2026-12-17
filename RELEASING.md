@@ -13,7 +13,7 @@ CI.
 | File | What |
 | --- | --- |
 | `documentdriver-<version>-<os>-<arch>` | The program, for `linux-amd64`, `linux-arm64` and `darwin-arm64`: static, `CGO_ENABLED=0 -trimpath`, with the version stamped into `--version` |
-| `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` as `documentdriver/bin/documentdriver`. The linux wheels use a compressed platform tag set (PEP 425: tags joined with `.`), so one file per architecture covers both libc families: `manylinux2014_x86_64.musllinux_1_1_x86_64` and `manylinux2014_aarch64.musllinux_1_1_aarch64`; darwin is `macosx_11_0_arm64`. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
+| `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` in its scripts directory (`documentdriver-<pep440>.data/scripts/documentdriver`), which pip, `uv tool install` and `uvx` install as the `documentdriver` command. The linux wheels use a compressed platform tag set (PEP 425: tags joined with `.`), so one file per architecture covers both libc families: `manylinux2014_x86_64.musllinux_1_1_x86_64` and `manylinux2014_aarch64.musllinux_1_1_aarch64`; darwin is `macosx_11_0_arm64`. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
 
 The wheel's import package (`packaging/python/documentdriver`, standard
@@ -38,6 +38,9 @@ library only, Python 3.8 and later) is small:
   does not allow raises `RuntimeError`. It knows the contract's streams
   and exit codes, not its commands or operations: those stay in
   `help`.
+- Installing the wheel puts the program on PATH as `documentdriver`
+  (since 0.4.2; before, it was only inside the package), and
+  `python -m documentdriver` runs it.
 - `documentdriver.binary()` returns the program's path after checking it
   against the SHA-256 recorded at build time (it raises `RuntimeError` on
   a mismatch); `documentdriver.command("docx")` is `[path, "docx"]`, the
@@ -47,8 +50,12 @@ Earlier releases carried four programs in the wheel, and four files per
 platform, named `docx`, `pptx`, `xlsx` and `vsdx`. Those commands no
 longer exist: `docx read f` is `documentdriver docx read f`, and
 `binary("docx")`, now a `ValueError`, is `command("docx")`. Calls of
-`run("docx", …)` need no change; every result gains `"format"` as its
-first key. The release note of the first version with one
+`run("docx", …)` keep their arguments; every result gains `"format"` as
+its first key. Two docx results changed shape in the same release:
+`find` gives a match's `selectable_text` only when it differs from its
+`text` (read it as `match.get("selectable_text", match["text"])`; it can
+be empty), and `read` gives `selections.paragraphs` as `[address, text]`
+pairs instead of objects with `at` and `selectable_text`. The release note of the first version with one
 program says so.
 
 `packaging/python/smoke.py` (`make release-smoke`) checks both on the

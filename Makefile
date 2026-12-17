@@ -261,7 +261,10 @@ release-check:
 # tool's requirements) and runs packaging/python/smoke.py there with uv
 # run (python -I, so the source package beside it is not imported): every
 # bundled binary runs and reports VERSION, run() returns results, outputs
-# and the contract's errors, and the SHA-256 self-check refuses a mismatch. SMOKE_DIR is an empty directory
+# and the contract's errors, and the SHA-256 self-check refuses a mismatch;
+# the program is the venv's documentdriver command and python -m
+# documentdriver runs it; and uv tool install of the wheel puts the
+# command on PATH. SMOKE_DIR is an empty directory
 # for the venv (default: a temporary one, removed after). Needs uv.
 # Usage: make release-smoke VERSION=0.1.0 [SMOKE_DIR=<empty dir>]
 SMOKE_DIR ?=
@@ -278,7 +281,10 @@ release-smoke:
 	py="$$(basename "$$whl" | cut -d- -f2)"; \
 	uv venv --quiet --seed "$$d/venv"; \
 	"$$d/venv/bin/python" -m pip install --quiet --no-index --no-deps "$$whl"; \
-	uv run --no-project --python "$$d/venv/bin/python" python -I packaging/python/smoke.py "$(VERSION)" "$$py"
+	uv run --no-project --python "$$d/venv/bin/python" python -I packaging/python/smoke.py "$(VERSION)" "$$py"; \
+	UV_TOOL_DIR="$$d/tools" UV_TOOL_BIN_DIR="$$d/toolbin" uv tool install --quiet --offline --no-index "$$whl"; \
+	"$$d/toolbin/documentdriver" --version | grep -q '"version":"$(VERSION)"' || { echo "release-smoke: uv tool install gave no documentdriver $(VERSION) command"; exit 1; }; \
+	echo "ok uv tool install puts documentdriver $(VERSION) on PATH"
 
 # publish uploads the wheels of a built and checked release from dist/
 # to PyPI (PYPI=pypi, the default) or TestPyPI (PYPI=testpypi) with uv

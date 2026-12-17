@@ -11,8 +11,10 @@ is not part of the wheel.
 
 import io
 import json
+import os
 import subprocess
 import sys
+import sysconfig
 import zipfile
 from importlib import metadata
 
@@ -31,6 +33,7 @@ def main():
     v = json.loads(out)
     assert v["tool"] == "documentdriver" and v["version"] == release and v["formats"] == documentdriver.names(), out
     print("ok %s %s" % (path, out.decode().strip()))
+    check_command(path, release)
     for name in documentdriver.names():
         assert documentdriver.command(name) == [path, name]
         text = subprocess.run(documentdriver.command(name) + ["help"], capture_output=True, check=True).stdout.decode()
@@ -51,6 +54,21 @@ def main():
     else:
         raise AssertionError("binary() accepted a digest mismatch")
     print("release-smoke OK: documentdriver %s" % py_version)
+
+
+def check_command(path, release):
+    """The program is installed once, as the environment's documentdriver
+    command, and python -m documentdriver runs it with its own output and
+    exit code."""
+    scripts = sysconfig.get_path("scripts")
+    assert path == os.path.join(scripts, "documentdriver"), "binary() is %s, not in %s" % (path, scripts)
+    package = os.path.dirname(documentdriver.__file__)
+    assert not os.path.exists(os.path.join(package, "bin")), "the package still carries its own bin/"
+    out = subprocess.run([sys.executable, "-m", "documentdriver", "--version"], capture_output=True, check=True).stdout
+    assert json.loads(out)["version"] == release, out
+    bad = subprocess.run([sys.executable, "-m", "documentdriver", "docx", "read", "--no-such-flag"], capture_output=True)
+    assert bad.returncode == 2 and json.loads(bad.stderr)["errors"][0]["code"] == "usage", (bad.returncode, bad.stderr)
+    print("ok the documentdriver command is %s, and python -m documentdriver runs it" % path)
 
 
 def refuses(call, words):

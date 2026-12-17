@@ -70,7 +70,7 @@ func verifyWheel(b []byte, pyVersion string, tags []string) (map[string][]byte, 
 		if len(data) > maxEntry {
 			return nil, fmt.Errorf("entry %s is over %d bytes", f.Name, maxEntry)
 		}
-		if strings.HasPrefix(f.Name, distName+"/bin/") && f.Mode()&0o111 == 0 {
+		if strings.HasPrefix(f.Name, scriptsDir(pyVersion)) && f.Mode()&0o111 == 0 {
 			return nil, fmt.Errorf("binary %s is not executable in the wheel", f.Name)
 		}
 		entries[f.Name] = data
@@ -138,7 +138,7 @@ func verifyWheel(b []byte, pyVersion string, tags []string) (map[string][]byte, 
 	}
 	bins := map[string][]byte{}
 	for name, data := range entries {
-		if bin, ok := strings.CutPrefix(name, distName+"/bin/"); ok {
+		if bin, ok := strings.CutPrefix(name, scriptsDir(pyVersion)); ok {
 			bins[bin] = data
 		}
 	}

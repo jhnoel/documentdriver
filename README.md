@@ -24,6 +24,19 @@ The format may be left out when the document comes first: `documentdriver read
 report.docx`. It is then the one the package itself states, never a guess from
 the file's name, and `"format"` in the result says which it was.
 
+## Install
+
+```sh
+uv tool install documentdriver
+uvx documentdriver docx read report.docx   # run once, without installing
+pip install documentdriver       # the command, and the Python package
+```
+
+The wheels (linux x86_64 and aarch64, glibc and musl, and macOS arm64)
+carry the one static program; installing puts it on PATH as
+`documentdriver`. `make release` also builds the bare program for each
+platform (RELEASING.md).
+
 ## For agents
 
 The program follows one contract, [docs/contract.md](docs/contract.md)

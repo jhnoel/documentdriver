@@ -152,9 +152,9 @@ func TestWheelReproducibleAndVerified(t *testing.T) {
 	}
 
 	// One binary changed but RECORD kept.
-	tampered := rewriteWheel(t, a, distName+"/bin/documentdriver", false)
-	if _, err := verifyWheel(tampered, "1.2.3rc1", linux); err == nil || !strings.Contains(err.Error(), "bin/documentdriver") {
-		t.Errorf("verifyWheel on a tampered binary = %v, want a RECORD mismatch for bin/documentdriver", err)
+	tampered := rewriteWheel(t, a, scriptsDir("1.2.3rc1")+"documentdriver", false)
+	if _, err := verifyWheel(tampered, "1.2.3rc1", linux); err == nil || !strings.Contains(err.Error(), "scripts/documentdriver") {
+		t.Errorf("verifyWheel on a tampered binary = %v, want a RECORD mismatch for scripts/documentdriver", err)
 	}
 	// The same entries written by streaming carry data descriptors.
 	streamed := rewriteWheel(t, a, "", true)
