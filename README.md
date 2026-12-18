@@ -26,16 +26,48 @@ the file's name, and `"format"` in the result says which it was.
 
 ## Install
 
+One package gives you both: the `documentdriver` command and a Python
+package that runs it. Wheels exist for macOS arm64 and Linux x86_64 and
+aarch64 (glibc and musl); each carries the one static program, with no
+dependencies.
+
+### Command line
+
 ```sh
-uv tool install documentdriver
-uvx documentdriver docx read report.docx   # run once, without installing
-pip install documentdriver       # the command, and the Python package
+uv tool install documentdriver             # or: pip install documentdriver
+documentdriver docx find report.docx draft # paragraphs containing "draft"
+documentdriver docx apply report.docx plan.json -o out.docx
+uvx documentdriver read deck.pptx          # run once, without installing
 ```
 
-The wheels (linux x86_64 and aarch64, glibc and musl, and macOS arm64)
-carry the one static program; installing puts it on PATH as
-`documentdriver`. `make release` also builds the bare program for each
-platform (RELEASING.md).
+`python -m documentdriver` runs the same program.
+
+### Python
+
+```sh
+pip install documentdriver                 # or: uv add documentdriver
+```
+
+```python
+import documentdriver
+
+with open("report.docx", "rb") as f:
+    files = {"report.docx": f.read()}
+
+# Find a paragraph, then replace text in it as a tracked change.
+found, _ = documentdriver.run("docx", ["find", "report.docx", "draft"], files)
+plan = {"base": found["base"], "change_mode": "track", "author": "Agent", "ops": [
+    {"op": "text.replace", "at": found["matches"][0]["id"],
+     "select": "draft", "with": "final report"}]}
+result, edited = documentdriver.run("docx", ["apply", "report.docx", "-", "-o", "out.docx"],
+                                    files, stdin=plan, output="out.docx")
+```
+
+`run()` makes one call in a private directory and returns the parsed
+result and the output file's bytes, or raises `EngineError` with the
+contract's errors (`code`, `path`, `message`, `hint`). The package is
+standard library only (Python 3.8 and later); [RELEASING.md](RELEASING.md)
+describes it in full.
 
 ## For agents
 

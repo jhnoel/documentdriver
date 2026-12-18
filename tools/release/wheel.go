@@ -209,22 +209,32 @@ func metadata(pyVersion string) []byte {
 		"Description-Content-Type: text/markdown\n" +
 		"\n" +
 		"# documentdriver\n\n" +
-		"The `documentdriver` program for one platform: one static binary (no cgo,\n" +
-		"no libc) that reads and edits " + names + " documents for\n" +
-		"agents, with one JSON result or one errors object per call. Wheels exist\n" +
-		"for linux x86_64 and aarch64 (glibc and musl) and macOS arm64.\n\n" +
-		"Installing puts the program on PATH as `documentdriver`:\n\n" +
+		"Read, edit and create " + names + " documents from the command line\n" +
+		"or from Python. One static program (no cgo, no libc, no dependencies)\n" +
+		"built for agents: each call prints one JSON result or one errors object,\n" +
+		"an edit is a plan applied all or nothing, and everything it did not\n" +
+		"target stays byte for byte. Wheels exist for macOS arm64 and linux\n" +
+		"x86_64 and aarch64 (glibc and musl).\n\n" +
+		"## Command line\n\n" +
 		"```sh\nuv tool install documentdriver   # or: pip install documentdriver\n" +
-		"uvx " + cli.Spell("docx", "read report.docx") + "   # once, without installing\n" +
+		cli.Spell("docx", "find report.docx draft") + "\n" +
+		cli.Spell("docx", "apply report.docx plan.json -o out.docx") + "\n" +
+		"uvx " + cli.Spell("", "read deck.pptx") + "   # once, without installing\n" +
 		"```\n\n" +
-		"From Python, the package runs it for you:\n\n" +
+		"Installing puts the program on PATH; `python -m documentdriver` runs it\n" +
+		"too. `" + cli.Spell("", "help") + "` lists the formats and their commands,\n" +
+		"and `" + cli.Spell("docx", "help ops") + "` the operations a plan takes.\n\n" +
+		"## Python\n\n" +
 		"```python\nimport documentdriver\n\n" +
 		"with open(\"report.docx\", \"rb\") as f:\n" +
-		"    data = f.read()\n" +
-		"facts, _ = documentdriver.run(\"docx\", [\"read\", \"in.docx\"], {\"in.docx\": data})\n" +
-		"plan = {\"ops\": [...]}  # see `" + cli.Spell("docx", "help ops") + "`\n" +
-		"result, out = documentdriver.run(\"docx\", [\"apply\", \"in.docx\", \"-\", \"-o\", \"out.docx\"],\n" +
-		"                                 {\"in.docx\": data}, stdin=plan, output=\"out.docx\")\n```\n\n" +
+		"    files = {\"report.docx\": f.read()}\n\n" +
+		"# Find a paragraph, then replace text in it as a tracked change.\n" +
+		"found, _ = documentdriver.run(\"docx\", [\"find\", \"report.docx\", \"draft\"], files)\n" +
+		"plan = {\"base\": found[\"base\"], \"change_mode\": \"track\", \"author\": \"Agent\", \"ops\": [\n" +
+		"    {\"op\": \"text.replace\", \"at\": found[\"matches\"][0][\"id\"],\n" +
+		"     \"select\": \"draft\", \"with\": \"final report\"}]}\n" +
+		"result, edited = documentdriver.run(\"docx\", [\"apply\", \"report.docx\", \"-\", \"-o\", \"out.docx\"],\n" +
+		"                                    files, stdin=plan, output=\"out.docx\")\n```\n\n" +
 		"`run()` makes one call in a private directory and returns the parsed\n" +
 		"result and the output file's bytes, or raises `EngineError` with the\n" +
 		"contract's errors (`code`, `path`, `message`, `hint`).\n" +
