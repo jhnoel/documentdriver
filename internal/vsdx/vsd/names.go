@@ -180,8 +180,8 @@ var LayerCells = [...]string{
 // reverse. An index not in the table is shown as its stored string
 // (ArrowStored decides what a plan's arrow writes).
 var (
-	ArrowNames = map[string]string{"0": "none", "4": "triangle", "5": "stealth"}
-	ArrowIndex = map[string]string{"none": "0", "triangle": "4", "stealth": "5"}
+	ArrowNames = map[string]string{"0": "none", "4": "triangle", "5": "stealth", "10": "dot"}
+	ArrowIndex = map[string]string{"none": "0", "triangle": "4", "stealth": "5", "dot": "10"}
 )
 
 // FillPatternNames maps the stored FillPattern numbers the contract

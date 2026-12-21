@@ -72,7 +72,7 @@ func arrowheads(t *testing.T, path string) (heads map[string][]string, svg strin
 }
 
 // shownArrow is the arrow read shows for stored index n: the
-// contract's name for 0, 4 and 5, the index otherwise.
+// contract's name for 0, 4, 5 and 10, the index otherwise.
 func shownArrow(n int) string {
 	switch n {
 	case 0:
@@ -81,6 +81,8 @@ func shownArrow(n int) string {
 		return "triangle"
 	case 5:
 		return "stealth"
+	case 10:
+		return "dot"
 	}
 	return strconv.Itoa(n)
 }
@@ -88,12 +90,12 @@ func shownArrow(n int) string {
 // TestLineEndsEveryIndex checks the Line ends rows for every built-in
 // index 0 to 45 (vsd.ArrowMax, from Microsoft's BeginArrow page): the
 // index string writes BeginArrow and EndArrow with the size, read
-// shows the contract's name for 4 and 5 and the index otherwise (no
+// shows the contract's name for 4, 5 and 10 and the index otherwise (no
 // end for 0), sending read's value back writes nothing, and the index
 // of a named arrow is the same write as its name (a no-op after it).
 // The SVG view draws an arrowhead for every index but 0, its
 // data-arrow the arrow read shows: stealth (5)
-// has its own outline, triangle (4) its own, and every other index is
+// and dot (10) have their own outlines, triangle (4) its own, and every other index is
 // drawn as the triangle's outline (the same path data on the same
 // connector) with a note naming it.
 func TestLineEndsEveryIndex(t *testing.T) {
@@ -130,6 +132,13 @@ func TestLineEndsEveryIndex(t *testing.T) {
 			if shown[0] == triangle[0] {
 				t.Errorf("stealth drawn as the triangle: %s", shown[0])
 			}
+		case 10:
+			if shown[0] == triangle[0] || shown[1] == triangle[1] {
+				t.Errorf("dot drawn as the triangle: %v", shown)
+			}
+			if strings.Contains(notes, "arrow dot drawn as a triangle") || strings.Contains(notes, "arrow 10 drawn as a triangle") {
+				t.Error("dot: the SVG notes name a triangle fallback")
+			}
 		default:
 			if shown[0] != triangle[0] || shown[1] != triangle[1] {
 				t.Errorf("arrow %d: path %v, want the triangle fallback %v", n, shown, triangle)
@@ -154,7 +163,7 @@ func TestLineEndsEveryIndex(t *testing.T) {
 
 // next returns the index after n in TestLineEndsEveryIndex's order:
 // 4 (the triangle, whose outline the fallback is compared with) and 5
-// first, then 1 to 3 and 6 to 45.
+// first, then 1 to 3 and 6 to 45 (10, the dot, has its own outline).
 func next(n int) int {
 	switch n {
 	case 5:

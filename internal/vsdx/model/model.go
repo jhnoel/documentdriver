@@ -147,7 +147,7 @@ type Line struct {
 }
 
 // LineEnd is one arrowhead: Arrow is the contract's name (none,
-// triangle, stealth) or the stored index as a string; Size the stored
+// triangle, stealth, dot) or the stored index as a string; Size the stored
 // size number when HasSize.
 type LineEnd struct {
 	Arrow   string

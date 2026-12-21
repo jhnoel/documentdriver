@@ -115,12 +115,15 @@ func reversed(pts []geom.Pt) []geom.Pt {
 
 // arrow is an arrowhead to draw: its index as stored, the marker
 // outline in a 20 by 20 box with the tip at (10, 0) and the base at
-// y 20 (libvisio's marker paths for 4 and 5), and its length in
-// points.
+// y 20 (libvisio's marker paths for 4 and 5; a circle of our own for
+// 10), and its length in points.
 type arrow struct {
 	index  string
 	length float64
 	shape  []geom.Pt
+	// centred is set when the box's centre, not its tip, sits on the
+	// line's end point (the dot).
+	centred bool
 	// back is how far behind the tip the line stops, as a fraction of
 	// the length, so it ends inside the head.
 	back float64
@@ -141,8 +144,10 @@ func (v *view) noteFallback(a *arrow) {
 // none. Its width is LibreOffice's for the weight (libvisio:
 // 0.1/(w*w+1) + 2.54w inches for a weight of w inches, at least
 // 0.05 in) and its length equals its width, as both markers' boxes
-// are square. Only triangle and stealth have outlines; any other
-// arrow gets the triangle's, with fallback set.
+// are square. Only triangle, stealth and dot have outlines; any other
+// arrow gets the triangle's, with fallback set. The dot is libvisio's
+// marker 10, a filled circle centred on the end at 0.7 of the width;
+// the line is not shortened and runs to its centre.
 func arrowOf(e *model.LineEnd, w float64) *arrow {
 	if e == nil || e.Arrow == "" || e.Arrow == "none" || e.Arrow == "0" {
 		return nil
@@ -161,6 +166,15 @@ func arrowOf(e *model.LineEnd, w float64) *arrow {
 		}
 		a.shape = append(a.shape, geom.Pt{X: 20, Y: 20})
 		a.back = 0.75
+	case "dot":
+		const n = 32
+		a.length *= 0.7
+		a.centred = true
+		a.shape = make([]geom.Pt, n)
+		for i := range n {
+			sin, cos := math.Sincos(2 * math.Pi * float64(i) / n)
+			a.shape[i] = geom.Pt{X: 10 + 10*cos, Y: 10 + 10*sin}
+		}
 	default:
 		a.fallback = e.Arrow != "triangle"
 		a.shape = []geom.Pt{{X: 10, Y: 0}, {X: 0, Y: 20}, {X: 20, Y: 20}}
@@ -174,6 +188,15 @@ func arrowOf(e *model.LineEnd, w float64) *arrow {
 // path shortened so the line stops inside the head, with the head's
 // fill item.
 func (a *arrow) place(pts []geom.Pt, color string) ([]geom.Pt, render.Item) {
+	_, trimmed := pointBack(pts, a.length*a.back)
+	it := render.Item{Kind: render.FillItem, Path: render.Polygon(a.outline(pts)...), Color: color, Attrs: [][2]string{{"data-role", "arrowhead"}, {"data-arrow", a.index}}}
+	return trimmed, it
+}
+
+// outline returns the arrowhead's outline at the end of pts: its tip
+// on the last point, or its centre there for a centred head, aimed
+// along the path over the head's length.
+func (a *arrow) outline(pts []geom.Pt) []geom.Pt {
 	tip := pts[len(pts)-1]
 	base, _ := pointBack(pts, a.length)
 	dx, dy := tip.X-base.X, tip.Y-base.Y
@@ -184,18 +207,20 @@ func (a *arrow) place(pts []geom.Pt, color string) ([]geom.Pt, render.Item) {
 	ux, uy := dx/l, dy/l // along the line, toward the tip
 	nx, ny := -uy, ux
 	s := a.length / 20
+	behind := a.length // how far behind the end point the box's base is
+	if a.centred {
+		behind = a.length / 2
+	}
 	out := make([]geom.Pt, len(a.shape))
 	for i, p := range a.shape {
 		along := (20 - p.Y) * s // from the base toward the tip
 		across := (p.X - 10) * s
 		out[i] = geom.Pt{
-			X: tip.X - ux*(a.length-along) + nx*across,
-			Y: tip.Y - uy*(a.length-along) + ny*across,
+			X: tip.X - ux*(behind-along) + nx*across,
+			Y: tip.Y - uy*(behind-along) + ny*across,
 		}
 	}
-	_, trimmed := pointBack(pts, a.length*a.back)
-	it := render.Item{Kind: render.FillItem, Path: render.Polygon(out...), Color: color, Attrs: [][2]string{{"data-role", "arrowhead"}, {"data-arrow", a.index}}}
-	return trimmed, it
+	return out
 }
 
 // pointBack returns the point d back from the end of pts along it and

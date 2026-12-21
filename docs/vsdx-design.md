@@ -1001,7 +1001,7 @@ labelled "LibreOffice ...: Visio unconfirmed" as xlsx did.
 | VE12 | Does a created `docProps/custom.xml` with only RecalcDocument open cleanly? |
 | VE13 | Does Visio re-walk whole-shape glue CC2 writes (`_WALKGLUE`, `_XFTRIGGER(Sheet.N!EventXFMod)`, Connect `ToCell PinX ToPart 3`) when the target moves, and route the straight line CC2 stores when RecalcDocument is set (with VE4)? |
 | VE14 | Does Visio clamp a stored character Size between 0 and 1 pt to 1 pt (four corpus `GUARD(0)` Size cells cache 1 pt), and is there an upper bound? Until recorded, formula.CellBounds clamps Size to at least 1 pt and text input refuses font-size below 1pt (CC1). |
-| VE15 | Which arrowhead does Visio draw for `BeginArrow`/`EndArrow` 4, 5 and 13, and for sizes 0 to 6? Does a local arrow cell on a Dynamic connector instance override the style's themed value? |
+| VE15 | Which arrowhead does Visio draw for `BeginArrow`/`EndArrow` 4, 5, 10 and 13, and for sizes 0 to 6? Does a local arrow cell on a Dynamic connector instance override the style's themed value? |
 | VE16 | Does Visio accept `Background='1'` and `BackPage='<ID>'` as vsdx writes them; does it require background pages after foreground pages; does it accept a background that itself has a background; what does it draw when the two pages differ in size? |
 | VE17 | Does Visio show a shadow for `ShdwPattern` 1 with `ShapeShdwType` 1 and local offsets; what do `ShapeShdwShow` 0, 1 and 2 do; which offset applies when `ShapeShdwType` is 0? |
 | VE18 | Does Visio open a page picture vsdx added (PNG, JPEG) without repair, and crop by `ImgOffsetX/Y`, `ImgWidth/Height` in the sense the contract states? |
@@ -1215,7 +1215,15 @@ each write stores, and its grounding:
   values. No source names indexes 1 to 3 or 6 to 45 (the corpus stores
   only 0, 5 and 13; libvisio's marker table describes shapes in code
   comments, not names), so they are written and shown by index and
-  `read`'s table stays `none`, `triangle`, `stealth`. A plan's index
+  `read`'s table is `none`, `triangle`, `stealth`, and since
+  2026-12-20 `dot` for index 10 (the owner asked for the filled dot;
+  libvisio's `_linePropertiesMarkerPath` comments case 10 "Centered
+  Filled circle", with viewbox "0 0 1131 1131" and marker scale 0.7,
+  read from LibreOffice/libvisio master,
+  `src/lib/VSDContentCollector.cpp`, on that date). Index 42, which
+  libvisio comments "Filled circle" with no viewbox or scale of its
+  own, stays an index. No corpus file stores 10, so what Visio draws
+  for it is unconfirmed (VE15). A plan's index
   must be plain decimal; anything else is `invalid_operation` at the
   field unless it is the value `read` shows (a stored index outside
   the range, e.g. 46 or 2.5, is shown as stored and may be sent back
@@ -1390,7 +1398,11 @@ Grounding and choices:
   width for a weight of w inches, `0.1/(w*w+1) + 2.54w` inches (at
   least 0.05 in), as long as wide; libvisio ignores BeginArrowSize and
   EndArrowSize, and so does the view (a limit: Visio applies them).
-  Every other built-in arrow (1 to 3, 6 to 45) is drawn with the
+  The dot (10) is a circle of the view's own (a 32-point polygon,
+  not libvisio's path), centred on the line's end point with a
+  diameter of 0.7 of that width, as libvisio places and scales its
+  marker 10; the line is not shortened and runs to the centre.
+  Every other built-in arrow (1 to 3, 6 to 9, 11 to 45) is drawn with the
   triangle's outline and a note "arrow N drawn as a triangle", given
   only when a head is drawn (a closed connector path draws none, and
   notes none). libvisio has its own outline for each of 1 to 45

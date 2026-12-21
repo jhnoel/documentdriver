@@ -99,7 +99,7 @@ documentdriver vsdx render <file> --page pageN -o <out.png> [--overlay ids,sites
   drawing left out or approximated). It uses only paths, solid
   strokes, text and images: dashes are drawn as segments, arrowheads
   as filled paths (`data-arrow` the arrow `read` shows; only
-  `triangle` and `stealth` have their own outline, every other
+  `triangle`, `stealth` and `dot` have their own outline, every other
   built-in arrow is drawn as the triangle, with a note) and patterns as hatch lines or dots clipped to the
   shape, because common rasterisers (MuPDF, behind PyMuPDF) ignore
   `stroke-dasharray`, markers, clip paths and SVG patterns (measured
@@ -1355,13 +1355,15 @@ Layers.
     | `none` | 0 | Visio-authored files |
     | `triangle` | 4 | drawn as a filled triangle by LibreOffice; stored by non-Visio writers only: **Visio unconfirmed (VE15)** |
     | `stealth` | 5 | stored by Visio; drawn as a notched filled arrow by LibreOffice: appearance **Visio unconfirmed (VE15)** |
+    | `dot` | 10 | drawn as a filled circle centred on the line's end by LibreOffice (libvisio's marker 10); not stored by a corpus file: **Visio unconfirmed (VE15)** |
 
     Visio's built-in arrowheads are the indexes 0 to 45 (Microsoft's
     BeginArrow cell reference: 0 is no arrowhead, 1 to 45 the Line
     dialog's arrowheads, which it does not name). A plan may write the
-    three names and any index `"0"` to `"45"` as a string in plain
+    four names and any index `"0"` to `"45"` as a string in plain
     decimal (`"13"`, not `"013"` or `"13.0"`); `"4"` is the same write
-    as `triangle`, and `read` shows the index for every other arrow.
+    as `triangle` and `"10"` as `dot`, and `read` shows the index for
+    every other arrow.
     No other index is given a name: none can be derived from a source
     (a name is added to the table, additive §11, when one is). Any
     other value is `invalid_operation` at the field, hint: the names
@@ -3603,7 +3605,7 @@ Real files have defects the tool did not make. The rule:
   master import and editing
   masters; formula and ShapeSheet cell writes
   (there is no `cell.set`); names for the built-in arrowheads other
-  than `triangle` and `stealth` (they are written and shown by index,
+  than `triangle`, `stealth` and `dot` (they are written and shown by index,
   §3), custom line ends (`USE("name")`), and line ends on 2-D
   shapes; shadow blur, oblique and scaled shadows, the page's default shadow, and shadows on
   connectors and pictures; writing EMF, SVG, GIF or any image other
