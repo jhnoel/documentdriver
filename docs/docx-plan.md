@@ -292,7 +292,7 @@ Change mode: Exact.
 
 ### equation.delete
 
-Delete one current equation while preserving the surrounding paragraph. Tracked: a tracked deletion. Direct: removed.
+Delete one current equation. A paragraph with other content keeps it; an equation that is all its paragraph holds (a display equation on its own line) takes the paragraph with it, as paragraph.delete does, where paragraph.delete takes that paragraph (not in a table cell, text box or note, which keep an empty paragraph). Tracked: a tracked deletion. Direct: removed.
 
 Change mode: Exact.
 

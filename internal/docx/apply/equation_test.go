@@ -73,3 +73,45 @@ func TestEquationLaws(t *testing.T) {
 		}
 	})
 }
+
+// soleEqBody has a display equation alone in its paragraph between two
+// text paragraphs, and a table cell whose only paragraph holds only an
+// equation.
+const soleEqBody = `<w:p w14:paraId="0000000A"><w:r><w:t>a</w:t></w:r></w:p>` +
+	`<w:p w14:paraId="0000000B"><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:r><m:t>y</m:t></m:r></m:oMath></m:oMathPara></w:p>` +
+	`<w:p w14:paraId="0000000C"><w:r><w:t>c</w:t></w:r></w:p>` +
+	`<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="100"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="100" w:type="dxa"/></w:tcPr>` +
+	`<w:p w14:paraId="0000000D"><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>d</m:t></m:r></m:oMath></w:p></w:tc></w:tr></w:tbl>` +
+	`<w:p w14:paraId="0000000E"><w:r><w:t>e</w:t></w:r></w:p>`
+
+// TestEquationDeleteSoleContent: deleting an equation that is all its
+// paragraph holds deletes the paragraph too, exactly as paragraph.delete
+// of that paragraph does, in both modes, so accepting the deletion in
+// Word leaves no empty paragraph (seen in Word 2026-12-21: the
+// equation's w:del alone left a blank line after Accept All, and
+// paragraph.delete's form left none). A paragraph paragraph.delete does
+// not take (a table cell's) keeps its paragraph, as before.
+func TestEquationDeleteSoleContent(t *testing.T) {
+	for _, mode := range []string{"track", "direct"} {
+		run := func(ops string) string {
+			path := writeDocx(t, soleEqBody)
+			c := commit(t, path, opsText(t, path, mode, ops))
+			if c.Outcome != Committed {
+				t.Fatalf("%s %s: %+v", mode, ops, c.Diagnostic)
+			}
+			return mainXML(t, path)
+		}
+		got := run(`[{"op":"equation.delete","at":"0000000B/equation:1"}]`)
+		want := run(`[{"op":"paragraph.delete","at":["0000000B"]}]`)
+		if got != want {
+			t.Errorf("%s: equation.delete of a paragraph's only content differs from paragraph.delete:\n got %s\nwant %s", mode, got, want)
+		}
+		if mode == "direct" && strings.Contains(got, "0000000B") {
+			t.Errorf("direct: the emptied paragraph stayed: %s", got)
+		}
+		cell := run(`[{"op":"equation.delete","at":"0000000D/equation:1"}]`)
+		if !strings.Contains(cell, `w14:paraId="0000000D"`) || strings.Contains(cell, `<w:pPr><w:rPr><w:del`) {
+			t.Errorf("%s: a cell's only paragraph must stay, its mark undeleted: %s", mode, cell)
+		}
+	}
+}

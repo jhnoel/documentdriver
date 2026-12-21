@@ -2051,6 +2051,11 @@ from the same table.
   and `to` for the new anchor of `bookmark.move`; equation ops take
   `at: "0A1B2C3D/equation:2"`, and
   `equation.replace` takes `latex`; MathML is refused;
+  `equation.delete` of an equation that is all its paragraph holds (a
+  display equation on its own line) deletes the paragraph too, as
+  `paragraph.delete` does, where `paragraph.delete` takes that
+  paragraph; elsewhere (a table cell, a text box, a note) and in a
+  paragraph with other content the paragraph stays;
   row, column and
   cell ops take the row, column or cell address; revision ops take `at` or
   `all: true`, not both: `at` is one revision (`revision:7`) or a list

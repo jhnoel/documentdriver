@@ -3974,6 +3974,16 @@ The steps:
   neither corpus holds a Word-authored tracked equation, and the result
   is not yet checked in Word.
 
+- equation.delete of a paragraph's only content (2026-12-21).
+  An equation that is every element of its paragraph besides `w:pPr`,
+  in a top-level paragraph of the body, a header or a footer, is
+  deleted by `DeleteParagraphs` on that paragraph (`soleContent`), so
+  the output is paragraph.delete's byte for byte in both modes. Seen
+  in Word: the equation's `w:del` alone (a display equation) left a
+  blank line after Accept All; paragraph.delete's form (deleted mark,
+  `w:del` around the `m:oMathPara`) left none. A cell's, text box's or
+  note's paragraph stays, as paragraph.delete does not take it.
+
 ### Lists, headers and footers, sections
 
 - Lists in build: an HTML list is a numbering definition of its own
