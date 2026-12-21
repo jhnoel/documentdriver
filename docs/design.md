@@ -3960,6 +3960,20 @@ The steps:
   unless `display` is set, refuses display lines on an inline target,
   and records old-out (`w:del`) new-in (`w:ins`).
 
+- Revisions inside an equation (2026-12-21). Settle treats a w:ins or
+  w:del in a structure's `m:ctrlPr` (CT_MathCtrlIns, CT_MathCtrlDel) as
+  the structure's own revision: when it goes (accepted deletion,
+  rejected insertion) the structure goes and the content of its
+  arguments stays in its place, to be settled by its own marks
+  (`removeControl`); before, only the mark went and the emptied
+  structure stayed. An `m:oMath` that held a removed revision and is
+  left without an element goes, with an `m:oMathPara` left without an
+  equation (`emptiedMath`), so accepting the deletion of a whole
+  equation leaves no empty equation box; an empty equation the input
+  had stays. Expected values follow the schema's meaning of the marks:
+  neither corpus holds a Word-authored tracked equation, and the result
+  is not yet checked in Word.
+
 ### Lists, headers and footers, sections
 
 - Lists in build: an HTML list is a numbering definition of its own
