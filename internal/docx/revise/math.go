@@ -33,7 +33,9 @@ func mathControl(w *tree.Node) *tree.Node {
 func (s *settler) noteMath(n *tree.Node) {
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		if model.IsLocal(p, "oMath") && !model.IsW(p, "oMath") {
-			if !slices.Contains(s.maths, p) {
+			// Wrappers are settled in document order, so an equation's
+			// come one after another.
+			if len(s.maths) == 0 || s.maths[len(s.maths)-1] != p {
 				s.maths = append(s.maths, p)
 			}
 			return
