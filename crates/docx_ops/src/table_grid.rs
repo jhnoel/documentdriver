@@ -108,6 +108,11 @@ pub(crate) fn cell_of(tc: Node, col: i64) -> GridCell {
 
 /// layRow places row tr on the grid.
 pub(crate) fn lay_row(tr: Node) -> GridRow {
+    lay_cells(tr, row_cells(tr))
+}
+
+/// layCells places row tr on the grid with the given cells.
+pub(crate) fn lay_cells(tr: Node, cells: Vec<Node>) -> GridRow {
     let trpr = model::child_w(tr, "trPr");
     let mut r = GridRow {
         tr,
@@ -116,7 +121,7 @@ pub(crate) fn lay_row(tr: Node) -> GridRow {
         cells: Vec::new(),
     };
     let mut col = r.before;
-    for tc in row_cells(tr) {
+    for tc in cells {
         let c = cell_of(tc, col);
         r.cells.push(c);
         col += c.span;

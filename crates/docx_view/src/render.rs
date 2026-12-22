@@ -122,6 +122,18 @@ pub(crate) fn is_any_w(n: impl Into<Option<Node>>, names: &[&str]) -> bool {
     names.iter().any(|name| docx_model::is_w(n, name))
 }
 
+/// TableRows returns the rows of table t read shows, those inside content
+/// controls and custom XML included.
+pub fn table_rows(t: Node) -> Vec<Node> {
+    effective_story_children(t, &["tr"])
+}
+
+/// RowCells returns the cells of row tr read shows, those inside content
+/// controls and custom XML included.
+pub fn row_cells(tr: Node) -> Vec<Node> {
+    effective_story_children(tr, &["tc"])
+}
+
 /// effectiveBlockChildren returns container's paragraph and table block children.
 pub(crate) fn effective_block_children(container: Node) -> Vec<Node> {
     effective_story_children(container, &["p", "tbl"])
@@ -753,7 +765,7 @@ pub(crate) struct CellInfo {
 pub(crate) fn cell_infos(row: Node) -> Vec<CellInfo> {
     let mut cells = Vec::new();
     let mut grid = 0u32;
-    for cell in effective_story_children(row, &["tc"]) {
+    for cell in row_cells(row) {
         let mut ci = CellInfo {
             node: cell,
             grid_start: grid,
@@ -796,7 +808,7 @@ pub(crate) fn rowspan_of(rows: &[Vec<CellInfo>], ri: usize, grid_start: u32) -> 
 /// properties, revision and address are read from its own node: only the
 /// table's child rows have an address (table_positions).
 pub(crate) fn shown_rows(t: Node) -> (Vec<Node>, Vec<Vec<CellInfo>>) {
-    let nodes = effective_story_children(t, &["tr"]);
+    let nodes = table_rows(t);
     let cells = nodes.iter().copied().map(cell_infos).collect();
     (nodes, cells)
 }
@@ -804,7 +816,7 @@ pub(crate) fn shown_rows(t: Node) -> (Vec<Node>, Vec<Vec<CellInfo>>) {
 /// tableSettledAway reports whether settling v's revisions removes every
 /// row of the table.
 pub(crate) fn table_settled_away(t: Node, v: View) -> bool {
-    let rows = effective_story_children(t, &["tr"]);
+    let rows = table_rows(t);
     !rows.is_empty()
         && rows
             .iter()

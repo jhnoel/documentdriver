@@ -55,6 +55,7 @@ pub(crate) use indent::*;
 pub use measure::*;
 pub use media::*;
 pub(crate) use render::*;
+pub use render::{row_cells, table_rows};
 pub use resolved::*;
 pub use revnumbers::*;
 pub(crate) use run_content::*;

@@ -1,7 +1,7 @@
 //! The row and cell addresses read's markup shows and the table
 //! operations take.
-use crate::laws_test::{read_file, run_plan, write_docx};
-use laws::DIRECT;
+use crate::laws_test::{read_file, refusal, run_plan, write_docx};
+use laws::{DIRECT, TRACK};
 
 /// cell is a table cell of the content before and a paragraph whose id
 /// ends in id.
@@ -132,5 +132,79 @@ fn shown_addresses_edited() {
             count >= 5,
             "{name}: read shows {count} addresses:\n{markup}"
         );
+    }
+}
+
+/// cell.format formats every cell of a vertical merge as read shows it,
+/// and refuses one with a cell inside a content control or custom XML, or
+/// one such a cell moves to another column. A control elsewhere in the
+/// table changes nothing.
+#[test]
+fn format_divided_merge() {
+    let top =
+        r#"<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p w14:paraId="00000011"/></w:tc>"#;
+    let on = |id: &str| {
+        format!(r#"<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p w14:paraId="000000{id}"/></w:tc>"#)
+    };
+    let tr = |cells: &[&str]| format!("<w:tr>{}</w:tr>", cells.concat());
+    let (c12, c22, c32) = (cell("12", ""), cell("22", ""), cell("32", ""));
+    let first = tr(&[top, &c12]);
+    let second = tr(&[&on("21"), &c22]);
+    let custom = format!(r#"<w:customXml w:element="e">{second}</w:customXml>"#);
+    for (name, rows, formatted) in [
+        ("a direct merge", [&first, &second[..]].concat(), 2),
+        (
+            "a control behind the merge",
+            [&first, &second, &control(&row("31", "32"))[..]].concat(),
+            2,
+        ),
+        (
+            "a control beside the merge",
+            [&tr(&[top, &control(&c12)]), &second[..]].concat(),
+            2,
+        ),
+        (
+            "a row in a control",
+            [&first, &control(&second)[..]].concat(),
+            0,
+        ),
+        (
+            "a row in a control within",
+            [&first, &control(&second), &tr(&[&on("31"), &c32])[..]].concat(),
+            0,
+        ),
+        ("a row in custom XML", [&first, &custom[..]].concat(), 0),
+        (
+            "a cell in a control",
+            [&first, &tr(&[&control(&on("21")), &c22])[..]].concat(),
+            0,
+        ),
+        (
+            "a control before the merge",
+            [
+                &tr(&[&control(&c12), top]),
+                &tr(&[&on("21"), &on("22")])[..],
+            ]
+            .concat(),
+            0,
+        ),
+    ] {
+        for mode in [TRACK, DIRECT] {
+            let body = format!(r#"{}<w:p w14:paraId="0000000A"/>"#, table(&rows));
+            let (_dir, path) = write_docx(&body);
+            let op = r##"[{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#ABCDEF"}}]"##;
+            let refused = run_plan(&path, &path, mode, op).err().map(|e| {
+                let d = refusal(&e).unwrap_or_else(|| panic!("{name}: {e}"));
+                format!("{} {}", d.code, d.path)
+            });
+            let want = (formatted == 0).then(|| "operation_failed ops[0].at".to_string());
+            assert_eq!(refused, want, "{name}, {mode}");
+            let got = main_xml(&path);
+            assert_eq!(
+                got.matches(r#"w:fill="ABCDEF""#).count(),
+                formatted,
+                "{name}, {mode}:\n{got}"
+            );
+        }
     }
 }

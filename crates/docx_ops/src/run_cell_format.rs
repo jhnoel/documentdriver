@@ -110,13 +110,47 @@ impl Env {
     }
 }
 
+/// shownRun returns the cells of the logical cell target t names as read
+/// shows its table: the rows and cells inside content controls and custom
+/// XML, which no address counts, are laid on the grid too. It is nil when
+/// the merge cannot be followed.
+fn shown_run(t: &TableTarget) -> Option<Vec<Node>> {
+    let (tbl, tc) = (t.table?, t.cell?);
+    let rows: Vec<GridRow> = docx_view::table_rows(tbl)
+        .into_iter()
+        .map(|tr| lay_cells(tr, docx_view::row_cells(tr)))
+        .collect();
+    let at = |r: &GridRow| r.cells.iter().position(|c| c.tc == tc);
+    let (ri, ci) = rows
+        .iter()
+        .enumerate()
+        .find_map(|(ri, r)| Some((ri as i64, at(r)? as i64)))?;
+    let g = TableGrid {
+        tbl,
+        grid: None,
+        cols: Vec::new(),
+        rows,
+    };
+    g.vertical_run(ri, ci).map(|(cells, _)| cells)
+}
+
 impl FormatCell {
     /// Run formats a logical cell (tables.rs format_cell): its width, borders,
     /// margins, fill and vertical alignment, on every physical cell of a
     /// vertical merge, each recorded as a w:tcPrChange; direct mode accepts
     /// them. A cell with a pending property change is refused.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        let (_, cells) = env.logical_cell(&self.at)?;
+        let (t, cells) = env.logical_cell(&self.at)?;
+        if !shown_run(&t).is_some_and(|shown| shown == cells) {
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "{} is a vertical merge that a content control or custom XML in the table divides; it cannot be formatted as one cell",
+                    self.at
+                ),
+            ));
+        }
         for &c in &cells {
             if pending_record(docx_model::child_w(c, "tcPr"), "tcPrChange") {
                 return Err(reject(
