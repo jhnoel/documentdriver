@@ -159,11 +159,17 @@ impl Package {
     /// case), and false if there is none or it cannot be read (a Note says
     /// why).
     pub fn get(&self, name: &str) -> Option<Vec<u8>> {
+        self.readable(name, |p| p.bytes())
+    }
+
+    /// readable returns what read makes of the part called name; None where
+    /// there is no such part or, with a Note, where it cannot be read.
+    pub(crate) fn readable<T>(&self, name: &str, read: impl FnOnce(&opc::Part) -> gostd::Result<T>) -> Option<T> {
         if !self.has(name) {
             return None;
         }
-        match self.read(name) {
-            Ok(b) => Some(b),
+        match self.opc.part(name).and_then(|p| read(&p)) {
+            Ok(v) => Some(v),
             Err(err) => {
                 self.note(name, &format!("the part could not be read: {}", zip_error(&err)));
                 None

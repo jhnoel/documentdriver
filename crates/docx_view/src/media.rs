@@ -139,10 +139,11 @@ pub(crate) fn image_sources_(pkg: &docx_model::Package, part: &str) -> (BTreeMap
             continue;
         }
         let target = docx_model::resolve_rel_target(part, &r.target);
-        if let Some(b) = pkg.get(&target)
-            && docx_model::image_mime(&target).is_some()
-        {
-            urls.insert(r.id.clone(), docx_model::asset_url(&target, &b));
+        if docx_model::image_mime(&target).is_none() {
+            // Read all the same: a part that cannot be is noted.
+            pkg.get(&target);
+        } else if let Some(url) = pkg.asset_url(&target) {
+            urls.insert(r.id.clone(), url);
         }
         parts.insert(r.id.clone(), target);
     }
