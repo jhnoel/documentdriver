@@ -3,16 +3,30 @@ use std::fmt::Write;
 
 /// Options with the elements of `names` self-closing.
 pub(crate) fn self_closing(names: &[&str]) -> Options {
-    Options { self_closing: names.iter().map(|n| (n.to_string(), true)).collect(), ..Options::default() }
+    Options {
+        self_closing: names.iter().map(|n| (n.to_string(), true)).collect(),
+        ..Options::default()
+    }
 }
 
 /// The options docx parses its html with (strict, aside
 /// as a block, its empty markers), which read's markup is sent back under.
 pub(crate) fn markup_options() -> Options {
     let names = [
-        "image", "comment-start", "comment-end", "header", "footer", "section", "page-number", "page-count",
+        "image",
+        "comment-start",
+        "comment-end",
+        "header",
+        "footer",
+        "section",
+        "page-number",
+        "page-count",
     ];
-    Options { strict: true, aside: true, ..self_closing(&names) }
+    Options {
+        strict: true,
+        aside: true,
+        ..self_closing(&names)
+    }
 }
 
 /// Returns markup in the shape docx read writes for a document of

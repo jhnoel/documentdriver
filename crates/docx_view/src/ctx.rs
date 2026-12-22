@@ -72,11 +72,21 @@ pub(crate) fn note_scope(source: [u8; 32]) -> String {
 /// of its relationship (r:id) followed by "#" and its w:anchor when it has
 /// one (Word keeps a link's fragment in w:anchor), "#anchor" for an
 /// internal link, else "".
-pub(crate) fn link_targets(pkg: &docx_model::Package, part: &str, scope: impl Into<Option<Node>>) -> HashMap<Node, String> {
+pub(crate) fn link_targets(
+    pkg: &docx_model::Package,
+    part: &str,
+    scope: impl Into<Option<Node>>,
+) -> HashMap<Node, String> {
     let mut links = HashMap::new();
-    let Some(scope) = scope.into() else { return links };
-    let rels: BTreeMap<String, String> =
-        pkg.rels(part).iter().filter(|r| r.has_id && r.has_target).map(|r| (r.id.clone(), r.target.clone())).collect();
+    let Some(scope) = scope.into() else {
+        return links;
+    };
+    let rels: BTreeMap<String, String> = pkg
+        .rels(part)
+        .iter()
+        .filter(|r| r.has_id && r.has_target)
+        .map(|r| (r.id.clone(), r.target.clone()))
+        .collect();
     scope.walk(&mut |n| {
         if n != scope && docx_model::is_w(n, "hyperlink") {
             links.insert(n, hyperlink_href(n, &rels));
@@ -141,7 +151,9 @@ pub fn table_shown(t: Node) -> bool {
         if docx_model::is_w(n, "body") {
             return true;
         }
-        let passes = ["tc", "tr", "tbl", "sdtContent", "customXml"].iter().any(|l| docx_model::is_w(n, l))
+        let passes = ["tc", "tr", "tbl", "sdtContent", "customXml"]
+            .iter()
+            .any(|l| docx_model::is_w(n, l))
             || docx_model::is_local(n, "AlternateContent");
         if !passes {
             let shown = if docx_model::is_w(n, "sdt") {
@@ -162,7 +174,9 @@ pub fn table_shown(t: Node) -> bool {
 
 /// childrenW returns n's element children that are IsW local.
 pub(crate) fn children_w(n: Node, local: &str) -> Vec<Node> {
-    n.children_seq().filter(|&c| docx_model::is_w(c, local)).collect()
+    n.children_seq()
+        .filter(|&c| docx_model::is_w(c, local))
+        .collect()
 }
 
 impl PartCtx {

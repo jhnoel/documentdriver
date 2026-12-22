@@ -1,8 +1,13 @@
 use crate::*;
-use docx_model::{ParaIDAllocator, XML, attr, attr_or, format_para_id, is_element, is_w, new_para_id_allocator, para_id_value};
+use docx_model::{
+    ParaIDAllocator, XML, attr, attr_or, format_para_id, is_element, is_w, new_para_id_allocator,
+    para_id_value,
+};
 use gostd::path;
 use gostd::strconv::{parse_int, parse_uint};
-use ooxml_ctypes::{REL_COMMENTS, REL_ENDNOTES, REL_FOOTER, REL_FOOTNOTES, REL_HEADER, REL_NUMBERING};
+use ooxml_ctypes::{
+    REL_COMMENTS, REL_ENDNOTES, REL_FOOTER, REL_FOOTNOTES, REL_HEADER, REL_NUMBERING,
+};
 use ooxml_tree::{Document, Node};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -79,7 +84,9 @@ pub(crate) fn is_revision(n: impl Into<Option<Node>>, with_markers: bool) -> boo
 
 /// idAttr returns the qualified name of n's id attribute (w:id), or "".
 pub(crate) fn id_attr(n: Node) -> &'static str {
-    n.attr_names_seq().find(|a| *a == "id" || a.ends_with(":id") && !a.starts_with("xmlns:")).unwrap_or("")
+    n.attr_names_seq()
+        .find(|a| *a == "id" || a.ends_with(":id") && !a.starts_with("xmlns:"))
+        .unwrap_or("")
 }
 
 /// storyScope is the element revision ids are counted under: the body, or
@@ -147,12 +154,16 @@ impl Workspace {
             None => {
                 let mut next = 0;
                 for part in self.story_parts()? {
-                    let Some(s) = story_scope(self.tree(&part)?) else { continue };
+                    let Some(s) = story_scope(self.tree(&part)?) else {
+                        continue;
+                    };
                     s.walk(&mut |n| {
                         if is_revision(n, true)
-                            && let Some(id) = docx_model::parse_u64(&attr_or(n, "id")).filter(|&id| id < u64::MAX) {
-                                next = next.max(id + 1);
-                            }
+                            && let Some(id) =
+                                docx_model::parse_u64(&attr_or(n, "id")).filter(|&id| id < u64::MAX)
+                        {
+                            next = next.max(id + 1);
+                        }
                         true
                     });
                 }
@@ -173,7 +184,8 @@ impl Workspace {
         }
         let mut seen = HashSet::new();
         if let Some(orig) = self.pkg.part(part)?.original_string()? {
-            let od = ooxml_tree::parse_string(orig).map_err(|err| gostd::errorf!(wrap err; "edit: {part}: {err}"))?;
+            let od = ooxml_tree::parse_string(orig)
+                .map_err(|err| gostd::errorf!(wrap err; "edit: {part}: {err}"))?;
             od.node().walk(&mut |n| {
                 if is_revision(n, false) {
                     seen.extend(attr(n, "id").map(Cow::into_owned));
@@ -186,14 +198,18 @@ impl Workspace {
         if let Some(s) = story_scope(doc) {
             s.walk(&mut |n| {
                 if is_revision(n, true)
-                    && let Some(id) = attr(n, "id").and_then(|v| parse_uint(&v, 10, 64).ok()) {
-                        last = last.max(Some(id));
-                    }
+                    && let Some(id) = attr(n, "id").and_then(|v| parse_uint(&v, 10, 64).ok())
+                {
+                    last = last.max(Some(id));
+                }
                 true
             });
         }
         let next = last.map_or(1, |id| id.wrapping_add(1));
-        self.alloc.borrow_mut().parts.insert(k, PartRevisions { next, seen });
+        self.alloc
+            .borrow_mut()
+            .parts
+            .insert(k, PartRevisions { next, seen });
         Ok(())
     }
 
@@ -223,7 +239,15 @@ impl Workspace {
                     continue;
                 }
                 let v = n.attr(q).unwrap_or_default().into_owned();
-                if self.alloc.borrow_mut().parts.entry(k.clone()).or_default().seen.insert(v) {
+                if self
+                    .alloc
+                    .borrow_mut()
+                    .parts
+                    .entry(k.clone())
+                    .or_default()
+                    .seen
+                    .insert(v)
+                {
                     continue;
                 }
                 let fresh = self.revision_id(part)?;
@@ -255,9 +279,15 @@ impl Workspace {
     /// share its id with none.
     pub(crate) fn para_id_allocator(&self, part: &str) -> gostd::Result<ParaIDAllocator> {
         let mut a = new_para_id_allocator();
-        let parts = if plan::part_key(part) == plan::part_key(&self.doc) { vec![part.to_string()] } else { self.story_parts()? };
+        let parts = if plan::part_key(part) == plan::part_key(&self.doc) {
+            vec![part.to_string()]
+        } else {
+            self.story_parts()?
+        };
         for name in parts {
-            let x = XML { doc: self.tree(&name)? };
+            let x = XML {
+                doc: self.tree(&name)?,
+            };
             for p in x.all_paragraphs() {
                 if let Some(n) = attr(p, "paraId").and_then(|v| para_id_value(&v)) {
                     a.reserve(n);
@@ -279,7 +309,13 @@ impl Workspace {
     /// (first 1).
     pub fn para_ids(&self, part: &str, op: i64, first: u64, n: i64) -> gostd::Result<Vec<String>> {
         let mut a = self.para_id_allocator(part)?;
-        (0..n.max(0) as u64).map(|i| Ok(format_para_id(a.allocate(&self.para_id_seed(op, first.wrapping_add(i)))?))).collect()
+        (0..n.max(0) as u64)
+            .map(|i| {
+                Ok(format_para_id(
+                    a.allocate(&self.para_id_seed(op, first.wrapping_add(i)))?,
+                ))
+            })
+            .collect()
     }
 
     /// fixCreatedParaIDs gives every paragraph the plan created in the main
@@ -291,7 +327,11 @@ impl Workspace {
     /// paragraph.
     pub(crate) fn fix_created_para_ids(&self, all: &[Node]) -> gostd::Result<()> {
         let mut a = new_para_id_allocator();
-        let reserve = |a: &mut ParaIDAllocator, p: Node| attr(p, "paraId").and_then(|v| para_id_value(&v)).is_some_and(|n| a.reserve(n));
+        let reserve = |a: &mut ParaIDAllocator, p: Node| {
+            attr(p, "paraId")
+                .and_then(|v| para_id_value(&v))
+                .is_some_and(|n| a.reserve(n))
+        };
         let mut created = Vec::new();
         for &p in all {
             if self.core.created(p) {
@@ -311,7 +351,8 @@ impl Workspace {
             let mut q = para_id_attr(p).to_string();
             if q.is_empty() {
                 let w14 = w14();
-                self.core.ensure_root_namespace(&self.doc, w14.prefix, w14.uris[0], true)?;
+                self.core
+                    .ensure_root_namespace(&self.doc, w14.prefix, w14.uris[0], true)?;
                 q = format!("{}:paraId", w14.prefix);
             }
             self.core.set_created_attr(p, &q, &format_para_id(v))?;
@@ -329,7 +370,9 @@ impl Workspace {
             if r.external() || !ooxml_ctypes::is(&r.type_, rel) {
                 continue;
             }
-            let Ok(name) = rels.target_part(&r) else { continue };
+            let Ok(name) = rels.target_part(&r) else {
+                continue;
+            };
             if self.pkg.has(&name) && !out.contains(&name) {
                 out.push(name);
             }
@@ -342,7 +385,13 @@ impl Workspace {
     /// and relationship order within each (docxdriver's story_parts).
     pub fn story_parts(&self) -> gostd::Result<Vec<String>> {
         let mut out = vec![self.doc.clone()];
-        for rel in [REL_HEADER, REL_FOOTER, REL_FOOTNOTES, REL_ENDNOTES, REL_COMMENTS] {
+        for rel in [
+            REL_HEADER,
+            REL_FOOTER,
+            REL_FOOTNOTES,
+            REL_ENDNOTES,
+            REL_COMMENTS,
+        ] {
             for p in self.related_parts(rel)? {
                 if !out.contains(&p) {
                     out.push(p);
@@ -362,10 +411,11 @@ impl Workspace {
         for part in self.story_parts()? {
             self.tree(&part)?.node().walk(&mut |n| {
                 if is_w(n, "bookmarkStart")
-                    && let Ok(v) = parse_int(&attr_or(n, "id"), 10, 64) {
-                        used.insert(v);
-                        top = top.max(v);
-                    }
+                    && let Ok(v) = parse_int(&attr_or(n, "id"), 10, 64)
+                {
+                    used.insert(v);
+                    top = top.max(v);
+                }
                 true
             });
         }
@@ -383,7 +433,12 @@ impl Workspace {
     /// nextChildID returns one more than the largest decimal value of attribute
     /// local on the children of part's root that keep reports true, or zero
     /// when there is none.
-    pub(crate) fn next_child_id(&self, part: &str, keep: &dyn Fn(Node) -> bool, local: &str) -> gostd::Result<u64> {
+    pub(crate) fn next_child_id(
+        &self,
+        part: &str,
+        keep: &dyn Fn(Node) -> bool,
+        local: &str,
+    ) -> gostd::Result<u64> {
         let doc = self.tree(part)?;
         let mut next = 0;
         if let Some(r) = doc.root() {

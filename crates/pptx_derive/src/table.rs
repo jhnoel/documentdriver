@@ -63,7 +63,9 @@ pub(crate) const TABLE_URI: &str = "/table";
 /// /table). A table frame without an a:tbl returns (nil, true).
 pub fn table_elem(frame: impl Into<Option<Node>>) -> Option<Option<Node>> {
     let gd = path(frame, DML, &["graphic", "graphicData"])?;
-    attr_or_empty(gd, "uri").ends_with(TABLE_URI).then(|| child(gd, DML, "tbl"))
+    attr_or_empty(gd, "uri")
+        .ends_with(TABLE_URI)
+        .then(|| child(gd, DML, "tbl"))
 }
 
 /// ReadTable reads the grid of tbl, an a:tbl element. It walks the rows
@@ -80,7 +82,9 @@ pub fn read_table(tbl: impl Into<Option<Node>>) -> Table {
     }
     let tbl = tbl.into();
     let mut t = Table::default();
-    let named = |n: Node, local: &str| -> Vec<Node> { n.elements_seq().filter(|&c| is(c, DML, local)).collect() };
+    let named = |n: Node, local: &str| -> Vec<Node> {
+        n.elements_seq().filter(|&c| is(c, DML, local)).collect()
+    };
     let grid = child(tbl, DML, "tblGrid").map(|g| named(g, "gridCol"));
     match &grid {
         None => t.cols_err = Some(errorf!("no a:tblGrid")),
@@ -102,7 +106,10 @@ pub fn read_table(tbl: impl Into<Option<Node>>) -> Table {
 
 /// readCells reads the a:tc of each row, checking that every row holds
 /// one per grid column and that every span stays in the grid.
-pub(crate) fn read_cells(rows: &[Node], ncols: i64) -> std::result::Result<Vec<Vec<TableCell>>, gostd::Error> {
+pub(crate) fn read_cells(
+    rows: &[Node],
+    ncols: i64,
+) -> std::result::Result<Vec<Vec<TableCell>>, gostd::Error> {
     let mut out = Vec::with_capacity(rows.len());
     for (ri, r) in (1i64..).zip(rows) {
         let mut tcs = Vec::new();
@@ -116,11 +123,15 @@ pub(crate) fn read_cells(rows: &[Node], ncols: i64) -> std::result::Result<Vec<V
             tcs.push(c);
         }
         if tcs.len() as i64 != ncols {
-            return Err(errorf!("row {ri} has {} cells for {ncols} grid columns", tcs.len()));
+            return Err(errorf!(
+                "row {ri} has {} cells for {ncols} grid columns",
+                tcs.len()
+            ));
         }
         let mut row = Vec::with_capacity(tcs.len());
         for (ci, c) in (1i64..).zip(tcs) {
-            let cell = read_cell(c).map_err(|err| errorf!(wrap err; "row {ri} cell {ci}: {err}"))?;
+            let cell =
+                read_cell(c).map_err(|err| errorf!(wrap err; "row {ri} cell {ci}: {err}"))?;
             if ci - 1 + cell.grid_span > ncols {
                 return Err(errorf!(
                     "row {ri} cell {ci}: gridSpan {} reaches past the {ncols} grid columns",
@@ -128,7 +139,11 @@ pub(crate) fn read_cells(rows: &[Node], ncols: i64) -> std::result::Result<Vec<V
                 ));
             }
             if ri - 1 + cell.row_span > rows.len() as i64 {
-                return Err(errorf!("row {ri} cell {ci}: rowSpan {} reaches past the {} rows", cell.row_span, rows.len()));
+                return Err(errorf!(
+                    "row {ri} cell {ci}: rowSpan {} reaches past the {} rows",
+                    cell.row_span,
+                    rows.len()
+                ));
             }
             row.push(cell);
         }

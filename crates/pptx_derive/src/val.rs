@@ -36,18 +36,30 @@ pub struct Val<T> {
 
 impl<T> Default for Val<T> {
     fn default() -> Self {
-        Val { v: None, origin: Origin::new(), reason: String::new() }
+        Val {
+            v: None,
+            origin: Origin::new(),
+            reason: String::new(),
+        }
     }
 }
 
 /// Got returns a present value.
 pub fn got<T: Clone + 'static>(v: &T, origin: &str) -> Val<T> {
-    Val { v: Some(v.clone()), origin: origin.to_string(), reason: String::new() }
+    Val {
+        v: Some(v.clone()),
+        origin: origin.to_string(),
+        reason: String::new(),
+    }
 }
 
 /// Missing returns an absent value with the reason.
 pub fn missing<T: Clone + 'static>(reason: &str) -> Val<T> {
-    Val { v: None, origin: Origin::new(), reason: reason.to_string() }
+    Val {
+        v: None,
+        origin: Origin::new(),
+        reason: reason.to_string(),
+    }
 }
 
 impl<T: Clone + 'static> Val<T> {

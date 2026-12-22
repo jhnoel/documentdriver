@@ -140,7 +140,11 @@ pub(crate) fn give_back_source(src: &'static Source) {
 /// keep makes s live as long as the process, as the text of a tree does:
 /// what [`parse_string`] and [`scan_string`] take.
 pub fn keep(s: String) -> &'static str {
-    if s.is_empty() { "" } else { Box::leak(s.into_boxed_str()) }
+    if s.is_empty() {
+        ""
+    } else {
+        Box::leak(s.into_boxed_str())
+    }
 }
 
 /// keep_cow is keep of a string that may be part of a kept one.
@@ -189,7 +193,15 @@ mod tests {
             assert_eq!(d.node().raw_string(), second);
             assert!(!d.node().modified());
             let r = d.root().unwrap();
-            assert_eq!((r.local(), r.space(), r.attrs().len(), r.children_seq().count()), ("r", "", 0, 3));
+            assert_eq!(
+                (
+                    r.local(),
+                    r.space(),
+                    r.attrs().len(),
+                    r.children_seq().count()
+                ),
+                ("r", "", 0, 3)
+            );
             assert!(r.local_is("r") && !r.local_is("") && !r.local_is("rr"));
             assert!(kept.contains("changed") && kept.contains("new"));
             d.recycle();
@@ -236,11 +248,22 @@ mod tests {
             let old = parse_string(r#"<a x="1">t<b/></a>"#).unwrap();
             let kept = old.root().unwrap();
             let mut map = HashMap::from([(kept, 1)]);
-            use_(parse_string("<a/>").unwrap().root().unwrap(), old, &mut HashMap::new());
+            use_(
+                parse_string("<a/>").unwrap().root().unwrap(),
+                old,
+                &mut HashMap::new(),
+            );
             old.recycle();
             let new = parse_string("<a/>").unwrap();
-            let err = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| use_(kept, new, &mut map))).expect_err(name);
-            assert_eq!(err.downcast_ref::<&str>(), Some(&"use of a recycled node"), "{name}");
+            let err = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                use_(kept, new, &mut map)
+            }))
+            .expect_err(name);
+            assert_eq!(
+                err.downcast_ref::<&str>(),
+                Some(&"use of a recycled node"),
+                "{name}"
+            );
             let old_doc = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| old.root()));
             assert!(old_doc.is_err(), "{name}: the document's own handle");
         }

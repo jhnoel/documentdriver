@@ -26,7 +26,11 @@ pub fn to_serial(text: &str, date1904: bool) -> Option<f64> {
     if layout == "15:04:05" {
         return Some(fraction);
     }
-    let (epoch, first) = if date1904 { (epoch1904(), epoch1904()) } else { (epoch1900(), epoch1900().add_date(0, 0, DATE1900_LOW)) };
+    let (epoch, first) = if date1904 {
+        (epoch1904(), epoch1904())
+    } else {
+        (epoch1900(), epoch1900().add_date(0, 0, DATE1900_LOW))
+    };
     if value.before(first) || value.year() > 9999 {
         return None;
     }
@@ -64,7 +68,10 @@ mod tests {
             let got = to_serial(text, d);
             assert_eq!(got, want, "{text}");
             if let Some(v) = got {
-                assert_eq!(serial(v, d, kind(text)).map(|v| v.text).as_deref(), Some(text));
+                assert_eq!(
+                    serial(v, d, kind(text)).map(|v| v.text).as_deref(),
+                    Some(text)
+                );
             }
         }
     }
@@ -90,7 +97,10 @@ mod tests {
             let got = to_serial(text, d);
             assert_eq!(got.is_some(), ok, "{text}");
             if let Some(v) = got {
-                assert_eq!(serial(v, d, kind(text)).map(|v| v.text).as_deref(), Some(text));
+                assert_eq!(
+                    serial(v, d, kind(text)).map(|v| v.text).as_deref(),
+                    Some(text)
+                );
             }
         }
     }

@@ -5,7 +5,6 @@ use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-
 /// Kind is the package kind, from the document part's content type.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Kind(pub u8);
@@ -65,7 +64,10 @@ pub struct Note {
 /// part is a note, not an error (contract section 10). Uses ctypes
 /// constants generated in chunk S0. Chunk D1.
 pub fn open(p: &Rc<opc::Package>) -> std::result::Result<Rc<Document>, gostd::Error> {
-    let d = Document { pkg: Some(p.clone()), ..Document::default() };
+    let d = Document {
+        pkg: Some(p.clone()),
+        ..Document::default()
+    };
     let root = d.open_document()?;
     d.read_pages()?;
     d.read_masters()?;
@@ -96,8 +98,15 @@ impl Document {
         let part = pkg.main_part(MAIN_KIND, &[ooxml_ctypes::REL_DOCUMENT])?;
         *self.part.borrow_mut() = part.clone();
         let doc = part_tree(pkg, &part).map_err(|err| document_part_error(&part, err))?;
-        let Some(root) = doc.root().filter(|root| is_main(*root, vsdx_vsd::ELEM_VISIO_DOCUMENT)) else {
-            return Err(gostd::Error::of(pkg.wrong_root(MAIN_KIND, &part, vsdx_vsd::ELEM_VISIO_DOCUMENT)));
+        let Some(root) = doc
+            .root()
+            .filter(|root| is_main(*root, vsdx_vsd::ELEM_VISIO_DOCUMENT))
+        else {
+            return Err(gostd::Error::of(pkg.wrong_root(
+                MAIN_KIND,
+                &part,
+                vsdx_vsd::ELEM_VISIO_DOCUMENT,
+            )));
         };
         // A content types stream that is missing, not well formed or under
         // another root is the input's defect (contract section 10, rule
@@ -109,7 +118,10 @@ impl Document {
             let Some(detail) = detail.filter(|_| !err.is(&opc::err_limit())) else {
                 return Err(err);
             };
-            self.note(&opc::CONTENT_TYPES_NAME[1..], format!("{detail}: no content type is read from it"));
+            self.note(
+                &opc::CONTENT_TYPES_NAME[1..],
+                format!("{detail}: no content type is read from it"),
+            );
         } else {
             let stated = pkg.part(&part).and_then(|pt| pt.content_type());
             ct = stated.map_err(|err| document_part_error(&part, err))?;
@@ -124,7 +136,8 @@ impl Document {
                 let doc_rels = pkg.rels(&part)?;
                 let pages = rel_by_type(&doc_rels, ooxml_ctypes::REL_PAGES).is_some();
                 self.kind.set(if pages { TEMPLATE } else { STENCIL });
-                self.macro_.set(rel_by_type(&doc_rels, ooxml_ctypes::REL_VBA_PROJECT).is_some());
+                self.macro_
+                    .set(rel_by_type(&doc_rels, ooxml_ctypes::REL_VBA_PROJECT).is_some());
             }
         }
         Ok(root)
@@ -140,7 +153,10 @@ pub(crate) const MAIN_KIND: &str = "Visio document";
 /// it already is one.
 pub(crate) fn document_part_error(part: &str, mut err: gostd::Error) -> gostd::Error {
     if err.find::<opc::PartError>().is_none() {
-        err = gostd::Error::of(opc::PartError { name: part.to_string(), err });
+        err = gostd::Error::of(opc::PartError {
+            name: part.to_string(),
+            err,
+        });
     }
     gostd::Error::of(opc::MainPartError {
         kind: MAIN_KIND.to_string(),
@@ -152,7 +168,10 @@ pub(crate) fn document_part_error(part: &str, mut err: gostd::Error) -> gostd::E
 
 /// partTree parses the part's original bytes, never Part.Tree: a tree for
 /// reading only, which the packages Package::open_again gives share.
-pub(crate) fn part_tree(p: &Rc<opc::Package>, part: &str) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
+pub(crate) fn part_tree(
+    p: &Rc<opc::Package>,
+    part: &str,
+) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
     let Some(doc) = p.part(part)?.original_tree()? else {
         bail!("vsdx: {part} has no original bytes");
     };
@@ -172,7 +191,9 @@ pub fn original_text(pt: &opc::Part) -> std::result::Result<Option<&'static str>
 /// relByType returns the first internal relationship of rels of type
 /// want (a ctypes relationship constant, in either vocabulary).
 pub(crate) fn rel_by_type(rels: &opc::Rels, want: &str) -> Option<opc::Relationship> {
-    rels.all().into_iter().find(|rel| !rel.external() && ooxml_ctypes::is(&rel.type_, want))
+    rels.all()
+        .into_iter()
+        .find(|rel| !rel.external() && ooxml_ctypes::is(&rel.type_, want))
 }
 
 /// relTarget resolves rel through rels to a part name.
@@ -183,7 +204,8 @@ pub(crate) fn rel_target(rels: &opc::Rels, rel: &opc::Relationship) -> Option<St
 /// isMain reports whether n is an element of local name in a Visio main
 /// namespace (either spelling).
 pub(crate) fn is_main(n: impl Into<Option<Node>>, local: &str) -> bool {
-    n.into().is_some_and(|n| n.local_is(local) && vsdx_vsd::is_main(n.space()))
+    n.into()
+        .is_some_and(|n| n.local_is(local) && vsdx_vsd::is_main(n.space()))
 }
 
 /// childMain returns the first element child of parent of local name in
@@ -223,10 +245,16 @@ impl Document {
     /// with a note when the list part is absent, missing or malformed;
     /// the document's own relationships failing to read is an error.
     #[allow(clippy::type_complexity)]
-    pub(crate) fn list_root(&self, want: &str, local: &str) -> std::result::Result<Option<(Node, Option<Rc<opc::Rels>>, String)>, gostd::Error> {
+    pub(crate) fn list_root(
+        &self,
+        want: &str,
+        local: &str,
+    ) -> std::result::Result<Option<(Node, Option<Rc<opc::Rels>>, String)>, gostd::Error> {
         let pkg = self.package()?;
         let doc_part = self.part.borrow().clone();
-        let doc_rels = pkg.rels(&doc_part).map_err(|err| errorf!(wrap err; "vsdx: document relationships: {err}"))?;
+        let doc_rels = pkg
+            .rels(&doc_part)
+            .map_err(|err| errorf!(wrap err; "vsdx: document relationships: {err}"))?;
         let Some(rel) = rel_by_type(&doc_rels, want) else {
             // A drawing's pages are found through the document part's
             // relationships: when that part is missing, say so once, so
@@ -234,7 +262,10 @@ impl Document {
             let rp = opc::rels_name(&doc_part);
             if want == ooxml_ctypes::REL_PAGES && !pkg.has(&rp) {
                 let name = trim_prefix(&rp, "/");
-                self.note(&rp, format!("{name} is not in the package: no pages or masters can be found"));
+                self.note(
+                    &rp,
+                    format!("{name} is not in the package: no pages or masters can be found"),
+                );
             }
             return Ok(None);
         };
@@ -288,11 +319,16 @@ pub(crate) fn string_attr(n: Node, name: &str) -> String {
 impl Document {
     /// package returns the open package; open always sets it.
     pub(crate) fn package(&self) -> std::result::Result<&Rc<opc::Package>, gostd::Error> {
-        self.pkg.as_ref().ok_or_else(|| gostd::errors::new("vsdx: no package"))
+        self.pkg
+            .as_ref()
+            .ok_or_else(|| gostd::errors::new("vsdx: no package"))
     }
 
     /// note adds a note about something the reader left out.
     pub(crate) fn note(&self, at: &str, reason: impl Into<String>) {
-        self.notes.borrow_mut().push(Note { at: at.to_string(), reason: reason.into() });
+        self.notes.borrow_mut().push(Note {
+            at: at.to_string(),
+            reason: reason.into(),
+        });
     }
 }

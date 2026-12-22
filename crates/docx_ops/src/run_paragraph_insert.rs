@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// InsertParagraph is paragraph.insert (docxdriver's insert_paragraph).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertParagraph {
     #[tag(json = "at")]
     pub at: InsertAnchor,
@@ -56,10 +55,15 @@ impl InsertParagraph {
         let (_, x) = env.main()?;
         let (part, anchor, address, is_table) = env.insert_anchor(&x, &self.at)?;
         let mut contents: Vec<ParagraphHTML> = Vec::with_capacity(self.html.items.len());
-        let mut reads: Vec<Option<Rc<docx_build::ReadNotes>>> = Vec::with_capacity(self.html.items.len());
+        let mut reads: Vec<Option<Rc<docx_build::ReadNotes>>> =
+            Vec::with_capacity(self.html.items.len());
         let mut fields: Vec<String> = Vec::with_capacity(self.html.items.len());
         for (i, s) in self.html.items.iter().enumerate() {
-            let field = if self.html.list { format!("html[{i}]") } else { "html".to_string() };
+            let field = if self.html.list {
+                format!("html[{i}]")
+            } else {
+                "html".to_string()
+            };
             let mut c = match parse_insert_html(s) {
                 Ok(c) => c,
                 Err(err) => return Err(parse_rejection(&err, &field)),
@@ -74,14 +78,21 @@ impl InsertParagraph {
                     continue;
                 }
                 if let Some(obj) = a.atom_object.as_ref().filter(|obj| !obj.ref_.is_empty()) {
-                    a.atom_object = Some(Rc::new(docx_html::AtomObject { ref_: String::new(), ..(**obj).clone() }));
+                    a.atom_object = Some(Rc::new(docx_html::AtomObject {
+                        ref_: String::new(),
+                        ..(**obj).clone()
+                    }));
                 }
             }
             contents.push(c);
             fields.push(field);
         }
         if contents.is_empty() {
-            (contents, fields, reads) = (vec![ParagraphHTML::default()], vec!["html".to_string()], vec![None]);
+            (contents, fields, reads) = (
+                vec![ParagraphHTML::default()],
+                vec!["html".to_string()],
+                vec![None],
+            );
         }
         let (styles, fault) = env.read_styles();
         let styles = styles.as_deref();
@@ -90,7 +101,14 @@ impl InsertParagraph {
                 return Err(style_unreadable("style", style, &fault));
             }
             if !paragraph_style_declared(styles, style) {
-                return Err(reject("not_found", "style", format!("style {} is not a declared paragraph style — paragraph.insert requires an existing paragraph style", gostd::fmt::q(style))));
+                return Err(reject(
+                    "not_found",
+                    "style",
+                    format!(
+                        "style {} is not a declared paragraph style — paragraph.insert requires an existing paragraph style",
+                        gostd::fmt::q(style)
+                    ),
+                ));
             }
         } else {
             for (c, field) in contents.iter().zip(&fields) {
@@ -105,18 +123,36 @@ impl InsertParagraph {
                     return Err(style_unreadable(field, &id, &fault));
                 }
                 if !paragraph_style_declared(styles, &id) {
-                    return Err(reject("not_found", field, format!("style {} (from <{}>) is not a declared paragraph style of the document", gostd::fmt::q(&id), attrs.tag)));
+                    return Err(reject(
+                        "not_found",
+                        field,
+                        format!(
+                            "style {} (from <{}>) is not a declared paragraph style of the document",
+                            gostd::fmt::q(&id),
+                            attrs.tag
+                        ),
+                    ));
                 }
             }
         }
         if !fault.is_empty() && self.needs_next_style(&contents, is_table) {
-            return Err(unreadable("", "the new paragraph's style cannot be chosen: the document's styles, which give the style that follows the anchor's, cannot be read", &fault));
+            return Err(unreadable(
+                "",
+                "the new paragraph's style cannot be chosen: the document's styles, which give the style that follows the anchor's, cannot be read",
+                &fault,
+            ));
         }
         let c = match anchor.parent() {
             Some(c) if docx_edit::type_(c).is_some() => c,
             c => {
                 let name = c.map_or("", Node::name);
-                return Err(reject("operation_failed", "at", format!("a paragraph cannot be inserted beside {address}: its container {name} is not a story paragraphs are placed in")));
+                return Err(reject(
+                    "operation_failed",
+                    "at",
+                    format!(
+                        "a paragraph cannot be inserted beside {address}: its container {name} is not a story paragraphs are placed in"
+                    ),
+                ));
             }
         };
         let before = self.position.0 == "before";
@@ -128,7 +164,10 @@ impl InsertParagraph {
             // The deleted paragraphs that took the anchor's mark stay beside
             // it: between them, a new paragraph would take the anchor's text
             // when the deletion is accepted.
-            if let Some(tail) = rev.adopted_by(anchor).filter(|&tail| !docx_revise::ends_section(tail)) {
+            if let Some(tail) = rev
+                .adopted_by(anchor)
+                .filter(|&tail| !docx_revise::ends_section(tail))
+            {
                 reg.note_inserted_after(anchor, tail);
             }
         }
@@ -140,8 +179,15 @@ impl InsertParagraph {
         let mut ps = Vec::with_capacity(contents.len());
         for _ in &contents {
             let ns = BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]);
-            let p = one_node(h.workspace().parse(c, b"<w:p/>", &ns), "ops: a new paragraph did not parse")?;
-            let next = if before { Some(anchor) } else { docx_model::next_element(reg.insert_after(anchor)) };
+            let p = one_node(
+                h.workspace().parse(c, b"<w:p/>", &ns),
+                "ops: a new paragraph did not parse",
+            )?;
+            let next = if before {
+                Some(anchor)
+            } else {
+                docx_model::next_element(reg.insert_after(anchor))
+            };
             h.place_at(c, p, next)?;
             if !before {
                 reg.note_inserted_after(anchor, p);
@@ -150,7 +196,8 @@ impl InsertParagraph {
         }
         let region = ws.core().range(&part, &label, ps[0], ps[ps.len() - 1])?;
         let w14 = docx_edit::w14();
-        ws.core().ensure_root_namespace(&part, w14.prefix, w14.uris[0], true)?;
+        ws.core()
+            .ensure_root_namespace(&part, w14.prefix, w14.uris[0], true)?;
         let (notes, no_note) = env.notes_in(&part, anchor, &address);
         let styler = env.clone();
         let mut opt = docx_build::Options {
@@ -181,11 +228,16 @@ impl InsertParagraph {
             } else if !is_table {
                 inherit_properties(&region, styles, anchor, p, before)?;
             }
-            opt.read_note = Some(read_note_writer(notes.as_ref(), &no_note, reads[i].as_ref()));
-            let content = match docx_build::inline(&region, p, None::<Node>, &contents[i].atoms, &opt) {
-                Ok(content) => content,
-                Err(err) => return Err(note_rejection(&err, &fields[i])),
-            };
+            opt.read_note = Some(read_note_writer(
+                notes.as_ref(),
+                &no_note,
+                reads[i].as_ref(),
+            ));
+            let content =
+                match docx_build::inline(&region, p, None::<Node>, &contents[i].atoms, &opt) {
+                    Ok(content) => content,
+                    Err(err) => return Err(note_rejection(&err, &fields[i])),
+                };
             if let Some(Err(err)) = reads[i].as_ref().map(|r| r.unreferenced()) {
                 return Err(note_rejection(&err, &fields[i]));
             }
@@ -221,19 +273,36 @@ impl Env {
     /// main-document paragraph (by id or alias) or one of a header or footer
     /// (storyParagraph), or "table:N", the Nth table among the body's
     /// effective blocks as they stand (render.rs body_table_insert_targets).
-    pub(crate) fn insert_anchor(&self, x: &docx_model::XML, at: &InsertAnchor) -> std::result::Result<(String, Node, String, bool), gostd::Error> {
+    pub(crate) fn insert_anchor(
+        &self,
+        x: &docx_model::XML,
+        at: &InsertAnchor,
+    ) -> std::result::Result<(String, Node, String, bool), gostd::Error> {
         let (rest, ok) = gostd::strings::cut_prefix(&at.0, "table:");
         if !ok {
-            let (part, p, id) = self.story_paragraph(&ParagraphAddress(at.0.clone()), STORY_CHROME, "paragraph.insert")?;
+            let (part, p, id) = self.story_paragraph(
+                &ParagraphAddress(at.0.clone()),
+                STORY_CHROME,
+                "paragraph.insert",
+            )?;
             return Ok((part, p, id, false));
         }
         let (n, _) = gostd::strconv::atoi_value(rest); // decoding wrote N >= 1
         let mut tables = x.body().map(effective_blocks).unwrap_or_default();
         tables.retain(|b| docx_model::is_w(*b, "tbl"));
         if n < 1 || n > tables.len() as i64 {
-            return Err(reject("not_found", "at", format!("no body-level table {n} (document has {})", tables.len())));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("no body-level table {n} (document has {})", tables.len()),
+            ));
         }
-        Ok((self.work().document_part().to_string(), tables[n as usize - 1], at.0.clone(), true))
+        Ok((
+            self.work().document_part().to_string(),
+            tables[n as usize - 1],
+            at.0.clone(),
+            true,
+        ))
     }
 }
 
@@ -274,7 +343,11 @@ pub(crate) fn effective_blocks(container: Node) -> Vec<Node> {
 pub(crate) fn build_rejection(err: &gostd::Error, field: &str) -> gostd::Error {
     let element = err.with_as(|el: &docx_build::ElementError| el.element.clone());
     if let Some(element) = element.filter(|e| e == "footnote" || e == "endnote") {
-        return reject("invalid_operation", &format!("{field}<{element}>"), err.to_string());
+        return reject(
+            "invalid_operation",
+            &format!("{field}<{element}>"),
+            err.to_string(),
+        );
     }
     if err.find::<docx_build::RefError>().is_some() {
         return reject("not_found", field, err.to_string());
@@ -319,27 +392,53 @@ pub(crate) fn paragraph_styles(styles: Option<&docx_model::XML>) -> Vec<Node> {
 /// paragraphStyleDeclared reports whether the styles part declares a
 /// paragraph style with id (layout.rs paragraph_style_exists).
 pub(crate) fn paragraph_style_declared(styles: Option<&docx_model::XML>, id: &str) -> bool {
-    paragraph_styles(styles).into_iter().any(|s| docx_model::attr_or(s, "styleId") == id)
+    paragraph_styles(styles)
+        .into_iter()
+        .any(|s| docx_model::attr_or(s, "styleId") == id)
 }
 
 /// nextParagraphStyle is the style Word gives a paragraph typed after one
 /// in style (its w:next; style "" is the default paragraph style), and the
 /// default paragraph style (layout.rs next_paragraph_style).
-pub(crate) fn next_paragraph_style(styles: Option<&docx_model::XML>, style: &str) -> (String, String) {
+pub(crate) fn next_paragraph_style(
+    styles: Option<&docx_model::XML>,
+    style: &str,
+) -> (String, String) {
     let all = paragraph_styles(styles);
-    let is_default = |s: &&Node| matches!(docx_model::attr_or(**s, "default").as_ref(), "1" | "true" | "on");
-    let def = all.iter().find(is_default).map_or(String::new(), |s| docx_model::attr_or(*s, "styleId").into_owned());
-    let id = if style.is_empty() { def.as_str() } else { style };
+    let is_default = |s: &&Node| {
+        matches!(
+            docx_model::attr_or(**s, "default").as_ref(),
+            "1" | "true" | "on"
+        )
+    };
+    let def = all.iter().find(is_default).map_or(String::new(), |s| {
+        docx_model::attr_or(*s, "styleId").into_owned()
+    });
+    let id = if style.is_empty() {
+        def.as_str()
+    } else {
+        style
+    };
     if id.is_empty() {
         return (String::new(), def);
     }
-    let named = all.iter().find(|s| docx_model::attr_or(**s, "styleId") == id);
-    let next = named.and_then(|s| docx_model::child_w(*s, "next")).map_or(String::new(), |n| docx_model::attr_or(n, "val").into_owned());
+    let named = all
+        .iter()
+        .find(|s| docx_model::attr_or(**s, "styleId") == id);
+    let next = named
+        .and_then(|s| docx_model::child_w(*s, "next"))
+        .map_or(String::new(), |n| {
+            docx_model::attr_or(n, "val").into_owned()
+        });
     (next, def)
 }
 
 /// setStyle gives paragraph p the paragraph style id.
-pub(crate) fn set_style(h: &ooxml_edit::Handle, p: impl Into<Option<Node>>, id: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn set_style(
+    h: &ooxml_edit::Handle,
+    p: impl Into<Option<Node>>,
+    id: &str,
+) -> std::result::Result<(), gostd::Error> {
     let ppr = h.ensure_in(p, &docx_edit::w("pPr"))?;
     let ps = h.ensure_in(ppr, &docx_edit::w("pStyle"))?;
     h.set_node_attr(ps, &qname(ps, "val"), id)
@@ -347,7 +446,10 @@ pub(crate) fn set_style(h: &ooxml_edit::Handle, p: impl Into<Option<Node>>, id: 
 
 /// one_node returns the single node a fragment parsed to, or an error
 /// saying msg, joined with the parser's own.
-fn one_node(parsed: std::result::Result<Vec<Node>, gostd::Error>, msg: &str) -> std::result::Result<Node, gostd::Error> {
+fn one_node(
+    parsed: std::result::Result<Vec<Node>, gostd::Error>,
+    msg: &str,
+) -> std::result::Result<Node, gostd::Error> {
     let cause = match parsed {
         Ok(nodes) if nodes.len() == 1 => return Ok(nodes[0]),
         Ok(_) => None,
@@ -365,9 +467,19 @@ fn one_node(parsed: std::result::Result<Vec<Node>, gostd::Error>, msg: &str) -> 
 /// the default style); otherwise a copy of the anchor's base properties
 /// (w:pPr without its mark's run properties, section properties or a
 /// pending change).
-pub(crate) fn inherit_properties(h: &ooxml_edit::Handle, styles: Option<&docx_model::XML>, anchor: Node, p: Node, before: bool) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn inherit_properties(
+    h: &ooxml_edit::Handle,
+    styles: Option<&docx_model::XML>,
+    anchor: Node,
+    p: Node,
+    before: bool,
+) -> std::result::Result<(), gostd::Error> {
     let appr = docx_model::child_w(anchor, "pPr");
-    let style = appr.and_then(|a| docx_model::child_w(a, "pStyle")).map_or(String::new(), |ps| docx_model::attr_or(ps, "val").into_owned());
+    let style = appr
+        .and_then(|a| docx_model::child_w(a, "pStyle"))
+        .map_or(String::new(), |ps| {
+            docx_model::attr_or(ps, "val").into_owned()
+        });
     if !before {
         let (next, def) = next_paragraph_style(styles, &style);
         let current = if style.is_empty() { &def } else { &style };
@@ -384,7 +496,10 @@ pub(crate) fn inherit_properties(h: &ooxml_edit::Handle, styles: Option<&docx_mo
     let mut base = Vec::new();
     let mut kept = Vec::new();
     for c in appr.elements() {
-        if ["rPr", "sectPr", "pPrChange"].iter().any(|l| docx_model::is_w(c, l)) {
+        if ["rPr", "sectPr", "pPrChange"]
+            .iter()
+            .any(|l| docx_model::is_w(c, l))
+        {
             continue;
         }
         base.extend(c.bytes());
@@ -394,8 +509,16 @@ pub(crate) fn inherit_properties(h: &ooxml_edit::Handle, styles: Option<&docx_mo
         return Ok(());
     }
     let name = appr.name();
-    let frag = [format!("<{name}>").as_bytes(), &base, format!("</{name}>").as_bytes()].concat();
-    let copy = one_node(h.workspace().parse(appr, &frag, &BTreeMap::new()), "ops: copying the anchor's paragraph properties")?;
+    let frag = [
+        format!("<{name}>").as_bytes(),
+        &base,
+        format!("</{name}>").as_bytes(),
+    ]
+    .concat();
+    let copy = one_node(
+        h.workspace().parse(appr, &frag, &BTreeMap::new()),
+        "ops: copying the anchor's paragraph properties",
+    )?;
     // A copy, for the integrity gate: it carries the anchor's faults.
     h.workspace().record_copy(copy, appr);
     h.workspace().record_copies(copy, &kept);
@@ -412,7 +535,10 @@ impl Env {
         let part = ws.document_part();
         let rels = ws.package().rels(part)?;
         for rel in rels.all() {
-            if ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK) && rel.external() && rel.target == target {
+            if ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK)
+                && rel.external()
+                && rel.target == target
+            {
                 self.declare_rel_prefix(part)?;
                 return Ok(rel.id);
             }
@@ -431,13 +557,19 @@ impl Env {
         let rel = ooxml_edit::REL;
         let mut uri = &rel.uris[0];
         if let Some(root) = self.work().tree(part)?.root() {
-            if rel.uris.iter().any(|uri| root.lookup_namespace(uri).is_some_and(|p| !p.is_empty())) {
+            if rel
+                .uris
+                .iter()
+                .any(|uri| root.lookup_namespace(uri).is_some_and(|p| !p.is_empty()))
+            {
                 return Ok(());
             }
             if docx_model::is_strict(root) {
                 uri = &rel.uris[1];
             }
         }
-        self.work().core().ensure_root_namespace(part, rel.prefix, uri, false)
+        self.work()
+            .core()
+            .ensure_root_namespace(part, rel.prefix, uri, false)
     }
 }

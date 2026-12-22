@@ -14,7 +14,11 @@ fn strings(list: &[&str]) -> Vec<String> {
 
 /// group is a group.create of members, as name.
 pub(crate) fn group(name: &str, members: &[&str]) -> LawOp {
-    Rc::new(GroupCreateSpec { at: strings(members), as_: name.into(), ..Default::default() })
+    Rc::new(GroupCreateSpec {
+        at: strings(members),
+        as_: name.into(),
+        ..Default::default()
+    })
 }
 
 /// drawn is the blank drawing with ops applied.
@@ -42,8 +46,16 @@ fn only(keep: fn(&vsdx_model::Object) -> bool) -> LawSuite<BoxValue> {
     let mut s = box_suite();
     let read = s.read;
     s.read = Box::new(move |path| {
-        let kept: HashSet<String> = law_pages(path)?.iter().flat_map(LawPage::objects).filter(|o| keep(o)).map(|o| o.id.clone()).collect();
-        Ok(read(path)?.into_iter().filter(|(t, _)| kept.contains(&t.addr)).collect())
+        let kept: HashSet<String> = law_pages(path)?
+            .iter()
+            .flat_map(LawPage::objects)
+            .filter(|o| keep(o))
+            .map(|o| o.id.clone())
+            .collect();
+        Ok(read(path)?
+            .into_iter()
+            .filter(|(t, _)| kept.contains(&t.addr))
+            .collect())
     });
     s
 }
@@ -55,7 +67,10 @@ fn members_of_groups() {
     let mut s = only(|o| !o.parent.is_empty());
     s.sticky = Some(Box::new(|_, _| true));
     let r = exercised(s.check(&groups().path, 51));
-    assert!(r.targets == 4 && r.undo_plans > 0 && r.inverse_refused == 0 && r.undo_refused == 0, "{r:?}");
+    assert!(
+        r.targets == 4 && r.undo_plans > 0 && r.inverse_refused == 0 && r.undo_refused == 0,
+        "{r:?}"
+    );
 }
 
 /// Moving a group leaves its members' bytes alone.
@@ -71,20 +86,65 @@ fn groups_themselves() {
 #[test]
 fn members_of_a_group_sent_back() {
     let cells = |x: f64| {
-        let cells = [("PinX", x), ("PinY", 1.234567890123457), ("Width", 1.0), ("Height", 1.0), ("LocPinX", 0.5), ("LocPinY", 0.5), ("Angle", 0.0), ("FlipX", 0.0), ("FlipY", 0.0)];
-        cells.map(|(name, v)| format!("<Cell N='{name}' V='{v}'/>")).concat()
+        let cells = [
+            ("PinX", x),
+            ("PinY", 1.234567890123457),
+            ("Width", 1.0),
+            ("Height", 1.0),
+            ("LocPinX", 0.5),
+            ("LocPinY", 0.5),
+            ("Angle", 0.0),
+            ("FlipX", 0.0),
+            ("FlipY", 0.0),
+        ];
+        cells
+            .map(|(name, v)| format!("<Cell N='{name}' V='{v}'/>"))
+            .concat()
     };
-    let group = format!("<Shape ID='1' Type='Group'>{}<Shapes>", cells(3.333333333333333));
-    let member = |id: u32| format!("<Shape ID='{id}' Type='Shape'>{}</Shape>", cells(f64::from(id)));
-    let page = format!("<PageContents xmlns='{}'><Shapes>{group}{}{}</Shapes></Shape></Shapes></PageContents>", vsdx_vsd::NS_MAIN2012, member(2), member(3));
+    let group = format!(
+        "<Shape ID='1' Type='Group'>{}<Shapes>",
+        cells(3.333333333333333)
+    );
+    let member = |id: u32| {
+        format!(
+            "<Shape ID='{id}' Type='Shape'>{}</Shape>",
+            cells(f64::from(id))
+        )
+    };
+    let page = format!(
+        "<PageContents xmlns='{}'><Shapes>{group}{}{}</Shapes></Shape></Shapes></PageContents>",
+        vsdx_vsd::NS_MAIN2012,
+        member(2),
+        member(3)
+    );
     let mut members = generated_members(1);
     members.insert("visio/pages/page1.xml".into(), page.into());
     let d = write(&members);
-    let step = |id: u32, dx: f64| -> LawOp { Rc::new(ObjectMoveSpec { at: format!("page0/s{id}"), dx, dy: 0.0 }) };
+    let step = |id: u32, dx: f64| -> LawOp {
+        Rc::new(ObjectMoveSpec {
+            at: format!("page0/s{id}"),
+            dx,
+            dy: 0.0,
+        })
+    };
     let group_at = |y: f64| set_op("page0/s1", |s| s.box_ = Some(vec![204.0, y, 72.0, 72.0]));
     let out = d.dir.file("out.vsdx");
-    law_apply(&d.path, &out, &[step(2, 9.0), group_at(600.0), group_at(667.11), step(3, 9.0)]).unwrap();
-    let pkg = opc::open_shared(&Rc::new(std::fs::read(&out).unwrap()), opc::default_limits()).unwrap();
+    law_apply(
+        &d.path,
+        &out,
+        &[
+            step(2, 9.0),
+            group_at(600.0),
+            group_at(667.11),
+            step(3, 9.0),
+        ],
+    )
+    .unwrap();
+    let pkg = opc::open_shared(
+        &Rc::new(std::fs::read(&out).unwrap()),
+        opc::default_limits(),
+    )
+    .unwrap();
     let written = pkg.part("/visio/pages/page1.xml").unwrap().bytes().unwrap();
     let written = std::str::from_utf8(&written).unwrap();
     assert!(written.contains(&group), "{written}");

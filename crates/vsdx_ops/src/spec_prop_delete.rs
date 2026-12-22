@@ -5,15 +5,23 @@ use std::rc::Rc;
 /// PropDeleteSpec is prop.delete: delete a shape data row; a row the master defines is hidden with Del="1" (the shape stops inheriting it).
 /// Designer-owned (the spec, its decoding and its rules); the op's chunk
 /// adds Run in run_prop_delete.go.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct PropDeleteSpec {
-    #[tag(json = "at", doc = "A shape data row address ({prop-address}) or $name.")]
+    #[tag(
+        json = "at",
+        doc = "A shape data row address ({prop-address}) or $name."
+    )]
     pub at: String,
 }
 
 impl Runner for PropDeleteSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        units: &str,
+        ids: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         self.run(ws, aliases, units, ids)
     }
 }
@@ -31,7 +39,12 @@ impl Checker for PropDeleteSpec {
     /// check reports the first rule prop.delete breaks: its message and its field
     /// relative to the operation, or false.
     fn check(&self) -> Option<(String, String)> {
-        need_address(&self.at, "at", "a shape data row address", &[vsdx_vsd::KIND_PROP])
+        need_address(
+            &self.at,
+            "at",
+            "a shape data row address",
+            &[vsdx_vsd::KIND_PROP],
+        )
     }
 }
 

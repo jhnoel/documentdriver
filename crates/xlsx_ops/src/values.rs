@@ -40,8 +40,7 @@ pub enum ValueKind {
 ///     system's first unambiguous day) to 9999-12-31, or not in exactly
 ///     the forms above.
 ///   - "=" alone is refused (an empty formula).
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct CellValue {
     #[tag(go = "Kind")]
     pub kind: ValueKind,
@@ -72,10 +71,20 @@ type Fault = (&'static str, String);
 
 /// decode_cell_value is the value v writes, None when its fault was
 /// reported to d.
-fn decode_cell_value(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> std::result::Result<Option<CellValue>, Fault> {
+fn decode_cell_value(
+    v: &cli::Value,
+    path: &str,
+    d: &mut cli::Decoder,
+) -> std::result::Result<Option<CellValue>, Fault> {
     let plan = |m: &str| (cli::CODE_INVALID_PLAN, m.to_string());
     let operation = |m: &str| (cli::CODE_INVALID_OPERATION, m.to_string());
-    let text = |s: &str| if utf16_len(s) > MAX_TEXT { Err(operation("text exceeds the cell limit")) } else { Ok(Some(str(s))) };
+    let text = |s: &str| {
+        if utf16_len(s) > MAX_TEXT {
+            Err(operation("text exceeds the cell limit"))
+        } else {
+            Ok(Some(str(s)))
+        }
+    };
     match v.kind {
         cli::Kind::Number => match strconv::parse_float(&v.num, 64) {
             Ok(n) => Ok(Some(num(n))),
@@ -113,7 +122,8 @@ fn decode_cell_value(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> std::r
             match m.key.as_str() {
                 "text" => text(s),
                 "error" => match s {
-                    "#NULL!" | "#DIV/0!" | "#VALUE!" | "#REF!" | "#NAME?" | "#NUM!" | "#N/A" | "#GETTING_DATA" => Ok(Some(err(s))),
+                    "#NULL!" | "#DIV/0!" | "#VALUE!" | "#REF!" | "#NAME?" | "#NUM!" | "#N/A"
+                    | "#GETTING_DATA" => Ok(Some(err(s))),
                     _ => Err(operation("unknown error literal")),
                 },
                 key @ ("date" | "time") => {
@@ -124,7 +134,9 @@ fn decode_cell_value(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> std::r
                         _ => "2006-01-02T15:04:05",
                     };
                     let real = gostd::time::parse(layout, s).is_ok_and(|t| t.format(layout) == s);
-                    if !real || (date && &s.as_bytes()[..s.len().min(10)] < b"1900-03-01".as_slice()) {
+                    if !real
+                        || (date && &s.as_bytes()[..s.len().min(10)] < b"1900-03-01".as_slice())
+                    {
                         return Err(operation("invalid date or time"));
                     }
                     Ok(Some(if date { date_of(s) } else { time_of(s) }))
@@ -143,8 +155,7 @@ fn utf16_len(s: &str) -> i64 {
 
 /// Grid is range.set's values: rows of values, top row first. Every row
 /// has the same length; there is at least one row and one column.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct Grid(pub Vec<Vec<CellValue>>);
 
 impl Grid {
@@ -159,7 +170,12 @@ impl Grid {
             return;
         }
         if v.items.is_empty() {
-            d.fail(cli::CODE_INVALID_OPERATION, path, v, "grid must have at least one row");
+            d.fail(
+                cli::CODE_INVALID_OPERATION,
+                path,
+                v,
+                "grid must have at least one row",
+            );
             return;
         }
         let mut grid = Vec::with_capacity(v.items.len());
@@ -167,14 +183,29 @@ impl Grid {
         for (i, row) in v.items.iter().enumerate() {
             let row_path = cli::index(path, i as i64);
             if row.kind != cli::Kind::Array {
-                d.fail(cli::CODE_INVALID_PLAN, &row_path, &**row, "expected a list of values");
+                d.fail(
+                    cli::CODE_INVALID_PLAN,
+                    &row_path,
+                    &**row,
+                    "expected a list of values",
+                );
                 grid.push(Vec::new());
                 continue;
             }
             if row.items.is_empty() {
-                d.fail(cli::CODE_INVALID_OPERATION, &row_path, &**row, "row must not be empty");
+                d.fail(
+                    cli::CODE_INVALID_OPERATION,
+                    &row_path,
+                    &**row,
+                    "row must not be empty",
+                );
             } else if width.is_some_and(|w| w != row.items.len()) {
-                d.fail(cli::CODE_INVALID_OPERATION, &row_path, &**row, "grid rows must have the same length");
+                d.fail(
+                    cli::CODE_INVALID_OPERATION,
+                    &row_path,
+                    &**row,
+                    "grid rows must have the same length",
+                );
             }
             width.get_or_insert(row.items.len());
             let mut cells = Vec::with_capacity(row.items.len());
@@ -207,7 +238,12 @@ pub(crate) fn decode_null(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> O
     if EMPTY_FROM_NULL {
         return Some(null());
     }
-    d.fail(cli::CODE_INVALID_PLAN, path, v, "null is not a value; leave the field out");
+    d.fail(
+        cli::CODE_INVALID_PLAN,
+        path,
+        v,
+        "null is not a value; leave the field out",
+    );
     None
 }
 
@@ -215,39 +251,71 @@ pub(crate) fn decode_null(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> O
 /// Null build values for tests and NewPlan (no checks: decoding checks
 /// plans from JSON).
 pub fn num(f: f64) -> CellValue {
-    CellValue { kind: ValueKind::Number, num: f, ..CellValue::default() }
+    CellValue {
+        kind: ValueKind::Number,
+        num: f,
+        ..CellValue::default()
+    }
 }
 
 /// Str is a String value.
 pub fn str(s: &str) -> CellValue {
-    CellValue { kind: ValueKind::String, text: s.into(), ..CellValue::default() }
+    CellValue {
+        kind: ValueKind::String,
+        text: s.into(),
+        ..CellValue::default()
+    }
 }
 
 /// Boolean is a Bool value.
 pub fn boolean(b: bool) -> CellValue {
-    CellValue { kind: ValueKind::Bool, bool: b, ..CellValue::default() }
+    CellValue {
+        kind: ValueKind::Bool,
+        bool: b,
+        ..CellValue::default()
+    }
 }
 
 /// Err is an Error value.
 pub fn err(lit: &str) -> CellValue {
-    CellValue { kind: ValueKind::Error, text: lit.into(), ..CellValue::default() }
+    CellValue {
+        kind: ValueKind::Error,
+        text: lit.into(),
+        ..CellValue::default()
+    }
 }
 
 /// DateOf is a Date ("2024-03-01") or DateTime ("2024-03-01T13:30:00")
 /// value.
 pub fn date_of(s: &str) -> CellValue {
-    let kind = if s.len() > "2006-01-02".len() { ValueKind::DateTime } else { ValueKind::Date };
-    CellValue { kind, text: s.into(), ..CellValue::default() }
+    let kind = if s.len() > "2006-01-02".len() {
+        ValueKind::DateTime
+    } else {
+        ValueKind::Date
+    };
+    CellValue {
+        kind,
+        text: s.into(),
+        ..CellValue::default()
+    }
 }
 
 /// TimeOf is a Time value ("13:30:00").
 pub fn time_of(s: &str) -> CellValue {
-    CellValue { kind: ValueKind::Time, text: s.into(), ..CellValue::default() }
+    CellValue {
+        kind: ValueKind::Time,
+        text: s.into(),
+        ..CellValue::default()
+    }
 }
 
 /// Fx is a Formula value; the text may start with "=".
 pub fn fx(s: &str) -> CellValue {
-    CellValue { kind: ValueKind::Formula, text: s.strip_prefix('=').unwrap_or(s).into(), ..CellValue::default() }
+    CellValue {
+        kind: ValueKind::Formula,
+        text: s.strip_prefix('=').unwrap_or(s).into(),
+        ..CellValue::default()
+    }
 }
 
 /// Null is the Empty value (range.set's null).
@@ -263,7 +331,10 @@ mod tests {
         let mut d = cli::Decoder::new(json.as_bytes());
         let mut got = CellValue::default();
         got.decode_plan(&v, "value", &mut d);
-        d.errs().first().cloned().map_or(Ok(got), |err| Err(Box::new(err)))
+        d.errs()
+            .first()
+            .cloned()
+            .map_or(Ok(got), |err| Err(Box::new(err)))
     }
 
     #[test]
@@ -277,7 +348,10 @@ mod tests {
             ("true", boolean(true)),
             (r##"{"error":"#N/A"}"##, err("#N/A")),
             (r#"{"date":"2024-03-01"}"#, date_of("2024-03-01")),
-            (r#"{"date":"2024-03-01T13:30:00"}"#, date_of("2024-03-01T13:30:00")),
+            (
+                r#"{"date":"2024-03-01T13:30:00"}"#,
+                date_of("2024-03-01T13:30:00"),
+            ),
             (r#"{"time":"13:30:00"}"#, time_of("13:30:00")),
             (r#""=B2+C2""#, fx("B2+C2")),
         ] {
@@ -329,7 +403,12 @@ mod tests {
         assert!(decode(&quoted("\u{1F600}".repeat(16384))).is_err());
         assert!(decode(&quoted(formula.clone())).is_ok());
         assert!(decode(&quoted(formula + "+1")).is_err());
-        for date in ["1900-03-01", "9999-12-31", "9999-12-31T23:59:59", "2024-02-29"] {
+        for date in [
+            "1900-03-01",
+            "9999-12-31",
+            "9999-12-31T23:59:59",
+            "2024-02-29",
+        ] {
             assert!(decode(&format!(r#"{{"date":"{date}"}}"#)).is_ok(), "{date}");
         }
     }

@@ -1,6 +1,6 @@
+use gostd::unicode::utf16;
 use ooxml_xmlscan::is_xml_char;
 use std::borrow::Cow;
-use gostd::unicode::utf16;
 
 /// UnescapeX decodes the _xHHHH_ escapes SpreadsheetML strings use for
 /// characters XML cannot carry (ECMA-376 Part 1 §22.9.2.19, ST_Xstring):
@@ -15,7 +15,9 @@ use gostd::unicode::utf16;
 /// It applies to shared strings, inline strings and t="str" values; never
 /// to formulas, which do not use the escape.
 pub fn unescape_x(s: &str) -> Cow<'_, str> {
-    let Some(mut i) = s.find("_x") else { return Cow::Borrowed(s) };
+    let Some(mut i) = s.find("_x") else {
+        return Cow::Borrowed(s);
+    };
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
     let mut copied = 0;
@@ -47,7 +49,9 @@ pub(crate) fn escape_at(s: &[u8], i: usize) -> Option<u16> {
     if e[0] != b'_' || e[1] != b'x' || e[6] != b'_' {
         return None;
     }
-    e[2..6].iter().try_fold(0u16, |u, &c| Some(u << 4 | (c as char).to_digit(16)? as u16))
+    e[2..6].iter().try_fold(0u16, |u, &c| {
+        Some(u << 4 | (c as char).to_digit(16)? as u16)
+    })
 }
 
 /// EscapeX encodes s for a SpreadsheetML string before XML escaping: a
@@ -67,7 +71,10 @@ pub fn escape_x(s: &str) -> String {
             && i + 7 <= b.len()
             && b[i + 1] == b'x'
             && is_hex4(&b[i + 2..i + 6])
-            && s[i + 6..].chars().next().is_some_and(|next| next == '_' || needs_x(next))
+            && s[i + 6..]
+                .chars()
+                .next()
+                .is_some_and(|next| next == '_' || needs_x(next))
         {
             out.push_str(&s[copied..i]);
             out.push_str("_x005F_");
@@ -144,7 +151,19 @@ mod tests {
     /// unescape_x undoes escape_x for any string.
     #[test]
     fn round_trip() {
-        for s in ["", "_x0041_", "\r\n", "\0", "_x005F_", "\u{FFFF}", "_x", "_x0000\x01", "_x0041é", "é_xD83D__xDE00_", "__x005F__"] {
+        for s in [
+            "",
+            "_x0041_",
+            "\r\n",
+            "\0",
+            "_x005F_",
+            "\u{FFFF}",
+            "_x",
+            "_x0000\x01",
+            "_x0041é",
+            "é_xD83D__xDE00_",
+            "__x005F__",
+        ] {
             assert_eq!(unescape_x(&escape_x(s)), s);
         }
     }
@@ -153,9 +172,24 @@ mod tests {
     /// and carriage return, as Excel does.
     #[test]
     fn xml_char_rows() {
-        let mut rows: Vec<(char, bool)> = ('\0'..' ').map(|r| (r, matches!(r, '\t' | '\n' | '\r'))).collect();
+        let mut rows: Vec<(char, bool)> = ('\0'..' ')
+            .map(|r| (r, matches!(r, '\t' | '\n' | '\r')))
+            .collect();
         rows.extend([('\u{FFFE}', false), ('\u{FFFF}', false)]);
-        rows.extend([' ', '\x7F', '\u{85}', '\u{D7FF}', '\u{E000}', '\u{FFFD}', '\u{10000}', '\u{1F600}', '\u{10FFFF}'].map(|r| (r, true)));
+        rows.extend(
+            [
+                ' ',
+                '\x7F',
+                '\u{85}',
+                '\u{D7FF}',
+                '\u{E000}',
+                '\u{FFFD}',
+                '\u{10000}',
+                '\u{1F600}',
+                '\u{10FFFF}',
+            ]
+            .map(|r| (r, true)),
+        );
         for (r, ok) in rows {
             let s = format!("a{r}b");
             assert_eq!(escape_x(&s) != s, !ok || r == '\r', "escape_x({r:?})");

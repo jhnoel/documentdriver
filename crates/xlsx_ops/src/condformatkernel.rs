@@ -89,7 +89,12 @@ pub struct CondRuleSource {
 /// (no rules, so none kept), a new element in its name copies its
 /// attributes; else a new one in prefix p has sqref. A kept rule needs
 /// an old start tag.
-pub fn cond_block_element(p: &str, sqref: &str, rules: &[CondRuleSource], old: Option<(&str, Token, i64)>) -> gostd::Result<String> {
+pub fn cond_block_element(
+    p: &str,
+    sqref: &str,
+    rules: &[CondRuleSource],
+    old: Option<(&str, Token, i64)>,
+) -> gostd::Result<String> {
     let mut w = Writer::default();
     match old {
         Some((xml, tag, old_end)) if tag.kind == Kind::StartTag => {
@@ -132,13 +137,22 @@ pub fn cond_block_element(p: &str, sqref: &str, rules: &[CondRuleSource], old: O
 /// the first removed one was, or after the last block when none is
 /// removed. Every other block keeps its bytes; the result is "" when no
 /// block is left.
-pub fn splice_cond_formats(xml: &str, blocks: &[CFBlock], remove: &[i64], add: &str) -> gostd::Result<String> {
+pub fn splice_cond_formats(
+    xml: &str,
+    blocks: &[CFBlock],
+    remove: &[i64],
+    add: &str,
+) -> gostd::Result<String> {
     if remove.is_empty() {
         return Ok(format!("{xml}{add}"));
     }
     let edit = |(k, &i): (usize, &i64)| {
         let b = &blocks[i as usize];
-        xmlscan::Edit { start: b.start, end: b.end, text: if k == 0 { add.into() } else { String::new() } }
+        xmlscan::Edit {
+            start: b.start,
+            end: b.end,
+            text: if k == 0 { add.into() } else { String::new() },
+        }
     };
     let mut edits: Vec<_> = remove.iter().enumerate().map(edit).collect();
     let out = xmlscan::apply(xml, &mut edits)?;
@@ -156,14 +170,23 @@ pub fn splice_cond_formats(xml: &str, blocks: &[CFBlock], remove: &[i64], add: &
 /// Rejection too (the pivot table names its rules), and with opaqueOK
 /// false so is one holding markup the tool does not model. A block whose
 /// sqref does not parse is left alone (a defect the input had).
-pub fn cond_formats_inside(blocks: &[CFBlock], sheet_name: &str, at: &[SheetBox], opaque_ok: bool) -> gostd::Result<Vec<i64>> {
+pub fn cond_formats_inside(
+    blocks: &[CFBlock],
+    sheet_name: &str,
+    at: &[SheetBox],
+    opaque_ok: bool,
+) -> gostd::Result<Vec<i64>> {
     let mut inside = Vec::new();
     for (i, b) in blocks.iter().enumerate() {
         if !b.areas_ok || !boxes_meet(&b.areas, at) {
             continue;
         }
         if !boxes_inside(&b.areas, at) {
-            return Err(block_refusal(b, sheet_name, "the range cuts a conditional format: give a range that holds all of its cells, or none of them"));
+            return Err(block_refusal(
+                b,
+                sheet_name,
+                "the range cuts a conditional format: give a range that holds all of its cells, or none of them",
+            ));
         }
         cond_block_replaceable(b, sheet_name, opaque_ok)?;
         inside.push(i as i64);
@@ -173,7 +196,11 @@ pub fn cond_formats_inside(blocks: &[CFBlock], sheet_name: &str, at: &[SheetBox]
 
 /// block_refusal is the operation_failed at at for block b.
 fn block_refusal(b: &CFBlock, sheet_name: &str, msg: &str) -> gostd::Error {
-    Rejection { detail: sqref_text(sheet_name, &b.areas), ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into()
+    Rejection {
+        detail: sqref_text(sheet_name, &b.areas),
+        ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+    }
+    .into()
 }
 
 /// CondBlockReplaceable returns nil when a set or delete may take out
@@ -182,7 +209,11 @@ fn block_refusal(b: &CFBlock, sheet_name: &str, msg: &str) -> gostd::Error {
 /// opaqueOK false so is one holding markup the tool does not model.
 pub fn cond_block_replaceable(b: &CFBlock, sheet_name: &str, opaque_ok: bool) -> gostd::Result<()> {
     if b.pivot {
-        return Err(block_refusal(b, sheet_name, "a pivot table's conditional format is inside the range; the tool does not write it"));
+        return Err(block_refusal(
+            b,
+            sheet_name,
+            "a pivot table's conditional format is inside the range; the tool does not write it",
+        ));
     }
     if b.opaque && !opaque_ok {
         let msg = "a conditional format inside the range holds markup the tool does not model; it can be deleted but not replaced";
@@ -199,15 +230,28 @@ pub fn cond_block_replaceable(b: &CFBlock, sheet_name: &str, opaque_ok: bool) ->
 /// (and every block at the same areas that shares one of its
 /// priorities).
 pub fn named_cond_blocks(blocks: &[CFBlock], areas: &[SheetBox], given: &[i64]) -> Vec<i64> {
-    let named = |b: &CFBlock| b.areas_ok && b.areas == areas && b.rules.iter().any(|r| r.has_priority && given.contains(&r.priority));
-    (0..).zip(blocks).filter(|(_, b)| named(b)).map(|(i, _)| i).collect()
+    let named = |b: &CFBlock| {
+        b.areas_ok
+            && b.areas == areas
+            && b.rules
+                .iter()
+                .any(|r| r.has_priority && given.contains(&r.priority))
+    };
+    (0..)
+        .zip(blocks)
+        .filter(|(_, b)| named(b))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// RulePriorities returns the priorities of the rules of blocks, those
 /// of the blocks at the indexes skip left out, and extra after them.
 pub fn rule_priorities(blocks: &[CFBlock], skip: &[i64], extra: &[i64]) -> Vec<i64> {
     let left = (0..).zip(blocks).filter(|(i, _)| !skip.contains(i));
-    let own = left.flat_map(|(_, b)| &b.rules).filter(|r| r.has_priority).map(|r| r.priority);
+    let own = left
+        .flat_map(|(_, b)| &b.rules)
+        .filter(|r| r.has_priority)
+        .map(|r| r.priority);
     own.chain(extra.iter().copied()).collect()
 }
 
@@ -223,19 +267,38 @@ pub fn rule_priorities(blocks: &[CFBlock], skip: &[i64], extra: &[i64]) -> Vec<i
 /// other rules given it that are own too, since a duplicate the input
 /// already had (LibreOffice writes blocks sharing priorities, ClosedXML
 /// rules of one block sharing one) is not one the write introduces.
-pub fn assign_priorities(given: &[Option<i64>], own: &[bool], all: &[i64], used: &[i64]) -> gostd::Result<Vec<i64>> {
-    let mut next = all.iter().chain(given.iter().flatten()).copied().fold(0, i64::max);
+pub fn assign_priorities(
+    given: &[Option<i64>],
+    own: &[bool],
+    all: &[i64],
+    used: &[i64],
+) -> gostd::Result<Vec<i64>> {
+    let mut next = all
+        .iter()
+        .chain(given.iter().flatten())
+        .copied()
+        .fold(0, i64::max);
     let mut out = Vec::with_capacity(given.len());
     // seen maps each priority given so far to whether every rule that
     // took it keeps its replaced rule's (own).
     let mut seen: HashMap<i64, bool> = HashMap::new();
     for (i, g) in given.iter().enumerate() {
-        let refused = |msg: String| Err(refuse(cli::CODE_OPERATION_FAILED, &format!("rules[{i}].priority"), msg).into());
+        let refused = |msg: String| {
+            Err(refuse(
+                cli::CODE_OPERATION_FAILED,
+                &format!("rules[{i}].priority"),
+                msg,
+            )
+            .into())
+        };
         let p = match *g {
             Some(p) => p,
             None => {
                 if next >= i64::from(i32::MAX) {
-                    return refused("the sheet's largest priority leaves no room for a new rule; give priority".into());
+                    return refused(
+                        "the sheet's largest priority leaves no room for a new rule; give priority"
+                            .into(),
+                    );
                 }
                 next += 1;
                 next
@@ -245,7 +308,9 @@ pub fn assign_priorities(given: &[Option<i64>], own: &[bool], all: &[i64], used:
         let mine = own.get(i).copied().unwrap_or(false);
         let before = seen.get(&p).copied();
         if before.is_some_and(|all_own| !(all_own && mine)) || (!mine && used.contains(&p)) {
-            return refused(format!("priority {p} is another rule's on the sheet; priorities are unique"));
+            return refused(format!(
+                "priority {p} is another rule's on the sheet; priorities are unique"
+            ));
         }
         seen.insert(p, mine && before.unwrap_or(true));
     }
@@ -262,7 +327,13 @@ mod tests {
     /// sheet is refused at its rule.
     #[test]
     fn priorities_assigned() {
-        type Case<'a> = (&'a [Option<i64>], &'a [bool], &'a [i64], &'a [i64], std::result::Result<&'a [i64], &'a str>);
+        type Case<'a> = (
+            &'a [Option<i64>],
+            &'a [bool],
+            &'a [i64],
+            &'a [i64],
+            std::result::Result<&'a [i64], &'a str>,
+        );
         let cases: &[Case] = &[
             (&[None, None], &[], &[3, 7, 2], &[3, 7], Ok(&[8, 9])),
             (&[Some(2), None], &[], &[2, 5], &[5], Ok(&[2, 6])),
@@ -272,14 +343,31 @@ mod tests {
             // Rules of a block sharing a priority each keep it (ClosedXML
             // TemplateWithTableSourcePivotTables.xlsx).
             (&[Some(5), Some(5)], &[true, true], &[5], &[], Ok(&[5, 5])),
-            (&[Some(5), Some(5)], &[true, false], &[5], &[], Err("rules[1].priority")),
-            (&[Some(5), Some(5)], &[false, true], &[5], &[], Err("rules[1].priority")),
+            (
+                &[Some(5), Some(5)],
+                &[true, false],
+                &[5],
+                &[],
+                Err("rules[1].priority"),
+            ),
+            (
+                &[Some(5), Some(5)],
+                &[false, true],
+                &[5],
+                &[],
+                Err("rules[1].priority"),
+            ),
             (&[Some(4), Some(4)], &[], &[], &[], Err("rules[1].priority")),
             (&[None], &[], &[2147483647], &[], Err("rules[0].priority")),
         ];
         for (given, own, all, used, want) in cases {
-            let got = assign_priorities(given, own, all, used).map_err(|e| e.with_as(|r: &Rejection| r.field.clone()).unwrap());
-            assert_eq!(got.as_deref(), want.map_err(String::from).as_ref().map(|w| *w), "{given:?} {own:?} {all:?} {used:?}");
+            let got = assign_priorities(given, own, all, used)
+                .map_err(|e| e.with_as(|r: &Rejection| r.field.clone()).unwrap());
+            assert_eq!(
+                got.as_deref(),
+                want.map_err(String::from).as_ref().map(|w| *w),
+                "{given:?} {own:?} {all:?} {used:?}"
+            );
         }
     }
 
@@ -287,7 +375,11 @@ mod tests {
     /// the last; the others keep their bytes; nothing left is "".
     #[test]
     fn blocks_spliced() {
-        let block = |at: &str, n: i64| format!(r#"<conditionalFormatting sqref="{at}"><cfRule type="uniqueValues" priority="{n}"/></conditionalFormatting>"#);
+        let block = |at: &str, n: i64| {
+            format!(
+                r#"<conditionalFormatting sqref="{at}"><cfRule type="uniqueValues" priority="{n}"/></conditionalFormatting>"#
+            )
+        };
         let (a, b, c) = (block("A1", 1), block("B1", 2), block("C1", 3));
         let xml = format!("{a}{b}{c}");
         let blocks = xlsx_sheet::read_conditional_formats(&xml).unwrap();
@@ -297,28 +389,60 @@ mod tests {
             (&[0], "", format!("{b}{c}")),
             (&[0, 1, 2], "", String::new()),
         ] {
-            assert_eq!(splice_cond_formats(&xml, &blocks, remove, add).unwrap(), want, "{remove:?}");
+            assert_eq!(
+                splice_cond_formats(&xml, &blocks, remove, add).unwrap(),
+                want,
+                "{remove:?}"
+            );
         }
     }
 
     /// Attributes in CT_CfRule order, defaults left out, Excel's forms.
     #[test]
     fn rule_elements() {
-        let on = CFRule { above_average: true, ..Default::default() };
+        let on = CFRule {
+            above_average: true,
+            ..Default::default()
+        };
         for (p, r, want) in [
             (
                 "",
-                CFRule { type_: "cellIs".into(), has_dxf: true, dxf_id: 2, priority: 3, operator: "greaterThan".into(), formulas: vec!["2".into()], ..on.clone() },
+                CFRule {
+                    type_: "cellIs".into(),
+                    has_dxf: true,
+                    dxf_id: 2,
+                    priority: 3,
+                    operator: "greaterThan".into(),
+                    formulas: vec!["2".into()],
+                    ..on.clone()
+                },
                 r#"<cfRule type="cellIs" dxfId="2" priority="3" operator="greaterThan"><formula>2</formula></cfRule>"#,
             ),
             (
                 "",
-                CFRule { type_: "top10".into(), has_dxf: true, dxf_id: 1, priority: 1, bottom: true, has_rank: true, rank: 4, ..on.clone() },
+                CFRule {
+                    type_: "top10".into(),
+                    has_dxf: true,
+                    dxf_id: 1,
+                    priority: 1,
+                    bottom: true,
+                    has_rank: true,
+                    rank: 4,
+                    ..on.clone()
+                },
                 r#"<cfRule type="top10" dxfId="1" priority="1" bottom="1" rank="4"/>"#,
             ),
             (
                 "",
-                CFRule { type_: "aboveAverage".into(), priority: 6, stop_if_true: true, has_std_dev: true, std_dev: 1, equal_average: true, ..Default::default() },
+                CFRule {
+                    type_: "aboveAverage".into(),
+                    priority: 6,
+                    stop_if_true: true,
+                    has_std_dev: true,
+                    std_dev: 1,
+                    equal_average: true,
+                    ..Default::default()
+                },
                 r#"<cfRule type="aboveAverage" priority="6" stopIfTrue="1" aboveAverage="0" stdDev="1" equalAverage="1"/>"#,
             ),
             (
@@ -343,22 +467,50 @@ mod tests {
     /// attributes to a new element; a new block is in the sheet's prefix.
     #[test]
     fn block_elements() {
-        let new = || CondRuleSource { rule: CFRule { type_: "uniqueValues".into(), priority: 7, above_average: true, ..Default::default() }, ..Default::default() };
-        let kept = |s: &str| CondRuleSource { kept: s.into(), ..Default::default() };
+        let new = || CondRuleSource {
+            rule: CFRule {
+                type_: "uniqueValues".into(),
+                priority: 7,
+                above_average: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let kept = |s: &str| CondRuleSource {
+            kept: s.into(),
+            ..Default::default()
+        };
         let xml = r#"<x:conditionalFormatting xmlns:q="urn:q" sqref="A1" q:k="v"><x:cfRule type="duplicateValues" priority="1"/></x:conditionalFormatting><conditionalFormatting sqref="B1" q:k="w"/>"#;
         let blocks = xlsx_sheet::read_conditional_formats(xml).unwrap();
         for (old, rules, want) in [
             (
                 Some(0),
-                vec![kept(r#"<x:cfRule type="duplicateValues" priority="1"/>"#), new()],
+                vec![
+                    kept(r#"<x:cfRule type="duplicateValues" priority="1"/>"#),
+                    new(),
+                ],
                 r#"<x:conditionalFormatting xmlns:q="urn:q" sqref="A1" q:k="v"><x:cfRule type="duplicateValues" priority="1"/><x:cfRule type="uniqueValues" priority="7"/></x:conditionalFormatting>"#,
             ),
-            (Some(1), vec![new()], r#"<conditionalFormatting sqref="B1" q:k="w"><x:cfRule type="uniqueValues" priority="7"/></conditionalFormatting>"#),
-            (None, vec![new()], r#"<x:conditionalFormatting sqref="C1 D2"><x:cfRule type="uniqueValues" priority="7"/></x:conditionalFormatting>"#),
+            (
+                Some(1),
+                vec![new()],
+                r#"<conditionalFormatting sqref="B1" q:k="w"><x:cfRule type="uniqueValues" priority="7"/></conditionalFormatting>"#,
+            ),
+            (
+                None,
+                vec![new()],
+                r#"<x:conditionalFormatting sqref="C1 D2"><x:cfRule type="uniqueValues" priority="7"/></x:conditionalFormatting>"#,
+            ),
         ] {
             let old = old.map(|i: usize| (xml, blocks[i].tag, blocks[i].end));
-            assert_eq!(cond_block_element("x:", "C1 D2", &rules, old).unwrap(), want);
+            assert_eq!(
+                cond_block_element("x:", "C1 D2", &rules, old).unwrap(),
+                want
+            );
         }
-        assert!(cond_block_element("", "A1", &[kept("<cfRule/>")], None).is_err(), "a kept rule without its block");
+        assert!(
+            cond_block_element("", "A1", &[kept("<cfRule/>")], None).is_err(),
+            "a kept rule without its block"
+        );
     }
 }

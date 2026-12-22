@@ -16,7 +16,9 @@ crate::sentinel! {
 pub fn temp_dir() -> String {
     // std's own function panics on WASI.
     #[cfg(target_os = "wasi")]
-    let dir = std::env::var_os("TMPDIR").filter(|d| !d.is_empty()).unwrap_or_else(|| "/tmp".into());
+    let dir = std::env::var_os("TMPDIR")
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| "/tmp".into());
     #[cfg(not(target_os = "wasi"))]
     let dir = std::env::temp_dir();
     text(dir.as_ref())
@@ -45,7 +47,11 @@ impl Drop for TempDir {
 /// can use, named prefix and a random number.
 pub fn mkdir_temp(prefix: &str) -> Result<TempDir> {
     let parent = temp_dir();
-    let sep = if parent.ends_with(std::path::is_separator) { "" } else { std::path::MAIN_SEPARATOR_STR };
+    let sep = if parent.ends_with(std::path::is_separator) {
+        ""
+    } else {
+        std::path::MAIN_SEPARATOR_STR
+    };
     let mut tries = 0;
     loop {
         let mut r = [0; 4];
@@ -76,10 +82,15 @@ pub fn mkdir_temp(prefix: &str) -> Result<TempDir> {
 pub fn read_file(name: &str) -> Result<Vec<u8>> {
     // Go refuses a name with a NUL as the system call would; std has its own words.
     const EINVAL: i32 = 22;
-    let opened = if name.contains('\0') { Err(io::Error::from_raw_os_error(EINVAL)) } else { File::open(path(name)) };
+    let opened = if name.contains('\0') {
+        Err(io::Error::from_raw_os_error(EINVAL))
+    } else {
+        File::open(path(name))
+    };
     let mut f = opened.map_err(|e| errors::path_error("open", name, e))?;
     let mut b = Vec::new();
-    f.read_to_end(&mut b).map_err(|e| errors::path_error("read", name, e))?;
+    f.read_to_end(&mut b)
+        .map_err(|e| errors::path_error("read", name, e))?;
     Ok(b)
 }
 
@@ -87,7 +98,11 @@ pub fn read_file(name: &str) -> Result<Vec<u8>> {
 /// directory when ""), named prefix, a random number and suffix, readable
 /// by its owner only; and its path.
 pub fn create_temp(dir: &str, prefix: &str, suffix: &str) -> Result<(File, String)> {
-    let mut start = if dir.is_empty() { temp_dir() } else { dir.to_string() };
+    let mut start = if dir.is_empty() {
+        temp_dir()
+    } else {
+        dir.to_string()
+    };
     if !start.ends_with(std::path::is_separator) {
         start.push(std::path::MAIN_SEPARATOR);
     }
@@ -107,7 +122,11 @@ pub fn create_temp(dir: &str, prefix: &str, suffix: &str) -> Result<(File, Strin
         }
     }
     let exists = io::Error::new(io::ErrorKind::AlreadyExists, "file already exists");
-    Err(errors::path_error("createtemp", &format!("{start}*{suffix}"), exists))
+    Err(errors::path_error(
+        "createtemp",
+        &format!("{start}*{suffix}"),
+        exists,
+    ))
 }
 
 /// Go's `*exec.Error`: a program that cannot be found or run.
@@ -144,7 +163,12 @@ fn executable(name: &str) -> Result<()> {
 /// executable of that name on PATH. A match through a relative PATH entry
 /// is refused, as Go does.
 pub fn look_path(file: &str) -> Result<String> {
-    let fail = |err: Error| Error::of(ExecError { name: file.to_string(), err });
+    let fail = |err: Error| {
+        Error::of(ExecError {
+            name: file.to_string(),
+            err,
+        })
+    };
     if matches!(file, "" | "." | "..") {
         return Err(fail(err_not_found()));
     }
@@ -157,7 +181,9 @@ pub fn look_path(file: &str) -> Result<String> {
         let p = crate::path::join(&[dir, file]);
         if executable(&p).is_ok() {
             if !crate::path::is_abs(&p) {
-                return Err(fail(errors::new("cannot run executable found relative to current directory")));
+                return Err(fail(errors::new(
+                    "cannot run executable found relative to current directory",
+                )));
             }
             return Ok(p);
         }
@@ -184,10 +210,16 @@ mod tests {
     #[test]
     fn look_path_errors_are_worded_as_gos() {
         let e = look_path("no-such-program-here").unwrap_err();
-        assert_eq!(e.to_string(), "exec: \"no-such-program-here\": executable file not found in $PATH");
+        assert_eq!(
+            e.to_string(),
+            "exec: \"no-such-program-here\": executable file not found in $PATH"
+        );
         assert!(e.is(&err_not_found()));
         let e = look_path("/no/such").unwrap_err();
-        assert_eq!(e.to_string(), "exec: \"/no/such\": stat /no/such: no such file or directory");
+        assert_eq!(
+            e.to_string(),
+            "exec: \"/no/such\": stat /no/such: no such file or directory"
+        );
         #[cfg(unix)]
         assert!(look_path("sh").unwrap().ends_with("/sh"));
     }
@@ -200,13 +232,21 @@ mod tests {
         drop(f);
         let (_, other) = create_temp("", "os-files-", ".bin").unwrap();
         assert_ne!(name, other);
-        assert!(name.contains("os-files-") && name.ends_with(".bin"), "{name}");
+        assert!(
+            name.contains("os-files-") && name.ends_with(".bin"),
+            "{name}"
+        );
         std::fs::write(&name, "x").unwrap();
         assert_eq!(read_file(&name).unwrap(), b"x");
         std::fs::remove_file(&name).unwrap();
         std::fs::remove_file(&other).unwrap();
         let e = read_file(&name).unwrap_err().to_string();
         assert_eq!(e, format!("open {name}: no such file or directory"));
-        assert!(create_temp(&name, "a", "").unwrap_err().to_string().starts_with(&format!("open {name}")));
+        assert!(
+            create_temp(&name, "a", "")
+                .unwrap_err()
+                .to_string()
+                .starts_with(&format!("open {name}"))
+        );
     }
 }

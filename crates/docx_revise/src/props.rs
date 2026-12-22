@@ -19,7 +19,10 @@ pub(crate) static PROP_CHANGES: &[(&str, &str)] = &[
 /// snapshot_of returns the snapshot a property-change record named local
 /// keeps ("" for none), or None when local is not a record.
 pub(crate) fn snapshot_of(local: &str) -> Option<&'static str> {
-    PROP_CHANGES.iter().find(|(record, _)| *record == local).map(|&(_, inner)| inner)
+    PROP_CHANGES
+        .iter()
+        .find(|(record, _)| *record == local)
+        .map(|&(_, inner)| inner)
 }
 
 /// isRecord reports whether n is a property-change record, by local name
@@ -30,7 +33,11 @@ pub(crate) fn is_record(n: Node) -> bool {
 
 /// nextRecord returns the first record at or after from in document order,
 /// within scope, that ok accepts.
-pub(crate) fn next_record(from: Node, scope: Node, ok: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
+pub(crate) fn next_record(
+    from: Node,
+    scope: Node,
+    ok: &mut dyn FnMut(Node) -> bool,
+) -> Option<Node> {
     let found = Cell::new(None);
     let mut visit = |n: Node| {
         if found.get().is_some() {
@@ -71,7 +78,11 @@ impl Settler {
             while let Some(r) = next_record(from, region, &mut |n| self.picked(n)) {
                 // A record in the region's own container is a grandchild of
                 // scope: the scan stays in the region.
-                from = r.parent().filter(|&p| p != region).and_then(|p| p.parent()).unwrap_or(region);
+                from = r
+                    .parent()
+                    .filter(|&p| p != region)
+                    .and_then(|p| p.parent())
+                    .unwrap_or(region);
                 self.resolve_property(r)?;
                 self.count += 1;
             }
@@ -93,7 +104,11 @@ impl Settler {
             // does for a settled mark revision.
             self.mark_props.push(parent);
         }
-        if self.drop_record_props && inner == "pPr" && docx_model::is_w(parent, "pPr") && docx_model::is_w(parent.parent(), "p") {
+        if self.drop_record_props
+            && inner == "pPr"
+            && docx_model::is_w(parent, "pPr")
+            && docx_model::is_w(parent.parent(), "p")
+        {
             // Settling a w:pPrChange can leave the paragraph's properties
             // empty (an accepted change that removed its only property):
             // emptiedMarkProps drops them then. An empty w:pPr the input
@@ -132,7 +147,8 @@ impl Settler {
             "sectPr" => &["headerReference", "footerReference"],
             _ => &[],
         };
-        let (mut retained, replaced): (Vec<Node>, Vec<Node>) = current.into_iter().partition(|&c| is_any_w(c, kept));
+        let (mut retained, replaced): (Vec<Node>, Vec<Node>) =
+            current.into_iter().partition(|&c| is_any_w(c, kept));
         // Imported documents can put sectPr before rPr: the CT_PPr tail goes
         // back in schema order.
         retained.sort_by_key(|&c| docx_model::is_w(c, "sectPr"));
@@ -157,7 +173,10 @@ impl Settler {
         // change creates the container to hold its record; R2). The container
         // held the record, so it is never one the input stored empty (R4).
         let paragraph = inner == "pPr" && docx_model::is_w(parent.parent(), "p");
-        if (inner == "trPr" || inner == "tcPr" || paragraph) && parent.first_child().is_none() && !parent.has_attrs() {
+        if (inner == "trPr" || inner == "tcPr" || paragraph)
+            && parent.first_child().is_none()
+            && !parent.has_attrs()
+        {
             return self.remove(parent);
         }
         Ok(())
@@ -167,14 +186,18 @@ impl Settler {
 /// isMarkRPr reports whether n is a paragraph mark's w:rPr: the w:rPr of
 /// a story paragraph's own w:pPr (not one inside a pPrChange snapshot).
 pub(crate) fn is_mark_r_pr(n: Node) -> bool {
-    docx_model::is_w(n, "rPr") && n.parent().is_some_and(|ppr| docx_model::is_w(ppr, "pPr") && docx_model::is_w(ppr.parent(), "p"))
+    docx_model::is_w(n, "rPr")
+        && n.parent()
+            .is_some_and(|ppr| docx_model::is_w(ppr, "pPr") && docx_model::is_w(ppr.parent(), "p"))
 }
 
 /// recordAttrs are the attributes of a new property-change record named
 /// record under bag: w:id, then w:author and w:date where the record's
 /// schema type has them (w:tblGridChange is CT_Markup: an id alone).
 pub(crate) fn record_attrs(bag: Node, record: &str, author: &str, date: &str) -> Vec<[String; 2]> {
-    let typ = docx_edit::type_(bag).and_then(|t| ooxml_schema::child_type(t, &format!("w:{record}"))).unwrap_or("");
+    let typ = docx_edit::type_(bag)
+        .and_then(|t| ooxml_schema::child_type(t, &format!("w:{record}")))
+        .unwrap_or("");
     let mut out = vec![["w:id".to_string(), "0".to_string()]];
     for (name, value) in [("author", author), ("date", date)] {
         if typ.is_empty() || ooxml_schema::attr_type(typ, name).is_some() {

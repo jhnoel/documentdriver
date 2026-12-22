@@ -16,13 +16,26 @@ fn read_part(p: &Package, name: &str) -> Result<Vec<u8>> {
 #[track_caller]
 fn want_limit<T>(r: Result<T>, part: &str) {
     let err: Error = r.err().expect("want ErrLimit");
-    assert!(err.is(&err_limit()) && err.to_string().contains(part), "{err}, want ErrLimit with {part:?}");
+    assert!(
+        err.is(&err_limit()) && err.to_string().contains(part),
+        "{err}, want ErrLimit with {part:?}"
+    );
 }
 
 #[test]
 fn part_size() {
-    let path = zip_file(&[("small.xml", &[b'a'; 100], DEFLATE), ("big.xml", &[b'b'; 101], DEFLATE), ("big.bin", &[b'c'; 101], STORE)]);
-    let p = open_limits(&path, Limits { max_part_size: 100, ..Limits::default() });
+    let path = zip_file(&[
+        ("small.xml", &[b'a'; 100], DEFLATE),
+        ("big.xml", &[b'b'; 101], DEFLATE),
+        ("big.bin", &[b'c'; 101], STORE),
+    ]);
+    let p = open_limits(
+        &path,
+        Limits {
+            max_part_size: 100,
+            ..Limits::default()
+        },
+    );
     read_part(&p, "small.xml").unwrap();
     want_limit(read_part(&p, "big.xml"), "more than 100 bytes");
     want_limit(read_part(&p, "big.bin"), "more than 100 bytes");
@@ -30,8 +43,18 @@ fn part_size() {
 
 #[test]
 fn total_size() {
-    let path = zip_file(&[("a.xml", &[b'a'; 60], DEFLATE), ("b.xml", &[b'b'; 60], DEFLATE), ("e.xml", b"", STORE)]);
-    let p = open_limits(&path, Limits { max_total_size: 100, ..Limits::default() });
+    let path = zip_file(&[
+        ("a.xml", &[b'a'; 60], DEFLATE),
+        ("b.xml", &[b'b'; 60], DEFLATE),
+        ("e.xml", b"", STORE),
+    ]);
+    let p = open_limits(
+        &path,
+        Limits {
+            max_total_size: 100,
+            ..Limits::default()
+        },
+    );
     read_part(&p, "a.xml").unwrap();
     // A part is read once; reading it again costs nothing.
     read_part(&p, "a.xml").unwrap();
@@ -45,29 +68,60 @@ fn total_size() {
 fn total_size_counts_forgotten_parts() {
     for as_text in [false, true] {
         let path = zip_file(&[("a.xml", &[b'a'; 60], DEFLATE)]);
-        let p = open_limits(&path, Limits { max_total_size: 100, ..Limits::default() });
+        let p = open_limits(
+            &path,
+            Limits {
+                max_total_size: 100,
+                ..Limits::default()
+            },
+        );
         let pt = p.part("a.xml").unwrap();
-        let read = || if as_text { pt.original_string().map(drop) } else { pt.original().map(drop) };
+        let read = || {
+            if as_text {
+                pt.original_string().map(drop)
+            } else {
+                pt.original().map(drop)
+            }
+        };
         read().unwrap();
         assert!(pt.forget());
-        want_limit(read(), "parts read decompress to more than 100 bytes in total");
+        want_limit(
+            read(),
+            "parts read decompress to more than 100 bytes in total",
+        );
     }
 }
 
 #[test]
 fn ratio() {
     let zeros = vec![0; 4 << 20];
-    let path = zip_file(&[("zeros.bin", &zeros, DEFLATE), ("small.xml", &[0; 64 << 10], DEFLATE)]);
+    let path = zip_file(&[
+        ("zeros.bin", &zeros, DEFLATE),
+        ("small.xml", &[0; 64 << 10], DEFLATE),
+    ]);
     // The default ratio limit rejects 4 MiB of zeros (about 1030:1).
     let p = open_limits(&path, Limits::default());
     want_limit(read_part(&p, "zeros.bin"), "1000:1");
     // Below RatioMinSize the ratio is not checked.
     read_part(&p, "small.xml").unwrap();
     // A lower limit with a lower minimum size stops early.
-    let p = open_limits(&path, Limits { max_ratio: 10, ratio_min_size: 1024, ..Limits::default() });
+    let p = open_limits(
+        &path,
+        Limits {
+            max_ratio: 10,
+            ratio_min_size: 1024,
+            ..Limits::default()
+        },
+    );
     want_limit(read_part(&p, "small.xml"), "10:1");
     // A generous limit reads it.
-    let p = open_limits(&path, Limits { max_ratio: 2000, ..Limits::default() });
+    let p = open_limits(
+        &path,
+        Limits {
+            max_ratio: 2000,
+            ..Limits::default()
+        },
+    );
     assert_eq!(read_part(&p, "zeros.bin").unwrap().len(), zeros.len());
 }
 
@@ -84,9 +138,19 @@ fn ratio_is_counted_exactly() {
     zw.close().unwrap();
     let zip = zw.into_inner();
     let p = open_bytes(&zip, Limits::default()).unwrap();
-    want_limit(read_part(&p, "a.xml"), "more than 1000:1 (1048576 bytes from 1033)");
+    want_limit(
+        read_part(&p, "a.xml"),
+        "more than 1000:1 (1048576 bytes from 1033)",
+    );
     // 1048576 bytes from 1033 are not more than 1016:1, and it never gets worse.
-    let p = open_bytes(&zip, Limits { max_ratio: 1016, ..Limits::default() }).unwrap();
+    let p = open_bytes(
+        &zip,
+        Limits {
+            max_ratio: 1016,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
     assert!(!read_part(&p, "a.xml").unwrap_err().is(&err_limit()));
 }
 
@@ -100,27 +164,60 @@ fn declared_size_is_not_trusted() {
         let mut zw = zip::Writer::new(Vec::new());
         add_raw(&mut zw, "bomb.xml", DEFLATE, &body, 0, declared);
         zw.close().unwrap();
-        let p = open_bytes(&zw.into_inner(), Limits { max_part_size: 1 << 20, max_ratio: 5000, ..Limits::default() }).unwrap();
+        let p = open_bytes(
+            &zw.into_inner(),
+            Limits {
+                max_part_size: 1 << 20,
+                max_ratio: 5000,
+                ..Limits::default()
+            },
+        )
+        .unwrap();
         want_limit(read_part(&p, "bomb.xml"), "more than 1048576 bytes");
         // write_to streams under the same limits.
         let mut out = Vec::new();
-        want_limit(p.part("bomb.xml").unwrap().write_to(&mut out), "more than 1048576 bytes");
+        want_limit(
+            p.part("bomb.xml").unwrap().write_to(&mut out),
+            "more than 1048576 bytes",
+        );
         assert_eq!(out.len(), (1 << 20) + 1);
     }
 }
 
 #[test]
 fn entries() {
-    let path = zip_file(&[("a.xml", b"<a/>", DEFLATE), ("b.xml", b"<b/>", DEFLATE), ("c.xml", b"<c/>", DEFLATE)]);
-    want_limit(open_with_limits(&path, Limits { max_entries: 2, ..Limits::default() }), "3 zip entries");
-    open_limits(&path, Limits { max_entries: 3, ..Limits::default() });
+    let path = zip_file(&[
+        ("a.xml", b"<a/>", DEFLATE),
+        ("b.xml", b"<b/>", DEFLATE),
+        ("c.xml", b"<c/>", DEFLATE),
+    ]);
+    want_limit(
+        open_with_limits(
+            &path,
+            Limits {
+                max_entries: 2,
+                ..Limits::default()
+            },
+        ),
+        "3 zip entries",
+    );
+    open_limits(
+        &path,
+        Limits {
+            max_entries: 3,
+            ..Limits::default()
+        },
+    );
 }
 
 /// The second central directory entry points at the first entry's local
 /// header, so both members share compressed data.
 #[test]
 fn shared_data() {
-    let mut b = plain_zip(&[("a.xml", b"<a>first</a>", DEFLATE), ("b.xml", b"<b>second</b>", DEFLATE)]);
+    let mut b = plain_zip(&[
+        ("a.xml", b"<a>first</a>", DEFLATE),
+        ("b.xml", b"<b>second</b>", DEFLATE),
+    ]);
     // Second central directory header: offset of local header at +42.
     let first = index(&b, b"PK\x01\x02");
     let second = first + 1 + index(&b[first + 1..], b"PK\x01\x02");
@@ -131,10 +228,16 @@ fn shared_data() {
 /// A first entry whose declared data reaches into the second's.
 #[test]
 fn overlapping_data() {
-    let mut b = plain_zip(&[("a.xml", b"<a>first</a>", STORE), ("b.xml", b"<b>second</b>", STORE)]);
+    let mut b = plain_zip(&[
+        ("a.xml", b"<a>first</a>", STORE),
+        ("b.xml", b"<b>second</b>", STORE),
+    ]);
     let first = index(&b, b"PK\x01\x02");
     b[first + 20..first + 24].copy_from_slice(&80u32.to_le_bytes());
-    want_limit(open_bytes(&b, Limits::default()), "zip entries a.xml and b.xml share compressed data");
+    want_limit(
+        open_bytes(&b, Limits::default()),
+        "zip entries a.xml and b.xml share compressed data",
+    );
 }
 
 /// Decompressing through the limits still verifies the CRC-32.
@@ -157,8 +260,17 @@ fn lazy_copy() {
     let p = open_limits(&src, Limits::default());
     p.add_part("/ppt/media/big.bin", &big, "").unwrap();
     p.save().unwrap();
-    let q = open_limits(&src, Limits { max_part_size: 512 << 10, ..Limits::default() });
-    want_limit(read_part(&q, "/ppt/media/big.bin"), "more than 524288 bytes");
+    let q = open_limits(
+        &src,
+        Limits {
+            max_part_size: 512 << 10,
+            ..Limits::default()
+        },
+    );
+    want_limit(
+        read_part(&q, "/ppt/media/big.bin"),
+        "more than 524288 bytes",
+    );
     set_off(&q, SLIDE1, "12345");
     let dst = temp_dir() + "/out.pptx";
     q.save_as(&dst).unwrap();
@@ -173,7 +285,14 @@ fn damaged_header_before_unknown_method() {
     let mut data = plain_zip(&[("a.xml", b"<a/>", STORE), ("b.xml", b"<b/>", STORE)]);
     let directory = index(&data, b"PK\x01\x02");
     data[directory + 10] = 99; // the first entry's method
-    let read = |data: &[u8]| open_mem(data).part("a.xml").unwrap().original().unwrap_err().to_string();
+    let read = |data: &[u8]| {
+        open_mem(data)
+            .part("a.xml")
+            .unwrap()
+            .original()
+            .unwrap_err()
+            .to_string()
+    };
     assert!(read(&data).ends_with("zip: unsupported compression algorithm"));
     data[0] = b'X'; // its local header's signature
     assert!(read(&data).ends_with("zip: not a valid zip file"));
@@ -184,7 +303,13 @@ fn damaged_header_before_unknown_method() {
 #[test]
 fn open_again_shares_the_original() {
     let path = zip_file(&[("a.xml", b"<a><b/></a>", DEFLATE)]);
-    let p = open_limits(&path, Limits { max_total_size: 15, ..Limits::default() });
+    let p = open_limits(
+        &path,
+        Limits {
+            max_total_size: 15,
+            ..Limits::default()
+        },
+    );
     let pt = p.part("a.xml").unwrap();
     let text = pt.original_string().unwrap().unwrap();
     let tree = pt.original_tree().unwrap().unwrap();
@@ -196,7 +321,10 @@ fn open_again_shares_the_original() {
     assert!(std::ptr::eq(at.original_string().unwrap().unwrap(), text));
     assert!(at.original_tree().unwrap().unwrap().root() == tree.root());
     assert!(at.forget());
-    want_limit(at.original(), "parts read decompress to more than 15 bytes in total");
+    want_limit(
+        at.original(),
+        "parts read decompress to more than 15 bytes in total",
+    );
 }
 
 /// What is derived from a member, and its sum, count its bytes once in each
@@ -204,8 +332,20 @@ fn open_again_shares_the_original() {
 #[test]
 fn facts_and_digest_count_as_one_read() {
     let over = "parts read decompress to more than 100 bytes in total";
-    let path = zip_file(&[("a.bin", &[b'a'; 60], DEFLATE), ("b.bin", &[b'b'; 40], STORE), ("c.bin", b"c", STORE)]);
-    let open = || open_limits(&path, Limits { max_total_size: 100, ..Limits::default() });
+    let path = zip_file(&[
+        ("a.bin", &[b'a'; 60], DEFLATE),
+        ("b.bin", &[b'b'; 40], STORE),
+        ("c.bin", b"c", STORE),
+    ]);
+    let open = || {
+        open_limits(
+            &path,
+            Limits {
+                max_total_size: 100,
+                ..Limits::default()
+            },
+        )
+    };
     let len = |p: &Package, name: &str| p.part(name).unwrap().facts(<[u8]>::len).map(|n| *n);
     let check = |p: &Package| {
         assert_eq!(len(p, "a.bin").unwrap(), 60);
@@ -251,7 +391,12 @@ fn facts_of_damaged_and_edited_parts() {
     let mut data = plain_zip(&[("a.xml", b"<a>1</a>", STORE), ("b.xml", b"<b/>", STORE)]);
     let at = index(&data, b"<a>1");
     data[at + 3] = b'2';
-    let want = open_mem(&data).part("a.xml").unwrap().bytes().unwrap_err().to_string();
+    let want = open_mem(&data)
+        .part("a.xml")
+        .unwrap()
+        .bytes()
+        .unwrap_err()
+        .to_string();
     let p = open_mem(&data);
     let a = p.part("a.xml").unwrap();
     assert_eq!(a.facts(<[u8]>::len).unwrap_err().to_string(), want);
@@ -260,7 +405,10 @@ fn facts_of_damaged_and_edited_parts() {
     assert_eq!(*b.facts(<[u8]>::len).unwrap(), 4);
     b.set_bytes(b"<b>new</b>");
     assert_eq!(*b.facts(<[u8]>::len).unwrap(), 10);
-    assert_eq!(b.digest().unwrap(), (gostd::hash::sha256(b"<b>new</b>"), 10));
+    assert_eq!(
+        b.digest().unwrap(),
+        (gostd::hash::sha256(b"<b>new</b>"), 10)
+    );
 }
 
 /// The packages read_again gives share one tree of a part, counted in each;
@@ -268,7 +416,13 @@ fn facts_of_damaged_and_edited_parts() {
 #[test]
 fn read_again_shares_trees() {
     let path = zip_file(&[("a.xml", b"<a><b/></a>", DEFLATE)]);
-    let p = open_limits(&path, Limits { max_total_size: 11, ..Limits::default() });
+    let p = open_limits(
+        &path,
+        Limits {
+            max_total_size: 11,
+            ..Limits::default()
+        },
+    );
     let root = |p: &Package| p.part("a.xml").unwrap().tree().unwrap().root().unwrap();
     let own = root(&p);
     let (q, r) = (p.read_again(), p.read_again());
@@ -276,6 +430,15 @@ fn read_again_shares_trees() {
     own.set_attr("x", "1").unwrap();
     assert!(root(&p.read_again()).attr("x").is_none());
     assert!(q.part("a.xml").unwrap().forget() || root(&q) == root(&r));
-    let small = open_limits(&path, Limits { max_total_size: 10, ..Limits::default() });
-    want_limit(small.read_again().part("a.xml").unwrap().tree().map(drop), "more than 10 bytes in total");
+    let small = open_limits(
+        &path,
+        Limits {
+            max_total_size: 10,
+            ..Limits::default()
+        },
+    );
+    want_limit(
+        small.read_again().part("a.xml").unwrap().tree().map(drop),
+        "more than 10 bytes in total",
+    );
 }

@@ -21,17 +21,27 @@ pub(crate) struct CommentSpan {
 pub(crate) fn document_comment_anchors(st: &docx_model::Document) -> HashMap<String, Vec<Object>> {
     let ids = st.para_ids();
     let mut out: HashMap<String, Vec<Object>> = HashMap::new();
-    let Some(body) = st.xml.body() else { return out };
+    let Some(body) = st.xml.body() else {
+        return out;
+    };
     // Open ranges: id and start, in opening order.
     let mut active: Vec<CommentSpan> = Vec::new();
     let mut paragraph = |node: Node, active: &mut Vec<CommentSpan>| {
         for a in active.iter_mut() {
             a.start = 0;
         }
-        let mut w = AnchorWalk::Within { off: 0, spans: Vec::new() };
+        let mut w = AnchorWalk::Within {
+            off: 0,
+            spans: Vec::new(),
+        };
         walk_anchors(node, false, active, &mut w);
-        let AnchorWalk::Within { off, mut spans } = w else { return };
-        spans.extend(active.iter().map(|a| CommentSpan { end: off, ..a.clone() }));
+        let AnchorWalk::Within { off, mut spans } = w else {
+            return;
+        };
+        spans.extend(active.iter().map(|a| CommentSpan {
+            end: off,
+            ..a.clone()
+        }));
         let Some(id) = ids.ids.get(&node) else { return };
         if spans.is_empty() {
             return;
@@ -40,12 +50,19 @@ pub(crate) fn document_comment_anchors(st: &docx_model::Document) -> HashMap<Str
         let current = current_text(&segs);
         let all = docx_model::all_text(&segs);
         let to_current = |b: i64| -> i64 {
-            segs.iter().filter(|s| s.wrap != RevWrap::WrapDel).map(|s| (b.min(s.end) - s.start).max(0)).sum()
+            segs.iter()
+                .filter(|s| s.wrap != RevWrap::WrapDel)
+                .map(|s| (b.min(s.end) - s.start).max(0))
+                .sum()
         };
         for sp in spans {
             let (start, end) = (to_current(sp.start), to_current(sp.end));
             let sel = docx_model::char_slice(&current, start, end);
-            let occurrence = if sel.is_empty() { None } else { occurrence_at(&current, &sel, start) };
+            let occurrence = if sel.is_empty() {
+                None
+            } else {
+                occurrence_at(&current, &sel, start)
+            };
             let marked = docx_model::char_slice(&all, sp.start, sp.end);
             let differs = marked != sel;
             let mut r = object! {
@@ -57,7 +74,12 @@ pub(crate) fn document_comment_anchors(st: &docx_model::Document) -> HashMap<Str
             out.entry(sp.id).or_default().push(r);
         }
     };
-    walk_anchors(body, false, &mut active, &mut AnchorWalk::Between(&mut paragraph));
+    walk_anchors(
+        body,
+        false,
+        &mut active,
+        &mut AnchorWalk::Between(&mut paragraph),
+    );
     out
 }
 
@@ -92,7 +114,12 @@ pub(crate) enum AnchorWalk<'a> {
 /// element as the paragraph text does (model.ShownAs, model.BuildSegments),
 /// inRun saying whether n is a run, and skips nested stories. Recursion is
 /// bounded by the tokenizer's depth limit.
-pub(crate) fn walk_anchors(n: Node, in_run: bool, active: &mut Vec<CommentSpan>, w: &mut AnchorWalk) {
+pub(crate) fn walk_anchors(
+    n: Node,
+    in_run: bool,
+    active: &mut Vec<CommentSpan>,
+    w: &mut AnchorWalk,
+) {
     for c in n.children_seq() {
         if docx_model::is_w(c, "p") {
             if let AnchorWalk::Between(paragraph) = w {
@@ -111,7 +138,11 @@ pub(crate) fn walk_anchors(n: Node, in_run: bool, active: &mut Vec<CommentSpan>,
                     found = true;
                 }
                 if !found {
-                    active.push(CommentSpan { id: id.into_owned(), start, end: 0 });
+                    active.push(CommentSpan {
+                        id: id.into_owned(),
+                        start,
+                        end: 0,
+                    });
                 }
             }
         } else if docx_model::is_w(c, "commentRangeEnd") {
@@ -125,7 +156,10 @@ pub(crate) fn walk_anchors(n: Node, in_run: bool, active: &mut Vec<CommentSpan>,
             }
         } else if let AnchorWalk::Within { off, .. } = w {
             match docx_model::shown_as(c, in_run) {
-                s @ (Shown::ShownText | Shown::ShownDeleted | Shown::ShownChar | Shown::ShownObject) => {
+                s @ (Shown::ShownText
+                | Shown::ShownDeleted
+                | Shown::ShownChar
+                | Shown::ShownObject) => {
                     *off += s.text(c).chars().count() as i64;
                 }
                 Shown::ShownRun => walk_anchors(c, true, active, w),
@@ -174,7 +208,10 @@ mod tests {
         );
         let got = document_comment_anchors(&docx_model::open_document(&b).unwrap());
         for (id, want) in [("1", "AB"), ("2", "BC")] {
-            let text: String = got[id].iter().filter_map(|r| r["select"].as_str()).collect();
+            let text: String = got[id]
+                .iter()
+                .filter_map(|r| r["select"].as_str())
+                .collect();
             assert_eq!((text.as_str(), got[id].len()), (want, 2));
         }
     }

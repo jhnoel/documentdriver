@@ -52,7 +52,10 @@ impl GridRow {
 
     /// index returns the position of tc among the row's cells, or -1.
     pub(crate) fn index(&self, tc: Node) -> i64 {
-        self.cells.iter().position(|c| c.tc == tc).map_or(-1, |i| i as i64)
+        self.cells
+            .iter()
+            .position(|c| c.tc == tc)
+            .map_or(-1, |i| i as i64)
     }
 }
 
@@ -81,13 +84,23 @@ pub(crate) fn grid_value(c: impl Into<Option<Node>>, local: &str, def: i64) -> i
 
 /// cellOf places one cell starting at grid column col.
 pub(crate) fn cell_of(tc: Node, col: i64) -> GridCell {
-    let mut c = GridCell { tc, col, span: 1, merge: Vmerge::None, hmerge: false };
+    let mut c = GridCell {
+        tc,
+        col,
+        span: 1,
+        merge: Vmerge::None,
+        hmerge: false,
+    };
     let Some(tcpr) = model::child_w(tc, "tcPr") else {
         return c;
     };
     c.span = grid_value(tcpr, "gridSpan", 1).max(1);
     if let Some(vm) = model::child_w(tcpr, "vMerge") {
-        c.merge = if model::attr_or(vm, "val") == "restart" { Vmerge::Restart } else { Vmerge::Continue };
+        c.merge = if model::attr_or(vm, "val") == "restart" {
+            Vmerge::Restart
+        } else {
+            Vmerge::Continue
+        };
     }
     c.hmerge = model::child_w(tcpr, "hMerge").is_some();
     c
@@ -96,7 +109,12 @@ pub(crate) fn cell_of(tc: Node, col: i64) -> GridCell {
 /// layRow places row tr on the grid.
 pub(crate) fn lay_row(tr: Node) -> GridRow {
     let trpr = model::child_w(tr, "trPr");
-    let mut r = GridRow { tr, before: grid_value(trpr, "gridBefore", 0), after: grid_value(trpr, "gridAfter", 0), cells: Vec::new() };
+    let mut r = GridRow {
+        tr,
+        before: grid_value(trpr, "gridBefore", 0),
+        after: grid_value(trpr, "gridAfter", 0),
+        cells: Vec::new(),
+    };
     let mut col = r.before;
     for tc in row_cells(tr) {
         let c = cell_of(tc, col);
@@ -120,7 +138,10 @@ pub(crate) fn read_grid(t: Node) -> TableGrid {
 impl TableGrid {
     /// rowIndex returns the position of tr among the table's rows, or -1.
     pub(crate) fn row_index(&self, tr: Node) -> i64 {
-        self.rows.iter().position(|r| r.tr == tr).map_or(-1, |i| i as i64)
+        self.rows
+            .iter()
+            .position(|r| r.tr == tr)
+            .map_or(-1, |i| i as i64)
     }
 
     /// verticalRun returns the cells of the vertical merge that starts at the
@@ -161,10 +182,15 @@ impl TableGrid {
             if r.cells.len() != width || r.before != 0 || r.after != 0 {
                 return None;
             }
-            if model::child_w(r.tr, "trPr").is_some_and(|trpr| model::child_w(trpr, "gridBefore").is_some() || model::child_w(trpr, "gridAfter").is_some()) {
+            if model::child_w(r.tr, "trPr").is_some_and(|trpr| {
+                model::child_w(trpr, "gridBefore").is_some()
+                    || model::child_w(trpr, "gridAfter").is_some()
+            }) {
                 return None;
             }
-            if r.cells.iter().any(|c| c.span != 1 || c.merge != Vmerge::None || c.hmerge || has_span_element(c.tc)) {
+            if r.cells.iter().any(|c| {
+                c.span != 1 || c.merge != Vmerge::None || c.hmerge || has_span_element(c.tc)
+            }) {
                 return None;
             }
         }
@@ -175,7 +201,9 @@ impl TableGrid {
 /// hasSpanElement reports whether a cell's w:gridSpan says anything but 1
 /// (an unreadable value counts: the cell's extent is unknown).
 pub(crate) fn has_span_element(tc: Node) -> bool {
-    model::child_w(tc, "tcPr").and_then(|tcpr| model::child_w(tcpr, "gridSpan")).is_some_and(|gs| model::attr_or(gs, "val") != "1")
+    model::child_w(tc, "tcPr")
+        .and_then(|tcpr| model::child_w(tcpr, "gridSpan"))
+        .is_some_and(|gs| model::attr_or(gs, "val") != "1")
 }
 
 #[cfg(test)]
@@ -190,7 +218,10 @@ mod tests {
 
     #[test]
     fn regular_tables() {
-        assert_eq!(grid("<w:tr><w:tc/><w:tc/></w:tr><w:tr><w:tc/><w:tc/></w:tr>").regular(), Some(2));
+        assert_eq!(
+            grid("<w:tr><w:tc/><w:tc/></w:tr><w:tr><w:tc/><w:tc/></w:tr>").regular(),
+            Some(2)
+        );
         for rows in [
             "",
             "<w:tr/>",
@@ -208,9 +239,14 @@ mod tests {
         let restart = r#"<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr></w:tc>"#;
         let on = "<w:tc><w:tcPr><w:vMerge/></w:tcPr></w:tc>";
         let wide = r#"<w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge/></w:tcPr></w:tc>"#;
-        let g = grid(&format!("<w:tr><w:tc/>{restart}</w:tr><w:tr><w:tc/>{on}</w:tr><w:tr><w:tc/><w:tc/></w:tr>"));
+        let g = grid(&format!(
+            "<w:tr><w:tc/>{restart}</w:tr><w:tr><w:tc/>{on}</w:tr><w:tr><w:tc/><w:tc/></w:tr>"
+        ));
         assert_eq!(g.vertical_run(0, 1).unwrap().1, 2);
         assert_eq!(g.vertical_run(0, 0).unwrap().1, 1);
-        assert_eq!(grid(&format!("<w:tr>{restart}</w:tr><w:tr>{wide}</w:tr>")).vertical_run(0, 0), None);
+        assert_eq!(
+            grid(&format!("<w:tr>{restart}</w:tr><w:tr>{wide}</w:tr>")).vertical_run(0, 0),
+            None
+        );
     }
 }

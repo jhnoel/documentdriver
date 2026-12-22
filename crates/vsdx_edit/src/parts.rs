@@ -5,17 +5,29 @@ impl Workspace {
     /// declared as a whole with the content types stream, as the xlsx edit
     /// layer's AddPart does. A new page and docProps/custom.xml are added
     /// through it.
-    pub fn add_part(&self, name: &str, data: &[u8], content_type: &str) -> std::result::Result<(), gostd::Error> {
+    pub fn add_part(
+        &self,
+        name: &str,
+        data: &[u8],
+        content_type: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
-        self.pkg.add_part(name, data, content_type).map_err(wrap_edit)?;
+        self.pkg
+            .add_part(name, data, content_type)
+            .map_err(wrap_edit)?;
         Ok(())
     }
 
     /// AddRel adds a relationship of relType (a ctypes constant) from source
     /// ("/" for the package) to target, relative to the source as stored,
     /// declaring the relationships part, and returns its id.
-    pub fn add_rel(&self, source: &str, rel_type: &str, target: &str) -> std::result::Result<String, gostd::Error> {
+    pub fn add_rel(
+        &self,
+        source: &str,
+        rel_type: &str,
+        target: &str,
+    ) -> std::result::Result<String, gostd::Error> {
         let rels = self.pkg.rels(source).map_err(wrap_edit)?;
         self.core.declare_part(&rels.name());
         rels.add(rel_type, target, false).map_err(wrap_edit)

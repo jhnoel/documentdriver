@@ -6,10 +6,14 @@ use gostd::json;
 /// whose string is not YYYY-MM-DDThh:mm:ss. It returns false for a
 /// spec it does not apply to. Chunk CC8.
 pub(crate) fn check_prop_rules(s: &dyn Spec) -> Option<(String, String)> {
-    let bad_date = |v: &json::Value| prop_date_string(v).is_some_and(|ds| !valid_prop_date_text(ds));
+    let bad_date =
+        |v: &json::Value| prop_date_string(v).is_some_and(|ds| !valid_prop_date_text(ds));
     if let Some(v) = spec_as::<PropAddSpec>(s) {
         if !v.name.is_empty() && !cli::valid_alias(&v.name) {
-            return broken("name must be ASCII letters, digits and _, not starting with a digit", "name");
+            return broken(
+                "name must be ASCII letters, digits and _, not starting with a digit",
+                "name",
+            );
         }
         if v.type_ == "date" && bad_date(&v.value) {
             return broken("date value must be YYYY-MM-DDThh:mm:ss", "value");

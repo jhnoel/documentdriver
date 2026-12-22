@@ -43,14 +43,24 @@ pub(crate) fn run_debug(args: &[String], stdout: &mut dyn Write, stderr: &mut dy
             0
         }
         _ => {
-            say!(stderr, "{}: unknown command {}\n{}", cli::spell("pptx", "debug"), q(name), debug_usage());
+            say!(
+                stderr,
+                "{}: unknown command {}\n{}",
+                cli::spell("pptx", "debug"),
+                q(name),
+                debug_usage()
+            );
             2
         }
     }
 }
 
 /// debugRoundTrip reports XML parts whose reserialisation differs from their stored bytes.
-pub(crate) fn debug_round_trip(args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+pub(crate) fn debug_round_trip(
+    args: &[String],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> i64 {
     if args.is_empty() {
         say!(stderr, "{}", debug_usage());
         return 2;
@@ -83,7 +93,10 @@ pub(crate) fn debug_round_trip(args: &[String], stdout: &mut dyn Write, stderr: 
             let doc = match pt.tree() {
                 Ok(doc) => doc,
                 Err(err) => {
-                    say!(stdout, "{path}: {name}: not well formed (would be copied untouched): {err}\n");
+                    say!(
+                        stdout,
+                        "{path}: {name}: not well formed (would be copied untouched): {err}\n"
+                    );
                     malformed += 1;
                     continue;
                 }
@@ -94,9 +107,16 @@ pub(crate) fn debug_round_trip(args: &[String], stdout: &mut dyn Write, stderr: 
                 continue;
             }
             differ += 1;
-            say!(stdout, "{path}: {name}: DIFFERS at byte {}\n", first_diff(&got, &orig));
+            say!(
+                stdout,
+                "{path}: {name}: DIFFERS at byte {}\n",
+                first_diff(&got, &orig)
+            );
         }
-        say!(stdout, "{path}: {parts} XML parts, {same} identical, {differ} differ, {malformed} not parsed\n");
+        say!(
+            stdout,
+            "{path}: {parts} XML parts, {same} identical, {differ} differ, {malformed} not parsed\n"
+        );
         if differ > 0 {
             status = 1;
         }
@@ -106,11 +126,18 @@ pub(crate) fn debug_round_trip(args: &[String], stdout: &mut dyn Write, stderr: 
 
 /// firstDiff returns the index of the first byte where two slices differ.
 pub(crate) fn first_diff(a: &[u8], b: &[u8]) -> usize {
-    a.iter().zip(b).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()))
+    a.iter()
+        .zip(b)
+        .position(|(x, y)| x != y)
+        .unwrap_or(a.len().min(b.len()))
 }
 
 /// debugSetAttr sets one attribute on every element a selector matches in a deck.
-pub(crate) fn debug_set_attr(args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+pub(crate) fn debug_set_attr(
+    args: &[String],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> i64 {
     let mut out = "";
     let mut pos = Vec::new();
     let mut rest = args.iter();
@@ -136,11 +163,21 @@ pub(crate) fn debug_set_attr(args: &[String], stdout: &mut dyn Write, stderr: &m
         matched: 0,
     };
     if let Err(err) = set_attr(deck, out, &mut op) {
-        say!(stderr, "{}: {err} (nothing written)\n", cli::spell("pptx", "debug set-attr"));
+        say!(
+            stderr,
+            "{}: {err} (nothing written)\n",
+            cli::spell("pptx", "debug set-attr")
+        );
         return 1;
     }
     let dst = if out.is_empty() { deck } else { out };
-    say!(stdout, "set {} on {} element(s) in {}; wrote {dst}\n", op.attr, op.matched, op.part);
+    say!(
+        stdout,
+        "set {} on {} element(s) in {}; wrote {dst}\n",
+        op.attr,
+        op.matched,
+        op.part
+    );
     0
 }
 
@@ -148,7 +185,13 @@ pub(crate) fn debug_set_attr(args: &[String], stdout: &mut dyn Write, stderr: &m
 /// when out is "".
 fn set_attr(deck: &str, out: &str, op: &mut pptx_ops::DebugSetAttr) -> gostd::Result<()> {
     let tx = pptx_ops::begin(deck, &[])?;
-    let done = tx.run(op).and_then(|()| if out.is_empty() { tx.commit() } else { tx.commit_to(out) });
+    let done = tx.run(op).and_then(|()| {
+        if out.is_empty() {
+            tx.commit()
+        } else {
+            tx.commit_to(out)
+        }
+    });
     tx.rollback();
     done
 }

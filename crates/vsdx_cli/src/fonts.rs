@@ -20,7 +20,7 @@ The fonts are unmodified copies of those LibreOffice 26.2 bundles; they
 are not sold by themselves. The licence texts follow.
 
 "#
-        .to_string();
+    .to_string();
     for name in ["OFL.txt", "LICENSE-DejaVu.txt"] {
         match render_fonts::bytes(name) {
             Err(err) => b += &format!("({name} is missing from this build: {err})\n"),

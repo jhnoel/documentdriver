@@ -78,14 +78,22 @@ pub(crate) fn new_registry(w: &Rc<Workspace>) -> gostd::Result<Rc<Registry>> {
         story: RefCell::new(None),
     };
     r.refresh()?;
-    let tables = r.pos.borrow().iter().map(|(n, a)| (a.clone(), *n)).collect();
+    let tables = r
+        .pos
+        .borrow()
+        .iter()
+        .map(|(n, a)| (a.clone(), *n))
+        .collect();
     r.tables.replace(tables);
-    let x = docx_model::XML { doc: w.tree(&w.doc)? };
+    let x = docx_model::XML {
+        doc: w.tree(&w.doc)?,
+    };
     for p in x.all_paragraphs() {
         if let Some(id) = w.para_id(p) {
             r.paras.borrow_mut().insert(id.id, p);
         }
-        r.base.insert(p, docx_model::paragraph_text(p, docx_model::View::Current));
+        r.base
+            .insert(p, docx_model::paragraph_text(p, docx_model::View::Current));
     }
     Ok(Rc::new(r))
 }
@@ -100,7 +108,9 @@ impl Workspace {
 impl Registry {
     /// work returns the workspace, which the registry is reached through.
     fn work(&self) -> gostd::Result<Rc<Workspace>> {
-        self.w.upgrade().ok_or_else(|| gostd::errors::new("the workspace is closed"))
+        self.w
+            .upgrade()
+            .ok_or_else(|| gostd::errors::new("the workspace is closed"))
     }
 
     /// tree returns the main document part's tree.
@@ -203,14 +213,22 @@ impl Registry {
     /// columns' cells an edit_table insertion made), without claiming alias
     /// itself.
     pub fn bind_table_suffixes(&self, alias: &str, nodes: &BTreeMap<String, Node>) {
-        self.tables.borrow_mut().extend(nodes.iter().map(|(s, n)| (format!("${alias}/{s}"), *n)));
+        self.tables
+            .borrow_mut()
+            .extend(nodes.iter().map(|(s, n)| (format!("${alias}/{s}"), *n)));
     }
 
     /// Handles returns, sorted, every table, row and cell handle bound under
     /// prefix ("$r/" gives "$r/row:1", "$r/row:1/cell:1", ...), deleted
     /// ones included.
     pub fn handles(&self, prefix: &str) -> Vec<String> {
-        let mut out: Vec<String> = self.tables.borrow().keys().filter(|h| h.starts_with(prefix)).cloned().collect();
+        let mut out: Vec<String> = self
+            .tables
+            .borrow()
+            .keys()
+            .filter(|h| h.starts_with(prefix))
+            .cloned()
+            .collect();
         out.sort_unstable();
         out
     }
@@ -247,7 +265,10 @@ impl Registry {
         let p = (docx_model::XML { doc })
             .all_paragraphs()
             .into_iter()
-            .find(|&p| docx_model::attr(p, "paraId").is_some_and(|v| equal_fold(&v, &id)) && self.created(p))?;
+            .find(|&p| {
+                docx_model::attr(p, "paraId").is_some_and(|v| equal_fold(&v, &id))
+                    && self.created(p)
+            })?;
         self.paras.borrow_mut().insert(id, p);
         Some(p)
     }
@@ -312,9 +333,12 @@ impl Registry {
             let doc = self.tree()?;
             (docx_model::XML { doc }).body()
         } else {
-            self.paragraph(id).and_then(|p| docx_model::child_w(p, "pPr"))
+            self.paragraph(id)
+                .and_then(|p| docx_model::child_w(p, "pPr"))
         };
-        holder.and_then(|n| docx_model::child_w(n, "sectPr")).ok_or_else(err_no_section)
+        holder
+            .and_then(|n| docx_model::child_w(n, "sectPr"))
+            .ok_or_else(err_no_section)
     }
 
     /// join records that paragraph id gone was joined into the paragraph now

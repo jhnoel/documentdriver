@@ -18,7 +18,9 @@ pub(crate) struct BgPage {
 /// Background and BackPage attributes, from the working tree.
 pub(crate) fn bg_pages(ws: &vsdx_edit::Workspace) -> Result<Vec<BgPage>> {
     let mut out = Vec::new();
-    let Some(root) = ws.pages_root()? else { return Ok(out) };
+    let Some(root) = ws.pages_root()? else {
+        return Ok(out);
+    };
     let mut seen: HashMap<u32, i64> = HashMap::new();
     for c in root.elements_seq() {
         if c.local() != vsd::ELEM_PAGE || !vsd::is_main(c.space()) {
@@ -31,7 +33,10 @@ pub(crate) fn bg_pages(ws: &vsdx_edit::Workspace) -> Result<Vec<BgPage>> {
         out.push(BgPage {
             addr: vsd::page_id(id, *dup),
             id,
-            background: c.attr("Background").and_then(|v| vsd::bool(&v)).unwrap_or(false),
+            background: c
+                .attr("Background")
+                .and_then(|v| vsd::bool(&v))
+                .unwrap_or(false),
             back: back.unwrap_or(0),
             has_back: back.is_some(),
         });
@@ -64,7 +69,11 @@ pub(crate) fn page_order_mixed(pages: &[BgPage]) -> bool {
 
 /// checkPageOrder refuses (operation_failed at field) an op that
 /// left the stored order mixed when it was not mixed before.
-pub(crate) fn check_page_order(ws: &vsdx_edit::Workspace, before: &[BgPage], field: &str) -> Result<()> {
+pub(crate) fn check_page_order(
+    ws: &vsdx_edit::Workspace,
+    before: &[BgPage],
+    field: &str,
+) -> Result<()> {
     if page_order_mixed(before) {
         return Ok(());
     }
@@ -83,7 +92,13 @@ pub(crate) fn find_bg(pages: &[BgPage], addr: &str) -> Option<BgPage> {
 /// background_page to the page at addr (docs/contract.md §3,
 /// Background pages), kind first. It reports whether anything was
 /// written. back is a page address, "none", or "" when not given.
-pub(crate) fn apply_background(ws: &vsdx_edit::Workspace, aliases: &BTreeMap<String, String>, addr: &str, background: Option<&bool>, back: &str) -> Result<bool> {
+pub(crate) fn apply_background(
+    ws: &vsdx_edit::Workspace,
+    aliases: &BTreeMap<String, String>,
+    addr: &str,
+    background: Option<&bool>,
+    back: &str,
+) -> Result<bool> {
     if background.is_none() && back.is_empty() {
         return Ok(false);
     }
@@ -95,10 +110,24 @@ pub(crate) fn apply_background(ws: &vsdx_edit::Workspace, aliases: &BTreeMap<Str
     if let Some(&background) = background.filter(|b| **b != cur.background) {
         if background {
             if pages.iter().filter(|p| !p.background).count() <= 1 {
-                return Err(cli::err!(cli::CODE_OPERATION_FAILED, "background", "{addr} is the last foreground page").into());
+                return Err(cli::err!(
+                    cli::CODE_OPERATION_FAILED,
+                    "background",
+                    "{addr} is the last foreground page"
+                )
+                .into());
             }
-        } else if let Some(p) = pages.iter().find(|p| p.has_back && p.back == cur.id && p.addr != addr) {
-            return Err(cli::err!(cli::CODE_OPERATION_FAILED, "background", "{} uses {addr} as its background: set its background_page to \"none\" first", p.addr).into());
+        } else if let Some(p) = pages
+            .iter()
+            .find(|p| p.has_back && p.back == cur.id && p.addr != addr)
+        {
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "background",
+                "{} uses {addr} as its background: set its background_page to \"none\" first",
+                p.addr
+            )
+            .into());
         }
         ws.set_page_background(addr, Some(&background), None, false)?;
         move_for_kind(ws, addr, background)?;
@@ -117,24 +146,51 @@ pub(crate) fn apply_background(ws: &vsdx_edit::Workspace, aliases: &BTreeMap<Str
         _ => {
             let target = resolve_alias(back, aliases, "background_page")?;
             if !vsd::parse(&target).is_ok_and(|a| a.kind == vsd::KIND_PAGE && !a.in_master) {
-                return Err(cli::err!(cli::CODE_NOT_FOUND, "background_page", "{target} is not a page of the drawing").into());
+                return Err(cli::err!(
+                    cli::CODE_NOT_FOUND,
+                    "background_page",
+                    "{target} is not a page of the drawing"
+                )
+                .into());
             }
             let Some(tp) = find_bg(&pages, &target) else {
-                return Err(cli::err!(cli::CODE_NOT_FOUND, "background_page", "no {target}: not found").into());
+                return Err(cli::err!(
+                    cli::CODE_NOT_FOUND,
+                    "background_page",
+                    "no {target}: not found"
+                )
+                .into());
             };
             if target == addr {
-                return Err(cli::err!(cli::CODE_OPERATION_FAILED, "background_page", "{addr} cannot use itself as its background").into());
+                return Err(cli::err!(
+                    cli::CODE_OPERATION_FAILED,
+                    "background_page",
+                    "{addr} cannot use itself as its background"
+                )
+                .into());
             }
             if !tp.background {
-                return Err(cli::err!(cli::CODE_OPERATION_FAILED, "background_page", "{target} is a foreground page: a background_page must be a background page").into());
+                return Err(cli::err!(
+                    cli::CODE_OPERATION_FAILED,
+                    "background_page",
+                    "{target} is a foreground page: a background_page must be a background page"
+                )
+                .into());
             }
             let mut p = tp.clone();
             let mut steps = 0;
             while p.has_back && steps <= pages.len() {
                 if p.back == cur.id {
-                    return Err(cli::err!(cli::CODE_OPERATION_FAILED, "background_page", "{target} would make a cycle of background pages back to {addr}").into());
+                    return Err(cli::err!(
+                        cli::CODE_OPERATION_FAILED,
+                        "background_page",
+                        "{target} would make a cycle of background pages back to {addr}"
+                    )
+                    .into());
                 }
-                let Some(next) = by_id(&pages, p.back) else { break };
+                let Some(next) = by_id(&pages, p.back) else {
+                    break;
+                };
                 p = next;
                 steps += 1;
             }

@@ -68,7 +68,13 @@ pub(crate) struct Match {
 /// without all or occurrence (which picks one match, counting from 1), or a match crosses a paragraph break, a line break, an
 /// equation (U+FFFC in the searched text), a field (a:fld, whose text
 /// PowerPoint regenerates) or content in mc:AlternateContent.
-pub fn replace(body: Node, find: &str, with: &str, all: bool, occurrence: i64) -> std::result::Result<(Vec<u8>, i64), gostd::Error> {
+pub fn replace(
+    body: Node,
+    find: &str,
+    with: &str,
+    all: bool,
+    occurrence: i64,
+) -> std::result::Result<(Vec<u8>, i64), gostd::Error> {
     if find.is_empty() {
         bail!("empty find");
     }
@@ -84,28 +90,52 @@ pub fn replace(body: Node, find: &str, with: &str, all: bool, occurrence: i64) -
     for (pi, &p) in paras.iter().enumerate() {
         let para = pi as i64;
         if pi > 0 {
-            segs.push(Seg { kind: SEG_PARA, start: s.len() as i64, para, item: 0, n: 1 });
+            segs.push(Seg {
+                kind: SEG_PARA,
+                start: s.len() as i64,
+                para,
+                item: 0,
+                n: 1,
+            });
             s.push('\n');
         }
         let list = items(p, None, &eqs);
         for (k, it) in list.iter().enumerate() {
             let (start, item) = (s.len() as i64, k as i64);
             if it.run.br {
-                segs.push(Seg { kind: SEG_BREAK, start, para, item, n: 1 });
+                segs.push(Seg {
+                    kind: SEG_BREAK,
+                    start,
+                    para,
+                    item,
+                    n: 1,
+                });
                 s.push('\x0b');
                 continue;
             }
             if it.run.eq() {
                 // U+FFFC, as in docx's selectable text: text either side
                 // of an equation is not adjacent.
-                segs.push(Seg { kind: SEG_EQ, start, para, item, n: OBJ_CHAR.len_utf8() as i64 });
+                segs.push(Seg {
+                    kind: SEG_EQ,
+                    start,
+                    para,
+                    item,
+                    n: OBJ_CHAR.len_utf8() as i64,
+                });
                 s.push(OBJ_CHAR);
                 continue;
             }
             if let Some(t) = it.text {
                 s.push_str(&t.text());
             }
-            segs.push(Seg { kind: SEG_RUN, start, para, item, n: s.len() as i64 - start });
+            segs.push(Seg {
+                kind: SEG_RUN,
+                start,
+                para,
+                item,
+                n: s.len() as i64 - start,
+            });
         }
         its.push(list);
     }
@@ -122,12 +152,19 @@ pub fn replace(body: Node, find: &str, with: &str, all: bool, occurrence: i64) -
         bail!(wrap e; "{e}: {}", q(find));
     }
     if occurrence > count {
-        return Err(gostd::Error::of(OccurrenceError { find: find.to_string(), matches: count, want: occurrence }));
+        return Err(gostd::Error::of(OccurrenceError {
+            find: find.to_string(),
+            matches: count,
+            want: occurrence,
+        }));
     }
     if occurrence > 0 {
         ms = vec![ms[occurrence as usize - 1]];
     } else if count > 1 && !all {
-        return Err(gostd::Error::of(ManyError { find: find.to_string(), matches: count }));
+        return Err(gostd::Error::of(ManyError {
+            find: find.to_string(),
+            matches: count,
+        }));
     }
     let found = ms.len() as i64;
     let mut by_para: HashMap<i64, Vec<Match>> = HashMap::new();
@@ -137,7 +174,8 @@ pub fn replace(body: Node, find: &str, with: &str, all: bool, occurrence: i64) -
     let mut out = Vec::new();
     let kids = body.children();
     let is_p = |c: &Node| is(*c, DML, "p");
-    let (Some(first), Some(last)) = (kids.iter().position(is_p), kids.iter().rposition(is_p)) else {
+    let (Some(first), Some(last)) = (kids.iter().position(is_p), kids.iter().rposition(is_p))
+    else {
         return Ok((out, found));
     };
     let mut pi = 0;
@@ -164,7 +202,12 @@ pub struct ManyError {
 
 impl gostd::ErrorValue for ManyError {
     fn message(&self) -> String {
-        format!("{}: {} occurs {} times", err_many_matches(), q(&self.find), self.matches)
+        format!(
+            "{}: {} occurs {} times",
+            err_many_matches(),
+            q(&self.find),
+            self.matches
+        )
     }
     fn unwrap_errors(&self) -> Vec<gostd::Error> {
         vec![err_many_matches()]
@@ -182,7 +225,12 @@ pub struct OccurrenceError {
 impl gostd::ErrorValue for OccurrenceError {
     fn message(&self) -> String {
         let times = if self.matches == 1 { "time" } else { "times" };
-        format!("{} occurs {} {times}, so there is no occurrence {}", q(&self.find), self.matches, self.want)
+        format!(
+            "{} occurs {} {times}, so there is no occurrence {}",
+            q(&self.find),
+            self.matches,
+            self.want
+        )
     }
     fn unwrap_errors(&self) -> Vec<gostd::Error> {
         vec![err_no_match()]
@@ -191,9 +239,17 @@ impl gostd::ErrorValue for OccurrenceError {
 
 /// locate maps the byte range [a, z) of the searched text to one
 /// paragraph's items, failing when it crosses what a replacement cannot.
-pub(crate) fn locate(segs: &[Seg], its: &[Vec<Item>], a: i64, z: i64) -> std::result::Result<Match, gostd::Error> {
+pub(crate) fn locate(
+    segs: &[Seg],
+    its: &[Vec<Item>],
+    a: i64,
+    z: i64,
+) -> std::result::Result<Match, gostd::Error> {
     let e = err_crossing();
-    let mut m = Match { para: -1, ..Default::default() };
+    let mut m = Match {
+        para: -1,
+        ..Default::default()
+    };
     let k = segs.partition_point(|sg| sg.start + sg.n <= a);
     for sg in segs[k..].iter().take_while(|sg| sg.start < z) {
         if sg.n == 0 {
@@ -224,12 +280,20 @@ pub(crate) fn locate(segs: &[Seg], its: &[Vec<Item>], a: i64, z: i64) -> std::re
 /// replacePara writes paragraph p with the matches replaced, processing
 /// them from last to first so that earlier offsets stay valid.
 pub(crate) fn replace_para(out: &mut Vec<u8>, p: Node, its: &[Item], ms: &[Match], with: &str) {
-    let mut texts: Vec<String> = its.iter().map(|it| it.text.map(|t| t.text().into_owned()).unwrap_or_default()).collect();
+    let mut texts: Vec<String> = its
+        .iter()
+        .map(|it| it.text.map(|t| t.text().into_owned()).unwrap_or_default())
+        .collect();
     let mut changed = vec![false; its.len()];
     let mut removed = vec![false; its.len()];
     for m in ms.iter().rev() {
         let (ks, ke) = (m.ks as usize, m.ke as usize);
-        texts[ks] = [&texts[ks][..m.os as usize], with, &texts[ke][m.oe as usize..]].concat();
+        texts[ks] = [
+            &texts[ks][..m.os as usize],
+            with,
+            &texts[ke][m.oe as usize..],
+        ]
+        .concat();
         changed[ks] = true;
         removed[ks + 1..=ke].fill(true);
     }

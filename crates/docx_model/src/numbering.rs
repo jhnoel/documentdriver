@@ -19,7 +19,10 @@ use std::rc::Rc;
 pub fn settled_away(p: Node, v: View) -> bool {
     match v {
         View::Current => paragraph_mark_del(p).is_some() && paragraph_join_target(p).is_some(),
-        View::Baseline => paragraph_mark_ins(p).is_some() && (paragraph_join_target(p).is_some() || rejected_insertion_vanishes(p)),
+        View::Baseline => {
+            paragraph_mark_ins(p).is_some()
+                && (paragraph_join_target(p).is_some() || rejected_insertion_vanishes(p))
+        }
         View::All => false,
     }
 }
@@ -37,7 +40,9 @@ impl Package {
                 if found.is_some() {
                     return false;
                 }
-                if !attr(n, "Type").is_some_and(|t| t.ends_with("/numbering")) || attr_or(n, "TargetMode") == "External" {
+                if !attr(n, "Type").is_some_and(|t| t.ends_with("/numbering"))
+                    || attr_or(n, "TargetMode") == "External"
+                {
                     return true;
                 }
                 match attr(n, "Target") {
@@ -113,7 +118,11 @@ pub fn load_numbering(p: &Package) -> Rc<Numbering> {
 
 /// parseLevel returns the level definition of a w:lvl element, defaulting to decimal from 1.
 pub(crate) fn parse_level(lvl: Node) -> LevelDef {
-    let mut d = LevelDef { fmt: "decimal".into(), start: 1, ..LevelDef::default() };
+    let mut d = LevelDef {
+        fmt: "decimal".into(),
+        start: 1,
+        ..LevelDef::default()
+    };
     for c in lvl.children_seq() {
         if is_w(c, "numFmt") {
             if let Some(v) = attr(c, "val") {
@@ -128,9 +137,10 @@ pub(crate) fn parse_level(lvl: Node) -> LevelDef {
             let restart = parse_u32(&attr_or(c, "val"));
             (d.restart, d.has_rst) = (restart.unwrap_or_default(), restart.is_some());
         } else if is_w(c, "start")
-            && let Some(n) = attr(c, "val").and_then(|v| parse_i64(&v)) {
-                d.start = n;
-            }
+            && let Some(n) = attr(c, "val").and_then(|v| parse_i64(&v))
+        {
+            d.start = n;
+        }
     }
     d
 }
@@ -140,7 +150,9 @@ impl Numbering {
     pub(crate) fn parse_numbering(&mut self, x: &XML) {
         x.doc.node().walk(&mut |n| {
             if is_w(n, "abstractNum") {
-                let Some(id) = attr(n, "abstractNumId") else { return true };
+                let Some(id) = attr(n, "abstractNumId") else {
+                    return true;
+                };
                 let levels = self.abstracts.entry(id.into_owned()).or_default();
                 for lvl in n.children_seq() {
                     if !is_w(lvl, "lvl") {
@@ -151,19 +163,24 @@ impl Numbering {
                     }
                 }
             } else if is_w(n, "num") {
-                let Some(num_id) = attr(n, "numId") else { return true };
+                let Some(num_id) = attr(n, "numId") else {
+                    return true;
+                };
                 let mut abstract_id = None;
                 let mut overrides = BTreeMap::new();
                 for c in n.children_seq() {
                     if is_w(c, "abstractNumId") {
                         abstract_id = attr(c, "val");
                     } else if is_w(c, "lvlOverride") {
-                        let Some(il) = parse_u32(&attr_or(c, "ilvl")) else { continue };
+                        let Some(il) = parse_u32(&attr_or(c, "ilvl")) else {
+                            continue;
+                        };
                         let mut o = LevelOverride::default();
                         for inner in c.children_seq() {
                             if is_w(inner, "startOverride") {
                                 let start = parse_i64(&attr_or(inner, "val"));
-                                (o.start, o.has_start) = (start.unwrap_or_default(), start.is_some());
+                                (o.start, o.has_start) =
+                                    (start.unwrap_or_default(), start.is_some());
                             } else if is_w(inner, "lvl") {
                                 o.level = Some(parse_level(inner));
                             }
@@ -172,7 +189,13 @@ impl Numbering {
                     }
                 }
                 if let Some(abstract_id) = abstract_id {
-                    self.nums.insert(num_id.into_owned(), NumDef { abstract_id: abstract_id.into_owned(), overrides });
+                    self.nums.insert(
+                        num_id.into_owned(),
+                        NumDef {
+                            abstract_id: abstract_id.into_owned(),
+                            overrides,
+                        },
+                    );
                 }
             }
             true
@@ -185,7 +208,9 @@ impl Numbering {
             if !is_w(n, "style") || attr(n, "type").is_none_or(|t| t != "paragraph") {
                 return true;
             }
-            let Some(id) = attr(n, "styleId") else { return true };
+            let Some(id) = attr(n, "styleId") else {
+                return true;
+            };
             let mut e = StyleNumbering::default();
             for c in n.children_seq() {
                 if is_w(c, "basedOn") {
@@ -193,7 +218,11 @@ impl Numbering {
                     e.has_based_on = v.is_some();
                     e.based_on = v.unwrap_or_default().into_owned();
                 } else if is_w(c, "pPr") {
-                    for np in c.children_seq().filter(|&prop| is_w(prop, "numPr")).flat_map(|prop| prop.children_seq()) {
+                    for np in c
+                        .children_seq()
+                        .filter(|&prop| is_w(prop, "numPr"))
+                        .flat_map(|prop| prop.children_seq())
+                    {
                         if is_w(np, "numId") {
                             let v = attr(np, "val");
                             e.has_num_id = v.is_some();
@@ -228,7 +257,9 @@ impl Numbering {
 
     /// effectiveStart returns the start of numID and level, defaulting to 1.
     pub(crate) fn effective_start(&self, num_id: &str, level: u32) -> i64 {
-        self.start_override(num_id, level).or_else(|| self.effective_level(num_id, level).map(|d| d.start)).unwrap_or(1)
+        self.start_override(num_id, level)
+            .or_else(|| self.effective_level(num_id, level).map(|d| d.start))
+            .unwrap_or(1)
     }
 
     /// resolveStyle walks a style's w:basedOn chain (at most 32 steps) to the
@@ -260,8 +291,12 @@ pub(crate) fn continuation_membership(p: Node) -> Option<(String, u32)> {
         if !is_w(n, "bookmarkStart") {
             continue;
         }
-        let Some(name) = attr(n, "name") else { continue };
-        let Some(rest) = name.strip_prefix(CONTINUATION_PREFIX) else { continue };
+        let Some(name) = attr(n, "name") else {
+            continue;
+        };
+        let Some(rest) = name.strip_prefix(CONTINUATION_PREFIX) else {
+            continue;
+        };
         let mut parts = rest.split('_');
         let (id, level) = (parts.next()?, parts.next()?);
         return Some((id.to_string(), parse_u32(level)?));
@@ -287,7 +322,13 @@ impl Numbering {
                     let v = attr_or(c, "val");
                     // A number past u32 counts as the largest one (no level),
                     // anything else that is no number as level 0.
-                    ilvl = parse_u32(&v).unwrap_or_else(|| if unsigned_digits(&v).is_some() { u32::MAX } else { 0 });
+                    ilvl = parse_u32(&v).unwrap_or_else(|| {
+                        if unsigned_digits(&v).is_some() {
+                            u32::MAX
+                        } else {
+                            0
+                        }
+                    });
                 }
             }
             if let Some(num_id) = num_id {
@@ -303,7 +344,9 @@ impl Numbering {
     /// built (MAX_ROMAN) has "".
     pub fn list_markers(&self, scope: impl Into<Option<Node>>, v: View) -> HashMap<Node, String> {
         let mut markers = HashMap::new();
-        let Some(scope) = scope.into() else { return markers };
+        let Some(scope) = scope.into() else {
+            return markers;
+        };
         if self.nums.is_empty() {
             return markers;
         }
@@ -316,16 +359,22 @@ impl Numbering {
             if settled_away(p, v) {
                 continue;
             }
-            let Some((num_id, level)) = self.paragraph_numbering(p, v) else { continue };
+            let Some((num_id, level)) = self.paragraph_numbering(p, v) else {
+                continue;
+            };
             if continuation_membership(p).is_some() {
                 continue;
             }
             if num_id == "0" || self.effective_level(&num_id, level).is_none() {
                 continue;
             }
-            let Some((num_id, num)) = self.nums.get_key_value(&num_id) else { continue };
+            let Some((num_id, num)) = self.nums.get_key_value(&num_id) else {
+                continue;
+            };
             let slots = counters.entry(&num.abstract_id).or_default();
-            let start = self.start_override(num_id, level).filter(|_| applied.insert(ListKey { id: num_id, level }));
+            let start = self
+                .start_override(num_id, level)
+                .filter(|_| applied.insert(ListKey { id: num_id, level }));
             let next = match (start, slots.get(&level)) {
                 (Some(start), _) => start,
                 (None, None) => self.effective_start(num_id, level),
@@ -333,7 +382,10 @@ impl Numbering {
             };
             slots.insert(level, next);
             slots.retain(|&idx, _| {
-                idx <= level || self.effective_level(num_id, idx).is_some_and(|d| d.has_rst && d.restart != level.wrapping_add(1))
+                idx <= level
+                    || self
+                        .effective_level(num_id, idx)
+                        .is_some_and(|d| d.has_rst && d.restart != level.wrapping_add(1))
             });
             match self.render_label(num_id, level, slots) {
                 Some(label) if label.is_empty() => {}
@@ -352,8 +404,15 @@ impl Numbering {
     /// has no label: no source says what Word shows for it (ruling B26).
     /// None is a label that is not built: one that shows a Roman numeral
     /// above MAX_ROMAN.
-    pub(crate) fn render_label(&self, num_id: &str, level: u32, counters: &BTreeMap<u32, i64>) -> Option<String> {
-        let Some(d) = self.effective_level(num_id, level) else { return Some(String::new()) };
+    pub(crate) fn render_label(
+        &self,
+        num_id: &str,
+        level: u32,
+        counters: &BTreeMap<u32, i64>,
+    ) -> Option<String> {
+        let Some(d) = self.effective_level(num_id, level) else {
+            return Some(String::new());
+        };
         if d.fmt == "bullet" {
             return Some("•".to_string());
         }
@@ -366,7 +425,10 @@ impl Numbering {
         let mut built = true;
         let label = expand_level_text(&d.text, &mut |ref_| {
             let rd = self.effective_level(num_id, ref_)?;
-            let val = counters.get(&ref_).copied().unwrap_or_else(|| self.effective_start(num_id, ref_));
+            let val = counters
+                .get(&ref_)
+                .copied()
+                .unwrap_or_else(|| self.effective_start(num_id, ref_));
             let number = format_number(val, &rd.fmt);
             built &= number.is_some();
             number
@@ -438,15 +500,26 @@ pub fn level_text_parts(text: &str) -> impl Iterator<Item = LevelTextPart<'_>> {
     std::iter::from_fn(move || {
         let digit = rest.as_bytes().get(1).filter(|c| c.is_ascii_digit());
         let (n, placeholder, stray) = match rest.find('%') {
-            Some(0) => (if digit.is_some() { 2 } else { 1 }, digit.is_some(), digit.is_none()),
+            Some(0) => (
+                if digit.is_some() { 2 } else { 1 },
+                digit.is_some(),
+                digit.is_none(),
+            ),
             Some(i) => (i, false, false),
             None if rest.is_empty() => return None,
             None => (rest.len(), false, false),
         };
-        let digit = digit.filter(|_| placeholder).map_or(0, |c| u32::from(c - b'0'));
+        let digit = digit
+            .filter(|_| placeholder)
+            .map_or(0, |c| u32::from(c - b'0'));
         let (text, tail) = rest.split_at(n);
         rest = tail;
-        Some(LevelTextPart { text, placeholder, digit, stray })
+        Some(LevelTextPart {
+            text,
+            placeholder,
+            digit,
+            stray,
+        })
     })
 }
 
@@ -463,13 +536,18 @@ pub fn level_text_fault(text: &str, level: i64) -> Option<String> {
     let own = level.wrapping_add(1);
     for p in level_text_parts(text) {
         if p.stray {
-            return Some(format!("names %, which is no level: a % in a level text is followed by a level's number, %1 to %{own}"));
+            return Some(format!(
+                "names %, which is no level: a % in a level text is followed by a level's number, %1 to %{own}"
+            ));
         }
         if !p.placeholder {
             continue;
         }
         if p.digit == 0 {
-            return Some(format!("names {}, which is no level: a level's number is %1 to %9", p.text));
+            return Some(format!(
+                "names {}, which is no level: a level's number is %1 to %9",
+                p.text
+            ));
         }
         if i64::from(p.digit) > own {
             return Some(format!(
@@ -588,27 +666,40 @@ impl Numbering {
     /// per (numId, level).
     pub fn list_info(&self, scope: impl Into<Option<Node>>, v: View) -> HashMap<Node, ListInfo> {
         let mut out = HashMap::new();
-        let Some(scope) = scope.into() else { return out };
+        let Some(scope) = scope.into() else {
+            return out;
+        };
         let mut counters: HashMap<ListKey, i64> = HashMap::new();
         for para in paragraphs_in(scope) {
             let p = para.node;
             if settled_away(p, v) {
                 continue;
             }
-            let Some((id, level)) = self.paragraph_numbering(p, v) else { continue };
-            let Some(d) = self.effective_level(&id, level) else { continue };
-            let Some((id, _)) = self.nums.get_key_value(&id) else { continue };
+            let Some((id, level)) = self.paragraph_numbering(p, v) else {
+                continue;
+            };
+            let Some(d) = self.effective_level(&id, level) else {
+                continue;
+            };
+            let Some((id, _)) = self.nums.get_key_value(&id) else {
+                continue;
+            };
             let cont = continuation_membership(p).is_some();
             if !cont {
                 // level+1 wraps like docxdriver's release build.
                 for deeper in level.wrapping_add(1)..9 {
-                    if self.effective_level(id, deeper).is_none_or(|dd| !dd.has_rst || dd.restart == level.wrapping_add(1)) {
+                    if self
+                        .effective_level(id, deeper)
+                        .is_none_or(|dd| !dd.has_rst || dd.restart == level.wrapping_add(1))
+                    {
                         counters.remove(&ListKey { id, level: deeper });
                     }
                 }
             }
             let start = self.effective_start(id, level);
-            let count = counters.entry(ListKey { id, level }).or_insert(start.wrapping_sub(1));
+            let count = counters
+                .entry(ListKey { id, level })
+                .or_insert(start.wrapping_sub(1));
             if !cont {
                 *count = count.wrapping_add(1);
             }
@@ -654,7 +745,11 @@ mod tests {
             let got: String = level_text_parts(s)
                 .map(|p| {
                     assert!(!p.placeholder || p.text == format!("%{}", p.digit));
-                    if p.placeholder { format!("[{}]", p.text) } else { p.text.to_string() }
+                    if p.placeholder {
+                        format!("[{}]", p.text)
+                    } else {
+                        p.text.to_string()
+                    }
                 })
                 .collect();
             assert_eq!(got, want);
@@ -679,7 +774,12 @@ mod tests {
         ] {
             match level_text_fault(text, level) {
                 None => assert_eq!(names, "", "{text}"),
-                Some(msg) => assert!(!names.is_empty() && (msg.starts_with(&format!("names {names},")) || msg.starts_with(&format!("names {names} "))), "{msg}"),
+                Some(msg) => assert!(
+                    !names.is_empty()
+                        && (msg.starts_with(&format!("names {names},"))
+                            || msg.starts_with(&format!("names {names} "))),
+                    "{msg}"
+                ),
             }
         }
     }
@@ -707,14 +807,19 @@ mod tests {
     /// MAX_ROMAN, and a label that needs a larger one is not built.
     #[test]
     fn large_numbers() {
-        assert_eq!(format_number(i64::MAX, "upperLetter").map(|s| s.len()), Some(14));
+        assert_eq!(
+            format_number(i64::MAX, "upperLetter").map(|s| s.len()),
+            Some(14)
+        );
         let roman = format_number(MAX_ROMAN, "lowerRoman").unwrap();
         assert!(roman.len() == 32 + "dcclxvii".len() && roman.starts_with(&"m".repeat(32)));
         for f in ["lowerRoman", "upperRoman"] {
             assert_eq!(format_number(MAX_ROMAN + 1, f), None);
             assert_eq!(format_number(i64::MAX, f), None);
         }
-        let parse = |root: &str, body: &str| parse_xml(format!(r#"<w:{root} xmlns:w="{NSW}">{body}</w:{root}>"#).as_bytes()).unwrap();
+        let parse = |root: &str, body: &str| {
+            parse_xml(format!(r#"<w:{root} xmlns:w="{NSW}">{body}</w:{root}>"#).as_bytes()).unwrap()
+        };
         let mut t = Numbering::default();
         t.parse_numbering(&parse(
             "numbering",
@@ -727,15 +832,24 @@ mod tests {
         let body: String = ["0", "0", "0", "1", "2"].iter().map(|l| format!(r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{l}"/><w:numId w:val="1"/></w:numPr></w:pPr></w:p>"#)).collect();
         let x = parse("document", &format!("<w:body>{body}</w:body>"));
         let markers = t.list_markers(x.body(), View::Current);
-        let got: Vec<_> = x.paragraphs().iter().map(|p| markers[&p.node].len()).collect();
-        assert_eq!(got, [32 + "DCCLXVI.".len(), 32 + "DCCLXVII.".len(), 0, 0, 1]);
+        let got: Vec<_> = x
+            .paragraphs()
+            .iter()
+            .map(|p| markers[&p.node].len())
+            .collect();
+        assert_eq!(
+            got,
+            [32 + "DCCLXVI.".len(), 32 + "DCCLXVII.".len(), 0, 0, 1]
+        );
     }
 
     /// Counters restart below a counted level, a start override applies
     /// once, and a level number past u32 is no level.
     #[test]
     fn markers() {
-        let parse = |root: &str, body: &str| parse_xml(format!(r#"<w:{root} xmlns:w="{NSW}">{body}</w:{root}>"#).as_bytes()).unwrap();
+        let parse = |root: &str, body: &str| {
+            parse_xml(format!(r#"<w:{root} xmlns:w="{NSW}">{body}</w:{root}>"#).as_bytes()).unwrap()
+        };
         let mut t = Numbering::default();
         t.parse_numbering(&parse(
             "numbering",
@@ -746,17 +860,37 @@ mod tests {
                 r#"<w:num w:numId="2"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num>"#
             ),
         ));
-        let items = [("1", "0"), ("1", "1"), ("1", "1"), ("1", "0"), ("1", "1"), ("2", "0"), ("2", "0"), ("1", "x"), ("1", "99999999999")];
+        let items = [
+            ("1", "0"),
+            ("1", "1"),
+            ("1", "1"),
+            ("1", "0"),
+            ("1", "1"),
+            ("2", "0"),
+            ("2", "0"),
+            ("1", "x"),
+            ("1", "99999999999"),
+        ];
         let body: String = items
             .iter()
             .map(|(id, l)| format!(r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{l}"/><w:numId w:val="{id}"/></w:numPr></w:pPr></w:p>"#))
             .collect();
         let x = parse("document", &format!("<w:body>{body}</w:body>"));
-        let (markers, info) = (t.list_markers(x.body(), View::Current), t.list_info(x.body(), View::Current));
+        let (markers, info) = (
+            t.list_markers(x.body(), View::Current),
+            t.list_info(x.body(), View::Current),
+        );
         let ps = x.paragraphs();
-        let got: Vec<_> = ps.iter().map(|p| markers.get(&p.node).map_or("", |m| m.as_str())).collect();
+        let got: Vec<_> = ps
+            .iter()
+            .map(|p| markers.get(&p.node).map_or("", |m| m.as_str()))
+            .collect();
         assert_eq!(got, ["1.", "1.a", "1.b", "2.", "2.a", "5.", "6.", "7.", ""]);
-        let values: Vec<_> = ps.iter().filter_map(|p| info.get(&p.node)).map(|i| i.value).collect();
+        let values: Vec<_> = ps
+            .iter()
+            .filter_map(|p| info.get(&p.node))
+            .map(|i| i.value)
+            .collect();
         assert_eq!(values, [1, 1, 2, 2, 1, 5, 6, 3]);
     }
 }

@@ -15,21 +15,31 @@ pub const SOFFICE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Where LibreOffice is, when it is installed.
 pub fn find_soffice() -> Option<PathBuf> {
-    ["/usr/bin/soffice", "/usr/local/bin/soffice", "/opt/homebrew/bin/soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice"]
-        .iter()
-        .map(PathBuf::from)
-        .find(|p| p.is_file())
+    [
+        "/usr/bin/soffice",
+        "/usr/local/bin/soffice",
+        "/opt/homebrew/bin/soffice",
+        "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+    ]
+    .iter()
+    .map(PathBuf::from)
+    .find(|p| p.is_file())
 }
 
 /// A command for the binary with the fixed environment every case runs in.
 /// Without `soffice`, LibreOffice is out of reach.
 pub fn command(bin: &Path, tmp: &Path, soffice: bool) -> Command {
     let mut cmd = Command::new(bin);
-    cmd.env_clear().env("HOME", tmp).env("TMPDIR", tmp).env("TZ", "UTC").env("LC_ALL", "C.UTF-8");
+    cmd.env_clear()
+        .env("HOME", tmp)
+        .env("TMPDIR", tmp)
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C.UTF-8");
     if soffice {
         cmd.env("PATH", "/usr/bin:/bin:/usr/local/bin");
     } else {
-        cmd.env("PATH", "/nonexistent").env("DD_SOFFICE", "/nonexistent/soffice");
+        cmd.env("PATH", "/nonexistent")
+            .env("DD_SOFFICE", "/nonexistent/soffice");
     }
     cmd
 }
@@ -44,7 +54,11 @@ fn files(dir: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
             if p.is_dir() {
                 stack.push(p);
             } else {
-                let name = p.strip_prefix(dir).unwrap_or(&p).to_string_lossy().into_owned();
+                let name = p
+                    .strip_prefix(dir)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .into_owned();
                 out.insert(name, fs::read(&p)?);
             }
         }
@@ -137,8 +151,13 @@ pub fn run_case(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Resu
             continue;
         }
         match c.inputs.iter().find(|(n, _)| n == name) {
-            None => diffs.push(format!("{name}: written ({} bytes), want no such file", g.len())),
-            Some((_, h)) if store.blob(h)? != *g => diffs.push(format!("{name}: the input was changed")),
+            None => diffs.push(format!(
+                "{name}: written ({} bytes), want no such file",
+                g.len()
+            )),
+            Some((_, h)) if store.blob(h)? != *g => {
+                diffs.push(format!("{name}: the input was changed"))
+            }
             _ => {}
         }
     }

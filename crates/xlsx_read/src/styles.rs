@@ -35,8 +35,16 @@ impl Styles {
             return f.clone();
         }
         let (format, reasons) = xlsx_cellfmt::of(&self.lists, xf);
-        let key = if format.empty() { String::new() } else { format.key() };
-        let cf = Rc::new(CellFormat { format, key, reasons });
+        let key = if format.empty() {
+            String::new()
+        } else {
+            format.key()
+        };
+        let cf = Rc::new(CellFormat {
+            format,
+            key,
+            reasons,
+        });
         self.formats.borrow_mut().insert(xf, cf.clone());
         cf
     }
@@ -68,9 +76,15 @@ pub(crate) fn parse_styles(doc: Document) -> Result<Rc<Styles>> {
             custom.insert(id, n.attr("formatCode").unwrap_or_default().into());
         }
     }
-    let mut s = Styles { lists: xlsx_cellfmt::read_lists(root), ..Styles::default() };
+    let mut s = Styles {
+        lists: xlsx_cellfmt::read_lists(root),
+        ..Styles::default()
+    };
     if !s.lists.ambiguous.is_empty() {
-        gostd::bail!("styles: {} holds an mc:AlternateContent whose branches differ in entries", s.lists.ambiguous);
+        gostd::bail!(
+            "styles: {} holds an mc:AlternateContent whose branches differ in entries",
+            s.lists.ambiguous
+        );
     }
     if let Some(xfs) = xlsx_sml::main_child(root, "cellXfs") {
         let (entries, _) = xlsx_sml::entries(xfs, "xf"); // ok: Ambiguous is ""
@@ -78,10 +92,16 @@ pub(crate) fn parse_styles(doc: Document) -> Result<Rc<Styles>> {
             let id = format_id(&n.attr("numFmtId").unwrap_or_default());
             let code = match custom.get(&id) {
                 Some(code) => code.clone(),
-                None if id <= i32::MAX as u64 => xlsx_numfmt::built_in(id as i64).unwrap_or_default().into(),
+                None if id <= i32::MAX as u64 => {
+                    xlsx_numfmt::built_in(id as i64).unwrap_or_default().into()
+                }
                 None => "".into(),
             };
-            s.kinds.push(if code.is_empty() { xlsx_numfmt::Kind::General } else { xlsx_numfmt::classify(&code) });
+            s.kinds.push(if code.is_empty() {
+                xlsx_numfmt::Kind::General
+            } else {
+                xlsx_numfmt::classify(&code)
+            });
             s.codes.push(code);
         }
     }
@@ -118,7 +138,11 @@ impl Book {
             Ok(styles) => *self.styles.borrow_mut() = Some(styles),
             Err(err) => {
                 self.record_limit(&err);
-                self.notes.add(xlsx_model::NOTE_PART, &part, "the styles part cannot be read; dates are shown as numbers");
+                self.notes.add(
+                    xlsx_model::NOTE_PART,
+                    &part,
+                    "the styles part cannot be read; dates are shown as numbers",
+                );
             }
         }
         self.styles.borrow().clone()
@@ -144,7 +168,16 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        let want = [Kind::General, Kind::Date, Kind::DateTime, Kind::Duration, Kind::DateTime, Kind::Number, Kind::Text, Kind::General];
+        let want = [
+            Kind::General,
+            Kind::Date,
+            Kind::DateTime,
+            Kind::Duration,
+            Kind::DateTime,
+            Kind::Number,
+            Kind::Text,
+            Kind::General,
+        ];
         for (xf, want) in (0..).zip(want) {
             assert_eq!(s.kind(xf).map(|(k, _)| k), Some(want), "xf {xf}");
         }
@@ -155,7 +188,15 @@ mod tests {
 
     #[test]
     fn format_ids() {
-        for (text, want) in [("14", 14), ("4294967295", 4294967295), ("4294967296", 0), ("-1", 0), ("+1", 0), ("x", 0), ("", 0)] {
+        for (text, want) in [
+            ("14", 14),
+            ("4294967295", 4294967295),
+            ("4294967296", 0),
+            ("-1", 0),
+            ("+1", 0),
+            ("x", 0),
+            ("", 0),
+        ] {
             assert_eq!(format_id(text), want, "{text:?}");
         }
     }

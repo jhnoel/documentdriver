@@ -16,15 +16,27 @@ pub(crate) const TABLE_PREFIXES: &[(&str, &str)] = &[
     (R_NS, "r"),
     (XML_NS, "xml"),
     (WP_NS, "wp"),
-    ("http://schemas.openxmlformats.org/officeDocument/2006/math", "m"),
-    ("http://schemas.openxmlformats.org/officeDocument/2006/sharedTypes", "s"),
-    ("http://schemas.openxmlformats.org/schemaLibrary/2006/main", "sl"),
+    (
+        "http://schemas.openxmlformats.org/officeDocument/2006/math",
+        "m",
+    ),
+    (
+        "http://schemas.openxmlformats.org/officeDocument/2006/sharedTypes",
+        "s",
+    ),
+    (
+        "http://schemas.openxmlformats.org/schemaLibrary/2006/main",
+        "sl",
+    ),
     ("http://www.w3.org/2001/XMLSchema", "xsd"),
 ];
 
 /// namespaceOf returns the namespace URI for prefix, or empty when unknown.
 pub(crate) fn namespace_of(prefix: &str) -> &'static str {
-    TABLE_PREFIXES.iter().find(|(_, p)| *p == prefix).map_or("", |(ns, _)| ns)
+    TABLE_PREFIXES
+        .iter()
+        .find(|(_, p)| *p == prefix)
+        .map_or("", |(ns, _)| ns)
 }
 
 /// qname is a qualified name, ordered by namespace then local name.
@@ -75,12 +87,16 @@ pub(crate) struct TypeModel {
 impl TypeModel {
     /// child is the position of the child ns:local.
     pub(crate) fn child(&self, ns: &str, local: &str) -> Option<usize> {
-        self.children.iter().position(|c| c.name.local == local && c.name.ns == ns)
+        self.children
+            .iter()
+            .position(|c| c.name.local == local && c.name.ns == ns)
     }
 
     /// attr is the attribute ns:local.
     pub(crate) fn attr(&self, ns: &str, local: &str) -> Option<&AttrModel> {
-        self.attrs.iter().find(|a| a.name.local == local && a.name.ns == ns)
+        self.attrs
+            .iter()
+            .find(|a| a.name.local == local && a.name.ns == ns)
     }
 }
 
@@ -109,7 +125,11 @@ impl ContentModel {
             let mut types = self.types.borrow_mut();
             let run_properties = matches!(kind, "w:CT_RPr" | "w:CT_ParaRPr");
             let id = types.len();
-            types.push(Rc::new(TypeModel { id, run_properties, ..adapt(&sm) }));
+            types.push(Rc::new(TypeModel {
+                id,
+                run_properties,
+                ..adapt(&sm)
+            }));
             id
         });
         self.ids.borrow_mut().insert(kind, id);
@@ -124,7 +144,11 @@ impl ContentModel {
     /// child_type is the position of the model of child c's type.
     pub(crate) fn child_type(&self, c: &ChildModel) -> Option<usize> {
         c.model.get().unwrap_or_else(|| {
-            let id = if c.kind.is_empty() { None } else { self.type_id(c.kind) };
+            let id = if c.kind.is_empty() {
+                None
+            } else {
+                self.type_id(c.kind)
+            };
             c.model.set(Some(id));
             id
         })
@@ -146,7 +170,10 @@ impl ContentModel {
 /// adapt returns the checker's form of a table's content model.
 fn adapt(sm: &schema::Model) -> TypeModel {
     let children = sm.children.iter().map(|c| ChildModel {
-        name: Qname { ns: namespace_of(c.prefix), local: c.local },
+        name: Qname {
+            ns: namespace_of(c.prefix),
+            local: c.local,
+        },
         rank: c.rank,
         max: c.max,
         kind: c.type_,
@@ -154,14 +181,23 @@ fn adapt(sm: &schema::Model) -> TypeModel {
         model: Cell::new(None),
     });
     let attrs = sm.attrs.iter().map(|a| AttrModel {
-        name: Qname { ns: namespace_of(a.prefix), local: a.local },
+        name: Qname {
+            ns: namespace_of(a.prefix),
+            local: a.local,
+        },
         simple: a.type_,
         required: a.required,
     });
     let (mut children, mut attrs): (Vec<_>, Vec<_>) = (children.collect(), attrs.collect());
     children.sort_by_key(|c| c.name);
     attrs.sort_by_key(|a| a.name);
-    let at = |required: &mut dyn Iterator<Item = bool>| required.enumerate().filter(|&(_, r)| r).map(|(i, _)| i).collect();
+    let at = |required: &mut dyn Iterator<Item = bool>| {
+        required
+            .enumerate()
+            .filter(|&(_, r)| r)
+            .map(|(i, _)| i)
+            .collect()
+    };
     TypeModel {
         required: at(&mut children.iter().map(|c| c.required)),
         required_attrs: at(&mut attrs.iter().map(|a| a.required)),
@@ -348,7 +384,11 @@ fn parse_quantifier(rest: &mut &str) -> Option<(usize, Option<usize>)> {
             Some((min, "")) => (number(min)?, None),
             Some((min, max)) => (number(min)?, Some(number(max)?)),
         };
-        if max.is_some_and(|max| max < min) { None } else { Some((min, max)) }
+        if max.is_some_and(|max| max < min) {
+            None
+        } else {
+            Some((min, max))
+        }
     } else {
         Some((1, Some(1)))
     }
@@ -451,7 +491,10 @@ mod tests {
         assert_eq!(label(W_NS, "p"), "w:p");
         assert_eq!(label("", "p"), "p");
         assert_eq!(label("urn:x", "p"), "{urn:x}p");
-        assert_eq!(namespace_of("m"), "http://schemas.openxmlformats.org/officeDocument/2006/math");
+        assert_eq!(
+            namespace_of("m"),
+            "http://schemas.openxmlformats.org/officeDocument/2006/math"
+        );
         assert_eq!(namespace_of("zz"), "");
     }
 
@@ -459,18 +502,45 @@ mod tests {
     #[test]
     fn table_patterns() {
         for (p, yes, no) in [
-            (r"-?[0-9]+(\.[0-9]+)?%", &["5%", "-12.5%"][..], &["", "5", "%", "1.%", "5%%", "٣%"][..]),
+            (
+                r"-?[0-9]+(\.[0-9]+)?%",
+                &["5%", "-12.5%"][..],
+                &["", "5", "%", "1.%", "5%%", "٣%"][..],
+            ),
             (r"[0-9]+(\.[0-9]+)?%", &["0%"], &["-1%"]),
-            (r"-?((100)|([0-9][0-9]?))(\.[0-9][0-9]?)?%", &["100%", "-99.25%", "7%"], &["101%", "1.234%"]),
-            (r"((100)|([0-9][0-9]?))(\.[0-9][0-9]?)?%", &["10%"], &["-1%"]),
-            (r"-?[0-9]+(\.[0-9]+)?(mm|cm|in|pt|pc|pi)", &["1in", "-2.5pt"], &["1", "1 in", "1inch", "1p"]),
-            (r"[0-9]+(\.[0-9]+)?(mm|cm|in|pt|pc|pi)", &["12pc"], &["-1in"]),
+            (
+                r"-?((100)|([0-9][0-9]?))(\.[0-9][0-9]?)?%",
+                &["100%", "-99.25%", "7%"],
+                &["101%", "1.234%"],
+            ),
+            (
+                r"((100)|([0-9][0-9]?))(\.[0-9][0-9]?)?%",
+                &["10%"],
+                &["-1%"],
+            ),
+            (
+                r"-?[0-9]+(\.[0-9]+)?(mm|cm|in|pt|pc|pi)",
+                &["1in", "-2.5pt"],
+                &["1", "1 in", "1inch", "1p"],
+            ),
+            (
+                r"[0-9]+(\.[0-9]+)?(mm|cm|in|pt|pc|pi)",
+                &["12pc"],
+                &["-1in"],
+            ),
             (r"[01]*", &["", "010101"], &["2", "01a"]),
-            (r"0*(600|([0-5]?[0-9]?[0-9]))%", &["600%", "0050%", "599%", "7%"], &["601%", "%"]),
+            (
+                r"0*(600|([0-5]?[0-9]?[0-9]))%",
+                &["600%", "0050%", "599%", "7%"],
+                &["601%", "%"],
+            ),
             (
                 r"\{[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}\}",
                 &["{01234567-89AB-CDEF-0123-456789ABCDEF}"],
-                &["{01234567-89AB-CDEF-0123-456789ABCDE}", "{01234567-89ab-CDEF-0123-456789ABCDEF}"],
+                &[
+                    "{01234567-89AB-CDEF-0123-456789ABCDE}",
+                    "{01234567-89ab-CDEF-0123-456789ABCDEF}",
+                ],
             ),
         ] {
             let re = Pattern::new(p).unwrap();
@@ -491,7 +561,9 @@ mod tests {
         assert!(!Pattern::new("a{1,3}").unwrap().matches("aaaa"));
         assert!(Pattern::new("(a*)*").unwrap().matches("aaa"));
         assert!(Pattern::new("[+-]").unwrap().matches("-"));
-        for p in ["(", ")", "*", "[a", "[^a]", r"\w", ".", "a{2,1}", "a**", "a{1001}"] {
+        for p in [
+            "(", ")", "*", "[a", "[^a]", r"\w", ".", "a{2,1}", "a**", "a{1001}",
+        ] {
             assert!(Pattern::new(p).is_none(), "{p}");
         }
     }
@@ -501,11 +573,26 @@ mod tests {
     #[test]
     fn model_covers_every_root() {
         for root in [
-            "comments", "document", "endnotes", "fonts", "footnotes", "ftr", "glossaryDocument", "hdr", "numbering",
-            "recipients", "settings", "styles", "txbxContent", "webSettings",
+            "comments",
+            "document",
+            "endnotes",
+            "fonts",
+            "footnotes",
+            "ftr",
+            "glossaryDocument",
+            "hdr",
+            "numbering",
+            "recipients",
+            "settings",
+            "styles",
+            "txbxContent",
+            "webSettings",
         ] {
             let kind = root_type(W_NS, root).unwrap_or_else(|| panic!("no root type for w:{root}"));
-            assert!(new_content_model().type_id(kind).is_some(), "no model for {kind}");
+            assert!(
+                new_content_model().type_id(kind).is_some(),
+                "no model for {kind}"
+            );
         }
     }
 
@@ -513,7 +600,10 @@ mod tests {
     #[test]
     fn names_are_unique() {
         let m = new_content_model();
-        let mut todo = vec![m.type_id("w:CT_Document").unwrap(), m.type_id("w:CT_Styles").unwrap()];
+        let mut todo = vec![
+            m.type_id("w:CT_Document").unwrap(),
+            m.type_id("w:CT_Styles").unwrap(),
+        ];
         let mut seen = std::collections::HashSet::new();
         while let Some(id) = todo.pop() {
             if !seen.insert(id) {

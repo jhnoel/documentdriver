@@ -16,7 +16,11 @@ impl Tx {
         let name = edit::slide_name(&part);
         let mut out = BTreeMap::new();
         for (c, s) in self.ws.created_objects(&part)? {
-            let source = if s.is_zero() { String::new() } else { format!("{name}/{}", s.short()) };
+            let source = if s.is_zero() {
+                String::new()
+            } else {
+                format!("{name}/{}", s.short())
+            };
             out.insert(format!("{name}/{}", c.short()), source);
         }
         Ok(out)
@@ -59,7 +63,10 @@ impl Tx {
                 continue;
             };
             if let Some(id) = src.attr("id") {
-                out.push(SlideCopy { slide: edit::slide_name(&e.part), source_id: id.into_owned() });
+                out.push(SlideCopy {
+                    slide: edit::slide_name(&e.part),
+                    source_id: id.into_owned(),
+                });
             }
         }
         Ok(out)

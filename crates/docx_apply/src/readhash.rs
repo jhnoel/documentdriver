@@ -21,7 +21,11 @@ impl ReadHash {
     pub(crate) fn new() -> ReadHash {
         thread_local!(static KEYS: [RandomState; 2] = [RandomState::new(), RandomState::new()]);
         let halves = KEYS.with(|k| [k[0].build_hasher(), k[1].build_hasher()]);
-        ReadHash { halves, buf: [0; CHUNK], len: 0 }
+        ReadHash {
+            halves,
+            buf: [0; CHUNK],
+            len: 0,
+        }
     }
 
     /// write appends b.

@@ -80,13 +80,21 @@ impl<'a> Piece<'a> {
     /// A measured piece of a run.
     fn new(run: &'a TextRun, text: &str) -> Piece<'a> {
         let width = text_width(&run.font, run.bold, run.italic, run_size(run), text);
-        Piece { run, text: text.to_string(), width }
+        Piece {
+            run,
+            text: text.to_string(),
+            width,
+        }
     }
 }
 
 /// runSize returns a run's size, DefaultTextSize when not set.
 fn run_size(r: &TextRun) -> f64 {
-    if r.size > 0.0 { r.size } else { DEFAULT_TEXT_SIZE }
+    if r.size > 0.0 {
+        r.size
+    } else {
+        DEFAULT_TEXT_SIZE
+    }
 }
 
 /// LayoutText lays b out: each paragraph is wrapped greedily at spaces
@@ -135,12 +143,22 @@ pub fn layout_text(b: &TextBox) -> (Vec<Item>, Vec<String>) {
             continue;
         }
         let (x, anchor, start) = line_start(b, l, avail);
-        let mut tl = TextLine { frame: b.frame, x, y: base, anchor: anchor.to_string(), spans: Vec::new() };
+        let mut tl = TextLine {
+            frame: b.frame,
+            x,
+            y: base,
+            anchor: anchor.to_string(),
+            spans: Vec::new(),
+        };
         let mut px = start;
         for pc in &l.pieces {
             let r = pc.run;
             let size = run_size(r);
-            let color = if r.color.is_empty() { "#000000" } else { &r.color };
+            let color = if r.color.is_empty() {
+                "#000000"
+            } else {
+                &r.color
+            };
             tl.spans.push(Span {
                 text: pc.text.clone(),
                 family: family(&r.font),
@@ -153,8 +171,14 @@ pub fn layout_text(b: &TextBox) -> (Vec<Item>, Vec<String>) {
                 if !on || pc.width <= 0.0 {
                     continue;
                 }
-                let a = b.frame.apply(Pt { x: px, y: base + dy });
-                let e = b.frame.apply(Pt { x: px + pc.width, y: base + dy });
+                let a = b.frame.apply(Pt {
+                    x: px,
+                    y: base + dy,
+                });
+                let e = b.frame.apply(Pt {
+                    x: px + pc.width,
+                    y: base + dy,
+                });
                 items.push(Item {
                     kind: STROKE_ITEM,
                     path: Path::default().move_to(a).line_to(e),
@@ -165,7 +189,11 @@ pub fn layout_text(b: &TextBox) -> (Vec<Item>, Vec<String>) {
             }
             px += pc.width;
         }
-        items.push(Item { kind: TEXT_ITEM, text: Some(Rc::new(tl)), ..Default::default() });
+        items.push(Item {
+            kind: TEXT_ITEM,
+            text: Some(Rc::new(tl)),
+            ..Default::default()
+        });
     }
     (items, notes)
 }
@@ -203,7 +231,10 @@ fn text_background(b: &TextBox, lines: &[Line], avail: f64, top: f64, total: f64
         (x0, x1) = (b.margin[0], b.margin[0]);
     }
     let (x0, x1) = (max(x0 - b.margin[0], 0.0), min(x1 + b.margin[2], b.w));
-    let (y0, y1) = (max(top - b.margin[1], 0.0), min(top + total + b.margin[3], b.h));
+    let (y0, y1) = (
+        max(top - b.margin[1], 0.0),
+        min(top + total + b.margin[3], b.h),
+    );
     let f = |x, y| b.frame.apply(Pt { x, y });
     Item {
         kind: FILL_ITEM,
@@ -242,7 +273,12 @@ struct Wrap<'a> {
 impl<'a> Wrap<'a> {
     /// flush ends the current line.
     fn flush(&mut self) {
-        let next = Line { pieces: Vec::new(), width: 0.0, size: 0.0, para: self.cur.para };
+        let next = Line {
+            pieces: Vec::new(),
+            width: 0.0,
+            size: 0.0,
+            para: self.cur.para,
+        };
         let mut cur = std::mem::replace(&mut self.cur, next);
         if cur.size == 0.0 {
             cur.size = DEFAULT_TEXT_SIZE;
@@ -278,8 +314,16 @@ impl<'a> Wrap<'a> {
 
 /// wrapPara breaks a paragraph into lines no wider than avail.
 fn wrap_para(p: &TextPara, avail: f64) -> Vec<Line<'_>> {
-    let cur = Line { pieces: Vec::new(), width: 0.0, size: 0.0, para: p };
-    let mut o = Wrap { lines: Vec::new(), cur };
+    let cur = Line {
+        pieces: Vec::new(),
+        width: 0.0,
+        size: 0.0,
+        para: p,
+    };
+    let mut o = Wrap {
+        lines: Vec::new(),
+        cur,
+    };
     let mut words = split_words(p);
     if !p.bullet.is_empty()
         && let Some((w, _)) = words.first_mut()
@@ -391,7 +435,11 @@ fn split_long<'a>(w: &Word<'a>, avail: f64) -> Vec<Word<'a>> {
         for (i, ch) in pc.text.char_indices() {
             let cw = rune_width(&r.font, r.bold, r.italic, ch) * size;
             if i > start && cur.width + acc + cw > avail + 1e-6 {
-                cur.pieces.push(Piece { run: r, text: pc.text[start..i].to_string(), width: acc });
+                cur.pieces.push(Piece {
+                    run: r,
+                    text: pc.text[start..i].to_string(),
+                    width: acc,
+                });
                 cur.width += acc;
                 out.push(std::mem::take(&mut cur));
                 (start, acc) = (i, 0.0);
@@ -399,7 +447,11 @@ fn split_long<'a>(w: &Word<'a>, avail: f64) -> Vec<Word<'a>> {
             acc += cw;
         }
         if start < pc.text.len() {
-            cur.pieces.push(Piece { run: r, text: pc.text[start..].to_string(), width: acc });
+            cur.pieces.push(Piece {
+                run: r,
+                text: pc.text[start..].to_string(),
+                width: acc,
+            });
             cur.width += acc;
         }
     }

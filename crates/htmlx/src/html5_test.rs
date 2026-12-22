@@ -14,7 +14,10 @@ pub(crate) fn parse_dump(input: &str, opts: &Options) -> String {
 fn optional_end_tags() {
     for (input, want) in [
         ("<p>a<p>b", "<p>\n  \"a\"\n<p>\n  \"b\"\n"),
-        ("<ul><li>a<li>b</ul>", "<ul>\n  <li>\n    \"a\"\n  <li>\n    \"b\"\n"),
+        (
+            "<ul><li>a<li>b</ul>",
+            "<ul>\n  <li>\n    \"a\"\n  <li>\n    \"b\"\n",
+        ),
         (
             "<table><td>a<td>b</table>",
             "<table>\n  <tbody>\n    <tr>\n      <td>\n        \"a\"\n      <td>\n        \"b\"\n",
@@ -24,7 +27,10 @@ fn optional_end_tags() {
         ("<p>a</br>", "<p>\n  \"a\"\n  <br>\n"),
         ("<p><image src=x></image>", "<p>\n  <img>\n    src=\"x\"\n"),
         ("<p><span>a</p>b", "<p>\n  <span>\n    \"a\"\n\"b\"\n"),
-        ("<p>a &amp; &nbsp;&notin; AT&T", "<p>\n  \"a & \u{a0}∉ AT&T\"\n"),
+        (
+            "<p>a &amp; &nbsp;&notin; AT&T",
+            "<p>\n  \"a & \u{a0}∉ AT&T\"\n",
+        ),
     ] {
         assert_eq!(parse_dump(input, &Options::default()), want, "{input:?}");
     }
@@ -34,16 +40,41 @@ fn optional_end_tags() {
 #[test]
 fn skip_text() {
     fn without_text(n: &Node) -> Node {
-        let kids = n.kids.iter().filter(|k| !k.tag.is_empty()).map(|k| std::rc::Rc::new(without_text(k))).collect();
+        let kids = n
+            .kids
+            .iter()
+            .filter(|k| !k.tag.is_empty())
+            .map(|k| std::rc::Rc::new(without_text(k)))
+            .collect();
         Node { kids, ..n.clone() }
     }
     for input in [
-        "", "a", "<p>a<b>b</b>c<p>d", "<ul>x<li>a<li><p>b</ul>c", "<table> <tr> <td>a</table>b", "<p>a</p>b</p><i>c<p>d</i>e",
-        "<table>x<tr></table>", "<table><tr>x</table>",
+        "",
+        "a",
+        "<p>a<b>b</b>c<p>d",
+        "<ul>x<li>a<li><p>b</ul>c",
+        "<table> <tr> <td>a</table>b",
+        "<p>a</p>b</p><i>c<p>d</i>e",
+        "<table>x<tr></table>",
+        "<table><tr>x</table>",
     ] {
         for strict in [false, true] {
-            let parse = |skip_text| parse_html(input, &Options { strict, skip_text, ..Options::default() }).map_err(|e| e.to_string());
-            assert_eq!(parse(true).map(|n| (*n).clone()), parse(false).map(|n| without_text(&n)), "{input}");
+            let parse = |skip_text| {
+                parse_html(
+                    input,
+                    &Options {
+                        strict,
+                        skip_text,
+                        ..Options::default()
+                    },
+                )
+                .map_err(|e| e.to_string())
+            };
+            assert_eq!(
+                parse(true).map(|n| (*n).clone()),
+                parse(false).map(|n| without_text(&n)),
+                "{input}"
+            );
         }
     }
 }
@@ -54,8 +85,14 @@ fn skip_text() {
 #[test]
 fn aside() {
     let input = "<p>a<aside><div>b</div></aside>c";
-    let opts = Options { aside: true, ..Options::default() };
-    assert_eq!(parse_dump(input, &opts), "<p>\n  \"a\"\n<aside>\n  <div>\n    \"b\"\n\"c\"\n");
+    let opts = Options {
+        aside: true,
+        ..Options::default()
+    };
+    assert_eq!(
+        parse_dump(input, &opts),
+        "<p>\n  \"a\"\n<aside>\n  <div>\n    \"b\"\n\"c\"\n"
+    );
     let err = parse_html(input, &Options::default()).unwrap_err();
     assert_eq!(err.to_string(), "unsupported HTML element <aside>");
 }
@@ -64,7 +101,16 @@ fn aside() {
 fn document() {
     let input = "<!DOCTYPE html><html><head><title>t</title><style>li > p {}</style></head>\n<body><p>x</p></body></html>\n";
     let want = "<head>\n  <title>\n    \"t\"\n  <style>\n    \"li > p {}\"\n\"\\n\"\n<body>\n  <p>\n    \"x\"\n  \"\\n\"\n";
-    assert_eq!(parse_dump(input, &Options { document: true, ..Options::default() }), want);
+    assert_eq!(
+        parse_dump(
+            input,
+            &Options {
+                document: true,
+                ..Options::default()
+            }
+        ),
+        want
+    );
 }
 
 #[test]
@@ -77,7 +123,10 @@ fn self_closing_elements() {
 fn rejected() {
     let deep = "<b>".repeat(200);
     for (input, want) in [
-        ("<p>a<b>b<p>c", "unsupported HTML structure: <p> closes the open <p> while <b> is still open"),
+        (
+            "<p>a<b>b<p>c",
+            "unsupported HTML structure: <p> closes the open <p> while <b> is still open",
+        ),
         (
             "<table>x</table>",
             "unsupported HTML structure: text directly inside <table> (docxdriver moves it before the table)",
@@ -90,10 +139,19 @@ fn rejected() {
             "<p><b><i>x</b></i></p>",
             "unsupported HTML structure: </b> does not close the innermost open element <i>",
         ),
-        ("<a href=1>x<a href=2>y", "unsupported HTML structure: <a> inside an open <a>"),
-        ("<p><math><mi>x</mi></math>", "unsupported HTML element <math>"),
+        (
+            "<a href=1>x<a href=2>y",
+            "unsupported HTML structure: <a> inside an open <a>",
+        ),
+        (
+            "<p><math><mi>x</mi></math>",
+            "unsupported HTML element <math>",
+        ),
         ("<select></select>", "unsupported HTML element <select>"),
-        ("<p a=\"1\" a=\"2\">x</p>", "duplicate HTML attribute a; write it once"),
+        (
+            "<p a=\"1\" a=\"2\">x</p>",
+            "duplicate HTML attribute a; write it once",
+        ),
         (
             "<p>x<!-->",
             "ParseDiagnostic { severity: Error, message: \"abrupt-closing-of-empty-comment\", location: SourceLocation { line: 1, column: 10, byte_offset: 9 } }",
@@ -141,8 +199,14 @@ fn seeds() {
                 differential(input);
                 for document in [false, true] {
                     // Document input is parsed as create parses it, <aside> included.
-                    let opts = Options { document, aside: document, ..self_closing(&["section"]) };
-                    let Ok(root) = parse_html(input, &opts) else { continue };
+                    let opts = Options {
+                        document,
+                        aside: document,
+                        ..self_closing(&["section"])
+                    };
+                    let Ok(root) = parse_html(input, &opts) else {
+                        continue;
+                    };
                     assert!(depth_of(&root) <= MAX_DEPTH + 1, "{input:?}");
                     check_spans(&normalize_newlines(input), &root);
                 }
@@ -161,6 +225,9 @@ fn depth_of(n: &Node) -> i64 {
 fn node_accessors() {
     let root = parse_html("<p id=x hidden>a<b>b</b>c</p>d", &Options::default()).unwrap();
     let p = &root.kids[0];
-    assert_eq!((p.attr("id"), p.attr("hidden"), p.attr("class")), (Some("x"), Some(""), None));
+    assert_eq!(
+        (p.attr("id"), p.attr("hidden"), p.attr("class")),
+        (Some("x"), Some(""), None)
+    );
     assert_eq!(root.text_content(), "abcd");
 }

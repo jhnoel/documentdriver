@@ -459,7 +459,10 @@ pub(crate) fn json_picture(j: &mut Obj, p: &pptx_model::PicProps) -> gostd::Resu
         j.set("media", pptx_show::media(&m.type_, &m.sha256()?, &m.media));
     }
     if let Some(m) = &p.svg_media {
-        j.set("svg_media", pptx_show::media(&m.type_, &m.sha256()?, &m.media));
+        j.set(
+            "svg_media",
+            pptx_show::media(&m.type_, &m.sha256()?, &m.media),
+        );
     }
     if let Some(f) = &p.fill {
         if let Some(r) = f.crop {

@@ -11,7 +11,11 @@ pub fn lex(s: &str) -> Vec<Token<'_>> {
     while i < s.len() {
         let (kind, end) = next(s, i as i64, &mut seen);
         let end = end as usize;
-        toks.push(Token { kind, text: &s[i..end], pos: i as i64 });
+        toks.push(Token {
+            kind,
+            text: &s[i..end],
+            pos: i as i64,
+        });
         i = end;
     }
     toks
@@ -88,8 +92,26 @@ pub(crate) fn next(s: &str, i: i64, seen: &mut Seen) -> (Kind, i64) {
         b',' => return (Kind::Comma, i + 1),
         b';' => return (Kind::Semicolon, i + 1),
         b'+' | b'-' | b'*' | b'/' | b'^' | b'&' | b'=' | b'%' | b':' => return (Kind::Op, i + 1),
-        b'<' => return (Kind::Op, if matches!(at(i + 1), Some(b'=' | b'>')) { i + 2 } else { i + 1 }),
-        b'>' => return (Kind::Op, if at(i + 1) == Some(b'=') { i + 2 } else { i + 1 }),
+        b'<' => {
+            return (
+                Kind::Op,
+                if matches!(at(i + 1), Some(b'=' | b'>')) {
+                    i + 2
+                } else {
+                    i + 1
+                },
+            );
+        }
+        b'>' => {
+            return (
+                Kind::Op,
+                if at(i + 1) == Some(b'=') {
+                    i + 2
+                } else {
+                    i + 1
+                },
+            );
+        }
         b'\'' => {
             let p = prefix_at_seen(s, i, seen);
             if p > 0 {
@@ -138,7 +160,9 @@ fn rune_at(s: &str, i: i64) -> Option<char> {
 /// "!"). A prefix with nothing it can qualify is Invalid.
 pub(crate) fn after_bang(s: &str, j: i64) -> (Kind, i64) {
     let u = j as usize;
-    if s.get(u..u + 5).is_some_and(|t| strings::equal_fold(t, "#REF!")) {
+    if s.get(u..u + 5)
+        .is_some_and(|t| strings::equal_fold(t, "#REF!"))
+    {
         return (Kind::Ref, j + 5);
     }
     let end = ref_end(s, j);
@@ -355,8 +379,16 @@ pub(crate) fn number_end(s: &str, i: i64) -> i64 {
 /// errorLiteralLen returns the length of the error literal s starts with,
 /// ignoring case, or 0.
 pub(crate) fn error_literal_len(s: &str) -> i64 {
-    let starts = |e: &&&str| s.get(..e.len()).is_some_and(|head| strings::equal_fold(head, e));
-    ERROR_LITERALS.iter().filter(starts).map(|e| e.len() as i64).max().unwrap_or(0)
+    let starts = |e: &&&str| {
+        s.get(..e.len())
+            .is_some_and(|head| strings::equal_fold(head, e))
+    };
+    ERROR_LITERALS
+        .iter()
+        .filter(starts)
+        .map(|e| e.len() as i64)
+        .max()
+        .unwrap_or(0)
 }
 
 /// isSpace reports whether c is a space, tab, carriage return, or newline.
@@ -389,7 +421,10 @@ pub(crate) fn is_name_char(r: char) -> bool {
 mod tests {
     use super::*;
     fn kinds(toks: &[Token]) -> String {
-        toks.iter().map(|t| format!("{}:{}", t.kind.string(), t.text)).collect::<Vec<_>>().join(" ")
+        toks.iter()
+            .map(|t| format!("{}:{}", t.kind.string(), t.text))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 
     #[test]
@@ -412,13 +447,31 @@ mod tests {
             ("#REF!+#N/A", "error:#REF! op:+ error:#N/A"),
             ("Sheet1!Rate", "name:Sheet1!Rate"),
             ("!A1", "ref:!A1"),
-            ("_xlfn._xlws.SORT(A1:A3)", "func:_xlfn._xlws.SORT lparen:( ref:A1:A3 rparen:)"),
-            ("_xlfn.LET(_xlpm.x,1,_xlpm.x)", "func:_xlfn.LET lparen:( name:_xlpm.x comma:, number:1 comma:, name:_xlpm.x rparen:)"),
-            ("_xlfn.ANCHORARRAY(A1)", "func:_xlfn.ANCHORARRAY lparen:( ref:A1 rparen:)"),
-            ("Sales[[#This Row],[Qty]]", "structref:Sales[[#This Row],[Qty]]"),
+            (
+                "_xlfn._xlws.SORT(A1:A3)",
+                "func:_xlfn._xlws.SORT lparen:( ref:A1:A3 rparen:)",
+            ),
+            (
+                "_xlfn.LET(_xlpm.x,1,_xlpm.x)",
+                "func:_xlfn.LET lparen:( name:_xlpm.x comma:, number:1 comma:, name:_xlpm.x rparen:)",
+            ),
+            (
+                "_xlfn.ANCHORARRAY(A1)",
+                "func:_xlfn.ANCHORARRAY lparen:( ref:A1 rparen:)",
+            ),
+            (
+                "Sales[[#This Row],[Qty]]",
+                "structref:Sales[[#This Row],[Qty]]",
+            ),
             ("T[Col'[x']]", "structref:T[Col'[x']]"),
-            ("{1,2;-3,\"a\"\"b\"}", "lbrace:{ number:1 comma:, number:2 semicolon:; op:- number:3 comma:, string:\"a\"\"b\" rbrace:}"),
-            ("TRUE<>FALSE()", "bool:TRUE op:<> func:FALSE lparen:( rparen:)"),
+            (
+                "{1,2;-3,\"a\"\"b\"}",
+                "lbrace:{ number:1 comma:, number:2 semicolon:; op:- number:3 comma:, string:\"a\"\"b\" rbrace:}",
+            ),
+            (
+                "TRUE<>FALSE()",
+                "bool:TRUE op:<> func:FALSE lparen:( rparen:)",
+            ),
             ("A1>=.5%", "ref:A1 op:>= number:.5 op:%"),
             ("XFE1+A1B", "name:XFE1 op:+ name:A1B"),
             ("A1:B2C", "ref:A1 op:: name:B2C"),
@@ -441,7 +494,13 @@ mod tests {
     // it, are found in one pass; a quadratic walk would take minutes here.
     #[test]
     fn long_runs_are_linear() {
-        for (unit, tail) in [("1.", ""), ("?", ""), (".", ""), ("1.", ":x"), ("?", ":'q'")] {
+        for (unit, tail) in [
+            ("1.", ""),
+            ("?", ""),
+            (".", ""),
+            ("1.", ":x"),
+            ("?", ":'q'"),
+        ] {
             let n = 400_000;
             let s = unit.repeat(n) + tail + &"y".repeat(n);
             let toks = lex(&s);
@@ -455,17 +514,27 @@ mod tests {
     // The remembered ends change no token.
     #[test]
     fn remembered_ends_agree_with_a_fresh_lex() {
-        let parts = ["a", "A1", "1", ".", "?", ":", "!", "'", "'b'", "[", "]", "$", "é", " ", "(", "#REF!", "\"", "1.5e3", "\u{fffd}"];
+        let parts = [
+            "a", "A1", "1", ".", "?", ":", "!", "'", "'b'", "[", "]", "$", "é", " ", "(", "#REF!",
+            "\"", "1.5e3", "\u{fffd}",
+        ];
         let mut x = 7u64;
         for _ in 0..100_000 {
             let mut s = String::new();
             for _ in 0..12 {
-                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                x = x
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 s += parts[(x >> 33) as usize % parts.len()];
             }
             for t in lex(&s) {
                 let (kind, end) = next(&s, t.pos, &mut Seen::default());
-                assert_eq!((kind, end), (t.kind, t.pos + t.text.len() as i64), "{s:?} at {}", t.pos);
+                assert_eq!(
+                    (kind, end),
+                    (t.kind, t.pos + t.text.len() as i64),
+                    "{s:?} at {}",
+                    t.pos
+                );
             }
         }
     }
@@ -473,7 +542,10 @@ mod tests {
     // Every fuzz seed lexes into tokens that join back, and none panics.
     #[test]
     fn survives_fuzz_seeds() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../internal/xlsx/formula/testdata/fuzz");
+        let root = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../internal/xlsx/formula/testdata/fuzz"
+        );
         let mut seen = 0;
         for target in ["FuzzLex", "FuzzShift", "FuzzDisplay", "FuzzDropSheet"] {
             for f in std::fs::read_dir(format!("{root}/{target}")).unwrap() {

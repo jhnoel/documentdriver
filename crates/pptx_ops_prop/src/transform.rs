@@ -81,7 +81,12 @@ pub(crate) fn read_transform(h: &Handle, i: i64) -> Val<Xfrm> {
 pub(crate) fn transform_read(h: &Handle, i: i64) -> pptx_derive::TransformRead {
     let chain = match h.chain(i) {
         Ok(chain) => chain,
-        Err(err) => return pptx_derive::TransformRead { stored_err: Some(err), ..Default::default() },
+        Err(err) => {
+            return pptx_derive::TransformRead {
+                stored_err: Some(err),
+                ..Default::default()
+            };
+        }
     };
     match h.parent_map(i) {
         Ok(pm) => pptx_derive::read_transform(&chain, pm, None),
@@ -101,7 +106,11 @@ pub(crate) fn xfrm_path(e: Node) -> Result<edit::Path> {
         }
         // p:xfrm of a graphic frame, p14:xfrm of a content part
         if c.local() == "xfrm" {
-            return Ok(ooxml_edit::Path(vec![edit::q(c.space(), c.prefix(), "xfrm")]));
+            return Ok(ooxml_edit::Path(vec![edit::q(
+                c.space(),
+                c.prefix(),
+                "xfrm",
+            )]));
         }
     }
     gostd::bail!("{} has no shape properties to hold a transform", e.name())
@@ -122,7 +131,11 @@ pub fn drop_invalid(h: &Handle, names: &[&str]) -> Result<()> {
         let Some(x) = h.find_in(i, &path) else {
             continue;
         };
-        let ctype = if pptx_derive::is(h.elem(i), pptx_derive::PML, "grpSp") { "a:CT_GroupTransform2D" } else { "a:CT_Transform2D" };
+        let ctype = if pptx_derive::is(h.elem(i), pptx_derive::PML, "grpSp") {
+            "a:CT_GroupTransform2D"
+        } else {
+            "a:CT_Transform2D"
+        };
         for name in names {
             let Some(v) = x.attr(name) else {
                 continue;
@@ -146,8 +159,17 @@ gostd::sentinel! {
 /// target value untouched (including flipH="true" for true, and an absent
 /// rot, flipH or flipV for its schema default). A fresh element, just
 /// inserted, gets its offset and extent written in full.
-pub(crate) fn stored_edits(x: Option<Node>, path: &edit::Path, s: StoredXfrm, fresh: bool) -> Result<Vec<edit::AttrEdit>> {
-    let cur = if fresh { StoredXfrm::default() } else { pptx_derive::read_xfrm(x)? };
+pub(crate) fn stored_edits(
+    x: Option<Node>,
+    path: &edit::Path,
+    s: StoredXfrm,
+    fresh: bool,
+) -> Result<Vec<edit::AttrEdit>> {
+    let cur = if fresh {
+        StoredXfrm::default()
+    } else {
+        pptx_derive::read_xfrm(x)?
+    };
     let off = sub(path, edit::a("off"));
     let ext = sub(path, edit::a("ext"));
     let mut out = Vec::new();
@@ -162,9 +184,16 @@ pub(crate) fn stored_edits(x: Option<Node>, path: &edit::Path, s: StoredXfrm, fr
             out.push(attr_edit(p, name, want.to_string()));
         }
     }
-    for (name, have, want) in [("flipH", cur.flip_h, s.flip_h), ("flipV", cur.flip_v, s.flip_v)] {
+    for (name, have, want) in [
+        ("flipH", cur.flip_h, s.flip_h),
+        ("flipV", cur.flip_v, s.flip_v),
+    ] {
         if have != want {
-            out.push(attr_edit(path, name, if want { "1" } else { "0" }.to_string()));
+            out.push(attr_edit(
+                path,
+                name,
+                if want { "1" } else { "0" }.to_string(),
+            ));
         }
     }
     // Every stored value in its schema type (a:ST_Coordinate,
@@ -260,18 +289,30 @@ pub(crate) fn write_stored_(h: &Handle, stored: &[StoredXfrm]) -> Result<()> {
         let Some(x) = parent.0.pop() else {
             continue; // unreachable: a transform path has a name
         };
-        parents.entry(x.string()).or_insert_with(|| (vec![None; n], x)).0[i] = Some(parent);
+        parents
+            .entry(x.string())
+            .or_insert_with(|| (vec![None; n], x))
+            .0[i] = Some(parent);
     }
     for (ps, name) in parents.values() {
         h.ensure_each(ps, name)?;
-        let xs: Vec<Option<edit::Path>> = ps.iter().zip(&paths).map(|(p, path)| p.as_ref().map(|_| path.clone())).collect();
+        let xs: Vec<Option<edit::Path>> = ps
+            .iter()
+            .zip(&paths)
+            .map(|(p, path)| p.as_ref().map(|_| path.clone()))
+            .collect();
         for c in [edit::a("off"), edit::a("ext")] {
             h.ensure_each(&xs, &c)?;
         }
     }
     let mut edits = Vec::with_capacity(n);
     for (i, path) in paths.iter().enumerate() {
-        edits.push(stored_edits(h.find_in(i as i64, path), path, stored[i], fresh[i])?);
+        edits.push(stored_edits(
+            h.find_in(i as i64, path),
+            path,
+            stored[i],
+            fresh[i],
+        )?);
     }
     h.apply_each(&edits)
 }
@@ -305,7 +346,14 @@ pub fn move_(h: &Handle, c: &Codec<Xfrm>, dx: f64, dy: f64) -> Result<()> {
             }
             // A branch with no transform at all (a stripped mc:Fallback):
             // it gets the moved box, as a set would give it.
-            stored.push(round(pptx_derive::unplace(Xfrm { x: cur.x + dx, y: cur.y + dy, ..cur }, pm)?));
+            stored.push(round(pptx_derive::unplace(
+                Xfrm {
+                    x: cur.x + dx,
+                    y: cur.y + dy,
+                    ..cur
+                },
+                pm,
+            )?));
             continue;
         }
         if !storable_emu(d.x) || !storable_emu(d.y) {

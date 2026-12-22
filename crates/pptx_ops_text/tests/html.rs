@@ -13,8 +13,14 @@ fn check_normalise(cases: &[(&str, &str)]) {
 fn check_errors(cases: &[(&str, &str)]) {
     for (input, want) in cases {
         let err = parse(input).expect_err(input);
-        assert!(err.is(&err_grammar()), "parse({input:?}): {err} does not wrap err_grammar");
-        assert!(err.to_string().contains(want), "parse({input:?}): {err}, want it to mention {want:?}");
+        assert!(
+            err.is(&err_grammar()),
+            "parse({input:?}): {err} does not wrap err_grammar"
+        );
+        assert!(
+            err.to_string().contains(want),
+            "parse({input:?}): {err}, want it to mention {want:?}"
+        );
     }
 }
 
@@ -31,7 +37,10 @@ fn normalises() {
         ),
         ("<i><b>x</b></i>", "<p><b><i>x</i></b></p>"),
         (r##"<u data-u="sng">x</u>"##, "<p><u>x</u></p>"),
-        (r##"<u data-u="dbl">x</u>"##, r##"<p><u data-u="dbl">x</u></p>"##),
+        (
+            r##"<u data-u="dbl">x</u>"##,
+            r##"<p><u data-u="dbl">x</u></p>"##,
+        ),
         ("a<br>b<br/>c", "<p>a<br/>b<br/>c</p>"),
         ("a<span></span>b", "<p>ab</p>"),
         ("<b></b>", "<p><b></b></p>"),
@@ -55,8 +64,14 @@ fn normalises() {
             r##"<span data-color="tx1 lumMod=50000 #?">r</span>"##,
             r##"<p><span data-color="tx1 lumMod=50000 #?">r</span></p>"##,
         ),
-        (r##"<span style="color:transparent">r</span>"##, r##"<p><span style="color:transparent">r</span></p>"##),
-        (r##"<span data-fill="gradFill">r</span>"##, r##"<p><span data-fill="gradFill">r</span></p>"##),
+        (
+            r##"<span style="color:transparent">r</span>"##,
+            r##"<p><span style="color:transparent">r</span></p>"##,
+        ),
+        (
+            r##"<span data-fill="gradFill">r</span>"##,
+            r##"<p><span data-fill="gradFill">r</span></p>"##,
+        ),
         (
             r##"<span style="font-family:var(--mj-lt); font-size: 10.555pt;">r</span>"##,
             r##"<p><span style="font-size:10.56pt;font-family:var(--mj-lt)">r</span></p>"##,
@@ -73,14 +88,26 @@ fn normalises() {
             r##"<p style="text-align:center" data-level="2">x</p>"##,
             r##"<p style="text-align:center" data-level="2">x</p>"##,
         ),
-        (r##"<p data-level="1" data-algn="ctr">x</p>"##, r##"<p style="text-align:center">x</p>"##),
-        (r##"<p data-algn="dist">x</p>"##, r##"<p data-algn="dist">x</p>"##),
-        (r##"<p data-bullet="none">x</p>"##, r##"<p data-bullet="none">x</p>"##),
+        (
+            r##"<p data-level="1" data-algn="ctr">x</p>"##,
+            r##"<p style="text-align:center">x</p>"##,
+        ),
+        (
+            r##"<p data-algn="dist">x</p>"##,
+            r##"<p data-algn="dist">x</p>"##,
+        ),
+        (
+            r##"<p data-bullet="none">x</p>"##,
+            r##"<p data-bullet="none">x</p>"##,
+        ),
         (
             r##"<ul><li data-char="•">a</li></ul><ul><li data-char="-" data-level="2">b</li></ul><ol><li data-type="arabicPeriod">c</li></ol>"##,
             r##"<ul><li data-char="•">a</li><li data-level="2" data-char="-">b</li></ul><ol><li data-type="arabicPeriod">c</li></ol>"##,
         ),
-        ("<p>R&amp;D &lt;x&gt; &#8226; &#x41; &apos;q&apos; a>b</p>", "<p>R&amp;D &lt;x&gt; • A 'q' a&gt;b</p>"),
+        (
+            "<p>R&amp;D &lt;x&gt; &#8226; &#x41; &apos;q&apos; a>b</p>",
+            "<p>R&amp;D &lt;x&gt; • A 'q' a&gt;b</p>",
+        ),
     ]);
 }
 
@@ -97,8 +124,14 @@ fn normalises_formatting() {
             r##"<p style="text-indent:-18pt;margin-left:18.0pt;tab-size:36pt;margin-right:1pt">x</p>"##,
             r##"<p style="margin-left:18pt;margin-right:1pt;text-indent:-18pt;tab-size:36pt">x</p>"##,
         ),
-        (r##"<p style="line-height:090.50%">x</p>"##, r##"<p style="line-height:90.5%">x</p>"##),
-        (r##"<p data-tabs="36pt 72pt:ctr" dir="rtl">x</p>"##, r##"<p data-tabs="36pt 72pt:ctr" dir="rtl">x</p>"##),
+        (
+            r##"<p style="line-height:090.50%">x</p>"##,
+            r##"<p style="line-height:90.5%">x</p>"##,
+        ),
+        (
+            r##"<p data-tabs="36pt 72pt:ctr" dir="rtl">x</p>"##,
+            r##"<p data-tabs="36pt 72pt:ctr" dir="rtl">x</p>"##,
+        ),
         (
             r##"<ol><li data-type="arabicPeriod" data-start="3">a</li></ol>"##,
             r##"<ol><li data-type="arabicPeriod" data-start="3">a</li></ol>"##,
@@ -143,14 +176,26 @@ fn normalises_formatting() {
             r##"<span data-highlight="prst:yellow #FFFF00">x</span>"##,
             r##"<p><span style="background-color:#FFFF00" data-highlight="prst:yellow #FFFF00">x</span></p>"##,
         ),
-        (r##"<p lang="en-US">a<b>b</b></p>"##, r##"<p lang="en-US">a<b>b</b></p>"##),
-        (r##"<span lang="en-US">a</span><span lang="en-US">b</span>"##, r##"<p lang="en-US">ab</p>"##),
+        (
+            r##"<p lang="en-US">a<b>b</b></p>"##,
+            r##"<p lang="en-US">a<b>b</b></p>"##,
+        ),
+        (
+            r##"<span lang="en-US">a</span><span lang="en-US">b</span>"##,
+            r##"<p lang="en-US">ab</p>"##,
+        ),
         (
             r##"<p lang="en-US">a<span lang="de-DE">b</span></p>"##,
             r##"<p><span lang="en-US">a</span><span lang="de-DE">b</span></p>"##,
         ),
-        (r##"<p lang="en-US">a<span lang="">b</span></p>"##, r##"<p><span lang="en-US">a</span>b</p>"##),
-        (r##"<p lang="en-US">a<br/>b</p>"##, r##"<p lang="en-US">a<br/>b</p>"##),
+        (
+            r##"<p lang="en-US">a<span lang="">b</span></p>"##,
+            r##"<p><span lang="en-US">a</span>b</p>"##,
+        ),
+        (
+            r##"<p lang="en-US">a<br/>b</p>"##,
+            r##"<p lang="en-US">a<br/>b</p>"##,
+        ),
         (
             r##"<b><a href="https://x.test/a?b=1&amp;c=2">x</a></b>"##,
             r##"<p><a href="https://x.test/a?b=1&amp;c=2"><b>x</b></a></p>"##,
@@ -187,7 +232,11 @@ fn reads_html5_syntax() {
         ("<p><B>x</B></p>", "<p><b>x</b></p>"),
     ];
     for (input, same) in cases {
-        assert_eq!(normalise(input).unwrap(), normalise(same).unwrap(), "{input:?}");
+        assert_eq!(
+            normalise(input).unwrap(),
+            normalise(same).unwrap(),
+            "{input:?}"
+        );
     }
 }
 
@@ -206,48 +255,120 @@ fn refuses() {
         ("<li>x</li>", "<li> outside"),
         ("<ul><li>x</li></ul>", "needs data-char"),
         ("<ol><li data-char=\"•\">x</li></ol>", "attribute data-char"),
-        ("<ol><li data-type=\"bogus\">x</li></ol>", "a:ST_TextAutonumberScheme"),
+        (
+            "<ol><li data-type=\"bogus\">x</li></ol>",
+            "a:ST_TextAutonumberScheme",
+        ),
         (r##"<p data-algn="middle">x</p>"##, "a:ST_TextAlignType"),
         (r##"<u data-u="squiggle">x</u>"##, "a:ST_TextUnderlineType"),
-        (r##"<span data-color="sys:notAColour">x</span>"##, "a:ST_SystemColorVal"),
-        (r##"<span data-color="prst:reddish">x</span>"##, "a:ST_PresetColorVal"),
-        (r##"<span data-color="hsl:21600000,0,0">x</span>"##, "a:ST_PositiveFixedAngle"),
-        (r##"<span data-color="accent1 alpha=100001">x</span>"##, "a:ST_PositiveFixedPercentage"),
-        (r##"<span data-color="accent1 inv=1">x</span>"##, "takes no value"),
+        (
+            r##"<span data-color="sys:notAColour">x</span>"##,
+            "a:ST_SystemColorVal",
+        ),
+        (
+            r##"<span data-color="prst:reddish">x</span>"##,
+            "a:ST_PresetColorVal",
+        ),
+        (
+            r##"<span data-color="hsl:21600000,0,0">x</span>"##,
+            "a:ST_PositiveFixedAngle",
+        ),
+        (
+            r##"<span data-color="accent1 alpha=100001">x</span>"##,
+            "a:ST_PositiveFixedPercentage",
+        ),
+        (
+            r##"<span data-color="accent1 inv=1">x</span>"##,
+            "takes no value",
+        ),
         ("<ul><ul><li data-char=\"•\">x</li></ul></ul>", "only <li>"),
         ("<ul></ul>", "empty <ul>"),
         ("<p><p>x</p></p>", "</p> has no open <p>"),
         (r##"<p style="color:red">x</p>"##, "text-align"),
-        (r##"<p style="text-align:middle">x</p>"##, "text-align:middle"),
+        (
+            r##"<p style="text-align:middle">x</p>"##,
+            "text-align:middle",
+        ),
         (r##"<p data-level="10">x</p>"##, "data-level"),
         (r##"<p data-bullet="char">x</p>"##, "data-bullet"),
-        (r##"<span style="font-weight:bold">x</span>"##, "font-weight:bold"),
-        (r##"<b><span style="font-weight:normal">x</span></b>"##, "font-weight:normal inside <b>"),
-        (r##"<span style="font-size:12px">x</span>"##, "font-size:12px"),
-        (r##"<span style="font-size:0.5pt">x</span>"##, "out of range"),
+        (
+            r##"<span style="font-weight:bold">x</span>"##,
+            "font-weight:bold",
+        ),
+        (
+            r##"<b><span style="font-weight:normal">x</span></b>"##,
+            "font-weight:normal inside <b>",
+        ),
+        (
+            r##"<span style="font-size:12px">x</span>"##,
+            "font-size:12px",
+        ),
+        (
+            r##"<span style="font-size:0.5pt">x</span>"##,
+            "out of range",
+        ),
         (r##"<span style="color:red">x</span>"##, "color:red"),
-        (r##"<span style="color:var(--accent9)">x</span>"##, "a:ST_SchemeColorVal"),
-        (r##"<span style="color:#FF0000" data-color="accent1 lumMod=50000 #00FF00">x</span>"##, "disagree"),
-        (r##"<span style="color:#FF0000" data-color="#00FF00">x</span>"##, "disagree"),
-        (r##"<span style="color:var(--accent1)" data-color="accent1 lumMod=1 #?">x</span>"##, "data-color goes with"),
-        (r##"<span data-color="accent1 frob=1">x</span>"##, "not a colour modifier"),
-        (r##"<span data-color="accent1 lumMod">x</span>"##, "needs a value"),
-        (r##"<span data-color="accent1" data-fill="gradFill">x</span>"##, "both"),
+        (
+            r##"<span style="color:var(--accent9)">x</span>"##,
+            "a:ST_SchemeColorVal",
+        ),
+        (
+            r##"<span style="color:#FF0000" data-color="accent1 lumMod=50000 #00FF00">x</span>"##,
+            "disagree",
+        ),
+        (
+            r##"<span style="color:#FF0000" data-color="#00FF00">x</span>"##,
+            "disagree",
+        ),
+        (
+            r##"<span style="color:var(--accent1)" data-color="accent1 lumMod=1 #?">x</span>"##,
+            "data-color goes with",
+        ),
+        (
+            r##"<span data-color="accent1 frob=1">x</span>"##,
+            "not a colour modifier",
+        ),
+        (
+            r##"<span data-color="accent1 lumMod">x</span>"##,
+            "needs a value",
+        ),
+        (
+            r##"<span data-color="accent1" data-fill="gradFill">x</span>"##,
+            "both",
+        ),
         (r##"<span data-fill="radial">x</span>"##, "data-fill"),
-        (r##"<span style="font-family:Arial">x</span>"##, "font-family"),
-        (r##"<span style="font-size:12pt"><span style="font-size:14pt">x</span></span>"##, "contradicts"),
+        (
+            r##"<span style="font-family:Arial">x</span>"##,
+            "font-family",
+        ),
+        (
+            r##"<span style="font-size:12pt"><span style="font-size:14pt">x</span></span>"##,
+            "contradicts",
+        ),
         (r##"<u data-u="dbl"><u>x</u></u>"##, "contradicts"),
         (r##"<u data-u="none">x</u>"##, "text-decoration:none"),
-        (r##"<span style="text-decoration:underline">x</span>"##, "only none"),
-        (r##"<span style="x:1;x:1">x</span>"##, "not in the text grammar"),
-        ("<aside><p>x</p></aside>", "unsupported HTML element <aside>"),
+        (
+            r##"<span style="text-decoration:underline">x</span>"##,
+            "only none",
+        ),
+        (
+            r##"<span style="x:1;x:1">x</span>"##,
+            "not in the text grammar",
+        ),
+        (
+            "<aside><p>x</p></aside>",
+            "unsupported HTML element <aside>",
+        ),
         (r##"<br data-x="1"/>"##, "takes no attributes"),
         ("</br>", "</br>"),
         ("&#1;", "control-character-reference"),
         ("a\x01b", "XML"),
         ("<span title=a>x</span>", "attribute title"),
         (r##"<b b="1">x</b>"##, "attribute b"),
-        (r##"<p style="text-align:left" style="x">x</p>"##, "duplicate HTML attribute style"),
+        (
+            r##"<p style="text-align:left" style="x">x</p>"##,
+            "duplicate HTML attribute style",
+        ),
     ]);
 }
 
@@ -255,35 +376,83 @@ fn refuses() {
 fn refuses_formatting() {
     check_errors(&[
         (r##"<p style="line-height:1.5">x</p>"##, "line-height"),
-        (r##"<p style="line-height:150.0001%">x</p>"##, "three decimals"),
-        (r##"<p style="margin-top:20000pt">x</p>"##, "a:ST_TextSpacingPoint"),
+        (
+            r##"<p style="line-height:150.0001%">x</p>"##,
+            "three decimals",
+        ),
+        (
+            r##"<p style="margin-top:20000pt">x</p>"##,
+            "a:ST_TextSpacingPoint",
+        ),
         (r##"<p style="margin-left:-1pt">x</p>"##, "margin-left"),
-        (r##"<p style="text-indent:5000pt">x</p>"##, "a:ST_TextIndent"),
+        (
+            r##"<p style="text-indent:5000pt">x</p>"##,
+            "a:ST_TextIndent",
+        ),
         (r##"<p style="color:red">x</p>"##, "paragraphs take"),
         (r##"<p data-start="2">x</p>"##, "data-start"),
-        (r##"<ol><li data-type="arabicPeriod" data-start="0">x</li></ol>"##, "a:ST_TextBulletStartAtNum"),
+        (
+            r##"<ol><li data-type="arabicPeriod" data-start="0">x</li></ol>"##,
+            "a:ST_TextBulletStartAtNum",
+        ),
         (r##"<p data-bu-size="10%">x</p>"##, "25%"),
         (r##"<p data-bu-size="75.0005%">x</p>"##, "25%"),
         (r##"<p data-bu-font="Arial">x</p>"##, "data-bu-font"),
-        (r##"<p data-bu-color="accent9">x</p>"##, "a:ST_SchemeColorVal"),
-        (r##"<p data-tabs="36pt:left">x</p>"##, "a:ST_TextTabAlignType"),
+        (
+            r##"<p data-bu-color="accent9">x</p>"##,
+            "a:ST_SchemeColorVal",
+        ),
+        (
+            r##"<p data-tabs="36pt:left">x</p>"##,
+            "a:ST_TextTabAlignType",
+        ),
         (r##"<p data-tabs="">x</p>"##, "empty data-tabs"),
         (r##"<p dir="auto">x</p>"##, "dir"),
         (r##"<s data-strike="noStrike">x</s>"##, "span data-strike"),
-        (r##"<s data-strike="tripleStrike">x</s>"##, "a:ST_TextStrikeType"),
-        (r##"<s><s data-strike="dblStrike">x</s></s>"##, "contradicts"),
-        (r##"<span data-strike="sngStrike">x</span>"##, "only noStrike"),
-        (r##"<span style="vertical-align:super">x</span>"##, "vertical-align"),
-        (r##"<span style="text-transform:lowercase">x</span>"##, "text-transform"),
-        (r##"<span style="font-variant:small-caps;text-transform:uppercase">x</span>"##, "contradict"),
-        (r##"<span style="letter-spacing:5000pt">x</span>"##, "letter-spacing"),
-        (r##"<span style="background-color:transparent">x</span>"##, "background-color"),
+        (
+            r##"<s data-strike="tripleStrike">x</s>"##,
+            "a:ST_TextStrikeType",
+        ),
+        (
+            r##"<s><s data-strike="dblStrike">x</s></s>"##,
+            "contradicts",
+        ),
+        (
+            r##"<span data-strike="sngStrike">x</span>"##,
+            "only noStrike",
+        ),
+        (
+            r##"<span style="vertical-align:super">x</span>"##,
+            "vertical-align",
+        ),
+        (
+            r##"<span style="text-transform:lowercase">x</span>"##,
+            "text-transform",
+        ),
+        (
+            r##"<span style="font-variant:small-caps;text-transform:uppercase">x</span>"##,
+            "contradict",
+        ),
+        (
+            r##"<span style="letter-spacing:5000pt">x</span>"##,
+            "letter-spacing",
+        ),
+        (
+            r##"<span style="background-color:transparent">x</span>"##,
+            "background-color",
+        ),
         (r##"<span lang="en US">x</span>"##, "no spaces"),
         ("<a>x</a>", "needs href"),
         (r##"<a href="">x</a>"##, "empty href"),
         (r##"<a href="https://a.test" data-link="x">x</a>"##, "both"),
-        (r##"<a href="https://a.test"><a href="https://b.test">x</a></a>"##, "<a> inside an open <a>"),
-        (r##"<a href="https://a.test" target="_blank">x</a>"##, "attribute target"),
+        (
+            r##"<a href="https://a.test"><a href="https://b.test">x</a></a>"##,
+            "<a> inside an open <a>",
+        ),
+        (
+            r##"<a href="https://a.test" target="_blank">x</a>"##,
+            "attribute target",
+        ),
     ]);
 }
 

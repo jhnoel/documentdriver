@@ -14,5 +14,7 @@ pub const ATTR_DEL: &str = "Del";
 /// found, drawn, addressed or written, and its ID is not one the page
 /// allocates from.
 pub fn deleted(n: Node) -> bool {
-    n.attr(ATTR_DEL).and_then(|v| crate::bool(&v)).unwrap_or(false)
+    n.attr(ATTR_DEL)
+        .and_then(|v| crate::bool(&v))
+        .unwrap_or(false)
 }

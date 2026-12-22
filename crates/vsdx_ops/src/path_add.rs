@@ -7,7 +7,10 @@ use crate::*;
 /// one for points and closed. The rules have
 /// checked the points.
 pub(crate) fn path_box_spec(s: &ObjectAddSpec) -> (ObjectAddSpec, Vec<vsdx_path::Subpath>) {
-    let sub = |closed, points: &[Vec<f64>]| vsdx_path::Subpath { closed, points: vsdx_path::normalize(&plan_points(points), closed) };
+    let sub = |closed, points: &[Vec<f64>]| vsdx_path::Subpath {
+        closed,
+        points: vsdx_path::normalize(&plan_points(points), closed),
+    };
     let subs: Vec<vsdx_path::Subpath> = if s.paths.is_empty() {
         vec![sub(s.closed, s.points.as_deref().unwrap_or_default())]
     } else {
@@ -26,15 +29,34 @@ pub(crate) fn path_box_spec(s: &ObjectAddSpec) -> (ObjectAddSpec, Vec<vsdx_path:
 /// Width and Height (y up): the inverse of the map read uses to show
 /// them (place.Site). A transform that cannot be inverted is
 /// operation_failed at points.
-pub(crate) fn rel_points(pts: &[geom::Pt], scale: f64, tr: &vsdx_place::Transform, frame: vsdx_place::Frame, height: f64) -> std::result::Result<Vec<geom::Pt>, gostd::Error> {
+pub(crate) fn rel_points(
+    pts: &[geom::Pt],
+    scale: f64,
+    tr: &vsdx_place::Transform,
+    frame: vsdx_place::Frame,
+    height: f64,
+) -> std::result::Result<Vec<geom::Pt>, gostd::Error> {
     let m = tr.local().then(frame.m).then(vsdx_place::view(height));
     let inv = match m.invert() {
         Some(inv) if tr.width > 0.0 && tr.height > 0.0 => inv,
-        _ => return Err(cli::err!(cli::CODE_OPERATION_FAILED, "points", "the points cannot be placed in this frame").into()),
+        _ => {
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "points",
+                "the points cannot be placed in this frame"
+            )
+            .into());
+        }
     };
     let rel = |p: &geom::Pt| {
-        let l = inv.apply(geom::Pt { x: p.x * scale, y: p.y * scale });
-        geom::Pt { x: l.x / tr.width, y: l.y / tr.height }
+        let l = inv.apply(geom::Pt {
+            x: p.x * scale,
+            y: p.y * scale,
+        });
+        geom::Pt {
+            x: l.x / tr.width,
+            y: l.y / tr.height,
+        }
     };
     Ok(pts.iter().map(rel).collect())
 }

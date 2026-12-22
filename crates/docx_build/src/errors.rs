@@ -57,7 +57,11 @@ impl From<ElementError> for gostd::Error {
 /// element_err is an ElementError of element with a message, as the error
 /// to return.
 pub(crate) fn element_err(element: &str, msg: impl Into<String>) -> gostd::Error {
-    ElementError { element: element.into(), msg: msg.into() }.into()
+    ElementError {
+        element: element.into(),
+        msg: msg.into(),
+    }
+    .into()
 }
 
 /// unsupported returns an ElementError saying the element is not supported here yet.
@@ -75,7 +79,10 @@ pub struct RefError {
 
 impl gostd::ErrorValue for RefError {
     fn message(&self) -> String {
-        format!("data-ref {} names nothing in the content being replaced", self.ref_)
+        format!(
+            "data-ref {} names nothing in the content being replaced",
+            self.ref_
+        )
     }
 }
 
@@ -133,19 +140,32 @@ impl AttributeError {
 
 /// styleErr refuses a table, row or cell style.
 pub(crate) fn style_err(msg: impl Into<String>) -> gostd::Error {
-    AttributeError { attr: "style".into(), msg: msg.into(), source: String::new() }.into()
+    AttributeError {
+        attr: "style".into(),
+        msg: msg.into(),
+        source: String::new(),
+    }
+    .into()
 }
 
 /// characterStyleErr refuses a character style (a span's data-style)
 /// that names no style of the document.
 pub(crate) fn character_style_err(id: &str) -> gostd::Error {
-    AttributeError { attr: "style".into(), msg: format!("unknown character style {}", gostd::fmt::q(id)), source: "data-style".into() }.into()
+    AttributeError {
+        attr: "style".into(),
+        msg: format!("unknown character style {}", gostd::fmt::q(id)),
+        source: "data-style".into(),
+    }
+    .into()
 }
 
 /// one_node is the only node of a parsed fragment; a failed parse, or any
 /// other number of nodes, is an error saying what (Go joins a plain error
 /// with the parse's).
-pub(crate) fn one_node(parsed: std::result::Result<Vec<Node>, gostd::Error>, what: impl Into<String>) -> std::result::Result<Node, gostd::Error> {
+pub(crate) fn one_node(
+    parsed: std::result::Result<Vec<Node>, gostd::Error>,
+    what: impl Into<String>,
+) -> std::result::Result<Node, gostd::Error> {
     match parsed {
         Ok(nodes) => match nodes[..] {
             [n] => Ok(n),

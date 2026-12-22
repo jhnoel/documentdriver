@@ -12,12 +12,25 @@ use std::rc::Rc;
 /// story positions, and the returned regions and blocks name the source's
 /// paragraphs. It reports false when the copy cannot be settled; the caller
 /// then renders the view from the unsettled document.
-pub(crate) fn render_settled(d: &Rc<docx_model::Document>, v: View, opt: &Options, agent: bool) -> std::result::Result<Option<Rendered>, gostd::Error> {
-    let Some(SettledMain { cp, orig, .. }) = settle_main(d, v)? else { return Ok(None) };
-    let settle = docx_revise::Options { accept: v == View::Final, drop_emptied_links: true, ..Default::default() };
+pub(crate) fn render_settled(
+    d: &Rc<docx_model::Document>,
+    v: View,
+    opt: &Options,
+    agent: bool,
+) -> std::result::Result<Option<Rendered>, gostd::Error> {
+    let Some(SettledMain { cp, orig, .. }) = settle_main(d, v)? else {
+        return Ok(None);
+    };
+    let settle = docx_revise::Options {
+        accept: v == View::Final,
+        drop_emptied_links: true,
+        ..Default::default()
+    };
     let mut overlay = BTreeMap::new();
     for part in chrome_part_names(&d.pkg, &cp) {
-        let Some(px) = d.pkg.parse_part(&part) else { continue };
+        let Some(px) = d.pkg.parse_part(&part) else {
+            continue;
+        };
         if !settle_copy(&px, &settle)? {
             return Ok(None);
         }
@@ -25,7 +38,12 @@ pub(crate) fn render_settled(d: &Rc<docx_model::Document>, v: View, opt: &Option
     }
     let source = d.para_ids();
     let address = |c: Node| Some((c, source.ids.get(orig.get(&c)?)?.clone()));
-    let ids: ParaIDs = Rc::new(cp.all_paragraphs().into_iter().filter_map(address).collect());
+    let ids: ParaIDs = Rc::new(
+        cp.all_paragraphs()
+            .into_iter()
+            .filter_map(address)
+            .collect(),
+    );
     let r = new_renderer(d, &cp, v, opt, Rc::new(overlay), agent);
     let mut out = r.render_parts(&ids, None);
     if let Some(err) = r.err.take() {
@@ -40,15 +58,23 @@ pub(crate) fn render_settled(d: &Rc<docx_model::Document>, v: View, opt: &Option
             None => false,
         });
     };
-    out.regions.iter_mut().filter(|g| g.kind == RegionKind::RegionBody).for_each(|g| remap(&mut g.paragraphs));
+    out.regions
+        .iter_mut()
+        .filter(|g| g.kind == RegionKind::RegionBody)
+        .for_each(|g| remap(&mut g.paragraphs));
     out.blocks.iter_mut().for_each(|b| remap(&mut b.paragraphs));
     Ok(Some(out))
 }
 
 /// settle_copy settles the private copy x with o, and reports false when it
 /// cannot be settled.
-fn settle_copy(x: &docx_model::XML, o: &docx_revise::Options) -> std::result::Result<bool, gostd::Error> {
-    let Some(root) = x.root() else { return Ok(true) };
+fn settle_copy(
+    x: &docx_model::XML,
+    o: &docx_revise::Options,
+) -> std::result::Result<bool, gostd::Error> {
+    let Some(root) = x.root() else {
+        return Ok(true);
+    };
     let h = ooxml_edit::private(&docx_edit::format(), root);
     match docx_revise::settle(&h, docx_revise::scope(x), o) {
         Ok(_) => Ok(true),
@@ -76,16 +102,23 @@ pub(crate) struct SettledMain {
 /// shows for it and the source paragraphs whose content it holds. It
 /// reports false, with no error, when no copy can be settled; read then
 /// renders the view from the unsettled document.
-pub(crate) fn settle_main(d: &docx_model::Document, v: View) -> std::result::Result<Option<SettledMain>, gostd::Error> {
+pub(crate) fn settle_main(
+    d: &docx_model::Document,
+    v: View,
+) -> std::result::Result<Option<SettledMain>, gostd::Error> {
     // Without a copy the caller renders unsettled, as docxdriver does.
-    let Ok(cp) = d.pkg.document_xml().and_then(|b| docx_model::parse_xml(&b)) else { return Ok(None) };
+    let Ok(cp) = d.pkg.document_xml().and_then(|b| docx_model::parse_xml(&b)) else {
+        return Ok(None);
+    };
     let (originals, copies) = (d.xml.all_paragraphs(), cp.all_paragraphs());
     if originals.len() != copies.len() {
         return Ok(None);
     }
     let source = d.para_ids();
     let pairs = || copies.iter().copied().zip(originals.iter().copied());
-    let orig: HashMap<Node, Node> = pairs().filter(|(_, o)| source.ids.contains_key(o)).collect();
+    let orig: HashMap<Node, Node> = pairs()
+        .filter(|(_, o)| source.ids.contains_key(o))
+        .collect();
     let orig = Rc::new(RefCell::new(orig));
     let parts: HashMap<Node, Vec<Node>> = pairs().map(|(c, o)| (c, vec![o])).collect();
     let parts = Rc::new(RefCell::new(parts));
@@ -112,5 +145,9 @@ pub(crate) fn settle_main(d: &docx_model::Document, v: View) -> std::result::Res
     if !settle_copy(&cp, &o)? {
         return Ok(None);
     }
-    Ok(Some(SettledMain { cp, orig: orig.take(), parts: parts.take() }))
+    Ok(Some(SettledMain {
+        cp,
+        orig: orig.take(),
+        parts: parts.take(),
+    }))
 }

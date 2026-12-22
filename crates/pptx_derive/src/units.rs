@@ -83,7 +83,12 @@ pub struct AttrError {
 impl AttrError {
     /// An AttrError as an error value.
     pub(crate) fn new(elem: &str, attr: &str, value: &str, err: gostd::Error) -> gostd::Error {
-        gostd::Error::of(AttrError { elem: elem.to_string(), attr: attr.to_string(), value: value.to_string(), err })
+        gostd::Error::of(AttrError {
+            elem: elem.to_string(),
+            attr: attr.to_string(),
+            value: value.to_string(),
+            err,
+        })
     }
 }
 
@@ -93,7 +98,13 @@ impl gostd::ErrorValue for AttrError {
         if self.err.is(&err_absent()) {
             return format!("{}@{} is not written", self.elem, self.attr);
         }
-        format!("{}@{}={}: {}", self.elem, self.attr, q(&self.value), self.err)
+        format!(
+            "{}@{}={}: {}",
+            self.elem,
+            self.attr,
+            q(&self.value),
+            self.err
+        )
     }
     /// Unwrap returns the underlying error.
     fn unwrap_errors(&self) -> Vec<gostd::Error> {
@@ -103,7 +114,9 @@ impl gostd::ErrorValue for AttrError {
 
 /// elemName returns the element name, or a missing marker.
 pub(crate) fn elem_name(n: impl Into<Option<Node>>) -> String {
-    n.into().map_or("(missing element)", |n| n.name()).to_string()
+    n.into()
+        .map_or("(missing element)", |n| n.name())
+        .to_string()
 }
 
 /// AttrInt reads an integer attribute (xsd:int or xsd:long). It fails with
@@ -114,8 +127,14 @@ pub fn attr_int(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<i
     let Some(s) = n.and_then(|n| n.attr(name)) else {
         return Err(AttrError::new(&elem_name(n), name, "", err_absent()));
     };
-    gostd::strconv::parse_int(&s, 10, 64)
-        .map_err(|_| AttrError::new(&elem_name(n), name, &s, gostd::errors::new("not an integer")))
+    gostd::strconv::parse_int(&s, 10, 64).map_err(|_| {
+        AttrError::new(
+            &elem_name(n),
+            name,
+            &s,
+            gostd::errors::new("not an integer"),
+        )
+    })
 }
 
 /// AttrEMU reads a coordinate attribute (ST_Coordinate,
@@ -126,13 +145,19 @@ pub fn attr_emu(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<E
 }
 
 /// AttrAngle reads an ST_Angle attribute.
-pub fn attr_angle(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<Angle, gostd::Error> {
+pub fn attr_angle(
+    n: impl Into<Option<Node>>,
+    name: &str,
+) -> std::result::Result<Angle, gostd::Error> {
     attr_int(n, name).map(Angle)
 }
 
 /// AttrBool reads an xsd:boolean attribute: "true", "1", "false" or "0".
 /// Anything else is an error, never false.
-pub fn attr_bool(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<bool, gostd::Error> {
+pub fn attr_bool(
+    n: impl Into<Option<Node>>,
+    name: &str,
+) -> std::result::Result<bool, gostd::Error> {
     let n = n.into();
     let Some(s) = n.and_then(|n| n.attr(name)) else {
         return Err(AttrError::new(&elem_name(n), name, "", err_absent()));
@@ -140,7 +165,12 @@ pub fn attr_bool(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<
     match gostd::strings::trim_space(&s) {
         "true" | "1" => Ok(true),
         "false" | "0" => Ok(false),
-        _ => Err(AttrError::new(&elem_name(n), name, &s, gostd::errors::new("not an xsd:boolean"))),
+        _ => Err(AttrError::new(
+            &elem_name(n),
+            name,
+            &s,
+            gostd::errors::new("not an xsd:boolean"),
+        )),
     }
 }
 
@@ -153,7 +183,11 @@ pub fn absent(err: &gostd::Error) -> bool {
 /// says only that the attribute is absent, and err otherwise. Use it only
 /// with the default the schema states for that attribute; dflt reports
 /// whether the default applied.
-pub fn or_default<T: Clone + 'static>(v: &T, err: Option<&gostd::Error>, def: &T) -> std::result::Result<(T, bool), gostd::Error> {
+pub fn or_default<T: Clone + 'static>(
+    v: &T,
+    err: Option<&gostd::Error>,
+    def: &T,
+) -> std::result::Result<(T, bool), gostd::Error> {
     match err {
         None => Ok((v.clone(), false)),
         Some(e) if absent(e) => Ok((def.clone(), true)),

@@ -24,8 +24,19 @@ pub(crate) fn law_op(spec: impl Spec + Clone + 'static) -> LawOp {
 /// law_run applies ops as one plan to src, writing dst (in place when dst
 /// is src), through run.
 pub(crate) fn law_run(src: &str, dst: &str, ops: &[LawOp]) -> Result<ApplyResult> {
-    let out = if dst == src { String::new() } else { dst.to_string() };
-    run(src, &mut xlsx_ops::new_plan(ops.iter().map(|op| op()).collect()), &Options { out, ..Default::default() })
+    let out = if dst == src {
+        String::new()
+    } else {
+        dst.to_string()
+    };
+    run(
+        src,
+        &mut xlsx_ops::new_plan(ops.iter().map(|op| op()).collect()),
+        &Options {
+            out,
+            ..Default::default()
+        },
+    )
 }
 
 /// law_apply is law_run for a suite, which reads the file instead of the
@@ -64,13 +75,30 @@ pub(crate) fn law_sheets(path: &str) -> Result<Vec<LawSheet>> {
     let ws = open_edit(path)?.sheets();
     let mut out = Vec::new();
     for s in xlsx_read::workbook(&data, &Default::default())?.sheets {
-        let Some(r) = ws.iter().find(|r| r.name == s.name) else { continue };
+        let Some(r) = ws.iter().find(|r| r.name == s.name) else {
+            continue;
+        };
         // Limit 0: --limit counts the lists too, so a limited read would
         // page them with the rows.
-        let request = xlsx_read::CellsRequest { range: xlsx_model::rows(&s.name, 1, PROBE_ROW), limit: 0, ..Default::default() };
-        let Ok(cells) = xlsx_read::cells(&data, &request, &Default::default()) else { continue };
-        if cells.sheet == xlsx_model::sheet_id(&s.name) && !cells.notes.iter().any(|n| n.kind == xlsx_model::NOTE_SHEET_KIND) {
-            out.push(LawSheet { name: s.name, part: r.part.clone(), cells });
+        let request = xlsx_read::CellsRequest {
+            range: xlsx_model::rows(&s.name, 1, PROBE_ROW),
+            limit: 0,
+            ..Default::default()
+        };
+        let Ok(cells) = xlsx_read::cells(&data, &request, &Default::default()) else {
+            continue;
+        };
+        if cells.sheet == xlsx_model::sheet_id(&s.name)
+            && !cells
+                .notes
+                .iter()
+                .any(|n| n.kind == xlsx_model::NOTE_SHEET_KIND)
+        {
+            out.push(LawSheet {
+                name: s.name,
+                part: r.part.clone(),
+                cells,
+            });
         }
     }
     Ok(out)
@@ -80,7 +108,10 @@ pub(crate) fn law_sheets(path: &str) -> Result<Vec<LawSheet>> {
 /// any of b.
 pub(crate) fn areas_meet(a: &str, b: &str) -> bool {
     let b = xlsx_ops::at_sqref(b).areas;
-    xlsx_ops::at_sqref(a).areas.iter().any(|x| b.iter().any(|y| x.meets(*y)))
+    xlsx_ops::at_sqref(a)
+        .areas
+        .iter()
+        .any(|x| b.iter().any(|y| x.meets(*y)))
 }
 
 /// probe_of is the address of the probe cell of the sheet name.
@@ -92,7 +123,10 @@ pub(crate) fn probe_of(name: &str) -> String {
 /// spec breaks.
 pub(crate) fn broken_rule(name: &str, spec: &dyn Spec) -> Option<String> {
     let def = xlsx_ops::lookup(name).expect("an operation of the table");
-    def.rules.iter().find(|r| (r.bad)(spec)).map(|r| r.msg.clone())
+    def.rules
+        .iter()
+        .find(|r| (r.bad)(spec))
+        .map(|r| r.msg.clone())
 }
 
 /// text is s as an optional field, None for "".
@@ -115,13 +149,18 @@ pub(crate) fn show_json(v: &impl gostd::json::ToJson) -> String {
 
 /// same_sequence checks that [a, b] as one plan and [a] then [b] write the
 /// same parts from the workbook at src, and returns the parts written.
-pub(crate) fn same_sequence(src: &str, a: &LawOp, b: &LawOp) -> std::collections::BTreeMap<String, Vec<u8>> {
+pub(crate) fn same_sequence(
+    src: &str,
+    a: &LawOp,
+    b: &LawOp,
+) -> std::collections::BTreeMap<String, Vec<u8>> {
     let dir = TempDir::new();
     let (one, two) = (dir.file("one.xlsx"), dir.file("two.xlsx"));
     law_run(src, &one, &[a.clone(), b.clone()]).unwrap_or_else(|e| panic!("[a, b]: {e}"));
     law_run(src, &two, std::slice::from_ref(a)).unwrap_or_else(|e| panic!("[a]: {e}"));
     law_run(&two, &two, std::slice::from_ref(b)).unwrap_or_else(|e| panic!("[a] then [b]: {e}"));
-    laws::same_parts(&one, &two, "").unwrap_or_else(|e| panic!("sequencing: [a, b] and [a] then [b]: {e}"));
+    laws::same_parts(&one, &two, "")
+        .unwrap_or_else(|e| panic!("sequencing: [a, b] and [a] then [b]: {e}"));
     laws::parts(&one).unwrap()
 }
 

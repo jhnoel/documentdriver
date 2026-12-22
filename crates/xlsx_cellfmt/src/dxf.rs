@@ -136,19 +136,58 @@ mod tests {
     #[test]
     fn dxfs() {
         let cases: &[(&str, &str, &str, &[&str])] = &[
-            ("Excel's light red fill with dark red text (apache-poi NewStyleConditionalFormattings.xlsx)", r#"<dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>"#, r#"{"color":"9C0006","fill":"FFC7CE"}"#, &[]),
-            ("bold, not italic, thin automatic borders (apache-poi ConditionalFormattingSamples.xlsx, dxf 61)", r#"<dxf><font><b/><i val="0"/></font><fill><patternFill><bgColor rgb="FF00B0F0"/></patternFill></fill><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><vertical/><horizontal/></border></dxf>"#, r#"{"bold":true,"italic":false,"fill":"00B0F0","border":"thin"}"#, &[]),
-            ("a solid fill with the automatic pattern colour (open-xml-sdk missingcalcchainpart.xlsx)", r#"<dxf><font><u val="none"/></font><fill><patternFill patternType="solid"><fgColor indexed="64"/><bgColor rgb="FFE6E6E6"/></patternFill></fill></dxf>"#, r#"{"underline":false,"fill":"E6E6E6"}"#, &[]),
-            ("legacy font resets and a number format (apache-poi ConditionalFormattingSamples.xlsx, dxf 64)", r#"<dxf><font><condense val="0"/><extend val="0"/><color rgb="FF9C6500"/></font><numFmt numFmtId="177" formatCode="0"/></dxf>"#, r#"{"color":"9C6500"}"#, &[REASON_DXF_FONT, REASON_DXF_NUM_FMT]),
-            ("a pattern colour and a theme fill (apache-poi ConditionalFormattingSamples.xlsx, dxf 63)", r#"<dxf><fill><patternFill patternType="solid"><fgColor rgb="FF00B0F0"/><bgColor theme="4" tint="0.8"/></patternFill></fill></dxf>"#, "{}", &[REASON_DXF_FILL]),
-            ("a bottom border only (apache-poi StructuredRefs-lots-with-lookups.xlsx)", r#"<dxf><border><bottom style="thin"><color auto="1"/></bottom><vertical/><horizontal/></border></dxf>"#, "{}", &[REASON_BORDER_EDGES]),
-            ("a pattern fill", r#"<dxf><fill><patternFill patternType="darkVertical"><bgColor rgb="FFFFC7CE"/></patternFill></fill><alignment horizontal="center"/></dxf>"#, "{}", &[REASON_PATTERN, REASON_DXF_OTHER]),
+            (
+                "Excel's light red fill with dark red text (apache-poi NewStyleConditionalFormattings.xlsx)",
+                r#"<dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>"#,
+                r#"{"color":"9C0006","fill":"FFC7CE"}"#,
+                &[],
+            ),
+            (
+                "bold, not italic, thin automatic borders (apache-poi ConditionalFormattingSamples.xlsx, dxf 61)",
+                r#"<dxf><font><b/><i val="0"/></font><fill><patternFill><bgColor rgb="FF00B0F0"/></patternFill></fill><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><vertical/><horizontal/></border></dxf>"#,
+                r#"{"bold":true,"italic":false,"fill":"00B0F0","border":"thin"}"#,
+                &[],
+            ),
+            (
+                "a solid fill with the automatic pattern colour (open-xml-sdk missingcalcchainpart.xlsx)",
+                r#"<dxf><font><u val="none"/></font><fill><patternFill patternType="solid"><fgColor indexed="64"/><bgColor rgb="FFE6E6E6"/></patternFill></fill></dxf>"#,
+                r#"{"underline":false,"fill":"E6E6E6"}"#,
+                &[],
+            ),
+            (
+                "legacy font resets and a number format (apache-poi ConditionalFormattingSamples.xlsx, dxf 64)",
+                r#"<dxf><font><condense val="0"/><extend val="0"/><color rgb="FF9C6500"/></font><numFmt numFmtId="177" formatCode="0"/></dxf>"#,
+                r#"{"color":"9C6500"}"#,
+                &[REASON_DXF_FONT, REASON_DXF_NUM_FMT],
+            ),
+            (
+                "a pattern colour and a theme fill (apache-poi ConditionalFormattingSamples.xlsx, dxf 63)",
+                r#"<dxf><fill><patternFill patternType="solid"><fgColor rgb="FF00B0F0"/><bgColor theme="4" tint="0.8"/></patternFill></fill></dxf>"#,
+                "{}",
+                &[REASON_DXF_FILL],
+            ),
+            (
+                "a bottom border only (apache-poi StructuredRefs-lots-with-lookups.xlsx)",
+                r#"<dxf><border><bottom style="thin"><color auto="1"/></bottom><vertical/><horizontal/></border></dxf>"#,
+                "{}",
+                &[REASON_BORDER_EDGES],
+            ),
+            (
+                "a pattern fill",
+                r#"<dxf><fill><patternFill patternType="darkVertical"><bgColor rgb="FFFFC7CE"/></patternFill></fill><alignment horizontal="center"/></dxf>"#,
+                "{}",
+                &[REASON_PATTERN, REASON_DXF_OTHER],
+            ),
             ("not a dxf", r#"<dxf><font>"#, "{}", &[REASON_UNREADABLE]),
         ];
         for (name, dxf, want, why) in cases {
             let (f, got_why) = of_dxf(dxf);
             let json = String::from_utf8(gostd::json::marshal(&f).unwrap()).unwrap();
-            assert_eq!((json.as_str(), got_why), (*want, why.iter().map(|s| s.to_string()).collect()), "{name}");
+            assert_eq!(
+                (json.as_str(), got_why),
+                (*want, why.iter().map(|s| s.to_string()).collect()),
+                "{name}"
+            );
         }
     }
 }

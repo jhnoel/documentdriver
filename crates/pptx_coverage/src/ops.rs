@@ -19,7 +19,15 @@ pub const OP_NON_GOAL: &str = "non-goal";
 /// Kinds are the matrix's columns: the design's object kinds, slide
 /// for the slide operations, and document for the operations on the
 /// package (document.set_properties).
-pub static KINDS: &[&str] = &["shape", "connector", "group", "picture", "other", "slide", "document"];
+pub static KINDS: &[&str] = &[
+    "shape",
+    "connector",
+    "group",
+    "picture",
+    "other",
+    "slide",
+    "document",
+];
 
 /// OpRow is one row of the operation matrix: an operation of the design's
 /// table, or one field of object.set, with its status per kind ("" where
@@ -34,8 +42,7 @@ pub struct OpRow {
 
 /// otherReadOnly notes the cells refused because graphic frames and
 /// content parts are read-only (design: Objects).
-const OTHER_READ_ONLY: &str =
-    "graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target";
+const OTHER_READ_ONLY: &str = "graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target";
 
 /// tableShapeNote begins the notes of the row and column operations.
 const TABLE_SHAPE_NOTE: &str = "tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide)";

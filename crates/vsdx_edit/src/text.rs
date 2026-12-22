@@ -41,7 +41,10 @@ pub(crate) fn is_text_part(e: impl Into<Option<Node>>) -> bool {
     if !is_elem(e, vsd::ELEM_SECTION) {
         return false;
     }
-    matches!(e.attr("N").as_deref(), Some(vsd::SECTION_CHARACTER | vsd::SECTION_PARAGRAPH))
+    matches!(
+        e.attr("N").as_deref(),
+        Some(vsd::SECTION_CHARACTER | vsd::SECTION_PARAGRAPH)
+    )
 }
 
 impl Workspace {
@@ -65,7 +68,10 @@ impl Workspace {
             return None;
         }
         node.span_in(d)?;
-        let mut rec = TextOriginal { recorded: true, ..TextOriginal::default() };
+        let mut rec = TextOriginal {
+            recorded: true,
+            ..TextOriginal::default()
+        };
         for c in node.children_seq() {
             if c.kind() != Kind::ElementNode || !is_text_part(c) {
                 continue;
@@ -110,27 +116,40 @@ impl Workspace {
             .map_err(|err| errorf!(wrap err; "vsdx edit: {}: its input bytes do not parse: {err}", el.local()))?;
         match nodes[..] {
             [n] if n.local() == el.local() => Ok(Some(n)),
-            _ => Err(errorf!("vsdx edit: {}: its input bytes are not one element", el.local())),
+            _ => Err(errorf!(
+                "vsdx edit: {}: its input bytes are not one element",
+                el.local()
+            )),
         }
     }
 
     /// b, the input bytes of el, without the Shapes elements of the input
     /// that el still holds.
     fn without_shapes(&self, part: &str, el: Node, b: &'static str) -> Cow<'static, str> {
-        let Ok(d) = self.core.tree(part) else { return b.into() };
-        let Some((start, _)) = el.span_in(d) else { return b.into() };
+        let Ok(d) = self.core.tree(part) else {
+            return b.into();
+        };
+        let Some((start, _)) = el.span_in(d) else {
+            return b.into();
+        };
         let mut kept = String::new();
         let mut from = 0;
         for c in el.elements_seq().filter(|&c| is_elem(c, vsd::ELEM_SHAPES)) {
             let Some((s, e)) = c.span_in(d) else { continue };
             // One the plan moved here from elsewhere is not in b.
-            let (Ok(s), Ok(e)) = (usize::try_from(s - start), usize::try_from(e - start)) else { continue };
+            let (Ok(s), Ok(e)) = (usize::try_from(s - start), usize::try_from(e - start)) else {
+                continue;
+            };
             if let (Some(before), Some(_)) = (b.get(from..s), b.get(e..)) {
                 kept += before;
                 from = e;
             }
         }
-        if from == 0 { b.into() } else { (kept + &b[from..]).into() }
+        if from == 0 {
+            b.into()
+        } else {
+            (kept + &b[from..]).into()
+        }
     }
 
     /// RestoreText puts back the input's text parts of the shape at shape
@@ -155,7 +174,10 @@ impl Workspace {
         for (i, &orig) in rec.parts.iter().enumerate().rev() {
             let b = h.original(orig).ok_or_else(unrecorded)?;
             let failed = |err: &str| errorf!("vsdx edit: {shape}: restoring its text: {err}");
-            let nodes = self.core.parse(node, b.as_bytes(), &BTreeMap::new()).map_err(|err| failed(&err.to_string()))?;
+            let nodes = self
+                .core
+                .parse(node, b.as_bytes(), &BTreeMap::new())
+                .map_err(|err| failed(&err.to_string()))?;
             let [c] = nodes[..] else {
                 return Err(failed("<nil>"));
             };
@@ -172,7 +194,13 @@ impl Workspace {
     /// when that was a text part put back already), else just after the
     /// node that preceded it, when either is still in node, else at the end
     /// of its slot in child order.
-    pub(crate) fn text_pos(&self, node: Node, rec: &TextOriginal, i: usize, copies: &HashMap<Node, Node>) -> Result<Position> {
+    pub(crate) fn text_pos(
+        &self,
+        node: Node,
+        rec: &TextOriginal,
+        i: usize,
+        copies: &HashMap<Node, Node>,
+    ) -> Result<Position> {
         if let Some(next) = rec.next[i] {
             let next = copies.get(&next).copied().unwrap_or(next);
             if next.parent() == Some(node) {
@@ -180,12 +208,20 @@ impl Workspace {
             }
         }
         if let Some(prev) = rec.prev[i]
-            && prev.parent() == Some(node) && !(prev.kind() == Kind::ElementNode && is_text_part(prev)) {
-                return Ok(ooxml_edit::just_after(prev));
-            }
+            && prev.parent() == Some(node)
+            && !(prev.kind() == Kind::ElementNode && is_text_part(prev))
+        {
+            return Ok(ooxml_edit::just_after(prev));
+        }
         let is_text = is_elem(rec.parts[i], vsd::ELEM_TEXT);
-        let local = if is_text { vsd::ELEM_TEXT } else { vsd::ELEM_SECTION };
-        self.core.slot_end(node, "v:Shape", &vsdx_ns().name(local), is_text, None, None).map_err(wrap_edit)
+        let local = if is_text {
+            vsd::ELEM_TEXT
+        } else {
+            vsd::ELEM_SECTION
+        };
+        self.core
+            .slot_end(node, "v:Shape", &vsdx_ns().name(local), is_text, None, None)
+            .map_err(wrap_edit)
     }
 
     /// ReplaceText replaces only a shape's own Text with text (one Text
@@ -219,7 +255,9 @@ impl Workspace {
     pub(crate) fn text_shape(&self, shape: &str) -> Result<(String, Node)> {
         let a = vsd::parse(shape).map_err(wrap_edit)?;
         if a.kind != vsd::KIND_SHAPE || a.in_master {
-            return Err(errorf!("vsdx edit: {shape}: want a shape address (page0/s5)"));
+            return Err(errorf!(
+                "vsdx edit: {shape}: want a shape address (page0/s5)"
+            ));
         }
         let (part, root) = self.page_root(&page_of(&a))?;
         match self.shape_in(&part, root, a.shape, a.dup) {
@@ -234,10 +272,15 @@ impl Workspace {
         if gostd::strings::trim_space(&String::from_utf8_lossy(text)).is_empty() {
             return Ok(None);
         }
-        let parsed = self.core.parse(shape_node, text, &BTreeMap::new()).map_err(|err| errorf!(wrap err; "vsdx edit: text: {err}"))?;
+        let parsed = self
+            .core
+            .parse(shape_node, text, &BTreeMap::new())
+            .map_err(|err| errorf!(wrap err; "vsdx edit: text: {err}"))?;
         match single_elem(&parsed, vsd::ELEM_TEXT) {
             Some(n) => Ok(Some(n)),
-            None => Err(errorf!("vsdx edit: text fragment is not a single Text element")),
+            None => Err(errorf!(
+                "vsdx edit: text fragment is not a single Text element"
+            )),
         }
     }
 
@@ -245,12 +288,25 @@ impl Workspace {
     /// replaces the shape's Text in place, puts textNode at the end of the
     /// Text slot when the shape has none, and removes the shape's Text
     /// when textNode is nil.
-    pub(crate) fn put_text(&self, part: &str, h: &ooxml_edit::Handle, shape_node: Node, text_node: impl Into<Option<Node>>) -> Result<()> {
+    pub(crate) fn put_text(
+        &self,
+        part: &str,
+        h: &ooxml_edit::Handle,
+        shape_node: Node,
+        text_node: impl Into<Option<Node>>,
+    ) -> Result<()> {
         match (child(shape_node, vsd::ELEM_TEXT), text_node.into()) {
             (Some(_), None) => h.remove(&Path(vec![vsdx_ns().name(vsd::ELEM_TEXT)])),
             (Some(old), Some(text_node)) => h.replace_with(old, text_node),
             (None, Some(text_node)) => {
-                let pos = self.core.slot_end(shape_node, "v:Shape", &vsdx_ns().name(vsd::ELEM_TEXT), true, None, None)?;
+                let pos = self.core.slot_end(
+                    shape_node,
+                    "v:Shape",
+                    &vsdx_ns().name(vsd::ELEM_TEXT),
+                    true,
+                    None,
+                    None,
+                )?;
                 self.core.insert(part, pos, text_node, &[])
             }
             (None, None) => Ok(()),

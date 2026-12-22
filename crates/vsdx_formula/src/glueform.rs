@@ -46,7 +46,9 @@ pub struct Glue {
 /// tokens, allocating in proportion to the input and never panicking.
 pub fn glue_form(f: &str) -> Option<Glue> {
     let toks = lex(f);
-    glue_point(&toks).or_else(|| glue_whole(&toks)).or_else(|| glue_trigger(&toks))
+    glue_point(&toks)
+        .or_else(|| glue_whole(&toks))
+        .or_else(|| glue_trigger(&toks))
 }
 
 /// gluePoint decodes a PAR(PNT(...)) point glue, requiring the two
@@ -72,7 +74,11 @@ pub(crate) fn glue_point(toks: &[Token]) -> Option<Glue> {
     if skip_spaces(toks, *i) != toks.len() || xs != ys {
         return None;
     }
-    Some(Glue { kind: GlueKind::GluePoint, sheet: xs.sheet.parse().ok()?, point: xs.point.parse().ok()? })
+    Some(Glue {
+        kind: GlueKind::GluePoint,
+        sheet: xs.sheet.parse().ok()?,
+        point: xs.point.parse().ok()?,
+    })
 }
 
 /// glueWhole decodes a _WALKGLUE whole-shape glue: BegTrigger and
@@ -101,7 +107,10 @@ pub(crate) fn glue_whole(toks: &[Token]) -> Option<Glue> {
     if !ends("BegTrigger", "EndTrigger") && !ends("EndTrigger", "BegTrigger") {
         return None;
     }
-    Some(Glue { kind: GlueKind::GlueWhole, ..Default::default() })
+    Some(Glue {
+        kind: GlueKind::GlueWhole,
+        ..Default::default()
+    })
 }
 
 /// glueTrigger decodes an _XFTRIGGER trigger: EventXFMod for the shape
@@ -116,13 +125,20 @@ pub(crate) fn glue_trigger(toks: &[Token]) -> Option<Glue> {
         return None;
     }
     if ascii::equal_fold(name, "EventXFMod") {
-        return Some(Glue { kind: GlueKind::GlueTrigger, ..Default::default() });
+        return Some(Glue {
+            kind: GlueKind::GlueTrigger,
+            ..Default::default()
+        });
     }
     let (sheet, cell) = sheet_ref(name)?;
     if !ascii::equal_fold(cell, "EventXFMod") {
         return None;
     }
-    Some(Glue { kind: GlueKind::GlueTrigger, sheet: sheet.parse().ok()?, point: 0 })
+    Some(Glue {
+        kind: GlueKind::GlueTrigger,
+        sheet: sheet.parse().ok()?,
+        point: 0,
+    })
 }
 
 /// connectionRef is a decoded Sheet.N!Connections.Xk or Yk reference.
@@ -134,7 +150,11 @@ pub(crate) struct ConnectionRef<'a> {
 
 /// parseConnectionRef consumes a Sheet.N!Connections.Xk or Yk reference
 /// at *i, prefix being Connections.X or Connections.Y.
-pub(crate) fn parse_connection_ref<'a>(toks: &[Token<'a>], i: &mut usize, prefix: &str) -> Option<ConnectionRef<'a>> {
+pub(crate) fn parse_connection_ref<'a>(
+    toks: &[Token<'a>],
+    i: &mut usize,
+    prefix: &str,
+) -> Option<ConnectionRef<'a>> {
     let (sheet, cell) = sheet_ref(ref_name(toks, i)?)?;
     if !has_prefix_fold(cell, prefix) {
         return None;
@@ -164,7 +184,10 @@ pub(crate) fn sheet_ref(ref_: &str) -> Option<(&str, &str)> {
 /// name want, consuming it and the index past it if so.
 pub(crate) fn func_name(toks: &[Token], i: &mut usize, want: &str) -> bool {
     let j = skip_spaces(toks, *i);
-    if toks.get(j).is_none_or(|t| t.kind != Kind::Func || !ascii::equal_fold(t.text, want)) {
+    if toks
+        .get(j)
+        .is_none_or(|t| t.kind != Kind::Func || !ascii::equal_fold(t.text, want))
+    {
         return false;
     }
     *i = j + 1;
@@ -200,11 +223,26 @@ mod tests {
     fn decodes_glue_forms() {
         let glue = |kind, sheet, point| Some(Glue { kind, sheet, point });
         for (f, want) in [
-            ("PAR(PNT(Sheet.40!Connections.X2,Sheet.40!Connections.Y2))", glue(GlueKind::GluePoint, 40, 2)),
-            (" par( PNT(sheet.40!connections.x2 , Sheet.40!Connections.Y2))", glue(GlueKind::GluePoint, 40, 2)),
-            ("_WALKGLUE(BegTrigger,EndTrigger,WalkPreference)", glue(GlueKind::GlueWhole, 0, 0)),
-            ("_WALKGLUE(EndTrigger,BegTrigger,WalkPreference)", glue(GlueKind::GlueWhole, 0, 0)),
-            ("_XFTRIGGER(Sheet.41!EventXFMod)", glue(GlueKind::GlueTrigger, 41, 0)),
+            (
+                "PAR(PNT(Sheet.40!Connections.X2,Sheet.40!Connections.Y2))",
+                glue(GlueKind::GluePoint, 40, 2),
+            ),
+            (
+                " par( PNT(sheet.40!connections.x2 , Sheet.40!Connections.Y2))",
+                glue(GlueKind::GluePoint, 40, 2),
+            ),
+            (
+                "_WALKGLUE(BegTrigger,EndTrigger,WalkPreference)",
+                glue(GlueKind::GlueWhole, 0, 0),
+            ),
+            (
+                "_WALKGLUE(EndTrigger,BegTrigger,WalkPreference)",
+                glue(GlueKind::GlueWhole, 0, 0),
+            ),
+            (
+                "_XFTRIGGER(Sheet.41!EventXFMod)",
+                glue(GlueKind::GlueTrigger, 41, 0),
+            ),
             ("_XFTRIGGER(EventXFMod)", glue(GlueKind::GlueTrigger, 0, 0)),
         ] {
             assert_eq!(glue_form(f), want, "{f}");

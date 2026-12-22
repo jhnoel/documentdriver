@@ -13,7 +13,12 @@ use std::rc::Rc;
 // skipped.
 
 /// checkSchema checks a part whose root is a WordprocessingML root element.
-pub(crate) fn check_schema(d: &Document, part: &str, m: &Rc<ContentModel>, findings: &Rc<Findings>) {
+pub(crate) fn check_schema(
+    d: &Document,
+    part: &str,
+    m: &Rc<ContentModel>,
+    findings: &Rc<Findings>,
+) {
     let Some(root) = d.root() else {
         return;
     };
@@ -95,7 +100,11 @@ impl SchemaChecker {
     /// attributes, counts or text are wrong, or the child that is out of
     /// place.
     pub(crate) fn add(&self, n: &Rc<Element>, message: &str) {
-        self.findings.add_at(&self.part, &format!("schema: {message}"), std::slice::from_ref(n));
+        self.findings.add_at(
+            &self.part,
+            &format!("schema: {message}"),
+            std::slice::from_ref(n),
+        );
     }
 
     /// skipped reports whether namespace ns is skipped by schema checking.
@@ -130,7 +139,10 @@ impl SchemaChecker {
             if a.ns != W_NS && a.ns != R_NS && a.ns != XML_NS {
                 continue;
             }
-            let written = Qname { ns: &a.ns, local: &a.local };
+            let written = Qname {
+                ns: &a.ns,
+                local: &a.local,
+            };
             match tm.attr(&a.ns, &a.local) {
                 None if tm.any_attr || a.ns == XML_NS => {}
                 None => {
@@ -140,7 +152,12 @@ impl SchemaChecker {
                 Some(am) if !am.simple.is_empty() && !self.m.valid(am.simple, &a.value, 0) => {
                     // A named type by its local name (ST_Jc); the anonymous type of
                     // xml:space, tabulated under the attribute's name, by that name.
-                    let short = am.simple.rsplit(':').next().filter(|s| s.starts_with("ST_")).unwrap_or(am.simple);
+                    let short = am
+                        .simple
+                        .rsplit(':')
+                        .next()
+                        .filter(|s| s.starts_with("ST_"))
+                        .unwrap_or(am.simple);
                     let (el, attr) = name(written);
                     self.add(n, &format!("{el}/@{attr} is not a valid {short}"));
                 }
@@ -157,7 +174,13 @@ impl SchemaChecker {
         self.counts.clear();
         self.counts.resize(tm.children.len(), 0);
         let base = self.stack.len();
-        let mut st = ContentState { n: n.clone(), tm: tm.clone(), highest: -1, extension: false, too_often: false };
+        let mut st = ContentState {
+            n: n.clone(),
+            tm: tm.clone(),
+            highest: -1,
+            extension: false,
+            too_often: false,
+        };
         self.children(n, &mut st);
         if st.too_often || tm.required.iter().any(|&i| self.counts[i] == 0) {
             for (cm, &count) in tm.children.iter().zip(&self.counts) {
@@ -172,7 +195,10 @@ impl SchemaChecker {
             }
         }
         if !tm.children.is_empty() && n.has_text() {
-            self.add(n, &format!("text is not allowed directly in {}", label(&n.ns, &n.local)));
+            self.add(
+                n,
+                &format!("text is not allowed directly in {}", label(&n.ns, &n.local)),
+            );
         }
         // The descents are read by index: checking one appends its own
         // above them.
@@ -212,7 +238,13 @@ impl SchemaChecker {
                     continue;
                 }
             }
-            let fault = |what: &str| format!("{} {what} {}", label(&ch.ns, &ch.local), label(&st.n.ns, &st.n.local));
+            let fault = |what: &str| {
+                format!(
+                    "{} {what} {}",
+                    label(&ch.ns, &ch.local),
+                    label(&st.n.ns, &st.n.local)
+                )
+            };
             if st.extension && ch.w && ch.local != "rPrChange" {
                 self.add(&ch, &fault("follows an Office extension element in"));
             }
@@ -276,20 +308,59 @@ mod tests {
     #[test]
     fn reports_order_count_placement_and_values() {
         for (inner, want) in [
-            (r#"<w:p><w:pPr><w:jc w:val="center"/><w:pStyle w:val="H"/></w:pPr></w:p>"#, &["w:pStyle is out of order in w:pPr"][..]),
-            (r#"<w:p><w:pPr><w:jc w:val="middle"/></w:pPr></w:p>"#, &["w:jc/@w:val is not a valid ST_Jc"]),
-            (r#"<w:p><w:pPr><w:jc/></w:pPr></w:p>"#, &["w:jc lacks required attribute w:val"]),
+            (
+                r#"<w:p><w:pPr><w:jc w:val="center"/><w:pStyle w:val="H"/></w:pPr></w:p>"#,
+                &["w:pStyle is out of order in w:pPr"][..],
+            ),
+            (
+                r#"<w:p><w:pPr><w:jc w:val="middle"/></w:pPr></w:p>"#,
+                &["w:jc/@w:val is not a valid ST_Jc"],
+            ),
+            (
+                r#"<w:p><w:pPr><w:jc/></w:pPr></w:p>"#,
+                &["w:jc lacks required attribute w:val"],
+            ),
             (r#"<w:p><w:t>x</w:t></w:p>"#, &["w:t is not allowed in w:p"]),
-            (r#"<w:p><w:r><w:t>a</w:t><w:rPr/></w:r></w:p>"#, &["w:rPr is out of order in w:r"]),
+            (
+                r#"<w:p><w:r><w:t>a</w:t><w:rPr/></w:r></w:p>"#,
+                &["w:rPr is out of order in w:r"],
+            ),
             (r#"<w:sectPr/><w:p/>"#, &["w:p is out of order in w:body"]),
-            (r#"<w:p><w:pPr><w:jc w:val="left"/><w:jc w:val="left"/></w:pPr></w:p>"#, &["w:jc occurs too often in w:pPr"]),
-            (r#"<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"#, &["w:tbl lacks required w:tblGrid", "w:tbl lacks required w:tblPr"]),
-            (r#"<w:p><w:ins w:id="1"><w:r/></w:ins></w:p>"#, &["w:ins lacks required attribute w:author"]),
-            (r#"<w:p><w:ins w:id="1" w:author="a" w:date="yesterday"><w:r/></w:ins></w:p>"#, &["w:ins/@w:date is not a valid ST_DateTime"]),
-            (r#"<w:p><w:ins w:id="x" w:author="a" w:date="2024-01-02T03:04:05Z"><w:r/></w:ins></w:p>"#, &["w:ins/@w:id is not a valid ST_DecimalNumber"]),
-            (r#"<w:p><w:pPr><w:bogus/></w:pPr></w:p>"#, &["w:bogus is not allowed in w:pPr"]),
-            (r#"<w:p w:bogus="1"/>"#, &["w:p has unexpected attribute w:bogus"]),
-            (r#"<w:p>stray</w:p>"#, &["text is not allowed directly in w:p"]),
+            (
+                r#"<w:p><w:pPr><w:jc w:val="left"/><w:jc w:val="left"/></w:pPr></w:p>"#,
+                &["w:jc occurs too often in w:pPr"],
+            ),
+            (
+                r#"<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"#,
+                &[
+                    "w:tbl lacks required w:tblGrid",
+                    "w:tbl lacks required w:tblPr",
+                ],
+            ),
+            (
+                r#"<w:p><w:ins w:id="1"><w:r/></w:ins></w:p>"#,
+                &["w:ins lacks required attribute w:author"],
+            ),
+            (
+                r#"<w:p><w:ins w:id="1" w:author="a" w:date="yesterday"><w:r/></w:ins></w:p>"#,
+                &["w:ins/@w:date is not a valid ST_DateTime"],
+            ),
+            (
+                r#"<w:p><w:ins w:id="x" w:author="a" w:date="2024-01-02T03:04:05Z"><w:r/></w:ins></w:p>"#,
+                &["w:ins/@w:id is not a valid ST_DecimalNumber"],
+            ),
+            (
+                r#"<w:p><w:pPr><w:bogus/></w:pPr></w:p>"#,
+                &["w:bogus is not allowed in w:pPr"],
+            ),
+            (
+                r#"<w:p w:bogus="1"/>"#,
+                &["w:p has unexpected attribute w:bogus"],
+            ),
+            (
+                r#"<w:p>stray</w:p>"#,
+                &["text is not allowed directly in w:p"],
+            ),
         ] {
             let want: Vec<String> = want.iter().map(|m| format!("schema: {m}")).collect();
             assert_eq!(body(inner), want, "{inner}");

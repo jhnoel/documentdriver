@@ -1,10 +1,9 @@
 use crate::*;
 use gostd::bail;
-use gostd::fmt::{q, V};
+use gostd::fmt::{V, q};
 use ooxml_xmlscan::escape_attr;
 use std::fmt::Write;
 use vsdx_vsd::format_inches;
-
 
 /// Shape is a new master-less 2-D shape: its ID, optional name, kind
 /// ("rect" or "ellipse"), stored transform (inches, radians), fill and
@@ -57,9 +56,16 @@ pub struct Shape {
 pub fn shape_xml(s: &Shape) -> std::result::Result<Vec<u8>, gostd::Error> {
     let is_path = s.geom == vsdx_path::POLYLINE || s.geom == vsdx_path::CURVE;
     if s.geom != vsdx_path::RECT && s.geom != vsdx_path::ELLIPSE && !is_path {
-        bail!("vsdx: emit ShapeXML: unknown geom {} (want rect, ellipse, polyline or curve)", q(&s.geom));
+        bail!(
+            "vsdx: emit ShapeXML: unknown geom {} (want rect, ellipse, polyline or curve)",
+            q(&s.geom)
+        );
     }
-    let mut paths: Vec<(&[geom::Pt], bool)> = s.paths.iter().map(|p| (p.points.as_slice(), p.closed)).collect();
+    let mut paths: Vec<(&[geom::Pt], bool)> = s
+        .paths
+        .iter()
+        .map(|p| (p.points.as_slice(), p.closed))
+        .collect();
     if is_path {
         if paths.is_empty() {
             paths.push((&s.points, s.closed));
@@ -83,7 +89,10 @@ pub fn shape_xml(s: &Shape) -> std::result::Result<Vec<u8>, gostd::Error> {
         }
     }
     if s.line_weight < 0.0 {
-        bail!("vsdx: emit ShapeXML: LineWeight {} is negative", V(s.line_weight));
+        bail!(
+            "vsdx: emit ShapeXML: LineWeight {} is negative",
+            V(s.line_weight)
+        );
     }
     for (name, v) in [("Width", s.width), ("Height", s.height)] {
         if v <= 0.0 {
@@ -99,7 +108,10 @@ pub fn shape_xml(s: &Shape) -> std::result::Result<Vec<u8>, gostd::Error> {
     b.push_str(" Type='Shape'");
     if s.style != 0 {
         let style = s.style;
-        let _ = write!(b, " LineStyle='{style}' FillStyle='{style}' TextStyle='{style}'");
+        let _ = write!(
+            b,
+            " LineStyle='{style}' FillStyle='{style}' TextStyle='{style}'"
+        );
     }
     b.push('>');
     write_cell(&mut b, vsdx_vsd::CELL_PIN_X, &format_inches(s.pin_x));
@@ -107,21 +119,43 @@ pub fn shape_xml(s: &Shape) -> std::result::Result<Vec<u8>, gostd::Error> {
     write_cell(&mut b, vsdx_vsd::CELL_WIDTH, &format_inches(s.width));
     write_cell(&mut b, vsdx_vsd::CELL_HEIGHT, &format_inches(s.height));
     let loc_x = format!("Width*{}", format_inches(s.loc_pin_x / s.width));
-    write_formula_cell(&mut b, vsdx_vsd::CELL_LOC_PIN_X, &format_inches(s.loc_pin_x), &loc_x);
+    write_formula_cell(
+        &mut b,
+        vsdx_vsd::CELL_LOC_PIN_X,
+        &format_inches(s.loc_pin_x),
+        &loc_x,
+    );
     let loc_y = format!("Height*{}", format_inches(s.loc_pin_y / s.height));
-    write_formula_cell(&mut b, vsdx_vsd::CELL_LOC_PIN_Y, &format_inches(s.loc_pin_y), &loc_y);
+    write_formula_cell(
+        &mut b,
+        vsdx_vsd::CELL_LOC_PIN_Y,
+        &format_inches(s.loc_pin_y),
+        &loc_y,
+    );
     write_cell(&mut b, vsdx_vsd::CELL_ANGLE, &format_inches(s.angle));
     write_cell(&mut b, vsdx_vsd::CELL_FLIP_X, flip_bool(s.flip_x));
     write_cell(&mut b, vsdx_vsd::CELL_FLIP_Y, flip_bool(s.flip_y));
     if !s.fill_hex.is_empty() {
-        write_cell(&mut b, vsdx_vsd::CELL_FILL_FOREGND, &escape_attr(&s.fill_hex, b'\''));
+        write_cell(
+            &mut b,
+            vsdx_vsd::CELL_FILL_FOREGND,
+            &escape_attr(&s.fill_hex, b'\''),
+        );
         write_cell(&mut b, vsdx_vsd::CELL_FILL_PATTERN, ONE);
     }
     if !s.line_hex.is_empty() {
-        write_cell(&mut b, vsdx_vsd::CELL_LINE_COLOR, &escape_attr(&s.line_hex, b'\''));
+        write_cell(
+            &mut b,
+            vsdx_vsd::CELL_LINE_COLOR,
+            &escape_attr(&s.line_hex, b'\''),
+        );
     }
     if s.line_weight != 0.0 {
-        write_cell(&mut b, vsdx_vsd::CELL_LINE_WEIGHT, &format_inches(s.line_weight));
+        write_cell(
+            &mut b,
+            vsdx_vsd::CELL_LINE_WEIGHT,
+            &format_inches(s.line_weight),
+        );
     }
     if is_path {
         for (ix, (points, closed)) in paths.iter().enumerate() {
@@ -180,7 +214,14 @@ pub(crate) fn write_formula_cell(b: &mut String, name: &str, value: &str, formul
 
 /// writeConnectionRow writes one Connection row at IX ix: the point at
 /// (xVal, yVal) with the Width*/Height* formulas xFormula and yFormula.
-pub(crate) fn write_connection_row(b: &mut String, ix: i64, x_val: f64, x_formula: &str, y_val: f64, y_formula: &str) {
+pub(crate) fn write_connection_row(
+    b: &mut String,
+    ix: i64,
+    x_val: f64,
+    x_formula: &str,
+    y_val: f64,
+    y_formula: &str,
+) {
     let _ = write!(b, "<Row T='Connection' IX='{ix}'>");
     write_formula_cell(b, "X", &format_inches(x_val), x_formula);
     write_formula_cell(b, "Y", &format_inches(y_val), y_formula);

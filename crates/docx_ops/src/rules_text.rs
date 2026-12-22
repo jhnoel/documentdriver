@@ -33,27 +33,60 @@ pub(crate) fn replace_equation_rules() -> Vec<Rule> {
     vec![
         rule_x(
             "latex is LaTeX the equation converter reads (display math unless display is false)",
-            |e: &ReplaceEquation| canonical_la_te_x(e).err().map(|err| fault(err.to_string(), "latex")),
+            |e: &ReplaceEquation| {
+                canonical_la_te_x(e)
+                    .err()
+                    .map(|err| fault(err.to_string(), "latex"))
+            },
             r#"{"op":"equation.replace","at":"0000000A","latex":"\\frac{a}"}"#,
         ),
-        rule("equation must be positive (1-based)", "at", |e: &ReplaceEquation| e.at.n == Some(0), r#"{"op":"equation.replace","at":"0000000A/equation:0","latex":"x^2"}"#),
+        rule(
+            "equation must be positive (1-based)",
+            "at",
+            |e: &ReplaceEquation| e.at.n == Some(0),
+            r#"{"op":"equation.replace","at":"0000000A/equation:0","latex":"x^2"}"#,
+        ),
     ]
 }
 
 pub(crate) fn delete_equation_rules() -> Vec<Rule> {
-    vec![rule("equation must be positive (1-based)", "at", |e: &DeleteEquation| e.at.n == Some(0), r#"{"op":"equation.delete","at":"0000000A/equation:0"}"#)]
+    vec![rule(
+        "equation must be positive (1-based)",
+        "at",
+        |e: &DeleteEquation| e.at.n == Some(0),
+        r#"{"op":"equation.delete","at":"0000000A/equation:0"}"#,
+    )]
 }
 
 pub(crate) fn replace_text_rules() -> Vec<Rule> {
     vec![
-        rule("select must be non-empty", "select", |r: &ReplaceText| r.select.is_empty(), r#"{"op":"text.replace","at":"0000000A","select":"","with":"y"}"#),
-        rule("occurrence must be positive", "occurrence", |r: &ReplaceText| is_zero(r.occurrence.as_ref()), r#"{"op":"text.replace","at":"0000000A","select":"x","with":"y","occurrence":0}"#),
-        rule("occurrence and all exclude each other", "all", |r: &ReplaceText| r.all && r.occurrence.is_some(), r#"{"op":"text.replace","at":"0000000A","select":"x","with":"y","occurrence":1,"all":true}"#),
+        rule(
+            "select must be non-empty",
+            "select",
+            |r: &ReplaceText| r.select.is_empty(),
+            r#"{"op":"text.replace","at":"0000000A","select":"","with":"y"}"#,
+        ),
+        rule(
+            "occurrence must be positive",
+            "occurrence",
+            |r: &ReplaceText| is_zero(r.occurrence.as_ref()),
+            r#"{"op":"text.replace","at":"0000000A","select":"x","with":"y","occurrence":0}"#,
+        ),
+        rule(
+            "occurrence and all exclude each other",
+            "all",
+            |r: &ReplaceText| r.all && r.occurrence.is_some(),
+            r#"{"op":"text.replace","at":"0000000A","select":"x","with":"y","occurrence":1,"all":true}"#,
+        ),
     ]
 }
 
 pub(crate) fn replace_paragraph_rules() -> Vec<Rule> {
-    vec![delete_rule(true, |r: &ReplaceParagraph| r.delete.clone(), r#"{"op":"paragraph.replace","at":"0000000A","html":"x","delete":["0000000A/table:1"]}"#)]
+    vec![delete_rule(
+        true,
+        |r: &ReplaceParagraph| r.delete.clone(),
+        r#"{"op":"paragraph.replace","at":"0000000A","html":"x","delete":["0000000A/table:1"]}"#,
+    )]
 }
 
 pub(crate) fn insert_text_rules() -> Vec<Rule> {
@@ -76,7 +109,12 @@ pub(crate) fn insert_text_rules() -> Vec<Rule> {
             |i: &InsertText| i.select.as_deref() == Some(""),
             r#"{"op":"text.insert","at":"0000000A","select":"","position":"after","with":"y"}"#,
         ),
-        rule("occurrence must be positive", "occurrence", |i: &InsertText| is_zero(i.occurrence.as_ref()), r#"{"op":"text.insert","at":"0000000A","select":"x","occurrence":0,"position":"after","with":"y"}"#),
+        rule(
+            "occurrence must be positive",
+            "occurrence",
+            |i: &InsertText| is_zero(i.occurrence.as_ref()),
+            r#"{"op":"text.insert","at":"0000000A","select":"x","occurrence":0,"position":"after","with":"y"}"#,
+        ),
         rule(
             "occurrence requires select",
             "occurrence",
@@ -106,26 +144,44 @@ pub(crate) fn revise_text_rules() -> Vec<Rule> {
             |r: &ReviseText| r.within.as_deref() == Some(""),
             r#"{"op":"text.revise","all":true,"within":"","edits":[{"select":"a","with":"b"}]}"#,
         ),
-        rule("occurrence must be positive", "occurrence", |r: &ReviseText| is_zero(r.occurrence.as_ref()), r#"{"op":"text.revise","all":true,"within":"w","occurrence":0,"edits":[{"select":"a","with":"b"}]}"#),
+        rule(
+            "occurrence must be positive",
+            "occurrence",
+            |r: &ReviseText| is_zero(r.occurrence.as_ref()),
+            r#"{"op":"text.revise","all":true,"within":"w","occurrence":0,"edits":[{"select":"a","with":"b"}]}"#,
+        ),
         rule(
             "occurrence picks a within match; it requires within",
             "occurrence",
             |r: &ReviseText| r.occurrence.is_some() && r.within.is_none(),
             r#"{"op":"text.revise","all":true,"occurrence":1,"edits":[{"select":"a","with":"b"}]}"#,
         ),
-        rule("edits must list at least one replacement", "edits", |r: &ReviseText| r.edits.is_empty(), r#"{"op":"text.revise","all":true,"edits":[]}"#),
+        rule(
+            "edits must list at least one replacement",
+            "edits",
+            |r: &ReviseText| r.edits.is_empty(),
+            r#"{"op":"text.revise","all":true,"edits":[]}"#,
+        ),
         rule_x(
             "each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence",
             |r: &ReviseText| {
                 r.edits.iter().enumerate().find_map(|(i, e)| {
                     let at = format!("edits[{i}]");
                     if e.select.is_empty() {
-                        return Some(fault(format!("{at}.select must be non-empty"), format!("{at}.select")));
+                        return Some(fault(
+                            format!("{at}.select must be non-empty"),
+                            format!("{at}.select"),
+                        ));
                     }
                     if is_zero(e.occurrence.as_ref()) {
-                        return Some(fault(format!("{at}.occurrence must be positive"), format!("{at}.occurrence")));
+                        return Some(fault(
+                            format!("{at}.occurrence must be positive"),
+                            format!("{at}.occurrence"),
+                        ));
                     }
-                    (e.all && e.occurrence.is_some()).then(|| fault(format!("{at} sets both all and occurrence; choose one"), at))
+                    (e.all && e.occurrence.is_some()).then(|| {
+                        fault(format!("{at} sets both all and occurrence; choose one"), at)
+                    })
                 })
             },
             r#"{"op":"text.revise","all":true,"edits":[{"select":"a","with":"b"},{"select":"c","with":"d","all":true,"occurrence":2}]}"#,
@@ -155,8 +211,18 @@ pub(crate) fn format_text_rules() -> Vec<Rule> {
             |f: &FormatText| f.font_size.is_some_and(|p| !font_size_stored(p)),
             r#"{"op":"text.format","at":"0000000A","select":"x","font_size":10.25}"#,
         ),
-        rule("select must be non-empty", "select", |f: &FormatText| f.select.is_empty(), r#"{"op":"text.format","at":"0000000A","select":"","bold":true}"#),
-        rule("occurrence must be positive", "occurrence", |f: &FormatText| is_zero(f.occurrence.as_ref()), r#"{"op":"text.format","at":"0000000A","select":"x","occurrence":0,"bold":true}"#),
+        rule(
+            "select must be non-empty",
+            "select",
+            |f: &FormatText| f.select.is_empty(),
+            r#"{"op":"text.format","at":"0000000A","select":"","bold":true}"#,
+        ),
+        rule(
+            "occurrence must be positive",
+            "occurrence",
+            |f: &FormatText| is_zero(f.occurrence.as_ref()),
+            r#"{"op":"text.format","at":"0000000A","select":"x","occurrence":0,"bold":true}"#,
+        ),
         rule(
             "superscript and subscript cannot both be enabled",
             "superscript",
@@ -190,8 +256,14 @@ pub(crate) fn format_text_rules() -> Vec<Rule> {
         rule_x(
             "text.format clear contains an unknown property",
             |f: &FormatText| {
-                let i = f.clear.iter().position(|c| !FORMAT_TEXT_CLEAR.contains(&c.as_str()))?;
-                Some(fault("text.format clear contains an unknown property", format!("clear[{i}]")))
+                let i = f
+                    .clear
+                    .iter()
+                    .position(|c| !FORMAT_TEXT_CLEAR.contains(&c.as_str()))?;
+                Some(fault(
+                    "text.format clear contains an unknown property",
+                    format!("clear[{i}]"),
+                ))
             },
             r#"{"op":"text.format","at":"0000000A","select":"x","clear":["bold","shadow"]}"#,
         ),
@@ -217,7 +289,11 @@ pub(crate) fn over_indent(p: Option<&SignedPoints>) -> bool {
 
 /// badIndent returns the first of the three indents overIndent holds for,
 /// by its field name.
-pub(crate) fn bad_indent(left: Option<&SignedPoints>, right: Option<&SignedPoints>, first_line: Option<&SignedPoints>) -> Option<&'static str> {
+pub(crate) fn bad_indent(
+    left: Option<&SignedPoints>,
+    right: Option<&SignedPoints>,
+    first_line: Option<&SignedPoints>,
+) -> Option<&'static str> {
     if over_indent(left) {
         Some("indent_left")
     } else if over_indent(right) {
@@ -244,7 +320,12 @@ pub(crate) fn format_paragraph_rules() -> Vec<Rule> {
         stored(rule_x(
             INDENT_MSG,
             |f: &FormatParagraph| {
-                bad_indent(f.indent_left.as_ref(), f.indent_right.as_ref(), f.first_line_indent.as_ref()).map(|field| fault(INDENT_MSG, field))
+                bad_indent(
+                    f.indent_left.as_ref(),
+                    f.indent_right.as_ref(),
+                    f.first_line_indent.as_ref(),
+                )
+                .map(|field| fault(INDENT_MSG, field))
             },
             r#"{"op":"paragraph.format","at":"0000000A","indent_left":1584.1}"#,
         )),
@@ -252,7 +333,8 @@ pub(crate) fn format_paragraph_rules() -> Vec<Rule> {
             LINE_SPACING_MSG,
             |f: &FormatParagraph| {
                 let l = f.line_spacing.as_ref()?;
-                (l.mode != "multiple" && over_length(Some(&l.points))).then(|| fault(LINE_SPACING_MSG, "line_spacing.value"))
+                (l.mode != "multiple" && over_length(Some(&l.points)))
+                    .then(|| fault(LINE_SPACING_MSG, "line_spacing.value"))
             },
             r#"{"op":"paragraph.format","at":"0000000A","line_spacing":{"mode":"exact","value":1584.05}}"#,
         )),
@@ -260,7 +342,8 @@ pub(crate) fn format_paragraph_rules() -> Vec<Rule> {
             LINE_MULTIPLE_MSG,
             |f: &FormatParagraph| {
                 let l = f.line_spacing.as_ref()?;
-                (l.mode == "multiple" && bad_multiple(l.multiple)).then(|| fault(LINE_MULTIPLE_MSG, "line_spacing.value"))
+                (l.mode == "multiple" && bad_multiple(l.multiple))
+                    .then(|| fault(LINE_MULTIPLE_MSG, "line_spacing.value"))
             },
             r#"{"op":"paragraph.format","at":"0000000A","line_spacing":{"mode":"multiple","value":132.1}}"#,
         )),
@@ -303,17 +386,39 @@ pub(crate) fn format_paragraph_rules() -> Vec<Rule> {
 
 pub(crate) fn insert_paragraph_rules() -> Vec<Rule> {
     vec![
-        rule(ALIAS_MSG, "as", |p: &InsertParagraph| p.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)), r#"{"op":"paragraph.insert","at":"0000000A","position":"after","as":"1st"}"#),
-        rule("an html list must not be empty", "html", |p: &InsertParagraph| p.html.list && p.html.items.is_empty(), r#"{"op":"paragraph.insert","at":"0000000A","position":"after","html":[]}"#),
+        rule(
+            ALIAS_MSG,
+            "as",
+            |p: &InsertParagraph| p.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)),
+            r#"{"op":"paragraph.insert","at":"0000000A","position":"after","as":"1st"}"#,
+        ),
+        rule(
+            "an html list must not be empty",
+            "html",
+            |p: &InsertParagraph| p.html.list && p.html.items.is_empty(),
+            r#"{"op":"paragraph.insert","at":"0000000A","position":"after","html":[]}"#,
+        ),
     ]
 }
 
 pub(crate) fn delete_paragraphs_rules() -> Vec<Rule> {
-    vec![rule("at must not be empty", "at", |d: &DeleteParagraphs| d.at.is_empty(), r#"{"op":"paragraph.delete","at":[]}"#)]
+    vec![rule(
+        "at must not be empty",
+        "at",
+        |d: &DeleteParagraphs| d.at.is_empty(),
+        r#"{"op":"paragraph.delete","at":[]}"#,
+    )]
 }
 
 /// listFormats are the numbering formats set_list writes.
-pub(crate) static LIST_FORMATS: &[&str] = &["bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"];
+pub(crate) static LIST_FORMATS: &[&str] = &[
+    "bullet",
+    "decimal",
+    "lowerLetter",
+    "upperLetter",
+    "lowerRoman",
+    "upperRoman",
+];
 
 pub(crate) const MAX_I32: u64 = 2147483647;
 
@@ -331,8 +436,18 @@ pub(crate) fn bad_start(p: Option<&Whole>) -> bool {
 /// levelProblem is set_list's check of one new list level, at index i.
 pub(crate) fn level_problem(i: i64, l: &ListLevel) -> Option<(String, String)> {
     let at = format!("levels[{i}]");
-    let level = |field: &str| Some(fault("invalid list level format, label, start or restart ancestor", format!("{at}.{field}")));
-    let marker = |field: &str| Some(fault("invalid list marker font or six-digit RGB color", format!("{at}.{field}")));
+    let level = |field: &str| {
+        Some(fault(
+            "invalid list level format, label, start or restart ancestor",
+            format!("{at}.{field}"),
+        ))
+    };
+    let marker = |field: &str| {
+        Some(fault(
+            "invalid list marker font or six-digit RGB color",
+            format!("{at}.{field}"),
+        ))
+    };
     if !LIST_FORMATS.contains(&l.format.as_str()) {
         return level("format");
     }
@@ -345,11 +460,18 @@ pub(crate) fn level_problem(i: i64, l: &ListLevel) -> Option<(String, String)> {
     if l.restart_after.is_some_and(|r| r.int() >= i) {
         return level("restart_after");
     }
-    if let Some(field) = bad_indent(l.indent_left.as_ref(), l.indent_right.as_ref(), l.first_line_indent.as_ref()) {
+    if let Some(field) = bad_indent(
+        l.indent_left.as_ref(),
+        l.indent_right.as_ref(),
+        l.first_line_indent.as_ref(),
+    ) {
         return Some(fault(INDENT_MSG, format!("{at}.{field}")));
     }
     if let Some(msg) = docx_model::level_text_fault(&l.label, i) {
-        return Some(fault(format!("{} {msg}", quote(&l.label)), format!("{at}.label")));
+        return Some(fault(
+            format!("{} {msg}", quote(&l.label)),
+            format!("{at}.label"),
+        ));
     }
     if l.marker_font.as_deref() == Some("") {
         return marker("marker_font");
@@ -371,15 +493,28 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
             "levels requires a new list with 1..9 definitions covering the selected level",
             "levels",
             |l: &SetList| {
-                let Some(levels) = &l.levels else { return false };
+                let Some(levels) = &l.levels else {
+                    return false;
+                };
                 let n = levels.len();
-                n == 0 || n > 9 || l.num_id.is_some() || l.remove || l.format.is_some() || l.level.0 >= n as u64
+                n == 0
+                    || n > 9
+                    || l.num_id.is_some()
+                    || l.remove
+                    || l.format.is_some()
+                    || l.level.0 >= n as u64
             },
             r#"{"op":"list.set","at":["0000000A"],"level":1,"levels":[{"format":"decimal","label":"%1."}]}"#,
         ),
         rule_x(
             "each levels[N] has a valid format, label, start and restart ancestor, indentation in range, a label (the level's text as read shows it in data-level-text) with no % other than %1 up to the level's own number, and a valid marker font and six-digit RGB marker color",
-            |l: &SetList| l.levels.as_ref()?.iter().zip(0..).find_map(|(lv, i)| level_problem(i, lv)),
+            |l: &SetList| {
+                l.levels
+                    .as_ref()?
+                    .iter()
+                    .zip(0..)
+                    .find_map(|(lv, i)| level_problem(i, lv))
+            },
             r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","marker_color":"red"},{"format":"roman","label":"%2"}]}"#,
         ),
         rule_x(
@@ -402,7 +537,13 @@ pub(crate) fn set_list_rules() -> Vec<Rule> {
         rule(
             "list.set remove cannot be combined with list settings",
             "remove",
-            |l: &SetList| l.remove && (l.num_id.is_some() || l.format.is_some() || l.start.is_some() || l.level.0 != 0),
+            |l: &SetList| {
+                l.remove
+                    && (l.num_id.is_some()
+                        || l.format.is_some()
+                        || l.start.is_some()
+                        || l.level.0 != 0)
+            },
             r#"{"op":"list.set","at":["0000000A"],"remove":true,"level":1}"#,
         ),
         rule(

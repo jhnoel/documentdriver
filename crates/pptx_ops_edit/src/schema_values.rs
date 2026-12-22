@@ -1,4 +1,3 @@
-
 /// ErrSchema is returned for a value outside the schema type of the
 /// attribute it would be written to (schema.ErrSchema).
 pub fn err_schema() -> gostd::Error {
@@ -20,7 +19,10 @@ pub fn child_type(ctype: &str, child: &str) -> Option<String> {
 
 /// Enum returns the enumeration of simple type typ (nil when it has none).
 pub fn enum_(typ: &str) -> Vec<String> {
-    ooxml_schema::enum_(typ).iter().map(|v| v.to_string()).collect()
+    ooxml_schema::enum_(typ)
+        .iter()
+        .map(|v| v.to_string())
+        .collect()
 }
 
 /// CheckAttr checks v against the schema type of attribute attr of complex
@@ -58,24 +60,37 @@ pub fn check_color(c: &pptx_derive::Color) -> std::result::Result<(), gostd::Err
     let (names, components) = pptx_derive::color_components(&c.kind);
     if components {
         for (a, v) in names.iter().zip(c.comp) {
-            check_attr(&ct, a, &v.to_string()).map_err(|err| gostd::errorf!(wrap err; "{} {a}: {err}", c.kind))?;
+            check_attr(&ct, a, &v.to_string())
+                .map_err(|err| gostd::errorf!(wrap err; "{} {a}: {err}", c.kind))?;
         }
     } else {
-        check_attr(&ct, "val", &c.val).map_err(|err| gostd::errorf!(wrap err; "{} colour: {err}", c.kind))?;
+        check_attr(&ct, "val", &c.val)
+            .map_err(|err| gostd::errorf!(wrap err; "{} colour: {err}", c.kind))?;
         if !c.last_clr.is_empty() {
-            check_attr(&ct, "lastClr", &c.last_clr).map_err(|err| gostd::errorf!(wrap err; "{} lastClr: {err}", c.kind))?;
+            check_attr(&ct, "lastClr", &c.last_clr)
+                .map_err(|err| gostd::errorf!(wrap err; "{} lastClr: {err}", c.kind))?;
         }
     }
     for m in &c.mods {
         let Some(mt) = child_type(&ct, &format!("a:{}", m.name)) else {
             let slots = ooxml_schema::slots(&ct).unwrap_or_default();
-            let names: Vec<_> = slots.iter().flat_map(|s| s.names).map(|n| n.local).filter(|&n| n != "extLst").collect();
+            let names: Vec<_> = slots
+                .iter()
+                .flat_map(|s| s.names)
+                .map(|n| n.local)
+                .filter(|&n| n != "extLst")
+                .collect();
             gostd::bail!(wrap err_schema(); "{}: {} is not a colour modifier (want one of {})", err_schema(), gostd::fmt::q(&m.name), ooxml_schema::list_some(&names));
         };
         match (attr_type(&mt, "val").is_some(), m.val.is_empty()) {
-            (true, true) => gostd::bail!(wrap err_schema(); "{}: modifier {} needs a value", err_schema(), m.name),
-            (false, false) => gostd::bail!(wrap err_schema(); "{}: modifier {} takes no value", err_schema(), m.name),
-            (true, false) => check_attr(&mt, "val", &m.val).map_err(|err| gostd::errorf!(wrap err; "modifier {}: {err}", m.name))?,
+            (true, true) => {
+                gostd::bail!(wrap err_schema(); "{}: modifier {} needs a value", err_schema(), m.name)
+            }
+            (false, false) => {
+                gostd::bail!(wrap err_schema(); "{}: modifier {} takes no value", err_schema(), m.name)
+            }
+            (true, false) => check_attr(&mt, "val", &m.val)
+                .map_err(|err| gostd::errorf!(wrap err; "modifier {}: {err}", m.name))?,
             (false, true) => {}
         }
     }

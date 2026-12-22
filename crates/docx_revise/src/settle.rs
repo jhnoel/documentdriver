@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 /// JoinFn is called before a join moves the content of the second paragraph
 /// into the first.
-pub type JoinFn = Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>;
+pub type JoinFn =
+    Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>;
 
 /// Options say what Settle settles and how.
 #[derive(Clone, Default)]
@@ -62,7 +63,9 @@ gostd::sentinel! {
 }
 
 /// wrap wraps r's error with the settle error.
-pub(crate) fn wrap<T>(r: std::result::Result<T, gostd::Error>) -> std::result::Result<T, gostd::Error> {
+pub(crate) fn wrap<T>(
+    r: std::result::Result<T, gostd::Error>,
+) -> std::result::Result<T, gostd::Error> {
     r.map_err(|err| {
         let e = err_settle();
         gostd::errorf!(wrap e, err; "{e}: {err}")
@@ -138,7 +141,9 @@ impl Settler {
         let Some(among) = &self.among else {
             return vec![scope];
         };
-        let child_of_scope = |&n: &Node| std::iter::successors(Some(n), |n| n.parent()).find(|n| n.parent() == Some(scope));
+        let child_of_scope = |&n: &Node| {
+            std::iter::successors(Some(n), |n| n.parent()).find(|n| n.parent() == Some(scope))
+        };
         let held: HashSet<Node> = among.iter().filter_map(child_of_scope).collect();
         match held.len() {
             0 | 1 => held.into_iter().collect(),
@@ -154,8 +159,17 @@ impl Settler {
                 out.push(region);
                 continue;
             }
-            let container = if region != scope && docx_model::is_local(region, "AlternateContent") { docx_model::alternate_content_branch(region) } else { Some(region) };
-            out.extend(container.into_iter().flat_map(docx_model::paragraphs_in).map(|p| p.node));
+            let container = if region != scope && docx_model::is_local(region, "AlternateContent") {
+                docx_model::alternate_content_branch(region)
+            } else {
+                Some(region)
+            };
+            out.extend(
+                container
+                    .into_iter()
+                    .flat_map(docx_model::paragraphs_in)
+                    .map(|p| p.node),
+            );
         }
         out
     }
@@ -184,7 +198,11 @@ impl Settler {
 /// then rows that lost a cell are padded with w:gridAfter and the range
 /// markers of settled moves go. Every change goes through h, a region (a
 /// story, a range, or a private copy) whose write set covers the scope.
-pub fn settle(h: &Rc<ooxml_edit::Handle>, scope: impl Into<Option<Node>>, o: &Options) -> std::result::Result<i64, gostd::Error> {
+pub fn settle(
+    h: &Rc<ooxml_edit::Handle>,
+    scope: impl Into<Option<Node>>,
+    o: &Options,
+) -> std::result::Result<i64, gostd::Error> {
     let Some(scope) = scope.into() else {
         return Ok(0);
     };
@@ -247,8 +265,10 @@ impl Settler {
     /// row), otherwise only the marker does.
     pub(crate) fn rows(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
         for region in self.regions(scope) {
-            while let Some(row) = self.first_of(region, scope, &mut |n| docx_model::is_w(n, "tr") && docx_model::row_revision(n).is_some_and(|m| self.picked(m)))
-            {
+            while let Some(row) = self.first_of(region, scope, &mut |n| {
+                docx_model::is_w(n, "tr")
+                    && docx_model::row_revision(n).is_some_and(|m| self.picked(m))
+            }) {
                 self.count += 1;
                 self.resolve_row(row)?;
             }
@@ -258,7 +278,12 @@ impl Settler {
 
     /// first_of returns the first node satisfying keep in region (one of
     /// regions(scope)), or nil when region has left scope.
-    fn first_of(&self, region: Node, scope: Node, keep: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
+    fn first_of(
+        &self,
+        region: Node,
+        scope: Node,
+        keep: &mut dyn FnMut(Node) -> bool,
+    ) -> Option<Node> {
         if region != scope && region.parent() != Some(scope) {
             return None;
         }
@@ -291,7 +316,9 @@ impl Settler {
     /// paragraph-mark marker) inside story paragraph p, or nil.
     pub(crate) fn first_wrapper(&self, p: Node) -> Option<Node> {
         first_descendant(p, &mut |n| {
-            (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n)) && !docx_model::inside_p_pr(n, p) && self.picked(n)
+            (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
+                && !docx_model::inside_p_pr(n, p)
+                && self.picked(n)
         })
     }
 
@@ -363,10 +390,15 @@ pub(crate) fn only_properties(p: Node) -> bool {
 
 impl Settler {
     /// resolveMark settles one paragraph mark revision, joining paragraphs when needed.
-    pub(crate) fn resolve_mark(&mut self, p: Node, m: Node) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn resolve_mark(
+        &mut self,
+        p: Node,
+        m: Node,
+    ) -> std::result::Result<(), gostd::Error> {
         let ins = docx_model::is_local(m, "ins") || docx_model::is_local(m, "moveTo");
         let join = self.accept != ins;
-        let vanishes = !self.accept && docx_model::rejected_insertion_vanishes(p) && only_properties(p);
+        let vanishes =
+            !self.accept && docx_model::rejected_insertion_vanishes(p) && only_properties(p);
         if self.drop_links {
             self.mark_props.extend(m.parent());
         }
@@ -434,7 +466,9 @@ impl Settler {
     pub(crate) fn cells(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
         for region in self.regions(scope) {
             while let Some(m) = self.first_of(region, scope, &mut |n| {
-                (docx_model::is_w(n, "cellIns") || docx_model::is_w(n, "cellDel")) && docx_model::is_w(n.parent(), "tcPr") && self.picked(n)
+                (docx_model::is_w(n, "cellIns") || docx_model::is_w(n, "cellDel"))
+                    && docx_model::is_w(n.parent(), "tcPr")
+                    && self.picked(n)
             }) {
                 self.count += 1;
                 if self.accept != docx_model::is_w(m, "cellDel") {
@@ -454,7 +488,9 @@ impl Settler {
 /// rowCells returns row's cells, through content controls, but not those
 /// of tables nested in them.
 pub(crate) fn row_cells(row: Node) -> Vec<Node> {
-    docx_model::descendants(row, &mut |n| docx_model::is_w(n, "tc") && ancestor(n, "tr") == Some(row))
+    docx_model::descendants(row, &mut |n| {
+        docx_model::is_w(n, "tc") && ancestor(n, "tr") == Some(row)
+    })
 }
 
 impl Settler {
@@ -464,7 +500,10 @@ impl Settler {
     pub(crate) fn remove_cell(&mut self, cell: Node) -> std::result::Result<(), gostd::Error> {
         let row = ancestor(cell, "tr");
         let mut target = cell;
-        while let Some(p) = target.parent().filter(|&p| docx_model::is_w(p, "sdtContent") && p.elements().len() == 1) {
+        while let Some(p) = target
+            .parent()
+            .filter(|&p| docx_model::is_w(p, "sdtContent") && p.elements().len() == 1)
+        {
             let Some(sdt) = p.parent() else {
                 target = p;
                 break;
@@ -484,7 +523,11 @@ impl Settler {
         let Some(table) = table.filter(|t| t.parent().is_some()) else {
             return Ok(());
         };
-        if first_descendant(table, &mut |n| docx_model::is_w(n, "tr") && ancestor(n, "tbl") == Some(table)).is_some() {
+        if first_descendant(table, &mut |n| {
+            docx_model::is_w(n, "tr") && ancestor(n, "tbl") == Some(table)
+        })
+        .is_some()
+        {
             return Ok(());
         }
         // The table becomes an empty paragraph in its place.
@@ -520,25 +563,38 @@ impl Settler {
         let Some(table) = ancestor(row, "tbl").filter(|_| attached(row)) else {
             return Ok(());
         };
-        let columns = docx_model::child_w(table, "tblGrid")
-            .map_or(0, |grid| grid.elements_seq().filter(|&c| docx_model::is_w(c, "gridCol")).count() as i64);
+        let columns = docx_model::child_w(table, "tblGrid").map_or(0, |grid| {
+            grid.elements_seq()
+                .filter(|&c| docx_model::is_w(c, "gridCol"))
+                .count() as i64
+        });
         let trpr = docx_model::child_w(row, "trPr");
         let after = grid_value(trpr, "gridAfter", 0);
         let mut position = grid_value(trpr, "gridBefore", 0).wrapping_add(after);
         for cell in row_cells(row) {
-            position = position.wrapping_add(grid_value(docx_model::child_w(cell, "tcPr"), "gridSpan", 1));
+            position =
+                position.wrapping_add(grid_value(docx_model::child_w(cell, "tcPr"), "gridSpan", 1));
         }
         if columns == 0 || position >= columns {
             return Ok(());
         }
-        wrap(self.set_grid_after(row, trpr, after.wrapping_add(columns).wrapping_sub(position)))
+        wrap(self.set_grid_after(
+            row,
+            trpr,
+            after.wrapping_add(columns).wrapping_sub(position),
+        ))
     }
 
     /// setGridAfter gives row the w:gridAfter value v, first in its w:trPr as
     /// Word writes a short row. CT_TrPrBase is a repeated choice the schema
     /// cannot place in, so the row's w:trPr is rebuilt (same name, same
     /// place) with the padding first and its other properties as they were.
-    pub(crate) fn set_grid_after(&self, row: Node, trpr: Option<Node>, v: i64) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn set_grid_after(
+        &self,
+        row: Node,
+        trpr: Option<Node>,
+        v: i64,
+    ) -> std::result::Result<(), gostd::Error> {
         let trpr = match trpr {
             Some(trpr) => trpr,
             None => self.h.ensure_in(row, &docx_edit::w("trPr"))?,
@@ -552,7 +608,9 @@ impl Settler {
         let ws = self.h.workspace();
         let nodes = ws.parse(row, &frag, &Default::default())?;
         let [made] = nodes[..] else {
-            return Err(gostd::errors::new("revise: the rebuilt row properties did not parse as one element"));
+            return Err(gostd::errors::new(
+                "revise: the rebuilt row properties did not parse as one element",
+            ));
         };
         // The kept properties are copies (their faults stay theirs); the
         // padding is new.
@@ -568,7 +626,12 @@ impl Settler {
 }
 
 /// moveRangeMarkers are the milestones of a move's source and destination.
-pub(crate) static MOVE_RANGE_MARKERS: &[&str] = &["moveFromRangeStart", "moveFromRangeEnd", "moveToRangeStart", "moveToRangeEnd"];
+pub(crate) static MOVE_RANGE_MARKERS: &[&str] = &[
+    "moveFromRangeStart",
+    "moveFromRangeEnd",
+    "moveToRangeStart",
+    "moveToRangeEnd",
+];
 
 impl Settler {
     /// moveMarkers removes move range markers: all of them when everything is
@@ -579,7 +642,9 @@ impl Settler {
         }
         let markers = docx_model::descendants(scope, &mut |n| {
             is_any_w(n, MOVE_RANGE_MARKERS)
-                && (self.sel.is_none() || docx_model::attr(n, "id").is_some_and(|id| self.moves.contains::<str>(id.as_ref())))
+                && (self.sel.is_none()
+                    || docx_model::attr(n, "id")
+                        .is_some_and(|id| self.moves.contains::<str>(id.as_ref())))
         });
         markers.into_iter().try_for_each(|m| self.remove(m))
     }
@@ -603,7 +668,16 @@ mod tests {
     /// settled is body with every revision accepted or rejected.
     fn settled(body: &str, accept: bool, drop_emptied_links: bool) -> String {
         let x = parse(body);
-        settle(&private(&x), scope(&x), &Options { accept, drop_emptied_links, ..Options::default() }).unwrap();
+        settle(
+            &private(&x),
+            scope(&x),
+            &Options {
+                accept,
+                drop_emptied_links,
+                ..Options::default()
+            },
+        )
+        .unwrap();
         body_of(&x)
     }
 
@@ -612,8 +686,11 @@ mod tests {
     /// records, a cut field and a fallback branch.
     #[test]
     fn among_settles_as_the_whole_scope() {
-        let mark = |tag: &str, id: u32| format!(r#"<w:pPr><w:rPr><w:{tag} w:id="{id}"/></w:rPr></w:pPr>"#);
-        let cell = |pr: &str, text: &str| format!("<w:tc><w:tcPr>{pr}</w:tcPr><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>");
+        let mark =
+            |tag: &str, id: u32| format!(r#"<w:pPr><w:rPr><w:{tag} w:id="{id}"/></w:rPr></w:pPr>"#);
+        let cell = |pr: &str, text: &str| {
+            format!("<w:tc><w:tcPr>{pr}</w:tcPr><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>")
+        };
         let body = [
             format!(r#"<w:p>{}<w:ins w:id="2"><w:r><w:t>a</w:t></w:r></w:ins></w:p>"#, mark("del", 1)),
             format!(r#"<w:p>{}<w:r><w:rPr><w:b/><w:rPrChange w:id="4"><w:rPr/></w:rPrChange></w:rPr><w:t>b</w:t></w:r></w:p>"#, mark("ins", 3)),
@@ -631,7 +708,10 @@ mod tests {
             let [whole, narrowed] = [false, true].map(|narrow| {
                 let x = parse(&body);
                 let id = |n: Node| docx_model::attr(n, "id").and_then(|v| v.parse::<u32>().ok());
-                let picked = docx_model::descendants(x.body().unwrap(), &mut |n| !docx_model::is_w(n, "moveToRangeEnd") && id(n).is_some_and(|id| picks >> (id - 1) & 1 == 1));
+                let picked = docx_model::descendants(x.body().unwrap(), &mut |n| {
+                    !docx_model::is_w(n, "moveToRangeEnd")
+                        && id(n).is_some_and(|id| picks >> (id - 1) & 1 == 1)
+                });
                 let sel: HashSet<Node> = picked.iter().copied().collect();
                 let o = Options {
                     accept: picks % 3 != 0,
@@ -848,7 +928,10 @@ mod tests {
         ] {
             assert_eq!(settled(body, accept, true), want, "{name}");
             let plain = settled(body, accept, false);
-            assert!(plain.contains("<w:hyperlink"), "{name}: without the option the link went: {plain}");
+            assert!(
+                plain.contains("<w:hyperlink"),
+                "{name}: without the option the link went: {plain}"
+            );
         }
     }
 
@@ -916,7 +999,8 @@ mod tests {
             assert_eq!(settled(body, accept, true), want, "{name}");
             let plain = settled(body, accept, false);
             assert!(
-                plain.matches(EMPTY).count() > want.matches(EMPTY).count() || body.contains("<w:b/>"),
+                plain.matches(EMPTY).count() > want.matches(EMPTY).count()
+                    || body.contains("<w:b/>"),
                 "{name}: without the option the emptied mark properties went: {plain}"
             );
         }
@@ -930,7 +1014,16 @@ mod tests {
             r#"<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="1"><w:pPr><w:rPr><w:i/><w:rPrChange w:id="2"><w:rPr/></w:rPrChange></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>"#,
         );
         let pick = |n: Node| docx_model::is_w(n, "rPrChange");
-        settle(&private(&x), scope(&x), &Options { select: Some(Rc::new(pick)), drop_emptied_links: true, ..Options::default() }).unwrap();
+        settle(
+            &private(&x),
+            scope(&x),
+            &Options {
+                select: Some(Rc::new(pick)),
+                drop_emptied_links: true,
+                ..Options::default()
+            },
+        )
+        .unwrap();
         assert_eq!(
             body_of(&x),
             r#"<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="1"><w:pPr><w:rPr></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>"#

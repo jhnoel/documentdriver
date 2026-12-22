@@ -20,7 +20,11 @@ gostd::sentinel! {
 /// prefix ("" for the default namespace).
 pub(crate) fn decl_of(name: &str) -> Option<&str> {
     let rest = name.strip_prefix("xmlns")?;
-    if rest.is_empty() { Some("") } else { rest.strip_prefix(':') }
+    if rest.is_empty() {
+        Some("")
+    } else {
+        rest.strip_prefix(':')
+    }
 }
 
 /// An attribute of a start tag being read: its name and raw value.
@@ -60,9 +64,17 @@ impl<'a> Scopes<'a> {
             _ => {}
         }
         if self.binds.len() <= FEW_BINDS {
-            return self.binds.iter().rev().find(|b| b.prefix == prefix).map(|b| &*b.uri);
+            return self
+                .binds
+                .iter()
+                .rev()
+                .find(|b| b.prefix == prefix)
+                .map(|b| &*b.uri);
         }
-        self.heads.get(prefix).and_then(|&i| i).map(|i| &*self.binds[i].uri)
+        self.heads
+            .get(prefix)
+            .and_then(|&i| i)
+            .map(|i| &*self.binds[i].uri)
     }
 
     /// bind adds a declaration to the innermost scope.
@@ -195,7 +207,14 @@ impl Node {
         if !self.has(F_DECLS) {
             return None;
         }
-        self.0.x.get()?.ns.borrow().iter().find(|d| d.prefix == prefix).map(|d| d.uri)
+        self.0
+            .x
+            .get()?
+            .ns
+            .borrow()
+            .iter()
+            .find(|d| d.prefix == prefix)
+            .map(|d| d.uri)
     }
 
     /// declared_below reports whether n or a node between it and its
@@ -289,10 +308,16 @@ pub(crate) fn adopt(parent: Node, c: Node) -> Result<()> {
         rename_prefix(c, from, to);
     }
     for (p, uri) in declare {
-        let name = if p.is_empty() { "xmlns" } else { intern(&format!("xmlns:{p}")) };
+        let name = if p.is_empty() {
+            "xmlns"
+        } else {
+            intern(&format!("xmlns:{p}"))
+        };
         let quote = preferred_quote(c);
         let raw = keep_cow(escape_attr(uri, quote));
-        c.own_attr_list().borrow_mut().push(built_attr(name, quote, raw));
+        c.own_attr_list()
+            .borrow_mut()
+            .push(built_attr(name, quote, raw));
         c.attrs_changed();
     }
     if let Some(x) = c.0.x.get() {
@@ -344,7 +369,9 @@ pub(crate) fn collect_undeclared(c: Node) -> BTreeSet<&'static str> {
                 n = next;
                 break;
             }
-            let Some(parent) = n.0.parent.get() else { return used };
+            let Some(parent) = n.0.parent.get() else {
+                return used;
+            };
             n = parent;
         }
     }
@@ -363,7 +390,11 @@ pub(crate) fn rename_prefix(n: Node, from: &str, to: &str) {
         if p != from {
             return None;
         }
-        Some(if to.is_empty() { intern(l) } else { intern(&format!("{to}:{l}")) })
+        Some(if to.is_empty() {
+            intern(l)
+        } else {
+            intern(&format!("{to}:{l}"))
+        })
     };
     let mut at = Some(n);
     while let Some(e) = at {
@@ -381,7 +412,12 @@ pub(crate) fn rename_prefix(n: Node, from: &str, to: &str) {
         // Unprefixed attributes are in no namespace.
         let uses = |a: &Attr| decl_of(a.name).is_none() && split_q_name(a.name).0 == from;
         if !from.is_empty() && e.each_attr().any(|a| uses(&a)) {
-            for a in e.own_attr_list().borrow_mut().iter_mut().filter(|a| uses(a)) {
+            for a in e
+                .own_attr_list()
+                .borrow_mut()
+                .iter_mut()
+                .filter(|a| uses(a))
+            {
                 a.name = rename(a.name).unwrap_or(a.name);
             }
             e.attrs_changed();

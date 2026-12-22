@@ -63,10 +63,19 @@ fn keep(s: &OsStr, _: bool) -> String {
 }
 
 /// Returns b as a string with stand-ins, and notes them.
-#[cfg_attr(not(any(unix, target_os = "wasi")), expect(dead_code, reason = "names are not bytes there"))]
+#[cfg_attr(
+    not(any(unix, target_os = "wasi")),
+    expect(dead_code, reason = "names are not bytes there")
+)]
 fn from_bytes(b: &[u8]) -> String {
     let mut out = String::with_capacity(b.len());
-    let stand = |bytes: &[u8], out: &mut String| out.extend(bytes.iter().filter_map(|&b| char::from_u32(FIRST + u32::from(b))));
+    let stand = |bytes: &[u8], out: &mut String| {
+        out.extend(
+            bytes
+                .iter()
+                .filter_map(|&b| char::from_u32(FIRST + u32::from(b))),
+        )
+    };
     for chunk in b.utf8_chunks() {
         for c in chunk.valid().chars() {
             if stands_in(c) {
@@ -78,7 +87,11 @@ fn from_bytes(b: &[u8]) -> String {
         stand(chunk.invalid(), &mut out);
     }
     let mut runs = RUNS.write().unwrap_or_else(PoisonError::into_inner);
-    runs.extend(out.split(|c| !stands_in(c)).filter(|r| !r.is_empty()).map(String::from));
+    runs.extend(
+        out.split(|c| !stands_in(c))
+            .filter(|r| !r.is_empty())
+            .map(String::from),
+    );
     ANY.store(true, Ordering::Release);
     out
 }
@@ -151,7 +164,14 @@ mod tests {
     fn names() {
         let plain = "p/\u{10FFAB}x";
         assert_eq!(text(OsStr::new(plain)), plain);
-        let names: [&[u8]; 6] = [b"a\xff/b\xc3.docx", b"a\xfe/b\xc3.docx", b"\xed\xa0\x80", "a\u{fffd}".as_bytes(), b"\xe2\x82", "\u{10FFFF}".as_bytes()];
+        let names: [&[u8]; 6] = [
+            b"a\xff/b\xc3.docx",
+            b"a\xfe/b\xc3.docx",
+            b"\xed\xa0\x80",
+            "a\u{fffd}".as_bytes(),
+            b"\xe2\x82",
+            "\u{10FFFF}".as_bytes(),
+        ];
         let kept = names.map(|n| (n, text(OsStr::from_bytes(n))));
         for (n, s) in &kept {
             assert_eq!(path(s).as_os_str().as_bytes(), *n);
@@ -160,11 +180,21 @@ mod tests {
         let all: std::collections::HashSet<_> = kept.iter().map(|(_, s)| s).collect();
         assert_eq!(all.len(), names.len());
         let first = &kept[0].1;
-        let joined = format!("{}/.{}.tmp", crate::path::dir(first), crate::path::base(first));
-        assert_eq!(path(&joined).as_os_str().as_bytes(), b"a\xff/.b\xc3.docx.tmp");
+        let joined = format!(
+            "{}/.{}.tmp",
+            crate::path::dir(first),
+            crate::path::base(first)
+        );
+        assert_eq!(
+            path(&joined).as_os_str().as_bytes(),
+            b"a\xff/.b\xc3.docx.tmp"
+        );
         // Not a run any name has.
         assert_eq!(shown("\u{10FFAB}x"), "\u{10FFAB}x");
         assert_eq!(crate::strconv::quote(first), r#""a\xff/b\xc3.docx""#);
-        assert_eq!(crate::json::to_string(first.as_str()).unwrap(), "\"a\u{fffd}/b\u{fffd}.docx\"");
+        assert_eq!(
+            crate::json::to_string(first.as_str()).unwrap(),
+            "\"a\u{fffd}/b\u{fffd}.docx\""
+        );
     }
 }

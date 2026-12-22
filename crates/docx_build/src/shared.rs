@@ -15,9 +15,13 @@ pub fn direct_format(rpr: impl Into<Option<Node>>) -> Fmt {
     };
     // prop is rpr's child local, none when its value is one read leaves
     // out (model.BadRunValue): read and the direct format agree.
-    let prop = |local: &str| child_w(rpr, local).filter(|&c| docx_model::bad_run_value(c).is_empty());
+    let prop =
+        |local: &str| child_w(rpr, local).filter(|&c| docx_model::bad_run_value(c).is_empty());
     if let Some(id) = child_w(rpr, "rStyle").and_then(|rs| attr(rs, "val")) {
-        f.character_style = Opt { v: id.into(), ok: true };
+        f.character_style = Opt {
+            v: id.into(),
+            ok: true,
+        };
     }
     let mut resets = 0;
     let mut toggle = |local: &str, bit: u8, on: &mut bool| {
@@ -41,8 +45,18 @@ pub fn direct_format(rpr: impl Into<Option<Node>>) -> Fmt {
     }
     if let Some(v) = prop("vertAlign") {
         match &*attr_or(v, "val") {
-            "superscript" => f.vert_align = Opt { v: docx_html::SUPERSCRIPT, ok: true },
-            "subscript" => f.vert_align = Opt { v: docx_html::SUBSCRIPT, ok: true },
+            "superscript" => {
+                f.vert_align = Opt {
+                    v: docx_html::SUPERSCRIPT,
+                    ok: true,
+                }
+            }
+            "subscript" => {
+                f.vert_align = Opt {
+                    v: docx_html::SUBSCRIPT,
+                    ok: true,
+                }
+            }
             "baseline" => f.resets |= 16,
             _ => {}
         }
@@ -60,13 +74,19 @@ pub fn direct_format(rpr: impl Into<Option<Node>>) -> Fmt {
         if v.len() == 6
             && let Ok(n) = gostd::strconv::parse_uint(&v, 16, 32)
         {
-            f.color = Opt { v: n as u32, ok: true };
+            f.color = Opt {
+                v: n as u32,
+                ok: true,
+            };
         }
     }
     if let Some(n) = prop("sz").and_then(|s| docx_model::hps_measure(&attr_or(s, "val")))
         && n <= i64::from(u32::MAX)
     {
-        f.font_size = Opt { v: n as u32, ok: true };
+        f.font_size = Opt {
+            v: n as u32,
+            ok: true,
+        };
     }
     // As read: w:ascii, else w:hAnsi, an empty name passed over as
     // naming no font.
@@ -154,7 +174,12 @@ pub fn with_base(atoms: &[docx_html::Atom], base: &Fmt) -> Vec<docx_html::Atom> 
         if f.resets & 16 == 0 {
             inherit(&mut f.vert_align, &base.vert_align);
         }
-        for (bit, own, inherited) in [(1, &mut f.bold, base.bold), (2, &mut f.italic, base.italic), (4, &mut f.underline, base.underline), (8, &mut f.strike, base.strike)] {
+        for (bit, own, inherited) in [
+            (1, &mut f.bold, base.bold),
+            (2, &mut f.italic, base.italic),
+            (4, &mut f.underline, base.underline),
+            (8, &mut f.strike, base.strike),
+        ] {
             if !*own && f.resets & bit == 0 {
                 *own = inherited;
             }

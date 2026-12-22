@@ -36,7 +36,9 @@ impl ImageInfo {
 /// isImageContainer reports whether a run child can hold a picture.
 pub(crate) fn is_image_container(n: impl Into<Option<Node>>) -> bool {
     n.into().is_some_and(|n| {
-        ["drawing", "pict", "object"].iter().any(|name| docx_model::is_w(n, name))
+        ["drawing", "pict", "object"]
+            .iter()
+            .any(|name| docx_model::is_w(n, name))
             || docx_model::is_local(n, "AlternateContent")
     })
 }
@@ -51,7 +53,11 @@ pub(crate) fn descendant_elements(n: Node) -> Vec<Node> {
 /// docPr alt text, else the VML shape's style size and alt or title. A
 /// container without a picture (a chart, a shape) gives false.
 pub(crate) fn picture_info(c: Node) -> Option<ImageInfo> {
-    let c = if docx_model::is_local(c, "AlternateContent") { docx_model::alternate_content_branch(c)? } else { c };
+    let c = if docx_model::is_local(c, "AlternateContent") {
+        docx_model::alternate_content_branch(c)?
+    } else {
+        c
+    };
     let nodes = descendant_elements(c);
     let (rid, shape) = nodes.iter().find_map(|&n| {
         if docx_model::is_local(n, "blip") {
@@ -63,10 +69,16 @@ pub(crate) fn picture_info(c: Node) -> Option<ImageInfo> {
         }
         None
     })?;
-    let mut info = ImageInfo { rid, ..Default::default() };
+    let mut info = ImageInfo {
+        rid,
+        ..Default::default()
+    };
     for &n in &nodes {
         if docx_model::is_local(n, "extent") && !info.has_width {
-            info.set_size(emu_to_px(docx_model::attr(n, "cx")), emu_to_px(docx_model::attr(n, "cy")));
+            info.set_size(
+                emu_to_px(docx_model::attr(n, "cx")),
+                emu_to_px(docx_model::attr(n, "cy")),
+            );
         }
         if docx_model::is_local(n, "docPr") && !info.has_alt {
             info.set_alt(first_non_empty(n, &["descr", "name"]));
@@ -76,7 +88,10 @@ pub(crate) fn picture_info(c: Node) -> Option<ImageInfo> {
         if !info.has_width
             && let Some(style) = docx_model::attr(shape, "style")
         {
-            info.set_size(style_dimension_px(&style, "width"), style_dimension_px(&style, "height"));
+            info.set_size(
+                style_dimension_px(&style, "width"),
+                style_dimension_px(&style, "height"),
+            );
         }
         if !info.has_alt {
             info.set_alt(first_non_empty(shape, &["alt", "title"]));
@@ -88,7 +103,10 @@ pub(crate) fn picture_info(c: Node) -> Option<ImageInfo> {
 /// firstNonEmpty returns the first of the attributes that is present and
 /// not empty.
 pub(crate) fn first_non_empty(n: Node, names: &[&str]) -> Option<Cow<'static, str>> {
-    names.iter().filter_map(|a| docx_model::attr(n, a)).find(|v| !v.is_empty())
+    names
+        .iter()
+        .filter_map(|a| docx_model::attr(n, a))
+        .find(|v| !v.is_empty())
 }
 
 /// roundPx rounds a positive pixel size half away from zero, at least 1,
@@ -114,7 +132,9 @@ pub(crate) fn style_dimension_px(style: &str, name: &str) -> Option<u32> {
             continue;
         }
         let value = rust_trim(value);
-        let split = value.find(|r: char| !r.is_ascii_digit() && r != '.').unwrap_or(value.len());
+        let split = value
+            .find(|r: char| !r.is_ascii_digit() && r != '.')
+            .unwrap_or(value.len());
         let (number, unit) = value.split_at(split);
         let number = parse_rust_f64(number)?;
         let px = match unit {
@@ -132,7 +152,10 @@ pub(crate) fn style_dimension_px(style: &str, name: &str) -> Option<u32> {
 
 /// imageSources maps the part's image relationship ids to asset URLs (for
 /// targets that exist with an image extension) and to their target parts.
-pub(crate) fn image_sources_(pkg: &docx_model::Package, part: &str) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+pub(crate) fn image_sources_(
+    pkg: &docx_model::Package,
+    part: &str,
+) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let (mut urls, mut parts) = (BTreeMap::new(), BTreeMap::new());
     for r in pkg.rels(part).iter() {
         if r.external() || !r.type_.ends_with("/image") || !r.has_id || !r.has_target {
@@ -158,7 +181,10 @@ pub(crate) fn image_sources_(pkg: &docx_model::Package, part: &str) -> (BTreeMap
 /// (AliasSources). False for a key read shows as no <img>: no picture,
 /// or one whose bytes the package lacks. The part's relationships are
 /// read once, the package's assets at the first picture asked for.
-pub fn image_sources(pkg: &Rc<docx_model::Package>, part: &str) -> Rc<dyn Fn(Node) -> Option<String>> {
+pub fn image_sources(
+    pkg: &Rc<docx_model::Package>,
+    part: &str,
+) -> Rc<dyn Fn(Node) -> Option<String>> {
     let (pkg, part) = (pkg.clone(), part.to_string());
     let urls: OnceCell<BTreeMap<String, String>> = OnceCell::new();
     let aliases: OnceCell<BTreeMap<String, String>> = OnceCell::new();
@@ -167,8 +193,13 @@ pub fn image_sources(pkg: &Rc<docx_model::Package>, part: &str) -> Rc<dyn Fn(Nod
             return None;
         }
         let info = picture_info(key)?;
-        let url = urls.get_or_init(|| image_sources_(&pkg, &part).0).get(&*info.rid)?;
-        aliases.get_or_init(|| docx_model::asset_aliases(&pkg)).get(url).cloned()
+        let url = urls
+            .get_or_init(|| image_sources_(&pkg, &part).0)
+            .get(&*info.rid)?;
+        aliases
+            .get_or_init(|| docx_model::asset_aliases(&pkg))
+            .get(url)
+            .cloned()
     })
 }
 
@@ -184,7 +215,10 @@ mod tests {
         assert_eq!(emu_to_px(Some("NaN".into())), None);
         assert_eq!(emu_to_px(Some("-5".into())), None);
         assert_eq!(emu_to_px(None), None);
-        assert_eq!(style_dimension_px("left:0; width : 72pt;height:1in", "width"), Some(96));
+        assert_eq!(
+            style_dimension_px("left:0; width : 72pt;height:1in", "width"),
+            Some(96)
+        );
         assert_eq!(style_dimension_px("width:2.5", "width"), Some(3));
         assert_eq!(style_dimension_px("junk;width:1in", "width"), None);
         assert_eq!(style_dimension_px("width:1em", "width"), None);

@@ -25,12 +25,18 @@ impl gostd::ErrorValue for NoteError {
 
 /// aside refuses a note, at the aside.
 fn aside(msg: String) -> gostd::Error {
-    gostd::Error::of(NoteError { at: "<aside>".into(), msg })
+    gostd::Error::of(NoteError {
+        at: "<aside>".into(),
+        msg,
+    })
 }
 
 /// sup refuses a reference, at the reference.
 fn sup(msg: String) -> gostd::Error {
-    gostd::Error::of(NoteError { at: "<sup>".into(), msg })
+    gostd::Error::of(NoteError {
+        at: "<sup>".into(),
+        msg,
+    })
 }
 
 /// InNoteError is a refusal of the content of one note of read's notes
@@ -69,7 +75,11 @@ pub(crate) struct NoteKey {
 impl NoteKey {
     /// refuse is err, a refusal of the note's content, naming the note.
     fn refuse(&self, err: gostd::Error) -> gostd::Error {
-        gostd::Error::of(InNoteError { kind: self.kind, id: self.id.clone(), err })
+        gostd::Error::of(InNoteError {
+            kind: self.kind,
+            id: self.id.clone(),
+            err,
+        })
     }
 }
 
@@ -77,7 +87,8 @@ impl NoteKey {
 pub type ParaCheckFn = Rc<dyn Fn(&docx_html::ParaAttrs) -> std::result::Result<(), gostd::Error>>;
 
 /// FreshFn makes a note paragraph's atoms new content.
-pub type FreshFn = Rc<dyn Fn(&[docx_html::Atom]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error>>;
+pub type FreshFn =
+    Rc<dyn Fn(&[docx_html::Atom]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error>>;
 
 /// ReadNotesOptions are what the caller of NewReadNotes checks.
 #[derive(Clone, Default)]
@@ -118,21 +129,42 @@ pub(crate) struct ReadNote {
 /// table, a note whose first paragraph does not open with its mark
 /// (NoteError) and content that cannot be built (InNoteError) are
 /// refused.
-pub fn new_read_notes(notes: &[docx_html::Note], opt: &ReadNotesOptions) -> std::result::Result<Rc<ReadNotes>, gostd::Error> {
-    let mut r = ReadNotes { no_tables: opt.no_tables.clone(), ..Default::default() };
+pub fn new_read_notes(
+    notes: &[docx_html::Note],
+    opt: &ReadNotesOptions,
+) -> std::result::Result<Rc<ReadNotes>, gostd::Error> {
+    let mut r = ReadNotes {
+        no_tables: opt.no_tables.clone(),
+        ..Default::default()
+    };
     for n in notes {
-        let k = NoteKey { kind: kind_of(n.endnote), id: n.id.clone() };
+        let k = NoteKey {
+            kind: kind_of(n.endnote),
+            id: n.id.clone(),
+        };
         let name = k.kind.name();
         if let Some(err) = &n.err {
-            return Err(aside(format!("{name} {} in <aside data-notes>: {err}", n.id)));
+            return Err(aside(format!(
+                "{name} {} in <aside data-notes>: {err}",
+                n.id
+            )));
         }
         if r.by_id.contains_key(&k) {
-            return Err(aside(format!("two notes in <aside data-notes> have data-note-id {} ({name}s)", q(&n.id))));
+            return Err(aside(format!(
+                "two notes in <aside data-notes> have data-note-id {} ({name}s)",
+                q(&n.id)
+            )));
         }
         mark_in_revision(&k, &n.items)?;
         let blocks = blocks(&n.items).map_err(|err| k.refuse(err))?;
         let blocks = note_blocks(&k, blocks, opt)?;
-        r.by_id.insert(k.clone(), ReadNote { blocks, used: Cell::new(false) });
+        r.by_id.insert(
+            k.clone(),
+            ReadNote {
+                blocks,
+                used: Cell::new(false),
+            },
+        );
         r.order.push(k);
     }
     Ok(Rc::new(r))
@@ -142,10 +174,16 @@ pub fn new_read_notes(notes: &[docx_html::Note], opt: &ReadNotesOptions) -> std:
 /// opens with its note mark, which is dropped (the note writer writes
 /// it); the paragraphs after it, in the note or in its tables' cells,
 /// hold no mark.
-pub(crate) fn note_blocks(k: &NoteKey, blocks: Vec<Block>, opt: &ReadNotesOptions) -> std::result::Result<Vec<NoteBlock>, gostd::Error> {
+pub(crate) fn note_blocks(
+    k: &NoteKey,
+    blocks: Vec<Block>,
+    opt: &ReadNotesOptions,
+) -> std::result::Result<Vec<NoteBlock>, gostd::Error> {
     let note = format!("{} {} in <aside data-notes>", k.kind.name(), k.id);
     if blocks.is_empty() {
-        return Err(aside(note + " has no paragraph; a note is written as one or more paragraphs and tables"));
+        return Err(aside(
+            note + " has no paragraph; a note is written as one or more paragraphs and tables",
+        ));
     }
     let mut out = Vec::with_capacity(blocks.len());
     for (i, b) in blocks.into_iter().enumerate() {
@@ -155,7 +193,10 @@ pub(crate) fn note_blocks(k: &NoteKey, blocks: Vec<Block>, opt: &ReadNotesOption
                 return Err(aside(note + why));
             }
             note_table(k, &t, opt)?;
-            out.push(NoteBlock { table: Some(t), ..Default::default() });
+            out.push(NoteBlock {
+                table: Some(t),
+                ..Default::default()
+            });
             continue;
         }
         let Para { attrs, atoms } = b.para.unwrap_or_default();
@@ -171,13 +212,21 @@ pub(crate) fn note_blocks(k: &NoteKey, blocks: Vec<Block>, opt: &ReadNotesOption
             };
         }
         second_mark(k, atoms)?;
-        out.push(NoteBlock { attrs, body: fresh(k, atoms, opt)?, table: None });
+        out.push(NoteBlock {
+            attrs,
+            body: fresh(k, atoms, opt)?,
+            table: None,
+        });
     }
     Ok(out)
 }
 
 /// notePara checks the properties of a paragraph of note k (opt.Para).
-pub(crate) fn note_para(k: &NoteKey, a: &docx_html::ParaAttrs, opt: &ReadNotesOptions) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn note_para(
+    k: &NoteKey,
+    a: &docx_html::ParaAttrs,
+    opt: &ReadNotesOptions,
+) -> std::result::Result<(), gostd::Error> {
     match &opt.para {
         Some(para) => para(a).map_err(|err| k.refuse(err)),
         None => Ok(()),
@@ -185,7 +234,11 @@ pub(crate) fn note_para(k: &NoteKey, a: &docx_html::ParaAttrs, opt: &ReadNotesOp
 }
 
 /// fresh is a paragraph's atoms of note k as new content (opt.Fresh).
-pub(crate) fn fresh(k: &NoteKey, atoms: &[docx_html::Atom], opt: &ReadNotesOptions) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error> {
+pub(crate) fn fresh(
+    k: &NoteKey,
+    atoms: &[docx_html::Atom],
+    opt: &ReadNotesOptions,
+) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error> {
     match &opt.fresh {
         Some(fresh) => fresh(atoms).map_err(|err| k.refuse(err)),
         None => Ok(atoms.to_vec()),
@@ -194,7 +247,11 @@ pub(crate) fn fresh(k: &NoteKey, atoms: &[docx_html::Atom], opt: &ReadNotesOptio
 
 /// noteTable checks the cells of a table in note k, nested tables
 /// included, as the note's own paragraphs are checked.
-pub(crate) fn note_table(k: &NoteKey, t: &Table, opt: &ReadNotesOptions) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn note_table(
+    k: &NoteKey,
+    t: &Table,
+    opt: &ReadNotesOptions,
+) -> std::result::Result<(), gostd::Error> {
     for b in t.rows.iter().flat_map(|r| &r.cells).flat_map(|c| &c.blocks) {
         if let Some(t) = &b.table {
             note_table(k, t, opt)?;
@@ -210,10 +267,16 @@ pub(crate) fn note_table(k: &NoteKey, t: &Table, opt: &ReadNotesOptions) -> std:
 /// markInRevision refuses a note mark of note k inside <del> or <ins>,
 /// naming the mark: a new note's mark carries no revision markup, and the
 /// note writer, which writes the mark itself, would drop the revision.
-pub(crate) fn mark_in_revision(k: &NoteKey, items: &[docx_html::Item]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn mark_in_revision(
+    k: &NoteKey,
+    items: &[docx_html::Item],
+) -> std::result::Result<(), gostd::Error> {
     for it in items {
         let a = &it.atom;
-        if it.kind != ItemKind::ItemAtom || a.kind != AtomKind::AtomOpaque || object_of(a).placeholder_kind != "note-mark" {
+        if it.kind != ItemKind::ItemAtom
+            || a.kind != AtomKind::AtomOpaque
+            || object_of(a).placeholder_kind != "note-mark"
+        {
             continue;
         }
         let wrap = match (a.del.ok, a.ins.ok) {
@@ -221,7 +284,9 @@ pub(crate) fn mark_in_revision(k: &NoteKey, items: &[docx_html::Item]) -> std::r
             (_, true) => "ins",
             _ => continue,
         };
-        let msg = format!("its note mark (<opaque data-kind=\"note-mark\">) is inside <{wrap}>: a new note's mark carries no revision markup");
+        let msg = format!(
+            "its note mark (<opaque data-kind=\"note-mark\">) is inside <{wrap}>: a new note's mark carries no revision markup"
+        );
         return Err(k.refuse(content_err(msg)));
     }
     Ok(())
@@ -231,7 +296,10 @@ pub(crate) fn mark_in_revision(k: &NoteKey, items: &[docx_html::Item]) -> std::r
 /// without data-ref, ruling B33) among atoms of note k other than the one
 /// opening its first paragraph: a note has one mark. A mark with read's
 /// data-ref there is a placeholder, refused as such by the note writer.
-pub(crate) fn second_mark(k: &NoteKey, atoms: &[docx_html::Atom]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn second_mark(
+    k: &NoteKey,
+    atoms: &[docx_html::Atom],
+) -> std::result::Result<(), gostd::Error> {
     for a in atoms.iter().filter(|a| a.kind == AtomKind::AtomOpaque) {
         let obj = object_of(a);
         if obj.placeholder_kind == "note-mark" && obj.ref_.is_empty() {
@@ -245,7 +313,10 @@ pub(crate) fn second_mark(k: &NoteKey, atoms: &[docx_html::Atom]) -> std::result
 /// isNoteMark reports whether a is read's placeholder for a note's mark,
 /// outside a link or field (a new note's mark is neither).
 pub(crate) fn is_note_mark(a: &docx_html::Atom) -> bool {
-    a.kind == AtomKind::AtomOpaque && object_of(a).placeholder_kind == "note-mark" && !a.link.ok && !a.field.ok
+    a.kind == AtomKind::AtomOpaque
+        && object_of(a).placeholder_kind == "note-mark"
+        && !a.link.ok
+        && !a.field.ok
 }
 
 impl ReadNotes {
@@ -258,7 +329,10 @@ impl ReadNotes {
         let (r, w) = (self.clone(), w.clone());
         Rc::new(move |kind, id| {
             let name = kind.name();
-            let k = NoteKey { kind, id: id.into() };
+            let k = NoteKey {
+                kind,
+                id: id.into(),
+            };
             let Some(n) = r.by_id.get(&k) else {
                 return Err(sup(format!(
                     "<sup data-note-id={}> names no note in <aside data-notes=\"{name}\">: put the note's content there, or write the note inline as <{name}>",
@@ -266,10 +340,15 @@ impl ReadNotes {
                 )));
             };
             if n.used.replace(true) {
-                return Err(sup(format!("a second reference to {name} {id}: each note in <aside data-notes> is referenced once")));
+                return Err(sup(format!(
+                    "a second reference to {name} {id}: each note in <aside data-notes> is referenced once"
+                )));
             }
             if !r.no_tables.is_empty() && n.blocks.iter().any(|b| b.table.is_some()) {
-                return Err(aside(format!("{name} {id} in <aside data-notes> has a table: {}", r.no_tables)));
+                return Err(aside(format!(
+                    "{name} {id} in <aside data-notes> has a table: {}",
+                    r.no_tables
+                )));
             }
             w.add_blocks(kind, &n.blocks).map_err(|err| k.refuse(err))
         })

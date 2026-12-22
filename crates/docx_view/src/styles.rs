@@ -86,7 +86,10 @@ pub(crate) static HIGHLIGHTS: &[(&str, &str)] = &[
 
 /// highlightCSS returns the CSS color for highlight palette name, or empty when unknown.
 pub(crate) fn highlight_css(name: &str) -> &'static str {
-    HIGHLIGHTS.iter().find(|(n, _)| *n == name).map_or("", |(_, css)| css)
+    HIGHLIGHTS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map_or("", |(_, css)| css)
 }
 
 /// isHighlight reports whether name is a known highlight palette name.
@@ -147,7 +150,10 @@ pub(crate) fn inline_css(f: &FmtState) -> String {
         b.push_str("vertical-align:baseline;");
     }
     if !f.highlight.is_empty() {
-        b.push_str(&format!("background-color:{};", highlight_css(&f.highlight)));
+        b.push_str(&format!(
+            "background-color:{};",
+            highlight_css(&f.highlight)
+        ));
     }
     if f.has_color {
         b.push_str(&format!("color:#{};", hex6(f.color)));
@@ -259,7 +265,10 @@ pub(crate) struct FmtKey {
 /// LoadStyles reads the styles part beside the main document part. A part
 /// that is absent or not well formed gives an empty cascade.
 pub fn load_styles(pkg: &Rc<docx_model::Package>) -> Rc<Styles> {
-    let mut s = Styles { pkg: Some(pkg.clone()), ..Default::default() };
+    let mut s = Styles {
+        pkg: Some(pkg.clone()),
+        ..Default::default()
+    };
     let Some(x) = pkg.part(&pkg.styles_part_name()) else {
         return Rc::new(s);
     };
@@ -294,7 +303,11 @@ impl Styles {
 
     /// paragraphStyle is the paragraph's style id, or the default style.
     pub(crate) fn paragraph_style(&self, p: Node, original: bool) -> Option<Cow<'static, str>> {
-        let bare = Some((p, p.elements_seq().find(|e| matches!(e.space(), "" | docx_model::NSW | docx_model::NS_STRICT_W))));
+        let bare = Some((
+            p,
+            p.elements_seq()
+                .find(|e| matches!(e.space(), "" | docx_model::NSW | docx_model::NS_STRICT_W)),
+        ));
         let mut ppr = None;
         if self.bare.get() != bare {
             ppr = docx_model::property_bag(p, "pPr", original);
@@ -317,7 +330,9 @@ impl Styles {
         let mut seen = HashSet::new();
         let mut cur = Some(Cow::Owned(id.to_string()));
         while let Some(style) = cur {
-            let Some(&n) = self.nodes.get(&style) else { break };
+            let Some(&n) = self.nodes.get(&style) else {
+                break;
+            };
             if !seen.insert(n) {
                 break;
             }
@@ -326,14 +341,22 @@ impl Styles {
         }
         nodes.reverse();
         let nodes: Rc<[Node]> = nodes.into();
-        self.chains.borrow_mut().insert(id.to_string(), nodes.clone());
+        self.chains
+            .borrow_mut()
+            .insert(id.to_string(), nodes.clone());
         nodes
     }
 
     /// applyChain adds style id's chain CSS to m, paragraph or run as run
     /// selects. A paragraph's resolved CSS goes through paragraphCascade,
     /// which also resolves the indents.
-    pub(crate) fn apply_chain(&self, id: &str, has: bool, run: bool, m: &mut BTreeMap<String, String>) {
+    pub(crate) fn apply_chain(
+        &self,
+        id: &str,
+        has: bool,
+        run: bool,
+        m: &mut BTreeMap<String, String>,
+    ) {
         if self.x.is_none() || !has {
             return;
         }
@@ -354,7 +377,11 @@ impl Styles {
     /// document does not store; ruling B24). A paragraph's resolved CSS goes
     /// through paragraphCascade, which also resolves the indents.
     pub(crate) fn defaults(&self, run: bool, m: &mut BTreeMap<String, String>) {
-        let (d, name) = if run { (self.r_default, "rPr") } else { (self.p_default, "pPr") };
+        let (d, name) = if run {
+            (self.r_default, "rPr")
+        } else {
+            (self.p_default, "pPr")
+        };
         if let Some(p) = d.and_then(|d| docx_model::child_w(d, name)) {
             if run {
                 self.note_bad(p);
@@ -365,7 +392,11 @@ impl Styles {
 
     /// paragraphDecls is the paragraph's resolved paragraph declarations,
     /// and the data-indent-chars read shows for it ("" for none).
-    pub(crate) fn paragraph_decls(&self, p: Node, original: bool) -> (BTreeMap<String, String>, String) {
+    pub(crate) fn paragraph_decls(
+        &self,
+        p: Node,
+        original: bool,
+    ) -> (BTreeMap<String, String>, String) {
         let mut m = BTreeMap::new();
         let id = self.paragraph_style(p, original);
         let ppr = docx_model::property_bag(p, "pPr", original);
@@ -377,8 +408,15 @@ impl Styles {
     /// them in id order: resolving a style records the read notes on its values
     /// (noteBad), and a read lists its notes in the order they were recorded.
     pub fn catalog(&self) -> BTreeMap<String, String> {
-        let css = |id: &str| self.catalog_decls(id).map(|e| e.css.clone()).unwrap_or_default();
-        self.nodes.keys().map(|id| (id.to_string(), css(id))).collect()
+        let css = |id: &str| {
+            self.catalog_decls(id)
+                .map(|e| e.css.clone())
+                .unwrap_or_default()
+        };
+        self.nodes
+            .keys()
+            .map(|id| (id.to_string(), css(id)))
+            .collect()
     }
 
     /// runFormat is the run's resolved formatting: document defaults, its
@@ -396,14 +434,25 @@ impl Styles {
         if let Some(rpr) = rpr {
             key.has_r_pr = true;
             raw = rpr.bytes();
-            if let Some(id) = docx_model::child_w(rpr, "rStyle").and_then(|rs| docx_model::attr(rs, "val")) {
+            if let Some(id) =
+                docx_model::child_w(rpr, "rStyle").and_then(|rs| docx_model::attr(rs, "val"))
+            {
                 (key.r_style, key.has_r_style) = (id, true);
             }
         }
-        let same = self.fmt_memo.borrow().get(&key).and_then(|by_raw| by_raw.get(&raw)).cloned();
+        let same = self
+            .fmt_memo
+            .borrow()
+            .get(&key)
+            .and_then(|by_raw| by_raw.get(&raw))
+            .cloned();
         let f = same.unwrap_or_else(|| {
             let f = self.resolve_run_format(&key, rpr);
-            self.fmt_memo.borrow_mut().entry(key).or_default().insert(raw, f.clone());
+            self.fmt_memo
+                .borrow_mut()
+                .entry(key)
+                .or_default()
+                .insert(raw, f.clone());
             f
         });
         self.run_fmt.borrow_mut().insert(k, f.clone());
@@ -413,8 +462,12 @@ impl Styles {
     /// paragraphKey is the part of a run's fmtKey its paragraph fixes: the
     /// view, whether the run is in a paragraph and that paragraph's style.
     pub(crate) fn paragraph_key(&self, run: Node, original: bool) -> FmtKey {
-        let mut key = FmtKey { original, ..Default::default() };
-        let p = std::iter::successors(run.parent(), |p| p.parent()).find(|&p| docx_model::is_w(p, "p"));
+        let mut key = FmtKey {
+            original,
+            ..Default::default()
+        };
+        let p =
+            std::iter::successors(run.parent(), |p| p.parent()).find(|&p| docx_model::is_w(p, "p"));
         if let Some(p) = p {
             key.in_para = true;
             if let Some(id) = self.paragraph_style(p, original) {
@@ -458,7 +511,9 @@ impl Styles {
             let mut r = RunProps::default();
             self.run_chain(id, true, &mut r);
             let r = Rc::new(r);
-            self.char_props.borrow_mut().insert(id.to_string(), r.clone());
+            self.char_props
+                .borrow_mut()
+                .insert(id.to_string(), r.clone());
             r
         })
     }
@@ -483,7 +538,12 @@ impl Styles {
             }
             let at = pkg.part_of(n).unwrap_or_else(|| pkg.document_part_name());
             let shown = docx_model::bad_run_value_shown(n);
-            pkg.note(&at, &format!("{shown} is {why}: read leaves it out, and the text shows what it inherits"));
+            pkg.note(
+                &at,
+                &format!(
+                    "{shown} is {why}: read leaves it out, and the text shows what it inherits"
+                ),
+            );
         }
     }
 
@@ -517,7 +577,9 @@ pub(crate) fn all_hex(v: &str) -> bool {
 
 /// localName returns n's local name, or empty for a non-element.
 pub(crate) fn local_name(n: impl Into<Option<Node>>) -> &'static str {
-    n.into().filter(|&n| docx_model::is_element(n)).map_or("", |n| n.local())
+    n.into()
+        .filter(|&n| docx_model::is_element(n))
+        .map_or("", |n| n.local())
 }
 
 /// collectCSS adds the CSS of property container p (a w:rPr when run, else
@@ -545,17 +607,31 @@ pub(crate) fn collect_run_css(n: Node, name: &str, val: &str, m: &mut BTreeMap<S
     };
     match name {
         "highlight" if is_highlight(val) => set("--docx-highlight", val.to_string()),
-        "b" => set("font-weight", if is_off(val) { "normal" } else { "bold" }.to_string()),
-        "i" => set("font-style", if is_off(val) { "normal" } else { "italic" }.to_string()),
+        "b" => set(
+            "font-weight",
+            if is_off(val) { "normal" } else { "bold" }.to_string(),
+        ),
+        "i" => set(
+            "font-style",
+            if is_off(val) { "normal" } else { "italic" }.to_string(),
+        ),
         "u" | "strike" => {
-            let token = if name == "u" { "underline" } else { "line-through" };
+            let token = if name == "u" {
+                "underline"
+            } else {
+                "line-through"
+            };
             let before = m.remove("text-decoration").unwrap_or_default();
             let mut deco: Vec<&str> = gostd::strings::fields(&before);
             deco.retain(|v| *v != token && *v != "none");
             if !matches!(val, "0" | "none" | "false" | "off") {
                 deco.push(token);
             }
-            let deco = if deco.is_empty() { "none".to_string() } else { deco.join(" ") };
+            let deco = if deco.is_empty() {
+                "none".to_string()
+            } else {
+                deco.join(" ")
+            };
             m.insert("text-decoration".to_string(), deco);
         }
         "vertAlign" => {
@@ -586,7 +662,12 @@ pub(crate) fn collect_run_css(n: Node, name: &str, val: &str, m: &mut BTreeMap<S
 /// (model.SideOf), shows as left or right, as w:start shows as a left
 /// margin. The indents (w:ind) resolve across the cascade's layers, not one
 /// layer at a time: paragraphCascade declares them.
-pub(crate) fn collect_paragraph_css(n: Node, name: &str, val: &str, m: &mut BTreeMap<String, String>) {
+pub(crate) fn collect_paragraph_css(
+    n: Node,
+    name: &str,
+    val: &str,
+    m: &mut BTreeMap<String, String>,
+) {
     match name {
         "jc" => {
             let align = match docx_model::side_of(val) {
@@ -669,13 +750,25 @@ mod tests {
         let ns = [("w".to_string(), w.to_string())].into();
         for lead in ["", "\n  ", "<!-- c -->", "<x:y/>", " <x:y/> <x:y/>"] {
             for rest in ["", "<w:r/>", "<w:r/><w:r/>"] {
-                let doc = ooxml_tree::parse(format!("<w:p xmlns:w=\"{w}\" xmlns:x=\"x\">{lead}{rest}</w:p>").as_bytes()).unwrap();
+                let doc = ooxml_tree::parse(
+                    format!("<w:p xmlns:w=\"{w}\" xmlns:x=\"x\">{lead}{rest}</w:p>").as_bytes(),
+                )
+                .unwrap();
                 let p = doc.root().unwrap();
-                let s = Styles { has_def: true, def: "Normal".into(), ..Default::default() };
-                let style = || [false, true].map(|original| s.paragraph_style(p, original).unwrap().into_owned());
+                let s = Styles {
+                    has_def: true,
+                    def: "Normal".into(),
+                    ..Default::default()
+                };
+                let style = || {
+                    [false, true]
+                        .map(|original| s.paragraph_style(p, original).unwrap().into_owned())
+                };
                 assert_eq!(style(), ["Normal"; 2]);
                 let first = p.elements_seq().find(|e| docx_model::is_w(*e, "r"));
-                let ppr = ooxml_tree::parse_fragment(br#"<w:pPr><w:pStyle w:val="A"/></w:pPr>"#, &ns).unwrap()[0];
+                let ppr =
+                    ooxml_tree::parse_fragment(br#"<w:pPr><w:pStyle w:val="A"/></w:pPr>"#, &ns)
+                        .unwrap()[0];
                 match first {
                     Some(r) => p.insert_before(ppr, r).unwrap(),
                     None => p.append_child(ppr).unwrap(),
@@ -692,7 +785,11 @@ mod tests {
         assert_eq!(hex6(0xabc), "000ABC");
         assert_eq!(format_float(1e21), "1000000000000000000000");
         assert_eq!(format_float(-0.0), "-0");
-        for (s, want) in [("1e400", Some(f64::INFINITY)), ("+.5", Some(0.5)), ("Inf", Some(f64::INFINITY))] {
+        for (s, want) in [
+            ("1e400", Some(f64::INFINITY)),
+            ("+.5", Some(0.5)),
+            ("Inf", Some(f64::INFINITY)),
+        ] {
             assert_eq!(parse_rust_f64(s), want, "{s}");
         }
         for s in ["0x1p4", "1_0", "", "1pt"] {

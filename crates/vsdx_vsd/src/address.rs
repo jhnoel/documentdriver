@@ -50,7 +50,10 @@ pub(crate) fn bad_address(s: &str, want: &str) -> gostd::Error {
 
 /// digitsEnd returns the end of the ASCII digits of s from byte i.
 fn digits_end(s: &str, i: usize) -> usize {
-    i + s.as_bytes()[i..].iter().take_while(|c| c.is_ascii_digit()).count()
+    i + s.as_bytes()[i..]
+        .iter()
+        .take_while(|c| c.is_ascii_digit())
+        .count()
 }
 
 /// scanUint32 scans the stored id at s[i:]: one or more ASCII digits in
@@ -150,10 +153,18 @@ pub fn parse(s: &str) -> std::result::Result<Address, gostd::Error> {
         if !cli::valid_alias(name) {
             return Err(bad_address(s, "$alias ([A-Za-z_][A-Za-z0-9_]*)"));
         }
-        return Ok(Address { kind: KIND_ALIAS, alias: name.to_string(), ..Default::default() });
+        return Ok(Address {
+            kind: KIND_ALIAS,
+            alias: name.to_string(),
+            ..Default::default()
+        });
     }
 
-    let mut a = Address { page_dup: 1, dup: 1, ..Default::default() };
+    let mut a = Address {
+        page_dup: 1,
+        dup: 1,
+        ..Default::default()
+    };
     let mut i;
     if s.starts_with("page") {
         a.kind = KIND_PAGE;
@@ -171,11 +182,10 @@ pub fn parse(s: &str) -> std::result::Result<Address, gostd::Error> {
     const PAGE: &str = "page<id> (page0, page5~2)";
     const MASTER_SHAPE: &str = "master<id>/s<id> (master2/s5)";
     const PAGE_SHAPE: &str = "page<id>/s<id> (page0/s5)";
-    const PAGE_CHILD: &str = "page<id>/s<id> or page<id>/layer:<name> (page0/s5, page0/layer:Connector)";
-    const MASTER_ROW: &str =
-        "master<id>/s<id>/prop:<name> or master<id>/s<id>/field:<n> (master2/s5/prop:Cost, master2/s5/field:1)";
-    const PAGE_ROW: &str =
-        "page<id>/s<id>/prop:<name> or page<id>/s<id>/field:<n> (page0/s5/prop:Cost, page0/s5/field:1)";
+    const PAGE_CHILD: &str =
+        "page<id>/s<id> or page<id>/layer:<name> (page0/s5, page0/layer:Connector)";
+    const MASTER_ROW: &str = "master<id>/s<id>/prop:<name> or master<id>/s<id>/field:<n> (master2/s5/prop:Cost, master2/s5/field:1)";
+    const PAGE_ROW: &str = "page<id>/s<id>/prop:<name> or page<id>/s<id>/field:<n> (page0/s5/prop:Cost, page0/s5/field:1)";
 
     let Some((id, next)) = scan_uint32(s, i) else {
         return bad(MASTER, PAGE);
@@ -301,22 +311,114 @@ mod tests {
     /// Every form parse accepts.
     #[test]
     fn parses_addresses() {
-        let one = Address { page_dup: 1, dup: 1, ..Default::default() };
-        let shape = Address { kind: KIND_SHAPE, shape: 5, ..one.clone() };
+        let one = Address {
+            page_dup: 1,
+            dup: 1,
+            ..Default::default()
+        };
+        let shape = Address {
+            kind: KIND_SHAPE,
+            shape: 5,
+            ..one.clone()
+        };
         for (s, want) in [
-            ("page0", Address { kind: KIND_PAGE, ..one.clone() }),
-            ("page5~2", Address { kind: KIND_PAGE, container: 5, page_dup: 2, ..one.clone() }),
-            ("master2", Address { kind: KIND_MASTER, container: 2, ..one.clone() }),
-            ("page0/s5~2", Address { dup: 2, ..shape.clone() }),
+            (
+                "page0",
+                Address {
+                    kind: KIND_PAGE,
+                    ..one.clone()
+                },
+            ),
+            (
+                "page5~2",
+                Address {
+                    kind: KIND_PAGE,
+                    container: 5,
+                    page_dup: 2,
+                    ..one.clone()
+                },
+            ),
+            (
+                "master2",
+                Address {
+                    kind: KIND_MASTER,
+                    container: 2,
+                    ..one.clone()
+                },
+            ),
+            (
+                "page0/s5~2",
+                Address {
+                    dup: 2,
+                    ..shape.clone()
+                },
+            ),
             ("page0/s5", shape.clone()),
-            ("master2/s5", Address { in_master: true, container: 2, ..shape.clone() }),
-            ("page0/s5/prop:A/B", Address { kind: KIND_PROP, name: "A/B".into(), ..shape.clone() }),
-            ("page0/layer:Connector", Address { kind: KIND_LAYER, name: "Connector".into(), ..one.clone() }),
-            ("page0/s5/field:2", Address { kind: KIND_FIELD, n: 2, ..shape.clone() }),
-            ("$box", Address { kind: KIND_ALIAS, alias: "box".into(), ..Default::default() }),
-            ("page5~2/s5", Address { container: 5, page_dup: 2, ..shape.clone() }),
-            ("page7/layer:", Address { kind: KIND_LAYER, container: 7, ..one.clone() }),
-            ("page0/s5~3/field:4", Address { kind: KIND_FIELD, dup: 3, n: 4, ..shape.clone() }),
+            (
+                "master2/s5",
+                Address {
+                    in_master: true,
+                    container: 2,
+                    ..shape.clone()
+                },
+            ),
+            (
+                "page0/s5/prop:A/B",
+                Address {
+                    kind: KIND_PROP,
+                    name: "A/B".into(),
+                    ..shape.clone()
+                },
+            ),
+            (
+                "page0/layer:Connector",
+                Address {
+                    kind: KIND_LAYER,
+                    name: "Connector".into(),
+                    ..one.clone()
+                },
+            ),
+            (
+                "page0/s5/field:2",
+                Address {
+                    kind: KIND_FIELD,
+                    n: 2,
+                    ..shape.clone()
+                },
+            ),
+            (
+                "$box",
+                Address {
+                    kind: KIND_ALIAS,
+                    alias: "box".into(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "page5~2/s5",
+                Address {
+                    container: 5,
+                    page_dup: 2,
+                    ..shape.clone()
+                },
+            ),
+            (
+                "page7/layer:",
+                Address {
+                    kind: KIND_LAYER,
+                    container: 7,
+                    ..one.clone()
+                },
+            ),
+            (
+                "page0/s5~3/field:4",
+                Address {
+                    kind: KIND_FIELD,
+                    dup: 3,
+                    n: 4,
+                    ..shape.clone()
+                },
+            ),
         ] {
             assert_eq!(parse(s).unwrap(), want, "{s}");
         }

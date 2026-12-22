@@ -40,7 +40,15 @@ impl Workspace {
     /// it when absent or when the part's root has changed since.
     pub(crate) fn root_record_for(&self, part: &str, root: Node) -> Rc<RootRecord> {
         let mut roots = self.roots.borrow_mut();
-        let new = || Rc::new(RootRecord { root, decls: RefCell::default(), list: RefCell::default(), tokens: RefCell::default(), mc: RefCell::default() });
+        let new = || {
+            Rc::new(RootRecord {
+                root,
+                decls: RefCell::default(),
+                list: RefCell::default(),
+                tokens: RefCell::default(),
+                mc: RefCell::default(),
+            })
+        };
         let r = roots.entry(plan::part_key(part)).or_insert_with(new);
         if r.root != root {
             *r = new();
@@ -121,7 +129,11 @@ impl RootRecord {
         let root = self.root;
         let list = self.list.borrow().clone();
         let tokens = self.tokens.borrow().clone();
-        let kept: Vec<String> = tokens.iter().filter(|t| u.made.contains(*t)).cloned().collect();
+        let kept: Vec<String> = tokens
+            .iter()
+            .filter(|t| u.made.contains(*t))
+            .cloned()
+            .collect();
         if !list.is_empty() && kept.len() < tokens.len() {
             if kept.is_empty() {
                 root.restore_attr(&list);
@@ -150,7 +162,15 @@ impl RootRecord {
 /// whose value lists prefixes or qualified names (ECMA-376 Part 3): a
 /// prefix it names is in use.
 fn is_mc_list(local: &str) -> bool {
-    matches!(local, "Ignorable" | "ProcessContent" | "MustUnderstand" | "Requires" | "PreserveElements" | "PreserveAttributes")
+    matches!(
+        local,
+        "Ignorable"
+            | "ProcessContent"
+            | "MustUnderstand"
+            | "Requires"
+            | "PreserveElements"
+            | "PreserveAttributes"
+    )
 }
 
 /// uses are the prefixes a part's content uses, as

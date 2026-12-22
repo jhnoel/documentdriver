@@ -15,7 +15,10 @@ pub const MAX_SHOWN_SIZE_TWIPS: i64 = 2000000;
 /// none.
 pub fn run_font(n: impl Into<Option<Node>>) -> Option<Cow<'static, str>> {
     let n = n.into()?;
-    ["ascii", "hAnsi"].into_iter().filter_map(|a| attr(n, a)).find(|v| !unquoted(v).is_empty())
+    ["ascii", "hAnsi"]
+        .into_iter()
+        .filter_map(|a| attr(n, a))
+        .find(|v| !unquoted(v).is_empty())
 }
 
 /// unquoted returns font name v without the space, and then the quotes,
@@ -44,7 +47,9 @@ pub(crate) fn font_shown(v: &str) -> bool {
 /// the run's other properties: the text shows what it inherits.
 pub fn bad_run_value(n: impl Into<Option<Node>>) -> &'static str {
     // By local name, as read collects run properties.
-    let Some(n) = n.into().filter(|&n| is_element(n)) else { return "" };
+    let Some(n) = n.into().filter(|&n| is_element(n)) else {
+        return "";
+    };
     let bad = |ctype: &str, val: &str| ooxml_schema::check_attr(ctype, "val", val).is_err();
     let stored = attr(n, "val");
     let (has, val) = (stored.is_some(), stored.as_deref().unwrap_or(""));
@@ -61,7 +66,9 @@ pub fn bad_run_value(n: impl Into<Option<Node>>) -> &'static str {
         {
             "not a font size read can show (0.5pt to 100000pt)"
         }
-        "rFonts" if run_font(n).is_some_and(|name| !font_shown(&name)) => "a font name CSS cannot hold",
+        "rFonts" if run_font(n).is_some_and(|name| !font_shown(&name)) => {
+            "a font name CSS cannot hold"
+        }
         _ => "",
     }
 }
@@ -70,7 +77,11 @@ pub fn bad_run_value(n: impl Into<Option<Node>>) -> &'static str {
 /// element and the value, the font name for a w:rFonts.
 pub fn bad_run_value_shown(n: Node) -> String {
     let local = n.local();
-    let v = if local == "rFonts" { run_font(n).unwrap_or_default() } else { attr_or(n, "val") };
+    let v = if local == "rFonts" {
+        run_font(n).unwrap_or_default()
+    } else {
+        attr_or(n, "val")
+    };
     format!("w:{local} \"{v}\"")
 }
 

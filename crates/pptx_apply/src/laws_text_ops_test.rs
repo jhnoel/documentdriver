@@ -14,7 +14,14 @@ use pptx_ops_text::{self as text_ops, Body, Link};
 /// refused reports whether e is an error the text operations give for
 /// content they cannot write.
 fn refused(e: &gostd::Error) -> bool {
-    [text_ops::err_inexpressible(), text_ops::err_unsupported(), text_ops::err_crossing(), text_ops::err_no_match()].iter().any(|r| e.is(r))
+    [
+        text_ops::err_inexpressible(),
+        text_ops::err_unsupported(),
+        text_ops::err_crossing(),
+        text_ops::err_no_match(),
+    ]
+    .iter()
+    .any(|r| e.is(r))
 }
 
 /// set_html is the text.set of the object at an address.
@@ -28,7 +35,9 @@ fn html_suite(budget: usize) -> Suite<'static, String, String> {
     let shown = |o: &RawObj| Some(text(o, "html")).filter(|html| !html.is_empty());
     Suite {
         set: Box::new(|t, html| set_html(&t.addr, html)),
-        vary: Box::new(|_, t, html| text_ops::render_at(&agent_edit(&parsed(html, &t.addr)), &t.addr)),
+        vary: Box::new(|_, t, html| {
+            text_ops::render_at(&agent_edit(&parsed(html, &t.addr)), &t.addr)
+        }),
         refused: Box::new(refused),
         ..raw_suite("html", budget, shown, |_, html| html.clone())
     }
@@ -37,7 +46,12 @@ fn html_suite(budget: usize) -> Suite<'static, String, String> {
 /// html_of is the HTML the object at an address shows in the deck at path.
 fn html_of(path: &str, at: &str) -> String {
     let slides = read_raw_only(path, slide_of(at)).unwrap();
-    slides[0].objects.iter().find(|o| addr(o) == at).map(|o| text(o, "html")).unwrap_or_default()
+    slides[0]
+        .objects
+        .iter()
+        .find(|o| addr(o) == at)
+        .map(|o| text(o, "html"))
+        .unwrap_or_default()
 }
 
 /// OneOff runs single plans on one object of the deck at path.
@@ -65,7 +79,10 @@ impl OneOff<'_> {
     /// untargeted fails when dst differs from the deck in more than the
     /// object.
     fn untargeted(&self, dst: &str) {
-        untargeted(self.path, dst, &self.t.part, &*edit::units(), &|e| owns(&self.t, e)).unwrap_or_else(|e| panic!("{} {}: {e}", self.path, self.t.addr));
+        untargeted(self.path, dst, &self.t.part, &*edit::units(), &|e| {
+            owns(&self.t, e)
+        })
+        .unwrap_or_else(|e| panic!("{} {}: {e}", self.path, self.t.addr));
     }
 
     /// link wraps the first text run without a link in a new external one:
@@ -76,49 +93,99 @@ impl OneOff<'_> {
         // No deck holds the target, so its relationship is always new.
         const URL: &str = "https://example.invalid/pptx-law";
         let at = &self.t.addr;
-        let plain = b.paras.iter_mut().flat_map(|p| &mut p.runs).find(|r| !r.br && !r.text.is_empty() && r.fmt.link == Link::default());
+        let plain = b
+            .paras
+            .iter_mut()
+            .flat_map(|p| &mut p.runs)
+            .find(|r| !r.br && !r.text.is_empty() && r.fmt.link == Link::default());
         let Some(run) = plain else { return };
         run.fmt.link.href = URL.into();
         let want = text_ops::normalise(&text_ops::render_at(&b, at)).unwrap();
-        let Some(linked) = self.apply("link", set_html(at, &want), c) else { return };
+        let Some(linked) = self.apply("link", set_html(at, &want), c) else {
+            return;
+        };
         let rels = opc::rels_name(&self.t.part);
         let (mut before, mut after) = (parts(self.path).unwrap(), parts(&linked).unwrap());
         let (was, now) = (before.remove(&rels).unwrap(), after.remove(&rels).unwrap());
         for m in [&mut before, &mut after] {
             m.remove(&self.t.part).unwrap();
         }
-        assert!(before == after, "{} {at} link: a part beside the slide's changed", self.path);
+        assert!(
+            before == after,
+            "{} {at} link: a part beside the slide's changed",
+            self.path
+        );
         let count = |b: &[u8], what: &str| String::from_utf8_lossy(b).matches(what).count();
-        assert_eq!(count(&now, "<Relationship "), count(&was, "<Relationship ") + 1, "{} {at} link", self.path);
+        assert_eq!(
+            count(&now, "<Relationship "),
+            count(&was, "<Relationship ") + 1,
+            "{} {at} link",
+            self.path
+        );
         assert_eq!(count(&now, URL), 1, "{} {at} link", self.path);
         assert_eq!(html_of(&linked, at), want, "{} {at} link", self.path);
         c.add("text link", 1);
 
         let back = self.dir.file("unlink.pptx");
-        apply_plan(&linked, &back, &[set_html(at, html)]).unwrap_or_else(|e| panic!("{} {at} unlink: {e}", self.path));
+        apply_plan(&linked, &back, &[set_html(at, html)])
+            .unwrap_or_else(|e| panic!("{} {at} unlink: {e}", self.path));
         assert_eq!(html_of(&back, at), html, "{} {at} unlink", self.path);
-        assert!(parts(&back).unwrap()[&rels] == was, "{} {at} unlink: the link's relationship was not removed", self.path);
+        assert!(
+            parts(&back).unwrap()[&rels] == was,
+            "{} {at} unlink: the link's relationship was not removed",
+            self.path
+        );
         c.add("text unlink", 1);
     }
 
     /// replace replaces the first characters of the first run with text,
     /// at most four bytes of them.
     fn replace(&self, b: &Body, c: &mut Counts) {
-        let Some(run) = b.paras.iter().flat_map(|p| &p.runs).find(|r| !r.br && !r.text.is_empty()) else { return };
+        let Some(run) = b
+            .paras
+            .iter()
+            .flat_map(|p| &p.runs)
+            .find(|r| !r.br && !r.text.is_empty())
+        else {
+            return;
+        };
         let select = &run.text[..run.text.floor_char_boundary(4)];
-        let fields = [("select", select.into()), ("with", "«law»".into()), ("all", true.into())];
-        let Some(dst) = self.apply("replace", op("text.replace", &self.t.addr, &fields), c) else { return };
+        let fields = [
+            ("select", select.into()),
+            ("with", "«law»".into()),
+            ("all", true.into()),
+        ];
+        let Some(dst) = self.apply("replace", op("text.replace", &self.t.addr, &fields), c) else {
+            return;
+        };
         self.untargeted(&dst);
-        assert!(html_of(&dst, &self.t.addr).contains("«law»"), "{} {}: {select:?} not replaced", self.path, self.t.addr);
+        assert!(
+            html_of(&dst, &self.t.addr).contains("«law»"),
+            "{} {}: {select:?} not replaced",
+            self.path,
+            self.t.addr
+        );
         c.add("text replace", 1);
     }
 
     /// new_body gives a shape without text a body.
     fn new_body(&self, c: &mut Counts) {
         let html = "<p><b>law</b> text</p>";
-        let Some(dst) = self.apply("new body", op("object.set", &self.t.addr, &[("html", html.into())]), c) else { return };
+        let Some(dst) = self.apply(
+            "new body",
+            op("object.set", &self.t.addr, &[("html", html.into())]),
+            c,
+        ) else {
+            return;
+        };
         self.untargeted(&dst);
-        assert_eq!(html_of(&dst, &self.t.addr), html, "{} {}", self.path, self.t.addr);
+        assert_eq!(
+            html_of(&dst, &self.t.addr),
+            html,
+            "{} {}",
+            self.path,
+            self.t.addr
+        );
         c.add("text new body", 1);
     }
 }
@@ -129,18 +196,33 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     let (mut c, seed) = (Counts::default(), path.len() as u64);
     c.report("text.set", html_suite(budget).check(path, seed));
     let doc = private(path);
-    let Ok(slides) = read_raw(&doc.path) else { return c };
+    let Ok(slides) = read_raw(&doc.path) else {
+        return c;
+    };
     let ok = targetable(&doc.path, &slides).unwrap();
     let mut objects = Vec::new();
-    for (s, o) in slides.iter().flat_map(|s| s.objects.iter().map(move |o| (s, o))) {
+    for (s, o) in slides
+        .iter()
+        .flat_map(|s| s.objects.iter().map(move |o| (s, o)))
+    {
         let (html, kind) = (text(o, "html"), text(o, "kind"));
         if ok.contains(&addr(o)) && kind != "other" && (kind == "shape" || !html.is_empty()) {
-            objects.push((Target { part: s.part.clone(), addr: addr(o) }, html));
+            objects.push((
+                Target {
+                    part: s.part.clone(),
+                    addr: addr(o),
+                },
+                html,
+            ));
         }
     }
     let order = Rand::new_pcg(seed, 11).perm(objects.len());
     for (t, html) in order.into_iter().take(budget).map(|k| objects[k].clone()) {
-        let one = OneOff { path: &doc.path, dir: TempDir::new(), t };
+        let one = OneOff {
+            path: &doc.path,
+            dir: TempDir::new(),
+            t,
+        };
         if html.is_empty() {
             one.new_body(&mut c);
             continue;
@@ -153,7 +235,14 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
 }
 
 /// WANT is what every deck with text exercises.
-const WANT: [&str; 6] = ["text.set identity_plans", "text.set inverse_ok", "text.set atomic_stages", "text link", "text unlink", "text replace"];
+const WANT: [&str; 6] = [
+    "text.set identity_plans",
+    "text.set inverse_ok",
+    "text.set atomic_stages",
+    "text link",
+    "text unlink",
+    "text replace",
+];
 
 /// The text operations' laws on every committed fixture deck.
 #[test]
@@ -173,6 +262,14 @@ fn text_operation_laws() {
 fn text_operation_laws_equations() {
     let c = deck(&equation_deck(), 1000);
     c.want(&WANT);
-    assert_eq!((c.0["text.set inverse_ok"], c.0["text link"], c.0["text unlink"]), (2, 2, 2), "{c:?}");
+    assert_eq!(
+        (
+            c.0["text.set inverse_ok"],
+            c.0["text link"],
+            c.0["text unlink"]
+        ),
+        (2, 2, 2),
+        "{c:?}"
+    );
     assert!(!c.0.keys().any(|name| name.ends_with("refused")), "{c:?}");
 }

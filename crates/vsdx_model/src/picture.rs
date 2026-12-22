@@ -62,17 +62,24 @@ pub(crate) fn picture_of(
     cache: &mut HashMap<String, Rc<MediaFacts>>,
 ) {
     let id = rel_id(foreign);
-    let target = d.pkg.as_ref().filter(|_| !id.is_empty() && !part.is_empty()).and_then(|pkg| {
-        let rels = pkg.rels(part).ok()?;
-        let rel = rels.get(&id).filter(|rel| !rel.external())?;
-        let target = rels.target_part(&rel).ok()?;
-        (!target.is_empty() && pkg.has(&target)).then_some((pkg, target))
-    });
+    let target = d
+        .pkg
+        .as_ref()
+        .filter(|_| !id.is_empty() && !part.is_empty())
+        .and_then(|pkg| {
+            let rels = pkg.rels(part).ok()?;
+            let rel = rels.get(&id).filter(|rel| !rel.external())?;
+            let target = rels.target_part(&rel).ok()?;
+            (!target.is_empty() && pkg.has(&target)).then_some((pkg, target))
+        });
     let Some((pkg, target)) = target else {
         note(p, &o.id, "picture image relationship or part is missing");
         return;
     };
-    let f = cache.entry(target.clone()).or_insert_with(|| Rc::new(read_media(pkg, &target))).clone();
+    let f = cache
+        .entry(target.clone())
+        .or_insert_with(|| Rc::new(read_media(pkg, &target)))
+        .clone();
     let pic = PictureInfo {
         image: target,
         type_: f.typ.clone(),
@@ -83,7 +90,11 @@ pub(crate) fn picture_of(
         ..PictureInfo::default()
     };
     if f.px.is_none() {
-        omit(o, "media.px", format!("pixel size not derived for {}", f.typ));
+        omit(
+            o,
+            "media.px",
+            format!("pixel size not derived for {}", f.typ),
+        );
     }
     crop_of(o, &pic, r, s);
     o.picture.replace(Some(Rc::new(pic)));
@@ -97,7 +108,13 @@ pub(crate) fn read_media(pkg: &Rc<opc::Package>, name: &str) -> MediaFacts {
         return f;
     };
     f.typ = pt.content_type().unwrap_or_default();
-    let mut w = MediaWriter { hash: Sha256::new(), head: HeadWriter { max: HEADER_PREFIX, ..HeadWriter::default() } };
+    let mut w = MediaWriter {
+        hash: Sha256::new(),
+        head: HeadWriter {
+            max: HEADER_PREFIX,
+            ..HeadWriter::default()
+        },
+    };
     let Ok(n) = pt.write_to(&mut w) else {
         return f;
     };
@@ -148,7 +165,9 @@ impl HeadWriter {
 
     /// keep keeps what of b fits under max.
     fn keep(&mut self, b: &[u8]) {
-        let room = usize::try_from(self.max).unwrap_or(0).saturating_sub(self.b.len());
+        let room = usize::try_from(self.max)
+            .unwrap_or(0)
+            .saturating_sub(self.b.len());
         self.b.extend_from_slice(&b[..room.min(b.len())]);
     }
 }
@@ -169,13 +188,26 @@ pub fn header_px(typ: &str, head: &[u8]) -> Option<[i64; 2]> {
 /// ImgWidth*b, likewise for the height): l = -100b, r = 100 - 100/a - l;
 /// b and t likewise. No Img cells shows no crop; other forms omit crop.
 pub(crate) fn crop_of(o: &Object, pic: &PictureInfo, r: &Resolver, s: &Shape) {
-    let get = |name| r.cell(Some(s), &vsdx_sheet::shape_cell(name)).map(|(c, _)| c.f);
-    let cells = [get("ImgWidth"), get("ImgHeight"), get("ImgOffsetX"), get("ImgOffsetY")];
+    let get = |name| {
+        r.cell(Some(s), &vsdx_sheet::shape_cell(name))
+            .map(|(c, _)| c.f)
+    };
+    let cells = [
+        get("ImgWidth"),
+        get("ImgHeight"),
+        get("ImgOffsetX"),
+        get("ImgOffsetY"),
+    ];
     if cells.iter().all(Option::is_none) {
         return;
     }
     let [wf, hf, xf, yf] = cells.map(Option::unwrap_or_default);
-    let form = (factor(&wf, "Width"), factor(&hf, "Height"), factor(&xf, "ImgWidth"), factor(&yf, "ImgHeight"));
+    let form = (
+        factor(&wf, "Width"),
+        factor(&hf, "Height"),
+        factor(&xf, "ImgWidth"),
+        factor(&yf, "ImgHeight"),
+    );
     let (Some(a), Some(c), Some(bx), Some(by)) = form else {
         omit(o, "crop", "Img cells not in the crop form");
         return;

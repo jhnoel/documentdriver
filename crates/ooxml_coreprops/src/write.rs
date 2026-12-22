@@ -27,14 +27,42 @@ pub type Values = BTreeMap<String, String>;
 
 /// Of returns the Values of document.set_properties's seven fields, in
 /// the operation's field order; a nil field is left out.
-pub fn of(title: Option<&str>, subject: Option<&str>, creator: Option<&str>, keywords: Option<&str>, description: Option<&str>, category: Option<&str>, content_status: Option<&str>) -> Values {
-    let given = [title, subject, creator, keywords, description, category, content_status];
-    WRITABLE.iter().zip(given).filter_map(|(k, v)| Some((k.to_string(), v?.to_string()))).collect()
+pub fn of(
+    title: Option<&str>,
+    subject: Option<&str>,
+    creator: Option<&str>,
+    keywords: Option<&str>,
+    description: Option<&str>,
+    category: Option<&str>,
+    content_status: Option<&str>,
+) -> Values {
+    let given = [
+        title,
+        subject,
+        creator,
+        keywords,
+        description,
+        category,
+        content_status,
+    ];
+    WRITABLE
+        .iter()
+        .zip(given)
+        .filter_map(|(k, v)| Some((k.to_string(), v?.to_string())))
+        .collect()
 }
 
 /// writable are the keys document.set_properties writes, in its field
 /// order (Of's parameters).
-pub(crate) static WRITABLE: &[&str] = &["title", "subject", "creator", "keywords", "description", "category", "content_status"];
+pub(crate) static WRITABLE: &[&str] = &[
+    "title",
+    "subject",
+    "creator",
+    "keywords",
+    "description",
+    "category",
+    "content_status",
+];
 
 /// AddPart adds a new part of a content type to the package and relates
 /// it from the package with a relationship of type relType, each declared
@@ -45,7 +73,12 @@ pub type AddPart<'a> = dyn FnMut(&str, &[u8], &str, &str) -> Result<()> + 'a;
 
 /// Relate adds a relationship of type relType from the package to part
 /// name, declaring the package relationships part in w.
-pub fn relate(pkg: &Rc<opc::Package>, w: &ooxml_edit::Workspace, rel_type: &str, name: &str) -> Result<()> {
+pub fn relate(
+    pkg: &Rc<opc::Package>,
+    w: &ooxml_edit::Workspace,
+    rel_type: &str,
+    name: &str,
+) -> Result<()> {
     let rels = pkg.rels("/")?;
     w.declare_part(&rels.name());
     rels.add(rel_type, trim_slash(name), false)?;
@@ -56,7 +89,10 @@ pub fn relate(pkg: &Rc<opc::Package>, w: &ooxml_edit::Workspace, rel_type: &str,
 /// not a writable property, or a value XML cannot hold. path is the key.
 pub fn check(v: &Values) -> Option<(String, String)> {
     if v.is_empty() {
-        return Some(("document.set_properties takes at least one property".to_string(), String::new()));
+        return Some((
+            "document.set_properties takes at least one property".to_string(),
+            String::new(),
+        ));
     }
     for f in FIELDS {
         let Some(s) = v.get(f.key) else {
@@ -92,7 +128,12 @@ pub(crate) fn field(key: &str) -> Option<&'static Field> {
 /// property is at fault. Core properties that cannot be read (an
 /// *UnreadableError) are refused at the operation with Refused as the
 /// message and what is wrong with the part as the detail.
-pub fn set(pkg: &Rc<opc::Package>, w: &Rc<ooxml_edit::Workspace>, v: &Values, add_part: &mut AddPart<'_>) -> Result<bool> {
+pub fn set(
+    pkg: &Rc<opc::Package>,
+    w: &Rc<ooxml_edit::Workspace>,
+    v: &Values,
+    add_part: &mut AddPart<'_>,
+) -> Result<bool> {
     if let Some((msg, path)) = check(v) {
         return Err(cli::Error::new(cli::CODE_INVALID_OPERATION, &path, msg).into());
     }
@@ -133,7 +174,12 @@ pub fn set(pkg: &Rc<opc::Package>, w: &Rc<ooxml_edit::Workspace>, v: &Values, ad
             h.set_text(e, val)?;
             continue;
         }
-        let frag = format!("<{0}:{1}>{2}</{0}:{1}>", f.prefix, f.local, ooxml_xmlscan::escape_text(val));
+        let frag = format!(
+            "<{0}:{1}>{2}</{0}:{1}>",
+            f.prefix,
+            f.local,
+            ooxml_xmlscan::escape_text(val)
+        );
         let ns = BTreeMap::from([(f.prefix.to_string(), f.space.to_string())]);
         let nodes = w.parse(root, frag.as_bytes(), &ns)?;
         let [node] = nodes[..] else {
@@ -151,12 +197,17 @@ pub fn set(pkg: &Rc<opc::Package>, w: &Rc<ooxml_edit::Workspace>, v: &Values, ad
 /// package does not relate as its core properties.
 pub(crate) fn create(pkg: &Rc<opc::Package>, add_part: &mut AddPart<'_>) -> Result<String> {
     if let Err(e) = pkg.registers_types() {
-        let detail = e.with_as(opc::ContentTypesError::detail).unwrap_or_else(|| e.to_string());
+        let detail = e
+            .with_as(opc::ContentTypesError::detail)
+            .unwrap_or_else(|| e.to_string());
         let msg = "a core properties part must be added, but the package's content types cannot be edited safely";
-        return Err(cli::Error::new(cli::CODE_UNREADABLE_TARGET, "", msg).with_detail(detail).into());
+        return Err(cli::Error::new(cli::CODE_UNREADABLE_TARGET, "", msg)
+            .with_detail(detail)
+            .into());
     }
     if let Err(e) = pkg.rels("/") {
-        let msg = "a core properties part must be added, but the package relationships cannot be read";
+        let msg =
+            "a core properties part must be added, but the package relationships cannot be read";
         return Err(cli::because(cli::CODE_UNREADABLE_TARGET, "", msg, &e).into());
     }
     if pkg.has(PART_NAME) {
@@ -181,6 +232,9 @@ pub(crate) fn create(pkg: &Rc<opc::Package>, add_part: &mut AddPart<'_>) -> Resu
 /// operation, Refused as its message and what is wrong as its detail.
 pub(crate) fn refuse(err: &gostd::Error) -> gostd::Error {
     let detail = unreadable_of(err).detail;
-    let e = cli::Error { cause: Some(err.clone()), ..cli::Error::new(cli::CODE_UNREADABLE_TARGET, "", REFUSED) };
+    let e = cli::Error {
+        cause: Some(err.clone()),
+        ..cli::Error::new(cli::CODE_UNREADABLE_TARGET, "", REFUSED)
+    };
     e.with_detail(detail).into()
 }

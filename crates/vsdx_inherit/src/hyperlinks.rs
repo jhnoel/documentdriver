@@ -30,7 +30,8 @@ impl Resolver {
     pub fn hyperlinks(&self, s: Option<&Shape>) -> Vec<Hyperlink> {
         let mut out = Vec::new();
         for row in self.rows(s, vsdx_vsd::SECTION_HYPERLINK) {
-            let cell = |name: &'static str| self.cell(s, &row.key.with_cell(name)).map(|(c, _)| c.v);
+            let cell =
+                |name: &'static str| self.cell(s, &row.key.with_cell(name)).map(|(c, _)| c.v);
             let text = |name: &'static str| cell(name).unwrap_or_default().into_owned();
             let mut bad = Vec::new();
             let mut flag = |name: &'static str| {

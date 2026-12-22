@@ -37,7 +37,13 @@ pub(crate) fn round_trip_cases() -> Vec<(&'static str, String)> {
 
 fn many_attrs(n: usize) -> String {
     (0..n)
-        .map(|i| format!(" a{}{}{i}=\"v\"", "x".repeat(i % 7), char::from(b'a' + (i % 26) as u8)))
+        .map(|i| {
+            format!(
+                " a{}{}{i}=\"v\"",
+                "x".repeat(i % 7),
+                char::from(b'a' + (i % 26) as u8)
+            )
+        })
         .collect()
 }
 
@@ -59,9 +65,15 @@ pub(crate) fn rebuild_all(d: Document) {
 fn round_trip() {
     for (name, input) in round_trip_cases() {
         let doc = parse(input.as_bytes()).unwrap();
-        assert!(doc.bytes() == input.as_bytes(), "{name}: untouched round trip differs");
+        assert!(
+            doc.bytes() == input.as_bytes(),
+            "{name}: untouched round trip differs"
+        );
         rebuild_all(doc);
-        assert!(doc.bytes() == input.as_bytes(), "{name}: rebuilt round trip differs");
+        assert!(
+            doc.bytes() == input.as_bytes(),
+            "{name}: rebuilt round trip differs"
+        );
     }
 }
 
@@ -76,7 +88,10 @@ fn malformed() {
         ("mismatched", br#"<a></b>"#),
         ("stray end", br#"<a/></a>"#),
         ("dup attr", br#"<a x="1" x="2"/>"#),
-        ("dup expanded attr", br#"<a xmlns:p="u" xmlns:q="u" p:x="1" q:x="2"/>"#),
+        (
+            "dup expanded attr",
+            br#"<a xmlns:p="u" xmlns:q="u" p:x="1" q:x="2"/>"#,
+        ),
         ("unquoted", br#"<a x=1/>"#),
         ("no space between attrs", br#"<a x="1"y="2"/>"#),
         ("lt in attr", br#"<a x="<"/>"#),
@@ -87,7 +102,10 @@ fn malformed() {
         ("undeclared prefix", br#"<p:a/>"#),
         ("undeclared attr prefix", br#"<a r:id="x"/>"#),
         ("decl not first", br#" <?xml version="1.0"?><a/>"#),
-        ("decl bad encoding", br#"<?xml version="1.0" encoding="UTF-16"?><a/>"#),
+        (
+            "decl bad encoding",
+            br#"<?xml version="1.0" encoding="UTF-16"?><a/>"#,
+        ),
         ("cdata end in text", br#"<a>]]></a>"#),
         ("double dash comment", br#"<a><!-- a -- b --></a>"#),
         ("control char", b"<a>\x01</a>"),
@@ -111,9 +129,18 @@ fn malformed() {
 #[test]
 fn invalid_bytes() {
     let at = |b: &[u8]| parse(b).unwrap_err().to_string();
-    assert_eq!(at(b"<a>\n\xff</a>"), "xml: line 2 (offset 4): invalid character or UTF-8 encoding");
-    assert_eq!(at(b"<a>\x01\n\xff</a>"), "xml: line 1 (offset 3): invalid character or UTF-8 encoding");
-    assert_eq!(at("<a>\u{ffff}</a>".as_bytes()), "xml: line 1 (offset 3): invalid character or UTF-8 encoding");
+    assert_eq!(
+        at(b"<a>\n\xff</a>"),
+        "xml: line 2 (offset 4): invalid character or UTF-8 encoding"
+    );
+    assert_eq!(
+        at(b"<a>\x01\n\xff</a>"),
+        "xml: line 1 (offset 3): invalid character or UTF-8 encoding"
+    );
+    assert_eq!(
+        at("<a>\u{ffff}</a>".as_bytes()),
+        "xml: line 1 (offset 3): invalid character or UTF-8 encoding"
+    );
 }
 
 #[test]
@@ -129,7 +156,12 @@ fn spans() {
 
 #[test]
 fn decode() {
-    let r = parse_string("<r a=\"x&#10;y\nz\t&amp;\" b='&apos;'>p\r\nq &lt;&#x41;<![CDATA[&amp;]]></r>").unwrap().root().unwrap();
+    let r = parse_string(
+        "<r a=\"x&#10;y\nz\t&amp;\" b='&apos;'>p\r\nq &lt;&#x41;<![CDATA[&amp;]]></r>",
+    )
+    .unwrap()
+    .root()
+    .unwrap();
     assert_eq!(r.attr("a").unwrap(), "x\ny z &");
     assert_eq!(r.attr("b").unwrap(), "'");
     assert_eq!(r.text(), "p\nq <A&amp;");
@@ -146,7 +178,12 @@ fn check_reports_the_line() {
 /// More attributes than are compared one by one.
 #[test]
 fn many_duplicate_attributes() {
-    let tag = |extra: &str| format!("<r xmlns:p=\"u\" xmlns:q=\"u\"{}{extra}/>", many_attrs(100).replace(" a", " p:a"));
+    let tag = |extra: &str| {
+        format!(
+            "<r xmlns:p=\"u\" xmlns:q=\"u\"{}{extra}/>",
+            many_attrs(100).replace(" a", " p:a")
+        )
+    };
     check(tag("").as_bytes()).unwrap();
     let err = |s: &str| check(tag(s).as_bytes()).unwrap_err().to_string();
     assert!(err(" p:aa0=\"\"").contains("duplicate attribute p:aa0"));

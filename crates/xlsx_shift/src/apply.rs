@@ -1,6 +1,6 @@
 use crate::*;
-use gostd::errorf;
 use gostd::ErrorValue as _;
+use gostd::errorf;
 use gostd::strings;
 use gostd::{Error, Result};
 use std::collections::BTreeMap;
@@ -80,17 +80,28 @@ pub struct Report {
 /// (ruling C2).
 pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Report> {
     let s = ws.sheet(&e.sheet)?;
-    let e = &xlsx_formula::Edit { sheet: s.name(), ..e.clone() };
-    let mut sh = Rc::new(xlsx_formula::Sheets { own: e.sheet.clone(), order: ws.order() });
+    let e = &xlsx_formula::Edit {
+        sheet: s.name(),
+        ..e.clone()
+    };
+    let mut sh = Rc::new(xlsx_formula::Sheets {
+        own: e.sheet.clone(),
+        order: ws.order(),
+    });
     guard_parts(ws, &s, e).map_err(|err| shift_error(&err, &e.sheet))?;
     let mut pieces = s.pieces()?;
-    let mut report = Report { adjusted: BTreeMap::from([(e.sheet.clone(), 0)]), ..Default::default() };
+    let mut report = Report {
+        adjusted: BTreeMap::from([(e.sheet.clone(), 0)]),
+        ..Default::default()
+    };
     let mut add_stats = |name: &str, stats: &Stats| {
         if stats.adjusted.get() != 0 {
             *report.adjusted.entry(name.to_string()).or_default() += stats.adjusted.get();
         }
         for cell in stats.ref_errors.borrow().iter() {
-            report.ref_errors.push(xlsx_formula::sheet_prefix(name, "") + cell);
+            report
+                .ref_errors
+                .push(xlsx_formula::sheet_prefix(name, "") + cell);
         }
     };
     // held is what the sheet holds past its grid after e (ruling B52):
@@ -130,7 +141,8 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
         p.xml = out.into();
         add_stats(&e.sheet, &stats);
     }
-    let (new_cols, later) = restore_held(&mut pieces, sd_piece, cols_piece, &back, &held).map_err(|err| shift_error(&err, &e.sheet))?;
+    let (new_cols, later) = restore_held(&mut pieces, sd_piece, cols_piece, &back, &held)
+        .map_err(|err| shift_error(&err, &e.sheet))?;
     struct SheetEdits {
         name: String,
         edits: Vec<FormulaEdit>,
@@ -140,7 +152,9 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
     }
     let mut others = Vec::new();
     for ref_ in ws.sheets() {
-        if strings::equal_fold(&ref_.name, &e.sheet) || ref_.kind != xlsx_edit::SheetKind::KindWorksheet {
+        if strings::equal_fold(&ref_.name, &e.sheet)
+            || ref_.kind != xlsx_edit::SheetKind::KindWorksheet
+        {
             continue;
         }
         Rc::make_mut(&mut sh).own = ref_.name.clone();
@@ -158,11 +172,16 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
             }
         };
         let text = other.text()?;
-        let (edits, stats) = other_sheet(&text, &sh, e).map_err(|err| shift_error(&err, &e.sheet))?;
+        let (edits, stats) =
+            other_sheet(&text, &sh, e).map_err(|err| shift_error(&err, &e.sheet))?;
         add_stats(&ref_.name, &stats);
         let elems = other_elements_(&other, &sh, e, &mut add_stats)?;
         if !edits.is_empty() || !elems.is_empty() {
-            others.push(SheetEdits { name: ref_.name.clone(), edits, elems });
+            others.push(SheetEdits {
+                name: ref_.name.clone(),
+                edits,
+                elems,
+            });
         }
         ws.release(&ref_.name);
     }
@@ -173,13 +192,23 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
         let (text, ref_error) = defined_name(&name.text, &sh, e)
             .or_else(|err| {
                 let id = xlsx_model::name_id(&name.sheet, &name.name);
-                unlexed(Some(&err), &mut Unlexed { target: id.clone(), where_: id, ..Default::default() }, &name.text)?;
+                unlexed(
+                    Some(&err),
+                    &mut Unlexed {
+                        target: id.clone(),
+                        where_: id,
+                        ..Default::default()
+                    },
+                    &name.text,
+                )?;
                 Err(err)
             })
             .map_err(|err| shift_error(&err, &e.sheet))?;
         name_texts.push(text);
         if ref_error {
-            report.ref_errors.push(xlsx_model::name_id(&name.sheet, &name.name));
+            report
+                .ref_errors
+                .push(xlsx_model::name_id(&name.sheet, &name.name));
         }
     }
     let tables = ws.tables(&e.sheet)?;
@@ -210,10 +239,15 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
     let mut name_edits = Vec::new();
     for (i, (name, text)) in names.iter().zip(name_texts).enumerate() {
         if text != name.text {
-            name_edits.push(xlsx_edit::NameText { index: i as i64, text });
+            name_edits.push(xlsx_edit::NameText {
+                index: i as i64,
+                text,
+            });
             if name.local_id >= -1 {
                 // A name in no scope (an invalid localSheetId) has no address.
-                report.names.push(xlsx_model::name_id(&name.sheet, &name.name));
+                report
+                    .names
+                    .push(xlsx_model::name_id(&name.sheet, &name.name));
             }
         }
     }
@@ -233,14 +267,23 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
 /// list (OtherExtLst: x14 conditional formats, validations and
 /// sparklines, ruling C9), by local name, only those that change, with
 /// their stats given to addStats. It writes nothing.
-pub(crate) fn other_elements_(s: &xlsx_edit::Sheet, sh: &xlsx_formula::Sheets, e: &xlsx_formula::Edit, add_stats: &mut dyn FnMut(&str, &Stats)) -> Result<std::collections::BTreeMap<String, String>> {
+pub(crate) fn other_elements_(
+    s: &xlsx_edit::Sheet,
+    sh: &xlsx_formula::Sheets,
+    e: &xlsx_formula::Edit,
+    add_stats: &mut dyn FnMut(&str, &Stats),
+) -> Result<std::collections::BTreeMap<String, String>> {
     let mut elems = BTreeMap::new();
     for local in ["conditionalFormatting", "dataValidations", "extLst"] {
         let Some(xml) = s.element(local)? else {
             continue;
         };
-        let (out, stats) = if local == "extLst" { other_ext_lst(&xml, sh, e) } else { other_elements(local, &xml, sh, e) }
-            .map_err(|err| shift_error(&err, &e.sheet))?;
+        let (out, stats) = if local == "extLst" {
+            other_ext_lst(&xml, sh, e)
+        } else {
+            other_elements(local, &xml, sh, e)
+        }
+        .map_err(|err| shift_error(&err, &e.sheet))?;
         add_stats(&sh.own, &stats);
         if out != xml {
             elems.insert(local.to_string(), out);
@@ -257,24 +300,39 @@ pub(crate) fn other_elements_(s: &xlsx_edit::Sheet, sh: &xlsx_formula::Sheets, e
 /// adjust safely: the op's own target is unreadable (contract §10), never
 /// an internal error.
 pub(crate) fn shift_error(err: &Error, sheet: &str) -> Error {
-    if let Some(u) = err.with_as(|u: &Unlexed| xlsx_edit::Unreadable { target: u.target.clone(), detail: u.message() }) {
+    if let Some(u) = err.with_as(|u: &Unlexed| xlsx_edit::Unreadable {
+        target: u.target.clone(),
+        detail: u.message(),
+    }) {
         return Error::of(u);
     }
-    if let Some(r) = err.with_as(|r: &xlsx_formula::Refusal| Refused { construct: format!("a reference ({})", r.reason) }) {
+    if let Some(r) = err.with_as(|r: &xlsx_formula::Refusal| Refused {
+        construct: format!("a reference ({})", r.reason),
+    }) {
         return r.into();
     }
     if err.find::<Refused>().is_some() || err.find::<xlsx_edit::Unreadable>().is_some() {
         return err.clone();
     }
-    Error::of(xlsx_edit::Unreadable { target: xlsx_model::sheet_id(sheet), detail: err.to_string() })
+    Error::of(xlsx_edit::Unreadable {
+        target: xlsx_model::sheet_id(sheet),
+        detail: err.to_string(),
+    })
 }
 
 /// guardParts checks each relationship separately, including multiple drawings.
-pub(crate) fn guard_parts(ws: &xlsx_edit::Workspace, s: &xlsx_edit::Sheet, e: &xlsx_formula::Edit) -> Result<()> {
+pub(crate) fn guard_parts(
+    ws: &xlsx_edit::Workspace,
+    s: &xlsx_edit::Sheet,
+    e: &xlsx_formula::Edit,
+) -> Result<()> {
     let sheet_part = s.part_name();
     for source in [sheet_part.clone(), ws.workbook_part()] {
         let rels = ws.package().rels(&source).map_err(|err| {
-            Error::of(xlsx_edit::Unreadable { target: xlsx_model::sheet_id(&s.name()), detail: format!("relationships cannot be read: {err}") })
+            Error::of(xlsx_edit::Unreadable {
+                target: xlsx_model::sheet_id(&s.name()),
+                detail: format!("relationships cannot be read: {err}"),
+            })
         })?;
         for rel in rels.all() {
             let is = |want| ooxml_ctypes::is(&rel.type_, want);
@@ -301,7 +359,9 @@ pub(crate) fn guard_parts(ws: &xlsx_edit::Workspace, s: &xlsx_edit::Sheet, e: &x
                 put = Some(|p, text| p.external_links = vec![text]);
             }
             if let (Some(put), false) = (put, rel.external()) {
-                let part = rels.target_part(&rel).map_err(|err| errorf!(wrap err; "resolve guard relationship: {err}"))?;
+                let part = rels
+                    .target_part(&rel)
+                    .map_err(|err| errorf!(wrap err; "resolve guard relationship: {err}"))?;
                 text = ws.part_text(&part)?;
                 put(&mut p, &text);
             }

@@ -51,13 +51,17 @@ impl<'a> Reader<'a> {
             ReadError::Eof => ReadError::UnexpectedEof,
             e => e,
         };
-        let Some(&[cmf, flg]) = data.first_chunk() else { return Err(end) };
+        let Some(&[cmf, flg]) = data.first_chunk() else {
+            return Err(end);
+        };
         if cmf & 0x0f != 8 || cmf >> 4 > 7 || u16::from_be_bytes([cmf, flg]) % 31 != 0 {
             return Err(errors::new("zlib: invalid header").into());
         }
         let mut header = 2;
         if flg & 0x20 != 0 {
-            let Some(&id) = data[2..].first_chunk() else { return Err(end) };
+            let Some(&id) = data[2..].first_chunk() else {
+                return Err(end);
+            };
             if u32::from_be_bytes(id) != Adler32::new().sum() {
                 return Err(errors::new("zlib: invalid dictionary").into());
             }

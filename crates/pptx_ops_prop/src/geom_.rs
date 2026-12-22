@@ -24,9 +24,12 @@ pub struct GeomVal {
     pub custom: bool,
 }
 
-pub(crate) static PATH_SP_PR: LazyLock<edit::Path> = LazyLock::new(|| ooxml_edit::Path(vec![edit::p("spPr")]));
-pub(crate) static PATH_PRST: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_SP_PR, edit::a("prstGeom")));
-pub(crate) static PATH_AV_LST: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_PRST, edit::a("avLst")));
+pub(crate) static PATH_SP_PR: LazyLock<edit::Path> =
+    LazyLock::new(|| ooxml_edit::Path(vec![edit::p("spPr")]));
+pub(crate) static PATH_PRST: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_SP_PR, edit::a("prstGeom")));
+pub(crate) static PATH_AV_LST: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_PRST, edit::a("avLst")));
 
 /// Geometry returns the geometry codec. Its read half is derive.ReadGeom
 /// over the object's inheritance chain, as in the read model. Writes go to
@@ -41,7 +44,11 @@ pub fn geometry() -> Codec<GeomVal> {
         read: Rc::new(read_geom),
         write: Rc::new(write_geom),
         show: Rc::new(|g: &GeomVal| {
-            let shown = pptx_derive::Geom { preset: g.preset.clone(), custom: g.custom, ..Default::default() };
+            let shown = pptx_derive::Geom {
+                preset: g.preset.clone(),
+                custom: g.custom,
+                ..Default::default()
+            };
             let mut s = format!("geom={}", show::geom(&shown));
             if !g.adj.is_empty() {
                 s += " adj=";
@@ -59,7 +66,14 @@ pub(crate) fn read_geom(h: &Handle, i: i64) -> Val<GeomVal> {
         Err(err) => return pptx_derive::missing(&err.to_string()),
     };
     match pptx_derive::read_geom(&chain) {
-        Some((g, origin)) => pptx_derive::got(&GeomVal { preset: g.preset, adj: g.adj, custom: g.custom }, &origin),
+        Some((g, origin)) => pptx_derive::got(
+            &GeomVal {
+                preset: g.preset,
+                adj: g.adj,
+                custom: g.custom,
+            },
+            &origin,
+        ),
         None => pptx_derive::missing("no prstGeom or custGeom on the object or its placeholders"),
     }
 }
@@ -107,12 +121,20 @@ pub(crate) fn write_adj(h: &Handle, adj: &[pptx_derive::Adjust]) -> Result<()> {
     h.ensure(&PATH_PRST, &edit::a("avLst"))?;
     let want: HashSet<&str> = adj.iter().map(|a| a.name.as_str()).collect();
     h.remove_children(&PATH_AV_LST, &mut |n| {
-        !want.contains(&*n.attr("name").unwrap_or_default()) || !pptx_derive::is(n, pptx_derive::DML, "gd")
+        !want.contains(&*n.attr("name").unwrap_or_default())
+            || !pptx_derive::is(n, pptx_derive::DML, "gd")
     })?;
     let have = pptx_derive::read_adj(h.find_in(0, &PATH_AV_LST));
     for a in adj {
         if !have.iter().any(|x| x.name == a.name) {
-            h.append_each(&PATH_AV_LST, &edit::a("gd"), &[["name".into(), a.name.clone()], ["fmla".into(), a.fmla.clone()]])?;
+            h.append_each(
+                &PATH_AV_LST,
+                &edit::a("gd"),
+                &[
+                    ["name".into(), a.name.clone()],
+                    ["fmla".into(), a.fmla.clone()],
+                ],
+            )?;
         }
     }
     // Existing guides: their formula, by name, in every branch.
@@ -128,7 +150,10 @@ pub fn name() -> Codec<String> {
     Codec {
         name: "name".into(),
         read: Rc::new(|h: &Handle, i| match h.c_nv_pr(i) {
-            Some(n) => pptx_derive::got(&n.attr("name").unwrap_or_default().into_owned(), pptx_derive::FROM_SLIDE),
+            Some(n) => pptx_derive::got(
+                &n.attr("name").unwrap_or_default().into_owned(),
+                pptx_derive::FROM_SLIDE,
+            ),
             None => pptx_derive::missing("no cNvPr"),
         }),
         write: Rc::new(|h: &Handle, v: &String| h.set_c_nv_pr_attr("name", v)),

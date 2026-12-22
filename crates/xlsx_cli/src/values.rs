@@ -28,5 +28,5 @@ naming the formula's cell. A legacy array formula (Ctrl+Shift+Enter) is
 shown the same way with "array":"cse" on its own cell and on the others;
 a data table with "array":"data_table". Rich text is shown as its plain
 text."##
-    .into()
+        .into()
 }

@@ -4,8 +4,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// FormatCell is cell.format (docxdriver's format_cell).
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct FormatCell {
     #[tag(json = "at")]
     pub at: String,
@@ -30,18 +29,25 @@ pub(crate) fn op_cell_format() -> OpDef {
 }
 
 /// cellClears are the cell properties clear removes, by field.
-pub(crate) static CELL_CLEARS: LazyLock<std::collections::BTreeMap<String, String>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("borders".into(), "tcBorders".into()),
-    ("fill".into(), "shd".into()),
-    ("padding".into(), "tcMar".into()),
-    ("vertical_alignment".into(), "vAlign".into()),
-    ("width".into(), "tcW".into()),
-]));
+pub(crate) static CELL_CLEARS: LazyLock<std::collections::BTreeMap<String, String>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("borders".into(), "tcBorders".into()),
+            ("fill".into(), "shd".into()),
+            ("padding".into(), "tcMar".into()),
+            ("vertical_alignment".into(), "vAlign".into()),
+            ("width".into(), "tcW".into()),
+        ])
+    });
 
 impl CellFormat {
     /// sets reports whether the format sets any cell property.
     pub(crate) fn sets(&self) -> bool {
-        self.width.is_some() || self.borders.is_some() || self.fill.is_some() || self.padding.is_some() || self.vertical_alignment.is_some()
+        self.width.is_some()
+            || self.borders.is_some()
+            || self.fill.is_some()
+            || self.padding.is_some()
+            || self.vertical_alignment.is_some()
     }
 }
 
@@ -50,26 +56,55 @@ impl Env {
     /// logical cell: the cell itself, or a vertical merge's restart and its
     /// continuations. A continuation or a legacy w:hMerge cell is refused: the
     /// logical cell is addressed by its restart, and hMerge is not modelled.
-    pub(crate) fn logical_cell(&self, at: &str) -> std::result::Result<(TableTarget, Vec<Node>), gostd::Error> {
+    pub(crate) fn logical_cell(
+        &self,
+        at: &str,
+    ) -> std::result::Result<(TableTarget, Vec<Node>), gostd::Error> {
         let t = self.resolve_table(at)?;
         let Some(cell) = t.cell else {
-            return Err(reject("not_found", "at", format!("{at} does not name a cell")));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("{at} does not name a cell"),
+            ));
         };
         let g = read_grid(t.table.expect("a resolved address names a table"));
         let ri = t.row.map_or(-1, |row| g.row_index(row));
-        let ci = if ri >= 0 { g.rows[ri as usize].index(cell) } else { -1 };
+        let ci = if ri >= 0 {
+            g.rows[ri as usize].index(cell)
+        } else {
+            -1
+        };
         if ci < 0 {
-            return Err(reject("unreadable_target", "at", format!("{at} is not a cell of a table row")));
+            return Err(reject(
+                "unreadable_target",
+                "at",
+                format!("{at} is not a cell of a table row"),
+            ));
         }
         let c = &g.rows[ri as usize].cells[ci as usize];
         if c.merge == Vmerge::Continue {
-            return Err(reject("operation_failed", "at", format!("{at} is a vertical-merge continuation; address the merged cell by its first cell")));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "{at} is a vertical-merge continuation; address the merged cell by its first cell"
+                ),
+            ));
         }
         if c.hmerge {
-            return Err(reject("operation_failed", "at", format!("{at} uses a legacy horizontal merge (w:hMerge); it cannot be edited")));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!("{at} uses a legacy horizontal merge (w:hMerge); it cannot be edited"),
+            ));
         }
         let Some((cells, _)) = g.vertical_run(ri, ci) else {
-            return Err(reject("unreadable_target", "at", format!("{at} is a vertical merge whose continuations span other grid columns")));
+            return Err(reject(
+                "unreadable_target",
+                "at",
+                format!("{at} is a vertical merge whose continuations span other grid columns"),
+            ));
         };
         Ok((t, cells))
     }
@@ -84,7 +119,14 @@ impl FormatCell {
         let (_, cells) = env.logical_cell(&self.at)?;
         for &c in &cells {
             if pending_record(docx_model::child_w(c, "tcPr"), "tcPrChange") {
-                return Err(reject("operation_failed", "at", format!("{} has a pending property change (w:tcPrChange); accept or reject it first", self.at)));
+                return Err(reject(
+                    "operation_failed",
+                    "at",
+                    format!(
+                        "{} has a pending property change (w:tcPrChange); accept or reject it first",
+                        self.at
+                    ),
+                ));
             }
         }
         let f = &self.format;
@@ -95,7 +137,10 @@ impl FormatCell {
                 continue;
             }
             let (tc_pr, created) = ensure_bag(&h, c, "tcPr")?;
-            let w = PropWriter { h: h.clone(), bag: Some(tc_pr) };
+            let w = PropWriter {
+                h: h.clone(),
+                bag: Some(tc_pr),
+            };
             env.reviser().property(&h, tc_pr, &mut || f.apply(&w))?;
             drop_if_empty(&h, tc_pr, created)?;
         }

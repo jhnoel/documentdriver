@@ -112,8 +112,10 @@ impl Write for FaultWriter<'_> {
     /// Write runs the write fault hook, then writes b to the file.
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
         let mut w = self.w;
-        let done = fault(self.at, STAGE_WRITE, "")
-            .and_then(|()| w.write_all(b).map_err(|e| errors::path_error("write", self.name, e)));
+        let done = fault(self.at, STAGE_WRITE, "").and_then(|()| {
+            w.write_all(b)
+                .map_err(|e| errors::path_error("write", self.name, e))
+        });
         done.map(|()| b.len()).map_err(|e| {
             let text = e.to_string();
             self.err.get_or_insert(e);

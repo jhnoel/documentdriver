@@ -2,10 +2,14 @@ use crate::*;
 use std::sync::LazyLock;
 
 /// valignCells maps text_block.valign to the stored VerticalAlign.
-pub(crate) static VALIGN_CELLS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([("bottom", "2"), ("middle", "1"), ("top", "0")]));
+pub(crate) static VALIGN_CELLS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([("bottom", "2"), ("middle", "1"), ("top", "0")])
+    });
 
 /// marginCells are the margin cells in text_block.margins order.
-pub(crate) static MARGIN_CELLS: [&str; 4] = ["LeftMargin", "TopMargin", "RightMargin", "BottomMargin"];
+pub(crate) static MARGIN_CELLS: [&str; 4] =
+    ["LeftMargin", "TopMargin", "RightMargin", "BottomMargin"];
 
 /// setTextBlock applies s.TextBlock to the shape at s.At (resolved
 /// through aliases) and returns the changed address when it wrote
@@ -21,11 +25,23 @@ pub(crate) static MARGIN_CELLS: [&str; 4] = ["LeftMargin", "TopMargin", "RightMa
 /// text_block, before anything is written; the shape refusals are
 /// setStyle's (loadStyleShape, shapeRefusal), and a picture or kind
 /// other is operation_failed at at.
-pub(crate) fn set_text_block(ws: &vsdx_edit::Workspace, s: &ObjectSetSpec, aliases: &std::collections::BTreeMap<String, String>, units: &str) -> std::result::Result<(Vec<String>, String), gostd::Error> {
-    let Some(tb) = &s.text_block else { return Ok(Default::default()) };
+pub(crate) fn set_text_block(
+    ws: &vsdx_edit::Workspace,
+    s: &ObjectSetSpec,
+    aliases: &std::collections::BTreeMap<String, String>,
+    units: &str,
+) -> std::result::Result<(Vec<String>, String), gostd::Error> {
+    let Some(tb) = &s.text_block else {
+        return Ok(Default::default());
+    };
     let addr = resolve_shape(&s.at, aliases)?;
     let Ok(a) = vsdx_vsd::parse(&addr) else {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{addr} is not a shape address").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "{addr} is not a shape address"
+        )
+        .into());
     };
     let st = load_style_shape(ws, &a, &addr)?;
     st.in_.set(units == "in");
@@ -35,8 +51,13 @@ pub(crate) fn set_text_block(ws: &vsdx_edit::Workspace, s: &ObjectSetSpec, alias
     let mut cells = Vec::new();
     // Each member's cells are marked through mark_inherits on their own.
     if !tb.v_align.is_empty() {
-        let v = VALIGN_CELLS.get(tb.v_align.as_str()).copied().unwrap_or_default();
-        if !style_stored_cell(&st, vsdx_vsd::CELL_VERTICAL_ALIGN).is_some_and(|got| number_equals(&got, v)) {
+        let v = VALIGN_CELLS
+            .get(tb.v_align.as_str())
+            .copied()
+            .unwrap_or_default();
+        if !style_stored_cell(&st, vsdx_vsd::CELL_VERTICAL_ALIGN)
+            .is_some_and(|got| number_equals(&got, v))
+        {
             cells = mark_inherits(&st, &[value_cell(vsdx_vsd::CELL_VERTICAL_ALIGN, v)]);
         }
     }
@@ -46,7 +67,10 @@ pub(crate) fn set_text_block(ws: &vsdx_edit::Workspace, s: &ObjectSetSpec, alias
             continue;
         }
         let v = vsdx_vsd::format_inches(m * scale / ppi);
-        member.push(vsdx_edit::EditCell { u: "PT".to_string(), ..value_cell(name, v) });
+        member.push(vsdx_edit::EditCell {
+            u: "PT".to_string(),
+            ..value_cell(name, v)
+        });
     }
     cells.extend(mark_inherits(&st, &member));
     member.clear();
@@ -69,7 +93,10 @@ pub(crate) fn set_text_block(ws: &vsdx_edit::Workspace, s: &ObjectSetSpec, alias
                 None => trans == 0.0,
             };
             if !same {
-                member.push(value_cell(vsdx_vsd::CELL_TEXT_BKGND_TRANS, gostd::strconv::format_float(trans / 100.0, 'f', -1, 64)));
+                member.push(value_cell(
+                    vsdx_vsd::CELL_TEXT_BKGND_TRANS,
+                    gostd::strconv::format_float(trans / 100.0, 'f', -1, 64),
+                ));
             }
         }
     }
@@ -114,8 +141,15 @@ pub(crate) fn text_bg_of(st: &StyleShape) -> Option<TextBg> {
     let v = style_stored_cell(st, vsdx_vsd::CELL_TEXT_BKGND)?;
     let (none, hex, index) = vsdx_vsd::text_background(&v)?;
     if none {
-        return Some(TextBg { none: true, hex: String::new() });
+        return Some(TextBg {
+            none: true,
+            hex: String::new(),
+        });
     }
-    let hex = if index >= 0 { st.res.doc()?.color(&index.to_string())? } else { hex };
+    let hex = if index >= 0 {
+        st.res.doc()?.color(&index.to_string())?
+    } else {
+        hex
+    };
     Some(TextBg { none: false, hex })
 }

@@ -23,14 +23,21 @@ use std::collections::BTreeMap;
 /// plan: read shows such a value as the file stores it, so the field's
 /// schema fault is recorded in kept, by field, and the operation refuses
 /// it only where it would write it (keptField).
-pub(crate) fn check_fields(f: &Fields, u: &pptx_ops_prop::Units, html: &Opt<String>, parse: &mut dyn FnMut(&str) -> Result<pptx_ops_text::Body>, mut kept: Option<&mut BTreeMap<String, Error>>) -> Result<()> {
+pub(crate) fn check_fields(
+    f: &Fields,
+    u: &pptx_ops_prop::Units,
+    html: &Opt<String>,
+    parse: &mut dyn FnMut(&str) -> Result<pptx_ops_text::Body>,
+    mut kept: Option<&mut BTreeMap<String, Error>>,
+) -> Result<()> {
     let mut fault = |field: &str, prefix: &str, r: Result<()>| -> Result<()> {
         let Err(err) = r else {
             return Ok(());
         };
         let err = errorf!(wrap err; "{prefix}{err}");
         if let Some(kept) = kept.as_deref_mut()
-            && (err.is(&pptx_ops_edit::err_schema()) || err.is(&pptx_ops_edit::err_placeholder_color()))
+            && (err.is(&pptx_ops_edit::err_schema())
+                || err.is(&pptx_ops_edit::err_placeholder_color()))
         {
             kept.entry(field.to_string()).or_insert(err);
             return Ok(());
@@ -44,7 +51,11 @@ pub(crate) fn check_fields(f: &Fields, u: &pptx_ops_prop::Units, html: &Opt<Stri
         f.custom.v.value(u, &pptx_ops_prop::CustomVal::default())?;
     }
     if f.geom.set && f.geom.v != "custom" {
-        fault("geom", "geom: ", check_attr("a:CT_PresetGeometry2D", "prst", &f.geom.v))?;
+        fault(
+            "geom",
+            "geom: ",
+            check_attr("a:CT_PresetGeometry2D", "prst", &f.geom.v),
+        )?;
     }
     if f.adj.set {
         for (name, v) in &f.adj.v {
@@ -62,7 +73,11 @@ pub(crate) fn check_fields(f: &Fields, u: &pptx_ops_prop::Units, html: &Opt<Stri
             ("a:CT_PositiveSize2D", "cy", "height"),
         ];
         for ((typ, attr, name), b) in sides.into_iter().zip(f.transform.box_.v) {
-            fault("box", &format!("box {name} {}: ", format_num(b)), check_length(typ, attr, u, b))?;
+            fault(
+                "box",
+                &format!("box {name} {}: ", format_num(b)),
+                check_length(typ, attr, u, b),
+            )?;
         }
     }
     for (name, pt) in [("from", f.from), ("to", f.to)] {
@@ -70,7 +85,11 @@ pub(crate) fn check_fields(f: &Fields, u: &pptx_ops_prop::Units, html: &Opt<Stri
             continue;
         }
         for (attr, x) in ["x", "y"].into_iter().zip(pt.v) {
-            fault(name, &format!("{name} {attr}: "), check_length("a:CT_Point2D", attr, u, x))?;
+            fault(
+                name,
+                &format!("{name} {attr}: "),
+                check_length("a:CT_Point2D", attr, u, x),
+            )?;
         }
     }
     if f.first.set && f.first.v != "h" && f.first.v != "v" {
@@ -97,10 +116,17 @@ pub(crate) fn check_fields(f: &Fields, u: &pptx_ops_prop::Units, html: &Opt<Stri
     if f.name.set {
         check_chars("name", &f.name.v)?;
     }
-    for (attr, v) in [("descr", &f.non_visual.descr), ("title", &f.non_visual.title)] {
+    for (attr, v) in [
+        ("descr", &f.non_visual.descr),
+        ("title", &f.non_visual.title),
+    ] {
         if v.set {
             check_chars(attr, &v.v)?;
-            fault(attr, &format!("{attr}: "), check_attr("a:CT_NonVisualDrawingProps", attr, &v.v))?;
+            fault(
+                attr,
+                &format!("{attr}: "),
+                check_attr("a:CT_NonVisualDrawingProps", attr, &v.v),
+            )?;
         }
     }
     check_picture(&f.pic, &mut fault)?;
@@ -130,7 +156,10 @@ pub(crate) fn check_body(b: &BodySpec, u: &pptx_ops_prop::Units) -> Result<()> {
         }
     }
     if b.autofit.set && !pptx_derive::AUTOFIT_ELEMS.contains_key(b.autofit.v.as_str()) {
-        bail!("text autofit {}: want none, shape (resize the shape to fit) or shrink (shrink text on overflow)", q(&b.autofit.v));
+        bail!(
+            "text autofit {}: want none, shape (resize the shape to fit) or shrink (shrink text on overflow)",
+            q(&b.autofit.v)
+        );
     }
     for s in ["fontScale", "lnSpcReduction"] {
         let Some(v) = vals.get(s) else {
@@ -163,7 +192,10 @@ pub(crate) fn lock_name(key: &str) -> Option<String> {
 /// mode's name, the lock flags against a:CT_PictureLocking, and that image
 /// and svg name something. Whether a file or part is an image of the
 /// right format is checked when the operation runs, against the deck.
-pub(crate) fn check_picture(p: &PictureFields, fault: &mut dyn FnMut(&str, &str, Result<()>) -> Result<()>) -> Result<()> {
+pub(crate) fn check_picture(
+    p: &PictureFields,
+    fault: &mut dyn FnMut(&str, &str, Result<()>) -> Result<()>,
+) -> Result<()> {
     for (name, v) in [("crop", p.crop), ("fill_rect", p.fill_rect)] {
         if !v.set {
             continue;
@@ -175,12 +207,18 @@ pub(crate) fn check_picture(p: &PictureFields, fault: &mut dyn FnMut(&str, &str,
         }
     }
     if p.fit.set && p.fit.v != "stretch" && p.fit.v != "tile" {
-        bail!("fit {}: want stretch (or tile, writable back unchanged only)", q(&p.fit.v));
+        bail!(
+            "fit {}: want stretch (or tile, writable back unchanged only)",
+            q(&p.fit.v)
+        );
     }
     if p.locks.set {
         for n in p.locks.v.keys() {
             if lock_name(n).is_none() {
-                bail!("locks: {} is not an a:picLocks flag (a:CT_PictureLocking)", q(n));
+                bail!(
+                    "locks: {} is not an a:picLocks flag (a:CT_PictureLocking)",
+                    q(n)
+                );
             }
         }
     }
@@ -211,7 +249,12 @@ pub(crate) fn percents(v: [f64; 4]) -> std::result::Result<[i64; 4], gostd::Erro
 
 /// checkLength checks a length in the plan's units, rounded to whole EMU
 /// as it would be stored, against the schema type of attr.
-pub(crate) fn check_length(ctype: &str, attr: &str, u: &pptx_ops_prop::Units, v: f64) -> Result<()> {
+pub(crate) fn check_length(
+    ctype: &str,
+    attr: &str,
+    u: &pptx_ops_prop::Units,
+    v: f64,
+) -> Result<()> {
     check_emu(ctype, attr, u.to_emu(v))
 }
 
@@ -236,7 +279,10 @@ pub(crate) fn check_delta(field: &str, u: &pptx_ops_prop::Units, v: Opt<f64>) ->
         return Ok(());
     }
     if u.0 == pptx_ops_prop::EMU && v.v != v.v.trunc() {
-        bail!("{field} {}: a length in EMU is a whole number", format_float(v.v, 'g', -1, 64));
+        bail!(
+            "{field} {}: a length in EMU is a whole number",
+            format_float(v.v, 'g', -1, 64)
+        );
     }
     if let Err(err) = check_length("a:CT_Point2D", "x", u, v.v) {
         bail!(wrap err; "{field} {}: a move is at most what a coordinate holds: {err}", format_num(v.v));
@@ -251,7 +297,11 @@ pub(crate) fn check_delta(field: &str, u: &pptx_ops_prop::Units, v: Opt<f64>) ->
 /// is reported with the plan's other document-free faults.
 pub(crate) fn check_chars(field: &str, s: &str) -> Result<()> {
     let msg = cli::char_fault(field, s);
-    if msg.is_empty() { Ok(()) } else { Err(gostd::errors::new(msg)) }
+    if msg.is_empty() {
+        Ok(())
+    } else {
+        Err(gostd::errors::new(msg))
+    }
 }
 
 /// checkGlue checks a glue reference's syntax and site index; the object
@@ -261,7 +311,10 @@ pub(crate) fn check_glue(s: &str) -> Result<()> {
         return Ok(());
     }
     let Some((obj, site)) = s.rsplit_once(':') else {
-        bail!("glue {}: want object:site, such as s12:3 or $cache:1, or none", q(s));
+        bail!(
+            "glue {}: want object:site, such as s12:3 or $cache:1, or none",
+            q(s)
+        );
     };
     if let Err(err) = check_attr("a:CT_Connection", "idx", site) {
         bail!(wrap err; "glue {}: site: {err}", q(s));
@@ -292,7 +345,12 @@ pub(crate) fn check_color(cs: &ColorSpec) -> Result<()> {
     let none = [0i64; 3];
     let given = [
         (cs.scheme.set, "scheme", cs.scheme.v.as_str(), none),
-        (cs.rgb.set, "srgb", cs.rgb.v.strip_prefix('#').unwrap_or(&cs.rgb.v), none),
+        (
+            cs.rgb.set,
+            "srgb",
+            cs.rgb.v.strip_prefix('#').unwrap_or(&cs.rgb.v),
+            none,
+        ),
         (cs.sys.set, "sys", cs.sys.v.as_str(), none),
         (cs.preset.set, "prst", cs.preset.v.as_str(), none),
         (cs.hsl.set, "hsl", "", cs.hsl.v),
@@ -306,7 +364,11 @@ pub(crate) fn check_color(cs: &ColorSpec) -> Result<()> {
     if first.is_none() && !cs.hex.set {
         bail!("colour: give scheme or hex");
     }
-    if cs.hex.set && !valid_hex(&gostd::strings::to_upper(cs.hex.v.strip_prefix('#').unwrap_or(&cs.hex.v))) {
+    if cs.hex.set
+        && !valid_hex(&gostd::strings::to_upper(
+            cs.hex.v.strip_prefix('#').unwrap_or(&cs.hex.v),
+        ))
+    {
         bail!("colour: hex {} is not #RRGGBB", q(&cs.hex.v));
     }
     let Some((_, kind, val, comp)) = first else {
@@ -315,7 +377,12 @@ pub(crate) fn check_color(cs: &ColorSpec) -> Result<()> {
         }
         return Ok(());
     };
-    let mut c = pptx_derive::Color { kind: kind.into(), val: val.into(), comp, ..Default::default() };
+    let mut c = pptx_derive::Color {
+        kind: kind.into(),
+        val: val.into(),
+        comp,
+        ..Default::default()
+    };
     if cs.mods.set {
         for raw in &cs.mods.v {
             c.mods.push(parse_mod(raw)?);
@@ -389,7 +456,14 @@ mod tests {
         let s = (&*p.ops[0] as &dyn Any).downcast_ref::<SetSpec>()?;
         let mut kept = BTreeMap::new();
         let units = pptx_ops_prop::Units(p.units.clone());
-        check_fields(&s.fields(), &units, &s.html, &mut pptx_ops_text::parse_edit, Some(&mut kept)).unwrap();
+        check_fields(
+            &s.fields(),
+            &units,
+            &s.html,
+            &mut pptx_ops_text::parse_edit,
+            Some(&mut kept),
+        )
+        .unwrap();
         kept.into_values().next()
     }
 
@@ -402,30 +476,116 @@ mod tests {
         let set = |f: &str| format!(r#"{{"op": "object.set", "at": "slide1/s10", {f}}}"#);
         let add = r#"{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "notAShape", "box": [1, 2, 3, 4]}"#;
         for (op, field, value, valid) in [
-            (set(r#""geom": "notAShape""#), "geom", "notAShape", "rtTriangle"),
+            (
+                set(r#""geom": "notAShape""#),
+                "geom",
+                "notAShape",
+                "rtTriangle",
+            ),
             (add.to_string(), "geom", "notAShape", "rect"),
-            (set(r#""line": {"dash": "foo"}"#), "line dash", "foo", "dashDot"),
-            (set(r#""line": {"cap": "round"}"#), "line cap", "round", "rnd"),
-            (set(r#""line": {"tail": "foo"}"#), "line tail type", "foo", "triangle"),
-            (set(r#""line": {"head": "triangle w=huge"}"#), "line head w", "huge", "med"),
-            (set(r#""line": {"head": "triangle len=huge"}"#), "line head len", "huge", "lg"),
-            (set(r#""line": {"w": 1600}"#), "line w 1600", "20320000", "20116800"),
+            (
+                set(r#""line": {"dash": "foo"}"#),
+                "line dash",
+                "foo",
+                "dashDot",
+            ),
+            (
+                set(r#""line": {"cap": "round"}"#),
+                "line cap",
+                "round",
+                "rnd",
+            ),
+            (
+                set(r#""line": {"tail": "foo"}"#),
+                "line tail type",
+                "foo",
+                "triangle",
+            ),
+            (
+                set(r#""line": {"head": "triangle w=huge"}"#),
+                "line head w",
+                "huge",
+                "med",
+            ),
+            (
+                set(r#""line": {"head": "triangle len=huge"}"#),
+                "line head len",
+                "huge",
+                "lg",
+            ),
+            (
+                set(r#""line": {"w": 1600}"#),
+                "line w 1600",
+                "20320000",
+                "20116800",
+            ),
             (set(r#""line": {"w": -1}"#), "line w -1", "-12700", "from 0"),
-            (set(r#""fill": {"scheme": "accent9"}"#), "fill: colour: scheme colour", "accent9", "accent1"),
-            (set(r#""fill": {"preset": "reddish"}"#), "fill: colour: prst colour", "reddish", "aliceBlue"),
-            (set(r#""fill": {"sys": "notASystemColour"}"#), "fill: colour: sys colour", "notASystemColour", "scrollBar"),
-            (set(r#""line": {"color": {"hsl": [21600000, 0, 0]}}"#), "line color: colour: hsl hue", "21600000", "21599999"),
-            (set(r#""fill": {"scheme": "accent1", "mods": [{"alpha": 100001}]}"#), "modifier alpha", "100001", "100000"),
-            (set(r#""fill": {"scheme": "accent1", "mods": [{"frob": 1}]}"#), "fill: colour", "frob", "tint"),
-            (set(r#""fill": {"scheme": "accent1", "mods": ["lumMod"]}"#), "modifier lumMod", "", "needs a value"),
-            (set(r#""from_glue": "s11:-1""#), "from_glue", "-1", "0 to 4294967295"),
-            (set(r#""box": [0, 0, -5, 10]"#), "box width -5", "-63500", "from 0"),
+            (
+                set(r#""fill": {"scheme": "accent9"}"#),
+                "fill: colour: scheme colour",
+                "accent9",
+                "accent1",
+            ),
+            (
+                set(r#""fill": {"preset": "reddish"}"#),
+                "fill: colour: prst colour",
+                "reddish",
+                "aliceBlue",
+            ),
+            (
+                set(r#""fill": {"sys": "notASystemColour"}"#),
+                "fill: colour: sys colour",
+                "notASystemColour",
+                "scrollBar",
+            ),
+            (
+                set(r#""line": {"color": {"hsl": [21600000, 0, 0]}}"#),
+                "line color: colour: hsl hue",
+                "21600000",
+                "21599999",
+            ),
+            (
+                set(r#""fill": {"scheme": "accent1", "mods": [{"alpha": 100001}]}"#),
+                "modifier alpha",
+                "100001",
+                "100000",
+            ),
+            (
+                set(r#""fill": {"scheme": "accent1", "mods": [{"frob": 1}]}"#),
+                "fill: colour",
+                "frob",
+                "tint",
+            ),
+            (
+                set(r#""fill": {"scheme": "accent1", "mods": ["lumMod"]}"#),
+                "modifier lumMod",
+                "",
+                "needs a value",
+            ),
+            (
+                set(r#""from_glue": "s11:-1""#),
+                "from_glue",
+                "-1",
+                "0 to 4294967295",
+            ),
+            (
+                set(r#""box": [0, 0, -5, 10]"#),
+                "box width -5",
+                "-63500",
+                "from 0",
+            ),
         ] {
             let err = plan_fault(&op).unwrap_or_else(|| panic!("{op}: compiled"));
             let msg = err.to_string();
-            assert!(msg.contains(field) && msg.contains(value) && msg.contains(valid), "{op}: {msg}\nwant {field}, {value} and {valid}");
+            assert!(
+                msg.contains(field) && msg.contains(value) && msg.contains(valid),
+                "{op}: {msg}\nwant {field}, {value} and {valid}"
+            );
             if !value.is_empty() && field != "fill: colour" {
-                assert!(err.is(&pptx_ops_edit::err_schema()), "{op}: {msg} does not wrap err_schema");
+                assert!(
+                    err.is(&pptx_ops_edit::err_schema()),
+                    "{op}: {msg} does not wrap err_schema"
+                );
             }
         }
     }
@@ -441,7 +601,10 @@ mod tests {
             r#"{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect", "box": [1, 2, 3, 4], "fill": {"scheme": "phClr"}}"#,
         ] {
             let msg = plan_fault(op).map(|e| e.to_string()).unwrap_or_default();
-            assert!(msg.contains("phClr is the placeholder colour"), "{op}: {msg}");
+            assert!(
+                msg.contains("phClr is the placeholder colour"),
+                "{op}: {msg}"
+            );
         }
     }
 
@@ -462,7 +625,13 @@ mod tests {
 
     #[test]
     fn rounds_percents() {
-        assert_eq!(percents([12.3456, -0.0005, 0.0, 100.0]).unwrap(), [12346, -1, 0, 100000]);
-        assert_eq!(percents([0.0, 3e6, 0.0, 0.0]).unwrap_err().to_string(), "3000000 is out of range");
+        assert_eq!(
+            percents([12.3456, -0.0005, 0.0, 100.0]).unwrap(),
+            [12346, -1, 0, 100000]
+        );
+        assert_eq!(
+            percents([0.0, 3e6, 0.0, 0.0]).unwrap_err().to_string(),
+            "3000000 is out of range"
+        );
     }
 }

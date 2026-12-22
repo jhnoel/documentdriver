@@ -2,10 +2,12 @@ use crate::*;
 use std::rc::Rc;
 
 /// RangeDeleteValidation is range.delete_validation.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RangeDeleteValidation {
-    #[tag(json = "at", doc = "The cells whose data validations go: Budget!A1:D10, or several areas with the sheet once, Budget!A2:A10 C2.")]
+    #[tag(
+        json = "at",
+        doc = "The cells whose data validations go: Budget!A1:D10, or several areas with the sheet once, Budget!A2:A10 C2."
+    )]
     pub at: SqrefAddress,
 }
 

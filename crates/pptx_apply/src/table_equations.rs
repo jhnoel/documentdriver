@@ -7,9 +7,15 @@ use pptx_model::{Object, Slide};
 /// pre, in the input's row then cell order. A cell goes exactly when its
 /// row or its column does (ops.Tx.DeletedLines); its equations go with
 /// it, while those of cells a delete only moved are followed, not listed.
-pub(crate) fn deleted_cell_equations(tx: &pptx_ops::Tx, pre: &Slide, o: &Object) -> Result<Vec<String>> {
+pub(crate) fn deleted_cell_equations(
+    tx: &pptx_ops::Tx,
+    pre: &Slide,
+    o: &Object,
+) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let Some(table) = o.table.borrow().clone() else { return Ok(out) };
+    let Some(table) = o.table.borrow().clone() else {
+        return Ok(out);
+    };
     let (rows, cols) = tx.deleted_lines(&format!("{}/{}", pre.name, o.id));
     if rows.is_empty() && cols.is_empty() {
         return Ok(out);
@@ -19,7 +25,10 @@ pub(crate) fn deleted_cell_equations(tx: &pptx_ops::Tx, pre: &Slide, o: &Object)
             if !c.has_text || !(rows.contains_key(&i) || cols.contains_key(&k)) {
                 continue;
             }
-            let runs = pptx_ops_text::parse(&c.html)?.paras.into_iter().flat_map(|p| p.runs);
+            let runs = pptx_ops_text::parse(&c.html)?
+                .paras
+                .into_iter()
+                .flat_map(|p| p.runs);
             out.extend(runs.map(|r| r.ref_).filter(|r| !r.is_empty()));
         }
     }

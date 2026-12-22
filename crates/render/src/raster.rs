@@ -26,7 +26,10 @@ const MAX_IMAGE_PIXELS: i64 = 50000000;
 /// draw.
 pub fn rasterise(s: &Scene, scale: f64) -> Result<(Rgba, Vec<String>)> {
     if !(scale > 0.0) || scale.is_infinite() {
-        return Err(errorf!("render: scale {} is not positive", gostd::fmt::v_f64(scale)));
+        return Err(errorf!(
+            "render: scale {} is not positive",
+            gostd::fmt::v_f64(scale)
+        ));
     }
     let (pw, ph) = ((s.w * scale - 1e-9).ceil(), (s.h * scale - 1e-9).ceil());
     if !(pw >= 1.0) || !(ph >= 1.0) || pw * ph > MAX_RASTER_PIXELS as f64 {
@@ -43,7 +46,12 @@ pub fn rasterise(s: &Scene, scale: f64) -> Result<(Rgba, Vec<String>)> {
             p.copy_from_slice(&[bg.r, bg.g, bg.b, 255]);
         }
     }
-    let mut c = Canvas { img, scale, acc: Vec::new(), glyphs: HashMap::new() };
+    let mut c = Canvas {
+        img,
+        scale,
+        acc: Vec::new(),
+        glyphs: HashMap::new(),
+    };
     let mut notes = Vec::new();
     for g in &s.groups {
         for it in &g.items {
@@ -68,10 +76,18 @@ struct Canvas {
 fn parse_hex(s: &str) -> RGBA {
     let digits = |hi: u8, lo: u8| Some(hex_digit(hi)? << 4 | hex_digit(lo)?);
     let parse = || match *s.as_bytes() {
-        [b'#', a, b, c, d, e, f] => Some(RGBA { r: digits(a, b)?, g: digits(c, d)?, b: digits(e, f)?, a: 255 }),
+        [b'#', a, b, c, d, e, f] => Some(RGBA {
+            r: digits(a, b)?,
+            g: digits(c, d)?,
+            b: digits(e, f)?,
+            a: 255,
+        }),
         _ => None,
     };
-    parse().unwrap_or(RGBA { a: 255, ..Default::default() })
+    parse().unwrap_or(RGBA {
+        a: 255,
+        ..Default::default()
+    })
 }
 
 /// hexDigit returns the value of a hexadecimal digit.
@@ -107,8 +123,18 @@ impl Canvas {
 
     /// toPx maps a path from points to pixels.
     fn to_px(&self, p: &Path) -> Path {
-        let px = |pt: Pt| Pt { x: pt.x * self.scale, y: pt.y * self.scale };
-        Path(p.0.iter().map(|s| Seg { op: s.op, p: s.p.map(px) }).collect())
+        let px = |pt: Pt| Pt {
+            x: pt.x * self.scale,
+            y: pt.y * self.scale,
+        };
+        Path(
+            p.0.iter()
+                .map(|s| Seg {
+                    op: s.op,
+                    p: s.p.map(px),
+                })
+                .collect(),
+        )
     }
 }
 
@@ -134,16 +160,31 @@ fn stroke_polys(polys: &[Poly], w: f64) -> Vec<Poly> {
             }
             let (nx, ny) = (-dy / l * h, dx / l * h);
             out.push(oriented(vec![
-                Pt { x: a.x + nx, y: a.y + ny },
-                Pt { x: b.x + nx, y: b.y + ny },
-                Pt { x: b.x - nx, y: b.y - ny },
-                Pt { x: a.x - nx, y: a.y - ny },
+                Pt {
+                    x: a.x + nx,
+                    y: a.y + ny,
+                },
+                Pt {
+                    x: b.x + nx,
+                    y: b.y + ny,
+                },
+                Pt {
+                    x: b.x - nx,
+                    y: b.y - ny,
+                },
+                Pt {
+                    x: a.x - nx,
+                    y: a.y - ny,
+                },
             ]));
             if i < pts.len() - 1 || pl.closed {
                 let disc = (0..n)
                     .map(|k| {
                         let (s, c) = sincos(2.0 * std::f64::consts::PI * k as f64 / n as f64);
-                        Pt { x: b.x + h * c, y: b.y + h * s }
+                        Pt {
+                            x: b.x + h * c,
+                            y: b.y + h * s,
+                        }
                     })
                     .collect();
                 out.push(oriented(disc));
@@ -173,7 +214,12 @@ impl Canvas {
     /// anti-aliased edges from signed-area accumulation.
     fn fill(&mut self, polys: &[Poly], col: RGBA, op: f64) {
         let b = self.img.bounds();
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         for p in polys.iter().flat_map(|pl| &pl.pts) {
             if p.x.is_nan() || p.y.is_nan() {
                 return;
@@ -203,7 +249,10 @@ impl Canvas {
         let rows = self.img.pix.chunks_exact_mut(stride).skip(by0 as usize);
         for (row, pix) in self.acc.chunks_exact(w).zip(rows) {
             let mut sum = 0f32;
-            for (v, p) in row[..w - 2].iter().zip(pix.chunks_exact_mut(4).skip(bx0 as usize)) {
+            for (v, p) in row[..w - 2]
+                .iter()
+                .zip(pix.chunks_exact_mut(4).skip(bx0 as usize))
+            {
                 sum += v;
                 let mut cov = sum as f64;
                 if cov < 0.0 {
@@ -234,7 +283,15 @@ fn blend(p: &mut [u8], col: RGBA, a: f64) {
 /// prefix sum along each row gives the winding coverage). x is clamped
 /// to the grid, which keeps the winding of the rows it crosses; rows
 /// outside the grid are skipped.
-fn acc_line(acc: &mut [f32], w: usize, h: usize, mut x0: f64, mut y0: f64, mut x1: f64, mut y1: f64) {
+fn acc_line(
+    acc: &mut [f32],
+    w: usize,
+    h: usize,
+    mut x0: f64,
+    mut y0: f64,
+    mut x1: f64,
+    mut y1: f64,
+) {
     if y0 == y1 {
         return;
     }
@@ -251,7 +308,11 @@ fn acc_line(acc: &mut [f32], w: usize, h: usize, mut x0: f64, mut y0: f64, mut x
         return;
     }
     let mut x = x0 + dxdy * (ys - y0);
-    for (yi, line) in acc.chunks_exact_mut(w).enumerate().skip(ys.floor() as usize) {
+    for (yi, line) in acc
+        .chunks_exact_mut(w)
+        .enumerate()
+        .skip(ys.floor() as usize)
+    {
         if yi as f64 >= ye {
             break;
         }
@@ -335,7 +396,14 @@ impl Canvas {
                     continue;
                 };
                 let k = 1.0 / f.units_per_em() as f64 * sp.size;
-                let m = geom::Affine { a: k, d: -k, e: x, f: t.y, ..Default::default() }.then(to_px);
+                let m = geom::Affine {
+                    a: k,
+                    d: -k,
+                    e: x,
+                    f: t.y,
+                    ..Default::default()
+                }
+                .then(to_px);
                 polys.extend(self.glyph(f, g, m));
                 x += f.advance(g) as f64 * k;
             }
@@ -358,7 +426,14 @@ impl Canvas {
             .glyphs
             .entry(GlyphKey { font: f, glyph: g })
             .or_insert_with(|| f.outline(g).map(|cs| contour_path(&cs)).unwrap_or_default());
-        let placed = Path(p.0.iter().map(|s| Seg { op: s.op, p: s.p.map(|p| m.apply(p)) }).collect());
+        let placed = Path(
+            p.0.iter()
+                .map(|s| Seg {
+                    op: s.op,
+                    p: s.p.map(|p| m.apply(p)),
+                })
+                .collect(),
+        );
         flatten(&placed, 0.1)
     }
 }
@@ -369,7 +444,11 @@ impl Canvas {
 fn contour_path(cs: &[render_ttf::Contour]) -> Path {
     let mut p = Path::default();
     let pt = |q: Point| Pt { x: q.x, y: q.y };
-    let mid = |a: Point, b: Point| Point { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0, on: true };
+    let mid = |a: Point, b: Point| Point {
+        x: (a.x + b.x) / 2.0,
+        y: (a.y + b.y) / 2.0,
+        on: true,
+    };
     for c in cs {
         let n = c.len();
         if n == 0 {
@@ -414,8 +493,14 @@ fn contour_path(cs: &[render_ttf::Contour]) -> Path {
 /// quadTo appends the quadratic from a through control q to b, as the
 /// equal cubic.
 fn quad_to(p: Path, a: Point, q: Point, b: Point) -> Path {
-    let c1 = Pt { x: a.x + 2.0 * (q.x - a.x) / 3.0, y: a.y + 2.0 * (q.y - a.y) / 3.0 };
-    let c2 = Pt { x: b.x + 2.0 * (q.x - b.x) / 3.0, y: b.y + 2.0 * (q.y - b.y) / 3.0 };
+    let c1 = Pt {
+        x: a.x + 2.0 * (q.x - a.x) / 3.0,
+        y: a.y + 2.0 * (q.y - a.y) / 3.0,
+    };
+    let c2 = Pt {
+        x: b.x + 2.0 * (q.x - b.x) / 3.0,
+        y: b.y + 2.0 * (q.y - b.y) / 3.0,
+    };
     p.cubic_to(c1, c2, Pt { x: b.x, y: b.y })
 }
 
@@ -426,9 +511,15 @@ impl Canvas {
     fn image(&mut self, im: Option<&Image>) -> String {
         let Some(im) = im else { return String::new() };
         let Ok((cfg, _)) = gostd::image::decode_config(&im.data) else {
-            return format!("picture of type {} not drawn (not PNG, JPEG or GIF)", im.type_);
+            return format!(
+                "picture of type {} not drawn (not PNG, JPEG or GIF)",
+                im.type_
+            );
         };
-        if cfg.width <= 0 || cfg.height <= 0 || cfg.width.saturating_mul(cfg.height) > MAX_IMAGE_PIXELS {
+        if cfg.width <= 0
+            || cfg.height <= 0
+            || cfg.width.saturating_mul(cfg.height) > MAX_IMAGE_PIXELS
+        {
             return "picture too large to draw".to_string();
         }
         let src = match gostd::image::decode(&im.data) {
@@ -436,11 +527,18 @@ impl Canvas {
             Err(err) => return format!("picture not drawn: {err}"),
         };
         let to_px = im.frame.then(geom::scale(self.scale, self.scale));
-        let Some(inv) = to_px.invert() else { return String::new() };
+        let Some(inv) = to_px.invert() else {
+            return String::new();
+        };
         let crop = im.shown();
         let sb = src.bounds();
         let b = self.img.bounds();
-        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         for (x, y) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
             let p = to_px.apply(Pt { x, y });
             (x0, y0) = (min(x0, p.x), min(y0, p.y));
@@ -448,12 +546,21 @@ impl Canvas {
         }
         for py in to_int(y0.floor()).max(b.min.y)..to_int(y1.ceil()).min(b.max.y) {
             for px in to_int(x0.floor()).max(b.min.x)..to_int(x1.ceil()).min(b.max.x) {
-                let u = inv.apply(Pt { x: px as f64 + 0.5, y: py as f64 + 0.5 });
+                let u = inv.apply(Pt {
+                    x: px as f64 + 0.5,
+                    y: py as f64 + 0.5,
+                });
                 if u.x < 0.0 || u.x >= 1.0 || u.y < 0.0 || u.y >= 1.0 {
                     continue;
                 }
-                let sx = sb.min.x.wrapping_add(to_int((crop[0] + u.x * crop[2]) * sb.dx() as f64));
-                let sy = sb.min.y.wrapping_add(to_int((crop[1] + u.y * crop[3]) * sb.dy() as f64));
+                let sx = sb
+                    .min
+                    .x
+                    .wrapping_add(to_int((crop[0] + u.x * crop[2]) * sb.dx() as f64));
+                let sy = sb
+                    .min
+                    .y
+                    .wrapping_add(to_int((crop[1] + u.y * crop[3]) * sb.dy() as f64));
                 if sx < sb.min.x || sx >= sb.max.x || sy < sb.min.y || sy >= sb.max.y {
                     continue;
                 }
@@ -462,7 +569,12 @@ impl Canvas {
                     continue;
                 }
                 let at = (py * self.img.stride + px * 4) as usize;
-                let col = RGBA { r: n.r, g: n.g, b: n.b, a: 255 };
+                let col = RGBA {
+                    r: n.r,
+                    g: n.g,
+                    b: n.b,
+                    a: 255,
+                };
                 blend(&mut self.img.pix[at..at + 4], col, n.a as f64 / 255.0);
             }
         }

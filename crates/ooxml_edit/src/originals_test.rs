@@ -31,7 +31,11 @@ fn restore_attr_puts_input_back() {
     let (ws, doc, h) = open_originals();
     let p = h.elem(0);
     let jc = h.find(&path(&["pPr", "jc"])).unwrap();
-    for (n, qname, orig) in [(p, "w:rsidR", "00A1"), (p, "w:rsidP", "00B2"), (jc, "w:val", "left")] {
+    for (n, qname, orig) in [
+        (p, "w:rsidR", "00A1"),
+        (p, "w:rsidP", "00B2"),
+        (jc, "w:val", "left"),
+    ] {
         n.set_attr(qname, "FFFF").unwrap();
         assert_eq!(h.original_attr(n, qname).as_deref(), Some(orig), "{qname}");
         h.restore_attr(n, qname).unwrap();
@@ -67,7 +71,8 @@ fn original_and_restore() {
         ("unchanged", &ppr),
         ("content changed", &|h| {
             h.ensure(&path(&["pPr"]), &w("keepNext")).unwrap();
-            h.set_attr(&path(&["pPr", "jc"]), "w:val", "center").unwrap();
+            h.set_attr(&path(&["pPr", "jc"]), "w:val", "center")
+                .unwrap();
             ppr(h)
         }),
         ("replaced twice", &|h| {
@@ -78,7 +83,11 @@ fn original_and_restore() {
     for (name, change) in changes {
         let (ws, doc, h) = open_originals();
         let n = change(&h);
-        assert_eq!(h.original(n), Some("<w:pPr><w:jc  w:val='left'/></w:pPr>"), "{name}");
+        assert_eq!(
+            h.original(n),
+            Some("<w:pPr><w:jc  w:val='left'/></w:pPr>"),
+            "{name}"
+        );
         let r = h.restore(n).unwrap();
         if name == "unchanged" {
             assert!(r == n, "Restore replaced an unchanged element");

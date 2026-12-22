@@ -22,12 +22,19 @@ fn resolve() {
             Some(err) => want_err(r, err, ""),
             None => {
                 let r = r.unwrap();
-                assert_eq!((r.key().as_str(), r.part().as_str()), (want, SLIDE1), "{addr}");
+                assert_eq!(
+                    (r.key().as_str(), r.part().as_str()),
+                    (want, SLIDE1),
+                    "{addr}"
+                );
             }
         }
     }
     let r = w.resolve("slide1#40~2").unwrap();
-    assert_eq!((r.short(), r.string(), r.id(), r.ord()), ("s40~2".into(), "slide1/s40~2".into(), "40".into(), 2));
+    assert_eq!(
+        (r.short(), r.string(), r.id(), r.ord()),
+        ("s40~2".into(), "slide1/s40~2".into(), "40".into(), 2)
+    );
 }
 
 /// The plan grammar of an object id on a slide is s, the id as read shows
@@ -37,7 +44,10 @@ fn object_ids() {
     for s in ["s17", "s17~2", "s-1", "szz"] {
         assert!(valid_object_id(s), "{s}");
     }
-    for s in ["", "s", "17", "zz", "s17~", "s17~0", "s17~+1", "s17~x", "s17~2~3", "s1/s2", "s1#2", "s1:3", "$a"] {
+    for s in [
+        "", "s", "17", "zz", "s17~", "s17~0", "s17~+1", "s17~x", "s17~2~3", "s1/s2", "s1#2",
+        "s1:3", "$a",
+    ] {
         assert!(!valid_object_id(s), "{s}");
     }
 }
@@ -45,11 +55,18 @@ fn object_ids() {
 #[test]
 fn aliases() {
     let w = workspace();
-    want_err(w.resolve_in(SLIDE1, "$cache"), err_no_object(), "alias $cache is not bound (yet)");
+    want_err(
+        w.resolve_in(SLIDE1, "$cache"),
+        err_no_object(),
+        "alias $cache is not bound (yet)",
+    );
     let r = w.resolve("slide1#11").unwrap();
     let a = parse_alias("$cache").unwrap();
     w.bind(&a, &r).unwrap();
-    assert_eq!(w.bind(&a, &r).unwrap_err().to_string(), "alias $cache is already bound");
+    assert_eq!(
+        w.bind(&a, &r).unwrap_err().to_string(),
+        "alias $cache is already bound"
+    );
     assert_eq!(w.resolve_in(SLIDE1, "$cache").unwrap(), r);
     for bad in ["cache", "$", "$a b", "$é"] {
         assert!(parse_alias(bad).is_none(), "{bad}");
@@ -62,8 +79,15 @@ fn glue_is_explicit() {
     assert_eq!(w.resolve_glue(SLIDE1, "10").unwrap().short(), "s10");
     let err = w.resolve_glue(SLIDE1, "40").unwrap_err();
     assert!(err.is(&err_ambiguous()));
-    assert_eq!(err.to_string(), "ambiguous glue id: id 40 is shared by s40, s40~2");
-    want_err(w.resolve_glue(SLIDE1, "999"), err_no_object(), "(dangling glue)");
+    assert_eq!(
+        err.to_string(),
+        "ambiguous glue id: id 40 is shared by s40, s40~2"
+    );
+    want_err(
+        w.resolve_glue(SLIDE1, "999"),
+        err_no_object(),
+        "(dangling glue)",
+    );
 }
 
 /// The largest cNvPr id is 71, but a dangling connector is glued to id

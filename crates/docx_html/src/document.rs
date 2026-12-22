@@ -59,7 +59,10 @@ pub fn parse_document(input: &str, eq: LatexToOMML<'_>) -> gostd::Result<Vec<Sec
 /// the notes of its <aside data-notes> elements, in document order. A
 /// lowering error fails the whole document; the dialect errors of each
 /// piece are returned with the piece.
-pub fn parse_document_notes(input: &str, eq: LatexToOMML<'_>) -> gostd::Result<(Vec<Section>, Vec<Note>)> {
+pub fn parse_document_notes(
+    input: &str,
+    eq: LatexToOMML<'_>,
+) -> gostd::Result<(Vec<Section>, Vec<Note>)> {
     let mut evs = lower_html(input, true, eq)?;
     let mut notes = Vec::new();
     let mut sections = Vec::new();
@@ -77,14 +80,20 @@ pub fn parse_document_notes(input: &str, eq: LatexToOMML<'_>) -> gostd::Result<(
             let title = has_tag_attr(&e.attrs, "first-page");
             rest = &mut rest[1..];
             if !body.is_empty() || !cur.slots.is_empty() || saw_marker || cur.title_page {
-                sections.push(close_section(std::mem::take(&mut cur), &std::mem::take(&mut body)));
+                sections.push(close_section(
+                    std::mem::take(&mut cur),
+                    &std::mem::take(&mut body),
+                ));
             }
             cur.title_page = title;
             saw_marker = true;
             continue;
         }
         if opens("header") || opens("footer") {
-            let Some(end) = rest.iter().position(|x| x.kind == EvKind::Close && x.name == e.name) else {
+            let Some(end) = rest
+                .iter()
+                .position(|x| x.kind == EvKind::Close && x.name == e.name)
+            else {
                 gostd::bail!("unclosed <{}>", e.name);
             };
             let scope = if e.name == "footer" { "ftr" } else { "hdr" };
@@ -96,9 +105,18 @@ pub fn parse_document_notes(input: &str, eq: LatexToOMML<'_>) -> gostd::Result<(
                 "default"
             };
             let (slot, after) = rest.split_at_mut(end);
-            let inner = trim_events(trim_events(&mut slot[1..], &is_newline, false), &is_newline, true);
+            let inner = trim_events(
+                trim_events(&mut slot[1..], &is_newline, false),
+                &is_newline,
+                true,
+            );
             let (items, err) = split_result(parse_events(inner));
-            cur.slots.push(Chrome { scope: scope.to_string(), kind: kind.to_string(), items, err });
+            cur.slots.push(Chrome {
+                scope: scope.to_string(),
+                kind: kind.to_string(),
+                items,
+                err,
+            });
             rest = &mut after[1..];
             continue;
         }
@@ -111,7 +129,9 @@ pub fn parse_document_notes(input: &str, eq: LatexToOMML<'_>) -> gostd::Result<(
             rest = after;
             continue;
         }
-        let next = rest.iter().position(|x| x.kind == EvKind::Open && (x.name == "section" || x.name == "notes"));
+        let next = rest
+            .iter()
+            .position(|x| x.kind == EvKind::Open && (x.name == "section" || x.name == "notes"));
         let next = next.unwrap_or(rest.len());
         let (chunk, after) = rest.split_at_mut(next);
         let chunk = trim_events(trim_events(chunk, &white, false), &white, true);
@@ -128,10 +148,20 @@ pub fn parse_document_notes(input: &str, eq: LatexToOMML<'_>) -> gostd::Result<(
         && only.body_blank
         && !only.slots.is_empty()
     {
-        let para = ParaAttrs { tag: "p".to_string(), ..ParaAttrs::default() };
+        let para = ParaAttrs {
+            tag: "p".to_string(),
+            ..ParaAttrs::default()
+        };
         only.body = vec![
-            Item { kind: ItemKind::ItemParaOpen, para: Some(Rc::new(para)), ..Item::default() },
-            Item { kind: ItemKind::ItemParaClose, ..Item::default() },
+            Item {
+                kind: ItemKind::ItemParaOpen,
+                para: Some(Rc::new(para)),
+                ..Item::default()
+            },
+            Item {
+                kind: ItemKind::ItemParaClose,
+                ..Item::default()
+            },
         ];
         only.body_err = None;
         only.body_blank = false;
@@ -158,7 +188,10 @@ fn split_result(r: gostd::Result<Vec<Item>>) -> (Vec<Item>, Option<gostd::Error>
 /// rest up to its close) and returns them and the events after it. The
 /// lowering emits the aside whole, with no aside inside it.
 pub(crate) fn take_notes<'a>(open: &Ev, mut rest: &'a mut [Ev]) -> (Vec<Note>, &'a mut [Ev]) {
-    let endnote = open.attrs.iter().any(|a| a.name == "kind" && a.value.v == "endnote");
+    let endnote = open
+        .attrs
+        .iter()
+        .any(|a| a.name == "kind" && a.value.v == "endnote");
     let mut notes = Vec::new();
     while let Some((e, after)) = std::mem::take(&mut rest).split_first_mut() {
         rest = after;
@@ -168,11 +201,28 @@ pub(crate) fn take_notes<'a>(open: &Ev, mut rest: &'a mut [Ev]) -> (Vec<Note>, &
         if e.kind != EvKind::Open || e.name != "note" {
             continue;
         }
-        let id = e.attrs.iter().rfind(|a| a.name == "id").map(|a| a.value.v.clone()).unwrap_or_default();
-        let end = rest.iter().position(|x| x.kind == EvKind::Close && x.name == "note").unwrap_or(rest.len());
+        let id = e
+            .attrs
+            .iter()
+            .rfind(|a| a.name == "id")
+            .map(|a| a.value.v.clone())
+            .unwrap_or_default();
+        let end = rest
+            .iter()
+            .position(|x| x.kind == EvKind::Close && x.name == "note")
+            .unwrap_or(rest.len());
         let (body, after) = rest.split_at_mut(end);
-        let (items, err) = split_result(parse_events(trim_events(trim_events(body, &white, false), &white, true)));
-        notes.push(Note { endnote, id, items, err });
+        let (items, err) = split_result(parse_events(trim_events(
+            trim_events(body, &white, false),
+            &white,
+            true,
+        )));
+        notes.push(Note {
+            endnote,
+            id,
+            items,
+            err,
+        });
         rest = after.get_mut(1..).unwrap_or_default();
     }
     (notes, rest)
@@ -191,7 +241,11 @@ pub(crate) fn has_tag_attr(attrs: &[TagAttr], name: &str) -> bool {
 /// trimEvents trims runes matching cut from the start (or, with end, the
 /// end) of the text at that edge of the stream, as str::trim_start_matches
 /// would on the serialised form. The text is trimmed in place.
-pub(crate) fn trim_events<'a>(mut evs: &'a mut [Ev], cut: &dyn Fn(char) -> bool, end: bool) -> &'a mut [Ev] {
+pub(crate) fn trim_events<'a>(
+    mut evs: &'a mut [Ev],
+    cut: &dyn Fn(char) -> bool,
+    end: bool,
+) -> &'a mut [Ev] {
     loop {
         let Some(e) = (if end { evs.last_mut() } else { evs.first_mut() }) else {
             return evs;
@@ -199,7 +253,11 @@ pub(crate) fn trim_events<'a>(mut evs: &'a mut [Ev], cut: &dyn Fn(char) -> bool,
         if e.kind != EvKind::Text {
             return evs;
         }
-        let kept = if end { e.text.trim_end_matches(cut) } else { e.text.trim_start_matches(cut) };
+        let kept = if end {
+            e.text.trim_end_matches(cut)
+        } else {
+            e.text.trim_start_matches(cut)
+        };
         if !kept.is_empty() {
             if kept.len() != e.text.len() {
                 e.text = kept.to_string();
@@ -207,7 +265,11 @@ pub(crate) fn trim_events<'a>(mut evs: &'a mut [Ev], cut: &dyn Fn(char) -> bool,
             return evs;
         }
         let n = evs.len();
-        evs = if end { &mut evs[..n - 1] } else { &mut evs[1..] };
+        evs = if end {
+            &mut evs[..n - 1]
+        } else {
+            &mut evs[1..]
+        };
     }
 }
 
@@ -216,23 +278,42 @@ mod tests {
     use super::*;
 
     fn parse(body: &str) -> Vec<Section> {
-        parse_document(&format!("<!DOCTYPE html><html><body>{body}</body></html>"), None).expect(body)
+        parse_document(
+            &format!("<!DOCTYPE html><html><body>{body}</body></html>"),
+            None,
+        )
+        .expect(body)
     }
 
     #[test]
     fn sections_and_slots() {
-        let secs = parse("<header><p>h</p></header><p>x</p><section first-page/><footer even><p>f</p></footer><p>y</p>");
+        let secs = parse(
+            "<header><p>h</p></header><p>x</p><section first-page/><footer even><p>f</p></footer><p>y</p>",
+        );
         assert_eq!(secs.len(), 2);
         assert!(!secs[0].title_page && secs[1].title_page);
-        assert!(secs[0].slots.len() == 1 && secs[0].slots[0].scope == "hdr" && secs[0].slots[0].kind == "default");
-        assert!(secs[1].slots.len() == 1 && secs[1].slots[0].scope == "ftr" && secs[1].slots[0].kind == "even");
+        assert!(
+            secs[0].slots.len() == 1
+                && secs[0].slots[0].scope == "hdr"
+                && secs[0].slots[0].kind == "default"
+        );
+        assert!(
+            secs[1].slots.len() == 1
+                && secs[1].slots[0].scope == "ftr"
+                && secs[1].slots[0].kind == "even"
+        );
     }
 
     #[test]
     fn header_after_content_stays_in_the_body() {
         let secs = parse("<p>x</p><header><p>h</p></header>");
         let err = secs[0].body_err.as_ref().expect("refused");
-        assert!(secs.len() == 1 && err.to_string().starts_with("<header> is a document-surface element"));
+        assert!(
+            secs.len() == 1
+                && err
+                    .to_string()
+                    .starts_with("<header> is a document-surface element")
+        );
     }
 
     #[test]

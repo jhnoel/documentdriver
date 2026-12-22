@@ -11,7 +11,9 @@ use xlsx_ops::{Unit, UnitKind};
 /// sheet and sheet-scoped name unit and in every alias.
 pub(crate) fn rebase(res: &mut ApplyResult, shifted: &[Edit], renamed: &[[String; 2]]) {
     for e in shifted {
-        res.units.retain_mut(|u| u.kind != UnitKind::UnitRange || !equal_fold(&u.sheet, &e.sheet) || shift_unit(u, e));
+        res.units.retain_mut(|u| {
+            u.kind != UnitKind::UnitRange || !equal_fold(&u.sheet, &e.sheet) || shift_unit(u, e)
+        });
     }
     for [old, name] in renamed {
         for u in &mut res.units {
@@ -81,7 +83,13 @@ pub(crate) fn shift_unit(u: &mut Unit, e: &Edit) -> bool {
 /// is returned unchanged.
 pub(crate) fn rename_name_id(id: &str, old: &str, name: &str) -> String {
     match xlsx_model::parse_ref(id) {
-        Ok(r) if r.kind == xlsx_model::REF_NAME && !r.sheet.is_empty() && equal_fold(&r.sheet, old) => xlsx_model::name_id(name, &r.name),
+        Ok(r)
+            if r.kind == xlsx_model::REF_NAME
+                && !r.sheet.is_empty()
+                && equal_fold(&r.sheet, old) =>
+        {
+            xlsx_model::name_id(name, &r.name)
+        }
         _ => id.into(),
     }
 }
@@ -94,8 +102,13 @@ pub(crate) fn drop_removed(res: &mut ApplyResult, removed: &[String]) {
     for name in removed {
         let scoped = xlsx_model::name_id(name, ""); // "name:Sheet!", the prefix of its scoped names
         res.units.retain(|u| match u.kind {
-            UnitKind::UnitRange | UnitKind::UnitSheet | UnitKind::UnitTable => !equal_fold(&u.sheet, name),
-            UnitKind::UnitName => !u.id.get(..scoped.len()).is_some_and(|p| equal_fold(p, &scoped)),
+            UnitKind::UnitRange | UnitKind::UnitSheet | UnitKind::UnitTable => {
+                !equal_fold(&u.sheet, name)
+            }
+            UnitKind::UnitName => !u
+                .id
+                .get(..scoped.len())
+                .is_some_and(|p| equal_fold(p, &scoped)),
         });
         let sheet = xlsx_model::sheet_id(name);
         res.aliases.retain(|_, v| !equal_fold(v, &sheet));
@@ -107,7 +120,10 @@ pub(crate) fn drop_removed(res: &mut ApplyResult, removed: &[String]) {
 /// earlier op reported there names something that no longer exists.
 pub(crate) fn drop_removed_ids(mut ids: Vec<String>, removed: &[String]) -> Vec<String> {
     if !removed.is_empty() {
-        ids.retain(|id| !xlsx_model::parse_ref(id).is_ok_and(|r| removed.iter().any(|name| equal_fold(&r.sheet, name))));
+        ids.retain(|id| {
+            !xlsx_model::parse_ref(id)
+                .is_ok_and(|r| removed.iter().any(|name| equal_fold(&r.sheet, name)))
+        });
     }
     ids
 }
@@ -117,11 +133,25 @@ mod tests {
     use super::*;
 
     fn unit(r1: i64, c1: i64, r2: i64, c2: i64) -> Unit {
-        Unit { kind: UnitKind::UnitRange, id: xlsx_model::area("Budget", r1, c1, r2, c2), sheet: "Budget".into(), r1, c1, r2, c2, ..Unit::default() }
+        Unit {
+            kind: UnitKind::UnitRange,
+            id: xlsx_model::area("Budget", r1, c1, r2, c2),
+            sheet: "Budget".into(),
+            r1,
+            c1,
+            r2,
+            c2,
+            ..Unit::default()
+        }
     }
 
     fn edit(sheet: &str, kind: EditKind, at: i64, count: i64) -> Edit {
-        Edit { sheet: sheet.into(), kind, at, count }
+        Edit {
+            sheet: sheet.into(),
+            kind,
+            at,
+            count,
+        }
     }
 
     fn ids(res: &ApplyResult) -> Vec<&str> {
@@ -129,11 +159,27 @@ mod tests {
     }
 
     fn result() -> ApplyResult {
-        let sheet = Unit { kind: UnitKind::UnitSheet, id: "sheet:Budget".into(), sheet: "Budget".into(), ..Unit::default() };
-        let name = Unit { kind: UnitKind::UnitName, id: "name:Budget!Local".into(), ..Unit::default() };
+        let sheet = Unit {
+            kind: UnitKind::UnitSheet,
+            id: "sheet:Budget".into(),
+            sheet: "Budget".into(),
+            ..Unit::default()
+        };
+        let name = Unit {
+            kind: UnitKind::UnitName,
+            id: "name:Budget!Local".into(),
+            ..Unit::default()
+        };
         ApplyResult {
             aliases: [("b".to_string(), "sheet:Budget".to_string())].into(),
-            units: vec![unit(3, 1, 4, 2), unit(1, 1, 1, 1), unit(5, 1, 5, 1), unit(4, 1, 7, 1), sheet, name],
+            units: vec![
+                unit(3, 1, 4, 2),
+                unit(1, 1, 1, 1),
+                unit(5, 1, 5, 1),
+                unit(4, 1, 7, 1),
+                sheet,
+                name,
+            ],
             ..Default::default()
         }
     }
@@ -147,7 +193,16 @@ mod tests {
             edit("budget", EditKind::DeleteRows, 7, 1), // A7 (was A5) goes; A6:A9 -> A6:A8
         ];
         rebase(&mut res, &shifted, &[["Budget".into(), "Q1 Budget".into()]]);
-        assert_eq!(ids(&res), ["'Q1 Budget'!A5:B6", "'Q1 Budget'!A1", "'Q1 Budget'!A6:A8", "sheet:Q1 Budget", "name:'Q1 Budget'!Local"]);
+        assert_eq!(
+            ids(&res),
+            [
+                "'Q1 Budget'!A5:B6",
+                "'Q1 Budget'!A1",
+                "'Q1 Budget'!A6:A8",
+                "sheet:Q1 Budget",
+                "name:'Q1 Budget'!Local"
+            ]
+        );
         assert_eq!(res.aliases["b"], "sheet:Q1 Budget");
     }
 
@@ -155,7 +210,8 @@ mod tests {
     fn a_delete_cuts_a_unit() {
         let cut = |lo, hi, at, count| {
             let mut u = unit(1, lo, 1, hi);
-            shift_unit(&mut u, &edit("Budget", EditKind::DeleteCols, at, count)).then_some((u.c1, u.c2, u.id))
+            shift_unit(&mut u, &edit("Budget", EditKind::DeleteCols, at, count))
+                .then_some((u.c1, u.c2, u.id))
         };
         assert_eq!(cut(2, 5, 1, 3), Some((1, 2, "Budget!A1:B1".into())));
         assert_eq!(cut(2, 5, 4, 9), Some((2, 3, "Budget!B1:C1".into())));
@@ -166,12 +222,31 @@ mod tests {
     #[test]
     fn a_deleted_sheet_takes_its_units() {
         let mut res = result();
-        res.units.push(Unit { kind: UnitKind::UnitName, id: "name:Tax".into(), ..Unit::default() });
-        res.units.push(Unit { kind: UnitKind::UnitName, id: "name:B\u{fc}dget!X".into(), ..Unit::default() });
+        res.units.push(Unit {
+            kind: UnitKind::UnitName,
+            id: "name:Tax".into(),
+            ..Unit::default()
+        });
+        res.units.push(Unit {
+            kind: UnitKind::UnitName,
+            id: "name:B\u{fc}dget!X".into(),
+            ..Unit::default()
+        });
         drop_removed(&mut res, &["BUDGET".into()]);
         assert_eq!(ids(&res), ["name:Tax", "name:B\u{fc}dget!X"]);
         assert!(res.aliases.is_empty());
-        let refs = ["Budget!A1", "name:budget!X", "Other!A1", "name:Tax", "not an id"].map(String::from).to_vec();
-        assert_eq!(drop_removed_ids(refs, &["Budget".into()]), ["Other!A1", "name:Tax", "not an id"]);
+        let refs = [
+            "Budget!A1",
+            "name:budget!X",
+            "Other!A1",
+            "name:Tax",
+            "not an id",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(
+            drop_removed_ids(refs, &["Budget".into()]),
+            ["Other!A1", "name:Tax", "not an id"]
+        );
     }
 }

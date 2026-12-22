@@ -32,7 +32,12 @@ impl VertAlign {
 
     /// DocxVal is the w:vertAlign value: "superscript" or "subscript".
     pub fn docx_val(self) -> String {
-        if self == SUPERSCRIPT { "superscript" } else { "subscript" }.to_string()
+        if self == SUPERSCRIPT {
+            "superscript"
+        } else {
+            "subscript"
+        }
+        .to_string()
     }
 }
 
@@ -99,7 +104,9 @@ pub fn br_kind_from_dialect(value: &Opt<String>) -> gostd::Result<BrKind> {
     match value.v.as_str() {
         "page" => Ok(BrKind::BrPage),
         "column" => Ok(BrKind::BrColumn),
-        v => Err(gostd::errorf!("unknown break type \"{v}\" (expected page or column)")),
+        v => Err(gostd::errorf!(
+            "unknown break type \"{v}\" (expected page or column)"
+        )),
     }
 }
 
@@ -271,7 +278,11 @@ impl ParaAttrs {
     /// StyleAttr is the attribute that named the paragraph's style in the
     /// input, data-style or class, as a refusal names it.
     pub fn style_attr(&self) -> String {
-        if self.class_attr.is_empty() { "class".to_string() } else { self.class_attr.clone() }
+        if self.class_attr.is_empty() {
+            "class".to_string()
+        } else {
+            self.class_attr.clone()
+        }
     }
 }
 

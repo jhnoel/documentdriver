@@ -352,7 +352,12 @@ pub(crate) struct ObjectJSON {
 /// connections, hazards, notes. Chunk R2. Page is the bytes.Buffer
 /// wrapper over WritePage, for tests and goldens; the CLI streams
 /// through WritePage itself (chunk RM3).
-pub fn page<'a>(input: impl Into<Input<'a>>, base: &str, address: &str, o: &Options) -> Result<Vec<u8>> {
+pub fn page<'a>(
+    input: impl Into<Input<'a>>,
+    base: &str,
+    address: &str,
+    o: &Options,
+) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     write_page(&mut buf, input, base, address, o)?;
     Ok(buf)
@@ -365,12 +370,14 @@ pub(crate) fn length_num(pts: f64, in_: bool) -> Number {
 
 /// boxJSON formats a view box in the selected units.
 pub(crate) fn box_json(b: Option<&geom::GeomBox>, in_: bool) -> Vec<Number> {
-    b.map(|b| [b.x, b.y, b.w, b.h].map(|v| length_num(v, in_)).into()).unwrap_or_default()
+    b.map(|b| [b.x, b.y, b.w, b.h].map(|v| length_num(v, in_)).into())
+        .unwrap_or_default()
 }
 
 /// pointJSON formats a view point in the selected units.
 pub(crate) fn point_json(p: Option<&geom::Pt>, in_: bool) -> Vec<Number> {
-    p.map(|p| vec![length_num(p.x, in_), length_num(p.y, in_)]).unwrap_or_default()
+    p.map(|p| vec![length_num(p.x, in_), length_num(p.y, in_)])
+        .unwrap_or_default()
 }
 
 /// fillJSON shows a fill as read shows it: nil for a fill not derived
@@ -383,7 +390,11 @@ pub(crate) fn fill_json(p: Option<&vsdx_model::Paint>) -> Option<OrNone<FillJSON
     if p.hex.is_empty() || p.unshown.get() {
         return None;
     }
-    let mut j = FillJSON { hex: p.hex.clone(), pattern: p.pattern.borrow().clone(), bg: None };
+    let mut j = FillJSON {
+        hex: p.hex.clone(),
+        pattern: p.pattern.borrow().clone(),
+        bg: None,
+    };
     if !j.pattern.is_empty() {
         let bg_hex = p.bg_hex.borrow().clone();
         if p.bg_none.get() {
@@ -403,7 +414,11 @@ pub(crate) fn line_json_of(l: Option<&vsdx_model::Line>, in_: bool) -> Option<Or
     }
     let (begin, end) = (l.begin.borrow().clone(), l.end.borrow().clone());
     let j = LineJSON {
-        w: if l.has_w { length_num(l.w, in_) } else { Number::default() },
+        w: if l.has_w {
+            length_num(l.w, in_)
+        } else {
+            Number::default()
+        },
         color: hex_of(!l.color.is_empty(), &l.color),
         dash: l.dash.clone(),
         begin: line_end_json_of(begin.as_deref()),
@@ -420,14 +435,24 @@ fn hex_of(known: bool, hex: &str) -> Option<HexJSON> {
 /// lineEndJSONOf shows one arrowhead, nil when there is none.
 pub(crate) fn line_end_json_of(e: Option<&vsdx_model::LineEnd>) -> Option<LineEndJSON> {
     let e = e?;
-    let size = if e.has_size { geom::format_num(e.size).into() } else { Number::default() };
-    Some(LineEndJSON { arrow: e.arrow.clone(), size })
+    let size = if e.has_size {
+        geom::format_num(e.size).into()
+    } else {
+        Number::default()
+    };
+    Some(LineEndJSON {
+        arrow: e.arrow.clone(),
+        size,
+    })
 }
 
 /// shadowJSONOf shows a shadow, nil when there is none.
 pub(crate) fn shadow_json_of(s: Option<&vsdx_model::Shadow>, in_: bool) -> Option<ShadowJSON> {
     let s = s?;
-    let mut j = ShadowJSON { color: hex_of(s.has_color, &s.color), ..ShadowJSON::default() };
+    let mut j = ShadowJSON {
+        color: hex_of(s.has_color, &s.color),
+        ..ShadowJSON::default()
+    };
     if s.has_trans {
         j.transparency = geom::format_num(s.transparency).into();
     }
@@ -488,13 +513,25 @@ pub(crate) fn text_block_json_of(tb: &vsdx_model::TextBlockInfo, in_: bool) -> T
         j.v_align = tb.v_align.clone();
     }
     if tb.has_margins {
-        j.margins = tb.margins.map(|m| if m == 0.0 { "0".into() } else { length_num(m, in_) }).into();
+        j.margins = tb
+            .margins
+            .map(|m| {
+                if m == 0.0 {
+                    "0".into()
+                } else {
+                    length_num(m, in_)
+                }
+            })
+            .into();
     }
     if tb.has_bg {
         j.background = Some(if tb.bg_none {
             OrNone::Cleared
         } else {
-            let mut bg = TextBgJSON { hex: tb.bg_hex.clone(), ..TextBgJSON::default() };
+            let mut bg = TextBgJSON {
+                hex: tb.bg_hex.clone(),
+                ..TextBgJSON::default()
+            };
             if tb.bg_trans != 0.0 {
                 bg.transparency = geom::format_num(tb.bg_trans).into();
             }
@@ -515,7 +552,11 @@ pub(crate) fn prop_value(v: &Value) -> Value {
 /// objectJSONOf converts one model object into its read form.
 pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) -> ObjectJSON {
     let (from, to) = (obj.from.borrow().clone(), obj.to.borrow().clone());
-    let (fill, line, shadow) = (obj.fill.borrow().clone(), obj.line.borrow().clone(), obj.shadow.borrow().clone());
+    let (fill, line, shadow) = (
+        obj.fill.borrow().clone(),
+        obj.line.borrow().clone(),
+        obj.shadow.borrow().clone(),
+    );
     let mut j = ObjectJSON {
         id: obj.id.clone(),
         kind: obj.kind.clone(),
@@ -549,15 +590,28 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
         }
         (j.flip_h, j.flip_v) = (b.flip_h, b.flip_v);
     }
-    let points = |pts: &[geom::Pt]| -> Vec<Vec<Number>> { pts.iter().map(|p| point_json(Some(p), in_)).collect() };
+    let points = |pts: &[geom::Pt]| -> Vec<Vec<Number>> {
+        pts.iter().map(|p| point_json(Some(p), in_)).collect()
+    };
     let path = obj.points.borrow().clone();
     j.points = points(&path);
     let multi = obj.paths.borrow().clone().unwrap_or_default();
     for sp in multi {
         let points = Some(points(&sp.points)).filter(|p| !p.is_empty());
-        j.paths.push(PathJSON { points, closed: sp.closed });
+        j.paths.push(PathJSON {
+            points,
+            closed: sp.closed,
+        });
     }
-    j.glued = obj.glued.borrow().iter().map(|g| GluedJSON { cell: g.cell.clone(), to: g.to.clone() }).collect();
+    j.glued = obj
+        .glued
+        .borrow()
+        .iter()
+        .map(|g| GluedJSON {
+            cell: g.cell.clone(),
+            to: g.to.clone(),
+        })
+        .collect();
     let tb = obj.text_block.borrow().clone();
     if let Some(tb) = tb.filter(|tb| tb.local) {
         j.text_block = Some(text_block_json_of(&tb, in_));
@@ -569,7 +623,11 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
             type_: pic.type_.clone(),
             bytes: pic.bytes,
             sha256: pic.sha256.clone(),
-            px: if pic.has_px { pic.px.into() } else { Vec::new() },
+            px: if pic.has_px {
+                pic.px.into()
+            } else {
+                Vec::new()
+            },
         });
         if pic.has_crop.get() {
             j.crop = pic.crop.get().map(|v| geom::format_num(v).into()).into();
@@ -613,10 +671,21 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
         j.z = Some(obj.z);
         j.origins = Some(obj.origins.borrow().clone()).filter(|m| !(**m).is_empty());
         for c in &obj.cells {
-            j.cells.push(CellJSON { n: c.key.clone(), v: c.v.clone(), u: c.u.clone(), f: c.f.clone() });
+            j.cells.push(CellJSON {
+                n: c.key.clone(),
+                v: c.v.clone(),
+                u: c.u.clone(),
+                f: c.f.clone(),
+            });
         }
         let omitted = obj.omitted.borrow().clone();
-        j.omitted = omitted.into_iter().map(|om| OmissionJSON { prop: om.prop, reason: om.reason }).collect();
+        j.omitted = omitted
+            .into_iter()
+            .map(|om| OmissionJSON {
+                prop: om.prop,
+                reason: om.reason,
+            })
+            .collect();
     }
     j
 }
@@ -627,10 +696,14 @@ pub(crate) fn select_objects(p: &vsdx_model::Page, o: &Options) -> Vec<Rc<vsdx_m
     if o.ids.is_empty() && o.region.is_none() {
         return objects;
     }
-    let by_id = objects.iter().map(|obj| (obj.id.as_str(), &**obj)).collect();
+    let by_id = objects
+        .iter()
+        .map(|obj| (obj.id.as_str(), &**obj))
+        .collect();
     let ids = o.ids.iter().map(String::as_str).collect();
     let kept = |obj: &&Rc<vsdx_model::Object>| {
-        (o.ids.is_empty() || in_ids(obj, &ids, &by_id)) && (o.region.is_none() || intersects(obj, o))
+        (o.ids.is_empty() || in_ids(obj, &ids, &by_id))
+            && (o.region.is_none() || intersects(obj, o))
     };
     objects.iter().filter(kept).cloned().collect()
 }
@@ -694,14 +767,26 @@ mod tests {
             ..Default::default()
         };
         let show = |p: &vsdx_model::Paint| json(&fill_json(Some(p)));
-        assert_eq!(show(&vsdx_model::Paint { none: true, ..Default::default() }), r#""none""#);
+        assert_eq!(
+            show(&vsdx_model::Paint {
+                none: true,
+                ..Default::default()
+            }),
+            r#""none""#
+        );
         assert_eq!(show(&paint("#FF0000", "")), r##"{"hex":"#FF0000"}"##);
         let p = paint("#FF0000", "grid");
         assert_eq!(show(&p), r##"{"hex":"#FF0000","pattern":"grid"}"##);
         p.bg_hex.replace("#00FF00".into());
-        assert_eq!(show(&p), r##"{"hex":"#FF0000","pattern":"grid","bg":{"hex":"#00FF00"}}"##);
+        assert_eq!(
+            show(&p),
+            r##"{"hex":"#FF0000","pattern":"grid","bg":{"hex":"#00FF00"}}"##
+        );
         p.bg_none.set(true);
-        assert_eq!(show(&p), r##"{"hex":"#FF0000","pattern":"grid","bg":"none"}"##);
+        assert_eq!(
+            show(&p),
+            r##"{"hex":"#FF0000","pattern":"grid","bg":"none"}"##
+        );
         p.unshown.set(true);
         assert!(fill_json(Some(&p)).is_none());
         assert!(fill_json(Some(&paint("", "grid"))).is_none());
@@ -712,24 +797,46 @@ mod tests {
     #[test]
     fn lines() {
         assert!(line_json_of(Some(&vsdx_model::Line::default()), false).is_none());
-        let end = vsdx_model::LineEnd { arrow: "dot".into(), ..Default::default() };
-        let line = vsdx_model::Line { has_w: true, begin: RefCell::new(Some(Rc::new(end))), ..Default::default() };
-        assert_eq!(json(&line_json_of(Some(&line), true)), r#"{"w":0,"begin":{"arrow":"dot"}}"#);
+        let end = vsdx_model::LineEnd {
+            arrow: "dot".into(),
+            ..Default::default()
+        };
+        let line = vsdx_model::Line {
+            has_w: true,
+            begin: RefCell::new(Some(Rc::new(end))),
+            ..Default::default()
+        };
+        assert_eq!(
+            json(&line_json_of(Some(&line), true)),
+            r#"{"w":0,"begin":{"arrow":"dot"}}"#
+        );
     }
 
     /// An object shows only what it has; a value that is absent is left
     /// out, never null, and an empty string value is shown.
     #[test]
     fn objects() {
-        let prop = |value| vsdx_model::Prop { id: "page0/s1/prop:A".into(), value, ..Default::default() };
+        let prop = |value| vsdx_model::Prop {
+            id: "page0/s1/prop:A".into(),
+            value,
+            ..Default::default()
+        };
         let obj = vsdx_model::Object {
             id: "page0/s1".into(),
             kind: vsdx_model::SHAPE.into(),
             type_: "Shape".into(),
             name: "A".into(),
             name_u: "A".into(),
-            box_: RefCell::new(Some(Rc::new(geom::GeomBox { w: 72.0, h: 36.0, ..Default::default() }))),
-            props: RefCell::new(vec![prop(Value::Null), prop("".into()), prop(Value::Float(0.5))]),
+            box_: RefCell::new(Some(Rc::new(geom::GeomBox {
+                w: 72.0,
+                h: 36.0,
+                ..Default::default()
+            }))),
+            props: RefCell::new(vec![
+                prop(Value::Null),
+                prop("".into()),
+                prop(Value::Float(0.5)),
+            ]),
             ..Default::default()
         };
         assert_eq!(
@@ -766,7 +873,11 @@ mod tests {
     #[test]
     fn selection() {
         let obj = |id: &str, parent: &str| {
-            Rc::new(vsdx_model::Object { id: id.into(), parent: parent.into(), ..Default::default() })
+            Rc::new(vsdx_model::Object {
+                id: id.into(),
+                parent: parent.into(),
+                ..Default::default()
+            })
         };
         let p = vsdx_model::Page::default();
         p.objects.replace(vec![
@@ -777,8 +888,14 @@ mod tests {
             obj("page0/s5", "page0/s4"),
         ]);
         let ids = |ids: &[&str]| {
-            let o = Options { ids: ids.iter().map(|s| s.to_string()).collect(), ..Default::default() };
-            select_objects(&p, &o).iter().map(|o| short_id(&o.id).to_string()).collect::<Vec<_>>()
+            let o = Options {
+                ids: ids.iter().map(|s| s.to_string()).collect(),
+                ..Default::default()
+            };
+            select_objects(&p, &o)
+                .iter()
+                .map(|o| short_id(&o.id).to_string())
+                .collect::<Vec<_>>()
         };
         assert_eq!(ids(&[]), ["s1", "s2", "s3", "s4", "s5"]);
         assert_eq!(ids(&["s1"]), ["s1", "s2"]);

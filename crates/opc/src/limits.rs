@@ -81,7 +81,11 @@ impl Limits {
 /// header cannot be read is skipped: reading or copying it fails anyway.
 pub(crate) fn check_entries(zr: &zip::Reader, l: Limits) -> Result<()> {
     if zr.file.len() as i64 > l.max_entries {
-        return Err(limit(format!("{} zip entries (limit {})", zr.file.len(), l.max_entries)));
+        return Err(limit(format!(
+            "{} zip entries (limit {})",
+            zr.file.len(),
+            l.max_entries
+        )));
     }
     let mut spans: Vec<(i64, i64, &File)> = Vec::with_capacity(zr.file.len());
     for f in &zr.file {
@@ -93,9 +97,16 @@ pub(crate) fn check_entries(zr: &zip::Reader, l: Limits) -> Result<()> {
         // The declared size is attacker data: a value that cannot be the
         // length of a range starting at off (it would wrap past i64::MAX)
         // cannot describe real data in this file.
-        let end = i64::try_from(f.compressed_size64).ok().filter(|_| off >= 0).and_then(|n| off.checked_add(n));
+        let end = i64::try_from(f.compressed_size64)
+            .ok()
+            .filter(|_| off >= 0)
+            .and_then(|n| off.checked_add(n));
         let Some(end) = end else {
-            return Err(limit(format!("zip entry {} declares an impossible compressed size {}", member_name(&f.name), f.compressed_size64)));
+            return Err(limit(format!(
+                "zip entry {} declares an impossible compressed size {}",
+                member_name(&f.name),
+                f.compressed_size64
+            )));
         };
         spans.push((off, end, f));
     }
@@ -103,7 +114,11 @@ pub(crate) fn check_entries(zr: &zip::Reader, l: Limits) -> Result<()> {
     for w in spans.windows(2) {
         let ((a_off, a_end, a), (b_off, _, b)) = (w[0], w[1]);
         if a_off == b_off || a_end > b_off {
-            return Err(limit(format!("zip entries {} and {} share compressed data", member_name(&a.name), member_name(&b.name))));
+            return Err(limit(format!(
+                "zip entries {} and {} share compressed data",
+                member_name(&a.name),
+                member_name(&b.name)
+            )));
         }
     }
     Ok(())
@@ -136,7 +151,10 @@ pub(crate) struct Budget {
 impl Budget {
     /// new returns the whole allowance of l.
     pub(crate) fn new(limits: Limits) -> Budget {
-        Budget { limits, ..Default::default() }
+        Budget {
+            limits,
+            ..Default::default()
+        }
     }
 
     /// read decompresses a member within the limits. It decompresses from the
@@ -160,7 +178,13 @@ impl Budget {
     pub(crate) fn stream(&self, f: &File, w: &mut dyn Write) -> Result<()> {
         // A damaged local header is reported before an unknown method.
         let raw = f.raw()?;
-        let mut lr = LimitReader { b: self, n: 0, crc: Crc32::new(), before: 0, ratio_passed: false };
+        let mut lr = LimitReader {
+            b: self,
+            n: 0,
+            crc: Crc32::new(),
+            before: 0,
+            ratio_passed: false,
+        };
         match f.method {
             zip::STORE => {
                 let mut pos = 0;
@@ -200,8 +224,13 @@ impl Budget {
     /// size when that applies.
     pub(crate) fn grow_limit(&self, f: &File) -> i64 {
         let lim = self.limits;
-        let n = lim.max_part_size.min((lim.max_total_size - self.used.get()).max(0));
-        match i64::try_from(f.compressed_size64).ok().and_then(|c| c.checked_mul(lim.max_ratio.max(1))) {
+        let n = lim
+            .max_part_size
+            .min((lim.max_total_size - self.used.get()).max(0));
+        match i64::try_from(f.compressed_size64)
+            .ok()
+            .and_then(|c| c.checked_mul(lim.max_ratio.max(1)))
+        {
             Some(c) => n.min(lim.ratio_min_size.max(c)),
             None => n,
         }
@@ -224,7 +253,9 @@ impl Budget {
 
 /// over_total is the error of reads past the total limit max.
 fn over_total(max: i64) -> Error {
-    limit(format!("parts read decompress to more than {max} bytes in total"))
+    limit(format!(
+        "parts read decompress to more than {max} bytes in total"
+    ))
 }
 
 /// limitReader enforces the per-part, total and ratio limits while a
@@ -256,7 +287,10 @@ impl LimitReader<'_> {
         self.n += n as i64;
         self.b.used.set(self.b.used.get() + n as i64);
         if self.n > lim.max_part_size {
-            return Err(limit(format!("part decompresses to more than {} bytes", lim.max_part_size)));
+            return Err(limit(format!(
+                "part decompresses to more than {} bytes",
+                lim.max_part_size
+            )));
         }
         if self.b.used.get() > lim.max_total_size {
             return Err(over_total(lim.max_total_size));
@@ -275,12 +309,19 @@ impl LimitReader<'_> {
         let mut d = Exact::new();
         let mut n = 0;
         while n <= most {
-            let (p, err) = d.next_portion(raw, (most - n).saturating_add(1).clamp(0, CHUNK) as usize);
+            let (p, err) =
+                d.next_portion(raw, (most - n).saturating_add(1).clamp(0, CHUNK) as usize);
             n += p.len() as i64;
             let consumed = d.consumed() as i64;
-            if n <= most && n >= lim.ratio_min_size && n > lim.max_ratio.saturating_mul(consumed.max(1)) {
+            if n <= most
+                && n >= lim.ratio_min_size
+                && n > lim.max_ratio.saturating_mul(consumed.max(1))
+            {
                 self.b.used.set(used + n);
-                return Err(limit(format!("part decompresses at more than {}:1 ({n} bytes from {consumed})", lim.max_ratio)));
+                return Err(limit(format!(
+                    "part decompresses at more than {}:1 ({n} bytes from {consumed})",
+                    lim.max_ratio
+                )));
             }
             if err.is_some() {
                 break;
@@ -311,8 +352,15 @@ impl LimitReader<'_> {
             // further than this: near the ratio, count exactly.
             // An error can come up to a window of output early.
             let lim = self.b.limits;
-            let n = if err.is_some() { self.n + CHUNK } else { self.n };
-            if !self.ratio_passed && n >= lim.ratio_min_size && n > lim.max_ratio.saturating_mul(before.max(1)) {
+            let n = if err.is_some() {
+                self.n + CHUNK
+            } else {
+                self.n
+            };
+            if !self.ratio_passed
+                && n >= lim.ratio_min_size
+                && n > lim.max_ratio.saturating_mul(before.max(1))
+            {
                 self.check_ratio(raw)?;
                 self.ratio_passed = true;
             }

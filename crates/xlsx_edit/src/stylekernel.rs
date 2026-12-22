@@ -98,7 +98,12 @@ pub(crate) fn parse_style(s: &str) -> Result<StyleElement<'_>> {
     if end as usize != s.len() {
         return Err(err_lex());
     }
-    let mut e = StyleElement { name: tok.name(s), src: s, tok, ..Default::default() };
+    let mut e = StyleElement {
+        name: tok.name(s),
+        src: s,
+        tok,
+        ..Default::default()
+    };
     if tok.kind == ooxml_xmlscan::Kind::StartTag {
         e.inner = Cow::Borrowed(&s[tok.end as usize..content_end as usize]);
     }
@@ -117,19 +122,31 @@ impl StyleElement<'_> {
 
     /// set edits attribute name to value, as xmlscan.EditTag applies it.
     pub(crate) fn set(&mut self, name: &str, value: &str) {
-        self.edits.push(ooxml_xmlscan::AttrEdit { name: name.to_string(), value: value.to_string(), remove: false });
+        self.edits.push(ooxml_xmlscan::AttrEdit {
+            name: name.to_string(),
+            value: value.to_string(),
+            remove: false,
+        });
     }
 
     /// attrs returns the element's attributes with its edits applied, as
     /// decoded (name, value) pairs in order.
     pub(crate) fn attrs(&self) -> Vec<AttrEdit> {
         let out: Vec<AttrEdit> = ooxml_xmlscan::attrs(self.src, self.tok)
-            .map(|a| AttrEdit { name: a.name(self.src).to_string(), value: a.value(self.src).into_owned(), remove: false })
+            .map(|a| AttrEdit {
+                name: a.name(self.src).to_string(),
+                value: a.value(self.src).into_owned(),
+                remove: false,
+            })
             .collect();
         let edits: Vec<AttrEdit> = self
             .edits
             .iter()
-            .map(|ed| AttrEdit { name: ed.name.clone(), value: ed.value.clone(), remove: ed.remove })
+            .map(|ed| AttrEdit {
+                name: ed.name.clone(),
+                value: ed.value.clone(),
+                remove: ed.remove,
+            })
             .collect();
         apply_attr_edits(&out, &edits)
     }
@@ -141,7 +158,11 @@ impl StyleElement<'_> {
             // to edit, so the attributes are written out afresh.
             let mut b = format!("<{}", self.name);
             for (i, ed) in self.edits.iter().enumerate() {
-                if ed.remove || self.edits[i + 1..].iter().any(|later| later.name == ed.name) {
+                if ed.remove
+                    || self.edits[i + 1..]
+                        .iter()
+                        .any(|later| later.name == ed.name)
+                {
                     continue;
                 }
                 b.push(' ');
@@ -182,7 +203,9 @@ pub(crate) fn equal_style(a: &StyleElement<'_>, b: &StyleElement<'_>) -> bool {
     }
     x.sort_by(|i, j| i.name.cmp(&j.name));
     y.sort_by(|i, j| i.name.cmp(&j.name));
-    x.iter().zip(&y).all(|(i, j)| i.name == j.name && i.value == j.value)
+    x.iter()
+        .zip(&y)
+        .all(|(i, j)| i.name == j.name && i.value == j.value)
 }
 
 /// xf_at returns the bytes of cellXfs entry xf, None when out of range.
@@ -199,7 +222,11 @@ pub(crate) fn base_style(t: &StyleTable, xf: i64) -> Result<StyleElement<'_>> {
 }
 
 /// finishStyle reuses an identical xf in t or plans a new one in p and returns p.
-pub(crate) fn finish_style(t: &StyleTable, e: &StyleElement<'_>, mut p: StylePlan) -> Result<StylePlan> {
+pub(crate) fn finish_style(
+    t: &StyleTable,
+    e: &StyleElement<'_>,
+    mut p: StylePlan,
+) -> Result<StylePlan> {
     let same = |s: &String| parse_style(s).is_ok_and(|other| equal_style(e, &other));
     if let Some(i) = t.xfs.iter().position(same) {
         p.xf = i as i64;
@@ -235,21 +262,29 @@ pub(crate) fn plan_format_(t: &StyleTable, xf: i64, f: &CellFormat) -> Result<St
     }
     let (f, held) = drop_held(t, xf, f);
     if held {
-        return Ok(StylePlan { xf, ..Default::default() });
+        return Ok(StylePlan {
+            xf,
+            ..Default::default()
+        });
     }
     let mut p = StylePlan::default();
     if let Some(code) = &f.number_format {
-        let built_in = (0..164).find(|&i| xlsx_numfmt::built_in(i).is_some_and(|s| s == code.as_str()));
+        let built_in =
+            (0..164).find(|&i| xlsx_numfmt::built_in(i).is_some_and(|s| s == code.as_str()));
         let custom = || t.num_fmts.iter().find(|&(_, s)| s == code).map(|(&n, _)| n);
         let id = match built_in.or_else(custom) {
             Some(id) => id,
             None => {
-                let max_id = t.num_fmts.last_key_value().map_or(163, |(&n, _)| n.max(163));
+                let max_id = t
+                    .num_fmts
+                    .last_key_value()
+                    .map_or(163, |(&n, _)| n.max(163));
                 if max_id == i64::MAX {
                     gostd::bail!("number format id overflow");
                 }
                 let code = ooxml_xmlscan::escape_attr_minimal(code, b'"');
-                p.new_num_fmt = format!(r#"<numFmt numFmtId="{}" formatCode="{code}"/>"#, max_id + 1);
+                p.new_num_fmt =
+                    format!(r#"<numFmt numFmtId="{}" formatCode="{code}"/>"#, max_id + 1);
                 max_id + 1
             }
         };
@@ -281,9 +316,16 @@ pub(crate) fn plan_format_(t: &StyleTable, xf: i64, f: &CellFormat) -> Result<St
 }
 
 /// formatFont plans xf's font with f's font fields and updates e and p.
-pub(crate) fn format_font(t: &StyleTable, e: &mut StyleElement<'_>, p: &mut StylePlan, f: &CellFormat) -> Result<()> {
+pub(crate) fn format_font(
+    t: &StyleTable,
+    e: &mut StyleElement<'_>,
+    p: &mut StylePlan,
+    f: &CellFormat,
+) -> Result<()> {
     let id = match e.get("fontId") {
-        Some(s) => strconv::atoi(&s).map_err(|err| gostd::errorf!(wrap err; "invalid font id: {err}"))?,
+        Some(s) => {
+            strconv::atoi(&s).map_err(|err| gostd::errorf!(wrap err; "invalid font id: {err}"))?
+        }
         None => 0,
     };
     if id < 0 || id >= t.fonts.len() as i64 {
@@ -294,11 +336,21 @@ pub(crate) fn format_font(t: &StyleTable, e: &mut StyleElement<'_>, p: &mut Styl
     let mut changes: BTreeMap<&str, String> = BTreeMap::new();
     for (name, value) in [("b", f.bold), ("i", f.italic), ("u", f.underline)] {
         if let Some(on) = value {
-            changes.insert(name, if on { format!("<{name}/>") } else { String::new() });
+            changes.insert(
+                name,
+                if on {
+                    format!("<{name}/>")
+                } else {
+                    String::new()
+                },
+            );
         }
     }
     if let Some(rgb) = &f.color {
-        changes.insert("color", format!(r#"<color rgb="FF{}"/>"#, strings::to_upper(rgb)));
+        changes.insert(
+            "color",
+            format!(r#"<color rgb="FF{}"/>"#, strings::to_upper(rgb)),
+        );
     }
     // A child the font has is replaced where it stands (or removed); one
     // it lacks is added in front, in b, i, u, color order. Keeping the
@@ -337,10 +389,15 @@ pub(crate) fn format_font(t: &StyleTable, e: &mut StyleElement<'_>, p: &mut Styl
 /// formatAlignment plans xf's alignment with f's alignment fields and sets applyAlignment.
 pub(crate) fn format_alignment(e: &mut StyleElement<'_>, f: &CellFormat) -> Result<()> {
     let children = xlsx_cellfmt::children(&e.inner)?;
-    let found = children.iter().position(|c| xlsx_cellfmt::child_name(c) == "alignment");
+    let found = children
+        .iter()
+        .position(|c| xlsx_cellfmt::child_name(c) == "alignment");
     let mut a = match found {
         Some(i) => parse_style(&children[i])?,
-        None => StyleElement { name: "alignment", ..Default::default() },
+        None => StyleElement {
+            name: "alignment",
+            ..Default::default()
+        },
     };
     if let Some(v) = &f.align {
         a.set("horizontal", v);
@@ -353,7 +410,9 @@ pub(crate) fn format_alignment(e: &mut StyleElement<'_>, f: &CellFormat) -> Resu
     }
     let text = a.text()?;
     let pos = found.unwrap_or_else(|| {
-        let after = children.iter().position(|c| matches!(&*xlsx_cellfmt::child_name(c), "protection" | "extLst"));
+        let after = children
+            .iter()
+            .position(|c| matches!(&*xlsx_cellfmt::child_name(c), "protection" | "extLst"));
         after.unwrap_or(children.len())
     });
     let mut inner = children[..pos].concat();
@@ -384,35 +443,79 @@ mod tests {
         let t = table(
             &[(164, "0.000")],
             &[r#"<font><sz val="11"/><name val="Calibri"/></font>"#],
-            &[r#"<fill><patternFill patternType="none"/></fill>"#, r#"<fill><patternFill patternType="gray125"/></fill>"#],
+            &[
+                r#"<fill><patternFill patternType="none"/></fill>"#,
+                r#"<fill><patternFill patternType="gray125"/></fill>"#,
+            ],
             &[
                 r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>"#,
                 r#"<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"#,
             ],
         );
         assert!(num_fmt_of(&t, 1).is_some_and(|(id, code)| id == 14 && !code.is_empty()));
-        assert_eq!(plan_num_fmt(&t, 0, 14).unwrap(), StylePlan { xf: 1, ..Default::default() });
+        assert_eq!(
+            plan_num_fmt(&t, 0, 14).unwrap(),
+            StylePlan {
+                xf: 1,
+                ..Default::default()
+            }
+        );
         let p = plan_num_fmt(&t, 0, 22).unwrap();
         assert_eq!(p.xf, 2);
-        assert_eq!(p.new_xf, r#"<xf numFmtId="22" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"#);
+        assert_eq!(
+            p.new_xf,
+            r#"<xf numFmtId="22" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"#
+        );
 
-        let f = CellFormat { number_format: Some("0.000".into()), ..Default::default() };
+        let f = CellFormat {
+            number_format: Some("0.000".into()),
+            ..Default::default()
+        };
         let p = plan_format(&t, 0, &f).unwrap();
         assert_eq!(p.new_num_fmt, "");
-        assert_eq!(p.new_xf, r#"<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"#);
-        let f = CellFormat { number_format: Some("#,##0.0".into()), ..Default::default() };
+        assert_eq!(
+            p.new_xf,
+            r#"<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"#
+        );
+        let f = CellFormat {
+            number_format: Some("#,##0.0".into()),
+            ..Default::default()
+        };
         let p = plan_format(&t, 0, &f).unwrap();
-        assert_eq!(p.new_num_fmt, r##"<numFmt numFmtId="165" formatCode="#,##0.0"/>"##);
+        assert_eq!(
+            p.new_num_fmt,
+            r##"<numFmt numFmtId="165" formatCode="#,##0.0"/>"##
+        );
 
-        let f = CellFormat { bold: Some(true), fill: Some("FF0000".into()), ..Default::default() };
+        let f = CellFormat {
+            bold: Some(true),
+            fill: Some("FF0000".into()),
+            ..Default::default()
+        };
         let p = plan_format(&t, 0, &f).unwrap();
-        assert_eq!(p.new_font, r#"<font><b/><sz val="11"/><name val="Calibri"/></font>"#);
+        assert_eq!(
+            p.new_font,
+            r#"<font><b/><sz val="11"/><name val="Calibri"/></font>"#
+        );
         assert_eq!(
             p.new_fill,
             r#"<fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/><bgColor indexed="64"/></patternFill></fill>"#
         );
-        assert_eq!(p.new_xf, r#"<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>"#);
-        assert!(plan_format(&t, 0, &CellFormat { align: Some("middle".into()), ..Default::default() }).is_err());
+        assert_eq!(
+            p.new_xf,
+            r#"<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>"#
+        );
+        assert!(
+            plan_format(
+                &t,
+                0,
+                &CellFormat {
+                    align: Some("middle".into()),
+                    ..Default::default()
+                }
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -426,7 +529,13 @@ mod tests {
                 r#"<xf applyNumberFormat="1" numFmtId="14" fontId="0"><alignment vertical="top"/><protection locked="1"/></xf>"#,
             ],
         );
-        assert_eq!(plan_num_fmt(&t, 0, 14).unwrap(), StylePlan { xf: 1, ..Default::default() });
+        assert_eq!(
+            plan_num_fmt(&t, 0, 14).unwrap(),
+            StylePlan {
+                xf: 1,
+                ..Default::default()
+            }
+        );
         let f = CellFormat {
             bold: Some(false),
             color: Some("abcdef".into()),
@@ -436,32 +545,79 @@ mod tests {
             ..Default::default()
         };
         let p = plan_format(&t, 0, &f).unwrap();
-        assert_eq!(p.new_num_fmt, r#"<numFmt numFmtId="171" formatCode="a&quot;&amp;b"/>"#);
-        assert_eq!(p.new_font, r#"<font><i/><color rgb="FFABCDEF"/><name val="X"/></font>"#);
+        assert_eq!(
+            p.new_num_fmt,
+            r#"<numFmt numFmtId="171" formatCode="a&quot;&amp;b"/>"#
+        );
+        assert_eq!(
+            p.new_font,
+            r#"<font><i/><color rgb="FFABCDEF"/><name val="X"/></font>"#
+        );
         assert!(p.new_xf.contains(r#"<alignment vertical="top" horizontal="center" wrapText="1"/><protection locked="1"/>"#));
         assert!(p.new_xf.contains(r#"applyAlignment="1""#));
-        assert!(plan_format(&t, 0, &CellFormat { fill: Some("xx0000".into()), ..Default::default() }).is_err());
+        assert!(
+            plan_format(
+                &t,
+                0,
+                &CellFormat {
+                    fill: Some("xx0000".into()),
+                    ..Default::default()
+                }
+            )
+            .is_err()
+        );
         assert_eq!(num_fmt_of(&table(&[], &[], &[], &["<xf/>"]), 0), None);
-        assert_eq!(plan_num_fmt(&t, -1, 14).unwrap_err().to_string(), "xf index -1 out of range");
+        assert_eq!(
+            plan_num_fmt(&t, -1, 14).unwrap_err().to_string(),
+            "xf index -1 out of range"
+        );
     }
 
     #[test]
     fn places_a_new_alignment_before_protection() {
         let mut e = parse_style(r#"<xf><protection locked="1"/></xf>"#).unwrap();
-        format_alignment(&mut e, &CellFormat { wrap: Some(false), ..Default::default() }).unwrap();
-        assert_eq!(e.text().unwrap(), r#"<xf applyAlignment="1"><alignment wrapText="0"/><protection locked="1"/></xf>"#);
+        format_alignment(
+            &mut e,
+            &CellFormat {
+                wrap: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            e.text().unwrap(),
+            r#"<xf applyAlignment="1"><alignment wrapText="0"/><protection locked="1"/></xf>"#
+        );
         let mut e = parse_style("<xf/>").unwrap();
-        format_alignment(&mut e, &CellFormat { align: Some("left".into()), ..Default::default() }).unwrap();
-        assert_eq!(e.text().unwrap(), r#"<xf applyAlignment="1"><alignment horizontal="left"/></xf>"#);
+        format_alignment(
+            &mut e,
+            &CellFormat {
+                align: Some("left".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            e.text().unwrap(),
+            r#"<xf applyAlignment="1"><alignment horizontal="left"/></xf>"#
+        );
     }
 
     #[test]
     fn keeps_spelling() {
         // Single quotes, a double space and a newline before an attribute:
         // kept when another attribute of the same tag is edited.
-        let t = table(&[], &[], &[], &["<xf  fontId='0'\nnumFmtId=\"0\"  applyNumberFormat=\"0\"/>"]);
+        let t = table(
+            &[],
+            &[],
+            &[],
+            &["<xf  fontId='0'\nnumFmtId=\"0\"  applyNumberFormat=\"0\"/>"],
+        );
         let p = plan_num_fmt(&t, 0, 14).unwrap();
-        assert_eq!(p.new_xf, "<xf  fontId='0'\nnumFmtId=\"14\"  applyNumberFormat=\"1\"/>");
+        assert_eq!(
+            p.new_xf,
+            "<xf  fontId='0'\nnumFmtId=\"14\"  applyNumberFormat=\"1\"/>"
+        );
         // equal_style compares decoded values.
         let a = parse_style(r#"<xf fontId='0' numFmtId="14"/>"#).unwrap();
         let b = parse_style(r#"<xf  numFmtId="14"   fontId="0"  />"#).unwrap();

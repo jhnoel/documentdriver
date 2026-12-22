@@ -11,7 +11,10 @@ use std::rc::Rc;
 /// append, and judges a hit against the workbook as the plan has left
 /// it (edit.Workspace.SetDangling; ruling C18).
 pub(crate) fn xf_dangling(input: &Rc<Vec<u8>>, parts: &[String]) -> xlsx_edit::Dangling {
-    let scope = xlsx_integrity::Scope { parts: parts.to_vec(), ..Default::default() };
+    let scope = xlsx_integrity::Scope {
+        parts: parts.to_vec(),
+        ..Default::default()
+    };
     let mut d = xlsx_edit::Dangling::default();
     for k in xlsx_integrity::check_scoped(input, &scope).kinds() {
         if k.kind != xlsx_integrity::WORKSHEET_STYLE {

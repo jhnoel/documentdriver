@@ -71,7 +71,14 @@ impl XML {
 pub fn paragraphs_in(container: Node) -> Vec<Paragraph> {
     let mut nodes = Vec::new();
     collect_story_paragraphs(container, &mut nodes);
-    nodes.into_iter().enumerate().map(|(i, node)| Paragraph { index: i as i64 + 1, node }).collect()
+    nodes
+        .into_iter()
+        .enumerate()
+        .map(|(i, node)| Paragraph {
+            index: i as i64 + 1,
+            node,
+        })
+        .collect()
 }
 
 /// collectStoryParagraphs recurses only over a tree the tokenizer built, so
@@ -99,7 +106,9 @@ impl XML {
     /// AllParagraphs returns every w:p of the part in document order, nested
     /// ones included.
     pub fn all_paragraphs(&self) -> Vec<Node> {
-        let Some(r) = self.root() else { return Vec::new() };
+        let Some(r) = self.root() else {
+            return Vec::new();
+        };
         descendants(r, &mut |n| is_w(n, "p"))
     }
 }
@@ -177,7 +186,9 @@ pub fn rejected_insertion_vanishes(p: Node) -> bool {
         if paragraph_mark_ins(cur).is_none() || !wholly_inserted(cur) {
             return false;
         }
-        let Some(next) = paragraph_join_target(cur) else { break };
+        let Some(next) = paragraph_join_target(cur) else {
+            break;
+        };
         cur = next;
     }
     story_survives_without(p) && story_survives_without(cur)
@@ -185,12 +196,15 @@ pub fn rejected_insertion_vanishes(p: Node) -> bool {
 
 /// whollyInserted reports whether every element child of p is pPr or an insertion wrapper.
 pub(crate) fn wholly_inserted(p: Node) -> bool {
-    p.children_seq().all(|c| !is_element(c) || is_w(c, "pPr") || is_rev_ins(c))
+    p.children_seq()
+        .all(|c| !is_element(c) || is_w(c, "pPr") || is_rev_ins(c))
 }
 
 /// storySurvivesWithout reports whether the story stays well formed without p.
 pub(crate) fn story_survives_without(p: Node) -> bool {
-    let Some(parent) = p.parent() else { return false };
+    let Some(parent) = p.parent() else {
+        return false;
+    };
     let block = |n: Node| is_element(n) && !is_milestone(n);
     let mut cur = p.prev_sibling();
     while let Some(n) = cur {
@@ -244,12 +258,26 @@ pub fn paragraph_text(p: Node, v: View) -> String {
 /// says whether n is a run, inIns and inDel whether n is inside an
 /// insertion or a deletion. It recurses only over a tree the tokenizer
 /// built.
-pub(crate) fn collect_text(n: Node, v: View, in_run: bool, in_ins: bool, in_del: bool, b: &mut String) {
+pub(crate) fn collect_text(
+    n: Node,
+    v: View,
+    in_run: bool,
+    in_ins: bool,
+    in_del: bool,
+    b: &mut String,
+) {
     for c in n.children_seq() {
         let s = shown_as(c, in_run);
         match s {
             Shown::ShownRun => collect_text(c, v, true, in_ins, in_del, b),
-            Shown::ShownContent => collect_text(c, v, false, in_ins || is_rev_ins(c), in_del || is_rev_del(c), b),
+            Shown::ShownContent => collect_text(
+                c,
+                v,
+                false,
+                in_ins || is_rev_ins(c),
+                in_del || is_rev_del(c),
+                b,
+            ),
             Shown::ShownBranch => {
                 if let Some(br) = alternate_content_branch(c) {
                     collect_text(br, v, false, in_ins, in_del, b);
@@ -302,8 +330,13 @@ impl XML {
     /// RevisionElements returns the revision elements carrying a w:id, except
     /// the move range markers, in document order.
     pub fn revision_elements(&self) -> Vec<Node> {
-        let Some(r) = self.root() else { return Vec::new() };
-        descendants(r, &mut |n| is_revision_tag(n, &REVISION_ID_TAGS[..REVISION_RANGE_MARKERS]) && attr(n, "id").is_some())
+        let Some(r) = self.root() else {
+            return Vec::new();
+        };
+        descendants(r, &mut |n| {
+            is_revision_tag(n, &REVISION_ID_TAGS[..REVISION_RANGE_MARKERS])
+                && attr(n, "id").is_some()
+        })
     }
 
     /// MaxRevisionID returns the highest numeric revision id in the part (body,
@@ -340,8 +373,17 @@ mod tests {
             r#"<mc:Fallback><w:p><w:r><w:t>fallback</w:t></w:r></w:p></mc:Fallback></mc:AlternateContent>"#,
             r#"<w:p><w:r><w:t>last</w:t></w:r></w:p>"#
         ));
-        let got: Vec<_> = x.paragraphs().iter().map(|p| (p.index, paragraph_text(p.node, View::Current))).collect();
-        let want = [(1, "outer\u{fffc}"), (2, "table"), (3, "fallback"), (4, "last")];
+        let got: Vec<_> = x
+            .paragraphs()
+            .iter()
+            .map(|p| (p.index, paragraph_text(p.node, View::Current)))
+            .collect();
+        let want = [
+            (1, "outer\u{fffc}"),
+            (2, "table"),
+            (3, "fallback"),
+            (4, "last"),
+        ];
         assert_eq!(got, want.map(|(i, t)| (i, t.to_string())));
     }
 

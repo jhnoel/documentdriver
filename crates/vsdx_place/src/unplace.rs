@@ -24,8 +24,28 @@ use std::f64::consts::PI;
 /// axis, and then again where the box is shown, in view points, as
 /// derive.Unplace does in pptx: the frame's scale distorts the first
 /// measure.
-pub fn unplace(f: Frame, want: GeomBox, page_height: f64, loc_x: f64, loc_y: f64) -> gostd::Result<Transform> {
-    if ![want.x, want.y, want.w, want.h, want.rot, page_height, loc_x, loc_y].iter().all(|v| v.is_finite()) || want.w < 0.0 || want.h < 0.0 {
+pub fn unplace(
+    f: Frame,
+    want: GeomBox,
+    page_height: f64,
+    loc_x: f64,
+    loc_y: f64,
+) -> gostd::Result<Transform> {
+    if ![
+        want.x,
+        want.y,
+        want.w,
+        want.h,
+        want.rot,
+        page_height,
+        loc_x,
+        loc_y,
+    ]
+    .iter()
+    .all(|v| v.is_finite())
+        || want.w < 0.0
+        || want.h < 0.0
+    {
         return Err(err_skew());
     }
     let view = view(page_height);
@@ -37,8 +57,17 @@ pub fn unplace(f: Frame, want: GeomBox, page_height: f64, loc_x: f64, loc_y: f64
     if scale == 0.0 {
         return Err(err_skew());
     }
-    let (in_frame, _) = geom::decompose(m, want.w, want.h, want.flip_v == f.flip_y, SKEW_TOLERANCE / scale)?;
-    let pin = m.apply(Pt { x: loc_x * want.w, y: (1.0 - loc_y) * want.h });
+    let (in_frame, _) = geom::decompose(
+        m,
+        want.w,
+        want.h,
+        want.flip_v == f.flip_y,
+        SKEW_TOLERANCE / scale,
+    )?;
+    let pin = m.apply(Pt {
+        x: loc_x * want.w,
+        y: (1.0 - loc_y) * want.h,
+    });
     let mut angle = in_frame.rot * PI / 180.0;
     if angle > PI {
         angle -= 2.0 * PI;

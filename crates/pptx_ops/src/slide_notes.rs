@@ -40,7 +40,12 @@ impl Op for SlideSetSpeakerNotes {
     fn apply(&mut self, t: &Rc<Tx>) -> gostd::Result<()> {
         let part = t.slide_at("at", &self.slide)?;
         let rels = t.pkg.rels(&part).map_err(|err| {
-            slide_unreadable("at", "the slide's relationships cannot be read, so its notes slide cannot be found", cli::explain(&err), err)
+            slide_unreadable(
+                "at",
+                "the slide's relationships cannot be read, so its notes slide cannot be found",
+                cli::explain(&err),
+                err,
+            )
         })?;
         let mut notes = t.notes_slide_of(&part, &rels)?;
         if notes.is_empty() {
@@ -49,15 +54,24 @@ impl Op for SlideSetSpeakerNotes {
             }
             notes = t.add_notes_slide(&part, &rels)?;
         } else if let Err(err) = t.pkg.part(&notes)?.tree() {
-            return Err(slide_unreadable("at", "the slide's notes slide is not well formed", err.to_string(), err));
+            return Err(slide_unreadable(
+                "at",
+                "the slide's notes slide is not well formed",
+                err.to_string(),
+                err,
+            ));
         }
-        let (ref_, n) = t.ws.notes_body(&notes).map_err(|err| refuse("at", "", format!("{notes}: {err}")))?;
+        let (ref_, n) =
+            t.ws.notes_body(&notes)
+                .map_err(|err| refuse("at", "", format!("{notes}: {err}")))?;
         match n {
             0 => {
                 return Err(refuse(
                     "at",
                     "",
-                    format!("the notes slide {notes} has no body placeholder (p:ph type=\"body\") to hold the notes; the tool does not add one"),
+                    format!(
+                        "the notes slide {notes} has no body placeholder (p:ph type=\"body\") to hold the notes; the tool does not add one"
+                    ),
                 ));
             }
             1 => {}
@@ -65,7 +79,9 @@ impl Op for SlideSetSpeakerNotes {
                 return Err(refuse(
                     "at",
                     "",
-                    format!("the notes slide {notes} has {n} body placeholders (p:ph type=\"body\"), not one; the tool does not choose where the notes go"),
+                    format!(
+                        "the notes slide {notes} has {n} body placeholders (p:ph type=\"body\"), not one; the tool does not choose where the notes go"
+                    ),
                 ));
             }
         }
@@ -73,10 +89,11 @@ impl Op for SlideSetSpeakerNotes {
         let name = slide_name(&part);
         let also = t.slide_spellings(&part);
         let also: Vec<&str> = also.iter().map(String::as_str).collect();
-        pptx_ops_text::set_at(&*h, &self.html, Some(Rc::new(h.rels())), &name, &[], &also).map_err(|err| {
-            let err = placeholder_error(err);
-            errorf!(wrap err; "{name} notes: {err}")
-        })?;
+        pptx_ops_text::set_at(&*h, &self.html, Some(Rc::new(h.rels())), &name, &[], &also)
+            .map_err(|err| {
+                let err = placeholder_error(err);
+                errorf!(wrap err; "{name} notes: {err}")
+            })?;
         t.noted_slides.borrow_mut().push(name);
         Ok(())
     }
@@ -94,17 +111,33 @@ impl Tx {
                 continue;
             }
             found.push(rels.target_part(&r).map_err(|err| {
-                refuse("at", "", format!("the notes slide relationship {} of {} does not name a part: {err}", r.id, slide_name(part)))
+                refuse(
+                    "at",
+                    "",
+                    format!(
+                        "the notes slide relationship {} of {} does not name a part: {err}",
+                        r.id,
+                        slide_name(part)
+                    ),
+                )
             })?);
         }
         match &found[..] {
             [] => Ok(String::new()),
             [notes] if self.pkg.has(notes) => Ok(notes.clone()),
-            [notes] => Err(refuse("at", "", format!("the notes slide {notes} of {} is missing", slide_name(part)))),
+            [notes] => Err(refuse(
+                "at",
+                "",
+                format!("the notes slide {notes} of {} is missing", slide_name(part)),
+            )),
             _ => Err(refuse(
                 "at",
                 "",
-                format!("{} has {} notes slide relationships; the tool does not choose one", slide_name(part), found.len()),
+                format!(
+                    "{} has {} notes slide relationships; the tool does not choose one",
+                    slide_name(part),
+                    found.len()
+                ),
             )),
         }
     }
@@ -123,7 +156,9 @@ impl Tx {
             refuse("at", "", format!("the presentation's relationships cannot be read to find the notes master: {err}"))
         })?;
         let mut masters = prels.all();
-        masters.retain(|r| !r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_NOTES_MASTER));
+        masters.retain(|r| {
+            !r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_NOTES_MASTER)
+        });
         let mrel = match &masters[..] {
             [] => {
                 return Err(refuse(
@@ -140,7 +175,10 @@ impl Tx {
                 return Err(refuse(
                     "at",
                     "",
-                    format!("the presentation has {} notes master relationships; the tool does not choose one", masters.len()),
+                    format!(
+                        "the presentation has {} notes master relationships; the tool does not choose one",
+                        masters.len()
+                    ),
                 ));
             }
         };
@@ -155,20 +193,38 @@ impl Tx {
             ));
         }
         let Some(master) = prels.target_part(mrel).ok().filter(|m| self.pkg.has(m)) else {
-            return Err(refuse("at", "", format!("the notes master relationship {} does not name a part of the deck", mrel.id)));
+            return Err(refuse(
+                "at",
+                "",
+                format!(
+                    "the notes master relationship {} does not name a part of the deck",
+                    mrel.id
+                ),
+            ));
         };
         self.notes_master_body(&master)?;
         let template = "/ppt/notesSlides/notesSlide.xml";
-        let name = self.new_names(&[template.into()])?.remove(&opc::part_key(template)).unwrap_or_default();
+        let name = self
+            .new_names(&[template.into()])?
+            .remove(&opc::part_key(template))
+            .unwrap_or_default();
         self.ws.declare_part(opc::CONTENT_TYPES_NAME);
-        self.pkg.add_part(&name, NOTES_SLIDE_XML, ooxml_ctypes::CT_PRESENTATIONML_NOTES_SLIDE)?;
+        self.pkg.add_part(
+            &name,
+            NOTES_SLIDE_XML,
+            ooxml_ctypes::CT_PRESENTATIONML_NOTES_SLIDE,
+        )?;
         self.ws.declare_part(&name);
         let nrels = self.pkg.rels(&name)?;
         self.ws.declare_part(&nrels.name());
         nrels.add(&mrel.type_, &rel_target(&name, &master), false)?;
         nrels.add(ooxml_ctypes::REL_SLIDE, &rel_target(&name, slide), false)?;
         self.ws.declare_part(&rels.name());
-        rels.add(ooxml_ctypes::REL_NOTES_SLIDE, &rel_target(slide, &name), false)?;
+        rels.add(
+            ooxml_ctypes::REL_NOTES_SLIDE,
+            &rel_target(slide, &name),
+            false,
+        )?;
         Ok(name)
     }
 
@@ -177,14 +233,22 @@ impl Tx {
     /// position or text style of its own and takes both from the master's.
     pub(crate) fn notes_master_body(&self, master: &str) -> gostd::Result<()> {
         let doc = self.pkg.part(master)?.tree().map_err(|err| {
-            refuse("at", "", format!("the notes master {master} cannot be read to make a notes slide from: {err}"))
+            refuse(
+                "at",
+                "",
+                format!(
+                    "the notes master {master} cannot be read to make a notes slide from: {err}"
+                ),
+            )
         })?;
         let sp_tree = pptx_derive::path(doc.root(), PML, &["cSld", "spTree"]);
         if pptx_derive::placeholders_of(sp_tree, "body").is_empty() {
             return Err(refuse(
                 "at",
                 "",
-                format!("the notes master {master} has no body placeholder for a new notes slide's text to take its place from"),
+                format!(
+                    "the notes master {master} has no body placeholder for a new notes slide's text to take its place from"
+                ),
             ));
         }
         Ok(())

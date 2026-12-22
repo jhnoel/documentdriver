@@ -27,7 +27,8 @@ impl Op for DebugSetAttr {
 
     /// apply sets the attribute on every matched element and records the match count.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        self.matched = t.ws.raw_set_attr(&self.part, &self.selector, &self.attr, &self.value)?;
+        self.matched =
+            t.ws.raw_set_attr(&self.part, &self.selector, &self.attr, &self.value)?;
         Ok(())
     }
 }

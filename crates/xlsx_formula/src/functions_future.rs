@@ -189,7 +189,10 @@ mod tests {
     #[test]
     fn future_functions_agree_with_corpus() {
         for (i, (name, prefix)) in FUTURE_FUNCTIONS.iter().enumerate() {
-            assert!(FUTURE_FUNCTIONS[..i].iter().all(|f| f.0 != *name), "{name} listed twice");
+            assert!(
+                FUTURE_FUNCTIONS[..i].iter().all(|f| f.0 != *name),
+                "{name} listed twice"
+            );
             if let Some(c) = FUNCTION_TABLE.iter().find(|c| c.name == *name) {
                 assert_eq!(c.prefix, *prefix, "{name}");
             }
@@ -202,7 +205,14 @@ mod tests {
     /// showed them spilling, prefixed or not.
     #[test]
     fn dynamic_arrays_by_name() {
-        for n in ["FILTER", "_xlfn._xlws.SORT", "_xlfn.UNIQUE", "VSTACK", "TRANSPOSE", "SEQUENCE"] {
+        for n in [
+            "FILTER",
+            "_xlfn._xlws.SORT",
+            "_xlfn.UNIQUE",
+            "VSTACK",
+            "TRANSPOSE",
+            "SEQUENCE",
+        ] {
             assert!(is_dynamic_array(n), "{n}");
         }
         for n in ["SUM", "VLOOKUP", "IF", "XLOOKUP", "NOSUCH"] {

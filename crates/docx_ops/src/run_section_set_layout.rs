@@ -5,10 +5,13 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// SetSectionLayout is section.set_layout (docxdriver's set_section_layout).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetSectionLayout {
-    #[tag(json = "at", doc = "The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.", default_ = "null")]
+    #[tag(
+        json = "at",
+        doc = "The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.",
+        default_ = "null"
+    )]
     pub at: Option<SectionAddress>,
     #[tag(json = "page_size", default_ = "null", enum_ = "letter,legal,a4,a3,a5")]
     pub page_size: Option<String>,
@@ -16,7 +19,12 @@ pub struct SetSectionLayout {
     pub width: Option<Points>,
     #[tag(json = "height", default_ = "null")]
     pub height: Option<Points>,
-    #[tag(json = "orientation", default_ = "null", enum_ = "portrait,landscape", schema = "w:ST_PageOrientation")]
+    #[tag(
+        json = "orientation",
+        default_ = "null",
+        enum_ = "portrait,landscape",
+        schema = "w:ST_PageOrientation"
+    )]
     pub orientation: Option<String>,
     #[tag(json = "columns", default_ = "null")]
     pub columns: Option<Whole>,
@@ -26,9 +34,19 @@ pub struct SetSectionLayout {
     pub column_widths: Option<Vec<Points>>,
     #[tag(json = "column_separator", default_ = "null")]
     pub column_separator: Option<bool>,
-    #[tag(json = "break_type", default_ = "null", enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn", schema = "w:ST_SectionMark")]
+    #[tag(
+        json = "break_type",
+        default_ = "null",
+        enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn",
+        schema = "w:ST_SectionMark"
+    )]
     pub break_type: Option<String>,
-    #[tag(json = "page_number_format", default_ = "null", enum_ = "decimal,upperRoman,lowerRoman,upperLetter,lowerLetter", schema = "w:ST_NumberFormat")]
+    #[tag(
+        json = "page_number_format",
+        default_ = "null",
+        enum_ = "decimal,upperRoman,lowerRoman,upperLetter,lowerLetter",
+        schema = "w:ST_NumberFormat"
+    )]
     pub page_number_format: Option<String>,
     #[tag(json = "page_number_start", default_ = "null")]
     pub page_number_start: Option<Whole>,
@@ -55,13 +73,15 @@ pub(crate) fn op_section_set_layout() -> OpDef {
 }
 
 /// pageSizes are the named page sizes in twips (width, height, portrait).
-pub(crate) static PAGE_SIZES: LazyLock<BTreeMap<&'static str, [i64; 2]>> = LazyLock::new(|| BTreeMap::from([
-    ("a3", [16838, 23811]),
-    ("a4", [11906, 16838]),
-    ("a5", [8391, 11906]),
-    ("legal", [12240, 20160]),
-    ("letter", [12240, 15840]),
-]));
+pub(crate) static PAGE_SIZES: LazyLock<BTreeMap<&'static str, [i64; 2]>> = LazyLock::new(|| {
+    BTreeMap::from([
+        ("a3", [16838, 23811]),
+        ("a4", [11906, 16838]),
+        ("a5", [8391, 11906]),
+        ("legal", [12240, 20160]),
+        ("letter", [12240, 15840]),
+    ])
+});
 
 /// satAdd returns the saturating sum of a and b.
 pub(crate) fn sat_add(a: i64, b: i64) -> i64 {
@@ -75,14 +95,21 @@ pub(crate) fn sat_mul(a: i64, b: i64) -> i64 {
     }
     let p = a.wrapping_mul(b);
     if p.wrapping_div(b) != a {
-        return if (a > 0) == (b > 0) { i64::MAX } else { i64::MIN };
+        return if (a > 0) == (b > 0) {
+            i64::MAX
+        } else {
+            i64::MIN
+        };
     }
     p
 }
 
 /// col_elements are the w:col children of cols, in order.
 fn col_elements(cols: Node) -> Vec<Node> {
-    cols.elements().into_iter().filter(|n| docx_model::is_w(*n, "col")).collect()
+    cols.elements()
+        .into_iter()
+        .filter(|n| docx_model::is_w(*n, "col"))
+        .collect()
 }
 
 /// layoutPlan is what the operation writes, worked out before any change.
@@ -100,8 +127,16 @@ pub(crate) struct LayoutPlan {
 impl SetSectionLayout {
     /// plan works out the page size and the columns (layout.rs
     /// set_section_layout) and refuses columns that do not fit the text area.
-    pub(crate) fn plan(&self, sect: Option<Node>, label: &str) -> std::result::Result<LayoutPlan, gostd::Error> {
-        let mut p = LayoutPlan { w: sect_int(sect, "pgSz", "w", 12240), h: sect_int(sect, "pgSz", "h", 15840), ..Default::default() };
+    pub(crate) fn plan(
+        &self,
+        sect: Option<Node>,
+        label: &str,
+    ) -> std::result::Result<LayoutPlan, gostd::Error> {
+        let mut p = LayoutPlan {
+            w: sect_int(sect, "pgSz", "w", 12240),
+            h: sect_int(sect, "pgSz", "h", 15840),
+            ..Default::default()
+        };
         if let Some(size) = &self.page_size {
             [p.w, p.h] = PAGE_SIZES.get(size.as_str()).copied().unwrap_or_default();
         }
@@ -109,29 +144,41 @@ impl SetSectionLayout {
             (p.w, p.h) = (w.0, h.0);
         }
         p.orient = "portrait".into();
-        if let Some(v) = sect.and_then(|s| docx_model::child_w(s, "pgSz")).and_then(|sz| docx_model::attr(sz, "orient")) {
+        if let Some(v) = sect
+            .and_then(|s| docx_model::child_w(s, "pgSz"))
+            .and_then(|sz| docx_model::attr(sz, "orient"))
+        {
             p.orient = v.into_owned();
         }
         if let Some(v) = &self.orientation {
             p.orient = v.clone();
         }
-        p.change_size = self.page_size.is_some() || self.width.is_some() || self.orientation.is_some();
-        if p.change_size && (p.orient == "landscape" && p.w < p.h || p.orient == "portrait" && p.w > p.h) {
+        p.change_size =
+            self.page_size.is_some() || self.width.is_some() || self.orientation.is_some();
+        if p.change_size
+            && (p.orient == "landscape" && p.w < p.h || p.orient == "portrait" && p.w > p.h)
+        {
             (p.w, p.h) = (p.h, p.w);
         }
-        let area = p
-            .w
-            .wrapping_sub(sect_int(sect, "pgMar", "left", 1440))
-            .wrapping_sub(sect_int(sect, "pgMar", "right", 1440))
-            .wrapping_sub(sect_int(sect, "pgMar", "gutter", 0));
-        let cols = sect.and_then(|s| docx_model::child_w(s, "cols")).map(col_elements).unwrap_or_default();
+        let area =
+            p.w.wrapping_sub(sect_int(sect, "pgMar", "left", 1440))
+                .wrapping_sub(sect_int(sect, "pgMar", "right", 1440))
+                .wrapping_sub(sect_int(sect, "pgMar", "gutter", 0));
+        let cols = sect
+            .and_then(|s| docx_model::child_w(s, "cols"))
+            .map(col_elements)
+            .unwrap_or_default();
         let old_widths: Vec<i64> = cols.iter().filter_map(|c| attr_int(*c, "w")).collect();
         p.count = if let Some(n) = self.columns {
             n.int()
         } else if let Some(ws) = &self.column_widths {
             ws.len() as i64
         } else {
-            let def = if old_widths.is_empty() { 1 } else { old_widths.len() as i64 };
+            let def = if old_widths.is_empty() {
+                1
+            } else {
+                old_widths.len() as i64
+            };
             sect_int(sect, "cols", "num", def)
         };
         p.gap = sect_int(sect, "cols", "space", 720);
@@ -139,7 +186,11 @@ impl SetSectionLayout {
             p.gap = v.0;
         }
         let mut gap_total = 0;
-        if self.column_spacing.is_none() && self.column_widths.is_none() && self.columns.is_none() && !old_widths.is_empty() {
+        if self.column_spacing.is_none()
+            && self.column_widths.is_none()
+            && self.columns.is_none()
+            && !old_widths.is_empty()
+        {
             for c in &cols[..cols.len() - 1] {
                 gap_total = sat_add(gap_total, attr_int(*c, "space").unwrap_or(p.gap));
             }
@@ -150,14 +201,30 @@ impl SetSectionLayout {
             Some(ws) => ws.iter().map(|w| w.0).collect(),
             None => old_widths,
         };
-        p.change_columns = self.columns.is_some() || self.column_spacing.is_some() || self.column_widths.is_some() || self.column_separator.is_some();
+        p.change_columns = self.columns.is_some()
+            || self.column_spacing.is_some()
+            || self.column_widths.is_some()
+            || self.column_separator.is_some();
         if p.change_columns || p.change_size {
             if area <= 0 || gap_total >= area {
-                return Err(reject("operation_failed", "", format!("blocked in {label}: columns do not fit the section text area")));
+                return Err(reject(
+                    "operation_failed",
+                    "",
+                    format!("blocked in {label}: columns do not fit the section text area"),
+                ));
             }
             let sum = unequal.iter().fold(gap_total, |sum, w| sat_add(sum, *w));
-            if !unequal.is_empty() && (self.columns.is_none() || self.column_widths.is_some()) && sum > area {
-                return Err(reject("operation_failed", "column_widths", format!("blocked in {label}: column widths and spacing exceed the section text area")));
+            if !unequal.is_empty()
+                && (self.columns.is_none() || self.column_widths.is_some())
+                && sum > area
+            {
+                return Err(reject(
+                    "operation_failed",
+                    "column_widths",
+                    format!(
+                        "blocked in {label}: column widths and spacing exceed the section text area"
+                    ),
+                ));
             }
         }
         Ok(p)
@@ -177,7 +244,12 @@ impl SetSectionLayout {
     }
 
     /// apply writes the layout into sect.
-    pub(crate) fn apply(&self, h: &ooxml_edit::Handle, sect: Node, p: &LayoutPlan) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn apply(
+        &self,
+        h: &ooxml_edit::Handle,
+        sect: Node,
+        p: &LayoutPlan,
+    ) -> std::result::Result<(), gostd::Error> {
         let child = |local: &str| h.ensure_in(sect, &docx_edit::w(local.to_string()));
         if p.change_size {
             let n = child("pgSz")?;
@@ -188,8 +260,11 @@ impl SetSectionLayout {
             // conformance class's (setTwips), and w:orient only where the
             // plan gives an orientation: a stored one is kept, and none is
             // made for a size alone (ruling B65).
-            let orient = docx_model::attr(n, "orient").map_or_else(|| "portrait".to_string(), |v| v.into_owned());
-            let same = orient == p.orient && sect_int(sect, "pgSz", "w", -1) == p.w && sect_int(sect, "pgSz", "h", -1) == p.h;
+            let orient = docx_model::attr(n, "orient")
+                .map_or_else(|| "portrait".to_string(), |v| v.into_owned());
+            let same = orient == p.orient
+                && sect_int(sect, "pgSz", "w", -1) == p.w
+                && sect_int(sect, "pgSz", "h", -1) == p.h;
             if !same {
                 set_twips(h, n, "w", p.w)?;
                 set_twips(h, n, "h", p.h)?;
@@ -213,9 +288,21 @@ impl SetSectionLayout {
                 for c in col_elements(n) {
                     h.remove_node(c)?;
                 }
-                set_w(h, n, "equalWidth", if self.column_widths.is_some() { "0" } else { "1" })?;
+                set_w(
+                    h,
+                    n,
+                    "equalWidth",
+                    if self.column_widths.is_some() {
+                        "0"
+                    } else {
+                        "1"
+                    },
+                )?;
             }
-            if self.column_spacing.is_some() && self.column_widths.is_none() && self.columns.is_none() {
+            if self.column_spacing.is_some()
+                && self.column_widths.is_none()
+                && self.columns.is_none()
+            {
                 let cols = col_elements(n);
                 for (i, c) in cols.iter().enumerate() {
                     set_twips(h, *c, "space", if i == cols.len() - 1 { 0 } else { p.gap })?;
@@ -224,8 +311,16 @@ impl SetSectionLayout {
             if let Some(ws) = &self.column_widths {
                 for (i, w) in ws.iter().enumerate() {
                     let g = if i == ws.len() - 1 { 0 } else { p.gap };
-                    let frag = format!(r#"<w:col w:w="{}" w:space="{}"/>"#, docx_model::new_twips(n, w.0), docx_model::new_twips(n, g));
-                    let nodes = h.workspace().parse(n, frag.as_bytes(), &BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]))?;
+                    let frag = format!(
+                        r#"<w:col w:w="{}" w:space="{}"/>"#,
+                        docx_model::new_twips(n, w.0),
+                        docx_model::new_twips(n, g)
+                    );
+                    let nodes = h.workspace().parse(
+                        n,
+                        frag.as_bytes(),
+                        &BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]),
+                    )?;
                     h.place_at(n, nodes[0], None)?;
                 }
             }

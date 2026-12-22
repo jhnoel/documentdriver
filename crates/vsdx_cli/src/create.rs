@@ -8,15 +8,30 @@ pub(crate) fn create_command() -> cli::Command {
 no masters, and applies the plan to it when one is given. Prints
 dry_run, saved and new_base, and with a plan its aliases, changed,
 deleted, hazards and parts, and units when the plan sets it. The plan
-must not have base.".to_string();
+must not have base."
+        .to_string();
     cli::Command {
         name: "create".into(),
         optional: vec!["plan.json|-".into()],
         flags: vec![
-            cli::Flag { name: "dry-run".into(), help: "check and write nothing".into(), ..Default::default() },
+            cli::Flag {
+                name: "dry-run".into(),
+                help: "check and write nothing".into(),
+                ..Default::default()
+            },
             cli::required_out_flag(),
-            cli::Flag { name: "seed".into(), value: "n".into(), hidden: true, ..Default::default() },
-            cli::Flag { name: "clock".into(), value: "rfc3339".into(), hidden: true, ..Default::default() },
+            cli::Flag {
+                name: "seed".into(),
+                value: "n".into(),
+                hidden: true,
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "clock".into(),
+                value: "rfc3339".into(),
+                hidden: true,
+                ..Default::default()
+            },
         ],
         json: true,
         no_document: true,
@@ -44,17 +59,30 @@ struct Created {
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let out = p.get("out");
     if out.is_empty() {
-        return Err(cli::err!(cli::CODE_USAGE, "-o", "create needs -o, the drawing to write").into());
+        return Err(cli::err!(
+            cli::CODE_USAGE,
+            "-o",
+            "create needs -o, the drawing to write"
+        )
+        .into());
     }
     let src = cli::seed_clock(p)?;
     let plan = match p.args.first() {
         Some(name) => parse_plan(name)?,
         None => None,
     };
-    let opt = vsdx_create::Options { out: out.to_string(), dry_run: p.has("dry-run"), ids: src };
+    let opt = vsdx_create::Options {
+        out: out.to_string(),
+        dry_run: p.has("dry-run"),
+        ids: src,
+    };
     let mut res = vsdx_create::run(plan.as_ref(), &opt)?;
     let Some(plan) = plan else {
-        let b = cli::marshal(&Created { new_base: res.new_base, dry_run: res.dry_run, saved: res.saved })?;
+        let b = cli::marshal(&Created {
+            new_base: res.new_base,
+            dry_run: res.dry_run,
+            saved: res.saved,
+        })?;
         return p.write_result(stdout, &b);
     };
     let b = vsdx_apply::result_json(&mut res, &plan.units, true)?;

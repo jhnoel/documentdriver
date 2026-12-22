@@ -11,20 +11,37 @@ fn tables_well_formed() {
     let mut names = HashSet::new();
     let mut known = HashSet::new();
     for e in entries() {
-        assert!(!e.name.is_empty() && !e.value.is_empty() && !e.source.is_empty() && e.sha256.len() == 64, "{e:?}");
-        assert_eq!(e.word + e.power_point + e.excel + e.visio, e.files, "{}", e.name);
+        assert!(
+            !e.name.is_empty()
+                && !e.value.is_empty()
+                && !e.source.is_empty()
+                && e.sha256.len() == 64,
+            "{e:?}"
+        );
+        assert_eq!(
+            e.word + e.power_point + e.excel + e.visio,
+            e.files,
+            "{}",
+            e.name
+        );
         assert!(names.insert(e.name), "duplicate name {}", e.name);
         known.insert(e.value);
     }
     for t in targets() {
-        assert!(known.contains(t.rel) && known.contains(t.content_type), "{t:?}");
+        assert!(
+            known.contains(t.rel) && known.contains(t.content_type),
+            "{t:?}"
+        );
         assert_eq!(t.word + t.power_point + t.excel + t.visio, t.files, "{t:?}");
     }
 }
 
 #[test]
 fn expected_types() {
-    assert_eq!(expected_content_types(REL_SLIDE_LAYOUT), [CT_PRESENTATIONML_SLIDE_LAYOUT]);
+    assert_eq!(
+        expected_content_types(REL_SLIDE_LAYOUT),
+        [CT_PRESENTATIONML_SLIDE_LAYOUT]
+    );
     assert!(expected_content_types("urn:nonsense").is_empty());
 }
 
@@ -34,7 +51,10 @@ fn expected_types() {
 #[test]
 fn expected_types_word_and_powerpoint() {
     let got = expected_content_types(REL_STYLES);
-    assert!(got.contains(&CT_WORDPROCESSINGML_STYLES) && !got.contains(&CT_SPREADSHEETML_STYLES), "{got:?}");
+    assert!(
+        got.contains(&CT_WORDPROCESSINGML_STYLES) && !got.contains(&CT_SPREADSHEETML_STYLES),
+        "{got:?}"
+    );
     assert!(expected_content_types(REL_WORKSHEET).is_empty());
 }
 
@@ -42,8 +62,15 @@ fn expected_types_word_and_powerpoint() {
 fn is_and_rebase() {
     let strict = "http://purl.oclc.org/ooxml/officeDocument/relationships/slideLayout";
     assert!(is(REL_SLIDE_LAYOUT, REL_SLIDE_LAYOUT) && is(strict, REL_SLIDE_LAYOUT));
-    assert!(!is(REL_SLIDE, REL_SLIDE_LAYOUT) && !is(REL_SLIDE_LAYOUT, REL_SLIDE) && !is("slide", REL_SLIDE));
-    assert_eq!(rebase(strict, REL_IMAGE).as_deref(), Some("http://purl.oclc.org/ooxml/officeDocument/relationships/image"));
+    assert!(
+        !is(REL_SLIDE, REL_SLIDE_LAYOUT)
+            && !is(REL_SLIDE_LAYOUT, REL_SLIDE)
+            && !is("slide", REL_SLIDE)
+    );
+    assert_eq!(
+        rebase(strict, REL_IMAGE).as_deref(),
+        Some("http://purl.oclc.org/ooxml/officeDocument/relationships/image")
+    );
     assert_eq!(rebase("slideLayout", REL_IMAGE), None);
     assert!(REL_IMAGE.starts_with("http://"));
 }
@@ -53,7 +80,11 @@ fn is_and_rebase() {
 /// with the other products.
 #[test]
 fn visio_types() {
-    let find = |v: &str| entries().find(|e| e.value == v).unwrap_or_else(|| panic!("{v} is missing"));
+    let find = |v: &str| {
+        entries()
+            .find(|e| e.value == v)
+            .unwrap_or_else(|| panic!("{v} is missing"))
+    };
     for v in [
         CTMS_VISIO_DRAWING_MAIN,
         CTMS_VISIO_DRAWING_MACRO_ENABLED_MAIN,
@@ -87,6 +118,10 @@ fn visio_types() {
 #[test]
 fn formats() {
     assert_eq!(format_of(CTMS_VISIO_DRAWING_MAIN), Some("vsdx"));
-    assert!(main_formats().iter().all(|m| format_of(m.content_type) == Some(m.format)));
+    assert!(
+        main_formats()
+            .iter()
+            .all(|m| format_of(m.content_type) == Some(m.format))
+    );
     assert_eq!(format_of("text/plain"), None);
 }

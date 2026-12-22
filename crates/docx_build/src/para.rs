@@ -16,7 +16,10 @@ pub struct Para {
 /// (Lists.Apply writes it); a list item of several paragraphs and a level
 /// past the ninth are refused.
 pub fn paragraphs(items: &[docx_html::Item]) -> std::result::Result<Vec<Para>, gostd::Error> {
-    Ok(collect(items, false)?.into_iter().filter_map(|b| b.para).collect())
+    Ok(collect(items, false)?
+        .into_iter()
+        .filter_map(|b| b.para)
+        .collect())
 }
 
 /// StyleOf is the paragraph style a paragraph's open tag names: Heading1
@@ -39,11 +42,20 @@ pub fn style_of(a: &docx_html::ParaAttrs) -> String {
 /// wrote w:jc before w:spacing and w:ind, against CT_PPrBase's order),
 /// its lengths in the form of the part's
 /// conformance class (ClassLengths). Nothing is written for a plain <p>.
-pub fn properties(h: &ooxml_edit::Handle, p: Node, a: &docx_html::ParaAttrs) -> std::result::Result<(), gostd::Error> {
+pub fn properties(
+    h: &ooxml_edit::Handle,
+    p: Node,
+    a: &docx_html::ParaAttrs,
+) -> std::result::Result<(), gostd::Error> {
     let style = style_of(a);
     let mut css = String::new();
     if a.css.ok || a.indent_chars.ok {
-        css = docx_html::paragraph_properties_with(&a.css.v, a.indent_chars.v, Some(&|n: &str| docx_model::side(p, n).to_string())).map_err(|err| content_err(err.to_string()))?;
+        css = docx_html::paragraph_properties_with(
+            &a.css.v,
+            a.indent_chars.v,
+            Some(&|n: &str| docx_model::side(p, n).to_string()),
+        )
+        .map_err(|err| content_err(err.to_string()))?;
     }
     if style.is_empty() && css.is_empty() {
         return Ok(());

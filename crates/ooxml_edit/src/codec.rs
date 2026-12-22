@@ -41,7 +41,12 @@ pub struct Codec<H, T, R> {
 
 impl<H, T, R> Clone for Codec<H, T, R> {
     fn clone(&self) -> Self {
-        Codec { name: self.name.clone(), read: self.read.clone(), write: self.write.clone(), show: self.show.clone() }
+        Codec {
+            name: self.name.clone(),
+            read: self.read.clone(),
+            write: self.write.clone(),
+            show: self.show.clone(),
+        }
     }
 }
 
@@ -50,7 +55,12 @@ impl<H, T, R> Clone for Codec<H, T, R> {
 /// touching any XML. Otherwise it writes, re-reads every branch and fails
 /// unless each shows want; the failure wraps inexpressible, the format's
 /// error for a value it cannot store so that it reads back as requested.
-pub fn set<H: Branched, T, R: Reading<T>>(h: &H, c: &Codec<H, T, R>, want: &T, inexpressible: &Error) -> Result<()> {
+pub fn set<H: Branched, T, R: Reading<T>>(
+    h: &H,
+    c: &Codec<H, T, R>,
+    want: &T,
+    inexpressible: &Error,
+) -> Result<()> {
     if let Some(cur) = (c.read)(h, 0).get()
         && (c.show)(&cur) == (c.show)(want)
     {
@@ -65,15 +75,24 @@ pub fn set<H: Branched, T, R: Reading<T>>(h: &H, c: &Codec<H, T, R>, want: &T, i
 /// Check fails, wrapping inexpressible, unless every branch of the handle
 /// shows want: the read-back half of Set, for writes made another way
 /// (a move relative to the stored value).
-pub fn check<H: Branched, T, R: Reading<T>>(h: &H, c: &Codec<H, T, R>, want: &T, inexpressible: &Error) -> Result<()> {
+pub fn check<H: Branched, T, R: Reading<T>>(
+    h: &H,
+    c: &Codec<H, T, R>,
+    want: &T,
+    inexpressible: &Error,
+) -> Result<()> {
     for i in 0..h.branches() {
         let got = (c.read)(h, i);
         let Some(v) = got.get() else {
-            return Err(errorf!(wrap inexpressible; "{}: {inexpressible}: branch {i} does not read back: {}", c.name, got.reason()));
+            return Err(
+                errorf!(wrap inexpressible; "{}: {inexpressible}: branch {i} does not read back: {}", c.name, got.reason()),
+            );
         };
         let (g, w) = ((c.show)(&v), (c.show)(want));
         if g != w {
-            return Err(errorf!(wrap inexpressible; "{}: {inexpressible}: branch {i} reads back as {g}, want {w}", c.name));
+            return Err(
+                errorf!(wrap inexpressible; "{}: {inexpressible}: branch {i} reads back as {g}, want {w}", c.name),
+            );
         }
     }
     Ok(())

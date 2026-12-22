@@ -65,7 +65,9 @@ pub struct HeldCol {
 impl Held {
     /// Empty reports whether h holds nothing.
     pub fn empty(&self) -> bool {
-        self.rows.borrow().is_empty() && self.cells.borrow().is_empty() && self.cols.borrow().is_empty()
+        self.rows.borrow().is_empty()
+            && self.cells.borrow().is_empty()
+            && self.cols.borrow().is_empty()
     }
 }
 

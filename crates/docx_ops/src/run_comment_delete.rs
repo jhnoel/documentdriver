@@ -3,10 +3,12 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// CommentDelete is comment.delete (docxdriver's comment_delete).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentDelete {
-    #[tag(json = "at", doc = "The comment (comment:N): it goes with every reply in its thread.")]
+    #[tag(
+        json = "at",
+        doc = "The comment (comment:N): it goes with every reply in its thread."
+    )]
     pub at: CommentAddress,
 }
 

@@ -23,7 +23,11 @@ pub struct Join {
 /// link, decides as track then accept does (ruling B37, R9).
 pub fn has_content(p: Node) -> bool {
     p.children_seq().any(|c| {
-        if !is_element(c) || is_w(c, "pPr") || is_rev_del(c) || BODY_MILESTONES.iter().any(|l| is_w(c, l)) {
+        if !is_element(c)
+            || is_w(c, "pPr")
+            || is_rev_del(c)
+            || BODY_MILESTONES.iter().any(|l| is_w(c, l))
+        {
             return false;
         }
         if is_rev_ins(c) && !c.has_elements() {
@@ -61,10 +65,21 @@ impl Workspace {
     /// paragraph that has no address is not recorded, so the address another
     /// part's paragraph holds keeps resolving to it (ruling B45). It returns
     /// the surviving id (ruling B37: the rule is the same in every story).
-    pub fn join_paragraphs(&self, h: &ooxml_edit::Handle, survivor: Node, absorbed: Node) -> gostd::Result<String> {
+    pub fn join_paragraphs(
+        &self,
+        h: &ooxml_edit::Handle,
+        survivor: Node,
+        absorbed: Node,
+    ) -> gostd::Result<String> {
         let part = h.part();
         let main = part == self.doc;
-        let id = |p| if main { Ok(self.para_id(p).unwrap_or_default().id) } else { self.story_address(p) };
+        let id = |p| {
+            if main {
+                Ok(self.para_id(p).unwrap_or_default().id)
+            } else {
+                self.story_address(p)
+            }
+        };
         let (mut keep, mut gone) = (id(survivor)?, id(absorbed)?);
         let reg = self.registry();
         if identity_moves(absorbed, survivor) {
@@ -77,7 +92,8 @@ impl Workspace {
                     if to.is_empty() {
                         let w14 = w14();
                         to = format!("{}:{local}", w14.prefix);
-                        self.core.ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
+                        self.core
+                            .ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
                     }
                     h.set_node_attr(survivor, &to, &v)?;
                 } else if !to.is_empty() {
@@ -96,7 +112,10 @@ impl Workspace {
             }
         }
         if !gone.is_empty() && !keep.is_empty() {
-            self.joins.borrow_mut().push(Join { survivor: keep.clone(), absorbed: gone.clone() });
+            self.joins.borrow_mut().push(Join {
+                survivor: keep.clone(),
+                absorbed: gone.clone(),
+            });
             if main {
                 reg.join(&gone, &keep, survivor);
             } else if gone != keep {
@@ -152,15 +171,18 @@ impl Workspace {
                 continue;
             }
             // read leaves an unreadable story out, and so does the resolver
-            let Some(root) = self.tree(&name).ok().and_then(|doc| doc.root()) else { continue };
+            let Some(root) = self.tree(&name).ok().and_then(|doc| doc.root()) else {
+                continue;
+            };
             root.walk(&mut |n| {
                 if is_w(n, "p")
-                    && let Some(v) = attr(n, "paraId") {
-                        let base = to_upper(&v);
-                        let k = seen.entry(base.clone()).or_default();
-                        *k += 1;
-                        out.insert(n, if *k > 1 { format!("{base}~{k}") } else { base });
-                    }
+                    && let Some(v) = attr(n, "paraId")
+                {
+                    let base = to_upper(&v);
+                    let k = seen.entry(base.clone()).or_default();
+                    *k += 1;
+                    out.insert(n, if *k > 1 { format!("{base}~{k}") } else { base });
+                }
                 true
             });
         }
@@ -181,7 +203,10 @@ pub(crate) fn stored_para_id(p: Node) -> String {
 /// local (any prefix), or "".
 pub(crate) fn stored_attr(p: Node, local: &str) -> &'static str {
     p.attr_names_seq()
-        .find(|name| !name.starts_with("xmlns:") && (*name == local || name.strip_suffix(local).is_some_and(|q| q.ends_with(':'))))
+        .find(|name| {
+            !name.starts_with("xmlns:")
+                && (*name == local || name.strip_suffix(local).is_some_and(|q| q.ends_with(':')))
+        })
         .unwrap_or("")
 }
 
@@ -198,7 +223,11 @@ mod tests {
 
     /// para parses one paragraph with content.
     fn para(content: &str) -> Node {
-        let xml = format!(r#"<w:p xmlns:w="{}" xmlns:w14="{}" w14:paraId="0000000a">{content}</w:p>"#, wml().uris[0], w14().uris[0]);
+        let xml = format!(
+            r#"<w:p xmlns:w="{}" xmlns:w14="{}" w14:paraId="0000000a">{content}</w:p>"#,
+            wml().uris[0],
+            w14().uris[0]
+        );
         ooxml_tree::parse(xml.as_bytes()).unwrap().root().unwrap()
     }
 
@@ -211,8 +240,14 @@ mod tests {
             (r#"<w:del w:id="1"><w:r/></w:del>"#, false),
             (r#"<w:ins w:id="1"/>"#, false),
             (r#"<w:ins w:id="1"><w:r/></w:ins>"#, true),
-            (r#"<w:bookmarkStart w:id="1"/><w:bookmarkEnd w:id="1"/>"#, false),
-            (r#"<w:hyperlink><w:del w:id="1"><w:r/></w:del></w:hyperlink>"#, false),
+            (
+                r#"<w:bookmarkStart w:id="1"/><w:bookmarkEnd w:id="1"/>"#,
+                false,
+            ),
+            (
+                r#"<w:hyperlink><w:del w:id="1"><w:r/></w:del></w:hyperlink>"#,
+                false,
+            ),
             ("<w:hyperlink><w:r/></w:hyperlink>", true),
         ] {
             assert_eq!(has_content(para(content)), want, "{content}");

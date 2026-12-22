@@ -23,10 +23,19 @@ pub(crate) fn apply_command() -> cli::Command {
         json: true,
         summary: "apply a plan of operations, all or nothing".into(),
         flags: vec![
-            cli::Flag { name: "dry-run".into(), help: "do everything except write".into(), ..Default::default() },
+            cli::Flag {
+                name: "dry-run".into(),
+                help: "do everything except write".into(),
+                ..Default::default()
+            },
             cli::out_flag(),
             changed_flag(),
-            cli::Flag { name: "clock".into(), value: "rfc3339".into(), hidden: true, ..Default::default() },
+            cli::Flag {
+                name: "clock".into(),
+                value: "rfc3339".into(),
+                hidden: true,
+                ..Default::default()
+            },
         ],
         help: [
             "Applies a plan (a JSON file, or - for stdin) to the document and prints
@@ -99,7 +108,12 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
             }
         }
         rules.extend(d.refuses.iter().map(|r| r.help()));
-        cli::OpDoc { name: d.name.clone(), summary: d.description(), fields: cli::field_docs(&*d.new_spec(), Some(&type_name)), rules }
+        cli::OpDoc {
+            name: d.name.clone(),
+            summary: d.description(),
+            fields: cli::field_docs(&*d.new_spec(), Some(&type_name)),
+            rules,
+        }
     };
     docx_ops::ops().iter().map(doc).collect()
 }
@@ -110,7 +124,8 @@ pub(crate) fn type_name(t: &cli::Type) -> String {
     let t = t.deref();
     match t.name() {
         "Points" | "SignedPoints" => "points".into(),
-        "ParagraphAddress" | "InsertAnchor" | "SectionAddress" | "CommentAddress" | "BookmarkAddress" | "EquationAddress" => "address".into(),
+        "ParagraphAddress" | "InsertAnchor" | "SectionAddress" | "CommentAddress"
+        | "BookmarkAddress" | "EquationAddress" => "address".into(),
         "RevisionScope" | "ParagraphTargets" => "address or list of addresses".into(),
         "ParagraphContent" => "html, or a list of html".into(),
         "InsertPosition" => "before|after".into(),
@@ -287,21 +302,39 @@ pub(crate) fn contract_code(code: &str) -> &'static str {
     match code {
         "source_mismatch" => cli::CODE_STALE_BASE,
         "integrity_regression" => cli::CODE_INVALID_OUTPUT,
-        "source_invalid" | "paragraph_id_allocation" | "paragraph_id_repair" => cli::CODE_INVALID_DOCUMENT,
+        "source_invalid" | "paragraph_id_allocation" | "paragraph_id_repair" => {
+            cli::CODE_INVALID_DOCUMENT
+        }
         "invalid_now" => cli::CODE_USAGE,
-        _ => CONTRACT.into_iter().find(|c| *c == code).unwrap_or(cli::CODE_OPERATION_FAILED),
+        _ => CONTRACT
+            .into_iter()
+            .find(|c| *c == code)
+            .unwrap_or(cli::CODE_OPERATION_FAILED),
     }
 }
 
 /// refusal turns a rejected run's diagnostic into the contract's error.
 pub(crate) fn refusal(d: docx_apply::Diagnostic) -> gostd::Error {
     let code = contract_code(&d.code);
-    let path = if code == cli::CODE_USAGE { "--clock" } else { &d.path };
-    cli::Error { detail: d.detail, matches: d.matches, ..cli::Error::new(code, path, d.message) }.into()
+    let path = if code == cli::CODE_USAGE {
+        "--clock"
+    } else {
+        &d.path
+    };
+    cli::Error {
+        detail: d.detail,
+        matches: d.matches,
+        ..cli::Error::new(code, path, d.message)
+    }
+    .into()
 }
 
 /// runApply applies the parsed plan to the document and writes its JSON result.
-pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_read::Options) -> gostd::Result<()> {
+pub(crate) fn run_apply(
+    p: &cli::Parsed,
+    stdout: &mut dyn Write,
+    ropt: &docx_read::Options,
+) -> gostd::Result<()> {
     let text = cli::read_plan(&p.args[1], &mut std::io::stdin())?;
     let (plan, errs) = docx_ops::parse_plan(&text);
     let mut plan = match plan {
@@ -331,7 +364,13 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_rea
         let read = docx_read::units(d);
         *units.borrow_mut() = read;
     }));
-    let mut out = ApplyResult { base, author: plan.author.clone(), change_mode: plan.change_mode.0.clone(), dry_run, ..Default::default() };
+    let mut out = ApplyResult {
+        base,
+        author: plan.author.clone(),
+        change_mode: plan.change_mode.0.clone(),
+        dry_run,
+        ..Default::default()
+    };
     let mut res = docx_apply::run(path, plan, &opt)?;
     if let Some(d) = res.diagnostic.take() {
         return Err(refusal(d));
@@ -340,11 +379,22 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_rea
         if res.parts.is_empty() {
             out.new_base = out.base.clone(); // a plan that changes nothing writes nothing
         } else {
-            out.saved = if opt.out.is_empty() { path.clone() } else { opt.out.clone() };
+            out.saved = if opt.out.is_empty() {
+                path.clone()
+            } else {
+                opt.out.clone()
+            };
             // The hash of the file as it is now, which is the output's
             // unless something else wrote it.
             let saved = read_file(&out.saved)?;
-            let output = res.snapshot.clone().zip(res.output.as_ref()).map(|(bytes, d)| docx_apply::Known { bytes, sum: d.source });
+            let output = res
+                .snapshot
+                .clone()
+                .zip(res.output.as_ref())
+                .map(|(bytes, d)| docx_apply::Known {
+                    bytes,
+                    sum: d.source,
+                });
             out.new_base = match output {
                 Some(output) => output.again(saved).hash(),
                 None => cli::hash(&saved),
@@ -353,18 +403,42 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_rea
     }
     // unchanged: every part of the output not in parts is checked against
     // the input, on a dry run too (contract section 4).
-    check_parts(&input.bytes, res.snapshot.as_ref(), &res.parts, &mut out.unchanged)?;
+    check_parts(
+        &input.bytes,
+        res.snapshot.as_ref(),
+        &res.parts,
+        &mut out.unchanged,
+    )?;
     // The paragraphs apply compared (of the output, or of the input when
     // nothing changed), counted there once.
     out.unchanged.paragraphs = res.paragraphs - res.changed.len() as i64;
     let units_before = units_before.take();
     let units_after = res.output.as_ref().map(|d| docx_read::units(d));
     let mut kept = docx_apply::Kept::default();
-    let same_section = |old: &docx_read::Object, now: &docx_read::Object| res.same_section(old, now);
+    let same_section =
+        |old: &docx_read::Object, now: &docx_read::Object| res.same_section(old, now);
     let ids_only = p.get("changed") == "ids";
-    (out.changed, out.deleted) = docx_apply::unit_changes(&units_before, units_after.as_ref(), &res.changed, &res.deleted, &res.markup, ids_only, Some(&same_section), &mut kept);
+    (out.changed, out.deleted) = docx_apply::unit_changes(
+        &units_before,
+        units_after.as_ref(),
+        &res.changed,
+        &res.deleted,
+        &res.markup,
+        ids_only,
+        Some(&same_section),
+        &mut kept,
+    );
     out.unchanged.keep(kept);
-    out.hazards = res.hazards.iter().map(|h| Hazard { kind: h.kind.clone(), id: h.id.strip_prefix('/').unwrap_or(&h.id).into(), detail: h.detail.clone(), new: h.new }).collect();
+    out.hazards = res
+        .hazards
+        .iter()
+        .map(|h| Hazard {
+            kind: h.kind.clone(),
+            id: h.id.strip_prefix('/').unwrap_or(&h.id).into(),
+            detail: h.detail.clone(),
+            new: h.new,
+        })
+        .collect();
     (out.aliases, out.parts) = (res.aliases, res.parts);
     p.write_result(stdout, &cli::marshal(&out)?)
 }
@@ -375,12 +449,26 @@ mod tests {
 
     #[test]
     fn refusals_have_the_contracts_codes() {
-        for (code, want) in [("source_mismatch", "stale_base"), ("source_invalid", "invalid_document"), ("ambiguous", "ambiguous"), ("package_write", "operation_failed"), ("", "operation_failed")] {
+        for (code, want) in [
+            ("source_mismatch", "stale_base"),
+            ("source_invalid", "invalid_document"),
+            ("ambiguous", "ambiguous"),
+            ("package_write", "operation_failed"),
+            ("", "operation_failed"),
+        ] {
             assert_eq!(contract_code(code), want, "{code}");
         }
-        let d = docx_apply::Diagnostic { code: "invalid_now".into(), path: "now".into(), message: "m".into(), ..Default::default() };
+        let d = docx_apply::Diagnostic {
+            code: "invalid_now".into(),
+            path: "now".into(),
+            message: "m".into(),
+            ..Default::default()
+        };
         let e = refusal(d).with_as(cli::Error::clone).unwrap();
-        assert_eq!((e.code.as_str(), e.path.as_str(), e.message.as_str()), ("usage", "--clock", "m"));
+        assert_eq!(
+            (e.code.as_str(), e.path.as_str(), e.message.as_str()),
+            ("usage", "--clock", "m")
+        );
     }
 
     #[test]
@@ -388,8 +476,16 @@ mod tests {
         let docs = op_docs();
         assert_eq!(docs.len(), docx_ops::ops().len());
         let insert = docs.iter().find(|d| d.name == "paragraph.insert").unwrap();
-        let types: Vec<_> = insert.fields.iter().take(3).map(|f| f.type_.as_str()).collect();
-        assert_eq!(types, ["address", "before|after", "html, or a list of html"]);
+        let types: Vec<_> = insert
+            .fields
+            .iter()
+            .take(3)
+            .map(|f| f.type_.as_str())
+            .collect();
+        assert_eq!(
+            types,
+            ["address", "before|after", "html, or a list of html"]
+        );
         assert!(op_help("paragraph.insert").is_some() && op_help("paragraph.nope").is_none());
     }
 }

@@ -23,7 +23,9 @@ impl Env {
     /// address by node), is left as it is.
     pub(crate) fn unsplit(&self, id: &str) -> gostd::Result<()> {
         let ws = self.work();
-        let Some(s) = ws.take_comment_split(id) else { return Ok(()) };
+        let Some(s) = ws.take_comment_split(id) else {
+            return Ok(());
+        };
         let (main, _) = self.main()?;
         let doc = ws.tree(&main)?;
         let p = s.para;

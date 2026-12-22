@@ -8,7 +8,10 @@ use crate::*;
 #[test]
 fn strict_mode() {
     let lenient = self_closing(&["span", "p"]);
-    let strict = Options { strict: true, ..lenient.clone() };
+    let strict = Options {
+        strict: true,
+        ..lenient.clone()
+    };
     for input in [
         "<p>a</p><p>b</p>",
         "<p>a<p>b", // optional end tags
@@ -23,8 +26,13 @@ fn strict_mode() {
         "text only",
         "",
     ] {
-        let got = parse_html(input, &strict).unwrap_or_else(|e| panic!("strict refuses {input:?}: {e}"));
-        assert_eq!(dump(&got), dump(&parse_html(input, &lenient).unwrap()), "{input:?}");
+        let got =
+            parse_html(input, &strict).unwrap_or_else(|e| panic!("strict refuses {input:?}: {e}"));
+        assert_eq!(
+            dump(&got),
+            dump(&parse_html(input, &lenient).unwrap()),
+            "{input:?}"
+        );
     }
     for (input, want) in [
         ("<p>a</b>", "</b> has no open <b>"),  // lenient: ignored
@@ -40,9 +48,15 @@ fn strict_mode() {
         ("<p><b><i>x</b></i></p>", "</b>"), // misnested
     ] {
         let err = parse_html(input, &strict).unwrap_err();
-        let u = err.downcast_ref::<UnsupportedError>().unwrap_or_else(|| panic!("{input:?}: {err}"));
+        let u = err
+            .downcast_ref::<UnsupportedError>()
+            .unwrap_or_else(|| panic!("{input:?}: {err}"));
         assert!(u.msg.contains(want), "{input:?}: {}, want {want:?}", u.msg);
-        assert!(u.off > 0 && u.off <= input.len() as i64, "{input:?}: offset {}", u.off);
+        assert!(
+            u.off > 0 && u.off <= input.len() as i64,
+            "{input:?}: offset {}",
+            u.off
+        );
     }
 }
 
@@ -57,23 +71,57 @@ fn tokenizer_errors_refuse() {
         ("<p title=\"x", "eof-in-tag", 11),
         ("<p>&#1;</p>", "control-character-reference", 7),
         ("<p>&#xD800;</p>", "surrogate-character-reference", 11),
-        ("<p>&#x110000;</p>", "character-reference-outside-unicode-range", 13),
-        ("<p>&#;</p>", "absence-of-digits-in-numeric-character-reference", 5),
-        ("<p a=\"1\"b=2>", "missing-whitespace-between-attributes", -1),
+        (
+            "<p>&#x110000;</p>",
+            "character-reference-outside-unicode-range",
+            13,
+        ),
+        (
+            "<p>&#;</p>",
+            "absence-of-digits-in-numeric-character-reference",
+            5,
+        ),
+        (
+            "<p a=\"1\"b=2>",
+            "missing-whitespace-between-attributes",
+            -1,
+        ),
         ("<p =x>", "unexpected-equals-sign-before-attribute-name", -1),
         ("<p a=>", "missing-attribute-value", -1),
-        ("<p a=x\"y>", "unexpected-character-in-unquoted-attribute-value", -1),
+        (
+            "<p a=x\"y>",
+            "unexpected-character-in-unquoted-attribute-value",
+            -1,
+        ),
         ("<!x>", "incorrectly-opened-comment", -1),
-        ("<?xml?>", "unexpected-question-mark-instead-of-tag-name", -1),
+        (
+            "<?xml?>",
+            "unexpected-question-mark-instead-of-tag-name",
+            -1,
+        ),
         ("<p>\0</p>", "unexpected-null-character", -1),
         ("<!--x", "eof-in-comment", -1),
     ] {
         for strict in [false, true] {
-            let err = parse_html(input, &Options { strict, ..Options::default() }).unwrap_err();
-            let se = err.downcast_ref::<SyntaxError>().unwrap_or_else(|| panic!("{input:?}: {err}"));
+            let err = parse_html(
+                input,
+                &Options {
+                    strict,
+                    ..Options::default()
+                },
+            )
+            .unwrap_err();
+            let se = err
+                .downcast_ref::<SyntaxError>()
+                .unwrap_or_else(|| panic!("{input:?}: {err}"));
             assert_eq!(se.code, code, "{input:?}");
-            assert!(offset < 0 || se.offset == offset, "{input:?}: offset {}, want {offset}", se.offset);
-            let inside = (0..=input.len() as i64).contains(&se.offset) && se.line >= 1 && se.column >= 1;
+            assert!(
+                offset < 0 || se.offset == offset,
+                "{input:?}: offset {}, want {offset}",
+                se.offset
+            );
+            let inside =
+                (0..=input.len() as i64).contains(&se.offset) && se.line >= 1 && se.column >= 1;
             assert!(inside, "{input:?}: {se:?}");
         }
     }

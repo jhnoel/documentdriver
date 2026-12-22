@@ -24,8 +24,7 @@ pub(crate) fn canonical_digits(s: &str) -> bool {
 /// as a shorthand; or "section:$name" for a section an earlier operation
 /// named. A value of eight hex digits (with "~N" for a duplicated id) is
 /// always a paragraph id, any other a number.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SectionAddress(pub String);
 
 impl SectionAddress {
@@ -38,7 +37,9 @@ impl SectionAddress {
     /// address, upper-cased: eight hex digits, with "~N" (N from 2) for the
     /// Nth paragraph sharing a duplicated id, as read shows it.
     pub fn para_id(&self) -> Option<String> {
-        self.rest().filter(|rest| is_para_id_form(rest)).map(gostd::strings::to_upper)
+        self.rest()
+            .filter(|rest| is_para_id_form(rest))
+            .map(gostd::strings::to_upper)
     }
 }
 
@@ -69,7 +70,10 @@ impl SectionAddress {
 
     /// Alias returns the name of a section alias ("section:$name").
     pub fn alias(&self) -> Option<String> {
-        self.0.strip_prefix("section:$").filter(|name| cli::valid_alias(name)).map(str::to_string)
+        self.0
+            .strip_prefix("section:$")
+            .filter(|name| cli::valid_alias(name))
+            .map(str::to_string)
     }
 
     /// Valid reports whether the address has one of the four forms.
@@ -79,35 +83,38 @@ impl SectionAddress {
 }
 
 /// CommentAddress is "comment:N", N the comment's id in the file.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentAddress(pub String);
 
 impl CommentAddress {
     /// ID returns the comment's id; ok is false for a malformed address.
     pub fn id(&self) -> Option<String> {
-        self.0.strip_prefix("comment:").filter(|id| canonical_digits(id)).map(str::to_string)
+        self.0
+            .strip_prefix("comment:")
+            .filter(|id| canonical_digits(id))
+            .map(str::to_string)
     }
 }
 
 /// BookmarkAddress is "bookmark:Name".
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct BookmarkAddress(pub String);
 
 impl BookmarkAddress {
     /// Name returns the bookmark's name; ok is false for a malformed address
     /// or an empty name.
     pub fn name(&self) -> Option<String> {
-        self.0.strip_prefix("bookmark:").filter(|name| !name.is_empty()).map(str::to_string)
+        self.0
+            .strip_prefix("bookmark:")
+            .filter(|name| !name.is_empty())
+            .map(str::to_string)
     }
 }
 
 /// EquationAddress is an equation of a paragraph: "0A1B2C3D/equation:2"
 /// (N from 1, counted in the paragraph), or the paragraph's address alone
 /// for its only equation.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct EquationAddress {
     /// Paragraph is the paragraph's address.
     #[tag(go = "Paragraph")]
@@ -135,8 +142,7 @@ impl EquationAddress {
 /// RevisionScope is what a revision operation's `at` names: one revision
 /// ("revision:7", "revision:7~2" for the second read lists with id 7), or
 /// the paragraphs whose revisions are meant.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RevisionScope {
     /// ID is the revision's number as read shows it (the id in the file,
     /// with "~k" when it repeats), "" when paragraphs are given.
@@ -150,15 +156,19 @@ pub struct RevisionScope {
 }
 
 /// RevisionAuthor is the author whose revisions are meant; not empty.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RevisionAuthor(pub String);
 
 impl RevisionScope {
     /// encodeJSON returns the scope as a paragraph list or revision address.
     pub fn encode_plan(&self) -> Encoded {
         if self.id.is_empty() {
-            return Encoded::Array(self.paragraphs.iter().map(|p| Encoded::String(p.0.clone())).collect());
+            return Encoded::Array(
+                self.paragraphs
+                    .iter()
+                    .map(|p| Encoded::String(p.0.clone()))
+                    .collect(),
+            );
         }
         Encoded::String(format!("revision:{}", self.id))
     }

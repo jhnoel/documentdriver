@@ -5,7 +5,8 @@ use ooxml_tree::Node;
 
 /// storyRelationships are the relationship types (by their last path
 /// segment) of the stories besides the body, in listing order.
-pub(crate) static STORY_RELATIONSHIPS: &[&str] = &["header", "footer", "footnotes", "endnotes", "comments"];
+pub(crate) static STORY_RELATIONSHIPS: &[&str] =
+    &["header", "footer", "footnotes", "endnotes", "comments"];
 
 /// bookmarkTextLimit caps the characters of bookmarked text listed.
 pub(crate) const BOOKMARK_TEXT_LIMIT: usize = 200;
@@ -16,18 +17,29 @@ pub(crate) const BOOKMARK_TEXT_LIMIT: usize = 200;
 /// directory as written.
 pub(crate) fn story_parts(pkg: &docx_model::Package) -> Vec<String> {
     let main = pkg.document_part_name();
-    let Some(root) = pkg.part(&docx_model::rels_part_for(&main)).and_then(|x| x.root()) else { return Vec::new() };
+    let Some(root) = pkg
+        .part(&docx_model::rels_part_for(&main))
+        .and_then(|x| x.root())
+    else {
+        return Vec::new();
+    };
     let mut parts: Vec<String> = Vec::new();
     for kind in STORY_RELATIONSHIPS {
         for rel in root.children_seq() {
-            if !docx_model::is_local(rel, "Relationship") || docx_model::attr_or(rel, "TargetMode") == "External" {
+            if !docx_model::is_local(rel, "Relationship")
+                || docx_model::attr_or(rel, "TargetMode") == "External"
+            {
                 continue;
             }
-            let Some(t) = docx_model::attr(rel, "Type") else { continue };
+            let Some(t) = docx_model::attr(rel, "Type") else {
+                continue;
+            };
             if t.rsplit('/').next() != Some(*kind) {
                 continue;
             }
-            let Some(target) = docx_model::attr(rel, "Target") else { continue };
+            let Some(target) = docx_model::attr(rel, "Target") else {
+                continue;
+            };
             // Resolved like every other target ("." and ".." segments);
             // docxdriver joins it to the directory as written, so a target
             // such as "./header1.xml" names no part there.
@@ -86,7 +98,14 @@ impl BookmarkWalk<'_> {
     /// model.ParagraphText counts it: B89), inRun saying whether n is a run
     /// and inDel whether it is inside a deletion. It recurses only over a tree
     /// the tokenizer built.
-    pub(crate) fn node(&mut self, n: Node, para: Option<&str>, in_para: bool, in_run: bool, in_del: bool) {
+    pub(crate) fn node(
+        &mut self,
+        n: Node,
+        para: Option<&str>,
+        in_para: bool,
+        in_run: bool,
+        in_del: bool,
+    ) {
         for c in n.children_seq() {
             if !docx_model::is_element(c) {
                 continue;
@@ -113,7 +132,11 @@ impl BookmarkWalk<'_> {
                     id: docx_model::attr_or(c, "id").into_owned(),
                     part: self.part.to_string(),
                     start_pending: !in_para,
-                    start: if in_para { para.map(str::to_string) } else { None },
+                    start: if in_para {
+                        para.map(str::to_string)
+                    } else {
+                        None
+                    },
                     ..Default::default()
                 });
                 continue;
@@ -123,7 +146,11 @@ impl BookmarkWalk<'_> {
                 if let Some(pos) = self.open.iter().position(|&i| self.entries[i].id == id) {
                     let i = self.open.remove(pos);
                     let e = &mut self.entries[i];
-                    e.end = if in_para { para.map(str::to_string) } else { self.last_para.clone() };
+                    e.end = if in_para {
+                        para.map(str::to_string)
+                    } else {
+                        self.last_para.clone()
+                    };
                     if e.start_pending {
                         e.start = e.end.clone();
                         e.start_pending = false;
@@ -183,9 +210,19 @@ impl BookmarkWalk<'_> {
 }
 
 /// walkStory returns one story's bookmark entries in document order.
-pub(crate) fn walk_story(x: &docx_model::XML, part: &str, para_id: &dyn Fn(Node) -> Option<String>) -> Vec<BookmarkEntry> {
+pub(crate) fn walk_story(
+    x: &docx_model::XML,
+    part: &str,
+    para_id: &dyn Fn(Node) -> Option<String>,
+) -> Vec<BookmarkEntry> {
     let Some(r) = x.root() else { return Vec::new() };
-    let mut w = BookmarkWalk { part, para_id, entries: Vec::new(), open: Vec::new(), last_para: None };
+    let mut w = BookmarkWalk {
+        part,
+        para_id,
+        entries: Vec::new(),
+        open: Vec::new(),
+        last_para: None,
+    };
     w.node(r, None, false, false, false);
     w.entries
 }
@@ -200,8 +237,12 @@ pub(crate) fn list_bookmarks(d: &docx_model::Document) -> Object {
     let idx = d.para_ids();
     let mut entries = walk_story(&d.xml, &main, &|n| idx.ids.get(&n).map(|id| id.id.clone()));
     for part in story_parts(&d.pkg) {
-        let Some(sx) = d.pkg.part(&part) else { continue };
-        entries.extend(walk_story(&sx, &part, &|n| docx_model::attr(n, "paraId").map(|v| rust_upper(&v))));
+        let Some(sx) = d.pkg.part(&part) else {
+            continue;
+        };
+        entries.extend(walk_story(&sx, &part, &|n| {
+            docx_model::attr(n, "paraId").map(|v| rust_upper(&v))
+        }));
     }
     let entry = |e: BookmarkEntry| {
         let mut text = e.text.trim_end_matches('\n').to_string();
@@ -272,8 +313,17 @@ mod tests {
         let d = docx_model::open_document(&b).unwrap();
         let idx = d.para_ids();
         let got = walk_story(&d.xml, "p", &|n| idx.ids.get(&n).map(|id| id.id.clone()));
-        let got: Vec<_> =
-            got.iter().map(|e| (e.name.as_str(), e.text.as_str(), e.start.as_deref().unwrap(), e.end.as_deref().unwrap())).collect();
+        let got: Vec<_> = got
+            .iter()
+            .map(|e| {
+                (
+                    e.name.as_str(),
+                    e.text.as_str(),
+                    e.start.as_deref().unwrap(),
+                    e.end.as_deref().unwrap(),
+                )
+            })
+            .collect();
         assert_eq!(
             got,
             [
@@ -294,7 +344,14 @@ mod tests {
         ));
         let r = read(&b, "bookmarks", "", &Options::default()).unwrap();
         let got = encode_result(&r, false).unwrap();
-        assert_eq!((got.matches(r#""name":"bm""#).count(), got.matches("inbox").count()), (1, 1), "{got}");
+        assert_eq!(
+            (
+                got.matches(r#""name":"bm""#).count(),
+                got.matches("inbox").count()
+            ),
+            (1, 1),
+            "{got}"
+        );
         assert!(got.contains(r#""end":"00000001""#), "{got}");
     }
 }

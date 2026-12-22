@@ -1,7 +1,9 @@
 use crate::*;
 use gostd::strings::trim_space;
 use gostd::{Result, bail};
-use ooxml_xmlscan::{AttrEdit, Edit as SpanEdit, Kind, Token, attrs, edit_tag, element_end, find_attr, next};
+use ooxml_xmlscan::{
+    AttrEdit, Edit as SpanEdit, Kind, Token, attrs, edit_tag, element_end, find_attr, next,
+};
 use std::rc::Rc;
 use xlsx_edit::{Held, HeldCell, HeldCol, HeldRow, Piece, Sheet};
 use xlsx_formula::{Edit, EditKind, MAX_COLS, MAX_ROWS, column_name, parse_cell};
@@ -75,7 +77,10 @@ pub(crate) fn move_held(h: &Held, e: &Edit) -> Result<Rc<Held>> {
             }
             true
         });
-        return Ok(Rc::new(Held { rows: back_rows.into(), ..Default::default() }));
+        return Ok(Rc::new(Held {
+            rows: back_rows.into(),
+            ..Default::default()
+        }));
     }
     let mut cols = Vec::new();
     for mut c in h.cols.take() {
@@ -83,7 +88,12 @@ pub(crate) fn move_held(h: &Held, e: &Edit) -> Result<Rc<Held>> {
         if c.max <= MAX_COLS {
             back_cols.push(c);
         } else if c.min <= MAX_COLS {
-            cols.push(HeldCol { min: MAX_COLS + 1, max: c.max, xml: element_only(&c.xml).to_string(), tail: true });
+            cols.push(HeldCol {
+                min: MAX_COLS + 1,
+                max: c.max,
+                xml: element_only(&c.xml).to_string(),
+                tail: true,
+            });
             back_cols.push(HeldCol { max: MAX_COLS, ..c });
         } else {
             cols.push(c);
@@ -105,7 +115,11 @@ pub(crate) fn move_held(h: &Held, e: &Edit) -> Result<Rc<Held>> {
         r.xml = shift_row_cells(&r.xml, e)?;
     }
     h.rows.replace(rows);
-    Ok(Rc::new(Held { cells: back_cells.into(), cols: back_cols.into(), ..Default::default() }))
+    Ok(Rc::new(Held {
+        cells: back_cells.into(),
+        cols: back_cols.into(),
+        ..Default::default()
+    }))
 }
 
 /// elementOnly returns x without the text before its first element.
@@ -177,7 +191,11 @@ pub(crate) fn put_back_rows(sd: &str, back: &Held) -> Result<(String, Rc<Held>)>
                 text.push_str(&retarget_cell(&c.xml, n, c.col)?);
             }
             let at = last_child_end(sd, t, c_end);
-            edits.push(SpanEdit { start: at, end: at, text });
+            edits.push(SpanEdit {
+                start: at,
+                end: at,
+                text,
+            });
         }
     }
     let back_rows = back.rows.borrow().clone();
@@ -189,11 +207,22 @@ pub(crate) fn put_back_rows(sd: &str, back: &Held) -> Result<(String, Rc<Held>)>
             for r in &back_rows {
                 text.push_str(&renumber_row(&r.xml, r.num)?);
             }
-            edits.push(SpanEdit { start: last, end: last, text });
+            edits.push(SpanEdit {
+                start: last,
+                end: last,
+                text,
+            });
         }
     }
     let out = ooxml_xmlscan::apply(sd, &mut edits)?;
-    Ok((out, Rc::new(Held { rows: later_rows.into(), cells: later_cells.into(), ..Default::default() })))
+    Ok((
+        out,
+        Rc::new(Held {
+            rows: later_rows.into(),
+            cells: later_cells.into(),
+            ..Default::default()
+        }),
+    ))
 }
 
 /// lastChildEnd returns where the last child element of the element
@@ -228,7 +257,11 @@ pub(crate) fn renumber_row(x: &str, num: i64) -> Result<String> {
     if let Some(a) = find_attr(x, t, "r")
         && a.value(x) != want
     {
-        edits.push(SpanEdit { start: a.value_start, end: a.value_end, text: want });
+        edits.push(SpanEdit {
+            start: a.value_start,
+            end: a.value_end,
+            text: want,
+        });
     }
     if t.kind == Kind::StartTag {
         let (c_end, _) = element_end(x, t)?;
@@ -251,7 +284,11 @@ pub(crate) fn renumber_row(x: &str, num: i64) -> Result<String> {
             };
             let want = format!("{}{num}", column_name(cell.col));
             if want != a.value(x) {
-                edits.push(SpanEdit { start: a.value_start, end: a.value_end, text: want });
+                edits.push(SpanEdit {
+                    start: a.value_start,
+                    end: a.value_end,
+                    text: want,
+                });
             }
         }
     }
@@ -268,8 +305,20 @@ pub(crate) fn retarget_cell(x: &str, row: i64, col: i64) -> Result<String> {
     if find_attr(x, t, "r").is_some_and(|a| a.value(x) == want) {
         return Ok(x.to_string());
     }
-    let tag = edit_tag(x, t, &[AttrEdit { name: "r".into(), value: want, remove: false }])?;
-    Ok(format!("{}{tag}{}", &x[..t.start as usize], &x[t.end as usize..]))
+    let tag = edit_tag(
+        x,
+        t,
+        &[AttrEdit {
+            name: "r".into(),
+            value: want,
+            remove: false,
+        }],
+    )?;
+    Ok(format!(
+        "{}{tag}{}",
+        &x[..t.start as usize],
+        &x[t.end as usize..]
+    ))
 }
 
 /// putBackCols puts the held columns back into cols ("" when the sheet
@@ -293,7 +342,11 @@ pub(crate) fn put_back_cols(cols: &str, back: &[HeldCol], tags: &[String; 2]) ->
             && r.max == c.min - 1
             && same_format(cols, r.tag, &c.xml)
         {
-            edits.push(SpanEdit { start: r.max_attr.value_start, end: r.max_attr.value_end, text: c.max.to_string() });
+            edits.push(SpanEdit {
+                start: r.max_attr.value_start,
+                end: r.max_attr.value_end,
+                text: c.max.to_string(),
+            });
             continue;
         }
         text.push_str(&set_min_max(&c.xml, c.min, c.max)?);
@@ -302,7 +355,11 @@ pub(crate) fn put_back_cols(cols: &str, back: &[HeldCol], tags: &[String; 2]) ->
         let Some(last) = runs.last() else {
             bail!("sheet: cols element with no run");
         };
-        edits.push(SpanEdit { start: last.end, end: last.end, text });
+        edits.push(SpanEdit {
+            start: last.end,
+            end: last.end,
+            text,
+        });
     }
     ooxml_xmlscan::apply(cols, &mut edits)
 }
@@ -313,9 +370,17 @@ pub(crate) fn set_min_max(x: &str, lo: i64, hi: i64) -> Result<String> {
     let Some(t) = first_element(x) else {
         return Ok(x.to_string());
     };
-    let set = |name: &str, v: i64| AttrEdit { name: name.into(), value: v.to_string(), remove: false };
+    let set = |name: &str, v: i64| AttrEdit {
+        name: name.into(),
+        value: v.to_string(),
+        remove: false,
+    };
     let tag = edit_tag(x, t, &[set("min", lo), set("max", hi)])?;
-    Ok(format!("{}{tag}{}", &x[..t.start as usize], &x[t.end as usize..]))
+    Ok(format!(
+        "{}{tag}{}",
+        &x[..t.start as usize],
+        &x[t.end as usize..]
+    ))
 }
 
 /// sameFormat reports whether the col tag t of cols and the col element
@@ -346,7 +411,13 @@ pub(crate) fn format_attrs(x: &str, t: Token) -> String {
 /// element to add when the sheet has none and columns come back (made
 /// from held's cols tags, which it then clears; none when held has no
 /// tags), and what must go back through the edit layer (putBackLater).
-pub(crate) fn restore_held(pieces: &mut [Piece], sd_piece: i64, cols_piece: i64, back: &Held, held: &Held) -> Result<(String, Rc<Held>)> {
+pub(crate) fn restore_held(
+    pieces: &mut [Piece],
+    sd_piece: i64,
+    cols_piece: i64,
+    back: &Held,
+    held: &Held,
+) -> Result<(String, Rc<Held>)> {
     let mut later = Rc::default();
     if back.empty() {
         return Ok((String::new(), later));
@@ -388,7 +459,11 @@ pub(crate) fn put_back_later(s: &Sheet, later: &Held) -> Result<()> {
         };
         let row_attrs: Vec<_> = attrs(&x, t)
             .filter(|a| !matches!(a.name(&x), "r" | "spans"))
-            .map(|a| xlsx_edit::AttrEdit { name: a.name(&x).to_string(), value: a.value(&x).into_owned(), remove: false })
+            .map(|a| xlsx_edit::AttrEdit {
+                name: a.name(&x).to_string(),
+                value: a.value(&x).into_owned(),
+                remove: false,
+            })
             .collect();
         if !row_attrs.is_empty() {
             s.set_row_attrs(r.num, &row_attrs)?;
@@ -397,7 +472,9 @@ pub(crate) fn put_back_later(s: &Sheet, later: &Held) -> Result<()> {
             continue;
         }
         let (c_end, _) = element_end(&x, t)?;
-        each_cell(&x, t.end, c_end, &mut |c, end, col| s.set_cell(r.num, col, sd_span(&x, c.start, end)))?;
+        each_cell(&x, t.end, c_end, &mut |c, end, col| {
+            s.set_cell(r.num, col, sd_span(&x, c.start, end))
+        })?;
     }
     let cells = later.cells.borrow().clone();
     for c in &cells {
@@ -410,7 +487,12 @@ pub(crate) fn put_back_later(s: &Sheet, later: &Held) -> Result<()> {
 /// eachCell calls fn for each c child of a row whose content is
 /// x[from:to], with the element's end and its column (its r, or the
 /// column after the previous cell's).
-pub(crate) fn each_cell(x: &str, from: i64, to: i64, fn_: &mut dyn FnMut(Token, i64, i64) -> Result<()>) -> Result<()> {
+pub(crate) fn each_cell(
+    x: &str,
+    from: i64,
+    to: i64,
+    fn_: &mut dyn FnMut(Token, i64, i64) -> Result<()>,
+) -> Result<()> {
     let mut col = 0;
     let mut pos = from;
     while pos < to {
@@ -443,7 +525,9 @@ pub(crate) fn shift_row_cells(x: &str, e: &Edit) -> Result<String> {
         return Ok(x.to_string());
     };
     let (c_end, _) = element_end(x, t)?;
-    let row = find_attr(x, t, "r").and_then(|a| gostd::strconv::atoi(trim_space(&a.value(x))).ok()).unwrap_or(0);
+    let row = find_attr(x, t, "r")
+        .and_then(|a| gostd::strconv::atoi(trim_space(&a.value(x))).ok())
+        .unwrap_or(0);
     let end = e.at.wrapping_add(e.count).wrapping_sub(1);
     let mut prev_end = t.end;
     let mut edits = Vec::new();
@@ -456,22 +540,44 @@ pub(crate) fn shift_row_cells(x: &str, e: &Edit) -> Result<String> {
         let mut nc = col.wrapping_add(e.count);
         if e.kind == EditKind::DeleteCols {
             if col <= end {
-                edits.push(SpanEdit { start: lead, end: cell_end, text: String::new() });
+                edits.push(SpanEdit {
+                    start: lead,
+                    end: cell_end,
+                    text: String::new(),
+                });
                 return Ok(());
             }
             nc = col.wrapping_sub(e.count);
         }
         if nc > MAX_COLS {
-            edits.push(SpanEdit { start: lead, end: cell_end, text: String::new() });
+            edits.push(SpanEdit {
+                start: lead,
+                end: cell_end,
+                text: String::new(),
+            });
             return Ok(());
         }
-        let r = find_attr(x, c, "r").and_then(|a| parse_cell(trim_space(&a.value(x)))).map_or(row, |cell| cell.row);
+        let r = find_attr(x, c, "r")
+            .and_then(|a| parse_cell(trim_space(&a.value(x))))
+            .map_or(row, |cell| cell.row);
         if r < 1 {
             return Ok(());
         }
         let value = format!("{}{r}", column_name(nc));
-        let text = edit_tag(x, c, &[AttrEdit { name: "r".into(), value, remove: false }])?;
-        edits.push(SpanEdit { start: c.start, end: c.end, text });
+        let text = edit_tag(
+            x,
+            c,
+            &[AttrEdit {
+                name: "r".into(),
+                value,
+                remove: false,
+            }],
+        )?;
+        edits.push(SpanEdit {
+            start: c.start,
+            end: c.end,
+            text,
+        });
         Ok(())
     })?;
     ooxml_xmlscan::apply(x, &mut edits)

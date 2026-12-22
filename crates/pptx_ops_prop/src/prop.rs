@@ -50,10 +50,19 @@ pub(crate) fn sub(p: &edit::Path, c: edit::Name) -> edit::Path {
 
 /// attr_edit sets attribute name to value on the element at path.
 pub(crate) fn attr_edit(path: &edit::Path, name: &str, value: String) -> edit::AttrEdit {
-    edit::AttrEdit { path: path.clone(), name: name.into(), value, ..Default::default() }
+    edit::AttrEdit {
+        path: path.clone(),
+        name: name.into(),
+        value,
+        ..Default::default()
+    }
 }
 
 /// prefixed returns the element name local with the prefix pfx, if any.
 pub(crate) fn prefixed(pfx: &str, local: &str) -> String {
-    if pfx.is_empty() { local.to_string() } else { format!("{pfx}:{local}") }
+    if pfx.is_empty() {
+        local.to_string()
+    } else {
+        format!("{pfx}:{local}")
+    }
 }

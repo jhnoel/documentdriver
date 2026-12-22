@@ -4,10 +4,11 @@
 
 /// outcome compiles the operations and words the result as the recording does.
 fn outcome(ops: &str) -> String {
-    let compiled = pptx_ops::parse_plan(format!("{{\"ops\": [{ops}]}}").as_bytes()).and_then(|mut p| {
-        let steps = p.compile()?;
-        Ok((steps, p.slides()))
-    });
+    let compiled =
+        pptx_ops::parse_plan(format!("{{\"ops\": [{ops}]}}").as_bytes()).and_then(|mut p| {
+            let steps = p.compile()?;
+            Ok((steps, p.slides()))
+        });
     match compiled {
         Ok((steps, slides)) => {
             let names: String = steps.iter().map(|o| format!(" {}", o.name())).collect();
@@ -27,5 +28,10 @@ fn plans_compile_as_recorded() {
             wrong.push(format!("{}\n got: {got}\nwant: {}", case[0], case[1]));
         }
     }
-    assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} differ:\n{}",
+        wrong.len(),
+        wrong.join("\n\n")
+    );
 }

@@ -55,7 +55,10 @@ impl Styles {
         }
         let xfs_in = w.xfs_in.get();
         let now = w.xf_scan_from(xfs_in)?;
-        *w.dangling.borrow_mut() = Some(Rc::new(Dangling { xf: now.keys().copied().collect(), xf_more: false }));
+        *w.dangling.borrow_mut() = Some(Rc::new(Dangling {
+            xf: now.keys().copied().collect(),
+            xf_more: false,
+        }));
         let Some(place) = now.get(&id) else {
             return Ok(());
         };
@@ -85,7 +88,11 @@ impl Workspace {
                 continue;
             }
             let mut scan = |src: &str| {
-                let mut v = XfScan { sheet: r.name.clone(), from, ..Default::default() };
+                let mut v = XfScan {
+                    sheet: r.name.clone(),
+                    from,
+                    ..Default::default()
+                };
                 v.scan(src);
                 for (id, place) in v.named {
                     named.entry(id).or_insert(place);
@@ -151,7 +158,8 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for XfScan<'a> {
             "c" => n.attr("r").map_or_else(row, |r| r.into_owned()),
             _ => format!("column {}", n.attr("min").unwrap_or_default()),
         };
-        self.named.insert(i, format!("style {val} at {}!{place}", self.sheet));
+        self.named
+            .insert(i, format!("style {val} at {}!{place}", self.sheet));
         Ok(())
     }
 
@@ -183,7 +191,11 @@ mod tests {
     #[test]
     fn names_the_first_place_of_each_style() {
         let src = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="2" max="3" style="6"/></cols><sheetData><row s="7"><c r="A1" s="5"/><c s="6"/></row><row r="9"><c s="8"/><c s="5"/><c s="2"/></row><row s="9"/></sheetData></worksheet>"#;
-        let mut v = XfScan { sheet: "Budget".into(), from: 5, ..Default::default() };
+        let mut v = XfScan {
+            sheet: "Budget".into(),
+            from: 5,
+            ..Default::default()
+        };
         v.scan(src);
         let got: Vec<&str> = v.named.values().map(String::as_str).collect();
         assert_eq!(
@@ -197,7 +209,10 @@ mod tests {
             ]
         );
         // A worksheet that is not well formed names nothing.
-        let mut v = XfScan { from: 5, ..Default::default() };
+        let mut v = XfScan {
+            from: 5,
+            ..Default::default()
+        };
         let src = src.replace("</sheetData>", "");
         v.scan(&src);
         assert!(v.named.is_empty());

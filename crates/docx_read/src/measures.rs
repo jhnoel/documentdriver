@@ -3,8 +3,12 @@ use std::collections::HashSet;
 /// measureRels are the relationship types of the main document's parts
 /// whose lengths read shows beside its own and the styles': headers,
 /// footers, footnotes and endnotes.
-pub(crate) static MEASURE_RELS: &[&str] =
-    &[ooxml_ctypes::REL_HEADER, ooxml_ctypes::REL_FOOTER, ooxml_ctypes::REL_FOOTNOTES, ooxml_ctypes::REL_ENDNOTES];
+pub(crate) static MEASURE_RELS: &[&str] = &[
+    ooxml_ctypes::REL_HEADER,
+    ooxml_ctypes::REL_FOOTER,
+    ooxml_ctypes::REL_FOOTNOTES,
+    ooxml_ctypes::REL_ENDNOTES,
+];
 
 /// noteMeasureFaults notes, at each part read shows lengths from (the
 /// main document, its styles, headers, footers and notes), every length

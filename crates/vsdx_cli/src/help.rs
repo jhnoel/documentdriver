@@ -9,7 +9,10 @@ fn example_shape() -> String {
 fn doc_examples() -> gostd::strings::Replacer {
     let shape = example_shape();
     gostd::strings::Replacer::from_strings(vec![
-        ("{prop-address}".to_string(), vsdx_vsd::prop_id(&shape, "Cost")),
+        (
+            "{prop-address}".to_string(),
+            vsdx_vsd::prop_id(&shape, "Cost"),
+        ),
         ("{field-address}".to_string(), vsdx_vsd::field_id(&shape, 1)),
     ])
 }
@@ -39,7 +42,12 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
             f.doc = examples.replace(&f.doc);
         }
         let rules = vsdx_ops::help_for(d.name).map_or(Vec::new(), |info| info.rules);
-        out.push(cli::OpDoc { name: d.name.into(), summary: d.summary.into(), fields, rules });
+        out.push(cli::OpDoc {
+            name: d.name.into(),
+            summary: d.summary.into(),
+            fields,
+            rules,
+        });
     }
     out
 }

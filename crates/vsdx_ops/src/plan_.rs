@@ -41,11 +41,19 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
     let Some(env) = env else {
         return (None, d.errs().clone());
     };
-    let mut p = Plan { base: env.base.clone(), ..Plan::default() };
+    let mut p = Plan {
+        base: env.base.clone(),
+        ..Plan::default()
+    };
     if let Some(u) = env.settings.get("units") {
         d.value(u, "units", &mut p.units);
         if u.kind == cli::Kind::String && p.units != "pt" && p.units != "in" {
-            d.fail(cli::CODE_INVALID_PLAN, "units", &**u, format!("units is pt or in, not {}", q(&p.units)));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                "units",
+                &**u,
+                format!("units is pt or in, not {}", q(&p.units)),
+            );
         }
     }
     for (i, (v, name)) in env.ops.iter().zip(&env.names).enumerate() {
@@ -69,7 +77,10 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
                 at = cli::join(&at, &field);
                 val = v.get(&field).unwrap_or(v);
             }
-            d.add(cli::Error::new(cli::CODE_INVALID_OPERATION, &at, msg), &**val);
+            d.add(
+                cli::Error::new(cli::CODE_INVALID_OPERATION, &at, msg),
+                &**val,
+            );
             continue;
         }
         p.ops.push(Rc::from(spec));

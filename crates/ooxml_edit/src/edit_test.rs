@@ -9,7 +9,11 @@ use std::rc::Rc;
 
 pub(crate) const W_URI: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-pub(crate) const W_NS: NS = NS { uris: &[W_URI, "http://purl.oclc.org/ooxml/wordprocessingml/main"], prefix: "w", table: "w" };
+pub(crate) const W_NS: NS = NS {
+    uris: &[W_URI, "http://purl.oclc.org/ooxml/wordprocessingml/main"],
+    prefix: "w",
+    table: "w",
+};
 
 pub(crate) fn w(local: &'static str) -> Name {
     W_NS.name(local)
@@ -66,7 +70,10 @@ pub(crate) fn wml() -> Format {
 /// docx returns a workspace over a minimal WordprocessingML package whose
 /// main document part is document, and the document's body.
 pub(crate) fn open_with(document: &str) -> (Rc<Workspace>, Node) {
-    let member = |name: &str, body: String| opc::ZipMember { name: name.to_string(), body };
+    let member = |name: &str, body: String| opc::ZipMember {
+        name: name.to_string(),
+        body,
+    };
     let zip = opc::build_zip(&[
         member(
             "[Content_Types].xml",
@@ -108,7 +115,10 @@ pub(crate) fn open() -> (Rc<Workspace>, Node) {
 }
 
 pub(crate) fn paras(body: Node) -> Vec<Node> {
-    body.elements().into_iter().filter(|&e| W_NS.is(e, "p")).collect()
+    body.elements()
+        .into_iter()
+        .filter(|&e| W_NS.is(e, "p"))
+        .collect()
 }
 
 /// text returns the content of e's w:t elements.
@@ -124,7 +134,11 @@ pub(crate) fn text(e: Node) -> String {
 }
 
 pub(crate) fn names(e: Node) -> String {
-    e.elements().into_iter().map(Node::name).collect::<Vec<_>>().join(" ")
+    e.elements()
+        .into_iter()
+        .map(Node::name)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// xml returns e's bytes as text.
@@ -164,8 +178,14 @@ fn set_checked() {
     let (ws, body) = open();
     let h = ws.target(DOC_PART, "p2", &[paras(body)[1]]);
     let jc = path(&["pPr", "jc"]);
-    let val = Attr { ns: W_NS, local: "val".to_string() };
-    fails(h.set_checked(&jc, &val, "bogus"), ooxml_schema::err_schema());
+    let val = Attr {
+        ns: W_NS,
+        local: "val".to_string(),
+    };
+    fails(
+        h.set_checked(&jc, &val, "bogus"),
+        ooxml_schema::err_schema(),
+    );
     h.set_checked(&jc, &val, "center").unwrap();
     assert_eq!(xml(h.find(&jc).unwrap()), r#"<w:jc w:val="center"/>"#);
     ws.verify().unwrap();
@@ -175,15 +195,31 @@ fn set_checked() {
 fn units_in_body() {
     let (ws, body) = open();
     // The front of the body's block slot is before w:sectPr.
-    let at = ws.slot_end(body, "w:CT_Body", &w("p"), true, None, None).unwrap();
+    let at = ws
+        .slot_end(body, "w:CT_Body", &w("p"), true, None, None)
+        .unwrap();
     let ns = BTreeMap::from([("w".to_string(), W_URI.to_string())]);
-    let nodes = ws.parse(body, b"<w:p><w:r><w:t>three</w:t></w:r></w:p>", &ns).unwrap();
+    let nodes = ws
+        .parse(body, b"<w:p><w:r><w:t>three</w:t></w:r></w:p>", &ns)
+        .unwrap();
     assert_eq!(nodes.len(), 1);
-    ws.insert(DOC_PART, at, nodes[0], &[NodeAttr { node: nodes[0], name: "w:rsidR".to_string(), value: "00AB12CD".to_string() }]).unwrap();
+    ws.insert(
+        DOC_PART,
+        at,
+        nodes[0],
+        &[NodeAttr {
+            node: nodes[0],
+            name: "w:rsidR".to_string(),
+            value: "00AB12CD".to_string(),
+        }],
+    )
+    .unwrap();
     assert_eq!(names(body), "w:p w:p w:p w:sectPr");
     // Move the new paragraph to the back, then delete the first.
     let ps = paras(body);
-    let back = ws.slot_end(body, "w:CT_Body", &w("p"), false, ps[2], None).unwrap();
+    let back = ws
+        .slot_end(body, "w:CT_Body", &w("p"), false, ps[2], None)
+        .unwrap();
     ws.move_(DOC_PART, ps[2], back).unwrap();
     ws.delete(DOC_PART, ps[0]).unwrap();
     let texts: Vec<String> = paras(body).into_iter().map(text).collect();
@@ -195,10 +231,19 @@ fn units_in_body() {
 fn insert_refuses_foreign_attribute() {
     let (ws, body) = open();
     let n = parse_at(&ws, body, "<w:p/>");
-    let at = ws.slot_end(body, "w:CT_Body", &w("p"), true, None, None).unwrap();
+    let at = ws
+        .slot_end(body, "w:CT_Body", &w("p"), true, None, None)
+        .unwrap();
     let before = xml(body);
-    let foreign = NodeAttr { node: paras(body)[0], name: "x".to_string(), value: "1".to_string() };
-    assert!(ws.insert(DOC_PART, at, n, &[foreign]).is_err(), "an attribute outside the unit was set");
+    let foreign = NodeAttr {
+        node: paras(body)[0],
+        name: "x".to_string(),
+        value: "1".to_string(),
+    };
+    assert!(
+        ws.insert(DOC_PART, at, n, &[foreign]).is_err(),
+        "an attribute outside the unit was set"
+    );
     assert_eq!(xml(body), before);
 }
 
@@ -207,11 +252,22 @@ fn replace_run() {
     let (ws, body) = open();
     let p = paras(body)[1];
     let h = ws.target(DOC_PART, "p2", &[p]);
-    h.replace_run(&path(&[]), &w("r"), &[Some(b"<w:r><w:t>2</w:t></w:r> <w:r><w:t>!</w:t></w:r>".to_vec())]).unwrap();
+    h.replace_run(
+        &path(&[]),
+        &w("r"),
+        &[Some(
+            b"<w:r><w:t>2</w:t></w:r> <w:r><w:t>!</w:t></w:r>".to_vec(),
+        )],
+    )
+    .unwrap();
     assert_eq!(names(p), "w:pPr w:r w:r");
     assert_eq!(text(p), "2!");
     for bad in ["<w:p/>", "", "text"] {
-        assert!(h.replace_run(&path(&[]), &w("r"), &[Some(bad.as_bytes().to_vec())]).is_err(), "fragment {bad:?} accepted");
+        assert!(
+            h.replace_run(&path(&[]), &w("r"), &[Some(bad.as_bytes().to_vec())])
+                .is_err(),
+            "fragment {bad:?} accepted"
+        );
     }
     ws.verify().unwrap();
 }
@@ -222,7 +278,8 @@ fn verify_holds_handles_to_their_unit() {
     let ps = paras(body);
     ws.target(DOC_PART, "p1", &[ps[0]]);
     let peek = ws.peek(DOC_PART, "p2", &[ps[1]]);
-    peek.set_attr(&path(&["pPr", "jc"]), "w:val", "right").unwrap();
+    peek.set_attr(&path(&["pPr", "jc"]), "w:val", "right")
+        .unwrap();
     fails(ws.verify(), plan::err_undeclared());
 }
 
@@ -251,11 +308,20 @@ fn codec_set() {
     let err_test = gostd::errors::new("test: inexpressible");
     let (ws, body) = open();
     let h = ws.target(DOC_PART, "p2", &[paras(body)[1]]);
-    let val = Attr { ns: W_NS, local: "val".to_string() };
+    let val = Attr {
+        ns: W_NS,
+        local: "val".to_string(),
+    };
     let writes = Rc::new(Cell::new(0));
     let mut c: Codec<Rc<Handle>, String, Read> = Codec {
         name: "align".to_string(),
-        read: Rc::new(|h, i| Read(h.find_in(i, &path(&["pPr", "jc"])).and_then(|e| e.attr_ns(W_URI, "val")).map(Cow::into_owned))),
+        read: Rc::new(|h, i| {
+            Read(
+                h.find_in(i, &path(&["pPr", "jc"]))
+                    .and_then(|e| e.attr_ns(W_URI, "val"))
+                    .map(Cow::into_owned),
+            )
+        }),
         write: Rc::new({
             let (writes, val) = (writes.clone(), val.clone());
             move |h, v| {
@@ -272,5 +338,8 @@ fn codec_set() {
     c.write = Rc::new(move |h, _| h.set_checked(&path(&["pPr", "jc"]), &val, "both"));
     let err = set(&h, &c, &"right".to_string(), &err_test).unwrap_err();
     assert!(err.is(&err_test));
-    assert_eq!(err.to_string(), "align: test: inexpressible: branch 0 reads back as both, want right");
+    assert_eq!(
+        err.to_string(),
+        "align: test: inexpressible: branch 0 reads back as both, want right"
+    );
 }

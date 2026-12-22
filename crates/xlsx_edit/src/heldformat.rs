@@ -72,7 +72,12 @@ impl Styles {
             return false;
         }
         plan_format(&table, xf, f).is_ok_and(|p| {
-            p.xf == xf && p.new_num_fmt.is_empty() && p.new_font.is_empty() && p.new_fill.is_empty() && p.new_border.is_empty() && p.new_xf.is_empty()
+            p.xf == xf
+                && p.new_num_fmt.is_empty()
+                && p.new_font.is_empty()
+                && p.new_fill.is_empty()
+                && p.new_border.is_empty()
+                && p.new_xf.is_empty()
         })
     }
 
@@ -96,15 +101,38 @@ mod tests {
     #[test]
     fn drop_held_defaults() {
         let t = xlsx_cellfmt::Lists {
-            fonts: vec!["<font/>".to_string(), r#"<font><color rgb="FFAA00BB"/></font>"#.to_string()],
+            fonts: vec![
+                "<font/>".to_string(),
+                r#"<font><color rgb="FFAA00BB"/></font>"#.to_string(),
+            ],
             fills: vec!["<fill><patternFill patternType=\"none\"/></fill>".to_string()],
             borders: vec!["<border/>".to_string()],
             xfs: vec![r#"<xf numFmtId="0" fontId="1" fillId="0" borderId="0"/>"#.to_string()],
             ..Default::default()
         };
-        let f = CellFormat { number_format: some("General"), bold: Some(false), color: some("aa00bb"), align: some("general"), border: some("none"), ..Default::default() };
+        let f = CellFormat {
+            number_format: some("General"),
+            bold: Some(false),
+            color: some("aa00bb"),
+            align: some("general"),
+            border: some("none"),
+            ..Default::default()
+        };
         assert_eq!(drop_held(&t, 0, &f), (CellFormat::default(), true));
-        let f = CellFormat { bold: Some(true), wrap: Some(false), ..Default::default() };
-        assert_eq!(drop_held(&t, 0, &f), (CellFormat { bold: Some(true), ..Default::default() }, false));
+        let f = CellFormat {
+            bold: Some(true),
+            wrap: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(
+            drop_held(&t, 0, &f),
+            (
+                CellFormat {
+                    bold: Some(true),
+                    ..Default::default()
+                },
+                false
+            )
+        );
     }
 }

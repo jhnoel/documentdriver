@@ -16,7 +16,9 @@ pub fn allowed(f: &str) -> bool {
         Kind::Ref if ascii::equal_fold(t.text, "Inh") => ends(i + 1),
         Kind::Ref if ascii::equal_fold(t.text, "No") => {
             let j = skip_spaces(&toks, i + 1);
-            toks.get(j).is_some_and(|t| t.kind == Kind::Ref && ascii::equal_fold(t.text, "Formula")) && ends(j + 1)
+            toks.get(j)
+                .is_some_and(|t| t.kind == Kind::Ref && ascii::equal_fold(t.text, "Formula"))
+                && ends(j + 1)
         }
         Kind::Number => constant_value(&toks).is_some(),
         Kind::Op if t.text == "+" || t.text == "-" => constant_value(&toks).is_some(),
@@ -52,7 +54,9 @@ pub fn evaluable(f: &str) -> bool {
         }
         if t.kind == Kind::Op && (t.text == "+" || t.text == "-") {
             let j = skip_spaces(&toks, i + 1);
-            if toks.get(j).is_some_and(|t| t.kind == Kind::Number) && skip_spaces(&toks, j + 1) == toks.len() {
+            if toks.get(j).is_some_and(|t| t.kind == Kind::Number)
+                && skip_spaces(&toks, j + 1) == toks.len()
+            {
                 return false;
             }
         }
@@ -66,7 +70,8 @@ pub fn evaluable(f: &str) -> bool {
 /// hasPrefixFold reports whether s starts with prefix, ASCII letters
 /// compared without case.
 pub(crate) fn has_prefix_fold(s: &str, prefix: &str) -> bool {
-    s.get(..prefix.len()).is_some_and(|head| ascii::equal_fold(head, prefix))
+    s.get(..prefix.len())
+        .is_some_and(|head| ascii::equal_fold(head, prefix))
 }
 
 /// inGrammar reports whether f is in the closed evaluator grammar
@@ -74,7 +79,14 @@ pub(crate) fn has_prefix_fold(s: &str, prefix: &str) -> bool {
 /// ErrOutsideGrammar. It is the grammar check Evaluable and the
 /// corpus sweep share, so they cannot drift apart.
 pub(crate) fn in_grammar(f: &str) -> bool {
-    Parser { toks: lex(f), cell: Some(&|_| Some(0.0)), syntact: true, ..Default::default() }.parse().is_ok()
+    Parser {
+        toks: lex(f),
+        cell: Some(&|_| Some(0.0)),
+        syntact: true,
+        ..Default::default()
+    }
+    .parse()
+    .is_ok()
 }
 
 /// Constant returns the internal value of f when f is a constant (one
@@ -154,23 +166,57 @@ mod tests {
     #[test]
     fn classifies_formulas() {
         for f in [
-            "", " ", "Inh", "No Formula", "2.5", "1IN", "0.5DL", "25.4MM", "90DEG", "-1IN", "1in", "THEMEVAL()",
+            "",
+            " ",
+            "Inh",
+            "No Formula",
+            "2.5",
+            "1IN",
+            "0.5DL",
+            "25.4MM",
+            "90DEG",
+            "-1IN",
+            "1in",
+            "THEMEVAL()",
             "THEMEGUARD(RGB(0,0,0))",
         ] {
             assert!(allowed(f) && evaluable(f), "{f}");
         }
         for f in [
-            "GUARD(1)", "Width*0.5", "GUARD(EndX-BeginX)", "GUARD(0.19685039370079DL)", "GUARD((BeginX+EndX)/2)",
-            "SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)", "ATAN2(EndY-BeginY,EndX-BeginX)", "Width^2", "SQRT(4)", "1FT+2IN",
+            "GUARD(1)",
+            "Width*0.5",
+            "GUARD(EndX-BeginX)",
+            "GUARD(0.19685039370079DL)",
+            "GUARD((BeginX+EndX)/2)",
+            "SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)",
+            "ATAN2(EndY-BeginY,EndX-BeginX)",
+            "Width^2",
+            "SQRT(4)",
+            "1FT+2IN",
         ] {
             assert!(!allowed(f) && evaluable(f), "{f}");
         }
         for f in [
-            "Sheet.10!Width*0.25", "PAR(PNT(Sheet.135!Connections.X1,Sheet.135!Connections.Y1))",
-            "_WALKGLUE(BegTrigger,EndTrigger,WalkPreference)", "_XFTRIGGER(Sheet.41!EventXFMod)",
-            "GUARD(TEXTWIDTH(TheText))", "User.DefaultWidth", "user.x*2", "IF(Width,1,0)", "SETATREF(Width)", "1XX",
-            "Width", "\"abc\"", "1E400", "THEMEVAL(\"LineWeight\",0DT)", "THEMEGUARD(1", "THEMEGUARD(1))", "InhX",
-            "1E308FT", "100%", "ééé*2é",
+            "Sheet.10!Width*0.25",
+            "PAR(PNT(Sheet.135!Connections.X1,Sheet.135!Connections.Y1))",
+            "_WALKGLUE(BegTrigger,EndTrigger,WalkPreference)",
+            "_XFTRIGGER(Sheet.41!EventXFMod)",
+            "GUARD(TEXTWIDTH(TheText))",
+            "User.DefaultWidth",
+            "user.x*2",
+            "IF(Width,1,0)",
+            "SETATREF(Width)",
+            "1XX",
+            "Width",
+            "\"abc\"",
+            "1E400",
+            "THEMEVAL(\"LineWeight\",0DT)",
+            "THEMEGUARD(1",
+            "THEMEGUARD(1))",
+            "InhX",
+            "1E308FT",
+            "100%",
+            "ééé*2é",
         ] {
             assert!(!allowed(f) && !evaluable(f), "{f}");
         }
@@ -180,12 +226,31 @@ mod tests {
     #[test]
     fn reads_constants() {
         for (f, want) in [
-            ("25.4MM", 1.0), ("1FT", 12.0), ("90DEG", PI / 2.0), ("0.5DL", 0.5), ("-1IN", -1.0), ("1E-4", 0.0001),
-            ("36PT", 0.5), ("2.54CM", 1.0), ("1M", 1.0 / 0.0254), ("180DEG", PI), ("1RAD", 1.0), ("1DA", 1.0),
+            ("25.4MM", 1.0),
+            ("1FT", 12.0),
+            ("90DEG", PI / 2.0),
+            ("0.5DL", 0.5),
+            ("-1IN", -1.0),
+            ("1E-4", 0.0001),
+            ("36PT", 0.5),
+            ("2.54CM", 1.0),
+            ("1M", 1.0 / 0.0254),
+            ("180DEG", PI),
+            ("1RAD", 1.0),
+            ("1DA", 1.0),
         ] {
             assert_eq!(constant(f), Some(want), "{f}");
         }
-        for f in ["1XX", "1FT+2IN", "Width*0.5", "", "Inh", "THEMEVAL()", "1E400", "1E308FT"] {
+        for f in [
+            "1XX",
+            "1FT+2IN",
+            "Width*0.5",
+            "",
+            "Inh",
+            "THEMEVAL()",
+            "1E400",
+            "1E308FT",
+        ] {
             assert_eq!(constant(f), None, "{f}");
         }
     }

@@ -107,7 +107,9 @@ impl Token {
 /// tree does. Any other "<!" is ErrSyntax, as tree refuses it.
 pub fn next(src: &str, i: i64) -> std::result::Result<Token, gostd::Error> {
     let b = src.as_bytes();
-    let Some(rest) = usize::try_from(i).ok().and_then(|i| b.get(i..)) else { return Err(err_syntax()) };
+    let Some(rest) = usize::try_from(i).ok().and_then(|i| b.get(i..)) else {
+        return Err(err_syntax());
+    };
     let i = i as usize;
     match rest {
         [] | [b'<'] => Err(err_syntax()),
@@ -125,13 +127,24 @@ pub fn next(src: &str, i: i64) -> std::result::Result<Token, gostd::Error> {
         [b'<', b'?', ..] => until(src, i, 2, "?>", Kind::PI),
         [b'<', b'/', ..] => end_tag(src, i),
         [b'<', ..] => start_tag(src, i),
-        _ => Ok(token(Kind::Text, i, bytes::index_byte(rest, b'<').map_or(b.len(), |j| i + j), 0)),
+        _ => Ok(token(
+            Kind::Text,
+            i,
+            bytes::index_byte(rest, b'<').map_or(b.len(), |j| i + j),
+            0,
+        )),
     }
 }
 
 /// until reads a token of kind k that starts at i, whose body begins skip
 /// bytes in and ends with end.
-pub(crate) fn until(src: &str, i: usize, skip: usize, end: &str, k: Kind) -> std::result::Result<Token, gostd::Error> {
+pub(crate) fn until(
+    src: &str,
+    i: usize,
+    skip: usize,
+    end: &str,
+    k: Kind,
+) -> std::result::Result<Token, gostd::Error> {
     let j = bytes::index(&src.as_bytes()[i + skip..], end.as_bytes()).ok_or_else(err_syntax)?;
     Ok(token(k, i, i + skip + j + end.len(), 0))
 }
@@ -171,14 +184,18 @@ pub(crate) fn doctype(src: &str, i: usize) -> std::result::Result<Token, gostd::
 /// the end, or holds a byte no tag name can ('<', '=', a quote).
 pub(crate) fn name_at(src: &str, k: usize) -> Option<usize> {
     let name = src.as_bytes().get(k..)?;
-    let n = name.iter().position(|&c| matches!(c, b'>' | b'/' | b'<' | b'=' | b'"' | b'\'') || is_space(c))?;
+    let n = name
+        .iter()
+        .position(|&c| matches!(c, b'>' | b'/' | b'<' | b'=' | b'"' | b'\'') || is_space(c))?;
     (n > 0 && !matches!(name[n], b'<' | b'=' | b'"' | b'\'')).then_some(k + n)
 }
 
 /// endTag reads "</name S?>" at i.
 pub(crate) fn end_tag(src: &str, i: usize) -> std::result::Result<Token, gostd::Error> {
     let b = src.as_bytes();
-    let name_end = name_at(src, i + 2).filter(|&ne| b[ne] != b'/').ok_or_else(err_syntax)?;
+    let name_end = name_at(src, i + 2)
+        .filter(|&ne| b[ne] != b'/')
+        .ok_or_else(err_syntax)?;
     let k = skip_space(b, name_end);
     if b.get(k) != Some(&b'>') {
         return Err(err_syntax());
@@ -249,5 +266,10 @@ pub fn element_end(src: &str, t: Token) -> std::result::Result<(i64, i64), gostd
 /// Builds a token from byte offsets.
 #[inline(always)]
 fn token(kind: Kind, start: usize, end: usize, name_end: usize) -> Token {
-    Token { kind, start: start as i64, end: end as i64, name_end: name_end as i64 }
+    Token {
+        kind,
+        start: start as i64,
+        end: end as i64,
+        name_end: name_end as i64,
+    }
 }

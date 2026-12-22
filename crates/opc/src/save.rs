@@ -36,7 +36,10 @@ impl Package {
     /// scan of the original), never materialised.
     pub(crate) fn collect(&self, check: bool) -> Result<Changes> {
         let members = self.members.borrow().clone();
-        let mut out = Changes { members: Vec::with_capacity(members.len()), any: false };
+        let mut out = Changes {
+            members: Vec::with_capacity(members.len()),
+            any: false,
+        };
         for m in members {
             if m.deleted.get() {
                 out.any |= m.zf.is_some();
@@ -176,7 +179,11 @@ fn perm_of(info: &fs::Metadata) -> u32 {
 /// whether it can be written.
 #[cfg(not(unix))]
 fn perm_of(info: &fs::Metadata) -> u32 {
-    if info.permissions().readonly() { 0o444 } else { 0o666 }
+    if info.permissions().readonly() {
+        0o444
+    } else {
+        0o666
+    }
 }
 
 /// chmod does nothing: files have no permissions in WASI.
@@ -219,14 +226,21 @@ impl Package {
     pub(crate) fn check_unchanged_on_disk(&self) -> Result<()> {
         let info = stat(&self.path)?;
         let same = self.info.borrow().as_ref().is_some_and(|was| {
-            same_file((&self.path, &info), (&self.path, was)) && info.len() == was.len() && info.modified().ok() == was.modified().ok()
+            same_file((&self.path, &info), (&self.path, was))
+                && info.len() == was.len()
+                && info.modified().ok() == was.modified().ok()
         });
-        if same { Ok(()) } else { Err(err_changed_on_disk()) }
+        if same {
+            Ok(())
+        } else {
+            Err(err_changed_on_disk())
+        }
     }
 
     /// reopen reopens the package's file, replacing the package, or returns ErrReopen on failure.
     pub(crate) fn reopen(&self) -> Result<()> {
-        let c = open_file(&self.path, self.limits).map_err(|e| gostd::errorf!(wrap err_reopen(), e; "{}: {e}", err_reopen()))?;
+        let c = open_file(&self.path, self.limits)
+            .map_err(|e| gostd::errorf!(wrap err_reopen(), e; "{}: {e}", err_reopen()))?;
         self.replace(c);
         Ok(())
     }
@@ -244,7 +258,10 @@ impl Package {
             if !self.hash_saves.get() {
                 return fill(w);
             }
-            let mut tee = Tee { w, hash: gostd::hash::Sha256::new() };
+            let mut tee = Tee {
+                w,
+                hash: gostd::hash::Sha256::new(),
+            };
             fill(&mut tee)?;
             self.saved.set(Some(tee.hash.sum()));
             Ok(())
@@ -282,7 +299,9 @@ impl Package {
         let mut members = changes.members.iter().peekable();
         for zf in &zr.file {
             match members.next_if(|(m, _)| m.zf.as_ref().is_some_and(|f| Rc::ptr_eq(f, zf))) {
-                None => copy_member(&mut zw, zf).map_err(|e| gostd::errorf!(wrap e; "opc: copying {}: {e}", member_name(&zf.name)))?,
+                None => copy_member(&mut zw, zf).map_err(
+                    |e| gostd::errorf!(wrap e; "opc: copying {}: {e}", member_name(&zf.name)),
+                )?,
                 Some((m, _)) if m.deleted.get() => {}
                 Some((m, change)) => self.put(&mut zw, m, change.as_ref())?,
             }
@@ -292,16 +311,21 @@ impl Package {
         }
         zw.set_comment(zr.comment.clone())?;
         zw.close()
-        }
+    }
 
-        /// put writes member m to zw: what change says, else its entry as it is.
-        fn put(&self, zw: &mut ZipWriter, m: &Member, change: Option<&Payload>) -> Result<()> {
+    /// put writes member m to zw: what change says, else its entry as it is.
+    fn put(&self, zw: &mut ZipWriter, m: &Member, change: Option<&Payload>) -> Result<()> {
         let written = match (change, &m.zf) {
             (Some(Payload::Patch(p)), _) => write_patch(zw, self.header_for(m), p),
             (Some(Payload::Data(b)), _) => write_member(zw, self.header_for(m), b),
             // The input's own member is damaged: say which part.
             (None, Some(zf)) => {
-                return copy_member(zw, zf).map_err(|err| Error::of(PartError { name: m.name.clone(), err }));
+                return copy_member(zw, zf).map_err(|err| {
+                    Error::of(PartError {
+                        name: m.name.clone(),
+                        err,
+                    })
+                });
             }
             (None, None) => Ok(()), // an added member always has a change
         };
@@ -342,14 +366,32 @@ pub fn write_file(dst: &str, data: &[u8], perm: u32) -> Result<()> {
 /// other files (snapshots) too. Any failure is a *WriteError for dst,
 /// except one of fill's own that no write to the file caused (a damaged
 /// member, a part that does not serialise), which is returned as it is.
-pub(crate) fn atomic_write(dst: &str, src: &str, perm: u32, fill: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<()> {
-    let fail = |err: Error| Error::of(WriteError { path: dst.into(), err });
-    let at = FaultScope { dst: dst.into(), src: src.into() };
+pub(crate) fn atomic_write(
+    dst: &str,
+    src: &str,
+    perm: u32,
+    fill: &mut dyn FnMut(&mut dyn Write) -> Result<()>,
+) -> Result<()> {
+    let fail = |err: Error| {
+        Error::of(WriteError {
+            path: dst.into(),
+            err,
+        })
+    };
+    let at = FaultScope {
+        dst: dst.into(),
+        src: src.into(),
+    };
     let (dir, base) = path::split(dst);
     let dir = if dir.is_empty() { "." } else { dir };
     fault(&at, STAGE_CREATE, "").map_err(fail)?;
     let mut tmp = TempFile::create(dir, base).map_err(fail)?;
-    let mut out = FaultWriter { w: &tmp.file, name: &tmp.name, at: &at, err: None };
+    let mut out = FaultWriter {
+        w: &tmp.file,
+        name: &tmp.name,
+        at: &at,
+        err: None,
+    };
     if let Err(e) = fill(&mut out) {
         // io::Error carried only the text of the write's failure through
         // fill: the chain gets the failure itself back.
@@ -399,7 +441,13 @@ impl TempFile {
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
             match o.open(gostd::os::path(&name)) {
-                Ok(file) => return Ok(TempFile { file, name, renamed: false }),
+                Ok(file) => {
+                    return Ok(TempFile {
+                        file,
+                        name,
+                        renamed: false,
+                    });
+                }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists && tries < 10_000 => tries += 1,
                 Err(e) => return Err(path_error("open", &name, e)),
             }
@@ -424,7 +472,13 @@ fn rename(old: &str, new: &str) -> Result<()> {
     } else {
         fs::rename(gostd::os::path(old), gostd::os::path(new))
     };
-    moved.map_err(|err| Error::of(LinkError { old: old.into(), new: new.into(), err }))
+    moved.map_err(|err| {
+        Error::of(LinkError {
+            old: old.into(),
+            new: new.into(),
+            err,
+        })
+    })
 }
 
 /// ZipWriter writes the zip of a save.
@@ -441,9 +495,16 @@ impl Package {
         if let Some(zf) = &m.zf {
             fh = zf.header.clone();
         } else {
-            fh = FileHeader { method: DEFLATE, ..Default::default() };
+            fh = FileHeader {
+                method: DEFLATE,
+                ..Default::default()
+            };
             if let Some(ct) = self.member(CONTENT_TYPES_NAME).and_then(|ct| ct.zf.clone()) {
-                fh = FileHeader { comment: Vec::new(), extra: Vec::new(), ..ct.header.clone() };
+                fh = FileHeader {
+                    comment: Vec::new(),
+                    extra: Vec::new(),
+                    ..ct.header.clone()
+                };
             }
             let name = m.name.strip_prefix('/').unwrap_or(&m.name);
             fh.name = name.as_bytes().to_vec();
@@ -490,7 +551,11 @@ fn write_patch(zw: &mut ZipWriter, mut fh: FileHeader, p: &Patch) -> Result<()> 
     let mut compressed = size;
     let crc = match method {
         STORE => {
-            let mut sum = Tally { w: io::sink(), n: 0, crc: Crc32::new() };
+            let mut sum = Tally {
+                w: io::sink(),
+                n: 0,
+                crc: Crc32::new(),
+            };
             p.write_to(&mut sum)?;
             sum.crc.sum()
         }
@@ -520,8 +585,16 @@ fn write_patch(zw: &mut ZipWriter, mut fh: FileHeader, p: &Patch) -> Result<()> 
 /// and returns the checksum of the uncompressed bytes and how many
 /// compressed ones it wrote.
 fn deflate_to(w: &mut dyn Write, p: &Patch) -> Result<(u32, u64)> {
-    let out = Tally { w, n: 0, crc: Crc32::new() };
-    let mut sum = Tally { w: flate::Writer::new(out, DEFAULT_COMPRESSION)?, n: 0, crc: Crc32::new() };
+    let out = Tally {
+        w,
+        n: 0,
+        crc: Crc32::new(),
+    };
+    let mut sum = Tally {
+        w: flate::Writer::new(out, DEFAULT_COMPRESSION)?,
+        n: 0,
+        crc: Crc32::new(),
+    };
     p.write_to(&mut sum)?;
     sum.w.close()?;
     Ok((sum.crc.sum(), sum.w.into_inner().n))
@@ -557,7 +630,10 @@ fn copy_member(zw: &mut ZipWriter, zf: &File) -> Result<()> {
         return zw.copy(zf);
     }
     let raw = zf.raw()?;
-    zw.create_raw(FileHeader { extra, ..zf.header.clone() })?;
+    zw.create_raw(FileHeader {
+        extra,
+        ..zf.header.clone()
+    })?;
     raw.copy_to(zw)
 }
 

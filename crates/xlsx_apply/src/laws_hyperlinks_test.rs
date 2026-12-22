@@ -12,7 +12,11 @@ use xlsx_read::HyperlinkEntry;
 /// (rIdL2), and two links on C7 and D7 sharing rIdL3; Other is a second
 /// sheet; Rate a defined name.
 fn hl_book() -> Book {
-    let link = |id: &str, target: &str| format!(r#"<Relationship Id="{id}" Type="{REL_HYPERLINK}" Target="{target}" TargetMode="External"/>"#);
+    let link = |id: &str, target: &str| {
+        format!(
+            r#"<Relationship Id="{id}" Type="{REL_HYPERLINK}" Target="{target}" TargetMode="External"/>"#
+        )
+    };
     Book {
         defined_names: r#"<definedName name="Rate">0.2</definedName>"#.into(),
         sheets: vec![
@@ -45,7 +49,13 @@ fn hl_book() -> Book {
 /// send_back is the range.set_hyperlink that writes h at the range at as
 /// read shows it.
 fn send_back(at: &str, h: &HyperlinkEntry) -> RangeSetHyperlink {
-    RangeSetHyperlink { at: at_range(at), url: text(&h.url), location: text(&h.location), display: text(&h.display), tooltip: text(&h.tooltip) }
+    RangeSetHyperlink {
+        at: at_range(at),
+        url: text(&h.url),
+        location: text(&h.location),
+        display: text(&h.display),
+        tooltip: text(&h.tooltip),
+    }
 }
 
 /// sendable reports whether link k of one sheet's list can be sent back as
@@ -60,8 +70,13 @@ fn sendable(all: &[HyperlinkEntry], k: usize) -> bool {
         let b = at_range(&other.at);
         o.at.r1 <= b.r2 && b.r1 <= o.at.r2 && o.at.c1 <= b.c2 && b.c1 <= o.at.c2
     };
-    let alone = !all.iter().enumerate().any(|(j, other)| j != k && meets(other));
-    !(h.url.is_empty() && h.location.is_empty()) && broken_rule("range.set_hyperlink", &o).is_none() && alone
+    let alone = !all
+        .iter()
+        .enumerate()
+        .any(|(j, other)| j != k && meets(other));
+    !(h.url.is_empty() && h.location.is_empty())
+        && broken_rule("range.set_hyperlink", &o).is_none()
+        && alone
 }
 
 /// hyperlinks_suite is the hyperlinks suite: range.set_hyperlink on every
@@ -78,9 +93,18 @@ fn hyperlinks_suite() -> Suite<'static, Option<HyperlinkEntry>, LawOp> {
             let mut out = Vec::new();
             for s in law_sheets(path)? {
                 let all = &s.cells.hyperlinks;
-                let target = |addr: String| Target { part: s.part.clone(), addr };
+                let target = |addr: String| Target {
+                    part: s.part.clone(),
+                    addr,
+                };
                 for (k, h) in all.iter().enumerate().filter(|(k, _)| sendable(all, *k)) {
-                    out.push((target(all[k].at.clone()), Some(HyperlinkEntry { at: String::new(), ..h.clone() })));
+                    out.push((
+                        target(all[k].at.clone()),
+                        Some(HyperlinkEntry {
+                            at: String::new(),
+                            ..h.clone()
+                        }),
+                    ));
                 }
                 let covered = |h: &HyperlinkEntry| {
                     let a = at_range(&h.at);
@@ -94,19 +118,28 @@ fn hyperlinks_suite() -> Suite<'static, Option<HyperlinkEntry>, LawOp> {
         }),
         show: Box::new(|v| format!("{v:?}")),
         set: Box::new(|t, v| match v {
-            None => law_op(RangeDeleteHyperlink { at: at_range(&t.addr) }),
+            None => law_op(RangeDeleteHyperlink {
+                at: at_range(&t.addr),
+            }),
             Some(h) => law_op(send_back(&t.addr, h)),
         }),
         vary: Box::new(|rng, t, cur| {
             let mut display = format!("law {}", rng.int_n(10000));
             let Some(cur) = cur else {
                 let location = xlsx_model::cell(&at_range(&t.addr).sheet, 1, 1);
-                return Some(HyperlinkEntry { location, display, ..Default::default() });
+                return Some(HyperlinkEntry {
+                    location,
+                    display,
+                    ..Default::default()
+                });
             };
             if cur.display == display {
                 display.push('+');
             }
-            Some(HyperlinkEntry { display, ..cur.clone() })
+            Some(HyperlinkEntry {
+                display,
+                ..cur.clone()
+            })
         }),
         apply: Box::new(law_apply),
         refused: Box::new(|_| false),
@@ -114,7 +147,11 @@ fn hyperlinks_suite() -> Suite<'static, Option<HyperlinkEntry>, LawOp> {
         owns: Box::new(|_, _| true),
         fail: Box::new(|| {
             let gone = "'dd no such sheet'!A1";
-            law_op(RangeSetHyperlink { at: at_range(gone), location: text(gone), ..Default::default() })
+            law_op(RangeSetHyperlink {
+                at: at_range(gone),
+                location: text(gone),
+                ..Default::default()
+            })
         }),
         undo: None,
         sticky: None,
@@ -128,7 +165,10 @@ fn hyperlinks_suite() -> Suite<'static, Option<HyperlinkEntry>, LawOp> {
 #[test]
 fn laws_hyperlinks() {
     let rep = check_books(&hyperlinks_suite(), &[hl_book(), v2_book()], 31);
-    let enough = rep.inverse_ok >= 4 && rep.identity_plans == 2 && rep.atomic_plans > 0 && rep.sequence_pairs > 0;
+    let enough = rep.inverse_ok >= 4
+        && rep.identity_plans == 2
+        && rep.atomic_plans > 0
+        && rep.sequence_pairs > 0;
     assert!(enough, "laws exercised too little: {rep:?}");
 }
 
@@ -136,7 +176,15 @@ fn laws_hyperlinks() {
 /// and D7 share a relationship but not a cell) and the two probes.
 #[test]
 fn laws_hyperlinks_targets() {
-    let want = ["Budget!A1", "Budget!B2:B3", "Budget!A5", "Budget!C7", "Budget!D7", "Budget!XFD1048576", "Other!XFD1048576"];
+    let want = [
+        "Budget!A1",
+        "Budget!B2:B3",
+        "Budget!A5",
+        "Budget!C7",
+        "Budget!D7",
+        "Budget!XFD1048576",
+        "Other!XFD1048576",
+    ];
     assert_eq!(targets(&hyperlinks_suite(), &hl_book()), want);
 }
 
@@ -148,10 +196,27 @@ fn laws_hyperlinks_targets() {
 fn laws_hyperlinks_same_sheet_sequence() {
     let dir = TempDir::new();
     let src = hl_book().write(&dir, "in.xlsx").unwrap();
-    let a = law_op(RangeSetHyperlink { at: at_range("Budget!B2:B3"), location: text("Other!A1"), display: text("first"), ..Default::default() });
-    let b = law_op(RangeSetHyperlink { at: at_range("Budget!D3"), location: text("Other!A1"), display: text("second"), ..Default::default() });
+    let a = law_op(RangeSetHyperlink {
+        at: at_range("Budget!B2:B3"),
+        location: text("Other!A1"),
+        display: text("first"),
+        ..Default::default()
+    });
+    let b = law_op(RangeSetHyperlink {
+        at: at_range("Budget!D3"),
+        location: text("Other!A1"),
+        display: text("second"),
+        ..Default::default()
+    });
     let parts = same_sequence(&src, &a, &b);
-    let sheet = parts.iter().find(|(name, _)| name.ends_with("/sheet1.xml")).expect("the sheet both write").1;
+    let sheet = parts
+        .iter()
+        .find(|(name, _)| name.ends_with("/sheet1.xml"))
+        .expect("the sheet both write")
+        .1;
     let sheet = std::str::from_utf8(sheet).unwrap();
-    assert!(sheet.contains(r#"display="first""#) && sheet.contains(r#"display="second""#), "a link is missing: {sheet}");
+    assert!(
+        sheet.contains(r#"display="first""#) && sheet.contains(r#"display="second""#),
+        "a link is missing: {sheet}"
+    );
 }

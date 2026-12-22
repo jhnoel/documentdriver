@@ -23,12 +23,20 @@ impl MemberSpec<'_> {
 
 /// A required plan field.
 pub(crate) const fn need(name: &str) -> MemberSpec<'_> {
-    MemberSpec { name, required: true, xml: false }
+    MemberSpec {
+        name,
+        required: true,
+        xml: false,
+    }
 }
 
 /// An optional plan field.
 pub(crate) const fn may(name: &str) -> MemberSpec<'_> {
-    MemberSpec { name, required: false, xml: false }
+    MemberSpec {
+        name,
+        required: false,
+        xml: false,
+    }
 }
 
 /// The decode of a present member: its name, its value and its path.
@@ -37,18 +45,27 @@ pub(crate) type FieldDecode<'a> = dyn FnMut(&str, &cli::Value, &str, &mut cli::D
 /// Records the unknown member m at path, hinting at the fields; the span
 /// is the value's.
 fn unknown_field(m: &cli::Member, path: &str, fields: &str, d: &mut cli::Decoder) {
-    let e = cli::err!(cli::CODE_INVALID_PLAN, path, "unknown field {}", q(&m.key)).with_hint(format!("fields: {fields}"));
+    let e = cli::err!(cli::CODE_INVALID_PLAN, path, "unknown field {}", q(&m.key))
+        .with_hint(format!("fields: {fields}"));
     d.add(e, &*m.value);
 }
 
 /// Records that the member name of the object v at path is missing.
 fn missing_field(v: &cli::Value, path: &str, name: &str, d: &mut cli::Decoder) {
-    d.fail(cli::CODE_INVALID_PLAN, &cli::join(path, name), v, format!("missing field {}", q(name)));
+    d.fail(
+        cli::CODE_INVALID_PLAN,
+        &cli::join(path, name),
+        v,
+        format!("missing field {}", q(name)),
+    );
 }
 
 /// Records an invalid_operation fault at path about v.
 fn refuse(v: &cli::Value, path: &str, d: &mut cli::Decoder, message: String) {
-    d.add(cli::Error::new(cli::CODE_INVALID_OPERATION, path, message), v);
+    d.add(
+        cli::Error::new(cli::CODE_INVALID_OPERATION, path, message),
+        v,
+    );
 }
 
 /// Decodes v as a T, None after recording a fault.
@@ -74,9 +91,20 @@ macro_rules! own {
 /// path, and each present member is handed to decode in text order.
 /// Only a missing required member is recorded here; a handler records
 /// the faults of its own value.
-pub(crate) fn decode_members(v: &cli::Value, path: &str, d: &mut cli::Decoder, fields: &[MemberSpec], decode: &mut FieldDecode) {
+pub(crate) fn decode_members(
+    v: &cli::Value,
+    path: &str,
+    d: &mut cli::Decoder,
+    fields: &[MemberSpec],
+    decode: &mut FieldDecode,
+) {
     if v.kind != cli::Kind::Object {
-        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an object, found {}", v.kind));
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            format!("expected an object, found {}", v.kind),
+        );
         return;
     }
     for m in &v.members {
@@ -115,14 +143,24 @@ impl PaintSpec {
         *self = PaintSpec::default();
         if v.kind == cli::Kind::String {
             if v.str != "none" {
-                refuse(v, path, d, format!("fill {}: want \"none\" or a colour object", q(&v.str)));
+                refuse(
+                    v,
+                    path,
+                    d,
+                    format!("fill {}: want \"none\" or a colour object", q(&v.str)),
+                );
                 return;
             }
             self.none = true;
             return;
         }
         if v.kind != cli::Kind::Object {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected \"none\" or an object, found {}", v.kind));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                format!("expected \"none\" or an object, found {}", v.kind),
+            );
             return;
         }
         for m in &v.members {
@@ -153,7 +191,12 @@ impl PaintSpec {
                 self.bg_none = true;
             }
         } else if seen("bg") {
-            d.fail(cli::CODE_INVALID_PLAN, &cli::join(path, "bg"), v, "bg needs pattern: a solid fill has no background");
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                &cli::join(path, "bg"),
+                v,
+                "bg needs pattern: a solid fill has no background",
+            );
         } else if !seen("hex") {
             missing_field(v, path, "hex", d);
         }
@@ -167,7 +210,12 @@ pub(crate) const DEFAULT_PATTERN_HEX: &str = "#000000";
 /// decodeFillColor decodes a fill colour at path: a string "#RRGGBB",
 /// or, when object is true (bg), also {"hex": "#RRGGBB"}; it returns the
 /// upper-case hex and false after recording a fault.
-pub(crate) fn decode_fill_color(v: &cli::Value, path: &str, d: &mut cli::Decoder, object: bool) -> Option<String> {
+pub(crate) fn decode_fill_color(
+    v: &cli::Value,
+    path: &str,
+    d: &mut cli::Decoder,
+    object: bool,
+) -> Option<String> {
     if object && v.kind == cli::Kind::Object {
         let mp = cli::join(path, "hex");
         let mut hex = None;
@@ -185,8 +233,17 @@ pub(crate) fn decode_fill_color(v: &cli::Value, path: &str, d: &mut cli::Decoder
         return check_fill_hex(&hex, &mp, v, d);
     }
     if v.kind != cli::Kind::String {
-        let want = if object { "\"none\", a string or an object" } else { "a string" };
-        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected {want}, found {}", v.kind));
+        let want = if object {
+            "\"none\", a string or an object"
+        } else {
+            "a string"
+        };
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            format!("expected {want}, found {}", v.kind),
+        );
         return None;
     }
     check_fill_hex(&v.str, path, v, d)
@@ -194,7 +251,12 @@ pub(crate) fn decode_fill_color(v: &cli::Value, path: &str, d: &mut cli::Decoder
 
 /// checkFillHex returns hex in upper case, or records an
 /// invalid_operation fault at path when it is not #RRGGBB.
-pub(crate) fn check_fill_hex(hex: &str, path: &str, v: &cli::Value, d: &mut cli::Decoder) -> Option<String> {
+pub(crate) fn check_fill_hex(
+    hex: &str,
+    path: &str,
+    v: &cli::Value,
+    d: &mut cli::Decoder,
+) -> Option<String> {
     let upper = vsdx_vsd::color(hex);
     if upper.is_none() {
         refuse(v, path, d, format!("hex {} is not #RRGGBB", q(hex)));
@@ -217,7 +279,12 @@ pub(crate) fn decode_fill_pattern(v: &cli::Value, path: &str, d: &mut cli::Decod
         }
         cli::Kind::Number => &v.num,
         k => {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected a pattern name or number, found {k}"));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                format!("expected a pattern name or number, found {k}"),
+            );
             return String::new();
         }
     };
@@ -230,7 +297,12 @@ pub(crate) fn decode_fill_pattern(v: &cli::Value, path: &str, d: &mut cli::Decod
         return vsdx_vsd::format_inches(n);
     }
     let names: Vec<&str> = vsdx_vsd::FILL_PATTERN_INDEX.keys().copied().collect();
-    let e = cli::err!(cli::CODE_INVALID_OPERATION, path, "pattern {} is not a pattern name or a number from {min} to {max}", q(text));
+    let e = cli::err!(
+        cli::CODE_INVALID_OPERATION,
+        path,
+        "pattern {} is not a pattern name or a number from {min} to {max}",
+        q(text)
+    );
     d.add(e.with_hint(format!("names: {}", names.join(", "))), v);
     String::new()
 }
@@ -243,7 +315,12 @@ impl LineSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::String {
             if v.str != "none" {
-                refuse(v, path, d, format!("line {}: want \"none\" or an object", q(&v.str)));
+                refuse(
+                    v,
+                    path,
+                    d,
+                    format!("line {}: want \"none\" or an object", q(&v.str)),
+                );
                 return;
             }
             self.none = true;
@@ -253,7 +330,12 @@ impl LineSpec {
             return;
         }
         if v.kind != cli::Kind::Object {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected \"none\" or an object, found {}", v.kind));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                format!("expected \"none\" or an object, found {}", v.kind),
+            );
             return;
         }
         self.none = false;
@@ -278,7 +360,12 @@ impl LineSpec {
                         self.dash = m.value.str.clone();
                     }
                     cli::Kind::Number => self.dash = m.value.num.clone(),
-                    k => d.fail(cli::CODE_INVALID_PLAN, &mp, &*m.value, format!("expected a string or a number, found {k}")),
+                    k => d.fail(
+                        cli::CODE_INVALID_PLAN,
+                        &mp,
+                        &*m.value,
+                        format!("expected a string or a number, found {k}"),
+                    ),
                 },
                 "begin" => self.begin = decode_line_end(&m.value, &mp, d),
                 "end" => self.end = decode_line_end(&m.value, &mp, d),
@@ -292,12 +379,27 @@ impl LineSpec {
 /// an index string) or {arrow, size}; size must be a number from 0 to
 /// 6 (invalid_operation otherwise). Whether the arrow is written is
 /// decided against the document when the op runs.
-pub(crate) fn decode_line_end(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> Option<Rc<LineEndSpec>> {
+pub(crate) fn decode_line_end(
+    v: &cli::Value,
+    path: &str,
+    d: &mut cli::Decoder,
+) -> Option<Rc<LineEndSpec>> {
     if v.kind == cli::Kind::String {
-        return Some(Rc::new(LineEndSpec { arrow: v.str.clone(), size: None }));
+        return Some(Rc::new(LineEndSpec {
+            arrow: v.str.clone(),
+            size: None,
+        }));
     }
     if v.kind != cli::Kind::Object {
-        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected \"none\", an arrow name or an object, found {}", v.kind));
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            format!(
+                "expected \"none\", an arrow name or an object, found {}",
+                v.kind
+            ),
+        );
         return None;
     }
     let mut e = LineEndSpec::default();
@@ -317,7 +419,12 @@ pub(crate) fn decode_line_end(v: &cli::Value, path: &str, d: &mut cli::Decoder) 
                 };
                 let max = vsdx_vsd::ARROW_SIZE_MAX;
                 if !(0.0..=max as f64).contains(&sz) || sz != sz.trunc() {
-                    refuse(&m.value, &mp, d, format!("size {}: want a whole number from 0 to {max}", V(sz)));
+                    refuse(
+                        &m.value,
+                        &mp,
+                        d,
+                        format!("size {}: want a whole number from 0 to {max}", V(sz)),
+                    );
                     continue;
                 }
                 e.size = Some(sz);
@@ -338,14 +445,27 @@ impl ShadowSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::String {
             if v.str != "none" {
-                refuse(v, path, d, format!("shadow {}: want \"none\" or an object", q(&v.str)));
+                refuse(
+                    v,
+                    path,
+                    d,
+                    format!("shadow {}: want \"none\" or an object", q(&v.str)),
+                );
                 return;
             }
-            *self = ShadowSpec { none: true, ..ShadowSpec::default() };
+            *self = ShadowSpec {
+                none: true,
+                ..ShadowSpec::default()
+            };
             return;
         }
         if v.kind != cli::Kind::Object {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected \"none\" or an object, found {}", v.kind));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                format!("expected \"none\" or an object, found {}", v.kind),
+            );
             return;
         }
         for m in &v.members {
@@ -361,7 +481,12 @@ impl ShadowSpec {
                         continue;
                     };
                     if !(0.0..=100.0).contains(&t) {
-                        refuse(&m.value, &mp, d, format!("transparency {}: want 0 to 100", V(t)));
+                        refuse(
+                            &m.value,
+                            &mp,
+                            d,
+                            format!("transparency {}: want 0 to 100", V(t)),
+                        );
                         continue;
                     }
                     self.transparency = Some(t);
@@ -371,7 +496,12 @@ impl ShadowSpec {
                         continue;
                     };
                     if off.len() != 2 || !add_finite(&off) {
-                        refuse(&m.value, &mp, d, "offset: want [dx, dy], two finite numbers".into());
+                        refuse(
+                            &m.value,
+                            &mp,
+                            d,
+                            "offset: want [dx, dy], two finite numbers".into(),
+                        );
                         continue;
                     }
                     self.offset = off;
@@ -384,7 +514,12 @@ impl ShadowSpec {
 
 /// decodeLineColor decodes one line colour value into l: a string
 /// #RRGGBB stored in upper case, or an object {"hex": "#RRGGBB"}.
-pub(crate) fn decode_line_color(l: &mut LineSpec, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+pub(crate) fn decode_line_color(
+    l: &mut LineSpec,
+    v: &cli::Value,
+    path: &str,
+    d: &mut cli::Decoder,
+) {
     match v.kind {
         cli::Kind::String => match vsdx_vsd::color(&v.str) {
             Some(upper) => l.color = upper,
@@ -409,43 +544,48 @@ pub(crate) fn decode_line_color(l: &mut LineSpec, v: &cli::Value, path: &str, d:
                 missing_field(v, path, "hex", d);
             }
         }
-        k => d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected a string or an object, found {k}")),
+        k => d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            format!("expected a string or an object, found {k}"),
+        ),
     }
 }
 
 impl ObjectAddSpec {
     /// DecodePlan implements cli.PlanDecoder for object.add.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_members(
+        decode_members(
             v,
             path,
             d,
             &[
-            need("at"),
-            may("as"),
-            may("kind"),
-            may("master"),
-            may("geom"),
-            may("box"),
-            may("pin"),
-            may("points"),
-            may("closed"),
-            may("paths"),
-            may("name").xml(),
-            may("html"),
-            may("fill"),
-            may("line"),
-            may("from"),
-            may("to"),
-            may("from_glue"),
-            may("to_glue"),
-            may("shadow"),
-            may("image"),
-            may("crop"),
-            may("text_block"),
-            may("hyperlinks"),
-            may("layers"),
-        ],
+                need("at"),
+                may("as"),
+                may("kind"),
+                may("master"),
+                may("geom"),
+                may("box"),
+                may("pin"),
+                may("points"),
+                may("closed"),
+                may("paths"),
+                may("name").xml(),
+                may("html"),
+                may("fill"),
+                may("line"),
+                may("from"),
+                may("to"),
+                may("from_glue"),
+                may("to_glue"),
+                may("shadow"),
+                may("image"),
+                may("crop"),
+                may("text_block"),
+                may("hyperlinks"),
+                may("layers"),
+            ],
             &mut |name, v, path, d| match name {
                 "paths" => self.paths = decode_paths(v, path, d),
                 "fill" => self.fill = own!(PaintSpec, v, path, d),
@@ -465,30 +605,30 @@ impl ObjectAddSpec {
 impl ObjectSetSpec {
     /// DecodePlan implements cli.PlanDecoder for object.set.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_members(
+        decode_members(
             v,
             path,
             d,
             &[
-            need("at"),
-            may("box"),
-            may("rot"),
-            may("flip_h"),
-            may("flip_v"),
-            may("name").xml(),
-            may("fill"),
-            may("line"),
-            may("from"),
-            may("to"),
-            may("from_glue"),
-            may("to_glue"),
-            may("shadow"),
-            may("image"),
-            may("crop"),
-            may("text_block"),
-            may("hyperlinks"),
-            may("layers"),
-        ],
+                need("at"),
+                may("box"),
+                may("rot"),
+                may("flip_h"),
+                may("flip_v"),
+                may("name").xml(),
+                may("fill"),
+                may("line"),
+                may("from"),
+                may("to"),
+                may("from_glue"),
+                may("to_glue"),
+                may("shadow"),
+                may("image"),
+                may("crop"),
+                may("text_block"),
+                may("hyperlinks"),
+                may("layers"),
+            ],
             &mut |name, v, path, d| match name {
                 "fill" => self.fill = own!(PaintSpec, v, path, d),
                 "line" => self.line = own!(LineSpec, v, path, d),
@@ -507,15 +647,11 @@ impl ObjectSetSpec {
 impl TextSetSpec {
     /// DecodePlan implements cli.PlanDecoder for text.set.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_members(
+        decode_members(
             v,
             path,
             d,
-            &[
-            need("at"),
-            need("html"),
-            may("delete"),
-        ],
+            &[need("at"), need("html"), may("delete")],
             &mut |name, v, path, d| {
                 self.decode_field(name, v, path, d);
             },
@@ -526,21 +662,30 @@ impl TextSetSpec {
 impl PropAddSpec {
     /// DecodePlan implements cli.PlanDecoder for prop.add.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_members(
+        decode_members(
             v,
             path,
             d,
             &[
-            need("at"),
-            need("name"),
-            may("label").xml(),
-            need("type"),
-            may("value").xml(),
-            may("format").xml(),
-        ],
+                need("at"),
+                need("name"),
+                may("label").xml(),
+                need("type"),
+                may("value").xml(),
+                may("format").xml(),
+            ],
             &mut |name, v, path, d| match name {
                 "type" => {
-                    let types = ["string", "number", "boolean", "date", "duration", "currency", "fixed_list", "variable_list"];
+                    let types = [
+                        "string",
+                        "number",
+                        "boolean",
+                        "date",
+                        "duration",
+                        "currency",
+                        "fixed_list",
+                        "variable_list",
+                    ];
                     cli::decode_enum(d, v, path, &types, &mut self.type_);
                 }
                 _ => {
@@ -554,14 +699,11 @@ impl PropAddSpec {
 impl PropSetSpec {
     /// DecodePlan implements cli.PlanDecoder for prop.set.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_members(
+        decode_members(
             v,
             path,
             d,
-            &[
-            need("at"),
-            need("value").xml(),
-        ],
+            &[need("at"), need("value").xml()],
             &mut |name, v, path, d| {
                 self.decode_field(name, v, path, d);
             },
@@ -572,20 +714,20 @@ impl PropSetSpec {
 impl PageAddSpec {
     /// DecodePlan implements cli.PlanDecoder for page.add.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_members(
+        decode_members(
             v,
             path,
             d,
             &[
-            need("name").xml(),
-            may("as"),
-            may("at"),
-            may("position"),
-            may("size"),
-            may("orientation"),
-            may("background"),
-            may("background_page"),
-        ],
+                need("name").xml(),
+                may("as"),
+                may("at"),
+                may("position"),
+                may("size"),
+                may("orientation"),
+                may("background"),
+                may("background_page"),
+            ],
             &mut |name, v, path, d| match name {
                 "position" => {
                     cli::decode_enum(d, v, path, &["before", "after"], &mut self.position);
@@ -601,14 +743,11 @@ impl PageAddSpec {
 impl PageRenameSpec {
     /// DecodePlan implements cli.PlanDecoder for page.rename.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_members(
+        decode_members(
             v,
             path,
             d,
-            &[
-            need("at"),
-            need("name").xml(),
-        ],
+            &[need("at"), need("name").xml()],
             &mut |name, v, path, d| {
                 self.decode_field(name, v, path, d);
             },
@@ -619,18 +758,18 @@ impl PageRenameSpec {
 impl PageSetSpec {
     /// DecodePlan implements cli.PlanDecoder for page.set.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_members(
+        decode_members(
             v,
             path,
             d,
             &[
-            need("at"),
-            may("size"),
-            may("orientation"),
-            may("background"),
-            may("background_page"),
-            may("layers"),
-        ],
+                need("at"),
+                may("size"),
+                may("orientation"),
+                may("background"),
+                may("background_page"),
+                may("layers"),
+            ],
             &mut |name, v, path, d| match name {
                 "layers" => self.layers = decode_layers(v.into(), path, d),
                 _ => {
@@ -655,11 +794,24 @@ impl TextBlockSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         *self = TextBlockSpec::default();
         if v.kind != cli::Kind::Object {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an object {{box, angle, valign, margins, background}}, found {}", v.kind));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                format!(
+                    "expected an object {{box, angle, valign, margins, background}}, found {}",
+                    v.kind
+                ),
+            );
             return;
         }
         if v.members.is_empty() {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, "text_block needs box, angle, valign, margins or background");
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                "text_block needs box, angle, valign, margins or background",
+            );
             return;
         }
         for m in &v.members {
@@ -670,7 +822,12 @@ impl TextBlockSpec {
                         continue;
                     };
                     if b.len() != 4 || !add_finite(&b) {
-                        refuse(&m.value, &mp, d, "box: want [x, y, width, height], finite".into());
+                        refuse(
+                            &m.value,
+                            &mp,
+                            d,
+                            "box: want [x, y, width, height], finite".into(),
+                        );
                         continue;
                     }
                     self.box_ = b;
@@ -680,7 +837,12 @@ impl TextBlockSpec {
                         continue;
                     };
                     if !a.is_finite() {
-                        refuse(&m.value, &mp, d, "angle: want a finite number of degrees".into());
+                        refuse(
+                            &m.value,
+                            &mp,
+                            d,
+                            "angle: want a finite number of degrees".into(),
+                        );
                         continue;
                     }
                     self.angle = Some(a);
@@ -690,7 +852,12 @@ impl TextBlockSpec {
                         continue;
                     };
                     if s != "top" && s != "middle" && s != "bottom" {
-                        refuse(&m.value, &mp, d, format!("valign {}: want top, middle or bottom", q(&s)));
+                        refuse(
+                            &m.value,
+                            &mp,
+                            d,
+                            format!("valign {}: want top, middle or bottom", q(&s)),
+                        );
                         continue;
                     }
                     self.v_align = s;
@@ -713,7 +880,12 @@ pub(crate) fn decode_margins(v: &cli::Value, path: &str, d: &mut cli::Decoder) -
         decoded::<Vec<f64>>(v, path, d)?
     };
     if out.len() != 4 || !add_finite(&out) || out.iter().any(|&x| x < 0.0) {
-        refuse(v, path, d, "margins: want one number or [left, top, right, bottom], finite and 0 or more".into());
+        refuse(
+            v,
+            path,
+            d,
+            "margins: want one number or [left, top, right, bottom], finite and 0 or more".into(),
+        );
         return None;
     }
     Some(out)
@@ -721,17 +893,35 @@ pub(crate) fn decode_margins(v: &cli::Value, path: &str, d: &mut cli::Decoder) -
 
 /// decodeTextBg decodes a text background: "none", "#RRGGBB", or
 /// {"hex", "transparency"}; nil after a fault.
-pub(crate) fn decode_text_bg(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> Option<Rc<TextBgSpec>> {
+pub(crate) fn decode_text_bg(
+    v: &cli::Value,
+    path: &str,
+    d: &mut cli::Decoder,
+) -> Option<Rc<TextBgSpec>> {
     match v.kind {
         cli::Kind::String => {
             if v.str == "none" {
-                return Some(Rc::new(TextBgSpec { none: true, ..TextBgSpec::default() }));
+                return Some(Rc::new(TextBgSpec {
+                    none: true,
+                    ..TextBgSpec::default()
+                }));
             }
             let Some(hex) = vsdx_vsd::color(&v.str) else {
-                refuse(v, path, d, format!("background {}: want \"none\", #RRGGBB or {{hex, transparency}}", q(&v.str)));
+                refuse(
+                    v,
+                    path,
+                    d,
+                    format!(
+                        "background {}: want \"none\", #RRGGBB or {{hex, transparency}}",
+                        q(&v.str)
+                    ),
+                );
                 return None;
             };
-            Some(Rc::new(TextBgSpec { hex, ..TextBgSpec::default() }))
+            Some(Rc::new(TextBgSpec {
+                hex,
+                ..TextBgSpec::default()
+            }))
         }
         cli::Kind::Object => {
             let mut bg = TextBgSpec::default();
@@ -745,7 +935,9 @@ pub(crate) fn decode_text_bg(v: &cli::Value, path: &str, d: &mut cli::Decoder) -
                         };
                         match vsdx_vsd::color(&s) {
                             Some(hex) => bg.hex = hex,
-                            None => refuse(&m.value, &mp, d, format!("hex {} is not #RRGGBB", q(&s))),
+                            None => {
+                                refuse(&m.value, &mp, d, format!("hex {} is not #RRGGBB", q(&s)))
+                            }
                         }
                     }
                     "transparency" => {
@@ -753,7 +945,12 @@ pub(crate) fn decode_text_bg(v: &cli::Value, path: &str, d: &mut cli::Decoder) -
                             continue;
                         };
                         if !(0.0..=100.0).contains(&t) {
-                            refuse(&m.value, &mp, d, format!("transparency {}: want 0 to 100", V(t)));
+                            refuse(
+                                &m.value,
+                                &mp,
+                                d,
+                                format!("transparency {}: want 0 to 100", V(t)),
+                            );
                             continue;
                         }
                         bg.transparency = Some(t);
@@ -771,7 +968,12 @@ pub(crate) fn decode_text_bg(v: &cli::Value, path: &str, d: &mut cli::Decoder) -
             Some(Rc::new(bg))
         }
         k => {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected \"none\", #RRGGBB or an object, found {k}"));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                format!("expected \"none\", #RRGGBB or an object, found {k}"),
+            );
             None
         }
     }
@@ -783,16 +985,27 @@ pub(crate) fn decode_text_bg(v: &cli::Value, path: &str, d: &mut cli::Decoder) -
 /// points themselves are checked by the path rules.
 pub(crate) fn decode_paths(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> Vec<PathSpec> {
     if v.kind != cli::Kind::Array || v.items.is_empty() {
-        d.fail(cli::CODE_INVALID_PLAN, path, v, "expected a non-empty array of {points, closed}");
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            "expected a non-empty array of {points, closed}",
+        );
         return Vec::new();
     }
     let mut out = Vec::with_capacity(v.items.len());
     for (i, item) in v.items.iter().enumerate() {
         let mut ps = PathSpec::default();
-        decode_members(item, &cli::index(path, i as i64), d, &[need("points"), may("closed")], &mut |name, v, path, d| match name {
-            "points" => d.value(v, path, &mut ps.points),
-            _ => d.value(v, path, &mut ps.closed),
-        });
+        decode_members(
+            item,
+            &cli::index(path, i as i64),
+            d,
+            &[need("points"), may("closed")],
+            &mut |name, v, path, d| match name {
+                "points" => d.value(v, path, &mut ps.points),
+                _ => d.value(v, path, &mut ps.closed),
+            },
+        );
         out.push(ps);
     }
     out

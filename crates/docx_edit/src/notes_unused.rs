@@ -28,8 +28,16 @@ pub(crate) struct NoteKind {
 
 /// noteKinds are footnotes and endnotes.
 pub(crate) static NOTE_KINDS: [NoteKind; 2] = [
-    NoteKind { rel: REL_FOOTNOTES, note: "footnote", ref_: "footnoteReference" },
-    NoteKind { rel: REL_ENDNOTES, note: "endnote", ref_: "endnoteReference" },
+    NoteKind {
+        rel: REL_FOOTNOTES,
+        note: "footnote",
+        ref_: "footnoteReference",
+    },
+    NoteKind {
+        rel: REL_ENDNOTES,
+        note: "endnote",
+        ref_: "endnoteReference",
+    },
 ];
 
 /// noteRefs are the note ids references name, one set per kind (the
@@ -116,7 +124,10 @@ impl Workspace {
     /// changes.
     pub fn drop_unreferenced_notes(&self) -> gostd::Result<()> {
         let d = self.core.declared();
-        if !d.parts().contains(&plan::part_key(&self.doc)) && d.targets(&self.doc).is_empty() && d.containers(&self.doc).is_empty() {
+        if !d.parts().contains(&plan::part_key(&self.doc))
+            && d.targets(&self.doc).is_empty()
+            && d.containers(&self.doc).is_empty()
+        {
             return Ok(());
         }
         let mut parts = [String::new(), String::new()];
@@ -165,7 +176,11 @@ impl Workspace {
     /// unreferencedNotes returns the notes of the notes parts (parts, by
     /// kind; "" for a kind the document has none of) whose id no reference
     /// of now names, separators left out.
-    pub(crate) fn unreferenced_notes(&self, parts: &[String; 2], now: &NoteRefs) -> Vec<NoteCandidate> {
+    pub(crate) fn unreferenced_notes(
+        &self,
+        parts: &[String; 2],
+        now: &NoteRefs,
+    ) -> Vec<NoteCandidate> {
         let mut out = Vec::new();
         for (kind, part) in parts.iter().enumerate() {
             if part.is_empty() {
@@ -176,10 +191,18 @@ impl Workspace {
             let Ok(doc) = self.tree(part) else { continue };
             let Some(root) = doc.root() else { continue };
             for e in root.elements_seq() {
-                if !is_w(e, NOTE_KINDS[kind].note) || is_separator(e) || now.0[kind].contains(&*attr_or(e, "id")) {
+                if !is_w(e, NOTE_KINDS[kind].note)
+                    || is_separator(e)
+                    || now.0[kind].contains(&*attr_or(e, "id"))
+                {
                     continue;
                 }
-                out.push(NoteCandidate { part: part.clone(), kind, n: e, made: e.span_in(doc).is_none() });
+                out.push(NoteCandidate {
+                    part: part.clone(),
+                    kind,
+                    n: e,
+                    made: e.span_in(doc).is_none(),
+                });
             }
         }
         out
@@ -194,7 +217,8 @@ impl Workspace {
         }
         names.extend(parts.iter().filter(|p| !p.is_empty()).cloned());
         for name in names {
-            self.tree_refs(&name, refs).map_err(|_| err_unknown_refs())?;
+            self.tree_refs(&name, refs)
+                .map_err(|_| err_unknown_refs())?;
         }
         Ok(())
     }
@@ -227,8 +251,12 @@ impl Workspace {
         if settings.is_empty() {
             return Ok(());
         }
-        let Some(root) = self.tree(&settings)?.root() else { return Ok(()) };
-        let Some(k) = NOTE_KINDS.iter().find(|k| ooxml_ctypes::is(rel, k.rel)) else { return Ok(()) };
+        let Some(root) = self.tree(&settings)?.root() else {
+            return Ok(());
+        };
+        let Some(k) = NOTE_KINDS.iter().find(|k| ooxml_ctypes::is(rel, k.rel)) else {
+            return Ok(());
+        };
         match docx_model::child_w(root, &format!("{}Pr", k.note)) {
             Some(pr) if self.implied(pr) => self.core.part(&settings)?.remove_node(pr),
             _ => Ok(()),

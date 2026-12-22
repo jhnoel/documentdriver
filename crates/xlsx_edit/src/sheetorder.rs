@@ -3,7 +3,6 @@ use gostd::bail;
 use ooxml_tree::Node;
 use xlsx_sml::main_child;
 
-
 impl Workspace {
     /// MoveSheet moves the from-th sheet entry (tab order) to just before
     /// (after false) or after (after true) the to-th, then ReloadBook. What
@@ -14,7 +13,12 @@ impl Workspace {
     /// sheet, and stays. It returns the new position of every old
     /// index. Moving a sheet next to itself, or to where it already is,
     /// changes nothing.
-    pub fn move_sheet(&self, from: i64, to: i64, after: bool) -> std::result::Result<Vec<i64>, gostd::Error> {
+    pub fn move_sheet(
+        &self,
+        from: i64,
+        to: i64,
+        after: bool,
+    ) -> std::result::Result<Vec<i64>, gostd::Error> {
         let n = self.sheets.borrow().len() as i64;
         if from < 0 || from >= n || to < 0 || to >= n {
             bail!("edit: sheet move {from} to {to} outside {n} sheets");
@@ -29,7 +33,10 @@ impl Workspace {
             bail!("edit: the workbook has no sheets element");
         };
         // As xlsx_sml::sheet_entries counts.
-        let entries: Vec<Node> = sheets.elements_seq().filter(|e| e.is(sheets.space(), "sheet")).collect();
+        let entries: Vec<Node> = sheets
+            .elements_seq()
+            .filter(|e| e.is(sheets.space(), "sheet"))
+            .collect();
         if entries.len() as i64 != n {
             bail!("edit: {} sheet entries for {n} sheets", entries.len());
         }

@@ -27,11 +27,22 @@ impl Slab {
     pub(crate) fn node(&mut self, node: Node) -> usize {
         if self.blocks.last().is_none_or(|b| b.len() == BLOCK) {
             // A small input gets a small first block.
-            self.blocks.push(if self.blocks.is_empty() { Vec::new() } else { Vec::with_capacity(BLOCK) });
+            self.blocks.push(if self.blocks.is_empty() {
+                Vec::new()
+            } else {
+                Vec::with_capacity(BLOCK)
+            });
         }
         let full = (self.blocks.len() - 1) * BLOCK;
-        let Some(last) = self.blocks.last_mut() else { return 0 };
-        last.push(Slot { node, parent: None, last_kid: None, kids: 0 });
+        let Some(last) = self.blocks.last_mut() else {
+            return 0;
+        };
+        last.push(Slot {
+            node,
+            parent: None,
+            last_kid: None,
+            kids: 0,
+        });
         full + last.len() - 1
     }
 
@@ -76,7 +87,11 @@ impl Slab {
             self.slot(k).node.text.push_str(s);
             return;
         }
-        let k = self.node(Node { text: s.to_string(), off, ..Node::default() });
+        let k = self.node(Node {
+            text: s.to_string(),
+            off,
+            ..Node::default()
+        });
         self.append_kid(n, k);
     }
 
@@ -84,7 +99,10 @@ impl Slab {
     /// parent, so taking the nodes from the last completes each before its
     /// parent needs it, without recursion.
     pub(crate) fn finish(mut self) -> Option<Rc<Node>> {
-        while let Some(Slot { mut node, parent, .. }) = self.pop() {
+        while let Some(Slot {
+            mut node, parent, ..
+        }) = self.pop()
+        {
             node.kids.reverse();
             let node = Rc::new(node);
             if self.blocks.is_empty() {

@@ -30,7 +30,11 @@ fn oracle_next<'a>(t: &mut Tokenizer<'a>) -> Token<'a> {
         if let Some(tok) = t.pending.pop_front() {
             return tok;
         }
-        if t.state == State::Data { oracle_state_data(t) } else { t.step() }
+        if t.state == State::Data {
+            oracle_state_data(t)
+        } else {
+            t.step()
+        }
     }
 }
 
@@ -67,7 +71,11 @@ fn token_stream<'a>(
                 out.push(Item::Text(String::new(), 0));
             }
             if let Some(Item::Text(s, pos)) = out.last_mut() {
-                if tok.kind == TokenKind::Char { s.push(tok.r) } else { s.push_str(tok.data) }
+                if tok.kind == TokenKind::Char {
+                    s.push(tok.r)
+                } else {
+                    s.push_str(tok.data)
+                }
                 *pos = t.pos;
             }
             continue;
@@ -85,9 +93,20 @@ fn token_stream<'a>(
 pub(crate) fn option_sets() -> [Options; 4] {
     [
         Options::default(),
-        Options { strict: true, ..Options::default() },
-        Options { document: true, aside: true, ..self_closing(&["section"]) },
-        Options { document: true, strict: true, ..Options::default() },
+        Options {
+            strict: true,
+            ..Options::default()
+        },
+        Options {
+            document: true,
+            aside: true,
+            ..self_closing(&["section"])
+        },
+        Options {
+            document: true,
+            strict: true,
+            ..Options::default()
+        },
     ]
 }
 
@@ -102,7 +121,9 @@ pub(crate) fn differential(input: &str) {
         let (got, want) = (parse_html(input, &opts), oracle_parse(input, &opts));
         match (&got, &want) {
             (Ok(got), Ok(want)) => assert_eq!(got, want, "{input:?} {opts:?}"),
-            (Err(got), Err(want)) => assert_eq!(go_error(got), go_error(want), "{input:?} {opts:?}"),
+            (Err(got), Err(want)) => {
+                assert_eq!(go_error(got), go_error(want), "{input:?} {opts:?}")
+            }
             _ => panic!("{input:?} {opts:?}: {got:?}, want {want:?}"),
         }
     }
@@ -117,8 +138,14 @@ pub(crate) fn go_error(e: &gostd::Error) -> String {
             e.line, e.column, e.offset
         );
     }
-    let e = e.downcast_ref::<UnsupportedError>().expect("a parse error is one of two types");
-    format!("&htmlx.UnsupportedError{{Msg:{}, Off:{}}}", gostd::fmt::q(&e.msg), e.off)
+    let e = e
+        .downcast_ref::<UnsupportedError>()
+        .expect("a parse error is one of two types");
+    format!(
+        "&htmlx.UnsupportedError{{Msg:{}, Off:{}}}",
+        gostd::fmt::q(&e.msg),
+        e.off
+    )
 }
 
 /// The fragments random_input joins: text of each kind the
@@ -127,18 +154,81 @@ pub(crate) fn go_error(e: &gostd::Error) -> String {
 /// insertion modes treat whitespace and other characters differently
 /// (document modes before and after body, table sections, raw text).
 const TEXT_PIECES: &[&str] = &[
-    "x", "word ", "é", "日本", "\u{1F600}", " ", "\t", "\n", "\x0c", "\r", "\r\n", "\0",
-    "&amp;", "&", "&#0;", "&#x41;", "&notin", "&nbsp;", "&bogus;", "&#", "<", "</", "< x", "<3", "a<b",
-    "<!-- c -->", "<!---->", "<!DOCTYPE html>", "<html>", "</html>", "<head>", "</head>", "<body>", "</body>",
-    "<p>", "</p>", "<b>", "</b>", "<i>", "</i>", "<br>", "<br/>", "<span>", "</span>", "<div>", "</div>",
-    "<table>", "</table>", "<tr>", "<td>", "</td>", "<tbody>", "<ul>", "<li>",
-    "<title>", "</title>", "<style>", "</style>", "<textarea>", "</textarea>", "<pre>", "</pre>",
-    "<p title='a&amp;b'>", r#"<a href="x">"#, "</a>", "<section/>", "<aside>", "</aside>",
+    "x",
+    "word ",
+    "é",
+    "日本",
+    "\u{1F600}",
+    " ",
+    "\t",
+    "\n",
+    "\x0c",
+    "\r",
+    "\r\n",
+    "\0",
+    "&amp;",
+    "&",
+    "&#0;",
+    "&#x41;",
+    "&notin",
+    "&nbsp;",
+    "&bogus;",
+    "&#",
+    "<",
+    "</",
+    "< x",
+    "<3",
+    "a<b",
+    "<!-- c -->",
+    "<!---->",
+    "<!DOCTYPE html>",
+    "<html>",
+    "</html>",
+    "<head>",
+    "</head>",
+    "<body>",
+    "</body>",
+    "<p>",
+    "</p>",
+    "<b>",
+    "</b>",
+    "<i>",
+    "</i>",
+    "<br>",
+    "<br/>",
+    "<span>",
+    "</span>",
+    "<div>",
+    "</div>",
+    "<table>",
+    "</table>",
+    "<tr>",
+    "<td>",
+    "</td>",
+    "<tbody>",
+    "<ul>",
+    "<li>",
+    "<title>",
+    "</title>",
+    "<style>",
+    "</style>",
+    "<textarea>",
+    "</textarea>",
+    "<pre>",
+    "</pre>",
+    "<p title='a&amp;b'>",
+    r#"<a href="x">"#,
+    "</a>",
+    "<section/>",
+    "<aside>",
+    "</aside>",
 ];
 
 /// Joins `n` pieces of TEXT_PIECES chosen by `r`.
 pub(crate) fn random_input(r: &mut Rand, n: i64) -> String {
-    (0..n).map(|_| TEXT_PIECES[r.int_n(TEXT_PIECES.len() as i64) as usize]).collect()
+    (0..n)
+        .map(|_| TEXT_PIECES[r.int_n(TEXT_PIECES.len() as i64) as usize])
+        .collect()
 }
 
 /// The HTML strings up to 300 bytes in the sources, tests, skills and docs
@@ -147,7 +237,12 @@ pub(crate) fn random_input(r: &mut Rand, n: i64) -> String {
 pub(crate) fn docx_inputs() -> Vec<String> {
     let data = include_bytes!("../testdata/docx-inputs.json");
     let inputs = gostd::json::parse(data).unwrap();
-    inputs.as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect()
+    inputs
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect()
 }
 
 /// Holds the text-token tokenizer to the
@@ -160,7 +255,14 @@ pub(crate) fn docx_inputs() -> Vec<String> {
 fn text_tokens_match_characters() {
     let mut inputs: Vec<String> = PARSE_HTML_SEEDS.iter().map(|s| s.to_string()).collect();
     inputs.extend(docx_inputs());
-    let table = ["<p>a<b>b<p>c", "<table>x</table>", "<p>x<!-->", "<p>\r\n&bogus;", "<p a=\"1\" a=\"2\">x</p>", ""];
+    let table = [
+        "<p>a<b>b<p>c",
+        "<table>x</table>",
+        "<p>x<!-->",
+        "<p>\r\n&bogus;",
+        "<p a=\"1\" a=\"2\">x</p>",
+        "",
+    ];
     inputs.extend(table.map(String::from));
     inputs.push("<b>".repeat(200) + "x");
     inputs.push("x".repeat(5000));
@@ -169,7 +271,11 @@ fn text_tokens_match_characters() {
     for a in TEXT_PIECES {
         inputs.push(a.to_string());
         for b in TEXT_PIECES {
-            inputs.extend([format!("{a}{b}"), format!("<p>{a}{b}"), format!("<!DOCTYPE html>{a}{b}x")]);
+            inputs.extend([
+                format!("{a}{b}"),
+                format!("<p>{a}{b}"),
+                format!("<!DOCTYPE html>{a}{b}x"),
+            ]);
         }
     }
     let mut r = Rand::new_pcg(1, 2);

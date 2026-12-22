@@ -33,7 +33,10 @@ impl Workspace {
     /// derived from the tree), maps to the zero Ref. An object of the input
     /// that group.create moved into a group the plan made is not listed: it
     /// is the input's (core.Workspace.Made).
-    pub fn created_objects(&self, part: &str) -> std::result::Result<BTreeMap<Ref, Ref>, gostd::Error> {
+    pub fn created_objects(
+        &self,
+        part: &str,
+    ) -> std::result::Result<BTreeMap<Ref, Ref>, gostd::Error> {
         let (_, st) = self.sp_tree(part)?;
         let mut refs: HashMap<Node, Ref> = HashMap::new();
         let mut seen: HashMap<String, i64> = HashMap::new();
@@ -42,7 +45,14 @@ impl Workspace {
             let id = object_id(e);
             let n = seen.entry(id.clone()).or_insert(0);
             *n += 1;
-            refs.insert(e, Ref { part: part.to_string(), id, ord: *n });
+            refs.insert(
+                e,
+                Ref {
+                    part: part.to_string(),
+                    id,
+                    ord: *n,
+                },
+            );
             if self.core.made(e) {
                 made.push(e);
             }
@@ -51,7 +61,11 @@ impl Workspace {
         let mut out = BTreeMap::new();
         for e in made {
             // the zero Ref when absent
-            let from = self.input_source(e).and_then(|s| refs.get(&s)).cloned().unwrap_or_default();
+            let from = self
+                .input_source(e)
+                .and_then(|s| refs.get(&s))
+                .cloned()
+                .unwrap_or_default();
             out.insert(refs[&e].clone(), from);
         }
         Ok(out)

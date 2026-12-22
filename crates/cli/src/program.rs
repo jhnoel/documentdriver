@@ -43,7 +43,11 @@ impl Program {
 
     /// Returns the formats, in help order, whose application ok accepts.
     fn having(&self, ok: impl Fn(&App) -> bool) -> Vec<&str> {
-        self.apps.iter().filter(|a| ok(a)).map(|a| a.tool.as_str()).collect()
+        self.apps
+            .iter()
+            .filter(|a| ok(a))
+            .map(|a| a.tool.as_str())
+            .collect()
     }
 
     /// The executable: the first argument is a format's name, and the rest
@@ -55,7 +59,11 @@ impl Program {
     /// established.
     pub fn run(&self, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
         let mut usage = |hint: String, message: String| {
-            write_errors(stderr, "", &Error::new(CODE_USAGE, "", message).with_hint(hint).into())
+            write_errors(
+                stderr,
+                "",
+                &Error::new(CODE_USAGE, "", message).with_hint(hint).into(),
+            )
         };
         let help = run_hint(&spell("", "help"));
         let Some(name) = args.first() else {
@@ -77,13 +85,18 @@ impl Program {
         if command.no_document {
             return usage(
                 run_hint(&spell(formats[0], &format!("help {name}"))),
-                format!("{name} needs a format: `{}`", spell(&formats.join("|"), name)),
+                format!(
+                    "{name} needs a format: `{}`",
+                    spell(&formats.join("|"), name)
+                ),
             );
         }
         if args.len() == 1 || args[1].starts_with('-') {
             return usage(
                 help,
-                format!("{name} has no format and no file to take it from: name the format, or put the file first"),
+                format!(
+                    "{name} has no format and no file to take it from: name the format, or put the file first"
+                ),
             );
         }
         let format = match (self.recognise)(&args[1]) {
@@ -93,7 +106,12 @@ impl Program {
         match self.app(&format) {
             Some(a) => self.named(a, args, stdout, stderr),
             None => {
-                let e = err!(CODE_INTERNAL, "", "no application for the recognised format {}", q(&format));
+                let e = err!(
+                    CODE_INTERNAL,
+                    "",
+                    "no application for the recognised format {}",
+                    q(&format)
+                );
                 write_errors(stderr, "", &e.into())
             }
         }
@@ -101,7 +119,13 @@ impl Program {
 
     /// Runs a format's command line. The version is the program's,
     /// whichever format is named.
-    fn named(&self, a: &App, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
+    fn named(
+        &self,
+        a: &App,
+        args: &[String],
+        stdout: &mut dyn Write,
+        stderr: &mut dyn Write,
+    ) -> i64 {
         if args.first().is_some_and(|a| a == "--version") {
             return self.version(stdout, stderr);
         }
@@ -124,8 +148,18 @@ impl Program {
         let mut formats = self.having(|_| true);
         formats.sort_unstable();
         let version = self.apps.first().map_or("", |a| a.version.as_str());
-        match marshal(&Version { tool: PROGRAM_NAME, version, contract: CONTRACT, formats }) {
-            Ok(b) => write_text(stdout, stderr, "", &format!("{}\n", String::from_utf8_lossy(&b))),
+        match marshal(&Version {
+            tool: PROGRAM_NAME,
+            version,
+            contract: CONTRACT,
+            formats,
+        }) {
+            Ok(b) => write_text(
+                stdout,
+                stderr,
+                "",
+                &format!("{}\n", String::from_utf8_lossy(&b)),
+            ),
             Err(e) => write_errors(stderr, "", &e),
         }
     }
@@ -138,14 +172,22 @@ impl Program {
             return write_text(stdout, stderr, "", &self.overview());
         };
         if let Some(a) = self.app(topic) {
-            let args: Vec<String> = std::iter::once("help".to_string()).chain(args[1..].iter().cloned()).collect();
+            let args: Vec<String> = std::iter::once("help".to_string())
+                .chain(args[1..].iter().cloned())
+                .collect();
             return a.run(&args, stdout, stderr);
         }
         let formats = self.having(|a| a.help(topic).is_ok());
         let e = match formats.first() {
-            None => err!(CODE_USAGE, "", "no help for {}", q(topic)).with_hint(run_hint(&spell("", "help"))),
-            Some(f) => err!(CODE_USAGE, "", "help {topic} needs a format; formats that have it: {}", formats.join(", "))
-                .with_hint(run_hint(&spell(f, &format!("help {topic}")))),
+            None => err!(CODE_USAGE, "", "no help for {}", q(topic))
+                .with_hint(run_hint(&spell("", "help"))),
+            Some(f) => err!(
+                CODE_USAGE,
+                "",
+                "help {topic} needs a format; formats that have it: {}",
+                formats.join(", ")
+            )
+            .with_hint(run_hint(&spell(f, &format!("help {topic}")))),
         };
         write_errors(stderr, "", &e.into())
     }
@@ -164,7 +206,12 @@ formats and their commands:
             spell("", "[<format>] <command> [arguments]")
         );
         for a in &self.apps {
-            let names: Vec<&str> = a.commands.iter().filter(|c| !c.hidden).map(|c| c.name.as_str()).collect();
+            let names: Vec<&str> = a
+                .commands
+                .iter()
+                .filter(|c| !c.hidden)
+                .map(|c| c.name.as_str())
+                .collect();
             b += &format!("  {}  {}\n", a.tool, names.join(" "));
         }
         let creators = self.having(|a| a.command("create").is_some());

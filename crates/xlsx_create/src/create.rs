@@ -2,7 +2,6 @@ use crate::*;
 use cli::{CODE_INVALID_PLAN, CODE_IO, CODE_USAGE};
 use std::rc::Rc;
 
-
 /// Options control a create.
 #[derive(Clone, Default)]
 pub struct Options {
@@ -22,7 +21,10 @@ pub struct Options {
 /// path base: the new workbook has no base yet). The result is apply's
 /// (Base empty; Saved Out; NewBase the hash of Out); with DryRun nothing
 /// is written and NewBase and Saved are empty.
-pub fn run(p: Option<&mut xlsx_ops::Plan>, opt: &Options) -> std::result::Result<xlsx_apply::ApplyResult, gostd::Error> {
+pub fn run(
+    p: Option<&mut xlsx_ops::Plan>,
+    opt: &Options,
+) -> std::result::Result<xlsx_apply::ApplyResult, gostd::Error> {
     if p.as_ref().is_some_and(|p| !p.base.is_empty()) {
         return Err(cli::err!(CODE_INVALID_PLAN, "base", "a new workbook has no base").into());
     }
@@ -55,7 +57,9 @@ pub fn run(p: Option<&mut xlsx_ops::Plan>, opt: &Options) -> std::result::Result
     )?;
     let committed = match open_err {
         Some(err) => Err(err),
-        None => tx.commit_to(&opt.out).map_err(|err| cli::wrap(CODE_IO, "", err)),
+        None => tx
+            .commit_to(&opt.out)
+            .map_err(|err| cli::wrap(CODE_IO, "", err)),
     };
     tx.rollback();
     committed?;
@@ -93,7 +97,9 @@ impl TempWorkbook {
     /// temporary directory, readable by its owner only, holding data.
     fn write(data: &[u8]) -> gostd::Result<TempWorkbook> {
         use std::io::Write;
-        let failed = |what: &str, err: gostd::Error| cli::err!(CODE_IO, "", "{what} temporary workbook: {err}");
+        let failed = |what: &str, err: gostd::Error| {
+            cli::err!(CODE_IO, "", "{what} temporary workbook: {err}")
+        };
         let mut open = std::fs::OpenOptions::new();
         open.read(true).write(true).create_new(true);
         #[cfg(unix)]
@@ -107,12 +113,19 @@ impl TempWorkbook {
             let path = gostd::os::text(path.as_ref());
             match open.open(gostd::os::path(&path)) {
                 Ok(file) => break (file, path),
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && tries < 10000 => tries += 1,
-                Err(err) => return Err(failed("create", gostd::errors::path_error("open", &path, err)).into()),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && tries < 10000 => {
+                    tries += 1
+                }
+                Err(err) => {
+                    return Err(
+                        failed("create", gostd::errors::path_error("open", &path, err)).into(),
+                    );
+                }
             }
         };
         let f = TempWorkbook { path };
-        file.write_all(data).map_err(|err| failed("write", gostd::errors::path_error("write", &f.path, err)))?;
+        file.write_all(data)
+            .map_err(|err| failed("write", gostd::errors::path_error("write", &f.path, err)))?;
         Ok(f)
     }
 }
@@ -134,7 +147,8 @@ mod tests {
 
     impl Dir {
         fn new(name: &str) -> Dir {
-            let d = std::env::temp_dir().join(format!("xlsx-create-test-{name}-{}", std::process::id()));
+            let d = std::env::temp_dir()
+                .join(format!("xlsx-create-test-{name}-{}", std::process::id()));
             std::fs::create_dir_all(&d).unwrap();
             Dir(d)
         }
@@ -150,11 +164,15 @@ mod tests {
     }
 
     fn to(out: &str) -> Options {
-        Options { out: out.into(), ..Default::default() }
+        Options {
+            out: out.into(),
+            ..Default::default()
+        }
     }
 
     fn code(err: gostd::Error) -> (String, String) {
-        err.with_as(|e: &cli::Error| (e.code.to_string(), e.path.to_string())).unwrap()
+        err.with_as(|e: &cli::Error| (e.code.to_string(), e.path.to_string()))
+            .unwrap()
     }
 
     #[test]
@@ -170,9 +188,15 @@ mod tests {
     fn refusals_write_nothing() {
         let dir = Dir::new("refusal");
         let out = dir.file("out.xlsx");
-        let mut p = xlsx_ops::Plan { base: "some base".into(), ..Default::default() };
+        let mut p = xlsx_ops::Plan {
+            base: "some base".into(),
+            ..Default::default()
+        };
         let err = run(Some(&mut p), &to(&out)).err().unwrap();
-        assert_eq!(code(err), (CODE_INVALID_PLAN.to_string(), "base".to_string()));
+        assert_eq!(
+            code(err),
+            (CODE_INVALID_PLAN.to_string(), "base".to_string())
+        );
         assert!(!Path::new(&out).exists());
         let err = run(None, &to("")).err().unwrap();
         assert_eq!(code(err).0, CODE_USAGE);
@@ -196,8 +220,17 @@ mod tests {
     fn a_dry_run_writes_nothing() {
         let dir = Dir::new("dry");
         let out = dir.file("out.xlsx");
-        let res = run(None, &Options { dry_run: true, ..to(&out) }).unwrap();
-        assert!(res.dry_run && res.base.is_empty() && res.new_base.is_empty() && res.saved.is_empty());
+        let res = run(
+            None,
+            &Options {
+                dry_run: true,
+                ..to(&out)
+            },
+        )
+        .unwrap();
+        assert!(
+            res.dry_run && res.base.is_empty() && res.new_base.is_empty() && res.saved.is_empty()
+        );
         assert!(!Path::new(&out).exists());
     }
 

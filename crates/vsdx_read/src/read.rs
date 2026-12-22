@@ -95,7 +95,10 @@ pub type Checkpoint = Rc<dyn Fn(&str)>;
 
 impl From<vsdx_doc::Note> for Note {
     fn from(n: vsdx_doc::Note) -> Note {
-        Note { at: n.at, reason: n.reason }
+        Note {
+            at: n.at,
+            reason: n.reason,
+        }
     }
 }
 
@@ -104,8 +107,13 @@ impl From<vsdx_doc::Note> for Note {
 /// Chunk R1.
 pub fn document<'a>(input: impl Into<Input<'a>>, base: &str) -> Result<Summary> {
     let (pkg, d, r) = open_doc(input)?;
-    let mut sum = Summary { base: base.into(), values_stale: d.recalc.get(), ..Summary::default() };
-    sum.notes.extend(d.notes.borrow().iter().cloned().map(Note::from));
+    let mut sum = Summary {
+        base: base.into(),
+        values_stale: d.recalc.get(),
+        ..Summary::default()
+    };
+    sum.notes
+        .extend(d.notes.borrow().iter().cloned().map(Note::from));
     for e in d.pages.borrow().iter() {
         let p = vsdx_model::page_sheet(Some(&d), &r, Some(e));
         let mut entry = PageEntry {
@@ -118,7 +126,9 @@ pub fn document<'a>(input: impl Into<Input<'a>>, base: &str) -> Result<Summary> 
             ..PageEntry::default()
         };
         if p.has_size.get() {
-            entry.size = [p.w.get(), p.h.get()].map(|v| vsdx_vsd::show_inches(v, false).into()).into();
+            entry.size = [p.w.get(), p.h.get()]
+                .map(|v| vsdx_vsd::show_inches(v, false).into())
+                .into();
         }
         entry.objects = sum.count(&pkg, &entry.id, &e.part, vsdx_vsd::ELEM_PAGE_CONTENTS);
         sum.notes.extend(p.notes.take().into_iter().map(Note::from));
@@ -139,8 +149,15 @@ pub fn document<'a>(input: impl Into<Input<'a>>, base: &str) -> Result<Summary> 
     }
     sum.notes.extend(r.notes().into_iter().map(Note::from));
     let (props, _, notes) = ooxml_coreprops::read(&pkg);
-    sum.properties = props.map().into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-    sum.notes.extend(notes.into_iter().map(|n| Note { at: n.at, reason: n.reason }));
+    sum.properties = props
+        .map()
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    sum.notes.extend(notes.into_iter().map(|n| Note {
+        at: n.at,
+        reason: n.reason,
+    }));
     Ok(sum)
 }
 
@@ -155,7 +172,10 @@ impl Summary {
         match count_objects(pkg, part, root) {
             Ok(n) => Some(n),
             Err(err) => {
-                self.notes.push(Note { at: id.into(), reason: format!("unreadable: {}", cli::explain(&err)) });
+                self.notes.push(Note {
+                    at: id.into(),
+                    reason: format!("unreadable: {}", cli::explain(&err)),
+                });
                 None
             }
         }
@@ -183,7 +203,11 @@ pub(crate) fn count_objects(pkg: &Rc<opc::Package>, part: &str, root: &str) -> R
     let Some(s) = vsdx_doc::original_text(pt.as_ref()).map_err(|err| wrap_part(part, err))? else {
         gostd::bail!("vsdx: {part} has no original bytes");
     };
-    let mut c = ShapeCounter { part: part.into(), root: root.into(), ..ShapeCounter::default() };
+    let mut c = ShapeCounter {
+        part: part.into(),
+        root: root.into(),
+        ..ShapeCounter::default()
+    };
     let done = ooxml_tree::scan_string(s, &mut c);
     pt.forget();
     match done {
@@ -227,7 +251,10 @@ impl ooxml_tree::Visitor for ShapeCounter {
         if self.depth == 1 && (local != self.root || !vsdx_vsd::is_main(self.ns.space(n))) {
             return Err(self.not_root());
         }
-        if self.deleted_at == 0 && local == vsdx_vsd::ELEM_SHAPE && vsdx_vsd::is_main(self.ns.space(n)) {
+        if self.deleted_at == 0
+            && local == vsdx_vsd::ELEM_SHAPE
+            && vsdx_vsd::is_main(self.ns.space(n))
+        {
             if vsdx_vsd::deleted(n) {
                 self.deleted_at = self.depth;
             } else {
@@ -259,7 +286,9 @@ impl ShapeCounter {
     /// Visio main namespace, the same value on every call.
     pub(crate) fn not_root(&mut self) -> Error {
         let (part, root) = (&self.part, &self.root);
-        self.err_root.get_or_insert_with(|| errorf!("vsdx: {part} is not a {root} part")).clone()
+        self.err_root
+            .get_or_insert_with(|| errorf!("vsdx: {part} is not a {root} part"))
+            .clone()
     }
 }
 
@@ -278,7 +307,11 @@ mod tests {
     /// The root error is one value.
     #[test]
     fn root_error() {
-        let mut c = ShapeCounter { part: "/p.xml".into(), root: "PageContents".into(), ..Default::default() };
+        let mut c = ShapeCounter {
+            part: "/p.xml".into(),
+            root: "PageContents".into(),
+            ..Default::default()
+        };
         let err = c.not_root();
         assert_eq!(err.to_string(), "vsdx: /p.xml is not a PageContents part");
         assert!(err.is(&c.not_root()));

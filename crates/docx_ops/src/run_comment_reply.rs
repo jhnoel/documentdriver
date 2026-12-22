@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// CommentReply is comment.reply (docxdriver's comment_reply).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentReply {
     #[tag(json = "at", doc = "The comment replied to (comment:N).")]
     pub at: CommentAddress,
@@ -58,7 +57,10 @@ impl CommentReply {
             return Err(reject(
                 "operation_failed",
                 "at",
-                format!("comment {} has no reference in the document, so a reply has nowhere to be anchored", parent.id),
+                format!(
+                    "comment {} has no reference in the document, so a reply has nowhere to be anchored",
+                    parent.id
+                ),
             ));
         };
         // A parent without a paragraph id gets one, and one without a
@@ -69,7 +71,10 @@ impl CommentReply {
             return Err(reject(
                 "operation_failed",
                 "at",
-                format!("comment {} has no paragraph, so a reply cannot be threaded under it", parent.id),
+                format!(
+                    "comment {} has no paragraph, so a reply cannot be threaded under it",
+                    parent.id
+                ),
             ));
         }
         if ws.comment_done(&parent)?.is_none() {
@@ -80,7 +85,9 @@ impl CommentReply {
         let place = |a: &Anchor, frag: &str| -> std::result::Result<(), gostd::Error> {
             let h = env.editor(&a.part, a.n);
             let Some(at) = a.n.parent() else {
-                return Err(gostd::errors::new("comment.reply: the anchor has no parent"));
+                return Err(gostd::errors::new(
+                    "comment.reply: the anchor has no parent",
+                ));
             };
             let nodes = h.workspace().parse(at, frag.as_bytes(), &ns)?;
             h.place_at(at, nodes.first().copied(), docx_model::next_element(a.n))
@@ -94,7 +101,9 @@ impl CommentReply {
         }
         place(
             reference,
-            &format!(r#"<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference {w}/></w:r>"#),
+            &format!(
+                r#"<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference {w}/></w:r>"#
+            ),
         )?;
         let para_id = ws.comment_para_id()?;
         let durable = ws.durable_id(&para_id, &env.author, &self.text)?;

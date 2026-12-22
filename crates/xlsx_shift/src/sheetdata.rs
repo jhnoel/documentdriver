@@ -3,14 +3,18 @@ use gostd::fmt::q;
 use gostd::strconv::atoi;
 use gostd::strings::{count, trim_space};
 use gostd::{Error, Result, bail, errorf};
-use ooxml_xmlscan::{Attr, Kind, Token, attrs, decode_text, element_end, find_attr, is_space, next};
+use ooxml_xmlscan::{
+    Attr, Kind, Token, attrs, decode_text, element_end, find_attr, is_space, next,
+};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::rc::Rc;
 use xlsx_edit::{Held, HeldCell, HeldRow};
-use xlsx_formula::{Edit, EditKind, FormulaCell, MAX_COLS, MAX_ROWS, Sheets, parse_cell, parse_range, shift};
+use xlsx_formula::{
+    Edit, EditKind, FormulaCell, MAX_COLS, MAX_ROWS, Sheets, parse_cell, parse_range, shift,
+};
 
 /// Stats is what one rewrite did.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -66,16 +70,29 @@ pub fn sheet_data(xml: &str, sh: &Sheets, e: &Edit) -> Result<(String, Stats)> {
 /// pushes past the grid (whole rows and cells, each with the text before
 /// it, at their positions after e) instead of dropping it, to be held
 /// for the rest of the plan (ruling B52).
-pub(crate) fn sheet_data_held(xml: &str, sh: &Sheets, e: &Edit) -> Result<(String, Stats, Rc<Held>)> {
+pub(crate) fn sheet_data_held(
+    xml: &str,
+    sh: &Sheets,
+    e: &Edit,
+) -> Result<(String, Stats, Rc<Held>)> {
     let (out, stats, held) = sheet_data_(xml, sh, e, true)?;
     Ok((out, stats, Rc::new(held.unwrap_or_default())))
 }
 
 /// sheetData is SheetData, and with hold sheetDataHeld.
-pub(crate) fn sheet_data_(xml: &str, sh: &Sheets, e: &Edit, hold: bool) -> Result<(String, Stats, Option<Held>)> {
+pub(crate) fn sheet_data_(
+    xml: &str,
+    sh: &Sheets,
+    e: &Edit,
+    hold: bool,
+) -> Result<(String, Stats, Option<Held>)> {
     shift("", sh, e)?;
     let (groups, next_si) = sd_shared_groups(xml)?;
-    let (plan, stats) = if groups.is_empty() { Default::default() } else { plan_shared(&groups, next_si, sh, e)? };
+    let (plan, stats) = if groups.is_empty() {
+        Default::default()
+    } else {
+        plan_shared(&groups, next_si, sh, e)?
+    };
     let mut w = SdW {
         xml,
         b: String::with_capacity(xml.len() + xml.len() / 16 + 64),
@@ -144,7 +161,11 @@ pub(crate) fn sd_shared_groups(xml: &str) -> Result<(Vec<SharedGroup>, i64)> {
             if empty {
                 root_closed = true;
             } else {
-                stack.push(SdFr { name, kind: SdKind::Root, skip: false });
+                stack.push(SdFr {
+                    name,
+                    kind: SdKind::Root,
+                    skip: false,
+                });
             }
             continue;
         };
@@ -156,7 +177,11 @@ pub(crate) fn sd_shared_groups(xml: &str) -> Result<(Vec<SharedGroup>, i64)> {
             }
             (SdKind::Row, "c") => {
                 let (c, _) = sd_cell_pos(xml, t, row, &mut last_col)?;
-                cell = FormulaCell { row: c.row, col: c.col, ..Default::default() };
+                cell = FormulaCell {
+                    row: c.row,
+                    col: c.col,
+                    ..Default::default()
+                };
                 SdKind::Cell
             }
             (SdKind::Cell, "f") => {
@@ -173,7 +198,13 @@ pub(crate) fn sd_shared_groups(xml: &str) -> Result<(Vec<SharedGroup>, i64)> {
                         let Some(r) = parse_range(trim_space(&ref_.v)) else {
                             bail!("sheetdata: invalid shared ref {}", q(&ref_.v));
                         };
-                        groups.push(SharedGroup { si: si.v, master: cell, text: f.text.into_owned(), ref_: r, members: vec![cell] });
+                        groups.push(SharedGroup {
+                            si: si.v,
+                            master: cell,
+                            text: f.text.into_owned(),
+                            ref_: r,
+                            members: vec![cell],
+                        });
                         si_idx.insert(si.v, groups.len() - 1);
                     } else if let Some(&i) = si_idx.get(&si.v) {
                         groups[i].members.push(cell);
@@ -185,11 +216,22 @@ pub(crate) fn sd_shared_groups(xml: &str) -> Result<(Vec<SharedGroup>, i64)> {
             _ => SdKind::Other,
         };
         if !empty {
-            stack.push(SdFr { name, kind, skip: false });
+            stack.push(SdFr {
+                name,
+                kind,
+                skip: false,
+            });
         }
     }
     sd_closed(&stack, root_seen, root_closed)?;
-    Ok((groups, if max_si >= 0 { max_si.wrapping_add(1) } else { 0 }))
+    Ok((
+        groups,
+        if max_si >= 0 {
+            max_si.wrapping_add(1)
+        } else {
+            0
+        },
+    ))
 }
 
 /// sd_closed fails unless the scan ended with every element closed and one
@@ -372,13 +414,21 @@ impl<'a> SdW<'a> {
                 if empty {
                     root_closed = true;
                 } else {
-                    self.stack.push(SdFr { name, kind: SdKind::Root, skip: false });
+                    self.stack.push(SdFr {
+                        name,
+                        kind: SdKind::Root,
+                        skip: false,
+                    });
                 }
                 continue;
             };
             if parent.skip {
                 if !empty {
-                    self.stack.push(SdFr { name, kind: SdKind::Other, skip: true });
+                    self.stack.push(SdFr {
+                        name,
+                        kind: SdKind::Other,
+                        skip: true,
+                    });
                 }
                 continue;
             }
@@ -389,7 +439,11 @@ impl<'a> SdW<'a> {
                 _ => {
                     self.emit_to(t.end);
                     if !empty {
-                        self.stack.push(SdFr { name, kind: SdKind::Other, skip: false });
+                        self.stack.push(SdFr {
+                            name,
+                            kind: SdKind::Other,
+                            skip: false,
+                        });
                     }
                     t.end
                 }
@@ -425,7 +479,9 @@ impl<'a> SdW<'a> {
         (self.last_out_row, self.out_row, self.last_out_col) = (new_row, new_row, 0);
         if new_row != n {
             match attr {
-                Some(a) if new_row == out_imp_row && a.quote(self.xml) == b'\'' => self.drop_attr(a),
+                Some(a) if new_row == out_imp_row && a.quote(self.xml) == b'\'' => {
+                    self.drop_attr(a)
+                }
                 Some(a) => {
                     let (start, end) = sd_trimmed(self.xml, a);
                     self.emit_to(start);
@@ -437,7 +493,11 @@ impl<'a> SdW<'a> {
         }
         self.emit_to(t.end);
         if t.kind != Kind::EmptyTag {
-            self.stack.push(SdFr { name: t.local(self.xml), kind: SdKind::Row, skip: false });
+            self.stack.push(SdFr {
+                name: t.local(self.xml),
+                kind: SdKind::Row,
+                skip: false,
+            });
         }
         Ok(t.end)
     }
@@ -543,8 +603,14 @@ impl<'a> SdW<'a> {
                 SdArray::Kept => {}
                 SdArray::Whole => del = true,
                 SdArray::Cut { ref_, data_table } => {
-                    let kind = if data_table { "a data table" } else { "a multi-cell array formula" };
-                    return Err(Error::of(Refused { construct: format!("{kind} at {}!{ref_}", self.e.sheet) }));
+                    let kind = if data_table {
+                        "a data table"
+                    } else {
+                        "a multi-cell array formula"
+                    };
+                    return Err(Error::of(Refused {
+                        construct: format!("{kind} at {}!{ref_}", self.e.sheet),
+                    }));
                 }
             }
         }
@@ -556,7 +622,8 @@ impl<'a> SdW<'a> {
         let out_imp_col = self.last_out_col + 1;
         self.last_out_col = new_c;
         if new_r != r || new_c != c {
-            let implicit = new_r == self.out_row && new_c == out_imp_col && !pos.row_abs && !pos.col_abs;
+            let implicit =
+                new_r == self.out_row && new_c == out_imp_col && !pos.row_abs && !pos.col_abs;
             match attr {
                 Some(a) if implicit && a.quote(self.xml) == b'\'' => self.drop_attr(a),
                 Some(a) => {
@@ -570,7 +637,11 @@ impl<'a> SdW<'a> {
         }
         self.emit_to(t.end);
         if t.kind != Kind::EmptyTag {
-            self.stack.push(SdFr { name: t.local(self.xml), kind: SdKind::Cell, skip: false });
+            self.stack.push(SdFr {
+                name: t.local(self.xml),
+                kind: SdKind::Cell,
+                skip: false,
+            });
         }
         Ok(t.end)
     }
@@ -582,7 +653,11 @@ impl<'a> SdW<'a> {
         if t.kind == Kind::EmptyTag {
             self.at = t.end;
         } else {
-            self.stack.push(SdFr { name: t.local(self.xml), kind, skip: true });
+            self.stack.push(SdFr {
+                name: t.local(self.xml),
+                kind,
+                skip: true,
+            });
         }
         t.end
     }
@@ -590,7 +665,11 @@ impl<'a> SdW<'a> {
     /// formulaTag rewrites one formula element for the edit and returns its end.
     pub(crate) fn formula_tag(&mut self, t: Token) -> Result<i64> {
         let f = sd_parse_f(self.xml, t)?;
-        let post = FormulaCell { row: self.cell_r, col: self.cell_c, ..Default::default() };
+        let post = FormulaCell {
+            row: self.cell_r,
+            col: self.cell_c,
+            ..Default::default()
+        };
         match &*f.typ {
             "shared" => match self.plan.get(&post).cloned() {
                 Some(entry) => self.shared_f(t, &f, &entry)?,
@@ -625,20 +704,32 @@ impl<'a> SdW<'a> {
             return Ok(None);
         }
         self.stats.adjusted.set(self.stats.adjusted.get() + 1);
-        Ok(Some(SdEdit { vs: f.text_vs, ve: f.text_ve, repl: sd_escape(&shifted).into_owned() }))
+        Ok(Some(SdEdit {
+            vs: f.text_vs,
+            ve: f.text_ve,
+            repl: sd_escape(&shifted).into_owned(),
+        }))
     }
 
     /// unlexed is the package's unlexed for a formula text of the current
     /// cell (named by its address before the edit).
     pub(crate) fn unlexed(&self, err: Option<&Error>, text: &str) -> Result<()> {
-        let cell = FormulaCell { row: self.in_r, col: self.in_c, ..Default::default() };
+        let cell = FormulaCell {
+            row: self.in_r,
+            col: self.in_c,
+            ..Default::default()
+        };
         unlexed(err, &mut cell_formula(&self.sh.own, cell), text)
     }
 }
 
 /// cellFormula is the Unlexed of a cell formula of sheet at c.
 pub(crate) fn cell_formula(sheet: &str, c: FormulaCell) -> Unlexed {
-    Unlexed { target: xlsx_model::sheet_id(sheet), where_: xlsx_formula::sheet_prefix(sheet, "") + &c.string(), text: String::new() }
+    Unlexed {
+        target: xlsx_model::sheet_id(sheet),
+        where_: xlsx_formula::sheet_prefix(sheet, "") + &c.string(),
+        text: String::new(),
+    }
 }
 
 impl<'a> SdW<'a> {
@@ -666,7 +757,11 @@ impl<'a> SdW<'a> {
         let orig = trim_space(&a.v);
         let shifted = shift(orig, self.sh, self.e)?;
         if shifted != orig {
-            edits.push(SdEdit { vs: a.vs, ve: a.ve, repl: shifted });
+            edits.push(SdEdit {
+                vs: a.vs,
+                ve: a.ve,
+                repl: shifted,
+            });
         }
         Ok(())
     }
@@ -679,26 +774,51 @@ impl<'a> SdW<'a> {
             return self.rebuild_f(t, f, &SdDesired::default(), text);
         }
         if entry.master && !master {
-            let d = SdDesired { t: Some("shared"), ref_: Some(&entry.ref_), si: Some(entry.si) };
+            let d = SdDesired {
+                t: Some("shared"),
+                ref_: Some(&entry.ref_),
+                si: Some(entry.si),
+            };
             return self.rebuild_f(t, f, &d, Some(&entry.text));
         }
         if !entry.master && master {
-            return self.rebuild_f(t, f, &SdDesired { t: Some("shared"), ref_: None, si: Some(entry.si) }, None);
+            return self.rebuild_f(
+                t,
+                f,
+                &SdDesired {
+                    t: Some("shared"),
+                    ref_: None,
+                    si: Some(entry.si),
+                },
+                None,
+            );
         }
         let mut edits = Vec::new();
         if let Some(si) = f.si
             && entry.si != si.v
         {
-            edits.push(SdEdit { vs: si.vs, ve: si.ve, repl: entry.si.to_string() });
+            edits.push(SdEdit {
+                vs: si.vs,
+                ve: si.ve,
+                repl: entry.si.to_string(),
+            });
         }
         if entry.master {
             if let Some(ref_) = &f.ref_
                 && entry.ref_ != trim_space(&ref_.v)
             {
-                edits.push(SdEdit { vs: ref_.vs, ve: ref_.ve, repl: entry.ref_.clone() });
+                edits.push(SdEdit {
+                    vs: ref_.vs,
+                    ve: ref_.ve,
+                    repl: entry.ref_.clone(),
+                });
             }
             if !f.empty && entry.text != f.text {
-                edits.push(SdEdit { vs: f.text_vs, ve: f.text_ve, repl: sd_escape(&entry.text).into_owned() });
+                edits.push(SdEdit {
+                    vs: f.text_vs,
+                    ve: f.text_ve,
+                    repl: sd_escape(&entry.text).into_owned(),
+                });
             }
         }
         self.emit_edits(&mut edits, f.end);
@@ -715,13 +835,23 @@ pub(crate) struct SdDesired<'a> {
 
 impl<'a> SdW<'a> {
     /// rebuildF rewrites a formula element with the desired type, ref, si, and text.
-    pub(crate) fn rebuild_f(&mut self, t: Token, f: &SdF, d: &SdDesired, text: Option<&str>) -> Result<()> {
+    pub(crate) fn rebuild_f(
+        &mut self,
+        t: Token,
+        f: &SdF,
+        d: &SdDesired,
+        text: Option<&str>,
+    ) -> Result<()> {
         self.emit_to(t.start);
         let xml = self.xml;
         let mut sw = ooxml_splice::Writer::default();
         sw.start(t.name(xml));
         let si = d.si.map(|si| si.to_string());
-        let mut desired = [("t", d.t, false), ("ref", d.ref_, false), ("si", si.as_deref(), false)];
+        let mut desired = [
+            ("t", d.t, false),
+            ("ref", d.ref_, false),
+            ("si", si.as_deref(), false),
+        ];
         for a in attrs(xml, t) {
             let name = a.name(xml);
             if let Some((_, v, produced)) = desired.iter_mut().find(|(n, ..)| *n == name) {
@@ -781,8 +911,14 @@ pub(crate) fn sd_map_coord(v: i64, e: &Edit, limit: i64) -> Result<Option<i64>> 
         }
         let nv = v + e.count;
         if nv > limit {
-            let construct = if limit == MAX_ROWS { "a cell past row 1,048,576" } else { "a cell past column XFD" };
-            return Err(Error::of(Refused { construct: construct.into() }));
+            let construct = if limit == MAX_ROWS {
+                "a cell past row 1,048,576"
+            } else {
+                "a cell past column XFD"
+            };
+            return Err(Error::of(Refused {
+                construct: construct.into(),
+            }));
         }
         return Ok(Some(nv));
     }
@@ -842,7 +978,12 @@ pub(crate) fn sd_array_cell(xml: &str, cell: Token, e: &Edit, is_row: bool) -> R
 }
 
 /// sdArrayCut reports whether the array range is wholely deleted or cut by edit e.
-pub(crate) fn sd_array_cut(ref_: Option<&str>, data_table: bool, e: &Edit, is_row: bool) -> Result<SdArray> {
+pub(crate) fn sd_array_cut(
+    ref_: Option<&str>,
+    data_table: bool,
+    e: &Edit,
+    is_row: bool,
+) -> Result<SdArray> {
     let Some(ref_) = ref_ else {
         bail!("sheetdata: array or data table without ref");
     };
@@ -852,9 +993,16 @@ pub(crate) fn sd_array_cut(ref_: Option<&str>, data_table: bool, e: &Edit, is_ro
     };
     let (r1, c1, r2, c2) = r.bounds();
     let (lo, hi) = if is_row { (r1, r2) } else { (c1, c2) };
-    let cut = || SdArray::Cut { ref_: trimmed.to_string(), data_table };
+    let cut = || SdArray::Cut {
+        ref_: trimmed.to_string(),
+        data_table,
+    };
     if matches!(e.kind, EditKind::InsertRows | EditKind::InsertCols) {
-        return Ok(if e.at > lo && e.at <= hi { cut() } else { SdArray::Kept });
+        return Ok(if e.at > lo && e.at <= hi {
+            cut()
+        } else {
+            SdArray::Kept
+        });
     }
     let (d_start, d_end) = (e.at, e.at + e.count - 1);
     Ok(if d_start <= lo && d_end >= hi {
@@ -890,14 +1038,26 @@ pub(crate) fn sd_row_num(xml: &str, t: Token, last: &mut i64) -> Result<(i64, Op
 /// sdCellPos is the row and column of a <c> tag in row row: its r
 /// attribute when it has one (returned with it), else the next column
 /// after lastCol.
-pub(crate) fn sd_cell_pos(xml: &str, t: Token, row: i64, last_col: &mut i64) -> Result<(FormulaCell, Option<Attr>)> {
+pub(crate) fn sd_cell_pos(
+    xml: &str,
+    t: Token,
+    row: i64,
+    last_col: &mut i64,
+) -> Result<(FormulaCell, Option<Attr>)> {
     let Some(a) = find_attr(xml, t, "r") else {
         let col = *last_col + 1;
         if col > MAX_COLS {
             bail!("sheetdata: cell past grid");
         }
         *last_col = col;
-        return Ok((FormulaCell { row, col, ..Default::default() }, None));
+        return Ok((
+            FormulaCell {
+                row,
+                col,
+                ..Default::default()
+            },
+            None,
+        ));
     };
     let raw = decode_text(a.raw(xml));
     let dec = trim_space(&raw);
@@ -905,7 +1065,10 @@ pub(crate) fn sd_cell_pos(xml: &str, t: Token, row: i64, last_col: &mut i64) -> 
         bail!("sheetdata: invalid cell r {}", q(dec));
     };
     if cell.row != row {
-        bail!("sheetdata: cell {dec} names row {} but row is {row}", cell.row);
+        bail!(
+            "sheetdata: cell {dec} names row {} but row is {row}",
+            cell.row
+        );
     }
     *last_col = cell.col;
     Ok((cell, Some(a)))
@@ -934,22 +1097,57 @@ pub(crate) struct SdF<'a> {
 
 /// sdParseF reads one <f> tag and its text (decoded), validating si.
 pub(crate) fn sd_parse_f(xml: &str, t: Token) -> Result<SdF<'_>> {
-    let attr = |name| find_attr(xml, t, name).map(|a| SdAttr { v: decode_text(a.raw(xml)), vs: a.value_start, ve: a.value_end });
+    let attr = |name| {
+        find_attr(xml, t, name).map(|a| SdAttr {
+            v: decode_text(a.raw(xml)),
+            vs: a.value_start,
+            ve: a.value_end,
+        })
+    };
     let typ = attr("t").map_or(Cow::Borrowed(""), |a| a.v);
     let mut si = None;
     if let Some(a) = attr("si") {
         let dec = trim_space(&a.v);
         match atoi(dec) {
-            Ok(v) if v >= 0 => si = Some(SdAttr { v, vs: a.vs, ve: a.ve }),
+            Ok(v) if v >= 0 => {
+                si = Some(SdAttr {
+                    v,
+                    vs: a.vs,
+                    ve: a.ve,
+                })
+            }
             _ => bail!("sheetdata: invalid si {}", q(dec)),
         }
     }
     let data_table = typ == "dataTable";
-    let ref_ = if data_table || typ == "shared" || typ == "array" { attr("ref") } else { None };
-    let (r1, r2) = if data_table { (attr("r1"), attr("r2")) } else { (None, None) };
+    let ref_ = if data_table || typ == "shared" || typ == "array" {
+        attr("ref")
+    } else {
+        None
+    };
+    let (r1, r2) = if data_table {
+        (attr("r1"), attr("r2"))
+    } else {
+        (None, None)
+    };
     let empty = t.kind == Kind::EmptyTag;
-    let (text, text_vs, text_ve, end) = if empty { (Cow::Borrowed(""), 0, 0, t.end) } else { sd_f_text(xml, t)? };
-    Ok(SdF { typ, ref_, si, r1, r2, text, empty, text_vs, text_ve, end })
+    let (text, text_vs, text_ve, end) = if empty {
+        (Cow::Borrowed(""), 0, 0, t.end)
+    } else {
+        sd_f_text(xml, t)?
+    };
+    Ok(SdF {
+        typ,
+        ref_,
+        si,
+        r1,
+        r2,
+        text,
+        empty,
+        text_vs,
+        text_ve,
+        end,
+    })
 }
 
 /// sdFText returns the decoded text of the <f> in t, with the content's
@@ -981,7 +1179,12 @@ pub(crate) fn sd_escape(s: &str) -> Cow<'_, str> {
     if !s.contains(['&', '<', '\r']) && !s.contains("]]>") {
         return Cow::Borrowed(s);
     }
-    Cow::Owned(s.replace('&', "&amp;").replace('<', "&lt;").replace('\r', "&#13;").replace("]]>", "]]&gt;"))
+    Cow::Owned(
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('\r', "&#13;")
+            .replace("]]>", "]]&gt;"),
+    )
 }
 
 #[cfg(test)]
@@ -990,11 +1193,19 @@ mod tests {
     use EditKind::*;
 
     fn own() -> Sheets {
-        Sheets { own: "Budget".into(), order: vec!["Budget".into(), "Other".into()] }
+        Sheets {
+            own: "Budget".into(),
+            order: vec!["Budget".into(), "Other".into()],
+        }
     }
 
     fn edit(kind: EditKind, at: i64, count: i64) -> Edit {
-        Edit { sheet: "Budget".into(), kind, at, count }
+        Edit {
+            sheet: "Budget".into(),
+            kind,
+            at,
+            count,
+        }
     }
 
     fn run(src: &str, e: &Edit) -> Result<(String, Stats)> {
@@ -1073,7 +1284,11 @@ mod tests {
             ),
         ] {
             let (got, st) = run(src, &e).unwrap();
-            assert_eq!((got.as_str(), st.adjusted.get()), (want, adjusted), "{src} {e:?}");
+            assert_eq!(
+                (got.as_str(), st.adjusted.get()),
+                (want, adjusted),
+                "{src} {e:?}"
+            );
         }
     }
 
@@ -1105,10 +1320,22 @@ mod tests {
     #[test]
     fn refuses() {
         for (src, e) in [
-            (r#"<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:A3">B1:B3</f></c></row></sheetData>"#, edit(InsertRows, 2, 1)),
-            (r#"<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:C1">B1:C1+1</f></c></row></sheetData>"#, edit(InsertCols, 2, 1)),
-            (r#"<sheetData><row r="2"><c r="B2"><f t="dataTable" ref="B2:B3" r1="A1"/></c></row></sheetData>"#, edit(InsertRows, 3, 1)),
-            (r#"<sheetData><row r="1048576"><c r="A1048576"><v>1</v></c></row></sheetData>"#, edit(InsertRows, 1, 1)),
+            (
+                r#"<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:A3">B1:B3</f></c></row></sheetData>"#,
+                edit(InsertRows, 2, 1),
+            ),
+            (
+                r#"<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:C1">B1:C1+1</f></c></row></sheetData>"#,
+                edit(InsertCols, 2, 1),
+            ),
+            (
+                r#"<sheetData><row r="2"><c r="B2"><f t="dataTable" ref="B2:B3" r1="A1"/></c></row></sheetData>"#,
+                edit(InsertRows, 3, 1),
+            ),
+            (
+                r#"<sheetData><row r="1048576"><c r="A1048576"><v>1</v></c></row></sheetData>"#,
+                edit(InsertRows, 1, 1),
+            ),
         ] {
             let err = run(src, &e).unwrap_err();
             assert!(err.find::<Refused>().is_some(), "{src}");
@@ -1126,7 +1353,10 @@ mod tests {
         let xml = r#" <row r="1048576" ht="9"><c r="A1048576" s="1"/></row>"#.to_string();
         assert_eq!(*held.rows.borrow(), [HeldRow { num: 1048577, xml }]);
         // Without holding it is dropped, and the text before it stays.
-        assert_eq!(run(src, &edit(InsertRows, 2, 1)).unwrap().0, r#"<sheetData><row r="1"/> </sheetData>"#);
+        assert_eq!(
+            run(src, &edit(InsertRows, 2, 1)).unwrap().0,
+            r#"<sheetData><row r="1"/> </sheetData>"#
+        );
     }
 
     #[test]
@@ -1137,24 +1367,60 @@ mod tests {
             r#"<sheetData><row r="2"><c r="B2"><f t="shared" ref="B2:B3" si="0">#N/D1</f></c></row><row r="3"><c r="B3"><f t="shared" si="0"/></c></row></sheetData>"#,
         ] {
             let err = run(src, &edit(InsertCols, 4, 34)).unwrap_err();
-            let want = Unlexed { target: "sheet:Budget".into(), where_: "Budget!B2".into(), text: "#N/D1".into() };
+            let want = Unlexed {
+                target: "sheet:Budget".into(),
+                where_: "Budget!B2".into(),
+                text: "#N/D1".into(),
+            };
             assert_eq!(err.with_as(Unlexed::clone), Some(want), "{src}");
         }
         // A shift that leaves the formula lexing as it did is not refused.
-        assert!(run(r#"<sheetData><row r="2"><c r="B2"><f>#N/D1</f></c></row></sheetData>"#, &edit(InsertCols, 4, 1)).is_ok());
+        assert!(
+            run(
+                r#"<sheetData><row r="2"><c r="B2"><f>#N/D1</f></c></row></sheetData>"#,
+                &edit(InsertCols, 4, 1)
+            )
+            .is_ok()
+        );
     }
 
     #[test]
     fn implicit_positions() {
-        let cells = "<sheetData><row><c><v>1</v></c><c><v>2</v></c><c><v>3</v></c></row></sheetData>";
+        let cells =
+            "<sheetData><row><c><v>1</v></c><c><v>2</v></c><c><v>3</v></c></row></sheetData>";
         let rows = "<sheetData><row><c><v>1</v></c></row><row><c><v>2</v></c></row><row><c><v>3</v></c></row></sheetData>";
         for (src, want, kind, at) in [
-            ("<sheetData><row><c><f>A2</f></c></row></sheetData>", "<sheetData><row r='2'><c r='A2'><f>A3</f></c></row></sheetData>", InsertRows, 1),
-            (cells, "<sheetData><row><c r='B1'><v>1</v></c><c r='C1'><v>2</v></c><c r='D1'><v>3</v></c></row></sheetData>", InsertCols, 1),
-            (cells, "<sheetData><row><c><v>1</v></c><c r='C1'><v>2</v></c><c r='D1'><v>3</v></c></row></sheetData>", InsertCols, 2),
+            (
+                "<sheetData><row><c><f>A2</f></c></row></sheetData>",
+                "<sheetData><row r='2'><c r='A2'><f>A3</f></c></row></sheetData>",
+                InsertRows,
+                1,
+            ),
+            (
+                cells,
+                "<sheetData><row><c r='B1'><v>1</v></c><c r='C1'><v>2</v></c><c r='D1'><v>3</v></c></row></sheetData>",
+                InsertCols,
+                1,
+            ),
+            (
+                cells,
+                "<sheetData><row><c><v>1</v></c><c r='C1'><v>2</v></c><c r='D1'><v>3</v></c></row></sheetData>",
+                InsertCols,
+                2,
+            ),
             (cells, cells, InsertCols, 4),
-            (cells, "<sheetData><row><c r='A1'><v>2</v></c><c r='B1'><v>3</v></c></row></sheetData>", DeleteCols, 1),
-            (cells, "<sheetData><row><c><v>1</v></c><c r='B1'><v>3</v></c></row></sheetData>", DeleteCols, 2),
+            (
+                cells,
+                "<sheetData><row><c r='A1'><v>2</v></c><c r='B1'><v>3</v></c></row></sheetData>",
+                DeleteCols,
+                1,
+            ),
+            (
+                cells,
+                "<sheetData><row><c><v>1</v></c><c r='B1'><v>3</v></c></row></sheetData>",
+                DeleteCols,
+                2,
+            ),
             (cells, cells, DeleteCols, 4),
             (
                 rows,
@@ -1169,8 +1435,18 @@ mod tests {
                 2,
             ),
             (rows, rows, InsertRows, 4),
-            (rows, "<sheetData><row r='1'><c r='A1'><v>2</v></c></row><row r='2'><c r='A2'><v>3</v></c></row></sheetData>", DeleteRows, 1),
-            (rows, "<sheetData><row><c><v>1</v></c></row><row r='2'><c r='A2'><v>3</v></c></row></sheetData>", DeleteRows, 2),
+            (
+                rows,
+                "<sheetData><row r='1'><c r='A1'><v>2</v></c></row><row r='2'><c r='A2'><v>3</v></c></row></sheetData>",
+                DeleteRows,
+                1,
+            ),
+            (
+                rows,
+                "<sheetData><row><c><v>1</v></c></row><row r='2'><c r='A2'><v>3</v></c></row></sheetData>",
+                DeleteRows,
+                2,
+            ),
             (rows, rows, DeleteRows, 4),
             (
                 r#"<sheetData><row><c s="1"><v>1</v></c></row></sheetData>"#,
@@ -1178,7 +1454,12 @@ mod tests {
                 InsertCols,
                 1,
             ),
-            ("<sheetData><row><c/></row></sheetData>", "<sheetData><row r='2'><c r='A2'/></row></sheetData>", InsertRows, 1),
+            (
+                "<sheetData><row><c/></row></sheetData>",
+                "<sheetData><row r='2'><c r='A2'/></row></sheetData>",
+                InsertRows,
+                1,
+            ),
             (
                 "<x:sheetData><x:row><x:c><v>1</v></x:c></x:row></x:sheetData>",
                 "<x:sheetData><x:row><x:c r='B1'><v>1</v></x:c></x:row></x:sheetData>",
@@ -1186,12 +1467,21 @@ mod tests {
                 1,
             ),
         ] {
-            assert_eq!(run(src, &edit(kind, at, 1)).unwrap().0, want, "{src} {kind:?} {at}");
+            assert_eq!(
+                run(src, &edit(kind, at, 1)).unwrap().0,
+                want,
+                "{src} {kind:?} {at}"
+            );
         }
         // Insert followed by its inverse delete restores implicit rows
         // and cells, including the saved fuzz seed's shape.
         let two = "<sheetData><row><c></c><c></c></row></sheetData>";
-        for (src, kind, at) in [(two, InsertCols, 2), (two, InsertCols, 1), (rows, InsertRows, 1), (rows, InsertRows, 2)] {
+        for (src, kind, at) in [
+            (two, InsertCols, 2),
+            (two, InsertCols, 1),
+            (rows, InsertRows, 1),
+            (rows, InsertRows, 2),
+        ] {
             let e = edit(kind, at, 1);
             let (out, _) = run(src, &e).unwrap();
             assert_eq!(run(&out, &e.inverse()).unwrap().0, src, "via {out}");

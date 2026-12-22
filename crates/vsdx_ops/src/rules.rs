@@ -45,7 +45,8 @@ pub(crate) fn glue_ok(s: &str, allow_none: bool) -> bool {
     };
     if s.starts_with('$') {
         let (head, point) = cut(s);
-        return point.is_none_or(point_ok) && split_alias(head).is_some_and(|(_, suffix)| suffix_shape_valid(suffix));
+        return point.is_none_or(point_ok)
+            && split_alias(head).is_some_and(|(_, suffix)| suffix_shape_valid(suffix));
     }
     if let Some(rest) = s.strip_prefix('s') {
         let (head, point) = cut(rest);
@@ -200,10 +201,16 @@ pub(crate) fn check_object_add(s: &ObjectAddSpec) -> Option<(String, String)> {
         return broken("connector needs to or to_glue", "to");
     }
     if !s.from_glue.is_empty() && !glue_ok(&s.from_glue, false) {
-        return broken("from_glue must name a shape or $name, with an optional point", "from_glue");
+        return broken(
+            "from_glue must name a shape or $name, with an optional point",
+            "from_glue",
+        );
     }
     if !s.to_glue.is_empty() && !glue_ok(&s.to_glue, false) {
-        return broken("to_glue must name a shape or $name, with an optional point", "to_glue");
+        return broken(
+            "to_glue must name a shape or $name, with an optional point",
+            "to_glue",
+        );
     }
     None
 }
@@ -224,10 +231,16 @@ pub(crate) fn check_object_set(s: &ObjectSetSpec) -> Option<(String, String)> {
         return broken("to must be two numbers", "to");
     }
     if s.from_glue.as_ref().is_some_and(|g| !glue_ok(g, true)) {
-        return broken("from_glue must name a shape or $name, with an optional point, or none", "from_glue");
+        return broken(
+            "from_glue must name a shape or $name, with an optional point, or none",
+            "from_glue",
+        );
     }
     if s.to_glue.as_ref().is_some_and(|g| !glue_ok(g, true)) {
-        return broken("to_glue must name a shape or $name, with an optional point, or none", "to_glue");
+        return broken(
+            "to_glue must name a shape or $name, with an optional point, or none",
+            "to_glue",
+        );
     }
     if s.box_.is_none()
         && s.rot.is_none()
@@ -261,7 +274,10 @@ pub(crate) fn check_text_set(s: &TextSetSpec) -> Option<(String, String)> {
     if !address_ok(&s.at, &[vsdx_vsd::KIND_SHAPE]) {
         return broken("at must be a shape address or $name", "at");
     }
-    if s.delete.iter().any(|del| !address_ok(del, &[vsdx_vsd::KIND_FIELD])) {
+    if s.delete
+        .iter()
+        .any(|del| !address_ok(del, &[vsdx_vsd::KIND_FIELD]))
+    {
         return broken("delete must list field addresses or $name", "delete");
     }
     None
@@ -333,8 +349,16 @@ pub(crate) fn check_page_set(s: &PageSetSpec) -> Option<(String, String)> {
     if s.size.as_ref().is_some_and(|z| !size_ok(z)) {
         return broken("size must be two positive numbers", "size");
     }
-    if s.orientation.is_empty() && s.size.is_none() && s.background.is_none() && s.background_page.is_empty() && s.layers.is_none() {
-        return broken("page.set needs orientation, size, background, background_page or layers", "");
+    if s.orientation.is_empty()
+        && s.size.is_none()
+        && s.background.is_none()
+        && s.background_page.is_empty()
+        && s.layers.is_none()
+    {
+        return broken(
+            "page.set needs orientation, size, background, background_page or layers",
+            "",
+        );
     }
     None
 }
@@ -408,9 +432,17 @@ pub trait Checker {
 /// needAddress reports the rule "field must be <what> or $name" broken
 /// when s is not an address of one of kinds (or an alias), for the
 /// spec_<name>.go checks.
-pub(crate) fn need_address(s: &str, field: &str, what: &str, kinds: &[vsdx_vsd::Kind]) -> Option<(String, String)> {
+pub(crate) fn need_address(
+    s: &str,
+    field: &str,
+    what: &str,
+    kinds: &[vsdx_vsd::Kind],
+) -> Option<(String, String)> {
     if !address_ok(s, kinds) {
-        return Some((format!("{field} must be {what} or $name"), field.to_string()));
+        return Some((
+            format!("{field} must be {what} or $name"),
+            field.to_string(),
+        ));
     }
     None
 }
@@ -432,7 +464,10 @@ pub(crate) fn check_picture_add(s: &ObjectAddSpec) -> Option<(String, String)> {
         (s.text_block.is_some(), "text_block"),
     ];
     if let Some((_, field)) = taken.iter().find(|f| f.0) {
-        return broken("picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block", field);
+        return broken(
+            "picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block",
+            field,
+        );
     }
     if s.image.is_empty() {
         return broken("picture needs image", "image");

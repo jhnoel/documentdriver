@@ -48,7 +48,11 @@ pub struct Encoder {
 impl Encoder {
     /// An encoder; `escape_html` is Go's `SetEscapeHTML` (its default true).
     pub fn new(escape_html: bool) -> Encoder {
-        Encoder { buf: Vec::new(), escape_html, err: None }
+        Encoder {
+            buf: Vec::new(),
+            escape_html,
+            err: None,
+        }
     }
     /// The JSON, or the first failure.
     pub fn finish(self) -> Result<Vec<u8>> {
@@ -78,7 +82,9 @@ impl Encoder {
             let mut n = 1;
             let short: &[u8] = match c {
                 b'<' | b'>' | b'&' if self.escape_html => b"",
-                0xE2 if b[i..].starts_with(&[0xE2, 0x80, 0xA8]) || b[i..].starts_with(&[0xE2, 0x80, 0xA9]) => {
+                0xE2 if b[i..].starts_with(&[0xE2, 0x80, 0xA8])
+                    || b[i..].starts_with(&[0xE2, 0x80, 0xA9]) =>
+                {
                     n = 3;
                     b""
                 }
@@ -136,7 +142,10 @@ impl Encoder {
     /// Writes an object whose members `f` writes.
     pub fn object(&mut self, f: impl FnOnce(&mut ObjectWriter<'_>)) {
         self.buf.push(b'{');
-        f(&mut ObjectWriter { e: self, first: true });
+        f(&mut ObjectWriter {
+            e: self,
+            first: true,
+        });
         self.buf.push(b'}');
     }
     /// Writes a list.
@@ -400,7 +409,10 @@ impl JsonKey for Rc<str> {
 }
 
 /// Writes map entries sorted by the text of their keys.
-fn write_map<'a, K: JsonKey + 'a, V: ToJson + 'a>(e: &mut Encoder, it: impl Iterator<Item = (&'a K, &'a V)>) {
+fn write_map<'a, K: JsonKey + 'a, V: ToJson + 'a>(
+    e: &mut Encoder,
+    it: impl Iterator<Item = (&'a K, &'a V)>,
+) {
     let mut es: Vec<_> = it.map(|(k, v)| (k.json_key(), v)).collect();
     es.sort_by(|a, b| a.0.cmp(&b.0));
     e.object(|o| es.iter().for_each(|(k, v)| o.field(k, *v)));
@@ -696,7 +708,12 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
         After,
     }
     let end = || Err(errors::new("unexpected end of JSON input"));
-    let bad = |i: usize, context: &str| Err(errors::new(format!("invalid character {} {context}", quote_char(b, i))));
+    let bad = |i: usize, context: &str| {
+        Err(errors::new(format!(
+            "invalid character {} {context}",
+            quote_char(b, i)
+        )))
+    };
     let mut stack: Vec<u8> = Vec::new();
     let mut want = Want::Value;
     let mut i = 0;
@@ -705,11 +722,17 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
             i += 1;
         }
         if i >= b.len() {
-            return if want == Want::After && stack.is_empty() { Ok(()) } else { end() };
+            return if want == Want::After && stack.is_empty() {
+                Ok(())
+            } else {
+                end()
+            };
         }
         let c = b[i];
         match want {
-            Want::Key | Want::KeyOrClose if c != b'"' && !(c == b'}' && want == Want::KeyOrClose) => {
+            Want::Key | Want::KeyOrClose
+                if c != b'"' && !(c == b'}' && want == Want::KeyOrClose) =>
+            {
                 return bad(i, "looking for beginning of object key string");
             }
             Want::Colon => {
@@ -722,7 +745,9 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
                 continue;
             }
             Want::After => {
-                let Some(&open) = stack.last() else { return bad(i, "after top-level value") };
+                let Some(&open) = stack.last() else {
+                    return bad(i, "after top-level value");
+                };
                 if c == b',' {
                     f(Token::Comma);
                     want = if open == b'{' { Want::Key } else { Want::Value };
@@ -741,7 +766,10 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
         }
         // A value, a key, or the end of an empty list or object.
         match c {
-            b']' | b'}' if (c == b']') == (want == Want::ValueOrClose) && matches!(want, Want::ValueOrClose | Want::KeyOrClose) => {
+            b']' | b'}'
+                if (c == b']') == (want == Want::ValueOrClose)
+                    && matches!(want, Want::ValueOrClose | Want::KeyOrClose) =>
+            {
                 f(Token::Close(c));
                 stack.pop();
                 i += 1;
@@ -754,7 +782,11 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
                 stack.push(c);
                 f(Token::Open(c));
                 i += 1;
-                want = if c == b'{' { Want::KeyOrClose } else { Want::ValueOrClose };
+                want = if c == b'{' {
+                    Want::KeyOrClose
+                } else {
+                    Want::ValueOrClose
+                };
             }
             b'"' => {
                 let start = i;
@@ -767,9 +799,13 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
                             let Some(&x) = b.get(i + 1) else { return end() };
                             let n = if x == b'u' { 6 } else { 2 };
                             let hex = &b[(i + 2).min(b.len())..(i + n).min(b.len())];
-                            if !b"\"\\/bfnrtu".contains(&x) || !hex.iter().all(u8::is_ascii_hexdigit) {
+                            if !b"\"\\/bfnrtu".contains(&x)
+                                || !hex.iter().all(u8::is_ascii_hexdigit)
+                            {
                                 let seq = quote_escape(&b[i..(i + n).min(b.len())]);
-                                return Err(errors::new(format!("invalid escape sequence {seq} in string")));
+                                return Err(errors::new(format!(
+                                    "invalid escape sequence {seq} in string"
+                                )));
                             }
                             if i + n > b.len() {
                                 return end();
@@ -782,7 +818,11 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
                 }
                 i += 1;
                 f(Token::Str(&b[start..i]));
-                want = if matches!(want, Want::Key | Want::KeyOrClose) { Want::Colon } else { Want::After };
+                want = if matches!(want, Want::Key | Want::KeyOrClose) {
+                    Want::Colon
+                } else {
+                    Want::After
+                };
             }
             b'-' | b'0'..=b'9' => {
                 let n = match number_len(&b[i..]) {
@@ -805,7 +845,10 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
                         None => return end(),
                         Some(y) if y != x => {
                             let word = String::from_utf8_lossy(lit);
-                            return bad(i + k, &format!("in literal {word} (expecting {:?})", *x as char));
+                            return bad(
+                                i + k,
+                                &format!("in literal {word} (expecting {:?})", *x as char),
+                            );
                         }
                         _ => {}
                     }
@@ -822,7 +865,13 @@ fn scan<'a>(b: &'a [u8], element: &str, f: &mut dyn FnMut(Token<'a>)) -> Result<
 /// A malformed escape sequence as Go's errors quote it.
 fn quote_escape(seq: &[u8]) -> String {
     match std::str::from_utf8(seq) {
-        Ok(s) if s.chars().all(|c| c != '`' && c != '\u{fffd}' && c != ' ' && crate::strconv::is_print(c)) => format!("`{s}`"),
+        Ok(s)
+            if s.chars().all(|c| {
+                c != '`' && c != '\u{fffd}' && c != ' ' && crate::strconv::is_print(c)
+            }) =>
+        {
+            format!("`{s}`")
+        }
         _ => crate::strconv::quote_bytes(seq),
     }
 }
@@ -912,7 +961,10 @@ pub fn indent(b: &[u8], prefix: &str, indent: &str) -> Result<Vec<u8>> {
             Token::Close(_) => {}
         }
     })?;
-    let end = b.iter().rposition(|c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n')).map_or(0, |i| i + 1);
+    let end = b
+        .iter()
+        .rposition(|c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
+        .map_or(0, |i| i + 1);
     out.extend_from_slice(&b[end..]);
     Ok(out)
 }
@@ -923,7 +975,10 @@ fn unquote(s: &[u8]) -> String {
     if !s.contains(&b'\\') {
         return String::from_utf8_lossy(s).into_owned();
     }
-    let hex4 = |i: usize| s.get(i..i + 4).and_then(|h| u32::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+    let hex4 = |i: usize| {
+        s.get(i..i + 4)
+            .and_then(|h| u32::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok())
+    };
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
@@ -979,7 +1034,11 @@ pub fn parse(b: &[u8]) -> Result<Value> {
     scan(b, "element", &mut |t| match t {
         Token::Open(c) => {
             key_next = c == b'{';
-            let v = if key_next { Value::Object(BTreeMap::new()) } else { Value::Array(Vec::new()) };
+            let v = if key_next {
+                Value::Object(BTreeMap::new())
+            } else {
+                Value::Array(Vec::new())
+            };
             stack.push((v, None));
         }
         Token::Close(_) => {
@@ -1006,7 +1065,9 @@ pub fn parse(b: &[u8]) -> Result<Value> {
                     let n = String::from_utf8_lossy(n);
                     let f = n.parse::<f64>().unwrap_or(f64::INFINITY);
                     if f.is_infinite() {
-                        range.get_or_insert(crate::errorf!("json: cannot unmarshal number {n} into Go value of type float64"));
+                        range.get_or_insert(crate::errorf!(
+                            "json: cannot unmarshal number {n} into Go value of type float64"
+                        ));
                     }
                     Value::Float(f)
                 }
@@ -1065,7 +1126,10 @@ fn parts(b: &[u8]) -> Result<Vec<(String, RawMessage)>> {
             open_at += b[open_at..].iter().position(|x| *x == c).unwrap_or(0) + 1;
             depth -= 1;
             if depth == 1 {
-                out.push((key.take().unwrap_or_default(), RawMessage(b[start..open_at].to_vec())));
+                out.push((
+                    key.take().unwrap_or_default(),
+                    RawMessage(b[start..open_at].to_vec()),
+                ));
             }
         }
         Token::Comma => key_next = object && depth == 1,
@@ -1080,7 +1144,9 @@ pub fn raw_array(b: &[u8]) -> Result<Vec<RawMessage>> {
     match kind_word(b) {
         "array" => Ok(ps.into_iter().map(|p| p.1).collect()),
         "null" => Ok(Vec::new()),
-        k => Err(crate::errorf!("json: cannot unmarshal {k} into Go value of type []jsontext.Value")),
+        k => Err(crate::errorf!(
+            "json: cannot unmarshal {k} into Go value of type []jsontext.Value"
+        )),
     }
 }
 
@@ -1091,7 +1157,9 @@ pub fn raw_members(b: &[u8]) -> Result<Vec<(String, RawMessage)>> {
     match kind_word(b) {
         "object" => Ok(ps),
         "null" => Ok(Vec::new()),
-        k => Err(crate::errorf!("json: cannot unmarshal {k} into Go value of type map[string]jsontext.Value")),
+        k => Err(crate::errorf!(
+            "json: cannot unmarshal {k} into Go value of type map[string]jsontext.Value"
+        )),
     }
 }
 
@@ -1105,7 +1173,10 @@ pub fn parse_string(b: &[u8]) -> Result<String> {
     match parse(b)? {
         Value::String(s) => Ok(s),
         Value::Null => Ok(String::new()),
-        _ => Err(crate::errorf!("json: cannot unmarshal {} into Go value of type string", kind_word(b))),
+        _ => Err(crate::errorf!(
+            "json: cannot unmarshal {} into Go value of type string",
+            kind_word(b)
+        )),
     }
 }
 
@@ -1114,7 +1185,10 @@ pub fn parse_f64(b: &[u8]) -> Result<f64> {
     match parse(b)? {
         Value::Float(f) => Ok(f),
         Value::Null => Ok(0.0),
-        _ => Err(crate::errorf!("json: cannot unmarshal {} into Go value of type float64", kind_word(b))),
+        _ => Err(crate::errorf!(
+            "json: cannot unmarshal {} into Go value of type float64",
+            kind_word(b)
+        )),
     }
 }
 
@@ -1133,8 +1207,14 @@ mod tests {
     #[test]
     fn strings() {
         let s = "a<>&\u{2028}\u{2029}\x00\x01\x08\x0c\n\r\t\x1f\x7f\"\\/é\u{1F600}";
-        assert_eq!(enc(s, true), "\"a\\u003c\\u003e\\u0026\\u2028\\u2029\\u0000\\u0001\\b\\f\\n\\r\\t\\u001f\x7f\\\"\\\\/é😀\"");
-        assert_eq!(enc(s, false), "\"a<>&\\u2028\\u2029\\u0000\\u0001\\b\\f\\n\\r\\t\\u001f\x7f\\\"\\\\/é😀\"");
+        assert_eq!(
+            enc(s, true),
+            "\"a\\u003c\\u003e\\u0026\\u2028\\u2029\\u0000\\u0001\\b\\f\\n\\r\\t\\u001f\x7f\\\"\\\\/é😀\""
+        );
+        assert_eq!(
+            enc(s, false),
+            "\"a<>&\\u2028\\u2029\\u0000\\u0001\\b\\f\\n\\r\\t\\u001f\x7f\\\"\\\\/é😀\""
+        );
     }
 
     #[test]
@@ -1164,12 +1244,21 @@ mod tests {
     #[test]
     fn raw() {
         let s = "{ \"a\" : [ 1 , \"<\u{2028}\\u003c\" ] , \"b\":{ } }";
-        assert_eq!(enc(&RawMessage::from(s), true), r#"{"a":[1,"\u003c\u2028\u003c"],"b":{}}"#);
-        assert_eq!(enc(&RawMessage::from(s), false), r#"{"a":[1,"<\u2028\u003c"],"b":{}}"#);
+        assert_eq!(
+            enc(&RawMessage::from(s), true),
+            r#"{"a":[1,"\u003c\u2028\u003c"],"b":{}}"#
+        );
+        assert_eq!(
+            enc(&RawMessage::from(s), false),
+            r#"{"a":[1,"<\u2028\u003c"],"b":{}}"#
+        );
         assert_eq!(enc(&RawMessage::default(), false), "null");
         for (s, want) in [
             ("{", "unexpected end of JSON input"),
-            ("[1,]", "invalid character ']' looking for beginning of value"),
+            (
+                "[1,]",
+                "invalid character ']' looking for beginning of value",
+            ),
             ("{\"a\" 1}", "invalid character '1' after object key"),
             ("1 2", "invalid character '2' after top-level value"),
             ("01", "invalid character '1' after top-level value"),
@@ -1179,8 +1268,14 @@ mod tests {
             ("\"\\u12g4\"", r"invalid escape sequence `\u12g4` in string"),
             ("-", "unexpected end of JSON input"),
             ("1.", "unexpected end of JSON input"),
-            ("{\"a\":1,}", "invalid character '}' looking for beginning of object key string"),
-            ("{\"a\":1 \"b\"", "invalid character '\"' after object key:value pair"),
+            (
+                "{\"a\":1,}",
+                "invalid character '}' looking for beginning of object key string",
+            ),
+            (
+                "{\"a\":1 \"b\"",
+                "invalid character '\"' after object key:value pair",
+            ),
             ("nul", "unexpected end of JSON input"),
             ("[}", "invalid character '}' looking for beginning of value"),
             ("x", "invalid character 'x' looking for beginning of value"),
@@ -1191,7 +1286,12 @@ mod tests {
 
     #[test]
     fn indents() {
-        let got = indent(br#"{"a":[],"b":{},"c":[1,{"d":[ ]}], "e" : "x:,{" }"#, "", "  ").unwrap();
+        let got = indent(
+            br#"{"a":[],"b":{},"c":[1,{"d":[ ]}], "e" : "x:,{" }"#,
+            "",
+            "  ",
+        )
+        .unwrap();
         let want = "{\n  \"a\": [],\n  \"b\": {},\n  \"c\": [\n    1,\n    {\n      \"d\": []\n    }\n  ],\n  \"e\": \"x:,{\"\n}";
         assert_eq!(String::from_utf8(got).unwrap(), want);
         assert_eq!(indent(b" [1] \n ", "", "  ").unwrap(), b"[\n  1\n] \n ");
@@ -1209,15 +1309,25 @@ mod tests {
 
     #[test]
     fn parses() {
-        let v = parse(br#" {"b":[1,"x\u00e9\ud83d\ude00\ud800",true,null],"a":{"c":1},"a":2} "#).unwrap();
-        assert_eq!(enc(&v, true), "{\"a\":2,\"b\":[1,\"xé😀\u{fffd}\",true,null]}");
+        let v = parse(br#" {"b":[1,"x\u00e9\ud83d\ude00\ud800",true,null],"a":{"c":1},"a":2} "#)
+            .unwrap();
+        assert_eq!(
+            enc(&v, true),
+            "{\"a\":2,\"b\":[1,\"xé😀\u{fffd}\",true,null]}"
+        );
         let raw = raw_array(br#"[ 1 , {"a" : [2]}, [ ], "]" ]"#).unwrap();
         let got: Vec<_> = raw.iter().map(RawMessage::as_str).collect();
         assert_eq!(got, ["1", r#"{"a" : [2]}"#, "[ ]", "\"]\""]);
         let ms = raw_members(br#"{"a" : "{", "b": {"c":{}} , "d":[1]}"#).unwrap();
         let got: Vec<_> = ms.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
         assert_eq!(got, [("a", "\"{\""), ("b", r#"{"c":{}}"#), ("d", "[1]")]);
-        assert_eq!(raw_array(b"{}").unwrap_err().to_string(), "json: cannot unmarshal object into Go value of type []jsontext.Value");
-        assert_eq!(parse(b"[1 2]").unwrap_err().to_string(), "invalid character '2' after array element");
+        assert_eq!(
+            raw_array(b"{}").unwrap_err().to_string(),
+            "json: cannot unmarshal object into Go value of type []jsontext.Value"
+        );
+        assert_eq!(
+            parse(b"[1 2]").unwrap_err().to_string(),
+            "invalid character '2' after array element"
+        );
     }
 }

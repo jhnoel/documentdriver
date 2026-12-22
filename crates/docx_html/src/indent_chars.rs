@@ -37,7 +37,10 @@ impl gostd::ErrorValue for AttrError {
 
 /// attr_err is an AttrError refusing attribute attr with msg.
 pub(crate) fn attr_err(attr: &str, msg: String) -> gostd::Error {
-    gostd::Error::of(AttrError { attr: attr.to_string(), msg })
+    gostd::Error::of(AttrError {
+        attr: attr.to_string(),
+        msg,
+    })
 }
 
 /// indentCharsErr is a refusal of a data-indent-chars value.
@@ -57,21 +60,33 @@ pub fn parse_indent_chars(s: &str) -> gostd::Result<IndentChars> {
         _ => s,
     };
     for part in s.split(';') {
-        let pair = part.split_once(':').map(|(k, v)| (trim_space(k), trim_space(v)));
+        let pair = part
+            .split_once(':')
+            .map(|(k, v)| (trim_space(k), trim_space(v)));
         let Some((key, num)) = pair.filter(|(k, _)| !k.is_empty()) else {
-            return Err(indent_chars_err("is key:number pairs separated by ; (left:2;first-line:-1.5)"));
+            return Err(indent_chars_err(
+                "is key:number pairs separated by ; (left:2;first-line:-1.5)",
+            ));
         };
         let slot = match key {
             "left" => &mut out.left,
             "right" => &mut out.right,
             "first-line" => &mut out.first_line,
-            _ => return Err(indent_chars_err(format!("unknown key {}; the keys are left, right and first-line", quote(key)))),
+            _ => {
+                return Err(indent_chars_err(format!(
+                    "unknown key {}; the keys are left, right and first-line",
+                    quote(key)
+                )));
+            }
         };
         if slot.ok {
             return Err(indent_chars_err(format!("key {key} is given twice")));
         }
         let Some(v) = parse_hundredths(num) else {
-            return Err(indent_chars_err(format!("{key}: {} is not a number of characters in hundredths (2, 1.5, -0.25)", quote(num))));
+            return Err(indent_chars_err(format!(
+                "{key}: {} is not a number of characters in hundredths (2, 1.5, -0.25)",
+                quote(num)
+            )));
         };
         *slot = some(v);
     }
@@ -94,7 +109,8 @@ pub(crate) fn parse_hundredths(s: &str) -> Option<i64> {
         return None;
     }
     // At most ten digits and two: no overflow.
-    let v = whole.parse::<i64>().ok()? * 100 + format!("{:0<2}", frac.unwrap_or("")).parse::<i64>().ok()?;
+    let v = whole.parse::<i64>().ok()? * 100
+        + format!("{:0<2}", frac.unwrap_or("")).parse::<i64>().ok()?;
     let v = if neg { -v } else { v };
     i32::try_from(v).ok().map(i64::from)
 }
@@ -108,11 +124,15 @@ pub(crate) fn check_indent_chars(s: &str, css: &str) -> gostd::Result<()> {
     let decls = declarations(css)?;
     // Each key with the paragraph CSS property that states the same
     // indent as a length.
-    for (key, property, set) in
-        [("left", "margin-left", ic.left.ok), ("right", "margin-right", ic.right.ok), ("first-line", "text-indent", ic.first_line.ok)]
-    {
+    for (key, property, set) in [
+        ("left", "margin-left", ic.left.ok),
+        ("right", "margin-right", ic.right.ok),
+        ("first-line", "text-indent", ic.first_line.ok),
+    ] {
         if set && decls.iter().any(|d| d.name == property) {
-            return Err(indent_chars_err(format!("{key} is given both in characters and as {property}; give each indent one way")));
+            return Err(indent_chars_err(format!(
+                "{key} is given both in characters and as {property}; give each indent one way"
+            )));
         }
     }
     Ok(())
@@ -122,7 +142,11 @@ pub(crate) fn check_indent_chars(s: &str, css: &str) -> gostd::Result<()> {
 /// of ic, each named as side names it (model.Side: w:startChars in a
 /// Strict part): a first line of zero or more is w:firstLineChars, a
 /// negative one w:hangingChars of its magnitude.
-pub(crate) fn indent_chars_into(indent: &mut BTreeMap<String, i64>, ic: IndentChars, side: &dyn Fn(&str) -> String) {
+pub(crate) fn indent_chars_into(
+    indent: &mut BTreeMap<String, i64>,
+    ic: IndentChars,
+    side: &dyn Fn(&str) -> String,
+) {
     if ic.left.ok {
         indent.insert(side("leftChars"), ic.left.v);
     }
@@ -130,7 +154,11 @@ pub(crate) fn indent_chars_into(indent: &mut BTreeMap<String, i64>, ic: IndentCh
         indent.insert(side("rightChars"), ic.right.v);
     }
     if ic.first_line.ok {
-        let (name, v) = if ic.first_line.v < 0 { ("hangingChars", ic.first_line.v.wrapping_neg()) } else { ("firstLineChars", ic.first_line.v) };
+        let (name, v) = if ic.first_line.v < 0 {
+            ("hangingChars", ic.first_line.v.wrapping_neg())
+        } else {
+            ("firstLineChars", ic.first_line.v)
+        };
         indent.insert(name.to_string(), v);
     }
 }
@@ -142,15 +170,40 @@ mod tests {
     #[test]
     fn indent_chars_values() {
         let ic = parse_indent_chars(" left : 2 ;first-line:-1.5; ").expect("parses");
-        assert_eq!(ic, IndentChars { left: some(200), right: Opt::default(), first_line: some(-150) });
+        assert_eq!(
+            ic,
+            IndentChars {
+                left: some(200),
+                right: Opt::default(),
+                first_line: some(-150)
+            }
+        );
         for (input, want) in [
-            ("", "data-indent-chars: is key:number pairs separated by ; (left:2;first-line:-1.5)"),
-            (";;", "data-indent-chars: is key:number pairs separated by ; (left:2;first-line:-1.5)"),
-            ("top:1", "data-indent-chars: unknown key \"top\"; the keys are left, right and first-line"),
-            ("left:1;left:2", "data-indent-chars: key left is given twice"),
-            ("left:1.234", "data-indent-chars: left: \"1.234\" is not a number of characters in hundredths (2, 1.5, -0.25)"),
+            (
+                "",
+                "data-indent-chars: is key:number pairs separated by ; (left:2;first-line:-1.5)",
+            ),
+            (
+                ";;",
+                "data-indent-chars: is key:number pairs separated by ; (left:2;first-line:-1.5)",
+            ),
+            (
+                "top:1",
+                "data-indent-chars: unknown key \"top\"; the keys are left, right and first-line",
+            ),
+            (
+                "left:1;left:2",
+                "data-indent-chars: key left is given twice",
+            ),
+            (
+                "left:1.234",
+                "data-indent-chars: left: \"1.234\" is not a number of characters in hundredths (2, 1.5, -0.25)",
+            ),
         ] {
-            assert_eq!(parse_indent_chars(input).expect_err(input).to_string(), want);
+            assert_eq!(
+                parse_indent_chars(input).expect_err(input).to_string(),
+                want
+            );
         }
         assert_eq!(parse_hundredths("-21474836.48"), Some(-2147483648));
         assert_eq!(parse_hundredths("0.5"), Some(50));

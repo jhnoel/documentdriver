@@ -70,7 +70,11 @@ impl<'a> ScanNode<'a> {
     /// name returns an element's qualified name as written, or a processing
     /// instruction's target.
     pub fn name(self) -> &'a str {
-        if self.kind == Kind::PINode { pi_target(self.raw()) } else { self.qname }
+        if self.kind == Kind::PINode {
+            pi_target(self.raw())
+        } else {
+            self.qname
+        }
     }
 
     /// prefix returns the prefix of an element's name, or "" if unprefixed.
@@ -118,7 +122,13 @@ impl<'a> ScanNode<'a> {
     /// raw_attrs iterates over an element's attributes as written.
     fn raw_attrs(self) -> RawAttrs<'a> {
         let from = self.start + 1 + self.qname.len();
-        RawAttrs { rest: if self.kind == Kind::ElementNode { &self.src[from..self.tag_end] } else { "" } }
+        RawAttrs {
+            rest: if self.kind == Kind::ElementNode {
+                &self.src[from..self.tag_end]
+            } else {
+                ""
+            },
+        }
     }
 
     /// has_attrs reports whether an element has an attribute, namespace
@@ -130,7 +140,9 @@ impl<'a> ScanNode<'a> {
     /// attr returns the decoded value of the attribute with qualified name
     /// qname as written (for example "r:id").
     pub fn attr(self, qname: &str) -> Option<Cow<'a, str>> {
-        self.raw_attrs().find(|a| a.0 == qname).map(|a| decode_attr(a.1))
+        self.raw_attrs()
+            .find(|a| a.0 == qname)
+            .map(|a| decode_attr(a.1))
     }
 
     /// attrs_seq yields an element's attributes in document order, namespace
@@ -214,7 +226,11 @@ impl<'a> ScanStack<'a> {
             let (p, l) = split_q_name(name);
             decl_of(name).is_none()
                 && l == local
-                && if p.is_empty() { uri.is_empty() } else { self.lookup(p) == Some(uri) }
+                && if p.is_empty() {
+                    uri.is_empty()
+                } else {
+                    self.lookup(p) == Some(uri)
+                }
         })?;
         Some(decode_attr(raw))
     }

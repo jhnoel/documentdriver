@@ -59,7 +59,8 @@ fn border_css(s: Node) -> Option<String> {
         "single" | "triple" | "wave" | "doubleWave" => "solid",
         _ => return None,
     };
-    let width = docx_model::parse_u32(&docx_model::attr_or(s, "sz")).map_or(0.5, |sz| f64::from(sz) / 8.0);
+    let width =
+        docx_model::parse_u32(&docx_model::attr_or(s, "sz")).map_or(0.5, |sz| f64::from(sz) / 8.0);
     let color = docx_model::attr(s, "color").filter(|col| col.len() == 6 && all_hex(col));
     let color = color.map_or("currentColor".to_string(), |col| format!("#{col}"));
     Some(format!("{}pt {style} {color}", format_float(width)))
@@ -73,9 +74,12 @@ fn border_css(s: Node) -> Option<String> {
 /// snapshot stands in for the properties.
 pub(crate) fn table_css(n: Node, tag: &str, original: bool) -> String {
     let mut b = String::new();
-    let Some(mut p) = docx_model::child_w(n, tag) else { return b };
+    let Some(mut p) = docx_model::child_w(n, tag) else {
+        return b;
+    };
     if original {
-        let old = docx_model::child_w(p, &format!("{tag}Change")).and_then(|ch| docx_model::child_w(ch, tag));
+        let old = docx_model::child_w(p, &format!("{tag}Change"))
+            .and_then(|ch| docx_model::child_w(ch, tag));
         p = old.unwrap_or(p);
     }
     for c in p.children_seq() {
@@ -99,7 +103,9 @@ pub(crate) fn table_css(n: Node, tag: &str, original: bool) -> String {
                 _ => {}
             },
             "shd" => {
-                if let Some(fill) = docx_model::attr(c, "fill").filter(|v| v.len() == 6 && all_hex(v)) {
+                if let Some(fill) =
+                    docx_model::attr(c, "fill").filter(|v| v.len() == 6 && all_hex(v))
+                {
                     put(&mut b, &["background-color:#", &fill, ";"]);
                 }
             }
@@ -116,7 +122,14 @@ pub(crate) fn table_css(n: Node, tag: &str, original: bool) -> String {
             "cantSplit" if !is_off(&v) => b.push_str("break-inside:avoid;"),
             "tblCellSpacing" => {
                 if let Some(w) = length_pt(c, "w") {
-                    put(&mut b, &["border-collapse:separate;border-spacing:", &format_float(w), "pt;"]);
+                    put(
+                        &mut b,
+                        &[
+                            "border-collapse:separate;border-spacing:",
+                            &format_float(w),
+                            "pt;",
+                        ],
+                    );
                 }
             }
             "tcMar" | "tblCellMar" => {
@@ -145,9 +158,14 @@ pub fn table_inventory(x: &docx_model::XML) -> Vec<Value> {
     let mut out = Vec::new();
     for (ti, t) in tables(x).into_iter().enumerate() {
         let at = format!("table:{}", ti + 1);
-        let cols = docx_model::child_w(t, "tblGrid").map(|g| children_w(g, "gridCol")).unwrap_or_default();
+        let cols = docx_model::child_w(t, "tblGrid")
+            .map(|g| children_w(g, "gridCol"))
+            .unwrap_or_default();
         let twips = |&col: &Node| docx_model::twips_measure(&docx_model::attr_or(col, "w"));
-        let grid = cols.iter().map(|col| twips(col).map_or(Value::Null, Value::Int)).collect();
+        let grid = cols
+            .iter()
+            .map(|col| twips(col).map_or(Value::Null, Value::Int))
+            .collect();
         let mut rows = Vec::new();
         for (ri, r) in children_w(t, "tr").into_iter().enumerate() {
             let ra = format!("{at}/row:{}", ri + 1);
@@ -161,9 +179,12 @@ pub fn table_inventory(x: &docx_model::XML) -> Vec<Value> {
             for (ci, c) in children_w(r, "tc").into_iter().enumerate() {
                 let tcpr = docx_model::child_w(c, "tcPr");
                 let span = tcpr.and_then(|tcpr| docx_model::child_w(tcpr, "gridSpan"));
-                let span = span.and_then(|gs| docx_model::parse_u64(&docx_model::attr_or(gs, "val"))).unwrap_or(1);
+                let span = span
+                    .and_then(|gs| docx_model::parse_u64(&docx_model::attr_or(gs, "val")))
+                    .unwrap_or(1);
                 let merge = tcpr.and_then(|tcpr| docx_model::child_w(tcpr, "vMerge"));
-                let merge = merge.map(|vm| docx_model::attr(vm, "val").unwrap_or("continue".into()));
+                let merge =
+                    merge.map(|vm| docx_model::attr(vm, "val").unwrap_or("continue".into()));
                 let n = ci as i64 + 1;
                 cells.push(object([
                     ("id", format!("{ra}/cell:{n}").into()),
@@ -194,14 +215,21 @@ pub fn table_inventory(x: &docx_model::XML) -> Vec<Value> {
 
 /// object is the JSON object of members.
 fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
-    Value::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+    Value::Object(
+        members
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect(),
+    )
 }
 
 /// properties lists a property container's child elements (except
 /// tracked change records) by local name, each as propertyValue shows it.
 pub(crate) fn properties(n: Node, tag: &str) -> BTreeMap<String, Value> {
     let mut props = BTreeMap::new();
-    let Some(p) = docx_model::child_w(n, tag) else { return props };
+    let Some(p) = docx_model::child_w(n, tag) else {
+        return props;
+    };
     // Not the white space of pretty-printed XML (docxdriver shows it as "").
     for c in p.children_seq().filter(|&c| docx_model::is_element(c)) {
         let name = local_name(c);
@@ -224,7 +252,10 @@ pub(crate) fn property_value(n: Node, depth: i64) -> BTreeMap<String, Value> {
     let mut v = attr_map(n);
     if depth < MAX_PROPERTY_DEPTH {
         for c in n.children_seq().filter(|&c| docx_model::is_element(c)) {
-            v.insert(local_name(c).to_string(), property_value(c, depth + 1).into());
+            v.insert(
+                local_name(c).to_string(),
+                property_value(c, depth + 1).into(),
+            );
         }
     }
     v
@@ -251,13 +282,23 @@ pub fn attr_map(n: impl Into<Option<Node>>) -> BTreeMap<String, Value> {
 /// (HiddenTables).
 pub fn agent_table_inventory(x: &docx_model::XML) -> Vec<Value> {
     let shown = tables(x).into_iter().map(table_shown);
-    let mut out: Vec<Value> = table_inventory(x).into_iter().zip(shown).filter(|(_, shown)| *shown).map(|(t, _)| t).collect();
+    let mut out: Vec<Value> = table_inventory(x)
+        .into_iter()
+        .zip(shown)
+        .filter(|(_, shown)| *shown)
+        .map(|(t, _)| t)
+        .collect();
     for row in out.iter_mut().flat_map(|t| items(t, "rows")) {
         for cell in items(row, "cells") {
             if let Value::Object(cell) = cell {
                 cell.remove("id");
                 cell.remove("physical_index");
-                cell.retain(|k, v| !matches!((k.as_str(), v), ("grid_span", Value::Int(1)) | ("logical", Value::Bool(true))));
+                cell.retain(|k, v| {
+                    !matches!(
+                        (k.as_str(), v),
+                        ("grid_span", Value::Int(1)) | ("logical", Value::Bool(true))
+                    )
+                });
             }
         }
         if let Value::Object(row) = row {
@@ -281,7 +322,10 @@ fn items<'a>(v: &'a mut Value, key: &str) -> &'a mut [Value] {
 /// HiddenTables returns the addresses of the body tables read's markup
 /// does not show (TableShown), which the agent inventory leaves out.
 pub fn hidden_tables(x: &docx_model::XML) -> Vec<String> {
-    let hidden = tables(x).into_iter().enumerate().filter(|&(_, t)| !table_shown(t));
+    let hidden = tables(x)
+        .into_iter()
+        .enumerate()
+        .filter(|&(_, t)| !table_shown(t));
     hidden.map(|(i, _)| format!("table:{}", i + 1)).collect()
 }
 
@@ -322,14 +366,17 @@ pub(crate) fn json_uint(v: u64) -> Value {
 /// cell (w:trPr/w:gridBefore), as the table operations' grid model reads
 /// it.
 pub fn grid_before(tr: Node) -> u64 {
-    let gb = docx_model::child_w(tr, "trPr").and_then(|trpr| docx_model::child_w(trpr, "gridBefore"));
+    let gb =
+        docx_model::child_w(tr, "trPr").and_then(|trpr| docx_model::child_w(trpr, "gridBefore"));
     gb.map_or(0, |gb| grid_before_val(&docx_model::attr_or(gb, "val")))
 }
 
 /// gridBeforeVal reads a w:gridBefore val: 0 when it is not a count up to
 /// 65536.
 pub(crate) fn grid_before_val(v: &str) -> u64 {
-    docx_model::parse_u32(v).filter(|&n| n <= 1 << 16).map_or(0, u64::from)
+    docx_model::parse_u32(v)
+        .filter(|&n| n <= 1 << 16)
+        .map_or(0, u64::from)
 }
 
 #[cfg(test)]
@@ -340,7 +387,9 @@ mod tests {
     /// table parses a document whose body is a table with these contents.
     fn table(inner: &str) -> Rc<docx_model::XML> {
         let ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-        let doc = format!("<w:document xmlns:w=\"{ns}\"><w:body><w:tbl>{inner}</w:tbl></w:body></w:document>");
+        let doc = format!(
+            "<w:document xmlns:w=\"{ns}\"><w:body><w:tbl>{inner}</w:tbl></w:body></w:document>"
+        );
         docx_model::parse_xml(doc.as_bytes()).unwrap()
     }
 
@@ -353,10 +402,22 @@ mod tests {
             "<w:tc><w:tcPr><w:gridSpan w:val=\"2\"/><w:vMerge/></w:tcPr></w:tc><w:tc/></w:tr>",
         ));
         let full = &table_inventory(&x)[0];
-        assert_eq!(full.get("grid_twips"), Some(&Value::Array(vec![Value::Int(100), Value::Null])));
-        let top = full.get("properties").and_then(|p| p.get("tblBorders")).and_then(|b| b.get("top"));
-        assert_eq!(top, Some(&object([("val", "single".into()), ("sz", "12".into())])));
-        assert_eq!(full.get("properties").and_then(|p| p.get("tblPrChange")), None);
+        assert_eq!(
+            full.get("grid_twips"),
+            Some(&Value::Array(vec![Value::Int(100), Value::Null]))
+        );
+        let top = full
+            .get("properties")
+            .and_then(|p| p.get("tblBorders"))
+            .and_then(|b| b.get("top"));
+        assert_eq!(
+            top,
+            Some(&object([("val", "single".into()), ("sz", "12".into())]))
+        );
+        assert_eq!(
+            full.get("properties").and_then(|p| p.get("tblPrChange")),
+            None
+        );
         let agent = agent_table_inventory(&x);
         let row = &agent[0].get("rows").and_then(Value::as_array).unwrap()[0];
         assert_eq!(row.get("id"), None);
@@ -379,7 +440,17 @@ mod tests {
 
     #[test]
     fn numbers() {
-        assert_eq!(json_uint(u64::MAX), Value::Number(Number("18446744073709551615".into())));
-        assert_eq!((grid_before_val("65536"), grid_before_val("65537"), grid_before_val("-1")), (65536, 0, 0));
+        assert_eq!(
+            json_uint(u64::MAX),
+            Value::Number(Number("18446744073709551615".into()))
+        );
+        assert_eq!(
+            (
+                grid_before_val("65536"),
+                grid_before_val("65537"),
+                grid_before_val("-1")
+            ),
+            (65536, 0, 0)
+        );
     }
 }

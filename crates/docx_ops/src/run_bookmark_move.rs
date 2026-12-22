@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// BookmarkMove is bookmark.move (docxdriver's bookmark_move).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct BookmarkMove {
     #[tag(json = "at")]
     pub at: BookmarkAddress,
@@ -49,6 +48,14 @@ impl BookmarkMove {
         })?;
         let h = env.story_handle(&b.part)?;
         remove_bookmark(&h, &b)?;
-        env.place_bookmark(&part, p, &pid, &b.id, &b.name, self.select.as_ref(), self.occurrence.as_ref())
+        env.place_bookmark(
+            &part,
+            p,
+            &pid,
+            &b.id,
+            &b.name,
+            self.select.as_ref(),
+            self.occurrence.as_ref(),
+        )
     }
 }

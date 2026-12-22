@@ -38,7 +38,13 @@ pub(crate) fn declared_paragraph_css(a: &docx_html::ParaAttrs) -> BTreeSet<Strin
 /// style (has false: the paragraph names none), and that the block
 /// element a leaves out: their values (and, for an indent, its character
 /// units) differ from what the paragraph inherits.
-pub(crate) fn omitted_properties(a: &docx_html::ParaAttrs, p: Node, styles: &docx_view::Styles, style: &str, has: bool) -> Vec<String> {
+pub(crate) fn omitted_properties(
+    a: &docx_html::ParaAttrs,
+    p: Node,
+    styles: &docx_view::Styles,
+    style: &str,
+    has: bool,
+) -> Vec<String> {
     let Some(ppr) = docx_model::child_w(p, "pPr") else {
         return Vec::new();
     };
@@ -77,7 +83,11 @@ pub(crate) fn indent_chars(s: &str) -> docx_html::IndentChars {
 /// attributes that set each of names directly (directParagraphAttrs; a
 /// line height's w:lineRule goes with its w:line), and an element left
 /// with no attribute and no content.
-pub(crate) fn remove_properties(h: &ooxml_edit::Handle, ppr: Node, names: &[String]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn remove_properties(
+    h: &ooxml_edit::Handle,
+    ppr: Node,
+    names: &[String],
+) -> std::result::Result<(), gostd::Error> {
     for name in names {
         let Some((local, attrs)) = DIRECT_PARAGRAPH_ATTRS.get(name.as_str()) else {
             continue;
@@ -85,7 +95,11 @@ pub(crate) fn remove_properties(h: &ooxml_edit::Handle, ppr: Node, names: &[Stri
         let Some(el) = docx_model::child_w(ppr, local) else {
             continue;
         };
-        let line_rule: &[&str] = if name == "line-height" { &["lineRule"] } else { &[] };
+        let line_rule: &[&str] = if name == "line-height" {
+            &["lineRule"]
+        } else {
+            &[]
+        };
         for local in attrs.iter().chain(line_rule) {
             if docx_model::attr(el, local).is_some() {
                 h.remove_node_attr(el, &qname(el, local))?;

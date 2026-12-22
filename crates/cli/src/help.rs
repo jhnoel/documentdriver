@@ -39,12 +39,22 @@ pub type TypeNamer<'a> = &'a dyn Fn(&Type) -> String;
 /// type_name. A field type_name calls "object" or "list of object" also
 /// lists the fields of that object.
 pub fn field_docs(spec: &dyn PlanStruct, type_namer: Option<TypeNamer<'_>>) -> Vec<FieldDoc> {
-    docs(&spec.plan_fields(), type_namer.unwrap_or(&type_name), "", &mut vec![spec.plan_type_id()])
+    docs(
+        &spec.plan_fields(),
+        type_namer.unwrap_or(&type_name),
+        "",
+        &mut vec![spec.plan_type_id()],
+    )
 }
 
 /// field_docs for the fields named under prefix. seen holds the struct
 /// types being described, so a type that holds itself is listed once.
-fn docs(fields: &[Field], namer: TypeNamer<'_>, prefix: &str, seen: &mut Vec<TypeId>) -> Vec<FieldDoc> {
+fn docs(
+    fields: &[Field],
+    namer: TypeNamer<'_>,
+    prefix: &str,
+    seen: &mut Vec<TypeId>,
+) -> Vec<FieldDoc> {
     let mut out = Vec::new();
     for f in fields {
         if f.name == "op" {
@@ -65,7 +75,10 @@ fn docs(fields: &[Field], namer: TypeNamer<'_>, prefix: &str, seen: &mut Vec<Typ
         }
         let variants = f.tag.get("enum");
         if !variants.is_empty() {
-            fd.enum_ = variants.split(',').map(|e| e.split('=').next().unwrap_or(e).to_string()).collect();
+            fd.enum_ = variants
+                .split(',')
+                .map(|e| e.split('=').next().unwrap_or(e).to_string())
+                .collect();
         }
         if let Some((sub, sep)) = object_of(&t, &fd.type_)
             && !seen.contains(&sub.id)
@@ -106,7 +119,10 @@ pub fn type_name(t: &Type) -> String {
     if let Some(help) = &t.help {
         return help.clone();
     }
-    let elem = || t.elem().map_or_else(|| "value".to_string(), |e| type_name(&e));
+    let elem = || {
+        t.elem()
+            .map_or_else(|| "value".to_string(), |e| type_name(&e))
+    };
     match t.kind {
         TypeKind::Pointer => elem(),
         TypeKind::String => "string".to_string(),
@@ -130,10 +146,18 @@ pub fn ops_help(tool: &str, intro: &str, ops: &[OpDoc]) -> String {
         b += gostd::strings::trim_space(intro);
         b += "\n\n";
     }
-    let width = ops.iter().map(|op| op.name.chars().count()).max().unwrap_or(0);
+    let width = ops
+        .iter()
+        .map(|op| op.name.chars().count())
+        .max()
+        .unwrap_or(0);
     for op in ops {
         let names = |required: bool| -> Vec<&str> {
-            op.fields.iter().filter(|f| f.required == required).map(|f| f.name.as_str()).collect()
+            op.fields
+                .iter()
+                .filter(|f| f.required == required)
+                .map(|f| f.name.as_str())
+                .collect()
         };
         let mut line = names(true).join(", ");
         let opt = names(false);
@@ -145,7 +169,10 @@ pub fn ops_help(tool: &str, intro: &str, ops: &[OpDoc]) -> String {
         }
         b += &format!("{:<width$}  {line}\n", op.name);
     }
-    b += &format!("\n`{}` gives one operation's fields, types and rules.\n", spell(tool, "help <op>"));
+    b += &format!(
+        "\n`{}` gives one operation's fields, types and rules.\n",
+        spell(tool, "help <op>")
+    );
     b
 }
 
@@ -173,7 +200,11 @@ pub fn op_help(op: &OpDoc) -> String {
 /// Writes one field's line of `help <op>`, indented and padded to width,
 /// then the fields of the object it holds, two spaces further in.
 fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
-    let kind = if f.enum_.is_empty() { f.type_.clone() } else { f.enum_.join("|") };
+    let kind = if f.enum_.is_empty() {
+        f.type_.clone()
+    } else {
+        f.enum_.join("|")
+    };
     let need = if f.required {
         "required".to_string()
     } else if !f.default.is_empty() {
@@ -187,6 +218,11 @@ fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
     }
     b.push('\n');
     for sub in &f.fields {
-        write_field_help(b, sub, &format!("{indent}  "), width.saturating_sub(2).max(1));
+        write_field_help(
+            b,
+            sub,
+            &format!("{indent}  "),
+            width.saturating_sub(2).max(1),
+        );
     }
 }

@@ -8,7 +8,11 @@ impl Env {
     /// footnote, endnote or comment, which textParagraph finds) is refused by
     /// name, operation_failed at at naming the part, never not_found; an
     /// address found nowhere keeps env.paragraph's not_found.
-    pub(crate) fn body_paragraph(&self, at: &ParagraphAddress, op: &str) -> std::result::Result<(Node, String), gostd::Error> {
+    pub(crate) fn body_paragraph(
+        &self,
+        at: &ParagraphAddress,
+        op: &str,
+    ) -> std::result::Result<(Node, String), gostd::Error> {
         let err = match self.paragraph(at) {
             Ok(found) => return Ok(found),
             Err(err) => err,
@@ -17,7 +21,13 @@ impl Env {
             && part != self.work().document_part()
         {
             let story = part.strip_prefix('/').unwrap_or(&part);
-            return Err(reject("operation_failed", "at", format!("paragraph {id} is in {story}; {op} takes paragraphs of the main document only")));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "paragraph {id} is in {story}; {op} takes paragraphs of the main document only"
+                ),
+            ));
         }
         Err(err)
     }

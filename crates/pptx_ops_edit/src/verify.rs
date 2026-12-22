@@ -47,7 +47,11 @@ impl plan::Units for Units {
 
     /// Describe implements plan.Units.
     fn describe(&self, n: Node) -> String {
-        if is_object(n) { format!("object s{}", object_id(n)) } else { n.name().to_string() }
+        if is_object(n) {
+            format!("object s{}", object_id(n))
+        } else {
+            n.name().to_string()
+        }
     }
 }
 

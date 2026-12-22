@@ -23,7 +23,12 @@ fn walk(dir: &FsPath, root: &FsPath, out: &mut BTreeMap<String, PathBuf>) {
         if path.is_dir() {
             walk(&path, root, out);
         } else {
-            let name = path.strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/");
+            let name = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .replace('\\', "/");
             out.insert(name, path);
         }
     }
@@ -36,7 +41,10 @@ fn deck(name: &str, over: &[(&str, String)]) -> Rc<Workspace> {
     let mut files = BTreeMap::new();
     walk(&decks.join("minimal"), &decks.join("minimal"), &mut files);
     walk(&decks.join(name), &decks.join(name), &mut files);
-    let mut parts: Vec<(String, Vec<u8>)> = files.into_iter().map(|(n, p)| (n, std::fs::read(p).unwrap())).collect();
+    let mut parts: Vec<(String, Vec<u8>)> = files
+        .into_iter()
+        .map(|(n, p)| (n, std::fs::read(p).unwrap()))
+        .collect();
     parts.push(("ppt/media/image1.png".into(), b"png".to_vec()));
     let mut zip = gostd::zip::Writer::new(Vec::new());
     for (name, mut data) in parts {
@@ -80,7 +88,9 @@ fn raw(w: &Workspace, addr: &str) -> Node {
 /// at returns the element at path p under e, for deliberate, undeclared
 /// mutation.
 fn at(e: Node, p: &Path) -> Node {
-    p.0.iter().fold(e, |e, n| e.elements().into_iter().find(|&c| n.matches(c)).unwrap())
+    p.0.iter().fold(e, |e, n| {
+        e.elements().into_iter().find(|&c| n.matches(c)).unwrap()
+    })
 }
 
 fn text(b: Vec<u8>) -> String {
@@ -90,7 +100,10 @@ fn text(b: Vec<u8>) -> String {
 fn want_err<T>(r: Result<T, Error>, is: Error, contains: &str) {
     match r {
         Ok(_) => panic!("no error, want {is}"),
-        Err(err) => assert!(err.is(&is) && err.to_string().contains(contains), "error {err}, want {is} with {contains:?}"),
+        Err(err) => assert!(
+            err.is(&is) && err.to_string().contains(contains),
+            "error {err}, want {is} with {contains:?}"
+        ),
     }
 }
 

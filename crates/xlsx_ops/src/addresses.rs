@@ -1,10 +1,9 @@
-use xlsx_formula::RangeKind;
 use gostd::ErrorValue;
+use xlsx_formula::RangeKind;
 use xlsx_model::{REF_NAME, REF_RANGE, REF_SHEET, REF_TABLE};
 
 /// CellAddress is one cell: "Budget!B2".
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CellAddress {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -19,8 +18,7 @@ pub struct CellAddress {
 /// RangeAddress is a cell, an area, whole rows or whole columns:
 /// "Budget!B2", "Budget!A1:D10", "Budget!5:7", "Budget!C:E". R1..C2 are
 /// its bounds (whole rows cover every column, whole columns every row).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RangeAddress {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -42,8 +40,7 @@ pub struct RangeAddress {
 
 /// RowsAddress is a run of whole rows: "Budget!5:7" ("Budget!5:5" for
 /// one).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RowsAddress {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -56,8 +53,7 @@ pub struct RowsAddress {
 }
 
 /// ColsAddress is a run of whole columns: "Budget!C:E".
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ColsAddress {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -71,8 +67,7 @@ pub struct ColsAddress {
 
 /// TextScope is where text.replace looks: a range (as RangeAddress) or a
 /// whole sheet ("sheet:Budget", Whole).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TextScope {
     #[tag(embed)]
     pub range_address: RangeAddress,
@@ -82,8 +77,7 @@ pub struct TextScope {
 
 /// SheetAddress is a sheet: "sheet:Budget", or "$name", an earlier
 /// sheet.add's `as` (Alias set until the runner resolves it).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SheetAddress {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -95,8 +89,7 @@ pub struct SheetAddress {
 
 /// NameAddress is a defined name: "name:Tax_Rate" (workbook scope) or
 /// "name:Budget!Local" (Sheet the scope).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct NameAddress {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -107,8 +100,7 @@ pub struct NameAddress {
 }
 
 /// NameScope is a defined name's scope: "workbook", or "sheet:Budget".
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct NameScope {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -118,8 +110,7 @@ pub struct NameScope {
 }
 
 /// Position is before or after, for insert ops.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct Position(pub String);
 
 /// The positions.
@@ -129,24 +120,43 @@ pub const AFTER: &str = "after";
 /// addressString returns v's string, or records invalid_plan.
 pub(crate) fn address_string(d: &mut cli::Decoder, v: &cli::Value, path: &str) -> Option<String> {
     if v.kind != cli::Kind::String {
-        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an address string, found {}", v.kind));
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            format!("expected an address string, found {}", v.kind),
+        );
         return None;
     }
     Some(v.str.clone())
 }
 
 /// badAddress records invalid_operation for an address.
-pub(crate) fn bad_address(d: &mut cli::Decoder, v: &cli::Value, path: &str, err: Option<&gostd::Error>, want: &str) {
+pub(crate) fn bad_address(
+    d: &mut cli::Decoder,
+    v: &cli::Value,
+    path: &str,
+    err: Option<&gostd::Error>,
+    want: &str,
+) {
     let msg = match err {
-        Some(e) => e.with_as(|ae: &xlsx_model::AddressError| ae.message()).unwrap_or_else(|| e.to_string()),
+        Some(e) => e
+            .with_as(|ae: &xlsx_model::AddressError| ae.message())
+            .unwrap_or_else(|| e.to_string()),
         None => format!("expected {want}"),
     };
-    d.add(cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg).with_hint(format!("write {want}")), v);
+    d.add(
+        cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg).with_hint(format!("write {want}")),
+        v,
+    );
 }
 
 /// address_error is a *model.AddressError about input.
 pub(crate) fn address_error(input: &str, reason: impl Into<String>) -> gostd::Error {
-    gostd::Error::of(xlsx_model::AddressError { input: input.into(), reason: reason.into() })
+    gostd::Error::of(xlsx_model::AddressError {
+        input: input.into(),
+        reason: reason.into(),
+    })
 }
 
 /// parseRange parses a sheet-qualified range of the kinds allowed.
@@ -166,9 +176,20 @@ impl CellAddress {
         };
         match parse_range(&s) {
             Ok(r) if r.range.kind == RangeKind::Cells && r.range.single => {
-                *self = CellAddress { raw: s, sheet: r.sheet, row: r.range.from.row, col: r.range.from.col }
+                *self = CellAddress {
+                    raw: s,
+                    sheet: r.sheet,
+                    row: r.range.from.row,
+                    col: r.range.from.col,
+                }
             }
-            r => bad_address(d, v, path, r.err().as_ref(), "one sheet-qualified cell, such as Budget!B2"),
+            r => bad_address(
+                d,
+                v,
+                path,
+                r.err().as_ref(),
+                "one sheet-qualified cell, such as Budget!B2",
+            ),
         }
     }
 }
@@ -180,10 +201,14 @@ impl RangeAddress {
             return;
         };
         match parse_range(&s) {
-            Ok(r) => {
-                *self = range_of(&s, &r)
-            }
-            r => bad_address(d, v, path, r.err().as_ref(), "a sheet-qualified range, such as Budget!A1:D10"),
+            Ok(r) => *self = range_of(&s, &r),
+            r => bad_address(
+                d,
+                v,
+                path,
+                r.err().as_ref(),
+                "a sheet-qualified range, such as Budget!A1:D10",
+            ),
         }
     }
 }
@@ -191,14 +216,35 @@ impl RangeAddress {
 /// rangeOf builds a RangeAddress from raw text s and parsed reference r.
 pub(crate) fn range_of(s: &str, r: &xlsx_model::Ref) -> RangeAddress {
     let (r1, c1, r2, c2) = r.range.bounds();
-    RangeAddress { raw: s.into(), sheet: r.sheet.clone(), kind: r.range.kind, single: r.range.single, r1, c1, r2, c2 }
+    RangeAddress {
+        raw: s.into(),
+        sheet: r.sheet.clone(),
+        kind: r.range.kind,
+        single: r.range.single,
+        r1,
+        c1,
+        r2,
+        c2,
+    }
 }
 
 /// whole_sheet is the TextScope of the whole sheet named sheet, written s.
 pub(crate) fn whole_sheet(s: &str, sheet: &str) -> TextScope {
     let (r2, c2) = (xlsx_formula::MAX_ROWS, xlsx_formula::MAX_COLS);
-    let range_address = RangeAddress { raw: s.into(), sheet: sheet.into(), kind: RangeKind::Cells, single: false, r1: 1, c1: 1, r2, c2 };
-    TextScope { range_address, whole: true }
+    let range_address = RangeAddress {
+        raw: s.into(),
+        sheet: sheet.into(),
+        kind: RangeKind::Cells,
+        single: false,
+        r1: 1,
+        c1: 1,
+        r2,
+        c2,
+    };
+    TextScope {
+        range_address,
+        whole: true,
+    }
 }
 
 impl RowsAddress {
@@ -210,9 +256,20 @@ impl RowsAddress {
         match parse_range(&s) {
             Ok(r) if r.range.kind == RangeKind::Rows => {
                 let (from, _, to, _) = r.range.bounds();
-                *self = RowsAddress { raw: s, sheet: r.sheet, from, to };
+                *self = RowsAddress {
+                    raw: s,
+                    sheet: r.sheet,
+                    from,
+                    to,
+                };
             }
-            r => bad_address(d, v, path, r.err().as_ref(), "sheet-qualified whole rows, such as Budget!5:7 (Budget!5:5 for one)"),
+            r => bad_address(
+                d,
+                v,
+                path,
+                r.err().as_ref(),
+                "sheet-qualified whole rows, such as Budget!5:7 (Budget!5:5 for one)",
+            ),
         }
     }
 }
@@ -226,9 +283,20 @@ impl ColsAddress {
         match parse_range(&s) {
             Ok(r) if r.range.kind == RangeKind::Cols => {
                 let (_, from, _, to) = r.range.bounds();
-                *self = ColsAddress { raw: s, sheet: r.sheet, from, to };
+                *self = ColsAddress {
+                    raw: s,
+                    sheet: r.sheet,
+                    from,
+                    to,
+                };
             }
-            r => bad_address(d, v, path, r.err().as_ref(), "sheet-qualified whole columns, such as Budget!C:E (Budget!C:C for one)"),
+            r => bad_address(
+                d,
+                v,
+                path,
+                r.err().as_ref(),
+                "sheet-qualified whole columns, such as Budget!C:E (Budget!C:C for one)",
+            ),
         }
     }
 }
@@ -241,8 +309,19 @@ impl TextScope {
         };
         match xlsx_model::parse_ref(&s) {
             Ok(r) if r.kind == REF_SHEET => *self = whole_sheet(&s, &r.sheet),
-            Ok(r) if r.kind == REF_RANGE => *self = TextScope { range_address: range_of(&s, &r), whole: false },
-            r => bad_address(d, v, path, r.err().as_ref(), "a sheet-qualified range or a sheet, such as Budget!A1:D10 or sheet:Budget"),
+            Ok(r) if r.kind == REF_RANGE => {
+                *self = TextScope {
+                    range_address: range_of(&s, &r),
+                    whole: false,
+                }
+            }
+            r => bad_address(
+                d,
+                v,
+                path,
+                r.err().as_ref(),
+                "a sheet-qualified range or a sheet, such as Budget!A1:D10 or sheet:Budget",
+            ),
         }
     }
 }
@@ -255,15 +334,37 @@ impl SheetAddress {
         };
         if let Some(name) = s.strip_prefix('$') {
             if !cli::valid_alias(name) {
-                bad_address(d, v, path, None, "an alias $name with name matching [A-Za-z_][A-Za-z0-9_]*");
+                bad_address(
+                    d,
+                    v,
+                    path,
+                    None,
+                    "an alias $name with name matching [A-Za-z_][A-Za-z0-9_]*",
+                );
                 return;
             }
-            *self = SheetAddress { alias: name.into(), raw: s, name: String::new() };
+            *self = SheetAddress {
+                alias: name.into(),
+                raw: s,
+                name: String::new(),
+            };
             return;
         }
         match xlsx_model::parse_ref(&s) {
-            Ok(r) if r.kind == REF_SHEET => *self = SheetAddress { raw: s, name: r.sheet, alias: String::new() },
-            r => bad_address(d, v, path, r.err().as_ref(), "a sheet, such as sheet:Budget, or $name"),
+            Ok(r) if r.kind == REF_SHEET => {
+                *self = SheetAddress {
+                    raw: s,
+                    name: r.sheet,
+                    alias: String::new(),
+                }
+            }
+            r => bad_address(
+                d,
+                v,
+                path,
+                r.err().as_ref(),
+                "a sheet, such as sheet:Budget, or $name",
+            ),
         }
     }
 }
@@ -276,9 +377,19 @@ impl NameAddress {
         };
         match xlsx_model::parse_ref(&s) {
             Ok(r) if r.kind == REF_NAME => {
-                *self = NameAddress { raw: s, name: r.name, sheet: r.sheet }
+                *self = NameAddress {
+                    raw: s,
+                    name: r.name,
+                    sheet: r.sheet,
+                }
             }
-            r => bad_address(d, v, path, r.err().as_ref(), "a defined name, such as name:Tax_Rate or name:Budget!Local"),
+            r => bad_address(
+                d,
+                v,
+                path,
+                r.err().as_ref(),
+                "a defined name, such as name:Tax_Rate or name:Budget!Local",
+            ),
         }
     }
 }
@@ -290,12 +401,26 @@ impl NameScope {
             return;
         };
         if s == "workbook" {
-            *self = NameScope { raw: s, sheet: String::new() };
+            *self = NameScope {
+                raw: s,
+                sheet: String::new(),
+            };
             return;
         }
         match xlsx_model::parse_ref(&s) {
-            Ok(r) if r.kind == REF_SHEET => *self = NameScope { raw: s, sheet: r.sheet },
-            r => bad_address(d, v, path, r.err().as_ref(), "\"workbook\" or a sheet, such as sheet:Budget"),
+            Ok(r) if r.kind == REF_SHEET => {
+                *self = NameScope {
+                    raw: s,
+                    sheet: r.sheet,
+                }
+            }
+            r => bad_address(
+                d,
+                v,
+                path,
+                r.err().as_ref(),
+                "\"workbook\" or a sheet, such as sheet:Budget",
+            ),
         }
     }
 }
@@ -309,8 +434,7 @@ impl Position {
 
 /// TableAddress is a table by its name: "table:Sales" (matched against
 /// the workbook ignoring case when the op runs).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TableAddress {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -326,7 +450,10 @@ impl TableAddress {
         };
         match xlsx_model::parse_ref(&s) {
             Ok(r) if r.kind == REF_TABLE => {
-                *self = TableAddress { raw: s, name: r.name }
+                *self = TableAddress {
+                    raw: s,
+                    name: r.name,
+                }
             }
             r => bad_address(d, v, path, r.err().as_ref(), "a table, such as table:Sales"),
         }

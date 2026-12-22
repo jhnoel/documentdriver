@@ -17,7 +17,11 @@ pub(crate) struct Entry {
 impl Entry {
     /// new is the entry called name with content data, whose CRC-32 is crc.
     pub(crate) fn new(name: String, data: Vec<u8>, crc: u32) -> Entry {
-        Entry { name, crc, data: RefCell::new(Cow::Owned(data)) }
+        Entry {
+            name,
+            crc,
+            data: RefCell::new(Cow::Owned(data)),
+        }
     }
 
     /// data is the content of the entry.
@@ -75,10 +79,18 @@ pub(crate) fn read_entries(data: &[u8], l: opc::Limits, findings: &Findings) -> 
         return None;
     };
     if zr.file.len() as i64 > l.max_entries {
-        findings.add("", "package: exceeds a safety limit (too many entries)", &[]);
+        findings.add(
+            "",
+            "package: exceeds a safety limit (too many entries)",
+            &[],
+        );
         return None;
     }
-    let mut r = Reader { limits: l, used: 0, decoder: None };
+    let mut r = Reader {
+        limits: l,
+        used: 0,
+        decoder: None,
+    };
     let mut entries = Vec::with_capacity(zr.file.len());
     for f in &zr.file {
         let name = entry_name(f);
@@ -93,10 +105,16 @@ pub(crate) fn read_entries(data: &[u8], l: opc::Limits, findings: &Findings) -> 
             findings.add(&name, "package: entry is neither stored nor deflated", &[]);
             continue;
         }
-        let data = if name.ends_with('/') { f.data_offset().map(|_| Vec::new()) } else { r.read(f) };
+        let data = if name.ends_with('/') {
+            f.data_offset().map(|_| Vec::new())
+        } else {
+            r.read(f)
+        };
         match data {
             Ok(data) => entries.push(Entry::new(name, data, f.crc32)),
-            Err(e) if e.is(&err_limit()) => findings.add(&name, "package: entry exceeds a safety limit", &[]),
+            Err(e) if e.is(&err_limit()) => {
+                findings.add(&name, "package: entry exceeds a safety limit", &[])
+            }
             Err(_) => findings.add(&name, "package: entry cannot be read", &[]),
         }
     }
@@ -110,7 +128,16 @@ pub(crate) fn entry_name(f: &zip::FileHeader) -> String {
     if f.flags & UTF8_FLAG != 0 || f.name.is_ascii() {
         return gostd::strings::to_valid_utf8(&f.name, "\u{fffd}");
     }
-    f.name.iter().map(|&c| if c < 0x80 { char::from(c) } else { CP437[usize::from(c - 0x80)] }).collect()
+    f.name
+        .iter()
+        .map(|&c| {
+            if c < 0x80 {
+                char::from(c)
+            } else {
+                CP437[usize::from(c - 0x80)]
+            }
+        })
+        .collect()
 }
 
 /// cp437 maps bytes 0x80-0xFF of code page 437 to Unicode.
@@ -177,7 +204,12 @@ impl Reader {
 
     /// count adds k bytes to those produced and applies the limits to an
     /// entry with n bytes so far, from consumed compressed ones.
-    fn count(&mut self, k: usize, n: usize, consumed: usize) -> std::result::Result<(), gostd::Error> {
+    fn count(
+        &mut self,
+        k: usize,
+        n: usize,
+        consumed: usize,
+    ) -> std::result::Result<(), gostd::Error> {
         self.used += k as i64;
         let (n, l) = (n as i64, &self.limits);
         let over = n > l.max_part_size
@@ -205,7 +237,11 @@ mod tests {
             ("café.xml".as_bytes(), 0x800, "café.xml"),
             (b"a\xff\xfeb", 0x800, "a\u{fffd}b"),
         ] {
-            let h = zip::FileHeader { name: name.to_vec(), flags, ..Default::default() };
+            let h = zip::FileHeader {
+                name: name.to_vec(),
+                flags,
+                ..Default::default()
+            };
             assert_eq!(entry_name(&h), want);
         }
     }
@@ -214,7 +250,11 @@ mod tests {
     fn package(method: u16, content: &[u8]) -> Vec<u8> {
         use std::io::Write;
         let mut zw = zip::Writer::new(Vec::new());
-        let h = zip::FileHeader { name: b"a.xml".to_vec(), method, ..Default::default() };
+        let h = zip::FileHeader {
+            name: b"a.xml".to_vec(),
+            method,
+            ..Default::default()
+        };
         zw.create_header(h).unwrap();
         zw.write_all(content).unwrap();
         zw.close().unwrap();
@@ -222,13 +262,23 @@ mod tests {
     }
 
     /// limits are far above what the tests' entries need.
-    const LIMITS: opc::Limits =
-        opc::Limits { max_part_size: 1 << 20, max_total_size: 1 << 20, max_ratio: 2000, ratio_min_size: 1 << 10, max_entries: 9 };
+    const LIMITS: opc::Limits = opc::Limits {
+        max_part_size: 1 << 20,
+        max_total_size: 1 << 20,
+        max_ratio: 2000,
+        ratio_min_size: 1 << 10,
+        max_entries: 9,
+    };
 
     /// read reads the one entry of a package.
     fn read(data: &[u8], limits: opc::Limits) -> std::result::Result<Vec<u8>, gostd::Error> {
         let zr = zip::Reader::new(Rc::new(data.to_vec())).unwrap();
-        Reader { limits, used: 0, decoder: None }.read(&zr.file[0])
+        Reader {
+            limits,
+            used: 0,
+            decoder: None,
+        }
+        .read(&zr.file[0])
     }
 
     #[test]
@@ -238,9 +288,18 @@ mod tests {
             let data = package(method, &content);
             assert_eq!(read(&data, LIMITS).unwrap(), content);
             for l in [
-                opc::Limits { max_part_size: 1 << 10, ..LIMITS },
-                opc::Limits { max_total_size: 1 << 10, ..LIMITS },
-                opc::Limits { max_ratio: if method == zip::STORE { 0 } else { 5 }, ..LIMITS },
+                opc::Limits {
+                    max_part_size: 1 << 10,
+                    ..LIMITS
+                },
+                opc::Limits {
+                    max_total_size: 1 << 10,
+                    ..LIMITS
+                },
+                opc::Limits {
+                    max_ratio: if method == zip::STORE { 0 } else { 5 },
+                    ..LIMITS
+                },
             ] {
                 assert!(read(&data, l).unwrap_err().same(&err_limit()));
             }

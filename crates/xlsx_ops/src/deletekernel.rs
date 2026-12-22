@@ -29,7 +29,12 @@ pub struct Dropped {
 /// text) needs when sheet name, with tables, is deleted from a workbook
 /// whose tabs are order (formula.DropSheet on every <f> text). A
 /// formula.Refusal becomes a Rejection (dropRefusal).
-pub fn drop_in_sheet(src: &str, order: &[String], name: &str, tables: &[String]) -> Result<Dropped> {
+pub fn drop_in_sheet(
+    src: &str,
+    order: &[String],
+    name: &str,
+    tables: &[String],
+) -> Result<Dropped> {
     if !src.contains('!') && !mentions_table(src, tables) {
         return Ok(Dropped::default());
     }
@@ -39,7 +44,8 @@ pub fn drop_in_sheet(src: &str, order: &[String], name: &str, tables: &[String])
             if !cell.f.present || cell.f.text.is_empty() {
                 continue;
             }
-            let d = xlsx_formula::drop_sheet(&cell.f.text, order, name, tables).map_err(drop_refusal)?;
+            let d = xlsx_formula::drop_sheet(&cell.f.text, order, name, tables)
+                .map_err(drop_refusal)?;
             let mut found = out.borrow_mut();
             found.depends |= d.depends;
             if d.ref_error {
@@ -47,12 +53,24 @@ pub fn drop_in_sheet(src: &str, order: &[String], name: &str, tables: &[String])
                 found.ref_errors.push([cell.row, cell.col]);
             }
             if d.text != cell.f.text {
-                found.rewrites.push(FormulaRename { row: cell.row, col: cell.col, text: d.text });
+                found.rewrites.push(FormulaRename {
+                    row: cell.row,
+                    col: cell.col,
+                    text: d.text,
+                });
             }
         }
         Ok(())
     };
-    xlsx_sheet::scan(src, &xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() })?;
+    xlsx_sheet::scan(
+        src,
+        &xlsx_sheet::ScanOptions {
+            from: 1,
+            to: xlsx_formula::MAX_ROWS,
+            row: Some(Rc::new(row)),
+            ..Default::default()
+        },
+    )?;
     Ok(out.into_inner())
 }
 
@@ -63,7 +81,13 @@ pub fn drop_in_sheet(src: &str, order: &[String], name: &str, tables: &[String])
 /// any other element is returned as it is. Count is the number of texts
 /// changed; RefBlocks the first area of each block (a conditional format,
 /// a validation) whose formula gained #REF!.
-pub fn drop_element(local: &str, xml: &str, order: &[String], name: &str, tables: &[String]) -> Result<(String, Dropped)> {
+pub fn drop_element(
+    local: &str,
+    xml: &str,
+    order: &[String],
+    name: &str,
+    tables: &[String],
+) -> Result<(String, Dropped)> {
     let mut out = Dropped::default();
     if local != "conditionalFormatting" && local != "dataValidations" {
         return Ok((xml.to_string(), out));
@@ -83,7 +107,8 @@ pub fn drop_element(local: &str, xml: &str, order: &[String], name: &str, tables
 /// operation_failed Rejection naming the reference; any other error
 /// passes.
 pub(crate) fn drop_refusal(err: Error) -> Error {
-    let refused = err.with_as(|r: &xlsx_formula::Refusal| delete_refused(format!("a reference ({})", r.reason)));
+    let refused = err
+        .with_as(|r: &xlsx_formula::Refusal| delete_refused(format!("a reference ({})", r.reason)));
     refused.unwrap_or(err)
 }
 
@@ -126,18 +151,28 @@ pub struct DeleteParts {
 pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()> {
     guard_group(&p.charts, "chart", "chart", name)
         .and_then(|()| guard_group(&p.pivot_caches, "pivot cache", "pivot cache", name))
-        .map_err(|err| err.with_as(|r: &Rejection| delete_refused(&r.detail)).unwrap_or(err))?;
+        .map_err(|err| {
+            err.with_as(|r: &Rejection| delete_refused(&r.detail))
+                .unwrap_or(err)
+        })?;
     if !tables.is_empty() {
         for (i, src) in p.pivot_caches.iter().enumerate() {
             let mut v = PivotTableSource { tables, found: "" };
-            ooxml_tree::scan_borrowed(src, &mut v)
-                .map_err(|err| gostd::errorf!(wrap err; "scan pivot cache part {}: {err}", i + 1))?;
+            ooxml_tree::scan_borrowed(src, &mut v).map_err(
+                |err| gostd::errorf!(wrap err; "scan pivot cache part {}: {err}", i + 1),
+            )?;
             if !v.found.is_empty() {
-                return Err(delete_refused(format!("pivot cache part {} reads table {} on the sheet", i + 1, q(v.found))));
+                return Err(delete_refused(format!(
+                    "pivot cache part {} reads table {} on the sheet",
+                    i + 1,
+                    q(v.found)
+                )));
             }
         }
         if p.workbook.contains("slicerCache") || p.workbook.contains("timelineCache") {
-            return Err(delete_refused("the workbook has slicer or timeline caches, which can read the sheet's tables"));
+            return Err(delete_refused(
+                "the workbook has slicer or timeline caches, which can read the sheet's tables",
+            ));
         }
     }
     for [sheet, ext] in &p.ext_lsts {
@@ -164,7 +199,8 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'_> {
             return Ok(());
         }
         if let Some(s) = n.attr("name")
-            && let Some(t) = self.tables.iter().rfind(|t| equal_fold(&s, t)) {
+            && let Some(t) = self.tables.iter().rfind(|t| equal_fold(&s, t))
+        {
             self.found = t;
         }
         Ok(())

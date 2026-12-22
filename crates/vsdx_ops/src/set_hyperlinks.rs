@@ -18,10 +18,20 @@ use crate::*;
 /// section is replaced by want, or removed when want is empty. A
 /// missing shape is not_found at at, an unreadable page part
 /// unreadable_target.
-pub(crate) fn set_hyperlinks(ws: &vsdx_edit::Workspace, at: &str, want: &[HyperlinkSpec], aliases: &std::collections::BTreeMap<String, String>) -> std::result::Result<Vec<String>, gostd::Error> {
+pub(crate) fn set_hyperlinks(
+    ws: &vsdx_edit::Workspace,
+    at: &str,
+    want: &[HyperlinkSpec],
+    aliases: &std::collections::BTreeMap<String, String>,
+) -> std::result::Result<Vec<String>, gostd::Error> {
     let addr = resolve_shape(at, aliases)?;
     let Ok(a) = vsdx_vsd::parse(&addr) else {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{addr} is not a shape address").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "{addr} is not a shape address"
+        )
+        .into());
     };
     let st = load_shape_sheet(ws, &a, &addr)?;
     let shape = st.shape.as_deref();
@@ -30,11 +40,23 @@ pub(crate) fn set_hyperlinks(ws: &vsdx_edit::Workspace, at: &str, want: &[Hyperl
         return Ok(Vec::new());
     }
     check_new_addresses(want, &cur)?;
-    if let Some(typ) = st.node.and_then(|n| n.attr("Type")).filter(|t| *t == vsdx_vsd::SHAPE_TYPE_GUIDE) {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{addr} is a {typ} shape: hyperlinks cannot be set").into());
+    if let Some(typ) = st
+        .node
+        .and_then(|n| n.attr("Type"))
+        .filter(|t| *t == vsdx_vsd::SHAPE_TYPE_GUIDE)
+    {
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "{addr} is a {typ} shape: hyperlinks cannot be set"
+        )
+        .into());
     }
     shape_refusal(&st.res, shape, &addr, "at", false)?;
-    let master_sheet = st.res.master_shape(shape).and_then(|ms| ms.sheet.borrow().clone());
+    let master_sheet = st
+        .res
+        .master_shape(shape)
+        .and_then(|ms| ms.sheet.borrow().clone());
     if master_sheet.is_some_and(|sh| !sh.rows(vsdx_vsd::SECTION_HYPERLINK).is_empty()) {
         let master = vsdx_vsd::master_id(shape.map_or(0, |s| s.master.get()));
         return Err(cli::err!(
@@ -96,15 +118,22 @@ pub(crate) fn hyperlinks_equal(want: &[HyperlinkSpec], cur: &[vsdx_inherit::Hype
 /// as read --detail full names them (Hyperlink.Row_1.Address), in row
 /// and vsd.HyperlinkCells order.
 pub(crate) fn hyperlink_formulas(s: Option<&vsdx_inherit::Shape>) -> Vec<FormulaCell> {
-    let Some(sheet) = s.and_then(|s| s.sheet.borrow().clone()) else { return Vec::new() };
+    let Some(sheet) = s.and_then(|s| s.sheet.borrow().clone()) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for row in sheet.rows(vsdx_vsd::SECTION_HYPERLINK) {
         for cell in vsdx_vsd::HYPERLINK_CELLS {
-            let Some(c) = sheet.cell(&row.with_cell(cell)) else { continue };
+            let Some(c) = sheet.cell(&row.with_cell(cell)) else {
+                continue;
+            };
             if !c.has_f || c.f == vsdx_vsd::FORMULA_INHERITED || c.f == vsdx_vsd::FORMULA_NONE {
                 continue;
             }
-            out.push(FormulaCell { name: format!("{}.{}.{cell}", vsdx_vsd::SECTION_HYPERLINK, row.row), formula: c.f.into_owned() });
+            out.push(FormulaCell {
+                name: format!("{}.{}.{cell}", vsdx_vsd::SECTION_HYPERLINK, row.row),
+                formula: c.f.into_owned(),
+            });
         }
     }
     out
@@ -118,11 +147,18 @@ pub(crate) fn link_bool(b: bool) -> String {
 /// checkNewAddresses returns the fault of the first address of want
 /// that is new (no hyperlink of cur, the shape's effective list, stores
 /// it) and outside newAddressOK, at hyperlinks[i].address.
-pub(crate) fn check_new_addresses(want: &[HyperlinkSpec], cur: &[vsdx_inherit::Hyperlink]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn check_new_addresses(
+    want: &[HyperlinkSpec],
+    cur: &[vsdx_inherit::Hyperlink],
+) -> std::result::Result<(), gostd::Error> {
     let stored: std::collections::HashSet<&str> = cur.iter().map(|c| c.address.as_str()).collect();
     for (i, h) in want.iter().enumerate() {
         if !stored.contains(h.address.as_str()) && !new_address_ok(&h.address) {
-            return Err(address_error(&cli::join(&cli::index("hyperlinks", i as i64), "address"), &h.address).into());
+            return Err(address_error(
+                &cli::join(&cli::index("hyperlinks", i as i64), "address"),
+                &h.address,
+            )
+            .into());
         }
     }
     Ok(())

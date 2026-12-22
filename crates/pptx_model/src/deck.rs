@@ -42,7 +42,11 @@ impl Deck {
         }
         let pt = self.pkg.part(name)?;
         let media = pt.facts(pptx_derive::read_media)?;
-        let m = Rc::new(MediaFacts { type_: pt.content_type()?, media, sum: Sum::Of(pt) });
+        let m = Rc::new(MediaFacts {
+            type_: pt.content_type()?,
+            media,
+            sum: Sum::Of(pt),
+        });
         self.media.borrow_mut().insert(name.to_string(), m.clone());
         Ok(m)
     }

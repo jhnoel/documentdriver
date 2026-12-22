@@ -18,12 +18,9 @@ pub(crate) use copies::*;
 pub(crate) use table_equations::*;
 
 #[cfg(test)]
+mod corpus_test;
+#[cfg(test)]
 mod deck_test;
-#[cfg(test)]
-mod laws_test;
-#[cfg(test)]
-#[path = "../../opc/src/testdeck_test.rs"]
-mod testdeck_test;
 #[cfg(test)]
 mod laws_cross_test;
 #[cfg(test)]
@@ -41,20 +38,23 @@ mod laws_set_test;
 #[cfg(test)]
 mod laws_shape_text_test;
 #[cfg(test)]
-mod laws_slide_test;
-#[cfg(test)]
 mod laws_slide_add_test;
 #[cfg(test)]
 mod laws_slide_duplicate_test;
 #[cfg(test)]
-mod laws_table_test;
+mod laws_slide_test;
 #[cfg(test)]
 mod laws_table_shape_test;
 #[cfg(test)]
-mod laws_text_test;
+mod laws_table_test;
+#[cfg(test)]
+mod laws_test;
 #[cfg(test)]
 mod laws_text_ops_test;
 #[cfg(test)]
+mod laws_text_test;
+#[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
-mod corpus_test;
+#[path = "../../opc/src/testdeck_test.rs"]
+mod testdeck_test;

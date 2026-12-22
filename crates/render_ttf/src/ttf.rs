@@ -119,7 +119,9 @@ fn choose_cmap(cmap: &[u8]) -> Result<(&[u8], i64)> {
     let mut best: Option<(&[u8], i64)> = None;
     for i in 0..n {
         let rec = 4 + 8 * i;
-        let (Some(pid), Some(eid), Some(off)) = (u16(cmap, rec), u16(cmap, rec + 2), u32(cmap, rec + 4)) else {
+        let (Some(pid), Some(eid), Some(off)) =
+            (u16(cmap, rec), u16(cmap, rec + 2), u32(cmap, rec + 4))
+        else {
             break;
         };
         let unicode = pid == 0 || (pid == 3 && (eid == 1 || eid == 10));
@@ -253,7 +255,10 @@ impl<'a> Font<'a> {
         let (a, b) = if self.loca_long {
             (u32(self.loca, 4 * g), u32(self.loca, 4 * g + 4))
         } else {
-            (u16(self.loca, 2 * g).map(|v| 2 * v), u16(self.loca, 2 * g + 2).map(|v| 2 * v))
+            (
+                u16(self.loca, 2 * g).map(|v| 2 * v),
+                u16(self.loca, 2 * g + 2).map(|v| 2 * v),
+            )
         };
         a.zip(b)
             .and_then(|(a, b)| self.glyf.get(a as usize..b as usize))
@@ -270,9 +275,18 @@ impl<'a> Font<'a> {
 
     /// outline appends glyph g's contours, transformed by m (a, b, c, d,
     /// e, f: x' = a x + c y + e, y' = b x + d y + f), to out.
-    fn outline_(&self, g: i64, m: [f64; 6], depth: i64, out: &mut Vec<Contour>, points: &mut i64) -> Result<()> {
+    fn outline_(
+        &self,
+        g: i64,
+        m: [f64; 6],
+        depth: i64,
+        out: &mut Vec<Contour>,
+        points: &mut i64,
+    ) -> Result<()> {
         if depth > MAX_COMPONENT_DEPTH {
-            return Err(errorf!("ttf: glyph {g}: components nested past {MAX_COMPONENT_DEPTH}"));
+            return Err(errorf!(
+                "ttf: glyph {g}: components nested past {MAX_COMPONENT_DEPTH}"
+            ));
         }
         let b = self.glyph_data(g)?;
         if b.is_empty() {
@@ -297,7 +311,8 @@ impl<'a> Font<'a> {
     ) -> Result<()> {
         let mut p = 10;
         loop {
-            let c = component(b, &mut p).ok_or_else(|| errorf!("ttf: glyph {g}: malformed composite"))?;
+            let c = component(b, &mut p)
+                .ok_or_else(|| errorf!("ttf: glyph {g}: malformed composite"))?;
             let [a, bb, cc, d] = c.map;
             let (dx, dy) = (c.dx as f64, c.dy as f64);
             // The component's map, then the parent's.
@@ -366,7 +381,13 @@ fn component(b: &[u8], p: &mut i64) -> Option<Component> {
     } else {
         [1.0, 0.0, 0.0, 1.0]
     };
-    Some(Component { flags, glyph, dx, dy, map })
+    Some(Component {
+        flags,
+        glyph,
+        dx,
+        dy,
+        map,
+    })
 }
 
 /// next_byte reads the byte at p of b and moves p past it.
@@ -409,7 +430,14 @@ fn coordinates(b: &[u8], p: &mut i64, flags: &[u8], short: u8, same: u8) -> Opti
 }
 
 /// simple decodes a simple glyph of nc contours.
-fn simple(g: i64, b: &[u8], nc: i64, m: [f64; 6], out: &mut Vec<Contour>, points: &mut i64) -> Result<()> {
+fn simple(
+    g: i64,
+    b: &[u8],
+    nc: i64,
+    m: [f64; 6],
+    out: &mut Vec<Contour>,
+    points: &mut i64,
+) -> Result<()> {
     let bad = || errorf!("ttf: glyph {g}: malformed outline");
     let mut ends: Vec<i64> = Vec::new();
     for i in 0..nc {
@@ -418,7 +446,9 @@ fn simple(g: i64, b: &[u8], nc: i64, m: [f64; 6], out: &mut Vec<Contour>, points
             _ => return Err(bad()),
         }
     }
-    let Some(&last) = ends.last() else { return Ok(()) };
+    let Some(&last) = ends.last() else {
+        return Ok(());
+    };
     let np = last + 1;
     *points += np;
     if *points > MAX_POINTS {
@@ -464,7 +494,10 @@ mod tests {
     #[test]
     fn parses() {
         let f = parse(font("LiberationSans-Regular.ttf")).unwrap();
-        assert_eq!([f.units_per_em(), f.ascent(), f.descent()], [2048, 1854, -434]);
+        assert_eq!(
+            [f.units_per_em(), f.ascent(), f.descent()],
+            [2048, 1854, -434]
+        );
         assert_eq!((f.index('A'), f.advance(f.index('A'))), (36, 1366));
         assert_ne!(f.index('\u{2192}'), 0);
         assert_eq!([f.index('\u{E000}'), f.index('\u{10FFFF}')], [0, 0]);

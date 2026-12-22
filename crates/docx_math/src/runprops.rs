@@ -77,7 +77,10 @@ pub fn run_properties(eq: ooxml_tree::Node) -> String {
             for c in n.elements_seq() {
                 if c.is(WORD_NS, "rPr") && c.prefix() == "w" {
                     let order = counts.len();
-                    counts.entry(gostd::unicode::utf8::lossy(&c.raw())).or_insert((0, order)).0 += 1;
+                    counts
+                        .entry(gostd::unicode::utf8::lossy(&c.raw()))
+                        .or_insert((0, order))
+                        .0 += 1;
                 }
             }
         }
@@ -97,14 +100,22 @@ mod tests {
     const CAMBRIA: &str = r#"<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:sz w:val="28"/></w:rPr>"#;
 
     fn root(s: &str) -> ooxml_tree::Node {
-        ooxml_tree::parse(s.as_bytes()).expect("well-formed XML").root().expect("a root")
+        ooxml_tree::parse(s.as_bytes())
+            .expect("well-formed XML")
+            .root()
+            .expect("a root")
     }
 
     #[test]
     fn placed_after_the_math_properties() {
         assert_eq!(
-            with_run_properties(r#"<m:oMath xmlns:m="u"><m:r><m:rPr><m:nor/></m:rPr><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r></m:oMath>"#, "<P/>"),
-            format!(r#"<m:oMath xmlns:w="{WORD_NS}" xmlns:m="u"><m:r><m:rPr><m:nor/></m:rPr><P/><m:t>a</m:t></m:r><m:r><P/><m:t>b</m:t></m:r></m:oMath>"#)
+            with_run_properties(
+                r#"<m:oMath xmlns:m="u"><m:r><m:rPr><m:nor/></m:rPr><m:t>a</m:t></m:r><m:r><m:t>b</m:t></m:r></m:oMath>"#,
+                "<P/>"
+            ),
+            format!(
+                r#"<m:oMath xmlns:w="{WORD_NS}" xmlns:m="u"><m:r><m:rPr><m:nor/></m:rPr><P/><m:t>a</m:t></m:r><m:r><P/><m:t>b</m:t></m:r></m:oMath>"#
+            )
         );
     }
 
@@ -115,25 +126,67 @@ mod tests {
         );
         let rpr = run_properties(root(&src));
         assert_eq!(rpr, CAMBRIA);
-        assert_eq!(run_properties(root(&format!(r#"<m:oMath xmlns:m="{OMMLNS}"><m:r><m:t>x</m:t></m:r></m:oMath>"#))), "");
-        for (latex, display) in [(r"\mathrm{d}x + \frac{a}{b}", false), (r"\mathrm{d}x + \frac{a}{b} \\ y", true)] {
-            let omml = la_te_x_to_omml_with(latex, display, &Options { run_properties: rpr.clone() }).unwrap();
+        assert_eq!(
+            run_properties(root(&format!(
+                r#"<m:oMath xmlns:m="{OMMLNS}"><m:r><m:t>x</m:t></m:r></m:oMath>"#
+            ))),
+            ""
+        );
+        for (latex, display) in [
+            (r"\mathrm{d}x + \frac{a}{b}", false),
+            (r"\mathrm{d}x + \frac{a}{b} \\ y", true),
+        ] {
+            let omml = la_te_x_to_omml_with(
+                latex,
+                display,
+                &Options {
+                    run_properties: rpr.clone(),
+                },
+            )
+            .unwrap();
             assert_eq!(omml.matches("<m:r>").count(), omml.matches(CAMBRIA).count());
             let (got, _, losses) = omml_to_la_te_x(root(&omml));
             let (want, _, _) = omml_to_la_te_x(root(&la_te_x_to_omml(latex, display).unwrap()));
             assert_eq!(got, want);
-            assert!(losses.iter().all(|l| l.kind == LOSS_FORMATTING), "{losses:?}");
+            assert!(
+                losses.iter().all(|l| l.kind == LOSS_FORMATTING),
+                "{losses:?}"
+            );
         }
     }
 
     #[test]
     fn refusals() {
-        for bad in ["<w:b/>", "<x:rPr xmlns:x=\"urn:x\"/>", "<w:rPr/><w:rPr/>", "<w:rPr>", "text"] {
-            let err = la_te_x_to_omml_with("x", false, &Options { run_properties: bad.into() }).unwrap_err();
+        for bad in [
+            "<w:b/>",
+            "<x:rPr xmlns:x=\"urn:x\"/>",
+            "<w:rPr/><w:rPr/>",
+            "<w:rPr>",
+            "text",
+        ] {
+            let err = la_te_x_to_omml_with(
+                "x",
+                false,
+                &Options {
+                    run_properties: bad.into(),
+                },
+            )
+            .unwrap_err();
             assert!(err.is(&err_run_properties()), "{bad:?}: {err}");
         }
-        let err = la_te_x_to_omml_with(r"\bogus", false, &Options { run_properties: CAMBRIA.into() }).unwrap_err();
+        let err = la_te_x_to_omml_with(
+            r"\bogus",
+            false,
+            &Options {
+                run_properties: CAMBRIA.into(),
+            },
+        )
+        .unwrap_err();
         assert!(err.is(&err_invalid_la_te_x()), "{err}");
-        assert!(!la_te_x_to_omml_with("x", false, &Options::default()).unwrap().contains("xmlns:w"));
+        assert!(
+            !la_te_x_to_omml_with("x", false, &Options::default())
+                .unwrap()
+                .contains("xmlns:w")
+        );
     }
 }

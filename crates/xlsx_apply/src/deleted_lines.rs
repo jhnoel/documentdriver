@@ -54,7 +54,11 @@ fn reopen(input: &Rc<Vec<u8>>, opened: &mut Option<Reopened>) -> Result<Rc<xlsx_
 }
 
 /// cut_lines is shown_lines, leaving in opened the input it opened.
-fn cut_lines(input: &Rc<Vec<u8>>, deleted: Vec<String>, opened: &mut Option<Reopened>) -> Result<Vec<String>> {
+fn cut_lines(
+    input: &Rc<Vec<u8>>,
+    deleted: Vec<String>,
+    opened: &mut Option<Reopened>,
+) -> Result<Vec<String>> {
     let mut out = Vec::with_capacity(deleted.len());
     for d in deleted {
         let r = match xlsx_model::parse_ref(&d) {
@@ -68,11 +72,18 @@ fn cut_lines(input: &Rc<Vec<u8>>, deleted: Vec<String>, opened: &mut Option<Reop
         let rows = r.range.kind == RangeKind::Rows;
         let (r1, c1, r2, c2) = r.range.bounds();
         let (lo, hi) = if rows { (r1, r2) } else { (c1, c2) };
-        let Ok(held) = ws.sheet(&r.sheet).and_then(|s| held_lines(&s, rows, lo, hi)) else {
+        let Ok(held) = ws
+            .sheet(&r.sheet)
+            .and_then(|s| held_lines(&s, rows, lo, hi))
+        else {
             out.push(d);
             continue;
         };
-        let address = if rows { xlsx_model::rows } else { xlsx_model::cols };
+        let address = if rows {
+            xlsx_model::rows
+        } else {
+            xlsx_model::cols
+        };
         let mut at = lo;
         for run in held.chunk_by(|a, b| a == b) {
             let next = at + run.len() as i64;
@@ -105,7 +116,11 @@ pub(crate) fn held_lines(s: &xlsx_edit::Sheet, rows: bool, lo: i64, hi: i64) -> 
             }
         }
     }
-    let (r1, c1, r2, c2) = if rows { (lo, 1, hi, MAX_COLS) } else { (1, lo, MAX_ROWS, hi) };
+    let (r1, c1, r2, c2) = if rows {
+        (lo, 1, hi, MAX_COLS)
+    } else {
+        (1, lo, MAX_ROWS, hi)
+    };
     s.each(r1, c1, r2, c2, &mut |c| {
         let raw = &c.raw;
         if c.exists && (raw.has_v || raw.has_is || raw.f.present || !raw.sok || raw.s != 0) {

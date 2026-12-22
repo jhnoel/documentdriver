@@ -17,7 +17,8 @@ use crate::*;
 /// stored fontScale and lnSpcReduction).
 pub type BodyVal = show::Body;
 
-pub(crate) static PATH_BODY_PR: LazyLock<edit::Path> = LazyLock::new(|| ooxml_edit::Path(vec![edit::p("txBody"), edit::a("bodyPr")]));
+pub(crate) static PATH_BODY_PR: LazyLock<edit::Path> =
+    LazyLock::new(|| ooxml_edit::Path(vec![edit::p("txBody"), edit::a("bodyPr")]));
 
 gostd::sentinel! {
     /// ErrNoTextBody is returned when body properties are written to a shape
@@ -40,14 +41,20 @@ pub fn body(u: &Units) -> Codec<BodyVal> {
         name: "text".into(),
         read: Rc::new(read_body),
         write: Rc::new(move |h: &Handle, b: &BodyVal| write_body(h, b, &mut |emu| wu.length(emu))),
-        show: Rc::new(move |b: &BodyVal| show::body_json(b, &mut |emu| su.length(emu)).as_str().to_string()),
+        show: Rc::new(move |b: &BodyVal| {
+            show::body_json(b, &mut |emu| su.length(emu))
+                .as_str()
+                .to_string()
+        }),
     }
 }
 
 /// ReadBodyChain reads a text body's properties through an object's
 /// placeholder chain, with each value's origin: the read half the read
 /// model shares.
-pub fn read_body_chain(chain: &[pptx_derive::Link]) -> (BodyVal, BTreeMap<String, pptx_derive::Origin>) {
+pub fn read_body_chain(
+    chain: &[pptx_derive::Link],
+) -> (BodyVal, BTreeMap<String, pptx_derive::Origin>) {
     let mut b = BodyVal::default();
     let mut org = BTreeMap::new();
     for a in pptx_derive::BODY_ATTRS {
@@ -67,7 +74,9 @@ pub(crate) fn read_body(h: &Handle, i: i64) -> Val<BodyVal> {
     if k != "sp" {
         return pptx_derive::missing(&format!("a {} holds no text", edit::kind_name(k)));
     }
-    if h.find_in(i, &ooxml_edit::Path(vec![edit::p("txBody")])).is_none() {
+    if h.find_in(i, &ooxml_edit::Path(vec![edit::p("txBody")]))
+        .is_none()
+    {
         return pptx_derive::missing("no text body");
     }
     let chain = match h.chain(i) {
@@ -84,7 +93,11 @@ pub(crate) fn shown_body(key: &str, v: &str, num: &mut dyn FnMut(f64) -> String)
 }
 
 /// writeBody writes the wanted text body properties and autofit choice onto the shape.
-pub(crate) fn write_body(h: &Handle, want: &BodyVal, num: &mut dyn FnMut(f64) -> String) -> Result<()> {
+pub(crate) fn write_body(
+    h: &Handle,
+    want: &BodyVal,
+    num: &mut dyn FnMut(f64) -> String,
+) -> Result<()> {
     if h.kind() != "sp" {
         let e = err_no_property();
         gostd::bail!(wrap e; "{e}: a {} holds no text", edit::kind_name(&h.kind()));
@@ -110,14 +123,18 @@ pub(crate) fn write_body(h: &Handle, want: &BodyVal, num: &mut dyn FnMut(f64) ->
     }
     // Every value in its schema type before anything is written.
     for &(attr, v) in &sets {
-        edit::check_attr("a:CT_TextBodyProperties", attr, v).map_err(|err| gostd::errorf!(wrap err; "text {attr}: {err}"))?;
+        edit::check_attr("a:CT_TextBodyProperties", attr, v)
+            .map_err(|err| gostd::errorf!(wrap err; "text {attr}: {err}"))?;
     }
     let (wa, ca) = (&want.autofit, &cur.autofit);
     let Some(&elem) = pptx_derive::AUTOFIT_ELEMS.get(wa.mode.as_str()) else {
         gostd::bail!("text autofit {}: want none, shape or shrink", q(&wa.mode));
     };
     // Each scale attribute with its value wanted and its current one.
-    let scales = [("fontScale", &wa.font_scale, &ca.font_scale), ("lnSpcReduction", &wa.ln_spc_reduction, &ca.ln_spc_reduction)];
+    let scales = [
+        ("fontScale", &wa.font_scale, &ca.font_scale),
+        ("lnSpcReduction", &wa.ln_spc_reduction, &ca.ln_spc_reduction),
+    ];
     if wa.mode != "shrink" {
         for (attr, want, _) in scales {
             if !want.is_empty() {
@@ -127,7 +144,8 @@ pub(crate) fn write_body(h: &Handle, want: &BodyVal, num: &mut dyn FnMut(f64) ->
     }
     for (attr, want, _) in scales {
         if !want.is_empty() {
-            edit::check_attr("a:CT_TextNormalAutofit", attr, want).map_err(|err| gostd::errorf!(wrap err; "text {attr}: {err}"))?;
+            edit::check_attr("a:CT_TextNormalAutofit", attr, want)
+                .map_err(|err| gostd::errorf!(wrap err; "text {attr}: {err}"))?;
         }
     }
     for &(attr, v) in &sets {

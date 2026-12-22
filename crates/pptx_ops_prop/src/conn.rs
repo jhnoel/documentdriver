@@ -26,7 +26,11 @@ pub fn show_glue(g: Option<&GlueEnd>) -> String {
     let Some(g) = g else {
         return "none".to_string();
     };
-    if g.short.is_empty() { format!("#{}:{}", g.raw_id, g.site) } else { format!("{}:{}", g.short, g.site) }
+    if g.short.is_empty() {
+        format!("#{}:{}", g.raw_id, g.site)
+    } else {
+        format!("{}:{}", g.short, g.site)
+    }
 }
 
 pub(crate) static PATH_C_NV_CXN_SP_PR: LazyLock<edit::Path> =
@@ -58,10 +62,22 @@ pub fn glue(el: &str) -> Codec<Option<GlueEnd>> {
             let raw = n.attr("id").unwrap_or_default().into_owned();
             let idx = n.attr("idx").unwrap_or_default();
             let Ok(site) = strconv::atoi(&idx) else {
-                return pptx_derive::missing(&format!("glue site index {} is not an integer", q(&idx)));
+                return pptx_derive::missing(&format!(
+                    "glue site index {} is not an integer",
+                    q(&idx)
+                ));
             };
-            let short = h.resolve_glue(&raw).map_or_else(|_| String::new(), |r| r.short());
-            pptx_derive::got(&Some(GlueEnd { raw_id: raw, site, short }), pptx_derive::FROM_SLIDE)
+            let short = h
+                .resolve_glue(&raw)
+                .map_or_else(|_| String::new(), |r| r.short());
+            pptx_derive::got(
+                &Some(GlueEnd {
+                    raw_id: raw,
+                    site,
+                    short,
+                }),
+                pptx_derive::FROM_SLIDE,
+            )
         }),
         write: Rc::new(move |h: &Handle, g: &Option<GlueEnd>| {
             if h.kind() != "cxnSp" {
@@ -72,8 +88,10 @@ pub fn glue(el: &str) -> Codec<Option<GlueEnd>> {
                 return h.remove(&p);
             };
             let site = g.site.to_string();
-            edit::check_attr("a:CT_Connection", "idx", &site).map_err(|err| gostd::errorf!(wrap err; "glue site: {err}"))?;
-            edit::check_attr("a:CT_Connection", "id", &g.raw_id).map_err(|err| gostd::errorf!(wrap err; "glue id: {err}"))?;
+            edit::check_attr("a:CT_Connection", "idx", &site)
+                .map_err(|err| gostd::errorf!(wrap err; "glue site: {err}"))?;
+            edit::check_attr("a:CT_Connection", "id", &g.raw_id)
+                .map_err(|err| gostd::errorf!(wrap err; "glue id: {err}"))?;
             h.ensure(&PATH_C_NV_CXN_SP_PR, &edit::a(el.clone()))?;
             h.set_attr(&p, "id", &g.raw_id)?;
             h.set_attr(&p, "idx", &site)
@@ -106,8 +124,13 @@ pub fn endpoints(u: &Units) -> Codec<Ends> {
         read: Rc::new(read_ends),
         write: Rc::new(write_ends),
         show: Rc::new(move |e: &Ends| {
-            let mut s =
-                format!("from=[{} {}] to=[{} {}]", u.length(e.from.x), u.length(e.from.y), u.length(e.to.x), u.length(e.to.y));
+            let mut s = format!(
+                "from=[{} {}] to=[{} {}]",
+                u.length(e.from.x),
+                u.length(e.from.y),
+                u.length(e.to.x),
+                u.length(e.to.y)
+            );
             if !e.first.is_empty() {
                 s += " first=";
                 s += &e.first;
@@ -134,7 +157,14 @@ pub(crate) fn read_ends(h: &Handle, i: i64) -> Val<Ends> {
     }
     let s = tr.stored.float();
     match pptx_derive::connector_geom(&g.preset, &g.adj, s.w, s.h, tr.placed.m) {
-        Ok(c) => pptx_derive::got(&Ends { from: c.from, to: c.to, first: c.first }, &tr.origin),
+        Ok(c) => pptx_derive::got(
+            &Ends {
+                from: c.from,
+                to: c.to,
+                first: c.first,
+            },
+            &tr.origin,
+        ),
         Err(err) => pptx_derive::missing(&err.to_string()),
     }
 }
@@ -159,13 +189,27 @@ pub(crate) fn write_ends(h: &Handle, want: &Ends) -> Result<()> {
             gostd::bail!(wrap e; "{e}: endpoints need a connector preset geometry");
         }
     };
-    let first = if g.preset.starts_with("bentConnector") { want.first.as_str() } else { "" };
+    let first = if g.preset.starts_with("bentConnector") {
+        want.first.as_str()
+    } else {
+        ""
+    };
     let mut stored = Vec::new();
     for i in 0..h.branches() {
         let pm = h.parent_map(i)?;
         let tr = transform_read(h, i);
-        let cur = if tr.stored_err.is_none() { Some(tr.stored.float()) } else { None };
-        stored.push(round(pptx_derive::connector_xfrm(want.from, want.to, first, cur.as_ref(), pm)?));
+        let cur = if tr.stored_err.is_none() {
+            Some(tr.stored.float())
+        } else {
+            None
+        };
+        stored.push(round(pptx_derive::connector_xfrm(
+            want.from,
+            want.to,
+            first,
+            cur.as_ref(),
+            pm,
+        )?));
     }
     write_stored_(h, &stored)
 }

@@ -16,8 +16,16 @@ pub struct OpIndex<'a, D> {
 impl<'a, D> OpIndex<'a, D> {
     /// Indexes defs: name returns an entry's operation name, spec the
     /// `plan_type_id` of a zero Spec value of the entry (its New).
-    pub fn new(defs: &'a [D], name: impl Fn(&D) -> String, spec: impl Fn(&D) -> TypeId) -> OpIndex<'a, D> {
-        let mut x = OpIndex { defs, by_name: HashMap::new(), by_type: HashMap::new() };
+    pub fn new(
+        defs: &'a [D],
+        name: impl Fn(&D) -> String,
+        spec: impl Fn(&D) -> TypeId,
+    ) -> OpIndex<'a, D> {
+        let mut x = OpIndex {
+            defs,
+            by_name: HashMap::new(),
+            by_type: HashMap::new(),
+        };
         for (i, d) in defs.iter().enumerate() {
             x.by_name.entry(name(d)).or_insert(i);
             x.by_type.entry(spec(d)).or_insert(i);
@@ -32,7 +40,9 @@ impl<'a, D> OpIndex<'a, D> {
 
     /// Returns the entry whose Spec has spec's type.
     pub fn of(&self, spec: &dyn PlanStruct) -> Option<&'a D> {
-        self.by_type.get(&spec.plan_type_id()).map(|&i| &self.defs[i])
+        self.by_type
+            .get(&spec.plan_type_id())
+            .map(|&i| &self.defs[i])
     }
 }
 
@@ -40,7 +50,9 @@ impl<'a, D> OpIndex<'a, D> {
 /// [A-Za-z_][A-Za-z0-9_]*.
 pub fn valid_alias(name: &str) -> bool {
     let b = name.as_bytes();
-    !b.is_empty() && !b[0].is_ascii_digit() && b.iter().all(|c| *c == b'_' || c.is_ascii_alphanumeric())
+    !b.is_empty()
+        && !b[0].is_ascii_digit()
+        && b.iter().all(|c| *c == b'_' || c.is_ascii_alphanumeric())
 }
 
 /// Returns s: a list here is never Go's nil, and marshals as [].

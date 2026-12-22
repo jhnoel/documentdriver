@@ -12,7 +12,10 @@ fn collect(dir: &Path, prefix: &str, members: &mut BTreeMap<String, String>) {
         if entry.path().is_dir() {
             collect(&entry.path(), &format!("{prefix}{name}/"), members);
         } else if name != "PROVENANCE.md" && name != "README.md" {
-            members.insert(format!("{prefix}{name}"), std::fs::read_to_string(entry.path()).unwrap());
+            members.insert(
+                format!("{prefix}{name}"),
+                std::fs::read_to_string(entry.path()).unwrap(),
+            );
         }
     }
 }
@@ -25,7 +28,10 @@ pub(crate) fn package(name: &str, edits: &[(&str, &str, &str)]) -> Rc<Package> {
     let mut members = BTreeMap::new();
     if name != "create/blank" {
         collect(&base.join("common"), "", &mut members);
-        for (from, to) in [("document.xml", "visio/document.xml"), ("app.xml", "docProps/app.xml")] {
+        for (from, to) in [
+            ("document.xml", "visio/document.xml"),
+            ("app.xml", "docProps/app.xml"),
+        ] {
             let body = members.remove(from).unwrap();
             members.insert(to.to_string(), body);
         }
@@ -38,6 +44,10 @@ pub(crate) fn package(name: &str, edits: &[(&str, &str, &str)]) -> Rc<Package> {
     }
     let types = "[Content_Types].xml";
     let first = members.remove_entry(types).unwrap();
-    let ordered: Vec<ZipMember> = [first].into_iter().chain(members).map(|(name, body)| ZipMember { name, body }).collect();
+    let ordered: Vec<ZipMember> = [first]
+        .into_iter()
+        .chain(members)
+        .map(|(name, body)| ZipMember { name, body })
+        .collect();
     opc::open_bytes(&opc::build_zip(&ordered).unwrap(), Limits::default()).unwrap()
 }

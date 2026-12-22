@@ -50,10 +50,17 @@ pub(crate) fn members_of(name: &str) -> Members {
 /// write builds members as a package.
 pub(crate) fn write(members: &Members) -> Drawing {
     const TYPES: &str = "[Content_Types].xml";
-    let (types, rest): (Vec<_>, Vec<_>) = members.iter().map(|(n, b)| (&**n, &**b)).partition(|(n, _)| *n == TYPES);
+    let (types, rest): (Vec<_>, Vec<_>) = members
+        .iter()
+        .map(|(n, b)| (&**n, &**b))
+        .partition(|(n, _)| *n == TYPES);
     let dir = TempDir::new();
     let path = dir.file("in.vsdx");
-    std::fs::write(&path, opc::build_zip_of(types.into_iter().chain(rest)).unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        opc::build_zip_of(types.into_iter().chain(rest)).unwrap(),
+    )
+    .unwrap();
     Drawing { dir, path }
 }
 
@@ -67,7 +74,9 @@ pub(crate) fn fixture(name: &str) -> Drawing {
 pub(crate) fn patched(name: &str, edits: &[(&str, &str, &str)]) -> Drawing {
     let mut members = members_of(name);
     for (member, old, new) in edits {
-        let body = members.get_mut(*member).unwrap_or_else(|| panic!("{name} has no {member}"));
+        let body = members
+            .get_mut(*member)
+            .unwrap_or_else(|| panic!("{name} has no {member}"));
         let text = String::from_utf8(std::mem::take(body)).expect("a text member");
         assert!(text.contains(old), "{name}: {member} has no {old:?}");
         *body = text.replacen(old, new, 1).into();
@@ -78,7 +87,12 @@ pub(crate) fn patched(name: &str, edits: &[(&str, &str, &str)]) -> Drawing {
 /// blank builds the drawing create writes, without the common members.
 pub(crate) fn blank() -> Drawing {
     let mut members = Members::new();
-    add_members(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/vsdx/create/blank"), "", false, &mut members);
+    add_members(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/vsdx/create/blank"),
+        "",
+        false,
+        &mut members,
+    );
     write(&members)
 }
 
@@ -100,7 +114,11 @@ fn generated_page(n: usize) -> String {
         vsdx_vsd::NS_REL
     );
     for i in 0..n {
-        let name = if i > 0 { format!("Process.{}", i + 1) } else { "Process".into() };
+        let name = if i > 0 {
+            format!("Process.{}", i + 1)
+        } else {
+            "Process".into()
+        };
         let (x, y) = pin(i);
         write!(
             b,

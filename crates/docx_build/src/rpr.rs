@@ -19,8 +19,14 @@ pub(crate) struct RunProperty {
 /// where the schema's declaration order puts it.
 pub(crate) fn run_properties_of(f: &Fmt) -> Vec<RunProperty> {
     let mut out = Vec::new();
-    let val = |local, v: String| RunProperty { local, attrs: vec![("val", v)] };
-    let on = |local| RunProperty { local, attrs: Vec::new() };
+    let val = |local, v: String| RunProperty {
+        local,
+        attrs: vec![("val", v)],
+    };
+    let on = |local| RunProperty {
+        local,
+        attrs: Vec::new(),
+    };
     if f.character_style.ok {
         out.push(val("rStyle", f.character_style.v.clone()));
     }
@@ -42,7 +48,13 @@ pub(crate) fn run_properties_of(f: &Fmt) -> Vec<RunProperty> {
     if f.highlight.ok {
         out.push(val("highlight", f.highlight.v.string().to_string()));
     }
-    let resets = [(1, f.bold, "b", "0"), (2, f.italic, "i", "0"), (4, f.underline, "u", "none"), (8, f.strike, "strike", "0"), (16, f.vert_align.ok, "vertAlign", "baseline")];
+    let resets = [
+        (1, f.bold, "b", "0"),
+        (2, f.italic, "i", "0"),
+        (4, f.underline, "u", "none"),
+        (8, f.strike, "strike", "0"),
+        (16, f.vert_align.ok, "vertAlign", "baseline"),
+    ];
     for (bit, on, local, action) in resets {
         if f.resets & bit != 0 && !on {
             out.push(val(local, action.into()));
@@ -53,11 +65,17 @@ pub(crate) fn run_properties_of(f: &Fmt) -> Vec<RunProperty> {
     }
     if f.font_size.ok {
         // The value written is fontSize's, on the element it goes to.
-        out.push(val("sz", (i64::from(f.font_size.v) / docx_model::TWIPS_PER_HALF_POINT).to_string()));
+        out.push(val(
+            "sz",
+            (i64::from(f.font_size.v) / docx_model::TWIPS_PER_HALF_POINT).to_string(),
+        ));
     }
     if f.font_family.ok {
         let font = f.font_family.v.to_string();
-        out.push(RunProperty { local: "rFonts", attrs: vec![("ascii", font.clone()), ("hAnsi", font)] });
+        out.push(RunProperty {
+            local: "rFonts",
+            attrs: vec![("ascii", font.clone()), ("hAnsi", font)],
+        });
     }
     out
 }
@@ -77,15 +95,25 @@ pub(crate) fn font_size(c: Node, v: u32) -> std::result::Result<String, gostd::E
     {
         return Ok(cur.clone());
     }
-    let h = docx_model::half_points(i64::from(v)).ok_or_else(|| content_err("font-size must be a positive multiple of .5pt"))?;
-    Ok(docx_model::format_half_points(cur.as_deref().unwrap_or_default(), cur.is_some(), docx_model::is_strict(c), h))
+    let h = docx_model::half_points(i64::from(v))
+        .ok_or_else(|| content_err("font-size must be a positive multiple of .5pt"))?;
+    Ok(docx_model::format_half_points(
+        cur.as_deref().unwrap_or_default(),
+        cur.is_some(),
+        docx_model::is_strict(c),
+        h,
+    ))
 }
 
 /// runProperties gives run r (placed, held by h) the run properties of f:
 /// a w:rPr where the schema puts it, and each property in it through
 /// EnsureIn, so the children stand in the schema's declaration order.
 /// The default formatting writes no w:rPr.
-pub(crate) fn run_properties(h: &ooxml_edit::Handle, r: Node, f: &Fmt) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn run_properties(
+    h: &ooxml_edit::Handle,
+    r: Node,
+    f: &Fmt,
+) -> std::result::Result<(), gostd::Error> {
     let props = run_properties_of(f);
     if props.is_empty() {
         return Ok(());
@@ -113,19 +141,51 @@ mod tests {
 
     /// The properties of f as "local name=value ...".
     fn shown(f: &Fmt) -> Vec<String> {
-        run_properties_of(f).iter().map(|p| p.attrs.iter().fold(p.local.to_string(), |s, (n, v)| format!("{s} {n}={v}"))).collect()
+        run_properties_of(f)
+            .iter()
+            .map(|p| {
+                p.attrs
+                    .iter()
+                    .fold(p.local.to_string(), |s, (n, v)| format!("{s} {n}={v}"))
+            })
+            .collect()
     }
 
     #[test]
     fn a_reset_is_written_only_for_a_property_that_is_off() {
-        let f = Fmt { bold: true, resets: 1 | 2 | 4 | 16, ..Default::default() };
-        assert_eq!(shown(&f), ["b", "i val=0", "u val=none", "vertAlign val=baseline"]);
+        let f = Fmt {
+            bold: true,
+            resets: 1 | 2 | 4 | 16,
+            ..Default::default()
+        };
+        assert_eq!(
+            shown(&f),
+            ["b", "i val=0", "u val=none", "vertAlign val=baseline"]
+        );
         assert!(shown(&Fmt::default()).is_empty());
     }
 
     #[test]
     fn colour_size_and_font() {
-        let f = Fmt { color: Opt { v: 0xff00, ok: true }, font_size: Opt { v: 240, ok: true }, font_family: Opt { v: "Arial".into(), ok: true }, ..Default::default() };
-        assert_eq!(shown(&f), ["color val=00FF00", "sz val=24", "rFonts ascii=Arial hAnsi=Arial"]);
+        let f = Fmt {
+            color: Opt {
+                v: 0xff00,
+                ok: true,
+            },
+            font_size: Opt { v: 240, ok: true },
+            font_family: Opt {
+                v: "Arial".into(),
+                ok: true,
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            shown(&f),
+            [
+                "color val=00FF00",
+                "sz val=24",
+                "rFonts ascii=Arial hAnsi=Arial"
+            ]
+        );
     }
 }

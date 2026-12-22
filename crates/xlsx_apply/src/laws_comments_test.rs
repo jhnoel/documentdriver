@@ -9,7 +9,8 @@ use xlsx_ops::{CommentAdd, CommentDelete, CommentSet, at_cell};
 
 /// THREADED_REL and THREADED_CT are the types of a threaded comments part,
 /// which the ctypes table does not hold.
-const THREADED_REL: &str = "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
+const THREADED_REL: &str =
+    "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
 const THREADED_CT: &str = "application/vnd.ms-excel.threadedcomments+xml";
 /// THREADED_NS is the namespace of the threaded comments and persons parts.
 const THREADED_NS: &str = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
@@ -76,9 +77,19 @@ fn cm_vml(block: i64, shapes: &str) -> String {
 /// the threaded comment on apache-poi 64759.xlsx (a threaded comment's
 /// legacy placeholder, authored "tc={id}", beside a plain note).
 fn cm_book() -> Book {
-    let rel = |id: &str, rel_type: &str, target: &str| format!(r#"<Relationship Id="{id}" Type="{rel_type}" Target="{target}"/>"#);
-    let part = |name: &str, content_type: &str, body: String| Part { name: name.into(), content_type: content_type.into(), body };
-    let comments = |authors: &str, list: &str| format!(r#"{XML_DECL}<comments xmlns="{NS_MAIN}"><authors>{authors}</authors><commentList>{list}</commentList></comments>"#);
+    let rel = |id: &str, rel_type: &str, target: &str| {
+        format!(r#"<Relationship Id="{id}" Type="{rel_type}" Target="{target}"/>"#)
+    };
+    let part = |name: &str, content_type: &str, body: String| Part {
+        name: name.into(),
+        content_type: content_type.into(),
+        body,
+    };
+    let comments = |authors: &str, list: &str| {
+        format!(
+            r#"{XML_DECL}<comments xmlns="{NS_MAIN}"><authors>{authors}</authors><commentList>{list}</commentList></comments>"#
+        )
+    };
     let budget = concat!(
         r#"<comment ref="A1" authorId="0"><text><r><rPr><b/><sz val="8"/><color indexed="81"/><rFont val="Tahoma"/><charset val="1"/></rPr><t>Ada:</t></r>"#,
         r#"<r><rPr><sz val="8"/><color indexed="81"/><rFont val="Tahoma"/><charset val="1"/></rPr><t xml:space="preserve">"#,
@@ -143,7 +154,9 @@ fn comment_parts(path: &str) -> gostd::Result<HashMap<String, String>> {
         if r.part.is_empty() {
             continue;
         }
-        let Ok(rels) = pkg.rels(&r.part) else { continue };
+        let Ok(rels) = pkg.rels(&r.part) else {
+            continue;
+        };
         for rel in rels.all() {
             if ctypes::is(&rel.type_, ctypes::REL_COMMENTS)
                 && !rel.external()
@@ -169,13 +182,24 @@ fn comments_suite() -> Suite<'static, String, LawOp> {
             let mut out = Vec::new();
             for e in xlsx_read::comments(&file_bytes(path), "", &Default::default())?.comments {
                 if let Some(part) = parts.get(&at_cell(&e.at).sheet).filter(|_| !e.threaded) {
-                    out.push((Target { part: part.clone(), addr: e.at }, e.text));
+                    out.push((
+                        Target {
+                            part: part.clone(),
+                            addr: e.at,
+                        },
+                        e.text,
+                    ));
                 }
             }
             Ok(out)
         }),
         show: Box::new(|v| gostd::strconv::quote(v)),
-        set: Box::new(|t, v| law_op(CommentSet { at: at_cell(&t.addr), text: v.clone() })),
+        set: Box::new(|t, v| {
+            law_op(CommentSet {
+                at: at_cell(&t.addr),
+                text: v.clone(),
+            })
+        }),
         vary: Box::new(|rng, _, cur| {
             let v = format!("law {}\nline & <b>", rng.int_n(10000));
             if v == *cur { v + "+" } else { v }
@@ -184,10 +208,22 @@ fn comments_suite() -> Suite<'static, String, LawOp> {
         refused: Box::new(|_| false),
         units: Rc::new(xlsx_edit::Units),
         owns: Box::new(|_, _| true),
-        fail: Box::new(|| law_op(CommentSet { at: at_cell("'dd no such sheet'!A1"), text: "x".into() })),
+        fail: Box::new(|| {
+            law_op(CommentSet {
+                at: at_cell("'dd no such sheet'!A1"),
+                text: "x".into(),
+            })
+        }),
         undo: Some(Box::new(|_, t| {
             let at = at_cell(&probe_of(&at_cell(&t.addr).sheet));
-            (law_op(CommentAdd { at: at.clone(), text: "law undo".into(), author: "Law".into() }), law_op(CommentDelete { at }))
+            (
+                law_op(CommentAdd {
+                    at: at.clone(),
+                    text: "law undo".into(),
+                    author: "Law".into(),
+                }),
+                law_op(CommentDelete { at }),
+            )
         })),
         sticky: None,
         budget: 4,
@@ -199,6 +235,10 @@ fn comments_suite() -> Suite<'static, String, LawOp> {
 #[test]
 fn laws_comments() {
     let rep = check_books(&comments_suite(), &[cm_book()], 51);
-    let enough = rep.inverse_ok >= 3 && rep.identity_plans == 1 && rep.atomic_plans > 0 && rep.sequence_pairs > 0 && rep.undo_plans >= 3;
+    let enough = rep.inverse_ok >= 3
+        && rep.identity_plans == 1
+        && rep.atomic_plans > 0
+        && rep.sequence_pairs > 0
+        && rep.undo_plans >= 3;
     assert!(enough, "laws exercised too little: {rep:?}");
 }

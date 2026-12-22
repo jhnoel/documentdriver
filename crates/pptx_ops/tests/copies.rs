@@ -17,7 +17,8 @@ fn copies_equal_their_source() {
     for entry in std::fs::read_dir(root.join("fragments")).expect("the copies") {
         let name = entry.expect("an entry").file_name();
         let copy = std::fs::read(root.join("fragments").join(&name)).expect("the copy");
-        let from = std::fs::read(source.join(&name)).unwrap_or_else(|e| panic!("{}: {e}", name.display()));
+        let from =
+            std::fs::read(source.join(&name)).unwrap_or_else(|e| panic!("{}: {e}", name.display()));
         assert!(copy == from, "{} differs from its source", name.display());
         n += 1;
     }

@@ -32,14 +32,26 @@ pub fn curve_segs(pts: &[geom::Pt], closed: bool) -> Vec<Seg> {
     if n < 2 || closed && n < 3 {
         return Vec::new();
     }
-    let at = |i: i64| pts[if closed { i.rem_euclid(n) } else { i.clamp(0, n - 1) } as usize];
+    let at = |i: i64| {
+        pts[if closed {
+            i.rem_euclid(n)
+        } else {
+            i.clamp(0, n - 1)
+        } as usize]
+    };
     let count = if closed { n } else { n - 1 };
     (0..count)
         .map(|i| {
             let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
             Seg {
-                c1: Pt { x: p1.x + (p2.x - p0.x) / 6.0, y: p1.y + (p2.y - p0.y) / 6.0 },
-                c2: Pt { x: p2.x - (p3.x - p1.x) / 6.0, y: p2.y - (p3.y - p1.y) / 6.0 },
+                c1: Pt {
+                    x: p1.x + (p2.x - p0.x) / 6.0,
+                    y: p1.y + (p2.y - p0.y) / 6.0,
+                },
+                c2: Pt {
+                    x: p2.x - (p3.x - p1.x) / 6.0,
+                    y: p2.y - (p3.y - p1.y) / 6.0,
+                },
                 end: p2,
             }
         })
@@ -61,8 +73,14 @@ pub(crate) fn near(a: geom::Pt, b: geom::Pt) -> bool {
 pub fn bounds(pts: &[geom::Pt]) -> (geom::Pt, geom::Pt) {
     let (mut lo, mut hi) = (pts[0], pts[0]);
     for p in &pts[1..] {
-        lo = Pt { x: min(lo.x, p.x), y: min(lo.y, p.y) };
-        hi = Pt { x: max(hi.x, p.x), y: max(hi.y, p.y) };
+        lo = Pt {
+            x: min(lo.x, p.x),
+            y: min(lo.y, p.y),
+        };
+        hi = Pt {
+            x: max(hi.x, p.x),
+            y: max(hi.y, p.y),
+        };
     }
     (lo, hi)
 }

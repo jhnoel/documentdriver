@@ -14,14 +14,23 @@ pub(crate) enum WriteCtx {
 
 /// writeEquation writes the model in the canonical LaTeX of the grammar.
 pub(crate) fn write_equation(eq: &Equation) -> String {
-    eq.lines.iter().map(write_line).collect::<Vec<_>>().join(" \\\\ ")
+    eq.lines
+        .iter()
+        .map(write_line)
+        .collect::<Vec<_>>()
+        .join(" \\\\ ")
 }
 
 /// writeLine writes one m:oMath: in a split environment when it holds
 /// line breaks or alignment points.
 pub(crate) fn write_line(l: &List) -> String {
-    if l.iter().any(|n| matches!(n, Node::LineBreak(_) | Node::AlignPoint)) {
-        return format!("\\begin{{split}}{}\\end{{split}}", write_list(l, WriteCtx::Split));
+    if l.iter()
+        .any(|n| matches!(n, Node::LineBreak(_) | Node::AlignPoint))
+    {
+        return format!(
+            "\\begin{{split}}{}\\end{{split}}",
+            write_list(l, WriteCtx::Split)
+        );
     }
     write_list(l, WriteCtx::Math)
 }
@@ -35,7 +44,9 @@ pub(crate) fn join<S: AsRef<str>>(parts: &[S]) -> String {
     let mut control = false;
     for p in parts {
         let p = p.as_ref();
-        let Some(first) = p.bytes().next() else { continue };
+        let Some(first) = p.bytes().next() else {
+            continue;
+        };
         let letters = p.bytes().all(|c| c.is_ascii_alphabetic());
         let after_backslash = b.ends_with('\\');
         if control && first.is_ascii_alphabetic() {
@@ -51,10 +62,21 @@ pub(crate) fn join<S: AsRef<str>>(parts: &[S]) -> String {
 /// endsWithControlWord reports whether s ends with an unescaped backslash and letters.
 pub(crate) fn ends_with_control_word(s: &str) -> bool {
     let s = s.as_bytes();
-    let word = s.iter().rev().take_while(|c| c.is_ascii_alphabetic()).count();
+    let word = s
+        .iter()
+        .rev()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .count();
     // An even number of backslashes before the word means that they are
     // escaped ones (\\ then letters).
-    word > 0 && s[..s.len() - word].iter().rev().take_while(|c| **c == b'\\').count() % 2 == 1
+    word > 0
+        && s[..s.len() - word]
+            .iter()
+            .rev()
+            .take_while(|c| **c == b'\\')
+            .count()
+            % 2
+            == 1
 }
 
 /// writeList writes each node of l to LaTeX, passing the following node's text as context.
@@ -73,12 +95,20 @@ pub(crate) fn arg(l: &List) -> String {
 
 /// flag_names joins the names of the flags that are on.
 fn flag_names(flags: impl IntoIterator<Item = (&'static str, bool)>) -> String {
-    flags.into_iter().filter(|(_, on)| *on).map(|(name, _)| name).collect::<Vec<_>>().join(",")
+    flags
+        .into_iter()
+        .filter(|(_, on)| *on)
+        .map(|(name, _)| name)
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// group_name returns the command of a grouping character at a position.
 fn group_name(chr: &str, top: bool) -> Option<&'static str> {
-    GROUP_NAMES.iter().find(|(_, g)| **g == (chr, top)).map(|(name, _)| *name)
+    GROUP_NAMES
+        .iter()
+        .find(|(_, g)| **g == (chr, top))
+        .map(|(name, _)| *name)
 }
 
 /// writeNode writes node n to LaTeX in context ctx, given the next node's text.
@@ -95,7 +125,9 @@ pub(crate) fn write_node(n: &Node, ctx: WriteCtx, next: &str) -> String {
             command.to_string() + &arg(&n.num) + &arg(&n.den)
         }
         Node::Script(n) => write_scripts(base_of(&n.base), &n.sub, &n.sup, n.has_sub, n.has_sup),
-        Node::Prescript(n) => "\\prescript".to_string() + &arg(&n.sup) + &arg(&n.sub) + &arg(&n.base),
+        Node::Prescript(n) => {
+            "\\prescript".to_string() + &arg(&n.sup) + &arg(&n.sub) + &arg(&n.base)
+        }
         Node::Nary(n) => write_nary(n),
         Node::Radical(n) => {
             if !n.has_deg {
@@ -112,9 +144,15 @@ pub(crate) fn write_node(n: &Node, ctx: WriteCtx, next: &str) -> String {
         Node::EqArr(n) => write_eq_arr("aligned", n),
         Node::Accent(n) => match ACCENT_NAMES.get(n.chr.as_str()) {
             Some(c) => format!("\\{c}{}", arg(&n.base)),
-            None => format!("\\docxaccent{{{}}}{}", write_run_text(&n.chr, WriteCtx::Math), arg(&n.base)),
+            None => format!(
+                "\\docxaccent{{{}}}{}",
+                write_run_text(&n.chr, WriteCtx::Math),
+                arg(&n.base)
+            ),
         },
-        Node::Bar(n) => (if n.top { "\\overline" } else { "\\underline" }).to_string() + &arg(&n.base),
+        Node::Bar(n) => {
+            (if n.top { "\\overline" } else { "\\underline" }).to_string() + &arg(&n.base)
+        }
         Node::Group(n) => match group_name(&n.chr, n.top) {
             Some(name) => format!("\\{name}{}", arg(&n.base)),
             None => format!(
@@ -129,8 +167,16 @@ pub(crate) fn write_node(n: &Node, ctx: WriteCtx, next: &str) -> String {
         Node::Phantom(n) => write_phantom(n),
         Node::BorderBox(n) => write_border_box(n),
         Node::Box(n) => {
-            let fl = flag_names([("opEmu", n.op_emu), ("noBreak", n.no_break), ("diff", n.diff)]);
-            if fl.is_empty() { arg(&n.base) } else { format!("\\docxbox[{fl}]{}", arg(&n.base)) }
+            let fl = flag_names([
+                ("opEmu", n.op_emu),
+                ("noBreak", n.no_break),
+                ("diff", n.diff),
+            ]);
+            if fl.is_empty() {
+                arg(&n.base)
+            } else {
+                format!("\\docxbox[{fl}]{}", arg(&n.base))
+            }
         }
         Node::LineBreak(n) if n.aln_at > 0 => format!(" \\\\\\docxalnat{{{}}} ", n.aln_at),
         Node::LineBreak(_) => " \\\\ ".to_string(),
@@ -201,16 +247,28 @@ pub(crate) fn single_atom(l: &List) -> bool {
 
 /// baseOf writes a script base: braced unless it is one atom.
 pub(crate) fn base_of(l: &List) -> String {
-    if single_atom(l) { write_list(l, WriteCtx::Math) } else { arg(l) }
+    if single_atom(l) {
+        write_list(l, WriteCtx::Math)
+    } else {
+        arg(l)
+    }
 }
 
 /// writeScripts returns base with subscript and superscript, writing prime-only superscripts as primes.
-pub(crate) fn write_scripts(base: String, sub: &List, sup: &List, has_sub: bool, has_sup: bool) -> String {
+pub(crate) fn write_scripts(
+    base: String,
+    sub: &List,
+    sup: &List,
+    has_sub: bool,
+    has_sup: bool,
+) -> String {
     let mut s = base;
-    if has_sup && !has_sub
-        && let Some(n) = primes(sup) {
-            return s + &"'".repeat(n);
-        }
+    if has_sup
+        && !has_sub
+        && let Some(n) = primes(sup)
+    {
+        return s + &"'".repeat(n);
+    }
     if has_sub {
         s += "_";
         s += &arg(sub);
@@ -226,7 +284,12 @@ pub(crate) fn write_scripts(base: String, sub: &List, sup: &List, has_sub: bool,
 /// characters, written x' (Go: isPrimes).
 pub(crate) fn primes(l: &List) -> Option<usize> {
     match &l[..] {
-        [Node::Run(r)] if !r.plain && r.scr.is_empty() && r.sty == "p" && r.text.chars().all(|c| c == '\u{2032}') => {
+        [Node::Run(r)]
+            if !r.plain
+                && r.scr.is_empty()
+                && r.sty == "p"
+                && r.text.chars().all(|c| c == '\u{2032}') =>
+        {
             Some(r.text.chars().count())
         }
         _ => None,
@@ -242,7 +305,10 @@ pub(crate) fn write_delim(d: &Delim) -> String {
                 return "\\binom".to_string() + &arg(&inner.num) + &arg(&inner.den);
             }
             [Node::Matrix(inner)] => {
-                if let Some((env, _)) = MATRIX_ENVS.iter().find(|(env, f)| *f == fences && *env != "matrix") {
+                if let Some((env, _)) = MATRIX_ENVS
+                    .iter()
+                    .find(|(env, f)| *f == fences && *env != "matrix")
+                {
                     return write_matrix(env, inner);
                 }
             }
@@ -287,13 +353,24 @@ fn environment(env: &str, rows: &[String]) -> String {
 
 /// writeMatrix writes matrix m as a begin-end environment named env.
 pub(crate) fn write_matrix(env: &str, m: &Matrix) -> String {
-    let row = |r: &Vec<List>| r.iter().map(|c| write_list(c, WriteCtx::Math)).collect::<Vec<_>>().join(" & ");
+    let row = |r: &Vec<List>| {
+        r.iter()
+            .map(|c| write_list(c, WriteCtx::Math))
+            .collect::<Vec<_>>()
+            .join(" & ")
+    };
     environment(env, &m.rows.iter().map(row).collect::<Vec<_>>())
 }
 
 /// writeEqArr writes eqArr a as an aligned or cases environment.
 pub(crate) fn write_eq_arr(env: &str, a: &EqArr) -> String {
-    environment(env, &a.rows.iter().map(|r| write_list(r, WriteCtx::EqArr)).collect::<Vec<_>>())
+    environment(
+        env,
+        &a.rows
+            .iter()
+            .map(|r| write_list(r, WriteCtx::EqArr))
+            .collect::<Vec<_>>(),
+    )
 }
 
 /// writeLimit writes limit n as a named limit script or \underset/\overset.
@@ -306,7 +383,10 @@ pub(crate) fn write_limit(n: &Limit) -> String {
             }
         }
         [Node::Run(b)]
-            if !b.plain && b.sty == "p" && b.scr.is_empty() && LIMIT_NAMES.contains_key(b.text.as_str()) =>
+            if !b.plain
+                && b.sty == "p"
+                && b.scr.is_empty()
+                && LIMIT_NAMES.contains_key(b.text.as_str()) =>
         {
             return format!("\\{}{mark}{}", b.text, arg(&n.lim));
         }
@@ -339,7 +419,11 @@ pub(crate) fn is_named(name: &str) -> bool {
 
 /// nameCommand returns the LaTeX command for name, or \operatorname{name} for other names.
 pub(crate) fn name_command(name: &str) -> String {
-    if is_named(name) { format!("\\{name}") } else { format!("\\operatorname{{{name}}}") }
+    if is_named(name) {
+        format!("\\{name}")
+    } else {
+        format!("\\operatorname{{{name}}}")
+    }
 }
 
 /// writeFunctionName writes function-name list l as an operator, limit or \docxfunc.
@@ -348,11 +432,15 @@ pub(crate) fn write_function_name(l: &List) -> String {
         return name_command(name);
     }
     match &l[..] {
-        [Node::Limit(n)] if operator_name(&n.base).is_some_and(|name| LIMIT_NAMES.contains_key(name)) => {
+        [Node::Limit(n)]
+            if operator_name(&n.base).is_some_and(|name| LIMIT_NAMES.contains_key(name)) =>
+        {
             return write_limit(n);
         }
         [Node::Script(n)] => {
-            if let Some(name) = operator_name(&n.base).filter(|name| !LIMIT_NAMES.contains_key(name)) {
+            if let Some(name) =
+                operator_name(&n.base).filter(|name| !LIMIT_NAMES.contains_key(name))
+            {
                 return write_scripts(name_command(name), &n.sub, &n.sup, n.has_sub, n.has_sup);
             }
         }
@@ -383,8 +471,16 @@ pub(crate) fn write_phantom(n: &Phantom) -> String {
 }
 
 /// BORDER_FLAGS are the flags of \docxboxed: the four hidden sides, then the four strikes.
-pub(crate) const BORDER_FLAGS: [&str; 8] =
-    ["hideTop", "hideBot", "hideLeft", "hideRight", "strikeH", "strikeV", "strikeBLTR", "strikeTLBR"];
+pub(crate) const BORDER_FLAGS: [&str; 8] = [
+    "hideTop",
+    "hideBot",
+    "hideLeft",
+    "hideRight",
+    "strikeH",
+    "strikeV",
+    "strikeBLTR",
+    "strikeTLBR",
+];
 
 /// writeBorderBox writes borderBox n as \boxed, a cancel command or \docxboxed.
 pub(crate) fn write_border_box(n: &BorderBox) -> String {
@@ -415,7 +511,11 @@ pub(crate) fn segments(r: &Run) -> Vec<Segment<'_>> {
         let sty = if r.sty == default_sty(c) { "" } else { r.sty };
         match out.last_mut() {
             Some(s) if s.sty == sty => s.text.push(c),
-            _ => out.push(Segment { text: c.to_string(), sty, scr: &r.scr }),
+            _ => out.push(Segment {
+                text: c.to_string(),
+                sty,
+                scr: &r.scr,
+            }),
         }
     }
     out
@@ -424,7 +524,17 @@ pub(crate) fn segments(r: &Run) -> Vec<Segment<'_>> {
 /// writeRun writes run r to LaTeX with style and script wrappers, \docxlit or \text.
 pub(crate) fn write_run(r: &Run, ctx: WriteCtx, next: &str) -> String {
     if r.lit {
-        return format!("\\docxlit{{{}}}", write_run(&Run { lit: false, ..r.clone() }, ctx, ""));
+        return format!(
+            "\\docxlit{{{}}}",
+            write_run(
+                &Run {
+                    lit: false,
+                    ..r.clone()
+                },
+                ctx,
+                ""
+            )
+        );
     }
     if r.plain {
         return write_text(&r.text, ctx);
@@ -432,16 +542,26 @@ pub(crate) fn write_run(r: &Run, ctx: WriteCtx, next: &str) -> String {
     let segs = segments(r);
     let mut parts = Vec::with_capacity(segs.len());
     for (i, s) in segs.iter().enumerate() {
-        if s.sty == "p" && s.scr.is_empty() && is_named(&s.text) && (i + 1 < segs.len() || !next.starts_with('{')) {
+        if s.sty == "p"
+            && s.scr.is_empty()
+            && is_named(&s.text)
+            && (i + 1 < segs.len() || !next.starts_with('{'))
+        {
             parts.push(format!("\\{}", s.text));
             continue;
         }
         let mut body = write_run_text(&s.text, ctx);
         if !s.scr.is_empty() {
-            body = format!("\\{}{{{body}}}", SCRIPT_NAMES.get(s.scr).copied().unwrap_or(""));
+            body = format!(
+                "\\{}{{{body}}}",
+                SCRIPT_NAMES.get(s.scr).copied().unwrap_or("")
+            );
         }
         if !s.sty.is_empty() {
-            body = format!("\\{}{{{body}}}", STYLE_NAMES.get(s.sty).copied().unwrap_or(""));
+            body = format!(
+                "\\{}{{{body}}}",
+                STYLE_NAMES.get(s.sty).copied().unwrap_or("")
+            );
         }
         parts.push(body);
     }
@@ -477,11 +597,15 @@ pub(crate) fn write_char(r: char, ctx: WriteCtx) -> String {
         return format!("\\{name}");
     }
     let plain = match r {
-        '+' | '-' | '=' | '<' | '>' | '(' | ')' | '[' | ']' | '|' | '/' | '*' | ',' | '.' | ';' | ':' | '!' | '?'
-        | '@' | '"' | '`' => true,
+        '+' | '-' | '=' | '<' | '>' | '(' | ')' | '[' | ']' | '|' | '/' | '*' | ',' | '.' | ';'
+        | ':' | '!' | '?' | '@' | '"' | '`' => true,
         _ => r > '\u{7f}' && printable(r) && !unicode::is(unicode::ME, r),
     };
-    if plain { r.to_string() } else { unicode_command(r) }
+    if plain {
+        r.to_string()
+    } else {
+        unicode_command(r)
+    }
 }
 
 /// printable reports whether r stands for itself in LaTeX: a printing
@@ -494,7 +618,13 @@ fn printable(r: char) -> bool {
 /// an & stays an alignment mark outside it.
 pub(crate) fn write_text(text: &str, ctx: WriteCtx) -> String {
     if ctx == WriteCtx::EqArr && text.contains('&') {
-        let piece = |p: &str| if p.is_empty() { String::new() } else { write_text(p, WriteCtx::Math) };
+        let piece = |p: &str| {
+            if p.is_empty() {
+                String::new()
+            } else {
+                write_text(p, WriteCtx::Math)
+            }
+        };
         return text.split('&').map(piece).collect::<Vec<_>>().join("&");
     }
     let mut b = String::from("\\text{");
@@ -524,7 +654,10 @@ mod tests {
     fn joins() {
         for (parts, want) in [
             (&["\\alpha", "x", "y"][..], "\\alpha xy"),
-            (&["\\alpha", "", "xy", "\\beta", "1", "z"], "\\alpha xy\\beta1z"),
+            (
+                &["\\alpha", "", "xy", "\\beta", "1", "z"],
+                "\\alpha xy\\beta1z",
+            ),
             (&["\\\\", "x", "y"], "\\\\xy"),
             (&["\\\\\\a", "b"], "\\\\\\a b"),
             (&["\\", "a", "b"], "\\a b"),
@@ -539,9 +672,21 @@ mod tests {
     fn every_delimiter_character() {
         for c in ('\u{1}'..'\u{20000}').filter(|c| ooxml_xmlscan::is_xml_char(*c)) {
             let c = c.to_string();
-            let x = vec![Node::Run(Run { text: "x".into(), sty: "i", ..Run::default() })];
-            let d = Delim { beg: c.clone(), end: c.clone(), sep: c, entries: vec![x.clone(), x] };
-            let eq = Equation { display: false, lines: vec![vec![Node::Delim(d)]] };
+            let x = vec![Node::Run(Run {
+                text: "x".into(),
+                sty: "i",
+                ..Run::default()
+            })];
+            let d = Delim {
+                beg: c.clone(),
+                end: c.clone(),
+                sep: c,
+                entries: vec![x.clone(), x],
+            };
+            let eq = Equation {
+                display: false,
+                lines: vec![vec![Node::Delim(d)]],
+            };
             let latex = write_equation(&eq);
             assert_eq!(parse_equation(&latex, false).unwrap(), eq, "{latex}");
         }

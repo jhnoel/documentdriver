@@ -66,7 +66,12 @@ fn preset_sites_rect() {
     // rect: 0 top, 1 left, 2 bottom, 3 right (presetShapeDefinitions.xml).
     let mut x = xf(100.0, 100.0, 100.0, 50.0);
     let s = sites_of("rect", &[], x);
-    let want = [(150.0, 100.0), (100.0, 125.0), (150.0, 150.0), (200.0, 125.0)];
+    let want = [
+        (150.0, 100.0),
+        (100.0, 125.0),
+        (150.0, 150.0),
+        (200.0, 125.0),
+    ];
     assert_eq!(s.len(), 4);
     for (s, w) in s.iter().zip(want) {
         assert!(pt_near(s.pt, w.0, w.1), "{s:?}, want {w:?}");
@@ -96,9 +101,17 @@ fn preset_sites_adjust() {
     // can: site 0 is the top of the front face at y2 = 2 * ss * a / 200000.
     let x = xf(0.0, 0.0, 100.0, 200.0);
     assert!(pt_near(sites_of("can", &[], x)[0].pt, 50.0, 25.0)); // adj 25000 on ss 100
-    assert!(pt_near(sites_of("can", &adj("adj", "val 50000"), x)[0].pt, 50.0, 50.0));
+    assert!(pt_near(
+        sites_of("can", &adj("adj", "val 50000"), x)[0].pt,
+        50.0,
+        50.0
+    ));
     // Pinned to maxAdj = 50000 * h / ss = 100000.
-    assert!(pt_near(sites_of("can", &adj("adj", "val 900000"), x)[0].pt, 50.0, 100.0));
+    assert!(pt_near(
+        sites_of("can", &adj("adj", "val 900000"), x)[0].pt,
+        50.0,
+        100.0
+    ));
 }
 
 /// Every tabulated preset evaluates at an ordinary size, and the table has
@@ -114,33 +127,70 @@ fn preset_sites_table() {
     {
         assert!(has_site_table(p), "{p}");
     }
-    assert!(preset_sites("star5", &[], 1.0, 1.0, identity()).unwrap_err().is(&err_no_site_table()));
+    assert!(
+        preset_sites("star5", &[], 1.0, 1.0, identity())
+            .unwrap_err()
+            .is(&err_no_site_table())
+    );
 }
 
 #[test]
 fn custom_geometry_sites() {
     let c = CustomGeom {
         gd: adj("x1", "*/ w 1 4"),
-        cxn: vec![["0", "x1", "0"].map(String::from), ["cd4", "r", "b"].map(String::from)],
+        cxn: vec![
+            ["0", "x1", "0"].map(String::from),
+            ["cd4", "r", "b"].map(String::from),
+        ],
         ..Default::default()
     };
     let s = custom_sites(&c, 400.0, 100.0, geom::translate(10.0, 20.0)).unwrap();
-    assert_eq!((s[0].pt, s[1].pt, s[1].ang), (Pt { x: 110.0, y: 20.0 }, Pt { x: 410.0, y: 120.0 }, 90.0));
+    assert_eq!(
+        (s[0].pt, s[1].pt, s[1].ang),
+        (Pt { x: 110.0, y: 20.0 }, Pt { x: 410.0, y: 120.0 }, 90.0)
+    );
 }
 
 #[test]
 fn stale_glue_and_frame() {
     let o = Pt::default();
-    assert_eq!(stale_glue(o, Pt { x: 0.4 * PT, y: 0.0 }), None);
-    assert!(near(stale_glue(o, Pt { x: 3.0 * PT, y: 4.0 * PT }).unwrap(), 5.0 * PT));
-    let g = GroupXfrm { xfrm: xf(0.0, 0.0, 50.0, 50.0), ch_w: 100.0 * PT, ch_h: 100.0 * PT, ..Default::default() };
+    assert_eq!(
+        stale_glue(
+            o,
+            Pt {
+                x: 0.4 * PT,
+                y: 0.0
+            }
+        ),
+        None
+    );
+    assert!(near(
+        stale_glue(
+            o,
+            Pt {
+                x: 3.0 * PT,
+                y: 4.0 * PT
+            }
+        )
+        .unwrap(),
+        5.0 * PT
+    ));
+    let g = GroupXfrm {
+        xfrm: xf(0.0, 0.0, 50.0, 50.0),
+        ch_w: 100.0 * PT,
+        ch_h: 100.0 * PT,
+        ..Default::default()
+    };
     assert_eq!(outside_frame(xf(10.0, 10.0, 80.0, 80.0), g), 0.0);
     assert!(near(outside_frame(xf(90.0, 0.0, 20.0, 10.0), g), 5.0 * PT));
     // A child at 270 degrees is bounded by its exchanged extents.
     let mut r = xf(30.0, -20.0, 40.0, 140.0);
     r.rot = 270.0;
     let b = bounds_box(r);
-    assert!(near(b.x, -20.0 * PT) && near(b.y, 30.0 * PT) && near(b.w, 140.0 * PT), "{b:?}");
+    assert!(
+        near(b.x, -20.0 * PT) && near(b.y, 30.0 * PT) && near(b.w, 140.0 * PT),
+        "{b:?}"
+    );
     r.rot = 10.0;
     assert!(near(bounds_box(r).w, 40.0 * PT));
 }

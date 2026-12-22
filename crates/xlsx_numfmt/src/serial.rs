@@ -46,9 +46,16 @@ pub fn serial(v: f64, date1904: bool, k: Kind) -> Option<Value> {
         return None;
     }
     if k == Kind::Time {
-        return Some(Value { key: "time".to_string(), text: time_of_day(v) });
+        return Some(Value {
+            key: "time".to_string(),
+            text: time_of_day(v),
+        });
     }
-    let (lo, hi, epoch) = if date1904 { (DATE1904_LOW, DATE1904_HI, epoch1904()) } else { (DATE1900_LOW, DATE1900_HI, epoch1900()) };
+    let (lo, hi, epoch) = if date1904 {
+        (DATE1904_LOW, DATE1904_HI, epoch1904())
+    } else {
+        (DATE1900_LOW, DATE1900_HI, epoch1900())
+    };
     if v < lo as f64 || v >= hi as f64 {
         return None;
     }
@@ -61,7 +68,10 @@ pub fn serial(v: f64, date1904: bool, k: Kind) -> Option<Value> {
         text.push('T');
         text.push_str(&hms(secs));
     }
-    Some(Value { key: "date".to_string(), text })
+    Some(Value {
+        key: "date".to_string(),
+        text,
+    })
 }
 
 /// Hidden reports which part of serial v a date or time form of kind k
@@ -109,7 +119,12 @@ pub(crate) fn time_of_day(v: f64) -> String {
 
 /// hms formats seconds into a day as "HH:MM:SS".
 pub(crate) fn hms(secs: i64) -> String {
-    format!("{:02}:{:02}:{:02}", secs / 3600, secs % 3600 / 60, secs % 60)
+    format!(
+        "{:02}:{:02}:{:02}",
+        secs / 3600,
+        secs % 3600 / 60,
+        secs % 60
+    )
 }
 
 #[cfg(test)]
@@ -125,41 +140,158 @@ mod tests {
             ("text", 0.0, false, Text, None),
             ("duration", 0.0, false, Duration, None),
             ("time zero", 0.0, false, Time, Some(("time", "00:00:00"))),
-            ("time quarter", 0.25, false, Time, Some(("time", "06:00:00"))),
+            (
+                "time quarter",
+                0.25,
+                false,
+                Time,
+                Some(("time", "06:00:00")),
+            ),
             ("time half", 0.5, true, Time, Some(("time", "12:00:00"))),
-            ("time near end wraps", 0.9999953703703704, false, Time, Some(("time", "00:00:00"))),
-            ("time whole day", 1.0, false, Time, Some(("time", "00:00:00"))),
-            ("time one and a half", 1.5, false, Time, Some(("time", "12:00:00"))),
-            ("time two and a quarter", 2.25, true, Time, Some(("time", "06:00:00"))),
-            ("time half second rounds away", 0.5 / 86400.0, false, Time, Some(("time", "00:00:01"))),
+            (
+                "time near end wraps",
+                0.9999953703703704,
+                false,
+                Time,
+                Some(("time", "00:00:00")),
+            ),
+            (
+                "time whole day",
+                1.0,
+                false,
+                Time,
+                Some(("time", "00:00:00")),
+            ),
+            (
+                "time one and a half",
+                1.5,
+                false,
+                Time,
+                Some(("time", "12:00:00")),
+            ),
+            (
+                "time two and a quarter",
+                2.25,
+                true,
+                Time,
+                Some(("time", "06:00:00")),
+            ),
+            (
+                "time half second rounds away",
+                0.5 / 86400.0,
+                false,
+                Time,
+                Some(("time", "00:00:01")),
+            ),
             ("time negative", -0.5, false, Time, None),
             ("time nan", f64::NAN, false, Time, None),
             ("time inf", f64::INFINITY, false, Time, None),
-            ("1900 date 61", 61.0, false, Date, Some(("date", "1900-03-01"))),
-            ("1900 datetime 61", 61.0, false, DateTime, Some(("date", "1900-03-01T00:00:00"))),
-            ("1900 date noon", 61.5, false, Date, Some(("date", "1900-03-01"))),
-            ("1900 datetime noon", 61.5, false, DateTime, Some(("date", "1900-03-01T12:00:00"))),
-            ("1900 datetime half second", 61.0 + 0.5 / 86400.0, false, DateTime, Some(("date", "1900-03-01T00:00:01"))),
-            ("1900 date rollover", 61.0 + 86399.6 / 86400.0, false, Date, Some(("date", "1900-03-02"))),
-            ("1900 datetime rollover", 61.0 + 86399.6 / 86400.0, false, DateTime, Some(("date", "1900-03-02T00:00:00"))),
-            ("1900 last date", 2958465.0, false, Date, Some(("date", "9999-12-31"))),
-            ("1900 last datetime", 2958465.99999, false, DateTime, Some(("date", "9999-12-31T23:59:59"))),
+            (
+                "1900 date 61",
+                61.0,
+                false,
+                Date,
+                Some(("date", "1900-03-01")),
+            ),
+            (
+                "1900 datetime 61",
+                61.0,
+                false,
+                DateTime,
+                Some(("date", "1900-03-01T00:00:00")),
+            ),
+            (
+                "1900 date noon",
+                61.5,
+                false,
+                Date,
+                Some(("date", "1900-03-01")),
+            ),
+            (
+                "1900 datetime noon",
+                61.5,
+                false,
+                DateTime,
+                Some(("date", "1900-03-01T12:00:00")),
+            ),
+            (
+                "1900 datetime half second",
+                61.0 + 0.5 / 86400.0,
+                false,
+                DateTime,
+                Some(("date", "1900-03-01T00:00:01")),
+            ),
+            (
+                "1900 date rollover",
+                61.0 + 86399.6 / 86400.0,
+                false,
+                Date,
+                Some(("date", "1900-03-02")),
+            ),
+            (
+                "1900 datetime rollover",
+                61.0 + 86399.6 / 86400.0,
+                false,
+                DateTime,
+                Some(("date", "1900-03-02T00:00:00")),
+            ),
+            (
+                "1900 last date",
+                2958465.0,
+                false,
+                Date,
+                Some(("date", "9999-12-31")),
+            ),
+            (
+                "1900 last datetime",
+                2958465.99999,
+                false,
+                DateTime,
+                Some(("date", "9999-12-31T23:59:59")),
+            ),
             ("1900 serial 60", 60.0, false, Date, None),
             ("1900 serial 1", 1.0, false, Date, None),
             ("1900 serial 0", 0.0, false, Date, None),
             ("1900 past end", 2958466.0, false, Date, None),
-            ("1900 past end datetime", 2958465.99999537, false, DateTime, None),
+            (
+                "1900 past end datetime",
+                2958465.99999537,
+                false,
+                DateTime,
+                None,
+            ),
             ("1904 date 0", 0.0, true, Date, Some(("date", "1904-01-01"))),
-            ("1904 datetime 0", 0.0, true, DateTime, Some(("date", "1904-01-01T00:00:00"))),
-            ("1904 datetime quarter", 0.25, true, DateTime, Some(("date", "1904-01-01T06:00:00"))),
-            ("1904 last date", 2957003.0, true, Date, Some(("date", "9999-12-31"))),
+            (
+                "1904 datetime 0",
+                0.0,
+                true,
+                DateTime,
+                Some(("date", "1904-01-01T00:00:00")),
+            ),
+            (
+                "1904 datetime quarter",
+                0.25,
+                true,
+                DateTime,
+                Some(("date", "1904-01-01T06:00:00")),
+            ),
+            (
+                "1904 last date",
+                2957003.0,
+                true,
+                Date,
+                Some(("date", "9999-12-31")),
+            ),
             ("1904 past end", 2957004.0, true, Date, None),
             ("1904 negative", -0.5, true, Date, None),
             ("date nan", f64::NAN, false, Date, None),
             ("datetime inf", f64::INFINITY, false, DateTime, None),
             ("date negative", -1.0, false, Date, None),
         ] {
-            let want = want.map(|(key, text)| Value { key: key.to_string(), text: text.to_string() });
+            let want = want.map(|(key, text)| Value {
+                key: key.to_string(),
+                text: text.to_string(),
+            });
             assert_eq!(serial(v, date1904, k), want, "{name}");
         }
     }

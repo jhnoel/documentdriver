@@ -17,7 +17,11 @@ impl Registry {
         loop {
             let next = self.after.borrow().get(&target).copied();
             match next {
-                Some(next) if !seen.contains(&next) && next.parent().is_some() && next.parent() == anchor.parent() => {
+                Some(next)
+                    if !seen.contains(&next)
+                        && next.parent().is_some()
+                        && next.parent() == anchor.parent() =>
+                {
                     seen.insert(next);
                     target = next;
                 }

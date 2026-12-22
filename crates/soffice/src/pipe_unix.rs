@@ -23,7 +23,10 @@ pub(crate) fn uid() -> Option<u32> {
         if let Some(id) = line.and_then(|l| l.split_whitespace().next()?.parse().ok()) {
             return Some(id);
         }
-        let out = std::process::Command::new("/usr/bin/id").arg("-ru").output().ok()?;
+        let out = std::process::Command::new("/usr/bin/id")
+            .arg("-ru")
+            .output()
+            .ok()?;
         String::from_utf8(out.stdout).ok()?.trim().parse().ok()
     })
 }
@@ -59,14 +62,20 @@ pub(crate) fn pipe_paths(install: &str) -> Vec<String> {
         urls.push(r);
     }
     let names = urls.iter().filter_map(|u| pipe_name(u));
-    names.flat_map(|name| PIPE_DIRS.iter().map(move |d| path::join(&[d, &name]))).collect()
+    names
+        .flat_map(|name| PIPE_DIRS.iter().map(move |d| path::join(&[d, &name])))
+        .collect()
 }
 
 /// resolvedURL returns the file URL install with the symbolic links of its
 /// longest existing ancestor resolved, or "" when install is not a file
 /// URL or cannot be resolved.
 pub(crate) fn resolved_url(install: &str) -> String {
-    let Some(p) = install.strip_prefix("file://").and_then(|raw| gostd::url::path_unescape_bytes(raw).ok()).map(|b| gostd::os::text(std::os::unix::ffi::OsStrExt::from_bytes(b.as_slice()))) else {
+    let Some(p) = install
+        .strip_prefix("file://")
+        .and_then(|raw| gostd::url::path_unescape_bytes(raw).ok())
+        .map(|b| gostd::os::text(std::os::unix::ffi::OsStrExt::from_bytes(b.as_slice())))
+    else {
         return String::new();
     };
     if !path::is_abs(&p) {
@@ -76,7 +85,10 @@ pub(crate) fn resolved_url(install: &str) -> String {
     let mut rest = String::new();
     loop {
         if let Ok(r) = std::fs::canonicalize(gostd::os::path(&p)) {
-            return format!("file://{}", path::join(&[&gostd::os::text(r.as_ref()), &rest]));
+            return format!(
+                "file://{}",
+                path::join(&[&gostd::os::text(r.as_ref()), &rest])
+            );
         }
         let parent = path::dir(&p);
         if parent == p {
@@ -93,7 +105,11 @@ pub(crate) fn resolved_url(install: &str) -> String {
 /// belongs to another process with the same profile and is left out, so
 /// the run never removes it; a stale one is removed now.
 pub(crate) fn run_pipes(args: &[&str]) -> Result<Vec<String>> {
-    let install = args.iter().rev().find_map(|a| a.strip_prefix(INSTALL_FLAG)).unwrap_or_default();
+    let install = args
+        .iter()
+        .rev()
+        .find_map(|a| a.strip_prefix(INSTALL_FLAG))
+        .unwrap_or_default();
     if install.is_empty() || install.contains('$') {
         return Ok(Vec::new());
     }

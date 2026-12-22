@@ -20,7 +20,11 @@ impl Node {
         }
         let mut before = Vec::new();
         // The parsed tag, whatever attributes n owns since.
-        for a in (AttrIter { n: Some(self), own: false, pos: self.name_end() }) {
+        for a in (AttrIter {
+            n: Some(self),
+            own: false,
+            pos: self.name_end(),
+        }) {
             if a.name == qname {
                 return Some((a, before));
             }
@@ -53,7 +57,10 @@ impl Node {
         if let Some((_, i)) = cur {
             attrs[i] = orig;
         } else {
-            let at = attrs.iter().rposition(|a| before.contains(&a.name)).map_or(0, |j| j + 1);
+            let at = attrs
+                .iter()
+                .rposition(|a| before.contains(&a.name))
+                .map_or(0, |j| j + 1);
             attrs.insert(at, orig);
         }
         drop(attrs);

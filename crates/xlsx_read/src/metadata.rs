@@ -72,7 +72,10 @@ impl Metadata {
         if cm == 0 {
             return xlsx_model::ArrayKind::CSE;
         }
-        match usize::try_from(cm).ok().and_then(|cm| self.dynamic.get(cm - 1)) {
+        match usize::try_from(cm)
+            .ok()
+            .and_then(|cm| self.dynamic.get(cm - 1))
+        {
             Some(1) => xlsx_model::ArrayKind::Dynamic,
             Some(0..) => xlsx_model::ArrayKind::CSE,
             _ => xlsx_model::ArrayKind::UnknownArray,
@@ -96,7 +99,11 @@ impl Book {
             Ok(meta) => *self.meta.borrow_mut() = Some(meta),
             Err(err) => {
                 self.record_limit(&err);
-                self.notes.add(xlsx_model::NOTE_PART, &part, "the metadata part cannot be read; array kinds may be unknown");
+                self.notes.add(
+                    xlsx_model::NOTE_PART,
+                    &part,
+                    "the metadata part cannot be read; array kinds may be unknown",
+                );
             }
         }
         self.meta.borrow().clone()
@@ -106,7 +113,9 @@ impl Book {
 /// dynamicBlock resolves one XLDAPR futureMetadata block, or returns -1.
 pub(crate) fn dynamic_block(bk: Node) -> i8 {
     const NS_DYNAMIC: &str = "http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray";
-    let Some(lst) = xlsx_sml::main_child(bk, "extLst") else { return -1 };
+    let Some(lst) = xlsx_sml::main_child(bk, "extLst") else {
+        return -1;
+    };
     for ext in lst.elements_seq() {
         if !xlsx_sml::is_main(ext.space()) || ext.local() != "ext" {
             continue;
@@ -129,7 +138,9 @@ pub(crate) fn metadata_block(bk: Node, types: &[String], future: &[i8]) -> i8 {
         if !xlsx_sml::is_main(rc.space()) || rc.local() != "rc" {
             continue;
         }
-        let index = |attr: &str| xlsx_sml::parse_index(&rc.attr(attr).unwrap_or_default()).map(|i| i as usize);
+        let index = |attr: &str| {
+            xlsx_sml::parse_index(&rc.attr(attr).unwrap_or_default()).map(|i| i as usize)
+        };
         let name = match index("t").and_then(|t| types.get(t.checked_sub(1)?)) {
             Some(name) if !name.is_empty() => name,
             _ => return -1,
@@ -163,17 +174,35 @@ mod tests {
     #[test]
     fn metadata_chain() {
         let m = parse(DYNAMIC_METADATA);
-        for (cm, want) in [(0, CSE), (1, Dynamic), (2, CSE), (3, UnknownArray), (-1, UnknownArray)] {
+        for (cm, want) in [
+            (0, CSE),
+            (1, Dynamic),
+            (2, CSE),
+            (3, UnknownArray),
+            (-1, UnknownArray),
+        ] {
             assert_eq!(m.array_kind(cm), want, "cm {cm}");
         }
         // A broken chain is unknown, not guessed.
-        let m = parse(r#"<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><metadataTypes><metadataType name="XLDAPR"/></metadataTypes><cellMetadata><bk><rc t="1" v="5"/></bk><bk><rc t="7" v="0"/></bk></cellMetadata></metadata>"#);
-        assert_eq!((m.array_kind(1), m.array_kind(2)), (UnknownArray, UnknownArray));
+        let m = parse(
+            r#"<metadata xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><metadataTypes><metadataType name="XLDAPR"/></metadataTypes><cellMetadata><bk><rc t="1" v="5"/></bk><bk><rc t="7" v="0"/></bk></cellMetadata></metadata>"#,
+        );
+        assert_eq!(
+            (m.array_kind(1), m.array_kind(2)),
+            (UnknownArray, UnknownArray)
+        );
     }
 
     #[test]
     fn no_metadata() {
         let none = Metadata::default();
-        assert_eq!((none.array_kind(0), none.array_kind(1), none.array_kind(i64::MIN)), (CSE, UnknownArray, UnknownArray));
+        assert_eq!(
+            (
+                none.array_kind(0),
+                none.array_kind(1),
+                none.array_kind(i64::MIN)
+            ),
+            (CSE, UnknownArray, UnknownArray)
+        );
     }
 }
