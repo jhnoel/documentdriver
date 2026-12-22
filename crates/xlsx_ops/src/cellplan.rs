@@ -140,6 +140,10 @@ pub fn plan_cell(f: &CellFacts, v: &CellValue) -> std::result::Result<CellWrite,
                 .into());
             }
             let Some(serial) = xlsx_numfmt::to_serial(&v.text, f.date1904) else {
+                if f.date1904 && v.kind != ValueKind::Time {
+                    let msg = "the date is before the workbook's date system (1904)";
+                    return Err(refuse(cli::CODE_INVALID_OPERATION, "", msg).into());
+                }
                 gostd::bail!("invalid date or time {}", gostd::fmt::q(&v.text));
             };
             w.content = Content {
@@ -194,6 +198,20 @@ mod tests {
             has_styles: true,
             ..CellFacts::default()
         }
+    }
+
+    /// A date before the 1904 date system's first day is refused in a workbook
+    /// that uses it, and written from that day on.
+    #[test]
+    fn date_before_1904() {
+        let facts = CellFacts {
+            date1904: true,
+            ..base()
+        };
+        let err = plan_cell(&facts, &date_of("1903-12-31")).unwrap_err();
+        assert!(err.with_as(|r: &Rejection| r.code == cli::CODE_INVALID_OPERATION) == Some(true));
+        let w = plan_cell(&facts, &date_of("1904-01-02")).unwrap();
+        assert_eq!(w.content.num, 1.0);
     }
 
     #[test]
