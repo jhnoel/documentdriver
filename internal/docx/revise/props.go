@@ -76,6 +76,15 @@ func (s *settler) properties(scope *tree.Node) error {
 	}
 }
 
+// markersOf are the revisions a property container holds beside its
+// properties, by the container's name: those of a paragraph mark, a table
+// row and a cell.
+var markersOf = map[string][]string{
+	"rPr":  {"ins", "del", "moveFrom", "moveTo"},
+	"trPr": {"ins", "del"},
+	"tcPr": {"cellIns", "cellDel", "cellMerge"},
+}
+
 // resolveProperty settles one property-change record (revisions.rs
 // resolve_property_change).
 func (s *settler) resolveProperty(r *tree.Node) error {
@@ -118,20 +127,19 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 	// docxdriver restores it (n830205.docx keeps a w:del); it is dropped.
 	// The mark's current revision, when this settle leaves it pending
 	// (another author's, under a narrowed selection), stays in place: it
-	// is CT_ParaRPr's first child, before the restored properties.
-	markRevision := func(c *tree.Node) bool {
-		return model.IsW(c, "ins") || model.IsW(c, "del") || model.IsW(c, "moveFrom") || model.IsW(c, "moveTo")
+	// is CT_ParaRPr's first child, before the restored properties. A row's
+	// and a cell's marker this settle leaves pending stays the same way, after the restored properties.
+	marker := func(c *tree.Node) bool {
+		return slices.ContainsFunc(markersOf[inner], func(l string) bool { return model.IsW(c, l) })
 	}
-	if inner == "rPr" {
-		old = slices.DeleteFunc(old, markRevision)
-	}
+	old = slices.DeleteFunc(old, marker)
 	current := slices.Clone(parent.Children())
 	if inner == "rPr" {
-		current = slices.DeleteFunc(current, markRevision)
+		current = slices.DeleteFunc(current, marker)
 	}
 	var retained []*tree.Node
 	for _, c := range current {
-		if inner == "pPr" && (model.IsW(c, "rPr") || model.IsW(c, "sectPr")) ||
+		if marker(c) && !s.picked(c) || inner == "pPr" && (model.IsW(c, "rPr") || model.IsW(c, "sectPr")) ||
 			inner == "sectPr" && (model.IsW(c, "headerReference") || model.IsW(c, "footerReference")) {
 			retained = append(retained, c)
 		}
