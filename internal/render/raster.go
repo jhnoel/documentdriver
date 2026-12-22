@@ -69,6 +69,11 @@ type canvas struct {
 	scale  float64
 	acc    []float32
 	glyphs map[glyphKey]glyphShape
+	// pic is the last picture read, picSrc its pixels and picNote why it
+	// has none.
+	pic     *Image
+	picSrc  image.Image
+	picNote string
 }
 
 // parseHex parses "#RRGGBB", black when it does not parse.
@@ -523,6 +528,37 @@ func quadTo(p Path, a, q, b ttf.Point) Path {
 	return append(p, Seg{Op: 'C', P: [3]geom.Pt{c1, c2, {X: b.X, Y: b.Y}}})
 }
 
+// picture returns im's decoded pixels, or a note saying why it has none.
+// It keeps the last picture, so one that many shapes show is decoded
+// once.
+func (c *canvas) picture(im *Image) (image.Image, string) {
+	if c.pic == nil || c.pic.Type != im.Type || !bytes.Equal(c.pic.Data, im.Data) {
+		c.picSrc = nil // free the last one before decoding
+		c.pic = im
+		c.picSrc, c.picNote = decodePicture(im)
+	}
+	return c.picSrc, c.picNote
+}
+
+// decodePicture decodes im, or returns a note saying why it cannot.
+func decodePicture(im *Image) (image.Image, string) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(im.Data))
+	if err != nil {
+		return nil, "picture of type " + im.Type + " not drawn (not PNG, JPEG or GIF)"
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxImagePixels {
+		return nil, "picture too large to draw"
+	}
+	if tooManyScans(im.Data) {
+		return nil, "picture not drawn: too many JPEG scans"
+	}
+	src, _, err := image.Decode(bytes.NewReader(im.Data))
+	if err != nil {
+		return nil, "picture not drawn: " + err.Error()
+	}
+	return src, ""
+}
+
 // image draws an image item by sampling the decoded pixels at each
 // covered pixel's centre (nearest neighbour), returning a note when
 // it cannot decode it.
@@ -530,19 +566,9 @@ func (c *canvas) image(im *Image) string {
 	if im == nil {
 		return ""
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(im.Data))
-	if err != nil {
-		return "picture of type " + im.Type + " not drawn (not PNG, JPEG or GIF)"
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxImagePixels {
-		return "picture too large to draw"
-	}
-	if tooManyScans(im.Data) {
-		return "picture not drawn: too many JPEG scans"
-	}
-	src, _, err := image.Decode(bytes.NewReader(im.Data))
-	if err != nil {
-		return "picture not drawn: " + err.Error()
+	src, note := c.picture(im)
+	if note != "" {
+		return note
 	}
 	toPx := im.Frame.Then(geom.Scale(c.scale, c.scale))
 	inv, ok := toPx.Invert()
