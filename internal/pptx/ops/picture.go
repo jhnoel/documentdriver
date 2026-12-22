@@ -269,7 +269,7 @@ func (t *Tx) mediaPart(v, format string) (string, error) {
 		}
 	} else {
 		var err error
-		if data, err = os.ReadFile(v); err != nil { //nolint:gosec // G304: the path is the caller's argument (library API), never a document-supplied name
+		if data, err = readImageFile(v, opc.DefaultLimits().MaxPartSize); err != nil {
 			return "", fmt.Errorf("not a part of the deck, and not a readable file: %w", err)
 		}
 	}
