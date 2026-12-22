@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
@@ -112,6 +113,17 @@ func (r *Reviser) SetFloor(f Floor) { r.floor = f }
 // Mode returns the reviser's change mode.
 func (r *Reviser) Mode() Mode { return r.mode }
 
+// idName is the qualified name of the w:id attribute of revision element
+// n: the one it has, or else the name for a new one.
+func idName(n *tree.Node) string {
+	for _, a := range n.Attrs() {
+		if strings.HasSuffix(a.Name, ":id") && !strings.HasPrefix(a.Name, "xmlns:") {
+			return a.Name
+		}
+	}
+	return wName(n, "id")
+}
+
 // usedRevisionIDs returns the decimal revision ids under root.
 func usedRevisionIDs(root *tree.Node) map[uint64]bool {
 	used := map[uint64]bool{}
@@ -138,11 +150,17 @@ func (r *Reviser) Ledger() []*tree.Node {
 // ErrRevise wraps a failed authoring step.
 var ErrRevise = errors.New("revise")
 
-// attrs are the revision attributes of a new revision element at n (w:id
-// first, as Word writes them; Finish gives the id).
-func (r *Reviser) attrs(n *tree.Node) [][2]string {
-	return [][2]string{{wName(n, "id"), "0"}, {wName(n, "author"), r.author}, {wName(n, "date"), r.date}}
+// attrs are the revision attributes of a new revision element (w:id
+// first, as Word writes them; Finish gives the id), their names as q gives
+// them for a local name.
+func (r *Reviser) attrs(q func(local string) string) [][2]string {
+	return [][2]string{{q("id"), "0"}, {q("author"), r.author}, {q("date"), r.date}}
 }
+
+// detachedName is the qualified name of WordprocessingML attribute local
+// on a new element that has no place yet: with the prefix w, which a new
+// element's name has until it is placed.
+func detachedName(local string) string { return "w:" + local }
 
 // note records an authored revision element in the ledger.
 func (r *Reviser) note(h *edit.Handle, n *tree.Node) { r.ledger = append(r.ledger, authored{h, n}) }
@@ -157,7 +175,7 @@ func (r *Reviser) mark(h *edit.Handle, c *tree.Node, kind string) (*tree.Node, e
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
-	for _, a := range r.attrs(c) {
+	for _, a := range r.attrs(func(local string) string { return wName(c, local) }) {
 		if err := h.SetNodeAttr(m, a[0], a[1]); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrRevise, err)
 		}
@@ -191,7 +209,7 @@ func (r *Reviser) Insert(h *edit.Handle, nodes []*tree.Node) (*tree.Node, error)
 
 // wrap wraps nodes in a new revision element w:kind and records it.
 func (r *Reviser) wrap(h *edit.Handle, kind string, nodes []*tree.Node) (*tree.Node, error) {
-	w, err := h.Wrap(nodes[0], nodes[len(nodes)-1], docxedit.W(kind), r.attrs(nodes[0]))
+	w, err := h.Wrap(nodes[0], nodes[len(nodes)-1], docxedit.W(kind), r.attrs(detachedName))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
@@ -471,7 +489,7 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 	frag.WriteString("><w:" + bag.Local() + ">")
 	frag.Write(before)
 	frag.WriteString("</w:" + bag.Local() + "></w:" + spec.record + ">")
-	nodes, err := h.Workspace().Parse(bag, frag.Bytes(), nil)
+	nodes, err := h.Workspace().Parse(bag, frag.Bytes(), wordNS)
 	if err != nil || len(nodes) != 1 {
 		return true, fmt.Errorf("%w: the property snapshot does not parse: %w", ErrRevise, err)
 	}
@@ -622,7 +640,7 @@ func (r *Reviser) Finish() (int, error) {
 					}
 				}
 			}
-			if err := handle[n].SetNodeAttr(n, wName(n, "id"), strconv.FormatUint(id, 10)); err != nil {
+			if err := handle[n].SetNodeAttr(n, idName(n), strconv.FormatUint(id, 10)); err != nil {
 				return total, fmt.Errorf("%w: %w", ErrRevise, err)
 			}
 			total++

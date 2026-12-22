@@ -307,7 +307,7 @@ func plainSpace(h *edit.Handle, left, right *tree.Node) error {
 		}
 	}
 	frag = append(frag, `<w:t xml:space="preserve"> </w:t></w:r>`...)
-	nodes, err := h.Workspace().Parse(right.Parent(), frag, map[string]string{"w": model.NSW})
+	nodes, err := h.Workspace().Parse(right.Parent(), frag, wordNS)
 	if err != nil {
 		return wrap(err)
 	}

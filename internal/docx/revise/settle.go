@@ -576,7 +576,7 @@ func (s *settler) setGridAfter(row, trpr *tree.Node, v int64) error {
 		}
 	}
 	frag.WriteString(`</w:trPr>`)
-	nodes, err := s.h.Workspace().Parse(row, []byte(frag.String()), nil)
+	nodes, err := s.h.Workspace().Parse(row, []byte(frag.String()), wordNS)
 	if err != nil {
 		return err
 	}
@@ -623,8 +623,14 @@ func (s *settler) moveMarkers(scope *tree.Node) error {
 // element at n: with the prefix bound to the main namespace there, or
 // unqualified when that namespace is the default one.
 func wName(n *tree.Node, local string) string {
-	if p, ok := n.LookupNamespace(model.NSW); ok && p != "" {
-		return p + ":" + local
+	for _, uri := range model.WordML.URIs {
+		if p, ok := n.LookupNamespace(uri); ok && p != "" {
+			return p + ":" + local
+		}
 	}
 	return "w:" + local
 }
+
+// wordNS binds the prefix w of a fragment to parse to the main namespace,
+// whatever prefix the document has for it.
+var wordNS = map[string]string{"w": model.NSW}

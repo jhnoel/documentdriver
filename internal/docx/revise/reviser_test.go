@@ -241,6 +241,62 @@ func TestFinishPastTheLimit(t *testing.T) {
 	}
 }
 
+// TestRevisionsUnderAnyPrefix checks that new revisions and property
+// records are well-formed revisions whatever prefixes the document binds to
+// the main namespace.
+func TestRevisionsUnderAnyPrefix(t *testing.T) {
+	const w = `="` + model.NSW + `"`
+	for _, c := range [][2]string{
+		{"w:", `xmlns:w` + w},
+		{"x:", `xmlns:x` + w},
+		{"x:", `xmlns:x="` + model.NSStrictW + `"`},
+		{"x:", `xmlns:x` + w + ` xmlns:w` + w},
+		{"w:", `xmlns:x` + w + ` xmlns:w` + w},
+		{"x:", `xmlns:x` + w + ` xmlns:w="urn:o"`},
+		{"", `xmlns` + w},
+		{"", `xmlns` + w + ` xmlns:q` + w},
+		{"", `xmlns` + w + ` xmlns:w="urn:o"`},
+	} {
+		doc := strings.ReplaceAll(`<w:document DECLS><w:body><w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>a</w:t></w:r></w:p></w:body></w:document>`, "w:", c[0])
+		x, err := model.ParseXML([]byte(strings.Replace(doc, "DECLS", c[1], 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, h := New("Ann", clock, Track), private(x)
+		p := x.Body().Elements()[0]
+		ppr, run := p.Elements()[0], p.Elements()[1]
+		if err := r.Delete(h, []*tree.Node{run}); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+			continue
+		}
+		if _, err := r.Property(h, ppr, func() error { return h.RemoveNode(ppr.Elements()[0]) }); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+			continue
+		}
+		if _, err := r.MarkParagraph(h, p, "ins"); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+			continue
+		}
+		if _, err := r.Finish(); err != nil {
+			t.Fatal(err)
+		}
+		if x, err = model.ParseXML(x.Doc.Bytes()); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+			continue
+		}
+		var got []string
+		x.Root().Walk(func(n *tree.Node) bool {
+			if isRevisionIDTag(n) {
+				got = append(got, n.Local()+" "+model.AttrOr(n, "id")+" "+model.AttrOr(n, "author"))
+			}
+			return true
+		})
+		if s := strings.Join(got, ", "); s != "ins 1 Ann, pPrChange 2 Ann, del 3 Ann" {
+			t.Errorf("%s: revisions %s", c[1], s)
+		}
+	}
+}
+
 // bare drops the empty property containers settling a mark leaves, which
 // say nothing (docxdriver's change-mode tests drop them the same way).
 func bare(body string) string {

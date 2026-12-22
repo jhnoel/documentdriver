@@ -282,13 +282,13 @@ func (r *Reviser) AdoptProperties(h *edit.Handle, target, source *tree.Node) (bo
 		}
 	}
 	frag.WriteString("<" + q("pPrChange"))
-	for _, a := range r.attrs(ppr) {
+	for _, a := range r.attrs(q) {
 		frag.WriteString(" " + a[0] + `="` + xmlscan.EscapeAttr(a[1], '"') + `"`)
 	}
 	frag.WriteString("><" + q("pPr") + ">")
 	frag.Write(old)
 	frag.WriteString("</" + q("pPr") + "></" + q("pPrChange") + "></" + q("pPr") + ">")
-	nodes, err := h.Workspace().Parse(ppr, frag.Bytes(), nil)
+	nodes, err := h.Workspace().Parse(ppr, frag.Bytes(), wordNS)
 	if err != nil || len(nodes) != 1 {
 		return false, fmt.Errorf("%w: the adopted properties do not parse: %w", ErrRevise, err)
 	}
