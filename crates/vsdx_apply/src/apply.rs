@@ -154,7 +154,7 @@ fn run_in(
     let mut unchanged = false;
     let finish = plan::Options { dry_run: opt.dry_run, out: opt.out.clone(), ..Default::default() };
     let finished = tx.finish_sealed(&finish, &mut |sealed| {
-        if sealed == input {
+        if sealed.as_slice() == input {
             // Every part the plan changed is back to the input's bytes
             // (a copy a later operation deleted): nothing is written (R2).
             unchanged = true;
