@@ -78,4 +78,6 @@ mod shared_and_rows_test;
 #[cfg(test)]
 mod testbook;
 #[cfg(test)]
+mod textreplace_long_test;
+#[cfg(test)]
 mod thresholds_test;

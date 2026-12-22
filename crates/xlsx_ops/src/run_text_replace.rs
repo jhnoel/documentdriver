@@ -1,6 +1,9 @@
 use crate::*;
 use gostd::strconv;
 use ooxml_tree::ScanNode;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::rc::Rc;
 use xlsx_edit::{Content, ContentKind};
 
@@ -70,6 +73,9 @@ impl TextReplace {
     ///     11).
     ///   - A cell in a table's header row that would change is
     ///     operation_failed (decision 13).
+    ///   - A cell whose text would grow past model.MaxText is
+    ///     invalid_operation (path with), known from the lengths before the
+    ///     text is built.
     ///   - Changed: each changed cell, as a one-cell range.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let at = |e| from_edit(e, "at");
@@ -92,13 +98,20 @@ impl TextReplace {
         let mut candidates = Vec::new();
         let mut sst = None;
         let mut matches = 0;
+        // The matches of a shared string, by index.
+        let mut counts = HashMap::new();
         s.each(area.r1, area.c1, area.r2, area.c2, &mut |c| {
             let raw = &c.raw;
             if raw.f.present {
                 return Ok(());
             }
-            let (text, shared) = match raw.t.as_str() {
-                "inlineStr" if raw.has_is => (xlsx_sml::unescape_x(&raw.is).into_owned(), None),
+            let select = self.select.as_str();
+            let (text, count) = match raw.t.as_str() {
+                "inlineStr" if raw.has_is => {
+                    let text = xlsx_sml::unescape_x(&raw.is).into_owned();
+                    let count = text.matches(select).count();
+                    (TextOf::Inline(text), count)
+                }
                 "s" if raw.has_v => {
                     let index = strconv::atoi(&raw.v).ok().filter(|i| *i >= 0);
                     let index = index.ok_or_else(|| {
@@ -110,16 +123,19 @@ impl TextReplace {
                     let table = sst.as_ref().ok_or_else(|| {
                         unreadable(c.row, c.col, "shared strings are missing".into())
                     })?;
-                    (
-                        table
-                            .text(index)
-                            .map_err(|e| unreadable(c.row, c.col, e.to_string()))?,
-                        Some(index),
-                    )
+                    let count = match counts.entry(index) {
+                        Entry::Occupied(n) => *n.get(),
+                        Entry::Vacant(n) => {
+                            let text = table
+                                .text(index)
+                                .map_err(|e| unreadable(c.row, c.col, e.to_string()))?;
+                            *n.insert(text.matches(select).count())
+                        }
+                    };
+                    (TextOf::Shared(index), count)
                 }
                 _ => return Ok(()),
             };
-            let count = text.matches(self.select.as_str()).count();
             if count > 0 {
                 let style = raw.sok.then_some(raw.s);
                 candidates.push(Candidate {
@@ -129,7 +145,6 @@ impl TextReplace {
                     text,
                     first: matches,
                     count,
-                    shared,
                 });
                 matches += count;
             }
@@ -159,30 +174,34 @@ impl TextReplace {
             }
             .into())
         };
-        let mut changes = Vec::new();
+        let units = |s: &str| xlsx_model::text_len(s, i64::MAX - 1);
+        let (selected, with) = (units(&self.select), units(&self.with));
+        let nth = self.occurrence.unwrap_or(1) as usize;
         for c in &candidates {
+            if !self.all && (nth <= c.first || nth > c.first + c.count) {
+                continue;
+            }
+            let was = match (&c.text, &sst) {
+                (TextOf::Inline(text), _) => Cow::Borrowed(text.as_str()),
+                (TextOf::Shared(index), Some(sst)) => Cow::Owned(sst.text(*index).map_err(at)?),
+                (TextOf::Shared(_), None) => continue,
+            };
+            let n = if self.all { c.count as i64 } else { 1 };
+            if with > selected && units(&was) + n * (with - selected) > xlsx_model::MAX_TEXT {
+                let limit = xlsx_model::MAX_TEXT;
+                let msg = format!("the replaced text exceeds the cell limit of {limit} characters");
+                return Err(refuse(cli::CODE_INVALID_OPERATION, "with", msg).into());
+            }
             let text = if self.all {
-                c.text.replace(&self.select, &self.with)
+                was.replace(&self.select, &self.with)
             } else {
-                let n = self.occurrence.unwrap_or(1) as usize;
-                if n <= c.first || n > c.first + c.count {
-                    continue;
-                }
-                let Some((pos, found)) = c
-                    .text
-                    .match_indices(self.select.as_str())
-                    .nth(n - c.first - 1)
-                else {
+                let mut found = was.match_indices(self.select.as_str());
+                let Some((pos, found)) = found.nth(nth - c.first - 1) else {
                     continue;
                 };
-                format!(
-                    "{}{}{}",
-                    &c.text[..pos],
-                    self.with,
-                    &c.text[pos + found.len()..]
-                )
+                format!("{}{}{}", &was[..pos], self.with, &was[pos + found.len()..])
             };
-            if text == c.text {
+            if text == was {
                 continue;
             }
             if xlsx_model::text_len(&text, xlsx_model::MAX_TEXT) > xlsx_model::MAX_TEXT {
@@ -215,8 +234,8 @@ impl TextReplace {
                     );
                 }
             }
-            let rich = match (c.shared, &sst) {
-                (Some(index), Some(sst)) => sst.rich(index).map_err(at)?,
+            let rich = match (&c.text, &sst) {
+                (TextOf::Shared(index), Some(sst)) => sst.rich(*index).map_err(at)?,
                 _ => {
                     // The cell is scanned inside a wrapper carrying the
                     // worksheet root's declarations, so that a prefixed main
@@ -246,18 +265,20 @@ impl TextReplace {
                 ..Content::default()
             };
             let x = xlsx_edit::render_cell(&s.prefix(), c.row, c.col, style, &content);
-            changes.push((
-                c.row,
-                c.col,
-                x.map_err(|e| gostd::errorf!(wrap e; "render replacement: {e}"))?,
-            ));
-        }
-        for (row, col, xml) in changes {
-            s.set_cell(row, col, &xml).map_err(at)?;
-            env.changed_range(&s.name(), row, col, row, col);
+            let x = x.map_err(|e| gostd::errorf!(wrap e; "render replacement: {e}"))?;
+            s.set_cell(c.row, c.col, &x).map_err(at)?;
+            env.changed_range(&s.name(), c.row, c.col, c.row, c.col);
         }
         Ok(())
     }
+}
+
+/// TextOf is where a cell's text is: an inline string's text, or the index
+/// of a shared string, which is decoded again when the cell changes, as one
+/// long string can stand in many cells.
+enum TextOf {
+    Inline(String),
+    Shared(i64),
 }
 
 /// Candidate is a text cell that holds the selection.
@@ -266,12 +287,10 @@ struct Candidate {
     col: i64,
     /// The cell's s, None when it does not parse.
     style: Option<i64>,
-    text: String,
+    text: TextOf,
     /// The matches of the cells before it, and its own.
     first: usize,
     count: usize,
-    /// The index of its shared string, None for an inline string.
-    shared: Option<i64>,
 }
 
 /// inlineRuns detects direct run children of the inline string without
