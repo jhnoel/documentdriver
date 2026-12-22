@@ -494,7 +494,7 @@ impl<'a> SheetScan<'a> {
     /// a sheet of hostile merges costs bounded time; the cap is noted.
     pub(crate) fn check_merges(&mut self) {
         const BUDGET: i64 = 5_000_000;
-        self.merges.sort_by_key(|m| m.r1);
+        gostd::sort::sort_func(&mut self.merges, |a, b| a.r1.cmp(&b.r1));
         let mut open: Vec<Rect> = Vec::new();
         let mut work = 0;
         let mut found = 0;
