@@ -6,7 +6,7 @@ use std::rc::Rc;
 /// DeleteParagraphs is paragraph.delete (docxdriver's delete_paragraphs).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteParagraphs {
-    #[tag(json = "at")]
+    #[tag(json = "at", doc = "The paragraphs, always a list: [\"0A1B2C3D\"].")]
     pub at: Vec<ParagraphAddress>,
 }
 

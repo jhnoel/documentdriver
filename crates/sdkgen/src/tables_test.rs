@@ -187,3 +187,19 @@ fn nested(path: &str, mut value: String) -> String {
     }
     value
 }
+
+/// Every field of every operation has a text, at every depth.
+#[test]
+fn test_field_docs() {
+    fn check(op: &str, fields: &[cli::FieldDoc]) {
+        for f in fields {
+            assert!(!f.doc.trim().is_empty(), "{op}: {} has no text", f.name);
+            check(op, &f.fields);
+        }
+    }
+    for f in formats() {
+        for op in &f.ops {
+            check(&format!("{} {}", f.name, op.name), &op.fields);
+        }
+    }
+}

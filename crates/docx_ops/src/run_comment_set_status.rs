@@ -6,7 +6,7 @@ use std::rc::Rc;
 pub struct CommentSetStatus {
     #[tag(json = "at", doc = "The comment (comment:N).")]
     pub at: CommentAddress,
-    #[tag(json = "status")]
+    #[tag(json = "status", doc = "The state of the comment's whole thread.")]
     pub status: CommentStatus,
 }
 

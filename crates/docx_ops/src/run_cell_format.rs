@@ -6,9 +6,15 @@ use std::sync::LazyLock;
 /// FormatCell is cell.format (docxdriver's format_cell).
 #[derive(Clone, Default, godrive::Plan)]
 pub struct FormatCell {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1."
+    )]
     pub at: String,
-    #[tag(json = "format")]
+    #[tag(
+        json = "format",
+        doc = "The properties to set; those left out keep their value."
+    )]
     pub format: CellFormat,
 }
 

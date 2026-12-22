@@ -5,7 +5,11 @@ use std::rc::Rc;
 /// ReviseText is text.revise (docxdriver's revise_text).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReviseText {
-    #[tag(json = "at", default_ = "null")]
+    #[tag(
+        json = "at",
+        default_ = "null",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: Option<ParagraphAddress>,
     #[tag(
         json = "all,omitzero",
@@ -13,11 +17,22 @@ pub struct ReviseText {
         default_ = "false"
     )]
     pub all: bool,
-    #[tag(json = "within", default_ = "null")]
+    #[tag(
+        json = "within",
+        default_ = "null",
+        doc = "The text to look in: only matches inside it count. Left out: all of at."
+    )]
     pub within: Option<String>,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of within, counting from 1."
+    )]
     pub occurrence: Option<Whole>,
-    #[tag(json = "edits")]
+    #[tag(
+        json = "edits",
+        doc = "The replacements, all found in the text as it was before the operation."
+    )]
     pub edits: Vec<TextEdit>,
 }
 

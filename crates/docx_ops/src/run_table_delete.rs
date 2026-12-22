@@ -5,7 +5,7 @@ use std::rc::Rc;
 /// DeleteTable is table.delete (docxdriver's edit_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteTable {
-    #[tag(json = "at")]
+    #[tag(json = "at", doc = "The table, table:1 as read shows it, or $name.")]
     pub at: String,
 }
 

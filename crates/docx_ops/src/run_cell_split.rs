@@ -4,7 +4,10 @@ use std::rc::Rc;
 /// SplitCell is cell.split (docxdriver's edit_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SplitCell {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1."
+    )]
     pub at: String,
 }
 

@@ -5,17 +5,29 @@ use std::rc::Rc;
 /// InsertTable is table.insert (docxdriver's insert_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertTable {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph to insert beside, by the id read shows, or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "position")]
+    #[tag(json = "position", doc = "Before or after at.")]
     pub position: InsertPosition,
-    #[tag(json = "rows")]
+    #[tag(json = "rows", doc = "1 to 100.")]
     pub rows: Whole,
-    #[tag(json = "columns")]
+    #[tag(json = "columns", doc = "1 to 100.")]
     pub columns: Whole,
-    #[tag(json = "cells", default_ = "null", chars = "xml")]
+    #[tag(
+        json = "cells",
+        default_ = "null",
+        chars = "xml",
+        doc = "The cells' content, a list for each row: inline HTML. Cells left out are empty."
+    )]
     pub cells: Option<Vec<Vec<String>>>,
-    #[tag(json = "as", default_ = "null")]
+    #[tag(
+        json = "as",
+        default_ = "null",
+        doc = "A name for what is new; later operations write $name for it. Its cells' paragraphs are $name_r1c1, $name_r1c2, ..."
+    )]
     pub alias: Option<String>,
 }
 

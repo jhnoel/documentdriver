@@ -9,9 +9,16 @@ use std::rc::Rc;
 /// ReplaceParagraph is paragraph.replace (docxdriver's replace_paragraph).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReplaceParagraph {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "html", chars = "xml")]
+    #[tag(
+        json = "html",
+        chars = "xml",
+        doc = "The paragraph as read shows it, or its content alone."
+    )]
     pub html: String,
     #[tag(
         json = "delete",

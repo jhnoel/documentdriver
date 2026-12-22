@@ -32,12 +32,14 @@ class Path(_PathRequired, total=False):
 class ObjectAddCustom(TypedDict, total=False):
     r"""The object custom in object.add
 
+    A freeform's connection sites and text rectangle, as read --detail full shows custom.
+
     fields:
-      av                 list of list of 2 strings, optional
-      gd                 list of list of 2 strings, optional
-      ah                 list of value, optional
-      cxn                list of list of 3 values, optional
-      rect               list of 4 values, optional
+      av                 list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
+      gd                 list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
+      ah                 list of value, optional. Adjust handles. Taken only as read shows it.
+      cxn                list of list of 3 values, optional. Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names.
+      rect               list of 4 values, optional. The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names.
     """
 
     av: Sequence[Sequence[str]]
@@ -230,30 +232,32 @@ class Insets(TypedDict, total=False):
 class ObjectAddText(TypedDict, total=False):
     r"""The object text in object.add
 
+    Properties of the text's frame; those left out keep their value.
+
     fields:
-      anchor             string, optional
-      wrap               string, optional
+      anchor             string, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
+      wrap               string, optional. square wraps lines at the shape's width, none does not.
       insets             list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
         insets.left      number, optional. The left side.
         insets.top       number, optional. The top side.
         insets.right     number, optional. The right side.
         insets.bottom    number, optional. The bottom side.
-      autofit            string, optional
-      font_scale         number, optional
-      ln_spc_reduction   number, optional
-      vert               string, optional
-      rot                number, optional
-      num_col            integer, optional
-      spc_col            number, optional
-      rtl_col            boolean, optional
-      anchor_ctr         boolean, optional
-      upright            boolean, optional
-      vert_overflow      string, optional
-      horz_overflow      string, optional
-      compat_ln_spc      boolean, optional
-      spc_first_last_para boolean, optional
-      from_word_art      boolean, optional
-      force_aa           boolean, optional
+      autofit            string, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
+      font_scale         number, optional. The font size in percent of the text's own; only with autofit shrink.
+      ln_spc_reduction   number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
+      vert               string, optional. The direction the text runs in.
+      rot                number, optional. The text's rotation in the shape, in degrees.
+      num_col            integer, optional. The number of text columns, 1 to 16.
+      spc_col            number, optional. The space between columns, in the plan's units.
+      rtl_col            boolean, optional. Columns run right to left.
+      anchor_ctr         boolean, optional. The text is centred as a block, left to right.
+      upright            boolean, optional. The text stays upright when the shape is rotated.
+      vert_overflow      string, optional. What becomes of text below the shape.
+      horz_overflow      string, optional. What becomes of text beside the shape.
+      compat_ln_spc      boolean, optional. Line spacing as PowerPoint 95 computed it.
+      spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
+      from_word_art      boolean, optional. The text came from WordArt.
+      force_aa           boolean, optional. The text is always drawn with smooth edges.
     """
 
     anchor: str
@@ -280,12 +284,14 @@ class ObjectAddText(TypedDict, total=False):
 class ObjectSetCustom(TypedDict, total=False):
     r"""The object custom in object.set
 
+    A freeform's connection sites and text rectangle, as read --detail full shows custom.
+
     fields:
-      av                 list of list of 2 strings, optional
-      gd                 list of list of 2 strings, optional
-      ah                 list of value, optional
-      cxn                list of list of 3 values, optional
-      rect               list of 4 values, optional
+      av                 list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
+      gd                 list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
+      ah                 list of value, optional. Adjust handles. Taken only as read shows it.
+      cxn                list of list of 3 values, optional. Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names.
+      rect               list of 4 values, optional. The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names.
     """
 
     av: Sequence[Sequence[str]]
@@ -298,30 +304,32 @@ class ObjectSetCustom(TypedDict, total=False):
 class ObjectSetText(TypedDict, total=False):
     r"""The object text in object.set
 
+    Properties of the text's frame; those left out keep their value.
+
     fields:
-      anchor             string, optional
-      wrap               string, optional
+      anchor             string, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
+      wrap               string, optional. square wraps lines at the shape's width, none does not.
       insets             list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
         insets.left      number, optional. The left side.
         insets.top       number, optional. The top side.
         insets.right     number, optional. The right side.
         insets.bottom    number, optional. The bottom side.
-      autofit            string, optional
-      font_scale         number, optional
-      ln_spc_reduction   number, optional
-      vert               string, optional
-      rot                number, optional
-      num_col            integer, optional
-      spc_col            number, optional
-      rtl_col            boolean, optional
-      anchor_ctr         boolean, optional
-      upright            boolean, optional
-      vert_overflow      string, optional
-      horz_overflow      string, optional
-      compat_ln_spc      boolean, optional
-      spc_first_last_para boolean, optional
-      from_word_art      boolean, optional
-      force_aa           boolean, optional
+      autofit            string, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
+      font_scale         number, optional. The font size in percent of the text's own; only with autofit shrink.
+      ln_spc_reduction   number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
+      vert               string, optional. The direction the text runs in.
+      rot                number, optional. The text's rotation in the shape, in degrees.
+      num_col            integer, optional. The number of text columns, 1 to 16.
+      spc_col            number, optional. The space between columns, in the plan's units.
+      rtl_col            boolean, optional. Columns run right to left.
+      anchor_ctr         boolean, optional. The text is centred as a block, left to right.
+      upright            boolean, optional. The text stays upright when the shape is rotated.
+      vert_overflow      string, optional. What becomes of text below the shape.
+      horz_overflow      string, optional. What becomes of text beside the shape.
+      compat_ln_spc      boolean, optional. Line spacing as PowerPoint 95 computed it.
+      spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
+      from_word_art      boolean, optional. The text came from WordArt.
+      force_aa           boolean, optional. The text is always drawn with smooth edges.
     """
 
     anchor: str
@@ -385,26 +393,26 @@ class Plan(_Plan):
         Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), from and to, first (h or v) for elbow presets, and from_glue and to_glue ("s12:3", "$name:1" or "none"); a picture takes image and box. name is required ("" allowed).
 
         fields:
-          at                 string, required
-          as                 string, optional
-          kind               shape|connector|picture, required
+          at                 string, required. The slide (slide3) or the group (slide3/s40, $name) to add into.
+          as                 string, optional. A name for the new object; later operations write $name for it.
+          kind               shape|connector|picture, required. What to add.
           name               string, required. Every object has a name; "" is allowed.
-          geom               string, optional
-          path               string or list of object, optional
+          geom               string, optional. A preset shape by its OOXML name, such as rect, roundRect, ellipse or rightArrow; for a connector straightConnector1, bentConnector3 or curvedConnector3.
+          path               string or list of object, optional. A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box.
             path[].d         string, required. The path as SVG path text.
             path[].fill      none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
             path[].stroke    boolean, optional. Whether the outline is drawn; true when left out.
-          box                list of 4 numbers, optional
+          box                list of 4 numbers, optional. [x, y, width, height] on the slide, in the plan's units, y down, before rotation.
           rot                number, optional. Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270).
-          flip_h             boolean, optional
-          flip_v             boolean, optional
-          custom             object, optional
-            custom.av        list of list of 2 strings, optional
-            custom.gd        list of list of 2 strings, optional
-            custom.ah        list of value, optional
-            custom.cxn       list of list of 3 values, optional
-            custom.rect      list of 4 values, optional
-          fill               object|"none", optional It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+          flip_h             boolean, optional. Mirrored left to right.
+          flip_v             boolean, optional. Mirrored top to bottom.
+          custom             object, optional. A freeform's connection sites and text rectangle, as read --detail full shows custom.
+            custom.av        list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
+            custom.gd        list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
+            custom.ah        list of value, optional. Adjust handles. Taken only as read shows it.
+            custom.cxn       list of list of 3 values, optional. Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names.
+            custom.rect      list of 4 values, optional. The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names.
+          fill               object|"none", optional. "none", or a colour: {"scheme": "accent1"}, {"hex": "#FF0000"}. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
             fill.scheme      bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
             fill.rgb         string, optional. RRGGBB without #: the form that takes mods.
             fill.sys         string, optional. A system colour by its OOXML name, such as windowText.
@@ -415,7 +423,7 @@ class Plan(_Plan):
             fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
             fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
             fill.xml         string, optional. That fill's XML, as read --detail full shows it.
-          line               object|"none", optional
+          line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
             line.w           number, optional. The width, in the plan's units.
             line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
               line.color.scheme bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
@@ -432,47 +440,47 @@ class Plan(_Plan):
             line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
             line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
             line.tail        arrowhead, optional. The same where the line ends (to).
-          html               string, optional
-          text               object, optional
-            text.anchor      string, optional
-            text.wrap        string, optional
+          html               string, optional. The text, as read shows html (see help html).
+          text               object, optional. Properties of the text's frame; those left out keep their value.
+            text.anchor      string, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
+            text.wrap        string, optional. square wraps lines at the shape's width, none does not.
             text.insets      list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
               text.insets.left number, optional. The left side.
               text.insets.top number, optional. The top side.
               text.insets.right number, optional. The right side.
               text.insets.bottom number, optional. The bottom side.
-            text.autofit     string, optional
-            text.font_scale  number, optional
-            text.ln_spc_reduction number, optional
-            text.vert        string, optional
-            text.rot         number, optional
-            text.num_col     integer, optional
-            text.spc_col     number, optional
-            text.rtl_col     boolean, optional
-            text.anchor_ctr  boolean, optional
-            text.upright     boolean, optional
-            text.vert_overflow string, optional
-            text.horz_overflow string, optional
-            text.compat_ln_spc boolean, optional
-            text.spc_first_last_para boolean, optional
-            text.from_word_art boolean, optional
-            text.force_aa    boolean, optional
-          from_glue          string, optional
-          to_glue            string, optional
-          from               list of 2 numbers, optional
-          to                 list of 2 numbers, optional
-          first              string, optional
-          adj                object of (number or string), optional
-          image              string, optional
-          svg                string, optional
-          crop               list of 4 numbers, optional
-          fit                string, optional
-          fill_rect          list of 4 numbers, optional
-          locks              object of booleans, optional
-          descr              string, optional
-          title              string, optional
-          hidden             boolean, optional
-          tx_box             boolean, optional
+            text.autofit     string, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
+            text.font_scale  number, optional. The font size in percent of the text's own; only with autofit shrink.
+            text.ln_spc_reduction number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
+            text.vert        string, optional. The direction the text runs in.
+            text.rot         number, optional. The text's rotation in the shape, in degrees.
+            text.num_col     integer, optional. The number of text columns, 1 to 16.
+            text.spc_col     number, optional. The space between columns, in the plan's units.
+            text.rtl_col     boolean, optional. Columns run right to left.
+            text.anchor_ctr  boolean, optional. The text is centred as a block, left to right.
+            text.upright     boolean, optional. The text stays upright when the shape is rotated.
+            text.vert_overflow string, optional. What becomes of text below the shape.
+            text.horz_overflow string, optional. What becomes of text beside the shape.
+            text.compat_ln_spc boolean, optional. Line spacing as PowerPoint 95 computed it.
+            text.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
+            text.from_word_art boolean, optional. The text came from WordArt.
+            text.force_aa    boolean, optional. The text is always drawn with smooth edges.
+          from_glue          string, optional. What a connector's start is glued to: "s12:3" (object s12 of the same slide, site 3, counted from 0 as read lists sites), "$name:1", or "none". It does not move the end: give from too.
+          to_glue            string, optional. The same for a connector's end; give to too.
+          from               list of 2 numbers, optional. [x, y], a connector's start on the slide.
+          to                 list of 2 numbers, optional. [x, y], a connector's end on the slide.
+          first              string, optional. Which way an elbow connector leaves its start: h, level, or v, upright.
+          adj                object of (number or string), optional. The preset's adjust values by name, as read shows adj: {"adj": 16667}; a string is a formula.
+          image              string, optional. A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it.
+          svg                string, optional. An SVG file (or part) that newer PowerPoint draws in place of image; "none" removes it.
+          crop               list of 4 numbers, optional. [left, top, right, bottom] cut off the image, in percent of its size.
+          fit                string, optional. How the image fills the picture; tile is taken only where read shows it.
+          fill_rect          list of 4 numbers, optional. [left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size.
+          locks              object of booleans, optional. What PowerPoint keeps a user from doing to the picture, as read shows locks: {"no_change_aspect": true}; those left out stay.
+          descr              string, optional. The alternative text; "" removes it.
+          title              string, optional. The title of the alternative text; "" removes it.
+          hidden             boolean, optional. The object is not shown.
+          tx_box             boolean, optional. The shape is a text box.
         """
         return self._op("object.add", ("at", at), ("as", as_), ("kind", kind), ("name", name),
                         ("geom", geom), ("path", path), ("box", box), ("rot", rot),
@@ -506,25 +514,25 @@ class Plan(_Plan):
         Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `documentdriver pptx read` shows.
 
         fields:
-          at                 string, required
-          name               string, optional
-          box                list of 4 numbers, optional
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name.
+          name               string, optional. The object's name.
+          box                list of 4 numbers, optional. [x, y, width, height] on the slide, in the plan's units, y down, before rotation.
           rot                number, optional. Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270).
-          flip_h             boolean, optional
-          flip_v             boolean, optional
-          geom               string, optional
-          adj                object of (number or string), optional
-          path               string or list of object, optional
+          flip_h             boolean, optional. Mirrored left to right.
+          flip_v             boolean, optional. Mirrored top to bottom.
+          geom               string, optional. A preset shape by its OOXML name, such as rect, roundRect, ellipse or rightArrow; for a connector straightConnector1, bentConnector3 or curvedConnector3.
+          adj                object of (number or string), optional. The preset's adjust values by name, as read shows adj: {"adj": 16667}; a string is a formula.
+          path               string or list of object, optional. A freeform in place of geom: one path as SVG path text, or a list of paths. M L H V C Q Z, absolute or relative, no arcs, in the plan's units from the top left of box.
             path[].d         string, required. The path as SVG path text.
             path[].fill      none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
             path[].stroke    boolean, optional. Whether the outline is drawn; true when left out.
-          custom             object, optional
-            custom.av        list of list of 2 strings, optional
-            custom.gd        list of list of 2 strings, optional
-            custom.ah        list of value, optional
-            custom.cxn       list of list of 3 values, optional
-            custom.rect      list of 4 values, optional
-          fill               object|"none", optional It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+          custom             object, optional. A freeform's connection sites and text rectangle, as read --detail full shows custom.
+            custom.av        list of list of 2 strings, optional. Adjust values, [name, formula]. Taken only as read shows it.
+            custom.gd        list of list of 2 strings, optional. Guides, [name, formula]. Taken only as read shows it.
+            custom.ah        list of value, optional. Adjust handles. Taken only as read shows it.
+            custom.cxn       list of list of 3 values, optional. Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names.
+            custom.rect      list of 4 values, optional. The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names.
+          fill               object|"none", optional. "none", or a colour: {"scheme": "accent1"}, {"hex": "#FF0000"}. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
             fill.scheme      bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
             fill.rgb         string, optional. RRGGBB without #: the form that takes mods.
             fill.sys         string, optional. A system colour by its OOXML name, such as windowText.
@@ -535,7 +543,7 @@ class Plan(_Plan):
             fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
             fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
             fill.xml         string, optional. That fill's XML, as read --detail full shows it.
-          line               object|"none", optional
+          line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
             line.w           number, optional. The width, in the plan's units.
             line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
               line.color.scheme bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
@@ -552,47 +560,47 @@ class Plan(_Plan):
             line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
             line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
             line.tail        arrowhead, optional. The same where the line ends (to).
-          html               string, optional
-          text               object, optional
-            text.anchor      string, optional
-            text.wrap        string, optional
+          html               string, optional. The text, as read shows html (see help html).
+          text               object, optional. Properties of the text's frame; those left out keep their value.
+            text.anchor      string, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
+            text.wrap        string, optional. square wraps lines at the shape's width, none does not.
             text.insets      list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
               text.insets.left number, optional. The left side.
               text.insets.top number, optional. The top side.
               text.insets.right number, optional. The right side.
               text.insets.bottom number, optional. The bottom side.
-            text.autofit     string, optional
-            text.font_scale  number, optional
-            text.ln_spc_reduction number, optional
-            text.vert        string, optional
-            text.rot         number, optional
-            text.num_col     integer, optional
-            text.spc_col     number, optional
-            text.rtl_col     boolean, optional
-            text.anchor_ctr  boolean, optional
-            text.upright     boolean, optional
-            text.vert_overflow string, optional
-            text.horz_overflow string, optional
-            text.compat_ln_spc boolean, optional
-            text.spc_first_last_para boolean, optional
-            text.from_word_art boolean, optional
-            text.force_aa    boolean, optional
-          from_glue          string, optional
-          to_glue            string, optional
-          from               list of 2 numbers, optional
-          to                 list of 2 numbers, optional
-          first              string, optional
-          elbows             list of list of 2 numbers, optional
-          image              string, optional
-          svg                string, optional
-          crop               list of 4 numbers, optional
-          fit                string, optional
-          fill_rect          list of 4 numbers, optional
-          locks              object of booleans, optional
-          descr              string, optional
-          title              string, optional
-          hidden             boolean, optional
-          tx_box             boolean, optional
+            text.autofit     string, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
+            text.font_scale  number, optional. The font size in percent of the text's own; only with autofit shrink.
+            text.ln_spc_reduction number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
+            text.vert        string, optional. The direction the text runs in.
+            text.rot         number, optional. The text's rotation in the shape, in degrees.
+            text.num_col     integer, optional. The number of text columns, 1 to 16.
+            text.spc_col     number, optional. The space between columns, in the plan's units.
+            text.rtl_col     boolean, optional. Columns run right to left.
+            text.anchor_ctr  boolean, optional. The text is centred as a block, left to right.
+            text.upright     boolean, optional. The text stays upright when the shape is rotated.
+            text.vert_overflow string, optional. What becomes of text below the shape.
+            text.horz_overflow string, optional. What becomes of text beside the shape.
+            text.compat_ln_spc boolean, optional. Line spacing as PowerPoint 95 computed it.
+            text.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
+            text.from_word_art boolean, optional. The text came from WordArt.
+            text.force_aa    boolean, optional. The text is always drawn with smooth edges.
+          from_glue          string, optional. What a connector's start is glued to: "s12:3" (object s12 of the same slide, site 3, counted from 0 as read lists sites), "$name:1", or "none". It does not move the end: give from too.
+          to_glue            string, optional. The same for a connector's end; give to too.
+          from               list of 2 numbers, optional. [x, y], a connector's start on the slide.
+          to                 list of 2 numbers, optional. [x, y], a connector's end on the slide.
+          first              string, optional. Which way an elbow connector leaves its start: h, level, or v, upright.
+          elbows             list of list of 2 numbers, optional. The corners [x, y] of an elbow connector, as read shows elbows.
+          image              string, optional. A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it.
+          svg                string, optional. An SVG file (or part) that newer PowerPoint draws in place of image; "none" removes it.
+          crop               list of 4 numbers, optional. [left, top, right, bottom] cut off the image, in percent of its size.
+          fit                string, optional. How the image fills the picture; tile is taken only where read shows it.
+          fill_rect          list of 4 numbers, optional. [left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size.
+          locks              object of booleans, optional. What PowerPoint keeps a user from doing to the picture, as read shows locks: {"no_change_aspect": true}; those left out stay.
+          descr              string, optional. The alternative text; "" removes it.
+          title              string, optional. The title of the alternative text; "" removes it.
+          hidden             boolean, optional. The object is not shown.
+          tx_box             boolean, optional. The shape is a text box.
         """
         return self._op("object.set", ("at", at), ("name", name), ("box", box), ("rot", rot),
                         ("flip_h", flip_h), ("flip_v", flip_v), ("geom", geom), ("adj", adj),
@@ -610,7 +618,7 @@ class Plan(_Plan):
         Translate the object by dx, dy, applied to the exact stored position.
 
         fields:
-          at                 string, required
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name.
           dx                 number, optional. In the plan's units; with units emu a whole number. At most what a coordinate holds (a:ST_Coordinate).
           dy                 number, optional. As dx.
         """
@@ -622,7 +630,7 @@ class Plan(_Plan):
         Delete the object.
 
         fields:
-          at                 string, required
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name.
         """
         return self._op("object.delete", ("at", at))
 
@@ -633,8 +641,8 @@ class Plan(_Plan):
         Copy the object in front of the original, offset by dx, dy.
 
         fields:
-          at                 string, required
-          as                 string, optional
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name.
+          as                 string, optional. A name for the copy; later operations write $name for it.
           dx                 number, optional. As object.move's dx.
           dy                 number, optional. As object.move's dy.
         """
@@ -647,7 +655,7 @@ class Plan(_Plan):
         Change the paint order: to is front or back, or the address of another object with position before or after.
 
         fields:
-          at                 string, required
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name.
           to                 string, required. front, back, or the address of another object on the slide.
           position           before|after, optional. Required when to is an address.
         """
@@ -659,8 +667,8 @@ class Plan(_Plan):
         Make the object's text body show html ("" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref="slide3/s17/equation:1" data-kind="equation"></opaque>: sent back it keeps the equation, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names no equation of the text, or one twice, is not_found. A shape whose picture fallback shows its equations (as PowerPoint writes them) follows text edits but refuses (operation_failed) an equation's deletion or reordering, which its picture could not show.
 
         fields:
-          at                 string, required
-          html               string, required
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
+          html               string, required. The whole text, as read shows html (see help html).
           delete             list of string, optional. Addresses of equations (slide3/s17/equation:1, as read shows them in data-ref; $name/equation:1 for an object an earlier op made with as) that html leaves out: they are deleted. An equation html leaves out and delete does not list is refused.
         """
         return self._op("text.set", ("at", at), ("html", html), ("delete", delete))
@@ -672,7 +680,7 @@ class Plan(_Plan):
         Replace select (not empty) by with ("" deletes) in the object's text, keeping the formatting of the run where each match starts. One match needs nothing more; several need occurrence (1-based) or all. at may be a table cell, slide3/s17/row:2/cell:1.
 
         fields:
-          at                 string, required
+          at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
           select             string, required. Exact text, not empty.
           with               string, required. Plain text; "" deletes.
           all                boolean, optional. Replace every match. Not with occurrence.
@@ -687,9 +695,9 @@ class Plan(_Plan):
         Group the objects `at` (a list, all in one container). name is required ("" allowed).
 
         fields:
-          at                 list of string, required
-          as                 string, optional
-          name               string, required
+          at                 list of string, required. The objects to group, all of one slide or one group.
+          as                 string, optional. A name for the new group; later operations write $name for it.
+          name               string, required. The group's name; "" is allowed.
         """
         return self._op("group.create", ("at", at), ("as", as_), ("name", name))
 
@@ -699,7 +707,7 @@ class Plan(_Plan):
         Dissolve the group, keeping its children where they are.
 
         fields:
-          at                 string, required
+          at                 string, required. The group (slide3/s40), or $name.
         """
         return self._op("group.ungroup", ("at", at))
 
@@ -709,7 +717,7 @@ class Plan(_Plan):
         Fit the group's frame to its children.
 
         fields:
-          at                 string, required
+          at                 string, required. The group (slide3/s40), or $name.
         """
         return self._op("group.fit", ("at", at))
 
@@ -721,7 +729,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A table row, such as slide3/s17/row:2 (1-based, as read lists the table's cells).
-          position           before|after, required
+          position           before|after, required. Before or after at.
           count              integer, optional. How many rows, 1 to 1000; default 1.
         """
         return self._op("row.insert", ("at", at), ("position", position), ("count", count))
@@ -745,7 +753,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A table's grid column, such as slide3/s17/column:2 (1-based; cell:C of a row is column C).
-          position           before|after, required
+          position           before|after, required. Before or after at.
           count              integer, optional. How many columns, 1 to 1000; default 1.
         """
         return self._op("column.insert", ("at", at), ("position", position), ("count", count))
@@ -794,7 +802,7 @@ class Plan(_Plan):
         fields:
           at                 string, required. A slide, such as slide3.
           to                 string, required. Another slide, such as slide1.
-          position           before|after, required
+          position           before|after, required. Before or after to.
         """
         return self._op("slide.reorder", ("at", at), ("to", to), ("position", position))
 

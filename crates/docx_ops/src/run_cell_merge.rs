@@ -5,11 +5,14 @@ use std::rc::Rc;
 /// MergeCells is cell.merge (docxdriver's edit_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct MergeCells {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The block's top left cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1."
+    )]
     pub at: String,
-    #[tag(json = "row_span")]
+    #[tag(json = "row_span", doc = "The rows of the block, at included.")]
     pub row_span: Whole,
-    #[tag(json = "column_span")]
+    #[tag(json = "column_span", doc = "The columns of the block, at included.")]
     pub column_span: Whole,
 }
 

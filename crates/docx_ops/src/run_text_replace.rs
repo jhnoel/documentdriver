@@ -4,16 +4,23 @@ use std::rc::Rc;
 /// ReplaceText is text.replace (docxdriver's replace_text).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReplaceText {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "select")]
+    #[tag(json = "select", doc = "The exact text, as read shows it.")]
     pub select: String,
     #[tag(
         json = "with",
         doc = "Plain text: a tab is \\t, a line break \\n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here."
     )]
     pub with: String,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of select, counting from 1; needed when select is there more than once."
+    )]
     pub occurrence: Option<Whole>,
     #[tag(
         json = "all,omitzero",

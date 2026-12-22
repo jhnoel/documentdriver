@@ -6,13 +6,28 @@ use std::rc::Rc;
 /// CommentAdd is comment.add (docxdriver's comment_add).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentAdd {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "select", default_ = "null")]
+    #[tag(
+        json = "select",
+        default_ = "null",
+        doc = "The exact text, as read shows it. Left out: the whole paragraph."
+    )]
     pub select: Option<String>,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of select, counting from 1; needed when select is there more than once."
+    )]
     pub occurrence: Option<Whole>,
-    #[tag(json = "text", chars = "xml")]
+    #[tag(
+        json = "text",
+        chars = "xml",
+        doc = "The comment, plain text; \\n starts a new paragraph."
+    )]
     pub text: String,
 }
 

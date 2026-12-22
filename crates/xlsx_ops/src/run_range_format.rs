@@ -20,9 +20,9 @@ pub struct RangeFormat {
         chars = "xml"
     )]
     pub number_format: Option<String>,
-    #[tag(json = "bold")]
+    #[tag(json = "bold", doc = "Bold on or off.")]
     pub bold: Option<bool>,
-    #[tag(json = "italic")]
+    #[tag(json = "italic", doc = "Italic on or off.")]
     pub italic: Option<bool>,
     #[tag(json = "underline", doc = "Single underline.")]
     pub underline: Option<bool>,
@@ -32,10 +32,15 @@ pub struct RangeFormat {
     pub fill: Option<String>,
     #[tag(
         json = "align",
-        enum_ = "general,left,center,right,fill,justify,centerContinuous,distributed"
+        enum_ = "general,left,center,right,fill,justify,centerContinuous,distributed",
+        doc = "Where the content stands, left to right."
     )]
     pub align: Option<String>,
-    #[tag(json = "valign", enum_ = "top,center,bottom,justify,distributed")]
+    #[tag(
+        json = "valign",
+        enum_ = "top,center,bottom,justify,distributed",
+        doc = "Where the content stands, top to bottom."
+    )]
     pub valign: Option<String>,
     #[tag(json = "wrap", doc = "Wrap text.")]
     pub wrap: Option<bool>,

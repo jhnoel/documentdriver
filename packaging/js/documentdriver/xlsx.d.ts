@@ -466,13 +466,13 @@ export interface ColumnFormat {
  * fields:
  *   at                 address, required. The range: Budget!A1:D10 (whole rows or columns format their row or column style).
  *   number_format      string, optional. An Excel format code: 0.00, #,##0, yyyy-mm-dd, @; General in any case is the built-in General.
- *   bold               boolean, optional
- *   italic             boolean, optional
+ *   bold               boolean, optional. Bold on or off.
+ *   italic             boolean, optional. Italic on or off.
  *   underline          boolean, optional. Single underline.
  *   color              string, optional. Font colour, RRGGBB.
  *   fill               string, optional. Solid fill colour, RRGGBB.
- *   align              general|left|center|right|fill|justify|centerContinuous|distributed, optional
- *   valign             top|center|bottom|justify|distributed, optional
+ *   align              general|left|center|right|fill|justify|centerContinuous|distributed, optional. Where the content stands, left to right.
+ *   valign             top|center|bottom|justify|distributed, optional. Where the content stands, top to bottom.
  *   wrap               boolean, optional. Wrap text.
  *   border             string, optional. Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.
  *   border_color       string, optional. The border colour, RRGGBB; with border (default: automatic).
@@ -494,7 +494,9 @@ export interface RangeFormat {
   at: string;
   /** An Excel format code: 0.00, #,##0, yyyy-mm-dd, @; General in any case is the built-in General. */
   number_format?: string;
+  /** Bold on or off. */
   bold?: boolean;
+  /** Italic on or off. */
   italic?: boolean;
   /** Single underline. */
   underline?: boolean;
@@ -502,7 +504,9 @@ export interface RangeFormat {
   color?: string;
   /** Solid fill colour, RRGGBB. */
   fill?: string;
+  /** Where the content stands, left to right. */
   align?: "general" | "left" | "center" | "right" | "fill" | "justify" | "centerContinuous" | "distributed";
+  /** Where the content stands, top to bottom. */
   valign?: "top" | "center" | "bottom" | "justify" | "distributed";
   /** Wrap text. */
   wrap?: boolean;

@@ -4,13 +4,24 @@ use std::rc::Rc;
 /// BookmarkMove is bookmark.move (docxdriver's bookmark_move).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct BookmarkMove {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The bookmark, bookmark:Name as read --kind bookmarks shows it."
+    )]
     pub at: BookmarkAddress,
     #[tag(json = "to", doc = "The paragraph the bookmark moves to.")]
     pub to: ParagraphAddress,
-    #[tag(json = "select", default_ = "null")]
+    #[tag(
+        json = "select",
+        default_ = "null",
+        doc = "The exact text, as read shows it. Left out: the whole paragraph."
+    )]
     pub select: Option<String>,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of select, counting from 1; needed when select is there more than once."
+    )]
     pub occurrence: Option<Whole>,
 }
 
