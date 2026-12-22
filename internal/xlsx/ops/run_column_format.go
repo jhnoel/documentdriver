@@ -31,8 +31,11 @@ func (o *ColumnFormat) Run(env *Env) error {
 		return err
 	}
 	cols, err := SetColumns(orig, s.Prefix(), o.At.From, o.At.To, o.Width, o.Hidden, nil)
-	if err != nil || cols == orig {
-		return err // unchanged: the columns already have the values
+	if err != nil {
+		return colsRefusal(s, err)
+	}
+	if cols == orig {
+		return nil // unchanged: the columns already have the values
 	}
 	return s.SetElement("cols", cols)
 }

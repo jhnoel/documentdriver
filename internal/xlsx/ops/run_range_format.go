@@ -219,7 +219,7 @@ func (o *RangeFormat) Run(env *Env) error {
 			}
 			cols, e = SetColumns(cols, s.Prefix(), c, end, nil, nil, &n)
 			if e != nil {
-				return FromEdit(e, "at")
+				return colsRefusal(s, e)
 			}
 			c = end + 1
 		}
