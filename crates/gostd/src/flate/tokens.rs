@@ -56,7 +56,8 @@ pub(super) fn offset_code(off: u32) -> u32 {
     }
 }
 
-/// Go's mFastLog2: an approximate log2.
+/// Go's mFastLog2: an approximate log2, its constants as Go writes them.
+#[allow(clippy::excessive_precision)]
 fn fast_log2(val: f32) -> f32 {
     let mut ux = val.to_bits() as i32;
     let mut log2 = (((ux >> 23) & 255) - 128) as f32;
@@ -69,7 +70,13 @@ fn fast_log2(val: f32) -> f32 {
 
 impl Tokens {
     pub(super) fn new() -> Tokens {
-        Tokens { extra_hist: [0; 32], off_hist: [0; 32], lit_hist: [0; 256], n: 0, tokens: boxed() }
+        Tokens {
+            extra_hist: [0; 32],
+            off_hist: [0; 32],
+            lit_hist: [0; 256],
+            n: 0,
+            tokens: boxed(),
+        }
     }
 
     pub(super) fn reset(&mut self) {
@@ -121,7 +128,11 @@ impl Tokens {
             let mut xl = xlength;
             if xl > 258 {
                 // At least 3 must be left for the next round.
-                xl = if xl > 258 + BASE_MATCH_LENGTH { 258 } else { 258 - BASE_MATCH_LENGTH };
+                xl = if xl > 258 + BASE_MATCH_LENGTH {
+                    258
+                } else {
+                    258 - BASE_MATCH_LENGTH
+                };
             }
             xlength -= xl;
             self.add_match_code((xl - BASE_MATCH_LENGTH) as u32 & 0xff, xoffset, code);
@@ -146,7 +157,7 @@ impl Tokens {
         let mut matches = 0i64;
         let cost = |v: u16, inv: f32| {
             let n = v as f32;
-            (-fast_log2(n * inv)).max(1.0).min(15.0) * n
+            (-fast_log2(n * inv)).clamp(1.0, 15.0) * n
         };
         if self.n > 0 {
             let inv = 1.0 / self.n as f32;

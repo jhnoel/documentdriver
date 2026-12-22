@@ -53,7 +53,9 @@ pub struct Rand {
 impl Rand {
     /// The generator `rand.New(rand.NewPCG(seed1, seed2))`.
     pub fn new_pcg(seed1: u64, seed2: u64) -> Rand {
-        Rand { state: (seed1 as u128) << 64 | seed2 as u128 }
+        Rand {
+            state: (seed1 as u128) << 64 | seed2 as u128,
+        }
     }
     /// A uniform `u64`.
     pub fn uint64(&mut self) -> u64 {
@@ -132,6 +134,15 @@ mod tests {
 
     #[test]
     fn matches_go() {
-        // GOVEC
+        // rand.New(rand.NewPCG(42, 7)) in Go 1.27.5.
+        let mut r = Rand::new_pcg(42, 7);
+        assert_eq!(r.uint64(), 13249578687571852481);
+        assert_eq!(r.int_n(10), 5);
+        assert_eq!(r.int_n((1 << 62) + 12345), 2724980521340282890);
+        assert_eq!(r.float64(), 0.60316651582335);
+        assert_eq!(r.perm(5), [2, 1, 0, 4, 3]);
+        assert_eq!(r.uint32(), 2051833692);
+        assert_eq!(r.int64(), 9092874795957242745);
+        assert_eq!(r.uint64(), 15172300022053727040);
     }
 }
