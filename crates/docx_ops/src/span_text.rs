@@ -219,7 +219,7 @@ impl Env {
         for e in &live {
             self.check_selection(t, selection_of(t.p, e), &e.sel)?;
         }
-        live.sort_by_key(|e| std::cmp::Reverse(e.cs));
+        gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
         for e in live {
             self.replace_range(t, e)?;
         }

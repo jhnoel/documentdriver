@@ -116,7 +116,7 @@ impl Styler {
                 r.r2 = r.r2.min(cut - 1);
             }
         }
-        done.sort_by_key(|r| (r.r1, r.c1));
+        gostd::sort::slice(&mut done, |a, b| (a.r1, a.c1) < (b.r1, b.c1));
         let out = done
             .iter()
             .map(|r| StyleRegion { at: xlsx_model::area(&self.sheet, r.r1, r.c1, r.r2, r.c2), format: r.f.format.clone() })
