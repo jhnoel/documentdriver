@@ -125,7 +125,7 @@ pub(crate) fn page_sheet_of(elem: impl Into<Option<Node>>) -> Option<Node> {
 pub(crate) fn page_facts(r: &vsdx_inherit::Resolver, page_sheet: impl Into<Option<Node>>) -> (f64, f64, bool, i64) {
     let sheet = page_sheet.into().map(|ps| vsdx_sheet::index(ps).0);
     let shape = vsdx_inherit::Shape { sheet: RefCell::new(sheet), ..Default::default() };
-    let number = |name: &str| r.cell(Some(&shape), &shape_cell(name)).and_then(|(c, _)| vsd::number(&c.v));
+    let number = |name: &str| r.cell(Some(&shape), &shape_cell(name.to_string())).and_then(|(c, _)| vsd::number(&c.v));
     let (Some(w), Some(h)) = (number(vsd::CELL_PAGE_WIDTH), number(vsd::CELL_PAGE_HEIGHT)) else {
         return (0.0, 0.0, false, 0);
     };
@@ -230,8 +230,8 @@ pub(crate) fn unwritable_cells(page_sheet: impl Into<Option<Node>>, names: &[&st
     let Some(page_sheet) = page_sheet.into() else { return Vec::new() };
     let (sh, _) = vsdx_sheet::index(page_sheet);
     for &name in names {
-        if let Some(c) = sh.cell(&shape_cell(name)).filter(|c| !formula_ok(&c.f)) {
-            return vec![FormulaCell { name: name.to_string(), formula: c.f }];
+        if let Some(c) = sh.cell(&shape_cell(name.to_string())).filter(|c| !formula_ok(&c.f)) {
+            return vec![FormulaCell { name: name.to_string(), formula: c.f.into_owned() }];
         }
     }
     Vec::new()

@@ -102,7 +102,7 @@ pub(crate) fn text_box_cells(ws: &vsdx_edit::Workspace, st: &StyleShape, a: &vsd
         // every text transform cell of moved text (and LibreOffice reads an
         // absent TxtPinX as 0, not Width*0.5).
         let val = vsdx_vsd::format_inches(v);
-        if val == vsdx_vsd::format_inches(old) && st.res.cell(st.shape.as_deref(), &vsdx_sheet::shape_cell(name)).is_some() {
+        if val == vsdx_vsd::format_inches(old) && st.res.cell(st.shape.as_deref(), &vsdx_sheet::shape_cell(name.to_string())).is_some() {
             return;
         }
         let (f, origin) = text_cell_formula(st, name);
@@ -162,13 +162,13 @@ pub(crate) fn current_text_cells(st: &StyleShape, t: &vsdx_place::Transform) -> 
 /// shape stores only as an inherited cache (F="Inh") or does not store,
 /// the formula of its master or style.
 pub(crate) fn text_cell_formula(st: &StyleShape, name: &str) -> (String, vsdx_inherit::Origin) {
-    let key = vsdx_sheet::shape_cell(name);
+    let key = vsdx_sheet::shape_cell(name.to_string());
     let Some((c, origin)) = st.res.cell(st.shape.as_deref(), &key) else { return Default::default() };
     if origin != vsdx_inherit::INHERITED && !ascii::equal_fold(&c.f, vsdx_vsd::FORMULA_INHERITED) {
-        return (c.f, origin);
+        return (c.f.into_owned(), origin);
     }
     match st.res.cell(style_inherited_shape(st).shape.as_deref(), &key) {
-        Some((below, origin)) => (below.f, origin),
+        Some((below, origin)) => (below.f.into_owned(), origin),
         None => (String::new(), origin),
     }
 }

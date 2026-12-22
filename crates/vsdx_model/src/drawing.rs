@@ -103,13 +103,13 @@ pub(crate) struct GeomWalker<'a> {
 impl GeomWalker<'_> {
     /// cell returns the effective number of a row cell, reporting false
     /// when it is absent or not a number.
-    pub(crate) fn cell(&self, k: &Key, name: &str) -> Option<f64> {
+    pub(crate) fn cell(&self, k: &Key, name: &'static str) -> Option<f64> {
         row_number(self.r, self.s, k, name)
     }
 
     /// flag returns a section-level boolean cell (NoFill, NoLine, NoShow),
     /// false when absent.
-    pub(crate) fn flag(&self, sec_ix: i64, name: &str) -> bool {
+    pub(crate) fn flag(&self, sec_ix: i64, name: &'static str) -> bool {
         let k = Key {
             section: vsdx_vsd::SECTION_GEOMETRY.into(),
             section_ix: sec_ix,
@@ -205,7 +205,7 @@ impl GeomWalker<'_> {
 
     /// pair returns two row cells as a point, scaled by the shape's size
     /// when rel, reporting whether both are derived.
-    pub(crate) fn pair(&self, k: &Key, x_name: &str, y_name: &str, rel: bool) -> Option<Pt> {
+    pub(crate) fn pair(&self, k: &Key, x_name: &'static str, y_name: &'static str, rel: bool) -> Option<Pt> {
         let (x, y) = (self.cell(k, x_name)?, self.cell(k, y_name)?);
         Some(if rel { Pt { x: x * self.t.width, y: y * self.t.height } } else { Pt { x, y } })
     }
@@ -401,7 +401,7 @@ impl GeomWalker<'_> {
 }
 
 /// shapeNumber returns the effective number of a shape-level cell.
-pub(crate) fn shape_number(r: &Resolver, s: &Shape, name: &str) -> Option<f64> {
+pub(crate) fn shape_number(r: &Resolver, s: &Shape, name: &'static str) -> Option<f64> {
     let (c, _) = r.cell(Some(s), &vsdx_sheet::shape_cell(name))?;
     vsdx_vsd::number(&c.v)
 }

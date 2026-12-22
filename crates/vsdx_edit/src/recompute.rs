@@ -108,7 +108,7 @@ impl Workspace {
                     rev.entry(ascii::lower(&tok.text[j + 1..])).or_default().push(i);
                     continue;
                 }
-                let low = ascii::lower(&tok.text);
+                let low = ascii::lower(tok.text);
                 if let Some(&idx) = ref_index.get(&low) {
                     fwd[i].push(idx);
                 }
@@ -236,7 +236,7 @@ pub(crate) fn recompute_stored(el: impl Into<Option<Node>>) -> (Vec<Rc<Recompute
         match c.local() {
             vsd::ELEM_CELL => {
                 if let Some(name) = name_of(c) {
-                    add(c, vsdx_sheet::shape_cell(&name));
+                    add(c, vsdx_sheet::shape_cell(name.clone()));
                 }
             }
             vsd::ELEM_SECTION => {
@@ -245,7 +245,7 @@ pub(crate) fn recompute_stored(el: impl Into<Option<Node>>) -> (Vec<Rc<Recompute
                 if section_ix == -2 {
                     continue;
                 }
-                let sec_key = Key { section: name.into_owned(), section_ix, row_ix: -1, ..Key::default() };
+                let sec_key = Key { section: name, section_ix, row_ix: -1, ..Key::default() };
                 if deleted(c) {
                     del.insert(sec_key, true);
                     continue;
@@ -254,7 +254,7 @@ pub(crate) fn recompute_stored(el: impl Into<Option<Node>>) -> (Vec<Rc<Recompute
                     match sub.local() {
                         vsd::ELEM_CELL => {
                             if let Some(name) = name_of(sub) {
-                                add(sub, sec_key.with_cell(&name));
+                                add(sub, sec_key.with_cell(name.clone()));
                             }
                         }
                         vsd::ELEM_ROW => {
@@ -266,7 +266,7 @@ pub(crate) fn recompute_stored(el: impl Into<Option<Node>>) -> (Vec<Rc<Recompute
                             }
                             for cell in sub.elements_seq().filter(|c| c.local() == vsd::ELEM_CELL) {
                                 if let Some(name) = name_of(cell) {
-                                    add(cell, row_key.with_cell(&name));
+                                    add(cell, row_key.with_cell(name.clone()));
                                 }
                             }
                         }
@@ -292,12 +292,12 @@ pub(crate) fn recompute_ix(el: Node) -> i64 {
 /// recomputeRowID returns the name and index of a Row element: a named
 /// row has its name and index -1, an indexed row an empty name and
 /// its index. It reports false when the row has neither.
-pub(crate) fn recompute_row_id(row: Node) -> Option<(String, i64)> {
+pub(crate) fn recompute_row_id(row: Node) -> Option<(vsdx_sheet::Text, i64)> {
     if let Some(n) = row.attr("N").filter(|n| !n.is_empty()) {
-        return Some((n.into_owned(), -1));
+        return Some((n, -1));
     }
     let ix = recompute_ix(row);
-    (ix >= 0).then(|| (String::new(), ix))
+    (ix >= 0).then(|| (Default::default(), ix))
 }
 
 /// recomputeDeleted reports whether the section or row of k is deleted
@@ -307,7 +307,7 @@ pub(crate) fn recompute_deleted(del: &std::collections::BTreeMap<vsdx_sheet::Key
         return false;
     }
     let row = k.with_cell("");
-    del.contains_key(&Key { row: String::new(), row_ix: -1, ..row.clone() }) || del.contains_key(&row)
+    del.contains_key(&Key { row: Default::default(), row_ix: -1, ..row.clone() }) || del.contains_key(&row)
 }
 
 /// recomputeEffective merges the local and master stored cells of a
@@ -381,7 +381,7 @@ pub(crate) fn recompute_real_formula(f: &str) -> bool {
 /// It is written here rather than imported because model imports edit
 /// in its tests, so edit cannot import model.
 pub(crate) fn recompute_ref_name(k: &vsdx_sheet::Key) -> String {
-    let (section, cell) = (k.section.as_str(), k.cell.as_str());
+    let (section, cell) = (&*k.section, &*k.cell);
     if section.is_empty() {
         return cell.to_string();
     }
@@ -430,12 +430,12 @@ pub(crate) fn recompute_parse_ref(s: &str) -> Option<vsdx_sheet::Key> {
         return None;
     }
     if !s.contains(['.', '[']) {
-        return Some(vsdx_sheet::shape_cell(s));
+        return Some(vsdx_sheet::shape_cell(s.to_string()));
     }
     let index = |n: &str| atoi(n).ok().filter(|n| *n >= 1);
     if let Some(rest) = s.strip_prefix("Layer[") {
         let (n, cell) = rest.split_once(']')?;
-        return Some(vsdx_sheet::indexed_row_cell(vsd::SECTION_LAYER, -1, index(n)? - 1, cell.strip_prefix('.').unwrap_or(cell)));
+        return Some(vsdx_sheet::indexed_row_cell(vsd::SECTION_LAYER, -1, index(n)? - 1, cell.strip_prefix('.').unwrap_or(cell).to_string()));
     }
     if let Some(rest) = s.strip_suffix(']') {
         let (name, n) = rest.split_once('[')?;
@@ -450,24 +450,23 @@ pub(crate) fn recompute_parse_ref(s: &str) -> Option<vsdx_sheet::Key> {
             "Fields" => vsd::SECTION_FIELD,
             _ => sec,
         };
-        return Some(vsdx_sheet::indexed_row_cell(sec, -1, n - 1, cell));
+        return Some(vsdx_sheet::indexed_row_cell(sec.to_string(), -1, n - 1, cell.to_string()));
     }
     let parts: Vec<&str> = s.split('.').collect();
     match parts[..] {
         [sec, name] => {
             if let Some(n) = sec.strip_prefix(vsd::SECTION_GEOMETRY).and_then(index) {
                 if let Some((cell, row)) = recompute_split_num(name) {
-                    return Some(vsdx_sheet::indexed_row_cell(vsd::SECTION_GEOMETRY, n - 1, row, &cell));
+                    return Some(vsdx_sheet::indexed_row_cell(vsd::SECTION_GEOMETRY, n - 1, row, cell));
                 }
-                return Some(Key { section: vsd::SECTION_GEOMETRY.to_string(), section_ix: n - 1, row_ix: -1, cell: name.to_string(), ..Key::default() });
+                return Some(Key { section: vsd::SECTION_GEOMETRY.into(), section_ix: n - 1, row_ix: -1, cell: name.to_string().into(), ..Key::default() });
             }
-            if sec == "Connections" || sec == "Scratch" {
-                if let Some((cell, row)) = recompute_split_num(name) {
+            if (sec == "Connections" || sec == "Scratch")
+                && let Some((cell, row)) = recompute_split_num(name) {
                     let sec = if sec == "Connections" { vsd::SECTION_CONNECTION } else { "Scratch" };
-                    return Some(vsdx_sheet::indexed_row_cell(sec, -1, row - 1, &cell));
+                    return Some(vsdx_sheet::indexed_row_cell(sec, -1, row - 1, cell));
                 }
-            }
-            Some(Key { section: sec.to_string(), section_ix: -1, row_ix: -1, cell: name.to_string(), ..Key::default() })
+            Some(Key { section: sec.to_string().into(), section_ix: -1, row_ix: -1, cell: name.to_string().into(), ..Key::default() })
         }
         [sec, row, cell] => {
             let sec = match sec {
@@ -475,7 +474,7 @@ pub(crate) fn recompute_parse_ref(s: &str) -> Option<vsdx_sheet::Key> {
                 "Controls" => "Control",
                 _ => sec,
             };
-            Some(vsdx_sheet::named_row_cell(sec, row, cell))
+            Some(vsdx_sheet::named_row_cell(sec.to_string(), row.to_string(), cell.to_string()))
         }
         _ => None,
     }
@@ -628,7 +627,7 @@ impl RecomputeWriter {
     /// sectionFor returns the shape's Section of the cell's key, creating
     /// it in child order when the shape stores none.
     pub(crate) fn section_for(&mut self, k: &vsdx_sheet::Key) -> Result<Node> {
-        let sk = RecomputeSection { name: k.section.clone(), ix: k.section_ix };
+        let sk = RecomputeSection { name: k.section.clone().into_owned(), ix: k.section_ix };
         if let Some(&sec) = self.sections.get(&sk) {
             return Ok(sec);
         }
@@ -654,7 +653,7 @@ impl RecomputeWriter {
     /// rowFor returns the section's Row of the cell's key, creating it
     /// when the section stores none, with the master's row type typ.
     pub(crate) fn row_for(&mut self, sec: Node, k: &vsdx_sheet::Key, typ: &str) -> Result<Node> {
-        let rk = RecomputeRow { section: RecomputeSection { name: k.section.clone(), ix: k.section_ix }, row: k.row.clone(), row_ix: k.row_ix };
+        let rk = RecomputeRow { section: RecomputeSection { name: k.section.clone().into_owned(), ix: k.section_ix }, row: k.row.clone().into_owned(), row_ix: k.row_ix };
         if let Some(&row) = self.rows.get(&rk) {
             return Ok(row);
         }

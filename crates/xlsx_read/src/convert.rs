@@ -399,6 +399,13 @@ impl Converter {
         }
     }
 
+    /// shows_number reports whether a numeric cell is shown as a number, with
+    /// nothing noted of its style.
+    pub(crate) fn shows_number(&self, rc: &RawCell) -> bool {
+        let Some(kind) = &self.src.kind else { return rc.sok };
+        rc.sok && kind(rc.s).is_some_and(|(k, _)| matches!(k, Kind::General | Kind::Number | Kind::Text))
+    }
+
     /// styleKind resolves the number format, noting an invalid style index.
     pub(crate) fn style_kind(&self, rc: &RawCell) -> (Kind, Rc<str>) {
         if !rc.sok {

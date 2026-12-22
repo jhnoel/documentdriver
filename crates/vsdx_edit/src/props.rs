@@ -78,22 +78,20 @@ impl Workspace {
             return Ok(PropState::default());
         };
         let mut out = PropState { exists: true, type_name: "string".to_string(), ..PropState::default() };
-        if let Some((c, _)) = r.cell(Some(&is), &eff.key.with_cell("Type")) {
-            if let Some(f) = vsd::number(&c.v) {
+        if let Some((c, _)) = r.cell(Some(&is), &eff.key.with_cell("Type"))
+            && let Some(f) = vsd::number(&c.v) {
                 let n = gostd::math::to_int(f);
-                if f == n as f64 {
-                    if let Some(name) = prop_type_name(n) {
+                if f == n as f64
+                    && let Some(name) = prop_type_name(n) {
                         (out.type_name, out.type_code) = (name, n);
                     }
-                }
             }
-        }
         if let Some((c, _)) = r.cell(Some(&is), &eff.key.with_cell("DataLinked")) {
             out.linked = vsd::bool(&c.v).unwrap_or(false);
         }
         if let Some((c, _)) = r.cell(Some(&is), &eff.key.with_cell("Value")) {
-            out.unit = c.u;
-            (out.formula, out.has_formula) = (c.f, c.has_f);
+            out.unit = c.u.into_owned();
+            (out.formula, out.has_formula) = (c.f.into_owned(), c.has_f);
         }
         Ok(out)
     }

@@ -94,7 +94,7 @@ pub(crate) fn parse_para(n: &htmlx::Node, list: bool) -> std::result::Result<Par
     let mut out = ParaTmp::default();
     check_attrs(n, if list { &["style", "data-char"] } else { &["style"] })?;
     if let Some(v) = n.attr("style") {
-        let decls = htmlx::style_decls(&v).map_err(|err| errorf!(wrap err; "text: <{}> style: {err}", n.tag))?;
+        let decls = htmlx::style_decls(v).map_err(|err| errorf!(wrap err; "text: <{}> style: {err}", n.tag))?;
         for d in &decls {
             para_decl(&mut out.fmt, d)?;
         }
@@ -168,8 +168,8 @@ pub(crate) fn walk_inline(kids: &[Rc<htmlx::Node>], ctx: &CharFormat) -> std::re
         match k.tag.as_ref() {
             "" => {
                 let text = &k.text;
-                check_storable(&text)?;
-                append_text(&mut out, ctx, &text);
+                check_storable(text)?;
+                append_text(&mut out, ctx, text);
             }
             "br" => {
                 check_attrs(k, &[])?;
@@ -208,13 +208,13 @@ pub(crate) fn inline_format(n: &htmlx::Node, ctx: &CharFormat) -> std::result::R
         "span" => {
             check_attrs(n, &["style", "data-color"])?;
             if let Some(v) = n.attr("style") {
-                let decls = htmlx::style_decls(&v).map_err(|err| errorf!(wrap err; "text: <span> style: {err}"))?;
+                let decls = htmlx::style_decls(v).map_err(|err| errorf!(wrap err; "text: <span> style: {err}"))?;
                 for d in &decls {
                     char_decl(&mut f, d)?;
                 }
             }
             if let Some(v) = n.attr("data-color") {
-                let Some(hex) = vsdx_vsd::color(&v) else {
+                let Some(hex) = vsdx_vsd::color(v) else {
                     bail!("text: data-color:{v}: want #RRGGBB; Visio text has no theme colour references");
                 };
                 if !f.color.is_empty() && f.color != hex {
@@ -309,19 +309,18 @@ pub(crate) fn field_run(n: &htmlx::Node) -> std::result::Result<Run, gostd::Erro
     let Some(ref_) = n.attr("data-ref") else {
         bail!("text: <opaque> needs data-ref");
     };
-    if !vsdx_vsd::parse(&ref_).is_ok_and(|addr| addr.kind == vsdx_vsd::KIND_FIELD) {
-        bail!("text: data-ref={} on <opaque>: want a field address", q(&ref_));
+    if !vsdx_vsd::parse(ref_).is_ok_and(|addr| addr.kind == vsdx_vsd::KIND_FIELD) {
+        bail!("text: data-ref={} on <opaque>: want a field address", q(ref_));
     }
-    if let Some(kind) = n.attr("data-kind") {
-        if kind != "field" {
-            bail!("text: data-kind={} on <opaque>: want field", q(&kind));
+    if let Some(kind) = n.attr("data-kind")
+        && kind != "field" {
+            bail!("text: data-kind={} on <opaque>: want field", q(kind));
         }
-    }
     if !n.kids.is_empty() {
         bail!("text: <opaque> takes no content");
     }
     let text = n.attr("data-text").unwrap_or_default();
-    check_storable(&text)?;
+    check_storable(text)?;
     Ok(Run { text: text.to_string(), field: -1, ref_: ref_.to_string(), ..Run::default() })
 }
 
@@ -331,12 +330,11 @@ pub(crate) fn append_text(out: &mut Vec<RunTmp>, f: &CharFormat, s: &str) {
     if s.is_empty() {
         return;
     }
-    if let Some(last) = out.last_mut() {
-        if !last.run.br && last.run.field < 0 && last.run.ref_.is_empty() && last.fmt == *f {
+    if let Some(last) = out.last_mut()
+        && !last.run.br && last.run.field < 0 && last.run.ref_.is_empty() && last.fmt == *f {
             last.run.text.push_str(s);
             return;
         }
-    }
     out.push(RunTmp { fmt: f.clone(), run: Run { text: s.to_string(), field: -1, ..Run::default() } });
 }
 

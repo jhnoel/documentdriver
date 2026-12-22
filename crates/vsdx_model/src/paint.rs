@@ -29,7 +29,7 @@ pub(crate) fn paint(o: &Object, r: &Resolver, s: &Shape) {
 /// effective returns the effective shape-level cell name of s with its
 /// origin and the reason a Themed value was not derived, None when no
 /// sheet stores it.
-fn effective(r: &Resolver, s: &Shape, name: &str) -> Option<(SheetCell, Origin, String)> {
+fn effective(r: &Resolver, s: &Shape, name: &'static str) -> Option<(SheetCell, Origin, String)> {
     let (c, origin, ok, why) = r.effective(Some(s), &vsdx_sheet::shape_cell(name));
     ok.then_some((c, origin, why))
 }
@@ -65,7 +65,7 @@ pub(crate) fn paint_fill(o: &Object, r: &Resolver, s: &Shape) {
         };
         if n == 0.0 {
             o.fill.replace(Some(Rc::new(Paint { none: true, ..Paint::default() })));
-            set_origin(o, "fill", &origin);
+            set_origin(o, "fill", origin);
             return;
         }
         pattern_n = n;
@@ -96,15 +96,15 @@ pub(crate) fn paint_fill(o: &Object, r: &Resolver, s: &Shape) {
         omit(o, "fill", unshown);
         return;
     }
-    let mut best = box_origin(&[&pattern_origin, &fore_origin]);
+    let mut best = box_origin(&[pattern_origin, fore_origin]);
     let (min, max) = (vsdx_vsd::FILL_PATTERN_MIN as f64, vsdx_vsd::FILL_PATTERN_MAX as f64);
     if pattern_n >= min && pattern_n <= max && pattern_n == pattern_n.trunc() {
         let key = vsdx_vsd::format_inches(pattern_n);
         let name = vsdx_vsd::FILL_PATTERN_NAMES.get(key.as_str()).map(|name| name.to_string());
         fill.pattern.replace(name.unwrap_or(key));
-        best = box_origin(&[&best, &paint_background(o, &fill, r, s)]);
+        best = box_origin(&[best, paint_background(o, &fill, r, s)]);
     }
-    set_origin(o, "fill", &best);
+    set_origin(o, "fill", best);
 }
 
 /// fillUnshown returns why read does not show a fill of the non-zero
@@ -159,7 +159,7 @@ pub(crate) fn paint_background(o: &Object, fill: &Paint, r: &Resolver, s: &Shape
         let shown = vsdx_vsd::format_inches(trans);
         omit(o, "fill.bg", format!("{} {shown} not shown", vsdx_vsd::CELL_FILL_BKGND_TRANS));
     }
-    box_origin(&[&best, &origin])
+    box_origin(&[best, origin])
 }
 
 /// paintLine sets o's line from the effective LinePattern, LineWeight
@@ -203,7 +203,7 @@ pub(crate) fn paint_line(o: &Object, r: &Resolver, s: &Shape) {
         } else if let Some(n) = vsdx_vsd::number(&weight.v) {
             line.w = n * PPI;
             line.has_w = true;
-            best = box_origin(&[&best, &origin]);
+            best = box_origin(&[best, origin]);
         } else {
             omit(o, "line", format!("{} not a number", vsdx_vsd::CELL_LINE_WEIGHT));
         }
@@ -213,18 +213,18 @@ pub(crate) fn paint_line(o: &Object, r: &Resolver, s: &Shape) {
             omit(o, "line", why);
         } else if let Some(hex) = paint_color(r, &color.v) {
             line.color = hex;
-            best = box_origin(&[&best, &origin]);
+            best = box_origin(&[best, origin]);
         } else {
             omit(o, "line", format!("colour {} not resolved", color.v));
         }
     }
     if let Some((pattern, origin, _)) = pattern {
-        line.dash = pattern.v;
-        best = box_origin(&[&best, &origin]);
+        line.dash = pattern.v.into_owned();
+        best = box_origin(&[best, origin]);
     }
     o.line.replace(Some(Rc::new(line)));
     if !best.is_empty() {
-        set_origin(o, "line", &best);
+        set_origin(o, "line", best);
     }
 }
 
@@ -276,13 +276,13 @@ pub(crate) fn paint_line_ends(o: &Object, r: &Resolver, s: &Shape) {
             } else if let Some(v) = vsdx_vsd::number(&sz.v) {
                 end.size = v;
                 end.has_size = true;
-                best = box_origin(&[&best, &origin]);
+                best = box_origin(&[best, origin]);
             }
         }
         let line = o.line.borrow_mut().get_or_insert_default().clone();
         if begin { &line.begin } else { &line.end }.replace(Some(Rc::new(end)));
         let have = o.origins.borrow().get("line").cloned().unwrap_or_default();
-        set_origin(o, "line", &box_origin(&[&have, &best]));
+        set_origin(o, "line", box_origin(&[have, best]));
     }
 }
 
@@ -315,7 +315,7 @@ pub(crate) fn paint_shadow(o: &Object, r: &Resolver, s: &Shape) {
             Some(hex) => {
                 sh.color = hex;
                 sh.has_color = true;
-                best = box_origin(&[&best, &origin]);
+                best = box_origin(&[best, origin]);
             }
             None => omit(o, "shadow.color", shadow_reason(&c.v, &why)),
         }
@@ -325,7 +325,7 @@ pub(crate) fn paint_shadow(o: &Object, r: &Resolver, s: &Shape) {
             Some(v) => {
                 sh.transparency = v * 100.0;
                 sh.has_trans = true;
-                best = box_origin(&[&best, &origin]);
+                best = box_origin(&[best, origin]);
             }
             None => {
                 let why = themed_why(r, s, vsdx_vsd::CELL_SHDW_FOREGND_TRANS);
@@ -339,7 +339,7 @@ pub(crate) fn paint_shadow(o: &Object, r: &Resolver, s: &Shape) {
         if let (Some((x, xo)), Some((y, yo))) = offset {
             sh.offset = [x * PPI, -y * PPI];
             sh.has_offset = true;
-            best = box_origin(&[&best, &xo, &yo]);
+            best = box_origin(&[best, xo, yo]);
         } else {
             omit(o, "shadow.offset", "themed value not derived");
         }
@@ -358,7 +358,7 @@ pub(crate) fn paint_shadow(o: &Object, r: &Resolver, s: &Shape) {
         }
     }
     o.shadow.replace(Some(Rc::new(sh)));
-    set_origin(o, "shadow", &best);
+    set_origin(o, "shadow", best);
 }
 
 /// shadowReason is the omission reason of a shadow or fill background
@@ -374,6 +374,6 @@ pub(crate) fn shadow_reason(v: &str, why: &str) -> String {
 
 /// themedWhy returns the reason Effective gives for cell name of s, ""
 /// when it is not a Themed cell left out.
-pub(crate) fn themed_why(r: &Resolver, s: &Shape, name: &str) -> String {
+pub(crate) fn themed_why(r: &Resolver, s: &Shape, name: &'static str) -> String {
     r.effective(Some(s), &vsdx_sheet::shape_cell(name)).3
 }

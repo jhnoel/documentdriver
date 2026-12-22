@@ -93,7 +93,7 @@ pub(crate) fn formats_para(r: &Resolver, owner: &Shape, below: &Shape, row: &Key
     if let Some((own, inh)) = cells("BulletStr")
         && inh.is_none_or(|c| c.v != own.v)
     {
-        f.bullet_char = own.v;
+        f.bullet_char = own.v.into_owned();
     }
     let shown = |name, show: fn(f64) -> String| match cells(name) {
         Some((own, inh)) => formats_shown(&own, inh.as_ref(), show),
@@ -219,7 +219,7 @@ pub(crate) fn formats_font(own: &SheetCell, inh: Option<&SheetCell>) -> String {
     if own.v == vsdx_vsd::VALUE_THEMED || own.v.contains(';') || inh.is_some_and(|c| c.v == own.v) {
         return String::new();
     }
-    own.v.clone()
+    own.v.clone().into_owned()
 }
 
 /// formatsAlign returns own's HorzAlign as the HTML shows it ("left",

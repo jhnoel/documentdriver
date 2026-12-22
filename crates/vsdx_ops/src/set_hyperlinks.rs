@@ -104,7 +104,7 @@ pub(crate) fn hyperlink_formulas(s: Option<&vsdx_inherit::Shape>) -> Vec<Formula
             if !c.has_f || c.f == vsdx_vsd::FORMULA_INHERITED || c.f == vsdx_vsd::FORMULA_NONE {
                 continue;
             }
-            out.push(FormulaCell { name: format!("{}.{}.{cell}", vsdx_vsd::SECTION_HYPERLINK, row.row), formula: c.f });
+            out.push(FormulaCell { name: format!("{}.{}.{cell}", vsdx_vsd::SECTION_HYPERLINK, row.row), formula: c.f.into_owned() });
         }
     }
     out

@@ -124,6 +124,10 @@ impl plan::Workspace for Workspace {
     fn verify(&self) -> gostd::Result<()> {
         self.verify()
     }
+
+    fn release(&self) {
+        self.release_views();
+    }
 }
 
 /// New returns a workspace over pkg: the workbook part is the one
@@ -542,9 +546,16 @@ impl Workspace {
     /// scan of the output is not held beside the input sheet (the 1.3 N + T
     /// budget). The workspace must not be used after it.
     pub fn drop(&self) {
+        self.release_views();
+        self.pkg.drop_contents();
+    }
+
+    /// release_views drops the open sheets and the shared strings and
+    /// styles views. The sheets and styles hold the workspace, so it is
+    /// freed only after this.
+    pub(crate) fn release_views(&self) {
         self.open.take();
         self.strings.take();
         self.styles.take();
-        self.pkg.drop_contents();
     }
 }

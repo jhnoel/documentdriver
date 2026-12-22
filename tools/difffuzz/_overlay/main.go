@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/flate"
+	_ "embed"
 	"encoding/binary"
 	"fmt"
 	"hash/fnv"
@@ -27,6 +28,8 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/opc"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
+	"github.com/jhnoel/documentdriver/internal/xlsx/read"
 )
 
 // maxOutput bounds what one input may decompress or decode to.
@@ -34,17 +37,57 @@ const maxOutput = 4 << 20
 
 // targets are the entry points under comparison, by name.
 var targets = map[string]func(b []byte, w *bytes.Buffer) error{
-	"xml":     runXML,
-	"scan":    runScan,
-	"lex":     runLex,
-	"codec":   runCodec,
-	"zip":     runZip,
-	"inflate": runInflate,
-	"deflate": runDeflate,
-	"image":   runImage,
-	"html":    func(b []byte, w *bytes.Buffer) error { return runHTML(b, w, false, false) },
-	"strict":  func(b []byte, w *bytes.Buffer) error { return runHTML(b, w, false, true) },
-	"htmldoc": func(b []byte, w *bytes.Buffer) error { return runHTML(b, w, true, false) },
+	"xml":      runXML,
+	"scan":     runScan,
+	"lex":      runLex,
+	"codec":    runCodec,
+	"zip":      runZip,
+	"inflate":  runInflate,
+	"deflate":  runDeflate,
+	"image":    runImage,
+	"html":     func(b []byte, w *bytes.Buffer) error { return runHTML(b, w, false, false) },
+	"strict":   func(b []byte, w *bytes.Buffer) error { return runHTML(b, w, false, true) },
+	"htmldoc":  func(b []byte, w *bytes.Buffer) error { return runHTML(b, w, true, false) },
+	"xlsxfind": runXlsxFind,
+}
+
+// workbook is the workbook runXlsxFind puts its rows in: a line "== name"
+// before each part.
+//
+//go:embed workbook.txt
+var workbook string
+
+// runXlsxFind searches a workbook of one sheet. The input is a line of flags
+// ("i" ignores case, "f" searches formulas), a line with the query, and the
+// content of sheetData.
+func runXlsxFind(b []byte, w *bytes.Buffer) error {
+	flags, rest, _ := strings.Cut(string(b), "\n")
+	query, rows, _ := strings.Cut(rest, "\n")
+	var members []opc.ZipMember
+	for _, part := range strings.Split(workbook, "\n== ") {
+		if name, body, ok := strings.Cut(part, "\n"); ok {
+			members = append(members, opc.ZipMember{Name: name, Body: strings.ReplaceAll(body, "ROWS", rows)})
+		}
+	}
+	zip, err := opc.BuildZip(members...)
+	if err != nil {
+		return err
+	}
+	req := read.FindRequest{Query: query, IgnoreCase: strings.Contains(flags, "i"), View: model.ViewValues}
+	if strings.Contains(flags, "f") {
+		req.View = model.ViewFormulas
+	}
+	res, err := read.Find(zip, req, read.Options{})
+	if err != nil {
+		return err
+	}
+	for _, m := range res.Matches {
+		fmt.Fprintf(w, "%s %s\n", m.Cell, m.Value)
+	}
+	for _, n := range res.Notes {
+		fmt.Fprintf(w, "note %s: %s\n", n.At, n.Reason)
+	}
+	return nil
 }
 
 // main serves requests until standard input ends.

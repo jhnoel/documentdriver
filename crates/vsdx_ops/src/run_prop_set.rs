@@ -63,9 +63,9 @@ pub(crate) fn prop_effective_text(ws: &vsdx_edit::Workspace, shape_addr: &str, r
     let Some(node) = find_text_shape(root, a.shape, a.dup) else {
         return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no {shape_addr}: not found").into());
     };
-    let key = vsdx_sheet::named_row_cell(vsdx_vsd::SECTION_PROPERTY, row_name, "Value");
+    let key = vsdx_sheet::named_row_cell(vsdx_vsd::SECTION_PROPERTY, row_name.to_string(), "Value");
     let cell = vsdx_inherit::new(&d).cell(Some(&text_shape_of(node)), &key);
-    Ok(cell.map(|(c, _)| c.v).unwrap_or_default())
+    Ok(cell.map(|(c, _)| c.v).unwrap_or_default().into_owned())
 }
 
 /// propValueEqual reports whether the plan value value equals the

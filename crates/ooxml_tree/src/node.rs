@@ -454,7 +454,10 @@ pub(crate) fn pi_target(raw: &str) -> &str {
 
 /// splitQName splits qualified name q into its prefix and local parts.
 pub(crate) fn split_q_name(q: &str) -> (&str, &str) {
-    q.split_once(':').unwrap_or(("", q))
+    match q.bytes().position(|c| c == b':') {
+        Some(i) => (&q[..i], &q[i + 1..]),
+        None => ("", q),
+    }
 }
 
 impl Node {

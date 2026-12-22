@@ -137,14 +137,14 @@ pub(crate) fn row_keys(r: &Resolver, s: &Shape, section: &str) -> HashMap<i64, K
 
 /// rowCell returns the effective cell name of row k; a row the shape
 /// has no key for (k zero) has no cells.
-pub(crate) fn row_cell(r: &Resolver, s: &Shape, k: Option<&Key>, name: &str) -> Option<SheetCell> {
+pub(crate) fn row_cell(r: &Resolver, s: &Shape, k: Option<&Key>, name: &'static str) -> Option<SheetCell> {
     r.cell(Some(s), &k?.with_cell(name)).map(|(c, _)| c)
 }
 
 /// rowEffective returns the effective cell name of row k as
 /// inherit.Resolver.Effective gives it, a Themed cell's theme value
 /// included; a row the shape has no key for (k zero) has no cells.
-pub(crate) fn row_effective(r: &Resolver, s: &Shape, k: Option<&Key>, name: &str) -> Option<SheetCell> {
+pub(crate) fn row_effective(r: &Resolver, s: &Shape, k: Option<&Key>, name: &'static str) -> Option<SheetCell> {
     let (c, _, ok, _) = r.effective(Some(s), &k?.with_cell(name));
     ok.then_some(c)
 }
@@ -189,7 +189,7 @@ pub(crate) fn effective_para(r: &Resolver, s: &Shape, k: Option<&Key>) -> TextPa
     }
     if row_cell(r, s, k, vsdx_vsd::CELL_PARA_BULLET).is_some_and(|c| formats_is_on(&c.v)) {
         let own = row_cell(r, s, k, vsdx_vsd::CELL_PARA_BULLET_STR).map(|b| b.v).filter(|v| !v.is_empty());
-        tp.bullet = own.unwrap_or_else(|| "•".into());
+        tp.bullet = own.unwrap_or_else(|| "•".into()).into_owned();
     }
     if let Some(v) = number(vsdx_vsd::CELL_PARA_SP_LINE)
         && v < 0.0

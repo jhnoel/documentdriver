@@ -17,7 +17,7 @@ pub struct Options {
     /// Checkpoint, when not nil, is passed to model.Options.Checkpoint:
     /// the memory gate's mark inside the page build (chunk RM2; field
     /// landed by the designer). The CLI leaves it nil.
-    pub checkpoint: Option<Rc<dyn Fn(&str)>>,
+    pub checkpoint: Option<Checkpoint>,
 }
 
 /// Summary is read without --page or --master.
@@ -90,6 +90,9 @@ pub struct Note {
     pub reason: String,
 }
 
+/// Checkpoint is called at points of a page build with their name.
+pub type Checkpoint = Rc<dyn Fn(&str)>;
+
 impl From<vsdx_doc::Note> for Note {
     fn from(n: vsdx_doc::Note) -> Note {
         Note { at: n.at, reason: n.reason }
@@ -99,7 +102,7 @@ impl From<vsdx_doc::Note> for Note {
 /// Document reads the summary of the package in input. Page object
 /// counts come from a streaming tree.Scan of each page (no tree kept).
 /// Chunk R1.
-pub fn document(input: &[u8], base: &str) -> Result<Summary> {
+pub fn document<'a>(input: impl Into<Input<'a>>, base: &str) -> Result<Summary> {
     let (pkg, d, r) = open_doc(input)?;
     let mut sum = Summary { base: base.into(), values_stale: d.recalc.get(), ..Summary::default() };
     sum.notes.extend(d.notes.borrow().iter().cloned().map(Note::from));
@@ -181,7 +184,7 @@ pub(crate) fn count_objects(pkg: &Rc<opc::Package>, part: &str, root: &str) -> R
         gostd::bail!("vsdx: {part} has no original bytes");
     };
     let mut c = ShapeCounter { part: part.into(), root: root.into(), ..ShapeCounter::default() };
-    let done = ooxml_tree::scan(s.as_bytes(), &mut c);
+    let done = ooxml_tree::scan_string(s, &mut c);
     pt.forget();
     match done {
         Ok(()) => Ok(c.count),

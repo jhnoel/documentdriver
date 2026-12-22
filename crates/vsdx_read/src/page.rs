@@ -352,7 +352,7 @@ pub(crate) struct ObjectJSON {
 /// connections, hazards, notes. Chunk R2. Page is the bytes.Buffer
 /// wrapper over WritePage, for tests and goldens; the CLI streams
 /// through WritePage itself (chunk RM3).
-pub fn page(input: &[u8], base: &str, address: &str, o: &Options) -> Result<Vec<u8>> {
+pub fn page<'a>(input: impl Into<Input<'a>>, base: &str, address: &str, o: &Options) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     write_page(&mut buf, input, base, address, o)?;
     Ok(buf)

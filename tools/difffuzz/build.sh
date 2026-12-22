@@ -11,5 +11,6 @@ out="$(realpath -m "$1")"
 cd "$(git rev-parse --show-toplevel)"
 overlay="$(mktemp)"
 trap 'rm -f "$overlay"' EXIT
-printf '{"Replace": {"%s": "%s"}}' "$PWD/cmd/difffuzz/main.go" "$PWD/tools/difffuzz/_overlay/main.go" >"$overlay"
+from="$PWD/tools/difffuzz/_overlay" to="$PWD/cmd/difffuzz"
+printf '{"Replace": {"%s": "%s", "%s": "%s"}}' "$to/main.go" "$from/main.go" "$to/workbook.txt" "$from/workbook.txt" >"$overlay"
 CGO_ENABLED=0 go build -overlay "$overlay" -o "$out" ./cmd/difffuzz

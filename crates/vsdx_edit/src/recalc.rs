@@ -159,11 +159,10 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
                     saw_root = true;
                 }
                 if depth == 1 && local == "property" {
-                    if let Some(a) = xmlscan::find_attr(src, t, "pid") {
-                        if let Ok(n) = atoi(&a.value(src)) {
+                    if let Some(a) = xmlscan::find_attr(src, t, "pid")
+                        && let Ok(n) = atoi(&a.value(src)) {
                             max_pid = max_pid.max(n);
                         }
-                    }
                     let recalc = xmlscan::find_attr(src, t, "name").is_some_and(|a| a.value(src) == "RecalcDocument");
                     in_recalc = recalc && t.kind == Kind::StartTag;
                     if in_recalc {
@@ -223,11 +222,10 @@ pub(crate) fn vt_prefix(src: &str) -> (String, bool) {
         let Ok(t) = xmlscan::next(src, i) else { break };
         if t.is_element() {
             for a in xmlscan::attrs(src, t) {
-                if let Some(name) = a.name(src).strip_prefix("xmlns:") {
-                    if a.value(src) == CUSTOM_VTNS {
+                if let Some(name) = a.name(src).strip_prefix("xmlns:")
+                    && a.value(src) == CUSTOM_VTNS {
                         return (name.to_string(), true);
                     }
-                }
             }
             break;
         }

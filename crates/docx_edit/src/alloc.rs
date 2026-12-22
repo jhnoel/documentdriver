@@ -174,7 +174,7 @@ impl Workspace {
         }
         let mut seen = HashSet::new();
         if let Some(orig) = self.pkg.part(part)?.original_string()? {
-            let od = ooxml_tree::parse(orig.as_bytes()).map_err(|err| gostd::errorf!(wrap err; "edit: {part}: {err}"))?;
+            let od = ooxml_tree::parse_string(orig).map_err(|err| gostd::errorf!(wrap err; "edit: {part}: {err}"))?;
             od.node().walk(&mut |n| {
                 if is_revision(n, false) {
                     seen.extend(attr(n, "id").map(Cow::into_owned));

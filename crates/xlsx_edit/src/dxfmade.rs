@@ -138,7 +138,7 @@ impl Workspace {
             let (mut input, mut cur) = (Vec::new(), Vec::new());
             if s.added || s.gen_.get() > 0 {
                 if !s.added {
-                    input.extend(s.part.original_string()?.filter(|x| x.contains("xfId")).map(|x| x.to_string()));
+                    input.extend(s.part.original_rc()?.filter(|x| x.contains("xfId")).map(|x| x.to_string()));
                 }
                 if s.base.borrow().contains("xfId") {
                     cur.push(s.base.borrow().to_string());
@@ -162,8 +162,8 @@ impl Workspace {
                 continue;
             }
             let b = pt.bytes()?;
-            let orig = pt.original_string()?.unwrap_or_default();
-            if !diff_dxf_tags(&[orig], &[&*String::from_utf8_lossy(&b)], from, &mut named) {
+            let orig = pt.original_rc()?.unwrap_or_default();
+            if !diff_dxf_tags(&[&*orig], &[&*String::from_utf8_lossy(&b)], from, &mut named) {
                 return Ok(all());
             }
         }
