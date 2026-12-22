@@ -15,7 +15,7 @@ use gostd::strconv::quote;
 pub(crate) fn note_ref(n: &htmlx::Node, inline: bool) -> gostd::Result<Vec<Ev>> {
     let kind = n.attr("data-note").unwrap_or_default(); // checked below
     if kind != "footnote" && kind != "endnote" {
-        gostd::bail!("<sup data-note> is \"footnote\" or \"endnote\", not {}", quote(&kind));
+        gostd::bail!("<sup data-note> is \"footnote\" or \"endnote\", not {}", quote(kind));
     }
     let Some(id) = n.attr("data-note-id").filter(|id| !id.is_empty()) else {
         gostd::bail!("<sup data-note> needs the data-note-id read gave it, naming its note in <aside data-notes=\"{kind}\">");
@@ -51,10 +51,10 @@ impl Lower<'_> {
         }
         let kind = n.attr("data-notes").unwrap_or_default(); // checked below
         if kind != "footnote" && kind != "endnote" {
-            gostd::bail!("<aside> holds read's notes: data-notes=\"footnote\" or \"endnote\", not {}", quote(&kind));
+            gostd::bail!("<aside> holds read's notes: data-notes=\"footnote\" or \"endnote\", not {}", quote(kind));
         }
         self.in_notes = true;
-        let out = self.note_bodies(n, &kind);
+        let out = self.note_bodies(n, kind);
         self.in_notes = false;
         out
     }

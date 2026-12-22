@@ -8,5 +8,5 @@ pub(crate) fn properties(pkg: &docx_model::Package) -> Object {
     for n in notes {
         pkg.note(&n.at, &n.reason);
     }
-    p.pairs().into_iter().map(|[k, v]| (k, v.into())).collect()
+    p.pairs().into_iter().map(|(k, v)| (k.to_string(), v.into())).collect()
 }

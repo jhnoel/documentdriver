@@ -340,7 +340,7 @@ impl Lower<'_> {
         if self.document && name == "aside" {
             return self.notes(n, inline);
         }
-        if self.in_notes && name == "opaque" && !has_attr(n, "data-ref") && n.attr("data-kind").as_deref() == Some("note-mark") {
+        if self.in_notes && name == "opaque" && !has_attr(n, "data-ref") && n.attr("data-kind") == Some("note-mark") {
             return new_note_mark(inline);
         }
         let new_image = self.document && (name == "img" || name == "image");
@@ -365,7 +365,7 @@ impl Lower<'_> {
                 if inline || !self.document {
                     gostd::bail!("sections require document HTML");
                 }
-                let first = has_attr(n, "first-page") || n.attr("data-first-page").as_deref() == Some("true");
+                let first = has_attr(n, "first-page") || n.attr("data-first-page") == Some("true");
                 let mut out = vec![empty_ev("section", if first { vec![bare("first-page")] } else { Vec::new() })];
                 out.extend(self.children(n, false)?);
                 Ok(out)
@@ -394,7 +394,7 @@ impl Lower<'_> {
                     gostd::bail!("<mark> requires a paragraph");
                 }
                 let value = n.attr("data-highlight").unwrap_or("yellow");
-                parse_highlight_color(&value)?;
+                parse_highlight_color(value)?;
                 let body = self.children(n, true)?;
                 Ok(wrap("mark", vec![valued("data-highlight", value)], body))
             }
@@ -403,13 +403,13 @@ impl Lower<'_> {
                 let Some(mut href) = n.attr("href") else {
                     gostd::bail!("<a> requires href");
                 };
-                if !safe_url(&href) {
+                if !safe_url(href) {
                     gostd::bail!("unsupported hyperlink URL scheme");
                 }
                 if href == "#"
                     && let Some(kept) = n.attr("data-href")
                     && !kept.is_empty()
-                    && !safe_url(&kept)
+                    && !safe_url(kept)
                 {
                     // read's form of a link to another scheme (file:, ...): the
                     // build keeps it only where it is a link the replaced
@@ -544,7 +544,7 @@ impl Lower<'_> {
         });
         let a = match kind {
             "default" => Vec::new(),
-            "first" | "even" => vec![bare(&kind)],
+            "first" | "even" => vec![bare(kind)],
             _ => gostd::bail!("unknown header/footer kind"),
         };
         let body = self.children(n, false)?;
@@ -579,7 +579,7 @@ impl Lower<'_> {
             paragraph_properties(css)?;
         }
         if let Some(chars) = n.attr(INDENT_CHARS_ATTR) {
-            check_indent_chars(&chars, css.as_deref().unwrap_or(""))?;
+            check_indent_chars(chars, css.unwrap_or(""))?;
         }
         if let Some(css) = &css {
             let decls = declarations(css)?;
@@ -602,14 +602,14 @@ impl Lower<'_> {
         self.next_list += 1;
         let start = match n.attr("start") {
             None => 1,
-            Some(text) => match parse_u32(&text) {
+            Some(text) => match parse_u32(text) {
                 None => gostd::bail!("list start must be a positive integer"),
                 Some(0) => gostd::bail!("list start must be positive"),
                 Some(start) => start,
             },
         };
         let format = if tag_of(n) == "ol" {
-            match n.attr("type").as_deref().unwrap_or("1") {
+            match n.attr("type").unwrap_or("1") {
                 "1" => "decimal",
                 "a" => "lowerLetter",
                 "A" => "upperLetter",
@@ -812,7 +812,7 @@ pub(crate) fn placeholder(n: &htmlx::Node, inline: bool) -> gostd::Result<Vec<Ev
     let Some(address) = n.attr("data-ref") else {
         gostd::bail!("<opaque> stands for existing content and needs the data-ref read gave it; new content cannot be written as a placeholder");
     };
-    let Some((para, opaque)) = opaque_ref(&address) else {
+    let Some((para, opaque)) = opaque_ref(address) else {
         gostd::bail!("malformed placeholder address data-ref=\"{address}\" (expected 0A1B2C3D/opaque:N)");
     };
     if !inline {
