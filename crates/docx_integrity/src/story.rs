@@ -2,6 +2,7 @@ use crate::*;
 use gostd::{strconv, strings};
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::slice::from_ref;
 
 /// ElementsBy holds elements in document order under a key.
 type ElementsBy = BTreeMap<String, Vec<Rc<Element>>>;
@@ -44,13 +45,13 @@ impl Pairing {
             let s = self.starts.get(id).map_or(&[][..], Vec::as_slice);
             let e = self.ends.get(id).map_or(&[][..], Vec::as_slice);
             if s.len() > 1 {
-                faults.push(at(&format!("duplicate {start} id"), s));
+                faults.push(at(format!("duplicate {start} id"), s));
             }
             if !s.is_empty() && e.is_empty() {
-                faults.push(at(&format!("{start} without a {end}"), s));
+                faults.push(at(format!("{start} without a {end}"), s));
             }
             if !e.is_empty() && s.is_empty() {
-                faults.push(at(&format!("{end} without a {start}"), e));
+                faults.push(at(format!("{end} without a {start}"), e));
             }
         }
     }
@@ -85,21 +86,17 @@ impl Pkg {
                 "fldChar" => match n.attr_or(W_NS, "fldCharType") {
                     "begin" => fields.push((n.clone(), false)),
                     "separate" => match fields.last_mut() {
-                        None => faults.push(at("fldChar separate outside a field", &[n.clone()])),
-                        Some((_, true)) => faults.push(at("field has more than one fldChar separate", &[n.clone()])),
+                        None => faults.push(at("fldChar separate outside a field", from_ref(&n))),
+                        Some((_, true)) => faults.push(at("field has more than one fldChar separate", from_ref(&n))),
                         Some((_, separated)) => *separated = true,
                     },
-                    "end" => {
-                        if fields.pop().is_none() {
-                            faults.push(at("fldChar end without a begin", &[n.clone()]));
-                        }
+                    "end" if fields.pop().is_none() => {
+                        faults.push(at("fldChar end without a begin", from_ref(&n)));
                     }
                     _ => {}
                 },
-                "instrText" | "delInstrText" => {
-                    if fields.last().is_none_or(|(_, separated)| *separated) {
-                        faults.push(at(&format!("{} outside a field code", n.local), &[n.clone()]));
-                    }
+                "instrText" | "delInstrText" if fields.last().is_none_or(|(_, separated)| *separated) => {
+                    faults.push(at(format!("{} outside a field code", n.local), from_ref(&n)));
                 }
                 _ => {}
             }
@@ -192,7 +189,7 @@ impl Pkg {
                         // delText (instrText and delInstrText) faithfully.
                         let what = if local.contains("nstr") { "field code" } else { "run text" };
                         let message = format!("{what} has leading or trailing space without xml:space=\"preserve\"");
-                        faults.push(at(&message, &[n.clone()]));
+                        faults.push(at(message, from_ref(&n)));
                     }
                     let message = match (local, in_deletion(&n)) {
                         ("delText", "") => "w:delText outside a deletion",
@@ -201,7 +198,7 @@ impl Pkg {
                         ("instrText", "del") => "w:instrText inside a deletion",
                         _ => continue,
                     };
-                    faults.push(at(message, &[n.clone()]));
+                    faults.push(at(message, from_ref(&n)));
                 }
                 "bookmarkStart" => {
                     if let Some(name) = n.attr(W_NS, "name") {
@@ -210,21 +207,17 @@ impl Pkg {
                 }
                 "moveFromRangeStart" => group(&mut move_from_names, n.attr_or(W_NS, "name"), &n),
                 "moveToRangeStart" => group(&mut move_to_names, n.attr_or(W_NS, "name"), &n),
-                "txbxContent" => {
-                    if !has_paragraph(&n, false) {
-                        faults.push(at("w:txbxContent has no paragraph", &[n.clone()]));
-                    }
+                "txbxContent" if !has_paragraph(&n, false) => {
+                    faults.push(at("w:txbxContent has no paragraph", from_ref(&n)));
                 }
-                "footnote" | "endnote" | "comment" => {
-                    if n.parent == root.index && !has_paragraph(&n, true) {
-                        faults.push(at(&format!("w:{} has no paragraph", n.local), &[n.clone()]));
-                    }
+                "footnote" | "endnote" | "comment" if n.parent == root.index && !has_paragraph(&n, true) => {
+                    faults.push(at(format!("w:{} has no paragraph", n.local), from_ref(&n)));
                 }
                 _ => {}
             }
         }
         if (kind == "header" || kind == "footer") && !has_paragraph(&root, true) {
-            faults.push(at(&format!("{kind} has no paragraph"), &[root.clone()]));
+            faults.push(at(format!("{kind} has no paragraph"), from_ref(&root)));
         }
         for (message, els) in [
             ("duplicate wp:docPr id", repeated(&doc_pr_ids)),
@@ -293,9 +286,9 @@ pub(crate) fn child_of(n: Option<&Element>, name: &str) -> Option<Rc<Element>> {
 #[repr(u8)]
 pub(crate) enum MergeState {
     #[default]
-    MergeNone = 0,
-    MergeRestart = 1,
-    MergeContinue = 2,
+    None = 0,
+    Restart = 1,
+    Continue = 2,
 }
 
 impl Pkg {
@@ -327,7 +320,7 @@ fn check_table(table: &Rc<Element>, faults: &mut Vec<Fault>) {
     let mut rows = Vec::new();
     wrapped(table, "tr", &mut rows);
     if rows.is_empty() {
-        faults.push(at("table has no rows", &[table.clone()]));
+        faults.push(at("table has no rows", from_ref(table)));
     }
     let mut above = BTreeMap::new();
     for row in &rows {
@@ -337,7 +330,7 @@ fn check_table(table: &Rc<Element>, faults: &mut Vec<Fault>) {
         let mut cells = Vec::new();
         wrapped(row, "tc", &mut cells);
         if cells.is_empty() {
-            faults.push(at("table row has no cells", &[row.clone()]));
+            faults.push(at("table row has no cells", from_ref(row)));
         }
         for cell in &cells {
             let mut last = None;
@@ -349,22 +342,22 @@ fn check_table(table: &Rc<Element>, faults: &mut Vec<Fault>) {
                 }
             }
             match last {
-                None => faults.push(at("table cell has no paragraph", &[cell.clone()])),
+                None => faults.push(at("table cell has no paragraph", from_ref(cell))),
                 Some(last) if last.is(W_NS, "tbl") => {
-                    faults.push(at("table cell does not end with a paragraph", &[cell.clone()]));
+                    faults.push(at("table cell does not end with a paragraph", from_ref(cell)));
                 }
                 Some(_) => {}
             }
             let tc_pr = cell.first_child(W_NS, "tcPr");
             let span = int_val(child_of(tc_pr.as_deref(), "gridSpan").as_deref(), 1);
             let state = match child_of(tc_pr.as_deref(), "vMerge") {
-                None => MergeState::MergeNone,
-                Some(vm) if vm.attr(W_NS, "val") == Some("restart") => MergeState::MergeRestart,
-                Some(_) => MergeState::MergeContinue,
+                None => MergeState::None,
+                Some(vm) if vm.attr(W_NS, "val") == Some("restart") => MergeState::Restart,
+                Some(_) => MergeState::Continue,
             };
-            let merged_above = above.get(&position).is_some_and(|&s| s != MergeState::MergeNone);
-            if state == MergeState::MergeContinue && !merged_above {
-                faults.push(at("vMerge continue cell has no merged cell above it", &[cell.clone()]));
+            let merged_above = above.get(&position).is_some_and(|&s| s != MergeState::None);
+            if state == MergeState::Continue && !merged_above {
+                faults.push(at("vMerge continue cell has no merged cell above it", from_ref(cell)));
             }
             here.insert(position, state);
             position = position.wrapping_add(span);
@@ -372,7 +365,7 @@ fn check_table(table: &Rc<Element>, faults: &mut Vec<Fault>) {
         position = position.wrapping_add(int_val(child_of(tr_pr.as_deref(), "gridAfter").as_deref(), 0));
         if columns != 0 && position != columns {
             let message = "row spans a different number of grid columns than tblGrid declares";
-            faults.push(at(message, &[row.clone()]));
+            faults.push(at(message, from_ref(row)));
         }
         above = here;
     }
@@ -399,7 +392,7 @@ impl Pkg {
                 };
                 if !is_hex8_below(v, 0x8000_0000) {
                     let message = format!("w14:{attr} is not eight hex digits below 80000000");
-                    faults.push(at(&message, &[n.clone()]));
+                    faults.push(at(message, from_ref(&n)));
                 } else if attr == "paraId" {
                     group(&mut para_ids, &strings::to_upper(v), &n);
                 }

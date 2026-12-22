@@ -56,7 +56,7 @@ pub(crate) static OBJECT_KINDS: LazyLock<std::collections::BTreeMap<&'static str
 /// transparent are the wrappers whose content is walked for placeholders:
 /// a hyperlink, smart tag, custom XML and bidi wrappers, and current
 /// revision wrappers (insertions and move destinations).
-pub(crate) static TRANSPARENT: &'static [&'static str] = &["hyperlink", "smartTag", "customXml", "dir", "bdo", "ins", "moveTo"];
+pub(crate) static TRANSPARENT: &[&str] = &["hyperlink", "smartTag", "customXml", "dir", "bdo", "ins", "moveTo"];
 
 /// Placeholders returns paragraph p's placeholders, in document order,
 /// over its current content (deleted and moved-away content is not
