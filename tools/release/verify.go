@@ -10,12 +10,15 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/tools/pysdkgen/docgen"
+	"github.com/jhnoel/documentdriver/tools/pysdkgen/plangen"
 )
 
 // maxEntry bounds what verifyWheel decompresses per entry; a wheel's
@@ -27,11 +30,62 @@ const maxEntry = 512 << 20
 // PyPI refuses wheels with one (https://docs.pypi.org/archives).
 const dataDescriptorFlag = 0x8
 
+// typedMarker is the PEP 561 marker of the import package, without which
+// type checkers ignore its annotations.
+const typedMarker = distName + "/py.typed"
+
+// requiredPackageFiles returns the files of the import package a wheel
+// must carry, sorted, by their path in the wheel: the PEP 561 marker and
+// every file tools/pysdkgen generates.
+func requiredPackageFiles() ([]string, error) {
+	names := []string{typedMarker}
+	for _, gen := range []func() (map[string][]byte, error){plangen.Outputs, docgen.Outputs} {
+		files, err := gen()
+		if err != nil {
+			return nil, fmt.Errorf("list the generated Python files: %w", err)
+		}
+		for name := range files {
+			rel, ok := strings.CutPrefix(name, pythonSource+"/")
+			if !ok {
+				return nil, fmt.Errorf("the generated file %s is not under %s", name, pythonSource)
+			}
+			names = append(names, distName+"/"+rel)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+// verifyPackage checks the import package of a wheel's entries: it has
+// every file of requiredPackageFiles, and nothing but Python sources,
+// type stubs and the PEP 561 marker.
+func verifyPackage(entries map[string][]byte) error {
+	required, err := requiredPackageFiles()
+	if err != nil {
+		return err
+	}
+	for _, name := range required {
+		if _, ok := entries[name]; !ok {
+			return fmt.Errorf("the wheel has no %s", name)
+		}
+	}
+	for _, name := range sortedKeys(entries) {
+		if !strings.HasPrefix(name, distName+"/") || name == typedMarker {
+			continue
+		}
+		if ext := path.Ext(name); ext != ".py" && ext != ".pyi" {
+			return fmt.Errorf("%s is not a Python source, a type stub or py.typed", name)
+		}
+	}
+	return nil
+}
+
 // verifyWheel checks a wheel against what makeWheel promises: RECORD lists
 // every other entry exactly once with its size and hash, and nothing
 // else; the WHEEL Tag lines are exactly tags, in order; METADATA names
 // the licence expression and every licence file, which the wheel
-// carries (the fonts' with the tools'); the binaries
+// carries (the fonts' with the tools'); the import package has its
+// files and no others (verifyPackage); the binaries
 // are executable; and _digests.py records their SHA-256. It returns
 // the binaries by name.
 func verifyWheel(b []byte, pyVersion string, tags []string) (map[string][]byte, error) {
@@ -135,6 +189,9 @@ func verifyWheel(b []byte, pyVersion string, tags []string) (map[string][]byte, 
 		if len(entries[info+"/licenses/"+l.Name]) == 0 {
 			return nil, fmt.Errorf("the wheel has no %s/licenses/%s", info, l.Name)
 		}
+	}
+	if err := verifyPackage(entries); err != nil {
+		return nil, err
 	}
 	bins := map[string][]byte{}
 	for name, data := range entries {
