@@ -60,6 +60,9 @@ type Sheet struct {
 	elems map[string]string
 	// cache is the last row located in the base.
 	cache rowCache
+	// split holds, by number, the damaged rows of the base with edits
+	// and the operation that first edited each (noteSplit).
+	split map[int]int
 	// held is what the plan's inserts pushed past the grid (Held).
 	held *Held
 }
@@ -88,6 +91,12 @@ type rowCache struct {
 	span  rowSpan
 	cells []cellSpan
 	other int
+}
+
+// split reports whether the row is damaged: a cell follows a child that
+// is not a cell, which is where a new last cell goes.
+func (c *rowCache) split() bool {
+	return len(c.cells) > 0 && c.cells[len(c.cells)-1].start > c.other
 }
 
 // AttrEdit sets attribute Name to Value, or removes it when Remove.
@@ -169,7 +178,7 @@ func (s *Sheet) index(text string) error {
 	}
 	s.base, s.ix, s.lay = text, ix, lay
 	s.cells, s.rows, s.elems = map[cellKey]pendingCell{}, map[int][]AttrEdit{}, map[string]string{}
-	s.cache = rowCache{}
+	s.cache, s.split = rowCache{}, nil
 	return nil
 }
 
@@ -230,6 +239,27 @@ func (s *Sheet) locate(num int) (rowCache, error) {
 	}
 	s.cache = c
 	return c, nil
+}
+
+// noteSplit remembers the operation that first edits row num when the
+// row, which its caller has just read, is damaged.
+func (s *Sheet) noteSplit(num int) {
+	if s.cache.num != num || !s.cache.split() {
+		return
+	}
+	if _, ok := s.split[num]; !ok {
+		if s.split == nil {
+			s.split = map[int]int{}
+		}
+		s.split[num] = s.w.op
+	}
+}
+
+// splitRow is the refusal of edits that a damaged row num has no place
+// for: writing them would drop or repeat some of its content.
+func (s *Sheet) splitRow(num int) error {
+	s.w.atFault, s.w.hasFault = s.split[num]
+	return s.unreadable(fmt.Errorf("row %d: a cell follows content that is not a cell", num))
 }
 
 // unreadable wraps err as an Unreadable for this sheet and returns it.
@@ -426,6 +456,7 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 		if restored, err := s.restores(k, ""); err != nil || restored {
 			return err
 		}
+		s.noteSplit(row)
 		s.cells[k] = pendingCell{del: true}
 		if values {
 			s.mark(old.Raw.F.Present)
@@ -442,6 +473,7 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 	if restored, err := s.restores(k, xml); err != nil {
 		return err
 	} else if !restored {
+		s.noteSplit(row)
 		s.cells[k] = pendingCell{xml: xml, fills: !raw.Empty()}
 	}
 	if values {
@@ -534,6 +566,7 @@ func (s *Sheet) SetRowAttrs(num int, edits ...AttrEdit) error {
 			return errors.New("edit: a row's r is not edited")
 		}
 	}
+	s.noteSplit(num)
 	s.rows[num] = append(s.rows[num], edits...)
 	return nil
 }
@@ -1029,7 +1062,8 @@ func (s *Sheet) rowElement(attrs []AttrEdit, content string) (string, error) {
 // patchRow writes the edits of the i-th indexed row: per-cell splices
 // when its start tag stays, else the whole row rebuilt around its
 // original cells (and the text and other children between them, kept as
-// they are).
+// they are). A row whose cells are not all before its first other child
+// has no place for every edit: splitRow's error when one lacks it.
 func (s *Sheet) patchRow(p *splice.Patch, r *rowEdit) error {
 	rc, err := s.locate(r.num)
 	if err != nil {
@@ -1043,7 +1077,10 @@ func (s *Sheet) patchRow(p *splice.Patch, r *rowEdit) error {
 		}
 	}
 	if len(r.attrs) == 0 && !(rs.empty && adds) {
-		return s.spliceCells(p, cells, other, r.cells)
+		return s.spliceCells(p, &rc, r.cells)
+	}
+	if rc.split() {
+		return s.splitRow(r.num)
 	}
 	attrs, _, err := s.RowAttrs(r.num)
 	if err != nil {
@@ -1092,7 +1129,8 @@ func (s *Sheet) patchRow(p *splice.Patch, r *rowEdit) error {
 // is the same, and the patch (and the integrity check of it) holds one
 // span a row rather than one a cell (range.format over whole columns
 // edits every cell of every row).
-func (s *Sheet) spliceCells(p *splice.Patch, cells []cellSpan, other int, edits []colEdit) error {
+func (s *Sheet) spliceCells(p *splice.Patch, rc *rowCache, edits []colEdit) error {
+	cells, other := rc.cells, rc.other
 	// each calls fn for every edit's span and replacement, in order.
 	each := func(fn func(start, end int, repl string)) {
 		j := 0
@@ -1119,10 +1157,12 @@ func (s *Sheet) spliceCells(p *splice.Patch, cells []cellSpan, other int, edits 
 		}
 	}
 	n, lo, hi, size := 0, 0, 0, 0
-	one := ""
+	one, ordered := "", true
 	each(func(start, end int, repl string) {
 		if n == 0 {
 			lo = start
+		} else if start < hi {
+			ordered = false
 		}
 		n, hi, one = n+1, end, repl
 		size += len(repl) - (end - start)
@@ -1132,6 +1172,9 @@ func (s *Sheet) spliceCells(p *splice.Patch, cells []cellSpan, other int, edits 
 		return nil
 	case 1:
 		return p.Replace(lo, hi, one)
+	}
+	if !ordered {
+		return s.splitRow(rc.num)
 	}
 	var b strings.Builder
 	b.Grow(hi - lo + size)

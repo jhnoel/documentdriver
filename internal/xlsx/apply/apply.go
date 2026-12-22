@@ -168,6 +168,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	var edges []*edgeRecord
 	for i, op := range p.Ops {
 		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
+		ws.SetOp(i)
 		if err := ops.ResolveAliases(op.Spec, res.Aliases); err != nil {
 			return nil, opRefusal(i, err)
 		}
@@ -249,7 +250,11 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	dangling := danglingHazards(ws, gone)
 	opt.mark("operations done")
 	if err := ws.Finish(); err != nil {
-		return nil, finishRefusal(err)
+		at := "ops"
+		if op, ok := ws.AtFault(); ok {
+			at = cli.Index("ops", op)
+		}
+		return nil, finishRefusal(err, at)
 	}
 	changed, err := ws.Package().ChangedParts()
 	if err != nil {
@@ -432,11 +437,11 @@ func opRefusal(i int, err error) error {
 }
 
 // finishRefusal maps a failure of Workspace.Finish (the flush, the
-// recalculation policy).
-func finishRefusal(err error) error {
+// recalculation policy), at path (ops, or the operation at fault).
+func finishRefusal(err error, path string) error {
 	var u *edit.Unreadable
 	if errors.As(err, &u) {
-		e := cli.Errorf(cli.CodeUnreadableTarget, "ops", "%s cannot be edited safely", u.Target)
+		e := cli.Errorf(cli.CodeUnreadableTarget, path, "%s cannot be edited safely", u.Target)
 		e.Detail = u.Detail
 		return e
 	}

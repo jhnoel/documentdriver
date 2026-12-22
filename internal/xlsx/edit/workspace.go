@@ -106,6 +106,12 @@ type Workspace struct {
 	values, formulas bool
 	finished         bool
 
+	// op is the plan's operation that runs (SetOp); atFault, when
+	// hasFault, the one whose edit of a damaged row could not be written
+	// (AtFault).
+	op, atFault int
+	hasFault    bool
+
 	// newRels are the relationships parts this plan created (addRel),
 	// by part name, each with its source part: Finish drops those left
 	// empty (dropEmptyNewRels).
@@ -407,6 +413,13 @@ func (w *Workspace) flush(final bool) error {
 	}
 	return nil
 }
+
+// SetOp says that the plan's operation op runs from now on.
+func (w *Workspace) SetOp(op int) { w.op = op }
+
+// AtFault is the operation whose edit of a damaged row made Finish
+// refuse, and whether there is one.
+func (w *Workspace) AtFault() (int, bool) { return w.atFault, w.hasFault }
 
 // Finish ends the operations. What the plan made and then made
 // unneeded goes, and what it left as the input had it gets the input's

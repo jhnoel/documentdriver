@@ -97,7 +97,7 @@ func recalcCommit(input, sealed []byte, path, target string, scope integrity.Sco
 		}
 	}
 	if err := ws.Flush(); err != nil {
-		return nil, nil, finishRefusal(err)
+		return nil, nil, finishRefusal(err, "ops")
 	}
 	more, err := ws.Package().ChangedParts()
 	if err != nil {
