@@ -292,18 +292,6 @@ impl Workspace {
     /// outside the grid). Opening costs one sheet.Scan of the part and holds
     /// its original string.
     pub fn sheet(self: &Rc<Self>, name: &str) -> gostd::Result<Rc<Sheet>> {
-        self.open_named(name, true)
-    }
-
-    /// sheet_passing is sheet for a worksheet most likely left as it is and
-    /// released, or rewritten whole (SetText): its text is freed then. Editing
-    /// it in place works, and reads the part once more at Finish.
-    pub fn sheet_passing(self: &Rc<Self>, name: &str) -> gostd::Result<Rc<Sheet>> {
-        self.open_named(name, false)
-    }
-
-    /// open_named is sheet; kept is open_sheet's.
-    fn open_named(self: &Rc<Self>, name: &str, kept: bool) -> gostd::Result<Rc<Sheet>> {
         let Some(ref_) = self.sheet_ref(name) else {
             bail!(wrap err_not_found(); "{}: sheet {name}", err_not_found());
         };
@@ -318,7 +306,7 @@ impl Workspace {
         if ref_.kind != SheetKind::KindWorksheet {
             return Err(unreadable("it is not a worksheet"));
         }
-        let s = open_sheet(self, &ref_, kept)?;
+        let s = open_sheet(self, &ref_)?;
         self.open.borrow_mut().insert(key, s.clone());
         Ok(s)
     }

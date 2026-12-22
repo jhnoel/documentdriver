@@ -121,12 +121,9 @@ pub struct EditCell {
 /// layout. A part that is not well formed, not a worksheet, or that Scan
 /// had to skip rows or cells of is *Unreadable.
 ///
-/// The base of a sheet opened to be edited in place (kept) is the part's own
-/// text, which the final patch is over and which lives as long as the
-/// process. Any other (one a pass reads and releases, or a structural op
-/// rewrites) gets a copy, which goes when the sheet does or is given a new
-/// text; the part's is forgotten.
-pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef, kept: bool) -> gostd::Result<Rc<Sheet>> {
+/// The sheet's base is the part's own text, shared with it: it goes when the
+/// part forgets it (Release, Drop) and the sheet does or is given a new text.
+pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc<Sheet>> {
     let target = xlsx_model::sheet_id(&ref_.name);
     let unreadable = |e: gostd::Error| gostd::Error::of(Unreadable { target: target.clone(), detail: e.to_string() });
     let part = w.pkg.part(&ref_.part).map_err(unreadable)?;
@@ -134,16 +131,9 @@ pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef, kept: bool) -> gost
     let added = original.is_none();
     let src: Text = match original {
         Some(src) => {
-            let text = src.text().map_err(|e| unreadable(not_utf8(&part, e)))?;
-            if kept {
-                drop(src);
-                part.original_string()?.unwrap_or_default().into()
-            } else {
-                let text = text.to_string();
-                drop(src);
-                part.forget();
-                text.into()
-            }
+            src.text().map_err(|e| unreadable(not_utf8(&part, e)))?;
+            drop(src);
+            part.original_rc()?.unwrap_or_default()
         }
         // A part this plan added (sheet.add): edited in memory and saved
         // whole at Finish.
@@ -752,9 +742,6 @@ impl Sheet {
         if !self.dirty() {
             return Ok(());
         }
-        if !self.added && self.gen_.get() == 0 {
-            self.keep_original()?;
-        }
         let mut p = self.build_patch(final_)?;
         let part = self.part_name();
         if self.added {
@@ -779,18 +766,6 @@ impl Sheet {
         self.part.set_patch(&p)
     }
 
-    /// keep_original makes the part's own text the base again, in place of a
-    /// copy of it (open_sheet): a part takes a patch over its original, and
-    /// the patch keeps that alive beside whatever the edits hold.
-    fn keep_original(&self) -> gostd::Result<()> {
-        if !matches!(*self.base.borrow(), Text::Static(_)) {
-            self.base.take();
-            self.current.take();
-            self.base.replace(self.part.original_string()?.unwrap_or_default().into());
-        }
-        Ok(())
-    }
-
     /// overOriginal expresses text, a rewrite of the original, as a patch
     /// over the original (read again from the part) replacing the root's
     /// content; an empty patch when the content reads as the original's
@@ -808,7 +783,7 @@ impl Sheet {
         let (content_end, _) = ooxml_xmlscan::element_end(text, root).map_err(|_| err_lex())?;
         let content = text.slice(root.end, content_end);
         let tail = slice(text, content_end, text.len() as i64);
-        let orig = self.part.original_string()?.unwrap_or_default();
+        let orig = self.part.original_rc()?.unwrap_or_default();
         let (start, stop) = (self.orig_start as usize, self.orig_end as usize);
         let was_head = self.orig_head.borrow().clone();
         let was_tail = self.orig_tail.borrow().clone();
@@ -816,7 +791,7 @@ impl Sheet {
             bail!("edit: {}: a rewrite changed the worksheet outside its root's content", self.part_name());
         }
         // The original was scanned in full when the sheet was opened.
-        let p = ooxml_splice::new_well_formed(orig);
+        let p = ooxml_splice::new_well_formed(orig.clone());
         if !same_markup(&orig[start..stop], &content) {
             p.replace(self.orig_start, self.orig_end, content)?;
         }

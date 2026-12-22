@@ -145,6 +145,8 @@ pub(crate) struct Member {
     pub(crate) budget: Rc<Budget>,
     /// decompressed original bytes, once read; a parsed tree shares them
     pub(crate) orig: RefCell<Option<Content>>,
+    /// the original as OriginalString gives it when it is not UTF-8
+    masked: Cell<Option<&'static str>>,
     /// held is what the arena holds of the original, for the life of the
     /// process: a new read after Forget, or in a package open_again gave, finds
     /// it there, not in the zip.
@@ -543,6 +545,17 @@ impl Member {
         Ok(Some(text))
     }
 
+    /// masked_text is the text OriginalString gives for the original b, which
+    /// is not UTF-8.
+    fn masked_text(&self, b: &[u8]) -> &'static str {
+        if let Some(s) = self.masked.get() {
+            return s;
+        }
+        let s = mask(b).leak();
+        self.masked.set(Some(s));
+        s
+    }
+
         /// replace makes b the member's content, discarding any tree or patch.
         fn replace(&self, b: Content) {
         self.doc.set(None);
@@ -709,6 +722,12 @@ impl Write for CountingWriter<'_> {
     }
 }
 
+/// mask returns b as text of the same length, with U+0001 for every byte
+/// that is not UTF-8.
+fn mask(b: &[u8]) -> String {
+    b.utf8_chunks().map(|c| c.valid().to_string() + &"\u{1}".repeat(c.invalid().len())).collect()
+}
+
 impl Part {
     /// Original returns the part's bytes as stored in the file when the package
     /// was opened, a copy that is the caller's. Added parts have none.
@@ -720,8 +739,9 @@ impl Part {
     }
 
     /// OriginalString is Original as text, without a copy and held for the
-    /// life of the process; None for an added part. Bytes that are not
-    /// UTF-8 are no text: the error is the one parsing them gives.
+    /// life of the process; None for an added part. A byte that is not
+    /// UTF-8 is U+0001 in it: XML allows neither, so reading the text gives
+    /// the error, at the offset, that the bytes give.
     pub fn original_string(&self) -> Result<Option<&'static str>> {
         let m = &self.m;
         if m.zf.is_none() {
@@ -730,8 +750,7 @@ impl Part {
         if let Some(s) = m.original_text()? {
             return Ok(Some(s));
         }
-        let b = m.original()?;
-        Err(m.unreadable(not_text(&b)))
+        Ok(Some(m.masked_text(&m.original()?)))
     }
 
     /// original_rc is OriginalString, with its errors, as text that is not
@@ -750,7 +769,7 @@ impl Part {
                 let all = 0..s.len();
                 Ok(Some(Text::Shared(s, all)))
             }
-            Content::Bytes(b) => Err(m.unreadable(not_text(&b))),
+            Content::Bytes(b) => Ok(Some(Text::Static(m.masked_text(&b)))),
         }
     }
 
