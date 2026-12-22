@@ -54,12 +54,6 @@ fn apply_steps(body: &str, mode: &str, steps: &[String]) -> (TempDir, String) {
     doc
 }
 
-/// main_xml is the main document part of the file at path.
-pub(crate) fn main_xml(path: &str) -> String {
-    let d = docx_model::open_document(&read_file(path)).unwrap();
-    String::from_utf8(d.xml.root().unwrap().bytes().to_vec()).unwrap()
-}
-
 /// unaddressed is read's markup of the file at path without its addresses,
 /// which differ between runs that keep different paragraphs.
 fn unaddressed(path: &str) -> String {

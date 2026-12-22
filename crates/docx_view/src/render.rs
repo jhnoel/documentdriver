@@ -841,8 +841,10 @@ impl PartCtx {
             if v != View::Markup && docx_model::row_goes(row_node, v == View::Final) {
                 continue;
             }
-            out.push_str("
-<tr");
+            out.push_str(
+                "
+<tr",
+            );
             self.put_table_attrs(out, row_node, "trPr", original);
             out.push('>');
             for cell in row {

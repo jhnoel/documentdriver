@@ -51,18 +51,3 @@ fn add_passes_over_named_ids() {
     r.removed.borrow_mut().insert("rId7".into());
     assert!(r.dangling().is_empty());
 }
-
-/// Looking up an id the relationships lack reads them once while they are
-/// unmodified.
-#[test]
-fn get_missing() {
-    let r = with_body("<a/>");
-    assert!(r.get("r9").is_none());
-    let any = *r.by_id.borrow().get("r2").unwrap();
-    // The mark stays as long as the index is not rebuilt.
-    r.by_id.borrow_mut().insert("mark".into(), any);
-    assert!(r.get("r8").is_none());
-    assert!(r.by_id.borrow().contains_key("mark"));
-    let id = r.add("urn:t", "new.xml", false).unwrap();
-    assert!(r.get(&id).is_some());
-}

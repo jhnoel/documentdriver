@@ -1,7 +1,6 @@
 //! comment.add and comment.delete on runs that hold more than text.
 use crate::laws_properties_test::with_part;
-use crate::laws_test::{run_plan, write_docx};
-use crate::track_sequence_test::main_xml;
+use crate::laws_test::{main_xml, run_plan, write_docx};
 
 /// comment.delete takes only the comment's reference out of a run that
 /// holds other content: text, or the reference of another comment.
