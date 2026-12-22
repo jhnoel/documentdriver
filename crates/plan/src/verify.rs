@@ -131,6 +131,14 @@ pub(crate) fn verify_part(pkg: &Rc<opc::Package>, ws: &WriteSet, u: &dyn Units, 
     };
     let od = ooxml_tree::parse_string(orig)
         .map_err(|e| gostd::errorf!(wrap e; "plan: {name}: original is not well formed: {e}"))?;
+    let res = verify_units(&pt, ws, u, name, od, orig);
+    od.recycle(); // only this check read it
+    res
+}
+
+/// verify_units compares part pt, called name, with od, the tree of its
+/// original text orig.
+fn verify_units(pt: &opc::Part, ws: &WriteSet, u: &dyn Units, name: &str, od: Document, orig: &str) -> Result<()> {
     if !u.has_units(od) {
         return Ok(()); // no units: declared as a whole
     }

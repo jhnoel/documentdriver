@@ -4,8 +4,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-/// Attribute names of elements.
-type NodeAttrs = HashMap<Node, BTreeMap<String, bool>>;
+/// Attribute names of elements, sorted. A plan can declare one for every
+/// paragraph of a document, so they are kept small.
+type NodeAttrs = HashMap<Node, Vec<&'static str>>;
 
 /// Declared elements, by part key.
 pub(crate) type NodeSets = BTreeMap<String, HashMap<Node, bool>>;
@@ -110,7 +111,11 @@ impl WriteSet {
     pub fn declare_repair(&self, part: &str, n: Node, qname: &str) {
         let k = part_key(part);
         self.parts.borrow_mut().insert(k.clone(), true);
-        self.repairs.borrow_mut().entry(k).or_default().entry(n).or_default().insert(qname.to_string(), true);
+        let mut repairs = self.repairs.borrow_mut();
+        let names = repairs.entry(k).or_default().entry(n).or_insert_with(|| Vec::with_capacity(1));
+        if let Err(at) = names.binary_search(&qname) {
+            names.insert(at, ooxml_tree::intern(qname));
+        }
     }
 
     /// DeclareSpliced declares that part may change by a splice patch
@@ -168,7 +173,7 @@ impl WriteSet {
         };
         by_offset(m.keys().copied())
             .into_iter()
-            .flat_map(|n| m[&n].keys().map(move |q| RepairedAttr { node: n, q_name: q.clone() }))
+            .flat_map(|n| m[&n].iter().map(move |q| RepairedAttr { node: n, q_name: q.to_string() }))
             .collect()
     }
 
