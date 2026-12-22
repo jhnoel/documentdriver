@@ -27,7 +27,7 @@ impl Runner for ObjectDuplicateSpec {
 impl ObjectDuplicateSpec {
     /// DecodePlan implements cli.PlanDecoder for object.duplicate.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        decode_fields(v, path, d, &[need("at"), may("as"), may("dx"), may("dy")], &mut |name, v, path, d| {
+        decode_members(v, path, d, &[need("at"), may("as"), may("dx"), may("dy")], &mut |name, v, path, d| {
             self.decode_field(name, v, path, d);
         });
     }

@@ -4,32 +4,42 @@ use gostd::fmt::{V, q};
 use std::rc::Rc;
 
 /// planField is one plan field of a spec, for decodeFields: its wire
-/// name, whether a rule of the operation's grammar requires it, and
-/// whether its strings reach the drawing's XML as they are (XML:
-/// decodeFields refuses a character XML cannot store,
-/// cli.Decoder.XMLText).
-#[derive(Clone, Copy)]
+/// name, whether a rule of the operation's grammar requires it, the
+/// decode of a present value, and whether its strings reach the
+/// drawing's XML as they are (XML: decodeFields refuses a character XML
+/// cannot store, cli.Decoder.XMLText).
+#[derive(Clone)]
 pub(crate) struct PlanField {
-    pub(crate) name: &'static str,
+    pub(crate) name: String,
     pub(crate) required: bool,
+    pub(crate) decode: Rc<dyn Fn(&cli::Value, &str, &mut cli::Decoder)>,
     pub(crate) xml: bool,
 }
 
-impl PlanField {
+/// A plan field as decode_members takes it: a PlanField whose decode is
+/// the one closure of all the fields, which can borrow the spec.
+#[derive(Clone, Copy)]
+pub(crate) struct MemberSpec<'a> {
+    name: &'a str,
+    required: bool,
+    xml: bool,
+}
+
+impl MemberSpec<'_> {
     /// The field with its strings checked against what XML can store.
-    pub(crate) const fn xml(self) -> PlanField {
-        PlanField { xml: true, ..self }
+    pub(crate) const fn xml(self) -> Self {
+        MemberSpec { xml: true, ..self }
     }
 }
 
 /// A required plan field.
-pub(crate) const fn need(name: &'static str) -> PlanField {
-    PlanField { name, required: true, xml: false }
+pub(crate) const fn need(name: &str) -> MemberSpec<'_> {
+    MemberSpec { name, required: true, xml: false }
 }
 
 /// An optional plan field.
-pub(crate) const fn may(name: &'static str) -> PlanField {
-    PlanField { name, required: false, xml: false }
+pub(crate) const fn may(name: &str) -> MemberSpec<'_> {
+    MemberSpec { name, required: false, xml: false }
 }
 
 /// The decode of a present member: its name, its value and its path.
@@ -69,13 +79,24 @@ macro_rules! own {
     }};
 }
 
+/// decode_members with each field's own decode.
+pub(crate) fn decode_fields(v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder, fields: &[PlanField]) {
+    let members: Vec<MemberSpec> = fields.iter().map(|f| MemberSpec { name: &f.name, required: f.required, xml: f.xml }).collect();
+    let null = cli::Value::default();
+    decode_members(v.unwrap_or(&null), path, d, &members, &mut |name, v, path, d| {
+        if let Some(f) = fields.iter().find(|f| f.name == name) {
+            (f.decode)(v, path, d);
+        }
+    });
+}
+
 /// decodeFields decodes the object v into the handlers fields at path:
 /// the op member is skipped, an unknown member and a missing required
 /// member are invalid_plan faults with the member's or the operation's
 /// path, and each present member is handed to decode in text order.
 /// Only a missing required member is recorded here; a handler records
 /// the faults of its own value.
-pub(crate) fn decode_fields(v: &cli::Value, path: &str, d: &mut cli::Decoder, fields: &[PlanField], decode: &mut FieldDecode) {
+pub(crate) fn decode_members(v: &cli::Value, path: &str, d: &mut cli::Decoder, fields: &[MemberSpec], decode: &mut FieldDecode) {
     if v.kind != cli::Kind::Object {
         d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an object, found {}", v.kind));
         return;
@@ -417,7 +438,7 @@ pub(crate) fn decode_line_color(l: &mut LineSpec, v: &cli::Value, path: &str, d:
 impl ObjectAddSpec {
     /// DecodePlan implements cli.PlanDecoder for object.add.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_fields(
+    decode_members(
             v,
             path,
             d,
@@ -466,7 +487,7 @@ impl ObjectAddSpec {
 impl ObjectSetSpec {
     /// DecodePlan implements cli.PlanDecoder for object.set.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_fields(
+    decode_members(
             v,
             path,
             d,
@@ -508,7 +529,7 @@ impl ObjectSetSpec {
 impl TextSetSpec {
     /// DecodePlan implements cli.PlanDecoder for text.set.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_fields(
+    decode_members(
             v,
             path,
             d,
@@ -527,7 +548,7 @@ impl TextSetSpec {
 impl PropAddSpec {
     /// DecodePlan implements cli.PlanDecoder for prop.add.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_fields(
+    decode_members(
             v,
             path,
             d,
@@ -555,7 +576,7 @@ impl PropAddSpec {
 impl PropSetSpec {
     /// DecodePlan implements cli.PlanDecoder for prop.set.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_fields(
+    decode_members(
             v,
             path,
             d,
@@ -573,7 +594,7 @@ impl PropSetSpec {
 impl PageAddSpec {
     /// DecodePlan implements cli.PlanDecoder for page.add.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_fields(
+    decode_members(
             v,
             path,
             d,
@@ -602,7 +623,7 @@ impl PageAddSpec {
 impl PageRenameSpec {
     /// DecodePlan implements cli.PlanDecoder for page.rename.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_fields(
+    decode_members(
             v,
             path,
             d,
@@ -620,7 +641,7 @@ impl PageRenameSpec {
 impl PageSetSpec {
     /// DecodePlan implements cli.PlanDecoder for page.set.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-    decode_fields(
+    decode_members(
             v,
             path,
             d,
@@ -790,7 +811,7 @@ pub(crate) fn decode_paths(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> 
     let mut out = Vec::with_capacity(v.items.len());
     for (i, item) in v.items.iter().enumerate() {
         let mut ps = PathSpec::default();
-        decode_fields(item, &cli::index(path, i as i64), d, &[need("points"), may("closed")], &mut |name, v, path, d| match name {
+        decode_members(item, &cli::index(path, i as i64), d, &[need("points"), may("closed")], &mut |name, v, path, d| match name {
             "points" => d.value(v, path, &mut ps.points),
             _ => d.value(v, path, &mut ps.closed),
         });

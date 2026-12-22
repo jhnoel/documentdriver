@@ -25,7 +25,7 @@ impl Runner for PageReorderSpec {
 impl PageReorderSpec {
     /// DecodePlan implements cli.PlanDecoder for page.reorder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        decode_fields(v, path, d, &[need("at"), need("to"), need("position")], &mut |name, v, path, d| match name {
+        decode_members(v, path, d, &[need("at"), need("to"), need("position")], &mut |name, v, path, d| match name {
             "position" => {
                 cli::decode_enum(d, v, path, &["before", "after"], &mut self.position);
             }

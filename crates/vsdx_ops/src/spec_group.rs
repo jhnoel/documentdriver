@@ -40,7 +40,7 @@ impl Runner for GroupUngroupSpec {
 impl GroupCreateSpec {
     /// DecodePlan implements cli.PlanDecoder for group.create.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        decode_fields(v, path, d, &[need("at"), may("as"), may("name").xml()], &mut |name, v, path, d| {
+        decode_members(v, path, d, &[need("at"), may("as"), may("name").xml()], &mut |name, v, path, d| {
             self.decode_field(name, v, path, d);
         });
     }
@@ -72,7 +72,7 @@ impl Checker for GroupCreateSpec {
 impl GroupUngroupSpec {
     /// DecodePlan implements cli.PlanDecoder for group.ungroup.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        decode_fields(v, path, d, &[need("at")], &mut |name, v, path, d| {
+        decode_members(v, path, d, &[need("at")], &mut |name, v, path, d| {
             self.decode_field(name, v, path, d);
         });
     }
