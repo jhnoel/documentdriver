@@ -277,3 +277,34 @@ fn ids_stay_in_range() {
         assert_eq!([(); 3].map(|()| ids.next_id()), want, "beside {defined}");
     }
 }
+
+/// A comments part that is not one, and a relationship to a comment part
+/// the package lacks, are named as unreadable before anything changes.
+#[test]
+fn unreadable_comment_parts() {
+    let comments = ("rId1", ctypes::REL_COMMENTS, "comments.xml");
+    let part = |body: String| vec![("word/comments.xml", body)];
+    for (rels, parts, want) in [
+        (
+            vec![comments],
+            part(format!("<w:styles{NS}/>")),
+            "word/comments.xml has no w:comments root",
+        ),
+        (
+            vec![("rId1", ctypes::REL_COMMENTS, "c.xml")],
+            vec![],
+            "word/c.xml is missing, though the main document's relationships name it",
+        ),
+        (
+            vec![comments, ("rId2", ctypes::REL_COMMENTS_EXTENDED, "x.xml")],
+            part(format!("<w:comments{NS}/>")),
+            "word/x.xml is missing, though the main document's relationships name it",
+        ),
+    ] {
+        let ws = open("<w:p/>", &rels, &parts);
+        let err = ws.ensure_comment_parts().unwrap_err();
+        assert!(err.find::<UnreadablePartError>().is_some());
+        assert!(err.to_string().ends_with(want), "{err}, want {want}");
+        assert!(ws.package().changed_parts().unwrap().is_empty());
+    }
+}

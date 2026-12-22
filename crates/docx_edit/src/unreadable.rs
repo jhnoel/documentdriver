@@ -1,6 +1,6 @@
 /// UnreadablePartError is a part an edit needs that parses but is not
 /// what its relationship says (a notes part without its w:footnotes or
-/// w:endnotes root): the operation's target is unreadable (contract
+/// w:endnotes root, a relationship to a part the package lacks): the operation's target is unreadable (contract
 /// section 10). Explain says so in words for the contract's errors.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UnreadablePartError {

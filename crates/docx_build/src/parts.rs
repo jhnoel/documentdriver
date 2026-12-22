@@ -9,13 +9,16 @@ pub(crate) const EMPTY_NUMBERING: &str = "<?xml version=\"1.0\" encoding=\"UTF-8
 
 /// Numbering returns the main document's numbering part, adding an empty
 /// one (word/numbering.xml beside the main part) when it has none, a
-/// region over its root, and its root.
+/// region over its root, and its root. A part that is not a numbering
+/// part, or a relationship to one the package lacks, is a
+/// *docxedit.UnreadablePartError.
 pub fn numbering(
     ws: &docx_edit::Workspace,
 ) -> std::result::Result<(String, Rc<ooxml_edit::Handle>, Option<Node>), gostd::Error> {
     let part = match ws.numbering_part()? {
         Some(part) => part,
         None => {
+            ws.missing_part(ooxml_ctypes::REL_NUMBERING)?;
             let dir = path::dir(ws.document_part());
             let part = format!(
                 "/{}",
@@ -32,6 +35,12 @@ pub fn numbering(
     };
     let h = ws.core().part(&part)?;
     let root = ws.tree(&part)?.root();
+    if root.is_some_and(|r| !docx_model::is_w(r, "numbering")) {
+        return Err(gostd::Error::of(docx_edit::UnreadablePartError {
+            part,
+            why: "has no w:numbering root".into(),
+        }));
+    }
     Ok((part, h, root))
 }
 
@@ -136,33 +145,10 @@ mod tests {
     /// signed range: ids above it do not count.
     #[test]
     fn ids_stay_in_range() {
-        let xml = |name: &str, body: String| opc::ZipMember {
-            name: name.into(),
-            body,
-        };
-        const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         let top = u64::MAX - 1;
-        let zip = opc::build_zip(&[
-            xml(
-                "[Content_Types].xml",
-                format!(
-                    r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="{}"/><Override PartName="/word/document.xml" ContentType="{}"/><Override PartName="/word/numbering.xml" ContentType="{}"/></Types>"#,
-                    ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS,
-                    ooxml_ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN,
-                    ooxml_ctypes::CT_WORDPROCESSINGML_NUMBERING
-                ),
-            ),
-            xml("_rels/.rels", rels(ooxml_ctypes::REL_OFFICE_DOCUMENT, "word/document.xml")),
-            xml("word/_rels/document.xml.rels", rels(ooxml_ctypes::REL_NUMBERING, "numbering.xml")),
-            xml("word/document.xml", format!(r#"<w:document xmlns:w="{W}"><w:body><w:p/></w:body></w:document>"#)),
-            xml(
-                "word/numbering.xml",
-                format!(r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="{top}"/><w:num w:numId="{top}"><w:abstractNumId w:val="{top}"/></w:num></w:numbering>"#),
-            ),
-        ])
-        .unwrap();
-        let pkg = opc::open_bytes(&zip, opc::default_limits()).unwrap();
-        let ws = docx_edit::new(&pkg, docx_edit::Options::default()).unwrap();
+        let ws = workspace(Some(format!(
+            r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="{top}"/><w:num w:numId="{top}"><w:abstractNumId w:val="{top}"/></w:num></w:numbering>"#
+        )));
         let new = new_list_in(&ws);
         let levels = template_levels("decimal", 1);
         let nums: Vec<String> = (0..3).map(|_| new("", &levels).unwrap()).collect();
@@ -179,6 +165,66 @@ mod tests {
                 assert!(got.contains(want), "{want} in {got:?}");
             }
         }
+    }
+
+    /// A numbering part that is not one, and a relationship to one the
+    /// package lacks, are named as unreadable.
+    #[test]
+    fn unreadable_numbering() {
+        for (part, want) in [
+            (
+                Some(format!(r#"<w:styles xmlns:w="{W}"/>"#)),
+                "word/numbering.xml has no w:numbering root",
+            ),
+            (
+                None,
+                "word/numbering.xml is missing, though the main document's relationships name it",
+            ),
+        ] {
+            let err = numbering(&workspace(part)).err().unwrap();
+            assert!(err.find::<docx_edit::UnreadablePartError>().is_some());
+            assert!(err.to_string().ends_with(want), "{err}, want {want}");
+        }
+        let empty = format!(r#"<w:numbering xmlns:w="{W}"/>"#);
+        assert!(numbering(&workspace(Some(empty))).unwrap().2.is_some());
+    }
+
+    /// W is the WordprocessingML namespace.
+    const W: &str = docx_model::NSW;
+
+    /// workspace is one over a document that relates to word/numbering.xml,
+    /// which holds part, or is not in the package for None.
+    fn workspace(part: Option<String>) -> Rc<docx_edit::Workspace> {
+        let xml = |name: &str, body: String| opc::ZipMember {
+            name: name.into(),
+            body,
+        };
+        let mut members = vec![
+            xml(
+                "[Content_Types].xml",
+                format!(
+                    r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="{}"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="{}"/></Types>"#,
+                    ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS,
+                    ooxml_ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN
+                ),
+            ),
+            xml(
+                "_rels/.rels",
+                rels(ooxml_ctypes::REL_OFFICE_DOCUMENT, "word/document.xml"),
+            ),
+            xml(
+                "word/_rels/document.xml.rels",
+                rels(ooxml_ctypes::REL_NUMBERING, "numbering.xml"),
+            ),
+            xml(
+                "word/document.xml",
+                format!(r#"<w:document xmlns:w="{W}"><w:body><w:p/></w:body></w:document>"#),
+            ),
+        ];
+        members.extend(part.map(|part| xml("word/numbering.xml", part)));
+        let zip = opc::build_zip(&members).unwrap();
+        let pkg = opc::open_bytes(&zip, opc::default_limits()).unwrap();
+        docx_edit::new(&pkg, docx_edit::Options::default()).unwrap()
     }
 
     /// rels is a relationships part with one relationship.

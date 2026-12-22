@@ -563,7 +563,7 @@ impl Notes {
             }
             Some(_) => {}
             None => {
-                ws.missing_notes_part(kind.rel())?;
+                ws.missing_part(kind.rel())?;
                 if self.beside_document(path::base(&want)) != want {
                     let doc = ws.document_part();
                     let msg = format!(

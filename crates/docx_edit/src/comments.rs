@@ -1,5 +1,5 @@
 use crate::*;
-use docx_model::{attr_or, is_local};
+use docx_model::{attr_or, is_local, is_w};
 use gostd::path;
 use gostd::strconv::parse_uint;
 use gostd::strings::{to_lower, to_upper};
@@ -139,7 +139,9 @@ impl Workspace {
     /// EnsureCommentParts makes sure all four comment parts exist, are related
     /// from the main document and carry the content type Word writes (an
     /// existing Override with another type is corrected), and returns them.
-    /// It declares what it changes.
+    /// A comments part that is not one, or a relationship to a comment part
+    /// the package lacks, is an *UnreadablePartError, before any change. It
+    /// declares what it changes.
     pub fn ensure_comment_parts(&self) -> gostd::Result<CommentParts> {
         let mut cp = self.comment_parts()?;
         if cp.comments.is_empty()
@@ -150,6 +152,20 @@ impl Workspace {
             // Parts must be added: refuse up front, before any change, when
             // the content types stream cannot register them.
             self.pkg.registers_types()?;
+        }
+        if !cp.comments.is_empty() {
+            let root = self.tree(&cp.comments)?.root();
+            if !root.is_some_and(|r| is_w(r, "comments")) {
+                return Err(gostd::Error::of(UnreadablePartError {
+                    part: cp.comments,
+                    why: "has no w:comments root".into(),
+                }));
+            }
+        }
+        for (i, k) in COMMENT_KINDS.iter().enumerate() {
+            if cp.slot(i).is_empty() {
+                self.missing_part(k.rel)?;
+            }
         }
         let dir = path::dir(&self.doc);
         for (i, k) in COMMENT_KINDS.iter().enumerate() {

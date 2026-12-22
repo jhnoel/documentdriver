@@ -180,10 +180,12 @@ impl Workspace {
     /// addCommentPart adds the empty comment part of kind k (an index of
     /// commentKinds) beside the main document, related and registered, and
     /// returns its name. It refuses up front, adding nothing, when the content
-    /// types stream cannot register it.
+    /// types stream cannot register it or the document relates to one the
+    /// package lacks.
     pub(crate) fn add_comment_part(&self, k: usize) -> gostd::Result<String> {
         self.pkg.registers_types()?;
         let kind = &COMMENT_KINDS[k];
+        self.missing_part(kind.rel)?;
         let name = path::join(&[&path::dir(&self.doc), kind.file]);
         if self.pkg.has(&name) {
             gostd::bail!("edit: {name} exists but the document does not relate to it");
