@@ -97,6 +97,11 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 		return nil, err
 	}
 	defer b.Close()
+	return b.cells(req, opt)
+}
+
+// cells is Cells of the open book.
+func (b *Book) cells(req CellsRequest, opt Options) (*CellsResult, error) {
 	t, err := b.resolve(req.Range, req.Sheet)
 	if e := b.Err(); e != nil {
 		return nil, invalidDocument("the workbook exceeds a safety limit", e)

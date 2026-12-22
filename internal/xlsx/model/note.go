@@ -1,6 +1,7 @@
 package model
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -179,6 +180,12 @@ func (n *Notes) add(k noteKey, note Note) {
 	n.seen[k] = len(n.list)
 	n.list = append(n.list, note)
 	n.count = append(n.count, 1)
+}
+
+// Clone returns a copy of the collector: what is added to either does
+// not show in the other.
+func (n *Notes) Clone() *Notes {
+	return &Notes{list: slices.Clone(n.list), count: slices.Clone(n.count), seen: maps.Clone(n.seen), dropped: maps.Clone(n.dropped)}
 }
 
 // Len is the number of notes List would return.

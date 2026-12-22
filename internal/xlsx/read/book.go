@@ -133,10 +133,13 @@ type Book struct {
 	// is noted once and stays nil).
 	styles     *Styles
 	stylesDone bool
+	stylesNote partNote
 	sst        *sheet.SST
 	sstDone    bool
+	sstNote    partNote
 	meta       *Metadata
 	metaDone   bool
+	metaNote   partNote
 	tables     map[string][]Table // by sheet part
 	// fatal is the first opc.ErrLimit trip of a lazy load (Err).
 	fatal error
@@ -309,6 +312,23 @@ func readSheets(sheetsEl *tree.Node, rels *opc.Rels, pkg *opc.Package, notes *mo
 	return out
 }
 
+// partNote is the NotePart note of a lazy load that failed: the part,
+// why, and whether Notes has it. A Book that serves several reads
+// (BookReader) gives it in each read that asks for the part.
+type partNote struct {
+	part, why string
+	told      bool
+}
+
+// tell adds the note to b.Notes, once until told is cleared; it does
+// nothing for a load that did not fail.
+func (n *partNote) tell(b *Book) {
+	if n.why != "" && !n.told {
+		n.told = true
+		b.Notes.Add(model.NotePart, n.part, n.why)
+	}
+}
+
 // recordLimit records the first opc.ErrLimit trip of a lazy load, for
 // Err.
 func (b *Book) recordLimit(err error) {
@@ -400,6 +420,7 @@ func (b *Book) Forget(sh *SheetInfo) {
 // at the part name, once). The part's text is held while the Book is.
 func (b *Book) SST() *sheet.SST {
 	if b.sstDone {
+		b.sstNote.tell(b)
 		return b.sst
 	}
 	b.sstDone = true
@@ -409,22 +430,26 @@ func (b *Book) SST() *sheet.SST {
 	}
 	pt, err := b.pkg.Part(part)
 	if err != nil {
-		b.Notes.Add(model.NotePart, part, "the shared strings part is missing")
+		b.sstNote = partNote{part: part, why: "the shared strings part is missing"}
+		b.sstNote.tell(b)
 		return nil
 	}
 	s, ok, err := pt.OriginalString()
 	if err != nil {
 		b.recordLimit(err)
-		b.Notes.Add(model.NotePart, part, "the shared strings part cannot be read")
+		b.sstNote = partNote{part: part, why: "the shared strings part cannot be read"}
+		b.sstNote.tell(b)
 		return nil
 	}
 	if !ok {
-		b.Notes.Add(model.NotePart, part, "the shared strings part has no stored bytes")
+		b.sstNote = partNote{part: part, why: "the shared strings part has no stored bytes"}
+		b.sstNote.tell(b)
 		return nil
 	}
 	sst, err := sheet.OpenSST(s)
 	if err != nil {
-		b.Notes.Add(model.NotePart, part, "the shared strings part cannot be read")
+		b.sstNote = partNote{part: part, why: "the shared strings part cannot be read"}
+		b.sstNote.tell(b)
 		return nil
 	}
 	b.sst = sst

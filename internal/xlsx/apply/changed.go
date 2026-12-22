@@ -263,38 +263,27 @@ func dropSameReads(res *Result, input, output []byte) error {
 	if len(kinds) == 0 {
 		return nil
 	}
-	var links []string
+	var links, sheets []string
 	for _, id := range res.ChangedIDs {
-		if kind, ok := kinds[id]; ok && kind == ops.UnitRange {
-			links = append(links, id)
-		}
-	}
-	wasLinks, err := shownLinks(input, links)
-	if err != nil {
-		return err
-	}
-	nowLinks, err := shownLinks(output, links)
-	if err != nil {
-		return err
-	}
-	was, now := &shownReader{data: input}, &shownReader{data: output}
-	keep := 0
-	for i, id := range res.ChangedIDs {
 		switch kind, ok := kinds[id]; {
 		case ok && kind == ops.UnitRange:
-			if h := wasLinks[id]; h != "" && h == nowLinks[id] {
-				continue
-			}
+			links = append(links, id)
 		case ok:
-			a, okIn, err := was.shown(id)
-			if err != nil {
-				return err
-			}
-			b, okOut, err := now.shown(id)
-			if err != nil {
-				return err
-			}
-			if okIn && okOut && bytes.Equal(a, b) {
+			sheets = append(sheets, id)
+		}
+	}
+	was, err := shownUnits(input, links, sheets)
+	if err != nil {
+		return err
+	}
+	now, err := shownUnits(output, links, sheets)
+	if err != nil {
+		return err
+	}
+	keep := 0
+	for i, id := range res.ChangedIDs {
+		if _, ok := kinds[id]; ok {
+			if h := was[id]; h != "" && h == now[id] {
 				continue
 			}
 		}
@@ -303,6 +292,28 @@ func dropSameReads(res *Result, input, output []byte) error {
 	}
 	res.Changed, res.ChangedIDs = res.Changed[:keep], res.ChangedIDs[:keep]
 	return nil
+}
+
+// shownUnits returns, by id, the hash of what read shows in data of the
+// ranges links (shownLinks) and of the sheets (shownReader.shown), and
+// nothing for one it cannot show. It holds one sheet of data at a time.
+func shownUnits(data []byte, links, sheets []string) (map[string]string, error) {
+	out, err := shownLinks(data, links)
+	if err != nil || len(sheets) == 0 {
+		return out, err
+	}
+	r := &shownReader{data: data, book: read.NewBookReader(data, read.Options{})}
+	defer r.book.Close()
+	for _, id := range sheets {
+		b, ok, err := r.shown(id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out[id] = cli.Hash(b)
+		}
+	}
+	return out, nil
 }
 
 // shownLinks returns, by id, the hash of what read shows in data of the
@@ -325,18 +336,21 @@ func shownLinks(data []byte, ids []string) (map[string]string, error) {
 }
 
 // shownReader reads what dropSameReads compares of a sheet in one
-// package, its workbook summary read once, on the first sheet asked.
+// package, which book opens once; its workbook summary is read once, on
+// the first sheet asked.
 type shownReader struct {
 	data []byte
-	wb   *read.WorkbookResult
+	book *read.BookReader
+	// entries are the summary's sheets by id, nil until it is read.
+	entries map[string]read.SheetEntry
 }
 
 // shown returns what read shows of sheet id in r's package, as JSON, and
 // false when the package cannot show it (a sheet it lacks).
 func (r *shownReader) shown(id string) ([]byte, bool, error) {
-	s, ok, err := r.sheet(id)
-	if err != nil || !ok {
-		return nil, false, err
+	s, ok := r.sheet(id)
+	if !ok {
+		return nil, false, nil
 	}
 	b, err := cli.Marshal(s)
 	return b, err == nil, err
@@ -344,29 +358,33 @@ func (r *shownReader) shown(id string) ([]byte, bool, error) {
 
 // sheet returns sheetRead of sheet id ("sheet:Budget") in r's package,
 // and false when the package has no such sheet or cannot read it.
-func (r *shownReader) sheet(id string) (sheetRead, bool, error) {
-	if r.wb == nil {
+func (r *shownReader) sheet(id string) (sheetRead, bool) {
+	if r.entries == nil {
 		wb, err := read.Workbook(r.data, read.Options{})
 		if err != nil {
-			return sheetRead{}, false, nil // an unreadable package reads differently
+			return sheetRead{}, false // an unreadable package reads differently
 		}
-		r.wb = wb
+		r.entries = make(map[string]read.SheetEntry, len(wb.Sheets))
+		for _, e := range wb.Sheets {
+			if _, dup := r.entries[e.ID]; !dup {
+				r.entries[e.ID] = e
+			}
+		}
 	}
-	i := slices.IndexFunc(r.wb.Sheets, func(s read.SheetEntry) bool { return s.ID == id })
-	if i < 0 {
-		return sheetRead{}, false, nil
+	e, ok := r.entries[id]
+	if !ok {
+		return sheetRead{}, false
 	}
-	e := r.wb.Sheets[i]
-	c, err := read.Cells(r.data, read.CellsRequest{Sheet: e.ID, Styles: true}, read.Options{})
+	c, err := r.book.Cells(read.CellsRequest{Sheet: e.ID, Styles: true})
 	if err != nil {
-		return sheetRead{}, false, nil
+		return sheetRead{}, false
 	}
 	c.Base, c.ValuesStale = "", false // the package's, not the sheet's
-	cm, err := read.Comments(r.data, e.Name, read.Options{})
+	cm, err := r.book.Comments(e.Name)
 	if err != nil {
-		return sheetRead{}, false, nil
+		return sheetRead{}, false
 	}
-	return sheetRead{Entry: e, Cells: c, Comments: cm.Comments, CommentNotes: cm.Notes}, true, nil
+	return sheetRead{Entry: e, Cells: c, Comments: cm.Comments, CommentNotes: cm.Notes}, true
 }
 
 // linkRange is what dropSameReads compares of a range listed for a

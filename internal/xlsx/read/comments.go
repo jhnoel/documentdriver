@@ -66,6 +66,11 @@ func Comments(input []byte, sheetName string, opt Options) (*CommentsResult, err
 		return nil, err
 	}
 	defer b.Close()
+	return b.comments(sheetName)
+}
+
+// comments is Comments of the open book.
+func (b *Book) comments(sheetName string) (*CommentsResult, error) {
 	if sheetName != "" {
 		if _, ok := b.Sheet(sheetName); !ok {
 			return nil, notFound("--sheet", "sheet "+sheetName)
