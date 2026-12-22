@@ -292,12 +292,12 @@ func runInflate(b []byte, w *bytes.Buffer) error {
 	return err
 }
 
-// runDeflate compresses b at the level its first byte picks.
+// deflateLevels are the levels the port has: Go's others are never used here.
+var deflateLevels = []int{-2, -1, 0, 5, 6, 7, 8, 9}
+
+// runDeflate compresses b at the level its hash picks.
 func runDeflate(b []byte, w *bytes.Buffer) error {
-	level := flate.DefaultCompression
-	if len(b) > 0 {
-		level = int(b[0]%12) - 2
-	}
+	level := deflateLevels[sum(b)%uint64(len(deflateLevels))]
 	z, err := flate.NewWriter(w, level)
 	if err != nil {
 		return err

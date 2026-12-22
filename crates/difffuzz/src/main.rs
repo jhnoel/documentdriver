@@ -1,7 +1,7 @@
 //! `difffuzz --go <path> <target>...`: sends the same seeded mutations
 //! through the Go engine and this port, and compares the results, the error
 //! texts and the output bytes. Build the Go side with
-//! `go build -o <path> ./tools/difffuzz`.
+//! `tools/difffuzz/build.sh <path>`.
 //!
 //! The arenas of `ooxml_tree` live as long as the process, so memory grows
 //! with the number of cases; a long run is several runs with `--from`.
@@ -109,11 +109,24 @@ fn explain(go: &[u8], rust: &[u8]) -> String {
     format!("  first difference at byte {at} (go has {}, rust {})\n  go:   {:?}\n  rust: {:?}", go.len(), rust.len(), near(go), near(rust))
 }
 
-/// Reports whether two outcomes are the same. The port shows a part name
-/// that is not UTF-8 with U+FFFD where Go shows its bytes; the archive that
-/// follows the text is compared by its hash, which is not affected.
+/// Reports whether two outcomes are the same, but for two known differences
+/// that no caller shows. A part name that is not UTF-8 has U+FFFD where Go
+/// has its bytes (the archive that follows is compared by its hash). And a
+/// corrupt or cut DEFLATE stream has the same error, but may hand out a few
+/// more or fewer bytes before it, which every caller drops.
 fn same(target: &str, go: &[u8], rust: &[u8]) -> bool {
-    go == rust || target == "zip" && String::from_utf8_lossy(go) == String::from_utf8_lossy(rust)
+    if go == rust {
+        return true;
+    }
+    let split = |b: &[u8]| b.windows(7).rposition(|w| w == b"error: ").unwrap_or(b.len());
+    match target {
+        "zip" => gostd::fmt::s_bytes(go).as_bytes() == rust,
+        "inflate" => {
+            let ((g, ge), (r, re)) = (go.split_at(split(go)), rust.split_at(split(rust)));
+            !ge.is_empty() && ge == re && g.len().abs_diff(r.len()) <= 258 && (g.starts_with(r) || r.starts_with(g))
+        }
+        _ => false,
+    }
 }
 
 /// Runs one target and returns the number of differences.

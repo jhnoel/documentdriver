@@ -39,7 +39,7 @@ pub fn load(root: &Path, target: &str) -> io::Result<(Vec<Vec<u8>>, &'static [&'
             let mut plain = Vec::new();
             fixtures(root, &["testdata"], &["xml", "md"], &mut plain)?;
             for (i, b) in plain.iter().enumerate() {
-                seeds.push(gostd::flate::deflate(b, (i % 11) as i64 - 1).map_err(|e| io::Error::other(e.to_string()))?);
+                seeds.push(gostd::flate::deflate(b, [-2, -1, 0, 6, 9][i % 5]).map_err(|e| io::Error::other(e.to_string()))?);
             }
             &[]
         }
