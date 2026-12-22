@@ -133,8 +133,6 @@
 //! depth; the LaTeX parser refuses nesting beyond 256 and characters XML
 //! cannot carry.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod api;
 mod ast;
@@ -147,11 +145,11 @@ mod write_omml;
 mod xml;
 
 pub use api::*;
-pub use ast::*;
+use ast::*;
 pub use parse_latex::*;
 pub use read_omml::*;
 pub use runprops::*;
-pub use symbols::*;
-pub use write_latex::*;
-pub use write_omml::*;
+use symbols::*;
+use write_latex::*;
+use write_omml::*;
 pub use xml::*;
