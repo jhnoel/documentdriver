@@ -1,6 +1,6 @@
 use crate::*;
+use gostd::Result;
 use gostd::strings::trim_space;
-use gostd::{Result, bail};
 use ooxml_xmlscan::{
     AttrEdit, Edit as SpanEdit, Kind, Token, attrs, edit_tag, element_end, find_attr, next,
 };
@@ -334,14 +334,13 @@ pub(crate) fn put_back_cols(cols: &str, back: &[HeldCol], tags: &[String; 2]) ->
         return Ok(b);
     }
     let (_, runs) = xlsx_sheet::col_runs(cols)?;
+    let Some(r) = runs.last() else {
+        return put_back_cols("", back, tags);
+    };
     let mut edits = Vec::new();
     let mut text = String::new();
     for c in back {
-        if c.tail
-            && let Some(r) = runs.last()
-            && r.max == c.min - 1
-            && same_format(cols, r.tag, &c.xml)
-        {
+        if c.tail && r.max == c.min - 1 && same_format(cols, r.tag, &c.xml) {
             edits.push(SpanEdit {
                 start: r.max_attr.value_start,
                 end: r.max_attr.value_end,
@@ -352,12 +351,9 @@ pub(crate) fn put_back_cols(cols: &str, back: &[HeldCol], tags: &[String; 2]) ->
         text.push_str(&set_min_max(&c.xml, c.min, c.max)?);
     }
     if !text.is_empty() {
-        let Some(last) = runs.last() else {
-            bail!("sheet: cols element with no run");
-        };
         edits.push(SpanEdit {
-            start: last.end,
-            end: last.end,
+            start: r.end,
+            end: r.end,
             text,
         });
     }
@@ -581,4 +577,29 @@ pub(crate) fn shift_row_cells(x: &str, e: &Edit) -> Result<String> {
         Ok(())
     })?;
     ooxml_xmlscan::apply(x, &mut edits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Columns held for a cols element without col elements come back as the
+    /// sheet's only ones.
+    #[test]
+    fn put_back_into_cols_without_runs() {
+        let back = [HeldCol {
+            min: 16384,
+            max: 16384,
+            xml: r#"<col min="16385" max="16385" width="9"/>"#.into(),
+            tail: true,
+        }];
+        let tags = ["<cols>".to_string(), "</cols>".to_string()];
+        for cols in ["", "<cols/>", "<cols></cols>"] {
+            assert_eq!(
+                put_back_cols(cols, &back, &tags).unwrap(),
+                r#"<cols><col min="16384" max="16384" width="9"/></cols>"#,
+                "{cols:?}"
+            );
+        }
+    }
 }
