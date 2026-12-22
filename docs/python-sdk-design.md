@@ -149,7 +149,7 @@ How the contract's ideas map:
 | A result is one JSON object | `Result`, a read-only `Mapping`; `result.raw` is the dict |
 | `base` | `Document.base`, computed with `hashlib` as the contract defines it (§5), equal to every result's `base`; a plan carries one only when the caller passes `base=` |
 | Plans apply all or nothing | `apply` returns or raises; on a raise there is no new document |
-| A no-op writes nothing | `res.written` is `False` and `res.document` is the input document itself |
+| A no-op writes nothing | `res.written` is `False` and `res.document` has the input's bytes and base (a `Document` of its own, so closing one never closes the other) |
 | `--dry-run` | `apply_dry_run`, `create_dry_run`: an `EditResult` with no document |
 | docx `change_mode`, `author` | `docx.Plan(change_mode=..., author=...)`; required by the type, checked by the program |
 | Aliases | `as_="note"` on the op, `"$note"` in later ops, `res.aliases["note"]` afterwards. The SDK makes no names |
@@ -328,8 +328,8 @@ operations and fields in table order, no map iteration.
   `prop.add`, `prop.set`) and of the objects in vsdx `paths`,
   `hyperlinks`, `layers`: typed `Json`. pptx `fill` also takes `"none"`,
   which only prose says, so a narrower type would be a guess.
-- Whether a flag value `n` is an integer (`--limit`) or a number
-  (`--scale`): typed `float` (an `int` passes).
+- Whether a flag value `n` is an integer or a number; the generator lists
+  `--limit` as an integer and `--scale` as a number, and fails on another.
 - The members of `--overlay` (`ids,sites,glue` is the flag's value name,
   not an enumeration): `Union[str, Sequence[str]]`.
 - Result shapes: not typed.
@@ -436,7 +436,7 @@ order, by this closed table:
 | `format` with `Enum` holding `json` | none on the JSON method; one more method per other value, `<command>_<value>(...) -> str` through `_text` with `--format=<value>` and the same other flags (`read_svg`) |
 | no `Value` | `name: bool = False` |
 | `Enum` | `name: Optional[Literal[...]] = None` |
-| value `n` | `Optional[float] = None` |
+| value `n` | by the flag's name, `limit` `Optional[int] = None`, `scale` `Optional[float] = None`; another fails generation |
 | value `ids`, `ids,sites,glue` | `Optional[Union[str, Sequence[str]]] = None`, a sequence joined with `,` |
 | value `x,y,w,h` | `Optional[Sequence[float]] = None`, joined with `,` |
 | value `slideN`, `pageN`, `masterN`, `sheet:Name`, `address` | `Optional[str] = None` |
@@ -538,7 +538,8 @@ request, the way `run()` does:
   is no package). The program has no command that only names the format;
   see open question 4.
 - **What the SDK checks itself**: Python values it must convert (a
-  source, a file name, a plan's format against the document's, a closed
+  source, an empty list for a flag, which the program would read as no
+  filter, a file name, a plan's format against the document's, a closed
   document). `TypeError` or `ValueError`, never an `EngineError`, so "the
   program refused" and "the call was malformed" stay apart. Reading a
   path in `open` and writing in `save` raise `OSError`.
@@ -789,7 +790,7 @@ Owns `tools/pysdkgen/docgen/**` and the generated
     `apply`, `create` as in section 4; xlsx `read(self, *, sheet:
     Optional[str] = None, range: Optional[str] = None, view:
     Optional[Literal["cells", "values", "formulas"]] = None, group: bool
-    = False, limit: Optional[float] = None, kind: Optional[Literal[
+    = False, limit: Optional[int] = None, kind: Optional[Literal[
     "workbook", "names", "tables", "styles", "comments"]] = None, detail:
     Optional[Literal["styles"]] = None) -> Result`; xlsx `create(cls,
     plan: Optional[PlanInput] = None, *, recalc: bool = False, files=…,
@@ -834,7 +835,7 @@ _engine,_transport,_results,_plan,_document}.py`, `_digests.pyi`,
     id>,"select":"draft","with":"final"}]}`: `written` is true,
     `res.document.base == res.new_base != doc.base`, `doc.base`
     unchanged, `parts == ["/word/document.xml"]`; the same op with
-    `"with":"draft"` is a no-op: `written` false, `res.document is doc`,
+    `"with":"draft"` is a no-op: `written` false, `res.document.base == doc.base`,
     `parts == []`, `new_base == base`. `_dry_run`: `dry_run` true,
     `new_base` is `None`.
   - Errors: `select: "t"` raises `AmbiguousError` with `matches == 3`,

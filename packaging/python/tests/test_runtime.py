@@ -229,6 +229,30 @@ class SaveTest(ScratchTest):
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o640)
         self.assertEqual(os.listdir(self.home), ["out.docx"])
 
+    def test_descriptor(self) -> None:
+        """A path that names an open pipe or file (/dev/stdout, a shell's >(command)) is written to directly."""
+        doc = self.report()
+        content = doc.to_bytes()
+        read, write = os.pipe()
+        got: List[bytes] = []
+
+        def collect() -> None:
+            """Read the pipe to its end."""
+            with os.fdopen(read, "rb") as f:
+                got.append(f.read())
+
+        reader = threading.Thread(target=collect)
+        reader.start()
+        doc.save("/dev/fd/%d" % write)
+        os.close(write)
+        reader.join()
+        self.assertEqual(got, [content])
+        with open(os.path.join(self.home, "out"), "wb") as f:
+            inode = os.fstat(f.fileno()).st_ino
+            doc.save("/dev/fd/%d" % f.fileno())
+            self.assertEqual(os.stat(f.name).st_ino, inode)
+            self.assertEqual(os.stat(f.name).st_size, len(content))
+
     def test_new_file_mode(self) -> None:
         """A new file gets the mode of any new file, not a private one."""
         path = pathlib.Path(self.home, "new.docx")
@@ -347,13 +371,37 @@ class CommandTest(ScratchTest):
         self.assertEqual(len(doc.find("draft")["matches"]), 2)
 
     def test_no_op(self) -> None:
-        """A plan that changes nothing gives the same document."""
+        """A plan that changes nothing gives the same bytes, in a document that outlives the first."""
         doc = self.report()
         res = doc.apply(replace_op(doc.find("draft")["matches"][0]["id"], "draft"))
         self.assertFalse(res.written)
-        self.assertIs(res.document, doc)
+        self.assertEqual(res.document.base, doc.base)
         self.assertEqual((res.parts, res.new_base), ([], res.base))
         self.assertEqual(len(os.listdir(self.scratch)), 1)
+        doc.close()
+        self.assertEqual(len(res.document.find("draft")["matches"]), 2)
+
+    def test_empty_list(self) -> None:
+        """An empty list for a flag is refused: the program would read it as no filter."""
+        with self.assertRaisesRegex(ValueError, "--ids"):
+            self.report()._json("find", (("--ids", []),), ("x",))
+
+    def test_many_errors(self) -> None:
+        """A refusal with more errors than STDERR_CAP holds is still an EngineError with all of them."""
+        with self.assertRaises(EngineError) as caught:
+            self.report().apply({"change_mode": "direct", "ops": [{"op": "text.replace"}] * 6000})
+        self.assertGreaterEqual(len(caught.exception.errors), 6000)
+
+    def test_ignored_sigchld(self) -> None:
+        """A refusal is raised even when the host ignores SIGCHLD, which hides the exit code."""
+        doc = self.report()
+        old = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+        try:
+            with self.assertRaises(EngineError) as caught:
+                doc._text("xml", (), ("nope",))
+        finally:
+            signal.signal(signal.SIGCHLD, old)
+        self.assertEqual(caught.exception.code, "not_found")
 
     def test_dry_run(self) -> None:
         """A dry run reports and writes nothing."""

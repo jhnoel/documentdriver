@@ -26,24 +26,26 @@ def write_atomically(path: Path, fill: Callable[[IO[bytes]], object]) -> None:
     renamed over it. A symlink stays and the file it leads to is
     replaced. An existing file keeps its permissions, and its owner and
     group where the system allows it; a new one gets those of any new
-    file. A path that is no regular file (a device, a pipe) is written
-    to directly. Raises OSError and leaves no temporary file.
+    file. A path that is no regular file (a device, a pipe) or names an
+    open descriptor (/dev/stdout, /dev/fd/1) is written to directly. Raises OSError and leaves no temporary file.
     """
     name = os.fsdecode(path)
     if not name:
         raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), name)
-    target = os.path.realpath(name)
+    # Links are resolved only past the direct writes: a pipe's link in
+    # /proc leads to no path at all.
     old: Optional[os.stat_result]
     try:
-        old = os.stat(target)
+        old = os.stat(name)
     except FileNotFoundError:
         old = None
     if name.endswith(os.sep) or (old is not None and stat.S_ISDIR(old.st_mode)):
         raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), name)
-    if old is not None and not stat.S_ISREG(old.st_mode):
+    if (old is not None and not stat.S_ISREG(old.st_mode)) or _is_descriptor(name):
         with open(name, "wb") as f:
             fill(f)
         return
+    target = os.path.realpath(name)
     # A new file's mode is subject to the umask, as any file's is. One
     # that replaces another stays private until it has that one's mode.
     temporary = os.path.join(os.path.dirname(target), ".documentdriver-%s.tmp" % os.urandom(8).hex())
@@ -62,6 +64,12 @@ def write_atomically(path: Path, fill: Callable[[IO[bytes]], object]) -> None:
         except FileNotFoundError:
             pass  # the interrupt came after the replace
         raise
+
+
+def _is_descriptor(name: str) -> bool:
+    """Whether a path names a descriptor of a process, whose file is not to be replaced behind it."""
+    path = os.path.abspath(name)
+    return path in ("/dev/stdout", "/dev/stderr") or path.startswith(("/dev/fd/", "/proc/"))
 
 
 def _keep_access(descriptor: int, old: os.stat_result) -> None:
@@ -169,8 +177,9 @@ class Applied(EditResult, Generic[D]):
     """The result of apply, with the document after the plan.
 
     document is a new snapshot when the plan changed something. For a
-    no-op (written is False) the program writes nothing, and document is
-    the one the plan was applied to.
+    no-op (written is False) the program writes nothing, and document has
+    the bytes and base of the one the plan was applied to. Either way it
+    is a Document of its own: closing one never closes the other.
     """
 
     def __init__(self, data: Dict[str, Any], document: D) -> None:

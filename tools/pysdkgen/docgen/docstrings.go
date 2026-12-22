@@ -21,7 +21,7 @@ var shapeDocs = map[string]string{
 	"_file": "Returns an Output: the result, with the bytes of the file made as content; save() writes them to a path. " +
 		"This document never changes. A refused call raises EngineError.",
 	"_apply": "Returns an Applied: the result, whose document is a new snapshot with the plan applied. " +
-		"This document never changes. When the plan changes nothing, written is False and document is this document itself. " +
+		"This document never changes. When the plan changes nothing, written is False and document has this document's bytes. " +
 		"A refused plan raises EngineError and yields nothing.",
 	"_dry_run": "Returns an EditResult whose dry_run is True and which has no document. " +
 		"This document never changes. A refused plan raises EngineError.",

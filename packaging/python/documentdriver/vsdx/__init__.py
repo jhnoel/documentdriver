@@ -148,7 +148,7 @@ class Document(_Document):
                           ("--ids", ids), ("--region", region), ("--units", units)))
 
     def find(self, query: str, *, ignore_case: bool = False, page: Optional[str] = None,
-             limit: Optional[float] = None) -> Result:
+             limit: Optional[int] = None) -> Result:
         r"""List the shapes and shape data whose text contains the query.
 
         Returns a Result, a read-only mapping of the program's JSON object. This
@@ -241,7 +241,7 @@ class Document(_Document):
 
         Returns an Applied: the result, whose document is a new snapshot with the plan
         applied. This document never changes. When the plan changes nothing, written
-        is False and document is this document itself. A refused plan raises
+        is False and document has this document's bytes. A refused plan raises
         EngineError and yields nothing. files holds the files the input names, by
         plain file name: each its bytes, or a path object to copy it from.
 

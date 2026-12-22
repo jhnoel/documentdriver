@@ -112,7 +112,11 @@ func flagParam(format string, f cli.Flag) (param, error) {
 	}
 	switch f.Value {
 	case "n":
-		return optional(name, "float", flag), nil
+		// The table does not say whether n is an integer, so each such
+		// flag is listed; a new one fails generation.
+		if typ, ok := map[string]string{"limit": "int", "scale": "float"}[f.Name]; ok {
+			return optional(name, typ, flag), nil
+		}
 	case "ids", "ids,sites,glue":
 		return optional(name, "Union[str, Sequence[str]]", flag), nil
 	case "x,y,w,h":

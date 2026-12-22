@@ -75,7 +75,7 @@ class VsdxTest(unittest.TestCase):
         self.assertEqual(self.drawing.read()["pages"][0]["objects"], 3)
         res = self.drawing.apply(vsdx.Plan().object_move(at="page0/s1", dx=0, dy=0))
         self.assertFalse(res.written)
-        self.assertIs(res.document, self.drawing)
+        self.assertEqual(res.document.base, self.drawing.base)
 
 
 if __name__ == "__main__":

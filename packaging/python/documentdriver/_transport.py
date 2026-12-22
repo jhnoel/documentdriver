@@ -125,7 +125,7 @@ class ProcessTransport(Transport):
             code, stdout, stderr = _execute(
                 [program] + argv, private, env=environment, stdin=request.stdin,
                 timeout=self._timeout if self._timeout <= _LONGEST else None,
-                stdout_cap=self._max_result, stderr_cap=STDERR_CAP, label=label)
+                stdout_cap=self._max_result, stderr_cap=max(STDERR_CAP, self._max_result), label=label)
         if code != 0:
             raise _failure(request.format, code, stderr)
         wrote = request.output is not None and os.path.isfile(request.output)

@@ -102,7 +102,7 @@ class PptxTest(unittest.TestCase):
         """A move by nothing writes nothing."""
         res = self.deck.apply(pptx.Plan().object_move(at="slide1/s4", dx=0, dy=0))
         self.assertFalse(res.written)
-        self.assertIs(res.document, self.deck)
+        self.assertEqual(res.document.base, self.deck.base)
 
     def test_not_found(self):
         """An object the slide does not have is refused at the operation."""

@@ -104,7 +104,7 @@ func TestSignatures(t *testing.T) {
 			`return self._file("media", (), (address,))`,
 		},
 		"xlsx": {
-			`def read(self, *, sheet: Optional[str] = None, range: Optional[str] = None, view: Optional[Literal["cells", "values", "formulas"]] = None, group: bool = False, limit: Optional[float] = None, kind: Optional[Literal["workbook", "names", "tables", "styles", "comments"]] = None, detail: Optional[Literal["styles"]] = None) -> Result:`,
+			`def read(self, *, sheet: Optional[str] = None, range: Optional[str] = None, view: Optional[Literal["cells", "values", "formulas"]] = None, group: bool = False, limit: Optional[int] = None, kind: Optional[Literal["workbook", "names", "tables", "styles", "comments"]] = None, detail: Optional[Literal["styles"]] = None) -> Result:`,
 			`def create(cls, plan: Optional[PlanInput] = None, *, recalc: bool = False, files: Optional[Files] = None, engine: Optional[Engine] = None) -> "Created[Document]":`,
 			`return cls._create(None if plan is None else plan_bytes(plan, "xlsx"), (("--recalc", recalc),), files=files, engine=engine)`,
 			`return Document.create(plan, recalc=recalc, files=files, engine=engine)`,
@@ -230,7 +230,9 @@ func TestFlagParam(t *testing.T) {
 	}{
 		{cli.Flag{Name: "ignore-case"}, "ignore_case: bool = False"},
 		{cli.Flag{Name: "with", Value: "a|b", Enum: []string{"a", "b"}}, `with_: Optional[Literal["a", "b"]] = None`},
-		{cli.Flag{Name: "limit", Value: "n"}, "limit: Optional[float] = None"},
+		{cli.Flag{Name: "limit", Value: "n"}, "limit: Optional[int] = None"},
+		{cli.Flag{Name: "scale", Value: "n"}, "scale: Optional[float] = None"},
+		{cli.Flag{Name: "count", Value: "n"}, ""},
 		{cli.Flag{Name: "ids", Value: "ids"}, "ids: Optional[Union[str, Sequence[str]]] = None"},
 		{cli.Flag{Name: "overlay", Value: "ids,sites,glue"}, "overlay: Optional[Union[str, Sequence[str]]] = None"},
 		{cli.Flag{Name: "region", Value: "x,y,w,h"}, "region: Optional[Sequence[float]] = None"},

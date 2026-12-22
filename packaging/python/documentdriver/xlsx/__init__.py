@@ -25,7 +25,7 @@ class Document(_Document):
 
     def read(self, *, sheet: Optional[str] = None, range: Optional[str] = None,
              view: Optional[Literal["cells", "values", "formulas"]] = None, group: bool = False,
-             limit: Optional[float] = None,
+             limit: Optional[int] = None,
              kind: Optional[Literal["workbook", "names", "tables", "styles", "comments"]] = None,
              detail: Optional[Literal["styles"]] = None) -> Result:
         r"""Show the workbook, or the cells of a sheet or range.
@@ -89,7 +89,7 @@ class Document(_Document):
                           ("--limit", limit), ("--kind", kind), ("--detail", detail)))
 
     def find(self, query: str, *, ignore_case: bool = False, sheet: Optional[str] = None,
-             view: Optional[Literal["values", "formulas"]] = None, limit: Optional[float] = None) -> Result:
+             view: Optional[Literal["values", "formulas"]] = None, limit: Optional[int] = None) -> Result:
         r"""List the cells whose value or formula contains the query.
 
         Returns a Result, a read-only mapping of the program's JSON object. This
@@ -127,7 +127,7 @@ class Document(_Document):
 
         Returns an Applied: the result, whose document is a new snapshot with the plan
         applied. This document never changes. When the plan changes nothing, written
-        is False and document is this document itself. A refused plan raises
+        is False and document has this document's bytes. A refused plan raises
         EngineError and yields nothing. files holds the files the input names, by
         plain file name: each its bytes, or a path object to copy it from.
 

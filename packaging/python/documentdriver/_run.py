@@ -267,8 +267,15 @@ def _execute(argv: Sequence[Union[str, bytes]], private: str, *, env: Mapping[st
             if isinstance(stopped, subprocess.TimeoutExpired):
                 raise EngineTimeout("%s: ran past its %g s limit" % (label, timeout or 0)) from None
             raise
-    return (process.returncode, _read_capped(out_path, stdout_cap, label, "stdout"),
-            _read_capped(err_path, stderr_cap, label, "stderr"))
+    stdout = _read_capped(out_path, stdout_cap, label, "stdout")
+    stderr = _read_capped(err_path, stderr_cap, label, "stderr")
+    code = process.returncode
+    if code == 0 and stderr and not stdout:
+        # The contract prints a result on stdout or errors on stderr. This
+        # is a failure whose exit code Python could not read, as when the
+        # host process ignores SIGCHLD.
+        code = 1
+    return code, stdout, stderr
 
 
 def run(tool: Optional[str], args: Sequence[Any],

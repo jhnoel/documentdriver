@@ -83,7 +83,7 @@ class XlsxTest(unittest.TestCase):
             self.assertEqual(book.read(range="Sheet1!A1:A1", view="values")["cells"], {"A1": 1})
             same = book.apply(xlsx.Plan().cell_set(at="Sheet1!A1", value=1))
             self.assertFalse(same.written)
-            self.assertIs(same.document, book)
+            self.assertEqual(same.document.base, book.base)
             with self.assertRaises(NotFoundError) as caught:
                 book.apply(xlsx.Plan().cell_set(at="Nope!A1", value=1))
             self.assertEqual(caught.exception.path, "ops[0].at")

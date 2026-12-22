@@ -108,7 +108,7 @@ class DocxTest(unittest.TestCase):
         at = self.doc.find("draft")["matches"][0]["id"]
         res = self.doc.apply(docx.Plan(change_mode="direct").text_replace(at=at, select="draft", with_="draft"))
         self.assertFalse(res.written)
-        self.assertIs(res.document, self.doc)
+        self.assertEqual(res.document.base, self.doc.base)
         self.assertEqual(res.new_base, res.base)
         self.assertEqual(res.parts, [])
 

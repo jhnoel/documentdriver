@@ -234,7 +234,7 @@ def check_sdk():
     deck = pptx.open(DECK)
     assert deck.read()["slides"][0]["objects"] == 7, deck.read().raw
     same = deck.apply(pptx.Plan().object_move(at="slide1/s4", dx=0, dy=0))
-    assert not same.written and same.document is deck, same.raw
+    assert not same.written and same.document.base == deck.base, same.raw
 
     for module, document in [(docx, doc), (xlsx, book), (vsdx, drawing), (pptx, deck)]:
         opened = documentdriver.open(document.to_bytes())

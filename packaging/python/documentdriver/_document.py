@@ -46,7 +46,7 @@ class Other:
 # it ("--ignore-case") and its value. None and False leave the flag out;
 # True gives the bare flag; a str or number is sent as --name=value (an
 # int without a fraction, a float as repr gives it); a list or tuple is
-# its items joined with ","; an Other is the path of its document.
+# its items joined with "," (an empty one is a ValueError); an Other is the path of its document.
 Flag = Tuple[str, Union[None, bool, str, int, float, Sequence[Union[str, int, float]], Other]]
 
 # One positional argument after the document: text, or a second document.
@@ -81,6 +81,8 @@ def _arguments(engine: Engine, flags: Sequence[Flag],
             elif isinstance(value, Other):
                 words += [name, InputFile(held.enter_context(value._held(engine)).path)]
             elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray, memoryview)):
+                if not value:  # the program reads an empty value as no filter: everything
+                    raise ValueError("documentdriver: %s must not be an empty list; leave it out for no choice" % name)
                 words.append("%s=%s" % (name, ",".join(_word(item) for item in value)))
             else:
                 words.append("%s=%s" % (name, _word(value)))
@@ -266,12 +268,14 @@ class Document:
                 return Output(_object(response), f.read())
 
     def _apply(self: D, plan: PlanInput, flags: Sequence[Flag] = (), *, files: Optional[Files] = None) -> "Applied[D]":
-        """Run apply with the plan; the file it writes becomes the new Document."""
+        """Run apply with the plan; the file it writes, or for a no-op this snapshot, becomes the new Document."""
         content = plan_bytes(plan, self.format)
-        with self._held(), Snapshot(self._engine.scratch, "document." + self.format).held() as made:
+        with self._held() as snapshot, Snapshot(self._engine.scratch, "document." + self.format).held() as made:
             response = self._send("apply", flags, ("-",), stdin=content, files=files, output=made.path)
             result = _object(response)
-            return Applied(result, self._of(made, self._engine) if _written(result, response, made) else self)
+            # A no-op gets a Document of its own on this snapshot, so that
+            # closing either one never closes the other.
+            return Applied(result, self._of(made if _written(result, response, made) else snapshot, self._engine))
 
     def _dry_run(self, plan: PlanInput, flags: Sequence[Flag] = (), *, files: Optional[Files] = None) -> EditResult:
         """Run apply as a dry run with the plan."""

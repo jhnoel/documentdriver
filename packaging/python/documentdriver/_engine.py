@@ -153,7 +153,7 @@ class Engine:
     timeout: seconds one call may take (EngineTimeout past it).
     max_result: the most bytes one result may hold (EngineFailure past it).
     inherit: names of environment variables the program inherits from
-    os.environ when set. env: further variables, set as given. Nothing
+    os.environ when set, read once, at the engine's first call. env: further variables, set as given. Nothing
     else of the caller's environment reaches the program. They are
     settings of the engine, not of one call.
     scratch: the directory the SDK keeps its private files in (document
