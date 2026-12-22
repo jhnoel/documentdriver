@@ -45,3 +45,15 @@ fn pivot_range_sets() {
         assert_eq!(guard.is_err(), remove, "{attrs}");
     }
 }
+
+/// A chart's filtered series name their sheets in sqref elements.
+#[test]
+fn chart_filtered_series() {
+    let chart = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart"><c15:ser><c15:formulaRef><c15:sqref>(Other!$A$1,Budget!$A$1)</c15:sqref></c15:formulaRef></c15:ser></c:chartSpace>"#;
+    let parts = RenameParts {
+        charts: vec![chart.into()],
+        ..Default::default()
+    };
+    assert!(rename_guard(&parts, "Budget").is_err());
+    assert!(rename_guard(&parts, "Third").is_ok());
+}

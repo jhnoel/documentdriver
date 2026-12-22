@@ -178,7 +178,7 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameGuardVisitor<'n> {
         let is_old = |attr: &str| n.attr(attr).is_some_and(|v| equal_fold(&v, old));
         let names_old = |attr: &str| n.attr(attr).is_some_and(|v| names_sheet(&v, old));
         match (self.kind, n.local()) {
-            ("chart", "f") if self.formula_depth == 0 => {
+            ("chart", "f" | "sqref") if self.formula_depth == 0 => {
                 self.formula_depth = self.depth;
                 self.text.clear();
             }
