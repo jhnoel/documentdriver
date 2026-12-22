@@ -37,6 +37,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         tool: "docx".into(),
         version: version.into(),
         summary: "docx reads and edits Word documents: text, tables, sections, comments,\ntracked changes and equations. It leaves everything it did not target untouched.".into(),
+        guide: crate::guide::GUIDE,
         commands: vec![read_command(), find_command(), apply_command(), diff_command(), validate_command(), xml_command(), create_command()],
         handlers: handlers.into_iter().map(|(name, h)| (name.to_string(), h)).collect(),
         topics,

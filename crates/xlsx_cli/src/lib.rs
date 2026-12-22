@@ -10,6 +10,7 @@ mod apply;
 mod create;
 mod find;
 mod flags;
+mod guide;
 mod hazards;
 mod help;
 mod read;

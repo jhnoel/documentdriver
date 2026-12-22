@@ -183,6 +183,7 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 | `tools` | Dev-only: conformance gate, generators |
 | `tools/pysdkgen` | Generates the Python SDK's per-format modules from the command and operation tables ([docs/python-sdk-design.md](docs/python-sdk-design.md)) |
 | `tools/jssdkgen`, `packaging/js` | The JavaScript SDK and the generator of its per-format modules ([docs/js-sdk-design.md](docs/js-sdk-design.md)) |
+| `crates/sdkgen`, `skills` | The Rust port of both generators, which also writes a skill per format: `<format> help` with a name and a description |
 | `tools/release`, `packaging/python` | Release builds, the `documentdriver` wheels and SHA256SUMS ([RELEASING.md](RELEASING.md)) |
 
 ## Build and check

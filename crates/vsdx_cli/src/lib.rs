@@ -11,6 +11,7 @@ mod compact;
 mod create;
 mod find;
 mod fonts;
+mod guide;
 mod help;
 mod media;
 mod read;

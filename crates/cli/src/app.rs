@@ -21,6 +21,8 @@ pub struct App {
     pub version: String,
     /// One line about the tool.
     pub summary: String,
+    /// How to work with a document of the format, below the commands.
+    pub guide: Guide,
     /// The commands, in help order.
     pub commands: Vec<Command>,
     /// Each command's handler.
@@ -57,6 +59,7 @@ impl App {
             "help",
             prefixed_bar(&topics)
         );
+        b += &self.guide.text(&self.tool);
         b += &format!(
             "\n{} prints the tool, release and contract version.\nThe contract is docs/contract.md: one JSON result on stdout; on failure\none errors object on stderr and exit 1 (2 for a wrong command line).\n",
             spell(&self.tool, "--version")
