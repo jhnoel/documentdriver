@@ -113,6 +113,66 @@ With the native engine as `run`, a script can read any document or image
 the host process can, by naming its path in a request or a plan. For
 scripts you do not trust use the WebAssembly build.
 
+### Keeping the bytes in the host
+
+Scripts seldom look at a document's bytes, and copying them into a small
+interpreter is slow and may not fit. The host can keep them: wherever it
+would give bytes it may give a handle, `{ $handle: "<a name it makes up>" }`,
+and it gets that back. In place of `run` above, for one script:
+
+```js
+import { createHash, randomUUID } from "node:crypto";
+
+const kept = new Map();
+let room = 256 << 20; // bytes this script may hold
+const keep = (bytes) => {
+  if ((room -= bytes.length) < 0) throw new Error("the script holds too many bytes");
+  const $handle = randomUUID(); // not to be guessed, and never a path
+  kept.set($handle, bytes);
+  return { $handle };
+};
+const bytesOf = (content) => {
+  if (content?.$handle === undefined) return content; // the script's own bytes
+  const bytes = kept.get(content.$handle);
+  if (!bytes) throw new Error("no such handle");
+  return bytes;
+};
+const host = {
+  async run(request) {
+    const args = request.args.map(bytesOf), files = request.files.map(([name, content]) => [name, bytesOf(content)]);
+    const { out, ...ended } = await engine.run({ ...request, args, files });
+    return out ? { ...ended, out: keep(out) } : ended;
+  },
+  readFile: async (path) => keep(await yourFiles.read(path)),
+  writeFile: (path, content) => yourFiles.write(path, bytesOf(content)),
+  sha256: (content) => createHash("sha256").update(bytesOf(content)).digest("hex"), // needed with handles
+  toBytes: bytesOf, // optional: lets a script have the bytes
+  release({ $handle }) { // optional: frees them before the script ends
+    room += kept.get($handle)?.length ?? 0;
+    kept.delete($handle);
+  },
+};
+```
+
+Drop `kept` when the script ends. The checks are the host's to make: a
+script can invent handles and call these functions itself (`Handle` in
+`embed.d.ts` lists what a host must do).
+
+In the script everything works as before, `files` and `diff` with handles
+and bytes mixed, except that `toBytes()` of a document the host keeps
+gives a promise: `await doc.toBytes()` is right everywhere. `content`, of
+`render` and `media`, is then a handle. For it, and for long scripts,
+`embed.js` has three functions more, which take bytes too:
+
+```js
+const { content } = await deck.render({ slide: "slide1" });
+await documentdriver.save("slide1.png", content);
+const bytes = await documentdriver.toBytes(content);
+
+const { document } = await doc.apply(plan);
+await documentdriver.release(doc); // done with it; document stays good
+```
+
 ## Bundling for Node
 
 Leave `documentdriver` and `@documentdriver/*` out of a server bundle

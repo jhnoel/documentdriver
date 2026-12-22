@@ -52,6 +52,7 @@ differs, and why.
 | `lib/wasm.js`, `lib/wasi.js` | A call as a WebAssembly instance, over a file system in memory |
 | `embed.js` | Generated: the package as one script for an embedded engine (section 6) |
 | `lib/host-embed.js`, `embed.d.ts` | What `embed.js` asks of its host |
+| `lib/handles.js`, `lib/embedded.js` | Only in `embed.js`: contents the host keeps, and `save`, `toBytes` and `release` |
 | `lib/version.js` | The version, which the release writes; right in a bundle, where package.json is another's |
 | `lib/types.d.ts` | The types that are the same for every format |
 
@@ -121,8 +122,8 @@ engine cannot run inside it: the host runs it.
 
 - **The seam is the backend.** What `lib/native.js` and `lib/wasm.js`
   implement is what `embed.js` asks of its host as `run`: a command line
-  with bytes in place of paths, and the exit code, the output and the
-  file back. A host in another language needs no table of commands.
+  with bytes (or handles, below) in place of paths, and the exit code, the
+  output and the file back. A host in another language needs no table of commands.
   `Engine.run` answers it in JavaScript.
 - **Text stays text.** Plans, HTML and JSON results cross as strings;
   only documents, files and `xmlBytes` as bytes (`binary` in the
@@ -137,3 +138,59 @@ engine cannot run inside it: the host runs it.
 - **Trust.** The guest chooses the command line. Over the native engine it
   can name any path the host process can read, so a host of untrusted
   scripts runs the WebAssembly build, which has only the call's files.
+
+### Handles
+
+A host may keep the bytes of documents and files, and give the script a
+handle in their place. The host's functions then take and give handles
+wherever they carried the content of a file: `readFile`, `writeFile`,
+`sha256`, and `args`, `files` and `out` of a run. Bytes of the script's own
+still go anywhere a handle does. `stdin` and `stdout` stay text or bytes.
+
+- **A handle is `{ $handle: string }`**, plain data, so it crosses a
+  boundary that carries only JSON; no source has such a key. The SDK
+  passes on that one key, and never looks into the string. A class or a
+  symbol would not survive JSON, and a bare string is a path.
+- **`toBytes()` gives a promise for a handle**, and bytes at once for
+  bytes. A host's function may be asynchronous, and an embedded engine
+  cannot wait for it. `await` is right for both. The types follow the
+  host: over a `Host` (bytes) they are the package's own, over a
+  `Host<Uint8Array | Handle>` they are `Embedded<…>`, in which the result
+  is `Uint8Array | Promise<Uint8Array>`. A promise in every case would
+  have broken hosts of bytes, and a second method would have left
+  `toBytes()` to fail on some documents. If the host has no `toBytes`,
+  the call throws a `TypeError` at once.
+- **`content` of `render` and `media` is a handle too.** `save(path,
+  content)` and `toBytes(content)` are functions of `embed.js`, and take
+  bytes as well, so a script need not know its host. A handle with
+  methods would not be the plain data it has to be.
+- **`release(document or content)`** frees early. Each edit of a chain
+  makes a whole new document, which a limit on a script's bytes would soon
+  refuse. An edit that changes nothing gives a document of the same
+  handle, so the SDK counts: the host hears of a handle once no document
+  of it is left, and a document counts once however often it is
+  released. A document is still only a value, and nothing has to be
+  released: the host frees everything when the script ends.
+  `FinalizationRegistry` is not used: when it calls back, if at all, is
+  up to the engine.
+- **A host that gives handles needs `sha256`**: the SDK will not fetch the
+  bytes to hash them.
+- **Security.** The script is untrusted, and the SDK in it is no check: a
+  script can make up handles and call the host's functions itself. The
+  host must look up every handle among those it gave to this script and
+  refuse any other; never use one as a path, or make one that another
+  script could guess; limit the bytes it keeps for a script; and run the
+  WebAssembly build, as above.
+
+Measured with quickjs-wasi in Node 22 (Linux x64, 4 cores), 64 MiB of
+memory for the script, the native engine, and a host behind JSON with bytes
+as base64; medians of 9 whole scripts, a fresh interpreter each:
+
+| | Bytes in the script | Handles |
+| --- | --- | --- |
+| Open 8 MB | 255 ms | 15 ms |
+| Open 16 MB | out of memory | 27 ms |
+| Open 40 MB | out of memory | 53 ms |
+| Find, edit and save, 5,000 paragraphs (48 KB) | 204 ms | 203 ms |
+
+The last document is small as a file; its time is the program's.
