@@ -60,6 +60,29 @@ func TestNpmPackages(t *testing.T) {
 	}
 }
 
+// TestVerifyWasm checks that a WebAssembly package without its program,
+// without a font it names, or with one it does not name is refused.
+func TestVerifyWasm(t *testing.T) {
+	const module, font = "\x00asm", "\x00\x01\x00\x00"
+	const names = `export default { "A.ttf": new URL("./fonts/A.ttf", import.meta.url) };`
+	for _, c := range []struct {
+		name, want string
+		files      map[string]string
+	}{
+		{"whole", "", map[string]string{"documentdriver.wasm": module, "fonts.js": names, "fonts/A.ttf": font}},
+		{"no program", "no WebAssembly module", map[string]string{"fonts.js": names, "fonts/A.ttf": font}},
+		{"no font", "fonts/A.ttf", map[string]string{"documentdriver.wasm": module, "fonts.js": names}},
+		{"a page for a font", "fonts/A.ttf", map[string]string{"documentdriver.wasm": module, "fonts.js": names, "fonts/A.ttf": "<html>"}},
+		{"a font not named", "fonts/B.ttf", map[string]string{"documentdriver.wasm": module, "fonts.js": names, "fonts/A.ttf": font, "fonts/B.ttf": font}},
+		{"no names", "names no font", map[string]string{"documentdriver.wasm": module}},
+	} {
+		err := verifyWasm(c.files)
+		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.name, err, c.want)
+		}
+	}
+}
+
 // TestNpmDependencies checks that the SDK's manifest names every package
 // that carries the program, so a new target cannot be left out.
 func TestNpmDependencies(t *testing.T) {

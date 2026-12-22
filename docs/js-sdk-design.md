@@ -106,7 +106,7 @@ the type words of plan fields in `tools/jssdkgen/types.go`.
 
 ## 5. Tests and release
 
-- `make jssdk` (a `make ci` step): the tests on both engines, `embed.js` in
+- `make jssdk` (a `make ci` step): the tests on both engines (the WebAssembly one built from Rust, as it ships), `embed.js` in
   QuickJS compiled to WebAssembly, over a host of bytes and one that keeps
   them behind JSON (what crosses is recorded), and `tsc`
   over the sources, the tests and `tests/types.ts`, which holds what the

@@ -176,11 +176,7 @@ func buildNpm(root, version string, bins map[string][]byte, licenses []wheelFile
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	fmt.Fprintln(os.Stderr, "build documentdriver.wasm")
-	p := filepath.Join(dir, "documentdriver.wasm")
-	if err := build(root, version, wasmTarget, p); err != nil {
-		return nil, err
-	}
-	wasm, err := os.ReadFile(p) //nolint:gosec // G304: the build just made
+	wasm, err := buildWasm(root, version, dir)
 	if err != nil {
 		return nil, err
 	}

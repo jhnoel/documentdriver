@@ -34,10 +34,6 @@ const npmPlaceholder = `"0.0.0"`
 // npmVersionFile is the SDK's module that holds its version.
 const npmVersionFile = "lib/version.js"
 
-// wasmTarget is the WebAssembly build. It has no wheel and no release
-// file of its own.
-var wasmTarget = target{GOOS: "wasip1", GOARCH: "wasm"}
-
 // npmArch are Node's names of the architectures of targets.
 var npmArch = map[string]string{"amd64": "x64", "arm64": "arm64"}
 
@@ -88,11 +84,15 @@ func npmFiles(root, version string, bins map[string][]byte, wasm []byte, license
 			return nil, err
 		}
 	}
+	module, err := wasmFiles(root, wasm)
+	if err != nil {
+		return nil, err
+	}
 	for _, src := range []struct {
 		pkg, dir string
 		more     []wheelFile
 	}{
-		{npmScope + "wasm", npmWasmSource, []wheelFile{{Name: "documentdriver.wasm", Data: wasm}}},
+		{npmScope + "wasm", npmWasmSource, module},
 		{cli.ProgramName, npmSource, nil},
 	} {
 		files, err := readNpmSource(filepath.Join(root, filepath.FromSlash(src.dir)), version)
@@ -229,9 +229,9 @@ func verifyNpm(tgz []byte, pkg, version string) error {
 	want := []string{"README.md", "licenses/" + licenseFile, "bin/" + cli.ProgramName}
 	switch pkg {
 	case npmScope + "wasm":
-		want = append(want[1:2], "index.js", "index.d.ts", "documentdriver.wasm")
-		if !strings.HasPrefix(files["documentdriver.wasm"], "\x00asm") {
-			return errors.New("documentdriver.wasm is no WebAssembly module")
+		want = append(want[1:2], "index.js", "index.d.ts", "fonts.js", "fonts.d.ts")
+		if err := verifyWasm(files); err != nil {
+			return err
 		}
 	case cli.ProgramName:
 		want = append(want[:2], "index.js", "index.d.ts", "embed.js", "embed.d.ts", "lib/codes.d.ts")

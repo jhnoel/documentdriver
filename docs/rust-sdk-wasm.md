@@ -1,7 +1,7 @@
 # The Rust program as the SDK's WebAssembly build
 
-Status: findings of 2026-12-22 and what the owner decided. Go is still what
-is released. The native side of the SDKs is a separate question.
+Status: findings of 2026-12-22 and what the owner decided. The native side
+of the SDKs is a separate question.
 
 ## Decided
 
@@ -13,7 +13,8 @@ is released. The native side of the SDKs is a separate question.
   costs about 1 ms, too little to give up statelessness for.
 - No builds of one format (1.0 to 1.6 MB gzip): they cost a package each.
 
-The program and the SDK do this now; `tools/release` does not yet (section 7).
+The program, the SDK and `tools/release` do this now (sections 6 and 7);
+the native packages are still Go's.
 
 ## 1. The SDK's tests
 
@@ -170,28 +171,20 @@ and draws the text of Visio pages with.
 Seen in a Vite build in Chromium, on a page and in a worker: no font before
 the first drawing, 13 requests at it, none at the second.
 
-## 7. What the release must do
+## 7. The release
 
-`tools/release` still packs Go's build, which has its fonts inside.
-`packaging/js/wasm/fonts.js` names files that it does not pack, and a
-bundler stops at a missing file: **do not release from here before these
-are done.**
-
-1. Build the program with
-   `cargo build --locked --profile wasm --features external-fonts -p documentdriver --target wasm32-wasip1`,
-   `DOCUMENTDRIVER_VERSION` set to the version, in place of the Go build for `wasmTarget`.
-   The machine needs that target for the pinned compiler.
-2. Pack `crates/render_fonts/fonts/*.ttf` as `fonts/*.ttf` in
-   `@documentdriver/wasm`. The fonts' licences are already packed in
-   `licenses/fonts/`.
-3. `verifyNpm` requires `fonts.js`, `fonts.d.ts` and every font that
-   `fonts.js` names, not only the four files of today.
-4. `packaging/js/smoke.js` draws a Visio page on the WebAssembly engine, so
-   that `make jssdk-smoke` finds fonts that were not packed.
-5. `make jssdk` tests this build in place of Go's.
-6. Two builds of a commit must be equal, as for the native program. They
-   were, in three directories on one machine; the `repro` step of
-   `tools/rust-check.sh` does not check this build yet.
+- `tools/build-wasm.sh` is the one place that builds the program: for the
+  release, `make jssdk` and `tools/rust-check.sh`. It drops settings of the
+  shell that change a build, and replaces the path of cargo's downloads,
+  which panic messages name: without that a build differed between
+  users and published the builder's home directory.
+- `tools/release` builds it with the version, in a directory of its own, and
+  packs it with the fonts. Its check refuses a package in which a font that
+  `fonts.js` names is missing.
+- `make jssdk-smoke` draws a Visio page from the packed packages.
+- Two builds of a commit are equal, in other directories and with another
+  cargo home (the `repro` step of `tools/rust-check.sh`). Not compared:
+  builds on Linux and on macOS.
 
 ## Not tested
 

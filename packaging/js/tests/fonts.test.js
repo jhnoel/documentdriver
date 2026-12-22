@@ -1,6 +1,5 @@
 // The fonts of the WebAssembly build: files that only calls that measure
-// or draw a Visio page load, once. A build that holds its fonts (Go's)
-// never asks for them.
+// or draw a Visio page load, once.
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -20,8 +19,6 @@ const page = /** @type {const} */ ({ page: "page0", renderer: "svg" });
 /** @param {Engine} engine */
 const drawing = async (engine) => (await vsdx.create({ ops: [{ op: "object.add", at: "page0", geom: "rect", box: [72, 72, 144, 72], name: "A", html: "<p>Start <b>here</b></p>" }] }, { engine })).document;
 
-const inside = await drawing(new Engine({ wasm: module, fonts: new URL("none/", directory) })).then((d) => d.render(page)).then(() => true, () => false);
-
 /** @param {string} message */
 const unread = (message) => (/** @type {any} */ e) => {
   assert(e instanceof EngineError, String(e));
@@ -37,7 +34,7 @@ it("are the same in the package, the SDK and the program's sources", async () =>
   assert.deepEqual(Object.entries(urls).map(([name, url]) => [name, url.href]), files.map((n) => [n, new URL(`../wasm/fonts/${n}`, import.meta.url).href]));
 });
 
-describe("fonts outside the program", { skip: inside && "this build has its fonts inside" }, () => {
+describe("fonts outside the program", () => {
   /** @type {string[]} */ let asked = [];
   /** What the server does with a font: gives it, or something else. @type {"give" | "refuse" | "page" | "wait"} */ let mode = "give";
   const server = createServer(async (request, response) => {

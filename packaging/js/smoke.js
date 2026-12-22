@@ -1,6 +1,7 @@
 // Checks the installed npm packages (make jssdk-smoke): the native
 // program and the WebAssembly build are found with no setting, report
-// the release's version, and make and edit a document alike.
+// the release's version, make and edit a document alike, and draw a
+// Visio page, for which the WebAssembly build needs its fonts.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -10,7 +11,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const [, , wanted] = process.argv;
-const { Engine, docx, version } = await import("documentdriver");
+const { Engine, docx, version, vsdx } = await import("documentdriver");
 const { open } = await import("documentdriver/docx");
 
 /** @param {any} [engine] */
@@ -20,6 +21,9 @@ async function check(engine) {
   const { matches: [match] } = await document.find("draft");
   const { document: edited } = await document.apply({ change_mode: "direct", ops: [{ op: "text.replace", at: match.id, select: "draft", with: "final" }] });
   assert.equal((await (await open(edited.toBytes(), { engine })).find("final")).matches.length, 1);
+  const { document: drawing } = await vsdx.create({ ops: [{ op: "object.add", at: "page0", geom: "rect", box: [72, 72, 144, 72], name: "A", html: "<p>Start</p>" }] }, { engine });
+  const { content } = await drawing.render({ page: "page0", renderer: "svg" });
+  assert.equal(String.fromCharCode(...content.subarray(1, 4)), "PNG");
   return document.base;
 }
 
