@@ -825,6 +825,16 @@ pub(crate) enum Payload {
     Patch(Rc<Patch>),
 }
 
+impl Payload {
+    /// size returns the length of what the payload writes.
+    pub(crate) fn size(&self) -> u64 {
+        match self {
+            Payload::Data(b) => b.len() as u64,
+            Payload::Patch(p) => p.len() as u64,
+        }
+    }
+}
+
 impl Member {
     /// changed returns what to write when the member's bytes differ from the
     /// original, None when they do not.

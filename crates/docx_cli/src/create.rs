@@ -88,6 +88,7 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
                 ..cli::Error::new(&refused.code, &refused.path, refused.msg)
             }
             .into(),
+            None if err.is(&opc::err_limit()) => cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err),
             None => err,
         }
     })?;

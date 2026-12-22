@@ -52,6 +52,8 @@ mod recognise_test;
 #[cfg(test)]
 mod rels_test;
 #[cfg(test)]
+mod save_limits_test;
+#[cfg(test)]
 mod stored_test;
 #[cfg(test)]
 mod testdeck_test;

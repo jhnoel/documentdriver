@@ -19,7 +19,7 @@ gostd::sentinel! {
 /// Changes are the members of a package, each with what to write in its
 /// place when its bytes changed.
 pub(crate) struct Changes {
-    members: Vec<(Rc<Member>, Option<Payload>)>,
+    pub(crate) members: Vec<(Rc<Member>, Option<Payload>)>,
     /// Anything changed, a deletion included.
     pub(crate) any: bool,
 }
@@ -309,8 +309,11 @@ impl Package {
         self.write_changes(w, &self.pending()?)
     }
 
-    /// writeChanges writes the zip of the members with changes applied.
+    /// writeChanges writes the zip of the members with changes applied. Every
+    /// save goes through it, so it is where one the package's own limits would
+    /// not let be read back is refused (check_save, Limits::check_ratio).
     pub(crate) fn write_changes(&self, w: &mut dyn Write, changes: &Changes) -> Result<()> {
+        self.check_save(changes)?;
         let zr = self.zr.borrow().clone();
         let mut zw = Writer::new(w);
         // Original members in zip order (directory entries included), then
@@ -338,8 +341,8 @@ impl Package {
     /// put writes member m to zw: what change says, else its entry as it is.
     fn put(&self, zw: &mut ZipWriter, m: &Member, change: Option<&Payload>) -> Result<()> {
         let written = match (change, &m.zf) {
-            (Some(Payload::Patch(p)), _) => write_patch(zw, self.header_for(m), p),
-            (Some(Payload::Data(b)), _) => write_member(zw, self.header_for(m), b),
+            (Some(Payload::Patch(p)), _) => write_patch(zw, self.header_for(m), p, self.limits),
+            (Some(Payload::Data(b)), _) => write_member(zw, self.header_for(m), b, self.limits),
             // The input's own member is damaged: say which part.
             (None, Some(zf)) => {
                 return copy_member(zw, &self.zr.borrow(), zf).map_err(|err| {
@@ -354,7 +357,12 @@ impl Package {
             }
             (None, None) => Ok(()), // an added member always has a change
         };
-        written.map_err(|e| gostd::errorf!(wrap e; "opc: writing {}: {e}", m.name))
+        written.map_err(|e| {
+            if e.is(&err_limit()) {
+                return part_error(&m.name, e);
+            }
+            gostd::errorf!(wrap e; "opc: writing {}: {e}", m.name)
+        })
     }
 }
 
@@ -575,8 +583,9 @@ impl Package {
 }
 
 /// writeMember compresses data with the header's method and writes it with
-/// sizes and CRC in the local header (no data descriptor).
-fn write_member(zw: &mut ZipWriter, mut fh: FileHeader, data: &[u8]) -> Result<()> {
+/// sizes and CRC in the local header (no data descriptor). A ratio past l is
+/// refused.
+fn write_member(zw: &mut ZipWriter, mut fh: FileHeader, data: &[u8], l: Limits) -> Result<()> {
     let deflated;
     let body = match fh.method {
         STORE => data,
@@ -590,6 +599,7 @@ fn write_member(zw: &mut ZipWriter, mut fh: FileHeader, data: &[u8]) -> Result<(
     fh.crc32 = crc32(data);
     fh.compressed_size64 = body.len() as u64;
     fh.uncompressed_size64 = data.len() as u64;
+    l.check_ratio(fh.uncompressed_size64, fh.compressed_size64)?;
     zw.create_raw(fh)?;
     Ok(zw.write_all(body)?)
 }
@@ -602,7 +612,7 @@ fn write_member(zw: &mut ZipWriter, mut fh: FileHeader, data: &[u8]) -> Result<(
 /// byte for byte the one writeMember writes for the same content. Memory
 /// over time: the second pass costs a compression, not a copy of the
 /// member.
-fn write_patch(zw: &mut ZipWriter, mut fh: FileHeader, p: &Patch) -> Result<()> {
+fn write_patch(zw: &mut ZipWriter, mut fh: FileHeader, p: &Patch, l: Limits) -> Result<()> {
     let method = fh.method;
     let size = p.len() as u64;
     let mut compressed = size;
@@ -627,6 +637,7 @@ fn write_patch(zw: &mut ZipWriter, mut fh: FileHeader, p: &Patch) -> Result<()> 
     fh.uncompressed_size64 = size;
     fh.compressed_size64 = compressed;
     fh.crc32 = crc;
+    l.check_ratio(size, compressed)?;
     zw.create_raw(fh)?;
     if method == STORE {
         return p.write_to(zw).map(drop);

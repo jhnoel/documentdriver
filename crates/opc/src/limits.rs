@@ -138,6 +138,85 @@ pub(crate) fn member_name(name: &[u8]) -> String {
 /// The most bytes one step of [`Budget::stream`] hands on.
 const CHUNK: i64 = 32 << 10;
 
+impl Package {
+    /// checkSave refuses a save whose package the limits it was opened under
+    /// would not let be read back, with the error reading it would give, from
+    /// the sizes of the changed parts and the directory's of the others: a part
+    /// over MaxPartSize, more than MaxEntries entries, or XML parts (by
+    /// extension: what a reader reads; media it may never open) over
+    /// MaxTotalSize together. An input already over the total is not refused.
+    pub(crate) fn check_save(&self, changes: &Changes) -> Result<()> {
+        let lim = self.limits;
+        let mut entries = self.zr.borrow().file.len() as i64;
+        let (mut before, mut after) = (0u64, 0u64);
+        let mut total = None; // the part that takes the XML parts past MaxTotalSize
+        for (m, change) in &changes.members {
+            let was = m.zf.as_ref().map_or(0, |f| f.uncompressed_size64);
+            let mut now = was;
+            if m.deleted.get() {
+                now = 0;
+                entries -= i64::from(m.zf.is_some());
+            } else if let Some(change) = change {
+                now = change.size();
+                if now > lim.max_part_size as u64 {
+                    let max = lim.max_part_size;
+                    let what = format!("part decompresses to more than {max} bytes");
+                    return Err(part_error(&m.name, limit(what)));
+                }
+                entries += i64::from(m.zf.is_none());
+            }
+            if !matches!(
+                gostd::strings::to_lower(extension(&m.name)).as_str(),
+                "xml" | "rels"
+            ) {
+                continue;
+            }
+            before = before.saturating_add(was);
+            after = after.saturating_add(now);
+            if after > lim.max_total_size as u64 {
+                total = total.or(Some(&m.name));
+            }
+        }
+        if let Some((last, _)) = changes.members.last()
+            && entries > lim.max_entries
+        {
+            // Only an added part takes the count past what open allowed.
+            let what = format!("{entries} zip entries (limit {})", lim.max_entries);
+            return Err(part_error(&last.name, limit(what)));
+        }
+        if let Some(name) = total
+            && before <= lim.max_total_size as u64
+        {
+            let max = lim.max_total_size;
+            let what = format!("parts read decompress to more than {max} bytes in total");
+            return Err(part_error(name, limit(what)));
+        }
+        Ok(())
+    }
+}
+
+/// part_error is a PartError of the part named name.
+pub(crate) fn part_error(name: &str, err: Error) -> Error {
+    Error::of(PartError {
+        name: name.into(),
+        err,
+    })
+}
+
+impl Limits {
+    /// checkRatio refuses a member of n bytes compressed to c whose ratio
+    /// reading it whole would refuse.
+    pub(crate) fn check_ratio(&self, n: u64, c: u64) -> Result<()> {
+        let max = self.max_ratio;
+        if n >= self.ratio_min_size as u64 && n > (max as u64).saturating_mul(c.max(1)) {
+            return Err(limit(format!(
+                "part decompresses at more than {max}:1 ({n} bytes from {c})"
+            )));
+        }
+        Ok(())
+    }
+}
+
 /// budget is the decompressed byte allowance left for one open package. It
 /// also keeps one decompressor, reset for each member, so reading many
 /// small parts does not allocate a window each.
