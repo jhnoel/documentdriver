@@ -1,0 +1,14 @@
+{"format":"pptx",
+ "base": "sha256:1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b",
+ "units": "pt",
+ "new_base": "sha256:b5deaff61deb72b11184d92584ea79e9593225347311885659aaea99b0636b78",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s2","kind":"shape","name":"Shape 2","geom":"gear6","box":[36,36,180,36],"html":"<p lang=\"en-US\">Title</p>"}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"]
+}

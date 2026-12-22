@@ -91,7 +91,7 @@ gostd::sentinel! {
 /// package doc says. Rows after the band are still tokenized (merges and
 /// the used range come after them), but their cells are not kept; with
 /// SkimAfterBand they are lexed without allocating instead.
-pub fn scan(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
+pub fn scan(src: &'static str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
     todo!()
 }
 
@@ -285,7 +285,7 @@ pub struct HeadInfo {
 /// stored dimension and the first sheetView's topLeftCell and pane. The
 /// error is the tokenizer's for malformed XML before sheetData, or
 /// ErrNotWorksheet.
-pub fn read_head(src: &str) -> std::result::Result<HeadInfo, gostd::Error> {
+pub fn read_head(src: &'static str) -> std::result::Result<HeadInfo, gostd::Error> {
     todo!()
 }
 

@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--pretty","message":"xlsx read: --pretty is given twice","hint":"run `documentdriver xlsx help read`"}]}

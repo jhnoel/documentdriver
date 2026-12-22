@@ -1,0 +1,8 @@
+arg xlsx
+arg read
+arg --
+arg in.xlsx
+in 501133742c7745bd95586abdf26c4d4f30ceb3b6282a5e66d2f93d6508ffad7d in.xlsx
+exit 0
+stdout 2cf986d808185aa8f59efd34fc897a48b89ab72ffacf5a6320846316e93f9697
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

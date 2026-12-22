@@ -105,7 +105,10 @@ impl FileHeader {
 /// UTF-8 because other common encodings read it differently.
 fn detect_utf8(s: &[u8]) -> (bool, bool) {
     match std::str::from_utf8(s) {
-        Ok(s) => (true, s.bytes().any(|c| !(0x20..=0x7d).contains(&c) || c == 0x5c)),
+        Ok(s) => (
+            true,
+            s.bytes().any(|c| !(0x20..=0x7d).contains(&c) || c == 0x5c),
+        ),
         Err(_) => (false, false),
     }
 }

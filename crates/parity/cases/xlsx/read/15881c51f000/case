@@ -1,0 +1,11 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --limit
+arg 0
+arg --range
+arg Copy!A1
+in ae4f7e81b022fc3dc89c16c1847576df21333e511595ddcb01e69f0804158213 in.xlsx
+exit 0
+stdout fadcd3cb449882dd062b235b30ee2b2b67f10b44c95827ac2c85a6504653edf8
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

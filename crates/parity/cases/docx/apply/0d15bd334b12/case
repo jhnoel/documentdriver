@@ -1,0 +1,13 @@
+arg docx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --dry-run
+arg in.docx
+arg plan.json
+in db3041e5e6d2c35a7652610e66471acb03547ecb1690c6fc29588e22c9cbea00 in.docx
+in 545943decb734c581abd4fc0b3db3d93c6384910ad207ddc10ffa8075b353e14 plan.json
+ops row.insert
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 7a284f30c176814f3cad31c60f5d2b297e52e7a7cc23518292e0f9064f90d610

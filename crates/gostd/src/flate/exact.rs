@@ -12,7 +12,9 @@ const CHUNK_BITS: u32 = 9;
 const NUM_CHUNKS: usize = 1 << CHUNK_BITS;
 const COUNT_MASK: u32 = 15;
 const VALUE_SHIFT: u32 = 4;
-static CODE_ORDER: [u8; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+static CODE_ORDER: [u8; 19] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 /// Why decoding stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +46,12 @@ struct HuffmanDecoder {
 
 impl HuffmanDecoder {
     const fn new() -> HuffmanDecoder {
-        HuffmanDecoder { min: 0, link_bits: 0, chunks: [0; NUM_CHUNKS], links: Vec::new() }
+        HuffmanDecoder {
+            min: 0,
+            link_bits: 0,
+            chunks: [0; NUM_CHUNKS],
+            links: Vec::new(),
+        }
     }
 
     /// Builds the table for code lengths of at most 15. Returns false when
@@ -82,7 +89,8 @@ impl HuffmanDecoder {
                 let reverse = (j as u16).reverse_bits() >> (16 - CHUNK_BITS);
                 self.chunks[reverse as usize] = (j - link) << VALUE_SHIFT | (CHUNK_BITS + 1);
             }
-            self.links.resize((NUM_CHUNKS - link as usize) << self.link_bits, 0);
+            self.links
+                .resize((NUM_CHUNKS - link as usize) << self.link_bits, 0);
         }
         for (i, &n) in lengths.iter().enumerate() {
             let n = n as u32 & 15;
@@ -99,8 +107,12 @@ impl HuffmanDecoder {
                 }
             } else {
                 let value = self.chunks[reverse & (NUM_CHUNKS - 1)] >> VALUE_SHIFT;
-                let table = &mut self.links[(value as usize) << self.link_bits..][..1 << self.link_bits];
-                for c in table[reverse >> CHUNK_BITS..].iter_mut().step_by(1 << (n - CHUNK_BITS)) {
+                let table =
+                    &mut self.links[(value as usize) << self.link_bits..][..1 << self.link_bits];
+                for c in table[reverse >> CHUNK_BITS..]
+                    .iter_mut()
+                    .step_by(1 << (n - CHUNK_BITS))
+                {
                     *c = chunk;
                 }
             }
@@ -116,16 +128,45 @@ impl HuffmanDecoder {
             return c;
         }
         let i = (b >> CHUNK_BITS) as usize & ((1 << self.link_bits) - 1);
-        self.links.get((c >> VALUE_SHIFT << self.link_bits) as usize | i).copied().unwrap_or(0)
+        self.links
+            .get((c >> VALUE_SHIFT << self.link_bits) as usize | i)
+            .copied()
+            .unwrap_or(0)
     }
 }
 
 /// The length less 3 and extra bits of each length code from 257; codes
 /// 286 and 287 are invalid.
 static LENGTHS: [(u16, u8); 29] = [
-    (3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (10, 0), (11, 1), (13, 1), (15, 1), (17, 1), (19, 2), (23, 2),
-    (27, 2), (31, 2), (35, 3), (43, 3), (51, 3), (59, 3), (67, 4), (83, 4), (99, 4), (115, 4), (131, 5), (163, 5), (195, 5),
-    (227, 5), (258, 0),
+    (3, 0),
+    (4, 0),
+    (5, 0),
+    (6, 0),
+    (7, 0),
+    (8, 0),
+    (9, 0),
+    (10, 0),
+    (11, 1),
+    (13, 1),
+    (15, 1),
+    (17, 1),
+    (19, 2),
+    (23, 2),
+    (27, 2),
+    (31, 2),
+    (35, 3),
+    (43, 3),
+    (51, 3),
+    (59, 3),
+    (67, 4),
+    (83, 4),
+    (99, 4),
+    (115, 4),
+    (131, 5),
+    (163, 5),
+    (195, 5),
+    (227, 5),
+    (258, 0),
 ];
 
 /// The base distance and extra bits of distance code `d` below 30.
@@ -223,7 +264,11 @@ impl Exact {
             if start < end {
                 let cut = end.min(start.saturating_add(max));
                 self.to_read.0 = cut;
-                let err = if cut == end { self.stop.map(Stop::error) } else { None };
+                let err = if cut == end {
+                    self.stop.map(Stop::error)
+                } else {
+                    None
+                };
                 return (&self.hist[start..cut], err);
             }
             if let Some(s) = self.stop {
@@ -284,7 +329,11 @@ impl Exact {
 
     /// The next symbol of `h`, reading no byte more than it takes (or its
     /// shortest code, if longer).
-    fn sym(&mut self, input: &[u8], h: fn(&Exact) -> &HuffmanDecoder) -> std::result::Result<u32, Stop> {
+    fn sym(
+        &mut self,
+        input: &[u8],
+        h: fn(&Exact) -> &HuffmanDecoder,
+    ) -> std::result::Result<u32, Stop> {
         let mut n = h(self).min;
         loop {
             self.need(input, n)?;

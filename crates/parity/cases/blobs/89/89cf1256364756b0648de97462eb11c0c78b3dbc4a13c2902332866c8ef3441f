@@ -1,0 +1,1 @@
+{"ops":[{"op":"cell.set","at":"Budget!B1","value":"=A1*2"}]}

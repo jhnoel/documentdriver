@@ -23,17 +23,17 @@ pub(crate) fn new_bookmark_name(name: &str, field: &str) -> String {
 pub(crate) const EXISTING_BOOKMARK_MSG: &str = "at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them";
 
 /// newNameRule returns the rule checking a new bookmark name field.
-pub(crate) fn new_name_rule<T: Clone + 'static>(field: &str, name: &mut dyn FnMut(&mut T) -> String, example: &str) -> Rule {
+pub(crate) fn new_name_rule<T: Clone + 'static>(field: &str, name: impl Fn(&T) -> String + 'static, example: &str) -> Rule {
     todo!()
 }
 
 /// existingNameRule returns the rule checking an existing bookmark address.
-pub(crate) fn existing_name_rule<T: Clone + 'static>(at: &mut dyn FnMut(&mut T) -> BookmarkAddress, example: &str) -> Rule {
+pub(crate) fn existing_name_rule<T: Clone + 'static>(at: impl Fn(&T) -> BookmarkAddress + 'static, example: &str) -> Rule {
     todo!()
 }
 
 /// selectRules is validate_bookmark_select.
-pub(crate) fn select_rules<T: Clone + 'static>(sel: &mut dyn FnMut(&mut T) -> (String, Whole), op: &str, head: &str) -> Vec<Rule> {
+pub(crate) fn select_rules<T: Clone + 'static>(sel: impl Fn(&T) -> (String, Whole) + 'static, op: &str, head: &str) -> Vec<Rule> {
     todo!()
 }
 
@@ -90,7 +90,7 @@ pub(crate) fn comment_reply_rules() -> Vec<Rule> {
 /// whose selection is revision.convert_to_formatting's: one revision, all
 /// of them or the revisions of some paragraphs, the last two narrowed to
 /// one author's by author.
-pub(crate) fn revision_rules<T: Clone + 'static>(get: &mut dyn FnMut(&mut T) -> (RevisionScope, bool, RevisionAuthor), op: &str) -> Vec<Rule> {
+pub(crate) fn revision_rules<T: Clone + 'static>(get: impl Fn(&T) -> (RevisionScope, bool, RevisionAuthor) + 'static, op: &str) -> Vec<Rule> {
     todo!()
 }
 

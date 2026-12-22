@@ -61,37 +61,77 @@ pub struct Rejection {
 
 impl gostd::ErrorValue for Rejection {
     fn message(&self) -> String {
-        todo!()
+        self.msg.clone()
     }
 }
 
-/// reject returns a Rejection with a code, field and formatted message.
-pub(crate) fn reject(code: &str, field: &str, msg: impl Into<String>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+impl From<Rejection> for gostd::Error {
+    /// The refusal as an error, so that `?` and `.into()` return it.
+    fn from(r: Rejection) -> gostd::Error {
+        gostd::Error::of(r)
+    }
+}
+
+/// reject returns a Rejection with a code, field and message, as the
+/// error to return: `return Err(reject("not_found", "at", format!(..)))`.
+pub(crate) fn reject(code: &str, field: &str, msg: impl Into<String>) -> gostd::Error {
+    Rejection { code: code.into(), field: field.into(), msg: msg.into(), ..Default::default() }.into()
+}
+
+/// rejection is the Rejection in err's chain (Go's
+/// `errors.AsType[*Rejection]`).
+pub(crate) fn rejection(err: &gostd::Error) -> Option<Rejection> {
+    err.with_as(Rejection::clone)
+}
+
+/// amend_rejection returns err with f applied to its Rejection (Go sets
+/// the field through the pointer errors.AsType finds); any other error
+/// is returned unchanged.
+pub(crate) fn amend_rejection(err: gostd::Error, f: impl FnOnce(&mut Rejection)) -> gostd::Error {
+    match rejection(&err) {
+        Some(mut r) => {
+            f(&mut r);
+            r.into()
+        }
+        None => err,
+    }
 }
 
 /// withMatches sets the number of matches on err, an ambiguous
 /// refusal, and returns it; any other error is returned unchanged.
-pub(crate) fn with_matches(err: &gostd::Error, n: i64) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn with_matches(err: gostd::Error, n: i64) -> gostd::Error {
+    amend_rejection(err, |r| r.matches = n)
 }
 
 /// IsRejection reports whether err is an operation's refusal rather than
 /// a failure of the engine.
 pub fn is_rejection(err: &gostd::Error) -> bool {
-    todo!()
+    err.find::<Rejection>().is_some()
 }
 
 impl Env {
+    /// work is the plan's working copy (ws), which the runner always sets.
+    pub fn work(&self) -> &Rc<docx_edit::Workspace> {
+        self.ws.as_ref().expect("the runner sets the workspace")
+    }
+
+    /// reviser is the operation's Reviser (rev), which the runner always
+    /// sets.
+    pub fn reviser(&self) -> &Rc<docx_revise::Reviser> {
+        self.rev.as_ref().expect("the runner sets the reviser")
+    }
+
     /// Story opens a region over the content of root, a story's container in
     /// part, declaring it and every unit inside it before anything changes.
     pub fn story(&self, part: &str, root: Node) -> Rc<ooxml_edit::Handle> {
-        todo!()
+        self.work().core().story(part, part, root)
     }
 
     /// Main returns the main document part's name and working tree.
     pub fn main(&self) -> std::result::Result<(String, Rc<docx_model::XML>), gostd::Error> {
-        todo!()
+        let part = self.work().document_part();
+        let doc = self.work().tree(&part)?;
+        Ok((part, Rc::new(docx_model::XML { doc })))
     }
 
     /// ReadModel returns the read model over the working copy as it stands,
@@ -101,13 +141,23 @@ impl Env {
     /// it again. Untouched parts are read only when a view asks for them, so a
     /// damaged member nothing reads fails nothing.
     pub fn read_model(&self) -> Rc<docx_model::Package> {
-        todo!()
+        docx_model::open_package(&self.work().package())
     }
 
     /// wordParts returns the working trees of the package's WordprocessingML
     /// parts but the main document and the numbering part: word/*.xml parts
     /// that parse (lists.rs referenced_num_ids).
     pub(crate) fn word_parts(&self, main: &str, numbering: &str) -> Vec<Node> {
-        todo!()
+        let mut roots = Vec::new();
+        for name in self.work().package().names() {
+            let n = name.strip_prefix('/').unwrap_or(&name);
+            if n == main || n == numbering || !n.starts_with("word/") || !n.ends_with(".xml") {
+                continue;
+            }
+            if let Ok(Some(doc)) = self.work().tree(&name) {
+                roots.extend(doc.root());
+            }
+        }
+        roots
     }
 }

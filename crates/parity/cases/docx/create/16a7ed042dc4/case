@@ -1,0 +1,10 @@
+arg docx
+arg create
+arg -
+arg -o
+arg out.docx
+stdin 7da9c0c96004218d817b8f48959dfc693c27438538d2d5851d55578d064f7f90
+ops text.replace
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr e4a3d2eca744474603cbdccd2590ec02c76dd9df7c60a84a2919cbbb3177ed6e

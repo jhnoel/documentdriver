@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"operation_failed","path":"ops[0].html","message":"footer.set does not change a table: send the table back as read shows it, with the same paragraphs before it"}]}

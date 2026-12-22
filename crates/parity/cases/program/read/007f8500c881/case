@@ -1,0 +1,8 @@
+arg read
+arg in.xlsx
+in e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 in.xlsx
+in 7e507f5ad5cecbafc87d686ccf116bfcc97a9450209aec7ec775bc43617c3038 plan.json
+ops cell.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 6efc3bd1525d5daf90e4dc7a2031254e723e08abe8cbecab48f6bb2baa582281

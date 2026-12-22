@@ -78,7 +78,10 @@ impl Decoder {
         self.err = None;
     }
 
-    /// The number of input bytes consumed.
+    /// The number of input bytes consumed. At the end of the stream it is
+    /// Go's: up to the last byte the stream has a bit in. Between portions
+    /// it can be a byte short of Go's, or past it by the next block's
+    /// header, which miniz_oxide reads before it hands out a full window.
     pub fn consumed(&self) -> usize {
         self.pos
     }
@@ -101,14 +104,21 @@ impl Decoder {
         let (start, end) = self.to_read;
         let cut = end.min(start.saturating_add(max));
         self.to_read.0 = cut;
-        (&self.window[start..cut], if cut == end { self.err.clone() } else { None })
+        (
+            &self.window[start..cut],
+            if cut == end { self.err.clone() } else { None },
+        )
     }
 
     /// Decodes until the window is full or the stream stops.
     fn fill(&mut self, input: &[u8]) {
         // In the first window the flag makes miniz_oxide refuse a match
         // that starts before the output; later every distance is valid.
-        let flags = if self.first { TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF } else { 0 };
+        let flags = if self.first {
+            TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF
+        } else {
+            0
+        };
         let rest = input.get(self.pos..).unwrap_or(&[]);
         let (status, read, n) = decompress(&mut self.state, rest, &mut self.window, self.wr, flags);
         self.pos += read;
@@ -121,7 +131,12 @@ impl Decoder {
                 self.first = false;
             }
             TINFLStatus::Done => self.err = Some(err_eof()),
-            _ => self.err = Some(go_error(input, self.produced + (WINDOW_SIZE - self.wr) as u64)),
+            _ => {
+                self.err = Some(go_error(
+                    input,
+                    self.produced + (WINDOW_SIZE - self.wr) as u64,
+                ))
+            }
         }
     }
 }
@@ -153,7 +168,10 @@ pub struct Reader<'a> {
 impl<'a> Reader<'a> {
     /// A reader of the stream at the start of `input`.
     pub fn new(input: &'a [u8]) -> Reader<'a> {
-        Reader { d: Decoder::new(), input }
+        Reader {
+            d: Decoder::new(),
+            input,
+        }
     }
     /// Go's `Read`, as [`Decoder::read`].
     pub fn read(&mut self, p: &mut [u8]) -> (usize, Option<Error>) {

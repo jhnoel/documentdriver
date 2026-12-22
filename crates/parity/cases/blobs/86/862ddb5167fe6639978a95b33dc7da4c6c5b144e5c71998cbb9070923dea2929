@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"invalid_operation","path":"ops[0].refers_to","message":"refers_to holds the character U+001F at byte 2, which a document cannot store (XML has no such character)","span":{"line":1,"column":53,"end_line":1,"end_column":66}}]}

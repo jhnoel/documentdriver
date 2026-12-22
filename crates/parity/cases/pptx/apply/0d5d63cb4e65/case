@@ -1,0 +1,17 @@
+arg pptx
+arg apply
+arg in.pptx
+arg plan.json
+arg -o
+arg out.pptx
+arg --seed
+arg 5
+arg --clock
+arg 2026-01-02T03:04:05Z
+in 7a11bf1afa905caaeed09026aa998d01653ab85212a3b1f9d6c89a74f73d18b8 in.pptx
+in ee8f60c374de4129c3cdd441d068d904a6c7fd3ee9900f99e6a3b825d0f86a03 plan.json
+ops object.duplicate
+exit 0
+stdout 0cf44d197ea469936aa497ed213e8e721de2e54bc537ddbfc05e5a46c3231793
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 3cf1205ad11c29da119dc75fea8d91a48ef6674be23e26f7c06b0c050d2e1a1f out.pptx

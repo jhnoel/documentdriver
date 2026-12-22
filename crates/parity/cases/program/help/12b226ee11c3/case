@@ -1,0 +1,6 @@
+arg help
+arg docx
+arg comment.reply
+exit 0
+stdout a143a43a427036ac28642f95e506d819093d92b0b77b7007f7d91afdf555c592
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

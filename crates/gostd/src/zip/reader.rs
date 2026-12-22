@@ -159,7 +159,13 @@ fn read_directory_header(r: &mut &[u8]) -> std::result::Result<(FileHeader, i64)
         }
         // The zip64 values stand in for the 32-bit ones that are maxed out.
         let mut field = ReadBuf(field);
-        let mut next = || if field.0.len() < 8 { Err(Bad::Format) } else { Ok(field.u64()) };
+        let mut next = || {
+            if field.0.len() < 8 {
+                Err(Bad::Format)
+            } else {
+                Ok(field.u64())
+            }
+        };
         if f.uncompressed_size == u32::MAX {
             f.uncompressed_size64 = next()?;
         }
@@ -177,8 +183,11 @@ fn read_directory_header(r: &mut &[u8]) -> std::result::Result<(FileHeader, i64)
 /// fit after it.
 fn find_signature(b: &[u8]) -> Option<usize> {
     let last = b.len().checked_sub(DIRECTORY_END_LEN)?;
-    let i = (0..=last).rev().find(|&i| b[i..].starts_with(b"PK\x05\x06"))?;
-    let n = u16::from_le_bytes([b[i + DIRECTORY_END_LEN - 2], b[i + DIRECTORY_END_LEN - 1]]) as usize;
+    let i = (0..=last)
+        .rev()
+        .find(|&i| b[i..].starts_with(b"PK\x05\x06"))?;
+    let n =
+        u16::from_le_bytes([b[i + DIRECTORY_END_LEN - 2], b[i + DIRECTORY_END_LEN - 1]]) as usize;
     (n + DIRECTORY_END_LEN + i <= b.len()).then_some(i)
 }
 
@@ -191,7 +200,10 @@ impl Archive {
                 None => errors::new("bytes.Reader.ReadAt: negative offset"),
             });
         };
-        self.data.get(off..).and_then(|b| b.first_chunk::<N>()).ok_or_else(err_eof)
+        self.data
+            .get(off..)
+            .and_then(|b| b.first_chunk::<N>())
+            .ok_or_else(err_eof)
     }
 
     /// What an `io.SectionReader` of `n` bytes at `off` reads: less at the
@@ -199,7 +211,11 @@ impl Archive {
     fn section(&self, off: i64, n: i64) -> &[u8] {
         let len = self.data.len();
         let start = usize::try_from(off).map_or(len, |o| o.min(len));
-        let end = if n < 0 { len } else { off.saturating_add(n).clamp(start as i64, len as i64) as usize };
+        let end = if n < 0 {
+            len
+        } else {
+            off.saturating_add(n).clamp(start as i64, len as i64) as usize
+        };
         &self.data[start..end]
     }
 
@@ -233,11 +249,11 @@ impl Archive {
             None => return Err(errors::new("zip: invalid comment length")),
         };
         let mut end = end as i64;
-        if d.records == 0xffff || d.size == 0xffff_ffff || d.offset == 0xffff_ffff {
-            if let Some(p) = self.find_directory64_end(end)? {
-                end = p;
-                self.read_directory64_end(p, &mut d)?;
-            }
+        if (d.records == 0xffff || d.size == 0xffff_ffff || d.offset == 0xffff_ffff)
+            && let Some(p) = self.find_directory64_end(end)?
+        {
+            end = p;
+            self.read_directory64_end(p, &mut d)?;
         }
         if d.size > i64::MAX as u64 || d.offset > i64::MAX as u64 {
             return Err(err_format());
@@ -292,7 +308,10 @@ impl Reader {
     /// [`Reader::new`] for the content of the file `path`, which the errors
     /// of a read name.
     pub fn with_path(data: Rc<Vec<u8>>, path: &str) -> Result<Reader> {
-        Reader::open(Archive { data, path: Some(path.to_string()) })
+        Reader::open(Archive {
+            data,
+            path: Some(path.to_string()),
+        })
     }
 
     /// Go's `zip.OpenReader`; the file is read whole.
@@ -322,14 +341,20 @@ impl Reader {
         if file.len() as u16 != end.records as u16 {
             return Err(bad.error());
         }
-        Ok(Reader { file, comment: end.comment })
+        Ok(Reader {
+            file,
+            comment: end.comment,
+        })
     }
 }
 
 impl File {
     /// The length of the local header before the data.
     fn find_body_offset(&self) -> Result<i64> {
-        let mut b = ReadBuf(self.archive.read_at::<FILE_HEADER_LEN>(self.header_offset)?);
+        let mut b = ReadBuf(
+            self.archive
+                .read_at::<FILE_HEADER_LEN>(self.header_offset)?,
+        );
         if b.u32() != FILE_HEADER_SIGNATURE {
             return Err(err_format());
         }
@@ -345,7 +370,9 @@ impl File {
     /// The compressed data, Go's `OpenRaw`: shorter than the header says
     /// when the archive ends first.
     pub fn open_raw(&self) -> Result<&[u8]> {
-        Ok(self.archive.section(self.data_offset()?, self.header.compressed_size64 as i64))
+        Ok(self
+            .archive
+            .section(self.data_offset()?, self.header.compressed_size64 as i64))
     }
 
     /// A reader of the content that checks its size and CRC-32, Go's
@@ -357,17 +384,26 @@ impl File {
         } else {
             match self.method {
                 STORE => Source::Store(raw),
-                DEFLATE => Source::Deflate(Box::new(Decoder::new()), raw),
+                DEFLATE => Source::Deflate(Box::default(), raw),
                 _ => return Err(err_algorithm()),
             }
         };
         let descriptor = if self.has_data_descriptor() {
-            let at = self.data_offset()?.wrapping_add(self.compressed_size64 as i64);
+            let at = self
+                .data_offset()?
+                .wrapping_add(self.compressed_size64 as i64);
             Some(self.archive.section(at, DATA_DESCRIPTOR_LEN as i64))
         } else {
             None
         };
-        Ok(FileReader { f: self, source, descriptor, crc: Crc32::new(), n: 0, err: None })
+        Ok(FileReader {
+            f: self,
+            source,
+            descriptor,
+            crc: Crc32::new(),
+            n: 0,
+            err: None,
+        })
     }
 
     /// The whole content through [`File::open`], never more than the header

@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--range","message":"xlsx find: unknown flag --range","hint":"run `documentdriver xlsx help find`"}]}

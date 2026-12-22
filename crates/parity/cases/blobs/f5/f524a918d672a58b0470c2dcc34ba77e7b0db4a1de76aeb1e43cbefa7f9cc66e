@@ -1,0 +1,14 @@
+{"format":"pptx",
+ "base": "sha256:1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b",
+ "units": "pt",
+ "new_base": "sha256:af1ce01cbef20b5e9ef174f587617ad790b91d40d46e4ff04513ac020fb2cc22",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s3","kind":"other","type":"table","name":"Table 3","box":[72,108,480,87.6],"cols":[160,160,160],"rows":[29.2,29.2,29.2],"cells":[[{"html":"<p lang=\"en-US\">Wide</p>","column_span":2},{"merged":true},{"html":"<p lang=\"en-US\">r1c3</p>"}],[{"html":"<p lang=\"en-US\">r2c1</p>"},{"html":"<p lang=\"en-US\">r2c2</p>"},{"html":"<p lang=\"en-US\">Tall</p>","row_span":2}],[{"html":"<p></p><p>law 1950</p>"},{},{"merged":true}]]}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"]
+}

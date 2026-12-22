@@ -1,0 +1,1 @@
+{"ops":[{"op":"range.set_conditional_format","at":"Shared!D20","rules":[{"type":"cell_is","priority":1,"operator":"equal","formulas":["=\"A\""]}]},{"op":"range.set_conditional_format","at":"Shared!A7:D7","rules":[{"type":"expression","priority":4,"formulas":["=AND(A$6<>\"Growth\",A$6<>\"\")"],"dxf":{"bold":true,"italic":false,"border":"thin"},"stop_if_true":true}]}]}

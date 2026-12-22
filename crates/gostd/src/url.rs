@@ -23,7 +23,7 @@ impl ErrorValue for Error {
     }
 }
 
-/// `url.EscapeError`: a malformed percent escape.
+/// `url.EscapeError`: a malformed percent escape, held quoted (its bytes may not be UTF-8).
 pub struct EscapeError(pub String);
 impl ErrorValue for EscapeError {
     fn message(&self) -> String {

@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"slide1/s3/column:1: the table's width would be 54546084633800 EMU, outside the 0 EMU to 27273042316900 EMU a table frame holds"}]}

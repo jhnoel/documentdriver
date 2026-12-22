@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"not_found","path":"ops[0].at","message":"bad address: no slide \"slide4\" in the presentation's slide list","hint":"slides are as `documentdriver pptx read` lists them, such as slide3"}]}

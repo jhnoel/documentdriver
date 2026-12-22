@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"operation_failed","path":"ops[0].rules","message":"the priorities name rules of several conditional formats at the range: give those of one block, as read lists it (range.delete_conditional_format removes them all)","detail":"Shared!E5"}]}

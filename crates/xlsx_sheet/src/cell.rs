@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// RawCell is one <c> of sheetData as stored, before interpretation: no
 /// shared string is resolved, no style is applied, no number is parsed,
@@ -59,7 +55,7 @@ impl RawCell {
     /// string and no formula (a style-only cell). The used range and --limit
     /// count only cells that are not Empty (survey R13).
     pub fn empty(&self) -> bool {
-        todo!()
+        !self.has_v && !self.has_is && !self.f.present
     }
 }
 

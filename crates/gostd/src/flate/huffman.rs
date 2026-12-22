@@ -14,16 +14,23 @@ const EOB: usize = END_BLOCK_MARKER as usize;
 const MAX_INT32: i64 = i32::MAX as i64;
 
 /// The extra bits of each length code.
-pub(super) static LENGTH_EXTRA_BITS: [u8; 32] =
-    [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0, 0, 0, 0];
+pub(super) static LENGTH_EXTRA_BITS: [u8; 32] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0, 0, 0, 0,
+];
 /// The length less 3 each length code starts at.
-static LENGTH_BASE: [u8; 32] =
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 255, 0, 0, 0];
+static LENGTH_BASE: [u8; 32] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 112, 128,
+    160, 192, 224, 255, 0, 0, 0,
+];
 /// The extra bits of each offset code.
-pub(super) static OFFSET_EXTRA_BITS: [u8; 32] =
-    [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14];
+pub(super) static OFFSET_EXTRA_BITS: [u8; 32] = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13, 14, 14,
+];
 /// The order code length codes are written in.
-static CODEGEN_ORDER: [u8; CODEGEN_CODE_COUNT] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+static CODEGEN_ORDER: [u8; CODEGEN_CODE_COUNT] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 /// A code: its bits, reversed, above bit 8, and its length below.
 type HCode = u32;
@@ -76,7 +83,11 @@ static HUFF_OFFSET: [HCode; SLOTS] = {
 
 /// The bits `freq` takes in `codes`.
 fn bit_length(codes: &[HCode; SLOTS], freq: &[u16]) -> i64 {
-    codes.iter().zip(freq).map(|(&c, &f)| code_len(c) as i64 * f as i64).sum()
+    codes
+        .iter()
+        .zip(freq)
+        .map(|(&c, &f)| code_len(c) as i64 * f as i64)
+        .sum()
 }
 
 /// A Huffman code made from a histogram.
@@ -99,7 +110,9 @@ impl HuffmanEncoder {
 
     /// The bits `b` takes, counting 1 for a byte without a code.
     pub(super) fn bit_length_raw(&self, b: &[u8]) -> i64 {
-        b.iter().map(|&f| code_len(self.codes[f as usize]).max(1) as i64).sum()
+        b.iter()
+            .map(|&f| code_len(self.codes[f as usize]).max(1) as i64)
+            .sum()
     }
 
     /// The bits `freq` takes, or MAX_INT32 when a symbol has no code.
@@ -130,7 +143,11 @@ impl HuffmanEncoder {
             levels[level] = LevelInfo {
                 last_freq: freq(1),
                 next_char_freq: freq(2),
-                next_pair_freq: if level == 1 { i32::MAX } else { freq(0) + freq(1) },
+                next_pair_freq: if level == 1 {
+                    i32::MAX
+                } else {
+                    freq(0) + freq(1)
+                },
                 needed: 0,
             };
             leaf_counts[level][level] = 2;
@@ -155,7 +172,11 @@ impl HuffmanEncoder {
                 l.last_freq = l.next_char_freq;
                 leaf_counts[level][level] = k;
                 let e = list[k as usize];
-                l.next_char_freq = if e & 0xffff < 0xffff { (e >> 16) as i32 } else { i32::MAX };
+                l.next_char_freq = if e & 0xffff < 0xffff {
+                    (e >> 16) as i32
+                } else {
+                    i32::MAX
+                };
             } else {
                 // The next item is a pair from the level below.
                 l.last_freq = l.next_pair_freq;
@@ -299,10 +320,15 @@ impl BitWriter {
 
     /// Reports whether the current tables have a code for every symbol of `t`.
     fn can_reuse(&self, t: &Tokens) -> bool {
-        let covers = |freq: &[u16], codes: &[HCode]| freq.iter().zip(codes).all(|(&f, &c)| f == 0 || c != 0);
-        covers(&t.off_hist[..OFFSET_CODE_COUNT], &self.offset_encoding.codes)
-            && covers(&t.extra_hist[..LITERAL_COUNT - 256], &self.literal_encoding.codes[256..])
-            && covers(&t.lit_hist, &self.literal_encoding.codes)
+        let covers =
+            |freq: &[u16], codes: &[HCode]| freq.iter().zip(codes).all(|(&f, &c)| f == 0 || c != 0);
+        covers(
+            &t.off_hist[..OFFSET_CODE_COUNT],
+            &self.offset_encoding.codes,
+        ) && covers(
+            &t.extra_hist[..LITERAL_COUNT - 256],
+            &self.literal_encoding.codes[256..],
+        ) && covers(&t.lit_hist, &self.literal_encoding.codes)
     }
 
     #[inline]
@@ -350,8 +376,15 @@ impl BitWriter {
         self.codegen_freq = [0; CODEGEN_CODE_COUNT];
         let codegen = &mut self.codegen;
         let freq = &mut self.codegen_freq;
-        let off = if huff_offset { &HUFF_OFFSET } else { &self.offset_encoding.codes };
-        for (g, &c) in codegen[..literals].iter_mut().zip(&self.literal_encoding.codes) {
+        let off = if huff_offset {
+            &HUFF_OFFSET
+        } else {
+            &self.offset_encoding.codes
+        };
+        for (g, &c) in codegen[..literals]
+            .iter_mut()
+            .zip(&self.literal_encoding.codes)
+        {
             *g = code_len(c) as u8;
         }
         for (g, &c) in codegen[literals..literals + offsets].iter_mut().zip(off) {
@@ -419,7 +452,11 @@ impl BitWriter {
             n -= 1;
         }
         let f = |i: usize| self.codegen_freq[i] as i64;
-        let size = 3 + 5 + 5 + 4 + 3 * n as i64
+        let size = 3
+            + 5
+            + 5
+            + 4
+            + 3 * n as i64
             + bit_length(&self.codegen_encoding.codes, &self.codegen_freq)
             + f(16) * 2
             + f(17) * 3
@@ -435,18 +472,27 @@ impl BitWriter {
 
     /// The extra bits of the block's matches.
     fn extra_bit_size(&self) -> i64 {
-        let sum = |freq: &[u16], bits: &[u8]| -> i64 { freq.iter().zip(bits).map(|(&n, &b)| n as i64 * b as i64).sum() };
+        let sum = |freq: &[u16], bits: &[u8]| -> i64 {
+            freq.iter()
+                .zip(bits)
+                .map(|(&n, &b)| n as i64 * b as i64)
+                .sum()
+        };
         sum(&self.literal_freq[257..LITERAL_COUNT], &LENGTH_EXTRA_BITS)
             + sum(&self.offset_freq[..OFFSET_CODE_COUNT], &OFFSET_EXTRA_BITS)
     }
 
     fn fixed_size(&self, extra_bits: i64) -> i64 {
-        3 + bit_length(&FIXED_LITERAL, &self.literal_freq) + bit_length(&FIXED_OFFSET, &self.offset_freq) + extra_bits
+        3 + bit_length(&FIXED_LITERAL, &self.literal_freq)
+            + bit_length(&FIXED_OFFSET, &self.offset_freq)
+            + extra_bits
     }
 
     /// The bits `input` takes stored, when one block can hold it.
     fn stored_size(input: Option<&[u8]>) -> Option<i64> {
-        input.filter(|b| b.len() <= MAX_STORE_BLOCK_SIZE).map(|b| (b.len() as i64 + 5) * 8)
+        input
+            .filter(|b| b.len() <= MAX_STORE_BLOCK_SIZE)
+            .map(|b| (b.len() as i64 + 5) * 8)
     }
 
     fn write_dynamic_header(&mut self, literals: usize, offsets: usize, codegens: usize) {
@@ -513,7 +559,12 @@ impl BitWriter {
 
     /// Writes a block of tokens whose source is `input` in the smallest of
     /// the forms Go considers; `sync` ends the block.
-    pub(super) fn write_block_dynamic(&mut self, tokens: &mut Tokens, input: Option<&[u8]>, sync: bool) {
+    pub(super) fn write_block_dynamic(
+        &mut self,
+        tokens: &mut Tokens,
+        input: Option<&[u8]>,
+        sync: bool,
+    ) {
         if sync {
             tokens.add_eob();
         } else {
@@ -531,21 +582,25 @@ impl BitWriter {
 
         let (literals, offsets) = self.index_tokens(tokens);
         let stored = Self::stored_size(input);
-        let extra_bits = if stored.is_some() || self.prev_header > 0 { self.extra_bit_size() } else { 0 };
+        let extra_bits = if stored.is_some() || self.prev_header > 0 {
+            self.extra_bit_size()
+        } else {
+            0
+        };
         let stored_fits = |size: i64| stored.is_some_and(|s| s <= size);
 
         // Reuse the previous table?
         if self.prev_header > 0 {
             let mut new_size = self.prev_header + tokens.estimated_bits();
-            new_size += code_len(self.literal_encoding.codes[EOB]) as i64 + (new_size >> self.log_new_table_penalty);
+            new_size += code_len(self.literal_encoding.codes[EOB]) as i64
+                + (new_size >> self.log_new_table_penalty);
             let reuse_size = self.dynamic_reuse_size() + extra_bits;
-            let size;
-            if new_size < reuse_size {
+            let size = if new_size < reuse_size {
                 self.end_block();
-                size = new_size;
+                new_size
             } else {
-                size = reuse_size;
-            }
+                reuse_size
+            };
             if tokens.n < MAX_PREDEFINED_TOKENS && self.fixed_size(extra_bits) + 7 < size {
                 if stored_fits(size) {
                     self.write_stored(input);
@@ -563,8 +618,10 @@ impl BitWriter {
         // A new table?
         if self.prev_header == 0 {
             self.literal_freq[EOB] = 1;
-            self.literal_encoding.generate(&self.literal_freq[..LITERAL_COUNT], 15);
-            self.offset_encoding.generate(&self.offset_freq[..OFFSET_CODE_COUNT], 15);
+            self.literal_encoding
+                .generate(&self.literal_freq[..LITERAL_COUNT], 15);
+            self.offset_encoding
+                .generate(&self.offset_freq[..OFFSET_CODE_COUNT], 15);
             self.generate_codegen(literals, offsets, false);
             let (header, codegens) = self.header_size();
             let size = header + self.dynamic_reuse_size() + extra_bits;
@@ -684,17 +741,29 @@ impl BitWriter {
             }
         }
         self.literal_freq[EOB] = 1;
-        self.tmp_lit_encoding.generate(&self.literal_freq[..LITERALS], 15);
-        let mut est_bits = self.tmp_lit_encoding.can_encode_len(&self.literal_freq[..LITERALS]);
+        self.tmp_lit_encoding
+            .generate(&self.literal_freq[..LITERALS], 15);
+        let mut est_bits = self
+            .tmp_lit_encoding
+            .can_encode_len(&self.literal_freq[..LITERALS]);
         if est_bits < MAX_INT32 {
-            est_bits += if self.prev_header == 0 { GUESS_HEADER_SIZE_BITS } else { self.prev_header };
+            est_bits += if self.prev_header == 0 {
+                GUESS_HEADER_SIZE_BITS
+            } else {
+                self.prev_header
+            };
             est_bits += est_bits >> self.log_new_table_penalty;
         }
         if stored.is_some_and(|s| s <= est_bits) {
             self.write_stored(Some(input));
             return;
         }
-        if self.prev_header > 0 && est_bits < self.literal_encoding.can_encode_len(&self.literal_freq[..256]) {
+        if self.prev_header > 0
+            && est_bits
+                < self
+                    .literal_encoding
+                    .can_encode_len(&self.literal_freq[..256])
+        {
             self.end_block();
         }
         if self.prev_header == 0 {

@@ -1,0 +1,1 @@
+{"format":"xlsx","base":"sha256:008f9c4f032aff3fb580c53356ed3b0841eeab7ed8a9f4f64cf836fb0c3077fa","new_base":"sha256:cf6b350d1b1149ebc18363102be550e30f89e5a842296b1a8e086a58a4a64b87","dry_run":false,"saved":"out.xlsx","aliases":{},"changed":[{"id":"Sheet1!A3","cells":{"A3":{"date":"2024-03-01"}}}],"deleted":[],"hazards":[],"parts":["/xl/styles.xml","/xl/worksheets/sheet1.xml"]}

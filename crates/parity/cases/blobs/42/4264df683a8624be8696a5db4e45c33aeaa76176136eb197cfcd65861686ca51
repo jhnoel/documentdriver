@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"invalid_operation","path":"ops[0].columns","message":"each column must be a column letter inside at","span":{"line":1,"column":70,"end_line":1,"end_column":104}}]}
