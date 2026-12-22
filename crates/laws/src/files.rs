@@ -19,6 +19,11 @@ impl TempDir {
         TempDir(dir)
     }
 
+    /// path is the directory's path.
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
     /// file is the path of name in the directory.
     pub fn file(&self, name: &str) -> String {
         self.0.join(name).to_str().expect("a UTF-8 temporary path").to_string()

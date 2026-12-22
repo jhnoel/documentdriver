@@ -265,6 +265,26 @@ fn save_as() {
 }
 
 #[test]
+fn saved_digest() {
+    let path = quirky();
+    let sum = |path: &str| Some(gostd::hash::sha256(&fs::read(path).unwrap()));
+    let p = must_open(&path);
+    p.save_as(&(temp_dir() + "/first.pptx")).unwrap();
+    assert_eq!(p.saved_digest(), None, "nobody asked");
+    p.hash_saves();
+    let dst = temp_dir() + "/copy.pptx";
+    p.save_as(&dst).unwrap();
+    assert_eq!(p.saved_digest(), sum(&dst), "a copy");
+    set_off(&p, SLIDE1, "9");
+    p.save_as(&dst).unwrap();
+    assert_eq!(p.saved_digest(), sum(&dst), "an edit");
+    assert!(p.save_as("/nonexistent/x.pptx").is_err());
+    assert_eq!(p.saved_digest(), None, "a save that failed");
+    p.save_and_close().unwrap();
+    assert_eq!(p.saved_digest(), sum(&path), "in place");
+}
+
+#[test]
 fn save_reopens() {
     let path = minimal();
     let p = must_open(&path);

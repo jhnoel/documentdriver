@@ -72,7 +72,12 @@ fn peak_kb(test: &str, name: &str, n: usize) -> u64 {
 /// name, and returns the numbers it reports.
 fn child_report(test: &str, name: &str, what: &str) -> Vec<u64> {
     let exe = std::env::current_exe().expect("the test binary's path");
-    let out = std::process::Command::new(exe).args(["--exact", test, "--nocapture", "--include-ignored"]).env(CHILD, format!("{name} {what}")).output().expect("the test binary runs");
+    // The child exits without dropping anything: its temporary files go
+    // with this directory.
+    let dir = crate::TempDir::new();
+    let mut child = std::process::Command::new(exe);
+    child.args(["--exact", test, "--nocapture", "--include-ignored"]).env(CHILD, format!("{name} {what}")).env("TMPDIR", dir.path());
+    let out = child.output().expect("the test binary runs");
     let text = String::from_utf8_lossy(&out.stdout);
     let line = text.lines().find_map(|l| l.split_once(REPORT));
     let (_, numbers) = line.unwrap_or_else(|| panic!("{name} ({what}): the child reported nothing (is {test} its test's path?): {text}{}", String::from_utf8_lossy(&out.stderr)));
@@ -94,7 +99,6 @@ fn report_peak(setup: Setup, n: usize) -> ! {
     let before = status_kb("VmRSS:");
     run().unwrap_or_else(|e| panic!("run at {n}: {e}"));
     println!("\n{REPORT}{}", status_kb("VmHWM:").saturating_sub(before));
-    // Exiting drops nothing; the operation may hold temporary files.
     drop(run);
     std::process::exit(0)
 }

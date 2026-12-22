@@ -273,7 +273,7 @@ impl Tx {
     /// directory; build makes the edit result from the snapshot (reading it
     /// through the format's read model). Then, unless opt.DryRun, it commits
     /// to opt.Out, or in place when that is "", and records the file in the
-    /// result's Saved. A plan that changes nothing (no part's saved bytes
+    /// result's Saved, with its hash in NewBase. A plan that changes nothing (no part's saved bytes
     /// differ) writes nothing and records no Saved. Any failure leaves every
     /// file untouched.
     pub fn finish(&self, opt: &Options, build: &mut dyn FnMut(&str) -> Result<PlanResult>) -> Result<PlanResult> {
@@ -300,12 +300,17 @@ impl Tx {
             self.rollback();
             return Ok(res);
         }
+        let pkg = self.pkg()?;
+        pkg.hash_saves();
         if opt.out.is_empty() {
             self.commit()?;
             res.saved = path;
         } else {
             self.commit_to(&opt.out)?;
             res.saved = opt.out.clone();
+        }
+        if let Some(sum) = pkg.saved_digest() {
+            res.new_base = format!("sha256:{}", gostd::hex::encode_to_string(&sum));
         }
         self.release();
         Ok(res)

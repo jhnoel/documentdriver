@@ -49,6 +49,7 @@ pub fn mkdir_temp(prefix: &str) -> Result<TempDir> {
         crate::rand::fill(&mut r)?;
         let name = format!("{prefix}{}", u32::from_le_bytes(r));
         let dir = Path::new(&parent).join(name).to_string_lossy().into_owned();
+        #[cfg_attr(not(unix), allow(unused_mut))] // only Unix has a mode to set
         let mut b = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
