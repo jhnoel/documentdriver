@@ -1,5 +1,5 @@
 //! Numbers at their edges: a weight in the plan's units, a page size
-//! that is 0 when stored.
+//! that is 0 when stored, a dash.
 use crate::testdrawing::fixture;
 use crate::*;
 
@@ -79,5 +79,41 @@ fn page_size_of_no_inches() {
                 "{plan}"
             );
         }
+    }
+}
+
+/// line.dash is a LinePattern number, as a number or the string read
+/// shows: each reads back as sent, and other text is refused before the
+/// drawing is opened.
+#[test]
+fn dash_numbers() {
+    let plan = |dash: &str| {
+        format!(r#"{{"ops":[{{"op":"object.set","at":"page0/s1","line":{{"dash":{dash}}}}}]}}"#)
+    };
+    for dash in [
+        "2", "\"2\"", "\"23\"", "\"254\"", "\"-1\"", "\"2.5\"", "\"1E+2\"", "1e2",
+    ] {
+        let page = applied("v1-minimal", &plan(dash));
+        let want = format!(r#""dash":"{}"}}"#, dash.trim_matches('"'));
+        assert!(page.contains(&want), "{dash}: {page}");
+    }
+    for (dash, shown) in [
+        (r#""zz""#, r#""zz""#),
+        (r#""""#, r#""""#),
+        (r#""2 ""#, r#""2 ""#),
+        (r#""Themed""#, r#""Themed""#),
+        ("1e999", r#""1e999""#),
+    ] {
+        let (_, errs) = vsdx_ops::parse_plan(plan(dash).as_bytes());
+        let got: Vec<_> = errs
+            .iter()
+            .map(|e| (&*e.code, &*e.path, &*e.message))
+            .collect();
+        let want = format!("dash {shown}: want a LinePattern number");
+        assert_eq!(
+            got,
+            [(cli::CODE_INVALID_OPERATION, "ops[0].line.dash", &*want)],
+            "{dash}"
+        );
     }
 }

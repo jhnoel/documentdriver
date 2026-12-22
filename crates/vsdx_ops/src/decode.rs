@@ -311,7 +311,7 @@ impl LineSpec {
     /// DecodePlan implements cli.PlanDecoder: "none" or an object with w, a
     /// colour (a string #RRGGBB or {"hex": "#RRGGBB"}) and dash (a string or
     /// a number, as stored), with an invalid_operation fault for a colour
-    /// that is not #RRGGBB.
+    /// that is not #RRGGBB and a dash that is not a number.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::String {
             if v.str != "none" {
@@ -353,26 +353,36 @@ impl LineSpec {
                     self.w = Some(w);
                 }
                 "color" => decode_line_color(self, &m.value, &mp, d),
-                "dash" => match m.value.kind {
-                    cli::Kind::String => {
-                        // A dash is stored as written: refuse what XML cannot store.
-                        d.xml_text(&m.value, &mp, "dash");
-                        self.dash = m.value.str.clone();
-                    }
-                    cli::Kind::Number => self.dash = m.value.num.clone(),
-                    k => d.fail(
-                        cli::CODE_INVALID_PLAN,
-                        &mp,
-                        &*m.value,
-                        format!("expected a string or a number, found {k}"),
-                    ),
-                },
+                "dash" => self.dash = decode_dash(&m.value, &mp, d),
                 "begin" => self.begin = decode_line_end(&m.value, &mp, d),
                 "end" => self.end = decode_line_end(&m.value, &mp, d),
                 _ => unknown_field(m, &mp, "w, color, dash, begin, end", d),
             }
         }
     }
+}
+
+/// decodeDash decodes the LinePattern number at path, a number or the
+/// string read shows, to the text stored for it. Read shows every number
+/// a drawing stores (vsd.Number), so each of them is accepted, whether or
+/// not Visio has a pattern of that number.
+fn decode_dash(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> String {
+    let dash = match v.kind {
+        cli::Kind::String if d.xml_text(v, path, "dash") => &v.str,
+        cli::Kind::String => return String::new(),
+        cli::Kind::Number => &v.num,
+        k => {
+            let msg = format!("expected a string or a number, found {k}");
+            d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
+            return String::new();
+        }
+    };
+    if vsdx_vsd::number(dash).is_none() {
+        let msg = format!("dash {}: want a LinePattern number", q(dash));
+        refuse(v, path, d, msg);
+        return String::new();
+    }
+    dash.clone()
 }
 
 /// decodeLineEnd decodes one arrowhead: a string (a name, "none", or
