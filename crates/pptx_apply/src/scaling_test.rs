@@ -410,6 +410,12 @@ fn new_paragraphs() {
     new_text("new_paragraphs", "paragraphs", "<p>a N</p>");
 }
 
+#[test]
+fn new_links() {
+    let link = r#"<p><a href='https://example.com/N'>a N</a></p>"#;
+    new_text("new_links", "links", link);
+}
+
 /// The n matches in one run replaced.
 #[test]
 fn replace_all() {
