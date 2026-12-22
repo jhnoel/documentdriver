@@ -1,16 +1,15 @@
+use gostd::Result;
+use pptx_derive::Val;
+use pptx_ops_edit as edit;
+use pptx_ops_edit::Handle;
+
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// ErrInexpressible is returned when a value cannot be stored so that it
 /// reads back as requested: DrawingML cannot express it under the object's
 /// groups, or rounding to stored units changes what is shown.
-// PORT: the Go variable ErrInexpressible (prop.go:25); use a LazyLock or thread_local if building it per call costs.
 pub fn err_inexpressible() -> gostd::Error {
-    todo!()
+    pptx_derive::err_inexpressible()
 }
 
 gostd::sentinel! {
@@ -22,7 +21,7 @@ gostd::sentinel! {
 /// Codec reads, writes and shows one property of type T of a slide
 /// object: the edit core's codec (core.Codec, with Name, Read, Write and
 /// Show) over pptx handles, read as derive values with their origin.
-pub type Codec<T> = ooxml_edit::Codec<Rc<pptx_ops_edit::Handle>, T, pptx_derive::Val<T>>;
+pub type Codec<T> = ooxml_edit::Codec<Handle, T, Val<T>>;
 
 /// Set writes want unless the object already shows it (core.Set). When the
 /// current value shows as want, it returns without touching any XML.
@@ -31,12 +30,30 @@ pub type Codec<T> = ooxml_edit::Codec<Rc<pptx_ops_edit::Handle>, T, pptx_derive:
 /// want, the parts of the object the codec alone writes get the input's
 /// own bytes back (restore), so a property set to a new value and back
 /// within one plan writes nothing.
-pub fn set<T: Clone + 'static>(h: &pptx_ops_edit::Handle, c: &ooxml_edit::Codec<Rc<pptx_ops_edit::Handle>, T, pptx_derive::Val<T>>, want: &T) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub fn set<T: Clone + 'static>(h: &Handle, c: &Codec<T>, want: &T) -> Result<()> {
+    ooxml_edit::set(h, c, want, &err_inexpressible())?;
+    restore(h, &c.name, &mut || check(h, c, want).is_ok())
 }
 
 /// check fails with ErrInexpressible unless every branch shows want
 /// (core.Check).
-pub(crate) fn check<T: Clone + 'static>(h: &pptx_ops_edit::Handle, c: &ooxml_edit::Codec<Rc<pptx_ops_edit::Handle>, T, pptx_derive::Val<T>>, want: &T) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn check<T: Clone + 'static>(h: &Handle, c: &Codec<T>, want: &T) -> Result<()> {
+    ooxml_edit::check(h, c, want, &err_inexpressible())
+}
+
+/// sub returns the path to the child named c of the element at p.
+pub(crate) fn sub(p: &edit::Path, c: edit::Name) -> edit::Path {
+    let mut out = p.clone();
+    out.0.push(c);
+    out
+}
+
+/// attr_edit sets attribute name to value on the element at path.
+pub(crate) fn attr_edit(path: &edit::Path, name: &str, value: String) -> edit::AttrEdit {
+    edit::AttrEdit { path: path.clone(), name: name.into(), value, ..Default::default() }
+}
+
+/// prefixed returns the element name local with the prefix pfx, if any.
+pub(crate) fn prefixed(pfx: &str, local: &str) -> String {
+    if pfx.is_empty() { local.to_string() } else { format!("{pfx}:{local}") }
 }

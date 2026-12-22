@@ -1,5 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -62,13 +63,14 @@ impl ConvertRevisionsToFormatting {
             opt.select = Some(Rc::new(move |n| docx_model::attr_or(n, "author") == author));
         }
         if let Some(at) = &self.at {
+            let set = opt.paragraphs.insert(HashMap::new());
             for a in &at.paragraphs {
                 let (p, _) = env.paragraph(a)?;
-                opt.paragraphs.insert(p, true);
+                set.insert(p, true);
             }
         }
         convert_part(env, &main, &x, &opt)?;
-        if !opt.paragraphs.is_empty() {
+        if opt.paragraphs.is_some() {
             return Ok(());
         }
         for part in env.revision_story_parts(&env.read_model(), &x)? {

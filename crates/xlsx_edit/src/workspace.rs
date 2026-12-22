@@ -1,5 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::bail;
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -26,7 +26,7 @@ pub struct Unreadable {
 
 impl gostd::ErrorValue for Unreadable {
     fn message(&self) -> String {
-        todo!()
+        format!("{}: {}", self.target, self.detail)
     }
 }
 
@@ -35,9 +35,13 @@ impl gostd::ErrorValue for Unreadable {
 #[repr(u8)]
 pub enum SheetKind {
     #[default]
+    /// KindMissing: the entry's relationship or part is missing.
     KindMissing = 0,
+    /// KindWorksheet is a worksheet (cells).
     KindWorksheet = 1,
+    /// KindChartsheet is a chartsheet.
     KindChartsheet = 2,
+    /// KindOther is a dialog or macro sheet, or an unknown kind.
     KindOther = 3,
 }
 
@@ -62,7 +66,6 @@ pub struct SheetRef {
 /// core's workspace over the package, the workbook's sheets, the sheets
 /// opened so far and the recalculation state. It implements
 /// plan.Workspace. It never saves: plan transactions do.
-#[derive(Clone)]
 pub struct Workspace {
     pub(crate) pkg: Rc<opc::Package>,
     pub(crate) core: Rc<ooxml_edit::Workspace>,
@@ -117,6 +120,12 @@ pub struct Workspace {
     pub(crate) recalc: Cell<bool>,
 }
 
+impl plan::Workspace for Workspace {
+    fn verify(&self) -> gostd::Result<()> {
+        self.verify()
+    }
+}
+
 /// New returns a workspace over pkg: the workbook part is the one
 /// sml.WorkbookPart resolves, as read takes it, and its sheets are read
 /// from its tree. Errors (invalid_document): sml.WorkbookPart's (an
@@ -124,88 +133,152 @@ pub struct Workspace {
 /// relationships), an *opc.MainPartError for a workbook
 /// part that is not well formed or under another root, or the workbook's
 /// relationships failing to parse.
-pub fn new(pkg: &Rc<opc::Package>) -> std::result::Result<Rc<Workspace>, gostd::Error> {
-    todo!()
+pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
+    let mut w = Workspace {
+        pkg: pkg.clone(),
+        core: ooxml_edit::new(pkg, &core_format()),
+        wb: xlsx_sml::workbook_part(pkg)?,
+        sst: Default::default(),
+        big: Default::default(),
+        sheets: Default::default(),
+        date1904: Default::default(),
+        full_calc: Default::default(),
+        open: Default::default(),
+        strings: Default::default(),
+        strings_done: Default::default(),
+        strings_err: Default::default(),
+        styles: Default::default(),
+        dangling_fn: Default::default(),
+        dangling: Default::default(),
+        xfs_in: Default::default(),
+        values: Default::default(),
+        formulas: Default::default(),
+        finished: Default::default(),
+        new_rels: Default::default(),
+        dropped: Default::default(),
+        made: Default::default(),
+        names_in: None,
+        sheets_in: None,
+        names_in_count: 0,
+        sheet_parts: Default::default(),
+        recalc: Default::default(),
+    };
+    w.read_book()?;
+    w.note_sheet_parts();
+    if let Some(root) = w.workbook_tree().ok().and_then(|doc| doc.root()) {
+        w.names_in = xlsx_sml::main_child(root, "definedNames");
+        w.names_in_count = defined_name_els(w.names_in).len() as i64;
+        w.sheets_in = xlsx_sml::main_child(root, "sheets");
+    }
+    Ok(Rc::new(w))
 }
 
 /// coreFormat is the edit core's view of SpreadsheetML: the main namespaces
 /// (new elements unprefixed, as Excel writes them) and no units.
-// PORT: the Go variable coreFormat (workspace.go:165); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn core_format() -> ooxml_edit::Format {
-    todo!()
+    ooxml_edit::Format {
+        vocab: ooxml_edit::Vocab(vec![*sml(), ooxml_edit::REL]),
+        units: Rc::new(Units),
+        type_: Some(Rc::new(|e| sml_type(e).map(Into::into))),
+        bound: Some(Rc::new(|_| false)),
+        property_choices: Default::default(),
+    }
 }
 
 /// SML is the SpreadsheetML namespace family (Transitional, Strict), the
 /// schema table "x".
-// PORT: the Go variable SML (workspace.go:174); use a LazyLock or thread_local if building it per call costs.
-pub fn sml() -> ooxml_edit::NS {
-    todo!()
+pub fn sml() -> &'static ooxml_edit::NS {
+    static NS: ooxml_edit::NS = ooxml_edit::NS { uris: &[xlsx_sml::NS_MAIN, xlsx_sml::NS_STRICT], prefix: "x", table: "x" };
+    &NS
 }
 
 /// smlType is the schema type of a handle's element: a part's root
 /// (x:CT_Workbook, x:CT_Stylesheet, x:CT_Table) or, below it, the type
 /// its parent's table gives it.
 pub(crate) fn sml_type(e: impl Into<Option<Node>>) -> Option<String> {
-    todo!()
+    // From e up to the root, then its type down again.
+    let mut chain = Vec::new();
+    let mut next = e.into();
+    loop {
+        let n = next.filter(|n| sml().has(*n))?;
+        chain.push(n);
+        match n.parent().filter(|p| p.kind() == ooxml_tree::Kind::ElementNode) {
+            Some(p) => next = Some(p),
+            None => break,
+        }
+    }
+    let mut t = ooxml_schema::root_type("x", chain.pop()?.local())?;
+    for n in chain.iter().rev() {
+        t = ooxml_schema::child_type(t, &format!("x:{}", n.local()))?;
+    }
+    Some(t.to_string())
 }
 
 impl Workspace {
     /// Package returns the working copy.
     pub fn package(&self) -> Rc<opc::Package> {
-        todo!()
+        self.pkg.clone()
     }
 
     /// Core returns the edit core's workspace, through which the small parts
     /// are changed (core.Workspace.Part declares the part as a whole).
     pub fn core(&self) -> Rc<ooxml_edit::Workspace> {
-        todo!()
+        self.core.clone()
     }
 
     /// WorkbookPart returns the workbook part's name.
     pub fn workbook_part(&self) -> String {
-        todo!()
+        self.wb.clone()
     }
 
     /// WorkbookHandle opens the workbook part for editing: the core's
     /// whole-part region, which declares the part.
-    pub fn workbook_handle(&self) -> std::result::Result<Rc<ooxml_edit::Handle>, gostd::Error> {
-        todo!()
+    pub fn workbook_handle(&self) -> gostd::Result<Rc<ooxml_edit::Handle>> {
+        self.core.part(&self.wb)
     }
 
     /// Date1904 reports workbookPr@date1904.
     pub fn date1904(&self) -> bool {
-        todo!()
+        self.date1904.get()
     }
 
     /// InputFullCalc reports whether the input already asked for
     /// recalculation on open (calcPr@fullCalcOnLoad), so that the
     /// stale-values hazard is new only when this plan set it.
     pub fn input_full_calc(&self) -> bool {
-        todo!()
+        self.full_calc.get()
     }
 
     /// Sheets returns the sheet entries in tab order. The slice is the
     /// workspace's; callers do not change it.
     pub fn sheets(&self) -> Vec<SheetRef> {
-        todo!()
+        self.sheets.borrow().clone()
     }
 
     /// Order returns the sheet names in tab order (formula.Sheets.Order).
     pub fn order(&self) -> Vec<String> {
-        todo!()
+        self.sheets.borrow().iter().map(|s| s.name.clone()).collect()
     }
 
     /// SheetRef returns the entry of the sheet named name, ignoring case
     /// (Excel's rule).
     pub fn sheet_ref(&self, name: &str) -> Option<SheetRef> {
-        todo!()
+        self.sheets.borrow().iter().find(|s| gostd::strings::equal_fold(&s.name, name)).cloned()
     }
 
     /// ReloadBook reads the sheet entries again from the workbook tree, after
     /// an op changed them (sheet.add, sheet.rename). Sheets already open keep
     /// their overlays (they are keyed by part).
-    pub fn reload_book(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn reload_book(&self) -> gostd::Result<()> {
+        self.read_book()?;
+        let refs = self.sheets();
+        for s in self.open_sheets() {
+            let part = opc::part_key(&s.part_name());
+            if let Some(r) = refs.iter().rfind(|r| opc::part_key(&r.part) == part) {
+                s.ref_.replace(r.clone());
+            }
+        }
+        Ok(())
     }
 
     /// Sheet opens the worksheet named name (ignoring case) for editing, or
@@ -214,8 +287,24 @@ impl Workspace {
     /// formed, or has rows or cells sheet.Scan skipped (out of order or
     /// outside the grid). Opening costs one sheet.Scan of the part and holds
     /// its original string.
-    pub fn sheet(self: &Rc<Self>, name: &str) -> std::result::Result<Rc<Sheet>, gostd::Error> {
-        todo!()
+    pub fn sheet(self: &Rc<Self>, name: &str) -> gostd::Result<Rc<Sheet>> {
+        let Some(ref_) = self.sheet_ref(name) else {
+            bail!(wrap err_not_found(); "{}: sheet {name}", err_not_found());
+        };
+        let unreadable = |detail: &str| gostd::Error::of(Unreadable { target: xlsx_model::sheet_id(&ref_.name), detail: detail.to_string() });
+        if ref_.part.is_empty() {
+            return Err(unreadable("its part is missing"));
+        }
+        let key = opc::part_key(&ref_.part);
+        if let Some(s) = self.open.borrow().get(&key) {
+            return Ok(s.clone());
+        }
+        if ref_.kind != SheetKind::KindWorksheet {
+            return Err(unreadable("it is not a worksheet"));
+        }
+        let s = open_sheet(self, &ref_)?;
+        self.open.borrow_mut().insert(key, s.clone());
+        Ok(s)
     }
 
     /// Release drops an open sheet that has no edits, so that a pass over
@@ -223,14 +312,48 @@ impl Workspace {
     /// at a time. It does nothing for a sheet with edits or with formatting
     /// held past its grid (Held).
     pub fn release(&self, name: &str) {
-        todo!()
+        let Some(ref_) = self.sheet_ref(name) else {
+            return;
+        };
+        let key = opc::part_key(&ref_.part);
+        let Some(s) = self.open.borrow().get(&key).cloned() else {
+            return;
+        };
+        if s.dirty() || s.held.borrow().is_some() {
+            return;
+        }
+        self.open.borrow_mut().remove(&key);
+        s.part.forget();
     }
 
     /// SST returns the shared strings index, opened on first use; nil when
     /// the workbook has none. The shared strings are only read: new text is
     /// written inline (decision 11). An unreadable part is *Unreadable.
-    pub fn sst(&self) -> std::result::Result<Option<Rc<xlsx_sheet::SST>>, gostd::Error> {
-        todo!()
+    pub fn sst(&self) -> gostd::Result<Option<Rc<xlsx_sheet::SST>>> {
+        if !self.strings_done.replace(true) {
+            let part = self.sst.borrow().clone();
+            if part.is_empty() || !self.pkg.has(&part) {
+                return Ok(None);
+            }
+            match self.pkg.part(&part) {
+                Err(e) => {
+                    self.strings_err.replace(Some(e));
+                }
+                Ok(pt) => match pt.original_string().and_then(|src| xlsx_sheet::open_sst(held_text(src.unwrap_or_default()))) {
+                    Ok(sst) => {
+                        self.strings.replace(Some(sst));
+                    }
+                    Err(e) => {
+                        let detail = format!("the shared strings cannot be read: {e}");
+                        self.strings_err.replace(Some(gostd::Error::of(Unreadable { target: part, detail })));
+                    }
+                },
+            }
+        }
+        match self.strings_err.borrow().clone() {
+            Some(e) => Err(e),
+            None => Ok(self.strings.borrow().clone()),
+        }
     }
 
     /// MarkValues records that a cell value, formula or the structure of a
@@ -238,13 +361,14 @@ impl Workspace {
     /// Sheet's edits call it; an op calls it only for a change made another
     /// way (a defined name's formula).
     pub fn mark_values(&self) {
-        todo!()
+        self.values.set(true);
     }
 
     /// MarkFormulas records that a formula cell was added, removed or moved:
     /// Finish removes the calculation chain. It implies MarkValues.
     pub fn mark_formulas(&self) {
-        todo!()
+        self.values.set(true);
+        self.formulas.set(true);
     }
 
     /// DropCalcChain records that formula cells went without any other
@@ -252,7 +376,7 @@ impl Workspace {
     /// removes the calculation chain, whose entries would name a sheet that
     /// is gone, and asks for no recalculation.
     pub fn drop_calc_chain(&self) {
-        todo!()
+        self.formulas.set(true);
     }
 
     /// RecalcRequested reports whether the save asks for recalculation (the
@@ -261,18 +385,23 @@ impl Workspace {
     /// parts the plan leaves (a marked change that left every value as it
     /// was asks for none).
     pub fn recalc_requested(&self) -> bool {
-        todo!()
+        if self.finished.get() { self.recalc.get() } else { self.values.get() }
     }
 
     /// AddPart adds a part of the given content type, declared as a whole
     /// (sheet.add's worksheet). The content type must be a ctypes constant.
-    pub fn add_part(&self, name: &str, data: &[u8], content_type: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn add_part(&self, name: &str, data: &[u8], content_type: &str) -> gostd::Result<()> {
+        self.core.declare_part(name);
+        self.core.declare_part(opc::CONTENT_TYPES_NAME);
+        self.pkg.add_part(name, data, content_type)?;
+        Ok(())
     }
 
     /// DeletePart deletes a part, declared as a whole (the calcChain).
-    pub fn delete_part(&self, name: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn delete_part(&self, name: &str) -> gostd::Result<()> {
+        self.core.declare_part(name);
+        self.core.declare_part(opc::CONTENT_TYPES_NAME);
+        self.pkg.delete_part(name)
     }
 
     /// Touched returns the keys of the parts the plan has changed or
@@ -280,7 +409,14 @@ impl Workspace {
     /// edits. The runner reads it after each op to name the first op that
     /// touched each part.
     pub fn touched(&self) -> Vec<String> {
-        todo!()
+        let mut out = self.core.declared().parts();
+        for (k, s) in self.open.borrow().clone() {
+            if s.dirty() && !out.contains(&k) {
+                out.push(k);
+            }
+        }
+        out.sort();
+        out
     }
 
     /// Flush writes every open sheet's edits into its part (SetPatch,
@@ -288,14 +424,21 @@ impl Workspace {
     /// to see what ops wrote without the recalculation policy. A sheet
     /// flushed once is written again by a later Flush only when it changed
     /// since (its patch is rebuilt over the original).
-    pub fn flush(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn flush(&self) -> gostd::Result<()> {
+        self.flush_(false)
     }
 
     /// flush is Flush; final (Finish) takes the overlays' cell edits out as
     /// they are written (Sheet.buildPatch) and drops the overlays' maps.
-    pub(crate) fn flush_(&self, final_: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn flush_(&self, final_: bool) -> gostd::Result<()> {
+        for s in self.open_sheets() {
+            s.write(final_)?;
+            if final_ {
+                s.cells.take();
+                s.current.set(None);
+            }
+        }
+        Ok(())
     }
 
     /// Finish ends the operations. What the plan made and then made
@@ -310,8 +453,25 @@ impl Workspace {
     /// back, a sheet renamed and renamed back) asks for no recalculation.
     /// It is called once, after the last op and before the transaction
     /// seals; a no-op plan's Finish changes nothing.
-    pub fn finish(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn finish(&self) -> gostd::Result<()> {
+        if self.finished.replace(true) {
+            bail!("edit: workspace already finished");
+        }
+        self.revive_tables()?;
+        self.drop_empty_new_rels()?;
+        self.drop_made_dxfs()?;
+        self.restore_names()?;
+        // The patches hold what the overlays wrote; the overlays (about 100
+        // bytes a cell edited) are not kept beside them.
+        self.flush_(true)?;
+        if !self.values.get() && !self.formulas.get() {
+            return Ok(());
+        }
+        if !self.values_changed(&self.pkg.changed_parts()?)? {
+            return Ok(());
+        }
+        self.recalc.set(self.values.get());
+        self.apply_recalc_policy()
     }
 
     /// valuesChanged reports whether a part of changed holds values the
@@ -320,19 +480,47 @@ impl Workspace {
     /// defined names or its sheet entries are not the input's bytes. A
     /// workbook changed elsewhere only (a view, a sheet's state) does not
     /// count.
-    pub(crate) fn values_changed(&self, changed: &[String]) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub(crate) fn values_changed(&self, changed: &[String]) -> gostd::Result<bool> {
+        self.note_sheet_parts();
+        let wb = opc::part_key(&self.wb);
+        let mut book = false;
+        for c in changed {
+            let k = opc::part_key(c);
+            if self.sheet_parts.borrow().contains_key(&k) {
+                return Ok(true);
+            }
+            book = book || k == wb;
+        }
+        if !book {
+            return Ok(false);
+        }
+        self.book_values_changed()
     }
 
     /// Verify implements plan.Workspace: the working copy against the
     /// declared write set.
-    pub fn verify(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn verify(&self) -> gostd::Result<()> {
+        self.core.verify()
+    }
+
+    /// open_sheets returns the open sheets, in part order.
+    pub(crate) fn open_sheets(&self) -> Vec<Rc<Sheet>> {
+        self.open.borrow().values().cloned().collect()
+    }
+
+    /// note_sheet_parts adds the parts of the current sheet entries to
+    /// sheet_parts.
+    fn note_sheet_parts(&self) {
+        for s in self.sheets.borrow().iter() {
+            if !s.part.is_empty() {
+                self.sheet_parts.borrow_mut().insert(opc::part_key(&s.part), true);
+            }
+        }
     }
 
     /// declareSpliced declares spans of a sheet part as spliced.
     pub(crate) fn declare_spliced(&self, part: &str, spans: &[ooxml_splice::Span]) {
-        todo!()
+        self.core.declare_spliced(part, spans);
     }
 
     /// Drop releases the working copy's contents once it is sealed: the open
@@ -342,6 +530,9 @@ impl Workspace {
     /// scan of the output is not held beside the input sheet (the 1.3 N + T
     /// budget). The workspace must not be used after it.
     pub fn drop(&self) {
-        todo!()
+        self.open.take();
+        self.strings.take();
+        self.styles.take();
+        self.pkg.drop_contents();
     }
 }

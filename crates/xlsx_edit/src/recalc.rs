@@ -1,9 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Workspace {
     /// applyRecalcPolicy is the recalculation policy (docs/design.md, xlsx:
@@ -22,7 +17,38 @@ impl Workspace {
     ///     content-type override. A workbook without one is left alone.
     ///   - nothing else: no <v> is removed or computed, and a plan that marks
     ///     nothing changes nothing here.
-    pub(crate) fn apply_recalc_policy(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn apply_recalc_policy(&self) -> gostd::Result<()> {
+        if !self.values.get() && !self.formulas.get() {
+            return Ok(());
+        }
+        if self.values.get() && !self.full_calc.get() {
+            let h = self.workbook_handle()?;
+            let calc_pr = ooxml_edit::Path(vec![sml().name("calcPr")]);
+            if h.find(&calc_pr).is_none() {
+                self.insert_small(&self.wb, h.elem(0), "x:CT_Workbook", "calcPr", r#"<calcPr fullCalcOnLoad="1"/>"#)?;
+            } else {
+                h.set_attr(&calc_pr, "fullCalcOnLoad", "1")?;
+            }
+        }
+        if !self.formulas.get() {
+            return Ok(());
+        }
+        let rels = self.pkg.rels(&self.wb)?;
+        // ctypes::is: Strict files use the purl.oclc.org type.
+        let mut chains = rels.all();
+        chains.retain(|r| ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_CALC_CHAIN));
+        for r in &chains {
+            let target = if r.external() { String::new() } else { rels.target_part(r).unwrap_or_default() };
+            self.core.declare_part(&rels.name());
+            rels.remove(&r.id);
+            if target.is_empty() || !self.pkg.has(&target) {
+                continue;
+            }
+            self.delete_part(&target)?;
+            let ct = self.pkg.content_types()?;
+            self.core.declare_part(opc::CONTENT_TYPES_NAME);
+            ct.remove_override(&target);
+        }
+        Ok(())
     }
 }

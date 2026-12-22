@@ -1,9 +1,9 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
+use gostd::{Error, Result};
+use ooxml_tree::{Document, Node};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Options are what read takes from outside the package.
 #[derive(Clone, Default)]
@@ -31,12 +31,14 @@ pub const DEFAULT_MAX_OUTPUT: i64 = 67108864;
 impl Options {
     /// maxOutput is opt.MaxOutput or the default.
     pub(crate) fn max_output(&self) -> i64 {
-        todo!()
+        if self.max_output > 0 { self.max_output } else { DEFAULT_MAX_OUTPUT }
     }
 
     /// mark calls the checkpoint, if any.
     pub(crate) fn mark(&self, name: &str) {
-        todo!()
+        if let Some(checkpoint) = &self.checkpoint {
+            checkpoint(name);
+        }
     }
 }
 
@@ -111,9 +113,8 @@ pub struct Book {
     /// Notes collect the notes of the command using the Book, starting
     /// with opc's leniency notes (NotePackage, at "package").
     pub notes: Rc<xlsx_model::Notes>,
-    pub(crate) pkg: Option<Rc<opc::Package>>,
-    /// The workbook part and its relationships.
-    pub(crate) part: String,
+    pub(crate) pkg: Rc<opc::Package>,
+    /// The workbook part's relationships.
     pub(crate) rels: Rc<opc::Rels>,
     /// Lazily loaded parts; done says the load was tried (a failed load
     /// is noted once and stays nil).
@@ -124,7 +125,10 @@ pub struct Book {
     pub(crate) meta: RefCell<Option<Rc<Metadata>>>,
     pub(crate) meta_done: Cell<bool>,
     /// by sheet part
-    pub(crate) tables: RefCell<std::collections::BTreeMap<String, Vec<Table>>>,
+    pub(crate) tables: RefCell<BTreeMap<String, Vec<Table>>>,
+    /// The texts of the parts read so far, by part name: each is held for
+    /// the life of the process, so it is taken from the package once.
+    pub(crate) texts: RefCell<BTreeMap<String, &'static str>>,
     /// fatal is the first opc.ErrLimit trip of a lazy load (Err).
     pub(crate) fatal: RefCell<Option<gostd::Error>>,
 }
@@ -152,36 +156,175 @@ pub struct Book {
 /// missing relationship or part is not an error: it is a MissingSheet
 /// with a NoteSheet note (contract §10). The workbook relationships
 /// failing to parse is invalid_document (no sheet can be found).
-pub(crate) fn open_book(input: &[u8], opt: &Options) -> std::result::Result<Rc<Book>, gostd::Error> {
-    todo!()
+pub(crate) fn open_book(input: &[u8], opt: &Options) -> Result<Rc<Book>> {
+    let pkg = opc::open_bytes(input, opt.limits).map_err(|err| cannot_open(&err))?;
+    match read_book(input, &pkg) {
+        Ok(b) => Ok(Rc::new(b)),
+        Err(err) => {
+            // An in-memory package holds nothing to release.
+            drop(pkg.close());
+            Err(err)
+        }
+    }
+}
+
+/// read_book is open_book on the opened package, which the caller closes
+/// when this fails.
+fn read_book(input: &[u8], pkg: &Rc<opc::Package>) -> Result<Book> {
+    let fail = |msg: &str, cause: Option<&Error>| invalid_document(msg, cause);
+
+    // A package the workbook cannot be found in is worded by opc, as in
+    // the other tools (rule R7).
+    let wb = xlsx_sml::workbook_part(pkg).map_err(|err| cannot_open(&err))?;
+
+    // A content types stream that is missing, not well formed or under
+    // another root is a defect apply copies through (contract section
+    // 10): the workbook is read with a note, its part's type unchecked.
+    let mut ct_note = String::new();
+    if let Err(err) = pkg.registers_types() {
+        let detail = err.with_as::<opc::ContentTypesError, _>(|cte| cte.detail());
+        match detail {
+            Some(detail) if !err.is(&opc::err_limit()) => {
+                ct_note = format!("{detail}: no content type is read from it, and the workbook part's is not checked");
+            }
+            _ => return Err(fail("the package has no readable content types", Some(&err))),
+        }
+    } else {
+        let ct = pkg.content_types().map_err(|err| fail("the package has no readable content types", Some(&err)))?;
+        let Some(got) = ct.lookup(&wb) else {
+            return Err(fail("the workbook part has no content type", None));
+        };
+        if ![
+            ooxml_ctypes::CT_SPREADSHEETML_SHEET_MAIN,
+            ooxml_ctypes::CT_SPREADSHEETML_TEMPLATE_MAIN,
+            ooxml_ctypes::CTMS_EXCEL_SHEET_MACRO_ENABLED_MAIN,
+            ooxml_ctypes::CTMS_EXCEL_TEMPLATE_MACRO_ENABLED_MAIN,
+        ]
+        .contains(&&*got)
+        {
+            let detail = pkg.states_other(xlsx_sml::MAIN_KIND);
+            return Err(cli::Error::new(cli::CODE_INVALID_DOCUMENT, "", "the workbook part is not a SpreadsheetML workbook")
+                .with_detail(detail)
+                .into());
+        }
+    }
+
+    let doc = pkg.main_tree(&wb, xlsx_sml::MAIN_KIND, "workbook", &mut is_workbook_root).map_err(|err| cannot_open(&err))?;
+    let rels = pkg.rels(&wb).map_err(|err| fail("the workbook relationships cannot be read", Some(&err)))?;
+
+    let notes = Rc::new(xlsx_model::Notes::default());
+    for n in pkg.notes() {
+        notes.add(xlsx_model::NOTE_PACKAGE, "package", &n);
+    }
+    if !ct_note.is_empty() {
+        notes.add(xlsx_model::NOTE_PACKAGE, opc::CONTENT_TYPES_NAME.trim_start_matches('/'), &ct_note);
+    }
+
+    let wroot = doc.root();
+    let child = |local: &str| wroot.and_then(|r| r.child(r.space(), local));
+    let flag = |el: &str, attr: &str| child(el).and_then(|n| n.attr(attr)).is_some_and(|v| xlsx_sml::is_true(&v));
+    let sheets = read_sheets(child("sheets"), &rels, pkg, &notes);
+    let names = xlsx_sml::defined_names(child("definedNames"), sheets.len() as i64)
+        .into_iter()
+        .map(|n| DefinedName { name: n.name, local: n.local, text: n.text, hidden: n.hidden })
+        .collect();
+    Ok(Book {
+        base: cli::hash(input),
+        sheets,
+        names,
+        date1904: flag("workbookPr", "date1904"),
+        full_calc_on_load: flag("calcPr", "fullCalcOnLoad"),
+        notes,
+        pkg: pkg.clone(),
+        rels,
+        styles: RefCell::default(),
+        styles_done: Cell::default(),
+        sst: RefCell::default(),
+        sst_done: Cell::default(),
+        meta: RefCell::default(),
+        meta_done: Cell::default(),
+        tables: RefCell::default(),
+        texts: RefCell::default(),
+        fatal: RefCell::default(),
+    })
 }
 
 /// isWorkbookRoot reports whether n is a <workbook> root in a main
 /// namespace.
 pub(crate) fn is_workbook_root(n: Node) -> bool {
-    todo!()
+    xlsx_sml::is_main(n.space()) && n.local() == "workbook"
 }
 
 /// readSheets reads the <sheet> entries of sheetsEl (which may be nil),
 /// resolving each through sml.SheetEntries and sml.ResolveSheet and
 /// recording a NoteSheet note for each entry that resolves to a missing
 /// or non-worksheet part.
-pub(crate) fn read_sheets(sheets_el: impl Into<Option<Node>>, rels: Option<&opc::Rels>, pkg: &opc::Package, notes: &xlsx_model::Notes) -> Vec<SheetInfo> {
-    todo!()
+pub(crate) fn read_sheets(sheets_el: Option<Node>, rels: &Rc<opc::Rels>, pkg: &Rc<opc::Package>, notes: &xlsx_model::Notes) -> Vec<SheetInfo> {
+    let Some(sheets_el) = sheets_el else { return Vec::new() };
+    // One pass over the relationships into a map: opc.Rels.Get walks
+    // them all on every call, which made a workbook of n sheets cost
+    // O(n^2) to open (AGENTS.md: never scan every relationship in a
+    // per-element loop). The first relationship with an id wins, as Get
+    // answers.
+    let by_id = xlsx_sml::rels_by_id(Some(rels));
+    let mut out = Vec::new();
+    for e in xlsx_sml::sheet_entries(sheets_el) {
+        let (part, kind, problem) = xlsx_sml::resolve_sheet(&e, Some(rels), &by_id, pkg);
+        let kind = match kind {
+            xlsx_sml::SheetKind::KindWorksheet => SheetKind::Worksheet,
+            xlsx_sml::SheetKind::KindChartsheet => SheetKind::Chartsheet,
+            xlsx_sml::SheetKind::KindDialogsheet => SheetKind::Dialogsheet,
+            xlsx_sml::SheetKind::KindMacrosheet => SheetKind::Macrosheet,
+            _ => SheetKind::MissingSheet,
+        };
+        if !problem.is_empty() {
+            notes.add(xlsx_model::NOTE_SHEET, &xlsx_model::sheet_id(&e.name), &problem);
+        }
+        out.push(SheetInfo { name: e.name, state: e.state, kind, part, pos: e.pos });
+    }
+    out
 }
 
 impl Book {
     /// recordLimit records the first opc.ErrLimit trip of a lazy load, for
     /// Err.
-    pub(crate) fn record_limit(&self, err: &gostd::Error) {
-        todo!()
+    pub(crate) fn record_limit(&self, err: &Error) {
+        let first = self.fatal.borrow().is_none();
+        if first && err.is(&opc::err_limit()) {
+            self.fatal.replace(Some(err.clone()));
+        }
     }
 
     /// target is the target part name of the first internal relationship of
     /// the given type from the workbook's relationships, or "" when there is
     /// none or its part is missing.
     pub(crate) fn target(&self, rel: &str) -> String {
-        todo!()
+        for r in self.rels.all() {
+            if !ooxml_ctypes::is(&r.type_, rel) || r.external() {
+                continue;
+            }
+            match self.rels.target_part(&r) {
+                Ok(p) if self.pkg.has(&p) => return p,
+                _ => continue,
+            }
+        }
+        String::new()
+    }
+
+    /// original_text is the original text of pt, the part named part; None
+    /// when it has no stored bytes.
+    pub(crate) fn original_text(&self, part: &str, pt: &opc::Part) -> Result<Option<&'static str>> {
+        if let Some(text) = self.texts.borrow().get(part) {
+            return Ok(Some(text));
+        }
+        let Some(text) = pt.original_string()? else { return Ok(None) };
+        self.texts.borrow_mut().insert(part.to_string(), text);
+        Ok(Some(text))
+    }
+
+    /// part_tree parses the small part named part.
+    pub(crate) fn part_tree(&self, part: &str) -> Result<Document> {
+        self.pkg.part(part)?.tree()
     }
 
     /// Err is the invalid_document error of the first safety-limit trip
@@ -190,32 +333,46 @@ impl Book {
     /// a limit records it here and returns what it would for an unreadable
     /// part; every command checks Err before returning its result, and
     /// returns Err instead (contract §10: a limit trip is invalid_document).
-    pub fn err(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn err(&self) -> Result<()> {
+        self.fatal.borrow().clone().map_or(Ok(()), Err)
     }
 
     /// Close releases the package.
     pub fn close(&self) {
-        todo!()
+        // An in-memory package holds nothing to release.
+        drop(self.pkg.close());
     }
 
     /// Sheet finds a sheet by name, ignoring case as Excel does
     /// (strings.EqualFold); ok is false when there is none.
-    pub fn sheet(&self, name: &str) -> Option<Rc<SheetInfo>> {
-        todo!()
+    pub fn sheet(&self, name: &str) -> Option<&SheetInfo> {
+        self.sheets.iter().find(|sh| gostd::strings::equal_fold(&sh.name, name))
     }
 
     /// SheetText returns a worksheet part's text (opc.Part.OriginalString,
     /// no copy). The error, for a missing or undecompressable part, makes the
     /// sheet unreadable; a limit trip is also recorded for Err.
-    pub fn sheet_text(&self, sh: &SheetInfo) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn sheet_text(&self, sh: &SheetInfo) -> Result<&'static str> {
+        let pt = self.pkg.part(&sh.part)?;
+        match self.original_text(&sh.part, &pt) {
+            Err(err) => {
+                self.record_limit(&err);
+                Err(err)
+            }
+            Ok(None) => gostd::bail!("sheet: part {} has no stored bytes", sh.part),
+            Ok(Some(s)) => Ok(s),
+        }
     }
 
     /// Forget drops a sheet part's cached text after the caller is done with
     /// it (opc.Part.Forget), so the summary and find hold one sheet at a time.
-    pub fn forget(&self, sh: Option<&SheetInfo>) {
-        todo!()
+    pub fn forget(&self, sh: &SheetInfo) {
+        if sh.part.is_empty() {
+            return;
+        }
+        if let Ok(pt) = self.pkg.part(&sh.part) {
+            pt.forget();
+        }
     }
 
     /// SST returns the shared strings, indexed on first use (the workbook's
@@ -223,13 +380,40 @@ impl Book {
     /// the workbook has none, or when the part is unreadable (a NotePart note
     /// at the part name, once). The part's text is held while the Book is.
     pub fn sst(&self) -> Option<Rc<xlsx_sheet::SST>> {
-        todo!()
+        if self.sst_done.replace(true) {
+            return self.sst.borrow().clone();
+        }
+        let part = self.target(ooxml_ctypes::REL_SHARED_STRINGS);
+        if part.is_empty() {
+            return None;
+        }
+        let sst = self.open_sst(&part);
+        if let Err(reason) = &sst {
+            self.notes.add(xlsx_model::NOTE_PART, &part, reason);
+        }
+        *self.sst.borrow_mut() = sst.ok();
+        self.sst.borrow().clone()
+    }
+
+    /// open_sst indexes the shared strings part named part, or says why it
+    /// cannot.
+    fn open_sst(&self, part: &str) -> Result<Rc<xlsx_sheet::SST>, &'static str> {
+        let pt = self.pkg.part(part).map_err(|_| "the shared strings part is missing")?;
+        let text = self.original_text(part, &pt).map_err(|err| {
+            self.record_limit(&err);
+            "the shared strings part cannot be read"
+        })?;
+        let text = text.ok_or("the shared strings part has no stored bytes")?;
+        xlsx_sheet::open_sst(text).map_err(|_| "the shared strings part cannot be read")
     }
 
     /// sheetOf is the sheet the scope of name n refers to ("" for workbook
     /// scope or an invalid localSheetId).
     pub(crate) fn sheet_of(&self, n: &DefinedName) -> String {
-        todo!()
+        match usize::try_from(n.local).ok().and_then(|i| self.sheets.get(i)) {
+            Some(sh) => xlsx_model::sheet_id(&sh.name),
+            None => String::new(),
+        }
     }
 }
 
@@ -237,5 +421,5 @@ impl Book {
 /// ("visible", "hidden", "very_hidden"); an unknown stored value is shown
 /// through cli.Snake too (approved).
 pub(crate) fn state_name(stored: &str) -> String {
-    todo!()
+    cli::snake(stored)
 }

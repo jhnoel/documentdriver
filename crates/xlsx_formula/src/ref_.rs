@@ -68,7 +68,7 @@ pub(crate) fn parse_prefix(t: &str) -> (Prefix, bool) {
             return (p, true);
         }
     }
-    let (mut first, span) = body.split_at(sheet_part(body, 0) as usize);
+    let (mut first, span) = body.split_at(sheet_part(body, 0, &mut Seen::default()) as usize);
     let mut last = span.strip_prefix(':').unwrap_or(span); // after ":"
     let (unquoted_first, unquoted_last);
     if last.starts_with('\'') {

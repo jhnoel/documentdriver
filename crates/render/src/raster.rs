@@ -1,7 +1,10 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use geom::Pt;
+use gostd::image::{Rgba, color::RGBA, rect};
+use gostd::math::{hypot, max, min, sincos, to_int};
+use gostd::{Result, errorf};
+use render_ttf::{Font, Point};
+use std::collections::HashMap;
 
 /// MaxRasterPixels bounds the pixels Rasterise allocates (about 160 MB
 /// of RGBA, and at most as much again for one fill's coverage); a
@@ -11,48 +14,101 @@ pub const MAX_RASTER_PIXELS: i64 = 40000000;
 
 /// maxImagePixels bounds the pixels of one embedded image Rasterise
 /// decodes; a larger image is drawn as its outline, with a note.
-pub(crate) const MAX_IMAGE_PIXELS: i64 = 50000000;
+const MAX_IMAGE_PIXELS: i64 = 50000000;
 
 /// Rasterise draws the scene at scale pixels per point into a new image,
-/// the pure-Go counterpart of WriteSVG: the same items, anti-aliased
+/// the counterpart in code of WriteSVG: the same items, anti-aliased
 /// with non-zero fills, butt-capped round-joined strokes, images
 /// resampled from their decoded pixels (PNG, JPEG and GIF), and text
 /// filled from the outlines of the embedded fonts (package fonts: the
 /// metric-compatible open faces of Calibri, Arial and Times, and DejaVu
 /// Sans for what they lack), unhinted. Notes say what it could not
 /// draw.
-pub fn rasterise(s: &Scene, scale: f64) -> std::result::Result<(Rc<gostd::image::Rgba>, Vec<String>), gostd::Error> {
-    todo!()
+pub fn rasterise(s: &Scene, scale: f64) -> Result<(Rgba, Vec<String>)> {
+    if !(scale > 0.0) || scale.is_infinite() {
+        return Err(errorf!("render: scale {} is not positive", gostd::fmt::v_f64(scale)));
+    }
+    let (pw, ph) = ((s.w * scale - 1e-9).ceil(), (s.h * scale - 1e-9).ceil());
+    if !(pw >= 1.0) || !(ph >= 1.0) || pw * ph > MAX_RASTER_PIXELS as f64 {
+        return Err(errorf!(
+            "render: a {} by {} pixel picture is out of bounds (at most {MAX_RASTER_PIXELS} pixels)",
+            gostd::fmt::F(pw, 0),
+            gostd::fmt::F(ph, 0)
+        ));
+    }
+    let mut img = Rgba::new(rect(0, 0, to_int(pw), to_int(ph)));
+    if !s.background.is_empty() {
+        let bg = parse_hex(&s.background);
+        for p in img.pix.chunks_exact_mut(4) {
+            p.copy_from_slice(&[bg.r, bg.g, bg.b, 255]);
+        }
+    }
+    let mut c = Canvas { img, scale, acc: Vec::new(), glyphs: HashMap::new() };
+    let mut notes = Vec::new();
+    for g in &s.groups {
+        for it in &g.items {
+            let n = c.item(it);
+            if !n.is_empty() {
+                notes.push(format!("{}: {n}", g.id));
+            }
+        }
+    }
+    Ok((c.img, notes))
 }
 
 /// canvas is an image being drawn at scale pixels per point.
-#[derive(Clone)]
-pub(crate) struct Canvas {
-    pub(crate) img: Rc<gostd::image::Rgba>,
-    pub(crate) scale: f64,
-    pub(crate) acc: Vec<f32>,
-    pub(crate) glyphs: std::collections::HashMap<GlyphKey, Path>,
+struct Canvas {
+    img: Rgba,
+    scale: f64,
+    acc: Vec<f32>,
+    glyphs: HashMap<GlyphKey, Path>,
 }
 
 /// parseHex parses "#RRGGBB", black when it does not parse.
-pub(crate) fn parse_hex(s: &str) -> gostd::image::color::RGBA {
-    todo!()
+fn parse_hex(s: &str) -> RGBA {
+    let digits = |hi: u8, lo: u8| Some(hex_digit(hi)? << 4 | hex_digit(lo)?);
+    let parse = || match *s.as_bytes() {
+        [b'#', a, b, c, d, e, f] => Some(RGBA { r: digits(a, b)?, g: digits(c, d)?, b: digits(e, f)?, a: 255 }),
+        _ => None,
+    };
+    parse().unwrap_or(RGBA { a: 255, ..Default::default() })
 }
 
 /// hexDigit returns the value of a hexadecimal digit.
-pub(crate) fn hex_digit(b: u8) -> Option<u8> {
-    todo!()
+fn hex_digit(b: u8) -> Option<u8> {
+    (b as char).to_digit(16).map(|d| d as u8)
 }
 
 impl Canvas {
     /// item draws one item, returning a note when it could not.
-    pub(crate) fn item(&mut self, it: &Item) -> String {
-        todo!()
+    fn item(&mut self, it: &Item) -> String {
+        let mut op = it.opacity;
+        if !(op > 0.0) || op > 1.0 {
+            op = 1.0;
+        }
+        match it.kind {
+            FILL_ITEM => {
+                let polys = flatten(&self.to_px(&it.path), 0.2);
+                self.fill(&polys, parse_hex(&it.color), op);
+            }
+            STROKE_ITEM => {
+                let w = it.width * self.scale;
+                if w > 0.0 {
+                    let polys = stroke_polys(&flatten(&self.to_px(&it.path), 0.2), w);
+                    self.fill(&polys, parse_hex(&it.color), op);
+                }
+            }
+            TEXT_ITEM => return self.text(it.text.as_deref()),
+            IMAGE_ITEM => return self.image(it.image.as_deref()),
+            _ => {}
+        }
+        String::new()
     }
 
     /// toPx maps a path from points to pixels.
-    pub(crate) fn to_px(&self, p: &Path) -> Path {
-        todo!()
+    fn to_px(&self, p: &Path) -> Path {
+        let px = |pt: Pt| Pt { x: pt.x * self.scale, y: pt.y * self.scale };
+        Path(p.0.iter().map(|s| Seg { op: s.op, p: s.p.map(px) }).collect())
     }
 }
 
@@ -60,27 +116,117 @@ impl Canvas {
 /// along the polylines: one quadrilateral per segment (butt caps) and a
 /// disc at every inner vertex (round joins), all wound the same way so
 /// that their overlaps add up rather than cancel.
-pub(crate) fn stroke_polys(polys: &[Poly], w: f64) -> Vec<Poly> {
-    todo!()
+fn stroke_polys(polys: &[Poly], w: f64) -> Vec<Poly> {
+    let mut out = Vec::new();
+    let h = w / 2.0;
+    let n = to_int((w * 1.5).ceil()).clamp(8, 64);
+    for pl in polys {
+        let mut pts = pl.pts.clone();
+        if pl.closed && !pts.is_empty() {
+            pts.push(pts[0]);
+        }
+        for i in 1..pts.len() {
+            let (a, b) = (pts[i - 1], pts[i]);
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let l = hypot(dx, dy);
+            if !(l > 1e-9) {
+                continue;
+            }
+            let (nx, ny) = (-dy / l * h, dx / l * h);
+            out.push(oriented(vec![
+                Pt { x: a.x + nx, y: a.y + ny },
+                Pt { x: b.x + nx, y: b.y + ny },
+                Pt { x: b.x - nx, y: b.y - ny },
+                Pt { x: a.x - nx, y: a.y - ny },
+            ]));
+            if i < pts.len() - 1 || pl.closed {
+                let disc = (0..n)
+                    .map(|k| {
+                        let (s, c) = sincos(2.0 * std::f64::consts::PI * k as f64 / n as f64);
+                        Pt { x: b.x + h * c, y: b.y + h * s }
+                    })
+                    .collect();
+                out.push(oriented(disc));
+            }
+        }
+    }
+    out
 }
 
-/// oriented returns p wound with positive signed area.
-pub(crate) fn oriented(p: &mut Poly) -> Poly {
-    todo!()
+/// oriented returns the closed polyline of pts, wound with positive
+/// signed area.
+fn oriented(mut pts: Vec<Pt>) -> Poly {
+    let mut a = 0.0;
+    for i in 0..pts.len() {
+        let (q, r) = (pts[i], pts[(i + 1) % pts.len()]);
+        a += q.x * r.y - r.x * q.y;
+    }
+    if a < 0.0 {
+        pts.reverse();
+    }
+    Poly { pts, closed: true }
 }
 
 impl Canvas {
     /// fill paints the area of polys (pixels, every one closed; non-zero
     /// winding, coverage clamped to one) in col at opacity op, with
     /// anti-aliased edges from signed-area accumulation.
-    pub(crate) fn fill(&mut self, polys: &[Poly], col: gostd::image::color::RGBA, op: f64) {
-        todo!()
+    fn fill(&mut self, polys: &[Poly], col: RGBA, op: f64) {
+        let b = self.img.bounds();
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for p in polys.iter().flat_map(|pl| &pl.pts) {
+            if p.x.is_nan() || p.y.is_nan() {
+                return;
+            }
+            (x0, y0) = (min(x0, p.x), min(y0, p.y));
+            (x1, y1) = (max(x1, p.x), max(y1, p.y));
+        }
+        let bx0 = to_int(max(x0.floor(), 0.0));
+        let by0 = to_int(max(y0.floor(), 0.0));
+        let bx1 = to_int(min(x1.ceil(), b.dx() as f64));
+        let by1 = to_int(min(y1.ceil(), b.dy() as f64));
+        if bx1 <= bx0 || by1 <= by0 || bx0 < 0 || by0 < 0 {
+            return;
+        }
+        let (w, h) = ((bx1 - bx0 + 2) as usize, (by1 - by0) as usize);
+        self.acc.clear();
+        self.acc.resize(w * h, 0.0);
+        let (ox, oy) = (bx0 as f64, by0 as f64);
+        for pl in polys {
+            let m = pl.pts.len();
+            for i in 0..m {
+                let (a, e) = (pl.pts[i], pl.pts[(i + 1) % m]);
+                acc_line(&mut self.acc, w, h, a.x - ox, a.y - oy, e.x - ox, e.y - oy);
+            }
+        }
+        let stride = self.img.stride as usize;
+        let rows = self.img.pix.chunks_exact_mut(stride).skip(by0 as usize);
+        for (row, pix) in self.acc.chunks_exact(w).zip(rows) {
+            let mut sum = 0f32;
+            for (v, p) in row[..w - 2].iter().zip(pix.chunks_exact_mut(4).skip(bx0 as usize)) {
+                sum += v;
+                let mut cov = sum as f64;
+                if cov < 0.0 {
+                    cov = -cov;
+                }
+                if cov > 1.0 {
+                    cov = 1.0;
+                }
+                if cov < 1.0 / 512.0 {
+                    continue;
+                }
+                blend(p, col, cov * op);
+            }
+        }
     }
 }
 
 /// blend composites col at alpha a over the pixel p (RGBA bytes).
-pub(crate) fn blend(p: &mut [u8], col: gostd::image::color::RGBA, a: f64) {
-    todo!()
+fn blend(p: &mut [u8], col: RGBA, a: f64) {
+    let ia = 1.0 - a;
+    for (p, c) in p.iter_mut().zip([col.r, col.g, col.b, 255]) {
+        *p = (c as f64 * a + *p as f64 * ia + 0.5) as u8;
+    }
 }
 
 /// accLine accumulates the signed area one edge from (x0, y0) to
@@ -88,15 +234,78 @@ pub(crate) fn blend(p: &mut [u8], col: gostd::image::color::RGBA, a: f64) {
 /// prefix sum along each row gives the winding coverage). x is clamped
 /// to the grid, which keeps the winding of the rows it crosses; rows
 /// outside the grid are skipped.
-pub(crate) fn acc_line(acc: &[f32], w: i64, h: i64, x0: f64, y0: f64, x1: f64, y1: f64) {
-    todo!()
+fn acc_line(acc: &mut [f32], w: usize, h: usize, mut x0: f64, mut y0: f64, mut x1: f64, mut y1: f64) {
+    if y0 == y1 {
+        return;
+    }
+    let mut dir = 1.0;
+    if y0 > y1 {
+        dir = -1.0;
+        (x0, y0, x1, y1) = (x1, y1, x0, y0);
+    }
+    let clamp_x = |x: f64| min(max(x, 0.0), (w - 2) as f64);
+    let dxdy = (x1 - x0) / (y1 - y0);
+    let ys = max(y0, 0.0);
+    let ye = min(y1, h as f64);
+    if ys >= ye {
+        return;
+    }
+    let mut x = x0 + dxdy * (ys - y0);
+    for (yi, line) in acc.chunks_exact_mut(w).enumerate().skip(ys.floor() as usize) {
+        if yi as f64 >= ye {
+            break;
+        }
+        let top = max(yi as f64, ys);
+        let bot = min((yi + 1) as f64, ye);
+        let dy = bot - top;
+        if dy <= 0.0 {
+            continue;
+        }
+        let xn = x + dxdy * dy;
+        let d = (dy * dir) as f32;
+        let (mut xa, mut xb) = (clamp_x(x), clamp_x(xn));
+        if xa.is_nan() || xb.is_nan() {
+            return;
+        }
+        if xa > xb {
+            (xa, xb) = (xb, xa);
+        }
+        let x0f = xa.floor();
+        let x0i = x0f as usize;
+        let x1i = xb.ceil() as usize;
+        if x1i <= x0i + 1 {
+            let xm = (0.5 * (xa + xb) - x0f) as f32;
+            line[x0i] += d - d * xm;
+            line[x0i + 1] += d * xm;
+        } else {
+            let s = 1.0 / (xb - xa);
+            let fa = xa - x0f;
+            let a0 = 0.5 * s * (1.0 - fa) * (1.0 - fa);
+            let fb = xb - x1i as f64 + 1.0;
+            let am = 0.5 * s * fb * fb;
+            line[x0i] += d * a0 as f32;
+            if x1i == x0i + 2 {
+                line[x0i + 1] += d * (1.0 - a0 - am) as f32;
+            } else {
+                let a1 = s * (1.5 - fa);
+                line[x0i + 1] += d * (a1 - a0) as f32;
+                for v in &mut line[x0i + 2..x1i - 1] {
+                    *v += d * s as f32;
+                }
+                let a2 = a1 + (x1i - x0i - 3) as f64 * s;
+                line[x1i - 1] += d * (1.0 - a2 - am) as f32;
+            }
+            line[x1i] += d * am as f32;
+        }
+        x = xn;
+    }
 }
 
 /// glyphKey names one glyph of one embedded font.
-#[derive(Clone)]
-pub(crate) struct GlyphKey {
-    pub(crate) font: Rc<render_ttf::Font>,
-    pub(crate) glyph: i64,
+#[derive(PartialEq, Eq, Hash)]
+struct GlyphKey {
+    font: *const Font<'static>,
+    glyph: i64,
 }
 
 impl Canvas {
@@ -104,35 +313,159 @@ impl Canvas {
     /// weight and slant, falling back by coverage), each at its advance,
     /// and returns a note naming the characters no embedded font has,
     /// which are left out.
-    pub(crate) fn text(&mut self, t: Option<&TextLine>) -> String {
-        todo!()
+    fn text(&mut self, t: Option<&TextLine>) -> String {
+        let Some(t) = t else { return String::new() };
+        let starts = span_starts(t);
+        let to_px = t.frame.then(geom::scale(self.scale, self.scale));
+        let mut missing: Vec<char> = Vec::new();
+        for (sp, &start) in t.spans.iter().zip(&starts) {
+            let mut x = start;
+            let col = parse_hex(&sp.color);
+            let class = face_class(&sp.family);
+            let mut polys = Vec::new();
+            for r in sp.text.chars() {
+                if r == '\t' {
+                    x += rune_width(&sp.family, sp.bold, sp.italic, r) * sp.size;
+                    continue;
+                }
+                let Some((f, g)) = glyph_for(class, sp.bold, sp.italic, r) else {
+                    if !gostd::unicode::is_space(r) && !missing.contains(&r) && missing.len() < 16 {
+                        missing.push(r);
+                    }
+                    continue;
+                };
+                let k = 1.0 / f.units_per_em() as f64 * sp.size;
+                let m = geom::Affine { a: k, d: -k, e: x, f: t.y, ..Default::default() }.then(to_px);
+                polys.extend(self.glyph(f, g, m));
+                x += f.advance(g) as f64 * k;
+            }
+            self.fill(&polys, col, 1.0);
+        }
+        if missing.is_empty() {
+            return String::new();
+        }
+        let mut b = String::from("text: no embedded font has");
+        for r in missing {
+            b += &format!(" {}", gostd::fmt::U(r));
+        }
+        b + " (left out)"
     }
 
-    /// glyph returns the outline of glyph k placed by m (design units to
+    /// glyph returns the outline of glyph g of f placed by m (design units to
     /// pixels) as flattened polygons, decoding each glyph once per canvas.
-    pub(crate) fn glyph(&mut self, k: &GlyphKey, m: geom::Affine) -> Vec<Poly> {
-        todo!()
+    fn glyph(&mut self, f: &'static Font<'static>, g: i64, m: geom::Affine) -> Vec<Poly> {
+        let p = self
+            .glyphs
+            .entry(GlyphKey { font: f, glyph: g })
+            .or_insert_with(|| f.outline(g).map(|cs| contour_path(&cs)).unwrap_or_default());
+        let placed = Path(p.0.iter().map(|s| Seg { op: s.op, p: s.p.map(|p| m.apply(p)) }).collect());
+        flatten(&placed, 0.1)
     }
 }
 
 /// contourPath converts TrueType contours (quadratic, with implied
 /// on-curve points between two control points) to a closed path in
 /// design units, each quadratic as the equal cubic.
-pub(crate) fn contour_path(cs: &[render_ttf::Contour]) -> Path {
-    todo!()
+fn contour_path(cs: &[render_ttf::Contour]) -> Path {
+    let mut p = Path::default();
+    let pt = |q: Point| Pt { x: q.x, y: q.y };
+    let mid = |a: Point, b: Point| Point { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0, on: true };
+    for c in cs {
+        let n = c.len();
+        if n == 0 {
+            continue;
+        }
+        // Start at an on-curve point (or the midpoint of the first two
+        // control points).
+        let (first, start) = match c.iter().position(|q| q.on) {
+            Some(i) => (i, c[i]),
+            None => (0, mid(c[0], c[1 % n])),
+        };
+        p = p.move_to(pt(start));
+        let mut cur = start;
+        let mut ctrl: Option<Point> = None;
+        for i in 1..=n {
+            let q = c[(first + i) % n];
+            match ctrl {
+                None if q.on => {
+                    p = p.line_to(pt(q));
+                    cur = q;
+                }
+                Some(k) if q.on => {
+                    p = quad_to(p, cur, k, q);
+                    (cur, ctrl) = (q, None);
+                }
+                None => ctrl = Some(q),
+                Some(k) => {
+                    let m = mid(k, q);
+                    p = quad_to(p, cur, k, m);
+                    (cur, ctrl) = (m, Some(q));
+                }
+            }
+        }
+        if let Some(k) = ctrl {
+            p = quad_to(p, cur, k, start);
+        }
+        p = p.close();
+    }
+    p
 }
 
 /// quadTo appends the quadratic from a through control q to b, as the
 /// equal cubic.
-pub(crate) fn quad_to(p: &Path, a: render_ttf::Point, q: render_ttf::Point, b: render_ttf::Point) -> Path {
-    todo!()
+fn quad_to(p: Path, a: Point, q: Point, b: Point) -> Path {
+    let c1 = Pt { x: a.x + 2.0 * (q.x - a.x) / 3.0, y: a.y + 2.0 * (q.y - a.y) / 3.0 };
+    let c2 = Pt { x: b.x + 2.0 * (q.x - b.x) / 3.0, y: b.y + 2.0 * (q.y - b.y) / 3.0 };
+    p.cubic_to(c1, c2, Pt { x: b.x, y: b.y })
 }
 
 impl Canvas {
     /// image draws an image item by sampling the decoded pixels at each
     /// covered pixel's centre (nearest neighbour), returning a note when
     /// it cannot decode it.
-    pub(crate) fn image(&mut self, im: Option<&Image>) -> String {
-        todo!()
+    fn image(&mut self, im: Option<&Image>) -> String {
+        let Some(im) = im else { return String::new() };
+        let Ok((cfg, _)) = gostd::image::decode_config(&im.data) else {
+            return format!("picture of type {} not drawn (not PNG, JPEG or GIF)", im.type_);
+        };
+        if cfg.width <= 0 || cfg.height <= 0 || cfg.width.saturating_mul(cfg.height) > MAX_IMAGE_PIXELS {
+            return "picture too large to draw".to_string();
+        }
+        let src = match gostd::image::decode(&im.data) {
+            Ok((src, _)) => src,
+            Err(err) => return format!("picture not drawn: {err}"),
+        };
+        let to_px = im.frame.then(geom::scale(self.scale, self.scale));
+        let Some(inv) = to_px.invert() else { return String::new() };
+        let crop = im.shown();
+        let sb = src.bounds();
+        let b = self.img.bounds();
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for (x, y) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)] {
+            let p = to_px.apply(Pt { x, y });
+            (x0, y0) = (min(x0, p.x), min(y0, p.y));
+            (x1, y1) = (max(x1, p.x), max(y1, p.y));
+        }
+        for py in to_int(y0.floor()).max(b.min.y)..to_int(y1.ceil()).min(b.max.y) {
+            for px in to_int(x0.floor()).max(b.min.x)..to_int(x1.ceil()).min(b.max.x) {
+                let u = inv.apply(Pt { x: px as f64 + 0.5, y: py as f64 + 0.5 });
+                if u.x < 0.0 || u.x >= 1.0 || u.y < 0.0 || u.y >= 1.0 {
+                    continue;
+                }
+                let sx = sb.min.x.wrapping_add(to_int((crop[0] + u.x * crop[2]) * sb.dx() as f64));
+                let sy = sb.min.y.wrapping_add(to_int((crop[1] + u.y * crop[3]) * sb.dy() as f64));
+                if sx < sb.min.x || sx >= sb.max.x || sy < sb.min.y || sy >= sb.max.y {
+                    continue;
+                }
+                let n = src.at(sx, sy).to_nrgba();
+                if n.a == 0 {
+                    continue;
+                }
+                let at = (py * self.img.stride + px * 4) as usize;
+                let col = RGBA { r: n.r, g: n.g, b: n.b, a: 255 };
+                blend(&mut self.img.pix[at..at + 4], col, n.a as f64 / 255.0);
+            }
+        }
+        String::new()
     }
 }

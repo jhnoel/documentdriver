@@ -84,9 +84,9 @@ pub(crate) fn node_attr(node: Node, name: &str, value: String) -> ooxml_edit::No
 /// part's own spelling is reused when it is in scope.
 pub(crate) fn vsdx_ns() -> ooxml_edit::NS {
     ooxml_edit::NS {
-        uris: vec![vsdx_vsd::NS_MAIN2012.to_string(), vsdx_vsd::NS_CORE2011.to_string()],
-        prefix: String::new(),
-        table: "v".to_string(),
+        uris: &[vsdx_vsd::NS_MAIN2012, vsdx_vsd::NS_CORE2011],
+        prefix: "",
+        table: "v",
     }
 }
 
@@ -95,9 +95,9 @@ pub(crate) fn vsdx_ns() -> ooxml_edit::NS {
 /// the shapes a path must not step into.
 pub(crate) fn vsdx_format() -> ooxml_edit::Format {
     ooxml_edit::Format {
-        vocab: ooxml_edit::Vocab(vec![vsdx_ns(), ooxml_edit::rel()]),
+        vocab: ooxml_edit::Vocab(vec![vsdx_ns(), ooxml_edit::REL]),
         units: units(),
-        type_: Some(Rc::new(|e: Node| visio_type(e))),
+        type_: Some(Rc::new(|e: Node| visio_type(e).map(Into::into))),
         bound: Some(Rc::new(|e: Node| is_elem(e, vsdx_vsd::ELEM_SHAPE))),
         property_choices: std::collections::BTreeMap::new(),
     }
@@ -615,7 +615,7 @@ impl Workspace {
     pub(crate) fn ensure_child(&self, part: &str, label: &str, container: Node, local: &str) -> std::result::Result<Node, gostd::Error> {
         let h = self.core.peek(part, label, &[container]);
         let new_child = child(container, local).is_none();
-        h.ensure(&ooxml_edit::Path::default(), &vsdx_ns().name(local))?;
+        h.ensure(&ooxml_edit::Path::default(), &vsdx_ns().name(local.to_string()))?;
         let Some(c) = child(container, local) else {
             return Err(gostd::errorf!("vsdx edit: {label} has no {local}"));
         };

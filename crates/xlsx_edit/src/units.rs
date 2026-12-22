@@ -1,8 +1,7 @@
 use crate::*;
 use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// Units is plan.Units for xlsx. No part is divided into units: a
@@ -10,46 +9,58 @@ use std::sync::LazyLock;
 /// small parts the edit layer changes (workbook, styles, tables, content
 /// types, relationships) are declared as wholes through the edit core.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Units {
-}
+pub struct Units;
 
-impl Units {
+impl plan::Units for Units {
     /// HasUnits implements plan.Units.
-    pub fn has_units(self, _arg0: Document) -> bool {
-        todo!()
+    fn has_units(&self, _: Document) -> bool {
+        false
     }
 
     /// IsUnit implements plan.Units.
-    pub fn is_unit(self, _arg0: impl Into<Option<Node>>) -> bool {
-        todo!()
+    fn is_unit(&self, _: Node) -> bool {
+        false
     }
 
     /// Describe implements plan.Units.
-    pub fn describe(self, e: impl Into<Option<Node>>) -> String {
-        todo!()
+    fn describe(&self, e: Node) -> String {
+        e.name().to_string()
     }
 }
 
 /// worksheetOrder is the slot of each x:CT_Worksheet child, from the
 /// generated schema table.
-// PORT: the Go variable worksheetOrder (units.go:28); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn worksheet_order() -> Rc<dyn Fn() -> std::collections::BTreeMap<String, i64>> {
-    todo!()
+pub(crate) fn worksheet_order() -> &'static BTreeMap<String, i64> {
+    static ORDER: LazyLock<BTreeMap<String, i64>> = LazyLock::new(|| {
+        let mut out = BTreeMap::new();
+        for (k, names) in ooxml_schema::child_order("x:CT_Worksheet").unwrap_or_default().iter().enumerate() {
+            for n in names.iter() {
+                if let Some(local) = n.strip_prefix("x:").filter(|l| !l.is_empty()) {
+                    out.insert(local.to_string(), k as i64);
+                }
+            }
+        }
+        out
+    });
+    &ORDER
 }
 
 /// worksheetRank returns the schema slot of worksheet child local.
 pub(crate) fn worksheet_rank(local: &str) -> Option<i64> {
-    todo!()
+    worksheet_order().get(local).copied()
 }
 
 /// cellOrder is x:CT_Cell's child order (f, v, is, extLst).
-// PORT: the Go variable cellOrder (units.go:48); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn cell_order() -> Rc<dyn Fn() -> Vec<String>> {
-    todo!()
+pub(crate) fn cell_order() -> &'static [String] {
+    static ORDER: LazyLock<Vec<String>> = LazyLock::new(|| {
+        let order = ooxml_schema::child_order("x:CT_Cell").unwrap_or_default();
+        order.iter().flat_map(|names| names.iter()).map(|n| n.strip_prefix("x:").unwrap_or(n).to_string()).collect()
+    });
+    &ORDER
 }
 
 /// cellRank returns the slot of a <c> child, -1 for one the schema does
 /// not list.
 pub(crate) fn cell_rank(local: &str) -> i64 {
-    todo!()
+    cell_order().iter().position(|n| *n == local).map_or(-1, |i| i as i64)
 }

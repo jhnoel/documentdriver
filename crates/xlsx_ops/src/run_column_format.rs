@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// ColumnFormat is column.format.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,14 +15,17 @@ pub struct ColumnFormat {
 
 impl Spec for ColumnFormat {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        ColumnFormat::run(self, env)
     }
 }
 
 /// opColumnFormat is column.format's entry in the operation table.
-// PORT: the Go variable opColumnFormat (run_column_format.go:11); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_column_format() -> OpDef {
-    todo!()
+    let op = new_op::<ColumnFormat>(
+        "column.format",
+        "Sets the width of columns (Excel character widths, as read shows them) or hides or shows them.",
+    );
+    OpDef { rules: column_format_rules(), ..op }
 }
 
 impl ColumnFormat {
@@ -38,6 +37,12 @@ impl ColumnFormat {
     /// are kept as they are; a missing cols element is created. Runs stay
     /// sorted and disjoint.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let s = env.sheet(&self.at.sheet, "at")?;
+        let orig = s.element("cols")?.unwrap_or_default();
+        let cols = set_columns(&orig, &s.prefix(), self.at.from, self.at.to, self.width, self.hidden, None)?;
+        if cols == orig {
+            return Ok(()); // unchanged: the columns already have the values
+        }
+        s.set_element("cols", &cols)
     }
 }

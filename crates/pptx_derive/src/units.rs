@@ -1,9 +1,6 @@
-use crate::*;
-use ooxml_tree::Document;
+use gostd::fmt::q;
+use gostd::math;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// EMU is a length as stored in DrawingML: whole English Metric Units.
 /// Stored coordinates and extents are EMU; values derived through group
@@ -21,21 +18,21 @@ pub struct Points(pub f64);
 impl EMU {
     /// Points converts a stored length to points.
     pub fn points(self) -> Points {
-        todo!()
+        Points(self.0 as f64 / EMU_PER_POINT as f64)
     }
 }
 
 impl Points {
     /// ToEMU converts points to (fractional) EMU.
     pub fn to_emu(self) -> f64 {
-        todo!()
+        self.0 * EMU_PER_POINT as f64
     }
 }
 
 /// RoundEMU rounds a derived length to the nearest whole EMU, halves away
 /// from zero, so that rounding d and -d gives opposite results.
 pub fn round_emu(v: f64) -> EMU {
-    todo!()
+    EMU(math::to_int(v.round()))
 }
 
 /// Angle is an angle as stored in DrawingML: 60000ths of a degree.
@@ -48,20 +45,20 @@ pub const ANGLE_UNIT: i64 = 60000;
 impl Angle {
     /// Degrees converts a stored angle to degrees.
     pub fn degrees(self) -> f64 {
-        todo!()
+        self.0 as f64 / ANGLE_UNIT as f64
     }
 }
 
 /// RoundAngle rounds degrees to the nearest stored angle.
 pub fn round_angle(deg: f64) -> Angle {
-    todo!()
+    Angle(math::to_int((deg * ANGLE_UNIT as f64).round()))
 }
 
 /// FormatNum formats a number with at most two decimals, trimming zeros
 /// (geom.FormatNum, the one formatting rule of the views and of the
 /// property codecs, shared with vsdx).
 pub fn format_num(f: f64) -> String {
-    todo!()
+    geom::format_num(f)
 }
 
 gostd::sentinel! {
@@ -83,48 +80,73 @@ pub struct AttrError {
     pub err: gostd::Error,
 }
 
-impl gostd::ErrorValue for AttrError {
-    fn message(&self) -> String {
-        todo!()
+impl AttrError {
+    /// An AttrError as an error value.
+    pub(crate) fn new(elem: &str, attr: &str, value: &str, err: gostd::Error) -> gostd::Error {
+        gostd::Error::of(AttrError { elem: elem.to_string(), attr: attr.to_string(), value: value.to_string(), err })
     }
+}
+
+impl gostd::ErrorValue for AttrError {
+    /// Error describes the element, attribute, and failure.
+    fn message(&self) -> String {
+        if self.err.is(&err_absent()) {
+            return format!("{}@{} is not written", self.elem, self.attr);
+        }
+        format!("{}@{}={}: {}", self.elem, self.attr, q(&self.value), self.err)
+    }
+    /// Unwrap returns the underlying error.
     fn unwrap_errors(&self) -> Vec<gostd::Error> {
-        todo!()
+        vec![self.err.clone()]
     }
 }
 
 /// elemName returns the element name, or a missing marker.
 pub(crate) fn elem_name(n: impl Into<Option<Node>>) -> String {
-    todo!()
+    n.into().map_or("(missing element)", |n| n.name()).to_string()
 }
 
 /// AttrInt reads an integer attribute (xsd:int or xsd:long). It fails with
 /// an *AttrError wrapping ErrAbsent when the attribute is not written, and
 /// with one wrapping the parse error when it is not an integer.
 pub fn attr_int(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<i64, gostd::Error> {
-    todo!()
+    let n = n.into();
+    let Some(s) = n.and_then(|n| n.attr(name)) else {
+        return Err(AttrError::new(&elem_name(n), name, "", err_absent()));
+    };
+    gostd::strconv::parse_int(&s, 10, 64)
+        .map_err(|_| AttrError::new(&elem_name(n), name, &s, gostd::errors::new("not an integer")))
 }
 
 /// AttrEMU reads a coordinate attribute (ST_Coordinate,
 /// ST_PositiveCoordinate) written as whole EMU. Universal measures such as
 /// "2.5in" are reported as unreadable rather than converted.
 pub fn attr_emu(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<EMU, gostd::Error> {
-    todo!()
+    attr_int(n, name).map(EMU)
 }
 
 /// AttrAngle reads an ST_Angle attribute.
 pub fn attr_angle(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<Angle, gostd::Error> {
-    todo!()
+    attr_int(n, name).map(Angle)
 }
 
 /// AttrBool reads an xsd:boolean attribute: "true", "1", "false" or "0".
 /// Anything else is an error, never false.
 pub fn attr_bool(n: impl Into<Option<Node>>, name: &str) -> std::result::Result<bool, gostd::Error> {
-    todo!()
+    let n = n.into();
+    let Some(s) = n.and_then(|n| n.attr(name)) else {
+        return Err(AttrError::new(&elem_name(n), name, "", err_absent()));
+    };
+    match gostd::strings::trim_space(&s) {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        _ => Err(AttrError::new(&elem_name(n), name, &s, gostd::errors::new("not an xsd:boolean"))),
+    }
 }
 
 /// Absent reports whether err says only that the value is not written.
 pub fn absent(err: &gostd::Error) -> bool {
-    todo!()
+    err.is(&err_absent())
 }
 
 /// OrDefault returns v when err is nil, the schema default def when err
@@ -132,5 +154,17 @@ pub fn absent(err: &gostd::Error) -> bool {
 /// with the default the schema states for that attribute; dflt reports
 /// whether the default applied.
 pub fn or_default<T: Clone + 'static>(v: &T, err: Option<&gostd::Error>, def: &T) -> std::result::Result<(T, bool), gostd::Error> {
-    todo!()
+    match err {
+        None => Ok((v.clone(), false)),
+        Some(e) if absent(e) => Ok((def.clone(), true)),
+        Some(e) => Err(e.clone()),
+    }
+}
+
+/// defaulted is or_default of a reader's result, without the flag.
+pub(crate) fn defaulted<T: Clone + 'static>(r: gostd::Result<T>, def: T) -> gostd::Result<T> {
+    match r {
+        Ok(v) => Ok(v),
+        Err(e) => or_default(&def, Some(&e), &def).map(|(v, _)| v),
+    }
 }

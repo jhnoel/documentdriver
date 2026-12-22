@@ -148,7 +148,7 @@ impl ReplaceParagraph {
             return false;
         };
         let orig = p.bytes();
-        let mut src = root.start_tag();
+        let mut src = root.start_tag().into_owned();
         src.extend_from_slice(&orig);
         src.extend_from_slice(format!("</{}>", root.name()).as_bytes());
         let Some(cp_root) = ooxml_tree::parse(&src).ok().and_then(|cp| cp.root()) else {
@@ -528,7 +528,7 @@ impl ReplaceParagraph {
 /// that run is rewritten whole.
 pub(crate) fn cut_runs(h: &ooxml_edit::Handle, p: Node, cuts: &[i64]) -> std::result::Result<(), gostd::Error> {
     for &c in cuts {
-        if let Err(err) = docx_span::isolate(h, docx_span::Span { para: Some(p), start: c, end: c }, &[]) {
+        if let Err(err) = docx_span::isolate(h, docx_span::Span { para: p, start: c, end: c }, None) {
             let left_out = err.is(&docx_span::err_alternate_content())
                 || err.is(&docx_span::err_nested_leaf())
                 || err.is(&docx_span::err_unknown())
@@ -853,8 +853,8 @@ pub(crate) fn held_style(p: Node) -> String {
 pub(crate) fn merge_attrs(h: &ooxml_edit::Handle, old: Node, n: Node, chars: &[String]) -> std::result::Result<(), gostd::Error> {
     let ind = is_w(old, "ind");
     for a in n.attrs() {
-        let local = a.name.split_once(':').map_or(a.name.as_str(), |(_, local)| local);
-        let mut value = a.value.clone();
+        let local = a.name.split_once(':').map_or(a.name, |(_, local)| local);
+        let mut value = a.value.to_string();
         let held = attr(old, local);
         let v = held.as_deref().unwrap_or("");
         if docx_build::paragraph_length(old.local(), local) {

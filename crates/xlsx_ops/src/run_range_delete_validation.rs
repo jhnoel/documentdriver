@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// RangeDeleteValidation is range.delete_validation.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -13,26 +9,40 @@ pub struct RangeDeleteValidation {
     pub at: SqrefAddress,
 }
 
-impl Spec for RangeDeleteValidation {
-    fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+/// opRangeDeleteValidation is range.delete_validation's entry in the operation table.
+pub(crate) fn op_range_delete_validation() -> OpDef {
+    OpDef {
+        rules: delete_validation_rules(),
+        refuses: texts(&[
+            "a range that cuts a data validation (one that covers cells inside and outside it)",
+            "a range with cells of an extension-list (x14) data validation, which is read-only",
+        ]),
+        ..new_op::<RangeDeleteValidation>(
+            "range.delete_validation",
+            "Removes the data validations of one or more areas of a sheet. The cells' values are not changed; a range without validations is left as it is.",
+        )
     }
 }
 
-/// opRangeDeleteValidation is range.delete_validation's entry in the operation table.
-// PORT: the Go variable opRangeDeleteValidation (run_range_delete_validation.go:9); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn op_range_delete_validation() -> OpDef {
-    todo!()
-}
-
-impl RangeDeleteValidation {
+impl Spec for RangeDeleteValidation {
     /// Run removes every data validation whose areas lie inside at's
     /// (ValidationsInside; one holding markup the tool does not model goes
     /// too), count kept right and an emptied element removed; one crossing
     /// at, or cells of an extension-list (x14) validation in at, is
     /// operation_failed, and a range with none inside is a no-op. Changed:
     /// each area.
-    pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
+        let a = &self.at;
+        let s = env.sheet(&a.sheet, "at")?;
+        x14_check(&s, &a.areas)?;
+        let (xml, list) = sheet_validations(&s)?;
+        let inside = validations_inside(&list.items, &s.name(), &a.areas, true)?;
+        if inside.is_empty() {
+            return Ok(());
+        }
+        let out = splice_validations(&xml, &list, &inside, "", "")?;
+        s.set_element("dataValidations", &out)?;
+        changed_areas(env, a);
+        Ok(())
     }
 }

@@ -90,7 +90,7 @@ impl InsertTable {
             }
         }
         let ws = env.work();
-        let reg = ws.registry().expect("an open workspace has a registry");
+        let reg = ws.registry();
         let before = self.position.0 == "before";
         let ref_ = if before { Some(p) } else { docx_model::next_element(reg.insert_after(p)) };
         let ends_cell = docx_model::is_w(c, "tc") && ref_.is_none();

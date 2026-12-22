@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 gostd::sentinel! {
     /// errAffected stops the scan of LeavesAlone at the first text that
@@ -22,49 +18,70 @@ impl Workspace {
     /// sheet the op does not need to change never blocks it (contract §10);
     /// a sheet that may hold a reference to adjust still does. The part is
     /// read with tree.ScanString, no tree, and forgotten after.
-    pub fn leaves_alone(&self, name: &str, err: &gostd::Error, affects: Rc<dyn Fn(&str) -> bool>) -> bool {
-        todo!()
+    pub fn leaves_alone(&self, name: &str, err: &gostd::Error, affects: &dyn Fn(&str) -> bool) -> bool {
+        if err.find::<Unreadable>().is_none() {
+            return false;
+        }
+        let Some(ref_) = self.sheet_ref(name) else {
+            return false;
+        };
+        if ref_.kind != SheetKind::KindWorksheet && !ref_.part.is_empty() {
+            return false;
+        }
+        if ref_.part.is_empty() || !self.pkg.has(&ref_.part) {
+            return true;
+        }
+        let Ok(pt) = self.pkg.part(&ref_.part) else {
+            return false;
+        };
+        let alone = match pt.original_string() {
+            Ok(Some(src)) => ooxml_tree::scan_string(held_text(src), &mut TextVisitor { affects, text: String::new() }).is_ok(),
+            _ => false,
+        };
+        pt.forget();
+        alone
     }
 }
 
 /// textVisitor tests each attribute value and the text of each element
 /// (its text and CDATA between tags, joined) with affects.
-#[derive(Clone)]
-pub(crate) struct TextVisitor {
-    pub(crate) affects: Rc<dyn Fn(&str) -> bool>,
+pub(crate) struct TextVisitor<'a> {
+    pub(crate) affects: &'a dyn Fn(&str) -> bool,
     pub(crate) text: String,
 }
 
-impl ooxml_tree::Visitor for TextVisitor {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+impl TextVisitor<'_> {
+    /// flush tests the text gathered since the last tag and clears it.
+    pub(crate) fn flush(&mut self) -> gostd::Result<()> {
+        if self.text.is_empty() {
+            return Ok(());
+        }
+        let hit = (self.affects)(&self.text);
+        self.text.clear();
+        if hit { Err(err_affected()) } else { Ok(()) }
     }
 }
 
-impl TextVisitor {
-    /// flush tests the text gathered since the last tag and clears it.
-    pub(crate) fn flush(&mut self) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
-
+impl ooxml_tree::Visitor for TextVisitor<'_> {
     /// Start tests the text before the tag and each attribute value.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn start(&mut self, n: Node) -> gostd::Result<()> {
+        self.flush()?;
+        for (_, value) in n.attrs_seq() {
+            if (self.affects)(&value) {
+                return Err(err_affected());
+            }
+        }
+        Ok(())
     }
 
     /// End tests the text before the end tag.
-    pub fn end(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn end(&mut self, _: Node) -> gostd::Result<()> {
+        self.flush()
     }
 
     /// Leaf gathers text and CDATA; Data is "" for other leaves.
-    pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn leaf(&mut self, n: Node) -> gostd::Result<()> {
+        self.text.push_str(&n.data());
+        Ok(())
     }
 }

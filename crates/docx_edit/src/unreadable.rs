@@ -1,10 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// UnreadablePartError is a part an edit needs that parses but is not
 /// what its relationship says (a notes part without its w:footnotes or
 /// w:endnotes root): the operation's target is unreadable (contract
@@ -18,10 +11,12 @@ pub struct UnreadablePartError {
 }
 
 impl gostd::ErrorValue for UnreadablePartError {
+    /// The error with the package prefix.
     fn message(&self) -> String {
-        todo!()
+        format!("edit: {} {}", self.part, self.why)
     }
+    /// Explain names the part as read shows parts and says what is wrong.
     fn explain(&self) -> Option<String> {
-        todo!()
+        Some(format!("{} {}", self.part.strip_prefix('/').unwrap_or(&self.part), self.why))
     }
 }

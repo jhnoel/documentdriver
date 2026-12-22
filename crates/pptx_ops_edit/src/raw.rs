@@ -1,9 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Workspace {
     /// RawSetAttr sets an attribute on every element a selector matches in one
@@ -15,6 +10,6 @@ impl Workspace {
     /// verifier holds it to the elements it matched (core.Workspace.RawSetAttr
     /// over the slide units). It returns the number of elements changed.
     pub fn raw_set_attr(&self, part: &str, selector: &str, attr: &str, value: &str) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+        self.core.raw_set_attr(part, selector, attr, value)
     }
 }

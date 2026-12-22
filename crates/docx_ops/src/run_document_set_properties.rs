@@ -37,8 +37,7 @@ pub(crate) fn op_document_set_properties() -> OpDef {
         rules: vec![rule_x::<SetProperties>(
             "a property value XML can store; at least one property",
             |o| {
-                let (msg, path, bad) = ooxml_coreprops::check(&o.values());
-                bad.then_some((msg, path))
+                ooxml_coreprops::check(&o.values())
             },
             r#"{"op":"document.set_properties"}"#,
         )],
@@ -52,13 +51,13 @@ impl SetProperties {
     /// values returns the properties the operation sets, by key.
     pub(crate) fn values(&self) -> ooxml_coreprops::Values {
         ooxml_coreprops::of(
-            self.title.as_ref(),
-            self.subject.as_ref(),
-            self.creator.as_ref(),
-            self.keywords.as_ref(),
-            self.description.as_ref(),
-            self.category.as_ref(),
-            self.content_status.as_ref(),
+            self.title.as_deref(),
+            self.subject.as_deref(),
+            self.creator.as_deref(),
+            self.keywords.as_deref(),
+            self.description.as_deref(),
+            self.category.as_deref(),
+            self.content_status.as_deref(),
         )
     }
 

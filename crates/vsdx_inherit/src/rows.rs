@@ -124,7 +124,7 @@ impl RowMerger {
         }
         self.blocked.push(key.clone());
         if self.blocked.len() > MERGE_MAP_THRESHOLD {
-            self.to_maps();
+            self.build_maps();
         }
     }
 
@@ -144,14 +144,14 @@ impl RowMerger {
         if let Some(maps) = &mut self.maps {
             maps.seen.insert(key.clone(), self.rows.len() - 1);
         } else if self.rows.len() > MERGE_MAP_THRESHOLD {
-            self.to_maps();
+            self.build_maps();
         }
     }
 
-    /// toMaps builds the seen and blocked lookup maps of the lists the
+    /// build_maps builds the seen and blocked lookup maps of the lists the
     /// merger has built so far; it runs once, when either list outgrows the
     /// threshold, so a merge past it stays linear in its rows.
-    pub(crate) fn to_maps(&mut self) {
+    pub(crate) fn build_maps(&mut self) {
         self.maps = Some(RowMaps {
             seen: self.rows.iter().enumerate().map(|(i, row)| (row.key.clone(), i)).collect(),
             blocked: self.blocked.iter().cloned().collect(),

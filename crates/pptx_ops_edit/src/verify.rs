@@ -1,15 +1,11 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use ooxml_tree::{Document, Kind, Node};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// ErrUndeclared is returned by Verify when the working copy changed
 /// something no operation declared (plan.ErrUndeclared).
-// PORT: the Go variable ErrUndeclared (verify.go:11); use a LazyLock or thread_local if building it per call costs.
 pub fn err_undeclared() -> gostd::Error {
-    todo!()
+    plan::err_undeclared()
 }
 
 impl Workspace {
@@ -30,60 +26,62 @@ impl Workspace {
     /// no snapshot and sees changes made by any means, not only through
     /// Handles.
     pub fn verify(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        self.core.verify()
     }
 }
 
 /// units divides PresentationML parts for the verifier: a part with a
 /// shape tree has units (isUnit); objects are named by their id.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct Units {
-}
+pub(crate) struct Units;
 
 impl plan::Units for Units {
-    fn describe(&self, e: Node) -> String {
-        todo!() // PORT: call the method of the same name
-    }
-    fn has_units(&self, doc: Document) -> bool {
-        todo!() // PORT: call the method of the same name
-    }
-    fn is_unit(&self, e: Node) -> bool {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
-impl Units {
     /// HasUnits implements plan.Units: parts with a p:cSld/p:spTree.
-    pub fn has_units(self, doc: Document) -> bool {
-        todo!()
+    fn has_units(&self, doc: Document) -> bool {
+        pptx_derive::path(doc.root(), pptx_derive::PML, &["cSld", "spTree"]).is_some()
     }
 
     /// IsUnit implements plan.Units.
-    pub fn is_unit(self, e: impl Into<Option<Node>>) -> bool {
-        todo!()
+    fn is_unit(&self, e: Node) -> bool {
+        is_unit(e)
     }
 
     /// Describe implements plan.Units.
-    pub fn describe(self, n: impl Into<Option<Node>>) -> String {
-        todo!()
+    fn describe(&self, n: Node) -> String {
+        if is_object(n) { format!("object s{}", object_id(n)) } else { n.name().to_string() }
     }
 }
 
 /// isContainer reports whether e holds objects: a shape tree, a group, or
 /// a branch of an object-level mc:AlternateContent.
 pub(crate) fn is_container(e: impl Into<Option<Node>>) -> bool {
-    todo!()
+    let e = e.into();
+    pptx_derive::is(e, pptx_derive::PML, "spTree") || is_group(e) || (is_branch(e) && is_unit(e))
 }
 
 /// isUnit reports whether e is compared on its own by the verifier: a
 /// shape tree, an object or mc:AlternateContent in a container, or a
 /// branch of such an mc:AlternateContent.
 pub(crate) fn is_unit(e: impl Into<Option<Node>>) -> bool {
-    todo!()
+    let Some(e) = e.into().filter(|e| e.kind() == Kind::ElementNode) else {
+        return false;
+    };
+    if pptx_derive::is(e, pptx_derive::PML, "spTree") {
+        return true;
+    }
+    let Some(p) = e.parent() else {
+        return false;
+    };
+    if is_object(e) || is_ac(e) {
+        return is_container(p);
+    }
+    if is_branch(e) {
+        return is_ac(p) && is_unit(p);
+    }
+    false
 }
 
 /// Units returns the slide units the verifier compares (plan.Units), for
 /// law harnesses that hold plans to the same division (internal/laws).
 pub fn units() -> Rc<dyn plan::Units> {
-    todo!()
+    Rc::new(Units)
 }

@@ -116,7 +116,7 @@ pub(crate) fn keep_cow(s: Cow<'static, str>) -> &'static str {
 
 /// intern is keep for names and namespaces, of which there are few: equal
 /// strings are kept once.
-pub(crate) fn intern(s: &str) -> &'static str {
+pub fn intern(s: &str) -> &'static str {
     if let Some(kept) = NAMES.with_borrow(|names| names.get(s).copied()) {
         return kept;
     }

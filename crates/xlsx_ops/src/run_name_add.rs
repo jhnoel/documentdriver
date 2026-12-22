@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// NameAdd is name.add.
 #[derive(Clone, Default)]
@@ -19,14 +15,17 @@ pub struct NameAdd {
 
 impl Spec for NameAdd {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        NameAdd::run(self, env)
     }
 }
 
 /// opNameAdd is name.add's entry in the operation table.
-// PORT: the Go variable opNameAdd (run_name_add.go:21); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_name_add() -> OpDef {
-    todo!()
+    let op = new_op::<NameAdd>(
+        "name.add",
+        "Adds a defined name that refers to a range, a constant or a formula.",
+    );
+    OpDef { rules: name_add_rules(), ..op }
 }
 
 impl NameAdd {
@@ -37,6 +36,25 @@ impl NameAdd {
     /// (created in x:CT_Workbook order), and marks values (MarkValues).
     /// Changed: the name.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let scope = self.scope.as_ref().map_or("", |s| s.sheet.as_str());
+        let no_scope = || refuse(cli::CODE_NOT_FOUND, "scope", format!("the workbook has no sheet {scope}"));
+        let stored_sheet = if scope.is_empty() { String::new() } else { env.ws.sheet_ref(scope).ok_or_else(no_scope)?.name };
+        let same = gostd::strings::equal_fold;
+        for n in env.ws.defined_names().map_err(|e| from_edit(e, "name"))?.iter() {
+            if same(&n.name, &self.name) && same(&n.sheet, scope) && (!scope.is_empty() || n.local_id < 0) {
+                return Err(refuse(cli::CODE_OPERATION_FAILED, "name", format!("the name {} already exists", self.name)).into());
+            }
+        }
+        let refers_to = |msg| refuse(cli::CODE_INVALID_OPERATION, "refers_to", msg);
+        let Some(body) = self.refers_to.strip_prefix('=').filter(|b| !b.is_empty()) else {
+            return Err(refers_to(format!("refers_to {} must be a formula starting with =", gostd::fmt::q(&self.refers_to))).into());
+        };
+        let stored = xlsx_formula::store(body).map_err(|e| refers_to(format!("refers_to cannot be stored: {e}")))?;
+        env.ws.add_defined_name(&self.name, scope, &stored).map_err(|e| {
+            if e.is(&xlsx_edit::err_not_found()) { no_scope().into() } else { from_edit(e, "name") }
+        })?;
+        env.ws.mark_values();
+        env.changed_name(&xlsx_model::name_id(&stored_sheet, &self.name));
+        Ok(())
     }
 }

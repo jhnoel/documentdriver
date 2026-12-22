@@ -122,7 +122,7 @@ impl InsertParagraph {
         let before = self.position.0 == "before";
         let ws = env.work();
         let rev = env.reviser();
-        let reg = ws.registry().expect("the workspace opens with a registry");
+        let reg = ws.registry();
 
         // The new paragraphs are placed empty, side by side, then filled
         // through one region over them all.
@@ -224,7 +224,7 @@ impl Env {
         if n < 1 || n > tables.len() as i64 {
             return Err(reject("not_found", "at", format!("no body-level table {n} (document has {})", tables.len())));
         }
-        Ok((self.work().document_part(), tables[n as usize - 1], at.0.clone(), true))
+        Ok((self.work().document_part().to_string(), tables[n as usize - 1], at.0.clone(), true))
     }
 }
 
@@ -419,7 +419,7 @@ impl Env {
     /// class: Strict in a Strict part, else Transitional, unless one is
     /// bound).
     pub(crate) fn declare_rel_prefix(&self, part: &str) -> std::result::Result<(), gostd::Error> {
-        let rel = ooxml_edit::rel();
+        let rel = ooxml_edit::REL;
         let mut uri = &rel.uris[0];
         if let Some(root) = self.work().tree(part)?.root() {
             if rel.uris.iter().any(|uri| root.lookup_namespace(uri).is_some_and(|p| !p.is_empty())) {

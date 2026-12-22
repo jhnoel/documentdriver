@@ -591,14 +591,14 @@ impl Viewer {
             return Ok(());
         };
         let s = match n.kind() {
-            Kind::TextNode => decode_text(&n.raw_string()),
+            Kind::TextNode => decode_text(&n.raw_string()).into_owned(),
             Kind::CDataNode => {
                 let r = n.raw_string();
-                normalize_eol(r.get(9..r.len().saturating_sub(3)).unwrap_or(""))
+                normalize_eol(r.get(9..r.len().saturating_sub(3)).unwrap_or("")).into_owned()
             }
             _ => return Ok(()),
         };
-        self.doc.texts.borrow_mut().push(TextRun { s, owner: e.index });
+        self.doc.texts.borrow_mut().push(TextRun { s: s.into(), owner: e.index });
         Ok(())
     }
 }

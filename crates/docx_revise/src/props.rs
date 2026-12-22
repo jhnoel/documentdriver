@@ -1,13 +1,11 @@
 use crate::*;
-use ooxml_tree::Document;
+use ooxml_tree::Kind;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::cell::Cell;
 
 /// propChanges are the property-change records and the snapshot each keeps
 /// of the properties before the change (numberingChange keeps none).
-pub(crate) static PROP_CHANGES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static PROP_CHANGES: &[(&str, &str)] = &[
     ("numberingChange", ""),
     ("pPrChange", "pPr"),
     ("rPrChange", "rPr"),
@@ -16,18 +14,48 @@ pub(crate) static PROP_CHANGES: LazyLock<std::collections::BTreeMap<&'static str
     ("tblPrChange", "tblPr"),
     ("tcPrChange", "tcPr"),
     ("trPrChange", "trPr"),
-]));
+];
+
+/// snapshot_of returns the snapshot a property-change record named local
+/// keeps ("" for none), or None when local is not a record.
+pub(crate) fn snapshot_of(local: &str) -> Option<&'static str> {
+    PROP_CHANGES.iter().find(|(record, _)| *record == local).map(|&(_, inner)| inner)
+}
 
 /// isRecord reports whether n is a property-change record, by local name
 /// in any namespace, as docxdriver matches revision kinds.
-pub(crate) fn is_record(n: impl Into<Option<Node>>) -> bool {
-    todo!()
+pub(crate) fn is_record(n: Node) -> bool {
+    docx_model::is_element(n) && snapshot_of(n.local()).is_some()
 }
 
 /// nextRecord returns the first record at or after from in document order,
 /// within scope, that ok accepts.
 pub(crate) fn next_record(from: Node, scope: Node, ok: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
-    todo!()
+    let found = Cell::new(None);
+    let mut visit = |n: Node| {
+        if found.get().is_some() {
+            return false;
+        }
+        if n != scope && is_record(n) && ok(n) {
+            found.set(Some(n));
+            return false;
+        }
+        true
+    };
+    from.walk(&mut visit);
+    let mut n = from;
+    while found.get().is_none()
+        && n != scope
+        && let Some(parent) = n.parent()
+    {
+        let mut s = n.next_sibling();
+        while let Some(next) = s.filter(|_| found.get().is_none()) {
+            next.walk(&mut visit);
+            s = next.next_sibling();
+        }
+        n = parent;
+    }
+    found.get()
 }
 
 impl Settler {
@@ -38,30 +66,116 @@ impl Settler {
     /// record out of a snapshot (an rPrChange in a pPrChange's snapshot), which
     /// the scan then meets.
     pub(crate) fn properties(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let mut from = scope;
+        while let Some(r) = next_record(from, scope, &mut |n| self.picked(n)) {
+            from = r.parent().and_then(|p| p.parent()).unwrap_or(scope);
+            self.resolve_property(r)?;
+            self.count += 1;
+        }
+        Ok(())
     }
 
     /// resolveProperty settles one property-change record (revisions.rs
     /// resolve_property_change).
-    pub(crate) fn resolve_property(&mut self, r: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn resolve_property(&mut self, r: Node) -> std::result::Result<(), gostd::Error> {
+        let inner = snapshot_of(r.local()).unwrap_or("");
+        let Some(parent) = r.parent() else {
+            return self.remove(r);
+        };
+        if self.drop_record_props && inner == "rPr" && is_mark_r_pr(parent) {
+            // Settling the record can leave the mark's properties empty: a
+            // tracked change created them to hold it, or the change emptied
+            // what the input held. emptiedMarkProps drops them then, as it
+            // does for a settled mark revision.
+            self.mark_props.push(parent);
+        }
+        if self.drop_record_props && inner == "pPr" && docx_model::is_w(parent, "pPr") && docx_model::is_w(parent.parent(), "p") {
+            // Settling a w:pPrChange can leave the paragraph's properties
+            // empty (an accepted change that removed its only property):
+            // emptiedMarkProps drops them then. An empty w:pPr the input
+            // stored held no record and is kept (R4).
+            self.para_props.push(parent);
+        }
+        if self.accept || inner.is_empty() {
+            return self.remove(r);
+        }
+        // An empty paragraph or run record (no snapshot) records properties
+        // that were empty before the change (LibreOffice writes one for a
+        // paragraph that had only its default style, UnknownStyleInRedline
+        // .docx): rejecting it restores none.
+        let mut old = match docx_model::child_w(r, inner) {
+            Some(snapshot) => snapshot.children(),
+            // A table grid, section or table record with no snapshot only
+            // goes: restoring an empty one would break its container.
+            None if inner != "pPr" && inner != "rPr" => return self.remove(r),
+            None => Vec::new(),
+        };
+        // A paragraph mark's rPr snapshot can hold the mark's own revision
+        // (w:del, w:ins, w:moveFrom, w:moveTo): restoring it would bring back a
+        // revision this settle already resolved, so reject-all would leave one.
+        // docxdriver restores it (n830205.docx keeps a w:del); it is dropped.
+        // The mark's current revision, when this settle leaves it pending
+        // (another author's, under a narrowed selection), stays in place: it
+        // is CT_ParaRPr's first child, before the restored properties.
+        let mut current = parent.children();
+        if inner == "rPr" {
+            let mark_revision = |c: Node| is_any_w(c, &["ins", "del", "moveFrom", "moveTo"]);
+            old.retain(|&c| !mark_revision(c));
+            current.retain(|&c| !mark_revision(c));
+        }
+        let kept: &[&str] = match inner {
+            "pPr" => &["rPr", "sectPr"],
+            "sectPr" => &["headerReference", "footerReference"],
+            _ => &[],
+        };
+        let (mut retained, replaced): (Vec<Node>, Vec<Node>) = current.into_iter().partition(|&c| is_any_w(c, kept));
+        // Imported documents can put sectPr before rPr: the CT_PPr tail goes
+        // back in schema order.
+        retained.sort_by_key(|&c| docx_model::is_w(c, "sectPr"));
+        let append_all = |nodes: &[Node]| -> std::result::Result<(), gostd::Error> {
+            for &c in nodes.iter().filter(|c| c.kind() == Kind::ElementNode) {
+                wrap(self.h.append(parent, c))?;
+            }
+            Ok(())
+        };
+        if inner == "sectPr" {
+            append_all(&retained)?;
+        }
+        append_all(&old)?;
+        for c in replaced {
+            self.remove(c)?;
+        }
+        if inner != "sectPr" {
+            append_all(&retained)?;
+        }
+        // A row, cell or paragraph that had no properties before the change
+        // gets none back, rather than an empty optional container (a tracked
+        // change creates the container to hold its record; R2). The container
+        // held the record, so it is never one the input stored empty (R4).
+        let paragraph = inner == "pPr" && docx_model::is_w(parent.parent(), "p");
+        if (inner == "trPr" || inner == "tcPr" || paragraph) && parent.first_child().is_none() && !parent.has_attrs() {
+            return self.remove(parent);
+        }
+        Ok(())
     }
 }
 
 /// isMarkRPr reports whether n is a paragraph mark's w:rPr: the w:rPr of
 /// a story paragraph's own w:pPr (not one inside a pPrChange snapshot).
-pub(crate) fn is_mark_r_pr(n: impl Into<Option<Node>>) -> bool {
-    todo!()
-}
-
-/// boolInt returns 1 for true and 0 for false.
-pub(crate) fn bool_int(b: bool) -> i64 {
-    todo!()
+pub(crate) fn is_mark_r_pr(n: Node) -> bool {
+    docx_model::is_w(n, "rPr") && n.parent().is_some_and(|ppr| docx_model::is_w(ppr, "pPr") && docx_model::is_w(ppr.parent(), "p"))
 }
 
 /// recordAttrs are the attributes of a new property-change record named
 /// record under bag: w:id, then w:author and w:date where the record's
 /// schema type has them (w:tblGridChange is CT_Markup: an id alone).
-pub(crate) fn record_attrs(bag: impl Into<Option<Node>>, record: &str, author: &str, date: &str) -> Vec<[String; 2]> {
-    todo!()
+pub(crate) fn record_attrs(bag: Node, record: &str, author: &str, date: &str) -> Vec<[String; 2]> {
+    let typ = docx_edit::type_(bag).and_then(|t| ooxml_schema::child_type(&t, &format!("w:{record}"))).unwrap_or("");
+    let mut out = vec![["w:id".to_string(), "0".to_string()]];
+    for (name, value) in [("author", author), ("date", date)] {
+        if typ.is_empty() || ooxml_schema::attr_type(typ, name).is_some() {
+            out.push([format!("w:{name}"), value.to_string()]);
+        }
+    }
+    out
 }

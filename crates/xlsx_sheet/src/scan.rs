@@ -35,7 +35,7 @@ pub const PROBLEM_GRID: Problem = Problem(2);
 
 /// ScanOptions say which rows Scan hands over and where problems go.
 #[derive(Clone, Default)]
-pub struct ScanOptions {
+pub struct ScanOptions<'a> {
     /// From and To are the band: the rows handed to Row, 1-based and
     /// inclusive. When To is 0 or Row is nil no row is handed over and
     /// Scan only builds the Index.
@@ -50,10 +50,10 @@ pub struct ScanOptions {
     /// cell, in document order (hidden rows are listed by
     /// Index.HiddenRows, whether or not they hold cells). Returning ErrStopRows ends the band;
     /// any other error stops Scan, which returns it.
-    pub row: Option<Rc<dyn Fn(&Row) -> std::result::Result<(), gostd::Error>>>,
+    pub row: Option<Rc<dyn Fn(&Row) -> std::result::Result<(), gostd::Error> + 'a>>,
     /// Problem, when set, is told of each skipped row (col 0) or cell,
     /// with a short detail without document text. Merges report row 0.
-    pub problem: Option<Rc<dyn Fn(Problem, i64, i64, &str)>>,
+    pub problem: Option<Rc<dyn Fn(Problem, i64, i64, &str) + 'a>>,
     /// SkimAfterBand reads the rows after To (unless Row ended the band
     /// with ErrStopRows) with the allocation-free xmlscan lexer instead of
     /// the tokenizer, only for the cells they hold, then tokenizes the
@@ -95,12 +95,7 @@ pub fn scan(src: &'static str, opt: &ScanOptions) -> std::result::Result<Rc<Inde
     if src.len() > u32::MAX as usize {
         return Err(gostd::errorf!("sheet: part of {} bytes exceeds the 4 GiB offset range", src.len()));
     }
-    let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
-    let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
-    s.row.index = Some(ix.clone());
-    if opt.row.is_none() || opt.to == 0 {
-        s.stopped = true;
-    }
+    let mut s = Scanner::over(opt);
     match ooxml_tree::scan_string(src, &mut s) {
         Err(err) if err.is(&err_band_done()) => {
             if s.skim(src)? {
@@ -109,12 +104,15 @@ pub fn scan(src: &'static str, opt: &ScanOptions) -> std::result::Result<Rc<Inde
         }
         other => other?,
     }
-    if !s.root {
-        return Err(err_not_worksheet());
-    }
-    ix.hidden_cols.borrow_mut().sort_by_key(|run| run[0]);
-    ix.styled_cols.borrow_mut().sort_by_key(|run| run[0]);
-    Ok(ix)
+    s.finish()
+}
+
+/// scan_small is scan for a small synthesised worksheet (one cell being
+/// edited): src need not outlive the call. SkimAfterBand is not used.
+pub fn scan_small(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
+    let mut s = Scanner::over(&ScanOptions { skim_after_band: false, ..opt.clone() });
+    scan_text(src, &mut s)?;
+    s.finish()
 }
 
 /// worksheet
@@ -150,8 +148,8 @@ pub(crate) enum Collect {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Scanner {
-    pub(crate) opt: ScanOptions,
+pub(crate) struct Scanner<'a> {
+    pub(crate) opt: ScanOptions<'a>,
     pub(crate) ix: Rc<Index>,
     pub(crate) ns: ooxml_tree::NSStack,
     pub(crate) frames: Vec<Frame>,
@@ -186,7 +184,7 @@ pub(crate) struct Scanner {
     pub(crate) act: ActiveSet,
 }
 
-impl Visitor for Scanner {
+impl Visitor for Scanner<'_> {
     fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.end(n)
     }
@@ -198,7 +196,30 @@ impl Visitor for Scanner {
     }
 }
 
-impl Scanner {
+impl<'a> Scanner<'a> {
+    /// over returns a scanner that has read nothing yet.
+    fn over(opt: &ScanOptions<'a>) -> Scanner<'a> {
+        let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
+        let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
+        s.row.index = Some(ix);
+        if opt.row.is_none() || opt.to == 0 {
+            s.stopped = true;
+        }
+        s
+    }
+
+    /// finish returns the index of the scanned worksheet.
+    fn finish(self) -> std::result::Result<Rc<Index>, gostd::Error> {
+        if !self.root {
+            return Err(err_not_worksheet());
+        }
+        self.ix.hidden_cols.borrow_mut().sort_by_key(|run| run[0]);
+        self.ix.styled_cols.borrow_mut().sort_by_key(|run| run[0]);
+        Ok(self.ix)
+    }
+}
+
+impl Scanner<'_> {
     /// Start handles a start-tag event, updating the scan state and returning any row or cell error.
     pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);

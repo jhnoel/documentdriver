@@ -199,8 +199,6 @@ dependencies = [
 name = "docx_math"
 version = "0.0.0"
 dependencies = [
- "ascii",
- "godrive",
  "gostd",
  "ooxml_tree",
  "ooxml_xmlscan",
@@ -277,6 +275,7 @@ dependencies = [
 name = "docx_span"
 version = "0.0.0"
 dependencies = [
+ "docx_edit",
  "docx_model",
  "godrive",
  "gostd",
@@ -515,6 +514,7 @@ dependencies = [
  "godrive",
  "gostd",
  "ooxml_ctypes",
+ "ooxml_edit",
  "ooxml_tree",
 ]
 
@@ -656,7 +656,6 @@ dependencies = [
 name = "render_fonts"
 version = "0.0.0"
 dependencies = [
- "godrive",
  "gostd",
 ]
 
@@ -664,8 +663,8 @@ dependencies = [
 name = "render_ttf"
 version = "0.0.0"
 dependencies = [
- "godrive",
  "gostd",
+ "render_fonts",
 ]
 
 [[package]]
@@ -1061,6 +1060,7 @@ dependencies = [
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
+ "plan",
  "xlsx_cellfmt",
  "xlsx_formula",
  "xlsx_model",

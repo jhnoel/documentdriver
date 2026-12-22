@@ -52,7 +52,7 @@ impl Env {
     /// one read does not show (hiddenParagraph).
     pub(crate) fn paragraph(&self, at: &ParagraphAddress) -> std::result::Result<(Node, String), gostd::Error> {
         let mut id = at.0.clone();
-        let reg = self.work().registry().expect("the workspace opens with a registry");
+        let reg = self.work().registry();
         if at.is_alias() {
             let name = id.strip_prefix('$').unwrap_or(&id);
             id = reg.alias(name).map_err(|err| reject("not_found", "at", err.to_string()))?;
@@ -429,11 +429,11 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
                 None => Ok(()),
             };
         };
-        let c = h.ensure_in(ppr, &docx_edit::w(local))?;
+        let c = h.ensure_in(ppr, &docx_edit::w(local.to_string()))?;
         h.set_node_attr(c, &qname(ppr, "val"), v)
     };
     let set = |local: &str, attrs: &[(&str, Value)]| {
-        let c = h.ensure_in(ppr, &docx_edit::w(local))?;
+        let c = h.ensure_in(ppr, &docx_edit::w(local.to_string()))?;
         for (name, v) in attrs {
             match v {
                 Value::Length(v) => set_length(h, c, name, *v)?,
