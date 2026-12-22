@@ -128,11 +128,12 @@ func (e *Env) qualify(err error, sheetName, field string) error {
 }
 
 // unshare turns the shared group whose master is (row, col) into plain
-// formulas: every other member gets formula.Translate of the master's
-// text through Sheet.SetFormula, so that the master can be overwritten
+// formulas: every other member gets formula.Translate of the text the
+// master has now (an earlier op may have rewritten it) through Sheet.SetFormula, so that the master can be overwritten
 // without orphaning a child (E5). Members are the cells inside the
 // master's ref carrying its si without text. A master whose ref does not
-// parse is refused (operation_failed): its children cannot be found.
+// parse is refused (operation_failed): its children cannot be found. A
+// cell that earlier ops left without a shared master formula has no group.
 func (e *Env) unshare(s *edit.Sheet, row, col int) error {
 	var m sheet.Master
 	found := false
@@ -144,23 +145,26 @@ func (e *Env) unshare(s *edit.Sheet, row, col int) error {
 	if !found {
 		return nil
 	}
+	master, err := s.Cell(row, col)
+	if err != nil {
+		return err
+	}
+	mf := master.Raw.F
+	if !mf.Present || mf.Type != sheet.Shared || !mf.SIOK || mf.Text == "" {
+		return nil
+	}
 	if !m.RefOK {
 		// Its children cannot be found without a ref: writing over it
 		// would orphan them (E5).
 		return &Rejection{Code: cli.CodeOperationFailed, Msg: "the cell is the master of a shared formula whose ref does not parse; its other cells cannot be written out",
 			Detail: "a shared formula at " + model.Cell(s.Name(), row, col)}
 	}
-	master, err := s.Cell(row, col)
-	if err != nil {
-		return err
-	}
-	si := master.Raw.F.SI
 	r1, c1, r2, c2 := m.Ref.Bounds()
 	type member struct{ row, col int }
 	var members []member
 	if err := s.Each(r1, c1, r2, c2, func(c edit.Cell) error {
 		f := c.Raw.F
-		if f.Present && f.Type == sheet.Shared && f.SIOK && f.SI == si && f.Text == "" {
+		if f.Present && f.Type == sheet.Shared && f.SIOK && f.SI == mf.SI && f.Text == "" {
 			members = append(members, member{c.Row, c.Col})
 		}
 		return nil
@@ -168,7 +172,7 @@ func (e *Env) unshare(s *edit.Sheet, row, col int) error {
 		return err
 	}
 	for _, mb := range members {
-		text, err := formula.Translate(m.Text, formula.Cell{Row: row, Col: col}, formula.Cell{Row: mb.row, Col: mb.col})
+		text, err := formula.Translate(mf.Text, formula.Cell{Row: row, Col: col}, formula.Cell{Row: mb.row, Col: mb.col})
 		if err != nil {
 			return Refuse(cli.CodeOperationFailed, "", "the shared formula of %s cannot be written out: %v", model.Cell(s.Name(), mb.row, mb.col), err)
 		}
