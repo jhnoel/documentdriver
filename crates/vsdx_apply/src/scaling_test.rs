@@ -159,8 +159,10 @@ const CHAINS: usize = 20;
 fn nested_groups(n: usize) -> Drawing {
     let mut members = generated_members(1);
     let mut page = format!("<PageContents xmlns='{}'><Shapes>", vsdx_vsd::NS_MAIN2012);
+    let cells = [("PinX", 1.0), ("PinY", 1.0), ("Width", 1.0), ("Height", 1.0), ("LocPinX", 0.5), ("LocPinY", 0.5), ("Angle", 0.0), ("FlipX", 0.0), ("FlipY", 0.0)];
+    let place = cells.map(|(name, v)| format!("<Cell N='{name}' V='{v}'/>")).concat();
     for id in 1..=n {
-        page += &format!("<Shape ID='{id}' Type='Group'><Cell N='LayerMember' V='0'/><Shapes>");
+        page += &format!("<Shape ID='{id}' Type='Group'>{place}<Cell N='LayerMember' V='0'/><Shapes>");
         if id % (n / CHAINS) == 0 {
             page += &"</Shapes></Shape>".repeat(n / CHAINS);
         }

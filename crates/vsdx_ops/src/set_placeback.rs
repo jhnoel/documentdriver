@@ -1,5 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// placeVerdict is what placeBack derived for one shape: whether read
@@ -25,7 +26,7 @@ pub(crate) struct PlaceVerdict {
 /// inches is whether the plan's units are inches: lengths then compare
 /// as read shows them in inches (every digit), as shownLength does.
 /// never back.
-pub(crate) fn place_back(ws: &vsdx_edit::Workspace, r: &Rc<vsdx_inherit::Resolver>, part: &str, el: impl Into<Option<Node>>, inches: bool) -> PlaceVerdict {
+pub(crate) fn place_back(ws: &vsdx_edit::Workspace, r: &Rc<vsdx_inherit::Resolver>, groups: &mut GroupPlaces, part: &str, el: impl Into<Option<Node>>, inches: bool) -> PlaceVerdict {
     let Some(el) = el.into() else {
         return PlaceVerdict::default();
     };
@@ -35,7 +36,7 @@ pub(crate) fn place_back(ws: &vsdx_edit::Workspace, r: &Rc<vsdx_inherit::Resolve
     let Some(height) = page_height_of(r, part) else {
         return PlaceVerdict::default();
     };
-    let Some((f, m, has)) = place_frame(r, el) else {
+    let Some((f, m, has)) = place_frame(r, groups, el) else {
         return PlaceVerdict::default();
     };
     let (cur, in_) = (add_head(el, m, has), add_head(orig, m, has));
@@ -115,12 +116,40 @@ pub(crate) fn page_height_of(r: &vsdx_inherit::Resolver, part: &str) -> Option<f
     add_page_height(r, sheet).ok()
 }
 
+/// GroupPlaces holds the place of each group, for the shapes in it: the
+/// groups of a page can nest deep, and every shape needs all those above
+/// it. A place is read from the group's own cells, so it holds until those
+/// change.
+pub(crate) type GroupPlaces = HashMap<Node, GroupPlace>;
+
+/// The most groups a debug build reads anew to check the places held.
+const CHECKED_PLACES: usize = 200;
+
+/// GroupPlace is what a group places its members with.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GroupPlace {
+    /// The master the group inherits, which its cells were read with.
+    under: Option<u32>,
+    /// The group's transform, None when it is not derived.
+    transform: Option<vsdx_place::Transform>,
+    /// The master its members inherit.
+    master: Option<u32>,
+}
+
+impl GroupPlace {
+    /// The place of group g, in a group whose members inherit master under.
+    fn of(r: &vsdx_inherit::Resolver, g: Node, under: Option<u32>) -> GroupPlace {
+        let h = add_head(g, under.unwrap_or_default(), under.is_some());
+        GroupPlace { under, transform: add_transform(r, Some(&h)), master: h.has_master.get().then(|| h.master.get()) }
+    }
+}
+
 /// placeFrame returns the frame the shape el is placed in (its groups'
 /// frames on the page's, as addLocate builds them) and the master its
 /// sub-shapes resolve against, walking el's group ancestors, at most
 /// tree.MaxDepth of them. False when a group's transform is not
-/// derived.
-pub(crate) fn place_frame(r: &vsdx_inherit::Resolver, el: Node) -> Option<(vsdx_place::Frame, u32, bool)> {
+/// derived. places holds the groups read so far.
+pub(crate) fn place_frame(r: &vsdx_inherit::Resolver, places: &mut GroupPlaces, el: Node) -> Option<(vsdx_place::Frame, u32, bool)> {
     let mut groups: Vec<Node> = Vec::new();
     let mut p = el.parent();
     while let Some(shapes) = p.filter(|_| groups.len() as i64 <= ooxml_tree::MAX_DEPTH) {
@@ -133,14 +162,16 @@ pub(crate) fn place_frame(r: &vsdx_inherit::Resolver, el: Node) -> Option<(vsdx_
         groups.push(g);
         p = g.parent();
     }
-    let (mut f, mut m, mut has) = (vsdx_place::page(), 0, false);
+    let few_places = places.len() <= CHECKED_PLACES;
+    let (mut f, mut master) = (vsdx_place::page(), None);
     for &g in groups.iter().rev() {
-        let h = add_head(g, m, has);
-        let t = add_transform(r, Some(&h))?;
-        f = f.child(&t);
-        if h.has_master.get() {
-            (m, has) = (h.master.get(), true);
+        let place = places.entry(g).or_insert_with(|| GroupPlace::of(r, g, master));
+        if place.under != master {
+            *place = GroupPlace::of(r, g, master);
         }
+        debug_assert!(!few_places || *place == GroupPlace::of(r, g, master), "a group's cells changed since its place was read");
+        f = f.child(place.transform.as_ref()?);
+        master = place.master;
     }
-    Some((f, m, has))
+    Some((f, master.unwrap_or_default(), master.is_some()))
 }
