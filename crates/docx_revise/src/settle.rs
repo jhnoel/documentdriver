@@ -382,11 +382,7 @@ impl Settler {
 
     /// resolveContent settles one content wrapper under accept or reject.
     pub(crate) fn resolve_content(&mut self, w: Node) -> std::result::Result<(), gostd::Error> {
-        if self.drop_links
-            && let Some(hl) = w.parent().filter(|&p| docx_model::is_w(p, "hyperlink"))
-        {
-            self.links.push(hl);
-        }
+        self.note_emptied(w);
         if docx_model::is_rev_ins(w) != self.accept {
             self.note_math(w);
             return match math_control(w) {
@@ -873,6 +869,18 @@ mod tests {
                 r#"<w:tbl><w:tr><w:trPr><w:ins w:id="1"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>"#,
                 false,
                 "<w:tbl><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>",
+            ),
+            (
+                "accepted deletion of a simple field's result takes the field",
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:del w:id="1"><w:r><w:delText>x</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>"#,
+                true,
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/><w:fldSimple w:instr="PAGE"/></w:p>"#,
+            ),
+            (
+                "rejected insertion of a simple field's result keeps the field",
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="1"><w:r><w:t>x</w:t></w:r></w:ins><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>"#,
+                false,
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>"#,
             ),
         ] {
             assert_eq!(settled(body, accept, false), want, "{name}");
