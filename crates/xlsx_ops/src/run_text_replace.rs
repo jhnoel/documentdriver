@@ -185,6 +185,18 @@ impl TextReplace {
             if text == c.text {
                 continue;
             }
+            if xlsx_model::text_len(&text, xlsx_model::MAX_TEXT) > xlsx_model::MAX_TEXT {
+                let cell = xlsx_model::cell(&s.name(), c.row, c.col);
+                return Err(Rejection {
+                    detail: format!("over {} UTF-16 units at {cell}", xlsx_model::MAX_TEXT),
+                    ..refuse(
+                        cli::CODE_OPERATION_FAILED,
+                        "with",
+                        "the text would be longer than a cell holds",
+                    )
+                }
+                .into());
+            }
             for a in anchors.iter() {
                 let (r1, c1, r2, c2) = a.ref_.bounds();
                 if (r1 != r2 || c1 != c2) && a.ref_.contains(c.row, c.col) {

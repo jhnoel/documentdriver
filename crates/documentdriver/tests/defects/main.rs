@@ -14,3 +14,4 @@ mod pptx;
 #[path = "../../../opc/src/testdeck_test.rs"]
 mod testdeck_test;
 mod vsdx;
+mod xlsx;
