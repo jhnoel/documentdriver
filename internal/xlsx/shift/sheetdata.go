@@ -1065,7 +1065,7 @@ func sdFText(xml string, t xmlscan.Token) (string, int, int, int, error) {
 					return xmlscan.DecodeText(seg), start, contentEnd, end, nil
 				}
 				b = &strings.Builder{}
-				b.Grow(len(xml) - start)
+				b.Grow(contentEnd - start)
 				b.WriteString(xmlscan.DecodeText(seg))
 			} else {
 				b.WriteString(xmlscan.DecodeText(seg))
@@ -1073,7 +1073,7 @@ func sdFText(xml string, t xmlscan.Token) (string, int, int, int, error) {
 		case xmlscan.CData:
 			if b == nil {
 				b = &strings.Builder{}
-				b.Grow(len(xml) - start)
+				b.Grow(contentEnd - start)
 			}
 			b.WriteString(xml[ct.Start+9 : ct.End-3])
 		default:
