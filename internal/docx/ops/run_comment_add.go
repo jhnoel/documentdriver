@@ -146,7 +146,7 @@ func (o *CommentAdd) Run(env *Env) error {
 	// Isolation refusals come before any change. A blocker is found on
 	// the isolated span; the refusal then fails the plan, so the run
 	// splits it made are never saved.
-	iso, err := span.Isolate(h, s)
+	iso, err := span.Isolate(h, s, func() (string, error) { return env.WS.RevisionID(main) })
 	if err != nil {
 		if errors.Is(err, span.ErrRange) {
 			return err
