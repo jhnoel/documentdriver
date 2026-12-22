@@ -251,11 +251,10 @@ impl Package {
         if name.is_empty() {
             return DOCUMENT_PART.to_string();
         }
-        if !self.has(name) {
-            if let Some(n) = self.names.iter().find(|n| ascii::equal_fold(n, name)) {
+        if !self.has(name)
+            && let Some(n) = self.names.iter().find(|n| ascii::equal_fold(n, name)) {
                 return n.clone();
             }
-        }
         name.to_string()
     }
 
@@ -267,11 +266,9 @@ impl Package {
         let main = self.opc.main_part(MAIN_KIND, &[ooxml_ctypes::REL_OFFICE_DOCUMENT]);
         if main.as_ref().is_err_and(|err| err.find::<opc::PartError>().is_some())
             && self.read(PACKAGE_RELS_PART).is_ok_and(|b| is_utf16(&b))
-        {
-            if let Some(x) = self.part(PACKAGE_RELS_PART) {
+            && let Some(x) = self.part(PACKAGE_RELS_PART) {
                 return self.opc.main_part_of(MAIN_KIND, &package_rels(&x), &[ooxml_ctypes::REL_OFFICE_DOCUMENT]);
             }
-        }
         main
     }
 }

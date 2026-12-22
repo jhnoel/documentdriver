@@ -114,12 +114,11 @@ pub(crate) fn reference(name: &str) -> String {
     }
     if let Some(num) = name.strip_prefix('#') {
         let (num, base) = num.strip_prefix('x').map_or((num, 10), |hex| (hex, 16));
-        if let Ok(v) = gostd::strconv::parse_int(num, base, 32) {
-            if (0..=char::MAX as i64).contains(&v) {
+        if let Ok(v) = gostd::strconv::parse_int(num, base, 32)
+            && (0..=char::MAX as i64).contains(&v) {
                 // A surrogate becomes U+FFFD.
                 return char::from_u32(v as u32).unwrap_or(char::REPLACEMENT_CHARACTER).to_string();
             }
-        }
     }
     format!("&{name};")
 }

@@ -22,8 +22,6 @@
 //! Excel behaviours this package assumes, for excel-smoke to check, are
 //! listed on Shift and DecideShared.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod a1;
 mod area;
@@ -52,7 +50,7 @@ pub(crate) use functions_future::*;
 pub(crate) use functions_table::*;
 pub use lex::*;
 pub use ref_::*;
-pub use rewrite::*;
+pub(crate) use rewrite::*;
 pub use samerefs::*;
 pub use shared::*;
 pub use shift::*;

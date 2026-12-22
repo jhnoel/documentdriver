@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn assets_share_bytes() {
-        let member = |name: &str, body: &str| opc::ZipMember { name: name.into(), body: body.into(), ..Default::default() };
+        let member = |name: &str, body: &str| opc::ZipMember { name: name.into(), body: body.into() };
         let b = opc::build_zip(&[
             member("word/media/b.png", "same"),
             member("word/media/a.png", "same"),
