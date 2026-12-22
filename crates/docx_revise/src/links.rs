@@ -1,17 +1,15 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Settler {
     /// emptiedLinks removes the hyperlinks that held a settled content wrapper
     /// and now hold nothing but range markers (Options.DropEmptiedLinks): the
     /// markers move just before the hyperlink, which goes. A hyperlink that
     /// was empty before settling, or that holds anything else, stays.
-    pub(crate) fn emptied_links(&self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn emptied_links(&self) -> std::result::Result<(), gostd::Error> {
+        drop_emptied_links(&self.h, &self.links)
     }
 }
 
@@ -20,7 +18,22 @@ impl Settler {
 /// holds nothing but range markers: the markers move just before it, in
 /// order, and it goes, through h. A link listed twice is handled once.
 pub(crate) fn drop_emptied_links(h: &ooxml_edit::Handle, links: &[Node]) -> std::result::Result<(), gostd::Error> {
-    todo!()
+    let mut seen = HashSet::new();
+    for &hl in links {
+        if seen.contains(&hl) || !attached(hl) {
+            continue;
+        }
+        seen.insert(hl);
+        let markers = hl.elements();
+        if !markers.iter().all(|&c| is_range_marker(c)) {
+            continue;
+        }
+        for m in markers {
+            wrap(h.put_before(m, hl))?;
+        }
+        wrap(h.remove_node(hl))?;
+    }
+    Ok(())
 }
 
 impl Reviser {
@@ -28,7 +41,13 @@ impl Reviser {
     /// links whose content the reviser deleted or removed (Finish drops those
     /// it leaves empty: rulings B8).
     pub(crate) fn note_links(&self, h: &Rc<ooxml_edit::Handle>, n: Node) {
-        todo!()
+        let mut at = n.parent();
+        while let Some(a) = at.filter(|&a| !docx_model::is_w(a, "p")) {
+            if docx_model::is_w(a, "hyperlink") {
+                self.note_link(h, a);
+            }
+            at = a.parent();
+        }
     }
 
     /// dropLinks removes the hyperlinks noteLinks recorded that the operation
@@ -39,13 +58,66 @@ impl Reviser {
     /// deletion is not empty, and one that was empty before was never
     /// recorded.
     pub(crate) fn drop_links(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let links = self.links.borrow().clone();
+        for (h, links) in by_handle(links.into_iter().map(|l| (l.h, l.n))) {
+            drop_emptied_links(&h, &links)?;
+        }
+        Ok(())
     }
 
     /// NoteLink records hyperlink hl, made by the operation through h (one
     /// half of a split hyperlink) beside content the reviser deleted, as a
     /// link noteLinks would record: Finish drops it if it leaves it empty.
     pub fn note_link(&self, h: &Rc<ooxml_edit::Handle>, hl: Node) {
-        todo!()
+        self.links.borrow_mut().push(Shell { h: h.clone(), n: hl });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Mode;
+    use crate::reviser::tests::{ann, body_of, parse, private};
+
+    // The link's range markers are kept in its place; a tracked deletion
+    // keeps the link (it holds the deleted text), and so does content left
+    // beside it.
+    #[test]
+    fn delete_drops_emptied_links() {
+        for (name, content, mode, want) in [
+            (
+                "direct",
+                "<w:r><w:t>h</w:t></w:r>",
+                Mode::Direct,
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/></w:p>"#,
+            ),
+            (
+                "track keeps the deletion's link",
+                "<w:r><w:t>h</w:t></w:r>",
+                Mode::Track,
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:hyperlink w:anchor="x"><w:bookmarkStart w:id="0" w:name="b"/><w:del w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>h</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:hyperlink></w:p>"#,
+            ),
+            (
+                "track, the author's own insertion",
+                r#"<w:ins w:id="4" w:author="Ann"><w:r><w:t>h</w:t></w:r></w:ins>"#,
+                Mode::Track,
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/></w:p>"#,
+            ),
+            (
+                "direct, content beside it stays",
+                "<w:r><w:t>h</w:t></w:r><w:r><w:t>i</w:t></w:r>",
+                Mode::Direct,
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:hyperlink w:anchor="x"><w:bookmarkStart w:id="0" w:name="b"/><w:r><w:t>i</w:t></w:r><w:bookmarkEnd w:id="0"/></w:hyperlink></w:p>"#,
+            ),
+        ] {
+            let x = parse(&format!(
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:hyperlink w:anchor="x"><w:bookmarkStart w:id="0" w:name="b"/>{content}<w:bookmarkEnd w:id="0"/></w:hyperlink></w:p>"#
+            ));
+            let r = ann(mode);
+            let link = docx_model::descendants(x.body().unwrap(), &mut |n| docx_model::is_w(n, "hyperlink"))[0];
+            let target = docx_model::descendants(link, &mut |n| docx_model::is_w(n, "r"))[0];
+            r.delete(&private(&x), &[target]).unwrap();
+            r.finish().unwrap();
+            assert_eq!(body_of(&x), want, "{name}");
+        }
     }
 }
