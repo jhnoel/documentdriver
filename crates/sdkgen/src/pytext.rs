@@ -4,9 +4,10 @@ use crate::*;
 
 /// Python's reserved words, 3.8 to 3.14.
 const KEYWORDS: &[&str] = &[
-    "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del",
-    "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal",
-    "not", "or", "pass", "raise", "return", "try", "while", "with", "yield",
+    "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
+    "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",
+    "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while",
+    "with", "yield",
 ];
 
 /// Returns the Python name of a wire name: '.' and '-' become '_', and a
@@ -31,7 +32,10 @@ pub fn title(s: &str) -> String {
 /// Returns the CamelCase name of wire names, split at '.', '_', '-', '['
 /// and ']'.
 pub fn class(wire: &[&str]) -> String {
-    wire.iter().flat_map(|w| w.split(['.', '_', '-', '[', ']'])).map(title).collect()
+    wire.iter()
+        .flat_map(|w| w.split(['.', '_', '-', '[', ']']))
+        .map(title)
+        .collect()
 }
 
 /// Returns s as a Python string literal in double quotes.
@@ -52,7 +56,14 @@ pub fn quote(s: &str) -> String {
 
 /// Returns the typing.Literal of values.
 pub fn literal<S: AsRef<str>>(values: &[S]) -> String {
-    format!("Literal[{}]", values.iter().map(|v| quote(v.as_ref())).collect::<Vec<_>>().join(", "))
+    format!(
+        "Literal[{}]",
+        values
+            .iter()
+            .map(|v| quote(v.as_ref()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
 }
 
 /// Returns text as a raw docstring at indent, ending in a newline.

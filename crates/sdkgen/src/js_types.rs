@@ -26,26 +26,56 @@ fn shape_doc(shape: &str) -> &'static str {
 
 /// Reports whether text has name as a whole word.
 fn mentions(text: &str, name: &str) -> bool {
-    text.split(|c: char| c != '_' && !c.is_ascii_alphanumeric()).any(|w| w == name)
+    text.split(|c: char| c != '_' && !c.is_ascii_alphanumeric())
+        .any(|w| w == name)
 }
 
 /// Returns the .d.ts file of a format.
 pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
-    let own = ["Applied", "Created", "Document", "EditResult", "Engine", "Files", "Json", "Op", "Output", "Plan", "Result", "Source"];
-    let mut t = Typer { names: own.map(String::from).into(), decls: Vec::new() };
+    let own = [
+        "Applied",
+        "Created",
+        "Document",
+        "EditResult",
+        "Engine",
+        "Files",
+        "Json",
+        "Op",
+        "Output",
+        "Plan",
+        "Result",
+        "Source",
+    ];
+    let mut t = Typer {
+        names: own.map(String::from).into(),
+        decls: Vec::new(),
+    };
     let (mut body, mut surface) = (String::new(), String::new());
     for m in ms {
         let options = t.options_type(m)?;
-        let mut params: Vec<String> =
-            m.args.iter().map(|a| format!("{}{}: {}", a.name, if a.optional { "?" } else { "" }, a.typ)).collect();
+        let mut params: Vec<String> = m
+            .args
+            .iter()
+            .map(|a| format!("{}{}: {}", a.name, if a.optional { "?" } else { "" }, a.typ))
+            .collect();
         params.push(format!("options?: {options}"));
         let doc = if m.see.is_empty() {
             let intro = "The program's help follows; its flags are this method's options.";
-            format!("{}.\n\n{}{intro}\n\n{}", m.summary, shape_doc(m.shape), m.help)
+            format!(
+                "{}.\n\n{}{intro}\n\n{}",
+                m.summary,
+                shape_doc(m.shape),
+                m.help
+            )
         } else {
             format!("{}. See {{@link {}}}.", m.summary, m.see)
         };
-        let sig = format!("{}({}): Promise<{}>;\n", m.name, params.join(", "), m.result);
+        let sig = format!(
+            "{}({}): Promise<{}>;\n",
+            m.name,
+            params.join(", "),
+            m.result
+        );
         if m.function() {
             surface += &format!("\n{}export function {sig}", comment("", &doc));
         } else {
@@ -53,10 +83,15 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
         }
     }
     let option_types = t.decls.len();
-    let plan = comment("", "A plan: operations that apply together or not at all, in order. Its keys are the program's own.")
-        + "export interface Plan {\n"
+    let plan = comment(
+        "",
+        "A plan: operations that apply together or not at all, in order. Its keys are the program's own.",
+    ) + "export interface Plan {\n"
         + &t.fields("plan", &f.settings, "")?
-        + &comment("  ", "The base of the document the plan was made for; the program refuses another.")
+        + &comment(
+            "  ",
+            "The base of the document the plan was made for; the program refuses another.",
+        )
         + "  base?: string;\n"
         + &comment("  ", "The version of the contract the plan follows.")
         + "  contract?: number;\n  ops: readonly Op[];\n}\n";
@@ -66,26 +101,66 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
         let at = t.decls.len();
         let fields = t.fields(&op.name, &op.fields, "")?;
         let head = comment("", &cli::op_help(op));
-        t.decls.insert(at, format!("{head}export interface {name} {{\n  op: {:?};\n{fields}}}\n", op.name));
+        t.decls.insert(
+            at,
+            format!(
+                "{head}export interface {name} {{\n  op: {:?};\n{fields}}}\n",
+                op.name
+            ),
+        );
         ops.push(name);
     }
-    let mut imports = vec!["Applied", "BaseDocument", "CallOptions", "EditResult", "Engine", "Json", "Result", "Source"];
-    let all = [&body, &surface, &t.decls.concat(), &plan].map(String::as_str).join(" ");
-    imports.extend(["Created", "Files", "Output"].iter().filter(|n| mentions(&all, n)));
+    let mut imports = vec![
+        "Applied",
+        "BaseDocument",
+        "CallOptions",
+        "EditResult",
+        "Engine",
+        "Json",
+        "Result",
+        "Source",
+    ];
+    let all = [&body, &surface, &t.decls.concat(), &plan]
+        .map(String::as_str)
+        .join(" ");
+    imports.extend(
+        ["Created", "Files", "Output"]
+            .iter()
+            .filter(|n| mentions(&all, n)),
+    );
     imports.sort_unstable();
     let name = f.name;
-    Ok(format!("\nimport type {{ {} }} from \"./lib/types.js\";\n", imports.join(", "))
-        + "import { BaseDocument as Base } from \"./lib/types.js\";\n\n"
-        + &comment("", &format!("A .{name} document that never changes: a call returns facts, or a new document."))
+    Ok(format!(
+        "\nimport type {{ {} }} from \"./lib/types.js\";\n",
+        imports.join(", ")
+    ) + "import { BaseDocument as Base } from \"./lib/types.js\";\n\n"
+        + &comment(
+            "",
+            &format!(
+                "A .{name} document that never changes: a call returns facts, or a new document."
+            ),
+        )
         + "export class Document extends Base {\n  private constructor();\n"
-        + &format!("  static readonly format: \"{name}\";\n  readonly format: \"{name}\";\n{body}}}\n\n")
+        + &format!(
+            "  static readonly format: \"{name}\";\n  readonly format: \"{name}\";\n{body}}}\n\n"
+        )
         + &comment("", "Opens a document: reads the whole source, once.")
         + "export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;\n\n"
-        + &comment("", "The program's help for the format, or for a command, a topic or an operation of it.")
+        + &comment(
+            "",
+            "The program's help for the format, or for a command, a topic or an operation of it.",
+        )
         + "export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;\n"
-        + &format!("{surface}\n{}\n{plan}\n", t.decls[..option_types].join("\n"))
+        + &format!(
+            "{surface}\n{}\n{plan}\n",
+            t.decls[..option_types].join("\n")
+        )
         + &comment("", "One operation of a plan, by its op.")
-        + &format!("export type Op =\n  | {};\n\n{}", ops.join("\n  | "), t.decls[option_types..].join("\n")))
+        + &format!(
+            "export type Op =\n  | {};\n\n{}",
+            ops.join("\n  | "),
+            t.decls[option_types..].join("\n")
+        ))
 }
 
 impl Typer {
@@ -98,17 +173,25 @@ impl Typer {
             return Ok("CallOptions".into());
         }
         if !self.names.insert(name.clone()) {
-            return if m.see.is_empty() { Err(format!("the type {name} is there twice")) } else { Ok(name) };
+            return if m.see.is_empty() {
+                Err(format!("the type {name} is there twice"))
+            } else {
+                Ok(name)
+            };
         }
         let mut b = format!("export interface {name} extends CallOptions {{\n");
         for f in &m.flags {
             b += &format!("{}  {}?: {};\n", comment("  ", &f.doc), f.name, f.typ);
         }
         if files {
-            b += &(comment("  ", "The files the input names, by plain file name.") + "  files?: Files;\n");
+            b += &(comment("  ", "The files the input names, by plain file name.")
+                + "  files?: Files;\n");
         }
         if m.function() {
-            b += &(comment("  ", "The settings to run with, which the document made keeps.") + "  engine?: Engine;\n");
+            b += &(comment(
+                "  ",
+                "The settings to run with, which the document made keeps.",
+            ) + "  engine?: Engine;\n");
         }
         self.decls.push(b + "}\n");
         Ok(name)
@@ -130,17 +213,26 @@ impl Typer {
         let mut b = String::new();
         for required in [true, false] {
             for f in fields.iter().filter(|f| f.required == required) {
-                let k = f.name.strip_prefix(prefix).ok_or_else(|| format!("{} is no key of {prefix}", f.name))?;
+                let k = f
+                    .name
+                    .strip_prefix(prefix)
+                    .ok_or_else(|| format!("{} is no key of {prefix}", f.name))?;
                 let word = |c: u8| c == b'_' || c.is_ascii_lowercase() || c.is_ascii_digit();
                 if !k.bytes().all(word) || !k.starts_with(|c: char| c.is_ascii_lowercase()) {
                     return Err(format!("{owner}: the key {k:?} has no form"));
                 }
-                let typ = self.word(owner, f, &f.type_).map_err(|e| format!("{owner}: field {}: {e}", f.name))?;
+                let typ = self
+                    .word(owner, f, &f.type_)
+                    .map_err(|e| format!("{owner}: field {}: {e}", f.name))?;
                 let mut doc = f.doc.trim().to_string();
                 if !f.default.is_empty() {
                     doc += &format!("\nDefault: {}.", f.default);
                 }
-                b += &format!("{}  {k}{}: {typ};\n", comment("  ", &doc), if required { "" } else { "?" });
+                b += &format!(
+                    "{}  {k}{}: {typ};\n",
+                    comment("  ", &doc),
+                    if required { "" } else { "?" }
+                );
             }
         }
         Ok(b)
@@ -151,25 +243,41 @@ impl Typer {
     fn word(&mut self, owner: &str, f: &FieldDoc, word: &str) -> Result<String> {
         if let Some(mut item) = word.strip_prefix("list of ") {
             if let Some(many) = counted(item) {
-                item = many.strip_suffix('s').filter(|s| !s.is_empty()).unwrap_or(many);
+                item = many
+                    .strip_suffix('s')
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(many);
             }
             let typ = self.word(owner, f, item)?;
-            return Ok(if typ.contains(' ') { format!("readonly ({typ})[]") } else { format!("readonly {typ}[]") });
+            return Ok(if typ.contains(' ') {
+                format!("readonly ({typ})[]")
+            } else {
+                format!("readonly {typ}[]")
+            });
         }
         let typ = match word {
             "string" | "address" | "workbook|sheet:Name" => "string",
             "boolean" => "boolean",
             "integer" | "number" | "points" | "point" => "number",
             "value" => "Json",
-            "address or list of addresses" | "html, or a list of html" => "string | readonly string[]",
+            "address or list of addresses" | "html, or a list of html" => {
+                "string | readonly string[]"
+            }
             "rows of values" => "readonly (readonly Json[])[]",
             r#"object|"none""# => r#""none" | { readonly [key: string]: Json }"#,
             _ => "",
         };
-        let types = ["string", "address", "boolean", "integer", "number", "points", "point", "value", "object", "html"];
+        let types = [
+            "string", "address", "boolean", "integer", "number", "points", "point", "value",
+            "object", "html",
+        ];
         let names = typ.is_empty() && value_names(word, &types);
         if !f.enum_.is_empty() {
-            return if typ == "string" || names { Ok(union(&f.enum_)) } else { Err(format!("allowed values on the type {word:?}")) };
+            return if typ == "string" || names {
+                Ok(union(&f.enum_))
+            } else {
+                Err(format!("allowed values on the type {word:?}"))
+            };
         }
         match word {
             _ if !typ.is_empty() => Ok(typ.into()),
@@ -178,12 +286,18 @@ impl Typer {
             "object" => {
                 let name = self.define(&[owner, &f.name])?;
                 let at = self.decls.len();
-                let fields = self.fields(owner, &f.fields, &format!("{}{}", f.name, separator(f)))?;
+                let fields =
+                    self.fields(owner, &f.fields, &format!("{}{}", f.name, separator(f)))?;
                 let head = comment("", &format!("{} of {owner}.", f.name));
-                self.decls.insert(at, format!("{head}export interface {name} {{\n{fields}}}\n"));
+                self.decls.insert(
+                    at,
+                    format!("{head}export interface {name} {{\n{fields}}}\n"),
+                );
                 Ok(name)
             }
-            _ => Err(format!("the type word {word:?} is not in the table of docs/js-sdk-design.md, section 4")),
+            _ => Err(format!(
+                "the type word {word:?} is not in the table of docs/js-sdk-design.md, section 4"
+            )),
         }
     }
 }
@@ -197,6 +311,9 @@ fn comment(indent: &str, text: &str) -> String {
     if !text.contains('\n') {
         return format!("{indent}/** {text} */\n");
     }
-    let lines: String = text.split('\n').map(|l| format!("{}\n", format!("{indent} * {l}").trim_end_matches(' '))).collect();
+    let lines: String = text
+        .split('\n')
+        .map(|l| format!("{}\n", format!("{indent} * {l}").trim_end_matches(' ')))
+        .collect();
     format!("{indent}/**\n{lines}{indent} */\n")
 }

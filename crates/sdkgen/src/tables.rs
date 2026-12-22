@@ -17,10 +17,30 @@ pub struct Format {
 /// Returns the four formats, sorted by name.
 pub fn formats() -> Vec<Format> {
     vec![
-        Format { name: "docx", app: docx_cli::app(""), ops: docx_cli::op_docs(), settings: docx_settings() },
-        Format { name: "pptx", app: pptx_cli::app(""), ops: pptx_cli::op_docs(), settings: units_setting("emu") },
-        Format { name: "vsdx", app: vsdx_cli::app(""), ops: vsdx_cli::op_docs(), settings: units_setting("in") },
-        Format { name: "xlsx", app: xlsx_cli::app(""), ops: xlsx_cli::op_docs(), settings: Vec::new() },
+        Format {
+            name: "docx",
+            app: docx_cli::app(""),
+            ops: docx_cli::op_docs(),
+            settings: docx_settings(),
+        },
+        Format {
+            name: "pptx",
+            app: pptx_cli::app(""),
+            ops: pptx_cli::op_docs(),
+            settings: units_setting("emu"),
+        },
+        Format {
+            name: "vsdx",
+            app: vsdx_cli::app(""),
+            ops: vsdx_cli::op_docs(),
+            settings: units_setting("in"),
+        },
+        Format {
+            name: "xlsx",
+            app: xlsx_cli::app(""),
+            ops: xlsx_cli::op_docs(),
+            settings: Vec::new(),
+        },
     ]
 }
 
@@ -92,7 +112,10 @@ fn string(s: &str) -> String {
 
 /// A JSON list of what one gives for each item.
 fn list<T>(items: impl IntoIterator<Item = T>, one: impl Fn(T) -> String) -> String {
-    format!("[{}]", items.into_iter().map(one).collect::<Vec<_>>().join(","))
+    format!(
+        "[{}]",
+        items.into_iter().map(one).collect::<Vec<_>>().join(",")
+    )
 }
 
 /// A field and the fields of what it holds.
@@ -154,5 +177,10 @@ pub fn json(formats: &[Format]) -> String {
             list(&f.ops, op)
         )
     };
-    format!(r#"{{"contract":{},"error_codes":{},"formats":{}}}"#, cli::CONTRACT, list(error_codes(), string), list(formats, one))
+    format!(
+        r#"{{"contract":{},"error_codes":{},"formats":{}}}"#,
+        cli::CONTRACT,
+        list(error_codes(), string),
+        list(formats, one)
+    )
 }

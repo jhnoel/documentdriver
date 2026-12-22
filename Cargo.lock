@@ -711,19 +711,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sdkworker"
-version = "0.0.0"
-dependencies = [
- "cli",
- "docx_cli",
- "gostd",
- "opc",
- "pptx_cli",
- "vsdx_cli",
- "xlsx_cli",
-]
-
-[[package]]
 name = "soffice"
 version = "0.0.0"
 dependencies = [

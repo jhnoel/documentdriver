@@ -16,3 +16,6 @@ xlsx_cli = { path = "../xlsx_cli" }
 pptx_ops = { path = "../pptx_ops" }
 vsdx_ops = { path = "../vsdx_ops" }
 xlsx_ops = { path = "../xlsx_ops" }
+
+[lints]
+workspace = true

@@ -25,15 +25,26 @@ pub fn spec_module(formats: &[Format], codes: &[&str]) -> String {
             commands += &command_spec(c);
         }
         commands += "    },\n";
-        topics += &format!("{key}{},\n", str_tuple(&f.app.topics.keys().cloned().collect::<Vec<_>>()));
+        topics += &format!(
+            "{key}{},\n",
+            str_tuple(&f.app.topics.keys().cloned().collect::<Vec<_>>())
+        );
         ops += &format!("{key}(\n");
         for op in &f.ops {
             ops += &format!("        {},\n", quote(&op.name));
         }
         ops += "    ),\n";
     }
-    let names = str_tuple(&formats.iter().map(|f| f.name.to_string()).collect::<Vec<_>>());
-    let lines: String = codes.iter().map(|c| format!("    {},\n", quote(c))).collect();
+    let names = str_tuple(
+        &formats
+            .iter()
+            .map(|f| f.name.to_string())
+            .collect::<Vec<_>>(),
+    );
+    let lines: String = codes
+        .iter()
+        .map(|c| format!("    {},\n", quote(c)))
+        .collect();
     MARKER.to_string()
         + &doc(
             "",
@@ -101,10 +112,20 @@ fn command_spec(c: &cli::Command) -> String {
 
 /// Returns _formats.py: each format's Document class.
 pub fn formats_module(formats: &[Format]) -> String {
-    let names = formats.iter().map(|f| f.name).collect::<Vec<_>>().join(", ");
-    let entries: String = formats.iter().map(|f| format!("    {}: {}.Document,\n", quote(f.name), f.name)).collect();
+    let names = formats
+        .iter()
+        .map(|f| f.name)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let entries: String = formats
+        .iter()
+        .map(|f| format!("    {}: {}.Document,\n", quote(f.name), f.name))
+        .collect();
     MARKER.to_string()
-        + &doc("", "Each format's Document class. It imports every format package, so it is imported on first use.")
+        + &doc(
+            "",
+            "Each format's Document class. It imports every format package, so it is imported on first use.",
+        )
         + &format!(
             r#"
 from typing import Dict, Type
@@ -130,10 +151,15 @@ pub fn errors_module(codes: &[&str]) -> Result<String> {
             return Err(format!("error code {code:?} gives no class name"));
         }
         if let Some(other) = seen.insert(name.clone(), code) {
-            return Err(format!("error codes {other:?} and {code:?} both give the class {name}"));
+            return Err(format!(
+                "error codes {other:?} and {code:?} both give the class {name}"
+            ));
         }
         all += &format!("    {},\n", quote(&name));
-        classes += &format!("\n\nclass {name}(EngineError):\n{}", doc("    ", &format!("The program's error code {code}.")));
+        classes += &format!(
+            "\n\nclass {name}(EngineError):\n{}",
+            doc("    ", &format!("The program's error code {code}."))
+        );
         by_code += &format!("    {}: {name},\n", quote(code));
     }
     Ok(MARKER.to_string()

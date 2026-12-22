@@ -4,8 +4,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Where the packages are, how their generated files end and start.
-const TREES: [(&str, &[&str], &str); 2] =
-    [(py_module::DIR, &[".py"], py_module::MARKER), (js::DIR, &[".js", ".d.ts"], js::MARKER)];
+const TREES: [(&str, &[&str], &str); 2] = [
+    (py_module::DIR, &[".py"], py_module::MARKER),
+    (js::DIR, &[".js", ".d.ts"], js::MARKER),
+];
 
 /// The repository's root.
 pub fn root() -> PathBuf {
@@ -16,7 +18,10 @@ pub fn root() -> PathBuf {
 fn outputs() -> Result<BTreeMap<String, String>> {
     let formats = tables::formats();
     let mut files = BTreeMap::new();
-    for (name, text) in py_module::outputs(&formats)?.into_iter().chain(js::outputs(&formats)?) {
+    for (name, text) in py_module::outputs(&formats)?
+        .into_iter()
+        .chain(js::outputs(&formats)?)
+    {
         if files.insert(name.clone(), text).is_some() {
             return Err(format!("{name} is generated twice"));
         }
@@ -68,5 +73,9 @@ pub fn check() -> Result<()> {
             }
         }
     }
-    if problems.is_empty() { Ok(()) } else { Err(problems.join("\n") + "\nrun cargo run -p sdkgen") }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("\n") + "\nrun cargo run -p sdkgen")
+    }
 }

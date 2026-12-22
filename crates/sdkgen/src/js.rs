@@ -43,7 +43,17 @@ pub struct Method {
 }
 
 /// The names of a document that no command may take.
-const RESERVED: [&str; 9] = ["base", "constructor", "engine", "format", "help", "open", "save", "toBytes", "toJSON"];
+const RESERVED: [&str; 9] = [
+    "base",
+    "constructor",
+    "engine",
+    "format",
+    "help",
+    "open",
+    "save",
+    "toBytes",
+    "toJSON",
+];
 
 /// Returns the generated files, by repository-relative path.
 pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
@@ -52,21 +62,38 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
     for f in formats {
         let named = |e| format!("{}: {e}", f.name);
         let ms = methods(f).map_err(named)?;
-        files.push((format!("{DIR}{}.js", f.name), MARKER.to_string() + &module(f.name, &ms)));
-        files.push((format!("{DIR}{}.d.ts", f.name), MARKER.to_string() + &js_types::declarations(f, &ms).map_err(named)?));
+        files.push((
+            format!("{DIR}{}.js", f.name),
+            MARKER.to_string() + &module(f.name, &ms),
+        ));
+        files.push((
+            format!("{DIR}{}.d.ts", f.name),
+            MARKER.to_string() + &js_types::declarations(f, &ms).map_err(named)?,
+        ));
         all.push((f.name, ms));
     }
-    files.push((format!("{DIR}embed.js"), MARKER.to_string() + &js_embed::embed(&all)?));
+    files.push((
+        format!("{DIR}embed.js"),
+        MARKER.to_string() + &js_embed::embed(&all)?,
+    ));
     let codes = tables::error_codes().join("\"\n  | \"");
-    let types = format!("{MARKER}\n/** The contract's error codes. */\nexport type ErrorCode =\n  | \"{codes}\";\n");
+    let types = format!(
+        "{MARKER}\n/** The contract's error codes. */\nexport type ErrorCode =\n  | \"{codes}\";\n"
+    );
     files.push((format!("{DIR}lib/codes.d.ts"), types));
     Ok(files)
 }
 
 /// Returns a wire name in JavaScript's form: ignore-case is ignoreCase.
 fn camel(name: &str) -> Result<String> {
-    let words: Vec<&str> = name.split(['-', '.', '_', '|']).filter(|w| !w.is_empty()).collect();
-    let plain = words.iter().flat_map(|w| w.bytes()).all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    let words: Vec<&str> = name
+        .split(['-', '.', '_', '|'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    let plain = words
+        .iter()
+        .flat_map(|w| w.bytes())
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
     match words.split_first() {
         Some((first, rest)) if plain && !first.as_bytes()[0].is_ascii_digit() => {
             Ok(first.to_string() + &rest.iter().map(|w| title(w)).collect::<String>())
@@ -79,7 +106,12 @@ fn camel(name: &str) -> Result<String> {
 fn methods(f: &Format) -> Result<Vec<Method>> {
     let mut out: Vec<Method> = Vec::new();
     // debug is the program's own diagnosis of a deck: no part of the contract.
-    for c in f.app.commands.iter().filter(|c| !c.hidden && c.name != "debug") {
+    for c in f
+        .app
+        .commands
+        .iter()
+        .filter(|c| !c.hidden && c.name != "debug")
+    {
         for m in command_methods(f.name, c).map_err(|e| format!("command {}: {e}", c.name))? {
             if RESERVED.contains(&m.name.as_str()) || out.iter().any(|o| o.name == m.name) {
                 return Err(format!("command {}: the name {} is taken", c.name, m.name));
@@ -102,7 +134,10 @@ fn command_methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         command: c.name.clone(),
         summary: title(&c.summary.split_whitespace().collect::<Vec<_>>().join(" ")),
         help: c.help_text(format),
-        args: operands(format, c)?.into_iter().map(|(a, o)| argument(format, a, o)).collect::<Result<_>>()?,
+        args: operands(format, c)?
+            .into_iter()
+            .map(|(a, o)| argument(format, a, o))
+            .collect::<Result<_>>()?,
         flags,
         ..Default::default()
     };
@@ -113,10 +148,15 @@ fn command_methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         } else {
             ("apply", "applyDryRun", "Applied<Document>")
         };
-        if c.name != m.shape || m.args.len() != 1 || !has_flag(c, "out") || !has_flag(c, "dry-run") {
+        if c.name != m.shape || m.args.len() != 1 || !has_flag(c, "out") || !has_flag(c, "dry-run")
+        {
             return Err("a command that makes a document is apply or create, with one input, -o and --dry-run".into());
         }
-        let mut dry = m.variant("DryRun", "EditResult", format!("Checks what {name} would do and makes no document"));
+        let mut dry = m.variant(
+            "DryRun",
+            "EditResult",
+            format!("Checks what {name} would do and makes no document"),
+        );
         (dry.shape, dry.fixed) = (dry_shape, vec!["--dry-run".into()]);
         return Ok(vec![m, dry]);
     }
@@ -126,14 +166,32 @@ fn command_methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
     }
     if !c.json {
         (m.shape, m.result) = ("text", "string");
-        let raw = m.variant("Bytes", "Uint8Array", format!("The same as {name}, as undecoded bytes"));
-        return Ok(vec![m, Method { shape: "bytes", ..raw }]);
+        let raw = m.variant(
+            "Bytes",
+            "Uint8Array",
+            format!("The same as {name}, as undecoded bytes"),
+        );
+        return Ok(vec![
+            m,
+            Method {
+                shape: "bytes",
+                ..raw
+            },
+        ]);
     }
     (m.shape, m.result) = ("json", "Result");
     let mut out = vec![m];
     for view in other_views {
-        let v = out[0].variant(&title(&view), "string", format!("The same as {name}, as {} text", view.to_uppercase()));
-        out.push(Method { shape: "text", fixed: vec![format!("--format={view}")], ..v });
+        let v = out[0].variant(
+            &title(&view),
+            "string",
+            format!("The same as {name}, as {} text", view.to_uppercase()),
+        );
+        out.push(Method {
+            shape: "text",
+            fixed: vec![format!("--format={view}")],
+            ..v
+        });
     }
     Ok(out)
 }
@@ -148,7 +206,14 @@ impl Method {
     /// its doc refers to this one for the help.
     fn variant(&self, suffix: &str, result: &'static str, summary: String) -> Method {
         let name = format!("{}{suffix}", self.name);
-        Method { name, see: self.name.clone(), result, summary, help: String::new(), ..self.clone() }
+        Method {
+            name,
+            see: self.name.clone(),
+            result,
+            summary,
+            help: String::new(),
+            ..self.clone()
+        }
     }
 }
 
@@ -160,16 +225,30 @@ fn argument(format: &str, arg: &str, optional: bool) -> Result<Param> {
         "plan.json|-" => ("plan", "plan", "Plan | string | Uint8Array"),
         "doc.html|-" => ("html", "text", "string | Uint8Array"),
         _ if arg == format!("other.{format}") => ("other", "document", "Document | Source"),
-        _ => return Err(format!("argument {arg:?} is not in the table of docs/js-sdk-design.md, section 4")),
+        _ => {
+            return Err(format!(
+                "argument {arg:?} is not in the table of docs/js-sdk-design.md, section 4"
+            ));
+        }
     };
-    Ok(Param { name: name.into(), kind, typ: typ.into(), optional, ..Default::default() })
+    Ok(Param {
+        name: name.into(),
+        kind,
+        typ: typ.into(),
+        optional,
+        ..Default::default()
+    })
 }
 
 /// Returns c's flags as options, without the hidden ones and those a shape
 /// supplies, and the views of --format that are methods of their own.
 fn options(format: &str, c: &cli::Command) -> Result<(Vec<Param>, Vec<String>)> {
     let (mut out, mut other_views) = (Vec::new(), Vec::new());
-    for f in c.flags.iter().filter(|f| !f.hidden && f.name != "out" && f.name != "dry-run") {
+    for f in c
+        .flags
+        .iter()
+        .filter(|f| !f.hidden && f.name != "out" && f.name != "dry-run")
+    {
         if f.name == "format" {
             other_views = views(c, f)?;
             continue;
@@ -180,8 +259,13 @@ fn options(format: &str, c: &cli::Command) -> Result<(Vec<Param>, Vec<String>)> 
             v if v.ends_with(&format!(".{format}")) => ("document", "Document | Source".into()),
             "n" => ("number", "number".into()),
             "ids" | "ids,sites,glue" => ("strings", "string | readonly string[]".into()),
-            "x,y,w,h" => ("numbers", "readonly [x: number, y: number, w: number, h: number]".into()),
-            "slideN" | "pageN" | "masterN" | "sheet:Name" | "address" => ("string", "string".into()),
+            "x,y,w,h" => (
+                "numbers",
+                "readonly [x: number, y: number, w: number, h: number]".into(),
+            ),
+            "slideN" | "pageN" | "masterN" | "sheet:Name" | "address" => {
+                ("string", "string".into())
+            }
             v => {
                 return Err(format!(
                     "flag --{} has the value {v:?}, which is not in the table of docs/js-sdk-design.md, section 4",
@@ -189,19 +273,34 @@ fn options(format: &str, c: &cli::Command) -> Result<(Vec<Param>, Vec<String>)> 
                 ));
             }
         };
-        out.push(Param { name: camel(&f.name)?, flag: f.name.clone(), kind, typ, doc: f.help.clone(), optional: true });
+        out.push(Param {
+            name: camel(&f.name)?,
+            flag: f.name.clone(),
+            kind,
+            typ,
+            doc: f.help.clone(),
+            optional: true,
+        });
     }
     Ok((out, other_views))
 }
 
 /// Returns the type of one of values.
 pub fn union<S: AsRef<str>>(values: &[S]) -> String {
-    values.iter().map(|v| q(v.as_ref()).to_string()).collect::<Vec<_>>().join(" | ")
+    values
+        .iter()
+        .map(|v| q(v.as_ref()).to_string())
+        .collect::<Vec<_>>()
+        .join(" | ")
 }
 
 /// Returns the module of a format: what lib/core.js makes of its table.
 fn module(format: &str, ms: &[Method]) -> String {
-    let functions: String = ms.iter().filter(|m| m.function()).map(|m| format!(", {}", m.name)).collect();
+    let functions: String = ms
+        .iter()
+        .filter(|m| m.function())
+        .map(|m| format!(", {}", m.name))
+        .collect();
     format!(
         "\nimport {{ defineFormat }} from \"./lib/core.js\";\n\nexport const {{ Document, open, help{functions} }} = /** @type {{any}} */ ({});\n",
         definition(format, ms)
@@ -215,10 +314,25 @@ pub fn definition(format: &str, ms: &[Method]) -> String {
         let args: Vec<String> = m
             .args
             .iter()
-            .map(|a| format!("[{}, {}{}]", q(&a.name), q(a.kind), if a.optional { ", true" } else { "" }))
+            .map(|a| {
+                format!(
+                    "[{}, {}{}]",
+                    q(&a.name),
+                    q(a.kind),
+                    if a.optional { ", true" } else { "" }
+                )
+            })
             .collect();
-        let flags: Vec<String> = m.flags.iter().map(|f| format!("[{}, {}, {}]", q(&f.name), q(&f.flag), q(f.kind))).collect();
-        let fixed = if m.fixed.is_empty() { String::new() } else { format!(", fixed: [{}]", q(&m.fixed.join("\", \""))) };
+        let flags: Vec<String> = m
+            .flags
+            .iter()
+            .map(|f| format!("[{}, {}, {}]", q(&f.name), q(&f.flag), q(f.kind)))
+            .collect();
+        let fixed = if m.fixed.is_empty() {
+            String::new()
+        } else {
+            format!(", fixed: [{}]", q(&m.fixed.join("\", \"")))
+        };
         b += &format!(
             "  {{ name: {}, command: {}, shape: {}, args: [{}], flags: [{}]{fixed} }},\n",
             q(&m.name),

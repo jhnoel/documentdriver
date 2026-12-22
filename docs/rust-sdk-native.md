@@ -1,7 +1,9 @@
 # The Rust program under the Python and Node SDKs
 
-Status: exploration, 2026-12-22. Nothing here is decided. The Go program is
-the released one; the program in `crates/` gives the same output. The
+Status: exploration, 2026-12-22. The owner has accepted `crates/sdkgen` and
+one static musl program per processor for Linux; both take effect when the
+Rust program is released. Until then the Go generators stay, and both must
+give the same files. The Go program is the released one; the program in `crates/` gives the same output. The
 WebAssembly side of the JavaScript SDK is looked at elsewhere.
 
 ## Recommendation
@@ -26,7 +28,8 @@ Linux x86-64, 4 cores, Node 22, Python 3.13 unless named. Medians, in
 milliseconds, one call at a time on an idle machine. Documents: *small*, one
 paragraph, 3 KB; *medium*, 3,000 paragraphs, 77 KB; *long*, 20,000 paragraphs,
 494 KB; *picture*, the small one plus a stored 20 MiB image. `apply` sets the
-title. The scripts are in `eval/sdkbench`; the usage is at the top of each.
+title. The scripts and the worker were experiments and are not kept; they are
+in commit `b4bbf16b`, in `eval/sdkbench` and `crates/sdkworker`.
 Medium timings vary by about 15% between runs, so smaller differences there
 mean nothing. Times marked † are from before the faster SHA-256 in `gostd`.
 
@@ -41,7 +44,7 @@ mean nothing. Times marked † are from before the faster SHA-256 in `gostd`.
 `cargo run -p sdkgen` writes the files, `-- --check` compares them, and
 `-- --json` prints the tables, so the second option's use is there without a
 command. 1,864 lines against 2,581 in Go, tests left out of both. The check
-runs as a cargo test, and it failed as it should when a file was altered.
+runs as a cargo test and as a step of `tools/rust-check.sh`, and it failed as it should when a file was altered.
 A second test holds the plan-wide settings to the four plan decoders.
 Not ported: the Go generators' other unit tests.
 
@@ -93,8 +96,7 @@ Go; an estimate, not measured.
 
 ## 3. A long-lived worker
 
-`crates/sdkworker` answers command lines over pipes; it is an experiment
-and nothing ships it. "Ahead" is a fresh process started before the call.
+The experiment answered command lines over pipes. "Ahead" is a fresh process started before the call.
 
 | | process | ahead | worker | worker, one thread |
 |---|---:|---:|---:|---:|
@@ -128,7 +130,7 @@ map to start a process, with the event loop stopped, and so does Python before
 | Python 3.13, 1 GB | – | 0.25† |
 | Node, 1.1 GB, through a *launcher* | 2.6 | not measured apart |
 
-The launcher (`sdkworker --launch`) is a small process that starts the
+The launcher is a small process that starts the
 program once for each request. It keeps what matters of today's design: a
 process per call, so no growth, and a call can be killed. It would be one
 opt-in setting and a few hundred lines, but it is state between calls, which
@@ -277,13 +279,6 @@ At switch-over in `tools/release` (Go, 1,315 lines):
 
 Typed `fill` and `line` are the best first step: small, and seen by every user of
 `pptx` plans. It adds to the SDKs' public types, so it is the owner's choice.
-
-## Changes in `crates/`
-
-Two new crates, `sdkgen` and `sdkworker`, and their entries in `Cargo.lock`.
-No existing crate changes. `rust-toolchain.toml` is new at the root; rustup
-installs that compiler once, and targets added to `stable` must be added again. If no worker is wanted, delete
-`crates/sdkworker`; the program does not use it.
 
 ## Not tested
 

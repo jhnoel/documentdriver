@@ -18,7 +18,17 @@ const DOC: usize = 78;
 /// The builtin names the generated annotations and decorators use.
 const BUILTINS: [&str; 5] = ["bool", "bytes", "classmethod", "float", "str"];
 /// The public names of _document.Document, which no method may take.
-const BASE_NAMES: [&str; 9] = ["base", "close", "engine", "format", "help", "open", "save", "to_bytes", "with_engine"];
+const BASE_NAMES: [&str; 9] = [
+    "base",
+    "close",
+    "engine",
+    "format",
+    "help",
+    "open",
+    "save",
+    "to_bytes",
+    "with_engine",
+];
 /// The names a document module may import, by module, in the order written.
 const IMPORTS: [(&str, &[&str]); 7] = [
     ("typing", &["Literal", "Optional", "Sequence", "Union"]),
@@ -26,7 +36,10 @@ const IMPORTS: [(&str, &[&str]); 7] = [
     (".._document", &["Other", "text_bytes"]),
     (".._engine", &["Engine"]),
     (".._plan", &["PlanInput", "plan_bytes"]),
-    (".._results", &["Applied", "Created", "EditResult", "Output", "Result"]),
+    (
+        ".._results",
+        &["Applied", "Created", "EditResult", "Output", "Result"],
+    ),
     (".._types", &["Files", "Source", "Text"]),
 ];
 
@@ -35,13 +48,25 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
     let codes = tables::error_codes();
     let mut files = vec![
         (format!("{DIR}errors.py"), py_spec::errors_module(&codes)?),
-        (format!("{DIR}_spec.py"), py_spec::spec_module(formats, &codes)),
-        (format!("{DIR}_formats.py"), py_spec::formats_module(formats)),
+        (
+            format!("{DIR}_spec.py"),
+            py_spec::spec_module(formats, &codes),
+        ),
+        (
+            format!("{DIR}_formats.py"),
+            py_spec::formats_module(formats),
+        ),
     ];
     for f in formats {
         let named = |e| format!("{}: {e}", f.name);
-        files.push((format!("{DIR}{}/__init__.py", f.name), document_module(f).map_err(named)?));
-        files.push((format!("{DIR}{}/plan.py", f.name), py_plan::module(f).map_err(named)?));
+        files.push((
+            format!("{DIR}{}/__init__.py", f.name),
+            document_module(f).map_err(named)?,
+        ));
+        files.push((
+            format!("{DIR}{}/plan.py", f.name),
+            py_plan::module(f).map_err(named)?,
+        ));
     }
     Ok(files)
 }
@@ -50,14 +75,30 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
 /// its body calls. The table is closed.
 fn shape_doc(call: &str) -> Result<&'static str> {
     Ok(match call.split_once('.').map_or(call, |c| c.1) {
-        "_json" => "Returns a Result, a read-only mapping of the program's JSON object. This document never changes. A refused call raises EngineError.",
-        "_text" => "Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is replaced. This document never changes. A refused call raises EngineError.",
-        "_bytes" => "Returns the bytes as the program gives them, for text in another encoding than UTF-8. This document never changes. A refused call raises EngineError.",
-        "_file" => "Returns an Output: the result, with the bytes of the file made as content; save() writes them to a path. This document never changes. A refused call raises EngineError.",
-        "_apply" => "Returns an Applied: the result, whose document is a new snapshot with the plan applied. This document never changes. When the plan changes nothing, written is False and document has this document's bytes. A refused plan raises EngineError and yields nothing.",
-        "_dry_run" => "Returns an EditResult whose dry_run is True and which has no document. This document never changes. A refused plan raises EngineError.",
-        "_create" => "Returns a Created: the result, whose document is the new document, held as a snapshot; its save() writes it to a path. Refused input raises EngineError and yields nothing.",
-        "_create_dry_run" => "Returns an EditResult whose dry_run is True and which has no document. Refused input raises EngineError.",
+        "_json" => {
+            "Returns a Result, a read-only mapping of the program's JSON object. This document never changes. A refused call raises EngineError."
+        }
+        "_text" => {
+            "Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is replaced. This document never changes. A refused call raises EngineError."
+        }
+        "_bytes" => {
+            "Returns the bytes as the program gives them, for text in another encoding than UTF-8. This document never changes. A refused call raises EngineError."
+        }
+        "_file" => {
+            "Returns an Output: the result, with the bytes of the file made as content; save() writes them to a path. This document never changes. A refused call raises EngineError."
+        }
+        "_apply" => {
+            "Returns an Applied: the result, whose document is a new snapshot with the plan applied. This document never changes. When the plan changes nothing, written is False and document has this document's bytes. A refused plan raises EngineError and yields nothing."
+        }
+        "_dry_run" => {
+            "Returns an EditResult whose dry_run is True and which has no document. This document never changes. A refused plan raises EngineError."
+        }
+        "_create" => {
+            "Returns a Created: the result, whose document is the new document, held as a snapshot; its save() writes it to a path. Refused input raises EngineError and yields nothing."
+        }
+        "_create_dry_run" => {
+            "Returns an EditResult whose dry_run is True and which has no document. Refused input raises EngineError."
+        }
         _ => return Err(format!("{call} has no docstring")),
     })
 }
@@ -66,8 +107,12 @@ fn shape_doc(call: &str) -> Result<&'static str> {
 fn param_doc(p: &Param) -> &'static str {
     match p.name.as_str() {
         _ if !p.flag.is_empty() => "",
-        "files" => " files holds the files the input names, by plain file name: each its bytes, or a path object to copy it from.",
-        "engine" => " engine is the settings to run with, which a document made keeps; None is Engine().",
+        "files" => {
+            " files holds the files the input names, by plain file name: each its bytes, or a path object to copy it from."
+        }
+        "engine" => {
+            " engine is the settings to run with, which a document made keeps; None is Engine()."
+        }
         _ => "",
     }
 }
@@ -89,14 +134,21 @@ fn fill(text: &str) -> String {
 
 /// Returns the docstring of m; see, unless "", is where the help is.
 fn docstring(m: &Method, see: &str) -> Result<String> {
-    let about: String = std::iter::once(shape_doc(m.call)?).chain(m.keywords.iter().map(param_doc)).collect();
-    let end = if see.is_empty() { format!("{}\n\n{}", fill(HELP_INTRO), m.help) } else { format!("See {see}.") };
+    let about: String = std::iter::once(shape_doc(m.call)?)
+        .chain(m.keywords.iter().map(param_doc))
+        .collect();
+    let end = if see.is_empty() {
+        format!("{}\n\n{}", fill(HELP_INTRO), m.help)
+    } else {
+        format!("See {see}.")
+    };
     Ok(format!("{}\n\n{}\n\n{end}", m.summary, fill(&about)))
 }
 
 /// Returns the identifiers of a piece of code.
 fn identifiers(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| c != '_' && !c.is_ascii_alphanumeric()).map(|w| w.trim_start_matches(|c: char| c.is_ascii_digit()))
+    text.split(|c: char| c != '_' && !c.is_ascii_alphanumeric())
+        .map(|w| w.trim_start_matches(|c: char| c.is_ascii_digit()))
 }
 
 /// A module's text being written, with the identifiers its code uses.
@@ -126,7 +178,11 @@ impl Source {
         }
         let mut params = vec![if m.class { "cls" } else { "self" }.to_string()];
         params.extend(declared(m));
-        self.wrapped(&format!("    def {}(", m.name), &params, &format!(") -> {}:", m.result));
+        self.wrapped(
+            &format!("    def {}(", m.name),
+            &params,
+            &format!(") -> {}:", m.result),
+        );
         self.text += &doc("        ", &docstring(m, &m.see)?);
         self.wrapped(&format!("        return {}(", m.call), &m.passed, ")");
         Ok(())
@@ -138,7 +194,11 @@ impl Source {
         let mut passed: Vec<String> = m.args.iter().map(|p| p.name.clone()).collect();
         passed.extend(m.keywords.iter().map(|p| format!("{0}={0}", p.name)));
         self.code("\n\n");
-        self.wrapped(&format!("def {}(", m.name), &declared(m), &format!(") -> {}:", m.result.trim_matches('"')));
+        self.wrapped(
+            &format!("def {}(", m.name),
+            &declared(m),
+            &format!(") -> {}:", m.result.trim_matches('"')),
+        );
         self.text += &doc("    ", &docstring(m, &format!("Document.{see}"))?);
         self.wrapped(&format!("    return Document.{}(", m.name), &passed, ")");
         Ok(())
@@ -153,7 +213,10 @@ impl Source {
                 continue;
             }
             let base = (module == ".._document").then_some("Document as _Document");
-            let names: Vec<&str> = base.into_iter().chain(names.iter().copied().filter(|n| self.used.contains(*n))).collect();
+            let names: Vec<&str> = base
+                .into_iter()
+                .chain(names.iter().copied().filter(|n| self.used.contains(*n)))
+                .collect();
             if !names.is_empty() {
                 b += &format!("from {module} import {}\n", names.join(", "));
             }
@@ -232,8 +295,13 @@ an edit returns a new one.",
         exported.push(quote(&m.name));
         body.function(m)?;
     }
-    body.code("\n\ndef help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:\n");
-    body.text += &doc("    ", "Return the format's help text: its overview, or a command's, a topic's or an operation's.");
+    body.code(
+        "\n\ndef help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:\n",
+    );
+    body.text += &doc(
+        "    ",
+        "Return the format's help text: its overview, or a command's, a topic's or an operation's.",
+    );
     body.code("    return Document.help(topic, engine=engine)\n");
     Ok(MARKER.to_string()
         + &doc("", f.app.summary.trim())
