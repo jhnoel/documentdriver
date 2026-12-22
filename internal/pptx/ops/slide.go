@@ -485,8 +485,12 @@ func (o *SlideReorder) apply(t *Tx) error {
 // of the one that goes there (an entry is one empty element, p:sldId or
 // p14:sldId, so the copy is its bytes), and moves that end where they
 // started leave the list's bytes as they were. Entries of two lists (a
-// slide joining another section) move as put moves them.
+// slide joining another section) move as put moves them. An entry placed
+// beside itself (two slides of one id, listed once) stays where it is.
 func reslot(h *core.Handle, n, ref *tree.Node, position string) error {
+	if n == ref {
+		return nil
+	}
 	list := n.Parent()
 	if list == nil || list != ref.Parent() {
 		return put(h, n, ref, position)

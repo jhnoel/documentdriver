@@ -335,6 +335,25 @@ func TestSlideReorder(t *testing.T) {
 	}
 }
 
+// TestSlideReorderSharedID: two slides of one id, which the sections
+// list once, move in the slide list; their one section entry stays.
+func TestSlideReorderSharedID(t *testing.T) {
+	pres := strings.NewReplacer(`<p:sldId id="259"`, `<p:sldId id="256"`, `<p14:sldId id="259"/>`, ``).Replace(slidesPart(t, "ppt/presentation.xml"))
+	for _, position := range []string{"before", "after"} {
+		path := slidesWith(t, map[string][]byte{"ppt/presentation.xml": []byte(pres)})
+		if _, err := Run(path, []byte(`{"ops":[{"op":"slide.reorder","at":"slide4","to":"slide1","position":"`+position+`"}]}`), Options{}); err != nil {
+			t.Fatalf("%s: %v", position, err)
+		}
+		order := map[string]string{"before": "slide4 slide1 slide2 slide3", "after": "slide1 slide4 slide2 slide3"}[position]
+		if got := slideOrder(t, path); got != order {
+			t.Errorf("%s: slides %s", position, got)
+		}
+		if got := sections(deckParts(t, path)["/ppt/presentation.xml"]); got != sections(pres) {
+			t.Errorf("%s: sections %s", position, got)
+		}
+	}
+}
+
 // TestSlideReorderWhitespace: in a presentation part whose slide lists
 // are indented (as python-pptx and others write them), a move keeps the
 // whitespace between the list's entries where it was, so a plan whose
