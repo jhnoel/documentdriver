@@ -48,11 +48,10 @@ impl FormatRow {
         if pending_record(tr_pr, "trPrChange") {
             return Err(reject("operation_failed", "at", format!("{} has a pending property change (w:trPrChange); accept or reject it first", self.at)));
         }
-        if let Some(m) = docx_model::row_revision(tr) {
-            if docx_model::attr_or(m, "author") != env.author {
+        if let Some(m) = docx_model::row_revision(tr)
+            && docx_model::attr_or(m, "author") != env.author {
                 return Err(reject("operation_failed", "at", format!("{} has another author's pending row {}; accept or reject it first", self.at, m.local())));
             }
-        }
         let f = &self.format;
         if tr_pr.is_none() && f.height.is_none() && f.height_rule.is_none() && f.repeating_header.is_none() && f.allow_split.is_none() {
             return Ok(());

@@ -5,11 +5,29 @@ use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
+/// LinkFn gives the relationship id of an external hyperlink to a target.
+pub type LinkFn = Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>>;
+
+/// LinkAnchorFn splits an href into a relationship target and an anchor.
+pub type LinkAnchorFn = Rc<dyn Fn(&str) -> (String, String)>;
+
+/// NoteFn writes a new note of a kind and returns its reference.
+pub type NoteFn = Rc<dyn Fn(NoteKind, &[Atom]) -> std::result::Result<Note, gostd::Error>>;
+
+/// ReadNoteFn writes the note a reference names and returns its reference.
+pub type ReadNoteFn = Rc<dyn Fn(NoteKind, &str) -> std::result::Result<Note, gostd::Error>>;
+
+/// ImageFn adds the image of a data: URL and gives its picture.
+pub type ImageFn = Rc<dyn Fn(&str) -> std::result::Result<Picture, gostd::Error>>;
+
+/// TextCheckFn reports whether a name or a target passes a check.
+pub type TextCheckFn = Rc<dyn Fn(&str) -> bool>;
+
 /// Options are one lowering's settings.
 #[derive(Clone, Default)]
 pub struct Options {
     /// CharacterStyle checks an explicit span style against the target document.
-    pub character_style: Option<Rc<dyn Fn(&str) -> bool>>,
+    pub character_style: Option<TextCheckFn>,
     /// EquationRunProperties is the w:rPr (w prefix) every run of a new
     /// equation carries, the formatting template of the content it joins
     /// (math.RunProperties of a replaced equation); "" for none.
@@ -27,33 +45,33 @@ pub struct Options {
     /// Link returns the relationship id of an external hyperlink to href
     /// from the part being built (the caller allocates it). Nil: links are
     /// refused.
-    pub link: Option<Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>>>,
+    pub link: Option<LinkFn>,
     /// LinkAnchor splits an href into the relationship target Link is
     /// given and the hyperlink's w:anchor (LinkSplitter); a target "" is
     /// an internal link, w:anchor alone. Nil: the href is the target.
-    pub link_anchor: Option<Rc<dyn Fn(&str) -> (String, String)>>,
+    pub link_anchor: Option<LinkAnchorFn>,
     /// OwnLink reports whether target, a relationship target with a
     /// scheme the input refuses (file:, ...), is one the content being
     /// replaced already links to, so a link read showed as data-href
     /// keeps it. Nil, or false: such a link goes to "#", as when the
     /// input ignored data-href.
-    pub own_link: Option<Rc<dyn Fn(&str) -> bool>>,
+    pub own_link: Option<TextCheckFn>,
     /// Note writes a new note of the kind (a footnote or an endnote)
     /// whose body is the given atoms (one paragraph's inline content) and
     /// returns its reference (Note). Nil: notes are refused, as in a
     /// header, a footer or a table cell an operation writes.
-    pub note: Option<Rc<dyn Fn(NoteKind, &[Atom]) -> std::result::Result<Note, gostd::Error>>>,
+    pub note: Option<NoteFn>,
     /// ReadNote writes the note a reference read showed names (an
     /// AtomNote with NoteID: <sup data-note data-note-id> in create's
     /// document HTML, its content in the document's <aside data-notes>)
     /// and returns its reference; kind is the reference's (data-note).
     /// Nil: such references are refused.
-    pub read_note: Option<Rc<dyn Fn(NoteKind, &str) -> std::result::Result<Note, gostd::Error>>>,
+    pub read_note: Option<ReadNoteFn>,
     /// Image adds the media part of an image's data: URL, related from
     /// the part being built (the caller allocates it and dedupes), and
     /// gives the picture's relationship id, drawing id and own size. Nil:
     /// images are refused.
-    pub image: Option<Rc<dyn Fn(&str) -> std::result::Result<Picture, gostd::Error>>>,
+    pub image: Option<ImageFn>,
 }
 
 /// Content is what Inline placed.

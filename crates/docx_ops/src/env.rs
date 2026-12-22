@@ -139,7 +139,7 @@ impl Env {
     /// it again. Untouched parts are read only when a view asks for them, so a
     /// damaged member nothing reads fails nothing.
     pub fn read_model(&self) -> Rc<docx_model::Package> {
-        docx_model::open_package(&self.work().package())
+        docx_model::open_package(self.work().package())
     }
 
     /// wordParts returns the working trees of the package's WordprocessingML

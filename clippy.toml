@@ -1,0 +1,3 @@
+# A Node hashes and compares by its address alone, never by its content
+# (crates/ooxml_tree/src/node.rs), so changing a tree does not move a key.
+ignore-interior-mutability = ["ooxml_tree::Node"]

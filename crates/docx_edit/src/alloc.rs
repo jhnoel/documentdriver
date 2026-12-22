@@ -48,7 +48,7 @@ pub(crate) struct PartRevisions {
 /// id; they share one sequence per part. The revision range markers
 /// (revisionRangeMarkers) pair a start with its end by id, are never
 /// renumbered, and count only for the ids new ones are given above.
-pub(crate) static REVISION_TAGS: &'static [&'static str] = &[
+pub(crate) static REVISION_TAGS: &[&str] = &[
     "ins",
     "del",
     "cellIns",
@@ -149,11 +149,10 @@ impl Workspace {
                 for part in self.story_parts()? {
                     let Some(s) = story_scope(self.tree(&part)?) else { continue };
                     s.walk(&mut |n| {
-                        if is_revision(n, true) {
-                            if let Some(id) = docx_model::parse_u64(&attr_or(n, "id")).filter(|&id| id < u64::MAX) {
+                        if is_revision(n, true)
+                            && let Some(id) = docx_model::parse_u64(&attr_or(n, "id")).filter(|&id| id < u64::MAX) {
                                 next = next.max(id + 1);
                             }
-                        }
                         true
                     });
                 }
@@ -186,11 +185,10 @@ impl Workspace {
         let mut last: Option<u64> = None;
         if let Some(s) = story_scope(doc) {
             s.walk(&mut |n| {
-                if is_revision(n, true) {
-                    if let Some(id) = attr(n, "id").and_then(|v| parse_uint(&v, 10, 64).ok()) {
+                if is_revision(n, true)
+                    && let Some(id) = attr(n, "id").and_then(|v| parse_uint(&v, 10, 64).ok()) {
                         last = last.max(Some(id));
                     }
-                }
                 true
             });
         }
@@ -313,7 +311,7 @@ impl Workspace {
             let mut q = para_id_attr(p).to_string();
             if q.is_empty() {
                 let w14 = w14();
-                self.core.ensure_root_namespace(&self.doc, &w14.prefix, &w14.uris[0], true)?;
+                self.core.ensure_root_namespace(&self.doc, w14.prefix, w14.uris[0], true)?;
                 q = format!("{}:paraId", w14.prefix);
             }
             self.core.set_created_attr(p, &q, &format_para_id(v))?;
@@ -363,12 +361,11 @@ impl Workspace {
         let mut top: i64 = -1;
         for part in self.story_parts()? {
             self.tree(&part)?.node().walk(&mut |n| {
-                if is_w(n, "bookmarkStart") {
-                    if let Ok(v) = parse_int(&attr_or(n, "id"), 10, 64) {
+                if is_w(n, "bookmarkStart")
+                    && let Ok(v) = parse_int(&attr_or(n, "id"), 10, 64) {
                         used.insert(v);
                         top = top.max(v);
                     }
-                }
                 true
             });
         }

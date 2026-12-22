@@ -55,7 +55,7 @@ impl Env {
     /// ("word/styles.xml" beside "word/document.xml").
     pub(crate) fn sibling_part(&self, name: &str) -> String {
         let part = self.work().document_part();
-        let main = part.strip_prefix('/').unwrap_or(&part);
+        let main = part.strip_prefix('/').unwrap_or(part);
         match main.rfind('/') {
             Some(i) => format!("{}{name}", &main[..=i]),
             None => name.to_string(),

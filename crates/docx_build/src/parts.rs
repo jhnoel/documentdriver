@@ -15,7 +15,7 @@ pub fn numbering(ws: &docx_edit::Workspace) -> std::result::Result<(String, Rc<o
     let part = match ws.numbering_part()? {
         Some(part) => part,
         None => {
-            let dir = path::dir(&ws.document_part());
+            let dir = path::dir(ws.document_part());
             let part = format!("/{}", path::join(&[dir.strip_prefix('/').unwrap_or(&dir), "numbering.xml"]));
             ws.add_part(ooxml_ctypes::REL_NUMBERING, ooxml_ctypes::CT_WORDPROCESSINGML_NUMBERING, &part, EMPTY_NUMBERING)?;
             part
@@ -79,7 +79,7 @@ impl NumberingState {
 /// part's next id, and not given before), and otherwise the next free id.
 /// The part's ids and slots are read once, on the first list, and kept:
 /// the lists of one lowering cost the same however many came before.
-pub fn new_list_in(ws: &Rc<docx_edit::Workspace>) -> Rc<dyn Fn(&str, &[ListLevel]) -> std::result::Result<String, gostd::Error>> {
+pub fn new_list_in(ws: &Rc<docx_edit::Workspace>) -> Rc<NewListFn> {
     let ws = ws.clone();
     let state: RefCell<Option<NumberingState>> = RefCell::new(None);
     Rc::new(move |want, levels| {

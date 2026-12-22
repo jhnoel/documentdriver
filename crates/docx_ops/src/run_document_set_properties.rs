@@ -70,7 +70,7 @@ impl SetProperties {
     /// revision or modified.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let ws = env.work();
-        let set = ooxml_coreprops::set(&ws.package(), &ws.core(), &self.values(), &mut |name, data, ct, rel| {
+        let set = ooxml_coreprops::set(ws.package(), ws.core(), &self.values(), &mut |name, data, ct, rel| {
             ws.add_part_from("/", rel, ct, name, data)?;
             Ok(())
         });
