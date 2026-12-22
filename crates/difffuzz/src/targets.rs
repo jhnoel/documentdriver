@@ -10,7 +10,7 @@ type Result<T> = gostd::Result<T>;
 const MAX_OUTPUT: usize = 4 << 20;
 
 /// The targets, by name.
-pub const NAMES: &[&str] = &["xml", "scan", "lex", "codec", "zip", "inflate", "deflate", "image", "html", "strict", "htmldoc"];
+pub const NAMES: &[&str] = &["xml", "scan", "lex", "codec", "zip", "inflate", "deflate", "image", "html", "strict", "htmldoc", "xlsxfind"];
 
 /// Runs one target on `b` and renders what came of it.
 pub fn outcome(name: &str, b: &[u8]) -> Vec<u8> {
@@ -27,6 +27,7 @@ pub fn outcome(name: &str, b: &[u8]) -> Vec<u8> {
             "image" => run_image(b, &mut w),
             "html" => run_html(b, &mut w, false, false),
             "strict" => run_html(b, &mut w, false, true),
+            "xlsxfind" => run_xlsx_find(b, &mut w),
             _ => run_html(b, &mut w, true, false),
         };
         if let Err(e) = done {
@@ -261,6 +262,51 @@ fn run_html(b: &[u8], w: &mut Vec<u8>, document: bool, strict: bool) -> Result<(
     offsets(w, &n);
     Ok(())
 }
+
+/// Searches a workbook of one sheet. The input is a line of flags ("i"
+/// ignores case, "f" searches formulas), a line with the query, and the
+/// content of sheetData.
+fn run_xlsx_find(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
+    let mut lines = text(b).splitn(3, '\n');
+    let (flags, query, rows) = (
+        lines.next().unwrap_or(""),
+        lines.next().unwrap_or(""),
+        lines.next().unwrap_or(""),
+    );
+    let members: Vec<_> = WORKBOOK
+        .split("\n== ")
+        .filter_map(|part| part.split_once('\n'))
+        .map(|(name, body)| opc::ZipMember {
+            name: name.into(),
+            body: body.replace("ROWS", rows),
+        })
+        .collect();
+    let req = xlsx_read::FindRequest {
+        query: query.into(),
+        ignore_case: flags.contains('i'),
+        view: if flags.contains('f') {
+            xlsx_model::VIEW_FORMULAS
+        } else {
+            xlsx_model::VIEW_VALUES
+        },
+        ..Default::default()
+    };
+    let res = xlsx_read::find(&opc::build_zip(&members)?, &req, &Default::default())?;
+    for m in &res.matches {
+        put(
+            w,
+            format_args!("{} {}\n", m.cell, String::from_utf8_lossy(&m.value.0)),
+        );
+    }
+    for n in &res.notes {
+        put(w, format_args!("note {}: {}\n", n.at, n.reason));
+    }
+    Ok(())
+}
+
+/// The workbook run_xlsx_find puts its rows in: a line "== name" before each
+/// part.
+const WORKBOOK: &str = include_str!("../../../tools/difffuzz/_overlay/workbook.txt");
 
 /// Writes the source offsets of a tree; the parser bounds its depth.
 fn offsets(w: &mut Vec<u8>, n: &htmlx::Node) {

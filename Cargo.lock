@@ -44,6 +44,8 @@ dependencies = [
  "ooxml_xmlscan",
  "opc",
  "parity",
+ "xlsx_model",
+ "xlsx_read",
 ]
 
 [[package]]
@@ -1004,6 +1006,7 @@ dependencies = [
  "godrive",
  "gostd",
  "ids",
+ "laws",
  "ooxml_ctypes",
  "ooxml_xmlscan",
  "opc",

@@ -163,7 +163,7 @@ impl Spec for SheetDelete {
             if sr.index == ref_.index || sr.kind != SheetKind::KindWorksheet {
                 continue;
             }
-            let s = match ws.sheet_passing(&sr.name) {
+            let s = match ws.sheet(&sr.name) {
                 Ok(s) => s,
                 Err(err) => {
                     // A sheet that cannot be edited but names nothing the
@@ -324,7 +324,7 @@ pub(crate) fn activate_visible(env: &Env, before: &[i64], deleted: i64) -> Resul
         let sheet = &sheets[next as usize];
         // A sheet that cannot be edited becomes the active tab
         // without tabSelected: its defect does not block (§10).
-        if sheet.kind == SheetKind::KindWorksheet && ws.sheet_passing(&sheet.name).is_err_and(|e| e.find::<Unreadable>().is_some()) {
+        if sheet.kind == SheetKind::KindWorksheet && ws.sheet(&sheet.name).is_err_and(|e| e.find::<Unreadable>().is_some()) {
             continue;
         }
         select_tab(env, sheet, true)?;
@@ -392,7 +392,7 @@ pub(crate) fn may_hold_links(ws: &Workspace, sr: &SheetRef, touched: &[String]) 
 /// the overlay leaves them) whose location names reports true for; none
 /// when the sheet or its hyperlinks cannot be read.
 pub(crate) fn cell_links(ws: &Rc<Workspace>, sr: &SheetRef, names: &dyn Fn(&str) -> bool) -> Vec<DanglingLink> {
-    let Ok(s) = ws.sheet_passing(&sr.name) else { return Vec::new() };
+    let Ok(s) = ws.sheet(&sr.name) else { return Vec::new() };
     let xml = s.element("hyperlinks");
     let decls = s.root_declarations();
     ws.release(&sr.name);

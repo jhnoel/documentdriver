@@ -172,13 +172,19 @@ fn same(target: &str, go: &[u8], rust: &[u8]) -> bool {
 
 /// Runs one target and returns the number of differences.
 fn run(o: &Options, target: &str) -> std::io::Result<u64> {
-    let (seeds, dict) = seeds::load(&o.root, target)?;
+    let (seeds, dict) = seeds::load(&o.root, target, o.seed)?;
     let mut go = Go::start(&o.go)?;
     let (mut differ, mut errors) = (0, 0);
     for n in o.from..o.from + o.count {
         let mut r = Rng::new(o.seed, n);
         let seed = r.pick(&seeds).clone();
-        let mut b = mutate::mutate(&mut r, seed, &seeds, dict);
+        // Most changes break a sheet's markup, and with it the search.
+        let whole = target == "xlsxfind" && r.below(4) > 0;
+        let mut b = if whole {
+            seed
+        } else {
+            mutate::mutate(&mut r, seed, &seeds, dict)
+        };
         if seeds::is_text(target) {
             b = String::from_utf8_lossy(&b).into_owned().into_bytes();
         }

@@ -55,13 +55,14 @@ pub struct FindRequest {
 /// Errors: openBook's; --sheet's; nothing else.
 pub fn find(input: &(impl opc::Input + ?Sized), req: &FindRequest, opt: &Options) -> Result<FindResult> {
     let b = open_book(&input.shared(), opt)?;
-    let res = search(&b, req, opt);
+    let res = search(&b, req, opt, false);
     b.close();
     res
 }
 
-/// search is Find of the open book.
-fn search(b: &Rc<Book>, req: &FindRequest, opt: &Options) -> Result<FindResult> {
+/// search is Find of the open book. With decode_all it reads the value of
+/// every cell, which changes nothing but the time it takes.
+fn search(b: &Rc<Book>, req: &FindRequest, opt: &Options, decode_all: bool) -> Result<FindResult> {
     let folded = if req.ignore_case { casefold::simple(&req.query) } else { req.query.clone() };
     let f = Rc::new(Finder {
         book: b.clone(),
@@ -70,6 +71,7 @@ fn search(b: &Rc<Book>, req: &FindRequest, opt: &Options) -> Result<FindResult> 
         truncated: RefCell::default(),
         in_number: folded.bytes().all(|c| matches!(c, b'0'..=b'9' | b'.' | b'e' | b'+' | b'-')),
         folded,
+        decode_all,
         bs: OnceCell::new(),
         cut: Cell::new(false),
         bytes: Cell::new(0),
@@ -114,6 +116,8 @@ pub(crate) struct Finder {
     pub(crate) folded: String,
     /// in_number says a number's text can hold folded.
     pub(crate) in_number: bool,
+    /// decode_all turns passes off.
+    pub(crate) decode_all: bool,
     /// bs is the set of matching shared-string indexes, once built (an
     /// unreadable sst leaves it empty).
     pub(crate) bs: OnceCell<Bitset>,
@@ -182,7 +186,7 @@ impl Finder {
                     continue;
                 }
                 Entry { formula, ..Entry::default() }.append_json(&mut val, xlsx_model::VIEW_FORMULAS);
-            } else if self.passes(conv, rc) {
+            } else if !self.decode_all && self.passes(conv, rc) {
                 continue;
             } else {
                 match self.cell_value(conv, rc) {
@@ -349,6 +353,125 @@ mod tests {
                 assert_eq!(contains(text, part), text.contains(part), "{text:?} {part:?}");
             }
         }
+    }
+
+    /// both searches input for query with passes and without, demands the
+    /// same result, and returns the number of matches.
+    fn both(input: &Rc<Vec<u8>>, query: &str, ignore_case: bool, limit: i64) -> usize {
+        let req = FindRequest {
+            ignore_case,
+            limit,
+            ..req(query)
+        };
+        let [fast, slow] = [false, true].map(|decode_all| {
+            let b = open_book(input, &Options::default()).unwrap();
+            let res = search(&b, &req, &Options::default(), decode_all).unwrap();
+            b.close();
+            (matches(&res), res.notes, res.truncated)
+        });
+        assert_eq!(
+            fast, slow,
+            "query {query:?}, ignore case {ignore_case}, limit {limit}"
+        );
+        fast.0.len()
+    }
+
+    /// decoding_book has rows on one sheet, and the styles and shared strings
+    /// of values_book.
+    fn decoding_book(rows: String) -> Rc<Vec<u8>> {
+        let book = values_book();
+        Rc::new(
+            Fx {
+                sheets: vec![FxSheet {
+                    name: "S",
+                    rows,
+                    ..FxSheet::default()
+                }],
+                ..book
+            }
+            .zip(),
+        )
+    }
+
+    /// Skipping the cells whose stored text tells that they do not match
+    /// finds and notes what reading every value does: each listed cell in
+    /// every style, for each listed query.
+    #[test]
+    fn passes_changes_nothing() {
+        let cells = include_str!("../testdata/find/cells.txt");
+        let styles = ["", "0", "1", "2", "3", "4", "5", "6", "7", "99", "x"];
+        let mut rows = String::new();
+        for line in cells.lines() {
+            let (attrs, content) = line.split_once('|').unwrap();
+            rows += "<row>";
+            for s in styles {
+                let s = if s.is_empty() {
+                    String::new()
+                } else {
+                    format!(r#" s="{s}""#)
+                };
+                rows += &format!("<c{s}{attrs}>{content}</c>");
+            }
+            rows += "</row>";
+        }
+        let input = decoding_book(rows);
+        let (mut found, mut none) = (0, 0);
+        for query in include_str!("../testdata/find/queries.txt").lines() {
+            for ignore_case in [false, true] {
+                let n = both(&input, query, ignore_case, 0);
+                (found, none) = (found + n, none + usize::from(n == 0));
+            }
+            if query.len() == 1 {
+                both(&input, query, false, 3);
+            }
+        }
+        assert!(
+            found > 10_000 && none > 5,
+            "{found} matches, {none} queries without"
+        );
+    }
+
+    /// The same for made-up numbers, searched for pieces of them.
+    #[test]
+    fn passes_changes_nothing_in_numbers() {
+        let mut x = 0x2545_f491_4f6c_dd1du64;
+        let mut below = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 11) % n
+        };
+        let (mut rows, mut texts) = (String::new(), Vec::new());
+        for _ in 0..200 {
+            rows += "<row>";
+            for _ in 0..10 {
+                let sign = ["", "", "", "-", "+"][below(5) as usize];
+                let digits = 1 + below(18);
+                let mut text: String = (0..digits)
+                    .map(|_| char::from(b"0012345678999"[below(13) as usize]))
+                    .collect();
+                if below(3) > 0 {
+                    text.insert(below(digits + 1) as usize, '.');
+                }
+                let exp = ["", "", "", "", "E", "e-", "E+0"][below(7) as usize];
+                if !exp.is_empty() {
+                    text += &format!("{exp}{}", below(25));
+                }
+                let text = format!("{sign}{text}");
+                rows += &format!(r#"<c s="{}"><v>{text}</v></c>"#, below(8));
+                texts.push(text);
+            }
+            rows += "</row>";
+        }
+        let input = decoding_book(rows);
+        let mut found = 0;
+        for _ in 0..200 {
+            let text = &texts[below(texts.len() as u64) as usize];
+            let from = below(text.len() as u64) as usize;
+            let to = from + 1 + below((text.len() - from) as u64) as usize;
+            found += both(&input, &text[from..to], below(2) == 0, 0);
+        }
+        assert!(found > 5_000, "{found}");
     }
 
     #[test]
