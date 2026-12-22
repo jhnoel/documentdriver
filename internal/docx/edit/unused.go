@@ -172,8 +172,9 @@ func (w *Workspace) unusedRels(source string, rels *opc.Rels, pt *opc.Part) ([]o
 	}
 	var added []opc.Relationship
 	ids := map[string]bool{}
+	stored := relElements(doc)
 	for _, rel := range rels.All() {
-		if e := relElement(doc, rel.ID); e != nil {
+		if e := stored[rel.ID]; e != nil {
 			if _, _, ok := e.SpanIn(doc); ok {
 				continue // the input's
 			}
@@ -221,19 +222,20 @@ func (w *Workspace) unusedRels(source string, rels *opc.Rels, pt *opc.Part) ([]o
 	return out, nil
 }
 
-// relElement returns the Relationship element of the relationships
-// document doc whose Id is id, or nil.
-func relElement(doc *tree.Document, id string) *tree.Node {
+// relElements returns the elements of the relationships document doc by
+// their Id, the first of each.
+func relElements(doc *tree.Document) map[string]*tree.Node {
+	out := map[string]*tree.Node{}
 	root := doc.Root()
 	if root == nil {
-		return nil
+		return out
 	}
 	for e := range root.ElementsSeq() {
-		if v, _ := e.Attr("Id"); v == id {
-			return e
+		if v, _ := e.Attr("Id"); out[v] == nil {
+			out[v] = e
 		}
 	}
-	return nil
+	return out
 }
 
 // markReferenced sets ids[v] for each attribute value v under n that is
