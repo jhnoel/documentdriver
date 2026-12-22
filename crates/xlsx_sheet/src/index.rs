@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Index is what one Scan of a worksheet learned, kept for the reader's
 /// output and for P2's edit overlay. It is read-only once Scan returns.
@@ -53,17 +49,17 @@ pub(crate) struct RowEntry {
     pub(crate) off: u32,
 }
 
-pub(crate) const HIDDEN_BIT: i64 = 2147483648;
+pub(crate) const HIDDEN_BIT: u32 = 1 << 31;
 
 impl RowEntry {
     /// row returns the row number encoded in e.
     pub(crate) fn row(self) -> i64 {
-        todo!()
+        i64::from(self.num & !HIDDEN_BIT)
     }
 
     /// isHidden reports whether e's hidden flag is set.
     pub(crate) fn is_hidden(self) -> bool {
-        todo!()
+        self.num & HIDDEN_BIT != 0
     }
 }
 
@@ -108,20 +104,22 @@ impl Index {
     /// Rows is the number of rows indexed (rows Scan skipped as out of order
     /// or outside the grid are not).
     pub fn rows(&self) -> i64 {
-        todo!()
+        self.rows.borrow().len() as i64
     }
 
     /// Row returns the i-th indexed row: its number, whether it is hidden,
     /// and the byte offset of its start tag in the scanned source.
     pub fn row(&self, i: i64) -> (i64, bool, i64) {
-        todo!()
+        let e = self.rows.borrow()[i as usize];
+        (e.row(), e.is_hidden(), i64::from(e.off))
     }
 
     /// UsedRange is the bounding rectangle of the cells that are not Empty
     /// (style-only cells excluded, survey R13); ok is false when the sheet has
     /// none. It covers every row and column of the sheet, not only the band.
     pub fn used_range(&self) -> Option<(i64, i64, i64, i64)> {
-        todo!()
+        let u = self.used.get();
+        u.ok.then_some((u.r1, u.c1, u.r2, u.c2))
     }
 
     /// HiddenRows returns the runs of hidden rows that intersect rows r1..r2,
@@ -129,28 +127,50 @@ impl Index {
     /// absent from the file are not hidden: a run is consecutive row numbers
     /// each with its own hidden <row>.
     pub fn hidden_rows(&self, r1: i64, r2: i64) -> Vec<[i64; 2]> {
-        todo!()
+        let mut out: Vec<[i64; 2]> = Vec::new();
+        for e in self.rows.borrow().iter() {
+            let r = e.row();
+            if r < r1 || r > r2 || !e.is_hidden() {
+                continue;
+            }
+            match out.last_mut() {
+                Some(last) if last[1] == r - 1 => last[1] = r,
+                _ => out.push([r, r]),
+            }
+        }
+        out
     }
 
     /// HiddenCols returns the runs of hidden columns (cols/col@hidden) that
     /// intersect columns c1..c2, clipped to them, merged where they touch, in
     /// ascending order.
     pub fn hidden_cols(&self, c1: i64, c2: i64) -> Vec<[i64; 2]> {
-        todo!()
+        clip_runs(&self.hidden_cols.borrow(), c1, c2)
     }
 
     /// StyledCols returns the runs of columns with a format of their own
     /// (cols/col@style other than 0) that intersect columns c1..c2, clipped
     /// and merged as HiddenCols does.
     pub fn styled_cols(&self, c1: i64, c2: i64) -> Vec<[i64; 2]> {
-        todo!()
+        clip_runs(&self.styled_cols.borrow(), c1, c2)
     }
 }
 
 /// clipRuns clips sorted column runs to c1..c2 and merges those that
 /// touch.
 pub(crate) fn clip_runs(runs: &[[i64; 2]], c1: i64, c2: i64) -> Vec<[i64; 2]> {
-    todo!()
+    let mut out: Vec<[i64; 2]> = Vec::new();
+    for run in runs {
+        let (from, to) = (run[0].max(c1), run[1].min(c2));
+        if from > to {
+            continue;
+        }
+        match out.last_mut() {
+            Some(last) if last[1] >= from.wrapping_sub(1) => last[1] = last[1].max(to),
+            _ => out.push([from, to]),
+        }
+    }
+    out
 }
 
 impl Index {
@@ -158,14 +178,14 @@ impl Index {
     /// as a Cells range), normalised, in document order. The caller selects
     /// those that intersect what it reads.
     pub fn merges(&self) -> Vec<xlsx_formula::Range> {
-        todo!()
+        self.merges.borrow().clone()
     }
 
     /// Masters returns the shared-formula masters in document order. It is
     /// append-only during a scan: RawCell.Master is a 1-based index into it
     /// and stays valid. A master is a shared <f> with an si and a text.
     pub fn masters(&self) -> Vec<Master> {
-        todo!()
+        self.masters.borrow().clone()
     }
 
     /// Master returns the latest master of shared group si read so far. After
@@ -174,12 +194,27 @@ impl Index {
     /// with the same si, even in the same row), and only the master in effect
     /// at the child's position is right.
     pub fn master(&self, si: i64) -> Option<Master> {
-        todo!()
+        let i = *self.shared.borrow().get(&si)?;
+        self.masters.borrow().get(i as usize).cloned()
+    }
+
+    /// master_at returns the master that a RawCell.master of i names (1-based),
+    /// without the copy of every master that masters makes.
+    pub fn master_at(&self, i: i64) -> Option<Master> {
+        let i = usize::try_from(i).ok()?.checked_sub(1)?;
+        self.masters.borrow().get(i).cloned()
     }
 
     /// Anchors returns the array and data-table anchors in document order;
     /// RawCell.In is a 1-based index into it.
     pub fn anchors(&self) -> Vec<Anchor> {
-        todo!()
+        self.anchors.borrow().clone()
+    }
+
+    /// anchor_at returns the anchor that a RawCell.in_ of i names (1-based),
+    /// without the copy of every anchor that anchors makes.
+    pub fn anchor_at(&self, i: i64) -> Option<Anchor> {
+        let i = usize::try_from(i).ok()?.checked_sub(1)?;
+        self.anchors.borrow().get(i).copied()
     }
 }

@@ -69,7 +69,7 @@ pub fn new(pkg: &Rc<opc::Package>, f: &Format) -> Rc<Workspace> {
 
 impl Workspace {
     /// Tree returns the parsed tree of a part of the working copy.
-    pub fn tree(&self, part: &str) -> std::result::Result<Option<Document>, gostd::Error> {
+    pub fn tree(&self, part: &str) -> std::result::Result<Document, gostd::Error> {
         todo!()
     }
 

@@ -9,7 +9,7 @@ impl Workspace {
     /// smallTree returns the tree of a small part of the working copy (the
     /// workbook, styles, a table). It refuses the parts the streaming rule
     /// keeps out of trees: worksheets and the shared strings.
-    pub(crate) fn small_tree_(&self, part: &str) -> std::result::Result<Option<Document>, gostd::Error> {
+    pub(crate) fn small_tree_(&self, part: &str) -> std::result::Result<Document, gostd::Error> {
         todo!()
     }
 }
@@ -66,14 +66,14 @@ impl Workspace {
 
     /// WorkbookTree returns the workbook part's tree for reading. Changes go
     /// through WorkbookHandle, which declares them.
-    pub fn workbook_tree(&self) -> std::result::Result<Option<Document>, gostd::Error> {
+    pub fn workbook_tree(&self) -> std::result::Result<Document, gostd::Error> {
         todo!()
     }
 
     /// SmallTree returns the tree of a small part (styles, a table, a
     /// drawing) for reading; a worksheet or the shared strings is refused.
     /// Changes go through the edit core (Core().Part), which declares them.
-    pub fn small_tree(&self, part: &str) -> std::result::Result<Option<Document>, gostd::Error> {
+    pub fn small_tree(&self, part: &str) -> std::result::Result<Document, gostd::Error> {
         todo!()
     }
 
