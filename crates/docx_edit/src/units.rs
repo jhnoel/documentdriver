@@ -56,7 +56,9 @@ pub fn units() -> Rc<dyn plan::Units> {
 /// plan.Verify itself.
 pub fn is_unit(e: impl Into<Option<Node>>) -> bool {
     let Some(e) = e.into() else { return false };
-    if e.kind() != Kind::ElementNode || !wml().has(e) {
+    // The name first: it rules out most elements at less cost than the
+    // namespace.
+    if e.kind() != Kind::ElementNode || !matches!(e.local(), "body" | "p" | "tbl" | "tr" | "tc" | "sectPr" | "sdt" | "sdtContent") || !wml().has(e) {
         return false;
     }
     let p = e.parent();
