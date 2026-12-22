@@ -46,7 +46,8 @@ type Stats struct {
 //   - Array formulas and data tables (t="array", t="dataTable"): moved
 //     whole (ref shifted) when the edit is entirely before or after
 //     them; refused (*Refused) when it cuts them, their first cell
-//     included; a delete that removes one whole removes it.
+//     included, or deletes a data table's input cell; a delete that
+//     removes one whole removes it.
 //   - A cell holding a value or a formula left past the grid by an
 //     insert is refused (*Refused); formatting alone pushed past it (a
 //     row with only attributes or style-only cells, a cell with only a
@@ -729,6 +730,9 @@ func (w *sdW) arrayF(f sdF, post formula.Cell) error {
 				return err
 			}
 			if shifted != orig {
+				if _, gone, _ := formula.ParseRefBody(shifted); gone {
+					return &Refused{Construct: "a data table's input cell at " + w.e.Sheet + "!" + orig}
+				}
 				edits = append(edits, sdEdit{a.vs, a.ve, shifted})
 			}
 		}

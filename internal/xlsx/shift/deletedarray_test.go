@@ -41,3 +41,21 @@ func TestDeletedArrayAnchor(t *testing.T) {
 		}
 	}
 }
+
+// TestDataTableInput: a data table's input cells move with an edit, and
+// an edit that deletes one is refused.
+func TestDataTableInput(t *testing.T) {
+	own := formula.Sheets{Own: "Budget", Order: []string{"Budget"}}
+	src := func(r, input string) string {
+		return `<sheetData><row r="` + r + `"><c r="C` + r + `"><f t="dataTable" ref="C` + r + `" r1="` + input + `"/></c></row></sheetData>`
+	}
+	got, _, err := SheetData(src("5", "A3"), own, formula.Edit{Sheet: "Budget", Kind: formula.DeleteRows, At: 2, Count: 1})
+	if err != nil || got != src("4", "A2") {
+		t.Errorf("moved input: %s %v", got, err)
+	}
+	_, _, err = SheetData(src("5", "A3"), own, formula.Edit{Sheet: "Budget", Kind: formula.DeleteRows, At: 3, Count: 1})
+	var r *Refused
+	if !errors.As(err, &r) || r.Construct != "a data table's input cell at Budget!A3" {
+		t.Errorf("deleted input: %v", err)
+	}
+}
