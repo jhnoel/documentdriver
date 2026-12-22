@@ -155,9 +155,10 @@ impl SetSectionLayout {
         }
         p.change_size =
             self.page_size.is_some() || self.width.is_some() || self.orientation.is_some();
-        if p.change_size
-            && (p.orient == "landscape" && p.w < p.h || p.orient == "portrait" && p.w > p.h)
-        {
+        // A width and height are stored as given; a page size or an
+        // orientation turns the page.
+        let turned = self.page_size.is_some() || self.orientation.is_some();
+        if turned && (p.orient == "landscape" && p.w < p.h || p.orient == "portrait" && p.w > p.h) {
             (p.w, p.h) = (p.h, p.w);
         }
         let area =
