@@ -32,7 +32,7 @@ func paragraphEntries(st *model.Document, opt Options, match func(p *tree.Node) 
 			return nil, err
 		}
 		e["index"] = p.Index
-		if m, ok := markers[p.Node]; ok {
+		if m := markers[p.Node]; m != "" {
 			e["number"] = m
 		}
 		if l, ok := lists[p.Node]; ok {

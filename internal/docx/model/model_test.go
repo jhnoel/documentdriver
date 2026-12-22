@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -261,9 +262,27 @@ func TestFormatNumber(t *testing.T) {
 		{7, "decimalZero", "07"}, {-5, "decimalZero", "0-5"}, {12, "decimalZero", "12"},
 		{3, "ordinal", "3"},
 	} {
-		if got := FormatNumber(c.v, c.f); got != c.want {
+		if got, ok := FormatNumber(c.v, c.f); got != c.want || !ok {
 			t.Errorf("FormatNumber(%d, %s) = %q, want %q", c.v, c.f, got, c.want)
 		}
+	}
+}
+
+// TestLargeRoman: a Roman numeral is built up to maxRoman; above it no
+// number is given, letters staying short for every number.
+func TestLargeRoman(t *testing.T) {
+	for _, f := range []string{"lowerRoman", "upperRoman"} {
+		if s, ok := FormatNumber(maxRoman, f); !ok || len(s) != 32+len("dcclxvii") {
+			t.Errorf("%s of %d: %q %v", f, maxRoman, s, ok)
+		}
+		for _, v := range []int64{maxRoman + 1, math.MaxInt64} {
+			if s, ok := FormatNumber(v, f); ok || s != "" {
+				t.Errorf("%s of %d is built: %d bytes", f, v, len(s))
+			}
+		}
+	}
+	if s, ok := FormatNumber(math.MaxInt64, "upperLetter"); !ok || len(s) != 14 {
+		t.Errorf("letters: %q %v", s, ok)
 	}
 }
 

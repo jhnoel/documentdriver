@@ -3187,7 +3187,9 @@ Settled 2026-11-13 with the port of docxdriver 0.5.2's read and find.
   name rules (elements by local name, a `w` check also accepting no
   namespace, attributes by local name whatever the prefix), paragraphs and
   their views, revision markers, `w14:paraId` resolution, segments,
-  numbering (list labels and membership). `Document`
+  numbering (list labels and membership; a label that shows a Roman
+  numeral above 32,767 is not built: read shows the item without
+  `data-marker`, find without `number`). `Document`
   bundles the package, the main document and the input hash and computes
   the shared derived facts once (paragraph ids, list markers and lists per
   view) for every view over it: read, find, and next the HTML

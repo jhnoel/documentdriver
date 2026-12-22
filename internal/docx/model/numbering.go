@@ -372,7 +372,9 @@ func (t *Numbering) paragraphNumbering(p *tree.Node, v View) (string, uint32, bo
 }
 
 // ListMarkers returns the rendered list label of every numbered story
-// paragraph under scope ("1.", "a)", "•", ...) as view v counts them.
+// paragraph under scope ("1.", "a)", "•", ...) as view v counts them. A
+// paragraph whose label is empty has none; one whose label is not built
+// (maxRoman) has "".
 func (t *Numbering) ListMarkers(scope *tree.Node, v View) map[*tree.Node]string {
 	markers := map[*tree.Node]string{}
 	if scope == nil || len(t.nums) == 0 {
@@ -423,7 +425,7 @@ func (t *Numbering) ListMarkers(scope *tree.Node, v View) map[*tree.Node]string 
 				delete(slots, idx)
 			}
 		}
-		if label := t.renderLabel(numID, level, slots); label != "" {
+		if label, built := t.renderLabel(numID, level, slots); label != "" || !built {
 			markers[p] = label
 		}
 	}
@@ -435,21 +437,24 @@ func (t *Numbering) ListMarkers(scope *tree.Node, v View) map[*tree.Node]string 
 // Bullets are "•"; the "none" format is the literal text. A text
 // LevelTextFault refuses (%0, a placeholder above the level, a stray %)
 // has no label: no source says what Word shows for it (ruling B26).
-func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]int64) string {
+// built is false for a label that is not built: one that shows a Roman
+// numeral above maxRoman.
+func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]int64) (label string, built bool) {
 	d := t.effectiveLevel(numID, level)
 	if d == nil {
-		return ""
+		return "", true
 	}
 	if d.fmt == "bullet" {
-		return "•"
+		return "•", true
 	}
 	if d.fmt == "none" {
-		return strings.TrimSpace(d.text)
+		return strings.TrimSpace(d.text), true
 	}
 	if markerUnknown(d.fmt, d.text, level) {
-		return ""
+		return "", true
 	}
-	return ExpandLevelText(d.text, func(ref uint32) (string, bool) {
+	built = true
+	label = ExpandLevelText(d.text, func(ref uint32) (string, bool) {
 		rd := t.effectiveLevel(numID, ref)
 		if rd == nil {
 			return "", false
@@ -458,8 +463,14 @@ func (t *Numbering) renderLabel(numID string, level uint32, counters map[uint32]
 		if !ok {
 			val = t.effectiveStart(numID, ref)
 		}
-		return FormatNumber(val, rd.fmt), true
+		number, ok := FormatNumber(val, rd.fmt)
+		built = built && ok
+		return number, ok
 	})
+	if !built {
+		return "", false
+	}
+	return label, true
 }
 
 // markerUnknown reports whether the marker of a level of number format
@@ -573,22 +584,30 @@ func LevelTextFault(text string, level int) (msg string, bad bool) {
 
 // FormatNumber formats v as a list marker shows a counter of number
 // format f (w:numFmt): zero-padded decimal, letters or Roman numerals,
-// and decimal for every other format.
-func FormatNumber(v int64, f string) string {
+// and decimal for every other format. ok is false for a Roman numeral
+// above maxRoman, which is not built.
+func FormatNumber(v int64, f string) (s string, ok bool) {
 	switch {
 	case f == "decimalZero" && v < 10:
-		return "0" + strconv.FormatInt(v, 10)
+		return "0" + strconv.FormatInt(v, 10), true
 	case f == "lowerLetter":
-		return alpha(v)
+		return alpha(v), true
 	case f == "upperLetter":
-		return strings.ToUpper(alpha(v))
+		return strings.ToUpper(alpha(v)), true
+	case (f == "lowerRoman" || f == "upperRoman") && v > maxRoman:
+		return "", false
 	case f == "lowerRoman":
-		return roman(v)
+		return roman(v), true
 	case f == "upperRoman":
-		return strings.ToUpper(roman(v))
+		return strings.ToUpper(roman(v)), true
 	}
-	return strconv.FormatInt(v, 10)
+	return strconv.FormatInt(v, 10), true
 }
+
+// maxRoman is the largest number shown as a Roman numeral: a numeral has
+// an m for every thousand, so its length follows the number, which a
+// document states in a few digits.
+const maxRoman = 32_767
 
 // alpha is spreadsheet-style letters: 1 a, 26 z, 27 aa.
 func alpha(v int64) string {

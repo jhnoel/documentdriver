@@ -401,12 +401,13 @@ func (c *partCtx) renderList(in body, cursor *int, end int, level uint32, out *s
 		if info.Level != level || info.ID != identity {
 			break
 		}
-		if info.MarkerUnknown() {
-			// A level text no source says how Word numbers (ruling B26):
+		if m, ok := c.markers[lead(b)]; info.MarkerUnknown() || ok && m == "" {
+			// A level text no source says how Word numbers (ruling B26),
+			// or a label that is not built (model.Numbering.ListMarkers):
 			// the marker is left out, not guessed.
 			out.WriteString(`<li>`)
 		} else {
-			out.WriteString(`<li data-marker="` + escapeAttr(c.markers[lead(b)]) + `">`)
+			out.WriteString(`<li data-marker="` + escapeAttr(m) + `">`)
 		}
 		if in.nums != nil && in.nums[*cursor][0] >= 0 {
 			// The number repeats the item's marker: agent markup drops it.
