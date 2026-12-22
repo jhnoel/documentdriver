@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::strings::equal_fold;
 use ooxml_ctypes as ctypes;
+use ooxml_tree::ScanStack;
 use ooxml_xmlscan::{self as xmlscan, Kind};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -284,6 +285,7 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
     for part in caches.values() {
         let src = env.ws.part_text(part)?;
         let mut v = PivotTableSource {
+            ns: ScanStack::default(),
             tables: std::slice::from_ref(name),
             found: "",
         };

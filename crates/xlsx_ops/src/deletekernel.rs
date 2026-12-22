@@ -2,7 +2,7 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings::equal_fold;
 use gostd::{Error, Result};
-use ooxml_tree::ScanNode;
+use ooxml_tree::{ScanNode, ScanStack};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -157,7 +157,11 @@ pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()
         })?;
     if !tables.is_empty() {
         for (i, src) in p.pivot_caches.iter().enumerate() {
-            let mut v = PivotTableSource { tables, found: "" };
+            let mut v = PivotTableSource {
+                ns: ScanStack::default(),
+                tables,
+                found: "",
+            };
             ooxml_tree::scan_borrowed(src, &mut v).map_err(
                 |err| gostd::errorf!(wrap err; "scan pivot cache part {}: {err}", i + 1),
             )?;
@@ -186,16 +190,18 @@ pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()
     Ok(())
 }
 
-/// pivotTableSource finds a worksheetSource whose name is one of tables.
+/// pivotTableSource finds a pivot_source whose name is one of tables.
 pub(crate) struct PivotTableSource<'a> {
+    pub(crate) ns: ScanStack<'a>,
     pub(crate) tables: &'a [String],
     pub(crate) found: &'a str,
 }
 
-impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'_> {
-    /// Start checks a worksheetSource@name against the tables.
+impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'n> {
+    /// Start checks a pivot_source's name against the tables.
     fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
-        if n.local() != "worksheetSource" || !self.found.is_empty() {
+        self.ns.push(n);
+        if !pivot_source(&self.ns, n) || !self.found.is_empty() {
             return Ok(());
         }
         if let Some(s) = n.attr("name")
@@ -206,8 +212,9 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'_> {
         Ok(())
     }
 
-    /// End does nothing.
+    /// End drops the element's namespace scope.
     fn end(&mut self, _: ScanNode<'n>) -> Result<()> {
+        self.ns.pop();
         Ok(())
     }
 

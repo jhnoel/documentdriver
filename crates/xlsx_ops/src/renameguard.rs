@@ -2,7 +2,7 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings::equal_fold;
 use gostd::{Error, Result};
-use ooxml_tree::ScanNode;
+use ooxml_tree::{ScanNode, ScanStack};
 
 /// RenameParts are the texts RenameGuard reads (the glue fills them with
 /// Workspace.PartText): every chart, chartEx, pivot cache definition,
@@ -63,6 +63,7 @@ pub(crate) fn guard_group(
 ) -> Result<()> {
     for (i, src) in parts.iter().enumerate() {
         let mut v = RenameGuardVisitor {
+            ns: ScanStack::default(),
             kind,
             old,
             depth: 0,
@@ -141,12 +142,24 @@ pub(crate) fn names_sheet(f: &str, old: &str) -> bool {
         })
 }
 
+/// pivot_source reports whether n names a pivot cache's source by sheet or
+/// name: a worksheetSource, or a consolidation's rangeSet in this workbook
+/// (one with a relationship is in another).
+pub(crate) fn pivot_source(ns: &ScanStack, n: ScanNode) -> bool {
+    match n.local() {
+        "worksheetSource" => true,
+        "rangeSet" => link_rid(ns, n).is_empty(),
+        _ => false,
+    }
+}
+
 /// formControlAttrs are the formControlPr attributes that hold formulas.
 pub(crate) static FORM_CONTROL_ATTRS: &[&str] = &["fmlaLink", "fmlaRange", "fmlaGroup", "fmlaTxbx"];
 
 /// renameGuardVisitor scans one part of a RenameGuard group (kind says
 /// which) for a construct naming sheet old.
 pub(crate) struct RenameGuardVisitor<'a> {
+    pub(crate) ns: ScanStack<'a>,
     pub(crate) kind: &'static str,
     pub(crate) old: &'a str,
     pub(crate) depth: i64,
@@ -156,10 +169,11 @@ pub(crate) struct RenameGuardVisitor<'a> {
     pub(crate) found: bool,
 }
 
-impl<'n> ooxml_tree::ScanVisitor<'n> for RenameGuardVisitor<'_> {
+impl<'n> ooxml_tree::ScanVisitor<'n> for RenameGuardVisitor<'n> {
     /// Start tracks nesting and notes references to the old sheet name.
     fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
         self.depth += 1;
+        self.ns.push(n);
         let old = self.old;
         let is_old = |attr: &str| n.attr(attr).is_some_and(|v| equal_fold(&v, old));
         let names_old = |attr: &str| n.attr(attr).is_some_and(|v| names_sheet(&v, old));
@@ -168,7 +182,9 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameGuardVisitor<'_> {
                 self.formula_depth = self.depth;
                 self.text.clear();
             }
-            ("pivot cache", "worksheetSource") => self.found = self.found || is_old("sheet"),
+            ("pivot cache", _) if pivot_source(&self.ns, n) => {
+                self.found = self.found || is_old("sheet")
+            }
             ("drawing", "sp") => self.found = self.found || names_old("textlink"),
             ("form control", "formControlPr") => {
                 self.found = self.found || FORM_CONTROL_ATTRS.iter().any(|a| names_old(a))
@@ -192,6 +208,7 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameGuardVisitor<'_> {
             self.names_depth = 0;
         }
         self.depth -= 1;
+        self.ns.pop();
         Ok(())
     }
 

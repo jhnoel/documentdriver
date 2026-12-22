@@ -18,3 +18,30 @@ fn links_with_a_relationship_stay() {
     let rows: Vec<i64> = r.areas.iter().map(|a| a.from.row).collect();
     assert_eq!((rows, r.unparsed), (vec![2, 4], false));
 }
+
+/// A consolidation's range set names its sheet or its table as a worksheet
+/// source does; one with a relationship is in another workbook.
+#[test]
+fn pivot_range_sets() {
+    for (attrs, rename, remove) in [
+        (r#"ref="A1:B9" sheet="budget""#, true, true),
+        (r#"ref="A1:B9" sheet="Other""#, false, false),
+        (r#"name="sales""#, false, true),
+        (r#"ref="A1:B9" sheet="Budget" r:id="rId1""#, false, false),
+    ] {
+        let pivot = format!(
+            r#"<pivotCacheDefinition{REL_DECL}><cacheSource type="consolidation"><consolidation><rangeSets><rangeSet {attrs}/></rangeSets></consolidation></cacheSource></pivotCacheDefinition>"#
+        );
+        let parts = RenameParts {
+            pivot_caches: vec![pivot.clone()],
+            ..Default::default()
+        };
+        assert_eq!(rename_guard(&parts, "Budget").is_err(), rename, "{attrs}");
+        let parts = DeleteParts {
+            pivot_caches: vec![pivot],
+            ..Default::default()
+        };
+        let guard = delete_guard(&parts, "Budget", &["Sales".into()]);
+        assert_eq!(guard.is_err(), remove, "{attrs}");
+    }
+}
