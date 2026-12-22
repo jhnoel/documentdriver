@@ -7,7 +7,7 @@ use xlsx_ops::{
 
 /// threshold_book has a colour scale on Budget whose thresholds are a
 /// minimum, a percent, a formula of the sheet itself and one of Other, and
-/// an icon set with number thresholds.
+/// an icon set with number thresholds and a formula of Other after "=".
 fn threshold_book() -> Book {
     Book {
         sheets: vec![
@@ -19,7 +19,7 @@ fn threshold_book() -> Book {
                     r#"<conditionalFormatting sqref="A1:A9"><cfRule type="colorScale" priority="1"><colorScale>"#,
                     r#"<cfvo type="min" val="B5"/><cfvo type="percent" val="50"/><cfvo type="formula" val="$C$5&gt;0"/>"#,
                     r#"<cfvo type='num' val='Other!$A$5&amp;"&apos;"'/></colorScale></cfRule>"#,
-                    r#"<cfRule type="iconSet" priority="2"><iconSet><cfvo type="percentile" val="33.0"/><cfvo type="num" val=" 1E+3"/></iconSet></cfRule></conditionalFormatting>"#
+                    r#"<cfRule type="iconSet" priority="2"><iconSet><cfvo type="percentile" val="33.0"/><cfvo type="num" val=" 1E+3"/><cfvo type="formula" val="=Other!$C$5"/></iconSet></cfRule></conditionalFormatting>"#
                 )
                 .into(),
                 ..Default::default()
@@ -42,6 +42,7 @@ fn threshold_book() -> Book {
 fn threshold_formulas() {
     let own = r#"val="$C$5&gt;0""#;
     let other = r#"val='Other!$A$5&amp;"&apos;"'"#;
+    let signed = r#"val="=Other!$C$5""#;
     let insert = |at: &str| {
         law_op(RowInsert {
             at: at_rows(at),
@@ -60,19 +61,31 @@ fn threshold_formulas() {
         (
             "own sheet",
             insert("Budget!2:2"),
-            [r#"val="$C$6&gt;0""#, other],
+            [r#"val="$C$6&gt;0""#, other, signed],
         ),
         (
             "other sheet",
             insert("Other!2:2"),
-            [own, r#"val='Other!$A$6&amp;"&apos;"'"#],
+            [
+                own,
+                r#"val='Other!$A$6&amp;"&apos;"'"#,
+                r#"val="=Other!$C$6""#,
+            ],
         ),
         (
             "rename",
             rename,
-            [own, r#"val='&apos;Two words&apos;!$A$5&amp;"&apos;"'"#],
+            [
+                own,
+                r#"val='&apos;Two words&apos;!$A$5&amp;"&apos;"'"#,
+                r#"val="='Two words'!$C$5""#,
+            ],
         ),
-        ("delete", delete, [own, r#"val='#REF!&amp;"&apos;"'"#]),
+        (
+            "delete",
+            delete,
+            [own, r#"val='#REF!&amp;"&apos;"'"#, r#"val="=#REF!""#],
+        ),
     ] {
         let parts = book_run(&threshold_book(), &[op]).unwrap_or_else(|e| panic!("{name}: {e}"));
         let x = &parts["/xl/worksheets/sheet1.xml"];
