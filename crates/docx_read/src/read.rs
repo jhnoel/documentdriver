@@ -2,6 +2,7 @@ use crate::*;
 use docx_model::View;
 use gostd::json::Value;
 use ooxml_tree::Node;
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -115,7 +116,7 @@ pub(crate) fn unreadable(detail: &str) -> gostd::Error {
 /// parse opens the document; a file that cannot be opened as a Word
 /// document at all is an invalid_document error in opc's words
 /// (cli.Wrap), as the other tools give it (rule R7).
-pub(crate) fn parse(b: &[u8]) -> gostd::Result<Rc<docx_model::Document>> {
+pub(crate) fn parse(b: &(impl docx_model::Input + ?Sized)) -> gostd::Result<Rc<docx_model::Document>> {
     docx_model::open_document(b).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))
 }
 
@@ -127,7 +128,7 @@ pub static KINDS: &[&str] = &["document", "comments", "revisions", "bookmarks", 
 /// only the document kind (the HTML projection) uses. A file that cannot
 /// be opened is an invalid_document error; a part that cannot be read is
 /// a note, and the rest is read (docs/contract.md, section 10).
-pub fn read(input: &[u8], kind: &str, view_name: &str, opt: &Options) -> gostd::Result<ReadResult> {
+pub fn read(input: &(impl docx_model::Input + ?Sized), kind: &str, view_name: &str, opt: &Options) -> gostd::Result<ReadResult> {
     let st = parse(input)?;
     let base = st.source_string();
     opt.mark("read parsed");
@@ -170,7 +171,21 @@ pub(crate) fn listing(mut v: Object, kind: &str) -> Object {
 /// and text are compared by simple Unicode case folding (casefold.Simple),
 /// the rule of every tool's find; the text a match reports is the stored
 /// text, never the folded one.
-pub fn find(input: &[u8], query: &str, ignore_case: bool, view_name: &str, opt: &Options) -> gostd::Result<ReadResult> {
+pub fn find(input: &(impl docx_model::Input + ?Sized), query: &str, ignore_case: bool, view_name: &str, opt: &Options) -> gostd::Result<ReadResult> {
+    search(input, query, ignore_case, view_name, opt, false)
+}
+
+/// search is find, which makes the paragraphs' addresses and the parts of
+/// their text only when a hit needs them. With all it makes them always, for
+/// the tests that compare the two.
+fn search(
+    input: &(impl docx_model::Input + ?Sized),
+    query: &str,
+    ignore_case: bool,
+    view_name: &str,
+    opt: &Options,
+    all: bool,
+) -> gostd::Result<ReadResult> {
     let st = parse(input)?;
     let base = st.source_string();
     opt.mark("find parsed");
@@ -180,11 +195,25 @@ pub fn find(input: &[u8], query: &str, ignore_case: bool, view_name: &str, opt: 
         _ => (View::All, docx_view::View::Markup),
     };
     let shown = docx_view::for_document(&st, rv)?;
-    let mut ids: HashMap<Node, String> = st.para_ids().ids.iter().map(|(&p, id)| (p, id.id.clone())).collect();
-    for p in docx_view::story_paragraphs(&st) {
-        ids.insert(p.node, p.id);
+    // The notes of making the addresses come first, whether a hit needs the
+    // addresses or not.
+    if all || st.has_unstable_ids() {
+        st.para_ids();
     }
-    let m = Matcher { shown: shown.clone(), view: v, ids: &ids, query, ignore_case, pkg: &st.pkg };
+    docx_view::load_stories(&st.pkg);
+    let made: OnceCell<Rc<HashMap<Node, String>>> = OnceCell::new();
+    let ids = || {
+        let make = || {
+            let mut ids: HashMap<Node, String> = st.para_ids().ids.iter().map(|(&p, id)| (p, id.id.clone())).collect();
+            ids.extend(docx_view::story_paragraphs(&st).into_iter().map(|p| (p.node, p.id)));
+            Rc::new(ids)
+        };
+        made.get_or_init(make).clone()
+    };
+    if all {
+        ids();
+    }
+    let m = Matcher { shown: shown.clone(), view: v, ids: &ids, query, ignore_case, pkg: &st.pkg, all_parts: all };
     let mut entries = paragraph_entries(&st, opt, &mut |p| m.match_(p))?;
     let main = shown.settled().unwrap_or_else(|| st.xml.clone());
     entries.extend(story_entries(&st, &main, &ids, v, opt, &mut |p| m.match_(p))?);
@@ -229,6 +258,63 @@ mod tests {
             let r = find(&b, query, ignore, view, &Options::default()).unwrap();
             assert_eq!(r.value["matches"].as_array().map(<[_]>::len), Some(want), "{query} {view}");
         }
+    }
+
+    /// find must say the same whether it makes the addresses and the parts of
+    /// the texts for a hit only or always: matches, notes and their order.
+    #[test]
+    fn find_makes_the_same_lazily() {
+        const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let p = |attrs: &str, mark: &str, text: &str| {
+            format!(r#"<w:p{attrs}><w:pPr><w:rPr>{mark}</w:rPr></w:pPr><w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p>"#)
+        };
+        let (del, ins) = (r#"<w:del w:id="90" w:author="A"/>"#, r#"<w:ins w:id="91" w:author="A"/>"#);
+        let ids = [r#" w14:paraId="0000000A""#, r#" w14:paraId="0000000A""#, ""].map(str::to_string);
+        let body = |bad: &str| {
+            [
+                p(&ids[0], del, "one tw"),
+                p(&ids[1], del, "o thr"),
+                p(&ids[2], ins, "ee ΟΔΟΣ"),
+                p(bad, "", "last tw"),
+                format!("<w:tbl><w:tr><w:tc>{}</w:tc></w:tr></w:tbl>", p("", "", "cell two")),
+                r#"<w:p><w:r><w:t>note</w:t><w:footnoteReference w:id="2"/></w:r></w:p>"#.into(),
+                format!(r#"<w:sectPr><w:headerReference xmlns:r="{REL}" w:type="default" r:id="rId1"/></w:sectPr>"#),
+            ]
+            .concat()
+        };
+        let part = |root: &str, inner: String| format!(r#"<w:{root} xmlns:w="{W}">{inner}</w:{root}>"#);
+        let header = part("hdr", p("", del, "head tw") + &p("", "", "o"));
+        let notes = part("footnotes", format!(r#"<w:footnote w:id="2">{}</w:footnote>"#, p("", "", "foot two")));
+        let rels = format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/header" Target="header1.xml"/><Relationship Id="rId2" Type="{REL}/footnotes" Target="footnotes.xml"/><Relationship Id="rId3" Type="{REL}/comments" Target="comments.xml"/></Relationships>"#
+        );
+        let (mut hits, mut noted) = (0, 0);
+        for bad in ["", r#" w14:paraId="xyz""#] {
+            // Only the addresses read the comments part.
+            for (header, comments) in [(header.as_str(), "<w:comments"), ("<w:hdr", "<x/>")] {
+                let b = testdoc::doc(
+                    &body(bad),
+                    &[
+                        ("word/header1.xml", header),
+                        ("word/footnotes.xml", &notes),
+                        ("word/comments.xml", comments),
+                        ("word/_rels/document.xml.rels", &rels),
+                    ],
+                );
+                for query in ["", "two", "TWO", "three", "οδος", "tw", "o", "zzz"] {
+                    for (view, ignore) in ["markup", "final", "original"].into_iter().flat_map(|v| [(v, false), (v, true)]) {
+                        let [lazy, all] = [false, true]
+                            .map(|all| search(&b, query, ignore, view, &Options::default(), all).unwrap());
+                        assert_eq!(lazy.notes, all.notes, "{query} {view} {ignore}");
+                        assert_eq!(encode_result(&lazy, false).unwrap(), encode_result(&all, false).unwrap(), "{query} {view}");
+                        hits += lazy.value["matches"].as_array().map_or(0, <[_]>::len);
+                        noted += lazy.notes.iter().filter(|n| n.reason.starts_with("part of this text")).count();
+                    }
+                }
+            }
+        }
+        assert!(hits > 200 && noted > 10, "{hits} hits, {noted} joined");
     }
 
     #[test]

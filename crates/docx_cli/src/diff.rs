@@ -140,8 +140,8 @@ pub(crate) fn invalid_document(err: gostd::Error) -> gostd::Error {
 /// does not open is invalid_document in opc's words (cli.Explain), as
 /// read and apply give it (rule R7): never the internal error chain or
 /// the file's path.
-pub(crate) fn open_for_diff(path: &str) -> gostd::Result<(Vec<u8>, Rc<docx_model::Document>)> {
-    let b = read_file(path)?;
+pub(crate) fn open_for_diff(path: &str) -> gostd::Result<(Rc<Vec<u8>>, Rc<docx_model::Document>)> {
+    let b = Rc::new(read_file(path)?);
     let d = docx_model::open_document(&b).map_err(invalid_document)?;
     Ok((b, d))
 }

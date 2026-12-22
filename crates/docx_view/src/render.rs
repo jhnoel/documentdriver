@@ -699,6 +699,7 @@ impl PartCtx {
         }
         put(out, &[&self.table_attrs(t, "tblPr", original), ">"]);
         let hidden = hidden_cells(t, v);
+        let skip = self.r.skip_cells.borrow();
         out.push_str("<tbody>");
         for (ri, row) in rows.iter().enumerate() {
             let row_node = row_nodes.get(ri).copied();
@@ -711,7 +712,7 @@ impl PartCtx {
             }
             out.push('>');
             for cell in row {
-                if hidden.contains(&cell.node) {
+                if hidden.contains(&cell.node) || skip.contains(&cell.node) {
                     continue;
                 }
                 put(out, &["\n<td", &self.table_attrs(cell.node, "tcPr", original)]);

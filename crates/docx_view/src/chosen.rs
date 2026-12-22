@@ -13,6 +13,12 @@ pub fn body_blocks(d: &docx_model::Document) -> Vec<Node> {
     d.xml.body().map(effective_block_children).unwrap_or_default()
 }
 
+/// table_cells returns the cells of table t by row, as a render lays them
+/// out (looking through content controls, as body_blocks does).
+pub fn table_cells(t: Node) -> Vec<Vec<Node>> {
+    effective_story_children(t, &["tr"]).into_iter().map(|row| effective_story_children(row, &["tc"])).collect()
+}
+
 /// RenderAgentBlocks is RenderAgent in the markup view that emits only the
 /// top-level body blocks in keep (BodyBlocks), a list holding one of them
 /// whole (widenToLists), and no header, footer or note body. The rest of
@@ -21,9 +27,11 @@ pub fn body_blocks(d: &docx_model::Document) -> Vec<Node> {
 /// paragraph addresses) is counted as a full render counts it, so every
 /// block emitted is byte for byte RenderAgent's. A block it skips is not
 /// in Blocks or Regions. The header, footer and note paragraph addresses,
-/// which only those stories use, are not looked up.
-pub fn render_agent_blocks(d: &Rc<docx_model::Document>, opt: &Options, keep: &HashMap<Node, bool>) -> std::result::Result<Rc<Rendered>, gostd::Error> {
+/// which only those stories use, are not looked up. The cells in skip
+/// (table_cells) are left out of their tables.
+pub fn render_agent_blocks(d: &Rc<docx_model::Document>, opt: &Options, keep: &HashMap<Node, bool>, skip: HashSet<Node>) -> std::result::Result<Rc<Rendered>, gostd::Error> {
     let r = new_renderer(d, &d.xml, View::Markup, opt, Overlay::default(), true);
+    r.skip_cells.replace(skip);
     // No header, footer or note is rendered.
     *r.story.borrow_mut() = Some(ParaIDs::default());
     let filter = RenderFilter { blocks: Cow::Borrowed(keep), chrome: HashSet::new() };

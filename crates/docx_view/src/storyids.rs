@@ -62,25 +62,9 @@ fn list_story_paragraphs(
     body: &HashMap<Node, docx_model::ParaID>,
 ) -> Vec<StoryParagraph> {
     let taken: HashSet<&str> = body.values().map(|id| id.id.as_str()).collect();
-    let main = pkg.document_part_name();
-    let rels = pkg.rels(&main);
-    let mut listed = HashSet::new();
-    let mut parts = Vec::new();
-    for &kind in STORY_RELS {
-        for rel in rels.iter() {
-            if rel.external() || !rel.has_target || !ooxml_ctypes::is(&rel.type_, kind) {
-                continue;
-            }
-            let name = docx_model::resolve_rel_target(&main, &rel.target);
-            if name != main && !listed.contains(&name) && pkg.has(&name) {
-                listed.insert(name.clone());
-                parts.push((name, kind == ooxml_ctypes::REL_COMMENTS));
-            }
-        }
-    }
     let mut out = Vec::new();
     let mut seen: HashMap<String, i64> = HashMap::new();
-    for (name, comment) in parts {
+    for (name, comment) in story_parts(pkg) {
         let Some(root) = part(&name).and_then(|x| x.root()) else { continue };
         root.walk(&mut |n| {
             if !docx_model::is_w(n, "p") {
@@ -100,4 +84,35 @@ fn list_story_paragraphs(
         });
     }
     out
+}
+
+/// story_parts lists the parts of the other stories of pkg's main document
+/// and whether each is the comments part, in the order their addresses are
+/// counted.
+fn story_parts(pkg: &docx_model::Package) -> Vec<(String, bool)> {
+    let main = pkg.document_part_name();
+    let rels = pkg.rels(&main);
+    let mut listed = HashSet::new();
+    let mut parts = Vec::new();
+    for &kind in STORY_RELS {
+        for rel in rels.iter() {
+            if rel.external() || !rel.has_target || !ooxml_ctypes::is(&rel.type_, kind) {
+                continue;
+            }
+            let name = docx_model::resolve_rel_target(&main, &rel.target);
+            if name != main && !listed.contains(&name) && pkg.has(&name) {
+                listed.insert(name.clone());
+                parts.push((name, kind == ooxml_ctypes::REL_COMMENTS));
+            }
+        }
+    }
+    parts
+}
+
+/// load_stories reads the parts story_paragraphs reads, which records the
+/// notes on those that cannot be read.
+pub fn load_stories(pkg: &docx_model::Package) {
+    for (name, _) in story_parts(pkg) {
+        pkg.part(&name);
+    }
 }
