@@ -416,7 +416,13 @@ impl Env {
                         h.append(last, ch)?;
                     }
                 }
-                self.reviser().adopt_properties(h, last, p)?;
+                if !self.reviser().adopt_properties(h, last, p)? {
+                    return Err(reject(
+                        "operation_failed",
+                        "html",
+                        "the last paragraph of the current story has another author's pending property change (w:pPrChange); accept or reject it first",
+                    ));
+                }
                 h.remove_node(p)?;
             }
         }
