@@ -40,6 +40,8 @@ pub fn open_document(b: &[u8]) -> std::result::Result<Rc<Document>, gostd::Error
 /// rule the caller must keep). A model still shared is left alone.
 pub fn recycle_document(d: Rc<Document>) {
     if let Ok(d) = Rc::try_unwrap(d) {
+        // The model's own indexes by node (paragraph ids, numbering, notes)
+        // go with it. The package is left alone if anything else has it.
         let pkg = d.pkg.opc.clone();
         drop(d);
         pkg.recycle();

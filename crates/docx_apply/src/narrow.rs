@@ -437,6 +437,9 @@ impl Folded {
         let mut input = Input { bytes: input, model: None };
         let judged = self.judge_with(&mut input, output, before, after, opt);
         if let Some(d) = input.model {
+            // Nodes of the input were in the renders and in the reads by
+            // address of the comparison, locals of judge_with and what it
+            // calls. It leaves in self addresses, hashes and markup only.
             docx_model::recycle_document(d);
         }
         judged

@@ -132,7 +132,11 @@ pub(crate) fn verify_part(pkg: &Rc<opc::Package>, ws: &WriteSet, u: &dyn Units, 
     let od = ooxml_tree::parse_string(orig)
         .map_err(|e| gostd::errorf!(wrap e; "plan: {name}: original is not well formed: {e}"))?;
     let res = verify_units(&pt, ws, u, name, od, orig);
-    od.recycle(); // only this check read it
+    // The tree was made here and given to verify_units alone, whose Verifier
+    // holds nodes of the working copy only (cur, cur_by) and ends with the
+    // call: targets, containers and skip are byte offsets, res is text. A
+    // format's Units sees nodes of od, but is a type without fields.
+    od.recycle();
     res
 }
 

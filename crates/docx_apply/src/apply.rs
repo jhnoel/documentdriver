@@ -321,6 +321,10 @@ pub(crate) fn fold(path: &str, input: &[u8], source: [u8; 32], p: docx_ops::Plan
         f(&in_doc);
     }
     opt.mark("input read");
+    // What is left of the input holds no node: InputFacts is addresses,
+    // hashes and bytes, and the caller's reading (Options.input) has only
+    // borrowed the model; the program's keeps JSON values. Renders and
+    // indexes made of the model on the way are in it, or were dropped.
     docx_model::recycle_document(in_doc);
     let mut opened = None;
     let begun = plan::begin(
@@ -493,6 +497,12 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
     // built, so the two are never held at once.
     let pkg = ws.package().clone();
     tx.rollback();
+    // The nodes of its trees were held by the workspace (the registry, the
+    // stories' styles and views, the reviser), by the plan's operations, by
+    // the op log and by the write set, which all end here: rollback lets go
+    // of the transaction's, and nothing else has the workspace, or the
+    // package would be shared and left alone. What goes on, f and removed,
+    // is addresses, text and the saved bytes.
     drop((p, ws, oplog));
     pkg.recycle();
     // One read model of the output: the report's markup, the changed

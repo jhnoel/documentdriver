@@ -393,6 +393,9 @@ impl Package {
             return;
         }
         for m in self.members.borrow().iter() {
+            // The package's own nodes are in its content types and its
+            // relationships, which end with it here. Those of a caller are
+            // the caller's to know, as said above.
             if let Some(doc) = m.doc.take() {
                 doc.recycle();
             }
