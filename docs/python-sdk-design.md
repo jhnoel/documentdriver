@@ -466,8 +466,10 @@ changes whitespace only, and help is `help()`.
         return cls._create(text_bytes(html), (), files=files, engine=engine)
 ```
 
-Docstrings are the program's help texts, so they name flags as help
-does; that is the reference, not SDK vocabulary. Reserved method names:
+A command method's docstring opens with the command's summary from the
+table, then a paragraph for its shape saying what the SDK returns, then
+the program's help text, which names flags. Dry runs and the module-level
+functions refer to the method instead of repeating the help. Reserved method names:
 those of `_document.Document`.
 
 `errors.py`: one class per code, `pytext.Class(code) + "Error"`
