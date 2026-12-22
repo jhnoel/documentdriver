@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Workspace {
     /// madeEmpty reports whether n is a container this plan created (the
@@ -14,7 +10,7 @@ impl Workspace {
     /// the same thing writes nothing (docs/contract.md §4). A container the
     /// input had is never reported, even when empty.
     pub(crate) fn made_empty(&self, n: impl Into<Option<Node>>) -> bool {
-        todo!()
+        n.into().is_some_and(|n| !n.has_elements() && self.core.created(n))
     }
 
     /// deleteConnectRows deletes the Connect rows of part, then each
@@ -22,7 +18,21 @@ impl Workspace {
     /// left empty (madeEmpty), so a connector glued and deleted again
     /// leaves no empty Connects behind.
     pub(crate) fn delete_connect_rows(&self, part: &str, rows: &[Node]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let mut parents: Vec<Node> = Vec::new();
+        for &r in rows {
+            if let Some(p) = r.parent() {
+                if !parents.contains(&p) {
+                    parents.push(p);
+                }
+            }
+            self.core.delete(part, r).map_err(wrap_edit)?;
+        }
+        for p in parents {
+            if self.made_empty(p) {
+                self.core.delete(part, p).map_err(wrap_edit)?;
+            }
+        }
+        Ok(())
     }
 
     /// deleteMadeShapes deletes shapes, the parent a deleted shape was
@@ -32,6 +42,10 @@ impl Workspace {
     /// adds a shape to an empty page and deletes it writes nothing. A
     /// group's Shapes is left alone: the group stays a group.
     pub(crate) fn delete_made_shapes(&self, part: &str, root: Node, shapes: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let Some(shapes) = shapes.into() else { return Ok(()) };
+        if shapes.parent() != Some(root) || !self.made_empty(shapes) {
+            return Ok(());
+        }
+        self.core.delete(part, shapes).map_err(wrap_edit)
     }
 }
