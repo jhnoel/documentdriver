@@ -7,9 +7,9 @@ use std::process::Command;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// render (vsdx: pptx needs LibreOffice), apply and create write into a named pipe -o names, itself or
+/// render (vsdx: pptx needs LibreOffice), media, apply and create write into a named pipe -o names, itself or
 /// through a link: its reader gets the whole document, whose hash is
-/// new_base, and pipe and link stay what they were.
+/// new_base for a document, and pipe and link stay what they were.
 #[test]
 fn out_is_a_pipe() {
     let html = temp_file("in.html", b"<p>One</p>");
@@ -26,6 +26,9 @@ fn out_is_a_pipe() {
     let render = ["vsdx", "render", &drawing(), "--page", "page0"];
     let svg = ["--renderer", "svg"];
     commands.push(render.iter().chain(&svg).map(|&a| a.into()).collect());
+    let image = changed(&drawing(), &[("visio/media/image1.png", Some("picture"))]);
+    let media = ["vsdx", "media", &image, "/visio/media/image1.png"];
+    commands.push(media.map(String::from).to_vec());
     for args in &commands {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         into_pipe(&args, false);
@@ -59,6 +62,8 @@ fn into_pipe(args: &[&str], linked: bool) {
     assert_eq!(&field(&res, "saved"), out, "{what}");
     if args[1] == "render" {
         assert!(got.starts_with(b"\x89PNG"), "{what}");
+    } else if args[1] == "media" {
+        assert_eq!(got, b"picture", "{what}");
     } else {
         assert!(got.starts_with(b"PK"), "{what}");
         assert_eq!(field(&res, "new_base"), cli::hash(&got), "{what}");
