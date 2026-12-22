@@ -1,9 +1,4 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// textBase returns the emit.Base of sh: the stored value each of its
 /// Character and Paragraph rows takes from below the shape (its master
@@ -14,6 +9,19 @@ use std::sync::LazyLock;
 /// the style chain's row 0: the shape's text style, else its master
 /// shape's (inherit.Resolver.StyleBase and StyleCell), the chain Cell
 /// walks after the master.
-pub(crate) fn text_base(r: &vsdx_inherit::Resolver, sh: Option<&vsdx_inherit::Shape>) -> vsdx_emit::Base {
-    todo!()
+pub(crate) fn text_base(r: &Rc<vsdx_inherit::Resolver>, sh: Option<&vsdx_inherit::Shape>) -> vsdx_emit::Base {
+    let below = sh.cloned().unwrap_or_default();
+    below.sheet.replace(None);
+    let style = r.style_base(sh);
+    let r = r.clone();
+    Rc::new(move |section, ix, cell| {
+        let k = vsdx_sheet::indexed_row_cell(section, -1, ix, cell);
+        if let Some((c, _)) = r.cell(Some(&below), &k) {
+            return Some(c.v);
+        }
+        if ix > 0 {
+            return r.style_cell(Some(&style), &k).map(|c| c.v);
+        }
+        None
+    })
 }

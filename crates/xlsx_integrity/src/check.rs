@@ -259,7 +259,7 @@ impl Checker {
         };
         match ct.lookup(part) {
             None => self.f.add(PACKAGE_NO_TYPE, part, "", &format!("{part} has no content type")),
-            Some(got) if !want.contains(&got.as_str()) => {
+            Some(got) if !want.contains(&&*got) => {
                 self.f.add(PACKAGE_TYPE_MISMATCH, part, &got, &format!("{part} has content type {got}"));
             }
             Some(_) => {}
@@ -268,11 +268,6 @@ impl Checker {
 
     /// text returns a part's text, adding a finding when it cannot be read.
     pub(crate) fn text(&self, name: &str) -> Option<&'static str> {
-        self.stored(name).map(|s| &*s.leak())
-    }
-
-    /// stored is text's reading.
-    fn stored(&self, name: &str) -> Option<String> {
         let pt = match self.pkg.part(name) {
             Ok(pt) => pt,
             Err(err) => {
@@ -292,7 +287,7 @@ impl Checker {
     /// tree parses a small part, adding a finding when it cannot be read or is
     /// not well formed. Worksheets and shared strings never come here.
     pub(crate) fn tree(&self, name: &str) -> Option<Document> {
-        self.stored(name)?;
+        self.text(name)?;
         let pt = self.pkg.part(name).ok()?;
         match pt.tree() {
             Ok(doc) => Some(doc),

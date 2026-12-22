@@ -688,7 +688,7 @@ impl RecomputeWriter {
         };
         let pos = match self.last.get(&container) {
             Some(&last) => ooxml_edit::after(last, None),
-            None => core.slot_end(container, typ, &vsdx_ns().name(local), true, None, None).map_err(wrap_edit)?,
+            None => core.slot_end(container, typ, &vsdx_ns().name(local.to_string()), true, None, None).map_err(wrap_edit)?,
         };
         core.insert(&self.part, pos, n, &[]).map_err(wrap_edit)?;
         self.last.insert(container, n);

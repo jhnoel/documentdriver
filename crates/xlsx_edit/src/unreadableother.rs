@@ -64,11 +64,8 @@ impl TextVisitor<'_> {
 
 impl ooxml_tree::Visitor for TextVisitor<'_> {
     /// Start tests the text before the tag and each attribute value.
-    fn start(&mut self, n: Option<Node>) -> gostd::Result<()> {
+    fn start(&mut self, n: Node) -> gostd::Result<()> {
         self.flush()?;
-        let Some(n) = n else {
-            return Ok(());
-        };
         for (_, value) in n.attrs_seq() {
             if (self.affects)(&value) {
                 return Err(err_affected());

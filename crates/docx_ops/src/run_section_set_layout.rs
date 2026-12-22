@@ -178,7 +178,7 @@ impl SetSectionLayout {
 
     /// apply writes the layout into sect.
     pub(crate) fn apply(&self, h: &ooxml_edit::Handle, sect: Node, p: &LayoutPlan) -> std::result::Result<(), gostd::Error> {
-        let child = |local: &str| h.ensure_in(sect, &docx_edit::w(local));
+        let child = |local: &str| h.ensure_in(sect, &docx_edit::w(local.to_string()));
         if p.change_size {
             let n = child("pgSz")?;
             // A page already of this size and orientation is left as it is

@@ -8,9 +8,9 @@
 //! it is shown as stored and kept when sent back (rulings R4), which
 //! each tool decides from its own target.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod linkurl;
+#[cfg(test)]
+mod linkurl_test;
 
 pub use linkurl::*;

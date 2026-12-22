@@ -1,63 +1,75 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
-/// entries in the first chunk of a slab
-pub(crate) const FIRST_CHUNK: i64 = 8;
-
-/// capacity of an element's first slice of children
-pub(crate) const FIRST_KIDS: i64 = 4;
-
-/// nodes in a full chunk (88 bytes each, 4,048 in all)
-pub(crate) const NODE_CHUNK: i64 = 46;
-
-/// child pointers in a full chunk
-pub(crate) const KID_CHUNK: i64 = 512;
-
-/// attributes in a full chunk (32 bytes each)
-pub(crate) const ATTR_CHUNK: i64 = 128;
-
-/// slab hands out entries of type T from chunks of at most limit entries
-/// (a request for more gets a chunk of its own size).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct Slab<T> {
-    pub(crate) chunk: Vec<T>,
-    pub(crate) limit: i64,
+/// The nodes of a parse in the order they were made, a parent before its
+/// children. The builder names a node by its index here, so it can add to
+/// any open element; `finish` then builds the shared tree.
+#[derive(Default)]
+pub(crate) struct Slab {
+    slots: Vec<Slot>,
 }
 
-impl<T: Clone + 'static> Slab<T> {
-    /// take returns n zeroed entries with capacity n, starting a new chunk
-    /// when the current one has fewer than n left.
-    pub(crate) fn take(&mut self, n: i64) -> Vec<T> {
-        todo!()
-    }
+/// A node being built: its children are attached by `Slab::finish`.
+struct Slot {
+    node: Node,
+    parent: Option<usize>,
+    last_kid: Option<usize>,
+    kids: usize,
 }
 
-impl H5 {
-    /// node returns a new node from the builder's node slab.
-    pub(crate) fn node(&mut self, n: &Node) -> Rc<Node> {
-        todo!()
+impl Slab {
+    /// Adds a node that has no parent yet and returns its index.
+    pub(crate) fn node(&mut self, node: Node) -> usize {
+        self.slots.push(Slot { node, parent: None, last_kid: None, kids: 0 });
+        self.slots.len() - 1
     }
 
-    /// appendKid appends k to the children of p. The first child starts a
-    /// slice of firstKids from the children slab, and a full slice moves to
-    /// one twice its size there, until it outgrows a quarter of a chunk and
-    /// grows as append grows it.
-    pub(crate) fn append_kid(&mut self, p: &Node, k: &Rc<Node>) {
-        todo!()
+    /// Returns the node at `i`.
+    pub(crate) fn get(&self, i: usize) -> &Node {
+        &self.slots[i].node
     }
 
-    /// appendText adds text to n, merging it into a trailing text node.
-    pub(crate) fn append_text(&mut self, n: &Node, s: &str, off: i64) {
-        todo!()
+    /// Returns the node at `i` for a change.
+    pub(crate) fn get_mut(&mut self, i: usize) -> &mut Node {
+        &mut self.slots[i].node
     }
-}
 
-impl Tokenizer {
-    /// attrs returns a copy of a in the tokenizer's attribute slab, or nil
-    /// for no attributes.
-    pub(crate) fn attrs(&self, a: &[Attr]) -> Vec<Attr> {
-        todo!()
+    /// Appends the node `k`, made after `p`, to the children of `p`.
+    pub(crate) fn append_kid(&mut self, p: usize, k: usize) {
+        self.slots[k].parent = Some(p);
+        self.slots[p].last_kid = Some(k);
+        self.slots[p].kids += 1;
+    }
+
+    /// Adds text to `n`, merging it into a trailing text node.
+    pub(crate) fn append_text(&mut self, n: usize, s: &str, off: i64) {
+        if let Some(k) = self.slots[n].last_kid
+            && self.slots[k].node.tag.is_empty()
+        {
+            self.slots[k].node.text.push_str(s);
+            return;
+        }
+        let k = self.node(Node { text: s.to_string(), off, ..Node::default() });
+        self.append_kid(n, k);
+    }
+
+    /// Returns the tree of the first node made. Children come after their
+    /// parent, so taking the nodes from the last completes each before its
+    /// parent needs it, without recursion.
+    pub(crate) fn finish(mut self) -> Option<Rc<Node>> {
+        while let Some(Slot { mut node, parent, .. }) = self.slots.pop() {
+            node.kids.reverse();
+            let node = Rc::new(node);
+            if self.slots.is_empty() {
+                return Some(node);
+            }
+            if let Some(p) = parent.and_then(|p| self.slots.get_mut(p)) {
+                if p.node.kids.is_empty() {
+                    p.node.kids.reserve_exact(p.kids);
+                }
+                p.node.kids.push(node);
+            }
+        }
+        None
     }
 }

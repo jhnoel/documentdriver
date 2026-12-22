@@ -98,8 +98,7 @@ pub(crate) struct LinkVisitor {
 impl ooxml_tree::Visitor for LinkVisitor {
     /// start records the hyperlinks root and reads each hyperlink's
     /// attributes.
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        let Some(n) = n else { return Ok(()) };
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         self.depth += 1;
         match self.depth {

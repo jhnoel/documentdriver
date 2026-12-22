@@ -265,10 +265,14 @@ pub fn because(code: &str, path: &str, msg: &str, err: &gostd::Error) -> Error {
 }
 
 /// Returns the explanation of the first error in err's chain that has one
-/// (Go's Explainer: `ErrorValue::explain`), or err's own text when there is
-/// none.
+/// (Go's `errors.AsType[Explainer]`: `ErrorValue::explain`).
+pub fn explained(err: &gostd::Error) -> Option<String> {
+    in_chain(err, &|e| e.explain())
+}
+
+/// Returns explained's text, or err's own when there is none.
 pub fn explain(err: &gostd::Error) -> String {
-    in_chain(err, &|e| e.explain()).unwrap_or_else(|| err.to_string())
+    explained(err).unwrap_or_else(|| err.to_string())
 }
 
 impl Errors {

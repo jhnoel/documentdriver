@@ -445,11 +445,8 @@ impl ooxml_tree::Visitor for Viewer {
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         Viewer::leaf(self, n)
     }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        match n {
-            Some(n) => Viewer::start(self, n),
-            None => Ok(()),
-        }
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        Viewer::start(self, n)
     }
 }
 
@@ -594,14 +591,14 @@ impl Viewer {
             return Ok(());
         };
         let s = match n.kind() {
-            Kind::TextNode => decode_text(n.raw_string()),
+            Kind::TextNode => decode_text(&n.raw_string()).into_owned(),
             Kind::CDataNode => {
                 let r = n.raw_string();
-                normalize_eol(r.get(9..r.len().saturating_sub(3)).unwrap_or(""))
+                normalize_eol(r.get(9..r.len().saturating_sub(3)).unwrap_or("")).into_owned()
             }
             _ => return Ok(()),
         };
-        self.doc.texts.borrow_mut().push(TextRun { s, owner: e.index });
+        self.doc.texts.borrow_mut().push(TextRun { s: s.into(), owner: e.index });
         Ok(())
     }
 }

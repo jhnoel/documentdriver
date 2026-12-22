@@ -177,7 +177,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
 /// (new elements unprefixed, as Excel writes them) and no units.
 pub(crate) fn core_format() -> ooxml_edit::Format {
     ooxml_edit::Format {
-        vocab: ooxml_edit::Vocab(vec![sml().clone(), ooxml_edit::rel()]),
+        vocab: ooxml_edit::Vocab(vec![*sml(), ooxml_edit::REL]),
         units: Rc::new(Units),
         type_: Some(Rc::new(sml_type)),
         bound: Some(Rc::new(|_| false)),
@@ -188,11 +188,7 @@ pub(crate) fn core_format() -> ooxml_edit::Format {
 /// SML is the SpreadsheetML namespace family (Transitional, Strict), the
 /// schema table "x".
 pub fn sml() -> &'static ooxml_edit::NS {
-    static NS: LazyLock<ooxml_edit::NS> = LazyLock::new(|| ooxml_edit::NS {
-        uris: vec![xlsx_sml::NS_MAIN.to_string(), xlsx_sml::NS_STRICT.to_string()],
-        prefix: "x".to_string(),
-        table: "x".to_string(),
-    });
+    static NS: ooxml_edit::NS = ooxml_edit::NS { uris: &[xlsx_sml::NS_MAIN, xlsx_sml::NS_STRICT], prefix: "x", table: "x" };
     &NS
 }
 

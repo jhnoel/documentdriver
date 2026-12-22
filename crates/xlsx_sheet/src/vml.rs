@@ -109,8 +109,8 @@ impl Visitor for VmlVisitor {
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.leaf(n)
     }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        n.map_or(Ok(()), |n| self.start(n))
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        self.start(n)
     }
 }
 

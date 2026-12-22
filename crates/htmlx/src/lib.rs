@@ -9,8 +9,6 @@
 //! docx input runs the lenient mode that mirrors docxdriver 0.5.2 until
 //! its recorded differences are listed.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod bufs;
 mod css;
@@ -23,13 +21,31 @@ mod slab;
 mod style;
 mod tokenizer;
 
-pub use bufs::*;
+pub(crate) use bufs::*;
 pub use css::*;
-pub use doctype::*;
 pub use dump::*;
-pub use h5body::*;
+pub(crate) use h5body::*;
 pub use html5::*;
 pub use node::*;
-pub use slab::*;
+pub(crate) use slab::*;
 pub use style::*;
 pub use tokenizer::*;
+
+#[cfg(test)]
+mod css_test;
+#[cfg(test)]
+mod frozen_test;
+#[cfg(test)]
+mod html5_test;
+#[cfg(test)]
+mod large_test;
+#[cfg(test)]
+mod markup_test;
+#[cfg(test)]
+mod span_test;
+#[cfg(test)]
+mod strictmode_test;
+#[cfg(test)]
+mod style_test;
+#[cfg(test)]
+mod texttokens_test;

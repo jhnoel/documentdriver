@@ -174,7 +174,7 @@ pub(crate) fn default_width(h: &ooxml_edit::Handle, tbl_pr: Node) -> std::result
 
 /// setVal ensures bag's child w:local and sets its w:val.
 pub(crate) fn set_val(h: &ooxml_edit::Handle, bag: Node, local: &str, v: &str) -> std::result::Result<(), gostd::Error> {
-    let e = h.ensure_in(bag, &w(local))?;
+    let e = h.ensure_in(bag, &w(local.to_string()))?;
     h.set_node_attr(e, &wq(e, "val"), v)
 }
 
