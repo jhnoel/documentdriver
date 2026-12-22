@@ -103,11 +103,15 @@ func buildPrograms(root, version, dir string) error {
 	return nil
 }
 
-// readProgram returns the program for t from the directory programs.
+// readProgram returns the program for t from the directory programs, once
+// its header says it is one.
 func readProgram(programs, version string, t target) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(programs, programName(version, t))) //nolint:gosec // G304: the directory the caller named or the build's own
 	if err != nil {
 		return nil, fmt.Errorf("the program for %s/%s: %w", t.GOOS, t.GOARCH, err)
+	}
+	if err := checkPlatform(b, t); err != nil {
+		return nil, fmt.Errorf("the program for %s/%s: %s: %w", t.GOOS, t.GOARCH, programName(version, t), err)
 	}
 	return b, nil
 }
