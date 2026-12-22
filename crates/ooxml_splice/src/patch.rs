@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -34,7 +35,7 @@ pub struct Patch {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct Edit {
     pub span: Span,
-    pub(crate) repl: String,
+    pub(crate) repl: Cow<'static, str>,
 }
 
 /// New returns an empty patch over orig.
@@ -67,7 +68,7 @@ impl Patch {
     /// a span's ends; several insertions at one point keep their call
     /// order). Whether the span is a run of whole nodes and repl is
     /// well-formed content is proved by Check.
-    pub fn replace(&self, start: i64, end: i64, repl: impl Into<String>) -> std::result::Result<(), gostd::Error> {
+    pub fn replace(&self, start: i64, end: i64, repl: impl Into<Cow<'static, str>>) -> std::result::Result<(), gostd::Error> {
         let n = self.orig.len() as i64;
         if start < 0 || end < start || end > n {
             return Err(gostd::errorf!("splice: span [{start}, {end}) outside the original ({n} bytes)"));
