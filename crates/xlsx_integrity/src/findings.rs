@@ -381,7 +381,7 @@ impl gostd::ErrorValue for GateFailure {
 
 /// Gate is the commit rule: output may not have a finding input lacks. It
 /// returns nil or a *GateFailure.
-pub fn gate(input: &[u8], output: &[u8]) -> std::result::Result<(), gostd::Error> {
+pub fn gate(input: &(impl opc::Input + ?Sized), output: &(impl opc::Input + ?Sized)) -> std::result::Result<(), gostd::Error> {
     gate_findings(&check(input), &check(output))
 }
 

@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::{Error, Result};
 use ooxml_ctypes as ct;
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -163,7 +163,7 @@ impl Spec for SheetDelete {
             if sr.index == ref_.index || sr.kind != SheetKind::KindWorksheet {
                 continue;
             }
-            let s = match ws.sheet(&sr.name) {
+            let s = match ws.sheet_passing(&sr.name) {
                 Ok(s) => s,
                 Err(err) => {
                     // A sheet that cannot be edited but names nothing the
@@ -181,7 +181,7 @@ impl Spec for SheetDelete {
                 guard.ext_lsts.push([sr.name.clone(), ext]);
             }
             table_formulas_guard(env, &sr.name, &order, &ref_.name, &tables)?;
-            let cells = drop_in_sheet(s.text()?, &order, &ref_.name, &tables)?;
+            let cells = drop_in_sheet(&s.text()?, &order, &ref_.name, &tables)?;
             depends |= cells.depends;
             let mut sd = SheetDrop { name: sr.name.clone(), changed: cells.rewrites.len() as i64, cells, elems: Vec::new() };
             for local in ["conditionalFormatting", "dataValidations"] {
@@ -301,7 +301,7 @@ pub(crate) fn sheet_has_formulas(env: &Env, ref_: &SheetRef) -> Result<bool> {
         Ok(())
     };
     let opt = xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() };
-    xlsx_sheet::scan(text, &opt)?;
+    xlsx_sheet::scan(&text, &opt)?;
     Ok(found.get())
 }
 
@@ -324,7 +324,7 @@ pub(crate) fn activate_visible(env: &Env, before: &[i64], deleted: i64) -> Resul
         let sheet = &sheets[next as usize];
         // A sheet that cannot be edited becomes the active tab
         // without tabSelected: its defect does not block (§10).
-        if sheet.kind == SheetKind::KindWorksheet && ws.sheet(&sheet.name).is_err_and(|e| e.find::<Unreadable>().is_some()) {
+        if sheet.kind == SheetKind::KindWorksheet && ws.sheet_passing(&sheet.name).is_err_and(|e| e.find::<Unreadable>().is_some()) {
             continue;
         }
         select_tab(env, sheet, true)?;
@@ -392,7 +392,7 @@ pub(crate) fn may_hold_links(ws: &Workspace, sr: &SheetRef, touched: &[String]) 
 /// the overlay leaves them) whose location names reports true for; none
 /// when the sheet or its hyperlinks cannot be read.
 pub(crate) fn cell_links(ws: &Rc<Workspace>, sr: &SheetRef, names: &dyn Fn(&str) -> bool) -> Vec<DanglingLink> {
-    let Ok(s) = ws.sheet(&sr.name) else { return Vec::new() };
+    let Ok(s) = ws.sheet_passing(&sr.name) else { return Vec::new() };
     let xml = s.element("hyperlinks");
     let decls = s.root_declarations();
     ws.release(&sr.name);
@@ -452,7 +452,7 @@ pub(crate) fn drawing_links(ws: &Workspace, part: &str) -> Vec<String> {
 /// document order; none when src does not scan.
 pub(crate) fn link_formulas(src: &str, control: bool) -> Vec<String> {
     let mut v = LinkFormulaVisitor { control, found: Vec::new() };
-    match ooxml_tree::scan(src.as_bytes(), &mut v) {
+    match ooxml_tree::scan_borrowed(src, &mut v) {
         Ok(()) => v.found,
         Err(_) => Vec::new(),
     }
@@ -464,10 +464,10 @@ pub(crate) struct LinkFormulaVisitor {
     pub(crate) found: Vec<String>,
 }
 
-impl ooxml_tree::Visitor for LinkFormulaVisitor {
+impl<'n> ooxml_tree::ScanVisitor<'n> for LinkFormulaVisitor {
     /// Start collects the formula attributes of an sp (a drawing) or a
     /// formControlPr (a form control).
-    fn start(&mut self, n: Node) -> Result<()> {
+    fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
         let attrs = match (self.control, n.local()) {
             (false, "sp") => &["textlink"],
             (true, "formControlPr") => FORM_CONTROL_ATTRS,
@@ -478,12 +478,12 @@ impl ooxml_tree::Visitor for LinkFormulaVisitor {
     }
 
     /// End does nothing: the formulas are attributes.
-    fn end(&mut self, _: Node) -> Result<()> {
+    fn end(&mut self, _: ScanNode<'n>) -> Result<()> {
         Ok(())
     }
 
     /// Leaf does nothing: the formulas are attributes.
-    fn leaf(&mut self, _: Node) -> Result<()> {
+    fn leaf(&mut self, _: ScanNode<'n>) -> Result<()> {
         Ok(())
     }
 }

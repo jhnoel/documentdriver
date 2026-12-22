@@ -25,3 +25,38 @@ pub use changed::*;
 pub(crate) use deleted::*;
 pub(crate) use narrow::*;
 pub use units::*;
+
+#[cfg(test)]
+mod affected_law_test;
+#[cfg(test)]
+mod laws_test;
+#[cfg(test)]
+mod laws_bookmark_test;
+#[cfg(test)]
+mod laws_chrome_test;
+#[cfg(test)]
+mod laws_comment_ops_test;
+#[cfg(test)]
+mod laws_comment_test;
+#[cfg(test)]
+mod laws_convert_test;
+#[cfg(test)]
+mod laws_delete_test;
+#[cfg(test)]
+mod laws_document_test;
+#[cfg(test)]
+mod laws_list_test;
+#[cfg(test)]
+mod laws_properties_test;
+#[cfg(test)]
+mod laws_replace_test;
+#[cfg(test)]
+mod laws_section_test;
+#[cfg(test)]
+mod laws_settle_by_test;
+#[cfg(test)]
+mod laws_table_test;
+#[cfg(test)]
+mod laws_text_test;
+#[cfg(test)]
+mod scaling_test;

@@ -140,7 +140,12 @@ impl Decoder {
 /// The staleness guard: None when the plan has no base or it is the hash of
 /// data.
 pub fn check_base(base: &str, data: &[u8]) -> Option<Error> {
-    if base.is_empty() || base == hash(data) {
+    if base.is_empty() { None } else { check_hash(base, &hash(data)) }
+}
+
+/// [`check_base`] for a document whose hash is known.
+pub fn check_hash(base: &str, hash: &str) -> Option<Error> {
+    if base.is_empty() || base == hash {
         return None;
     }
     let e = err!(CODE_STALE_BASE, "base", "the document is not the one the plan was written for");

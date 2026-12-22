@@ -30,3 +30,8 @@ pub(crate) use images::*;
 pub(crate) use notes::*;
 pub use scope::*;
 pub(crate) use template::*;
+
+#[cfg(test)]
+mod laws_test;
+#[cfg(test)]
+mod scaling_test;

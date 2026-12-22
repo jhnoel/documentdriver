@@ -306,3 +306,29 @@ fn output_is_deterministic() {
     };
     assert!(edited() == edited());
 }
+
+/// A package is freed once its last user drops it, after its parts and
+/// relationships were read and edited and it was saved, and a Rels keeps
+/// its package open.
+#[test]
+fn dropped_package_is_freed() {
+    let before = live_packages();
+    let path = minimal();
+    let p = must_open(&path);
+    let weak = std::rc::Rc::downgrade(&p);
+    assert!(round_trip_all(&p) > 0);
+    p.content_types().unwrap();
+    let rels = p.rels(SLIDE1).unwrap();
+    rels.add("t", "x", true).unwrap();
+    // Every Rels of one source sees the same relationships.
+    assert_eq!(p.rels(SLIDE1).unwrap().all(), rels.all());
+    p.save().unwrap();
+    drop(rels);
+    let rels = p.rels(SLIDE1).unwrap();
+    drop(p);
+    assert!(weak.upgrade().is_some());
+    assert_eq!(rels.add("t", "y", true).unwrap(), "rId4");
+    drop(rels);
+    assert!(weak.upgrade().is_none());
+    assert_eq!(live_packages(), before);
+}

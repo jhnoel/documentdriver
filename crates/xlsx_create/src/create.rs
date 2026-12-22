@@ -75,6 +75,12 @@ impl plan::Workspace for Opened {
             Err(err) => Err(err.clone()),
         }
     }
+
+    fn release(&self) {
+        if let Ok(ws) = &self.0 {
+            plan::Workspace::release(&**ws);
+        }
+    }
 }
 
 /// TempWorkbook is a temporary workbook file, removed when it is dropped.

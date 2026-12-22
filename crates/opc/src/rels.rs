@@ -5,6 +5,7 @@ use ooxml_tree::{Document, Kind, Node};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ops::Deref;
 use std::rc::Rc;
 
 /// PackageRelsName is the part name of the package-level relationships.
@@ -31,8 +32,24 @@ impl Relationship {
 /// Rels is the relationships part of one source part, edited through its
 /// tree. A source without a relationships part has an empty Rels; the part is
 /// created on the first Add.
+///
+/// It keeps its package open. The package keeps only the state every Rels of
+/// one source shares, never a Rels: that would be a cycle, and neither
+/// would be freed.
 pub struct Rels {
     pub(crate) pkg: Rc<Package>,
+    state: Rc<RelsState>,
+}
+
+impl Deref for Rels {
+    type Target = RelsState;
+    fn deref(&self) -> &RelsState {
+        &self.state
+    }
+}
+
+/// RelsState is what the values of [`Rels`] for one source share.
+pub struct RelsState {
     /// source part name, "/" for the package
     pub(crate) source: String,
     /// relationships part name
@@ -85,23 +102,22 @@ impl Package {
         let source = rooted(source);
         let key = part_key(&source);
         if let Some(r) = self.rels.borrow().get(&key) {
-            return Ok(r.clone());
+            return Ok(Rc::new(Rels { pkg: self.rc(), state: r.clone() }));
         }
         let name = rels_name(&source);
         let doc = match self.member(&name).filter(|m| !m.deleted.get()) {
             Some(m) => Some(m.tree()?),
             None => None,
         };
-        let r = Rc::new(Rels {
-            pkg: self.rc(),
+        let state = Rc::new(RelsState {
             source: source.into_owned(),
             name,
             doc: Cell::new(doc),
             next: Cell::default(),
             by_id: RefCell::default(),
         });
-        self.rels.borrow_mut().insert(key, r.clone());
-        Ok(r)
+        self.rels.borrow_mut().insert(key, state.clone());
+        Ok(Rc::new(Rels { pkg: self.rc(), state }))
     }
 }
 

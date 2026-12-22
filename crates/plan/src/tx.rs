@@ -27,6 +27,11 @@ pub trait Workspace {
     /// Verify checks the working copy against the declared write set
     /// (usually Verify with the format's Units).
     fn verify(&self) -> Result<()>;
+
+    /// Release is called once the transaction is finished. A workspace
+    /// whose views of the working copy hold it in turn drops them here:
+    /// they would keep each other, and the package, for ever.
+    fn release(&self) {}
 }
 
 /// Tx is a plan's working copy of one package. Operations run in memory;
@@ -137,7 +142,9 @@ impl Tx {
         // save_and_close re-tokenises every modified XML part before it creates
         // the temporary file, renames only after a complete, synced write, and
         // runs nothing that can fail after the rename.
-        self.pkg()?.save_and_close().map_err(commit_error)
+        let saved = self.pkg()?.save_and_close();
+        self.release();
+        saved.map_err(commit_error)
     }
 
     /// CommitTo is Commit writing to dst instead of the file the working copy
@@ -157,6 +164,7 @@ impl Tx {
         let saved = pkg.save_as(dst);
         // The package was only read: closing it cannot lose anything.
         drop(pkg.close());
+        self.release();
         saved.map_err(commit_error)
     }
 
@@ -314,7 +322,7 @@ impl Tx {
     /// the bytes written. Once sealed, Run refuses. Any failure leaves every
     /// file untouched. The sealed bytes are held in memory, so a format whose
     /// packages carry large media (pptx) keeps Finish.
-    pub fn finish_sealed(&self, opt: &Options, build: &mut dyn FnMut(&[u8]) -> Result<PlanResult>) -> Result<PlanResult> {
+    pub fn finish_sealed(&self, opt: &Options, build: &mut dyn FnMut(&Rc<Vec<u8>>) -> Result<PlanResult>) -> Result<PlanResult> {
         if self.done.get() {
             return Err(err_tx_done());
         }
@@ -323,7 +331,7 @@ impl Tx {
         let pkg = self.pkg()?;
         let sealed = if opt.unchecked { pkg.seal_unchecked() } else { pkg.seal() }.map_err(commit_error)?;
         self.sealed.set(true);
-        let mut res = build(sealed.bytes())?;
+        let mut res = build(&sealed.shared())?;
         res.dry_run = opt.dry_run;
         if opt.dry_run {
             return Ok(res);
@@ -341,8 +349,12 @@ impl Tx {
     /// trees can be collected while the caller still holds the Tx.
     pub(crate) fn release(&self) {
         if self.done.get() {
-            *self.pkg.borrow_mut() = None;
-            *self.ws.borrow_mut() = None;
+            self.pkg.take();
+            // Taken before it is told, so that it may use the transaction.
+            let ws = self.ws.take();
+            if let Some(ws) = ws {
+                ws.release();
+            }
         }
     }
 }

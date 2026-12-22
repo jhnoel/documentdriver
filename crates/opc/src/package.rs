@@ -30,14 +30,14 @@ pub struct Package {
     /// info is the file's when the package was opened, None for a package
     /// held in memory.
     pub(crate) info: RefCell<Option<fs::Metadata>>,
-    /// data is the zip, held whole.
-    pub(crate) data: RefCell<Rc<Vec<u8>>>,
+    /// zr reads the zip: from its file, which it keeps open, or from
+    /// memory.
     pub(crate) zr: RefCell<Rc<zip::Reader>>,
     /// zip order, then added members
     pub(crate) members: RefCell<Vec<Rc<Member>>>,
     pub(crate) by_name: RefCell<HashMap<String, Rc<Member>>>,
     pub(crate) ct: RefCell<Option<Rc<ContentTypes>>>,
-    pub(crate) rels: RefCell<HashMap<String, Rc<Rels>>>,
+    pub(crate) rels: RefCell<HashMap<String, Rc<RelsState>>>,
     /// limits are the decompression limits; the members share the budget of
     /// bytes read so far.
     pub(crate) limits: Limits,
@@ -46,11 +46,27 @@ pub struct Package {
     pub(crate) notes: RefCell<Vec<String>>,
 }
 
+thread_local! {
+    /// LIVE counts the packages of this thread that are not freed.
+    static LIVE: Cell<usize> = const { Cell::new(0) };
+}
+
+/// live_packages returns how many packages opened on this thread are not
+/// freed yet, for tests that no cycle of references keeps one.
+pub fn live_packages() -> usize {
+    LIVE.get()
+}
+
+impl Drop for Package {
+    fn drop(&mut self) {
+        LIVE.set(LIVE.get().saturating_sub(1));
+    }
+}
+
 /// Contents is what opening a zip gives a package: everything a reopen
 /// replaces.
 pub(crate) struct Contents {
     pub(crate) info: Option<fs::Metadata>,
-    data: Rc<Vec<u8>>,
     zr: zip::Reader,
     members: Vec<Rc<Member>>,
     by_name: HashMap<String, Rc<Member>>,
@@ -167,33 +183,53 @@ pub fn open_bytes(b: &[u8], l: Limits) -> Result<Rc<Package>> {
     open_shared(&Rc::new(b.to_vec()), l)
 }
 
+/// Input is a file's bytes, as a function that opens a package from them
+/// takes them: a buffer it can keep is not copied, other bytes are.
+pub trait Input {
+    /// shared returns the bytes in a buffer the package keeps.
+    fn shared(&self) -> Rc<Vec<u8>>;
+}
+
+impl Input for Rc<Vec<u8>> {
+    /// shared returns the same buffer.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        self.clone()
+    }
+}
+
+impl Input for [u8] {
+    /// shared returns a copy.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        Rc::new(self.to_vec())
+    }
+}
+
+impl Input for Vec<u8> {
+    /// shared returns a copy.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        self.as_slice().shared()
+    }
+}
+
 /// OpenShared is OpenBytes without the copy: the package retains b.
 pub fn open_shared(b: &Rc<Vec<u8>>, l: Limits) -> Result<Rc<Package>> {
     let l = l.with_defaults();
-    let c = open_reader(b.clone(), None, "(in memory)", l)?;
+    let c = open_reader(zip::Reader::new(b.clone()), is_compound(b), None, "(in memory)", l)?;
     Ok(Package::from_contents("", l, c))
 }
 
-/// open_file reads the file at path and its zip directory.
+/// open_file opens the file at path and reads its zip directory: what the
+/// file held when its size was taken, never an endless device.
 pub(crate) fn open_file(path: &str, l: Limits) -> Result<Contents> {
     let f = fs::File::open(path).map_err(|e| path_error("open", path, e))?;
     let info = f.metadata().map_err(|e| path_error("stat", path, e))?;
-    let data = read_file(&f, info.len()).map_err(|e| {
-        let err = path_error("read", path, e);
-        Error::of(OpenError { name: path.into(), compound: false, err })
-    })?;
-    open_reader(Rc::new(data), Some(info), path, l)
-}
-
-/// read_file reads the first size bytes of f: what it held when its size
-/// was taken, never an endless device.
-fn read_file(f: &fs::File, size: u64) -> io::Result<Vec<u8>> {
-    let mut data = Vec::new();
-    data.try_reserve_exact(usize::try_from(size).unwrap_or(usize::MAX)).map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
-    if size > 0 {
-        f.take(size).read_to_end(&mut data)?;
+    let mut start = Vec::new();
+    if info.len() > 0 {
+        // A failed read is the zip reader's to report.
+        drop((&f).take(COMPOUND_MAGIC.len() as u64).read_to_end(&mut start));
     }
-    Ok(data)
+    let zr = zip::Reader::from_file(f, info.len(), path);
+    open_reader(zr, is_compound(&start), Some(info), path, l)
 }
 
 gostd::sentinel! {
@@ -201,11 +237,17 @@ gostd::sentinel! {
     pub fn err_in_memory = "opc: package opened from memory cannot be saved"
 }
 
-/// openReader reads the zip directory of data, the content of the file info
-/// describes (None for a package held in memory); name labels errors.
-pub(crate) fn open_reader(data: Rc<Vec<u8>>, info: Option<fs::Metadata>, name: &str, l: Limits) -> Result<Contents> {
-    let zr = if info.is_some() { zip::Reader::with_path(data.clone(), name) } else { zip::Reader::new(data.clone()) };
-    let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound: is_compound(&data), err }))?;
+/// openReader takes the parts of the package from zr, its zip directory;
+/// info describes the file (None for a package held in memory), compound
+/// says it is an OLE compound file, and name labels errors.
+pub(crate) fn open_reader(
+    zr: Result<zip::Reader>,
+    compound: bool,
+    info: Option<fs::Metadata>,
+    name: &str,
+    l: Limits,
+) -> Result<Contents> {
+    let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound, err }))?;
     check_entries(&zr, l).map_err(|e| gostd::errorf!(wrap e; "opc: {name}: {e}"))?;
     let budget = Rc::new(Budget::new(l));
     let mut members = Vec::with_capacity(zr.file.len());
@@ -227,18 +269,18 @@ pub(crate) fn open_reader(data: Rc<Vec<u8>>, info: Option<fs::Metadata>, name: &
         by_name.insert(key, m.clone());
         members.push(m);
     }
-    Ok(Contents { info, data, zr, members, by_name, notes })
+    Ok(Contents { info, zr, members, by_name, notes })
 }
 
 impl Package {
     /// from_contents returns the package at path ("" for one held in
     /// memory) with contents c, read under the limits l.
     fn from_contents(path: &str, limits: Limits, c: Contents) -> Rc<Package> {
+        LIVE.set(LIVE.get() + 1);
         Rc::new_cyclic(|me| Package {
             me: me.clone(),
             path: path.into(),
             info: RefCell::new(c.info),
-            data: RefCell::new(c.data),
             zr: RefCell::new(Rc::new(c.zr)),
             members: RefCell::new(c.members),
             by_name: RefCell::new(c.by_name),
@@ -252,7 +294,6 @@ impl Package {
     /// replace gives the package contents c, dropping all it held.
     pub(crate) fn replace(&self, c: Contents) {
         self.info.replace(c.info);
-        self.data.replace(c.data);
         self.zr.replace(Rc::new(c.zr));
         self.members.replace(c.members);
         self.by_name.replace(c.by_name);

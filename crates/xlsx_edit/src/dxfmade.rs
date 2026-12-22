@@ -163,7 +163,7 @@ impl Workspace {
             }
             let b = pt.bytes()?;
             let orig = pt.original_string()?.unwrap_or_default();
-            if !diff_dxf_tags(&[&*orig], &[&*String::from_utf8_lossy(&b)], from, &mut named) {
+            if !diff_dxf_tags(&[orig], &[&*String::from_utf8_lossy(&b)], from, &mut named) {
                 return Ok(all());
             }
         }

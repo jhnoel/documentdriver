@@ -21,3 +21,6 @@ xlsx_read = { path = "../xlsx_read" }
 xlsx_recalc = { path = "../xlsx_recalc" }
 xlsx_sheet = { path = "../xlsx_sheet" }
 xlsx_sml = { path = "../xlsx_sml" }
+
+[dev-dependencies]
+ooxml_ctypes = { path = "../ooxml_ctypes" }

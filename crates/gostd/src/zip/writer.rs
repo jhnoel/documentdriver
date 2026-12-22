@@ -211,10 +211,9 @@ impl<W: io::Write> Writer<W> {
 
     /// Copies an entry of another archive without decompressing it.
     pub fn copy(&mut self, f: &File) -> Result<()> {
-        let raw = f.open_raw()?;
+        let raw = f.raw()?;
         self.create_raw(f.header.clone())?;
-        self.put(raw)?;
-        Ok(())
+        raw.copy_to(self)
     }
 
     /// Writes the local header and opens the entry.

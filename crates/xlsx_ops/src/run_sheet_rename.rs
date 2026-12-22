@@ -89,7 +89,7 @@ impl Spec for SheetRename {
             if sr.kind != SheetKind::KindWorksheet {
                 continue;
             }
-            let s = match ws.sheet(&sr.name) {
+            let s = match ws.sheet_passing(&sr.name) {
                 Ok(s) => s,
                 Err(err) => {
                     // Another sheet that cannot be edited but names nothing
@@ -108,7 +108,7 @@ impl Spec for SheetRename {
             };
             // the sheet's name in the input
             let shown = if sr.index == ref_.index { old } else { sr.name.as_str() };
-            let rewrites = rename_in_sheet(s.text()?, old, name).map_err(|e| invalid_formula(e, old, "the cell formula at ", shown))?;
+            let rewrites = rename_in_sheet(&s.text()?, old, name).map_err(|e| invalid_formula(e, old, "the cell formula at ", shown))?;
             let mut adjusted = rewrites.len() as i64;
             keep.cells(&s, rewrites)?;
             if let Some(ext) = s.element("extLst")? {

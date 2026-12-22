@@ -2,6 +2,7 @@ use crate::*;
 use gostd::Result;
 use gostd::errors::path_error;
 use std::io::{Read, Write};
+use std::rc::Rc;
 
 /// kinds are the --kind values of the draft contract; A1 implements only
 /// workbook and refuses the others as not yet supported (A2).
@@ -141,7 +142,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let limit = parse_limit(p)?;
     sheet_flag(p)?;
     range_flag(p)?;
-    let input = read_input(p)?;
+    let input = Rc::new(read_input(p)?);
     if !cells {
         return print(p, stdout, &xlsx_read::workbook(&input, &Default::default())?);
     }
@@ -168,7 +169,7 @@ pub(crate) fn run_read_comments(p: &cli::Parsed, stdout: &mut dyn Write) -> Resu
         }
     }
     let name = sheet_flag(p)?;
-    let input = read_input(p)?;
+    let input = Rc::new(read_input(p)?);
     print(p, stdout, &xlsx_read::comments(&input, &name, &Default::default())?)
 }
 
