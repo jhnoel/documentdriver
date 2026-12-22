@@ -2,6 +2,7 @@ use crate::*;
 use gostd::{Result, errorf};
 use ooxml_edit::{Path, Position};
 use ooxml_tree::{Kind, Node};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use vsdx_vsd as vsd;
@@ -79,9 +80,9 @@ impl Workspace {
         Some(rec)
     }
 
-    /// InputShape returns the shape at shape as the input stored it: an
-    /// element parsed from its input bytes, detached, and false when the
-    /// plan made the shape. A missing shape is an ErrNotFound error.
+    /// InputShape returns the shape at shape as the input stored it, without
+    /// the shapes in it (input_sheet), and false when the plan made the
+    /// shape. A missing shape is an ErrNotFound error.
     pub fn input_shape(&self, shape: &str) -> Result<Option<Node>> {
         let (part, node) = self.shape_for_prop(shape)?;
         self.input_sheet(&part, node)
@@ -89,7 +90,9 @@ impl Workspace {
 
     /// InputSheet returns the shape or page sheet el of part as the input
     /// stored it: an element parsed from its input bytes, detached, and
-    /// false when the plan made it or it is not of the input.
+    /// false when the plan made it or it is not of the input. The shapes a
+    /// group still holds are left out: parsed with every group above them,
+    /// they would cost a page of nested groups its depth over.
     pub fn input_sheet(&self, part: &str, el: Node) -> Result<Option<Node>> {
         if self.core.created(el) {
             return Ok(None);
@@ -103,12 +106,31 @@ impl Workspace {
         };
         let nodes = self
             .core
-            .parse(parent, b.as_bytes(), &BTreeMap::new())
+            .parse(parent, self.without_shapes(part, el, b).as_bytes(), &BTreeMap::new())
             .map_err(|err| errorf!(wrap err; "vsdx edit: {}: its input bytes do not parse: {err}", el.local()))?;
         match nodes[..] {
             [n] if n.local() == el.local() => Ok(Some(n)),
             _ => Err(errorf!("vsdx edit: {}: its input bytes are not one element", el.local())),
         }
+    }
+
+    /// b, the input bytes of el, without the Shapes elements of the input
+    /// that el still holds.
+    fn without_shapes(&self, part: &str, el: Node, b: &'static str) -> Cow<'static, str> {
+        let Ok(d) = self.core.tree(part) else { return b.into() };
+        let Some((start, _)) = el.span_in(d) else { return b.into() };
+        let mut kept = String::new();
+        let mut from = 0;
+        for c in el.elements_seq().filter(|&c| is_elem(c, vsd::ELEM_SHAPES)) {
+            let Some((s, e)) = c.span_in(d) else { continue };
+            // One the plan moved here from elsewhere is not in b.
+            let (Ok(s), Ok(e)) = (usize::try_from(s - start), usize::try_from(e - start)) else { continue };
+            if let (Some(before), Some(_)) = (b.get(from..s), b.get(e..)) {
+                kept += before;
+                from = e;
+            }
+        }
+        if from == 0 { b.into() } else { (kept + &b[from..]).into() }
     }
 
     /// RestoreText puts back the input's text parts of the shape at shape
