@@ -22,7 +22,7 @@ pub(crate) type Decls = BTreeMap<&'static str, &'static str>;
 /// visit is called once per object (a group before its children, in
 /// paint order); it returns false to stop the walk, in which case
 /// VisitPage returns the notes gathered so far and runs no Connects
-/// pass. A nil visit walks the page and gathers its notes.
+/// pass. It must not keep the object's node, which goes with its span. A nil visit walks the page and gathers its notes.
 ///
 /// The returned notes are BuildPage's page notes for the page, in
 /// order: the page-sheet notes, the walk notes (a shape whose ID does
@@ -272,6 +272,12 @@ impl Walker<'_> {
             self.step(fr);
         }
         self.stack.clear();
+        // What could hold a node of the span: the walker's frames, cleared
+        // above; its placed shapes, not kept in a visit; the objects, dropped
+        // after visit, which may not keep their node; the text formats, which
+        // hold values; and the resolver, whose caches are of the masters' and
+        // the document's own trees.
+        parsed.recycle();
         Ok(())
     }
 }
