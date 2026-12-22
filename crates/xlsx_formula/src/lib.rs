@@ -31,7 +31,6 @@ mod functions;
 mod functions_future;
 #[rustfmt::skip] // a generated table, one entry a line
 mod functions_table;
-mod groupsize;
 mod lex;
 mod readssheet;
 mod ref_;
@@ -51,7 +50,6 @@ pub use dropsheet::*;
 pub use functions::*;
 pub(crate) use functions_future::*;
 pub(crate) use functions_table::*;
-pub(crate) use groupsize::*;
 pub use lex::*;
 pub use readssheet::*;
 pub use ref_::*;

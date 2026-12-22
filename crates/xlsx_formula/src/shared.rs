@@ -133,12 +133,10 @@ pub(crate) const MAX_ENUMERATE: i64 = MAX_ROWS;
 /// construction: every surviving member reads Shift(Translate(master,
 /// member)) after the edit, whatever the decision. sh is the group's
 /// sheet (Own) and the workbook's order. Errors are *Refusal: a member
-/// whose formula Shift refuses refuses the group, as does a group past
-/// maxGroupText (checkGroupSize).
+/// whose formula Shift refuses refuses the group.
 pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
     e.check()?;
     let members = group_members(g)?;
-    check_group_size(g, members.len())?;
     let g_master = FormulaCell {
         row: g.master.row,
         col: g.master.col,
