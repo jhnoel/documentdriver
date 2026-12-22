@@ -62,7 +62,7 @@ fn dash_lengths() {
         pts: vec![pt(0.0, 0.0), pt(100.0, 0.0)],
         closed: false,
     }];
-    let p = dash(&line, &[6.0, 3.0]);
+    let (p, _) = dash(&line, &[6.0, 3.0]);
     assert_eq!(p.0.len(), 24);
     for (i, d) in p.0.chunks(2).enumerate() {
         assert_eq!((d[0].op, d[1].op), (b'M', b'L'));
@@ -73,7 +73,20 @@ fn dash_lengths() {
             "{i}"
         );
     }
-    assert_eq!(dash(&line, &[]).0.len(), 2);
+    assert_eq!(dash(&line, &[]).0.0.len(), 2);
+}
+
+/// A line too long to dash is drawn whole, as cut, however far it goes.
+#[test]
+fn dash_long_line() {
+    for x in [1e7, 1e20, f64::INFINITY] {
+        let line = [Poly {
+            pts: vec![pt(0.0, 0.0), pt(x, 0.0)],
+            closed: false,
+        }];
+        let (p, cut) = dash(&line, &[6.0, 3.0]);
+        assert_eq!((p.0.len(), cut), (2, true), "{x}");
+    }
 }
 
 /// Horizontal hatching of a 90 by 80 rectangle, 7.2 apart: the lines
@@ -669,7 +682,7 @@ fn scenes_as_go() {
                     5 => {
                         let polys = flatten(&path, 0.3);
                         let pattern = [r.float(0.5, 9.0), r.float(0.5, 9.0), r.float(0.5, 9.0)];
-                        let path = dash(&polys, &pattern);
+                        let (path, _) = dash(&polys, &pattern);
                         grp.items.push(Item {
                             kind: STROKE_ITEM,
                             path,

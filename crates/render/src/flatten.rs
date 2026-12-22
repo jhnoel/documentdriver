@@ -12,6 +12,10 @@ pub struct Poly {
 /// maxCurveSteps bounds the pieces one cubic is cut into.
 pub(crate) const MAX_CURVE_STEPS: i64 = 256;
 
+/// MaxDashes bounds the pieces, on and off, Dash cuts one outline into: at
+/// the finest pattern a line some hundred metres long.
+pub const MAX_DASHES: i64 = 1_000_000;
+
 /// Flatten turns p into polylines, cutting each cubic into straight
 /// pieces no more than about tol from the curve (tol in the path's
 /// units). A subpath without a move starts at the last point.
@@ -95,8 +99,10 @@ pub(crate) fn append_cubic(pts: &mut Vec<Pt>, p0: Pt, p1: Pt, p2: Pt, p3: Pt, to
 /// points, alternating on and off, starting on; an odd count repeats,
 /// as SVG's stroke-dasharray does) and returns them as one path of open
 /// subpaths. An empty pattern, or one of zero length, returns the
-/// polylines whole. The pattern restarts at each subpath.
-pub fn dash(polys: &[Poly], pattern: &[f64]) -> Path {
+/// polylines whole. The pattern restarts at each subpath. Polylines that
+/// would need more than MaxDashes pieces are returned whole, and cut is
+/// true.
+pub fn dash(polys: &[Poly], pattern: &[f64]) -> (Path, bool) {
     let mut out = Path::default();
     let mut pattern = pattern.to_vec();
     if pattern.len() % 2 == 1 {
@@ -105,6 +111,10 @@ pub fn dash(polys: &[Poly], pattern: &[f64]) -> Path {
     let mut total = 0.0;
     for v in &pattern {
         total += v;
+    }
+    let cut = total > 0.0 && length(polys) / total * pattern.len() as f64 > MAX_DASHES as f64;
+    if cut {
+        pattern.clear();
     }
     for pl in polys {
         let mut pts = pl.pts.clone();
@@ -148,7 +158,27 @@ pub fn dash(polys: &[Poly], pattern: &[f64]) -> Path {
             }
         }
     }
-    out
+    (out, cut)
+}
+
+/// length returns the total length of the polylines, closing edges
+/// included, leaving out an edge whose length is not a number.
+fn length(polys: &[Poly]) -> f64 {
+    let mut sum = 0.0;
+    for pl in polys {
+        for (i, &b) in pl.pts.iter().enumerate() {
+            let a = match i {
+                0 if pl.closed => pl.pts[pl.pts.len() - 1],
+                0 => b,
+                _ => pl.pts[i - 1],
+            };
+            let d = hypot(b.x - a.x, b.y - a.y);
+            if !d.is_nan() {
+                sum += d;
+            }
+        }
+    }
+    sum
 }
 
 /// lerpPt returns a + (b-a)*t.

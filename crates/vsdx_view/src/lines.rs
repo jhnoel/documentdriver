@@ -114,9 +114,16 @@ impl View {
         if !l.dash.is_empty() {
             attrs.push(attr("data-dash", &l.dash));
         }
+        let (path, cut) = render::dash(&polys, &pattern);
+        if cut {
+            self.note(format!(
+                "line pattern {} drawn solid: the line is too long to dash",
+                l.dash
+            ));
+        }
         self.add(render::Item {
             kind: render::STROKE_ITEM,
-            path: render::dash(&polys, &pattern),
+            path,
             color,
             width: w,
             attrs,
