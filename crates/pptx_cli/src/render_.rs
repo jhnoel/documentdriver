@@ -51,8 +51,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     let ov = render::parse_overlay(p.get("overlay")).map_err(|err| cli::wrap(cli::CODE_USAGE, "--overlay", err))?;
     // The deck is opened first, so a file that is not one is
     // invalid_document, as from read, before LibreOffice is looked for.
-    let (pkg, _, _) = open_deck(deck)?;
-    pkg.close().map_err(|err| cli::err!(cli::CODE_IO, "", "close the deck: {err}"))?;
+    check_deck(deck)?;
     let r = pptx_render::new().map_err(|err| cli::wrap(cli::CODE_IO, "", err))?;
     let done = draw_slide(&r, deck, slide, scale, &ids, ov);
     // The scratch files are removed on every path; failing to adds nothing.

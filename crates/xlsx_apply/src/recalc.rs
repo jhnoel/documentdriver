@@ -104,7 +104,7 @@ impl TempWorkbook {
         open.read(true).write(true).create_new(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-        let dir = std::env::temp_dir();
+        let dir = std::path::PathBuf::from(gostd::os::temp_dir());
         let mut tries = 0;
         let (mut file, path) = loop {
             let mut r = [0; 4];
