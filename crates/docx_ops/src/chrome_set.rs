@@ -583,7 +583,10 @@ impl Env {
         let Some(part) = self.settings_part() else {
             return Ok(());
         };
-        let root = self.story_root(&part)?;
+        let Ok(root) = self.story_root(&part) else {
+            // A part that does not parse holds no element an operation made.
+            return Ok(());
+        };
         let Some(e) = model::child_w(root, "evenAndOddHeaders").filter(|e| self.work().implied(*e))
         else {
             return Ok(());

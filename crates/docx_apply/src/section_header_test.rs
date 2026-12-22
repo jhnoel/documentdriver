@@ -164,3 +164,14 @@ fn header_set_pending_change() {
         }
     }
 }
+
+/// A settings part that does not parse stops neither the deletion of the
+/// last even-page header nor the save, and stays as it was.
+#[test]
+fn delete_even_header_damaged_settings() {
+    let (_dir, path) = header_doc("even", r#"<w:p w14:paraId="0000AAAA"/>"#, "<w:settings");
+    let op = r#"{"op":"header.delete","at":"section:1","kind":"even"}"#;
+    assert_eq!(refused(&path, DIRECT, op), "");
+    assert!(!part(&path, "/word/document.xml").contains("headerReference"));
+    assert_eq!(part(&path, "/word/settings.xml"), "<w:settings");
+}
