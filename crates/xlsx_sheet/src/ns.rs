@@ -10,6 +10,8 @@ pub(crate) struct Frame<'a> {
     pub(crate) main: bool,
     /// this element is inside a subtree the scan ignores
     pub(crate) skipped: bool,
+    /// the default namespace in the element is a main one
+    pub(crate) default_main: bool,
 }
 
 /// isText reports whether n carries character data.

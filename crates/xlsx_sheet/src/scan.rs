@@ -227,8 +227,12 @@ impl<'a> Scanner<'_, 'a> {
     pub fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
-        let main = xlsx_sml::is_main(self.ns.space(n));
-        self.frames.push(Frame { local, main, skipped: self.skip > 0 });
+        let default_main = match self.frames.last() {
+            Some(parent) if !n.declares() => parent.default_main,
+            _ => xlsx_sml::is_main(self.ns.lookup("").unwrap_or_default()),
+        };
+        let main = if n.prefix().is_empty() { default_main } else { xlsx_sml::is_main(self.ns.space(n)) };
+        self.frames.push(Frame { local, main, skipped: self.skip > 0, default_main });
         if self.skip > 0 {
             self.skip += 1;
             return Ok(());
@@ -690,7 +694,7 @@ impl<'a> HeadScanner<'a> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
-        self.frames.push(Frame { local, main, skipped: self.skip > 0 });
+        self.frames.push(Frame { local, main, skipped: self.skip > 0, ..Default::default() });
         if self.skip > 0 {
             self.skip += 1;
             return Ok(());
