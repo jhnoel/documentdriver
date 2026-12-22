@@ -84,18 +84,22 @@ func documentModule(f tables.Format) (string, error) {
 	body.code("\n\nclass Document(_Document):\n")
 	body.doc("    ", "One "+f.Name+` document, held as an immutable snapshot of its bytes.
 
-Each command of the format is a method; its docstring is the program's
-help for the command, which writes keyword arguments as flags.`)
+Each command of the format is a method. No method changes the document:
+an edit returns a new one.`)
 	body.code("\n    format = " + pytext.Quote(f.Name) + "\n")
 	exported := []string{"Document", "Plan"}
 	for _, m := range ms {
-		body.method(m)
+		if err := body.method(m); err != nil {
+			return "", err
+		}
 	}
 	body.openFunction(f.Name)
 	for _, m := range ms {
 		if m.class {
 			exported = append(exported, m.name)
-			body.function(m)
+			if err := body.function(m); err != nil {
+				return "", err
+			}
 		}
 	}
 	body.helpFunction()
@@ -135,7 +139,11 @@ func (s *source) imports() string {
 }
 
 // method writes one method of the class.
-func (s *source) method(m method) {
+func (s *source) method(m method) error {
+	doc, err := m.docstring(m.see)
+	if err != nil {
+		return err
+	}
 	receiver := "self"
 	s.code("\n")
 	if m.class {
@@ -143,8 +151,9 @@ func (s *source) method(m method) {
 		s.code("    @classmethod\n")
 	}
 	s.code(wrap("    def "+m.name+"(", append([]string{receiver}, m.declared()...), ") -> "+m.result+":"))
-	s.doc("        ", m.doc)
+	s.doc("        ", doc)
 	s.code(wrap("        return "+m.call+"(", m.passed, ")"))
+	return nil
 }
 
 // declared returns the parameters of m as its signature declares them,
@@ -163,8 +172,17 @@ func (m method) declared() []string {
 	return out
 }
 
-// function writes the module-level function of a classmethod.
-func (s *source) function(m method) {
+// function writes the module-level function of a classmethod, which
+// refers to the method for the help.
+func (s *source) function(m method) error {
+	see := m.see
+	if see == "" {
+		see = m.name
+	}
+	doc, err := m.docstring("Document." + see)
+	if err != nil {
+		return err
+	}
 	var passed []string
 	for _, p := range m.args {
 		passed = append(passed, p.name)
@@ -173,8 +191,9 @@ func (s *source) function(m method) {
 		passed = append(passed, p.name+"="+p.name)
 	}
 	s.code("\n\n" + wrap("def "+m.name+"(", m.declared(), ") -> "+strings.Trim(m.result, `"`)+":"))
-	s.doc("    ", m.doc)
+	s.doc("    ", doc)
 	s.code(wrap("    return Document."+m.name+"(", passed, ")"))
+	return nil
 }
 
 // openFunction writes the module-level open.

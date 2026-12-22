@@ -17,8 +17,8 @@ __all__ = ["Document", "Plan", "create", "create_dry_run"]
 class Document(_Document):
     r"""One xlsx document, held as an immutable snapshot of its bytes.
 
-    Each command of the format is a method; its docstring is the program's
-    help for the command, which writes keyword arguments as flags.
+    Each command of the format is a method. No method changes the document:
+    an edit returns a new one.
     """
 
     format = "xlsx"
@@ -28,7 +28,16 @@ class Document(_Document):
              limit: Optional[float] = None,
              kind: Optional[Literal["workbook", "names", "tables", "styles", "comments"]] = None,
              detail: Optional[Literal["styles"]] = None) -> Result:
-        r"""usage: documentdriver xlsx read <file.xlsx> [--sheet <sheet:Name>] [--range <address>] [--view cells|values|formulas] [--group] [--limit <n>] [--kind workbook|names|tables|styles|comments] [--detail styles] [--pretty]
+        r"""Show the workbook, or the cells of a sheet or range.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver xlsx read <file.xlsx> [--sheet <sheet:Name>] [--range <address>] [--view cells|values|formulas] [--group] [--limit <n>] [--kind workbook|names|tables|styles|comments] [--detail styles] [--pretty]
 
         Prints JSON. With neither --sheet nor --range: the workbook summary,
         sheets (id, name, state, stored dimension, tables), defined names, tables
@@ -81,7 +90,16 @@ class Document(_Document):
 
     def find(self, query: str, *, ignore_case: bool = False, sheet: Optional[str] = None,
              view: Optional[Literal["values", "formulas"]] = None, limit: Optional[float] = None) -> Result:
-        r"""usage: documentdriver xlsx find <file.xlsx> <query> [--ignore-case] [--sheet <sheet:Name>] [--view values|formulas] [--limit <n>] [--pretty]
+        r"""List the cells whose value or formula contains the query.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver xlsx find <file.xlsx> <query> [--ignore-case] [--sheet <sheet:Name>] [--view values|formulas] [--limit <n>] [--pretty]
 
         Prints {"base", "matches", "notes"}: one entry per cell whose value
         (--view values, the default) or formula (--view formulas) contains the
@@ -105,7 +123,19 @@ class Document(_Document):
 
     def apply(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None, recalc: bool = False,
               files: Optional[Files] = None) -> "Applied[Document]":
-        r"""usage: documentdriver xlsx apply <file.xlsx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--recalc] [--pretty]
+        r"""Apply a plan of operations, all or nothing.
+
+        Returns an Applied: the result, whose document is a new snapshot with the plan
+        applied. This document never changes. When the plan changes nothing, written
+        is False and document is this document itself. A refused plan raises
+        EngineError and yields nothing. files holds the files the input names, by
+        plain file name: each its bytes, or a path object to copy it from.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver xlsx apply <file.xlsx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--recalc] [--pretty]
 
         Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards and parts.
 
@@ -129,32 +159,33 @@ class Document(_Document):
 
     def apply_dry_run(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None, recalc: bool = False,
                       files: Optional[Files] = None) -> EditResult:
-        r"""usage: documentdriver xlsx apply <file.xlsx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--recalc] [--pretty]
+        r"""Check what apply would do, without making a document.
 
-        Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards and parts.
+        Returns an EditResult whose dry_run is True and which has no document. This
+        document never changes. A refused plan raises EngineError. files holds the
+        files the input names, by plain file name: each its bytes, or a path object to
+        copy it from.
 
-        plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-        The plan envelope has ops, and optionally base (the hash read shows) and contract. A plan that fails changes no file.
-
-        Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale-values hazard still apply.
-
-        Hazards are stale-values (the save asks Excel to recalculate), ref-error (a delete turned a reference into #REF!), and the findings of the integrity check on the parts the plan touched. Parts are package part names, as docx and pptx list them (/xl/worksheets/sheet1.xml).
-
-        `documentdriver xlsx help ops` lists the operations; `documentdriver xlsx help values` lists the cell value forms.
-
-        flags:
-          --dry-run                    do everything except write
-          -o <file>                    write to this file (-o)
-          --changed ids|full           show changed units as addresses only, or as read shows them (default)
-          --recalc                     compute formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and store them
-          --pretty                     indent the JSON
+        See apply.
         """
         return self._dry_run(plan, (("--changed", changed), ("--recalc", recalc)), files=files)
 
     @classmethod
     def create(cls, plan: Optional[PlanInput] = None, *, recalc: bool = False, files: Optional[Files] = None,
                engine: Optional[Engine] = None) -> "Created[Document]":
-        r"""usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
+        r"""Write a new workbook, optionally with a plan applied.
+
+        Returns a Created: the result, whose document is the new document, held as a
+        snapshot; its save() writes it to a path. Refused input raises EngineError and
+        yields nothing. files holds the files the input names, by plain file name:
+        each its bytes, or a path object to copy it from. engine is the settings to
+        run with, which a document made keeps; None is Engine().
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
 
         Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.
 
@@ -170,15 +201,14 @@ class Document(_Document):
     @classmethod
     def create_dry_run(cls, plan: Optional[PlanInput] = None, *, recalc: bool = False, files: Optional[Files] = None,
                        engine: Optional[Engine] = None) -> EditResult:
-        r"""usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
+        r"""Check what create would do, without making a document.
 
-        Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.
+        Returns an EditResult whose dry_run is True and which has no document. Refused
+        input raises EngineError. files holds the files the input names, by plain file
+        name: each its bytes, or a path object to copy it from. engine is the settings
+        to run with, which a document made keeps; None is Engine().
 
-        flags:
-          --dry-run                    check and write nothing
-          -o <file>                    write to this file (-o)
-          --recalc                     compute formula values with LibreOffice, as apply --recalc
-          --pretty                     indent the JSON
+        See create.
         """
         return cls._create_dry_run(None if plan is None else plan_bytes(plan, "xlsx"), (("--recalc", recalc),),
                                    files=files, engine=engine)
@@ -194,30 +224,29 @@ def open(source: Source, *, engine: Optional[Engine] = None) -> Document:
 
 def create(plan: Optional[PlanInput] = None, *, recalc: bool = False, files: Optional[Files] = None,
            engine: Optional[Engine] = None) -> Created[Document]:
-    r"""usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
+    r"""Write a new workbook, optionally with a plan applied.
 
-    Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.
+    Returns a Created: the result, whose document is the new document, held as a
+    snapshot; its save() writes it to a path. Refused input raises EngineError and
+    yields nothing. files holds the files the input names, by plain file name:
+    each its bytes, or a path object to copy it from. engine is the settings to
+    run with, which a document made keeps; None is Engine().
 
-    flags:
-      --dry-run                    check and write nothing
-      -o <file>                    write to this file (-o)
-      --recalc                     compute formula values with LibreOffice, as apply --recalc
-      --pretty                     indent the JSON
+    See Document.create.
     """
     return Document.create(plan, recalc=recalc, files=files, engine=engine)
 
 
 def create_dry_run(plan: Optional[PlanInput] = None, *, recalc: bool = False, files: Optional[Files] = None,
                    engine: Optional[Engine] = None) -> EditResult:
-    r"""usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
+    r"""Check what create would do, without making a document.
 
-    Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.
+    Returns an EditResult whose dry_run is True and which has no document. Refused
+    input raises EngineError. files holds the files the input names, by plain file
+    name: each its bytes, or a path object to copy it from. engine is the settings
+    to run with, which a document made keeps; None is Engine().
 
-    flags:
-      --dry-run                    check and write nothing
-      -o <file>                    write to this file (-o)
-      --recalc                     compute formula values with LibreOffice, as apply --recalc
-      --pretty                     indent the JSON
+    See Document.create.
     """
     return Document.create_dry_run(plan, recalc=recalc, files=files, engine=engine)
 

@@ -19,8 +19,8 @@ __all__ = ["Document", "Plan"]
 class Document(_Document):
     r"""One pptx document, held as an immutable snapshot of its bytes.
 
-    Each command of the format is a method; its docstring is the program's
-    help for the command, which writes keyword arguments as flags.
+    Each command of the format is a method. No method changes the document:
+    an edit returns a new one.
     """
 
     format = "pptx"
@@ -28,7 +28,16 @@ class Document(_Document):
     def read(self, *, slide: Optional[str] = None, detail: Optional[Literal["sites", "full"]] = None,
              ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Sequence[float]] = None,
              units: Optional[Literal["pt", "emu"]] = None) -> Result:
-        r"""usage: documentdriver pptx read <deck.pptx> [--slide <slideN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|emu] [--pretty]
+        r"""List the slides, or show one slide's objects.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver pptx read <deck.pptx> [--slide <slideN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|emu] [--pretty]
 
         Without --slide, lists the slides in presentation order with part names,
         titles and object counts, each slide's speaker notes (the text of its notes
@@ -54,7 +63,16 @@ class Document(_Document):
     def read_svg(self, *, slide: Optional[str] = None, detail: Optional[Literal["sites", "full"]] = None,
                  ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Sequence[float]] = None,
                  units: Optional[Literal["pt", "emu"]] = None) -> str:
-        r"""usage: documentdriver pptx read <deck.pptx> [--slide <slideN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|emu] [--pretty]
+        r"""The same as read, as SVG text.
+
+        Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
+        replaced. This document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver pptx read <deck.pptx> [--slide <slideN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|emu] [--pretty]
 
         Without --slide, lists the slides in presentation order with part names,
         titles and object counts, each slide's speaker notes (the text of its notes
@@ -79,7 +97,19 @@ class Document(_Document):
 
     def apply(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None,
               files: Optional[Files] = None) -> "Applied[Document]":
-        r"""usage: documentdriver pptx apply <deck.pptx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
+        r"""Apply a plan of operations, all or nothing.
+
+        Returns an Applied: the result, whose document is a new snapshot with the plan
+        applied. This document never changes. When the plan changes nothing, written
+        is False and document is this document itself. A refused plan raises
+        EngineError and yields nothing. files holds the files the input names, by
+        plain file name: each its bytes, or a path object to copy it from.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver pptx apply <deck.pptx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
 
         Applies a plan (a JSON file, or - for stdin) to the deck and prints the
         edit result: base and new_base (the deck's hash before and after), the
@@ -105,32 +135,28 @@ class Document(_Document):
 
     def apply_dry_run(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None,
                       files: Optional[Files] = None) -> EditResult:
-        r"""usage: documentdriver pptx apply <deck.pptx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
+        r"""Check what apply would do, without making a document.
 
-        Applies a plan (a JSON file, or - for stdin) to the deck and prints the
-        edit result: base and new_base (the deck's hash before and after), the
-        addresses given to aliases, every changed object as documentdriver pptx read shows it,
-        deleted addresses, the hazards on the slides after the plan (new marks
-        those the plan introduced) and the parts touched. Without -o the deck is
-        replaced in place, atomically; --dry-run prints the result and writes
-        nothing. A plan that fails changes no file.
+        Returns an EditResult whose dry_run is True and which has no document. This
+        document never changes. A refused plan raises EngineError. files holds the
+        files the input names, by plain file name: each its bytes, or a path object to
+        copy it from.
 
-        plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
-        optional plan fields: base (the hash documentdriver pptx read shows: the plan is refused
-        if the deck has changed), units (pt, the default, or emu).
-
-        `documentdriver pptx help ops` lists the operations; `documentdriver pptx help <op>` gives one.
-
-        flags:
-          --dry-run                    do everything except write
-          -o <file>                    write to this file (-o)
-          --changed ids|full           show changed objects as addresses only, or in full (default)
-          --pretty                     indent the JSON
+        See apply.
         """
         return self._dry_run(plan, (("--changed", changed),), files=files)
 
     def xml(self, address: str) -> str:
-        r"""usage: documentdriver pptx xml <deck.pptx> <address>
+        r"""Print the source XML of one object.
+
+        Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
+        replaced. This document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver pptx xml <deck.pptx> <address>
 
         Prints the exact source bytes of one object, addressed as documentdriver pptx read shows
         it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
@@ -140,7 +166,16 @@ class Document(_Document):
         return self._text("xml", (), (address,))
 
     def xml_bytes(self, address: str) -> bytes:
-        r"""usage: documentdriver pptx xml <deck.pptx> <address>
+        r"""The same as xml, as undecoded bytes.
+
+        Returns the bytes as the program gives them, for text in another encoding than
+        UTF-8. This document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver pptx xml <deck.pptx> <address>
 
         Prints the exact source bytes of one object, addressed as documentdriver pptx read shows
         it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
@@ -151,7 +186,17 @@ class Document(_Document):
 
     def render(self, *, slide: Optional[str] = None, overlay: Optional[Union[str, Sequence[str]]] = None,
                ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None) -> Output:
-        r"""usage: documentdriver pptx render <deck.pptx> [--slide <slideN>] [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
+        r"""Rasterise a slide to a PNG, with optional overlays.
+
+        Returns an Output: the result, with the bytes of the file made as content;
+        save() writes them to a path. This document never changes. A refused call
+        raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver pptx render <deck.pptx> [--slide <slideN>] [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
 
         Rasterises one slide through headless LibreOffice to the PNG named by -o
         (required). Overlays are drawn in slide coordinates: ids tags each object

@@ -278,6 +278,9 @@ func TestRefusedCommands(t *testing.T) {
 		"a repeated parameter":    {{Name: "x", Args: []string{"file.docx", "query"}, JSON: true, Flags: []cli.Flag{{Name: "query"}}}},
 		"two methods of one name": {{Name: "x", Args: doc}, {Name: "x-bytes", Args: doc, JSON: true}},
 	} {
+		for _, c := range commands {
+			c.Summary = "do it"
+		}
 		if text, err := documentModule(tables.Format{Name: "docx", App: &cli.App{Tool: "docx", Commands: commands}}); err == nil {
 			t.Errorf("%s: generated\n%s", name, text)
 		}
@@ -285,6 +288,75 @@ func TestRefusedCommands(t *testing.T) {
 	hidden := &cli.App{Tool: "docx", Commands: []*cli.Command{{Name: "x", Args: []string{"thing"}, Hidden: true}}}
 	if _, err := documentModule(tables.Format{Name: "docx", App: hidden}); err != nil {
 		t.Errorf("a hidden command: %v", err)
+	}
+}
+
+// TestDocstrings holds every docstring to reading as a library's: a
+// sentence first, then the paragraph of its shape, and the program's
+// help once per command, referred to by the dry runs and the
+// module-level functions.
+func TestDocstrings(t *testing.T) {
+	shapes := map[string]bool{}
+	for _, f := range tables.Formats() {
+		var ms []method
+		for _, c := range f.App.Commands {
+			of, err := methods(f.Name, c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ms = append(ms, of...)
+			own, err := of[0].docstring(of[0].see)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if first, _, _ := strings.Cut(own, "\n"); !strings.EqualFold(first, c.Summary+".") {
+				t.Errorf("%s %s starts with %q, not its summary %q", f.Name, c.Name, first, c.Summary)
+			}
+			if !strings.HasSuffix(own, "\n\n"+c.HelpText(f.Name)) {
+				t.Errorf("%s %s does not end in the program's help", f.Name, c.Name)
+			}
+		}
+		text := generated(t, f.Name+"/__init__.py")
+		for _, m := range ms {
+			doc, err := m.docstring(m.see)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, shape, _ := strings.Cut(m.call, ".")
+			shapes[shape] = true
+			first, rest, _ := strings.Cut(doc, "\n\n")
+			if strings.HasPrefix(first, "usage:") || strings.Contains(first, "\n") || !strings.HasSuffix(first, ".") {
+				t.Errorf("%s %s starts with %q", f.Name, m.name, first)
+			}
+			about, _, _ := strings.Cut(rest, "\n\n")
+			if !strings.HasPrefix(flat(about), shapeDocs[shape]) {
+				t.Errorf("%s %s has no paragraph of its shape %s: %q", f.Name, m.name, shape, about)
+			}
+			for _, p := range []param{filesParam, engineParam} {
+				if has := slices.Contains(m.keywords, p); has != strings.Contains(flat(about), paramDocs[p.name]) {
+					t.Errorf("%s %s: takes %s: %v, and its docstring says otherwise", f.Name, m.name, p.name, has)
+				}
+			}
+			dry := strings.HasSuffix(m.name, "_dry_run")
+			if dry == strings.Contains(doc, "usage:") || dry != strings.HasSuffix(doc, "\n\nSee "+strings.TrimSuffix(m.name, "_dry_run")+".") {
+				t.Errorf("%s %s: the help is repeated or missing", f.Name, m.name)
+			}
+			if !strings.Contains(text, `r"""`+first+"\n") {
+				t.Errorf("%s/__init__.py has no docstring %q", f.Name, first)
+			}
+		}
+		if strings.Contains(text, `r"""usage:`) {
+			t.Errorf("%s/__init__.py has a docstring that starts with a usage line", f.Name)
+		}
+		if strings.Contains(text, "def create(") != strings.Contains(text, "\n    See Document.create.\n") {
+			t.Errorf("%s/__init__.py: the module-level create does not refer to Document.create", f.Name)
+		}
+	}
+	if got, want := slices.Sorted(maps.Keys(shapes)), slices.Sorted(maps.Keys(shapeDocs)); !slices.Equal(got, want) {
+		t.Errorf("shapes in use %q; shapeDocs has %q", got, want)
+	}
+	if _, err := (method{call: "self._other"}).docstring(""); err == nil {
+		t.Error("a shape with no paragraph is accepted")
 	}
 }
 

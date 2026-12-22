@@ -17,8 +17,8 @@ __all__ = ["Document", "Plan", "create", "create_dry_run"]
 class Document(_Document):
     r"""One vsdx document, held as an immutable snapshot of its bytes.
 
-    Each command of the format is a method; its docstring is the program's
-    help for the command, which writes keyword arguments as flags.
+    Each command of the format is a method. No method changes the document:
+    an edit returns a new one.
     """
 
     format = "vsdx"
@@ -26,7 +26,16 @@ class Document(_Document):
     def read(self, *, page: Optional[str] = None, master: Optional[str] = None,
              detail: Optional[Literal["sites", "full"]] = None, ids: Optional[Union[str, Sequence[str]]] = None,
              region: Optional[Sequence[float]] = None, units: Optional[Literal["pt", "in"]] = None) -> Result:
-        r"""usage: documentdriver vsdx read <drawing.vsdx> [--page <pageN>] [--master <masterN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|in] [--pretty]
+        r"""List the pages and masters, or show one page's objects.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx read <drawing.vsdx> [--page <pageN>] [--master <masterN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|in] [--pretty]
 
         Without --page or --master, lists the pages in stored order (ID, name,
         background, size, orientation, object count) and the masters. With
@@ -79,7 +88,16 @@ class Document(_Document):
     def read_svg(self, *, page: Optional[str] = None, master: Optional[str] = None,
                  detail: Optional[Literal["sites", "full"]] = None, ids: Optional[Union[str, Sequence[str]]] = None,
                  region: Optional[Sequence[float]] = None, units: Optional[Literal["pt", "in"]] = None) -> str:
-        r"""usage: documentdriver vsdx read <drawing.vsdx> [--page <pageN>] [--master <masterN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|in] [--pretty]
+        r"""The same as read, as SVG text.
+
+        Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
+        replaced. This document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx read <drawing.vsdx> [--page <pageN>] [--master <masterN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|in] [--pretty]
 
         Without --page or --master, lists the pages in stored order (ID, name,
         background, size, orientation, object count) and the masters. With
@@ -131,7 +149,16 @@ class Document(_Document):
 
     def find(self, query: str, *, ignore_case: bool = False, page: Optional[str] = None,
              limit: Optional[float] = None) -> Result:
-        r"""usage: documentdriver vsdx find <drawing.vsdx> <query> [--ignore-case] [--page <pageN>] [--limit <n>] [--pretty]
+        r"""List the shapes and shape data whose text contains the query.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx find <drawing.vsdx> <query> [--ignore-case] [--page <pageN>] [--limit <n>] [--pretty]
 
         Prints {"base", "matches", "notes"}: one entry per shape whose text, or
         shape data row whose value, contains the query, as {"at", "text"}. A
@@ -147,7 +174,16 @@ class Document(_Document):
         return self._json("find", (("--ignore-case", ignore_case), ("--page", page), ("--limit", limit)), (query,))
 
     def xml(self, address: str) -> str:
-        r"""usage: documentdriver vsdx xml <drawing.vsdx> <address>
+        r"""Print the source XML of one shape.
+
+        Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
+        replaced. This document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx xml <drawing.vsdx> <address>
 
         Prints the exact source bytes of one shape, addressed as documentdriver vsdx read shows
         it (page0/s17, master2/s5), its nested shapes included. The output is
@@ -156,7 +192,16 @@ class Document(_Document):
         return self._text("xml", (), (address,))
 
     def xml_bytes(self, address: str) -> bytes:
-        r"""usage: documentdriver vsdx xml <drawing.vsdx> <address>
+        r"""The same as xml, as undecoded bytes.
+
+        Returns the bytes as the program gives them, for text in another encoding than
+        UTF-8. This document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx xml <drawing.vsdx> <address>
 
         Prints the exact source bytes of one shape, addressed as documentdriver vsdx read shows
         it (page0/s17, master2/s5), its nested shapes included. The output is
@@ -165,7 +210,17 @@ class Document(_Document):
         return self._bytes("xml", (), (address,))
 
     def media(self, address: str) -> Output:
-        r"""usage: documentdriver vsdx media <drawing.vsdx> <address> -o <file> [--pretty]
+        r"""Write the bytes of one image to a file.
+
+        Returns an Output: the result, with the bytes of the file made as content;
+        save() writes them to a path. This document never changes. A refused call
+        raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx media <drawing.vsdx> <address> -o <file> [--pretty]
 
         Writes the bytes of one image to the file named by -o (required) and
         prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
@@ -182,7 +237,19 @@ class Document(_Document):
 
     def apply(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None,
               files: Optional[Files] = None) -> "Applied[Document]":
-        r"""usage: documentdriver vsdx apply <drawing.vsdx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
+        r"""Apply a plan of operations, all or nothing.
+
+        Returns an Applied: the result, whose document is a new snapshot with the plan
+        applied. This document never changes. When the plan changes nothing, written
+        is False and document is this document itself. A refused plan raises
+        EngineError and yields nothing. files holds the files the input names, by
+        plain file name: each its bytes, or a path object to copy it from.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx apply <drawing.vsdx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
 
         Applies a plan (a JSON file, or - for stdin) to the drawing and prints
         the edit result: base and new_base (the drawing's hash before and after),
@@ -209,35 +276,33 @@ class Document(_Document):
 
     def apply_dry_run(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None,
                       files: Optional[Files] = None) -> EditResult:
-        r"""usage: documentdriver vsdx apply <drawing.vsdx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
+        r"""Check what apply would do, without making a document.
 
-        Applies a plan (a JSON file, or - for stdin) to the drawing and prints
-        the edit result: base and new_base (the drawing's hash before and after),
-        the addresses given to aliases, every changed object as documentdriver vsdx read shows
-        it, deleted addresses, the hazards on the drawing after the plan (new
-        marks those the plan introduced) and the parts touched. Without -o the
-        drawing is replaced in place, atomically; --dry-run prints the result
-        and writes nothing. A plan that fails changes no file.
+        Returns an EditResult whose dry_run is True and which has no document. This
+        document never changes. A refused plan raises EngineError. files holds the
+        files the input names, by plain file name: each its bytes, or a path object to
+        copy it from.
 
-        plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
-        optional plan fields: base (the hash documentdriver vsdx read shows: the plan is refused
-        if the drawing has changed), units (pt, the default, or in).
-
-        `documentdriver vsdx help ops` lists the operations; `documentdriver vsdx help <op>` gives one.
-        See the contract: docs/contract.md, sections 3 and 4.
-
-        flags:
-          --dry-run                    do everything except write
-          -o <file>                    write to this file (-o)
-          --changed ids|full           show changed units as addresses only, or as read shows them (default)
-          --pretty                     indent the JSON
+        See apply.
         """
         return self._dry_run(plan, (("--changed", changed),), files=files)
 
     @classmethod
     def create(cls, plan: Optional[PlanInput] = None, *, files: Optional[Files] = None,
                engine: Optional[Engine] = None) -> "Created[Document]":
-        r"""usage: documentdriver vsdx create [<plan.json|->] [--dry-run] -o <file> [--pretty]
+        r"""Write a new drawing, optionally with a plan applied.
+
+        Returns a Created: the result, whose document is the new document, held as a
+        snapshot; its save() writes it to a path. Refused input raises EngineError and
+        yields nothing. files holds the files the input names, by plain file name:
+        each its bytes, or a path object to copy it from. engine is the settings to
+        run with, which a document made keeps; None is Engine().
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx create [<plan.json|->] [--dry-run] -o <file> [--pretty]
 
         Writes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait),
         no masters, and applies the plan to it when one is given. Prints
@@ -255,25 +320,31 @@ class Document(_Document):
     @classmethod
     def create_dry_run(cls, plan: Optional[PlanInput] = None, *, files: Optional[Files] = None,
                        engine: Optional[Engine] = None) -> EditResult:
-        r"""usage: documentdriver vsdx create [<plan.json|->] [--dry-run] -o <file> [--pretty]
+        r"""Check what create would do, without making a document.
 
-        Writes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait),
-        no masters, and applies the plan to it when one is given. Prints
-        dry_run, saved and new_base, and with a plan its aliases, changed,
-        deleted, hazards and parts, and units when the plan sets it. The plan
-        must not have base.
+        Returns an EditResult whose dry_run is True and which has no document. Refused
+        input raises EngineError. files holds the files the input names, by plain file
+        name: each its bytes, or a path object to copy it from. engine is the settings
+        to run with, which a document made keeps; None is Engine().
 
-        flags:
-          --dry-run                    check and write nothing
-          -o <file>                    write to this file (-o)
-          --pretty                     indent the JSON
+        See create.
         """
         return cls._create_dry_run(None if plan is None else plan_bytes(plan, "vsdx"), (), files=files, engine=engine)
 
     def render(self, *, page: Optional[str] = None, overlay: Optional[Union[str, Sequence[str]]] = None,
                ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None,
                renderer: Optional[Literal["auto", "libreoffice", "svg"]] = None) -> Output:
-        r"""usage: documentdriver vsdx render <drawing.vsdx> --page <pageN> -o <file> [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--renderer auto|libreoffice|svg] [--pretty]
+        r"""Rasterise a page to a PNG, with optional overlays.
+
+        Returns an Output: the result, with the bytes of the file made as content;
+        save() writes them to a path. This document never changes. A refused call
+        raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver vsdx render <drawing.vsdx> --page <pageN> -o <file> [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--renderer auto|libreoffice|svg] [--pretty]
 
         Rasterises one page to the PNG named by -o (required). Two renderers
         draw it, and the result's renderer says which one did:
@@ -325,36 +396,29 @@ def open(source: Source, *, engine: Optional[Engine] = None) -> Document:
 
 def create(plan: Optional[PlanInput] = None, *, files: Optional[Files] = None,
            engine: Optional[Engine] = None) -> Created[Document]:
-    r"""usage: documentdriver vsdx create [<plan.json|->] [--dry-run] -o <file> [--pretty]
+    r"""Write a new drawing, optionally with a plan applied.
 
-    Writes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait),
-    no masters, and applies the plan to it when one is given. Prints
-    dry_run, saved and new_base, and with a plan its aliases, changed,
-    deleted, hazards and parts, and units when the plan sets it. The plan
-    must not have base.
+    Returns a Created: the result, whose document is the new document, held as a
+    snapshot; its save() writes it to a path. Refused input raises EngineError and
+    yields nothing. files holds the files the input names, by plain file name:
+    each its bytes, or a path object to copy it from. engine is the settings to
+    run with, which a document made keeps; None is Engine().
 
-    flags:
-      --dry-run                    check and write nothing
-      -o <file>                    write to this file (-o)
-      --pretty                     indent the JSON
+    See Document.create.
     """
     return Document.create(plan, files=files, engine=engine)
 
 
 def create_dry_run(plan: Optional[PlanInput] = None, *, files: Optional[Files] = None,
                    engine: Optional[Engine] = None) -> EditResult:
-    r"""usage: documentdriver vsdx create [<plan.json|->] [--dry-run] -o <file> [--pretty]
+    r"""Check what create would do, without making a document.
 
-    Writes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait),
-    no masters, and applies the plan to it when one is given. Prints
-    dry_run, saved and new_base, and with a plan its aliases, changed,
-    deleted, hazards and parts, and units when the plan sets it. The plan
-    must not have base.
+    Returns an EditResult whose dry_run is True and which has no document. Refused
+    input raises EngineError. files holds the files the input names, by plain file
+    name: each its bytes, or a path object to copy it from. engine is the settings
+    to run with, which a document made keeps; None is Engine().
 
-    flags:
-      --dry-run                    check and write nothing
-      -o <file>                    write to this file (-o)
-      --pretty                     indent the JSON
+    See Document.create.
     """
     return Document.create_dry_run(plan, files=files, engine=engine)
 
