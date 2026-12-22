@@ -41,7 +41,7 @@ impl Workspace {
     pub fn part_xml(&self, empty: &str) -> String {
         let mut out = empty.to_string();
         if self.strict() {
-            for ns in [wml(), &ooxml_edit::rel()] {
+            for ns in [wml(), &ooxml_edit::REL] {
                 out = out.replace(&format!("=\"{}\"", ns.uris[0]), &format!("=\"{}\"", ns.uris[1]));
             }
         }

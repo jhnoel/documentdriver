@@ -6,20 +6,36 @@
 //! binary killed by go test -timeout, a CLI killed by its caller). pptx
 //! render and xlsx --recalc share it.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
-// PORT: not generated: proc_other.go (build constraints exclude it).
 mod find;
+#[cfg(unix)]
 mod guard_unix;
+#[cfg(unix)]
 mod pipe_unix;
+#[cfg(not(unix))]
+mod proc_other;
+#[cfg(unix)]
 mod proc_unix;
 mod run;
 mod within;
 
 pub use find::*;
-pub use guard_unix::*;
-pub use pipe_unix::*;
-pub use proc_unix::*;
+#[cfg(unix)]
+pub(crate) use guard_unix::*;
+#[cfg(unix)]
+pub(crate) use pipe_unix::*;
+#[cfg(not(unix))]
+pub(crate) use proc_other::*;
+#[cfg(unix)]
+pub(crate) use proc_unix::*;
 pub use run::*;
 pub use within::*;
+
+#[cfg(test)]
+mod find_test;
+#[cfg(all(test, unix))]
+mod orphan_test;
+#[cfg(all(test, unix))]
+mod run_test;
+#[cfg(test)]
+mod within_test;

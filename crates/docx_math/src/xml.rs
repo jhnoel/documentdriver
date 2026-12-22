@@ -54,7 +54,7 @@ pub(crate) fn text_content(n: Node) -> String {
 /// appendText appends the decoded text and CDATA descendants of n to b, bounded by depth.
 pub(crate) fn append_text(b: &mut String, n: Node, depth: i64) {
     match n.kind() {
-        Kind::TextNode => decode_text(b, n.raw_string()),
+        Kind::TextNode => decode_text(b, &n.raw_string()),
         Kind::CDataNode => {
             let r = n.raw_string();
             normalize_line_ends(b, r.get("<![CDATA[".len()..r.len().saturating_sub("]]>".len())).unwrap_or(""));

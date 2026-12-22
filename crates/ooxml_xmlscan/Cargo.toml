@@ -6,3 +6,6 @@ edition.workspace = true
 [dependencies]
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
+
+[dev-dependencies]
+ooxml_tree = { path = "../ooxml_tree" }

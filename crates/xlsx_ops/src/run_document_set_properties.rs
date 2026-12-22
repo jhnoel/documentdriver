@@ -48,7 +48,7 @@ pub(crate) fn op_document_set_properties() -> OpDef {
 /// storableRules are document.set_properties's rules that each property
 /// holds only characters XML can store, one per field (its path).
 pub(crate) fn storable_rules() -> Vec<Rule> {
-    let writable = ooxml_coreprops::fields().into_iter().filter(|f| f.writable);
+    let writable = ooxml_coreprops::FIELDS.iter().filter(|f| f.writable);
     writable
         .map(|f| {
             let key = f.key.to_string();
@@ -61,8 +61,7 @@ pub(crate) fn storable_rules() -> Vec<Rule> {
                         let Some(v) = o.values().remove(&key) else {
                             return false;
                         };
-                        let (_, _, bad) = ooxml_coreprops::check(&ooxml_coreprops::Values::from([(key.clone(), v)]));
-                        bad
+                        ooxml_coreprops::check(&ooxml_coreprops::Values::from([(key.clone(), v)])).is_some()
                     }
                 },
                 &format!(r#"{{"op":"document.set_properties","{key}":"\u0001"}}"#),
@@ -75,13 +74,13 @@ impl DocumentSetProperties {
     /// values returns the properties the operation sets, by key.
     pub(crate) fn values(&self) -> ooxml_coreprops::Values {
         ooxml_coreprops::of(
-            self.title.as_ref(),
-            self.subject.as_ref(),
-            self.creator.as_ref(),
-            self.keywords.as_ref(),
-            self.description.as_ref(),
-            self.category.as_ref(),
-            self.content_status.as_ref(),
+            self.title.as_deref(),
+            self.subject.as_deref(),
+            self.creator.as_deref(),
+            self.keywords.as_deref(),
+            self.description.as_deref(),
+            self.category.as_deref(),
+            self.content_status.as_deref(),
         )
     }
 

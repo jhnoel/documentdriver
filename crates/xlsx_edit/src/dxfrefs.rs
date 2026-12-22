@@ -68,10 +68,7 @@ pub(crate) struct DxfScan {
 
 impl ooxml_tree::Visitor for DxfScan {
     /// Start records the element's ST_DxfId attributes.
-    fn start(&mut self, n: Option<Node>) -> Result<()> {
-        let Some(n) = n else {
-            return Ok(());
-        };
+    fn start(&mut self, n: Node) -> Result<()> {
         self.ns.push(n);
         if !xlsx_sml::is_main(self.ns.space(n)) {
             return Ok(());

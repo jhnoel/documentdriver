@@ -128,7 +128,7 @@ pub(crate) static EXPECTED_RELS: LazyLock<BTreeSet<&'static str>> = LazyLock::ne
 
 /// expectedContentTypes returns the content types Word writes for the
 /// targets of relationship type rel, and whether rel is checked.
-pub(crate) fn expected_content_types(rel: &str) -> Option<&'static [&'static str]> {
+pub(crate) fn expected_content_types(rel: &str) -> Option<Vec<&'static str>> {
     EXPECTED_RELS.contains(rel).then(|| ctypes::expected_content_types(rel))
 }
 

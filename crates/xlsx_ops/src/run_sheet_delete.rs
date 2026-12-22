@@ -202,7 +202,7 @@ impl ooxml_tree::Visitor for LinkFormulaVisitor {
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
 }

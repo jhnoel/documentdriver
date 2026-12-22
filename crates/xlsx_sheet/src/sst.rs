@@ -149,8 +149,7 @@ impl SstIndexer {
 
 impl Visitor for SstIndexer {
     /// start handles a start-tag event, recording the root and each item's byte offset.
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        let Some(n) = n else { return Ok(()) };
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
@@ -243,8 +242,7 @@ impl SiDecoder<'_> {
 
 impl Visitor for SiDecoder<'_> {
     /// start handles a start-tag event, tracking item text, runs, and ignored subtrees.
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        let Some(n) = n else { return Ok(()) };
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));

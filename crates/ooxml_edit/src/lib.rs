@@ -32,8 +32,15 @@
 //! there reads the schema's child order or is placed next to an existing
 //! sibling (enforced by internal/archtest).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
+
+/// wrapf!(e, "fmt", args) is an error reading "e: fmt" that wraps e (Go's
+/// `fmt.Errorf("%w: fmt", e, args)`).
+macro_rules! wrapf {
+    ($e:expr, $($arg:tt)+) => {{
+        let e = $e;
+        gostd::errors::wrapping(format!("{e}: {}", format_args!($($arg)+)), vec![e])
+    }};
+}
 
 mod codec;
 mod created;
@@ -48,15 +55,36 @@ mod structure;
 mod unit;
 mod workspace;
 
+#[cfg(test)]
+mod edit_test;
+#[cfg(test)]
+mod made_test;
+#[cfg(test)]
+mod original_test;
+#[cfg(test)]
+mod originals_test;
+#[cfg(test)]
+mod placeat_test;
+#[cfg(test)]
+mod region_test;
+#[cfg(test)]
+mod repair_test;
+#[cfg(test)]
+mod roots_test;
+#[cfg(test)]
+mod structure_test;
+#[cfg(test)]
+mod verbs_test;
+
 pub use codec::*;
-pub use created::*;
+pub(crate) use created::*;
 pub use handle::*;
 pub use name::*;
 pub use originals::*;
 pub use place::*;
 pub use region::*;
 pub use repair::*;
-pub use roots::*;
+pub(crate) use roots::*;
 pub use structure::*;
 pub use unit::*;
 pub use workspace::*;
