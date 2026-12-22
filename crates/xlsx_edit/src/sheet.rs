@@ -525,7 +525,8 @@ pub(crate) fn has_r(x: &str) -> bool {
 impl Sheet {
     /// Each calls fn for every cell in rows r1..r2 and columns c1..c2 that
     /// exists as the overlay over the base leaves it, in row-major order. It
-    /// scans the base once (sheet.Scan with that band); Cell.XML is empty.
+    /// scans the base once (sheet.Scan with that band), or only the band's
+    /// rows when they are a small part of it (band_part); Cell.XML is empty.
     /// fn's error stops the walk and is returned.
     pub fn each(
         &self,
@@ -610,7 +611,11 @@ impl Sheet {
             })),
             ..Default::default()
         };
-        xlsx_sheet::scan(&self.base_text(), &opt)?;
+        match self.band_part(r1, r2) {
+            None => drop(xlsx_sheet::scan(&self.base_text(), &opt)?),
+            Some(part) if part.is_empty() => {}
+            Some(part) => drop(xlsx_sheet::scan(&part, &opt)?),
+        }
         emit_pending(CellKey {
             row: MAX_ROWS as i32 + 1,
             col: 0,
