@@ -299,6 +299,8 @@ impl Numbering {
 
     /// ListMarkers returns the rendered list label of every numbered story
     /// paragraph under scope ("1.", "a)", "•", ...) as view v counts them.
+    /// A paragraph whose label is empty has none; one whose label is not
+    /// built (MAX_ROMAN) has "".
     pub fn list_markers(&self, scope: impl Into<Option<Node>>, v: View) -> HashMap<Node, String> {
         let mut markers = HashMap::new();
         let Some(scope) = scope.into() else { return markers };
@@ -333,9 +335,11 @@ impl Numbering {
             slots.retain(|&idx, _| {
                 idx <= level || self.effective_level(num_id, idx).is_some_and(|d| d.has_rst && d.restart != level.wrapping_add(1))
             });
-            let label = self.render_label(num_id, level, slots);
-            if !label.is_empty() {
-                markers.insert(p, label);
+            match self.render_label(num_id, level, slots) {
+                Some(label) if label.is_empty() => {}
+                label => {
+                    markers.insert(p, label.unwrap_or_default());
+                }
             }
         }
         markers
@@ -346,22 +350,28 @@ impl Numbering {
     /// Bullets are "•"; the "none" format is the literal text. A text
     /// LevelTextFault refuses (%0, a placeholder above the level, a stray %)
     /// has no label: no source says what Word shows for it (ruling B26).
-    pub(crate) fn render_label(&self, num_id: &str, level: u32, counters: &BTreeMap<u32, i64>) -> String {
-        let Some(d) = self.effective_level(num_id, level) else { return String::new() };
+    /// None is a label that is not built: one that shows a Roman numeral
+    /// above MAX_ROMAN.
+    pub(crate) fn render_label(&self, num_id: &str, level: u32, counters: &BTreeMap<u32, i64>) -> Option<String> {
+        let Some(d) = self.effective_level(num_id, level) else { return Some(String::new()) };
         if d.fmt == "bullet" {
-            return "•".to_string();
+            return Some("•".to_string());
         }
         if d.fmt == "none" {
-            return gostd::strings::trim_space(&d.text).to_string();
+            return Some(gostd::strings::trim_space(&d.text).to_string());
         }
         if marker_unknown(&d.fmt, &d.text, level) {
-            return String::new();
+            return Some(String::new());
         }
-        expand_level_text(&d.text, &mut |ref_| {
+        let mut built = true;
+        let label = expand_level_text(&d.text, &mut |ref_| {
             let rd = self.effective_level(num_id, ref_)?;
             let val = counters.get(&ref_).copied().unwrap_or_else(|| self.effective_start(num_id, ref_));
-            Some(format_number(val, &rd.fmt))
-        })
+            let number = format_number(val, &rd.fmt);
+            built &= number.is_some();
+            number
+        });
+        built.then_some(label)
     }
 }
 
@@ -473,17 +483,25 @@ pub fn level_text_fault(text: &str, level: i64) -> Option<String> {
 
 /// FormatNumber formats v as a list marker shows a counter of number
 /// format f (w:numFmt): zero-padded decimal, letters or Roman numerals,
-/// and decimal for every other format.
-pub fn format_number(v: i64, f: &str) -> String {
-    match f {
+/// and decimal for every other format. It gives None for a Roman numeral
+/// above MAX_ROMAN.
+pub fn format_number(v: i64, f: &str) -> Option<String> {
+    if v > MAX_ROMAN && matches!(f, "lowerRoman" | "upperRoman") {
+        return None;
+    }
+    Some(match f {
         "decimalZero" if v < 10 => format!("0{v}"),
         "lowerLetter" => alpha(v),
         "upperLetter" => alpha(v).to_ascii_uppercase(),
         "lowerRoman" => roman(v),
         "upperRoman" => roman(v).to_ascii_uppercase(),
         _ => v.to_string(),
-    }
+    })
 }
+
+/// MAX_ROMAN is the largest number shown as a Roman numeral: a numeral
+/// has an m for every thousand, so its length follows the number.
+pub(crate) const MAX_ROMAN: i64 = 32_767;
 
 /// alpha is spreadsheet-style letters: 1 a, 26 z, 27 aa.
 pub(crate) fn alpha(v: i64) -> String {
@@ -681,8 +699,36 @@ mod tests {
             (12, "decimalZero", "12"),
             (3, "ordinal", "3"),
         ] {
-            assert_eq!(format_number(v, f), want);
+            assert_eq!(format_number(v, f).as_deref(), Some(want));
         }
+    }
+
+    /// Letters stay short for every number; a Roman numeral is built up to
+    /// MAX_ROMAN, and a label that needs a larger one is not built.
+    #[test]
+    fn large_numbers() {
+        assert_eq!(format_number(i64::MAX, "upperLetter").map(|s| s.len()), Some(14));
+        let roman = format_number(MAX_ROMAN, "lowerRoman").unwrap();
+        assert!(roman.len() == 32 + "dcclxvii".len() && roman.starts_with(&"m".repeat(32)));
+        for f in ["lowerRoman", "upperRoman"] {
+            assert_eq!(format_number(MAX_ROMAN + 1, f), None);
+            assert_eq!(format_number(i64::MAX, f), None);
+        }
+        let parse = |root: &str, body: &str| parse_xml(format!(r#"<w:{root} xmlns:w="{NSW}">{body}</w:{root}>"#).as_bytes()).unwrap();
+        let mut t = Numbering::default();
+        t.parse_numbering(&parse(
+            "numbering",
+            concat!(
+                r#"<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="32766"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%1."/></w:lvl>"#,
+                r#"<w:lvl w:ilvl="1"><w:lvlText w:val="%1.%2"/></w:lvl><w:lvl w:ilvl="2"><w:lvlText w:val="%3"/></w:lvl></w:abstractNum>"#,
+                r#"<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>"#
+            ),
+        ));
+        let body: String = ["0", "0", "0", "1", "2"].iter().map(|l| format!(r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{l}"/><w:numId w:val="1"/></w:numPr></w:pPr></w:p>"#)).collect();
+        let x = parse("document", &format!("<w:body>{body}</w:body>"));
+        let markers = t.list_markers(x.body(), View::Current);
+        let got: Vec<_> = x.paragraphs().iter().map(|p| markers[&p.node].len()).collect();
+        assert_eq!(got, [32 + "DCCLXVI.".len(), 32 + "DCCLXVII.".len(), 0, 0, 1]);
     }
 
     /// Counters restart below a counted level, a start override applies

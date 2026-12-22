@@ -1,7 +1,8 @@
 use crate::*;
 use gostd::fmt::q;
+use gostd::strings::bytes::index_byte;
 use gostd::{Error, Result};
-use ooxml_xmlscan::{decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name, valid_q_name};
+use ooxml_xmlscan::{any_byte, decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name, valid_q_name};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
@@ -389,7 +390,7 @@ impl<'a, 'v> Parser<'a, 'v> {
                     continue;
                 }
                 _ => {
-                    let end = rest.find('<').map_or(src.len(), |i| start + i);
+                    let end = index_byte(rest.as_bytes(), b'<').map_or(src.len(), |i| start + i);
                     let text = &src[start..end];
                     if at_top && !fragment {
                         let t = if start == 0 { text.strip_prefix(BOM).unwrap_or(text) } else { text };
@@ -445,8 +446,11 @@ impl<'a, 'v> Parser<'a, 'v> {
     /// checkCharData validates references and the "]]>" ban in text.
     fn check_char_data(&self, off: usize, b: &str) -> Result<()> {
         let bytes = b.as_bytes();
+        if !any_byte(bytes, |c| c == b']' || c == b'&') {
+            return Ok(());
+        }
         let mut from = 0;
-        while let Some(i) = b[from..].find(']') {
+        while let Some(i) = index_byte(&bytes[from..], b']') {
             let i = from + i;
             if bytes[i..].starts_with(b"]]>") {
                 return Err(self.errorf(off + i, "\"]]>\" in character data"));
@@ -459,7 +463,7 @@ impl<'a, 'v> Parser<'a, 'v> {
     /// checkRefs returns a SyntaxError if text b contains an invalid reference.
     fn check_refs(&self, off: usize, b: &str) -> Result<()> {
         let mut from = 0;
-        while let Some(i) = b[from..].find('&') {
+        while let Some(i) = index_byte(&b.as_bytes()[from..], b'&') {
             let i = from + i;
             let Some(n) = ref_at(&b[i..]) else {
                 return Err(self.errorf(off + i, "invalid or undefined reference"));
@@ -558,8 +562,8 @@ impl<'a, 'v> Parser<'a, 'v> {
         self.pos += len;
         let name = &self.src[start..self.pos];
         let valid = plain
-            && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-            && (colons == 0 || colons == 1 && !name.ends_with(':'));
+            && matches!(name.as_bytes(), [b'a'..=b'z' | b'A'..=b'Z' | b'_', .., c] if colons == 0 || colons == 1 && *c != b':');
+        let valid = valid || matches!(name.as_bytes(), [b'a'..=b'z' | b'A'..=b'Z' | b'_']);
         if !valid && !valid_q_name(name) {
             return Err(self.errorf(start, format!("invalid name {}", q(name))));
         }
@@ -583,7 +587,7 @@ impl<'a, 'v> Parser<'a, 'v> {
         }
         self.tag_attrs.clear();
         let mut names = HashSet::new(); // of tag_attrs, when there are many
-        let mut decls = 0;
+        let (mut decls, mut prefixed) = (0, 0);
         let self_close = loop {
             let ws_start = self.pos;
             self.skip_space();
@@ -621,14 +625,16 @@ impl<'a, 'v> Parser<'a, 'v> {
             }
             self.pos += 1;
             let src = self.src;
-            let Some(len) = src[self.pos..].find(char::from(quote)) else {
+            let Some(len) = index_byte(&src.as_bytes()[self.pos..], quote) else {
                 return Err(self.errorf(self.pos, format!("unterminated value for attribute {aname}")));
             };
             let raw = &src[self.pos..self.pos + len];
-            if let Some(i) = raw.find('<') {
-                return Err(self.errorf(self.pos + i, format!("< in value of attribute {aname}")));
+            if any_byte(raw.as_bytes(), |c| c == b'<' || c == b'&') {
+                if let Some(i) = raw.find('<') {
+                    return Err(self.errorf(self.pos + i, format!("< in value of attribute {aname}")));
+                }
+                self.check_refs(self.pos, raw)?;
             }
-            self.check_refs(self.pos, raw)?;
             if self.tag_attrs.len() == MANY_ATTRS {
                 names.extend(self.tag_attrs.iter().map(|a| a.name));
             }
@@ -640,14 +646,18 @@ impl<'a, 'v> Parser<'a, 'v> {
             if dup {
                 return Err(self.errorf(name_start, format!("duplicate attribute {aname}")));
             }
-            decls += usize::from(decl_of(aname).is_some());
+            if decl_of(aname).is_some() {
+                decls += 1;
+            } else {
+                prefixed += usize::from(aname.bytes().any(|c| c == b':'));
+            }
             self.tag_attrs.push(TagAttr { name: aname, raw });
             self.pos += len + 1;
         };
         let outer = self.scopes.len();
         if self.ns_err.is_none()
             && !matches!(self.mode, Mode::Tokens)
-            && let Err(e) = self.scopes.check_element(name, &self.tag_attrs, fragment)
+            && let Err(e) = self.scopes.check_element(name, &self.tag_attrs, (decls, prefixed), fragment)
         {
             if !matches!(self.mode, Mode::Tree { .. }) {
                 return Err(e);

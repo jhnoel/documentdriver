@@ -1,4 +1,5 @@
 use crate::*;
+use crate::resolve::Target;
 use gostd::Result;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
@@ -100,7 +101,7 @@ pub fn cells(input: &(impl opc::Input + ?Sized), req: &CellsRequest, opt: &Optio
 /// reads before. It holds the text of one sheet at a time.
 pub struct CellsReader<'a> {
     input: Rc<Vec<u8>>,
-    opt: &'a Options,
+    pub(crate) opt: &'a Options,
     book: OnceCell<Rc<Book>>,
 }
 
@@ -113,14 +114,16 @@ impl<'a> CellsReader<'a> {
     /// cells reads req. A read that fails is made again on its own, so that
     /// neither the limits an earlier read used up nor its error count.
     pub fn cells(&self, req: &CellsRequest) -> Result<CellsResult> {
-        let b = match self.book.get() {
-            Some(b) => b,
-            None => {
-                let b = open_book(&self.input, self.opt)?;
-                self.book.get_or_init(|| b)
-            }
-        };
-        read_cells(b, req, self.opt).or_else(|_| cells(&self.input, req, self.opt))
+        read_cells(self.open()?, req, self.opt).or_else(|_| cells(&self.input, req, self.opt))
+    }
+
+    /// open returns the package, opened on the first call.
+    pub(crate) fn open(&self) -> Result<&Rc<Book>> {
+        if let Some(b) = self.book.get() {
+            return Ok(b);
+        }
+        let b = open_book(&self.input, self.opt)?;
+        Ok(self.book.get_or_init(|| b))
     }
 }
 
@@ -146,7 +149,7 @@ fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsRe
     let mut res = CellsResult {
         base: b.base.clone(),
         sheet: sheet_id.clone(),
-        view: req.view.string().into(),
+        view: req.view.string(),
         values_stale: b.full_calc_on_load,
         ..empty_result()
     };
@@ -161,19 +164,10 @@ fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsRe
     let text = text.text().map_err(|err| unreadable(t.path, &sh.name, Some(&err)))?;
     let (mut r1, mut c1, mut r2, mut c2) = if t.whole { (1, 1, MAX_ROWS, MAX_COLS) } else { (t.r1, t.c1, t.r2, t.c2) };
     let rd = Rc::new(Reader {
-        conv: new_converter(b, &sh.name),
-        view: req.view,
-        limit: req.limit,
         out: res.cells.clone(),
-        pending: RefCell::default(),
-        cut_row: Cell::default(),
-        count: Cell::default(),
         group: req.group.then(Grouper::default),
         styler: req.styles.then(|| new_styler(b, &sh.name)),
-        bytes: Cell::default(),
-        max_bytes: opt.max_output(),
-        size_cut: Cell::default(),
-        marks: RefCell::default(),
+        ..new_reader(new_converter(b, &sh.name), req.view, req.limit, opt.max_output())
     });
     let scan = xlsx_sheet::ScanOptions {
         from: r1,
@@ -236,10 +230,7 @@ fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsRe
     let reached = if cut.row > 0 { u.reach(cut.row) } else { None };
     let mut cells = 0;
     if cut.row > 0 {
-        let k = marks.partition_point(|m| (m.row as i64) < cut.row);
-        let m = k.checked_sub(1).map(|k| marks[k]).unwrap_or_default();
-        res.cells.truncate(m.buf as i64, m.cells as i64);
-        cells = m.count;
+        cells = take_back(&res.cells, &marks, cut.row);
         page.r2 = page.r2.min(cut.row - 1);
     }
     let (kept, total) = u.keep(page);
@@ -256,22 +247,7 @@ fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsRe
         }
     }
     if cut.row > 0 {
-        let mut end = used.map_or(0, |(_, _, r2, _)| r2);
-        let (mut nc1, mut nc2) = (c1, c2);
-        if let Some((last, left, right)) = reached {
-            end = end.max(last);
-            if t.whole {
-                (nc1, nc2) = if used.is_some() { (nc1.min(left), nc2.max(right)) } else { (left, right) };
-            }
-        }
-        if !t.whole {
-            end = end.min(r2);
-        }
-        let next = if t.kind == RangeKind::Rows && !t.whole {
-            xlsx_model::rows(&sh.name, cut.row, end)
-        } else {
-            xlsx_model::area(&sh.name, cut.row, nc1, end, nc2)
-        };
+        let (end, next) = rest_of(&t, &sh.name, cut.row, used, reached, SheetBox { r1, c1, r2, c2 });
         let why = if cut.size_cut { format!("at the {} MiB output limit", opt.max_output() >> 20) } else { "at --limit".to_string() };
         let mut lists = listed_note(kept, total);
         if !lists.is_empty() {
@@ -312,6 +288,38 @@ fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsRe
     res.notes = b.notes.list();
     opt.mark("cells scanned");
     Ok(res)
+}
+
+/// take_back removes from out the cells of the rows from cut_row, given the
+/// marks of its rows, and returns how many entries the rows before count.
+pub(crate) fn take_back(out: &CellMap, marks: &[RowMark], cut_row: i64) -> i32 {
+    let k = marks.partition_point(|m| (m.row as i64) < cut_row);
+    let m = k.checked_sub(1).map(|k| marks[k]).unwrap_or_default();
+    out.truncate(m.buf as i64, m.cells as i64);
+    m.count
+}
+
+/// rest_of is what a read of t on the sheet name, cut at cut_row, leaves: its
+/// last row and its address. used is the sheet's used range, reached what
+/// the units still reach (PageUnits::reach) and rect the cells read.
+pub(crate) fn rest_of(t: &Target, name: &str, cut_row: i64, used: Option<(i64, i64, i64, i64)>, reached: Option<(i64, i64, i64)>, rect: SheetBox) -> (i64, String) {
+    let mut end = used.map_or(0, |(_, _, r2, _)| r2);
+    let (mut c1, mut c2) = (rect.c1, rect.c2);
+    if let Some((last, left, right)) = reached {
+        end = end.max(last);
+        if t.whole {
+            (c1, c2) = if used.is_some() { (c1.min(left), c2.max(right)) } else { (left, right) };
+        }
+    }
+    if !t.whole {
+        end = end.min(rect.r2);
+    }
+    let next = if t.kind == RangeKind::Rows && !t.whole {
+        xlsx_model::rows(name, cut_row, end)
+    } else {
+        xlsx_model::area(name, cut_row, c1, end, c2)
+    };
+    (end, next)
 }
 
 /// empty_result is a result with nothing in it.
@@ -390,6 +398,26 @@ pub(crate) struct RowMark {
     pub(crate) bytes: i32,
 }
 
+/// new_reader returns the state of a read of at most limit entries and
+/// max_bytes of output in view, with neither groups nor styles.
+pub(crate) fn new_reader(conv: Rc<Converter>, view: View, limit: i64, max_bytes: i64) -> Reader {
+    Reader {
+        conv,
+        view,
+        limit,
+        out: Rc::default(),
+        pending: RefCell::default(),
+        cut_row: Cell::default(),
+        count: Cell::default(),
+        group: None,
+        styler: None,
+        bytes: Cell::default(),
+        max_bytes,
+        size_cut: Cell::default(),
+        marks: RefCell::default(),
+    }
+}
+
 gostd::sentinel! {
     /// errRowTooLarge stops a read whose first row alone passes the output
     /// budget.
@@ -417,18 +445,28 @@ impl Reader {
     /// limit, add it. It returns sheet.ErrStopRows when the limit cuts.
     pub(crate) fn row(&self, sr: &xlsx_sheet::Row) -> Result<()> {
         self.conv.ix.replace(sr.index.clone());
+        self.cells(sr.num, &sr.cells)?;
+        if let Some(styler) = &self.styler {
+            styler.row(sr);
+        }
+        Ok(())
+    }
+
+    /// cells is row for the cells of row num, once conv has its index and
+    /// but for the styles.
+    pub(crate) fn cells(&self, num: i64, cells: &[xlsx_sheet::RawCell]) -> Result<()> {
         let mut pending = self.pending.take();
         pending.clear();
-        let res = self.add_row(sr, &mut pending);
+        let res = self.add_row(num, cells, &mut pending);
         self.pending.replace(pending);
         res
     }
 
-    /// add_row is row with the emptied pending list, which it leaves filled
+    /// add_row is cells with the emptied pending list, which it leaves filled
     /// when the row is not added.
-    fn add_row(&self, sr: &xlsx_sheet::Row, pending: &mut Vec<PendingCell>) -> Result<()> {
+    fn add_row(&self, num: i64, cells: &[xlsx_sheet::RawCell], pending: &mut Vec<PendingCell>) -> Result<()> {
         let mut row_bytes = 0;
-        for rc in &sr.cells {
+        for rc in cells {
             let Some(e) = self.conv.entry(rc).filter(|e| e.shown(self.view)) else { continue };
             row_bytes += entry_size(&e);
             let shared = rc.f.present && rc.f.type_ == xlsx_sheet::FormulaType::Shared && rc.f.siok && !e.formula.is_empty();
@@ -438,14 +476,14 @@ impl Reader {
                 if self.count.get() == 0 {
                     return Err(err_row_too_large());
                 }
-                self.cut_row.set(sr.num);
+                self.cut_row.set(num);
                 self.size_cut.set(true);
                 return Err(xlsx_sheet::err_stop_rows());
             }
         }
         let count = self.count.get() + pending.len() as i64;
         if self.limit > 0 && self.count.get() > 0 && count > self.limit {
-            self.cut_row.set(sr.num);
+            self.cut_row.set(num);
             return Err(xlsx_sheet::err_stop_rows());
         }
         self.bytes.set(self.bytes.get() + row_bytes);
@@ -459,16 +497,13 @@ impl Reader {
         // Rows are at most 1,048,576 and the totals are bounded by the output
         // budget.
         let mark = RowMark {
-            row: sr.num as i32,
+            row: num as i32,
             count: count as i32,
             buf: self.out.buf_len() as i32,
             cells: self.out.len() as i32,
             bytes: self.bytes.get() as i32,
         };
         self.marks.borrow_mut().push(mark);
-        if let Some(styler) = &self.styler {
-            styler.row(sr);
-        }
         Ok(())
     }
 }

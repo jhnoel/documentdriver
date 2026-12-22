@@ -103,10 +103,11 @@ pub const PREFIX_PARAM: &str = "_xlpm.";
 /// ignoring case.
 pub fn split_prefix(name: &str) -> (&str, &str) {
     for p in [PREFIX_WORKSHEET, PREFIX_FUTURE, PREFIX_PARAM] {
-        if let Some(head) = name.get(..p.len()) {
-            if name.len() > p.len() && strings::equal_fold(head, p) {
-                return (head, &name[p.len()..]);
-            }
+        if let Some(head) = name.get(..p.len())
+            && name.len() > p.len()
+            && strings::equal_fold(head, p)
+        {
+            return (head, &name[p.len()..]);
         }
     }
     ("", name)

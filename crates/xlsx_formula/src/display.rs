@@ -168,30 +168,32 @@ impl<'a> Disp<'_, 'a> {
         };
         let base = strip_func_prefix(rest);
         let anchor = equal_fold(base, "ANCHORARRAY");
-        if pre.text.is_empty() && (anchor || equal_fold(base, "SINGLE")) && self.toks.get(self.i + 1).is_some_and(|t| t.kind == Kind::LParen) {
-            if let Ok(cl) = usize::try_from(closes_at(self.toks, self.i as i64 + 1)) {
-                let arg = &self.toks[self.i + 2..cl];
-                if anchor && arg.len() == 1 && is_ref_arg(&arg[0]) {
-                    self.changed = true;
-                    self.count("anchorarray");
-                    self.b.push_str(arg[0].text);
-                    self.b.push('#');
-                    self.i = cl + 1;
-                    return;
+        if pre.text.is_empty()
+            && (anchor || equal_fold(base, "SINGLE"))
+            && self.toks.get(self.i + 1).is_some_and(|t| t.kind == Kind::LParen)
+            && let Ok(cl) = usize::try_from(closes_at(self.toks, self.i as i64 + 1))
+        {
+            let arg = &self.toks[self.i + 2..cl];
+            if anchor && arg.len() == 1 && is_ref_arg(&arg[0]) {
+                self.changed = true;
+                self.count("anchorarray");
+                self.b.push_str(arg[0].text);
+                self.b.push('#');
+                self.i = cl + 1;
+                return;
+            }
+            if !anchor && single_arg(arg) {
+                self.changed = true;
+                self.count("single");
+                let text = self.render_slice(arg);
+                self.b.push('@');
+                if self_contained(arg) {
+                    self.b.push_str(&text);
+                } else {
+                    self.b.extend(["(", &text, ")"]);
                 }
-                if !anchor && single_arg(arg) {
-                    self.changed = true;
-                    self.count("single");
-                    let text = self.render_slice(arg);
-                    self.b.push('@');
-                    if self_contained(arg) {
-                        self.b.push_str(&text);
-                    } else {
-                        self.b.extend(["(", &text, ")"]);
-                    }
-                    self.i = cl + 1;
-                    return;
-                }
+                self.i = cl + 1;
+                return;
             }
         }
         if base != rest {

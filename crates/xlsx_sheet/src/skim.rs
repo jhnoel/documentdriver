@@ -52,17 +52,17 @@ impl Scanner<'_, '_> {
                     depth += 1;
                     if depth == 1 {
                         row_ok = false;
-                        if self.lex_main(src, t, "row") {
-                            if let Some(r) = skim_row(src, t, last_row) {
-                                (row, row_ok, last_row, last_col) = (r, true, r, 0);
-                            }
+                        if self.lex_main(src, t, "row")
+                            && let Some(r) = skim_row(src, t, last_row)
+                        {
+                            (row, row_ok, last_row, last_col) = (r, true, r, 0);
                         }
                     } else if depth == 2 && row_ok {
                         cell_ok = false;
-                        if self.lex_main(src, t, "c") {
-                            if let Some(c) = skim_cell(src, t, row, last_col) {
-                                (col, cell_ok, last_col, cell_has) = (c, true, c, false);
-                            }
+                        if self.lex_main(src, t, "c")
+                            && let Some(c) = skim_cell(src, t, row, last_col)
+                        {
+                            (col, cell_ok, last_col, cell_has) = (c, true, c, false);
                         }
                     } else if depth == 3
                         && cell_ok

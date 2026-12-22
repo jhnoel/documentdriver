@@ -185,10 +185,10 @@ pub(crate) fn ref_end(s: &str, i: i64) -> i64 {
     }
     if r.kind == RangeKind::Cells && !r.single {
         // "A1:B2x": the area is not a reference, but A1 may still be.
-        if let Some((_, e)) = scan_cell(s, i) {
-            if ref_boundary(s, e) {
-                return e;
-            }
+        if let Some((_, e)) = scan_cell(s, i)
+            && ref_boundary(s, e)
+        {
+            return e;
         }
     }
     0
