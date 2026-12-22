@@ -66,42 +66,60 @@ func Isolate(h *core.Handle, s Span, ids ...func() (string, error)) (*Isolated, 
 	if len(ids) > 0 {
 		fresh = ids[0]
 	}
-	if n := Read(s.Para).Len(); s.Start < 0 || s.End < s.Start || s.End > n {
-		return nil, fmt.Errorf("%w: [%d, %d) of %d characters", ErrRange, s.Start, s.End, n)
+	iso, _, err := IsolateIn(h, Read(s.Para), s, fresh)
+	return iso, err
+}
+
+// IsolateIn is Isolate given para, the reading of s.Para as it stands,
+// and returns the reading after it: para itself when nothing had to be
+// split. ids may be nil.
+func IsolateIn(h *core.Handle, para *Para, s Span, ids func() (string, error)) (*Isolated, *Para, error) {
+	if n := para.Len(); s.Start < 0 || s.End < s.Start || s.End > n {
+		return nil, nil, fmt.Errorf("%w: [%d, %d) of %d characters", ErrRange, s.Start, s.End, n)
 	}
 	// Every refusal is found before anything changes.
-	if err := mixed(Read(s.Para), s); err != nil {
-		return nil, err
+	if err := mixed(para, s); err != nil {
+		return nil, nil, err
 	}
 	for _, dry := range []bool{true, false} {
-		if err := cut(h, fresh, s.Para, s.End, true, dry); err != nil {
-			return nil, err
+		changed, err := cut(h, ids, para, s.End, true, dry)
+		if err != nil {
+			return nil, nil, err
 		}
-		if !s.Empty() {
-			if err := cut(h, fresh, s.Para, s.Start, false, dry); err != nil {
-				return nil, err
-			}
+		if changed {
+			para = Read(s.Para)
+		}
+		if s.Empty() {
+			continue
+		}
+		if changed, err = cut(h, ids, para, s.Start, false, dry); err != nil {
+			return nil, nil, err
+		}
+		if changed {
+			para = Read(s.Para)
 		}
 	}
 	if s.Empty() {
-		return &Isolated{Span: s}, nil
+		return &Isolated{Span: s}, para, nil
 	}
-	units, err := unitsOf(Read(s.Para), s)
+	units, err := unitsOf(para, s)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return &Isolated{Span: s, Units: units}, nil
+	return &Isolated{Span: s, Units: units}, para, nil
 }
 
 // cut makes all-view offset off a run boundary. end says which side is
 // the span's inside: the characters before off (an end) or after it (a
-// start); markers at off go to the other side.
+// start); markers at off go to the other side. para is the paragraph as
+// it stands; changed reports whether cut split a run of it, so that it
+// must be read again.
 // With dry set it only checks that the split is possible.
-func cut(h *core.Handle, ids func() (string, error), p *tree.Node, off int, end, dry bool) error {
-	segs := Read(p).Segs
-	for _, s := range segs {
-		if s.Start < off && off < s.End {
-			return splitInside(h, ids, p, s, off, dry)
+func cut(h *core.Handle, ids func() (string, error), para *Para, off int, end, dry bool) (changed bool, err error) {
+	p, segs := para.Node, para.Segs
+	for i := range segs {
+		if s := &segs[i]; s.Start < off && off < s.End {
+			return splitInside(h, ids, p, *s, off, dry)
 		}
 	}
 	var before, after *model.Segment
@@ -124,7 +142,7 @@ func cut(h *core.Handle, ids func() (string, error), p *tree.Node, off int, end,
 	case after != nil:
 		return splitAround(h, ids, p, *after, false, dry)
 	}
-	return nil
+	return false, nil
 }
 
 // isRPr reports whether n is a run properties element.
@@ -173,11 +191,12 @@ func inAlternate(n, top *tree.Node) bool {
 
 // splitAround splits leaf s's run right after the run child holding it
 // (after) or right before it, when the run holds other content on that
-// side. A leaf outside any run (an equation) is already a boundary.
-func splitAround(h *core.Handle, ids func() (string, error), p *tree.Node, s model.Segment, after, dry bool) error {
+// side. A leaf outside any run (an equation) is already a boundary. split
+// reports whether it split the run.
+func splitAround(h *core.Handle, ids func() (string, error), p *tree.Node, s model.Segment, after, dry bool) (split bool, err error) {
 	run := s.Run
 	if run == nil {
-		return nil
+		return false, nil
 	}
 	child := runChild(run, s.Leaf)
 	kids := run.Children()
@@ -188,33 +207,34 @@ func splitAround(h *core.Handle, ids func() (string, error), p *tree.Node, s mod
 		rest, at = kids[i+1:], i+1
 	}
 	if !slices.ContainsFunc(rest, func(c *tree.Node) bool { return model.IsElement(c) && !isRPr(c) }) {
-		return nil
+		return false, nil
 	}
 	if err := splittable(run, p, at); err != nil || dry {
-		return err
+		return false, err
 	}
 	right, err := h.SplitAt(run, at, isRPr)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return renumberCopy(h, ids, right)
+	return true, renumberCopy(h, ids, right)
 }
 
 // splitInside splits text leaf s at all-view offset off, then its run
 // between the halves. A leaf outside a run is stray, with no offsets
-// (model.BuildSegments), or a one-character equation: never split.
-func splitInside(h *core.Handle, ids func() (string, error), p *tree.Node, s model.Segment, off int, dry bool) error {
+// (model.BuildSegments), or a one-character equation: never split. split
+// reports whether it split them.
+func splitInside(h *core.Handle, ids func() (string, error), p *tree.Node, s model.Segment, off int, dry bool) (split bool, err error) {
 	switch {
 	case inAlternate(s.Leaf, p):
-		return ErrAlternateContent
+		return false, ErrAlternateContent
 	case s.Leaf.Parent() != s.Run, s.Leaf.Text() != s.Text:
 		// Nested below the run, or text the read model normalises
 		// differently (a CR in CDATA): no split point to trust.
-		return ErrNestedLeaf
+		return false, ErrNestedLeaf
 	}
 	// The run splits right after the leaf's left half.
 	if err := splittable(s.Run, p, slices.Index(s.Run.Children(), s.Leaf)+1); err != nil || dry {
-		return err
+		return false, err
 	}
 	b := 0
 	for range off - s.Start {
@@ -223,19 +243,19 @@ func splitInside(h *core.Handle, ids func() (string, error), p *tree.Node, s mod
 	}
 	right, err := h.SplitText(s.Leaf, b)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, half := range []*tree.Node{s.Leaf, right} {
 		if err := preserveSpace(h, half); err != nil {
-			return err
+			return false, err
 		}
 	}
 	kids := s.Run.Children()
 	half, err := h.SplitAt(s.Run, slices.Index(kids, right), isRPr)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return renumberCopy(h, ids, half)
+	return true, renumberCopy(h, ids, half)
 }
 
 // preserveSpace marks a text half whose text starts or ends with white
@@ -259,28 +279,51 @@ func mixed(p *Para, s Span) error {
 	if s.Empty() {
 		return nil
 	}
-	in, out := map[*tree.Node]bool{}, map[*tree.Node]bool{}
-	for _, g := range p.Segs {
-		if g.Start == g.End {
+	// The elements a split may not cut that hold a character of the span,
+	// in document order, and the refusal of each; most spans have none.
+	var held []*tree.Node
+	var faults map[*tree.Node]error
+	inside := func(g *model.Segment) bool { return g.Start >= s.Start && g.End <= s.End }
+	for i := range p.Segs {
+		g := &p.Segs[i]
+		if g.Start == g.End || !inside(g) {
 			continue
-		}
-		m := out
-		if g.Start >= s.Start && g.End <= s.End {
-			m = in
 		}
 		for a := g.Leaf.Parent(); a != nil && a != p.Node; a = a.Parent() {
-			m[a] = true
+			var fault error
+			switch {
+			case model.IsLocal(a, "AlternateContent") || inAlternate(a, p.Node):
+				fault = ErrAlternateContent
+			case model.Classify(a) == model.KindUnknown:
+				fault = ErrUnknown
+			default:
+				continue
+			}
+			if faults[a] == nil {
+				if faults == nil {
+					faults = map[*tree.Node]error{}
+				}
+				faults[a] = fault
+				held = append(held, a)
+			}
 		}
 	}
-	for a := range in {
-		if !out[a] {
+	if held == nil {
+		return nil
+	}
+	cut := map[*tree.Node]bool{}
+	for i := range p.Segs {
+		g := &p.Segs[i]
+		if g.Start == g.End || inside(g) {
 			continue
 		}
-		if model.IsLocal(a, "AlternateContent") || inAlternate(a, p.Node) {
-			return ErrAlternateContent
+		for a := g.Leaf.Parent(); a != nil && a != p.Node; a = a.Parent() {
+			cut[a] = true
 		}
-		if model.Classify(a) == model.KindUnknown {
-			return ErrUnknown
+	}
+	for _, a := range held {
+		if cut[a] {
+			return faults[a]
 		}
 	}
 	return nil
@@ -301,23 +344,41 @@ func HoldsStray(p *Para, s Span) bool {
 // unitsOf returns the maximal elements wholly inside span s of an isolated
 // paragraph.
 func unitsOf(p *Para, s Span) ([]*tree.Node, error) {
-	type count struct{ in, out int }
-	counts := map[*tree.Node]*count{}
-	for _, g := range p.Segs {
-		if g.Start == g.End {
+	// Each element on the way from the paragraph to a character of the
+	// span, and whether it holds a character outside it too. The span's
+	// characters are consecutive, so an element that holds none of them
+	// and lies between two of them holds no character at all.
+	parted := map[*tree.Node]bool{}
+	var first, last *tree.Node // the paragraph's children that hold the span's ends
+	for i := range p.Segs {
+		g := &p.Segs[i]
+		if g.Start == g.End || g.Start < s.Start || g.End > s.End {
 			continue
 		}
-		inside := g.Start >= s.Start && g.End <= s.End
 		for a := g.Leaf; a != nil && a != p.Node; a = a.Parent() {
-			c := counts[a]
-			if c == nil {
-				c = &count{}
-				counts[a] = c
+			if _, ok := parted[a]; ok {
+				break
 			}
-			if inside {
-				c.in++
-			} else {
-				c.out++
+			parted[a] = false
+			if a.Parent() == p.Node {
+				last = a
+				if first == nil {
+					first = a
+				}
+			}
+		}
+	}
+	if first == nil {
+		return nil, nil
+	}
+	for i := range p.Segs {
+		g := &p.Segs[i]
+		if g.Start == g.End || g.Start >= s.Start && g.End <= s.End {
+			continue
+		}
+		for a := g.Leaf; a != nil && a != p.Node; a = a.Parent() {
+			if _, ok := parted[a]; ok {
+				parted[a] = true
 			}
 		}
 	}
@@ -326,49 +387,46 @@ func unitsOf(p *Para, s Span) ([]*tree.Node, error) {
 		zero bool
 	}
 	var ents []entry
-	var walk func(n *tree.Node) error
-	walk = func(n *tree.Node) error {
-		for c := range n.ChildrenSeq() {
-			if !model.IsElement(c) {
-				continue
+	var walk func(from, to *tree.Node) error
+	walk = func(from, to *tree.Node) error {
+		for c := from; c != nil; c = c.NextSibling() {
+			if model.IsElement(c) {
+				switch model.Classify(c) {
+				case model.KindProps, model.KindStory:
+				default:
+					switch out, in := parted[c]; {
+					case !out:
+						ents = append(ents, entry{c, !in})
+					case model.IsLocal(c, "AlternateContent"):
+						return ErrAlternateContent
+					case model.Classify(c) == model.KindUnknown:
+						return ErrUnknown
+					default:
+						if err := walk(c.FirstChild(), nil); err != nil {
+							return err
+						}
+					}
+				}
 			}
-			switch model.Classify(c) {
-			case model.KindProps, model.KindStory:
-				continue
-			}
-			k := counts[c]
-			switch {
-			case k == nil:
-				ents = append(ents, entry{c, true})
-			case k.out == 0:
-				ents = append(ents, entry{c, false})
-			case k.in > 0:
-				if model.IsLocal(c, "AlternateContent") {
-					return ErrAlternateContent
-				}
-				if model.Classify(c) == model.KindUnknown {
-					return ErrUnknown
-				}
-				if err := walk(c); err != nil {
-					return err
-				}
+			if c == to {
+				break
 			}
 		}
 		return nil
 	}
-	if err := walk(p.Node); err != nil {
+	if err := walk(first, last); err != nil {
 		return nil, err
 	}
-	first := slices.IndexFunc(ents, func(e entry) bool { return !e.zero })
-	if first < 0 {
+	begin := slices.IndexFunc(ents, func(e entry) bool { return !e.zero })
+	if begin < 0 {
 		return nil, nil
 	}
-	last := len(ents) - 1
-	for ents[last].zero {
-		last--
+	end := len(ents) - 1
+	for ents[end].zero {
+		end--
 	}
-	out := make([]*tree.Node, 0, last-first+1)
-	for _, e := range ents[first : last+1] {
+	out := make([]*tree.Node, 0, end-begin+1)
+	for _, e := range ents[begin : end+1] {
 		out = append(out, e.n)
 	}
 	return out, nil

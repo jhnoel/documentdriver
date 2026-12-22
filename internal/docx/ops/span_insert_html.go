@@ -85,7 +85,7 @@ func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece, field
 	if err != nil {
 		return err
 	}
-	if err := rubyGuard(t.p, t.id, span.Span{Para: t.p, Start: off, End: off}, field); err != nil {
+	if err := rubyGuard(para, t.id, span.Span{Para: t.p, Start: off, End: off}, field); err != nil {
 		return err
 	}
 	write := env.noteWriter(t.part, t.p, t.id)

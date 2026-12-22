@@ -144,7 +144,7 @@ func (p *Para) Find(v model.View, needle string) []Match {
 	if needle == "" {
 		return nil
 	}
-	text := p.Text(v)
+	text, to := p.Text(v), p.toAll(v)
 	n := utf8.RuneCountInString(needle)
 	var out []Match
 	from, chars := 0, 0
@@ -154,11 +154,7 @@ func (p *Para) Find(v model.View, needle string) []Match {
 			return out
 		}
 		chars += utf8.RuneCountInString(text[from : from+i])
-		s, err := p.Select(v, chars, chars+n)
-		if err != nil {
-			return out // unreachable: a match lies inside the text
-		}
-		out = append(out, Match{chars, chars + n, s})
+		out = append(out, Match{chars, chars + n, Span{p.Node, to[chars], to[chars+n-1] + 1}})
 		chars += n
 		from += i + len(needle)
 	}

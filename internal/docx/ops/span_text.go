@@ -124,15 +124,15 @@ func checkWith(field, with string) error {
 	return nil
 }
 
-// commentSpans returns the all-view ranges of paragraph p the comment
+// commentSpans returns the all-view ranges of paragraph para the comment
 // ranges in it cover (typed.rs comment_spans, at any depth).
-func commentSpans(p *tree.Node) [][2]int {
-	segs := span.Read(p).Segs
+func commentSpans(para *span.Para) [][2]int {
+	segs := para.Segs
 	var out [][2]int
 	open := map[string]int{}
 	k := 0
 	off := 0
-	p.Walk(func(n *tree.Node) bool {
+	para.Node.Walk(func(n *tree.Node) bool {
 		for k < len(segs) && segs[k].Leaf == n {
 			off = segs[k].End
 			k++
@@ -151,16 +151,17 @@ func commentSpans(p *tree.Node) [][2]int {
 	return out
 }
 
-// directGuard is the direct-mode refusal of a selection that overlaps a
-// tracked change or a comment range (docxdriver's untracked replacement
-// guards; OpDef.DirectGuards).
-func directGuard(p *tree.Node, id string, s span.Span, field string) error {
-	for _, g := range span.Read(p).Segs {
+// directGuard is the direct-mode refusal of a selection of para that
+// overlaps a tracked change or a comment range (docxdriver's untracked
+// replacement guards; OpDef.DirectGuards). comments are para's
+// commentSpans.
+func directGuard(para *span.Para, comments [][2]int, id string, s span.Span, field string) error {
+	for _, g := range para.Segs {
 		if g.Start < s.End && g.End > s.Start && g.Wrap != model.WrapNone {
 			return reject("operation_failed", field, "blocked in paragraph %s: the selection overlaps existing tracked changes — untracked replacement requires accepting or rejecting them first", id)
 		}
 	}
-	for _, c := range commentSpans(p) {
+	for _, c := range comments {
 		if s.Start < c[1] && s.End > c[0] {
 			return reject("operation_failed", field, "blocked in paragraph %s: the selection intersects a comment range — untracked replacement requires removing or resolving the comment first", id)
 		}
@@ -168,52 +169,56 @@ func directGuard(p *tree.Node, id string, s span.Span, field string) error {
 	return nil
 }
 
-// isolate isolates s through t's handle, as an operation's refusal; a
+// isolate isolates s through t's handle, given para, the reading of the
+// paragraph as it stands, and returns the reading after it. A failure is
+// an operation's refusal; a
 // span with content outside a run between its characters
 // (span.HoldsStray) is unreadable_target (ruling B89).
-func (t *textTarget) isolate(s span.Span, field string) (*span.Isolated, error) {
-	if span.HoldsStray(span.Read(t.p), s) {
-		return nil, reject("unreadable_target", field, "blocked in paragraph %s: the selection spans content outside a run, which read does not show and no operation edits; select the text on one side of it", t.id)
+func (t *textTarget) isolate(para *span.Para, s span.Span, field string) (*span.Isolated, *span.Para, error) {
+	if span.HoldsStray(para, s) {
+		return nil, nil, reject("unreadable_target", field, "blocked in paragraph %s: the selection spans content outside a run, which read does not show and no operation edits; select the text on one side of it", t.id)
 	}
-	iso, err := span.Isolate(t.h, s, t.ids)
+	iso, para, err := span.IsolateIn(t.h, para, s, t.ids)
 	if err != nil {
 		if errors.Is(err, span.ErrRange) {
-			return nil, err
+			return nil, nil, err
 		}
-		return nil, refuseAt("operation_failed", field, "blocked in paragraph "+t.id+": the selection cannot be isolated", isolationFault(err))
+		return nil, nil, refuseAt("operation_failed", field, "blocked in paragraph "+t.id+": the selection cannot be isolated", isolationFault(err))
 	}
-	return iso, nil
+	return iso, para, nil
 }
 
 // checkSelection refuses a selection a replacement may not touch: a
 // ruby's text, or an insertion point inside a ruby (rubyGuard), a
 // blocking structure (a comment, field, drawing, note or content
 // control) in it, and in direct mode a tracked change or comment range
-// it overlaps.
-func (env *Env) checkSelection(t *textTarget, s span.Span, field string) error {
-	if err := rubyGuard(t.p, t.id, s, field); err != nil {
-		return err
+// it overlaps. para is the reading of t's paragraph as it stands; the
+// result is the reading after the selection was isolated. comments are
+// its commentSpans, for direct mode.
+func (env *Env) checkSelection(t *textTarget, para *span.Para, comments [][2]int, s span.Span, field string) (*span.Para, error) {
+	if err := rubyGuard(para, t.id, s, field); err != nil {
+		return nil, err
 	}
 	if s.Empty() {
-		return nil
+		return para, nil
 	}
 	if env.Mode == ModeDirect {
-		if err := directGuard(t.p, t.id, s, field); err != nil {
-			return err
+		if err := directGuard(para, comments, t.id, s, field); err != nil {
+			return nil, err
 		}
 	}
-	iso, err := t.isolate(s, field)
+	iso, para, err := t.isolate(para, s, field)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	label, _, bad := iso.Blocker()
 	if !bad {
 		label, _, bad = iso.Crossed()
 	}
 	if bad {
-		return reject("operation_failed", field, "blocked in paragraph %s: the selection crosses a %s that cannot be safely preserved — update, resolve, or remove it before editing this content", t.id, label)
+		return nil, reject("operation_failed", field, "blocked in paragraph %s: the selection crosses a %s that cannot be safely preserved — update, resolve, or remove it before editing this content", t.id, label)
 	}
-	return nil
+	return para, nil
 }
 
 // editText applies edits (non-overlapping, in final-view offsets of t's
@@ -223,32 +228,42 @@ func (env *Env) checkSelection(t *textTarget, s span.Span, field string) error {
 // (checkSelection) before any is applied, right to left so the offsets
 // of those to the left stay valid.
 func (env *Env) editText(t *textTarget, edits []textEdit) error {
-	current := []rune(span.Read(t.p).Text(model.Current))
+	para := span.Read(t.p)
+	current := []rune(para.Text(model.Current))
 	var live []textEdit
 	for _, e := range edits {
 		if string(current[e.cs:e.ce]) != e.with {
 			live = append(live, e)
 		}
 	}
+	// Isolating a selection splits runs and moves no all-view offset, so
+	// the comment ranges are read once.
+	var comments [][2]int
+	if env.Mode == ModeDirect && len(live) > 0 {
+		comments = commentSpans(para)
+	}
 	for _, e := range live {
-		if err := env.checkSelection(t, selectionOf(t.p, e), e.sel); err != nil {
+		var err error
+		if para, err = env.checkSelection(t, para, comments, selectionOf(para, e), e.sel); err != nil {
 			return err
 		}
 	}
 	sort.Slice(live, func(i, j int) bool { return live[i].cs > live[j].cs })
 	for _, e := range live {
-		if err := env.replaceRange(t, e); err != nil {
+		if err := env.replaceRange(t, para, e); err != nil {
 			return err
 		}
+		para = span.Read(t.p)
 	}
 	return nil
 }
 
 // replaceRange applies one edit: the word diff between the selected text
 // and with, each change a tracked deletion and insertion (right to left).
-func (env *Env) replaceRange(t *textTarget, e textEdit) error {
+// para is the reading of t's paragraph as it stands.
+func (env *Env) replaceRange(t *textTarget, para *span.Para, e textEdit) error {
 	field := e.field
-	old := []rune(span.Read(t.p).Text(model.Current))[e.cs:e.ce]
+	old := []rune(para.Text(model.Current))[e.cs:e.ce]
 	repl := []rune(e.with)
 	changes, err := span.WordDiff(old, repl)
 	if errors.Is(err, span.ErrDiffTooLarge) {
@@ -265,9 +280,11 @@ func (env *Env) replaceRange(t *textTarget, e textEdit) error {
 			return reject("operation_failed", field, "blocked in paragraph %s: %s holds U+FFFC where the selection has no object — %s is plain text and cannot create an equation or other object", t.id, field, field)
 		}
 	}
-	for _, c := range slices.Backward(changes) {
-
-		if err := env.change(t, e.cs+c.A, e.cs+c.B, string(repl[c.C:c.D]), e.sel); err != nil {
+	for i, c := range slices.Backward(changes) {
+		if i < len(changes)-1 { // the change before this one wrote
+			para = span.Read(t.p)
+		}
+		if err := env.change(t, para, e.cs+c.A, e.cs+c.B, string(repl[c.C:c.D]), e.sel); err != nil {
 			return err
 		}
 	}
@@ -281,9 +298,8 @@ func (env *Env) replaceRange(t *textTarget, e textEdit) error {
 // gives "<b>words</b>"). Replacing, the text goes where the first
 // replaced character was: after the replaced characters that share its
 // hyperlink, inside that hyperlink when it has one (firstCharacterRange,
-// rulings B8).
-func (env *Env) change(t *textTarget, a, b int, text, field string) error {
-	para := span.Read(t.p)
+// rulings B8). para is the reading of t's paragraph as it stands.
+func (env *Env) change(t *textTarget, para *span.Para, a, b int, text, field string) error {
 	like := typingRPr(para, a, a < b)
 	var point int
 	var link *tree.Node
@@ -293,14 +309,13 @@ func (env *Env) change(t *textTarget, a, b int, text, field string) error {
 		if err != nil {
 			return err
 		}
-		iso, err := t.isolate(s, field)
+		iso, cut, err := t.isolate(para, s, field)
 		if err != nil {
 			return err
 		}
-		if u := iso.Unknown(); len(u) > 0 && textUnder(span.Read(t.p), u) {
+		if u := iso.Unknown(); len(u) > 0 && textUnder(cut, u) {
 			return reject("operation_failed", field, "blocked in paragraph %s: the replaced text is inside content the engine does not know (%s); it is left as it is", t.id, u[0].Name())
 		}
-		cut := span.Read(t.p)
 		end, in := firstCharacterRange(cut, s)
 		own, ownBefore := ownChars(env, cut, s), ownChars(env, cut, span.Span{Para: s.Para, Start: s.Start, End: end})
 		if err := env.Rev.DeleteUnits(t.h, iso.Units); err != nil {
@@ -480,9 +495,8 @@ func isAlternate(n *tree.Node) bool {
 // edited in place); another author's revision wrapper the point falls
 // inside is split there, the second half taking a fresh id, so the new
 // insertion never nests in it; mc:AlternateContent and unknown elements
-// are kept whole.
-func (env *Env) placement(t *textTarget, off int, stay *tree.Node) (parent, before *tree.Node, err error) {
-	para := span.Read(t.p)
+// are kept whole. para is the reading of the paragraph as it stands.
+func (env *Env) placement(t *textTarget, para *span.Para, off int, stay *tree.Node) (parent, before *tree.Node, err error) {
 	var left, right *model.Segment
 	for i := range para.Segs {
 		s := &para.Segs[i]
@@ -593,10 +607,11 @@ type runPiece struct {
 // insertion beside it). An insertion point that cannot be isolated is
 // refused at field, the field that placed it. stay is placement's.
 func (env *Env) insertRuns(t *textTarget, off int, stay *tree.Node, pieces []runPiece, like *tree.Node, join bool, field string) error {
-	if _, err := span.Isolate(t.h, span.Span{Para: t.p, Start: off, End: off}, t.ids); err != nil {
+	_, para, err := span.IsolateIn(t.h, span.Read(t.p), span.Span{Para: t.p, Start: off, End: off}, t.ids)
+	if err != nil {
 		return refuseAt("operation_failed", field, "blocked in paragraph "+t.id+": the insertion point cannot be isolated", isolationFault(err))
 	}
-	parent, before, err := env.placement(t, off, stay)
+	parent, before, err := env.placement(t, para, off, stay)
 	if err != nil {
 		return err
 	}
@@ -681,9 +696,10 @@ func spanFind(p *tree.Node, sel string) []span.Match {
 	return span.Read(p).Find(model.Current, sel)
 }
 
-// selectionOf is the all-view span of edit e (a point for an insertion).
-func selectionOf(p *tree.Node, e textEdit) span.Span {
-	para := span.Read(p)
+// selectionOf is the all-view span in para of edit e (a point for an
+// insertion).
+func selectionOf(para *span.Para, e textEdit) span.Span {
+	p := para.Node
 	if e.cs == e.ce {
 		off, err := para.Point(model.Current, e.cs)
 		if err != nil {

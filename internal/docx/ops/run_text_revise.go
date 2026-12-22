@@ -186,10 +186,10 @@ func (o *ReviseText) Run(env *Env) error {
 	var story *core.Handle
 	for r, reg := range regions {
 		var edits []textEdit
-		for _, s := range spans {
-			if s.region == r {
-				edits = append(edits, textEdit{s.start, s.end, o.Edits[s.edit].With, fmt.Sprintf("edits[%d].select", s.edit), fmt.Sprintf("edits[%d].with", s.edit)})
-			}
+		for len(spans) > 0 && spans[0].region == r { // sorted by region
+			s := spans[0]
+			spans = spans[1:]
+			edits = append(edits, textEdit{s.start, s.end, o.Edits[s.edit].With, fmt.Sprintf("edits[%d].select", s.edit), fmt.Sprintf("edits[%d].with", s.edit)})
 		}
 		if len(edits) == 0 {
 			continue

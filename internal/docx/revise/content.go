@@ -100,6 +100,15 @@ func onlyRunProperties(run *tree.Node) bool {
 // fields n cuts in two (some, but not all, of their begin, separate and end
 // inside it).
 func brokenFieldParts(n *tree.Node) []*tree.Node {
+	// n cuts no field when it holds none of a field's characters.
+	cuts := false
+	n.Walk(func(d *tree.Node) bool {
+		cuts = cuts || model.IsW(d, "fldChar")
+		return !cuts
+	})
+	if !cuts {
+		return nil
+	}
 	story := ancestorWhere(n, func(a *tree.Node) bool { return model.IsW(a, "txbxContent") })
 	if story == nil {
 		for r := n; r != nil; r = r.Parent() {

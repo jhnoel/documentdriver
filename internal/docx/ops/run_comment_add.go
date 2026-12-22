@@ -128,7 +128,7 @@ func (o *CommentAdd) Run(env *Env) error {
 		return err
 	}
 	if o.Select != nil {
-		if err := rubyGuard(p, id, s, "select"); err != nil {
+		if err := rubyGuard(span.Read(p), id, s, "select"); err != nil {
 			return err
 		}
 	}

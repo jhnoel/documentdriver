@@ -8,15 +8,15 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// rubyGuard refuses a selection of paragraph p (id its address) that
+// rubyGuard refuses a selection of paragraph para (id its address) that
 // overlaps a ruby's text, its annotation or its base, in part or whole,
 // and an insertion point (an empty s) strictly inside one: read shows a
 // ruby as one placeholder whose text cannot be edited, and an edit there
 // would split, drop or misplace it. A point at the ruby's start or end
 // is outside it. The refusal is operation_failed at field, naming the
 // ruby by its placeholder address.
-func rubyGuard(p *tree.Node, id string, s span.Span, field string) error {
-	para := span.Read(p)
+func rubyGuard(para *span.Para, id string, s span.Span, field string) error {
+	p := para.Node
 	for i := 0; i < len(para.Segs); {
 		ruby := enclosingRuby(para.Segs[i].Leaf, p)
 		if ruby == nil {
