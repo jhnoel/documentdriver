@@ -28,6 +28,7 @@ var (
 	paragraphList    = reflect.TypeFor[[]ops.ParagraphAddress]()
 	insertAnchor     = reflect.TypeFor[ops.InsertAnchor]()
 	insertPosition   = reflect.TypeFor[ops.InsertPosition]()
+	revisionScope    = reflect.TypeFor[*ops.RevisionScope]()
 	paragraphContent = reflect.TypeFor[ops.ParagraphContent]()
 )
 
@@ -88,6 +89,20 @@ func resolveAliases(reg *docxedit.Registry, spec ops.Spec) (ops.Spec, error) {
 			if f.Type == paragraphList {
 				field.Set(reflect.ValueOf(out.Items))
 			} else {
+				field.Set(reflect.ValueOf(out))
+			}
+		case revisionScope:
+			if a := field.Interface().(*ops.RevisionScope); a != nil && a.Paragraphs != nil {
+				out := &ops.RevisionScope{ID: a.ID, Paragraphs: []ops.ParagraphAddress{}}
+				for _, at := range a.Paragraphs {
+					g, ok := groupOf(reg, string(at))
+					if !ok {
+						out.Paragraphs = append(out.Paragraphs, at)
+					}
+					for _, id := range g {
+						out.Paragraphs = append(out.Paragraphs, ops.ParagraphAddress(id))
+					}
+				}
 				field.Set(reflect.ValueOf(out))
 			}
 		}
