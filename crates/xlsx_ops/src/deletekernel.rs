@@ -1,9 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::fmt::q;
+use gostd::strings::equal_fold;
+use gostd::{Error, Result};
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Dropped is what deleting a sheet does to the formulas of one other
 /// worksheet, or of a worksheet element.
@@ -28,8 +29,31 @@ pub struct Dropped {
 /// text) needs when sheet name, with tables, is deleted from a workbook
 /// whose tabs are order (formula.DropSheet on every <f> text). A
 /// formula.Refusal becomes a Rejection (dropRefusal).
-pub fn drop_in_sheet(src: &str, order: &[String], name: &str, tables: &[String]) -> std::result::Result<Dropped, gostd::Error> {
-    todo!()
+pub fn drop_in_sheet(src: &'static str, order: &[String], name: &str, tables: &[String]) -> Result<Dropped> {
+    if !src.contains('!') && !mentions_table(src, tables) {
+        return Ok(Dropped::default());
+    }
+    let out = RefCell::new(Dropped::default());
+    let row = |row: &xlsx_sheet::Row| -> Result<()> {
+        for cell in &row.cells {
+            if !cell.f.present || cell.f.text.is_empty() {
+                continue;
+            }
+            let d = xlsx_formula::drop_sheet(&cell.f.text, order, name, tables).map_err(drop_refusal)?;
+            let mut found = out.borrow_mut();
+            found.depends |= d.depends;
+            if d.ref_error {
+                found.ref_error = true;
+                found.ref_errors.push([cell.row, cell.col]);
+            }
+            if d.text != cell.f.text {
+                found.rewrites.push(FormulaRename { row: cell.row, col: cell.col, text: d.text });
+            }
+        }
+        Ok(())
+    };
+    xlsx_sheet::scan(src, &xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() })?;
+    Ok(out.into_inner())
 }
 
 /// DropElement rewrites the formula texts of a worksheet's
@@ -39,20 +63,43 @@ pub fn drop_in_sheet(src: &str, order: &[String], name: &str, tables: &[String])
 /// any other element is returned as it is. Count is the number of texts
 /// changed; RefBlocks the first area of each block (a conditional format,
 /// a validation) whose formula gained #REF!.
-pub fn drop_element(local: &str, xml: &str, order: &[String], name: &str, tables: &[String]) -> std::result::Result<(String, Dropped), gostd::Error> {
-    todo!()
+pub fn drop_element(local: &str, xml: &str, order: &[String], name: &str, tables: &[String]) -> Result<(String, Dropped)> {
+    let mut out = Dropped::default();
+    if local != "conditionalFormatting" && local != "dataValidations" {
+        return Ok((xml.to_string(), out));
+    }
+    let (res, stats) = xlsx_shift::rewrite_formulas(local, xml, &mut |text| {
+        let d = xlsx_formula::drop_sheet(text, order, name, tables).map_err(drop_refusal)?;
+        out.depends |= d.depends;
+        out.ref_error |= d.ref_error;
+        Ok(d.text)
+    })?;
+    out.count = stats.adjusted.get();
+    out.ref_blocks = stats.ref_errors.take();
+    Ok((res, out))
 }
 
 /// dropRefusal maps formula.DropSheet's *formula.Refusal onto an
 /// operation_failed Rejection naming the reference; any other error
 /// passes.
-pub(crate) fn drop_refusal(err: &gostd::Error) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn drop_refusal(err: Error) -> Error {
+    let refused = err.with_as(|r: &xlsx_formula::Refusal| delete_refused(format!("a reference ({})", r.reason)));
+    refused.unwrap_or(err)
+}
+
+/// The operation_failed Rejection at at of a sheet delete, detail the
+/// construct that refuses it.
+pub(crate) fn delete_refused(detail: impl Into<String>) -> Error {
+    refusal_at(cli::CODE_OPERATION_FAILED, "sheet delete refused", detail)
 }
 
 /// mentionsTable reports whether src holds any of tables, ignoring case.
 pub(crate) fn mentions_table(src: &str, tables: &[String]) -> bool {
-    todo!()
+    if tables.is_empty() {
+        return false;
+    }
+    let folded = casefold::simple(src);
+    tables.iter().any(|t| folded.contains(&casefold::simple(t)))
 }
 
 /// DeleteParts are the texts DeleteGuard reads (the glue fills them with
@@ -76,42 +123,59 @@ pub struct DeleteParts {
 /// validations, sparklines) with a formula that may reference the sheet
 /// (ExtLstNamesSheet). Each is a Rejection,
 /// operation_failed, the construct in the detail.
-pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()> {
+    guard_group(&p.charts, "chart", "chart", name)
+        .and_then(|()| guard_group(&p.pivot_caches, "pivot cache", "pivot cache", name))
+        .map_err(|err| err.with_as(|r: &Rejection| delete_refused(&r.detail)).unwrap_or(err))?;
+    if !tables.is_empty() {
+        for (i, src) in p.pivot_caches.iter().enumerate() {
+            let mut v = PivotTableSource { tables, found: "" };
+            ooxml_tree::scan(src.as_bytes(), &mut v)
+                .map_err(|err| gostd::errorf!(wrap err; "scan pivot cache part {}: {err}", i + 1))?;
+            if !v.found.is_empty() {
+                return Err(delete_refused(format!("pivot cache part {} reads table {} on the sheet", i + 1, q(v.found))));
+            }
+        }
+        if p.workbook.contains("slicerCache") || p.workbook.contains("timelineCache") {
+            return Err(delete_refused("the workbook has slicer or timeline caches, which can read the sheet's tables"));
+        }
+    }
+    for [sheet, ext] in &p.ext_lsts {
+        if ext_lst_names_sheet(ext, name) {
+            let (sheet, name) = (q(sheet), q(name));
+            return Err(delete_refused(format!(
+                "the extension list of sheet {sheet} can name sheet {name} (x14 formats, validations or sparklines)"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// pivotTableSource finds a worksheetSource whose name is one of tables.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct PivotTableSource {
-    pub(crate) tables: Vec<String>,
-    pub(crate) found: String,
+pub(crate) struct PivotTableSource<'a> {
+    pub(crate) tables: &'a [String],
+    pub(crate) found: &'a str,
 }
 
-impl ooxml_tree::Visitor for PivotTableSource {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
-impl PivotTableSource {
+impl ooxml_tree::Visitor for PivotTableSource<'_> {
     /// Start checks a worksheetSource@name against the tables.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn start(&mut self, n: Option<Node>) -> Result<()> {
+        let Some(n) = n.filter(|n| n.local() == "worksheetSource" && self.found.is_empty()) else { return Ok(()) };
+        if let Some(s) = n.attr("name") {
+            if let Some(t) = self.tables.iter().rfind(|t| equal_fold(&s, t)) {
+                self.found = t;
+            }
+        }
+        Ok(())
     }
 
     /// End does nothing.
-    pub fn end(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn end(&mut self, _: Node) -> Result<()> {
+        Ok(())
     }
 
     /// Leaf does nothing.
-    pub fn leaf(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn leaf(&mut self, _: Node) -> Result<()> {
+        Ok(())
     }
 }

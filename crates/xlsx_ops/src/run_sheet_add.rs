@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::fmt::q;
+use gostd::Result;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// SheetAdd is sheet.add.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,19 +13,12 @@ pub struct SheetAdd {
     pub as_: Option<String>,
 }
 
-impl Spec for SheetAdd {
-    fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 /// opSheetAdd is sheet.add's entry in the operation table.
-// PORT: the Go variable opSheetAdd (run_sheet_add.go:15); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_sheet_add() -> OpDef {
-    todo!()
+    OpDef { rules: sheet_add_rules(), ..new_op::<SheetAdd>("sheet.add", "Adds an empty worksheet after the last sheet.") }
 }
 
-impl SheetAdd {
+impl Spec for SheetAdd {
     /// Run (chunk G11): a sheet whose name equals an existing one ignoring
     /// case is operation_failed (path name). It adds the part
     /// worksheets/sheetN.xml beside the workbook part (/xl/worksheets/ for
@@ -37,7 +28,13 @@ impl SheetAdd {
     /// a workbook relationship (ctypes.RelWorksheet, Rels.Add) and
     /// <sheet name sheetId r:id> appended to sheets (sheetId the largest plus
     /// one), then ReloadBook. Created: "sheet:Name". Changed: the sheet.
-    pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn run(&self, env: &Rc<Env>) -> Result<()> {
+        if env.ws.sheet_ref(&self.name).is_some() {
+            return Err(refuse(cli::CODE_OPERATION_FAILED, "name", format!("sheet {} already exists", q(&self.name))).into());
+        }
+        let ref_ = env.ws.add_sheet(&self.name).map_err(|e| from_edit(e, ""))?;
+        env.created.replace(xlsx_model::sheet_id(&ref_.name));
+        env.changed_sheet(&ref_.name, 0);
+        Ok(())
     }
 }

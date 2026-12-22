@@ -1,9 +1,8 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::fmt::q;
+use gostd::strings::equal_fold;
+use gostd::{Error, Result};
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// RenameParts are the texts RenameGuard reads (the glue fills them with
 /// Workspace.PartText): every chart, chartEx, pivot cache definition,
@@ -31,8 +30,45 @@ pub struct RenameParts {
 /// detail naming the construct and its part. A part that does not scan
 /// refuses too (what it names is unknown). Nothing naming old is
 /// never a refusal.
-pub fn rename_guard(p: &RenameParts, old: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub fn rename_guard(p: &RenameParts, old: &str) -> Result<()> {
+    guard_group(&p.charts, "chart", "chart", old)?;
+    guard_group(&p.chart_exs, "chart", "chartEx", old)?;
+    guard_group(&p.pivot_caches, "pivot cache", "pivot cache", old)?;
+    guard_group(&p.external_links, "external link", "external link", old)?;
+    guard_group(&p.drawings, "drawing", "drawing (a shape's text link)", old)?;
+    guard_group(&p.ctrl_props, "form control", "form control (ctrlProp)", old)?;
+    for (i, src) in p.vmls.iter().enumerate() {
+        guard_verdict(vml_names_sheet(src, old), "legacy form control (VML)", i, old)?;
+    }
+    Ok(())
+}
+
+/// guard_group is RenameGuard over one group of parts, scanned as kind
+/// and called label in the refusal.
+pub(crate) fn guard_group(parts: &[String], kind: &'static str, label: &str, old: &str) -> Result<()> {
+    for (i, src) in parts.iter().enumerate() {
+        let mut v = RenameGuardVisitor { kind, old, depth: 0, formula_depth: 0, names_depth: 0, text: String::new(), found: false };
+        let scanned = ooxml_tree::scan(src.as_bytes(), &mut v);
+        guard_verdict(scanned.map(|()| v.found), label, i, old)?;
+    }
+    Ok(())
+}
+
+/// guard_verdict is the refusal for the i-th part called label: it names
+/// sheet old (found), or could not be read.
+fn guard_verdict(found: Result<bool>, label: &str, i: usize, old: &str) -> Result<()> {
+    let (n, old) = (i + 1, q(old));
+    match found {
+        Ok(false) => Ok(()),
+        Ok(true) => Err(rename_refused(format!("{label} part {n} names sheet {old}"))),
+        Err(_) => Err(rename_refused(format!("{label} part {n} cannot be read, so whether it names sheet {old} is unknown"))),
+    }
+}
+
+/// The operation_failed Rejection at at of a sheet rename, detail the
+/// construct that refuses it.
+pub(crate) fn rename_refused(detail: impl Into<String>) -> Error {
+    refusal_at(cli::CODE_OPERATION_FAILED, "sheet rename refused", detail)
 }
 
 /// vmlNamesSheet reports whether a VML part's x:Fmla* elements (the
@@ -41,15 +77,30 @@ pub fn rename_guard(p: &RenameParts, old: &str) -> std::result::Result<(), gostd
 /// not well-formed XML (unclosed <br>), so it is walked as xmlscan
 /// tokens, not as a tree: the text right after a Fmla* start tag is the
 /// formula.
-pub(crate) fn vml_names_sheet(src: &str, old: &str) -> std::result::Result<bool, gostd::Error> {
-    todo!()
+pub(crate) fn vml_names_sheet(src: &str, old: &str) -> Result<bool> {
+    use ooxml_xmlscan::Kind;
+    let mut fmla = false;
+    let mut i = 0;
+    while i < src.len() as i64 {
+        let t = ooxml_xmlscan::next(src, i)?;
+        if t.kind == Kind::Text && fmla && names_sheet(&ooxml_xmlscan::decode_text(&src[t.start as usize..t.end as usize]), old) {
+            return Ok(true);
+        }
+        fmla = t.kind == Kind::StartTag && t.local(src).starts_with("Fmla");
+        i = t.end;
+    }
+    Ok(false)
 }
 
 /// namesSheet reports whether formula text f references sheet old
 /// (ignoring case) in a reference, a name or a function prefix of this
 /// workbook, either end of a 3-D span included.
 pub(crate) fn names_sheet(f: &str, old: &str) -> bool {
-    todo!()
+    use xlsx_formula::Kind;
+    xlsx_formula::lex(f).iter().filter(|t| matches!(t.kind, Kind::Ref | Kind::Name | Kind::Func)).any(|t| {
+        xlsx_formula::split_qualified(t.text)
+            .is_some_and(|(p, _)| !p.has_book && (equal_fold(&p.first, old) || !p.last.is_empty() && equal_fold(&p.last, old)))
+    })
 }
 
 /// formControlAttrs are the formControlPr attributes that hold formulas.
@@ -57,10 +108,9 @@ pub(crate) static FORM_CONTROL_ATTRS: &'static [&'static str] = &["fmlaLink", "f
 
 /// renameGuardVisitor scans one part of a RenameGuard group (kind says
 /// which) for a construct naming sheet old.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct RenameGuardVisitor {
-    pub(crate) kind: String,
-    pub(crate) old: String,
+pub(crate) struct RenameGuardVisitor<'a> {
+    pub(crate) kind: &'static str,
+    pub(crate) old: &'a str,
     pub(crate) depth: i64,
     pub(crate) formula_depth: i64,
     pub(crate) names_depth: i64,
@@ -68,31 +118,90 @@ pub(crate) struct RenameGuardVisitor {
     pub(crate) found: bool,
 }
 
-impl ooxml_tree::Visitor for RenameGuardVisitor {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
-impl RenameGuardVisitor {
+impl ooxml_tree::Visitor for RenameGuardVisitor<'_> {
     /// Start tracks nesting and notes references to the old sheet name.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn start(&mut self, n: Option<Node>) -> Result<()> {
+        let Some(n) = n else { return Ok(()) };
+        self.depth += 1;
+        let old = self.old;
+        let is_old = |attr: &str| n.attr(attr).is_some_and(|v| equal_fold(&v, old));
+        let names_old = |attr: &str| n.attr(attr).is_some_and(|v| names_sheet(&v, old));
+        match (self.kind, n.local()) {
+            ("chart", "f") if self.formula_depth == 0 => {
+                self.formula_depth = self.depth;
+                self.text.clear();
+            }
+            ("pivot cache", "worksheetSource") => self.found = self.found || is_old("sheet"),
+            ("drawing", "sp") => self.found = self.found || names_old("textlink"),
+            ("form control", "formControlPr") => self.found = self.found || FORM_CONTROL_ATTRS.iter().any(|a| names_old(a)),
+            ("external link", "sheetNames") => self.names_depth = self.depth,
+            ("external link", "sheetName") if self.names_depth > 0 => self.found = self.found || is_old("val"),
+            _ => {}
+        }
+        Ok(())
     }
 
     /// End checks completed chart formulas for the old sheet name and unwinds nesting.
-    pub fn end(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn end(&mut self, _: Node) -> Result<()> {
+        if self.formula_depth == self.depth {
+            self.found = self.found || names_sheet(&self.text, self.old);
+            self.formula_depth = 0;
+        }
+        if self.names_depth == self.depth {
+            self.names_depth = 0;
+        }
+        self.depth -= 1;
+        Ok(())
     }
 
     /// Leaf appends text inside a chart formula to the visitor's buffer.
-    pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn leaf(&mut self, n: Node) -> Result<()> {
+        if self.formula_depth > 0 {
+            self.text.push_str(&n.data());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn detail(p: RenameParts, old: &str) -> Option<String> {
+        rename_guard(&p, old).err().map(|e| {
+            e.with_as(|r: &Rejection| {
+                assert_eq!((r.code.as_str(), r.field.as_str()), (cli::CODE_OPERATION_FAILED, "at"));
+                r.detail.clone()
+            })
+            .expect("a Rejection")
+        })
+    }
+
+    #[test]
+    fn guards() {
+        let one = |s: &str| vec![s.to_string()];
+        let d = RenameParts::default;
+        for (what, parts, want) in [
+            ("quoted chart", RenameParts { charts: one("<chart><f>'Q1 Budget'!$A$1</f></chart>"), ..d() }, true),
+            ("chart string", RenameParts { charts: one(r#"<chart><f>"Q1 Budget!A1"</f></chart>"#), ..d() }, false),
+            ("external workbook", RenameParts { charts: one("<chart><f>'[Book]Q1 Budget'!A1</f></chart>"), ..d() }, false),
+            ("pivot entity", RenameParts { pivot_caches: one(r#"<pivot><worksheetSource sheet="Q1&#32;Budget"/></pivot>"#), ..d() }, true),
+            (
+                "external sheet",
+                RenameParts {
+                    external_links: one(r#"<externalLink><sheetNames><sheetName val="Q1 Budget"/></sheetNames></externalLink>"#),
+                    ..d()
+                },
+                true,
+            ),
+            ("unrelated sheet", RenameParts { external_links: one(r#"<externalLink><sheetName val="Q1 Budget"/></externalLink>"#), ..d() }, false),
+            ("VML control", RenameParts { vmls: one("<xml><br><x:FmlaLink>'Q1 Budget'!$A$1</x:FmlaLink></xml>"), ..d() }, true),
+        ] {
+            assert_eq!(detail(parts, "q1 budget").is_some(), want, "{what}");
+        }
+        assert_eq!(
+            detail(RenameParts { charts: one("<chart>"), ..d() }, "x").as_deref(),
+            Some(r#"chart part 1 cannot be read, so whether it names sheet "x" is unknown"#)
+        );
     }
 }
