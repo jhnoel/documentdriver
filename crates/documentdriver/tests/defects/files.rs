@@ -307,6 +307,9 @@ pub enum Damage {
     Checksum,
     /// A broken signature of the local header: neither works.
     Header,
+    /// A local header whose lengths put the data at the end of the file,
+    /// where only so many of its bytes are.
+    Cut(usize),
 }
 
 /// damaged is a copy of the zip at src with the member name broken as how
@@ -330,6 +333,14 @@ pub fn damaged(src: &str, name: &str, how: Damage) -> String {
         Damage::Header => {
             let at = u32_at(&b, i + 42) as usize;
             b[at..at + 4].copy_from_slice(b"XXXX");
+        }
+        Damage::Cut(left) => {
+            let at = u32_at(&b, i + 42) as usize;
+            assert!(left < u32_at(&b, i + 20) as usize, "{name} is not cut");
+            let skip = b.len() - left - at - 30;
+            let (name, extra) = (skip.min(0xffff), skip - skip.min(0xffff));
+            b[at + 26..at + 28].copy_from_slice(&(name as u16).to_le_bytes());
+            b[at + 28..at + 30].copy_from_slice(&u16::try_from(extra).unwrap().to_le_bytes());
         }
     }
     temp_file(Path::new(src).file_name().unwrap().to_str().unwrap(), &b)

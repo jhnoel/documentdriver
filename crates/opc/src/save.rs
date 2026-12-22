@@ -299,9 +299,12 @@ impl Package {
         let mut members = changes.members.iter().peekable();
         for zf in &zr.file {
             match members.next_if(|(m, _)| m.zf.as_ref().is_some_and(|f| Rc::ptr_eq(f, zf))) {
-                None => copy_member(&mut zw, zf).map_err(
-                    |e| gostd::errorf!(wrap e; "opc: copying {}: {e}", member_name(&zf.name)),
-                )?,
+                None => copy_member(&mut zw, zf).map_err(|e| {
+                    if e.find::<PartError>().is_some() {
+                        return e;
+                    }
+                    gostd::errorf!(wrap e; "opc: copying {}: {e}", member_name(&zf.name))
+                })?,
                 Some((m, _)) if m.deleted.get() => {}
                 Some((m, change)) => self.put(&mut zw, m, change.as_ref())?,
             }
@@ -321,6 +324,9 @@ impl Package {
             // The input's own member is damaged: say which part.
             (None, Some(zf)) => {
                 return copy_member(zw, zf).map_err(|err| {
+                    if err.find::<PartError>().is_some() {
+                        return err;
+                    }
                     Error::of(PartError {
                         name: m.name.clone(),
                         err,
@@ -623,13 +629,21 @@ impl<W: Write> Write for Tally<W> {
 /// copyMember copies an untouched member's compressed bytes. It uses
 /// zip.Writer.Copy, except when the central header carries a zip64 extra
 /// field, which the writer would duplicate; then the same raw copy is done
-/// with that field removed.
+/// with that field removed. A member whose data the archive does not hold
+/// whole is a *PartError: its copy would declare bytes that are not there,
+/// and the package could not be opened again.
 fn copy_member(zw: &mut ZipWriter, zf: &File) -> Result<()> {
+    let raw = zf.raw()?;
+    if !raw.is_whole() {
+        return Err(Error::of(PartError {
+            name: format!("/{}", member_name(&zf.name)),
+            err: gostd::zip::err_format(),
+        }));
+    }
     let extra = strip_zip64(&zf.extra);
     if extra.len() == zf.extra.len() {
         return zw.copy(zf);
     }
-    let raw = zf.raw()?;
     zw.create_raw(FileHeader {
         extra,
         ..zf.header.clone()
