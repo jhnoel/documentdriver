@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -377,19 +378,57 @@ func (p *jsonParser) hex4() (rune, bool) {
 
 // SpanOf is the span of the byte range [start, end) of text.
 func SpanOf(text []byte, start, end int) *Span {
-	lc := func(at int) (int, int) {
-		at = max(0, min(at, len(text)))
-		line := 1
-		last := 0
-		for i := range at {
-			if text[i] == '\n' {
-				line++
-				last = i + 1
-			}
-		}
-		return line, utf8.RuneCount(text[last:at]) + 1
+	return (&places{}).span(text, start, end)
+}
+
+// markEvery is the distance in bytes between two marks of a places.
+const markEvery = 4096
+
+// places finds the line and column of positions in one text. It counts the
+// text once and keeps a mark every markEvery bytes, so that a plan with many
+// faults does not count its text again for each of them.
+type places struct {
+	marks []place
+}
+
+// place is a position in a text: its byte offset, its line from 1, and the
+// characters before it in that line.
+type place struct {
+	off, line, runes int
+}
+
+// to returns the place of offset off, which is at p or after it.
+func (p place) to(text []byte, off int) place {
+	seg := text[p.off:off]
+	if n := bytes.Count(seg, []byte{'\n'}); n > 0 {
+		p.line += n
+		p.runes = 0
+		seg = seg[bytes.LastIndexByte(seg, '\n')+1:]
 	}
-	l, c := lc(start)
-	el, ec := lc(end)
-	return &Span{Line: l, Column: c, EndLine: el, EndColumn: ec}
+	p.runes += utf8.RuneCount(seg)
+	p.off = off
+	return p
+}
+
+// find returns the place of offset at in text, limited to the text.
+func (ps *places) find(text []byte, at int) place {
+	at = max(0, min(at, len(text)))
+	if len(ps.marks) == 0 {
+		ps.marks = append(ps.marks, place{line: 1})
+	}
+	for (len(ps.marks)-1)*markEvery+markEvery <= at {
+		off := len(ps.marks) * markEvery
+		for off > 0 && !utf8.RuneStart(text[min(off, len(text)-1)]) {
+			off-- // a mark stands before a whole character
+		}
+		last := ps.marks[len(ps.marks)-1]
+		ps.marks = append(ps.marks, last.to(text, max(off, last.off)))
+	}
+	return ps.marks[at/markEvery].to(text, at)
+}
+
+// span is the span of the byte range [start, end) of text.
+func (ps *places) span(text []byte, start, end int) *Span {
+	a, b := ps.find(text, start), ps.find(text, end)
+	return &Span{Line: a.line, Column: a.runes + 1, EndLine: b.line, EndColumn: b.runes + 1}
 }

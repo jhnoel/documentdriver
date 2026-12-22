@@ -12,8 +12,9 @@ import (
 // error with the path and span of the value it is about, so that a plan
 // is refused with all its document-independent faults at once.
 type Decoder struct {
-	text []byte
-	errs Errors
+	text   []byte
+	errs   Errors
+	places places
 }
 
 // NewDecoder returns a decoder for values parsed from text.
@@ -34,7 +35,7 @@ func (d *Decoder) Err() error {
 func (d *Decoder) Fail(code, path string, v *Value, format string, args ...any) {
 	e := Errorf(code, path, format, args...)
 	if v != nil {
-		e.Span = SpanOf(d.text, v.Off, v.End)
+		e.Span = d.places.span(d.text, v.Off, v.End)
 	}
 	d.errs = append(d.errs, e)
 }
@@ -42,7 +43,7 @@ func (d *Decoder) Fail(code, path string, v *Value, format string, args ...any) 
 // Add records e, giving it v's span when it has none.
 func (d *Decoder) Add(e *Error, v *Value) {
 	if e.Span == nil && v != nil {
-		e.Span = SpanOf(d.text, v.Off, v.End)
+		e.Span = d.places.span(d.text, v.Off, v.End)
 	}
 	d.errs = append(d.errs, e)
 }
@@ -156,7 +157,7 @@ members:
 		if k < 0 {
 			e := Errorf(CodeInvalidPlan, Join(path, m.Key), "unknown field %q", m.Key)
 			e.Hint = expected(fields)
-			e.Span = SpanOf(d.text, m.KeyOff, m.KeyOff+len(m.Key)+2)
+			e.Span = d.places.span(d.text, m.KeyOff, m.KeyOff+len(m.Key)+2)
 			d.errs = append(d.errs, e)
 			continue
 		}
