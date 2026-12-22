@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_formula::RangeKind;
+use gostd::ErrorValue;
+use xlsx_model::{REF_NAME, REF_RANGE, REF_SHEET, REF_TABLE};
 
 /// CellAddress is one cell: "Budget!B2".
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -127,89 +125,186 @@ pub struct Position(pub String);
 
 /// The positions.
 pub const BEFORE: &str = "before";
-
 pub const AFTER: &str = "after";
 
 /// addressString returns v's string, or records invalid_plan.
-pub(crate) fn address_string(d: &mut cli::Decoder, v: Option<&cli::Value>, path: &str) -> Option<String> {
-    todo!()
+pub(crate) fn address_string(d: &mut cli::Decoder, v: &cli::Value, path: &str) -> Option<String> {
+    if v.kind != cli::Kind::String {
+        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an address string, found {}", v.kind));
+        return None;
+    }
+    Some(v.str.clone())
 }
 
 /// badAddress records invalid_operation for an address.
-pub(crate) fn bad_address(d: &mut cli::Decoder, v: Option<&cli::Value>, path: &str, err: Option<&gostd::Error>, want: &str) {
-    todo!()
+pub(crate) fn bad_address(d: &mut cli::Decoder, v: &cli::Value, path: &str, err: Option<&gostd::Error>, want: &str) {
+    let msg = match err {
+        Some(e) => e.with_as(|ae: &xlsx_model::AddressError| ae.message()).unwrap_or_else(|| e.to_string()),
+        None => format!("expected {want}"),
+    };
+    d.add(cli::Error::new(cli::CODE_INVALID_OPERATION, path, msg).with_hint(format!("write {want}")), v);
+}
+
+/// address_error is a *model.AddressError about input.
+pub(crate) fn address_error(input: &str, reason: impl Into<String>) -> gostd::Error {
+    gostd::Error::of(xlsx_model::AddressError { input: input.into(), reason: reason.into() })
 }
 
 /// parseRange parses a sheet-qualified range of the kinds allowed.
 pub(crate) fn parse_range(s: &str) -> std::result::Result<xlsx_model::Ref, gostd::Error> {
-    todo!()
+    let r = xlsx_model::parse_ref(s)?;
+    if r.kind != REF_RANGE {
+        return Err(address_error(s, "not a range"));
+    }
+    Ok(r)
 }
 
 impl CellAddress {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        match parse_range(&s) {
+            Ok(r) if r.range.kind == RangeKind::Cells && r.range.single => {
+                *self = CellAddress { raw: s, sheet: r.sheet, row: r.range.from.row, col: r.range.from.col }
+            }
+            r => bad_address(d, v, path, r.err().as_ref(), "one sheet-qualified cell, such as Budget!B2"),
+        }
     }
 }
 
 impl RangeAddress {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        match parse_range(&s) {
+            Ok(r) => {
+                *self = range_of(&s, &r)
+            }
+            r => bad_address(d, v, path, r.err().as_ref(), "a sheet-qualified range, such as Budget!A1:D10"),
+        }
     }
 }
 
 /// rangeOf builds a RangeAddress from raw text s and parsed reference r.
 pub(crate) fn range_of(s: &str, r: &xlsx_model::Ref) -> RangeAddress {
-    todo!()
+    let (r1, c1, r2, c2) = r.range.bounds();
+    RangeAddress { raw: s.into(), sheet: r.sheet.clone(), kind: r.range.kind, single: r.range.single, r1, c1, r2, c2 }
+}
+
+/// whole_sheet is the TextScope of the whole sheet named sheet, written s.
+pub(crate) fn whole_sheet(s: &str, sheet: &str) -> TextScope {
+    let (r2, c2) = (xlsx_formula::MAX_ROWS, xlsx_formula::MAX_COLS);
+    let range_address = RangeAddress { raw: s.into(), sheet: sheet.into(), kind: RangeKind::Cells, single: false, r1: 1, c1: 1, r2, c2 };
+    TextScope { range_address, whole: true }
 }
 
 impl RowsAddress {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        match parse_range(&s) {
+            Ok(r) if r.range.kind == RangeKind::Rows => {
+                let (from, _, to, _) = r.range.bounds();
+                *self = RowsAddress { raw: s, sheet: r.sheet, from, to };
+            }
+            r => bad_address(d, v, path, r.err().as_ref(), "sheet-qualified whole rows, such as Budget!5:7 (Budget!5:5 for one)"),
+        }
     }
 }
 
 impl ColsAddress {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        match parse_range(&s) {
+            Ok(r) if r.range.kind == RangeKind::Cols => {
+                let (_, from, _, to) = r.range.bounds();
+                *self = ColsAddress { raw: s, sheet: r.sheet, from, to };
+            }
+            r => bad_address(d, v, path, r.err().as_ref(), "sheet-qualified whole columns, such as Budget!C:E (Budget!C:C for one)"),
+        }
     }
 }
 
 impl TextScope {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        match xlsx_model::parse_ref(&s) {
+            Ok(r) if r.kind == REF_SHEET => *self = whole_sheet(&s, &r.sheet),
+            Ok(r) if r.kind == REF_RANGE => *self = TextScope { range_address: range_of(&s, &r), whole: false },
+            r => bad_address(d, v, path, r.err().as_ref(), "a sheet-qualified range or a sheet, such as Budget!A1:D10 or sheet:Budget"),
+        }
     }
 }
 
 impl SheetAddress {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        if let Some(name) = s.strip_prefix('$') {
+            if !cli::valid_alias(name) {
+                bad_address(d, v, path, None, "an alias $name with name matching [A-Za-z_][A-Za-z0-9_]*");
+                return;
+            }
+            *self = SheetAddress { alias: name.into(), raw: s, name: String::new() };
+            return;
+        }
+        match xlsx_model::parse_ref(&s) {
+            Ok(r) if r.kind == REF_SHEET => *self = SheetAddress { raw: s, name: r.sheet, alias: String::new() },
+            r => bad_address(d, v, path, r.err().as_ref(), "a sheet, such as sheet:Budget, or $name"),
+        }
     }
 }
 
 impl NameAddress {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        match xlsx_model::parse_ref(&s) {
+            Ok(r) if r.kind == REF_NAME => {
+                *self = NameAddress { raw: s, name: r.name, sheet: r.sheet }
+            }
+            r => bad_address(d, v, path, r.err().as_ref(), "a defined name, such as name:Tax_Rate or name:Budget!Local"),
+        }
     }
 }
 
 impl NameScope {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        if s == "workbook" {
+            *self = NameScope { raw: s, sheet: String::new() };
+            return;
+        }
+        match xlsx_model::parse_ref(&s) {
+            Ok(r) if r.kind == REF_SHEET => *self = NameScope { raw: s, sheet: r.sheet },
+            r => bad_address(d, v, path, r.err().as_ref(), "\"workbook\" or a sheet, such as sheet:Budget"),
+        }
     }
 }
 
 impl Position {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        cli::decode_enum(d, v, path, &["before", "after"], self);
     }
 }
 
@@ -226,7 +321,15 @@ pub struct TableAddress {
 
 impl TableAddress {
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = address_string(d, v, path) else {
+            return;
+        };
+        match xlsx_model::parse_ref(&s) {
+            Ok(r) if r.kind == REF_TABLE => {
+                *self = TableAddress { raw: s, name: r.name }
+            }
+            r => bad_address(d, v, path, r.err().as_ref(), "a table, such as table:Sales"),
+        }
     }
 }

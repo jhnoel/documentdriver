@@ -26,6 +26,7 @@ pub struct Options {
     /// block the drawing view draws); read's JSON never needs it.
     pub draw: bool,
     pub release_nodes: bool,
+    #[allow(clippy::type_complexity)]
     pub checkpoint: Option<Rc<dyn Fn(&str)>>,
 }
 
@@ -433,18 +434,15 @@ pub(crate) fn master_name(d: &Document, id: u32) -> String {
 
 /// pageDup returns the 1-based occurrence of e among d.Pages with its
 /// ID: 1 for the first, 2 for the next sharing it. An entry that is not
-/// one of d.Pages is the first of its ID.
+/// one of d.Pages is the first of its ID. An entry equal to one of
+/// d.Pages, as its clone is, counts as that entry.
 pub(crate) fn page_dup(d: &Document, e: &PageEntry) -> i64 {
-    let mut dup = 1;
-    for have in d.pages.borrow().iter() {
-        if have == e {
-            return dup;
-        }
-        if have.id == e.id {
-            dup += 1;
-        }
+    let pages = d.pages.borrow();
+    let at = pages.iter().position(|have| std::ptr::eq(have, e)).or_else(|| pages.iter().position(|have| have == e));
+    match at {
+        Some(at) => 1 + pages[..at].iter().filter(|have| have.id == e.id).count() as i64,
+        None => 1,
     }
-    1
 }
 
 /// indexShape indexes node once and builds its resolver shape with

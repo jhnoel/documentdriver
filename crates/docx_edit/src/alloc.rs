@@ -1,28 +1,47 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use docx_model::{ParaIDAllocator, XML, attr, attr_or, format_para_id, is_element, is_w, new_para_id_allocator, para_id_value};
+use gostd::path;
+use gostd::strconv::{parse_int, parse_uint};
+use ooxml_ctypes::{REL_COMMENTS, REL_ENDNOTES, REL_FOOTER, REL_FOOTNOTES, REL_HEADER, REL_NUMBERING};
+use ooxml_tree::{Document, Node};
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+
+// The workspace is the one allocator of every id an operation writes:
+// revision ids (one document-wide counter above every story part's
+// highest id, ruling B39), paragraph
+// ids (content-derived), comment ids and comment paragraph ids (unique
+// across every part), durable ids, bookmark ids, numbering ids,
+// relationship ids and part names. Each follows docxdriver 0.5.2's rule,
+// named on the method, over the working trees as they stand, so ids
+// allocated one after another within a plan never collide. Nothing here
+// reads a clock or randomness: given the same input, options and
+// operations, the ids are the same.
 
 /// allocState is the allocator state that cannot be recomputed from the
 /// trees: revision ids stay reserved after the revision they named is
 /// settled away.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AllocState {
-    /// part key -> next revision id
-    pub(crate) rev_next: std::collections::BTreeMap<String, u64>,
-    /// part key -> revision ids in use or used
-    pub(crate) rev_seen: std::collections::BTreeMap<String, std::collections::BTreeMap<String, bool>>,
+    /// part key -> its revision numbering, once read
+    pub(crate) parts: HashMap<String, PartRevisions>,
     /// created revision elements already numbered
-    pub(crate) rev_done: std::collections::HashMap<Node, bool>,
+    pub(crate) rev_done: HashSet<Node>,
     /// revStories is one more than the highest revision id of every
-    /// story part, read once (revStoriesRead) per workspace; revGiven is
+    /// story part, read once (None until then) per workspace; revGiven is
     /// one more than the highest id RevisionID, NextRevisionID or a
     /// reservation gave. Together they are the document-wide floor.
-    pub(crate) rev_stories: u64,
+    pub(crate) rev_stories: Option<u64>,
     pub(crate) rev_given: u64,
-    pub(crate) rev_stories_read: bool,
+}
+
+/// PartRevisions is the revision numbering of one part.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PartRevisions {
+    /// next revision id
+    pub(crate) next: u64,
+    /// revision ids in use or used
+    pub(crate) seen: HashSet<String>,
 }
 
 /// revisionTags are the WordprocessingML elements whose w:id is a revision
@@ -51,18 +70,22 @@ pub(crate) static REVISION_TAGS: &'static [&'static str] = &[
 /// isRevision reports whether n is a revision element, including the
 /// revision range markers (isRevisionRangeMarker) when withMarkers.
 pub(crate) fn is_revision(n: impl Into<Option<Node>>, with_markers: bool) -> bool {
-    todo!()
+    let Some(n) = n.into() else { return false };
+    if with_markers && is_revision_range_marker(n) {
+        return true;
+    }
+    is_element(n) && REVISION_TAGS.contains(&n.local()) && is_w(n, n.local())
 }
 
 /// idAttr returns the qualified name of n's id attribute (w:id), or "".
-pub(crate) fn id_attr(n: Node) -> String {
-    todo!()
+pub(crate) fn id_attr(n: Node) -> &'static str {
+    n.attr_names_seq().find(|a| *a == "id" || a.ends_with(":id") && !a.starts_with("xmlns:")).unwrap_or("")
 }
 
 /// storyScope is the element revision ids are counted under: the body, or
 /// the part root.
 pub(crate) fn story_scope(doc: Document) -> Option<Node> {
-    todo!()
+    (XML { doc }).body().or_else(|| doc.root())
 }
 
 impl Workspace {
@@ -72,8 +95,26 @@ impl Workspace {
     /// markers included) the part held when it was first asked, and not
     /// below NextRevisionID's floor, then counting up; every call returns a
     /// new id, never one the part held as stored.
-    pub fn revision_id(&self, part: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn revision_id(&self, part: &str) -> gostd::Result<String> {
+        self.init_revisions(part)?;
+        let floor = self.revision_floor()?;
+        let k = plan::part_key(part);
+        let (id, s) = {
+            let mut alloc = self.alloc.borrow_mut();
+            let revs = alloc.parts.entry(k).or_default();
+            let mut next = revs.next.max(floor);
+            loop {
+                let id = next;
+                next = next.wrapping_add(1);
+                let s = id.to_string();
+                if revs.seen.insert(s.clone()) {
+                    revs.next = next;
+                    break (id, s);
+                }
+            }
+        };
+        self.reserve_revision_ids(id);
+        Ok(s)
     }
 
     /// NextRevisionID implements revise.Floor: one more than the highest
@@ -81,14 +122,17 @@ impl Workspace {
     /// (StoryParts; ruling B56), read once per workspace from the
     /// working trees, and above every id RevisionID, an earlier call or a
     /// reservation gave; at least 1. The id it returns counts as given.
-    pub fn next_revision_id(&self) -> std::result::Result<u64, gostd::Error> {
-        todo!()
+    pub fn next_revision_id(&self) -> gostd::Result<u64> {
+        let id = self.revision_floor()?;
+        self.reserve_revision_ids(id);
+        Ok(id)
     }
 
     /// ReserveRevisionIDs implements revise.Floor: every id up to last counts
     /// as given, so no later RevisionID or NextRevisionID returns it.
     pub fn reserve_revision_ids(&self, last: u64) {
-        todo!()
+        let mut alloc = self.alloc.borrow_mut();
+        alloc.rev_given = alloc.rev_given.max(last.wrapping_add(1));
     }
 
     /// revisionFloor returns the lowest id the document-wide counter may give:
@@ -96,15 +140,63 @@ impl Workspace {
     /// (ruling B56; an id that is not a decimal number is ignored), scanned
     /// once per workspace, one walk of each story part, and above every id
     /// given; at least 1.
-    pub(crate) fn revision_floor(&self) -> std::result::Result<u64, gostd::Error> {
-        todo!()
+    pub(crate) fn revision_floor(&self) -> gostd::Result<u64> {
+        let read = self.alloc.borrow().rev_stories;
+        let stories = match read {
+            Some(next) => next,
+            None => {
+                let mut next = 0;
+                for part in self.story_parts()? {
+                    let Some(s) = story_scope(self.tree(&part)?) else { continue };
+                    s.walk(&mut |n| {
+                        if is_revision(n, true) {
+                            if let Some(id) = docx_model::parse_u64(&attr_or(n, "id")).filter(|&id| id < u64::MAX) {
+                                next = next.max(id + 1);
+                            }
+                        }
+                        true
+                    });
+                }
+                self.alloc.borrow_mut().rev_stories = Some(next);
+                next
+            }
+        };
+        Ok(stories.max(self.alloc.borrow().rev_given).max(1))
     }
 
     /// initRevisions reads part's revision ids once: the next id from the
     /// working tree, the ids in use from the part as it was stored (so ids of
     /// revisions settled away stay reserved).
-    pub(crate) fn init_revisions(&self, part: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn init_revisions(&self, part: &str) -> gostd::Result<()> {
+        let k = plan::part_key(part);
+        if self.alloc.borrow().parts.contains_key(&k) {
+            return Ok(());
+        }
+        let mut seen = HashSet::new();
+        if let Some(orig) = self.pkg.part(part)?.original_string()? {
+            let od = ooxml_tree::parse(orig.as_bytes()).map_err(|err| gostd::errorf!(wrap err; "edit: {part}: {err}"))?;
+            od.node().walk(&mut |n| {
+                if is_revision(n, false) {
+                    seen.extend(attr(n, "id").map(Cow::into_owned));
+                }
+                true
+            });
+        }
+        let doc = self.tree(part)?;
+        let mut last: Option<u64> = None;
+        if let Some(s) = story_scope(doc) {
+            s.walk(&mut |n| {
+                if is_revision(n, true) {
+                    if let Some(id) = attr(n, "id").and_then(|v| parse_uint(&v, 10, 64).ok()) {
+                        last = last.max(Some(id));
+                    }
+                }
+                true
+            });
+        }
+        let next = last.map_or(1, |id| id.wrapping_add(1));
+        self.alloc.borrow_mut().parts.insert(k, PartRevisions { next, seen });
+        Ok(())
     }
 
     /// RenumberRevisions gives each revision element the plan created in part
@@ -115,15 +207,45 @@ impl Workspace {
     /// the workspace; call it after every operation. Revision ids are told
     /// apart by value, not by the created-node record, so it never decides
     /// which revisions belong to the plan.
-    pub fn renumber_revisions(&self, part: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn renumber_revisions(&self, part: &str) -> gostd::Result<()> {
+        self.init_revisions(part)?;
+        let k = plan::part_key(part);
+        for r in self.core.created_in(part)? {
+            let mut els = Vec::new();
+            r.walk(&mut |n| {
+                if is_revision(n, false) && !self.alloc.borrow().rev_done.contains(&n) {
+                    els.push(n);
+                }
+                true
+            });
+            for n in els {
+                self.alloc.borrow_mut().rev_done.insert(n);
+                let q = id_attr(n);
+                if q.is_empty() {
+                    continue;
+                }
+                let v = n.attr(q).unwrap_or_default().into_owned();
+                if self.alloc.borrow_mut().parts.entry(k.clone()).or_default().seen.insert(v) {
+                    continue;
+                }
+                let fresh = self.revision_id(part)?;
+                self.core.set_created_attr(n, q, &fresh)?;
+            }
+        }
+        Ok(())
     }
 
     /// paraIDSeed is the seed of an inserted paragraph's id: source | op
     /// index | slot, the integers little-endian. The plan's bytes are not part of
     /// it.
     pub(crate) fn para_id_seed(&self, op: i64, slot: u64) -> Vec<u8> {
-        todo!()
+        let mut b = Vec::with_capacity(50);
+        b.extend_from_slice(&self.opt.source);
+        b.push(b'|');
+        b.extend_from_slice(&op.max(0).to_le_bytes()); // op indices are never negative
+        b.push(b'|');
+        b.extend_from_slice(&slot.to_le_bytes());
+        b
     }
 
     /// paraIDAllocator returns an allocator over part with every valid
@@ -133,8 +255,22 @@ impl Workspace {
     /// story are reserved too: read addresses those paragraphs by stored id
     /// across the stories, a body paragraph winning, so a new one there must
     /// share its id with none.
-    pub(crate) fn para_id_allocator(&self, part: &str) -> std::result::Result<docx_model::ParaIDAllocator, gostd::Error> {
-        todo!()
+    pub(crate) fn para_id_allocator(&self, part: &str) -> gostd::Result<ParaIDAllocator> {
+        let mut a = new_para_id_allocator();
+        let parts = if plan::part_key(part) == plan::part_key(&self.doc) { vec![part.to_string()] } else { self.story_parts()? };
+        for name in parts {
+            let x = XML { doc: self.tree(&name)? };
+            for p in x.all_paragraphs() {
+                if let Some(n) = attr(p, "paraId").and_then(|v| para_id_value(&v)) {
+                    a.reserve(n);
+                }
+            }
+        }
+        let ids: Vec<String> = self.ids.borrow().values().map(|id| id.id.clone()).collect();
+        for n in ids.iter().filter_map(|id| para_id_value(id)) {
+            a.reserve(n);
+        }
+        Ok(a)
     }
 
     /// ParaIDs returns n fresh paragraph ids for paragraphs operation op
@@ -143,8 +279,9 @@ impl Workspace {
     /// forward past every id in use. insert_paragraph takes slot 0 (first 0,
     /// n 1); a new table's cell paragraphs take slots 1..n in row-major order
     /// (first 1).
-    pub fn para_ids(&self, part: &str, op: i64, first: u64, n: i64) -> std::result::Result<Vec<String>, gostd::Error> {
-        todo!()
+    pub fn para_ids(&self, part: &str, op: i64, first: u64, n: i64) -> gostd::Result<Vec<String>> {
+        let mut a = self.para_id_allocator(part)?;
+        (0..n.max(0) as u64).map(|i| Ok(format_para_id(a.allocate(&self.para_id_seed(op, first.wrapping_add(i)))?))).collect()
     }
 
     /// fixCreatedParaIDs gives every paragraph the plan created in the main
@@ -154,71 +291,156 @@ impl Workspace {
     /// are reserved first, so the original keeps its id wherever the copy
     /// lands. The seed is source | "created" | k for the k-th such
     /// paragraph.
-    pub(crate) fn fix_created_para_ids(&self, all: &[Node]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn fix_created_para_ids(&self, all: &[Node]) -> gostd::Result<()> {
+        let mut a = new_para_id_allocator();
+        let reserve = |a: &mut ParaIDAllocator, p: Node| attr(p, "paraId").and_then(|v| para_id_value(&v)).is_some_and(|n| a.reserve(n));
+        let mut created = Vec::new();
+        for &p in all {
+            if self.core.created(p) {
+                created.push(p);
+                continue;
+            }
+            reserve(&mut a, p);
+        }
+        let mut k = 0u64;
+        for p in created {
+            if reserve(&mut a, p) {
+                continue;
+            }
+            let seed = [&self.opt.source[..], b"|created|", &k.to_le_bytes()].concat();
+            k += 1;
+            let v = a.allocate(&seed)?;
+            let mut q = para_id_attr(p).to_string();
+            if q.is_empty() {
+                let w14 = w14();
+                self.core.ensure_root_namespace(&self.doc, &w14.prefix, &w14.uris[0], true)?;
+                q = format!("{}:paraId", w14.prefix);
+            }
+            self.core.set_created_attr(p, &q, &format_para_id(v))?;
+        }
+        Ok(())
     }
 
     /// relatedParts returns the parts the main document part relates to by
     /// relationship type rel (internal targets that exist), in relationship
     /// order.
-    pub(crate) fn related_parts(&self, rel: &str) -> std::result::Result<Vec<String>, gostd::Error> {
-        todo!()
+    pub(crate) fn related_parts(&self, rel: &str) -> gostd::Result<Vec<String>> {
+        let rels = self.pkg.rels(&self.doc)?;
+        let mut out = Vec::new();
+        for r in rels.all() {
+            if r.external() || !ooxml_ctypes::is(&r.type_, rel) {
+                continue;
+            }
+            let Ok(name) = rels.target_part(&r) else { continue };
+            if self.pkg.has(&name) && !out.contains(&name) {
+                out.push(name);
+            }
+        }
+        Ok(out)
     }
 
     /// StoryParts returns the main document part followed by its headers,
     /// footers, footnotes, endnotes and comments parts, in that order of kind
     /// and relationship order within each (docxdriver's story_parts).
-    pub fn story_parts(&self) -> std::result::Result<Vec<String>, gostd::Error> {
-        todo!()
+    pub fn story_parts(&self) -> gostd::Result<Vec<String>> {
+        let mut out = vec![self.doc.clone()];
+        for rel in [REL_HEADER, REL_FOOTER, REL_FOOTNOTES, REL_ENDNOTES, REL_COMMENTS] {
+            for p in self.related_parts(rel)? {
+                if !out.contains(&p) {
+                    out.push(p);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// BookmarkID returns a fresh bookmark id, unique among the w:bookmarkStart
     /// ids of every story (docxdriver's next_bookmark_id): one more than the
     /// largest, or the smallest unused from 0 when that would pass the 32-bit
     /// signed range.
-    pub fn bookmark_id(&self) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn bookmark_id(&self) -> gostd::Result<String> {
+        let mut used = HashSet::new();
+        let mut top: i64 = -1;
+        for part in self.story_parts()? {
+            self.tree(&part)?.node().walk(&mut |n| {
+                if is_w(n, "bookmarkStart") {
+                    if let Ok(v) = parse_int(&attr_or(n, "id"), 10, 64) {
+                        used.insert(v);
+                        top = top.max(v);
+                    }
+                }
+                true
+            });
+        }
+        let next = top.wrapping_add(1);
+        if next <= i64::from(i32::MAX) {
+            return Ok(next.to_string());
+        }
+        let mut id = 0;
+        while used.contains(&id) {
+            id += 1;
+        }
+        Ok(id.to_string())
     }
 
     /// nextChildID returns one more than the largest decimal value of attribute
     /// local on the children of part's root that keep reports true, or zero
     /// when there is none.
-    pub(crate) fn next_child_id(&self, part: &str, keep: &mut dyn FnMut(Node) -> bool, local: &str) -> std::result::Result<u64, gostd::Error> {
-        todo!()
+    pub(crate) fn next_child_id(&self, part: &str, keep: &dyn Fn(Node) -> bool, local: &str) -> gostd::Result<u64> {
+        let doc = self.tree(part)?;
+        let mut next = 0;
+        if let Some(r) = doc.root() {
+            for c in r.elements_seq().filter(|&c| keep(c)) {
+                if let Ok(v) = parse_uint(&attr_or(c, local), 10, 64) {
+                    next = next.max(v.wrapping_add(1));
+                }
+            }
+        }
+        Ok(next)
     }
 
     /// NumberingPart returns the main document's numbering part, and false
     /// when it has none.
-    pub fn numbering_part(&self) -> std::result::Result<Option<String>, gostd::Error> {
-        todo!()
+    pub fn numbering_part(&self) -> gostd::Result<Option<String>> {
+        Ok(self.related_parts(REL_NUMBERING)?.into_iter().next())
     }
 
     /// NumID returns a fresh w:numId for the numbering part: one more than the
     /// largest numId of its w:num definitions as the working tree stands
     /// (docxdriver's max_num + 1), 1 for a part with none. The numbering part
     /// is an ordinary working tree; nothing is cached across operations.
-    pub fn num_id(&self, numbering: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn num_id(&self, numbering: &str) -> gostd::Result<String> {
+        let n = self.next_child_id(numbering, &|e| is_w(e, "num"), "numId")?;
+        Ok(n.max(1).to_string())
     }
 
     /// AbstractNumID returns a fresh w:abstractNumId for the numbering part:
     /// one more than the largest of its w:abstractNum definitions, 1 for none
     /// (docxdriver's max_abstract + 1).
-    pub fn abstract_num_id(&self, numbering: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn abstract_num_id(&self, numbering: &str) -> gostd::Result<String> {
+        let n = self.next_child_id(numbering, &|e| is_w(e, "abstractNum"), "abstractNumId")?;
+        Ok(n.max(1).to_string())
     }
 
     /// RelID returns the id the next relationship from source will get:
     /// rId and one more than the largest rIdN in use (docxdriver's max_rid + 1,
     /// opc.Rels.NextID).
-    pub fn rel_id(&self, source: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn rel_id(&self, source: &str) -> gostd::Result<String> {
+        Ok(self.pkg.rels(source)?.next_id())
     }
 
     /// PartName returns the first part name dir/<stem><n><ext>, n from 1, that
     /// the package does not hold (docxdriver's chrome part naming:
     /// word/header3.xml after header1 and header2).
     pub fn part_name(&self, dir: &str, stem: &str, ext: &str) -> String {
-        todo!()
+        let dir = dir.strip_prefix('/').unwrap_or(dir);
+        let mut n = 1;
+        loop {
+            let name = format!("/{}", path::join(&[dir, &format!("{stem}{n}{ext}")]));
+            if !self.pkg.has(&name) {
+                return name;
+            }
+            n += 1;
+        }
     }
 }
