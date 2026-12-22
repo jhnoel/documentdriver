@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::{Result, errorf};
 use ooxml_tree::Node;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 gostd::sentinel! {
@@ -293,6 +294,46 @@ impl Handle {
             }
         }
         kids.into_iter().try_for_each(|k| k.set_attr(name, value))
+    }
+
+    /// SetChildrenAttr is SetChildAttr for one child after another: for each
+    /// entry of values, a key and a value, it sets attribute name to the value
+    /// on the first child element whose attribute by is the key. what names
+    /// the child of a key in errors.
+    pub fn set_children_attr(
+        &self,
+        p: &Path,
+        by: &str,
+        what: &dyn Fn(&str) -> String,
+        name: &str,
+        values: &[[String; 2]],
+    ) -> Result<()> {
+        let mut kids = Vec::with_capacity(self.br.len());
+        for n in self.all(p)? {
+            let mut named = HashMap::new();
+            for c in n.elements_seq() {
+                named.entry(c.attr(by).unwrap_or_default()).or_insert(c);
+            }
+            kids.push(named);
+        }
+        for [key, value] in values {
+            let mut found = Vec::with_capacity(kids.len());
+            for (i, named) in kids.iter().enumerate() {
+                let Some(c) = named.get(key.as_str()) else {
+                    return Err(wrapf!(
+                        err_branch(),
+                        "{} has no {} in branch {i}",
+                        self.label,
+                        what(key)
+                    ));
+                };
+                found.push(*c);
+            }
+            for c in found {
+                c.set_attr(name, value)?;
+            }
+        }
+        Ok(())
     }
 
     /// Remove removes the element at p from every branch. It changes nothing

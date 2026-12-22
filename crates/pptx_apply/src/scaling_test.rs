@@ -374,3 +374,21 @@ fn group_members() {
         );
     }
 }
+
+/// n adjust values set, new ones and then those.
+#[test]
+fn adjustments() {
+    check_both("adjustments", "apply object.set adj", &|n| {
+        let set = |add: usize| {
+            let adj: Vec<String> = (0..n).map(|i| format!(r#""g{i}":{}"#, i + add)).collect();
+            format!(
+                r#"{{"op":"object.set","at":"slide1/s3","adj":{{{}}}}}"#,
+                adj.join(",")
+            )
+        };
+        applying(
+            decks::deck(&decks::slide(&[decks::shape(3, "")])),
+            [set(0), set(1)].join(","),
+        )
+    });
+}

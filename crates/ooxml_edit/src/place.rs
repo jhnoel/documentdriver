@@ -349,6 +349,12 @@ impl Handle {
     /// parent, the schema tabulates the parent's type with c in a repeated
     /// slot, and every existing child is in the table.
     pub fn append_each(&self, parent: &Path, c: &Name, attrs: &[[String; 2]]) -> Result<()> {
+        self.append_all(parent, c, &[attrs.to_vec()])
+    }
+
+    /// AppendAll is AppendEach of one element after another, one for each
+    /// entry of all, its attributes.
+    pub fn append_all(&self, parent: &Path, c: &Name, all: &[Vec<[String; 2]>]) -> Result<()> {
         let mut plan = Vec::with_capacity(self.br.len());
         for (i, &b) in self.br.iter().enumerate() {
             let pe = self.need(i, parent)?;
@@ -379,12 +385,22 @@ impl Handle {
                 (None, None) => (pe, Spot::First),
             });
         }
-        for (pe, sp) in plan {
-            let n = c.new_in(pe)?;
-            for [name, value] in attrs {
-                n.set_attr(name, value)?;
+        for attrs in all {
+            for (pe, sp) in &mut plan {
+                let n = c.new_in(*pe)?;
+                for [name, value] in attrs {
+                    n.set_attr(name, value)?;
+                }
+                // Where the next one goes; after unknown elements alone.
+                let next = match *sp {
+                    Spot::First => pe.elements_seq().last().unwrap_or(n),
+                    _ => n,
+                };
+                self.w.put_at(&self.part, *pe, *sp, n)?;
+                if !matches!(sp, Spot::Before(_)) {
+                    *sp = Spot::After(next);
+                }
             }
-            self.w.put_at(&self.part, pe, sp, n)?;
         }
         Ok(())
     }

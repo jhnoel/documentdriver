@@ -70,24 +70,17 @@ impl Handle {
         self.handle.remove_ext(p, &ext_lst(), uri)
     }
 
-    /// SetGuide sets the fmla attribute of the child of the element at p whose
-    /// name attribute is name, in every branch. Setting the formula a guide
-    /// already has changes nothing. It fails, changing nothing, unless every
-    /// branch has the guide.
-    pub fn set_guide(
+    /// SetGuides sets, for each guide, a name and a formula, the fmla attribute
+    /// of the child of the element at p with that name, in every branch.
+    /// Setting the formula a guide already has changes nothing. It fails
+    /// unless every branch has every guide.
+    pub fn set_guides(
         &self,
         p: &ooxml_edit::Path,
-        name: &str,
-        fmla: &str,
+        guides: &[[String; 2]],
     ) -> std::result::Result<(), gostd::Error> {
-        let mut named = |c: Node| c.attr("name").unwrap_or_default() == name;
-        self.set_child_attr(
-            p,
-            &mut named,
-            &format!("guide {}", gostd::fmt::q(name)),
-            "fmla",
-            fmla,
-        )
+        let what = |name: &str| format!("guide {}", gostd::fmt::q(name));
+        self.set_children_attr(p, "name", &what, "fmla", guides)
     }
 
     /// CNvPr returns branch i's cNvPr for reading, nil if it has none.

@@ -214,13 +214,50 @@ fn append_each() {
         text(h11.find(&clr).unwrap().bytes())
             .ends_with(r#"<a:lumOff val="25000"/><a:alpha val="50000"/></a:schemeClr>"#)
     );
-    // A guide is set by its name.
-    h.set_guide(&av, "adj1", "val 7").unwrap();
+    let gd = |name, fmla| attrs(&[("name", name), ("fmla", fmla)]);
+    h.append_all(&av, &a("gd"), &[gd("adj3", "val 3"), gd("adj3", "val 4")])
+        .unwrap();
+    // Of two guides alike the first is set, to the last formula given.
+    let guides = [("adj3", "val 5"), ("adj1", "val 7"), ("adj3", "val 6")];
+    h.set_guides(&av, &attrs(&guides)).unwrap();
+    assert_eq!(
+        text(h.find(&av).unwrap().bytes()),
+        r#"<a:avLst><a:gd name="adj1" fmla="val 7"/><a:gd name="adj2" fmla="val 1"/><a:gd name="adj3" fmla="val 6"/><a:gd name="adj3" fmla="val 4"/></a:avLst>"#
+    );
     assert!(
-        h.set_guide(&av, "adj9", "val 7")
+        h.set_guides(&av, &attrs(&[("adj9", "val 7")]))
             .unwrap_err()
             .to_string()
-            .contains("guide \"adj9\"")
+            .contains("has no guide \"adj9\" in branch 0")
     );
     want_verify(&w, "");
+}
+
+/// Elements appended together stand where they do appended one by one,
+/// beside elements the schema table does not know.
+#[test]
+fn append_all_beside_unknown() {
+    let av = path(&[p("spPr"), a("prstGeom"), a("avLst")]);
+    let names = ["a", "b", "c"].map(|n| vec![["name".to_string(), n.to_string()]]);
+    let [together, one_by_one] = [true, false].map(|together| {
+        let h = target(&workspace(), "slide1#13");
+        let lst = h.find(&av).unwrap();
+        for c in lst.elements() {
+            c.remove().unwrap();
+        }
+        for _ in 0..2 {
+            let unknown = ooxml_tree::new_element("urn:x", "x", "thing").unwrap();
+            lst.append_child(unknown).unwrap();
+        }
+        if together {
+            h.append_all(&av, &a("gd"), &names).unwrap();
+        } else {
+            for attrs in &names {
+                h.append_each(&av, &a("gd"), attrs).unwrap();
+            }
+        }
+        text(lst.bytes())
+    });
+    assert_eq!(together, one_by_one);
+    assert_eq!(together.matches("<a:gd ").count(), 3);
 }

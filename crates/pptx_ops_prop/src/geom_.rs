@@ -125,23 +125,26 @@ pub(crate) fn write_adj(h: &Handle, adj: &[pptx_derive::Adjust]) -> Result<()> {
             || !pptx_derive::is(n, pptx_derive::DML, "gd")
     })?;
     let have = pptx_derive::read_adj(h.find_in(0, &PATH_AV_LST));
-    for a in adj {
-        if !have.iter().any(|x| x.name == a.name) {
-            h.append_each(
-                &PATH_AV_LST,
-                &edit::a("gd"),
-                &[
-                    ["name".into(), a.name.clone()],
-                    ["fmla".into(), a.fmla.clone()],
-                ],
-            )?;
-        }
+    let have: HashSet<&str> = have.iter().map(|a| a.name.as_str()).collect();
+    let added: Vec<_> = adj
+        .iter()
+        .filter(|a| !have.contains(a.name.as_str()))
+        .map(|a| {
+            vec![
+                ["name".into(), a.name.clone()],
+                ["fmla".into(), a.fmla.clone()],
+            ]
+        })
+        .collect();
+    if !added.is_empty() {
+        h.append_all(&PATH_AV_LST, &edit::a("gd"), &added)?;
     }
     // Existing guides: their formula, by name, in every branch.
-    for a in adj {
-        h.set_guide(&PATH_AV_LST, &a.name, &a.fmla)?;
-    }
-    Ok(())
+    let guides: Vec<_> = adj
+        .iter()
+        .map(|a| [a.name.clone(), a.fmla.clone()])
+        .collect();
+    h.set_guides(&PATH_AV_LST, &guides)
 }
 
 /// Name returns the codec of the object's name (cNvPr name), shown as the
