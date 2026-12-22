@@ -101,12 +101,8 @@ from the system becomes a string through `gostd::os::text`.
 
 ## Known differences
 
-- docx: labels of numbers above 32,767 are not built when they are Roman
-  numerals. The list item has no `data-marker`, and no number is shown.
 - When the reader of its output goes away, the program ends with exit code
   141, which is what a shell reports for a program ended by SIGPIPE.
-- A member whose data is cut off is refused at the save, as
-  `invalid_document` naming it, and nothing is written.
 
 ## Public repository
 
