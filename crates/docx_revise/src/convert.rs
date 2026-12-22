@@ -160,7 +160,9 @@ pub fn convert(
     for e in entries.iter().filter(|e| e.content && !e.ins) {
         note(e.node, &mut done);
         note_move(e.node, &mut s);
-        if doubly_new.contains(&e.node) {
+        if root_of(e.node).is_none() {
+            // Gone with the deletion around it.
+        } else if doubly_new.contains(&e.node) {
             s.remove_content(e.node)?;
         } else {
             for c in e.node.elements() {
@@ -336,4 +338,26 @@ pub(crate) fn format_runs(
         wrap(h.set_node_attr(n, &w_name(n, "val"), "single"))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reviser::tests::{body_of, parse, private};
+
+    // A deletion inside another one, both in a converted insertion, goes
+    // with the outer one and counts as converted.
+    #[test]
+    fn nested_deletion_goes_with_the_outer_one() {
+        let x = parse(
+            r#"<w:p><w:ins w:id="1"><w:r><w:t>i</w:t></w:r><w:del w:id="2"><w:r><w:delText>a</w:delText></w:r><w:del w:id="3"><w:r><w:delText>b</w:delText></w:r></w:del></w:del></w:ins></w:p>"#,
+        );
+        let done = convert(&private(&x), scope(&x), &ConvertOptions::default()).unwrap();
+        assert_eq!((done.inserted, done.deleted), (1, 2));
+        assert_eq!(done.ids, ["1", "2", "3"]);
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>i</w:t></w:r></w:p>"#
+        );
+    }
 }
