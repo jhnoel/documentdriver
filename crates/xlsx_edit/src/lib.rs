@@ -75,6 +75,7 @@ mod recalc;
 mod restorenames;
 mod restoretables;
 mod samemarkup;
+mod sharedparts;
 mod sheet;
 mod sheetcopy;
 mod sheetdelete;

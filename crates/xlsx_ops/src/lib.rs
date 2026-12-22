@@ -39,6 +39,7 @@ mod build;
 mod cellplan;
 mod colskernel;
 mod commentkernel;
+mod commentshared;
 mod commentstate;
 mod condformatkernel;
 mod deletekernel;

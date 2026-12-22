@@ -82,6 +82,7 @@ impl Spec for CommentAdd {
                 String::new(),
             );
         }
+        st.refuse_shared(&[&st.part, &st.vml_part])?;
         // The VML first: everything that can refuse is checked before a
         // part changes (the plan rolls back regardless).
         let vml = if !st.vml_part.is_empty() {

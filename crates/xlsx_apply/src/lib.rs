@@ -44,6 +44,8 @@ mod defects_test;
 #[cfg(test)]
 mod chart_test;
 #[cfg(test)]
+mod comments_shared_test;
+#[cfg(test)]
 mod laws_autofilter_test;
 #[cfg(test)]
 mod laws_cells_test;

@@ -141,6 +141,7 @@ impl Workspace {
             bail!("edit: a workbook keeps one sheet");
         }
         let owned = self.owned_parts(index)?;
+        self.part_refs.take();
         let ref_ = self.sheets.borrow()[index as usize].clone();
         let entry = self.sheet_entry(index)?;
         let h = self.workbook_handle()?;

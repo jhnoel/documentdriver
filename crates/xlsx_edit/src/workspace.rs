@@ -106,6 +106,9 @@ pub struct Workspace {
     /// by part name, each with its source part: Finish drops those left
     /// empty (dropEmptyNewRels).
     pub(crate) new_rels: RefCell<std::collections::BTreeMap<String, String>>,
+    /// part_refs counts the relationships that target each part, by key
+    /// (part_shared): None until asked for, and after a sheet is deleted.
+    pub(crate) part_refs: RefCell<Option<std::collections::HashMap<String, i64>>>,
     /// dropped are the table parts the plan removed and made the table
     /// parts it added, in op order: Finish puts back a removed table the
     /// plan made again as read shows it (reviveTables).
@@ -165,6 +168,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         formulas: Default::default(),
         finished: Default::default(),
         new_rels: Default::default(),
+        part_refs: Default::default(),
         dropped: Default::default(),
         made: Default::default(),
         names_in: None,

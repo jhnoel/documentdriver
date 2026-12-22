@@ -34,6 +34,7 @@ impl Spec for CommentDelete {
     ///     sheet's legacyDrawing names. A drawing left with no shape (other
     ///     than the shape layout and types) goes with its relationship and
     ///     the legacyDrawing element.
+    ///   - A comments part or drawing another sheet uses too is refused.
     ///   - Changed: the cell, as a range unit.
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let a = &self.at;
@@ -51,6 +52,7 @@ impl Spec for CommentDelete {
             )
             .into());
         };
+        st.refuse_shared(&[&st.part, &st.vml_part])?;
         if let (false, Some(err)) = (st.vml_part.is_empty(), &st.vml_err) {
             return Err(st.vml_unreadable(err));
         }

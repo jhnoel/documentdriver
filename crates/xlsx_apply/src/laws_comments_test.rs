@@ -76,7 +76,7 @@ fn cm_vml(block: i64, shapes: &str) -> String {
 /// CommentAndButton.xlsx (a note beside a form button in one drawing), and
 /// the threaded comment on apache-poi 64759.xlsx (a threaded comment's
 /// legacy placeholder, authored "tc={id}", beside a plain note).
-fn cm_book() -> Book {
+pub(crate) fn cm_book() -> Book {
     let rel = |id: &str, rel_type: &str, target: &str| {
         format!(r#"<Relationship Id="{id}" Type="{rel_type}" Target="{target}"/>"#)
     };
