@@ -3,7 +3,7 @@ use docx_model::{attr_or, is_local};
 use gostd::path;
 use gostd::strings::{equal_fold, to_upper};
 use ooxml_tree::Node;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 // Comment threads: reading a comment's records, its replies, resolution,
 // and removing a thread (comment.reply, comment.set_status,
@@ -41,27 +41,24 @@ impl Workspace {
     /// threads every comment without one together, W14).
     pub fn comment_thread(&self, root: &Comment) -> gostd::Result<Vec<Comment>> {
         let cp = self.comment_parts()?;
-        let links: Vec<(String, String)> = self
-            .comment_records(&cp.extended, "commentEx")?
-            .into_iter()
-            .map(|e| {
-                (
-                    to_upper(&attr_or(e, "paraId")),
-                    to_upper(&attr_or(e, "paraIdParent")),
-                )
-            })
-            .collect();
-        let mut thread = HashSet::new();
-        if !root.para_id.is_empty() {
-            thread.insert(to_upper(&root.para_id));
+        // The replies' paragraph ids by the paragraph id they answer.
+        let mut replies: HashMap<String, Vec<String>> = HashMap::new();
+        for e in self.comment_records(&cp.extended, "commentEx")? {
+            let parent = to_upper(&attr_or(e, "paraIdParent"));
+            if !parent.is_empty() {
+                let reply = to_upper(&attr_or(e, "paraId"));
+                replies.entry(parent).or_default().push(reply);
+            }
         }
-        let mut grew = !thread.is_empty();
-        while grew {
-            grew = false;
-            for (p, parent) in &links {
-                if !parent.is_empty() && thread.contains(parent) && thread.insert(p.clone()) {
-                    grew = true;
-                }
+        let mut thread = HashSet::new();
+        let mut next = Vec::new();
+        if !root.para_id.is_empty() {
+            next.push(to_upper(&root.para_id));
+        }
+        while let Some(p) = next.pop() {
+            if !thread.contains(&p) {
+                next.extend(replies.get(&p).into_iter().flatten().cloned());
+                thread.insert(p);
             }
         }
         let mut out = Vec::new();
