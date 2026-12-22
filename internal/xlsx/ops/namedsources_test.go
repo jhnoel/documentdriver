@@ -46,3 +46,15 @@ func TestPivotRangeSets(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFilteredSeries: a chart's filtered series name their sheets
+// in sqref elements.
+func TestChartFilteredSeries(t *testing.T) {
+	chart := RenameParts{Charts: []string{`<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart"><c15:ser><c15:formulaRef><c15:sqref>(Other!$A$1,Budget!$A$1)</c15:sqref></c15:formulaRef></c15:ser></c:chartSpace>`}}
+	if RenameGuard(chart, "Budget") == nil {
+		t.Error("a filtered series on the sheet is not seen")
+	}
+	if err := RenameGuard(chart, "Third"); err != nil {
+		t.Error(err)
+	}
+}
