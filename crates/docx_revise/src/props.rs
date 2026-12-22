@@ -135,20 +135,22 @@ impl Settler {
         // docxdriver restores it (n830205.docx keeps a w:del); it is dropped.
         // The mark's current revision, when this settle leaves it pending
         // (another author's, under a narrowed selection), stays in place: it
-        // is CT_ParaRPr's first child, before the restored properties.
+        // is CT_ParaRPr's first child, before the restored properties. A row's
+        // and a cell's marker this settle leaves pending stays the same way, after the restored properties.
+        let markers = markers_of(inner);
+        old.retain(|&c| !is_any_w(c, markers));
         let mut current = parent.children();
         if inner == "rPr" {
-            let mark_revision = |c: Node| is_any_w(c, &["ins", "del", "moveFrom", "moveTo"]);
-            old.retain(|&c| !mark_revision(c));
-            current.retain(|&c| !mark_revision(c));
+            current.retain(|&c| !is_any_w(c, markers));
         }
         let kept: &[&str] = match inner {
             "pPr" => &["rPr", "sectPr"],
             "sectPr" => &["headerReference", "footerReference"],
             _ => &[],
         };
-        let (mut retained, replaced): (Vec<Node>, Vec<Node>) =
-            current.into_iter().partition(|&c| is_any_w(c, kept));
+        let (mut retained, replaced): (Vec<Node>, Vec<Node>) = current
+            .into_iter()
+            .partition(|&c| is_any_w(c, kept) || (is_any_w(c, markers) && !self.picked(c)));
         // Imported documents can put sectPr before rPr: the CT_PPr tail goes
         // back in schema order.
         retained.sort_by_key(|&c| docx_model::is_w(c, "sectPr"));
@@ -183,6 +185,18 @@ impl Settler {
     }
 }
 
+/// markersOf are the revisions a property container holds beside its
+/// properties, by the container's name: those of a paragraph mark, a table
+/// row and a cell.
+fn markers_of(container: &str) -> &'static [&'static str] {
+    match container {
+        "rPr" => &["ins", "del", "moveFrom", "moveTo"],
+        "trPr" => &["ins", "del"],
+        "tcPr" => &["cellIns", "cellDel", "cellMerge"],
+        _ => &[],
+    }
+}
+
 /// isMarkRPr reports whether n is a paragraph mark's w:rPr: the w:rPr of
 /// a story paragraph's own w:pPr (not one inside a pPrChange snapshot).
 pub(crate) fn is_mark_r_pr(n: Node) -> bool {
@@ -205,4 +219,42 @@ pub(crate) fn record_attrs(bag: Node, record: &str, author: &str, date: &str) ->
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::reviser::tests::{body_of, parse, private};
+    use crate::{Options, scope, settle};
+
+    // Rejecting one author's change of a row's or cell's properties leaves
+    // another author's insertion, deletion or merge of it pending;
+    // rejecting everything leaves none.
+    #[test]
+    fn reject_properties_keeps_other_markers() {
+        let doc = r#"<w:tbl><w:tr><w:trPr><w:cantSplit/><w:ins w:id="1" w:author="Bob"/><w:trPrChange w:id="2" w:author="Ann"><w:trPr><w:tblHeader/></w:trPr></w:trPrChange></w:trPr><w:tc><w:tcPr><w:cellMerge w:id="3" w:author="Bob"/><w:tcPrChange w:id="4" w:author="Ann"><w:tcPr/></w:tcPrChange></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"#;
+        let x = parse(doc);
+        settle(
+            &private(&x),
+            scope(&x),
+            &Options {
+                select: Some(std::rc::Rc::new(|n| {
+                    docx_model::attr_or(n, "author") == "Ann"
+                })),
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            body_of(&x),
+            r#"<w:tbl><w:tr><w:trPr><w:tblHeader/><w:ins w:id="1" w:author="Bob"/></w:trPr><w:tc><w:tcPr><w:cellMerge w:id="3" w:author="Bob"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"#
+        );
+        let x = parse(
+            r#"<w:tbl><w:tr><w:tc><w:tcPr><w:cellMerge w:id="3"/><w:tcPrChange w:id="4"><w:tcPr/></w:tcPrChange></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"#,
+        );
+        settle(&private(&x), scope(&x), &Options::default()).unwrap();
+        assert_eq!(
+            body_of(&x),
+            "<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"
+        );
+    }
 }
