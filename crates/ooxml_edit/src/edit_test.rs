@@ -173,6 +173,19 @@ fn ensure_by_wml_order() {
     ws.verify().unwrap();
 }
 
+/// A child the schema puts before every other goes before an element the
+/// table does not know too.
+#[test]
+fn ensure_first_child_before_unknown() {
+    let (ws, body) = open_with(&format!(
+        r#"<w:document xmlns:w="{W_URI}"><w:body><w:p><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"/><w:r/></w:p></w:body></w:document>"#
+    ));
+    let p = paras(body)[0];
+    let h = ws.target(DOC_PART, "p1", &[p]);
+    h.ensure(&path(&[]), &w("pPr")).unwrap();
+    assert_eq!(names(p), "w:pPr mc:AlternateContent w:r");
+}
+
 #[test]
 fn set_checked() {
     let (ws, body) = open();

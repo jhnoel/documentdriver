@@ -241,11 +241,12 @@ impl Workspace {
     /// (extensions, mc:AlternateContent) never stop a placement and are never
     /// moved: with no known child to place against, the new child goes first,
     /// ahead of them (wildcards and extension lists come last in every
-    /// content model). Among properties (property_choice) an extension stands
-    /// after every property and before what follows them, a change record: a
-    /// new property, or a mark before the properties, goes ahead of the first
-    /// extension. Existing children are never reordered, whatever their
-    /// order.
+    /// content model), and so does a child the schema puts before every other
+    /// (w:pPr in a paragraph that starts with mc:AlternateContent). Among
+    /// properties (property_choice) an extension stands after every property and
+    /// before what follows them, a change record: a new property, or a mark
+    /// before the properties, goes ahead of the first extension. Existing
+    /// children are never reordered, whatever their order.
     pub(crate) fn spot_for(
         &self,
         pe: Node,
@@ -274,6 +275,8 @@ impl Workspace {
         }
         match (same, after, before) {
             (Some(e), _, _) => Spot::Same(e),
+            // no element may stand before it, known or not
+            (_, Some(_), _) if k == 0 && !slots[k].multi => Spot::First,
             (_, Some(e), _) => Spot::Before(e),
             (_, _, Some(e)) => Spot::After(e),
             _ => Spot::First,
