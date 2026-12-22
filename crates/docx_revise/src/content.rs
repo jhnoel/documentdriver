@@ -1,5 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
+use std::collections::HashSet;
 
 /// rangeMarkers keep their place, collapsed, when the content around them
 /// goes: their counterpart may sit outside the removed content.
@@ -106,12 +107,15 @@ pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
         return Vec::new();
     };
     let inside = |d: Node| below(d, None, &mut |a| a == n);
-    #[derive(Default)]
+    // seq is the story's field characters and code in order. A field's code
+    // runs from the one after its begin up to (not including) its separate
+    // or, without one, its end; until it meets one, to the end.
     struct Field {
         own: Vec<Node>,
-        code: Vec<Node>,
-        separated: bool,
+        from: usize,
+        to: Option<usize>,
     }
+    let mut seq: Vec<Node> = Vec::new();
     let mut fields: Vec<Field> = Vec::new();
     // The open fields, as indexes into fields.
     let mut open: Vec<usize> = Vec::new();
@@ -121,61 +125,55 @@ pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
         }
         let field_char = docx_model::is_w(d, "fldChar");
         let code = docx_model::is_w(d, "instrText") || docx_model::is_w(d, "delInstrText");
-        if !field_char && !code {
+        if (!field_char && !code) || below(d, Some(story), &mut other_story) {
             return true;
         }
-        if below(d, Some(story), &mut other_story) {
-            return true;
-        }
-        for &f in &open {
-            if !fields[f].separated {
-                fields[f].code.push(d);
-            }
-        }
+        let at = seq.len();
+        seq.push(d);
         if !field_char {
             return true;
         }
-        match docx_model::attr_or(d, "fldCharType").as_ref() {
-            "begin" => {
-                open.push(fields.len());
-                fields.push(Field {
-                    own: vec![d],
-                    ..Field::default()
-                });
+        let kind = docx_model::attr_or(d, "fldCharType");
+        let kind: &str = kind.as_ref();
+        if kind == "begin" {
+            open.push(fields.len());
+            fields.push(Field {
+                own: vec![d],
+                from: at + 1,
+                to: None,
+            });
+        }
+        if kind == "separate" || kind == "end" {
+            if let Some(&f) = open.last() {
+                fields[f].own.push(d);
+                fields[f].to.get_or_insert(at);
             }
-            "separate" => {
-                if let Some(&f) = open.last() {
-                    let f = &mut fields[f];
-                    f.code.pop();
-                    f.own.push(d);
-                    f.separated = true;
-                }
+            if kind == "end" {
+                open.pop();
             }
-            "end" => {
-                if let Some(f) = open.pop() {
-                    let f = &mut fields[f];
-                    if !f.separated {
-                        f.code.pop();
-                    }
-                    f.own.push(d);
-                }
-            }
-            _ => {}
         }
         true
     });
-    let mut parts = Vec::new();
+    // The code of the fields n cuts, as the changes of depth along seq: the
+    // code of nested fields overlaps.
+    let mut depth = vec![0isize; seq.len() + 1];
+    let mut broken: HashSet<Node> = HashSet::new();
     for f in fields {
         if !f.own.iter().any(|&d| inside(d)) || f.own.iter().all(|&d| inside(d)) {
             continue;
         }
-        for d in f.own.into_iter().chain(f.code) {
-            if !inside(d) && !parts.contains(&d) {
-                parts.push(d);
-            }
-        }
+        broken.extend(&f.own);
+        depth[f.from] += 1;
+        depth[f.to.unwrap_or(seq.len())] -= 1;
     }
-    parts
+    let mut cut = 0;
+    seq.into_iter()
+        .zip(depth)
+        .filter_map(|(d, change)| {
+            cut += change;
+            ((cut > 0 || broken.contains(&d)) && !inside(d)).then_some(d)
+        })
+        .collect()
 }
 
 /// ancestorWhere returns the nearest ancestor of n (excluding n) that is
@@ -225,4 +223,25 @@ pub(crate) fn mark_leaves(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reviser::tests::parse;
+
+    // The parts of nested fields that one deletion cuts are each listed
+    // once, at a cost linear in the number of fields.
+    #[test]
+    fn broken_parts_of_deeply_nested_fields() {
+        let n = 50_000;
+        let x = parse(&format!(
+            r#"<w:p>{}<w:del w:id="1"><w:r>{}</w:r></w:del></w:p>"#,
+            r#"<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>IF</w:instrText></w:r>"#
+                .repeat(n),
+            r#"<w:fldChar w:fldCharType="end"/>"#.repeat(n)
+        ));
+        let del = docx_model::descendants(x.body().unwrap(), &mut |d| docx_model::is_w(d, "del"))[0];
+        assert_eq!(broken_field_parts(del).len(), 2 * n);
+    }
 }
