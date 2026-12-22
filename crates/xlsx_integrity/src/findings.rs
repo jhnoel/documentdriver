@@ -217,6 +217,8 @@ pub struct Findings {
     pub(crate) instances: RefCell<Vec<Instance>>,
     pub(crate) per_kind: RefCell<std::collections::BTreeMap<[String; 2], i64>>,
     pub(crate) keys: RefCell<std::collections::BTreeMap<[String; 2], i64>>,
+    /// totals counts the occurrences per kind and part, whatever their key.
+    pub(crate) totals: RefCell<std::collections::BTreeMap<[String; 2], i64>>,
     pub(crate) notes: RefCell<Vec<String>>,
     /// sheets maps each worksheet's part key to its sheet name, as the
     /// workbook lists it; from maps a copy's part key to what Finding.From
@@ -252,6 +254,7 @@ impl Findings {
                 counts.insert(k.clone(), 1);
             }
         }
+        *self.totals.borrow_mut().entry(kp.clone()).or_insert(0) += 1;
         let mut per_kind = self.per_kind.borrow_mut();
         let n = per_kind.entry(kp).or_insert(0);
         if *n < MAX_INSTANCES {
@@ -360,11 +363,29 @@ impl Findings {
 
 /// Introduced returns the findings of which after has more occurrences
 /// than before: new ones, and more of a kind the input already had in that
-/// part with that key. Faults the input had never count.
+/// part with that key. Faults the input had never count: where before has
+/// MAX_KEYS keys of a kind in a part, a key it does not name may be one it
+/// counted without, so such a finding is introduced only when the part has
+/// more of the kind in all.
 pub fn introduced(before: &Findings, after: &Findings) -> Vec<Finding> {
     let mut out = after.kinds();
-    out.retain(|k| after.count(k) > before.count(k));
+    out.retain(|k| after.count(k) > before.count(k) && !before.may_hold(after, k));
     out
+}
+
+impl Findings {
+    /// may_hold reports whether self may have counted k without its key: it
+    /// ran out of keys for k's kind and part, does not name it, and has as
+    /// many occurrences of the kind there as after.
+    fn may_hold(&self, after: &Findings, k: &Finding) -> bool {
+        let kp = [k.kind.to_string(), k.part.clone()];
+        let of = |m: &RefCell<std::collections::BTreeMap<[String; 2], i64>>| {
+            m.borrow().get(&kp).copied().unwrap_or(0)
+        };
+        of(&self.keys) >= MAX_KEYS
+            && (k.key.is_empty() || !self.has(k))
+            && of(&after.totals) <= of(&self.totals)
+    }
 }
 
 /// GateFailure is a refusal: what the edit would have broken.
