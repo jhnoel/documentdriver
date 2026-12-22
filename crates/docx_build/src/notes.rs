@@ -583,3 +583,52 @@ impl Builder<'_> {
         self.elem(container, &format!("<w:r>{}{}</w:r>", n.run_properties, n.reference()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A plain text atom.
+    fn text(s: &str) -> Atom {
+        Atom { kind: AtomKind::AtomChar, text: s.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn cuts_only_a_plain_leading_space() {
+        let mut body = vec![text(" "), text("a")];
+        assert!(cut_space(&mut body));
+        assert_eq!(body.len(), 1);
+        let mut body = vec![text(" ab")];
+        assert!(cut_space(&mut body));
+        assert_eq!(body[0].text, "ab");
+        let mut link = text(" a");
+        link.link.ok = true;
+        for mut body in [vec![], vec![text("a ")], vec![text("")], vec![link]] {
+            let before = body.len();
+            assert!(!cut_space(&mut body));
+            assert_eq!(body.len(), before);
+        }
+    }
+
+    #[test]
+    fn note_bodies_hold_new_text() {
+        let atom = |kind, obj| Atom { kind, atom_object: Some(Rc::new(obj)), ..Default::default() };
+        let refused = |a: Atom| check_note_body(NoteKind::EndnoteKind, &[a]).err().unwrap().to_string();
+        let named = || AtomObject { ref_: "b1/i2".into(), ..Default::default() };
+        assert_eq!(refused(atom(AtomKind::AtomNote, named())), "<footnote>: an endnote's body cannot hold a footnote or an endnote");
+        assert_eq!(refused(atom(AtomKind::AtomImage, named())), "<img>: an endnote's body holds no image");
+        assert_eq!(
+            refused(atom(AtomKind::AtomOpaque, named())),
+            "data-ref b1/i2 in an endnote: a placeholder names existing content, and a new note's body is new content"
+        );
+        let body = check_note_body(NoteKind::EndnoteKind, &[atom(AtomKind::AtomEquation, named())]).unwrap();
+        assert_eq!(object_of(&body[0]).ref_, "");
+    }
+
+    #[test]
+    fn references_name_kind_and_id() {
+        let n = Note { kind: NoteKind::FootnoteKind, id: "3".into(), run_properties: String::new() };
+        assert_eq!(n.reference(), r#"<w:footnoteReference w:id="3"/>"#);
+        assert_eq!(NoteKind::EndnoteKind.separator_props(), r#"<w:endnotePr><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>"#);
+    }
+}
