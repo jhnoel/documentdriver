@@ -2,7 +2,7 @@ use crate::*;
 use gostd::errors;
 use gostd::fmt::q;
 use ooxml_tree::{Document, Node};
-use pptx_derive::{DML, Link, MC, PML, Parent, REL, attr_ns, child, path};
+use pptx_derive::{DML, Link, MC, PML, Parent, Placeholders, REL, attr_ns, child, path};
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -14,10 +14,10 @@ pub(crate) struct Reader<'a> {
     pub(crate) s: Slide,
     pub(crate) sld: Document,
     pub(crate) rels: Rc<opc::Rels>,
-    /// layout spTree
-    pub(crate) lay: Option<Node>,
-    /// master spTree
-    pub(crate) mst: Option<Node>,
+    /// the layout's placeholders
+    pub(crate) lay: Placeholders,
+    /// the master's placeholders
+    pub(crate) mst: Placeholders,
     /// master root (p:sldMaster)
     pub(crate) mroot: Option<Node>,
     /// colour map, scheme and format scheme
@@ -44,8 +44,8 @@ impl Deck {
             },
             sld: doc,
             rels: self.pkg.rels(part)?,
-            lay: None,
-            mst: None,
+            lay: Placeholders::default(),
+            mst: Placeholders::default(),
             mroot: None,
             cc: Default::default(),
             seen: HashMap::new(),
@@ -98,7 +98,7 @@ impl Reader<'_> {
         let mut mst = None;
         let mut mst_noted = false;
         if lay.is_some() {
-            self.lay = path(root_of(lay), PML, &["cSld", "spTree"]);
+            self.lay = Placeholders::of(path(root_of(lay), PML, &["cSld", "spTree"]));
             match self.d.related(&lay_name, ooxml_ctypes::REL_SLIDE_MASTER) {
                 Ok((_, m)) => mst = m,
                 Err(err) => {
@@ -112,7 +112,7 @@ impl Reader<'_> {
         let mut theme = None;
         if mst.is_some() {
             self.mroot = root_of(mst);
-            self.mst = path(self.mroot, PML, &["cSld", "spTree"]);
+            self.mst = Placeholders::of(path(self.mroot, PML, &["cSld", "spTree"]));
             let m_name = self.master_name(&lay_name);
             if !m_name.is_empty() {
                 match self.d.related(&m_name, ooxml_ctypes::REL_THEME) {
@@ -398,7 +398,7 @@ impl Reader<'_> {
         }
 
         // Placeholder chain.
-        let (chain, last, is_ph) = pptx_derive::placeholder_chain(e, self.lay, self.mst);
+        let (chain, last, is_ph) = pptx_derive::placeholder_chain(e, &self.lay, &self.mst);
         let mut ph_type = String::new();
         if is_ph {
             let ph = pptx_derive::read_ph(e).unwrap_or_default();

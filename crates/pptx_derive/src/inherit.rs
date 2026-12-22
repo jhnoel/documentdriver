@@ -1,6 +1,8 @@
 use crate::*;
 use gostd::math;
 use ooxml_tree::Node;
+use std::cell::OnceCell;
+use std::collections::HashMap;
 
 /// PhRef is a placeholder reference (p:ph) as written.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -51,18 +53,89 @@ pub(crate) fn match_types(t: &str) -> (&str, &str) {
     }
 }
 
-/// FindPlaceholder finds the placeholder in spTree (a layout's or master's
-/// shape tree, searched including groups) that the placeholder ref
-/// inherits from. A placeholder without a type takes the type of the
-/// placeholder with the same idx in spTree, if there is one.
-///
-/// The priority follows LibreOffice's importer (oox/source/ppt,
-/// PPTShape::findPlaceholder); PowerPoint's own rule is not documented:
-/// same idx and first type, then first type, then same idx and second type,
-/// then second type, then same idx alone. First and second types are
-/// ctrTitle/title, subTitle/body, obj/body, otherwise the type itself.
-pub fn find_placeholder(sp_tree: impl Into<Option<Node>>, ref_: &PhRef) -> Option<Node> {
-    find_placeholder_(sp_tree, ref_)
+/// Placeholders indexes the placeholders of a shape tree (a layout's or
+/// master's, searched including groups) by type and idx. It reads the tree
+/// at the first find and answers for the tree as it was then: make a new
+/// one after an edit.
+#[derive(Default)]
+pub struct Placeholders {
+    sp_tree: Option<Node>,
+    index: OnceCell<PlaceholderIndex>,
+}
+
+/// The first placeholder in document order under each key; types are
+/// effective types.
+#[derive(Default)]
+struct PlaceholderIndex {
+    by_idx: HashMap<String, (Node, String)>,
+    by_type: HashMap<String, Node>,
+    by_both: HashMap<(String, String), Node>,
+}
+
+impl PlaceholderIndex {
+    /// Records the placeholders under n.
+    fn add(&mut self, n: Node) {
+        for c in n.elements_seq() {
+            if is(c, PML, "grpSp") {
+                self.add(c);
+            } else if is(c, MC, "AlternateContent") {
+                if let Some(b) = select_branch(c).node {
+                    self.add(b);
+                }
+            } else if let Some(r) = read_ph(c) {
+                let t = r.eff_type();
+                self.by_idx
+                    .entry(r.idx.clone())
+                    .or_insert_with(|| (c, t.clone()));
+                self.by_type.entry(t.clone()).or_insert(c);
+                self.by_both.entry((t, r.idx)).or_insert(c);
+            }
+        }
+    }
+}
+
+impl Placeholders {
+    /// The placeholders of sp_tree, none for None.
+    pub fn of(sp_tree: impl Into<Option<Node>>) -> Placeholders {
+        Placeholders {
+            sp_tree: sp_tree.into(),
+            index: OnceCell::new(),
+        }
+    }
+
+    /// Find finds the placeholder that the placeholder ref inherits from. A
+    /// placeholder without a type takes the type of the placeholder with the
+    /// same idx in the tree, if there is one.
+    ///
+    /// The priority follows LibreOffice's importer (oox/source/ppt,
+    /// PPTShape::findPlaceholder); PowerPoint's own rule is not documented:
+    /// same idx and first type, then first type, then same idx and second type,
+    /// then second type, then same idx alone. First and second types are
+    /// ctrTitle/title, subTitle/body, obj/body, otherwise the type itself.
+    pub fn find(&self, ref_: &PhRef) -> Option<Node> {
+        let sp_tree = self.sp_tree?;
+        let index = self.index.get_or_init(|| {
+            let mut index = PlaceholderIndex::default();
+            index.add(sp_tree);
+            index
+        });
+        let same = index.by_idx.get(&ref_.idx);
+        let mut t = ref_.eff_type();
+        if !ref_.has_type
+            && !ref_.idx.is_empty()
+            && let Some((_, typ)) = same
+        {
+            t.clone_from(typ);
+        }
+        let (first, second) = match_types(&t);
+        for typ in [first, second] {
+            let both = index.by_both.get(&(typ.to_string(), ref_.idx.clone()));
+            if let Some(n) = both.or_else(|| index.by_type.get(typ)) {
+                return Some(*n);
+            }
+        }
+        same.filter(|_| !ref_.idx.is_empty()).map(|(n, _)| *n)
+    }
 }
 
 /// PlaceholderChain returns an object's inheritance chain: the object
@@ -74,8 +147,8 @@ pub fn find_placeholder(sp_tree: impl Into<Option<Node>>, ref_: &PhRef) -> Optio
 /// placeholder at all.
 pub fn placeholder_chain(
     obj: Node,
-    layout_tree: impl Into<Option<Node>>,
-    master_tree: impl Into<Option<Node>>,
+    layout: &Placeholders,
+    master: &Placeholders,
 ) -> (Vec<Link>, PhRef, bool) {
     let mut chain = vec![Link {
         elem: Some(obj),
@@ -84,7 +157,7 @@ pub fn placeholder_chain(
     let Some(mut ref_) = read_ph(obj) else {
         return (chain, PhRef::default(), false);
     };
-    if let Some(l) = find_placeholder(layout_tree, &ref_) {
+    if let Some(l) = layout.find(&ref_) {
         chain.push(Link {
             elem: Some(l),
             origin: FROM_LAYOUT.into(),
@@ -93,61 +166,13 @@ pub fn placeholder_chain(
             ref_ = lr;
         }
     }
-    if let Some(m) = find_placeholder(master_tree, &ref_) {
+    if let Some(m) = master.find(&ref_) {
         chain.push(Link {
             elem: Some(m),
             origin: FROM_MASTER.into(),
         });
     }
     (chain, ref_, true)
-}
-
-/// findPlaceholder returns the best-matching placeholder for ref in spTree.
-pub(crate) fn find_placeholder_(sp_tree: impl Into<Option<Node>>, ref_: &PhRef) -> Option<Node> {
-    /// Collects the placeholders under n, in document order.
-    fn walk(n: Node, all: &mut Vec<(Node, PhRef)>) {
-        for c in n.elements_seq() {
-            if is(c, PML, "grpSp") {
-                walk(c, all);
-            } else if is(c, MC, "AlternateContent") {
-                if let Some(b) = select_branch(c).node {
-                    walk(b, all);
-                }
-            } else if let Some(r) = read_ph(c) {
-                all.push((c, r));
-            }
-        }
-    }
-    let mut all = Vec::new();
-    walk(sp_tree.into()?, &mut all);
-    let mut t = ref_.eff_type();
-    if !ref_.has_type
-        && !ref_.idx.is_empty()
-        && let Some((_, ph)) = all.iter().find(|(_, ph)| ph.idx == ref_.idx)
-    {
-        t = ph.eff_type();
-    }
-    let (first, second) = match_types(&t);
-    let mut best: [Option<Node>; 5] = [None; 5];
-    for (node, ph) in &all {
-        let same_idx = ph.idx == ref_.idx;
-        let ct = ph.eff_type();
-        let prio = if same_idx && ct == first {
-            0
-        } else if ct == first {
-            1
-        } else if !second.is_empty() && same_idx && ct == second {
-            2
-        } else if !second.is_empty() && ct == second {
-            3
-        } else if same_idx && !ref_.idx.is_empty() {
-            4
-        } else {
-            continue;
-        };
-        best[prio].get_or_insert(*node);
-    }
-    best.into_iter().flatten().next()
 }
 
 /// MasterTextStyle names the master p:txStyles child that holds the text

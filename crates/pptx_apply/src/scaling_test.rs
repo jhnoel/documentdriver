@@ -302,3 +302,36 @@ fn notes_and_properties() {
         r#""title":"Scaled","creator":"Law""#,
     );
 }
+
+/// check_both is check with the law of the time taken.
+fn check_both(test: &str, name: &str, setup: laws::Setup) {
+    check(test, name, setup);
+    laws::time_scales(
+        &format!("scaling_test::{test}"),
+        &format!("pptx {name} time"),
+        setup,
+    );
+}
+
+/// A slide of n placeholders, each of which inherits from one of the n of
+/// its layout.
+#[test]
+fn placeholders() {
+    check_both("placeholders", "read placeholders", &|n| {
+        let shape = |i: usize| {
+            format!(
+                r#"<p:sp><p:nvSpPr><p:cNvPr id="{}" name="p"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="{}"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>"#,
+                i + 2,
+                i + 10
+            )
+        };
+        let slide = decks::slide(&(0..n).map(shape).collect::<Vec<_>>());
+        let layout = slide
+            .replace("</p:sld>", "</p:sldLayout>")
+            .replace("<p:sld ", "<p:sldLayout ");
+        reading(decks::minimal_with(&[
+            ("ppt/slides/slide1.xml", slide.as_bytes()),
+            ("ppt/slideLayouts/slideLayout1.xml", layout.as_bytes()),
+        ]))
+    });
+}

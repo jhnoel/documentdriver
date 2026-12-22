@@ -169,6 +169,14 @@ fn placeholders() {
         sp("3", r#"type="body" idx="1""#),
         sp("4", r#"type="dt" sz="half" idx="2""#),
     ));
+    let twins = el(&format!(
+        "<p:spTree >{}{}{}{}{}</p:spTree>",
+        sp("2", r#"type="body" idx="1""#),
+        sp("3", r#"type="body" idx="1""#),
+        sp("4", r#"type="body" idx="2""#),
+        sp("5", r#"type="pic" idx="7""#),
+        sp("6", r#"type="body" idx="7""#),
+    ));
     for (tree, type_, idx, want) in [
         (layout, "title", "", "2"),
         (layout, "ctrTitle", "", "2"), // falls back to title
@@ -180,17 +188,27 @@ fn placeholders() {
         (master, "subTitle", "1", "3"),
         (master, "dt", "10", "4"), // type wins over idx
         (master, "sldNum", "12", "none"),
+        (twins, "body", "1", "2"), // the first of two alike
+        (twins, "body", "2", "4"), // both before type alone
+        (twins, "body", "", "2"),  // the first of the type
+        (twins, "", "7", "5"),     // the type of the first of the idx
+        (twins, "obj", "2", "4"),  // idx and second type
+        (twins, "ftr", "7", "5"),  // idx alone
     ] {
         let r = PhRef {
             type_: type_.into(),
             idx: idx.into(),
             has_type: !type_.is_empty(),
         };
-        let id = find_placeholder(tree, &r).map_or("none".to_string(), |n| {
-            attr_or_empty(n.elements()[0].elements()[0], "id")
-        });
+        let id = Placeholders::of(tree)
+            .find(&r)
+            .map_or("none".to_string(), |n| {
+                attr_or_empty(n.elements()[0].elements()[0], "id")
+            });
         assert_eq!(id, want, "{r:?}");
     }
+    let none = Placeholders::default().find(&PhRef::default());
+    assert!(none.is_none());
     let styles = ["ctrTitle", "obj", "ftr"].map(master_text_style);
     assert_eq!(styles, ["titleStyle", "bodyStyle", "otherStyle"]);
 }
