@@ -11,6 +11,7 @@ mod copies;
 mod handle;
 mod links;
 mod notes;
+mod objects;
 mod props;
 mod raw;
 mod ref_;
@@ -29,6 +30,7 @@ mod tests;
 
 pub use handle::*;
 pub use links::*;
+pub use objects::*;
 pub use props::*;
 pub use ref_::*;
 pub use schema::*;

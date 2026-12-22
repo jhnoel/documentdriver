@@ -1239,7 +1239,9 @@ impl Op for Duplicate {
         let cp =
             t.ws.duplicate_object(&r, &mut || ids.guid())
                 .map_err(|e| refuse_at("at", &r.string(), e))?;
+        let held = t.ws.hold_objects(&cp.part());
         t.mark_made(&cp, true);
+        drop(held);
         t.bind(&self.spec.alias, &cp)?;
         let (dx, dy) = (self.spec.dx, self.spec.dy);
         if dx.set || dy.set {

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path as FsPath, PathBuf};
 use std::rc::Rc;
 
+mod objects;
 mod place;
 mod refs;
 mod schema;

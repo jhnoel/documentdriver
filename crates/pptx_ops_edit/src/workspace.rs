@@ -1,7 +1,6 @@
 use crate::*;
 use ooxml_tree::{Document, Kind, Node};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Workspace is a plan's editing view of a deck: the edit core's
@@ -19,6 +18,8 @@ pub struct Workspace {
     pub(crate) aliases: RefCell<std::collections::BTreeMap<Alias, Ref>>,
     /// by part key: the next id to allocate
     pub(crate) next_id: RefCell<std::collections::BTreeMap<String, i64>>,
+    /// the objects of a slide while hold_objects holds them
+    pub(crate) held: RefCell<Option<Rc<Objects>>>,
 }
 
 impl plan::Workspace for Workspace {
@@ -50,6 +51,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> Rc<Workspace> {
         listed: Cell::new(false),
         aliases: RefCell::default(),
         next_id: RefCell::default(),
+        held: RefCell::default(),
     })
 }
 
@@ -169,6 +171,16 @@ impl Workspace {
         raw: &str,
         ord: i64,
     ) -> std::result::Result<Node, gostd::Error> {
+        let ref_ = Ref {
+            part: part.to_string(),
+            id: raw.to_string(),
+            ord,
+        };
+        if let Some(l) = self.held_objects(part)
+            && let Some(e) = l.nodes.get(&ref_)
+        {
+            return Ok(*e);
+        }
         let (_, st) = self.sp_tree(part)?;
         let mut n = 0;
         let mut found = None;
@@ -183,7 +195,6 @@ impl Workspace {
             true
         });
         found.ok_or_else(|| {
-            let ref_ = Ref { part: part.to_string(), id: raw.to_string(), ord };
             gostd::errorf!(wrap err_no_object(); "{}: {} has no object {}", err_no_object(), slide_name(part), ref_.short())
         })
     }
@@ -399,32 +410,20 @@ impl Workspace {
         if !is_group(g) {
             gostd::bail!("{ref_} is not a group");
         }
-        let mut direct: HashSet<Node> = HashSet::new();
+        let l = self.objects(&ref_.part)?;
+        let mut direct = Vec::new();
         for e in g.elements_seq() {
             if is_ac(e) {
                 if let Some(b) = pptx_derive::select_branch(e).node {
                     direct.extend(b.elements_seq().filter(|&c| is_object(c)));
                 }
             } else if is_object(e) {
-                direct.insert(e);
+                direct.push(e);
             }
         }
-        let (_, st) = self.sp_tree(&ref_.part)?;
-        let mut out = Vec::new();
-        let mut ords: HashMap<String, i64> = HashMap::new();
-        walk_projected(st, &mut |e| {
-            let id = object_id(e);
-            let ord = ords.entry(id.clone()).or_insert(0);
-            *ord += 1;
-            if direct.contains(&e) {
-                out.push(Ref {
-                    part: ref_.part.clone(),
-                    id,
-                    ord: *ord,
-                });
-            }
-            true
-        });
-        Ok(out)
+        Ok(direct
+            .into_iter()
+            .map(|e| l.refs.get(&e).cloned().unwrap_or_default())
+            .collect())
     }
 }

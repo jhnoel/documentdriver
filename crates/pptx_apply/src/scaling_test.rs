@@ -335,3 +335,42 @@ fn placeholders() {
         ]))
     });
 }
+
+/// A group made of the n objects of a slide, and a group of n dissolved and
+/// copied.
+#[test]
+fn group_members() {
+    let boxes = |n: usize| -> Vec<String> { (3..n + 3).map(|id| decks::shape(id, "")).collect() };
+    let group = move |n: usize| {
+        format!(
+            r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5486400" cy="1828800"/><a:chOff x="0" y="0"/><a:chExt cx="2743200" cy="914400"/></a:xfrm></p:grpSpPr>{}</p:grpSp>"#,
+            boxes(n).concat()
+        )
+    };
+    let on = |objects: &[String], op: String| applying(decks::deck(&decks::slide(objects)), op);
+    check_both("group_members", "apply group.create", &move |n| {
+        let at: Vec<String> = (3..n + 3).map(|id| format!(r#""slide1/s{id}""#)).collect();
+        on(
+            &boxes(n),
+            format!(
+                r#"{{"op":"group.create","at":[{}],"name":"g"}}"#,
+                at.join(",")
+            ),
+        )
+    });
+    for (name, fields) in [
+        ("group.ungroup", ""),
+        ("object.duplicate", r#","as":"copy""#),
+    ] {
+        check_both(
+            "group_members",
+            &format!("apply {name} of a group"),
+            &move |n| {
+                on(
+                    &[group(n)],
+                    format!(r#"{{"op":"{name}","at":"slide1/s2"{fields}}}"#),
+                )
+            },
+        );
+    }
+}
