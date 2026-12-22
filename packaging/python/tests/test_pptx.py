@@ -110,10 +110,23 @@ class PptxTest(unittest.TestCase):
             self.deck.apply(pptx.Plan().object_move(at="slide1/s2", dx=1))
         self.assertEqual(caught.exception.path, "ops[0].at")
 
-    def test_no_create(self):
-        """The format has no create command, so neither has the SDK."""
-        self.assertFalse(hasattr(pptx, "create"))
-        self.assertFalse(hasattr(pptx.Document, "create"))
+    def test_create(self):
+        """create with a plan gives a deck of the plan's slides, in the look asked for."""
+        plan = pptx.Plan().slide_add(layout="slideLayout2", as_="s").text_set(at="$s/s2", html="Agenda")
+        made = pptx.create(plan, size="4:3", accents="#C0392B", fonts=["Georgia", "Arial"])
+        self.assertEqual(made.aliases, {"s": "slide1"})
+        with made.document as deck:
+            self.assertEqual([s["title"] for s in deck.read()["slides"]], ["Agenda"])
+            slide = deck.read(slide="slide1")
+            self.assertEqual(slide["size"], [720, 540])
+            self.assertEqual(slide["colors"]["accent1"], "#C0392B")
+            self.assertEqual(slide["fonts"], {"+mj-lt": "Georgia", "+mn-lt": "Arial"})
+        self.assertEqual(pptx.create_dry_run(plan).aliases, made.aliases)
+
+    def test_create_blank(self):
+        """create without a plan gives one empty title slide."""
+        with pptx.create().document as deck:
+            self.assertEqual(len(deck.read()["slides"]), 1)
 
 
 if __name__ == "__main__":

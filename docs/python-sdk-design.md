@@ -422,7 +422,7 @@ itself). The names are a closed table; another name fails generation:
 | --- | --- |
 | `query`, `address` | `query: str`, `address: str` |
 | `part\|address` (optional) | `part_or_address: Optional[str] = None` |
-| `plan.json\|-` | `plan: PlanInput`; when optional (xlsx, vsdx create) `plan: Optional[PlanInput] = None`, and `None` sends no plan. Passed as `plan_bytes(plan, format)` |
+| `plan.json\|-` | `plan: PlanInput`; when optional (pptx, xlsx, vsdx create) `plan: Optional[PlanInput] = None`, and `None` sends no plan. Passed as `plan_bytes(plan, format)` |
 | `doc.html\|-` | `html: Text`, passed as `text_bytes(html)` |
 | `other.<format>` | `other: Union[Document, Source]`, passed as `Other(other)` |
 
@@ -437,7 +437,7 @@ order, by this closed table:
 | no `Value` | `name: bool = False` |
 | `Enum` | `name: Optional[Literal[...]] = None` |
 | value `n` | by the flag's name, `limit` `Optional[int] = None`, `scale` `Optional[float] = None`; another fails generation |
-| value `ids`, `ids,sites,glue` | `Optional[Union[str, Sequence[str]]] = None`, a sequence joined with `,` |
+| value `ids`, `ids,sites,glue`, `colours`, `names` | `Optional[Union[str, Sequence[str]]] = None`, a sequence joined with `,` |
 | value `x,y,w,h` | `Optional[Sequence[float]] = None`, joined with `,` |
 | value `slideN`, `pageN`, `masterN`, `sheet:Name`, `address` | `Optional[str] = None` |
 | value `<name>.<format>` (`original.docx`) | `Optional[Union[Document, Source]] = None`, passed as `Other(...)` |
@@ -601,6 +601,7 @@ format's `Document`.
 | pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=, detail=, ids=, region=, units=)` |
 | pptx | `read --format svg` | `D.read_svg(slide=, detail=, ids=, region=, units=)` |
 | pptx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)` |
+| pptx | `create [<plan>] [--dry-run] [--size] [--accents] [--fonts] -o` | `pptx.create(plan=None, size=, accents=, fonts=, files=, engine=)`, `pptx.create_dry_run(...)` |
 | pptx | `xml <address>` | `D.xml(address)`, `D.xml_bytes(address)` |
 | pptx | `render --slide -o [--overlay] [--ids] [--scale]` | `D.render(slide=, overlay=, ids=, scale=)` |
 | pptx | topics `html`, `ops`, `<op>` | `pptx.help(topic)` |
@@ -629,7 +630,7 @@ Behaviours an SDK user should know, all checked on the binary:
 
 - `help <command>` prints `[-o <file>]` for docx `create` and pptx
   `render`, but both refuse without it; the SDK always gives one.
-- xlsx and vsdx `create` have no `--changed`.
+- pptx, xlsx and vsdx `create` have no `--changed`.
 - A no-op `apply` writes no file for all four formats (`saved` absent,
   `parts` `[]`, `new_base` equal to `base`).
 - A plan's faults that need no document come together: one `EngineError`
@@ -782,10 +783,11 @@ Owns `tools/pysdkgen/docgen/**` and the generated
   - `go test ./tools/pysdkgen/...`, `-check` clean after generating.
   - The methods of section 6, exactly: docx `read find apply
     apply_dry_run diff validate xml xml_bytes create create_dry_run`;
-    pptx `read read_svg apply apply_dry_run xml xml_bytes render`; xlsx
+    pptx `read read_svg apply apply_dry_run xml xml_bytes create
+    create_dry_run render`; xlsx
     `read find apply apply_dry_run create create_dry_run`; vsdx `read
     read_svg find xml xml_bytes media apply apply_dry_run create
-    create_dry_run render`. pptx has no `create` in class or module.
+    create_dry_run render`.
   - Signature checks on the generated text: docx `find`, `validate`,
     `apply`, `create` as in section 4; xlsx `read(self, *, sheet:
     Optional[str] = None, range: Optional[str] = None, view:

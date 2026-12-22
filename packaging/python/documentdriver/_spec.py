@@ -133,6 +133,21 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "clock": {"value": "rfc3339", "enum": (), "hidden": True, "required": False},
             },
         },
+        "create": {
+            "args": (),
+            "optional": ("plan.json|-",),
+            "json": True,
+            "no_document": True,
+            "flags": {
+                "dry-run": {"value": "", "enum": (), "hidden": False, "required": False},
+                "out": {"value": "file", "enum": (), "hidden": False, "required": True},
+                "size": {"value": "16:9|4:3", "enum": ("16:9", "4:3"), "hidden": False, "required": False},
+                "accents": {"value": "colours", "enum": (), "hidden": False, "required": False},
+                "fonts": {"value": "names", "enum": (), "hidden": False, "required": False},
+                "seed": {"value": "n", "enum": (), "hidden": True, "required": False},
+                "clock": {"value": "rfc3339", "enum": (), "hidden": True, "required": False},
+            },
+        },
         "xml": {
             "args": ("deck.pptx", "address"),
             "optional": (),

@@ -258,7 +258,9 @@ fn options(format: &str, c: &cli::Command) -> Result<(Vec<Param>, Vec<String>)> 
             _ if !f.enum_.is_empty() => ("string", union(&f.enum_)),
             v if v.ends_with(&format!(".{format}")) => ("document", "Document | Source".into()),
             "n" => ("number", "number".into()),
-            "ids" | "ids,sites,glue" => ("strings", "string | readonly string[]".into()),
+            "ids" | "ids,sites,glue" | "colours" | "names" => {
+                ("strings", "string | readonly string[]".into())
+            }
             "x,y,w,h" => (
                 "numbers",
                 "readonly [x: number, y: number, w: number, h: number]".into(),

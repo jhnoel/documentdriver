@@ -143,7 +143,7 @@ fn flag_param(format: &str, f: &cli::Flag) -> Result<Param> {
         // The table does not say whether n is an integer, so each is listed.
         ("n", "limit") => "int",
         ("n", "scale") => "float",
-        ("ids" | "ids,sites,glue", _) => "Union[str, Sequence[str]]",
+        ("ids" | "ids,sites,glue" | "colours" | "names", _) => "Union[str, Sequence[str]]",
         ("x,y,w,h", _) => "Sequence[float]",
         ("slideN" | "pageN" | "masterN" | "sheet:Name" | "address", _) => "str",
         _ => {
