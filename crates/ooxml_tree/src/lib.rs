@@ -17,6 +17,7 @@ mod ns;
 mod nsstack;
 mod parse;
 mod restore;
+mod scan_borrowed;
 mod slab;
 mod span;
 mod write;
@@ -29,6 +30,7 @@ pub use node::*;
 pub use ns::*;
 pub use nsstack::*;
 pub use parse::*;
+pub use scan_borrowed::*;
 pub use slab::*;
 
 #[cfg(test)]
@@ -47,6 +49,8 @@ mod nsstack_test;
 mod restore_test;
 #[cfg(test)]
 mod roundtrip_test;
+#[cfg(test)]
+mod scan_borrowed_test;
 #[cfg(test)]
 mod slab_test;
 #[cfg(test)]

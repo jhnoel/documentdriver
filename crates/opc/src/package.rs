@@ -93,6 +93,27 @@ impl Deref for Content {
     }
 }
 
+/// PartText is a part's original content, shared with the package
+/// ([`Part::original_shared`]).
+#[derive(Clone)]
+pub struct PartText(Content);
+
+impl PartText {
+    /// text returns the content as text. Bytes that are not UTF-8 are none:
+    /// the error is the one parsing them gives.
+    pub fn text(&self) -> Result<&str> {
+        match &self.0 {
+            Content::Text(s) => Ok(s),
+            Content::Bytes(b) => std::str::from_utf8(b).map_err(|_| not_text(b)),
+        }
+    }
+}
+
+/// not_text returns the error parsing b, which is not UTF-8, gives.
+fn not_text(b: &[u8]) -> Error {
+    ooxml_tree::check(b).err().unwrap_or_else(|| gostd::errors::new("not UTF-8"))
+}
+
 /// member is one zip entry, or a part added since the package was opened.
 #[derive(Default)]
 pub(crate) struct Member {
@@ -595,10 +616,18 @@ impl Part {
             return Ok(Some(s));
         }
         let b = m.original()?;
-        Err(m.unreadable(match ooxml_tree::check(&b) {
-            Err(e) => e,
-            Ok(()) => gostd::errors::new("not UTF-8"),
-        }))
+        Err(m.unreadable(not_text(&b)))
+    }
+
+    /// original_shared is Original without a copy; None for an added part.
+    /// Unlike OriginalString, whose text is held for the life of the
+    /// process, the bytes go once Forget is called and every PartText of
+    /// them is dropped.
+    pub fn original_shared(&self) -> Result<Option<PartText>> {
+        if self.m.zf.is_none() {
+            return Ok(None);
+        }
+        self.m.original().map(|b| Some(PartText(b)))
     }
 
     /// Tree parses the part on first use and returns its tree. Edits to the tree

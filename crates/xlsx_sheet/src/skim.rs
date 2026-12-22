@@ -1,31 +1,34 @@
 use crate::*;
 use ooxml_xmlscan as xmlscan;
 use ooxml_xmlscan::{Kind, Token};
+use std::rc::Rc;
 use xlsx_formula::{MAX_COLS, MAX_ROWS};
 
-impl Scanner<'_> {
+impl Scanner<'_, '_> {
     /// skim finishes a SkimAfterBand scan that the tokenizer left at the
     /// first row after the band (s.skimAt): it lexes the rest of sheetData
     /// for the cells that widen the used range, by the rules startRow,
     /// startCell and endCell apply, then tokenizes the root's start tag and
-    /// everything after sheetData's end tag for the units. again is true
-    /// when a tag in the lexed rows declares a namespace, which the lexer
-    /// does not resolve: the caller scans the whole part again.
-    pub(crate) fn skim(&mut self, src: &'static str) -> std::result::Result<bool, gostd::Error> {
+    /// everything after sheetData's end tag for the units, and returns the
+    /// index. It is None when a tag in the lexed rows declares a namespace,
+    /// which the lexer does not resolve: the caller scans the whole part
+    /// again.
+    pub(crate) fn skim(self, src: &str) -> std::result::Result<Option<Rc<Index>>, gostd::Error> {
         let (end, again) = self.skim_rows(src)?;
         if again {
-            return Ok(true);
+            return Ok(None);
         }
         let root = xmlscan::next(src, self.root_at)?;
         let head = sub(src, root.start, root.end);
-        self.shift = end - head.len() as i64;
-        self.frames.clear();
-        self.ns = ooxml_tree::NSStack::default();
-        self.skip = 0;
-        (self.row_open, self.cell_open, self.into, self.stopped) = (false, false, Collect::CNone, true);
         let tail = [head, &src[end as usize..]].concat();
-        scan_text(&tail, self)?;
-        Ok(false)
+        let mut s = self; // which may now borrow from tail
+        s.shift = end - head.len() as i64;
+        s.frames.clear();
+        s.ns = ooxml_tree::ScanStack::default();
+        s.skip = 0;
+        (s.row_open, s.cell_open, s.into, s.stopped) = (false, false, Collect::CNone, true);
+        ooxml_tree::scan_borrowed(&tail, &mut s)?;
+        s.finish().map(Some)
     }
 
     /// skimRows lexes sheetData from s.skimAt to its end tag, adding each

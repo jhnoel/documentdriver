@@ -1,6 +1,6 @@
 use crate::*;
 use ooxml_schema::Particle;
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -44,7 +44,7 @@ pub(crate) struct HeaderCell {
 /// keeps: per-row cursor state, the shared-formula groups, the merges, the
 /// header cells tables ask for.
 #[derive(Default)]
-pub(crate) struct SheetScan {
+pub(crate) struct SheetScan<'a> {
     pub(crate) f: Rc<Findings>,
     pub(crate) part: String,
     pub(crate) sheet: String,
@@ -55,13 +55,13 @@ pub(crate) struct SheetScan {
     pub(crate) ndxf: i64,
     pub(crate) wants: BTreeMap<i64, Vec<[i64; 2]>>,
     pub(crate) hdr: BTreeMap<[i64; 2], HeaderCell>,
-    pub(crate) ns: ooxml_tree::NSStack,
-    pub(crate) frames: Vec<Frame>,
+    pub(crate) ns: ooxml_tree::ScanStack<'a>,
+    pub(crate) frames: Vec<Frame<'a>>,
     pub(crate) skip: i64,
     pub(crate) dead: bool,
     /// the worksheet's children
     pub(crate) last_rank: i64,
-    pub(crate) counts: HashMap<&'static str, i64>,
+    pub(crate) counts: HashMap<&'a str, i64>,
     pub(crate) cont_n: i64,
     /// rows and cells
     pub(crate) last_row: i64,
@@ -70,8 +70,8 @@ pub(crate) struct SheetScan {
     pub(crate) in_cell: bool,
     pub(crate) cell_col: i64,
     pub(crate) cell_col_ok: bool,
-    pub(crate) cell_t: Cow<'static, str>,
-    pub(crate) cell_s: Cow<'static, str>,
+    pub(crate) cell_t: Cow<'a, str>,
+    pub(crate) cell_s: Cow<'a, str>,
     pub(crate) v_text: String,
     pub(crate) v_len: i64,
     pub(crate) is_len: i64,
@@ -79,45 +79,45 @@ pub(crate) struct SheetScan {
     pub(crate) in_r_ph: bool,
     pub(crate) is_text: String,
     /// formula
-    pub(crate) f_attr_t: Cow<'static, str>,
-    pub(crate) f_attr_si: Cow<'static, str>,
-    pub(crate) f_attr_ref: Cow<'static, str>,
+    pub(crate) f_attr_t: Cow<'a, str>,
+    pub(crate) f_attr_si: Cow<'a, str>,
+    pub(crate) f_attr_ref: Cow<'a, str>,
     pub(crate) f_has_ref: bool,
     pub(crate) f_len: i64,
-    pub(crate) masters: BTreeSet<Cow<'static, str>>,
-    pub(crate) children: BTreeSet<Cow<'static, str>>,
+    pub(crate) masters: BTreeSet<Cow<'a, str>>,
+    pub(crate) children: BTreeSet<Cow<'a, str>>,
     pub(crate) merges: Vec<Rect>,
     pub(crate) last_col_max: i64,
 }
 
-impl ooxml_tree::Visitor for SheetScan {
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+impl<'a> ooxml_tree::ScanVisitor<'a> for SheetScan<'a> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.start(n);
         Ok(())
     }
-    fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn end(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.end();
         Ok(())
     }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.leaf(n);
         Ok(())
     }
 }
 
 /// newSheetScan returns a sheetScan checking part for sheet with the given counts and header requests.
-pub(crate) fn new_sheet_scan(f: &Rc<Findings>, part: &str, sheet: &str, nxf: i64, ndxf: i64, nsst: i64, wants: BTreeMap<i64, Vec<[i64; 2]>>) -> SheetScan {
+pub(crate) fn new_sheet_scan(f: &Rc<Findings>, part: &str, sheet: &str, nxf: i64, ndxf: i64, nsst: i64, wants: BTreeMap<i64, Vec<[i64; 2]>>) -> SheetScan<'static> {
     SheetScan { f: f.clone(), part: part.into(), sheet: sheet.into(), nxf, ndxf, nsst, wants, ..SheetScan::default() }
 }
 
-impl SheetScan {
+impl<'a> SheetScan<'a> {
     /// at returns the sheet-qualified form of the cell ref ref.
     pub(crate) fn at(&self, ref_: &str) -> String {
         format!("{}!{ref_}", self.sheet)
     }
 
     /// Start handles a worksheet start element, checking it and recording any findings.
-    fn start(&mut self, n: Node) {
+    fn start(&mut self, n: ScanNode<'a>) {
         self.ns.push(n);
         if self.dead {
             self.frames.push(Frame { local: "", skipped: true });
@@ -168,7 +168,7 @@ impl SheetScan {
     }
 
     /// topChild checks a top-level worksheet child for dimension, order and count faults.
-    pub(crate) fn top_child(&mut self, n: Node, local: &'static str) {
+    pub(crate) fn top_child(&mut self, n: ScanNode<'a>, local: &'a str) {
         self.cont_n = 0;
         if local == "dimension" {
             if let Some(ref_) = n.attr("ref") {
@@ -195,7 +195,7 @@ impl SheetScan {
     }
 
     /// startRow checks a row element and updates the current row from its r attribute.
-    pub(crate) fn start_row(&mut self, n: Node) {
+    pub(crate) fn start_row(&mut self, n: ScanNode<'a>) {
         let mut r = self.last_row + 1;
         if let Some(v) = n.attr("r") {
             match xlsx_sml::parse_index(&v) {
@@ -233,7 +233,7 @@ impl SheetScan {
     /// reference one occurrence, so a plan's rule naming the entry an input
     /// rule already misses is still one more). Nothing is checked when the
     /// count is unknown.
-    pub(crate) fn check_dxf(&self, n: Node, local: &str) {
+    pub(crate) fn check_dxf(&self, n: ScanNode<'a>, local: &str) {
         if self.ndxf < 0 {
             return;
         }
@@ -250,8 +250,8 @@ impl SheetScan {
     }
 
     /// merge records a mergeCell element's ref, or a finding when it is invalid or out of limits.
-    pub(crate) fn merge(&mut self, n: Node) {
-        let ref_ = attr(n, "ref");
+    pub(crate) fn merge(&mut self, n: ScanNode<'a>) {
+        let ref_ = scan_attr(n, "ref");
         match parse_range(&ref_).filter(|r| r.in_limits()) {
             Some(r) => self.merges.push(r),
             None => self.f.add(WORKSHEET_MERGE_REF, &self.part, "", &format!("merge {ref_} in {}", self.sheet)),
@@ -259,8 +259,8 @@ impl SheetScan {
     }
 
     /// col checks a col element's column range, order, limit and style.
-    pub(crate) fn col(&mut self, n: Node) {
-        let (min, max) = (attr(n, "min"), attr(n, "max"));
+    pub(crate) fn col(&mut self, n: ScanNode<'a>) {
+        let (min, max) = (scan_attr(n, "min"), scan_attr(n, "max"));
         let hi = xlsx_sml::parse_index(&max);
         match (xlsx_sml::parse_index(&min), hi) {
             (Some(lo), Some(hi)) if lo >= 1 && hi >= lo => {
@@ -283,13 +283,18 @@ impl SheetScan {
 }
 
 /// attr returns the value of node n's attribute name, or "" when absent.
-pub(crate) fn attr(n: Node, name: &str) -> Cow<'static, str> {
+pub(crate) fn attr(n: ooxml_tree::Node, name: &str) -> Cow<'static, str> {
     n.attr(name).unwrap_or_default()
 }
 
-impl SheetScan {
+/// scan_attr is attr for a node of a scan.
+fn scan_attr<'a>(n: ScanNode<'a>, name: &str) -> Cow<'a, str> {
+    n.attr(name).unwrap_or_default()
+}
+
+impl<'a> SheetScan<'a> {
     /// startCell checks a cell element and starts recording its type, style and reference.
-    pub(crate) fn start_cell(&mut self, n: Node) {
+    pub(crate) fn start_cell(&mut self, n: ScanNode<'a>) {
         self.in_cell = true;
         self.v_text.clear();
         self.is_text.clear();
@@ -330,11 +335,11 @@ impl SheetScan {
     }
 
     /// cellChild records a cell child's formula attributes or marks an inline string.
-    pub(crate) fn cell_child(&mut self, n: Node, local: &str) {
+    pub(crate) fn cell_child(&mut self, n: ScanNode<'a>, local: &str) {
         match local {
             "f" => {
                 self.f_len = 0;
-                (self.f_attr_t, self.f_attr_si) = (attr(n, "t"), attr(n, "si"));
+                (self.f_attr_t, self.f_attr_si) = (scan_attr(n, "t"), scan_attr(n, "si"));
                 let ref_ = n.attr("ref");
                 self.f_has_ref = ref_.is_some();
                 self.f_attr_ref = ref_.unwrap_or_default();
@@ -345,7 +350,7 @@ impl SheetScan {
     }
 
     /// Leaf accumulates a cell's value, formula or inline-string text.
-    fn leaf(&mut self, n: Node) {
+    fn leaf(&mut self, n: ScanNode<'a>) {
         if self.dead || self.skip > 0 || !self.in_cell || !is_text(n) {
             return;
         }
