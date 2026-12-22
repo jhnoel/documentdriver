@@ -294,8 +294,8 @@ programs.
 ### The option: a static file with glibc
 
 `tools/rust-release.sh VERSION OUT linux-amd64-glibc linux-arm64-glibc` builds it. It
-is not a default target and `tools/release` does not take it: whether it replaces the
-musl file is the owner's decision.
+is not a default target and `tools/release` does not take it: the owner decided to
+release the musl file.
 
 **What it is linked with**: glibc 2.31-0ubuntu9.18 and the unwinder of gcc
 9.4.0-1ubuntu1~20.04.2, from Ubuntu 20.04's packages `libc6-dev` and `libgcc-9-dev`.
