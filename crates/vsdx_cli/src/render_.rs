@@ -21,7 +21,7 @@ draw it, and the result's renderer says which one did:
                honours text_block box, angle, valign and margins, but
                draws a background only behind the letters (no margins)
                and opaque (no transparency).
-  svg          the drawing read --format svg writes, rasterised in Go with
+  svg          the drawing read --format svg writes, rasterised with
                no other program: the same paths, hatches, dashes, arrowheads
                and pictures, and text drawn with embedded open fonts
                (Carlito, Liberation Sans and Serif: the metrics of Calibri,
@@ -48,7 +48,7 @@ Overlays come from the read model, in the page's coordinates.",
             cli::Flag { name: "overlay".into(), value: "ids,sites,glue".into(), help: "marks to draw".into(), ..Default::default() },
             cli::Flag { name: "ids".into(), value: "ids".into(), help: "limit the marks to these objects and their descendants".into(), ..Default::default() },
             cli::Flag { name: "scale".into(), value: "n".into(), help: "pixels per point (default 1.5)".into(), ..Default::default() },
-            cli::Flag { name: "renderer".into(), value: "auto|libreoffice|svg".into(), enum_: vec!["auto".into(), "libreoffice".into(), "svg".into()], help: "who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, rasterised in Go)".into(), ..Default::default() },
+            cli::Flag { name: "renderer".into(), value: "auto|libreoffice|svg".into(), enum_: vec!["auto".into(), "libreoffice".into(), "svg".into()], help: "who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program)".into(), ..Default::default() },
         ],
         json: true,
         summary: "rasterise a page to a PNG, with optional overlays".into(),

@@ -16,7 +16,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
     Rc::new(cli::App {
         tool: "pptx".into(),
         version: version.into(),
-        summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text. It leaves everything it did not target untouched.".into(),
+        summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text. It leaves everything it did not target untouched.\nIt makes no new deck: start from an existing one, and write the result to\nanother file with -o.".into(),
         commands: vec![read_command(), apply_command(), xml_command(), render_command()],
         handlers: BTreeMap::from(handlers.map(|(name, h)| (name.to_string(), h))),
         topics: BTreeMap::from([topic("ops", ops_help), topic("html", html_help)]),

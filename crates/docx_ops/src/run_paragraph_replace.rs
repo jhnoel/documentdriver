@@ -69,8 +69,7 @@ pub(crate) fn refuse_comment() -> Refusal {
         code: "operation_failed".into(),
         path: "at".into(),
         gist: "a comment that cannot be safely preserved".into(),
-        note: "a comment's range or reference in its content; resolve or remove the comment first"
-            .into(),
+        note: "a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)".into(),
     }
 }
 

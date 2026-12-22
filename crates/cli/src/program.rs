@@ -215,6 +215,15 @@ formats and their commands:
             b += &format!("  {}  {}\n", a.tool, names.join(" "));
         }
         let creators = self.having(|a| a.command("create").is_some());
+        let others = self.having(|a| a.command("create").is_none());
+        let from_existing = if others.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\nThere is no create for {}: start from an existing document and write the\nresult to another file with -o.",
+                others.join(", ")
+            )
+        };
         b += &format!(
             "
 Name the format:       {}
@@ -224,7 +233,7 @@ type of its main part. The file's name is not looked at and nothing is
 guessed: a file that states no known format is refused. A format that is
 named is never overridden. Every result and errors object says in format
 which one was used. create has no document to look at, so it always names the
-format ({}).
+format ({}).{from_existing}
 
 {} prints a format's help, or one command's, topic's or
 operation's. {} prints the version and the formats.

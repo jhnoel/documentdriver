@@ -188,7 +188,7 @@ impl Decoder {
             "unknown operation {}",
             q(name)
         )
-        .with_hint(format!("run `{tool} help ops` for the list"));
+        .with_hint(format!("run `{}` for the list", spell(tool, "help ops")));
         self.add(e, v.map(|v| &**v));
     }
 }

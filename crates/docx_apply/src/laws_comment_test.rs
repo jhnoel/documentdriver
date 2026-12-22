@@ -105,3 +105,49 @@ fn comment_inside_revision() {
         );
     }
 }
+
+/// An edit across a comment's edge is refused with what gets past it: the
+/// comment deleted, or a selection inside or outside it.
+#[test]
+fn comment_edge_refusal() {
+    let (dir, src) = write_docx(
+        r#"<w:p w14:paraId="0A000001"><w:r><w:t xml:space="preserve">One </w:t></w:r><w:commentRangeStart w:id="3"/><w:r><w:t>two three</w:t></w:r><w:commentRangeEnd w:id="3"/><w:r><w:t xml:space="preserve"> four</w:t></w:r></w:p>"#,
+    );
+    let out = dir.file("out.docx");
+    let replace = |select: &str| {
+        format!(r#"[{{"op":"text.replace","at":"0A000001","select":"{select}","with":"x"}}]"#)
+    };
+    let comment = r#"[{"op":"comment.add","at":"0A000001","select":"One two","text":"t"}]"#;
+    for (mode, ops, want) in [
+        (
+            laws::TRACK,
+            replace("One two"),
+            "the selection crosses the edge of a comment — before editing this content, delete the comment (comment.delete), or select text wholly inside or wholly outside it",
+        ),
+        (laws::TRACK, replace("two"), ""),
+        (laws::TRACK, replace("four"), ""),
+        (
+            laws::DIRECT,
+            replace("two"),
+            "requires deleting the comment first (comment.delete), or a selection outside it",
+        ),
+        (laws::DIRECT, replace("four"), ""),
+        (
+            laws::TRACK,
+            comment.into(),
+            "before commenting on this content, delete the comment (comment.delete)",
+        ),
+    ] {
+        let got = run_plan(&src, &out, mode, &ops)
+            .err()
+            .map_or(String::new(), |e| e.to_string());
+        assert!(
+            if want.is_empty() {
+                got.is_empty()
+            } else {
+                got.contains(want)
+            },
+            "{mode} {ops}: {got}"
+        );
+    }
+}

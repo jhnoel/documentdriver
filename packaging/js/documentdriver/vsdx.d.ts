@@ -174,7 +174,7 @@ export class Document extends Base {
    *                honours text_block box, angle, valign and margins, but
    *                draws a background only behind the letters (no margins)
    *                and opaque (no transparency).
-   *   svg          the drawing read --format svg writes, rasterised in Go with
+   *   svg          the drawing read --format svg writes, rasterised with
    *                no other program: the same paths, hatches, dashes, arrowheads
    *                and pictures, and text drawn with embedded open fonts
    *                (Carlito, Liberation Sans and Serif: the metrics of Calibri,
@@ -195,7 +195,7 @@ export class Document extends Base {
    *   --overlay <ids,sites,glue>   marks to draw
    *   --ids <ids>                  limit the marks to these objects and their descendants
    *   --scale <n>                  pixels per point (default 1.5)
-   *   --renderer auto|libreoffice|svg who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, rasterised in Go)
+   *   --renderer auto|libreoffice|svg who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program)
    *   --pretty                     indent the JSON
    */
   render(options?: RenderOptions): Promise<Output>;
@@ -277,7 +277,7 @@ export interface RenderOptions extends CallOptions {
   ids?: string | readonly string[];
   /** pixels per point (default 1.5) */
   scale?: number;
-  /** who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, rasterised in Go) */
+  /** who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program) */
   renderer?: "auto" | "libreoffice" | "svg";
 }
 

@@ -183,7 +183,8 @@ impl CommentAdd {
                 "operation_failed",
                 "select",
                 format!(
-                    "blocked in paragraph {id}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before commenting on this content"
+                    "blocked in paragraph {id}: {}",
+                    crossing(label, "commenting on this content")
                 ),
             ));
         }
