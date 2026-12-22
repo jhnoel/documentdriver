@@ -390,7 +390,8 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 		return true, dropReverted(h, bag, rec, spec.keep)
 	}
 	// The record is parsed whole, its snapshot the base properties'
-	// bytes before the change, and placed where the schema puts it.
+	// bytes before the change, and placed last: every container's record
+	// ends it, after the extensions the schema does not name too.
 	var frag bytes.Buffer
 	frag.WriteString("<w:" + spec.record)
 	for _, a := range recordAttrs(bag, spec.record, r.author, r.date) {
@@ -409,11 +410,25 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 	snap := model.ChildW(nodes[0], bag.Local())
 	h.Workspace().RecordCopy(snap, bag)
 	h.Workspace().RecordCopies(snap, originals)
-	if err := h.PlaceNew(bag, nodes[0]); err != nil {
+	if err := h.PlaceAt(bag, nodes[0], afterElements(bag)); err != nil {
 		return true, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
 	r.note(h, nodes[0])
 	return true, nil
+}
+
+// afterElements returns the node right after e's last element child, the
+// place to put a child that ends e's elements before: nil, the end of e,
+// when no text or comment follows that child or e has no element.
+func afterElements(e *tree.Node) *tree.Node {
+	var last *tree.Node
+	for c := range e.ElementsSeq() {
+		last = c
+	}
+	if last == nil {
+		return nil
+	}
+	return last.NextSibling()
 }
 
 // dropReverted removes property-change record rec of container bag when

@@ -1,6 +1,7 @@
 package revise
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,7 +167,7 @@ func author(t *testing.T, a authoring, mode Mode) string {
 // revisions accepted, and rejecting everything in the tracked output
 // equals rejecting everything in the input.
 func TestReviser(t *testing.T) {
-	for _, a := range authorings {
+	for _, a := range slices.Concat(authorings, extended) {
 		track := author(t, a, Track)
 		if track != a.track {
 			t.Errorf("%s track:\ngot  %s\nwant %s", a.name, track, a.track)

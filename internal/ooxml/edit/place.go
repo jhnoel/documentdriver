@@ -171,6 +171,19 @@ func (w *Workspace) rank(slots []schema.Slot, e *tree.Node) (slot, alt int, ok b
 	return -1, -1, false
 }
 
+// aheadOfExtensions reports whether a child of slot k of complex type
+// typ stands before the extension properties the table does not know
+// (w14:glow in a w:rPr): typ holds a property choice (propertyChoice) at
+// slot k or a later one.
+func (w *Workspace) aheadOfExtensions(typ string, slots []schema.Slot, k int) bool {
+	for i := k; i < len(slots); i++ {
+		if w.propertyChoice(typ, slots, i) {
+			return true
+		}
+	}
+	return false
+}
+
 // spot is where a new child goes: replacing same, or before ref, or
 // after ref, or (both nil) before the parent's first element, or at the
 // end of a parent without elements.
@@ -187,15 +200,22 @@ type spot struct {
 // (extensions, mc:AlternateContent) never stop a placement and are never
 // moved: with no known child to place against, the new child goes first,
 // ahead of them (wildcards and extension lists come last in every
-// content model). Existing children are never reordered, whatever their
+// content model). Among properties (propertyChoice) an extension stands
+// after every property and before what follows them, a change record: a
+// new property, or a mark before the properties, goes ahead of the first
+// extension. Existing children are never reordered, whatever their
 // order.
 func (w *Workspace) spotFor(pe *tree.Node, typ string, slots []schema.Slot, k, alt int) spot {
 	var same, before, after *tree.Node
 	rc := w.propertyChoice(typ, slots, k)
+	ahead := w.aheadOfExtensions(typ, slots, k)
 	for e := range pe.ElementsSeq() {
 		sk, sa, ok := w.rank(slots, e)
 		switch {
 		case !ok:
+			if ahead && after == nil && w.f.Vocab.table(e) == "" && !MC.Has(e) {
+				after = e
+			}
 		case sk == k && !slots[k].Multi:
 			same = e
 		case sk < k || (sk == k && rc && sa < alt):
