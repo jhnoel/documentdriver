@@ -132,7 +132,7 @@ func TestSelectBranch(t *testing.T) {
 	}
 }
 
-func TestFindPlaceholder(t *testing.T) {
+func TestPlaceholders(t *testing.T) {
 	sp := func(id, ph string) string {
 		return `<p:sp><p:nvSpPr><p:cNvPr id="` + id + `" name=""/><p:cNvSpPr/><p:nvPr>` + ph + `</p:nvPr></p:nvSpPr><p:spPr/></p:sp>`
 	}
@@ -147,6 +147,13 @@ func TestFindPlaceholder(t *testing.T) {
 		sp("2", `<p:ph type="title"/>`)+
 		sp("3", `<p:ph type="body" idx="1"/>`)+
 		sp("4", `<p:ph type="dt" sz="half" idx="2"/>`)+
+		`</p:spTree>`)
+	twins := parse(t, `<p:spTree `+nsDecl+`>`+
+		sp("2", `<p:ph type="body" idx="1"/>`)+
+		sp("3", `<p:ph type="body" idx="1"/>`)+
+		sp("4", `<p:ph type="body" idx="2"/>`)+
+		sp("5", `<p:ph type="pic" idx="7"/>`)+
+		sp("6", `<p:ph type="body" idx="7"/>`)+
 		`</p:spTree>`)
 	id := func(n *tree.Node) string {
 		if n == nil {
@@ -170,9 +177,16 @@ func TestFindPlaceholder(t *testing.T) {
 		{master, PhRef{Type: "subTitle", HasType: true, Idx: "1"}, "3"},
 		{master, PhRef{Type: "dt", HasType: true, Idx: "10"}, "4"}, // type wins over idx
 		{master, PhRef{Type: "sldNum", HasType: true, Idx: "12"}, "none"},
+		{twins, PhRef{Type: "body", HasType: true, Idx: "1"}, "2"}, // the first of two alike
+		{twins, PhRef{Type: "body", HasType: true, Idx: "2"}, "4"}, // both before type alone
+		{twins, PhRef{Type: "body", HasType: true}, "2"},           // the first of the type
+		{twins, PhRef{Idx: "7"}, "5"},                              // the type of the first of the idx
+		{twins, PhRef{Type: "obj", HasType: true, Idx: "2"}, "4"},  // idx and second type
+		{twins, PhRef{Type: "ftr", HasType: true, Idx: "7"}, "5"},  // idx alone
+		{nil, PhRef{Type: "body", HasType: true}, "none"},
 	}
 	for _, c := range cases {
-		if got := id(FindPlaceholder(c.tree, c.ref)); got != c.want {
+		if got := id(PlaceholdersIn(c.tree).Find(c.ref)); got != c.want {
 			t.Errorf("%+v: got %s, want %s", c.ref, got, c.want)
 		}
 	}

@@ -55,18 +55,90 @@ func matchTypes(t string) (string, string) {
 	return t, ""
 }
 
-// FindPlaceholder finds the placeholder in spTree (a layout's or master's
-// shape tree, searched including groups) that the placeholder ref
-// inherits from. A placeholder without a type takes the type of the
-// placeholder with the same idx in spTree, if there is one.
+// Placeholders indexes the placeholders of a shape tree (a layout's or
+// master's, searched including groups) by type and idx. It reads the tree
+// at the first Find and answers for the tree as it was then: make a new
+// one after an edit.
+type Placeholders struct {
+	spTree *tree.Node // nil once indexed, or when there is no tree
+	byIdx  map[string]indexed
+	byType map[string]*tree.Node
+	byBoth map[PhRef]*tree.Node // Type is the effective type
+}
+
+// indexed is a placeholder with its effective type.
+type indexed struct {
+	node *tree.Node
+	typ  string
+}
+
+// PlaceholdersIn returns the placeholders of spTree, none for nil.
+func PlaceholdersIn(spTree *tree.Node) *Placeholders { return &Placeholders{spTree: spTree} }
+
+// index records the placeholders under n, the first in document order
+// under each key.
+func (p *Placeholders) index(n *tree.Node) {
+	for c := range n.ElementsSeq() {
+		if Is(c, PML, "grpSp") {
+			p.index(c)
+			continue
+		}
+		if Is(c, MC, "AlternateContent") {
+			if b := SelectBranch(c); b.Node != nil {
+				p.index(b.Node)
+			}
+			continue
+		}
+		r, ok := ReadPh(c)
+		if !ok {
+			continue
+		}
+		t := r.EffType()
+		if _, dup := p.byIdx[r.Idx]; !dup {
+			p.byIdx[r.Idx] = indexed{c, t}
+		}
+		if p.byType[t] == nil {
+			p.byType[t] = c
+		}
+		if both := (PhRef{Type: t, Idx: r.Idx}); p.byBoth[both] == nil {
+			p.byBoth[both] = c
+		}
+	}
+}
+
+// Find finds the placeholder that the placeholder ref inherits from, or
+// nil. A placeholder without a type takes the type of the placeholder with
+// the same idx in the tree, if there is one.
 //
 // The priority follows LibreOffice's importer (oox/source/ppt,
 // PPTShape::findPlaceholder); PowerPoint's own rule is not documented:
 // same idx and first type, then first type, then same idx and second type,
 // then second type, then same idx alone. First and second types are
 // ctrTitle/title, subTitle/body, obj/body, otherwise the type itself.
-func FindPlaceholder(spTree *tree.Node, ref PhRef) *tree.Node {
-	return findPlaceholder(spTree, ref)
+func (p *Placeholders) Find(ref PhRef) *tree.Node {
+	if p.spTree != nil {
+		p.byIdx, p.byType, p.byBoth = map[string]indexed{}, map[string]*tree.Node{}, map[PhRef]*tree.Node{}
+		p.index(p.spTree)
+		p.spTree = nil
+	}
+	same := p.byIdx[ref.Idx]
+	t := ref.EffType()
+	if !ref.HasType && ref.Idx != "" && same.node != nil {
+		t = same.typ
+	}
+	first, second := matchTypes(t)
+	for _, typ := range []string{first, second} {
+		if n := p.byBoth[PhRef{Type: typ, Idx: ref.Idx}]; n != nil {
+			return n
+		}
+		if n := p.byType[typ]; n != nil {
+			return n
+		}
+	}
+	if ref.Idx == "" {
+		return nil
+	}
+	return same.node
 }
 
 // PlaceholderChain returns an object's inheritance chain: the object
@@ -76,90 +148,22 @@ func FindPlaceholder(spTree *tree.Node, ref PhRef) *tree.Node {
 // reference when there is one. ref is the last reference matched (the
 // layout's when found), and ok reports whether the object is a
 // placeholder at all.
-func PlaceholderChain(obj, layoutTree, masterTree *tree.Node) (chain []Link, ref PhRef, ok bool) {
+func PlaceholderChain(obj *tree.Node, layout, master *Placeholders) (chain []Link, ref PhRef, ok bool) {
 	chain = []Link{{obj, FromSlide}}
 	ref, ok = ReadPh(obj)
 	if !ok {
 		return chain, ref, false
 	}
-	if l := FindPlaceholder(layoutTree, ref); l != nil {
+	if l := layout.Find(ref); l != nil {
 		chain = append(chain, Link{l, FromLayout})
 		if lr, lok := ReadPh(l); lok {
 			ref = lr
 		}
 	}
-	if m := FindPlaceholder(masterTree, ref); m != nil {
+	if m := master.Find(ref); m != nil {
 		chain = append(chain, Link{m, FromMaster})
 	}
 	return chain, ref, true
-}
-
-// findPlaceholder returns the best-matching placeholder for ref in spTree.
-func findPlaceholder(spTree *tree.Node, ref PhRef) *tree.Node {
-	if spTree == nil {
-		return nil
-	}
-	type cand struct {
-		node *tree.Node
-		ph   PhRef
-	}
-	var all []cand
-	var walk func(n *tree.Node)
-	walk = func(n *tree.Node) {
-		for c := range n.ElementsSeq() {
-			if Is(c, PML, "grpSp") {
-				walk(c)
-				continue
-			}
-			if Is(c, MC, "AlternateContent") {
-				if b := SelectBranch(c); b.Node != nil {
-					walk(b.Node)
-				}
-				continue
-			}
-			if r, ok := ReadPh(c); ok {
-				all = append(all, cand{c, r})
-			}
-		}
-	}
-	walk(spTree)
-	t := ref.EffType()
-	if !ref.HasType && ref.Idx != "" {
-		for _, c := range all {
-			if c.ph.Idx == ref.Idx {
-				t = c.ph.EffType()
-				break
-			}
-		}
-	}
-	first, second := matchTypes(t)
-	var best [5]*tree.Node
-	for _, c := range all {
-		sameIdx := c.ph.Idx == ref.Idx
-		ct := c.ph.EffType()
-		prio := -1
-		switch {
-		case sameIdx && ct == first:
-			prio = 0
-		case ct == first:
-			prio = 1
-		case second != "" && sameIdx && ct == second:
-			prio = 2
-		case second != "" && ct == second:
-			prio = 3
-		case sameIdx && ref.Idx != "":
-			prio = 4
-		}
-		if prio >= 0 && best[prio] == nil { //nolint:gosec // G602: index is bounds-checked above
-			best[prio] = c.node //nolint:gosec // G602: index is bounds-checked above
-		}
-	}
-	for _, n := range best {
-		if n != nil {
-			return n
-		}
-	}
-	return nil
 }
 
 // MasterTextStyle names the master p:txStyles child that holds the text

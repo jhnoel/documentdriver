@@ -259,7 +259,7 @@ func (h *Handle) Chain(i int) ([]derive.Link, error) {
 	if err != nil {
 		return nil, err
 	}
-	chain, _, _ := derive.PlaceholderChain(h.Elem(i), lay, mst)
+	chain, _, _ := derive.PlaceholderChain(h.Elem(i), derive.PlaceholdersIn(lay), derive.PlaceholdersIn(mst))
 	return chain, nil
 }
 
