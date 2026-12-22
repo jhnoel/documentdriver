@@ -136,7 +136,7 @@ pub fn document(input: &[u8], base: &str) -> Result<Summary> {
     }
     sum.notes.extend(r.notes().into_iter().map(Note::from));
     let (props, _, notes) = ooxml_coreprops::read(&pkg);
-    sum.properties = props.map();
+    sum.properties = props.map().into_iter().map(|(k, v)| (k.to_string(), v)).collect();
     sum.notes.extend(notes.into_iter().map(|n| Note { at: n.at, reason: n.reason }));
     Ok(sum)
 }
@@ -217,10 +217,7 @@ impl ooxml_tree::Visitor for ShapeCounter {
     /// root other than c.root in a Visio main namespace, and counts n
     /// when it is a Shape in a Visio main namespace, leaving out a deleted
     /// shape and everything under it (they are not objects).
-    fn start(&mut self, n: Option<Node>) -> Result<()> {
-        let Some(n) = n else {
-            return Ok(());
-        };
+    fn start(&mut self, n: Node) -> Result<()> {
         self.ns.push(n);
         self.depth += 1;
         let local = n.local();

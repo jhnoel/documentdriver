@@ -146,7 +146,7 @@ pub(crate) fn restore(h: &Handle, codec: &str, shows: &mut dyn FnMut() -> bool) 
         if !h.elem(i).modified() {
             continue;
         }
-        if let Some(o) = h.original_branch(i)?.flatten() {
+        if let Some(o) = h.original_branch(i)? {
             origs.push((i, o));
         }
     }

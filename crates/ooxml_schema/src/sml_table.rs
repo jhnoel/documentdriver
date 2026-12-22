@@ -1,12 +1,9 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// smlTypes holds each tabulated SpreadsheetML complex type's children in schema
 /// order.
 /// It is built on first use.
-pub(crate) static SML_TYPES: &'static [(&'static str, &'static [Slot])] = &[
+pub(crate) static SML_TYPES: Types = &[
     ("x:CT_Authors", &[Slot { names: &[Child { prefix: "x", local: "author", type_: "" }], multi: true }]),
     ("x:CT_AutoFilter", &[
     Slot { names: &[Child { prefix: "x", local: "filterColumn", type_: "x:CT_FilterColumn" }], multi: true },
@@ -1221,13 +1218,13 @@ pub(crate) static SML_TYPES: &'static [(&'static str, &'static [Slot])] = &[
 /// smlUntabulated lists the SpreadsheetML complex types whose content the
 /// slot model cannot express exactly, with the reason.
 /// It is built on first use.
-pub(crate) static SML_UNTABULATED: &'static [(&'static str, &'static str)] = &[];
+pub(crate) static SML_UNTABULATED: Pairs = &[];
 
 /// smlAttrs maps the tabulated SpreadsheetML complex types, and the types of
 /// tabulated types' children, to their attributes' simple types (xsd: for
 /// built-ins).
 /// It is built on first use.
-pub(crate) static SML_ATTRS: &'static [(&'static str, &'static [(&'static str, &'static str)])] = &[
+pub(crate) static SML_ATTRS: Attrs = &[
     ("x:CT_AutoFilter", &[("ref", "x:ST_Ref")]),
     ("x:CT_BookView", &[
     ("activeTab", "xsd:unsignedInt"),
@@ -2980,7 +2977,7 @@ pub(crate) static SML_ATTRS: &'static [(&'static str, &'static [(&'static str, &
 /// union members, enumeration, inclusive integer bounds, patterns (each
 /// must match) and lengths.
 /// It is built on first use.
-pub(crate) static SML_SIMPLE: &'static [(&'static str, Simple)] = &[
+pub(crate) static SML_SIMPLE: Simples = &[
     ("x:ST_Axis", Simple { base: "xsd:string", union: &[], list: "", enum_: &["axisRow", "axisCol", "axisPage", "axisValues"], min: 0, max: 0, has_min: false, has_max: false, patterns: &[], length: 0, min_len: 0, max_len: 0 }),
     ("x:ST_BorderId", Simple { base: "xsd:unsignedInt", union: &[], list: "", enum_: &[], min: 0, max: 0, has_min: false, has_max: false, patterns: &[], length: 0, min_len: 0, max_len: 0 }),
     ("x:ST_BorderStyle", Simple { base: "xsd:string", union: &[], list: "", enum_: &[

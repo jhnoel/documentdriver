@@ -318,7 +318,6 @@ impl Book {
             return Ok(Some(text));
         }
         let Some(text) = pt.original_string()? else { return Ok(None) };
-        let text: &'static str = text.leak();
         self.texts.borrow_mut().insert(part.to_string(), text);
         Ok(Some(text))
     }

@@ -319,7 +319,7 @@ impl Package {
             gostd::Error::of(opc::MainPartError {
                 kind: MAIN_KIND.to_string(),
                 name: part.clone(),
-                err: Some(gostd::Error::of(opc::PartError { name: part.clone(), err: Some(err) })),
+                err: Some(gostd::Error::of(opc::PartError { name: part.clone(), err })),
                 ..Default::default()
             })
         })?;

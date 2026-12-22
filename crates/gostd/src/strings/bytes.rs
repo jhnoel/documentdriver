@@ -54,7 +54,11 @@ pub fn last_index(s: &[u8], sub: &[u8]) -> Option<usize> {
 }
 /// `bytes.IndexByte`.
 pub fn index_byte(s: &[u8], c: u8) -> Option<usize> {
-    s.iter().position(|&b| b == c)
+    // Whole blocks first, without leaving one early, so that the compiler
+    // can compare a block at once.
+    let (blocks, _) = s.as_chunks::<16>();
+    let i = 16 * blocks.iter().take_while(|k| !k.iter().fold(false, |a, &b| a | (b == c))).count();
+    s[i..].iter().position(|&b| b == c).map(|j| i + j)
 }
 /// `bytes.LastIndexByte`.
 pub fn last_index_byte(s: &[u8], c: u8) -> Option<usize> {

@@ -12,3 +12,6 @@ opc = { path = "../opc" }
 pptx_cli = { path = "../pptx_cli" }
 vsdx_cli = { path = "../vsdx_cli" }
 xlsx_cli = { path = "../xlsx_cli" }
+
+[dev-dependencies]
+ooxml_ctypes = { path = "../ooxml_ctypes" }

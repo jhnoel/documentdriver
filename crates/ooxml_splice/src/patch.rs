@@ -1,9 +1,5 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Span is a byte range [Start, End) of a part's original string. A span
 /// with Start == End is an insertion point.
@@ -23,7 +19,7 @@ gostd::sentinel! {
 /// zero value is not usable; call New.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Patch {
-    pub(crate) orig: String,
+    pub(crate) orig: &'static str,
     /// by Start; insertions at one point in call order
     pub(crate) edits: RefCell<Vec<Edit>>,
     /// delta is Len() - len(orig).
@@ -41,10 +37,9 @@ pub(crate) struct Edit {
     pub(crate) repl: String,
 }
 
-/// New returns an empty patch over orig. The patch keeps orig, not a
-/// copy.
-pub fn new(orig: &str) -> Rc<Patch> {
-    todo!()
+/// New returns an empty patch over orig.
+pub fn new(orig: &'static str) -> Rc<Patch> {
+    Rc::new(Patch { orig, ..Patch::default() })
 }
 
 /// NewWellFormed is New over an original the caller has already proved
@@ -54,14 +49,14 @@ pub fn new(orig: &str) -> Rc<Patch> {
 /// a patch near the start of a large part costs the bytes up to its last
 /// span, not the part. Passing an original that was not proved breaks
 /// Check's promise.
-pub fn new_well_formed(orig: &str) -> Rc<Patch> {
-    todo!()
+pub fn new_well_formed(orig: &'static str) -> Rc<Patch> {
+    Rc::new(Patch { orig, well_formed: true, ..Patch::default() })
 }
 
 impl Patch {
     /// Original returns the string the patch is over.
-    pub fn original(&self) -> String {
-        todo!()
+    pub fn original(&self) -> &'static str {
+        self.orig
     }
 
     /// Replace replaces the span [start, end) of the original with repl
@@ -72,47 +67,69 @@ impl Patch {
     /// a span's ends; several insertions at one point keep their call
     /// order). Whether the span is a run of whole nodes and repl is
     /// well-formed content is proved by Check.
-    pub fn replace(&self, start: i64, end: i64, repl: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn replace(&self, start: i64, end: i64, repl: impl Into<String>) -> std::result::Result<(), gostd::Error> {
+        let n = self.orig.len() as i64;
+        if start < 0 || end < start || end > n {
+            return Err(gostd::errorf!("splice: span [{start}, {end}) outside the original ({n} bytes)"));
+        }
+        let repl = repl.into();
+        if &self.orig.as_bytes()[start as usize..end as usize] == repl.as_bytes() {
+            return Ok(());
+        }
+        let mut edits = self.edits.borrow_mut();
+        // The first edit that starts after start, or at start with a
+        // non-empty span (an insertion at start goes after the insertions
+        // already there and before a replacement starting there).
+        let i = edits.partition_point(|e| e.span.start < start || (e.span.start == start && e.span.end <= e.span.start));
+        let overlap = |s: Span| {
+            Err(gostd::errorf!(wrap err_overlap(); "{}: [{start}, {end}) and [{}, {})", err_overlap(), s.start, s.end))
+        };
+        if let Some(prev) = i.checked_sub(1).map(|i| edits[i].span)
+            && prev.end > start
+        {
+            return overlap(prev);
+        }
+        if let Some(next) = edits.get(i).map(|e| e.span)
+            && (next.start < end || (start < end && next.start == start))
+        {
+            return overlap(next);
+        }
+        self.delta.set(self.delta.get() + repl.len() as i64 - (end - start));
+        edits.insert(i, Edit { span: Span { start, end }, repl });
+        self.checked.set(false);
+        Ok(())
     }
 
     /// Empty reports whether the patch changes nothing.
     pub fn empty(&self) -> bool {
-        todo!()
+        self.edits.borrow().is_empty()
     }
 
     /// Len returns the length in bytes of the patched result.
+    #[allow(clippy::len_without_is_empty)] // empty is about the edits, not the length
     pub fn len(&self) -> i64 {
-        todo!()
+        self.orig.len() as i64 + self.delta.get()
     }
 
     /// Spans returns the spans of the original the patch replaces, in order.
     pub fn spans(&self) -> Vec<Span> {
-        todo!()
+        self.edits.borrow().iter().map(|e| e.span).collect()
     }
 
     /// WriteTo writes the patched result to w: the original between the
-    /// spans, the replacements in their place. The original's bytes are
-    /// written as they are when w takes strings (io.StringWriter), and
-    /// otherwise through one small buffer, never as a copy of a whole span.
+    /// spans, the replacements in their place, without a copy. It returns
+    /// the number of bytes written.
     pub fn write_to(&self, w: &mut dyn std::io::Write) -> std::result::Result<i64, gostd::Error> {
-        todo!()
-    }
-}
-
-/// chunkWriter writes strings to a writer that takes only bytes, through
-/// one buffer of chunkSize, so a long string is not copied whole.
-pub(crate) struct ChunkWriter {
-    pub(crate) w: Box<dyn std::io::Write>,
-    pub(crate) buf: Vec<u8>,
-}
-
-pub(crate) const CHUNK_SIZE: i64 = 32768;
-
-impl ChunkWriter {
-    /// WriteString writes s to the underlying writer through a buffer, returning bytes written.
-    pub fn write_string(&mut self, s: &str) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+        let edits = self.edits.borrow();
+        let orig = self.orig.as_bytes();
+        let mut at = 0;
+        for e in edits.iter() {
+            w.write_all(&orig[at..e.span.start as usize])?;
+            w.write_all(e.repl.as_bytes())?;
+            at = e.span.end as usize;
+        }
+        w.write_all(&orig[at..])?;
+        Ok(self.len())
     }
 }
 
@@ -120,6 +137,9 @@ impl Patch {
     /// String returns the patched result. It copies the whole part; WriteTo
     /// streams it instead.
     pub fn string(&self) -> String {
-        todo!()
+        let mut out = Vec::with_capacity(self.len() as usize);
+        // Writing to a Vec never fails.
+        let _ = self.write_to(&mut out);
+        String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
     }
 }

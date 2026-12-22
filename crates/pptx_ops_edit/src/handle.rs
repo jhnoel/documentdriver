@@ -24,37 +24,30 @@ pub type AttrEdit = ooxml_edit::AttrEdit;
 /// The namespace families the pptx edit layer writes, with the schema
 /// tables that place their elements.
 pub(crate) fn pml_ns() -> ooxml_edit::NS {
-    ooxml_edit::NS { uris: uris(pptx_derive::PML), prefix: "p".into(), table: "p".into() }
+    ooxml_edit::NS { uris: pptx_derive::PML, prefix: "p", table: "p" }
 }
 
 pub(crate) fn dml_ns() -> ooxml_edit::NS {
-    ooxml_edit::NS { uris: uris(pptx_derive::DML), prefix: "a".into(), table: "a".into() }
+    ooxml_edit::NS { uris: pptx_derive::DML, prefix: "a", table: "a" }
 }
 
 pub(crate) fn vocab() -> ooxml_edit::Vocab {
-    let rel = ooxml_edit::NS { uris: uris(pptx_derive::REL), prefix: "r".into(), table: String::new() };
+    let rel = ooxml_edit::NS { uris: pptx_derive::REL, prefix: "r", table: "" };
     ooxml_edit::Vocab(vec![pml_ns(), dml_ns(), rel])
 }
 
-/// uris returns a namespace family as the edit core holds it.
-fn uris(fam: &[&str]) -> Vec<String> {
-    fam.iter().map(|u| u.to_string()).collect()
-}
-
 /// P returns a PresentationML element name.
-pub fn p(local: &str) -> ooxml_edit::Name {
-    thread_local!(static NS: ooxml_edit::NS = pml_ns());
-    NS.with(|ns| ns.name(local))
+pub fn p(local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
+    pml_ns().name(local)
 }
 
 /// A returns a DrawingML element name.
-pub fn a(local: &str) -> ooxml_edit::Name {
-    thread_local!(static NS: ooxml_edit::NS = dml_ns());
-    NS.with(|ns| ns.name(local))
+pub fn a(local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
+    dml_ns().name(local)
 }
 
 /// Q returns an element name in a single namespace uri.
-pub fn q(uri: &str, prefix: &str, local: &str) -> ooxml_edit::Name {
+pub fn q(uri: &'static str, prefix: &'static str, local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
     ooxml_edit::q(uri, prefix, local)
 }
 
@@ -107,7 +100,7 @@ impl Handle {
             return Ok(None);
         };
         if self.cell {
-            return Ok(o);
+            return Ok(Some(o));
         }
         Ok(pptx_derive::child(o, pptx_derive::PML, "txBody"))
     }

@@ -17,8 +17,6 @@
 //! boundary and the decoders keep a malformed reference as written;
 //! nothing here panics on any input.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod attr;
 mod codec;

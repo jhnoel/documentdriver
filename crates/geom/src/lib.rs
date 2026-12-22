@@ -5,9 +5,9 @@
 //! build an Affine from what they store and show a Box decomposed from it.
 //! The y axis points down, as on screen.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod geom;
+#[cfg(test)]
+mod geom_test;
 
 pub use geom::*;

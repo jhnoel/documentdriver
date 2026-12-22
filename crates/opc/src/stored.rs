@@ -1,9 +1,8 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::flate::{err_eof, err_unexpected_eof};
+use gostd::zip::File;
+use gostd::{Error, Result};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Package {
     /// SameStored reports whether part name is the same stored zip member in p
@@ -16,19 +15,52 @@ impl Package {
     /// read, never decompressed. false says only that the stored forms differ
     /// or that a side has no such original member; the contents may still be
     /// equal.
-    pub fn same_stored(&self, other: &Package, name: &str) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub fn same_stored(&self, other: &Package, name: &str) -> Result<bool> {
+        let (Some(a), Some(b)) = (self.stored_member(name), other.stored_member(name)) else {
+            return Ok(false);
+        };
+        if a.method != b.method
+            || a.crc32 != b.crc32
+            || a.compressed_size64 != b.compressed_size64
+            || a.uncompressed_size64 != b.uncompressed_size64
+        {
+            return Ok(false);
+        }
+        same_raw(&a, &b).map_err(|e| gostd::errorf!(wrap e; "opc: {name}: {e}"))
     }
 
     /// storedMember returns the zip entry of part name when the part is an
     /// original member whose content is still the stored one, or nil.
-    pub(crate) fn stored_member(&self, name: &str) -> Option<Rc<gostd::zip::File>> {
-        todo!()
+    pub(crate) fn stored_member(&self, name: &str) -> Option<Rc<File>> {
+        let m = self.member(name).filter(|m| !m.deleted.get() && !m.replaced.get())?;
+        if m.patch.borrow().is_some() || m.doc.get().is_some_and(|d| d.modified()) {
+            return None;
+        }
+        m.zf.clone()
     }
 }
 
 /// sameRaw reports whether two zip entries of equal compressed size hold
 /// the same compressed bytes, comparing them in chunks as they stream.
-pub(crate) fn same_raw(a: &mut gostd::zip::File, b: &mut gostd::zip::File) -> std::result::Result<bool, gostd::Error> {
-    todo!()
+fn same_raw(a: &File, b: &File) -> Result<bool> {
+    const CHUNK: usize = 32 << 10;
+    let (ra, rb) = (a.open_raw()?, b.open_raw()?);
+    let mut at = 0;
+    let mut left = a.compressed_size64;
+    while left > 0 {
+        let n = left.min(CHUNK as u64) as usize;
+        if chunk(ra, at, n)? != chunk(rb, at, n)? {
+            return Ok(false);
+        }
+        at += n;
+        left -= n as u64;
+    }
+    Ok(true)
+}
+
+/// chunk returns the n bytes of raw at at, or the end-of-file error a read
+/// of them gives when the archive ends first.
+fn chunk(raw: &[u8], at: usize, n: usize) -> Result<&[u8]> {
+    let rest = raw.get(at..).unwrap_or_default();
+    rest.get(..n).ok_or_else(|| -> Error { if rest.is_empty() { err_eof() } else { err_unexpected_eof() } })
 }
