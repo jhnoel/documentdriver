@@ -506,10 +506,36 @@ fn fixed(out: &mut String, a: f64, prec: i64) -> bool {
             q += 1;
         }
     }
-    let _ = write!(out, "{}", (q / unit as u128) as u64);
-    if prec > 0 {
-        let _ = write!(out, ".{:0width$}", (q % unit as u128) as u64, width = prec as usize);
+    // Most numbers printed fit u64, whose division is the machine's.
+    let (int, dec) = match u64::try_from(q) {
+        Ok(q) => (q / unit, q % unit),
+        Err(_) => ((q / unit as u128) as u64, (q % unit as u128) as u64),
+    };
+    // The digits from the last to the first: 15 decimals, a point and an
+    // integer part of at most 16.
+    let mut text = [b'0'; 40];
+    let mut at = text.len();
+    let mut put = |c: u8| {
+        at -= 1;
+        text[at] = c;
+    };
+    let mut rest = dec;
+    for _ in 0..prec {
+        put(b'0' + (rest % 10) as u8);
+        rest /= 10;
     }
+    if prec > 0 {
+        put(b'.');
+    }
+    rest = int;
+    loop {
+        put(b'0' + (rest % 10) as u8);
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    out.extend(text[at..].iter().map(|&c| char::from(c)));
     true
 }
 

@@ -21,7 +21,9 @@ impl SvgWriter<'_> {
     /// references, so attribute-value normalisation keeps them, as pptx
     /// read --format svg writes them).
     fn attr(&mut self, name: &str, value: &str) {
-        self.str(&format!(" {name}=\""));
+        self.str(" ");
+        self.str(name);
+        self.str("=\"");
         self.str(&ooxml_xmlscan::escape_attr(value, b'"'));
         self.str("\"");
     }
@@ -32,19 +34,25 @@ fn num(f: f64) -> String {
     if f > -0.0005 && f < 0.0005 {
         return "0".to_string();
     }
-    trim_num(&format_float(f, 'f', 3, 64))
+    trim_num(format_float(f, 'f', 3, 64))
 }
 
 /// trimNum drops trailing zeros and a trailing point.
-fn trim_num(s: &str) -> String {
-    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.') } else { s };
-    if s == "-0" { "0" } else { s }.to_string()
+fn trim_num(mut s: String) -> String {
+    if s.contains('.') {
+        s.truncate(s.trim_end_matches('0').trim_end_matches('.').len());
+    }
+    if s == "-0" { "0".to_string() } else { s }
 }
 
 /// PathData returns p as SVG path data.
 pub fn path_data(p: &Path) -> String {
-    let xy = |pt: &geom::Pt| num(pt.x) + " " + &num(pt.y);
-    let mut b = String::new();
+    let xy = |b: &mut String, pt: &geom::Pt| {
+        b.push_str(&num(pt.x));
+        b.push(' ');
+        b.push_str(&num(pt.y));
+    };
+    let mut b = String::with_capacity(16 * p.0.len());
     for (i, s) in p.0.iter().enumerate() {
         if i > 0 {
             b.push(' ');
@@ -52,11 +60,16 @@ pub fn path_data(p: &Path) -> String {
         match s.op {
             b'M' | b'L' => {
                 b.push(s.op as char);
-                b += &xy(&s.p[0]);
+                xy(&mut b, &s.p[0]);
             }
             b'C' => {
                 b.push('C');
-                b += &s.p.each_ref().map(xy).join(" ");
+                for (i, pt) in s.p.iter().enumerate() {
+                    if i > 0 {
+                        b.push(' ');
+                    }
+                    xy(&mut b, pt);
+                }
             }
             b'Z' => b.push('Z'),
             _ => {}
@@ -67,7 +80,7 @@ pub fn path_data(p: &Path) -> String {
 
 /// num6 formats a factor: at most six decimals, no trailing zeros.
 fn num6(v: f64) -> String {
-    trim_num(&format_float(v, 'f', 6, 64))
+    trim_num(format_float(v, 'f', 6, 64))
 }
 
 /// matrix returns an SVG transform for m, "" for the identity.
