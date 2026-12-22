@@ -28,7 +28,7 @@ use std::sync::LazyLock;
 /// called with "shape" after every 1024 top-level shapes have been
 /// walked and dropped, and with "notes" after the Connects notes
 /// pass. Chunk RM2.
-pub fn visit_page(d: Option<&Rc<vsdx_doc::Document>>, r: &Rc<vsdx_inherit::Resolver>, e: Option<&vsdx_doc::PageEntry>, o: &Options, visit: Option<Rc<dyn Fn(&Object) -> bool>>) -> std::result::Result<Vec<vsdx_doc::Note>, gostd::Error> {
+pub fn visit_page(d: Option<&Rc<vsdx_doc::Document>>, r: &Rc<vsdx_inherit::Resolver>, e: Option<&vsdx_doc::PageEntry>, o: &Options, visit: Option<&mut dyn FnMut(&Object) -> bool>) -> std::result::Result<Vec<vsdx_doc::Note>, gostd::Error> {
     todo!()
 }
 

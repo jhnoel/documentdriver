@@ -120,7 +120,7 @@ pub struct Object {
     pub z: i64,
     /// Origins is shared by the objects of a page with equal origins
     /// (shareOrigins): read it, never write it.
-    pub origins: RefCell<std::collections::BTreeMap<String, vsdx_inherit::Origin>>,
+    pub origins: RefCell<Rc<std::collections::BTreeMap<String, vsdx_inherit::Origin>>>,
     /// --detail full: the shape's own stored cells
     pub cells: Vec<RawCell>,
     pub omitted: RefCell<Vec<Omission>>,
@@ -226,8 +226,9 @@ pub struct Prop {
     pub label: String,
     /// string, number, boolean, date, duration, currency, fixed_list, variable_list
     pub type_: String,
-    /// string, float64, bool, or map{"date": ...}
-    pub value: Option<Rc<dyn std::any::Any>>,
+    /// `String`, `Float`, `Bool`, `Object` {"date": ...}, or `Null` when
+    /// a date does not parse
+    pub value: gostd::json::Value,
     pub format: String,
     /// the Value cell's U for a number stored with a length unit ("MM"); the value stays in stored inches
     pub unit: String,
