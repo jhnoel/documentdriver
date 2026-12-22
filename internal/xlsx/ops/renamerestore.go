@@ -47,7 +47,7 @@ func newRenameRestore(env *Env, ref edit.SheetRef, name string) (*renameRestore,
 	}
 	i := 0
 	for e := range sheets.ElementsSeq() {
-		if e.Local() != "sheet" {
+		if !e.Is(sheets.Space(), "sheet") {
 			continue
 		}
 		if i == ref.Index {

@@ -379,7 +379,7 @@ func (w *Workspace) RenameSheet(old, name string) error {
 	sheets := sml.MainChild(h.Elem(0), "sheets")
 	i := 0
 	for e := range sheets.ElementsSeq() {
-		if e.Local() != "sheet" {
+		if !e.Is(sheets.Space(), "sheet") {
 			continue
 		}
 		if i == ref.Index {

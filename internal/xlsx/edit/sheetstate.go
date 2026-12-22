@@ -79,7 +79,7 @@ func (w *Workspace) ActiveTabs() ([]int, error) {
 	}
 	var out []int
 	for e := range views.ElementsSeq() {
-		if e.Local() != "workbookView" {
+		if !e.Is(views.Space(), "workbookView") {
 			continue
 		}
 		tab := 0
@@ -113,7 +113,7 @@ func (w *Workspace) SetActiveTab(view, tab int) error {
 	}
 	i := 0
 	for e := range views.ElementsSeq() {
-		if e.Local() != "workbookView" {
+		if !e.Is(views.Space(), "workbookView") {
 			continue
 		}
 		if i == view {
