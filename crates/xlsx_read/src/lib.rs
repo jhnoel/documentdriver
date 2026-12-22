@@ -80,6 +80,7 @@ mod errors;
 mod find;
 #[cfg(test)]
 mod fixtures_test;
+mod groupmaster;
 mod hyperlinks;
 mod metadata;
 mod properties;
@@ -104,6 +105,7 @@ pub use comments::*;
 pub use convert::*;
 pub(crate) use errors::*;
 pub use find::*;
+pub(crate) use groupmaster::*;
 pub use metadata::*;
 pub(crate) use properties::*;
 pub use ranges::*;
