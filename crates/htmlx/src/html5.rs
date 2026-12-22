@@ -99,6 +99,10 @@ pub struct Options {
     /// WHATWG rules for the two are the same). Without it <aside> is an
     /// unsupported element, as for every caller that does not lower it.
     pub aside: bool,
+    /// skip_text leaves the text nodes out of the tree, for a caller that
+    /// needs only the elements and their offsets. Nothing else changes: text
+    /// is refused where it is without the option.
+    pub skip_text: bool,
 }
 
 /// ParseHTML parses input as a whole document (opts.document) or as the
@@ -335,7 +339,7 @@ impl<'a> H5<'a> {
         if is_table_section(tag) && !s.trim_start_matches(is_ws).is_empty() {
             let what = format!("text directly inside <{tag}> (docxdriver moves it before the table)");
             self.fail(unsupported_structure(what));
-        } else {
+        } else if !self.opts.skip_text {
             self.nodes.append_text(t, s, self.tok.pos as i64);
         }
         self.text.reset();
