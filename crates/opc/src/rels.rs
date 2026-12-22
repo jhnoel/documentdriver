@@ -3,8 +3,8 @@ use gostd::strconv::atoi;
 use gostd::{Error, ErrorValue, Result, path};
 use ooxml_tree::{Document, Kind, Node};
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -64,6 +64,8 @@ pub struct RelsState {
     /// after a check (see lookup), so tree edits that bypass Add and
     /// Remove cannot make it answer wrongly.
     pub(crate) by_id: RefCell<Option<HashMap<Cow<'static, str>, Node>>>,
+    /// avoid are the ids NextID passes over, once read (free).
+    pub(crate) avoid: OnceCell<HashSet<String>>,
 }
 
 /// nextID is a cached NextID and the element it holds for.
@@ -96,7 +98,20 @@ pub fn rels_name(source: &str) -> String {
     format!("{dir}_rels/{file}.rels")
 }
 
+/// NamedRelIDs gives the relationship ids source part names in its content
+/// although its relationships do not have them.
+pub type NamedRelIDs = dyn Fn(&str) -> HashSet<String>;
+
 impl Package {
+    /// AvoidRelIDs sets the function that gives the relationship ids a source
+    /// part names in its content although its relationships do not have them:
+    /// a new relationship takes none of them, since the content that names
+    /// the id would then use it. It is called once for each source, when an
+    /// id is first asked for there.
+    pub fn avoid_rel_ids(&self, named: Rc<NamedRelIDs>) {
+        *self.named.borrow_mut() = Some(named);
+    }
+
     /// Rels returns the relationships of source ("/" for the package).
     pub fn rels(&self, source: &str) -> Result<Rc<Rels>> {
         let source = rooted(source);
@@ -118,6 +133,7 @@ impl Package {
             doc: Cell::new(doc),
             next: Cell::default(),
             by_id: RefCell::default(),
+            avoid: OnceCell::new(),
         });
         self.rels.borrow_mut().insert(key, state.clone());
         Ok(Rc::new(Rels {
@@ -210,8 +226,25 @@ impl Rels {
         resolve_target(&self.source, rel)
     }
 
+    /// free returns the id rIdN of the first N from n on that the source does
+    /// not name without having it (AvoidRelIDs).
+    fn free(&self, mut n: i64) -> String {
+        let avoid = self.avoid.get_or_init(|| {
+            let named = self.pkg.named.borrow().clone();
+            named.map_or_else(HashSet::new, |named| named(&self.source))
+        });
+        loop {
+            let id = format!("rId{n}");
+            if !avoid.contains(&id) {
+                return id;
+            }
+            n = n.wrapping_add(1);
+        }
+    }
+
     /// NextID returns the next free id of the form rIdN: one more than the
-    /// largest N in use, so an id is never reused within a part.
+    /// largest N in use, so an id is never reused within a part, passing over
+    /// the ids AvoidRelIDs gives.
     pub fn next_id(&self) -> String {
         if let (
             Some(doc),
@@ -224,11 +257,11 @@ impl Rels {
             && last.parent() == doc.root()
             && last_element(last)
         {
-            return format!("rId{id}");
+            return self.free(id);
         }
         let number = |e: Node| atoi(e.attr("Id")?.strip_prefix("rId")?).ok();
         let highest = self.elements().filter_map(number).fold(0, i64::max);
-        format!("rId{}", highest.wrapping_add(1))
+        self.free(highest.wrapping_add(1))
     }
 
     /// Add appends a relationship with the next free id and returns the id. An

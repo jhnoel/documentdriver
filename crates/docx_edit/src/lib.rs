@@ -22,6 +22,7 @@ mod comment_splits;
 mod comment_thread;
 mod comments;
 mod cursor;
+mod dangling;
 mod format;
 mod implied;
 mod join;
@@ -39,11 +40,14 @@ mod units;
 mod unreadable;
 mod unused;
 mod workspace;
+#[cfg(test)]
+mod ws_test;
 
 pub(crate) use alloc::*;
 pub use comment_splits::*;
 pub use comment_thread::*;
 pub use comments::*;
+pub use dangling::*;
 pub use format::*;
 pub use join::*;
 pub use names::*;

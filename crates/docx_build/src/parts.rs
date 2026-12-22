@@ -2,7 +2,6 @@ use crate::*;
 use gostd::{path, strconv};
 use ooxml_tree::Node;
 use std::cell::RefCell;
-use std::collections::HashSet;
 use std::rc::Rc;
 
 /// emptyNumbering is a numbering part without definitions.
@@ -42,20 +41,16 @@ struct NumberingState {
     root: Node,
     first_num: Option<Node>,
     cleanup: Option<Node>,
-    num: u64,
-    abs: u64,
-    floor: u64,
-    taken: HashSet<u64>,
+    nums: docx_edit::IDs,
+    abstracts: docx_edit::IDs,
 }
 
 impl NumberingState {
     /// open reads the numbering part's ids and slots.
     fn open(ws: &docx_edit::Workspace) -> std::result::Result<NumberingState, gostd::Error> {
         let (part, h, root) = numbering(ws)?;
-        let n = ws.num_id(&part)?;
-        let a = ws.abstract_num_id(&part)?;
-        let num = strconv::parse_uint(&n, 10, 64)?;
-        let abs = strconv::parse_uint(&a, 10, 64)?;
+        let nums = ws.num_ids(&part)?;
+        let abstracts = ws.abstract_num_ids(&part)?;
         let root = root
             .ok_or_else(|| gostd::errors::new("build: the numbering part has no root element"))?;
         let (first_num, cleanup) = numbering_slots(root);
@@ -64,10 +59,8 @@ impl NumberingState {
             root,
             first_num,
             cleanup,
-            num,
-            abs,
-            floor: num,
-            taken: HashSet::new(),
+            nums,
+            abstracts,
         })
     }
 
@@ -79,19 +72,12 @@ impl NumberingState {
         levels: &[ListLevel],
     ) -> std::result::Result<String, gostd::Error> {
         let id = match num_id_value(want) {
-            Some(id) if id >= self.floor && !self.taken.contains(&id) => id,
-            _ => {
-                while self.taken.contains(&self.num) {
-                    self.num = self.num.wrapping_add(1);
-                }
-                let id = self.num;
-                self.num = id.wrapping_add(1);
-                id
-            }
+            Some(id) if self.nums.claim(id) => id,
+            _ => self.nums.next_id(),
         };
-        self.taken.insert(id);
         let num_id = id.to_string();
-        let (abs, num) = list_nodes(&self.h, self.root, &num_id, &self.abs.to_string(), levels)?;
+        let abs_id = self.abstracts.next_id().to_string();
+        let (abs, num) = list_nodes(&self.h, self.root, &num_id, &abs_id, levels)?;
         self.first_num = Some(place_list(
             &self.h,
             self.root,
@@ -100,7 +86,6 @@ impl NumberingState {
             self.first_num,
             self.cleanup,
         )?);
-        self.abs = self.abs.wrapping_add(1);
         Ok(num_id)
     }
 }

@@ -19,6 +19,9 @@ pub struct Workspace {
     pub(crate) ids: RefCell<HashMap<Node, docx_model::ParaID>>,
     pub(crate) repaired: RefCell<HashMap<Node, bool>>,
     pub(crate) alloc: RefCell<AllocState>,
+    /// dangling are the ids used without a definition, once read
+    /// (danglingIDs).
+    pub(crate) dangling: OnceCell<IdSets>,
     /// reg is set by new, once: the registry holds the workspace too.
     pub(crate) reg: OnceCell<Rc<Registry>>,
     pub(crate) joins: RefCell<Vec<Join>>,
@@ -62,12 +65,19 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
         ids: Default::default(),
         repaired: Default::default(),
         alloc: Default::default(),
+        dangling: Default::default(),
         reg: OnceCell::new(),
         joins: Default::default(),
         made: Default::default(),
         implied: Default::default(),
         splits: Default::default(),
     });
+    let me = Rc::downgrade(&w);
+    pkg.avoid_rel_ids(Rc::new(move |source| {
+        me.upgrade()
+            .map(|w| w.dangling_rel_ids(source))
+            .unwrap_or_default()
+    }));
     w.resolve_para_ids()?;
     let reg = new_registry(&w)?;
     w.reg.get_or_init(|| reg);

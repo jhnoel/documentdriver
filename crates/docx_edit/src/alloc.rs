@@ -458,19 +458,20 @@ impl Workspace {
 
     /// NumID returns a fresh w:numId for the numbering part: one more than the
     /// largest numId of its w:num definitions as the working tree stands
-    /// (docxdriver's max_num + 1), 1 for a part with none. The numbering part
-    /// is an ordinary working tree; nothing is cached across operations.
+    /// (docxdriver's max_num + 1), 1 for a part with none, passing over the
+    /// ids paragraphs and styles use without a definition (danglingIDs). The
+    /// numbering part is an ordinary working tree; its ids are not cached
+    /// across operations.
     pub fn num_id(&self, numbering: &str) -> gostd::Result<String> {
-        let n = self.next_child_id(numbering, &|e| is_w(e, "num"), "numId")?;
-        Ok(n.max(1).to_string())
+        Ok(self.num_ids(numbering)?.next_id().to_string())
     }
 
     /// AbstractNumID returns a fresh w:abstractNumId for the numbering part:
     /// one more than the largest of its w:abstractNum definitions, 1 for none
-    /// (docxdriver's max_abstract + 1).
+    /// (docxdriver's max_abstract + 1), passing over those a w:num names
+    /// without a definition.
     pub fn abstract_num_id(&self, numbering: &str) -> gostd::Result<String> {
-        let n = self.next_child_id(numbering, &|e| is_w(e, "abstractNum"), "abstractNumId")?;
-        Ok(n.max(1).to_string())
+        Ok(self.abstract_num_ids(numbering)?.next_id().to_string())
     }
 
     /// RelID returns the id the next relationship from source will get:

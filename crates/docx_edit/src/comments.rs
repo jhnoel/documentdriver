@@ -210,16 +210,10 @@ pub(crate) fn record_para_id(c: Node) -> String {
 impl Workspace {
     /// CommentID returns a fresh comment id: one more than the largest decimal
     /// w:id of the comments part's comments, or 0 (docxdriver's
-    /// next_comment_id).
+    /// next_comment_id), passing over the ids a story names without a comment.
     pub fn comment_id(&self) -> gostd::Result<String> {
         let cp = self.comment_parts()?;
-        let mut next = 0u64;
-        for c in self.comment_records(&cp.comments, "comment")? {
-            if let Ok(v) = parse_uint(&attr_or(c, "id"), 10, 64) {
-                next = next.max(v.wrapping_add(1));
-            }
-        }
-        Ok(next.to_string())
+        Ok(self.comment_ids(&cp.comments)?.next_id().to_string())
     }
 
     /// CommentParaID returns a fresh paragraph id for a comment's paragraph,
