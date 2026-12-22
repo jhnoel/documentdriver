@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -103,6 +104,10 @@ type checker struct {
 	p      *Patch
 	frames []frame
 	nextID int
+	// scopes holds the declarations in scope of each prefix, innermost
+	// last, and ids numbers their namespaces.
+	scopes map[string][]*nsDecl
+	ids    map[string]int
 	// i is the next edit whose start has not been reached, j the next
 	// whose end has not; parent holds, for each edit whose start was
 	// reached, the element it starts in.
@@ -115,10 +120,21 @@ type checker struct {
 // its start tag.
 type frame struct {
 	id    int
-	decls []nsDecl
+	decls []*nsDecl
 }
 
-type nsDecl struct{ attr, value string }
+// nsDecl is a namespace declaration: its attribute, and the number of its
+// value in the checker's ids (0 before it was needed).
+type nsDecl struct {
+	attr, value string
+	id          int
+}
+
+// prefix returns the prefix d declares, or "" for the default namespace.
+func (d *nsDecl) prefix() string {
+	_, p, _ := strings.Cut(d.attr, ":")
+	return p
+}
 
 // Start records the element start tag as a boundary and opens its frame for span checking.
 func (c *checker) Start(n *tree.Node) error {
@@ -142,7 +158,12 @@ func (c *checker) Start(n *tree.Node) error {
 	if strings.Contains(src[s:end], "xmlns") {
 		for name, value := range n.AttrsSeq() {
 			if name == "xmlns" || strings.HasPrefix(name, "xmlns:") {
-				f.decls = append(f.decls, nsDecl{name, value})
+				d := &nsDecl{attr: name, value: value}
+				f.decls = append(f.decls, d)
+				if c.scopes == nil {
+					c.scopes, c.ids = map[string][]*nsDecl{}, map[string]int{}
+				}
+				c.scopes[d.prefix()] = append(c.scopes[d.prefix()], d)
 			}
 		}
 	}
@@ -159,7 +180,12 @@ func (c *checker) End(n *tree.Node) error {
 		if err := c.boundary(s + strings.LastIndex(src[s:e], "</")); err != nil {
 			return err
 		}
-		c.frames = c.frames[:len(c.frames)-1]
+		last := len(c.frames) - 1
+		for _, d := range c.frames[last].decls {
+			in := c.scopes[d.prefix()]
+			c.scopes[d.prefix()] = in[:len(in)-1]
+		}
+		c.frames = c.frames[:last]
 	}
 	if len(c.frames) == 0 {
 		return nil
@@ -225,12 +251,60 @@ func (c *checker) fail(err error) error {
 }
 
 // checkRepl checks that repl is well-formed content in the namespace
-// scope of the open elements: it scans repl inside a wrapper element
-// declaring every namespace in scope.
+// scope of the open elements. A part may declare many and long namespaces
+// and have many replacements, so only a repl that is not well formed among
+// the declarations it uses is checked among all, for the error.
 func (c *checker) checkRepl(repl string) error {
-	if repl == "" {
+	if repl == "" || c.checkReplUsed(repl) == nil {
 		return nil
 	}
+	return c.checkReplAll(repl)
+}
+
+// checkReplUsed is checkReplAll with a wrapper that declares only the
+// prefixes repl may use, and a number in place of each namespace: what
+// matters is which are equal. A repl with declarations of its own gets the
+// namespaces themselves, to be compared with those.
+func (c *checker) checkReplUsed(repl string) error {
+	own := strings.Contains(repl, "xmlns")
+	seen := map[string]bool{"": true, "xml": true}
+	var b strings.Builder
+	b.WriteString("<_")
+	for rest := repl; ; {
+		head, tail, ok := strings.Cut(rest, ":")
+		if !ok {
+			break
+		}
+		rest = tail
+		prefix := head[strings.LastIndexAny(head, " \t\r\n<>/='\"")+1:]
+		in := c.scopes[prefix]
+		if len(in) == 0 || seen[prefix] {
+			continue
+		}
+		seen[prefix] = true
+		d := in[len(in)-1]
+		b.WriteString(" " + d.attr + `="`)
+		if own {
+			b.WriteString(xmlscan.EscapeAttr(d.value, '"'))
+		} else {
+			if d.id == 0 {
+				if c.ids[d.value] == 0 {
+					c.ids[d.value] = len(c.ids) + 1
+				}
+				d.id = c.ids[d.value]
+			}
+			b.WriteString(strconv.Itoa(d.id))
+		}
+		b.WriteByte('"')
+	}
+	b.Grow(len(">") + len(repl) + len("</_>"))
+	b.WriteString(">" + repl + "</_>")
+	return tree.ScanString(b.String(), nopVisitor{})
+}
+
+// checkReplAll checks repl by scanning it inside a wrapper element
+// declaring every namespace in scope.
+func (c *checker) checkReplAll(repl string) error {
 	var b strings.Builder
 	b.WriteString("<_")
 	seen := map[string]bool{}
