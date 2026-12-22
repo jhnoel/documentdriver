@@ -44,6 +44,11 @@ pub struct Findings {
 }
 
 impl Findings {
+    /// drop_docs drops the parsed parts, which nothing else may hold.
+    pub(crate) fn drop_docs(&self) {
+        self.docs.take().values().for_each(|d| d.clear());
+    }
+
     /// Add records one occurrence of the error kind (part, message), located
     /// at the elements with document-order positions nodes (none: the part as
     /// a whole).

@@ -120,7 +120,7 @@ pub(crate) fn load_shape_sheet(ws: &vsdx_edit::Workspace, a: &vsdx_vsd::Address,
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{addr} is in a stencil: stencils cannot be edited").into());
     }
     let (part, root) = page_contents(ws, a)?;
-    let Some(node) = find_text_shape(root, a.shape, a.dup) else {
+    let Some(node) = ws.shape_in(&part, root, a.shape, a.dup) else {
         return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no {addr}: not found").into());
     };
     let shape = text_shape_of(node);

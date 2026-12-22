@@ -16,10 +16,10 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00
 /// 1980-01-02 00:00 UTC.
 const QUIRKY_TIME: i64 = 315_619_200;
 
-struct Member {
-    name: String,
-    data: Vec<u8>,
-    method: u16,
+pub struct Member {
+    pub name: String,
+    pub data: Vec<u8>,
+    pub method: u16,
 }
 
 thread_local!(static DIRS: RefCell<Vec<gostd::os::TempDir>> = RefCell::default());
@@ -96,11 +96,11 @@ pub fn all() -> Vec<(&'static str, String)> {
     ]
 }
 
-fn png() -> Member {
+pub fn png() -> Member {
     Member { name: "ppt/media/image1.png".into(), data: PNG.into(), method: STORE }
 }
 
-fn read_deck(name: &str) -> Vec<Member> {
+pub fn read_deck(name: &str) -> Vec<Member> {
     fn walk(root: &Path, dir: &Path, out: &mut Vec<Member>) {
         for e in fs::read_dir(dir).unwrap() {
             let path = e.unwrap().path();
@@ -119,7 +119,7 @@ fn read_deck(name: &str) -> Vec<Member> {
     ms
 }
 
-fn write(name: &str, ms: &[Member], quirky: bool, comment: &str) -> String {
+pub fn write(name: &str, ms: &[Member], quirky: bool, comment: &str) -> String {
     let mut zw = Writer::new(Vec::new());
     let quirky_header = |name: &str, method| FileHeader { name: name.into(), method, modified: Some(QUIRKY_TIME), ..Default::default() };
     if quirky {

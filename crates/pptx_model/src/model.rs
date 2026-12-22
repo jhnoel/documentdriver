@@ -281,10 +281,27 @@ pub struct PicProps {
 
 /// MediaFacts are what the package says of a media part: its content type
 /// and what its bytes give.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MediaFacts {
     pub type_: String,
-    pub media: pptx_derive::Media,
+    pub media: Rc<pptx_derive::Media>,
+    pub sum: Sum,
+}
+
+/// Sum is where the SHA-256 of a media part comes from. Only a view that
+/// shows it needs it, and hashing is most of the cost of reading a picture.
+pub enum Sum {
+    Known(String),
+    Of(Rc<opc::Part>),
+}
+
+impl MediaFacts {
+    /// sha256 returns the SHA-256 of the part's bytes, in hex.
+    pub fn sha256(&self) -> gostd::Result<String> {
+        match &self.sum {
+            Sum::Known(sum) => Ok(sum.clone()),
+            Sum::Of(part) => Ok(gostd::hex::encode_to_string(&part.digest()?.0)),
+        }
+    }
 }
 
 /// Conn is a connector's derived geometry and glue.

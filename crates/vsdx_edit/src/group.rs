@@ -33,7 +33,7 @@ impl Workspace {
                 return Err(gostd::errorf!("vsdx edit: {at} is on another page than {}", addrs[0]));
             }
             let (part, root) = self.page_root(&page)?;
-            let Some(n) = self.shape_index_for(&part, root).find(a.shape, a.dup) else {
+            let Some(n) = self.shape_in(&part, root, a.shape, a.dup) else {
                 return Err(not_found_at(at));
             };
             if nodes.contains(&n) {

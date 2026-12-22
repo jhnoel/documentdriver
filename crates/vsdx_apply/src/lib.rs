@@ -15,6 +15,8 @@ pub(crate) use copies::*;
 pub(crate) use deleted::*;
 
 #[cfg(test)]
+mod index_test;
+#[cfg(test)]
 mod laws_duplicate_test;
 #[cfg(test)]
 mod laws_follow_test;

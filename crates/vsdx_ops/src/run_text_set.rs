@@ -114,8 +114,8 @@ pub(crate) fn load_text_shape(ws: &vsdx_edit::Workspace, a: &vsdx_vsd::Address, 
     if d.kind.get() == vsdx_doc::STENCIL {
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{resolved} is in a stencil: stencils cannot be edited").into());
     }
-    let (_, root) = page_contents(ws, a)?;
-    let Some(node) = find_text_shape(root, a.shape, a.dup) else {
+    let (part, root) = page_contents(ws, a)?;
+    let Some(node) = ws.shape_in(&part, root, a.shape, a.dup) else {
         return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no {resolved}: not found").into());
     };
     if let Some(typ) = foreign_or_guide(node) {
@@ -165,32 +165,6 @@ pub(crate) fn text_restore_input(ws: &vsdx_edit::Workspace, st: &TextShape, body
         Err(e) if e.is(&vsdx_edit::err_no_input_text()) => Ok(false),
         Err(e) => Err(e),
     }
-}
-
-/// findTextShape returns the dup-th Shape with stored ID id under root
-/// in document order, or nil. It walks the tree once.
-pub(crate) fn find_text_shape(root: Node, id: u32, dup: i64) -> Option<Node> {
-    let mut found = None;
-    let mut seen = 0;
-    root.walk(&mut |n| {
-        if found.is_some() {
-            return false;
-        }
-        if replace_is_shape(n) {
-            if vsdx_vsd::deleted(n) {
-                return false;
-            }
-            if n.attr("ID").and_then(|v| parse_id(&v)) == Some(id) {
-                seen += 1;
-                if seen == dup {
-                    found = Some(n);
-                    return false;
-                }
-            }
-        }
-        true
-    });
-    found
 }
 
 /// parseID parses a stored ID attribute: an unsigned 32-bit integer.

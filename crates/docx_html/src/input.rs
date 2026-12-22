@@ -94,7 +94,7 @@ pub(crate) static EMPTY_MARKERS: LazyLock<BTreeMap<String, bool>> = LazyLock::ne
 /// the HTML5 parse. Document HTML (create) may hold read's <aside
 /// data-notes>; elsewhere <aside> stays an unsupported element.
 pub(crate) fn parse_html(input: &str, document_html: bool) -> gostd::Result<Rc<htmlx::Node>> {
-    let opts = htmlx::Options { document: document(input), self_closing: EMPTY_MARKERS.clone(), strict: true, aside: document_html };
+    let opts = htmlx::Options { document: document(input), self_closing: EMPTY_MARKERS.clone(), strict: true, aside: document_html, ..Default::default() };
     htmlx::parse_html(input, &opts).map_err(|err| html_error("invalid HTML: ", err))
 }
 

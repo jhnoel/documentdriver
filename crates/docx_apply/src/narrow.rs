@@ -2,7 +2,6 @@ use crate::*;
 use docx_model::is_w;
 use docx_view::Rendered;
 use gostd::fmt::v_strs;
-use gostd::hash::Sha256;
 use ooxml_tree::{Document, Kind, Node};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -125,7 +124,7 @@ pub(crate) fn read_facts(d: &Rc<docx_model::Document>) -> DocFacts {
         }
     }
     for (bf, b) in f.blocks.iter_mut().zip(&blocks) {
-        let mut h = Sha256::new();
+        let mut h = ReadHash::new();
         for a in &bf.addrs {
             h.write(a.as_bytes());
             h.write(&[0]);
@@ -193,7 +192,7 @@ pub(crate) fn local_kind(local: &str) -> ElementKind {
 /// are rootNamespaces. It walks only the tree the tokenizer built, so its
 /// depth is bounded (tree.MaxDepth).
 pub(crate) fn skeleton_hash(d: &docx_model::Document, in_block: &HashMap<Node, usize>) -> Sum {
-    fn walk(h: &mut Sha256, n: Node, in_block: &HashMap<Node, usize>) {
+    fn walk(h: &mut ReadHash, n: Node, in_block: &HashMap<Node, usize>) {
         if in_block.contains_key(&n) {
             return;
         }
@@ -209,7 +208,7 @@ pub(crate) fn skeleton_hash(d: &docx_model::Document, in_block: &HashMap<Node, u
             _ => h.write(n.raw_string().as_bytes()),
         }
     }
-    let mut h = Sha256::new();
+    let mut h = ReadHash::new();
     if let Some(r) = d.xml.root() {
         h.write(r.name().as_bytes());
         for (name, v) in r.attrs_seq() {
@@ -386,17 +385,18 @@ pub(crate) struct Narrowed {
 /// candidate on both sides by its read in the renders of in and out
 /// (renderCandidates). It returns None when a render cannot judge them.
 pub(crate) fn narrow_changes(in_: &Rc<docx_model::Document>, out: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, cand: &HashSet<String>, opt: &docx_view::Options) -> gostd::Result<Option<Narrowed>> {
-    let Some(b) = render_candidates(in_, before, cand, opt)? else { return Ok(None) };
+    // Of the input's side the render itself is not needed.
+    let Some(CandidateReads { shown: b_shown, nodes: b_nodes, .. }) = render_candidates(in_, before, cand, opt)? else { return Ok(None) };
     let Some(a) = render_candidates(out, after, cand, opt)? else { return Ok(None) };
     let mut changed = Vec::new();
     for id in &after.order {
         if !before.has.contains(id) {
             changed.push(id.clone());
         } else if cand.contains(id) {
-            let (Some(pb), Some(pa)) = (b.nodes.get(id), a.nodes.get(id)) else {
+            let (Some(pb), Some(pa)) = (b_nodes.get(id), a.nodes.get(id)) else {
                 return Ok(None); // not in a block: not judged here
             };
-            if paragraph_read(&b.shown, id, *pb) != paragraph_read(&a.shown, id, *pa) {
+            if paragraph_read(&b_shown, id, *pb) != paragraph_read(&a.shown, id, *pa) {
                 changed.push(id.clone());
             }
         }
@@ -435,7 +435,20 @@ impl Folded {
     /// them while the operations run.
     pub(crate) fn judge(&mut self, input: &[u8], output: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, opt: &Options) -> gostd::Result<()> {
         let mut input = Input { bytes: input, model: None };
-        self.judge_narrow(&mut input, output, before, after, &opt.view)?;
+        let judged = self.judge_with(&mut input, output, before, after, opt);
+        if let Some(d) = input.model {
+            // Nodes of the input were in the renders and in the reads by
+            // address of the comparison, locals of judge_with and what it
+            // calls. It leaves in self addresses, hashes and markup only.
+            docx_model::recycle_document(d);
+        }
+        judged
+    }
+
+    /// judge_with is judge with the input's read model, which it opens when
+    /// it needs it.
+    fn judge_with(&mut self, input: &mut Input, output: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, opt: &Options) -> gostd::Result<()> {
+        self.judge_narrow(input, output, before, after, &opt.view)?;
         if self.narrowed && !opt.cross_check {
             return Ok(());
         }
@@ -512,7 +525,7 @@ mod tests {
             f.order.push(id.to_string());
             f.has.insert(id.to_string());
             f.blocks.push(BlockFact {
-                key: gostd::hash::sha256(format!("{id} {text}").as_bytes()),
+                key: read_sum(format!("{id} {text}").as_bytes()),
                 addrs: vec![id.to_string()],
                 numbered: if *list { vec![id.to_string()] } else { Vec::new() },
                 list: *list,

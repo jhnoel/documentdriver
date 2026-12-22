@@ -1,21 +1,48 @@
 use crate::*;
 use gostd::flate::{Decoder, err_eof};
 use gostd::zip;
+use std::borrow::Cow;
+use std::cell::{Ref, RefCell};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
-/// entry is one zip entry; a directory entry has no data. The data is
-/// the one copy of an entry the checks keep, for the life of the process:
-/// the parsed parts' views refer into it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// entry is one zip entry; a directory entry has no data.
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Entry {
     pub(crate) name: String,
-    pub(crate) data: &'static [u8],
+    crc: u32,
+    data: RefCell<Cow<'static, [u8]>>,
+}
+
+impl Entry {
+    /// new is the entry called name with content data, whose CRC-32 is crc.
+    pub(crate) fn new(name: String, data: Vec<u8>, crc: u32) -> Entry {
+        Entry { name, crc, data: RefCell::new(Cow::Owned(data)) }
+    }
+
+    /// data is the content of the entry.
+    pub(crate) fn data(&self) -> Ref<'_, [u8]> {
+        Ref::map(self.data.borrow(), |d| &**d)
+    }
+
+    /// kept is the content, kept for the life of the process: the view of a
+    /// parsed part refers into it.
+    pub(crate) fn kept(&self) -> &'static [u8] {
+        let kept: &'static [u8] = match self.data.take() {
+            Cow::Borrowed(b) => b,
+            Cow::Owned(b) => match String::from_utf8(b) {
+                Ok(s) => opc::keep_text(s, self.crc).as_bytes(),
+                Err(err) => Box::leak(err.into_bytes().into_boxed_slice()),
+            },
+        };
+        self.data.replace(Cow::Borrowed(kept));
+        kept
+    }
 }
 
 /// archive is a package read once: its entries, whether it is a readable
 /// zip at all, and the container faults reading it found, in order.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Archive {
     pub(crate) entries: Vec<Entry>,
     pub(crate) ok: bool,
@@ -66,9 +93,9 @@ pub(crate) fn read_entries(data: &[u8], l: opc::Limits, findings: &Findings) -> 
             findings.add(&name, "package: entry is neither stored nor deflated", &[]);
             continue;
         }
-        let data = if name.ends_with('/') { f.data_offset().map(|_| &[][..]) } else { r.read(f) };
+        let data = if name.ends_with('/') { f.data_offset().map(|_| Vec::new()) } else { r.read(f) };
         match data {
-            Ok(data) => entries.push(Entry { name, data }),
+            Ok(data) => entries.push(Entry::new(name, data, f.crc32)),
             Err(e) if e.is(&err_limit()) => findings.add(&name, "package: entry exceeds a safety limit", &[]),
             Err(_) => findings.add(&name, "package: entry cannot be read", &[]),
         }
@@ -111,7 +138,7 @@ pub(crate) const INITIAL_CAP: u64 = 1 << 20;
 
 impl Reader {
     /// read decompresses and returns zip entry f within the limits.
-    pub(crate) fn read(&mut self, f: &zip::File) -> std::result::Result<&'static [u8], gostd::Error> {
+    pub(crate) fn read(&mut self, f: &zip::File) -> std::result::Result<Vec<u8>, gostd::Error> {
         let raw = f.open_raw()?;
         let mut out = Vec::with_capacity(f.uncompressed_size64.min(INITIAL_CAP) as usize);
         if f.method == zip::DEFLATE {
@@ -144,7 +171,8 @@ impl Reader {
         }
         // The entries are kept for the whole check, at their exact size
         // (without the buffer's growth slack).
-        Ok(Box::leak(out.into_boxed_slice()))
+        out.shrink_to_fit();
+        Ok(out)
     }
 
     /// count adds k bytes to those produced and applies the limits to an
@@ -198,7 +226,7 @@ mod tests {
         opc::Limits { max_part_size: 1 << 20, max_total_size: 1 << 20, max_ratio: 2000, ratio_min_size: 1 << 10, max_entries: 9 };
 
     /// read reads the one entry of a package.
-    fn read(data: &[u8], limits: opc::Limits) -> std::result::Result<&'static [u8], gostd::Error> {
+    fn read(data: &[u8], limits: opc::Limits) -> std::result::Result<Vec<u8>, gostd::Error> {
         let zr = zip::Reader::new(Rc::new(data.to_vec())).unwrap();
         Reader { limits, used: 0, decoder: None }.read(&zr.file[0])
     }

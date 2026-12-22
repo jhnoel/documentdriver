@@ -4,6 +4,8 @@
 use crate::laws_test::*;
 use crate::testdrawing::*;
 use laws::Setup;
+use std::rc::Rc;
+use vsdx_ops::{ObjectMoveSpec, PropSetSpec, TextReplaceSpec, TextSetSpec};
 
 /// check runs both scaling checks of name; test is the calling test.
 fn check(test: &str, name: &str, setup: Setup) {
@@ -75,4 +77,65 @@ fn apply_to_a_page() {
         let d = write(&generated_members(n));
         Ok(Box::new(move || law_apply(&d.path, &d.dir.file("out.vsdx"), &[set_op("page0/s1", |s| s.name = Some("Scaled".into()))])))
     });
+}
+
+/// many_ops checks a plan of two operations a unit, op(i) for each i from
+/// 0, on the drawing on(units): 2,000 against 8,000.
+fn many_ops(test: &str, name: &str, on: &dyn Fn(usize) -> Drawing, op: &dyn Fn(usize) -> LawOp) {
+    check(test, name, &|n| {
+        let d = on(2 * n);
+        let ops: Vec<LawOp> = (0..2 * n).map(op).collect();
+        Ok(Box::new(move || law_apply(&d.path, &d.dir.file("out.vsdx"), &ops)))
+    });
+}
+
+/// one_page is a drawing of one page with n shapes.
+fn one_page(n: usize) -> Drawing {
+    write(&generated_members(n))
+}
+
+/// unglued is one_page without its glue: a move of a glued shape reads
+/// every Connect row of the page.
+fn unglued(n: usize) -> Drawing {
+    let mut members = generated_members(n);
+    let page = members.get_mut("visio/pages/page1.xml").unwrap();
+    let text = std::str::from_utf8(page).unwrap();
+    let (head, tail) = (text.split_once("<Connects>").unwrap().0, text.split_once("</Connects>").unwrap().1);
+    *page = [head, tail].concat().into();
+    write(&members)
+}
+
+/// shape is the address of the i-th shape of one_page.
+fn shape(i: usize) -> String {
+    format!("page0/s{}", i + 1)
+}
+
+#[test]
+fn many_adds() {
+    many_ops("many_adds", "vsdx object.add with html", &|_| blank(), &|i| {
+        let at = |k: usize| k as f64 * 12.0;
+        add_op(|s| (s.geom, s.box_, s.html) = ("rect".into(), Some(vec![at(i % 50), at(i / 50), 10.0, 6.0]), Some(format!("<p>Box {i}</p>"))))
+    });
+}
+
+#[test]
+fn many_text_sets() {
+    many_ops("many_text_sets", "vsdx text.set", &one_page, &|i| Rc::new(TextSetSpec { at: shape(i), html: format!("<p>New {i}</p>"), ..Default::default() }));
+}
+
+#[test]
+fn many_text_replaces() {
+    many_ops("many_text_replaces", "vsdx text.replace", &one_page, &|i| {
+        Rc::new(TextReplaceSpec { at: shape(i), select: "Box".into(), with: "Crate".into(), ..Default::default() })
+    });
+}
+
+#[test]
+fn many_prop_sets() {
+    many_ops("many_prop_sets", "vsdx prop.set", &one_page, &|i| Rc::new(PropSetSpec { at: format!("{}/prop:Cost", shape(i)), value: gostd::json::Value::Float(i as f64 + 7.0) }));
+}
+
+#[test]
+fn many_moves() {
+    many_ops("many_moves", "vsdx object.move", &unglued, &|i| Rc::new(ObjectMoveSpec { at: shape(i), dx: 3.0, dy: 2.0 }));
 }

@@ -60,7 +60,7 @@ impl Workspace {
             return Ok(Vec::new());
         }
         let (part, root) = self.page_root(&page_of(&a))?;
-        let Some(shape_node) = self.shape_index_for(&part, root).find(a.shape, a.dup) else {
+        let Some(shape_node) = self.shape_in(&part, root, a.shape, a.dup) else {
             return Err(not_found_at(shape));
         };
         let master_sheet = self.recompute_master_shape(shape_node).and_then(|ms| ms.sheet.borrow().clone());

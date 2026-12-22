@@ -61,7 +61,7 @@ impl GroupUngroupSpec {
                 }
             }
         }
-        let located = pg.root.map(|root| add_locate(root, &page_addr, &wanted, &st.res)).unwrap_or_default();
+        let located = add_locate(ws, &pg, &page_addr, &wanted, &st.res);
         let Some(gloc) = located.get(&addr).filter(|l| l.ok) else {
             return Err(failed(format!("{addr}: its transform is not derived, so it cannot be ungrouped")));
         };
