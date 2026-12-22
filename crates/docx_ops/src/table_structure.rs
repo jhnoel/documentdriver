@@ -357,6 +357,10 @@ impl Env {
             return Ok(());
         }
         for p in model::descendants(tr, &mut |n| model::is_w(n, "p")) {
+            if !model::within(p, tr) {
+                // Its text box went with an insertion of the author's own.
+                continue;
+            }
             if let Err(err) = self.reviser().delete_content(h, p) {
                 return Err(refuse_at(
                     "operation_failed",

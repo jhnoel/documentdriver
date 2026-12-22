@@ -79,4 +79,6 @@ mod section_header_test;
 #[cfg(test)]
 mod table_addresses_test;
 #[cfg(test)]
+mod table_structure_test;
+#[cfg(test)]
 mod track_sequence_test;

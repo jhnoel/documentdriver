@@ -1,0 +1,46 @@
+//! The structural table operations on rows and cells that hold text
+//! boxes, namespace declarations and markers.
+use crate::laws_test::{LAW_AUTHOR, read_file, refusal, run_plan, write_docx};
+use laws::{DIRECT, TRACK};
+
+/// GRID_BODY is a plain 2x2 table between two paragraphs.
+const GRID_BODY: &str = concat!(
+    r#"<w:p w14:paraId="0000000A"/><w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>"#,
+    r#"<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="3000"/></w:tblGrid>"#,
+    r#"<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p w14:paraId="00000011"><w:r><w:t>A1</w:t></w:r></w:p></w:tc><w:tc><w:p w14:paraId="00000012"><w:r><w:t>B1</w:t></w:r></w:p></w:tc></w:tr>"#,
+    r#"<w:tr><w:tc><w:p w14:paraId="00000021"><w:r><w:t>A2</w:t></w:r></w:p></w:tc><w:tc><w:p w14:paraId="00000022"><w:r><w:t>B2</w:t></w:r></w:p></w:tc></w:tr>"#,
+    r#"</w:tbl><w:p w14:paraId="0000000B"/>"#,
+);
+
+/// after is the main part after the operation op runs in mode on body, or
+/// its refusal ("code path").
+fn after(body: &str, mode: &str, op: &str) -> Result<String, String> {
+    let (_dir, path) = write_docx(body);
+    if let Err(e) = run_plan(&path, &path, mode, &format!("[{op}]")) {
+        let d = refusal(&e).unwrap_or_else(|| panic!("{op}: {e}"));
+        return Err(format!("{} {}", d.code, d.path));
+    }
+    let d = docx_model::open_document(&read_file(&path)).unwrap();
+    Ok(String::from_utf8(d.xml.root().unwrap().bytes().to_vec()).unwrap())
+}
+
+/// A tracked deletion of a row, or of its table, takes the author's own
+/// inserted text box away with its paragraphs and marks the rest deleted.
+#[test]
+fn delete_row_with_inserted_text_box() {
+    let run = "<w:r><w:t>A1</w:t></w:r>";
+    let boxed = format!(
+        r#"<w:ins w:id="5" w:author="{LAW_AUTHOR}" w:date="2020-01-01T00:00:00Z"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent><w:p w14:paraId="0000BBBB"><w:r><w:t>in a box</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:ins>{run}"#
+    );
+    let body = GRID_BODY.replacen(run, &boxed, 1);
+    for op in [
+        r#"{"op":"table.delete","at":"table:1"}"#,
+        r#"{"op":"row.delete","at":"table:1/row:1","count":1}"#,
+    ] {
+        let got = after(&body, TRACK, op).unwrap_or_else(|e| panic!("{op}: {e}"));
+        assert!(
+            !got.contains("in a box") && got.contains("<w:delText>A1</w:delText>"),
+            "{op}: the text box is left or the text is not deleted:\n{got}"
+        );
+    }
+}
