@@ -19,7 +19,8 @@ var _ text.Object = (*edit.Handle)(nil)
 // TextSet is text.set: the object's text body is made to show HTML, in
 // the grammar the read view emits; a:bodyPr and a:lstStyle are kept, and
 // paragraphs and runs the HTML leaves unchanged keep their bytes (see
-// internal/pptx/ops/text). A shape without a text body gets one; connectors
+// internal/pptx/ops/text); animations of paragraphs follow those kept
+// (followAnimations). A shape without a text body gets one; connectors
 // and pictures cannot hold text. With Cell set the target is that cell
 // of the table frame at Target: its a:txBody is written the same way.
 type TextSet struct {
@@ -52,7 +53,7 @@ func (o *TextSet) apply(t *Tx) error {
 	for _, s := range t.slideSpellings(h.Ref().Part()) {
 		also = append(also, s+strings.TrimPrefix(at, edit.SlideName(h.Ref().Part())))
 	}
-	if err := text.SetAt(h, o.HTML, h.Rels(), at, o.Delete, also...); err != nil {
+	if err := followAnimations(h, func() error { return text.SetAt(h, o.HTML, h.Rels(), at, o.Delete, also...) }); err != nil {
 		field := "html"
 		if errors.Is(err, text.ErrUnsupported) && len(o.Delete) > 0 {
 			field = "delete" // the deletion is what the picture fallback cannot follow

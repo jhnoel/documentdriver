@@ -53,7 +53,7 @@ func (o *Set) apply(t *Tx) error {
 		if err := holdsText(h); err != nil {
 			return refuseAt("html", "", err)
 		}
-		if err := text.SetWith(h, s.HTML.V, h.Rels()); err != nil {
+		if err := followAnimations(h, func() error { return text.SetWith(h, s.HTML.V, h.Rels()) }); err != nil {
 			return refuseAt("html", who, err)
 		}
 		if !t.isMade(h.Ref()) {
