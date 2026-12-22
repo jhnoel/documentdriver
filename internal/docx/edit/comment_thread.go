@@ -58,18 +58,23 @@ func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := map[string]bool{}
-	if root.ParaID != "" {
-		in[strings.ToUpper(root.ParaID)] = true
+	replies := map[string][]string{} // paragraph id -> its replies'
+	for _, e := range exs {
+		if parent := strings.ToUpper(model.AttrOr(e, "paraIdParent")); parent != "" {
+			replies[parent] = append(replies[parent], strings.ToUpper(model.AttrOr(e, "paraId")))
+		}
 	}
-	for grew := len(in) > 0; grew; {
-		grew = false
-		for _, e := range exs {
-			p, parent := strings.ToUpper(model.AttrOr(e, "paraId")), strings.ToUpper(model.AttrOr(e, "paraIdParent"))
-			if parent != "" && in[parent] && !in[p] {
-				in[p] = true
-				grew = true
-			}
+	in := map[string]bool{}
+	var next []string
+	if root.ParaID != "" {
+		next = []string{strings.ToUpper(root.ParaID)}
+	}
+	for len(next) > 0 {
+		p := next[len(next)-1]
+		next = next[:len(next)-1]
+		if !in[p] {
+			in[p] = true
+			next = append(next, replies[p]...)
 		}
 	}
 	recs, err := w.commentRecords(cp.Comments, "comment")
