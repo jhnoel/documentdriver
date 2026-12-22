@@ -151,6 +151,9 @@ func (o *TextReplace) Run(env *Env) error {
 		if text == c.text {
 			continue
 		}
+		if model.TextLen(text, model.MaxText) > model.MaxText {
+			return &Rejection{Code: cli.CodeOperationFailed, Field: "with", Msg: "the text would be longer than a cell holds", Detail: fmt.Sprintf("over %d UTF-16 units at %s", model.MaxText, model.Cell(s.Name(), c.cell.Row, c.cell.Col))}
+		}
 		for _, a := range s.Index().Anchors() {
 			r1, c1, r2, c2 := a.Ref.Bounds()
 			if (r1 != r2 || c1 != c2) && a.Ref.Contains(c.cell.Row, c.cell.Col) {

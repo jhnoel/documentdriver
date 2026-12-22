@@ -30,6 +30,7 @@ func TestTextReplace(t *testing.T) {
 		{"occurrence past", &ops.TextReplace{At: ops.AtText("Budget!A1"), Select: "cat", With: "dog", Occurrence: ops.Ptr(uint32(3))}, cli.CodeNotFound, "occurrence", nil},
 		{"all, formulas untouched", &ops.TextReplace{At: ops.AtText("Budget!A1:C1"), Select: "cat", With: "dog", All: true}, "", "", map[string]string{"A1": `"dog dog"`, "B1": `"a dog"`, "C1": `{"f":"=\"cat\"","v":"cat"}`}},
 		{"rich text", &ops.TextReplace{At: ops.AtText("Budget!A2"), Select: "cat", With: "dog"}, cli.CodeOperationFailed, "at", nil},
+		{"past a cell's length", &ops.TextReplace{At: ops.AtText("Budget!B1"), Select: "a", With: strings.Repeat("x", 20000), All: true}, cli.CodeOperationFailed, "with", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			xlsxtest.Skip(t, func() {
