@@ -79,7 +79,7 @@ pub struct Report {
 /// formula the shift must rewrite that does not lex is *edit.Unreadable
 /// (ruling C2).
 pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Report> {
-    let s = ws.sheet(&e.sheet)?;
+    let s = ws.sheet_passing(&e.sheet)?;
     let e = &xlsx_formula::Edit { sheet: s.name(), ..e.clone() };
     let mut sh = Rc::new(xlsx_formula::Sheets { own: e.sheet.clone(), order: ws.order() });
     guard_parts(ws, &s, e).map_err(|err| shift_error(&err, &e.sheet))?;
@@ -144,7 +144,7 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
             continue;
         }
         Rc::make_mut(&mut sh).own = ref_.name.clone();
-        let other = match ws.sheet(&ref_.name) {
+        let other = match ws.sheet_passing(&ref_.name) {
             Ok(other) => other,
             Err(err) => {
                 // A sheet that cannot be edited but holds no reference the
@@ -158,7 +158,7 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
             }
         };
         let text = other.text()?;
-        let (edits, stats) = other_sheet(text, &sh, e).map_err(|err| shift_error(&err, &e.sheet))?;
+        let (edits, stats) = other_sheet(&text, &sh, e).map_err(|err| shift_error(&err, &e.sheet))?;
         add_stats(&ref_.name, &stats);
         let elems = other_elements_(&other, &sh, e, &mut add_stats)?;
         if !edits.is_empty() || !elems.is_empty() {

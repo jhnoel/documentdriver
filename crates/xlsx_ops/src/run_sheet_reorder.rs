@@ -72,12 +72,12 @@ pub(crate) fn spans_moved(env: &Env, before: &[String], after: &[String]) -> Res
         }
         // A sheet that cannot be read is not the target: its formulas
         // cannot be checked, so the values are taken as stale (§10).
-        let s = match ws.sheet(&sr.name) {
+        let s = match ws.sheet_passing(&sr.name) {
             Ok(s) => s,
             Err(err) if err.find::<Unreadable>().is_some() => return Ok(true),
             Err(err) => return Err(err),
         };
-        let moved = span_moved_in_sheet(s.text()?, before, after);
+        let moved = span_moved_in_sheet(&s.text()?, before, after);
         ws.release(&sr.name);
         match moved {
             Ok(false) => {}

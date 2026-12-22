@@ -140,8 +140,8 @@ impl Package {
         }
         let changes = self.pending()?;
         if !changes.any {
-            let data = self.data.borrow().clone();
-            return atomic_write(dst, &self.path, self.perm(), &mut |w| Ok(w.write_all(&data)?));
+            let zr = self.zr.borrow().clone();
+            return atomic_write(dst, &self.path, self.perm(), &mut |w| zr.copy_to(w));
         }
         self.write(dst, &changes)
     }
@@ -504,9 +504,9 @@ fn copy_member(zw: &mut ZipWriter, zf: &File) -> Result<()> {
     if extra.len() == zf.extra.len() {
         return zw.copy(zf);
     }
-    let raw = zf.open_raw()?;
+    let raw = zf.raw()?;
     zw.create_raw(FileHeader { extra, ..zf.header.clone() })?;
-    Ok(zw.write_all(raw)?)
+    raw.copy_to(zw)
 }
 
 /// stripZip64 returns extra without zip64 extended-information fields

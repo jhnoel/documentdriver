@@ -15,5 +15,6 @@ pub fn units(st: &docx_model::Document) -> Object {
     {
         value.insert("comments".into(), threads.into());
     }
-    object_without_nulls(&value)
+    drop_null_members(&mut value);
+    value
 }

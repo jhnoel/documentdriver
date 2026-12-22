@@ -1,5 +1,6 @@
 use crate::*;
 use gostd::bail;
+use ooxml_splice::Text;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -26,14 +27,12 @@ pub struct Sheet {
     pub(crate) w: Rc<Workspace>,
     pub(crate) ref_: RefCell<SheetRef>,
     pub(crate) part: Rc<opc::Part>,
-    /// orig is the part's original string; base the text edits are made
-    /// against (orig until SetText); gen counts SetText calls.
-    pub(crate) orig: RefCell<&'static str>,
-    pub(crate) base: RefCell<&'static str>,
+    /// base is the text edits are made against (the part's original string
+    /// until SetText); gen counts SetText calls.
+    pub(crate) base: RefCell<Text>,
     /// current is what Text returned for the overlay as it stands (None
-    /// after an edit): a rebuilt text is kept for the program's life, so
-    /// it is built once per state, not once per call.
-    pub(crate) current: Cell<Option<&'static str>>,
+    /// after an edit), so it is built once per state, not once per call.
+    pub(crate) current: RefCell<Option<Text>>,
     pub(crate) gen_: Cell<i64>,
     /// added is set for a part this plan added: it has no original to
     /// patch, so Finish saves its text whole (SetBytes).
@@ -41,8 +40,8 @@ pub struct Sheet {
     pub(crate) ix: RefCell<Option<Rc<xlsx_sheet::Index>>>,
     pub(crate) lay: RefCell<Option<Rc<Layout>>>,
     /// origStart and origEnd bound the original root's content. After the
-    /// first SetText the original is not held (orig is ""; the part's
-    /// cache is Forgotten): origHead and origTail keep the bytes before
+    /// first SetText the original is not held (the part's cache is
+    /// Forgotten): origHead and origTail keep the bytes before
     /// and after the root's content, and flush reads the original again
     /// (structural memory stays within 3 N: the current text, the
     /// kernel's output and the builder at most, never the original too).
@@ -121,25 +120,41 @@ pub struct EditCell {
 /// openSheet opens ref's part: one sheet.Scan for the index, then the
 /// layout. A part that is not well formed, not a worksheet, or that Scan
 /// had to skip rows or cells of is *Unreadable.
-pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc<Sheet>> {
+///
+/// The base of a sheet opened to be edited in place (kept) is the part's own
+/// text, which the final patch is over and which lives as long as the
+/// process. Any other (one a pass reads and releases, or a structural op
+/// rewrites) gets a copy, which goes when the sheet does or is given a new
+/// text; the part's is forgotten.
+pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef, kept: bool) -> gostd::Result<Rc<Sheet>> {
     let target = xlsx_model::sheet_id(&ref_.name);
     let unreadable = |e: gostd::Error| gostd::Error::of(Unreadable { target: target.clone(), detail: e.to_string() });
     let part = w.pkg.part(&ref_.part).map_err(unreadable)?;
-    let original = part.original_string().map_err(|e| if e.is(&opc::err_limit()) { e } else { unreadable(e) })?;
+    let original = part.original_shared().map_err(|e| if e.is(&opc::err_limit()) { e } else { unreadable(e) })?;
     let added = original.is_none();
-    let src = match original {
-        Some(src) => held_text(src),
+    let src: Text = match original {
+        Some(src) => {
+            let text = src.text().map_err(|e| unreadable(not_utf8(&part, e)))?;
+            if kept {
+                drop(src);
+                part.original_string()?.unwrap_or_default().into()
+            } else {
+                let text = text.to_string();
+                drop(src);
+                part.forget();
+                text.into()
+            }
+        }
         // A part this plan added (sheet.add): edited in memory and saved
         // whole at Finish.
-        None => held_text(String::from_utf8(part.bytes().map_err(unreadable)?).map_err(|e| unreadable(gostd::errorf!("{e}")))?),
+        None => String::from_utf8(part.bytes().map_err(unreadable)?).map_err(|e| unreadable(gostd::errorf!("{e}")))?.into(),
     };
     let mut s = Sheet {
         w: w.clone(),
         ref_: RefCell::new(ref_.clone()),
         part,
-        orig: RefCell::new(src),
-        base: RefCell::new(""),
-        current: Cell::new(None),
+        base: Default::default(),
+        current: Default::default(),
         gen_: Cell::new(0),
         added,
         ix: Default::default(),
@@ -160,12 +175,15 @@ pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc
     Ok(Rc::new(s))
 }
 
-/// held_text keeps text for the rest of the program, as the parts' own
-/// texts are kept: an owned text is given up without a copy.
-pub(crate) fn held_text(text: impl Into<Cow<'static, str>>) -> &'static str {
-    match text.into() {
-        Cow::Borrowed(s) => s,
-        Cow::Owned(s) => s.leak(),
+/// not_utf8 is the detail of a worksheet part that is not UTF-8, err being
+/// what tokenizing it gives: a root before the fault that is not a worksheet
+/// is seen first.
+fn not_utf8(part: &opc::Part, err: gostd::Error) -> gostd::Error {
+    let bytes = part.original().unwrap_or_default();
+    let valid = bytes.utf8_chunks().next().map_or("", |c| c.valid());
+    match xlsx_sheet::scan(valid, &Default::default()) {
+        Err(e) if e.is(&xlsx_sheet::err_not_worksheet()) => gostd::errors::new("the part is not a worksheet"),
+        _ => gostd::errorf!("the worksheet is not well-formed XML: {err}"),
     }
 }
 
@@ -186,8 +204,8 @@ impl Sheet {
     }
 
     /// base_text returns the base.
-    pub(crate) fn base_text(&self) -> &'static str {
-        *self.base.borrow()
+    pub(crate) fn base_text(&self) -> Text {
+        self.base.borrow().clone()
     }
 
     /// pending reports whether the overlay holds edits over the base.
@@ -197,11 +215,12 @@ impl Sheet {
 
     /// edited drops the text built for the overlay, which changes now.
     fn edited(&self) {
-        self.current.set(None);
+        self.current.take();
     }
 
     /// index scans text and finds its layout, making it the base.
-    pub(crate) fn index_(&self, text: &'static str) -> gostd::Result<()> {
+    pub(crate) fn index_(&self, text: impl Into<Text>) -> gostd::Result<()> {
+        let text = text.into().shared();
         let target = xlsx_model::sheet_id(&self.name());
         let skipped = RefCell::new(String::new());
         let opt = xlsx_sheet::ScanOptions {
@@ -214,7 +233,7 @@ impl Sheet {
             ..Default::default()
         };
         let unreadable = |detail: String| gostd::Error::of(Unreadable { target: target.clone(), detail });
-        let ix = xlsx_sheet::scan(text, &opt).map_err(|e| {
+        let ix = xlsx_sheet::scan(&text, &opt).map_err(|e| {
             unreadable(if e.is(&xlsx_sheet::err_not_worksheet()) {
                 "the part is not a worksheet".to_string()
             } else {
@@ -224,7 +243,7 @@ impl Sheet {
         if !skipped.borrow().is_empty() {
             return Err(unreadable(format!("rows or cells are out of order or outside the grid ({})", skipped.borrow())));
         }
-        let lay = locate_layout(text, &ix).map_err(|e| unreadable(e.to_string()))?;
+        let lay = locate_layout(&text, &ix).map_err(|e| unreadable(e.to_string()))?;
         self.base.replace(text);
         self.ix.replace(Some(ix));
         self.lay.replace(Some(Rc::new(lay)));
@@ -232,7 +251,7 @@ impl Sheet {
         self.rows.take();
         self.elems.take();
         self.cache.take();
-        self.current.set(None);
+        self.current.take();
         Ok(())
     }
 
@@ -300,8 +319,8 @@ impl Sheet {
         if found {
             let base = self.base_text();
             c.found = true;
-            c.span = locate_row(base, &ix, i).map_err(|e| self.unreadable(&e))?;
-            (c.cells, c.other) = row_children(base, c.span).map_err(|e| self.unreadable(&e))?;
+            c.span = locate_row(&base, &ix, i).map_err(|e| self.unreadable(&e))?;
+            (c.cells, c.other) = row_children(&base, c.span).map_err(|e| self.unreadable(&e))?;
             c.sorted = c.cells.is_sorted_by(|a, b| a.col < b.col);
         }
         let c = Rc::new(c);
@@ -346,7 +365,7 @@ impl Sheet {
         let mut out = EditCell { row, col, ..Default::default() };
         if let Some(i) = at {
             out.exists = true;
-            out.xml = slice(self.base_text(), rc.cells[i].start, rc.cells[i].end).to_string();
+            out.xml = slice(&self.base_text(), rc.cells[i].start, rc.cells[i].end).to_string();
         }
         Ok(out)
     }
@@ -453,7 +472,7 @@ impl Sheet {
             })),
             ..Default::default()
         };
-        xlsx_sheet::scan(self.base_text(), &opt)?;
+        xlsx_sheet::scan(&self.base_text(), &opt)?;
         emit_pending(CellKey { row: MAX_ROWS as i32 + 1, col: 0 })
     }
 
@@ -548,8 +567,8 @@ impl Sheet {
         let mut out = Vec::new();
         if rc.found {
             let base = self.base_text();
-            let n = ooxml_xmlscan::next(base, rc.span.start).map_err(|_| self.unreadable(&err_lex()))?;
-            out.extend(ooxml_xmlscan::attrs(base, n).map(|a| AttrEdit { name: a.name(base).to_string(), value: a.value(base).into_owned(), remove: false }));
+            let n = ooxml_xmlscan::next(&base, rc.span.start).map_err(|_| self.unreadable(&err_lex()))?;
+            out.extend(ooxml_xmlscan::attrs(&base, n).map(|a| AttrEdit { name: a.name(&base).to_string(), value: a.value(&base).into_owned(), remove: false }));
         }
         let edits = self.rows.borrow().get(&num).cloned().unwrap_or_default();
         if !rc.found && edits.is_empty() {
@@ -609,7 +628,8 @@ impl Sheet {
         if occ.is_empty() {
             return Ok(None);
         }
-        Ok(Some(occ.iter().map(|c| slice(self.base_text(), c.start, c.end)).collect()))
+        let base = self.base_text();
+        Ok(Some(occ.iter().map(|c| slice(&base, c.start, c.end)).collect()))
     }
 
     /// SetElement replaces every occurrence of the top-level element local
@@ -647,21 +667,21 @@ impl Sheet {
     /// the base. Structural ops read it, rewrite it in one pass and give the
     /// result to SetText. It costs a copy of the text when the overlay is not
     /// empty.
-    pub fn text(&self) -> gostd::Result<&'static str> {
+    pub fn text(&self) -> gostd::Result<Text> {
         if !self.pending() {
             return Ok(self.base_text());
         }
-        if let Some(text) = self.current.get() {
-            return Ok(text);
+        if let Some(text) = &*self.current.borrow() {
+            return Ok(text.clone());
         }
         let p = self.build_patch(false)?;
         let text = if p.empty() {
             self.base_text()
         } else {
             p.check().map_err(|e| gostd::errorf!(wrap e; "edit: {}: {e}", self.part_name()))?;
-            held_text(p.string())
+            Text::from(p.string()).shared()
         };
-        self.current.set(Some(text));
+        self.current.replace(Some(text.clone()));
         Ok(text)
     }
 
@@ -670,12 +690,12 @@ impl Sheet {
     /// scanned and indexed again; a text that is not a well-formed worksheet
     /// with ordered rows and cells is an error and changes nothing. It marks
     /// values and formulas (the structure changed).
-    pub fn set_text(&self, text: impl Into<Cow<'static, str>>) -> gostd::Result<()> {
-        self.index_(held_text(text)).map_err(|e| gostd::errorf!(wrap e; "edit: rewritten {}: {e}", self.part_name()))?;
+    pub fn set_text(&self, text: impl Into<Text>) -> gostd::Result<()> {
+        let was = self.base_text();
+        self.index_(text).map_err(|e| gostd::errorf!(wrap e; "edit: rewritten {}: {e}", self.part_name()))?;
         if self.gen_.get() == 0 && !self.added {
-            let orig = self.orig.replace("");
-            self.orig_head.replace(slice(orig, 0, self.orig_start).to_string());
-            self.orig_tail.replace(slice(orig, self.orig_end, orig.len() as i64).to_string());
+            self.orig_head.replace(slice(&was, 0, self.orig_start).to_string());
+            self.orig_tail.replace(slice(&was, self.orig_end, was.len() as i64).to_string());
             self.part.forget();
         }
         self.gen_.set(self.gen_.get() + 1);
@@ -732,6 +752,9 @@ impl Sheet {
         if !self.dirty() {
             return Ok(());
         }
+        if !self.added && self.gen_.get() == 0 {
+            self.keep_original()?;
+        }
         let mut p = self.build_patch(final_)?;
         let part = self.part_name();
         if self.added {
@@ -741,7 +764,7 @@ impl Sheet {
             return Ok(());
         }
         if self.gen_.get() > 0 {
-            let text = if p.empty() { Cow::Borrowed(self.base_text()) } else { Cow::Owned(p.string()) };
+            let text = if p.empty() { self.base_text() } else { Text::from(p.string()).shared() };
             p = self.over_original(&text)?;
             if p.empty() {
                 // The rewrite reads as the original does: the original's
@@ -756,12 +779,24 @@ impl Sheet {
         self.part.set_patch(&p)
     }
 
+    /// keep_original makes the part's own text the base again, in place of a
+    /// copy of it (open_sheet): a part takes a patch over its original, and
+    /// the patch keeps that alive beside whatever the edits hold.
+    fn keep_original(&self) -> gostd::Result<()> {
+        if !matches!(*self.base.borrow(), Text::Static(_)) {
+            self.base.take();
+            self.current.take();
+            self.base.replace(self.part.original_string()?.unwrap_or_default().into());
+        }
+        Ok(())
+    }
+
     /// overOriginal expresses text, a rewrite of the original, as a patch
     /// over the original (read again from the part) replacing the root's
     /// content; an empty patch when the content reads as the original's
     /// (sameMarkup). Everything outside the root's content (the prolog, the
     /// root's start and end tags) must be unchanged.
-    pub(crate) fn over_original(&self, text: &str) -> gostd::Result<Rc<ooxml_splice::Patch>> {
+    pub(crate) fn over_original(&self, text: &Text) -> gostd::Result<Rc<ooxml_splice::Patch>> {
         let mut i = 0;
         let root = loop {
             let n = ooxml_xmlscan::next(text, i).map_err(|_| err_lex())?;
@@ -771,7 +806,7 @@ impl Sheet {
             i = n.end;
         };
         let (content_end, _) = ooxml_xmlscan::element_end(text, root).map_err(|_| err_lex())?;
-        let content = slice(text, root.end, content_end);
+        let content = text.slice(root.end, content_end);
         let tail = slice(text, content_end, text.len() as i64);
         let orig = self.part.original_string()?.unwrap_or_default();
         let (start, stop) = (self.orig_start as usize, self.orig_end as usize);
@@ -781,9 +816,9 @@ impl Sheet {
             bail!("edit: {}: a rewrite changed the worksheet outside its root's content", self.part_name());
         }
         // The original was scanned in full when the sheet was opened.
-        let p = ooxml_splice::new_well_formed(&orig);
-        if !same_markup(&orig[start..stop], content) {
-            p.replace(self.orig_start, self.orig_end, content.to_string())?;
+        let p = ooxml_splice::new_well_formed(orig);
+        if !same_markup(&orig[start..stop], &content) {
+            p.replace(self.orig_start, self.orig_end, content)?;
         }
         // Otherwise it was moved and moved back (rulings R2(b)): no edit, so
         // the input's own bytes are kept.
@@ -827,8 +862,8 @@ impl Sheet {
             return Ok(None);
         };
         let base = self.base_text();
-        let n = ooxml_xmlscan::next(base, first.start).map_err(|_| self.unreadable(&err_lex()))?;
-        let ref_ = ooxml_xmlscan::find_attr(base, n, "ref").map_or(Cow::Borrowed(""), |a| a.value(base));
+        let n = ooxml_xmlscan::next(&base, first.start).map_err(|_| self.unreadable(&err_lex()))?;
+        let ref_ = ooxml_xmlscan::find_attr(&base, n, "ref").map_or(Cow::Borrowed(""), |a| a.value(&base));
         if let Some(r) = xlsx_formula::parse_range(&ref_).filter(|r| r.kind == RangeKind::Cells) {
             let (r1, c1, r2, c2) = r.bounds();
             b.add(r1, c1);
@@ -924,7 +959,7 @@ impl Sheet {
         if lay.sd_empty {
             b = format!("<{}sheetData>", lay.prefix);
         } else if ix.rows() > 0 {
-            tail = locate_row(self.base_text(), &ix, ix.rows() - 1).map_err(|e| self.unreadable(&e))?.end;
+            tail = locate_row(&self.base_text(), &ix, ix.rows() - 1).map_err(|e| self.unreadable(&e))?.end;
         }
         let nums: Vec<i64> = self.rows.borrow().keys().copied().collect();
         let mut nums = nums.into_iter().peekable();
@@ -1026,10 +1061,10 @@ impl Sheet {
             while let Some(e) = edits.next_if(|e| e.col < oc.col) {
                 b += &e.p.xml;
             }
-            b += slice(base, at, oc.start);
+            b += slice(&base, at, oc.start);
             match edits.next_if(|e| e.col == oc.col) {
                 Some(e) => b += &e.p.xml,
-                None => b += slice(base, oc.start, oc.end),
+                None => b += slice(&base, oc.start, oc.end),
             }
             at = oc.end;
         }
@@ -1037,7 +1072,7 @@ impl Sheet {
         for e in edits {
             b += &e.p.xml;
         }
-        b += slice(base, rc.other, rs.inner);
+        b += slice(&base, rc.other, rs.inner);
         let x = self.row_element(&attrs, &b)?; // an empty row stays an empty-element tag
         p.replace(rs.start, rs.end, x)
     }
@@ -1090,10 +1125,10 @@ impl Sheet {
 /// Piece is one run of the worksheet root's content: a top-level element
 /// (Local its local name, XML its bytes) or the bytes between two
 /// (Local "": whitespace, comments).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Piece {
     pub local: String,
-    pub xml: Cow<'static, str>,
+    pub xml: Text,
 }
 
 impl Sheet {
@@ -1108,7 +1143,7 @@ impl Sheet {
         }
         let lay = self.layout();
         let base = self.base_text();
-        let piece = |local: &str, start, end| Piece { local: local.to_string(), xml: Cow::Borrowed(slice(base, start, end)) };
+        let piece = |local: &str, start, end| Piece { local: local.to_string(), xml: base.slice(start, end) };
         let mut out = Vec::with_capacity(2 * lay.children.len() + 1);
         let mut at = lay.content_start;
         for c in &lay.children {
@@ -1130,8 +1165,8 @@ impl Sheet {
     pub fn set_pieces(&self, pieces: Vec<Piece>) -> gostd::Result<()> {
         let lay = self.layout();
         let base = self.base_text();
-        let head = slice(base, 0, lay.content_start);
-        let tail = slice(base, lay.content_end, base.len() as i64);
+        let head = slice(&base, 0, lay.content_start);
+        let tail = slice(&base, lay.content_end, base.len() as i64);
         let size: usize = pieces.iter().map(|p| p.xml.len()).sum();
         let mut b = String::with_capacity(head.len() + size + tail.len());
         b += head;
@@ -1358,7 +1393,7 @@ pub(crate) mod tests {
         let s = three_rows();
         s.set_cell(1, 1, r#"<c r="A1"><v>7</v></c>"#).unwrap();
         let text = s.text().unwrap();
-        assert!(std::ptr::eq(text, s.text().unwrap()), "the text is built once per state");
+        assert!(std::ptr::eq(&*text, &*s.text().unwrap()), "the text is built once per state");
         let text = text.replace(r#"<row r="3""#, r#"<row r="4""#).replace(r#"r="B3""#, r#"r="B4""#);
         s.set_text(text.clone()).unwrap();
         assert!(s.set_text(text.replace(r#"<row r="4""#, r#"<row r="0""#)).is_err());

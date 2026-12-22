@@ -1,7 +1,8 @@
 use crate::*;
 use gostd::flate::{err_eof, err_unexpected_eof};
-use gostd::zip::File;
-use gostd::{Error, Result};
+use gostd::zip::{File, RawData};
+use gostd::Result;
+use std::borrow::Cow;
 use std::rc::Rc;
 
 impl Package {
@@ -44,15 +45,15 @@ impl Package {
 /// the same compressed bytes, comparing them in chunks as they stream.
 fn same_raw(a: &File, b: &File) -> Result<bool> {
     const CHUNK: usize = 32 << 10;
-    let (ra, rb) = (a.open_raw()?, b.open_raw()?);
-    let mut at = 0;
+    let (ra, rb) = (a.raw()?, b.raw()?);
+    let mut at = 0u64;
     let mut left = a.compressed_size64;
     while left > 0 {
         let n = left.min(CHUNK as u64) as usize;
-        if chunk(ra, at, n)? != chunk(rb, at, n)? {
+        if chunk(&ra, at, n)? != chunk(&rb, at, n)? {
             return Ok(false);
         }
-        at += n;
+        at += n as u64;
         left -= n as u64;
     }
     Ok(true)
@@ -60,7 +61,11 @@ fn same_raw(a: &File, b: &File) -> Result<bool> {
 
 /// chunk returns the n bytes of raw at at, or the end-of-file error a read
 /// of them gives when the archive ends first.
-fn chunk(raw: &[u8], at: usize, n: usize) -> Result<&[u8]> {
-    let rest = raw.get(at..).unwrap_or_default();
-    rest.get(..n).ok_or_else(|| -> Error { if rest.is_empty() { err_eof() } else { err_unexpected_eof() } })
+fn chunk<'a>(raw: &'a RawData<'_>, at: u64, n: usize) -> Result<Cow<'a, [u8]>> {
+    let b = raw.at(at, n)?;
+    match b.len() {
+        k if k == n => Ok(b),
+        0 => Err(err_eof()),
+        _ => Err(err_unexpected_eof()),
+    }
 }

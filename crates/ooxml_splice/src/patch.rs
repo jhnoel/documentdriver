@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use crate::Text;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -18,9 +18,9 @@ gostd::sentinel! {
 
 /// Patch is a part's original string and the replacements made to it. The
 /// zero value is not usable; call New.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Patch {
-    pub(crate) orig: &'static str,
+    pub(crate) orig: Text,
     /// by Start; insertions at one point in call order
     pub(crate) edits: RefCell<Vec<Edit>>,
     /// delta is Len() - len(orig).
@@ -32,15 +32,15 @@ pub struct Patch {
     pub(crate) well_formed: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Edit {
     pub span: Span,
-    pub(crate) repl: Cow<'static, str>,
+    pub(crate) repl: Text,
 }
 
 /// New returns an empty patch over orig.
-pub fn new(orig: &'static str) -> Rc<Patch> {
-    Rc::new(Patch { orig, ..Patch::default() })
+pub fn new(orig: impl Into<Text>) -> Rc<Patch> {
+    Rc::new(Patch { orig: orig.into(), ..Patch::default() })
 }
 
 /// NewWellFormed is New over an original the caller has already proved
@@ -50,14 +50,14 @@ pub fn new(orig: &'static str) -> Rc<Patch> {
 /// a patch near the start of a large part costs the bytes up to its last
 /// span, not the part. Passing an original that was not proved breaks
 /// Check's promise.
-pub fn new_well_formed(orig: &'static str) -> Rc<Patch> {
-    Rc::new(Patch { orig, well_formed: true, ..Patch::default() })
+pub fn new_well_formed(orig: impl Into<Text>) -> Rc<Patch> {
+    Rc::new(Patch { orig: orig.into(), well_formed: true, ..Patch::default() })
 }
 
 impl Patch {
     /// Original returns the string the patch is over.
-    pub fn original(&self) -> &'static str {
-        self.orig
+    pub fn original(&self) -> &str {
+        &self.orig
     }
 
     /// Replace replaces the span [start, end) of the original with repl
@@ -68,7 +68,7 @@ impl Patch {
     /// a span's ends; several insertions at one point keep their call
     /// order). Whether the span is a run of whole nodes and repl is
     /// well-formed content is proved by Check.
-    pub fn replace(&self, start: i64, end: i64, repl: impl Into<Cow<'static, str>>) -> std::result::Result<(), gostd::Error> {
+    pub fn replace(&self, start: i64, end: i64, repl: impl Into<Text>) -> std::result::Result<(), gostd::Error> {
         let n = self.orig.len() as i64;
         if start < 0 || end < start || end > n {
             return Err(gostd::errorf!("splice: span [{start}, {end}) outside the original ({n} bytes)"));

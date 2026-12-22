@@ -53,8 +53,8 @@ pub struct FindRequest {
 /// says so. Exactly Limit matches is not a cut.
 ///
 /// Errors: openBook's; --sheet's; nothing else.
-pub fn find(input: &[u8], req: &FindRequest, opt: &Options) -> Result<FindResult> {
-    let b = open_book(input, opt)?;
+pub fn find(input: &(impl opc::Input + ?Sized), req: &FindRequest, opt: &Options) -> Result<FindResult> {
+    let b = open_book(&input.shared(), opt)?;
     let res = search(&b, req, opt);
     b.close();
     res
