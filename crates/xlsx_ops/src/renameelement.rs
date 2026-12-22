@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::{Error, Result};
-use ooxml_tree::ScanNode;
+use ooxml_tree::{ScanNode, ScanStack};
 use ooxml_xmlscan::{Edit, Kind};
 use std::borrow::Cow;
 
@@ -20,6 +20,7 @@ pub fn rename_element<'a>(
     let mut edits = match local {
         "hyperlinks" => {
             let mut v = RenameElementVisitor {
+                ns: ScanStack::default(),
                 src: xml,
                 fn_: &mut |text| xlsx_formula::rename(text, old, name),
                 edits: Vec::new(),
@@ -152,19 +153,22 @@ pub(crate) fn formula_edits(
 /// scan: the hyperlink locations fn changes, as byte edits for
 /// xmlscan.Apply.
 pub(crate) struct RenameElementVisitor<'a> {
+    pub(crate) ns: ScanStack<'a>,
     pub(crate) src: &'a str,
     /// a location in, its rewrite out (formula.Rename).
     pub(crate) fn_: &'a mut dyn FnMut(&str) -> String,
     pub(crate) edits: Vec<Edit>,
 }
 
-impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'_> {
+impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'n> {
     /// Start records the edit for a hyperlink node's location attribute
     /// whose decoded value fn changes, keeping the attribute's
-    /// quote: the replacement is xmlscan.EscapeAttr of the changed decoded
+    /// quote (a hyperlink with a relationship keeps its location, a place
+    /// in the relationship's target): the replacement is xmlscan.EscapeAttr of the changed decoded
     /// value, at the span of the attribute's raw one.
     fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
-        if n.local() != "hyperlink" {
+        self.ns.push(n);
+        if n.local() != "hyperlink" || !link_rid(&self.ns, n).is_empty() {
             return Ok(());
         }
         let Some(value) = n.attr("location") else {
@@ -187,8 +191,9 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'_> {
         Ok(())
     }
 
-    /// End does nothing: the hyperlink visitor keeps no element stack.
+    /// End drops the element's namespace scope.
     fn end(&mut self, _: ScanNode<'n>) -> Result<()> {
+        self.ns.pop();
         Ok(())
     }
 
@@ -196,6 +201,14 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'_> {
     fn leaf(&mut self, _: ScanNode<'n>) -> Result<()> {
         Ok(())
     }
+}
+
+/// link_rid returns the relationship id (r:id) of element n, its namespace
+/// scope pushed on ns; "" for none (a hyperlink inside the workbook).
+pub(crate) fn link_rid<'n>(ns: &ScanStack, n: ScanNode<'n>) -> Cow<'n, str> {
+    ns.attr_ns(n, xlsx_sml::NS_REL, "id")
+        .or_else(|| ns.attr_ns(n, xlsx_sml::NS_REL_STRICT, "id"))
+        .unwrap_or_default()
 }
 
 /// linkRenames is what a rename did to one sheet's hyperlinks: the
@@ -225,7 +238,10 @@ pub(crate) fn renamed_links(xml: &str, decls: &str, old: &str, name: &str) -> Li
     };
     let mut out = LinkRenames::default();
     for h in &list.links {
-        if h.location.is_empty() || xlsx_formula::rename(&h.location, old, name) == h.location {
+        if !h.rid.is_empty()
+            || h.location.is_empty()
+            || xlsx_formula::rename(&h.location, old, name) == h.location
+        {
             continue;
         }
         if h.area_ok {

@@ -1,5 +1,6 @@
 use crate::*;
 use gostd::Result;
+use ooxml_tree::ScanStack;
 use ooxml_xmlscan::Kind;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -279,6 +280,7 @@ pub(crate) fn formula_skeleton(local: &str, xml: &str) -> Option<(String, Vec<St
     let edits = match local {
         "hyperlinks" => {
             let mut v = RenameElementVisitor {
+                ns: ScanStack::default(),
                 src: xml,
                 fn_: &mut take,
                 edits: Vec::new(),
