@@ -1,8 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+
 
 /// MasterEntry is one Master of masters.xml in stored order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -28,6 +26,29 @@ impl Document {
     /// document with no masters relationship has no masters and no note.
     /// Chunk D1.
     pub(crate) fn read_masters(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let Some((root, rels, part)) = self.list_root(ooxml_ctypes::REL_MASTERS, vsdx_vsd::ELEM_MASTERS)? else {
+            return Ok(());
+        };
+        for elem in root.elements_seq() {
+            if !is_main(elem, vsdx_vsd::ELEM_MASTER) {
+                continue;
+            }
+            let Some(id) = uint_attr(elem, "ID") else {
+                self.note(&part, "master id does not parse");
+                continue;
+            };
+            let entry = MasterEntry {
+                id,
+                name: string_attr(elem, "Name"),
+                name_u: string_attr(elem, "NameU"),
+                unique_id: string_attr(elem, "UniqueID"),
+                base_id: string_attr(elem, "BaseID"),
+                hidden: elem.attr("Hidden").and_then(|v| vsdx_vsd::bool(&v)).unwrap_or_default(),
+                page_sheet: child_main(elem, vsdx_vsd::ELEM_PAGE_SHEET),
+                part: self.entry_part(rels.as_deref(), elem, &vsdx_vsd::master_id(id)),
+            };
+            self.masters.borrow_mut().push(entry);
+        }
+        Ok(())
     }
 }

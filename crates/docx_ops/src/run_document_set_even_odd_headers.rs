@@ -44,7 +44,7 @@ impl SetEvenAndOddHeaders {
         let mut current = false;
         if !name.is_empty() {
             let (root, err) = match ws.tree(&name) {
-                Ok(doc) => (doc.and_then(|d| d.root()).filter(|r| docx_model::is_w(*r, "settings")), None),
+                Ok(doc) => (doc.root().filter(|r| docx_model::is_w(*r, "settings")), None),
                 Err(e) => (None, Some(e)),
             };
             let Some(root) = root else {

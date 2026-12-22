@@ -134,5 +134,5 @@ pub(crate) fn carry_stories(h: &ooxml_edit::Handle, old: Node, next: Node) -> st
 
 /// refKind is a story reference's w:type, default when absent.
 pub(crate) fn ref_kind(ref_: Node) -> String {
-    docx_model::attr(ref_, "type").unwrap_or_else(|| "default".to_string())
+    docx_model::attr(ref_, "type").map_or_else(|| "default".to_string(), |v| v.into_owned())
 }

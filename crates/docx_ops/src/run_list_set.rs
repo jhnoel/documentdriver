@@ -123,9 +123,9 @@ impl Env {
         let mut abstracts: HashMap<String, Node> = HashMap::new();
         for c in root.elements() {
             if docx_model::is_w(c, "num") {
-                nums.insert(docx_model::attr_or(c, "numId"), c);
+                nums.insert(docx_model::attr_or(c, "numId").into_owned(), c);
             } else if docx_model::is_w(c, "abstractNum") {
-                abstracts.insert(docx_model::attr_or(c, "abstractNumId"), c);
+                abstracts.insert(docx_model::attr_or(c, "abstractNumId").into_owned(), c);
             }
         }
         let level = o.level.0.to_string();
@@ -139,7 +139,7 @@ impl Env {
         let Some(&existing) = nums.get(&id) else {
             return Err(reject("not_found", "num_id", format!("list.set num_id {id} does not exist")));
         };
-        let definition = docx_model::child_w(existing, "abstractNumId").and_then(|a| abstracts.get(&docx_model::attr_or(a, "val")).copied());
+        let definition = docx_model::child_w(existing, "abstractNumId").and_then(|a| abstracts.get(&*docx_model::attr_or(a, "val")).copied());
         let defined = definition.is_some_and(|def| def.elements().into_iter().any(|l| docx_model::is_w(l, "lvl") && docx_model::attr_or(l, "ilvl") == level))
             || existing
                 .elements()

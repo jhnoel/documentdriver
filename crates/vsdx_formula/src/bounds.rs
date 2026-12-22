@@ -1,8 +1,3 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// CellBounds reports the bounds Visio applies to a value it computes
 /// for the cell cell: a lower bound and an upper bound in internal
 /// units, and ok false when no bound is evidenced for that cell.
@@ -17,7 +12,19 @@ use std::sync::LazyLock;
 /// case-insensitively, as Visio reads them, and a bare Size also
 /// matches, as that is the cell's name in its section.
 pub fn cell_bounds(cell: &str) -> Option<(f64, f64)> {
-    todo!()
+    let name = gostd::strings::trim_space(cell);
+    let (prefix, base) = match name.rsplit_once('.') {
+        Some((prefix, base)) => (Some(prefix), base),
+        None => (None, name),
+    };
+    let base = base.split_once('[').map_or(base, |(b, _)| b);
+    if !ascii::equal_fold(base, "Size") {
+        return None;
+    }
+    if prefix.is_some_and(|p| !ascii::equal_fold(p, "Char") && !ascii::equal_fold(p, "Character")) {
+        return None;
+    }
+    Some((1.0 / 72.0, f64::INFINITY))
 }
 
 /// Clamp returns v clamped to the bounds of CellBounds for the cell
@@ -27,5 +34,28 @@ pub fn cell_bounds(cell: &str) -> Option<(f64, f64)> {
 /// cell's minimum, such as a font size under 1 pt, is stored as the
 /// size Visio shows.
 pub fn clamp(cell: &str, v: f64) -> f64 {
-    todo!()
+    match cell_bounds(cell) {
+        Some((lo, _)) if v < lo => lo,
+        Some((_, hi)) if v > hi => hi,
+        _ => v,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only the Character section's Size has bounds.
+    #[test]
+    fn bounds_font_size() {
+        for s in ["Size", "size", "Char.Size[1]", "char.size[10]", "Character.Size"] {
+            assert_eq!(cell_bounds(s), Some((1.0 / 72.0, f64::INFINITY)), "{s}");
+        }
+        for s in ["Width", "Char.Color[1]", "User.Size", "SizeX", "A.Char.Size", ""] {
+            assert_eq!(cell_bounds(s), None, "{s}");
+        }
+        assert_eq!(clamp("Char.Size[1]", 0.0), 1.0 / 72.0);
+        assert_eq!(clamp("Char.Size[1]", 12.0 / 72.0), 12.0 / 72.0);
+        assert_eq!(clamp("Width", -1.0), -1.0);
+    }
 }

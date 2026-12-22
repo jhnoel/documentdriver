@@ -159,7 +159,7 @@ pub(crate) fn read_(pkg: &Rc<opc::Package>) -> std::result::Result<(Props, Strin
 }
 
 /// partTree returns the parsed core properties part name of pkg.
-pub(crate) fn part_tree(pkg: &Rc<opc::Package>, name: &str) -> std::result::Result<Option<Document>, gostd::Error> {
+pub(crate) fn part_tree(pkg: &Rc<opc::Package>, name: &str) -> std::result::Result<Document, gostd::Error> {
     todo!()
 }
 

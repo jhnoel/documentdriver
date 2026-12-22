@@ -104,7 +104,7 @@ pub(crate) fn attr_int(n: impl Into<Option<Node>>, local: &str) -> Option<i64> {
 
 /// attrStr returns node n's attribute local as a string pointer, or nil.
 pub(crate) fn attr_str(n: impl Into<Option<Node>>, local: &str) -> Option<String> {
-    docx_model::attr(n.into()?, local)
+    docx_model::attr(n.into()?, local).map(|v| v.into_owned())
 }
 
 /// readPPr returns the formatting state of paragraph p's properties.
@@ -180,7 +180,7 @@ pub(crate) fn set_length(h: &ooxml_edit::Handle, c: impl Into<Option<Node>>, loc
     } else {
         docx_model::format_twips(cur.as_deref().unwrap_or(""), cur.is_some(), docx_model::is_strict(c), v)
     };
-    if cur.as_ref() == Some(&value) {
+    if cur.as_deref() == Some(value.as_str()) {
         return Ok(());
     }
     h.set_node_attr(c, &qname(c, local), &value)
@@ -217,7 +217,7 @@ impl FormatParagraph {
         if let Some(a) = &self.alignment {
             let a = if a == "justify" { "both" } else { a };
             if cur.jc.as_ref().is_none_or(|jc| docx_model::side_of(jc) != docx_model::side_of(a)) {
-                t.jc = Some(docx_model::side_in(strict, a));
+                t.jc = Some(docx_model::side_in(strict, a).to_string());
             }
         }
         if let Some(v) = self.indent_left {
@@ -316,10 +316,10 @@ impl FormatParagraph {
         let has = |name: &str| chars.iter().any(|c| c == name);
         let zero = |name: &str| has(name).then_some(0);
         if self.indent_left.is_some() && has("leftChars") {
-            t.left_forms = docx_model::side_in(strict, "leftChars") + "=0 ";
+            t.left_forms = docx_model::side_in(strict, "leftChars").to_string() + "=0 ";
         }
         if self.indent_right.is_some() && has("rightChars") {
-            t.right_forms = docx_model::side_in(strict, "rightChars") + "=0 ";
+            t.right_forms = docx_model::side_in(strict, "rightChars").to_string() + "=0 ";
         }
         if self.first_line_indent.is_some() {
             (t.first_line_chars, t.hanging_chars) = (zero("firstLineChars"), zero("hangingChars"));

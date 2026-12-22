@@ -110,7 +110,7 @@ impl SetSectionLayout {
         }
         p.orient = "portrait".into();
         if let Some(v) = sect.and_then(|s| docx_model::child_w(s, "pgSz")).and_then(|sz| docx_model::attr(sz, "orient")) {
-            p.orient = v;
+            p.orient = v.into_owned();
         }
         if let Some(v) = &self.orientation {
             p.orient = v.clone();
@@ -188,7 +188,7 @@ impl SetSectionLayout {
             // conformance class's (setTwips), and w:orient only where the
             // plan gives an orientation: a stored one is kept, and none is
             // made for a size alone (ruling B65).
-            let orient = docx_model::attr(n, "orient").unwrap_or_else(|| "portrait".to_string());
+            let orient = docx_model::attr(n, "orient").map_or_else(|| "portrait".to_string(), |v| v.into_owned());
             let same = orient == p.orient && sect_int(sect, "pgSz", "w", -1) == p.w && sect_int(sect, "pgSz", "h", -1) == p.h;
             if !same {
                 set_twips(h, n, "w", p.w)?;
