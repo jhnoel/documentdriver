@@ -4,5 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
+
+[dev-dependencies]
+render_fonts = { path = "../render_fonts" }

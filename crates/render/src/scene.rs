@@ -1,7 +1,5 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
+use geom::Pt;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Scene is a page as plain drawing items, in points with y down: what
 /// a format's drawing view draws, written as SVG by SVG and rasterised
@@ -20,8 +18,8 @@ pub struct Scene {
     pub background: String,
     /// Attrs are data attributes of the root element (name, value),
     /// in order.
-    pub attrs: RefCell<Vec<[String; 2]>>,
-    pub groups: RefCell<Vec<Group>>,
+    pub attrs: Vec<[String; 2]>,
+    pub groups: Vec<Group>,
 }
 
 /// Group is one object's items, painted in order.
@@ -29,7 +27,7 @@ pub struct Scene {
 pub struct Group {
     pub id: String,
     pub attrs: Vec<[String; 2]>,
-    pub items: RefCell<Vec<Item>>,
+    pub items: Vec<Item>,
 }
 
 /// ItemKind is what an item draws.
@@ -74,7 +72,7 @@ pub struct Path(pub Vec<Seg>);
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct Seg {
     pub op: u8,
-    pub p: [geom::Pt; 3],
+    pub p: [Pt; 3],
 }
 
 /// TextLine is one line of text: Frame maps its space (points, y down)
@@ -112,29 +110,45 @@ pub struct Image {
     pub crop: [f64; 4],
 }
 
+impl Image {
+    /// shown is the part of the image shown: Crop, or all of it when Crop
+    /// is empty.
+    pub(crate) fn shown(&self) -> [f64; 4] {
+        if self.crop[2] <= 0.0 || self.crop[3] <= 0.0 { [0.0, 0.0, 1.0, 1.0] } else { self.crop }
+    }
+}
+
 impl Path {
     /// MoveTo appends a move.
-    pub fn move_to(&self, pt: geom::Pt) -> Path {
-        todo!()
+    pub fn move_to(mut self, pt: Pt) -> Path {
+        self.0.push(Seg { op: b'M', p: [pt, Pt::default(), Pt::default()] });
+        self
     }
 
     /// LineTo appends a line.
-    pub fn line_to(&self, pt: geom::Pt) -> Path {
-        todo!()
+    pub fn line_to(mut self, pt: Pt) -> Path {
+        self.0.push(Seg { op: b'L', p: [pt, Pt::default(), Pt::default()] });
+        self
     }
 
     /// CubicTo appends a cubic Bézier.
-    pub fn cubic_to(&self, c1: geom::Pt, c2: geom::Pt, pt: geom::Pt) -> Path {
-        todo!()
+    pub fn cubic_to(mut self, c1: Pt, c2: Pt, pt: Pt) -> Path {
+        self.0.push(Seg { op: b'C', p: [c1, c2, pt] });
+        self
     }
 
     /// Close appends a close.
-    pub fn close(&self) -> Path {
-        todo!()
+    pub fn close(mut self) -> Path {
+        self.0.push(Seg { op: b'Z', ..Default::default() });
+        self
     }
 }
 
 /// Polygon returns the closed path through pts.
-pub fn polygon(pts: &[geom::Pt]) -> Path {
-    todo!()
+pub fn polygon(pts: &[Pt]) -> Path {
+    let mut p = Path::default();
+    for (i, &pt) in pts.iter().enumerate() {
+        p = if i == 0 { p.move_to(pt) } else { p.line_to(pt) };
+    }
+    p.close()
 }
