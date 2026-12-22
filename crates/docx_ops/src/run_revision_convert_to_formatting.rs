@@ -1,7 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -19,14 +17,20 @@ pub struct ConvertRevisionsToFormatting {
 
 impl Spec for ConvertRevisionsToFormatting {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opRevisionConvertToFormatting is revision.convert_to_formatting's entry in the operation table.
-// PORT: the Go variable opRevisionConvertToFormatting (run_revision_convert_to_formatting.go:17); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_revision_convert_to_formatting() -> OpDef {
-    todo!()
+    OpDef {
+        name: "revision.convert_to_formatting".into(),
+        new: Some(Rc::new(|| Box::new(ConvertRevisionsToFormatting::default()))),
+        rules: convert_rules(),
+        track: Track::Untracked,
+        direct: Direct::Same,
+        ..Default::default()
+    }
 }
 
 impl ConvertRevisionsToFormatting {
@@ -46,13 +50,58 @@ impl ConvertRevisionsToFormatting {
     /// footnotes and endnotes; docxdriver 0.5.2 leaves the notes). It writes
     /// no revision, so both change modes run it alike.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let (main, x) = env.main()?;
+        if let Some(at) = self.at.as_ref().filter(|at| !at.id.is_empty()) {
+            let (part, px, rev) = env.revision_at(&env.read_model(), &main, &x, &at.id)?;
+            let opt = docx_revise::ConvertOptions { select: Some(Rc::new(move |n| n == rev)), ..Default::default() };
+            return convert_part(env, &part, &px, &opt);
+        }
+        let mut opt = docx_revise::ConvertOptions::default();
+        if let Some(author) = &self.author {
+            let author = author.0.clone();
+            opt.select = Some(Rc::new(move |n| docx_model::attr_or(n, "author") == author));
+        }
+        if let Some(at) = &self.at {
+            for a in &at.paragraphs {
+                let (p, _) = env.paragraph(a)?;
+                opt.paragraphs.insert(p, true);
+            }
+        }
+        convert_part(env, &main, &x, &opt)?;
+        if !opt.paragraphs.is_empty() {
+            return Ok(());
+        }
+        for part in env.revision_story_parts(&env.read_model(), &x)? {
+            let Some(px) = env.part(&part) else {
+                continue;
+            };
+            // The part is opened as a region only when it has something
+            // to convert, so that an untouched part stays undeclared.
+            if !docx_revise::scope(&px).is_some_and(|scope| has_revision(scope, opt.select.as_deref())) {
+                continue;
+            }
+            convert_part(env, &part, &px, &opt)?;
+        }
+        Ok(())
     }
 }
 
+/// convert_part converts the revisions opt picks in the story of part,
+/// whose tree is x.
+fn convert_part(env: &Env, part: &str, x: &docx_model::XML, opt: &docx_revise::ConvertOptions) -> std::result::Result<(), gostd::Error> {
+    let Some(scope) = docx_revise::scope(x) else {
+        return Ok(());
+    };
+    docx_revise::convert(&env.story(part, scope), scope, opt)?;
+    Ok(())
+}
+
 /// hasRevision reports whether scope holds a revision element sel picks.
-pub(crate) fn has_revision(scope: Node, sel: Option<&mut dyn FnMut(Node) -> bool>) -> bool {
-    todo!()
+pub(crate) fn has_revision(scope: Node, sel: Option<&dyn Fn(Node) -> bool>) -> bool {
+    !docx_model::descendants(scope, &mut |n| {
+        docx_model::is_element(n) && docx_model::is_w(n, n.local()) && REVISION_LOCAL.contains_key(n.local()) && sel.is_none_or(|sel| sel(n))
+    })
+    .is_empty()
 }
 
 pub(crate) static REVISION_LOCAL: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([
