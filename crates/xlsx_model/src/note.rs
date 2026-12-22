@@ -1,7 +1,7 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 
 /// Note is one entry of a result's `notes` (contract §8, §10): what a
 /// read could not derive or chose not to show, and where. It is the
@@ -147,26 +147,45 @@ pub struct Notes {
     /// count[i] is how many cells list[i] stands for (AddCell; 1 for Add).
     pub(crate) count: RefCell<Vec<i64>>,
     /// index into list
-    pub(crate) seen: RefCell<std::collections::BTreeMap<NoteKey, i64>>,
+    pub(crate) seen: RefCell<HashMap<NoteKey<'static>, usize>>,
     /// dropped counts notes past MaxNotes, by kind.
-    pub(crate) dropped: RefCell<std::collections::BTreeMap<NoteKind, i64>>,
+    pub(crate) dropped: RefCell<BTreeMap<NoteKind, i64>>,
 }
 
 /// noteKey identifies a note for deduplication: Add uses (at, reason),
 /// AddCell (kind, sheet, reason) with cell set.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct NoteKey {
-    pub(crate) kind: NoteKind,
-    pub(crate) at: String,
-    pub(crate) reason: String,
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct NoteKey<'a> {
+    pub(crate) kind: Cow<'a, str>,
+    pub(crate) at: Cow<'a, str>,
+    pub(crate) reason: Cow<'a, str>,
     pub(crate) cell: bool,
+}
+
+impl NoteKey<'_> {
+    /// into_owned is the key with its own texts, to keep in the map.
+    fn into_owned(self) -> NoteKey<'static> {
+        NoteKey {
+            kind: Cow::Owned(self.kind.into_owned()),
+            at: Cow::Owned(self.at.into_owned()),
+            reason: Cow::Owned(self.reason.into_owned()),
+            cell: self.cell,
+        }
+    }
+}
+
+/// find looks a borrowed key up, so that a repeated cell note allocates
+/// nothing.
+fn find<'a>(seen: &HashMap<NoteKey<'a>, usize>, k: &NoteKey<'a>) -> Option<usize> {
+    seen.get(k).copied()
 }
 
 impl Notes {
     /// Add records a note, once: a second Add with the same at and reason is
     /// dropped. Past MaxNotes notes, Add only counts what it drops.
     pub fn add(&self, kind: &str, at: &str, reason: &str) {
-        todo!()
+        let k = NoteKey { at: at.into(), reason: reason.into(), ..Default::default() };
+        self.add_(k, kind, || at.to_string());
     }
 
     /// AddCell records a per-cell note aggregated by (kind, sheet, reason):
@@ -176,22 +195,95 @@ impl Notes {
     /// aggregation keeps a sheet with a million duration cells to one note
     /// per distinct reason (aggregation approved).
     pub fn add_cell(&self, kind: &str, sheet: &str, row: i64, col: i64, reason: &str) {
-        todo!()
+        let k = NoteKey { kind: kind.into(), at: sheet.into(), reason: reason.into(), cell: true };
+        let i = find(&self.seen.borrow(), &k);
+        if let Some(i) = i {
+            self.count.borrow_mut()[i] += 1;
+            return;
+        }
+        self.add_(k, kind, || cell(sheet, row, col));
     }
 
     /// add records note under key k once, counting it as dropped past MaxNotes.
-    pub(crate) fn add_(&self, k: &NoteKey, note: &Note) {
-        todo!()
+    fn add_(&self, k: NoteKey<'_>, kind: &str, at: impl FnOnce() -> String) {
+        if find(&self.seen.borrow(), &k).is_some() {
+            return;
+        }
+        let n = self.list.borrow().len();
+        if n >= MAX_NOTES as usize {
+            let mut dropped = self.dropped.borrow_mut();
+            match dropped.get_mut(kind) {
+                Some(c) => *c += 1,
+                None => _ = dropped.insert(kind.to_string(), 1),
+            }
+            return;
+        }
+        let note = Note { at: at(), reason: k.reason.to_string(), kind: kind.to_string() };
+        self.seen.borrow_mut().insert(k.into_owned(), n);
+        self.list.borrow_mut().push(note);
+        self.count.borrow_mut().push(1);
     }
 
     /// Len is the number of notes List would return.
     pub fn len(&self) -> i64 {
-        todo!()
+        self.list.borrow().len() as i64 + i64::from(!self.dropped.borrow().is_empty())
     }
 
     /// List returns the notes, never nil (a result always has `notes`, even
     /// empty). Aggregated reasons are written out here.
     pub fn list(&self) -> Vec<Note> {
-        todo!()
+        let mut out = self.list.borrow().clone();
+        for (note, &n) in out.iter_mut().zip(self.count.borrow().iter()) {
+            if n > 1 {
+                note.reason += &format!("; {n} cells in all, the first at {}", note.at);
+            }
+        }
+        let dropped = self.dropped.borrow();
+        if !dropped.is_empty() {
+            let mut kinds: Vec<String> = dropped.iter().map(|(k, c)| format!("{k} {c}")).collect();
+            kinds.sort();
+            let total: i64 = dropped.values().sum();
+            out.push(Note {
+                at: "package".into(),
+                kind: NOTE_MORE.into(),
+                reason: format!("{total} more notes left out ({})", kinds.join(", ")),
+            });
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notes_once_and_aggregated() {
+        let n = Notes::default();
+        assert!(n.list().is_empty() && n.len() == 0);
+        n.add(NOTE_PART, "/xl/styles.xml", "styles cannot be read");
+        n.add(NOTE_PART, "/xl/styles.xml", "styles cannot be read");
+        for r in 1..=1000 {
+            n.add_cell(NOTE_DURATION, "Budget", r, 2, "duration format [h]:mm shown as a number");
+        }
+        n.add_cell(NOTE_DURATION, "Other", 3, 3, "duration format [h]:mm shown as a number");
+        let l = n.list();
+        assert_eq!(l.iter().map(|n| n.at.as_str()).collect::<Vec<_>>(), ["/xl/styles.xml", "Budget!B1", "Other!C3"]);
+        assert_eq!(l[1].reason, "duration format [h]:mm shown as a number; 1000 cells in all, the first at Budget!B1");
+        assert_eq!(l[2].reason, "duration format [h]:mm shown as a number");
+        assert_eq!(gostd::json::marshal(&l[0]).unwrap(), br#"{"at":"/xl/styles.xml","reason":"styles cannot be read"}"#);
+    }
+
+    #[test]
+    fn past_max_notes() {
+        let n = Notes::default();
+        for i in 0..MAX_NOTES + 5 {
+            n.add(if i % 2 == 0 { NOTE_PART } else { NOTE_VALUE }, &format!("p{i}"), "r");
+        }
+        let l = n.list();
+        assert_eq!((l.len() as i64, n.len()), (MAX_NOTES + 1, MAX_NOTES + 1));
+        let last = l.last().unwrap();
+        assert_eq!((last.kind.as_str(), last.at.as_str()), (NOTE_MORE, "package"));
+        assert_eq!(last.reason, "5 more notes left out (part 3, value 2)");
     }
 }
