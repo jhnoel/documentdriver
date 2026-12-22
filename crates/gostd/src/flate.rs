@@ -17,6 +17,7 @@ pub use deflate::{
     BEST_COMPRESSION, BEST_SPEED, DEFAULT_COMPRESSION, HUFFMAN_ONLY, NO_COMPRESSION, Writer,
     deflate,
 };
+pub use exact::Exact;
 pub use inflate::{CorruptInputError, Decoder, Reader, inflate};
 
 crate::sentinel! {

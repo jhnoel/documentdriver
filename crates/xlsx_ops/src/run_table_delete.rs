@@ -146,7 +146,7 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
         }
         let home = equal_fold(&sr.name, &t.sheet);
         let id = xlsx_model::sheet_id(&sr.name);
-        let s = match env.ws.sheet_passing(&sr.name) {
+        let s = match env.ws.sheet(&sr.name) {
             Ok(s) => s,
             // A sheet that cannot be edited and never names the table
             // is left alone (section 10); the table's own sheet is the

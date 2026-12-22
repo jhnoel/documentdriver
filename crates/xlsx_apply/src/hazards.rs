@@ -152,7 +152,7 @@ pub(crate) fn overwritten(id: &str, env: &Reported, others_hold: &mut dyn FnMut(
 /// x14 formats and validations) holds a #REF!, or cannot be read: true
 /// keeps a hazard on the sheet, which may be one of theirs.
 pub(crate) fn other_formulas_hold(ws: &Rc<xlsx_edit::Workspace>, name: &str) -> bool {
-    let Ok(s) = ws.sheet_passing(name) else {
+    let Ok(s) = ws.sheet(name) else {
         return true;
     };
     ["conditionalFormatting", "dataValidations", "extLst"].into_iter().any(|local| match s.element(local) {
@@ -216,7 +216,7 @@ type Area = (i64, i64, i64, i64);
 /// keep_held counts it; None when every id on the sheet is kept (it, or
 /// what else it holds, cannot be read or holds a #REF!).
 fn held_ref_errors(ws: &Rc<xlsx_edit::Workspace>, name: &str, areas: &[(usize, Area)]) -> Option<Vec<(i64, i64)>> {
-    let s = ws.sheet_passing(name).ok()?;
+    let s = ws.sheet(name).ok()?;
     if other_formulas_hold(ws, name) {
         return None;
     }

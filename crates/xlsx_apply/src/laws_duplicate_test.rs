@@ -26,7 +26,7 @@ use laws::{TempDir, private, snapshot};
 use ooxml_ctypes as ctypes;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use xlsx_ops::{BEFORE, Position, SheetDelete, SheetDuplicate, at_sheet};
+use xlsx_ops::{BEFORE, CellSet, Position, SheetDelete, SheetDuplicate, at_cell, at_sheet, num};
 
 /// dup_law_book is the laws' workbook: a sheet with a filter, merges,
 /// cols, a URL hyperlink and printer settings, sheet-scoped names, and a
@@ -213,4 +213,31 @@ fn laws_sheet_duplicate() {
     // source.
     let next = SheetDuplicate { to: Some(at_sheet("sheet:Budget")), position: Some(Position(BEFORE.into())), ..duplicate("A", "B", "") };
     same_sequence(&src, &law_op(duplicate("Budget", "A", "")), &law_op(next));
+}
+
+/// A copy of formulas drops the calculation chain, and asks for a
+/// recalculation only when a value may change: a copy without formulas asks
+/// for none, one placed inside a formula's sheet span does.
+#[test]
+fn sheet_duplicate_recalc() {
+    let dir = TempDir::new();
+    let run = |book: &Book, ops: &[LawOp]| {
+        let r = law_run(&book.write(&dir, "in.xlsx").unwrap(), &dir.file("out.xlsx"), ops).unwrap();
+        let stale = r.hazards.iter().any(|h| h.kind == "stale-values");
+        (r.parts.iter().any(|p| p == "/xl/calcChain.xml"), stale)
+    };
+    let copy = |at: &str| law_op(duplicate(at, "Copy", ""));
+    assert_eq!(run(&v2_book(), &[copy("Budget")]), (true, false), "a copy with formulas");
+
+    let set = law_op(CellSet { at: at_cell("Copy!A1"), value: num(1.0) });
+    assert!(run(&v2_book(), &[copy("Other"), set]).0, "a copy whose formula is overwritten kept the chain");
+
+    let mut plain = v2_book();
+    plain.sheets[1].rows = r#"<row r="1"><c r="B1"><v>5</v></c></row>"#.into();
+    assert_eq!(run(&plain, &[copy("Other")]), (false, false), "a copy without formulas");
+
+    let mut span = v2_book();
+    let rows = r#"<row r="1"><c r="A1"><f>SUM(Budget:Other!B1)</f><v>5</v></c></row>"#;
+    span.sheets.push(Sheet { name: "Sum".into(), rows: rows.into(), ..Default::default() });
+    assert!(run(&span, &[copy("Budget")]).1, "a copy inside Budget:Other asks for no recalculation");
 }
