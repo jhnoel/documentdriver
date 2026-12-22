@@ -236,7 +236,7 @@ mod tests {
             )
         };
         let get = |b: &[u8]| {
-            read(b, "comments", "", &Options::default()).and_then(|r| encode_result(&r, false))
+            read(b, "comments", "", &Options::default()).and_then(|r| encode_result(r, false))
         };
 
         let renamed = testdoc::doc(

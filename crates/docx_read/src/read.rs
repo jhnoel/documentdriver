@@ -62,9 +62,16 @@ impl ReadResult {
     /// Object returns the result as its top-level object: base, the fields
     /// (without nulls: a fact that is not derived is left out) and notes.
     pub fn object(&self) -> Object {
-        let mut out = self.value.clone();
-        drop_null_members(&mut out);
+        let mut out = self.clone().fields();
         out.insert("base".into(), self.base.as_str().into());
+        out
+    }
+
+    /// fields is object without base.
+    fn fields(self) -> Object {
+        let mut out = self.value;
+        drop_null_members(&mut out);
+        out.remove("base");
         let notes: Vec<Object> = self
             .notes
             .iter()
@@ -94,18 +101,17 @@ pub(crate) fn drop_null_members(o: &mut Object) {
 
 /// EncodeResult writes the result as JSON, base first and the other keys
 /// sorted; compact, or indented when pretty.
-pub fn encode_result(r: &ReadResult, pretty: bool) -> gostd::Result<String> {
-    let mut o = r.object();
-    o.remove("base");
-    let rest = encode(&o.into(), pretty)?;
-    let head = encode(&object! { "base" => r.base.as_str() }.into(), pretty)?;
-    // Both are objects; join them at the brace.
-    let end = if pretty { "\n}" } else { "}" };
-    Ok(format!(
-        "{},{}",
-        head.strip_suffix(end).unwrap_or(&head),
-        rest.strip_prefix('{').unwrap_or(&rest)
-    ))
+pub fn encode_result(r: ReadResult, pretty: bool) -> gostd::Result<String> {
+    let mut b = String::from("{");
+    let base = object! { "base" => r.base.as_str() };
+    encode_members(&mut b, &base, pretty, 0)?;
+    b.push(',');
+    encode_members(&mut b, &r.fields(), pretty, 0)?;
+    if pretty {
+        newline(&mut b, 0);
+    }
+    b.push('}');
+    Ok(b)
 }
 
 /// SourceHash is "sha256:<hex>" of b: a document's base.
@@ -306,7 +312,7 @@ mod tests {
             notes: Vec::new(),
         };
         assert_eq!(
-            encode_result(&r, false).unwrap(),
+            encode_result(r.clone(), false).unwrap(),
             r#"{"base":"sha256:0","l":[null,{}],"notes":[]}"#
         );
         let r = ReadResult {
@@ -314,7 +320,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            encode_result(&r, true).unwrap(),
+            encode_result(r.clone(), true).unwrap(),
             "{\n  \"base\": \"b\",\n  \"notes\": []\n}"
         );
     }
@@ -409,8 +415,8 @@ mod tests {
                         });
                         assert_eq!(lazy.notes, all.notes, "{query} {view} {ignore}");
                         assert_eq!(
-                            encode_result(&lazy, false).unwrap(),
-                            encode_result(&all, false).unwrap(),
+                            encode_result(lazy.clone(), false).unwrap(),
+                            encode_result(all.clone(), false).unwrap(),
                             "{query} {view}"
                         );
                         hits += lazy.value["matches"].as_array().map_or(0, <[_]>::len);
