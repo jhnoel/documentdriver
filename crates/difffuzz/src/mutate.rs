@@ -278,7 +278,7 @@ fn element_end(b: &[u8], tags: &[(usize, usize)], i: usize) -> usize {
 /// A number or a text to put in place of a value.
 fn value(r: &mut Rng) -> &'static [u8] {
     if r.below(32) == 0 {
-        return *r.pick(&[b"\xff" as &[u8], b"\xc3", b"\x01", b"\xed\xa0\x80", b"\xef\xbf\xbf"]);
+        return r.pick(&[b"\xff" as &[u8], b"\xc3", b"\x01", b"\xed\xa0\x80", b"\xef\xbf\xbf"]);
     }
     if r.below(3) == 0 { r.pick(TEXTS).as_bytes() } else { r.pick(NUMBERS).as_bytes() }
 }

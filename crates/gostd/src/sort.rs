@@ -279,7 +279,7 @@ mod tests {
                     2 => (n - i) / 3,
                     3 => i.min(n - i),
                     4 => i % 7,
-                    _ => if (r >> 33) % 10 == 0 { r >> 60 } else { i / 2 },
+                    _ => if (r >> 33).is_multiple_of(10) { r >> 60 } else { i / 2 },
                 };
                 (key, i)
             })

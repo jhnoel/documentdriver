@@ -99,6 +99,8 @@ by the recorded parity cases (`crates/parity`).
 
 - docx: labels of numbers above 32,767 are not built when they are Roman
   numerals. The list item has no `data-marker`, and no number is shown.
+- When the reader of its output goes away, the program ends with exit code
+  141, which is what a shell reports for a program ended by SIGPIPE.
 
 ## Public repository
 
