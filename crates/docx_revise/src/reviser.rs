@@ -187,7 +187,7 @@ impl Reviser {
             let e = err_revise();
             return Err(errorf!(wrap e; "{e}: {} already has a w:{kind}", c.name()));
         }
-        let m = h.ensure_in(c, &docx_edit::w(kind)).map_err(revise_failed)?;
+        let m = h.ensure_in(c, &docx_edit::w(kind.to_string())).map_err(revise_failed)?;
         for [name, value] in self.attrs(c) {
             h.set_node_attr(m, &name, &value).map_err(revise_failed)?;
         }
@@ -224,7 +224,7 @@ impl Reviser {
 
     /// wrap wraps nodes in a new revision element w:kind and records it.
     pub(crate) fn wrap(&self, h: &Rc<ooxml_edit::Handle>, kind: &str, nodes: &[Node]) -> std::result::Result<Node, gostd::Error> {
-        let w = h.wrap(nodes[0], nodes[nodes.len() - 1], &docx_edit::w(kind), &self.attrs(nodes[0])).map_err(revise_failed)?;
+        let w = h.wrap(nodes[0], nodes[nodes.len() - 1], &docx_edit::w(kind.to_string()), &self.attrs(nodes[0])).map_err(revise_failed)?;
         self.note(h, w);
         Ok(w)
     }
@@ -302,7 +302,7 @@ impl Reviser {
         if let Some(c) = docx_model::child_w(e, local) {
             return Ok(c);
         }
-        let c = h.ensure_in(e, &docx_edit::w(local)).map_err(revise_failed)?;
+        let c = h.ensure_in(e, &docx_edit::w(local.to_string())).map_err(revise_failed)?;
         // Innermost first: a w:rPr is created after its w:pPr.
         self.shells.borrow_mut().insert(0, Shell { h: h.clone(), n: c });
         Ok(c)

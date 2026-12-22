@@ -39,7 +39,7 @@ pub(crate) static PATH_C_NV_CXN_SP_PR: LazyLock<edit::Path> =
 /// touched: the agent supplies both glue and endpoints.
 pub fn glue(el: &str) -> Codec<Option<GlueEnd>> {
     let el = el.to_string();
-    let p = sub(&PATH_C_NV_CXN_SP_PR, edit::a(&el));
+    let p = sub(&PATH_C_NV_CXN_SP_PR, edit::a(el.clone()));
     let rp = p.clone();
     let name = match el.as_str() {
         "stCxn" => "from_glue",
@@ -74,7 +74,7 @@ pub fn glue(el: &str) -> Codec<Option<GlueEnd>> {
             let site = g.site.to_string();
             edit::check_attr("a:CT_Connection", "idx", &site).map_err(|err| gostd::errorf!(wrap err; "glue site: {err}"))?;
             edit::check_attr("a:CT_Connection", "id", &g.raw_id).map_err(|err| gostd::errorf!(wrap err; "glue id: {err}"))?;
-            h.ensure(&PATH_C_NV_CXN_SP_PR, &edit::a(&el))?;
+            h.ensure(&PATH_C_NV_CXN_SP_PR, &edit::a(el.clone()))?;
             h.set_attr(&p, "id", &g.raw_id)?;
             h.set_attr(&p, "idx", &site)
         }),

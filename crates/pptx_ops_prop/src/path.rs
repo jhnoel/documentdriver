@@ -243,7 +243,7 @@ pub fn build_path(prev: Option<Node>, pfx: &str, p: &PathItem, w: f64, h: f64, k
     }
     // Start tag: the previous path's attributes in their order, with w,
     // h, fill and stroke set as wanted; new attributes in schema order.
-    let olda: Vec<(String, String)> = prev.map(|n| n.attrs().into_iter().map(|a| (a.name, a.value)).collect()).unwrap_or_default();
+    let olda: Vec<(String, String)> = prev.map(|n| n.attrs().into_iter().map(|a| (a.name.to_string(), a.value.into_owned())).collect()).unwrap_or_default();
     let mut attrs = olda.clone();
     if !keep {
         set_pair(&mut attrs, "w", &pw.to_string());
@@ -286,14 +286,14 @@ pub fn build_path(prev: Option<Node>, pfx: &str, p: &PathItem, w: f64, h: f64, k
     if let Some(prev) = prev
         && attrs == olda
     {
-        let mut b = prev.start_tag();
+        let mut b = prev.start_tag().into_owned();
         let closed = b.ends_with(b"/>");
         if closed && body.is_empty() {
             return Ok(b);
         }
         if !closed {
             b.extend(body);
-            b.extend(prev.end_tag());
+            b.extend_from_slice(&prev.end_tag());
             return Ok(b);
         }
     }

@@ -164,22 +164,22 @@ pub(crate) struct Lower<'a> {
 
 /// tag_of is the element name of n, "" for a text node.
 pub(crate) fn tag_of(n: &htmlx::Node) -> String {
-    n.tag.borrow().clone()
+    n.tag.to_string()
 }
 
 /// kids are the children of n.
 pub(crate) fn kids(n: &htmlx::Node) -> Vec<Rc<htmlx::Node>> {
-    n.kids.borrow().clone()
+    n.kids.clone()
 }
 
 /// is_blank_text reports whether the text of node n is only whitespace.
 pub(crate) fn is_blank_text(n: &htmlx::Node) -> bool {
-    n.text.borrow().chars().all(unicode::is_space)
+    n.text.chars().all(unicode::is_space)
 }
 
 /// hasAttr reports whether node n carries attribute name.
 pub(crate) fn has_attr(n: &htmlx::Node, name: &str) -> bool {
-    n.attrs.borrow().iter().any(|a| a.name == name)
+    n.attrs.iter().any(|a| a.name == name)
 }
 
 /// attrs maps the attributes of n named in pairs (from, to), in pair order.
@@ -214,7 +214,7 @@ pub(crate) static TABLE_FORMATTING_ATTRS: &[&str] = &[
 /// formatted by their operations.
 pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> {
     let name = tag_of(n);
-    let names: Vec<String> = n.attrs.borrow().iter().map(|a| a.name.clone()).collect();
+    let names: Vec<String> = n.attrs.iter().map(|a| a.name.to_string()).collect();
     if names.is_empty() {
         return Ok(());
     }
@@ -297,7 +297,7 @@ pub(crate) fn is_paragraph_tag(name: &str) -> bool {
 
 /// hasChildNamed reports whether n has an element child named in names.
 pub(crate) fn has_child_named(n: &htmlx::Node, names: &[&str]) -> bool {
-    n.kids.borrow().iter().any(|c| names.contains(&c.tag.borrow().as_str()))
+    n.kids.iter().any(|c| names.contains(&c.tag.as_ref()))
 }
 
 /// wrap surrounds body with an open and close event.
@@ -324,7 +324,7 @@ impl Lower<'_> {
         let tag = tag_of(n);
         let name = tag.as_str();
         if name.is_empty() {
-            let t = n.text.borrow().clone();
+            let t = n.text.clone();
             return Ok(vec![text_ev(if inline { t.replace(['\n', '\r'], " ") } else { t })]);
         }
         check_attrs(n, self.document)?;
@@ -393,7 +393,7 @@ impl Lower<'_> {
                 if !inline {
                     gostd::bail!("<mark> requires a paragraph");
                 }
-                let value = n.attr("data-highlight").unwrap_or_else(|| "yellow".to_string());
+                let value = n.attr("data-highlight").unwrap_or("yellow");
                 parse_highlight_color(&value)?;
                 let body = self.children(n, true)?;
                 Ok(wrap("mark", vec![valued("data-highlight", value)], body))
@@ -430,7 +430,7 @@ impl Lower<'_> {
                         // A new document has no images to point at: read's <img>
                         // (its data-ref and data-image-* derived) is a new image
                         // once its src is the image's data: URL.
-                        return Err(gostd::Error::of(ImageSourceError { src }));
+                        return Err(gostd::Error::of(ImageSourceError { src: src.to_string() }));
                     }
                 }
                 let a = attrs(n, &[("src", "src"), ("width", "w"), ("height", "h"), ("w", "w"), ("h", "h"), ("alt", "alt")]);
@@ -540,9 +540,9 @@ impl Lower<'_> {
         }
         let kind = n.attr("data-kind").unwrap_or_else(|| {
             let kind = ["first", "even"].into_iter().find(|kind| has_attr(n, kind));
-            kind.unwrap_or("default").to_string()
+            kind.unwrap_or("default")
         });
-        let a = match kind.as_str() {
+        let a = match kind {
             "default" => Vec::new(),
             "first" | "even" => vec![bare(&kind)],
             _ => gostd::bail!("unknown header/footer kind"),
@@ -753,7 +753,7 @@ impl Lower<'_> {
         if has_attr(n, "latex") {
             gostd::bail!("<equation> takes its LaTeX as text content, not a latex attribute");
         }
-        let Some(display) = n.attr("display").filter(|d| d == "inline" || d == "block") else {
+        let Some(display) = n.attr("display").filter(|d| matches!(*d, "inline" | "block")) else {
             gostd::bail!("<equation> requires display=\"inline\" or display=\"block\"");
         };
         let mut latex = String::new();
@@ -762,7 +762,7 @@ impl Lower<'_> {
             if !tag.is_empty() {
                 gostd::bail!("<equation> holds LaTeX text only; found <{tag}> (write < as &lt;)");
             }
-            latex.push_str(c.text.borrow().as_str());
+            latex.push_str(c.text.as_str());
         }
         if trim_space(&latex).is_empty() {
             gostd::bail!("<equation> is empty");
@@ -771,7 +771,7 @@ impl Lower<'_> {
         let omml = eq(&latex, display == "block").map_err(|err| gostd::errorf!("invalid LaTeX equation: {err}"))?;
         let mut open = open_ev("equation", vec![valued("display", display)]);
         open.omml = omml;
-        open.ref_ = n.attr("data-ref").unwrap_or_default();
+        open.ref_ = n.attr("data-ref").unwrap_or_default().to_string();
         Ok(vec![open, text_ev(latex), close_ev("equation")])
     }
 }
@@ -828,11 +828,11 @@ pub(crate) fn placeholder(n: &htmlx::Node, inline: bool) -> gostd::Result<Vec<Ev
         // kind is the placeholder's (footnote, endnote).
         kind = note;
     }
-    let mut e = empty_ev("opaque", vec![valued("data-ref", address.as_str()), valued("data-kind", kind)]);
+    let mut e = empty_ev("opaque", vec![valued("data-ref", address), valued("data-kind", kind)]);
     e.ref_ = para.to_ascii_uppercase() + opaque;
     e.content = n.text_content();
     if tag == "img" || tag == "image" {
-        e.src = n.attr("src").unwrap_or_default();
+        e.src = n.attr("src").unwrap_or_default().to_string();
         e.img = true;
     }
     Ok(vec![e])

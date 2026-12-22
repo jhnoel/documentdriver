@@ -324,7 +324,7 @@ impl Workspace {
         ];
         let families = [w14(), w15(), w16_cid(), w16_cex()];
         let bindings: BTreeMap<String, String> =
-            families.iter().chain([&wml()]).map(|ns| (ns.prefix.clone(), ns.uris[0].clone())).collect();
+            families.iter().chain([&wml()]).map(|ns| (ns.prefix.to_string(), ns.uris[0].to_string())).collect();
         for (i, (frag, ns)) in frags.iter().zip(families).enumerate() {
             let part = &*cp.slot(i);
             // The comments part needs w14 for the paragraph id; the others'

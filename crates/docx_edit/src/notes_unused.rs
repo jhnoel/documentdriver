@@ -40,7 +40,7 @@ pub(crate) struct NoteRefs(pub(crate) [HashSet<String>; 2]);
 impl NoteRefs {
     /// add records reference element n, when it is one, by its kind and id.
     pub(crate) fn add(&mut self, n: Node, space: &str) {
-        if !space.is_empty() && !wml().uris.iter().any(|u| u == space) {
+        if !space.is_empty() && !wml().uris.iter().any(|u| *u == space) {
             return;
         }
         for (refs, k) in self.0.iter_mut().zip(&NOTE_KINDS) {
@@ -70,11 +70,9 @@ impl ooxml_tree::Visitor for RefsVisitor {
         Ok(())
     }
     /// Start records n when it is a note reference.
-    fn start(&mut self, n: Option<Node>) -> gostd::Result<()> {
-        if let Some(n) = n {
-            self.ns.push(n);
-            self.refs.add(n, self.ns.space(n));
-        }
+    fn start(&mut self, n: Node) -> gostd::Result<()> {
+        self.ns.push(n);
+        self.refs.add(n, self.ns.space(n));
         Ok(())
     }
 }

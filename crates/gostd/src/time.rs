@@ -21,6 +21,36 @@ pub const MINUTE: Duration = 60 * SECOND;
 /// `time.Hour`.
 pub const HOUR: Duration = 60 * MINUTE;
 
+/// `Duration.String`: "1h2m0.5s", "200ms", "0s".
+pub fn duration_string(d: Duration) -> String {
+    let u = d.unsigned_abs();
+    let sign = if d < 0 { "-" } else { "" };
+    // v units of 10^-digits, without trailing zeros in the fraction.
+    let decimal = |v: u64, digits: usize| {
+        let scale = 10u64.pow(digits as u32);
+        let frac = format!("{:0digits$}", v % scale);
+        match frac.trim_end_matches('0') {
+            "" => format!("{}", v / scale),
+            f => format!("{}.{f}", v / scale),
+        }
+    };
+    match u {
+        0 => "0s".to_string(),
+        1..1_000 => format!("{sign}{u}ns"),
+        1_000..1_000_000 => format!("{sign}{}µs", decimal(u, 3)),
+        1_000_000..1_000_000_000 => format!("{sign}{}ms", decimal(u, 6)),
+        _ => {
+            let (m, h) = (u / MINUTE as u64, u / HOUR as u64);
+            let s = decimal(u % MINUTE as u64, 9);
+            match (h, m) {
+                (0, 0) => format!("{sign}{s}s"),
+                (0, _) => format!("{sign}{m}m{s}s"),
+                _ => format!("{sign}{h}h{}m{s}s", m % 60),
+            }
+        }
+    }
+}
+
 /// `time.RFC3339`.
 pub const RFC3339: &str = "2006-01-02T15:04:05Z07:00";
 /// `time.RFC3339Nano`.
@@ -825,6 +855,32 @@ mod tests {
             ("2006-01-02T15:04:05Z", "2023-01-01T00:00:00é", "parsing time \"2023-01-01T00:00:00\\xc3\\xa9\" as \"2006-01-02T15:04:05Z\": cannot parse \"\\xc3\\xa9\" as \"Z\""),
         ] {
             assert_eq!(parse(layout, value).unwrap_err().to_string(), want);
+        }
+    }
+}
+
+#[cfg(test)]
+mod duration_tests {
+    use super::*;
+
+    #[test]
+    fn duration_strings_are_gos() {
+        for (d, want) in [
+            (0, "0s"),
+            (1, "1ns"),
+            (1_100, "1.1µs"),
+            (2_200_000, "2.2ms"),
+            (200 * MILLISECOND, "200ms"),
+            (3_300_000_000, "3.3s"),
+            (4 * MINUTE + 5 * SECOND, "4m5s"),
+            (4 * MINUTE + 5_001 * MILLISECOND, "4m5.001s"),
+            (5 * HOUR + 6 * MINUTE + 7_001 * MILLISECOND, "5h6m7.001s"),
+            (8 * MINUTE + 1, "8m0.000000001s"),
+            (2 * MINUTE, "2m0s"),
+            (i64::MAX, "2562047h47m16.854775807s"),
+            (i64::MIN, "-2562047h47m16.854775808s"),
+        ] {
+            assert_eq!(duration_string(d), want);
         }
     }
 }

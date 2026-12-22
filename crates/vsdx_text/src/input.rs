@@ -29,20 +29,20 @@ pub fn parse_html(h: &str) -> std::result::Result<(Body, Formats), gostd::Error>
         },
     )
     .map_err(|err| errorf!(wrap err; "text: {err}"))?;
-    let kids = root.kids.borrow();
-    let block = kids.iter().any(|k| matches!(k.tag.borrow().as_str(), "p" | "ul"));
+    let kids = &root.kids;
+    let block = kids.iter().any(|k| matches!(k.tag.as_ref(), "p" | "ul"));
     if !block {
         if kids.is_empty() {
             return Ok((Body { terminated: true, ..Body::default() }, Formats::default()));
         }
-        let runs = walk_inline(&kids, &CharFormat::default())?;
+        let runs = walk_inline(kids, &CharFormat::default())?;
         return Ok(build_body(&[ParaTmp { runs, ..ParaTmp::default() }]));
     }
     let mut paras = Vec::new();
     for k in kids.iter() {
-        match k.tag.borrow().as_str() {
+        match k.tag.as_ref() {
             "" => {
-                if !trim_space(&k.text.borrow()).is_empty() {
+                if !trim_space(&k.text).is_empty() {
                     bail!("text: text beside block elements; put it in a <p>");
                 }
             }
@@ -50,15 +50,15 @@ pub fn parse_html(h: &str) -> std::result::Result<(Body, Formats), gostd::Error>
             "ul" => {
                 check_attrs(k, &[])?;
                 let mut n = 0;
-                for li in k.kids.borrow().iter() {
-                    let tag = li.tag.borrow();
+                for li in k.kids.iter() {
+                    let tag = &li.tag;
                     if tag.is_empty() {
-                        if !trim_space(&li.text.borrow()).is_empty() {
+                        if !trim_space(&li.text).is_empty() {
                             bail!("text: text directly in <ul>; put it in an <li>");
                         }
                         continue;
                     }
-                    if *tag != "li" {
+                    if tag != "li" {
                         bail!("text: <{tag}> in <ul>: only <li> is allowed");
                     }
                     paras.push(parse_para(li, true)?);
@@ -94,7 +94,7 @@ pub(crate) fn parse_para(n: &htmlx::Node, list: bool) -> std::result::Result<Par
     let mut out = ParaTmp::default();
     check_attrs(n, if list { &["style", "data-char"] } else { &["style"] })?;
     if let Some(v) = n.attr("style") {
-        let decls = htmlx::style_decls(&v).map_err(|err| errorf!(wrap err; "text: <{}> style: {err}", n.tag.borrow()))?;
+        let decls = htmlx::style_decls(&v).map_err(|err| errorf!(wrap err; "text: <{}> style: {err}", n.tag))?;
         for d in &decls {
             para_decl(&mut out.fmt, d)?;
         }
@@ -105,10 +105,10 @@ pub(crate) fn parse_para(n: &htmlx::Node, list: bool) -> std::result::Result<Par
             if v.is_empty() {
                 bail!("text: empty data-char on <li>");
             }
-            out.fmt.bullet_char = v;
+            out.fmt.bullet_char = v.to_string();
         }
     }
-    out.runs = walk_inline(&n.kids.borrow(), &CharFormat::default())?;
+    out.runs = walk_inline(&n.kids, &CharFormat::default())?;
     Ok(out)
 }
 
@@ -165,9 +165,9 @@ pub(crate) fn para_decl(f: &mut ParaFormat, d: &htmlx::StyleDecl) -> std::result
 pub(crate) fn walk_inline(kids: &[Rc<htmlx::Node>], ctx: &CharFormat) -> std::result::Result<Vec<RunTmp>, gostd::Error> {
     let mut out = Vec::new();
     for k in kids {
-        match k.tag.borrow().as_str() {
+        match k.tag.as_ref() {
             "" => {
-                let text = k.text.borrow();
+                let text = &k.text;
                 check_storable(&text)?;
                 append_text(&mut out, ctx, &text);
             }
@@ -181,14 +181,14 @@ pub(crate) fn walk_inline(kids: &[Rc<htmlx::Node>], ctx: &CharFormat) -> std::re
             }
             "b" | "i" | "u" | "s" | "span" => {
                 let next = inline_format(k, ctx)?;
-                let kids = k.kids.borrow();
+                let kids = &k.kids;
                 if kids.is_empty() {
                     if next != CharFormat::default() {
                         out.push(RunTmp { fmt: next, run: Run { field: -1, ..Run::default() } });
                     }
                     continue;
                 }
-                out.extend(walk_inline(&kids, &next)?);
+                out.extend(walk_inline(kids, &next)?);
             }
             tag => bail!("text: element <{tag}> is not in the text grammar"),
         }
@@ -199,8 +199,8 @@ pub(crate) fn walk_inline(kids: &[Rc<htmlx::Node>], ctx: &CharFormat) -> std::re
 /// inlineFormat returns ctx with the formatting of element n added.
 pub(crate) fn inline_format(n: &htmlx::Node, ctx: &CharFormat) -> std::result::Result<CharFormat, gostd::Error> {
     let mut f = ctx.clone();
-    let tag = n.tag.borrow();
-    let (field, off) = match tag.as_str() {
+    let tag = &n.tag;
+    let (field, off) = match tag.as_ref() {
         "b" => (&mut f.bold, "normal"),
         "i" => (&mut f.italic, "normal"),
         "u" => (&mut f.underline, "none"),
@@ -317,12 +317,12 @@ pub(crate) fn field_run(n: &htmlx::Node) -> std::result::Result<Run, gostd::Erro
             bail!("text: data-kind={} on <opaque>: want field", q(&kind));
         }
     }
-    if !n.kids.borrow().is_empty() {
+    if !n.kids.is_empty() {
         bail!("text: <opaque> takes no content");
     }
     let text = n.attr("data-text").unwrap_or_default();
     check_storable(&text)?;
-    Ok(Run { text, field: -1, ref_, ..Run::default() })
+    Ok(Run { text: text.to_string(), field: -1, ref_: ref_.to_string(), ..Run::default() })
 }
 
 /// appendText appends s as a text run under f, merging it into a
@@ -342,9 +342,9 @@ pub(crate) fn append_text(out: &mut Vec<RunTmp>, f: &CharFormat, s: &str) {
 
 /// checkAttrs refuses every attribute of n outside allowed, naming it.
 pub(crate) fn check_attrs(n: &htmlx::Node, allowed: &[&str]) -> std::result::Result<(), gostd::Error> {
-    for a in n.attrs.borrow().iter() {
-        if !allowed.contains(&a.name.as_str()) {
-            bail!("text: attribute {} on <{}> is not in the text grammar", a.name, n.tag.borrow());
+    for a in n.attrs.iter() {
+        if !allowed.contains(&a.name.as_ref()) {
+            bail!("text: attribute {} on <{}> is not in the text grammar", a.name, n.tag);
         }
         check_storable(&a.value)?;
     }

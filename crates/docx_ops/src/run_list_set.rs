@@ -99,7 +99,7 @@ pub(crate) fn membership(h: &ooxml_edit::Handle, ppr: Node, num_id: &str, level:
 
 /// setVal gives element e's child w:local the w:val value.
 pub(crate) fn set_val(h: &ooxml_edit::Handle, e: impl Into<Option<Node>>, local: &str, value: &str) -> std::result::Result<(), gostd::Error> {
-    let c = h.ensure_in(e, &docx_edit::w(local))?;
+    let c = h.ensure_in(e, &docx_edit::w(local.to_string()))?;
     h.set_node_attr(c, &qname(c, "val"), value)
 }
 

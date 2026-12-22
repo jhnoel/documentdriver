@@ -145,8 +145,8 @@ pub(crate) fn write_custom(h: &Handle, want: &CustomVal) -> Result<()> {
 /// presence adds an empty list or removes an empty one.
 pub(crate) fn presence(h: &Handle, name: &str, have: bool, want: bool) -> Result<()> {
     match (have, want) {
-        (false, true) => h.ensure(&PATH_CUST, &edit::a(name)),
-        (true, false) => h.remove(&sub(&PATH_CUST, edit::a(name))),
+        (false, true) => h.ensure(&PATH_CUST, &edit::a(name.to_string())),
+        (true, false) => h.remove(&sub(&PATH_CUST, edit::a(name.to_string()))),
         _ => Ok(()),
     }
 }

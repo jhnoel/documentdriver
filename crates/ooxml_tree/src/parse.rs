@@ -1,7 +1,10 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
+use gostd::fmt::q;
+use gostd::{Error, Result};
+use ooxml_xmlscan::{decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name, valid_q_name};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// SyntaxError reports XML that is not well formed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,7 +18,7 @@ pub struct SyntaxError {
 
 impl gostd::ErrorValue for SyntaxError {
     fn message(&self) -> String {
-        todo!()
+        format!("xml: line {} (offset {}): {}", self.line, self.offset, self.msg)
     }
 }
 
@@ -33,15 +36,20 @@ pub const MAX_DEPTH: i64 = 512;
 /// (ParseString keeps the string it is given). Parse enforces well-formedness,
 /// including namespace well-formedness; it does not read a DTD or expand
 /// entities other than the predefined ones.
-pub fn parse(src: &[u8]) -> std::result::Result<Document, gostd::Error> {
-    todo!()
+pub fn parse(src: &[u8]) -> Result<Document> {
+    too_large(src.len(), "document")?;
+    parse_string(keep(utf8(src)?.to_string()))
 }
 
 /// ParseString is Parse of the text src, which the tree keeps without a
 /// copy: names, attribute values and text the tree returns are substrings
 /// of it where they need no decoding.
-pub fn parse_string(src: &'static str) -> std::result::Result<Document, gostd::Error> {
-    todo!()
+pub fn parse_string(src: &'static str) -> Result<Document> {
+    too_large(src.len(), "document")?;
+    let source = new_source(src);
+    let doc = document_node(new_node(), source);
+    Parser::new(src, Mode::Tree { source, doc }).run(false)?;
+    Ok(Document(doc))
 }
 
 /// Check reports whether b is a well-formed XML document, tokenising it as
@@ -50,22 +58,26 @@ pub fn parse_string(src: &'static str) -> std::result::Result<Document, gostd::E
 /// several faults, the one reported may differ from Parse's (namespace
 /// faults are found as their element is read rather than after the whole
 /// document).
-pub fn check(b: &[u8]) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub fn check(b: &[u8]) -> Result<()> {
+    too_large(b.len(), "document")?;
+    Parser::new(utf8(b)?, Mode::Check).run(false)
 }
 
 /// Visitor receives the nodes Scan reads, in document order. A node it is
-/// given is not attached to a tree (Parent and Children are nil) and is
-/// valid as long as the source is; an error stops the scan and is
-/// returned.
+/// given is not attached to a tree (parent is None and it has no children)
+/// and is used again: it is valid until end returns for an element, and
+/// until leaf returns for any other node. [`Node::keep_scanned`] makes one
+/// to keep; names, values and text may be kept as they are. An error stops
+/// the scan and is returned.
 pub trait Visitor {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error>;
-    /// Leaf is called for every other node: text, CDATA, comment,
-    /// processing instruction and doctype, the prolog's included.
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error>;
     /// Start is called for an element once its start tag is read, End
     /// when its end tag is (right after Start for a self-closing one).
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error>;
+    fn start(&mut self, n: Node) -> Result<()>;
+    /// End is called for the node Start was called for.
+    fn end(&mut self, n: Node) -> Result<()>;
+    /// Leaf is called for every other node: text, CDATA, comment,
+    /// processing instruction and doctype, the prolog's included.
+    fn leaf(&mut self, n: Node) -> Result<()>;
 }
 
 /// Scan tokenises src as Check does and reports each node to v, without
@@ -73,13 +85,22 @@ pub trait Visitor {
 /// build a view of a large part without holding its tree too. It accepts
 /// what Check accepts; the fault reported for a document with several
 /// may differ from Parse's.
-pub fn scan(src: &[u8], v: &mut dyn Visitor) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub fn scan(src: &[u8], v: &mut dyn Visitor) -> Result<()> {
+    too_large(src.len(), "document")?;
+    scan_string(keep(utf8(src)?.to_string()), v)
 }
 
 /// ScanString is Scan of the text src, without a copy.
-pub fn scan_string(src: &'static str, v: &mut dyn Visitor) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub fn scan_string(src: &'static str, v: &mut dyn Visitor) -> Result<()> {
+    too_large(src.len(), "document")?;
+    let source = spare_source(src);
+    let mut p = Parser::new(src, Mode::Scan { source, v });
+    let res = p.run(false);
+    for n in p.stack.into_iter().filter_map(|open| open.node) {
+        give_back(n); // left open by an error
+    }
+    give_back_source(source);
+    res
 }
 
 /// ParseFragment parses a sequence of elements and character data, such as
@@ -89,127 +110,618 @@ pub fn scan_string(src: &'static str, v: &mut dyn Visitor) -> std::result::Resul
 /// prefix is resolved against the declarations in scope at the insertion
 /// point: an in-scope prefix bound to the same URI is reused, and otherwise a
 /// declaration is added on the inserted element. A prefix that is neither in
-/// ns nor declared in scope at the insertion point is an error. The nodes
-/// keep ns, not a copy, until they are inserted: the caller must not
-/// modify it meanwhile.
-pub fn parse_fragment(b: &[u8], ns: &std::collections::BTreeMap<String, String>) -> std::result::Result<Vec<Node>, gostd::Error> {
-    todo!()
+/// ns nor declared in scope at the insertion point is an error.
+pub fn parse_fragment(b: &[u8], ns: &BTreeMap<String, String>) -> Result<Vec<Node>> {
+    too_large(b.len(), "fragment")?;
+    let src = keep(utf8(b)?.to_string());
+    let source = new_source(src);
+    let holder = document_node(spare_node(), source);
+    let res = Parser::new(src, Mode::Tree { source, doc: holder }).run(true);
+    if let Err(e) = res {
+        give_back(holder);
+        return Err(e);
+    }
+    let out = holder.children();
+    let hints = if ns.is_empty() { None } else { Some(hints_of(ns)) };
+    for &c in &out {
+        holder.unlink(c);
+        if c.0.kind.get() == Kind::ElementNode && hints.is_some() {
+            c.ext().ns_hints.replace(hints.clone());
+        }
+    }
+    give_back(holder);
+    Ok(out)
+}
+
+impl Node {
+    /// keep_scanned returns a copy of n, a node scan gives a [`Visitor`],
+    /// that stays valid.
+    pub fn keep_scanned(self) -> Node {
+        let (d, kept) = (self.0, new_node());
+        let k = kept.0;
+        k.src.set(d.src.get().map(|src| new_source(src.s.get())));
+        if let Some(x) = d.x.get() {
+            k.x.set(Some(Box::leak(Box::new(x.clone()))));
+        }
+        k.start.set(d.start.get());
+        k.end.set(d.end.get());
+        k.tag_len.set(d.tag_len.get());
+        k.name_len.set(d.name_len.get());
+        k.kind.set(d.kind.get());
+        k.flags.set(d.flags.get());
+        k.local.set(d.local.get());
+        kept
+    }
+}
+
+/// hints_of returns the namespace hints for ns. A caller gives the same map
+/// for many fragments, so the last one's are kept.
+fn hints_of(ns: &BTreeMap<String, String>) -> Rc<[NsDecl]> {
+    type Last = (BTreeMap<String, String>, Rc<[NsDecl]>);
+    thread_local!(static LAST: RefCell<Option<Last>> = const { RefCell::new(None) });
+    LAST.with_borrow_mut(|last| {
+        if let Some((of, hints)) = last
+            && of == ns
+        {
+            return hints.clone();
+        }
+        let hints: Rc<[NsDecl]> = ns.iter().map(|(p, uri)| NsDecl { prefix: intern(p), uri: intern(uri) }).collect();
+        *last = Some((ns.clone(), hints.clone()));
+        hints
+    })
+}
+
+/// document_node makes n, a zeroed node, the document node of source.
+fn document_node(n: Node, source: &'static Source) -> Node {
+    n.0.src.set(Some(source));
+    n.0.end.set(off(source.s.get().len()));
+    n
+}
+
+/// too_large refuses a source longer than maxSource.
+fn too_large(len: usize, what: &str) -> Result<()> {
+    if len > MAX_SOURCE {
+        return Err(Error::of(SyntaxError { offset: 0, line: 1, msg: format!("{what} larger than 2 GiB") }));
+    }
+    Ok(())
+}
+
+/// utf8 returns b as text, or the error the first character XML refuses
+/// gives when b is not valid UTF-8.
+fn utf8(b: &[u8]) -> Result<&str> {
+    std::str::from_utf8(b).map_err(|e| {
+        let at = usize::try_from(invalid_char_at_bytes(b)).unwrap_or(e.valid_up_to());
+        syntax_error(b, at, INVALID_CHAR)
+    })
+}
+
+const INVALID_CHAR: &str = "invalid character or UTF-8 encoding";
+
+/// syntax_error returns a SyntaxError at byte offset off of src.
+fn syntax_error(src: &[u8], off: usize, msg: impl Into<String>) -> Error {
+    let before = &src[..off.min(src.len())];
+    let line = 1 + before.iter().filter(|&&c| c == b'\n').count();
+    Error::of(SyntaxError { offset: off as i64, line: line as i64, msg: msg.into() })
 }
 
 /// maxSource is the largest input Parse takes: node offsets are int32.
-pub(crate) const MAX_SOURCE: i64 = 2147483647;
+pub(crate) const MAX_SOURCE: usize = i32::MAX as usize;
 
 /// off is an offset into a source no larger than maxSource, which every
 /// entry point checks first.
-pub(crate) fn off(i: i64) -> i32 {
-    todo!()
+pub(crate) fn off(i: usize) -> i32 {
+    i as i32
 }
 
-pub(crate) struct Parser {
-    pub(crate) src: String,
-    /// shared by the nodes
-    pub(crate) srcp: Rc<Source>,
-    pub(crate) pos: i64,
-    pub(crate) stack: Vec<Node>,
-    /// slab holds the nodes of the tree being built (not when the parser
-    /// only checks: those nodes are the visitor's).
-    pub(crate) slab: Slab,
-    /// tagAttrs are the attribute names of the start tag being read, to
-    /// find duplicates, and tagNS its namespace declarations.
-    pub(crate) tag_attrs: Vec<String>,
-    pub(crate) tag_ns: Vec<NsDecl>,
-    /// check builds no tree (Check): elements are checked for namespace
-    /// well-formedness as they are read, in scopes, the stack's
-    /// namespace scopes, and nothing is attached to its parent.
-    pub(crate) check: bool,
-    pub(crate) scopes: Vec<Rc<Scope>>,
-    /// visit, when the parser only checks, is given every node (Scan).
-    pub(crate) visit: Option<Box<dyn Visitor>>,
+/// What a parser does with the nodes it reads.
+enum Mode<'v> {
+    /// Attaches them below doc.
+    Tree { source: &'static Source, doc: Node },
+    /// Gives them to v: no tree is kept.
+    Scan { source: &'static Source, v: &'v mut dyn Visitor },
+    /// Makes none.
+    Check,
 }
 
-/// newParser returns a parser for source src ready to run.
-pub(crate) fn new_parser(src: &str) -> Parser {
-    todo!()
+/// An open element.
+struct Open<'a> {
+    name: &'a str,
+    start: usize,
+    /// None when the parser only checks.
+    node: Option<Node>,
+    /// The declarations in scope around it ([`Scopes::len`]).
+    outer: usize,
 }
 
-impl Parser {
-    /// add attaches leaf c to parent, unless the parser only checks; then it
-    /// gives c to the visitor, if any.
-    pub(crate) fn add(&mut self, parent: Node, c: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
-
-    /// alloc returns a new zeroed node: from the slab when building a tree,
-    /// alone when only checking.
-    pub(crate) fn alloc(&mut self) -> Node {
-        todo!()
-    }
-
-    /// node builds a parsed non-element node spanning [start, end).
-    pub(crate) fn node(&mut self, kind: Kind, start: i64, end: i64) -> Node {
-        todo!()
-    }
-
-    /// errorf returns a SyntaxError at byte offset off with the formatted message.
-    pub(crate) fn errorf(&self, off: i64, msg: impl Into<String>) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
-
-    /// top returns the innermost open element, or doc when none is open.
-    pub(crate) fn top(&self, doc: Node) -> Node {
-        todo!()
-    }
+struct Parser<'a, 'v> {
+    src: &'a str,
+    pos: usize,
+    stack: Vec<Open<'a>>,
+    mode: Mode<'v>,
+    /// tagAttrs are the attributes of the start tag being read.
+    tag_attrs: Vec<TagAttr<'a>>,
+    /// Elements are checked for namespace well-formedness as they are read.
+    scopes: Scopes<'a>,
+    /// The first namespace fault of a tree, which a syntax error anywhere in
+    /// the source goes before; nothing is checked after it.
+    ns_err: Option<Error>,
 }
 
-/// appendChild attaches c as the last child of parent.
-pub(crate) fn append_child(parent: Node, c: Node) {
-    todo!()
-}
+/// The number of attributes above which a set finds the duplicate names.
+const MANY_ATTRS: usize = 32;
 
-impl Parser {
+/// XML whitespace.
+const SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
+
+impl<'a, 'v> Parser<'a, 'v> {
+    /// newParser returns a parser for source src ready to run.
+    fn new(src: &'a str, mode: Mode<'v>) -> Self {
+        Parser {
+            src,
+            pos: 0,
+            stack: Vec::new(),
+            mode,
+            tag_attrs: Vec::new(),
+            scopes: Scopes::default(),
+            ns_err: None,
+        }
+    }
+
+    /// leaf builds the non-element node spanning [start, end) and attaches
+    /// it to the innermost open element, or gives it to the visitor.
+    fn leaf(&mut self, kind: Kind, start: usize, end: usize) -> Result<()> {
+        let fill = |n: Node, source| {
+            n.0.kind.set(kind);
+            n.0.src.set(Some(source));
+            n.0.start.set(off(start));
+            n.0.end.set(off(end));
+            n
+        };
+        match &mut self.mode {
+            Mode::Tree { source, doc } => {
+                let parent = self.stack.last().and_then(|o| o.node).unwrap_or(*doc);
+                append_child(parent, fill(new_node(), *source));
+                Ok(())
+            }
+            Mode::Scan { source, v } => {
+                let n = fill(spare_node(), *source);
+                let res = v.leaf(n);
+                give_back(n);
+                res
+            }
+            Mode::Check => Ok(()),
+        }
+    }
+
+    /// errorf returns a SyntaxError at byte offset off with the message.
+    fn errorf(&self, off: usize, msg: impl Into<String>) -> Error {
+        syntax_error(self.src.as_bytes(), off, msg)
+    }
+
+    /// peek returns the byte at the parser position, 0 at the end.
+    fn peek(&self) -> u8 {
+        self.src.as_bytes().get(self.pos).copied().unwrap_or(0)
+    }
+
     /// run tokenises the whole source building the tree or checking it, returning any syntax error.
-    pub(crate) fn run(&mut self, doc: Node, fragment: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn run(&mut self, fragment: bool) -> Result<()> {
+        let src = self.src;
+        // A leading BOM is a legal character, so InvalidCharAt accepts it.
+        if let Ok(at) = usize::try_from(invalid_char_at(src)) {
+            return Err(self.errorf(at, INVALID_CHAR));
+        }
+        let (mut saw_root, mut saw_doctype) = (false, false);
+        while self.pos < src.len() {
+            let start = self.pos;
+            let at_top = self.stack.is_empty();
+            let rest = &src[start..];
+            let kind = match rest.as_bytes() {
+                [b'<', b'?', ..] => {
+                    self.pi(start, fragment)?;
+                    continue;
+                }
+                [b'<', b'/', ..] => {
+                    self.end_tag(start)?;
+                    continue;
+                }
+                [b'<', b'!', ..] if rest.starts_with("<!--") => {
+                    let Some(end) = rest[4..].find("--") else {
+                        return Err(self.errorf(start, "unterminated comment"));
+                    };
+                    let end = end + start + 4;
+                    if src.as_bytes().get(end + 2) != Some(&b'>') {
+                        return Err(self.errorf(end, "\"--\" inside comment"));
+                    }
+                    self.pos = end + 3;
+                    Kind::CommentNode
+                }
+                [b'<', b'!', ..] if rest.starts_with("<![CDATA[") => {
+                    if at_top {
+                        return Err(self.errorf(start, "CDATA section outside the document element"));
+                    }
+                    let Some(end) = rest[9..].find("]]>") else {
+                        return Err(self.errorf(start, "unterminated CDATA section"));
+                    };
+                    self.pos = end + start + 12;
+                    Kind::CDataNode
+                }
+                [b'<', b'!', ..] if rest.starts_with("<!DOCTYPE") => {
+                    if !at_top || fragment || saw_root || saw_doctype {
+                        return Err(self.errorf(start, "misplaced DOCTYPE"));
+                    }
+                    self.pos = self.scan_doctype(start)?;
+                    saw_doctype = true;
+                    Kind::DoctypeNode
+                }
+                [b'<', b'!', ..] => return Err(self.errorf(start, "unsupported markup declaration")),
+                [b'<', ..] => {
+                    if at_top && !fragment && saw_root {
+                        return Err(self.errorf(start, "more than one document element"));
+                    }
+                    self.start_tag(fragment)?;
+                    saw_root |= at_top;
+                    continue;
+                }
+                _ => {
+                    let end = rest.find('<').map_or(src.len(), |i| start + i);
+                    let text = &src[start..end];
+                    if at_top && !fragment {
+                        let t = if start == 0 { text.strip_prefix(BOM).unwrap_or(text) } else { text };
+                        if !t.trim_start_matches(SPACE).is_empty() {
+                            return Err(self.errorf(start, "character data outside the document element"));
+                        }
+                    } else {
+                        self.check_char_data(start, text)?;
+                    }
+                    self.pos = end;
+                    Kind::TextNode
+                }
+            };
+            self.leaf(kind, start, self.pos)?;
+        }
+        if let Some(open) = self.stack.last() {
+            return Err(self.errorf(open.start, format!("element <{}> not closed", open.name)));
+        }
+        if !fragment && !saw_root {
+            return Err(self.errorf(src.len(), "no document element"));
+        }
+        self.ns_err.take().map_or(Ok(()), Err)
+    }
+
+    /// pi reads the processing instruction at start.
+    fn pi(&mut self, start: usize, fragment: bool) -> Result<()> {
+        let src = self.src;
+        let Some(end) = src[start + 2..].find("?>") else {
+            return Err(self.errorf(start, "unterminated processing instruction"));
+        };
+        let end = end + start + 4;
+        let target = pi_target(&src[start..end]);
+        if !valid_name(target) || target.contains(':') {
+            return Err(self.errorf(start, format!("invalid processing instruction target {}", q(target))));
+        }
+        let body = &src[start + 2 + target.len()..end - 2];
+        if !body.is_empty() && !is_space(body.as_bytes()[0]) {
+            let msg = format!("processing instruction target {} not followed by space", q(target));
+            return Err(self.errorf(start, msg));
+        }
+        if target.eq_ignore_ascii_case("xml") {
+            let first = start == 0 || start == BOM.len() && src.starts_with(BOM);
+            if target != "xml" || fragment || !first {
+                return Err(self.errorf(start, "XML declaration not at start of document"));
+            }
+            self.check_decl(start, body)?;
+        }
+        self.leaf(Kind::PINode, start, end)?;
+        self.pos = end;
+        Ok(())
     }
 
     /// checkCharData validates references and the "]]>" ban in text.
-    pub(crate) fn check_char_data(&self, off: i64, b: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn check_char_data(&self, off: usize, b: &str) -> Result<()> {
+        let bytes = b.as_bytes();
+        let mut from = 0;
+        while let Some(i) = b[from..].find(']') {
+            let i = from + i;
+            if bytes[i..].starts_with(b"]]>") {
+                return Err(self.errorf(off + i, "\"]]>\" in character data"));
+            }
+            from = i + 1;
+        }
+        self.check_refs(off, b)
     }
 
     /// checkRefs returns a SyntaxError if text b contains an invalid reference.
-    pub(crate) fn check_refs(&self, off: i64, b: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn check_refs(&self, off: usize, b: &str) -> Result<()> {
+        let mut from = 0;
+        while let Some(i) = b[from..].find('&') {
+            let i = from + i;
+            let Some(n) = ref_at(&b[i..]) else {
+                return Err(self.errorf(off + i, "invalid or undefined reference"));
+            };
+            from = i + n;
+        }
+        Ok(())
     }
 
     /// checkDecl checks the pseudo-attributes of an XML declaration.
-    pub(crate) fn check_decl(&self, off: i64, s: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn check_decl(&self, off: usize, s: &str) -> Result<()> {
+        let fail = |msg: String| Err(self.errorf(off, msg));
+        let malformed = || self.errorf(off, "malformed XML declaration");
+        let mut first = None;
+        let mut s = s;
+        loop {
+            s = s.trim_start_matches(SPACE);
+            if s.is_empty() {
+                break;
+            }
+            let (name, rest) = s.split_once('=').ok_or_else(malformed)?;
+            let name = name.trim_end_matches(SPACE);
+            let rest = rest.trim_start_matches(SPACE);
+            let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\'')).ok_or_else(malformed)?;
+            let (val, rest) = rest[1..].split_once(quote).ok_or_else(malformed)?;
+            s = rest;
+            first.get_or_insert(name);
+            match name {
+                "version" if !val.starts_with("1.") => {
+                    return fail(format!("unsupported XML version {}", q(val)));
+                }
+                "encoding" if !val.eq_ignore_ascii_case("UTF-8") && !val.eq_ignore_ascii_case("UTF8") => {
+                    return fail(format!("unsupported encoding {} (only UTF-8 is read)", q(val)));
+                }
+                "standalone" if val != "yes" && val != "no" => {
+                    return fail(format!("invalid standalone value {}", q(val)));
+                }
+                "version" | "encoding" | "standalone" => {}
+                _ => return fail(format!("unknown XML declaration attribute {}", q(name))),
+            }
+        }
+        if first != Some("version") {
+            return fail("XML declaration without version".to_string());
+        }
+        Ok(())
     }
 
     /// scanDoctype returns the end of a DOCTYPE declaration starting at off,
     /// skipping quoted strings and an internal subset.
-    pub(crate) fn scan_doctype(&self, off: i64) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+    fn scan_doctype(&self, off: usize) -> Result<usize> {
+        let src = self.src.as_bytes();
+        let mut depth = 0i64;
+        let mut quote = 0;
+        let mut i = off + 9;
+        while i < src.len() {
+            let c = src[i];
+            match c {
+                _ if quote != 0 => {
+                    if c == quote {
+                        quote = 0;
+                    }
+                }
+                b'"' | b'\'' => quote = c,
+                b'<' if depth > 0 && src[i..].starts_with(b"<!--") => {
+                    let Some(end) = self.src[i + 4..].find("-->") else {
+                        return Err(self.errorf(i, "unterminated comment in DOCTYPE"));
+                    };
+                    i += 4 + end + 2;
+                }
+                b'[' => depth += 1,
+                b']' => depth -= 1,
+                b'>' if depth == 0 => return Ok(i + 1),
+                _ => {}
+            }
+            i += 1;
+        }
+        Err(self.errorf(off, "unterminated DOCTYPE"))
     }
 
     /// readName reads a Name at p.pos.
-    pub(crate) fn read_name(&mut self) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    fn read_name(&mut self) -> Result<&'a str> {
+        let start = self.pos;
+        let rest = &self.src.as_bytes()[start..];
+        // plain stays set while the name is ASCII letters, digits, '-', '.',
+        // '_' and ':', which decides most names without the tables.
+        let (mut plain, mut colons, mut len) = (true, 0, 0);
+        for &c in rest {
+            match c {
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' => {}
+                b':' => colons += 1,
+                b'>' | b'/' | b'=' | b'<' | b'"' | b'\'' | b'?' | b' ' | b'\t' | b'\r' | b'\n' => break,
+                _ => plain = false,
+            }
+            len += 1;
+        }
+        self.pos += len;
+        let name = &self.src[start..self.pos];
+        let valid = plain
+            && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && (colons == 0 || colons == 1 && !name.ends_with(':'));
+        if !valid && !valid_q_name(name) {
+            return Err(self.errorf(start, format!("invalid name {}", q(name))));
+        }
+        Ok(name)
     }
 
     /// skipSpace advances the parser position past whitespace.
-    pub(crate) fn skip_space(&mut self) {
-        todo!()
+    fn skip_space(&mut self) {
+        while is_space(self.peek()) {
+            self.pos += 1;
+        }
     }
 
     /// startTag parses the start tag at the parser position and returns any error.
-    pub(crate) fn start_tag(&mut self, parent: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn start_tag(&mut self, fragment: bool) -> Result<()> {
+        let start = self.pos;
+        self.pos += 1; // '<'
+        let name = self.read_name()?;
+        if self.stack.len() as i64 >= MAX_DEPTH {
+            return Err(self.errorf(start, format!("elements nested more than {MAX_DEPTH} deep")));
+        }
+        self.tag_attrs.clear();
+        let mut names = HashSet::new(); // of tag_attrs, when there are many
+        let mut decls = 0;
+        let self_close = loop {
+            let ws_start = self.pos;
+            self.skip_space();
+            if self.pos >= self.src.len() {
+                return Err(self.errorf(start, format!("unterminated start tag <{name}>")));
+            }
+            match self.peek() {
+                b'>' => {
+                    self.pos += 1;
+                    break false;
+                }
+                b'/' => {
+                    if self.src.as_bytes().get(self.pos + 1) != Some(&b'>') {
+                        return Err(self.errorf(self.pos, format!("expected /> in <{name}>")));
+                    }
+                    self.pos += 2;
+                    break true;
+                }
+                _ => {}
+            }
+            if ws_start == self.pos {
+                return Err(self.errorf(self.pos, format!("missing whitespace before attribute in <{name}>")));
+            }
+            let name_start = self.pos;
+            let aname = self.read_name()?;
+            self.skip_space();
+            if self.peek() != b'=' {
+                return Err(self.errorf(self.pos, format!("expected = after attribute {aname}")));
+            }
+            self.pos += 1;
+            self.skip_space();
+            let quote = self.peek();
+            if quote != b'"' && quote != b'\'' {
+                return Err(self.errorf(self.pos, format!("expected quoted value for attribute {aname}")));
+            }
+            self.pos += 1;
+            let src = self.src;
+            let Some(len) = src[self.pos..].find(char::from(quote)) else {
+                return Err(self.errorf(self.pos, format!("unterminated value for attribute {aname}")));
+            };
+            let raw = &src[self.pos..self.pos + len];
+            if let Some(i) = raw.find('<') {
+                return Err(self.errorf(self.pos + i, format!("< in value of attribute {aname}")));
+            }
+            self.check_refs(self.pos, raw)?;
+            if self.tag_attrs.len() == MANY_ATTRS {
+                names.extend(self.tag_attrs.iter().map(|a| a.name));
+            }
+            let dup = if self.tag_attrs.len() < MANY_ATTRS {
+                self.tag_attrs.iter().any(|a| a.name == aname)
+            } else {
+                !names.insert(aname)
+            };
+            if dup {
+                return Err(self.errorf(name_start, format!("duplicate attribute {aname}")));
+            }
+            decls += usize::from(decl_of(aname).is_some());
+            self.tag_attrs.push(TagAttr { name: aname, raw });
+            self.pos += len + 1;
+        };
+        let outer = self.scopes.len();
+        if self.ns_err.is_none()
+            && let Err(e) = self.scopes.check_element(name, &self.tag_attrs, fragment)
+        {
+            if !matches!(self.mode, Mode::Tree { .. }) {
+                return Err(e);
+            }
+            self.ns_err = Some(e);
+        }
+        let end = self.pos;
+        let fill = |n: Node, source: &'static Source| {
+            let d = n.0;
+            d.kind.set(Kind::ElementNode);
+            d.src.set(Some(source));
+            d.start.set(off(start));
+            match u16::try_from(name.len()) {
+                Ok(len) => {
+                    d.name_len.set(len);
+                    n.set_local(name);
+                }
+                Err(_) => n.set_name(&source.s.get()[start + 1..start + 1 + name.len()]),
+            }
+            n.set_tag_end(off(end));
+            if self_close {
+                n.set(F_SELF_CLOSE, true);
+                d.end.set(off(end));
+            }
+            if decls > 0 {
+                n.set(F_DECLS, true);
+                let mut ns = n.ext().ns.borrow_mut();
+                ns.reserve_exact(decls);
+                ns.extend((AttrIter { n: Some(n), own: false, pos: n.name_end() }).filter_map(|a| {
+                    Some(NsDecl { prefix: decl_of(a.name)?, uri: keep_cow(decode_attr(a.raw)) })
+                }));
+            }
+            n
+        };
+        let node = match &mut self.mode {
+            Mode::Tree { source, doc } => {
+                let parent = self.stack.last().and_then(|o| o.node).unwrap_or(*doc);
+                let n = fill(new_node(), source);
+                append_child(parent, n);
+                Some(n)
+            }
+            Mode::Scan { source, v } => {
+                let n = fill(spare_node(), source);
+                let mut res = v.start(n);
+                if self_close && res.is_ok() {
+                    res = v.end(n);
+                }
+                if self_close || res.is_err() {
+                    give_back(n);
+                }
+                res?;
+                Some(n)
+            }
+            Mode::Check => None,
+        };
+        if self_close {
+            self.scopes.unwind(outer);
+        } else {
+            self.stack.push(Open { name, start, node, outer });
+        }
+        Ok(())
     }
 
     /// endTag parses the end tag at start and returns an error if it mismatches.
-    pub(crate) fn end_tag(&mut self, start: i64) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn end_tag(&mut self, start: usize) -> Result<()> {
+        self.pos += 2;
+        // Most often the name of the innermost element, checked already.
+        let rest = &self.src[self.pos..];
+        let name = match self.stack.last() {
+            Some(o) if rest.strip_prefix(o.name).is_some_and(|r| r.starts_with('>')) => {
+                self.pos += o.name.len();
+                o.name
+            }
+            _ => self.read_name()?,
+        };
+        self.skip_space();
+        if self.peek() != b'>' {
+            return Err(self.errorf(self.pos, format!("expected > in end tag </{name}>")));
+        }
+        self.pos += 1;
+        let Some(open) = self.stack.pop() else {
+            return Err(self.errorf(start, format!("unexpected end tag </{name}>")));
+        };
+        if open.name != name {
+            let msg = format!("end tag </{name}> does not match <{}>", open.name);
+            self.stack.push(open);
+            return Err(self.errorf(start, msg));
+        }
+        self.scopes.unwind(open.outer);
+        let Some(n) = open.node else { return Ok(()) };
+        n.0.end.set(off(self.pos));
+        if let Mode::Scan { v, .. } = &mut self.mode {
+            let res = v.end(n);
+            give_back(n);
+            res?;
+        }
+        Ok(())
     }
+}
+
+/// appendChild attaches c as the last child of parent.
+fn append_child(parent: Node, c: Node) {
+    parent.link(c, None);
 }

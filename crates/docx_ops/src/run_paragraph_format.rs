@@ -429,11 +429,11 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
                 None => Ok(()),
             };
         };
-        let c = h.ensure_in(ppr, &docx_edit::w(local))?;
+        let c = h.ensure_in(ppr, &docx_edit::w(local.to_string()))?;
         h.set_node_attr(c, &qname(ppr, "val"), v)
     };
     let set = |local: &str, attrs: &[(&str, Value)]| {
-        let c = h.ensure_in(ppr, &docx_edit::w(local))?;
+        let c = h.ensure_in(ppr, &docx_edit::w(local.to_string()))?;
         for (name, v) in attrs {
             match v {
                 Value::Length(v) => set_length(h, c, name, *v)?,
