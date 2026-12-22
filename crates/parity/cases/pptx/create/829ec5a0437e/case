@@ -1,0 +1,13 @@
+arg pptx
+arg create
+arg -
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg out.pptx
+stdin 5024c3c3017c11b226418a5e120c2991fe36753c420c7dff97193c519816336d
+exit 0
+stdout 7816e6644491639c90f91422513e0937e9870bf2381040ff30c4cfe2e60207fb
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 34ccbbff91654e6d914beed86590a080c5d44fd7b259f4ea4d8cc7a26f854f6a out.pptx
+ops document.set_properties

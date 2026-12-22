@@ -513,8 +513,10 @@ dependencies = [
  "geom",
  "godrive",
  "gostd",
+ "laws",
  "opc",
  "pptx_apply",
+ "pptx_create",
  "pptx_derive",
  "pptx_model",
  "pptx_ops",
@@ -533,6 +535,24 @@ dependencies = [
  "ooxml_tree",
  "pptx_derive",
  "pptx_ops_edit",
+]
+
+[[package]]
+name = "pptx_create"
+version = "0.0.0"
+dependencies = [
+ "cli",
+ "gostd",
+ "ids",
+ "laws",
+ "ooxml_ctypes",
+ "ooxml_tree",
+ "ooxml_xmlscan",
+ "opc",
+ "pptx_apply",
+ "pptx_derive",
+ "pptx_model",
+ "pptx_ops",
 ]
 
 [[package]]

@@ -108,6 +108,10 @@ from the system becomes a string through `gostd::os::text`.
 - A member whose data is cut off is refused at the save, as
   `invalid_document` naming it, and nothing is written.
 
+## What only the Rust program has
+
+- `pptx create` (`crates/pptx_create`, `crates/pptx_cli/src/create.rs`; `docs/design.md`, "pptx create"). Its golden parts are in `testdata/pptx/create`, its recorded cases are this program's own (`crates/parity/README.md`).
+
 ## Public repository
 
 Everything pushed is public and permanent. `tools/hygiene.sh` runs before

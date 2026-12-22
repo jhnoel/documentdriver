@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","path":"--accents","message":"pptx create: a colour is #RRGGBB, not \"red\"","hint":"one to six colours, accent1 first: \"#1F4E79,#C55A11\""}]}

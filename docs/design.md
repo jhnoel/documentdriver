@@ -5818,3 +5818,35 @@ errors object. There is no startup gate.
   hold; its largest `--detail full` peak was 266.2 MB in one run, under
   the ceiling of 275.9 MB by 3.5%, where the old binary's was 233.5 MB.
   Startup wall time is not recorded: it needs an idle machine.
+
+## pptx create (2026-12-22; Rust only, the contract section is proposed)
+
+The owner asked for new decks. `crates/pptx_create` builds a template in
+code and applies the plan to it through `pptx_apply`, as vsdx create does;
+the Go program does not have the command.
+
+- **No slides in the template.** A plan's `slide.add` operations make
+  exactly the slides wanted, with addresses from `slide1`. A first slide
+  made for the agent would have to be found, filled or deleted. Without a
+  plan there is one title slide, because a deck is opened to be seen.
+- **The template is our own**: about twenty small parts, boxes computed
+  from the slide's width, reviewed as files in
+  `testdata/pptx/create/blank` (PROVENANCE.md there). Text boxes of the
+  master have no insets, so text, the bar at the top and shapes placed at
+  the margin line up. Titles sit at the bottom of a box for two lines, so
+  the distance to the content is the same for one line and for two.
+- **Options, not plan fields.** The size and the theme can be chosen only
+  when the deck is made, and a plan is the same thing for create and
+  apply; so `--size`, `--accents` and `--fonts` are flags, which the SDKs
+  get as typed options. The dark and light colours of text and background
+  are not options: contrast stays ours to keep. No text of a layout has an
+  accent colour or stands on one, so any accent is safe.
+- **`help create` is the guide**: the layouts with their placeholders, the
+  boxes to place shapes in, and a whole plan. Tests hold all three to what
+  `read` shows of a created deck.
+- **Checked** by `tools/conformance/ooxml-conformance.py --pptx-create`
+  (schemas, package rules, Open XML SDK: no error allowed) and by looking
+  at LibreOffice's pictures. PowerPoint has not opened a created deck yet.
+- **Known gaps**, each an operation and not part of create: no operation
+  makes a table or a chart, none fills a picture placeholder, and
+  `slide.add` makes no slide number.

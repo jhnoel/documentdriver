@@ -1,0 +1,9 @@
+arg pptx
+arg create
+arg a.json
+arg b.json
+arg -o
+arg out.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 819946b938a092bd2261bbfece51249619d1b4a6a15038850acaea389c18332c

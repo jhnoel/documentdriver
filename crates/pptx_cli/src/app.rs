@@ -4,9 +4,10 @@ use std::rc::Rc;
 
 /// App returns the pptx application, released as version.
 pub fn app(version: &str) -> Rc<cli::App> {
-    let handlers: [(&str, cli::Handler); 4] = [
+    let handlers: [(&str, cli::Handler); 5] = [
         ("read", Rc::new(run_read)),
         ("apply", Rc::new(run_apply)),
+        ("create", Rc::new(run_create)),
         ("xml", Rc::new(run_xml)),
         ("render", Rc::new(run_render)),
     ];
@@ -16,8 +17,8 @@ pub fn app(version: &str) -> Rc<cli::App> {
     Rc::new(cli::App {
         tool: "pptx".into(),
         version: version.into(),
-        summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text. It leaves everything it did not target untouched.".into(),
-        commands: vec![read_command(), apply_command(), xml_command(), render_command()],
+        summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text, and creates new decks. It leaves everything it\ndid not target untouched.".into(),
+        commands: vec![read_command(), apply_command(), create_command(), xml_command(), render_command()],
         handlers: BTreeMap::from(handlers.map(|(name, h)| (name.to_string(), h))),
         topics: BTreeMap::from([topic("ops", ops_help), topic("html", html_help)]),
         topic: Some(Rc::new(op_help)),
