@@ -87,12 +87,14 @@ func runValidate(p *cli.Parsed, stdout io.Writer) error {
 			places[in.Finding] = append(places[in.Finding], place{Element: name, Offset: off})
 		}
 	}
+	syntax := syntaxOffsets{input: input}
+	defer syntax.close() //nolint:errcheck // read only
 	out := validateResult{Base: cli.Hash(input), Findings: []finding{}}
 	for _, k := range found.Kinds() {
 		f := finding{Part: k.Part, Message: k.Message, Count: found.Count(k), At: places[k]}
 		if f.At == nil {
 			f.At = []place{}
-			if off, ok := syntaxOffset(input, k); ok {
+			if off, ok := syntax.of(k); ok {
 				f.At = []place{{Offset: off}}
 			}
 		}
@@ -110,19 +112,39 @@ func runValidate(p *cli.Parsed, stdout io.Writer) error {
 	return p.WriteResult(stdout, b)
 }
 
-// syntaxOffset is where parsing stops in the part of a finding of XML
+// syntaxOffsets finds where parsing stops in the parts of input that do
+// not parse. The package is opened once, for the first of them.
+type syntaxOffsets struct {
+	input  []byte
+	opened bool
+	pkg    *opc.Package // nil when input does not open
+}
+
+// close closes the package, if one was opened.
+func (s *syntaxOffsets) close() error {
+	if s.pkg == nil {
+		return nil
+	}
+	return s.pkg.Close()
+}
+
+// of is where parsing stops in the part of a finding of XML
 // that does not parse: the check words the fault as docxdriver did,
 // without a position, so the part is parsed again for it.
-func syntaxOffset(input []byte, k integrity.Finding) (int, bool) {
+func (s *syntaxOffsets) of(k integrity.Finding) (int, bool) {
 	if k.Part == "" || len(k.Message) < 4 || k.Message[:4] != "xml:" {
 		return 0, false
 	}
-	pkg, err := opc.OpenBytes(input, opc.DefaultLimits())
-	if err != nil {
+	if !s.opened {
+		s.opened = true
+		if pkg, err := opc.OpenBytes(s.input, opc.DefaultLimits()); err == nil {
+			s.pkg = pkg
+		}
+	}
+	if s.pkg == nil {
 		return 0, false
 	}
-	defer pkg.Close() //nolint:errcheck // read only
-	part, err := pkg.Part(k.Part)
+	part, err := s.pkg.Part(k.Part)
 	if err != nil {
 		return 0, false
 	}
