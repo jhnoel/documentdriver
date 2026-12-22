@@ -5,9 +5,9 @@
 //! differently (strings.ToLower maps 'İ'; strings.EqualFold folds
 //! U+212A KELVIN SIGN to 'k'). It imports only the standard library.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod ascii;
+#[cfg(test)]
+mod ascii_test;
 
 pub use ascii::*;
