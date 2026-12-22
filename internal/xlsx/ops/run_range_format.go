@@ -147,6 +147,7 @@ func (o *RangeFormat) Run(env *Env) error {
 				}
 			}
 			if !custom {
+				base = 0 // an s without customFormat is not in effect
 				// Asked before format, which would intern a style the
 				// row then does not use.
 				if !plainKnown {
