@@ -1240,6 +1240,7 @@ dependencies = [
 name = "xlsx_shift"
 version = "0.0.0"
 dependencies = [
+ "casefold",
  "godrive",
  "gostd",
  "ooxml_ctypes",

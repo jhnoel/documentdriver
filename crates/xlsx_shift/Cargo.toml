@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+casefold = { path = "../casefold" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }

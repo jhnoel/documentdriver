@@ -33,7 +33,7 @@ pub fn other_sheet(
     if !may_name(src, &e.sheet) {
         return Ok(Default::default());
     }
-    let name = strings::to_lower(&e.sheet);
+    let name = casefold::simple(&e.sheet);
     let quoted = strings::replace_all(&name, "'", "''");
     let edits = Rc::new(RefCell::new(Vec::new()));
     let ref_errors = Rc::new(RefCell::new(Vec::new()));
@@ -51,7 +51,7 @@ pub fn other_sheet(
                     ..Default::default()
                 };
                 if xlsx_formula::validate(text).is_err() {
-                    let lower_text = strings::to_lower(text);
+                    let lower_text = casefold::simple(text);
                     if name.is_empty() || lower_text.contains(&name) || lower_text.contains(&quoted)
                     {
                         return Err(gostd::Error::of(Unlexed {
@@ -110,11 +110,11 @@ pub fn defined_name(
 /// reference to sheet (its name, bare or quoted, ignoring case, or an
 /// entity or character reference that could spell it).
 pub(crate) fn may_name(src: &str, sheet: &str) -> bool {
-    let name = strings::to_lower(sheet);
+    let name = casefold::simple(sheet);
     if name.is_empty() || src.contains('&') {
         return true;
     }
-    let lower = strings::to_lower(src);
+    let lower = casefold::simple(src);
     lower.contains(&name) || lower.contains(&strings::replace_all(&name, "'", "''"))
 }
 
@@ -267,6 +267,23 @@ mod tests {
         ($rows:expr) => {
             concat!(r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#, $rows, "</sheetData></worksheet>")
         };
+    }
+
+    #[test]
+    fn other_sheets_find_the_name_in_another_case() {
+        // Only simple folding matches the final sigma.
+        let src = doc!(r#"<row r="1"><c r="A1"><f>οδος!A3</f></c></row>"#);
+        let e = xlsx_formula::Edit {
+            sheet: "ΟΔΟΣ".into(),
+            ..edit(InsertRows, 2, 1)
+        };
+        let sh = Rc::new(xlsx_formula::Sheets {
+            own: "Other".into(),
+            order: vec!["ΟΔΟΣ".into(), "Other".into()],
+        });
+        let (edits, _) = other_sheet(src, &sh, &e).unwrap();
+        let texts: Vec<&str> = edits.iter().map(|e| e.text.as_str()).collect();
+        assert_eq!(texts, ["οδος!A4"]);
     }
 
     #[test]
