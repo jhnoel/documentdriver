@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
@@ -38,7 +37,7 @@ type Dropped struct {
 // formula.Refusal becomes a Rejection (dropRefusal).
 func DropInSheet(src string, tabs formula.Tabs, name string, tables []string) (Dropped, error) {
 	var out Dropped
-	if !strings.Contains(src, "!") && !mentionsTable(src, tables) {
+	if !strings.Contains(src, "!") && !mayMention(src, append([]string{"!"}, tables...)...) {
 		return out, nil
 	}
 	_, err := sheet.Scan(src, sheet.ScanOptions{
@@ -108,20 +107,6 @@ func dropRefusal(err error) error {
 		return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet delete refused", Detail: "a reference (" + r.Reason + ")"}
 	}
 	return err
-}
-
-// mentionsTable reports whether src holds any of tables, ignoring case.
-func mentionsTable(src string, tables []string) bool {
-	if len(tables) == 0 {
-		return false
-	}
-	folded := casefold.Simple(src)
-	for _, t := range tables {
-		if strings.Contains(folded, casefold.Simple(t)) {
-			return true
-		}
-	}
-	return false
 }
 
 // DeleteParts are the texts DeleteGuard reads (the glue fills them with

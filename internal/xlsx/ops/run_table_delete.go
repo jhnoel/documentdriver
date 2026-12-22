@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -178,7 +177,6 @@ func tableReaders(env *Env, t edit.TableRef, book bookTables) error {
 	}
 	r1, c1, r2, c2 := t.Ref.Bounds()
 	own := sheet.Box{R1: r1, C1: c1, R2: r2, C2: c2}
-	folded := casefold.Simple(name)
 	for _, sr := range env.WS.Sheets() {
 		if sr.Kind != edit.KindWorksheet || sr.Part == "" {
 			continue
@@ -188,7 +186,7 @@ func tableReaders(env *Env, t edit.TableRef, book bookTables) error {
 			// A sheet that cannot be edited and never names the table
 			// is left alone (§10); the table's own sheet is the target.
 			if strings.EqualFold(sr.Name, t.Sheet) || !env.WS.LeavesAlone(sr.Name, err, func(text string) bool {
-				return strings.Contains(casefold.Simple(text), folded)
+				return mayMention(text, name)
 			}) {
 				return FromEdit(err, "at")
 			}
@@ -199,7 +197,7 @@ func tableReaders(env *Env, t edit.TableRef, book bookTables) error {
 		if err != nil {
 			return err
 		}
-		if home || strings.Contains(casefold.Simple(text), folded) {
+		if home || mayMention(text, name) {
 			hit := ""
 			_, err = sheet.Scan(text, sheet.ScanOptions{From: 1, To: formula.MaxRows,
 				Row: func(row *sheet.Row) error {
@@ -300,7 +298,7 @@ func tableReaders(env *Env, t edit.TableRef, book bookTables) error {
 // as an x14 conditional format's xm:f) in the extension list ext refers
 // to table name.
 func extFormulasRead(ext, name string) bool {
-	if !strings.Contains(casefold.Simple(ext), casefold.Simple(name)) {
+	if !mayMention(ext, name) {
 		return false
 	}
 	for i := 0; i < len(ext); {
