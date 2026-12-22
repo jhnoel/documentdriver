@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// RejectRevisions is revision.reject (docxdriver's revision_settle with
 /// action reject).
@@ -20,20 +16,26 @@ pub struct RejectRevisions {
 
 impl Spec for RejectRevisions {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opRevisionReject is revision.reject's entry in the operation table.
-// PORT: the Go variable opRevisionReject (run_revision_reject.go:12); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_revision_reject() -> OpDef {
-    todo!()
+    OpDef {
+        name: "revision.reject".into(),
+        new: Some(Rc::new(|| Box::new(RejectRevisions::default()))),
+        rules: revision_rules(|a: &RejectRevisions| (a.at.clone(), a.all, a.author.clone()), "revision.reject"),
+        track: Track::Untracked,
+        direct: Direct::Same,
+        ..Default::default()
+    }
 }
 
 impl RejectRevisions {
     /// Run rejects the revisions (the shared settle is in
-    /// run_revision_accept.go).
+    /// run_revision_accept.rs).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        env.settle(self.at.as_ref(), self.author.as_ref(), false)
     }
 }

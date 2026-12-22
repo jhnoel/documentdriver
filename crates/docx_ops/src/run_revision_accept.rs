@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// AcceptRevisions is revision.accept (docxdriver's revision_settle with
 /// action accept).
@@ -20,20 +18,26 @@ pub struct AcceptRevisions {
 
 impl Spec for AcceptRevisions {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opRevisionAccept is revision.accept's entry in the operation table.
-// PORT: the Go variable opRevisionAccept (run_revision_accept.go:21); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_revision_accept() -> OpDef {
-    todo!()
+    OpDef {
+        name: "revision.accept".into(),
+        new: Some(Rc::new(|| Box::new(AcceptRevisions::default()))),
+        rules: revision_rules(|a: &AcceptRevisions| (a.at.clone(), a.all, a.author.clone()), "revision.accept"),
+        track: Track::Untracked,
+        direct: Direct::Same,
+        ..Default::default()
+    }
 }
 
 impl AcceptRevisions {
     /// Run accepts the revisions.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        env.settle(self.at.as_ref(), self.author.as_ref(), true)
     }
 }
 
@@ -48,8 +52,37 @@ impl Env {
     /// narrowed to one author's when author is given. A rejection then drops
     /// the list definitions it orphaned. It writes no revision, so both change
     /// modes run it alike.
-    pub(crate) fn settle(&self, at: Option<&RevisionScope>, author: Option<&RevisionAuthor>, accept: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn settle(self: &Rc<Self>, at: Option<&RevisionScope>, author: Option<&RevisionAuthor>, accept: bool) -> std::result::Result<(), gostd::Error> {
+        let (main, x) = self.main()?;
+        let snap = self.read_model();
+        let main_name = main.strip_prefix('/').unwrap_or(&main);
+        let numbering = snap.numbering_part_name();
+        let referenced = || {
+            let mut roots: Vec<Node> = x.root().into_iter().collect();
+            roots.extend(self.word_parts(main_name, &numbering));
+            docx_revise::referenced_num_ids(&roots)
+        };
+        let before = if accept { Default::default() } else { referenced() };
+        match at {
+            Some(at) if !at.id.is_empty() => self.settle_one(&snap, &main, &x, &at.id, accept)?,
+            _ => {
+                self.settle_selected(&snap, &main, &x, at, author, accept)?;
+            }
+        }
+        if accept {
+            return Ok(());
+        }
+        let after = referenced();
+        let orphaned = docx_revise::orphaned(&before, &after);
+        if orphaned.is_empty() {
+            return Ok(());
+        }
+        let Some(nx) = self.part(&numbering) else {
+            return Ok(());
+        };
+        let h = self.work().core().part(&numbering)?;
+        docx_revise::drop_orphaned_lists(&h, nx.root(), &orphaned)?;
+        Ok(())
     }
 
     /// settleOne settles the one revision revision:id names (revisionAt: the
@@ -57,8 +90,10 @@ impl Env {
     /// header or footer the sections use, or a footnote or endnote read
     /// shows; none is not_found, only in notes read does not show
     /// operation_failed).
-    pub(crate) fn settle_one(&self, snap: &Rc<docx_model::Package>, main: &str, x: &docx_model::XML, id: &str, accept: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn settle_one(self: &Rc<Self>, snap: &Rc<docx_model::Package>, main: &str, x: &docx_model::XML, id: &str, accept: bool) -> std::result::Result<(), gostd::Error> {
+        let (part, px, rev) = self.revision_at(snap, main, x, id)?;
+        self.settle_part(&part, &px, Some(Rc::new(move |n| n == rev)), accept)?;
+        Ok(())
     }
 
     /// settleSelected settles every revision of the body and of the other
@@ -69,13 +104,59 @@ impl Env {
     /// notes part is opened as a region only when it has a revision to settle
     /// under a narrowed selection, so that an untouched part stays
     /// undeclared. It returns how many revisions it settled.
-    pub(crate) fn settle_selected(&self, snap: &docx_model::Package, main: &str, x: &docx_model::XML, at: Option<&RevisionScope>, author: Option<&RevisionAuthor>, accept: bool) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+    pub(crate) fn settle_selected(self: &Rc<Self>, snap: &docx_model::Package, main: &str, x: &docx_model::XML, at: Option<&RevisionScope>, author: Option<&RevisionAuthor>, accept: bool) -> std::result::Result<i64, gostd::Error> {
+        // Empty: the selection is not by paragraphs (a rule refuses an empty list).
+        let mut paragraphs: HashMap<Node, bool> = HashMap::new();
+        if let Some(at) = at {
+            for a in &at.paragraphs {
+                let (p, _) = self.paragraph(a)?;
+                paragraphs.insert(p, true);
+            }
+        }
+        let sel = docx_revise::selection(&paragraphs, author.map(|a| &a.0));
+        let mut count = self.settle_part(main, x, sel.clone(), accept)?;
+        if !paragraphs.is_empty() {
+            return Ok(count);
+        }
+        for part in self.revision_story_parts(snap, x)? {
+            let Some(px) = self.part(&part) else {
+                continue;
+            };
+            if sel.is_some() && !docx_revise::scope(&px).is_some_and(|scope| has_revision(scope, sel.as_deref())) {
+                continue;
+            }
+            count += self.settle_part(&part, &px, sel.clone(), accept)?;
+        }
+        Ok(count)
+    }
+
+    /// settle_part settles the revisions sel picks (None: all) in the story
+    /// of part, whose tree is x, with the workspace's join hook, and returns
+    /// how many it settled.
+    fn settle_part(self: &Rc<Self>, part: &str, x: &docx_model::XML, select: Option<Rc<dyn Fn(Node) -> bool>>, accept: bool) -> std::result::Result<i64, gostd::Error> {
+        let Some(scope) = docx_revise::scope(x) else {
+            return Ok(0);
+        };
+        let env = self.clone();
+        let o = docx_revise::Options {
+            accept,
+            select,
+            join: Some(Rc::new(move |h: &ooxml_edit::Handle, survivor, absorbed| env.join(h, survivor, absorbed))),
+            drop_emptied_links: true,
+            ..Default::default()
+        };
+        docx_revise::settle(&self.story(part, scope), scope, &o)
     }
 
     /// part returns the working tree of a part that exists and parses.
     pub(crate) fn part(&self, name: &str) -> Option<Rc<docx_model::XML>> {
-        todo!()
+        let ws = self.work();
+        if !ws.package().has(name) {
+            return None;
+        }
+        let doc = ws.tree(name).ok()??;
+        doc.root()?;
+        Some(Rc::new(docx_model::XML { doc: Some(doc) }))
     }
 
     /// join records a paragraph join of any story (the body, a header, a
@@ -83,6 +164,7 @@ impl Env {
     /// settling moves the content: one identity rule in every story (ruling
     /// B37).
     pub(crate) fn join(&self, h: &ooxml_edit::Handle, survivor: impl Into<Option<Node>>, absorbed: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        self.work().join_paragraphs(h, survivor, absorbed)?;
+        Ok(())
     }
 }

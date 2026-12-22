@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// DeleteEquation is equation.delete (docxdriver's delete_equation).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,14 +12,18 @@ pub struct DeleteEquation {
 
 impl Spec for DeleteEquation {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opEquationDelete is equation.delete's entry in the operation table.
-// PORT: the Go variable opEquationDelete (run_equation_delete.go:18); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_equation_delete() -> OpDef {
-    todo!()
+    OpDef {
+        name: "equation.delete".into(),
+        new: Some(Rc::new(|| Box::new(DeleteEquation::default()))),
+        rules: delete_equation_rules(),
+        ..Default::default()
+    }
 }
 
 impl DeleteEquation {
@@ -33,7 +34,18 @@ impl DeleteEquation {
     /// paragraph.delete of that paragraph does (soleContent): the equation's
     /// w:del alone leaves an empty paragraph when the deletion is accepted.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let (h, p, eq, id, n) = env.equation_target(&self.at, "equation.delete", "deleting")?;
+        let reference = format!("{id}/equation:{n}");
+        if sole_content(p, eq) {
+            DeleteParagraphs { at: vec![self.at.paragraph.clone()] }
+                .run(env)
+                .map_err(|err| amend_rejection(err, |r| r.field = "at".into()))?;
+            env.deleted.borrow_mut().push(reference);
+            return Ok(());
+        }
+        env.reviser().delete(&h, &[eq])?;
+        env.deleted.borrow_mut().push(reference);
+        Ok(())
     }
 }
 
@@ -44,5 +56,9 @@ impl DeleteEquation {
 /// with any other content, or one in a table cell, a text box or a note,
 /// keeps its paragraph.
 pub(crate) fn sole_content(p: Node, eq: Node) -> bool {
-    todo!()
+    let par = p.parent();
+    if !docx_model::is_w(par, "body") && !docx_model::is_w(par, "hdr") && !docx_model::is_w(par, "ftr") {
+        return false;
+    }
+    p.elements().into_iter().all(|c| c == eq || docx_model::is_w(c, "pPr"))
 }

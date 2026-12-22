@@ -1,7 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -17,29 +15,33 @@ pub struct FormatCell {
 
 impl Spec for FormatCell {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opCellFormat is cell.format's entry in the operation table.
-// PORT: the Go variable opCellFormat (run_cell_format.go:17); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_cell_format() -> OpDef {
-    todo!()
+    OpDef {
+        name: "cell.format".into(),
+        new: Some(Rc::new(|| Box::new(FormatCell::default()))),
+        rules: format_cell_rules(),
+        ..Default::default()
+    }
 }
 
 /// cellClears are the cell properties clear removes, by field.
-pub(crate) static CELL_CLEARS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("borders", "tcBorders"),
-    ("fill", "shd"),
-    ("padding", "tcMar"),
-    ("vertical_alignment", "vAlign"),
-    ("width", "tcW"),
+pub(crate) static CELL_CLEARS: LazyLock<std::collections::BTreeMap<String, String>> = LazyLock::new(|| std::collections::BTreeMap::from([
+    ("borders".into(), "tcBorders".into()),
+    ("fill".into(), "shd".into()),
+    ("padding".into(), "tcMar".into()),
+    ("vertical_alignment".into(), "vAlign".into()),
+    ("width".into(), "tcW".into()),
 ]));
 
 impl CellFormat {
     /// sets reports whether the format sets any cell property.
     pub(crate) fn sets(&self) -> bool {
-        todo!()
+        self.width.is_some() || self.borders.is_some() || self.fill.is_some() || self.padding.is_some() || self.vertical_alignment.is_some()
     }
 }
 
@@ -49,7 +51,27 @@ impl Env {
     /// continuations. A continuation or a legacy w:hMerge cell is refused: the
     /// logical cell is addressed by its restart, and hMerge is not modelled.
     pub(crate) fn logical_cell(&self, at: &str) -> std::result::Result<(TableTarget, Vec<Node>), gostd::Error> {
-        todo!()
+        let t = self.resolve_table(at)?;
+        let Some(cell) = t.cell else {
+            return Err(reject("not_found", "at", format!("{at} does not name a cell")));
+        };
+        let g = read_grid(t.table.expect("a resolved address names a table"));
+        let ri = t.row.map_or(-1, |row| g.row_index(row));
+        let ci = if ri >= 0 { g.rows[ri as usize].index(cell) } else { -1 };
+        if ci < 0 {
+            return Err(reject("unreadable_target", "at", format!("{at} is not a cell of a table row")));
+        }
+        let c = &g.rows[ri as usize].cells[ci as usize];
+        if c.merge == Vmerge::VmContinue {
+            return Err(reject("operation_failed", "at", format!("{at} is a vertical-merge continuation; address the merged cell by its first cell")));
+        }
+        if c.hmerge {
+            return Err(reject("operation_failed", "at", format!("{at} uses a legacy horizontal merge (w:hMerge); it cannot be edited")));
+        }
+        let Some((cells, _)) = g.vertical_run(ri, ci) else {
+            return Err(reject("unreadable_target", "at", format!("{at} is a vertical merge whose continuations span other grid columns")));
+        };
+        Ok((t, cells))
     }
 }
 
@@ -59,13 +81,53 @@ impl FormatCell {
     /// vertical merge, each recorded as a w:tcPrChange; direct mode accepts
     /// them. A cell with a pending property change is refused.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let (_, cells) = env.logical_cell(&self.at)?;
+        for &c in &cells {
+            if pending_record(docx_model::child_w(c, "tcPr"), "tcPrChange") {
+                return Err(reject("operation_failed", "at", format!("{} has a pending property change (w:tcPrChange); accept or reject it first", self.at)));
+            }
+        }
+        let f = &self.format;
+        let (main, _) = env.main()?;
+        let h = env.work().core().target(&main, &self.at, &cells);
+        for &c in &cells {
+            if docx_model::child_w(c, "tcPr").is_none() && !f.sets() {
+                continue;
+            }
+            let (tc_pr, created) = ensure_bag(&h, c, "tcPr")?;
+            let w = PropWriter { h: h.clone(), bag: Some(tc_pr) };
+            env.reviser().property(&h, tc_pr, &mut || f.apply(&w))?;
+            drop_if_empty(&h, tc_pr, created)?;
+        }
+        Ok(())
     }
 }
 
 impl CellFormat {
     /// apply writes the cell format into one w:tcPr.
     pub(crate) fn apply(&self, w: &PropWriter) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        if let Some(width) = &self.width {
+            w.width(w.bag, "tcW", width, "format.width.value")?;
+        }
+        if let Some(borders) = &self.borders {
+            w.borders("tcBorders", borders)?;
+        }
+        if let Some(padding) = &self.padding {
+            w.padding("tcMar", padding)?;
+        }
+        if let Some(fill) = &self.fill {
+            let n = w.ensure(w.bag, "shd")?;
+            if docx_model::attr(n, "val").is_none() {
+                w.set(n, "val", "clear")?;
+            }
+            w.set(n, "fill", fill.strip_prefix('#').unwrap_or(fill))?;
+            for a in ["themeFill", "themeFillTint", "themeFillShade"] {
+                w.unset(n, a)?;
+            }
+        }
+        if let Some(v) = &self.vertical_alignment {
+            w.val("vAlign", v)?;
+        }
+        w.clears(&self.clear, &CELL_CLEARS)
     }
 }
