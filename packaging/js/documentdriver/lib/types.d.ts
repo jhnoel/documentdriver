@@ -1,6 +1,7 @@
 // The types of what is the same for every format. The formats' own are
 // generated.
 
+import type { RunRequest, RunResponse } from "../embed.js";
 import type { ErrorCode } from "./codes.js";
 export type { ErrorCode };
 
@@ -60,6 +61,13 @@ export class Engine {
   help(format?: string, topic?: string, options?: CallOptions): Promise<string>;
   /** The format a document states: "docx", "pptx", "vsdx" or "xlsx". */
   recognise(source: Source, options?: CallOptions): Promise<string>;
+  /**
+   * Runs a request of embed.js, for a program that embeds a JavaScript
+   * engine; this engine's limits hold. The native program can read any
+   * file this process can: for scripts you do not trust, use an engine
+   * with wasm.
+   */
+  run(request: RunRequest, options?: CallOptions): Promise<RunResponse>;
 }
 
 /** The program's JSON result, under its own keys. */

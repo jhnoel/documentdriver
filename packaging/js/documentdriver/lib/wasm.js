@@ -19,7 +19,7 @@ export function wasmBackend(compile) {
     }), signal);
     signal?.throwIfAborted();
     /** @type {import("./wasi.js").WasmRequest} */
-    const request = { args: [], files: [], dirs: ["/doc", "/tmp"], dir: "/work", stdin, max };
+    const request = { args: [], files: [], dirs: ["/doc", "/tmp"], dir: "/work", stdin: typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin, max };
     request.args = args.map((a, i) => {
       if (typeof a === "string") return a;
       request.files.push([`/doc/${i}`, a]);

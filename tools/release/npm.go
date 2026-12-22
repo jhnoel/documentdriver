@@ -234,7 +234,7 @@ func verifyNpm(tgz []byte, pkg, version string) error {
 			return errors.New("documentdriver.wasm is no WebAssembly module")
 		}
 	case cli.ProgramName:
-		want = append(want[:2], "index.js", "index.d.ts", "lib/codes.d.ts")
+		want = append(want[:2], "index.js", "index.d.ts", "embed.js", "embed.d.ts", "lib/codes.d.ts")
 		for _, f := range formatNames() {
 			want = append(want, f+".js", f+".d.ts")
 		}

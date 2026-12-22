@@ -1,0 +1,36 @@
+// What embed.js is given by the program that embeds a JavaScript engine
+// (docs/js-sdk-design.md, section 6): a way to run documentdriver and, if
+// it likes, files and a fast hash. Nothing else of a platform is used.
+
+import { sha256 } from "./sha256.js";
+
+/** @param {import("../embed.js").Host} given */
+export function embeddedHost(given) {
+  if (typeof given?.run !== "function") throw new TypeError("the host is an object with a run function");
+  return {
+    /** @param {any} source @returns {Promise<Uint8Array>} */
+    async readFile(source) {
+      if (!given.readFile) throw new TypeError(`${JSON.stringify(String(source))} is a path, and there are no files here: pass the document's bytes`);
+      const bytes = await given.readFile(String(source));
+      if (!ArrayBuffer.isView(bytes)) throw new TypeError("the host's readFile gives a Uint8Array");
+      return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    },
+    /** @param {any} path @param {Uint8Array} bytes */
+    async writeFile(path, bytes) {
+      if (!given.writeFile) throw new TypeError(`cannot save to ${JSON.stringify(String(path))}: there are no files here; use toBytes()`);
+      await given.writeFile(String(path), bytes);
+    },
+    /** @param {Uint8Array} bytes @returns {Promise<string>} */
+    async sha256(bytes) { return given.sha256 ? given.sha256(bytes) : sha256(bytes); },
+    /** @type {((path: string) => string) | undefined} */
+    absolute: undefined,
+    /** @param {import("./core.js").Settings} options @returns {import("./core.js").Backend} */
+    createBackend(options) {
+      if (options.wasm) throw new TypeError("wasm is no setting here: the host runs the program");
+      return async ({ signal, ...request }) => {
+        signal?.throwIfAborted();
+        return given.run(request);
+      };
+    },
+  };
+}

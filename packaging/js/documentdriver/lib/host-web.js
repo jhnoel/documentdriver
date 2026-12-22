@@ -1,6 +1,7 @@
 // What a browser, a web worker or an edge runtime provides: no files and
 // no processes, so the engine is the WebAssembly build.
 
+export { platformSha256 as sha256 } from "./sha256.js";
 import { wasmBackend } from "./wasm.js";
 
 /** The bytes of a source that names a file: none can be, here. @param {string | URL} source @returns {Promise<Uint8Array>} */

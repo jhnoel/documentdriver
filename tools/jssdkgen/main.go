@@ -6,9 +6,10 @@
 //	<format>.js      the format's methods, as a table lib/core.js runs
 //	<format>.d.ts    their types, and one type per operation of a plan
 //	lib/codes.d.ts   the contract's error codes
+//	embed.js         the package as one script, from its modules and tables
 //
 // Run it from anywhere in the repository after changing a command, a
-// flag, an operation or a plan field: go run ./tools/jssdkgen (or make
+// flag, an operation, a plan field or a module embed.js is made of: go run ./tools/jssdkgen (or make
 // jssdk-gen). With -check it writes nothing and fails if a committed
 // file is stale. The design is docs/js-sdk-design.md.
 package main
@@ -48,6 +49,11 @@ func outputs() (map[string][]byte, error) {
 		files[tree.Dir+f.Name+".js"] = []byte(tree.Marker + module(f.Name, ms))
 		files[tree.Dir+f.Name+".d.ts"] = []byte(tree.Marker + types)
 	}
+	script, err := embed()
+	if err != nil {
+		return nil, err
+	}
+	files[tree.Dir+"embed.js"] = []byte(tree.Marker + script)
 	codes, err := docgen.ErrorCodes()
 	if err != nil {
 		return nil, err

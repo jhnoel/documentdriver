@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { EngineFailure } from "./errors.js";
 import { nativeBackend } from "./native.js";
 import { VERSION } from "./version.js";
+export { platformSha256 as sha256 } from "./sha256.js";
 import { wasmBackend } from "./wasm.js";
 
 const require = createRequire(import.meta.url);

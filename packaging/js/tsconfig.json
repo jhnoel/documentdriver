@@ -15,5 +15,6 @@
     "noEmit": true,
     "skipLibCheck": false
   },
-  "include": ["documentdriver", "tests"]
+  "include": ["documentdriver", "tests"],
+  "exclude": ["documentdriver/embed.js"]
 }

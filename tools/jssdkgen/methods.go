@@ -233,8 +233,8 @@ func union(values []string) string {
 	return strings.Join(quoted, " | ")
 }
 
-// module returns the JavaScript of a format: its table, and what
-// lib/core.js makes of it.
+// module returns the module of a format: what lib/core.js makes of its
+// table, under the names it exports.
 func module(format string, ms []method) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nimport { defineFormat } from \"./lib/core.js\";\n\nexport const { Document, open, help")
@@ -243,7 +243,15 @@ func module(format string, ms []method) string {
 			b.WriteString(", " + m.name)
 		}
 	}
-	fmt.Fprintf(&b, " } = /** @type {any} */ (defineFormat(%q, [\n", format)
+	b.WriteString(" } = /** @type {any} */ (" + definition(format, ms) + ");\n")
+	return b.String()
+}
+
+// definition returns the call of lib/core.js that makes a format from
+// its table.
+func definition(format string, ms []method) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "defineFormat(%q, [\n", format)
 	for _, m := range ms {
 		fmt.Fprintf(&b, "  { name: %q, command: %q, shape: %q, args: [", m.name, m.command, m.shape)
 		for i, a := range m.args {
@@ -259,7 +267,7 @@ func module(format string, ms []method) string {
 		}
 		b.WriteString(" },\n")
 	}
-	b.WriteString("]));\n")
+	b.WriteString("])")
 	return b.String()
 }
 

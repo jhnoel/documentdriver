@@ -63,7 +63,7 @@ async function readIfMade(path) {
 
 /**
  * Runs the program to its end, which comes early past a limit.
- * @param {string} binary @param {string[]} args @param {{cwd: string, env: Record<string, string>}} place @param {Uint8Array} stdin
+ * @param {string} binary @param {string[]} args @param {{cwd: string, env: Record<string, string>}} place @param {string | Uint8Array} stdin
  * @param {{max: number, timeout: number, signal?: AbortSignal}} limits
  * @returns {Promise<{over: boolean, code: number, stdout: Uint8Array, stderr: Uint8Array}>}
  */

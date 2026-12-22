@@ -11,6 +11,7 @@
     "./pptx": { "types": "./pptx.d.ts", "default": "./pptx.js" },
     "./vsdx": { "types": "./vsdx.d.ts", "default": "./vsdx.js" },
     "./xlsx": { "types": "./xlsx.d.ts", "default": "./xlsx.js" },
+    "./embed.js": { "types": "./embed.d.ts", "default": "./embed.js" },
     "./package.json": "./package.json"
   },
   "imports": {

@@ -78,6 +78,41 @@ makes it the engine for plans you do not trust, in Node as well:
 `new Engine({ wasm: true })`. It cannot run LibreOffice, which `recalc`
 and most rendering need.
 
+## Inside another JavaScript engine
+
+A sandbox such as QuickJS, itself often compiled to WebAssembly, has the
+language and nothing else: no modules, `fetch`, `crypto` or
+`WebAssembly`. For it there is `documentdriver/embed.js`, the same
+package as one script. Its text evaluates to a function of a host object
+that you provide; `run` is all it needs:
+
+```js
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { Engine } from "documentdriver";
+import { QuickJS } from "quickjs-wasi";
+
+const file = async (name) => readFile(createRequire(import.meta.url).resolve(name));
+const engine = new Engine({ wasm: true }); // reaches nothing but what a call is given
+
+const vm = await QuickJS.create({ wasm: await file("quickjs-wasi/quickjs.wasm") });
+const run = vm.newFunction("run", (request) => vm.hostToHandle(engine.run(vm.dump(request))));
+vm.setProp(vm.global, "run", run);
+vm.evalCode(`globalThis.documentdriver = (${await file("documentdriver/embed.js")}\n)({ run })`);
+// Scripts now have documentdriver.docx.open(bytes), and the rest.
+```
+
+`readFile(path)` and `writeFile(path, bytes)` in the host make
+`open("a.docx")` and `save("b.docx")` work, on whatever files you mean by
+that. `sha256(bytes)`, giving hexadecimal, spares the interpreter the
+hash of each document opened (about a second per megabyte). The types
+are in `embed.d.ts`. Where the host is not JavaScript, write `run`
+yourself: it is one command line, with bytes where the paths of files go.
+
+With the native engine as `run`, a script can read any document or image
+the host process can, by naming its path in a request or a plan. For
+scripts you do not trust use the WebAssembly build.
+
 ## Bundling for Node
 
 Leave `documentdriver` and `@documentdriver/*` out of a server bundle

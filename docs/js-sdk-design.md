@@ -50,6 +50,8 @@ differs, and why.
 | `lib/host-node.js`, `lib/host-web.js` | What the platform has; `package.json` `imports` chooses one as `#host` |
 | `lib/native.js` | A call as a process |
 | `lib/wasm.js`, `lib/wasi.js` | A call as a WebAssembly instance, over a file system in memory |
+| `embed.js` | Generated: the package as one script for an embedded engine (section 6) |
+| `lib/host-embed.js`, `embed.d.ts` | What `embed.js` asks of its host |
 | `lib/version.js` | The version, which the release writes; right in a bundle, where package.json is another's |
 | `lib/types.d.ts` | The types that are the same for every format |
 
@@ -101,10 +103,37 @@ the type words of plan fields in `tools/jssdkgen/types.go`.
 
 ## 5. Tests and release
 
-- `make jssdk` (a `make ci` step): the tests on both engines, and `tsc`
+- `make jssdk` (a `make ci` step): the tests on both engines, `embed.js` in
+  QuickJS compiled to WebAssembly, and `tsc`
   over the sources, the tests and `tests/types.ts`, which holds what the
   types must refuse. Needs Node 20 or later.
 - `make release` also writes the npm packages; `make jssdk-smoke` installs
   them offline and runs them. Not automated: a browser. The Vite build of
   the packed packages was run in Chromium by hand, on a page and in a Web
   Worker. Untested: Windows, macOS, Deno, Safari and Firefox.
+
+## 6. Inside an embedded engine
+
+Agents' scripts run in small sandboxed interpreters ("code mode"), of
+which QuickJS, native or compiled for WASI, is the one this is built for.
+It has the language and none of a platform, and no WebAssembly, so the
+engine cannot run inside it: the host runs it.
+
+- **The seam is the backend.** What `lib/native.js` and `lib/wasm.js`
+  implement is what `embed.js` asks of its host as `run`: a command line
+  with bytes in place of paths, and the exit code, the output and the
+  file back. A host in another language needs no table of commands.
+  `Engine.run` answers it in JavaScript.
+- **Text stays text.** Plans, HTML and JSON results cross as strings;
+  only documents, files and `xmlBytes` as bytes (`binary` in the
+  request). An interpreter has no fast UTF-8 decoder of its own.
+- **Optional host functions** are files (`readFile`, `writeFile`), which
+  make paths work, and `sha256`: `base` is needed only when a document is
+  opened, since a result carries the base of the document it made.
+- **One script.** `tools/jssdkgen` joins the modules and the tables
+  without comments; its value is a function, so it needs neither a module
+  loader nor a global. It uses nothing outside ECMAScript
+  except, for `xmlBytes` from a host that ignores `binary`, `TextEncoder`.
+- **Trust.** The guest chooses the command line. Over the native engine it
+  can name any path the host process can read, so a host of untrusted
+  scripts runs the WebAssembly build, which has only the call's files.

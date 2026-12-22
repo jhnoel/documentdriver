@@ -275,22 +275,24 @@ jssdk-gen:
 
 # jssdk tests the JavaScript SDK from the checkout: its tests
 # (packaging/js/tests), each on the native program and on the
-# WebAssembly build, both built here, and tsc over the package and the
+# WebAssembly build, both built here, and embed.js in QuickJS compiled to
+# WebAssembly (quickjs-wasi), and tsc over the package and the
 # tests, which so also check the published types. Both parts run at
 # once, each into its log in bin/jssdk. Needs Node 20 or later, and the
-# network once for the pinned TypeScript. It writes only into the
+# network once for the pinned npm tools. It writes only into the
 # gitignored bin/.
 TYPESCRIPT_VERSION = 6.0.2
 NODE_TYPES_VERSION = 22.19.1
+QUICKJS_WASI_VERSION = 3.10.0
 JSSDK = $(BIN)/jssdk
 
 jssdk: build
 	@command -v node >/dev/null && command -v npm >/dev/null || { echo "node and npm are required"; exit 1; }
 	@mkdir -p "$(JSSDK)"
 	GOOS=wasip1 GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$(JSSDK)/documentdriver.wasm" ./cmd/documentdriver
-	@[ "$$(cat "$(JSSDK)/tools" 2>/dev/null)" = "$(TYPESCRIPT_VERSION) $(NODE_TYPES_VERSION)" ] || { \
-		npm install --silent --no-save --no-audit --no-fund --ignore-scripts --prefix "$(JSSDK)" typescript@$(TYPESCRIPT_VERSION) @types/node@$(NODE_TYPES_VERSION) && \
-		echo "$(TYPESCRIPT_VERSION) $(NODE_TYPES_VERSION)" >"$(JSSDK)/tools"; }
+	@[ "$$(cat "$(JSSDK)/tools" 2>/dev/null)" = "$(TYPESCRIPT_VERSION) $(NODE_TYPES_VERSION) $(QUICKJS_WASI_VERSION)" ] || { \
+		npm install --silent --no-save --no-audit --no-fund --ignore-scripts --prefix "$(JSSDK)" typescript@$(TYPESCRIPT_VERSION) @types/node@$(NODE_TYPES_VERSION) quickjs-wasi@$(QUICKJS_WASI_VERSION) && \
+		echo "$(TYPESCRIPT_VERSION) $(NODE_TYPES_VERSION) $(QUICKJS_WASI_VERSION)" >"$(JSSDK)/tools"; }
 	@export DOCUMENTDRIVER_BINARY="$(BIN)/documentdriver" DOCUMENTDRIVER_WASM="$(JSSDK)/documentdriver.wasm"; \
 	node --test --test-reporter=spec packaging/js/tests/*.test.js >"$(JSSDK)/tests.log" 2>&1 & tests=$$!; \
 	{ "$(JSSDK)/node_modules/.bin/tsc" -p packaging/js && "$(JSSDK)/node_modules/.bin/tsc" -p packaging/js/tests; } >"$(JSSDK)/types.log" 2>&1 & types=$$!; \
