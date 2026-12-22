@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use xlsx_model::{REF_NAME, REF_TABLE, Ref, parse_ref};
 use xlsx_ops::{Unit, UnitKind};
-use xlsx_read::{CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions, TableEntry, WorkbookResult};
+use xlsx_read::{CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions, TableEntry, WorkbookResult};
 
 /// finishUnits fills res.Changed from res.Units, read back from data (the
 /// package as the plan leaves it): a range as {"id", "cells"} with cells
@@ -19,19 +19,21 @@ use xlsx_read::{CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions, 
 /// res.ChangedIDs beside res.Changed as each unit's id.
 /// A unit read cannot show (a range on a sheet the plan later
 /// deleted, a name a later op deleted) is left out. The workbook is read
-/// once for names and tables and once per range (each read.Cells opens it from the
-/// bytes and tokenizes the range's sheet up to the range's last row and
+/// once for names and tables and once for the ranges (CellsReader; each
+/// range tokenizes the range's sheet up to the range's last row and
 /// the units stored after the rows, which --limit counts, lexing the rows
 /// between: CellsOnly, since the gate has scanned the output in full).
 pub(crate) fn finish_units(res: &mut ApplyResult, data: &[u8]) -> Result<()> {
     res.changed = Vec::with_capacity(res.units.len());
     res.changed_ids = Vec::with_capacity(res.units.len());
     let read = OnceCell::new();
+    let opt = ReadOptions::default();
+    let ranges = CellsReader::new(data, &opt);
     let book = || -> Result<&WorkbookResult> {
         if let Some(wb) = read.get() {
             return Ok(wb);
         }
-        let wb = xlsx_read::workbook(data, &ReadOptions::default())?;
+        let wb = xlsx_read::workbook(data, &opt)?;
         Ok(read.get_or_init(|| wb))
     };
     let mut names = None;
@@ -40,7 +42,7 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &[u8]) -> Result<()> {
         let shown = match u.kind {
             UnitKind::UnitRange => {
                 let req = CellsRequest { range: u.id.clone(), limit: DEFAULT_LIMIT, cells_only: true, ..Default::default() };
-                let Ok(c) = xlsx_read::cells(data, &req, &ReadOptions::default()) else {
+                let Ok(c) = ranges.cells(&req) else {
                     continue;
                 };
                 cli::marshal(&RangeUnit { id, cells: c.cells, truncated: c.truncated })?
@@ -206,8 +208,9 @@ pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &[u8], output: &[u8]
     if kinds.is_empty() {
         return Ok(());
     }
-    let mut was = ShownReader { data: input, wb: None };
-    let mut now = ShownReader { data: output, wb: None };
+    let opt = ReadOptions::default();
+    let mut was = ShownReader { data: input, wb: None, ranges: CellsReader::new(input, &opt) };
+    let mut now = ShownReader { data: output, wb: None, ranges: CellsReader::new(output, &opt) };
     keep_changed(res, |id, _| {
         let Some(&kind) = kinds.get(id) else {
             return Ok(true);
@@ -223,6 +226,7 @@ pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &[u8], output: &[u8]
 pub(crate) struct ShownReader<'a> {
     pub(crate) data: &'a [u8],
     pub(crate) wb: Option<WorkbookResult>,
+    pub(crate) ranges: CellsReader<'a>,
 }
 
 impl ShownReader<'_> {
@@ -232,7 +236,7 @@ impl ShownReader<'_> {
     pub(crate) fn shown(&mut self, kind: UnitKind, id: &str) -> Result<Option<Vec<u8>>> {
         if kind == UnitKind::UnitRange {
             let req = CellsRequest { range: id.into(), limit: DEFAULT_LIMIT, ..Default::default() };
-            let Ok(c) = xlsx_read::cells(self.data, &req, &ReadOptions::default()) else {
+            let Ok(c) = self.ranges.cells(&req) else {
                 return Ok(None);
             };
             return cli::marshal(&LinkRange { cells: c.cells, truncated: c.truncated, hyperlinks: c.hyperlinks }).map(Some);
