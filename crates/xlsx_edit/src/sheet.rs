@@ -1204,6 +1204,7 @@ impl Sheet {
             }
             let (i, found) = find_row(&ix, r.num);
             if found {
+                self.hold_places(&*self.locate(r.num)?, &mut r.cells);
                 self.patch_row(p, &r)?;
                 continue;
             }

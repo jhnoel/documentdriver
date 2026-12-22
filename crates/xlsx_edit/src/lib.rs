@@ -60,6 +60,7 @@
 
 mod borderkernel;
 mod cell;
+mod cellplaces;
 mod cellxml;
 mod comments;
 mod defaultstyles;
