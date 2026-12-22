@@ -266,3 +266,25 @@ func TestReplaceMultiBranchCounts(t *testing.T) {
 		t.Error("branches with different match counts accepted")
 	}
 }
+
+// TestOddNames checks that a typeface and a scheme colour whose stored
+// names hold CSS syntax show as one name each, and that the typeface
+// shown writes nothing when it is set again.
+func TestOddNames(t *testing.T) {
+	run := func(pr string) string {
+		return sp(`<p:txBody><a:bodyPr/><a:p><a:r><a:rPr>` + pr + `</a:rPr><a:t>a</a:t></a:r></a:p></p:txBody>`)
+	}
+	f := newFake(t, run(`<a:solidFill><a:schemeClr val="accent1);x:y("/></a:solidFill>`))
+	if got, want := f.html(0), `<p><span data-color="accent1);x:y( #?">a</span></p>`; got != want {
+		t.Errorf("scheme colour\n got %s\nwant %s", got, want)
+	}
+	f = newFake(t, run(`<a:latin typeface="Q\'&#10;;x:y"/>`))
+	before, h := f.xml(0), f.html(0)
+	if want := `<p><span style="font-family:'Q\\\'\a ;x:y'">a</span></p>`; h != want {
+		t.Fatalf("typeface\n got %s\nwant %s", h, want)
+	}
+	mustSet(t, f, h)
+	if f.replaces != 0 || f.xml(0) != before {
+		t.Errorf("identity set wrote %s", f.xml(0))
+	}
+}

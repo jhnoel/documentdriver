@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/htmlx"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 )
@@ -188,8 +189,12 @@ func (c Color) spec() string {
 	return strings.Join(parts, " ")
 }
 
-// plain reports whether the colour shows as a CSS variable.
-func (c Color) plain() bool { return c.Kind == "scheme" && len(c.Mods) == 0 }
+// plain reports whether the colour shows as a CSS variable: an unmodified
+// scheme colour with a name a variable can have.
+func (c Color) plain() bool {
+	_, ok := htmlx.VarRef(c.Val)
+	return ok && c.Kind == "scheme" && len(c.Mods) == 0
+}
 
 // dataColor is the colour in data-color form: the spec, followed by the
 // displayed hex (or #? when unknown) unless it is a plain sRGB colour.
@@ -363,7 +368,8 @@ func renderPara(w *strings.Builder, p Para, tag string, hex bool, at string) {
 // colour as written in the data attribute.
 func colorCSS(prop, data string, c Color, hex bool, styles, attrs *[]string) {
 	if c.plain() {
-		*styles = append(*styles, prop+":var(--"+c.Val+")")
+		ref, _ := htmlx.VarRef(c.Val)
+		*styles = append(*styles, prop+":"+ref)
 		return
 	}
 	if hex && c.Hex != "" {
@@ -504,10 +510,12 @@ func eqRef(at string, r Run) string {
 // with + that no CSS variable can name ("+mj lt", a defect a file may
 // store) is quoted too, so the value reads back as stored.
 func fontCSS(tf string) string {
-	if strings.HasPrefix(tf, "+") && reVar.MatchString("var(--"+tf[1:]+")") {
-		return "var(--" + tf[1:] + ")"
+	if name, theme := strings.CutPrefix(tf, "+"); theme {
+		if ref, ok := htmlx.VarRef(name); ok {
+			return ref
+		}
 	}
-	return "'" + cssStr(tf) + "'"
+	return htmlx.QuoteName(tf)
 }
 
 // canonical merges adjacent runs that show nothing but the same language
@@ -617,9 +625,4 @@ func shownText(s string) string {
 // attrEsc escapes s for a double-quoted HTML attribute value.
 func attrEsc(s string) string {
 	return strings.ReplaceAll(xmlText(s), `"`, "&quot;")
-}
-
-// cssStr escapes s for use inside a quoted CSS string.
-func cssStr(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `'`, `\'`)
 }

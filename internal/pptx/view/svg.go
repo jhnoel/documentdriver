@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/htmlx"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 	"github.com/jhnoel/documentdriver/internal/pptx/model"
 	"github.com/jhnoel/documentdriver/internal/pptx/show"
@@ -116,7 +117,7 @@ func SVG(s *model.Slide, o Options) ([]byte, error) {
 		css = append(css, "--"+k+": "+s.Colors[k])
 	}
 	for _, k := range slices.Sorted(maps.Keys(s.Fonts)) {
-		css = append(css, "--"+strings.TrimPrefix(k, "+")+": '"+strings.ReplaceAll(s.Fonts[k], "'", `\'`)+"'")
+		css = append(css, "--"+strings.TrimPrefix(k, "+")+": "+htmlx.QuoteName(s.Fonts[k]))
 	}
 	w.b.WriteString("  <style>:root { " + escText(strings.Join(css, "; ")) + " }</style>\n")
 	if len(w.arrows) > 0 {
@@ -171,9 +172,10 @@ func markerID(a *model.Arrow) string {
 // paint returns the SVG paint for a colour and, when the CSS value does
 // not carry the colour as written, the data attribute value that does.
 func paint(c *model.Color) (value, data string) {
+	ref, ok := htmlx.VarRef(c.Val)
 	switch {
-	case c.Kind == "scheme" && len(c.Mods) == 0:
-		return "var(--" + c.Val + ")", ""
+	case ok && c.Kind == "scheme" && len(c.Mods) == 0:
+		return ref, ""
 	case c.Kind == "srgb" && len(c.Mods) == 0:
 		return "#" + c.Val, ""
 	}
