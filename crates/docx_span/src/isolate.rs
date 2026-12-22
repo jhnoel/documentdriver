@@ -1,9 +1,9 @@
 use crate::*;
-use ooxml_tree::Document;
+use docx_model::{LeafKind, Segment};
+use gostd::errorf;
+use ooxml_edit::Handle;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::collections::{HashMap, HashSet};
 
 gostd::sentinel! {
     /// ErrAlternateContent is a span end inside an mc:AlternateContent:
@@ -32,8 +32,15 @@ gostd::sentinel! {
     pub fn err_run_order = "span: a span end splits a run whose properties follow its content"
 }
 
+// Isolation refusals are about the document, not the engine: an
+// operation reports them as its own error (the span cannot be made whole
+// elements without rewriting markup), and the document is unchanged.
+
+/// An allocator of revision ids, when the caller has one.
+pub type Ids<'a> = Option<&'a dyn Fn() -> std::result::Result<String, gostd::Error>>;
+
 /// Isolated is a span whose ends are element boundaries.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Isolated {
     pub span: Span,
     /// Units are the maximal elements wholly inside the span, in document
@@ -59,60 +66,144 @@ pub struct Isolated {
 /// record a pending format change (w:rPrChange) gives the copy in its new
 /// half a fresh id, so the two records do not share one. Without it the
 /// copy keeps the id.
-pub fn isolate(h: &ooxml_edit::Handle, s: Span, ids: &[Rc<dyn Fn() -> std::result::Result<String, gostd::Error>>]) -> std::result::Result<Isolated, gostd::Error> {
-    todo!()
+pub fn isolate(h: &Handle, s: Span, ids: Ids) -> std::result::Result<Isolated, gostd::Error> {
+    let para = read(s.para);
+    let n = para.len();
+    if s.start < 0 || s.end < s.start || s.end > n {
+        let e = err_range();
+        return Err(errorf!(wrap e; "{e}: [{}, {}) of {n} characters", s.start, s.end));
+    }
+    // Every refusal is found before anything changes.
+    mixed(&para, s)?;
+    for dry in [true, false] {
+        cut(h, ids, s.para, s.end, true, dry)?;
+        if !s.empty() {
+            cut(h, ids, s.para, s.start, false, dry)?;
+        }
+    }
+    let units = if s.empty() { Vec::new() } else { units_of(&read(s.para), s)? };
+    Ok(Isolated { span: s, units })
 }
 
 /// cut makes all-view offset off a run boundary. end says which side is
 /// the span's inside: the characters before off (an end) or after it (a
 /// start); markers at off go to the other side.
 /// With dry set it only checks that the split is possible.
-pub(crate) fn cut(h: &ooxml_edit::Handle, ids: Option<&mut dyn FnMut() -> std::result::Result<String, gostd::Error>>, p: Node, off: i64, end: bool, dry: bool) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn cut(h: &Handle, ids: Ids, p: Node, off: i64, end: bool, dry: bool) -> std::result::Result<(), gostd::Error> {
+    let segs = read(p).segs;
+    if let Some(s) = segs.iter().find(|s| s.start < off && off < s.end) {
+        return split_inside(h, ids, p, s, off, dry);
+    }
+    let before = segs.iter().rfind(|s| s.start < s.end && s.end == off);
+    let after = segs.iter().find(|s| s.start < s.end && s.start == off);
+    match (before, after) {
+        (Some(s), _) if end => split_around(h, ids, p, s, true, dry),
+        (_, Some(s)) => split_around(h, ids, p, s, false, dry),
+        (Some(s), None) => split_around(h, ids, p, s, true, dry),
+        (None, None) => Ok(()),
+    }
 }
 
 /// isRPr reports whether n is a run properties element.
-pub(crate) fn is_r_pr(n: impl Into<Option<Node>>) -> bool {
-    todo!()
+pub(crate) fn is_r_pr(n: Node) -> bool {
+    docx_model::is_w(n, "rPr")
 }
 
 /// splittable checks that splitting run before child index at rewrites
 /// only known content: no element the taxonomy does not name encloses the
 /// run (below the paragraph), and the run's properties, if any, come before
 /// at so both halves keep them.
-pub(crate) fn splittable(run: Node, p: Node, at: i64) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn splittable(run: Node, p: Node, at: usize) -> std::result::Result<(), gostd::Error> {
+    if in_alternate(run, p) {
+        return Err(err_alternate_content());
+    }
+    if above(run, p).any(|a| docx_model::classify(a) == LeafKind::KindUnknown) {
+        return Err(err_unknown());
+    }
+    if run.children().into_iter().skip(at).any(is_r_pr) {
+        return Err(err_run_order());
+    }
+    Ok(())
 }
 
 /// runChild returns the child of run that holds leaf.
 pub(crate) fn run_child(run: Node, leaf: Node) -> Option<Node> {
-    todo!()
+    std::iter::successors(Some(leaf), |c| c.parent()).find(|c| c.parent() == Some(run))
+}
+
+/// above yields the ancestors of n below top, nearest first.
+fn above(n: Node, top: Node) -> impl Iterator<Item = Node> {
+    std::iter::successors(n.parent(), |a| a.parent()).take_while(move |&a| a != top)
 }
 
 /// inAlternate reports whether an mc:AlternateContent lies on the path
 /// from n up to (not including) top.
 pub(crate) fn in_alternate(n: Node, top: Node) -> bool {
-    todo!()
+    above(n, top).any(|a| docx_model::is_local(a, "AlternateContent"))
 }
 
 /// splitAround splits leaf s's run right after the run child holding it
 /// (after) or right before it, when the run holds other content on that
 /// side. A leaf outside any run (an equation) is already a boundary.
-pub(crate) fn split_around(h: &ooxml_edit::Handle, ids: Option<&mut dyn FnMut() -> std::result::Result<String, gostd::Error>>, p: Node, s: &docx_model::Segment, after: bool, dry: bool) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn split_around(h: &Handle, ids: Ids, p: Node, s: &Segment, after: bool, dry: bool) -> std::result::Result<(), gostd::Error> {
+    let Some(run) = s.run else {
+        return Ok(());
+    };
+    let child = run_child(run, s.leaf);
+    let kids = run.children();
+    let Some(i) = kids.iter().position(|&k| Some(k) == child) else {
+        return Ok(());
+    };
+    let (rest, at) = if after { (&kids[i + 1..], i + 1) } else { (&kids[..i], i) };
+    if !rest.iter().any(|&c| docx_model::is_element(c) && !is_r_pr(c)) {
+        return Ok(());
+    }
+    splittable(run, p, at)?;
+    if dry {
+        return Ok(());
+    }
+    let right = h.split_at(run, at as i64, Some(&mut is_r_pr))?;
+    renumber_copy(h, ids, right)
 }
 
 /// splitInside splits text leaf s at all-view offset off, then its run
 /// between the halves. A leaf outside a run is stray, with no offsets
 /// (model.BuildSegments), or a one-character equation: never split.
-pub(crate) fn split_inside(h: &ooxml_edit::Handle, ids: Option<&mut dyn FnMut() -> std::result::Result<String, gostd::Error>>, p: Node, s: &docx_model::Segment, off: i64, dry: bool) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn split_inside(h: &Handle, ids: Ids, p: Node, s: &Segment, off: i64, dry: bool) -> std::result::Result<(), gostd::Error> {
+    if in_alternate(s.leaf, p) {
+        return Err(err_alternate_content());
+    }
+    // Nested below the run, or text the read model normalises
+    // differently (a CR in CDATA): no split point to trust.
+    let Some(run) = s.run.filter(|&r| s.leaf.parent() == Some(r) && s.leaf.text() == s.text) else {
+        return Err(err_nested_leaf());
+    };
+    let index_in_run = |n: Node| run.children().iter().position(|&k| k == n).unwrap_or(0);
+    // The run splits right after the leaf's left half.
+    splittable(run, p, index_in_run(s.leaf) + 1)?;
+    if dry {
+        return Ok(());
+    }
+    let b: usize = s.text.chars().take((off - s.start) as usize).map(char::len_utf8).sum();
+    let right = h.split_text(s.leaf, b as i64)?;
+    for half in [s.leaf, right] {
+        preserve_space(h, half)?;
+    }
+    let half = h.split_at(run, index_in_run(right) as i64, Some(&mut is_r_pr))?;
+    renumber_copy(h, ids, half)
 }
 
 /// preserveSpace marks a text half whose text starts or ends with white
 /// space xml:space="preserve", as Word needs to keep it.
-pub(crate) fn preserve_space(h: &ooxml_edit::Handle, t: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn preserve_space(h: &Handle, t: Node) -> std::result::Result<(), gostd::Error> {
+    let s = t.text();
+    if s.is_empty() || gostd::strings::trim_space(&s) == s {
+        return Ok(());
+    }
+    if t.attr("xml:space").is_some_and(|v| v == "preserve") {
+        return Ok(());
+    }
+    h.set_node_attr(t, "xml:space", "preserve")
 }
 
 /// mixed refuses a span that would cut an element the engine may not
@@ -120,24 +211,325 @@ pub(crate) fn preserve_space(h: &ooxml_edit::Handle, t: impl Into<Option<Node>>)
 /// an outside part. Run splits create siblings, so this holds before and
 /// after them.
 pub(crate) fn mixed(p: &Para, s: Span) -> std::result::Result<(), gostd::Error> {
-    todo!()
+    if s.empty() {
+        return Ok(());
+    }
+    // The elements around characters inside the span, in document order,
+    // and those around characters outside it.
+    let (mut inside, mut seen, mut outside) = (Vec::new(), HashSet::new(), HashSet::new());
+    for g in p.segs.iter().filter(|g| g.start != g.end) {
+        let is_in = g.start >= s.start && g.end <= s.end;
+        for a in above(g.leaf, p.node) {
+            if !is_in {
+                outside.insert(a);
+            } else if seen.insert(a) {
+                inside.push(a);
+            }
+        }
+    }
+    for a in inside.into_iter().filter(|a| outside.contains(a)) {
+        if docx_model::is_local(a, "AlternateContent") || in_alternate(a, p.node) {
+            return Err(err_alternate_content());
+        }
+        if docx_model::classify(a) == LeafKind::KindUnknown {
+            return Err(err_unknown());
+        }
+    }
+    Ok(())
 }
 
 /// HoldsStray reports whether a stray segment of p (content read does not
 /// show, model.ShownStray) stands between two characters of span s: a
 /// text operation never takes it in (ruling B89).
 pub fn holds_stray(p: &Para, s: Span) -> bool {
-    todo!()
+    p.segs.iter().any(|g| g.stray && s.start < g.start && g.start < s.end)
+}
+
+/// Count is how many of an element's characters are inside a span and
+/// how many outside it, by segment.
+#[derive(Copy, Clone, Default)]
+struct Count {
+    inside: i64,
+    outside: i64,
+}
+
+/// collect_units appends the maximal elements below n that are wholly
+/// inside the span, or hold no character (true), to ents, in document
+/// order.
+fn collect_units(n: Node, counts: &HashMap<Node, Count>, ents: &mut Vec<(Node, bool)>) -> std::result::Result<(), gostd::Error> {
+    for c in n.elements() {
+        let kind = docx_model::classify(c);
+        if kind == LeafKind::KindProps || kind == LeafKind::KindStory {
+            continue;
+        }
+        match counts.get(&c) {
+            None => ents.push((c, true)),
+            Some(k) if k.outside == 0 => ents.push((c, false)),
+            Some(k) if k.inside > 0 => {
+                if docx_model::is_local(c, "AlternateContent") {
+                    return Err(err_alternate_content());
+                }
+                if kind == LeafKind::KindUnknown {
+                    return Err(err_unknown());
+                }
+                collect_units(c, counts, ents)?;
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(())
 }
 
 /// unitsOf returns the maximal elements wholly inside span s of an isolated
 /// paragraph.
 pub(crate) fn units_of(p: &Para, s: Span) -> std::result::Result<Vec<Node>, gostd::Error> {
-    todo!()
+    let mut counts: HashMap<Node, Count> = HashMap::new();
+    for g in p.segs.iter().filter(|g| g.start != g.end) {
+        let inside = g.start >= s.start && g.end <= s.end;
+        for a in std::iter::once(g.leaf).chain(above(g.leaf, p.node)) {
+            let c = counts.entry(a).or_default();
+            if inside {
+                c.inside += 1;
+            } else {
+                c.outside += 1;
+            }
+        }
+    }
+    let mut ents = Vec::new();
+    collect_units(p.node, &counts, &mut ents)?;
+    // The zero-width elements before the first unit and after the last stay
+    // outside.
+    let Some(first) = ents.iter().position(|&(_, zero)| !zero) else {
+        return Ok(Vec::new());
+    };
+    let last = ents.iter().rposition(|&(_, zero)| !zero).unwrap_or(first);
+    Ok(ents[first..=last].iter().map(|&(n, _)| n).collect())
 }
 
 /// renumberCopy gives the pending format change in run's properties (a
 /// copy a split made) a fresh revision id from ids, when ids is set.
-pub(crate) fn renumber_copy(h: &ooxml_edit::Handle, ids: Option<&mut dyn FnMut() -> std::result::Result<String, gostd::Error>>, run: Node) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn renumber_copy(h: &Handle, ids: Ids, run: Node) -> std::result::Result<(), gostd::Error> {
+    let Some(ids) = ids else {
+        return Ok(());
+    };
+    let Some(ch) = docx_model::child_w(run, "rPr").and_then(|rpr| docx_model::child_w(rpr, "rPrChange")) else {
+        return Ok(());
+    };
+    for a in ch.attrs() {
+        if a.name == "id" || a.name.ends_with(":id") && !a.name.starts_with("xmlns:") {
+            return h.set_node_attr(ch, &a.name, &ids()?);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::select::tests::one;
+    use docx_model::View;
+
+    fn handle(x: &docx_model::XML) -> std::rc::Rc<Handle> {
+        ooxml_edit::private(&docx_edit::format(), x.root().unwrap())
+    }
+
+    fn xml(n: Node) -> String {
+        String::from_utf8(n.bytes()).unwrap()
+    }
+
+    // The run shapes: an end inside text, between leaves of one run, around
+    // objects, inside wrappers, and markers at the edges.
+    #[test]
+    fn isolate_makes_whole_elements() {
+        for (name, body, start, end, units, text) in [
+            (
+                "inside text",
+                "<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>hello world</w:t></w:r></w:p>",
+                2,
+                7,
+                "<w:r><w:rPr><w:b/></w:rPr><w:t>llo w</w:t></w:r>",
+                "llo w",
+            ),
+            (
+                "space at a split",
+                "<w:p><w:r><w:t>hello world</w:t></w:r></w:p>",
+                5,
+                11,
+                r#"<w:r><w:t xml:space="preserve"> world</w:t></w:r>"#,
+                " world",
+            ),
+            ("same leaf", "<w:p><w:r><w:t>abcdef</w:t></w:r></w:p>", 1, 5, "<w:r><w:t>bcde</w:t></w:r>", "bcde"),
+            (
+                "across a tab",
+                "<w:p><w:r><w:t>one</w:t><w:tab/><w:t>two</w:t></w:r></w:p>",
+                2,
+                5,
+                "<w:r><w:t>e</w:t><w:tab/><w:t>t</w:t></w:r>",
+                "e\tt",
+            ),
+            (
+                "leaf boundaries",
+                r#"<w:p><w:r><w:t>a</w:t><w:br/><w:t>b</w:t><w:sym w:char="F0B7"/></w:r></w:p>"#,
+                1,
+                3,
+                "<w:r><w:br/><w:t>b</w:t></w:r>",
+                "\nb",
+            ),
+            (
+                "equation",
+                "<w:p><w:r><w:t>x=</w:t></w:r><m:oMath><m:r><m:t>y</m:t></m:r></m:oMath><w:r><w:t>!</w:t></w:r></w:p>",
+                1,
+                3,
+                "<w:r><w:t>=</w:t></w:r>|<m:oMath><m:r><m:t>y</m:t></m:r></m:oMath>",
+                "=\u{fffc}",
+            ),
+            (
+                "markers inside and at the edges",
+                r#"<w:p><w:r><w:t>ab</w:t></w:r><w:bookmarkStart w:id="1" w:name="x"/><w:r><w:t>cd</w:t></w:r><w:proofErr w:type="spellStart"/><w:r><w:t>ef</w:t></w:r><w:bookmarkEnd w:id="1"/><w:r><w:t>gh</w:t></w:r></w:p>"#,
+                2,
+                6,
+                r#"<w:r><w:t>cd</w:t></w:r>|<w:proofErr w:type="spellStart"/>|<w:r><w:t>ef</w:t></w:r>"#,
+                "cdef",
+            ),
+            (
+                "field characters go outside",
+                r#"<w:p><w:r><w:t>ab</w:t><w:fldChar w:fldCharType="begin"/><w:t>cd</w:t></w:r></w:p>"#,
+                2,
+                4,
+                "<w:r><w:t>cd</w:t></w:r>",
+                "cd",
+            ),
+            (
+                "part of a revision",
+                r#"<w:p><w:ins w:id="1"><w:r><w:t>abc</w:t></w:r><w:r><w:t>de</w:t></w:r></w:ins><w:r><w:t>f</w:t></w:r></w:p>"#,
+                2,
+                6,
+                "<w:r><w:t>c</w:t></w:r>|<w:r><w:t>de</w:t></w:r>|<w:r><w:t>f</w:t></w:r>",
+                "cdef",
+            ),
+            (
+                "whole revision",
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:del w:id="1"><w:r><w:delText>bc</w:delText></w:r></w:del><w:r><w:t>d</w:t></w:r></w:p>"#,
+                1,
+                3,
+                r#"<w:del w:id="1"><w:r><w:delText>bc</w:delText></w:r></w:del>"#,
+                "bc",
+            ),
+            (
+                "deleted text split",
+                r#"<w:p><w:del w:id="1"><w:r><w:delText>bc</w:delText></w:r></w:del></w:p>"#,
+                1,
+                2,
+                "<w:r><w:delText>c</w:delText></w:r>",
+                "c",
+            ),
+            (
+                "hyperlink",
+                r#"<w:p><w:hyperlink r:id="r1"><w:r><w:t>link</w:t></w:r></w:hyperlink><w:r><w:t>s</w:t></w:r></w:p>"#,
+                0,
+                5,
+                r#"<w:hyperlink r:id="r1"><w:r><w:t>link</w:t></w:r></w:hyperlink>|<w:r><w:t>s</w:t></w:r>"#,
+                "links",
+            ),
+            ("astral characters", "<w:p><w:r><w:t>a😀b</w:t></w:r></w:p>", 1, 2, "<w:r><w:t>😀</w:t></w:r>", "😀"),
+        ] {
+            let (x, p) = one(body);
+            let views = [View::Current, View::Baseline, View::All];
+            let before = views.map(|v| read(p).text(v));
+            let s = Span { para: p, start, end };
+            let iso = isolate(&handle(&x), s, None).unwrap();
+            assert_eq!(iso.units.iter().map(|&u| xml(u)).collect::<Vec<_>>().join("|"), units, "{name}");
+            let segs = read(p).segs;
+            let held = segs.iter().filter(|g| iso.units.iter().any(|&u| docx_model::within(g.leaf, u)));
+            assert_eq!(held.map(|g| &*g.text).collect::<String>(), text, "{name}");
+            assert_eq!(views.map(|v| read(p).text(v)), before, "{name}");
+            // Isolating again changes nothing.
+            let once = xml(p);
+            isolate(&handle(&x), s, None).unwrap();
+            assert_eq!(xml(p), once, "{name}");
+        }
+    }
+
+    // Markup the taxonomy does not name, and runs whose properties follow
+    // their content, are never split or rewritten: a span isolates with them
+    // as they are, or is refused with the paragraph unchanged.
+    #[test]
+    fn isolate_refuses_or_preserves() {
+        for (name, body, start, end, want, unknown) in [
+            ("bare text", "<w:p><w:t>bare</w:t></w:p>", 1, 2, Some(err_range()), 0),
+            (
+                "alternate content",
+                r#"<w:p><mc:AlternateContent><mc:Choice Requires="x"><w:r><w:t>abc</w:t></w:r></mc:Choice><mc:Fallback><w:r><w:t>abc</w:t></w:r></mc:Fallback></mc:AlternateContent></w:p>"#,
+                1,
+                3,
+                Some(err_alternate_content()),
+                0,
+            ),
+            ("range", "<w:p><w:r><w:t>ab</w:t></w:r></w:p>", 1, 3, Some(err_range()), 0),
+            (
+                "zero-width unknown inside",
+                r#"<w:p><w:r><w:t>ab</w:t></w:r><x:mark xmlns:x="urn:example"/><w:r><w:t>cd</w:t></w:r></w:p>"#,
+                1,
+                3,
+                None,
+                1,
+            ),
+            (
+                "unknown wrapper whole",
+                r#"<w:p><w:r><w:t>a</w:t></w:r><x:wrap xmlns:x="urn:example"><w:r><w:t>bc</w:t></w:r></x:wrap><w:r><w:t>d</w:t></w:r></w:p>"#,
+                1,
+                3,
+                None,
+                1,
+            ),
+            (
+                "end inside an unknown wrapper",
+                r#"<w:p><x:wrap xmlns:x="urn:example"><w:r><w:t>bc</w:t></w:r></x:wrap></w:p>"#,
+                0,
+                1,
+                Some(err_unknown()),
+                0,
+            ),
+            ("unknown w element whole", "<w:p><w:r><w:t>a</w:t><w:futureLeaf/><w:t>b</w:t></w:r></w:p>", 0, 2, None, 1),
+            (
+                "properties after content",
+                "<w:p><w:r><w:t>ab</w:t><w:rPr><w:b/></w:rPr><w:t>c</w:t></w:r></w:p>",
+                0,
+                1,
+                Some(err_run_order()),
+                0,
+            ),
+            (
+                "properties after content, split after them",
+                "<w:p><w:r><w:t>ab</w:t><w:rPr><w:b/></w:rPr><w:t>c</w:t></w:r></w:p>",
+                2,
+                3,
+                None,
+                0,
+            ),
+        ] {
+            let (x, p) = one(body);
+            let before = xml(p);
+            match (isolate(&handle(&x), Span { para: p, start, end }, None), want) {
+                (Ok(iso), None) => assert_eq!(iso.unknown().len(), unknown, "{name}"),
+                (Err(err), Some(want)) => {
+                    assert!(err.is(&want), "{name}: {err}");
+                    assert_eq!(xml(p), before, "{name}: the refusal changed the paragraph");
+                }
+                (got, want) => panic!("{name}: got {got:?}, want {want:?}"),
+            }
+        }
+    }
+
+    // Bare text stands between characters, in no text: a span holds it only
+    // with characters on both sides.
+    #[test]
+    fn stray_content_is_held_between_characters() {
+        let (_x, p) = one("<w:p><w:r><w:t>a</w:t></w:r><w:t>bare</w:t><w:r><w:t>b</w:t></w:r></w:p>");
+        let para = read(p);
+        assert_eq!(para.text(View::All), "ab");
+        for (start, end, want) in [(0, 2, true), (0, 1, false), (1, 2, false), (1, 1, false)] {
+            assert_eq!(holds_stray(&para, Span { para: p, start, end }), want, "[{start}, {end})");
+        }
+    }
 }
