@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::{Error, Result};
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use ooxml_xmlscan::{Edit, Kind};
 use std::borrow::Cow;
 
@@ -15,7 +15,7 @@ pub fn rename_element<'a>(local: &str, xml: &'a str, old: &str, name: &str) -> R
     let mut edits = match local {
         "hyperlinks" => {
             let mut v = RenameElementVisitor { src: xml, fn_: &mut |text| xlsx_formula::rename(text, old, name), edits: Vec::new() };
-            ooxml_tree::scan(xml.as_bytes(), &mut v)?;
+            ooxml_tree::scan_borrowed(xml, &mut v)?;
             v.edits
         }
         "conditionalFormatting" | "dataValidations" => {
@@ -112,12 +112,12 @@ pub(crate) struct RenameElementVisitor<'a> {
     pub(crate) edits: Vec<Edit>,
 }
 
-impl ooxml_tree::Visitor for RenameElementVisitor<'_> {
+impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'_> {
     /// Start records the edit for a hyperlink node's location attribute
     /// whose decoded value fn changes, keeping the attribute's
     /// quote: the replacement is xmlscan.EscapeAttr of the changed decoded
-    /// value, at the raw span tree.Node.AttrSpan returns.
-    fn start(&mut self, n: Node) -> Result<()> {
+    /// value, at the span of the attribute's raw one.
+    fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
         if n.local() != "hyperlink" {
             return Ok(());
         }
@@ -126,21 +126,22 @@ impl ooxml_tree::Visitor for RenameElementVisitor<'_> {
         if changed == value {
             return Ok(());
         }
-        let Some((start, end)) = n.attr_span("location").filter(|(start, _)| (1..=self.src.len() as i64).contains(start)) else {
+        let tag = ooxml_xmlscan::next(self.src, n.span().0)?;
+        let Some(at) = ooxml_xmlscan::find_attr(self.src, tag, "location") else {
             gostd::bail!("rename element: missing location attribute");
         };
-        let quote = self.src.as_bytes()[start as usize - 1];
-        self.edits.push(Edit { start, end, text: ooxml_xmlscan::escape_attr(&changed, quote).into_owned() });
+        let text = ooxml_xmlscan::escape_attr(&changed, at.quote(self.src)).into_owned();
+        self.edits.push(Edit { start: at.value_start, end: at.value_end, text });
         Ok(())
     }
 
     /// End does nothing: the hyperlink visitor keeps no element stack.
-    fn end(&mut self, _: Node) -> Result<()> {
+    fn end(&mut self, _: ScanNode<'n>) -> Result<()> {
         Ok(())
     }
 
     /// Leaf does nothing: hyperlink locations are read in Start.
-    fn leaf(&mut self, _: Node) -> Result<()> {
+    fn leaf(&mut self, _: ScanNode<'n>) -> Result<()> {
         Ok(())
     }
 }

@@ -25,7 +25,7 @@ pub struct FormulaEdit {
 /// cells (A1, no sheet) that gained #REF!. A formula that does not lex
 /// cleanly (formula.Validate fails) and mentions the sheet's name is an
 /// *Unlexed naming the cell (unreadable_target, ruling C2).
-pub fn other_sheet(src: &'static str, sh: &Rc<xlsx_formula::Sheets>, e: &xlsx_formula::Edit) -> Result<(Vec<FormulaEdit>, Stats)> {
+pub fn other_sheet(src: &str, sh: &Rc<xlsx_formula::Sheets>, e: &xlsx_formula::Edit) -> Result<(Vec<FormulaEdit>, Stats)> {
     if !may_name(src, &e.sheet) {
         return Ok(Default::default());
     }

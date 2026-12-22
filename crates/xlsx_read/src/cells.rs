@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::Result;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use xlsx_formula::{MAX_COLS, MAX_ROWS, RangeKind};
@@ -93,6 +93,45 @@ pub fn cells(input: &[u8], req: &CellsRequest, opt: &Options) -> Result<CellsRes
     let res = read_cells(&b, req, opt);
     b.close();
     res
+}
+
+/// CellsReader reads several ranges of one package, which it opens once:
+/// what cells returns for each, but for Notes, which also hold those of the
+/// reads before. (Go opens the package for every range and its garbage
+/// collector frees the last one; here a part's text is never freed.)
+pub struct CellsReader<'a> {
+    input: &'a [u8],
+    opt: &'a Options,
+    book: OnceCell<Rc<Book>>,
+}
+
+impl<'a> CellsReader<'a> {
+    /// new returns the reader of input; nothing is opened yet.
+    pub fn new(input: &'a [u8], opt: &'a Options) -> CellsReader<'a> {
+        CellsReader { input, opt, book: OnceCell::new() }
+    }
+
+    /// cells reads req. A read that fails is made again on its own, so that
+    /// neither the limits an earlier read used up nor its error count.
+    pub fn cells(&self, req: &CellsRequest) -> Result<CellsResult> {
+        let b = match self.book.get() {
+            Some(b) => b,
+            None => {
+                let b = open_book(self.input, self.opt)?;
+                self.book.get_or_init(|| b)
+            }
+        };
+        read_cells(b, req, self.opt).or_else(|_| cells(self.input, req, self.opt))
+    }
+}
+
+impl Drop for CellsReader<'_> {
+    /// drop closes the package.
+    fn drop(&mut self) {
+        if let Some(b) = self.book.get() {
+            b.close();
+        }
+    }
 }
 
 /// read_cells is cells on the open Book.

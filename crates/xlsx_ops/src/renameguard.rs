@@ -2,7 +2,7 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings::equal_fold;
 use gostd::{Error, Result};
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 
 /// RenameParts are the texts RenameGuard reads (the glue fills them with
 /// Workspace.PartText): every chart, chartEx, pivot cache definition,
@@ -48,7 +48,7 @@ pub fn rename_guard(p: &RenameParts, old: &str) -> Result<()> {
 pub(crate) fn guard_group(parts: &[String], kind: &'static str, label: &str, old: &str) -> Result<()> {
     for (i, src) in parts.iter().enumerate() {
         let mut v = RenameGuardVisitor { kind, old, depth: 0, formula_depth: 0, names_depth: 0, text: String::new(), found: false };
-        let scanned = ooxml_tree::scan(src.as_bytes(), &mut v);
+        let scanned = ooxml_tree::scan_borrowed(src, &mut v);
         guard_verdict(scanned.map(|()| v.found), label, i, old)?;
     }
     Ok(())
@@ -118,9 +118,9 @@ pub(crate) struct RenameGuardVisitor<'a> {
     pub(crate) found: bool,
 }
 
-impl ooxml_tree::Visitor for RenameGuardVisitor<'_> {
+impl<'n> ooxml_tree::ScanVisitor<'n> for RenameGuardVisitor<'_> {
     /// Start tracks nesting and notes references to the old sheet name.
-    fn start(&mut self, n: Node) -> Result<()> {
+    fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
         self.depth += 1;
         let old = self.old;
         let is_old = |attr: &str| n.attr(attr).is_some_and(|v| equal_fold(&v, old));
@@ -141,7 +141,7 @@ impl ooxml_tree::Visitor for RenameGuardVisitor<'_> {
     }
 
     /// End checks completed chart formulas for the old sheet name and unwinds nesting.
-    fn end(&mut self, _: Node) -> Result<()> {
+    fn end(&mut self, _: ScanNode<'n>) -> Result<()> {
         if self.formula_depth == self.depth {
             self.found = self.found || names_sheet(&self.text, self.old);
             self.formula_depth = 0;
@@ -154,7 +154,7 @@ impl ooxml_tree::Visitor for RenameGuardVisitor<'_> {
     }
 
     /// Leaf appends text inside a chart formula to the visitor's buffer.
-    fn leaf(&mut self, n: Node) -> Result<()> {
+    fn leaf(&mut self, n: ScanNode<'n>) -> Result<()> {
         if self.formula_depth > 0 {
             self.text.push_str(&n.data());
         }

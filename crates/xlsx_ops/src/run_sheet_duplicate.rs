@@ -113,7 +113,7 @@ impl Spec for SheetDuplicate {
             copies.push(ScopedName { index: i as i64, name: n.name, text });
         }
         let copied =
-            duplicate_sheet_xml(s.text()?, &mut || env.ids.guid()).map_err(|e| unreadable(format!("its markup cannot be read: {e}")))?;
+            duplicate_sheet_xml(&s.text()?, &mut || env.ids.guid()).map_err(|e| unreadable(format!("its markup cannot be read: {e}")))?;
         let had_formulas = sheet_has_formulas(env, &ref_)?;
 
         let before = ws.order();

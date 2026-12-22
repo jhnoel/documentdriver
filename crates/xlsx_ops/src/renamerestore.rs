@@ -211,7 +211,7 @@ pub(crate) fn formula_skeleton(local: &str, xml: &str) -> Option<(String, Vec<St
     let edits = match local {
         "hyperlinks" => {
             let mut v = RenameElementVisitor { src: xml, fn_: &mut take, edits: Vec::new() };
-            ooxml_tree::scan(xml.as_bytes(), &mut v).map(|()| v.edits)
+            ooxml_tree::scan_borrowed(xml, &mut v).map(|()| v.edits)
         }
         "extLst" => xlsx_sheet::ext_lst_formulas(xml, &mut |text| Ok(take(text))),
         "table" => formula_edits(local, xml, 0, &mut |text| Ok(take(text))),

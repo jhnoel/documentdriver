@@ -36,7 +36,7 @@ pub(crate) fn span_of(p: &xlsx_formula::Prefix, order: &[String]) -> BTreeSet<St
 /// SpanMovedInSheet reports whether any cell formula of worksheet src
 /// (its whole text) is SpanMoved. A byte prefilter for "!" skips a sheet
 /// with no qualified reference.
-pub fn span_moved_in_sheet(src: &'static str, before: &[String], after: &[String]) -> std::result::Result<bool, gostd::Error> {
+pub fn span_moved_in_sheet(src: &str, before: &[String], after: &[String]) -> std::result::Result<bool, gostd::Error> {
     if !src.contains('!') {
         return Ok(false);
     }
