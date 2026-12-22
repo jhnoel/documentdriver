@@ -29,6 +29,11 @@ type parser struct {
 	s     []rune
 	pos   int
 	depth int
+	// operands counts the unbraced operands of large operators being
+	// read. They nest without a group, so depth does not bound them; each
+	// is two levels of OMML, so maxLaTeXDepth of them is as deep as a
+	// part can nest (tree.MaxDepth).
+	operands int
 }
 
 // errorf returns a formatted parsing error wrapping ErrInvalidLaTeX at the current position.
@@ -485,6 +490,11 @@ func (p *parser) naryBody(st style) (list, error) {
 	p.skipSpace()
 	if p.peek() == '{' {
 		return p.group(st)
+	}
+	p.operands++
+	defer func() { p.operands-- }()
+	if p.operands > maxLaTeXDepth {
+		return nil, p.errorf("nested more than %d deep", maxLaTeXDepth)
 	}
 	var body list
 	for !p.atStop(termGroup) {

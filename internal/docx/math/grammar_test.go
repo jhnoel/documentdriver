@@ -121,3 +121,19 @@ func TestSplitDelimiters(t *testing.T) {
 		}
 	}
 }
+
+// TestOperandDepth: the unbraced operands of large operators nest, so
+// they are refused past the depth every other nesting is refused at.
+func TestOperandDepth(t *testing.T) {
+	if _, err := LaTeXToOMML(strings.Repeat(`\sum `, maxLaTeXDepth)+"x", false); err != nil {
+		t.Errorf("%d operators: %v", maxLaTeXDepth, err)
+	}
+	_, err := LaTeXToOMML(strings.Repeat(`\sum `, maxLaTeXDepth+1)+"x", false)
+	if !errors.Is(err, ErrInvalidLaTeX) || !strings.Contains(err.Error(), "nested more than 256 deep") {
+		t.Errorf("%d operators: %v", maxLaTeXDepth+1, err)
+	}
+	// Operators beside each other are not nested.
+	if _, err := LaTeXToOMML(strings.Repeat(`\sum x+`, 2*maxLaTeXDepth)+"x", false); err != nil {
+		t.Errorf("operators in a row: %v", err)
+	}
+}
