@@ -97,7 +97,7 @@ by the recorded parity cases (`crates/parity`).
 
 ## Known differences
 
-- docx: labels of numbers above 1,000,000 are not built when they are Roman
+- docx: labels of numbers above 32,767 are not built when they are Roman
   numerals. The list item has no `data-marker`, and no number is shown.
 
 ## Public repository
