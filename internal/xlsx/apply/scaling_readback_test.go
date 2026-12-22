@@ -1,11 +1,14 @@
 package apply
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/laws"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 	"github.com/jhnoel/documentdriver/internal/xlsx/xlsxtest"
 )
 
@@ -57,5 +60,41 @@ func TestScalingReadBack(t *testing.T) {
 			p := ops.NewPlan(specs...)
 			return func() error { _, err := Run(in, p, Options{DryRun: true}); return err }, nil
 		})
+	})
+}
+
+// TestScalingRefErrors: dropping the hazards of the cells that operations
+// write over costs what the operations and the hazards do, not their
+// product, and so does finding which areas still hold a #REF!.
+func TestScalingRefErrors(t *testing.T) {
+	laws.TimeScales(t, "xlsx apply: hazards the writes of a plan drop", func(n int) (func() error, error) {
+		var ids []string
+		var envs []*ops.Env
+		var held [][2]int
+		for r := 1; r <= n; r++ {
+			id := "Data!B" + strconv.Itoa(r)
+			ids = append(ids, id)
+			if r%2 == 1 {
+				envs = append(envs, &ops.Env{Changed: []ops.Unit{{Kind: ops.UnitRange, ID: id, Sheet: "Data", R1: r, C1: 2, R2: r, C2: 2}}})
+			} else {
+				held = append(held, [2]int{r, 2})
+			}
+		}
+		return func() error {
+			refs := refErrors{othersHold: map[string]bool{casefold.Simple("Data"): false}}
+			refs.extend(ids)
+			for _, env := range envs {
+				refs.dropOverwritten(&ops.CellSet{}, env)
+			}
+			if left := refs.left(); len(left) != len(held) {
+				return fmt.Errorf("%d hazards left, want %d", len(left), len(held))
+			}
+			for r := 1; r <= n; r++ {
+				if got := holdsCell(held, sheet.Box{R1: r, C1: 1, R2: r, C2: 3}); got != (r%2 == 0) {
+					return fmt.Errorf("row %d holds a #REF!: %v", r, got)
+				}
+			}
+			return nil
+		}, nil
 	})
 }
