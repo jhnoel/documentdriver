@@ -39,7 +39,7 @@ pub(crate) fn run_media(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     drop(tmp);
     let res = res.and_then(|res| rename(&name, out).map(|()| res));
     // Gone when it was renamed into place.
-    drop(std::fs::remove_file(&name));
+    drop(std::fs::remove_file(gostd::os::path(&name)));
     let mut res = res?;
     res.saved = out.to_string();
     p.write_result(stdout, &cli::marshal(&res)?)
@@ -47,10 +47,10 @@ pub(crate) fn run_media(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
 
 /// Moves the complete temporary file into place as out.
 fn rename(temp: &str, out: &str) -> Result<()> {
-    let fault = if std::fs::symlink_metadata(out).is_ok_and(|m| m.is_dir()) {
+    let fault = if std::fs::symlink_metadata(gostd::os::path(out)).is_ok_and(|m| m.is_dir()) {
         "file exists".to_string()
     } else {
-        match std::fs::rename(temp, out) {
+        match std::fs::rename(gostd::os::path(temp), gostd::os::path(out)) {
             Ok(()) => return Ok(()),
             Err(e) => io_text(&e),
         }

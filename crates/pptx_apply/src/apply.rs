@@ -112,7 +112,7 @@ pub fn run(path: &str, plan_text: &[u8], opt: &Options) -> Result<ApplyResult> {
 /// never held whole.
 pub fn hash_file(path: &str) -> Result<String> {
     use std::io::Read;
-    let mut f = std::fs::File::open(path).map_err(|err| gostd::errors::path_error("open", path, err))?;
+    let mut f = std::fs::File::open(gostd::os::path(path)).map_err(|err| gostd::errors::path_error("open", path, err))?;
     let mut h = gostd::hash::Sha256::new();
     let mut b = vec![0; 64 << 10];
     loop {

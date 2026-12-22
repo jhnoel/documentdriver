@@ -88,19 +88,13 @@ pub fn abs(path: &str) -> Result<String> {
         return Ok(clean(path));
     }
     let wd = std::env::current_dir()?;
-    match wd.to_str() {
-        Some(wd) => Ok(join(&[wd, path])),
-        None => Err(errors::new("getwd: the working directory's name is not UTF-8")),
-    }
+    Ok(join(&[&crate::os::text(wd.as_ref()), path]))
 }
 
 /// `filepath.EvalSymlinks` of an absolute path.
 pub fn eval_symlinks(path: &str) -> Result<String> {
-    let p = std::fs::canonicalize(path).map_err(|e| errors::path_error("lstat", path, e))?;
-    match p.to_str() {
-        Some(p) => Ok(p.to_string()),
-        None => Err(errors::new(format!("lstat {path}: the name is not UTF-8"))),
-    }
+    let p = std::fs::canonicalize(crate::os::path(path)).map_err(|e| errors::path_error("lstat", path, e))?;
+    Ok(crate::os::text(p.as_ref()))
 }
 
 /// `filepath.ToSlash`: nothing to change on Unix.

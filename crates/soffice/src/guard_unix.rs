@@ -60,7 +60,7 @@ impl Guard {
     pub(crate) fn command(&mut self, path: &str, args: &[&str]) -> Command {
         let mut cmd = Command::new("/bin/sh");
         cmd.args(["-c", WATCHDOG, "soffice-watchdog", &self.pipes.len().to_string()]);
-        cmd.args(&self.pipes).arg(path).args(args);
+        cmd.args(self.pipes.iter().map(|p| gostd::os::path(p).into_owned())).arg(gostd::os::path(path).as_os_str()).args(args.iter().map(|a| gostd::os::path(*a).into_owned()));
         cmd.stdin(self.r.take().map_or_else(Stdio::null, Stdio::from));
         cmd
     }

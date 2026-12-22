@@ -3,7 +3,9 @@
 use crate::errors::{self, Error, Result};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
-use std::path::Path;
+
+mod name;
+pub use name::{args, bytes, path, shown, text};
 
 crate::sentinel! {
     /// `exec.ErrNotFound`: no executable file was found on PATH.
@@ -17,7 +19,7 @@ pub fn temp_dir() -> String {
     let dir = std::env::var_os("TMPDIR").filter(|d| !d.is_empty()).unwrap_or_else(|| "/tmp".into());
     #[cfg(not(target_os = "wasi"))]
     let dir = std::env::temp_dir();
-    dir.to_string_lossy().into_owned()
+    text(dir.as_ref())
 }
 
 /// A temporary directory, removed with its contents when dropped (Go's
@@ -35,7 +37,7 @@ impl TempDir {
 impl Drop for TempDir {
     fn drop(&mut self) {
         // Best effort: what is left in the temporary directory is harmless.
-        drop(std::fs::remove_dir_all(&self.0));
+        drop(std::fs::remove_dir_all(path(&self.0)));
     }
 }
 
@@ -43,22 +45,23 @@ impl Drop for TempDir {
 /// can use, named prefix and a random number.
 pub fn mkdir_temp(prefix: &str) -> Result<TempDir> {
     let parent = temp_dir();
+    let sep = if parent.ends_with(std::path::is_separator) { "" } else { std::path::MAIN_SEPARATOR_STR };
     let mut tries = 0;
     loop {
         let mut r = [0; 4];
         crate::rand::fill(&mut r)?;
         let name = format!("{prefix}{}", u32::from_le_bytes(r));
-        let dir = Path::new(&parent).join(name).to_string_lossy().into_owned();
+        let dir = format!("{}{sep}{name}", &parent);
         #[cfg_attr(not(unix), allow(unused_mut))] // only Unix has a mode to set
         let mut b = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-        match b.create(&dir) {
+        match b.create(path(&dir)) {
             Ok(()) => return Ok(TempDir(dir)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists && tries < 10_000 => tries += 1,
             Err(e) => {
                 if e.kind() == io::ErrorKind::NotFound
-                    && let Err(s) = std::fs::metadata(&parent)
+                    && let Err(s) = std::fs::metadata(path(&parent))
                     && s.kind() == io::ErrorKind::NotFound
                 {
                     return Err(errors::path_error("stat", &parent, s));
@@ -70,13 +73,13 @@ pub fn mkdir_temp(prefix: &str) -> Result<TempDir> {
 }
 
 /// `os.ReadFile`, with its errors.
-pub fn read_file(path: &str) -> Result<Vec<u8>> {
+pub fn read_file(name: &str) -> Result<Vec<u8>> {
     // Go refuses a name with a NUL as the system call would; std has its own words.
     const EINVAL: i32 = 22;
-    let opened = if path.contains('\0') { Err(io::Error::from_raw_os_error(EINVAL)) } else { File::open(path) };
-    let mut f = opened.map_err(|e| errors::path_error("open", path, e))?;
+    let opened = if name.contains('\0') { Err(io::Error::from_raw_os_error(EINVAL)) } else { File::open(path(name)) };
+    let mut f = opened.map_err(|e| errors::path_error("open", name, e))?;
     let mut b = Vec::new();
-    f.read_to_end(&mut b).map_err(|e| errors::path_error("read", path, e))?;
+    f.read_to_end(&mut b).map_err(|e| errors::path_error("read", name, e))?;
     Ok(b)
 }
 
@@ -97,7 +100,7 @@ pub fn create_temp(dir: &str, prefix: &str, suffix: &str) -> Result<(File, Strin
         let mut n = [0; 4];
         crate::rand::fill(&mut n)?;
         let name = format!("{start}{}{suffix}", u32::from_le_bytes(n));
-        match opts.open(&name) {
+        match opts.open(path(&name)) {
             Ok(f) => return Ok((f, name)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(errors::path_error("open", &name, e)),
@@ -122,11 +125,11 @@ impl errors::ErrorValue for ExecError {
     }
 }
 
-/// Reports whether `path` is a file with an execute permission. Go asks the
+/// Reports whether `name` is a file with an execute permission. Go asks the
 /// system whether this process may execute it, a call std does not have, so
 /// a file only others may execute passes here and fails when it is run.
-fn executable(path: &str) -> Result<()> {
-    let st = std::fs::metadata(path).map_err(|e| errors::path_error("stat", path, e))?;
+fn executable(name: &str) -> Result<()> {
+    let st = std::fs::metadata(path(name)).map_err(|e| errors::path_error("stat", name, e))?;
     if st.is_dir() {
         return Err(errors::new("is a directory"));
     }
@@ -148,9 +151,8 @@ pub fn look_path(file: &str) -> Result<String> {
     if file.contains('/') {
         return executable(file).map(|()| file.to_string()).map_err(fail);
     }
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let path = path.to_string_lossy();
-    for dir in path.split(':').filter(|_| !path.is_empty()) {
+    let dirs = text(&std::env::var_os("PATH").unwrap_or_default());
+    for dir in dirs.split(':').filter(|_| !dirs.is_empty()) {
         let dir = if dir.is_empty() { "." } else { dir };
         let p = crate::path::join(&[dir, file]);
         if executable(&p).is_ok() {
@@ -166,6 +168,7 @@ pub fn look_path(file: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn temp_dirs_are_new_and_removed() {

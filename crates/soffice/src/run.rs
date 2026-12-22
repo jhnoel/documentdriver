@@ -97,7 +97,7 @@ fn abs(path: &str) -> Result<String> {
         return Ok(gostd::path::clean(path));
     }
     let cwd = std::env::current_dir()?;
-    Ok(gostd::path::join(&[&cwd.to_string_lossy(), path]))
+    Ok(gostd::path::join(&[&gostd::os::text(cwd.as_ref()), path]))
 }
 
 /// Runs the command under guard, its output going to buf, and kills its
@@ -114,9 +114,9 @@ fn run_guarded(
     let (mut out, write_end) = std::io::pipe()?;
     let mut cmd = guard.command(path, args);
     if !dir.is_empty() {
-        cmd.current_dir(dir);
+        cmd.current_dir(gostd::os::path(dir));
         if let Ok(pwd) = abs(dir) {
-            cmd.env("PWD", pwd);
+            cmd.env("PWD", gostd::os::path(&pwd).as_os_str());
         }
     }
     cmd.stdout(write_end.try_clone()?).stderr(write_end);

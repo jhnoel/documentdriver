@@ -65,7 +65,7 @@ fn mkdir_temp(prefix: &str) -> Result<String> {
         let mut b = [0; 4];
         gostd::rand::fill(&mut b)?;
         let name = format!("{dir}{prefix}{}", u32::from_ne_bytes(b));
-        match builder.create(&name) {
+        match builder.create(gostd::os::path(&name)) {
             Ok(()) => return Ok(name),
             Err(e) if e.kind() == ErrorKind::AlreadyExists && attempt < 10000 => attempt += 1,
             Err(e) => return Err(path_error("mkdir", &name, e)),
@@ -95,7 +95,7 @@ pub fn new(soffice_path: &str) -> Result<Renderer> {
 impl Renderer {
     /// Close removes the Renderer's temporary files.
     pub fn close(&self) -> Result<()> {
-        match std::fs::remove_dir_all(&self.dir) {
+        match std::fs::remove_dir_all(gostd::os::path(&self.dir)) {
             Err(e) if e.kind() != ErrorKind::NotFound => Err(path_error("unlinkat", &self.dir, e)),
             _ => Ok(()),
         }
@@ -130,9 +130,9 @@ impl Renderer {
             return Ok(p);
         }
         let work = path::join(&[&self.dir, &key[..16]]);
-        std::fs::create_dir_all(&work).map_err(|e| path_error("mkdir", &work, e))?;
+        std::fs::create_dir_all(gostd::os::path(&work)).map_err(|e| path_error("mkdir", &work, e))?;
         let src = path::join(&[&work, name]);
-        std::fs::write(&src, &b).map_err(|e| path_error("open", &src, e))?;
+        std::fs::write(gostd::os::path(&src), &b).map_err(|e| path_error("open", &src, e))?;
         let profile = path::join(&[&work, "profile"]);
         let install = format!("-env:UserInstallation=file://{profile}");
         let run = soffice::run(
@@ -161,7 +161,7 @@ impl Renderer {
                 return Err(errorf!(wrap err; "render: LibreOffice could not convert {file}: {err}{tail}"));
             }
         };
-        if !std::fs::metadata(&pdf).is_ok_and(|st| st.len() > 0) {
+        if !std::fs::metadata(gostd::os::path(&pdf)).is_ok_and(|st| st.len() > 0) {
             return Err(errorf!("render: LibreOffice produced no PDF for {file}{}", tail(&out)));
         }
         self.pdf.borrow_mut().insert(key, pdf.clone());
@@ -197,14 +197,14 @@ impl Renderer {
             ],
         };
         // A picture of an earlier call; a failure shows when the tool runs.
-        std::fs::remove_file(&png1).ok();
+        std::fs::remove_file(gostd::os::path(&png1)).ok();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let (out, err) = soffice::run(timeout, &dir, &self.raster, &args);
         if let Err(err) = err {
             let tail = tail(&out);
             return Err(errorf!(wrap err; "render: {tool} failed for page {page}: {err}{tail}"));
         }
-        let Ok(mut f) = std::fs::File::open(&png1) else {
+        let Ok(mut f) = std::fs::File::open(gostd::os::path(&png1)) else {
             return Err(errorf!("render: {tool} produced no image for page {page}{}", tail(&out)));
         };
         let mut data = Vec::new();

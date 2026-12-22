@@ -29,7 +29,7 @@ pub fn read_plan(name: &str, stdin: &mut dyn Read) -> gostd::Result<Vec<u8>> {
             Err(e) => Err(err!(CODE_IO, "", "read the plan from stdin: {}", gostd::errors::io_text(&e)).into()),
         };
     }
-    std::fs::File::open(name)
+    std::fs::File::open(gostd::os::path(name))
         .map_err(|e| gostd::errors::path_error("open", name, e))
         .and_then(|mut f| {
             let mut b = Vec::new();

@@ -22,7 +22,7 @@ pub fn compute(xlsx: &[u8], opt: &Options) -> Result<Vec<Value>> {
     }
     let mut name = opt.soffice.clone();
     if name.is_empty() {
-        name = std::env::var("DD_SOFFICE").unwrap_or_default();
+        name = gostd::os::text(&std::env::var_os("DD_SOFFICE").unwrap_or_default());
     }
     let bin = if name.is_empty() {
         name = "soffice".into();
@@ -36,7 +36,7 @@ pub fn compute(xlsx: &[u8], opt: &Options) -> Result<Vec<Value>> {
     }
     let dir = mkdir_temp("xlsx-recalc-").map_err(|e| errorf!(wrap e; "recalc: create temporary directory: {e}"))?;
     let values = convert(xlsx, opt, &bin, &dir);
-    match fs::remove_dir_all(&dir) {
+    match fs::remove_dir_all(gostd::os::path(&dir)) {
         Ok(()) => values,
         Err(e) => Err(errors_join_cleanup(values.err().as_ref(), &path_error("unlinkat", &dir, e))),
     }
@@ -81,7 +81,7 @@ fn convert(xlsx: &[u8], opt: &Options, bin: &str, dir: &str) -> Result<Vec<Value
         return Err(errorf!(wrap e; "recalc: conversion: {e}"));
     }
     let output = filepath::join(&[&output_dir, "workbook.xlsx"]);
-    let converted = fs::read(&output)
+    let converted = fs::read(gostd::os::path(&output))
         .map_err(|e| path_error("open", &output, e))
         .map_err(|e| errorf!(wrap e; "recalc: read converted workbook: {e}"))?;
     values(&converted)
@@ -104,7 +104,7 @@ fn mkdir(path: &str) -> Result<()> {
     let mut b = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-    b.create(path).map_err(|e| path_error("mkdir", path, e))
+    b.create(gostd::os::path(path)).map_err(|e| path_error("mkdir", path, e))
 }
 
 /// write_file writes a new file only its owner can read.
@@ -113,7 +113,7 @@ fn write_file(path: &str, data: &[u8]) -> Result<()> {
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-    o.open(path)
+    o.open(gostd::os::path(path))
         .map_err(|e| path_error("open", path, e))?
         .write_all(data)
         .map_err(|e| path_error("write", path, e))

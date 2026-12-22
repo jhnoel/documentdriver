@@ -204,7 +204,7 @@ pub struct Hazard {
 /// read_input reads the file at path (Go's os.ReadFile).
 pub fn read_input(path: &str) -> Result<Vec<u8>> {
     let mut b = Vec::new();
-    let mut f = std::fs::File::open(path).map_err(|e| gostd::errors::path_error("open", path, e))?;
+    let mut f = std::fs::File::open(gostd::os::path(path)).map_err(|e| gostd::errors::path_error("open", path, e))?;
     f.read_to_end(&mut b).map_err(|e| gostd::errors::path_error("read", path, e))?;
     Ok(b)
 }

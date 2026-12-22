@@ -31,7 +31,7 @@ pub fn run(p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<PlanResult> {
         .map_err(|err| cli::err!(cli::CODE_IO, "", "create temporary drawing: {err}"))?;
     let res = run_from(f, &temp, &template, p, opt, src);
     // Best-effort cleanup of a temporary file.
-    drop(std::fs::remove_file(&temp));
+    drop(std::fs::remove_file(gostd::os::path(&temp)));
     res
 }
 
@@ -54,7 +54,7 @@ fn run_from(
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(temp, std::fs::Permissions::from_mode(0o644))
+        std::fs::set_permissions(gostd::os::path(temp), std::fs::Permissions::from_mode(0o644))
             .map_err(|err| cli::err!(cli::CODE_IO, "", "set temporary drawing mode: {}", path_error("chmod", temp, err)))?;
     }
     let Some(p) = p else {

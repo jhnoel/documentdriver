@@ -100,6 +100,6 @@ fn write_file(path: &str, data: &[u8]) -> gostd::Result<()> {
     open.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o644);
-    let mut f = open.open(path).map_err(|err| gostd::errors::path_error("open", path, err))?;
+    let mut f = open.open(gostd::os::path(path)).map_err(|err| gostd::errors::path_error("open", path, err))?;
     f.write_all(data).map_err(|err| gostd::errors::path_error("write", path, err))
 }

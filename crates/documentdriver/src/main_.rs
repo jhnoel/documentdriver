@@ -46,11 +46,9 @@ pub(crate) fn main() {
     std::process::exit(code)
 }
 
-/// Runs the command line and returns the exit code. An argument that is not
-/// valid Unicode keeps U+FFFD where it is not.
+/// Runs the command line and returns the exit code.
 fn run() -> i32 {
-    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-    program().run(&args, &mut stdio::stdout(), &mut stdio::stderr()) as i32
+    program().run(&gostd::os::args(), &mut stdio::stdout(), &mut stdio::stderr()) as i32
 }
 
 /// program returns the program: its four formats and how a document's

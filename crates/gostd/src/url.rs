@@ -148,14 +148,13 @@ fn unescape_text(s: &str, mode: Mode) -> Result<String> {
 
 fn escape(s: &str, mode: Mode) -> String {
     let mut out = String::with_capacity(s.len());
-    let mut buf = [0; 4];
-    for c in s.chars() {
-        if c == ' ' && mode == Mode::QueryComponent {
+    for &b in crate::os::bytes(s).iter() {
+        if b == b' ' && mode == Mode::QueryComponent {
             out.push('+');
-        } else if c.is_ascii() && !should_escape(c as u8, mode) {
-            out.push(c);
+        } else if b.is_ascii() && !should_escape(b, mode) {
+            out.push(b as char);
         } else {
-            c.encode_utf8(&mut buf).bytes().for_each(|b| out += &format!("%{b:02X}"));
+            out += &format!("%{b:02X}");
         }
     }
     out

@@ -65,7 +65,7 @@ pub(crate) fn plan_arg(name: &str) -> Result<xlsx_ops::Plan> {
 
 /// soffice_env is the LibreOffice binary DD_SOFFICE names, "" when unset.
 pub(crate) fn soffice_env() -> String {
-    std::env::var("DD_SOFFICE").unwrap_or_default()
+    gostd::os::text(&std::env::var_os("DD_SOFFICE").unwrap_or_default())
 }
 
 /// runApply is the apply handler (chunk G19a; the hidden --seed and

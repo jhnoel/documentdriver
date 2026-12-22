@@ -108,7 +108,7 @@ fn write_file(path: &str, b: &[u8]) -> Result<()> {
     opts.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o644);
-    let mut f = opts.open(path).map_err(|e| path_error("open", path, e))?;
+    let mut f = opts.open(gostd::os::path(path)).map_err(|e| path_error("open", path, e))?;
     f.write_all(b).map_err(|e| path_error("write", path, e))
 }
 
@@ -140,14 +140,14 @@ pub(crate) fn draw_page(
         choice => choice,
     };
     if choice != "svg" {
-        let env = std::env::var_os("DD_SOFFICE").unwrap_or_default().to_string_lossy().into_owned();
+        let env = gostd::os::text(&std::env::var_os("DD_SOFFICE").unwrap_or_default());
         let mut started = render::new(&env);
         // auto takes LibreOffice only when DD_SOFFICE names a file
         // that exists; libreoffice tries it and reports the failure.
         if let Ok(renderer) = &started
             && choice == "auto"
             && !env.is_empty()
-            && !std::fs::metadata(&env).is_ok_and(|m| !m.is_dir())
+            && !std::fs::metadata(gostd::os::path(&env)).is_ok_and(|m| !m.is_dir())
         {
             renderer
                 .close()

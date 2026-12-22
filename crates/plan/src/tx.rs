@@ -191,7 +191,7 @@ impl Tx {
 
 /// sameFile reports whether paths a and b name the same file, false if b is absent.
 pub(crate) fn same_file(a: &str, b: &str) -> Result<bool> {
-    let stat = |p: &str| std::fs::metadata(p);
+    let stat = |p: &str| std::fs::metadata(gostd::os::path(p));
     let ai = stat(a).map_err(|e| gostd::errors::path_error("stat", a, e))?;
     let bi = match stat(b) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -205,7 +205,7 @@ pub(crate) fn same_file(a: &str, b: &str) -> Result<bool> {
     #[cfg(not(unix))]
     {
         drop((ai, bi));
-        Ok(std::fs::canonicalize(a)? == std::fs::canonicalize(b)?)
+        Ok(std::fs::canonicalize(gostd::os::path(a))? == std::fs::canonicalize(gostd::os::path(b))?)
     }
 }
 

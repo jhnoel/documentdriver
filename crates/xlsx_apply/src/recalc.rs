@@ -104,14 +104,14 @@ impl TempWorkbook {
         open.read(true).write(true).create_new(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
-        let dir = std::path::PathBuf::from(gostd::os::temp_dir());
+        let dir = gostd::os::path(&gostd::os::temp_dir()).into_owned();
         let mut tries = 0;
         let (mut file, path) = loop {
             let mut r = [0; 4];
             gostd::rand::fill(&mut r).map_err(|err| failed("create", err))?;
             let path = dir.join(format!("xlsx-recalc-{}.xlsx", u32::from_le_bytes(r)));
-            let path = path.to_string_lossy().into_owned();
-            match open.open(&path) {
+            let path = gostd::os::text(path.as_ref());
+            match open.open(gostd::os::path(&path)) {
                 Ok(file) => break (file, path),
                 Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && tries < 10000 => tries += 1,
                 Err(err) => return Err(failed("create", path_error("open", &path, err)).into()),
@@ -126,7 +126,7 @@ impl TempWorkbook {
 impl Drop for TempWorkbook {
     fn drop(&mut self) {
         // Best-effort cleanup of a temporary file.
-        let _ = std::fs::remove_file(&self.path);
+        let _ = std::fs::remove_file(gostd::os::path(&self.path));
     }
 }
 
