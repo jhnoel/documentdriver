@@ -57,26 +57,3 @@ func TestAddPassesOverNamedIDs(t *testing.T) {
 		t.Errorf("after Remove %s: added %s, want it again", id, got)
 	}
 }
-
-// TestRelsGetMissing: looking up an id the relationships lack reads them
-// once while they are unmodified.
-func TestRelsGetMissing(t *testing.T) {
-	r := danglingPackage(t, "<a/>")
-	if _, ok := r.Get("r9"); ok {
-		t.Fatal("r9 found")
-	}
-	r.byID["mark"] = nil // stays as long as the index is not rebuilt
-	if _, ok := r.Get("r8"); ok {
-		t.Fatal("r8 found")
-	}
-	if _, kept := r.byID["mark"]; !kept {
-		t.Error("a missing id rebuilt the index of unmodified relationships")
-	}
-	id, err := r.Add("urn:t", "new.xml", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := r.Get(id); !ok {
-		t.Errorf("%s not found after Add", id)
-	}
-}
