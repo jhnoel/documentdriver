@@ -41,6 +41,60 @@ fn one(s: Sheet) -> Book {
     }
 }
 
+/// An element of another namespace among a workbook's sheets or names is
+/// neither: sheet.rename renames the sheet it is given, sheet.delete leaves
+/// the other element as it is.
+#[test]
+fn foreign_workbook_entries() {
+    const SHEET: &str = r#"<q:sheet xmlns:q="urn:q" name="F"/>"#;
+    const NAME: &str =
+        r#"<q:definedName xmlns:q="urn:q" name="Z" localSheetId="0">x</q:definedName>"#;
+    let b = Book {
+        sheets: ["One", "Two", "Three"]
+            .map(|name| Sheet {
+                name: name.into(),
+                ..Default::default()
+            })
+            .into(),
+        defined_names: format!(r#"{NAME}<definedName name="N">Two!A1</definedName>"#),
+        ..Default::default()
+    };
+    let data = rezip(
+        &b,
+        "xl/workbook.xml",
+        "<sheets>",
+        &format!("<sheets>{SHEET}"),
+    );
+    let cases: [(Box<dyn Spec>, &[&str]); 2] = [
+        (
+            Box::new(SheetRename {
+                at: at_sheet("sheet:Two"),
+                name: "New".into(),
+            }),
+            &[
+                r#"name="One""#,
+                r#"name="New" sheetId="2""#,
+                r#"name="Three""#,
+                ">New!A1<",
+            ],
+        ),
+        (
+            Box::new(SheetDelete {
+                at: at_sheet("sheet:One"),
+            }),
+            &[r#"name="Two""#, r#"name="Three""#, ">Two!A1<"],
+        ),
+    ];
+    for (spec, want) in cases {
+        let out = dry(&data, spec).unwrap().output;
+        let got = String::from_utf8(parts(&out).unwrap().remove("xl/workbook.xml").unwrap());
+        let got = got.unwrap();
+        for w in [SHEET, NAME].iter().chain(want) {
+            assert!(got.contains(w), "no {w} in {got}");
+        }
+    }
+}
+
 /// A sheet whose root declares, in single quotes, a namespace with a double
 /// quote in its name is edited as any.
 #[test]

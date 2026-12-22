@@ -149,7 +149,7 @@ impl Workspace {
         if let Some(names) = main_child(root, "definedNames") {
             let mut gone = Vec::new();
             for e in names.elements_seq() {
-                if e.local() != "definedName" {
+                if !e.is(names.space(), "definedName") {
                     continue;
                 }
                 let Some(i) = e
@@ -175,7 +175,7 @@ impl Workspace {
         }
         if let Some(views) = main_child(root, "bookViews") {
             for e in views.elements_seq() {
-                if e.local() != "workbookView" {
+                if !e.is(views.space(), "workbookView") {
                     continue;
                 }
                 for attr in ["activeTab", "firstSheet"] {

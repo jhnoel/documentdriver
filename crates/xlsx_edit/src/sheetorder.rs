@@ -64,7 +64,10 @@ impl Workspace {
             h.set_node_attr(e, attr, &new.to_string())
         };
         if let Some(names) = main_child(root, "definedNames") {
-            for e in names.elements_seq().filter(|e| e.local() == "definedName") {
+            for e in names
+                .elements_seq()
+                .filter(|e| e.is(names.space(), "definedName"))
+            {
                 remap(e, "localSheetId", None)?;
             }
         }
@@ -74,7 +77,10 @@ impl Workspace {
             views = self.ensure_book_view()?;
         }
         if let Some(views) = views {
-            for e in views.elements_seq().filter(|e| e.local() == "workbookView") {
+            for e in views
+                .elements_seq()
+                .filter(|e| e.is(views.space(), "workbookView"))
+            {
                 remap(e, "activeTab", Some("0"))?;
             }
         }

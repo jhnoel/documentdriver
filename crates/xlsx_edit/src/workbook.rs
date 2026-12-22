@@ -345,7 +345,7 @@ impl Workspace {
         let entry = main_child(h.elem(0), "sheets").and_then(|sheets| {
             sheets
                 .elements_seq()
-                .filter(|e| e.local() == "sheet")
+                .filter(|e| e.is(sheets.space(), "sheet"))
                 .nth(r.index as usize)
         });
         let Some(e) = entry else {

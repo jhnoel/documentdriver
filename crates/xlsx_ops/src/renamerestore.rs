@@ -28,7 +28,7 @@ pub(crate) fn new_rename_restore(env: &Env, ref_: &SheetRef, name: &str) -> Resu
     let entry = xlsx_sml::main_child(h.elem(0), "sheets").and_then(|sheets| {
         sheets
             .elements_seq()
-            .filter(|e| e.local() == "sheet")
+            .filter(|e| e.is(sheets.space(), "sheet"))
             .nth(usize::try_from(ref_.index).ok()?)
     });
     let was = entry
