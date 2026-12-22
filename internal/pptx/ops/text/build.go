@@ -164,16 +164,28 @@ func build(body *tree.Node, want Body, mode buildMode, rels Rels, gone map[int]b
 		return out.Bytes(), false, nil
 	}
 	var out bytes.Buffer
+	// near is the old paragraph whose a:pPr an unpaired new paragraph
+	// takes: the one matched or paired with the nearest new paragraph
+	// before it, else after it; nil if none.
+	var near *tree.Node
+	for i := range paras {
+		if k := max(match[i], pair[i]); k >= 0 {
+			near = olds[k]
+			break
+		}
+	}
 	for i, p := range paras {
 		switch {
 		case match[i] >= 0:
-			out.Write(olds[match[i]].Bytes())
+			near = olds[match[i]]
+			out.Write(near.Bytes())
 		case pair[i] >= 0:
-			if err := b.para(&out, olds[pair[i]], p, i); err != nil {
+			near = olds[pair[i]]
+			if err := b.para(&out, near, p, i); err != nil {
 				return nil, false, inPara(err, i)
 			}
 		default:
-			if err := b.newPara(&out, p, mode != carryNone, neighbour(olds, match, pair, i)); err != nil {
+			if err := b.newPara(&out, p, mode != carryNone, near); err != nil {
 				return nil, false, inPara(err, i)
 			}
 		}
@@ -304,32 +316,6 @@ func pairGap(olds, news []string) [][2]int {
 		}
 	}
 	return out
-}
-
-// neighbour returns the old paragraph whose a:pPr an unpaired new
-// paragraph i takes: the one matched or paired with the nearest new
-// paragraph before it, else after it; nil if none.
-func neighbour(olds []*tree.Node, match, pair []int, i int) *tree.Node {
-	at := func(k int) *tree.Node {
-		if match[k] >= 0 {
-			return olds[match[k]]
-		}
-		if pair[k] >= 0 {
-			return olds[pair[k]]
-		}
-		return nil
-	}
-	for k := i - 1; k >= 0; k-- {
-		if o := at(k); o != nil {
-			return o
-		}
-	}
-	for k := i + 1; k < len(match); k++ {
-		if o := at(k); o != nil {
-			return o
-		}
-	}
-	return nil
 }
 
 // paraKey returns the HTML key for a paragraph without displayed colour values.

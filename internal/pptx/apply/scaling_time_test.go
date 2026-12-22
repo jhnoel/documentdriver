@@ -3,6 +3,7 @@ package apply
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -114,4 +115,22 @@ func TestScalingAdjustments(t *testing.T) {
 	}
 	laws.Scales(t, "pptx apply object.set adj", setup)
 	laws.TimeScales(t, "pptx apply object.set adj", setup)
+}
+
+// TestScalingNewText gives a shape a text of n paragraphs.
+func TestScalingNewText(t *testing.T) {
+	shape := `<p:sp><p:nvSpPr><p:cNvPr id="3" name="t"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:t>Old</a:t></a:r></a:p></p:txBody></p:sp>`
+	for _, x := range []struct{ name, html string }{
+		{"paragraphs", "<p>New %d</p>"},
+	} {
+		setup := func(n int) (func() error, error) {
+			var b strings.Builder
+			for i := range n {
+				b.WriteString(strings.ReplaceAll(x.html, "%d", strconv.Itoa(i)))
+			}
+			return applying(t, shape, `{"op": "text.set", "at": "slide1/s3", "html": "`+b.String()+`"}`), nil
+		}
+		laws.Scales(t, "pptx apply text.set "+x.name, setup)
+		laws.TimeScales(t, "pptx apply text.set "+x.name, setup)
+	}
 }

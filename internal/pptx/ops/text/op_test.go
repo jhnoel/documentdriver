@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 )
 
 // diagramBody is the API box of the diagram fixture.
@@ -286,5 +288,26 @@ func TestOddNames(t *testing.T) {
 	mustSet(t, f, h)
 	if f.replaces != 0 || f.xml(0) != before {
 		t.Errorf("identity set wrote %s", f.xml(0))
+	}
+}
+
+// TestSetNewParagraphTakesNearest: a new paragraph takes the a:pPr of the
+// paragraph kept or rewritten before it, else of the first after it.
+func TestSetNewParagraphTakesNearest(t *testing.T) {
+	old := func(align, s string) string {
+		return `<a:p><a:pPr fontAlgn="` + align + `"/><a:r><a:t>` + s + `</a:t></a:r></a:p>`
+	}
+	f := newFake(t, sp(`<p:txBody><a:bodyPr/>`+old("t", "first")+old("ctr", "second one")+old("b", "third")+`</p:txBody>`))
+	mustSet(t, f, `<p>x</p><p>y</p><p>first</p><p>z</p><p>second two</p><p>v</p><p>w</p><p>third</p><p>u</p>`)
+	var got []string
+	for _, p := range f.body(0).Elements()[1:] {
+		align := "-"
+		if pr := derive.Child(p, derive.DML, "pPr"); pr != nil {
+			align, _ = pr.Attr("fontAlgn")
+		}
+		got = append(got, align)
+	}
+	if want := "t t t t ctr ctr ctr b b"; strings.Join(got, " ") != want {
+		t.Errorf("alignments %v, want %s", got, want)
 	}
 }
