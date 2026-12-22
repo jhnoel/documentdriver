@@ -337,6 +337,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "laws"
+version = "0.0.0"
+dependencies = [
+ "gostd",
+ "ooxml_tree",
+ "opc",
+ "plan",
+]
+
+[[package]]
 name = "linkurl"
 version = "0.0.0"
 dependencies = [
