@@ -295,7 +295,8 @@ func (t *Tx) legacyComments(part string) bool {
 // becomes slideN.xml, Microsoft_Excel_Worksheet.xlsx
 // Microsoft_Excel_Worksheet1.xlsx), N one more than the largest in use
 // by a part, by a relationship target (a dangling one must not come to
-// point at a new part) or by a part the plan deleted.
+// point at a new part) or by a part the plan deleted, and no slide's file
+// name in any folder (slideFiles).
 func (t *Tx) newNames(parts []string) (map[string]string, error) {
 	targets, err := t.relTargets()
 	if err != nil {
@@ -317,6 +318,7 @@ func (t *Tx) newNames(parts []string) (map[string]string, error) {
 	for _, n := range t.retired {
 		note(n)
 	}
+	slides := t.slideFiles()
 	out := map[string]string{}
 	for _, p := range parts {
 		dir, stem, ext := splitNumbered(p)
@@ -324,7 +326,7 @@ func (t *Tx) newNames(parts []string) (map[string]string, error) {
 		for {
 			highest[k]++
 			name := dir + stem + strconv.Itoa(highest[k]) + ext
-			if !taken[opc.PartKey(name)] {
+			if !taken[opc.PartKey(name)] && !slides[ascii.Lower(path.Base(name))] {
 				note(name)
 				out[opc.PartKey(p)] = name
 				break
@@ -332,6 +334,22 @@ func (t *Tx) newNames(parts []string) (map[string]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// slideFiles returns the file names, lower case, of the presentation's
+// slides and of the parts the plan deleted, whatever their folder: a
+// slide's address is its file name alone, so no new slide takes one.
+func (t *Tx) slideFiles() map[string]bool {
+	out := map[string]bool{}
+	if slides, err := t.ws.Slides(); err == nil {
+		for _, s := range slides {
+			out[ascii.Lower(path.Base(s))] = true
+		}
+	}
+	for _, n := range t.retired {
+		out[ascii.Lower(path.Base(n))] = true
+	}
+	return out
 }
 
 // splitNumbered splits a part name into its folder (with the slash),

@@ -104,3 +104,32 @@ func TestCommentIndexesPassThoseInUse(t *testing.T) {
 		}
 	}
 }
+
+// TestSlideFilesAreFreeInEveryFolder: a new slide's file name is no slide's
+// in any folder, nor that of a slide the plan deleted: the address, the
+// file name alone, stays one slide's.
+func TestSlideFilesAreFreeInEveryFolder(t *testing.T) {
+	// slide4 as /ppt/extra/slide5.xml
+	base := deckParts(t, testdeck.SlidesChart(t))
+	moved := map[string][2]string{
+		"ppt/extra/slide5.xml":             {"", base["/ppt/slides/slide4.xml"]},
+		"ppt/extra/_rels/slide5.xml.rels":  {"", base["/ppt/slides/_rels/slide4.xml.rels"]},
+		"ppt/_rels/presentation.xml.rels":  {"slides/slide4.xml", "extra/slide5.xml"},
+		"[Content_Types].xml":              {`PartName="/ppt/slides/slide4.xml"`, `PartName="/ppt/extra/slide5.xml"`},
+		"ppt/slides/_rels/slide3.xml.rels": {"slide4.xml", "slide1.xml"},
+	}
+	for _, op := range []string{`{"op":"slide.add","layout":"slideLayout1"}`, `{"op":"slide.duplicate","at":"slide2"}`} {
+		parts, err := slidesEdited(t, `{"ops":[`+op+`,`+op+`]}`, moved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rels := parts["/ppt/_rels/presentation.xml.rels"]
+		if strings.Contains(rels, "slides/slide5.xml") || strings.Count(rels, "slides/slide6.xml") != 1 || strings.Count(rels, "slides/slide7.xml") != 1 {
+			t.Errorf("%s: want slide6 and slide7 new:\n%s", op, rels)
+		}
+		parts, err = slidesEdited(t, `{"ops":[{"op":"slide.delete","at":"slide5"},`+op+`]}`, moved)
+		if rels := parts["/ppt/_rels/presentation.xml.rels"]; err != nil || strings.Contains(rels, "slide5.xml") {
+			t.Errorf("%s after a delete: %v\n%s", op, err, rels)
+		}
+	}
+}
