@@ -259,10 +259,10 @@ pub(crate) fn fill_field(fill: &Element, f: &mut Format, why: &mut Reasons) {
                         return;
                     };
                     for g in &fg {
-                        if g.local == "fgColor" {
-                            if let Some(rgb) = opaque_rgb(g, Some(why)) {
-                                f.fill = Some(rgb);
-                            }
+                        if g.local == "fgColor"
+                            && let Some(rgb) = opaque_rgb(g, Some(why))
+                        {
+                            f.fill = Some(rgb);
                         }
                     }
                 }

@@ -28,11 +28,11 @@ pub fn unescape_x(s: &str) -> Cow<'_, str> {
         i += 7;
         // An unpaired surrogate is no character.
         let mut r = char::from_u32(u as u32).unwrap_or(char::REPLACEMENT_CHARACTER);
-        if (0xD800..0xDC00).contains(&u) {
-            if let Some(lo) = escape_at(b, i).filter(|lo| (0xDC00..=0xDFFF).contains(lo)) {
-                r = utf16::decode_rune(u as u32, lo as u32);
-                i += 7;
-            }
+        if (0xD800..0xDC00).contains(&u)
+            && let Some(lo) = escape_at(b, i).filter(|lo| (0xDC00..=0xDFFF).contains(lo))
+        {
+            r = utf16::decode_rune(u as u32, lo as u32);
+            i += 7;
         }
         out.push(r);
         copied = i;
@@ -63,13 +63,16 @@ pub fn escape_x(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut copied = 0;
     for (i, r) in s.char_indices() {
-        if r == '_' && i + 7 <= b.len() && b[i + 1] == b'x' && is_hex4(&b[i + 2..i + 6]) {
-            if s[i + 6..].chars().next().is_some_and(|next| next == '_' || needs_x(next)) {
-                out.push_str(&s[copied..i]);
-                out.push_str("_x005F_");
-                copied = i + 1;
-                continue;
-            }
+        if r == '_'
+            && i + 7 <= b.len()
+            && b[i + 1] == b'x'
+            && is_hex4(&b[i + 2..i + 6])
+            && s[i + 6..].chars().next().is_some_and(|next| next == '_' || needs_x(next))
+        {
+            out.push_str(&s[copied..i]);
+            out.push_str("_x005F_");
+            copied = i + 1;
+            continue;
         }
         if needs_x(r) {
             out.push_str(&s[copied..i]);

@@ -651,10 +651,10 @@ pub struct HeadInfo {
 /// ErrNotWorksheet.
 pub fn read_head(src: &str) -> std::result::Result<HeadInfo, gostd::Error> {
     let mut h = HeadScanner::default();
-    if let Err(err) = ooxml_tree::scan_borrowed(src, &mut h) {
-        if !err.is(&err_head_done()) {
-            return Err(err);
-        }
+    if let Err(err) = ooxml_tree::scan_borrowed(src, &mut h)
+        && !err.is(&err_head_done())
+    {
+        return Err(err);
     }
     if !h.root {
         return Err(err_not_worksheet());

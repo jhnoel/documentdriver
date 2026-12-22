@@ -119,10 +119,10 @@ pub(crate) fn scan_sst(f: &Rc<Findings>, part: &str, src: &opc::PartText, want: 
         f.add(XML_MALFORMED, part, "", &err.to_string());
         return (-1, s.text);
     }
-    if let Some(u) = &s.unique {
-        if xlsx_sml::parse_index(u) != Some(s.n) {
-            f.add(SST_UNIQUE_COUNT, part, "", &format!("uniqueCount {u}, {} items", s.n));
-        }
+    if let Some(u) = &s.unique
+        && xlsx_sml::parse_index(u) != Some(s.n)
+    {
+        f.add(SST_UNIQUE_COUNT, part, "", &format!("uniqueCount {u}, {} items", s.n));
     }
     (s.n, s.text)
 }

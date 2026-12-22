@@ -194,7 +194,7 @@ pub(crate) fn scan_row(s: &str, i: i64) -> Option<(i64, bool, i64)> {
         row = row * 10 + i64::from(b[j] - b'0');
         j += 1;
     }
-    if j == i || row < 1 || row > MAX_ROWS {
+    if j == i || !(1..=MAX_ROWS).contains(&row) {
         return None;
     }
     Some((row, abs, j as i64))
@@ -212,30 +212,28 @@ pub(crate) fn scan_cell(s: &str, i: i64) -> Option<(FormulaCell, i64)> {
 pub(crate) fn scan_range(s: &str, i: i64) -> Option<(Range, i64)> {
     let colon = |j: i64| s.as_bytes().get(j as usize) == Some(&b':');
     if let Some((c, j)) = scan_cell(s, i) {
-        if colon(j) {
-            if let Some((d, k)) = scan_cell(s, j + 1) {
-                return Some((Range { kind: RangeKind::Cells, from: c, to: d, single: false }, k));
-            }
+        if colon(j)
+            && let Some((d, k)) = scan_cell(s, j + 1)
+        {
+            return Some((Range { kind: RangeKind::Cells, from: c, to: d, single: false }, k));
         }
         return Some((Range { kind: RangeKind::Cells, from: c, to: c, single: true }, j));
     }
-    if let Some((col, col_abs, j)) = scan_col(s, i) {
-        if colon(j) {
-            if let Some((to, to_abs, k)) = scan_col(s, j + 1) {
-                let from = FormulaCell { col, col_abs, ..Default::default() };
-                let to = FormulaCell { col: to, col_abs: to_abs, ..Default::default() };
-                return Some((Range { kind: RangeKind::Cols, from, to, single: false }, k));
-            }
-        }
+    if let Some((col, col_abs, j)) = scan_col(s, i)
+        && colon(j)
+        && let Some((to, to_abs, k)) = scan_col(s, j + 1)
+    {
+        let from = FormulaCell { col, col_abs, ..Default::default() };
+        let to = FormulaCell { col: to, col_abs: to_abs, ..Default::default() };
+        return Some((Range { kind: RangeKind::Cols, from, to, single: false }, k));
     }
-    if let Some((row, row_abs, j)) = scan_row(s, i) {
-        if colon(j) {
-            if let Some((to, to_abs, k)) = scan_row(s, j + 1) {
-                let from = FormulaCell { row, row_abs, ..Default::default() };
-                let to = FormulaCell { row: to, row_abs: to_abs, ..Default::default() };
-                return Some((Range { kind: RangeKind::Rows, from, to, single: false }, k));
-            }
-        }
+    if let Some((row, row_abs, j)) = scan_row(s, i)
+        && colon(j)
+        && let Some((to, to_abs, k)) = scan_row(s, j + 1)
+    {
+        let from = FormulaCell { row, row_abs, ..Default::default() };
+        let to = FormulaCell { row: to, row_abs: to_abs, ..Default::default() };
+        return Some((Range { kind: RangeKind::Rows, from, to, single: false }, k));
     }
     None
 }
@@ -276,7 +274,7 @@ pub(crate) fn looks_like_r1_c1(s: &str) -> bool {
     let b = s.as_bytes();
     let mut i = 0;
     let mut seen = false;
-    for letter in [b'r', b'c'] {
+    for letter in *b"rc" {
         if b.get(i as usize).is_some_and(|c| c | 0x20 == letter) {
             seen = true;
             i = r1c1_part(s, i + 1);
