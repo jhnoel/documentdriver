@@ -457,3 +457,29 @@ fn span_in() {
     assert_eq!(a.span_in(other), None);
     assert_eq!(new_text("x").span_in(d), None);
 }
+
+/// Cutting a text shares its bytes instead of keeping the rest again.
+#[test]
+fn a_cut_text_is_shared() {
+    for text in ["abcdefghij".repeat(100), "a&amp;b&lt;".repeat(100)] {
+        let d = parse_string(keep(format!("<r><a>{text}</a><b/></r>"))).unwrap();
+        let a = d.root().unwrap().first_child().unwrap();
+        let b = a.next_sibling().unwrap();
+        let raw = a.first_child().unwrap().raw_string();
+        let all = a.text().into_owned();
+        b.set_text_from(&all[2..], a).unwrap();
+        a.set_text(&all[..2]).unwrap();
+        assert_eq!(a.text() + &*b.text(), all.as_str());
+        let within = |n: Node| {
+            let s = n
+                .first_child()
+                .unwrap()
+                .raw_string()
+                .as_bytes()
+                .as_ptr_range();
+            let r = raw.as_bytes().as_ptr_range();
+            r.start <= s.start && s.end <= r.end
+        };
+        assert!(within(a) && within(b));
+    }
+}

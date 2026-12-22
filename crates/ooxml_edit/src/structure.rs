@@ -170,7 +170,7 @@ impl Handle {
             ));
         };
         let right = self.w.shell(e)?;
-        right.set_text(rest)?;
+        right.set_text_from(rest, e)?;
         e.set_text(left)?;
         parent_of(e)?.insert_after(right, e)?;
         self.w.record(&self.part, &[right]);

@@ -78,7 +78,7 @@ impl<'a> Scopes<'a> {
     }
 
     /// bind adds a declaration to the innermost scope.
-    fn bind(&mut self, prefix: &'a str, uri: Cow<'a, str>) {
+    pub(crate) fn bind(&mut self, prefix: &'a str, uri: Cow<'a, str>) {
         let outer = self.heads.insert(prefix, Some(self.binds.len())).flatten();
         self.binds.push(Bind { prefix, uri, outer });
     }

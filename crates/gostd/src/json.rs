@@ -4,7 +4,6 @@
 use crate::errors::{self, Error, Result};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
-use std::fmt::Write as _;
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -228,7 +227,7 @@ macro_rules! ints {
 ints!(i8 i16 i32 i64 isize u8 u16 u32 u64 usize);
 
 macro_rules! floats {
-    ($($t:ty)*) => {$(
+    ($($t:ty, $bits:literal;)*) => {$(
         impl ToJson for $t {
             fn to_json(&self, e: &mut Encoder) {
                 let x = *self;
@@ -239,13 +238,14 @@ macro_rules! floats {
                 }
                 let abs = x.abs();
                 let mut s = String::new();
+                // strconv's digits, not std's: of two shortest texts that are
+                // equally near, Go writes the even one.
                 if abs != 0.0 && !(1e-6..1e21).contains(&abs) {
-                    let _ = write!(s, "{x:e}");
-                    if abs >= 1e21 {
-                        s = s.replace('e', "e+");
-                    }
+                    crate::strconv::float_text(&mut s, x.into(), 'e', -1, $bits);
+                    // e-09 is written e-9.
+                    s = s.replace("e-0", "e-");
                 } else {
-                    let _ = write!(s, "{x}");
+                    crate::strconv::float_text(&mut s, x.into(), 'f', -1, $bits);
                 }
                 e.literal(&s);
             }
@@ -258,7 +258,7 @@ macro_rules! floats {
         }
     )*};
 }
-floats!(f32 f64);
+floats!(f32, 32; f64, 64;);
 
 impl ToJson for bool {
     fn to_json(&self, e: &mut Encoder) {
@@ -1239,6 +1239,13 @@ mod tests {
         }
         assert_eq!(enc(&0.1f32, false), "0.1");
         assert_eq!(enc(&3.4e38f32, false), "3.4e+38");
+        // Halfway between two shortest forms: the even digit, as in Go.
+        assert_eq!(enc(&2f64.powi(-25), false), "2.9802322387695312e-8");
+        assert_eq!(
+            enc(&f64::from_bits(0x3fc7_6e20_0000_0000), false),
+            "0.18304824829101562"
+        );
+        assert_eq!(enc(&f32::from_bits(0x435e_3400), false), "222.20312");
     }
 
     #[test]

@@ -187,3 +187,27 @@ fn hostile() {
         }
     }
 }
+
+/// A progressive JPEG of 39 bytes that declares 50 million pixels: the
+/// coefficients its header asks for take no memory before they are read.
+#[cfg(target_os = "linux")]
+#[test]
+fn progressive_header_commits_no_memory() {
+    let peak = || -> usize {
+        let s = std::fs::read_to_string("/proc/self/status").unwrap();
+        let l = s.lines().find(|l| l.starts_with("VmHWM")).unwrap();
+        l.split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<usize>()
+            .unwrap()
+            << 10
+    };
+    let data = b"\xff\xd8\
+        \xff\xc2\x00\x11\x08\x17\xe8\x1f\xe0\x03\x01\x11\x00\x02\x11\x00\x03\x11\x00\
+        \xff\xda\x00\x0c\x03\x01\x00\x02\x00\x03\x00\x00\x00\x00\x00\x00";
+    let before = peak();
+    let err = decode(data).unwrap_err().to_string();
+    assert_eq!(err, "invalid JPEG format: uninitialized Huffman table");
+    assert!(peak() < before + (200 << 20), "{} MB", peak() >> 20);
+}
