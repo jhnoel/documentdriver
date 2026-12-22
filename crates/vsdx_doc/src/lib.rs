@@ -21,3 +21,8 @@ pub use masters::*;
 pub use pages::*;
 pub use styles::*;
 pub(crate) use theme::*;
+
+#[cfg(test)]
+mod document_test;
+#[cfg(test)]
+mod fixture_test;

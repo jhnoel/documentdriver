@@ -4,8 +4,6 @@
 //! the hazards it already has and the notes about what was left out. It
 //! is a projection only and is never serialised back into the file.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod build;
 mod cells;

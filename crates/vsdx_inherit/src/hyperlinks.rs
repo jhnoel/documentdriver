@@ -1,9 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Hyperlink is one effective Hyperlink row of a shape in read's form
 /// (docs/contract.md §8): the row name, the six text cells as stored
@@ -33,6 +28,36 @@ impl Resolver {
     /// (the master's rows, then the shape's own), each cell resolved
     /// through Cell (the shape's own, else its master's).
     pub fn hyperlinks(&self, s: Option<&Shape>) -> Vec<Hyperlink> {
-        todo!()
+        let mut out = Vec::new();
+        for row in self.rows(s, vsdx_vsd::SECTION_HYPERLINK) {
+            let cell = |name: &str| self.cell(s, &row.key.with_cell(name)).map(|(c, _)| c.v);
+            let text = |name: &str| cell(name).unwrap_or_default();
+            let mut bad = Vec::new();
+            let mut flag = |name: &str| {
+                let Some(v) = cell(name) else { return false };
+                vsdx_vsd::bool(&v).unwrap_or_else(|| {
+                    bad.push(name.to_string());
+                    false
+                })
+            };
+            let new_window = flag(vsdx_vsd::CELL_LINK_NEW_WINDOW);
+            let default = flag(vsdx_vsd::CELL_LINK_DEFAULT);
+            let invisible = flag(vsdx_vsd::CELL_LINK_INVISIBLE);
+            out.push(Hyperlink {
+                name: row.key.row.clone(),
+                description: text(vsdx_vsd::CELL_LINK_DESCRIPTION),
+                address: text(vsdx_vsd::CELL_LINK_ADDRESS),
+                sub_address: text(vsdx_vsd::CELL_LINK_SUB_ADDRESS),
+                extra_info: text(vsdx_vsd::CELL_LINK_EXTRA_INFO),
+                frame: text(vsdx_vsd::CELL_LINK_FRAME),
+                sort_key: text(vsdx_vsd::CELL_LINK_SORT_KEY),
+                new_window,
+                default,
+                invisible,
+                origin: row.origin.clone(),
+                bad,
+            });
+        }
+        out
     }
 }

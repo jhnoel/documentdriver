@@ -83,6 +83,7 @@ impl Findings {
     }
 
     /// Len returns the number of distinct error kinds.
+    #[allow(clippy::len_without_is_empty)] // Go has Len alone
     pub fn len(&self) -> i64 {
         self.counts.borrow().len() as i64
     }
