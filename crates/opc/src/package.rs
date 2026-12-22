@@ -166,6 +166,34 @@ pub fn open_bytes(b: &[u8], l: Limits) -> Result<Rc<Package>> {
     open_shared(&Rc::new(b.to_vec()), l)
 }
 
+/// Input is a file's bytes, as a function that opens a package from them
+/// takes them: a buffer it can keep is not copied, other bytes are.
+pub trait Input {
+    /// shared returns the bytes in a buffer the package keeps.
+    fn shared(&self) -> Rc<Vec<u8>>;
+}
+
+impl Input for Rc<Vec<u8>> {
+    /// shared returns the same buffer.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        self.clone()
+    }
+}
+
+impl Input for [u8] {
+    /// shared returns a copy.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        Rc::new(self.to_vec())
+    }
+}
+
+impl Input for Vec<u8> {
+    /// shared returns a copy.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        self.as_slice().shared()
+    }
+}
+
 /// OpenShared is OpenBytes without the copy: the package retains b.
 pub fn open_shared(b: &Rc<Vec<u8>>, l: Limits) -> Result<Rc<Package>> {
     let l = l.with_defaults();

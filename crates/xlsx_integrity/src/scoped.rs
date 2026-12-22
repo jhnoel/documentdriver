@@ -29,7 +29,7 @@ pub struct Scope {
 /// corpus workbook, CheckScoped with every part in scope has exactly
 /// Check's findings, and for any scope its findings in the scoped parts
 /// are Check's in those parts.
-pub fn check_scoped(data: &[u8], s: &Scope) -> Rc<Findings> {
+pub fn check_scoped(data: &(impl opc::Input + ?Sized), s: &Scope) -> Rc<Findings> {
     let (pkg, f) = match open_checked(data) {
         Ok(open) => open,
         Err(f) => return f,
@@ -60,7 +60,7 @@ pub fn check_scoped(data: &[u8], s: &Scope) -> Rc<Findings> {
 /// reads.) Cost: the scoped parts of the output, and of the input when
 /// the output has findings, streamed (worksheets and shared strings
 /// never as trees).
-pub fn gate_scoped(input: &[u8], output: &[u8], s: &Scope) -> std::result::Result<Rc<Findings>, gostd::Error> {
+pub fn gate_scoped(input: &(impl opc::Input + ?Sized), output: &(impl opc::Input + ?Sized), s: &Scope) -> std::result::Result<Rc<Findings>, gostd::Error> {
     let after = check_scoped(output, s);
     if after.empty() {
         return Ok(after);

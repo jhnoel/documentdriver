@@ -8,14 +8,14 @@ use std::rc::Rc;
 /// fails: a package, part or sheet that cannot be read is a finding, and
 /// the rest is checked as far as it can be. It reads the package with
 /// opc.DefaultLimits.
-pub fn check(data: &[u8]) -> Rc<Findings> {
+pub fn check(data: &(impl opc::Input + ?Sized)) -> Rc<Findings> {
     check_with_limits(data, opc::default_limits())
 }
 
 /// CheckWithLimits is Check with explicit reading limits.
-pub fn check_with_limits(data: &[u8], l: opc::Limits) -> Rc<Findings> {
+pub fn check_with_limits(data: &(impl opc::Input + ?Sized), l: opc::Limits) -> Rc<Findings> {
     let f = Rc::new(Findings::default());
-    match opc::open_bytes(data, l) {
+    match opc::open_shared(&data.shared(), l) {
         Ok(pkg) => check_package_into(&f, &pkg),
         Err(err) => f.add(PACKAGE_UNREADABLE, "", "", &err.to_string()),
     }
@@ -37,9 +37,9 @@ pub fn check_package_into(f: &Rc<Findings>, pkg: &Rc<opc::Package>) {
 /// openChecked opens data with the default reading limits, returning the
 /// package and its findings: an Err when the package cannot be opened, and
 /// the findings hold the PackageUnreadable finding.
-pub(crate) fn open_checked(data: &[u8]) -> std::result::Result<(Rc<opc::Package>, Rc<Findings>), Rc<Findings>> {
+pub(crate) fn open_checked(data: &(impl opc::Input + ?Sized)) -> std::result::Result<(Rc<opc::Package>, Rc<Findings>), Rc<Findings>> {
     let f = Rc::new(Findings::default());
-    match opc::open_bytes(data, opc::default_limits()) {
+    match opc::open_shared(&data.shared(), opc::default_limits()) {
         Ok(pkg) => Ok((pkg, f)),
         Err(err) => {
             f.add(PACKAGE_UNREADABLE, "", "", &err.to_string());
