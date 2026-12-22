@@ -628,3 +628,24 @@ fn story_links() {
         },
     );
 }
+
+/// insert_items checks paragraph.insert of a quarter as many paragraphs as
+/// the document has, each the one item returns.
+fn insert_items(test: &str, name: &str, item: fn(usize) -> String) {
+    check(test, name, &|n| {
+        let items = (0..n / 4).map(|i| item(i).into()).collect();
+        let html = docx_read::encode(&gostd::json::Value::Array(items), false)?;
+        let op = format!(
+            r#"{{"op":"paragraph.insert","at":"00000001","position":"after","html":{html}}}"#
+        );
+        applying(large(n), TRACK, &op, "")
+    });
+}
+
+/// paragraph.insert of many paragraphs into a large document reads the
+/// paragraph ids in use once, not once for each new paragraph.
+#[test]
+fn inserted_paragraphs() {
+    let name = "docx apply paragraph.insert of n/4 paragraphs";
+    insert_items("inserted_paragraphs", name, |i| format!("Item {i}"));
+}

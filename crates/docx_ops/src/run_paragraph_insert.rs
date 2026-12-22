@@ -210,10 +210,12 @@ impl InsertParagraph {
         if let Some(w) = notes.clone() {
             opt.note = Some(Rc::new(move |kind, body| w.add(kind, body)));
         }
-        let mut ids = Vec::with_capacity(ps.len());
-        for (i, &p) in ps.iter().enumerate() {
-            let id = ws.para_ids(&part, env.index, i as u64, 1)?.swap_remove(0);
-            region.set_node_attr(p, &format!("{}:paraId", w14.prefix), &id)?;
+        // All the ids at once: nothing the loop writes besides them is a
+        // paragraph of the stories they must differ from (a note's paragraph
+        // is in the notes part, and only the body takes new notes).
+        let ids = ws.para_ids(&part, env.index, 0, ps.len() as i64)?;
+        for (i, (&p, id)) in ps.iter().zip(&ids).enumerate() {
+            region.set_node_attr(p, &format!("{}:paraId", w14.prefix), id)?;
             if let Some(attrs) = &contents[i].attrs {
                 // The block element's properties, and no others: not the
                 // anchor's (an explicit style field still wins).
@@ -247,9 +249,8 @@ impl InsertParagraph {
             rev.mark_paragraph(&region, p, "ins")?;
             if part == ws.document_part() {
                 // A header or footer paragraph is found by its stored id.
-                reg.bind_paragraph(&id, p);
+                reg.bind_paragraph(id, p);
             }
-            ids.push(id);
         }
         env.created.borrow_mut().extend(ids);
         Ok(())
