@@ -32,6 +32,7 @@ mod strict;
 mod styles;
 mod xml;
 
+pub use opc::Input;
 pub use assets::*;
 pub use blocks::*;
 pub use document::*;

@@ -53,8 +53,8 @@ struct Parts {
 
 /// runXML lists the parts, or prints a part's or a paragraph's source XML.
 pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
-    let input = read_file(&p.args[0])?;
-    let pkg = opc::open_bytes(&input, opc::default_limits()).map_err(invalid_document)?;
+    let input = Rc::new(read_file(&p.args[0])?);
+    let pkg = opc::open_shared(&input, opc::default_limits()).map_err(invalid_document)?;
     let Some(target) = p.args.get(1) else {
         return list_parts(p, &pkg, &input, stdout);
     };

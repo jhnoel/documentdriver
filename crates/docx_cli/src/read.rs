@@ -1,4 +1,5 @@
 use std::io::Write;
+use std::rc::Rc;
 
 /// VIEWS are the values of --view.
 pub(crate) const VIEWS: [&str; 3] = ["markup", "final", "original"];
@@ -91,7 +92,7 @@ pub(crate) fn write_result(p: &cli::Parsed, stdout: &mut dyn Write, res: &docx_r
 
 /// runRead reads the named document and writes its JSON result.
 pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write, opt: &docx_read::Options) -> gostd::Result<()> {
-    let input = read_file(&p.args[0])?;
+    let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") { p.get("kind") } else { "document" };
     if p.has("view") && kind != "document" {
         return Err(cli::err!(cli::CODE_USAGE, "--view", "--view goes with --kind document").into());
@@ -101,7 +102,7 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write, opt: &docx_read:
 
 /// runFind searches the named document for paragraphs containing the query and writes JSON.
 pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write, opt: &docx_read::Options) -> gostd::Result<()> {
-    let input = read_file(&p.args[0])?;
+    let input = Rc::new(read_file(&p.args[0])?);
     let view = if p.has("view") { p.get("view") } else { "markup" };
     write_result(p, stdout, &docx_read::find(&input, &p.args[1], p.has("ignore-case"), view, opt)?)
 }

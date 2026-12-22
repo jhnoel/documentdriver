@@ -30,9 +30,10 @@ pub struct Document {
 /// OpenDocument opens the package in b and parses its main document. Its
 /// errors are opc's (Open, and an *opc.MainPartError for the main
 /// document part), worded by cli.Explain as in the other tools (rule R7).
-pub fn open_document(b: &[u8]) -> std::result::Result<Rc<Document>, gostd::Error> {
-    let pkg = open(b)?;
-    new_document(&pkg, gostd::hash::sha256(b))
+pub fn open_document(b: &(impl opc::Input + ?Sized)) -> std::result::Result<Rc<Document>, gostd::Error> {
+    let b = b.shared();
+    let pkg = open(&b)?;
+    new_document(&pkg, gostd::hash::sha256(&b))
 }
 
 /// recycle_document ends the use of d, a model open_document gave, and
@@ -92,6 +93,12 @@ impl Document {
             }
         }
         ids
+    }
+
+    /// has_unstable_ids reports whether para_ids finds a stored w14:paraId
+    /// that is no address, which it notes.
+    pub fn has_unstable_ids(&self) -> bool {
+        self.xml.all_paragraphs().into_iter().any(|p| attr(p, "paraId").is_some_and(|v| !is_stored_para_id(&v)))
     }
 
     /// Scope is the body, or the document element when there is none.
