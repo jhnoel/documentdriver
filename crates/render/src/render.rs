@@ -56,6 +56,7 @@ fn mkdir_temp(prefix: &str) -> Result<String> {
     if !dir.ends_with(std::path::MAIN_SEPARATOR) {
         dir.push(std::path::MAIN_SEPARATOR);
     }
+    #[cfg_attr(not(unix), allow(unused_mut))] // only Unix has a mode to set
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
