@@ -41,3 +41,15 @@ func TestBookmarkCopies(t *testing.T) {
 		}
 	}
 }
+
+// TestBookmarkNameQuotes: bookmark.move keeps a name that holds a quote.
+func TestBookmarkNameQuotes(t *testing.T) {
+	path := writeDocx(t, `<w:p w14:paraId="0000000A"><w:bookmarkStart w:id="1" w:name="a&quot;b"/><w:r><w:t>x</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p><w:p w14:paraId="0000000B"><w:r><w:t>y</w:t></w:r></w:p>`)
+	r := commit(t, path, opsText(t, path, "direct", `[{"op":"bookmark.move","at":"bookmark:a\"b","to":"0000000B"}]`))
+	if r.Outcome != Committed {
+		t.Fatalf("%s %+v", r.Outcome, r.Diagnostic)
+	}
+	if x := mainXML(t, path); !strings.Contains(x, `<w:p w14:paraId="0000000B"><w:bookmarkStart w:id="1" w:name="a&quot;b"/>`) {
+		t.Error(x)
+	}
+}
