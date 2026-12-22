@@ -39,11 +39,37 @@ impl Kind {
 ///
 /// A handle: copies are the same node, compared by identity.
 #[derive(Copy, Clone)]
-pub struct Node(pub(crate) &'static NodeData);
+pub struct Node(pub(crate) Data);
+
+/// Data is how a [`Node`] reaches what it points to. Every use of a node
+/// (each accessor and setter, a comparison, a hash, Debug) comes through its
+/// Deref, which with the feature recycle-check refuses a node that was taken
+/// back.
+#[derive(Copy, Clone)]
+pub(crate) struct Data(&'static NodeData);
+
+impl std::ops::Deref for Data {
+    type Target = NodeData;
+
+    #[inline(always)]
+    #[cfg_attr(feature = "recycle-check", track_caller)]
+    fn deref(&self) -> &NodeData {
+        #[cfg(feature = "recycle-check")]
+        assert!(!self.0.dead.get(), "use of a recycled node");
+        self.0
+    }
+}
+
+impl Node {
+    /// of returns the handle of d.
+    pub(crate) fn of(d: &'static NodeData) -> Node {
+        Node(Data(d))
+    }
+}
 
 impl PartialEq for Node {
     fn eq(&self, other: &Self) -> bool {
-        std::ptr::eq(self.0, other.0)
+        std::ptr::eq(&*self.0, &*other.0)
     }
 }
 
@@ -51,13 +77,13 @@ impl Eq for Node {}
 
 impl std::hash::Hash for Node {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        std::ptr::hash(self.0, state)
+        std::ptr::hash(&*self.0, state)
     }
 }
 
 impl std::fmt::Debug for Node {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Node({:p})", self.0)
+        write!(f, "Node({:p})", &*self.0)
     }
 }
 
@@ -93,6 +119,9 @@ pub struct NodeData {
     /// ':', or 0 for none; localFar when the prefix is too long to count
     /// here, and x.local holds it.
     pub(crate) local: Cell<u16>,
+    /// dead is set once the node was taken back.
+    #[cfg(feature = "recycle-check")]
+    pub(crate) dead: Cell<bool>,
 }
 
 /// flags are a node's boolean state.
@@ -345,6 +374,19 @@ impl Node {
             0 => "",
             l => &self.qname()[..l - 1],
         }
+    }
+
+    /// local_is reports whether the local part of an element's name is local:
+    /// Local compared, without cutting it out.
+    #[inline]
+    pub fn local_is(self, local: &str) -> bool {
+        let (len, at) = (usize::from(self.0.name_len.get()), self.0.local.get());
+        if len == 0 || at == LOCAL_FAR {
+            return self.local() == local;
+        }
+        let at = usize::from(at);
+        let start = self.0.start.get() as usize + 1;
+        len - at == local.len() && self.source().as_bytes().get(start + at..start + len) == Some(local.as_bytes())
     }
 
     /// Local returns the local part of an element's name.

@@ -1,11 +1,8 @@
+use crate::*;
 use docx_view::Rendered;
-use gostd::hash::{Sha256, sha256};
 use ooxml_tree::Node;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
-
-/// Sum is a SHA-256.
-pub(crate) type Sum = [u8; 32];
 
 /// paragraphs are a document's addressed paragraphs by address, in
 /// order, each as the hash of what read shows of it (paragraphRead): what
@@ -77,7 +74,7 @@ pub(crate) fn paragraph_read(shown: &HashMap<String, Sum>, id: &str, p: Node) ->
     if let Some(sum) = shown.get(id) {
         return *sum;
     }
-    let mut h = Sha256::new();
+    let mut h = ReadHash::new();
     h.write(b"hidden\0");
     write_paragraph_bytes(&mut h, p);
     h.sum()
@@ -114,7 +111,7 @@ fn cut(html: &str, start: i64, end: i64) -> &[u8] {
 /// and a header or footer paragraph with none with its section. The
 /// markup is parsed once by the shared HTML front end (htmlx, Aside for
 /// the notes), and each piece is the markup between a node's Start and
-/// its End or Off. A repeated address keeps its first element (a header
+/// its End or Off, so the tree needs no text nodes. A repeated address keeps its first element (a header
 /// rendered for each section that uses it). Markup the front end
 /// refuses, or a paragraph no end tag of its own closed, gives no entry,
 /// so it is judged by its bytes.
@@ -126,7 +123,7 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
     }
     let mut out = HashMap::new();
     let html = &htmlx::normalize_newlines(html); // the string the offsets index
-    let Ok(root) = htmlx::parse_html(html, &htmlx::Options { aside: true, ..Default::default() }) else {
+    let Ok(root) = htmlx::parse_html(html, &htmlx::Options { aside: true, skip_text: true, ..Default::default() }) else {
         return (out, BTreeMap::new());
     };
     let notes = note_reads(html, &root);
@@ -159,13 +156,13 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
                 }
                 buf.extend_from_slice(cut(html, start, end));
                 append_note_reads(&mut buf, &n, &notes, false);
-                out.insert(id.to_string(), sha256(&buf));
+                out.insert(id.to_string(), read_sum(&buf));
             }
             continue; // a paragraph holds no paragraph
         }
         stack.extend(elements(&n).into_iter().map(|k| Frame { n: k, parent: Some(n.clone()), grand: parent.clone() }));
     }
-    (out, story.into_iter().map(|(n, read)| (n, sha256(&read))).collect())
+    (out, story.into_iter().map(|(n, read)| (n, read_sum(&read))).collect())
 }
 
 /// noteReads returns, by note (noteKey), what read shows of each note
@@ -266,14 +263,14 @@ pub(crate) fn first_element(n: &htmlx::Node) -> Option<Rc<htmlx::Node>> {
 /// by (the repair every save writes, docs/contract.md section 6) does not
 /// change it. The address keys the comparison, so a paragraph whose id
 /// changed is still another paragraph.
-pub(crate) fn write_paragraph_bytes(h: &mut Sha256, p: Node) {
+pub(crate) fn write_paragraph_bytes(h: &mut ReadHash, p: Node) {
     write_xml_text(h, &String::from_utf8_lossy(&p.bytes()), &mut |_| {});
 }
 
 /// writeXMLText writes the XML text src to h as writeParagraphBytes
 /// writes a paragraph (every stored paraId of a paragraph left out), and
 /// calls element with the local name of each element tag.
-pub(crate) fn write_xml_text(h: &mut Sha256, src: &str, element: &mut dyn FnMut(&str)) {
+pub(crate) fn write_xml_text(h: &mut ReadHash, src: &str, element: &mut dyn FnMut(&str)) {
     let (mut from, mut i) = (0, 0);
     while i < src.len() as i64 {
         // The tree wrote it, so it lexes; else the rest is written as is.
@@ -342,7 +339,7 @@ mod tests {
     #[test]
     fn a_stored_para_id_is_left_out() {
         let sum = |src: &str| {
-            let mut h = Sha256::new();
+            let mut h = ReadHash::new();
             write_xml_text(&mut h, src, &mut |_| {});
             h.sum()
         };

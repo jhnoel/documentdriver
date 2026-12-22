@@ -182,7 +182,7 @@ pub fn is_element(n: impl Into<Option<Node>>) -> bool {
 /// or in no namespace.
 pub fn is_w(n: impl Into<Option<Node>>, local: &str) -> bool {
     let Some(n) = n.into() else { return false };
-    if !is_element(n) || n.local() != local {
+    if !is_element(n) || !n.local_is(local) {
         return false;
     }
     // The family of word_ml, spelled out: this runs per node.
@@ -193,7 +193,7 @@ pub fn is_w(n: impl Into<Option<Node>>, local: &str) -> bool {
 /// IsLocal reports whether n is an element with local name local, in any
 /// namespace.
 pub fn is_local(n: impl Into<Option<Node>>, local: &str) -> bool {
-    n.into().is_some_and(|n| is_element(n) && n.local() == local)
+    n.into().is_some_and(|n| is_element(n) && n.local_is(local))
 }
 
 /// Attr returns the value of n's first attribute whose local name is local,

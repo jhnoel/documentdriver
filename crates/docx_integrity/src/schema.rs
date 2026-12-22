@@ -17,14 +17,17 @@ pub(crate) fn check_schema(d: &Document, part: &str, m: &Rc<ContentModel>, findi
     let Some(root) = d.root() else {
         return;
     };
-    let Some(kind) = root_type(&root.ns, &root.local) else {
+    let Some(kind) = root_type(&root.ns, &root.local).and_then(|kind| m.type_id(kind)) else {
         return;
     };
+    let ignorable = ignorable_namespaces(d);
     let mut c = SchemaChecker {
         part: part.to_string(),
         m: m.clone(),
         findings: findings.clone(),
-        ignorable: ignorable_namespaces(d),
+        w_skipped: ignorable.contains(W_NS),
+        ignorable,
+        known: Vec::new(),
         counts: Vec::new(),
         stack: Vec::new(),
     };
@@ -36,6 +39,9 @@ pub(crate) fn check_schema(d: &Document, part: &str, m: &Rc<ContentModel>, findi
 pub(crate) fn ignorable_namespaces(d: &Document) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for n in d.elements() {
+        if n.attributes.is_empty() {
+            continue;
+        }
         for prefix in gostd::strings::fields_seq(n.attr_or(MC_NS, "Ignorable")) {
             if let Some(uri) = n.lookup_prefix(prefix) {
                 out.insert(uri.to_string());
@@ -45,11 +51,20 @@ pub(crate) fn ignorable_namespaces(d: &Document) -> BTreeSet<String> {
     out
 }
 
+/// KNOWN_NAMES bounds the names a checker keeps lookups of, and so their
+/// memory on a part with a great many names.
+const KNOWN_NAMES: usize = 512;
+
 pub(crate) struct SchemaChecker {
     pub(crate) part: String,
     pub(crate) m: Rc<ContentModel>,
     pub(crate) findings: Rc<Findings>,
     pub(crate) ignorable: BTreeSet<String>,
+    /// w_skipped is skipped(W_NS).
+    pub(crate) w_skipped: bool,
+    /// known are the children found, by type and then by the id of the name
+    /// (see child_index).
+    known: Vec<Vec<Option<Option<usize>>>>,
     /// counts and stack are scratch shared by every element: an
     /// element's child counts (by childModel.index) are read before its
     /// children are checked, and stack holds the children to descend
@@ -61,7 +76,7 @@ pub(crate) struct SchemaChecker {
 #[derive(Clone)]
 pub(crate) struct Descent {
     pub(crate) el: Rc<Element>,
-    pub(crate) kind: &'static str,
+    pub(crate) kind: usize,
 }
 
 /// contentState is what checking an element's children carries from one
@@ -70,8 +85,9 @@ pub(crate) struct ContentState {
     pub(crate) n: Rc<Element>,
     pub(crate) tm: Rc<TypeModel>,
     pub(crate) highest: i64,
-    pub(crate) run_properties: bool,
     pub(crate) extension: bool,
+    /// a child occurs more often than its type allows
+    pub(crate) too_often: bool,
 }
 
 impl SchemaChecker {
@@ -87,62 +103,75 @@ impl SchemaChecker {
         ns == MC_NS || ns.starts_with(OFFICE_EXTENSION_PREFIX) || self.ignorable.contains(ns)
     }
 
-    /// element checks n against complex type kind, then its children; the
-    /// recursion follows the tree, whose depth the tokenizer bounds.
-    pub(crate) fn element(&mut self, n: &Rc<Element>, kind: &str) {
-        let Some(tm) = self.m.type_model(kind) else {
-            return;
-        };
-        let name = |ns: &str, local: &str| (label(&n.ns, &n.local), label(ns, local));
+    /// child_index is the position in tm of the child called q. The
+    /// document's first names are looked up once for each type.
+    fn child_index(&mut self, tm: &TypeModel, q: &Qn) -> Option<usize> {
+        let at = q.id as usize;
+        if at >= KNOWN_NAMES {
+            return tm.child(&q.ns, &q.local);
+        }
+        if self.known.len() <= tm.id {
+            self.known.resize_with(tm.id + 1, Vec::new);
+        }
+        let known = &mut self.known[tm.id];
+        if known.len() <= at {
+            known.resize(at + 1, None);
+        }
+        *known[at].get_or_insert_with(|| tm.child(&q.ns, &q.local))
+    }
+
+    /// element checks n against the complex type at position kind, then its
+    /// children; the recursion follows the tree, whose depth the tokenizer
+    /// bounds.
+    pub(crate) fn element(&mut self, n: &Rc<Element>, kind: usize) {
+        let tm = self.m.type_model(kind);
+        let name = |q: Qname| (label(&n.ns, &n.local), label(q.ns, q.local));
         for a in n.attrs() {
             if a.ns != W_NS && a.ns != R_NS && a.ns != XML_NS {
                 continue;
             }
-            match tm.attrs.get(&Qname { ns: &a.ns, local: &a.local }) {
+            let written = Qname { ns: &a.ns, local: &a.local };
+            match tm.attr(&a.ns, &a.local) {
                 None if tm.any_attr || a.ns == XML_NS => {}
                 None => {
-                    let (el, attr) = name(&a.ns, &a.local);
+                    let (el, attr) = name(written);
                     self.add(n, &format!("{el} has unexpected attribute {attr}"));
                 }
                 Some(am) if !am.simple.is_empty() && !self.m.valid(am.simple, &a.value, 0) => {
                     // A named type by its local name (ST_Jc); the anonymous type of
                     // xml:space, tabulated under the attribute's name, by that name.
                     let short = am.simple.rsplit(':').next().filter(|s| s.starts_with("ST_")).unwrap_or(am.simple);
-                    let (el, attr) = name(&a.ns, &a.local);
+                    let (el, attr) = name(written);
                     self.add(n, &format!("{el}/@{attr} is not a valid {short}"));
                 }
                 Some(_) => {}
             }
         }
-        for key in &tm.attr_keys {
-            if tm.attrs.get(key).is_some_and(|am| am.required) && n.attr(key.ns, key.local).is_none() {
-                let (el, attr) = name(key.ns, key.local);
+        for &i in &tm.required_attrs {
+            let key = tm.attrs[i].name;
+            if n.attr(key.ns, key.local).is_none() {
+                let (el, attr) = name(key);
                 self.add(n, &format!("{el} lacks required attribute {attr}"));
             }
         }
         self.counts.clear();
-        self.counts.resize(tm.order.len(), 0);
+        self.counts.resize(tm.children.len(), 0);
         let base = self.stack.len();
-        // Word's run properties close their base sequence with the Office
-        // extensions (w14 text effects); only rPrChange may follow them.
-        let run_properties = kind == "w:CT_RPr" || kind == "w:CT_ParaRPr";
-        let mut st = ContentState { n: n.clone(), tm: tm.clone(), highest: -1, run_properties, extension: false };
+        let mut st = ContentState { n: n.clone(), tm: tm.clone(), highest: -1, extension: false, too_often: false };
         self.children(n, &mut st);
-        for key in &tm.order {
-            let Some(cm) = tm.children.get(key) else {
-                continue;
-            };
-            let count = self.counts[cm.index];
-            if cm.max != schema::UNBOUNDED && count > cm.max {
-                let (el, child) = name(key.ns, key.local);
-                self.add(n, &format!("{child} occurs too often in {el}"));
-            }
-            if cm.required && count == 0 {
-                let (el, child) = name(key.ns, key.local);
-                self.add(n, &format!("{el} lacks required {child}"));
+        if st.too_often || tm.required.iter().any(|&i| self.counts[i] == 0) {
+            for (cm, &count) in tm.children.iter().zip(&self.counts) {
+                if cm.max != schema::UNBOUNDED && count > cm.max {
+                    let (el, child) = name(cm.name);
+                    self.add(n, &format!("{child} occurs too often in {el}"));
+                }
+                if cm.required && count == 0 {
+                    let (el, child) = name(cm.name);
+                    self.add(n, &format!("{el} lacks required {child}"));
+                }
             }
         }
-        if n.has_text() && !tm.children.is_empty() {
+        if !tm.children.is_empty() && n.has_text() {
             self.add(n, &format!("text is not allowed directly in {}", label(&n.ns, &n.local)));
         }
         // The descents are read by index: checking one appends its own
@@ -162,37 +191,48 @@ impl SchemaChecker {
         let mut next = n.first_el();
         while let Some(ch) = next {
             next = ch.next_el();
-            if ch.is(MC_NS, "AlternateContent") {
-                if let Some(fb) = ch.first_child(MC_NS, "Fallback") {
-                    self.children(&fb, st);
+            if ch.w {
+                if self.w_skipped {
+                    continue;
                 }
-                continue;
-            }
-            if st.run_properties && ch.ns.starts_with(OFFICE_EXTENSION_PREFIX) {
-                st.extension = true;
-            }
-            if self.skipped(&ch.ns) {
-                continue;
+            } else {
+                if ch.is(MC_NS, "AlternateContent") {
+                    if let Some(fb) = ch.first_child(MC_NS, "Fallback") {
+                        self.children(&fb, st);
+                    }
+                    continue;
+                }
+                if st.tm.run_properties && ch.ns.starts_with(OFFICE_EXTENSION_PREFIX) {
+                    // Word's run properties close their base sequence with the
+                    // Office extensions (w14 text effects); only rPrChange may
+                    // follow them.
+                    st.extension = true;
+                }
+                if self.skipped(&ch.ns) {
+                    continue;
+                }
             }
             let fault = |what: &str| format!("{} {what} {}", label(&ch.ns, &ch.local), label(&st.n.ns, &st.n.local));
-            if ch.ns == W_NS && ch.local != "rPrChange" && st.extension {
+            if st.extension && ch.w && ch.local != "rPrChange" {
                 self.add(&ch, &fault("follows an Office extension element in"));
             }
-            let Some(&cm) = st.tm.children.get(&Qname { ns: &ch.ns, local: &ch.local }) else {
-                if ch.ns == W_NS && !admitted(st.tm.any_ns, &ch.ns) {
+            let Some(index) = self.child_index(&st.tm, &ch.qn) else {
+                if ch.w && !admitted(st.tm.any_ns, &ch.ns) {
                     self.add(&ch, &fault("is not allowed in"));
                 }
                 continue;
             };
-            self.counts[cm.index] += 1;
+            let cm = &st.tm.children[index];
+            self.counts[index] += 1;
+            st.too_often |= cm.max != schema::UNBOUNDED && self.counts[index] > cm.max;
             if cm.rank != schema::NO_RANK {
                 if st.highest >= 0 && cm.rank < st.highest {
                     self.add(&ch, &fault("is out of order in"));
                 }
                 st.highest = st.highest.max(cm.rank);
             }
-            if !cm.kind.is_empty() {
-                self.stack.push(Descent { el: ch, kind: cm.kind });
+            if let Some(kind) = self.m.child_type(cm) {
+                self.stack.push(Descent { el: ch, kind });
             }
         }
     }
