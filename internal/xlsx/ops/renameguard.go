@@ -25,7 +25,7 @@ type RenameParts struct {
 // RenameGuard refuses renaming sheet old when a construct on
 // renameRefuses names it: a chart's <c:f> or a chartEx's <cx:f> whose
 // formula references old (namesSheet); a pivot cache whose
-// worksheetSource@sheet is old; an external link whose sheetNames list
+// worksheetSource@sheet, or whose rangeSet@sheet in this workbook, is old; an external link whose sheetNames list
 // old; a drawing shape's textlink, a form control's fmlaLink, fmlaRange, fmlaGroup or fmlaTxbx (ctrlProp
 // attributes, or the x:Fmla* elements of a legacy VML control) that
 // references old. Each refusal is a Rejection, operation_failed at at,
@@ -122,11 +122,13 @@ type renameGuardVisitor struct {
 	depth, formulaDepth, namesDepth int
 	text                            strings.Builder
 	found                           bool
+	ns                              tree.NSStack
 }
 
 // Start tracks nesting and notes references to the old sheet name.
 func (v *renameGuardVisitor) Start(n *tree.Node) error {
 	v.depth++
+	v.ns.Push(n)
 	switch v.kind {
 	case "chart":
 		if n.Local() == "f" && v.formulaDepth == 0 {
@@ -134,7 +136,7 @@ func (v *renameGuardVisitor) Start(n *tree.Node) error {
 			v.text.Reset()
 		}
 	case "pivot cache":
-		if n.Local() == "worksheetSource" {
+		if pivotSource(&v.ns, n) {
 			value, ok := n.Attr("sheet")
 			v.found = v.found || ok && strings.EqualFold(value, v.old)
 		}
@@ -160,6 +162,13 @@ func (v *renameGuardVisitor) Start(n *tree.Node) error {
 	return nil
 }
 
+// pivotSource reports whether n names a pivot cache's source by sheet or
+// name: a worksheetSource, or a consolidation's rangeSet in this
+// workbook (one with a relationship is in another).
+func pivotSource(ns *tree.NSStack, n *tree.Node) bool {
+	return n.Local() == "worksheetSource" || n.Local() == "rangeSet" && linkRID(ns, n) == ""
+}
+
 // End checks completed chart formulas for the old sheet name and unwinds nesting.
 func (v *renameGuardVisitor) End(_ *tree.Node) error {
 	if v.formulaDepth == v.depth {
@@ -170,6 +179,7 @@ func (v *renameGuardVisitor) End(_ *tree.Node) error {
 		v.namesDepth = 0
 	}
 	v.depth--
+	v.ns.Pop()
 	return nil
 }
 

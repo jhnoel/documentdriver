@@ -137,7 +137,7 @@ type DeleteParts struct {
 // DeleteGuard refuses deleting sheet name, with tables, when a
 // construct on deleteRefuses reads it and the delete cannot adjust it:
 // a chart elsewhere or a pivot cache that names the sheet (RenameGuard's
-// test); a pivot cache whose worksheetSource@name is one of the tables;
+// test); a pivot cache whose worksheetSource@name or rangeSet@name is one of the tables;
 // slicer or timeline caches in a workbook whose deleted sheet has
 // tables; and another worksheet's extLst (x14 conditional formats, data
 // validations, sparklines) with a formula that may reference the sheet
@@ -176,15 +176,17 @@ func DeleteGuard(p DeleteParts, name string, tables []string) error {
 	return nil
 }
 
-// pivotTableSource finds a worksheetSource whose name is one of tables.
+// pivotTableSource finds a pivotSource whose name is one of tables.
 type pivotTableSource struct {
 	tables []string
 	found  string
+	ns     tree.NSStack
 }
 
-// Start checks a worksheetSource@name against the tables.
+// Start checks a pivotSource's name against the tables.
 func (v *pivotTableSource) Start(n *tree.Node) error {
-	if n.Local() != "worksheetSource" || v.found != "" {
+	v.ns.Push(n)
+	if !pivotSource(&v.ns, n) || v.found != "" {
 		return nil
 	}
 	if s, ok := n.Attr("name"); ok {
@@ -197,8 +199,11 @@ func (v *pivotTableSource) Start(n *tree.Node) error {
 	return nil
 }
 
-// End does nothing.
-func (v *pivotTableSource) End(*tree.Node) error { return nil }
+// End drops the element's namespace scope.
+func (v *pivotTableSource) End(*tree.Node) error {
+	v.ns.Pop()
+	return nil
+}
 
 // Leaf does nothing.
 func (v *pivotTableSource) Leaf(*tree.Node) error { return nil }
