@@ -95,10 +95,11 @@ impl DeleteParagraphs {
             by_part.entry(part).or_default().push(Target { p, id, field });
         }
         // A join in any story moves its identity through the workspace
-        // (env.join), by the one rule (ruling B37).
+        // (as env.join does), by the one rule (ruling B37). The reviser
+        // keeps the function and env the reviser, so it must not hold env.
         let rev = env.reviser();
-        let joiner = env.clone();
-        rev.set_join(Rc::new(move |h, survivor, absorbed| joiner.join(h, survivor, absorbed)));
+        let ws = env.work().clone();
+        rev.set_join(Rc::new(move |h, survivor, absorbed| ws.join_paragraphs(h, survivor, absorbed).map(drop)));
         // The body goes first, then the others by part name.
         let body_targets = by_part.remove_entry(&main);
         for (part, mut targets) in body_targets.into_iter().chain(by_part) {

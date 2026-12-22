@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn parse_ref_inverts_ref_name() {
-    let section = |section: &str, section_ix, cell: &str| Key { section: section.into(), section_ix, row_ix: -1, cell: cell.into(), ..Key::default() };
+    let section = |section: &'static str, section_ix, cell: &'static str| Key { section: section.into(), section_ix, row_ix: -1, cell: cell.into(), ..Key::default() };
     let cases = [
         (vsdx_sheet::shape_cell("Width"), "Width"),
         (vsdx_sheet::indexed_row_cell(vsd::SECTION_GEOMETRY, 0, 2, "X"), "Geometry1.X2"),

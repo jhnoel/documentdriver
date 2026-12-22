@@ -45,7 +45,7 @@ impl RangeClear {
         }
         for table in env.ws.tables(&s.name()).map_err(at)?.iter() {
             let (r1, c1, _, c2) = table.ref_.bounds();
-            if table.header_rows > 0 && a.r1 <= r1 + table.header_rows - 1 && a.r2 >= r1 && a.c1 <= c2 && a.c2 >= c1 {
+            if table.header_rows > 0 && a.r1 < r1 + table.header_rows && a.r2 >= r1 && a.c1 <= c2 && a.c2 >= c1 {
                 return refused("the range includes a table header", format!("the header of table {}", table.name));
             }
         }

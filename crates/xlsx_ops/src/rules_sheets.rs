@@ -122,11 +122,6 @@ pub(crate) fn sheet_set_rules() -> Vec<Rule> {
     ]
 }
 
-/// deref is *p, or "" for None.
-pub(crate) fn deref(p: Option<&String>) -> String {
-    p.cloned().unwrap_or_default()
-}
-
 /// refusal_at is the Rejection of a sheet operation's at: code, message
 /// and detail.
 pub(crate) fn refusal_at(code: &str, msg: impl Into<String>, detail: impl Into<String>) -> gostd::Error {

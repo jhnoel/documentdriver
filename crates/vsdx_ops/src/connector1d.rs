@@ -61,7 +61,7 @@ pub(crate) fn whole_glue_refusal(shape_addr: &str, field: &str) -> Error {
 /// effective returns the effective shape-level cell name of h and its
 /// origin.
 fn effective(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, name: &str) -> Option<(vsdx_sheet::SheetCell, vsdx_inherit::Origin)> {
-    r.cell(h, &vsdx_sheet::shape_cell(name))
+    r.cell(h, &vsdx_sheet::shape_cell(name.to_string()))
 }
 
 /// master_sheet returns the sheet of h's master shape, if it has one.
@@ -113,7 +113,7 @@ pub(crate) fn has_dynamic_master(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inh
     let Some(sheet) = master_sheet(r, h) else {
         return false;
     };
-    let stored = |name: &str| sheet.cell(&vsdx_sheet::shape_cell(name));
+    let stored = |name: &str| sheet.cell(&vsdx_sheet::shape_cell(name.to_string()));
     let triggers = [CELL_BEG_TRIGGER, CELL_END_TRIGGER]
         .into_iter()
         .any(|name| stored(name).and_then(|c| vsdx_formula::glue_form(&c.f)).is_some_and(|g| g.kind == GlueKind::GlueTrigger && g.sheet == 0));
@@ -153,7 +153,7 @@ pub(crate) fn eval_transform(
         // value.
         if origin == vsdx_inherit::INHERITED
             && f == vsdx_vsd::FORMULA_INHERITED
-            && let Some(mc) = master_sheet(r, h).and_then(|s| s.cell(&vsdx_sheet::shape_cell(name)))
+            && let Some(mc) = master_sheet(r, h).and_then(|s| s.cell(&vsdx_sheet::shape_cell(name.to_string())))
             && mc.has_f
             && !mc.f.is_empty()
         {
@@ -178,7 +178,7 @@ pub(crate) fn eval_transform(
         let cell = |r: &str| vals.get(&ascii::lower(r)).copied();
         let evaluated = if vsdx_formula::evaluable(&f) { vsdx_formula::eval(&f, Some(&cell)).ok() } else { None };
         let Some(v) = evaluated else {
-            formula_refusal(shape_addr, field, &[FormulaCell { name: name.to_string(), formula: f }])?;
+            formula_refusal(shape_addr, field, &[FormulaCell { name: name.to_string(), formula: f.into_owned() }])?;
             continue;
         };
         if !v.is_finite() {
@@ -242,7 +242,7 @@ pub(crate) fn check_connector_editable(r: &vsdx_inherit::Resolver, h: Option<&vs
             continue;
         }
         if !vsdx_formula::evaluable(&f) {
-            return formula_refusal(shape_addr, field, &[FormulaCell { name: name.to_string(), formula: f }]);
+            return formula_refusal(shape_addr, field, &[FormulaCell { name: name.to_string(), formula: f.into_owned() }]);
         }
     }
     Ok(())

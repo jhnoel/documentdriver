@@ -263,7 +263,7 @@ pub(crate) fn add_master_loc(r: &vsdx_inherit::Resolver, master_id: u32) -> Resu
 
 /// addNumberCell reads the effective number of one shape-level cell into dst.
 pub(crate) fn add_number_cell(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, name: &str, dst: &mut f64) -> Result<()> {
-    let Some((cell, _)) = r.cell(h, &vsdx_sheet::shape_cell(name)) else {
+    let Some((cell, _)) = r.cell(h, &vsdx_sheet::shape_cell(name.to_string())) else {
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "master", "{name} is not stored").into());
     };
     let Some(v) = vsdx_vsd::number(&cell.v) else {
@@ -430,8 +430,8 @@ pub(crate) fn add_head(node: impl Into<Option<Node>>, master: u32, has: bool) ->
 
 /// addTransform reads the effective transform of one shape.
 pub(crate) fn add_transform(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>) -> Option<vsdx_place::Transform> {
-    let num = |name: &str| r.cell(h, &vsdx_sheet::shape_cell(name)).and_then(|(c, _)| vsdx_vsd::number(&c.v));
-    let boolean = |name: &str| r.cell(h, &vsdx_sheet::shape_cell(name)).and_then(|(c, _)| vsdx_vsd::bool(&c.v));
+    let num = |name: &str| r.cell(h, &vsdx_sheet::shape_cell(name.to_string())).and_then(|(c, _)| vsdx_vsd::number(&c.v));
+    let boolean = |name: &str| r.cell(h, &vsdx_sheet::shape_cell(name.to_string())).and_then(|(c, _)| vsdx_vsd::bool(&c.v));
     Some(vsdx_place::Transform {
         pin_x: num(vsdx_vsd::CELL_PIN_X)?,
         pin_y: num(vsdx_vsd::CELL_PIN_Y)?,
@@ -452,7 +452,7 @@ pub(crate) fn add_points(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Sh
         if row.key.row_ix < 0 {
             continue;
         }
-        let num = |cell: &str| r.cell(h, &row.key.with_cell(cell)).and_then(|(c, _)| vsdx_vsd::number(&c.v));
+        let num = |cell: &str| r.cell(h, &row.key.with_cell(cell.to_string())).and_then(|(c, _)| vsdx_vsd::number(&c.v));
         if let (Some(x), Some(y)) = (num("X"), num("Y")) {
             out.push(AddConnPt { ix: row.key.row_ix, x, y });
         }

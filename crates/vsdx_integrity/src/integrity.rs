@@ -166,12 +166,11 @@ impl Checker {
         let override_ = |part: &str| if part.is_empty() { None } else { ct.override_(part) };
         if self.d.kind.get() == vsdx_doc::DRAWING {
             let part = self.doc_part.clone();
-            if let Ok(got) = self.pkg.part(&part).and_then(|pt| pt.content_type()) {
-                if !matches!(got.as_str(), "" | CTMS_VISIO_DRAWING_MAIN | CTMS_VISIO_DRAWING_MACRO_ENABLED_MAIN) {
+            if let Ok(got) = self.pkg.part(&part).and_then(|pt| pt.content_type())
+                && !matches!(got.as_str(), "" | CTMS_VISIO_DRAWING_MAIN | CTMS_VISIO_DRAWING_MACRO_ENABLED_MAIN) {
                     let detail = format!("document part content type {got} does not match the drawing kind");
                     self.add("kind-mismatch", &part, &part, detail);
                 }
-            }
         }
         let part = self.pages_part.clone();
         if let Some(got) = override_(&part).filter(|got| got != CTMS_VISIO_PAGES) {
@@ -250,11 +249,10 @@ impl Checker {
     /// of elem that names no style sheet of the document.
     pub(crate) fn check_styles(&mut self, elem: Node, part: &str, at: &str) {
         for name in ["LineStyle", "FillStyle", "TextStyle"] {
-            if let Some(id) = attr_uint(elem, name) {
-                if !self.d.styles.borrow().contains_key(&id) {
+            if let Some(id) = attr_uint(elem, name)
+                && !self.d.styles.borrow().contains_key(&id) {
                     self.add("unresolved-style", part, at, format!("{at} has {name} {id}, which names no style sheet"));
                 }
-            }
         }
     }
 

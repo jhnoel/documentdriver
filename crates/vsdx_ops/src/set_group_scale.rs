@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 /// groupScaleCells are the cells of a group's child that Visio's Group
 /// command binds to the group's size.
-pub(crate) static GROUP_SCALE_CELLS: &'static [&'static str] = &["PinX", "PinY", "Width", "Height", "BeginX", "BeginY", "EndX", "EndY"];
+pub(crate) static GROUP_SCALE_CELLS: &[&str] = &["PinX", "PinY", "Width", "Height", "BeginX", "BeginY", "EndX", "EndY"];
 
 /// scaleGroupChildren evaluates, after s.Box resized the group at
 /// s.At, the children cells whose own formula is Visio's
@@ -119,8 +119,8 @@ pub(crate) fn scale_group(ws: &Rc<vsdx_edit::Workspace>, addr: &str, axes: Scale
                 cells.push(vsdx_edit::EditCell {
                     n: name.to_string(),
                     v: vsdx_vsd::format_inches(v),
-                    u: cell.u,
-                    f: cell.f,
+                    u: cell.u.into_owned(),
+                    f: cell.f.into_owned(),
                     ..Default::default()
                 });
                 names.push(name.to_string());
@@ -156,7 +156,7 @@ pub(crate) fn stale_formulas(st: &StyleShape, cshape: Option<&vsdx_inherit::Shap
         .map(|entry| {
             let name = entry.strip_prefix(&prefix).unwrap_or(entry);
             let cell = vsdx_edit::ref_key(name).and_then(|key| st.res.cell(cshape, &key));
-            FormulaCell { name: name.to_string(), formula: cell.map(|(c, _)| c.f).unwrap_or_default() }
+            FormulaCell { name: name.to_string(), formula: cell.map(|(c, _)| c.f).unwrap_or_default().into_owned() }
         })
         .collect()
 }

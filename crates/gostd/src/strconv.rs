@@ -482,6 +482,37 @@ fn plain_form(out: &mut String, d: &Digits, prec: i64) {
     }
 }
 
+/// Appends `a`, which is not negative, with `prec` decimals and reports
+/// true, when the digits fit exact integer arithmetic; nothing otherwise.
+/// Coordinates are printed by the thousand, and std's exact formatting is
+/// several times slower on short decimals.
+fn fixed(out: &mut String, a: f64, prec: i64) -> bool {
+    if !(0..=15).contains(&prec) || a >= (1u64 << 53) as f64 {
+        return false;
+    }
+    let bits = a.to_bits();
+    let (exp, frac) = ((bits >> 52) as i64, bits & ((1 << 52) - 1));
+    // a = m / 2^shift, and shift is not negative below 2^53.
+    let (m, shift) = if exp == 0 { (frac, 1074) } else { (frac | 1 << 52, 1075 - exp) };
+    let unit = 10u64.pow(prec as u32);
+    let scaled = m as u128 * unit as u128; // under 2^103
+    let mut q = 0;
+    if shift < 128 {
+        q = scaled >> shift;
+        let rest = scaled - (q << shift);
+        let half = (1u128 << shift) >> 1;
+        // Half to even; without a fraction there is nothing to round.
+        if rest > 0 && (rest > half || rest == half && q & 1 == 1) {
+            q += 1;
+        }
+    }
+    let _ = write!(out, "{}", (q / unit as u128) as u64);
+    if prec > 0 {
+        let _ = write!(out, ".{:0width$}", (q % unit as u128) as u64, width = prec as usize);
+    }
+    true
+}
+
 /// Appends the text of `f` as `format_float` gives it.
 pub(crate) fn float_text(out: &mut String, f: f64, fmt: char, prec: i64, bits: i64) {
     let f = if bits == 32 { f as f32 as f64 } else { f };
@@ -515,9 +546,10 @@ pub(crate) fn float_text(out: &mut String, f: f64, fmt: char, prec: i64, bits: i
     }
     match fmt {
         'e' | 'E' => exponent_form(out, &digits_of(&format!("{:.*e}", prec as usize, a)), prec, letter),
-        'f' | 'F' => {
+        'f' | 'F' if !fixed(out, a, prec) => {
             let _ = write!(out, "{:.*}", prec as usize, a);
         }
+        'f' | 'F' => {}
         _ => {
             let prec = prec.max(1);
             let d = digits_of(&format!("{:.*e}", prec as usize - 1, a));
@@ -746,6 +778,38 @@ pub fn unquote(s: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The integer path prints what std's exact formatting prints: ties go
+    /// to even, and the limits of the path hold.
+    #[test]
+    fn fixed_matches_std() {
+        let mut values = vec![0.0, 0.5, 1.5, 2.5, 0.125, 0.375, 1.005, 0.0005, 5e-324, 1e-300, 1e-40, 9.999999, 99.995, 4503599627370495.5, 9007199254740991.0];
+        let mut s = 0x9e3779b97f4a7c15u64;
+        for i in 0..200_000 {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            values.push(match i % 4 {
+                0 => (s >> 40) as f64 / 1000.0,
+                1 => (s >> 44) as f64 / 64.0,
+                2 => f64::from_bits(s >> 1),
+                _ => (s >> 11) as f64 / (1u64 << 53) as f64,
+            });
+        }
+        let mut taken = 0;
+        for (i, &v) in values.iter().enumerate().filter(|(_, v)| v.is_finite()) {
+            for prec in if i < 15 { 0..=15 } else { (i % 16) as i64..=(i % 16) as i64 } {
+                let mut got = String::new();
+                if fixed(&mut got, v, prec) {
+                    taken += 1;
+                    assert_eq!(got, format!("{v:.*}", prec as usize), "{v:e} {prec}");
+                } else {
+                    assert!(got.is_empty() && v >= 9007199254740992.0);
+                }
+            }
+        }
+        assert!(taken > 150_000);
+    }
 
     #[test]
     fn quoting() {

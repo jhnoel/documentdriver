@@ -145,3 +145,36 @@ fn lazy_copy() {
     assert!(read_part(&must_open(&dst), "/ppt/media/big.bin").unwrap() == big);
     assert!(fs::metadata(&dst).unwrap().len() < 1 << 20);
 }
+
+/// A member with a damaged local header and an unknown compression method
+/// is reported for the header, which is read first.
+#[test]
+fn damaged_header_before_unknown_method() {
+    let mut data = plain_zip(&[("a.xml", b"<a/>", STORE), ("b.xml", b"<b/>", STORE)]);
+    let directory = index(&data, b"PK\x01\x02");
+    data[directory + 10] = 99; // the first entry's method
+    let read = |data: &[u8]| open_mem(data).part("a.xml").unwrap().original().unwrap_err().to_string();
+    assert!(read(&data).ends_with("zip: unsupported compression algorithm"));
+    data[0] = b'X'; // its local header's signature
+    assert!(read(&data).ends_with("zip: not a valid zip file"));
+}
+
+/// A package opened again shares the text and the read-only tree the first
+/// one holds, shows none of its edits, and counts its own reads.
+#[test]
+fn open_again_shares_the_original() {
+    let path = zip_file(&[("a.xml", b"<a><b/></a>", DEFLATE)]);
+    let p = open_limits(&path, Limits { max_total_size: 15, ..Limits::default() });
+    let pt = p.part("a.xml").unwrap();
+    let text = pt.original_string().unwrap().unwrap();
+    let tree = pt.original_tree().unwrap().unwrap();
+    pt.set_bytes(b"<changed/>");
+
+    let again = p.open_again();
+    let at = again.part("a.xml").unwrap();
+    assert_eq!(&*at.bytes().unwrap(), text.as_bytes());
+    assert!(std::ptr::eq(at.original_string().unwrap().unwrap(), text));
+    assert!(at.original_tree().unwrap().unwrap().root() == tree.root());
+    assert!(at.forget());
+    want_limit(at.original(), "parts read decompress to more than 15 bytes in total");
+}

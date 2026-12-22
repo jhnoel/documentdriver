@@ -11,11 +11,11 @@ use vsdx_vsd::{ELEM_CELL, ELEM_ROW, ELEM_SECTION};
 /// (Go: `Cell`)
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SheetCell {
-    pub n: String,
-    pub v: String,
-    pub u: String,
-    pub f: String,
-    pub e: String,
+    pub n: Text,
+    pub v: Text,
+    pub u: Text,
+    pub f: Text,
+    pub e: Text,
     pub has_v: bool,
     pub has_f: bool,
     pub node: Option<Node>,
@@ -44,7 +44,7 @@ pub(crate) const MAP_THRESHOLD: usize = 48;
 /// rowGroup is the row keys of one section name, in stored order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct RowGroup {
-    pub(crate) section: String,
+    pub(crate) section: Text,
     pub(crate) keys: Vec<Key>,
 }
 
@@ -86,7 +86,7 @@ pub fn index(el: impl Into<Option<Node>>) -> (Rc<Sheet>, Vec<String>) {
         match child.local() {
             ELEM_CELL => match read_cell(child) {
                 Some(cell) => {
-                    let key = shape_cell(&cell.n);
+                    let key = shape_cell(cell.n.clone());
                     s.add_cell(cell, key, &mut skipped);
                 }
                 None => skipped.push("cell without N".to_string()),
@@ -116,13 +116,13 @@ impl Sheet {
             sec_ix = ix;
         }
         if section.attr("Del").is_some_and(|v| v == "1") {
-            self.deleted.insert(indexed_row_cell(&name, sec_ix, -1, ""));
+            self.deleted.insert(indexed_row_cell(name.clone(), sec_ix, -1, ""));
         }
         for child in section.elements_seq() {
             match child.local() {
                 ELEM_CELL => match read_cell(child) {
                     Some(cell) => {
-                        let key = indexed_row_cell(&name, sec_ix, -1, &cell.n);
+                        let key = indexed_row_cell(name.clone(), sec_ix, -1, cell.n.clone());
                         self.add_cell(cell, key, skipped);
                     }
                     None => skipped.push(format!("cell without N in section {name}")),
@@ -139,7 +139,7 @@ impl Sheet {
     fn index_row(
         &mut self,
         row: Node,
-        section: &str,
+        section: &Text,
         sec_ix: i64,
         seen: &mut Option<HashSet<Key>>,
         skipped: &mut Vec<String>,
@@ -149,7 +149,7 @@ impl Sheet {
             return;
         };
         let row_key =
-            Key { section: section.to_string(), section_ix: sec_ix, row: row_name, row_ix, cell: String::new() };
+            Key { section: section.clone(), section_ix: sec_ix, row: row_name, row_ix, cell: Text::default() };
         if row.attr("Del").is_some_and(|v| v == "1") {
             self.deleted.insert(row_key.clone());
         }
@@ -160,7 +160,7 @@ impl Sheet {
             }
             match read_cell(child) {
                 Some(cell) => {
-                    let key = row_key.with_cell(&cell.n);
+                    let key = row_key.with_cell(cell.n.clone());
                     self.add_cell(cell, key, skipped);
                 }
                 None => skipped.push(format!("cell without N in section {section}")),
@@ -192,19 +192,19 @@ impl Sheet {
 
     /// addRow records rowKey under section in s, unless that row is
     /// already listed in it.
-    fn add_row(&mut self, section: &str, row_key: &Key, seen: &mut Option<HashSet<Key>>) {
+    fn add_row(&mut self, section: &Text, row_key: &Key, seen: &mut Option<HashSet<Key>>) {
         if let Some(seen) = seen
             && !seen.insert(row_key.clone())
         {
             return;
         }
-        match self.rows.iter_mut().find(|g| g.section == section) {
+        match self.rows.iter_mut().find(|g| g.section == *section) {
             Some(group) => {
                 if seen.is_some() || !group.keys.contains(row_key) {
                     group.keys.push(row_key.clone());
                 }
             }
-            None => self.rows.push(RowGroup { section: section.to_string(), keys: vec![row_key.clone()] }),
+            None => self.rows.push(RowGroup { section: section.clone(), keys: vec![row_key.clone()] }),
         }
     }
 }
@@ -249,13 +249,13 @@ pub(crate) fn read_cell(node: Node) -> Option<SheetCell> {
     let v = node.attr("V");
     let f = node.attr("F");
     Some(SheetCell {
-        n: n.into_owned(),
+        n,
         has_v: v.is_some(),
         has_f: f.is_some(),
-        v: v.unwrap_or_default().into_owned(),
-        u: node.attr("U").unwrap_or_default().into_owned(),
-        f: f.unwrap_or_default().into_owned(),
-        e: node.attr("E").unwrap_or_default().into_owned(),
+        v: v.unwrap_or_default(),
+        u: node.attr("U").unwrap_or_default(),
+        f: f.unwrap_or_default(),
+        e: node.attr("E").unwrap_or_default(),
         node: Some(node),
     })
 }
@@ -264,11 +264,11 @@ pub(crate) fn read_cell(node: Node) -> Option<SheetCell> {
 /// has its name and index -1, an indexed row has an empty name and its
 /// index. It reports false when the row has neither a non-empty name nor
 /// a usable index.
-pub(crate) fn row_identity(row: Node) -> Option<(String, i64)> {
+pub(crate) fn row_identity(row: Node) -> Option<(Text, i64)> {
     if let Some(n) = row.attr("N").filter(|n| !n.is_empty()) {
-        return Some((n.into_owned(), -1));
+        return Some((n, -1));
     }
-    Some((String::new(), parse_ix(&row.attr("IX")?)?))
+    Some((Text::default(), parse_ix(&row.attr("IX")?)?))
 }
 
 /// parseIX parses an IX attribute value, reporting false for anything
@@ -289,7 +289,7 @@ impl Sheet {
     /// row zero.
     pub fn deleted(&self, k: &Key) -> bool {
         !self.deleted.is_empty()
-            && (self.deleted.contains(&indexed_row_cell(&k.section, k.section_ix, -1, ""))
+            && (self.deleted.contains(&indexed_row_cell(k.section.clone(), k.section_ix, -1, ""))
                 || self.deleted.contains(&k.with_cell("")))
     }
 

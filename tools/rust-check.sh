@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# The local gate of the Rust workspace. It runs every step, whatever fails
+# before it, and prints one line for each step that failed; the output of a
+# failed step is kept in a log that the line names.
+#
+# Usage: tools/rust-check.sh [step...]     (default: all, in this order)
+#
+#   fmt      rustfmt changes nothing
+#   clippy   no warning in any target
+#   test     every unit and integration test
+#   parity   the release program replays every committed case
+#   deps     no dependency outside the allowed ones (tools/deps.sh)
+#   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
+#   repro    two clean release builds of HEAD, in two directories, are equal
+#   wasip1   the program builds for wasm32-wasip1
+#
+# repro and hygiene check committed work only. wasip1 needs the target:
+# rustup target add wasm32-wasip1.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+steps=(fmt clippy test parity deps hygiene repro wasip1)
+target="${CARGO_TARGET_DIR:-target}"
+mkdir -p "$target" || exit 1
+target="$(cd "$target" && pwd)"
+export CARGO_TARGET_DIR="$target"
+logs="$target/rust-check"
+mkdir -p "$logs" || exit 1
+
+step_fmt() { cargo fmt --all --check; }
+
+step_clippy() { cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings; }
+
+# The integration test of parity runs the debug program, so build it first.
+step_test() { cargo build --locked -p documentdriver && cargo test --workspace --locked --no-fail-fast; }
+
+step_parity() {
+  cargo build --release --locked -p documentdriver -p parity &&
+    "$target/release/parity" --bin "$target/release/documentdriver" --cases crates/parity/cases
+}
+
+step_deps() { tools/deps.sh; }
+
+step_hygiene() { tools/hygiene.sh; }
+
+# Each build has its own sources and its own empty target directory, so a
+# path that reaches the program shows as a difference.
+step_repro() (
+  work="$(mktemp -d)" || exit 1
+  trap 'rm -rf "$work"' EXIT
+  for i in one two; do
+    mkdir "$work/$i" && git archive HEAD | tar -x -C "$work/$i" || exit 1
+    (cd "$work/$i" && CARGO_TARGET_DIR="$work/$i/target" cargo build --release --locked -p documentdriver) || exit 1
+    cp "$work/$i/target/release/documentdriver" "$work/$i.bin" && rm -rf "${work:?}/$i" || exit 1
+  done
+  sha256sum "$work"/*.bin
+  cmp "$work/one.bin" "$work/two.bin"
+)
+
+step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1; }
+
+[ $# -gt 0 ] || set -- "${steps[@]}"
+for s in "$@"; do
+  case " ${steps[*]} " in *" $s "*) ;; *) echo "rust-check: no step $s; the steps are ${steps[*]}" >&2; exit 2 ;; esac
+done
+bad=0
+for s in "$@"; do
+  if ! "step_$s" >"$logs/$s.log" 2>&1; then
+    echo "rust-check: $s failed ($logs/$s.log)" >&2
+    bad=1
+  fi
+done
+[ "$bad" = 0 ] && echo "rust-check: ok"
+exit "$bad"

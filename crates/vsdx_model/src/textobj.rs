@@ -13,7 +13,7 @@ pub(crate) fn text_of_into(o: &Object, r: &Resolver, s: &Shape, form: &mut vsdx_
     o.html.replace(vsdx_text::render(&body, form, &o.id));
     o.text.replace(vsdx_text::plain(&body));
     o.has_text.set(true);
-    set_origin(o, "html", &origin);
+    set_origin(o, "html", origin);
     o.omitted.borrow_mut().extend(missing_row_notes(&body, form, &have));
 }
 

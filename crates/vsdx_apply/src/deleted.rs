@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::Result;
 use std::collections::{BTreeMap, BTreeSet};
+use vsdx_read::Input;
 use vsdx_vsd::Address;
 
 /// inputDeleted returns the addresses of deleted, in order and each
@@ -11,7 +12,7 @@ use vsdx_vsd::Address;
 /// positional). An address on an input page that cannot be read is
 /// kept. The input is read only when something was deleted, and
 /// only the pages the deletions are on.
-pub(crate) fn input_deleted(input: &[u8], base: &str, units: &str, deleted: &[String]) -> Result<Vec<String>> {
+pub(crate) fn input_deleted(input: Input, base: &str, units: &str, deleted: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::with_capacity(deleted.len());
     if deleted.is_empty() {
         return Ok(out);
@@ -62,7 +63,7 @@ pub(crate) fn input_has(in_: &PageParts, addr: &Address, a: &str) -> bool {
 /// longer exist). Other addresses are kept as they are; an output page
 /// that cannot be read keeps its layer addresses. Only the pages of
 /// layer addresses are read, once each.
-pub(crate) fn output_lacks(sealed: &[u8], base: &str, units: &str, deleted: &[String]) -> Vec<String> {
+pub(crate) fn output_lacks(sealed: Input, base: &str, units: &str, deleted: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     // A page that cannot be read is None: the deletion is kept.
     let mut page_read = BTreeMap::new();

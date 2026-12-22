@@ -24,7 +24,7 @@ pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f6
                 Err(reason) => omit(o, prop, reason),
                 Ok((pt, origin)) => {
                     end.replace(Some(Rc::new(pt)));
-                    set_origin(o, prop, &origin);
+                    set_origin(o, prop, origin);
                 }
             }
         }
@@ -37,7 +37,7 @@ pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f6
                 Err(err) => omit(o, "box", err.to_string()),
                 Ok(b) => {
                     o.box_.replace(Some(Rc::new(b)));
-                    set_origin(o, "box", &transform_origin(r, s));
+                    set_origin(o, "box", transform_origin(r, s));
                 }
             },
         }
@@ -72,7 +72,7 @@ pub(crate) fn transform_of(r: &Resolver, s: &Shape) -> Result<Transform, &'stati
 /// reason is "" on success, otherwise the omission reason naming the cell
 /// ("PinX not stored" when no sheet stores it, "PinX not a number" when
 /// the stored V does not parse).
-pub(crate) fn num_cell(r: &Resolver, s: &Shape, name: &str) -> Result<(f64, Origin), String> {
+pub(crate) fn num_cell(r: &Resolver, s: &Shape, name: &'static str) -> Result<(f64, Origin), String> {
     let Some((cell, origin)) = r.cell(Some(s), &vsdx_sheet::shape_cell(name)) else {
         return Err(format!("{name} not stored"));
     };
@@ -84,7 +84,7 @@ pub(crate) fn num_cell(r: &Resolver, s: &Shape, name: &str) -> Result<(f64, Orig
 
 /// boolCell reads the effective boolean of the shape-level cell name for s;
 /// reason is "" on success, otherwise the omission reason naming the cell.
-pub(crate) fn bool_cell(r: &Resolver, s: &Shape, name: &str) -> Result<bool, String> {
+pub(crate) fn bool_cell(r: &Resolver, s: &Shape, name: &'static str) -> Result<bool, String> {
     let Some((cell, _)) = r.cell(Some(s), &vsdx_sheet::shape_cell(name)) else {
         return Err(format!("{name} not stored"));
     };
@@ -93,7 +93,7 @@ pub(crate) fn bool_cell(r: &Resolver, s: &Shape, name: &str) -> Result<bool, Str
 
 /// missingReason returns the omission reason for the transform cell named
 /// missing, which transformOf already found unreadable.
-pub(crate) fn missing_reason(r: &Resolver, s: &Shape, missing: &str) -> String {
+pub(crate) fn missing_reason(r: &Resolver, s: &Shape, missing: &'static str) -> String {
     let reason = if missing == vsdx_vsd::CELL_FLIP_X || missing == vsdx_vsd::CELL_FLIP_Y {
         bool_cell(r, s, missing).err()
     } else {
@@ -111,12 +111,12 @@ pub(crate) fn end_point(
     s: &Shape,
     f: Frame,
     page_h: f64,
-    x_name: &str,
-    y_name: &str,
+    x_name: &'static str,
+    y_name: &'static str,
 ) -> Result<(Pt, Origin), String> {
     let (x, ox) = num_cell(r, s, x_name)?;
     let (y, oy) = num_cell(r, s, y_name)?;
-    Ok((vsdx_place::point(f, x, y, page_h), box_origin(&[&ox, &oy])))
+    Ok((vsdx_place::point(f, x, y, page_h), box_origin(&[ox, oy])))
 }
 
 /// sitesOf returns the connection sites of s in row order: for each
@@ -151,7 +151,7 @@ pub(crate) fn site_at(r: &Resolver, s: &Shape, f: Frame, t: &Transform, page_h: 
 
 /// rowNumber reads the effective number of cell cellName of the row
 /// named by key for s, reporting false when it is absent or not a number.
-pub(crate) fn row_number(r: &Resolver, s: &Shape, key: &Key, cell_name: &str) -> Option<f64> {
+pub(crate) fn row_number(r: &Resolver, s: &Shape, key: &Key, cell_name: &'static str) -> Option<f64> {
     let (cell, _) = r.cell(Some(s), &key.with_cell(cell_name))?;
     vsdx_vsd::number(&cell.v)
 }
@@ -174,7 +174,7 @@ pub(crate) fn transform_origin(r: &Resolver, s: &Shape) -> Origin {
         vsdx_vsd::CELL_FLIP_Y,
     ] {
         if let Some((_, origin)) = r.cell(Some(s), &vsdx_sheet::shape_cell(name)) {
-            best = box_origin(&[&best, &origin]);
+            best = box_origin(&[best, origin]);
         }
     }
     best
@@ -184,6 +184,6 @@ pub(crate) fn transform_origin(r: &Resolver, s: &Shape) -> Origin {
 /// o has none. The map is sized for the properties one object can hold
 /// (from, to, box, fill, line, html), so its first insert builds one
 /// bucket array instead of growing by rehashing.
-pub(crate) fn set_origin(o: &Object, prop: &str, origin: &str) {
-    Rc::make_mut(&mut o.origins.borrow_mut()).insert(prop.into(), origin.into());
+pub(crate) fn set_origin(o: &Object, prop: &str, origin: &'static str) {
+    Rc::make_mut(&mut o.origins.borrow_mut()).insert(prop.into(), origin);
 }

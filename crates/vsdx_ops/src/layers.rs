@@ -43,7 +43,7 @@ pub struct LayerColorSpec {
 
 /// layerFields are the members a layer object takes, for the
 /// unknown-field hint.
-pub(crate) static LAYER_FIELDS: &'static [&'static str] = &["id", "name", "index", "visible", "print", "lock", "color"];
+pub(crate) static LAYER_FIELDS: &[&str] = &["id", "name", "index", "visible", "print", "lock", "color"];
 
 /// decodeLayers decodes page.set's layers: an array (possibly empty)
 /// of layer objects. A value of another form, an item that is not an

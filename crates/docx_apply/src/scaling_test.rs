@@ -95,8 +95,12 @@ fn base(path: &str) -> String {
     docx_read::source_hash(&std::fs::read(path).unwrap())
 }
 
+/// NOTHING is what a plan that leaves the document as it was changes.
+const NOTHING: &str = "nothing";
+
 /// applying is the operation to measure: the plan ops on the document doc,
-/// committed to another file. want is a part it must change, "" for any.
+/// committed to another file. want is a part it must change, "" for any and
+/// NOTHING for a plan whose operations undo each other.
 fn applying(doc: (TempDir, String), mode: &str, ops: &str, want: &'static str) -> Result<Box<dyn Fn() -> Result<()>>> {
     let text = format!(r#"{{"base":"{}","author":"Ann","change_mode":"{mode}","ops":[{ops}]}}"#, base(&doc.1));
     let out = doc.0.file("out.docx");
@@ -164,7 +168,8 @@ fn operations() {
                 .replace("NEXT", &format!("{:08X}", mid + 1))
                 .replace("NUM", &mid.to_string())
                 .replace("TABLE", &format!("table:{}", mid / 100));
-            applying(large(n), if direct.contains(&name) { DIRECT } else { TRACK }, &ops, "")
+            let want = if name == "comment.delete" { NOTHING } else { "" };
+            applying(large(n), if direct.contains(&name) { DIRECT } else { TRACK }, &ops, want)
         });
     }
 }

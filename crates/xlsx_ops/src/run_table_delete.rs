@@ -57,11 +57,10 @@ impl Spec for TableDelete {
             return refused(msg, "query table".into());
         }
         let text = env.ws.part_text(&t.part)?;
-        if let Some(xml) = table_auto_filter_xml(&text) {
-            if !xlsx_sheet::read_auto_filter(xml).is_ok_and(|f| !f.criteria()) {
-                let msg = format!("the table {}'s filter has criteria, which hide rows; a filter with criteria is not removed (clear its criteria in Excel first)", t.name);
-                return refused(msg, format!("auto_filter {}", xlsx_model::table_id(&t.name)));
-            }
+        if let Some(xml) = table_auto_filter_xml(&text)
+            && !xlsx_sheet::read_auto_filter(xml).is_ok_and(|f| !f.criteria()) {
+            let msg = format!("the table {}'s filter has criteria, which hide rows; a filter with criteria is not removed (clear its criteria in Excel first)", t.name);
+            return refused(msg, format!("auto_filter {}", xlsx_model::table_id(&t.name)));
         }
         table_readers(env, t, &book)?;
         let at = |err| from_edit(err, "at");
@@ -152,14 +151,13 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
             // A sheet that cannot be edited and never names the table
             // is left alone (section 10); the table's own sheet is the
             // target.
-            Err(err) if home || !env.ws.leaves_alone(&sr.name, &err, &|text| casefold::simple(&text).contains(&folded)) => return Err(at(err)),
+            Err(err) if home || !env.ws.leaves_alone(&sr.name, &err, &|text| casefold::simple(text).contains(&folded)) => return Err(at(err)),
             Err(_) => continue,
         };
         let text = s.text()?;
-        if home || casefold::simple(&text).contains(&folded) {
-            if let Some(hit) = formula_reading(&text, &sr.name, name, home.then_some(own)).map_err(|err| unreadable(&id, err))? {
-                return Err(refusal(&format!("the formula at {hit}"), format!("formula {hit}")));
-            }
+        if (home || casefold::simple(&text).contains(&folded))
+            && let Some(hit) = formula_reading(&text, &sr.name, name, home.then_some(own)).map_err(|err| unreadable(&id, err))? {
+            return Err(refusal(&format!("the formula at {hit}"), format!("formula {hit}")));
         }
         for (local, what) in [("conditionalFormatting", "conditional format"), ("dataValidations", "data validation")] {
             let Some(xml) = s.element(local).map_err(at)? else {
@@ -196,7 +194,7 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
     };
     for part in caches.values() {
         let src = env.ws.part_text(part)?;
-        let mut v = PivotTableSource { tables: std::slice::from_ref(&name), found: "" };
+        let mut v = PivotTableSource { tables: std::slice::from_ref(name), found: "" };
         let cache = format!("pivot cache {part}");
         ooxml_tree::scan_borrowed(&src, &mut v).map_err(|err| unreadable(&format!("the {cache}"), err))?;
         if !v.found.is_empty() {

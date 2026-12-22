@@ -203,7 +203,7 @@ impl Workspace {
     /// input stored it, read from its original bytes without a tree.
     pub(crate) fn input_refs(&self) -> gostd::Result<NoteRefs> {
         let mut v = RefsVisitor::default();
-        if let Some(src) = self.pkg.part(&self.doc)?.original_string()? {
+        if let Some(src) = self.pkg.part(&self.doc)?.original_rc()? {
             ooxml_tree::scan(src.as_bytes(), &mut v)?;
         }
         Ok(v.refs)
