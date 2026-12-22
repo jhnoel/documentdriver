@@ -87,6 +87,9 @@ func TestTableStructureRefusals(t *testing.T) {
 	merged := strings.Replace(gridBody, `<w:tc><w:p w14:paraId="00000021">`, `<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p w14:paraId="00000021">`, 1)
 	merged = strings.Replace(merged, `<w:tc><w:p w14:paraId="00000022"><w:r><w:t>B2</w:t></w:r></w:p></w:tc>`, "", 1)
 	foreign := strings.Replace(gridBody, `<w:r><w:t>B2</w:t></w:r>`, `<w:ins w:id="9" w:author="Bob" w:date="2020-01-01T00:00:00Z"><w:r><w:t>B2</w:t></w:r></w:ins>`, 1)
+	wide := strings.Replace(merged, `<w:gridSpan w:val="2"/>`, `<w:gridSpan w:val="1001"/>`, 1)
+	tall := `<w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc><w:tcPr><w:gridSpan w:val="1000"/><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr>` +
+		strings.Repeat(`<w:tr><w:tc><w:tcPr><w:gridSpan w:val="1000"/><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>`, 100) + `</w:tbl><w:p/>`
 	for _, c := range []struct {
 		name, body, op string
 		modes          []string
@@ -102,6 +105,8 @@ func TestTableStructureRefusals(t *testing.T) {
 		{"no column", gridBody, `[{"op":"column.delete","at":"table:1/column:3","count":1}]`, []string{"direct"}, "not_found", "ops[0].at"},
 		{"merge past the table", gridBody, `[{"op":"cell.merge","at":"table:1/row:2/cell:1","row_span":2,"column_span":1}]`, []string{"direct"}, "operation_failed", "ops[0].row_span"},
 		{"split an unmerged cell", gridBody, `[{"op":"cell.split","at":"table:1/row:1/cell:1"}]`, []string{"direct"}, "operation_failed", "ops[0].at"},
+		{"split over too many columns", wide, `[{"op":"cell.split","at":"table:1/row:2/cell:1"}]`, []string{"direct"}, "operation_failed", "ops[0].at"},
+		{"split into too many cells", tall, `[{"op":"cell.split","at":"table:1/row:1/cell:1"}]`, []string{"direct"}, "operation_failed", "ops[0].at"},
 		{"no row", gridBody, `[{"op":"row.insert","at":"table:1/row:3","position":"after","count":1}]`, []string{"track", "direct"}, "not_found", "ops[0].at"},
 		{"unbound alias", gridBody, `[{"op":"row.delete","at":"$x/row:1","count":1}]`, []string{"direct"}, "not_found", "ops[0].at"},
 	} {
