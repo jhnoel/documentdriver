@@ -6,8 +6,6 @@
 //! adding parts (a page, docProps/custom.xml). Child order comes from the
 //! corpus-derived table (chunk S3), never a hand-written list.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod delete;
 mod duplicate;
@@ -35,28 +33,22 @@ mod settle;
 mod shapeids;
 mod text;
 
-pub use delete::*;
+pub(crate) use delete::*;
 pub use duplicate::*;
 pub use edit::*;
-pub use fielddelete::*;
 pub use glue::*;
 pub use group::*;
-pub use groupanchor::*;
+pub(crate) use groupanchor::*;
 pub use hyperlinks::*;
 pub use layers::*;
-pub use made::*;
 pub use move_::*;
-pub use pagedelete::*;
-pub use pagereorder::*;
-pub use pages::*;
-pub use parts::*;
-pub use propdelete::*;
+pub(crate) use pagereorder::*;
+pub(crate) use pages::*;
 pub use props::*;
-pub use propshape::*;
+pub(crate) use propshape::*;
 pub use recalc::*;
 pub use recompute::*;
 pub use reorder::*;
-pub use rowcells::*;
 pub use settle::*;
 pub use shapeids::*;
 pub use text::*;

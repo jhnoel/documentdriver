@@ -48,12 +48,12 @@ pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
     if out.is_empty() {
         return Err(cli::err!(cli::CODE_USAGE, "-o", "create needs -o, the workbook to write").into());
     }
-    let plan = p.args.first().map(|name| plan_arg(name)).transpose()?;
+    let mut plan = p.args.first().map(|name| plan_arg(name)).transpose()?;
     let recalc = p
         .has("recalc")
         .then(|| Rc::new(xlsx_apply::RecalcOptions { soffice: soffice_env(), ..Default::default() }));
     let opt = xlsx_create::Options { out: out.to_string(), dry_run: p.has("dry-run"), recalc, ..Default::default() };
-    let res = xlsx_create::run(plan.as_ref(), &opt)?;
+    let res = xlsx_create::run(plan.as_mut(), &opt)?;
     if plan.is_none() {
         return print(p, stdout, &Created { dry_run: res.dry_run, saved: &res.saved, new_base: &res.new_base });
     }

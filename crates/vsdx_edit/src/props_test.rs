@@ -1,5 +1,6 @@
 //! Tests of the shape data type table and row XML.
 use super::*;
+use crate::propdelete::prop_del_fragment;
 
 #[test]
 fn type_codes() {
