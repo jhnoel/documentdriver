@@ -31,7 +31,7 @@ impl Known {
     /// again is Known::of of a file read again: it hashes bytes only when
     /// they are not self's.
     pub fn again(&self, bytes: Vec<u8>) -> Known {
-        if *self.bytes == bytes {
+        if gostd::strings::bytes::same(&self.bytes, &bytes) {
             self.clone()
         } else {
             Known::of(bytes)

@@ -174,7 +174,7 @@ pub(crate) fn changed_scope(input: &Archive, output: &Archive) -> Option<BTreeSe
     }
     let mut scope = BTreeSet::new();
     for (name, e) in before {
-        if *after.get(name)?.data() != *e.data() {
+        if !gostd::strings::bytes::same(&after.get(name)?.data(), &e.data()) {
             scope.insert(name.to_string());
         }
     }
