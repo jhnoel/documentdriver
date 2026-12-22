@@ -248,7 +248,7 @@ func TestWheelLicences(t *testing.T) {
 	}
 	meta := string(metadata("1.2.3"))
 	for _, want := range []string{
-		"License-Expression: Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev\n",
+		"License-Expression: Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND Apache-2.0 WITH LLVM-exception\n",
 		"License-File: LICENSE\n", "License-File: fonts/OFL.txt\n", "License-File: fonts/LICENSE-DejaVu.txt\n", "License-File: fonts/PROVENANCE.md\n",
 	} {
 		if !strings.Contains(meta, want) {

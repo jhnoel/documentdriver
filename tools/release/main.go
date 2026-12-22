@@ -100,6 +100,9 @@ func run(version, out string, checkOnly bool) error {
 	if err != nil {
 		return err
 	}
+	if err := checkNotices(root); err != nil {
+		return err
+	}
 	if out == "" {
 		out = filepath.Join(root, "dist")
 	}

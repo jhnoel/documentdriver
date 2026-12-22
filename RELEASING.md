@@ -17,6 +17,12 @@ CI.
 | `documentdriver-<version>.tgz`, `documentdriver-<platform>-<arch>-<version>.tgz`, `documentdriver-wasm-<version>.tgz` | The npm packages: the JavaScript SDK `documentdriver`; the program for `linux-x64`, `linux-arm64` and `darwin-arm64` as `@documentdriver/<platform>-<arch>`; and its WebAssembly build, `@documentdriver/wasm`, which is built from the Rust port (`tools/build-wasm.sh`; the machine needs `cargo` and `rustup target add wasm32-wasip1`) and carries the fonts of Visio pages as files. All have the release's version as given |
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
 
+Every wheel and npm package carries the licence of this repository, those
+of the fonts and the notices of what a Rust build contains
+(`packaging/licenses`). `tools/release` refuses to build or check a release
+when a crate in `Cargo.lock` or the pinned compiler has none:
+`tools/licenses.sh` writes them.
+
 The wheel's import package (`packaging/python/documentdriver`, standard
 library only, Python 3.8 and later) is a typed SDK over the program.
 `documentdriver.docx`, `pptx`, `vsdx` and `xlsx` each have a `Document`

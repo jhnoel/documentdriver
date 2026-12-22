@@ -60,6 +60,39 @@ func TestNpmPackages(t *testing.T) {
 	}
 }
 
+// TestNpmLicences checks that verifyNpm refuses a package that lacks any
+// one of the licence files.
+func TestNpmLicences(t *testing.T) {
+	root, err := repo.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := readPackage(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := npmPackages()[0]
+	for i, l := range pkg.Licenses {
+		files := []wheelFile{
+			{Name: "package.json", Data: npmBinaryManifest("1.2.3", targets[0])},
+			{Name: "README.md", Data: []byte("x")},
+			{Name: "bin/documentdriver", Data: []byte("x"), Exec: true},
+		}
+		for j, other := range pkg.Licenses {
+			if j != i {
+				files = append(files, wheelFile{Name: "licenses/" + other.Name, Data: other.Data})
+			}
+		}
+		tgz, err := makeTarball(files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := verifyNpm(tgz, name, "1.2.3"); err == nil || !strings.Contains(err.Error(), l.Name) {
+			t.Errorf("a package without %s: got %v, want an error naming it", l.Name, err)
+		}
+	}
+}
+
 // TestVerifyWasm checks that a WebAssembly package without its program,
 // without a font it names, or with one it does not name is refused.
 func TestVerifyWasm(t *testing.T) {

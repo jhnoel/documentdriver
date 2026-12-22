@@ -226,15 +226,15 @@ func verifyNpm(tgz []byte, pkg, version string) error {
 	if strings.Contains(manifest, npmPlaceholder) {
 		return errors.New("package.json still has the version " + npmPlaceholder)
 	}
-	want := []string{"README.md", "licenses/" + licenseFile, "bin/" + cli.ProgramName}
+	want := []string{"README.md", "bin/" + cli.ProgramName}
 	switch pkg {
 	case npmScope + "wasm":
-		want = append(want[1:2], "index.js", "index.d.ts", "fonts.js", "fonts.d.ts")
+		want = []string{"index.js", "index.d.ts", "fonts.js", "fonts.d.ts"}
 		if err := verifyWasm(files); err != nil {
 			return err
 		}
 	case cli.ProgramName:
-		want = append(want[:2], "index.js", "index.d.ts", "embed.js", "embed.d.ts", "lib/codes.d.ts")
+		want = append(want[:1], "index.js", "index.d.ts", "embed.js", "embed.d.ts", "lib/codes.d.ts")
 		for _, f := range formatNames() {
 			want = append(want, f+".js", f+".d.ts")
 		}
@@ -245,6 +245,9 @@ func verifyNpm(tgz []byte, pkg, version string) error {
 		if modes["bin/"+cli.ProgramName]&0o111 != 0o111 {
 			return errors.New("the program is not executable")
 		}
+	}
+	for _, l := range licenseFiles {
+		want = append(want, "licenses/"+l.Name)
 	}
 	for _, name := range want {
 		if files[name] == "" {

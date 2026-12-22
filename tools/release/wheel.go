@@ -36,14 +36,30 @@ const licenseFile = "LICENSE"
 
 // licenseFiles are the licence files every wheel carries in
 // .dist-info/licenses, each named by a License-File line: the
-// repository's license, and the licences and provenance of the fonts
-// the vsdx binary embeds (internal/render/fonts), at their source path
-// and their name in the wheel.
+// repository's license, the licences and provenance of the fonts
+// the vsdx binary embeds (internal/render/fonts), and the notices of what
+// a Rust build contains (checkNotices), at their source path and their
+// name in the wheel. The npm packages carry them in licenses/.
 var licenseFiles = []struct{ Source, Name string }{
 	{licenseFile, licenseFile},
 	{"internal/render/fonts/OFL.txt", "fonts/OFL.txt"},
 	{"internal/render/fonts/LICENSE-DejaVu.txt", "fonts/LICENSE-DejaVu.txt"},
 	{"internal/render/fonts/PROVENANCE.md", "fonts/PROVENANCE.md"},
+	{noticeSource + "/rust/1.97.0/COPYRIGHT-library.html", "rust/1.97.0/COPYRIGHT-library.html"},
+	{noticeSource + "/rust/1.97.0/Unicode-3.0.txt", "rust/1.97.0/Unicode-3.0.txt"},
+	{noticeSource + "/rust/1.97.0/addr2line-0.25.1.txt", "rust/1.97.0/addr2line-0.25.1.txt"},
+	{noticeSource + "/rust/1.97.0/adler2-2.0.1.txt", "rust/1.97.0/adler2-2.0.1.txt"},
+	{noticeSource + "/rust/1.97.0/compiler-builtins.txt", "rust/1.97.0/compiler-builtins.txt"},
+	{noticeSource + "/rust/1.97.0/libunwind.txt", "rust/1.97.0/libunwind.txt"},
+	{noticeSource + "/rust/1.97.0/memchr-2.7.6.txt", "rust/1.97.0/memchr-2.7.6.txt"},
+	{noticeSource + "/rust/1.97.0/miniz_oxide-0.8.9.txt", "rust/1.97.0/miniz_oxide-0.8.9.txt"},
+	{noticeSource + "/rust/1.97.0/musl.txt", "rust/1.97.0/musl.txt"},
+	{noticeSource + "/rust/1.97.0/object-0.37.3.txt", "rust/1.97.0/object-0.37.3.txt"},
+	{noticeSource + "/rust/1.97.0/wasi-libc-MIT.txt", "rust/1.97.0/wasi-libc-MIT.txt"},
+	{noticeSource + "/rust/1.97.0/wasi-libc-cloudlibc.txt", "rust/1.97.0/wasi-libc-cloudlibc.txt"},
+	{noticeSource + "/rust/1.97.0/wasi-libc.txt", "rust/1.97.0/wasi-libc.txt"},
+	{noticeSource + "/rust/crates/adler2-2.0.1.txt", "rust/crates/adler2-2.0.1.txt"},
+	{noticeSource + "/rust/crates/miniz_oxide-0.9.1.txt", "rust/crates/miniz_oxide-0.9.1.txt"},
 }
 
 // licenseExpression is the SPDX expression of everything a wheel
@@ -51,8 +67,12 @@ var licenseFiles = []struct{ Source, Name string }{
 // Liberation under the SIL Open Font License 1.1 and DejaVu Sans under
 // the Bitstream Vera licence and, for its glyphs from the Arev fonts,
 // the Arev licence, which has no SPDX identifier (LicenseRef-Arev,
-// PEP 639); DejaVu's own changes are public domain.
-const licenseExpression = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev"
+// PEP 639); DejaVu's own changes are public domain. The rest is of the
+// Rust builds: MIT for the crates and musl, and in the standard library
+// Zlib for foldhash, Unicode-3.0 for its character tables, BSD-2-Clause for
+// wasi-libc's cloudlibc, and LLVM's licence for libunwind and the compiler's
+// support functions.
+const licenseExpression = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND Apache-2.0 WITH LLVM-exception"
 
 // projectURL is the public source repository, the wheel's Project-URL.
 const projectURL = "https://github.com/jhnoel/documentdriver"
