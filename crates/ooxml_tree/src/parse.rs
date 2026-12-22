@@ -63,6 +63,15 @@ pub fn check(b: &[u8]) -> Result<()> {
     Parser::new(utf8(b)?, Mode::Check).run(false)
 }
 
+/// Reports what [`parse_string`] would say of src's tokens: the same fault,
+/// or Ok where it succeeds or finds only a namespace fault. Unlike
+/// [`check`] it does not look at namespaces, so a namespace fault cannot
+/// come before a later fault that parsing reports first. It keeps nothing.
+pub fn check_tokens(src: &str) -> Result<()> {
+    too_large(src.len(), "document")?;
+    Parser::new(src, Mode::Tokens).run(false)
+}
+
 /// Visitor receives the nodes Scan reads, in document order. A node it is
 /// given is not attached to a tree (parent is None and it has no children)
 /// and is used again: it is valid until end returns for an element, and
@@ -101,6 +110,13 @@ pub fn scan_string(src: &'static str, v: &mut dyn Visitor) -> Result<()> {
     }
     give_back_source(source);
     res
+}
+
+/// scan_borrowed is Scan of the text src, whose nodes borrow it: nothing of
+/// src is kept once the scan is over.
+pub fn scan_borrowed<'a>(src: &'a str, v: &mut dyn ScanVisitor<'a>) -> Result<()> {
+    too_large(src.len(), "document")?;
+    Parser::new(src, Mode::Borrowed(v)).run(false)
 }
 
 /// ParseFragment parses a sequence of elements and character data, such as
@@ -214,21 +230,28 @@ pub(crate) fn off(i: usize) -> i32 {
 }
 
 /// What a parser does with the nodes it reads.
-enum Mode<'v> {
+enum Mode<'a, 'v> {
     /// Attaches them below doc.
     Tree { source: &'static Source, doc: Node },
     /// Gives them to v: no tree is kept.
     Scan { source: &'static Source, v: &'v mut dyn Visitor },
+    /// Gives them to a visitor, as substrings of the source.
+    Borrowed(&'v mut dyn ScanVisitor<'a>),
     /// Makes none.
     Check,
+    /// Makes none, and leaves namespaces unchecked.
+    Tokens,
 }
 
 /// An open element.
 struct Open<'a> {
     name: &'a str,
     start: usize,
-    /// None when the parser only checks.
+    /// None when the parser makes no nodes.
     node: Option<Node>,
+    /// The end of its start tag, and whether that declares namespaces.
+    tag_end: usize,
+    decls: bool,
     /// The declarations in scope around it ([`Scopes::len`]).
     outer: usize,
 }
@@ -237,7 +260,7 @@ struct Parser<'a, 'v> {
     src: &'a str,
     pos: usize,
     stack: Vec<Open<'a>>,
-    mode: Mode<'v>,
+    mode: Mode<'a, 'v>,
     /// tagAttrs are the attributes of the start tag being read.
     tag_attrs: Vec<TagAttr<'a>>,
     /// Elements are checked for namespace well-formedness as they are read.
@@ -255,7 +278,7 @@ const SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
 
 impl<'a, 'v> Parser<'a, 'v> {
     /// newParser returns a parser for source src ready to run.
-    fn new(src: &'a str, mode: Mode<'v>) -> Self {
+    fn new(src: &'a str, mode: Mode<'a, 'v>) -> Self {
         Parser {
             src,
             pos: 0,
@@ -289,7 +312,10 @@ impl<'a, 'v> Parser<'a, 'v> {
                 give_back(n);
                 res
             }
-            Mode::Check => Ok(()),
+            Mode::Borrowed(v) => {
+                v.leaf(ScanNode { src: self.src, kind, qname: "", start, end, tag_end: end, decls: false })
+            }
+            Mode::Check | Mode::Tokens => Ok(()),
         }
     }
 
@@ -620,6 +646,7 @@ impl<'a, 'v> Parser<'a, 'v> {
         };
         let outer = self.scopes.len();
         if self.ns_err.is_none()
+            && !matches!(self.mode, Mode::Tokens)
             && let Err(e) = self.scopes.check_element(name, &self.tag_attrs, fragment)
         {
             if !matches!(self.mode, Mode::Tree { .. }) {
@@ -676,12 +703,28 @@ impl<'a, 'v> Parser<'a, 'v> {
                 res?;
                 Some(n)
             }
-            Mode::Check => None,
+            Mode::Borrowed(v) => {
+                let n = ScanNode {
+                    src: self.src,
+                    kind: Kind::ElementNode,
+                    qname: name,
+                    start,
+                    end,
+                    tag_end: end,
+                    decls: decls > 0,
+                };
+                v.start(n)?;
+                if self_close {
+                    v.end(n)?;
+                }
+                None
+            }
+            Mode::Check | Mode::Tokens => None,
         };
         if self_close {
             self.scopes.unwind(outer);
         } else {
-            self.stack.push(Open { name, start, node, outer });
+            self.stack.push(Open { name, start, node, tag_end: end, decls: decls > 0, outer });
         }
         Ok(())
     }
@@ -712,6 +755,17 @@ impl<'a, 'v> Parser<'a, 'v> {
             return Err(self.errorf(start, msg));
         }
         self.scopes.unwind(open.outer);
+        if let Mode::Borrowed(v) = &mut self.mode {
+            return v.end(ScanNode {
+                src: self.src,
+                kind: Kind::ElementNode,
+                qname: open.name,
+                start: open.start,
+                end: self.pos,
+                tag_end: open.tag_end,
+                decls: open.decls,
+            });
+        }
         let Some(n) = open.node else { return Ok(()) };
         n.0.end.set(off(self.pos));
         if let Mode::Scan { v, .. } = &mut self.mode {

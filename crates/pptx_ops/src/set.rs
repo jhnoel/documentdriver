@@ -662,9 +662,9 @@ pub(crate) fn parse_arrow(s: &str) -> Result<Rc<Arrow>> {
 /// empty spPr). Removed: the a16:creationId extension, the transform,
 /// geometry, line, p:style, text body and glue, which the plan supplies
 /// through the property codecs; the id and name are set by object.add.
-pub(crate) const SP_TEMPLATE: &[u8] = include_bytes!("../../../internal/pptx/ops/fragments/sp.xml");
+pub(crate) const SP_TEMPLATE: &[u8] = include_bytes!("../fragments/sp.xml");
 /// The connector's template; see SP_TEMPLATE.
-pub(crate) const CXN_SP_TEMPLATE: &[u8] = include_bytes!("../../../internal/pptx/ops/fragments/cxnSp.xml");
+pub(crate) const CXN_SP_TEMPLATE: &[u8] = include_bytes!("../fragments/cxnSp.xml");
 
 /// The picture template, trimmed the same way from a PowerPoint 16 deck:
 /// ShapeCrawler's ShapeCrawler.Tests/Assets/059_crop-images.pptx (MIT;
@@ -676,7 +676,7 @@ pub(crate) const CXN_SP_TEMPLATE: &[u8] = include_bytes!("../../../internal/pptx
 /// blip's r:embed and SVG extension, a:stretch with a:fillRect, the
 /// transform and the geometry, which the plan supplies through the
 /// picture codecs (locks, image, svg, fit, fillRect, box, geom).
-pub(crate) const PIC_TEMPLATE: &[u8] = include_bytes!("../../../internal/pptx/ops/fragments/pic.xml");
+pub(crate) const PIC_TEMPLATE: &[u8] = include_bytes!("../fragments/pic.xml");
 
 /// templateNS are the prefixes the templates use.
 pub(crate) fn template_ns() -> BTreeMap<String, String> {

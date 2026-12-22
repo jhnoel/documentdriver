@@ -1,4 +1,4 @@
-//! The Rust side of each target; tools/difffuzz/main.go is the Go side, and
+//! The Rust side of each target; tools/difffuzz/_overlay/main.go is the Go side, and
 //! the two write the same text.
 
 use ooxml_tree::{Kind, Node};
@@ -227,7 +227,9 @@ fn run_inflate(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
 }
 
 fn run_deflate(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
-    let level = b.first().map_or(-1, |&c| i64::from(c % 12) - 2);
+    // The levels gostd has: Go's others are never used by the program.
+    const LEVELS: [i64; 8] = [-2, -1, 0, 5, 6, 7, 8, 9];
+    let level = LEVELS[(gostd::hash::fnv64a(b) % 8) as usize];
     w.extend_from_slice(&gostd::flate::deflate(b, level)?);
     Ok(())
 }

@@ -61,7 +61,7 @@ fn formula_values(pkg: &Rc<opc::Package>) -> Result<Vec<Value>> {
             _ => continue,
         }
         let part = pkg.part(&sheet.part).map_err(fail)?;
-        let Some(src) = part.original_string().map_err(fail)? else {
+        let Some(src) = part.original_shared().map_err(fail)? else {
             gostd::bail!("recalc: sheet {name} has no content");
         };
         let problem: Rc<RefCell<Option<Error>>> = Rc::default();
@@ -91,7 +91,7 @@ fn formula_values(pkg: &Rc<opc::Package>) -> Result<Vec<Value>> {
             })),
             ..ScanOptions::default()
         };
-        xlsx_sheet::scan(src, &opt).map_err(fail)?;
+        src.text().and_then(|src| xlsx_sheet::scan(src, &opt)).map_err(fail)?;
         if let Some(e) = problem.take() {
             return Err(fail(e));
         }

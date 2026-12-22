@@ -278,8 +278,9 @@ pub(crate) fn guard_parts(ws: &xlsx_edit::Workspace, s: &xlsx_edit::Sheet, e: &x
         })?;
         for rel in rels.all() {
             let is = |want| ooxml_ctypes::is(&rel.type_, want);
+            let text;
             let mut p = Parts::default();
-            type Put = fn(&mut Parts, &'static str);
+            type Put = for<'a> fn(&mut Parts<'a>, &'a str);
             let mut put: Option<Put> = None;
             if source == sheet_part {
                 if is(ooxml_ctypes::REL_PIVOT_TABLE) {
@@ -301,7 +302,8 @@ pub(crate) fn guard_parts(ws: &xlsx_edit::Workspace, s: &xlsx_edit::Sheet, e: &x
             }
             if let (Some(put), false) = (put, rel.external()) {
                 let part = rels.target_part(&rel).map_err(|err| errorf!(wrap err; "resolve guard relationship: {err}"))?;
-                put(&mut p, ws.part_text(&part)?.leak());
+                text = ws.part_text(&part)?;
+                put(&mut p, &text);
             }
             guard(&p, &e.sheet, e)?;
         }

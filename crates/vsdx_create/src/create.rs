@@ -27,7 +27,7 @@ pub fn run(p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<PlanResult> {
     }
     let src = opt.ids.clone().unwrap_or_else(ids::default);
     let template = template(src.now())?;
-    let (f, temp) = vsdx_apply::create_temp("", "vsdx-create-", ".vsdx")
+    let (f, temp) = gostd::os::create_temp("", "vsdx-create-", ".vsdx")
         .map_err(|err| cli::err!(cli::CODE_IO, "", "create temporary drawing: {err}"))?;
     let res = run_from(f, &temp, &template, p, opt, src);
     // Best-effort cleanup of a temporary file.
