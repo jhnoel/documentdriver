@@ -362,13 +362,26 @@ func hasR(x string) bool {
 
 // Each calls fn for every cell in rows r1..r2 and columns c1..c2 that
 // exists as the overlay over the base leaves it, in row-major order. It
-// scans the base once (sheet.Scan with that band); Cell.XML is empty.
+// scans the base once (sheet.Scan with that band), or only the band's
+// rows when they are a small part of it (bandPart); Cell.XML is empty.
 // fn's error stops the walk and is returned.
 func (s *Sheet) Each(r1, c1, r2, c2 int, fn func(Cell) error) error {
 	var pend []cellKey
-	for k := range s.cells {
-		if int(k.row) >= r1 && int(k.row) <= r2 && int(k.col) >= c1 && int(k.col) <= c2 {
-			pend = append(pend, k)
+	if n := len(s.cells); r2-r1 < n && c2-c1 < n && (r2-r1+1)*(c2-c1+1) <= n {
+		// A band smaller than the overlay: its cells are looked up.
+		for r := r1; r <= r2; r++ {
+			for c := c1; c <= c2; c++ {
+				k := cellKey{int32(r), int32(c)} //nolint:gosec // G115: a cell outside the grid is in no overlay
+				if _, ok := s.cells[k]; ok {
+					pend = append(pend, k)
+				}
+			}
+		}
+	} else {
+		for k := range s.cells {
+			if int(k.row) >= r1 && int(k.row) <= r2 && int(k.col) >= c1 && int(k.col) <= c2 {
+				pend = append(pend, k)
+			}
 		}
 	}
 	slices.SortFunc(pend, func(a, b cellKey) int {
@@ -396,7 +409,13 @@ func (s *Sheet) Each(r1, c1, r2, c2 int, fn func(Cell) error) error {
 		}
 		return nil
 	}
-	_, err := sheet.Scan(s.base, sheet.ScanOptions{From: r1, To: r2, ColFrom: c1, ColTo: c2,
+	src, ok := s.bandPart(r1, r2)
+	if !ok {
+		src = s.base
+	} else if src == "" {
+		return emitPending(cellKey{int32(formula.MaxRows + 1), 0})
+	}
+	_, err := sheet.Scan(src, sheet.ScanOptions{From: r1, To: r2, ColFrom: c1, ColTo: c2,
 		Row: func(r *sheet.Row) error {
 			for _, rc := range r.Cells {
 				k := cellKey{int32(rc.Row), int32(rc.Col)} //nolint:gosec // G115: Scan keeps cells inside the grid
