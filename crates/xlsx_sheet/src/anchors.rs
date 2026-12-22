@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
 /// activeSet answers, during the row-major pass, which anchor's ref holds
 /// a cell. An anchor joins when its cell is read and leaves once the pass
@@ -16,25 +13,43 @@ use std::sync::LazyLock;
 /// On a malformed sheet whose refs overlap, a cell is given to the active
 /// anchor with the greatest first column at or before it if that ref holds
 /// it, else to none; the answer is deterministic.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct ActiveSet {
-    /// Index.anchors, shared
+    /// the anchors of Index.anchors, in its order
     pub(crate) anchors: Vec<Anchor>,
     /// indexes into anchors, sorted by Ref first column
     pub(crate) by_col: Vec<i32>,
     /// the same indexes, a min-heap by Ref last row
-    pub(crate) ends: EndHeap,
+    pub(crate) ends: BinaryHeap<Reverse<EndItem>>,
 }
 
 impl ActiveSet {
     /// join adds anchor i (already appended to anchors).
     pub(crate) fn join(&mut self, i: i64) {
-        todo!()
+        let a = self.anchors[i as usize];
+        let c = a.ref_.from.col;
+        let k = self.after(c);
+        self.by_col.insert(k, i as i32);
+        self.ends.push(Reverse(EndItem { row: a.ref_.to.row, id: i as i32 }));
+    }
+
+    /// after returns the position in by_col past the anchors whose refs start
+    /// at or before col.
+    fn after(&self, col: i64) -> usize {
+        self.by_col.partition_point(|&id| self.anchors[id as usize].ref_.from.col <= col)
     }
 
     /// advance drops the anchors whose refs end above row.
     pub(crate) fn advance(&mut self, row: i64) {
-        todo!()
+        while let Some(&Reverse(it)) = self.ends.peek() {
+            if it.row >= row {
+                break;
+            }
+            self.ends.pop();
+            if let Some(j) = self.by_col.iter().position(|&id| id == it.id) {
+                self.by_col.remove(j);
+            }
+        }
     }
 
     /// lookup returns the 1-based index of the anchor whose ref holds
@@ -43,43 +58,22 @@ impl ActiveSet {
     /// column at or before col is checked: on a valid sheet it is the only
     /// candidate.
     pub(crate) fn lookup(&self, row: i64, col: i64) -> i64 {
-        todo!()
+        let k = self.after(col);
+        if k == 0 {
+            return 0;
+        }
+        let id = self.by_col[k - 1];
+        let a = &self.anchors[id as usize];
+        if !a.ref_.contains(row, col) || a.row == row && a.col == col {
+            return 0;
+        }
+        i64::from(id) + 1
     }
 }
 
+/// EndItem is an anchor in the heap, ordered by the last row of its ref, then id.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct EndItem {
     pub(crate) row: i64,
     pub(crate) id: i32,
-}
-
-/// endHeap is a min-heap of anchors by the last row of their ref.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct EndHeap(pub Vec<EndItem>);
-
-impl EndHeap {
-    /// Len returns the number of items in the heap.
-    pub fn len(&self) -> i64 {
-        todo!()
-    }
-
-    /// Less reports whether the item at i is ordered before the item at j, by row then id.
-    pub fn less(&self, i: i64, j: i64) -> bool {
-        todo!()
-    }
-
-    /// Swap exchanges the items at i and j in the heap.
-    pub fn swap(&mut self, i: i64, j: i64) {
-        todo!()
-    }
-
-    /// Push appends x, an endItem, to the heap.
-    pub fn push(&mut self, x: &dyn std::any::Any) {
-        todo!()
-    }
-
-    /// Pop removes and returns the heap's last item, the smallest after heap's swap.
-    pub fn pop(&mut self) -> Rc<dyn std::any::Any> {
-        todo!()
-    }
 }
