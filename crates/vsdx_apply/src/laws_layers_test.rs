@@ -31,6 +31,7 @@ fn show_color(c: Option<&LayerColorSpec>) -> String {
 
 /// show_layers is each layer's name, booleans and colour in order. The
 /// index is left out: a layer the inverse law adds has none in the plan.
+#[allow(clippy::ptr_arg)] // the suite shows its value type, a Vec
 fn show_layers(v: &Vec<LayerSpec>) -> String {
     let one = |l: &LayerSpec| {
         let flags = (l.visible.unwrap_or(true), l.print.unwrap_or(true), l.lock.unwrap_or(false));

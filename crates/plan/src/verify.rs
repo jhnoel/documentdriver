@@ -204,6 +204,10 @@ impl Verifier<'_> {
                 }
                 return;
             };
+            // Nothing in it changed: it is written as its original bytes.
+            if !c.modified() {
+                return;
+            }
             let compared = match (tgt, ctr) {
                 (true, true) => None,
                 (true, false) => Some((MARKERS, "changed its child objects but is not a declared container")),

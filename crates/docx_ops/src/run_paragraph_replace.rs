@@ -411,7 +411,7 @@ impl ReplaceParagraph {
             Some(link) => (link.clone(), false),
             None => (env.story_link(part), true),
         };
-        let (links, own_link) = env.reusing_links(part, p, next, declare)?;
+        let (links, own_link) = env.reusing_links(&reads, p, next, declare)?;
         delete_live(env, h, p, &keep_nodes, ru.in_.c)?;
 
         let styles = env.clone();
