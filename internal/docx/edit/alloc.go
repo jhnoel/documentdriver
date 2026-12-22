@@ -459,7 +459,7 @@ func (w *Workspace) BookmarkID() (string, error) {
 			return true
 		})
 	}
-	if top+1 <= math.MaxInt32 {
+	if top < math.MaxInt32 {
 		return strconv.FormatInt(top+1, 10), nil
 	}
 	for id := int64(0); ; id++ {

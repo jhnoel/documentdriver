@@ -98,6 +98,16 @@ func TestInsertParaIDs(t *testing.T) {
 	}
 }
 
+// TestBookmarkIDAfterLargest: with the largest 64-bit id in use, the next
+// bookmark id is the smallest unused one.
+func TestBookmarkIDAfterLargest(t *testing.T) {
+	w, _ := openIDs(t, `<w:document`+nsDecl+`><w:body><w:p><w:bookmarkStart w:id="0" w:name="a"/><w:bookmarkEnd w:id="0"/>`+
+		`<w:bookmarkStart w:id="9223372036854775807" w:name="b"/><w:bookmarkEnd w:id="9223372036854775807"/></w:p></w:body></w:document>`, nil)
+	if got, err := w.BookmarkID(); err != nil || got != "1" {
+		t.Fatalf("BookmarkID = %s, %v", got, err)
+	}
+}
+
 func TestOtherIDs(t *testing.T) {
 	numbering := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:numbering` + nsDecl + `><w:abstractNum w:abstractNumId="0"/><w:abstractNum w:abstractNumId="4"/><w:num w:numId="2"><w:abstractNumId w:val="4"/></w:num></w:numbering>`
