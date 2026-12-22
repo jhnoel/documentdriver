@@ -1,4 +1,5 @@
 use crate::*;
+use ooxml_xmlscan as xmlscan;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -135,8 +136,12 @@ pub(crate) fn nearest_visible(sheets: &[SheetRef], index: i64) -> i64 {
 }
 
 /// selectTab sets (on) or clears tabSelected on a worksheet's
-/// sheetViews; another kind of sheet is left alone.
+/// sheetViews, and clears it on a chartsheet's; another kind of sheet is
+/// left alone.
 pub(crate) fn select_tab(env: &Env, ref_: &SheetRef, on: bool) -> gostd::Result<()> {
+    if ref_.kind == SheetKind::KindChartsheet && !on {
+        return deselect_chartsheet(env, ref_);
+    }
     if ref_.kind != SheetKind::KindWorksheet {
         return Ok(());
     }
@@ -151,6 +156,55 @@ pub(crate) fn select_tab(env: &Env, ref_: &SheetRef, on: bool) -> gostd::Result<
     s.set_element("sheetViews", &out)?;
     env.changed_sheet(&ref_.name, 0);
     Ok(())
+}
+
+/// deselectChartsheet clears tabSelected in the sheetViews of chartsheet
+/// ref. A part that cannot be read is left alone: its defect does not
+/// block hiding the sheet.
+fn deselect_chartsheet(env: &Env, ref_: &SheetRef) -> gostd::Result<()> {
+    let Ok(text) = env.ws.part_text(&ref_.part) else {
+        return Ok(());
+    };
+    let Some((start, end)) = child_span(&text, "sheetViews") else {
+        return Ok(());
+    };
+    let views = &text[start as usize..end as usize];
+    let Ok(out) = select_views(views, false) else {
+        return Ok(());
+    };
+    if out == views {
+        return Ok(());
+    }
+    let new = [&text[..start as usize], &out, &text[end as usize..]].concat();
+    env.ws
+        .set_part_text(&ref_.part, &new)
+        .map_err(|err| from_edit(err, "at"))?;
+    env.changed_sheet(&ref_.name, 0);
+    Ok(())
+}
+
+/// childSpan returns the span of the first child element named local of
+/// the root of src, a part's text; None when there is none or src does
+/// not lex that far.
+fn child_span(src: &str, local: &str) -> Option<(i64, i64)> {
+    let mut in_root = false;
+    let mut i = 0;
+    while i < src.len() as i64 {
+        let t = xmlscan::next(src, i).ok()?;
+        i = t.end;
+        if !t.is_element() {
+            continue;
+        }
+        if !in_root {
+            in_root = true;
+            continue;
+        }
+        i = xmlscan::element_end(src, t).ok()?.1;
+        if t.local(src) == local {
+            return Some((t.start, i));
+        }
+    }
+    None
 }
 
 /// setFreeze applies freeze to ref and reports whether anything changed.

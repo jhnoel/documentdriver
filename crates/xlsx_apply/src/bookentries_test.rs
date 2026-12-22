@@ -1,7 +1,7 @@
 //! What plans write to the workbook's entries: names, sheets and their
 //! relationships.
 use crate::laws_test::*;
-use crate::testbook::{Book, Sheet, parts};
+use crate::testbook::{Book, Part, Sheet, parts};
 use laws::TempDir;
 use ooxml_ctypes as ctypes;
 use std::collections::BTreeMap;
@@ -119,4 +119,41 @@ fn strict_sheet_relationship() {
     let rels = &out["xl/_rels/workbook.xml.rels"];
     assert_eq!(rels.matches(&format!("\"{strict}\"")).count(), 3, "{rels}");
     assert!(!rels.contains(ctypes::REL_WORKSHEET), "{rels}");
+}
+
+/// A hidden chartsheet is not left selected.
+#[test]
+fn hide_chartsheet() {
+    let views = r#"<sheetViews><sheetView tabSelected="1" zoomScale="90" workbookViewId="0"/></sheetViews>"#;
+    let book = Book {
+        sheets: named_sheets(&["A"]),
+        parts: vec![Part {
+            name: "xl/chartsheets/sheet1.xml".into(),
+            content_type: ctypes::CT_SPREADSHEETML_CHARTSHEET.into(),
+            body: format!(r#"<chartsheet xmlns="{NS_MAIN}"><sheetPr/>{views}</chartsheet>"#),
+        }],
+        rels: vec![format!(
+            r#"<Relationship Id="rIdC" Type="{}" Target="chartsheets/sheet1.xml"/>"#,
+            ctypes::REL_CHARTSHEET
+        )],
+        ..Default::default()
+    };
+    let change = |name: &str, body: String| {
+        let entry =
+            format!(r#"<sheet xmlns:r="{NS_REL}" name="Ch" sheetId="9" r:id="rIdC"/></sheets>"#);
+        if name == "xl/workbook.xml" {
+            body.replacen("</sheets>", &entry, 1)
+        } else {
+            body
+        }
+    };
+    let hide = law_op(SheetSet {
+        at: at_sheet("sheet:Ch"),
+        state: Some("hidden".into()),
+        ..Default::default()
+    });
+    let out = entries_run(&book, change, &[hide]).unwrap();
+    let got = &out["xl/chartsheets/sheet1.xml"];
+    let want = views.replace(r#" tabSelected="1""#, "");
+    assert!(got.contains(&want), "{got}");
 }
