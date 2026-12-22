@@ -102,13 +102,7 @@ pub(crate) fn only_run_properties(run: Node) -> bool {
 /// fields n cuts in two (some, but not all, of their begin, separate and end
 /// inside it).
 pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
-    // n cuts no field when it holds none of a field's characters.
-    let mut cuts = false;
-    n.walk(&mut |d| {
-        cuts = cuts || docx_model::is_w(d, "fldChar");
-        !cuts
-    });
-    if !cuts {
+    if whole_fields(n) {
         return Vec::new();
     }
     let story =
@@ -184,6 +178,30 @@ pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
             ((cut > 0 || broken.contains(&d)) && !inside(d)).then_some(d)
         })
         .collect()
+}
+
+/// wholeFields reports whether each field character in n belongs to a field
+/// that begins and ends in n, or there is none: n cuts no field then.
+fn whole_fields(n: Node) -> bool {
+    let (mut depth, mut whole) = (0, true);
+    n.walk(&mut |d| {
+        if !whole || other_story(d) {
+            return false;
+        }
+        if docx_model::is_w(d, "fldChar") {
+            match docx_model::attr_or(d, "fldCharType").as_ref() {
+                "begin" => depth += 1,
+                "separate" => whole = depth > 0,
+                "end" => {
+                    depth -= 1;
+                    whole = depth >= 0;
+                }
+                _ => {}
+            }
+        }
+        whole
+    });
+    whole && depth == 0
 }
 
 /// ancestorWhere returns the nearest ancestor of n (excluding n) that is

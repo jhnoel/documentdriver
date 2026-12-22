@@ -239,18 +239,12 @@ pub(crate) fn ancestor(n: Node, local: &str) -> Option<Node> {
 
 /// firstDescendant returns scope's first descendant satisfying keep, or nil.
 pub(crate) fn first_descendant(scope: Node, keep: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
-    first_in(scope, &mut |n| n != scope && keep(n))
-}
-
-/// first_in returns the first node of region, itself included, satisfying
-/// keep, or nil.
-fn first_in(region: Node, keep: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
     let mut found = None;
-    region.walk(&mut |n| {
+    scope.walk(&mut |n| {
         if found.is_some() {
             return false;
         }
-        if keep(n) {
+        if n != scope && keep(n) {
             found = Some(n);
             return false;
         }
@@ -260,34 +254,49 @@ fn first_in(region: Node, keep: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
 }
 
 impl Settler {
-    /// rows settles table row insertions and deletions: the row goes on a
-    /// rejected insertion or an accepted deletion (and its table with its last
-    /// row), otherwise only the marker does.
-    pub(crate) fn rows(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        for region in self.regions(scope) {
-            while let Some(row) = self.first_of(region, scope, &mut |n| {
-                docx_model::is_w(n, "tr")
-                    && docx_model::row_revision(n).is_some_and(|m| self.picked(m))
-            }) {
-                self.count += 1;
-                self.resolve_row(row)?;
+    /// each calls settle for the nodes of region (one of regions(scope); scope
+    /// itself excluded) that keep picks, in document order: for those still
+    /// under scope when their turn comes, as settling one can take others with
+    /// it. Settling never adds one, so one walk finds them all.
+    fn each(
+        &mut self,
+        region: Node,
+        scope: Node,
+        keep: &dyn Fn(&Self, Node) -> bool,
+        settle: &mut dyn FnMut(&mut Self, Node) -> std::result::Result<(), gostd::Error>,
+    ) -> std::result::Result<(), gostd::Error> {
+        let mut found = Vec::new();
+        region.walk(&mut |n| {
+            if n != scope && keep(self, n) {
+                found.push(n);
+            }
+            true
+        });
+        for n in found {
+            if docx_model::within(n, scope) {
+                settle(self, n)?;
             }
         }
         Ok(())
     }
 
-    /// first_of returns the first node satisfying keep in region (one of
-    /// regions(scope)), or nil when region has left scope.
-    fn first_of(
-        &self,
-        region: Node,
-        scope: Node,
-        keep: &mut dyn FnMut(Node) -> bool,
-    ) -> Option<Node> {
-        if region != scope && region.parent() != Some(scope) {
-            return None;
+    /// rows settles table row insertions and deletions: the row goes on a
+    /// rejected insertion or an accepted deletion (and its table with its last
+    /// row), otherwise only the marker does; a row can hold both markers.
+    pub(crate) fn rows(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
+        let marked = |s: &Self, n: Node| {
+            docx_model::is_w(n, "tr") && docx_model::row_revision(n).is_some_and(|m| s.picked(m))
+        };
+        for region in self.regions(scope) {
+            self.each(region, scope, &marked, &mut |s, row| {
+                while row.parent().is_some() && marked(s, row) {
+                    s.count += 1;
+                    s.resolve_row(row)?;
+                }
+                Ok(())
+            })?;
         }
-        first_in(region, &mut |n| n != scope && keep(n))
+        Ok(())
     }
 
     /// resolveRow settles one row revision, removing the row or its marker.
@@ -312,70 +321,21 @@ impl Settler {
         }
     }
 
-    /// wrapper reports whether n is a selected content wrapper (not a
-    /// paragraph-mark marker) of story paragraph p.
-    fn wrapper(&self, n: Node, p: Node) -> bool {
-        (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
-            && !docx_model::inside_p_pr(n, p)
-            && self.picked(n)
-    }
-
-    /// firstWrapper returns the first selected content wrapper inside story
-    /// paragraph p, or nil.
-    pub(crate) fn first_wrapper(&self, p: Node) -> Option<Node> {
-        first_descendant(p, &mut |n| self.wrapper(n, p))
-    }
-
-    /// next_wrapper returns the first selected content wrapper of story
-    /// paragraph p that follows the child before of parent and what it holds,
-    /// or, without before, that follows the start of parent.
-    fn next_wrapper(&self, p: Node, parent: Node, before: Option<Node>) -> Option<Node> {
-        let (mut parent, mut next) = match before {
-            Some(n) => (parent, n.next_sibling()),
-            None => (parent, parent.first_child()),
-        };
-        loop {
-            while let Some(n) = next {
-                let found = first_in(n, &mut |n| self.wrapper(n, p));
-                if found.is_some() {
-                    return found;
-                }
-                next = n.next_sibling();
-            }
-            if parent == p {
-                return None;
-            }
-            next = parent.next_sibling();
-            parent = parent.parent()?;
-        }
-    }
-
-    /// content settles the content wrappers, first first: an accepted
-    /// insertion or rejected deletion is unwrapped, the others go with their
-    /// content. Resolving a wrapper never adds one before it, so the scan
-    /// resumes where the wrapper was, or at the start of its paragraph when
-    /// that place went with it.
+    /// content settles the content wrappers (not the paragraph-mark markers) of
+    /// the story paragraphs, first first: an accepted insertion or rejected
+    /// deletion is unwrapped, the others go with their content.
     pub(crate) fn content(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
         for p in self.paragraphs(scope) {
-            let mut found = self.first_wrapper(p);
-            while let Some(w) = found {
-                let place = w.parent().filter(|_| math_control(w).is_none());
-                let before = w.prev_sibling();
-                self.count += 1;
-                self.note_move(w);
-                self.resolve_content(w)?;
-                let stays = |n: Node| docx_model::within(n, p);
-                found = match place {
-                    Some(parent)
-                        if stays(parent) && before.is_none_or(|n| n.parent() == Some(parent)) =>
-                    {
-                        self.next_wrapper(p, parent, before)
-                    }
-                    _ => self.first_wrapper(p),
-                };
-                // Checked for the first ones only: each check scans the paragraph.
-                debug_assert!(self.count > 200 || found == self.first_wrapper(p));
-            }
+            let wrapper = |s: &Self, n: Node| {
+                (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
+                    && !docx_model::inside_p_pr(n, p)
+                    && s.picked(n)
+            };
+            self.each(p, p, &wrapper, &mut |s, w| {
+                s.count += 1;
+                s.note_move(w);
+                s.resolve_content(w)
+            })?;
         }
         Ok(())
     }
@@ -503,22 +463,19 @@ impl Settler {
     /// marker sits in the cell's w:tcPr, and the cell goes on a rejected
     /// insertion or an accepted deletion.
     pub(crate) fn cells(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
+        let marker = |s: &Self, n: Node| {
+            (docx_model::is_w(n, "cellIns") || docx_model::is_w(n, "cellDel"))
+                && docx_model::is_w(n.parent(), "tcPr")
+                && s.picked(n)
+        };
         for region in self.regions(scope) {
-            while let Some(m) = self.first_of(region, scope, &mut |n| {
-                (docx_model::is_w(n, "cellIns") || docx_model::is_w(n, "cellDel"))
-                    && docx_model::is_w(n.parent(), "tcPr")
-                    && self.picked(n)
-            }) {
-                self.count += 1;
-                if self.accept != docx_model::is_w(m, "cellDel") {
-                    self.remove(m)?;
-                    continue;
-                }
+            self.each(region, scope, &marker, &mut |s, m| {
+                s.count += 1;
                 match m.parent().and_then(|tcpr| tcpr.parent()) {
-                    Some(cell) => self.remove_cell(cell)?,
-                    None => self.remove(m)?,
+                    Some(cell) if s.accept == docx_model::is_w(m, "cellDel") => s.remove_cell(cell),
+                    _ => s.remove(m),
                 }
-            }
+            })?;
         }
         Ok(())
     }
@@ -581,10 +538,11 @@ impl Settler {
 /// hasRow reports whether table has a row of its own, directly or in a
 /// content control; the rows of tables nested in it do not count.
 fn has_row(table: Node) -> bool {
-    first_descendant(table, &mut |n| {
-        docx_model::is_w(n, "tr") && ancestor(n, "tbl") == Some(table)
-    })
-    .is_some()
+    docx_model::child_w(table, "tr").is_some()
+        || first_descendant(table, &mut |n| {
+            docx_model::is_w(n, "tr") && ancestor(n, "tbl") == Some(table)
+        })
+        .is_some()
 }
 
 /// gridValue returns child name's value, or def when it cannot be read.
@@ -1096,5 +1054,52 @@ mod tests {
             body_of(&x),
             r#"<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="1"><w:pPr><w:rPr></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>"#
         );
+    }
+
+    /// Settling one author's rows, cells or wrappers among many of another's
+    /// asks about each revision a few times, not again for each one settled:
+    /// the cost is linear in their number.
+    #[test]
+    fn settle_asks_once() {
+        const PAIRS: usize = 200;
+        for (name, before, unit, after) in [
+            (
+                "rows",
+                "<w:tbl>",
+                r#"<w:tr><w:trPr><w:ins w:id="1" w:author="A"/></w:trPr><w:tc><w:p/></w:tc></w:tr>"#,
+                "</w:tbl><w:p/>",
+            ),
+            (
+                "cells",
+                "<w:tbl>",
+                r#"<w:tr><w:tc><w:tcPr><w:cellIns w:id="1" w:author="A"/></w:tcPr><w:p/></w:tc></w:tr>"#,
+                "</w:tbl><w:p/>",
+            ),
+            (
+                "wrappers",
+                "<w:p>",
+                r#"<w:ins w:id="1" w:author="A"><w:r><w:t>a</w:t></w:r></w:ins>"#,
+                "</w:p>",
+            ),
+        ] {
+            let pair = unit.to_string() + &unit.replacen(r#""A""#, r#""B""#, 1);
+            let x = parse(&(before.to_string() + &pair.repeat(PAIRS) + after));
+            let asked = Rc::new(std::cell::Cell::new(0));
+            let count = asked.clone();
+            let o = Options {
+                accept: true,
+                select: Some(Rc::new(move |n| {
+                    count.set(count.get() + 1);
+                    docx_model::attr_or(n, "author") == "B"
+                })),
+                ..Options::default()
+            };
+            assert_eq!(settle(&private(&x), scope(&x), &o).unwrap(), PAIRS as i64);
+            assert!(
+                asked.get() <= 20 * PAIRS,
+                "{name}: asked {} times",
+                asked.get()
+            );
+        }
     }
 }
