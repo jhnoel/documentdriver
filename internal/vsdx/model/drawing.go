@@ -178,6 +178,12 @@ func (g *geomWalker) section(secIX int, keys []sheet.Key) {
 	if len(g.seg) < 2 {
 		return
 	}
+	for _, s := range g.seg {
+		if !finitePts(s.P[:]) {
+			g.note("geometry with a point that is not finite not drawn")
+			return
+		}
+	}
 	start, end := g.seg[0].P[0], g.seg[len(g.seg)-1].End()
 	closed := math.Abs(end.X-start.X) < 1e-6 && math.Abs(end.Y-start.Y) < 1e-6
 	g.d.Paths = append(g.d.Paths, DrawPath{

@@ -215,7 +215,7 @@ func formatsInches(own, inh sheet.Cell, inhOK bool) (float64, bool) {
 }
 
 // formatsShown returns own's value as show spells it, or "" when own
-// is not a number or show spells the inherited value the same way (so
+// is not a number, show has no finite value for it or show spells the inherited value the same way (so
 // Visio's two spellings of 12 pt, 0.16666666666666666 and
 // 0.1666666666666667, count as the same stored value).
 func formatsShown(own, inh sheet.Cell, inhOK bool, show func(float64) string) string {
@@ -232,16 +232,25 @@ func formatsShown(own, inh sheet.Cell, inhOK bool, show func(float64) string) st
 	return shown
 }
 
+// formatsUnit returns v with its unit, or "" when v is not finite (a
+// stored length that is finite in inches can overflow in points).
+func formatsUnit(v float64, unit string) string {
+	if !finite(v) {
+		return ""
+	}
+	return geom.FormatNum(v) + unit
+}
+
 // formatsPoints returns n inches in points as the character Size
 // shows it ("10").
 func formatsPoints(n float64) string {
-	return geom.FormatNum(n * vsd.PointsPerInch)
+	return formatsUnit(n*vsd.PointsPerInch, "")
 }
 
 // formatsLength returns n inches in points with the unit ("18pt"),
 // as the paragraph indents and spacings show it.
 func formatsLength(n float64) string {
-	return geom.FormatNum(n*vsd.PointsPerInch) + "pt"
+	return formatsUnit(n*vsd.PointsPerInch, "pt")
 }
 
 // formatsLineHeight returns n, a SpLine value, as the HTML shows it:
@@ -249,9 +258,9 @@ func formatsLength(n float64) string {
 // ("14.4pt").
 func formatsLineHeight(n float64) string {
 	if n < 0 {
-		return geom.FormatNum(-n*100) + "%"
+		return formatsUnit(-n*100, "%")
 	}
-	return geom.FormatNum(n*vsd.PointsPerInch) + "pt"
+	return formatsUnit(n*vsd.PointsPerInch, "pt")
 }
 
 // formatsColor returns own's colour resolved through the document,

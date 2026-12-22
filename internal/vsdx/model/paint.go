@@ -333,8 +333,8 @@ func paintShadow(o *Object, r *inherit.Resolver, s *inherit.Shape) {
 		}
 	}
 	if t, to, has := r.Cell(s, sheet.ShapeCell(vsd.CellShdwForegndTrans)); has {
-		if v, okt := vsd.Number(t.V); okt {
-			sh.Transparency, sh.HasTrans = v*100, true
+		if v, okt := vsd.Scaled(t.V, 100); okt {
+			sh.Transparency, sh.HasTrans = v, true
 			best = boxOrigin(best, to)
 		} else {
 			o.Omitted = append(o.Omitted, Omission{Prop: "shadow.transparency", Reason: shadowReason(t.V, themedWhy(r, s, vsd.CellShdwForegndTrans))})

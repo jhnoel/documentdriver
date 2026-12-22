@@ -300,10 +300,32 @@ func (v *view) text(tb *model.TextBlock, info *model.TextBlockInfo) {
 	for _, n := range notes {
 		v.note(n)
 	}
+	if !finiteItems(items) {
+		v.note("text not drawn: its lines are not at a finite place")
+		return
+	}
 	for _, it := range items {
 		if len(it.Attrs) == 0 {
 			it.Attrs = [][2]string{{"data-role", "text"}}
 		}
 		v.add(it)
 	}
+}
+
+// finiteItems reports whether every place of a text block's items is
+// finite: sizes and spacings that are finite can add up to one that is
+// not. 0*x is 0 for a finite x and NaN for any other.
+func finiteItems(items []render.Item) bool {
+	sum := 0.0
+	for _, it := range items {
+		for _, s := range it.Path {
+			for _, p := range s.P {
+				sum += 0*p.X + 0*p.Y
+			}
+		}
+		if t := it.Text; t != nil {
+			sum += 0*t.X + 0*t.Y
+		}
+	}
+	return sum == 0
 }

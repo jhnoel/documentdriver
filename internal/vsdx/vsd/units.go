@@ -32,6 +32,17 @@ func Number(v string) (f float64, ok bool) {
 	return f, true
 }
 
+// Scaled parses a stored V as Number does and returns it times by (a
+// fraction in percent, inches in points): ok is false also where the
+// product is not finite, a value no view can show.
+func Scaled(v string, by float64) (f float64, ok bool) {
+	f, ok = Number(v)
+	if f *= by; !ok || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
+}
+
 // Bool parses a stored boolean V ("0", "1", "FALSE", "TRUE" as Visio
 // writes them; format notes section 2): ok is false for anything else.
 // Chunk V1.
