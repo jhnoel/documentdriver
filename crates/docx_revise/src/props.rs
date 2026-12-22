@@ -66,11 +66,15 @@ impl Settler {
     /// record out of a snapshot (an rPrChange in a pPrChange's snapshot), which
     /// the scan then meets.
     pub(crate) fn properties(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        let mut from = scope;
-        while let Some(r) = next_record(from, scope, &mut |n| self.picked(n)) {
-            from = r.parent().and_then(|p| p.parent()).unwrap_or(scope);
-            self.resolve_property(r)?;
-            self.count += 1;
+        for region in self.regions(scope) {
+            let mut from = region;
+            while let Some(r) = next_record(from, region, &mut |n| self.picked(n)) {
+                // A record in the region's own container is a grandchild of
+                // scope: the scan stays in the region.
+                from = r.parent().filter(|&p| p != region).and_then(|p| p.parent()).unwrap_or(region);
+                self.resolve_property(r)?;
+                self.count += 1;
+            }
         }
         Ok(())
     }
@@ -170,7 +174,7 @@ pub(crate) fn is_mark_r_pr(n: Node) -> bool {
 /// record under bag: w:id, then w:author and w:date where the record's
 /// schema type has them (w:tblGridChange is CT_Markup: an id alone).
 pub(crate) fn record_attrs(bag: Node, record: &str, author: &str, date: &str) -> Vec<[String; 2]> {
-    let typ = docx_edit::type_(bag).and_then(|t| ooxml_schema::child_type(&t, &format!("w:{record}"))).unwrap_or("");
+    let typ = docx_edit::type_(bag).and_then(|t| ooxml_schema::child_type(t, &format!("w:{record}"))).unwrap_or("");
     let mut out = vec![["w:id".to_string(), "0".to_string()]];
     for (name, value) in [("author", author), ("date", date)] {
         if typ.is_empty() || ooxml_schema::attr_type(typ, name).is_some() {

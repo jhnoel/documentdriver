@@ -143,19 +143,28 @@ impl Note {
     }
 }
 
+/// TrackFn records a group of a new note's content as an insertion.
+pub type TrackFn = Rc<dyn Fn(&Rc<ooxml_edit::Handle>, &[Node]) -> std::result::Result<(), gostd::Error>>;
+
+/// NoteStylesFn adds the styles the notes of a kind use.
+pub type NoteStylesFn = Rc<dyn Fn(NoteKind) -> std::result::Result<(), gostd::Error>>;
+
+/// ParaIdFn allocates a paragraph id free across the package.
+pub type ParaIdFn = Rc<dyn Fn() -> std::result::Result<String, gostd::Error>>;
+
 /// NoteOptions are a note writer's settings.
 #[derive(Clone, Default)]
 pub struct NoteOptions {
     /// Track records each group of a new note's content (sibling runs,
     /// hyperlinks and equations of its paragraph) as an insertion (the
     /// operation's Reviser); nil records nothing.
-    pub track: Option<Rc<dyn Fn(&Rc<ooxml_edit::Handle>, &[Node]) -> std::result::Result<(), gostd::Error>>>,
+    pub track: Option<TrackFn>,
     /// ComplexFields is Options.ComplexFields for the notes' content.
     pub complex_fields: bool,
     /// Styles, when set, is called once per kind, before the first note
     /// of that kind is written, to add the styles a new document's notes
     /// of the kind use.
-    pub styles: Option<Rc<dyn Fn(NoteKind) -> std::result::Result<(), gostd::Error>>>,
+    pub styles: Option<NoteStylesFn>,
 }
 
 /// Notes writes new footnotes and endnotes into the main document's
@@ -166,7 +175,7 @@ pub struct NoteOptions {
 pub struct Notes {
     pub(crate) ws: Rc<docx_edit::Workspace>,
     pub(crate) opt: NoteOptions,
-    pub(crate) para_id: RefCell<Option<Rc<dyn Fn() -> std::result::Result<String, gostd::Error>>>>,
+    pub(crate) para_id: RefCell<Option<ParaIdFn>>,
     pub(crate) kinds: [RefCell<Option<Rc<NoteStory>>>; 2],
 }
 
@@ -181,7 +190,7 @@ pub(crate) struct NoteStory {
     pub(crate) ref_r_pr: String,
     /// link is the part's link allocator; it declares the relationships
     /// prefix with the first link.
-    pub(crate) link: Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>>,
+    pub(crate) link: LinkFn,
     pub(crate) declared_para_prefix: Cell<bool>,
 }
 
@@ -324,7 +333,7 @@ impl Notes {
         s.h.place_at(s.root, note, None)?;
         if !s.declared_para_prefix.get() {
             let w14 = docx_edit::w14();
-            core.ensure_root_namespace(&kind.part(), &w14.prefix, &w14.uris[0], true)?;
+            core.ensure_root_namespace(&kind.part(), w14.prefix, w14.uris[0], true)?;
             s.declared_para_prefix.set(true);
         }
         let mut groups: Vec<Vec<Node>> = Vec::new();
@@ -483,7 +492,7 @@ impl Notes {
         let link = Rc::new(move |href: &str| {
             if !declared.get() {
                 let rel = ooxml_edit::REL;
-                ws.core().ensure_root_namespace(&want, &rel.prefix, &rel.uris[usize::from(ws.strict())], false)?;
+                ws.core().ensure_root_namespace(&want, rel.prefix, rel.uris[usize::from(ws.strict())], false)?;
                 declared.set(true);
             }
             link(href)

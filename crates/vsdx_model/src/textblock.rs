@@ -41,12 +41,14 @@ pub(crate) const TEXT_BOX_CELLS: [&str; 7] = ["TxtPinX", "TxtPinY", "TxtWidth", 
 /// Visio computes on open) leaves the box out with text_block.box in
 /// omitted: its default formula would stand in for a value Visio
 /// computes otherwise.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn text_block_box(
     o: &Object,
     tb: &TextBlockInfo,
     c: &mut TextBlockCells,
     r: &Resolver,
     s: &Shape,
+    t: &ShapeTransform,
     f: Frame,
     page_h: f64,
 ) {
@@ -71,10 +73,10 @@ pub(crate) fn text_block_box(
         c.local = true;
         return;
     }
-    let Ok(t) = transform_of(r, s) else {
+    let Ok(t) = t else {
         return;
     };
-    tb.box_.set(vsdx_place::text_box(text_cells(r, s, &t), &t, f, page_h));
+    tb.box_.set(vsdx_place::text_box(text_cells(r, s, t), t, f, page_h));
     tb.has_box.set(true);
     c.local = true;
 }
@@ -98,7 +100,7 @@ pub(crate) fn text_block_omit(o: &Object, member: &str, v: &str) {
 /// text. The origin is in origins.text_block when Local. A member that
 /// is themed or does not parse is left out with text_block.<member> in
 /// omitted, and one no sheet stores is left out silently.
-pub(crate) fn text_block_info_of(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f64, all: bool) {
+pub(crate) fn text_block_info_of(o: &Object, r: &Resolver, s: &Shape, t: &ShapeTransform, f: Frame, page_h: f64, all: bool) {
     if o.kind != SHAPE && o.kind != GROUP && o.kind != CONNECTOR {
         return;
     }
@@ -154,7 +156,7 @@ pub(crate) fn text_block_info_of(o: &Object, r: &Resolver, s: &Shape, f: Frame, 
             }
         }
     }
-    text_block_box(o, &tb, &mut c, r, s, f, page_h);
+    text_block_box(o, &tb, &mut c, r, s, t, f, page_h);
     tb.local = c.local;
     let empty = !tb.has_v_align && !tb.has_margins && !tb.has_bg && !tb.has_box.get();
     if (!tb.local && !(all && o.has_text.get())) || empty {

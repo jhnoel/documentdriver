@@ -125,9 +125,9 @@ pub(crate) struct ReplaceTarget {
     pub(crate) id: String,
     pub(crate) p: Option<Node>,
     pub(crate) h: Option<Rc<ooxml_edit::Handle>>,
-    pub(crate) link: Option<Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>>>,
-    pub(crate) note: Option<Rc<dyn Fn(docx_build::NoteKind, &[Atom]) -> std::result::Result<docx_build::Note, gostd::Error>>>,
-    pub(crate) read_note: Option<Rc<dyn Fn(docx_build::NoteKind, &str) -> std::result::Result<docx_build::Note, gostd::Error>>>,
+    pub(crate) link: Option<docx_build::LinkFn>,
+    pub(crate) note: Option<docx_build::NoteFn>,
+    pub(crate) read_note: Option<docx_build::ReadNoteFn>,
     /// read are the notes of the html's <aside data-notes> its references
     /// write (planNotes), nil for none.
     pub(crate) read: Option<Rc<docx_build::ReadNotes>>,
@@ -321,16 +321,15 @@ impl ReplaceParagraph {
             // only a change to an undeclared style is refused.
             let changes = !style.is_empty() && style != held_style(p);
             if changes && !fault.is_empty() {
-                return Err(style_unreadable("html", &style, &fault).into());
+                return Err(style_unreadable("html", &style, &fault));
             }
             if changes && !paragraph_style_declared(styles.as_deref(), &style) {
                 return Err(reject("not_found", "html", format!("style {} (from <{}>) is not a declared paragraph style of the document", q(&style), attrs.tag)));
             }
-            if attrs.css.ok {
-                if let Err(err) = docx_html::paragraph_properties(&attrs.css.v) {
+            if attrs.css.ok
+                && let Err(err) = docx_html::paragraph_properties(&attrs.css.v) {
                     return Err(reject("invalid_operation", "html", err.to_string()));
                 }
-            }
         }
         let mut atoms = c.atoms.clone();
         if c.attrs.is_none() {
@@ -355,11 +354,10 @@ impl ReplaceParagraph {
         if !ru.same {
             self.replace_content(env, &h, t, &ru.atoms, &sent, &mut pieces, ordered, &eq_template, &ru)?;
         }
-        if let Some(read) = &t.read {
-            if let Err(err) = read.unreferenced() {
+        if let Some(read) = &t.read
+            && let Err(err) = read.unreferenced() {
                 return Err(note_rejection(&err, "html"));
             }
-        }
         if let Some(attrs) = &c.attrs {
             replace_paragraph_properties(env, &h, p, attrs, &style, &reads.styles())?;
         }
@@ -376,6 +374,7 @@ impl ReplaceParagraph {
     /// (as the author's deletion when tracking), and the new content goes in
     /// beside the kept pieces (ordered) or after the old content in the
     /// html's order.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn replace_content(&self, env: &Rc<Env>, h: &Rc<ooxml_edit::Handle>, t: &ReplaceTarget, atoms: &[Atom], sent: &[String], pieces: &mut BTreeMap<String, Kept>, ordered: bool, eq_template: &str, ru: &Reuse) -> std::result::Result<(), gostd::Error> {
         let Some(p) = t.p else {
             return Ok(());
@@ -482,11 +481,10 @@ impl ReplaceParagraph {
         for (i, k) in keep_list.iter().enumerate() {
             let first = k.nodes[0];
             let (mut container, mut before) = (p, top_child(p, first));
-            if i > 0 && top_child(p, keep_list[i - 1].nodes[0]) == before && before != Some(first) {
-                if let Some(parent) = first.parent() {
+            if i > 0 && top_child(p, keep_list[i - 1].nodes[0]) == before && before != Some(first)
+                && let Some(parent) = first.parent() {
                     (container, before) = (parent, Some(first));
                 }
-            }
             let link = first.parent().filter(|&hl| container == p && is_w(hl, "hyperlink") && hl.parent() == Some(p));
             if let Some(hl) = link {
                 let (out, in_) = split_linked(&segs[i], &docx_view::hyperlink_href(hl, &hrefs), true);
@@ -503,13 +501,12 @@ impl ReplaceParagraph {
             }
         }
         let mut last = segs[keep_list.len()].clone();
-        if let Some(&end) = keep_list.last().and_then(|k| k.nodes.last()) {
-            if let Some(hl) = end.parent().filter(|&hl| is_w(hl, "hyperlink") && hl.parent() == Some(p)) {
+        if let Some(&end) = keep_list.last().and_then(|k| k.nodes.last())
+            && let Some(hl) = end.parent().filter(|&hl| is_w(hl, "hyperlink") && hl.parent() == Some(p)) {
                 let (in_, out) = split_linked(&last, &docx_view::hyperlink_href(hl, &hrefs), false);
                 place(hl, docx_model::next_element(end), &in_)?;
                 last = out;
             }
-        }
         match ru.in_.c {
             // A change inside a link goes into it as it is, unlinked.
             Some(c) if ru.in_.link.ok => place(c, ru.before, &unlinked(&last, &ru.in_.link.v)),
@@ -783,7 +780,7 @@ pub(crate) fn replace_paragraph_properties(env: &Env, h: &Rc<ooxml_edit::Handle>
         let own = without_shown_indent(&own, &styles.resolved_paragraph(&style, has, child_w(p, "pPr")));
         let chars = without_shown_chars(a.indent_chars.v, &styles.resolved_indent_chars(&style, has, child_w(p, "pPr")));
         // The CSS was checked before any change.
-        css = docx_html::paragraph_properties_with(&own, chars, Some(&mut |n: &str| docx_model::side(p, n).to_string())).unwrap_or_default();
+        css = docx_html::paragraph_properties_with(&own, chars, Some(&|n: &str| docx_model::side(p, n).to_string())).unwrap_or_default();
     }
     let omitted = omitted_properties(a, p, styles, &style, has);
     if style == current && css.is_empty() && omitted.is_empty() {
@@ -857,11 +854,10 @@ pub(crate) fn merge_attrs(h: &ooxml_edit::Handle, old: Node, n: Node, chars: &[S
         let mut value = a.value.to_string();
         let held = attr(old, local);
         let v = held.as_deref().unwrap_or("");
-        if docx_build::paragraph_length(old.local(), local) {
-            if let Some(t) = docx_model::twips_measure(&a.value) {
+        if docx_build::paragraph_length(old.local(), local)
+            && let Some(t) = docx_model::twips_measure(&a.value) {
                 value = docx_model::format_twips(v, held.is_some(), docx_model::is_strict(old), t);
             }
-        }
         let same = held.is_some() && v == value;
         if held.is_some()
             && !ind

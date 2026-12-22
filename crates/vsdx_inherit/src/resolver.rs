@@ -66,7 +66,28 @@ pub struct Resolver {
     pub(crate) doc: Option<Rc<vsdx_doc::Document>>,
     pub(crate) masters: RefCell<HashMap<u32, Option<Rc<MasterIndex>>>>,
     pub(crate) styles: RefCell<HashMap<u32, Rc<vsdx_sheet::Sheet>>>,
+    /// the style chains walked so far, by STYLE_CATEGORIES index and first id
+    pub(crate) chains: RefCell<HashMap<(usize, u32), Rc<StyleChain>>>,
+    /// the chain of each category used last: the cells of a shape are
+    /// looked up one after another
+    pub(crate) last_chain: [LastChain; 3],
+    /// the master shape used last, by what master_shape reads of a shape
+    pub(crate) last_master: RefCell<Option<(MasterRef, Option<Rc<Shape>>)>>,
     pub(crate) notes: RefCell<Vec<vsdx_doc::Note>>,
+}
+
+/// MasterRef is a shape's Master and its MasterShape, if it has one.
+pub(crate) type MasterRef = (u32, Option<u32>);
+
+/// LastChain is a style chain and the id it starts from.
+pub(crate) type LastChain = RefCell<Option<(u32, Rc<StyleChain>)>>;
+
+/// StyleChain is the sheets of a style chain in the order they are looked
+/// in, and why the chain was cut short, "" when it was not.
+#[derive(Default)]
+pub(crate) struct StyleChain {
+    pub(crate) sheets: Vec<Rc<vsdx_sheet::Sheet>>,
+    pub(crate) why: String,
 }
 
 /// masterIndex is one master's shapes by stored ID, and its top shape
@@ -88,14 +109,15 @@ impl Resolver {
     /// blocks it. A master that cannot be read is a note and the chain goes
     /// on to the styles. Chunk H2.
     pub fn cell(&self, s: Option<&Shape>, k: &vsdx_sheet::Key) -> Option<(vsdx_sheet::SheetCell, Origin)> {
+        let at = k.into();
         let category = vsdx_vsd::style_category(&k.section, &k.cell);
-        let styled = |id| self.style_cell_(category, id, k).map(|c| (c, STYLE));
+        let styled = |id| self.style_cell_(category, id, &at).map(|c| (c, STYLE));
         let Some(s) = s else { return styled(0) };
         if let Some(sh) = s.own_sheet() {
             if sh.deleted(k) {
                 return None;
             }
-            if let Some(c) = sh.cell(k) {
+            if let Some(c) = sh.find(&at) {
                 let origin = if c.inherited() { INHERITED } else { LOCAL };
                 return Some((c, origin));
             }
@@ -105,7 +127,7 @@ impl Resolver {
             if sh.deleted(k) {
                 return None;
             }
-            if let Some(c) = sh.cell(k) {
+            if let Some(c) = sh.find(&at) {
                 return Some((c, MASTER));
             }
         }
@@ -134,11 +156,19 @@ impl Resolver {
     /// MasterShape. Chunk H2.
     pub fn master_shape(&self, s: Option<&Shape>) -> Option<Rc<Shape>> {
         let s = s.filter(|s| s.has_master.get())?;
-        let idx = self.master(s.master.get())?;
-        if s.has_m_shape.get() {
-            return idx.shapes.get(&s.master_shape.get()).cloned();
+        let at = (s.master.get(), s.has_m_shape.get().then(|| s.master_shape.get()));
+        if let Some((last, found)) = &*self.last_master.borrow()
+            && *last == at
+        {
+            return found.clone();
         }
-        idx.top.clone()
+        let idx = self.master(at.0);
+        let found = idx.and_then(|idx| match at.1 {
+            Some(id) => idx.shapes.get(&id).cloned(),
+            None => idx.top.clone(),
+        });
+        self.last_master.replace(Some((at, found.clone())));
+        found
     }
 
     /// master returns the index of master id, building it on first use and

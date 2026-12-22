@@ -1,3 +1,4 @@
+use crate::*;
 use ooxml_ctypes::REL_HYPERLINK;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -6,7 +7,7 @@ use std::rc::Rc;
 /// Linker returns the hyperlink allocator of part: the part's existing
 /// external hyperlinks by target, then each one added, so a link costs
 /// the same however many came before.
-pub fn linker(ws: &Rc<docx_edit::Workspace>, part: &str) -> Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>> {
+pub fn linker(ws: &Rc<docx_edit::Workspace>, part: &str) -> LinkFn {
     let (ws, part) = (ws.clone(), part.to_string());
     let links: RefCell<Option<HashMap<String, String>>> = RefCell::new(None);
     Rc::new(move |href| {
@@ -39,7 +40,7 @@ pub fn linker(ws: &Rc<docx_edit::Workspace>, part: &str) -> Rc<dyn Fn(&str) -> s
 /// the target of one of the part's external hyperlink relationships, or
 /// has nothing after its "#", is the target whole; an href that starts
 /// with "#" is an internal link (target "").
-pub fn link_splitter(ws: &Rc<docx_edit::Workspace>, part: &str) -> Rc<dyn Fn(&str) -> (String, String)> {
+pub fn link_splitter(ws: &Rc<docx_edit::Workspace>, part: &str) -> LinkAnchorFn {
     let (ws, part) = (ws.clone(), part.to_string());
     let targets: RefCell<Option<HashSet<String>>> = RefCell::new(None);
     Rc::new(move |href| {

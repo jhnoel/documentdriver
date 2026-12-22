@@ -22,12 +22,12 @@ pub fn class_lengths(h: &ooxml_edit::Handle, n: Node) -> std::result::Result<(),
         return Ok(());
     }
     for a in n.attrs() {
-        let local = a.name.split_once(':').map_or(&a.name[..], |(_, local)| local);
+        let local = a.name.split_once(':').map_or(a.name, |(_, local)| local);
         if !paragraph_length(n.local(), local) {
             continue;
         }
         if let Some(t) = docx_model::twips_measure(&a.value) {
-            h.set_node_attr(n, &a.name, &docx_model::new_twips(n, t))?;
+            h.set_node_attr(n, a.name, &docx_model::new_twips(n, t))?;
         }
     }
     Ok(())

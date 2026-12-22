@@ -43,7 +43,7 @@ pub fn properties(h: &ooxml_edit::Handle, p: Node, a: &docx_html::ParaAttrs) -> 
     let style = style_of(a);
     let mut css = String::new();
     if a.css.ok || a.indent_chars.ok {
-        css = docx_html::paragraph_properties_with(&a.css.v, a.indent_chars.v, Some(&mut |n: &str| docx_model::side(p, n).to_string())).map_err(|err| content_err(err.to_string()))?;
+        css = docx_html::paragraph_properties_with(&a.css.v, a.indent_chars.v, Some(&|n: &str| docx_model::side(p, n).to_string())).map_err(|err| content_err(err.to_string()))?;
     }
     if style.is_empty() && css.is_empty() {
         return Ok(());

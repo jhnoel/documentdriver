@@ -44,7 +44,7 @@ pub(crate) fn op_section_set_margins() -> OpDef {
 /// pageMarginDefaults are the margins a new w:pgMar starts from: CT_PageMar
 /// requires all seven attributes, and these are Word's (layout.rs
 /// ensure_pg_mar).
-pub(crate) static PAGE_MARGIN_DEFAULTS: [(&'static str, i64,); 7] = [
+pub(crate) static PAGE_MARGIN_DEFAULTS: [(&str, i64,); 7] = [
     ("top", 1440,),
     ("right", 1440,),
     ("bottom", 1440,),

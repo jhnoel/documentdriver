@@ -25,7 +25,7 @@ impl Reviser {
     /// deleted mark in direct mode): the workspace's JoinParagraphs, which
     /// records the join and moves the identity. Without it joins are not
     /// recorded.
-    pub fn set_join(&self, join: Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>) {
+    pub fn set_join(&self, join: JoinFn) {
         *self.join.borrow_mut() = Some(join);
     }
 }
@@ -46,7 +46,7 @@ pub(crate) fn deletable(n: Node) -> bool {
 }
 
 /// descended are the wrappers whose content is deleted inside them.
-pub(crate) static DESCENDED: &'static [&'static str] = &["hyperlink", "fldSimple", "smartTag", "customXml", "dir", "bdo", "ins", "moveTo"];
+pub(crate) static DESCENDED: &[&str] = &["hyperlink", "fldSimple", "smartTag", "customXml", "dir", "bdo", "ins", "moveTo"];
 
 /// isDescended reports whether n is a wrapper to descend into.
 pub(crate) fn is_descended(n: Node) -> bool {

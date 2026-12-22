@@ -61,7 +61,7 @@ impl Plan {
     pub fn define_styles(&self, ws: &Rc<docx_edit::Workspace>) -> gostd::Result<()> {
         /// cannot refuses the definitions: what is wrong, and its detail.
         fn cannot(what: &str, detail: &str) -> gostd::Error {
-            unreadable("styles", &format!("the plan's styles cannot be defined: {what}"), detail)
+            unreadable("styles", format!("the plan's styles cannot be defined: {what}"), detail)
         }
         let env = Env { ws: Some(ws.clone()), ..Default::default() };
         let name = format!("/{}", env.styles_part());
@@ -142,7 +142,7 @@ impl Plan {
             }
             kinds.insert(s.id.clone(), s.kind().to_string());
             docx_build::add_style(&h, &s.id, s.kind(), s.based_on.as_deref(), &s.css)
-                .map_err(|err| refuse_at("operation_failed", &path, &format!("style {} cannot be added", q(&s.id)), &fault_text(&err)))?;
+                .map_err(|err| refuse_at("operation_failed", &path, format!("style {} cannot be added", q(&s.id)), fault_text(&err)))?;
         }
         Ok(())
     }

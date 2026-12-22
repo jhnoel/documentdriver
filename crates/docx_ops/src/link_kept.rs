@@ -19,6 +19,7 @@ pub(crate) fn kept_links(atoms: &[docx_html::Atom]) -> std::collections::BTreeMa
 /// hyperlink as build.Inline does. A piece whose nodes do not sit
 /// directly in the hyperlink or the paragraph cannot be moved and is
 /// refused.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn relink_kept(h: &Rc<ooxml_edit::Handle>, rev: &docx_revise::Reviser, p: Node, k: &Kept, want: &docx_html::Opt<String>, before: &[docx_html::Atom], after: &[docx_html::Atom], hrefs: &std::collections::BTreeMap<String, String>, opt: &docx_build::Options) -> std::result::Result<(), gostd::Error> {
     let first = k.nodes[0];
     let hl = enclosing_link(p, first);
@@ -106,6 +107,7 @@ pub(crate) fn unlink_kept(h: &Rc<ooxml_edit::Handle>, rev: &docx_revise::Reviser
 /// between (after is empty), each past deletions and markers, which go
 /// into it too, so the order stays; otherwise into a new hyperlink put
 /// where they are.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn link_kept(h: &Rc<ooxml_edit::Handle>, p: Node, nodes: &[Node], href: &str, before: &[docx_html::Atom], after: &[docx_html::Atom], hrefs: &std::collections::BTreeMap<String, String>, opt: &docx_build::Options) -> std::result::Result<(), gostd::Error> {
     let (first, last) = (nodes[0], nodes[nodes.len() - 1]);
     if before.iter().all(|a| links_to(a, href))

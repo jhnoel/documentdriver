@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 /// LinkFn gives the relationship id of an external hyperlink to a target
 /// (build.Options.Link).
-pub(crate) type LinkFn = Rc<dyn Fn(&str) -> gostd::Result<String>>;
+pub(crate) type LinkFn = docx_build::LinkFn;
 
 /// MakeFn adds a new paragraph with a Para's content to a story, before a
 /// node or at the end, and returns it and the groups of its content that
@@ -125,11 +125,10 @@ impl Env {
             // Tracked, a story that the html leaves as it is records nothing, as
             // directly (rulings B21, R2): read's own markup sent back is a no-op,
             // its kept placeholders and content controls included.
-            if let Some(part) = &part {
-                if del.is_empty() && (kind != "first" || title_page_on(sect)) && self.story_unchanged(part, &paras, &opt, &shown, &tables) {
+            if let Some(part) = &part
+                && del.is_empty() && (kind != "first" || title_page_on(sect)) && self.story_unchanged(part, &paras, &opt, &shown, &tables) {
                     return Ok(());
                 }
-            }
             if let Some(untracked) = untracked {
                 return Err(reject("refused_in_mode", "html", format!("{op} cannot be tracked here: the current story holds a {untracked}, and only paragraphs are tracked in a header or footer; use a direct plan")));
             }
@@ -162,6 +161,7 @@ impl Env {
     /// placeholders (readStory).
     /// tables are the story's tables the html sent back (splitStoryTables),
     /// which keepStory keeps whole or refuses.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn fill_story(self: &Rc<Self>, h: &Rc<ooxml_edit::Handle>, part: &str, root: Node, paras: &[Para], opt: &docx_build::Options, lists: &mut docx_build::Lists, track: bool, link: Option<LinkFn>, shown: &BTreeMap<String, String>, tables: &StoryTables) -> gostd::Result<()> {
         if self.keep_story(h, part, root, paras, lists, link, shown, Some(tables))? {
             return Ok(());
@@ -169,11 +169,10 @@ impl Env {
         // A story that pairs keeps its placeholders where they are, in either
         // mode (keepStory); the tracked layout below would move them into new
         // paragraphs, which cannot be tracked (rulings R9, B40).
-        if track {
-            if let Some(ref_) = kept_placeholder_in(paras) {
+        if track
+            && let Some(ref_) = kept_placeholder_in(paras) {
                 return Err(reject("refused_in_mode", "html", format!("{} keeps placeholder {ref_} in a story it cannot edit paragraph by paragraph: moving existing content into a new paragraph cannot be tracked; use a direct plan, or list it in delete", tables.name())));
             }
-        }
         let olds = root.elements();
         let ns = BTreeMap::from([("w".to_string(), model::NSW.to_string())]);
         let mut make = |before: Option<Node>, para: &Para| {
@@ -416,7 +415,7 @@ impl Env {
     /// lists of one data-list one definition). A list attribute that cannot
     /// hold is refused at it (html@<attribute>). newList writes a definition
     /// (nil: build.NewListIn of the workspace).
-    pub(crate) fn story_lists(&self, paras: &[Para], new_list: Option<Rc<dyn Fn(&str, &[docx_build::ListLevel]) -> gostd::Result<String>>>) -> gostd::Result<docx_build::Lists> {
+    pub(crate) fn story_lists(&self, paras: &[Para], new_list: Option<Rc<docx_build::NewListFn>>) -> gostd::Result<docx_build::Lists> {
         let story: Vec<html::ParaAttrs> = paras.iter().filter(|p| p.attrs.list.ok).map(|p| p.attrs.clone()).collect();
         let mut lists = build::Lists::default();
         lists.new = Some(new_list.unwrap_or_else(|| build::new_list_in(self.work())));

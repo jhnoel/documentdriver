@@ -2,7 +2,7 @@ use crate::*;
 use geom::{GeomBox, Pt};
 use gostd::math::hypot;
 use ooxml_tree::Node;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 use vsdx_inherit::{Resolver, Shape};
 
@@ -16,6 +16,22 @@ pub(crate) struct Placed {
     pub(crate) frame: vsdx_place::Frame,
     pub(crate) master: u32,
     pub(crate) has_master: bool,
+    /// the connection sites a Connect glues to, by number, derived while
+    /// the shape's sheet is indexed (None when the shape has no such site)
+    pub(crate) glued: BTreeMap<i64, Option<Pt>>,
+}
+
+/// glue_sites collects the site numbers the Connects element glues to, by
+/// the id of their shape.
+pub(crate) fn glue_sites(connects: Option<Node>) -> HashMap<u32, BTreeSet<i64>> {
+    let mut out: HashMap<u32, BTreeSet<i64>> = HashMap::new();
+    for c in connects.into_iter().flat_map(Node::elements_seq).filter(|c| c.local() == vsdx_vsd::ELEM_CONNECT) {
+        let cr = read_connect(c);
+        if let Some(n) = site_number(&cr.to_cell) {
+            out.entry(cr.to_id).or_default().insert(n);
+        }
+    }
+    out
 }
 
 /// linker carries one linkConnects pass: the resolver, the
@@ -227,6 +243,9 @@ impl Linker<'_> {
         let sites = pl.obj.sites.borrow();
         if !sites.is_empty() {
             return sites.iter().find(|s| s.n == n).map(|s| s.pt);
+        }
+        if let Some(site) = pl.glued.get(&n) {
+            return *site;
         }
         let s = self.shape_of(id, pl)?;
         let t = transform_of(self.r, &s).ok()?;

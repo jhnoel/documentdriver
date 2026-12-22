@@ -13,7 +13,7 @@ pub(crate) const PPI: f64 = vsdx_vsd::POINTS_PER_INCH as f64;
 /// Connection rows, through place.Box, place.Point and place.Site, and
 /// sets the box and ends origins. A cell that is absent or not a number
 /// omits the property with its reason. Chunk M2a.
-pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f64, opt: &Options) {
+pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, t: &ShapeTransform, f: Frame, page_h: f64, opt: &Options) {
     let one_d = o.kind == CONNECTOR || r.cell(Some(s), &vsdx_sheet::shape_cell(vsdx_vsd::CELL_BEGIN_X)).is_some();
     if one_d {
         for (prop, end, x, y) in [
@@ -29,9 +29,8 @@ pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f6
             }
         }
     }
-    let t = transform_of(r, s);
     if !one_d || opt.full {
-        match &t {
+        match t {
             Err(missing) => omit(o, "box", missing_reason(r, s, missing)),
             Ok(t) => match vsdx_place::box_(f, t, page_h) {
                 Err(err) => omit(o, "box", err.to_string()),
@@ -42,17 +41,21 @@ pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f6
             },
         }
     }
-    if let Ok(t) = &t
+    if let Ok(t) = t
         && (opt.sites || opt.full)
     {
         o.sites.replace(sites_of(r, s, f, t, page_h));
     }
 }
 
+/// ShapeTransform is what transform_of reads of a shape: the walk reads it
+/// once and hands it on.
+pub(crate) type ShapeTransform = Result<Transform, &'static str>;
+
 /// transformOf reads a shape's effective transform cells; ok is false
 /// (with the missing or unreadable cell named) when one cannot be
 /// derived. Chunk M2a.
-pub(crate) fn transform_of(r: &Resolver, s: &Shape) -> Result<Transform, &'static str> {
+pub(crate) fn transform_of(r: &Resolver, s: &Shape) -> ShapeTransform {
     let num = |name| shape_number(r, s, name).ok_or(name);
     let flag = |name| bool_cell(r, s, name).map_err(|_| name);
     Ok(Transform {

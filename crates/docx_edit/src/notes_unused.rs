@@ -40,7 +40,7 @@ pub(crate) struct NoteRefs(pub(crate) [HashSet<String>; 2]);
 impl NoteRefs {
     /// add records reference element n, when it is one, by its kind and id.
     pub(crate) fn add(&mut self, n: Node, space: &str) {
-        if !space.is_empty() && !wml().uris.iter().any(|u| *u == space) {
+        if !space.is_empty() && !wml().uris.contains(&space) {
             return;
         }
         for (refs, k) in self.0.iter_mut().zip(&NOTE_KINDS) {
