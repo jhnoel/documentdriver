@@ -358,7 +358,7 @@ func (r *reader) cells(num int, cells []sheet.RawCell) error {
 	rowBytes := 0
 	for i := range cells {
 		rc := &cells[i]
-		e, ok := r.conv.entry(rc)
+		e, ok := r.conv.entryIn(rc, r.view)
 		if !ok || !e.Shown(r.view) {
 			continue
 		}

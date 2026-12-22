@@ -33,6 +33,10 @@ type converter struct {
 	// per cell, never decoded or translated again.
 	longSST    map[int]bool
 	longMaster map[int]bool
+	// fits and hidden bound the work on what a view does not show
+	// (entryIn).
+	fits   bitset
+	hidden int
 }
 
 // newConverter makes a converter for the named sheet of b (b not nil):
@@ -97,7 +101,12 @@ func Value(rc *sheet.RawCell, src ValueSource) (model.Value, bool) {
 //   - rc.VM != 0: a NoteRichValue note; the stored value is shown.
 func (c *converter) entry(rc *sheet.RawCell) (model.Entry, bool) {
 	v, _ := c.value(rc)
-	e := model.Entry{Value: v, Formula: c.formulaText(rc)}
+	return c.complete(rc, model.Entry{Value: v, Formula: c.formulaText(rc)})
+}
+
+// complete adds to e, the entry of rc with its value and formula, the
+// array membership and the notes on what is not modelled; ok is entry's.
+func (c *converter) complete(rc *sheet.RawCell, e model.Entry) (model.Entry, bool) {
 	if rc.F.Present {
 		switch rc.F.Type {
 		case sheet.Array:
