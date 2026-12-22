@@ -60,7 +60,12 @@ impl Pairing {
 impl Pkg {
     /// checkStory checks the pairing of ranges, fields and bookmarks within one
     /// story.
-    pub(crate) fn check_story(&self, part: &str, root: &Element, comment_ids: &BTreeMap<String, bool>) {
+    pub(crate) fn check_story(
+        &self,
+        part: &str,
+        root: &Element,
+        comment_ids: &BTreeMap<String, bool>,
+    ) {
         let mut faults = Vec::new();
         let mut bookmarks = new_pairing();
         let mut comments = new_pairing();
@@ -87,7 +92,8 @@ impl Pkg {
                     "begin" => fields.push((n.clone(), false)),
                     "separate" => match fields.last_mut() {
                         None => faults.push(at("fldChar separate outside a field", from_ref(&n))),
-                        Some((_, true)) => faults.push(at("field has more than one fldChar separate", from_ref(&n))),
+                        Some((_, true)) => faults
+                            .push(at("field has more than one fldChar separate", from_ref(&n))),
                         Some((_, separated)) => *separated = true,
                     },
                     "end" if fields.pop().is_none() => {
@@ -95,8 +101,13 @@ impl Pkg {
                     }
                     _ => {}
                 },
-                "instrText" | "delInstrText" if fields.last().is_none_or(|(_, separated)| *separated) => {
-                    faults.push(at(format!("{} outside a field code", n.local), from_ref(&n)));
+                "instrText" | "delInstrText"
+                    if fields.last().is_none_or(|(_, separated)| *separated) =>
+                {
+                    faults.push(at(
+                        format!("{} outside a field code", n.local),
+                        from_ref(&n),
+                    ));
                 }
                 _ => {}
             }
@@ -184,11 +195,19 @@ impl Pkg {
                 local @ ("t" | "delText" | "instrText" | "delInstrText") => {
                     let text = n.text();
                     let edge = |c: Option<&u8>| c.is_some_and(|&c| is_space_byte(c));
-                    if (edge(text.as_bytes().first()) || edge(text.as_bytes().last())) && !preserved(&n) {
+                    if (edge(text.as_bytes().first()) || edge(text.as_bytes().last()))
+                        && !preserved(&n)
+                    {
                         // Named per pair: deleting or restoring converts t and
                         // delText (instrText and delInstrText) faithfully.
-                        let what = if local.contains("nstr") { "field code" } else { "run text" };
-                        let message = format!("{what} has leading or trailing space without xml:space=\"preserve\"");
+                        let what = if local.contains("nstr") {
+                            "field code"
+                        } else {
+                            "run text"
+                        };
+                        let message = format!(
+                            "{what} has leading or trailing space without xml:space=\"preserve\""
+                        );
                         faults.push(at(message, from_ref(&n)));
                     }
                     let message = match (local, in_deletion(&n)) {
@@ -210,7 +229,9 @@ impl Pkg {
                 "txbxContent" if !has_paragraph(&n, false) => {
                     faults.push(at("w:txbxContent has no paragraph", from_ref(&n)));
                 }
-                "footnote" | "endnote" | "comment" if n.parent == root.index && !has_paragraph(&n, true) => {
+                "footnote" | "endnote" | "comment"
+                    if n.parent == root.index && !has_paragraph(&n, true) =>
+                {
                     faults.push(at(format!("w:{} has no paragraph", n.local), from_ref(&n)));
                 }
                 _ => {}
@@ -222,7 +243,10 @@ impl Pkg {
         for (message, els) in [
             ("duplicate wp:docPr id", repeated(&doc_pr_ids)),
             ("duplicate bookmark name", repeated(&bookmark_names)),
-            ("move range name has no counterpart", unmatched(&move_from_names, &move_to_names)),
+            (
+                "move range name has no counterpart",
+                unmatched(&move_from_names, &move_to_names),
+            ),
         ] {
             if !els.is_empty() {
                 faults.push(at(message, &els));
@@ -235,7 +259,12 @@ impl Pkg {
 /// repeated returns the elements of every key that more than one element
 /// has, in document order.
 pub(crate) fn repeated(by: &BTreeMap<String, Vec<Rc<Element>>>) -> Vec<Rc<Element>> {
-    let mut out: Vec<_> = by.values().filter(|els| els.len() > 1).flatten().cloned().collect();
+    let mut out: Vec<_> = by
+        .values()
+        .filter(|els| els.len() > 1)
+        .flatten()
+        .cloned()
+        .collect();
     out.sort_by_key(|e| e.index);
     out
 }
@@ -248,7 +277,12 @@ pub(crate) fn unmatched(
 ) -> Vec<Rc<Element>> {
     let mut out = Vec::new();
     for (from, other) in [(a, b), (b, a)] {
-        out.extend(from.iter().filter(|(k, _)| !other.contains_key(*k)).flat_map(|(_, els)| els).cloned());
+        out.extend(
+            from.iter()
+                .filter(|(k, _)| !other.contains_key(*k))
+                .flat_map(|(_, els)| els)
+                .cloned(),
+        );
     }
     out.sort_by_key(|e| e.index);
     out
@@ -337,14 +371,20 @@ fn check_table(table: &Rc<Element>, faults: &mut Vec<Fault>) {
             let mut next = cell.first_el();
             while let Some(c) = next {
                 next = c.next_el();
-                if ["p", "tbl", "sdt", "customXml"].iter().any(|name| c.is(W_NS, name)) {
+                if ["p", "tbl", "sdt", "customXml"]
+                    .iter()
+                    .any(|name| c.is(W_NS, name))
+                {
                     last = Some(c);
                 }
             }
             match last {
                 None => faults.push(at("table cell has no paragraph", from_ref(cell))),
                 Some(last) if last.is(W_NS, "tbl") => {
-                    faults.push(at("table cell does not end with a paragraph", from_ref(cell)));
+                    faults.push(at(
+                        "table cell does not end with a paragraph",
+                        from_ref(cell),
+                    ));
                 }
                 Some(_) => {}
             }
@@ -357,12 +397,18 @@ fn check_table(table: &Rc<Element>, faults: &mut Vec<Fault>) {
             };
             let merged_above = above.get(&position).is_some_and(|&s| s != MergeState::None);
             if state == MergeState::Continue && !merged_above {
-                faults.push(at("vMerge continue cell has no merged cell above it", from_ref(cell)));
+                faults.push(at(
+                    "vMerge continue cell has no merged cell above it",
+                    from_ref(cell),
+                ));
             }
             here.insert(position, state);
             position = position.wrapping_add(span);
         }
-        position = position.wrapping_add(int_val(child_of(tr_pr.as_deref(), "gridAfter").as_deref(), 0));
+        position = position.wrapping_add(int_val(
+            child_of(tr_pr.as_deref(), "gridAfter").as_deref(),
+            0,
+        ));
         if columns != 0 && position != columns {
             let message = "row spans a different number of grid columns than tblGrid declares";
             faults.push(at(message, from_ref(row)));
@@ -404,7 +450,10 @@ impl Pkg {
                 group(&mut revision_ids, id, &n);
             }
         }
-        for (message, ids) in [("duplicate w14:paraId", &para_ids), ("duplicate revision w:id", &revision_ids)] {
+        for (message, ids) in [
+            ("duplicate w14:paraId", &para_ids),
+            ("duplicate revision w:id", &revision_ids),
+        ] {
             let dup = repeated(ids);
             if !dup.is_empty() {
                 faults.push(at(message, &dup));
@@ -466,16 +515,28 @@ mod tests {
     #[test]
     fn hex8() {
         assert!(is_hex8_below("7FFFffff", 0x8000_0000));
-        for v in ["80000000", "+1234567", "1234567", "123456789", "0000000g", "ééé0a"] {
+        for v in [
+            "80000000",
+            "+1234567",
+            "1234567",
+            "123456789",
+            "0000000g",
+            "ééé0a",
+        ] {
             assert!(!is_hex8_below(v, 0x8000_0000), "{v}");
         }
     }
 
     #[test]
     fn deletions_and_space() {
-        let root = parse(r#"<w:del xml:space="preserve"><w:t/><w:txbxContent xml:space="default"><w:t/></w:txbxContent></w:del>"#);
+        let root = parse(
+            r#"<w:del xml:space="preserve"><w:t/><w:txbxContent xml:space="default"><w:t/></w:txbxContent></w:del>"#,
+        );
         let texts: Vec<_> = root.doc.elements().filter(|e| e.local == "t").collect();
-        assert_eq!((in_deletion(&texts[0]), in_deletion(&texts[1])), ("del", ""));
+        assert_eq!(
+            (in_deletion(&texts[0]), in_deletion(&texts[1])),
+            ("del", "")
+        );
         assert_eq!((preserved(&texts[0]), preserved(&texts[1])), (true, false));
     }
 
@@ -494,7 +555,9 @@ mod tests {
         assert!(got.is_empty(), "{got:?}");
         assert_eq!(messages("<w:tbl/>"), ["table has no rows"]);
         assert_eq!(
-            messages(r#"<w:tbl><w:tblGrid><w:gridCol/></w:tblGrid><w:tr/><w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:tbl/></w:tc></w:tr></w:tbl>"#),
+            messages(
+                r#"<w:tbl><w:tblGrid><w:gridCol/></w:tblGrid><w:tr/><w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:tbl/></w:tc></w:tr></w:tbl>"#
+            ),
             [
                 "table row has no cells",
                 "row spans a different number of grid columns than tblGrid declares",

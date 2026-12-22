@@ -64,11 +64,12 @@ dependencies = [
  "docx_cli",
  "godrive",
  "gostd",
+ "laws",
  "ooxml_ctypes",
+ "ooxml_tree",
  "opc",
  "parity",
  "pptx_cli",
- "render_fonts",
  "vsdx_cli",
  "xlsx_cli",
 ]

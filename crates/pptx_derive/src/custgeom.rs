@@ -33,8 +33,15 @@ pub fn read_custom_geom(cg: impl Into<Option<Node>>) -> CustomGeom {
     if let Some(ah) = child(cg, DML, "ahLst") {
         c.has_ah = true;
         for h in ah.elements_seq() {
-            let mut x = Handle { kind: h.local().to_string(), ..Default::default() };
-            x.attrs = h.attrs().into_iter().map(|a| [a.name.to_string(), a.value.into_owned()]).collect();
+            let mut x = Handle {
+                kind: h.local().to_string(),
+                ..Default::default()
+            };
+            x.attrs = h
+                .attrs()
+                .into_iter()
+                .map(|a| [a.name.to_string(), a.value.into_owned()])
+                .collect();
             if let Some(pos) = child(h, DML, "pos") {
                 x.pos = ["x", "y"].map(|a| attr_or_empty(pos, a));
             }
@@ -44,8 +51,14 @@ pub fn read_custom_geom(cg: impl Into<Option<Node>>) -> CustomGeom {
     if let Some(cl) = child(cg, DML, "cxnLst") {
         c.has_cxn = true;
         for cx in cl.elements_seq() {
-            let Some(pos) = child(cx, DML, "pos") else { continue };
-            c.cxn.push([attr_or_empty(cx, "ang"), attr_or_empty(pos, "x"), attr_or_empty(pos, "y")]);
+            let Some(pos) = child(cx, DML, "pos") else {
+                continue;
+            };
+            c.cxn.push([
+                attr_or_empty(cx, "ang"),
+                attr_or_empty(pos, "x"),
+                attr_or_empty(pos, "y"),
+            ]);
         }
     }
     if let Some(r) = child(cg, DML, "rect") {
@@ -62,11 +75,17 @@ pub fn read_custom_geom(cg: impl Into<Option<Node>>) -> CustomGeom {
                 cmds: Vec::new(),
             };
             for cmd in p.elements_seq() {
-                let mut cc = CustomCmd { op: cmd.local().to_string(), ..Default::default() };
+                let mut cc = CustomCmd {
+                    op: cmd.local().to_string(),
+                    ..Default::default()
+                };
                 if cc.op == "arcTo" {
                     cc.arc = ["wR", "hR", "stAng", "swAng"].map(|a| attr_or_empty(cmd, a));
                 }
-                cc.pts = cmd.elements_seq().map(|pt| ["x", "y"].map(|a| attr_or_empty(pt, a))).collect();
+                cc.pts = cmd
+                    .elements_seq()
+                    .map(|pt| ["x", "y"].map(|a| attr_or_empty(pt, a)))
+                    .collect();
                 cp.cmds.push(cc);
             }
             c.paths.push(cp);
@@ -103,7 +122,14 @@ impl ShownPath {
 /// multiplied by kx and ky (the ratio of the slide-space box to the stored
 /// extent). It fails with ErrArc for arcTo, for unknown commands and for
 /// unreadable stroke values.
-pub fn custom_paths(c: &CustomGeom, w: f64, h: f64, kx: f64, ky: f64, num: &mut dyn FnMut(f64) -> String) -> std::result::Result<Vec<ShownPath>, gostd::Error> {
+pub fn custom_paths(
+    c: &CustomGeom,
+    w: f64,
+    h: f64,
+    kx: f64,
+    ky: f64,
+    num: &mut dyn FnMut(f64) -> String,
+) -> std::result::Result<Vec<ShownPath>, gostd::Error> {
     let g = c.guides(w, h)?;
     let mut out = Vec::with_capacity(c.paths.len());
     for (pi, p) in c.paths.iter().enumerate() {
@@ -131,14 +157,22 @@ pub fn custom_paths(c: &CustomGeom, w: f64, h: f64, kx: f64, ky: f64, num: &mut 
                 }
             }
         }
-        let mut sp = ShownPath { d: b, ..Default::default() };
+        let mut sp = ShownPath {
+            d: b,
+            ..Default::default()
+        };
         if p.fill != "norm" {
             sp.fill = p.fill.clone();
         }
         sp.no_stroke = match p.stroke.as_str() {
             "" | "1" | "true" => false,
             "0" | "false" => true,
-            _ => return Err(errorf!("path {pi}: stroke {} is not a boolean", q(&p.stroke))),
+            _ => {
+                return Err(errorf!(
+                    "path {pi}: stroke {} is not a boolean",
+                    q(&p.stroke)
+                ));
+            }
         };
         out.push(sp);
     }
@@ -147,7 +181,12 @@ pub fn custom_paths(c: &CustomGeom, w: f64, h: f64, kx: f64, ky: f64, num: &mut 
 
 /// pathScale returns the scale from a path's own coordinate space (its w
 /// and h, the shape's extent when absent or zero) to the shape's extent.
-pub(crate) fn path_scale(g: &Guides, p: &CustomPath, w: f64, h: f64) -> std::result::Result<(f64, f64), gostd::Error> {
+pub(crate) fn path_scale(
+    g: &Guides<'_>,
+    p: &CustomPath,
+    w: f64,
+    h: f64,
+) -> std::result::Result<(f64, f64), gostd::Error> {
     let (mut sx, mut sy) = (1.0, 1.0);
     if !p.w.is_empty() {
         let pw = g.value(&p.w)?;
@@ -170,7 +209,12 @@ impl CustomGeom {
     pub fn path_uses_guides(&self) -> bool {
         let lit = |s: &String| s.is_empty() || strconv::parse_int(trim_space(s), 10, 64).is_ok();
         self.paths.iter().any(|p| {
-            !lit(&p.w) || !lit(&p.h) || p.cmds.iter().flat_map(|c| c.pts.iter().flatten()).any(|v| !lit(v))
+            !lit(&p.w)
+                || !lit(&p.h)
+                || p.cmds
+                    .iter()
+                    .flat_map(|c| c.pts.iter().flatten())
+                    .any(|v| !lit(v))
         })
     }
 }
@@ -207,7 +251,11 @@ pub struct ShownCustom {
 /// Literal coordinates of sites and the text rectangle are in the shape's
 /// own coordinates (not a path's), so they scale by kx, ky alone; literal
 /// site angles are shown in degrees.
-pub fn show_custom(c: &CustomGeom, kx: f64, ky: f64) -> std::result::Result<ShownCustom, gostd::Error> {
+pub fn show_custom(
+    c: &CustomGeom,
+    kx: f64,
+    ky: f64,
+) -> std::result::Result<ShownCustom, gostd::Error> {
     let mut s = ShownCustom {
         av: c.av.clone(),
         gd: c.gd.clone(),
@@ -224,29 +272,45 @@ pub fn show_custom(c: &CustomGeom, kx: f64, ky: f64) -> std::result::Result<Show
             return Err(errorf!("empty coordinate"));
         }
         if let Ok(n) = strconv::parse_int(v, 10, 64) {
-            return Ok(ShownRef { name: String::new(), v: n as f64 * k });
+            return Ok(ShownRef {
+                name: String::new(),
+                v: n as f64 * k,
+            });
         }
         if strconv::parse_float(v, 64).is_ok() {
             return Err(errorf!("coordinate {} is not a whole number", q(v)));
         }
-        Ok(ShownRef { name: v.to_string(), v: 0.0 })
+        Ok(ShownRef {
+            name: v.to_string(),
+            v: 0.0,
+        })
     };
     let angle = |v: &str| -> gostd::Result<ShownRef> {
         let v = trim_space(v);
         if let Ok(n) = strconv::parse_int(v, 10, 64) {
-            return Ok(ShownRef { name: String::new(), v: n as f64 / ANGLE_UNIT_F });
+            return Ok(ShownRef {
+                name: String::new(),
+                v: n as f64 / ANGLE_UNIT_F,
+            });
         }
         if v.is_empty() {
             return Err(errorf!("empty angle"));
         }
-        Ok(ShownRef { name: v.to_string(), v: 0.0 })
+        Ok(ShownRef {
+            name: v.to_string(),
+            v: 0.0,
+        })
     };
     for (i, [ang, x, y]) in c.cxn.iter().enumerate() {
-        let site = || -> gostd::Result<[ShownRef; 3]> { Ok([angle(ang)?, coord(x, kx)?, coord(y, ky)?]) };
-        s.cxn.push(site().map_err(|err| errorf!(wrap err; "site {i}: {err}"))?);
+        let site =
+            || -> gostd::Result<[ShownRef; 3]> { Ok([angle(ang)?, coord(x, kx)?, coord(y, ky)?]) };
+        s.cxn
+            .push(site().map_err(|err| errorf!(wrap err; "site {i}: {err}"))?);
     }
     if let Some([l, t, r, b]) = &c.rect {
-        let rect = || -> gostd::Result<[ShownRef; 4]> { Ok([coord(l, kx)?, coord(t, ky)?, coord(r, kx)?, coord(b, ky)?]) };
+        let rect = || -> gostd::Result<[ShownRef; 4]> {
+            Ok([coord(l, kx)?, coord(t, ky)?, coord(r, kx)?, coord(b, ky)?])
+        };
         s.rect = Some(rect().map_err(|err| errorf!(wrap err; "text rectangle: {err}"))?);
     }
     Ok(s)
@@ -294,10 +358,14 @@ pub fn parse_path(s: &str) -> std::result::Result<Vec<PathCmd>, gostd::Error> {
         // op holds for repeated argument groups; a number here repeats it.
         match op {
             b'A' | b'a' => {
-                return Err(errorf!(wrap e; "{e}: arcs (A) are not in the subset, because DrawingML's arcTo has different semantics; approximate each arc with cubic curves (C)"));
+                return Err(
+                    errorf!(wrap e; "{e}: arcs (A) are not in the subset, because DrawingML's arcTo has different semantics; approximate each arc with cubic curves (C)"),
+                );
             }
             b'S' | b's' | b'T' | b't' => {
-                return Err(errorf!(wrap e; "{e}: smooth curves ({}) are not in the subset; give the control points with C or Q", op as char));
+                return Err(
+                    errorf!(wrap e; "{e}: smooth curves ({}) are not in the subset; give the control points with C or Q", op as char),
+                );
             }
             _ => {}
         }
@@ -309,13 +377,22 @@ pub fn parse_path(s: &str) -> std::result::Result<Vec<PathCmd>, gostd::Error> {
         let base = if rel { cur } else { Pt::default() };
         match up {
             b'Z' => {
-                out.push(PathCmd { op: b'Z', pts: Vec::new() });
+                out.push(PathCmd {
+                    op: b'Z',
+                    pts: Vec::new(),
+                });
                 cur = start;
             }
             b'M' | b'L' => {
                 let pt = p.pair()?;
-                let pt = Pt { x: base.x + pt.x, y: base.y + pt.y };
-                out.push(PathCmd { op: up, pts: vec![pt] });
+                let pt = Pt {
+                    x: base.x + pt.x,
+                    y: base.y + pt.y,
+                };
+                out.push(PathCmd {
+                    op: up,
+                    pts: vec![pt],
+                });
                 if up == b'M' {
                     start = pt;
                     started = true;
@@ -332,26 +409,40 @@ pub fn parse_path(s: &str) -> std::result::Result<Vec<PathCmd>, gostd::Error> {
                     (_, true) => cur.y += v,
                     (_, false) => cur.y = v,
                 }
-                out.push(PathCmd { op: b'L', pts: vec![cur] });
+                out.push(PathCmd {
+                    op: b'L',
+                    pts: vec![cur],
+                });
             }
             b'C' | b'Q' => {
                 let n = if up == b'Q' { 2 } else { 3 };
                 let mut pts = Vec::with_capacity(n);
                 for _ in 0..n {
                     let pt = p.pair()?;
-                    cur = Pt { x: base.x + pt.x, y: base.y + pt.y };
+                    cur = Pt {
+                        x: base.x + pt.x,
+                        y: base.y + pt.y,
+                    };
                     pts.push(cur);
                 }
                 out.push(PathCmd { op: up, pts });
             }
-            _ => return Err(errorf!(wrap e; "{e}: unknown command {}", q(&(op as char).to_string()))),
+            _ => {
+                return Err(
+                    errorf!(wrap e; "{e}: unknown command {}", q(&(op as char).to_string())),
+                );
+            }
         }
     }
     if out.is_empty() {
         return Err(errorf!(wrap e; "{e}: empty path"));
     }
     // Relative commands add up; a sum can overflow to infinity.
-    if out.iter().flat_map(|c| &c.pts).any(|pt| pt.x.is_infinite() || pt.y.is_infinite()) {
+    if out
+        .iter()
+        .flat_map(|c| &c.pts)
+        .any(|pt| pt.x.is_infinite() || pt.y.is_infinite())
+    {
         return Err(errorf!(wrap e; "{e}: coordinates overflow"));
     }
     Ok(out)
@@ -403,7 +494,9 @@ impl PathParser<'_> {
         if n == 0 {
             return Err(match self.at(self.i) {
                 None => errorf!(wrap e; "{e}: path ends where a number is expected"),
-                Some(c) => errorf!(wrap e; "{e}: expected a number at {}, found {}", self.i, q(&(c as char).to_string())),
+                Some(c) => {
+                    errorf!(wrap e; "{e}: expected a number at {}, found {}", self.i, q(&(c as char).to_string()))
+                }
             });
         }
         if matches!(self.at(j), Some(b'e' | b'E')) {
@@ -427,7 +520,10 @@ impl PathParser<'_> {
 
     /// pair parses the next x,y point pair.
     pub(crate) fn pair(&mut self) -> std::result::Result<geom::Pt, gostd::Error> {
-        Ok(Pt { x: self.num()?, y: self.num()? })
+        Ok(Pt {
+            x: self.num()?,
+            y: self.num()?,
+        })
     }
 }
 

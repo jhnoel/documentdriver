@@ -6,8 +6,7 @@ use std::borrow::Cow;
 /// border, general and bottom alignment, no wrap) or one that cannot be
 /// shown faithfully in these fields (Of says why); a set one is what
 /// range.format would write to give a cell that format.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Format {
     #[tag(json = "number_format,omitempty")]
     pub number_format: Option<String>,
@@ -72,7 +71,8 @@ pub const REASON_UNDERLINE: &str = "an underline other than single is not shown"
 
 pub const REASON_PATTERN: &str = "a fill other than a solid colour is not shown";
 
-pub const REASON_BORDER_EDGES: &str = "a border whose four edges differ is not shown (range.format sets all four)";
+pub const REASON_BORDER_EDGES: &str =
+    "a border whose four edges differ is not shown (range.format sets all four)";
 
 pub const REASON_UNREADABLE: &str = "a style that does not parse or names a font, fill or border the styles part does not have is not shown";
 
@@ -80,9 +80,11 @@ pub const REASON_NO_FORMAT_CODE: &str = "a number format id with no code is not 
 
 pub const REASON_OUT_OF_CELL_XFS: &str = "a cell whose style index is not in cellXfs is not shown";
 
-pub const REASON_BAD_VALUE: &str = "an alignment or border style the schema does not allow is not shown";
+pub const REASON_BAD_VALUE: &str =
+    "an alignment or border style the schema does not allow is not shown";
 
-pub const REASON_FONT_FACE: &str = "a font name or size other than the workbook's default font is not shown";
+pub const REASON_FONT_FACE: &str =
+    "a font name or size other than the workbook's default font is not shown";
 
 /// Of returns cellXfs entry xf's format and the reasons for each field it
 /// leaves out, in a fixed order without repeats. Rules, each the inverse
@@ -111,7 +113,11 @@ pub fn of(l: &Lists, xf: i64) -> (Format, Vec<String>) {
     number_format(l, &e, &mut f, &mut why);
     if let Some(font) = listed(&l.fonts, &e, "fontId", &mut why) {
         // a default font that does not parse is no font
-        let base = l.fonts.first().and_then(|s| parse(s).ok()).unwrap_or_default();
+        let base = l
+            .fonts
+            .first()
+            .and_then(|s| parse(s).ok())
+            .unwrap_or_default();
         font_fields(&font, &base, &mut f, &mut why);
     }
     if let Some(fill) = listed(&l.fills, &e, "fillId", &mut why) {
@@ -142,7 +148,12 @@ impl Reasons {
 /// listed returns the element of list that xf's attribute attr names (0
 /// when absent); false, with a reason, when it is out of range or does
 /// not parse.
-pub(crate) fn listed<'a>(list: &'a [String], xf: &Element, attr: &str, why: &mut Reasons) -> Option<Element<'a>> {
+pub(crate) fn listed<'a>(
+    list: &'a [String],
+    xf: &Element,
+    attr: &str,
+    why: &mut Reasons,
+) -> Option<Element<'a>> {
     let id = match xf.attr(attr).map(|v| gostd::strconv::atoi(&v)) {
         None => 0,
         Some(Ok(n)) => n,
@@ -154,7 +165,10 @@ pub(crate) fn listed<'a>(list: &'a [String], xf: &Element, attr: &str, why: &mut
     if list.is_empty() && id == 0 {
         return None; // no list at all: nothing set
     }
-    let e = usize::try_from(id).ok().and_then(|i| list.get(i)).and_then(|s| parse(s).ok());
+    let e = usize::try_from(id)
+        .ok()
+        .and_then(|i| list.get(i))
+        .and_then(|s| parse(s).ok());
     if e.is_none() {
         why.add(REASON_UNREADABLE);
     }
@@ -171,7 +185,12 @@ pub(crate) fn number_format(l: &Lists, xf: &Element, f: &mut Format, why: &mut R
             return;
         }
     };
-    match l.num_fmts.get(&id).cloned().or_else(|| xlsx_numfmt::built_in(id)) {
+    match l
+        .num_fmts
+        .get(&id)
+        .cloned()
+        .or_else(|| xlsx_numfmt::built_in(id))
+    {
         Some(code) if !code.is_empty() => {
             if code != "General" {
                 f.number_format = Some(code);
@@ -194,7 +213,12 @@ pub(crate) fn font_fields(font: &Element, base: &Element, f: &mut Format, why: &
         return;
     };
     let base_kids = base.children().unwrap_or_default(); // an unreadable default font has no children to match
-    let same = |c: &Element| base_kids.iter().find(|b| b.local == c.local).is_some_and(|b| same_attrs(b, c));
+    let same = |c: &Element| {
+        base_kids
+            .iter()
+            .find(|b| b.local == c.local)
+            .is_some_and(|b| same_attrs(b, c))
+    };
     let (mut name, mut size) = (false, false);
     for c in &kids {
         match c.local {
@@ -290,7 +314,11 @@ pub(crate) fn border_fields(border: &Element, f: &mut Format, why: &mut Reasons)
             "bottom" => 3,
             _ => continue,
         };
-        let mut e = Edge { style: c.attr("style").unwrap_or_default(), auto: true, color: None };
+        let mut e = Edge {
+            style: c.attr("style").unwrap_or_default(),
+            auto: true,
+            color: None,
+        };
         let Ok(cs) = c.children() else {
             why.add(REASON_UNREADABLE);
             return;
@@ -318,7 +346,10 @@ pub(crate) fn border_fields(border: &Element, f: &mut Format, why: &mut Reasons)
     if style_of(&first) == "none" {
         return;
     }
-    if rest.iter().any(|e| e.auto != first.auto || e.color != first.color) {
+    if rest
+        .iter()
+        .any(|e| e.auto != first.auto || e.color != first.color)
+    {
         why.add(REASON_BORDER_EDGES);
         return;
     }
@@ -442,7 +473,15 @@ impl Format {
     /// grouping key of read's style regions.
     pub fn key(&self) -> String {
         let mut b = String::new();
-        for s in [&self.number_format, &self.color, &self.fill, &self.align, &self.valign, &self.border, &self.border_color] {
+        for s in [
+            &self.number_format,
+            &self.color,
+            &self.fill,
+            &self.align,
+            &self.valign,
+            &self.border,
+            &self.border_color,
+        ] {
             match s {
                 None => b.push_str("\0-"),
                 Some(s) => {
@@ -496,33 +535,225 @@ mod tests {
     fn of_xf() {
         // name, the element of its own, xf, format, reasons
         let cases: &[(&str, &str, &str, Format, &[&str])] = &[
-            ("default", "", r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>"#, Format::default(), &[]),
-            ("default font colour is no colour", r#"<font><b/><sz val="11"/><color theme="1"/><name val="Calibri"/></font>"#, r#"<xf fontId="1"/>"#, Format { bold: Some(true), ..Default::default() }, &[]),
-            ("lower-case rgb", r#"<font><sz val="11"/><color rgb="ff1f4e79"/><name val="Calibri"/></font>"#, r#"<xf fontId="1"/>"#, Format { color: sp("1F4E79"), ..Default::default() }, &[]),
-            ("translucent rgb", r#"<font><sz val="11"/><color rgb="801F4E79"/><name val="Calibri"/></font>"#, r#"<xf fontId="1"/>"#, Format::default(), &[REASON_THEME_COLOR]),
-            ("theme font colour", r#"<font><sz val="11"/><color theme="4" tint="0.4"/><name val="Calibri"/></font>"#, r#"<xf fontId="1"/>"#, Format::default(), &[REASON_THEME_COLOR]),
-            ("b val 0 and i true", r#"<font><b val="0"/><i val="true"/><sz val="11"/><color theme="1"/><name val="Calibri"/></font>"#, r#"<xf fontId="1"/>"#, Format { italic: Some(true), ..Default::default() }, &[]),
-            ("double underline", r#"<font><u val="double"/><sz val="11"/><color theme="1"/><name val="Calibri"/></font>"#, r#"<xf fontId="1"/>"#, Format::default(), &[REASON_UNDERLINE]),
-            ("other face", r#"<font><sz val="14"/><color theme="1"/><name val="Arial"/></font>"#, r#"<xf fontId="1"/>"#, Format::default(), &[REASON_FONT_FACE]),
-            ("solid theme fill", r#"<fill><patternFill patternType="solid"><fgColor theme="4"/><bgColor indexed="64"/></patternFill></fill>"#, r#"<xf fillId="2"/>"#, Format::default(), &[REASON_THEME_COLOR]),
-            ("solid rgb fill", r#"<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill>"#, r#"<xf fillId="2"/>"#, Format { fill: sp("FFFF00"), ..Default::default() }, &[]),
-            ("pattern fill", r#"<fill><patternFill patternType="darkGrid"><fgColor rgb="FFFFFF00"/></patternFill></fill>"#, r#"<xf fillId="2"/>"#, Format::default(), &[REASON_PATTERN]),
-            ("gradient fill", r#"<fill><gradientFill degree="90"><stop position="0"><color theme="0"/></stop></gradientFill></fill>"#, r#"<xf fillId="2"/>"#, Format::default(), &[REASON_PATTERN]),
-            ("box border", r#"<border><left style="thin"><color indexed="64"/></left><right style="thin"><color indexed="64"/></right><top style="thin"><color indexed="64"/></top><bottom style="thin"><color indexed="64"/></bottom><diagonal/></border>"#, r#"<xf borderId="1"/>"#, Format { border: sp("thin"), ..Default::default() }, &[]),
-            ("Strict edges", r#"<border><start style="medium"><color rgb="FFFF0000"/></start><end style="medium"><color rgb="FFFF0000"/></end><top style="medium"><color rgb="FFFF0000"/></top><bottom style="medium"><color rgb="FFFF0000"/></bottom></border>"#, r#"<xf borderId="1"/>"#, Format { border: sp("medium"), border_color: sp("FF0000"), ..Default::default() }, &[]),
-            ("bottom only", r#"<border><left/><right/><top/><bottom style="thin"/><diagonal/></border>"#, r#"<xf borderId="1"/>"#, Format::default(), &[REASON_BORDER_EDGES]),
-            ("edges of two colours", r#"<border><left style="thin"><color rgb="FFFF0000"/></left><right style="thin"/><top style="thin"/><bottom style="thin"/></border>"#, r#"<xf borderId="1"/>"#, Format::default(), &[REASON_BORDER_EDGES]),
-            ("theme border colour", r#"<border><left style="thin"><color theme="3"/></left><right style="thin"><color theme="3"/></right><top style="thin"><color theme="3"/></top><bottom style="thin"><color theme="3"/></bottom></border>"#, r#"<xf borderId="1"/>"#, Format::default(), &[REASON_THEME_COLOR]),
-            ("custom and built-in number formats", "", r#"<xf numFmtId="164"/>"#, Format { number_format: sp("0.0%"), ..Default::default() }, &[]),
-            ("built-in date", "", r#"<xf numFmtId="14"/>"#, Format { number_format: sp("mm-dd-yy"), ..Default::default() }, &[]),
-            ("id with no code", "", r#"<xf numFmtId="200"/>"#, Format::default(), &[REASON_NO_FORMAT_CODE]),
-            ("alignment defaults", "", r#"<xf><alignment horizontal="general" vertical="bottom" wrapText="0"/></xf>"#, Format::default(), &[]),
-            ("alignment", "", r#"<xf><alignment horizontal="centerContinuous" vertical="center" wrapText="1"/></xf>"#, Format { align: sp("centerContinuous"), valign: sp("center"), wrap: Some(true), ..Default::default() }, &[]),
-            ("alignment the schema refuses", "", r#"<xf><alignment horizontal="middle" vertical="centre"/></xf>"#, Format::default(), &[REASON_BAD_VALUE]),
-            ("border style the schema refuses", r#"<border><left style="wavy"/><right style="wavy"/><top style="wavy"/><bottom style="wavy"/></border>"#, r#"<xf borderId="1"/>"#, Format::default(), &[REASON_BAD_VALUE]),
-            ("font out of range", "", r#"<xf fontId="9"/>"#, Format::default(), &[REASON_UNREADABLE]),
-            ("font id not a number", "", r#"<xf fontId="x"/>"#, Format::default(), &[REASON_UNREADABLE]),
-            ("xf does not lex", "", r#"<xf fontId="0">"#, Format::default(), &[REASON_UNREADABLE]),
+            (
+                "default",
+                "",
+                r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>"#,
+                Format::default(),
+                &[],
+            ),
+            (
+                "default font colour is no colour",
+                r#"<font><b/><sz val="11"/><color theme="1"/><name val="Calibri"/></font>"#,
+                r#"<xf fontId="1"/>"#,
+                Format {
+                    bold: Some(true),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "lower-case rgb",
+                r#"<font><sz val="11"/><color rgb="ff1f4e79"/><name val="Calibri"/></font>"#,
+                r#"<xf fontId="1"/>"#,
+                Format {
+                    color: sp("1F4E79"),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "translucent rgb",
+                r#"<font><sz val="11"/><color rgb="801F4E79"/><name val="Calibri"/></font>"#,
+                r#"<xf fontId="1"/>"#,
+                Format::default(),
+                &[REASON_THEME_COLOR],
+            ),
+            (
+                "theme font colour",
+                r#"<font><sz val="11"/><color theme="4" tint="0.4"/><name val="Calibri"/></font>"#,
+                r#"<xf fontId="1"/>"#,
+                Format::default(),
+                &[REASON_THEME_COLOR],
+            ),
+            (
+                "b val 0 and i true",
+                r#"<font><b val="0"/><i val="true"/><sz val="11"/><color theme="1"/><name val="Calibri"/></font>"#,
+                r#"<xf fontId="1"/>"#,
+                Format {
+                    italic: Some(true),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "double underline",
+                r#"<font><u val="double"/><sz val="11"/><color theme="1"/><name val="Calibri"/></font>"#,
+                r#"<xf fontId="1"/>"#,
+                Format::default(),
+                &[REASON_UNDERLINE],
+            ),
+            (
+                "other face",
+                r#"<font><sz val="14"/><color theme="1"/><name val="Arial"/></font>"#,
+                r#"<xf fontId="1"/>"#,
+                Format::default(),
+                &[REASON_FONT_FACE],
+            ),
+            (
+                "solid theme fill",
+                r#"<fill><patternFill patternType="solid"><fgColor theme="4"/><bgColor indexed="64"/></patternFill></fill>"#,
+                r#"<xf fillId="2"/>"#,
+                Format::default(),
+                &[REASON_THEME_COLOR],
+            ),
+            (
+                "solid rgb fill",
+                r#"<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/></patternFill></fill>"#,
+                r#"<xf fillId="2"/>"#,
+                Format {
+                    fill: sp("FFFF00"),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "pattern fill",
+                r#"<fill><patternFill patternType="darkGrid"><fgColor rgb="FFFFFF00"/></patternFill></fill>"#,
+                r#"<xf fillId="2"/>"#,
+                Format::default(),
+                &[REASON_PATTERN],
+            ),
+            (
+                "gradient fill",
+                r#"<fill><gradientFill degree="90"><stop position="0"><color theme="0"/></stop></gradientFill></fill>"#,
+                r#"<xf fillId="2"/>"#,
+                Format::default(),
+                &[REASON_PATTERN],
+            ),
+            (
+                "box border",
+                r#"<border><left style="thin"><color indexed="64"/></left><right style="thin"><color indexed="64"/></right><top style="thin"><color indexed="64"/></top><bottom style="thin"><color indexed="64"/></bottom><diagonal/></border>"#,
+                r#"<xf borderId="1"/>"#,
+                Format {
+                    border: sp("thin"),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "Strict edges",
+                r#"<border><start style="medium"><color rgb="FFFF0000"/></start><end style="medium"><color rgb="FFFF0000"/></end><top style="medium"><color rgb="FFFF0000"/></top><bottom style="medium"><color rgb="FFFF0000"/></bottom></border>"#,
+                r#"<xf borderId="1"/>"#,
+                Format {
+                    border: sp("medium"),
+                    border_color: sp("FF0000"),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "bottom only",
+                r#"<border><left/><right/><top/><bottom style="thin"/><diagonal/></border>"#,
+                r#"<xf borderId="1"/>"#,
+                Format::default(),
+                &[REASON_BORDER_EDGES],
+            ),
+            (
+                "edges of two colours",
+                r#"<border><left style="thin"><color rgb="FFFF0000"/></left><right style="thin"/><top style="thin"/><bottom style="thin"/></border>"#,
+                r#"<xf borderId="1"/>"#,
+                Format::default(),
+                &[REASON_BORDER_EDGES],
+            ),
+            (
+                "theme border colour",
+                r#"<border><left style="thin"><color theme="3"/></left><right style="thin"><color theme="3"/></right><top style="thin"><color theme="3"/></top><bottom style="thin"><color theme="3"/></bottom></border>"#,
+                r#"<xf borderId="1"/>"#,
+                Format::default(),
+                &[REASON_THEME_COLOR],
+            ),
+            (
+                "custom and built-in number formats",
+                "",
+                r#"<xf numFmtId="164"/>"#,
+                Format {
+                    number_format: sp("0.0%"),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "built-in date",
+                "",
+                r#"<xf numFmtId="14"/>"#,
+                Format {
+                    number_format: sp("mm-dd-yy"),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "id with no code",
+                "",
+                r#"<xf numFmtId="200"/>"#,
+                Format::default(),
+                &[REASON_NO_FORMAT_CODE],
+            ),
+            (
+                "alignment defaults",
+                "",
+                r#"<xf><alignment horizontal="general" vertical="bottom" wrapText="0"/></xf>"#,
+                Format::default(),
+                &[],
+            ),
+            (
+                "alignment",
+                "",
+                r#"<xf><alignment horizontal="centerContinuous" vertical="center" wrapText="1"/></xf>"#,
+                Format {
+                    align: sp("centerContinuous"),
+                    valign: sp("center"),
+                    wrap: Some(true),
+                    ..Default::default()
+                },
+                &[],
+            ),
+            (
+                "alignment the schema refuses",
+                "",
+                r#"<xf><alignment horizontal="middle" vertical="centre"/></xf>"#,
+                Format::default(),
+                &[REASON_BAD_VALUE],
+            ),
+            (
+                "border style the schema refuses",
+                r#"<border><left style="wavy"/><right style="wavy"/><top style="wavy"/><bottom style="wavy"/></border>"#,
+                r#"<xf borderId="1"/>"#,
+                Format::default(),
+                &[REASON_BAD_VALUE],
+            ),
+            (
+                "font out of range",
+                "",
+                r#"<xf fontId="9"/>"#,
+                Format::default(),
+                &[REASON_UNREADABLE],
+            ),
+            (
+                "font id not a number",
+                "",
+                r#"<xf fontId="x"/>"#,
+                Format::default(),
+                &[REASON_UNREADABLE],
+            ),
+            (
+                "xf does not lex",
+                "",
+                r#"<xf fontId="0">"#,
+                Format::default(),
+                &[REASON_UNREADABLE],
+            ),
         ];
         for (name, element, xf, want, why) in cases {
             let mut l = base();
@@ -550,10 +781,28 @@ mod tests {
 
     #[test]
     fn odd_elements_do_not_panic() {
-        for s in ["", "<font", "<font/>", "</font>", "<font><b", "<font>€", "<font><color rgb=\"FF€€\"/></font>", "<font><color rgb=\"€€FF\"/></font>", "<font><b/></font>x"] {
+        for s in [
+            "",
+            "<font",
+            "<font/>",
+            "</font>",
+            "<font><b",
+            "<font>€",
+            "<font><color rgb=\"FF€€\"/></font>",
+            "<font><color rgb=\"€€FF\"/></font>",
+            "<font><b/></font>x",
+        ] {
             let mut l = base();
-            (l.fonts, l.fills, l.borders) = (vec![s.to_string()], vec![s.to_string()], vec![s.to_string()]);
-            l.xfs = vec![s.to_string(), "<xf fontId=\"-1\" numFmtId=\"99999999999\"/>".to_string(), "<xf/>".to_string()];
+            (l.fonts, l.fills, l.borders) = (
+                vec![s.to_string()],
+                vec![s.to_string()],
+                vec![s.to_string()],
+            );
+            l.xfs = vec![
+                s.to_string(),
+                "<xf fontId=\"-1\" numFmtId=\"99999999999\"/>".to_string(),
+                "<xf/>".to_string(),
+            ];
             for xf in 0..3 {
                 of(&l, xf);
             }
@@ -568,12 +817,31 @@ mod tests {
     fn keys() {
         let fs = [
             Format::default(),
-            Format { bold: Some(true), ..Default::default() },
-            Format { bold: Some(false), ..Default::default() },
-            Format { fill: sp("FF0000"), ..Default::default() },
-            Format { color: sp("FF0000"), ..Default::default() },
-            Format { border: sp("thin"), ..Default::default() },
-            Format { border: sp("thin"), border_color: sp("000000"), ..Default::default() },
+            Format {
+                bold: Some(true),
+                ..Default::default()
+            },
+            Format {
+                bold: Some(false),
+                ..Default::default()
+            },
+            Format {
+                fill: sp("FF0000"),
+                ..Default::default()
+            },
+            Format {
+                color: sp("FF0000"),
+                ..Default::default()
+            },
+            Format {
+                border: sp("thin"),
+                ..Default::default()
+            },
+            Format {
+                border: sp("thin"),
+                border_color: sp("000000"),
+                ..Default::default()
+            },
         ];
         for (i, a) in fs.iter().enumerate() {
             for (j, b) in fs.iter().enumerate() {

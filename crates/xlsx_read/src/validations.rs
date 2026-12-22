@@ -13,7 +13,16 @@ impl Book {
     /// and every validation when the element cannot be read or the sheet
     /// has more than one. The second result holds each entry's areas, for
     /// the read's cut.
-    pub(crate) fn validations(&self, sh: &SheetInfo, text: &str, ix: &xlsx_sheet::Index, r1: i64, c1: i64, r2: i64, c2: i64) -> (Vec<ValidationEntry>, Vec<Vec<SheetBox>>) {
+    pub(crate) fn validations(
+        &self,
+        sh: &SheetInfo,
+        text: &str,
+        ix: &xlsx_sheet::Index,
+        r1: i64,
+        c1: i64,
+        r2: i64,
+        c2: i64,
+    ) -> (Vec<ValidationEntry>, Vec<Vec<SheetBox>>) {
         let mut out = Vec::new();
         let mut areas = Vec::new();
         let (spans, exts) = ix.validation_spans();
@@ -25,13 +34,22 @@ impl Book {
             [] => {}
             [span] => match xlsx_sheet::read_validations(span_text(text, span)) {
                 Ok(list) => items = list.items,
-                Err(_) => note(&id, "the sheet's data validations cannot be read; they are left out"),
+                Err(_) => note(
+                    &id,
+                    "the sheet's data validations cannot be read; they are left out",
+                ),
             },
-            _ => note(&id, "the sheet has more than one dataValidations element; its data validations are left out"),
+            _ => note(
+                &id,
+                "the sheet has more than one dataValidations element; its data validations are left out",
+            ),
         }
         for v in items {
             if !v.areas_ok {
-                note(&id, "a data validation whose range does not parse is left out");
+                note(
+                    &id,
+                    "a data validation whose range does not parse is left out",
+                );
                 continue;
             }
             if !meets(&v.areas, rect) {
@@ -39,11 +57,17 @@ impl Book {
             }
             let at = sqref_at(&sh.name, &v.areas);
             if v.opaque {
-                note(&at, "the data validation holds markup the tool does not model (such as an x12ac:list); it is left out");
+                note(
+                    &at,
+                    "the data validation holds markup the tool does not model (such as an x12ac:list); it is left out",
+                );
                 continue;
             }
             match validation_entry(&at, &v) {
-                None => note(&at, "the data validation's type, operator or error style is not a schema value; it is left out"),
+                None => note(
+                    &at,
+                    "the data validation's type, operator or error style is not a schema value; it is left out",
+                ),
                 Some(e) => {
                     out.push(e);
                     areas.push(v.areas);
@@ -56,8 +80,14 @@ impl Book {
             };
             for sq in sqrefs {
                 match xlsx_sheet::sqref_boxes(&sq) {
-                    None => note(&id, "an extension-list (x14) data validation is read-only and left out"),
-                    Some(boxes) if meets(&boxes, rect) => note(&sqref_at(&sh.name, &boxes), "an extension-list (x14) data validation, such as a list from another sheet in an Excel 2010 file, is read-only and left out"),
+                    None => note(
+                        &id,
+                        "an extension-list (x14) data validation is read-only and left out",
+                    ),
+                    Some(boxes) if meets(&boxes, rect) => note(
+                        &sqref_at(&sh.name, &boxes),
+                        "an extension-list (x14) data validation, such as a list from another sheet in an Excel 2010 file, is read-only and left out",
+                    ),
                     Some(_) => {}
                 }
             }
@@ -90,7 +120,13 @@ pub fn sqref_at(sheet_name: &str, areas: &[SheetBox]) -> String {
 /// formula ListFormula writes as items, texts and true booleans as
 /// stored. None when an enumerated value is not a schema value.
 pub(crate) fn validation_entry(at: &str, v: &xlsx_sheet::Validation) -> Option<ValidationEntry> {
-    let shown = |typ: &str, stored: &str| if stored.is_empty() { Some(String::new()) } else { xlsx_sheet::shown_enum(typ, stored) };
+    let shown = |typ: &str, stored: &str| {
+        if stored.is_empty() {
+            Some(String::new())
+        } else {
+            xlsx_sheet::shown_enum(typ, stored)
+        }
+    };
     let typ = if v.type_.is_empty() { "none" } else { &v.type_ };
     let mut e = ValidationEntry {
         at: at.into(),
@@ -105,17 +141,26 @@ pub(crate) fn validation_entry(at: &str, v: &xlsx_sheet::Validation) -> Option<V
     let style = shown(xlsx_sheet::ERROR_STYLE_ENUM, &v.error_style)?;
     match xlsx_sheet::list_items(&v.formula1) {
         Some(items) if typ == "list" => e.items = items,
-        _ if !v.formula1.is_empty() => e.formula1 = format!("={}", xlsx_formula::display(&v.formula1)),
+        _ if !v.formula1.is_empty() => {
+            e.formula1 = format!("={}", xlsx_formula::display(&v.formula1))
+        }
         _ => {}
     }
     if !v.formula2.is_empty() {
         e.formula2 = format!("={}", xlsx_formula::display(&v.formula2));
     }
     if !v.prompt_title.is_empty() || !v.prompt.is_empty() {
-        e.prompt = Some(ValidationPrompt { title: v.prompt_title.clone(), text: v.prompt.clone() });
+        e.prompt = Some(ValidationPrompt {
+            title: v.prompt_title.clone(),
+            text: v.prompt.clone(),
+        });
     }
     if !style.is_empty() || !v.error_title.is_empty() || !v.error.is_empty() {
-        e.error = Some(ValidationAlert { style, title: v.error_title.clone(), text: v.error.clone() });
+        e.error = Some(ValidationAlert {
+            style,
+            title: v.error_title.clone(),
+            text: v.error.clone(),
+        });
     }
     Some(e)
 }

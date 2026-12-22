@@ -8,12 +8,22 @@ use ooxml_tree::Node;
 /// would split, drop or misplace it. A point at the ruby's start or end
 /// is outside it. The refusal is operation_failed at field, naming the
 /// ruby by its placeholder address.
-pub(crate) fn ruby_guard(p: Node, id: &str, s: docx_span::Span, field: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn ruby_guard(
+    p: Node,
+    id: &str,
+    s: docx_span::Span,
+    field: &str,
+) -> std::result::Result<(), gostd::Error> {
     ruby_guard_in(&docx_span::read(p), id, s, field)
 }
 
 /// ruby_guard_in is ruby_guard given para, the reading of the paragraph.
-pub(crate) fn ruby_guard_in(para: &docx_span::Para, id: &str, s: docx_span::Span, field: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn ruby_guard_in(
+    para: &docx_span::Para,
+    id: &str,
+    s: docx_span::Span,
+    field: &str,
+) -> std::result::Result<(), gostd::Error> {
     let p = para.node;
     let mut segs = para.segs.iter().peekable();
     while let Some(seg) = segs.next() {
@@ -24,12 +34,19 @@ pub(crate) fn ruby_guard_in(para: &docx_span::Para, id: &str, s: docx_span::Span
         while let Some(next) = segs.next_if(|next| enclosing_ruby(next.leaf, p) == Some(ruby)) {
             end = next.end;
         }
-        let overlaps = if s.empty() { start < s.start && s.start < end } else { s.start < end && s.end > start };
+        let overlaps = if s.empty() {
+            start < s.start && s.start < end
+        } else {
+            s.start < end && s.end > start
+        };
         if overlaps {
             return Err(reject(
                 "operation_failed",
                 field,
-                format!("blocked in paragraph {id}: the selection overlaps the ruby {}, whose annotation and base text cannot be edited by a text operation — select text outside it", ruby_name(p, id, ruby)),
+                format!(
+                    "blocked in paragraph {id}: the selection overlaps the ruby {}, whose annotation and base text cannot be edited by a text operation — select text outside it",
+                    ruby_name(p, id, ruby)
+                ),
             ));
         }
     }

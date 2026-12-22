@@ -15,7 +15,10 @@ pub struct Decoder {
 impl Decoder {
     /// Returns a decoder for values parsed from text.
     pub fn new(text: &[u8]) -> Decoder {
-        Decoder { text: text.into(), errs: Errors::default() }
+        Decoder {
+            text: text.into(),
+            errs: Errors::default(),
+        }
     }
 
     /// The errors so far, in the order found.
@@ -42,7 +45,13 @@ impl Decoder {
     }
 
     /// Records an error about v (None: no span) at path.
-    pub fn fail<'a>(&mut self, code: &str, path: &str, v: impl Into<Option<&'a Value>>, message: impl Into<String>) {
+    pub fn fail<'a>(
+        &mut self,
+        code: &str,
+        path: &str,
+        v: impl Into<Option<&'a Value>>,
+        message: impl Into<String>,
+    ) {
         let mut e = Error::new(code, path, message);
         e.span = v.into().map(|v| self.span(v));
         self.errs.push(e);
@@ -58,8 +67,17 @@ impl Decoder {
 
     /// Records that the member m at path is not a field, hinting at hint.
     pub(crate) fn unknown_field(&mut self, m: &Member, path: &str, hint: String) {
-        let mut e = Error::new(CODE_INVALID_PLAN, path, format!("unknown field {}", q(&m.key))).with_hint(hint);
-        e.span = Some(span_of(&self.text, m.key_off, m.key_off + m.key.len() as i64 + 2));
+        let mut e = Error::new(
+            CODE_INVALID_PLAN,
+            path,
+            format!("unknown field {}", q(&m.key)),
+        )
+        .with_hint(hint);
+        e.span = Some(span_of(
+            &self.text,
+            m.key_off,
+            m.key_off + m.key.len() as i64 + 2,
+        ));
         self.errs.push(e);
     }
 
@@ -68,7 +86,12 @@ impl Decoder {
     /// invalid_plan errors.
     pub fn struct_(&mut self, v: &Value, path: &str, dst: &mut dyn PlanStruct, skip: &[&str]) {
         if v.kind != Kind::Object {
-            self.fail(CODE_INVALID_PLAN, path, v, format!("expected an object, found {}", v.kind));
+            self.fail(
+                CODE_INVALID_PLAN,
+                path,
+                v,
+                format!("expected an object, found {}", v.kind),
+            );
             return;
         }
         let fields = dst.plan_fields();
@@ -90,7 +113,12 @@ impl Decoder {
         }
         for (f, seen) in fields.iter().zip(seen) {
             if !seen && f.required {
-                self.fail(CODE_INVALID_PLAN, &join(path, f.name), v, format!("missing field {}", q(f.name)));
+                self.fail(
+                    CODE_INVALID_PLAN,
+                    &join(path, f.name),
+                    v,
+                    format!("missing field {}", q(f.name)),
+                );
             }
         }
     }
@@ -109,7 +137,12 @@ impl Decoder {
         if v.kind == k {
             return true;
         }
-        self.fail(CODE_INVALID_PLAN, path, v, format!("expected {k}, found {}", v.kind));
+        self.fail(
+            CODE_INVALID_PLAN,
+            path,
+            v,
+            format!("expected {k}, found {}", v.kind),
+        );
         false
     }
 

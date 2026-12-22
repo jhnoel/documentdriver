@@ -35,5 +35,7 @@ pub fn revisions(scope: impl Into<Option<Node>>) -> Vec<Node> {
 /// w:moveFrom) of paragraph p, its mark's revisions left out, in document
 /// order.
 pub(crate) fn content_wrappers(p: Node) -> Vec<Node> {
-    docx_model::descendants(p, &mut |n| (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n)) && !docx_model::inside_p_pr(n, p))
+    docx_model::descendants(p, &mut |n| {
+        (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n)) && !docx_model::inside_p_pr(n, p)
+    })
 }

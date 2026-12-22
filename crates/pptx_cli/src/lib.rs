@@ -13,6 +13,7 @@ mod read;
 mod render_;
 
 pub use app::*;
+pub use apply::op_docs;
 pub(crate) use apply::*;
 pub(crate) use debug::*;
 pub(crate) use marks::*;

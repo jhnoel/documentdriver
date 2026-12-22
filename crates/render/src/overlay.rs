@@ -91,7 +91,11 @@ pub fn draw(img: &mut Rgba, width: f64, height: f64, marks: &[Mark], ov: Overlay
 }
 
 /// drawIDs draws shape outlines and ID tags for marks, returning the key entries.
-pub(crate) fn draw_ids(img: &mut Rgba, px: &dyn Fn(f64, f64) -> (f64, f64), marks: &[Mark]) -> Vec<KeyEntry> {
+pub(crate) fn draw_ids(
+    img: &mut Rgba,
+    px: &dyn Fn(f64, f64) -> (f64, f64),
+    marks: &[Mark],
+) -> Vec<KeyEntry> {
     let mut tags: Vec<(i64, i64, &str)> = Vec::new();
     for m in marks {
         if let Some(&start) = m.path.first() {
@@ -131,7 +135,10 @@ pub(crate) fn draw_ids(img: &mut Rgba, px: &dyn Fn(f64, f64) -> (f64, f64), mark
     let mut key = Vec::new();
     for (n, &(x, y, id)) in (1..).zip(&tags) {
         if numbered {
-            key.push(KeyEntry { n, id: id.to_string() });
+            key.push(KeyEntry {
+                n,
+                id: id.to_string(),
+            });
             draw_tag(img, x, y, &itoa(n), COL_TAG_BG, COL_TAG_FG);
         } else {
             draw_tag(img, x, y, id, COL_TAG_BG, COL_TAG_FG);
@@ -173,7 +180,10 @@ pub(crate) fn draw_tag(img: &mut Rgba, x: i64, y: i64, s: &str, bg: RGBA, fg: RG
         r = moved(r, 0, b.min.y.wrapping_sub(r.min.y));
     }
     fill(img, r, COL_TAG_FG);
-    let inner = Rectangle { min: pt(r.min.x + 1, r.min.y + 1), max: pt(r.max.x - 1, r.max.y - 1) };
+    let inner = Rectangle {
+        min: pt(r.min.x + 1, r.min.y + 1),
+        max: pt(r.max.x - 1, r.max.y - 1),
+    };
     fill(img, inner, bg);
     draw_text(img, r.min.x + 2, r.min.y + 1, s, fg);
 }
@@ -198,7 +208,12 @@ pub(crate) fn line(img: &mut Rgba, x0: f64, y0: f64, x1: f64, y1: f64, c: RGBA) 
     let n = to_int(max((x1 - x0).abs(), (y1 - y0).abs())).wrapping_add(1);
     for i in 0..=n {
         let t = i as f64 / n as f64;
-        set(img, to_int((x0 + (x1 - x0) * t).round()), to_int((y0 + (y1 - y0) * t).round()), c);
+        set(
+            img,
+            to_int((x0 + (x1 - x0) * t).round()),
+            to_int((y0 + (y1 - y0) * t).round()),
+            c,
+        );
     }
 }
 
@@ -231,15 +246,29 @@ mod tests {
     }
 
     fn mark(id: &str, box_: [f64; 4]) -> Mark {
-        Mark { id: id.into(), box_, ..Default::default() }
+        Mark {
+            id: id.into(),
+            box_,
+            ..Default::default()
+        }
     }
 
-    const IDS: Overlay = Overlay { ids: true, sites: false, glue: false };
+    const IDS: Overlay = Overlay {
+        ids: true,
+        sites: false,
+        glue: false,
+    };
 
     #[test]
     fn ids() {
         let mut img = blank(960, 540); // 1 px per pt
-        let key = draw(&mut img, 960.0, 540.0, &[mark("s2", [100.0, 100.0, 200.0, 100.0])], IDS);
+        let key = draw(
+            &mut img,
+            960.0,
+            540.0,
+            &[mark("s2", [100.0, 100.0, 200.0, 100.0])],
+            IDS,
+        );
         assert_eq!(key, []);
         assert_eq!(img.at(200, 100), COL_BOX);
         assert_eq!(img.at(150, 150), COL_WHITE);
@@ -249,7 +278,13 @@ mod tests {
     #[test]
     fn scales_to_image() {
         let mut img = blank(1440, 810); // 1.5 px per pt
-        draw(&mut img, 960.0, 540.0, &[mark("a", [100.0, 100.0, 200.0, 100.0])], IDS);
+        draw(
+            &mut img,
+            960.0,
+            540.0,
+            &[mark("a", [100.0, 100.0, 200.0, 100.0])],
+            IDS,
+        );
         assert_eq!(img.at(300, 150), COL_BOX); // x=100+100pt, y=100pt
     }
 
@@ -262,10 +297,22 @@ mod tests {
         assert_eq!(marks.len(), DENSE_THRESHOLD + 1);
         let key = draw(&mut blank(960, 540), 960.0, 540.0, &marks, IDS);
         assert_eq!(key.len(), marks.len());
-        assert_eq!(key[3], KeyEntry { n: 4, id: "sD".into() });
+        assert_eq!(
+            key[3],
+            KeyEntry {
+                n: 4,
+                id: "sD".into()
+            }
+        );
         // Two tags that would overlap are numbered too.
-        let marks = [mark("s10", [100.0, 100.0, 50.0, 50.0]), mark("s11", [102.0, 102.0, 50.0, 50.0])];
-        assert_eq!(draw(&mut blank(960, 540), 960.0, 540.0, &marks, IDS).len(), 2);
+        let marks = [
+            mark("s10", [100.0, 100.0, 50.0, 50.0]),
+            mark("s11", [102.0, 102.0, 50.0, 50.0]),
+        ];
+        assert_eq!(
+            draw(&mut blank(960, 540), 960.0, 540.0, &marks, IDS).len(),
+            2
+        );
     }
 
     #[test]
@@ -276,7 +323,17 @@ mod tests {
             ends: vec![[300.0, 300.0]],
             ..mark("s1", [100.0, 100.0, 100.0, 100.0])
         };
-        draw(&mut img, 960.0, 540.0, &[m], Overlay { ids: false, sites: true, glue: true });
+        draw(
+            &mut img,
+            960.0,
+            540.0,
+            &[m],
+            Overlay {
+                ids: false,
+                sites: true,
+                glue: true,
+            },
+        );
         assert_eq!(img.at(150, 100), COL_SITE);
         assert_eq!(img.at(307, 300), COL_GLUE);
         assert_eq!(img.at(150, 150), COL_WHITE);
@@ -286,7 +343,10 @@ mod tests {
     #[test]
     fn rotated() {
         let mut img = blank(400, 400);
-        let m = Mark { rot: 90.0, ..mark("r", [100.0, 130.0, 100.0, 40.0]) };
+        let m = Mark {
+            rot: 90.0,
+            ..mark("r", [100.0, 130.0, 100.0, 40.0])
+        };
         draw(&mut img, 400.0, 400.0, &[m], IDS);
         assert_eq!(img.at(130, 150), COL_BOX); // left edge of the rotated box
         assert_ne!(img.at(105, 131), COL_BOX);
@@ -302,7 +362,17 @@ mod tests {
                 path: vec![[v, v], [v, v]],
                 ..mark("far", [0.0; 4])
             };
-            draw(&mut blank(40, 40), 40.0, 40.0, &[m], Overlay { ids: true, sites: true, glue: true });
+            draw(
+                &mut blank(40, 40),
+                40.0,
+                40.0,
+                &[m],
+                Overlay {
+                    ids: true,
+                    sites: true,
+                    glue: true,
+                },
+            );
         }
     }
 }

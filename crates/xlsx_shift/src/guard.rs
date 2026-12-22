@@ -1,8 +1,8 @@
 use crate::*;
+use gostd::Result;
 use gostd::errorf;
 use gostd::fmt::q;
 use gostd::strings;
-use gostd::Result;
 use ooxml_tree::ScanNode;
 use xlsx_formula::{EditKind, RangeKind};
 
@@ -34,7 +34,10 @@ pub struct Parts<'a> {
 pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<()> {
     for rel in &p.sheet_rel_types {
         if rel == ooxml_ctypes::REL_PIVOT_TABLE {
-            return Err(Refused { construct: format!("a pivot table on {sheet}") }.into());
+            return Err(Refused {
+                construct: format!("a pivot table on {sheet}"),
+            }
+            .into());
         }
     }
     let groups: [(&str, &[&'a str]); 5] = [
@@ -49,12 +52,22 @@ pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<(
             if src.is_empty() {
                 continue;
             }
-            let mut v = GuardVisitor { kind, sheet, edit: e, stack: Vec::new(), text: String::new(), hit: false };
+            let mut v = GuardVisitor {
+                kind,
+                sheet,
+                edit: e,
+                stack: Vec::new(),
+                text: String::new(),
+                hit: false,
+            };
             if let Err(err) = ooxml_tree::scan_borrowed(src, &mut v) {
                 return Err(errorf!(wrap err; "checking {kind}: {err}"));
             }
             if v.hit {
-                return Err(Refused { construct: format!("a {kind} on {sheet}") }.into());
+                return Err(Refused {
+                    construct: format!("a {kind} on {sheet}"),
+                }
+                .into());
             }
         }
     }
@@ -103,7 +116,10 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
         let name = n.local();
         let text = std::mem::take(&mut self.text);
         let text = strings::trim_space(&text);
-        if self.kind == "drawing" && matches!(self.parent(), "from" | "to") && name == if self.rows() { "row" } else { "col" } {
+        if self.kind == "drawing"
+            && matches!(self.parent(), "from" | "to")
+            && name == if self.rows() { "row" } else { "col" }
+        {
             self.coordinate(text)?;
         }
         if self.kind == "VML drawing" {
@@ -180,12 +196,60 @@ mod tests {
     fn parts_after_the_point() {
         let e = edit(InsertRows, 3, 1);
         for (name, p, want) in [
-            ("comment before", Parts { comments: r#"<comments><comment ref="A2"/></comments>"#, ..Default::default() }, false),
-            ("comment at", Parts { threaded_comments: r#"<comments><threadedComment ref="A3"/></comments>"#, ..Default::default() }, true),
-            ("pivot before", Parts { pivot_caches: vec![r#"<cache><worksheetSource sheet="budget" ref="A1:B2"/></cache>"#], ..Default::default() }, false),
-            ("pivot crossing", Parts { pivot_caches: vec![r#"<cache><worksheetSource sheet="budget" ref="A1:B3"/></cache>"#], ..Default::default() }, true),
-            ("external", Parts { external_links: vec![r#"<external><sheetNames><sheetName val="BUDGET"/></sheetNames></external>"#], ..Default::default() }, true),
-            ("vml", Parts { vml: "<xml><Anchor>0, 0, 0, 0, 1, 0, 2, 0</Anchor></xml>", ..Default::default() }, true),
+            (
+                "comment before",
+                Parts {
+                    comments: r#"<comments><comment ref="A2"/></comments>"#,
+                    ..Default::default()
+                },
+                false,
+            ),
+            (
+                "comment at",
+                Parts {
+                    threaded_comments: r#"<comments><threadedComment ref="A3"/></comments>"#,
+                    ..Default::default()
+                },
+                true,
+            ),
+            (
+                "pivot before",
+                Parts {
+                    pivot_caches: vec![
+                        r#"<cache><worksheetSource sheet="budget" ref="A1:B2"/></cache>"#,
+                    ],
+                    ..Default::default()
+                },
+                false,
+            ),
+            (
+                "pivot crossing",
+                Parts {
+                    pivot_caches: vec![
+                        r#"<cache><worksheetSource sheet="budget" ref="A1:B3"/></cache>"#,
+                    ],
+                    ..Default::default()
+                },
+                true,
+            ),
+            (
+                "external",
+                Parts {
+                    external_links: vec![
+                        r#"<external><sheetNames><sheetName val="BUDGET"/></sheetNames></external>"#,
+                    ],
+                    ..Default::default()
+                },
+                true,
+            ),
+            (
+                "vml",
+                Parts {
+                    vml: "<xml><Anchor>0, 0, 0, 0, 1, 0, 2, 0</Anchor></xml>",
+                    ..Default::default()
+                },
+                true,
+            ),
         ] {
             let got = guard(&p, "Budget", &e);
             assert_eq!(got.is_err(), want, "{name}: {got:?}");
@@ -196,10 +260,16 @@ mod tests {
     #[test]
     fn drawings_and_pivot_tables() {
         let drawing = r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>9</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to></xdr:twoCellAnchor></xdr:wsDr>"#;
-        let p = Parts { drawing, ..Default::default() };
+        let p = Parts {
+            drawing,
+            ..Default::default()
+        };
         assert!(is_refused(guard(&p, "Budget", &edit(InsertRows, 2, 1))));
         assert!(guard(&p, "Budget", &edit(InsertRows, 20, 1)).is_ok());
-        let p = Parts { sheet_rel_types: vec![ooxml_ctypes::REL_PIVOT_TABLE.into()], ..Default::default() };
+        let p = Parts {
+            sheet_rel_types: vec![ooxml_ctypes::REL_PIVOT_TABLE.into()],
+            ..Default::default()
+        };
         assert!(is_refused(guard(&p, "Budget", &edit(InsertRows, 2, 1))));
     }
 }

@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// ClearHeader is header.delete (docxdriver's clear_header).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ClearHeader {
     #[tag(json = "at")]
     pub at: SectionAddress,

@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::fmt::q;
-use gostd::{strings, Error, Result};
+use gostd::{Error, Result, strings};
 use std::borrow::Cow;
 
 /// EditKind is the kind of a structural edit of one sheet.
@@ -34,7 +34,10 @@ impl Edit {
             EditKind::InsertCols => EditKind::DeleteCols,
             EditKind::DeleteCols => EditKind::InsertCols,
         };
-        Edit { kind, ..self.clone() }
+        Edit {
+            kind,
+            ..self.clone()
+        }
     }
 
     /// rows reports whether the edit inserts or deletes rows.
@@ -56,10 +59,19 @@ impl Edit {
     pub(crate) fn check(&self) -> Result<()> {
         let lim = self.limit();
         if self.at < 1 || self.at > lim || self.count < 1 || self.count > lim {
-            return Err(Error::of(refuse(0, format!("edit outside the sheet: at {}, count {}", self.at, self.count))));
+            return Err(Error::of(refuse(
+                0,
+                format!(
+                    "edit outside the sheet: at {}, count {}",
+                    self.at, self.count
+                ),
+            )));
         }
         if !self.insert() && self.at + self.count - 1 > lim {
-            return Err(Error::of(refuse(0, format!("edit outside the sheet: deletes past index {lim}"))));
+            return Err(Error::of(refuse(
+                0,
+                format!("edit outside the sheet: deletes past index {lim}"),
+            )));
         }
         if self.sheet.is_empty() {
             return Err(Error::of(refuse(0, "edit names no sheet")));
@@ -81,7 +93,10 @@ pub struct Sheets {
 impl Sheets {
     /// index returns the position of name in the sheet order, or -1 when absent.
     pub(crate) fn index(&self, name: &str) -> i64 {
-        self.order.iter().position(|n| strings::equal_fold(n, name)).map_or(-1, |i| i as i64)
+        self.order
+            .iter()
+            .position(|n| strings::equal_fold(n, name))
+            .map_or(-1, |i| i as i64)
     }
 }
 
@@ -134,7 +149,10 @@ pub fn shift(src: &str, sh: &Sheets, e: &Edit) -> Result<String> {
         return Ok(src.to_string());
     }
     if !same {
-        return Err(Error::of(refuse(0, format!("shifted formula {} would read as another formula", q(&text)))));
+        return Err(Error::of(refuse(
+            0,
+            format!("shifted formula {} would read as another formula", q(&text)),
+        )));
     }
     Ok(text)
 }
@@ -161,11 +179,17 @@ pub(crate) fn shift_token<'a>(t: &Token<'a>, sh: &Sheets, e: &Edit) -> Result<Co
         let (lo, hi) = (sh.index(&pre.first), sh.index(&pre.last));
         let at = sh.index(&e.sheet);
         if lo < 0 || hi < 0 {
-            let msg = format!("3-D reference {} names a sheet not in the workbook", q(t.text));
+            let msg = format!(
+                "3-D reference {} names a sheet not in the workbook",
+                q(t.text)
+            );
             return Err(Error::of(refuse(t.pos, msg)));
         }
         if at >= lo.min(hi) && at <= lo.max(hi) {
-            return Err(Error::of(refuse(t.pos, format!("3-D reference {} spans sheet {}", q(t.text), q(&e.sheet)))));
+            return Err(Error::of(refuse(
+                t.pos,
+                format!("3-D reference {} spans sheet {}", q(t.text), q(&e.sheet)),
+            )));
         }
         return unchanged;
     }
@@ -175,7 +199,10 @@ pub(crate) fn shift_token<'a>(t: &Token<'a>, sh: &Sheets, e: &Edit) -> Result<Co
         }
     } else {
         if sh.own.is_empty() {
-            let msg = format!("reference {} has no sheet and the formula has none", q(t.text));
+            let msg = format!(
+                "reference {} has no sheet and the formula has none",
+                q(t.text)
+            );
             return Err(Error::of(refuse(t.pos, msg)));
         }
         if !strings::equal_fold(&sh.own, &e.sheet) {
@@ -215,7 +242,14 @@ pub(crate) fn shift_range(r: Range, e: &Edit) -> (Range, bool, Option<Refusal>) 
         nlo = moved(lo);
         nhi = if !single && hi == lim { lim } else { moved(hi) };
         if nlo > lim || nhi > lim {
-            return (r, false, Some(refuse(0, format!("the edit moves a reference past {}", limit_name(e)))));
+            return (
+                r,
+                false,
+                Some(refuse(
+                    0,
+                    format!("the edit moves a reference past {}", limit_name(e)),
+                )),
+            );
         }
     } else {
         let (first, last) = (e.at, e.at + e.count - 1);
@@ -254,7 +288,11 @@ pub(crate) fn shift_range(r: Range, e: &Edit) -> (Range, bool, Option<Refusal>) 
 
 /// limitName returns "row 1,048,576" for row edits and "column XFD" otherwise.
 pub(crate) fn limit_name(e: &Edit) -> &'static str {
-    if e.rows() { "row 1,048,576" } else { "column XFD" }
+    if e.rows() {
+        "row 1,048,576"
+    } else {
+        "column XFD"
+    }
 }
 
 /// Rename rewrites every sheet prefix in src that names old (ignoring
@@ -274,7 +312,13 @@ pub fn rename(src: &str, old: &str, name: &str) -> String {
     let pass = |apart: bool| {
         rewrite(&toks, &mut |i, t| {
             if matches!(t.kind, Kind::Ref | Kind::Name | Kind::Func) {
-                return rename_token(t.text, old, name, i > 0 && toks[i as usize - 1].text == ":", apart);
+                return rename_token(
+                    t.text,
+                    old,
+                    name,
+                    i > 0 && toks[i as usize - 1].text == ":",
+                    apart,
+                );
             }
             Cow::Borrowed(t.text)
         })
@@ -291,7 +335,13 @@ pub fn rename(src: &str, old: &str, name: &str) -> String {
 
 /// renameToken renames the sheet prefix in text to name when it names old
 /// ignoring case. afterColon and apart are as for spanPrefix.
-pub(crate) fn rename_token<'a>(text: &'a str, old: &str, name: &str, after_colon: bool, apart: bool) -> Cow<'a, str> {
+pub(crate) fn rename_token<'a>(
+    text: &'a str,
+    old: &str,
+    name: &str,
+    after_colon: bool,
+    apart: bool,
+) -> Cow<'a, str> {
     let (pre, rest) = match split_qualified(text) {
         Some((pre, rest)) if pre.has_sheet() && !pre.has_book => (pre, rest),
         _ => return Cow::Borrowed(text),
@@ -321,7 +371,9 @@ pub(crate) fn rename_token<'a>(text: &'a str, old: &str, name: &str, after_colon
                 // quotes stay, so that the form does.
                 (a, b) = ends(true);
             }
-            if (a.starts_with('\'') || !needs_quote(first)) && (b.starts_with('\'') || !needs_quote(last)) {
+            if (a.starts_with('\'') || !needs_quote(first))
+                && (b.starts_with('\'') || !needs_quote(last))
+            {
                 return Cow::Owned(format!("{a}:{b}!{rest}"));
             }
         }
@@ -374,7 +426,13 @@ pub(crate) fn split_apart(pre: &Prefix) -> Option<(&str, &str)> {
 /// renamed back to S:A! would read as the columns S:A). renameToken
 /// writes the span afresh instead when an end left bare needs quotes
 /// ('S':0! renamed).
-pub(crate) fn renamed_end(written: &str, was: &str, name: &str, renamed: bool, keep: bool) -> String {
+pub(crate) fn renamed_end(
+    written: &str,
+    was: &str,
+    name: &str,
+    renamed: bool,
+    keep: bool,
+) -> String {
     if !renamed {
         return written.to_string();
     }
@@ -402,11 +460,19 @@ mod tests {
     const ORDER: [&str; 5] = ["Jan", "Feb", "Mar", "Other", "My Sheet"];
 
     fn sheets(own: &str, order: &[&str]) -> Sheets {
-        Sheets { own: own.into(), order: order.iter().map(|s| s.to_string()).collect() }
+        Sheets {
+            own: own.into(),
+            order: order.iter().map(|s| s.to_string()).collect(),
+        }
     }
 
     fn edit(sheet: &str, kind: EditKind, at: i64, count: i64) -> Edit {
-        Edit { sheet: sheet.into(), kind, at, count }
+        Edit {
+            sheet: sheet.into(),
+            kind,
+            at,
+            count,
+        }
     }
 
     #[test]
@@ -425,11 +491,19 @@ mod tests {
             ("A:A+3:4", ins(1, 1), "A:A+4:5"),
             ("A1:A1048576", ins(2, 1), "A1:A1048576"),
             ("feb!A5+Jan!A5", ins(1, 1), "feb!A6+Jan!A5"),
-            ("'My Sheet'!A5", edit("my sheet", EditKind::InsertRows, 1, 1), "'My Sheet'!A6"),
+            (
+                "'My Sheet'!A5",
+                edit("my sheet", EditKind::InsertRows, 1, 1),
+                "'My Sheet'!A6",
+            ),
             ("[1]Feb!A5", ins(1, 1), "[1]Feb!A5"),
             ("\"A5\"&Rate&T[Col]", ins(1, 1), "\"A5\"&Rate&T[Col]"),
             ("Jan:Mar!A1", ins(5, 1), "Jan:Mar!A1"),
-            ("Jan:Feb!A9", edit("Mar", EditKind::InsertRows, 1, 1), "Jan:Feb!A9"),
+            (
+                "Jan:Feb!A9",
+                edit("Mar", EditKind::InsertRows, 1, 1),
+                "Jan:Feb!A9",
+            ),
             ("a5 + B5", ins(1, 1), "A6 + B6"),
             ("A5", del(5, 1), "#REF!"),
             ("Feb!A5:B6", del(5, 2), "Feb!#REF!"),
@@ -453,17 +527,57 @@ mod tests {
     #[test]
     fn refuses_shifts() {
         for (src, sh, e, reason) in [
-            ("A1048576", sheets("S", &[]), edit("S", EditKind::InsertRows, 1, 1), "past row"),
-            ("XFD1", sheets("S", &[]), edit("S", EditKind::InsertCols, 1, 1), "past column"),
-            ("Jan:Mar!A5", sheets("S", &ORDER), edit("Feb", EditKind::InsertRows, 1, 1), "spans"),
-            ("Jan:Nope!A5", sheets("S", &ORDER), edit("Feb", EditKind::InsertRows, 1, 1), "not in the workbook"),
-            ("A5", sheets("", &[]), edit("Feb", EditKind::InsertRows, 1, 1), "no sheet"),
-            ("A5", sheets("S", &[]), edit("S", EditKind::InsertRows, 0, 1), "outside"),
-            ("A5", sheets("S", &[]), edit("S", EditKind::DeleteRows, MAX_ROWS, 2), "outside"),
+            (
+                "A1048576",
+                sheets("S", &[]),
+                edit("S", EditKind::InsertRows, 1, 1),
+                "past row",
+            ),
+            (
+                "XFD1",
+                sheets("S", &[]),
+                edit("S", EditKind::InsertCols, 1, 1),
+                "past column",
+            ),
+            (
+                "Jan:Mar!A5",
+                sheets("S", &ORDER),
+                edit("Feb", EditKind::InsertRows, 1, 1),
+                "spans",
+            ),
+            (
+                "Jan:Nope!A5",
+                sheets("S", &ORDER),
+                edit("Feb", EditKind::InsertRows, 1, 1),
+                "not in the workbook",
+            ),
+            (
+                "A5",
+                sheets("", &[]),
+                edit("Feb", EditKind::InsertRows, 1, 1),
+                "no sheet",
+            ),
+            (
+                "A5",
+                sheets("S", &[]),
+                edit("S", EditKind::InsertRows, 0, 1),
+                "outside",
+            ),
+            (
+                "A5",
+                sheets("S", &[]),
+                edit("S", EditKind::DeleteRows, MAX_ROWS, 2),
+                "outside",
+            ),
             // "#N/D1" is no error constant (ECMA-376 Part 1 §18.17.2): it lexes
             // as "#", N, "/", D1. Shifting D1 to AL1 would write "#N/AL1",
             // which reads as the constant #N/A and the name L1.
-            ("#N/D1", sheets("S", &[]), edit("S", EditKind::InsertCols, 4, 34), "would read"),
+            (
+                "#N/D1",
+                sheets("S", &[]),
+                edit("S", EditKind::InsertCols, 4, 34),
+                "would read",
+            ),
         ] {
             let err = shift(src, &sh, &e).unwrap_err();
             let refusal = err.downcast_ref::<Refusal>().unwrap();
@@ -471,7 +585,10 @@ mod tests {
         }
         // An unqualified reference the edit leaves alone needs no sheet.
         let e = edit("Feb", EditKind::InsertRows, 5, 1);
-        assert_eq!(shift("A1+Feb!A1", &sheets("", &[]), &e).unwrap(), "A1+Feb!A1");
+        assert_eq!(
+            shift("A1+Feb!A1", &sheets("", &[]), &e).unwrap(),
+            "A1+Feb!A1"
+        );
     }
 
     // An insert followed by its inverse is the identity on every
@@ -481,8 +598,13 @@ mod tests {
     fn inverse_restores() {
         let sh = sheets("Feb", &ORDER);
         for src in [
-            "SUM(A1:C9)+B5*$D$7-Feb!E3:E8/'My Sheet'!A1", "2:4+B:B", "A1048576:B1048576", "Jan!A3+Mar!C9",
-            "INDEX(A1:A1048576,5)", "XFD5+A5:XFD5", "{1,2}+T[#All]+\"A1\"",
+            "SUM(A1:C9)+B5*$D$7-Feb!E3:E8/'My Sheet'!A1",
+            "2:4+B:B",
+            "A1048576:B1048576",
+            "Jan!A3+Mar!C9",
+            "INDEX(A1:A1048576,5)",
+            "XFD5+A5:XFD5",
+            "{1,2}+T[#All]+\"A1\"",
         ] {
             for kind in [EditKind::InsertRows, EditKind::InsertCols] {
                 for at in [1, 2, 3, 5, 9, 1000] {
@@ -539,14 +661,34 @@ mod tests {
             ("A:Gone:A!A", "Gone", "Jan", "A:'Jan':'A'!A"),
             ("A:Gone:Mar!A1", "Gone", "Feb", "A:'Feb':'Mar'!A1"),
             ("Feb!A1", "Feb", "Q1", "'Q1'!A1"),
-            ("'Sheet1'!$A$1:$T$63", "Sheet1", "Hunt Tmp", "'Hunt Tmp'!$A$1:$T$63"),
+            (
+                "'Sheet1'!$A$1:$T$63",
+                "Sheet1",
+                "Hunt Tmp",
+                "'Hunt Tmp'!$A$1:$T$63",
+            ),
             ("'Sheet1'!A1", "Sheet1", "Tmp", "'Tmp'!A1"),
             ("'Sheet1'!A1+Sheet1!B1", "Sheet1", "Tmp", "'Tmp'!A1+Tmp!B1"),
-            ("'Other'!A1+Sheet1!B1+'Other'!Rate", "Sheet1", "X", "'Other'!A1+X!B1+'Other'!Rate"),
-            ("'time (pnrst)':'time (misc) - last'!B1:B1", "time (misc) - last", "Hunt Tmp", "'time (pnrst)':'Hunt Tmp'!B1:B1"),
+            (
+                "'Other'!A1+Sheet1!B1+'Other'!Rate",
+                "Sheet1",
+                "X",
+                "'Other'!A1+X!B1+'Other'!Rate",
+            ),
+            (
+                "'time (pnrst)':'time (misc) - last'!B1:B1",
+                "time (misc) - last",
+                "Hunt Tmp",
+                "'time (pnrst)':'Hunt Tmp'!B1:B1",
+            ),
             ("'Jan:Mar'!A1", "Mar", "Apr", "'Jan:Apr'!A1"),
             ("'Jan':'Mar'!A1", "Mar", "Apr", "'Jan':'Apr'!A1"),
-            ("SUM('Jan:Mar'!A1)", "Jan", "My Sheet", "SUM('My Sheet:Mar'!A1)"),
+            (
+                "SUM('Jan:Mar'!A1)",
+                "Jan",
+                "My Sheet",
+                "SUM('My Sheet:Mar'!A1)",
+            ),
             ("'Sheet1'!A1", "Sheet1", "Bob's", "'Bob''s'!A1"),
             // Quotes the old name needed go when the new one needs none.
             ("'My Sheet'!A1", "My Sheet", "Plain", "Plain!A1"),
@@ -567,8 +709,16 @@ mod tests {
             ("Feb!A1+'My Sheet'!B2", "Feb", "Q 1"),
             ("Feb!A1+'My Sheet'!B2", "My Sheet", "Q 1"),
             ("Feb!A1+'My Sheet'!B2", "My Sheet", "Plain"),
-            ("SUM('time (pnrst)':'time (misc) - last'!B1:B1)", "time (misc) - last", "Hunt Tmp"),
-            ("SUM('time (pnrst)':'time (misc) - last'!B1:B1)", "time (pnrst)", "Tmp"),
+            (
+                "SUM('time (pnrst)':'time (misc) - last'!B1:B1)",
+                "time (misc) - last",
+                "Hunt Tmp",
+            ),
+            (
+                "SUM('time (pnrst)':'time (misc) - last'!B1:B1)",
+                "time (pnrst)",
+                "Tmp",
+            ),
             ("SUM('Jan:Mar'!A1)+'Jan':'Mar'!B2", "Mar", "Apr"),
             ("SUM('Jan:Mar'!A1)+'Jan':'Mar'!B2", "Jan", "Qx"),
             ("rate_a:Jan:Feb!A1", "Feb", "Q 1"),

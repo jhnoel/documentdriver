@@ -8,10 +8,16 @@ use std::result::Result;
 /// src and dst.
 fn sides(src: &str, dst: &str, part: &str) -> Result<(Document, Document), String> {
     let find = |path: &str| -> Result<Vec<u8>, String> {
-        parts(path).map_err(|e| e.to_string())?.into_iter().find(|(n, _)| is_part(n, part)).map(|(_, b)| b).ok_or(format!("no part {part} in {path}"))
+        parts(path)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|(n, _)| is_part(n, part))
+            .map(|(_, b)| b)
+            .ok_or(format!("no part {part} in {path}"))
     };
     let a = ooxml_tree::parse(&find(src)?).map_err(|e| e.to_string())?;
-    let b = ooxml_tree::parse(&find(dst)?).map_err(|e| format!("{part} does not parse after the plan: {e}"))?;
+    let b = ooxml_tree::parse(&find(dst)?)
+        .map_err(|e| format!("{part} does not parse after the plan: {e}"))?;
     Ok((a, b))
 }
 
@@ -20,7 +26,13 @@ fn sides(src: &str, dst: &str, part: &str) -> Result<(Document, Document), Strin
 /// reports true (in src): every other unit, and the document outside its
 /// units, keeps its own bytes (nested units masked), in the same order. A
 /// part without units may change as a whole.
-pub fn untargeted(src: &str, dst: &str, part: &str, units: &dyn Units, owns: &dyn Fn(Node) -> bool) -> Result<(), String> {
+pub fn untargeted(
+    src: &str,
+    dst: &str,
+    part: &str,
+    units: &dyn Units,
+    owns: &dyn Fn(Node) -> bool,
+) -> Result<(), String> {
     same_parts(src, dst, part)?;
     let (a, b) = sides(src, dst, part)?;
     if !units.has_units(a) {
@@ -36,7 +48,11 @@ pub fn untargeted(src: &str, dst: &str, part: &str, units: &dyn Units, owns: &dy
             continue;
         }
         if own_bytes(x, units, MARK) != own_bytes(y, units, MARK) {
-            let what = if k > 0 { units.describe(x) } else { "the document outside its units".into() };
+            let what = if k > 0 {
+                units.describe(x)
+            } else {
+                "the document outside its units".into()
+            };
             errs.push(format!("{part}: untargeted {what} changed"));
         }
     }
@@ -52,7 +68,13 @@ pub fn untargeted(src: &str, dst: &str, part: &str, units: &dyn Units, owns: &dy
 /// Own bytes are compared with nested units left out entirely (not
 /// masked), so a container whose owned child went still compares equal.
 /// Other parts are not compared; use same_parts for them.
-pub fn kept(src: &str, dst: &str, part: &str, units: &dyn Units, owns: &dyn Fn(Node) -> bool) -> Result<(), String> {
+pub fn kept(
+    src: &str,
+    dst: &str,
+    part: &str,
+    units: &dyn Units,
+    owns: &dyn Fn(Node) -> bool,
+) -> Result<(), String> {
     let (a, b) = sides(src, dst, part)?;
     if !units.has_units(a) {
         return Ok(());
@@ -66,7 +88,10 @@ pub fn kept(src: &str, dst: &str, part: &str, units: &dyn Units, owns: &dyn Fn(N
     for &u in ua[1..].iter().filter(|&&u| !owns(u)) {
         let want = own(u);
         if !rest.any(|&n| own(n) == want) {
-            return Err(format!("{part}: untargeted {} changed or moved", units.describe(u)));
+            return Err(format!(
+                "{part}: untargeted {} changed or moved",
+                units.describe(u)
+            ));
         }
     }
     Ok(())

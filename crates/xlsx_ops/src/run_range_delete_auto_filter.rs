@@ -2,10 +2,12 @@ use crate::*;
 use std::rc::Rc;
 
 /// RangeDeleteAutoFilter is range.delete_auto_filter.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RangeDeleteAutoFilter {
-    #[tag(json = "at", doc = "The sheet whose filter goes, sheet:Budget, or a range that holds the filter's: Budget!A1:D20.")]
+    #[tag(
+        json = "at",
+        doc = "The sheet whose filter goes, sheet:Budget, or a range that holds the filter's: Budget!A1:D20."
+    )]
     pub at: TextScope,
 }
 
@@ -39,14 +41,23 @@ impl Spec for RangeDeleteAutoFilter {
         let Some((_, cur)) = sheet_auto_filter(&s)? else {
             return Ok(());
         };
-        let at = xlsx_sheet::SheetBox { r1: a.r1, c1: a.c1, r2: a.r2, c2: a.c2 };
+        let at = xlsx_sheet::SheetBox {
+            r1: a.r1,
+            c1: a.c1,
+            r2: a.r2,
+            c2: a.c2,
+        };
         if !self.at.whole {
             if !cur.ref_ok || !cur.box_.meets(at) {
                 return Ok(());
             }
             if !cur.box_.inside(at) {
                 let msg = "the range cuts the sheet's filter: give a range that holds all of it, or the sheet";
-                return Err(Rejection { detail: filter_at(&s.name(), &cur), ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+                return Err(Rejection {
+                    detail: filter_at(&s.name(), &cur),
+                    ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+                }
+                .into());
             }
         }
         if cur.criteria() {

@@ -15,7 +15,8 @@ pub(crate) type LinkFn = docx_build::LinkFn;
 /// MakeFn adds a new paragraph with a Para's content to a story, before a
 /// node or at the end, and returns it and the groups of its content that
 /// one revision may hold.
-pub(crate) type MakeFn<'a> = &'a mut dyn FnMut(Option<Node>, &Para) -> gostd::Result<(Node, Vec<Vec<Node>>)>;
+pub(crate) type MakeFn<'a> =
+    &'a mut dyn FnMut(Option<Node>, &Para) -> gostd::Result<(Node, Vec<Vec<Node>>)>;
 
 impl Env {
     /// setStory is header.set and footer.set (headers.rs set_chrome_typed):
@@ -35,11 +36,24 @@ impl Env {
     /// last old one, the last new one's content joined into it with its
     /// properties recorded in a w:pPrChange. A new story's reference cannot
     /// be tracked, so rejecting leaves it empty (KeepsAdditions).
-    pub(crate) fn set_story(self: &Rc<Self>, c: &Chrome, at: Option<&SectionAddress>, k: Option<&ChromeKind>, src: &str, del: &[String]) -> gostd::Result<()> {
+    pub(crate) fn set_story(
+        self: &Rc<Self>,
+        c: &Chrome,
+        at: Option<&SectionAddress>,
+        k: Option<&ChromeKind>,
+        src: &str,
+        del: &[String],
+    ) -> gostd::Result<()> {
         let kind = kind_of(k);
         let word = c.word;
         let (sect, n) = self.story_section(at)?;
-        let not_read = |err: gostd::Error| unreadable("at", format!("section {n}'s {kind} {word} cannot be read"), fault_text(&err));
+        let not_read = |err: gostd::Error| {
+            unreadable(
+                "at",
+                format!("section {n}'s {kind} {word} cannot be read"),
+                fault_text(&err),
+            )
+        };
         // read's own markup of the story sent back as it is writes nothing
         // (rulings R2, R4), whatever it holds that the html input does not
         // build in a story (a table and its style attribute): it is compared
@@ -54,17 +68,35 @@ impl Env {
         let op = format!("{word}.set");
         let (mut paras, tables) = split_story_tables(&op, &read.html, src)?;
         if paras.is_empty() && tables.gaps.is_empty() {
-            paras = vec![Para { attrs: html::ParaAttrs { tag: "p".into(), ..Default::default() }, ..Default::default() }];
+            paras = vec![Para {
+                attrs: html::ParaAttrs {
+                    tag: "p".into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }];
         }
         let track = self.mode.0 == MODE_TRACK;
         if track && kind == "even" && !self.settings_on("evenAndOddHeaders") {
-            return Err(reject("refused_in_mode", "kind", format!("{op} kind even cannot be tracked while even and odd headers are off: turning them on changes a document setting (w:evenAndOddHeaders) that Word records no revision for; run document.set_even_odd_headers in a direct plan first")));
+            return Err(reject(
+                "refused_in_mode",
+                "kind",
+                format!(
+                    "{op} kind even cannot be tracked while even and odd headers are off: turning them on changes a document setting (w:evenAndOddHeaders) that Word records no revision for; run document.set_even_odd_headers in a direct plan first"
+                ),
+            ));
         }
         let mut part = None;
         if let Some(ref_) = story_ref(sect, c, kind) {
             part = self.story_part(ref_)?;
             if part.is_none() {
-                return Err(reject("unreadable_target", "at", format!("section {n}'s {kind} {word} reference does not resolve to a part of the package")));
+                return Err(reject(
+                    "unreadable_target",
+                    "at",
+                    format!(
+                        "section {n}'s {kind} {word} reference does not resolve to a part of the package"
+                    ),
+                ));
             }
         }
 
@@ -93,12 +125,21 @@ impl Env {
             have = order;
             for (ref_, e) in eqs {
                 let (latex, _, _) = docx_math::omml_to_la_te_x(e);
-                id.equations.0.insert(ref_, build::Equation { node: e, la_te_x: latex });
+                id.equations.0.insert(
+                    ref_,
+                    build::Equation {
+                        node: e,
+                        la_te_x: latex,
+                    },
+                );
             }
             id.placeholders = phs;
             // A table sent back is kept, not tracked (ruling B40).
             let kept_table = |ch| model::is_w(ch, "tbl") && !tables.gaps.is_empty();
-            untracked = root.elements_seq().find(|ch| !is_paragraph_or_marker(*ch) && !kept_table(*ch)).map(|ch| ch.local());
+            untracked = root
+                .elements_seq()
+                .find(|ch| !is_paragraph_or_marker(*ch) && !kept_table(*ch))
+                .map(|ch| ch.local());
         }
         let mut sent = kept_refs.clone();
         sent.extend(kept_atoms(&paras).map(ref_of));
@@ -108,11 +149,20 @@ impl Env {
         // An image sent back is named by the src read gave it (ruling B41).
         let mut imgs = self.kept_images_in(part.as_deref().unwrap_or(""));
         for a in kept_atoms(&paras) {
-            imgs.check(a, id.placeholders.get(&ref_of(a)).unwrap_or(&Default::default()))?;
+            imgs.check(
+                a,
+                id.placeholders
+                    .get(&ref_of(a))
+                    .unwrap_or(&Default::default()),
+            )?;
         }
         let mut lists = self.story_lists(&paras, None)?;
         // A new equation takes the formatting of the story's first.
-        let eq_template = have.iter().find_map(|ref_| id.equations.0.get(ref_)).map(|e| docx_math::run_properties(e.node)).unwrap_or_default();
+        let eq_template = have
+            .iter()
+            .find_map(|ref_| id.equations.0.get(ref_))
+            .map(|e| docx_math::run_properties(e.node))
+            .unwrap_or_default();
         let env = self.clone();
         let mut opt = build::Options {
             character_style: Some(Rc::new(move |id: &str| env.character_style(id))),
@@ -126,11 +176,20 @@ impl Env {
             // directly (rulings B21, R2): read's own markup sent back is a no-op,
             // its kept placeholders and content controls included.
             if let Some(part) = &part
-                && del.is_empty() && (kind != "first" || title_page_on(sect)) && self.story_unchanged(part, &paras, &opt, &shown, &tables) {
-                    return Ok(());
-                }
+                && del.is_empty()
+                && (kind != "first" || title_page_on(sect))
+                && self.story_unchanged(part, &paras, &opt, &shown, &tables)
+            {
+                return Ok(());
+            }
             if let Some(untracked) = untracked {
-                return Err(reject("refused_in_mode", "html", format!("{op} cannot be tracked here: the current story holds a {untracked}, and only paragraphs are tracked in a header or footer; use a direct plan")));
+                return Err(reject(
+                    "refused_in_mode",
+                    "html",
+                    format!(
+                        "{op} cannot be tracked here: the current story holds a {untracked}, and only paragraphs are tracked in a header or footer; use a direct plan"
+                    ),
+                ));
             }
         }
 
@@ -148,7 +207,18 @@ impl Env {
         let root = self.story_root(&part)?;
         opt.link = Some(self.story_link(&part));
         opt.link_anchor = Some(build::link_splitter(self.work(), &part));
-        self.fill_story(&self.story(&part, root), &part, root, &paras, &opt, &mut lists, track, None, &shown, &tables)?;
+        self.fill_story(
+            &self.story(&part, root),
+            &part,
+            root,
+            &paras,
+            &opt,
+            &mut lists,
+            track,
+            None,
+            &shown,
+            &tables,
+        )?;
         self.deleted.borrow_mut().extend(del);
         Ok(())
     }
@@ -162,21 +232,42 @@ impl Env {
     /// tables are the story's tables the html sent back (splitStoryTables),
     /// which keepStory keeps whole or refuses.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn fill_story(self: &Rc<Self>, h: &Rc<ooxml_edit::Handle>, part: &str, root: Node, paras: &[Para], opt: &docx_build::Options, lists: &mut docx_build::Lists, track: bool, link: Option<LinkFn>, shown: &BTreeMap<String, String>, tables: &StoryTables) -> gostd::Result<()> {
+    pub(crate) fn fill_story(
+        self: &Rc<Self>,
+        h: &Rc<ooxml_edit::Handle>,
+        part: &str,
+        root: Node,
+        paras: &[Para],
+        opt: &docx_build::Options,
+        lists: &mut docx_build::Lists,
+        track: bool,
+        link: Option<LinkFn>,
+        shown: &BTreeMap<String, String>,
+        tables: &StoryTables,
+    ) -> gostd::Result<()> {
         if self.keep_story(h, part, root, paras, lists, link, shown, Some(tables))? {
             return Ok(());
         }
         // A story that pairs keeps its placeholders where they are, in either
         // mode (keepStory); the tracked layout below would move them into new
         // paragraphs, which cannot be tracked (rulings R9, B40).
-        if track
-            && let Some(ref_) = kept_placeholder_in(paras) {
-                return Err(reject("refused_in_mode", "html", format!("{} keeps placeholder {ref_} in a story it cannot edit paragraph by paragraph: moving existing content into a new paragraph cannot be tracked; use a direct plan, or list it in delete", tables.name())));
-            }
+        if track && let Some(ref_) = kept_placeholder_in(paras) {
+            return Err(reject(
+                "refused_in_mode",
+                "html",
+                format!(
+                    "{} keeps placeholder {ref_} in a story it cannot edit paragraph by paragraph: moving existing content into a new paragraph cannot be tracked; use a direct plan, or list it in delete",
+                    tables.name()
+                ),
+            ));
+        }
         let olds = root.elements();
         let ns = BTreeMap::from([("w".to_string(), model::NSW.to_string())]);
         let mut make = |before: Option<Node>, para: &Para| {
-            let p = one_parsed(h.workspace().parse(root, b"<w:p/>", &ns), "ops: a new paragraph did not parse")?;
+            let p = one_parsed(
+                h.workspace().parse(root, b"<w:p/>", &ns),
+                "ops: a new paragraph did not parse",
+            )?;
             h.place_at(root, p, before)?;
             let refused = |err: gostd::Error| build_rejection(&err, "html");
             build::properties(h, p, &para.attrs).map_err(refused)?;
@@ -208,39 +299,89 @@ impl Env {
     /// refusal or failure there is false: the real run decides. shown
     /// are the addresses read shows (readStory); tables the tables the html
     /// sent back (splitStoryTables).
-    pub(crate) fn story_unchanged(self: &Rc<Self>, part: &str, paras: &[Para], opt: &docx_build::Options, shown: &BTreeMap<String, String>, tables: &StoryTables) -> bool {
-        let Ok(root) = self.story_root(part) else { return false };
+    pub(crate) fn story_unchanged(
+        self: &Rc<Self>,
+        part: &str,
+        paras: &[Para],
+        opt: &docx_build::Options,
+        shown: &BTreeMap<String, String>,
+        tables: &StoryTables,
+    ) -> bool {
+        let Ok(root) = self.story_root(part) else {
+            return false;
+        };
         let orig = root.bytes();
         let Some(copy) = ooxml_tree::parse(&orig).ok().and_then(|doc| doc.root()) else {
             return false;
         };
-        let Ok(mut lists) = self.story_lists(paras, Some(Rc::new(|_, _| Err(gostd::errorf!("ops: a new list is never unchanged"))))) else {
+        let Ok(mut lists) = self.story_lists(
+            paras,
+            Some(Rc::new(|_, _| {
+                Err(gostd::errorf!("ops: a new list is never unchanged"))
+            })),
+        ) else {
             return false;
         };
         let private = Rc::new(Env {
             mode: ChangeMode(MODE_DIRECT.into()),
-            rev: Some(docx_revise::new(&self.author, self.now, docx_revise::Mode::Direct)),
+            rev: Some(docx_revise::new(
+                &self.author,
+                self.now,
+                docx_revise::Mode::Direct,
+            )),
             deleted: Default::default(),
             created: Default::default(),
             ..(**self).clone()
         });
         let link = self.existing_link(part);
-        let opt = build::Options { complex_fields: false, link: Some(link.clone()), link_anchor: Some(build::link_splitter(self.work(), part)), ..opt.clone() };
+        let opt = build::Options {
+            complex_fields: false,
+            link: Some(link.clone()),
+            link_anchor: Some(build::link_splitter(self.work(), part)),
+            ..opt.clone()
+        };
         let h = ooxml_edit::private(&docx_edit::format(), copy);
-        private.fill_story(&h, part, copy, paras, &opt, &mut lists, false, Some(link), shown, tables).is_ok()
+        private
+            .fill_story(
+                &h,
+                part,
+                copy,
+                paras,
+                &opt,
+                &mut lists,
+                false,
+                Some(link),
+                shown,
+                tables,
+            )
+            .is_ok()
             && private.reviser().finish().is_ok()
             && copy.bytes() == orig
     }
 
     /// trackStory lays a tracked story replacement out (see setStory); make
     /// may be None when paras is empty.
-    pub(crate) fn track_story(&self, h: &Rc<ooxml_edit::Handle>, olds: &[Node], paras: &[Para], make: Option<MakeFn>) -> gostd::Result<()> {
-        let old_ps: Vec<Node> = olds.iter().copied().filter(|o| model::is_w(*o, "p")).collect();
+    pub(crate) fn track_story(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        olds: &[Node],
+        paras: &[Para],
+        make: Option<MakeFn>,
+    ) -> gostd::Result<()> {
+        let old_ps: Vec<Node> = olds
+            .iter()
+            .copied()
+            .filter(|o| model::is_w(*o, "p"))
+            .collect();
         for (i, &o) in old_ps.iter().enumerate() {
             expand_simple_fields(h, o)?;
             if let Err(err) = self.reviser().delete_content(h, o) {
                 if err.is(&docx_revise::err_structured_tag()) {
-                    return Err(reject("refused_in_mode", "html", "a paragraph of the current story holds a content control, which a tracked deletion cannot hold; use a direct plan"));
+                    return Err(reject(
+                        "refused_in_mode",
+                        "html",
+                        "a paragraph of the current story holds a content control, which a tracked deletion cannot hold; use a direct plan",
+                    ));
                 }
                 return Err(err);
             }
@@ -297,9 +438,18 @@ impl Env {
     /// footer op made it (titlePage) and the section has no first-page
     /// header or footer left, through h (a tracked section property change
     /// in track mode, which goes again with the one that made it).
-    pub(crate) fn drop_title_page(&self, h: &Rc<ooxml_edit::Handle>, sect: Node) -> gostd::Result<()> {
-        let Some(t) = model::child_w(sect, "titlePg") else { return Ok(()) };
-        if !self.work().implied(t) || story_ref(sect, &header_story(), "first").is_some() || story_ref(sect, &footer_story(), "first").is_some() {
+    pub(crate) fn drop_title_page(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        sect: Node,
+    ) -> gostd::Result<()> {
+        let Some(t) = model::child_w(sect, "titlePg") else {
+            return Ok(());
+        };
+        if !self.work().implied(t)
+            || story_ref(sect, &header_story(), "first").is_some()
+            || story_ref(sect, &footer_story(), "first").is_some()
+        {
             return Ok(());
         }
         self.reviser().property(h, sect, &mut || h.remove_node(t))?;
@@ -323,7 +473,12 @@ impl Env {
             Some(part) => part,
             None => {
                 let part = "/word/settings.xml";
-                ws.add_part(ctypes::REL_SETTINGS, ctypes::CT_WORDPROCESSINGML_SETTINGS, part, EMPTY_SETTINGS)?;
+                ws.add_part(
+                    ctypes::REL_SETTINGS,
+                    ctypes::CT_WORDPROCESSINGML_SETTINGS,
+                    part,
+                    EMPTY_SETTINGS,
+                )?;
                 part.to_string()
             }
         };
@@ -363,7 +518,13 @@ impl Env {
     /// target, or None when it has none.
     pub(crate) fn find_link(&self, part: &str, target: &str) -> gostd::Result<Option<String>> {
         let rels = self.work().package().rels(part)?;
-        Ok(rels.all().into_iter().find(|r| ctypes::is(&r.type_, ctypes::REL_HYPERLINK) && r.external() && r.target == target).map(|r| r.id))
+        Ok(rels
+            .all()
+            .into_iter()
+            .find(|r| {
+                ctypes::is(&r.type_, ctypes::REL_HYPERLINK) && r.external() && r.target == target
+            })
+            .map(|r| r.id))
     }
 
     /// existingLink returns a Link that names the external hyperlink
@@ -371,7 +532,10 @@ impl Env {
     /// changing nothing; another target is an error.
     pub(crate) fn existing_link(&self, part: &str) -> LinkFn {
         let (env, part) = (self.clone(), part.to_string());
-        Rc::new(move |target: &str| env.find_link(&part, target)?.ok_or_else(|| gostd::errorf!("ops: no relationship to {target}")))
+        Rc::new(move |target: &str| {
+            env.find_link(&part, target)?
+                .ok_or_else(|| gostd::errorf!("ops: no relationship to {target}"))
+        })
     }
 }
 
@@ -385,8 +549,13 @@ pub(crate) fn is_paragraph_or_marker(ch: Node) -> bool {
 /// the old story holds paragraphs and markers only, without content
 /// controls, and the html keeps no placeholder.
 pub(crate) fn trackable(olds: &[Node], paras: &[Para]) -> bool {
-    olds.iter().all(|&o| is_paragraph_or_marker(o) && !(model::is_w(o, "p") && docx_revise::content_blocker(o).is_err()))
-        && paras.iter().flat_map(|p| &p.atoms).all(|a| a.kind != html::AtomKind::AtomOpaque)
+    olds.iter().all(|&o| {
+        is_paragraph_or_marker(o)
+            && !(model::is_w(o, "p") && docx_revise::content_blocker(o).is_err())
+    }) && paras
+        .iter()
+        .flat_map(|p| &p.atoms)
+        .all(|a| a.kind != html::AtomKind::AtomOpaque)
 }
 
 impl Env {
@@ -395,14 +564,20 @@ impl Env {
     /// even-page header or footer left. Direct only: the setting is not
     /// tracked.
     pub(crate) fn drop_even_and_odd(&self) -> gostd::Result<()> {
-        let Some(part) = self.settings_part() else { return Ok(()) };
+        let Some(part) = self.settings_part() else {
+            return Ok(());
+        };
         let root = self.story_root(&part)?;
-        let Some(e) = model::child_w(root, "evenAndOddHeaders").filter(|e| self.work().implied(*e)) else {
+        let Some(e) = model::child_w(root, "evenAndOddHeaders").filter(|e| self.work().implied(*e))
+        else {
             return Ok(());
         };
         let (_, x) = self.main()?;
         let even = |s, c: &Chrome| story_ref(s, c, "even").is_some();
-        if docx_view::sect_pr_nodes(&x).into_iter().any(|s| even(s, &header_story()) || even(s, &footer_story())) {
+        if docx_view::sect_pr_nodes(&x)
+            .into_iter()
+            .any(|s| even(s, &header_story()) || even(s, &footer_story()))
+        {
             return Ok(());
         }
         self.work().core().part(&part)?.remove_node(e)
@@ -415,20 +590,36 @@ impl Env {
     /// lists of one data-list one definition). A list attribute that cannot
     /// hold is refused at it (html@<attribute>). newList writes a definition
     /// (nil: build.NewListIn of the workspace).
-    pub(crate) fn story_lists(&self, paras: &[Para], new_list: Option<Rc<docx_build::NewListFn>>) -> gostd::Result<docx_build::Lists> {
-        let story: Vec<html::ParaAttrs> = paras.iter().filter(|p| p.attrs.list.ok).map(|p| p.attrs.clone()).collect();
+    pub(crate) fn story_lists(
+        &self,
+        paras: &[Para],
+        new_list: Option<Rc<docx_build::NewListFn>>,
+    ) -> gostd::Result<docx_build::Lists> {
+        let story: Vec<html::ParaAttrs> = paras
+            .iter()
+            .filter(|p| p.attrs.list.ok)
+            .map(|p| p.attrs.clone())
+            .collect();
         let mut lists = build::Lists::default();
         lists.new = Some(new_list.unwrap_or_else(|| build::new_list_in(self.work())));
         if story.is_empty() {
             return Ok(lists);
         }
-        let planned = lists.join(&story, &model::load_numbering(&self.read_model())).and_then(|rest| lists.plan(&[rest]));
+        let planned = lists
+            .join(&story, &model::load_numbering(&self.read_model()))
+            .and_then(|rest| lists.plan(&[rest]));
         match planned {
             Ok(()) => Ok(lists),
-            Err(err) => Err(match err.with_as(|at: &build::AttributeError| at.attr.clone()) {
-                Some(attr) => reject("invalid_operation", &format!("html@{attr}"), err.to_string()),
-                None => build_rejection(&err, "html"),
-            }),
+            Err(err) => Err(
+                match err.with_as(|at: &build::AttributeError| at.attr.clone()) {
+                    Some(attr) => reject(
+                        "invalid_operation",
+                        &format!("html@{attr}"),
+                        err.to_string(),
+                    ),
+                    None => build_rejection(&err, "html"),
+                },
+            ),
         }
     }
 }
@@ -449,16 +640,33 @@ pub(crate) fn title_page_on(sect: Node) -> bool {
 /// giving read's form. An entry of tabled, the content of a table the
 /// html sends back (keptTableRefs), is invalid_operation: the table is
 /// kept as sent. Any other entry is left for accountFor.
-pub(crate) fn story_deletes(op: &str, del: &[String], shown: &BTreeMap<String, String>, tabled: &[String]) -> gostd::Result<Vec<String>> {
+pub(crate) fn story_deletes(
+    op: &str,
+    del: &[String],
+    shown: &BTreeMap<String, String>,
+    tabled: &[String],
+) -> gostd::Result<Vec<String>> {
     let mut out = Vec::with_capacity(del.len());
     for (i, d) in del.iter().enumerate() {
         let d = canonical_content_ref(d);
         let field = format!("delete[{i}]");
         if let Some(ref_) = shown.get(&d).filter(|r| **r != d) {
-            return Err(reject("not_found", &field, format!("delete lists {d}, which read shows as {ref_}: name each equation and placeholder as read shows it")));
+            return Err(reject(
+                "not_found",
+                &field,
+                format!(
+                    "delete lists {d}, which read shows as {ref_}: name each equation and placeholder as read shows it"
+                ),
+            ));
         }
         if tabled.contains(&d) {
-            return Err(reject("invalid_operation", &field, format!("delete lists {d}, which is inside a table the html sends back: {op} keeps a table as read shows it, its content included, and does not change it; leave {d} out of delete")));
+            return Err(reject(
+                "invalid_operation",
+                &field,
+                format!(
+                    "delete lists {d}, which is inside a table the html sends back: {op} keeps a table as read shows it, its content included, and does not change it; leave {d} out of delete"
+                ),
+            ));
         }
         out.push(d);
     }
@@ -474,12 +682,23 @@ impl Env {
     /// returns what read shows of the story and its part (readStory), None
     /// when the section has no story of that kind or it cannot be read; the
     /// operation then goes on as without this check.
-    pub(crate) fn sent_back_as_read(&self, sect: Node, c: &Chrome, kind: &str, src: &str, del: &[String]) -> (docx_view::Story, Option<String>, bool) {
+    pub(crate) fn sent_back_as_read(
+        &self,
+        sect: Node,
+        c: &Chrome,
+        kind: &str,
+        src: &str,
+        del: &[String],
+    ) -> (docx_view::Story, Option<String>, bool) {
         let nothing = || (docx_view::Story::default(), None, false);
-        let Some(part) = story_ref(sect, c, kind).and_then(|ref_| self.story_part(ref_).ok().flatten()) else {
+        let Some(part) =
+            story_ref(sect, c, kind).and_then(|ref_| self.story_part(ref_).ok().flatten())
+        else {
             return nothing();
         };
-        let Ok(read) = self.read_story(&part) else { return nothing() };
+        let Ok(read) = self.read_story(&part) else {
+            return nothing();
+        };
         let same = del.is_empty()
             && !read.blank
             && src == read.html
@@ -497,13 +716,18 @@ fn kept_atoms(paras: &[Para]) -> impl Iterator<Item = &html::Atom> {
 
 /// ref_of is the address of the existing content atom a sends back.
 fn ref_of(a: &html::Atom) -> String {
-    a.atom_object.as_ref().map(|o| o.ref_.clone()).unwrap_or_default()
+    a.atom_object
+        .as_ref()
+        .map(|o| o.ref_.clone())
+        .unwrap_or_default()
 }
 
 /// keptPlaceholderIn returns the address of the first placeholder paras
 /// send back (an existing one kept by its data-ref), None for none.
 pub(crate) fn kept_placeholder_in(paras: &[Para]) -> Option<String> {
-    kept_atoms(paras).find(|a| a.kind == html::AtomKind::AtomOpaque).map(ref_of)
+    kept_atoms(paras)
+        .find(|a| a.kind == html::AtomKind::AtomOpaque)
+        .map(ref_of)
 }
 
 #[cfg(test)]
@@ -513,15 +737,33 @@ mod tests {
     /// delete names a story's content as read shows it (ruling B42).
     #[test]
     fn deletes_as_read_shows() {
-        let shown = BTreeMap::from([("opaque:1".to_string(), "0000000A/opaque:1".to_string()), ("opaque:2".to_string(), "opaque:2".to_string())]);
+        let shown = BTreeMap::from([
+            ("opaque:1".to_string(), "0000000A/opaque:1".to_string()),
+            ("opaque:2".to_string(), "opaque:2".to_string()),
+        ]);
         let tabled = ["opaque:2".to_string()];
-        let del = |d: &str, tabled: &[String]| story_deletes("header.set", &[d.to_string()], &shown, tabled).map_err(|e| rejection(&e).unwrap());
-        assert_eq!(del("0000000a/opaque:1", &[]).unwrap(), ["0000000A/opaque:1"]);
+        let del = |d: &str, tabled: &[String]| {
+            story_deletes("header.set", &[d.to_string()], &shown, tabled)
+                .map_err(|e| Box::new(rejection(&e).unwrap()))
+        };
+        assert_eq!(
+            del("0000000a/opaque:1", &[]).unwrap(),
+            ["0000000A/opaque:1"]
+        );
         assert_eq!(del("opaque:2", &[]).unwrap(), ["opaque:2"]);
         assert_eq!(del("opaque:9", &[]).unwrap(), ["opaque:9"]);
         let wide = del("opaque:1", &[]).unwrap_err();
-        assert_eq!((wide.code.as_str(), wide.field.as_str()), ("not_found", "delete[0]"));
-        assert_eq!(wide.msg, "delete lists opaque:1, which read shows as 0000000A/opaque:1: name each equation and placeholder as read shows it");
-        assert_eq!(del("opaque:2", &tabled).unwrap_err().code, "invalid_operation");
+        assert_eq!(
+            (wide.code.as_str(), wide.field.as_str()),
+            ("not_found", "delete[0]")
+        );
+        assert_eq!(
+            wide.msg,
+            "delete lists opaque:1, which read shows as 0000000A/opaque:1: name each equation and placeholder as read shows it"
+        );
+        assert_eq!(
+            del("opaque:2", &tabled).unwrap_err().code,
+            "invalid_operation"
+        );
     }
 }

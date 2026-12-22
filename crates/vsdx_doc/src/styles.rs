@@ -3,7 +3,6 @@ use gostd::strconv::atoi;
 use ooxml_tree::Node;
 use std::rc::Rc;
 
-
 /// StyleSheet is one StyleSheet of document.xml: its ID, names, the
 /// parent style IDs of its three categories (absent parents are
 /// HasLine etc. false) and its node, whose cells and sections the
@@ -129,7 +128,9 @@ impl Document {
         let Some(root) = doc.root().filter(|root| root.local() == "Properties") else {
             return self.note(&part, "not a Properties part");
         };
-        let prop = root.elements_seq().find(|p| p.local() == "property" && p.attr("name").is_some_and(|v| v == "RecalcDocument"));
+        let prop = root.elements_seq().find(|p| {
+            p.local() == "property" && p.attr("name").is_some_and(|v| v == "RecalcDocument")
+        });
         let Some(val) = prop.and_then(|p| p.elements_seq().find(|v| v.local() == "bool")) else {
             return;
         };

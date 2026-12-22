@@ -41,7 +41,11 @@ pub(crate) fn split_cell(xml: &str) -> gostd::Result<CellParts<'_>> {
         Ok(n) if n.is_element() && n.local(xml) == "c" => n,
         _ => bail!("edit: not a <c> element"),
     };
-    let mut out = CellParts { name: n.name(xml), attrs: tag_attrs(xml, n), children: Vec::new() };
+    let mut out = CellParts {
+        name: n.name(xml),
+        attrs: tag_attrs(xml, n),
+        children: Vec::new(),
+    };
     if n.kind == Kind::EmptyTag {
         return Ok(out);
     }
@@ -50,7 +54,10 @@ pub(crate) fn split_cell(xml: &str) -> gostd::Result<CellParts<'_>> {
         let c = ooxml_xmlscan::next(xml, i).map_err(|_| err_lex())?;
         if c.is_element() {
             let (_, end) = ooxml_xmlscan::element_end(xml, c).map_err(|_| err_lex())?;
-            out.children.push(CellChild { local: c.local(xml), xml: slice(xml, c.start, end).into() });
+            out.children.push(CellChild {
+                local: c.local(xml),
+                xml: slice(xml, c.start, end).into(),
+            });
             i = end;
         } else if c.kind == Kind::EndTag {
             return Ok(out);
@@ -63,7 +70,9 @@ pub(crate) fn split_cell(xml: &str) -> gostd::Result<CellParts<'_>> {
 
 /// tag_attrs returns the attributes of tag n of xml, values decoded.
 fn tag_attrs(xml: &str, n: ooxml_xmlscan::Token) -> Vec<(&str, Cow<'_, str>)> {
-    ooxml_xmlscan::attrs(xml, n).map(|a| (a.name(xml), a.value(xml))).collect()
+    ooxml_xmlscan::attrs(xml, n)
+        .map(|a| (a.name(xml), a.value(xml)))
+        .collect()
 }
 
 impl<'a> CellParts<'a> {
@@ -123,7 +132,10 @@ impl<'a> CellParts<'a> {
                 self.children.remove(i);
             }
             Some(i) => self.children[i].xml = xml.into(),
-            None if !xml.is_empty() => self.children.push(CellChild { local, xml: xml.into() }),
+            None if !xml.is_empty() => self.children.push(CellChild {
+                local,
+                xml: xml.into(),
+            }),
             None => {}
         }
     }
@@ -141,14 +153,22 @@ pub(crate) fn open_tag(mut x: String) -> String {
 impl Sheet {
     /// emptyCell is the <c r> of (row, col) in this sheet's prefix.
     pub(crate) fn empty_cell(&self, row: i64, col: i64) -> String {
-        format!("<{}c r=\"{}{row}\"/>", self.layout().prefix, xlsx_formula::column_name(col))
+        format!(
+            "<{}c r=\"{}{row}\"/>",
+            self.layout().prefix,
+            xlsx_formula::column_name(col)
+        )
     }
 
     /// current returns the cell's XML, or an empty <c r> when it does not
     /// exist.
     pub(crate) fn current(&self, row: i64, col: i64) -> gostd::Result<(EditCell, String)> {
         let c = self.cell(row, col)?;
-        let xml = if c.exists { c.xml.clone() } else { self.empty_cell(row, col) };
+        let xml = if c.exists {
+            c.xml.clone()
+        } else {
+            self.empty_cell(row, col)
+        };
         Ok((c, xml))
     }
 
@@ -211,7 +231,10 @@ impl Sheet {
     pub fn set_cached_value(&self, row: i64, col: i64, t: &str, v: &str) -> gostd::Result<()> {
         let c = self.cell(row, col)?;
         if !c.exists || !c.raw.f.present {
-            bail!("edit: {}{row} holds no formula", xlsx_formula::column_name(col));
+            bail!(
+                "edit: {}{row} holds no formula",
+                xlsx_formula::column_name(col)
+            );
         }
         let mut parts = split_cell(&c.xml).map_err(|e| self.unreadable(&e))?;
         if t.is_empty() {
@@ -276,7 +299,11 @@ impl Sheet {
         for k in ["f", "v", "is"] {
             parts.put(k, String::new());
         }
-        let keep = !parts.children.is_empty() || parts.attrs.iter().any(|(name, value)| *name != "r" && !(*name == "s" && value == "0"));
+        let keep = !parts.children.is_empty()
+            || parts
+                .attrs
+                .iter()
+                .any(|(name, value)| *name != "r" && !(*name == "s" && value == "0"));
         let out = if keep { parts.join()? } else { String::new() };
         self.set_cell_over(&c, &out, true)
     }
@@ -290,7 +317,10 @@ impl Sheet {
     pub fn set_formula_text(&self, row: i64, col: i64, text: &str) -> gostd::Result<()> {
         let c = self.cell(row, col)?;
         if !c.exists || !c.raw.f.present {
-            bail!("edit: {}{row} holds no formula", xlsx_formula::column_name(col));
+            bail!(
+                "edit: {}{row} holds no formula",
+                xlsx_formula::column_name(col)
+            );
         }
         let mut parts = split_cell(&c.xml).map_err(|e| self.unreadable(&e))?;
         let Some(i) = parts.child("f") else {

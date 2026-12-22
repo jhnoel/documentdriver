@@ -15,7 +15,10 @@ impl Tx {
     /// so a value written as shown is a no-op that touches no XML.
     pub(crate) fn write_picture(self: &Rc<Self>, h: &Handle, p: &PictureFields) -> Result<()> {
         if h.kind() != "pic" {
-            bail!("image, svg, crop, fit, fill_rect and locks are for pictures, not a {}", pptx_ops_edit::kind_name(&h.kind()));
+            bail!(
+                "image, svg, crop, fit, fill_rect and locks are for pictures, not a {}",
+                pptx_ops_edit::kind_name(&h.kind())
+            );
         }
         if p.image.set || p.svg.set {
             self.write_media(h, p)?;
@@ -28,7 +31,8 @@ impl Tx {
                 bail!(wrap e; "crop: {e}: {}", cur.reason());
             };
             if p.crop.set {
-                want.crop = Some(percents(p.crop.v).map_err(|err| errorf!(wrap err; "crop: {err}"))?);
+                want.crop =
+                    Some(percents(p.crop.v).map_err(|err| errorf!(wrap err; "crop: {err}"))?);
             }
             if p.fit.set {
                 // A new stretch is written as PowerPoint writes an uncropped
@@ -39,7 +43,9 @@ impl Tx {
                 want.fit = p.fit.v.clone();
             }
             if p.fill_rect.set {
-                want.fill_rect = Some(percents(p.fill_rect.v).map_err(|err| errorf!(wrap err; "fill_rect: {err}"))?);
+                want.fill_rect = Some(
+                    percents(p.fill_rect.v).map_err(|err| errorf!(wrap err; "fill_rect: {err}"))?,
+                );
             }
             set(h, &c, &want)?;
         }
@@ -69,14 +75,24 @@ impl Tx {
     /// the picture no longer uses is removed when nothing else refers to it.
     pub(crate) fn write_media(self: &Rc<Self>, h: &Handle, p: &PictureFields) -> Result<()> {
         let slide = h.ref_().part();
-        let refs = Rc::new(MediaRefs { t: self.clone(), slide: slide.clone() });
+        let refs = Rc::new(MediaRefs {
+            t: self.clone(),
+            slide: slide.clone(),
+        });
         let (img, svg) = (pptx_ops_prop::image(refs.clone()), pptx_ops_prop::svg(refs));
         let cur_svg = (svg.read)(h, 0).get().unwrap_or_default();
-        if p.image.set && !p.svg.set && !cur_svg.is_empty() && (img.read)(h, 0).get().as_ref() != Some(&p.image.v) {
-            bail!("image: the picture shows svg {cur_svg}, whose fallback image is replaced; give svg too (a new SVG, {cur_svg} to keep it, or none)");
+        if p.image.set
+            && !p.svg.set
+            && !cur_svg.is_empty()
+            && (img.read)(h, 0).get().as_ref() != Some(&p.image.v)
+        {
+            bail!(
+                "image: the picture shows svg {cur_svg}, whose fallback image is replaced; give svg too (a new SVG, {cur_svg} to keep it, or none)"
+            );
         }
         let old = self.embedded(h);
-        let fields: [(&Opt<String>, &Codec<String>, &str); 2] = [(&p.image, &img, "raster"), (&p.svg, &svg, "svg")];
+        let fields: [(&Opt<String>, &Codec<String>, &str); 2] =
+            [(&p.image, &img, "raster"), (&p.svg, &svg, "svg")];
         for (field, c, format) in fields {
             if !field.set {
                 continue;
@@ -85,11 +101,16 @@ impl Tx {
             if format == "svg" && want == "none" {
                 want.clear();
             }
-            if (c.read)(h, 0).get().is_some_and(|cur| (c.show)(&cur) == (c.show)(&want)) {
+            if (c.read)(h, 0)
+                .get()
+                .is_some_and(|cur| (c.show)(&cur) == (c.show)(&want))
+            {
                 continue;
             }
             if !want.is_empty() {
-                want = self.media_part(&want, format).map_err(|err| errorf!(wrap err; "{}: {err}", c.name))?;
+                want = self
+                    .media_part(&want, format)
+                    .map_err(|err| errorf!(wrap err; "{}: {err}", c.name))?;
             }
             set(h, c, &want)?;
         }
@@ -146,7 +167,10 @@ impl pptx_ops_prop::MediaRefs for MediaRefs {
             if r.external() || !ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_IMAGE) {
                 continue;
             }
-            if rels.target_part(&r).is_ok_and(|tp| gostd::strings::equal_fold(&tp, part)) {
+            if rels
+                .target_part(&r)
+                .is_ok_and(|tp| gostd::strings::equal_fold(&tp, part))
+            {
                 return Ok(r.id);
             }
         }
@@ -162,7 +186,10 @@ impl pptx_ops_prop::MediaRefs for MediaRefs {
 /// slide has, else its layout relationship's with image for slideLayout.
 pub(crate) fn image_rel_type(rels: &opc::Rels) -> Result<String> {
     let all = rels.all();
-    if let Some(r) = all.iter().find(|r| ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_IMAGE)) {
+    if let Some(r) = all
+        .iter()
+        .find(|r| ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_IMAGE))
+    {
         return Ok(r.type_.clone());
     }
     for r in &all {
@@ -172,7 +199,9 @@ pub(crate) fn image_rel_type(rels: &opc::Rels) -> Result<String> {
             return Ok(typ.to_string());
         }
     }
-    bail!("the image relationship type is not derivable: the slide has no image or layout relationship")
+    bail!(
+        "the image relationship type is not derivable: the slide has no image or layout relationship"
+    )
 }
 
 /// relTarget is part relative to the slide's folder, as PowerPoint writes
@@ -180,7 +209,11 @@ pub(crate) fn image_rel_type(rels: &opc::Rels) -> Result<String> {
 pub(crate) fn rel_target(slide: &str, part: &str) -> String {
     let dir = gostd::path::dir(slide);
     let dir = dir.trim_matches('/');
-    let from: Vec<&str> = if dir.is_empty() { Vec::new() } else { dir.split('/').collect() };
+    let from: Vec<&str> = if dir.is_empty() {
+        Vec::new()
+    } else {
+        dir.split('/').collect()
+    };
     let to: Vec<&str> = part.strip_prefix('/').unwrap_or(part).split('/').collect();
     let mut i = 0;
     while i < from.len() && i < to.len() - 1 && from[i] == to[i] {
@@ -195,15 +228,21 @@ impl Tx {
     /// format, or a local file whose bytes are, which is stored as a media
     /// part. format is "raster" (PNG, JPEG or GIF) or "svg".
     pub(crate) fn media_part(&self, v: &str, format: &str) -> Result<String> {
-        let name = if v.starts_with('/') { v.to_string() } else { format!("/{v}") };
+        let name = if v.starts_with('/') {
+            v.to_string()
+        } else {
+            format!("/{v}")
+        };
         let in_deck = v.starts_with('/') && self.pkg.has(&name);
         let data = if in_deck {
-            if std::fs::metadata(v).is_ok() {
+            if std::fs::metadata(gostd::os::path(v)).is_ok() {
                 bail!("{} names both a part of the deck and a local file", q(v));
             }
             self.pkg.part(&name)?.bytes()?
         } else {
-            gostd::os::read_file(v).map_err(|err| errorf!(wrap err; "not a part of the deck, and not a readable file: {err}"))?
+            gostd::os::read_file(v).map_err(
+                |err| errorf!(wrap err; "not a part of the deck, and not a readable file: {err}"),
+            )?
         };
         let f = pptx_derive::sniff_image(&data);
         if format == "svg" && f != "svg" {
@@ -233,10 +272,17 @@ impl Tx {
     /// with the content type Default for its extension added when the deck
     /// has none.
     pub(crate) fn store_media(&self, data: &[u8], format: &str) -> Result<String> {
-        let (ext, content_type) = pptx_derive::MEDIA_FORMATS.get(format).copied().unwrap_or_default();
+        let (ext, content_type) = pptx_derive::MEDIA_FORMATS
+            .get(format)
+            .copied()
+            .unwrap_or_default();
         self.media_index()?;
         let sum = gostd::hash::sha256(data);
-        let same = self.media.borrow().as_ref().and_then(|idx| idx.get(&sum).cloned());
+        let same = self
+            .media
+            .borrow()
+            .as_ref()
+            .and_then(|idx| idx.get(&sum).cloned());
         if let Some(p) = same
             && let Ok(pt) = self.pkg.part(&p)
             && pt.content_type().is_ok_and(|ct| ct == content_type)
@@ -247,17 +293,28 @@ impl Tx {
         // targets although the part is missing (a dangling relationship must
         // not come to point at the new part).
         let targets = self.rel_targets()?;
-        let n = self.pkg.names().iter().chain(&targets).filter_map(|name| media_number(name)).fold(0, i64::max);
+        let n = self
+            .pkg
+            .names()
+            .iter()
+            .chain(&targets)
+            .filter_map(|name| media_number(name))
+            .fold(0, i64::max);
         let name = format!("/ppt/media/image{}.{ext}", itoa(n.wrapping_add(1)));
         let ct = self.pkg.content_types()?;
         self.ws.declare_part(opc::CONTENT_TYPES_NAME);
         if ct.default(ext).is_none() {
             ct.set_default(ext, content_type)?;
-            self.added_defaults.borrow_mut().insert(gostd::strings::to_lower(ext), true);
+            self.added_defaults
+                .borrow_mut()
+                .insert(gostd::strings::to_lower(ext), true);
         }
         self.pkg.add_part(&name, data, content_type)?;
         self.ws.declare_part(&name);
-        self.media.borrow_mut().get_or_insert_default().insert(sum, name.clone());
+        self.media
+            .borrow_mut()
+            .get_or_insert_default()
+            .insert(sum, name.clone());
         Ok(name)
     }
 }
@@ -266,9 +323,12 @@ impl Tx {
 /// in any letter case; None for another name or an N past an int.
 fn media_number(name: &str) -> Option<i64> {
     const PREFIX: &str = "/ppt/media/image";
-    let rest = name.get(PREFIX.len()..).filter(|_| name[..PREFIX.len()].eq_ignore_ascii_case(PREFIX))?;
+    let rest = name
+        .get(PREFIX.len()..)
+        .filter(|_| name[..PREFIX.len()].eq_ignore_ascii_case(PREFIX))?;
     let (n, ext) = rest.split_once('.')?;
-    if ext.is_empty() || ext.contains('/') || n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()) {
+    if ext.is_empty() || ext.contains('/') || n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit())
+    {
         return None;
     }
     gostd::strconv::atoi(n).ok()
@@ -345,7 +405,9 @@ impl Tx {
         self.ws.declare_part(name);
         self.ws.declare_part(opc::CONTENT_TYPES_NAME);
         self.pkg.delete_part(name)?;
-        self.retired.borrow_mut().insert(opc::part_key(name), name.to_string());
+        self.retired
+            .borrow_mut()
+            .insert(opc::part_key(name), name.to_string());
         if let Some(media) = self.media.borrow_mut().as_mut() {
             media.retain(|_, p| p != name);
         }
@@ -361,7 +423,12 @@ impl Tx {
                 continue;
             };
             let rels = self.pkg.rels(&src)?;
-            out.extend(rels.all().iter().filter(|r| !r.external()).filter_map(|r| rels.target_part(r).ok()));
+            out.extend(
+                rels.all()
+                    .iter()
+                    .filter(|r| !r.external())
+                    .filter_map(|r| rels.target_part(r).ok()),
+            );
         }
         Ok(out)
     }
@@ -374,7 +441,12 @@ impl Tx {
                 continue;
             };
             let rels = self.pkg.rels(&src)?;
-            let to_part = |r: &opc::Relationship| !r.external() && rels.target_part(r).is_ok_and(|tp| gostd::strings::equal_fold(&tp, part));
+            let to_part = |r: &opc::Relationship| {
+                !r.external()
+                    && rels
+                        .target_part(r)
+                        .is_ok_and(|tp| gostd::strings::equal_fold(&tp, part))
+            };
             if rels.all().iter().any(to_part) {
                 return Ok(true);
             }
@@ -396,7 +468,12 @@ impl Tx {
         if ext.is_empty() || !self.added_defaults.borrow().contains_key(&ext) {
             return Ok(());
         }
-        if self.pkg.names().iter().any(|n| gostd::strings::equal_fold(&ext_of(n), &ext)) {
+        if self
+            .pkg
+            .names()
+            .iter()
+            .any(|n| gostd::strings::equal_fold(&ext_of(n), &ext))
+        {
             return Ok(());
         }
         let ct = self.pkg.content_types()?;
@@ -412,7 +489,10 @@ impl Tx {
 /// package's /_rels/.rels is "/").
 pub(crate) fn rels_source(name: &str) -> Option<String> {
     let (dir, file) = gostd::path::split(name);
-    let (dir, file) = (dir.strip_suffix("_rels/").filter(|d| d.ends_with('/'))?, file.strip_suffix(".rels")?);
+    let (dir, file) = (
+        dir.strip_suffix("_rels/").filter(|d| d.ends_with('/'))?,
+        file.strip_suffix(".rels")?,
+    );
     Some(format!("{dir}{file}"))
 }
 
@@ -423,13 +503,20 @@ mod tests {
     #[test]
     fn relates_part_names() {
         for (slide, part, want) in [
-            ("/ppt/slides/slide1.xml", "/ppt/media/image3.png", "../media/image3.png"),
+            (
+                "/ppt/slides/slide1.xml",
+                "/ppt/media/image3.png",
+                "../media/image3.png",
+            ),
             ("/ppt/slides/slide1.xml", "/ppt/slides/x.png", "x.png"),
             ("/slide.xml", "/ppt/media/a.png", "ppt/media/a.png"),
         ] {
             assert_eq!(rel_target(slide, part), want);
         }
-        assert_eq!(rels_source("/ppt/slides/_rels/slide1.xml.rels").as_deref(), Some("/ppt/slides/slide1.xml"));
+        assert_eq!(
+            rels_source("/ppt/slides/_rels/slide1.xml.rels").as_deref(),
+            Some("/ppt/slides/slide1.xml")
+        );
         assert_eq!(rels_source("/_rels/.rels").as_deref(), Some("/"));
         assert_eq!(rels_source("/ppt/slides/slide1.xml"), None);
     }
@@ -455,7 +542,10 @@ mod tests {
     #[test]
     fn words_file_faults_as_go() {
         let msg = |p: &str| gostd::os::read_file(p).map(|_| ()).unwrap_err().to_string();
-        assert_eq!(msg("no/such.png"), "open no/such.png: no such file or directory");
+        assert_eq!(
+            msg("no/such.png"),
+            "open no/such.png: no such file or directory"
+        );
         assert_eq!(msg("a\0b"), "open a\0b: invalid argument");
     }
 }

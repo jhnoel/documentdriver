@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// BookmarkAdd is bookmark.add (docxdriver's bookmark_add).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct BookmarkAdd {
     #[tag(json = "at")]
     pub at: ParagraphAddress,
@@ -44,6 +43,14 @@ impl BookmarkAdd {
         let known = env.bookmarks()?;
         unused_name(&known, &self.name, "name", None)?;
         let id = env.work().bookmark_id()?;
-        env.place_bookmark(&part, p, &pid, &id, &self.name, self.select.as_ref(), self.occurrence.as_ref())
+        env.place_bookmark(
+            &part,
+            p,
+            &pid,
+            &id,
+            &self.name,
+            self.select.as_ref(),
+            self.occurrence.as_ref(),
+        )
     }
 }

@@ -68,33 +68,52 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
     }
     check_page_value(page, "--page", vsdx_vsd::KIND_PAGE)?;
     if out.is_empty() {
-        return Err(cli::err!(cli::CODE_USAGE, "--out", "render needs -o, the PNG to write").into());
+        return Err(cli::err!(
+            cli::CODE_USAGE,
+            "--out",
+            "render needs -o, the PNG to write"
+        )
+        .into());
     }
     let mut scale = render::DEFAULT_SCALE;
     if p.has("scale") {
-        scale = render::parse_scale(p.get("scale")).map_err(|err| cli::wrap(cli::CODE_USAGE, "--scale", err))?;
+        scale = render::parse_scale(p.get("scale"))
+            .map_err(|err| cli::wrap(cli::CODE_USAGE, "--scale", err))?;
     }
-    let overlay = render::parse_overlay(p.get("overlay")).map_err(|err| cli::wrap(cli::CODE_USAGE, "--overlay", err))?;
+    let overlay = render::parse_overlay(p.get("overlay"))
+        .map_err(|err| cli::wrap(cli::CODE_USAGE, "--overlay", err))?;
     let input = gostd::os::read_file(&p.args[0]).map_err(|err| cli::wrap(cli::CODE_IO, "", err))?;
     let info = vsdx_read::locate(&input, page).map_err(operation_failed)?;
     let (mut img, renderer, notes) = draw_page(p, &input, &info, scale)?;
     let mut key = Vec::new();
     if overlay.ids || overlay.sites || overlay.glue {
-        let marks = page_marks(&input, &info.page, &id_list(p.get("ids")), overlay.sites).map_err(operation_failed)?;
+        let marks = page_marks(&input, &info.page, &id_list(p.get("ids")), overlay.sites)
+            .map_err(operation_failed)?;
         key = render::draw(&mut img, info.w, info.h, &marks, overlay);
     }
     let mut png = Vec::new();
     render::encode_png(&mut png, &img)?;
-    write_file(out, &png).map_err(|err| cli::err!(cli::CODE_IO, "--out", "write the picture: {err}"))?;
+    write_file(out, &png)
+        .map_err(|err| cli::err!(cli::CODE_IO, "--out", "write the picture: {err}"))?;
     let result = render::RenderResult {
         saved: out.to_string(),
         px: [img.bounds().dx(), img.bounds().dy()],
-        size: [geom::format_num(info.w).into(), geom::format_num(info.h).into()],
+        size: [
+            geom::format_num(info.w).into(),
+            geom::format_num(info.h).into(),
+        ],
         scale,
         key,
         ..Default::default()
     };
-    p.write_result(stdout, &cli::marshal(&RenderResult { result, renderer, notes })?)
+    p.write_result(
+        stdout,
+        &cli::marshal(&RenderResult {
+            result,
+            renderer,
+            notes,
+        })?,
+    )
 }
 
 /// The error of a page that cannot be drawn.
@@ -108,7 +127,9 @@ fn write_file(path: &str, b: &[u8]) -> Result<()> {
     opts.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o644);
-    let mut f = opts.open(path).map_err(|e| path_error("open", path, e))?;
+    let mut f = opts
+        .open(gostd::os::path(path))
+        .map_err(|e| path_error("open", path, e))?;
     f.write_all(b).map_err(|e| path_error("write", path, e))
 }
 
@@ -116,8 +137,7 @@ fn write_file(path: &str, b: &[u8]) -> Result<()> {
 /// the renderer that drew the picture ("libreoffice" or "svg") and the
 /// notes on what it left out (always empty for libreoffice, whose
 /// omissions are not known).
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
 pub(crate) struct RenderResult {
     #[tag(embed)]
     pub result: render::RenderResult,
@@ -140,18 +160,22 @@ pub(crate) fn draw_page(
         choice => choice,
     };
     if choice != "svg" {
-        let env = std::env::var_os("DD_SOFFICE").unwrap_or_default().to_string_lossy().into_owned();
+        let env = gostd::os::text(&std::env::var_os("DD_SOFFICE").unwrap_or_default());
         let mut started = render::new(&env);
         // auto takes LibreOffice only when DD_SOFFICE names a file
         // that exists; libreoffice tries it and reports the failure.
         if let Ok(renderer) = &started
             && choice == "auto"
             && !env.is_empty()
-            && !std::fs::metadata(&env).is_ok_and(|m| !m.is_dir())
+            && !std::fs::metadata(gostd::os::path(&env)).is_ok_and(|m| !m.is_dir())
         {
-            renderer
-                .close()
-                .map_err(|err| cli::err!(cli::CODE_IO, "", "remove the render's temporary files: {err}"))?;
+            renderer.close().map_err(|err| {
+                cli::err!(
+                    cli::CODE_IO,
+                    "",
+                    "remove the render's temporary files: {err}"
+                )
+            })?;
             started = Err(render::err_no_soffice());
         }
         match started {
@@ -166,19 +190,27 @@ pub(crate) fn draw_page(
         }
     }
     let (scene, mut notes) =
-        vsdx_read::page_scene(input, "", &info.page, &vsdx_read::Options::default()).map_err(operation_failed)?;
-    let (img, rnotes) =
-        render::rasterise(&scene, scale).map_err(|err| cli::wrap(cli::CODE_OPERATION_FAILED, "--scale", err))?;
+        vsdx_read::page_scene(input, "", &info.page, &vsdx_read::Options::default())
+            .map_err(operation_failed)?;
+    let (img, rnotes) = render::rasterise(&scene, scale)
+        .map_err(|err| cli::wrap(cli::CODE_OPERATION_FAILED, "--scale", err))?;
     for n in rnotes {
         let (at, reason, _) = gostd::strings::cut(&n, ": ");
-        notes.push(vsdx_read::Note { at: at.to_string(), reason: reason.to_string() });
+        notes.push(vsdx_read::Note {
+            at: at.to_string(),
+            reason: reason.to_string(),
+        });
     }
     Ok((img, "svg".to_string(), notes))
 }
 
 /// idList splits a comma-separated --ids value into trimmed addresses.
 pub(crate) fn id_list(value: &str) -> Vec<String> {
-    value.split([',', ' ']).filter(|id| !id.is_empty()).map(str::to_string).collect()
+    value
+        .split([',', ' '])
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// renderPage converts the drawing at file and rasterises the PDF page
@@ -187,7 +219,12 @@ pub(crate) fn id_list(value: &str) -> Vec<String> {
 /// so the raster of a smaller page is cut to info.W by info.H (see
 /// render.CropToPage). It refuses when the PDF page count is known and
 /// differs from the drawing's page count.
-pub(crate) fn render_page(renderer: &render::Renderer, file: &str, info: &vsdx_read::PageInfo, scale: f64) -> Result<RGBA> {
+pub(crate) fn render_page(
+    renderer: &render::Renderer,
+    file: &str,
+    info: &vsdx_read::PageInfo,
+    scale: f64,
+) -> Result<RGBA> {
     let pdf = renderer.convert(file, "drawing.vsdx", "", render::DEFAULT_TIMEOUT)?;
     let n = render::count_pages(&pdf);
     if n > 0 && n != info.count {
@@ -206,13 +243,25 @@ pub(crate) fn render_page(renderer: &render::Renderer, file: &str, info: &vsdx_r
 /// its ends, a shape by its box and rotation, with its sites when
 /// sites and a glue end for each glued connector end. An object with
 /// no box, path, site or glue end has nothing to mark and is left out.
-pub(crate) fn page_marks(input: &[u8], page: &str, ids: &[String], sites: bool) -> Result<Vec<render::Mark>> {
+pub(crate) fn page_marks(
+    input: &[u8],
+    page: &str,
+    ids: &[String],
+    sites: bool,
+) -> Result<Vec<render::Mark>> {
     let detail = if sites { "sites" } else { "" };
-    let opts = vsdx_read::Options { detail: detail.to_string(), ids: ids.to_vec(), ..Default::default() };
+    let opts = vsdx_read::Options {
+        detail: detail.to_string(),
+        ids: ids.to_vec(),
+        ..Default::default()
+    };
     let shown = vsdx_read::page_model(input, page, &opts)?;
     let mut marks = Vec::new();
     for o in shown.objects.borrow().iter() {
-        let mut mark = render::Mark { id: o.id.clone(), ..Default::default() };
+        let mut mark = render::Mark {
+            id: o.id.clone(),
+            ..Default::default()
+        };
         let (from, to) = (o.from.borrow(), o.to.borrow());
         if let (Some(from), Some(to)) = (&*from, &*to) {
             mark.path = vec![[from.x, from.y], [to.x, to.y]];
@@ -220,7 +269,12 @@ pub(crate) fn page_marks(input: &[u8], page: &str, ids: &[String], sites: bool) 
             mark.box_ = [b.x, b.y, b.w, b.h];
             mark.rot = b.rot;
         }
-        mark.sites = o.sites.borrow().iter().map(|site| [site.pt.x, site.pt.y]).collect();
+        mark.sites = o
+            .sites
+            .borrow()
+            .iter()
+            .map(|site| [site.pt.x, site.pt.y])
+            .collect();
         for (glue, end) in [(&o.from_glue, &from), (&o.to_glue, &to)] {
             if !glue.borrow().is_empty()
                 && let Some(end) = &**end
@@ -228,7 +282,11 @@ pub(crate) fn page_marks(input: &[u8], page: &str, ids: &[String], sites: bool) 
                 mark.ends.push([end.x, end.y]);
             }
         }
-        if mark.path.is_empty() && mark.box_ == [0.0; 4] && mark.sites.is_empty() && mark.ends.is_empty() {
+        if mark.path.is_empty()
+            && mark.box_ == [0.0; 4]
+            && mark.sites.is_empty()
+            && mark.ends.is_empty()
+        {
             continue;
         }
         marks.push(mark);
@@ -241,8 +299,12 @@ pub(crate) fn page_marks(input: &[u8], page: &str, ids: &[String], sites: bool) 
 /// operation_failed at -o (the picture that cannot be made), as xlsx
 /// --recalc is at --recalc without LibreOffice.
 pub(crate) fn renderer_error(err: &Error) -> cli::Error {
-    let hint = "install LibreOffice (and pdftoppm, mutool or gs) or set DD_SOFFICE, or use --renderer svg";
-    cli::Error { cause: Some(err.clone()), ..cli::err!(cli::CODE_OPERATION_FAILED, "-o", "{err}").with_hint(hint) }
+    let hint =
+        "install LibreOffice (and pdftoppm, mutool or gs) or set DD_SOFFICE, or use --renderer svg";
+    cli::Error {
+        cause: Some(err.clone()),
+        ..cli::err!(cli::CODE_OPERATION_FAILED, "-o", "{err}").with_hint(hint)
+    }
 }
 
 #[cfg(test)]

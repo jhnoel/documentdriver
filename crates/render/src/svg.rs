@@ -88,7 +88,10 @@ fn matrix(m: geom::Affine) -> String {
     if m == geom::identity() {
         return String::new();
     }
-    format!("matrix({})", [m.a, m.b, m.c, m.d, m.e, m.f].map(num6).join(" "))
+    format!(
+        "matrix({})",
+        [m.a, m.b, m.c, m.d, m.e, m.f].map(num6).join(" ")
+    )
 }
 
 /// WriteSVG writes the scene as a self-contained SVG document in
@@ -175,7 +178,9 @@ impl SvgWriter<'_> {
 
     /// text writes a text line as a text element of tspans.
     fn text(&mut self, it: &Item) {
-        let Some(t) = it.text.as_ref().filter(|t| !t.spans.is_empty()) else { return };
+        let Some(t) = it.text.as_ref().filter(|t| !t.spans.is_empty()) else {
+            return;
+        };
         self.str("    <text");
         self.attrs(&it.attrs);
         // One span: the viewer anchors it, with its own font metrics. Several
@@ -183,7 +188,11 @@ impl SvgWriter<'_> {
         // rasterisers (MuPDF) anchor every tspan of a line on its own.
         let starts = span_starts(t);
         let several = t.spans.len() > 1;
-        let (x, anchor) = if several { (starts[0], "start") } else { (t.x, t.anchor.as_str()) };
+        let (x, anchor) = if several {
+            (starts[0], "start")
+        } else {
+            (t.x, t.anchor.as_str())
+        };
         self.attr("x", &num(x));
         self.attr("y", &num(t.y));
         if !anchor.is_empty() && anchor != "start" {
@@ -262,8 +271,11 @@ impl SvgWriter<'_> {
 /// spanStarts returns where each span of a line starts, from the width
 /// tables and the line's anchor.
 pub(crate) fn span_starts(t: &TextLine) -> Vec<f64> {
-    let ws: Vec<f64> =
-        t.spans.iter().map(|sp| text_width(&sp.family, sp.bold, sp.italic, sp.size, &sp.text)).collect();
+    let ws: Vec<f64> = t
+        .spans
+        .iter()
+        .map(|sp| text_width(&sp.family, sp.bold, sp.italic, sp.size, &sp.text))
+        .collect();
     let mut width = 0.0;
     for w in &ws {
         width += w;

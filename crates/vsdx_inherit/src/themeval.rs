@@ -36,7 +36,10 @@ pub(crate) fn parse_theme_val(f: &str) -> Option<ThemeVal> {
     if args.is_empty() {
         return Some(tv);
     }
-    tv.def = args.strip_prefix(',').filter(|def| !def.is_empty())?.to_string();
+    tv.def = args
+        .strip_prefix(',')
+        .filter(|def| !def.is_empty())?
+        .to_string();
     tv.has_default = true;
     Some(tv)
 }
@@ -71,7 +74,11 @@ impl Resolver {
     /// formula other than F="Inh". It reports false when that formula is
     /// not a whole THEMEVAL formula (parseThemeVal), when no sheet stores
     /// one or when a Del="1" blocks the chain.
-    pub(crate) fn inherited_formula(&self, s: Option<&Shape>, k: &vsdx_sheet::Key) -> Option<ThemeVal> {
+    pub(crate) fn inherited_formula(
+        &self,
+        s: Option<&Shape>,
+        k: &vsdx_sheet::Key,
+    ) -> Option<ThemeVal> {
         s?;
         let master = self.master_shape(s);
         if let Some(sh) = master.as_ref().and_then(|m| m.own_sheet()) {
@@ -121,13 +128,25 @@ impl Resolver {
     /// tv has one (themeDefault); otherwise ThemeValue, when tv names no
     /// property or the cell's own (theme.PropOf), and fromTheme true. Any
     /// other property name is not derived.
-    pub(crate) fn inherited_theme_val(&self, s: Option<&Shape>, k: &vsdx_sheet::Key, tv: &ThemeVal) -> Result<(String, bool)> {
+    pub(crate) fn inherited_theme_val(
+        &self,
+        s: Option<&Shape>,
+        k: &vsdx_sheet::Key,
+        tv: &ThemeVal,
+    ) -> Result<(String, bool)> {
         if self.no_theme(s)? && tv.has_default {
-            let font = k.section == vsdx_vsd::SECTION_CHARACTER && k.cell == vsdx_vsd::CELL_CHAR_FONT;
-            let v = if font { font_default(&tv.def) } else { theme_default(&tv.def) };
+            let font =
+                k.section == vsdx_vsd::SECTION_CHARACTER && k.cell == vsdx_vsd::CELL_CHAR_FONT;
+            let v = if font {
+                font_default(&tv.def)
+            } else {
+                theme_default(&tv.def)
+            };
             return Ok((v?, false));
         }
-        let Some(prop) = vsdx_theme::prop_of(&k.section, &k.cell) else { bail!("theme property of {} not derived", k.cell) };
+        let Some(prop) = vsdx_theme::prop_of(&k.section, &k.cell) else {
+            bail!("theme property of {} not derived", k.cell)
+        };
         if !tv.name.is_empty() && tv.name != prop {
             bail!("THEMEVAL({}) in a {} cell not derived", q(&tv.name), k.cell);
         }
@@ -138,7 +157,11 @@ impl Resolver {
     /// ColorSchemeIndex or FontSchemeIndex is 0 (MS-VSDX 2.5.3.160). An
     /// index that cannot be derived is an error.
     pub(crate) fn no_theme(&self, s: Option<&Shape>) -> Result<bool> {
-        for name in [vsdx_theme::CELL_THEME_INDEX, vsdx_theme::CELL_COLOR_SCHEME, vsdx_theme::CELL_FONT_SCHEME] {
+        for name in [
+            vsdx_theme::CELL_THEME_INDEX,
+            vsdx_theme::CELL_COLOR_SCHEME,
+            vsdx_theme::CELL_FONT_SCHEME,
+        ] {
             if self.theme_index(s, name)? == 0 {
                 return Ok(true);
             }
@@ -173,7 +196,11 @@ pub(crate) fn theme_default(def: &str) -> Result<String> {
 /// corpus's THEMEVAL("LatinFont",21) caches "Arial" as the second of
 /// four faces, so it is not derived.
 pub(crate) fn font_default(def: &str) -> Result<String> {
-    match def.strip_prefix('"').and_then(|d| d.strip_suffix('"')).filter(|d| !d.contains('"')) {
+    match def
+        .strip_prefix('"')
+        .and_then(|d| d.strip_suffix('"'))
+        .filter(|d| !d.contains('"'))
+    {
         Some(face) => Ok(face.to_string()),
         None => bail!("THEMEVAL font default {} not derived", q(def)),
     }
@@ -182,8 +209,16 @@ pub(crate) fn font_default(def: &str) -> Result<String> {
 /// rgbLiteral parses s as RGB(r,g,b) with three integer literals from 0
 /// to 255.
 pub(crate) fn rgb_literal(s: &str) -> Option<vsdx_theme::RGB> {
-    let parts: Vec<&str> = s.strip_prefix("RGB(")?.strip_suffix(')')?.split(',').collect();
+    let parts: Vec<&str> = s
+        .strip_prefix("RGB(")?
+        .strip_suffix(')')?
+        .split(',')
+        .collect();
     let [r, g, b] = parts[..] else { return None };
-    let byte = |p| parse_uint(gostd::strings::trim_space(p), 10, 8).ok().map(|n| n as u8);
+    let byte = |p| {
+        parse_uint(gostd::strings::trim_space(p), 10, 8)
+            .ok()
+            .map(|n| n as u8)
+    };
     Some(vsdx_theme::RGB([byte(r)?, byte(g)?, byte(b)?]))
 }

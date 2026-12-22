@@ -20,12 +20,20 @@ pub(crate) fn over_limit(err: Error) -> Error {
 /// message is opc's wording (cli.Explain), the same in the four tools
 /// (rule R7).
 pub(crate) fn cannot_open(err: &Error) -> Error {
-    cli::Error { cause: Some(err.clone()), ..cli::Error::new(cli::CODE_INVALID_DOCUMENT, "", cli::explain(err)) }.into()
+    cli::Error {
+        cause: Some(err.clone()),
+        ..cli::Error::new(cli::CODE_INVALID_DOCUMENT, "", cli::explain(err))
+    }
+    .into()
 }
 
 /// unreadable is the error for a targeted sheet whose part cannot be read.
 pub(crate) fn unreadable(path: &str, sheet: &str, cause: Option<&Error>) -> Error {
-    let mut e = cli::err!(cli::CODE_UNREADABLE_TARGET, path, "sheet {sheet} cannot be read");
+    let mut e = cli::err!(
+        cli::CODE_UNREADABLE_TARGET,
+        path,
+        "sheet {sheet} cannot be read"
+    );
     if let Some(cause) = cause {
         e.detail = cause.to_string();
         e.cause = Some(cause.clone());
@@ -42,6 +50,17 @@ pub(crate) fn not_found(path: &str, what: &str) -> Error {
 /// badAddress maps a model.AddressError (or any address problem) to
 /// invalid_operation at path.
 pub(crate) fn bad_address(path: &str, err: &Error) -> Error {
-    let detail = err.with_as::<xlsx_model::AddressError, _>(|ae| ae.reason.clone()).unwrap_or_else(|| err.to_string());
-    cli::Error { detail, cause: Some(err.clone()), ..cli::Error::new(cli::CODE_INVALID_OPERATION, path, "the address cannot be used") }.into()
+    let detail = err
+        .with_as::<xlsx_model::AddressError, _>(|ae| ae.reason.clone())
+        .unwrap_or_else(|| err.to_string());
+    cli::Error {
+        detail,
+        cause: Some(err.clone()),
+        ..cli::Error::new(
+            cli::CODE_INVALID_OPERATION,
+            path,
+            "the address cannot be used",
+        )
+    }
+    .into()
 }

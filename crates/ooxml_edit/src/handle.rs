@@ -86,7 +86,11 @@ impl Handle {
     pub(crate) fn need(&self, i: usize, p: &Path) -> Result<Node> {
         match self.resolve(self.br[i], p)? {
             Some(n) => Ok(n),
-            None => Err(wrapf!(err_branch(), "{} has no {p} in branch {i}", self.label)),
+            None => Err(wrapf!(
+                err_branch(),
+                "{} has no {p} in branch {i}",
+                self.label
+            )),
         }
     }
 
@@ -98,7 +102,9 @@ impl Handle {
     /// SetAttr sets attribute name to value on the element at p in every
     /// branch. Setting the value an attribute already has changes nothing.
     pub fn set_attr(&self, p: &Path, name: &str, value: &str) -> Result<()> {
-        self.all(p)?.into_iter().try_for_each(|n| n.set_attr(name, value))
+        self.all(p)?
+            .into_iter()
+            .try_for_each(|n| n.set_attr(name, value))
     }
 
     /// RemoveAttr removes attribute name from the element at p in every
@@ -165,7 +171,12 @@ impl Handle {
     /// every path exists in its branch.
     pub fn apply_each(&self, edits: &[Vec<AttrEdit>]) -> Result<()> {
         if edits.len() != self.br.len() {
-            return Err(wrapf!(err_branch(), "{} edit lists for {} branches", edits.len(), self.br.len()));
+            return Err(wrapf!(
+                err_branch(),
+                "{} edit lists for {} branches",
+                edits.len(),
+                self.br.len()
+            ));
         }
         let mut changes = Vec::new();
         for (i, list) in edits.iter().enumerate() {
@@ -193,18 +204,31 @@ impl Handle {
     /// located runs loc in every branch, failing unless every branch has the
     /// element and it lies inside the branch element (and inside no element
     /// the format bounds below it). what names it in errors.
-    pub(crate) fn located(&self, loc: &mut dyn FnMut(Node) -> Option<Node>, what: &str) -> Result<Vec<Node>> {
+    pub(crate) fn located(
+        &self,
+        loc: &mut dyn FnMut(Node) -> Option<Node>,
+        what: &str,
+    ) -> Result<Vec<Node>> {
         let mut nodes = Vec::with_capacity(self.br.len());
         for (i, &b) in self.br.iter().enumerate() {
             let Some(n) = loc(b) else {
-                return Err(wrapf!(err_branch(), "{} has no {what} in branch {i}", self.label));
+                return Err(wrapf!(
+                    err_branch(),
+                    "{} has no {what} in branch {i}",
+                    self.label
+                ));
             };
             let mut p = n;
             while p != b {
                 if p != n && self.w.bounds(p) {
-                    return Err(errorf!("edit: {what} of {} is inside another object", self.label));
+                    return Err(errorf!(
+                        "edit: {what} of {} is inside another object",
+                        self.label
+                    ));
                 }
-                p = p.parent().ok_or_else(|| errorf!("edit: {what} of {} is outside branch {i}", self.label))?;
+                p = p.parent().ok_or_else(|| {
+                    errorf!("edit: {what} of {} is outside branch {i}", self.label)
+                })?;
             }
             nodes.push(n);
         }
@@ -214,14 +238,27 @@ impl Handle {
     /// SetAttrAt sets attribute name to value on the element loc finds in
     /// every branch (what names it in errors). It fails, changing nothing,
     /// unless every branch has it.
-    pub fn set_attr_at(&self, loc: &mut dyn FnMut(Node) -> Option<Node>, what: &str, name: &str, value: &str) -> Result<()> {
-        self.located(loc, what)?.into_iter().try_for_each(|n| n.set_attr(name, value))
+    pub fn set_attr_at(
+        &self,
+        loc: &mut dyn FnMut(Node) -> Option<Node>,
+        what: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<()> {
+        self.located(loc, what)?
+            .into_iter()
+            .try_for_each(|n| n.set_attr(name, value))
     }
 
     /// RemoveAttrAt removes attribute name, where present, from the element
     /// loc finds in every branch (what names it in errors). It fails, changing
     /// nothing, unless every branch has the element.
-    pub fn remove_attr_at(&self, loc: &mut dyn FnMut(Node) -> Option<Node>, what: &str, name: &str) -> Result<()> {
+    pub fn remove_attr_at(
+        &self,
+        loc: &mut dyn FnMut(Node) -> Option<Node>,
+        what: &str,
+        name: &str,
+    ) -> Result<()> {
         for n in self.located(loc, what)? {
             if n.attr(name).is_some() {
                 n.remove_attr(name);
@@ -234,12 +271,25 @@ impl Handle {
     /// of the element at p for which pick reports true, in every branch (what
     /// names the child in errors). Setting the value it already has changes
     /// nothing. It fails, changing nothing, unless every branch has the child.
-    pub fn set_child_attr(&self, p: &Path, pick: &mut dyn FnMut(Node) -> bool, what: &str, name: &str, value: &str) -> Result<()> {
+    pub fn set_child_attr(
+        &self,
+        p: &Path,
+        pick: &mut dyn FnMut(Node) -> bool,
+        what: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<()> {
         let mut kids = Vec::with_capacity(self.br.len());
         for (i, n) in self.all(p)?.into_iter().enumerate() {
             match n.elements_seq().find(|&c| pick(c)) {
                 Some(c) => kids.push(c),
-                None => return Err(wrapf!(err_branch(), "{} has no {what} in branch {i}", self.label)),
+                None => {
+                    return Err(wrapf!(
+                        err_branch(),
+                        "{} has no {what} in branch {i}",
+                        self.label
+                    ));
+                }
             }
         }
         kids.into_iter().try_for_each(|k| k.set_attr(name, value))
@@ -256,7 +306,11 @@ impl Handle {
             return Ok(());
         }
         if nodes.len() != self.br.len() {
-            return Err(wrapf!(err_branch(), "{} has {p} in only some branches", self.label));
+            return Err(wrapf!(
+                err_branch(),
+                "{} has {p} in only some branches",
+                self.label
+            ));
         }
         nodes.into_iter().try_for_each(Node::remove)
     }
@@ -292,7 +346,9 @@ impl Handle {
     /// namespace in scope there. It fails, changing nothing, unless every
     /// branch has the element.
     pub fn set_rel_attr(&self, p: &Path, local: &str, value: &str) -> Result<()> {
-        self.all(p)?.into_iter().try_for_each(|n| rel_attr(n, local, value))
+        self.all(p)?
+            .into_iter()
+            .try_for_each(|n| rel_attr(n, local, value))
     }
 }
 
@@ -301,16 +357,26 @@ impl Handle {
 /// their list's namespace in every OOXML vocabulary.
 pub(crate) fn ext_of(e: Node, lst: &Name, uri: &str) -> Option<Node> {
     let l = e.elements_seq().find(|&c| lst.matches(c))?;
-    l.elements_seq().find(|&x| lst.ns.is(x, "ext") && x.attr("uri").as_deref().unwrap_or("") == uri)
+    l.elements_seq()
+        .find(|&x| lst.ns.is(x, "ext") && x.attr("uri").as_deref().unwrap_or("") == uri)
 }
 
 impl Handle {
     /// ExtChild returns, for reading, the child named (space, local) of the
     /// extension with the given uri in the extension list lst of the element
     /// at p in branch i, or nil.
-    pub fn ext_child(&self, i: i64, p: &Path, lst: &Name, uri: &str, space: &str, local: &str) -> Option<Node> {
+    pub fn ext_child(
+        &self,
+        i: i64,
+        p: &Path,
+        lst: &Name,
+        uri: &str,
+        space: &str,
+        local: &str,
+    ) -> Option<Node> {
         let x = ext_of(self.find_in(i, p)?, lst, uri)?;
-        x.elements_seq().find(|c| c.space() == space && c.local() == local)
+        x.elements_seq()
+            .find(|c| c.space() == space && c.local() == local)
     }
 
     /// SetExtRelAttr sets the relationship-id attribute local of the child
@@ -318,15 +384,32 @@ impl Handle {
     /// in every branch. It fails, changing nothing, unless every branch has
     /// that child.
     #[allow(clippy::too_many_arguments)] // Go's signature
-    pub fn set_ext_rel_attr(&self, p: &Path, lst: &Name, uri: &str, space: &str, child: &str, local: &str, value: &str) -> Result<()> {
+    pub fn set_ext_rel_attr(
+        &self,
+        p: &Path,
+        lst: &Name,
+        uri: &str,
+        space: &str,
+        child: &str,
+        local: &str,
+        value: &str,
+    ) -> Result<()> {
         let mut nodes = Vec::with_capacity(self.br.len());
         for i in 0..self.branches() {
             match self.ext_child(i, p, lst, uri, space, child) {
                 Some(n) => nodes.push(n),
-                None => return Err(wrapf!(err_branch(), "{} has no extension {uri} with {child} in branch {i}", self.label)),
+                None => {
+                    return Err(wrapf!(
+                        err_branch(),
+                        "{} has no extension {uri} with {child} in branch {i}",
+                        self.label
+                    ));
+                }
             }
         }
-        nodes.into_iter().try_for_each(|n| rel_attr(n, local, value))
+        nodes
+            .into_iter()
+            .try_for_each(|n| rel_attr(n, local, value))
     }
 
     /// RemoveExt removes the extension with the given uri from the list lst of
@@ -342,7 +425,11 @@ impl Handle {
             return Ok(());
         }
         if exts.len() != self.br.len() {
-            return Err(wrapf!(err_branch(), "{} has extension {uri} in only some branches", self.label));
+            return Err(wrapf!(
+                err_branch(),
+                "{} has extension {uri} in only some branches",
+                self.label
+            ));
         }
         for x in exts {
             let l = parent_of(x)?;

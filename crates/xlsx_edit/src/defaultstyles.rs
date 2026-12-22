@@ -44,7 +44,11 @@ impl Workspace {
             n += 1;
         }
         let name = path::join(&[&dir, &base]);
-        self.add_part(&name, default_styles(ns).as_bytes(), ooxml_ctypes::CT_SPREADSHEETML_STYLES)?;
+        self.add_part(
+            &name,
+            default_styles(ns).as_bytes(),
+            ooxml_ctypes::CT_SPREADSHEETML_STYLES,
+        )?;
         let rels = self.pkg.rels(&self.wb)?;
         self.core.declare_part(&rels.name());
         rels.add(ooxml_ctypes::REL_STYLES, &base, false)?;

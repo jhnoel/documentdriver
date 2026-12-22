@@ -6,9 +6,15 @@ use crate::*;
 use gostd::Result;
 
 fn seeds() -> Vec<String> {
-    let mut out: Vec<String> = round_trip_cases().into_iter().map(|c| c.1).filter(|s| s.len() < 4096).collect();
+    let mut out: Vec<String> = round_trip_cases()
+        .into_iter()
+        .map(|c| c.1)
+        .filter(|s| s.len() < 4096)
+        .collect();
     out.push(slide());
-    out.push(r#"<a x="1"><b:c xmlns:b="u" b:y='2'/>t&amp;<![CDATA[z]]><!--c--><?p q?></a>"#.to_string());
+    out.push(
+        r#"<a x="1"><b:c xmlns:b="u" b:y='2'/>t&amp;<![CDATA[z]]><!--c--><?p q?></a>"#.to_string(),
+    );
     out
 }
 
@@ -18,7 +24,12 @@ struct Events(Vec<String>);
 
 impl Visitor for Events {
     fn start(&mut self, n: Node) -> Result<()> {
-        self.0.push(format!("start {} {} {:?}", n.name(), n.span().unwrap().0, n.attrs()));
+        self.0.push(format!(
+            "start {} {} {:?}",
+            n.name(),
+            n.span().unwrap().0,
+            n.attrs()
+        ));
         Ok(())
     }
     fn end(&mut self, n: Node) -> Result<()> {
@@ -68,7 +79,10 @@ fn check_round_trip(input: &[u8]) {
     let scanned = scan(input, &mut got);
     let checked = check(input);
     let Ok(doc) = parse(input) else {
-        assert!(checked.is_err() && scanned.is_err(), "parse failed but check or scan passed");
+        assert!(
+            checked.is_err() && scanned.is_err(),
+            "parse failed but check or scan passed"
+        );
         return;
     };
     checked.unwrap();
@@ -118,16 +132,36 @@ fn start_tag_modified_compares_bytes() {
 /// and reads back as the same value, with the rest of the document unchanged.
 #[test]
 fn fuzz_set_attr() {
-    for val in ["plain", "a\"b'c<d>&e", "tab\tnl\ncr\r", "\0", "", "&amp;", "é\u{1F600}"] {
+    for val in [
+        "plain",
+        "a\"b'c<d>&e",
+        "tab\tnl\ncr\r",
+        "\0",
+        "",
+        "&amp;",
+        "é\u{1F600}",
+    ] {
         for quote in ['"', '\''] {
             let doc = must_parse(&format!(r#"<r><e a={quote}x{quote} b="y"/><s/></r>"#));
-            if doc.root().unwrap().elements()[0].set_attr("a", val).is_err() {
+            if doc.root().unwrap().elements()[0]
+                .set_attr("a", val)
+                .is_err()
+            {
                 assert_eq!(val, "\0");
                 continue;
             }
             let out = String::from_utf8(doc.bytes()).unwrap();
-            assert_eq!(must_parse(&out).root().unwrap().elements()[0].attr("a").unwrap(), val);
-            assert!(out.ends_with(r#" b="y"/><s/></r>"#) && out.starts_with(&format!("<r><e a={quote}")), "{out}");
+            assert_eq!(
+                must_parse(&out).root().unwrap().elements()[0]
+                    .attr("a")
+                    .unwrap(),
+                val
+            );
+            assert!(
+                out.ends_with(r#" b="y"/><s/></r>"#)
+                    && out.starts_with(&format!("<r><e a={quote}")),
+                "{out}"
+            );
         }
     }
 }
@@ -143,7 +177,19 @@ fn check_tokens_agrees_with_parse() {
     // A namespace fault alone is none of its business.
     assert!(parse_string("<p:a/>").is_err());
     assert!(check_tokens("<p:a/>").is_ok());
-    for src in ["<a/>", "<a", "<a>&#x110000;</a>", "<a b='1' b='2'/>", "<a/><b/>", "", "<a>]]></a>"] {
-        assert_eq!(message(check_tokens(src)), message(parse_string(src).map(|_| ())), "{src}");
+    for src in [
+        "<a/>",
+        "<a",
+        "<a>&#x110000;</a>",
+        "<a b='1' b='2'/>",
+        "<a/><b/>",
+        "",
+        "<a>]]></a>",
+    ] {
+        assert_eq!(
+            message(check_tokens(src)),
+            message(parse_string(src).map(|_| ())),
+            "{src}"
+        );
     }
 }

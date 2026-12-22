@@ -48,13 +48,22 @@ mod tests {
     fn empty_paragraph_run_css() {
         for (input, prop) in [
             (r#"<p style="font-size:14pt"></p>"#, "font-size"),
-            (r#"<h1 style="text-decoration:underline"></h1>"#, "text-decoration"),
-            (r#"<p style="vertical-align:super"><b><a href="https://e.com/"></a></b></p>"#, "vertical-align"),
+            (
+                r#"<h1 style="text-decoration:underline"></h1>"#,
+                "text-decoration",
+            ),
+            (
+                r#"<p style="vertical-align:super"><b><a href="https://e.com/"></a></b></p>"#,
+                "vertical-align",
+            ),
         ] {
             let err = parse_fragment(input, None).err().expect(input);
             let at = err.downcast_ref::<AttrError>().expect(input);
             assert_eq!(at.attr, "style");
-            assert!(at.msg.starts_with(prop) && at.msg.contains("empty paragraph"), "{input}: {err}");
+            assert!(
+                at.msg.starts_with(prop) && at.msg.contains("empty paragraph"),
+                "{input}: {err}"
+            );
         }
         for input in [
             r#"<p style="font-size:unset"></p>"#,

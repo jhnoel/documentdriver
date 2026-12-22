@@ -16,14 +16,20 @@ use crate::*;
 // rectangle) and its locks. Each reads with the derive call the read
 // model makes and shows through internal/pptx/show, as the JSON view does.
 
-pub(crate) static PATH_BLIP_FILL: LazyLock<edit::Path> = LazyLock::new(|| ooxml_edit::Path(vec![edit::p("blipFill")]));
-pub(crate) static PATH_BLIP: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_BLIP_FILL, edit::a("blip")));
-pub(crate) static PATH_SRC_RECT: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_BLIP_FILL, edit::a("srcRect")));
-pub(crate) static PATH_STRETCH: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_BLIP_FILL, edit::a("stretch")));
-pub(crate) static PATH_FILL_RECT: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_STRETCH, edit::a("fillRect")));
+pub(crate) static PATH_BLIP_FILL: LazyLock<edit::Path> =
+    LazyLock::new(|| ooxml_edit::Path(vec![edit::p("blipFill")]));
+pub(crate) static PATH_BLIP: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_BLIP_FILL, edit::a("blip")));
+pub(crate) static PATH_SRC_RECT: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_BLIP_FILL, edit::a("srcRect")));
+pub(crate) static PATH_STRETCH: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_BLIP_FILL, edit::a("stretch")));
+pub(crate) static PATH_FILL_RECT: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_STRETCH, edit::a("fillRect")));
 pub(crate) static PATH_C_NV_PIC_PR: LazyLock<edit::Path> =
     LazyLock::new(|| ooxml_edit::Path(vec![edit::p("nvPicPr"), edit::p("cNvPicPr")]));
-pub(crate) static PATH_PIC_LOCKS: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_C_NV_PIC_PR, edit::a("picLocks")));
+pub(crate) static PATH_PIC_LOCKS: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_C_NV_PIC_PR, edit::a("picLocks")));
 
 /// pictures fails unless the object is a picture in every
 /// mc:AlternateContent branch: a picture whose other branch is a graphic
@@ -113,7 +119,13 @@ pub fn svg(refs: Rc<dyn MediaRefs>) -> Codec<String> {
             if let Some(reason) = not_picture(h, i) {
                 return pptx_derive::missing(&reason);
             }
-            let Some(sb) = h.ext_child(i, &PATH_BLIP, pptx_derive::SVG_BLIP_EXT, pptx_derive::SVGNS, "svgBlip") else {
+            let Some(sb) = h.ext_child(
+                i,
+                &PATH_BLIP,
+                pptx_derive::SVG_BLIP_EXT,
+                pptx_derive::SVGNS,
+                "svgBlip",
+            ) else {
                 return pptx_derive::got(&String::new(), pptx_derive::FROM_SLIDE);
             };
             let Some(rid) = pptx_derive::attr_ns(sb, pptx_derive::REL, "embed") else {
@@ -130,24 +142,58 @@ pub fn svg(refs: Rc<dyn MediaRefs>) -> Codec<String> {
                 return h.remove_ext(&PATH_BLIP, pptx_derive::SVG_BLIP_EXT);
             }
             let rid = refs.embed(part)?;
-            if h.ext_child(0, &PATH_BLIP, pptx_derive::SVG_BLIP_EXT, pptx_derive::SVGNS, "svgBlip").is_some() {
-                return h.set_ext_rel_attr(&PATH_BLIP, pptx_derive::SVG_BLIP_EXT, pptx_derive::SVGNS, "svgBlip", "embed", &rid);
+            if h.ext_child(
+                0,
+                &PATH_BLIP,
+                pptx_derive::SVG_BLIP_EXT,
+                pptx_derive::SVGNS,
+                "svgBlip",
+            )
+            .is_some()
+            {
+                return h.set_ext_rel_attr(
+                    &PATH_BLIP,
+                    pptx_derive::SVG_BLIP_EXT,
+                    pptx_derive::SVGNS,
+                    "svgBlip",
+                    "embed",
+                    &rid,
+                );
             }
             // As PowerPoint 16 writes it (059_crop-images.pptx): the
             // extension declares asvg on the svgBlip itself.
-            let frag = format!(r#"<asvg:svgBlip xmlns:asvg="{}" r:embed="{rid}"/>"#, pptx_derive::SVGNS);
+            let frag = format!(
+                r#"<asvg:svgBlip xmlns:asvg="{}" r:embed="{rid}"/>"#,
+                pptx_derive::SVGNS
+            );
             let ns = BTreeMap::from([("r".to_string(), pptx_derive::REL[0].to_string())]);
             h.append_ext(&PATH_BLIP, pptx_derive::SVG_BLIP_EXT, frag.as_bytes(), &ns)
         }),
-        show: Rc::new(|v: &String| if v.is_empty() { "none".to_string() } else { v.clone() }),
+        show: Rc::new(|v: &String| {
+            if v.is_empty() {
+                "none".to_string()
+            } else {
+                v.clone()
+            }
+        }),
     }
 }
 
 /// ShowPicFill shows a blip fill in one string, the views' values: crop,
 /// fit and fill rectangle.
 pub fn show_pic_fill(f: &PicFill) -> String {
-    let rect = |r: Option<[i64; 4]>| r.map_or_else(|| "none".to_string(), |r| show::rect(r).as_str().to_string());
-    format!("crop={} fit={} fillRect={}", rect(f.crop), f.fit, rect(f.fill_rect))
+    let rect = |r: Option<[i64; 4]>| {
+        r.map_or_else(
+            || "none".to_string(),
+            |r| show::rect(r).as_str().to_string(),
+        )
+    };
+    format!(
+        "crop={} fit={} fillRect={}",
+        rect(f.crop),
+        f.fit,
+        rect(f.fill_rect)
+    )
 }
 
 /// PicFill returns the codec of a picture's blip fill: crop (a:srcRect),
@@ -191,7 +237,8 @@ pub(crate) fn write_pic_fill(h: &Handle, want: &PicFill) -> Result<()> {
     };
     for r in [want.crop, want.fill_rect].into_iter().flatten() {
         for (side, v) in pptx_derive::RECT_SIDES.into_iter().zip(r) {
-            edit::check_attr("a:CT_RelativeRect", side, &v.to_string()).map_err(|err| gostd::errorf!(wrap err; "{side}: {err}"))?;
+            edit::check_attr("a:CT_RelativeRect", side, &v.to_string())
+                .map_err(|err| gostd::errorf!(wrap err; "{side}: {err}"))?;
         }
     }
     match want.fit.as_str() {
@@ -210,11 +257,25 @@ pub(crate) fn write_pic_fill(h: &Handle, want: &PicFill) -> Result<()> {
     if want.fill_rect.is_some() && want.fit != "stretch" {
         gostd::bail!("fillRect: the fill rectangle belongs to a stretch fill; give fit stretch");
     }
-    write_rel_rect(h, &PATH_BLIP_FILL, &edit::a("srcRect"), &PATH_SRC_RECT, cur.crop, want.crop)
-        .map_err(|err| gostd::errorf!(wrap err; "crop: {err}"))?;
+    write_rel_rect(
+        h,
+        &PATH_BLIP_FILL,
+        &edit::a("srcRect"),
+        &PATH_SRC_RECT,
+        cur.crop,
+        want.crop,
+    )
+    .map_err(|err| gostd::errorf!(wrap err; "crop: {err}"))?;
     if want.fit == "stretch" {
-        write_rel_rect(h, &PATH_STRETCH, &edit::a("fillRect"), &PATH_FILL_RECT, cur.fill_rect, want.fill_rect)
-            .map_err(|err| gostd::errorf!(wrap err; "fillRect: {err}"))?;
+        write_rel_rect(
+            h,
+            &PATH_STRETCH,
+            &edit::a("fillRect"),
+            &PATH_FILL_RECT,
+            cur.fill_rect,
+            want.fill_rect,
+        )
+        .map_err(|err| gostd::errorf!(wrap err; "fillRect: {err}"))?;
     }
     Ok(())
 }
@@ -231,7 +292,11 @@ pub(crate) fn write_rel_rect(
     want: Option<[i64; 4]>,
 ) -> Result<()> {
     let Some(want) = want else {
-        return if cur.is_none() { Ok(()) } else { h.remove(path) };
+        return if cur.is_none() {
+            Ok(())
+        } else {
+            h.remove(path)
+        };
     };
     if cur.is_none() {
         h.ensure(parent, child)?;
@@ -278,7 +343,8 @@ pub(crate) fn write_locks(h: &Handle, want: &[String]) -> Result<()> {
     if h.find_in(0, &PATH_C_NV_PIC_PR).is_none() {
         gostd::bail!(wrap nd; "{nd}: no p:cNvPicPr");
     }
-    let cur = pptx_derive::read_pic_locks(h.find_in(0, &PATH_C_NV_PIC_PR)).map_err(|err| gostd::errorf!(wrap nd; "{nd}: {err}"))?;
+    let cur = pptx_derive::read_pic_locks(h.find_in(0, &PATH_C_NV_PIC_PR))
+        .map_err(|err| gostd::errorf!(wrap nd; "{nd}: {err}"))?;
     let mut on = BTreeMap::new();
     for n in want {
         if edit::attr_type("a:CT_PictureLocking", n).is_none() {

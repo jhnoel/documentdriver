@@ -49,7 +49,11 @@ impl GroupXfrm {
 /// axisScale returns the scale factor from child to extent, erroring on degenerate extents.
 pub(crate) fn axis_scale(ext: f64, ch: f64) -> std::result::Result<f64, gostd::Error> {
     if ch == 0.0 {
-        return if ext == 0.0 { Ok(1.0) } else { Err(err_degenerate_group()) };
+        return if ext == 0.0 {
+            Ok(1.0)
+        } else {
+            Err(err_degenerate_group())
+        };
     }
     Ok(ext / ch)
 }
@@ -96,14 +100,22 @@ pub struct Parent {
 
 /// Root is the slide's own coordinate space.
 pub fn root() -> Parent {
-    Parent { m: identity(), flip_h: false, flip_v: false }
+    Parent {
+        m: identity(),
+        flip_h: false,
+        flip_v: false,
+    }
 }
 
 impl Parent {
     /// Child returns the parent map for the children of group g placed under p.
     pub fn child(self, g: GroupXfrm) -> std::result::Result<Parent, gostd::Error> {
         let m = g.child_matrix()?;
-        Ok(Parent { m: m.then(self.m), flip_h: self.flip_h != g.xfrm.flip_h, flip_v: self.flip_v != g.xfrm.flip_v })
+        Ok(Parent {
+            m: m.then(self.m),
+            flip_h: self.flip_h != g.xfrm.flip_h,
+            flip_v: self.flip_v != g.xfrm.flip_v,
+        })
     }
 }
 

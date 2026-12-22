@@ -431,7 +431,10 @@ impl Svgw {
         }
         for (name, m) in [("data-media", &p.media), ("data-svg-media", &p.svg_media)] {
             if let Some(m) = m {
-                self.attr(name, &lossy(&pptx_show::media(&m.type_, &m.sha256()?, &m.media)));
+                self.attr(
+                    name,
+                    &lossy(&pptx_show::media(&m.type_, &m.sha256()?, &m.media)),
+                );
             }
         }
         let rect = |r: &[i64; 4]| r.map(pptx_show::percent).join(" ");

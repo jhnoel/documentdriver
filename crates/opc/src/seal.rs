@@ -60,13 +60,19 @@ impl Package {
         if !changes.any {
             let mut buf = Vec::with_capacity(size);
             self.zr.borrow().copy_to(&mut buf)?;
-            return Ok(Sealed { data: Rc::new(buf), changed: false });
+            return Ok(Sealed {
+                data: Rc::new(buf),
+                changed: false,
+            });
         }
         // The sealed package is about the original's size: one buffer that
         // size, not a doubling series of copies of it.
         let mut buf = Vec::with_capacity(size + (64 << 10));
         self.write_changes(&mut buf, &changes)?;
-        Ok(Sealed { data: Rc::new(buf), changed: true })
+        Ok(Sealed {
+            data: Rc::new(buf),
+            changed: true,
+        })
     }
 
     /// CommitSealed writes s, sealed from p, to dst ("" or the package's own
@@ -88,7 +94,9 @@ impl Package {
             self.check_unchanged_on_disk()?;
             dst = &self.path;
         }
-        atomic_write(dst, &self.path, self.perm(), &mut |w: &mut dyn Write| Ok(w.write_all(&s.data)?))
+        atomic_write(dst, &self.path, self.perm(), &mut |w: &mut dyn Write| {
+            Ok(w.write_all(&s.data)?)
+        })
     }
 
     /// DropContents releases every part's cached content (original string,

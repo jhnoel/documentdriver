@@ -11,7 +11,11 @@ fn fixture(name: &str) -> Rc<Document> {
 
 /// notes returns d's notes as "at: reason".
 fn notes(d: &Document) -> Vec<String> {
-    d.notes.borrow().iter().map(|n| format!("{}: {}", n.at, n.reason)).collect()
+    d.notes
+        .borrow()
+        .iter()
+        .map(|n| format!("{}: {}", n.at, n.reason))
+        .collect()
 }
 
 /// check_v1_pages checks the one page of V1 (also V11's and V12a's).
@@ -19,7 +23,10 @@ fn check_v1_pages(d: &Document) {
     let pages = d.pages.borrow();
     assert_eq!(pages.len(), 1);
     let p = &pages[0];
-    assert_eq!((p.id, p.name.as_str(), p.name_u.as_str()), (0, "Page-1", "Page-1"));
+    assert_eq!(
+        (p.id, p.name.as_str(), p.name_u.as_str()),
+        (0, "Page-1", "Page-1")
+    );
     assert_eq!((p.background, p.back_page, p.has_back), (false, 0, false));
     assert_eq!(p.part, "/visio/pages/page1.xml");
     assert!(p.page_sheet.is_some());
@@ -44,10 +51,20 @@ fn open_v2_masters() {
         .iter()
         .map(|m| {
             assert!(m.page_sheet.is_some());
-            (m.id, m.name.clone(), m.unique_id.clone(), m.base_id.clone(), m.part.clone())
+            (
+                m.id,
+                m.name.clone(),
+                m.unique_id.clone(),
+                m.base_id.clone(),
+                m.part.clone(),
+            )
         })
         .collect();
-    let want = [(2, "Process", "/visio/masters/master1.xml"), (3, "Pair", "/visio/masters/master2.xml")].map(|(id, name, part)| {
+    let want = [
+        (2, "Process", "/visio/masters/master1.xml"),
+        (3, "Pair", "/visio/masters/master2.xml"),
+    ]
+    .map(|(id, name, part)| {
         let unique = format!("{{00000000-0000-0000-0000-00000000000{id}}}");
         let base = format!("{{00000000-0000-0000-0000-0000000000B{id}}}");
         (id, name.to_string(), unique, base, part.to_string())
@@ -77,11 +94,18 @@ fn open_v10_defects() {
     let pages = d.pages.borrow().clone();
     assert_eq!(pages.len(), 5);
     assert_eq!((pages[2].id, pages[2].part.as_str()), (4, ""));
-    assert!(notes(&d).contains(&"page4: no part".to_string()), "{:?}", notes(&d));
+    assert!(
+        notes(&d).contains(&"page4: no part".to_string()),
+        "{:?}",
+        notes(&d)
+    );
     let err = d.page_contents(Some(&pages[2])).unwrap_err().to_string();
     assert_eq!(err, "vsdx: page4 has no part");
     let twin = d.page(5).unwrap();
-    assert_eq!((twin.name.as_str(), twin.part.as_str()), ("Twin", "/visio/pages/page4.xml"));
+    assert_eq!(
+        (twin.name.as_str(), twin.part.as_str()),
+        ("Twin", "/visio/pages/page4.xml")
+    );
     assert_eq!((pages[4].id, pages[4].name.as_str()), (5, "Twin-2"));
     assert_eq!(pages[4].part, "/visio/pages/page5.xml");
     assert!(d.page(99).is_none());
@@ -100,7 +124,10 @@ fn open_v11_and_v12() {
     assert_eq!((d.kind.get(), d.macro_.get()), (STENCIL, false));
     assert!(d.pages.borrow().is_empty());
     let m = d.masters.borrow()[0].clone();
-    assert_eq!((m.id, m.name.as_str(), m.part.as_str()), (2, "Box", "/visio/masters/master1.xml"));
+    assert_eq!(
+        (m.id, m.name.as_str(), m.part.as_str()),
+        (2, "Box", "/visio/masters/master1.xml")
+    );
 }
 
 /// v1_colors are the ColorEntry values of V1.
@@ -127,7 +154,10 @@ fn styles_defects() {
     let d = open(&package("v1-minimal", &[(document, "</StyleSheets>", dup)])).unwrap();
     assert_eq!(d.styles.borrow().len(), 4);
     assert_eq!(d.styles.borrow()[&3].name_u, "Normal");
-    assert_eq!(notes(&d), ["/visio/document.xml: duplicate style sheet id 3"]);
+    assert_eq!(
+        notes(&d),
+        ["/visio/document.xml: duplicate style sheet id 3"]
+    );
     let low = "<ColorEntry IX='3' RGB='#000000'/></Colors>";
     let d = open(&package("v1-minimal", &[(document, "</Colors>", low)])).unwrap();
     assert_eq!(*d.colors.borrow(), v1_colors());
@@ -141,7 +171,10 @@ fn custom_recalc() {
         r#"<Relationship Id="rId99" Type="{}" Target="docProps/custom.xml"/></Relationships>"#,
         ooxml_ctypes::REL_CUSTOM_PROPERTIES
     );
-    let edits = [("docProps/custom.xml", "", custom), ("_rels/.rels", "</Relationships>", rel.as_str())];
+    let edits = [
+        ("docProps/custom.xml", "", custom),
+        ("_rels/.rels", "</Relationships>", rel.as_str()),
+    ];
     let d = open(&package("v1-minimal", &edits)).unwrap();
     assert!(d.recalc.get(), "{:?}", notes(&d));
 }

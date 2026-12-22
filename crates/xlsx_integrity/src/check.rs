@@ -31,13 +31,22 @@ pub fn check_package(pkg: &Rc<opc::Package>) -> Rc<Findings> {
 
 /// CheckPackageInto adds the findings of pkg to f.
 pub fn check_package_into(f: &Rc<Findings>, pkg: &Rc<opc::Package>) {
-    Checker { f: f.clone(), pkg: pkg.clone(), ct: None, mark: None, scope: None }.run();
+    Checker {
+        f: f.clone(),
+        pkg: pkg.clone(),
+        ct: None,
+        mark: None,
+        scope: None,
+    }
+    .run();
 }
 
 /// openChecked opens data with the default reading limits, returning the
 /// package and its findings: an Err when the package cannot be opened, and
 /// the findings hold the PackageUnreadable finding.
-pub(crate) fn open_checked(data: &(impl opc::Input + ?Sized)) -> std::result::Result<(Rc<opc::Package>, Rc<Findings>), Rc<Findings>> {
+pub(crate) fn open_checked(
+    data: &(impl opc::Input + ?Sized),
+) -> std::result::Result<(Rc<opc::Package>, Rc<Findings>), Rc<Findings>> {
     let f = Rc::new(Findings::default());
     match opc::open_shared(&data.shared(), opc::default_limits()) {
         Ok(pkg) => Ok((pkg, f)),
@@ -87,15 +96,20 @@ impl Checker {
             Err(err) => self.f.add(PACKAGE_CONTENT_TYPES, "", "", &err.to_string()),
         }
         if let Err(err) = self.pkg.rels("/") {
-            self.f.add(PACKAGE_RELS, opc::PACKAGE_RELS_NAME, "", &err.to_string());
+            self.f
+                .add(PACKAGE_RELS, opc::PACKAGE_RELS_NAME, "", &err.to_string());
             return;
         }
         let wb = match xlsx_sml::workbook_part(&self.pkg) {
             Ok(wb) => wb,
             Err(err) => {
-                let mp = err.with_as::<opc::MainPartError, _>(|mp| (mp.name.clone(), mp.explain().unwrap_or_default()));
+                let mp = err.with_as::<opc::MainPartError, _>(|mp| {
+                    (mp.name.clone(), mp.explain().unwrap_or_default())
+                });
                 match mp {
-                    Some((name, why)) if err.is(&opc::err_no_part()) => self.f.add(PACKAGE_PART_MISSING, "", &name, &why),
+                    Some((name, why)) if err.is(&opc::err_no_part()) => {
+                        self.f.add(PACKAGE_PART_MISSING, "", &name, &why)
+                    }
                     Some((_, why)) => self.f.add(PACKAGE_NO_WORKBOOK, "", "", &why),
                     None => self.f.add(PACKAGE_NO_WORKBOOK, "", "", &err.to_string()),
                 }
@@ -114,7 +128,8 @@ impl Checker {
         let rels = match self.pkg.rels(&wb) {
             Ok(rels) => Some(rels),
             Err(err) => {
-                self.f.add(PACKAGE_RELS, &opc::rels_name(&wb), "", &err.to_string());
+                self.f
+                    .add(PACKAGE_RELS, &opc::rels_name(&wb), "", &err.to_string());
                 None
             }
         };
@@ -163,7 +178,12 @@ impl Checker {
             let mut tables: Vec<TableInfo> = Vec::new();
             let mut wants: BTreeMap<i64, Vec<[i64; 2]>> = BTreeMap::new();
             match self.pkg.rels(&sh.part) {
-                Err(err) => self.f.add(PACKAGE_RELS, &opc::rels_name(&sh.part), "", &err.to_string()),
+                Err(err) => self.f.add(
+                    PACKAGE_RELS,
+                    &opc::rels_name(&sh.part),
+                    "",
+                    &err.to_string(),
+                ),
                 Ok(srels) => {
                     for r in srels.all() {
                         if !ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_TABLE) || r.external() {
@@ -178,7 +198,10 @@ impl Checker {
                         self.expect_type(&tp, &[ooxml_ctypes::CT_SPREADSHEETML_TABLE]);
                         if let Some(t) = self.read_table(&tp, &mut ids, &mut names) {
                             if t.headers == 1 {
-                                wants.entry(t.ref_.r1).or_default().push([t.ref_.c1, t.ref_.c2]);
+                                wants
+                                    .entry(t.ref_.r1)
+                                    .or_default()
+                                    .push([t.ref_.c1, t.ref_.c2]);
                             }
                             tables.push(t);
                         }
@@ -189,31 +212,48 @@ impl Checker {
                 continue;
             };
             let mut s = new_sheet_scan(&self.f, &sh.part, &sh.name, nxf, ndxf, nsst, wants);
-            if let Err(err) = src.text().and_then(|src| ooxml_tree::scan_borrowed(src, &mut s)) {
+            if let Err(err) = src
+                .text()
+                .and_then(|src| ooxml_tree::scan_borrowed(src, &mut s))
+            {
                 self.f.add(XML_MALFORMED, &sh.part, "", &err.to_string());
             }
             if let Some(mark) = &self.mark {
                 mark("sheet scanned");
             }
             if !tables.is_empty() {
-                pending.push(PendingHeaders { sheet: sh.name.clone(), tables, hdr: s.hdr });
+                pending.push(PendingHeaders {
+                    sheet: sh.name.clone(),
+                    tables,
+                    hdr: s.hdr,
+                });
             }
         }
         self.resolve_headers(rels, &wb, &pending);
         if let Some(rels) = rels {
             self.check_calc_chain(rels, &wb);
         }
-        self.f.note("defined-name and cell formulas are not lexed (pending: the formula package)");
+        self.f
+            .note("defined-name and cell formulas are not lexed (pending: the formula package)");
     }
 
     /// resolveHeaders reads the shared strings of the header cells that name
     /// one, and compares the headers with their tables.
-    pub(crate) fn resolve_headers(&self, rels: Option<&opc::Rels>, wb: &str, pending: &[PendingHeaders]) {
+    pub(crate) fn resolve_headers(
+        &self,
+        rels: Option<&opc::Rels>,
+        wb: &str,
+        pending: &[PendingHeaders],
+    ) {
         if pending.is_empty() {
             return;
         }
-        let want: BTreeSet<i64> =
-            pending.iter().flat_map(|p| p.hdr.values()).filter(|h| h.t == "s").filter_map(|h| xlsx_sml::parse_index(&h.text)).collect();
+        let want: BTreeSet<i64> = pending
+            .iter()
+            .flat_map(|p| p.hdr.values())
+            .filter(|h| h.t == "s")
+            .filter_map(|h| xlsx_sml::parse_index(&h.text))
+            .collect();
         let mut text = BTreeMap::new();
         if let (false, Some(rels)) = (want.is_empty(), rels) {
             let p = self.target(rels, ooxml_ctypes::REL_SHARED_STRINGS, wb);
@@ -239,7 +279,11 @@ impl Checker {
             let Ok(p) = rels.target_part(&r) else {
                 continue;
             };
-            return if self.present(&p, source) { p } else { String::new() };
+            return if self.present(&p, source) {
+                p
+            } else {
+                String::new()
+            };
         }
         String::new()
     }
@@ -249,7 +293,12 @@ impl Checker {
         if self.pkg.has(p) {
             return true;
         }
-        self.f.add(PACKAGE_PART_MISSING, source, p, &format!("relationship from {source} targets the missing part {p}"));
+        self.f.add(
+            PACKAGE_PART_MISSING,
+            source,
+            p,
+            &format!("relationship from {source} targets the missing part {p}"),
+        );
         false
     }
 
@@ -259,9 +308,19 @@ impl Checker {
             return;
         };
         match ct.lookup(part) {
-            None => self.f.add(PACKAGE_NO_TYPE, part, "", &format!("{part} has no content type")),
+            None => self.f.add(
+                PACKAGE_NO_TYPE,
+                part,
+                "",
+                &format!("{part} has no content type"),
+            ),
             Some(got) if !want.contains(&&*got) => {
-                self.f.add(PACKAGE_TYPE_MISMATCH, part, &got, &format!("{part} has content type {got}"));
+                self.f.add(
+                    PACKAGE_TYPE_MISMATCH,
+                    part,
+                    &got,
+                    &format!("{part} has content type {got}"),
+                );
             }
             Some(_) => {}
         }
@@ -293,7 +352,9 @@ impl Checker {
         match pt.tree() {
             Ok(doc) => Some(doc),
             Err(err) => {
-                let msg = err.with_as::<ooxml_tree::SyntaxError, _>(|se| se.msg.clone()).unwrap_or_else(|| err.to_string());
+                let msg = err
+                    .with_as::<ooxml_tree::SyntaxError, _>(|se| se.msg.clone())
+                    .unwrap_or_else(|| err.to_string());
                 self.f.add(XML_MALFORMED, name, "", &msg);
                 None
             }
@@ -315,17 +376,28 @@ impl Checker {
                 && !self.pkg.has(&p)
             {
                 let detail = format!("calcChain relationship targets the missing part {p}");
-                self.f.add(PACKAGE_CALC_CHAIN, &p, "rel-without-part", &detail);
+                self.f
+                    .add(PACKAGE_CALC_CHAIN, &p, "rel-without-part", &detail);
             }
         }
         if !rel && self.pkg.has(CHAIN) {
-            self.f.add(PACKAGE_CALC_CHAIN, CHAIN, "part-without-rel", &format!("calcChain part has no relationship from {wb}"));
+            self.f.add(
+                PACKAGE_CALC_CHAIN,
+                CHAIN,
+                "part-without-rel",
+                &format!("calcChain part has no relationship from {wb}"),
+            );
         }
         if let Some(ct) = &self.ct
             && self.pkg.has(CHAIN)
             && ct.lookup(CHAIN).is_none()
         {
-            self.f.add(PACKAGE_NO_TYPE, CHAIN, "", &format!("{CHAIN} has no content type"));
+            self.f.add(
+                PACKAGE_NO_TYPE,
+                CHAIN,
+                "",
+                &format!("{CHAIN} has no content type"),
+            );
         }
     }
 
@@ -339,7 +411,9 @@ impl Checker {
         srels.all().iter().any(|r| {
             ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_TABLE)
                 && !r.external()
-                && srels.target_part(r).is_ok_and(|tp| scope.contains(&opc::part_key(&tp)))
+                && srels
+                    .target_part(r)
+                    .is_ok_and(|tp| scope.contains(&opc::part_key(&tp)))
         })
     }
 }

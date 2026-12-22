@@ -39,7 +39,9 @@ pub struct PicFill {
 /// (Go: `percentRe`)
 fn is_strict_percent(s: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
-    let Some(s) = s.strip_suffix('%') else { return false };
+    let Some(s) = s.strip_suffix('%') else {
+        return false;
+    };
     let s = s.strip_prefix('-').unwrap_or(s);
     match s.split_once('.') {
         None => digits(s),
@@ -62,7 +64,10 @@ pub fn parse_percent(s: &str) -> std::result::Result<i64, gostd::Error> {
             return Ok(v as i64);
         }
     }
-    Err(errorf!("{} is not an ST_Percentage (1000ths of a percent)", q(s)))
+    Err(errorf!(
+        "{} is not an ST_Percentage (1000ths of a percent)",
+        q(s)
+    ))
 }
 
 /// readRelRect reads a CT_RelativeRect; absent attributes are 0, the
@@ -79,15 +84,21 @@ pub(crate) fn read_rel_rect(n: Node) -> std::result::Result<[i64; 4], gostd::Err
 
 /// ReadPicFill reads a p:blipFill: its a:srcRect, its fill mode and the
 /// stretch's a:fillRect.
-pub fn read_pic_fill(blip_fill: impl Into<Option<Node>>) -> std::result::Result<PicFill, gostd::Error> {
+pub fn read_pic_fill(
+    blip_fill: impl Into<Option<Node>>,
+) -> std::result::Result<PicFill, gostd::Error> {
     let mut f = PicFill::default();
     let Some(blip_fill) = blip_fill.into() else {
         return Err(errorf!("no p:blipFill"));
     };
-    f.crop = child(blip_fill, DML, "srcRect").map(read_rel_rect).transpose()?;
+    f.crop = child(blip_fill, DML, "srcRect")
+        .map(read_rel_rect)
+        .transpose()?;
     if let Some(stretch) = child(blip_fill, DML, "stretch") {
         f.fit = "stretch".into();
-        f.fill_rect = child(stretch, DML, "fillRect").map(read_rel_rect).transpose()?;
+        f.fill_rect = child(stretch, DML, "fillRect")
+            .map(read_rel_rect)
+            .transpose()?;
     } else if child(blip_fill, DML, "tile").is_some() {
         f.fit = "tile".into();
     }
@@ -97,14 +108,18 @@ pub fn read_pic_fill(blip_fill: impl Into<Option<Node>>) -> std::result::Result<
 /// ReadPicLocks reads a:picLocks under a p:cNvPicPr: every attribute
 /// without a prefix as an xsd:boolean flag, by name. No a:picLocks is no
 /// flags; an unreadable flag is an error, never false.
-pub fn read_pic_locks(c_nv_pic_pr: impl Into<Option<Node>>) -> std::result::Result<std::collections::BTreeMap<String, bool>, gostd::Error> {
+pub fn read_pic_locks(
+    c_nv_pic_pr: impl Into<Option<Node>>,
+) -> std::result::Result<std::collections::BTreeMap<String, bool>, gostd::Error> {
     let mut out = std::collections::BTreeMap::new();
-    let Some(pl) = child(c_nv_pic_pr, DML, "picLocks") else { return Ok(out) };
+    let Some(pl) = child(c_nv_pic_pr, DML, "picLocks") else {
+        return Ok(out);
+    };
     for a in pl.attrs() {
         if a.name.contains(':') || a.name == "xmlns" {
             continue;
         }
-        let v = attr_bool(pl, &a.name)?;
+        let v = attr_bool(pl, a.name)?;
         out.insert(a.name.to_string(), v);
     }
     Ok(out)
@@ -112,18 +127,25 @@ pub fn read_pic_locks(c_nv_pic_pr: impl Into<Option<Node>>) -> std::result::Resu
 
 /// TrueLocks lists the flags that are set, sorted by name.
 pub fn true_locks(m: &std::collections::BTreeMap<String, bool>) -> Vec<String> {
-    m.iter().filter(|(_, v)| **v).map(|(k, _)| k.clone()).collect()
+    m.iter()
+        .filter(|(_, v)| **v)
+        .map(|(k, _)| k.clone())
+        .collect()
 }
 
 /// SVGBlip returns the asvg:svgBlip of a blip's SVG extension, or nil.
 pub fn svg_blip(blip: impl Into<Option<Node>>) -> Option<Node> {
-    blip_ext(blip, SVG_BLIP_EXT)?.elements_seq().find(|c| c.space() == SVGNS && c.local() == "svgBlip")
+    blip_ext(blip, SVG_BLIP_EXT)?
+        .elements_seq()
+        .find(|c| c.space() == SVGNS && c.local() == "svgBlip")
 }
 
 /// BlipExt returns the a:ext with the given uri in a blip's a:extLst, or
 /// nil.
 pub fn blip_ext(blip: impl Into<Option<Node>>, uri: &str) -> Option<Node> {
-    child(blip, DML, "extLst")?.elements_seq().find(|&e| is(e, DML, "ext") && attr_or_empty(e, "uri") == uri)
+    child(blip, DML, "extLst")?
+        .elements_seq()
+        .find(|&e| is(e, DML, "ext") && attr_or_empty(e, "uri") == uri)
 }
 
 /// MediaFormats describes the formats of picture images, keyed by the format named by the bytes: the
@@ -132,12 +154,16 @@ pub fn blip_ext(blip: impl Into<Option<Node>>, uri: &str) -> Option<Node> {
 /// PowerPoint-native corpus decks ($PPTX_CORPUS/manifest.jsonl, 1024
 /// decks): Default png image/png (180 decks), jpeg image/jpeg (948), gif
 /// image/gif (16), svg image/svg+xml (12).
-pub static MEDIA_FORMATS: LazyLock<std::collections::BTreeMap<&'static str, (&'static str, &'static str,)>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("gif", ("gif", ooxml_ctypes::CT_IMAGE_GIF,)),
-    ("jpeg", ("jpeg", ooxml_ctypes::CT_IMAGE_JPEG,)),
-    ("png", ("png", ooxml_ctypes::CT_IMAGE_PNG,)),
-    ("svg", ("svg", ooxml_ctypes::CT_IMAGE_SVG_XML,)),
-]));
+pub static MEDIA_FORMATS: LazyLock<
+    std::collections::BTreeMap<&'static str, (&'static str, &'static str)>,
+> = LazyLock::new(|| {
+    std::collections::BTreeMap::from([
+        ("gif", ("gif", ooxml_ctypes::CT_IMAGE_GIF)),
+        ("jpeg", ("jpeg", ooxml_ctypes::CT_IMAGE_JPEG)),
+        ("png", ("png", ooxml_ctypes::CT_IMAGE_PNG)),
+        ("svg", ("svg", ooxml_ctypes::CT_IMAGE_SVG_XML)),
+    ])
+});
 
 /// SniffImage names the format of image bytes from their signature: png,
 /// jpeg, gif, or svg for a well-formed XML document whose root is an SVG
@@ -176,7 +202,10 @@ pub struct Media {
 
 /// ReadMedia derives the facts of media bytes.
 pub fn read_media(b: &[u8]) -> Media {
-    let mut m = Media { format: sniff_image(b), ..Default::default() };
+    let mut m = Media {
+        format: sniff_image(b),
+        ..Default::default()
+    };
     match m.format.as_str() {
         "png" | "jpeg" | "gif" => match gostd::image::decode_config(b) {
             Ok((cfg, _)) => (m.w, m.h, m.has_px) = (cfg.width, cfg.height, true),

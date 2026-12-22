@@ -77,7 +77,9 @@ pub fn max_sheet_ref(f: &str) -> Option<u32> {
 /// every Sheet.N! prefix has: formulas without one (most, and those
 /// naming only ThePage! or TheDoc!) are not lexed.
 pub(crate) fn digit_bang(f: &str) -> bool {
-    f.as_bytes().windows(2).any(|w| w[1] == b'!' && w[0].is_ascii_digit())
+    f.as_bytes()
+        .windows(2)
+        .any(|w| w[1] == b'!' && w[0].is_ascii_digit())
 }
 
 /// sheetPrefixID returns N of a reference prefix Sheet.N (the text
@@ -102,25 +104,57 @@ mod tests {
         let ids = BTreeMap::from([(5, 12), (7, 13)]);
         for (f, want, foreign) in [
             ("Width*0.5", "Width*0.5", ""),
-            ("GUARD(Sheet.5!Width*0.25)", "GUARD(Sheet.12!Width*0.25)", ""),
+            (
+                "GUARD(Sheet.5!Width*0.25)",
+                "GUARD(Sheet.12!Width*0.25)",
+                "",
+            ),
             (
                 "PAR(PNT(Sheet.7!Connections.X1,Sheet.7!Connections.Y1))",
                 "PAR(PNT(Sheet.13!Connections.X1,Sheet.13!Connections.Y1))",
                 "",
             ),
-            ("_XFTRIGGER(Sheet.9!EventXFMod)", "_XFTRIGGER(Sheet.9!EventXFMod)", ""),
-            ("sheet.5!Height+Sheet.9!Height", "Sheet.12!Height+Sheet.9!Height", ""),
-            ("\"Sheet.5!Width\"&Sheet.5!Width", "\"Sheet.5!Width\"&Sheet.12!Width", ""),
-            ("ThePage!PageHeight*Sheet.5!Width", "ThePage!PageHeight*Sheet.12!Width", ""),
+            (
+                "_XFTRIGGER(Sheet.9!EventXFMod)",
+                "_XFTRIGGER(Sheet.9!EventXFMod)",
+                "",
+            ),
+            (
+                "sheet.5!Height+Sheet.9!Height",
+                "Sheet.12!Height+Sheet.9!Height",
+                "",
+            ),
+            (
+                "\"Sheet.5!Width\"&Sheet.5!Width",
+                "\"Sheet.5!Width\"&Sheet.12!Width",
+                "",
+            ),
+            (
+                "ThePage!PageHeight*Sheet.5!Width",
+                "ThePage!PageHeight*Sheet.12!Width",
+                "",
+            ),
             ("TheDoc!User.x", "TheDoc!User.x", ""),
             ("Rectangle!Width", "Rectangle!Width", "Rectangle!"),
-            ("Rectangle.12!Width+Sheet.5!Width", "Rectangle.12!Width+Sheet.12!Width", "Rectangle.12!"),
+            (
+                "Rectangle.12!Width+Sheet.5!Width",
+                "Rectangle.12!Width+Sheet.12!Width",
+                "Rectangle.12!",
+            ),
             ("Pages[Page-2]!Width", "Pages[Page-2]!Width", "!"),
-            ("Sheet.99999999999!Width", "Sheet.99999999999!Width", "Sheet.99999999999!"),
+            (
+                "Sheet.99999999999!Width",
+                "Sheet.99999999999!Width",
+                "Sheet.99999999999!",
+            ),
             ("Sheet.5!", "Sheet.12!", ""),
             ("", "", ""),
         ] {
-            assert_eq!(renumber_sheets(f, &ids), (want.to_string(), want != f, foreign.to_string()), "{f}");
+            assert_eq!(
+                renumber_sheets(f, &ids),
+                (want.to_string(), want != f, foreign.to_string()),
+                "{f}"
+            );
         }
     }
 
@@ -129,7 +163,10 @@ mod tests {
     fn finds_the_largest_sheet() {
         for (f, want) in [
             ("Width*0.5", None),
-            ("PAR(PNT(Sheet.7!Connections.X1,Sheet.12!Connections.Y1))", Some(12)),
+            (
+                "PAR(PNT(Sheet.7!Connections.X1,Sheet.12!Connections.Y1))",
+                Some(12),
+            ),
             ("sheet.30!Height+Sheet.9!Height", Some(30)),
             ("\"Sheet.50!Width\"&Sheet.5!Width", Some(5)),
             ("LEN(\"Sheet.50!Width\")", None),

@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// CommentSetStatus is comment.set_status (docxdriver's comment_set_status).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentSetStatus {
     #[tag(json = "at", doc = "The comment (comment:N).")]
     pub at: CommentAddress,
@@ -24,7 +23,9 @@ pub(crate) fn op_comment_set_status() -> OpDef {
     OpDef {
         name: "comment.set_status".into(),
         new: Some(Rc::new(|| Box::new(CommentSetStatus::default()))),
-        rules: comment_at_rules::<CommentSetStatus>(r#"{"op":"comment.set_status","at":"comment:x1","status":"open"}"#),
+        rules: comment_at_rules::<CommentSetStatus>(
+            r#"{"op":"comment.set_status","at":"comment:x1","status":"open"}"#,
+        ),
         track: Track::Untracked,
         direct: Direct::Same,
         ..Default::default()
@@ -54,7 +55,10 @@ impl CommentSetStatus {
             return Err(reject(
                 "operation_failed",
                 "at",
-                format!("comment {} has no paragraph, so no commentsExtended record can carry its status", c.id),
+                format!(
+                    "comment {} has no paragraph, so no commentsExtended record can carry its status",
+                    c.id
+                ),
             ));
         }
         ws.set_comment_done(&c, want).map_err(|err| {

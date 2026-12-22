@@ -55,7 +55,9 @@ impl Error {
     }
     /// Go's `errors.Is`.
     pub fn is(&self, target: &Error) -> bool {
-        self.same(target) || self.0.is_target(target) || self.0.unwrap_errors().iter().any(|e| e.is(target))
+        self.same(target)
+            || self.0.is_target(target)
+            || self.0.unwrap_errors().iter().any(|e| e.is(target))
     }
     /// Go's `errors.AsType`: the first `T` in the chain, applied to `f`.
     pub fn with_as<T: ErrorValue, R>(&self, f: impl FnOnce(&T) -> R) -> Option<R> {
@@ -98,12 +100,18 @@ impl ErrorValue for Plain {
 
 /// Go's `errors.New`.
 pub fn new(msg: impl Into<String>) -> Error {
-    Error::of(Plain { msg: msg.into(), wraps: Vec::new() })
+    Error::of(Plain {
+        msg: msg.into(),
+        wraps: Vec::new(),
+    })
 }
 
 /// An error with message `msg` that wraps `wraps` (`fmt.Errorf` with `%w`).
 pub fn wrapping(msg: impl Into<String>, wraps: Vec<Error>) -> Error {
-    Error::of(Plain { msg: msg.into(), wraps })
+    Error::of(Plain {
+        msg: msg.into(),
+        wraps,
+    })
 }
 
 /// Go's `errors.Join` of the present errors.
@@ -111,7 +119,11 @@ pub fn join(errs: Vec<Error>) -> Option<Error> {
     if errs.is_empty() {
         return None;
     }
-    let msg = errs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("\n");
+    let msg = errs
+        .iter()
+        .map(|e| e.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
     Some(wrapping(msg, errs))
 }
 
@@ -174,7 +186,11 @@ pub fn io_text(e: &std::io::Error) -> String {
 
 /// Wraps an I/O error of `op` on `path`.
 pub fn path_error(op: &str, path: &str, err: std::io::Error) -> Error {
-    Error::of(PathError { op: op.into(), path: path.into(), err })
+    Error::of(PathError {
+        op: op.into(),
+        path: path.into(),
+        err,
+    })
 }
 
 impl From<std::io::Error> for Error {

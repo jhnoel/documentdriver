@@ -25,7 +25,10 @@ impl Lower<'_> {
             let Some(level) = parse_u32(v).filter(|lv| *lv <= MAX_LIST_LEVEL) else {
                 return Err(attr_err(
                     "data-level",
-                    format!("{} is not a list level: data-level is a whole number from 0 to 8 (a list has nine levels)", quote(v)),
+                    format!(
+                        "{} is not a list level: data-level is a whole number from 0 to 8 (a list has nine levels)",
+                        quote(v)
+                    ),
                 ));
             };
             li.level = i64::from(level);
@@ -95,7 +98,10 @@ pub(crate) fn list_format(n: &htmlx::Node, format: &str, v: &str) -> gostd::Resu
         return fail("is not a number format of WordprocessingML (w:ST_NumberFormat)");
     }
     match n.attr("type") {
-        Some(t) if t != "1" && v != format => fail(&format!("disagrees with type={} ({format}): give one of them", quote(t))),
+        Some(t) if t != "1" && v != format => fail(&format!(
+            "disagrees with type={} ({format}): give one of them",
+            quote(t)
+        )),
         _ => Ok(v.to_string()),
     }
 }
@@ -106,7 +112,16 @@ mod tests {
 
     #[test]
     fn list_numbers() {
-        for (s, want) in [("1", true), ("2147483647", true), ("2147483648", false), ("0", false), ("01", false), ("+1", false), ("", false), ("1a", false)] {
+        for (s, want) in [
+            ("1", true),
+            ("2147483647", true),
+            ("2147483648", false),
+            ("0", false),
+            ("01", false),
+            ("+1", false),
+            ("", false),
+            ("1a", false),
+        ] {
             assert_eq!(list_number(s), want, "{s}");
         }
     }

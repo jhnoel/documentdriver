@@ -40,6 +40,7 @@ pub use leaves::*;
 pub use measure::*;
 pub use mime::*;
 pub use numbering::*;
+pub use opc::Input;
 pub use package::*;
 pub use paragraphs::*;
 pub use paraid::*;

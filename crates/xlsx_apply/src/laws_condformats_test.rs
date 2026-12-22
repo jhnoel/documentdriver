@@ -4,7 +4,9 @@ use crate::testbook::{Book, Sheet};
 use laws::{Suite, Target};
 use std::collections::HashMap;
 use std::rc::Rc;
-use xlsx_ops::{CondDxf, CondRule, RangeDeleteConditionalFormat, RangeSetConditionalFormat, at_sqref};
+use xlsx_ops::{
+    CondDxf, CondRule, RangeDeleteConditionalFormat, RangeSetConditionalFormat, at_sqref,
+};
 use xlsx_read::{CondFormatEntry, CondRuleEntry};
 
 /// CF_X14 is an Excel 2010 extension list holding one x14 data bar on
@@ -95,8 +97,18 @@ const CF_SHARED: &str = concat!(
 /// cf_shared_book is a workbook whose sheet Shared holds CF_SHARED.
 fn cf_shared_book() -> Book {
     let rows = r#"<row r="1"><c r="A1"><v>1</v></c></row>"#;
-    let shared = Sheet { name: "Shared".into(), dimension: "A1".into(), rows: rows.into(), tail: CF_SHARED.into(), ..Default::default() };
-    Book { dxfs: strings(&CF_DXFS), sheets: vec![shared], ..Default::default() }
+    let shared = Sheet {
+        name: "Shared".into(),
+        dimension: "A1".into(),
+        rows: rows.into(),
+        tail: CF_SHARED.into(),
+        ..Default::default()
+    };
+    Book {
+        dxfs: strings(&CF_DXFS),
+        sheets: vec![shared],
+        ..Default::default()
+    }
 }
 
 /// send_back_cond_format is the range.set_conditional_format that writes e
@@ -125,7 +137,10 @@ fn send_back_cond_format(at: &str, e: &CondFormatEntry) -> RangeSetConditionalFo
         }),
         stop_if_true: flag(r.stop_if_true),
     };
-    RangeSetConditionalFormat { at: at_sqref(at), rules: e.rules.iter().map(rule).collect() }
+    RangeSetConditionalFormat {
+        at: at_sqref(at),
+        rules: e.rules.iter().map(rule).collect(),
+    }
 }
 
 /// addrs returns the law targets' addresses of one sheet's blocks: each
@@ -160,9 +175,22 @@ fn refused(err: &gostd::Error) -> bool {
     let Some(e) = refusal(err) else { return false };
     let (code, message) = (&*e.code, &*e.message);
     if code == cli::CODE_OPERATION_FAILED {
-        return ["extension-list (x14)", "read-only", "several conditional formats"].iter().any(|s| message.contains(s));
+        return [
+            "extension-list (x14)",
+            "read-only",
+            "several conditional formats",
+        ]
+        .iter()
+        .any(|s| message.contains(s));
     }
-    code == cli::CODE_INVALID_OPERATION && ["a cell_is rule takes", "each formula must be", "a priority must be"].iter().any(|s| message.starts_with(s))
+    code == cli::CODE_INVALID_OPERATION
+        && [
+            "a cell_is rule takes",
+            "each formula must be",
+            "a priority must be",
+        ]
+        .iter()
+        .any(|s| message.starts_with(s))
 }
 
 /// cond_formats_suite is the conditional formatting suite:
@@ -185,15 +213,29 @@ fn cond_formats_suite(budget: usize) -> Suite<'static, Option<CondFormatEntry>, 
             for s in law_sheets(path)? {
                 let all = &s.cells.conditional_formats;
                 let probe = probe_of(&s.name);
-                let target = |addr: String| Target { part: s.part.clone(), addr };
+                let target = |addr: String| Target {
+                    part: s.part.clone(),
+                    addr,
+                };
                 for (e, addr) in all.iter().zip(addrs(all)) {
-                    if broken_rule("range.set_conditional_format", &send_back_cond_format(&e.at, e)).is_some() {
+                    if broken_rule(
+                        "range.set_conditional_format",
+                        &send_back_cond_format(&e.at, e),
+                    )
+                    .is_some()
+                    {
                         continue;
                     }
                     // The probe's block, once a set wrote it, keeps the
                     // probe's address.
                     let addr = if e.at == probe { probe.clone() } else { addr };
-                    out.push((target(addr), Some(CondFormatEntry { at: String::new(), ..e.clone() })));
+                    out.push((
+                        target(addr),
+                        Some(CondFormatEntry {
+                            at: String::new(),
+                            ..e.clone()
+                        }),
+                    ));
                 }
                 if !all.iter().any(|e| areas_meet(&e.at, &probe)) {
                     out.push((target(probe), None));
@@ -203,7 +245,9 @@ fn cond_formats_suite(budget: usize) -> Suite<'static, Option<CondFormatEntry>, 
         }),
         show: Box::new(|v| v.as_ref().map_or("none".into(), show_json)),
         set: Box::new(|t, v| match v {
-            None => law_op(RangeDeleteConditionalFormat { at: at_sqref(&t.addr) }),
+            None => law_op(RangeDeleteConditionalFormat {
+                at: at_sqref(&t.addr),
+            }),
             Some(e) => law_op(send_back_cond_format(at_of(&t.addr), e)),
         }),
         vary: Box::new(|rng, _, cur| {
@@ -211,8 +255,17 @@ fn cond_formats_suite(budget: usize) -> Suite<'static, Option<CondFormatEntry>, 
                 // A priority far above any a corpus sheet holds.
                 let priority = 1000000 + rng.int_n(10000);
                 let formulas = vec![format!("={}", rng.int_n(10000))];
-                let rule = CondRuleEntry { type_: "cell_is".into(), priority, operator: "greater_than".into(), formulas, ..Default::default() };
-                return Some(CondFormatEntry { rules: vec![rule], ..Default::default() });
+                let rule = CondRuleEntry {
+                    type_: "cell_is".into(),
+                    priority,
+                    operator: "greater_than".into(),
+                    formulas,
+                    ..Default::default()
+                };
+                return Some(CondFormatEntry {
+                    rules: vec![rule],
+                    ..Default::default()
+                });
             };
             let mut e = cur.clone();
             e.rules[0].stop_if_true = !e.rules[0].stop_if_true;
@@ -223,8 +276,14 @@ fn cond_formats_suite(budget: usize) -> Suite<'static, Option<CondFormatEntry>, 
         units: Rc::new(xlsx_edit::Units),
         owns: Box::new(|_, _| true),
         fail: Box::new(|| {
-            let rules = vec![CondRule { type_: "unique_values".into(), ..Default::default() }];
-            law_op(RangeSetConditionalFormat { at: at_sqref("'dd no such sheet'!A1"), rules })
+            let rules = vec![CondRule {
+                type_: "unique_values".into(),
+                ..Default::default()
+            }];
+            law_op(RangeSetConditionalFormat {
+                at: at_sqref("'dd no such sheet'!A1"),
+                rules,
+            })
         }),
         undo: None,
         sticky: None,
@@ -238,8 +297,15 @@ fn cond_formats_suite(budget: usize) -> Suite<'static, Option<CondFormatEntry>, 
 /// varied probe read back.
 #[test]
 fn laws_cond_formats() {
-    let rep = check_books(&cond_formats_suite(3), &[cf_book(CF_X14), cf_book(""), v2_book()], 71);
-    let enough = rep.inverse_ok >= 6 && rep.identity_plans == 3 && rep.atomic_plans > 0 && rep.sequence_pairs > 0;
+    let rep = check_books(
+        &cond_formats_suite(3),
+        &[cf_book(CF_X14), cf_book(""), v2_book()],
+        71,
+    );
+    let enough = rep.inverse_ok >= 6
+        && rep.identity_plans == 3
+        && rep.atomic_plans > 0
+        && rep.sequence_pairs > 0;
     assert!(enough, "laws exercised too little: {rep:?}");
 }
 
@@ -285,5 +351,8 @@ fn laws_cond_formats_shared() {
     assert_eq!(targets(&suite, &cf_shared_book()), want);
     let rep = check_books(&suite, &[cf_shared_book()], 91);
     let counts = (rep.identity_plans, rep.inverse_ok, rep.inverse_refused);
-    assert!(counts == (1, 7, 4) && rep.atomic_plans > 0 && rep.sequence_pairs > 0, "laws exercised: {rep:?}");
+    assert!(
+        counts == (1, 7, 4) && rep.atomic_plans > 0 && rep.sequence_pairs > 0,
+        "laws exercised: {rep:?}"
+    );
 }

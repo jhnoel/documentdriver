@@ -25,7 +25,11 @@ pub(crate) struct Placed {
 /// the id of their shape.
 pub(crate) fn glue_sites(connects: Option<Node>) -> HashMap<u32, BTreeSet<i64>> {
     let mut out: HashMap<u32, BTreeSet<i64>> = HashMap::new();
-    for c in connects.into_iter().flat_map(Node::elements_seq).filter(|c| c.local() == vsdx_vsd::ELEM_CONNECT) {
+    for c in connects
+        .into_iter()
+        .flat_map(Node::elements_seq)
+        .filter(|c| c.local() == vsdx_vsd::ELEM_CONNECT)
+    {
         let cr = read_connect(c);
         if let Some(n) = site_number(&cr.to_cell) {
             out.entry(cr.to_id).or_default().insert(n);
@@ -113,7 +117,12 @@ pub(crate) fn link_connects(
     let Some(connects) = connects else {
         return;
     };
-    let mut l = Linker { r, page_h, memo: HashMap::new(), left: count_names(connects) };
+    let mut l = Linker {
+        r,
+        page_h,
+        memo: HashMap::new(),
+        left: count_names(connects),
+    };
     let mut index: HashMap<u32, usize> = HashMap::new();
     for c in connects.elements_seq() {
         if c.local() != vsdx_vsd::ELEM_CONNECT || glued_of(p, c, by_id) {
@@ -124,18 +133,27 @@ pub(crate) fn link_connects(
         if !begin && cr.from_cell != vsdx_vsd::FROM_CELL_END {
             continue;
         }
-        let from = by_id.get(&cr.from_id).filter(|_| cr.from_ok && cr.from_id != 0);
+        let from = by_id
+            .get(&cr.from_id)
+            .filter(|_| cr.from_ok && cr.from_id != 0);
         let Some(from) = from else {
             no_shape_note(p);
             continue;
         };
         let to = by_id.get(&cr.to_id);
         let glue = vsdx_vsd::glue(cr.to_id, &cr.to_cell, to.is_some());
-        let (which, glue_name) = if begin { ("from", "from_glue") } else { ("to", "to_glue") };
+        let (which, glue_name) = if begin {
+            ("from", "from_glue")
+        } else {
+            ("to", "to_glue")
+        };
         {
             let mut conns = p.connections.borrow_mut();
             let at = *index.entry(cr.from_id).or_insert_with(|| {
-                conns.push(Connection { connector: from.obj.id.clone(), ..Connection::default() });
+                conns.push(Connection {
+                    connector: from.obj.id.clone(),
+                    ..Connection::default()
+                });
                 conns.len() - 1
             });
             let conn = &mut conns[at];
@@ -154,7 +172,10 @@ pub(crate) fn link_connects(
             p.hazards.borrow_mut().push(Hazard {
                 kind: "dangling-glue".into(),
                 id: from.obj.id.clone(),
-                detail: format!("{glue_name} names shape {}, which is not on the page", cr.to_id),
+                detail: format!(
+                    "{glue_name} names shape {}, which is not on the page",
+                    cr.to_id
+                ),
             });
             continue;
         };
@@ -183,7 +204,13 @@ impl Linker<'_> {
     /// is the shape re-indexed on demand (shapeOf) and recomputed as
     /// before, so a shape a Connect names is indexed only when the
     /// staleness check truly needs it.
-    pub(crate) fn stale(&mut self, cr: &ConnectRow, from: &Placed, begin: bool, to: &Placed) -> Option<String> {
+    pub(crate) fn stale(
+        &mut self,
+        cr: &ConnectRow,
+        from: &Placed,
+        begin: bool,
+        to: &Placed,
+    ) -> Option<String> {
         let end = self.end_of(cr.from_id, from, begin)?;
         if cr.to_cell == vsdx_vsd::TO_CELL_PIN {
             let b = self.box_of(cr.to_id, to)?;
@@ -198,7 +225,8 @@ impl Linker<'_> {
                 }
             };
             let d = hypot(outside(local.x, b.w), outside(local.y, b.h));
-            return (d > vsdx_place::GLUE_TOLERANCE).then(|| format!("{} pt outside shape", geom::format_num(d)));
+            return (d > vsdx_place::GLUE_TOLERANCE)
+                .then(|| format!("{} pt outside shape", geom::format_num(d)));
         }
         let site = self.site_point(cr.to_id, to, site_number(&cr.to_cell)?)?;
         let d = hypot(end.x - site.x, end.y - site.y);
@@ -220,7 +248,9 @@ impl Linker<'_> {
             (vsdx_vsd::CELL_END_X, vsdx_vsd::CELL_END_Y)
         };
         let s = self.shape_of(id, pl)?;
-        end_point(self.r, &s, pl.frame, self.page_h, x, y).ok().map(|(pt, _)| pt)
+        end_point(self.r, &s, pl.frame, self.page_h, x, y)
+            .ok()
+            .map(|(pt, _)| pt)
     }
 
     /// boxOf returns the target's view box: the Box the walk derived, or,

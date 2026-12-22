@@ -40,11 +40,23 @@ impl Env {
     }
 
     /// textTargetOf resolves at and opens a region over the paragraph.
-    pub(crate) fn text_target_of(&self, at: &ParagraphAddress) -> std::result::Result<TextTarget, gostd::Error> {
+    pub(crate) fn text_target_of(
+        &self,
+        at: &ParagraphAddress,
+    ) -> std::result::Result<TextTarget, gostd::Error> {
         let (part, p, id) = self.text_paragraph(at)?;
-        let h = self.work().core().range(&part, &format!("paragraph {id}"), p, p)?;
+        let h = self
+            .work()
+            .core()
+            .range(&part, &format!("paragraph {id}"), p, p)?;
         let ids = self.revision_ids(&part);
-        Ok(TextTarget { part, p, id, h, ids })
+        Ok(TextTarget {
+            part,
+            p,
+            id,
+            h,
+            ids,
+        })
     }
 }
 
@@ -69,7 +81,12 @@ pub(crate) fn hidden_clause(para: &docx_span::Para, sel: &str, advise: bool) -> 
 /// selectOne is the one match of sel in paragraph p's final view
 /// (occurrence picks one of several), in final-view characters, and how
 /// many matches there are.
-pub(crate) fn select_one(p: Node, id: &str, sel: &str, occurrence: Option<&Whole>) -> std::result::Result<(i64, i64, i64), gostd::Error> {
+pub(crate) fn select_one(
+    p: Node,
+    id: &str,
+    sel: &str,
+    occurrence: Option<&Whole>,
+) -> std::result::Result<(i64, i64, i64), gostd::Error> {
     let para = docx_span::read(p);
     let ms = para.find(docx_model::View::Current, sel);
     let current = para.text(docx_model::View::Current);
@@ -112,10 +129,20 @@ pub(crate) fn check_with(field: &str, with: &str) -> std::result::Result<(), gos
     if let Some(cr) = with.find('\r')
         && (bad < 0 || (cr as i64) < bad)
     {
-        return Err(reject("invalid_operation", field, format!("{field} holds the character U+000D, which a document cannot store as text (a tab is \\t and a line break \\n)")));
+        return Err(reject(
+            "invalid_operation",
+            field,
+            format!(
+                "{field} holds the character U+000D, which a document cannot store as text (a tab is \\t and a line break \\n)"
+            ),
+        ));
     }
     if bad >= 0 {
-        return Err(reject("invalid_operation", field, cli::char_fault(field, with)));
+        return Err(reject(
+            "invalid_operation",
+            field,
+            cli::char_fault(field, with),
+        ));
     }
     Ok(())
 }
@@ -146,15 +173,32 @@ pub(crate) fn comment_spans(para: &docx_span::Para) -> Vec<[i64; 2]> {
 /// directGuard is the direct-mode refusal of a selection that overlaps a
 /// tracked change or a comment range (docxdriver's untracked replacement
 /// guards; OpDef.DirectGuards).
-pub(crate) fn direct_guard(para: &docx_span::Para, id: &str, s: docx_span::Span, field: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn direct_guard(
+    para: &docx_span::Para,
+    id: &str,
+    s: docx_span::Span,
+    field: &str,
+) -> std::result::Result<(), gostd::Error> {
     for g in &para.segs {
         if g.start < s.end && g.end > s.start && g.wrap != docx_model::RevWrap::WrapNone {
-            return Err(reject("operation_failed", field, format!("blocked in paragraph {id}: the selection overlaps existing tracked changes — untracked replacement requires accepting or rejecting them first")));
+            return Err(reject(
+                "operation_failed",
+                field,
+                format!(
+                    "blocked in paragraph {id}: the selection overlaps existing tracked changes — untracked replacement requires accepting or rejecting them first"
+                ),
+            ));
         }
     }
     for c in comment_spans(para) {
         if s.start < c[1] && s.end > c[0] {
-            return Err(reject("operation_failed", field, format!("blocked in paragraph {id}: the selection intersects a comment range — untracked replacement requires removing or resolving the comment first")));
+            return Err(reject(
+                "operation_failed",
+                field,
+                format!(
+                    "blocked in paragraph {id}: the selection intersects a comment range — untracked replacement requires removing or resolving the comment first"
+                ),
+            ));
         }
     }
     Ok(())
@@ -164,25 +208,46 @@ impl TextTarget {
     /// isolate isolates s through t's handle, as an operation's refusal; a
     /// span with content outside a run between its characters
     /// (span.HoldsStray) is unreadable_target (ruling B89).
-    pub(crate) fn isolate(&self, s: docx_span::Span, field: &str) -> std::result::Result<docx_span::Isolated, gostd::Error> {
-        self.isolate_from(docx_span::read(self.p), s, field).map(|(iso, _)| iso)
+    pub(crate) fn isolate(
+        &self,
+        s: docx_span::Span,
+        field: &str,
+    ) -> std::result::Result<docx_span::Isolated, gostd::Error> {
+        self.isolate_from(docx_span::read(self.p), s, field)
+            .map(|(iso, _)| iso)
     }
 
     /// isolate_from is isolate given para, the reading of the paragraph as
     /// it stands, and returns the reading after it.
-    pub(crate) fn isolate_from(&self, para: docx_span::Para, s: docx_span::Span, field: &str) -> std::result::Result<(docx_span::Isolated, docx_span::Para), gostd::Error> {
+    pub(crate) fn isolate_from(
+        &self,
+        para: docx_span::Para,
+        s: docx_span::Span,
+        field: &str,
+    ) -> std::result::Result<(docx_span::Isolated, docx_span::Para), gostd::Error> {
         if docx_span::holds_stray(&para, s) {
             return Err(reject(
                 "unreadable_target",
                 field,
-                format!("blocked in paragraph {}: the selection spans content outside a run, which read does not show and no operation edits; select the text on one side of it", self.id),
+                format!(
+                    "blocked in paragraph {}: the selection spans content outside a run, which read does not show and no operation edits; select the text on one side of it",
+                    self.id
+                ),
             ));
         }
         docx_span::isolate_from(&self.h, para, s, Some(&*self.ids)).map_err(|err| {
             if err.is(&docx_span::err_range()) {
                 return err;
             }
-            refuse_at("operation_failed", field, format!("blocked in paragraph {}: the selection cannot be isolated", self.id), isolation_fault(&err))
+            refuse_at(
+                "operation_failed",
+                field,
+                format!(
+                    "blocked in paragraph {}: the selection cannot be isolated",
+                    self.id
+                ),
+                isolation_fault(&err),
+            )
         })
     }
 }
@@ -194,7 +259,13 @@ impl Env {
     /// control) in it, and in direct mode a tracked change or comment range
     /// it overlaps. para is the reading of t's paragraph as it stands; the
     /// result is the reading after the selection was isolated.
-    pub(crate) fn check_selection(&self, t: &TextTarget, para: docx_span::Para, s: docx_span::Span, field: &str) -> std::result::Result<docx_span::Para, gostd::Error> {
+    pub(crate) fn check_selection(
+        &self,
+        t: &TextTarget,
+        para: docx_span::Para,
+        s: docx_span::Span,
+        field: &str,
+    ) -> std::result::Result<docx_span::Para, gostd::Error> {
         ruby_guard_in(&para, &t.id, s, field)?;
         if s.empty() {
             return Ok(para);
@@ -207,7 +278,10 @@ impl Env {
             return Err(reject(
                 "operation_failed",
                 field,
-                format!("blocked in paragraph {}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before editing this content", t.id),
+                format!(
+                    "blocked in paragraph {}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before editing this content",
+                    t.id
+                ),
             ));
         }
         Ok(para)
@@ -219,10 +293,22 @@ impl Env {
     /// changes nothing writes nothing; every other one's selection is checked
     /// (checkSelection) before any is applied, right to left so the offsets
     /// of those to the left stay valid.
-    pub(crate) fn edit_text(&self, t: &TextTarget, edits: &[TextEditInner]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn edit_text(
+        &self,
+        t: &TextTarget,
+        edits: &[TextEditInner],
+    ) -> std::result::Result<(), gostd::Error> {
         let mut para = docx_span::read(t.p);
         let current: Vec<char> = para.text(docx_model::View::Current).chars().collect();
-        let mut live: Vec<&TextEditInner> = edits.iter().filter(|e| !current[e.cs as usize..e.ce as usize].iter().copied().eq(e.with.chars())).collect();
+        let mut live: Vec<&TextEditInner> = edits
+            .iter()
+            .filter(|e| {
+                !current[e.cs as usize..e.ce as usize]
+                    .iter()
+                    .copied()
+                    .eq(e.with.chars())
+            })
+            .collect();
         for e in &live {
             let s = selection_of(&para, e);
             para = self.check_selection(t, para, s, &e.sel)?;
@@ -236,13 +322,27 @@ impl Env {
 
     /// replaceRange applies one edit: the word diff between the selected text
     /// and with, each change a tracked deletion and insertion (right to left).
-    pub(crate) fn replace_range(&self, t: &TextTarget, e: &TextEditInner) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn replace_range(
+        &self,
+        t: &TextTarget,
+        e: &TextEditInner,
+    ) -> std::result::Result<(), gostd::Error> {
         let (id, field) = (&t.id, &e.field);
         let para = docx_span::read(t.p);
-        let old: Vec<char> = para.text(docx_model::View::Current).chars().skip(e.cs as usize).take((e.ce - e.cs) as usize).collect();
+        let old: Vec<char> = para
+            .text(docx_model::View::Current)
+            .chars()
+            .skip(e.cs as usize)
+            .take((e.ce - e.cs) as usize)
+            .collect();
         let repl: Vec<char> = e.with.chars().collect();
         let changes = match docx_span::word_diff(&old, &repl) {
-            Err(err) if err.is(&docx_span::err_diff_too_large()) => vec![docx_span::Change { a: 0, b: old.len() as i64, c: 0, d: repl.len() as i64 }],
+            Err(err) if err.is(&docx_span::err_diff_too_large()) => vec![docx_span::Change {
+                a: 0,
+                b: old.len() as i64,
+                c: 0,
+                d: repl.len() as i64,
+            }],
             changes => changes?,
         };
         for c in &changes {
@@ -250,14 +350,18 @@ impl Env {
                 return Err(reject(
                     "operation_failed",
                     field,
-                    format!("blocked in paragraph {id}: the replacement would remove an equation or other object (U+FFFC in the selected text) — keep it as U+FFFC in {field} at its place, or remove it with its own operation (equation.delete)"),
+                    format!(
+                        "blocked in paragraph {id}: the replacement would remove an equation or other object (U+FFFC in the selected text) — keep it as U+FFFC in {field} at its place, or remove it with its own operation (equation.delete)"
+                    ),
                 ));
             }
             if repl[c.c as usize..c.d as usize].contains(&docx_span::OBJECT) {
                 return Err(reject(
                     "operation_failed",
                     field,
-                    format!("blocked in paragraph {id}: {field} holds U+FFFC where the selection has no object — {field} is plain text and cannot create an equation or other object"),
+                    format!(
+                        "blocked in paragraph {id}: {field} holds U+FFFC where the selection has no object — {field} is plain text and cannot create an equation or other object"
+                    ),
                 ));
             }
         }
@@ -266,7 +370,14 @@ impl Env {
         let mut para = Some(para);
         for c in changes.iter().rev() {
             let text: String = repl[c.c as usize..c.d as usize].iter().collect();
-            self.change(t, para.take().unwrap_or_else(|| docx_span::read(t.p)), e.cs + c.a, e.cs + c.b, &text, &e.sel)?;
+            self.change(
+                t,
+                para.take().unwrap_or_else(|| docx_span::read(t.p)),
+                e.cs + c.a,
+                e.cs + c.b,
+                &text,
+                &e.sel,
+            )?;
         }
         Ok(())
     }
@@ -279,7 +390,15 @@ impl Env {
     /// replaced character was: after the replaced characters that share its
     /// hyperlink, inside that hyperlink when it has one (firstCharacterRange,
     /// rulings B8). para is the reading of the paragraph as it stands.
-    pub(crate) fn change(&self, t: &TextTarget, para: docx_span::Para, a: i64, b: i64, text: &str, field: &str) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn change(
+        &self,
+        t: &TextTarget,
+        para: docx_span::Para,
+        a: i64,
+        b: i64,
+        text: &str,
+        field: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         let like = typing_r_pr(&para, a, a < b);
         let (point, link, join) = if a < b {
             let s = para.select(docx_model::View::Current, a, b)?;
@@ -291,12 +410,24 @@ impl Env {
                 return Err(reject(
                     "operation_failed",
                     field,
-                    format!("blocked in paragraph {}: the replaced text is inside content the engine does not know ({}); it is left as it is", t.id, u.name()),
+                    format!(
+                        "blocked in paragraph {}: the replaced text is inside content the engine does not know ({}); it is left as it is",
+                        t.id,
+                        u.name()
+                    ),
                 ));
             }
             let (end, link) = first_character_range(&cut, s);
             let own = own_chars(self, &cut, s);
-            let own_before = own_chars(self, &cut, docx_span::Span { para: s.para, start: s.start, end });
+            let own_before = own_chars(
+                self,
+                &cut,
+                docx_span::Span {
+                    para: s.para,
+                    start: s.start,
+                    end,
+                },
+            );
             self.reviser().delete_units(&t.h, &iso.units)?;
             (end - own_before, link, own == s.end - s.start)
         } else {
@@ -311,7 +442,9 @@ impl Env {
 
 /// textUnder reports whether some segment of para lies under one of nodes.
 pub(crate) fn text_under(para: &docx_span::Para, nodes: &[Node]) -> bool {
-    para.segs.iter().any(|s| s.start != s.end && nodes.iter().any(|n| docx_model::within(s.leaf, *n)))
+    para.segs
+        .iter()
+        .any(|s| s.start != s.end && nodes.iter().any(|n| docx_model::within(s.leaf, *n)))
 }
 
 /// ownChars counts the all-view characters of s inside the author's own
@@ -319,7 +452,13 @@ pub(crate) fn text_under(para: &docx_span::Para, nodes: &[Node]) -> bool {
 pub(crate) fn own_chars(env: &Env, para: &docx_span::Para, s: docx_span::Span) -> i64 {
     para.segs
         .iter()
-        .filter(|g| g.start >= s.start && g.end <= s.end && g.start < g.end && g.wrap != docx_model::RevWrap::WrapDel && env.reviser().own_insertion(g.leaf).is_some())
+        .filter(|g| {
+            g.start >= s.start
+                && g.end <= s.end
+                && g.start < g.end
+                && g.wrap != docx_model::RevWrap::WrapDel
+                && env.reviser().own_insertion(g.leaf).is_some()
+        })
         .map(|g| g.end - g.start)
         .sum()
 }
@@ -400,13 +539,23 @@ pub(crate) fn ruby_base_r_pr(para: &docx_span::Para, rt: Node) -> Option<Node> {
 
 /// textless reports whether n occupies no text: properties and markers.
 pub(crate) fn textless(n: Node) -> bool {
-    !docx_model::is_element(n) || matches!(docx_model::classify(n), docx_model::LeafKind::KindProps | docx_model::LeafKind::KindMarker)
+    !docx_model::is_element(n)
+        || matches!(
+            docx_model::classify(n),
+            docx_model::LeafKind::KindProps | docx_model::LeafKind::KindMarker
+        )
 }
 
 /// edgeIn reports whether n is the last content of its parent (after: only
 /// properties and markers follow it), or the first (only they precede it).
 pub(crate) fn edge_in(n: Node, after: bool) -> bool {
-    let step = |n: Node| if after { n.next_sibling() } else { n.prev_sibling() };
+    let step = |n: Node| {
+        if after {
+            n.next_sibling()
+        } else {
+            n.prev_sibling()
+        }
+    };
     let mut s = step(n);
     while let Some(sibling) = s {
         if !textless(sibling) {
@@ -419,7 +568,9 @@ pub(crate) fn edge_in(n: Node, after: bool) -> bool {
 
 /// isAlternate reports whether n is AlternateContent content or a branch.
 pub(crate) fn is_alternate(n: Node) -> bool {
-    ["AlternateContent", "Choice", "Fallback"].iter().any(|local| docx_model::is_local(n, local))
+    ["AlternateContent", "Choice", "Fallback"]
+        .iter()
+        .any(|local| docx_model::is_local(n, local))
 }
 
 impl Env {
@@ -432,7 +583,13 @@ impl Env {
     /// inside is split there, the second half taking a fresh id, so the new
     /// insertion never nests in it; mc:AlternateContent and unknown elements
     /// are kept whole. para is the reading of the paragraph as it stands.
-    pub(crate) fn placement(&self, t: &TextTarget, para: &docx_span::Para, off: i64, stay: Option<Node>) -> std::result::Result<(Node, Option<Node>), gostd::Error> {
+    pub(crate) fn placement(
+        &self,
+        t: &TextTarget,
+        para: &docx_span::Para,
+        off: i64,
+        stay: Option<Node>,
+    ) -> std::result::Result<(Node, Option<Node>), gostd::Error> {
         let shown = || para.segs.iter().filter(|s| s.start != s.end);
         let (seg, after) = match shown().rfind(|s| s.end <= off) {
             Some(left) => (left, true),
@@ -446,10 +603,16 @@ impl Env {
             let Some(w) = n.parent() else {
                 return Err(gostd::errors::new("text: the anchor is detached"));
             };
-            if w == t.p || Some(w) == stay || docx_model::is_w(w, "ins") && docx_model::attr_or(w, "author") == self.author {
+            if w == t.p
+                || Some(w) == stay
+                || docx_model::is_w(w, "ins") && docx_model::attr_or(w, "author") == self.author
+            {
                 break w;
             }
-            if is_alternate(w) || docx_model::classify(w) == docx_model::LeafKind::KindUnknown || docx_model::is_w(w, "r") {
+            if is_alternate(w)
+                || docx_model::classify(w) == docx_model::LeafKind::KindUnknown
+                || docx_model::is_w(w, "r")
+            {
                 n = w;
                 continue;
             }
@@ -465,13 +628,30 @@ impl Env {
             }
             n = w;
         };
-        Ok((parent, if after { docx_model::next_element(n) } else { Some(n) }))
+        Ok((
+            parent,
+            if after {
+                docx_model::next_element(n)
+            } else {
+                Some(n)
+            },
+        ))
     }
 
     /// splitRevision splits revision wrapper w beside its child n (after it,
     /// or before it) and gives the second half a fresh revision id.
-    pub(crate) fn split_revision(&self, t: &TextTarget, w: Node, n: Node, after: bool) -> std::result::Result<(), gostd::Error> {
-        let mut i = w.children().iter().position(|c| *c == n).map_or(-1, |i| i as i64);
+    pub(crate) fn split_revision(
+        &self,
+        t: &TextTarget,
+        w: Node,
+        n: Node,
+        after: bool,
+    ) -> std::result::Result<(), gostd::Error> {
+        let mut i = w
+            .children()
+            .iter()
+            .position(|c| *c == n)
+            .map_or(-1, |i| i as i64);
         if after {
             i += 1;
         }
@@ -495,8 +675,28 @@ impl Env {
     /// insertion beside it). stay is placement's: a hyperlink the run goes
     /// into, or nil.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn insert_text(&self, t: &TextTarget, off: i64, stay: impl Into<Option<Node>>, text: &str, like: impl Into<Option<Node>>, join: bool, field: &str) -> std::result::Result<(), gostd::Error> {
-        self.insert_runs(t, off, stay, &[RunPiece { text: text.into(), note: None }], like, join, field)
+    pub(crate) fn insert_text(
+        &self,
+        t: &TextTarget,
+        off: i64,
+        stay: impl Into<Option<Node>>,
+        text: &str,
+        like: impl Into<Option<Node>>,
+        join: bool,
+        field: &str,
+    ) -> std::result::Result<(), gostd::Error> {
+        self.insert_runs(
+            t,
+            off,
+            stay,
+            &[RunPiece {
+                text: text.into(),
+                note: None,
+            }],
+            like,
+            join,
+            field,
+        )
     }
 }
 
@@ -516,11 +716,34 @@ impl Env {
     /// insertion beside it). An insertion point that cannot be isolated is
     /// refused at field, the field that placed it. stay is placement's.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn insert_runs(&self, t: &TextTarget, off: i64, stay: impl Into<Option<Node>>, pieces: &[RunPiece], like: impl Into<Option<Node>>, join: bool, field: &str) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn insert_runs(
+        &self,
+        t: &TextTarget,
+        off: i64,
+        stay: impl Into<Option<Node>>,
+        pieces: &[RunPiece],
+        like: impl Into<Option<Node>>,
+        join: bool,
+        field: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         let like = like.into();
-        let point = docx_span::Span { para: t.p, start: off, end: off };
+        let point = docx_span::Span {
+            para: t.p,
+            start: off,
+            end: off,
+        };
         let (_, para) = docx_span::isolate_from(&t.h, docx_span::read(t.p), point, Some(&*t.ids))
-            .map_err(|err| refuse_at("operation_failed", field, format!("blocked in paragraph {}: the insertion point cannot be isolated", t.id), isolation_fault(&err)))?;
+            .map_err(|err| {
+            refuse_at(
+                "operation_failed",
+                field,
+                format!(
+                    "blocked in paragraph {}: the insertion point cannot be isolated",
+                    t.id
+                ),
+                isolation_fault(&err),
+            )
+        })?;
         let (parent, before) = self.placement(t, &para, off, stay.into())?;
         let mut runs = Vec::with_capacity(pieces.len());
         for pc in pieces {
@@ -532,7 +755,10 @@ impl Env {
             } else {
                 if let Some(like) = like {
                     frag.extend(format!("<{}>", like.name()).as_bytes());
-                    for c in like.elements_seq().filter(|c| !docx_model::is_w(*c, "rPrChange")) {
+                    for c in like
+                        .elements_seq()
+                        .filter(|c| !docx_model::is_w(*c, "rPrChange"))
+                    {
                         frag.extend(c.bytes());
                         kept.push(c);
                     }
@@ -558,12 +784,20 @@ impl Env {
 
 /// parse_element parses frag, one element with the w prefix, as a new
 /// detached element for placement under at; msg says what does not parse.
-pub(crate) fn parse_element(h: &ooxml_edit::Handle, at: Node, frag: &[u8], msg: &str) -> std::result::Result<Node, gostd::Error> {
+pub(crate) fn parse_element(
+    h: &ooxml_edit::Handle,
+    at: Node,
+    frag: &[u8],
+    msg: &str,
+) -> std::result::Result<Node, gostd::Error> {
     let ns = BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]);
     match h.workspace().parse(at, frag, &ns) {
         Ok(nodes) if nodes.len() == 1 => Ok(nodes[0]),
         Ok(_) => Err(gostd::errors::new(msg)),
-        Err(err) => Err(gostd::errors::wrapping(format!("{msg}\n{err}"), vec![gostd::errors::new(msg), err])),
+        Err(err) => Err(gostd::errors::wrapping(
+            format!("{msg}\n{err}"),
+            vec![gostd::errors::new(msg), err],
+        )),
     }
 }
 
@@ -572,11 +806,17 @@ pub(crate) fn parse_element(h: &ooxml_edit::Handle, at: Node, frag: &[u8], msg: 
 /// Word stores (build.HyphenElement), as read shows one.
 pub(crate) fn write_run_text(b: &mut Vec<u8>, mut text: &str) {
     while !text.is_empty() {
-        let i = text.find(|c| c == '\t' || c == '\n' || docx_build::HYPHEN_CHARS.contains(c)).unwrap_or(text.len());
+        let i = text
+            .find(|c| c == '\t' || c == '\n' || docx_build::HYPHEN_CHARS.contains(c))
+            .unwrap_or(text.len());
         let (s, rest) = text.split_at(i);
         if !s.is_empty() {
             let space = strings::trim_space(s) != s;
-            b.extend_from_slice(if space { b"<w:t xml:space=\"preserve\">" } else { b"<w:t>" });
+            b.extend_from_slice(if space {
+                b"<w:t xml:space=\"preserve\">"
+            } else {
+                b"<w:t>"
+            });
             b.extend(ooxml_tree::escape_text(s));
             b.extend(b"</w:t>");
         }
@@ -600,9 +840,20 @@ pub(crate) fn span_find(p: Node, sel: &str) -> Vec<docx_span::Match> {
 /// insertion).
 pub(crate) fn selection_of(para: &docx_span::Para, e: &TextEditInner) -> docx_span::Span {
     let p = para.node;
-    let nowhere = docx_span::Span { para: p, start: 0, end: 0 };
+    let nowhere = docx_span::Span {
+        para: p,
+        start: 0,
+        end: 0,
+    };
     if e.cs == e.ce {
-        return para.point(docx_model::View::Current, e.cs).map_or(nowhere, |off| docx_span::Span { para: p, start: off, end: off });
+        return para
+            .point(docx_model::View::Current, e.cs)
+            .map_or(nowhere, |off| docx_span::Span {
+                para: p,
+                start: off,
+                end: off,
+            });
     }
-    para.select(docx_model::View::Current, e.cs, e.ce).unwrap_or(nowhere)
+    para.select(docx_model::View::Current, e.cs, e.ce)
+        .unwrap_or(nowhere)
 }

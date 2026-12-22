@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 mod addresses;
+mod adoption_sync;
 mod body_paragraph;
 mod build;
 mod canonical;

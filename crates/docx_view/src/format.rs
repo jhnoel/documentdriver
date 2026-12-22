@@ -136,7 +136,10 @@ impl RunProps {
     /// Every value in r is one the projection can show (collectRunProps
     /// leaves the others out), so each property is carried on its own.
     pub(crate) fn format(&self) -> FmtState {
-        let mut f = FmtState { highlight: self.highlight.clone(), ..FmtState::default() };
+        let mut f = FmtState {
+            highlight: self.highlight.clone(),
+            ..FmtState::default()
+        };
         if self.weight_set {
             f.resets |= RESET_BOLD;
             f.bold = !self.weight_normal;

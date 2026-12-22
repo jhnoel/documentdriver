@@ -3,7 +3,13 @@ use crate::util_test::*;
 use crate::*;
 use std::fs;
 
-const LIMITS: Limits = Limits { max_part_size: 1 << 20, max_total_size: 4 << 20, max_entries: 1000, max_ratio: 0, ratio_min_size: 0 };
+const LIMITS: Limits = Limits {
+    max_part_size: 1 << 20,
+    max_total_size: 4 << 20,
+    max_entries: 1000,
+    max_ratio: 0,
+    ratio_min_size: 0,
+};
 
 /// Opens arbitrary bytes and reads everything a command might. None of it
 /// may panic, and no part may decompress past the limits.
@@ -63,7 +69,14 @@ fn open_seeds() {
     let mut n = 0;
     for name in dir_entries(dir) {
         let seed = fs::read_to_string(format!("{dir}/{name}")).unwrap();
-        let lit = seed.lines().nth(1).unwrap().strip_prefix("[]byte(").unwrap().strip_suffix(')').unwrap();
+        let lit = seed
+            .lines()
+            .nth(1)
+            .unwrap()
+            .strip_prefix("[]byte(")
+            .unwrap()
+            .strip_suffix(')')
+            .unwrap();
         check(&gostd::strconv::unquote_bytes(lit).unwrap());
         n += 1;
     }
@@ -75,6 +88,18 @@ fn open_seeds() {
 #[test]
 fn limits_hold() {
     let big = b"<a/>".repeat(1 << 19);
-    let p = open_limits(&temp_file("big.pptx", &plain_zip(&[("big.xml", &big, gostd::zip::DEFLATE)])), LIMITS);
-    assert!(p.part("big.xml").unwrap().bytes().unwrap_err().is(&err_limit()));
+    let p = open_limits(
+        &temp_file(
+            "big.pptx",
+            &plain_zip(&[("big.xml", &big, gostd::zip::DEFLATE)]),
+        ),
+        LIMITS,
+    );
+    assert!(
+        p.part("big.xml")
+            .unwrap()
+            .bytes()
+            .unwrap_err()
+            .is(&err_limit())
+    );
 }

@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// DeleteColumns is column.delete (docxdriver's edit_table).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteColumns {
     #[tag(json = "at")]
     pub at: String,
@@ -43,10 +42,21 @@ impl DeleteColumns {
         let col = grid_column(&t, &g, width)?;
         let end = col + self.count.int();
         if end > width {
-            return Err(reject("operation_failed", "count", format!("{}: {} columns from it run past the table's {width}", self.at, self.count.0)));
+            return Err(reject(
+                "operation_failed",
+                "count",
+                format!(
+                    "{}: {} columns from it run past the table's {width}",
+                    self.at, self.count.0
+                ),
+            ));
         }
         if col == 0 && end == width {
-            return Err(reject("operation_failed", "count", "cannot delete every column of the table: delete the table instead"));
+            return Err(reject(
+                "operation_failed",
+                "count",
+                "cannot delete every column of the table: delete the table instead",
+            ));
         }
         let (h, _) = env.table_region(table, &self.at)?;
         let span = col as usize..end as usize;

@@ -2,7 +2,6 @@ use crate::*;
 use ooxml_tree::Node;
 use std::collections::HashMap;
 
-
 /// PageEntry is one Page of pages.xml in stored order: its ID, names,
 /// background flags, its PageSheet node (in the pages.xml tree) and the
 /// part its Rel points at ("" with a note when the Rel does not resolve).
@@ -26,7 +25,9 @@ impl Document {
     /// out with a note. A missing or malformed pages part is a note, not an
     /// error. Chunk D1.
     pub(crate) fn read_pages(&self) -> std::result::Result<(), gostd::Error> {
-        let Some((root, rels, part)) = self.list_root(ooxml_ctypes::REL_PAGES, vsdx_vsd::ELEM_PAGES)? else {
+        let Some((root, rels, part)) =
+            self.list_root(ooxml_ctypes::REL_PAGES, vsdx_vsd::ELEM_PAGES)?
+        else {
             return Ok(());
         };
         let mut seen: HashMap<u32, i64> = HashMap::new();
@@ -45,7 +46,10 @@ impl Document {
                 id,
                 name: string_attr(elem, "Name"),
                 name_u: string_attr(elem, "NameU"),
-                background: elem.attr("Background").and_then(|v| vsdx_vsd::bool(&v)).unwrap_or_default(),
+                background: elem
+                    .attr("Background")
+                    .and_then(|v| vsdx_vsd::bool(&v))
+                    .unwrap_or_default(),
                 ..PageEntry::default()
             };
             if elem.attr("BackPage").is_some() {

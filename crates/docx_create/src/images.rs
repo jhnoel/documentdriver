@@ -29,13 +29,22 @@ pub(crate) struct MediaPart {
 
 /// newMedia returns an empty media collector bound to the workspace.
 pub(crate) fn new_media(ws: &Rc<docx_edit::Workspace>) -> Rc<Media> {
-    Rc::new(Media { ws: ws.clone(), parts: Default::default(), rels: Default::default(), next: Cell::new(0), last: Cell::new(0) })
+    Rc::new(Media {
+        ws: ws.clone(),
+        parts: Default::default(),
+        rels: Default::default(),
+        next: Cell::new(0),
+        last: Cell::new(0),
+    })
 }
 
 impl Media {
     /// in is build.Options.Image for pictures in source, a part of the
     /// package.
-    pub(crate) fn in_(self: &Rc<Self>, source: &str) -> Rc<dyn Fn(&str) -> std::result::Result<docx_build::Picture, gostd::Error>> {
+    pub(crate) fn in_(
+        self: &Rc<Self>,
+        source: &str,
+    ) -> Rc<dyn Fn(&str) -> std::result::Result<docx_build::Picture, gostd::Error>> {
         let (m, source) = (self.clone(), source.to_string());
         Rc::new(move |src| {
             let key = gostd::hash::sha256(src.as_bytes());
@@ -45,8 +54,18 @@ impl Media {
                 None => {
                     let img = docx_build::decode_image(src)?;
                     let name = m.part_name(&img.ext);
-                    let rid = m.ws.add_part_from(&source, REL_IMAGE, &img.content_type, &name, &img.data)?;
-                    let mp = MediaPart { name: name.clone(), width: img.width, height: img.height };
+                    let rid = m.ws.add_part_from(
+                        &source,
+                        REL_IMAGE,
+                        &img.content_type,
+                        &name,
+                        &img.data,
+                    )?;
+                    let mp = MediaPart {
+                        name: name.clone(),
+                        width: img.width,
+                        height: img.height,
+                    };
                     m.parts.borrow_mut().insert(key, mp.clone());
                     m.rels.borrow_mut().insert([source.clone(), name], rid);
                     mp
@@ -63,7 +82,12 @@ impl Media {
                 }
             };
             m.next.set(m.next.get() + 1);
-            Ok(docx_build::Picture { rid, id: m.next.get(), width: mp.width, height: mp.height })
+            Ok(docx_build::Picture {
+                rid,
+                id: m.next.get(),
+                width: mp.width,
+                height: mp.height,
+            })
         })
     }
 

@@ -31,7 +31,9 @@ fn office_core() -> String {
 /// "both" a missing docProps/none.xml by the officedocument spelling beside
 /// core.xml by the OPC type) holding body.
 fn pkg_with(rel_type: &str, body: &str) -> Rc<opc::Package> {
-    let rel = |id: &str, typ: &str, target: &str| format!(r#"<Relationship Id="{id}" Type="{typ}" Target="docProps/{target}.xml"/>"#);
+    let rel = |id: &str, typ: &str, target: &str| {
+        format!(r#"<Relationship Id="{id}" Type="{typ}" Target="docProps/{target}.xml"/>"#)
+    };
     let core = ctypes::REL_METADATA_CORE_PROPERTIES;
     let other = ctypes::REL_HTTP_SCHEMAS_OPENXMLFORMATS_ORG_OFFICEDOCUMENT2006_RELATIONSHIPS_METADATA_CORE_PROPERTIES;
     let rels = match rel_type {
@@ -45,13 +47,20 @@ fn pkg_with(rel_type: &str, body: &str) -> Rc<opc::Package> {
         ctypes::CT_PACKAGE_RELATIONSHIPS,
         ctypes::CT_PACKAGE_CORE_PROPERTIES
     );
-    let rels =
-        format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>"#);
+    let rels = format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>"#
+    );
     let mut members = vec![("[Content_Types].xml", types), ("_rels/.rels", rels)];
     if !body.is_empty() {
         members.push(("docProps/core.xml", body.to_string()));
     }
-    let members: Vec<_> = members.into_iter().map(|(n, body)| opc::ZipMember { name: n.into(), body }).collect();
+    let members: Vec<_> = members
+        .into_iter()
+        .map(|(n, body)| opc::ZipMember {
+            name: n.into(),
+            body,
+        })
+        .collect();
     opc::open_bytes(&opc::build_zip(&members).unwrap(), opc::Limits::default()).unwrap()
 }
 
@@ -83,9 +92,17 @@ fn test_parse() {
         ("content_status", "Draft"),
     ];
     assert_eq!(p.pairs(), want);
-    let other = format!(r#"<p:coreProperties xmlns:p="{NS_CORE}"><title xmlns="{NSDC}">t</title></p:coreProperties>"#);
-    let cases: [(&str, String, &[(&str, &str)], &[&str]); 5] = [
-        ("empty and absent", office("<dc:title/><dc:creator>  x </dc:creator>"), &[("title", ""), ("creator", "  x ")], &[]),
+    let other = format!(
+        r#"<p:coreProperties xmlns:p="{NS_CORE}"><title xmlns="{NSDC}">t</title></p:coreProperties>"#
+    );
+    type Case<'a> = (&'a str, String, &'a [(&'a str, &'a str)], &'a [&'a str]);
+    let cases: [Case; 5] = [
+        (
+            "empty and absent",
+            office("<dc:title/><dc:creator>  x </dc:creator>"),
+            &[("title", ""), ("creator", "  x ")],
+            &[],
+        ),
         (
             "duplicate",
             office("<dc:title>a</dc:title><dc:title>b</dc:title><dc:subject>s</dc:subject>"),
@@ -96,14 +113,25 @@ fn test_parse() {
             "keyword values",
             office("<cp:keywords>a<cp:value>b</cp:value></cp:keywords>"),
             &[],
-            &["keywords is left out: cp:keywords in docProps/core.xml holds elements, not only text"],
+            &[
+                "keywords is left out: cp:keywords in docProps/core.xml holds elements, not only text",
+            ],
         ),
         ("other prefix", other, &[("title", "t")], &[]),
-        ("wrong namespace", office("<cp:title>t</cp:title>"), &[], &[]),
+        (
+            "wrong namespace",
+            office("<cp:title>t</cp:title>"),
+            &[],
+            &[],
+        ),
     ];
     for (name, body, want, left_out) in cases {
         let (p, bad) = parse(body.as_bytes()).unwrap();
-        assert_eq!(p.map(), want.iter().map(|(k, v)| (*k, v.to_string())).collect(), "{name}");
+        assert_eq!(
+            p.map(),
+            want.iter().map(|(k, v)| (*k, v.to_string())).collect(),
+            "{name}"
+        );
         assert_eq!(bad, left_out, "{name}");
     }
 }
@@ -112,11 +140,23 @@ fn test_parse() {
 /// part and carries no tokenizer error form (no "xml: line", no offset).
 #[test]
 fn test_parse_refuses() {
-    for body in ["", "<cp:coreProperties", r#"<Properties xmlns="x"/>"#, "<a>&#x0;</a>", "\u{fffe}"] {
+    for body in [
+        "",
+        "<cp:coreProperties",
+        r#"<Properties xmlns="x"/>"#,
+        "<a>&#x0;</a>",
+        "\u{fffe}",
+    ] {
         let e = parse(body.as_bytes()).unwrap_err();
         let detail = e.downcast_ref::<UnreadableError>().unwrap().detail.clone();
-        assert!(detail.starts_with("docProps/core.xml "), "{body:?}: {detail}");
-        assert!(!detail.contains("xml: line") && !detail.contains("(offset"), "{body:?}: {detail}");
+        assert!(
+            detail.starts_with("docProps/core.xml "),
+            "{body:?}: {detail}"
+        );
+        assert!(
+            !detail.contains("xml: line") && !detail.contains("(offset"),
+            "{body:?}: {detail}"
+        );
     }
 }
 
@@ -129,10 +169,31 @@ fn test_read() {
     let malformed = format!("{}\n<dc:title>", office_head());
     for (name, rel, body, ok, at, note) in [
         ("office", core, office.as_str(), true, "", ""),
-        ("officeDocument spelling", ctypes::REL_CORE_PROPERTIES, &office, true, "", ""),
+        (
+            "officeDocument spelling",
+            ctypes::REL_CORE_PROPERTIES,
+            &office,
+            true,
+            "",
+            "",
+        ),
         ("none", "", "", false, "", ""),
-        ("two", "two", &office, false, RELS_NAME, "the package has 2 relationships to core properties; it may have one"),
-        ("OPC type beside another spelling", "both", &office, true, "", ""),
+        (
+            "two",
+            "two",
+            &office,
+            false,
+            RELS_NAME,
+            "the package has 2 relationships to core properties; it may have one",
+        ),
+        (
+            "OPC type beside another spelling",
+            "both",
+            &office,
+            true,
+            "",
+            "",
+        ),
         (
             "part missing",
             core,
@@ -161,8 +222,13 @@ fn test_read() {
         let (p, got, notes) = read(&pkg_with(rel, body));
         assert_eq!(got, ok, "{name}: {notes:?}");
         assert_eq!(p.len(), if ok { FIELDS.len() as i64 } else { 0 }, "{name}");
-        let want: Vec<Note> =
-            (!at.is_empty()).then(|| Note { at: at.into(), reason: format!("{LEFT_OUT}{note}") }).into_iter().collect();
+        let want: Vec<Note> = (!at.is_empty())
+            .then(|| Note {
+                at: at.into(),
+                reason: format!("{LEFT_OUT}{note}"),
+            })
+            .into_iter()
+            .collect();
         assert_eq!(notes, want, "{name}");
     }
 }
@@ -185,14 +251,25 @@ impl plan::Units for NoUnits {
 /// A format that writes no vocabulary of its own.
 fn format() -> ooxml_edit::Format {
     let units = Rc::new(NoUnits);
-    ooxml_edit::Format { vocab: Default::default(), units, type_: None, bound: None, property_choices: Default::default() }
+    ooxml_edit::Format {
+        vocab: Default::default(),
+        units,
+        type_: None,
+        bound: None,
+        property_choices: Default::default(),
+    }
 }
 
 /// Runs set on a workspace over pkg and verifies the write set.
 fn set_in(pkg: &Rc<opc::Package>, v: &[(&str, &str)]) -> Result<bool> {
     let w = ooxml_edit::new(pkg, &format());
-    let v: BTreeMap<String, String> = v.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-    let changed = set(pkg, &w, &v, &mut |_, _, _, _| gostd::bail!("no part may be added here"))?;
+    let v: BTreeMap<String, String> = v
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    let changed = set(pkg, &w, &v, &mut |_, _, _, _| {
+        gostd::bail!("no part may be added here")
+    })?;
     w.verify().unwrap();
     Ok(changed)
 }
@@ -209,7 +286,17 @@ fn part_text(pkg: &Rc<opc::Package>) -> String {
 fn test_set() {
     let core = ctypes::REL_METADATA_CORE_PROPERTIES;
     let pkg = pkg_with(core, &office_core());
-    assert!(!set_in(&pkg, &[("title", "T & U"), ("creator", "Ada"), ("content_status", "Draft")]).unwrap());
+    assert!(
+        !set_in(
+            &pkg,
+            &[
+                ("title", "T & U"),
+                ("creator", "Ada"),
+                ("content_status", "Draft")
+            ]
+        )
+        .unwrap()
+    );
     assert!(pkg.changed_parts().unwrap().is_empty());
     assert!(set_in(&pkg, &[("title", "New <t>"), ("subject", "")]).unwrap());
     let want = office_core()
@@ -217,7 +304,9 @@ fn test_set() {
         .replace("<dc:subject>S</dc:subject>", "<dc:subject></dc:subject>");
     assert_eq!(part_text(&pkg), want);
 
-    let bare = format!(r#"<cp:coreProperties xmlns:cp="{NS_CORE}"><cp:revision>1</cp:revision></cp:coreProperties>"#);
+    let bare = format!(
+        r#"<cp:coreProperties xmlns:cp="{NS_CORE}"><cp:revision>1</cp:revision></cp:coreProperties>"#
+    );
     let pkg = pkg_with(core, &bare);
     set_in(&pkg, &[("title", "a\tb\r\nc"), ("category", "x")]).unwrap();
     let got = part_text(&pkg);
@@ -225,11 +314,17 @@ fn test_set() {
         "<cp:coreProperties xmlns:cp=\"{NS_CORE}\"><cp:revision>1</cp:revision><dc:title xmlns:dc=\"{NSDC}\">a\tb&#13;\nc</dc:title><cp:category>x</cp:category></cp:coreProperties>"
     );
     assert_eq!(got, want);
-    assert_eq!(parse(got.as_bytes()).unwrap().0.get("title"), Some("a\tb\r\nc"));
+    assert_eq!(
+        parse(got.as_bytes()).unwrap().0.get("title"),
+        Some("a\tb\r\nc")
+    );
 
     // A defect elsewhere in the part never blocks a write to a readable
     // property.
-    let pkg = pkg_with(core, &office("<dc:title>a</dc:title><dc:title>b</dc:title>"));
+    let pkg = pkg_with(
+        core,
+        &office("<dc:title>a</dc:title><dc:title>b</dc:title>"),
+    );
     assert!(set_in(&pkg, &[("creator", "x")]).unwrap());
 }
 
@@ -244,9 +339,30 @@ fn test_set_refuses() {
     let unreadable = cli::CODE_UNREADABLE_TARGET;
     for (name, body, v, code, path, detail) in [
         ("nothing", &office_core, None, invalid, "", ""),
-        ("not writable", &office_core, Some(("modified", "x")), invalid, "modified", ""),
-        ("unknown", &office_core, Some(("version", "x")), invalid, "version", ""),
-        ("control character", &office_core, Some(("title", "a\x01")), invalid, "title", ""),
+        (
+            "not writable",
+            &office_core,
+            Some(("modified", "x")),
+            invalid,
+            "modified",
+            "",
+        ),
+        (
+            "unknown",
+            &office_core,
+            Some(("version", "x")),
+            invalid,
+            "version",
+            "",
+        ),
+        (
+            "control character",
+            &office_core,
+            Some(("title", "a\x01")),
+            invalid,
+            "title",
+            "",
+        ),
         (
             "malformed",
             &unclosed,
@@ -263,7 +379,14 @@ fn test_set_refuses() {
             "",
             "docProps/core.xml has no cp:coreProperties root (its root is <x>)",
         ),
-        ("duplicate", &double, Some(("title", "x")), unreadable, "title", "docProps/core.xml holds more than one dc:title"),
+        (
+            "duplicate",
+            &double,
+            Some(("title", "x")),
+            unreadable,
+            "title",
+            "docProps/core.xml holds more than one dc:title",
+        ),
         (
             "keyword values",
             &values,
@@ -276,7 +399,11 @@ fn test_set_refuses() {
         let pkg = pkg_with(ctypes::REL_METADATA_CORE_PROPERTIES, body);
         let e = set_in(&pkg, v.as_slice()).unwrap_err();
         let e = e.downcast_ref::<cli::Error>().unwrap();
-        assert_eq!((e.code.as_str(), e.path.as_str()), (code, path), "{name}: {e}");
+        assert_eq!(
+            (e.code.as_str(), e.path.as_str()),
+            (code, path),
+            "{name}: {e}"
+        );
         if code == unreadable {
             let want = match path {
                 "" => REFUSED.to_string(),
@@ -284,9 +411,16 @@ fn test_set_refuses() {
                     "{p} cannot be read in the document's properties, so document.set_properties cannot set it"
                 ),
             };
-            assert_eq!((e.message.as_str(), e.detail.as_str()), (want.as_str(), detail), "{name}");
+            assert_eq!(
+                (e.message.as_str(), e.detail.as_str()),
+                (want.as_str(), detail),
+                "{name}"
+            );
         }
-        assert!(pkg.changed_parts().unwrap().is_empty(), "{name}: refused but changed a part");
+        assert!(
+            pkg.changed_parts().unwrap().is_empty(),
+            "{name}: refused but changed a part"
+        );
     }
 }
 
@@ -309,20 +443,38 @@ fn test_create() {
     assert_eq!(read(&pkg).0.pairs(), [("title", "x")]);
 
     let e = set_in(&pkg_with("", &office_core()), &[("title", "x")]).unwrap_err();
-    assert_eq!(e.with_as(|e: &cli::Error| e.code.clone()).unwrap(), cli::CODE_OPERATION_FAILED);
+    assert_eq!(
+        e.with_as(|e: &cli::Error| e.code.clone()).unwrap(),
+        cli::CODE_OPERATION_FAILED
+    );
 }
 
 /// of's keys are exactly the writable fields, so the op fields and the read
 /// model cannot drift.
 #[test]
 fn test_writable_keys() {
-    let got = of(Some("a"), Some("b"), Some("c"), Some("d"), Some("e"), Some("f"), Some("g"));
-    let mut want: Vec<&str> = FIELDS.iter().filter(|f| f.writable).map(|f| f.key).collect();
+    let got = of(
+        Some("a"),
+        Some("b"),
+        Some("c"),
+        Some("d"),
+        Some("e"),
+        Some("f"),
+        Some("g"),
+    );
+    let mut want: Vec<&str> = FIELDS
+        .iter()
+        .filter(|f| f.writable)
+        .map(|f| f.key)
+        .collect();
     assert_eq!(want, WRITABLE);
     want.sort_unstable();
     assert_eq!(got.keys().collect::<Vec<_>>(), want);
     assert_eq!(check(&got), None);
-    assert_eq!(of(None, None, Some("c"), None, None, None, None), BTreeMap::from([("creator".into(), "c".into())]));
+    assert_eq!(
+        of(None, None, Some("c"), None, None, None, None),
+        BTreeMap::from([("creator".into(), "c".into())])
+    );
 }
 
 /// The seeds of the Go fuzz target.
@@ -334,6 +486,7 @@ fn test_fuzz_seeds() {
     );
     let (p, bad) = parse(defects.as_bytes()).unwrap();
     assert_eq!((p.len(), bad.len()), (0, 2));
-    let unclosed = format!(r#"<cp:coreProperties xmlns:cp="{NS_CORE}"><title xmlns="{NSDC}">t</title>"#);
+    let unclosed =
+        format!(r#"<cp:coreProperties xmlns:cp="{NS_CORE}"><title xmlns="{NSDC}">t</title>"#);
     assert!(parse(unclosed.as_bytes()).is_err());
 }

@@ -48,10 +48,23 @@ mod tests {
     /// Only the Character section's Size has bounds.
     #[test]
     fn bounds_font_size() {
-        for s in ["Size", "size", "Char.Size[1]", "char.size[10]", "Character.Size"] {
+        for s in [
+            "Size",
+            "size",
+            "Char.Size[1]",
+            "char.size[10]",
+            "Character.Size",
+        ] {
             assert_eq!(cell_bounds(s), Some((1.0 / 72.0, f64::INFINITY)), "{s}");
         }
-        for s in ["Width", "Char.Color[1]", "User.Size", "SizeX", "A.Char.Size", ""] {
+        for s in [
+            "Width",
+            "Char.Color[1]",
+            "User.Size",
+            "SizeX",
+            "A.Char.Size",
+            "",
+        ] {
             assert_eq!(cell_bounds(s), None, "{s}");
         }
         assert_eq!(clamp("Char.Size[1]", 0.0), 1.0 / 72.0);

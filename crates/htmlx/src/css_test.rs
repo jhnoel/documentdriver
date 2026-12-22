@@ -14,7 +14,9 @@ fn quoted_names() {
     ] {
         assert_eq!(quoted_name(v).unwrap(), want, "{v:?}");
     }
-    for v in ["Calibri", "'Calibri", "'a' 'b'", "'a'x", "\"a'", "", "'", " 'a'", r"'\", r"'a\'"] {
+    for v in [
+        "Calibri", "'Calibri", "'a' 'b'", "'a'x", "\"a'", "", "'", " 'a'", r"'\", r"'a\'",
+    ] {
         assert!(quoted_name(v).unwrap_err().is(&err_quoted_name()), "{v:?}");
     }
 }

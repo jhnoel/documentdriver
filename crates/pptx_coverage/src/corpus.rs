@@ -129,7 +129,14 @@ impl Counter<'_> {
 /// colour, font and format schemes of themes. Layout and master
 /// placeholders are not counted as objects.
 pub fn count_corpus(u: &Universe, decks: &[String], label: &str) -> gostd::Result<Counts> {
-    let mut k = Counter { items: u.by_path(), c: Counts { corpus: label.to_string(), ..Counts::default() }, obj: false };
+    let mut k = Counter {
+        items: u.by_path(),
+        c: Counts {
+            corpus: label.to_string(),
+            ..Counts::default()
+        },
+        obj: false,
+    };
     for d in decks {
         if std::fs::metadata(d).is_err() {
             k.c.missing += 1;
@@ -152,7 +159,10 @@ impl Counter<'_> {
             if !n.starts_with("ppt/") || !n.ends_with(".xml") || n.contains("_rels/") {
                 continue;
             }
-            if !matches!(gostd::path::dir(&n).as_str(), "ppt" | "ppt/slides" | "ppt/slideLayouts" | "ppt/slideMasters" | "ppt/theme") {
+            if !matches!(
+                gostd::path::dir(&n).as_str(),
+                "ppt" | "ppt/slides" | "ppt/slideLayouts" | "ppt/slideMasters" | "ppt/theme"
+            ) {
                 continue;
             }
             let b = f.read_all()?;
@@ -187,7 +197,10 @@ impl Counter<'_> {
     /// namespace family) as the root parentPath/prefix:local.
     pub(crate) fn sub(&mut self, parent: impl Into<Option<Node>>, parent_path: &str, local: &str) {
         let Some(parent) = parent.into() else { return };
-        if let Some(c) = parent.elements_seq().find(|c| c.local() == local && c.space() == parent.space()) {
+        if let Some(c) = parent
+            .elements_seq()
+            .find(|c| c.local() == local && c.space() == parent.space())
+        {
             self.walk(c, parent_path);
         }
     }
@@ -207,13 +220,20 @@ pub(crate) fn qname(space: &str, local: &str, written: &str) -> String {
 const STRICT_PREFIX: &[(&str, &str)] = &[
     ("http://purl.oclc.org/ooxml/presentationml/main", "p"),
     ("http://purl.oclc.org/ooxml/drawingml/main", "a"),
-    ("http://purl.oclc.org/ooxml/officeDocument/relationships", "r"),
+    (
+        "http://purl.oclc.org/ooxml/officeDocument/relationships",
+        "r",
+    ),
     ("http://purl.oclc.org/ooxml/officeDocument/sharedTypes", "s"),
 ];
 
 /// canonicalPrefix returns the universe prefix for a namespace URI.
 pub(crate) fn canonical_prefix(uri: &str) -> Option<&'static str> {
-    NS_PREFIX.iter().chain(STRICT_PREFIX).find(|(ns, _)| *ns == uri).map(|(_, p)| *p)
+    NS_PREFIX
+        .iter()
+        .chain(STRICT_PREFIX)
+        .find(|(ns, _)| *ns == uri)
+        .map(|(_, p)| *p)
 }
 
 impl Counter<'_> {
@@ -265,7 +285,9 @@ impl Counter<'_> {
                 continue;
             }
             let an = match a.name.split_once(':') {
-                Some((pfx, local)) => qname(e.lookup_prefix(pfx).unwrap_or_default(), local, &a.name),
+                Some((pfx, local)) => {
+                    qname(e.lookup_prefix(pfx).unwrap_or_default(), local, a.name)
+                }
                 None => a.name.to_string(),
             };
             let ap = format!("{base}/@{an}");
@@ -282,7 +304,11 @@ impl Counter<'_> {
         let any = format!("{base}/*");
         let has_any = self.items.contains_key(any.as_str());
         for c in e.elements_seq() {
-            if has_any && !self.items.contains_key(join(base, &qname(c.space(), c.local(), c.name())).as_str()) {
+            if has_any
+                && !self
+                    .items
+                    .contains_key(join(base, &qname(c.space(), c.local(), c.name())).as_str())
+            {
                 // Content of an xsd:any (extension bodies, graphic data).
                 self.count(&any);
                 continue;
@@ -294,13 +320,22 @@ impl Counter<'_> {
 
 /// join appends name to parent with a slash.
 pub(crate) fn join(parent: &str, name: &str) -> String {
-    if parent.is_empty() { name.to_string() } else { format!("{parent}/{name}") }
+    if parent.is_empty() {
+        name.to_string()
+    } else {
+        format!("{parent}/{name}")
+    }
 }
 
 /// LoadCounts reads a counts file; a missing file gives empty counts.
 pub fn load_counts(path: &str) -> gostd::Result<Counts> {
     match load_json(path) {
-        Err(e) if e.with_as(|e: &PathError| e.err.kind() == std::io::ErrorKind::NotFound) == Some(true) => Ok(Counts::default()),
+        Err(e)
+            if e.with_as(|e: &PathError| e.err.kind() == std::io::ErrorKind::NotFound)
+                == Some(true) =>
+        {
+            Ok(Counts::default())
+        }
         r => r,
     }
 }
@@ -319,14 +354,27 @@ mod tests {
 
     /// Counts a deck that holds one slide.
     fn count_slide(name: &str, slide: &str) -> Counts {
-        let u = load_universe(&format!("{}/../../eval/coverage/{UNIVERSE_FILE}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let u = load_universe(&format!(
+            "{}/../../eval/coverage/{UNIVERSE_FILE}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
         let mut zw = gostd::zip::Writer::new(Vec::new());
         zw.create("ppt/slides/slide1.xml").unwrap();
         std::io::Write::write_all(&mut zw, slide.as_bytes()).unwrap();
         zw.close().unwrap();
-        let path = std::env::temp_dir().join(format!("pptx-coverage-{}-{name}.pptx", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("pptx-coverage-{}-{name}.pptx", std::process::id()));
         std::fs::write(&path, zw.into_inner()).unwrap();
-        let c = count_corpus(&u, &[path.to_str().unwrap().to_string(), "absent.pptx".to_string()], "").unwrap();
+        let c = count_corpus(
+            &u,
+            &[
+                path.to_str().unwrap().to_string(),
+                "absent.pptx".to_string(),
+            ],
+            "",
+        )
+        .unwrap();
         std::fs::remove_file(&path).unwrap();
         assert_eq!((c.decks, c.missing, c.unreadable, c.slides), (1, 1, 0, 1));
         c
@@ -339,14 +387,24 @@ mod tests {
         let groups = ooxml_tree::MAX_DEPTH as usize - 8;
         let head = r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>"#;
         let sp = r#"<p:sp><p:txBody><a:p><a:r><a:t>deep</a:t></a:r></a:p></p:txBody></p:sp>"#;
-        let slide = format!("{head}{}{sp}{}</p:spTree></p:cSld></p:sld>", "<p:grpSp>".repeat(groups), "</p:grpSp>".repeat(groups));
+        let slide = format!(
+            "{head}{}{sp}{}</p:spTree></p:cSld></p:sld>",
+            "<p:grpSp>".repeat(groups),
+            "</p:grpSp>".repeat(groups)
+        );
         assert_eq!(count_slide("deep", &slide).objects, groups as i64 + 1);
     }
 
     #[test]
     fn count_outside() {
         let c = count_slide("outside", OUTSIDE_SLIDE);
-        assert_eq!(c.outside, BTreeMap::from([("p:sld/x:unknown".to_string(), 1), ("p:sp/x:unknown".to_string(), 1)]));
+        assert_eq!(
+            c.outside,
+            BTreeMap::from([
+                ("p:sld/x:unknown".to_string(), 1),
+                ("p:sp/x:unknown".to_string(), 1)
+            ])
+        );
         assert_eq!(c.object_paths.get("p:sp/p:nvSpPr/p:cNvPr/@name"), Some(&1));
         assert_eq!(c.object_paths.get("p:sld"), None);
     }

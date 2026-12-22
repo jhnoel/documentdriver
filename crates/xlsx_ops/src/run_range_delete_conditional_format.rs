@@ -2,10 +2,12 @@ use crate::*;
 use std::rc::Rc;
 
 /// RangeDeleteConditionalFormat is range.delete_conditional_format.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RangeDeleteConditionalFormat {
-    #[tag(json = "at", doc = "The cells whose conditional formats go: Budget!A1:D10, or several areas with the sheet once, Budget!B2:B20 D2.")]
+    #[tag(
+        json = "at",
+        doc = "The cells whose conditional formats go: Budget!A1:D10, or several areas with the sheet once, Budget!B2:B20 D2."
+    )]
     pub at: SqrefAddress,
 }
 
@@ -36,7 +38,12 @@ impl Spec for RangeDeleteConditionalFormat {
     fn run(&self, env: &Rc<Env>) -> gostd::Result<()> {
         let a = &self.at;
         let s = env.sheet(&a.sheet, "at")?;
-        x14_check_of(&s, &a.areas, xlsx_sheet::x14_conditional_format_sqrefs, "conditional format")?;
+        x14_check_of(
+            &s,
+            &a.areas,
+            xlsx_sheet::x14_conditional_format_sqrefs,
+            "conditional format",
+        )?;
         let (xml, blocks) = sheet_cond_formats(&s)?;
         let inside = cond_formats_inside(&blocks, &s.name(), &a.areas, true)?;
         if inside.is_empty() {

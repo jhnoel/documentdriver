@@ -114,7 +114,11 @@ pub fn parse_ref(s: &str) -> std::result::Result<Ref, gostd::Error> {
             return Err(address_err(s, "sheet: needs a sheet name"));
         }
         check_edges(name, s)?;
-        return Ok(Ref { kind: REF_SHEET, sheet: name.into(), ..Default::default() });
+        return Ok(Ref {
+            kind: REF_SHEET,
+            sheet: name.into(),
+            ..Default::default()
+        });
     }
     if let Some(rest) = s.strip_prefix("name:") {
         return parse_name_ref(rest, s);
@@ -127,13 +131,19 @@ pub fn parse_ref(s: &str) -> std::result::Result<Ref, gostd::Error> {
 
 /// addressErr is the error ParseRef and ParseSheet return.
 pub(crate) fn address_err(input: &str, reason: &str) -> gostd::Error {
-    gostd::Error::of(AddressError { input: input.into(), reason: reason.into() })
+    gostd::Error::of(AddressError {
+        input: input.into(),
+        reason: reason.into(),
+    })
 }
 
 /// check_edges refuses a part of input with a space at either end.
 fn check_edges(part: &str, input: &str) -> std::result::Result<(), gostd::Error> {
     if part.starts_with(' ') || part.ends_with(' ') {
-        return Err(address_err(input, "leading or trailing spaces are not accepted"));
+        return Err(address_err(
+            input,
+            "leading or trailing spaces are not accepted",
+        ));
     }
     Ok(())
 }
@@ -146,7 +156,12 @@ pub(crate) fn parse_name_ref(rest: &str, input: &str) -> std::result::Result<Ref
         return Err(address_err(input, "name: needs a name"));
     }
     check_edges(name, input)?;
-    Ok(Ref { kind: REF_NAME, sheet, name: name.into(), ..Default::default() })
+    Ok(Ref {
+        kind: REF_NAME,
+        sheet,
+        name: name.into(),
+        ..Default::default()
+    })
 }
 
 /// parseTableRef parses what follows "table:": a name, optionally followed
@@ -161,35 +176,58 @@ pub(crate) fn parse_table_ref(rest: &str, input: &str) -> std::result::Result<Re
     }
     check_edges(name, input)?;
     let Some(col) = col else {
-        return Ok(Ref { kind: REF_TABLE, name: name.into(), ..Default::default() });
+        return Ok(Ref {
+            kind: REF_TABLE,
+            name: name.into(),
+            ..Default::default()
+        });
     };
     if col.is_empty() {
         return Err(address_err(input, "/column: needs a column name"));
     }
     check_edges(col, input)?;
-    Ok(Ref { kind: REF_TABLE_COLUMN, name: name.into(), column: col.into(), ..Default::default() })
+    Ok(Ref {
+        kind: REF_TABLE_COLUMN,
+        name: name.into(),
+        column: col.into(),
+        ..Default::default()
+    })
 }
 
 /// parseRangeRef parses a sheet-qualified A1 range.
 pub(crate) fn parse_range_ref(s: &str) -> std::result::Result<Ref, gostd::Error> {
     let Some(i) = last_bang(s) else {
-        return Err(address_err(s, "a range must be sheet-qualified, like Budget!A1"));
+        return Err(address_err(
+            s,
+            "a range must be sheet-qualified, like Budget!A1",
+        ));
     };
     let sheet = parse_sheet_part(&s[..i], s)?;
     let body = &s[i + 1..];
     if body.contains('$') {
-        return Err(address_err(s, &format!("$ is not accepted: write {}A1", sheet_prefix(&sheet, ""))));
+        return Err(address_err(
+            s,
+            &format!("$ is not accepted: write {}A1", sheet_prefix(&sheet, "")),
+        ));
     }
     let Some(r) = xlsx_formula::parse_range(body) else {
         return Err(address_err(s, "the range part is not an A1 range"));
     };
-    Ok(Ref { kind: REF_RANGE, sheet, range: r.normalized(), ..Default::default() })
+    Ok(Ref {
+        kind: REF_RANGE,
+        sheet,
+        range: r.normalized(),
+        ..Default::default()
+    })
 }
 
 /// splitSheet splits rest at the last "!" outside single quotes into the
 /// sheet part (unquoted and unescaped) and the body after it. When there
 /// is no "!", sheet is "" and body is rest.
-pub(crate) fn split_sheet<'a>(rest: &'a str, input: &str) -> std::result::Result<(String, &'a str), gostd::Error> {
+pub(crate) fn split_sheet<'a>(
+    rest: &'a str,
+    input: &str,
+) -> std::result::Result<(String, &'a str), gostd::Error> {
     match last_bang(rest) {
         None => Ok((String::new(), rest)),
         Some(i) => Ok((parse_sheet_part(&rest[..i], input)?, &rest[i + 1..])),
@@ -214,7 +252,10 @@ pub(crate) fn last_bang(s: &str) -> Option<usize> {
 /// parseSheetPart parses the part before "!": bare when it needs no
 /// quoting, or fully single-quoted. It returns the unquoted, unescaped
 /// name.
-pub(crate) fn parse_sheet_part(part: &str, input: &str) -> std::result::Result<String, gostd::Error> {
+pub(crate) fn parse_sheet_part(
+    part: &str,
+    input: &str,
+) -> std::result::Result<String, gostd::Error> {
     if part.is_empty() {
         return Err(address_err(input, "the sheet name is empty"));
     }
@@ -223,7 +264,10 @@ pub(crate) fn parse_sheet_part(part: &str, input: &str) -> std::result::Result<S
         return unquote_sheet(part, input);
     }
     if part.contains('\'') {
-        return Err(address_err(input, "a sheet name with a quote must be fully quoted"));
+        return Err(address_err(
+            input,
+            "a sheet name with a quote must be fully quoted",
+        ));
     }
     if part.starts_with('[') {
         return Err(address_err(input, "workbook prefixes are not accepted"));
@@ -351,7 +395,7 @@ pub fn qualified(sheet: &str, r: xlsx_formula::Range) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use xlsx_formula::{FormulaCell, Range, MAX_COLS, MAX_ROWS};
+    use xlsx_formula::{FormulaCell, MAX_COLS, MAX_ROWS, Range};
 
     fn describe(r: &Ref) -> String {
         let kind = match r.kind {
@@ -362,7 +406,11 @@ mod tests {
             REF_TABLE_COLUMN => "column",
             _ => "",
         };
-        let range = if r.kind == REF_RANGE { r.range.string() } else { String::new() };
+        let range = if r.kind == REF_RANGE {
+            r.range.string()
+        } else {
+            String::new()
+        };
         format!("{kind}|{}|{range}|{}|{}", r.sheet, r.name, r.column)
     }
 
@@ -398,10 +446,20 @@ mod tests {
             let r = parse_ref(s).unwrap();
             assert_eq!(describe(&r), want, "parse_ref({s:?})");
             if r.kind == REF_RANGE {
-                assert!(!(r.range.from.row_abs || r.range.from.col_abs || r.range.to.row_abs || r.range.to.col_abs), "{s:?} kept $ flags");
+                assert!(
+                    !(r.range.from.row_abs
+                        || r.range.from.col_abs
+                        || r.range.to.row_abs
+                        || r.range.to.col_abs),
+                    "{s:?} kept $ flags"
+                );
                 // Round trip: what read prints, parse_ref reads back.
                 let back = qualified(&r.sheet, r.range);
-                assert_eq!(describe(&parse_ref(&back).unwrap()), want, "round trip of {s:?} via {back:?}");
+                assert_eq!(
+                    describe(&parse_ref(&back).unwrap()),
+                    want,
+                    "round trip of {s:?} via {back:?}"
+                );
             }
         }
     }
@@ -409,32 +467,95 @@ mod tests {
     #[test]
     fn ref_refusals() {
         for s in [
-            "", "A1", "A1:B2", "5:7", "!A1", "Budget!", "Budget!$A$1", "Budget!A$1", "Budget!$A1:B2", "Budget!$5:$7",
-            "Budget!R1C1", "Budget!R[1]C", "Budget!RC", "Budget!A1:C", "Budget!A:1", "Budget!XFE1", "Budget!A0", "Budget!A1048577",
-            "Q1 Budget!A1", "'Q1 Budget!A1", "Q1 Budget'!A1", "'Bob's'!A1", "''!A1", "[1]Budget!A1", "'[1]Budget'!A1x",
-            "Jan:Mar!A1", "'Jan:Mar'!A1:", " Budget!A1", "Budget!A1 ", "Budget!A1,Budget!B1", "Budget!A1 B1",
-            "sheet:", "name:", "name:Budget!", "name:!x", "name:a!b!c", "table:", "table:/column:x", "table:T/column:",
-            "cell:A1", "Budget!#REF!", "é", "'é", "é'!",
+            "",
+            "A1",
+            "A1:B2",
+            "5:7",
+            "!A1",
+            "Budget!",
+            "Budget!$A$1",
+            "Budget!A$1",
+            "Budget!$A1:B2",
+            "Budget!$5:$7",
+            "Budget!R1C1",
+            "Budget!R[1]C",
+            "Budget!RC",
+            "Budget!A1:C",
+            "Budget!A:1",
+            "Budget!XFE1",
+            "Budget!A0",
+            "Budget!A1048577",
+            "Q1 Budget!A1",
+            "'Q1 Budget!A1",
+            "Q1 Budget'!A1",
+            "'Bob's'!A1",
+            "''!A1",
+            "[1]Budget!A1",
+            "'[1]Budget'!A1x",
+            "Jan:Mar!A1",
+            "'Jan:Mar'!A1:",
+            " Budget!A1",
+            "Budget!A1 ",
+            "Budget!A1,Budget!B1",
+            "Budget!A1 B1",
+            "sheet:",
+            "name:",
+            "name:Budget!",
+            "name:!x",
+            "name:a!b!c",
+            "table:",
+            "table:/column:x",
+            "table:T/column:",
+            "cell:A1",
+            "Budget!#REF!",
+            "é",
+            "'é",
+            "é'!",
         ] {
             let err = parse_ref(s).expect_err(s);
             let e = err.downcast_ref::<AddressError>().expect(s);
             assert!(e.input == s && !e.reason.is_empty(), "{s:?}: {err}");
         }
         // $ gets a reason that says what to write.
-        assert_eq!(parse_ref("Budget!$A$1").unwrap_err().to_string(), r#"address "Budget!$A$1": $ is not accepted: write Budget!A1"#);
+        assert_eq!(
+            parse_ref("Budget!$A$1").unwrap_err().to_string(),
+            r#"address "Budget!$A$1": $ is not accepted: write Budget!A1"#
+        );
         // A long input is cut in the message.
-        assert!(parse_ref(&"é".repeat(100)).unwrap_err().to_string().starts_with(&format!("address \"{}...\": ", "é".repeat(40))));
+        assert!(
+            parse_ref(&"é".repeat(100))
+                .unwrap_err()
+                .to_string()
+                .starts_with(&format!("address \"{}...\": ", "é".repeat(40)))
+        );
     }
 
     #[test]
     fn sheets() {
-        for (s, want) in [("sheet:Budget", "Budget"), ("sheet:Q1 Budget", "Q1 Budget"), ("sheet:Bob's", "Bob's"), ("sheet:A1", "A1")] {
+        for (s, want) in [
+            ("sheet:Budget", "Budget"),
+            ("sheet:Q1 Budget", "Q1 Budget"),
+            ("sheet:Bob's", "Bob's"),
+            ("sheet:A1", "A1"),
+        ] {
             assert_eq!(parse_sheet(s).unwrap(), want);
         }
-        for s in ["Budget", "sheet:", "", "Sheet:Budget", "Budget!A1", "name:x"] {
+        for s in [
+            "Budget",
+            "sheet:",
+            "",
+            "Sheet:Budget",
+            "Budget!A1",
+            "name:x",
+        ] {
             assert!(parse_sheet(s).is_err(), "{s:?} accepted");
         }
-        assert!(parse_sheet("Budget").unwrap_err().to_string().contains("sheet:Budget"));
+        assert!(
+            parse_sheet("Budget")
+                .unwrap_err()
+                .to_string()
+                .contains("sheet:Budget")
+        );
     }
 
     #[test]
@@ -442,8 +563,17 @@ mod tests {
         let mut key = String::from("x");
         append_cell_key(&mut key, 10, 27);
         let r = Range {
-            from: FormulaCell { row: 1, col: 1, row_abs: true, col_abs: true },
-            to: FormulaCell { row: 2, col: 2, ..Default::default() },
+            from: FormulaCell {
+                row: 1,
+                col: 1,
+                row_abs: true,
+                col_abs: true,
+            },
+            to: FormulaCell {
+                row: 2,
+                col: 2,
+                ..Default::default()
+            },
             ..Default::default()
         };
         for (got, want) in [

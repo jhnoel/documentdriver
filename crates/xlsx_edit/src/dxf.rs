@@ -32,7 +32,8 @@ pub fn dxf_xml(f: &CellFormat) -> Result<String> {
         return Err(err_dxf_field());
     }
     for c in [&f.color, &f.fill, &f.border_color].into_iter().flatten() {
-        if c.len() != 6 || ooxml_schema::check_attr("x:CT_Color", "rgb", &format!("FF{c}")).is_err() {
+        if c.len() != 6 || ooxml_schema::check_attr("x:CT_Color", "rgb", &format!("FF{c}")).is_err()
+        {
             gostd::bail!("edit: a colour must be six hex digits, RRGGBB");
         }
     }
@@ -53,7 +54,11 @@ pub fn dxf_xml(f: &CellFormat) -> Result<String> {
     w.start("dxf");
     if font {
         w.start("font");
-        for (name, v, off) in [("b", f.bold, "0"), ("i", f.italic, "0"), ("u", f.underline, "none")] {
+        for (name, v, off) in [
+            ("b", f.bold, "0"),
+            ("i", f.italic, "0"),
+            ("u", f.underline, "none"),
+        ] {
             let Some(on) = v else {
                 continue;
             };
@@ -160,25 +165,77 @@ mod tests {
         let none = CellFormat::default;
         for (f, want) in [
             (
-                CellFormat { color: Some("9c0006".into()), fill: Some("FFC7CE".into()), ..none() },
+                CellFormat {
+                    color: Some("9c0006".into()),
+                    fill: Some("FFC7CE".into()),
+                    ..none()
+                },
                 r#"<dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>"#,
             ),
-            (CellFormat { bold: Some(true), italic: Some(false), ..none() }, r#"<dxf><font><b/><i val="0"/></font></dxf>"#),
-            (CellFormat { underline: Some(true), bold: Some(false), ..none() }, r#"<dxf><font><b val="0"/><u/></font></dxf>"#),
-            (CellFormat { underline: Some(false), ..none() }, r#"<dxf><font><u val="none"/></font></dxf>"#),
-            (CellFormat { border: Some("thin".into()), ..none() }, &format!("<dxf><border>{edges}</border></dxf>")),
+            (
+                CellFormat {
+                    bold: Some(true),
+                    italic: Some(false),
+                    ..none()
+                },
+                r#"<dxf><font><b/><i val="0"/></font></dxf>"#,
+            ),
+            (
+                CellFormat {
+                    underline: Some(true),
+                    bold: Some(false),
+                    ..none()
+                },
+                r#"<dxf><font><b val="0"/><u/></font></dxf>"#,
+            ),
+            (
+                CellFormat {
+                    underline: Some(false),
+                    ..none()
+                },
+                r#"<dxf><font><u val="none"/></font></dxf>"#,
+            ),
+            (
+                CellFormat {
+                    border: Some("thin".into()),
+                    ..none()
+                },
+                &format!("<dxf><border>{edges}</border></dxf>"),
+            ),
         ] {
             assert_eq!(dxf_xml(&f).unwrap(), want);
         }
         for bad in [
             none(),
-            CellFormat { number_format: Some("0".into()), ..none() },
-            CellFormat { wrap: Some(true), ..none() },
-            CellFormat { color: Some("red".into()), ..none() },
-            CellFormat { fill: Some("12345".into()), ..none() },
-            CellFormat { border: Some("none".into()), ..none() },
-            CellFormat { border: Some("solid".into()), ..none() },
-            CellFormat { bold: Some(true), border_color: Some("000000".into()), ..none() },
+            CellFormat {
+                number_format: Some("0".into()),
+                ..none()
+            },
+            CellFormat {
+                wrap: Some(true),
+                ..none()
+            },
+            CellFormat {
+                color: Some("red".into()),
+                ..none()
+            },
+            CellFormat {
+                fill: Some("12345".into()),
+                ..none()
+            },
+            CellFormat {
+                border: Some("none".into()),
+                ..none()
+            },
+            CellFormat {
+                border: Some("solid".into()),
+                ..none()
+            },
+            CellFormat {
+                bold: Some(true),
+                border_color: Some("000000".into()),
+                ..none()
+            },
         ] {
             assert!(dxf_xml(&bad).is_err(), "{bad:?}");
         }
@@ -190,7 +247,11 @@ mod tests {
     fn reads_back() {
         let flags = [None, Some(true), Some(false)];
         let colors = [None, Some("000000".to_string()), Some("9c0006".to_string())];
-        let borders = [None, Some("thin".to_string()), Some("mediumDashDotDot".to_string())];
+        let borders = [
+            None,
+            Some("thin".to_string()),
+            Some("mediumDashDotDot".to_string()),
+        ];
         let up = |c: &Option<String>| c.as_ref().map(|c| c.to_uppercase());
         // Every combination, as the digits of n in base 3.
         for n in 1..3usize.pow(7) {
@@ -228,7 +289,10 @@ mod tests {
     #[test]
     fn reuses_an_entry_with_the_same_bytes() {
         let dxf = |x: &str| format!("<dxf><font><{x}/></font></dxf>");
-        let t = StyleTable { dxfs: vec![dxf("b"), dxf("i")], ..Default::default() };
+        let t = StyleTable {
+            dxfs: vec![dxf("b"), dxf("i")],
+            ..Default::default()
+        };
         assert_eq!(plan_dxf(&t, &dxf("i")), (1, false));
         assert_eq!(plan_dxf(&t, &dxf("u")), (2, true));
     }

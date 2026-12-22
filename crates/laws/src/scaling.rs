@@ -72,18 +72,38 @@ fn peak_kb(test: &str, name: &str, n: usize) -> u64 {
 /// name, and returns the numbers it reports.
 fn child_report(test: &str, name: &str, what: &str) -> Vec<u64> {
     let exe = std::env::current_exe().expect("the test binary's path");
-    let out = std::process::Command::new(exe).args(["--exact", test, "--nocapture", "--include-ignored"]).env(CHILD, format!("{name} {what}")).output().expect("the test binary runs");
+    // The child exits without dropping anything: its temporary files go
+    // with this directory.
+    let dir = crate::TempDir::new();
+    let mut child = std::process::Command::new(exe);
+    child
+        .args(["--exact", test, "--nocapture", "--include-ignored"])
+        .env(CHILD, format!("{name} {what}"))
+        .env("TMPDIR", dir.path());
+    let out = child.output().expect("the test binary runs");
     let text = String::from_utf8_lossy(&out.stdout);
     let line = text.lines().find_map(|l| l.split_once(REPORT));
-    let (_, numbers) = line.unwrap_or_else(|| panic!("{name} ({what}): the child reported nothing (is {test} its test's path?): {text}{}", String::from_utf8_lossy(&out.stderr)));
-    numbers.split_whitespace().map(|n| n.parse().expect("a number")).collect()
+    let (_, numbers) = line.unwrap_or_else(|| {
+        panic!(
+            "{name} ({what}): the child reported nothing (is {test} its test's path?): {text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    numbers
+        .split_whitespace()
+        .map(|n| n.parse().expect("a number"))
+        .collect()
 }
 
 /// asked reports what a child process is to measure of name; Some(None)
 /// in a child asked for something else, None outside one.
 fn asked(name: &str) -> Option<Option<String>> {
     let want = std::env::var(CHILD).ok()?;
-    Some(want.strip_prefix(name).and_then(|w| w.strip_prefix(' ')).map(String::from))
+    Some(
+        want.strip_prefix(name)
+            .and_then(|w| w.strip_prefix(' '))
+            .map(String::from),
+    )
 }
 
 /// report_peak is the child's side of peak_kb; it ends the process.
@@ -94,7 +114,6 @@ fn report_peak(setup: Setup, n: usize) -> ! {
     let before = status_kb("VmRSS:");
     run().unwrap_or_else(|e| panic!("run at {n}: {e}"));
     println!("\n{REPORT}{}", status_kb("VmHWM:").saturating_sub(before));
-    // Exiting drops nothing; the operation may hold temporary files.
     drop(run);
     std::process::exit(0)
 }
@@ -102,8 +121,14 @@ fn report_peak(setup: Setup, n: usize) -> ! {
 /// status_kb is the number of KiB /proc/self/status gives for field.
 fn status_kb(field: &str) -> u64 {
     let text = std::fs::read_to_string("/proc/self/status").expect("the process status");
-    let line = text.lines().find_map(|l| l.strip_prefix(field)).expect("the field");
-    line.trim().trim_end_matches(" kB").parse().expect("a number of KiB")
+    let line = text
+        .lines()
+        .find_map(|l| l.strip_prefix(field))
+        .expect("the field");
+    line.trim()
+        .trim_end_matches(" kB")
+        .parse()
+        .expect("a number of KiB")
 }
 
 /// time_scales checks that run's wall time grows linearly. It runs the
@@ -124,8 +149,15 @@ pub fn time_scales(test: &str, name: &str, setup: Setup) {
     }
     let best = child_report(test, name, "time");
     let ratio = best[1] as f64 / best[0].max(1) as f64;
-    println!("{name}: best {} us at {SMALL} units, {} us at {LARGE}: time ratio {ratio:.2}", best[0], best[1]);
-    assert!(ratio <= MAX_TIME_RATIO, "{name} takes {ratio:.2} times as long for {} times the input (bound {MAX_TIME_RATIO}): super-linear", LARGE / SMALL);
+    println!(
+        "{name}: best {} us at {SMALL} units, {} us at {LARGE}: time ratio {ratio:.2}",
+        best[0], best[1]
+    );
+    assert!(
+        ratio <= MAX_TIME_RATIO,
+        "{name} takes {ratio:.2} times as long for {} times the input (bound {MAX_TIME_RATIO}): super-linear",
+        LARGE / SMALL
+    );
 }
 
 /// report_times is the child's side of time_scales; it ends the process.

@@ -3,7 +3,10 @@ use crate::laws_test::{body_paragraph_ids, joined_suite, law_inputs};
 
 /// delete_op is the plan that deletes the paragraphs ids.
 pub(crate) fn delete_op(ids: &[String]) -> String {
-    format!(r#"[{{"op":"paragraph.delete","at":["{}"]}}]"#, ids.join(r#"",""#))
+    format!(
+        r#"[{{"op":"paragraph.delete","at":["{}"]}}]"#,
+        ids.join(r#"",""#)
+    )
 }
 
 /// The first, a middle, the last, two consecutive and all body paragraphs,
@@ -18,7 +21,11 @@ fn delete_paragraphs_laws() {
         assert!(n > 0, "{input}: no body paragraph");
         let mut plans = vec![("first", &ids[..1]), ("last", &ids[n - 1..])];
         if n > 2 {
-            plans.extend([("middle", &ids[mid..=mid]), ("two", &ids[mid - 1..=mid]), ("all", &ids[..])]);
+            plans.extend([
+                ("middle", &ids[mid..=mid]),
+                ("two", &ids[mid - 1..=mid]),
+                ("all", &ids[..]),
+            ]);
         }
         if input.contains("docx/sources") {
             plans.extend(ids.chunks(1).map(|id| ("paragraph", id)));

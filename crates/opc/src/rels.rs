@@ -102,7 +102,10 @@ impl Package {
         let source = rooted(source);
         let key = part_key(&source);
         if let Some(r) = self.rels.borrow().get(&key) {
-            return Ok(Rc::new(Rels { pkg: self.rc(), state: r.clone() }));
+            return Ok(Rc::new(Rels {
+                pkg: self.rc(),
+                state: r.clone(),
+            }));
         }
         let name = rels_name(&source);
         let doc = match self.member(&name).filter(|m| !m.deleted.get()) {
@@ -117,7 +120,10 @@ impl Package {
             by_id: RefCell::default(),
         });
         self.rels.borrow_mut().insert(key, state.clone());
-        Ok(Rc::new(Rels { pkg: self.rc(), state }))
+        Ok(Rc::new(Rels {
+            pkg: self.rc(),
+            state,
+        }))
     }
 }
 
@@ -133,7 +139,8 @@ impl Rels {
         let root = self.doc.get().and_then(|d| d.root());
         root.into_iter().flat_map(|root| {
             let ns = root.space();
-            root.elements_seq().filter(move |e| e.is(ns, "Relationship"))
+            root.elements_seq()
+                .filter(move |e| e.is(ns, "Relationship"))
         })
     }
 }
@@ -141,7 +148,12 @@ impl Rels {
 /// relOf converts a Relationship element into its Relationship value.
 pub(crate) fn rel_of(e: Node) -> Relationship {
     let attr = |name| e.attr(name).unwrap_or_default().into_owned();
-    Relationship { id: attr("Id"), type_: attr("Type"), target: attr("Target"), target_mode: attr("TargetMode") }
+    Relationship {
+        id: attr("Id"),
+        type_: attr("Type"),
+        target: attr("Target"),
+        target_mode: attr("TargetMode"),
+    }
 }
 
 impl Rels {
@@ -162,7 +174,9 @@ impl Rels {
     pub(crate) fn lookup(&self, id: &str) -> Option<Node> {
         let root = self.doc.get()?.root();
         let known = self.by_id.borrow().get(id).copied();
-        if let Some(e) = known.filter(|e| e.parent() == root && e.attr("Id").unwrap_or_default() == id) {
+        if let Some(e) =
+            known.filter(|e| e.parent() == root && e.attr("Id").unwrap_or_default() == id)
+        {
             return Some(e);
         }
         let mut by_id = HashMap::new();
@@ -176,7 +190,10 @@ impl Rels {
 
     /// ByType returns the relationships of the given type.
     pub fn by_type(&self, rel_type: &str) -> Vec<Relationship> {
-        self.elements().filter(|e| e.attr("Type").unwrap_or_default() == rel_type).map(rel_of).collect()
+        self.elements()
+            .filter(|e| e.attr("Type").unwrap_or_default() == rel_type)
+            .map(rel_of)
+            .collect()
     }
 
     /// TargetPart resolves an internal relationship's target to a part name.
@@ -187,7 +204,13 @@ impl Rels {
     /// NextID returns the next free id of the form rIdN: one more than the
     /// largest N in use, so an id is never reused within a part.
     pub fn next_id(&self) -> String {
-        if let (Some(doc), NextID { id, last: Some(last) }) = (self.doc.get(), self.next.get())
+        if let (
+            Some(doc),
+            NextID {
+                id,
+                last: Some(last),
+            },
+        ) = (self.doc.get(), self.next.get())
             && id > 0
             && last.parent() == doc.root()
             && last_element(last)
@@ -222,7 +245,10 @@ impl Rels {
         // The next id is one past this one when this one was the highest (it
         // was: NextID gave it), so Add after Add need not rescan.
         if let Some(n) = id.strip_prefix("rId").and_then(|n| atoi(n).ok()) {
-            self.next.set(NextID { id: n.wrapping_add(1), last: Some(el) });
+            self.next.set(NextID {
+                id: n.wrapping_add(1),
+                last: Some(el),
+            });
         }
         Ok(id)
     }
@@ -249,7 +275,9 @@ impl Rels {
     pub fn set_target(&self, id: &str, target: &str) -> Result<()> {
         match self.lookup(id) {
             Some(e) => e.set_attr("Target", target),
-            None => Err(gostd::errorf!(wrap err_no_relationship(); "{}: {id} in {}", err_no_relationship(), self.name)),
+            None => Err(
+                gostd::errorf!(wrap err_no_relationship(); "{}: {id} in {}", err_no_relationship(), self.name),
+            ),
         }
     }
 
@@ -313,7 +341,8 @@ pub(crate) struct NoModelRels {}
 
 impl ErrorValue for NoModelRels {
     fn message(&self) -> String {
-        "opc: cannot create a relationships part: package has no /_rels/.rels to model it on".to_string()
+        "opc: cannot create a relationships part: package has no /_rels/.rels to model it on"
+            .to_string()
     }
     fn is_target(&self, target: &Error) -> bool {
         target.same(&err_no_package_rels())
@@ -330,6 +359,10 @@ pub(crate) fn resolve_target(source: &str, rel: &Relationship) -> Result<String>
     if t.starts_with('/') {
         return Ok(path::clean(t));
     }
-    let base = if source == "/" { "/".to_string() } else { path::dir(source) };
+    let base = if source == "/" {
+        "/".to_string()
+    } else {
+        path::dir(source)
+    };
     Ok(path::join(&[&base, t]))
 }

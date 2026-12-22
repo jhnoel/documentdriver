@@ -28,3 +28,6 @@ vsdx_place = { path = "../vsdx_place" }
 vsdx_sheet = { path = "../vsdx_sheet" }
 vsdx_text = { path = "../vsdx_text" }
 vsdx_vsd = { path = "../vsdx_vsd" }
+
+[lints]
+workspace = true

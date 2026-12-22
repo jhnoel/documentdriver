@@ -14,3 +14,6 @@ xlsx_apply = { path = "../xlsx_apply" }
 xlsx_edit = { path = "../xlsx_edit" }
 xlsx_ops = { path = "../xlsx_ops" }
 xlsx_sml = { path = "../xlsx_sml" }
+
+[lints]
+workspace = true

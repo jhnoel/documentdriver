@@ -3,8 +3,7 @@ use ooxml_tree::Node;
 use std::rc::Rc;
 
 /// MergeCells is cell.merge (docxdriver's edit_table).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct MergeCells {
     #[tag(json = "at")]
     pub at: String,
@@ -46,22 +45,53 @@ impl MergeCells {
         env.refuse_tracked("cell.merge")?;
         let t = env.resolve_table(&self.at)?;
         let Some(primary) = t.cell else {
-            return Err(reject("not_found", "at", format!("{} does not name a cell", self.at)));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("{} does not name a cell", self.at),
+            ));
         };
         let table = t.table.expect("a resolved address names a table");
         env.guard_table(table, &self.at)?;
         let (g, width) = regular_table(table, &self.at)?;
         let r0 = t.row.map_or(-1, |row| g.row_index(row));
-        let c0 = if r0 >= 0 { g.rows[r0 as usize].index(primary) } else { -1 };
+        let c0 = if r0 >= 0 {
+            g.rows[r0 as usize].index(primary)
+        } else {
+            -1
+        };
         if c0 < 0 {
-            return Err(reject("not_found", "at", format!("{} is not a cell of its table", self.at)));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("{} is not a cell of its table", self.at),
+            ));
         }
-        let (r1, c1) = (r0.wrapping_add(self.row_span.int()), c0.wrapping_add(self.column_span.int()));
+        let (r1, c1) = (
+            r0.wrapping_add(self.row_span.int()),
+            c0.wrapping_add(self.column_span.int()),
+        );
         if r1 > g.rows.len() as i64 {
-            return Err(reject("operation_failed", "row_span", format!("{}: a block of {} rows runs past the table's {}", self.at, self.row_span.0, g.rows.len())));
+            return Err(reject(
+                "operation_failed",
+                "row_span",
+                format!(
+                    "{}: a block of {} rows runs past the table's {}",
+                    self.at,
+                    self.row_span.0,
+                    g.rows.len()
+                ),
+            ));
         }
         if c1 > width {
-            return Err(reject("operation_failed", "column_span", format!("{}: a block of {} columns runs past the table's {width}", self.at, self.column_span.0)));
+            return Err(reject(
+                "operation_failed",
+                "column_span",
+                format!(
+                    "{}: a block of {} columns runs past the table's {width}",
+                    self.at, self.column_span.0
+                ),
+            ));
         }
         let (h, _) = env.table_region(table, &self.at)?;
         let block = &g.rows[r0 as usize..r1 as usize];

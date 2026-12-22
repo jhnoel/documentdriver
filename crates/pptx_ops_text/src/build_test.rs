@@ -15,54 +15,126 @@ fn pair_gap_aligns_by_text() {
         (&["a", "b"], &["x", "y"], &[[0, 0], [1, 1]]),
         // Inserted after the first and every paragraph edited: aligned by
         // text.
-        (&["Notification", "Staff", "Data"], &["Notification x", "new", "Staff x", "Data x"], &[[0, 0], [1, 2], [2, 3]]),
+        (
+            &["Notification", "Staff", "Data"],
+            &["Notification x", "new", "Staff x", "Data x"],
+            &[[0, 0], [1, 2], [2, 3]],
+        ),
         // One deleted.
-        (&["alpha", "beta", "gamma"], &["alpha!", "gamma!"], &[[0, 0], [2, 1]]),
+        (
+            &["alpha", "beta", "gamma"],
+            &["alpha!", "gamma!"],
+            &[[0, 0], [2, 1]],
+        ),
         // Nothing alike: no pairs.
         (&["aaa"], &["xyz", "qrs"], &[]),
     ];
     for (olds, news, want) in cases {
-        assert_eq!(pair_gap(&strs(olds), &strs(news)), want, "{olds:?} {news:?}");
+        assert_eq!(
+            pair_gap(&strs(olds), &strs(news)),
+            want,
+            "{olds:?} {news:?}"
+        );
     }
 }
 
 #[test]
 fn lcs_keeps_order() {
-    assert_eq!(lcs(&strs(&["a", "b", "c", "d"]), &strs(&["a", "c", "x", "d"])), [[0, 0], [2, 1], [3, 3]]);
+    assert_eq!(
+        lcs(&strs(&["a", "b", "c", "d"]), &strs(&["a", "c", "x", "d"])),
+        [[0, 0], [2, 1], [3, 3]]
+    );
     assert_eq!(lcs(&strs(&["a", "a"]), &strs(&["a"])), [[0, 0]]);
 }
 
 #[test]
 fn decimals_round_trip() {
-    for (v, scale, s) in [(150000, 3, "150"), (90500, 3, "90.5"), (-50, 2, "-0.5"), (0, 2, "0"), (5, 3, "0.005")] {
+    for (v, scale, s) in [
+        (150000, 3, "150"),
+        (90500, 3, "90.5"),
+        (-50, 2, "-0.5"),
+        (0, 2, "0"),
+        (5, 3, "0.005"),
+    ] {
         assert_eq!(decimal(v, scale), s);
         assert_eq!(undecimal(s, scale), Some(v));
     }
     assert_eq!(decimal(i64::MIN, 0), "--9223372036854775808");
-    for s in ["", ".", "-", "1.2.3", "1.2345", "+1", "1e3", "123456789012345678", "é"] {
+    for s in [
+        "",
+        ".",
+        "-",
+        "1.2.3",
+        "1.2345",
+        "+1",
+        "1e3",
+        "123456789012345678",
+        "é",
+    ] {
         assert_eq!(undecimal(s, 3), None, "{s}");
     }
 }
 
 fn run(text: &str, lang: &str) -> Run {
-    Run { text: text.into(), fmt: Fmt { lang: lang.into(), ..Fmt::default() }, ..Run::default() }
+    Run {
+        text: text.into(),
+        fmt: Fmt {
+            lang: lang.into(),
+            ..Fmt::default()
+        },
+        ..Run::default()
+    }
 }
 
 #[test]
 fn canonical_merges_what_html_cannot_show() {
-    let bold = Run { text: String::new(), fmt: Fmt { b: "on".into(), ..Fmt::default() }, ..Run::default() };
-    let br = Run { br: true, ..Run::default() };
-    let runs = [run("a", "en"), run("", "de"), run("b", "en"), run("c", "de"), bold.clone(), br.clone(), run("d", "de")];
-    assert_eq!(canonical(&runs), [run("ab", "en"), run("c", "de"), bold, br, run("d", "de")]);
+    let bold = Run {
+        text: String::new(),
+        fmt: Fmt {
+            b: "on".into(),
+            ..Fmt::default()
+        },
+        ..Run::default()
+    };
+    let br = Run {
+        br: true,
+        ..Run::default()
+    };
+    let runs = [
+        run("a", "en"),
+        run("", "de"),
+        run("b", "en"),
+        run("c", "de"),
+        bold.clone(),
+        br.clone(),
+        run("d", "de"),
+    ];
+    assert_eq!(
+        canonical(&runs),
+        [run("ab", "en"), run("c", "de"), bold, br, run("d", "de")]
+    );
 }
 
 #[test]
 fn attributes_are_placed_in_schema_order() {
-    let mut e = ElemEdit { name: "a:rPr".into(), attr_order: R_PR_ATTRS, ..ElemEdit::default() };
-    for (n, v) in [("b", "1"), ("lang", "en\t<\"&"), ("sz", "1200"), ("b", "0"), ("sz", "")] {
+    let mut e = ElemEdit {
+        name: "a:rPr".into(),
+        attr_order: R_PR_ATTRS,
+        ..ElemEdit::default()
+    };
+    for (n, v) in [
+        ("b", "1"),
+        ("lang", "en\t<\"&"),
+        ("sz", "1200"),
+        ("b", "0"),
+        ("sz", ""),
+    ] {
         e.set_attr(n, v);
     }
-    assert_eq!(String::from_utf8(e.bytes()).unwrap(), "<a:rPr lang=\"en&#9;&lt;&quot;&amp;\" b=\"0\"/>");
+    assert_eq!(
+        String::from_utf8(e.bytes()).unwrap(),
+        "<a:rPr lang=\"en&#9;&lt;&quot;&amp;\" b=\"0\"/>"
+    );
     e.set_attr("b", "");
     e.set_attr("lang", "");
     assert!(e.bytes().is_empty());
@@ -81,9 +153,20 @@ fn set_refuses_deleting_hidden_content() {
 
 #[test]
 fn a_system_colour_keeps_last_clr() {
-    let f = Fake::new(&[&sp("<p:txBody><a:bodyPr/><a:p><a:r><a:t>x</a:t></a:r></a:p></p:txBody>")]);
-    set(&f, r#"<span style="color:#000000" data-color="sys:windowText #000000">x</span>"#).unwrap();
-    assert!(f.xml(0).contains(r#"<a:sysClr val="windowText" lastClr="000000"/>"#), "{}", f.xml(0));
+    let f = Fake::new(&[&sp(
+        "<p:txBody><a:bodyPr/><a:p><a:r><a:t>x</a:t></a:r></a:p></p:txBody>",
+    )]);
+    set(
+        &f,
+        r#"<span style="color:#000000" data-color="sys:windowText #000000">x</span>"#,
+    )
+    .unwrap();
+    assert!(
+        f.xml(0)
+            .contains(r#"<a:sysClr val="windowText" lastClr="000000"/>"#),
+        "{}",
+        f.xml(0)
+    );
 }
 
 /// Writes the paragraph properties into an existing pPr: shown properties
@@ -138,19 +221,29 @@ fn links_are_added_reused_and_removed() {
     let xml = sp(
         r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" dirty="0"><a:hlinkClick r:id="rId1"/></a:rPr><a:t>old</a:t></a:r><a:r><a:rPr lang="en-US"/><a:t> plain</a:t></a:r></a:p></p:txBody>"#,
     );
-    let f = Fake::new(&[&xml.replace("<p:sp ", r#"<p:sp xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#)]);
+    let f = Fake::new(&[&xml.replace(
+        "<p:sp ",
+        r#"<p:sp xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
+    )]);
     let rels = Rc::new(FakeRels {
-        rels: RefCell::new(BTreeMap::from([("rId1".to_string(), ("https://old.test/".to_string(), true))])),
+        rels: RefCell::new(BTreeMap::from([(
+            "rId1".to_string(),
+            ("https://old.test/".to_string(), true),
+        )])),
         pruned: RefCell::default(),
     });
     let shown = || render(&read_body_with(f.body(0), Some(&*rels)));
     let set = |h: &str| set_with(&f, h, Some(rels.clone()));
-    assert_eq!(shown(), r#"<p lang="en-US"><a href="https://old.test/">old</a> plain</p>"#);
+    assert_eq!(
+        shown(),
+        r#"<p lang="en-US"><a href="https://old.test/">old</a> plain</p>"#
+    );
     // A new link on the second run: a new relationship, the old one kept.
     let h = r#"<p lang="en-US"><a href="https://old.test/">old</a><a href="https://new.test/" title="New"> plain</a></p>"#;
     set(h).unwrap();
     assert_eq!(shown(), h);
-    let want = r#"<a:rPr lang="en-US"><a:hlinkClick r:id="rId2" tooltip="New"/></a:rPr><a:t> plain</a:t>"#;
+    let want =
+        r#"<a:rPr lang="en-US"><a:hlinkClick r:id="rId2" tooltip="New"/></a:rPr><a:t> plain</a:t>"#;
     assert!(f.xml(0).contains(want), "{}", f.xml(0));
     // Linking the first run to the same target as the second reuses its
     // relationship; rId1 is offered for pruning.
@@ -164,7 +257,8 @@ fn links_are_added_reused_and_removed() {
     set(r#"<p lang="en-US">old plain</p>"#).unwrap();
     assert!(!f.xml(0).contains("hlinkClick"), "{}", f.xml(0));
     // A link HTML cannot create is refused.
-    let err = set(r#"<p><a data-link="ppaction://hlinkshowjump?jump=nextslide">x</a></p>"#).unwrap_err();
+    let err =
+        set(r#"<p><a data-link="ppaction://hlinkshowjump?jump=nextslide">x</a></p>"#).unwrap_err();
     assert!(err.is(&err_inexpressible()), "{err}");
     // Without the part's relationships, no link can be created.
     let err = crate::set(&f, r#"<p><a href="https://x.test/">x</a></p>"#).unwrap_err();

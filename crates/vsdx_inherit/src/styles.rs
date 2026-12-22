@@ -4,15 +4,26 @@ use vsdx_sheet::Sheet;
 use vsdx_vsd::Category;
 
 /// The categories a shape has a style chain of its own for, in order.
-pub(crate) const STYLE_CATEGORIES: [Category; 3] = [Category::LineCategory, Category::FillCategory, Category::TextCategory];
+pub(crate) const STYLE_CATEGORIES: [Category; 3] = [
+    Category::LineCategory,
+    Category::FillCategory,
+    Category::TextCategory,
+];
 
 impl Resolver {
     /// styleCell walks the style chain of category c from style id, at most
     /// MaxStyleDepth steps. Chunk H3.
-    pub(crate) fn style_cell_(&self, c: Category, id: u32, k: &vsdx_sheet::Lookup) -> Option<vsdx_sheet::SheetCell> {
+    pub(crate) fn style_cell_(
+        &self,
+        c: Category,
+        id: u32,
+        k: &vsdx_sheet::Lookup,
+    ) -> Option<vsdx_sheet::SheetCell> {
         match c {
             Category::PageCategory => {
-                return STYLE_CATEGORIES.into_iter().find_map(|sub| self.style_cell_(sub, id, k));
+                return STYLE_CATEGORIES
+                    .into_iter()
+                    .find_map(|sub| self.style_cell_(sub, id, k));
             }
             Category::NoStyle => return None,
             _ => {}
@@ -34,12 +45,21 @@ impl Resolver {
     /// MaxStyleDepth sheets. A cycle or an over-long chain is one note and
     /// stops the walk; a style id the document does not hold ends the walk
     /// silently. It reports whether visit stopped it. Chunk H3.
-    pub(crate) fn style_walk(&self, c: Category, id: u32, visit: &mut dyn FnMut(&Rc<Sheet>) -> bool) -> bool {
+    pub(crate) fn style_walk(
+        &self,
+        c: Category,
+        id: u32,
+        visit: &mut dyn FnMut(&Rc<Sheet>) -> bool,
+    ) -> bool {
         let Some(at) = STYLE_CATEGORIES.iter().position(|have| *have == c) else {
             // No chain of its own: the walk ends with the first sheet.
             return self.style_sheet(id).is_some_and(|(sh, _)| visit(&sh));
         };
-        let last = self.last_chain[at].borrow().as_ref().filter(|(have, _)| *have == id).map(|(_, chain)| chain.clone());
+        let last = self.last_chain[at]
+            .borrow()
+            .as_ref()
+            .filter(|(have, _)| *have == id)
+            .map(|(_, chain)| chain.clone());
         let chain = last.unwrap_or_else(|| {
             let known = self.chains.borrow().get(&(at, id)).cloned();
             let chain = known.unwrap_or_else(|| {
@@ -79,9 +99,13 @@ impl Resolver {
                 return out;
             }
             visited.push(cur);
-            let Some((sh, ss)) = self.style_sheet(cur) else { return out };
+            let Some((sh, ss)) = self.style_sheet(cur) else {
+                return out;
+            };
             out.sheets.push(sh);
-            let Some(parent) = style_parent(&ss, c) else { return out };
+            let Some(parent) = style_parent(&ss, c) else {
+                return out;
+            };
             cur = parent;
         }
     }
@@ -89,7 +113,10 @@ impl Resolver {
     /// styleSheet returns the memoised sheet and the StyleSheet of style id,
     /// indexing the style sheet once per id. It reports false when the
     /// document holds no style sheet of that id. Chunk H3.
-    pub(crate) fn style_sheet(&self, id: u32) -> Option<(Rc<vsdx_sheet::Sheet>, Rc<vsdx_doc::StyleSheet>)> {
+    pub(crate) fn style_sheet(
+        &self,
+        id: u32,
+    ) -> Option<(Rc<vsdx_sheet::Sheet>, Rc<vsdx_doc::StyleSheet>)> {
         let ss = self.doc.as_ref()?.styles.borrow().get(&id)?.clone();
         if let Some(sh) = self.styles.borrow().get(&id) {
             return Some((sh.clone(), ss));
@@ -115,7 +142,10 @@ impl Resolver {
     /// noteOnce appends the note (at, reason) to the resolver unless it is
     /// already there, so a cycle met by many cells is noted once. Chunk H3.
     pub(crate) fn note_once(&self, at: &str, reason: &str) {
-        let note = vsdx_doc::Note { at: at.to_string(), reason: reason.to_string() };
+        let note = vsdx_doc::Note {
+            at: at.to_string(),
+            reason: reason.to_string(),
+        };
         let mut notes = self.notes.borrow_mut();
         if !notes.contains(&note) {
             notes.push(note);

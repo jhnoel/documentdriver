@@ -9,23 +9,39 @@ impl Workspace {
     /// (including to itself) changes and declares nothing. A page the
     /// drawing does not have is an ErrNotFound error, and a pages part
     /// that cannot be read is an Unreadable error. Chunk PGR.
-    pub fn reorder_page(&self, at: &str, to: &str, position: &str) -> std::result::Result<bool, gostd::Error> {
+    pub fn reorder_page(
+        &self,
+        at: &str,
+        to: &str,
+        position: &str,
+    ) -> std::result::Result<bool, gostd::Error> {
         let a = want_page(at)?;
         let b = want_page(to)?;
         if position != "before" && position != "after" {
-            return Err(gostd::errorf!("vsdx edit: position must be before or after, not {}", gostd::fmt::Q(position)));
+            return Err(gostd::errorf!(
+                "vsdx edit: position must be before or after, not {}",
+                gostd::fmt::Q(position)
+            ));
         }
         if self.pages_part.is_empty() {
             return Err(not_found_at(at));
         }
         let root = self.pages_root_(at)?;
         let (moving, anchor) = page_elems(root, &a, &b);
-        let Some(moving) = moving else { return Err(not_found_at(at)) };
-        let Some(anchor) = anchor else { return Err(not_found_at(to)) };
+        let Some(moving) = moving else {
+            return Err(not_found_at(at));
+        };
+        let Some(anchor) = anchor else {
+            return Err(not_found_at(to));
+        };
         if moving == anchor {
             return Ok(false);
         }
-        let pos = if position == "before" { ooxml_edit::before(anchor) } else { ooxml_edit::after(anchor, moving) };
+        let pos = if position == "before" {
+            ooxml_edit::before(anchor)
+        } else {
+            ooxml_edit::after(anchor, moving)
+        };
         if pos.holds(moving) {
             return Ok(false);
         }
@@ -41,7 +57,11 @@ impl Workspace {
 /// root (the root's Page children, in stored order), either of which
 /// may be nil. It walks the children once and stops at the second
 /// match, so it holds no list of the pages.
-pub(crate) fn page_elems(root: Node, a: &vsdx_vsd::Address, b: &vsdx_vsd::Address) -> (Option<Node>, Option<Node>) {
+pub(crate) fn page_elems(
+    root: Node,
+    a: &vsdx_vsd::Address,
+    b: &vsdx_vsd::Address,
+) -> (Option<Node>, Option<Node>) {
     let (mut moving, mut anchor) = (None, None);
     let (mut seen_a, mut seen_b) = (0, 0);
     for p in root.elements_seq() {
@@ -72,8 +92,15 @@ pub(crate) fn page_elems(root: Node, a: &vsdx_vsd::Address, b: &vsdx_vsd::Addres
 /// relative to the entry of b (before or after, as position says),
 /// in the slice the workspace keeps in pages.xml order. It shifts
 /// entries in place, allocating nothing.
-pub(crate) fn move_page_entry(pages: &mut [vsdx_doc::PageEntry], a: &vsdx_vsd::Address, b: &vsdx_vsd::Address, position: &str) {
-    let (Some(at), Some(to)) = (page_entry_index(pages, a), page_entry_index(pages, b)) else { return };
+pub(crate) fn move_page_entry(
+    pages: &mut [vsdx_doc::PageEntry],
+    a: &vsdx_vsd::Address,
+    b: &vsdx_vsd::Address,
+    position: &str,
+) {
+    let (Some(at), Some(to)) = (page_entry_index(pages, a), page_entry_index(pages, b)) else {
+        return;
+    };
     if at == to {
         return;
     }
@@ -91,7 +118,10 @@ pub(crate) fn move_page_entry(pages: &mut [vsdx_doc::PageEntry], a: &vsdx_vsd::A
 
 /// The index in pages of the dup-th entry named by a (Go's
 /// pageEntryIndexes, one address at a time).
-pub(crate) fn page_entry_index(pages: &[vsdx_doc::PageEntry], a: &vsdx_vsd::Address) -> Option<usize> {
+pub(crate) fn page_entry_index(
+    pages: &[vsdx_doc::PageEntry],
+    a: &vsdx_vsd::Address,
+) -> Option<usize> {
     let mut seen = 0;
     pages.iter().position(|p| {
         if p.id == a.container {
@@ -108,12 +138,20 @@ mod tests {
 
     #[test]
     fn moves_entries() {
-        let at = |id, dup| vsdx_vsd::Address { container: id, page_dup: dup, ..Default::default() };
+        let at = |id, dup| vsdx_vsd::Address {
+            container: id,
+            page_dup: dup,
+            ..Default::default()
+        };
         // Page 1 is there twice; names tell the entries apart.
         let run = |a: &vsdx_vsd::Address, b: &vsdx_vsd::Address, position: &str| {
             let mut pages: Vec<vsdx_doc::PageEntry> = [(0, "a"), (1, "b"), (1, "c"), (2, "d")]
                 .iter()
-                .map(|&(id, n)| vsdx_doc::PageEntry { id, name: n.to_string(), ..Default::default() })
+                .map(|&(id, n)| vsdx_doc::PageEntry {
+                    id,
+                    name: n.to_string(),
+                    ..Default::default()
+                })
                 .collect();
             move_page_entry(&mut pages, a, b, position);
             pages.iter().map(|p| p.name.as_str()).collect::<String>()

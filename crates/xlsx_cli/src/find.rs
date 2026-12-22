@@ -11,10 +11,30 @@ pub(crate) fn find_command() -> cli::Command {
         json: true,
         summary: "list the cells whose value or formula contains the query".into(),
         flags: vec![
-            flag("ignore-case", "", &[], "match letters of either case (simple Unicode case folding)"),
-            flag("sheet", "sheet:Name", &[], "search one sheet (default every worksheet, in tab order)"),
-            flag("view", "view", &["values", "formulas"], "search the values (default) or the formulas"),
-            flag("limit", "n", &[], "at most n matches (default 10000; 0 is no limit)"),
+            flag(
+                "ignore-case",
+                "",
+                &[],
+                "match letters of either case (simple Unicode case folding)",
+            ),
+            flag(
+                "sheet",
+                "sheet:Name",
+                &[],
+                "search one sheet (default every worksheet, in tab order)",
+            ),
+            flag(
+                "view",
+                "view",
+                &["values", "formulas"],
+                "search the values (default) or the formulas",
+            ),
+            flag(
+                "limit",
+                "n",
+                &[],
+                "at most n matches (default 10000; 0 is no limit)",
+            ),
         ],
         help: r##"Prints {"base", "matches", "notes"}: one entry per cell whose value
 (--view values, the default) or formula (--view formulas) contains the
@@ -25,7 +45,7 @@ shortest form (1200, 0.5), dates and times as their ISO text
 query matches every cell with a value (or formula). At most --limit
 matches (default 10000; 0 is no limit); a cut search has
 truncated.after, the last cell matched."##
-        .into(),
+            .into(),
         ..Default::default()
     }
 }
@@ -45,5 +65,9 @@ pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         view: view_flag(p, xlsx_model::VIEW_VALUES),
         limit,
     };
-    print(p, stdout, &xlsx_read::find(&input, &req, &Default::default())?)
+    print(
+        p,
+        stdout,
+        &xlsx_read::find(&input, &req, &Default::default())?,
+    )
 }

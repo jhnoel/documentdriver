@@ -21,7 +21,13 @@ gostd::sentinel! {
 /// values adj, for an object whose local box is w x h and whose local
 /// coordinates map to slide space through m. Site indices follow the order
 /// of the preset's cxnLst in ECMA-376 presetShapeDefinitions.xml.
-pub fn preset_sites(prst: &str, adj: &[Adjust], w: f64, h: f64, m: geom::Affine) -> std::result::Result<Vec<Site>, gostd::Error> {
+pub fn preset_sites(
+    prst: &str,
+    adj: &[Adjust],
+    w: f64,
+    h: f64,
+    m: geom::Affine,
+) -> std::result::Result<Vec<Site>, gostd::Error> {
     let Some(d) = preset(prst).filter(|d| !d.cxn.is_empty()) else {
         return Err(err_no_site_table());
     };
@@ -73,9 +79,23 @@ pub struct CustomCmd {
 
 impl CustomGeom {
     /// guides builds evaluated guides from the custom geometry's adjusts.
-    pub(crate) fn guides(&self, w: f64, h: f64) -> std::result::Result<Guides, gostd::Error> {
-        let av: Vec<Guide> = self.av.iter().map(|a| Guide { name: &a.name, fmla: &a.fmla }).collect();
-        let gd: Vec<Guide> = self.gd.iter().map(|a| Guide { name: &a.name, fmla: &a.fmla }).collect();
+    pub(crate) fn guides(&self, w: f64, h: f64) -> std::result::Result<Guides<'_>, gostd::Error> {
+        let av: Vec<Guide> = self
+            .av
+            .iter()
+            .map(|a| Guide {
+                name: &a.name,
+                fmla: &a.fmla,
+            })
+            .collect();
+        let gd: Vec<Guide> = self
+            .gd
+            .iter()
+            .map(|a| Guide {
+                name: &a.name,
+                fmla: &a.fmla,
+            })
+            .collect();
         new_guides(w, h, &av, &[], &gd)
     }
 }
@@ -83,22 +103,42 @@ impl CustomGeom {
 /// CustomSites returns the connection sites of a custom geometry. Sites are
 /// positioned in the shape's own coordinates, so path coordinate spaces do
 /// not apply.
-pub fn custom_sites(c: &CustomGeom, w: f64, h: f64, m: geom::Affine) -> std::result::Result<Vec<Site>, gostd::Error> {
+pub fn custom_sites(
+    c: &CustomGeom,
+    w: f64,
+    h: f64,
+    m: geom::Affine,
+) -> std::result::Result<Vec<Site>, gostd::Error> {
     let g = c.guides(w, h)?;
-    let defs: Vec<CxnDef> = c.cxn.iter().map(|[ang, x, y]| CxnDef { ang, x, y }).collect();
+    let defs: Vec<CxnDef> = c
+        .cxn
+        .iter()
+        .map(|[ang, x, y]| CxnDef { ang, x, y })
+        .collect();
     sites(&g, &defs, m)
 }
 
 /// sites positions connection sites from guide definitions.
-pub(crate) fn sites(g: &Guides, defs: &[CxnDef<'_>], m: geom::Affine) -> std::result::Result<Vec<Site>, gostd::Error> {
+pub(crate) fn sites(
+    g: &Guides<'_>,
+    defs: &[CxnDef<'_>],
+    m: geom::Affine,
+) -> std::result::Result<Vec<Site>, gostd::Error> {
     let site = |i: usize, d: &CxnDef| -> gostd::Result<Site> {
         let p = g.point(&[d.x, d.y])?;
         let ang = g.value(d.ang)?;
         let (s, c) = geom::sin_cos_deg(ang / ANGLE_UNIT_F);
         let v = m.vec(Pt { x: c, y: s });
-        Ok(Site { index: i as i64, pt: m.apply(p), ang: geom::norm_deg(math::atan2(v.y, v.x) * 180.0 / PI) })
+        Ok(Site {
+            index: i as i64,
+            pt: m.apply(p),
+            ang: geom::norm_deg(math::atan2(v.y, v.x) * 180.0 / PI),
+        })
     };
-    defs.iter().enumerate().map(|(i, d)| site(i, d).map_err(|err| errorf!(wrap err; "site {i}: {err}"))).collect()
+    defs.iter()
+        .enumerate()
+        .map(|(i, d)| site(i, d).map_err(|err| errorf!(wrap err; "site {i}: {err}")))
+        .collect()
 }
 
 gostd::sentinel! {
@@ -113,9 +153,21 @@ gostd::sentinel! {
 /// caller passes the ratio of the slide-space box to the stored extent to
 /// get coordinates relative to the box. It fails with ErrArc for arcTo and
 /// for unknown commands.
-pub fn custom_path_svg(c: &CustomGeom, w: f64, h: f64, kx: f64, ky: f64, num: &mut dyn FnMut(f64) -> String) -> std::result::Result<String, gostd::Error> {
+pub fn custom_path_svg(
+    c: &CustomGeom,
+    w: f64,
+    h: f64,
+    kx: f64,
+    ky: f64,
+    num: &mut dyn FnMut(f64) -> String,
+) -> std::result::Result<String, gostd::Error> {
     let paths = custom_paths(c, w, h, kx, ky, num)?;
-    Ok(paths.into_iter().map(|p| p.d).filter(|d| !d.is_empty()).collect::<Vec<_>>().join(" "))
+    Ok(paths
+        .into_iter()
+        .map(|p| p.d)
+        .filter(|d| !d.is_empty())
+        .collect::<Vec<_>>()
+        .join(" "))
 }
 
 /// Connector is a connector's geometry in slide space.
@@ -141,7 +193,13 @@ gostd::sentinel! {
 /// ConnectorGeom evaluates a connector preset (line, straightConnector1,
 /// bentConnector2-5, curvedConnector2-5) for a local w x h box mapped to
 /// slide space by m. Endpoints are the path's first and last points.
-pub fn connector_geom(prst: &str, adj: &[Adjust], w: f64, h: f64, m: geom::Affine) -> std::result::Result<Connector, gostd::Error> {
+pub fn connector_geom(
+    prst: &str,
+    adj: &[Adjust],
+    w: f64,
+    h: f64,
+    m: geom::Affine,
+) -> std::result::Result<Connector, gostd::Error> {
     let Some(d) = preset(prst).filter(|d| !d.paths.is_empty()) else {
         return Err(err_not_connector());
     };
@@ -160,7 +218,11 @@ pub fn connector_geom(prst: &str, adj: &[Adjust], w: f64, h: f64, m: geom::Affin
     if pts.len() < 2 {
         return Err(errorf!("{prst}: path has fewer than two points"));
     }
-    let mut out = Connector { from: pts[0], to: pts[pts.len() - 1], ..Default::default() };
+    let mut out = Connector {
+        from: pts[0],
+        to: pts[pts.len() - 1],
+        ..Default::default()
+    };
     if prst.starts_with("bentConnector") {
         // The first segment runs along the local x axis in every
         // bentConnector path; its slide direction is what rotation
@@ -190,15 +252,27 @@ pub fn connector_geom(prst: &str, adj: &[Adjust], w: f64, h: f64, m: geom::Affin
 /// endpoints need. Under a rotated group the rotation is chosen so that
 /// first holds in slide space. It fails with ErrInexpressible when the
 /// parent map is singular or when no such rotation gives first.
-pub fn connector_xfrm(from: geom::Pt, to: geom::Pt, first: &str, cur: Option<&geom::GeomBox>, p: Parent) -> std::result::Result<geom::GeomBox, gostd::Error> {
+pub fn connector_xfrm(
+    from: geom::Pt,
+    to: geom::Pt,
+    first: &str,
+    cur: Option<&geom::GeomBox>,
+    p: Parent,
+) -> std::result::Result<geom::GeomBox, gostd::Error> {
     let Some(inv) = p.m.invert() else {
         return Err(err_inexpressible());
     };
     let (f, t) = (inv.apply(from), inv.apply(to));
-    let d = Pt { x: t.x - f.x, y: t.y - f.y };
+    let d = Pt {
+        x: t.x - f.x,
+        y: t.y - f.y,
+    };
     let build = |rot: f64, mut fh: bool, mut fv: bool| {
         let (s, c) = geom::sin_cos_deg(-rot);
-        let v = Pt { x: c * d.x - s * d.y, y: s * d.x + c * d.y }; // R(-rot) d = (fx w, fy h)
+        let v = Pt {
+            x: c * d.x - s * d.y,
+            y: s * d.x + c * d.y,
+        }; // R(-rot) d = (fx w, fy h)
         let (w, h) = (v.x.abs(), v.y.abs());
         if v.x != 0.0 {
             fh = v.x < 0.0;
@@ -207,7 +281,15 @@ pub fn connector_xfrm(from: geom::Pt, to: geom::Pt, first: &str, cur: Option<&ge
             fv = v.y < 0.0;
         }
         let (cx, cy) = ((f.x + t.x) / 2.0, (f.y + t.y) / 2.0);
-        Xfrm { x: cx - w / 2.0, y: cy - h / 2.0, w, h, rot, flip_h: fh, flip_v: fv }
+        Xfrm {
+            x: cx - w / 2.0,
+            y: cy - h / 2.0,
+            w,
+            h,
+            rot,
+            flip_h: fh,
+            flip_v: fv,
+        }
     };
     let first_of = |rot: f64| {
         let (s, c) = geom::sin_cos_deg(rot);
@@ -216,7 +298,10 @@ pub fn connector_xfrm(from: geom::Pt, to: geom::Pt, first: &str, cur: Option<&ge
     };
     if let Some(cur) = cur {
         let x = build(cur.rot, cur.flip_h, cur.flip_v);
-        if x.flip_h == cur.flip_h && x.flip_v == cur.flip_v && (first.is_empty() || first_of(cur.rot) == first) {
+        if x.flip_h == cur.flip_h
+            && x.flip_v == cur.flip_v
+            && (first.is_empty() || first_of(cur.rot) == first)
+        {
             return Ok(x);
         }
     }

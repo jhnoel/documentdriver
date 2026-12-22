@@ -18,7 +18,11 @@ pub struct Attrs {
 impl Attrs {
     /// The unescaped value of a tag key.
     pub fn get(&self, key: &str) -> Result<Option<String>, String> {
-        self.tag.iter().find(|p| p.key == key).map(|p| unquote(&p.lit)).transpose()
+        self.tag
+            .iter()
+            .find(|p| p.key == key)
+            .map(|p| unquote(&p.lit))
+            .transpose()
     }
     /// Whether the tag has the key.
     pub fn has(&self, key: &str) -> bool {
@@ -60,7 +64,10 @@ struct Cursor {
 
 impl Cursor {
     fn new(s: TokenStream) -> Cursor {
-        Cursor { toks: s.into_iter().collect(), i: 0 }
+        Cursor {
+            toks: s.into_iter().collect(),
+            i: 0,
+        }
     }
     fn peek(&self) -> Option<&TokenTree> {
         self.toks.get(self.i)
@@ -81,16 +88,23 @@ impl Cursor {
     fn ident(&mut self) -> Result<String, String> {
         match self.next() {
             Some(TokenTree::Ident(i)) => Ok(i.to_string()),
-            t => Err(format!("expected a name, found {}", t.map_or("the end".into(), |t| t.to_string()))),
+            t => Err(format!(
+                "expected a name, found {}",
+                t.map_or("the end".into(), |t| t.to_string())
+            )),
         }
     }
     /// Reads the outer attributes, keeping `tag` and `plan`.
     fn attrs(&mut self) -> Result<Attrs, String> {
         let mut out = Attrs::default();
         while self.eat_punct('#') {
-            let Some(TokenTree::Group(g)) = self.next() else { return Err("malformed attribute".into()) };
+            let Some(TokenTree::Group(g)) = self.next() else {
+                return Err("malformed attribute".into());
+            };
             let mut c = Cursor::new(g.stream());
-            let Some(TokenTree::Ident(name)) = c.next() else { continue };
+            let Some(TokenTree::Ident(name)) = c.next() else {
+                continue;
+            };
             let dst = match name.to_string().as_str() {
                 "tag" => &mut out.tag,
                 "plan" => &mut out.plan,
@@ -107,7 +121,8 @@ impl Cursor {
     fn vis(&mut self) {
         if matches!(self.peek(), Some(TokenTree::Ident(i)) if i.to_string() == "pub") {
             self.i += 1;
-            if matches!(self.peek(), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis) {
+            if matches!(self.peek(), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis)
+            {
                 self.i += 1;
             }
         }
@@ -141,11 +156,20 @@ fn pairs(s: TokenStream, dst: &mut Vec<Pair>) -> Result<(), String> {
     let mut c = Cursor::new(s);
     while c.peek().is_some() {
         let key = c.ident()?;
-        let key = key.strip_prefix("r#").unwrap_or(&key).trim_end_matches('_').to_string();
+        let key = key
+            .strip_prefix("r#")
+            .unwrap_or(&key)
+            .trim_end_matches('_')
+            .to_string();
         let mut lit = String::new();
         if c.eat_punct('=') {
             // A literal from a macro_rules capture is in an invisible group.
-            lit = c.next().ok_or("a key without a value")?.to_string().trim().to_string();
+            lit = c
+                .next()
+                .ok_or("a key without a value")?
+                .to_string()
+                .trim()
+                .to_string();
             if !lit.starts_with(['"', 'r']) {
                 return Err(format!("{key} takes a string literal, found {lit}"));
             }
@@ -164,7 +188,10 @@ pub fn unquote(lit: &str) -> Result<String, String> {
         let raw = raw.trim_matches('#');
         return Ok(raw[1..raw.len() - 1].to_string());
     }
-    let inner = lit.strip_prefix('"').and_then(|s| s.strip_suffix('"')).ok_or("expected a string literal")?;
+    let inner = lit
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .ok_or("expected a string literal")?;
     let mut out = String::new();
     let mut it = inner.chars();
     while let Some(c) = it.next() {
@@ -189,14 +216,19 @@ pub fn item(input: TokenStream) -> Result<Item, String> {
     c.vis();
     let kw = c.ident()?;
     let name = c.ident()?;
-    let lifetimes = lifetimes(&mut c)
-        .ok_or_else(|| format!("{name}: a derive of godrive takes no type parameters; implement the trait by hand"))?;
+    let lifetimes = lifetimes(&mut c).ok_or_else(|| {
+        format!("{name}: a derive of godrive takes no type parameters; implement the trait by hand")
+    })?;
     let body = match (kw.as_str(), c.next()) {
-        ("struct", Some(TokenTree::Group(g))) if g.delimiter() == Delimiter::Brace => Body::Struct(fields(g.stream(), true)?),
+        ("struct", Some(TokenTree::Group(g))) if g.delimiter() == Delimiter::Brace => {
+            Body::Struct(fields(g.stream(), true)?)
+        }
         ("struct", Some(TokenTree::Group(g))) => {
             let mut fs = fields(g.stream(), false)?;
             if fs.len() != 1 {
-                return Err(format!("{name}: only a tuple struct of one field is supported"));
+                return Err(format!(
+                    "{name}: only a tuple struct of one field is supported"
+                ));
             }
             Body::Newtype(fs.remove(0))
         }
@@ -204,7 +236,11 @@ pub fn item(input: TokenStream) -> Result<Item, String> {
         ("enum", Some(TokenTree::Group(g))) => Body::Enum(variants(g.stream())?),
         _ => return Err(format!("{name}: a struct or an enum is expected")),
     };
-    Ok(Item { name, lifetimes, body })
+    Ok(Item {
+        name,
+        lifetimes,
+        body,
+    })
 }
 
 /// Reads `<'a, 'b>`, or nothing; None for any other parameters.
@@ -261,7 +297,11 @@ fn variants(s: TokenStream) -> Result<Vec<Field>, String> {
         } else if !c.eat_punct(',') && c.peek().is_some() {
             return Err(format!("variant {name}: only unit variants are supported"));
         }
-        out.push(Field { attrs, name, ty: String::new() });
+        out.push(Field {
+            attrs,
+            name,
+            ty: String::new(),
+        });
     }
     Ok(out)
 }

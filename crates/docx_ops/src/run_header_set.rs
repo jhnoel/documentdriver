@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// SetHeader is header.set (docxdriver's set_header).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetHeader {
     #[tag(json = "at")]
     pub at: SectionAddress,
@@ -11,7 +10,11 @@ pub struct SetHeader {
     pub kind: Option<ChromeKind>,
     #[tag(json = "html", chars = "xml")]
     pub html: String,
-    #[tag(json = "delete", doc = "Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.", default_ = "[]")]
+    #[tag(
+        json = "delete",
+        doc = "Addresses of the equations and placeholders of the header that `html` leaves out on purpose, each as read shows it.",
+        default_ = "[]"
+    )]
     pub delete: Vec<String>,
 }
 
@@ -39,6 +42,12 @@ pub(crate) fn op_header_set() -> OpDef {
 impl SetHeader {
     /// Run sets the section's header of a kind to html's paragraphs (setStory).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        env.set_story(&header_story(), Some(&self.at), self.kind.as_ref(), &self.html, &self.delete)
+        env.set_story(
+            &header_story(),
+            Some(&self.at),
+            self.kind.as_ref(),
+            &self.html,
+            &self.delete,
+        )
     }
 }

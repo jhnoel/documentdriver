@@ -56,7 +56,11 @@ pub fn min(x: f64, y: f64) -> f64 {
 /// Go's `int(f)` on amd64: truncation, and the smallest int64 for NaN and
 /// for a value outside int64.
 pub fn to_int(f: f64) -> i64 {
-    if f >= -9223372036854775808.0 && f < 9223372036854775808.0 { f as i64 } else { i64::MIN }
+    if (-9223372036854775808.0..9223372036854775808.0).contains(&f) {
+        f as i64
+    } else {
+        i64::MIN
+    }
 }
 
 /// `math.Hypot`.
@@ -130,7 +134,10 @@ fn trig_reduce(x: f64) -> (u64, f64) {
     let z2hi = ((u128::from(z2) * u128::from(ix)) >> 64) as u64;
     let z1x = u128::from(z1) * u128::from(ix);
     let (lo, c) = (z1x as u64).overflowing_add(z2hi);
-    let mut hi = z0.wrapping_mul(ix).wrapping_add((z1x >> 64) as u64).wrapping_add(u64::from(c));
+    let mut hi = z0
+        .wrapping_mul(ix)
+        .wrapping_add((z1x >> 64) as u64)
+        .wrapping_add(u64::from(c));
     let mut j = hi >> 61;
     hi = hi << 3 | lo >> 61;
     let lz = hi.leading_zeros();
@@ -183,20 +190,31 @@ pub fn sincos(x: f64) -> (f64, f64) {
     let zz = z * z;
     let mut cos = 1.0 - 0.5 * zz
         + zz * zz
-            * (((((-1.13585365213876817300e-11 * zz + 2.08757008419747316778e-9) * zz - 2.75573141792967388112e-7) * zz + 2.48015872888517045348e-5) * zz
+            * (((((-1.13585365213876817300e-11 * zz + 2.08757008419747316778e-9) * zz
+                - 2.75573141792967388112e-7)
+                * zz
+                + 2.48015872888517045348e-5)
+                * zz
                 - 1.38888888888730564116e-3)
                 * zz
                 + 4.16666666666665929218e-2);
     let mut sin = z + z
         * zz
-        * (((((1.58962301576546568060e-10 * zz - 2.50507477628578072866e-8) * zz + 2.75573136213857245213e-6) * zz - 1.98412698295895385996e-4) * zz
+        * (((((1.58962301576546568060e-10 * zz - 2.50507477628578072866e-8) * zz
+            + 2.75573136213857245213e-6)
+            * zz
+            - 1.98412698295895385996e-4)
+            * zz
             + 8.33333333332211858878e-3)
             * zz
             - 1.66666666666666307295e-1);
     if j == 1 || j == 2 {
         (sin, cos) = (cos, sin);
     }
-    (if sin_sign { -sin } else { sin }, if cos_sign { -cos } else { cos })
+    (
+        if sin_sign { -sin } else { sin },
+        if cos_sign { -cos } else { cos },
+    )
 }
 
 /// `math.Sin`.
@@ -221,8 +239,12 @@ pub fn tan(x: f64) -> f64 {
     let zz = z * z;
     let mut y = z;
     if zz > 1e-14 {
-        let p = (-1.30936939181383777646e4 * zz + 1.15351664838587416140e6) * zz - 1.79565251976484877988e7;
-        let q = (((zz + 1.36812963470692954678e4) * zz - 1.32089234440210967447e6) * zz + 2.50083801823357915839e7) * zz - 5.38695755929454629881e7;
+        let p = (-1.30936939181383777646e4 * zz + 1.15351664838587416140e6) * zz
+            - 1.79565251976484877988e7;
+        let q = (((zz + 1.36812963470692954678e4) * zz - 1.32089234440210967447e6) * zz
+            + 2.50083801823357915839e7)
+            * zz
+            - 5.38695755929454629881e7;
         y = z + z * (zz * p / q);
     }
     if j & 2 == 2 {
@@ -234,9 +256,17 @@ pub fn tan(x: f64) -> f64 {
 /// The arctangent series, for `x` in 0 to 0.66.
 fn xatan(x: f64) -> f64 {
     let z = x * x;
-    let p = (((-8.750608600031904122785e-01 * z - 1.615753718733365076637e+01) * z - 7.500855792314704667340e+01) * z - 1.228866684490136173410e+02) * z
+    let p = (((-8.750608600031904122785e-01 * z - 1.615753718733365076637e+01) * z
+        - 7.500855792314704667340e+01)
+        * z
+        - 1.228866684490136173410e+02)
+        * z
         - 6.485021904942025371773e+01;
-    let q = ((((z + 2.485846490142306297962e+01) * z + 1.650270098316988542046e+02) * z + 4.328810604912902668951e+02) * z + 4.853903996359136964868e+02) * z
+    let q = ((((z + 2.485846490142306297962e+01) * z + 1.650270098316988542046e+02) * z
+        + 4.328810604912902668951e+02)
+        * z
+        + 4.853903996359136964868e+02)
+        * z
         + 1.945506571482613964425e+02;
     let z = z * p / q;
     x * z + x
@@ -272,7 +302,11 @@ pub fn atan2(y: f64, x: f64) -> f64 {
         return f64::NAN;
     }
     if y == 0.0 {
-        return if x.is_sign_positive() { y } else { PI.copysign(y) };
+        return if x.is_sign_positive() {
+            y
+        } else {
+            PI.copysign(y)
+        };
     }
     if x == 0.0 {
         return FRAC_PI_2.copysign(y);
@@ -306,7 +340,11 @@ pub fn asin(x: f64) -> f64 {
         return f64::NAN;
     }
     let t = (1.0 - a * a).sqrt();
-    let t = if a > 0.7 { FRAC_PI_2 - satan(t / a) } else { satan(a / t) };
+    let t = if a > 0.7 {
+        FRAC_PI_2 - satan(t / a)
+    } else {
+        satan(a / t)
+    };
     if x < 0.0 { -t } else { t }
 }
 
@@ -323,12 +361,19 @@ pub fn frexp(f: f64) -> (f64, i64) {
     let (f, e) = normalize(f);
     let x = f.to_bits();
     let exp = e + ((x >> SHIFT) & MASK) as i64 - BIAS + 1;
-    (f64::from_bits(x & !(MASK << SHIFT) | ((BIAS - 1) as u64) << SHIFT), exp)
+    (
+        f64::from_bits(x & !(MASK << SHIFT) | ((BIAS - 1) as u64) << SHIFT),
+        exp,
+    )
 }
 
 /// A normal number and the power of two that make up finite `x`.
 fn normalize(x: f64) -> (f64, i64) {
-    if x.abs() < f64::MIN_POSITIVE { (x * (1u64 << 52) as f64, -52) } else { (x, 0) }
+    if x.abs() < f64::MIN_POSITIVE {
+        (x * (1u64 << 52) as f64, -52)
+    } else {
+        (x, 0)
+    }
 }
 
 /// `math.Ldexp`: `frac` times two to the power `exp`.
@@ -377,11 +422,17 @@ fn log(x: f64) -> f64 {
     let s = f / (2.0 + f);
     let s2 = s * s;
     let s4 = s2 * s2;
-    let t1 = s2 * (6.666666666666735130e-01 + s4 * (2.857142874366239149e-01 + s4 * (1.818357216161805012e-01 + s4 * 1.479819860511658591e-01)));
-    let t2 = s4 * (3.999999999940941908e-01 + s4 * (2.222219843214978396e-01 + s4 * 1.531383769920937332e-01));
+    let t1 = s2
+        * (6.666666666666735130e-01
+            + s4 * (2.857142874366239149e-01
+                + s4 * (1.818357216161805012e-01 + s4 * 1.479819860511658591e-01)));
+    let t2 = s4
+        * (3.999999999940941908e-01
+            + s4 * (2.222219843214978396e-01 + s4 * 1.531383769920937332e-01));
     let r = t1 + t2;
     let hfsq = 0.5 * f * f;
-    k * 6.93147180369123816490e-01 - ((hfsq - (s * (hfsq + r) + k * 1.90821492927058770002e-10)) - f)
+    k * 6.93147180369123816490e-01
+        - ((hfsq - (s * (hfsq + r) + k * 1.90821492927058770002e-10)) - f)
 }
 
 /// `math.Exp`, as Go computes it on a processor with fused multiply-add.
@@ -461,7 +512,11 @@ pub fn pow(x: f64, y: f64) -> f64 {
         if x == -1.0 {
             return 1.0;
         }
-        return if (x.abs() < 1.0) == (y > 0.0) { 0.0 } else { f64::INFINITY };
+        return if (x.abs() < 1.0) == (y > 0.0) {
+            0.0
+        } else {
+            f64::INFINITY
+        };
     }
     if x.is_infinite() {
         if x < 0.0 {
@@ -484,7 +539,11 @@ pub fn pow(x: f64, y: f64) -> f64 {
         if x == -1.0 {
             return 1.0;
         }
-        return if (x.abs() < 1.0) == (y > 0.0) { 0.0 } else { f64::INFINITY };
+        return if (x.abs() < 1.0) == (y > 0.0) {
+            0.0
+        } else {
+            f64::INFINITY
+        };
     }
     // The answer is a1 * 2^ae.
     let (mut a1, mut ae) = (1.0, 0i64);

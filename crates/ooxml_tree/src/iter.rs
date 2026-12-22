@@ -26,7 +26,10 @@ impl Iterator for ChildIter {
     type Item = Node;
 
     fn next(&mut self) -> Option<Node> {
-        let mut c = self.next.take().filter(|c| c.0.parent.get() == Some(self.n))?;
+        let mut c = self
+            .next
+            .take()
+            .filter(|c| c.0.parent.get() == Some(self.n))?;
         while self.elems && c.0.kind.get() != Kind::ElementNode {
             c = c.0.next.get()?;
         }
@@ -79,7 +82,11 @@ impl Node {
     /// eachChild iterates over each child of n (each element child when
     /// elems is set), in document order.
     pub(crate) fn each_child(self, elems: bool) -> ChildIter {
-        ChildIter { n: self, next: self.0.first.get(), elems }
+        ChildIter {
+            n: self,
+            next: self.0.first.get(),
+            elems,
+        }
     }
 
     /// HasElements reports whether n has an element child. It is

@@ -55,12 +55,24 @@ pub fn is_main(uri: &str) -> bool {
 /// the default namespace is looked up only where it can change, so a sheet
 /// compares no namespace for each of its cells.
 #[inline]
-pub fn main_scope(ns: &ooxml_tree::ScanStack<'_>, n: ooxml_tree::ScanNode<'_>, outer: Option<bool>, is: impl Fn(&str) -> bool) -> (bool, bool) {
+pub fn main_scope(
+    ns: &ooxml_tree::ScanStack<'_>,
+    n: ooxml_tree::ScanNode<'_>,
+    outer: Option<bool>,
+    is: impl Fn(&str) -> bool,
+) -> (bool, bool) {
     let default = match outer {
         Some(outer) if !n.declares() => outer,
         _ => is(ns.lookup("").unwrap_or_default()),
     };
-    (if n.prefix().is_empty() { default } else { is(ns.space(n)) }, default)
+    (
+        if n.prefix().is_empty() {
+            default
+        } else {
+            is(ns.space(n))
+        },
+        default,
+    )
 }
 
 /// IsRel reports whether uri is a relationships namespace (Transitional or
@@ -72,7 +84,8 @@ pub fn is_rel(uri: &str) -> bool {
 /// MainChild returns the first element child of n whose name is local in
 /// a SpreadsheetML main namespace, or nil.
 pub fn main_child(n: Node, local: &str) -> Option<Node> {
-    n.elements_seq().find(|e| e.local() == local && is_main(e.space()))
+    n.elements_seq()
+        .find(|e| e.local() == local && is_main(e.space()))
 }
 
 /// IsTrue reports whether a boolean attribute value is true: "1" or
@@ -89,7 +102,9 @@ pub fn parse_index(s: &str) -> Option<i64> {
     if s.is_empty() || s.len() > 9 {
         return None;
     }
-    s.bytes().try_fold(0, |n, c| c.is_ascii_digit().then(|| n * 10 + (c - b'0') as i64))
+    s.bytes().try_fold(0, |n, c| {
+        c.is_ascii_digit().then(|| n * 10 + (c - b'0') as i64)
+    })
 }
 
 #[cfg(test)]
@@ -111,7 +126,14 @@ mod tests {
         ] {
             assert_eq!(parse_index(s), want, "parse_index({s:?})");
         }
-        for (s, want) in [("1", true), ("true", true), ("0", false), ("false", false), ("TRUE", false), ("", false)] {
+        for (s, want) in [
+            ("1", true),
+            ("true", true),
+            ("0", false),
+            ("false", false),
+            ("TRUE", false),
+            ("", false),
+        ] {
             assert_eq!(is_true(s), want, "is_true({s:?})");
         }
         assert!(is_main(NS_MAIN) && is_main(NS_STRICT) && !is_main(NS_REL));
@@ -120,7 +142,9 @@ mod tests {
 
     #[test]
     fn main_child_skips_other_namespaces() {
-        let src = format!(r#"<styleSheet xmlns="{NS_MAIN}" xmlns:o="urn:o"><o:numFmts/><numFmts count="1"/><fonts/></styleSheet>"#);
+        let src = format!(
+            r#"<styleSheet xmlns="{NS_MAIN}" xmlns:o="urn:o"><o:numFmts/><numFmts count="1"/><fonts/></styleSheet>"#
+        );
         let root = ooxml_tree::parse(src.as_bytes()).unwrap().root().unwrap();
         assert_eq!(main_child(root, "numFmts").unwrap().prefix(), "");
         assert!(main_child(root, "fills").is_none());
@@ -145,7 +169,12 @@ mod scope_tests {
             self.ns.push(n);
             let (main, default) = main_scope(&self.ns, n, self.outer.last().copied(), is_main);
             assert_eq!(main, is_main(self.ns.space(n)), "{}", n.name());
-            assert_eq!(default, is_main(self.ns.lookup("").unwrap_or_default()), "{}", n.name());
+            assert_eq!(
+                default,
+                is_main(self.ns.lookup("").unwrap_or_default()),
+                "{}",
+                n.name()
+            );
             self.outer.push(default);
             self.seen.push((n.name(), main));
             Ok(())
@@ -168,7 +197,12 @@ mod scope_tests {
         );
         let mut v = Scopes::default();
         ooxml_tree::scan_borrowed(&src, &mut v).unwrap();
-        let main: Vec<&str> = v.seen.iter().filter(|(_, main)| *main).map(|(name, _)| *name).collect();
+        let main: Vec<&str> = v
+            .seen
+            .iter()
+            .filter(|(_, main)| *main)
+            .map(|(name, _)| *name)
+            .collect();
         assert_eq!(main, ["a", "b", "d", "m:e", "k", "l", "n", "p:q", "r"]);
         assert_eq!(v.seen.len(), 15);
     }

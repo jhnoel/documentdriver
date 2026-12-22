@@ -54,8 +54,14 @@ pub(crate) fn number_revisions(revs: &[Node]) -> RevisionNumbers {
 /// sections use (ChromePartNames), read with part: per part
 /// revise.Revisions, the one walk the list and the revision address
 /// resolver share.
-pub(crate) fn story_revisions(pkg: &docx_model::Package, x: &docx_model::XML, part: &mut dyn FnMut(&str) -> Option<Rc<docx_model::XML>>) -> Vec<Node> {
-    let mut out = docx_revise::scope(x).map(docx_revise::revisions).unwrap_or_default();
+pub(crate) fn story_revisions(
+    pkg: &docx_model::Package,
+    x: &docx_model::XML,
+    part: &mut dyn FnMut(&str) -> Option<Rc<docx_model::XML>>,
+) -> Vec<Node> {
+    let mut out = docx_revise::scope(x)
+        .map(docx_revise::revisions)
+        .unwrap_or_default();
     for name in chrome_part_names(pkg, x) {
         if let Some(root) = part(&name).and_then(|px| px.root()) {
             out.extend(docx_revise::revisions(root));
@@ -67,8 +73,13 @@ pub(crate) fn story_revisions(pkg: &docx_model::Package, x: &docx_model::XML, pa
 /// noteRevisions lists the revisions of the footnotes and endnotes parts,
 /// read with part, in read --kind revisions' order (each part's
 /// revise.Revisions from its root), keeping those keep accepts.
-pub(crate) fn note_revisions(part: &mut dyn FnMut(&str) -> Option<Rc<docx_model::XML>>, keep: &mut dyn FnMut(Node) -> bool) -> Vec<Node> {
-    let roots = [FOOTNOTES_PART, ENDNOTES_PART].into_iter().filter_map(|name| part(name)?.root());
+pub(crate) fn note_revisions(
+    part: &mut dyn FnMut(&str) -> Option<Rc<docx_model::XML>>,
+    keep: &mut dyn FnMut(Node) -> bool,
+) -> Vec<Node> {
+    let roots = [FOOTNOTES_PART, ENDNOTES_PART]
+        .into_iter()
+        .filter_map(|name| part(name)?.root());
     let mut out: Vec<Node> = roots.flat_map(docx_revise::revisions).collect();
     out.retain(|&rev| keep(rev));
     out
@@ -78,9 +89,15 @@ pub(crate) fn note_revisions(part: &mut dyn FnMut(&str) -> Option<Rc<docx_model:
 /// header and footer parts the sections use, as read's markup shows them
 /// when the footnotes and endnotes hold no revision (with note revisions,
 /// NotesShownOf's Number). Nil when no id repeats.
-pub fn story_revision_numbers(pkg: &docx_model::Package, x: &Rc<docx_model::XML>) -> RevisionNumbers {
+pub fn story_revision_numbers(
+    pkg: &docx_model::Package,
+    x: &Rc<docx_model::XML>,
+) -> RevisionNumbers {
     let mut xs = vec![x.clone()];
-    xs.extend(parts_of(&mut |name| pkg.part(name), &chrome_part_names(pkg, x)));
+    xs.extend(parts_of(
+        &mut |name| pkg.part(name),
+        &chrome_part_names(pkg, x),
+    ));
     if !ids_repeat(&xs) {
         return RevisionNumbers::default();
     }
@@ -88,8 +105,14 @@ pub fn story_revision_numbers(pkg: &docx_model::Package, x: &Rc<docx_model::XML>
 }
 
 /// partsOf returns the parsed parts of names that part finds.
-pub(crate) fn parts_of(part: &mut dyn FnMut(&str) -> Option<Rc<docx_model::XML>>, names: &[impl AsRef<str>]) -> Vec<Rc<docx_model::XML>> {
-    names.iter().filter_map(|name| part(name.as_ref())).collect()
+pub(crate) fn parts_of(
+    part: &mut dyn FnMut(&str) -> Option<Rc<docx_model::XML>>,
+    names: &[impl AsRef<str>],
+) -> Vec<Rc<docx_model::XML>> {
+    names
+        .iter()
+        .filter_map(|name| part(name.as_ref()))
+        .collect()
 }
 
 /// idsRepeat reports whether two revision-like elements of xs (an
@@ -103,10 +126,10 @@ pub(crate) fn ids_repeat(xs: &[Rc<docx_model::XML>]) -> bool {
     for root in xs.iter().filter_map(|x| x.root()) {
         root.walk(&mut |n| {
             let revision = docx_model::is_element(n)
-                && (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n) || n.local().ends_with("Change"));
-            if revision
-                && let Some(id) = docx_model::attr(n, "id")
-            {
+                && (docx_model::is_rev_ins(n)
+                    || docx_model::is_rev_del(n)
+                    || n.local().ends_with("Change"));
+            if revision && let Some(id) = docx_model::attr(n, "id") {
                 repeat = repeat || !seen.insert(id);
             }
             !repeat
@@ -139,7 +162,14 @@ impl Renderer {
         if notes.is_empty() || !ids_repeat_in(&revs, &notes) {
             return number_revisions(&revs);
         }
-        let pre = new_renderer(&self.doc, &self.main, self.view, &self.opt, self.overlay.clone(), self.agent);
+        let pre = new_renderer(
+            &self.doc,
+            &self.main,
+            self.view,
+            &self.opt,
+            self.overlay.clone(),
+            self.agent,
+        );
         pre.numbers_decided.set(true);
         let shown = notes_shown(Some(&pre.render_parts(ids, None)));
         if let Some(err) = pre.err.take() {

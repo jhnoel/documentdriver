@@ -109,18 +109,27 @@ pub struct ApplyResult {
 /// The aliases p's operations name are replaced in it by the sheets they
 /// stand for.
 pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
-    let input = read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the workbook: {err}"))?;
-    if let Some(e) = cli::check_base(&p.base, &input) {
+    let input =
+        read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the workbook: {err}"))?;
+    let base = cli::hash(&input);
+    if let Some(e) = cli::check_hash(&p.base, &base) {
         return Err(e.into());
     }
     let input = Rc::new(input);
-    let mut res = ApplyResult { base: cli::hash(&input), dry_run: opt.dry_run, ..Default::default() };
+    let mut res = ApplyResult {
+        base,
+        dry_run: opt.dry_run,
+        ..Default::default()
+    };
 
     let (tx, ws) = begin(path, opt)?;
     let tx = RollbackOnDrop(tx);
 
     // The input's worksheets, for the append guard's check (xfDangling).
-    let worksheets = ws.sheets().into_iter().filter(|s| !s.part.is_empty() && s.kind == xlsx_edit::SheetKind::KindWorksheet);
+    let worksheets = ws
+        .sheets()
+        .into_iter()
+        .filter(|s| !s.part.is_empty() && s.kind == xlsx_edit::SheetKind::KindWorksheet);
     let input_sheets: Vec<String> = worksheets.map(|s| s.part).collect();
     let checked = input.clone();
     ws.set_dangling(Rc::new(move || xf_dangling(&checked, &input_sheets)));
@@ -150,22 +159,30 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     for (i, op) in p.ops.iter_mut().enumerate() {
         let i = i as i64;
         let env = Rc::new(xlsx_ops::Env::new(ws.clone(), i, tx.0.ids()));
+        ws.set_op(i);
         xlsx_ops::resolve_aliases(&mut *op.spec, &res.aliases).map_err(|err| op_refusal(i, err))?;
         let spec = &*op.spec;
         let alias = xlsx_ops::alias_of(spec);
         if !alias.is_empty() && res.aliases.contains_key(&alias) {
-            let taken = xlsx_ops::refuse(cli::CODE_OPERATION_FAILED, "as", format!("the alias ${alias} is already defined by an earlier operation"));
+            let taken = xlsx_ops::refuse(
+                cli::CODE_OPERATION_FAILED,
+                "as",
+                format!("the alias ${alias} is already defined by an earlier operation"),
+            );
             return Err(op_refusal(i, taken.into()));
         }
         // The tables that go with a sheet sheet.delete deletes, read before
         // it runs (deleted lists them after the sheet).
         let deletes = (spec as &dyn Any).downcast_ref::<xlsx_ops::SheetDelete>();
-        let gone_tables = deletes.map(|sd| org.sheet_tables(&ws, &sd.at.name)).unwrap_or_default();
+        let gone_tables = deletes
+            .map(|sd| org.sheet_tables(&ws, &sd.at.name))
+            .unwrap_or_default();
         // What an insert pushes past the grid, read before it runs
         // (rulings C7 and B52: held, and listed in deleted only if
         // it is still past the grid when the plan ends).
         let edge = edge_before(&ws, spec);
-        tx.0.run(&op.name, &mut || spec.run(&env)).map_err(|err| op_refusal(i, unwrap_run(err)))?;
+        tx.0.run(&op.name, &mut || spec.run(&env))
+            .map_err(|err| op_refusal(i, unwrap_run(err)))?;
         edges.extend(edge.and_then(|edge| org.edge_held(edge, &ws)));
         let env = Reported::take(&env);
         // Units and aliases earlier ops reported move with this op's
@@ -186,8 +203,15 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         for k in ws.touched() {
             first_op.entry(k).or_insert(i);
         }
-        res.deleted.append(&mut org.step(&op.name, &env, &ws, gone_tables)?);
-        let units = units.get_or_insert_with(|| res.units.iter().enumerate().map(|(j, u)| (u.id.clone(), j)).collect());
+        res.deleted
+            .append(&mut org.step(&op.name, &env, &ws, gone_tables)?);
+        let units = units.get_or_insert_with(|| {
+            res.units
+                .iter()
+                .enumerate()
+                .map(|(j, u)| (u.id.clone(), j))
+                .collect()
+        });
         for mut u in env.changed {
             if let Some(&j) = units.get(&u.id) {
                 // A range is link-only while every report of it is.
@@ -214,7 +238,8 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     res.deleted = shown_lines(&input, deleted)?;
     let dangling = dangling_hazards(&ws, &gone);
     opt.mark("operations done");
-    ws.finish().map_err(finish_refusal)?;
+    ws.finish()
+        .map_err(|err| finish_refusal(err, ws.at_fault()))?;
     let mut changed = ws.package().changed_parts()?;
     if changed.is_empty() {
         // A plan that changes nothing writes nothing.
@@ -227,10 +252,17 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     changed.sort();
     let stale = ws.recalc_requested();
     let input_stale = ws.input_full_calc();
-    let scope = Scope { parts: changed, copies };
+    let scope = Scope {
+        parts: changed,
+        copies,
+    };
 
     let mut gate_err = None;
-    let popts = plan::Options { dry_run: opt.dry_run || opt.recalc.is_some(), out: opt.out.clone(), ..Default::default() };
+    let popts = plan::Options {
+        dry_run: opt.dry_run || opt.recalc.is_some(),
+        out: opt.out.clone(),
+        ..Default::default()
+    };
     let finished = tx.0.finish_sealed(&popts, &mut |sealed| {
         opt.mark("sealed");
         xlsx_edit::Workspace::drop(&ws); // the input sheet's original is not held beside the gate's scan
@@ -240,12 +272,15 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         };
         opt.mark("gate");
         let found = found.inspect_err(|err| gate_err = Some(err.clone()))?;
-        res.hazards.append(&mut finding_hazards(&found, &scope.parts));
+        res.hazards
+            .append(&mut finding_hazards(&found, &scope.parts));
         res.output = sealed.clone();
         Ok(plan::new_result())
     });
     if let Some(err) = gate_err {
-        return Err(err.with_as(|g: &GateFailure| invalid_output(g, &first_op).into()).unwrap_or(err));
+        return Err(err
+            .with_as(|g: &GateFailure| invalid_output(g, &first_op).into())
+            .unwrap_or(err));
     }
     finished.map_err(commit_error)?;
     drop((tx, ws));
@@ -257,12 +292,24 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         res.parts = scope.parts;
     }
     if !opt.dry_run {
-        res.saved = if opt.out.is_empty() { path.into() } else { opt.out.clone() };
+        res.saved = if opt.out.is_empty() {
+            path.into()
+        } else {
+            opt.out.clone()
+        };
         res.new_base = cli::hash(&res.output);
     }
     if stale {
         let detail = "the workbook asks Excel to recalculate on open: stored values of formula cells may be out of date until then";
-        res.hazards.insert(0, plan::Hazard { kind: "stale-values".into(), id: "workbook".into(), detail: detail.into(), new: !input_stale });
+        res.hazards.insert(
+            0,
+            plan::Hazard {
+                kind: "stale-values".into(),
+                id: "workbook".into(),
+                detail: detail.into(),
+                new: !input_stale,
+            },
+        );
     }
     // One hazard per id: a cell and a conditional format or validation
     // at the same address, or two ops turning the same cell, are one
@@ -270,7 +317,12 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     let mut reported = HashSet::new();
     for id in ref_errs {
         if reported.insert(id.clone()) {
-            res.hazards.push(plan::Hazard { kind: "ref-error".into(), id, detail: "a delete turned a reference into #REF!".into(), new: true });
+            res.hazards.push(plan::Hazard {
+                kind: "ref-error".into(),
+                id,
+                detail: "a delete turned a reference into #REF!".into(),
+                new: true,
+            });
         }
     }
     res.hazards.extend(dangling);
@@ -290,9 +342,11 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
 /// read_file reads the file at path; its error is a PathError.
 pub(crate) fn read_file(path: &str) -> Result<Vec<u8>> {
     use std::io::Read;
-    let mut f = std::fs::File::open(path).map_err(|e| gostd::errors::path_error("open", path, e))?;
+    let mut f = std::fs::File::open(gostd::os::path(path))
+        .map_err(|e| gostd::errors::path_error("open", path, e))?;
     let mut b = Vec::new();
-    f.read_to_end(&mut b).map_err(|e| gostd::errors::path_error("read", path, e))?;
+    f.read_to_end(&mut b)
+        .map_err(|e| gostd::errors::path_error("read", path, e))?;
     Ok(b)
 }
 
@@ -324,7 +378,11 @@ impl plan::Workspace for Failing {
 /// from opt.IDs) and returns the transaction and its workspace. A
 /// failure to open the package or its workbook is openRefusal's error.
 pub(crate) fn begin(path: &str, opt: &Options) -> Result<(Rc<plan::Tx>, Rc<xlsx_edit::Workspace>)> {
-    let popts: Vec<plan::PlanOption> = opt.ids.iter().map(|ids| plan::with_ids(ids.clone())).collect();
+    let popts: Vec<plan::PlanOption> = opt
+        .ids
+        .iter()
+        .map(|ids| plan::with_ids(ids.clone()))
+        .collect();
     let mut opened = Err(gostd::errors::new("apply: the package was not opened"));
     let open = &mut |pkg: &Rc<opc::Package>| -> Rc<dyn plan::Workspace> {
         opened = xlsx_edit::new(pkg);
@@ -368,22 +426,44 @@ pub(crate) fn unwrap_run(err: Error) -> Error {
 /// is a bug.
 pub(crate) fn op_refusal(i: i64, err: Error) -> Error {
     if err.is(&opc::err_limit()) {
-        return cli::because(cli::CODE_INVALID_DOCUMENT, "", "the workbook exceeds a safety limit", &err).into();
+        return cli::because(
+            cli::CODE_INVALID_DOCUMENT,
+            "",
+            "the workbook exceeds a safety limit",
+            &err,
+        )
+        .into();
     }
     let path = cli::index("ops", i);
     let err = xlsx_ops::from_edit(err, "");
     let refused = err.with_as(|r: &Rejection| {
-        let path = if r.field.is_empty() { path.clone() } else { cli::join(&path, &r.field) };
-        cli::Error { detail: r.detail.clone(), matches: r.matches, ..cli::Error::new(&r.code, &path, r.msg.clone()) }
+        let path = if r.field.is_empty() {
+            path.clone()
+        } else {
+            cli::join(&path, &r.field)
+        };
+        cli::Error {
+            detail: r.detail.clone(),
+            matches: r.matches,
+            ..cli::Error::new(&r.code, &path, r.msg.clone())
+        }
     });
-    refused.unwrap_or_else(|| cli::Error::new(cli::CODE_INTERNAL, &path, err.to_string())).into()
+    refused
+        .unwrap_or_else(|| cli::Error::new(cli::CODE_INTERNAL, &path, err.to_string()))
+        .into()
 }
 
 /// finishRefusal maps a failure of Workspace.Finish (the flush, the
-/// recalculation policy).
-pub(crate) fn finish_refusal(err: Error) -> Error {
+/// recalculation policy), at the operation at fault when one is known.
+pub(crate) fn finish_refusal(err: Error, op: Option<i64>) -> Error {
+    let path = op.map_or_else(|| "ops".into(), |op| cli::index("ops", op));
     let refused = err.with_as(|u: &xlsx_edit::Unreadable| {
-        let e = cli::err!(cli::CODE_UNREADABLE_TARGET, "ops", "{} cannot be edited safely", u.target);
+        let e = cli::err!(
+            cli::CODE_UNREADABLE_TARGET,
+            &path,
+            "{} cannot be edited safely",
+            u.target
+        );
         e.with_detail(u.detail.clone()).into()
     });
     refused.unwrap_or_else(|| gostd::errorf!(wrap err; "apply: finish: {err}"))
@@ -392,7 +472,12 @@ pub(crate) fn finish_refusal(err: Error) -> Error {
 /// commitError maps a failure to write the sealed bytes.
 pub(crate) fn commit_error(err: Error) -> Error {
     if err.is(&opc::err_changed_on_disk()) {
-        return cli::err!(cli::CODE_IO, "", "the workbook changed on disk while the plan ran; nothing was written").into();
+        return cli::err!(
+            cli::CODE_IO,
+            "",
+            "the workbook changed on disk while the plan ran; nothing was written"
+        )
+        .into();
     }
     if err.find::<gostd::errors::PathError>().is_some() {
         return cli::wrap(cli::CODE_IO, "", err);
@@ -409,15 +494,25 @@ pub(crate) fn commit_error(err: Error) -> Error {
 /// input lacks: path the op that first changed the part (ops when the
 /// findings are in parts different ops changed), detail the finding.
 pub(crate) fn invalid_output(g: &GateFailure, first_op: &BTreeMap<String, i64>) -> cli::Error {
-    let mut ops = g.introduced.iter().map(|f| first_op.get(&plan::part_key(&f.part)));
+    let mut ops = g
+        .introduced
+        .iter()
+        .map(|f| first_op.get(&plan::part_key(&f.part)));
     let first = ops.next().flatten();
     let path = match first {
         Some(&op) if ops.all(|other| other == first) => cli::index("ops", op),
         _ => "ops".into(),
     };
     let detail = g.message();
-    let detail = detail.strip_prefix("the edit would damage the workbook: ").unwrap_or(&detail);
-    cli::Error::new(cli::CODE_INVALID_OUTPUT, &path, "the plan would damage the workbook").with_detail(detail)
+    let detail = detail
+        .strip_prefix("the edit would damage the workbook: ")
+        .unwrap_or(&detail);
+    cli::Error::new(
+        cli::CODE_INVALID_OUTPUT,
+        &path,
+        "the plan would damage the workbook",
+    )
+    .with_detail(detail)
 }
 
 /// findingHazards are the gate's findings of the output on the changed
@@ -438,7 +533,12 @@ pub(crate) fn finding_hazards(found: &Findings, changed: &[String]) -> Vec<plan:
             Some(name) => xlsx_model::sheet_id(&name),
             None => k.part.strip_prefix('/').unwrap_or(&k.part).into(),
         };
-        out.push(plan::Hazard { id, detail: k.string(), new: !k.from.is_empty(), kind: k.kind });
+        out.push(plan::Hazard {
+            id,
+            detail: k.string(),
+            new: !k.from.is_empty(),
+            kind: k.kind,
+        });
     }
     out
 }
@@ -454,38 +554,91 @@ mod tests {
 
     #[test]
     fn a_rejection_is_at_its_operation() {
-        let at = Rejection { matches: 3, detail: "why".into(), ..xlsx_ops::refuse(cli::CODE_AMBIGUOUS, "at", "three sheets") };
+        let at = Rejection {
+            matches: 3,
+            detail: "why".into(),
+            ..xlsx_ops::refuse(cli::CODE_AMBIGUOUS, "at", "three sheets")
+        };
         let e = refused(op_refusal(2, unwrap_run(at.into())));
-        assert_eq!((e.code.as_str(), e.path.as_str(), e.message.as_str()), (cli::CODE_AMBIGUOUS, "ops[2].at", "three sheets"));
+        assert_eq!(
+            (e.code.as_str(), e.path.as_str(), e.message.as_str()),
+            (cli::CODE_AMBIGUOUS, "ops[2].at", "three sheets")
+        );
         assert_eq!((e.detail.as_str(), e.matches), ("why", 3));
-        let e = refused(op_refusal(0, xlsx_ops::refuse(cli::CODE_OPERATION_FAILED, "", "no").into()));
+        let e = refused(op_refusal(
+            0,
+            xlsx_ops::refuse(cli::CODE_OPERATION_FAILED, "", "no").into(),
+        ));
         assert_eq!(e.path, "ops[0]");
         let e = refused(op_refusal(1, gostd::errors::new("boom")));
-        assert_eq!((e.code.as_str(), e.path.as_str(), e.message.as_str()), (cli::CODE_INTERNAL, "ops[1]", "boom"));
+        assert_eq!(
+            (e.code.as_str(), e.path.as_str(), e.message.as_str()),
+            (cli::CODE_INTERNAL, "ops[1]", "boom")
+        );
         let limit = opc::err_limit();
         let e = refused(op_refusal(1, gostd::errorf!(wrap limit; "part: {limit}")));
-        assert_eq!((e.code.as_str(), e.path.as_str(), e.message.as_str()), (cli::CODE_INVALID_DOCUMENT, "", "the workbook exceeds a safety limit"));
+        assert_eq!(
+            (e.code.as_str(), e.path.as_str(), e.message.as_str()),
+            (
+                cli::CODE_INVALID_DOCUMENT,
+                "",
+                "the workbook exceeds a safety limit"
+            )
+        );
     }
 
     #[test]
     fn an_unwritten_save_is_io() {
         let e = refused(commit_error(opc::err_changed_on_disk()));
-        assert_eq!((e.code.as_str(), e.message.as_str()), (cli::CODE_IO, "the workbook changed on disk while the plan ran; nothing was written"));
+        assert_eq!(
+            (e.code.as_str(), e.message.as_str()),
+            (
+                cli::CODE_IO,
+                "the workbook changed on disk while the plan ran; nothing was written"
+            )
+        );
         let bug = gostd::errors::new("boom");
         assert!(commit_error(bug.clone()).same(&bug));
     }
 
     #[test]
     fn a_missing_workbook_is_io() {
-        let missing = std::env::temp_dir().join("xlsx-apply-test-missing.xlsx").to_string_lossy().into_owned();
-        let e = refused(run(&missing, &mut xlsx_ops::Plan::default(), &Options::default()).unwrap_err());
-        assert_eq!((e.code, e.message), (cli::CODE_IO.to_string(), format!("read the workbook: open {missing}: no such file or directory")));
+        let missing = std::env::temp_dir()
+            .join("xlsx-apply-test-missing.xlsx")
+            .to_string_lossy()
+            .into_owned();
+        let e = refused(
+            run(
+                &missing,
+                &mut xlsx_ops::Plan::default(),
+                &Options::default(),
+            )
+            .unwrap_err(),
+        );
+        assert_eq!(
+            (e.code, e.message),
+            (
+                cli::CODE_IO.to_string(),
+                format!("read the workbook: open {missing}: no such file or directory")
+            )
+        );
     }
 
     #[test]
     fn a_finding_is_at_the_op_that_made_it() {
-        let failure = |parts: &[&str]| GateFailure { introduced: parts.iter().map(|p| Finding { part: p.to_string(), ..Default::default() }).collect(), ..Default::default() };
-        let first_op = [("/xl/a.xml", 1), ("/xl/b.xml", 1), ("/xl/c.xml", 2)].map(|(k, i)| (plan::part_key(k), i)).into();
+        let failure = |parts: &[&str]| GateFailure {
+            introduced: parts
+                .iter()
+                .map(|p| Finding {
+                    part: p.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let first_op = [("/xl/a.xml", 1), ("/xl/b.xml", 1), ("/xl/c.xml", 2)]
+            .map(|(k, i)| (plan::part_key(k), i))
+            .into();
         let path = |parts: &[&str]| invalid_output(&failure(parts), &first_op).path;
         assert_eq!(path(&["/xl/a.xml", "/xl/b.xml"]), "ops[1]");
         assert_eq!(path(&["/xl/a.xml", "/xl/c.xml"]), "ops");

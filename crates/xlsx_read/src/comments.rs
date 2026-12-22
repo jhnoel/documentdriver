@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::{strings, Result};
+use gostd::{Result, strings};
 use std::collections::{BTreeMap, BTreeSet};
 use xlsx_sheet::ThreadedComment;
 
@@ -7,8 +7,7 @@ use xlsx_sheet::ThreadedComment;
 /// of the workbook's worksheets (or of --sheet's), in tab order and, per
 /// sheet, in the comments part's order, then the threaded comments no
 /// legacy comment stands for.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct CommentsResult {
     #[tag(json = "base")]
     pub base: String,
@@ -20,8 +19,7 @@ pub struct CommentsResult {
 
 /// CommentEntry is one comment, in the form comment.add takes back: at,
 /// text, author.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct CommentEntry {
     /// At is the cell, sheet-qualified ("Budget!B2").
     #[tag(json = "at")]
@@ -44,8 +42,7 @@ pub struct CommentEntry {
 }
 
 /// ReplyEntry is one reply of a threaded comment.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct ReplyEntry {
     #[tag(json = "author,omitempty")]
     pub author: String,
@@ -70,7 +67,11 @@ pub struct ReplyEntry {
 ///     NotePart note at it (contract section 10).
 ///
 /// Errors: openBook's invalid_document cases and a safety-limit trip.
-pub fn comments(input: &(impl opc::Input + ?Sized), sheet_name: &str, opt: &Options) -> Result<CommentsResult> {
+pub fn comments(
+    input: &(impl opc::Input + ?Sized),
+    sheet_name: &str,
+    opt: &Options,
+) -> Result<CommentsResult> {
     let b = open_book(&input.shared(), opt)?;
     let res = b.comments(sheet_name);
     b.close();
@@ -92,17 +93,26 @@ impl Book {
             return Err(not_found("--sheet", &format!("sheet {sheet_name}")));
         }
         let note = |kind: &str, at: &str, reason: &str| self.notes.add(kind, at, reason);
-        let mut res = CommentsResult { base: self.base.clone(), ..CommentsResult::default() };
+        let mut res = CommentsResult {
+            base: self.base.clone(),
+            ..CommentsResult::default()
+        };
         let mut persons = None;
         for sh in &self.sheets {
-            if !sheet_name.is_empty() && !strings::equal_fold(&sh.name, sheet_name) || sh.kind != SheetKind::Worksheet {
+            if !sheet_name.is_empty() && !strings::equal_fold(&sh.name, sheet_name)
+                || sh.kind != SheetKind::Worksheet
+            {
                 continue;
             }
             let rels = match self.pkg.rels(&sh.part) {
                 Ok(rels) => rels,
                 Err(err) => {
                     self.record_limit(&err);
-                    note(xlsx_model::NOTE_PART, &sh.part, "the sheet's relationships cannot be read; its comments are left out");
+                    note(
+                        xlsx_model::NOTE_PART,
+                        &sh.part,
+                        "the sheet's relationships cannot be read; its comments are left out",
+                    );
                     continue;
                 }
             };
@@ -121,13 +131,24 @@ impl Book {
                 let Some(part) = self.small_text(&rels, &r) else {
                     continue;
                 };
-                let Some(list) = part.text.and_then(|text| xlsx_sheet::read_comments(&text).ok()) else {
-                    note(xlsx_model::NOTE_PART, &part.name, "the comments part cannot be read; its comments are left out");
+                let Some(list) = part
+                    .text
+                    .and_then(|text| xlsx_sheet::read_comments(&text).ok())
+                else {
+                    note(
+                        xlsx_model::NOTE_PART,
+                        &part.name,
+                        "the comments part cannot be read; its comments are left out",
+                    );
                     continue;
                 };
                 for c in list.comments {
                     if !c.cell_ok {
-                        note(xlsx_model::NOTE_COMMENT, &xlsx_model::sheet_id(&sh.name), "a comment whose ref is not one cell is left out");
+                        note(
+                            xlsx_model::NOTE_COMMENT,
+                            &xlsx_model::sheet_id(&sh.name),
+                            "a comment whose ref is not one cell is left out",
+                        );
                         continue;
                     }
                     let at = xlsx_model::cell(&sh.name, c.row, c.col);
@@ -137,17 +158,30 @@ impl Book {
                         res.comments.push(self.thread_entry(&at, t, persons));
                         continue;
                     }
-                    let author = usize::try_from(c.author_id).ok().filter(|_| c.author_ok).and_then(|i| list.authors.get(i));
+                    let author = usize::try_from(c.author_id)
+                        .ok()
+                        .filter(|_| c.author_ok)
+                        .and_then(|i| list.authors.get(i));
                     if author.is_none() {
-                        note(xlsx_model::NOTE_COMMENT, &at, "the comment's authorId names no author; author is left out");
+                        note(
+                            xlsx_model::NOTE_COMMENT,
+                            &at,
+                            "the comment's authorId names no author; author is left out",
+                        );
                     }
                     let author = author.cloned().unwrap_or_default();
-                    res.comments.push(CommentEntry { at, author, text: c.text, ..CommentEntry::default() });
+                    res.comments.push(CommentEntry {
+                        at,
+                        author,
+                        text: c.text,
+                        ..CommentEntry::default()
+                    });
                 }
             }
             for t in threads.order.iter().filter(|t| !legacy.contains(*t)) {
                 let at = xlsx_model::cell(&sh.name, t[0], t[1]);
-                res.comments.push(self.thread_entry(&at, &threads.by[t], persons));
+                res.comments
+                    .push(self.thread_entry(&at, &threads.by[t], persons));
             }
         }
         res.notes = self.notes.list();
@@ -160,15 +194,20 @@ impl Book {
     pub(crate) fn small_text(&self, rels: &opc::Rels, r: &opc::Relationship) -> Option<SmallPart> {
         let name = rels.target_part(r).ok()?;
         if !self.pkg.has(&name) {
-            self.notes.add(xlsx_model::NOTE_PART, &name, "the part is missing");
+            self.notes
+                .add(xlsx_model::NOTE_PART, &name, "the part is missing");
             return None;
         }
         let pt = self.pkg.part(&name).ok()?;
         match pt.bytes() {
-            Ok(data) => Some(SmallPart { name, text: String::from_utf8(data).ok() }),
+            Ok(data) => Some(SmallPart {
+                name,
+                text: String::from_utf8(data).ok(),
+            }),
             Err(err) => {
                 self.record_limit(&err);
-                self.notes.add(xlsx_model::NOTE_PART, &name, "the part cannot be read");
+                self.notes
+                    .add(xlsx_model::NOTE_PART, &name, "the part cannot be read");
                 None
             }
         }
@@ -196,7 +235,10 @@ impl Book {
             let Some(part) = self.small_text(rels, &r) else {
                 continue;
             };
-            let Some(list) = part.text.and_then(|text| xlsx_sheet::read_threaded(&text).ok()) else {
+            let Some(list) = part
+                .text
+                .and_then(|text| xlsx_sheet::read_threaded(&text).ok())
+            else {
                 self.notes.add(xlsx_model::NOTE_PART, &part.name, "the threaded comments part cannot be read; its comments are shown as their legacy notes");
                 continue;
             };
@@ -216,15 +258,30 @@ impl Book {
     /// threadEntry is the entry of the thread list on cell at: the first
     /// comment without a parentId (else the first), its text and author,
     /// and the others as replies.
-    pub(crate) fn thread_entry(&self, at: &str, list: &[ThreadedComment], persons: &BTreeMap<String, String>) -> CommentEntry {
-        let root = list.iter().position(|c| c.parent_id.is_empty()).unwrap_or(0);
+    pub(crate) fn thread_entry(
+        &self,
+        at: &str,
+        list: &[ThreadedComment],
+        persons: &BTreeMap<String, String>,
+    ) -> CommentEntry {
+        let root = list
+            .iter()
+            .position(|c| c.parent_id.is_empty())
+            .unwrap_or(0);
         let author = |c: &ThreadedComment| persons.get(&c.person_id).cloned().unwrap_or_default();
-        let mut e = CommentEntry { at: at.into(), threaded: true, ..CommentEntry::default() };
+        let mut e = CommentEntry {
+            at: at.into(),
+            threaded: true,
+            ..CommentEntry::default()
+        };
         for (k, c) in list.iter().enumerate() {
             if k == root {
                 (e.author, e.text) = (author(c), c.text.clone());
             } else {
-                e.replies.push(ReplyEntry { author: author(c), text: c.text.clone() });
+                e.replies.push(ReplyEntry {
+                    author: author(c),
+                    text: c.text.clone(),
+                });
             }
         }
         e
@@ -241,10 +298,17 @@ impl Book {
             let Some(part) = self.small_text(&self.rels, &r) else {
                 break;
             };
-            match part.text.and_then(|text| xlsx_sheet::read_persons(&text).ok()) {
+            match part
+                .text
+                .and_then(|text| xlsx_sheet::read_persons(&text).ok())
+            {
                 Some(m) => return m,
                 None => {
-                    self.notes.add(xlsx_model::NOTE_PART, &part.name, "the persons part cannot be read; threaded comments' authors are left out");
+                    self.notes.add(
+                        xlsx_model::NOTE_PART,
+                        &part.name,
+                        "the persons part cannot be read; threaded comments' authors are left out",
+                    );
                     break;
                 }
             }

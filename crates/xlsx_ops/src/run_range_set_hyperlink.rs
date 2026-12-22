@@ -5,18 +5,32 @@ use std::rc::Rc;
 use xlsx_model::cell_key;
 
 /// RangeSetHyperlink is range.set_hyperlink.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RangeSetHyperlink {
-    #[tag(json = "at", doc = "The cell or area the link covers: Budget!A1, Budget!B2:C3 (as read lists it in hyperlinks).")]
+    #[tag(
+        json = "at",
+        doc = "The cell or area the link covers: Budget!A1, Budget!B2:C3 (as read lists it in hyperlinks)."
+    )]
     pub at: RangeAddress,
-    #[tag(json = "url", doc = "An http, https, mailto or tel URL: https://example.com/docs. The url the link at at already stores is kept as read shows it, whatever its scheme.")]
+    #[tag(
+        json = "url",
+        doc = "An http, https, mailto or tel URL: https://example.com/docs. The url the link at at already stores is kept as read shows it, whatever its scheme."
+    )]
     pub url: Option<String>,
-    #[tag(json = "location", doc = "Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name. With url, a place in the target (a fragment).")]
+    #[tag(
+        json = "location",
+        doc = "Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name. With url, a place in the target (a fragment)."
+    )]
     pub location: Option<String>,
-    #[tag(json = "display", doc = "The link's display text attribute; the cell's value is not changed.")]
+    #[tag(
+        json = "display",
+        doc = "The link's display text attribute; the cell's value is not changed."
+    )]
     pub display: Option<String>,
-    #[tag(json = "tooltip", doc = "The text shown when the pointer rests on the link.")]
+    #[tag(
+        json = "tooltip",
+        doc = "The text shown when the pointer rests on the link."
+    )]
     pub tooltip: Option<String>,
 }
 
@@ -69,7 +83,10 @@ impl Spec for RangeSetHyperlink {
             want.ref_ = format!("{}:{}", want.ref_, cell_key(a.r2, a.c2));
         }
         let url = self.url.as_deref().unwrap_or_default();
-        let exact = inside.iter().map(|&i| &list.links[i as usize]).find(|h| h.area.bounds() == (a.r1, a.c1, a.r2, a.c2));
+        let exact = inside
+            .iter()
+            .map(|&i| &list.links[i as usize])
+            .find(|h| h.area.bounds() == (a.r1, a.c1, a.r2, a.c2));
         let mut reuse = None;
         if let Some(h) = exact {
             if link_target(&s, &h.rid)?.is_some_and(|target| target == url) {
@@ -94,7 +111,12 @@ impl Spec for RangeSetHyperlink {
         if url.is_empty() && !kept {
             check_location(env, &want.location)?;
         } else if !url.is_empty() && s.strict() {
-            return Err(refuse(cli::CODE_OPERATION_FAILED, "url", "the tool does not write URL hyperlinks in a Strict workbook").into());
+            return Err(refuse(
+                cli::CODE_OPERATION_FAILED,
+                "url",
+                "the tool does not write URL hyperlinks in a Strict workbook",
+            )
+            .into());
         }
         if let Some(rid) = reuse {
             want.rid = rid.clone();
@@ -103,7 +125,8 @@ impl Spec for RangeSetHyperlink {
         }
         let mut head = "";
         if !xml.is_empty()
-            && let Ok(t) = ooxml_xmlscan::next(&xml, 0) {
+            && let Ok(t) = ooxml_xmlscan::next(&xml, 0)
+        {
             head = &xml[t.start as usize..t.end as usize];
         }
         let (prefix, ns) = rel_prefix(&[&format!("<w{}>", s.root_declarations()), head]);
@@ -121,26 +144,43 @@ impl Spec for RangeSetHyperlink {
 /// and its links. One that sheet.ReadHyperlinks cannot read (two
 /// elements, a child other than hyperlink) makes the op's target
 /// unreadable.
-pub(crate) fn sheet_links(s: &xlsx_edit::Sheet) -> std::result::Result<(String, xlsx_sheet::HyperlinkList), gostd::Error> {
-    let xml = s.element("hyperlinks").map_err(|err| from_edit(err, "at"))?.unwrap_or_default();
+pub(crate) fn sheet_links(
+    s: &xlsx_edit::Sheet,
+) -> std::result::Result<(String, xlsx_sheet::HyperlinkList), gostd::Error> {
+    let xml = s
+        .element("hyperlinks")
+        .map_err(|err| from_edit(err, "at"))?
+        .unwrap_or_default();
     if xml.is_empty() {
         return Ok(Default::default());
     }
     let list = xlsx_sheet::read_hyperlinks(&xml, &s.root_declarations()).map_err(|err| {
-        let msg = format!("{} hyperlinks cannot be edited safely", xlsx_model::sheet_id(&s.name()));
-        Rejection { detail: err.to_string(), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }
+        let msg = format!(
+            "{} hyperlinks cannot be edited safely",
+            xlsx_model::sheet_id(&s.name())
+        );
+        Rejection {
+            detail: err.to_string(),
+            ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+        }
     })?;
     Ok((xml, list))
 }
 
 /// linkTarget returns the target of relationship rid when it is an
 /// external hyperlink relationship (None otherwise, and for rid "").
-pub(crate) fn link_target(s: &xlsx_edit::Sheet, rid: &str) -> std::result::Result<Option<String>, gostd::Error> {
+pub(crate) fn link_target(
+    s: &xlsx_edit::Sheet,
+    rid: &str,
+) -> std::result::Result<Option<String>, gostd::Error> {
     if rid.is_empty() {
         return Ok(None);
     }
     let r = s.rel(rid).map_err(link_rels_err)?;
-    Ok(r.filter(|r| r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_HYPERLINK)).map(|r| r.target))
+    Ok(
+        r.filter(|r| r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_HYPERLINK))
+            .map(|r| r.target),
+    )
 }
 
 /// linkRelsErr is the sheet's relationships failing to parse, or a new
@@ -150,7 +190,15 @@ pub(crate) fn link_rels_err(err: gostd::Error) -> gostd::Error {
     if err.find::<opc::ContentTypesError>().is_some() {
         return from_edit(err, "at");
     }
-    Rejection { detail: err.to_string(), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", "the sheet's relationships cannot be read") }.into()
+    Rejection {
+        detail: err.to_string(),
+        ..refuse(
+            cli::CODE_UNREADABLE_TARGET,
+            "at",
+            "the sheet's relationships cannot be read",
+        )
+    }
+    .into()
 }
 
 /// dropUnusedLinkRels removes the relationship of each link at the
@@ -159,13 +207,24 @@ pub(crate) fn link_rels_err(err: gostd::Error) -> gostd::Error {
 /// relationship of another type, or one the sheet does not have, is
 /// left. Cost: one pass over the links and one over the sheet's other
 /// elements, whatever the number removed.
-pub(crate) fn drop_unused_link_rels(s: &xlsx_edit::Sheet, list: &xlsx_sheet::HyperlinkList, removed: &[i64], keep: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn drop_unused_link_rels(
+    s: &xlsx_edit::Sheet,
+    list: &xlsx_sheet::HyperlinkList,
+    removed: &[i64],
+    keep: &str,
+) -> std::result::Result<(), gostd::Error> {
     if removed.is_empty() {
         return Ok(());
     }
     let gone: HashSet<i64> = removed.iter().copied().collect();
     let mut left = HashSet::from([keep, ""]);
-    left.extend(list.links.iter().enumerate().filter(|(j, _)| !gone.contains(&(*j as i64))).map(|(_, h)| h.rid.as_str()));
+    left.extend(
+        list.links
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| !gone.contains(&(*j as i64)))
+            .map(|(_, h)| h.rid.as_str()),
+    );
     let mut outside = None;
     for &i in removed {
         let rid = list.links[i as usize].rid.as_str();
@@ -197,9 +256,15 @@ pub(crate) fn drop_unused_link_rels(s: &xlsx_edit::Sheet, list: &xlsx_sheet::Hyp
 /// reference is invalid_operation; both at location.
 pub(crate) fn check_location(env: &Env, loc: &str) -> std::result::Result<(), gostd::Error> {
     if let Ok(r) = xlsx_model::parse_ref(&loc.replace('$', ""))
-        && r.kind == xlsx_model::REF_RANGE {
+        && r.kind == xlsx_model::REF_RANGE
+    {
         if env.ws.sheet_ref(&r.sheet).is_none() {
-            return Err(refuse(cli::CODE_NOT_FOUND, "location", format!("the workbook has no sheet {}", q(&r.sheet))).into());
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "location",
+                format!("the workbook has no sheet {}", q(&r.sheet)),
+            )
+            .into());
         }
         return Ok(());
     }
@@ -207,9 +272,20 @@ pub(crate) fn check_location(env: &Env, loc: &str) -> std::result::Result<(), go
         let msg = "location must be a sheet-qualified cell or range, such as Budget!A1, or a defined name";
         return Err(refuse(cli::CODE_INVALID_OPERATION, "location", msg).into());
     }
-    let names = env.ws.defined_names().map_err(|err| from_edit(err, "location"))?;
-    if names.iter().any(|n| gostd::strings::equal_fold(&n.name, loc)) {
+    let names = env
+        .ws
+        .defined_names()
+        .map_err(|err| from_edit(err, "location"))?;
+    if names
+        .iter()
+        .any(|n| gostd::strings::equal_fold(&n.name, loc))
+    {
         return Ok(());
     }
-    Err(refuse(cli::CODE_NOT_FOUND, "location", format!("the workbook has no sheet range or defined name {}", q(loc))).into())
+    Err(refuse(
+        cli::CODE_NOT_FOUND,
+        "location",
+        format!("the workbook has no sheet range or defined name {}", q(loc)),
+    )
+    .into())
 }

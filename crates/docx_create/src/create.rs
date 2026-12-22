@@ -1,5 +1,7 @@
 use crate::*;
-use docx_build::{AttributeError, Block, ElementError, InNoteError, Lists, NoteError, Options, Para};
+use docx_build::{
+    AttributeError, Block, ElementError, InNoteError, Lists, NoteError, Options, Para,
+};
 use docx_edit::{Workspace, w};
 use docx_html::{Atom, AtomKind, AtomObject, ParaAttrs};
 use docx_model::{child_w, is_w};
@@ -26,7 +28,11 @@ impl gostd::ErrorValue for Error {
 
 /// refuse returns an invalid-operation error for path with a formatted message.
 pub(crate) fn refuse(path: &str, msg: impl Into<String>) -> gostd::Error {
-    gostd::Error::of(Error { code: "invalid_operation".into(), path: path.into(), msg: msg.into() })
+    gostd::Error::of(Error {
+        code: "invalid_operation".into(),
+        path: path.into(),
+        msg: msg.into(),
+    })
 }
 
 /// Build returns the package bytes of a new document whose body is the
@@ -38,7 +44,10 @@ pub fn build(input: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
 /// BuildAt is Build that calls mark (when not nil) where it holds the most
 /// (the lowered paragraphs; the filled package; the gate's check), for the
 /// memory budget (laws.WithinMemory).
-pub fn build_at(input: &str, mark: Option<&mut dyn FnMut(&str)>) -> std::result::Result<Vec<u8>, gostd::Error> {
+pub fn build_at(
+    input: &str,
+    mark: Option<&mut dyn FnMut(&str)>,
+) -> std::result::Result<Vec<u8>, gostd::Error> {
     let mut mark = mark;
     let mut mark = move |at: &str| {
         if let Some(mark) = &mut mark {
@@ -49,7 +58,9 @@ pub fn build_at(input: &str, mark: Option<&mut dyn FnMut(&str)>) -> std::result:
     if !msg.is_empty() {
         return Err(refuse("html", msg));
     }
-    let (sections, notes) = docx_html::parse_document_notes(input, Some(&docx_math::la_te_x_to_omml)).map_err(|err| html_refusal(&err))?;
+    let (sections, notes) =
+        docx_html::parse_document_notes(input, Some(&docx_math::la_te_x_to_omml))
+            .map_err(|err| html_refusal(&err))?;
     mark("create parsed");
     let read = lower_notes(&notes)?;
     drop(notes);
@@ -58,24 +69,43 @@ pub fn build_at(input: &str, mark: Option<&mut dyn FnMut(&str)>) -> std::result:
         if let Some(err) = &sec.body_err {
             return Err(html_refusal(err));
         }
-        let mut s = Section { title: sec.title_page, blocks: lower_blocks(&sec.body)?, stories: Vec::new() };
+        let mut s = Section {
+            title: sec.title_page,
+            blocks: lower_blocks(&sec.body)?,
+            stories: Vec::new(),
+        };
         for slot in sec.slots {
             if let Some(err) = &slot.err {
-                let path = if slot.scope == "ftr" { "html<footer>" } else { "html<header>" };
+                let path = if slot.scope == "ftr" {
+                    "html<footer>"
+                } else {
+                    "html<header>"
+                };
                 return Err(refuse(path, err.to_string()));
             }
-            s.stories.push(Story { blocks: lower_blocks(&slot.items)?, scope: slot.scope, kind: slot.kind });
+            s.stories.push(Story {
+                blocks: lower_blocks(&slot.items)?,
+                scope: slot.scope,
+                kind: slot.kind,
+            });
         }
         secs.push(s);
     }
     mark("create lowered");
     let mut lists = plan_lists(&secs)?;
     if secs.iter().all(|s| s.blocks.is_empty()) {
-        return Err(refuse("html", "create html produced no content: it needs at least one paragraph"));
+        return Err(refuse(
+            "html",
+            "create html produced no content: it needs at least one paragraph",
+        ));
     }
     let out = fill(&template()?, input, secs, &mut lists, &read, &mut mark)?;
     if let Err(err) = docx_integrity::gate_created_at(&out, Some(&mut mark)) {
-        return Err(gostd::Error::of(Error { code: "invalid_output".into(), path: "html".into(), msg: err.to_string() }));
+        return Err(gostd::Error::of(Error {
+            code: "invalid_output".into(),
+            path: "html".into(),
+            msg: err.to_string(),
+        }));
     }
     Ok(out)
 }
@@ -154,7 +184,13 @@ pub(crate) fn check_styles(blocks: &[docx_build::Block]) -> std::result::Result<
 /// no style.
 pub(crate) fn unknown_style(a: &ParaAttrs) -> gostd::Error {
     let attr = a.style_attr();
-    refuse(&format!("html@{attr}"), format!("{attr} {} names no paragraph style of a new document", q(&a.class.v)))
+    refuse(
+        &format!("html@{attr}"),
+        format!(
+            "{attr} {} names no paragraph style of a new document",
+            q(&a.class.v)
+        ),
+    )
 }
 
 /// htmlRefusal maps a refusal of the HTML front end to the input's: an
@@ -194,30 +230,66 @@ pub(crate) fn content_refusal(err: gostd::Error) -> gostd::Error {
 /// referenced from its section properties, w:titlePg for a first-page
 /// section, the document's even and odd headers when a story is even, and
 /// read's notes (read) where their references stand.
-pub(crate) fn fill(tpl: &[u8], input: &str, secs: Vec<Section>, lists: &mut Lists, read: &Rc<docx_build::ReadNotes>, mark: &mut dyn FnMut(&str)) -> std::result::Result<Vec<u8>, gostd::Error> {
+pub(crate) fn fill(
+    tpl: &[u8],
+    input: &str,
+    secs: Vec<Section>,
+    lists: &mut Lists,
+    read: &Rc<docx_build::ReadNotes>,
+    mark: &mut dyn FnMut(&str),
+) -> std::result::Result<Vec<u8>, gostd::Error> {
     let pkg = opc::open_bytes(tpl, opc::default_limits())?;
-    let ws = docx_edit::new(&pkg, docx_edit::Options { source: gostd::hash::sha256(input.as_bytes()) })?;
+    let ws = docx_edit::new(
+        &pkg,
+        docx_edit::Options {
+            source: gostd::hash::sha256(input.as_bytes()),
+        },
+    )?;
     let part = ws.document_part();
-    let body = docx_model::XML { doc: ws.tree(part)? }.body().ok_or_else(|| gostd::errors::new("create: the template has no body"))?;
-    let last_sect = child_w(body, "sectPr").ok_or_else(|| gostd::errors::new("create: the template has no section properties"))?;
+    let body = docx_model::XML {
+        doc: ws.tree(part)?,
+    }
+    .body()
+    .ok_or_else(|| gostd::errors::new("create: the template has no body"))?;
+    let last_sect = child_w(body, "sectPr")
+        .ok_or_else(|| gostd::errors::new("create: the template has no section properties"))?;
     let h = ws.core().story(part, "create", body);
     lists.new = Some(docx_build::new_list_in(&ws));
     let mut even = false;
     let pics = new_media(&ws);
     let styles_ws = ws.clone();
     let styles = Rc::new(move |kind| add_note_styles(&styles_ws, kind));
-    let notes = docx_build::new_notes(&ws, &docx_build::NoteOptions { styles: Some(styles), ..Default::default() });
+    let notes = docx_build::new_notes(
+        &ws,
+        &docx_build::NoteOptions {
+            styles: Some(styles),
+            ..Default::default()
+        },
+    );
     let read_note = read.writer(&notes);
-    let opt = Options { note: Some(Rc::new(move |kind, body| notes.add(kind, body))), read_note: Some(read_note), ..part_options(&ws, part, &pics) };
+    let opt = Options {
+        note: Some(Rc::new(move |kind, body| notes.add(kind, body))),
+        read_note: Some(read_note),
+        ..part_options(&ws, part, &pics)
+    };
     let count = secs.len();
     for (i, sec) in secs.into_iter().enumerate() {
         let half = sec.blocks.len() / 2;
         let need_last = i + 1 < count || !sec.blocks.is_empty();
-        let last = place_blocks(&h, body, Some(last_sect), sec.blocks, lists, &opt, need_last, &mut |j| {
-            if i == count / 2 && j == half {
-                mark("create placing"); // half placed, half to place
-            }
-        })?;
+        let last = place_blocks(
+            &h,
+            body,
+            Some(last_sect),
+            sec.blocks,
+            lists,
+            &opt,
+            need_last,
+            &mut |j| {
+                if i == count / 2 && j == half {
+                    mark("create placing"); // half placed, half to place
+                }
+            },
+        )?;
         let mut sect = last_sect;
         if i + 1 < count {
             let cp = h.workspace().copy(last_sect)?;
@@ -265,12 +337,23 @@ fn part_options(ws: &Rc<Workspace>, part: &str, pics: &Rc<Media>) -> Options {
 /// once it is in the tree, so the lowered input and the tree it becomes
 /// are not held whole at once; progress is called before each block.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn place_blocks(h: &Handle, container: Node, at: Option<Node>, blocks: Vec<Block>, lists: &mut Lists, opt: &Options, need_last: bool, progress: &mut dyn FnMut(usize)) -> std::result::Result<Option<Node>, gostd::Error> {
+pub(crate) fn place_blocks(
+    h: &Handle,
+    container: Node,
+    at: Option<Node>,
+    blocks: Vec<Block>,
+    lists: &mut Lists,
+    opt: &Options,
+    need_last: bool,
+    progress: &mut dyn FnMut(usize),
+) -> std::result::Result<Option<Node>, gostd::Error> {
     let mut last = None;
     for (j, b) in blocks.into_iter().enumerate() {
         progress(j);
         if let Some(t) = b.table {
-            let mut para = |h: &Handle, container: Node, at: Option<Node>, p: &Para| place(h, container, at, p, lists, opt).map(|_| ());
+            let mut para = |h: &Handle, container: Node, at: Option<Node>, p: &Para| {
+                place(h, container, at, p, lists, opt).map(|_| ())
+            };
             docx_build::place_table(h, container, at, &t, &mut para).map_err(content_refusal)?;
             last = None;
         } else if let Some(p) = b.para {
@@ -278,15 +361,41 @@ pub(crate) fn place_blocks(h: &Handle, container: Node, at: Option<Node>, blocks
         }
     }
     if last.is_none() && need_last {
-        let attrs = ParaAttrs { tag: "p".into(), ..Default::default() };
-        last = Some(place(h, container, at, &Para { attrs, atoms: Vec::new() }, lists, opt)?);
+        let attrs = ParaAttrs {
+            tag: "p".into(),
+            ..Default::default()
+        };
+        last = Some(place(
+            h,
+            container,
+            at,
+            &Para {
+                attrs,
+                atoms: Vec::new(),
+            },
+            lists,
+            opt,
+        )?);
     }
     Ok(last)
 }
 
 /// place builds one paragraph in container before at.
-pub(crate) fn place(h: &Handle, container: Node, at: Option<Node>, para: &Para, lists: &mut Lists, opt: &Options) -> std::result::Result<Node, gostd::Error> {
-    let p = parse_one(&h.workspace(), container, "<w:p/>", &[W], "create: a new paragraph did not parse")?;
+pub(crate) fn place(
+    h: &Handle,
+    container: Node,
+    at: Option<Node>,
+    para: &Para,
+    lists: &mut Lists,
+    opt: &Options,
+) -> std::result::Result<Node, gostd::Error> {
+    let p = parse_one(
+        h.workspace(),
+        container,
+        "<w:p/>",
+        &[W],
+        "create: a new paragraph did not parse",
+    )?;
     h.place_at(container, p, at)?;
     docx_build::properties(h, p, &para.attrs).map_err(content_refusal)?;
     lists.apply(h, p, &para.attrs).map_err(content_refusal)?;
@@ -318,7 +427,10 @@ pub(crate) fn fresh(atoms: &[Atom]) -> std::result::Result<Vec<Atom>, gostd::Err
         if a.kind == AtomKind::AtomEquation
             && let Some(obj) = a.atom_object.as_ref().filter(|o| !o.ref_.is_empty())
         {
-            a.atom_object = Some(Rc::new(AtomObject { ref_: String::new(), ..(**obj).clone() }));
+            a.atom_object = Some(Rc::new(AtomObject {
+                ref_: String::new(),
+                ..(**obj).clone()
+            }));
         }
     }
     Ok(atoms)
@@ -326,26 +438,70 @@ pub(crate) fn fresh(atoms: &[Atom]) -> std::result::Result<Vec<Atom>, gostd::Err
 
 /// placeholderKind names what a placeholder stands for, for a refusal.
 pub(crate) fn placeholder_kind(obj: &AtomObject) -> &str {
-    if obj.placeholder_kind.is_empty() { "an object" } else { &obj.placeholder_kind }
+    if obj.placeholder_kind.is_empty() {
+        "an object"
+    } else {
+        &obj.placeholder_kind
+    }
 }
 
 /// addStory writes a header or footer as a new part referenced from sect.
-pub(crate) fn add_story(ws: &Rc<Workspace>, h: &Handle, sect: Node, st: Story, lists: &mut Lists, pics: &Rc<Media>) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn add_story(
+    ws: &Rc<Workspace>,
+    h: &Handle,
+    sect: Node,
+    st: Story,
+    lists: &mut Lists,
+    pics: &Rc<Media>,
+) -> std::result::Result<(), gostd::Error> {
     let (word, rel, ct) = if st.scope == "ftr" {
-        ("footer", ooxml_ctypes::REL_FOOTER, ooxml_ctypes::CT_WORDPROCESSINGML_FOOTER)
+        (
+            "footer",
+            ooxml_ctypes::REL_FOOTER,
+            ooxml_ctypes::CT_WORDPROCESSINGML_FOOTER,
+        )
     } else {
-        ("header", ooxml_ctypes::REL_HEADER, ooxml_ctypes::CT_WORDPROCESSINGML_HEADER)
+        (
+            "header",
+            ooxml_ctypes::REL_HEADER,
+            ooxml_ctypes::CT_WORDPROCESSINGML_HEADER,
+        )
     };
     let name = ws.part_name("word", word, ".xml");
-    let empty = format!(r#"{XML_DECL}<w:{} xmlns:w="{}" xmlns:r="{}"/>"#, st.scope, docx_model::NSW, ooxml_edit::REL.uris[0]);
+    let empty = format!(
+        r#"{XML_DECL}<w:{} xmlns:w="{}" xmlns:r="{}"/>"#,
+        st.scope,
+        docx_model::NSW,
+        ooxml_edit::REL.uris[0]
+    );
     let rid = ws.add_part(rel, ct, &name, &empty)?;
     let frag = format!(r#"<w:{word}Reference w:type="{}" r:id="{rid}"/>"#, st.kind);
-    let reference = parse_one(&h.workspace(), sect, &frag, &[W, ("r", &ooxml_edit::REL.uris[0])], "create: a story reference did not parse")?;
-    let at = sect.elements_seq().find(|&c| !is_w(c, "headerReference") && !is_w(c, "footerReference"));
+    let reference = parse_one(
+        h.workspace(),
+        sect,
+        &frag,
+        &[W, ("r", ooxml_edit::REL.uris[0])],
+        "create: a story reference did not parse",
+    )?;
+    let at = sect
+        .elements_seq()
+        .find(|&c| !is_w(c, "headerReference") && !is_w(c, "footerReference"));
     h.place_at(sect, reference, at)?;
-    let root = ws.tree(&name)?.root().ok_or_else(|| gostd::errors::new("create: a new story has no root element"))?;
+    let root = ws
+        .tree(&name)?
+        .root()
+        .ok_or_else(|| gostd::errors::new("create: a new story has no root element"))?;
     let sh = ws.core().story(&name, &format!("create {word}"), root);
-    place_blocks(&sh, root, None, st.blocks, lists, &part_options(ws, &name, pics), true, &mut |_| {})?;
+    place_blocks(
+        &sh,
+        root,
+        None,
+        st.blocks,
+        lists,
+        &part_options(ws, &name, pics),
+        true,
+        &mut |_| {},
+    )?;
     Ok(())
 }
 
@@ -361,13 +517,25 @@ pub(crate) fn even_and_odd(ws: &docx_edit::Workspace) -> std::result::Result<(),
 /// "footnote text" and "footnote reference" (or the endnote ones), to the
 /// new document's styles part: a document gets them with its first note
 /// of the kind, as Word adds them.
-pub(crate) fn add_note_styles(ws: &docx_edit::Workspace, kind: docx_build::NoteKind) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn add_note_styles(
+    ws: &docx_edit::Workspace,
+    kind: docx_build::NoteKind,
+) -> std::result::Result<(), gostd::Error> {
     let part = "/word/styles.xml";
     let h = ws.core().part(part)?;
-    let root = ws.tree(part)?.root().ok_or_else(|| gostd::errors::new("create: the styles part has no root element"))?;
+    let root = ws
+        .tree(part)?
+        .root()
+        .ok_or_else(|| gostd::errors::new("create: the styles part has no root element"))?;
     let (text, reference) = note_styles(kind);
     for frag in [text, reference] {
-        let style = parse_one(ws.core(), root, &frag, &[W], "create: a note style did not parse")?;
+        let style = parse_one(
+            ws.core(),
+            root,
+            &frag,
+            &[W],
+            "create: a note style did not parse",
+        )?;
         h.place_at(root, style, None)?;
     }
     Ok(())
@@ -378,8 +546,17 @@ const W: (&str, &str) = ("w", docx_model::NSW);
 
 /// parse_one parses frag, with the prefixes ns, as one detached element
 /// for placement under at; anything else is an error saying what.
-fn parse_one(core: &ooxml_edit::Workspace, at: Node, frag: &str, ns: &[(&str, &str)], what: &str) -> std::result::Result<Node, gostd::Error> {
-    let ns: BTreeMap<String, String> = ns.iter().map(|(p, uri)| (p.to_string(), uri.to_string())).collect();
+fn parse_one(
+    core: &ooxml_edit::Workspace,
+    at: Node,
+    frag: &str,
+    ns: &[(&str, &str)],
+    what: &str,
+) -> std::result::Result<Node, gostd::Error> {
+    let ns: BTreeMap<String, String> = ns
+        .iter()
+        .map(|(p, uri)| (p.to_string(), uri.to_string()))
+        .collect();
     let what = gostd::errors::new(what);
     match core.parse(at, frag.as_bytes(), &ns) {
         Ok(nodes) => match nodes[..] {
@@ -396,7 +573,8 @@ mod tests {
 
     /// The code, path and message of a refusal.
     fn parts(err: gostd::Error) -> (String, String, String) {
-        err.with_as(|e: &Error| (e.code.clone(), e.path.clone(), e.msg.clone())).expect("a create::Error")
+        err.with_as(|e: &Error| (e.code.clone(), e.path.clone(), e.msg.clone()))
+            .expect("a create::Error")
     }
 
     /// A refusal of the input at path.
@@ -406,8 +584,14 @@ mod tests {
 
     #[test]
     fn refusals_name_their_place() {
-        let el = gostd::Error::of(ElementError { element: "img".into(), msg: "no image".into() });
-        assert_eq!(parts(content_refusal(el)), at("html<img>", "<img>: no image"));
+        let el = gostd::Error::of(ElementError {
+            element: "img".into(),
+            msg: "no image".into(),
+        });
+        assert_eq!(
+            parts(content_refusal(el)),
+            at("html<img>", "<img>: no image")
+        );
         let own = refuse("html@class", "kept");
         assert_eq!(parts(content_refusal(own)), at("html@class", "kept"));
         let other = content_refusal(gostd::errors::new("plain"));
@@ -416,32 +600,70 @@ mod tests {
 
     #[test]
     fn note_refusals_name_the_note() {
-        let note = gostd::Error::of(NoteError { at: "<aside>".into(), msg: "no reference".into() });
-        assert_eq!(parts(content_refusal(note)), at("html<aside>", "no reference"));
-        let err = gostd::Error::of(ElementError { element: "img".into(), msg: "no image".into() });
-        let inner = InNoteError { kind: docx_build::NoteKind::EndnoteKind, id: "4".into(), err };
-        assert_eq!(parts(content_refusal(gostd::Error::of(inner))), at("html<img>", "endnote 4 in <aside data-notes>: <img>: no image"));
+        let note = gostd::Error::of(NoteError {
+            at: "<aside>".into(),
+            msg: "no reference".into(),
+        });
+        assert_eq!(
+            parts(content_refusal(note)),
+            at("html<aside>", "no reference")
+        );
+        let err = gostd::Error::of(ElementError {
+            element: "img".into(),
+            msg: "no image".into(),
+        });
+        let inner = InNoteError {
+            kind: docx_build::NoteKind::EndnoteKind,
+            id: "4".into(),
+            err,
+        };
+        assert_eq!(
+            parts(content_refusal(gostd::Error::of(inner))),
+            at(
+                "html<img>",
+                "endnote 4 in <aside data-notes>: <img>: no image"
+            )
+        );
     }
 
     #[test]
     fn classes_name_template_styles() {
         let block = |class: &str| {
-            let mut attrs = ParaAttrs { tag: "p".into(), ..Default::default() };
+            let mut attrs = ParaAttrs {
+                tag: "p".into(),
+                ..Default::default()
+            };
             attrs.class.ok = true;
             attrs.class.v = class.into();
-            Block { para: Some(Para { attrs, atoms: Vec::new() }), table: None }
+            Block {
+                para: Some(Para {
+                    attrs,
+                    atoms: Vec::new(),
+                }),
+                table: None,
+            }
         };
         assert!(check_styles(&[block("Quote")]).is_ok());
         let (_, path, msg) = parts(check_styles(&[block("FootnoteText")]).unwrap_err());
         assert_eq!(path, "html@class");
-        assert_eq!(msg, r#"class "FootnoteText" names no paragraph style of a new document"#);
+        assert_eq!(
+            msg,
+            r#"class "FootnoteText" names no paragraph style of a new document"#
+        );
         assert!(note_style("FootnoteText") && note_style("EndnoteText") && !note_style("Nope"));
     }
 
     #[test]
     fn placeholders_are_refused() {
-        let obj = AtomObject { ref_: "b1/i2".into(), ..Default::default() };
-        let mut a = Atom { kind: AtomKind::AtomOpaque, atom_object: Some(Rc::new(obj)), ..Default::default() };
+        let obj = AtomObject {
+            ref_: "b1/i2".into(),
+            ..Default::default()
+        };
+        let mut a = Atom {
+            kind: AtomKind::AtomOpaque,
+            atom_object: Some(Rc::new(obj)),
+            ..Default::default()
+        };
         let (_, path, msg) = parts(fresh(std::slice::from_ref(&a)).err().unwrap());
         assert_eq!(path, "html");
         assert!(msg.starts_with("data-ref b1/i2 is a placeholder for content of the document read showed it from (an object); "), "{msg}");

@@ -12,3 +12,6 @@ opc = { path = "../opc" }
 xlsx_model = { path = "../xlsx_model" }
 xlsx_read = { path = "../xlsx_read" }
 parity = { path = "../parity" }
+
+[lints]
+workspace = true

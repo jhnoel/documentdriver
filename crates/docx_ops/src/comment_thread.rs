@@ -18,7 +18,11 @@ impl Env {
                 Ok(_) => None,
                 Err(err) => Some(err),
             };
-            return Err(unreadable("", "the document's comments cannot be read", root_fault(name, err.as_ref(), "root element")));
+            return Err(unreadable(
+                "",
+                "the document's comments cannot be read",
+                root_fault(name, err.as_ref(), "root element"),
+            ));
         }
         Ok(())
     }
@@ -26,7 +30,9 @@ impl Env {
     /// comment resolves a comment address to its record.
     pub(crate) fn comment(&self, at: &CommentAddress) -> gostd::Result<docx_edit::Comment> {
         let id = at.id().unwrap_or_default();
-        self.work().comment(&id)?.ok_or_else(|| reject("not_found", "at", format!("comment not found: {id}")))
+        self.work()
+            .comment(&id)?
+            .ok_or_else(|| reject("not_found", "at", format!("comment not found: {id}")))
     }
 }
 
@@ -56,10 +62,21 @@ impl Env {
                 continue; // a story that does not parse holds no anchor we could reach
             };
             root.walk(&mut |n| {
-                if (model::is_w(n, "commentRangeStart") || model::is_w(n, "commentRangeEnd")) && listed(n) {
-                    out.push(Anchor { part: part.clone(), n });
-                } else if model::is_w(n, "r") && n.elements_seq().any(|c| model::is_w(c, "commentReference") && listed(c)) {
-                    out.push(Anchor { part: part.clone(), n });
+                if (model::is_w(n, "commentRangeStart") || model::is_w(n, "commentRangeEnd"))
+                    && listed(n)
+                {
+                    out.push(Anchor {
+                        part: part.clone(),
+                        n,
+                    });
+                } else if model::is_w(n, "r")
+                    && n.elements_seq()
+                        .any(|c| model::is_w(c, "commentReference") && listed(c))
+                {
+                    out.push(Anchor {
+                        part: part.clone(),
+                        n,
+                    });
                     return false;
                 }
                 true

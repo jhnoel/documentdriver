@@ -15,15 +15,23 @@ use gostd::strconv::quote;
 pub(crate) fn note_ref(n: &htmlx::Node, inline: bool) -> gostd::Result<Vec<Ev>> {
     let kind = n.attr("data-note").unwrap_or_default(); // checked below
     if kind != "footnote" && kind != "endnote" {
-        gostd::bail!("<sup data-note> is \"footnote\" or \"endnote\", not {}", quote(kind));
+        gostd::bail!(
+            "<sup data-note> is \"footnote\" or \"endnote\", not {}",
+            quote(kind)
+        );
     }
     let Some(id) = n.attr("data-note-id").filter(|id| !id.is_empty()) else {
-        gostd::bail!("<sup data-note> needs the data-note-id read gave it, naming its note in <aside data-notes=\"{kind}\">");
+        gostd::bail!(
+            "<sup data-note> needs the data-note-id read gave it, naming its note in <aside data-notes=\"{kind}\">"
+        );
     };
     if !inline {
         gostd::bail!("a note reference (<sup data-note>) requires a paragraph");
     }
-    Ok(vec![empty_ev("note-ref", vec![valued("kind", kind), valued("id", id)])])
+    Ok(vec![empty_ev(
+        "note-ref",
+        vec![valued("kind", kind), valued("id", id)],
+    )])
 }
 
 /// newNoteMark lowers <opaque data-kind="note-mark"> without data-ref in
@@ -35,7 +43,10 @@ pub(crate) fn new_note_mark(inline: bool) -> gostd::Result<Vec<Ev>> {
     if !inline {
         gostd::bail!("a note mark (<opaque data-kind=\"note-mark\">) requires a paragraph");
     }
-    Ok(vec![empty_ev("opaque", vec![valued("data-kind", "note-mark")])])
+    Ok(vec![empty_ev(
+        "opaque",
+        vec![valued("data-kind", "note-mark")],
+    )])
 }
 
 impl Lower<'_> {
@@ -51,7 +62,10 @@ impl Lower<'_> {
         }
         let kind = n.attr("data-notes").unwrap_or_default(); // checked below
         if kind != "footnote" && kind != "endnote" {
-            gostd::bail!("<aside> holds read's notes: data-notes=\"footnote\" or \"endnote\", not {}", quote(kind));
+            gostd::bail!(
+                "<aside> holds read's notes: data-notes=\"footnote\" or \"endnote\", not {}",
+                quote(kind)
+            );
         }
         self.in_notes = true;
         let out = self.note_bodies(n, kind);
@@ -67,14 +81,18 @@ impl Lower<'_> {
             let tag = tag_of(&c);
             if tag.is_empty() {
                 if !is_blank_text(&c) {
-                    gostd::bail!("text directly inside <aside data-notes>; each note is a <div data-note-body>");
+                    gostd::bail!(
+                        "text directly inside <aside data-notes>; each note is a <div data-note-body>"
+                    );
                 }
                 continue;
             }
             let body = c.attr("data-note-body").unwrap_or_default(); // checked below
             let id = c.attr("data-note-id").unwrap_or_default();
             if tag != "div" || body != kind || id.is_empty() {
-                gostd::bail!("<aside data-notes=\"{kind}\"> holds one <div data-note-body=\"{kind}\" data-note-id=\"N\"> per note, not <{tag}>");
+                gostd::bail!(
+                    "<aside data-notes=\"{kind}\"> holds one <div data-note-body=\"{kind}\" data-note-id=\"N\"> per note, not <{tag}>"
+                );
             }
             let evs = self.node(&c, false)?;
             out.push(open_ev("note", vec![valued("id", id)]));

@@ -58,14 +58,26 @@ impl PropWriter {
         }
         let rank = ROW_PROPERTY_ORDER.iter().position(|l| *l == tag);
         // None, a tag or child the order lacks, sorts first (Go's -1).
-        let before = tr_pr.elements_seq().find(|c| ROW_PROPERTY_ORDER.iter().position(|l| model::is_w(*c, l)) > rank);
+        let before = tr_pr
+            .elements_seq()
+            .find(|c| ROW_PROPERTY_ORDER.iter().position(|l| model::is_w(*c, l)) > rank);
         let name = tr_pr.name();
         let prefix = name.strip_suffix("trPr").unwrap_or(name);
-        let nodes = self.h.workspace().parse(tr_pr, format!("<{prefix}{tag}/>").as_bytes(), &Default::default());
+        let nodes = self.h.workspace().parse(
+            tr_pr,
+            format!("<{prefix}{tag}/>").as_bytes(),
+            &Default::default(),
+        );
         let node = match nodes {
             Ok(nodes) if nodes.len() == 1 => nodes[0],
-            Ok(_) => return Err(gostd::errorf!("docx: a new w:{tag} does not parse: %!w(<nil>)")),
-            Err(err) => return Err(gostd::errorf!(wrap err; "docx: a new w:{tag} does not parse: {err}")),
+            Ok(_) => {
+                return Err(gostd::errorf!(
+                    "docx: a new w:{tag} does not parse: %!w(<nil>)"
+                ));
+            }
+            Err(err) => {
+                return Err(gostd::errorf!(wrap err; "docx: a new w:{tag} does not parse: {err}"));
+            }
         };
         self.h.place_at(tr_pr, node, before)?;
         Ok(node)
@@ -73,7 +85,8 @@ impl PropWriter {
 
     /// set sets WordprocessingML attribute local on n.
     pub(crate) fn set(&self, n: Node, local: &str, value: &str) -> gostd::Result<()> {
-        self.h.set_node_attr(n, &qname(self.container(), local), value)
+        self.h
+            .set_node_attr(n, &qname(self.container(), local), value)
     }
 
     /// unset removes every attribute of n with local name local, whatever its
@@ -98,7 +111,9 @@ impl PropWriter {
     /// (model.Side: start and end in a Strict part); an alignment it has
     /// under its other name (start for left: model.SideOf) is kept.
     pub(crate) fn align(&self, v: &str) -> gostd::Result<()> {
-        if model::child_w(self.container(), "jc").is_some_and(|c| model::side_of(&model::attr_or(c, "val")) == v) {
+        if model::child_w(self.container(), "jc")
+            .is_some_and(|c| model::side_of(&model::attr_or(c, "val")) == v)
+        {
             return Ok(());
         }
         self.val("jc", model::side(self.container(), v))
@@ -122,7 +137,13 @@ impl PropWriter {
     /// ST_MeasurementOrPercent takes no count), and an auto width held
     /// without a w:w is left so. A length past Word's largest that is not the
     /// one held is refused at field (beyondStored).
-    pub(crate) fn width(&self, parent: impl Into<Option<Node>>, tag: &str, tw: &TableWidth, field: &str) -> gostd::Result<()> {
+    pub(crate) fn width(
+        &self,
+        parent: impl Into<Option<Node>>,
+        tag: &str,
+        tw: &TableWidth,
+        field: &str,
+    ) -> gostd::Result<()> {
         let n = self.ensure(parent, tag)?;
         let cur = model::attr(n, "w");
         let has = cur.is_some();
@@ -133,7 +154,9 @@ impl PropWriter {
         match tw.unit.as_str() {
             "points" => {
                 kind = "dxa";
-                let held = model::table_width(&cur, has, &typ).filter(|t| t.type_ == kind).map(|t| t.twips);
+                let held = model::table_width(&cur, has, &typ)
+                    .filter(|t| t.type_ == kind)
+                    .map(|t| t.twips);
                 beyond_stored(tw.points.0, 0, MAX_LENGTH, held, field, DIMENSION_MSG)?;
                 value = model::format_twips(&cur, has && typ == kind, strict, tw.points.0);
             }
@@ -169,10 +192,21 @@ impl PropWriter {
     /// already reads as v is kept as stored, a changed one is written in its
     /// form or the conformance class's (model.FormatTwips), and one past
     /// Word's largest length that is not the one held is refused at field.
-    pub(crate) fn twips_attr(&self, n: Node, local: &str, v: i64, field: &str) -> gostd::Result<()> {
+    pub(crate) fn twips_attr(
+        &self,
+        n: Node,
+        local: &str,
+        v: i64,
+        field: &str,
+    ) -> gostd::Result<()> {
         beyond_stored(v, 0, MAX_LENGTH, attr_twips(n, local), field, DIMENSION_MSG)?;
         let cur = model::attr(n, local);
-        let value = model::format_twips(cur.as_deref().unwrap_or(""), cur.is_some(), model::is_strict(self.container()), v);
+        let value = model::format_twips(
+            cur.as_deref().unwrap_or(""),
+            cur.is_some(),
+            model::is_strict(self.container()),
+            v,
+        );
         self.set_changed(n, local, &value)
     }
 
@@ -181,10 +215,24 @@ impl PropWriter {
     /// (model.Side: w:start and w:end in a Strict part).
     pub(crate) fn padding(&self, tag: &str, p: &CellPadding) -> gostd::Result<()> {
         let n = self.ensure(self.container(), tag)?;
-        for (side, v) in [("top", p.top), ("left", p.left), ("bottom", p.bottom), ("right", p.right)] {
+        for (side, v) in [
+            ("top", p.top),
+            ("left", p.left),
+            ("bottom", p.bottom),
+            ("right", p.right),
+        ] {
             let Some(points) = v else { continue };
-            let width = TableWidth { unit: "points".into(), points, ..Default::default() };
-            self.width(n, model::side(self.container(), side), &width, &format!("format.padding.{side}"))?;
+            let width = TableWidth {
+                unit: "points".into(),
+                points,
+                ..Default::default()
+            };
+            self.width(
+                n,
+                model::side(self.container(), side),
+                &width,
+                &format!("format.padding.{side}"),
+            )?;
         }
         Ok(())
     }
@@ -195,7 +243,14 @@ impl PropWriter {
     /// class spells it (model.Side: w:start and w:end in a Strict part).
     pub(crate) fn borders(&self, tag: &str, b: &TableBorders) -> gostd::Result<()> {
         let n = self.ensure(self.container(), tag)?;
-        for (side, v) in [("top", &b.top), ("left", &b.left), ("bottom", &b.bottom), ("right", &b.right), ("insideH", &b.inside_horizontal), ("insideV", &b.inside_vertical)] {
+        for (side, v) in [
+            ("top", &b.top),
+            ("left", &b.left),
+            ("bottom", &b.bottom),
+            ("right", &b.right),
+            ("insideH", &b.inside_horizontal),
+            ("insideV", &b.inside_vertical),
+        ] {
             let Some(v) = v else { continue };
             let e = self.ensure(n, model::side(self.container(), side))?;
             self.set(e, "val", &v.style)?;
@@ -208,7 +263,11 @@ impl PropWriter {
             if let Some(width) = v.width {
                 // Eighths of a point: twips times 8/20, exact for the
                 // quarter-point widths the rules allow.
-                self.set(e, "sz", &((width.0 as f64 * 0.4).round() as i64).to_string())?;
+                self.set(
+                    e,
+                    "sz",
+                    &((width.0 as f64 * 0.4).round() as i64).to_string(),
+                )?;
             }
         }
         Ok(())
@@ -225,11 +284,23 @@ impl PropWriter {
         if on {
             return self.unset(n, "val");
         }
-        self.set(n, "val", if model::is_strict(self.container()) { "0" } else { "off" })
+        self.set(
+            n,
+            "val",
+            if model::is_strict(self.container()) {
+                "0"
+            } else {
+                "off"
+            },
+        )
     }
 
     /// clears removes the children the clear list names, by field.
-    pub(crate) fn clears(&self, fields: &[String], tags: &std::collections::BTreeMap<String, String>) -> gostd::Result<()> {
+    pub(crate) fn clears(
+        &self,
+        fields: &[String],
+        tags: &std::collections::BTreeMap<String, String>,
+    ) -> gostd::Result<()> {
         for field in fields {
             if let Some(tag) = tags.get(field.as_str()) {
                 self.remove(tag)?;
@@ -242,13 +313,18 @@ impl PropWriter {
 /// pendingRecord reports whether property container bag (nil: none) has a
 /// pending property change of its own.
 pub(crate) fn pending_record(bag: impl Into<Option<Node>>, record: &str) -> bool {
-    bag.into().is_some_and(|b| model::child_w(b, record).is_some())
+    bag.into()
+        .is_some_and(|b| model::child_w(b, record).is_some())
 }
 
 /// ensureBag returns element e's property container w:tag, creating it
 /// where the schema puts it. created reports a new one, which the caller
 /// removes again when the edit leaves it empty.
-pub(crate) fn ensure_bag(h: &ooxml_edit::Handle, e: Node, tag: &str) -> gostd::Result<(Node, bool)> {
+pub(crate) fn ensure_bag(
+    h: &ooxml_edit::Handle,
+    e: Node,
+    tag: &str,
+) -> gostd::Result<(Node, bool)> {
     if let Some(b) = model::child_w(e, tag) {
         return Ok((b, false));
     }

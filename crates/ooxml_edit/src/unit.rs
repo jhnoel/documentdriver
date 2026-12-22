@@ -38,7 +38,8 @@ impl Position {
     /// host returns the container, failing for a position in none (next to
     /// a detached element).
     fn host(self) -> Result<Node> {
-        self.container.ok_or_else(|| errorf!("edit: the position is in no container"))
+        self.container
+            .ok_or_else(|| errorf!("edit: the position is in no container"))
     }
 }
 
@@ -46,12 +47,17 @@ impl Position {
 /// It follows the tree's sibling links: time proportional to the nodes
 /// it skips, no allocation.
 pub(crate) fn next(e: Node) -> Option<Node> {
-    std::iter::successors(e.next_sibling(), |s| s.next_sibling()).find(|s| s.kind() == Kind::ElementNode)
+    std::iter::successors(e.next_sibling(), |s| s.next_sibling())
+        .find(|s| s.kind() == Kind::ElementNode)
 }
 
 /// Before is immediately before element e, in e's parent.
 pub fn before(e: Node) -> Position {
-    Position { container: e.parent(), before: Some(e), after: None }
+    Position {
+        container: e.parent(),
+        before: Some(e),
+        after: None,
+    }
 }
 
 /// After is after element e in e's parent: before the element that
@@ -60,14 +66,22 @@ pub fn before(e: Node) -> Position {
 pub fn after(e: Node, skip: impl Into<Option<Node>>) -> Position {
     let skip = skip.into();
     let n = next(e).and_then(|n| if Some(n) == skip { next(n) } else { Some(n) });
-    Position { container: e.parent(), before: n, after: None }
+    Position {
+        container: e.parent(),
+        before: n,
+        after: None,
+    }
 }
 
 /// JustAfter is immediately after element e, before anything that
 /// follows it (whitespace included), so that deleting e later leaves the
 /// new unit exactly where e was.
 pub fn just_after(e: Node) -> Position {
-    Position { container: e.parent(), before: None, after: Some(e) }
+    Position {
+        container: e.parent(),
+        before: None,
+        after: Some(e),
+    }
 }
 
 /// Into is at the end of container c: right after its last element, or,
@@ -78,7 +92,11 @@ pub fn just_after(e: Node) -> Position {
 pub fn into(c: Node) -> Position {
     match prev_element(c, None) {
         Some(e) => after(e, None),
-        None => Position { container: Some(c), before: None, after: None },
+        None => Position {
+            container: Some(c),
+            before: None,
+            after: None,
+        },
     }
 }
 
@@ -108,7 +126,8 @@ impl Workspace {
         let Some(slot) = slot_index(slots, member.ns.table, &member.local) else {
             return Err(wrapf!(err_not_a_child(), "{member} in {typ}"));
         };
-        let (mut first_member, mut first_later, mut last_known, mut first_el) = (None, None, None, None);
+        let (mut first_member, mut first_later, mut last_known, mut first_el) =
+            (None, None, None, None);
         for e in c.elements_seq() {
             if Some(e) == except {
                 continue;
@@ -139,7 +158,11 @@ impl Workspace {
         } else {
             first_el // only unknown elements: first, ahead of them
         };
-        Ok(Position { container: Some(c), before, after: None })
+        Ok(Position {
+            container: Some(c),
+            before,
+            after: None,
+        })
     }
 
     /// Parse parses frag, a fragment to insert at or under element at, with
@@ -216,7 +239,10 @@ impl Workspace {
         }
         for a in set {
             if !ancestors(a.node).any(|x| x == n) {
-                return Err(errorf!("edit: attribute {} is for an element outside the unit", a.name));
+                return Err(errorf!(
+                    "edit: attribute {} is for an element outside the unit",
+                    a.name
+                ));
             }
         }
         for a in set {
@@ -251,7 +277,9 @@ impl Workspace {
             return Err(errorf!("edit: a unit cannot be placed relative to itself"));
         }
         let Some(from) = u.parent() else {
-            return Err(errorf!("edit: Move takes an attached unit; Insert places new ones"));
+            return Err(errorf!(
+                "edit: Move takes an attached unit; Insert places new ones"
+            ));
         };
         self.ws.declare_container(part, from);
         self.ws.declare_container(part, p.host()?);

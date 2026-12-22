@@ -69,7 +69,10 @@ impl<T: Valued> Display for V<T> {
 }
 impl<T: AsRef<[u8]>> Display for X<T> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
-        self.0.as_ref().iter().try_for_each(|b| write!(f, "{b:02x}"))
+        self.0
+            .as_ref()
+            .iter()
+            .try_for_each(|b| write!(f, "{b:02x}"))
     }
 }
 impl Display for U {
@@ -196,7 +199,23 @@ macro_rules! valued_display {
         }
     )*};
 }
-valued_display!(str, String, Cow<'_, str>, bool, crate::Error, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
+valued_display!(
+    str,
+    String,
+    Cow<'_, str>,
+    bool,
+    crate::Error,
+    i8,
+    i16,
+    i32,
+    i64,
+    isize,
+    u8,
+    u16,
+    u32,
+    u64,
+    usize
+);
 
 impl<T: Valued> Valued for [T] {
     fn valued(&self, out: &mut String) {
@@ -233,7 +252,10 @@ impl<T: Valued + ?Sized> Valued for Rc<T> {
 }
 
 /// Writes `map[k:v k:v]`.
-fn map<'a, K: Valued + 'a, T: Valued + 'a>(out: &mut String, items: impl Iterator<Item = (&'a K, &'a T)>) {
+fn map<'a, K: Valued + 'a, T: Valued + 'a>(
+    out: &mut String,
+    items: impl Iterator<Item = (&'a K, &'a T)>,
+) {
     out.push_str("map[");
     for (i, (k, v)) in items.enumerate() {
         if i > 0 {
@@ -303,13 +325,42 @@ mod tests {
     #[test]
     fn verbs() {
         let strs = vec!["a".to_string(), "b c".to_string()];
-        assert_eq!(format!("{} {} {}", Q("a\n"), Q('x'), Q(&strs)), r#""a\n" 'x' ["a" "b c"]"#);
-        assert_eq!(format!("{} {}", Q(&b"\xff"[..]), Q(&strs[0])), r#""\xff" "a""#);
-        assert_eq!(format!("{} {} {}", V(1e5), V(1e6), V(1e-5)), "100000 1e+06 1e-05");
-        assert_eq!(format!("{} {} {}", V(&strs), V([1.5, 2.0]), V('A')), "[a b c] [1.5 2] 65");
-        assert_eq!(format!("{} {}", V(None::<i64>), V(BTreeMap::from([("k", 1)]))), "<nil> map[k:1]");
-        assert_eq!(format!("{} {} {}", X(b"\x01\xab"), U('\r'), U('\u{1f600}')), "01ab U+000D U+1F600");
-        assert_eq!(format!("{} {} {}", F(2.345, 1), Gp(1234.5, 3), F(f64::NEG_INFINITY, 1)), "2.3 1.23e+03 -Inf");
-        assert_eq!((v_strs(&["a", "b"]), q_strs::<&str>(&[])), ("[a b]".into(), "[]".into()));
+        assert_eq!(
+            format!("{} {} {}", Q("a\n"), Q('x'), Q(&strs)),
+            r#""a\n" 'x' ["a" "b c"]"#
+        );
+        assert_eq!(
+            format!("{} {}", Q(&b"\xff"[..]), Q(&strs[0])),
+            r#""\xff" "a""#
+        );
+        assert_eq!(
+            format!("{} {} {}", V(1e5), V(1e6), V(1e-5)),
+            "100000 1e+06 1e-05"
+        );
+        assert_eq!(
+            format!("{} {} {}", V(&strs), V([1.5, 2.0]), V('A')),
+            "[a b c] [1.5 2] 65"
+        );
+        assert_eq!(
+            format!("{} {}", V(None::<i64>), V(BTreeMap::from([("k", 1)]))),
+            "<nil> map[k:1]"
+        );
+        assert_eq!(
+            format!("{} {} {}", X(b"\x01\xab"), U('\r'), U('\u{1f600}')),
+            "01ab U+000D U+1F600"
+        );
+        assert_eq!(
+            format!(
+                "{} {} {}",
+                F(2.345, 1),
+                Gp(1234.5, 3),
+                F(f64::NEG_INFINITY, 1)
+            ),
+            "2.3 1.23e+03 -Inf"
+        );
+        assert_eq!(
+            (v_strs(&["a", "b"]), q_strs::<&str>(&[])),
+            ("[a b]".into(), "[]".into())
+        );
     }
 }

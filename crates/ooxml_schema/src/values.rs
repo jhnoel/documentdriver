@@ -23,7 +23,9 @@ pub fn check_attr(ctype: &str, attr: &str, v: &str) -> std::result::Result<(), g
 /// values, or its bounds.
 pub fn check_value(typ: &str, v: &str) -> std::result::Result<(), gostd::Error> {
     match check(typ, v) {
-        Some(why) => Err(gostd::errorf!(wrap err_schema(); "{}: {} is not {typ} ({why})", err_schema(), Q(v))),
+        Some(why) => Err(
+            gostd::errorf!(wrap err_schema(); "{}: {} is not {typ} ({why})", err_schema(), Q(v)),
+        ),
         None => Ok(()),
     }
 }
@@ -33,9 +35,12 @@ pub(crate) fn check(typ: &str, v: &str) -> Option<String> {
     if typ.starts_with("xsd:") {
         return check_builtin(typ, v, 0);
     }
-    let Some(st) = simple_type(typ) else { return Some("type not tabulated".to_string()) };
+    let Some(st) = simple_type(typ) else {
+        return Some("type not tabulated".to_string());
+    };
     if !st.list.is_empty() {
-        return strings::fields_seq(v).find_map(|item| Some(format!("item {}: {}", Q(item), check(st.list, item)?)));
+        return strings::fields_seq(v)
+            .find_map(|item| Some(format!("item {}: {}", Q(item), check(st.list, item)?)));
     }
     if !st.union.is_empty() {
         let whys: Option<Vec<String>> = st.union.iter().map(|m| check(m, v)).collect();
@@ -56,7 +61,11 @@ pub(crate) fn check(typ: &str, v: &str) -> Option<String> {
             return Some(format!("want {}", bounds(st)));
         }
     }
-    if let Some(p) = st.patterns.iter().find(|p| pattern_matches(p, v) != Some(true)) {
+    if let Some(p) = st
+        .patterns
+        .iter()
+        .find(|p| pattern_matches(p, v) != Some(true))
+    {
         return Some(format!("want the pattern {p}"));
     }
     let n = v.chars().count() as i64;
@@ -114,11 +123,15 @@ pub(crate) fn check_builtin(typ: &str, v: &str, length: i64) -> Option<String> {
     let hex = || v.bytes().all(|c| c.is_ascii_hexdigit());
     let why = match typ {
         "xsd:boolean" if !matches!(v, "true" | "false" | "1" | "0") => "want true, false, 1 or 0",
-        "xsd:double" | "xsd:float" | "xsd:decimal" if strconv::parse_float(v, 64).is_err() => "want a number",
+        "xsd:double" | "xsd:float" | "xsd:decimal" if strconv::parse_float(v, 64).is_err() => {
+            "want a number"
+        }
         "xsd:hexBinary" if length > 0 && (v.len() as i64 != 2 * length || !hex()) => {
             return Some(format!("want {} hex digits", 2 * length));
         }
-        "xsd:hexBinary" if !v.len().is_multiple_of(2) || !hex() => "want an even number of hex digits",
+        "xsd:hexBinary" if !v.len().is_multiple_of(2) || !hex() => {
+            "want an even number of hex digits"
+        }
         _ => return None,
     };
     Some(why.to_string())

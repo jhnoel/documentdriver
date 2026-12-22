@@ -19,7 +19,11 @@ pub trait Object {
     fn elem(&self, i: i64) -> Node;
     /// Ensure makes sure the element at parent has a child named c, in
     /// every branch, placed in schema order (edit.Handle.Ensure).
-    fn ensure(&self, parent: &ooxml_edit::Path, c: &ooxml_edit::Name) -> std::result::Result<(), gostd::Error>;
+    fn ensure(
+        &self,
+        parent: &ooxml_edit::Path,
+        c: &ooxml_edit::Name,
+    ) -> std::result::Result<(), gostd::Error>;
     /// OriginalTextBody returns branch i's text body as the input held
     /// it, detached, for reading; nil when the input had none (the
     /// object or its text body is the plan's).
@@ -35,7 +39,10 @@ pub trait Object {
     /// unless every listed branch can be changed: each must have a
     /// p:txBody with an a:bodyPr and each fragment must parse as one or
     /// more a:p elements.
-    fn replace_paragraphs(&self, frags: &[Option<Vec<u8>>]) -> std::result::Result<(), gostd::Error>;
+    fn replace_paragraphs(
+        &self,
+        frags: &[Option<Vec<u8>>],
+    ) -> std::result::Result<(), gostd::Error>;
     /// TextBody returns branch i's text body for reading (the object's
     /// p:txBody, or a table cell's a:txBody), nil when it has none.
     fn text_body(&self, i: i64) -> Option<Node>;
@@ -48,13 +55,20 @@ impl Object for pptx_ops_edit::Handle {
     fn elem(&self, i: i64) -> Node {
         self.handle.elem(i)
     }
-    fn ensure(&self, parent: &ooxml_edit::Path, c: &ooxml_edit::Name) -> std::result::Result<(), gostd::Error> {
+    fn ensure(
+        &self,
+        parent: &ooxml_edit::Path,
+        c: &ooxml_edit::Name,
+    ) -> std::result::Result<(), gostd::Error> {
         self.handle.ensure(parent, c)
     }
     fn original_text_body(&self, i: i64) -> std::result::Result<Option<Node>, gostd::Error> {
         pptx_ops_edit::Handle::original_text_body(self, i)
     }
-    fn replace_paragraphs(&self, frags: &[Option<Vec<u8>>]) -> std::result::Result<(), gostd::Error> {
+    fn replace_paragraphs(
+        &self,
+        frags: &[Option<Vec<u8>>],
+    ) -> std::result::Result<(), gostd::Error> {
         pptx_ops_edit::Handle::replace_paragraphs(self, frags)
     }
     fn text_body(&self, i: i64) -> Option<Node> {
@@ -121,7 +135,11 @@ pub fn set(o: &dyn Object, html: &str) -> std::result::Result<(), gostd::Error> 
 /// reused or added; relationships of links the body no longer holds are
 /// removed when nothing else in the part refers to them. Equations are
 /// addressed as equation:n (see SetAt).
-pub fn set_with(o: &dyn Object, html: &str, rels: Option<Rc<dyn Rels>>) -> std::result::Result<(), gostd::Error> {
+pub fn set_with(
+    o: &dyn Object,
+    html: &str,
+    rels: Option<Rc<dyn Rels>>,
+) -> std::result::Result<(), gostd::Error> {
     set_at(o, html, rels, "", &[], &[])
 }
 
@@ -142,12 +160,22 @@ pub fn set_with(o: &dyn Object, html: &str, rels: Option<Rc<dyn Rels>>) -> std::
 ///
 /// also are other names of the text (an alias, $d, of an object the plan
 /// made), which data-refs and del entries may use in place of at.
-pub fn set_at(o: &dyn Object, html: &str, rels: Option<Rc<dyn Rels>>, at: &str, del: &[String], also: &[&str]) -> std::result::Result<(), gostd::Error> {
+pub fn set_at(
+    o: &dyn Object,
+    html: &str,
+    rels: Option<Rc<dyn Rels>>,
+    at: &str,
+    del: &[String],
+    also: &[&str],
+) -> std::result::Result<(), gostd::Error> {
     let mut want = parse_edit(html)?;
     let body0 = o.text_body(0);
     let eqs0 = eq_list(body0);
     let n0 = eqs0.len() as i64;
-    let ats: Vec<String> = std::iter::once(&at).chain(also).map(|s| s.to_string()).collect();
+    let ats: Vec<String> = std::iter::once(&at)
+        .chain(also)
+        .map(|s| s.to_string())
+        .collect();
     let gone = resolve(&mut want, &ats, n0, del)?;
     let want = want;
     // Read shows the projected branch: html it already shows touches no
@@ -180,14 +208,20 @@ pub fn set_at(o: &dyn Object, html: &str, rels: Option<Rc<dyn Rels>>, at: &str, 
     for (i, want) in (0..).zip(&wants) {
         let body = o.text_body(i);
         before.extend(link_ids(body));
-        let g = if same_equations(&eqs0, &eq_list(body)) { &gone } else { &none };
-        let (frag, changed) = build_(body, want, rels.clone(), g).map_err(|err| in_version(i, &err))?;
+        let g = if same_equations(&eqs0, &eq_list(body)) {
+            &gone
+        } else {
+            &none
+        };
+        let (frag, changed) =
+            build_(body, want, rels.clone(), g).map_err(|err| in_version(i, &err))?;
         if !changed {
             frags.push(None);
             continue;
         }
         // Sent back to what the input held: the input's own bytes.
-        let orig = original_paras(o, i, body, want, rels.clone(), g).map_err(|err| in_version(i, &err))?;
+        let orig =
+            original_paras(o, i, body, want, rels.clone(), g).map_err(|err| in_version(i, &err))?;
         frags.push(Some(orig.unwrap_or(frag)));
     }
     if frags.iter().all(Option::is_none) {
@@ -201,18 +235,24 @@ pub fn set_at(o: &dyn Object, html: &str, rels: Option<Rc<dyn Rels>>, at: &str, 
     for (i, want) in (0..).zip(&wants) {
         let e = err_inexpressible();
         let Some(body) = o.text_body(i) else {
-            return Err(in_version(i, &errorf!(wrap e; "{e}: the text body is missing after writing")));
+            return Err(in_version(
+                i,
+                &errorf!(wrap e; "{e}: the text body is missing after writing"),
+            ));
         };
         // Equations are numbered where they now stand.
         let (got, k) = (key(&read_body_with(body, ctx)), key(&renumbered(want)));
         if got != k {
-            return Err(in_version(i, &errorf!(wrap e; "{e}: the text reads back as {got}, want {k}")));
+            return Err(in_version(
+                i,
+                &errorf!(wrap e; "{e}: the text reads back as {got}, want {k}"),
+            ));
         }
     }
-    if let Some(rels) = &rels {
-        if !before.is_empty() {
-            rels.prune(&before)?;
-        }
+    if let Some(rels) = &rels
+        && !before.is_empty()
+    {
+        rels.prune(&before)?;
     }
     Ok(())
 }
@@ -222,14 +262,21 @@ pub fn set_at(o: &dyn Object, html: &str, rels: Option<Rc<dyn Rels>>, at: &str, 
 /// matches found (per branch). occurrence picks one match, counting from 1
 /// (0: the only one). Replacing a text with itself checks the
 /// matches and touches nothing.
-pub fn replace_text(o: &dyn Object, find: &str, with: &str, all: bool, occurrence: i64) -> std::result::Result<i64, gostd::Error> {
+pub fn replace_text(
+    o: &dyn Object,
+    find: &str,
+    with: &str,
+    all: bool,
+    occurrence: i64,
+) -> std::result::Result<i64, gostd::Error> {
     let mut frags = Vec::new();
     let mut n = -1;
     for i in 0..o.branches() {
         let Some(body) = o.text_body(i) else {
             return Err(in_version(i, &err_no_body()));
         };
-        let (frag, k) = replace(body, find, with, all, occurrence).map_err(|err| in_version(i, &err))?;
+        let (frag, k) =
+            replace(body, find, with, all, occurrence).map_err(|err| in_version(i, &err))?;
         if n >= 0 && k != n {
             let e = pptx_ops_edit::err_branch();
             bail!(wrap e; "{e}: {n} matches in the text, {k} in the object's other mc:AlternateContent version");

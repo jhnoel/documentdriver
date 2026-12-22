@@ -51,8 +51,18 @@ impl Workspace {
     /// that already reads back as the wanted double is left byte for
     /// byte, so an identity write changes nothing. It reports whether
     /// anything changed. A missing shape is an ErrNotFound error.
-    pub fn set_connector_ends(&self, shape: &str, ends: &ConnectorEnds) -> std::result::Result<bool, gostd::Error> {
-        let PageShape { a, part, root, node: shape_node, .. } = self.page_shape(shape)?;
+    pub fn set_connector_ends(
+        &self,
+        shape: &str,
+        ends: &ConnectorEnds,
+    ) -> std::result::Result<bool, gostd::Error> {
+        let PageShape {
+            a,
+            part,
+            root,
+            node: shape_node,
+            ..
+        } = self.page_shape(shape)?;
         let Some(id) = shape_id(shape_node) else {
             return Err(gostd::errorf!("vsdx edit: {shape} has no shape ID"));
         };
@@ -94,14 +104,27 @@ impl Workspace {
 /// digits and F from e (removed when e.Formula is "", kept when
 /// e.KeepFormula), creating the cell when the shape does not store
 /// it. It reports whether it changed anything.
-pub(crate) fn set_glue_cell(h: &ooxml_edit::Handle, shape_node: Node, name: &str, value: f64, e: &GlueEnd) -> std::result::Result<bool, gostd::Error> {
+pub(crate) fn set_glue_cell(
+    h: &ooxml_edit::Handle,
+    shape_node: Node,
+    name: &str,
+    value: f64,
+    e: &GlueEnd,
+) -> std::result::Result<bool, gostd::Error> {
     let Some(cell) = find_cell(shape_node, name) else {
-        let mut attrs = vec![["N".to_string(), name.to_string()], ["V".to_string(), vsdx_vsd::format_inches(value)]];
+        let mut attrs = vec![
+            ["N".to_string(), name.to_string()],
+            ["V".to_string(), vsdx_vsd::format_inches(value)],
+        ];
         if !e.keep_formula && !e.formula.is_empty() {
             attrs.push(["F".to_string(), e.formula.clone()]);
         }
-        h.append_each(&ooxml_edit::Path::default(), &vsdx_ns().name(vsdx_vsd::ELEM_CELL), &attrs)
-            .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: cell {name}: {e}"))?;
+        h.append_each(
+            &ooxml_edit::Path::default(),
+            &vsdx_ns().name(vsdx_vsd::ELEM_CELL),
+            &attrs,
+        )
+        .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: cell {name}: {e}"))?;
         return Ok(true);
     };
     set_cell_value(h, cell, value, Some(e))
@@ -111,7 +134,12 @@ pub(crate) fn set_glue_cell(h: &ooxml_edit::Handle, shape_node: Node, name: &str
 /// locally, keeping its F and U, and reports whether it changed
 /// anything. A cell the shape does not store is left alone: its
 /// value comes from the master, whose formula the op did not write.
-pub(crate) fn set_kept_cell(h: &ooxml_edit::Handle, shape_node: Node, name: &str, value: f64) -> std::result::Result<bool, gostd::Error> {
+pub(crate) fn set_kept_cell(
+    h: &ooxml_edit::Handle,
+    shape_node: Node,
+    name: &str,
+    value: f64,
+) -> std::result::Result<bool, gostd::Error> {
     match find_cell(shape_node, name) {
         Some(cell) => set_cell_value(h, cell, value, None),
         None => Ok(false),
@@ -122,10 +150,16 @@ pub(crate) fn set_kept_cell(h: &ooxml_edit::Handle, shape_node: Node, name: &str
 /// already read back as value) and, when e is not nil and e does not
 /// keep the formula, F from e. It reports whether it changed
 /// anything.
-pub(crate) fn set_cell_value(h: &ooxml_edit::Handle, cell: Node, value: f64, e: Option<&GlueEnd>) -> std::result::Result<bool, gostd::Error> {
+pub(crate) fn set_cell_value(
+    h: &ooxml_edit::Handle,
+    cell: Node,
+    value: f64,
+    e: Option<&GlueEnd>,
+) -> std::result::Result<bool, gostd::Error> {
     let mut changed = false;
     if !same_value(&cell.attr("V").unwrap_or_default(), value) {
-        h.set_node_attr(cell, "V", &vsdx_vsd::format_inches(value)).map_err(wrap_edit)?;
+        h.set_node_attr(cell, "V", &vsdx_vsd::format_inches(value))
+            .map_err(wrap_edit)?;
         changed = true;
     }
     let Some(e) = e.filter(|e| !e.keep_formula) else {
@@ -152,13 +186,21 @@ pub(crate) fn same_value(stored: &str, value: f64) -> bool {
 /// setLineToWidth writes V (F kept) of the X cell of the shape's
 /// first Geometry LineTo row, whose formula is Width or Width*1 in
 /// the corpus's 1-D shapes, and reports whether it changed anything.
-pub(crate) fn set_line_to_width(h: &ooxml_edit::Handle, shape_node: Node, width: f64) -> std::result::Result<bool, gostd::Error> {
-    let Some(section) = find_child(shape_node, vsdx_vsd::ELEM_SECTION, vsdx_vsd::SECTION_GEOMETRY) else {
+pub(crate) fn set_line_to_width(
+    h: &ooxml_edit::Handle,
+    shape_node: Node,
+    width: f64,
+) -> std::result::Result<bool, gostd::Error> {
+    let Some(section) = find_child(
+        shape_node,
+        vsdx_vsd::ELEM_SECTION,
+        vsdx_vsd::SECTION_GEOMETRY,
+    ) else {
         return Ok(false);
     };
-    let line_to = section
-        .elements_seq()
-        .find(|&row| is_elem(row, vsdx_vsd::ELEM_ROW) && row.attr("T").as_deref() == Some("LineTo"));
+    let line_to = section.elements_seq().find(|&row| {
+        is_elem(row, vsdx_vsd::ELEM_ROW) && row.attr("T").as_deref() == Some("LineTo")
+    });
     match line_to.and_then(|row| find_cell(row, "X")) {
         Some(cell) => set_cell_value(h, cell, width, None),
         None => Ok(false),
@@ -183,18 +225,33 @@ pub(crate) struct GlueEndRow {
 /// keep their rows (an end that only follows its moved glue target)
 /// the Connects are not read at all, so a follow-up write over many
 /// connectors stays linear in the page.
-pub(crate) fn glue_connects(root: Node, id: u32, ends: &ConnectorEnds) -> (Vec<Node>, Vec<Vec<u8>>) {
+pub(crate) fn glue_connects(
+    root: Node,
+    id: u32,
+    ends: &ConnectorEnds,
+) -> (Vec<Node>, Vec<Vec<u8>>) {
     let (mut removals, mut inserts) = (Vec::new(), Vec::new());
     if ends.begin.keep_connect && ends.end.keep_connect {
         return (removals, inserts);
     }
     let rows: Vec<Node> = match child(root, vsdx_vsd::ELEM_CONNECTS) {
-        Some(connects) => connects.elements_seq().filter(|&c| is_elem(c, vsdx_vsd::ELEM_CONNECT)).collect(),
+        Some(connects) => connects
+            .elements_seq()
+            .filter(|&c| is_elem(c, vsdx_vsd::ELEM_CONNECT))
+            .collect(),
         None => Vec::new(),
     };
     for ec in [
-        GlueEndRow { end: ends.begin.clone(), cell: vsdx_vsd::FROM_CELL_BEGIN.to_string(), from_par: 9 },
-        GlueEndRow { end: ends.end.clone(), cell: vsdx_vsd::FROM_CELL_END.to_string(), from_par: 12 },
+        GlueEndRow {
+            end: ends.begin.clone(),
+            cell: vsdx_vsd::FROM_CELL_BEGIN.to_string(),
+            from_par: 9,
+        },
+        GlueEndRow {
+            end: ends.end.clone(),
+            cell: vsdx_vsd::FROM_CELL_END.to_string(),
+            from_par: 12,
+        },
     ] {
         if ec.end.keep_connect {
             continue;
@@ -243,7 +300,10 @@ pub(crate) fn glue_target_cell(e: &GlueEnd) -> (String, i64) {
     if e.whole {
         return (vsdx_vsd::TO_CELL_PIN.to_string(), 3);
     }
-    (format!("{}{}", vsdx_vsd::TO_CELL_CONNECTION_PFX, e.point), e.point.wrapping_add(99))
+    (
+        format!("{}{}", vsdx_vsd::TO_CELL_CONNECTION_PFX, e.point),
+        e.point.wrapping_add(99),
+    )
 }
 
 /// connectFragment returns one Connect row for a glued end as XML,
@@ -264,12 +324,22 @@ mod tests {
 
     #[test]
     fn fragments() {
-        let point = GlueEnd { glue: true, target: 4, point: 3, ..Default::default() };
+        let point = GlueEnd {
+            glue: true,
+            target: 4,
+            point: 3,
+            ..Default::default()
+        };
         assert_eq!(
             String::from_utf8(connect_fragment(9, "BeginX", 9, &point)).unwrap(),
             "<Connect FromSheet='9' FromCell='BeginX' FromPart='9' ToSheet='4' ToCell='Connections.X3' ToPart='102'/>"
         );
-        let whole = GlueEnd { glue: true, whole: true, target: 4, ..Default::default() };
+        let whole = GlueEnd {
+            glue: true,
+            whole: true,
+            target: 4,
+            ..Default::default()
+        };
         assert_eq!(
             String::from_utf8(connect_fragment(9, "EndX", 12, &whole)).unwrap(),
             "<Connect FromSheet='9' FromCell='EndX' FromPart='12' ToSheet='4' ToCell='PinX' ToPart='3'/>"

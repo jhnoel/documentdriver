@@ -4,7 +4,10 @@ use std::io::Write;
 
 /// applyCommand is the grammar and help of pptx apply.
 pub(crate) fn apply_command() -> cli::Command {
-    let hidden = |name, value| cli::Flag { hidden: true, ..flag(name, value, &[], "") };
+    let hidden = |name, value| cli::Flag {
+        hidden: true,
+        ..flag(name, value, &[], "")
+    };
     cli::Command {
         name: "apply".into(),
         args: vec!["deck.pptx".into(), "plan.json|-".into()],
@@ -13,7 +16,12 @@ pub(crate) fn apply_command() -> cli::Command {
         flags: vec![
             flag("dry-run", "", &[], "do everything except write"),
             cli::out_flag(),
-            flag("changed", "ids|full", &["ids", "full"], "show changed objects as addresses only, or in full (default)"),
+            flag(
+                "changed",
+                "ids|full",
+                &["ids", "full"],
+                "show changed objects as addresses only, or in full (default)",
+            ),
             hidden("seed", "n"),
             hidden("clock", "rfc3339"),
         ],
@@ -94,8 +102,10 @@ state) is kept from the paragraph or run it replaces.
     )
 }
 
-/// opDocs returns documentation for every implemented pptx plan operation.
-pub(crate) fn op_docs() -> Vec<cli::OpDoc> {
+/// opDocs returns the reference of every operation `pptx help ops` lists, as
+/// help prints it: the facts tools/pysdkgen generates the Python package's
+/// plan builder from.
+pub fn op_docs() -> Vec<cli::OpDoc> {
     let doc = |d: &pptx_ops::OpDef| cli::OpDoc {
         name: d.name.into(),
         summary: d.summary.to_string(),

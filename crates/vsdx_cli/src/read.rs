@@ -38,13 +38,51 @@ The drawing's limits:
         name: "read".into(),
         args: vec!["drawing.vsdx".into()],
         flags: vec![
-            cli::Flag { name: "page".into(), value: "pageN".into(), help: "show this page's objects (page0: the page's stored ID)".into(), ..Default::default() },
-            cli::Flag { name: "master".into(), value: "masterN".into(), help: "show this master's objects (read only)".into(), ..Default::default() },
-            cli::Flag { name: "format".into(), value: "json|svg".into(), enum_: vec!["json".into(), "svg".into()], help: "the view: JSON (default) or a drawing of the page as SVG".into(), ..Default::default() },
-            cli::Flag { name: "detail".into(), value: "sites|full".into(), enum_: vec!["sites".into(), "full".into()], help: "add connection sites, or origins and stored cells".into(), ..Default::default() },
-            cli::Flag { name: "ids".into(), value: "ids".into(), help: "only these objects and their descendants (page0/s12,page0/s13)".into(), ..Default::default() },
-            cli::Flag { name: "region".into(), value: "x,y,w,h".into(), help: "only objects whose box intersects this one".into(), ..Default::default() },
-            cli::Flag { name: "units".into(), value: "pt|in".into(), enum_: vec!["pt".into(), "in".into()], help: "units of lengths (default pt)".into(), ..Default::default() },
+            cli::Flag {
+                name: "page".into(),
+                value: "pageN".into(),
+                help: "show this page's objects (page0: the page's stored ID)".into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "master".into(),
+                value: "masterN".into(),
+                help: "show this master's objects (read only)".into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "format".into(),
+                value: "json|svg".into(),
+                enum_: vec!["json".into(), "svg".into()],
+                help: "the view: JSON (default) or a drawing of the page as SVG".into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "detail".into(),
+                value: "sites|full".into(),
+                enum_: vec!["sites".into(), "full".into()],
+                help: "add connection sites, or origins and stored cells".into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "ids".into(),
+                value: "ids".into(),
+                help: "only these objects and their descendants (page0/s12,page0/s13)".into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "region".into(),
+                value: "x,y,w,h".into(),
+                help: "only objects whose box intersects this one".into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "units".into(),
+                value: "pt|in".into(),
+                enum_: vec!["pt".into(), "in".into()],
+                help: "units of lengths (default pt)".into(),
+                ..Default::default()
+            },
         ],
         json: true,
         summary: "list the pages and masters, or show one page's objects".into(),
@@ -56,7 +94,11 @@ The drawing's limits:
 /// limitsHelp returns the drawing view's limits (view.Limits) as help
 /// lines.
 pub(crate) fn limits_help() -> String {
-    vsdx_view::LIMITS.iter().map(|l| format!("  - {l}")).collect::<Vec<_>>().join("\n")
+    vsdx_view::LIMITS
+        .iter()
+        .map(|l| format!("  - {l}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The error of a drawing the read layer cannot read.
@@ -71,9 +113,11 @@ pub(crate) fn invalid_document(err: Error) -> Error {
 /// handed to the read layer (which opens them in memory and would
 /// name "(in memory)"). Chunk NW.
 pub(crate) fn read_input(path: &str) -> Result<Vec<u8>> {
-    let data = gostd::os::read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the drawing: {err}"))?;
+    let data = gostd::os::read_file(path)
+        .map_err(|err| cli::err!(cli::CODE_IO, "", "read the drawing: {err}"))?;
     let pkg = opc::open(path).map_err(invalid_document)?;
-    pkg.close().map_err(|err| cli::err!(cli::CODE_IO, "", "close the drawing: {err}"))?;
+    pkg.close()
+        .map_err(|err| cli::err!(cli::CODE_IO, "", "close the drawing: {err}"))?;
     Ok(data)
 }
 
@@ -91,7 +135,14 @@ pub(crate) fn check_page_value(value: &str, flag: &str, want: vsdx_vsd::Kind) ->
         "want page<id>, as read lists them"
     };
     let name = gostd::strings::trim_prefix(flag, "--");
-    Err(cli::err!(cli::CODE_USAGE, flag, "{} is not a {name} address", q(value)).with_hint(hint).into())
+    Err(cli::err!(
+        cli::CODE_USAGE,
+        flag,
+        "{} is not a {name} address",
+        q(value)
+    )
+    .with_hint(hint)
+    .into())
 }
 
 /// runRead is the read handler (chunk C1): the file read once, cli.Hash
@@ -100,7 +151,8 @@ pub(crate) fn check_page_value(value: &str, flag: &str, want: vsdx_vsd::Kind) ->
 /// --region parsed as pptx parses it; errors mapped as pptx's openDeck
 /// and readSlide map them.
 pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let usage = |flag: &str, message: String| Err(cli::Error::new(cli::CODE_USAGE, flag, message).into());
+    let usage =
+        |flag: &str, message: String| Err(cli::Error::new(cli::CODE_USAGE, flag, message).into());
     let paged = p.has("page") || p.has("master");
     if p.has("page") && p.has("master") {
         return usage("--master", "--page and --master are exclusive".to_string());
@@ -113,21 +165,40 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     }
     let svg = p.get("format") == "svg";
     if svg && let Some(f) = ["detail", "units"].into_iter().find(|f| p.has(f)) {
-        return usage(&format!("--{f}"), format!("--{f} does not go with --format svg"));
+        return usage(
+            &format!("--{f}"),
+            format!("--{f} does not go with --format svg"),
+        );
     }
     if !paged {
         if svg {
-            return usage("--format", "--format svg goes with --page or --master".to_string());
+            return usage(
+                "--format",
+                "--format svg goes with --page or --master".to_string(),
+            );
         }
-        if let Some(f) = ["detail", "ids", "region", "units"].into_iter().find(|f| p.has(f)) {
-            return usage(&format!("--{f}"), format!("--{f} goes with --page or --master"));
+        if let Some(f) = ["detail", "ids", "region", "units"]
+            .into_iter()
+            .find(|f| p.has(f))
+        {
+            return usage(
+                &format!("--{f}"),
+                format!("--{f} goes with --page or --master"),
+            );
         }
     }
     let mut region = None;
     if p.has("region") {
-        region = Some(cli::parse_region(p.get("region")).map_err(|err| cli::wrap(cli::CODE_USAGE, "--region", err))?);
+        region = Some(
+            cli::parse_region(p.get("region"))
+                .map_err(|err| cli::wrap(cli::CODE_USAGE, "--region", err))?,
+        );
     }
-    let ids = p.get("ids").split(',').map(gostd::strings::trim_space).filter(|id| !id.is_empty());
+    let ids = p
+        .get("ids")
+        .split(',')
+        .map(gostd::strings::trim_space)
+        .filter(|id| !id.is_empty());
     let ids: Vec<String> = ids.map(str::to_string).collect();
     let input = read_input(&p.args[0])?;
     let base = cli::hash(&input);
@@ -135,7 +206,11 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         let sum = vsdx_read::document(&input, &base).map_err(invalid_document)?;
         return p.write_result(stdout, &cli::marshal(&sum)?);
     }
-    let address = if p.has("master") { p.get("master") } else { p.get("page") };
+    let address = if p.has("master") {
+        p.get("master")
+    } else {
+        p.get("page")
+    };
     let opts = vsdx_read::Options {
         units: p.get("units").to_string(),
         detail: p.get("detail").to_string(),
@@ -144,13 +219,17 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         ..Default::default()
     };
     if svg {
-        return buffered(stdout, &mut |w| vsdx_read::write_page_svg(w, &input, &base, address, &opts));
+        return buffered(stdout, &mut |w| {
+            vsdx_read::write_page_svg(w, &input, &base, address, &opts)
+        });
     }
     // Without --pretty the page streams to stdout through a buffered
     // writer (chunk RM3); with it the buffered path keeps the bytes
     // cli::write_json indents exactly as before.
     if !p.has("pretty") {
-        return buffered(&mut p.result(stdout), &mut |w| vsdx_read::write_page(w, &input, &base, address, &opts));
+        return buffered(&mut p.result(stdout), &mut |w| {
+            vsdx_read::write_page(w, &input, &base, address, &opts)
+        });
     }
     let mut buf = Vec::new();
     vsdx_read::write_page(&mut buf, &input, &base, address, &opts).map_err(invalid_document)?;
@@ -159,7 +238,10 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
 
 /// Runs page on a buffered writer to stdout. What is still in the buffer
 /// when it fails is not written.
-fn buffered(stdout: &mut dyn Write, page: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<()> {
+fn buffered(
+    stdout: &mut dyn Write,
+    page: &mut dyn FnMut(&mut dyn Write) -> Result<()>,
+) -> Result<()> {
     let mut bw = BufWriter::with_capacity(4096, stdout);
     if let Err(err) = page(&mut bw) {
         drop(bw.into_parts());
@@ -167,7 +249,13 @@ fn buffered(stdout: &mut dyn Write, page: &mut dyn FnMut(&mut dyn Write) -> Resu
     }
     if let Err(err) = bw.flush() {
         drop(bw.into_parts());
-        return Err(cli::err!(cli::CODE_IO, "", "write the result: {}", gostd::errors::io_text(&err)).into());
+        return Err(cli::err!(
+            cli::CODE_IO,
+            "",
+            "write the result: {}",
+            gostd::errors::io_text(&err)
+        )
+        .into());
     }
     Ok(())
 }
@@ -181,8 +269,14 @@ mod tests {
     fn page_values() {
         assert!(check_page_value("page0~2", "--page", vsdx_vsd::KIND_PAGE).is_ok());
         for v in ["master1", "page0/s1", "x", ""] {
-            let e = check_page_value(v, "--page", vsdx_vsd::KIND_PAGE).unwrap_err().with_as(cli::Error::clone).unwrap();
-            assert_eq!((e.path.as_str(), e.message), ("--page", format!("{} is not a page address", q(v))));
+            let e = check_page_value(v, "--page", vsdx_vsd::KIND_PAGE)
+                .unwrap_err()
+                .with_as(cli::Error::clone)
+                .unwrap();
+            assert_eq!(
+                (e.path.as_str(), e.message),
+                ("--page", format!("{} is not a page address", q(v)))
+            );
         }
     }
 }

@@ -55,7 +55,10 @@ pub(crate) fn prefix_end(t: &str) -> i64 {
 
 /// parsePrefix parses a prefix text that prefixEnd found.
 pub(crate) fn parse_prefix(t: &str) -> (Prefix, bool) {
-    let mut p = Prefix { text: t.to_string(), ..Default::default() };
+    let mut p = Prefix {
+        text: t.to_string(),
+        ..Default::default()
+    };
     let mut body = t.strip_suffix('!').unwrap_or(t);
     if body.is_empty() {
         return (p, true);
@@ -131,11 +134,21 @@ pub fn sheet_prefix(first: &str, last: &str) -> String {
 /// ("'Jan':'My Sheet'!"), the form Excel-authored corpus files hold beside
 /// Excel's usual 'Jan:My Sheet'! (prefixAt reads both).
 pub(crate) fn quoted_apart(first: &str, last: &str) -> String {
-    format!("'{}':'{}'!", first.replace('\'', "''"), last.replace('\'', "''"))
+    format!(
+        "'{}':'{}'!",
+        first.replace('\'', "''"),
+        last.replace('\'', "''")
+    )
 }
 
 /// writeSheetPrefix writes the sheet or 3-D span prefix, with its workbook, to b.
-pub(crate) fn write_sheet_prefix(b: &mut String, book: &str, has_book: bool, first: &str, last: &str) {
+pub(crate) fn write_sheet_prefix(
+    b: &mut String,
+    book: &str,
+    has_book: bool,
+    first: &str,
+    last: &str,
+) {
     if !last.is_empty() && (first.contains(':') || last.contains(':')) {
         // A span whose name holds ":" (no Excel sheet name does) cannot
         // be quoted as one 'First:Last' (it would split elsewhere when
@@ -201,8 +214,16 @@ mod tests {
             ("!A1", "", "", "", false, false, "A1"),
         ] {
             let (p, got) = split_qualified(s).unwrap();
-            assert_eq!((&*p.book, &*p.first, &*p.last), (book, first, last), "{s:?}");
-            assert_eq!((p.has_book, p.quoted, got), (has_book, quoted, rest), "{s:?}");
+            assert_eq!(
+                (&*p.book, &*p.first, &*p.last),
+                (book, first, last),
+                "{s:?}"
+            );
+            assert_eq!(
+                (p.has_book, p.quoted, got),
+                (has_book, quoted, rest),
+                "{s:?}"
+            );
         }
     }
 
@@ -211,7 +232,9 @@ mod tests {
         for s in ["Sheet1", "Data_2024", "Résumé"] {
             assert!(!needs_quote(s), "{s:?}");
         }
-        for s in ["My Sheet", "2024", "A1", "R1C1", "R", "It's", "a-b", "", ".x"] {
+        for s in [
+            "My Sheet", "2024", "A1", "R1C1", "R", "It's", "a-b", "", ".x",
+        ] {
             assert!(needs_quote(s), "{s:?}");
         }
         assert_eq!(sheet_prefix("It's", ""), "'It''s'!");

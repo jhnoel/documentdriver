@@ -5,5 +5,11 @@ use crate::*;
 /// what an empty body (or one empty paragraph) reads as.
 pub fn empty(html: &str) -> std::result::Result<bool, gostd::Error> {
     let b = parse(html)?;
-    Ok(key(&b) == key(&Body { paras: vec![Para { lvl: 1, ..Default::default() }] }))
+    Ok(key(&b)
+        == key(&Body {
+            paras: vec![Para {
+                lvl: 1,
+                ..Default::default()
+            }],
+        }))
 }

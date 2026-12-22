@@ -1,5 +1,8 @@
 use docx_edit::Registry;
-use docx_ops::{InsertAnchor, InsertPosition, ParagraphAddress, ParagraphContent, ParagraphTargets, Rejection, Spec};
+use docx_ops::{
+    InsertAnchor, InsertPosition, ParagraphAddress, ParagraphContent, ParagraphTargets, Rejection,
+    Spec,
+};
 use gostd::strconv::quote;
 use std::any::Any;
 use std::collections::{BTreeMap, HashSet};
@@ -47,7 +50,11 @@ fn resolve_field(reg: &Registry, name: &str, x: &mut dyn Any, before: bool) -> g
     } else if let Some(a) = x.downcast_mut::<ParagraphTargets>() {
         *a = resolve_paragraphs(reg, name, a)?;
     } else if let Some(items) = x.downcast_mut::<Vec<ParagraphAddress>>() {
-        let targets = ParagraphTargets { list: true, items: std::mem::take(items), ..Default::default() };
+        let targets = ParagraphTargets {
+            list: true,
+            items: std::mem::take(items),
+            ..Default::default()
+        };
         *items = resolve_paragraphs(reg, name, &targets)?.items;
     }
     Ok(())
@@ -55,8 +62,15 @@ fn resolve_field(reg: &Registry, name: &str, x: &mut dyn Any, before: bool) -> g
 
 /// resolveParagraphs expands list aliases and remembers the source of each
 /// target, so failures still point at the address the caller supplied.
-pub(crate) fn resolve_paragraphs(reg: &Registry, name: &str, a: &ParagraphTargets) -> gostd::Result<ParagraphTargets> {
-    let mut out = ParagraphTargets { list: a.list, ..Default::default() };
+pub(crate) fn resolve_paragraphs(
+    reg: &Registry,
+    name: &str,
+    a: &ParagraphTargets,
+) -> gostd::Result<ParagraphTargets> {
+    let mut out = ParagraphTargets {
+        list: a.list,
+        ..Default::default()
+    };
     for (j, at) in a.items.iter().enumerate() {
         let mut path = name.to_string();
         if a.list {
@@ -82,10 +96,20 @@ pub(crate) fn group_of(reg: &Registry, a: &str) -> Option<Vec<String>> {
 
 /// single resolves a one-paragraph address: an id stays as it is.
 pub(crate) fn single(reg: &Registry, a: &str, field: &str) -> gostd::Result<String> {
-    let Some(name) = a.strip_prefix('$') else { return Ok(a.to_string()) };
-    let refuse = |code: &str, msg: String| Rejection { code: code.into(), field: field.into(), msg, ..Default::default() };
+    let Some(name) = a.strip_prefix('$') else {
+        return Ok(a.to_string());
+    };
+    let refuse = |code: &str, msg: String| Rejection {
+        code: code.into(),
+        field: field.into(),
+        msg,
+        ..Default::default()
+    };
     if let Some(g) = reg.group(name) {
-        let msg = format!("${name} names {} paragraphs; address one as ${name}_N", g.len());
+        let msg = format!(
+            "${name} names {} paragraphs; address one as ${name}_N",
+            g.len()
+        );
         return Err(refuse("invalid_operation", msg).into());
     }
     let Ok(id) = reg.alias(name) else {
@@ -132,14 +156,23 @@ pub(crate) fn is_group(spec: &dyn Spec) -> bool {
 
 /// duplicate returns a rejection error reporting a duplicate alias definition.
 pub(crate) fn duplicate(msg: impl Into<String>) -> gostd::Error {
-    Rejection { code: "invalid_operation".into(), field: "as".into(), msg: msg.into(), ..Default::default() }.into()
+    Rejection {
+        code: "invalid_operation".into(),
+        field: "as".into(),
+        msg: msg.into(),
+        ..Default::default()
+    }
+    .into()
 }
 
 /// claimAlias refuses an op whose `as` is already defined, before it runs.
 pub(crate) fn claim_alias(reg: &Registry, spec: &dyn Spec) -> gostd::Result<()> {
     let name = as_name(spec);
     if !name.is_empty() && reg.taken(&name) {
-        return Err(duplicate(format!("alias {} is already defined", quote(&name))));
+        return Err(duplicate(format!(
+            "alias {} is already defined",
+            quote(&name)
+        )));
     }
     Ok(())
 }
@@ -148,7 +181,11 @@ pub(crate) fn claim_alias(reg: &Registry, spec: &dyn Spec) -> gostd::Result<()> 
 /// a group and its members name_1..name_N. An op that binds its own
 /// aliases (the table operations, through the registry) reports nothing
 /// created.
-pub(crate) fn define_aliases(reg: &Registry, spec: &dyn Spec, created: &[String]) -> gostd::Result<()> {
+pub(crate) fn define_aliases(
+    reg: &Registry,
+    spec: &dyn Spec,
+    created: &[String],
+) -> gostd::Result<()> {
     let name = as_name(spec);
     if name.is_empty() || created.is_empty() {
         return Ok(());
@@ -160,12 +197,17 @@ pub(crate) fn define_aliases(reg: &Registry, spec: &dyn Spec, created: &[String]
     for i in 1..=created.len() {
         let member = format!("{name}_{i}");
         if reg.taken(&member) {
-            return Err(duplicate(format!("paragraph alias {} of alias {} is already defined", quote(&member), quote(&name))));
+            return Err(duplicate(format!(
+                "paragraph alias {} of alias {} is already defined",
+                quote(&member),
+                quote(&name)
+            )));
         }
     }
     reg.define_group(&name, created).map_err(taken)?;
     for (i, id) in created.iter().enumerate() {
-        reg.define_alias(&format!("{name}_{}", i + 1), id).map_err(taken)?;
+        reg.define_alias(&format!("{name}_{}", i + 1), id)
+            .map_err(taken)?;
     }
     Ok(())
 }
@@ -209,7 +251,9 @@ pub(crate) fn alias_addresses(reg: &Registry) -> BTreeMap<String, String> {
 /// boundAncestor reports whether a handle that h extends past its alias
 /// (the first n bytes, "$r") is in bound: a cell of a bound row.
 pub(crate) fn bound_ancestor(bound: &HashSet<String>, h: &str, n: usize) -> bool {
-    h.rmatch_indices('/').take_while(|(i, _)| *i > n).any(|(i, _)| bound.contains(&h[..i]))
+    h.rmatch_indices('/')
+        .take_while(|(i, _)| *i > n)
+        .any(|(i, _)| bound.contains(&h[..i]))
 }
 
 /// dropDeadParagraphs removes from aliases each one that names a
@@ -234,14 +278,19 @@ mod tests {
 
     #[test]
     fn dead_paragraphs_leave_the_aliases() {
-        let mut aliases: BTreeMap<String, String> = [("a", "0a1b2c3d"), ("b", "11111111"), ("t", "table:1/row:2")].map(|(k, v)| (k.into(), v.into())).into();
+        let mut aliases: BTreeMap<String, String> =
+            [("a", "0a1b2c3d"), ("b", "11111111"), ("t", "table:1/row:2")]
+                .map(|(k, v)| (k.into(), v.into()))
+                .into();
         drop_dead_paragraphs(&mut aliases, &["0A1B2C3D".to_string()].into());
         assert_eq!(aliases.keys().collect::<Vec<_>>(), ["a", "t"]);
     }
 
     #[test]
     fn the_name_and_shape_an_operation_defines() {
-        let mut spec = docx_ops::lookup("paragraph.insert").expect("in the table").new_spec();
+        let mut spec = docx_ops::lookup("paragraph.insert")
+            .expect("in the table")
+            .new_spec();
         assert_eq!((as_name(&*spec), is_group(&*spec)), (String::new(), false));
         spec.visit_mut(&mut |f, x| {
             if f.name == "as" {

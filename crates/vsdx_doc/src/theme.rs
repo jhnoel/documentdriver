@@ -2,7 +2,6 @@ use crate::*;
 use gostd::{bail, errorf};
 use std::rc::Rc;
 
-
 /// themeState is the document's theme part, read on first use: the
 /// parsed theme (nil when there is none) and why it could not be read.
 #[derive(Clone, Default)]
@@ -35,11 +34,15 @@ impl Document {
     }
 
     /// readTheme reads the theme part related from the document part.
-    pub(crate) fn read_theme(&self) -> std::result::Result<Option<Rc<vsdx_theme::Theme>>, gostd::Error> {
+    pub(crate) fn read_theme(
+        &self,
+    ) -> std::result::Result<Option<Rc<vsdx_theme::Theme>>, gostd::Error> {
         let Some(pkg) = &self.pkg else {
             return Ok(None);
         };
-        let rels = pkg.rels(&self.part.borrow()).map_err(|err| errorf!(wrap err; "document relationships: {err}"))?;
+        let rels = pkg
+            .rels(&self.part.borrow())
+            .map_err(|err| errorf!(wrap err; "document relationships: {err}"))?;
         let Some(rel) = rel_by_type(&rels, ooxml_ctypes::REL_THEME) else {
             return Ok(None);
         };
@@ -47,6 +50,7 @@ impl Document {
             bail!("theme relationship {} has no part", rel.id);
         };
         let t = part_tree(pkg, &part).and_then(|doc| vsdx_theme::parse(doc.root()));
-        t.map(Some).map_err(|err| errorf!(wrap err; "theme part {part}: {err}"))
+        t.map(Some)
+            .map_err(|err| errorf!(wrap err; "theme part {part}: {err}"))
     }
 }

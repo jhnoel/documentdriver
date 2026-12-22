@@ -6,7 +6,10 @@ use crate::laws_properties_test::zipped;
 use crate::laws_test::open_read;
 use crate::*;
 use gostd::Result;
-use ooxml_ctypes::{self as ctypes, CT_APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_PRESENTATIONML_SLIDE_XML as SLIDE};
+use ooxml_ctypes::{
+    self as ctypes,
+    CT_APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_PRESENTATIONML_SLIDE_XML as SLIDE,
+};
 use std::fmt::Write as _;
 
 /// Run is an operation to measure.
@@ -14,17 +17,28 @@ type Run = Box<dyn Fn() -> Result<()>>;
 
 /// check runs the scaling law of name; test is the calling test.
 fn check(test: &str, name: &str, setup: laws::Setup) {
-    laws::scales(&format!("scaling_test::{test}"), &format!("pptx {name}"), setup);
+    laws::scales(
+        &format!("scaling_test::{test}"),
+        &format!("pptx {name}"),
+        setup,
+    );
 }
 
 /// applying is the plan of ops on the deck at path, written to another file,
 /// where it must change something.
 fn applying(path: String, ops: String) -> Result<Run> {
-    let opt = Options { out: format!("{}/out.pptx", decks::temp_dir()), ..Options::default() };
+    let opt = Options {
+        out: format!("{}/out.pptx", decks::temp_dir()),
+        ..Options::default()
+    };
     let plan = format!(r#"{{"ops":[{ops}]}}"#);
     Ok(Box::new(move || {
         let done = run(&path, plan.as_bytes(), &opt)?;
-        if done.result.parts.is_empty() { Err(gostd::errorf!("the plan changed nothing")) } else { Ok(()) }
+        if done.result.parts.is_empty() {
+            Err(gostd::errorf!("the plan changed nothing"))
+        } else {
+            Ok(())
+        }
     }))
 }
 
@@ -32,7 +46,11 @@ fn applying(path: String, ops: String) -> Result<Run> {
 fn reading(path: String) -> Result<Run> {
     Ok(Box::new(move || {
         let (_open, d) = open_read(&path)?;
-        pptx_view::json(&*d.read_slide("/ppt/slides/slide1.xml")?, &pptx_view::Options::default()).map(drop)
+        pptx_view::json(
+            &*d.read_slide("/ppt/slides/slide1.xml")?,
+            &pptx_view::Options::default(),
+        )
+        .map(drop)
     }))
 }
 
@@ -51,7 +69,12 @@ fn table(n: usize) -> String {
 #[test]
 fn shape_slide() {
     check("shape_slide", "read", &|n| reading(shapes(n)));
-    check("shape_slide", "apply object.set", &|n| applying(shapes(n), format!(r#"{{"op":"object.set","at":"slide1/s{}","rot":15}}"#, n / 2)));
+    check("shape_slide", "apply object.set", &|n| {
+        applying(
+            shapes(n),
+            format!(r#"{{"op":"object.set","at":"slide1/s{}","rot":15}}"#, n / 2),
+        )
+    });
 }
 
 /// table_op checks the operation name on a table of n rows; MID in at is its
@@ -59,7 +82,10 @@ fn shape_slide() {
 fn table_op(test: &str, name: &str, at: &str, fields: &str) {
     check(test, &format!("apply {name} table"), &|n| {
         let at = at.replace("MID", &(n / 2).to_string());
-        applying(table(n), format!(r#"{{"op":"{name}","at":"slide1/s3/{at}"{fields}}}"#))
+        applying(
+            table(n),
+            format!(r#"{{"op":"{name}","at":"slide1/s3/{at}"{fields}}}"#),
+        )
     });
 }
 
@@ -68,15 +94,30 @@ fn table_op(test: &str, name: &str, at: &str, fields: &str) {
 #[test]
 fn table_rows() {
     check("table_rows", "read table", &|n| reading(table(n)));
-    table_op("table_rows", "text.set", "row:MID/cell:3", r#","html":"<p>Changed</p>""#);
-    table_op("table_rows", "row.insert", "row:MID", r#","position":"after","count":2"#);
+    table_op(
+        "table_rows",
+        "text.set",
+        "row:MID/cell:3",
+        r#","html":"<p>Changed</p>""#,
+    );
+    table_op(
+        "table_rows",
+        "row.insert",
+        "row:MID",
+        r#","position":"after","count":2"#,
+    );
     table_op("table_rows", "row.delete", "row:MID", r#","count":2"#);
 }
 
 /// A column operation changes a cell in each of n rows.
 #[test]
 fn table_columns() {
-    table_op("table_columns", "column.insert", "column:3", r#","position":"before""#);
+    table_op(
+        "table_columns",
+        "column.insert",
+        "column:3",
+        r#","position":"before""#,
+    );
     table_op("table_columns", "column.delete", "column:3", "");
 }
 
@@ -92,20 +133,34 @@ fn grown(path: &str, from: usize, n: usize, each: impl Fn(usize) -> Vec<Added>) 
     let (mut types, mut ids, mut rels) = (String::new(), String::new(), String::new());
     for i in from..=n {
         write!(ids, r#"<p:sldId id="{}" r:id="rIdS{i}"/>"#, 255 + i).unwrap();
-        write!(rels, r#"<Relationship Id="rIdS{i}" Type="{}" Target="slides/slide{i}.xml"/>"#, ctypes::REL_SLIDE).unwrap();
+        write!(
+            rels,
+            r#"<Relationship Id="rIdS{i}" Type="{}" Target="slides/slide{i}.xml"/>"#,
+            ctypes::REL_SLIDE
+        )
+        .unwrap();
         for (name, kind, body) in each(i) {
             if !kind.is_empty() {
-                write!(types, r#"<Override PartName="{name}" ContentType="{kind}"/>"#).unwrap();
+                write!(
+                    types,
+                    r#"<Override PartName="{name}" ContentType="{kind}"/>"#
+                )
+                .unwrap();
             }
             parts.insert(name, body.into_bytes());
         }
     }
-    for (name, end, more) in
-        [("/[Content_Types].xml", "</Types>", types), ("/ppt/presentation.xml", "</p:sldIdLst>", ids), ("/ppt/_rels/presentation.xml.rels", "</Relationships>", rels)]
-    {
+    for (name, end, more) in [
+        ("/[Content_Types].xml", "</Types>", types),
+        ("/ppt/presentation.xml", "</p:sldIdLst>", ids),
+        ("/ppt/_rels/presentation.xml.rels", "</Relationships>", rels),
+    ] {
         let old = part_text(path, name);
         assert!(old.contains(end), "{name} has no {end}");
-        parts.insert(name.into(), old.replacen(end, &(more + end), 1).into_bytes());
+        parts.insert(
+            name.into(),
+            old.replacen(end, &(more + end), 1).into_bytes(),
+        );
     }
     zipped(parts)
 }
@@ -119,28 +174,62 @@ fn part_text(path: &str, name: &str) -> String {
 /// titled shape each on the same layout.
 fn many_slides(n: usize) -> String {
     let from = decks::slides();
-    let [slide, rels] = ["/ppt/slides/slide4.xml", "/ppt/slides/_rels/slide4.xml.rels"].map(|name| part_text(&from, name));
-    grown(&decks::minimal(), 2, n, |i| vec![(format!("/ppt/slides/slide{i}.xml"), SLIDE, slide.clone()), (format!("/ppt/slides/_rels/slide{i}.xml.rels"), "", rels.clone())])
+    let [slide, rels] = [
+        "/ppt/slides/slide4.xml",
+        "/ppt/slides/_rels/slide4.xml.rels",
+    ]
+    .map(|name| part_text(&from, name));
+    grown(&decks::minimal(), 2, n, |i| {
+        vec![
+            (format!("/ppt/slides/slide{i}.xml"), SLIDE, slide.clone()),
+            (
+                format!("/ppt/slides/_rels/slide{i}.xml.rels"),
+                "",
+                rels.clone(),
+            ),
+        ]
+    })
 }
 
 /// noted_slides is the notes deck with n slides, each added one a copy of
 /// slide4 with a notes slide of its own, a copy of slide2's.
 fn noted_slides(n: usize) -> String {
     let from = decks::notes();
-    let [slide, notes] = ["/ppt/slides/slide4.xml", "/ppt/notesSlides/notesSlide1.xml"].map(|name| part_text(&from, name));
+    let [slide, notes] = ["/ppt/slides/slide4.xml", "/ppt/notesSlides/notesSlide1.xml"]
+        .map(|name| part_text(&from, name));
     let rels = |targets: [(&str, String); 2]| {
-        let [a, b] = targets.map(|(kind, target)| format!(r#"Type="{kind}" Target="../{target}.xml""#));
-        format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" {a}/><Relationship Id="rId2" {b}/></Relationships>"#)
+        let [a, b] =
+            targets.map(|(kind, target)| format!(r#"Type="{kind}" Target="../{target}.xml""#));
+        format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" {a}/><Relationship Id="rId2" {b}/></Relationships>"#
+        )
     };
     grown(&from, 5, n, |i| {
         let k = i + 10;
-        let of_slide = rels([(ctypes::REL_SLIDE_LAYOUT, "slideLayouts/slideLayout1".into()), (ctypes::REL_NOTES_SLIDE, format!("notesSlides/notesSlide{k}"))]);
-        let of_notes = rels([(ctypes::REL_NOTES_MASTER, "notesMasters/notesMaster1".into()), (ctypes::REL_SLIDE, format!("slides/slide{i}"))]);
+        let of_slide = rels([
+            (ctypes::REL_SLIDE_LAYOUT, "slideLayouts/slideLayout1".into()),
+            (
+                ctypes::REL_NOTES_SLIDE,
+                format!("notesSlides/notesSlide{k}"),
+            ),
+        ]);
+        let of_notes = rels([
+            (ctypes::REL_NOTES_MASTER, "notesMasters/notesMaster1".into()),
+            (ctypes::REL_SLIDE, format!("slides/slide{i}")),
+        ]);
         vec![
             (format!("/ppt/slides/slide{i}.xml"), SLIDE, slide.clone()),
             (format!("/ppt/slides/_rels/slide{i}.xml.rels"), "", of_slide),
-            (format!("/ppt/notesSlides/notesSlide{k}.xml"), ctypes::CT_PRESENTATIONML_NOTES_SLIDE, notes.clone()),
-            (format!("/ppt/notesSlides/_rels/notesSlide{k}.xml.rels"), "", of_notes),
+            (
+                format!("/ppt/notesSlides/notesSlide{k}.xml"),
+                ctypes::CT_PRESENTATIONML_NOTES_SLIDE,
+                notes.clone(),
+            ),
+            (
+                format!("/ppt/notesSlides/_rels/notesSlide{k}.xml.rels"),
+                "",
+                of_notes,
+            ),
         ]
     })
 }
@@ -149,7 +238,9 @@ fn noted_slides(n: usize) -> String {
 /// fields are the numbers of its last and middle slide.
 fn slide_op(test: &str, name: &str, fields: &str) {
     check(test, &format!("apply {name}"), &|n| {
-        let fields = fields.replace("END", &n.to_string()).replace("MID", &(n / 2).to_string());
+        let fields = fields
+            .replace("END", &n.to_string())
+            .replace("MID", &(n / 2).to_string());
         applying(many_slides(n), format!(r#"{{"op":"{name}",{fields}}}"#))
     });
 }
@@ -158,14 +249,22 @@ fn slide_op(test: &str, name: &str, fields: &str) {
 #[test]
 fn slide_order() {
     slide_op("slide_order", "slide.delete", r#""at":"slide1""#);
-    slide_op("slide_order", "slide.reorder", r#""at":"slideEND","to":"slide1","position":"before""#);
+    slide_op(
+        "slide_order",
+        "slide.reorder",
+        r#""at":"slideEND","to":"slide1","position":"before""#,
+    );
 }
 
 /// Slides made among n.
 #[test]
 fn slide_made() {
     slide_op("slide_made", "slide.duplicate", r#""at":"slideEND""#);
-    slide_op("slide_made", "slide.add", r#""layout":"slideLayout1","to":"slideMID","position":"after""#);
+    slide_op(
+        "slide_made",
+        "slide.add",
+        r#""layout":"slideLayout1","to":"slideMID","position":"after""#,
+    );
 }
 
 /// The deck summary of n slides with notes; notes made for slide1, which has
@@ -182,9 +281,24 @@ fn notes_and_properties() {
             pptx_view::slide_list(&d.list()?, &layouts, &props, &notes, "").map(drop)
         }))
     });
-    check("notes_and_properties", "apply slide.set_speaker_notes", &|n| {
-        let set = |slide: usize, html: &str| format!(r#"{{"op":"slide.set_speaker_notes","at":"slide{slide}","html":"<p>{html}</p>"}}"#);
-        applying(noted_slides(n), [set(1, "New"), set(n, "Changed")].join(","))
-    });
-    slide_op("notes_and_properties", "document.set_properties", r#""title":"Scaled","creator":"Law""#);
+    check(
+        "notes_and_properties",
+        "apply slide.set_speaker_notes",
+        &|n| {
+            let set = |slide: usize, html: &str| {
+                format!(
+                    r#"{{"op":"slide.set_speaker_notes","at":"slide{slide}","html":"<p>{html}</p>"}}"#
+                )
+            };
+            applying(
+                noted_slides(n),
+                [set(1, "New"), set(n, "Changed")].join(","),
+            )
+        },
+    );
+    slide_op(
+        "notes_and_properties",
+        "document.set_properties",
+        r#""title":"Scaled","creator":"Law""#,
+    );
 }

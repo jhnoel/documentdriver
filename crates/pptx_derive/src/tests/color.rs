@@ -25,7 +25,9 @@ fn resolve(m: &ClrMap, s: &str, ph: Option<&Color>) -> gostd::Result<Resolved> {
 
 #[test]
 fn resolve_colors() {
-    let m = parse_clr_map(el(r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2"/>"#));
+    let m = parse_clr_map(el(
+        r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2"/>"#,
+    ));
     for (s, hex) in [
         (r#"<a:srgbClr val="ff0000"/>"#, "FF0000"),
         (r#"<a:schemeClr val="accent1"/>"#, "4472C4"),
@@ -36,33 +38,74 @@ fn resolve_colors() {
         (r#"<a:hslClr hue="0" sat="100000" lum="50000"/>"#, "FF0000"),
         (r#"<a:scrgbClr r="100000" g="0" b="0"/>"#, "FF0000"),
         // Luminance modifiers in HSL (LibreOffice's method).
-        (r#"<a:schemeClr val="accent1"><a:lumMod val="75000"/></a:schemeClr>"#, "2F5597"),
-        (r#"<a:schemeClr val="accent1"><a:lumMod val="60000"/><a:lumOff val="40000"/></a:schemeClr>"#, "8FAADC"),
-        (r#"<a:schemeClr val="bg1"><a:lumMod val="85000"/></a:schemeClr>"#, "D9D9D9"),
+        (
+            r#"<a:schemeClr val="accent1"><a:lumMod val="75000"/></a:schemeClr>"#,
+            "2F5597",
+        ),
+        (
+            r#"<a:schemeClr val="accent1"><a:lumMod val="60000"/><a:lumOff val="40000"/></a:schemeClr>"#,
+            "8FAADC",
+        ),
+        (
+            r#"<a:schemeClr val="bg1"><a:lumMod val="85000"/></a:schemeClr>"#,
+            "D9D9D9",
+        ),
         // Shade and tint in linear RGB with gamma 2.3.
-        (r#"<a:srgbClr val="FFFFFF"><a:shade val="0"/></a:srgbClr>"#, "000000"),
-        (r#"<a:srgbClr val="000000"><a:tint val="0"/></a:srgbClr>"#, "FFFFFF"),
+        (
+            r#"<a:srgbClr val="FFFFFF"><a:shade val="0"/></a:srgbClr>"#,
+            "000000",
+        ),
+        (
+            r#"<a:srgbClr val="000000"><a:tint val="0"/></a:srgbClr>"#,
+            "FFFFFF",
+        ),
         // The linear-RGB round trip truncates, as in LibreOffice.
-        (r#"<a:srgbClr val="808080"><a:tint val="100000"/></a:srgbClr>"#, "7F7F7F"),
+        (
+            r#"<a:srgbClr val="808080"><a:tint val="100000"/></a:srgbClr>"#,
+            "7F7F7F",
+        ),
         (r#"<a:srgbClr val="FF0000"><a:comp/></a:srgbClr>"#, "00FFFF"),
         (r#"<a:srgbClr val="FF0000"><a:inv/></a:srgbClr>"#, "00FFFF"),
     ] {
         assert_eq!(resolve(&m, s, None).unwrap().hex, hex, "{s}");
     }
-    let r = resolve(&m, r#"<a:srgbClr val="FF0000"><a:alpha val="40000"/></a:srgbClr>"#, None).unwrap();
+    let r = resolve(
+        &m,
+        r#"<a:srgbClr val="FF0000"><a:alpha val="40000"/></a:srgbClr>"#,
+        None,
+    )
+    .unwrap();
     assert_eq!((r.alpha, r.hex.as_str()), (0.4, "FF0000"));
     // A colour map that swaps light and dark.
-    let inv = ClrMap([("bg1", "dk1"), ("tx1", "lt1")].map(|(k, v)| (k.into(), v.into())).into());
-    assert_eq!(resolve(&inv, r#"<a:schemeClr val="tx1"/>"#, None).unwrap().hex, "FFFFFF");
+    let inv = ClrMap(
+        [("bg1", "dk1"), ("tx1", "lt1")]
+            .map(|(k, v)| (k.into(), v.into()))
+            .into(),
+    );
+    assert_eq!(
+        resolve(&inv, r#"<a:schemeClr val="tx1"/>"#, None)
+            .unwrap()
+            .hex,
+        "FFFFFF"
+    );
 }
 
 #[test]
 fn resolve_ph_clr() {
-    let ph = parse_color(el(r#"<a:schemeClr val="accent1"><a:lumMod val="75000"/></a:schemeClr>"#));
+    let ph = parse_color(el(
+        r#"<a:schemeClr val="accent1"><a:lumMod val="75000"/></a:schemeClr>"#,
+    ));
     // The style entry's own modifiers follow the reference colour's.
     let s = r#"<a:schemeClr val="phClr"/>"#;
-    assert_eq!(resolve(&ClrMap::default(), s, ph.as_ref()).unwrap().hex, "2F5597");
-    assert!(resolve(&ClrMap::default(), s, None).unwrap_err().is(&err_ph_clr()));
+    assert_eq!(
+        resolve(&ClrMap::default(), s, ph.as_ref()).unwrap().hex,
+        "2F5597"
+    );
+    assert!(
+        resolve(&ClrMap::default(), s, None)
+            .unwrap_err()
+            .is(&err_ph_clr())
+    );
 }
 
 #[test]
@@ -72,11 +115,18 @@ fn resolve_failures() {
         (r#"<a:sysClr val="window"/>"#, err_sys_no_last_clr()),
         (r#"<a:prstClr val="noSuch"/>"#, err_unknown_preset()),
     ] {
-        assert!(resolve(&ClrMap::default(), s, None).unwrap_err().is(&want), "{s}");
+        assert!(
+            resolve(&ClrMap::default(), s, None).unwrap_err().is(&want),
+            "{s}"
+        );
     }
     let c = parse_color(el(r#"<a:hslClr hue="x" sat="0" lum="0"/>"#)).unwrap();
     assert!(!c.invalid.is_empty());
-    assert!(Scheme::default().resolve(&c, &ClrMap::default(), None).is_err());
+    assert!(
+        Scheme::default()
+            .resolve(&c, &ClrMap::default(), None)
+            .is_err()
+    );
 }
 
 #[test]
@@ -131,9 +181,14 @@ fn placeholders() {
         (master, "dt", "10", "4"), // type wins over idx
         (master, "sldNum", "12", "none"),
     ] {
-        let r = PhRef { type_: type_.into(), idx: idx.into(), has_type: !type_.is_empty() };
-        let id = find_placeholder(tree, &r)
-            .map_or("none".to_string(), |n| attr_or_empty(n.elements()[0].elements()[0], "id"));
+        let r = PhRef {
+            type_: type_.into(),
+            idx: idx.into(),
+            has_type: !type_.is_empty(),
+        };
+        let id = find_placeholder(tree, &r).map_or("none".to_string(), |n| {
+            attr_or_empty(n.elements()[0].elements()[0], "id")
+        });
         assert_eq!(id, want, "{r:?}");
     }
     let styles = ["ctrTitle", "obj", "ftr"].map(master_text_style);

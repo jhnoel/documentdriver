@@ -4,51 +4,89 @@ use xlsx_sheet::{CFBlock, CFRule};
 
 /// RangeSetConditionalFormat is range.set_conditional_format. Its fields
 /// are those of an entry of read's conditional_formats.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct RangeSetConditionalFormat {
-    #[tag(json = "at", doc = "The cells the conditional format covers: Budget!B2:B20, or several areas with the sheet once, Budget!B2:B20 D2 (as read lists it in conditional_formats).")]
+    #[tag(
+        json = "at",
+        doc = "The cells the conditional format covers: Budget!B2:B20, or several areas with the sheet once, Budget!B2:B20 D2 (as read lists it in conditional_formats)."
+    )]
     pub at: SqrefAddress,
-    #[tag(json = "rules", doc = "The rules, in order, as read lists them: [{\"type\":\"cell_is\",\"operator\":\"greater_than\",\"formulas\":[\"=100\"],\"dxf\":{\"fill\":\"FFC7CE\",\"color\":\"9C0006\"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true.")]
+    #[tag(
+        json = "rules",
+        doc = "The rules, in order, as read lists them: [{\"type\":\"cell_is\",\"operator\":\"greater_than\",\"formulas\":[\"=100\"],\"dxf\":{\"fill\":\"FFC7CE\",\"color\":\"9C0006\"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true."
+    )]
     pub rules: Vec<CondRule>,
 }
 
 /// CondRule is one rule of a conditional format.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct CondRule {
-    #[tag(json = "type", doc = "cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only).")]
+    #[tag(
+        json = "type",
+        doc = "cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only)."
+    )]
     pub type_: String,
-    #[tag(json = "priority", doc = "The rule's precedence on the sheet, 1 first; unique on the sheet. It names the conditional format read lists it in: a priority of a rule of one block at the same areas replaces that block alone. Left out: the replaced rule's at the same place in the same areas, else after the sheet's last.")]
+    #[tag(
+        json = "priority",
+        doc = "The rule's precedence on the sheet, 1 first; unique on the sheet. It names the conditional format read lists it in: a priority of a rule of one block at the same areas replaces that block alone. Left out: the replaced rule's at the same place in the same areas, else after the sheet's last."
+    )]
     pub priority: Option<i64>,
-    #[tag(json = "operator", doc = "For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between.")]
+    #[tag(
+        json = "operator",
+        doc = "For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between."
+    )]
     pub operator: Option<String>,
-    #[tag(json = "formulas", plan = "optional", doc = "= and a formula: cell_is's value (two for between and not_between), expression's test (=$A2>B2). References are relative to the top-left cell of at.", chars = "xml")]
+    #[tag(
+        json = "formulas",
+        plan = "optional",
+        doc = "= and a formula: cell_is's value (two for between and not_between), expression's test (=$A2>B2). References are relative to the top-left cell of at.",
+        chars = "xml"
+    )]
     pub formulas: Vec<String>,
-    #[tag(json = "text", doc = "For contains_text, not_contains_text, begins_with and ends_with: the text, matched without regard to case.")]
+    #[tag(
+        json = "text",
+        doc = "For contains_text, not_contains_text, begins_with and ends_with: the text, matched without regard to case."
+    )]
     pub text: Option<String>,
-    #[tag(json = "rank", doc = "For top10: how many items (1 to 1000), or with percent the percentage (1 to 100).")]
+    #[tag(
+        json = "rank",
+        doc = "For top10: how many items (1 to 1000), or with percent the percentage (1 to 100)."
+    )]
     pub rank: Option<i64>,
     #[tag(json = "percent", doc = "For top10: rank is a percentage.")]
     pub percent: Option<bool>,
     #[tag(json = "bottom", doc = "For top10: the lowest instead of the highest.")]
     pub bottom: Option<bool>,
-    #[tag(json = "above_average", doc = "For above_average: false selects the values below the average. Left out: above.")]
+    #[tag(
+        json = "above_average",
+        doc = "For above_average: false selects the values below the average. Left out: above."
+    )]
     pub above_average: Option<bool>,
-    #[tag(json = "equal_average", doc = "For above_average: the average itself is included.")]
+    #[tag(
+        json = "equal_average",
+        doc = "For above_average: the average itself is included."
+    )]
     pub equal_average: Option<bool>,
-    #[tag(json = "std_dev", doc = "For above_average: 1 to 3 standard deviations above (or below) the average.")]
+    #[tag(
+        json = "std_dev",
+        doc = "For above_average: 1 to 3 standard deviations above (or below) the average."
+    )]
     pub std_dev: Option<i64>,
-    #[tag(json = "dxf", doc = "The format the rule applies: {\"bold\", \"italic\", \"underline\", \"color\", \"fill\", \"border\", \"border_color\"} as range.format takes them; false turns a font property off.")]
+    #[tag(
+        json = "dxf",
+        doc = "The format the rule applies: {\"bold\", \"italic\", \"underline\", \"color\", \"fill\", \"border\", \"border_color\"} as range.format takes them; false turns a font property off."
+    )]
     pub dxf: Option<CondDxf>,
-    #[tag(json = "stop_if_true", doc = "true: rules after this one are not applied to a cell it matches.")]
+    #[tag(
+        json = "stop_if_true",
+        doc = "true: rules after this one are not applied to a cell it matches."
+    )]
     pub stop_if_true: Option<bool>,
 }
 
 /// CondDxf is a rule's differential format: range.format's font, fill
 /// and border fields.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CondDxf {
     #[tag(json = "bold", doc = "Bold on (true) or off (false).")]
     pub bold: Option<bool>,
@@ -60,7 +98,10 @@ pub struct CondDxf {
     pub color: Option<String>,
     #[tag(json = "fill", doc = "Solid fill colour, RRGGBB.")]
     pub fill: Option<String>,
-    #[tag(json = "border", doc = "Line style of all four edges (thin, medium, dashed, ...).")]
+    #[tag(
+        json = "border",
+        doc = "Line style of all four edges (thin, medium, dashed, ...)."
+    )]
     pub border: Option<String>,
     #[tag(json = "border_color", doc = "Edge colour, RRGGBB; with border.")]
     pub border_color: Option<String>,
@@ -121,15 +162,25 @@ impl Spec for RangeSetConditionalFormat {
             }
             [] => {
                 let inside = cond_formats_inside(&blocks, &s.name(), &a.areas, false)?;
-                let old = inside.iter().copied().find(|&i| blocks[i as usize].areas == a.areas);
+                let old = inside
+                    .iter()
+                    .copied()
+                    .find(|&i| blocks[i as usize].areas == a.areas);
                 (inside, old)
             }
             _ => {
-                if named.iter().any(|&i| self.kept_rules(&blocks[i as usize], row, col, &mut dx).1) {
+                if named
+                    .iter()
+                    .any(|&i| self.kept_rules(&blocks[i as usize], row, col, &mut dx).1)
+                {
                     return Ok(());
                 }
                 let msg = "the priorities name rules of several conditional formats at the range: give those of one block, as read lists it (range.delete_conditional_format removes them all)";
-                return Err(Rejection { detail: sqref_text(&s.name(), &a.areas), ..refuse(cli::CODE_OPERATION_FAILED, "rules", msg) }.into());
+                return Err(Rejection {
+                    detail: sqref_text(&s.name(), &a.areas),
+                    ..refuse(cli::CODE_OPERATION_FAILED, "rules", msg)
+                }
+                .into());
             }
         };
         let old_block = old.map(|i| &blocks[i as usize]);
@@ -143,11 +194,22 @@ impl Spec for RangeSetConditionalFormat {
             }
         }
         self.unkept_bounds(&kept)?;
-        x14_check_of(&s, &a.areas, xlsx_sheet::x14_conditional_format_sqrefs, "conditional format")?;
+        x14_check_of(
+            &s,
+            &a.areas,
+            xlsx_sheet::x14_conditional_format_sqrefs,
+            "conditional format",
+        )?;
         replaced_writable(&blocks, &inside, old, &kept, &s.name())?;
-        let (mut given, mut own) = (Vec::with_capacity(self.rules.len()), Vec::with_capacity(self.rules.len()));
+        let (mut given, mut own) = (
+            Vec::with_capacity(self.rules.len()),
+            Vec::with_capacity(self.rules.len()),
+        );
         for (i, r) in self.rules.iter().enumerate() {
-            let was = old_rules.get(i).filter(|w| w.has_priority).map(|w| w.priority);
+            let was = old_rules
+                .get(i)
+                .filter(|w| w.has_priority)
+                .map(|w| w.priority);
             // A kept rule has a priority: read shows none without one.
             let g = if kept[i] { was } else { r.priority.or(was) };
             own.push(g.is_some() && g == was);
@@ -155,23 +217,44 @@ impl Spec for RangeSetConditionalFormat {
         }
         self.unkept_priorities(&own)?;
         let x14 = x14_priorities(&s)?;
-        let priorities = assign_priorities(&given, &own, &rule_priorities(&blocks, &[], &x14), &rule_priorities(&blocks, &inside, &x14))?;
+        let priorities = assign_priorities(
+            &given,
+            &own,
+            &rule_priorities(&blocks, &[], &x14),
+            &rule_priorities(&blocks, &inside, &x14),
+        )?;
         let mut rules = Vec::with_capacity(self.rules.len());
         for (i, r) in self.rules.iter().enumerate() {
             let was = old_rules.get(i);
             if let Some(w) = was.filter(|_| kept[i]) {
-                rules.push(CondRuleSource { kept: span(&xml, w.start, w.end).into(), ..Default::default() });
+                rules.push(CondRuleSource {
+                    kept: span(&xml, w.start, w.end).into(),
+                    ..Default::default()
+                });
                 continue;
             }
             let old_dxf = was
-                .filter(|w| w.has_dxf && r.dxf.as_ref().is_some_and(|d| dx.shown(w.dxf_id).key() == d.format().key()))
+                .filter(|w| {
+                    w.has_dxf
+                        && r.dxf
+                            .as_ref()
+                            .is_some_and(|d| dx.shown(w.dxf_id).key() == d.format().key())
+                })
                 .map(|w| w.dxf_id);
             let was = was.map_or(&[][..], |w| &w.formulas);
             let rule = r.stored(i, priorities[i], was, old_dxf, row, col, env)?;
-            rules.push(CondRuleSource { rule, ..Default::default() });
+            rules.push(CondRuleSource {
+                rule,
+                ..Default::default()
+            });
         }
         let replaced = old_block.map(|b| (xml.as_str(), b.tag, b.end));
-        let elem = cond_block_element(&s.prefix(), &xlsx_sheet::sqref_text(&a.areas), &rules, replaced)?;
+        let elem = cond_block_element(
+            &s.prefix(),
+            &xlsx_sheet::sqref_text(&a.areas),
+            &rules,
+            replaced,
+        )?;
         let out = splice_cond_formats(&xml, &blocks, &inside, &elem)?;
         s.set_element("conditionalFormatting", &out)?;
         changed_areas(env, a);
@@ -189,8 +272,16 @@ impl RangeSetConditionalFormat {
     /// at the same index of b, a block at o's areas whose top-left cell is
     /// (row, col) (CondRule.keeps), and whether o is b as it is: as many
     /// rules, each kept.
-    pub(crate) fn kept_rules(&self, b: &CFBlock, row: i64, col: i64, dx: &mut DxfLookup) -> (Vec<bool>, bool) {
-        let keeps = |(i, r): (usize, &CondRule)| b.rules.get(i).is_some_and(|old| r.keeps(old, row, col, dx));
+    pub(crate) fn kept_rules(
+        &self,
+        b: &CFBlock,
+        row: i64,
+        col: i64,
+        dx: &mut DxfLookup,
+    ) -> (Vec<bool>, bool) {
+        let keeps = |(i, r): (usize, &CondRule)| {
+            b.rules.get(i).is_some_and(|old| r.keeps(old, row, col, dx))
+        };
         let kept: Vec<bool> = self.rules.iter().enumerate().map(keeps).collect();
         let all = b.rules.len() == self.rules.len() && kept.iter().all(|k| *k);
         (kept, all)
@@ -205,7 +296,9 @@ impl RangeSetConditionalFormat {
     pub(crate) fn unkept_bounds(&self, kept: &[bool]) -> gostd::Result<()> {
         for (r, _) in self.rules.iter().zip(kept).filter(|(_, kept)| !**kept) {
             if r.formulas.len() != formula_count(&r.type_, r.operator.as_deref()) {
-                return Err(refuse(cli::CODE_INVALID_OPERATION, "rules", MSG_COND_FORMULA_COUNT).into());
+                return Err(
+                    refuse(cli::CODE_INVALID_OPERATION, "rules", MSG_COND_FORMULA_COUNT).into(),
+                );
             }
             if r.formulas.iter().any(|f| !valid_refers_to(f)) {
                 return Err(refuse(cli::CODE_INVALID_OPERATION, "rules", MSG_COND_FORMULA).into());
@@ -220,7 +313,8 @@ impl RangeSetConditionalFormat {
     /// invalid_operation at rules, as the rule checked without the document.
     pub(crate) fn unkept_priorities(&self, own: &[bool]) -> gostd::Result<()> {
         for (i, r) in self.rules.iter().enumerate() {
-            let twice = |(j, q): (usize, &CondRule)| q.priority == r.priority && !(own[i] && own[j]);
+            let twice =
+                |(j, q): (usize, &CondRule)| q.priority == r.priority && !(own[i] && own[j]);
             if r.priority.is_some() && self.rules[..i].iter().enumerate().any(twice) {
                 return Err(refuse(cli::CODE_INVALID_OPERATION, "rules", MSG_COND_PRIORITY).into());
             }
@@ -238,11 +332,22 @@ impl CondRule {
         let Some((v, _)) = xlsx_sheet::show_rule(old, row, col) else {
             return false;
         };
-        if !xlsx_sheet::same_rule_view(&self.view(), &v) || self.priority.is_some_and(|p| p != v.priority) {
+        if !xlsx_sheet::same_rule_view(&self.view(), &v)
+            || self.priority.is_some_and(|p| p != v.priority)
+        {
             return false;
         }
-        let shown = if v.has_dxf { dx.shown(v.dxf_id) } else { Default::default() };
-        self.dxf.as_ref().map(CondDxf::format).unwrap_or_default().key() == shown.key()
+        let shown = if v.has_dxf {
+            dx.shown(v.dxf_id)
+        } else {
+            Default::default()
+        };
+        self.dxf
+            .as_ref()
+            .map(CondDxf::format)
+            .unwrap_or_default()
+            .key()
+            == shown.key()
     }
 
     /// view is r as sheet.RuleView shows a rule (its priority and dxf
@@ -273,7 +378,16 @@ impl CondRule {
     /// it (as a kept rule keeps its bytes), so that changing a rule's
     /// other settings leaves the styles part alone.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn stored(&self, i: usize, priority: i64, was: &[String], old_dxf: Option<i64>, row: i64, col: i64, env: &Env) -> gostd::Result<CFRule> {
+    pub(crate) fn stored(
+        &self,
+        i: usize,
+        priority: i64,
+        was: &[String],
+        old_dxf: Option<i64>,
+        row: i64,
+        col: i64,
+        env: &Env,
+    ) -> gostd::Result<CFRule> {
         let field = format!("rules[{i}]");
         let stored = |typ: &str, v: &str| xlsx_sheet::stored_enum(typ, v).unwrap_or_default();
         let mut out = CFRule {
@@ -285,7 +399,11 @@ impl CondRule {
             bottom: deref_bool(self.bottom),
             equal_average: deref_bool(self.equal_average),
             type_: stored(xlsx_sheet::CF_TYPE_ENUM, &self.type_),
-            operator: self.operator.as_ref().map(|op| stored(xlsx_sheet::CF_OPERATOR_ENUM, op)).unwrap_or_default(),
+            operator: self
+                .operator
+                .as_ref()
+                .map(|op| stored(xlsx_sheet::CF_OPERATOR_ENUM, op))
+                .unwrap_or_default(),
             rank: self.rank.unwrap_or_default(),
             has_rank: self.rank.is_some(),
             std_dev: self.std_dev.unwrap_or_default(),
@@ -294,16 +412,26 @@ impl CondRule {
         };
         for (k, f) in self.formulas.iter().enumerate() {
             let was = was.get(k).map_or("", String::as_str);
-            out.formulas.push(store_validation_formula(Some(f), was, &format!("{field}.formulas[{k}]"))?);
+            out.formulas.push(store_validation_formula(
+                Some(f),
+                was,
+                &format!("{field}.formulas[{k}]"),
+            )?);
         }
         let text = self.text.as_deref().unwrap_or_default();
         if let Some(f) = xlsx_sheet::rule_formula(&out.type_, text, row, col) {
             if let Err(err) = xlsx_formula::validate(&f) {
                 let msg = format!("the text does not make a formula Excel can store: {err}");
-                return Err(refuse(cli::CODE_INVALID_OPERATION, &format!("{field}.text"), msg).into());
+                return Err(
+                    refuse(cli::CODE_INVALID_OPERATION, &format!("{field}.text"), msg).into(),
+                );
             }
             out.text = text.into();
-            out.operator = xlsx_sheet::TEXT_RULE_OPERATOR.get(out.type_.as_str()).copied().unwrap_or_default().into();
+            out.operator = xlsx_sheet::TEXT_RULE_OPERATOR
+                .get(out.type_.as_str())
+                .copied()
+                .unwrap_or_default()
+                .into();
             out.formulas = vec![f];
         }
         (out.dxf_id, out.has_dxf) = match (old_dxf, &self.dxf) {
@@ -333,9 +461,17 @@ impl CondDxf {
     /// stored is the id of the dxfs entry d is written as
     /// (edit.Styles.WithDxf); field is d's place in the plan.
     fn stored(&self, field: &str, env: &Env) -> gostd::Result<i64> {
-        let unreadable = |msg: String, detail: String| Err(Rejection { detail, ..refuse(cli::CODE_UNREADABLE_TARGET, field, msg) }.into());
+        let unreadable = |msg: String, detail: String| {
+            Err(Rejection {
+                detail,
+                ..refuse(cli::CODE_UNREADABLE_TARGET, field, msg)
+            }
+            .into())
+        };
         let st = match env.ws.styles() {
-            Err(err) if err.is(&xlsx_edit::err_no_styles()) => return unreadable("the workbook has no styles part".into(), err.to_string()),
+            Err(err) if err.is(&xlsx_edit::err_no_styles()) => {
+                return unreadable("the workbook has no styles part".into(), err.to_string());
+            }
             st => st.map_err(|err| from_edit(err, field))?,
         };
         let f = self.format();
@@ -354,7 +490,11 @@ impl CondDxf {
                 return unreadable(err.to_string(), String::new());
             }
             if err.find::<xlsx_edit::DxfTaken>().is_some() {
-                return unreadable("the workbook already names the dxfs entry this format would be added as".into(), err.to_string());
+                return unreadable(
+                    "the workbook already names the dxfs entry this format would be added as"
+                        .into(),
+                    err.to_string(),
+                );
             }
             if err.is(&opc::err_limit()) {
                 return Err(err);
@@ -374,7 +514,13 @@ pub(crate) fn upper(p: Option<&str>) -> Option<String> {
 /// every rule of the blocks inside at that the new block does not keep
 /// (kept, for the block old at at's areas) must show in full
 /// (sheet.ShowRule without a read-only reason).
-pub(crate) fn replaced_writable(blocks: &[CFBlock], inside: &[i64], old: Option<i64>, kept: &[bool], sheet_name: &str) -> gostd::Result<()> {
+pub(crate) fn replaced_writable(
+    blocks: &[CFBlock],
+    inside: &[i64],
+    old: Option<i64>,
+    kept: &[bool],
+    sheet_name: &str,
+) -> gostd::Result<()> {
     for &bi in inside {
         let b = &blocks[bi as usize];
         let (row, col) = xlsx_sheet::top_left(&b.areas);
@@ -382,9 +528,15 @@ pub(crate) fn replaced_writable(blocks: &[CFBlock], inside: &[i64], old: Option<
             if old == Some(bi) && kept.get(j) == Some(&true) {
                 continue;
             }
-            if !xlsx_sheet::show_rule(r, row, col).is_some_and(|(_, read_only)| read_only.is_empty()) {
+            if !xlsx_sheet::show_rule(r, row, col)
+                .is_some_and(|(_, read_only)| read_only.is_empty())
+            {
                 let msg = "a rule inside the range is read-only (a color scale, data bar or icon set, or one holding what the tool does not model); the tool does not replace it, but range.delete_conditional_format removes it";
-                return Err(Rejection { detail: sqref_text(sheet_name, &b.areas), ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+                return Err(Rejection {
+                    detail: sqref_text(sheet_name, &b.areas),
+                    ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+                }
+                .into());
             }
         }
     }
@@ -404,13 +556,19 @@ pub(crate) struct DxfLookup {
 impl DxfLookup {
     /// new is a lookup in env's working copy that has opened nothing.
     pub(crate) fn new(env: &Rc<Env>) -> DxfLookup {
-        DxfLookup { env: env.clone(), st: None }
+        DxfLookup {
+            env: env.clone(),
+            st: None,
+        }
     }
 
     /// shown returns dxfs entry id as cellfmt.OfDxf shows it.
     pub(crate) fn shown(&mut self, id: i64) -> xlsx_cellfmt::Format {
         let st = self.st.get_or_insert_with(|| self.env.ws.styles().ok());
-        st.as_ref().and_then(|st| st.dxf(id)).map(|x| xlsx_cellfmt::of_dxf(&x).0).unwrap_or_default()
+        st.as_ref()
+            .and_then(|st| st.dxf(id))
+            .map(|x| xlsx_cellfmt::of_dxf(&x).0)
+            .unwrap_or_default()
     }
 }
 
@@ -418,13 +576,22 @@ impl DxfLookup {
 /// stand ("" for none) and their blocks. Bytes sheet.ReadConditionalFormats
 /// cannot read make the op's target unreadable.
 pub(crate) fn sheet_cond_formats(s: &xlsx_edit::Sheet) -> gostd::Result<(String, Vec<CFBlock>)> {
-    let xml = s.element("conditionalFormatting").map_err(|err| from_edit(err, "at"))?.unwrap_or_default();
+    let xml = s
+        .element("conditionalFormatting")
+        .map_err(|err| from_edit(err, "at"))?
+        .unwrap_or_default();
     if xml.is_empty() {
         return Ok(Default::default());
     }
     let blocks = xlsx_sheet::read_conditional_formats(&xml).map_err(|err| {
-        let msg = format!("{} conditional formats cannot be edited safely", xlsx_model::sheet_id(&s.name()));
-        Rejection { detail: err.to_string(), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }
+        let msg = format!(
+            "{} conditional formats cannot be edited safely",
+            xlsx_model::sheet_id(&s.name())
+        );
+        Rejection {
+            detail: err.to_string(),
+            ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+        }
     })?;
     Ok((xml, blocks))
 }
@@ -433,12 +600,22 @@ pub(crate) fn sheet_cond_formats(s: &xlsx_edit::Sheet) -> gostd::Result<(String,
 /// rules (sheet.X14RulePriorities); an extension list that cannot be
 /// lexed makes the target unreadable.
 pub(crate) fn x14_priorities(s: &xlsx_edit::Sheet) -> gostd::Result<Vec<i64>> {
-    let ext = s.element("extLst").map_err(|err| from_edit(err, "at"))?.unwrap_or_default();
+    let ext = s
+        .element("extLst")
+        .map_err(|err| from_edit(err, "at"))?
+        .unwrap_or_default();
     if ext.is_empty() {
         return Ok(Vec::new());
     }
     xlsx_sheet::x14_rule_priorities(&ext).map_err(|err| {
-        let msg = format!("{} extension list cannot be read", xlsx_model::sheet_id(&s.name()));
-        Rejection { detail: err.to_string(), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }.into()
+        let msg = format!(
+            "{} extension list cannot be read",
+            xlsx_model::sheet_id(&s.name())
+        );
+        Rejection {
+            detail: err.to_string(),
+            ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+        }
+        .into()
     })
 }

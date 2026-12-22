@@ -11,13 +11,23 @@ pub(crate) const EMPTY_NUMBERING: &str = "<?xml version=\"1.0\" encoding=\"UTF-8
 /// Numbering returns the main document's numbering part, adding an empty
 /// one (word/numbering.xml beside the main part) when it has none, a
 /// region over its root, and its root.
-pub fn numbering(ws: &docx_edit::Workspace) -> std::result::Result<(String, Rc<ooxml_edit::Handle>, Option<Node>), gostd::Error> {
+pub fn numbering(
+    ws: &docx_edit::Workspace,
+) -> std::result::Result<(String, Rc<ooxml_edit::Handle>, Option<Node>), gostd::Error> {
     let part = match ws.numbering_part()? {
         Some(part) => part,
         None => {
             let dir = path::dir(ws.document_part());
-            let part = format!("/{}", path::join(&[dir.strip_prefix('/').unwrap_or(&dir), "numbering.xml"]));
-            ws.add_part(ooxml_ctypes::REL_NUMBERING, ooxml_ctypes::CT_WORDPROCESSINGML_NUMBERING, &part, EMPTY_NUMBERING)?;
+            let part = format!(
+                "/{}",
+                path::join(&[dir.strip_prefix('/').unwrap_or(&dir), "numbering.xml"])
+            );
+            ws.add_part(
+                ooxml_ctypes::REL_NUMBERING,
+                ooxml_ctypes::CT_WORDPROCESSINGML_NUMBERING,
+                &part,
+                EMPTY_NUMBERING,
+            )?;
             part
         }
     };
@@ -46,14 +56,28 @@ impl NumberingState {
         let a = ws.abstract_num_id(&part)?;
         let num = strconv::parse_uint(&n, 10, 64)?;
         let abs = strconv::parse_uint(&a, 10, 64)?;
-        let root = root.ok_or_else(|| gostd::errors::new("build: the numbering part has no root element"))?;
+        let root = root
+            .ok_or_else(|| gostd::errors::new("build: the numbering part has no root element"))?;
         let (first_num, cleanup) = numbering_slots(root);
-        Ok(NumberingState { h, root, first_num, cleanup, num, abs, floor: num, taken: HashSet::new() })
+        Ok(NumberingState {
+            h,
+            root,
+            first_num,
+            cleanup,
+            num,
+            abs,
+            floor: num,
+            taken: HashSet::new(),
+        })
     }
 
     /// add writes a definition of levels, with w:numId want when that is
     /// given and free, and returns its w:numId.
-    fn add(&mut self, want: &str, levels: &[ListLevel]) -> std::result::Result<String, gostd::Error> {
+    fn add(
+        &mut self,
+        want: &str,
+        levels: &[ListLevel],
+    ) -> std::result::Result<String, gostd::Error> {
         let id = match num_id_value(want) {
             Some(id) if id >= self.floor && !self.taken.contains(&id) => id,
             _ => {
@@ -68,7 +92,14 @@ impl NumberingState {
         self.taken.insert(id);
         let num_id = id.to_string();
         let (abs, num) = list_nodes(&self.h, self.root, &num_id, &self.abs.to_string(), levels)?;
-        self.first_num = Some(place_list(&self.h, self.root, abs, num, self.first_num, self.cleanup)?);
+        self.first_num = Some(place_list(
+            &self.h,
+            self.root,
+            abs,
+            num,
+            self.first_num,
+            self.cleanup,
+        )?);
         self.abs = self.abs.wrapping_add(1);
         Ok(num_id)
     }
@@ -98,7 +129,9 @@ pub fn new_list_in(ws: &Rc<docx_edit::Workspace>) -> Rc<NewListFn> {
 /// numIDValue is s as a w:numId a definition can take: a decimal from 1
 /// to 2147483647 written as Word writes one (no sign, no leading zero).
 pub(crate) fn num_id_value(s: &str) -> Option<u64> {
-    strconv::parse_uint(s, 10, 31).ok().filter(|&n| n != 0 && n.to_string() == s)
+    strconv::parse_uint(s, 10, 31)
+        .ok()
+        .filter(|&n| n != 0 && n.to_string() == s)
 }
 
 #[cfg(test)]
@@ -118,7 +151,10 @@ mod tests {
     /// after the last one comes 0.
     #[test]
     fn ids_wrap() {
-        let xml = |name: &str, body: String| opc::ZipMember { name: name.into(), body };
+        let xml = |name: &str, body: String| opc::ZipMember {
+            name: name.into(),
+            body,
+        };
         const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         let top = u64::MAX - 1;
         let zip = opc::build_zip(&[
@@ -147,7 +183,12 @@ mod tests {
         let nums: Vec<String> = (0..3).map(|_| new("", &levels).unwrap()).collect();
         assert_eq!(nums, ["18446744073709551615", "0", "1"]);
         let root = ws.tree("/word/numbering.xml").unwrap().root().unwrap();
-        let ids = |name: &str, id: &str| -> Vec<String> { root.elements_seq().filter(|&n| docx_model::is_w(n, name)).map(|n| docx_model::attr_or(n, id).into_owned()).collect() };
+        let ids = |name: &str, id: &str| -> Vec<String> {
+            root.elements_seq()
+                .filter(|&n| docx_model::is_w(n, name))
+                .map(|n| docx_model::attr_or(n, id).into_owned())
+                .collect()
+        };
         for got in [ids("abstractNum", "abstractNumId"), ids("num", "numId")] {
             for want in &nums {
                 assert!(got.contains(want), "{want} in {got:?}");
@@ -157,6 +198,8 @@ mod tests {
 
     /// rels is a relationships part with one relationship.
     fn rels(kind: &str, target: &str) -> String {
-        format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{kind}" Target="{target}"/></Relationships>"#)
+        format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{kind}" Target="{target}"/></Relationships>"#
+        )
     }
 }

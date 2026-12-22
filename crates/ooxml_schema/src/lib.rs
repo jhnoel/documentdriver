@@ -24,22 +24,32 @@
 //! shared by every format and imports nothing format-specific.
 #![forbid(unsafe_code)]
 
+#[rustfmt::skip] // a generated table, one entry a line
 mod dml_table;
 mod model;
 mod pattern;
+#[rustfmt::skip] // a generated table, one entry a line
 mod pml_table;
+#[rustfmt::skip] // a generated table, one entry a line
 mod rel_table;
 mod schema;
 #[cfg(test)]
 mod schema_test;
+#[rustfmt::skip] // a generated table, one entry a line
 mod shared_table;
+#[rustfmt::skip] // a generated table, one entry a line
 mod sml_model_table;
+#[rustfmt::skip] // a generated table, one entry a line
 mod sml_table;
 mod v_lookup;
+#[rustfmt::skip] // a generated table, one entry a line
 mod v_table;
 mod values;
+#[rustfmt::skip] // a generated table, one entry a line
 mod wml_model_table;
+#[rustfmt::skip] // a generated table, one entry a line
 mod wml_table;
+#[rustfmt::skip] // a generated table, one entry a line
 mod xml_table;
 
 use dml_table::*;

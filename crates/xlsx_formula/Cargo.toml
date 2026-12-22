@@ -7,3 +7,6 @@ edition.workspace = true
 casefold = { path = "../casefold" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
+
+[lints]
+workspace = true

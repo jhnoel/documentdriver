@@ -4,20 +4,30 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 /// FormatParagraph is paragraph.format (docxdriver's format_paragraph).
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct FormatParagraph {
-    #[tag(json = "at", doc = "One address or a nonempty list. Group aliases expand in a list.")]
+    #[tag(
+        json = "at",
+        doc = "One address or a nonempty list. Group aliases expand in a list."
+    )]
     pub at: ParagraphTargets,
     #[tag(json = "style", default_ = "null")]
     pub style: Option<String>,
-    #[tag(json = "alignment", default_ = "null", enum_ = "left,center,right,justify=both", schema = "w:ST_Jc")]
+    #[tag(
+        json = "alignment",
+        default_ = "null",
+        enum_ = "left,center,right,justify=both",
+        schema = "w:ST_Jc"
+    )]
     pub alignment: Option<String>,
     #[tag(json = "indent_left", default_ = "null")]
     pub indent_left: Option<SignedPoints>,
     #[tag(json = "indent_right", default_ = "null")]
     pub indent_right: Option<SignedPoints>,
-    #[tag(json = "first_line_indent", doc = "Signed first-line offset: negative means hanging; zero explicitly disables it.")]
+    #[tag(
+        json = "first_line_indent",
+        doc = "Signed first-line offset: negative means hanging; zero explicitly disables it."
+    )]
     pub first_line_indent: Option<SignedPoints>,
     #[tag(json = "space_before", default_ = "null")]
     pub space_before: Option<Points>,
@@ -50,12 +60,17 @@ impl Env {
     /// read shows it ("0A1B2C3D", "0A1B2C3D~2") or an alias. A paragraph an
     /// earlier operation joined away is not_found, naming its survivor; so is
     /// one read does not show (hiddenParagraph).
-    pub(crate) fn paragraph(&self, at: &ParagraphAddress) -> std::result::Result<(Node, String), gostd::Error> {
+    pub(crate) fn paragraph(
+        &self,
+        at: &ParagraphAddress,
+    ) -> std::result::Result<(Node, String), gostd::Error> {
         let mut id = at.0.clone();
         let reg = self.work().registry();
         if at.is_alias() {
             let name = id.strip_prefix('$').unwrap_or(&id);
-            id = reg.alias(name).map_err(|err| reject("not_found", "at", err.to_string()))?;
+            id = reg
+                .alias(name)
+                .map_err(|err| reject("not_found", "at", err.to_string()))?;
         }
         let id = gostd::strings::to_upper(&id);
         if let Some(p) = reg.paragraph(&id) {
@@ -63,9 +78,17 @@ impl Env {
             return Ok((p, id));
         }
         if let Some(s) = reg.joined(&id) {
-            return Err(reject("not_found", "at", format!("paragraph {id} was joined into {s} by an earlier operation")));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("paragraph {id} was joined into {s} by an earlier operation"),
+            ));
         }
-        Err(reject("not_found", "at", format!("paragraph not found: {id}")))
+        Err(reject(
+            "not_found",
+            "at",
+            format!("paragraph not found: {id}"),
+        ))
     }
 }
 
@@ -172,13 +195,23 @@ pub(crate) fn attr_twips(n: impl Into<Option<Node>>, local: &str) -> Option<i64>
 /// reads as v; else in the form it is held in, or with none in the
 /// form of the part's conformance class); an attribute already holding
 /// the value is not touched.
-pub(crate) fn set_length(h: &ooxml_edit::Handle, c: impl Into<Option<Node>>, local: &str, v: i64) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn set_length(
+    h: &ooxml_edit::Handle,
+    c: impl Into<Option<Node>>,
+    local: &str,
+    v: i64,
+) -> std::result::Result<(), gostd::Error> {
     let c = c.into();
     let cur = docx_model::attr(c, local);
     let value = if local.ends_with("Chars") {
         v.to_string()
     } else {
-        docx_model::format_twips(cur.as_deref().unwrap_or(""), cur.is_some(), docx_model::is_strict(c), v)
+        docx_model::format_twips(
+            cur.as_deref().unwrap_or(""),
+            cur.is_some(),
+            docx_model::is_strict(c),
+            v,
+        )
     };
     if cur.as_deref() == Some(value.as_str()) {
         return Ok(());
@@ -216,7 +249,11 @@ impl FormatParagraph {
         }
         if let Some(a) = &self.alignment {
             let a = if a == "justify" { "both" } else { a };
-            if cur.jc.as_ref().is_none_or(|jc| docx_model::side_of(jc) != docx_model::side_of(a)) {
+            if cur
+                .jc
+                .as_ref()
+                .is_none_or(|jc| docx_model::side_of(jc) != docx_model::side_of(a))
+            {
                 t.jc = Some(docx_model::side_in(strict, a).to_string());
             }
         }
@@ -227,7 +264,8 @@ impl FormatParagraph {
             (t.right, t.right_forms) = (Some(v.0), String::new());
         }
         if let Some(SignedPoints(v)) = self.first_line_indent {
-            (t.first_line_chars, t.hanging_chars, t.first_line, t.hanging) = (None, None, None, None);
+            (t.first_line_chars, t.hanging_chars, t.first_line, t.hanging) =
+                (None, None, None, None);
             if v >= 0 {
                 t.first_line = Some(v);
             } else {
@@ -260,7 +298,10 @@ impl FormatParagraph {
                 "alignment" => t.jc = None,
                 "indent_left" => (t.left, t.left_forms) = (None, String::new()),
                 "indent_right" => (t.right, t.right_forms) = (None, String::new()),
-                "first_line_indent" => (t.first_line, t.hanging, t.first_line_chars, t.hanging_chars) = (None, None, None, None),
+                "first_line_indent" => {
+                    (t.first_line, t.hanging, t.first_line_chars, t.hanging_chars) =
+                        (None, None, None, None)
+                }
                 "space_before" => t.space_before = None,
                 "space_after" => t.space_after = None,
                 "line_spacing" => (t.line, t.line_rule) = (None, None),
@@ -290,7 +331,10 @@ impl FormatParagraph {
         let rule = cur.line_rule.as_deref().unwrap_or("auto");
         const FIELD: &str = "line_spacing.value";
         if l.mode == "multiple" {
-            let kept = rule == "auto" && cur.line.is_some_and(|line| line_units(l.multiple) == line as f64);
+            let kept = rule == "auto"
+                && cur
+                    .line
+                    .is_some_and(|line| line_units(l.multiple) == line as f64);
             if bad_multiple(l.multiple) && !kept {
                 return Err(reject("invalid_operation", FIELD, LINE_MULTIPLE_MSG));
             }
@@ -362,7 +406,14 @@ impl FormatParagraph {
                 return Err(style_unreadable("style", style, &fault));
             }
             if !env.paragraph_style_exists(&env.read_model(), style) {
-                return Err(reject("not_found", "style", format!("style {} is not a declared paragraph style — paragraph.format requires an existing paragraph style", gostd::fmt::q(style))));
+                return Err(reject(
+                    "not_found",
+                    "style",
+                    format!(
+                        "style {} is not a declared paragraph style — paragraph.format requires an existing paragraph style",
+                        gostd::fmt::q(style)
+                    ),
+                ));
             }
         }
         let mut seen = HashSet::with_capacity(self.at.items.len());
@@ -373,7 +424,8 @@ impl FormatParagraph {
             self.format_one(env, at).map_err(|err| {
                 amend_rejection(err, |r| {
                     if r.field == "at" && self.at.list {
-                        r.field = cli::index("at", self.at.origins.get(i).copied().unwrap_or(i as i64));
+                        r.field =
+                            cli::index("at", self.at.origins.get(i).copied().unwrap_or(i as i64));
                     }
                 })
             })?;
@@ -382,26 +434,50 @@ impl FormatParagraph {
     }
 
     /// formatOne applies the same direct or tracked change used by scalar plans.
-    pub(crate) fn format_one(&self, env: &Env, at: &ParagraphAddress) -> std::result::Result<(), gostd::Error> {
-        let (part, p, id) = env.story_paragraph(at, Stories(STORY_CHROME.0 | STORY_NOTE.0), "paragraph.format")?;
-        if docx_model::child_w(p, "pPr").is_some_and(|ppr| docx_model::child_w(ppr, "pPrChange").is_some()) {
-            return Err(reject("operation_failed", "at", format!("blocked in paragraph {id}: the paragraph already has a pending format change (w:pPrChange) — incompatible with a new change; accept or reject it before formatting again")));
+    pub(crate) fn format_one(
+        &self,
+        env: &Env,
+        at: &ParagraphAddress,
+    ) -> std::result::Result<(), gostd::Error> {
+        let (part, p, id) = env.story_paragraph(
+            at,
+            Stories(STORY_CHROME.0 | STORY_NOTE.0),
+            "paragraph.format",
+        )?;
+        if docx_model::child_w(p, "pPr")
+            .is_some_and(|ppr| docx_model::child_w(ppr, "pPrChange").is_some())
+        {
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "blocked in paragraph {id}: the paragraph already has a pending format change (w:pPrChange) — incompatible with a new change; accept or reject it before formatting again"
+                ),
+            ));
         }
         let cur = read_p_pr(p);
         let mut want = self.target(&cur, docx_model::is_strict(p));
         self.check_stored(&cur)?;
         let mut chars = Vec::new();
-        if self.indent_left.is_some() || self.indent_right.is_some() || self.first_line_indent.is_some() {
-            chars = docx_view::load_styles(&env.read_model()).inherited_indent_chars(want.style.as_deref().unwrap_or(""), want.style.is_some());
+        if self.indent_left.is_some()
+            || self.indent_right.is_some()
+            || self.first_line_indent.is_some()
+        {
+            chars = docx_view::load_styles(&env.read_model())
+                .inherited_indent_chars(want.style.as_deref().unwrap_or(""), want.style.is_some());
             self.cancel_chars(&mut want, &chars, docx_model::is_strict(p));
         }
         if want.equal(&cur) {
             return Ok(());
         }
-        let h = env.work().core().range(&part, &format!("paragraph {id}"), p, p)?;
+        let h = env
+            .work()
+            .core()
+            .range(&part, &format!("paragraph {id}"), p, p)?;
         let ppr = h.ensure_in(p, &docx_edit::w("pPr"))?;
-        env.reviser().property(&h, ppr, &mut || apply_p_pr(&h, ppr, &cur, &want, &chars))?;
-        Ok(())
+        env.reviser()
+            .property(&h, ppr, &mut || apply_p_pr(&h, ppr, &cur, &want, &chars))?;
+        env.sync_adoption(&part, p)
     }
 }
 
@@ -414,7 +490,13 @@ impl FormatParagraph {
 /// it (otherIndentForms). Each margin is written only when it changes,
 /// so the other keeps its form, under the name the part's conformance
 /// class gives it (model.Side: w:start and w:end in a Strict part).
-pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want: &PprState, chars: &[String]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn apply_p_pr(
+    h: &ooxml_edit::Handle,
+    ppr: Node,
+    cur: &PprState,
+    want: &PprState,
+    chars: &[String],
+) -> std::result::Result<(), gostd::Error> {
     /// Value is what an attribute is set to; None removes it.
     enum Value<'a> {
         Length(i64),
@@ -441,7 +523,9 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
                 Value::None => {
                     let mut last = Ok(());
                     for x in c.attrs() {
-                        if x.name == *name || x.name.strip_suffix(name).is_some_and(|p| p.ends_with(':')) {
+                        if x.name == *name
+                            || x.name.strip_suffix(name).is_some_and(|p| p.ends_with(':'))
+                        {
                             last = h.remove_node_attr(c, x.name);
                         }
                     }
@@ -469,7 +553,10 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
     }
     if !eq_i(cur.first_line.as_ref(), want.first_line.as_ref())
         || !eq_i(cur.hanging.as_ref(), want.hanging.as_ref())
-        || !eq_i(cur.first_line_chars.as_ref(), want.first_line_chars.as_ref())
+        || !eq_i(
+            cur.first_line_chars.as_ref(),
+            want.first_line_chars.as_ref(),
+        )
         || !eq_i(cur.hanging_chars.as_ref(), want.hanging_chars.as_ref())
     {
         set(
@@ -486,7 +573,10 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
         set("ind", &[(docx_model::side(ppr, "left"), length(want.left))])?;
     }
     if !eq_i(cur.right.as_ref(), want.right.as_ref()) || cur.right_forms != want.right_forms {
-        set("ind", &[(docx_model::side(ppr, "right"), length(want.right))])?;
+        set(
+            "ind",
+            &[(docx_model::side(ppr, "right"), length(want.right))],
+        )?;
     }
     if !eq_i(cur.space_before.as_ref(), want.space_before.as_ref())
         || !eq_i(cur.space_after.as_ref(), want.space_after.as_ref())
@@ -499,7 +589,10 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
                 ("before", length(want.space_before)),
                 ("after", length(want.space_after)),
                 ("line", length(want.line)),
-                ("lineRule", want.line_rule.as_deref().map_or(Value::None, Value::Text)),
+                (
+                    "lineRule",
+                    want.line_rule.as_deref().map_or(Value::None, Value::Text),
+                ),
             ],
         )?;
     }
@@ -512,10 +605,14 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
 pub(crate) fn qname(n: impl Into<Option<Node>>, local: &str) -> String {
     if let Some(n) = n.into() {
         if docx_edit::wml().has(n)
-            && let Some(p) = n.lookup_namespace(n.space()).filter(|p| !p.is_empty()) {
-                return format!("{p}:{local}");
-            }
-        if let Some(p) = n.lookup_namespace(docx_model::NSW).filter(|p| !p.is_empty()) {
+            && let Some(p) = n.lookup_namespace(n.space()).filter(|p| !p.is_empty())
+        {
+            return format!("{p}:{local}");
+        }
+        if let Some(p) = n
+            .lookup_namespace(docx_model::NSW)
+            .filter(|p| !p.is_empty())
+        {
             return format!("{p}:{local}");
         }
     }

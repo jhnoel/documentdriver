@@ -6,6 +6,5 @@ edition.workspace = true
 [dependencies]
 gostd = { path = "../gostd" }
 
-[features]
-# Reads the fonts from files instead of holding them.
-external = []
+[lints]
+workspace = true

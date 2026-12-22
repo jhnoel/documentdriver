@@ -15,7 +15,13 @@ impl Env {
     /// a private copy); once those are used up it is next's (the allocator
     /// of the paragraph's part). owns reports whether a target is one of p's
     /// own links not yet used (build.Options.OwnLink).
-    pub(crate) fn reusing_links(self: &Rc<Self>, reads: &PartReads, p: Node, next: docx_build::LinkFn, declare: bool) -> std::result::Result<(docx_build::LinkFn, docx_build::TextCheckFn), gostd::Error> {
+    pub(crate) fn reusing_links(
+        self: &Rc<Self>,
+        reads: &PartReads,
+        p: Node,
+        next: docx_build::LinkFn,
+        declare: bool,
+    ) -> std::result::Result<(docx_build::LinkFn, docx_build::TextCheckFn), gostd::Error> {
         let by_id = reads.links()?;
         let mut queue: HashMap<String, VecDeque<String>> = HashMap::new();
         p.walk(&mut |n| {
@@ -23,7 +29,10 @@ impl Env {
                 && let Some(id) = docx_model::attr(n, "id")
                 && let Some(target) = by_id.get(&*id)
             {
-                queue.entry(target.clone()).or_default().push_back(id.into_owned());
+                queue
+                    .entry(target.clone())
+                    .or_default()
+                    .push_back(id.into_owned());
             }
             true
         });
@@ -31,7 +40,10 @@ impl Env {
         let unused = queue.clone();
         let (env, part) = (self.clone(), reads.part.clone());
         let alloc = move |target: &str| {
-            let id = queue.borrow_mut().get_mut(target).and_then(VecDeque::pop_front);
+            let id = queue
+                .borrow_mut()
+                .get_mut(target)
+                .and_then(VecDeque::pop_front);
             let Some(id) = id else {
                 return next(target);
             };
@@ -40,7 +52,12 @@ impl Env {
             }
             Ok(id)
         };
-        let owns = move |target: &str| unused.borrow().get(target).is_some_and(|ids| !ids.is_empty());
+        let owns = move |target: &str| {
+            unused
+                .borrow()
+                .get(target)
+                .is_some_and(|ids| !ids.is_empty())
+        };
         Ok((Rc::new(alloc), Rc::new(owns)))
     }
 }

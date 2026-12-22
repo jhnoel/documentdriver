@@ -5,34 +5,58 @@ use std::rc::Rc;
 /// GroupCreateSpec is group.create: wrap shapes of one container in a
 /// new group, as pptx's group.create does and as Visio's Group command
 /// writes it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupCreateSpec {
-    #[tag(json = "at", doc = "The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).")]
+    #[tag(
+        json = "at",
+        doc = "The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group)."
+    )]
     pub at: Vec<String>,
-    #[tag(json = "as,omitempty", plan = "optional", doc = "A name for the new group; later operations write $name for it.")]
+    #[tag(
+        json = "as,omitempty",
+        plan = "optional",
+        doc = "A name for the new group; later operations write $name for it."
+    )]
     pub as_: String,
-    #[tag(json = "name,omitempty", plan = "optional", doc = "The group's name, as read shows name.")]
+    #[tag(
+        json = "name,omitempty",
+        plan = "optional",
+        doc = "The group's name, as read shows name."
+    )]
     pub name: Option<String>,
 }
 
 impl Runner for GroupCreateSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        units: &str,
+        ids: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         self.run(ws, aliases, units, ids)
     }
 }
 
 /// GroupUngroupSpec is group.ungroup: move a group's children into its
 /// container and remove the group.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupUngroupSpec {
-    #[tag(json = "at", doc = "A group address as read shows it (page0/s3), or $name.")]
+    #[tag(
+        json = "at",
+        doc = "A group address as read shows it (page0/s3), or $name."
+    )]
     pub at: String,
 }
 
 impl Runner for GroupUngroupSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        units: &str,
+        ids: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         self.run(ws, aliases, units, ids)
     }
 }
@@ -40,9 +64,15 @@ impl Runner for GroupUngroupSpec {
 impl GroupCreateSpec {
     /// DecodePlan implements cli.PlanDecoder for group.create.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        decode_members(v, path, d, &[need("at"), may("as"), may("name").xml()], &mut |name, v, path, d| {
-            self.decode_field(name, v, path, d);
-        });
+        decode_members(
+            v,
+            path,
+            d,
+            &[need("at"), may("as"), may("name").xml()],
+            &mut |name, v, path, d| {
+                self.decode_field(name, v, path, d);
+            },
+        );
     }
 }
 
@@ -55,7 +85,9 @@ impl Checker for GroupCreateSpec {
         let mut seen = std::collections::HashSet::new();
         for (i, a) in self.at.iter().enumerate() {
             let field = format!("at[{i}]");
-            if let Some((msg, _)) = need_address(a, &field, "a shape address", &[vsdx_vsd::KIND_SHAPE]) {
+            if let Some((msg, _)) =
+                need_address(a, &field, "a shape address", &[vsdx_vsd::KIND_SHAPE])
+            {
                 return Some((msg, field));
             }
             if !seen.insert(a) {

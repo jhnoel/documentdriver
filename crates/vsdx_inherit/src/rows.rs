@@ -19,13 +19,21 @@ impl Resolver {
     /// rows a Del="1" removes left out. Property rows are matched by name,
     /// indexed rows by IX. Chunk H3.
     pub fn rows(&self, s: Option<&Shape>, section: &str) -> Vec<Row> {
-        let Some(s) = s.filter(|_| !section.is_empty()) else { return Vec::new() };
+        let Some(s) = s.filter(|_| !section.is_empty()) else {
+            return Vec::new();
+        };
         let master = self.master_shape(Some(s));
         let own_sheet = s.own_sheet();
         let master_sheet = master.as_ref().and_then(|m| m.own_sheet());
         let mut m = RowMerger {
-            own_rows: own_sheet.as_ref().map(|sh| sh.rows(section)).unwrap_or_default(),
-            master_rows: master_sheet.as_ref().map(|sh| sh.rows(section)).unwrap_or_default(),
+            own_rows: own_sheet
+                .as_ref()
+                .map(|sh| sh.rows(section))
+                .unwrap_or_default(),
+            master_rows: master_sheet
+                .as_ref()
+                .map(|sh| sh.rows(section))
+                .unwrap_or_default(),
             ..Default::default()
         };
         m.rows.reserve(m.own_rows.len() + m.master_rows.len());
@@ -85,7 +93,13 @@ pub(crate) struct RowMaps {
 impl RowMerger {
     /// add merges keys, from src with origin, into the list, skipping keys
     /// a blocker (a sheet above src) deletes. Chunk H3.
-    pub(crate) fn add(&mut self, keys: &[Key], origin: Origin, src: &Sheet, blockers: &[Rc<Sheet>]) {
+    pub(crate) fn add(
+        &mut self,
+        keys: &[Key],
+        origin: Origin,
+        src: &Sheet,
+        blockers: &[Rc<Sheet>],
+    ) {
         for key in keys {
             if self.blocked_has(key) {
                 continue;
@@ -140,7 +154,10 @@ impl RowMerger {
     /// appendRow lists key with origin at the end of the list, switching to
     /// a map for the seen keys when the list grows past the threshold.
     pub(crate) fn append_row(&mut self, key: &Key, origin: Origin) {
-        self.rows.push(Row { key: key.clone(), origin });
+        self.rows.push(Row {
+            key: key.clone(),
+            origin,
+        });
         if let Some(maps) = &mut self.maps {
             maps.seen.insert(key.clone(), self.rows.len() - 1);
         } else if self.rows.len() > MERGE_MAP_THRESHOLD {
@@ -153,7 +170,12 @@ impl RowMerger {
     /// threshold, so a merge past it stays linear in its rows.
     pub(crate) fn build_maps(&mut self) {
         self.maps = Some(RowMaps {
-            seen: self.rows.iter().enumerate().map(|(i, row)| (row.key.clone(), i)).collect(),
+            seen: self
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(i, row)| (row.key.clone(), i))
+                .collect(),
             blocked: self.blocked.iter().cloned().collect(),
         });
     }

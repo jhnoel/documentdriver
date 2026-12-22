@@ -6,8 +6,7 @@ use std::collections::HashSet;
 /// row name ("" for the default Row_<n>, n its 1-based place in the
 /// list), the six text cells ("" writes an empty cell) and the three
 /// boolean cells.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct HyperlinkSpec {
     #[tag(go = "Name")]
     pub name: String,
@@ -62,9 +61,19 @@ pub(crate) static HYPERLINK_FIELDS: &[&str] = &[
 /// runs, setHyperlinks, rulings R5) and a text with a control character
 /// or one XML cannot store are invalid_operation faults at the member,
 /// all reported together.
-pub(crate) fn decode_hyperlinks(v: &cli::Value, path: &str, d: &mut cli::Decoder, is_new: bool) -> Option<Vec<HyperlinkSpec>> {
+pub(crate) fn decode_hyperlinks(
+    v: &cli::Value,
+    path: &str,
+    d: &mut cli::Decoder,
+    is_new: bool,
+) -> Option<Vec<HyperlinkSpec>> {
     if v.kind != cli::Kind::Array {
-        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an array of hyperlink objects, found {}", v.kind));
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            format!("expected an array of hyperlink objects, found {}", v.kind),
+        );
         return None;
     }
     let mut out = Vec::with_capacity(v.items.len());
@@ -73,7 +82,12 @@ pub(crate) fn decode_hyperlinks(v: &cli::Value, path: &str, d: &mut cli::Decoder
         let ip = cli::index(path, i as i64);
         let mut h = HyperlinkSpec::default();
         if item.kind != cli::Kind::Object {
-            d.fail(cli::CODE_INVALID_PLAN, &ip, &**item, format!("expected a hyperlink object, found {}", item.kind));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                &ip,
+                &**item,
+                format!("expected a hyperlink object, found {}", item.kind),
+            );
             out.push(h);
             continue;
         }
@@ -83,12 +97,20 @@ pub(crate) fn decode_hyperlinks(v: &cli::Value, path: &str, d: &mut cli::Decoder
                 "name" => {
                     d.value(&m.value, &fp, &mut h.name);
                     if !cli::valid_alias(&h.name) {
-                        let e = cli::err!(cli::CODE_INVALID_OPERATION, &fp, "name {}: want ASCII letters, digits and _, not starting with a digit", q(&h.name));
+                        let e = cli::err!(
+                            cli::CODE_INVALID_OPERATION,
+                            &fp,
+                            "name {}: want ASCII letters, digits and _, not starting with a digit",
+                            q(&h.name)
+                        );
                         d.add(e, &*m.value);
                     }
                 }
                 "address" => {
-                    if decode_link_text(&m.value, &fp, &m.key, d, &mut h.address) && is_new && !new_address_ok(&h.address) {
+                    if decode_link_text(&m.value, &fp, &m.key, d, &mut h.address)
+                        && is_new
+                        && !new_address_ok(&h.address)
+                    {
                         d.add(address_error(&fp, &h.address), &*m.value);
                     }
                 }
@@ -112,13 +134,23 @@ pub(crate) fn decode_hyperlinks(v: &cli::Value, path: &str, d: &mut cli::Decoder
                 "invisible" => d.value(&m.value, &fp, &mut h.invisible),
                 _ => {
                     let e = cli::err!(cli::CODE_INVALID_PLAN, &fp, "unknown field {}", q(&m.key));
-                    d.add(e.with_hint(format!("fields: {}", HYPERLINK_FIELDS.join(", "))), &*m.value);
+                    d.add(
+                        e.with_hint(format!("fields: {}", HYPERLINK_FIELDS.join(", "))),
+                        &*m.value,
+                    );
                 }
             }
         }
         let name = hyperlink_row_name(&h, i as i64);
         if names.contains(&name) {
-            d.add(cli::err!(cli::CODE_INVALID_OPERATION, &ip, "hyperlink row {name} is given twice"), &**item);
+            d.add(
+                cli::err!(
+                    cli::CODE_INVALID_OPERATION,
+                    &ip,
+                    "hyperlink row {name} is given twice"
+                ),
+                &**item,
+            );
         }
         names.insert(name);
         out.push(h);
@@ -132,14 +164,28 @@ pub(crate) fn decode_hyperlinks(v: &cli::Value, path: &str, d: &mut cli::Decoder
 /// control character (a link must not hide them), both
 /// invalid_operation at the member. It reports whether the member is
 /// free of faults.
-pub(crate) fn decode_link_text(v: &cli::Value, path: &str, name: &str, d: &mut cli::Decoder, dst: &mut String) -> bool {
+pub(crate) fn decode_link_text(
+    v: &cli::Value,
+    path: &str,
+    name: &str,
+    d: &mut cli::Decoder,
+    dst: &mut String,
+) -> bool {
     let n = d.errs().len();
     d.value(v, path, dst);
     if d.errs().len() > n || !d.xml_text(v, path, name) {
         return false;
     }
     if dst.chars().any(gostd::unicode::is_control) {
-        d.add(cli::err!(cli::CODE_INVALID_OPERATION, path, "{} has a control character", q(dst)), v);
+        d.add(
+            cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                path,
+                "{} has a control character",
+                q(dst)
+            ),
+            v,
+        );
         return false;
     }
     true
@@ -180,7 +226,13 @@ mod tests {
     /// The rule for a new hyperlink address, row by row.
     #[test]
     fn new_address() {
-        for ok in ["", "https://example.com/a?b=c", "HTTP://EXAMPLE.COM", "tel:+1-555-0100", "  https://example.com"] {
+        for ok in [
+            "",
+            "https://example.com/a?b=c",
+            "HTTP://EXAMPLE.COM",
+            "tel:+1-555-0100",
+            "  https://example.com",
+        ] {
             assert!(new_address_ok(ok), "{ok}");
         }
         for bad in [

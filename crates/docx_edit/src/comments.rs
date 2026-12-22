@@ -4,8 +4,9 @@ use gostd::path;
 use gostd::strconv::parse_uint;
 use gostd::strings::{to_lower, to_upper};
 use ooxml_ctypes::{
-    CT_WORDPROCESSINGML_COMMENTS, CT_WORDPROCESSINGML_COMMENTS_EXTENDED, CT_WORDPROCESSINGML_COMMENTS_EXTENSIBLE,
-    CT_WORDPROCESSINGML_COMMENTS_IDS, REL_COMMENTS, REL_COMMENTS_EXTENDED, REL_COMMENTS_EXTENSIBLE, REL_COMMENTS_IDS,
+    CT_WORDPROCESSINGML_COMMENTS, CT_WORDPROCESSINGML_COMMENTS_EXTENDED,
+    CT_WORDPROCESSINGML_COMMENTS_EXTENSIBLE, CT_WORDPROCESSINGML_COMMENTS_IDS, REL_COMMENTS,
+    REL_COMMENTS_EXTENDED, REL_COMMENTS_EXTENSIBLE, REL_COMMENTS_IDS,
 };
 use ooxml_edit::NS;
 use ooxml_tree::{Kind, Node};
@@ -31,17 +32,35 @@ use std::sync::LazyLock;
 
 /// Comment-part namespace families.
 pub fn w15() -> &'static NS {
-    static V: LazyLock<NS> = LazyLock::new(|| ns(&["http://schemas.microsoft.com/office/word/2012/wordml"], "w15", ""));
+    static V: LazyLock<NS> = LazyLock::new(|| {
+        ns(
+            &["http://schemas.microsoft.com/office/word/2012/wordml"],
+            "w15",
+            "",
+        )
+    });
     &V
 }
 
 pub fn w16_cid() -> &'static NS {
-    static V: LazyLock<NS> = LazyLock::new(|| ns(&["http://schemas.microsoft.com/office/word/2016/wordml/cid"], "w16cid", ""));
+    static V: LazyLock<NS> = LazyLock::new(|| {
+        ns(
+            &["http://schemas.microsoft.com/office/word/2016/wordml/cid"],
+            "w16cid",
+            "",
+        )
+    });
     &V
 }
 
 pub fn w16_cex() -> &'static NS {
-    static V: LazyLock<NS> = LazyLock::new(|| ns(&["http://schemas.microsoft.com/office/word/2018/wordml/cex"], "w16cex", ""));
+    static V: LazyLock<NS> = LazyLock::new(|| {
+        ns(
+            &["http://schemas.microsoft.com/office/word/2018/wordml/cex"],
+            "w16cex",
+            "",
+        )
+    });
     &V
 }
 
@@ -123,7 +142,11 @@ impl Workspace {
     /// It declares what it changes.
     pub fn ensure_comment_parts(&self) -> gostd::Result<CommentParts> {
         let mut cp = self.comment_parts()?;
-        if cp.comments.is_empty() || cp.extended.is_empty() || cp.ids.is_empty() || cp.extensible.is_empty() {
+        if cp.comments.is_empty()
+            || cp.extended.is_empty()
+            || cp.ids.is_empty()
+            || cp.extensible.is_empty()
+        {
             // Parts must be added: refuse up front, before any change, when
             // the content types stream cannot register them.
             self.pkg.registers_types()?;
@@ -134,7 +157,10 @@ impl Workspace {
             if slot.is_empty() {
                 let name = path::join(&[&dir, k.file]);
                 if self.pkg.has(&name) {
-                    gostd::bail!("edit: {name} exists but the document does not relate to it as {}", ooxml_ctypes::last(k.rel));
+                    gostd::bail!(
+                        "edit: {name} exists but the document does not relate to it as {}",
+                        ooxml_ctypes::last(k.rel)
+                    );
                 }
                 self.add_part(k.rel, k.ct, &name, k.empty)?;
                 *slot = name;
@@ -159,7 +185,9 @@ impl Workspace {
             return Ok(Vec::new());
         }
         let root = self.tree(part)?.root();
-        Ok(root.map_or_else(Vec::new, |r| r.elements_seq().filter(|&c| is_local(c, local)).collect()))
+        Ok(root.map_or_else(Vec::new, |r| {
+            r.elements_seq().filter(|&c| is_local(c, local)).collect()
+        }))
     }
 }
 
@@ -211,7 +239,12 @@ impl Workspace {
     /// many paragraphs to a story other than the main document (a note per
     /// footnote) pays for one scan.
     pub fn package_para_ids(&self) -> Rc<dyn Fn() -> gostd::Result<String>> {
-        let mut occupied: HashSet<u64> = self.ids.borrow().values().filter_map(|id| parse_uint(&id.id, 16, 64).ok()).collect();
+        let mut occupied: HashSet<u64> = self
+            .ids
+            .borrow()
+            .values()
+            .filter_map(|id| parse_uint(&id.id, 16, 64).ok())
+            .collect();
         for name in self.pkg.names() {
             if !to_lower(&name).ends_with(".xml") || !self.pkg.is_xml(&name) {
                 continue;
@@ -231,7 +264,9 @@ impl Workspace {
                 true
             });
         }
-        let first = occupied.iter().fold(1u64, |cand, v| cand.max(v.wrapping_add(1)));
+        let first = occupied
+            .iter()
+            .fold(1u64, |cand, v| cand.max(v.wrapping_add(1)));
         let state = RefCell::new((first, occupied));
         Rc::new(move || {
             let mut state = state.borrow_mut();
@@ -303,8 +338,17 @@ impl Workspace {
     /// operation's.
     pub fn add_comment_records(&self, c: &NewComment) -> gostd::Result<()> {
         let mut cp = self.ensure_comment_parts()?;
-        let space = if c.text.starts_with(' ') || c.text.ends_with(' ') { " xml:space=\"preserve\"" } else { "" };
-        let (id, para, durable, date) = (esc(&c.id), esc(&c.para_id), esc(&c.durable_id), esc(&c.date));
+        let space = if c.text.starts_with(' ') || c.text.ends_with(' ') {
+            " xml:space=\"preserve\""
+        } else {
+            ""
+        };
+        let (id, para, durable, date) = (
+            esc(&c.id),
+            esc(&c.para_id),
+            esc(&c.durable_id),
+            esc(&c.date),
+        );
         let mut comment = format!(
             "<w:comment w:id=\"{id}\" w:author=\"{}\" w:date=\"{date}\" w:initials=\"{}\">\
              <w:p w14:paraId=\"{para}\"><w:pPr><w:pStyle w:val=\"CommentText\"/></w:pPr>\
@@ -323,13 +367,17 @@ impl Workspace {
             format!("<w16cex:commentExtensible w16cex:durableId=\"{durable}\" w16cex:dateUtc=\"{date}\"/>").into_bytes(),
         ];
         let families = [w14(), w15(), w16_cid(), w16_cex()];
-        let bindings: BTreeMap<String, String> =
-            families.iter().chain([&wml()]).map(|ns| (ns.prefix.to_string(), ns.uris[0].to_string())).collect();
+        let bindings: BTreeMap<String, String> = families
+            .iter()
+            .chain([&wml()])
+            .map(|ns| (ns.prefix.to_string(), ns.uris[0].to_string()))
+            .collect();
         for (i, (frag, ns)) in frags.iter().zip(families).enumerate() {
             let part = &*cp.slot(i);
             // The comments part needs w14 for the paragraph id; the others'
             // roots are in their own namespace, never ignorable.
-            self.core.ensure_root_namespace(part, ns.prefix, ns.uris[0], true)?;
+            self.core
+                .ensure_root_namespace(part, ns.prefix, ns.uris[0], true)?;
             self.append_record(part, frag, &bindings)?;
         }
         Ok(())
@@ -337,23 +385,35 @@ impl Workspace {
 
     /// append_record parses frag, one element, and inserts it at the end of
     /// part's root.
-    pub(crate) fn append_record(&self, part: &str, frag: &[u8], ns: &BTreeMap<String, String>) -> gostd::Result<()> {
+    pub(crate) fn append_record(
+        &self,
+        part: &str,
+        frag: &[u8],
+        ns: &BTreeMap<String, String>,
+    ) -> gostd::Result<()> {
         let Some(root) = self.tree(part)?.root() else {
             gostd::bail!("edit: {part} has no root element");
         };
         let nodes = self.core.parse(root, frag, ns)?;
-        self.core.insert(part, ooxml_edit::into(root), nodes[0], &[])
+        self.core
+            .insert(part, ooxml_edit::into(root), nodes[0], &[])
     }
 }
 
 /// parentAttr returns the w15:paraIdParent attribute markup for p, or empty when p is empty.
 pub(crate) fn parent_attr(p: &str) -> String {
-    if p.is_empty() { String::new() } else { format!(" w15:paraIdParent=\"{}\"", esc(p)) }
+    if p.is_empty() {
+        String::new()
+    } else {
+        format!(" w15:paraIdParent=\"{}\"", esc(p))
+    }
 }
 
 /// esc escapes &, < and quote in s for XML attribute values.
 pub(crate) fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('"', "&quot;")
 }
 
 impl Workspace {
@@ -374,25 +434,36 @@ impl Workspace {
             }
             pick
         })?;
-        self.drop_records(&cp.extended, &mut |c| is_local(c, "commentEx") && listed.contains(&to_upper(&attr_or(c, "paraId"))))?;
+        self.drop_records(&cp.extended, &mut |c| {
+            is_local(c, "commentEx") && listed.contains(&to_upper(&attr_or(c, "paraId")))
+        })?;
         self.drop_records(&cp.ids, &mut |c| {
-            let pick = is_local(c, "commentId") && listed.contains(&to_upper(&attr_or(c, "paraId")));
+            let pick =
+                is_local(c, "commentId") && listed.contains(&to_upper(&attr_or(c, "paraId")));
             if pick {
                 durable.insert(attr_or(c, "durableId"));
             }
             pick
         })?;
-        self.drop_records(&cp.extensible, &mut |c| is_local(c, "commentExtensible") && durable.contains(&attr_or(c, "durableId")))?;
+        self.drop_records(&cp.extensible, &mut |c| {
+            is_local(c, "commentExtensible") && durable.contains(&attr_or(c, "durableId"))
+        })?;
         Ok(removed)
     }
 
     /// drop_records deletes the children of part's root that pick reports
     /// true, taking them in order; part "" is one the package does not have.
-    pub(crate) fn drop_records(&self, part: &str, pick: &mut dyn FnMut(Node) -> bool) -> gostd::Result<()> {
+    pub(crate) fn drop_records(
+        &self,
+        part: &str,
+        pick: &mut dyn FnMut(Node) -> bool,
+    ) -> gostd::Result<()> {
         if part.is_empty() {
             return Ok(());
         }
-        let Some(root) = self.tree(part)?.root() else { return Ok(()) };
+        let Some(root) = self.tree(part)?.root() else {
+            return Ok(());
+        };
         for c in root.elements() {
             if pick(c) {
                 self.core.delete(part, c)?;
@@ -408,7 +479,10 @@ mod tests {
 
     #[test]
     fn attribute_values_are_escaped_once() {
-        assert_eq!(esc(r#"a&b<c>"d"&lt;"#), "a&amp;b&lt;c>&quot;d&quot;&amp;lt;");
+        assert_eq!(
+            esc(r#"a&b<c>"d"&lt;"#),
+            "a&amp;b&lt;c>&quot;d&quot;&amp;lt;"
+        );
         assert_eq!(parent_attr(""), "");
         assert_eq!(parent_attr("0000000A"), r#" w15:paraIdParent="0000000A""#);
     }
@@ -421,7 +495,12 @@ mod tests {
         }
         assert_eq!(
             [cp.comments, cp.extended, cp.ids, cp.extensible],
-            ["comments.xml", "commentsExtended.xml", "commentsIds.xml", "commentsExtensible.xml"]
+            [
+                "comments.xml",
+                "commentsExtended.xml",
+                "commentsIds.xml",
+                "commentsExtensible.xml"
+            ]
         );
     }
 }

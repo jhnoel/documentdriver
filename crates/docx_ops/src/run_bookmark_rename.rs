@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// BookmarkRename is bookmark.rename (docxdriver's bookmark_rename).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct BookmarkRename {
     #[tag(json = "at")]
     pub at: BookmarkAddress,

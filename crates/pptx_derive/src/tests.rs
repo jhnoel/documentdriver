@@ -25,7 +25,13 @@ fn pt_near(p: Pt, x: f64, y: f64) -> bool {
 
 /// An upright box in points.
 fn xf(x: f64, y: f64, w: f64, h: f64) -> Xfrm {
-    Xfrm { x: x * PT, y: y * PT, w: w * PT, h: h * PT, ..Default::default() }
+    Xfrm {
+        x: x * PT,
+        y: y * PT,
+        w: w * PT,
+        h: h * PT,
+        ..Default::default()
+    }
 }
 
 /// The root element of an XML document.
@@ -35,5 +41,8 @@ fn parse(s: &str) -> Node {
 
 /// One adjust value.
 fn adj(name: &str, fmla: &str) -> Vec<Adjust> {
-    vec![Adjust { name: name.into(), fmla: fmla.into() }]
+    vec![Adjust {
+        name: name.into(),
+        fmla: fmla.into(),
+    }]
 }

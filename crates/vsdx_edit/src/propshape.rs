@@ -22,7 +22,11 @@ pub(crate) fn prop_shape(shape_node: impl Into<Option<Node>>) -> Rc<vsdx_inherit
 /// set_master_ids sets the MasterShape of is from shape_node, and its
 /// Master from the nearest shape at or above shape_node that stores one.
 pub(crate) fn set_master_ids(is: &vsdx_inherit::Shape, shape_node: Node) {
-    let id = |n: Node, name: &str| n.attr(name).and_then(|v| parse_uint(&v, 10, 32).ok()).map(|u| u as u32);
+    let id = |n: Node, name: &str| {
+        n.attr(name)
+            .and_then(|v| parse_uint(&v, 10, 32).ok())
+            .map(|u| u as u32)
+    };
     if let Some(u) = id(shape_node, "MasterShape") {
         is.master_shape.set(u);
         is.has_m_shape.set(true);

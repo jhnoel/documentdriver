@@ -4,7 +4,11 @@ use crate::*;
 /// way read prints a length in those units: inches (in) at full
 /// precision (FormatInches), points to two decimals (geom.FormatNum).
 pub fn format_shown(v: f64, in_: bool) -> String {
-    if in_ { format_inches(v) } else { geom::format_num(v) }
+    if in_ {
+        format_inches(v)
+    } else {
+        geom::format_num(v)
+    }
 }
 
 /// ShowPoints formats pts, a length in view points, as read shows it
@@ -12,7 +16,14 @@ pub fn format_shown(v: f64, in_: bool) -> String {
 /// pts / PointsPerInch at full precision. It is the one formatter of
 /// read's lengths and of the writes' identity check (SameShown).
 pub fn show_points(pts: f64, in_: bool) -> String {
-    format_shown(if in_ { pts / POINTS_PER_INCH as f64 } else { pts }, in_)
+    format_shown(
+        if in_ {
+            pts / POINTS_PER_INCH as f64
+        } else {
+            pts
+        },
+        in_,
+    )
 }
 
 /// ShowInches formats inches, a stored length in inches (a page's
@@ -20,7 +31,14 @@ pub fn show_points(pts: f64, in_: bool) -> String {
 /// the inches at full precision (in), or geom.FormatNum of the points
 /// inches * PointsPerInch.
 pub fn show_inches(inches: f64, in_: bool) -> String {
-    format_shown(if in_ { inches } else { inches * POINTS_PER_INCH as f64 }, in_)
+    format_shown(
+        if in_ {
+            inches
+        } else {
+            inches * POINTS_PER_INCH as f64
+        },
+        in_,
+    )
 }
 
 /// SameShown reports whether v, a plan length in the plan's units

@@ -59,7 +59,11 @@ pub fn targets() -> &'static [Target] {
 /// Pairs only Excel files show are left out, so the workbook corpus never
 /// widens what docx and pptx accept.
 pub fn expected_content_types(rel: &str) -> Vec<&'static str> {
-    REL_TARGETS.iter().filter(|t| t.rel == rel && t.word + t.power_point >= MIN_FILES).map(|t| t.content_type).collect()
+    REL_TARGETS
+        .iter()
+        .filter(|t| t.rel == rel && t.word + t.power_point >= MIN_FILES)
+        .map(|t| t.content_type)
+        .collect()
 }
 
 /// MainFormat says which format a main part's content type is: the one
@@ -82,7 +86,10 @@ pub fn main_formats() -> &'static [MainFormat] {
 /// FormatOf returns the format whose main part has the content type ct,
 /// and false when no Office-authored file in the table has one like it.
 pub fn format_of(ct: &str) -> Option<&'static str> {
-    MAIN_FORMATS.iter().find(|m| m.content_type == ct).map(|m| m.format)
+    MAIN_FORMATS
+        .iter()
+        .find(|m| m.content_type == ct)
+        .map(|m| m.format)
 }
 
 /// Last returns the final path segment of a relationship type URI, which is
@@ -95,7 +102,9 @@ pub fn last(rel: &str) -> &str {
 /// transitional or the strict vocabulary: they differ only before the last
 /// segment. want is a Rel constant.
 pub fn is(actual: &str, want: &str) -> bool {
-    actual.strip_suffix(last(want)).is_some_and(|p| p.ends_with('/'))
+    actual
+        .strip_suffix(last(want))
+        .is_some_and(|p| p.ends_with('/'))
 }
 
 /// Rebase returns the type of a sibling relationship in the same
@@ -103,5 +112,7 @@ pub fn is(actual: &str, want: &str) -> bool {
 /// type): actual's prefix up to the last segment plus the last segment of
 /// want. It reports false if actual has no prefix.
 pub fn rebase(actual: &str, want: &str) -> Option<String> {
-    actual.rsplit_once('/').map(|(vocabulary, _)| format!("{vocabulary}/{}", last(want)))
+    actual
+        .rsplit_once('/')
+        .map(|(vocabulary, _)| format!("{vocabulary}/{}", last(want)))
 }

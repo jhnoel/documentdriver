@@ -66,8 +66,14 @@ pub fn flatten(p: &Path, mut tol: f64) -> Vec<Poly> {
 pub(crate) fn append_cubic(pts: &mut Vec<Pt>, p0: Pt, p1: Pt, p2: Pt, p3: Pt, tol: f64) {
     // The control polygon's deviation bounds the curve's: n pieces
     // keep the error under tol (Wang's formula).
-    let dx = max((p0.x - 2.0 * p1.x + p2.x).abs(), (p1.x - 2.0 * p2.x + p3.x).abs());
-    let dy = max((p0.y - 2.0 * p1.y + p2.y).abs(), (p1.y - 2.0 * p2.y + p3.y).abs());
+    let dx = max(
+        (p0.x - 2.0 * p1.x + p2.x).abs(),
+        (p1.x - 2.0 * p2.x + p3.x).abs(),
+    );
+    let dy = max(
+        (p0.y - 2.0 * p1.y + p2.y).abs(),
+        (p1.y - 2.0 * p2.y + p3.y).abs(),
+    );
     let d = hypot(dx, dy);
     let mut n = 1;
     if d > 0.0 && d.is_finite() {
@@ -107,7 +113,11 @@ pub fn dash(polys: &[Poly], pattern: &[f64]) -> Path {
         }
         if pattern.is_empty() || !(total > 0.0) {
             for (i, &p) in pts.iter().enumerate() {
-                out = if i == 0 { out.move_to(p) } else { out.line_to(p) };
+                out = if i == 0 {
+                    out.move_to(p)
+                } else {
+                    out.line_to(p)
+                };
             }
             continue;
         }
@@ -143,5 +153,8 @@ pub fn dash(polys: &[Poly], pattern: &[f64]) -> Path {
 
 /// lerpPt returns a + (b-a)*t.
 pub(crate) fn lerp_pt(a: Pt, b: Pt, t: f64) -> Pt {
-    Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+    Pt {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+    }
 }

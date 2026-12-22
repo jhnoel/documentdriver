@@ -78,11 +78,19 @@ impl ModeSuite<'_> {
         let (track, direct) = (file("track"), file("direct"));
         let terr = (self.apply)(&input.path, &track, TRACK).err();
         let derr = (self.apply)(&input.path, &direct, DIRECT).err();
-        if let Some(e) = [&terr, &derr].into_iter().flatten().find(|e| !(self.refused)(e)) {
+        if let Some(e) = [&terr, &derr]
+            .into_iter()
+            .flatten()
+            .find(|e| !(self.refused)(e))
+        {
             return Err(e.to_string());
         }
         if self.class == ModeClass::OnlyDirect {
-            return if terr.is_some() { Ok(()) } else { Err("track mode applied an operation only direct mode may".into()) };
+            return if terr.is_some() {
+                Ok(())
+            } else {
+                Err("track mode applied an operation only direct mode may".into())
+            };
         }
         match (&terr, &derr) {
             (None, None) => {}
@@ -94,34 +102,54 @@ impl ModeSuite<'_> {
             ModeClass::Same => return self.same("track equals direct", &track, &direct),
             ModeClass::AcceptAuthored => {
                 let accepted = file("accepted");
-                let accept = self.accept_authored.as_ref().expect("the class needs accept_authored");
-                accept(&track, &accepted).map_err(|e| format!("accepting the authored revisions: {e}"))?;
-                self.same("direct equals accept(authored) of track", &accepted, &direct)?;
+                let accept = self
+                    .accept_authored
+                    .as_ref()
+                    .expect("the class needs accept_authored");
+                accept(&track, &accepted)
+                    .map_err(|e| format!("accepting the authored revisions: {e}"))?;
+                self.same(
+                    "direct equals accept(authored) of track",
+                    &accepted,
+                    &direct,
+                )?;
             }
             _ => {}
         }
         let (rt, ri) = (file("rejected-track"), file("rejected-input"));
-        (self.settle)(&track, &rt, false).map_err(|e| format!("rejecting the tracked output: {e}"))?;
+        (self.settle)(&track, &rt, false)
+            .map_err(|e| format!("rejecting the tracked output: {e}"))?;
         (self.settle)(&input.path, &ri, false).map_err(|e| format!("rejecting the input: {e}"))?;
         self.same("reject-all(track) equals reject-all(input)", &rt, &ri)
     }
 
     /// one_mode judges a refusal err in mode alone.
     fn one_mode(&self, mode: &str, err: &Error) -> std::result::Result<(), String> {
-        if self.guarded.as_ref().is_some_and(|g| g(mode, err)) { Ok(()) } else { Err(format!("refused in {mode} mode only: {err}")) }
+        if self.guarded.as_ref().is_some_and(|g| g(mode, err)) {
+            Ok(())
+        } else {
+            Err(format!("refused in {mode} mode only: {err}"))
+        }
     }
 
     /// same fails unless the documents at a and b project the same.
     fn same(&self, law: &str, a: &str, b: &str) -> std::result::Result<(), String> {
         let show = |p: &str| (self.project)(p).map_err(|e| format!("{law}: {e}"));
         let (a, b) = (show(a)?, show(b)?);
-        if a == b { Ok(()) } else { Err(format!("{law}: {}", first_diff(&a, &b))) }
+        if a == b {
+            Ok(())
+        } else {
+            Err(format!("{law}: {}", first_diff(&a, &b)))
+        }
     }
 }
 
 /// first_diff describes where two projections first differ.
 fn first_diff(a: &str, b: &str) -> String {
     let i = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
-    let near = |s: &str| String::from_utf8_lossy(&s.as_bytes()[i.saturating_sub(60)..s.len().min(i + 60)]).into_owned();
+    let near = |s: &str| {
+        String::from_utf8_lossy(&s.as_bytes()[i.saturating_sub(60)..s.len().min(i + 60)])
+            .into_owned()
+    };
     format!("differ at {i}: {:?} vs {:?}", near(a), near(b))
 }

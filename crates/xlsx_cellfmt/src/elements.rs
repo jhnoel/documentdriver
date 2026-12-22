@@ -63,8 +63,17 @@ pub(crate) fn parse(s: &str) -> std::result::Result<Element<'_>, gostd::Error> {
     if end != s.len() as i64 {
         return Err(err_syntax());
     }
-    let inner = if tok.kind == xmlscan::Kind::StartTag { &s[tok.end as usize..content_end as usize] } else { "" };
-    Ok(Element { src: s, tok, local: tok.local(s), inner })
+    let inner = if tok.kind == xmlscan::Kind::StartTag {
+        &s[tok.end as usize..content_end as usize]
+    } else {
+        ""
+    };
+    Ok(Element {
+        src: s,
+        tok,
+        local: tok.local(s),
+        inner,
+    })
 }
 
 impl<'a> Element<'a> {
@@ -97,16 +106,24 @@ impl<'a> Element<'a> {
 /// namespaces are ignored; both main namespaces are read, and Strict
 /// says which.
 pub fn read_lists(root: Node) -> Lists {
-    let mut l = Lists { strict: root.space() == xlsx_sml::NS_STRICT, ..Default::default() };
+    let mut l = Lists {
+        strict: root.space() == xlsx_sml::NS_STRICT,
+        ..Default::default()
+    };
     if let Some(c) = xlsx_sml::main_child(root, "numFmts") {
         for n in c.elements_seq() {
             if !xlsx_sml::is_main(n.space()) || n.local() != "numFmt" {
                 continue;
             }
-            let Ok(id) = gostd::strconv::parse_uint(&n.attr("numFmtId").unwrap_or_default(), 10, 32) else {
+            let Ok(id) =
+                gostd::strconv::parse_uint(&n.attr("numFmtId").unwrap_or_default(), 10, 32)
+            else {
                 continue;
             };
-            l.num_fmts.insert(id as i64, n.attr("formatCode").unwrap_or_default().into_owned());
+            l.num_fmts.insert(
+                id as i64,
+                n.attr("formatCode").unwrap_or_default().into_owned(),
+            );
         }
     }
     l.fonts = l.member_bytes(root, "fonts", "font");
@@ -126,7 +143,12 @@ impl Lists {
     /// is its Fallback's members). When the entries cannot be indexed it
     /// names the container in l.Ambiguous (the first such) and returns the
     /// entries before the AlternateContent.
-    pub(crate) fn member_bytes(&mut self, root: Node, container: &str, member: &str) -> Vec<String> {
+    pub(crate) fn member_bytes(
+        &mut self,
+        root: Node,
+        container: &str,
+        member: &str,
+    ) -> Vec<String> {
         let Some(c) = xlsx_sml::main_child(root, container) else {
             return Vec::new();
         };
@@ -140,5 +162,8 @@ impl Lists {
 
 /// nodeBytes returns the stored bytes of each of nodes, in order.
 pub(crate) fn node_bytes(nodes: &[Node]) -> Vec<String> {
-    nodes.iter().map(|n| gostd::fmt::s_bytes(&n.bytes())).collect()
+    nodes
+        .iter()
+        .map(|n| gostd::fmt::s_bytes(&n.bytes()))
+        .collect()
 }

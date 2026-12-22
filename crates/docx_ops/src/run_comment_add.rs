@@ -4,8 +4,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// CommentAdd is comment.add (docxdriver's comment_add).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentAdd {
     #[tag(json = "at")]
     pub at: ParagraphAddress,
@@ -65,7 +64,11 @@ impl Env {
                 Ok(_) => root_fault(name, None, "root element"),
                 Err(err) => root_fault(name, Some(&err), "root element"),
             };
-            return Err(unreadable("", "no comment can be added: the document's comments cannot be read", &fault));
+            return Err(unreadable(
+                "",
+                "no comment can be added: the document's comments cannot be read",
+                &fault,
+            ));
         }
         if missing {
             ws.package().registers_types().map_err(|err| {
@@ -84,10 +87,18 @@ impl CommentAdd {
     /// anchor returns the span the comment covers (typed.rs comment_add_typed):
     /// one match of select in the paragraph's final view (with occurrence),
     /// or the whole paragraph, deleted text included, when there is none.
-    pub(crate) fn anchor(&self, p: Node, id: &str) -> std::result::Result<docx_span::Span, gostd::Error> {
+    pub(crate) fn anchor(
+        &self,
+        p: Node,
+        id: &str,
+    ) -> std::result::Result<docx_span::Span, gostd::Error> {
         let para = docx_span::read(p);
         let Some(sel) = &self.select else {
-            return Ok(docx_span::Span { para: p, start: 0, end: para.len() });
+            return Ok(docx_span::Span {
+                para: p,
+                start: 0,
+                end: para.len(),
+            });
         };
         let matches = para.find(docx_model::View::Current, sel);
         let current = gostd::fmt::q(&para.text(docx_model::View::Current));
@@ -97,7 +108,9 @@ impl CommentAdd {
             return Err(reject(
                 "not_found",
                 "select",
-                format!("blocked in paragraph {id}: select matched nothing (current visible text: {current}){clause}"),
+                format!(
+                    "blocked in paragraph {id}: select matched nothing (current visible text: {current}){clause}"
+                ),
             ));
         }
         if let Some(Whole(occurrence)) = self.occurrence {
@@ -107,7 +120,9 @@ impl CommentAdd {
                 None => Err(reject(
                     "not_found",
                     "occurrence",
-                    format!("blocked in paragraph {id}: occurrence {occurrence} is out of range: select matched {n} times in this paragraph"),
+                    format!(
+                        "blocked in paragraph {id}: occurrence {occurrence} is out of range: select matched {n} times in this paragraph"
+                    ),
                 )),
             };
         }
@@ -115,7 +130,9 @@ impl CommentAdd {
             let err = reject(
                 "ambiguous",
                 "select",
-                format!("blocked in paragraph {id}: select matched {n} times in this paragraph — pass occurrence (1-based) or extend select with more context (current visible text: {current})"),
+                format!(
+                    "blocked in paragraph {id}: select matched {n} times in this paragraph — pass occurrence (1-based) or extend select with more context (current visible text: {current})"
+                ),
             );
             return Err(with_matches(err, n as i64));
         }
@@ -160,13 +177,16 @@ impl CommentAdd {
             )
         })?;
         if self.select.is_some()
-            && let Some((label, _)) = iso.blocker() {
-                return Err(reject(
-                    "operation_failed",
-                    "select",
-                    format!("blocked in paragraph {id}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before commenting on this content"),
-                ));
-            }
+            && let Some((label, _)) = iso.blocker()
+        {
+            return Err(reject(
+                "operation_failed",
+                "select",
+                format!(
+                    "blocked in paragraph {id}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before commenting on this content"
+                ),
+            ));
+        }
         let cid = ws.comment_id()?;
         if pristine && p.modified() {
             let split = gostd::unicode::utf8::lossy(&p.bytes());
@@ -204,28 +224,51 @@ impl CommentAdd {
 /// stand, inside hyperlinks and revision wrappers too, and its reference
 /// run after the range end at the paragraph's level: a reference inside a
 /// hyperlink or a revision wrapper would be linked or revised with it.
-pub(crate) fn place_anchor(h: &ooxml_edit::Handle, p: Node, units: &[Node], cid: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn place_anchor(
+    h: &ooxml_edit::Handle,
+    p: Node,
+    units: &[Node],
+    cid: &str,
+) -> std::result::Result<(), gostd::Error> {
     let ns = BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]);
     let frag = |at: Node, s: &str| -> std::result::Result<Node, gostd::Error> {
         match h.workspace().parse(at, s.as_bytes(), &ns)?[..] {
             [n] => Ok(n),
-            _ => Err(gostd::errors::new("comment.add: a marker did not parse as one element")),
+            _ => Err(gostd::errors::new(
+                "comment.add: a marker did not parse as one element",
+            )),
         }
     };
     // place puts the marker s beside n (before it, or after it), or at
     // the end of p when n is None.
-    let place = |s: &str, n: Option<Node>, after: bool| -> std::result::Result<Node, gostd::Error> {
-        let (parent, at) = match n {
-            Some(n) => (n.parent().unwrap_or(p), if after { docx_model::next_element(n) } else { Some(n) }),
-            None => (p, None),
+    let place =
+        |s: &str, n: Option<Node>, after: bool| -> std::result::Result<Node, gostd::Error> {
+            let (parent, at) = match n {
+                Some(n) => (
+                    n.parent().unwrap_or(p),
+                    if after {
+                        docx_model::next_element(n)
+                    } else {
+                        Some(n)
+                    },
+                ),
+                None => (p, None),
+            };
+            let m = frag(parent, s)?;
+            h.place_at(parent, m, at)?;
+            Ok(m)
         };
-        let m = frag(parent, s)?;
-        h.place_at(parent, m, at)?;
-        Ok(m)
-    };
     let id = format!(r#"w:id="{cid}""#);
-    place(&format!("<w:commentRangeStart {id}/>"), units.first().copied(), false)?;
-    let end = place(&format!("<w:commentRangeEnd {id}/>"), units.last().copied(), true)?;
+    place(
+        &format!("<w:commentRangeStart {id}/>"),
+        units.first().copied(),
+        false,
+    )?;
+    let end = place(
+        &format!("<w:commentRangeEnd {id}/>"),
+        units.last().copied(),
+        true,
+    )?;
     // The reference run goes after the range end's paragraph child.
     let mut top = end;
     while let Some(parent) = top.parent().filter(|&parent| parent != p) {
@@ -233,7 +276,9 @@ pub(crate) fn place_anchor(h: &ooxml_edit::Handle, p: Node, units: &[Node], cid:
     }
     let reference = frag(
         p,
-        &format!(r#"<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference {id}/></w:r>"#),
+        &format!(
+            r#"<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference {id}/></w:r>"#
+        ),
     )?;
     h.place_at(p, reference, docx_model::next_element(top))
 }

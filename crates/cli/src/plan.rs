@@ -26,14 +26,21 @@ pub fn read_plan(name: &str, stdin: &mut dyn Read) -> gostd::Result<Vec<u8>> {
         let mut b = Vec::new();
         return match stdin.read_to_end(&mut b) {
             Ok(_) => Ok(b),
-            Err(e) => Err(err!(CODE_IO, "", "read the plan from stdin: {}", gostd::errors::io_text(&e)).into()),
+            Err(e) => Err(err!(
+                CODE_IO,
+                "",
+                "read the plan from stdin: {}",
+                gostd::errors::io_text(&e)
+            )
+            .into()),
         };
     }
-    std::fs::File::open(name)
+    std::fs::File::open(gostd::os::path(name))
         .map_err(|e| gostd::errors::path_error("open", name, e))
         .and_then(|mut f| {
             let mut b = Vec::new();
-            f.read_to_end(&mut b).map_err(|e| gostd::errors::path_error("read", name, e))?;
+            f.read_to_end(&mut b)
+                .map_err(|e| gostd::errors::path_error("read", name, e))?;
             Ok(b)
         })
         .map_err(|e| err!(CODE_IO, "", "read the plan: {e}").into())
@@ -55,10 +62,18 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
         }
     };
     if root.kind != Kind::Object {
-        d.fail(CODE_INVALID_PLAN, "", &*root, format!("a plan is a JSON object, found {}", root.kind));
+        d.fail(
+            CODE_INVALID_PLAN,
+            "",
+            &*root,
+            format!("a plan is a JSON object, found {}", root.kind),
+        );
         return (None, d);
     }
-    let mut env = Envelope { root: root.clone(), ..Envelope::default() };
+    let mut env = Envelope {
+        root: root.clone(),
+        ..Envelope::default()
+    };
     let mut ops: Option<&Rc<Value>> = None;
     for m in &root.members {
         let v = &m.value;
@@ -69,7 +84,12 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
                     if valid_base(&v.str) {
                         env.base = v.str.clone();
                     } else {
-                        d.fail(CODE_INVALID_PLAN, "base", &**v, "base is sha256: and 64 hex digits, as read shows it");
+                        d.fail(
+                            CODE_INVALID_PLAN,
+                            "base",
+                            &**v,
+                            "base is sha256: and 64 hex digits, as read shows it",
+                        );
                     }
                 }
             }
@@ -78,34 +98,64 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
                 let before = d.errs.len();
                 d.value(v, "contract", &mut n);
                 if d.errs.len() == before && !(1..=CONTRACT).contains(&n) {
-                    let msg = format!("this tool implements contract {CONTRACT}, the plan asks for {n}");
+                    let msg =
+                        format!("this tool implements contract {CONTRACT}, the plan asks for {n}");
                     d.fail(CODE_INVALID_PLAN, "contract", &**v, msg);
                 }
             }
             key if settings.contains(&key) => {
                 env.settings.insert(key.to_string(), v.clone());
             }
-            key => d.unknown_field(m, key, format!("plan fields: ops, base, contract{}", prefixed(settings))),
+            key => d.unknown_field(
+                m,
+                key,
+                format!("plan fields: ops, base, contract{}", prefixed(settings)),
+            ),
         }
     }
     match ops {
         None => d.fail(CODE_INVALID_PLAN, "ops", &*root, "missing field \"ops\""),
         Some(v) if v.kind != Kind::Array => {
-            d.fail(CODE_INVALID_PLAN, "ops", &**v, format!("expected a list, found {}", v.kind));
+            d.fail(
+                CODE_INVALID_PLAN,
+                "ops",
+                &**v,
+                format!("expected a list, found {}", v.kind),
+            );
         }
-        Some(v) if v.items.is_empty() => d.fail(CODE_INVALID_PLAN, "ops", &**v, "a plan needs at least one operation"),
+        Some(v) if v.items.is_empty() => d.fail(
+            CODE_INVALID_PLAN,
+            "ops",
+            &**v,
+            "a plan needs at least one operation",
+        ),
         _ => {}
     }
     for (i, op) in ops.iter().flat_map(|v| &v.items).enumerate() {
         let path = index("ops", i as i64);
         let mut name = String::new();
         if op.kind != Kind::Object {
-            d.fail(CODE_INVALID_PLAN, &path, &**op, format!("an operation is an object, found {}", op.kind));
+            d.fail(
+                CODE_INVALID_PLAN,
+                &path,
+                &**op,
+                format!("an operation is an object, found {}", op.kind),
+            );
         } else {
             match op.get("op") {
-                None => d.fail(CODE_INVALID_PLAN, &join(&path, "op"), &**op, "missing field \"op\""),
+                None => d.fail(
+                    CODE_INVALID_PLAN,
+                    &join(&path, "op"),
+                    &**op,
+                    "missing field \"op\"",
+                ),
                 Some(t) if t.kind != Kind::String => {
-                    d.fail(CODE_INVALID_PLAN, &join(&path, "op"), &**t, format!("expected a string, found {}", t.kind));
+                    d.fail(
+                        CODE_INVALID_PLAN,
+                        &join(&path, "op"),
+                        &**t,
+                        format!("expected a string, found {}", t.kind),
+                    );
                 }
                 Some(t) => name = t.str.clone(),
             }
@@ -123,7 +173,8 @@ fn prefixed(names: &[&str]) -> String {
 
 /// Reports whether s is a sha256: hash with 64 lowercase hex digits.
 fn valid_base(s: &str) -> bool {
-    s.strip_prefix("sha256:").is_some_and(|h| h.len() == 64 && h.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')))
+    s.strip_prefix("sha256:")
+        .is_some_and(|h| h.len() == 64 && h.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')))
 }
 
 impl Decoder {
@@ -131,8 +182,13 @@ impl Decoder {
     pub fn unknown_op(&mut self, i: i64, op: &Value, tool: &str) {
         let v = op.get("op");
         let name = v.map_or("", |v| v.str.as_str());
-        let e = err!(CODE_INVALID_PLAN, join(&index("ops", i), "op"), "unknown operation {}", q(name))
-            .with_hint(format!("run `{tool} help ops` for the list"));
+        let e = err!(
+            CODE_INVALID_PLAN,
+            join(&index("ops", i), "op"),
+            "unknown operation {}",
+            q(name)
+        )
+        .with_hint(format!("run `{tool} help ops` for the list"));
         self.add(e, v.map(|v| &**v));
     }
 }
@@ -140,7 +196,11 @@ impl Decoder {
 /// The staleness guard: None when the plan has no base or it is the hash of
 /// data.
 pub fn check_base(base: &str, data: &[u8]) -> Option<Error> {
-    if base.is_empty() { None } else { check_hash(base, &hash(data)) }
+    if base.is_empty() {
+        None
+    } else {
+        check_hash(base, &hash(data))
+    }
 }
 
 /// [`check_base`] for a document whose hash is known.
@@ -148,6 +208,10 @@ pub fn check_hash(base: &str, hash: &str) -> Option<Error> {
     if base.is_empty() || base == hash {
         return None;
     }
-    let e = err!(CODE_STALE_BASE, "base", "the document is not the one the plan was written for");
+    let e = err!(
+        CODE_STALE_BASE,
+        "base",
+        "the document is not the one the plan was written for"
+    );
     Some(e.with_hint("read the document again and rewrite the plan against it"))
 }

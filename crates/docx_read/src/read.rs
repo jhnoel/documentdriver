@@ -2,6 +2,7 @@ use crate::*;
 use docx_model::View;
 use gostd::json::Value;
 use ooxml_tree::Node;
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -64,8 +65,11 @@ impl ReadResult {
         let mut out = self.value.clone();
         drop_null_members(&mut out);
         out.insert("base".into(), self.base.as_str().into());
-        let notes: Vec<Object> =
-            self.notes.iter().map(|n| object! { "at" => n.at.as_str(), "reason" => n.reason.as_str() }).collect();
+        let notes: Vec<Object> = self
+            .notes
+            .iter()
+            .map(|n| object! { "at" => n.at.as_str(), "reason" => n.reason.as_str() })
+            .collect();
         out.insert("notes".into(), notes.into());
         out
     }
@@ -97,7 +101,11 @@ pub fn encode_result(r: &ReadResult, pretty: bool) -> gostd::Result<String> {
     let head = encode(&object! { "base" => r.base.as_str() }.into(), pretty)?;
     // Both are objects; join them at the brace.
     let end = if pretty { "\n}" } else { "}" };
-    Ok(format!("{},{}", head.strip_suffix(end).unwrap_or(&head), rest.strip_prefix('{').unwrap_or(&rest)))
+    Ok(format!(
+        "{},{}",
+        head.strip_suffix(end).unwrap_or(&head),
+        rest.strip_prefix('{').unwrap_or(&rest)
+    ))
 }
 
 /// SourceHash is "sha256:<hex>" of b: a document's base.
@@ -109,32 +117,57 @@ pub fn source_hash(b: &[u8]) -> String {
 /// read: the one read a damaged part fails (every other kind reads around
 /// it and says so in notes).
 pub(crate) fn unreadable(detail: &str) -> gostd::Error {
-    cli::err!(cli::CODE_UNREADABLE_TARGET, "--kind", "the part this kind reads cannot be read").with_detail(detail).into()
+    cli::err!(
+        cli::CODE_UNREADABLE_TARGET,
+        "--kind",
+        "the part this kind reads cannot be read"
+    )
+    .with_detail(detail)
+    .into()
 }
 
 /// parse opens the document; a file that cannot be opened as a Word
 /// document at all is an invalid_document error in opc's words
 /// (cli.Wrap), as the other tools give it (rule R7).
-pub(crate) fn parse(b: &[u8]) -> gostd::Result<Rc<docx_model::Document>> {
+pub(crate) fn parse(
+    b: &(impl docx_model::Input + ?Sized),
+) -> gostd::Result<Rc<docx_model::Document>> {
     docx_model::open_document(b).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))
 }
 
 /// Kinds are the read kinds, in help order.
-pub static KINDS: &[&str] = &["document", "comments", "revisions", "bookmarks", "styles", "assets"];
+pub static KINDS: &[&str] = &[
+    "document",
+    "comments",
+    "revisions",
+    "bookmarks",
+    "styles",
+    "assets",
+];
 
 /// Read runs the read command: kind is the read kind ("document" when the
 /// caller gave none) and viewName the --view value ("" for none), which
 /// only the document kind (the HTML projection) uses. A file that cannot
 /// be opened is an invalid_document error; a part that cannot be read is
 /// a note, and the rest is read (docs/contract.md, section 10).
-pub fn read(input: &[u8], kind: &str, view_name: &str, opt: &Options) -> gostd::Result<ReadResult> {
+pub fn read(
+    input: &(impl docx_model::Input + ?Sized),
+    kind: &str,
+    view_name: &str,
+    opt: &Options,
+) -> gostd::Result<ReadResult> {
     let st = parse(input)?;
     let base = st.source_string();
     opt.mark("read parsed");
     let value = match kind {
         "document" => read_document(&st, view_name, opt)?,
-        "assets" => object! { "kind" => "assets", "assets" => asset_manifest(&docx_model::assets(&st.pkg, true), false, true) },
-        "styles" => listing(list_styles(&st.pkg).map_err(|reject| unreadable(&reject))?, "styles"),
+        "assets" => {
+            object! { "kind" => "assets", "assets" => asset_manifest(&docx_model::assets(&st.pkg, true), false, true) }
+        }
+        "styles" => listing(
+            list_styles(&st.pkg).map_err(|reject| unreadable(&reject))?,
+            "styles",
+        ),
         "comments" => {
             let threads = comment_threads(&st).map_err(|reject| unreadable(&reject))?;
             listing(object! { "comments" => threads }, "comments")
@@ -143,10 +176,20 @@ pub fn read(input: &[u8], kind: &str, view_name: &str, opt: &Options) -> gostd::
         "bookmarks" => listing(list_bookmarks(&st), "bookmarks"),
         _ => {
             let kind = gostd::fmt::q(kind);
-            return Err(cli::err!(cli::CODE_USAGE, "--kind", "unknown read kind {kind}: {}", KINDS.join(", ")).into());
+            return Err(cli::err!(
+                cli::CODE_USAGE,
+                "--kind",
+                "unknown read kind {kind}: {}",
+                KINDS.join(", ")
+            )
+            .into());
         }
     };
-    let res = ReadResult { base, value, notes: st.pkg.notes() };
+    let res = ReadResult {
+        base,
+        value,
+        notes: st.pkg.notes(),
+    };
     opt.mark("read done");
     Ok(res)
 }
@@ -170,7 +213,27 @@ pub(crate) fn listing(mut v: Object, kind: &str) -> Object {
 /// and text are compared by simple Unicode case folding (casefold.Simple),
 /// the rule of every tool's find; the text a match reports is the stored
 /// text, never the folded one.
-pub fn find(input: &[u8], query: &str, ignore_case: bool, view_name: &str, opt: &Options) -> gostd::Result<ReadResult> {
+pub fn find(
+    input: &(impl docx_model::Input + ?Sized),
+    query: &str,
+    ignore_case: bool,
+    view_name: &str,
+    opt: &Options,
+) -> gostd::Result<ReadResult> {
+    search(input, query, ignore_case, view_name, opt, false)
+}
+
+/// search is find, which makes the paragraphs' addresses and the parts of
+/// their text only when a hit needs them. With all it makes them always, for
+/// the tests that compare the two.
+fn search(
+    input: &(impl docx_model::Input + ?Sized),
+    query: &str,
+    ignore_case: bool,
+    view_name: &str,
+    opt: &Options,
+    all: bool,
+) -> gostd::Result<ReadResult> {
     let st = parse(input)?;
     let base = st.source_string();
     opt.mark("find parsed");
@@ -180,15 +243,52 @@ pub fn find(input: &[u8], query: &str, ignore_case: bool, view_name: &str, opt: 
         _ => (View::All, docx_view::View::Markup),
     };
     let shown = docx_view::for_document(&st, rv)?;
-    let mut ids: HashMap<Node, String> = st.para_ids().ids.iter().map(|(&p, id)| (p, id.id.clone())).collect();
-    for p in docx_view::story_paragraphs(&st) {
-        ids.insert(p.node, p.id);
+    // The notes of making the addresses come first, whether a hit needs the
+    // addresses or not.
+    if all || st.has_unstable_ids() {
+        st.para_ids();
     }
-    let m = Matcher { shown: shown.clone(), view: v, ids: &ids, query, ignore_case, pkg: &st.pkg };
+    docx_view::load_stories(&st.pkg);
+    let made: OnceCell<Rc<HashMap<Node, String>>> = OnceCell::new();
+    let ids = || {
+        let make = || {
+            let mut ids: HashMap<Node, String> = st
+                .para_ids()
+                .ids
+                .iter()
+                .map(|(&p, id)| (p, id.id.clone()))
+                .collect();
+            ids.extend(
+                docx_view::story_paragraphs(&st)
+                    .into_iter()
+                    .map(|p| (p.node, p.id)),
+            );
+            Rc::new(ids)
+        };
+        made.get_or_init(make).clone()
+    };
+    if all {
+        ids();
+    }
+    let m = Matcher {
+        shown: shown.clone(),
+        view: v,
+        ids: &ids,
+        query,
+        ignore_case,
+        pkg: &st.pkg,
+        all_parts: all,
+    };
     let mut entries = paragraph_entries(&st, opt, &mut |p| m.match_(p))?;
     let main = shown.settled().unwrap_or_else(|| st.xml.clone());
-    entries.extend(story_entries(&st, &main, &ids, v, opt, &mut |p| m.match_(p))?);
-    let res = ReadResult { base, value: object! { "matches" => entries }, notes: st.pkg.notes() };
+    entries.extend(story_entries(&st, &main, &ids, v, opt, &mut |p| {
+        m.match_(p)
+    })?);
+    let res = ReadResult {
+        base,
+        value: object! { "matches" => entries },
+        notes: st.pkg.notes(),
+    };
     opt.mark("find done");
     Ok(res)
 }
@@ -205,9 +305,18 @@ mod tests {
             value: object! { "a" => Value::Null, "l" => vec![Value::Null, object! { "x" => Value::Null }.into()] },
             notes: Vec::new(),
         };
-        assert_eq!(encode_result(&r, false).unwrap(), r#"{"base":"sha256:0","l":[null,{}],"notes":[]}"#);
-        let r = ReadResult { base: "b".into(), ..Default::default() };
-        assert_eq!(encode_result(&r, true).unwrap(), "{\n  \"base\": \"b\",\n  \"notes\": []\n}");
+        assert_eq!(
+            encode_result(&r, false).unwrap(),
+            r#"{"base":"sha256:0","l":[null,{}],"notes":[]}"#
+        );
+        let r = ReadResult {
+            base: "b".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            encode_result(&r, true).unwrap(),
+            "{\n  \"base\": \"b\",\n  \"notes\": []\n}"
+        );
     }
 
     #[test]
@@ -227,14 +336,104 @@ mod tests {
             ("", false, "markup", 2),
         ] {
             let r = find(&b, query, ignore, view, &Options::default()).unwrap();
-            assert_eq!(r.value["matches"].as_array().map(<[_]>::len), Some(want), "{query} {view}");
+            assert_eq!(
+                r.value["matches"].as_array().map(<[_]>::len),
+                Some(want),
+                "{query} {view}"
+            );
         }
+    }
+
+    /// find must say the same whether it makes the addresses and the parts of
+    /// the texts for a hit only or always: matches, notes and their order.
+    #[test]
+    fn find_makes_the_same_lazily() {
+        const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let p = |attrs: &str, mark: &str, text: &str| {
+            format!(
+                r#"<w:p{attrs}><w:pPr><w:rPr>{mark}</w:rPr></w:pPr><w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p>"#
+            )
+        };
+        let (del, ins) = (
+            r#"<w:del w:id="90" w:author="A"/>"#,
+            r#"<w:ins w:id="91" w:author="A"/>"#,
+        );
+        let ids =
+            [r#" w14:paraId="0000000A""#, r#" w14:paraId="0000000A""#, ""].map(str::to_string);
+        let body = |bad: &str| {
+            [
+                p(&ids[0], del, "one tw"),
+                p(&ids[1], del, "o thr"),
+                p(&ids[2], ins, "ee ΟΔΟΣ"),
+                p(bad, "", "last tw"),
+                format!("<w:tbl><w:tr><w:tc>{}</w:tc></w:tr></w:tbl>", p("", "", "cell two")),
+                r#"<w:p><w:r><w:t>note</w:t><w:footnoteReference w:id="2"/></w:r></w:p>"#.into(),
+                format!(r#"<w:sectPr><w:headerReference xmlns:r="{REL}" w:type="default" r:id="rId1"/></w:sectPr>"#),
+            ]
+            .concat()
+        };
+        let part =
+            |root: &str, inner: String| format!(r#"<w:{root} xmlns:w="{W}">{inner}</w:{root}>"#);
+        let header = part("hdr", p("", del, "head tw") + &p("", "", "o"));
+        let notes = part(
+            "footnotes",
+            format!(
+                r#"<w:footnote w:id="2">{}</w:footnote>"#,
+                p("", "", "foot two")
+            ),
+        );
+        let rels = format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/header" Target="header1.xml"/><Relationship Id="rId2" Type="{REL}/footnotes" Target="footnotes.xml"/><Relationship Id="rId3" Type="{REL}/comments" Target="comments.xml"/></Relationships>"#
+        );
+        let (mut hits, mut noted) = (0, 0);
+        for bad in ["", r#" w14:paraId="xyz""#] {
+            // Only the addresses read the comments part.
+            for (header, comments) in [(header.as_str(), "<w:comments"), ("<w:hdr", "<x/>")] {
+                let b = testdoc::doc(
+                    &body(bad),
+                    &[
+                        ("word/header1.xml", header),
+                        ("word/footnotes.xml", &notes),
+                        ("word/comments.xml", comments),
+                        ("word/_rels/document.xml.rels", &rels),
+                    ],
+                );
+                for query in ["", "two", "TWO", "three", "οδος", "tw", "o", "zzz"] {
+                    for (view, ignore) in ["markup", "final", "original"]
+                        .into_iter()
+                        .flat_map(|v| [(v, false), (v, true)])
+                    {
+                        let [lazy, all] = [false, true].map(|all| {
+                            search(&b, query, ignore, view, &Options::default(), all).unwrap()
+                        });
+                        assert_eq!(lazy.notes, all.notes, "{query} {view} {ignore}");
+                        assert_eq!(
+                            encode_result(&lazy, false).unwrap(),
+                            encode_result(&all, false).unwrap(),
+                            "{query} {view}"
+                        );
+                        hits += lazy.value["matches"].as_array().map_or(0, <[_]>::len);
+                        noted += lazy
+                            .notes
+                            .iter()
+                            .filter(|n| n.reason.starts_with("part of this text"))
+                            .count();
+                    }
+                }
+            }
+        }
+        assert!(hits > 200 && noted > 10, "{hits} hits, {noted} joined");
     }
 
     #[test]
     fn unknown_kind() {
         let b = testdoc::doc_only("<w:p/>");
         let err = read(&b, "x", "", &Options::default()).err().unwrap();
-        assert!(err.to_string().contains(r#"unknown read kind "x": document, comments"#), "{err}");
+        assert!(
+            err.to_string()
+                .contains(r#"unknown read kind "x": document, comments"#),
+            "{err}"
+        );
     }
 }

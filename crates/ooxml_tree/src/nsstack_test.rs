@@ -60,6 +60,16 @@ fn ns_stack() {
         }
         assert_eq!(st.lookup("xml"), Some(XML_NAMESPACE));
     };
-    scan_string(src, &mut NsScan { st, on_start: &mut on_start }).unwrap();
-    assert_eq!(seen, BTreeMap::from([("a", "d1"), ("b", "d1"), ("c", "d1"), ("d", ""), ("e", "")]));
+    scan_string(
+        src,
+        &mut NsScan {
+            st,
+            on_start: &mut on_start,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        seen,
+        BTreeMap::from([("a", "d1"), ("b", "d1"), ("c", "d1"), ("d", ""), ("e", "")])
+    );
 }

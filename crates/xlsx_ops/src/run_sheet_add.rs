@@ -1,21 +1,29 @@
 use crate::*;
-use gostd::fmt::q;
 use gostd::Result;
+use gostd::fmt::q;
 use std::rc::Rc;
 
 /// SheetAdd is sheet.add.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SheetAdd {
-    #[tag(json = "name", doc = "The new sheet's name: 1 to 31 characters, none of : \\ / ? * [ ], not starting or ending with an apostrophe, not History.")]
+    #[tag(
+        json = "name",
+        doc = "The new sheet's name: 1 to 31 characters, none of : \\ / ? * [ ], not starting or ending with an apostrophe, not History."
+    )]
     pub name: String,
-    #[tag(json = "as", doc = "A name for the new sheet; later operations write $name for it.")]
+    #[tag(
+        json = "as",
+        doc = "A name for the new sheet; later operations write $name for it."
+    )]
     pub as_: Option<String>,
 }
 
 /// opSheetAdd is sheet.add's entry in the operation table.
 pub(crate) fn op_sheet_add() -> OpDef {
-    OpDef { rules: sheet_add_rules(), ..new_op::<SheetAdd>("sheet.add", "Adds an empty worksheet after the last sheet.") }
+    OpDef {
+        rules: sheet_add_rules(),
+        ..new_op::<SheetAdd>("sheet.add", "Adds an empty worksheet after the last sheet.")
+    }
 }
 
 impl Spec for SheetAdd {
@@ -30,7 +38,12 @@ impl Spec for SheetAdd {
     /// one), then ReloadBook. Created: "sheet:Name". Changed: the sheet.
     fn run(&self, env: &Rc<Env>) -> Result<()> {
         if env.ws.sheet_ref(&self.name).is_some() {
-            return Err(refuse(cli::CODE_OPERATION_FAILED, "name", format!("sheet {} already exists", q(&self.name))).into());
+            return Err(refuse(
+                cli::CODE_OPERATION_FAILED,
+                "name",
+                format!("sheet {} already exists", q(&self.name)),
+            )
+            .into());
         }
         let ref_ = env.ws.add_sheet(&self.name).map_err(|e| from_edit(e, ""))?;
         env.created.replace(xlsx_model::sheet_id(&ref_.name));

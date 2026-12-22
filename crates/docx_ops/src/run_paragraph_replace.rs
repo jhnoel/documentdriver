@@ -1,20 +1,23 @@
 use crate::*;
 use docx_html::{Atom, AtomKind};
-use docx_model::{attr, child_w, classify, is_element, is_local, is_w, LeafKind};
+use docx_model::{LeafKind, attr, child_w, classify, is_element, is_local, is_w};
 use gostd::fmt::q;
 use ooxml_tree::Node;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 /// ReplaceParagraph is paragraph.replace (docxdriver's replace_paragraph).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReplaceParagraph {
     #[tag(json = "at")]
     pub at: ParagraphAddress,
     #[tag(json = "html", chars = "xml")]
     pub html: String,
-    #[tag(json = "delete", doc = "Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.", default_ = "[]")]
+    #[tag(
+        json = "delete",
+        doc = "Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.",
+        default_ = "[]"
+    )]
     pub delete: Vec<String>,
 }
 
@@ -66,7 +69,8 @@ pub(crate) fn refuse_comment() -> Refusal {
         code: "operation_failed".into(),
         path: "at".into(),
         gist: "a comment that cannot be safely preserved".into(),
-        note: "a comment's range or reference in its content; resolve or remove the comment first".into(),
+        note: "a comment's range or reference in its content; resolve or remove the comment first"
+            .into(),
     }
 }
 
@@ -111,7 +115,15 @@ impl ReplaceParagraph {
         if env.mode.0 == MODE_TRACK && self.unchanged(env, &part, p, &id) {
             return Ok(());
         }
-        self.replace(env, &mut ReplaceTarget { part, p: Some(p), id, ..Default::default() })
+        self.replace(
+            env,
+            &mut ReplaceTarget {
+                part,
+                p: Some(p),
+                id,
+                ..Default::default()
+            },
+        )
     }
 }
 
@@ -172,7 +184,11 @@ impl ReplaceParagraph {
             h: Some(ooxml_edit::private(&docx_edit::format(), cp_root)),
             link: Some(env.existing_link(part)),
             note: Some(refuse_note("a new note is never unchanged")),
-            read_note: Some(read_note_writer(None, "a new note is never unchanged", None)),
+            read_note: Some(read_note_writer(
+                None,
+                "a new note is never unchanged",
+                None,
+            )),
             ..Default::default()
         };
         if self.replace(&private, &mut t).is_err() || rev.finish().is_err() {
@@ -182,14 +198,25 @@ impl ReplaceParagraph {
     }
 
     /// replace replaces the content of the target paragraph (Run).
-    pub(crate) fn replace(&self, env: &Rc<Env>, t: &mut ReplaceTarget) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn replace(
+        &self,
+        env: &Rc<Env>,
+        t: &mut ReplaceTarget,
+    ) -> std::result::Result<(), gostd::Error> {
         let Some(p) = t.p else {
             return Ok(());
         };
         let (part, id) = (t.part.clone(), t.id.clone());
         let reads = t.reads.get_or_insert_with(|| env.part_reads(&part)).clone();
         if let Some(r) = replace_blocker(p, &env.author) {
-            return Err(reject(&r.code, &r.path, format!("the paragraph contains {} — paragraph.replace requires unambiguous content; accept, resolve, or remove it first", r.gist)));
+            return Err(reject(
+                &r.code,
+                &r.path,
+                format!(
+                    "the paragraph contains {} — paragraph.replace requires unambiguous content; accept, resolve, or remove it first",
+                    r.gist
+                ),
+            ));
         }
         let (list, blocked) = docx_model::placeholders(p);
         if !blocked.is_empty() {
@@ -197,7 +224,10 @@ impl ReplaceParagraph {
             return Err(reject(
                 &r.code,
                 &r.path,
-                format!("the paragraph contains {} (it does not begin and end within the paragraph's content) — paragraph.replace cannot keep it whole", r.gist),
+                format!(
+                    "the paragraph contains {} (it does not begin and end within the paragraph's content) — paragraph.replace cannot keep it whole",
+                    r.gist
+                ),
             ));
         }
         // The target is checked first: read's markup of a paragraph this
@@ -215,13 +245,27 @@ impl ReplaceParagraph {
         for (i, &eq) in equations.iter().enumerate() {
             let ref_ = format!("{id}/equation:{}", i + 1);
             have.push(ref_.clone());
-            pieces.insert(ref_.clone(), Kept { ref_, nodes: vec![eq], in_run: false });
+            pieces.insert(
+                ref_.clone(),
+                Kept {
+                    ref_,
+                    nodes: vec![eq],
+                    in_run: false,
+                },
+            );
         }
         let mut phs: BTreeMap<String, docx_model::Placeholder> = BTreeMap::new();
         for (i, ph) in list.into_iter().enumerate() {
             let ref_ = format!("{id}/opaque:{}", i + 1);
             have.push(ref_.clone());
-            pieces.insert(ref_.clone(), Kept { ref_: ref_.clone(), nodes: ph.nodes.clone(), in_run: ph.in_run });
+            pieces.insert(
+                ref_.clone(),
+                Kept {
+                    ref_: ref_.clone(),
+                    nodes: ph.nodes.clone(),
+                    in_run: ph.in_run,
+                },
+            );
             phs.insert(ref_, ph);
         }
         let mut imgs = env.kept_images_in(&part);
@@ -231,12 +275,25 @@ impl ReplaceParagraph {
             if !is_kept(a) {
                 continue;
             }
-            let (ref_, display) = a.atom_object.as_ref().map_or(("", false), |o| (o.ref_.as_str(), o.display));
+            let (ref_, display) = a
+                .atom_object
+                .as_ref()
+                .map_or(("", false), |o| (o.ref_.as_str(), o.display));
             let Some(piece) = pieces.get(ref_) else {
-                return Err(reject("not_found", "html", format!("data-ref {ref_} names nothing in paragraph {id}")));
+                return Err(reject(
+                    "not_found",
+                    "html",
+                    format!("data-ref {ref_} names nothing in paragraph {id}"),
+                ));
             };
             if !seen.insert(ref_.to_string()) {
-                return Err(reject("invalid_operation", "html", format!("{ref_} appears twice in html: existing content is moved, never copied")));
+                return Err(reject(
+                    "invalid_operation",
+                    "html",
+                    format!(
+                        "{ref_} appears twice in html: existing content is moved, never copied"
+                    ),
+                ));
             }
             match a.kind {
                 AtomKind::AtomEquation => {
@@ -245,17 +302,24 @@ impl ReplaceParagraph {
                         return Err(reject(
                             "invalid_operation",
                             "html",
-                            format!("equation {ref_}: its LaTeX differs from the document's; change an equation with equation.replace, or leave out data-ref to write a new one"),
+                            format!(
+                                "equation {ref_}: its LaTeX differs from the document's; change an equation with equation.replace, or leave out data-ref to write a new one"
+                            ),
                         ));
                     }
                 }
                 AtomKind::AtomOpaque => {
                     let ph = phs.get(ref_).cloned().unwrap_or_default();
-                    if a.text != docx_model::placeholder_text(&ph) && !docx_build::textless(&ph.kind) {
+                    if a.text != docx_model::placeholder_text(&ph)
+                        && !docx_build::textless(&ph.kind)
+                    {
                         return Err(reject(
                             "invalid_operation",
                             "html",
-                            format!("placeholder {ref_}: its text differs from the document's; the content of a {} is not editable through html", ph.kind),
+                            format!(
+                                "placeholder {ref_}: its text differs from the document's; the content of a {} is not editable through html",
+                                ph.kind
+                            ),
                         ));
                     }
                     imgs.check(a, &ph)?;
@@ -265,7 +329,10 @@ impl ReplaceParagraph {
             sent.push(ref_.to_string());
         }
         account_for(&have, &sent, &self.delete, "html")?;
-        let kept: Vec<KeptNote> = sent.iter().filter_map(|ref_| kept_note_of(phs.get(ref_)?, ref_)).collect();
+        let kept: Vec<KeptNote> = sent
+            .iter()
+            .filter_map(|ref_| kept_note_of(phs.get(ref_)?, ref_))
+            .collect();
         t.read = env.plan_notes(&c, "html", &kept)?;
         let ordered = in_document_order(p, &sent, &pieces);
         // A piece inside a wrapper cannot move out of it, in either mode
@@ -278,7 +345,13 @@ impl ReplaceParagraph {
                     holder = holder.and_then(|r| r.parent());
                 }
                 if holder != Some(p) {
-                    return Err(reject("operation_failed", "html", format!("{ref_} sits inside a hyperlink or another wrapper and cannot be moved out of its place")));
+                    return Err(reject(
+                        "operation_failed",
+                        "html",
+                        format!(
+                            "{ref_} sits inside a hyperlink or another wrapper and cannot be moved out of its place"
+                        ),
+                    ));
                 }
             }
         }
@@ -296,16 +369,26 @@ impl ReplaceParagraph {
             // B47).
             let hrefs = reads.hrefs()?;
             if moves_link(p, &sent, &pieces, &kept_links(&c.atoms), &hrefs) {
-                return Err(reject("refused_in_mode", "html", "a placeholder cannot be moved out of or into a link as a tracked change; use change_mode direct"));
+                return Err(reject(
+                    "refused_in_mode",
+                    "html",
+                    "a placeholder cannot be moved out of or into a link as a tracked change; use change_mode direct",
+                ));
             }
         }
         if track {
             for d in &self.delete {
-                if let Some(ph) = phs.get(&canonical_content_ref(d)).filter(|ph| !track_deletable(ph)) {
+                if let Some(ph) = phs
+                    .get(&canonical_content_ref(d))
+                    .filter(|ph| !track_deletable(ph))
+                {
                     return Err(reject(
                         "operation_failed",
                         "delete",
-                        format!("{d} is a {}, which cannot be deleted as a tracked change; deleting a content control, ruby, alternate content or unknown element is direct only", ph.kind),
+                        format!(
+                            "{d} is a {}, which cannot be deleted as a tracked change; deleting a content control, ruby, alternate content or unknown element is direct only",
+                            ph.kind
+                        ),
                     ));
                 }
             }
@@ -324,18 +407,30 @@ impl ReplaceParagraph {
                 return Err(style_unreadable("html", &style, &fault));
             }
             if changes && !paragraph_style_declared(styles.as_deref(), &style) {
-                return Err(reject("not_found", "html", format!("style {} (from <{}>) is not a declared paragraph style of the document", q(&style), attrs.tag)));
+                return Err(reject(
+                    "not_found",
+                    "html",
+                    format!(
+                        "style {} (from <{}>) is not a declared paragraph style of the document",
+                        q(&style),
+                        attrs.tag
+                    ),
+                ));
             }
             if attrs.css.ok
-                && let Err(err) = docx_html::paragraph_properties(&attrs.css.v) {
-                    return Err(reject("invalid_operation", "html", err.to_string()));
-                }
+                && let Err(err) = docx_html::paragraph_properties(&attrs.css.v)
+            {
+                return Err(reject("invalid_operation", "html", err.to_string()));
+            }
         }
         let mut atoms = c.atoms.clone();
         if c.attrs.is_none() {
             atoms = docx_build::with_base(&atoms, &docx_build::shared_format(p));
         }
-        let eq_template = equations.first().map(|&eq| docx_math::run_properties(eq)).unwrap_or_default();
+        let eq_template = equations
+            .first()
+            .map(|&eq| docx_math::run_properties(eq))
+            .unwrap_or_default();
         // What read shows unchanged stays: the children holding only
         // unchanged content keep their bytes (all of them for read's own
         // markup sent back); new runs start from the runs they replace.
@@ -345,19 +440,33 @@ impl ReplaceParagraph {
 
         let h = match &t.h {
             Some(h) => h.clone(),
-            None => env.work().core().range(&part, &format!("paragraph.replace at {id}"), p, p)?,
+            None => env
+                .work()
+                .core()
+                .range(&part, &format!("paragraph.replace at {id}"), p, p)?,
         };
         if !ru.cuts.is_empty() {
             cut_runs(&h, p, &ru.cuts)?;
             ru = reuse_content(&reads, p, &atoms, &pieces, ordered, track);
         }
         if !ru.same {
-            self.replace_content(env, &h, t, &ru.atoms, &sent, &mut pieces, ordered, &eq_template, &ru)?;
+            self.replace_content(
+                env,
+                &h,
+                t,
+                &ru.atoms,
+                &sent,
+                &mut pieces,
+                ordered,
+                &eq_template,
+                &ru,
+            )?;
         }
         if let Some(read) = &t.read
-            && let Err(err) = read.unreferenced() {
-                return Err(note_rejection(&err, "html"));
-            }
+            && let Err(err) = read.unreferenced()
+        {
+            return Err(note_rejection(&err, "html"));
+        }
         if let Some(attrs) = &c.attrs {
             replace_paragraph_properties(env, &h, p, attrs, &style, &reads.styles())?;
         }
@@ -375,7 +484,18 @@ impl ReplaceParagraph {
     /// beside the kept pieces (ordered) or after the old content in the
     /// html's order.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn replace_content(&self, env: &Rc<Env>, h: &Rc<ooxml_edit::Handle>, t: &ReplaceTarget, atoms: &[Atom], sent: &[String], pieces: &mut BTreeMap<String, Kept>, ordered: bool, eq_template: &str, ru: &Reuse) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn replace_content(
+        &self,
+        env: &Rc<Env>,
+        h: &Rc<ooxml_edit::Handle>,
+        t: &ReplaceTarget,
+        atoms: &[Atom],
+        sent: &[String],
+        pieces: &mut BTreeMap<String, Kept>,
+        ordered: bool,
+        eq_template: &str,
+        ru: &Reuse,
+    ) -> std::result::Result<(), gostd::Error> {
         let Some(p) = t.p else {
             return Ok(());
         };
@@ -434,7 +554,10 @@ impl ReplaceParagraph {
                 None => refuse_note(&no_note),
             });
         }
-        let mut place = |container: Node, before: Option<Node>, seg: &[Atom]| -> std::result::Result<(), gostd::Error> {
+        let mut place = |container: Node,
+                         before: Option<Node>,
+                         seg: &[Atom]|
+         -> std::result::Result<(), gostd::Error> {
             if seg.is_empty() {
                 return Ok(());
             }
@@ -464,7 +587,17 @@ impl ReplaceParagraph {
                 }
                 let l = wanted(ref_);
                 if l.ok {
-                    relink_kept(h, env.reviser(), p, k, &l, &segs[i], &segs[i + 1], &*reads.hrefs()?, &opt)?;
+                    relink_kept(
+                        h,
+                        env.reviser(),
+                        p,
+                        k,
+                        &l,
+                        &segs[i],
+                        &segs[i + 1],
+                        &*reads.hrefs()?,
+                        &opt,
+                    )?;
                 }
             }
             return place(p, tail, &segs[sent.len()]);
@@ -472,7 +605,17 @@ impl ReplaceParagraph {
         let hrefs = reads.hrefs()?;
         // A kept piece is in a link only where the html has it in one.
         for (i, k) in keep_list.iter().enumerate() {
-            relink_kept(h, env.reviser(), p, k, &wanted(&k.ref_), &segs[i], &segs[i + 1], &hrefs, &opt)?;
+            relink_kept(
+                h,
+                env.reviser(),
+                p,
+                k,
+                &wanted(&k.ref_),
+                &segs[i],
+                &segs[i + 1],
+                &hrefs,
+                &opt,
+            )?;
         }
         // Each new segment goes just before the kept piece after it, the
         // last after the paragraph's old content; the part of a segment
@@ -481,17 +624,27 @@ impl ReplaceParagraph {
         for (i, k) in keep_list.iter().enumerate() {
             let first = k.nodes[0];
             let (mut container, mut before) = (p, top_child(p, first));
-            if i > 0 && top_child(p, keep_list[i - 1].nodes[0]) == before && before != Some(first)
-                && let Some(parent) = first.parent() {
-                    (container, before) = (parent, Some(first));
-                }
-            let link = first.parent().filter(|&hl| container == p && is_w(hl, "hyperlink") && hl.parent() == Some(p));
+            if i > 0
+                && top_child(p, keep_list[i - 1].nodes[0]) == before
+                && before != Some(first)
+                && let Some(parent) = first.parent()
+            {
+                (container, before) = (parent, Some(first));
+            }
+            let link = first
+                .parent()
+                .filter(|&hl| container == p && is_w(hl, "hyperlink") && hl.parent() == Some(p));
             if let Some(hl) = link {
-                let (out, in_) = split_linked(&segs[i], &docx_view::hyperlink_href(hl, &hrefs), true);
+                let (out, in_) =
+                    split_linked(&segs[i], &docx_view::hyperlink_href(hl, &hrefs), true);
                 place(p, before, &out)?;
                 place(hl, Some(first), &in_)?;
             } else if is_w(container, "hyperlink") {
-                place(container, before, &unlinked(&segs[i], &docx_view::hyperlink_href(container, &hrefs)))?;
+                place(
+                    container,
+                    before,
+                    &unlinked(&segs[i], &docx_view::hyperlink_href(container, &hrefs)),
+                )?;
             } else if container == p {
                 // Text linked where a hyperlink right before links (the
                 // piece taken out of it, say) goes into it.
@@ -502,11 +655,14 @@ impl ReplaceParagraph {
         }
         let mut last = segs[keep_list.len()].clone();
         if let Some(&end) = keep_list.last().and_then(|k| k.nodes.last())
-            && let Some(hl) = end.parent().filter(|&hl| is_w(hl, "hyperlink") && hl.parent() == Some(p)) {
-                let (in_, out) = split_linked(&last, &docx_view::hyperlink_href(hl, &hrefs), false);
-                place(hl, docx_model::next_element(end), &in_)?;
-                last = out;
-            }
+            && let Some(hl) = end
+                .parent()
+                .filter(|&hl| is_w(hl, "hyperlink") && hl.parent() == Some(p))
+        {
+            let (in_, out) = split_linked(&last, &docx_view::hyperlink_href(hl, &hrefs), false);
+            place(hl, docx_model::next_element(end), &in_)?;
+            last = out;
+        }
         match ru.in_.c {
             // A change inside a link goes into it as it is, unlinked.
             Some(c) if ru.in_.link.ok => place(c, ru.before, &unlinked(&last, &ru.in_.link.v)),
@@ -523,9 +679,21 @@ impl ReplaceParagraph {
 /// text, views and formatting stay. A cut span.Isolate refuses (inside an
 /// alternate content, an unknown element, nested text) is left out, and
 /// that run is rewritten whole.
-pub(crate) fn cut_runs(h: &ooxml_edit::Handle, p: Node, cuts: &[i64]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn cut_runs(
+    h: &ooxml_edit::Handle,
+    p: Node,
+    cuts: &[i64],
+) -> std::result::Result<(), gostd::Error> {
     for &c in cuts {
-        if let Err(err) = docx_span::isolate(h, docx_span::Span { para: p, start: c, end: c }, None) {
+        if let Err(err) = docx_span::isolate(
+            h,
+            docx_span::Span {
+                para: p,
+                start: c,
+                end: c,
+            },
+            None,
+        ) {
             let left_out = err.is(&docx_span::err_alternate_content())
                 || err.is(&docx_span::err_nested_leaf())
                 || err.is(&docx_span::err_unknown())
@@ -540,7 +708,9 @@ pub(crate) fn cut_runs(h: &ooxml_edit::Handle, p: Node, cuts: &[i64]) -> std::re
 
 /// isKept reports whether atom a sends back existing content.
 pub(crate) fn is_kept(a: &Atom) -> bool {
-    a.kind == AtomKind::AtomOpaque || a.kind == AtomKind::AtomEquation && a.atom_object.as_ref().is_some_and(|o| !o.ref_.is_empty())
+    a.kind == AtomKind::AtomOpaque
+        || a.kind == AtomKind::AtomEquation
+            && a.atom_object.as_ref().is_some_and(|o| !o.ref_.is_empty())
 }
 
 /// trackDeletable reports whether a placeholder can be deleted as a
@@ -563,14 +733,18 @@ pub(crate) fn replace_blocker(p: Node, author: &str) -> Option<Refusal> {
         for n in c.elements() {
             let label = if is_w(n, "pPr") || is_w(n, "p") {
                 None
-            } else if is_w(n, "commentRangeStart") || is_w(n, "commentRangeEnd") || is_w(n, "commentReference") {
+            } else if is_w(n, "commentRangeStart")
+                || is_w(n, "commentRangeEnd")
+                || is_w(n, "commentReference")
+            {
                 Some(refuse_comment())
             } else if is_w(n, "ins") && docx_model::attr_or(n, "author") == author {
                 // The author's own pending insertion is edited, not
                 // revised (Word's rule; the Reviser removes what it
                 // deletes there).
                 walk(n, author, depth + 1)
-            } else if docx_model::is_rev_ins(n) || docx_model::is_rev_del(n) || is_w(n, "rPrChange") {
+            } else if docx_model::is_rev_ins(n) || docx_model::is_rev_del(n) || is_w(n, "rPrChange")
+            {
                 Some(refuse_revision())
             } else {
                 walk(n, author, depth + 1)
@@ -596,7 +770,11 @@ pub(crate) fn in_document_order(p: Node, sent: &[String], pieces: &BTreeMap<Stri
     });
     let mut last = -1;
     for ref_ in sent {
-        let at = pieces.get(ref_).and_then(|k| pos.get(k.nodes.first()?)).copied().unwrap_or(0);
+        let at = pieces
+            .get(ref_)
+            .and_then(|k| pos.get(k.nodes.first()?))
+            .copied()
+            .unwrap_or(0);
         if at < last {
             return false;
         }
@@ -654,7 +832,9 @@ pub(crate) fn top_child(p: Node, n: impl Into<Option<Node>>) -> Option<Node> {
 /// content_insert_point).
 pub(crate) fn content_end(p: Node) -> Option<Node> {
     let elements = p.elements();
-    let content = |ch: Node| !matches!(classify(ch), LeafKind::KindProps | LeafKind::KindMarker) && !is_w(ch, "p");
+    let content = |ch: Node| {
+        !matches!(classify(ch), LeafKind::KindProps | LeafKind::KindMarker) && !is_w(ch, "p")
+    };
     match elements.iter().rev().find(|&&ch| content(ch)) {
         Some(&last) => docx_model::next_element(last),
         None => elements.into_iter().find(|&ch| !is_w(ch, "pPr")),
@@ -664,16 +844,33 @@ pub(crate) fn content_end(p: Node) -> Option<Node> {
 /// isolateObject splits the run around obj, an object inside it, so that
 /// obj stands in a run of its own (the run's properties copied to each
 /// half), and returns that run.
-pub(crate) fn isolate_object(h: &ooxml_edit::Handle, obj: Node) -> std::result::Result<Node, gostd::Error> {
+pub(crate) fn isolate_object(
+    h: &ooxml_edit::Handle,
+    obj: Node,
+) -> std::result::Result<Node, gostd::Error> {
     let Some(mut r) = obj.parent() else {
         return Ok(obj);
     };
-    let index = |r: Node| r.children().iter().position(|&ch| ch == obj).map_or(-1, |i| i as i64);
-    let before = r.children().into_iter().take_while(|&ch| ch != obj).any(|ch| is_element(ch) && !is_w(ch, "rPr"));
+    let index = |r: Node| {
+        r.children()
+            .iter()
+            .position(|&ch| ch == obj)
+            .map_or(-1, |i| i as i64)
+    };
+    let before = r
+        .children()
+        .into_iter()
+        .take_while(|&ch| ch != obj)
+        .any(|ch| is_element(ch) && !is_w(ch, "rPr"));
     if before {
         r = h.split_at(r, index(r), Some(&mut |n| is_w(n, "rPr")))?;
     }
-    let after = r.children().into_iter().skip_while(|&ch| ch != obj).skip(1).any(is_element);
+    let after = r
+        .children()
+        .into_iter()
+        .skip_while(|&ch| ch != obj)
+        .skip(1)
+        .any(is_element);
     if after {
         h.split_at(r, index(r) + 1, Some(&mut |n| is_w(n, "rPr")))?;
     }
@@ -685,14 +882,22 @@ pub(crate) fn isolate_object(h: &ooxml_edit::Handle, obj: Node) -> std::result::
 /// equations go into the author's w:del, a complex field's character
 /// and code runs with its result (a field not kept goes whole, and
 /// model.Placeholders refuses a paragraph holding part of one);
-/// hyperlinks, fields, smart tags, custom XML and bidi wrappers are
-/// descended into; a content control,
+/// hyperlinks, fields, smart tags, custom XML, bidi wrappers and the
+/// author's own pending insertions (replaceBlocker refuses another's) are
+/// descended into, and what an insertion holds is removed, not marked
+/// (revise.Reviser.Delete); a content control,
 /// ruby, alternate content or unknown element (a placeholder delete
 /// lists) is removed outright, which track mode refused beforehand.
 /// Markers and properties stay. Directly, a wrapper holding no kept node
 /// goes with its content, unless it is or holds into, the wrapper the new
 /// content goes into (reuse.in; nil for none).
-pub(crate) fn delete_live(env: &Env, h: &Rc<ooxml_edit::Handle>, c: Node, keep: &HashMap<Node, bool>, into: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn delete_live(
+    env: &Env,
+    h: &Rc<ooxml_edit::Handle>,
+    c: Node,
+    keep: &HashMap<Node, bool>,
+    into: impl Into<Option<Node>>,
+) -> std::result::Result<(), gostd::Error> {
     let into = into.into();
     'again: loop {
         for n in c.elements() {
@@ -704,13 +909,29 @@ pub(crate) fn delete_live(env: &Env, h: &Rc<ooxml_edit::Handle>, c: Node, keep: 
                     continue;
                 }
                 env.reviser().delete(h, &[n])?;
-            } else if ["hyperlink", "fldSimple", "smartTag", "customXml", "dir", "bdo"].iter().any(|local| is_w(n, local)) {
-                if env.mode.0 == MODE_DIRECT && !holds_any(n, keep) && !into.is_some_and(|into| within(into, n)) {
+            } else if [
+                "hyperlink",
+                "fldSimple",
+                "smartTag",
+                "customXml",
+                "dir",
+                "bdo",
+                "ins",
+            ]
+            .iter()
+            .any(|local| is_w(n, local))
+            {
+                if env.mode.0 == MODE_DIRECT
+                    && !holds_any(n, keep)
+                    && !into.is_some_and(|into| within(into, n))
+                {
                     // Directly, the wrapper goes with its content; its markers
                     // (a bookmark inside a link) and content outside a run
                     // (B89) stay, in its place.
                     for m in n.elements() {
-                        if classify(m) == LeafKind::KindMarker || docx_model::shown_as(m, false) == docx_model::Shown::ShownStray {
+                        if classify(m) == LeafKind::KindMarker
+                            || docx_model::shown_as(m, false) == docx_model::Shown::ShownStray
+                        {
                             h.put_before(m, n)?;
                         }
                     }
@@ -724,7 +945,11 @@ pub(crate) fn delete_live(env: &Env, h: &Rc<ooxml_edit::Handle>, c: Node, keep: 
                     continue 'again;
                 }
                 delete_live(env, h, n, keep, into)?;
-            } else if is_w(n, "sdt") || is_w(n, "ruby") || is_local(n, "AlternateContent") || classify(n) == LeafKind::KindUnknown {
+            } else if is_w(n, "sdt")
+                || is_w(n, "ruby")
+                || is_local(n, "AlternateContent")
+                || classify(n) == LeafKind::KindUnknown
+            {
                 h.remove_node(n)?;
             }
         }
@@ -755,7 +980,9 @@ pub(crate) fn only_props(r: impl Into<Option<Node>>) -> bool {
     let Some(r) = r.into().filter(|&r| is_w(r, "r")) else {
         return false;
     };
-    r.elements().into_iter().all(|ch| matches!(classify(ch), LeafKind::KindProps | LeafKind::KindMarker))
+    r.elements()
+        .into_iter()
+        .all(|ch| matches!(classify(ch), LeafKind::KindProps | LeafKind::KindMarker))
 }
 
 /// replaceParagraphProperties gives p the style and paragraph CSS of the
@@ -765,10 +992,20 @@ pub(crate) fn only_props(r: impl Into<Option<Node>>) -> bool {
 /// (withoutInherited); one read shows on p that the block element leaves
 /// out is removed, so p inherits it (omittedProperties, rulings B10). styles
 /// are the document's, loaded once for the operation.
-pub(crate) fn replace_paragraph_properties(env: &Env, h: &Rc<ooxml_edit::Handle>, p: Node, a: &docx_html::ParaAttrs, style: &str, styles: &docx_view::Styles) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn replace_paragraph_properties(
+    env: &Env,
+    h: &Rc<ooxml_edit::Handle>,
+    p: Node,
+    a: &docx_html::ParaAttrs,
+    style: &str,
+    styles: &docx_view::Styles,
+) -> std::result::Result<(), gostd::Error> {
     let current = held_style(p);
     let mut style = style.to_string();
-    if style.is_empty() && !current.is_empty() && styles.default_paragraph_style() == Some(current.as_str()) {
+    if style.is_empty()
+        && !current.is_empty()
+        && styles.default_paragraph_style() == Some(current.as_str())
+    {
         // read does not name the default paragraph style: html naming
         // no style leaves a w:pStyle naming it as it is.
         style = current.clone();
@@ -777,10 +1014,21 @@ pub(crate) fn replace_paragraph_properties(env: &Env, h: &Rc<ooxml_edit::Handle>
     let mut css = String::new();
     if a.css.ok || a.indent_chars.ok {
         let own = without_inherited(&a.css.v, p, &styles.inherited_paragraph(&style, has));
-        let own = without_shown_indent(&own, &styles.resolved_paragraph(&style, has, child_w(p, "pPr")));
-        let chars = without_shown_chars(a.indent_chars.v, &styles.resolved_indent_chars(&style, has, child_w(p, "pPr")));
+        let own = without_shown_indent(
+            &own,
+            &styles.resolved_paragraph(&style, has, child_w(p, "pPr")),
+        );
+        let chars = without_shown_chars(
+            a.indent_chars.v,
+            &styles.resolved_indent_chars(&style, has, child_w(p, "pPr")),
+        );
         // The CSS was checked before any change.
-        css = docx_html::paragraph_properties_with(&own, chars, Some(&|n: &str| docx_model::side(p, n).to_string())).unwrap_or_default();
+        css = docx_html::paragraph_properties_with(
+            &own,
+            chars,
+            Some(&|n: &str| docx_model::side(p, n).to_string()),
+        )
+        .unwrap_or_default();
     }
     let omitted = omitted_properties(a, p, styles, &style, has);
     if style == current && css.is_empty() && omitted.is_empty() {
@@ -821,13 +1069,15 @@ pub(crate) fn replace_paragraph_properties(env: &Env, h: &Rc<ooxml_edit::Handle>
         }
         Ok(())
     })?;
-    Ok(())
+    env.sync_adoption(h.part(), p)
 }
 
 /// heldStyle returns the style id paragraph p's own w:pStyle names, or
 /// "" when it names none.
 pub(crate) fn held_style(p: Node) -> String {
-    docx_model::paragraph_style(p).unwrap_or_default().into_owned()
+    docx_model::paragraph_style(p)
+        .unwrap_or_default()
+        .into_owned()
 }
 
 /// mergeAttrs gives the existing property element old the attribute
@@ -847,7 +1097,12 @@ pub(crate) fn held_style(p: Node) -> String {
 /// stays. A multiple (a w:line with no rule) drops
 /// a rule other than auto, so the element never says two things about
 /// one property.
-pub(crate) fn merge_attrs(h: &ooxml_edit::Handle, old: Node, n: Node, chars: &[String]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn merge_attrs(
+    h: &ooxml_edit::Handle,
+    old: Node,
+    n: Node,
+    chars: &[String],
+) -> std::result::Result<(), gostd::Error> {
     let ind = is_w(old, "ind");
     for a in n.attrs() {
         let local = a.name.split_once(':').map_or(a.name, |(_, local)| local);
@@ -855,13 +1110,16 @@ pub(crate) fn merge_attrs(h: &ooxml_edit::Handle, old: Node, n: Node, chars: &[S
         let held = attr(old, local);
         let v = held.as_deref().unwrap_or("");
         if docx_build::paragraph_length(old.local(), local)
-            && let Some(t) = docx_model::twips_measure(&a.value) {
-                value = docx_model::format_twips(v, held.is_some(), docx_model::is_strict(old), t);
-            }
+            && let Some(t) = docx_model::twips_measure(&a.value)
+        {
+            value = docx_model::format_twips(v, held.is_some(), docx_model::is_strict(old), t);
+        }
         let same = held.is_some() && v == value;
         if held.is_some()
             && !ind
-            && (same || local == "lineRule" && v != "auto" || is_w(old, "jc") && docx_model::side_of(v) == docx_model::side_of(&value))
+            && (same
+                || local == "lineRule" && v != "auto"
+                || is_w(old, "jc") && docx_model::side_of(v) == docx_model::side_of(&value))
         {
             continue;
         }

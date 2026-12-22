@@ -43,10 +43,19 @@ mod tests {
     /// anything else is refused.
     #[test]
     fn stores_arrows() {
-        for (s, want) in [("none", "0"), ("triangle", "4"), ("stealth", "5"), ("dot", "10"), ("0", "0"), ("45", "45")] {
+        for (s, want) in [
+            ("none", "0"),
+            ("triangle", "4"),
+            ("stealth", "5"),
+            ("dot", "10"),
+            ("0", "0"),
+            ("45", "45"),
+        ] {
             assert_eq!(arrow_stored(s).as_deref(), Some(want));
         }
-        for s in ["46", "-1", "-0", "013", "13.0", "+3", " 3", "1e1", "", "Triangle"] {
+        for s in [
+            "46", "-1", "-0", "013", "13.0", "+3", " 3", "1e1", "", "Triangle",
+        ] {
             assert_eq!(arrow_stored(s), None, "{s}");
         }
     }

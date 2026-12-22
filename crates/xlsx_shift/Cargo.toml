@@ -14,3 +14,6 @@ xlsx_edit = { path = "../xlsx_edit" }
 xlsx_formula = { path = "../xlsx_formula" }
 xlsx_model = { path = "../xlsx_model" }
 xlsx_sheet = { path = "../xlsx_sheet" }
+
+[lints]
+workspace = true

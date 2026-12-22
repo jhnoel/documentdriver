@@ -17,7 +17,10 @@ pub fn c_nv_pr_text(attr: &str) -> Codec<String> {
     Codec {
         name: attr.into(),
         read: Rc::new(move |h: &Handle, i| match h.c_nv_pr(i) {
-            Some(n) => pptx_derive::got(&n.attr(&ra).unwrap_or_default().into_owned(), pptx_derive::FROM_SLIDE),
+            Some(n) => pptx_derive::got(
+                &n.attr(&ra).unwrap_or_default().into_owned(),
+                pptx_derive::FROM_SLIDE,
+            ),
             None => pptx_derive::missing("no cNvPr"),
         }),
         write: Rc::new(move |h: &Handle, v: &String| {
@@ -42,7 +45,13 @@ pub fn hidden() -> Codec<bool> {
             Some(n) => read_flag(n, "hidden"),
             None => pptx_derive::missing("no cNvPr"),
         }),
-        write: Rc::new(|h: &Handle, v: &bool| if *v { h.set_c_nv_pr_attr("hidden", "1") } else { h.remove_c_nv_pr_attr("hidden") }),
+        write: Rc::new(|h: &Handle, v: &bool| {
+            if *v {
+                h.set_c_nv_pr_attr("hidden", "1")
+            } else {
+                h.remove_c_nv_pr_attr("hidden")
+            }
+        }),
         show: Rc::new(bool::to_string),
     }
 }
@@ -70,7 +79,11 @@ pub fn tx_box() -> Codec<bool> {
                 let e = err_no_property();
                 gostd::bail!(wrap e; "{e}: only shapes are text boxes, not a {}", edit::kind_name(&h.kind()));
             }
-            if *v { h.set_attr(&PATH_C_NV_SP_PR, "txBox", "1") } else { h.remove_attr(&PATH_C_NV_SP_PR, "txBox") }
+            if *v {
+                h.set_attr(&PATH_C_NV_SP_PR, "txBox", "1")
+            } else {
+                h.remove_attr(&PATH_C_NV_SP_PR, "txBox")
+            }
         }),
         show: Rc::new(bool::to_string),
     }

@@ -9,7 +9,14 @@ pub(crate) fn range_format_rules() -> Vec<Rule> {
             "",
             |o: &RangeFormat| {
                 let flags = [o.bold, o.italic, o.underline, o.wrap];
-                let texts = [&o.number_format, &o.color, &o.fill, &o.align, &o.valign, &o.border];
+                let texts = [
+                    &o.number_format,
+                    &o.color,
+                    &o.fill,
+                    &o.align,
+                    &o.valign,
+                    &o.border,
+                ];
                 flags.iter().all(Option::is_none) && texts.iter().all(|t| t.is_none())
             },
             r#"{"op":"range.format","at":"Budget!A1"}"#,
@@ -17,13 +24,21 @@ pub(crate) fn range_format_rules() -> Vec<Rule> {
         rule(
             "number_format must be 1 to 255 characters",
             "number_format",
-            |o: &RangeFormat| o.number_format.as_ref().is_some_and(|f| f.is_empty() || f.len() > 255),
+            |o: &RangeFormat| {
+                o.number_format
+                    .as_ref()
+                    .is_some_and(|f| f.is_empty() || f.len() > 255)
+            },
             r#"{"op":"range.format","at":"Budget!A1","number_format":""}"#,
         ),
         rule(
             r"number_format must be an Excel format code: quotes and [ ] groups closed, a character after each \, _ and *, at most four sections separated by ;",
             "number_format",
-            |o: &RangeFormat| o.number_format.as_ref().is_some_and(|f| !f.is_empty() && xlsx_numfmt::check(f).is_err()),
+            |o: &RangeFormat| {
+                o.number_format
+                    .as_ref()
+                    .is_some_and(|f| !f.is_empty() && xlsx_numfmt::check(f).is_err())
+            },
             r#"{"op":"range.format","at":"Budget!A1","number_format":"[Red"}"#,
         ),
         rule(
@@ -51,15 +66,26 @@ pub(crate) fn range_format_rules() -> Vec<Rule> {
             r#"{"op":"range.format","at":"Budget!A1","valign":"middle"}"#,
         ),
         rule(
-            &format!("border must be an Excel line style: {}", enum_("x:ST_BorderStyle").join(", ")),
+            &format!(
+                "border must be an Excel line style: {}",
+                enum_("x:ST_BorderStyle").join(", ")
+            ),
             "border",
-            |o: &RangeFormat| o.border.as_ref().is_some_and(|b| !one_of(b, enum_("x:ST_BorderStyle"))),
+            |o: &RangeFormat| {
+                o.border
+                    .as_ref()
+                    .is_some_and(|b| !one_of(b, enum_("x:ST_BorderStyle")))
+            },
             r#"{"op":"range.format","at":"Budget!A1","border":"solid"}"#,
         ),
         rule(
             "border_color must be six hex digits, RRGGBB, and comes with a border other than none",
             "border_color",
-            |o: &RangeFormat| o.border_color.as_ref().is_some_and(|c| !is_rgb(c) || o.border.as_deref().is_none_or(|b| b == "none")),
+            |o: &RangeFormat| {
+                o.border_color
+                    .as_ref()
+                    .is_some_and(|c| !is_rgb(c) || o.border.as_deref().is_none_or(|b| b == "none"))
+            },
             r#"{"op":"range.format","at":"Budget!A1","bold":true,"border_color":"FF0000"}"#,
         ),
     ]
@@ -95,7 +121,13 @@ mod tests {
 
     #[test]
     fn rgb_colours() {
-        assert!(is_rgb("FF00aa") && !is_rgb("FF00a") && !is_rgb("FF00aG") && !is_rgb("#FF00a") && !is_rgb("ééé"));
+        assert!(
+            is_rgb("FF00aa")
+                && !is_rgb("FF00a")
+                && !is_rgb("FF00aG")
+                && !is_rgb("#FF00a")
+                && !is_rgb("ééé")
+        );
     }
 
     #[test]
@@ -108,13 +140,38 @@ mod tests {
     /// the field, with the plan.
     #[test]
     fn number_formats_refused() {
-        let plan = |code: &str| format!(r#"{{"ops":[{{"op":"range.format","at":"Budget!A1","number_format":"{}"}}]}}"#, code.replace('\\', "\\\\").replace('"', "\\\""));
-        for code in ["[Red", "[", "0\"", "\"", "0\\", "0_", "0*", "[$-409", "0;0;0;@;@"] {
+        let plan = |code: &str| {
+            format!(
+                r#"{{"ops":[{{"op":"range.format","at":"Budget!A1","number_format":"{}"}}]}}"#,
+                code.replace('\\', "\\\\").replace('"', "\\\"")
+            )
+        };
+        for code in [
+            "[Red",
+            "[",
+            "0\"",
+            "\"",
+            "0\\",
+            "0_",
+            "0*",
+            "[$-409",
+            "0;0;0;@;@",
+        ] {
             let (_, errs) = parse_plan(plan(code).as_bytes());
             assert_eq!(errs.0.len(), 1, "{code}");
-            assert_eq!((errs.0[0].code.as_str(), errs.0[0].path.as_str()), ("invalid_operation", "ops[0].number_format"), "{code}");
+            assert_eq!(
+                (errs.0[0].code.as_str(), errs.0[0].path.as_str()),
+                ("invalid_operation", "ops[0].number_format"),
+                "{code}"
+            );
         }
-        for code in ["0.00", "#,##0;[Red]-#,##0", "[$-409]mmmm d, yyyy", "0\" kg\"", "General"] {
+        for code in [
+            "0.00",
+            "#,##0;[Red]-#,##0",
+            "[$-409]mmmm d, yyyy",
+            "0\" kg\"",
+            "General",
+        ] {
             let (_, errs) = parse_plan(plan(code).as_bytes());
             assert!(errs.0.is_empty(), "{code}");
         }

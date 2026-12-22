@@ -8,7 +8,9 @@ pub fn property_bag(n: Node, name: &str, original: bool) -> Option<Node> {
     let p = child_w(n, name)?;
     if original {
         // The change's name is matched in two parts: no string is built.
-        let change = p.children_seq().find(|&c| c.local().strip_suffix("Change") == Some(name) && is_w(c, c.local()));
+        let change = p
+            .children_seq()
+            .find(|&c| c.local().strip_suffix("Change") == Some(name) && is_w(c, c.local()));
         if let Some(change) = change {
             return child_w(change, name);
         }

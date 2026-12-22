@@ -36,7 +36,10 @@ pub(crate) fn write_canonical(b: &mut String, v: &Encoded) {
             b.push(']');
         }
         Encoded::Object(members) => {
-            let mut ms: Vec<&(String, Encoded)> = members.iter().filter(|(_, val)| !matches!(val, Encoded::Null)).collect();
+            let mut ms: Vec<&(String, Encoded)> = members
+                .iter()
+                .filter(|(_, val)| !matches!(val, Encoded::Null))
+                .collect();
             ms.sort_by(|x, y| x.0.cmp(&y.0));
             b.push('{');
             for (i, (key, val)) in ms.into_iter().enumerate() {
@@ -77,14 +80,21 @@ pub(crate) fn write_string(b: &mut String, s: &str) {
 /// scientific with an explicit exponent sign ("1e+16", "1.5e-7").
 pub(crate) fn format_float(f: f64) -> String {
     if f == 0.0 {
-        return if f.is_sign_negative() { "-0.0".into() } else { "0.0".into() };
+        return if f.is_sign_negative() {
+            "-0.0".into()
+        } else {
+            "0.0".into()
+        };
     }
     let mut b = String::new();
     if f < 0.0 {
         b.push('-');
     }
     let sci = strconv::format_float(f.abs(), 'e', -1, 64); // d.ddde±XX
-    let Some((mant, exp)) = sci.split_once('e').and_then(|(m, e)| Some((m, e.parse::<i64>().ok()?))) else {
+    let Some((mant, exp)) = sci
+        .split_once('e')
+        .and_then(|(m, e)| Some((m, e.parse::<i64>().ok()?)))
+    else {
         return sci; // unreachable for a finite number
     };
     let digits = mant.replacen('.', "", 1);
@@ -112,7 +122,11 @@ pub(crate) fn format_float(f: f64) -> String {
                 b.push('.');
                 b.push_str(part);
             }
-            b.push_str(&format!("e{}{}", if exp >= 0 { '+' } else { '-' }, exp.abs()));
+            b.push_str(&format!(
+                "e{}{}",
+                if exp >= 0 { '+' } else { '-' },
+                exp.abs()
+            ));
         }
     }
     b
@@ -149,12 +163,26 @@ mod tests {
     #[test]
     fn writes_members_sorted_and_strings_unescaped() {
         let v = Encoded::Object(vec![
-            ("b".into(), Encoded::String("<&>\u{2028}é\"\\\n\t\r\u{8}\u{c}\u{1}\u{7f}".into())),
+            (
+                "b".into(),
+                Encoded::String("<&>\u{2028}é\"\\\n\t\r\u{8}\u{c}\u{1}\u{7f}".into()),
+            ),
             ("n".into(), Encoded::Null),
-            ("a".into(), Encoded::Array(vec![Encoded::Null, Encoded::I64(-1), Encoded::U64(2), Encoded::Bool(true)])),
+            (
+                "a".into(),
+                Encoded::Array(vec![
+                    Encoded::Null,
+                    Encoded::I64(-1),
+                    Encoded::U64(2),
+                    Encoded::Bool(true),
+                ]),
+            ),
         ]);
         let mut b = String::new();
         write_canonical(&mut b, &v);
-        assert_eq!(b, "{\"a\":[null,-1,2,true],\"b\":\"<&>\u{2028}é\\\"\\\\\\n\\t\\r\\b\\f\\u0001\u{7f}\"}");
+        assert_eq!(
+            b,
+            "{\"a\":[null,-1,2,true],\"b\":\"<&>\u{2028}é\\\"\\\\\\n\\t\\r\\b\\f\\u0001\u{7f}\"}"
+        );
     }
 }

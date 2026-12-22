@@ -149,7 +149,12 @@ impl PartCtx {
     /// other one. It lays the blocks out first, numbering tables and grouping
     /// paragraphs as a full render does, widens the selection to whole lists,
     /// then renders what is selected.
-    pub(crate) fn render_filtered(&self, children: &[Node], mut table_n: Option<&mut i64>, keep: Option<&BlockFilter>) -> Body {
+    pub(crate) fn render_filtered(
+        &self,
+        children: &[Node],
+        mut table_n: Option<&mut i64>,
+        keep: Option<&BlockFilter>,
+    ) -> Body {
         let v = self.r.view;
         let kept = |n: &Node| keep.is_none_or(|k| k.get(n) == Some(&true));
         let mut items = Vec::with_capacity(children.len());
@@ -164,7 +169,12 @@ impl PartCtx {
                     }
                 }
                 BlockKind::Table => {
-                    let mut it = BlockItem { nodes: &[], table: Some(n), number: 0, emit: kept(&n) };
+                    let mut it = BlockItem {
+                        nodes: &[],
+                        table: Some(n),
+                        number: 0,
+                        emit: kept(&n),
+                    };
                     if let Some(t) = table_n.as_deref_mut() {
                         it.number = *t;
                         *t += 1;
@@ -174,7 +184,12 @@ impl PartCtx {
                 BlockKind::Vanished => {}
                 BlockKind::Group => {
                     let group = &children[i..i + size];
-                    items.push(BlockItem { nodes: group, table: None, number: 0, emit: group.iter().any(kept) });
+                    items.push(BlockItem {
+                        nodes: group,
+                        table: None,
+                        number: 0,
+                        emit: group.iter().any(kept),
+                    });
                 }
             }
             i += size;
@@ -203,10 +218,17 @@ impl PartCtx {
             } else {
                 paras = it.nodes.to_vec();
                 if it.emit {
-                    num = self.render_paragraph_group(it.nodes, &mut html).map(|(ns, ne)| (ns - start, ne - start));
+                    num = self
+                        .render_paragraph_group(it.nodes, &mut html)
+                        .map(|(ns, ne)| (ns - start, ne - start));
                 }
             }
-            blocks.push(Block { start: start as i64, end: html.len() as i64, paragraphs: paras, inner });
+            blocks.push(Block {
+                start: start as i64,
+                end: html.len() as i64,
+                paragraphs: paras,
+                inner,
+            });
             if keep.is_some() {
                 skipped.push(!it.emit);
             }
@@ -214,7 +236,12 @@ impl PartCtx {
                 nums.push(num);
             }
         }
-        self.group_lists(Body { html, blocks, skipped, nums })
+        self.group_lists(Body {
+            html,
+            blocks,
+            skipped,
+            nums,
+        })
     }
 }
 
@@ -266,7 +293,9 @@ impl PartCtx {
     /// widenToLists selects every block of a run of numbered paragraph blocks
     /// (the lists groupLists builds) when it selects one of them.
     pub(crate) fn widen_to_lists(&self, items: &mut [BlockItem<'_>]) {
-        let is_list = |it: &BlockItem| it.table.is_none() && it.nodes.last().is_some_and(|p| self.lists.contains_key(p));
+        let is_list = |it: &BlockItem| {
+            it.table.is_none() && it.nodes.last().is_some_and(|p| self.lists.contains_key(p))
+        };
         let mut i = 0;
         while i < items.len() {
             if !is_list(&items[i]) {
@@ -306,7 +335,8 @@ impl PartCtx {
 
     /// listBlock reports whether a block is a numbered paragraph block.
     pub(crate) fn list_block(&self, in_: &Body, b: &Block) -> bool {
-        lead(b).is_some_and(|l| self.lists.contains_key(&l)) && !span_of(&in_.html, b).starts_with("<table")
+        lead(b).is_some_and(|l| self.lists.contains_key(&l))
+            && !span_of(&in_.html, b).starts_with("<table")
     }
 
     /// groupLists groups runs of numbered paragraph blocks into nested HTML
@@ -353,13 +383,30 @@ impl PartCtx {
                 inner = std::mem::take(&mut in_.blocks[i].inner);
                 i += 1;
             }
-            blocks.push(Block { start: start as i64, end: html.len() as i64, paragraphs, inner });
+            blocks.push(Block {
+                start: start as i64,
+                end: html.len() as i64,
+                paragraphs,
+                inner,
+            });
         }
-        Body { html, blocks, ..Body::default() }
+        Body {
+            html,
+            blocks,
+            ..Body::default()
+        }
     }
 
     /// renderList writes the list at level starting at cursor into out, advancing cursor.
-    pub(crate) fn render_list(&self, in_: &Body, cursor: &mut usize, end: usize, level: u32, out: &mut String, depth: usize) {
+    pub(crate) fn render_list(
+        &self,
+        in_: &Body,
+        cursor: &mut usize,
+        end: usize,
+        level: u32,
+        out: &mut String,
+        depth: usize,
+    ) {
         let Some(first) = self.info(&in_.blocks[*cursor]) else {
             // groupLists gives only numbered blocks.
             *cursor += 1;
@@ -373,9 +420,29 @@ impl PartCtx {
             "upperRoman" => "I",
             _ => "1",
         };
-        put(out, &["<", tag, " data-list=\"", &escape_attr(&first.id), "\" data-level=\"", &level.to_string(), "\""]);
+        put(
+            out,
+            &[
+                "<",
+                tag,
+                " data-list=\"",
+                &escape_attr(&first.id),
+                "\" data-level=\"",
+                &level.to_string(),
+                "\"",
+            ],
+        );
         if tag == "ol" {
-            put(out, &[" start=\"", &first.value.to_string(), "\" type=\"", kind, "\""]);
+            put(
+                out,
+                &[
+                    " start=\"",
+                    &first.value.to_string(),
+                    "\" type=\"",
+                    kind,
+                    "\"",
+                ],
+            );
             if kind == "1" && first.format != "decimal" {
                 put(out, &[" data-format=\"", &escape_attr(&first.format), "\""]);
             }
@@ -383,12 +450,20 @@ impl PartCtx {
         if first.has_level_text {
             // The level's number text as stored (ruling B18): a fact create
             // and a new list take; the item markers are derived from it.
-            put(out, &[" data-level-text=\"", &escape_attr(&first.level_text), "\""]);
+            put(
+                out,
+                &[" data-level-text=\"", &escape_attr(&first.level_text), "\""],
+            );
         }
         out.push('>');
         while *cursor < end {
             let b = &in_.blocks[*cursor];
-            let Some(info) = self.info(b).filter(|info| info.level == level && info.id == first.id) else { break };
+            let Some(info) = self
+                .info(b)
+                .filter(|info| info.level == level && info.id == first.id)
+            else {
+                break;
+            };
             let marker = lead(b).and_then(|l| self.markers.get(&l));
             if info.marker_unknown() || marker.is_some_and(|m| m.is_empty()) {
                 // A level text no source says how Word numbers (ruling B26)
@@ -446,7 +521,11 @@ pub(crate) fn paragraph_tag(p: Node, original: bool) -> &'static str {
     let style = docx_model::property_bag(p, "pPr", original)
         .and_then(|ppr| docx_model::child_w(ppr, "pStyle"))
         .and_then(|ps| docx_model::attr(ps, "val"));
-    match style.as_deref().and_then(|s| s.strip_prefix("Heading")).and_then(docx_model::parse_u32) {
+    match style
+        .as_deref()
+        .and_then(|s| s.strip_prefix("Heading"))
+        .and_then(docx_model::parse_u32)
+    {
         Some(1) => "h1",
         Some(2) => "h2",
         Some(3) => "h3",
@@ -461,7 +540,11 @@ impl PartCtx {
     /// renderParagraphGroup writes a paragraph group. In agent mode it
     /// returns the span of the data-number attribute of a p element in out,
     /// which a list item drops (AgentHTML), else None.
-    pub(crate) fn render_paragraph_group(&self, group: &[Node], out: &mut String) -> Option<(usize, usize)> {
+    pub(crate) fn render_paragraph_group(
+        &self,
+        group: &[Node],
+        out: &mut String,
+    ) -> Option<(usize, usize)> {
         let r = &*self.r;
         let (v, agent, styles) = (r.view, r.agent, &*r.styles);
         let original = v == View::Original;
@@ -553,10 +636,21 @@ impl PartCtx {
         for &p in group {
             if several {
                 if let Some(id) = self.para_ids.get(&p) {
-                    put(e.out, &["<span data-paragraph=\"", &escape_attr(&id.id), "\">"]);
+                    put(
+                        e.out,
+                        &["<span data-paragraph=\"", &escape_attr(&id.id), "\">"],
+                    );
                 }
                 if e.field_depth > 0 {
-                    put(e.out, &["<span", &self.field_attr(&e.field_active, Some(p)), self.editable(), ">"]);
+                    put(
+                        e.out,
+                        &[
+                            "<span",
+                            &self.field_attr(&e.field_active, Some(p)),
+                            self.editable(),
+                            ">",
+                        ],
+                    );
                 }
             }
             (e.para, e.eq_index, e.ph_index) = (Some(p), None, None);
@@ -580,7 +674,10 @@ impl PartCtx {
     /// nameClass records that the agent markup names style id.
     pub(crate) fn name_class(&self, id: &str) {
         if let Some(dec) = self.r.decoded(id) {
-            self.sink.classes.borrow_mut().insert(dec.into_owned(), true);
+            self.sink
+                .classes
+                .borrow_mut()
+                .insert(dec.into_owned(), true);
         }
     }
 
@@ -649,11 +746,19 @@ pub(crate) fn cell_infos(row: Node) -> Vec<CellInfo> {
     let mut cells = Vec::new();
     let mut grid = 0u32;
     for cell in effective_story_children(row, &["tc"]) {
-        let mut ci = CellInfo { node: cell, grid_start: grid, colspan: 1, restart: false, cont: false };
+        let mut ci = CellInfo {
+            node: cell,
+            grid_start: grid,
+            colspan: 1,
+            restart: false,
+            cont: false,
+        };
         if let Some(tcpr) = docx_model::child_w(cell, "tcPr") {
             for prop in tcpr.children_seq() {
                 if docx_model::is_w(prop, "gridSpan") {
-                    ci.colspan = docx_model::parse_u32(&docx_model::attr_or(prop, "val")).filter(|v| *v >= 1).unwrap_or(1);
+                    ci.colspan = docx_model::parse_u32(&docx_model::attr_or(prop, "val"))
+                        .filter(|v| *v >= 1)
+                        .unwrap_or(1);
                 } else if docx_model::is_w(prop, "vMerge") {
                     if docx_model::attr_or(prop, "val") == "restart" {
                         ci.restart = true;
@@ -671,7 +776,10 @@ pub(crate) fn cell_infos(row: Node) -> Vec<CellInfo> {
 
 /// rowspanOf returns the rowspan of the cell at gridStart in row ri.
 pub(crate) fn rowspan_of(rows: &[Vec<CellInfo>], ri: usize, grid_start: u32) -> u32 {
-    let covered = rows.iter().skip(ri + 1).take_while(|row| row.iter().any(|cell| cell.grid_start == grid_start && cell.cont));
+    let covered = rows.iter().skip(ri + 1).take_while(|row| {
+        row.iter()
+            .any(|cell| cell.grid_start == grid_start && cell.cont)
+    });
     1 + covered.count() as u32
 }
 
@@ -679,18 +787,31 @@ pub(crate) fn rowspan_of(rows: &[Vec<CellInfo>], ri: usize, grid_start: u32) -> 
 /// row of the table.
 pub(crate) fn table_settled_away(t: Node, v: View) -> bool {
     let rows = children_w(t, "tr");
-    !rows.is_empty() && rows.iter().all(|&r| docx_model::row_goes(r, v == View::Final))
+    !rows.is_empty()
+        && rows
+            .iter()
+            .all(|&r| docx_model::row_goes(r, v == View::Final))
 }
 
 impl PartCtx {
     /// renderTable writes table t as HTML, appending its paragraphs to paras
     /// and the blocks of its cells, and theirs, to inner (Block.Inner, spans
     /// relative to where the table starts in out).
-    pub(crate) fn render_table(&self, t: Node, out: &mut String, paras: &mut Vec<Node>, table_n: Option<&mut i64>, inner: &mut Vec<Block>) {
+    pub(crate) fn render_table(
+        &self,
+        t: Node,
+        out: &mut String,
+        paras: &mut Vec<Node>,
+        table_n: Option<&mut i64>,
+        inner: &mut Vec<Block>,
+    ) {
         let base = out.len();
         let v = self.r.view;
         let original = v == View::Original;
-        let rows: Vec<Vec<CellInfo>> = effective_story_children(t, &["tr"]).into_iter().map(cell_infos).collect();
+        let rows: Vec<Vec<CellInfo>> = effective_story_children(t, &["tr"])
+            .into_iter()
+            .map(cell_infos)
+            .collect();
         let row_nodes = children_w(t, "tr");
         out.push_str("<table");
         if let Some(n) = table_n {
@@ -702,7 +823,9 @@ impl PartCtx {
         out.push_str("<tbody>");
         for (ri, row) in rows.iter().enumerate() {
             let row_node = row_nodes.get(ri).copied();
-            if v != View::Markup && row_node.is_some_and(|r| docx_model::row_goes(r, v == View::Final)) {
+            if v != View::Markup
+                && row_node.is_some_and(|r| docx_model::row_goes(r, v == View::Final))
+            {
                 continue;
             }
             out.push_str("\n<tr");
@@ -714,7 +837,10 @@ impl PartCtx {
                 if hidden.contains(&cell.node) {
                     continue;
                 }
-                put(out, &["\n<td", &self.table_attrs(cell.node, "tcPr", original)]);
+                put(
+                    out,
+                    &["\n<td", &self.table_attrs(cell.node, "tcPr", original)],
+                );
                 if cell.colspan > 1 {
                     put(out, &[" colspan=\"", &cell.colspan.to_string(), "\""]);
                 }
@@ -730,8 +856,17 @@ impl PartCtx {
                 for b in rendered.blocks {
                     paras.extend_from_slice(&b.paragraphs);
                     let from = at + b.start;
-                    inner.push(Block { start: from, end: at + b.end, paragraphs: b.paragraphs, inner: Vec::new() });
-                    inner.extend(b.inner.into_iter().map(|n| Block { start: from + n.start, end: from + n.end, ..n }));
+                    inner.push(Block {
+                        start: from,
+                        end: at + b.end,
+                        paragraphs: b.paragraphs,
+                        inner: Vec::new(),
+                    });
+                    inner.extend(b.inner.into_iter().map(|n| Block {
+                        start: from + n.start,
+                        end: from + n.end,
+                        ..n
+                    }));
                 }
                 put(out, &["\n", &rendered.html, "\n</td>"]);
             }

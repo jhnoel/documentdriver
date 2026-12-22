@@ -33,11 +33,32 @@ See the contract: docs/contract.md, sections 3 and 4.",
         name: "apply".into(),
         args: vec!["drawing.vsdx".into(), "plan.json|-".into()],
         flags: vec![
-            cli::Flag { name: "dry-run".into(), help: "do everything except write".into(), ..Default::default() },
+            cli::Flag {
+                name: "dry-run".into(),
+                help: "do everything except write".into(),
+                ..Default::default()
+            },
             cli::out_flag(),
-            cli::Flag { name: "changed".into(), value: "ids|full".into(), enum_: vec!["ids".into(), "full".into()], help: "show changed units as addresses only, or as read shows them (default)".into(), ..Default::default() },
-            cli::Flag { name: "seed".into(), value: "n".into(), hidden: true, ..Default::default() },
-            cli::Flag { name: "clock".into(), value: "rfc3339".into(), hidden: true, ..Default::default() },
+            cli::Flag {
+                name: "changed".into(),
+                value: "ids|full".into(),
+                enum_: vec!["ids".into(), "full".into()],
+                help: "show changed units as addresses only, or as read shows them (default)"
+                    .into(),
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "seed".into(),
+                value: "n".into(),
+                hidden: true,
+                ..Default::default()
+            },
+            cli::Flag {
+                name: "clock".into(),
+                value: "rfc3339".into(),
+                hidden: true,
+                ..Default::default()
+            },
         ],
         json: true,
         summary: "apply a plan of operations, all or nothing".into(),

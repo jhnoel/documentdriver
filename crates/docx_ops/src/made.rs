@@ -14,7 +14,12 @@ impl Env {
     /// w:pPr made to hold a section break that was removed again), so that
     /// making something and removing it leaves the document as it was. An
     /// element the input had stays, empty or not.
-    pub(crate) fn drop_made_empty(&self, part: &str, h: &ooxml_edit::Handle, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn drop_made_empty(
+        &self,
+        part: &str,
+        h: &ooxml_edit::Handle,
+        n: impl Into<Option<Node>>,
+    ) -> std::result::Result<(), gostd::Error> {
         let Some(n) = n.into() else {
             return Ok(());
         };

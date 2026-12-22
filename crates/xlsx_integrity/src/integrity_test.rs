@@ -5,7 +5,10 @@ use crate::*;
 fn clean_workbook() {
     let f = base_parts().check();
     assert!(f.empty(), "{}{:?}", f.dump(), f.instances());
-    assert!(!f.notes().is_empty(), "no pending note for the formula lexer");
+    assert!(
+        !f.notes().is_empty(),
+        "no pending note for the formula lexer"
+    );
     let g = base_parts().with_table("").check();
     assert!(g.empty(), "{}{:?}", g.dump(), g.instances());
 }
@@ -15,21 +18,50 @@ fn kinds_found() {
     let rows = |r: &str| base_parts().set(SHEET1, sheet(r, ""));
     let row1 = |cells: &str| rows(&format!(r#"<row r="1">{cells}</row>"#));
     let tail = |x: &str| {
-        base_parts().set(SHEET1, sheet(r#"<row r="1"><c r="A1"/><c r="B1"/></row><row r="2"><c r="A2"/><c r="B2"/></row>"#, x))
+        base_parts().set(
+            SHEET1,
+            sheet(
+                r#"<row r="1"><c r="A1"/><c r="B1"/></row><row r="2"><c r="A2"/><c r="B2"/></row>"#,
+                x,
+            ),
+        )
     };
     let whole = |children: &str| base_parts().set(SHEET1, worksheet(children));
     let data = r#"<sheet name="Data" sheetId="1" r:id="rId1"/>"#;
     let sh = |name: &str, id: &str, rid: &str| {
-        base_parts().set("xl/workbook.xml", workbook(&format!(r#"<sheets>{data}<sheet name="{name}" sheetId="{id}" r:id="{rid}"/></sheets>"#)))
+        base_parts().set(
+            "xl/workbook.xml",
+            workbook(&format!(
+                r#"<sheets>{data}<sheet name="{name}" sheetId="{id}" r:id="{rid}"/></sheets>"#
+            )),
+        )
     };
     let names = |xml: &str| {
-        base_parts().set("xl/workbook.xml", workbook(&format!(r#"<sheets>{data}<sheet name="Two" sheetId="2" r:id="rId1"/></sheets>{xml}"#)))
+        base_parts().set(
+            "xl/workbook.xml",
+            workbook(&format!(
+                r#"<sheets>{data}<sheet name="Two" sheetId="2" r:id="rId1"/></sheets>{xml}"#
+            )),
+        )
     };
-    let name = |attrs: &str| names(&format!("<definedNames><definedName {attrs}>Data!$A$1</definedName></definedNames>"));
+    let name = |attrs: &str| {
+        names(&format!(
+            "<definedNames><definedName {attrs}>Data!$A$1</definedName></definedNames>"
+        ))
+    };
     let x = |n: usize| "x".repeat(n);
     let styles_type = override_(STYLES, "styles");
     let doc = |list: &[&str]| {
-        let rels: Vec<_> = list.iter().map(|target| (if *target == list[0] { "rId1" } else { "rId2" }, "officeDocument", *target)).collect();
+        let rels: Vec<_> = list
+            .iter()
+            .map(|target| {
+                (
+                    if *target == list[0] { "rId1" } else { "rId2" },
+                    "officeDocument",
+                    *target,
+                )
+            })
+            .collect();
         base_parts().set("_rels/.rels", relationships(&rels))
     };
     let cases: Vec<(&str, Parts, &str)> = vec![
@@ -126,15 +158,25 @@ fn kinds_found() {
     ];
     for (name, parts, want) in cases {
         let f = parts.check();
-        assert!(f.has_kind(want), "{name}: want {want}, got:\n{}{:?}", f.dump(), f.instances());
+        assert!(
+            f.has_kind(want),
+            "{name}: want {want}, got:\n{}{:?}",
+            f.dump(),
+            f.instances()
+        );
     }
 }
 
 /// A case's fault does not drag in unrelated kinds.
 #[test]
 fn only_what_was_broken() {
-    let f = base_parts().set(SHEET1, sheet(r#"<row r="2"/><row r="1"/>"#, "")).check();
-    assert_eq!(f.dump(), "worksheet.row-order in /xl/worksheets/sheet1.xml x1\n");
+    let f = base_parts()
+        .set(SHEET1, sheet(r#"<row r="2"/><row r="1"/>"#, ""))
+        .check();
+    assert_eq!(
+        f.dump(),
+        "worksheet.row-order in /xl/worksheets/sheet1.xml x1\n"
+    );
 }
 
 #[test]
@@ -143,7 +185,11 @@ fn not_a_zip() {
     empty.extend([0; 18]);
     for input in [&b""[..], b"not a zip", &empty] {
         let f = check(input);
-        assert!(f.has_kind(PACKAGE_UNREADABLE) || f.has_kind(PACKAGE_NO_WORKBOOK), "{input:?}: {}", f.dump());
+        assert!(
+            f.has_kind(PACKAGE_UNREADABLE) || f.has_kind(PACKAGE_NO_WORKBOOK),
+            "{input:?}: {}",
+            f.dump()
+        );
     }
 }
 
@@ -152,16 +198,33 @@ fn not_a_zip() {
 #[test]
 fn defects() {
     let two = r#"<sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Two" sheetId="2" r:id="rId4"/></sheets>"#;
-    let rel = format!(r#"<Relationship Id="rId4" Type="{REL_NS}worksheet" Target="worksheets/sheet2.xml"/></Relationships>"#);
+    let rel = format!(
+        r#"<Relationship Id="rId4" Type="{REL_NS}worksheet" Target="worksheets/sheet2.xml"/></Relationships>"#
+    );
     let f = base_parts()
         .set("xl/workbook.xml", workbook(two))
         .edit("xl/_rels/workbook.xml.rels", "</Relationships>", &rel)
-        .set("xl/worksheets/sheet2.xml", r#"<worksheet><sheetData><row r="1"><c r="A1"></row></sheetData></worksheet>"#)
-        .edit(TYPES, "</Types>", &(override_("xl/worksheets/sheet2.xml", "worksheet") + "</Types>"))
+        .set(
+            "xl/worksheets/sheet2.xml",
+            r#"<worksheet><sheetData><row r="1"><c r="A1"></row></sheetData></worksheet>"#,
+        )
+        .edit(
+            TYPES,
+            "</Types>",
+            &(override_("xl/worksheets/sheet2.xml", "worksheet") + "</Types>"),
+        )
         .set(SHEET1, sheet(r#"<row r="2"/><row r="1"/>"#, ""))
         .check();
-    assert!(f.has(&finding(XML_MALFORMED, "/xl/worksheets/sheet2.xml", "")), "malformed sheet not found:\n{}", f.dump());
-    assert!(f.has_kind(WORKSHEET_ROW_ORDER), "the other sheet was not checked:\n{}", f.dump());
+    assert!(
+        f.has(&finding(XML_MALFORMED, "/xl/worksheets/sheet2.xml", "")),
+        "malformed sheet not found:\n{}",
+        f.dump()
+    );
+    assert!(
+        f.has_kind(WORKSHEET_ROW_ORDER),
+        "the other sheet was not checked:\n{}",
+        f.dump()
+    );
     for (name, bad) in [(STYLES, "<styleSheet"), (SST, "<sst><si>")] {
         let f = base_parts().set(name, bad).check();
         assert!(f.has_kind(XML_MALFORMED), "{name}: {}", f.dump());
@@ -178,7 +241,10 @@ fn introduced_findings() {
     // A second instance is introduced.
     let worse = rows(r#"<row r="2"/><row r="1"/><row r="1"/>"#);
     let got = introduced(&before.check(), &worse.check());
-    assert_eq!(got.iter().map(|f| f.kind.as_ref()).collect::<Vec<&str>>(), [WORKSHEET_ROW_ORDER]);
+    assert_eq!(
+        got.iter().map(|f| f.kind.as_ref()).collect::<Vec<&str>>(),
+        [WORKSHEET_ROW_ORDER]
+    );
     // A clean input and a clean output: no gate.
     let (clean, broken) = (base_parts().zip(), before.zip());
     gate(&clean, &clean).unwrap();
@@ -205,7 +271,13 @@ fn header_forms() {
     let rows = r#"<row r="1"><c r="A1"><v>2020</v></c><c r="B1" t="inlineStr"><is><r><t>Line</t></r><r><t>&#10;two</t></r></is></c></row><row r="2"><c r="A2"/><c r="B2"/></row>"#;
     let f = base_parts()
         .with_table("")
-        .set(SHEET1, sheet(rows, r#"<tableParts count="1"><tablePart r:id="rId1"/></tableParts>"#))
+        .set(
+            SHEET1,
+            sheet(
+                rows,
+                r#"<tableParts count="1"><tablePart r:id="rId1"/></tableParts>"#,
+            ),
+        )
         .edit(TABLE1, r#"name="Name""#, r#"name="2020""#)
         .edit(TABLE1, r#"name="Value""#, r#"name="Line_x000a_two""#)
         .check();
@@ -214,7 +286,12 @@ fn header_forms() {
 
 #[test]
 fn strict_is_not_checked() {
-    let f = base_parts().set("xl/workbook.xml", format!(r#"{HDR}<workbook xmlns="http://purl.oclc.org/ooxml/spreadsheetml/main"/>"#)).check();
+    let f = base_parts()
+        .set(
+            "xl/workbook.xml",
+            format!(r#"{HDR}<workbook xmlns="http://purl.oclc.org/ooxml/spreadsheetml/main"/>"#),
+        )
+        .check();
     assert_eq!(f.dump(), "package.strict in /xl/workbook.xml x1\n");
 }
 

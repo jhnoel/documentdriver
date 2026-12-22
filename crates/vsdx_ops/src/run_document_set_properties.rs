@@ -3,27 +3,60 @@ use std::rc::Rc;
 
 /// DocumentSetPropertiesSpec is document.set_properties: the drawing's
 /// core properties.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DocumentSetPropertiesSpec {
-    #[tag(json = "title,omitempty", plan = "optional", doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one.")]
+    #[tag(
+        json = "title,omitempty",
+        plan = "optional",
+        doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one."
+    )]
     pub title: Option<String>,
-    #[tag(json = "subject,omitempty", plan = "optional", doc = "The subject (dc:subject).")]
+    #[tag(
+        json = "subject,omitempty",
+        plan = "optional",
+        doc = "The subject (dc:subject)."
+    )]
     pub subject: Option<String>,
-    #[tag(json = "creator,omitempty", plan = "optional", doc = "The author (dc:creator).")]
+    #[tag(
+        json = "creator,omitempty",
+        plan = "optional",
+        doc = "The author (dc:creator)."
+    )]
     pub creator: Option<String>,
-    #[tag(json = "keywords,omitempty", plan = "optional", doc = "The keywords (cp:keywords), one string as read shows it.")]
+    #[tag(
+        json = "keywords,omitempty",
+        plan = "optional",
+        doc = "The keywords (cp:keywords), one string as read shows it."
+    )]
     pub keywords: Option<String>,
-    #[tag(json = "description,omitempty", plan = "optional", doc = "The description, Visio's Comments (dc:description).")]
+    #[tag(
+        json = "description,omitempty",
+        plan = "optional",
+        doc = "The description, Visio's Comments (dc:description)."
+    )]
     pub description: Option<String>,
-    #[tag(json = "category,omitempty", plan = "optional", doc = "The category (cp:category).")]
+    #[tag(
+        json = "category,omitempty",
+        plan = "optional",
+        doc = "The category (cp:category)."
+    )]
     pub category: Option<String>,
-    #[tag(json = "content_status,omitempty", plan = "optional", doc = "The content status (cp:contentStatus).")]
+    #[tag(
+        json = "content_status,omitempty",
+        plan = "optional",
+        doc = "The content status (cp:contentStatus)."
+    )]
     pub content_status: Option<String>,
 }
 
 impl Runner for DocumentSetPropertiesSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        units: &str,
+        ids: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         Self::run(self, ws, aliases, units, ids)
     }
 }
@@ -74,7 +107,15 @@ pub(crate) fn check_set_properties(sp: &dyn Spec) -> Option<(String, String)> {
 impl DocumentSetPropertiesSpec {
     /// DecodePlan implements cli.PlanDecoder for document.set_properties.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        let fields = [may("title"), may("subject"), may("creator"), may("keywords"), may("description"), may("category"), may("content_status")];
+        let fields = [
+            may("title"),
+            may("subject"),
+            may("creator"),
+            may("keywords"),
+            may("description"),
+            may("category"),
+            may("content_status"),
+        ];
         decode_members(v, path, d, &fields, &mut |name, v, path, d| {
             let mut s = String::new();
             d.value(v, path, &mut s);
@@ -98,12 +139,23 @@ impl DocumentSetPropertiesSpec {
     /// field for a value XML cannot store or for no field at all,
     /// unreadable_target when the part cannot be read. It reports no changed
     /// page or shape.
-    pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, _arg1: &std::collections::BTreeMap<String, String>, _arg2: &str, _arg3: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        ooxml_coreprops::set(&ws.package(), &ws.core(), &self.values(), &mut |name, data, ct, rel| {
-            ws.add_part(name, data, ct)?;
-            ws.add_rel("/", rel, name.get(1..).unwrap_or(""))?;
-            Ok(())
-        })?;
+    pub fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        _arg1: &std::collections::BTreeMap<String, String>,
+        _arg2: &str,
+        _arg3: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        ooxml_coreprops::set(
+            &ws.package(),
+            &ws.core(),
+            &self.values(),
+            &mut |name, data, ct, rel| {
+                ws.add_part(name, data, ct)?;
+                ws.add_rel("/", rel, name.get(1..).unwrap_or(""))?;
+                Ok(())
+            },
+        )?;
         Ok(Default::default())
     }
 }

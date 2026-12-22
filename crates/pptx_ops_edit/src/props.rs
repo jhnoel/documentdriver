@@ -17,14 +17,27 @@ impl Handle {
     /// content (asvg:svgBlip declares asvg). It fails, changing nothing,
     /// unless every branch has the parent and none has an extension with that
     /// uri already, and the fragment parses as elements only.
-    pub fn append_ext(&self, parent: &ooxml_edit::Path, uri: &str, frag: &[u8], ns: &BTreeMap<String, String>) -> std::result::Result<(), gostd::Error> {
+    pub fn append_ext(
+        &self,
+        parent: &ooxml_edit::Path,
+        uri: &str,
+        frag: &[u8],
+        ns: &BTreeMap<String, String>,
+    ) -> std::result::Result<(), gostd::Error> {
         self.handle.append_ext(parent, &ext_lst(), uri, frag, ns)
     }
 
     /// ExtChild returns, for reading, the child named (space, local) of the
     /// a:ext with the given uri in the a:extLst of the element at p in branch
     /// i, or nil.
-    pub fn ext_child(&self, i: i64, p: &ooxml_edit::Path, uri: &str, space: &str, local: &str) -> Option<Node> {
+    pub fn ext_child(
+        &self,
+        i: i64,
+        p: &ooxml_edit::Path,
+        uri: &str,
+        space: &str,
+        local: &str,
+    ) -> Option<Node> {
         self.handle.ext_child(i, p, &ext_lst(), uri, space, local)
     }
 
@@ -32,15 +45,28 @@ impl Handle {
     /// (space, local name child) of the extension uri under the element at p,
     /// in every branch. It fails, changing nothing, unless every branch has
     /// that child.
-    pub fn set_ext_rel_attr(&self, p: &ooxml_edit::Path, uri: &str, space: &str, child: &str, local: &str, value: &str) -> std::result::Result<(), gostd::Error> {
-        self.handle.set_ext_rel_attr(p, &ext_lst(), uri, space, child, local, value)
+    pub fn set_ext_rel_attr(
+        &self,
+        p: &ooxml_edit::Path,
+        uri: &str,
+        space: &str,
+        child: &str,
+        local: &str,
+        value: &str,
+    ) -> std::result::Result<(), gostd::Error> {
+        self.handle
+            .set_ext_rel_attr(p, &ext_lst(), uri, space, child, local, value)
     }
 
     /// RemoveExt removes the a:ext with the given uri from the a:extLst of the
     /// element at p in every branch, and the a:extLst when nothing is left in
     /// it. It changes nothing when no branch has the extension, and fails,
     /// changing nothing, when only some do.
-    pub fn remove_ext(&self, p: &ooxml_edit::Path, uri: &str) -> std::result::Result<(), gostd::Error> {
+    pub fn remove_ext(
+        &self,
+        p: &ooxml_edit::Path,
+        uri: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         self.handle.remove_ext(p, &ext_lst(), uri)
     }
 
@@ -48,9 +74,20 @@ impl Handle {
     /// name attribute is name, in every branch. Setting the formula a guide
     /// already has changes nothing. It fails, changing nothing, unless every
     /// branch has the guide.
-    pub fn set_guide(&self, p: &ooxml_edit::Path, name: &str, fmla: &str) -> std::result::Result<(), gostd::Error> {
+    pub fn set_guide(
+        &self,
+        p: &ooxml_edit::Path,
+        name: &str,
+        fmla: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         let mut named = |c: Node| c.attr("name").unwrap_or_default() == name;
-        self.set_child_attr(p, &mut named, &format!("guide {}", gostd::fmt::q(name)), "fmla", fmla)
+        self.set_child_attr(
+            p,
+            &mut named,
+            &format!("guide {}", gostd::fmt::q(name)),
+            "fmla",
+            fmla,
+        )
     }
 
     /// CNvPr returns branch i's cNvPr for reading, nil if it has none.
@@ -68,7 +105,11 @@ pub fn c_nv_pr_of(e: Node) -> Option<Node> {
 
 impl Handle {
     /// SetCNvPrAttr sets an attribute of the cNvPr in every branch.
-    pub fn set_c_nv_pr_attr(&self, name: &str, value: &str) -> std::result::Result<(), gostd::Error> {
+    pub fn set_c_nv_pr_attr(
+        &self,
+        name: &str,
+        value: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         self.set_attr_at(&mut c_nv_pr, "cNvPr", name, value)
     }
 
@@ -90,7 +131,8 @@ impl Workspace {
     /// shared by several objects on the slide: such glue is ambiguous, so it
     /// is never written.
     pub fn glue_id(&self, ref_: &Ref) -> std::result::Result<String, gostd::Error> {
-        self.resolve_glue(&ref_.part, &ref_.id).map_err(|err| gostd::errorf!(wrap err; "cannot glue to {ref_}: {err}"))?;
+        self.resolve_glue(&ref_.part, &ref_.id)
+            .map_err(|err| gostd::errorf!(wrap err; "cannot glue to {ref_}: {err}"))?;
         Ok(ref_.id.clone())
     }
 }
@@ -123,7 +165,10 @@ impl Handle {
 impl Workspace {
     /// ColorCtx returns the colour context of a slide part: its colour map
     /// after overrides, and its theme's colour and format schemes.
-    pub fn color_ctx(&self, part: &str) -> std::result::Result<pptx_derive::ColorCtx, gostd::Error> {
+    pub fn color_ctx(
+        &self,
+        part: &str,
+    ) -> std::result::Result<pptx_derive::ColorCtx, gostd::Error> {
         let Some(sld) = self.tree(part)?.root() else {
             gostd::bail!("{part} has no root element");
         };

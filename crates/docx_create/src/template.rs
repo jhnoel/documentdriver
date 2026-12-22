@@ -23,10 +23,16 @@ pub(crate) fn styles_xml() -> String {
     .concat();
     for (i, sz) in HEADING_SIZES.iter().enumerate() {
         let n = i + 1;
-        b += &format!(r#"<w:style w:type="paragraph" w:styleId="Heading{n}"><w:name w:val="heading {n}"/>"#);
+        b += &format!(
+            r#"<w:style w:type="paragraph" w:styleId="Heading{n}"><w:name w:val="heading {n}"/>"#
+        );
         b += r#"<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/>"#;
-        b += &format!(r#"<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="{i}"/></w:pPr>"#);
-        b += &format!(r#"<w:rPr><w:b/><w:sz w:val="{sz}"/><w:szCs w:val="{sz}"/></w:rPr></w:style>"#);
+        b += &format!(
+            r#"<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="{i}"/></w:pPr>"#
+        );
+        b += &format!(
+            r#"<w:rPr><w:b/><w:sz w:val="{sz}"/><w:szCs w:val="{sz}"/></w:rPr></w:style>"#
+        );
     }
     b += r#"<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/>"#;
     b += r#"<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="10"/><w:qFormat/>"#;
@@ -35,7 +41,8 @@ pub(crate) fn styles_xml() -> String {
     b += r#"<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="29"/><w:qFormat/>"#;
     b += r#"<w:pPr><w:ind w:left="864" w:right="864"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>"#;
     b += r#"<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>"#;
-    b += r#"<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/>"#;
+    b +=
+        r#"<w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/>"#;
     b += r#"<w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style></w:styles>"#;
     b
 }
@@ -47,7 +54,12 @@ pub(crate) fn styles_xml() -> String {
 /// names (the corpus's Word-written EndnoteText and EndnoteReference,
 /// e.g. ooxmlexport/tdf160827.docx's family, have these properties).
 pub(crate) fn note_styles(kind: docx_build::NoteKind) -> (String, String) {
-    let StyleNames { text_name, text_id, ref_name, ref_id } = kind.style_names();
+    let StyleNames {
+        text_name,
+        text_id,
+        ref_name,
+        ref_id,
+    } = kind.style_names();
     let text = [
         &format!(r#"<w:style w:type="paragraph" w:styleId="{text_id}"><w:name w:val="{text_name}"/>"#)[..],
         r#"<w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/>"#,
@@ -85,21 +97,26 @@ pub(crate) fn content_types_xml() -> String {
 
 /// packageRels returns the package relationships XML.
 pub(crate) fn package_rels() -> String {
-    let rel = format!(r#"<Relationship Id="rId1" Type="{REL_OFFICE_DOCUMENT}" Target="word/document.xml"/>"#);
+    let rel = format!(
+        r#"<Relationship Id="rId1" Type="{REL_OFFICE_DOCUMENT}" Target="word/document.xml"/>"#
+    );
     format!(r#"{XML_DECL}<Relationships xmlns="{RELS_NS}">{rel}</Relationships>"#)
 }
 
 /// documentRels returns the main document relationships XML.
 pub(crate) fn document_rels() -> String {
     let styles = format!(r#"<Relationship Id="rId1" Type="{REL_STYLES}" Target="styles.xml"/>"#);
-    let settings = format!(r#"<Relationship Id="rId2" Type="{REL_SETTINGS}" Target="settings.xml"/>"#);
+    let settings =
+        format!(r#"<Relationship Id="rId2" Type="{REL_SETTINGS}" Target="settings.xml"/>"#);
     format!(r#"{XML_DECL}<Relationships xmlns="{RELS_NS}">{styles}{settings}</Relationships>"#)
 }
 
 /// templateStyles are the paragraph styles the template declares, which a
 /// <p class> may name.
-pub(crate) const TEMPLATE_STYLES: &[&str] =
-    &["Normal", "Title", "Quote", "Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6"];
+pub(crate) const TEMPLATE_STYLES: &[&str] = &[
+    "Normal", "Title", "Quote", "Heading1", "Heading2", "Heading3", "Heading4", "Heading5",
+    "Heading6",
+];
 
 /// stamp is every member's modification time: a created file is the same
 /// bytes for the same HTML (1980-01-01, in seconds since the Unix epoch).
@@ -116,7 +133,12 @@ pub(crate) fn template() -> std::result::Result<Vec<u8>, gostd::Error> {
         ("word/styles.xml", &styles_xml()),
         ("word/settings.xml", SETTINGS_XML),
     ] {
-        zw.create_header(zip::FileHeader { name: name.into(), method: zip::DEFLATE, modified: Some(STAMP), ..Default::default() })?;
+        zw.create_header(zip::FileHeader {
+            name: name.into(),
+            method: zip::DEFLATE,
+            modified: Some(STAMP),
+            ..Default::default()
+        })?;
         zw.write_all(body.as_bytes())?;
     }
     zw.close()?;

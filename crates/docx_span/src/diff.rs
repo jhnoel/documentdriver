@@ -80,8 +80,11 @@ pub fn word_diff(old: &[char], repl: &[char]) -> std::result::Result<Vec<Change>
     let mut lcs = vec![0u32; cells];
     for i in (0..a.len()).rev() {
         for j in (0..b.len()).rev() {
-            lcs[i * width + j] =
-                if a[i] == b[j] { 1 + lcs[(i + 1) * width + j + 1] } else { lcs[(i + 1) * width + j].max(lcs[i * width + j + 1]) };
+            lcs[i * width + j] = if a[i] == b[j] {
+                1 + lcs[(i + 1) * width + j + 1]
+            } else {
+                lcs[(i + 1) * width + j].max(lcs[i * width + j + 1])
+            };
         }
     }
     let mut spans = Vec::new();
@@ -89,7 +92,12 @@ pub fn word_diff(old: &[char], repl: &[char]) -> std::result::Result<Vec<Change>
     while i < a.len() && j < b.len() {
         if a[i] == b[j] {
             if ai != i || bj != j {
-                spans.push(Change { a: ao[ai], b: ao[i], c: bo[bj], d: bo[j] });
+                spans.push(Change {
+                    a: ao[ai],
+                    b: ao[i],
+                    c: bo[bj],
+                    d: bo[j],
+                });
             }
             i += 1;
             j += 1;
@@ -101,7 +109,12 @@ pub fn word_diff(old: &[char], repl: &[char]) -> std::result::Result<Vec<Change>
         }
     }
     if ai != a.len() || bj != b.len() {
-        spans.push(Change { a: ao[ai], b: ao[a.len()], c: bo[bj], d: bo[b.len()] });
+        spans.push(Change {
+            a: ao[ai],
+            b: ao[a.len()],
+            c: bo[bj],
+            d: bo[b.len()],
+        });
     }
     let mut grouped: Vec<Change> = Vec::new();
     for s in spans {
@@ -161,7 +174,11 @@ mod tests {
             "one\nline\ttab",
             "!!!",
         ];
-        for s in texts.map(String::from).into_iter().chain(["w".repeat(5000), "ab ".repeat(1000), "!".repeat(100)]) {
+        for s in texts.map(String::from).into_iter().chain([
+            "w".repeat(5000),
+            "ab ".repeat(1000),
+            "!".repeat(100),
+        ]) {
             let text = chars(&s);
             let (toks, ends) = tokens(&text);
             let (want, want_ends) = base_tokens(&text);
@@ -172,8 +189,16 @@ mod tests {
     #[test]
     fn word_diff_groups_and_rebuilds() {
         for (old, new, changes) in [
-            ("Payment is due within thirty days.", "Payment is due within sixty days.", Some(1)),
-            ("one two three four five", "one TWO three FOUR five", Some(2)),
+            (
+                "Payment is due within thirty days.",
+                "Payment is due within sixty days.",
+                Some(1),
+            ),
+            (
+                "one two three four five",
+                "one TWO three FOUR five",
+                Some(2),
+            ),
             ("hello world", "hello brave world", Some(1)),
             ("hello brave world", "hello world", Some(1)),
             ("hello", "hello!", Some(1)),
@@ -186,7 +211,11 @@ mod tests {
             ("", "new text", Some(1)),
             ("old red car", "new blue truck", Some(1)),
             ("old, red car", "new, blue truck", Some(1)),
-            ("old red car stays here", "new blue truck stays there", Some(2)),
+            (
+                "old red car stays here",
+                "new blue truck stays there",
+                Some(2),
+            ),
             ("a \u{fffc} b", "x \u{fffc} y", Some(2)),
             ("one\nline", "1\nLINE", Some(1)),
         ] {
@@ -197,11 +226,17 @@ mod tests {
                 rebuilt.extend_from_slice(&from[at..c.a as usize]);
                 rebuilt.extend_from_slice(&to[c.c as usize..c.d as usize]);
                 at = c.b as usize;
-                assert!(!from[c.a as usize..at].contains(&OBJECT), "{old:?} -> {new:?} removes the object");
+                assert!(
+                    !from[c.a as usize..at].contains(&OBJECT),
+                    "{old:?} -> {new:?} removes the object"
+                );
             }
             rebuilt.extend_from_slice(&from[at..]);
             assert_eq!(rebuilt, to, "{old:?} -> {new:?}: {found:?}");
-            assert!(changes.is_none_or(|n| n == found.len()), "{old:?} -> {new:?}: {found:?}");
+            assert!(
+                changes.is_none_or(|n| n == found.len()),
+                "{old:?} -> {new:?}: {found:?}"
+            );
         }
         let err = word_diff(&chars(&"w ".repeat(1500)), &chars(&"v ".repeat(1500))).unwrap_err();
         assert!(err.is(&err_diff_too_large()));

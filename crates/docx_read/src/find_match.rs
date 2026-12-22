@@ -11,16 +11,23 @@ use std::rc::Rc;
 pub(crate) struct Matcher<'a> {
     pub(crate) shown: Rc<docx_view::Visibility>,
     pub(crate) view: View,
-    pub(crate) ids: &'a HashMap<Node, String>,
+    pub(crate) ids: &'a dyn Fn() -> Rc<HashMap<Node, String>>,
     pub(crate) query: &'a str,
     pub(crate) ignore_case: bool,
     pub(crate) pkg: &'a docx_model::Package,
+    /// Builds the parts of every paragraph, hit or not, for the tests that
+    /// compare the two.
+    pub(crate) all_parts: bool,
 }
 
 impl Matcher<'_> {
     /// The form of s the search compares.
     fn fold<'s>(&self, s: &'s str) -> Cow<'s, str> {
-        if self.ignore_case { casefold::simple(s).into() } else { s.into() }
+        if self.ignore_case {
+            casefold::simple(s).into()
+        } else {
+            s.into()
+        }
     }
 
     /// match returns the text read shows under paragraph p's address and
@@ -28,11 +35,21 @@ impl Matcher<'_> {
     /// its own address is never listed.
     pub(crate) fn match_(&self, p: Node) -> Option<String> {
         let r = self.shown.rendered(p)?;
-        let (text, parts) = shown_text(&r, self.view);
+        let (text, parts) = if self.all_parts {
+            shown_text(&r, self.view)
+        } else {
+            (text_of(&r, self.view), None)
+        };
         let needle = self.fold(self.query);
         if !self.fold(&text).contains(&*needle) {
             return None;
         }
+        // Most paragraphs are no hit, and most hits have one part.
+        let parts = if self.all_parts || r.parts.len() < 2 {
+            parts
+        } else {
+            shown_text(&r, self.view).1
+        };
         self.note_joined(p, &r, parts.as_deref(), &needle);
         Some(text)
     }
@@ -43,11 +60,18 @@ impl Matcher<'_> {
     /// p. parts is nil when the joined texts do not make up the shown text;
     /// then every other paragraph with text is named. An empty query matches
     /// no text, so it is never noted.
-    pub(crate) fn note_joined(&self, p: Node, r: &docx_view::Rendering, parts: Option<&[String]>, needle: &str) {
+    pub(crate) fn note_joined(
+        &self,
+        p: Node,
+        r: &docx_view::Rendering,
+        parts: Option<&[String]>,
+        needle: &str,
+    ) {
         if r.parts.len() < 2 || needle.is_empty() {
             return;
         }
-        let Some(at) = self.ids.get(&p) else { return };
+        let ids = (self.ids)();
+        let Some(at) = ids.get(&p) else { return };
         let mut spans: Vec<(usize, usize)> = Vec::new();
         if let Some(parts) = parts {
             let joined = parts.concat();
@@ -73,14 +97,32 @@ impl Matcher<'_> {
             if q == p || !hit {
                 continue;
             }
-            let Some(id) = self.ids.get(&q) else { continue };
-            let mark = if self.view == View::Baseline { "insertion" } else { "deletion" };
+            let Some(id) = ids.get(&q) else { continue };
+            let mark = if self.view == View::Baseline {
+                "insertion"
+            } else {
+                "deletion"
+            };
             self.pkg.note(
                 at,
                 &format!("part of this text is in paragraph {id} in the document as plans address it (its paragraph mark is a tracked {mark})"),
             );
         }
     }
+}
+
+/// text_of is the text of shown_text alone.
+fn text_of(r: &docx_view::Rendering, v: View) -> String {
+    if r.joined {
+        return r
+            .parts
+            .iter()
+            .map(|&q| docx_model::paragraph_text(q, v))
+            .collect();
+    }
+    r.node
+        .map(|n| docx_model::paragraph_text(n, v))
+        .unwrap_or_default()
 }
 
 /// shownText returns the text read shows for rendering r in view v
@@ -90,12 +132,19 @@ impl Matcher<'_> {
 /// returns the view texts of r.Parts when they make up that text, else
 /// nil.
 pub(crate) fn shown_text(r: &docx_view::Rendering, v: View) -> (String, Option<Vec<String>>) {
-    let parts: Vec<String> = r.parts.iter().map(|&q| docx_model::paragraph_text(q, v)).collect();
+    let parts: Vec<String> = r
+        .parts
+        .iter()
+        .map(|&q| docx_model::paragraph_text(q, v))
+        .collect();
     let joined = parts.concat();
     if r.joined {
         return (joined, Some(parts));
     }
-    let text = r.node.map(|n| docx_model::paragraph_text(n, v)).unwrap_or_default();
+    let text = r
+        .node
+        .map(|n| docx_model::paragraph_text(n, v))
+        .unwrap_or_default();
     if text != joined {
         return (text, None);
     }

@@ -53,8 +53,20 @@ pub static FIELDS: &[Field] = &[
 
 /// Builds an entry of FIELDS. The keys are cli::snake of the local names,
 /// which a test checks.
-const fn f(key: &'static str, space: &'static str, prefix: &'static str, local: &'static str, writable: bool) -> Field {
-    Field { key, space, prefix, local, writable }
+const fn f(
+    key: &'static str,
+    space: &'static str,
+    prefix: &'static str,
+    local: &'static str,
+    writable: bool,
+) -> Field {
+    Field {
+        key,
+        space,
+        prefix,
+        local,
+        writable,
+    }
 }
 
 /// Props is the read model: each property's value, present only when the
@@ -85,7 +97,10 @@ impl Props {
     /// Pairs returns the present properties as key and value, in Fields
     /// order.
     pub fn pairs(&self) -> Vec<(&'static str, &str)> {
-        FIELDS.iter().filter_map(|f| Some((f.key, self.get(f.key)?))).collect()
+        FIELDS
+            .iter()
+            .filter_map(|f| Some((f.key, self.get(f.key)?)))
+            .collect()
     }
 
     /// Map returns the present properties by key (a new map).
@@ -108,7 +123,8 @@ pub struct Note {
 /// its message and what is wrong as its detail.
 pub const LEFT_OUT: &str = "the document's properties cannot be read and are left out: ";
 
-pub const REFUSED: &str = "the document's properties cannot be read, so document.set_properties cannot set them";
+pub const REFUSED: &str =
+    "the document's properties cannot be read, so document.set_properties cannot set them";
 
 /// UnreadableError is core properties that cannot be read: the package
 /// relationships do not locate one part that is in the package, or the
@@ -146,7 +162,11 @@ pub(crate) const RELS_NAME: &str = "_rels/.rels";
 /// relsFault returns the UnreadableError at the package relationships
 /// saying detail, caused by err.
 pub(crate) fn rels_fault(detail: &str, err: Option<&gostd::Error>) -> UnreadableError {
-    UnreadableError { at: RELS_NAME.to_string(), detail: detail.to_string(), err: err.cloned() }
+    UnreadableError {
+        at: RELS_NAME.to_string(),
+        detail: detail.to_string(),
+        err: err.cloned(),
+    }
 }
 
 /// Locate returns the name of the core properties part: the target of
@@ -157,10 +177,17 @@ pub(crate) fn rels_fault(detail: &str, err: Option<&gostd::Error>) -> Unreadable
 /// be read, when there are several, or when the target is not a part of
 /// the package.
 pub fn locate(pkg: &Rc<opc::Package>) -> Result<String> {
-    let fault = |detail: &str, err: Option<&gostd::Error>| gostd::Error::of(rels_fault(detail, err));
-    let rels = pkg
-        .rels("/")
-        .map_err(|e| fault(&format!("the package relationships cannot be read: {}", cli::explain(&e)), Some(&e)))?;
+    let fault =
+        |detail: &str, err: Option<&gostd::Error>| gostd::Error::of(rels_fault(detail, err));
+    let rels = pkg.rels("/").map_err(|e| {
+        fault(
+            &format!(
+                "the package relationships cannot be read: {}",
+                cli::explain(&e)
+            ),
+            Some(&e),
+        )
+    })?;
     let (mut exact, mut other) = (Vec::new(), Vec::new());
     for r in rels.all() {
         if r.external() {
@@ -177,13 +204,19 @@ pub fn locate(pkg: &Rc<opc::Package>) -> Result<String> {
         [] => return Ok(String::new()),
         [r] => r,
         _ => {
-            let detail = format!("the package has {} relationships to core properties; it may have one", found.len());
+            let detail = format!(
+                "the package has {} relationships to core properties; it may have one",
+                found.len()
+            );
             return Err(fault(&detail, None));
         }
     };
-    let name = rels
-        .target_part(rel)
-        .map_err(|e| fault("the package relationship to the core properties names no part", Some(&e)))?;
+    let name = rels.target_part(rel).map_err(|e| {
+        fault(
+            "the package relationship to the core properties names no part",
+            Some(&e),
+        )
+    })?;
     if !pkg.has(&name) {
         let detail = format!(
             "the package relationship to the core properties names {}, which is not in the package",
@@ -203,11 +236,24 @@ pub fn read(pkg: &Rc<opc::Package>) -> (Props, bool, Vec<Note>) {
     match read_(pkg) {
         Err(e) => {
             let u = unreadable_of(&e);
-            (Props::default(), false, vec![Note { at: u.at, reason: format!("{LEFT_OUT}{}", u.detail) }])
+            (
+                Props::default(),
+                false,
+                vec![Note {
+                    at: u.at,
+                    reason: format!("{LEFT_OUT}{}", u.detail),
+                }],
+            )
         }
         Ok((_, at, _)) if at.is_empty() => (Props::default(), false, Vec::new()),
         Ok((p, at, bad)) => {
-            let notes = bad.into_iter().map(|reason| Note { at: at.clone(), reason }).collect();
+            let notes = bad
+                .into_iter()
+                .map(|reason| Note {
+                    at: at.clone(),
+                    reason,
+                })
+                .collect();
             (p, true, notes)
         }
     }
@@ -239,10 +285,17 @@ pub(crate) fn part_tree(pkg: &Rc<opc::Package>, name: &str) -> Result<Document> 
 /// engine's error chain or a byte offset.
 pub(crate) fn part_fault(name: &str, err: &gostd::Error) -> gostd::Error {
     let detail = cli::explained(err).unwrap_or_else(|| {
-        let e = opc::PartError { name: name.to_string(), err: err.clone() };
+        let e = opc::PartError {
+            name: name.to_string(),
+            err: err.clone(),
+        };
         e.explain().unwrap_or_default()
     });
-    gostd::Error::of(UnreadableError { at: trim_slash(name).to_string(), detail, err: Some(err.clone()) })
+    gostd::Error::of(UnreadableError {
+        at: trim_slash(name).to_string(),
+        detail,
+        err: Some(err.clone()),
+    })
 }
 
 /// Parse returns the core properties of a core properties part's bytes,
@@ -298,12 +351,22 @@ pub(crate) fn find(root: Node, f: &Field, name: &str) -> Result<Option<Node>> {
             continue;
         }
         if found.is_some() {
-            gostd::bail!("{} holds more than one {}:{}", trim_slash(name), f.prefix, f.local);
+            gostd::bail!(
+                "{} holds more than one {}:{}",
+                trim_slash(name),
+                f.prefix,
+                f.local
+            );
         }
         found = Some(e);
     }
     if found.is_some_and(|e| e.has_elements()) {
-        gostd::bail!("{}:{} in {} holds elements, not only text", f.prefix, f.local, trim_slash(name));
+        gostd::bail!(
+            "{}:{} in {} holds elements, not only text",
+            f.prefix,
+            f.local,
+            trim_slash(name)
+        );
     }
     Ok(found)
 }
@@ -317,5 +380,6 @@ pub(crate) fn trim_slash(name: &str) -> &str {
 /// fault read finds is one, and any other error is taken as one at the
 /// package relationships, in its explained words.
 pub(crate) fn unreadable_of(err: &gostd::Error) -> UnreadableError {
-    err.with_as(UnreadableError::clone).unwrap_or_else(|| rels_fault(&cli::explain(err), Some(err)))
+    err.with_as(UnreadableError::clone)
+        .unwrap_or_else(|| rels_fault(&cli::explain(err), Some(err)))
 }

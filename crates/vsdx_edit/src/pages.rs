@@ -9,15 +9,25 @@ impl Workspace {
     /// page after (appended when ""), its part (emit.PageContentsXML) at the
     /// next free visio/pages/page<n>.xml with one Override and one
     /// relationship. It returns the page's address. Chunk E2.
-    pub fn add_page(&self, entry: Option<PageEntry>, after: &str) -> std::result::Result<String, gostd::Error> {
+    pub fn add_page(
+        &self,
+        entry: Option<PageEntry>,
+        after: &str,
+    ) -> std::result::Result<String, gostd::Error> {
         let Some(entry) = entry else {
-            return Err(gostd::errorf!("vsdx edit: a page entry function is required"));
+            return Err(gostd::errorf!(
+                "vsdx edit: a page entry function is required"
+            ));
         };
         if self.pages_part.is_empty() {
             return Err(not_found_at("pages"));
         }
         self.pkg.registers_types().map_err(wrap_edit)?;
-        let after_addr = if after.is_empty() { None } else { Some(want_page(after)?) };
+        let after_addr = if after.is_empty() {
+            None
+        } else {
+            Some(want_page(after)?)
+        };
         let root = self.pages_root_("pages")?;
         let mut largest: Option<u32> = None;
         let mut after_node = None;
@@ -45,17 +55,25 @@ impl Workspace {
         };
         // The new page's relationship cannot be added to a
         // relationships part that cannot be read (§10).
-        let rels = self.pkg.rels(&self.pages_part).map_err(|e| unreadable("pages", &e.to_string()))?;
+        let rels = self
+            .pkg
+            .rels(&self.pages_part)
+            .map_err(|e| unreadable("pages", &e.to_string()))?;
         let rel_id = rels.next_id();
         let part_name = next_page_part(&self.pkg, &gostd::path::dir(&self.pages_part));
-        let frag = entry(&rel_id).map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
+        let frag =
+            entry(&rel_id).map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
         let nodes = self
             .core
             .parse(root, &frag, &std::collections::BTreeMap::new())
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
         let page_node = match nodes[..] {
             [n] if is_elem(n, vsdx_vsd::ELEM_PAGE) => n,
-            _ => return Err(gostd::errorf!("vsdx edit: page entry is not a single Page element")),
+            _ => {
+                return Err(gostd::errorf!(
+                    "vsdx edit: page entry is not a single Page element"
+                ));
+            }
         };
         let Some(rel_elem) = child(page_node, vsdx_vsd::ELEM_REL) else {
             return Err(gostd::errorf!("vsdx edit: page entry has no Rel"));
@@ -71,12 +89,27 @@ impl Workspace {
         }
         let pos = match after_node {
             Some(n) => ooxml_edit::after(n, None),
-            None => self.core.slot_end(root, "v:Pages", &vsdx_ns().name(vsdx_vsd::ELEM_PAGE), true, None, None)?,
+            None => self.core.slot_end(
+                root,
+                "v:Pages",
+                &vsdx_ns().name(vsdx_vsd::ELEM_PAGE),
+                true,
+                None,
+                None,
+            )?,
         };
         let name = page_node.attr("Name").unwrap_or_default().into_owned();
         let name_u = page_node.attr("NameU").unwrap_or_default().into_owned();
-        self.add_part(&part_name, &vsdx_emit::page_contents_xml(), ooxml_ctypes::CTMS_VISIO_PAGE)?;
-        let got_id = self.add_rel(&self.pages_part, ooxml_ctypes::REL_PAGE, gostd::path::base(&part_name))?;
+        self.add_part(
+            &part_name,
+            &vsdx_emit::page_contents_xml(),
+            ooxml_ctypes::CTMS_VISIO_PAGE,
+        )?;
+        let got_id = self.add_rel(
+            &self.pages_part,
+            ooxml_ctypes::REL_PAGE,
+            gostd::path::base(&part_name),
+        )?;
         if got_id != rel_id {
             return Err(gostd::errorf!(
                 "vsdx edit: relationship {}, want {}",
@@ -84,7 +117,12 @@ impl Workspace {
                 gostd::fmt::Q(rel_id.as_str())
             ));
         }
-        self.core.insert(&self.pages_part, pos, page_node, &[node_attr(page_node, "ID", next_id.to_string())])?;
+        self.core.insert(
+            &self.pages_part,
+            pos,
+            page_node,
+            &[node_attr(page_node, "ID", next_id.to_string())],
+        )?;
         self.doc.pages.borrow_mut().push(vsdx_doc::PageEntry {
             id: next_id,
             name,
@@ -114,8 +152,14 @@ impl Workspace {
             if !is_elem(p, vsdx_vsd::ELEM_PAGE) || p == target {
                 continue;
             }
-            if ["Name", "NameU"].iter().any(|n| ascii::equal_fold(&p.attr(n).unwrap_or_default(), name)) {
-                return Err(gostd::errorf!("vsdx edit: page name {} is already used", gostd::fmt::Q(name)));
+            if ["Name", "NameU"]
+                .iter()
+                .any(|n| ascii::equal_fold(&p.attr(n).unwrap_or_default(), name))
+            {
+                return Err(gostd::errorf!(
+                    "vsdx edit: page name {} is already used",
+                    gostd::fmt::Q(name)
+                ));
             }
         }
         let h = self.core.target(&self.pages_part, page, &[target]);
@@ -148,10 +192,16 @@ impl Workspace {
     /// target unreadable when the part is missing, malformed or not a Pages
     /// part.
     pub(crate) fn pages_root_(&self, target: &str) -> std::result::Result<Node, gostd::Error> {
-        let d = self.core.tree(&self.pages_part).map_err(|e| unreadable(target, &e.to_string()))?;
+        let d = self
+            .core
+            .tree(&self.pages_part)
+            .map_err(|e| unreadable(target, &e.to_string()))?;
         match d.root() {
             Some(root) if is_elem(root, vsdx_vsd::ELEM_PAGES) => Ok(root),
-            _ => Err(unreadable(target, &format!("it is not a {} part", vsdx_vsd::ELEM_PAGES))),
+            _ => Err(unreadable(
+                target,
+                &format!("it is not a {} part", vsdx_vsd::ELEM_PAGES),
+            )),
         }
     }
 }
@@ -175,7 +225,13 @@ impl Workspace {
     /// background, when not nil, writes Background='1' or removes it;
     /// clearBack removes BackPage; back, when not nil, writes BackPage as
     /// that page ID. The document's page entries follow.
-    pub fn set_page_background(&self, page: &str, background: Option<&bool>, back: Option<&u32>, clear_back: bool) -> std::result::Result<(), gostd::Error> {
+    pub fn set_page_background(
+        &self,
+        page: &str,
+        background: Option<&bool>,
+        back: Option<&u32>,
+        clear_back: bool,
+    ) -> std::result::Result<(), gostd::Error> {
         let a = vsdx_vsd::parse(page).map_err(wrap_edit)?;
         if a.kind != vsdx_vsd::KIND_PAGE || a.in_master || self.pages_part.is_empty() {
             return Err(not_found_at(page));

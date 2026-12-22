@@ -26,7 +26,10 @@ impl Workspace {
                 .entry(n)
                 .or_insert_with(|| {
                     order.push(n);
-                    CreatedRec { part: k.clone(), seq: order.len() - 1 }
+                    CreatedRec {
+                        part: k.clone(),
+                        seq: order.len() - 1,
+                    }
                 })
                 .part = k.clone();
         }

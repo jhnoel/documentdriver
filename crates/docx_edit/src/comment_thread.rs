@@ -26,7 +26,10 @@ impl Workspace {
         let cp = self.comment_parts()?;
         let recs = self.comment_records(&cp.comments, "comment")?;
         let found = recs.into_iter().find(|&c| attr_or(c, "id") == id);
-        Ok(found.map(|c| Comment { id: id.into(), para_id: last_para_id(c) }))
+        Ok(found.map(|c| Comment {
+            id: id.into(),
+            para_id: last_para_id(c),
+        }))
     }
 
     /// CommentThread returns the comments of the thread rooted at root: root
@@ -39,7 +42,12 @@ impl Workspace {
         let links: Vec<(String, String)> = self
             .comment_records(&cp.extended, "commentEx")?
             .into_iter()
-            .map(|e| (to_upper(&attr_or(e, "paraId")), to_upper(&attr_or(e, "paraIdParent"))))
+            .map(|e| {
+                (
+                    to_upper(&attr_or(e, "paraId")),
+                    to_upper(&attr_or(e, "paraIdParent")),
+                )
+            })
             .collect();
         let mut thread = HashSet::new();
         if !root.para_id.is_empty() {
@@ -76,10 +84,18 @@ impl Workspace {
     pub fn remove_comments(&self, comments: &[Comment]) -> gostd::Result<()> {
         let cp = self.comment_parts()?;
         let ids: HashSet<&str> = comments.iter().map(|c| c.id.as_str()).collect();
-        let paras: HashSet<String> = comments.iter().filter(|c| !c.para_id.is_empty()).map(|c| to_upper(&c.para_id)).collect();
+        let paras: HashSet<String> = comments
+            .iter()
+            .filter(|c| !c.para_id.is_empty())
+            .map(|c| to_upper(&c.para_id))
+            .collect();
         let mut durable = HashSet::new();
-        self.drop_records(&cp.comments, &mut |c| is_local(c, "comment") && ids.contains(&*attr_or(c, "id")))?;
-        self.drop_records(&cp.extended, &mut |c| is_local(c, "commentEx") && paras.contains(&to_upper(&attr_or(c, "paraId"))))?;
+        self.drop_records(&cp.comments, &mut |c| {
+            is_local(c, "comment") && ids.contains(&*attr_or(c, "id"))
+        })?;
+        self.drop_records(&cp.extended, &mut |c| {
+            is_local(c, "commentEx") && paras.contains(&to_upper(&attr_or(c, "paraId")))
+        })?;
         self.drop_records(&cp.ids, &mut |c| {
             let pick = is_local(c, "commentId") && paras.contains(&to_upper(&attr_or(c, "paraId")));
             if pick {
@@ -88,7 +104,8 @@ impl Workspace {
             pick
         })?;
         self.drop_records(&cp.extensible, &mut |c| {
-            is_local(c, "commentExtensible") && durable.contains(&to_upper(&attr_or(c, "durableId")))
+            is_local(c, "commentExtensible")
+                && durable.contains(&to_upper(&attr_or(c, "durableId")))
         })
     }
 
@@ -97,7 +114,9 @@ impl Workspace {
     pub fn comment_done(&self, c: &Comment) -> gostd::Result<Option<bool>> {
         let cp = self.comment_parts()?;
         let exs = self.comment_records(&cp.extended, "commentEx")?;
-        let found = exs.into_iter().find(|&e| !c.para_id.is_empty() && equal_fold(&attr_or(e, "paraId"), &c.para_id));
+        let found = exs
+            .into_iter()
+            .find(|&e| !c.para_id.is_empty() && equal_fold(&attr_or(e, "paraId"), &c.para_id));
         Ok(found.map(|e| attr_or(e, "done") == "1"))
     }
 
@@ -119,18 +138,32 @@ impl Workspace {
             if !equal_fold(&attr_or(e, "paraId"), &c.para_id) {
                 continue;
             }
-            let name = match e.attr_names_seq().find(|name| *name == "done" || name.ends_with(":done")) {
+            let name = match e
+                .attr_names_seq()
+                .find(|name| *name == "done" || name.ends_with(":done"))
+            {
                 Some(name) => name.to_string(),
                 None => match e.lookup_namespace(w15.uris[0]) {
                     Some(prefix) if !prefix.is_empty() => format!("{prefix}:done"),
-                    _ => gostd::bail!("edit: the commentEx of comment {} is not in the w15 namespace", c.id),
+                    _ => gostd::bail!(
+                        "edit: the commentEx of comment {} is not in the w15 namespace",
+                        c.id
+                    ),
                 },
             };
             return self.core.part(part)?.set_node_attr(e, &name, v);
         }
-        self.core.ensure_root_namespace(part, w15.prefix, w15.uris[0], true)?;
-        let frag = format!("<w15:commentEx w15:paraId=\"{}\" w15:done=\"{v}\"/>", esc(&c.para_id));
-        self.append_record(part, frag.as_bytes(), &BTreeMap::from([("w15".into(), w15.uris[0].to_string())]))
+        self.core
+            .ensure_root_namespace(part, w15.prefix, w15.uris[0], true)?;
+        let frag = format!(
+            "<w15:commentEx w15:paraId=\"{}\" w15:done=\"{v}\"/>",
+            esc(&c.para_id)
+        );
+        self.append_record(
+            part,
+            frag.as_bytes(),
+            &BTreeMap::from([("w15".into(), w15.uris[0].to_string())]),
+        )
     }
 
     /// addCommentPart adds the empty comment part of kind k (an index of
@@ -178,17 +211,29 @@ impl Workspace {
             return Ok(c.clone());
         }
         let part = &self.comment_parts()?.comments;
-        let rec = self.comment_records(part, "comment")?.into_iter().find(|&r| attr_or(r, "id") == c.id);
-        let Some(p) = rec.and_then(last_paragraph) else { return Ok(c.clone()) };
+        let rec = self
+            .comment_records(part, "comment")?
+            .into_iter()
+            .find(|&r| attr_or(r, "id") == c.id);
+        let Some(p) = rec.and_then(last_paragraph) else {
+            return Ok(c.clone());
+        };
         let id = self.comment_para_id()?;
         let w14 = w14();
-        self.core.ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
+        self.core
+            .ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
         let h = self.core.part(part)?;
         let prefix = p.lookup_namespace(w14.uris[0]).unwrap_or("");
         if prefix.is_empty() {
-            gostd::bail!("edit: the w14 namespace is not in scope in comment {}", c.id);
+            gostd::bail!(
+                "edit: the w14 namespace is not in scope in comment {}",
+                c.id
+            );
         }
         h.set_node_attr(p, &format!("{prefix}:paraId"), &id)?;
-        Ok(Comment { id: c.id.clone(), para_id: id })
+        Ok(Comment {
+            id: c.id.clone(),
+            para_id: id,
+        })
     }
 }

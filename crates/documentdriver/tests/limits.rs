@@ -32,28 +32,52 @@ const FORMATS: [Format; 4] = [
         case: "docx/read/0954c8cf086a",
         part: "word/document.xml",
         nest: ("<w:sdt><w:sdtContent>", "</w:sdtContent></w:sdt>"),
-        commands: &[&["read", "in"], &["find", "in", "a"], &["validate", "in"], &["xml", "in"], &["apply", "in", "plan.json", "-o", "out"]],
+        commands: &[
+            &["read", "in"],
+            &["find", "in", "a"],
+            &["validate", "in"],
+            &["xml", "in"],
+            &["apply", "in", "plan.json", "-o", "out"],
+        ],
     },
     Format {
         name: "pptx",
         case: "pptx/read/070ab05d046b",
         part: "ppt/slides/slide1.xml",
         nest: ("<p:grpSp><p:nvGrpSpPr/><p:grpSpPr/>", "</p:grpSp>"),
-        commands: &[&["read", "in"], &["read", "in", "--slide", "slide1"], &["xml", "in", "slide1/s2"], &["render", "in", "--slide", "slide1", "-o", "out"], &["apply", "in", "plan.json", "-o", "out"]],
+        commands: &[
+            &["read", "in"],
+            &["read", "in", "--slide", "slide1"],
+            &["xml", "in", "slide1/s2"],
+            &["render", "in", "--slide", "slide1", "-o", "out"],
+            &["apply", "in", "plan.json", "-o", "out"],
+        ],
     },
     Format {
         name: "xlsx",
         case: "xlsx/read/15881c51f000",
         part: "worksheets/sheet1.xml",
         nest: ("<extLst>", "</extLst>"),
-        commands: &[&["read", "in"], &["find", "in", "a"], &["apply", "in", "plan.json", "-o", "out"]],
+        commands: &[
+            &["read", "in"],
+            &["find", "in", "a"],
+            &["apply", "in", "plan.json", "-o", "out"],
+        ],
     },
     Format {
         name: "vsdx",
         case: "vsdx/read/059b2037ad3e",
         part: "visio/pages/page1.xml",
         nest: ("<Shapes><Shape ID='9' Type='Group'>", "</Shape></Shapes>"),
-        commands: &[&["read", "in"], &["read", "in", "--page", "page0"], &["find", "in", "a"], &["xml", "in", "page0/s1"], &["media", "in", "page0/s1", "-o", "out"], &["render", "in", "--page", "page0", "-o", "out"], &["apply", "in", "plan.json", "-o", "out"]],
+        commands: &[
+            &["read", "in"],
+            &["read", "in", "--page", "page0"],
+            &["find", "in", "a"],
+            &["xml", "in", "page0/s1"],
+            &["media", "in", "page0/s1", "-o", "out"],
+            &["render", "in", "--page", "page0", "-o", "out"],
+            &["apply", "in", "plan.json", "-o", "out"],
+        ],
     },
 ];
 
@@ -63,12 +87,23 @@ type Members = Vec<(String, Vec<u8>)>;
 impl Format {
     /// The members of the format's document.
     fn members(&self) -> Members {
-        let store = parity::Store { root: Path::new(env!("CARGO_MANIFEST_DIR")).join("../parity/cases") };
+        let store = parity::Store {
+            root: Path::new(env!("CARGO_MANIFEST_DIR")).join("../parity/cases"),
+        };
         let text = std::fs::read_to_string(store.root.join(self.case).join("case")).unwrap();
         let case = parity::Case::parse(self.case, &text).unwrap();
         let zip = Reader::new(Rc::new(store.blob(&case.inputs[0].1).unwrap())).unwrap();
-        let out: Members = zip.file.iter().map(|f| (f.header.name_str().into_owned(), f.read_all().unwrap())).collect();
-        assert!(out.iter().any(|m| m.0 == self.part), "{} has no {}", self.case, self.part);
+        let out: Members = zip
+            .file
+            .iter()
+            .map(|f| (f.header.name_str().into_owned(), f.read_all().unwrap()))
+            .collect();
+        assert!(
+            out.iter().any(|m| m.0 == self.part),
+            "{} has no {}",
+            self.case,
+            self.part
+        );
         out
     }
     /// The document with `change` applied to its content part.
@@ -88,7 +123,12 @@ impl Format {
 fn zip(members: &Members) -> Vec<u8> {
     let mut w = Writer::new(Vec::new());
     for (name, body) in members {
-        w.create_header(FileHeader { name: name.clone().into(), method: DEFLATE, ..Default::default() }).unwrap();
+        w.create_header(FileHeader {
+            name: name.clone().into(),
+            method: DEFLATE,
+            ..Default::default()
+        })
+        .unwrap();
         w.write_all(body).unwrap();
     }
     w.close().unwrap();
@@ -110,7 +150,11 @@ fn repeated(unit: &[u8], times: usize) -> Vec<u8> {
 fn zip_raw(members: &Members, part: &str, body: &[u8]) -> Vec<u8> {
     let mut w = Writer::new(Vec::new());
     for (name, plain) in members {
-        let mut h = FileHeader { name: name.clone().into(), method: DEFLATE, ..Default::default() };
+        let mut h = FileHeader {
+            name: name.clone().into(),
+            method: DEFLATE,
+            ..Default::default()
+        };
         if name != part {
             w.create_header(h).unwrap();
             w.write_all(plain).unwrap();
@@ -137,7 +181,8 @@ struct Bench {
 
 impl Bench {
     fn new(name: &str, memory: u64) -> Bench {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("limits-{name}-{}", std::process::id()));
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("limits-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         Bench { dir, memory }
     }
@@ -162,23 +207,47 @@ impl Bench {
             .env("PPTX_SOFFICE", "/nonexistent")
             .output()
             .unwrap();
-        assert!(memory == "unlimited" || start.elapsed() < TIME, "{format}: took {:?}", start.elapsed());
+        assert!(
+            memory == "unlimited" || start.elapsed() < TIME,
+            "{format}: took {:?}",
+            start.elapsed()
+        );
         let code = done.status.code().unwrap_or(-1);
-        (code, String::from_utf8(done.stdout).unwrap(), String::from_utf8(done.stderr).unwrap())
+        (
+            code,
+            String::from_utf8(done.stdout).unwrap(),
+            String::from_utf8(done.stderr).unwrap(),
+        )
     }
 
     /// Runs every command of the format over `doc` and returns the messages
     /// of those that fail.
     fn all(&self, f: &Format, what: &str, doc: &[u8]) -> Vec<String> {
         std::fs::write(self.dir.join(format!("in.{}", f.name)), doc).unwrap();
-        let mode = if f.name == "docx" { "\"change_mode\": \"direct\", " } else { "" };
+        let mode = if f.name == "docx" {
+            "\"change_mode\": \"direct\", "
+        } else {
+            ""
+        };
         std::fs::write(self.dir.join("plan.json"), PLAN.replace("MODE", mode)).unwrap();
         let mut messages = Vec::new();
         for args in f.commands {
             let _ = std::fs::remove_file(self.dir.join(format!("out.{}", f.name))); // from the run before
-            let got = self.run(Path::new(env!("CARGO_BIN_EXE_documentdriver")), &(self.memory << 10).to_string(), f.name, args);
+            let got = self.run(
+                Path::new(env!("CARGO_BIN_EXE_documentdriver")),
+                &(self.memory << 10).to_string(),
+                f.name,
+                args,
+            );
             let (code, stdout, stderr) = &got;
-            let context = || format!("{what}: {} {}: exit {code}: {:.600}", f.name, args.join(" "), stderr);
+            let context = || {
+                format!(
+                    "{what}: {} {}: exit {code}: {:.600}",
+                    f.name,
+                    args.join(" "),
+                    stderr
+                )
+            };
             if let Some(go) = std::env::var_os("DD_GO") {
                 // This one only bounds the time and is not compared.
                 if what == "most entries" && args[0] == "validate" {
@@ -188,15 +257,37 @@ impl Bench {
                 let wrote = std::fs::read(&out).ok();
                 let _ = std::fs::remove_file(&out); // for Go to write
                 let want = self.run(Path::new(&go), "unlimited", f.name, args);
-                assert!(!args.contains(&"out") || std::fs::read(&out).ok() == wrote, "{}: the files differ", context());
-                assert!(got == want, "{}\nGo: exit {}: {:.600}\n{:.300}\n{:.300}", context(), want.0, want.2, stdout, want.1);
+                assert!(
+                    !args.contains(&"out") || std::fs::read(&out).ok() == wrote,
+                    "{}: the files differ",
+                    context()
+                );
+                assert!(
+                    got == want,
+                    "{}\nGo: exit {}: {:.600}\n{:.300}\n{:.300}",
+                    context(),
+                    want.0,
+                    want.2,
+                    stdout,
+                    want.1
+                );
             }
-            assert!(!stdout.contains("root:x:") && !stderr.contains("root:x:"), "{}", context());
+            assert!(
+                !stdout.contains("root:x:") && !stderr.contains("root:x:"),
+                "{}",
+                context()
+            );
             match code {
                 0 => assert!(stderr.is_empty(), "{}", context()),
                 1 => {
-                    let v = gostd::json::parse(stderr.as_bytes()).unwrap_or_else(|e| panic!("{e}: {}", context()));
-                    assert!(matches!(v, gostd::json::Value::Object(_)) && stderr.contains("\"errors\":[{\"code\":"), "{}", context());
+                    let v = gostd::json::parse(stderr.as_bytes())
+                        .unwrap_or_else(|e| panic!("{e}: {}", context()));
+                    assert!(
+                        matches!(v, gostd::json::Value::Object(_))
+                            && stderr.contains("\"errors\":[{\"code\":"),
+                        "{}",
+                        context()
+                    );
                     messages.push(stderr.clone());
                 }
                 _ => panic!("{}", context()),
@@ -211,11 +302,25 @@ impl Bench {
     fn refused(&self, f: &Format, what: &str, doc: &[u8], want: &str) {
         let messages = self.all(f, what, doc);
         if std::env::var_os("LIMITS_SHOW").is_some() {
-            println!("{what} {}: {} of {}: {:.300}", f.name, messages.len(), f.commands.len(), messages.first().map_or("", |m| m));
+            println!(
+                "{what} {}: {} of {}: {:.300}",
+                f.name,
+                messages.len(),
+                f.commands.len(),
+                messages.first().map_or("", |m| m)
+            );
         }
-        assert!(!messages.is_empty(), "{what}: every {} command succeeds", f.name);
+        assert!(
+            !messages.is_empty(),
+            "{what}: every {} command succeeds",
+            f.name
+        );
         for m in messages {
-            assert!(m.contains(want), "{what}: {}: {m:.600}, want {want:?}", f.name);
+            assert!(
+                m.contains(want),
+                "{what}: {}: {m:.600}, want {want:?}",
+                f.name
+            );
         }
     }
 }
@@ -231,7 +336,12 @@ fn compression_ratio() {
     let b = Bench::new("ratio", 1024);
     let spaces = vec![b' '; 1 << 20];
     for f in &FORMATS {
-        b.refused(f, "ratio", &zip_raw(&f.members(), f.part, &repeated(&spaces, 200)), "1000:1");
+        b.refused(
+            f,
+            "ratio",
+            &zip_raw(&f.members(), f.part, &repeated(&spaces, 200)),
+            "1000:1",
+        );
     }
 }
 
@@ -244,7 +354,12 @@ fn part_size() {
         *c = b'a' + (i / 1024 * 7 % 26) as u8;
     }
     for f in &FORMATS {
-        b.refused(f, "part size", &zip_raw(&f.members(), f.part, &repeated(&unit, 1 << 13)), "268435456 bytes");
+        b.refused(
+            f,
+            "part size",
+            &zip_raw(&f.members(), f.part, &repeated(&unit, 1 << 13)),
+            "268435456 bytes",
+        );
     }
 }
 
@@ -267,7 +382,9 @@ fn shared_data() {
     let b = Bench::new("shared", 1024);
     for f in &FORMATS {
         let mut doc = zip(&f.members());
-        let heads: Vec<usize> = (0..doc.len() - 4).filter(|&i| doc[i..].starts_with(b"PK\x01\x02")).collect();
+        let heads: Vec<usize> = (0..doc.len() - 4)
+            .filter(|&i| doc[i..].starts_with(b"PK\x01\x02"))
+            .collect();
         for &h in &heads {
             doc[h + 42..h + 46].fill(0);
         }
@@ -285,11 +402,23 @@ fn nesting_depth() {
                 let at = s.rfind("</").unwrap();
                 format!("{}{deep}{}", &s[..at], &s[at..])
             };
-            for (name, _) in f.members().iter().filter(|m| m.0.ends_with(".xml") || m.0.ends_with(".rels")) {
-                let messages = b.all(f, &format!("depth {depth} of {name}"), &f.with_part(name, nested));
+            for (name, _) in f
+                .members()
+                .iter()
+                .filter(|m| m.0.ends_with(".xml") || m.0.ends_with(".rels"))
+            {
+                let messages = b.all(
+                    f,
+                    &format!("depth {depth} of {name}"),
+                    &f.with_part(name, nested),
+                );
                 // xlsx read notes the sheet it leaves out and succeeds.
                 if name == f.part && f.name != "xlsx" {
-                    assert!(messages.iter().any(|m| m.contains("512")), "{}: {messages:?}", f.name);
+                    assert!(
+                        messages.iter().any(|m| m.contains("512")),
+                        "{}: {messages:?}",
+                        f.name
+                    );
                 }
             }
         }
@@ -297,13 +426,15 @@ fn nesting_depth() {
         let per = f.nest.0.matches('<').count() - f.nest.0.matches("/>").count();
         for depth in [500 / per, 505 / per] {
             let deep = f.nest.0.repeat(depth) + &f.nest.1.repeat(depth);
-            for part in [f.part] {
-                b.all(f, "deepest", &f.with_part(part, |s| {
+            b.all(
+                f,
+                "deepest",
+                &f.with_part(f.part, |s| {
                     let at = s.rfind("</").unwrap();
                     let at = s[..at].rfind("</").unwrap_or(at);
                     format!("{}{deep}{}", &s[..at], &s[at..])
-                }));
-            }
+                }),
+            );
         }
     }
 }
@@ -322,10 +453,19 @@ fn entities() {
             let doc = f.with(|s| {
                 let root = s.find("?>").map_or(0, |i| i + 2);
                 let end = s.rfind("</").unwrap();
-                format!("{}{bomb}{}&{entity};{}", &s[..root], &s[root..end], &s[end..])
+                format!(
+                    "{}{bomb}{}&{entity};{}",
+                    &s[..root],
+                    &s[root..end],
+                    &s[end..]
+                )
             });
             let messages = b.all(f, "entity", &doc);
-            assert!(!messages.is_empty() || f.name == "xlsx", "{}: every command succeeds", f.name);
+            assert!(
+                !messages.is_empty() || f.name == "xlsx",
+                "{}: every command succeeds",
+                f.name
+            );
         }
     }
 }
@@ -347,7 +487,11 @@ fn damaged_archives(name: &str) {
             for v in [0x00, 0x7f, 0xff] {
                 let mut bad = doc.clone();
                 bad[h + at..h + at + n].fill(v);
-                cases.push((format!("header {h} field {at} filled with {v:#x}"), bad, false));
+                cases.push((
+                    format!("header {h} field {at} filled with {v:#x}"),
+                    bad,
+                    false,
+                ));
             }
         }
     }
@@ -366,7 +510,10 @@ fn damaged_archives(name: &str) {
                 while let Some((what, bad, all)) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let failed = b.all(f, what, bad).len();
                     // docx validate reports the damage as its result.
-                    assert!(!all || failed == f.commands.len() - usize::from(f.name == "docx"), "{what}: {failed} fail");
+                    assert!(
+                        !all || failed == f.commands.len() - usize::from(f.name == "docx"),
+                        "{what}: {failed} fail"
+                    );
                 }
             });
         }
@@ -401,19 +548,45 @@ fn bytes_that_are_not_text() {
     let mut saved = 0;
     for f in &FORMATS {
         let apply = f.commands.iter().find(|c| c[0] == "apply").unwrap();
-        for (i, (name, _)) in f.members().iter().enumerate().filter(|(_, m)| m.0.ends_with(".xml") || m.0.ends_with(".rels")) {
+        for (i, (name, _)) in f
+            .members()
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.0.ends_with(".xml") || m.0.ends_with(".rels"))
+        {
             let mut all = f.members();
-            let at = all[i].1.windows(2).rposition(|w| w == b"</" || w == b"/>").unwrap();
-            let at = if all[i].1[at] == b'/' { all[i].1.len() } else { at };
+            let at = all[i]
+                .1
+                .windows(2)
+                .rposition(|w| w == b"</" || w == b"/>")
+                .unwrap();
+            let at = if all[i].1[at] == b'/' {
+                all[i].1.len()
+            } else {
+                at
+            };
             all[i].1.splice(at..at, *b"<!--\xff\xc3-->");
-            let one = Format { commands: std::slice::from_ref(apply), ..*f };
+            let one = Format {
+                commands: std::slice::from_ref(apply),
+                ..*f
+            };
             let _ = std::fs::remove_file(b.dir.join(format!("out.{}", f.name))); // none yet
-            if b.all(&one, &format!("bytes in {name}"), &zip(&all)).is_empty() {
+            if b.all(&one, &format!("bytes in {name}"), &zip(&all))
+                .is_empty()
+            {
                 let out = std::fs::read(b.dir.join(format!("out.{}", f.name)));
                 let out = out.unwrap_or_else(|e| panic!("{} {name}: nothing written: {e}", f.name));
                 let out = Reader::new(Rc::new(out)).unwrap();
-                let part = out.file.iter().find(|m| m.header.name_str() == *name).unwrap();
-                assert!(part.read_all().unwrap() == all[i].1, "{}: {name} was changed", f.name);
+                let part = out
+                    .file
+                    .iter()
+                    .find(|m| m.header.name_str() == *name)
+                    .unwrap();
+                assert!(
+                    part.read_all().unwrap() == all[i].1,
+                    "{}: {name} was changed",
+                    f.name
+                );
                 saved += 1;
             }
         }

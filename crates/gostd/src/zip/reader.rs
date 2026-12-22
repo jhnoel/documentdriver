@@ -331,7 +331,12 @@ impl Archive {
             return Err(err_format());
         }
         // Some files give a wrong start: take 0 when a header is there.
-        if base > 0 && read_directory_header(&mut &*self.section(offset, (size as i64).min(DIRECTORY_HEADER_MAX))?).is_ok() {
+        if base > 0
+            && read_directory_header(
+                &mut &*self.section(offset, (size as i64).min(DIRECTORY_HEADER_MAX))?,
+            )
+            .is_ok()
+        {
             base = 0;
         }
         Ok((d, base))
@@ -382,7 +387,8 @@ impl Reader {
 
     /// Go's `zip.OpenReader`.
     pub fn open_file(path: &str) -> Result<Reader> {
-        let file = fs::File::open(path).map_err(|e| errors::path_error("open", path, e))?;
+        let file = fs::File::open(crate::os::path(path))
+            .map_err(|e| errors::path_error("open", path, e))?;
         let info = file
             .metadata()
             .map_err(|e| errors::path_error("stat", path, e))?;
@@ -536,7 +542,16 @@ impl RawData<'_> {
             Ok(size) => n.min(size.saturating_sub_unsigned(pos).max(0)),
             Err(_) => n,
         };
-        self.f.archive.section(self.off.saturating_add_unsigned(pos), n)
+        self.f
+            .archive
+            .section(self.off.saturating_add_unsigned(pos), n)
+    }
+
+    /// Whether the archive holds as many bytes as the entry declares.
+    pub fn is_whole(&self) -> bool {
+        let len = self.f.archive.len();
+        let start = u64::try_from(self.off).unwrap_or(len);
+        self.f.header.compressed_size64 <= len.saturating_sub(start)
     }
 
     /// Writes all of it to `w`.

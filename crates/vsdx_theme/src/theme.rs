@@ -22,18 +22,8 @@ pub const COMP_THEME: &str = "theme";
 /// colorSlots are the clrScheme children, by name (ISO/IEC 29500-1
 /// 20.1.6.2).
 pub(crate) static COLOR_SLOTS: [&str; 12] = [
-    "dk1",
-    "lt1",
-    "dk2",
-    "lt2",
-    "accent1",
-    "accent2",
-    "accent3",
-    "accent4",
-    "accent5",
-    "accent6",
-    "hlink",
-    "folHlink",
+    "dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
+    "hlink", "folHlink",
 ];
 
 /// Theme is one parsed theme part: the colour scheme with its vt:bkgnd
@@ -122,7 +112,10 @@ impl Theme {
     /// extensions (the scheme id, vt:bkgnd, vt:variationClrSchemeLst).
     pub(crate) fn read_colors(&mut self, cs: Node) {
         for name in COLOR_SLOTS {
-            if let Some(c) = cs.child(NS_DRAWING_ML, name).and_then(|slot| slot.first_element()) {
+            if let Some(c) = cs
+                .child(NS_DRAWING_ML, name)
+                .and_then(|slot| slot.first_element())
+            {
                 self.colors.insert(name, c);
             }
         }
@@ -136,9 +129,14 @@ impl Theme {
                     if !v.is(NS_THEME, "variationClrScheme") {
                         continue;
                     }
-                    let mut vc = VarColors { monotone: v.attr("monotone").is_some_and(|m| m == "1" || m == "true"), ..Default::default() };
+                    let mut vc = VarColors {
+                        monotone: v.attr("monotone").is_some_and(|m| m == "1" || m == "true"),
+                        ..Default::default()
+                    };
                     for (i, colour) in vc.colors.iter_mut().enumerate() {
-                        *colour = v.child(NS_THEME, &format!("varColor{}", i + 1)).and_then(|el| el.first_element());
+                        *colour = v
+                            .child(NS_THEME, &format!("varColor{}", i + 1))
+                            .and_then(|el| el.first_element());
                     }
                     self.var_colors.push(vc);
                 }
@@ -165,7 +163,10 @@ impl Theme {
 /// latinFace returns the typeface of font's a:latin child, or nil when
 /// font or the child or the attribute is missing.
 pub(crate) fn latin_face(font: Option<Node>) -> Option<String> {
-    font?.child(NS_DRAWING_ML, "latin")?.attr("typeface").map(|v| v.into_owned())
+    font?
+        .child(NS_DRAWING_ML, "latin")?
+        .attr("typeface")
+        .map(|v| v.into_owned())
 }
 
 impl Theme {
@@ -191,11 +192,13 @@ impl Theme {
             }
         } else if c.is(NS_THEME, "variationStyleSchemeLst") {
             for v in elements(c, NS_THEME, "variationStyleScheme") {
-                let list = elements(v, NS_THEME, "varStyle").into_iter().map(|s| VarStyle {
-                    fill: int_attr(s, "fillIdx"),
-                    line: int_attr(s, "lineIdx"),
-                    font: int_attr(s, "fontIdx"),
-                });
+                let list = elements(v, NS_THEME, "varStyle")
+                    .into_iter()
+                    .map(|s| VarStyle {
+                        fill: int_attr(s, "fillIdx"),
+                        line: int_attr(s, "lineIdx"),
+                        font: int_attr(s, "fontIdx"),
+                    });
                 self.var_styles.push(list.collect());
             }
         }
@@ -205,8 +208,12 @@ impl Theme {
 /// styleLists returns the children of s's a:fillStyleLst and
 /// a:lnStyleLst, in order.
 pub(crate) fn style_lists(s: Node) -> (Vec<Node>, Vec<Node>) {
-    let fills = s.child(NS_DRAWING_ML, "fillStyleLst").map(|l| l.elements_seq().collect());
-    let lines = s.child(NS_DRAWING_ML, "lnStyleLst").map(|l| elements(l, NS_DRAWING_ML, "ln"));
+    let fills = s
+        .child(NS_DRAWING_ML, "fillStyleLst")
+        .map(|l| l.elements_seq().collect());
+    let lines = s
+        .child(NS_DRAWING_ML, "lnStyleLst")
+        .map(|l| elements(l, NS_DRAWING_ML, "ln"));
     (fills.unwrap_or_default(), lines.unwrap_or_default())
 }
 

@@ -78,3 +78,7 @@ To refresh the committed set, record everything, then in the scratch copy
 `PARITY_WORK` names:
 
     paritycases -out <outdir> -subset crates/parity/cases
+
+`-only <file>` adds just the cases the file names by id. To find those that
+show a change of the Go program, replay the new record against a binary from
+before it: `parity --bin <old> --cases <outdir> --failed <file>`.

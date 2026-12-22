@@ -194,7 +194,10 @@ impl Color {
                 parts.push(format!("srgb:{}", c.val));
             }
             "scheme" => parts.push(c.val.clone()),
-            "hsl" | "scrgb" => parts.push(format!("{}:{},{},{}", c.kind, c.comp[0], c.comp[1], c.comp[2])),
+            "hsl" | "scrgb" => parts.push(format!(
+                "{}:{},{},{}",
+                c.kind, c.comp[0], c.comp[1], c.comp[2]
+            )),
             _ => parts.push(format!("{}:{}", c.kind, c.val)),
         }
         for m in &c.mods {
@@ -285,7 +288,15 @@ pub(crate) fn render_(b: &Body, hex: bool, at: &str) -> String {
     w
 }
 
-pub(crate) static ALGN_CSS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([("ctr", "center"), ("just", "justify"), ("l", "left"), ("r", "right")]));
+pub(crate) static ALGN_CSS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("ctr", "center"),
+            ("just", "justify"),
+            ("l", "left"),
+            ("r", "right"),
+        ])
+    });
 
 /// paraLang is the language a paragraph's tag shows: the language of
 /// every run (line breaks aside) when they all have the same one, else "".
@@ -379,7 +390,10 @@ pub(crate) fn render_para(w: &mut String, p: &Para, tag: &str, hex: bool, at: &s
     w.push('>');
     for r in &runs {
         if r.eq() {
-            w.push_str(&format!("<opaque data-ref=\"{}\" data-kind=\"equation\"></opaque>", attr_esc(&eq_ref(at, r))));
+            w.push_str(&format!(
+                "<opaque data-ref=\"{}\" data-kind=\"equation\"></opaque>",
+                attr_esc(&eq_ref(at, r))
+            ));
             continue;
         }
         render_run(w, r, hex, lang);
@@ -390,7 +404,14 @@ pub(crate) fn render_para(w: &mut String, p: &Para, tag: &str, hex: bool, at: &s
 /// colorCSS writes a colour property: var(--scheme) for a plain scheme
 /// colour, else the displayed #hex (when known and hex is set) with the
 /// colour as written in the data attribute.
-pub(crate) fn color_css(prop: &str, data: &str, c: &Color, hex: bool, styles: &mut Vec<String>, attrs: &mut Vec<String>) {
+pub(crate) fn color_css(
+    prop: &str,
+    data: &str,
+    c: &Color,
+    hex: bool,
+    styles: &mut Vec<String>,
+    attrs: &mut Vec<String>,
+) {
     if c.plain() {
         styles.push(format!("{prop}:var(--{})", c.color.val));
         return;
@@ -428,7 +449,11 @@ pub(crate) fn render_fmt(w: &mut String, text: &str, f: &Fmt, hex: bool, plang: 
         String::new()
     };
     if !a.is_empty() {
-        let title = if link.title.is_empty() { String::new() } else { format!(" title=\"{}\"", attr_esc(&link.title)) };
+        let title = if link.title.is_empty() {
+            String::new()
+        } else {
+            format!(" title=\"{}\"", attr_esc(&link.title))
+        };
         open(&format!("{a}{title}>"), "</a>");
     }
     if f.b == "on" {
@@ -461,7 +486,14 @@ pub(crate) fn render_fmt(w: &mut String, text: &str, f: &Fmt, hex: bool, plang: 
         styles.push(format!("font-size:{}pt", f.size));
     }
     match f.fill.kind.as_str() {
-        "solid" => color_css("color", "data-color", &f.fill.color, hex, &mut styles, &mut attrs),
+        "solid" => color_css(
+            "color",
+            "data-color",
+            &f.fill.color,
+            hex,
+            &mut styles,
+            &mut attrs,
+        ),
         "none" => styles.push("color:transparent".into()),
         "" => {}
         kind => attrs.push(format!("data-fill=\"{kind}\"")),
@@ -482,7 +514,14 @@ pub(crate) fn render_fmt(w: &mut String, text: &str, f: &Fmt, hex: bool, plang: 
         styles.push(format!("letter-spacing:{}", f.spc));
     }
     if f.highlight.kind == "solid" {
-        color_css("background-color", "data-highlight", &f.highlight.color, hex, &mut styles, &mut attrs);
+        color_css(
+            "background-color",
+            "data-highlight",
+            &f.highlight.color,
+            hex,
+            &mut styles,
+            &mut attrs,
+        );
     }
     if f.strike == "noStrike" {
         attrs.push("data-strike=\"noStrike\"".into());
@@ -548,11 +587,14 @@ pub(crate) fn canonical(runs: &[Run]) -> Vec<Run> {
             if r.text.is_empty() {
                 continue;
             }
-            if let Some(l) = out.last_mut() {
-                if !l.br && !Run::eq(l) && l.fmt.bare() && l.fmt.lang == r.fmt.lang {
-                    l.text.push_str(&r.text);
-                    continue;
-                }
+            if let Some(l) = out.last_mut()
+                && !l.br
+                && !Run::eq(l)
+                && l.fmt.bare()
+                && l.fmt.lang == r.fmt.lang
+            {
+                l.text.push_str(&r.text);
+                continue;
             }
         }
         out.push(r.clone());
@@ -625,7 +667,15 @@ pub(crate) fn shown_text(s: &str) -> String {
     if ooxml_xmlscan::invalid_char_at(s) < 0 {
         return s.to_string();
     }
-    s.chars().map(|c| if ooxml_xmlscan::is_xml_char(c) { c } else { '\u{fffd}' }).collect()
+    s.chars()
+        .map(|c| {
+            if ooxml_xmlscan::is_xml_char(c) {
+                c
+            } else {
+                '\u{fffd}'
+            }
+        })
+        .collect()
 }
 
 /// attrEsc escapes s for a double-quoted HTML attribute value.

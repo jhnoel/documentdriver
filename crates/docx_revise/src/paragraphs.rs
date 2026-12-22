@@ -42,11 +42,22 @@ pub fn ends_section(p: Node) -> bool {
 /// descended into instead; equations at paragraph level are run-level
 /// content too (EG_MathContent), deleted with the paragraph.
 pub(crate) fn deletable(n: Node) -> bool {
-    docx_model::is_w(n, "r") || docx_model::is_local(n, "oMath") || docx_model::is_local(n, "oMathPara")
+    docx_model::is_w(n, "r")
+        || docx_model::is_local(n, "oMath")
+        || docx_model::is_local(n, "oMathPara")
 }
 
 /// descended are the wrappers whose content is deleted inside them.
-pub(crate) static DESCENDED: &[&str] = &["hyperlink", "fldSimple", "smartTag", "customXml", "dir", "bdo", "ins", "moveTo"];
+pub(crate) static DESCENDED: &[&str] = &[
+    "hyperlink",
+    "fldSimple",
+    "smartTag",
+    "customXml",
+    "dir",
+    "bdo",
+    "ins",
+    "moveTo",
+];
 
 /// isDescended reports whether n is a wrapper to descend into.
 pub(crate) fn is_descended(n: Node) -> bool {
@@ -65,7 +76,11 @@ fn holds_structured_tag(c: Node) -> bool {
 /// paragraph p holds a content control. It is checked before anything
 /// changes.
 pub fn content_blocker(p: Node) -> std::result::Result<(), gostd::Error> {
-    if holds_structured_tag(p) { Err(err_structured_tag()) } else { Ok(()) }
+    if holds_structured_tag(p) {
+        Err(err_structured_tag())
+    } else {
+        Ok(())
+    }
 }
 
 impl Reviser {
@@ -77,13 +92,21 @@ impl Reviser {
     /// author's own pending insertion is removed outright. Existing deletions
     /// are left as they are, and so are range markers, properties and content
     /// the engine does not know. The paragraph mark is not touched.
-    pub fn delete_content(&self, h: &Rc<ooxml_edit::Handle>, p: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn delete_content(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        p: Node,
+    ) -> std::result::Result<(), gostd::Error> {
         content_blocker(p)?;
         self.delete_in(h, p)
     }
 
     /// deleteIn records the deletion of container c's deletable content.
-    pub(crate) fn delete_in(&self, h: &Rc<ooxml_edit::Handle>, c: Node) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn delete_in(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        c: Node,
+    ) -> std::result::Result<(), gostd::Error> {
         for n in c.children() {
             if deletable(n) {
                 // One w:del per run, as Word writes a deleted paragraph and
@@ -104,8 +127,14 @@ impl Reviser {
 /// children is built).
 pub(crate) fn has_paragraph_sibling(p: Node) -> bool {
     let is_other = |n: &Node| *n != p && docx_model::is_w(*n, "p");
-    std::iter::successors(docx_model::next_element(p), |&s| docx_model::next_element(s)).any(|n| is_other(&n))
-        || std::iter::successors(docx_model::prev_element(p), |&s| docx_model::prev_element(s)).any(|n| is_other(&n))
+    std::iter::successors(docx_model::next_element(p), |&s| {
+        docx_model::next_element(s)
+    })
+    .any(|n| is_other(&n))
+        || std::iter::successors(docx_model::prev_element(p), |&s| {
+            docx_model::prev_element(s)
+        })
+        .any(|n| is_other(&n))
 }
 
 impl Reviser {
@@ -118,7 +147,9 @@ impl Reviser {
     /// docxedit.Workspace.DropUnreferencedNotes). Deleting it removes it
     /// outright, as Word does.
     pub fn own_paragraph(&self, p: Node) -> bool {
-        if !docx_model::paragraph_mark_ins(p).is_some_and(|m| self.own_wrapper(m)) || ends_section(p) {
+        if !docx_model::paragraph_mark_ins(p).is_some_and(|m| self.own_wrapper(m))
+            || ends_section(p)
+        {
             return false;
         }
         if !has_paragraph_sibling(p) {
@@ -126,35 +157,58 @@ impl Reviser {
         }
         let plain = |run: Node| {
             docx_model::is_w(run, "r")
-                && run.elements_seq().all(|leaf| is_any_w(leaf, &["rPr", "t", "tab", "br", "footnoteReference", "endnoteReference"]))
+                && run.elements_seq().all(|leaf| {
+                    is_any_w(
+                        leaf,
+                        &[
+                            "rPr",
+                            "t",
+                            "tab",
+                            "br",
+                            "footnoteReference",
+                            "endnoteReference",
+                        ],
+                    )
+                })
         };
-        p.elements_seq().filter(|&c| !docx_model::is_w(c, "pPr")).all(|c| self.own_wrapper(c) && c.elements_seq().all(plain))
+        p.elements_seq()
+            .filter(|&c| !docx_model::is_w(c, "pPr"))
+            .all(|c| self.own_wrapper(c) && c.elements_seq().all(plain))
     }
 }
 
-/// PreviousJoinable returns the paragraph whose mark a deletion of tail
-/// takes when tail's own mark cannot join forward (previous_joinable): the
-/// nearest earlier paragraph, past milestones and the deletion's targets
-/// whose marks are deleted. It is nil when that is not a paragraph (a
-/// table, the start of the story), ends a section (joining it would remove
-/// the break) or has a revised mark.
-pub fn previous_joinable(tail: Node, targets: &HashMap<Node, bool>) -> Option<Node> {
-    for n in std::iter::successors(tail.prev_sibling(), |s| s.prev_sibling()) {
-        if !docx_model::is_element(n) || is_any_w(n, docx_model::BODY_MILESTONES) {
-            continue;
+impl Reviser {
+    /// PreviousJoinable returns the paragraph whose mark a deletion of tail
+    /// takes when tail's own mark cannot join forward (previous_joinable): the
+    /// nearest earlier paragraph, past milestones and the deletion's targets
+    /// whose marks are deleted, and in track mode past the paragraphs the
+    /// author deleted before, which direct mode has removed by then (R9). It
+    /// is nil when that is not a paragraph (a table, the start of the story),
+    /// ends a section (joining it would remove the break) or has a revised
+    /// mark.
+    pub fn previous_joinable(&self, tail: Node, targets: &HashMap<Node, bool>) -> Option<Node> {
+        for n in std::iter::successors(tail.prev_sibling(), |s| s.prev_sibling()) {
+            if !docx_model::is_element(n) || is_any_w(n, docx_model::BODY_MILESTONES) {
+                continue;
+            }
+            if !docx_model::is_w(n, "p") || ends_section(n) {
+                return None;
+            }
+            if targets.get(&n) == Some(&true) && docx_model::paragraph_mark_del(n).is_some() {
+                continue;
+            }
+            if self.mode == Mode::Track && self.own_deleted_mark(n) && !docx_edit::has_content(n) {
+                continue;
+            }
+            if docx_model::paragraph_mark_ins(n).is_some()
+                || docx_model::paragraph_mark_del(n).is_some()
+            {
+                return None;
+            }
+            return Some(n);
         }
-        if !docx_model::is_w(n, "p") || ends_section(n) {
-            return None;
-        }
-        if targets.get(&n) == Some(&true) && docx_model::paragraph_mark_del(n).is_some() {
-            continue;
-        }
-        if docx_model::paragraph_mark_ins(n).is_some() || docx_model::paragraph_mark_del(n).is_some() {
-            return None;
-        }
-        return Some(n);
+        None
     }
-    None
 }
 
 /// pprBase are the children of a paragraph's w:pPr a property snapshot
@@ -177,18 +231,30 @@ impl Reviser {
     /// AdoptProperties gives paragraph target a copy of source's paragraph
     /// properties (adopt_paragraph_properties), recording target's own in a
     /// w:pPrChange when they differ; target's mark run properties and section
-    /// break stay. It reports false, changing nothing, when the properties
-    /// differ and target already has a pending property change.
-    pub fn adopt_properties(&self, h: &Rc<ooxml_edit::Handle>, target: Node, source: Node) -> std::result::Result<bool, gostd::Error> {
+    /// break stay. A pending property change of the author's own keeps its
+    /// record: the properties before any change (Property). It reports false,
+    /// changing nothing, when the properties differ and target already has
+    /// another author's pending property change.
+    pub fn adopt_properties(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        target: Node,
+        source: Node,
+    ) -> std::result::Result<bool, gostd::Error> {
         let (old_nodes, next_nodes) = (ppr_base(target), ppr_base(source));
         let (old, next) = (concat(&old_nodes), concat(&next_nodes));
         if old == next {
             return Ok(true);
         }
         let ppr = match docx_model::child_w(target, "pPr") {
-            Some(ppr) if docx_model::child_w(ppr, "pPrChange").is_some() => return Ok(false),
-            Some(ppr) => ppr,
-            None => h.ensure_in(target, &docx_edit::w("pPr")).map_err(revise_failed)?,
+            Some(ppr) => match docx_model::child_w(ppr, "pPrChange") {
+                Some(rec) if docx_model::attr_or(rec, "author") != self.author => return Ok(false),
+                Some(_) => return self.readopt(h, ppr, &old_nodes, &next_nodes).map(|()| true),
+                None => ppr,
+            },
+            None => h
+                .ensure_in(target, &docx_edit::w("pPr"))
+                .map_err(revise_failed)?,
         };
         let (props, change) = (w_name(ppr, "pPr"), w_name(ppr, "pPrChange"));
         let mut frag = format!("<{props}>").into_bytes();
@@ -225,6 +291,52 @@ impl Reviser {
             self.note(h, change);
         }
         Ok(true)
+    }
+}
+
+impl Reviser {
+    /// readopt replaces the base properties old of ppr, which holds the
+    /// author's property-change record, with copies of next.
+    fn readopt(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        ppr: Node,
+        old: &[Node],
+        next: &[Node],
+    ) -> std::result::Result<(), gostd::Error> {
+        self.property(h, ppr, &mut || {
+            for &c in old {
+                h.remove_node(c).map_err(revise_failed)?;
+            }
+            for &c in next {
+                let copy = h.workspace().copy(c).map_err(revise_failed)?;
+                h.place_new(ppr, copy).map_err(revise_failed)?;
+            }
+            Ok(())
+        })
+        .map(drop)
+    }
+
+    /// ownDeletedMark reports whether the author deleted paragraph p's mark.
+    fn own_deleted_mark(&self, p: Node) -> bool {
+        docx_model::paragraph_mark_del(p)
+            .is_some_and(|m| docx_model::attr_or(m, "author") == self.author)
+    }
+
+    /// AdoptedBy returns the deleted paragraph that took live paragraph p's
+    /// mark (DeleteParagraphs' tail): p has content and the author deleted its
+    /// mark, and the paragraph its text ends in once the deleted marks after
+    /// it join has no live content. It is nil when there is none.
+    pub fn adopted_by(&self, p: Node) -> Option<Node> {
+        if !docx_edit::has_content(p) || !self.own_deleted_mark(p) {
+            return None;
+        }
+        let mut n = p;
+        while self.own_deleted_mark(n) {
+            n = docx_model::paragraph_join_target(n)
+                .filter(|&next| !docx_edit::has_content(next))?;
+        }
+        Some(n)
     }
 }
 
@@ -265,7 +377,11 @@ impl Reviser {
     /// accepting joins the previous paragraph into it: the survivor keeps its
     /// section break and no empty paragraph is left. Content controls are
     /// refused before anything changes.
-    pub fn delete_paragraphs(&self, h: &Rc<ooxml_edit::Handle>, ps: &[Node]) -> std::result::Result<Deletion, gostd::Error> {
+    pub fn delete_paragraphs(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        ps: &[Node],
+    ) -> std::result::Result<Deletion, gostd::Error> {
         let mut d = Deletion::default();
         for &p in ps {
             if !self.own_paragraph(p) {
@@ -282,8 +398,16 @@ impl Reviser {
                 continue;
             }
             d.marked += 1;
+            // A live paragraph whose mark an earlier tail deletion took: once
+            // its content goes too, that tail needs the mark before it.
+            let adopter = if self.mode == Mode::Track {
+                self.adopted_by(p)
+            } else {
+                None
+            };
             self.delete_content(h, p)?;
             if docx_model::paragraph_mark_del(p).is_some() {
+                tails.extend(adopter);
                 continue;
             }
             if !ends_section(p) && docx_model::paragraph_join_target(p).is_some() {
@@ -294,7 +418,7 @@ impl Reviser {
             tails.push(p);
         }
         for tail in tails {
-            let Some(prev) = previous_joinable(tail, &targets) else {
+            let Some(prev) = self.previous_joinable(tail, &targets) else {
                 d.kept_empty += 1;
                 continue;
             };
@@ -303,7 +427,10 @@ impl Reviser {
                 continue;
             }
             self.mark_paragraph(h, prev, "del")?;
-            d.adopted.push(Adoption { target: tail, source: prev });
+            d.adopted.push(Adoption {
+                target: tail,
+                source: prev,
+            });
             d.breaks += 1;
         }
         Ok(d)

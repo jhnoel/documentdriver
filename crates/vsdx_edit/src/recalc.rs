@@ -13,9 +13,11 @@ pub(crate) const CUSTOM_TARGET: &str = "docProps/custom.xml";
 
 /// The custom properties vocabulary and its value types (OPC document
 /// properties, ECMA-376 Part 1, 22.3).
-pub(crate) const CUSTOM_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
+pub(crate) const CUSTOM_NS: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
 
-pub(crate) const CUSTOM_VTNS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+pub(crate) const CUSTOM_VTNS: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
 
 /// customFMTID is the format id every corpus custom property carries
 /// (and the MS how-to's RecalcDocument example).
@@ -61,7 +63,10 @@ impl Workspace {
             }
             return Ok(true);
         }
-        let pt = self.pkg.part(CUSTOM_PART).map_err(|_| err_custom_unreadable())?;
+        let pt = self
+            .pkg
+            .part(CUSTOM_PART)
+            .map_err(|_| err_custom_unreadable())?;
         let cur = pt.bytes().map_err(|_| err_custom_unreadable())?;
         let (next, changed) = recalc_edit_bytes(&cur).map_err(|_| err_custom_unreadable())?;
         if changed {
@@ -99,14 +104,21 @@ impl Workspace {
             .all()
             .iter()
             .filter(|rel| !rel.external() && ctypes::is(&rel.type_, ctypes::REL_CUSTOM_PROPERTIES))
-            .any(|rel| rels.target_part(rel).is_ok_and(|target| opc::part_key(&target) == want)))
+            .any(|rel| {
+                rels.target_part(rel)
+                    .is_ok_and(|target| opc::part_key(&target) == want)
+            }))
     }
 }
 
 /// recalcProperty returns a RecalcDocument property element with pid
 /// and the value element trueValue(vt, declare) gives.
 pub(crate) fn recalc_property(pid: i64, vt: &str, declare: bool) -> String {
-    format!("<property fmtid=\"{CUSTOM_FMTID}\" pid=\"{}\" name=\"RecalcDocument\">{}</property>", itoa(pid), true_value(vt, declare))
+    format!(
+        "<property fmtid=\"{CUSTOM_FMTID}\" pid=\"{}\" name=\"RecalcDocument\">{}</property>",
+        itoa(pid),
+        true_value(vt, declare)
+    )
 }
 
 /// trueValue returns the value element <vt:bool>true</vt:bool> with the
@@ -117,7 +129,11 @@ pub(crate) fn recalc_property(pid: i64, vt: &str, declare: bool) -> String {
 /// writes that uses it.
 pub(crate) fn true_value(vt: &str, declare: bool) -> String {
     let vt = if vt.is_empty() { "vt" } else { vt };
-    let decl = if declare { format!(" xmlns:{vt}=\"{CUSTOM_VTNS}\"") } else { String::new() };
+    let decl = if declare {
+        format!(" xmlns:{vt}=\"{CUSTOM_VTNS}\"")
+    } else {
+        String::new()
+    };
     format!("<{vt}:bool{decl}>true</{vt}:bool>")
 }
 
@@ -160,10 +176,12 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
                 }
                 if depth == 1 && local == "property" {
                     if let Some(a) = xmlscan::find_attr(src, t, "pid")
-                        && let Ok(n) = atoi(&a.value(src)) {
-                            max_pid = max_pid.max(n);
-                        }
-                    let recalc = xmlscan::find_attr(src, t, "name").is_some_and(|a| a.value(src) == "RecalcDocument");
+                        && let Ok(n) = atoi(&a.value(src))
+                    {
+                        max_pid = max_pid.max(n);
+                    }
+                    let recalc = xmlscan::find_attr(src, t, "name")
+                        .is_some_and(|a| a.value(src) == "RecalcDocument");
                     in_recalc = recalc && t.kind == Kind::StartTag;
                     if in_recalc {
                         found_prop = true;
@@ -200,16 +218,28 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
     }
     let (prefix, bound) = vt_prefix(src);
     if found_prop {
-        if val_start >= 0 && val_end > val_start && xmlscan::decode_text(&val_text) == "true" && is_bool_element(src, val_start, &prefix) {
+        if val_start >= 0
+            && val_end > val_start
+            && xmlscan::decode_text(&val_text) == "true"
+            && is_bool_element(src, val_start, &prefix)
+        {
             return Ok((src.to_string(), false));
         }
         if val_start < 0 || val_end < 0 {
             return Err(errorf!("RecalcDocument has no value element"));
         }
-        let edit = xmlscan::Edit { start: val_start, end: val_end, text: true_value(&prefix, !bound) };
+        let edit = xmlscan::Edit {
+            start: val_start,
+            end: val_end,
+            text: true_value(&prefix, !bound),
+        };
         return Ok((xmlscan::apply(src, &mut [edit])?, true));
     }
-    let edit = xmlscan::Edit { start: root_end, end: root_end, text: recalc_property(max_pid.wrapping_add(1), &prefix, !bound) };
+    let edit = xmlscan::Edit {
+        start: root_end,
+        end: root_end,
+        text: recalc_property(max_pid.wrapping_add(1), &prefix, !bound),
+    };
     Ok((xmlscan::apply(src, &mut [edit])?, true))
 }
 
@@ -223,9 +253,10 @@ pub(crate) fn vt_prefix(src: &str) -> (String, bool) {
         if t.is_element() {
             for a in xmlscan::attrs(src, t) {
                 if let Some(name) = a.name(src).strip_prefix("xmlns:")
-                    && a.value(src) == CUSTOM_VTNS {
-                        return (name.to_string(), true);
-                    }
+                    && a.value(src) == CUSTOM_VTNS
+                {
+                    return (name.to_string(), true);
+                }
             }
             break;
         }

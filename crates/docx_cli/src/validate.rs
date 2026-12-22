@@ -10,7 +10,12 @@ pub(crate) fn validate_command() -> cli::Command {
         args: vec!["file.docx".into()],
         json: true,
         summary: "list every fault in the document".into(),
-        flags: vec![cli::Flag { name: "against".into(), value: "original.docx".into(), help: "mark the faults the file has more of than this one as new".into(), ..Default::default() }],
+        flags: vec![cli::Flag {
+            name: "against".into(),
+            value: "original.docx".into(),
+            help: "mark the faults the file has more of than this one as new".into(),
+            ..Default::default()
+        }],
         help: "Runs on the whole file the check apply runs on its output and lists
 every fault it finds, whoever made it: XML that does not parse, markup
 the schema does not allow (a w:ins without w:author, w:t inside a
@@ -25,7 +30,8 @@ file has more of it than the original. That is the rule apply refuses an
 edit by; validate reports old faults too, so that a document edited by
 other means, such as its XML by hand, can be repaired there.
 
-validate never writes and exits 0 whether or not the file is valid.".into(),
+validate never writes and exits 0 whether or not the file is valid."
+            .into(),
         ..Default::default()
     }
 }
@@ -75,25 +81,54 @@ pub(crate) fn run_validate(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Re
     let mut is_new: Option<HashSet<docx_integrity::Finding>> = None;
     if p.has("against") {
         let original = read_file(p.get("against"))?;
-        is_new = Some(docx_integrity::introduced(&docx_integrity::check(&original), &found).into_iter().collect());
+        is_new = Some(
+            docx_integrity::introduced(&docx_integrity::check(&original), &found)
+                .into_iter()
+                .collect(),
+        );
     }
     let mut places: HashMap<docx_integrity::Finding, Vec<Place>> = HashMap::new();
     for i in found.instances() {
-        let Some(node) = i.nodes.first() else { continue };
-        if places.get(&i.finding).is_some_and(|at| at.len() == MAX_PLACES) {
+        let Some(node) = i.nodes.first() else {
+            continue;
+        };
+        if places
+            .get(&i.finding)
+            .is_some_and(|at| at.len() == MAX_PLACES)
+        {
             continue;
         }
         if let Some((element, offset)) = found.where_(&i.finding.part, *node) {
-            places.entry(i.finding).or_default().push(Place { element, offset });
+            places
+                .entry(i.finding)
+                .or_default()
+                .push(Place { element, offset });
         }
     }
     // Opened once, when a part does not parse, not once for each such part.
     let pkg = std::cell::LazyCell::new(|| opc::open_bytes(&input, opc::default_limits()).ok());
-    let mut out = ValidateResult { base: cli::hash(&input), ..Default::default() };
+    let mut out = ValidateResult {
+        base: cli::hash(&input),
+        ..Default::default()
+    };
     for k in found.kinds() {
-        let at = places.remove(&k).unwrap_or_else(|| syntax_offset(&pkg, &k).map(|offset| Place { offset, ..Default::default() }).into_iter().collect());
+        let at = places.remove(&k).unwrap_or_else(|| {
+            syntax_offset(&pkg, &k)
+                .map(|offset| Place {
+                    offset,
+                    ..Default::default()
+                })
+                .into_iter()
+                .collect()
+        });
         let new = is_new.as_ref().map(|new| new.contains(&k));
-        out.findings.push(Finding { count: found.count(&k), at, new, part: k.part, message: k.message });
+        out.findings.push(Finding {
+            count: found.count(&k),
+            at,
+            new,
+            part: k.part,
+            message: k.message,
+        });
     }
     out.valid = out.findings.is_empty();
     p.write_result(stdout, &cli::marshal(&out)?)
@@ -102,7 +137,10 @@ pub(crate) fn run_validate(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Re
 /// syntaxOffset is where parsing stops in the part of a finding of XML
 /// that does not parse: the check words the fault as docxdriver did,
 /// without a position, so the part is parsed again for it.
-pub(crate) fn syntax_offset(pkg: &impl std::ops::Deref<Target = Option<Rc<opc::Package>>>, k: &docx_integrity::Finding) -> Option<i64> {
+pub(crate) fn syntax_offset(
+    pkg: &impl std::ops::Deref<Target = Option<Rc<opc::Package>>>,
+    k: &docx_integrity::Finding,
+) -> Option<i64> {
     if k.part.is_empty() || !k.message.starts_with("xml:") {
         return None;
     }
@@ -111,5 +149,7 @@ pub(crate) fn syntax_offset(pkg: &impl std::ops::Deref<Target = Option<Rc<opc::P
     if let Ok(part) = pkg.part(&k.part) {
         part.forget();
     }
-    ooxml_tree::parse(&b).err()?.with_as(|e: &ooxml_tree::SyntaxError| e.offset)
+    ooxml_tree::parse(&b)
+        .err()?
+        .with_as(|e: &ooxml_tree::SyntaxError| e.offset)
 }

@@ -54,7 +54,10 @@ impl Shape {
 
     /// The shape without its own sheet: what lies below its stored cells.
     pub(crate) fn without_sheet(&self) -> Shape {
-        Shape { sheet: RefCell::new(None), ..self.clone() }
+        Shape {
+            sheet: RefCell::new(None),
+            ..self.clone()
+        }
     }
 }
 
@@ -100,7 +103,10 @@ pub(crate) struct MasterIndex {
 
 /// New returns a resolver for d.
 pub fn new(d: &Rc<vsdx_doc::Document>) -> Rc<Resolver> {
-    Rc::new(Resolver { doc: Some(d.clone()), ..Default::default() })
+    Rc::new(Resolver {
+        doc: Some(d.clone()),
+        ..Default::default()
+    })
 }
 
 impl Resolver {
@@ -108,7 +114,11 @@ impl Resolver {
     /// when no sheet on the chain stores it or a Del="1" section or row
     /// blocks it. A master that cannot be read is a note and the chain goes
     /// on to the styles. Chunk H2.
-    pub fn cell(&self, s: Option<&Shape>, k: &vsdx_sheet::Key) -> Option<(vsdx_sheet::SheetCell, Origin)> {
+    pub fn cell(
+        &self,
+        s: Option<&Shape>,
+        k: &vsdx_sheet::Key,
+    ) -> Option<(vsdx_sheet::SheetCell, Origin)> {
         let at = k.into();
         let category = vsdx_vsd::style_category(&k.section, &k.cell);
         let styled = |id| self.style_cell_(category, id, &at).map(|c| (c, STYLE));
@@ -147,7 +157,11 @@ pub(crate) fn style_start(s: Option<&Shape>, master: Option<&Shape>, c: Category
         Category::FillCategory => 1,
         Category::TextCategory => 2,
     };
-    [s, master].into_iter().flatten().find(|s| s.has_style.get()[i]).map(|s| s.styles.get()[i])
+    [s, master]
+        .into_iter()
+        .flatten()
+        .find(|s| s.has_style.get()[i])
+        .map(|s| s.styles.get()[i])
 }
 
 impl Resolver {
@@ -156,7 +170,10 @@ impl Resolver {
     /// MasterShape. Chunk H2.
     pub fn master_shape(&self, s: Option<&Shape>) -> Option<Rc<Shape>> {
         let s = s.filter(|s| s.has_master.get())?;
-        let at = (s.master.get(), s.has_m_shape.get().then(|| s.master_shape.get()));
+        let at = (
+            s.master.get(),
+            s.has_m_shape.get().then(|| s.master_shape.get()),
+        );
         if let Some((last, found)) = &*self.last_master.borrow()
             && *last == at
         {
@@ -191,8 +208,15 @@ impl Resolver {
         let contents = match doc.master_contents(id) {
             Ok(contents) => contents,
             Err(err) => {
-                let reason = if doc.master(id).is_none() { "no such master".to_string() } else { format!("unreadable: {err}") };
-                self.notes.borrow_mut().push(vsdx_doc::Note { at: vsdx_vsd::master_id(id), reason });
+                let reason = if doc.master(id).is_none() {
+                    "no such master".to_string()
+                } else {
+                    format!("unreadable: {err}")
+                };
+                self.notes.borrow_mut().push(vsdx_doc::Note {
+                    at: vsdx_vsd::master_id(id),
+                    reason,
+                });
                 return None;
             }
         };
@@ -232,7 +256,9 @@ pub(crate) fn master_shape(node: Node) -> (Rc<Shape>, Option<u32>) {
             "TextStyle" => Some(2),
             _ => continue,
         };
-        let Ok(u) = parse_uint(&value, 10, 32) else { continue };
+        let Ok(u) = parse_uint(&value, 10, 32) else {
+            continue;
+        };
         match style {
             None => id = Some(u as u32),
             Some(i) => (styles[i], has[i]) = (u as u32, true),
@@ -245,7 +271,8 @@ pub(crate) fn master_shape(node: Node) -> (Rc<Shape>, Option<u32>) {
 
 /// shapesChild returns the first direct Shapes child of node, or nil.
 pub(crate) fn shapes_child(node: Node) -> Option<Node> {
-    node.elements_seq().find(|child| child.local() == vsdx_vsd::ELEM_SHAPES)
+    node.elements_seq()
+        .find(|child| child.local() == vsdx_vsd::ELEM_SHAPES)
 }
 
 /// pushShapes appends the Shape children of shapes to stack in reverse
@@ -280,7 +307,11 @@ impl Resolver {
     /// master shape's cell under it; a cell only a style holds, or only a
     /// local F="Inh" cell with no master cell under it, reports false.
     /// Text formats read a shape's rows this way (ruling B78).
-    pub fn shape_cell(&self, s: Option<&Shape>, k: &vsdx_sheet::Key) -> Option<(vsdx_sheet::SheetCell, Origin)> {
+    pub fn shape_cell(
+        &self,
+        s: Option<&Shape>,
+        k: &vsdx_sheet::Key,
+    ) -> Option<(vsdx_sheet::SheetCell, Origin)> {
         let mut found = self.cell(s, k)?;
         if let Some(s) = s
             && found.1 == INHERITED
@@ -305,7 +336,11 @@ impl Resolver {
                 }
             }
         }
-        Shape { styles: Cell::new(styles), has_style: Cell::new(has), ..Default::default() }
+        Shape {
+            styles: Cell::new(styles),
+            has_style: Cell::new(has),
+            ..Default::default()
+        }
     }
 
     /// StyleCell returns the cell the text style chain stores at k for the
@@ -315,12 +350,27 @@ impl Resolver {
     /// formats a later row with the text style's values (as textBase
     /// writes them). Text formats compare a shape's effective cells with it
     /// (ruling B90).
-    pub fn style_cell(&self, base: Option<&Shape>, k: &vsdx_sheet::Key) -> Option<vsdx_sheet::SheetCell> {
+    pub fn style_cell(
+        &self,
+        base: Option<&Shape>,
+        k: &vsdx_sheet::Key,
+    ) -> Option<vsdx_sheet::SheetCell> {
         if let Some((c, _)) = self.cell(base, k) {
             return Some(c);
         }
-        if k.row_ix > 0 && (k.section == vsdx_vsd::SECTION_CHARACTER || k.section == vsdx_vsd::SECTION_PARAGRAPH) {
-            return self.cell(base, &vsdx_sheet::Key { row_ix: 0, ..k.clone() }).map(|(c, _)| c);
+        if k.row_ix > 0
+            && (k.section == vsdx_vsd::SECTION_CHARACTER
+                || k.section == vsdx_vsd::SECTION_PARAGRAPH)
+        {
+            return self
+                .cell(
+                    base,
+                    &vsdx_sheet::Key {
+                        row_ix: 0,
+                        ..k.clone()
+                    },
+                )
+                .map(|(c, _)| c);
         }
         None
     }

@@ -24,7 +24,10 @@ pub(crate) fn parse_table_address(at: &str) -> Option<(String, Vec<TablePart>)> 
         }
         let (kind, num) = p.split_once(':')?;
         let n = gostd::strconv::atoi(num).ok().filter(|n| *n >= 1)?;
-        parts.push(TablePart { kind: kind.to_string(), n });
+        parts.push(TablePart {
+            kind: kind.to_string(),
+            n,
+        });
     }
     Some((alias, parts))
 }
@@ -62,7 +65,9 @@ pub(crate) fn row_cells(r: Node) -> Vec<Node> {
 
 /// childrenW returns n's WordprocessingML children named local.
 pub(crate) fn children_w(n: Node, local: &str) -> Vec<Node> {
-    n.elements_seq().filter(|c| model::is_w(*c, local)).collect()
+    n.elements_seq()
+        .filter(|c| model::is_w(*c, local))
+        .collect()
 }
 
 /// tableTarget is a resolved table address: the table, and the row and
@@ -85,7 +90,11 @@ impl Env {
     /// operation removed is not_found too.
     pub(crate) fn resolve_table(&self, at: &str) -> gostd::Result<TableTarget> {
         let Some((alias, parts)) = parse_table_address(at) else {
-            return Err(reject("invalid_operation", "at", format!("invalid table address {}", q(at))));
+            return Err(reject(
+                "invalid_operation",
+                "at",
+                format!("invalid table address {}", q(at)),
+            ));
         };
         let mut rest = &parts[..];
         let (mut table, mut row, mut cell, mut column) = (None, None, None, 0);
@@ -102,9 +111,21 @@ impl Env {
                 match reg.table(&key) {
                     Ok((node, _)) => break node,
                     Err(err) if err.is(&docx_edit::err_deleted_handle()) => {
-                        return Err(reject("not_found", "at", format!("{key} names a table, row or cell an earlier operation removed")));
+                        return Err(reject(
+                            "not_found",
+                            "at",
+                            format!(
+                                "{key} names a table, row or cell an earlier operation removed"
+                            ),
+                        ));
                     }
-                    Err(_) if n == 0 => return Err(reject("not_found", "at", format!("unknown plan-local alias {alias}"))),
+                    Err(_) if n == 0 => {
+                        return Err(reject(
+                            "not_found",
+                            "at",
+                            format!("unknown plan-local alias {alias}"),
+                        ));
+                    }
                     Err(_) => n -= 1,
                 }
             };
@@ -119,12 +140,24 @@ impl Env {
             }
         } else {
             let (_, x) = self.main()?;
-            let (Some(body), Some(first)) = (x.body(), rest.first().filter(|p| p.kind == "table")) else {
-                return Err(reject("not_found", "at", format!("table address {} is out of range", q(at))));
+            let (Some(body), Some(first)) = (x.body(), rest.first().filter(|p| p.kind == "table"))
+            else {
+                return Err(reject(
+                    "not_found",
+                    "at",
+                    format!("table address {} is out of range", q(at)),
+                ));
             };
             table = nth_table(body, first.n);
             if table.is_none() {
-                return Err(reject("not_found", "at", format!("table address {} is out of range: the document has fewer tables", q(at))));
+                return Err(reject(
+                    "not_found",
+                    "at",
+                    format!(
+                        "table address {} is out of range: the document has fewer tables",
+                        q(at)
+                    ),
+                ));
             }
             rest = &rest[1..];
         }
@@ -134,29 +167,67 @@ impl Env {
                     let rows = table_rows(t);
                     row = rows.get(p.n as usize - 1).copied();
                     if row.is_none() {
-                        return Err(reject("not_found", "at", format!("row address {} is out of range: the table has {} rows", q(at), rows.len())));
+                        return Err(reject(
+                            "not_found",
+                            "at",
+                            format!(
+                                "row address {} is out of range: the table has {} rows",
+                                q(at),
+                                rows.len()
+                            ),
+                        ));
                     }
                 }
                 ("cell", _, Some(r)) if cell.is_none() => {
                     let cells = row_cells(r);
                     cell = cells.get(p.n as usize - 1).copied();
                     if cell.is_none() {
-                        return Err(reject("not_found", "at", format!("cell address {} is out of range: the row has {} cells", q(at), cells.len())));
+                        return Err(reject(
+                            "not_found",
+                            "at",
+                            format!(
+                                "cell address {} is out of range: the row has {} cells",
+                                q(at),
+                                cells.len()
+                            ),
+                        ));
                     }
                 }
                 ("column", Some(_), None) => column = p.n,
-                _ => return Err(reject("not_found", "at", format!("table address {} does not name a table, row or cell", q(at)))),
+                _ => {
+                    return Err(reject(
+                        "not_found",
+                        "at",
+                        format!("table address {} does not name a table, row or cell", q(at)),
+                    ));
+                }
             }
         }
         let Some(tbl) = table else {
-            return Err(reject("not_found", "at", format!("table address {} does not name a table", q(at))));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("table address {} does not name a table", q(at)),
+            ));
         };
         // What read does not show is not edited: a table in a text box is
         // inside a placeholder, whose bytes a send-back keeps (contract §7).
         if !docx_view::table_shown(tbl) {
-            return Err(reject("operation_failed", "at", format!("{at} is a table read does not show: it is inside a text box, which read shows as a placeholder, or inside other content read leaves out; the table operations do not edit it")));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "{at} is a table read does not show: it is inside a text box, which read shows as a placeholder, or inside other content read leaves out; the table operations do not edit it"
+                ),
+            ));
         }
-        Ok(TableTarget { table, row, cell, column, at: at.to_string() })
+        Ok(TableTarget {
+            table,
+            row,
+            cell,
+            column,
+            at: at.to_string(),
+        })
     }
 }
 
@@ -166,11 +237,31 @@ mod tests {
 
     #[test]
     fn table_addresses() {
-        let part = |kind: &str, n| TablePart { kind: kind.into(), n };
-        assert_eq!(parse_table_address("table:2/row:3/cell:1"), Some((String::new(), vec![part("table", 2), part("row", 3), part("cell", 1)])));
-        assert_eq!(parse_table_address("$t/row:2"), Some(("$t".into(), vec![part("row", 2)])));
+        let part = |kind: &str, n| TablePart {
+            kind: kind.into(),
+            n,
+        };
+        assert_eq!(
+            parse_table_address("table:2/row:3/cell:1"),
+            Some((
+                String::new(),
+                vec![part("table", 2), part("row", 3), part("cell", 1)]
+            ))
+        );
+        assert_eq!(
+            parse_table_address("$t/row:2"),
+            Some(("$t".into(), vec![part("row", 2)]))
+        );
         assert_eq!(parse_table_address("$t"), Some(("$t".into(), Vec::new())));
-        for bad in ["", "table", "table:0", "table:x", "table:1/", "table:1/$t", "table:99999999999999999999"] {
+        for bad in [
+            "",
+            "table",
+            "table:0",
+            "table:x",
+            "table:1/",
+            "table:1/$t",
+            "table:99999999999999999999",
+        ] {
             assert_eq!(parse_table_address(bad), None, "{bad}");
         }
     }

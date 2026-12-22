@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::fmt::q;
-use gostd::{strings, Error, Result};
+use gostd::{Error, Result, strings};
 use std::borrow::Cow;
 
 /// Translate is the text of a shared-formula child: the master's text,
@@ -46,7 +46,10 @@ pub(crate) fn translate_token<'a>(t: &Token<'a>, dr: i64, dc: i64) -> Result<Cow
     };
     let mut n = r;
     if !moved(&mut n.from) || !moved(&mut n.to) {
-        let msg = format!("reference {} leaves the sheet when moved by {dr} rows and {dc} columns", q(t.text));
+        let msg = format!(
+            "reference {} leaves the sheet when moved by {dr} rows and {dc} columns",
+            q(t.text)
+        );
         return Err(Error::of(refuse(t.pos, msg)));
     }
     if r.single {
@@ -134,13 +137,25 @@ pub(crate) const MAX_ENUMERATE: i64 = MAX_ROWS;
 pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
     e.check()?;
     let members = group_members(g)?;
-    let g_master = FormulaCell { row: g.master.row, col: g.master.col, ..Default::default() };
+    let g_master = FormulaCell {
+        row: g.master.row,
+        col: g.master.col,
+        ..Default::default()
+    };
     let on_sheet = !sh.own.is_empty() && strings::equal_fold(&sh.own, &e.sheet);
     let moved = |c: FormulaCell| {
         if !on_sheet {
             return Some(c);
         }
-        match shift_range(Range { kind: RangeKind::Cells, from: c, to: c, single: true }, e) {
+        match shift_range(
+            Range {
+                kind: RangeKind::Cells,
+                from: c,
+                to: c,
+                single: true,
+            },
+            e,
+        ) {
             (r, false, None) => Some(r.from),
             _ => None,
         }
@@ -158,7 +173,11 @@ pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
                     _ => bounds(&part.members),
                 };
             }
-            return Ok(Decision { kind: DecisionKind::Keep, parts: vec![part], ..Default::default() });
+            return Ok(Decision {
+                kind: DecisionKind::Keep,
+                parts: vec![part],
+                ..Default::default()
+            });
         }
     }
 
@@ -172,7 +191,10 @@ pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
                 Some(_) => after.push(c),
             }
         }
-        let mut d = Decision { kind: DecisionKind::Split, ..Default::default() };
+        let mut d = Decision {
+            kind: DecisionKind::Split,
+            ..Default::default()
+        };
         let mut split = true;
         for side in [before, after] {
             let Some(&master) = side.first() else {
@@ -197,10 +219,16 @@ pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
     }
 
     // Unshare.
-    let mut d = Decision { kind: DecisionKind::Unshare, ..Default::default() };
+    let mut d = Decision {
+        kind: DecisionKind::Unshare,
+        ..Default::default()
+    };
     for &c in &members {
         if let Some(cell) = moved(c) {
-            d.children.push(Child { cell, text: want(c)? });
+            d.children.push(Child {
+                cell,
+                text: want(c)?,
+            });
         }
     }
     Ok(d)
@@ -216,7 +244,11 @@ pub(crate) fn consistent(
     moved: &dyn Fn(FormulaCell) -> Option<FormulaCell>,
     want: &dyn Fn(FormulaCell) -> Result<String>,
 ) -> Result<Option<Part>> {
-    let mut part = Part { master: m2, text: t2.to_string(), ..Default::default() };
+    let mut part = Part {
+        master: m2,
+        text: t2.to_string(),
+        ..Default::default()
+    };
     for &c in members {
         let Some(c2) = moved(c) else {
             continue;
@@ -233,17 +265,32 @@ pub(crate) fn consistent(
 /// groupMembers lists the group's members in row-major order, master
 /// included.
 pub(crate) fn group_members(g: &Group) -> Result<Vec<FormulaCell>> {
-    let plain = |c: &FormulaCell| FormulaCell { row: c.row, col: c.col, ..Default::default() };
+    let plain = |c: &FormulaCell| FormulaCell {
+        row: c.row,
+        col: c.col,
+        ..Default::default()
+    };
     let mut out: Vec<FormulaCell>;
     if let Some(members) = &g.members {
         out = members.iter().map(plain).collect();
     } else {
         let (r1, c1, r2, c2) = g.ref_.bounds();
         if (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_ENUMERATE {
-            let msg = format!("shared group {} too large to enumerate; pass its members", g.ref_.string());
+            let msg = format!(
+                "shared group {} too large to enumerate; pass its members",
+                g.ref_.string()
+            );
             return Err(Error::of(refuse(0, msg)));
         }
-        out = (r1..=r2).flat_map(|row| (c1..=c2).map(move |col| FormulaCell { row, col, ..Default::default() })).collect();
+        out = (r1..=r2)
+            .flat_map(|row| {
+                (c1..=c2).map(move |col| FormulaCell {
+                    row,
+                    col,
+                    ..Default::default()
+                })
+            })
+            .collect();
     }
     let master = plain(&g.master);
     if !out.contains(&master) {
@@ -266,7 +313,12 @@ pub(crate) fn bounds(cells: &[FormulaCell]) -> Range {
         to.row = to.row.max(c.row);
         to.col = to.col.max(c.col);
     }
-    Range { kind: RangeKind::Cells, from, to, single: from == to }
+    Range {
+        kind: RangeKind::Cells,
+        from,
+        to,
+        single: from == to,
+    }
 }
 
 #[cfg(test)]
@@ -277,16 +329,29 @@ mod tests {
     }
 
     fn sheets(own: &str) -> Sheets {
-        Sheets { own: own.into(), order: vec!["S".into(), "T".into()] }
+        Sheets {
+            own: own.into(),
+            order: vec!["S".into(), "T".into()],
+        }
     }
 
     fn edit(sheet: &str, kind: EditKind, at: i64, count: i64) -> Edit {
-        Edit { sheet: sheet.into(), kind, at, count }
+        Edit {
+            sheet: sheet.into(),
+            kind,
+            at,
+            count,
+        }
     }
 
     fn group(area: &str, text: &str) -> Group {
         let ref_ = parse_range(area).unwrap();
-        Group { ref_, master: ref_.from, text: text.into(), members: None }
+        Group {
+            ref_,
+            master: ref_.from,
+            text: text.into(),
+            members: None,
+        }
     }
 
     #[test]
@@ -309,7 +374,11 @@ mod tests {
         let mut got = std::collections::HashMap::new();
         for p in &d.parts {
             for m in &p.members {
-                assert!(p.ref_.contains(m.row, m.col), "{m:?} outside {}", p.ref_.string());
+                assert!(
+                    p.ref_.contains(m.row, m.col),
+                    "{m:?} outside {}",
+                    p.ref_.string()
+                );
                 got.insert(*m, translate(&p.text, p.master, *m).unwrap());
             }
             assert_eq!(p.members.first(), Some(&p.master));
@@ -318,7 +387,12 @@ mod tests {
         for m in group_members(g).unwrap() {
             let mut after = m;
             if sh.own == e.sheet {
-                let one = Range { kind: RangeKind::Cells, from: m, to: m, single: true };
+                let one = Range {
+                    kind: RangeKind::Cells,
+                    from: m,
+                    to: m,
+                    single: true,
+                };
                 let (r, gone, err) = shift_range(one, e);
                 assert_eq!(err, None);
                 if gone {
@@ -336,22 +410,80 @@ mod tests {
         let col = group("B2:B10", "A2*2");
         let far = group("B2:B10", "A10+$C$1");
         for (name, g, sh, e, want) in [
-            ("insert above", &col, sheets("S"), edit("S", EditKind::InsertRows, 1, 2), DecisionKind::Keep),
-            ("insert inside, same-row refs", &col, sheets("S"), edit("S", EditKind::InsertRows, 5, 2), DecisionKind::Keep),
-            ("insert below", &col, sheets("S"), edit("S", EditKind::InsertRows, 20, 2), DecisionKind::Keep),
-            ("insert inside, refs cross", &far, sheets("S"), edit("S", EditKind::InsertRows, 5, 2), DecisionKind::Split),
-            ("delete master row", &col, sheets("S"), edit("S", EditKind::DeleteRows, 2, 1), DecisionKind::Split),
-            ("delete inside", &col, sheets("S"), edit("S", EditKind::DeleteRows, 5, 2), DecisionKind::Keep),
-            ("other sheet, extent not cut", &col, sheets("T"), edit("S", EditKind::InsertRows, 5, 1), DecisionKind::Keep),
-            ("insert column before", &col, sheets("S"), edit("S", EditKind::InsertCols, 1, 1), DecisionKind::Keep),
-            ("insert column between ref and group", &col, sheets("S"), edit("S", EditKind::InsertCols, 2, 1), DecisionKind::Keep),
+            (
+                "insert above",
+                &col,
+                sheets("S"),
+                edit("S", EditKind::InsertRows, 1, 2),
+                DecisionKind::Keep,
+            ),
+            (
+                "insert inside, same-row refs",
+                &col,
+                sheets("S"),
+                edit("S", EditKind::InsertRows, 5, 2),
+                DecisionKind::Keep,
+            ),
+            (
+                "insert below",
+                &col,
+                sheets("S"),
+                edit("S", EditKind::InsertRows, 20, 2),
+                DecisionKind::Keep,
+            ),
+            (
+                "insert inside, refs cross",
+                &far,
+                sheets("S"),
+                edit("S", EditKind::InsertRows, 5, 2),
+                DecisionKind::Split,
+            ),
+            (
+                "delete master row",
+                &col,
+                sheets("S"),
+                edit("S", EditKind::DeleteRows, 2, 1),
+                DecisionKind::Split,
+            ),
+            (
+                "delete inside",
+                &col,
+                sheets("S"),
+                edit("S", EditKind::DeleteRows, 5, 2),
+                DecisionKind::Keep,
+            ),
+            (
+                "other sheet, extent not cut",
+                &col,
+                sheets("T"),
+                edit("S", EditKind::InsertRows, 5, 1),
+                DecisionKind::Keep,
+            ),
+            (
+                "insert column before",
+                &col,
+                sheets("S"),
+                edit("S", EditKind::InsertCols, 1, 1),
+                DecisionKind::Keep,
+            ),
+            (
+                "insert column between ref and group",
+                &col,
+                sheets("S"),
+                edit("S", EditKind::InsertCols, 2, 1),
+                DecisionKind::Keep,
+            ),
         ] {
             let d = decide_shared(g, &sh, &e).unwrap();
             assert_eq!(d.kind, want, "{name}");
             check_law(g, &sh, &e, &d);
         }
         // A group on another sheet whose referenced extent the edit cuts.
-        let (g, sh, e) = (group("B1:B6", "S!A1"), sheets("T"), edit("S", EditKind::InsertRows, 3, 1));
+        let (g, sh, e) = (
+            group("B1:B6", "S!A1"),
+            sheets("T"),
+            edit("S", EditKind::InsertRows, 3, 1),
+        );
         let d = decide_shared(&g, &sh, &e).unwrap();
         assert_eq!(d.kind, DecisionKind::Unshare);
         check_law(&g, &sh, &e, &d);
@@ -364,9 +496,17 @@ mod tests {
             group("C3:C12", "A3+B$1+SUM($A$1:A3)"),
             group("C3:F3", "C2*2+T!C1"),
             group("C3:E6", "A1+B10"),
-            Group { members: sparse, ..group("C3:C9", "C9") },
+            Group {
+                members: sparse,
+                ..group("C3:C9", "C9")
+            },
         ] {
-            for kind in [EditKind::InsertRows, EditKind::DeleteRows, EditKind::InsertCols, EditKind::DeleteCols] {
+            for kind in [
+                EditKind::InsertRows,
+                EditKind::DeleteRows,
+                EditKind::InsertCols,
+                EditKind::DeleteCols,
+            ] {
                 for at in 1..=13 {
                     for n in [1, 2, 5] {
                         let e = edit("S", kind, at, n);

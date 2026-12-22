@@ -38,7 +38,10 @@ pub(crate) fn slot_index(slots: &[Slot], prefix: &str, local: &str) -> Option<us
 /// alternative returns the declaration index of (prefix, local) among the
 /// slot's names, 0 when it is not one of them.
 fn alternative(slot: &Slot, prefix: &str, local: &str) -> usize {
-    slot.names.iter().rposition(|x| x.prefix == prefix && x.local == local).unwrap_or(0)
+    slot.names
+        .iter()
+        .rposition(|x| x.prefix == prefix && x.local == local)
+        .unwrap_or(0)
 }
 
 impl Handle {
@@ -64,7 +67,12 @@ impl Handle {
 
     /// slot_at returns the complex type of the element at parent under
     /// branch element b, its slots and the index of child c's slot.
-    fn slot_at(&self, b: Node, parent: &Path, c: &Name) -> Result<(Cow<'static, str>, &'static [Slot], usize)> {
+    fn slot_at(
+        &self,
+        b: Node,
+        parent: &Path,
+        c: &Name,
+    ) -> Result<(Cow<'static, str>, &'static [Slot], usize)> {
         let typ = self.type_of(b, parent)?;
         let slots = ooxml_schema::slots(&typ).unwrap_or_default();
         match slot_index(slots, c.ns.table, &c.local) {
@@ -77,7 +85,11 @@ impl Handle {
 impl Workspace {
     /// type_of returns the complex type the format gives element e.
     pub(crate) fn type_of(&self, e: Node) -> Result<Cow<'static, str>> {
-        self.f.type_.as_ref().and_then(|f| f(e)).ok_or_else(|| wrapf!(err_unknown_parent(), "{}", e.name()))
+        self.f
+            .type_
+            .as_ref()
+            .and_then(|f| f(e))
+            .ok_or_else(|| wrapf!(err_unknown_parent(), "{}", e.name()))
     }
 
     /// slotOf returns the slot index of an existing child element, -1 if the
@@ -118,13 +130,21 @@ impl Handle {
     /// mc:Fallback p:pic). A nil path leaves that branch as it is. As with
     /// Ensure, nothing changes unless every listed branch can take the child.
     pub fn ensure_each(&self, parent_paths: &[Option<Path>], c: &Name) -> Result<()> {
-        self.ensure_paths(&parent_paths.iter().map(Option::as_ref).collect::<Vec<_>>(), c)
+        self.ensure_paths(
+            &parent_paths.iter().map(Option::as_ref).collect::<Vec<_>>(),
+            c,
+        )
     }
 
     /// ensure_paths is ensure_each on borrowed paths.
     fn ensure_paths(&self, parent_paths: &[Option<&Path>], c: &Name) -> Result<()> {
         if parent_paths.len() != self.br.len() {
-            return Err(wrapf!(err_branch(), "{} paths for {} branches", parent_paths.len(), self.br.len()));
+            return Err(wrapf!(
+                err_branch(),
+                "{} paths for {} branches",
+                parent_paths.len(),
+                self.br.len()
+            ));
         }
         let mut parents = Vec::with_capacity(self.br.len());
         for (i, p) in parent_paths.iter().enumerate() {
@@ -164,7 +184,9 @@ impl Workspace {
     /// (the order Word writes), keeps an existing one, and never reorders or
     /// flags the others.
     pub(crate) fn property_choice(&self, typ: &str, slots: &[Slot], k: usize) -> bool {
-        slots[k].multi && slots[k].names.len() > 1 && self.f.property_choices.get(typ).copied().unwrap_or(false)
+        slots[k].multi
+            && slots[k].names.len() > 1
+            && self.f.property_choices.get(typ).copied().unwrap_or(false)
     }
 
     /// rank orders e among the children of a parent for placing a child of
@@ -177,7 +199,14 @@ impl Workspace {
             return None;
         }
         let local = e.local();
-        slots.iter().enumerate().find_map(|(k, s)| Some((k, s.names.iter().position(|x| x.prefix == t && x.local == local)?)))
+        slots.iter().enumerate().find_map(|(k, s)| {
+            Some((
+                k,
+                s.names
+                    .iter()
+                    .position(|x| x.prefix == t && x.local == local)?,
+            ))
+        })
     }
 }
 
@@ -206,11 +235,20 @@ impl Workspace {
     /// ahead of them (wildcards and extension lists come last in every
     /// content model). Existing children are never reordered, whatever their
     /// order.
-    pub(crate) fn spot_for(&self, pe: Node, typ: &str, slots: &[Slot], k: usize, alt: usize) -> Spot {
+    pub(crate) fn spot_for(
+        &self,
+        pe: Node,
+        typ: &str,
+        slots: &[Slot],
+        k: usize,
+        alt: usize,
+    ) -> Spot {
         let (mut same, mut before, mut after) = (None, None, None);
         let rc = self.property_choice(typ, slots, k);
         for e in pe.elements_seq() {
-            let Some((sk, sa)) = self.rank(slots, e) else { continue };
+            let Some((sk, sa)) = self.rank(slots, e) else {
+                continue;
+            };
             if sk == k && !slots[k].multi {
                 same = Some(e);
             } else if sk < k || (sk == k && rc && sa < alt) {
@@ -255,10 +293,21 @@ impl Workspace {
     /// place inserts the detached element n, of slot k, under pe where the
     /// schema puts it (see spotFor); an existing child with n's name in a
     /// repeated choice is replaced.
-    pub(crate) fn place(&self, part: &str, pe: Node, typ: &str, slots: &[Slot], k: usize, n: Node) -> Result<()> {
+    pub(crate) fn place(
+        &self,
+        part: &str,
+        pe: Node,
+        typ: &str,
+        slots: &[Slot],
+        k: usize,
+        n: Node,
+    ) -> Result<()> {
         let alt = alternative(&slots[k], self.f.vocab.table(n), n.local());
         if self.property_choice(typ, slots, k) {
-            if let Some(e) = pe.elements_seq().find(|e| e.space() == n.space() && e.local() == n.local()) {
+            if let Some(e) = pe
+                .elements_seq()
+                .find(|e| e.space() == n.space() && e.local() == n.local())
+            {
                 pe.replace_child(n, e)?;
                 self.record(part, &[n]);
                 return Ok(());
@@ -290,7 +339,9 @@ impl Handle {
             let pe = self.need(i, parent)?;
             let (typ, slots, k) = self.slot_at(b, parent, c)?;
             if !slots[k].multi {
-                return Err(errorf!("edit: {c} is not a repeated child of {typ}; use Ensure"));
+                return Err(errorf!(
+                    "edit: {c} is not a repeated child of {typ}; use Ensure"
+                ));
             }
             // Unknown elements (extensions) stay attached to the element
             // before them: the new one goes after such a run, never inside it.
@@ -332,18 +383,30 @@ impl Handle {
     /// content (asvg:svgBlip declares asvg). It fails, changing nothing,
     /// unless every branch has the parent and none has an extension with that
     /// uri already, and the fragment parses as elements only.
-    pub fn append_ext(&self, parent: &Path, lst: &Name, uri: &str, frag: &[u8], ns: &BTreeMap<String, String>) -> Result<()> {
+    pub fn append_ext(
+        &self,
+        parent: &Path,
+        lst: &Name,
+        uri: &str,
+        frag: &[u8],
+        ns: &BTreeMap<String, String>,
+    ) -> Result<()> {
         for i in 0..self.br.len() {
             let pe = self.need(i, parent)?;
             if ext_of(pe, lst, uri).is_some() {
-                return Err(errorf!("edit: {} already has extension {uri} in branch {i}", self.label));
+                return Err(errorf!(
+                    "edit: {} already has extension {uri} in branch {i}",
+                    self.label
+                ));
             }
             let nodes = match ooxml_tree::parse_fragment(frag, &self.w.f.vocab.remap(pe, ns)) {
                 Ok(nodes) => nodes,
                 Err(e) => return Err(errorf!(wrap e; "edit: extension content: {e}")),
             };
             if nodes.iter().any(|n| n.kind() != Kind::ElementNode) {
-                return Err(errorf!("edit: extension content holds something other than elements"));
+                return Err(errorf!(
+                    "edit: extension content holds something other than elements"
+                ));
             }
         }
         self.ensure(parent, lst)?;
@@ -377,7 +440,12 @@ impl Handle {
     /// tabulated with c in a repeated slot, and each fragment checks.
     pub fn replace_run(&self, parent: &Path, c: &Name, frags: &[Option<Vec<u8>>]) -> Result<()> {
         if frags.len() != self.br.len() {
-            return Err(wrapf!(err_branch(), "{} fragments for {} branches", frags.len(), self.br.len()));
+            return Err(wrapf!(
+                err_branch(),
+                "{} fragments for {} branches",
+                frags.len(),
+                self.br.len()
+            ));
         }
         let mut plan = Vec::new();
         for (i, frag) in frags.iter().enumerate() {
@@ -385,7 +453,9 @@ impl Handle {
             let el = self.need(i, parent)?;
             let (typ, slots, k) = self.slot_at(self.br[i], parent, c)?;
             if !slots[k].multi {
-                return Err(errorf!("edit: {c} is not a repeated child of {typ}; use Ensure"));
+                return Err(errorf!(
+                    "edit: {c} is not a repeated child of {typ}; use Ensure"
+                ));
             }
             // The run is children [run.0, run.1).
             let mut run: Option<(usize, usize)> = None;
@@ -409,7 +479,12 @@ impl Handle {
                 }
             }
             let run = run.unwrap_or_else(|| {
-                let at = earliest.values().max().map(|x| x + 1).or(later).unwrap_or(count);
+                let at = earliest
+                    .values()
+                    .max()
+                    .map(|x| x + 1)
+                    .or(later)
+                    .unwrap_or(count);
                 (at, at)
             });
             if let Err(e) = check_run(el, c, frag) {
@@ -463,7 +538,11 @@ pub(crate) fn parse_in(el: Node, frag: &[u8]) -> Result<Document> {
 pub(crate) fn check_run(el: Node, c: &Name, frag: &[u8]) -> Result<()> {
     let doc = match parse_in(el, frag) {
         Ok(doc) => doc,
-        Err(e) => return Err(errorf!(wrap e; "edit: {c} content does not parse with the prefixes in scope at {}: {e}", el.name())),
+        Err(e) => {
+            return Err(
+                errorf!(wrap e; "edit: {c} content does not parse with the prefixes in scope at {}: {e}", el.name()),
+            );
+        }
     };
     let mut any = false;
     for x in doc.root().into_iter().flat_map(Node::children_seq) {
@@ -502,7 +581,12 @@ impl Handle {
     /// every listed branch has the element and its fragment checks.
     pub fn replace_children(&self, p: &Path, frags: &[Option<Vec<u8>>]) -> Result<()> {
         if frags.len() != self.br.len() {
-            return Err(wrapf!(err_branch(), "{} fragments for {} branches", frags.len(), self.br.len()));
+            return Err(wrapf!(
+                err_branch(),
+                "{} fragments for {} branches",
+                frags.len(),
+                self.br.len()
+            ));
         }
         let mut plan = Vec::new();
         for (i, frag) in frags.iter().enumerate() {
@@ -511,7 +595,9 @@ impl Handle {
             let typ = self.type_of(self.br[i], p)?;
             let slots = ooxml_schema::slots(&typ).unwrap_or_default();
             if slots.iter().any(|s| !s.multi) {
-                return Err(errorf!("edit: {p} ({typ}) is not a list; ReplaceChildren replaces only repeated children"));
+                return Err(errorf!(
+                    "edit: {p} ({typ}) is not a list; ReplaceChildren replaces only repeated children"
+                ));
             }
             if let Err(e) = self.w.check_list(el, slots, &typ, frag) {
                 return Err(errorf!(wrap e; "{}: branch {i}: {e}", self.label));
@@ -536,10 +622,20 @@ impl Workspace {
     /// checkList parses frag as it will be inserted under el, with the
     /// namespace declarations in scope there, and checks that its elements
     /// belong to el's slots, in order.
-    pub(crate) fn check_list(&self, el: Node, slots: &[Slot], typ: &str, frag: &[u8]) -> Result<()> {
+    pub(crate) fn check_list(
+        &self,
+        el: Node,
+        slots: &[Slot],
+        typ: &str,
+        frag: &[u8],
+    ) -> Result<()> {
         let doc = match parse_in(el, frag) {
             Ok(doc) => doc,
-            Err(e) => return Err(errorf!(wrap e; "edit: list content does not parse with the prefixes in scope at {}: {e}", el.name())),
+            Err(e) => {
+                return Err(
+                    errorf!(wrap e; "edit: list content does not parse with the prefixes in scope at {}: {e}", el.name()),
+                );
+            }
         };
         let mut last = 0;
         for c in doc.root().into_iter().flat_map(Node::children_seq) {

@@ -2,10 +2,12 @@ use crate::*;
 use std::rc::Rc;
 
 /// SetEvenAndOddHeaders is document.set_even_odd_headers (docxdriver's set_even_and_odd_headers).
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetEvenAndOddHeaders {
-    #[tag(json = "even_and_odd", doc = "Whether even and odd pages have their own headers and footers (w:evenAndOddHeaders in the document settings).")]
+    #[tag(
+        json = "even_and_odd",
+        doc = "Whether even and odd pages have their own headers and footers (w:evenAndOddHeaders in the document settings)."
+    )]
     pub even_and_odd: bool,
 }
 
@@ -37,18 +39,29 @@ impl SetEvenAndOddHeaders {
     /// be read is its unreadable target.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         if env.mode.0 != MODE_DIRECT {
-            return Err(reject("refused_in_mode", "", "document.set_even_odd_headers cannot be tracked: it changes a document setting (w:evenAndOddHeaders in the settings part), which Word records no revision for; run it in a change_mode=direct plan"));
+            return Err(reject(
+                "refused_in_mode",
+                "",
+                "document.set_even_odd_headers cannot be tracked: it changes a document setting (w:evenAndOddHeaders in the settings part), which Word records no revision for; run it in a change_mode=direct plan",
+            ));
         }
         let ws = env.work();
         let mut name = ws.settings_part()?;
         let mut current = false;
         if !name.is_empty() {
             let (root, err) = match ws.tree(&name) {
-                Ok(doc) => (doc.root().filter(|r| docx_model::is_w(*r, "settings")), None),
+                Ok(doc) => (
+                    doc.root().filter(|r| docx_model::is_w(*r, "settings")),
+                    None,
+                ),
                 Err(e) => (None, Some(e)),
             };
             let Some(root) = root else {
-                return Err(unreadable("", "even and odd headers cannot be set: the document's settings cannot be read", root_fault(&name, err.as_ref(), "w:settings")));
+                return Err(unreadable(
+                    "",
+                    "even and odd headers cannot be set: the document's settings cannot be read",
+                    root_fault(&name, err.as_ref(), "w:settings"),
+                ));
             };
             if let Some(n) = docx_model::child_w(root, "evenAndOddHeaders") {
                 let v = docx_model::attr_or(n, "val");
@@ -64,7 +77,11 @@ impl SetEvenAndOddHeaders {
             name = match ws.ensure_settings_part() {
                 Ok(name) => name,
                 Err(err) if err.is(&opc::err_content_types()) => {
-                    return Err(unreadable("", "even and odd headers need a settings part, but the package's content types cannot register it", fault_text(&err)));
+                    return Err(unreadable(
+                        "",
+                        "even and odd headers need a settings part, but the package's content types cannot register it",
+                        fault_text(&err),
+                    ));
                 }
                 Err(err) => return Err(err),
             };

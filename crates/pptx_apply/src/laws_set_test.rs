@@ -42,7 +42,9 @@ const WRITABLE: [&str; 18] = [
 
 /// json is o's value under key as compact JSON text, "" when it has none.
 pub(crate) fn json(o: &RawObj, key: &str) -> String {
-    o.get(key).map_or(String::new(), |v| String::from_utf8(gostd::json::compact(v).unwrap()).unwrap())
+    o.get(key).map_or(String::new(), |v| {
+        String::from_utf8(gostd::json::compact(v).unwrap()).unwrap()
+    })
 }
 
 /// refusal names the documented refusals of a write: a value that would not
@@ -54,11 +56,19 @@ pub(crate) fn refusal(e: &gostd::Error) -> Option<&'static str> {
         ("read-only", pptx_ops::err_read_only_object()),
         ("not derived", prop::err_not_derived()),
     ];
-    kinds.into_iter().find(|(_, kind)| e.is(kind)).map(|(name, _)| name)
+    kinds
+        .into_iter()
+        .find(|(_, kind)| e.is(kind))
+        .map(|(name, _)| name)
 }
 
 /// shows adds what codec shows for the object to out, under key.
-fn shows<T: Clone + 'static>(out: &mut BTreeMap<String, String>, h: &edit::Handle, key: &str, codec: prop::Codec<T>) {
+fn shows<T: Clone + 'static>(
+    out: &mut BTreeMap<String, String>,
+    h: &edit::Handle,
+    key: &str,
+    codec: prop::Codec<T>,
+) {
     if let Some(v) = (codec.read)(h, 0).get() {
         out.insert(key.into(), (codec.show)(&v));
     }
@@ -83,7 +93,11 @@ fn codec_shows(h: &edit::Handle) -> BTreeMap<String, String> {
             out.insert(codec.name.clone(), (codec.show)(&v));
         }
     }
-    for (key, codec) in [("name", prop::name()), ("descr", prop::c_nv_pr_text("descr")), ("title", prop::c_nv_pr_text("title"))] {
+    for (key, codec) in [
+        ("name", prop::name()),
+        ("descr", prop::c_nv_pr_text("descr")),
+        ("title", prop::c_nv_pr_text("title")),
+    ] {
         if let Some(v) = (codec.read)(h, 0).get() {
             out.insert(key.into(), v);
         }
@@ -94,21 +108,40 @@ fn codec_shows(h: &edit::Handle) -> BTreeMap<String, String> {
 /// view_shows is the same properties as the view shows them, in the codecs'
 /// form.
 fn view_shows(o: &RawObj) -> BTreeMap<String, String> {
-    let mut out: BTreeMap<String, String> = ["name", "descr", "title"].map(|key| (key.into(), text(o, key))).into();
-    for key in ["path", "custom", "fill", "line", "text"].into_iter().filter(|key| o.contains_key(*key)) {
+    let mut out: BTreeMap<String, String> = ["name", "descr", "title"]
+        .map(|key| (key.into(), text(o, key)))
+        .into();
+    for key in ["path", "custom", "fill", "line", "text"]
+        .into_iter()
+        .filter(|key| o.contains_key(*key))
+    {
         out.insert(key.into(), json(o, key));
     }
-    for key in ["from_glue", "to_glue"].into_iter().filter(|key| o.contains_key(*key)) {
+    for key in ["from_glue", "to_glue"]
+        .into_iter()
+        .filter(|key| o.contains_key(*key))
+    {
         out.insert(key.into(), text(o, key));
     }
     if o.contains_key("geom") {
-        let adj = if o.contains_key("adj") { format!(" adj={}", json(o, "adj")) } else { String::new() };
+        let adj = if o.contains_key("adj") {
+            format!(" adj={}", json(o, "adj"))
+        } else {
+            String::new()
+        };
         out.insert("geom".into(), format!("geom={}{adj}", text(o, "geom")));
     }
     if o.contains_key("from") {
-        let first = if o.contains_key("first") { format!(" first={}", text(o, "first")) } else { String::new() };
+        let first = if o.contains_key("first") {
+            format!(" first={}", text(o, "first"))
+        } else {
+            String::new()
+        };
         let point = |key: &str| json(o, key).replace(',', " ");
-        out.insert("endpoints".into(), format!("from={} to={}{first}", point("from"), point("to")));
+        out.insert(
+            "endpoints".into(),
+            format!("from={} to={}{first}", point("from"), point("to")),
+        );
     }
     let flag = |key: &str| (json(o, key) == "true").to_string();
     out.insert("hidden".into(), flag("hidden"));
@@ -124,7 +157,11 @@ fn pairing(path: &str, slides: &[RawSlide], c: &mut Counts) -> Vec<RawObj> {
     let p = Opened(opc::open(path).unwrap());
     let w = edit::new(&p.0);
     let mut out = Vec::new();
-    for o in slides.iter().flat_map(|s| &s.objects).filter(|o| text(o, "kind") != "other") {
+    for o in slides
+        .iter()
+        .flat_map(|s| &s.objects)
+        .filter(|o| text(o, "kind") != "other")
+    {
         let at = addr(o);
         let Ok(h) = resolve(&w, &at) else {
             c.add("set not targetable", 1);
@@ -132,11 +169,21 @@ fn pairing(path: &str, slides: &[RawSlide], c: &mut Counts) -> Vec<RawObj> {
         };
         let (codec, view) = (codec_shows(&h), view_shows(o));
         for (key, v) in &view {
-            assert_eq!(codec.get(key).map_or("", String::as_str), v, "{path} {at} {key}: the codec and the view");
+            assert_eq!(
+                codec.get(key).map_or("", String::as_str),
+                v,
+                "{path} {at} {key}: the codec and the view"
+            );
             c.add(format!("paired {key}"), 1);
         }
-        let more: Vec<_> = codec.iter().filter(|(key, _)| !view.contains_key(*key)).collect();
-        assert!(more.is_empty(), "{path} {at}: the view does not show {more:?}");
+        let more: Vec<_> = codec
+            .iter()
+            .filter(|(key, _)| !view.contains_key(*key))
+            .collect();
+        assert!(
+            more.is_empty(),
+            "{path} {at}: the view does not show {more:?}"
+        );
         out.push(o.clone());
     }
     out
@@ -146,7 +193,10 @@ fn pairing(path: &str, slides: &[RawSlide], c: &mut Counts) -> Vec<RawObj> {
 /// shows it, in one plan: the file keeps its bytes and mtime.
 fn identity(path: &str, objects: &[RawObj], c: &mut Counts) {
     let set = |o: &RawObj| {
-        let fields: Vec<(&str, Value)> = WRITABLE.iter().filter_map(|key| Some((*key, o.get(*key)?.clone().into()))).collect();
+        let fields: Vec<(&str, Value)> = WRITABLE
+            .iter()
+            .filter_map(|key| Some((*key, o.get(*key)?.clone().into())))
+            .collect();
         (op("object.set", &addr(o), &fields), fields.len())
     };
     let (ops, fields): (Vec<_>, Vec<_>) = objects.iter().map(set).unzip();
@@ -155,7 +205,9 @@ fn identity(path: &str, objects: &[RawObj], c: &mut Counts) {
     }
     let before = snapshot(path);
     apply_plan(path, path, &ops).unwrap_or_else(|e| panic!("{path}: identity plan: {e}"));
-    before.same(path).unwrap_or_else(|e| panic!("{path}: identity plan: {e}"));
+    before
+        .same(path)
+        .unwrap_or_else(|e| panic!("{path}: identity plan: {e}"));
     c.add("set identity fields", fields.iter().sum());
 }
 
@@ -184,12 +236,26 @@ fn change(o: &RawObj, rng: &mut Rand) -> Change {
     if kind == "connector" {
         same("fill", q("none"));
         if o.contains_key("from") {
-            let to: Vec<f64> = gostd::json::raw_array(&o["to"]).unwrap().iter().map(|v| gostd::json::parse_f64(v).unwrap()).collect();
-            same("to", format!("[{},{}]", pptx_derive::format_num(to[0] + 3.0), pptx_derive::format_num(to[1] - 2.0)));
+            let to: Vec<f64> = gostd::json::raw_array(&o["to"])
+                .unwrap()
+                .iter()
+                .map(|v| gostd::json::parse_f64(v).unwrap())
+                .collect();
+            same(
+                "to",
+                format!(
+                    "[{},{}]",
+                    pptx_derive::format_num(to[0] + 3.0),
+                    pptx_derive::format_num(to[1] - 2.0)
+                ),
+            );
         }
     }
     let preset = text(o, "geom");
-    if kind == "shape" && !["", "custom"].contains(&&*preset) && !pptx_derive::is_connector_preset(&preset) {
+    if kind == "shape"
+        && !["", "custom"].contains(&&*preset)
+        && !pptx_derive::is_connector_preset(&preset)
+    {
         same("geom", q("roundRect"));
         same("adj", r#"{"adj":12345}"#.into());
     }
@@ -199,15 +265,27 @@ fn change(o: &RawObj, rng: &mut Rand) -> Change {
         set.push((key, format!("{v}}}")));
     };
     if ["shape", "group"].contains(&&*kind) && o.contains_key("fill") {
-        starts("fill", format!(r#"{{"scheme":"accent{}""#, rng.int_n(6) + 1));
+        starts(
+            "fill",
+            format!(r#"{{"scheme":"accent{}""#, rng.int_n(6) + 1),
+        );
     }
     if kind == "shape" && o.contains_key("text") {
         let cur = gostd::json::raw_object(&o["text"]).unwrap();
-        let other = |key: &str, a: &'static str, b: &'static str| if text(&cur, key) == a { b } else { a };
+        let other =
+            |key: &str, a: &'static str, b: &'static str| if text(&cur, key) == a { b } else { a };
         let (anchor, wrap) = (other("anchor", "b", "ctr"), other("wrap", "none", "square"));
-        let (autofit, vert) = (other("autofit", "shape", "none"), other("vert", "vert", "horz"));
+        let (autofit, vert) = (
+            other("autofit", "shape", "none"),
+            other("vert", "vert", "horz"),
+        );
         let insets = format!("[{},1.5,2.25,{}]", rng.int_n(20), rng.int_n(10));
-        starts("text", format!(r#"{{"anchor":"{anchor}","wrap":"{wrap}","insets":{insets},"autofit":"{autofit}","vert":"{vert}""#));
+        starts(
+            "text",
+            format!(
+                r#"{{"anchor":"{anchor}","wrap":"{wrap}","insets":{insets},"autofit":"{autofit}","vert":"{vert}""#
+            ),
+        );
     }
     if ["shape", "connector", "picture"].contains(&&*kind) {
         let w = pptx_derive::format_num((rng.int_n(800) + 25) as f64 / 100.0);
@@ -217,7 +295,11 @@ fn change(o: &RawObj, rng: &mut Rand) -> Change {
         expect.push(("line", line));
     }
     let fields: Vec<_> = set.into_iter().map(|(key, v)| (key, raw(v))).collect();
-    Change { op: op("object.set", &at, &fields), at, expect }
+    Change {
+        op: op("object.set", &at, &fields),
+        at,
+        expect,
+    }
 }
 
 /// dry_run applies operations to a working copy and discards it.
@@ -238,7 +320,13 @@ fn inverse(path: &str, objects: &[RawObj], rng: &mut Rand, c: &mut Counts) {
         Ok(()) => true,
         Err(e) => {
             let why = refusal(&e).filter(|why| ["inexpressible", "branch"].contains(why));
-            c.add(format!("set inverse {}", why.unwrap_or_else(|| panic!("{path}: {}: {e}", ch.op))), 1);
+            c.add(
+                format!(
+                    "set inverse {}",
+                    why.unwrap_or_else(|| panic!("{path}: {}: {e}", ch.op))
+                ),
+                1,
+            );
             false
         }
     });
@@ -253,7 +341,12 @@ fn inverse(path: &str, objects: &[RawObj], rng: &mut Rand, c: &mut Counts) {
     for ch in &changes {
         for (key, want) in &ch.expect {
             let got = json(&after[&ch.at], key);
-            assert!(got.contains(want), "{path} {}: {key} shows {got} after {}", ch.at, ch.op);
+            assert!(
+                got.contains(want),
+                "{path} {}: {key} shows {got} after {}",
+                ch.at,
+                ch.op
+            );
             c.add(format!("inverse {key}"), 1);
         }
     }
@@ -261,13 +354,20 @@ fn inverse(path: &str, objects: &[RawObj], rng: &mut Rand, c: &mut Counts) {
 
 /// objects_of are the objects of slides by address.
 pub(crate) fn objects_of(slides: &[RawSlide]) -> BTreeMap<String, RawObj> {
-    slides.iter().flat_map(|s| &s.objects).map(|o| (addr(o), o.clone())).collect()
+    slides
+        .iter()
+        .flat_map(|s| &s.objects)
+        .map(|o| (addr(o), o.clone()))
+        .collect()
 }
 
 /// parts_of are the parts of the deck at path by the key of their name, in
 /// which case does not count.
 pub(crate) fn parts_of(path: &str) -> Result<BTreeMap<String, Vec<u8>>> {
-    Ok(laws::parts(path)?.into_iter().map(|(name, b)| (opc::part_key(&name), b)).collect())
+    Ok(laws::parts(path)?
+        .into_iter()
+        .map(|(name, b)| (opc::part_key(&name), b))
+        .collect())
 }
 
 /// Source is a deck before a plan: its parts (parts_of) and slides.
@@ -280,7 +380,11 @@ pub(crate) struct Source {
 impl Source {
     /// of reads the deck at path.
     pub(crate) fn of(path: &str) -> Result<Source> {
-        Ok(Source { path: path.into(), slides: read_raw(path)?, parts: parts_of(path)? })
+        Ok(Source {
+            path: path.into(),
+            slides: read_raw(path)?,
+            parts: parts_of(path)?,
+        })
     }
 
     /// slide is the slide of that name.
@@ -294,37 +398,75 @@ impl Source {
     /// a removed picture used is released: the slide's relationships may
     /// lose entries, and a media part nothing targets any more may go.
     pub(crate) fn untargeted(&self, dst: &str, slide: &str, allowed: &[&str]) {
-        let (at, before, after) = (format!("{} {slide}, target {allowed:?}", self.path), self.slide(slide), parts_of(dst).unwrap());
-        let (part, rels) = (opc::part_key(&before.part), opc::part_key(&opc::rels_name(&before.part)));
+        let (at, before, after) = (
+            format!("{} {slide}, target {allowed:?}", self.path),
+            self.slide(slide),
+            parts_of(dst).unwrap(),
+        );
+        let (part, rels) = (
+            opc::part_key(&before.part),
+            opc::part_key(&opc::rels_name(&before.part)),
+        );
         let released = self.parts.get(&rels) != after.get(&rels);
         if released {
             let of = |path: &str| -> BTreeSet<opc::Relationship> {
-                Opened(opc::open(path).unwrap()).0.rels(&before.part).unwrap().all().into_iter().collect()
+                Opened(opc::open(path).unwrap())
+                    .0
+                    .rels(&before.part)
+                    .unwrap()
+                    .all()
+                    .into_iter()
+                    .collect()
             };
             let new: Vec<_> = of(dst).difference(&of(&self.path)).cloned().collect();
-            assert!(new.is_empty(), "{at}: relationships new or changed: {new:?}");
+            assert!(
+                new.is_empty(),
+                "{at}: relationships new or changed: {new:?}"
+            );
         }
-        for (name, b) in self.parts.iter().filter(|(name, _)| **name != part && !(released && **name == rels)) {
+        for (name, b) in self
+            .parts
+            .iter()
+            .filter(|(name, _)| **name != part && !(released && **name == rels))
+        {
             match after.get(name) {
                 Some(a) => assert!(a == b, "{at}: part {name} changed"),
-                None => assert!(released && name.starts_with("/ppt/media/") && !any_targets(dst, name), "{at}: part {name} removed"),
+                None => assert!(
+                    released && name.starts_with("/ppt/media/") && !any_targets(dst, name),
+                    "{at}: part {name} removed"
+                ),
             }
         }
-        let new: Vec<_> = after.keys().filter(|name| !self.parts.contains_key(*name)).collect();
+        let new: Vec<_> = after
+            .keys()
+            .filter(|name| !self.parts.contains_key(*name))
+            .collect();
         assert!(new.is_empty(), "{at}: new parts {new:?}");
 
         let model = &before.model;
         // Objects sharing a target's id are addressed by order (s40~2):
         // removing or adding one renames the others.
-        let ids: Vec<&str> = allowed.iter().filter_map(|a| model.get(*a)).map(|o| &*o.raw_id).collect();
+        let ids: Vec<&str> = allowed
+            .iter()
+            .filter_map(|a| model.get(*a))
+            .map(|o| &*o.raw_id)
+            .collect();
         let now = read_raw_only(dst, slide).unwrap().remove(0).model;
-        for (id, o) in model.iter().filter(|(id, o)| !allowed.contains(&id.as_str()) && !ids.contains(&&*o.raw_id)) {
+        for (id, o) in model
+            .iter()
+            .filter(|(id, o)| !allowed.contains(&id.as_str()) && !ids.contains(&&*o.raw_id))
+        {
             let mut up = std::iter::successors(parent(model, id), |p| parent(model, p));
             if up.any(|p| ids.contains(&&*model[&p].raw_id)) {
                 continue;
             }
-            let Some(a) = now.get(id) else { panic!("{at}: untargeted {id} removed") };
-            assert!(own(model, o) == own(&now, a), "{at}: untargeted {id} changed");
+            let Some(a) = now.get(id) else {
+                panic!("{at}: untargeted {id} removed")
+            };
+            assert!(
+                own(model, o) == own(&now, a),
+                "{at}: untargeted {id} changed"
+            );
         }
     }
 }
@@ -339,7 +481,9 @@ pub(crate) fn parent(model: &BTreeMap<String, Rc<Object>>, at: &str) -> Option<S
 /// content, which a child added, removed or reordered does not change.
 fn own(model: &BTreeMap<String, Rc<Object>>, o: &Object) -> String {
     let children = model.values().filter(|c| c.parent == o.id);
-    children.fold(xml(o.element_xml()), |b, c| b.replacen(&xml(c.element_xml()), "", 1))
+    children.fold(xml(o.element_xml()), |b, c| {
+        b.replacen(&xml(c.element_xml()), "", 1)
+    })
 }
 
 /// xml is a piece of markup as text.
@@ -351,11 +495,18 @@ fn xml(b: Vec<u8>) -> String {
 fn any_targets(path: &str, part: &str) -> bool {
     let p = Opened(opc::open(path).unwrap());
     let names = p.0.names();
-    let sources = names.iter().filter(|name| name.contains("/_rels/")).filter_map(|name| name.strip_suffix(".rels"));
-    sources.filter_map(|name| p.0.rels(&name.replacen("/_rels/", "/", 1)).ok()).any(|rels| {
-        let internal = rels.all().into_iter().filter(|r| !r.external());
-        internal.filter_map(|r| rels.target_part(&r).ok()).any(|target| opc::part_key(&target) == opc::part_key(part))
-    })
+    let sources = names
+        .iter()
+        .filter(|name| name.contains("/_rels/"))
+        .filter_map(|name| name.strip_suffix(".rels"));
+    sources
+        .filter_map(|name| p.0.rels(&name.replacen("/_rels/", "/", 1)).ok())
+        .any(|rels| {
+            let internal = rels.all().into_iter().filter(|r| !r.external());
+            internal
+                .filter_map(|r| rels.target_part(&r).ok())
+                .any(|target| opc::part_key(&target) == opc::part_key(part))
+        })
 }
 
 /// single_ops runs single-operation plans on one object: each leaves
@@ -372,28 +523,70 @@ fn single_ops(src: &Source, o: &RawObj, c: &mut Counts) {
                 src.untargeted(&dst, slide, allowed);
                 c.add(format!("plan {name}"), 1);
             }
-            Err(e) if ["inexpressible", "branch"].map(Some).contains(&refusal(&e)) => c.add("plan refused", 1),
+            Err(e) if ["inexpressible", "branch"].map(Some).contains(&refusal(&e)) => {
+                c.add("plan refused", 1)
+            }
             Err(e) => panic!("{} {at} {name}: {e}", src.path),
         }
     };
     if kind == "shape" {
-        run("set-fill", op("object.set", &at, &[("fill", raw(r##"{"hex":"#ABCDEF"}"##))]), &[&at]);
+        run(
+            "set-fill",
+            op(
+                "object.set",
+                &at,
+                &[("fill", raw(r##"{"hex":"#ABCDEF"}"##))],
+            ),
+            &[&at],
+        );
         if o.contains_key("text") {
-            run("set-text-body", op("object.set", &at, &[("text", raw(r#"{"insets":[3,3,3,3],"anchor":"just"}"#))]), &[&at]);
+            run(
+                "set-text-body",
+                op(
+                    "object.set",
+                    &at,
+                    &[("text", raw(r#"{"insets":[3,3,3,3],"anchor":"just"}"#))],
+                ),
+                &[&at],
+            );
         }
     }
     if ["shape", "connector", "picture"].contains(&&*kind) {
-        run("set-line", op("object.set", &at, &[("line", raw(r#"{"w":1.5,"color":{"scheme":"accent2"}}"#))]), &[&at]);
+        run(
+            "set-line",
+            op(
+                "object.set",
+                &at,
+                &[("line", raw(r#"{"w":1.5,"color":{"scheme":"accent2"}}"#))],
+            ),
+            &[&at],
+        );
     }
     let copy = op("object.duplicate", &at, &[("as", "c".into())]);
     let delete = op("object.delete", &at, &[]);
     run("delete", delete.clone(), &[&at]);
     run("duplicate", copy.clone(), &[&at]);
-    run("reorder-back", op("object.reorder", &at, &[("to", "back".into())]), &[&at]);
+    run(
+        "reorder-back",
+        op("object.reorder", &at, &[("to", "back".into())]),
+        &[&at],
+    );
     let add = |fields: &str| format!(r#"{{"op":"object.add","at":"{slide}",{fields}}}"#);
-    run("add", add(r#""kind":"shape","name":"law","geom":"rect","box":[10,10,20,20],"fill":{"scheme":"accent1"}"#), &[]);
+    run(
+        "add",
+        add(
+            r#""kind":"shape","name":"law","geom":"rect","box":[10,10,20,20],"fill":{"scheme":"accent1"}"#,
+        ),
+        &[],
+    );
     let line = r##""line":{"w":1,"color":{"hex":"#000000"}}"##;
-    run("add-connector", add(&format!(r#""kind":"connector","name":"law","geom":"bentConnector3","first":"v","from":[10,10],"to":[40,80],{line}"#)), &[]);
+    run(
+        "add-connector",
+        add(&format!(
+            r#""kind":"connector","name":"law","geom":"bentConnector3","first":"v","from":[10,10],"to":[40,80],{line}"#
+        )),
+        &[],
+    );
 
     let dst = dir.file("rename.pptx");
     match apply_plan(&src.path, &dst, &[copy, delete]) {
@@ -405,21 +598,34 @@ fn single_ops(src: &Source, o: &RawObj, c: &mut Counts) {
         Err(e) => panic!("{} {at}: duplicate and delete: {e}", src.path),
     }
     let before = snapshot(&src.path);
-    let ops = [add(r#""as":"tmp","kind":"shape","name":"x","geom":"rect","box":[1,1,2,2]"#), op("object.delete", "$tmp", &[])];
-    apply_plan(&src.path, &src.path, &ops).unwrap_or_else(|e| panic!("{} {slide}: add and delete: {e}", src.path));
-    before.same(&src.path).unwrap_or_else(|e| panic!("{} {slide}: add and delete: {e}", src.path));
+    let ops = [
+        add(r#""as":"tmp","kind":"shape","name":"x","geom":"rect","box":[1,1,2,2]"#),
+        op("object.delete", "$tmp", &[]),
+    ];
+    apply_plan(&src.path, &src.path, &ops)
+        .unwrap_or_else(|e| panic!("{} {slide}: add and delete: {e}", src.path));
+    before
+        .same(&src.path)
+        .unwrap_or_else(|e| panic!("{} {slide}: add and delete: {e}", src.path));
     c.add("add and delete", 1);
 }
 
 /// ids are the ids of the local elements in s, in order.
 fn ids(s: &str, local: &str) -> Vec<String> {
-    s.split(&format!("{local} id=\"")).skip(1).map(|rest| rest.split('"').next().unwrap().to_string()).collect()
+    s.split(&format!("{local} id=\""))
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap().to_string())
+        .collect()
 }
 
 /// creation_ids are the GUIDs of the creationId elements in s, in order.
 fn creation_ids(s: &str) -> Vec<&str> {
-    let tags = s.split("creationId ").skip(1).map(|rest| rest.split('>').next().unwrap());
-    tags.filter_map(|tag| tag.rsplit_once("id=\"{")?.1.split('"').next()).collect()
+    let tags = s
+        .split("creationId ")
+        .skip(1)
+        .map(|rest| rest.split('>').next().unwrap());
+    tags.filter_map(|tag| tag.rsplit_once("id=\"{")?.1.split('"').next())
+        .collect()
 }
 
 /// renamed_only fails unless the slide of dst is the source's with the
@@ -428,14 +634,24 @@ fn creation_ids(s: &str) -> Vec<&str> {
 fn renamed_only(src: &Source, dst: &str, at: &str) {
     let slide = src.slide(slide_of(at));
     let part = opc::part_key(&slide.part);
-    let (a, b) = (xml(src.parts[&part].clone()), xml(parts_of(dst).unwrap().remove(&part).unwrap()));
+    let (a, b) = (
+        xml(src.parts[&part].clone()),
+        xml(parts_of(dst).unwrap().remove(&part).unwrap()),
+    );
     let orig = xml(slide.model[at].xml());
     let (head, tail) = a.split_once(&*orig).expect("the object in its slide");
     let copy = b.strip_prefix(head).and_then(|b| b.strip_suffix(tail));
-    let mut copy = copy.unwrap_or_else(|| panic!("{} {at}: bytes outside the object changed", src.path)).to_string();
+    let mut copy = copy
+        .unwrap_or_else(|| panic!("{} {at}: bytes outside the object changed", src.path))
+        .to_string();
     let (new, old) = (ids(&copy, "cNvPr"), ids(&orig, "cNvPr"));
     let guids: Vec<String> = creation_ids(&copy).into_iter().map(String::from).collect();
-    assert_eq!((new.len(), guids.len()), (old.len(), creation_ids(&orig).len()), "{} {at}: ids of the copy", src.path);
+    assert_eq!(
+        (new.len(), guids.len()),
+        (old.len(), creation_ids(&orig).len()),
+        "{} {at}: ids of the copy",
+        src.path
+    );
     for (new, old) in guids.iter().zip(creation_ids(&orig)) {
         copy = copy.replace(new, old);
     }
@@ -446,11 +662,18 @@ fn renamed_only(src: &Source, dst: &str, at: &str) {
         let mut out = pieces.next().unwrap().to_string();
         for piece in pieces {
             let (id, rest) = piece.split_once('"').unwrap();
-            out += &format!("{mark}{}\"{rest}", back.get(&id.to_string()).map_or(id, |old| old));
+            out += &format!(
+                "{mark}{}\"{rest}",
+                back.get(&id.to_string()).map_or(id, |old| old)
+            );
         }
         copy = out;
     }
-    assert_eq!(copy, orig, "{} {at}: the copy differs beyond its ids", src.path);
+    assert_eq!(
+        copy, orig,
+        "{} {at}: the copy differs beyond its ids",
+        src.path
+    );
 }
 
 /// deck runs the laws on the deck at path; budget bounds the objects that
@@ -466,7 +689,10 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     identity(&src.path, &objects, &mut c);
     inverse(&src.path, &objects, &mut rng, &mut c);
     rng.shuffle(objects.len(), |i, j| objects.swap(i, j));
-    objects.iter().take(budget).for_each(|o| single_ops(&src, o, &mut c));
+    objects
+        .iter()
+        .take(budget)
+        .for_each(|o| single_ops(&src, o, &mut c));
     c
 }
 
@@ -477,12 +703,49 @@ fn set_laws() {
     for (_, path) in crate::deck_test::all() {
         c.merge(deck(&path, 1000));
     }
-    let paired = ["name", "descr", "title", "hidden", "tx_box", "geom", "path", "custom", "fill", "line", "from_glue", "to_glue", "endpoints", "text"];
-    let inverse = ["descr", "tx_box", "fill", "to", "geom", "adj", "text", "line"];
-    let plans = ["set-fill", "set-text-body", "set-line", "delete", "duplicate", "reorder-back", "add", "add-connector"];
-    let names = [("paired", &paired[..]), ("inverse", &inverse), ("plan", &plans)];
-    let names: Vec<String> = names.iter().flat_map(|(kind, of)| of.iter().map(move |name| format!("{kind} {name}"))).collect();
+    let paired = [
+        "name",
+        "descr",
+        "title",
+        "hidden",
+        "tx_box",
+        "geom",
+        "path",
+        "custom",
+        "fill",
+        "line",
+        "from_glue",
+        "to_glue",
+        "endpoints",
+        "text",
+    ];
+    let inverse = [
+        "descr", "tx_box", "fill", "to", "geom", "adj", "text", "line",
+    ];
+    let plans = [
+        "set-fill",
+        "set-text-body",
+        "set-line",
+        "delete",
+        "duplicate",
+        "reorder-back",
+        "add",
+        "add-connector",
+    ];
+    let names = [
+        ("paired", &paired[..]),
+        ("inverse", &inverse),
+        ("plan", &plans),
+    ];
+    let names: Vec<String> = names
+        .iter()
+        .flat_map(|(kind, of)| of.iter().map(move |name| format!("{kind} {name}")))
+        .collect();
     let mut want: Vec<&str> = names.iter().map(String::as_str).collect();
-    want.extend(["set identity fields", "duplicate and delete", "add and delete"]);
+    want.extend([
+        "set identity fields",
+        "duplicate and delete",
+        "add and delete",
+    ]);
     c.want(&want);
 }

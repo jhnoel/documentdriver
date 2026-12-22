@@ -42,14 +42,25 @@ pub(crate) struct EdgeBand {
 /// scan of the band's rows only when one of them exists. For a column
 /// insert, the cols element and one scan of the sheet for cells in the
 /// band's columns.
-pub(crate) fn edge_before(ws: &Rc<xlsx_edit::Workspace>, op: &dyn xlsx_ops::Spec) -> Option<EdgeBand> {
+pub(crate) fn edge_before(
+    ws: &Rc<xlsx_edit::Workspace>,
+    op: &dyn xlsx_ops::Spec,
+) -> Option<EdgeBand> {
     let op: &dyn Any = op;
-    let (sheet, rows, at, position, count, limit) = if let Some(o) = op.downcast_ref::<xlsx_ops::RowInsert>() {
-        (&o.at.sheet, true, o.at.from, &o.position, o.count, MAX_ROWS)
-    } else {
-        let o = op.downcast_ref::<xlsx_ops::ColumnInsert>()?;
-        (&o.at.sheet, false, o.at.from, &o.position, o.count, MAX_COLS)
-    };
+    let (sheet, rows, at, position, count, limit) =
+        if let Some(o) = op.downcast_ref::<xlsx_ops::RowInsert>() {
+            (&o.at.sheet, true, o.at.from, &o.position, o.count, MAX_ROWS)
+        } else {
+            let o = op.downcast_ref::<xlsx_ops::ColumnInsert>()?;
+            (
+                &o.at.sheet,
+                false,
+                o.at.from,
+                &o.position,
+                o.count,
+                MAX_COLS,
+            )
+        };
     let at = at + i64::from(position.0 == xlsx_ops::AFTER);
     let lo = at.max(limit.wrapping_sub(insert_count(count)).wrapping_add(1));
     if lo > limit || lo < 1 {
@@ -63,7 +74,13 @@ pub(crate) fn edge_before(ws: &Rc<xlsx_edit::Workspace>, op: &dyn xlsx_ops::Spec
         }
     }
     let before = edge_lines(&s, rows, lo, limit, None).ok()?;
-    (!before.is_empty()).then(|| EdgeBand { sheet: sheet.clone(), rows, lo, hi: limit, before })
+    (!before.is_empty()).then(|| EdgeBand {
+        sheet: sheet.clone(),
+        rows,
+        lo,
+        hi: limit,
+        before,
+    })
 }
 
 /// insertCount is an insert's count (default 1).
@@ -74,7 +91,8 @@ pub(crate) fn insert_count(c: Option<i64>) -> i64 {
 /// rowsInBand reports whether the index of s holds a row numbered lo or
 /// more.
 pub(crate) fn rows_in_band(s: &xlsx_edit::Sheet, lo: i64) -> bool {
-    s.index().is_some_and(|ix| ix.rows() > 0 && ix.row(ix.rows() - 1).0 >= lo)
+    s.index()
+        .is_some_and(|ix| ix.rows() > 0 && ix.row(ix.rows() - 1).0 >= lo)
 }
 
 /// rowsIn returns the numbers of the rows the index of s holds from lo
@@ -84,7 +102,10 @@ pub(crate) fn rows_in(s: &xlsx_edit::Sheet, lo: i64, hi: i64) -> Vec<i64> {
         return Vec::new();
     };
     let nums = (0..ix.rows()).rev().map(|i| ix.row(i).0);
-    let mut out: Vec<i64> = nums.take_while(|&num| num >= lo).filter(|&num| num <= hi).collect();
+    let mut out: Vec<i64> = nums
+        .take_while(|&num| num >= lo)
+        .filter(|&num| num <= hi)
+        .collect();
     out.reverse();
     out
 }
@@ -95,7 +116,13 @@ pub(crate) fn rows_in(s: &xlsx_edit::Sheet, lo: i64, hi: i64) -> Vec<i64> {
 /// line, for the lines that hold anything; with only set, for those
 /// lines alone. A cell is its row or column, its style, and whether it
 /// holds a value or formula.
-pub(crate) fn edge_lines(s: &xlsx_edit::Sheet, rows: bool, lo: i64, hi: i64, only: Option<&BTreeSet<i64>>) -> Result<BTreeMap<i64, String>> {
+pub(crate) fn edge_lines(
+    s: &xlsx_edit::Sheet,
+    rows: bool,
+    lo: i64,
+    hi: i64,
+    only: Option<&BTreeSet<i64>>,
+) -> Result<BTreeMap<i64, String>> {
     let wanted = |line: i64| only.is_none_or(|only| only.contains(&line));
     let mut out: BTreeMap<i64, String> = BTreeMap::new();
     if rows {
@@ -122,12 +149,21 @@ pub(crate) fn edge_lines(s: &xlsx_edit::Sheet, rows: bool, lo: i64, hi: i64, onl
             }
         }
     }
-    let (r1, c1, r2, c2) = if rows { (lo, 1, hi, MAX_COLS) } else { (1, lo, MAX_ROWS, hi) };
+    let (r1, c1, r2, c2) = if rows {
+        (lo, 1, hi, MAX_COLS)
+    } else {
+        (1, lo, MAX_ROWS, hi)
+    };
     s.each(r1, c1, r2, c2, &mut |c| {
         let (line, at) = if rows { (c.row, c.col) } else { (c.col, c.row) };
         if wanted(line) {
             let filled = c.raw.has_v || c.raw.has_is || c.raw.f.present;
-            let _ = write!(out.entry(line).or_default(), " c{at}:{}:{}:{filled}", c.raw.s, c.raw.sok);
+            let _ = write!(
+                out.entry(line).or_default(),
+                " c{at}:{}:{}:{filled}",
+                c.raw.s,
+                c.raw.sok
+            );
         }
         Ok(())
     })?;
@@ -168,7 +204,11 @@ pub(crate) fn col_run_attrs(s: &xlsx_edit::Sheet) -> Result<Vec<ColRun>> {
                     let _ = write!(attrs, " {name}={}", q(&a.value(elem)));
                 }
             }
-            out.push(ColRun { min: r.min, max: r.max, attrs });
+            out.push(ColRun {
+                min: r.min,
+                max: r.max,
+                attrs,
+            });
         }
         pos = end;
     }
@@ -195,10 +235,20 @@ impl Origins {
     /// number (lines an earlier op of the plan made are left out). It is
     /// called after the insert ran and before step records its edit, so
     /// b's lines are in the frame of the plan's earlier edits.
-    pub(crate) fn edge_held(&self, b: EdgeBand, ws: &Rc<xlsx_edit::Workspace>) -> Option<EdgeRecord> {
+    pub(crate) fn edge_held(
+        &self,
+        b: EdgeBand,
+        ws: &Rc<xlsx_edit::Workspace>,
+    ) -> Option<EdgeRecord> {
         let in_ = self.sheet(&b.sheet)?;
         let s = ws.sheet(&b.sheet).ok()?;
-        let mut r = EdgeRecord { in_, s, rows: b.rows, lines: Vec::new(), before: Vec::new() };
+        let mut r = EdgeRecord {
+            in_,
+            s,
+            rows: b.rows,
+            lines: Vec::new(),
+            before: Vec::new(),
+        };
         for (l, before) in b.before {
             if let [run] = self.input_runs(&r.in_, b.rows, [l, l])[..] {
                 r.lines.push(run[0]);
@@ -223,7 +273,11 @@ impl Origins {
     /// record as one address, in the input's numbering, records in plan
     /// order. A line a later delete brought back is not listed; nor is one
     /// on a sheet the plan deleted.
-    pub(crate) fn edge_cut(&self, ws: &Rc<xlsx_edit::Workspace>, recs: &[EdgeRecord]) -> Vec<String> {
+    pub(crate) fn edge_cut(
+        &self,
+        ws: &Rc<xlsx_edit::Workspace>,
+        recs: &[EdgeRecord],
+    ) -> Vec<String> {
         let mut out = Vec::new();
         for r in recs {
             let now = match ws.sheet(&r.s.name()) {
@@ -234,7 +288,12 @@ impl Origins {
                 continue;
             }
             let limit = if r.rows { MAX_ROWS } else { MAX_COLS };
-            let past: BTreeSet<i64> = r.lines.iter().copied().filter(|&l| self.forward(&r.in_, r.rows, l) > limit).collect();
+            let past: BTreeSet<i64> = r
+                .lines
+                .iter()
+                .copied()
+                .filter(|&l| self.forward(&r.in_, r.rows, l) > limit)
+                .collect();
             let (Some(&lo), Some(&hi)) = (past.first(), past.last()) else {
                 continue;
             };
@@ -242,16 +301,27 @@ impl Origins {
             // line is read alone, so that only an unreadable one is cut.
             let after = edge_lines(&now, r.rows, lo, hi, Some(&past));
             let same = |l: i64, before: &str| {
-                let reads = |m: &BTreeMap<i64, String>| m.get(&l).map_or("", String::as_str) == before;
+                let reads =
+                    |m: &BTreeMap<i64, String>| m.get(&l).map_or("", String::as_str) == before;
                 match &after {
                     Ok(m) => reads(m),
                     Err(_) => edge_lines(&now, r.rows, l, l, None).is_ok_and(|m| reads(&m)),
                 }
             };
             let lines = r.lines.iter().zip(&r.before);
-            let cut: Vec<i64> = lines.filter(|(l, before)| past.contains(l) && !same(**l, before)).map(|(l, _)| *l).collect();
-            let address = if r.rows { xlsx_model::rows } else { xlsx_model::cols };
-            out.extend(cut.chunk_by(|a, b| a + 1 == *b).map(|run| address(&r.in_, run[0], run[run.len() - 1])));
+            let cut: Vec<i64> = lines
+                .filter(|(l, before)| past.contains(l) && !same(**l, before))
+                .map(|(l, _)| *l)
+                .collect();
+            let address = if r.rows {
+                xlsx_model::rows
+            } else {
+                xlsx_model::cols
+            };
+            out.extend(
+                cut.chunk_by(|a, b| a + 1 == *b)
+                    .map(|run| address(&r.in_, run[0], run[run.len() - 1])),
+            );
         }
         out
     }
@@ -261,7 +331,10 @@ impl Origins {
     /// columns), on a grid with no last line: what an insert pushed past the
     /// edge is past it by that much, and a delete brings it back.
     pub(crate) fn forward(&self, in_: &str, rows: bool, mut l: i64) -> i64 {
-        let edits = self.edits.get(&casefold::simple(in_)).map_or(&[][..], Vec::as_slice);
+        let edits = self
+            .edits
+            .get(&casefold::simple(in_))
+            .map_or(&[][..], Vec::as_slice);
         for e in edits.iter().filter(|e| is_row_edit(e) == rows) {
             if l < e.at {
                 continue;
@@ -281,12 +354,26 @@ mod tests {
 
     #[test]
     fn a_line_past_the_grid_comes_back_with_a_delete() {
-        let edit = |kind, at, count| Edit { sheet: "S".into(), kind, at, count };
+        let edit = |kind, at, count| Edit {
+            sheet: "S".into(),
+            kind,
+            at,
+            count,
+        };
         let mut o = Origins::default();
-        o.edits.insert(casefold::simple("S"), vec![edit(EditKind::InsertCols, 1, 3), edit(EditKind::InsertRows, 1, 9)]);
+        o.edits.insert(
+            casefold::simple("S"),
+            vec![
+                edit(EditKind::InsertCols, 1, 3),
+                edit(EditKind::InsertRows, 1, 9),
+            ],
+        );
         assert_eq!(o.forward("S", false, MAX_COLS), MAX_COLS + 3);
         assert_eq!(o.forward("s", true, 1), 10);
-        o.edits.get_mut(&casefold::simple("S")).unwrap().push(edit(EditKind::DeleteCols, 1, 3));
+        o.edits
+            .get_mut(&casefold::simple("S"))
+            .unwrap()
+            .push(edit(EditKind::DeleteCols, 1, 3));
         assert_eq!(o.forward("S", false, MAX_COLS), MAX_COLS);
         assert_eq!(o.forward("Other", false, 7), 7);
     }

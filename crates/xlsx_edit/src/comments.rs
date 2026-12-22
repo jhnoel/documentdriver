@@ -3,7 +3,6 @@ use gostd::path;
 use ooxml_ctypes as ctypes;
 use std::rc::Rc;
 
-
 /// RelPart is an internal relationship of the sheet and the part it
 /// targets.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -44,10 +43,16 @@ impl Sheet {
     /// directory, named as Excel names them (commentsN.xml, the first free
     /// N), with its content type override and the sheet's comments
     /// relationship, and returns the part and the relationship id.
-    pub fn add_comments_part(&self, text: &str) -> std::result::Result<(String, String), gostd::Error> {
+    pub fn add_comments_part(
+        &self,
+        text: &str,
+    ) -> std::result::Result<(String, String), gostd::Error> {
         let (dir, prefix) = self.parts_dir();
-        let (n, part) = first_free(&self.w.pkg, |n| path::join(&[&dir, &format!("comments{n}.xml")]));
-        self.w.add_part(&part, text.as_bytes(), ctypes::CT_SPREADSHEETML_COMMENTS)?;
+        let (n, part) = first_free(&self.w.pkg, |n| {
+            path::join(&[&dir, &format!("comments{n}.xml")])
+        });
+        self.w
+            .add_part(&part, text.as_bytes(), ctypes::CT_SPREADSHEETML_COMMENTS)?;
         let rid = self.add_rel(ctypes::REL_COMMENTS, &format!("{prefix}comments{n}.xml"))?;
         Ok((part, rid))
     }
@@ -60,16 +65,26 @@ impl Sheet {
     /// override.
     pub fn add_vml_part(&self, text: &str) -> std::result::Result<(String, String), gostd::Error> {
         let (dir, prefix) = self.parts_dir();
-        let (n, part) = first_free(&self.w.pkg, |n| path::join(&[&dir, "drawings", &format!("vmlDrawing{n}.vml")]));
-        self.w.add_part(&part, text.as_bytes(), ctypes::CT_VML_DRAWING)?;
-        let rid = self.add_rel(ctypes::REL_VML_DRAWING, &format!("{prefix}drawings/vmlDrawing{n}.vml"))?;
+        let (n, part) = first_free(&self.w.pkg, |n| {
+            path::join(&[&dir, "drawings", &format!("vmlDrawing{n}.vml")])
+        });
+        self.w
+            .add_part(&part, text.as_bytes(), ctypes::CT_VML_DRAWING)?;
+        let rid = self.add_rel(
+            ctypes::REL_VML_DRAWING,
+            &format!("{prefix}drawings/vmlDrawing{n}.vml"),
+        )?;
         Ok((part, rid))
     }
 
     /// addRel adds an internal relationship of relType to target (relative
     /// to the sheet) to the sheet's relationships, creating the part when
     /// the sheet has none, declared in the write set.
-    pub(crate) fn add_rel(&self, rel_type: &str, target: &str) -> std::result::Result<String, gostd::Error> {
+    pub(crate) fn add_rel(
+        &self,
+        rel_type: &str,
+        target: &str,
+    ) -> std::result::Result<String, gostd::Error> {
         self.declare_rels()?.add(rel_type, target, false)
     }
 
@@ -126,7 +141,11 @@ impl Sheet {
             .all()
             .into_iter()
             .filter(|r| !r.external() && wanted(&r.type_))
-            .filter_map(|r| rels.target_part(&r).ok().map(|part| RelPart { rid: r.id, part }))
+            .filter_map(|r| {
+                rels.target_part(&r)
+                    .ok()
+                    .map(|part| RelPart { rid: r.id, part })
+            })
             .collect())
     }
 }

@@ -3,12 +3,17 @@ use std::rc::Rc;
 
 /// options are the read options the CLI runs with: equations as LaTeX.
 pub(crate) fn options() -> docx_read::Options {
-    docx_read::Options { equation: Some(Rc::new(|n: ooxml_tree::Node| docx_math::omml_to_la_te_x(n))), ..Default::default() }
+    docx_read::Options {
+        equation: Some(Rc::new(|n: ooxml_tree::Node| docx_math::omml_to_la_te_x(n))),
+        ..Default::default()
+    }
 }
 
 /// with_options is the handler of a command that reads with the CLI's
 /// read options.
-fn with_options(run: fn(&cli::Parsed, &mut dyn std::io::Write, &docx_read::Options) -> gostd::Result<()>) -> cli::Handler {
+fn with_options(
+    run: fn(&cli::Parsed, &mut dyn std::io::Write, &docx_read::Options) -> gostd::Result<()>,
+) -> cli::Handler {
     let opt = options();
     Rc::new(move |p, w| run(p, w, &opt))
 }

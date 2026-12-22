@@ -158,7 +158,10 @@ pub(crate) struct Tokenizer<'a> {
 
 /// Returns a tokenizer over `input`, which `normalize_newlines` gave.
 pub(crate) fn new_tokenizer(input: &str) -> Tokenizer<'_> {
-    Tokenizer { input, ..Tokenizer::default() }
+    Tokenizer {
+        input,
+        ..Tokenizer::default()
+    }
 }
 
 /// Returns `s` with CR and CRLF replaced by LF, as the parser reads its
@@ -210,11 +213,19 @@ impl<'a> Tokenizer<'a> {
             State::TagOpen => self.state_tag_open(),
             State::EndTagOpen => self.state_end_tag_open(),
             State::TagName => self.state_tag_name(),
-            State::RcDataLessThan => self.state_text_less_than(State::RcDataEndTagOpen, State::RcData),
-            State::RcDataEndTagOpen => self.state_text_end_tag_open(State::RcDataEndTagName, State::RcData),
+            State::RcDataLessThan => {
+                self.state_text_less_than(State::RcDataEndTagOpen, State::RcData)
+            }
+            State::RcDataEndTagOpen => {
+                self.state_text_end_tag_open(State::RcDataEndTagName, State::RcData)
+            }
             State::RcDataEndTagName => self.state_text_end_tag_name(State::RcData),
-            State::RawTextLessThan => self.state_text_less_than(State::RawTextEndTagOpen, State::RawText),
-            State::RawTextEndTagOpen => self.state_text_end_tag_open(State::RawTextEndTagName, State::RawText),
+            State::RawTextLessThan => {
+                self.state_text_less_than(State::RawTextEndTagOpen, State::RawText)
+            }
+            State::RawTextEndTagOpen => {
+                self.state_text_end_tag_open(State::RawTextEndTagName, State::RawText)
+            }
             State::RawTextEndTagName => self.state_text_end_tag_name(State::RawText),
             State::BeforeAttrName => self.state_before_attr_name(),
             State::AttrName => self.state_attr_name(),
@@ -305,7 +316,10 @@ impl<'a> Tokenizer<'a> {
     /// Records the first tokenizer error code at the current position, if none exists.
     pub(crate) fn error(&mut self, code: &'static str) {
         if self.err.is_none() {
-            self.err = Some(TokError { code, span: self.pos });
+            self.err = Some(TokError {
+                code,
+                span: self.pos,
+            });
         }
     }
 
@@ -318,12 +332,20 @@ impl<'a> Tokenizer<'a> {
     /// with no NUL, '&' or '<': one token stands for the character tokens of
     /// each of its characters, so a long run costs one token, not one per character.
     fn emit_text(&mut self, s: &'a str) {
-        self.emit(Token { kind: TokenKind::Text, data: s, ..Token::default() });
+        self.emit(Token {
+            kind: TokenKind::Text,
+            data: s,
+            ..Token::default()
+        });
     }
 
     /// Queues a character token for `r`.
     pub(crate) fn emit_char(&mut self, r: char) {
-        self.emit(Token { kind: TokenKind::Char, r, ..Token::default() });
+        self.emit(Token {
+            kind: TokenKind::Char,
+            r,
+            ..Token::default()
+        });
     }
 
     /// Queues an `Eof` token.
@@ -333,7 +355,10 @@ impl<'a> Tokenizer<'a> {
 
     /// Queues a comment token.
     fn emit_comment(&mut self) {
-        self.emit(Token { kind: TokenKind::Comment, ..Token::default() });
+        self.emit(Token {
+            kind: TokenKind::Comment,
+            ..Token::default()
+        });
     }
 
     /// Finishes the pending attribute and queues the start or end tag token.
@@ -343,12 +368,26 @@ impl<'a> Tokenizer<'a> {
         self.tag_name.clear();
         let (start, end) = (self.lt as i64, self.pos as i64);
         if self.tag_is_end {
-            self.emit(Token { kind: TokenKind::EndTag, name, start, end, ..Token::default() });
+            self.emit(Token {
+                kind: TokenKind::EndTag,
+                name,
+                start,
+                end,
+                ..Token::default()
+            });
         } else {
             self.set_last_start_tag(&name);
             let attrs = std::mem::take(&mut self.tag_attrs);
             let self_closing = self.tag_self_closing;
-            self.emit(Token { kind: TokenKind::StartTag, name, attrs, self_closing, start, end, ..Token::default() });
+            self.emit(Token {
+                kind: TokenKind::StartTag,
+                name,
+                attrs,
+                self_closing,
+                start,
+                end,
+                ..Token::default()
+            });
         }
         self.tag_self_closing = false;
     }
@@ -357,7 +396,12 @@ impl<'a> Tokenizer<'a> {
     pub(crate) fn emit_doctype(&mut self) {
         let name = Cow::Owned(std::mem::take(&mut self.doctype_name));
         let force_quirks = self.doctype_force_quirks;
-        self.emit(Token { kind: TokenKind::Doctype, name, force_quirks, ..Token::default() });
+        self.emit(Token {
+            kind: TokenKind::Doctype,
+            name,
+            force_quirks,
+            ..Token::default()
+        });
         self.create_doctype();
     }
 
@@ -391,12 +435,16 @@ impl<'a> Tokenizer<'a> {
             self.tag_attrs.iter().any(|a| a.name == name)
         } else {
             if self.attr_seen.is_empty() {
-                self.attr_seen.extend(self.tag_attrs.iter().map(|a| a.name.clone()));
+                self.attr_seen
+                    .extend(self.tag_attrs.iter().map(|a| a.name.clone()));
             }
             !self.attr_seen.insert(name.clone())
         };
         if !seen {
-            self.tag_attrs.push(Attr { name, value: self.attr_value.as_str().to_string() });
+            self.tag_attrs.push(Attr {
+                name,
+                value: self.attr_value.as_str().to_string(),
+            });
         } else if !self.tag_is_end && self.duplicate.is_none() {
             self.duplicate = Some(name);
         }
@@ -556,7 +604,8 @@ impl<'a> Tokenizer<'a> {
 
     /// Accumulates the lowercased tag name until whitespace, /, >, null, or end of input.
     fn state_tag_name(&mut self) {
-        let run = self.take_until(|b| matches!(b, b'\t' | b'\n' | b'\x0c' | b' ' | b'/' | b'>' | 0 | 0x80..));
+        let run = self
+            .take_until(|b| matches!(b, b'\t' | b'\n' | b'\x0c' | b' ' | b'/' | b'>' | 0 | 0x80..));
         push_lower(&mut self.tag_name, run);
         match self.consume() {
             Some('\t' | '\n' | '\x0c' | ' ') => self.state = State::BeforeAttrName,
@@ -657,7 +706,18 @@ impl<'a> Tokenizer<'a> {
         let run = self.take_until(|b| {
             matches!(
                 b,
-                b'\t' | b'\n' | b'\x0c' | b' ' | b'/' | b'>' | b'=' | 0 | b'"' | b'\'' | b'<' | 0x80..
+                b'\t'
+                    | b'\n'
+                    | b'\x0c'
+                    | b' '
+                    | b'/'
+                    | b'>'
+                    | b'='
+                    | 0
+                    | b'"'
+                    | b'\''
+                    | b'<'
+                    | 0x80..
             )
         });
         push_lower(&mut self.attr_name, run);
@@ -1091,7 +1151,11 @@ impl<'a> Tokenizer<'a> {
     /// Selects hex or decimal digit parsing when a digit follows, otherwise flushing literally.
     fn state_numeric_char_ref_start(&mut self, base: u32) {
         if self.peek().is_some_and(|c| c.is_digit(base)) {
-            self.state = if base == 16 { State::HexCharRef } else { State::DecimalCharRef };
+            self.state = if base == 16 {
+                State::HexCharRef
+            } else {
+                State::DecimalCharRef
+            };
             return;
         }
         self.error("absence-of-digits-in-numeric-character-reference");
@@ -1147,7 +1211,10 @@ fn push_lower(b: &mut String, s: &str) {
 
 /// Reports whether `s` is a quoted or unquoted attribute-value state.
 fn is_attr_value_state(s: State) -> bool {
-    matches!(s, State::AttrValueDouble | State::AttrValueSingle | State::AttrValueUnquoted)
+    matches!(
+        s,
+        State::AttrValueDouble | State::AttrValueSingle | State::AttrValueUnquoted
+    )
 }
 
 /// Reports whether `code` is a Unicode noncharacter.

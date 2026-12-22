@@ -53,12 +53,18 @@ impl Findings {
     /// at the elements with document-order positions nodes (none: the part as
     /// a whole).
     pub fn add(&self, part: &str, message: &str, nodes: &[i64]) {
-        let k = Finding { part: part.to_string(), message: message.to_string() };
+        let k = Finding {
+            part: part.to_string(),
+            message: message.to_string(),
+        };
         let mut ns = nodes.to_vec();
         ns.sort_unstable();
         ns.dedup();
         *self.counts.borrow_mut().entry(k.clone()).or_default() += 1;
-        self.instances.borrow_mut().push(Instance { finding: k, nodes: ns });
+        self.instances.borrow_mut().push(Instance {
+            finding: k,
+            nodes: ns,
+        });
     }
 
     /// addAt records an occurrence located at elements els.
@@ -101,6 +107,10 @@ impl Findings {
     /// Messages returns the messages of the error kinds in Kinds order, a
     /// message once per part it occurs in.
     pub fn messages(&self) -> Vec<String> {
-        self.counts.borrow().keys().map(|k| k.message.clone()).collect()
+        self.counts
+            .borrow()
+            .keys()
+            .map(|k| k.message.clone())
+            .collect()
     }
 }

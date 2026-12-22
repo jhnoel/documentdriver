@@ -1,4 +1,3 @@
-
 /// shownLength reports whether v, a plan length in the plan's units
 /// (scale points each: 1 for pt, vsd.PointsPerInch for in), is cur, a
 /// view length in points, as read shows it in those units

@@ -110,7 +110,11 @@ fn hex2(s: &[u8]) -> Option<u8> {
 
 fn unescape(s: &[u8], mode: Mode) -> Result<Vec<u8>> {
     // The text shown is cut at a byte, so quote the bytes.
-    let bad = |i: usize| GoError::of(EscapeError(crate::strconv::quote_bytes(&s[i..s.len().min(i + 3)])));
+    let bad = |i: usize| {
+        GoError::of(EscapeError(crate::strconv::quote_bytes(
+            &s[i..s.len().min(i + 3)],
+        )))
+    };
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
@@ -148,14 +152,13 @@ fn unescape_text(s: &str, mode: Mode) -> Result<String> {
 
 fn escape(s: &str, mode: Mode) -> String {
     let mut out = String::with_capacity(s.len());
-    let mut buf = [0; 4];
-    for c in s.chars() {
-        if c == ' ' && mode == Mode::QueryComponent {
+    for &b in crate::os::bytes(s).iter() {
+        if b == b' ' && mode == Mode::QueryComponent {
             out.push('+');
-        } else if c.is_ascii() && !should_escape(c as u8, mode) {
-            out.push(c);
+        } else if b.is_ascii() && !should_escape(b, mode) {
+            out.push(b as char);
         } else {
-            c.encode_utf8(&mut buf).bytes().for_each(|b| out += &format!("%{b:02X}"));
+            out += &format!("%{b:02X}");
         }
     }
     out
@@ -198,7 +201,13 @@ fn get_scheme(s: &str) -> Result<(&str, &str)> {
 
 /// `url.Parse`; an error has value `url::Error`.
 pub fn parse(raw: &str) -> Result<URL> {
-    let failed = |url: &str, err| GoError::of(Error { op: "parse".into(), url: url.into(), err });
+    let failed = |url: &str, err| {
+        GoError::of(Error {
+            op: "parse".into(),
+            url: url.into(),
+            err,
+        })
+    };
     let (u, frag) = raw.split_once('#').unwrap_or((raw, ""));
     let mut url = parse_main(u).map_err(|e| failed(u, e))?;
     if !frag.is_empty() {
@@ -239,7 +248,9 @@ fn parse_main(raw: &str) -> Result<URL> {
             return Ok(url);
         }
         if rest.split('/').next().is_some_and(|s| s.contains(':')) {
-            return Err(errors::new("first path segment in URL cannot contain colon"));
+            return Err(errors::new(
+                "first path segment in URL cannot contain colon",
+            ));
         }
     }
     if rest.starts_with("//") && (!url.scheme.is_empty() || !rest.starts_with("///")) {
@@ -262,7 +273,10 @@ fn parse_authority(scheme: &str, authority: &str) -> Result<(Option<Userinfo>, S
         return Ok((None, parse_host(scheme, authority)?));
     };
     let host = parse_host(scheme, host)?;
-    if !info.chars().all(|c| c.is_ascii_alphanumeric() || "-._:~!$&'()*+,;=%@".contains(c)) {
+    if !info
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "-._:~!$&'()*+,;=%@".contains(c))
+    {
         return Err(errors::new("net/url: invalid userinfo"));
     }
     let (name, password) = match info.split_once(':') {
@@ -270,13 +284,19 @@ fn parse_authority(scheme: &str, authority: &str) -> Result<(Option<Userinfo>, S
         None => (info, None),
     };
     let username = unescape_text(name, Mode::UserPassword)?;
-    let password = password.map(|p| unescape_text(p, Mode::UserPassword)).transpose()?;
+    let password = password
+        .map(|p| unescape_text(p, Mode::UserPassword))
+        .transpose()?;
     Ok((Some(Userinfo { username, password }), host))
 }
 
 /// Fails unless `port` is empty or a colon and digits.
 fn check_port(port: &str) -> Result<()> {
-    if port.is_empty() || port.strip_prefix(':').is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit())) {
+    if port.is_empty()
+        || port
+            .strip_prefix(':')
+            .is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()))
+    {
         return Ok(());
     }
     Err(errorf!("invalid port {} after host", quote(port)))
@@ -285,7 +305,9 @@ fn check_port(port: &str) -> Result<()> {
 fn parse_host(scheme: &str, host: &str) -> Result<String> {
     match host.rfind('[') {
         Some(0) => {
-            let Some(end) = host.rfind(']') else { return Err(errors::new("missing ']' in host")) };
+            let Some(end) = host.rfind(']') else {
+                return Err(errors::new("missing ']' in host"));
+            };
             let port = &host[end + 1..];
             check_port(port)?;
             let name = &host[1..end];
@@ -309,7 +331,13 @@ fn parse_host(scheme: &str, host: &str) -> Result<String> {
     }
     if let (Some(first), Some(last)) = (host.find(':'), host.rfind(':')) {
         // http and https allow one colon; others keep Go's old leniency.
-        check_port(&host[if matches!(scheme, "http" | "https") { first } else { last }..])?;
+        check_port(
+            &host[if matches!(scheme, "http" | "https") {
+                first
+            } else {
+                last
+            }..],
+        )?;
     }
     unescape_text(host, Mode::Host)
 }
@@ -333,13 +361,21 @@ mod addr {
     }
     impl ErrorValue for ParseAddrError {
         fn message(&self) -> String {
-            let at = if self.at.is_empty() { String::new() } else { format!(" (at {})", quote_bytes(&self.at)) };
+            let at = if self.at.is_empty() {
+                String::new()
+            } else {
+                format!(" (at {})", quote_bytes(&self.at))
+            };
             format!("ParseAddr({}): {}{at}", quote_bytes(&self.input), self.msg)
         }
     }
 
     fn fail<T>(input: &[u8], msg: &'static str, at: &[u8]) -> Result<T> {
-        Err(GoError::of(ParseAddrError { input: input.to_vec(), msg, at: at.to_vec() }))
+        Err(GoError::of(ParseAddrError {
+            input: input.to_vec(),
+            msg,
+            at: at.to_vec(),
+        }))
     }
 
     pub fn parse(s: &[u8]) -> Result<Kind> {
@@ -379,7 +415,11 @@ mod addr {
                 _ => return fail(input, "unexpected character", &s[i..]),
             }
         }
-        if pos < 3 { fail(input, "IPv4 address too short", b"") } else { Ok(()) }
+        if pos < 3 {
+            fail(input, "IPv4 address too short", b"")
+        } else {
+            Ok(())
+        }
     }
 
     fn v6(input: &[u8]) -> Result<()> {
@@ -405,14 +445,26 @@ mod addr {
                 return fail(input, "each group must have 4 or less digits", s);
             }
             if off == 0 {
-                return fail(input, "each colon-separated field must have at least one digit", s);
+                return fail(
+                    input,
+                    "each colon-separated field must have at least one digit",
+                    s,
+                );
             }
             if s.get(off) == Some(&b'.') {
                 if !ellipsis && n != 12 {
-                    return fail(input, "embedded IPv4 address must replace the final 2 fields of the address", s);
+                    return fail(
+                        input,
+                        "embedded IPv4 address must replace the final 2 fields of the address",
+                        s,
+                    );
                 }
                 if n + 4 > 16 {
-                    return fail(input, "too many hex fields to fit an embedded IPv4 at the end of the address", s);
+                    return fail(
+                        input,
+                        "too many hex fields to fit an embedded IPv4 at the end of the address",
+                        s,
+                    );
                 }
                 v4(input, s)?;
                 s = b"";
@@ -443,7 +495,11 @@ mod addr {
         }
         match (n < 16, ellipsis) {
             (true, false) => fail(input, "address string too short", b""),
-            (false, true) => fail(input, "the :: must expand to at least one field of zeros", b""),
+            (false, true) => fail(
+                input,
+                "the :: must expand to at least one field of zeros",
+                b"",
+            ),
             _ => Ok(()),
         }
     }
@@ -452,7 +508,10 @@ mod addr {
 /// `raw` if it is a valid encoding of `decoded`, else the default one.
 fn encoded(raw: &str, decoded: &str, mode: Mode) -> String {
     let valid = |c: u8| b"!$&'()*+,;=:@[]%".contains(&c) || !should_escape(c, mode);
-    if !raw.is_empty() && raw.bytes().all(valid) && unescape_text(raw, mode).is_ok_and(|s| s == decoded) {
+    if !raw.is_empty()
+        && raw.bytes().all(valid)
+        && unescape_text(raw, mode).is_ok_and(|s| s == decoded)
+    {
         return raw.to_string();
     }
     escape(decoded, mode)
@@ -536,15 +595,33 @@ mod tests {
     #[test]
     fn parsing() {
         let u = parse("HTTPS://me:p%40@ex.com:80/a%20b/%2f?q=1#f g").unwrap();
-        assert_eq!((u.scheme.as_str(), u.host.as_str(), u.path.as_str()), ("https", "ex.com:80", "/a b//"));
-        assert_eq!(u.to_string(), "https://me:p%40@ex.com:80/a%20b/%2f?q=1#f%20g");
+        assert_eq!(
+            (u.scheme.as_str(), u.host.as_str(), u.path.as_str()),
+            ("https", "ex.com:80", "/a b//")
+        );
+        assert_eq!(
+            u.to_string(),
+            "https://me:p%40@ex.com:80/a%20b/%2f?q=1#f%20g"
+        );
         assert_eq!(parse("mailto:a@b.c").unwrap().opaque, "a@b.c");
         for (s, want) in [
-            ("http://a b/", "parse \"http://a b/\": invalid character \" \" in host name"),
-            ("http://h/%zz", "parse \"http://h/%zz\": invalid URL escape \"%zz\""),
-            ("http://h:x/", "parse \"http://h:x/\": invalid port \":x\" after host"),
+            (
+                "http://a b/",
+                "parse \"http://a b/\": invalid character \" \" in host name",
+            ),
+            (
+                "http://h/%zz",
+                "parse \"http://h/%zz\": invalid URL escape \"%zz\"",
+            ),
+            (
+                "http://h:x/",
+                "parse \"http://h:x/\": invalid port \":x\" after host",
+            ),
             (":a", "parse \":a\": missing protocol scheme"),
-            ("http://[::g]/", "parse \"http://[::g]/\": invalid host: ParseAddr(\"::g\"): each colon-separated field must have at least one digit (at \"g\")"),
+            (
+                "http://[::g]/",
+                "parse \"http://[::g]/\": invalid host: ParseAddr(\"::g\"): each colon-separated field must have at least one digit (at \"g\")",
+            ),
         ] {
             assert_eq!(parse(s).unwrap_err().to_string(), want);
         }
@@ -553,8 +630,15 @@ mod tests {
     #[test]
     fn escaping() {
         assert_eq!(path_unescape("a%2Fb+c%C3%A9").unwrap(), "a/b+cé");
-        assert_eq!(path_unescape("%é").unwrap_err().to_string(), "invalid URL escape \"%é\"");
-        let u = URL { scheme: "file".into(), path: "/srv/a b;é".into(), ..URL::default() };
+        assert_eq!(
+            path_unescape("%é").unwrap_err().to_string(),
+            "invalid URL escape \"%é\""
+        );
+        let u = URL {
+            scheme: "file".into(),
+            path: "/srv/a b;é".into(),
+            ..URL::default()
+        };
         assert_eq!(u.to_string(), "file:///srv/a%20b;%C3%A9");
     }
 }

@@ -1,7 +1,6 @@
 use crate::*;
 use std::collections::{HashMap, HashSet};
 
-
 /// ShapeRef names a shape by its part and its ID: the key that pairs a
 /// copy with its source across the input and the output, whose page
 /// addresses come from different readings of the drawing.
@@ -30,14 +29,22 @@ pub struct Carried {
 /// finding is introduced unless input has it exactly (kind, part,
 /// address and detail). Findings on parts the plan did not change are
 /// neither.
-pub fn gate(input: &[Finding], output: &[Finding], changed: &[String], copies: &std::collections::BTreeMap<ShapeRef, ShapeRef>) -> (Vec<Finding>, Vec<Carried>) {
+pub fn gate(
+    input: &[Finding],
+    output: &[Finding],
+    changed: &[String],
+    copies: &std::collections::BTreeMap<ShapeRef, ShapeRef>,
+) -> (Vec<Finding>, Vec<Carried>) {
     let in_changed: HashSet<String> = changed.iter().map(|part| opc::part_key(part)).collect();
     let known: HashSet<&Finding> = input.iter().collect();
     // How often the source holds each kind, and where first.
     let mut budget: HashMap<KindAt, (i64, &str)> = HashMap::new();
     for f in input {
         if let Some(shape) = shape_ref(f) {
-            let k = KindAt { kind: f.kind.clone(), shape };
+            let k = KindAt {
+                kind: f.kind.clone(),
+                shape,
+            };
             budget.entry(k).or_insert((0, &f.at)).0 += 1;
         }
     }
@@ -51,7 +58,16 @@ pub fn gate(input: &[Finding], output: &[Finding], changed: &[String], copies: &
         }
         let copy = shape_ref(f).and_then(|shape| {
             let src = copies.get(&shape)?.clone();
-            Some((KindAt { kind: f.kind.clone(), shape }, KindAt { kind: f.kind.clone(), shape: src }))
+            Some((
+                KindAt {
+                    kind: f.kind.clone(),
+                    shape,
+                },
+                KindAt {
+                    kind: f.kind.clone(),
+                    shape: src,
+                },
+            ))
         });
         if let Some((k, _)) = &copy {
             *held.entry(k.clone()).or_default() += 1;
@@ -71,7 +87,10 @@ pub fn gate(input: &[Finding], output: &[Finding], changed: &[String], copies: &
             introduced.push(f.clone());
             continue;
         }
-        carried.push(Carried { finding: f.clone(), source: source.to_string() });
+        carried.push(Carried {
+            finding: f.clone(),
+            source: source.to_string(),
+        });
     }
     (introduced, carried)
 }
@@ -90,5 +109,8 @@ pub(crate) fn shape_ref(f: &Finding) -> Option<ShapeRef> {
     if a.kind != vsdx_vsd::KIND_SHAPE || a.in_master {
         return None;
     }
-    Some(ShapeRef { part: opc::part_key(&f.part), id: a.shape })
+    Some(ShapeRef {
+        part: opc::part_key(&f.part),
+        id: a.shape,
+    })
 }

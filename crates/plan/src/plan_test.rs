@@ -19,7 +19,8 @@ impl Units for ToyUnits {
     fn is_unit(&self, e: Node) -> bool {
         e.kind() == Kind::ElementNode
             && (e.local() == "spTree"
-                || e.parent().is_some_and(|p| p.kind() == Kind::ElementNode && p.local() == "spTree"))
+                || e.parent()
+                    .is_some_and(|p| p.kind() == Kind::ElementNode && p.local() == "spTree"))
     }
     fn describe(&self, e: Node) -> String {
         e.name().to_string()
@@ -69,7 +70,11 @@ fn minimal() -> Vec<u8> {
     while let Some(d) = dirs.pop() {
         for e in std::fs::read_dir(d).unwrap() {
             let p = e.unwrap().path();
-            if p.is_dir() { dirs.push(p) } else { files.push(p) }
+            if p.is_dir() {
+                dirs.push(p)
+            } else {
+                files.push(p)
+            }
         }
     }
     let mut members: Vec<opc::ZipMember> = files
@@ -79,7 +84,10 @@ fn minimal() -> Vec<u8> {
             body: std::fs::read_to_string(p).unwrap(),
         })
         .collect();
-    members.push(opc::ZipMember { name: "ppt/media/image1.png".into(), body: "not read as an image".into() });
+    members.push(opc::ZipMember {
+        name: "ppt/media/image1.png".into(),
+        body: "not read as an image".into(),
+    });
     members.sort_by(|a, b| a.name.cmp(&b.name));
     opc::build_zip(&members).unwrap()
 }
@@ -91,22 +99,41 @@ pub(crate) fn begin_deck() -> Fixture {
     let bytes = minimal();
     std::fs::write(&path, &bytes).unwrap();
     let old = SystemTime::now() - Duration::from_secs(48 * 3600);
-    std::fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
     let mtime = std::fs::metadata(&path).unwrap().modified().unwrap();
     let mut w = None;
     let open = &mut |pkg: &Rc<opc::Package>| -> Rc<dyn Workspace> {
-        let ws = Rc::new(ToyWorkspace { pkg: pkg.clone(), ws: new_write_set() });
+        let ws = Rc::new(ToyWorkspace {
+            pkg: pkg.clone(),
+            ws: new_write_set(),
+        });
         w = Some(ws.clone());
         ws
     };
     let tx = begin(&path, open, &[]).unwrap();
-    Fixture { tx, w: w.unwrap(), path, bytes, mtime, dir }
+    Fixture {
+        tx,
+        w: w.unwrap(),
+        path,
+        bytes,
+        mtime,
+        dir,
+    }
 }
 
 impl Fixture {
     pub(crate) fn assert_untouched(&self) {
         assert!(self.file() == self.bytes, "file bytes changed");
-        assert_eq!(std::fs::metadata(&self.path).unwrap().modified().unwrap(), self.mtime, "file mtime changed");
+        assert_eq!(
+            std::fs::metadata(&self.path).unwrap().modified().unwrap(),
+            self.mtime,
+            "file mtime changed"
+        );
     }
 
     /// The bytes now at the fixture's path.
@@ -117,7 +144,12 @@ impl Fixture {
     /// The slide's shape tree children (the toy units).
     pub(crate) fn shapes(&self) -> Vec<Node> {
         let doc = self.w.pkg.part(SLIDE1).unwrap().tree().unwrap();
-        sp_tree(doc).unwrap().elements().into_iter().filter(|e| e.local() == "sp").collect()
+        sp_tree(doc)
+            .unwrap()
+            .elements()
+            .into_iter()
+            .filter(|e| e.local() == "sp")
+            .collect()
     }
 
     /// Runs an operation that targets and changes the first shape.
@@ -157,10 +189,17 @@ fn test_failed_operation_poisons() {
     let e = f.tx.run("test.fail", fail).unwrap_err();
     assert!(e.is(&boom));
     assert_eq!(e.to_string(), "test.fail: boom");
-    assert!(f.tx.run("later", &mut || Ok(())).unwrap_err().is(&err_tx_failed()));
+    assert!(
+        f.tx.run("later", &mut || Ok(()))
+            .unwrap_err()
+            .is(&err_tx_failed())
+    );
     let e = f.tx.commit().unwrap_err();
     assert!(e.is(&err_tx_failed()) && e.is(&boom), "{e}");
-    assert_eq!(e.to_string(), "plan: an operation failed; nothing written: test.fail: boom");
+    assert_eq!(
+        e.to_string(),
+        "plan: an operation failed; nothing written: test.fail: boom"
+    );
     f.assert_untouched();
 }
 
@@ -168,15 +207,31 @@ fn test_failed_operation_poisons() {
 fn test_verifier_holds_the_write_set() {
     type Declare = fn(&ToyWorkspace, &[Node]);
     let cases: [(&str, Declare, Option<&str>); 5] = [
-        ("undeclared part", |_, _| {}, Some("part /ppt/slides/slide1.xml changed but no operation declared it")),
-        ("part declared, unit not targeted", |w, _| w.ws.declare_part(SLIDE1), Some(" changed but was not targeted")),
-        ("other unit targeted", |w, sp| w.ws.declare_target(SLIDE1, sp[1]), Some(" changed but was not targeted")),
+        (
+            "undeclared part",
+            |_, _| {},
+            Some("part /ppt/slides/slide1.xml changed but no operation declared it"),
+        ),
+        (
+            "part declared, unit not targeted",
+            |w, _| w.ws.declare_part(SLIDE1),
+            Some(" changed but was not targeted"),
+        ),
+        (
+            "other unit targeted",
+            |w, sp| w.ws.declare_target(SLIDE1, sp[1]),
+            Some(" changed but was not targeted"),
+        ),
         (
             "unit declared only as a container",
             |w, sp| w.ws.declare_container(SLIDE1, sp[0]),
             Some(" is a declared container but its own content changed"),
         ),
-        ("unit targeted", |w, sp| w.ws.declare_target("PPT/slides/slide1.xml", sp[0]), None),
+        (
+            "unit targeted",
+            |w, sp| w.ws.declare_target("PPT/slides/slide1.xml", sp[0]),
+            None,
+        ),
     ];
     for (name, declare, refused) in cases {
         let f = begin_deck();
@@ -189,8 +244,15 @@ fn test_verifier_holds_the_write_set() {
         match (f.tx.commit(), refused) {
             (Ok(()), None) => assert!(f.file() != f.bytes, "{name}: commit wrote nothing"),
             (Err(e), Some(why)) => {
-                assert!(e.is(&err_undeclared()) && e.to_string().ends_with(why), "{name}: {e}");
-                assert!(e.to_string().starts_with("plan: commit: plan: change outside the plan's write set: "), "{e}");
+                assert!(
+                    e.is(&err_undeclared()) && e.to_string().ends_with(why),
+                    "{name}: {e}"
+                );
+                assert!(
+                    e.to_string()
+                        .starts_with("plan: commit: plan: change outside the plan's write set: "),
+                    "{e}"
+                );
                 f.assert_untouched();
             }
             (r, _) => panic!("{name}: {r:?}"),
@@ -232,7 +294,15 @@ fn build(snap: &str) -> Result<PlanResult> {
 fn test_finish() {
     let f = begin_deck();
     f.change();
-    let res = f.tx.finish(&Options { dry_run: true, ..Options::default() }, &mut build).unwrap();
+    let res =
+        f.tx.finish(
+            &Options {
+                dry_run: true,
+                ..Options::default()
+            },
+            &mut build,
+        )
+        .unwrap();
     assert!(res.dry_run && res.saved.is_empty(), "{res:?}");
     assert_eq!(res.parts, [SLIDE1]);
     f.tx.rollback();
@@ -241,7 +311,15 @@ fn test_finish() {
     let f = begin_deck();
     f.change();
     let out = f.out();
-    let res = f.tx.finish(&Options { out: out.clone(), ..Options::default() }, &mut build).unwrap();
+    let res =
+        f.tx.finish(
+            &Options {
+                out: out.clone(),
+                ..Options::default()
+            },
+            &mut build,
+        )
+        .unwrap();
     assert!(!res.dry_run && res.saved == out, "{res:?}");
     f.assert_untouched();
     assert!(std::fs::read(&out).unwrap() != f.bytes);
@@ -255,13 +333,23 @@ fn test_finish() {
     // Naming the input as the output commits in place.
     let f = begin_deck();
     f.change();
-    f.tx.finish(&Options { out: f.path.clone(), ..Options::default() }, &mut build).unwrap();
+    f.tx.finish(
+        &Options {
+            out: f.path.clone(),
+            ..Options::default()
+        },
+        &mut build,
+    )
+    .unwrap();
     assert!(f.file() != f.bytes, "commit to the input wrote nothing");
 
     // A failing build writes nothing.
     let f = begin_deck();
     f.change();
-    f.tx.finish(&Options::default(), &mut |_| Err(gostd::errors::new("no model"))).unwrap_err();
+    f.tx.finish(&Options::default(), &mut |_| {
+        Err(gostd::errors::new("no model"))
+    })
+    .unwrap_err();
     f.assert_untouched();
 }
 
@@ -271,7 +359,15 @@ fn test_finish() {
 fn test_finish_no_op_writes_nothing() {
     let f = begin_deck();
     let out = f.out();
-    let res = f.tx.finish(&Options { out: out.clone(), ..Options::default() }, &mut build).unwrap();
+    let res =
+        f.tx.finish(
+            &Options {
+                out: out.clone(),
+                ..Options::default()
+            },
+            &mut build,
+        )
+        .unwrap();
     assert!(!res.dry_run && res.saved.is_empty(), "{res:?}");
     assert!(!Path::new(&out).exists(), "no-op finish wrote {out}");
     f.assert_untouched();
@@ -290,11 +386,21 @@ fn test_finish_sealed() {
 
     let f = begin_deck();
     f.change();
-    let res = f.tx.finish_sealed(&Options { dry_run: true, ..Options::default() }, &mut |sealed| {
-        assert!(f.tx.run("test.late", &mut || Ok(())).unwrap_err().is(&err_tx_sealed()));
-        assert!(**sealed != f.bytes);
-        build(sealed)
-    });
+    let res = f.tx.finish_sealed(
+        &Options {
+            dry_run: true,
+            ..Options::default()
+        },
+        &mut |sealed| {
+            assert!(
+                f.tx.run("test.late", &mut || Ok(()))
+                    .unwrap_err()
+                    .is(&err_tx_sealed())
+            );
+            assert!(**sealed != f.bytes);
+            build(sealed)
+        },
+    );
     let res = res.unwrap();
     assert!(res.dry_run && res.saved.is_empty(), "{res:?}");
     f.tx.rollback();
@@ -303,10 +409,21 @@ fn test_finish_sealed() {
     let f = begin_deck();
     f.change();
     let out = f.out();
-    let res = f.tx.finish_sealed(&Options { out: out.clone(), ..Options::default() }, &mut build).unwrap();
+    let res =
+        f.tx.finish_sealed(
+            &Options {
+                out: out.clone(),
+                ..Options::default()
+            },
+            &mut build,
+        )
+        .unwrap();
     assert!(!res.dry_run && res.saved == out, "{res:?}");
     f.assert_untouched();
-    assert!(std::fs::read(&out).unwrap() == built, "the output is not the sealed bytes");
+    assert!(
+        std::fs::read(&out).unwrap() == built,
+        "the output is not the sealed bytes"
+    );
 
     let mut build = |sealed: &std::rc::Rc<Vec<u8>>| {
         built = sealed.to_vec();
@@ -320,7 +437,10 @@ fn test_finish_sealed() {
 
     let f = begin_deck();
     f.change();
-    f.tx.finish_sealed(&Options::default(), &mut |_| Err(gostd::errors::new("no model"))).unwrap_err();
+    f.tx.finish_sealed(&Options::default(), &mut |_| {
+        Err(gostd::errors::new("no model"))
+    })
+    .unwrap_err();
     f.assert_untouched();
 
     // Someone else writes the file after it was opened.
@@ -328,7 +448,9 @@ fn test_finish_sealed() {
     f.change();
     let other = [&f.bytes[..], b"\0"].concat();
     std::fs::write(&f.path, &other).unwrap();
-    let e = f.tx.finish_sealed(&Options::default(), &mut |_| Ok(new_result())).unwrap_err();
+    let e =
+        f.tx.finish_sealed(&Options::default(), &mut |_| Ok(new_result()))
+            .unwrap_err();
     assert!(e.is(&opc::err_changed_on_disk()), "{e}");
     assert!(f.file() == other, "the changed file was overwritten");
 }
@@ -336,14 +458,20 @@ fn test_finish_sealed() {
 #[test]
 fn test_result_json() {
     let mut r = new_result();
-    let got = r.json(&[Field::new("slide", "slide1"), Field::new("units", "pt")]).unwrap();
+    let got = r
+        .json(&[Field::new("slide", "slide1"), Field::new("units", "pt")])
+        .unwrap();
     let want = "{\n \"slide\": \"slide1\",\n \"units\": \"pt\",\n \"dry_run\": false,\n \"aliases\": {},\n \"changed\": [],\n \"deleted\": [],\n \"hazards\": [],\n \"parts\": []\n}\n";
     assert_eq!(String::from_utf8(got).unwrap(), want);
     r.dry_run = true;
     r.saved = "a<b>.pptx".into();
     r.aliases.insert("x".into(), "s7".into());
     r.changed = vec![r#"{"id":"s7"}"#.into(), r#"{"id":"s8"}"#.into()];
-    r.hazards = mark_new(&[hazard("k", "s1", "")], &[hazard("k", "s1", ""), hazard("k", "s2", "d")], &BTreeMap::new());
+    r.hazards = mark_new(
+        &[hazard("k", "s1", "")],
+        &[hazard("k", "s1", ""), hazard("k", "s2", "d")],
+        &BTreeMap::new(),
+    );
     r.parts = vec!["/p".into()];
     let want = "{\n \"dry_run\": true,\n \"saved\": \"a<b>.pptx\",\n \"aliases\": {\"x\":\"s7\"},\n \"changed\": [\n  {\"id\":\"s7\"},\n  {\"id\":\"s8\"}\n ],\n \"deleted\": [],\n \"hazards\": [\n  {\"kind\":\"k\",\"id\":\"s1\",\"detail\":\"\",\"new\":false},\n  {\"kind\":\"k\",\"id\":\"s2\",\"detail\":\"d\",\"new\":true}\n ],\n \"parts\": [\"/p\"]\n}\n";
     assert_eq!(String::from_utf8(r.json(&[]).unwrap()).unwrap(), want);
@@ -353,7 +481,12 @@ fn test_result_json() {
 }
 
 fn hazard(kind: &str, id: &str, detail: &str) -> Hazard {
-    Hazard { kind: kind.into(), id: id.into(), detail: detail.into(), new: false }
+    Hazard {
+        kind: kind.into(),
+        id: id.into(),
+        detail: detail.into(),
+        new: false,
+    }
 }
 
 /// A hazard is new when the input lacks its kind and id, or when it is on a
@@ -362,7 +495,15 @@ fn hazard(kind: &str, id: &str, detail: &str) -> Hazard {
 #[test]
 fn test_mark_new() {
     let before = [hazard("k", "s1", ""), hazard("k", "s2", "")];
-    let after = [hazard("k", "s1", ""), hazard("k", "s2", ""), hazard("j", "s1", ""), hazard("k", "s3", "")];
+    let after = [
+        hazard("k", "s1", ""),
+        hazard("k", "s2", ""),
+        hazard("j", "s1", ""),
+        hazard("k", "s3", ""),
+    ];
     let got = mark_new(&before, &after, &BTreeMap::from([("s2".to_string(), true)]));
-    assert_eq!(got.iter().map(|h| h.new).collect::<Vec<_>>(), [false, true, true, true]);
+    assert_eq!(
+        got.iter().map(|h| h.new).collect::<Vec<_>>(),
+        [false, true, true, true]
+    );
 }

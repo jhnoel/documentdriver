@@ -4,8 +4,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// FormatTable is table.format (docxdriver's format_table).
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct FormatTable {
     #[tag(json = "at")]
     pub at: String,
@@ -42,7 +41,10 @@ impl Env {
                 if found {
                     return false;
                 }
-                if docx_model::is_w(n, "style") && docx_model::attr_or(n, "type") == "table" && docx_model::attr_or(n, "styleId") == id {
+                if docx_model::is_w(n, "style")
+                    && docx_model::attr_or(n, "type") == "table"
+                    && docx_model::attr_or(n, "styleId") == id
+                {
                     found = true;
                 }
                 true
@@ -64,15 +66,18 @@ impl Env {
 }
 
 /// tableClears are the table properties clear removes, by field.
-pub(crate) static TABLE_CLEARS: LazyLock<std::collections::BTreeMap<String, String>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("alignment".into(), "jc".into()),
-    ("borders".into(), "tblBorders".into()),
-    ("cell_spacing".into(), "tblCellSpacing".into()),
-    ("layout".into(), "tblLayout".into()),
-    ("padding".into(), "tblCellMar".into()),
-    ("style".into(), "tblStyle".into()),
-    ("width".into(), "tblW".into()),
-]));
+pub(crate) static TABLE_CLEARS: LazyLock<std::collections::BTreeMap<String, String>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("alignment".into(), "jc".into()),
+            ("borders".into(), "tblBorders".into()),
+            ("cell_spacing".into(), "tblCellSpacing".into()),
+            ("layout".into(), "tblLayout".into()),
+            ("padding".into(), "tblCellMar".into()),
+            ("style".into(), "tblStyle".into()),
+            ("width".into(), "tblW".into()),
+        ])
+    });
 
 impl TableFormat {
     /// sets reports whether the format sets any table property (rather than
@@ -102,41 +107,96 @@ impl FormatTable {
         if let Some(style) = &f.style {
             let (found, has_styles) = env.table_style_exists(style);
             if !has_styles {
-                return Err(reject("not_found", "format.style", format!("table style {} not found: the document has no styles part", gostd::fmt::q(style))));
+                return Err(reject(
+                    "not_found",
+                    "format.style",
+                    format!(
+                        "table style {} not found: the document has no styles part",
+                        gostd::fmt::q(style)
+                    ),
+                ));
             }
             if !found {
-                return Err(reject("not_found", "format.style", format!("table style {} not found: the document declares no table style with that id", gostd::fmt::q(style))));
+                return Err(reject(
+                    "not_found",
+                    "format.style",
+                    format!(
+                        "table style {} not found: the document declares no table style with that id",
+                        gostd::fmt::q(style)
+                    ),
+                ));
             }
         }
         let t = env.resolve_table(&self.at)?;
         if t.row.is_some() || t.cell.is_some() {
-            return Err(reject("not_found", "at", format!("{} does not name a table", self.at)));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("{} does not name a table", self.at),
+            ));
         }
         let tbl = t.table.expect("a resolved address names a table");
         let grid = docx_model::child_w(tbl, "tblGrid");
         let mut cols = Vec::new();
         if let Some(widths) = &f.column_widths {
             let Some(grid) = grid else {
-                return Err(reject("operation_failed", "at", format!("{} has no grid (w:tblGrid): its column widths cannot be set", self.at)));
+                return Err(reject(
+                    "operation_failed",
+                    "at",
+                    format!(
+                        "{} has no grid (w:tblGrid): its column widths cannot be set",
+                        self.at
+                    ),
+                ));
             };
             cols = children_w(grid, "gridCol");
             if cols.len() != widths.len() {
-                return Err(reject("operation_failed", "format.column_widths", format!("column_widths has {} values; the table grid has {} columns", widths.len(), cols.len())));
+                return Err(reject(
+                    "operation_failed",
+                    "format.column_widths",
+                    format!(
+                        "column_widths has {} values; the table grid has {} columns",
+                        widths.len(),
+                        cols.len()
+                    ),
+                ));
             }
             if pending_record(grid, "tblGridChange") {
-                return Err(reject("operation_failed", "at", format!("the grid of {} has a pending change (w:tblGridChange); accept or reject it first", self.at)));
+                return Err(reject(
+                    "operation_failed",
+                    "at",
+                    format!(
+                        "the grid of {} has a pending change (w:tblGridChange); accept or reject it first",
+                        self.at
+                    ),
+                ));
             }
         }
         let tbl_pr = docx_model::child_w(tbl, "tblPr");
         if pending_record(tbl_pr, "tblPrChange") {
-            return Err(reject("operation_failed", "at", format!("{} has a pending property change (w:tblPrChange); accept or reject it first", self.at)));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "{} has a pending property change (w:tblPrChange); accept or reject it first",
+                    self.at
+                ),
+            ));
         }
         let h = env.work().target(&main, &self.at, tbl);
         if let (Some(widths), Some(grid)) = (&f.column_widths, grid) {
-            let w = PropWriter { h: h.clone(), bag: Some(grid) };
+            let w = PropWriter {
+                h: h.clone(),
+                bag: Some(grid),
+            };
             env.reviser().property(&h, grid, &mut || {
                 for (i, (&c, width)) in cols.iter().zip(widths).enumerate() {
-                    w.twips_attr(c, "w", width.0, &cli::index("format.column_widths", i as i64))?;
+                    w.twips_attr(
+                        c,
+                        "w",
+                        width.0,
+                        &cli::index("format.column_widths", i as i64),
+                    )?;
                 }
                 Ok(())
             })?;
@@ -147,7 +207,10 @@ impl FormatTable {
             None if !f.sets() => return Ok(()),
             None => (insert_tbl_pr(env, &main, tbl)?, true),
         };
-        let w = PropWriter { h: h.clone(), bag: Some(tbl_pr) };
+        let w = PropWriter {
+            h: h.clone(),
+            bag: Some(tbl_pr),
+        };
         env.reviser().property(&h, tbl_pr, &mut || f.apply(&w))?;
         drop_if_empty(&h, tbl_pr, created)
     }
@@ -176,7 +239,16 @@ impl TableFormat {
             w.borders("tblBorders", borders)?;
         }
         if let Some(points) = self.cell_spacing {
-            w.width(w.bag, "tblCellSpacing", &TableWidth { unit: "points".into(), points, ..Default::default() }, "format.cell_spacing")?;
+            w.width(
+                w.bag,
+                "tblCellSpacing",
+                &TableWidth {
+                    unit: "points".into(),
+                    points,
+                    ..Default::default()
+                },
+                "format.cell_spacing",
+            )?;
         }
         w.clears(&self.clear, &TABLE_CLEARS)
     }
@@ -185,11 +257,17 @@ impl TableFormat {
 /// gridRecordMarkup trims a new w:tblGridChange to its schema: CT_Markup
 /// carries an id only, no author or date (the Reviser stamps every record
 /// with all three).
-pub(crate) fn grid_record_markup(h: &Rc<ooxml_edit::Handle>, grid: Node) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn grid_record_markup(
+    h: &Rc<ooxml_edit::Handle>,
+    grid: Node,
+) -> std::result::Result<(), gostd::Error> {
     let Some(rec) = docx_model::child_w(grid, "tblGridChange").filter(|&rec| h.created(rec)) else {
         return Ok(());
     };
-    let w = PropWriter { h: h.clone(), bag: Some(grid) };
+    let w = PropWriter {
+        h: h.clone(),
+        bag: Some(grid),
+    };
     for a in ["author", "date"] {
         w.unset(rec, a)?;
     }
@@ -198,15 +276,36 @@ pub(crate) fn grid_record_markup(h: &Rc<ooxml_edit::Handle>, grid: Node) -> std:
 
 /// insertTblPr gives a table without one an empty w:tblPr, first after
 /// any range markup before its grid and rows (CT_Tbl).
-pub(crate) fn insert_tbl_pr(env: &Env, part: &str, tbl: Node) -> std::result::Result<Node, gostd::Error> {
+pub(crate) fn insert_tbl_pr(
+    env: &Env,
+    part: &str,
+    tbl: Node,
+) -> std::result::Result<Node, gostd::Error> {
     let core = env.work().core();
     let name = tbl.name();
     let prefix = name.strip_suffix("tbl").unwrap_or(name);
-    let n = match core.parse(tbl, format!("<{prefix}tblPr/>").as_bytes(), &Default::default()).as_deref() {
+    let n = match core
+        .parse(
+            tbl,
+            format!("<{prefix}tblPr/>").as_bytes(),
+            &Default::default(),
+        )
+        .as_deref()
+    {
         Ok(&[n]) => n,
-        _ => return Err(reject("unreadable_target", "at", "the table's properties cannot be written")),
+        _ => {
+            return Err(reject(
+                "unreadable_target",
+                "at",
+                "the table's properties cannot be written",
+            ));
+        }
     };
-    let before = tbl.elements().into_iter().find(|&c| ["tblGrid", "tr", "sdt", "customXml"].iter().any(|l| docx_model::is_w(c, l)));
+    let before = tbl.elements().into_iter().find(|&c| {
+        ["tblGrid", "tr", "sdt", "customXml"]
+            .iter()
+            .any(|l| docx_model::is_w(c, l))
+    });
     let pos = match before {
         Some(b) => ooxml_edit::before(b),
         None => ooxml_edit::into(tbl),

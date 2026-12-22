@@ -3,30 +3,26 @@ name = "documentdriver"
 version.workspace = true
 edition.workspace = true
 
-# The formats the program carries. A release has them all; a build with
-# --no-default-features --features docx is a smaller one, for a page that
-# needs only that format.
-[features]
-default = ["docx", "pptx", "vsdx", "xlsx"]
-docx = ["dep:docx_cli"]
-pptx = ["dep:pptx_cli"]
-vsdx = ["dep:vsdx_cli"]
-xlsx = ["dep:xlsx_cli"]
-# Leaves the fonts out of the program, which then reads them from the
-# directory /fonts when it draws or measures text (vsdx only).
-external-fonts = ["dep:render_fonts", "render_fonts/external"]
-
 [dependencies]
 cli = { path = "../cli" }
-docx_cli = { path = "../docx_cli", optional = true }
+docx_cli = { path = "../docx_cli" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
+ooxml_tree = { path = "../ooxml_tree", optional = true }
 opc = { path = "../opc" }
-pptx_cli = { path = "../pptx_cli", optional = true }
-render_fonts = { path = "../render_fonts", optional = true }
-vsdx_cli = { path = "../vsdx_cli", optional = true }
-xlsx_cli = { path = "../xlsx_cli", optional = true }
+pptx_cli = { path = "../pptx_cli" }
+vsdx_cli = { path = "../vsdx_cli" }
+xlsx_cli = { path = "../xlsx_cli" }
+
+[features]
+# The program stops at any use of a recycled tree node.
+recycle-check = ["ooxml_tree/recycle-check"]
 
 [dev-dependencies]
+laws = { path = "../laws" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_tree = { path = "../ooxml_tree" }
 parity = { path = "../parity" }
+
+[lints]
+workspace = true

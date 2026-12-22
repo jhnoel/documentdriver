@@ -5,14 +5,19 @@ use std::sync::LazyLock;
 use xlsx_edit::{SheetKind, SheetRef};
 
 /// SheetSet is sheet.set.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SheetSet {
     #[tag(json = "at", doc = "The sheet: sheet:Budget, or $name.")]
     pub at: SheetAddress,
-    #[tag(json = "state", doc = "visible, hidden or very_hidden (hidden from Excel's Unhide list too), as read shows it.")]
+    #[tag(
+        json = "state",
+        doc = "visible, hidden or very_hidden (hidden from Excel's Unhide list too), as read shows it."
+    )]
     pub state: Option<String>,
-    #[tag(json = "freeze", doc = "The first cell that scrolls, as read shows it: B2 keeps row 1 and column A in view, A2 the top row, B1 the first column; A1 unfreezes.")]
+    #[tag(
+        json = "freeze",
+        doc = "The first cell that scrolls, as read shows it: B2 keeps row 1 and column A in view, A2 the top row, B1 the first column; A1 unfreezes."
+    )]
     pub freeze: Option<String>,
 }
 
@@ -22,12 +27,21 @@ pub(crate) fn op_sheet_set() -> OpDef {
         "sheet.set",
         "Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does.",
     );
-    OpDef { rules: sheet_set_rules(), ..op }
+    OpDef {
+        rules: sheet_set_rules(),
+        ..op
+    }
 }
 
 /// storedState maps sheet.set's state values to sheet@state as stored.
 pub(crate) static STORED_STATE: LazyLock<BTreeMap<&'static str, &'static str>> =
-    LazyLock::new(|| BTreeMap::from([("visible", "visible"), ("hidden", "hidden"), ("very_hidden", "veryHidden")]));
+    LazyLock::new(|| {
+        BTreeMap::from([
+            ("visible", "visible"),
+            ("hidden", "hidden"),
+            ("very_hidden", "veryHidden"),
+        ])
+    });
 
 impl Spec for SheetSet {
     /// Run applies sheet.set. not_found for the sheet. state: the same state is a no-op;
@@ -43,7 +57,12 @@ impl Spec for SheetSet {
     /// not parse is one too); otherwise FreezeViews over sheetViews.
     fn run(&self, env: &Rc<Env>) -> gostd::Result<()> {
         let Some(ref_) = env.ws.sheet_ref(&self.at.name) else {
-            return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("sheet {} not found", self.at.name)).into());
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "at",
+                format!("sheet {} not found", self.at.name),
+            )
+            .into());
         };
         let mut changed = false;
         if let Some(state) = &self.state {
@@ -65,11 +84,22 @@ pub(crate) fn set_state(state: &str, env: &Env, ref_: &SheetRef) -> gostd::Resul
     if ref_.state == want {
         return Ok(false);
     }
-    if want != "visible" && !env.ws.sheets().iter().any(|s| s.index != ref_.index && s.state == "visible") {
-        let msg = format!("{} is the only visible sheet; a workbook keeps at least one visible sheet", ref_.name);
+    if want != "visible"
+        && !env
+            .ws
+            .sheets()
+            .iter()
+            .any(|s| s.index != ref_.index && s.state == "visible")
+    {
+        let msg = format!(
+            "{} is the only visible sheet; a workbook keeps at least one visible sheet",
+            ref_.name
+        );
         return Err(refuse(cli::CODE_OPERATION_FAILED, "state", msg).into());
     }
-    env.ws.set_sheet_state(ref_.index, want).map_err(|err| from_edit(err, "at"))?;
+    env.ws
+        .set_sheet_state(ref_.index, want)
+        .map_err(|err| from_edit(err, "at"))?;
     if want == "visible" {
         return Ok(true);
     }
@@ -93,8 +123,15 @@ pub(crate) fn set_state(state: &str, env: &Env, ref_: &SheetRef) -> gostd::Resul
 /// the first to its right, else the last to its left (the caller has
 /// made sure there is one).
 pub(crate) fn nearest_visible(sheets: &[SheetRef], index: i64) -> i64 {
-    let visible = |i: &i64| sheets.get(*i as usize).is_some_and(|s| s.state == "visible");
-    (index + 1..sheets.len() as i64).find(visible).or_else(|| (0..index).rev().find(visible)).unwrap_or(index)
+    let visible = |i: &i64| {
+        sheets
+            .get(*i as usize)
+            .is_some_and(|s| s.state == "visible")
+    };
+    (index + 1..sheets.len() as i64)
+        .find(visible)
+        .or_else(|| (0..index).rev().find(visible))
+        .unwrap_or(index)
 }
 
 /// selectTab sets (on) or clears tabSelected on a worksheet's
@@ -119,7 +156,10 @@ pub(crate) fn select_tab(env: &Env, ref_: &SheetRef, on: bool) -> gostd::Result<
 /// setFreeze applies freeze to ref and reports whether anything changed.
 pub(crate) fn set_freeze(freeze: &str, env: &Env, ref_: &SheetRef) -> gostd::Result<bool> {
     if ref_.kind != SheetKind::KindWorksheet {
-        let msg = format!("{} is not a worksheet; only a worksheet has panes", ref_.name);
+        let msg = format!(
+            "{} is not a worksheet; only a worksheet has panes",
+            ref_.name
+        );
         return Err(refuse(cli::CODE_OPERATION_FAILED, "freeze", msg).into());
     }
     let cell = xlsx_formula::parse_cell(freeze).unwrap_or_default();
@@ -128,8 +168,13 @@ pub(crate) fn set_freeze(freeze: &str, env: &Env, ref_: &SheetRef) -> gostd::Res
     if frozen_at(&views, cell).unwrap_or(false) {
         return Ok(false);
     }
-    let out = freeze_views(&views, &s.prefix(), cell)
-        .map_err(|err| refuse(cli::CODE_UNREADABLE_TARGET, "at", format!("the sheet's views cannot be read: {err}")))?;
+    let out = freeze_views(&views, &s.prefix(), cell).map_err(|err| {
+        refuse(
+            cli::CODE_UNREADABLE_TARGET,
+            "at",
+            format!("the sheet's views cannot be read: {err}"),
+        )
+    })?;
     if out == views {
         return Ok(false);
     }
@@ -144,10 +189,26 @@ mod tests {
     #[test]
     fn nearest_visible_sheet() {
         let sheets = |states: &str| -> Vec<SheetRef> {
-            states.chars().map(|c| SheetRef { state: if c == 'v' { "visible" } else { "hidden" }.into(), ..Default::default() }).collect()
+            states
+                .chars()
+                .map(|c| SheetRef {
+                    state: if c == 'v' { "visible" } else { "hidden" }.into(),
+                    ..Default::default()
+                })
+                .collect()
         };
-        for (states, index, want) in [("vhhv", 1, 3), ("vvhh", 2, 1), ("hh", 0, 0), ("hv", 0, 1), ("vhh", 2, 0)] {
-            assert_eq!(nearest_visible(&sheets(states), index), want, "{states} at {index}");
+        for (states, index, want) in [
+            ("vhhv", 1, 3),
+            ("vvhh", 2, 1),
+            ("hh", 0, 0),
+            ("hv", 0, 1),
+            ("vhh", 2, 0),
+        ] {
+            assert_eq!(
+                nearest_visible(&sheets(states), index),
+                want,
+                "{states} at {index}"
+            );
         }
     }
 }

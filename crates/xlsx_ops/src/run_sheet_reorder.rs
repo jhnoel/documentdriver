@@ -4,8 +4,7 @@ use std::rc::Rc;
 use xlsx_edit::{SheetKind, Unreadable};
 
 /// SheetReorder is sheet.reorder.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SheetReorder {
     #[tag(json = "at", doc = "The sheet to move: sheet:Budget, or $name.")]
     pub at: SheetAddress,
@@ -37,16 +36,33 @@ impl Spec for SheetReorder {
     fn run(&self, env: &Rc<Env>) -> Result<()> {
         let ws = &env.ws;
         let Some(ref_) = ws.sheet_ref(&self.at.name) else {
-            return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("sheet {} not found", self.at.name)).into());
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "at",
+                format!("sheet {} not found", self.at.name),
+            )
+            .into());
         };
         let Some(to) = ws.sheet_ref(&self.to.name) else {
-            return Err(refuse(cli::CODE_NOT_FOUND, "to", format!("sheet {} not found", self.to.name)).into());
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "to",
+                format!("sheet {} not found", self.to.name),
+            )
+            .into());
         };
         if to.index == ref_.index {
-            return Err(refuse(cli::CODE_OPERATION_FAILED, "to", "a sheet cannot move next to itself").into());
+            return Err(refuse(
+                cli::CODE_OPERATION_FAILED,
+                "to",
+                "a sheet cannot move next to itself",
+            )
+            .into());
         }
         let before = ws.order();
-        let perm = ws.move_sheet(ref_.index, to.index, self.position.0 == AFTER).map_err(|e| from_edit(e, "at"))?;
+        let perm = ws
+            .move_sheet(ref_.index, to.index, self.position.0 == AFTER)
+            .map_err(|e| from_edit(e, "at"))?;
         if perm[ref_.index as usize] == ref_.index {
             return Ok(());
         }
@@ -63,7 +79,11 @@ impl Spec for SheetReorder {
 /// read counts as changed.
 pub(crate) fn spans_moved(env: &Env, before: &[String], after: &[String]) -> Result<bool> {
     let ws = &env.ws;
-    if ws.defined_names()?.iter().any(|n| span_moved(&n.text, before, after)) {
+    if ws
+        .defined_names()?
+        .iter()
+        .any(|n| span_moved(&n.text, before, after))
+    {
         return Ok(true);
     }
     for sr in ws.sheets() {
@@ -82,7 +102,12 @@ pub(crate) fn spans_moved(env: &Env, before: &[String], after: &[String]) -> Res
         match moved {
             Ok(false) => {}
             Ok(true) => return Ok(true),
-            Err(err) if err.find::<Unreadable>().is_some() || err.is(&xlsx_sheet::err_not_worksheet()) => return Ok(true),
+            Err(err)
+                if err.find::<Unreadable>().is_some()
+                    || err.is(&xlsx_sheet::err_not_worksheet()) =>
+            {
+                return Ok(true);
+            }
             Err(err) => return Err(err),
         }
     }

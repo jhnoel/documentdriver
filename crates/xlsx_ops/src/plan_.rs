@@ -19,7 +19,10 @@ pub struct Op {
 impl Op {
     /// Def returns the operation's table entry.
     pub fn def(&self) -> OpDef {
-        lookup(&self.name).cloned().unwrap_or_else(|| OpDef { name: self.name.clone(), ..OpDef::default() })
+        lookup(&self.name).cloned().unwrap_or_else(|| OpDef {
+            name: self.name.clone(),
+            ..OpDef::default()
+        })
     }
 }
 
@@ -34,7 +37,10 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
     let Some(env) = env else {
         return (None, d.errs().clone());
     };
-    let mut p = Plan { base: env.base, ops: Vec::new() };
+    let mut p = Plan {
+        base: env.base,
+        ops: Vec::new(),
+    };
     for (i, (v, name)) in env.ops.iter().zip(&env.names).enumerate() {
         if name.is_empty() {
             continue; // the envelope reported it
@@ -51,11 +57,18 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
             continue;
         }
         if let Some(r) = def.check(&*spec) {
-            let (at, val) = if r.path.is_empty() { (path, Some(&**v)) } else { (cli::join(&path, &r.path), v.get(&r.path).map(|v| &**v)) };
+            let (at, val) = if r.path.is_empty() {
+                (path, Some(&**v))
+            } else {
+                (cli::join(&path, &r.path), v.get(&r.path).map(|v| &**v))
+            };
             d.add(cli::err!(cli::CODE_INVALID_OPERATION, at, "{}", r.msg), val);
             continue;
         }
-        p.ops.push(Op { name: name.clone(), spec });
+        p.ops.push(Op {
+            name: name.clone(),
+            spec,
+        });
     }
     if !d.errs().is_empty() {
         return (None, d.errs().clone());
@@ -71,7 +84,10 @@ pub fn new_plan(specs: Vec<Box<dyn Spec>>) -> Plan {
     let mut p = Plan::default();
     for spec in specs {
         let d = op_of(&*spec).expect("ops.NewPlan: the spec is an operation of the table");
-        p.ops.push(Op { name: d.name.clone(), spec });
+        p.ops.push(Op {
+            name: d.name.clone(),
+            spec,
+        });
     }
     p
 }
@@ -81,20 +97,31 @@ mod tests {
     use super::*;
     /// The code and path of each fault of the plan text.
     fn faults(text: &str) -> Vec<String> {
-        parse_plan(text.as_bytes()).1.iter().map(|e| format!("{}@{}", e.code, e.path)).collect()
+        parse_plan(text.as_bytes())
+            .1
+            .iter()
+            .map(|e| format!("{}@{}", e.code, e.path))
+            .collect()
     }
 
     /// Plans and the errors object the reference prints for each: code,
     /// path, message, hint and span, in plan order.
     #[test]
     fn plan_errors_are_the_recorded_ones() {
-        let lines: Vec<&str> = include_str!("../testdata/plan_errors.jsonl").lines().collect();
+        let lines: Vec<&str> = include_str!("../testdata/plan_errors.jsonl")
+            .lines()
+            .collect();
         for pair in lines.chunks(2) {
             let (plan, errs) = parse_plan(pair[0].as_bytes());
             assert!(plan.is_none(), "{}", pair[0]);
             let mut out = Vec::new();
             cli::write_errors(&mut out, "xlsx", &errs.into());
-            assert_eq!(String::from_utf8(out).unwrap().trim_end(), pair[1], "{}", pair[0]);
+            assert_eq!(
+                String::from_utf8(out).unwrap().trim_end(),
+                pair[1],
+                "{}",
+                pair[0]
+            );
         }
     }
 
@@ -107,11 +134,17 @@ mod tests {
         let ops = p.unwrap().ops;
         let any = |i: usize| &*ops[i].spec as &dyn std::any::Any;
         let rows = &any(0).downcast_ref::<RowDelete>().unwrap().at;
-        assert_eq!((rows.sheet.as_str(), rows.from, rows.to), ("Q1 Budget", 5, 7));
+        assert_eq!(
+            (rows.sheet.as_str(), rows.from, rows.to),
+            ("Q1 Budget", 5, 7)
+        );
         let cols = &any(1).downcast_ref::<ColumnDelete>().unwrap().at;
         assert_eq!((cols.from, cols.to), (3, 5));
         let name = &any(2).downcast_ref::<NameDelete>().unwrap().at;
-        assert_eq!((name.name.as_str(), name.sheet.as_str()), ("Local", "Budget"));
+        assert_eq!(
+            (name.name.as_str(), name.sheet.as_str()),
+            ("Local", "Budget")
+        );
         let merge = &any(3).downcast_ref::<CellMerge>().unwrap().at;
         assert_eq!((merge.r1, merge.c1, merge.r2, merge.c2), (1, 1, 2, 2));
     }
@@ -126,12 +159,27 @@ mod tests {
         assert_eq!((insert.position.0.as_str(), insert.count), (AFTER, None));
         let replace = any(1).downcast_ref::<TextReplace>().unwrap();
         assert!(replace.at.whole && !replace.all && replace.occurrence == Some(2));
-        assert_eq!(faults(r#"{"ops":[{"op":"text.replace","at":"sheet:Budget","select":"a","with":"b","occurrence":4294967296}]}"#), ["invalid_plan@ops[0].occurrence"]);
+        assert_eq!(
+            faults(
+                r#"{"ops":[{"op":"text.replace","at":"sheet:Budget","select":"a","with":"b","occurrence":4294967296}]}"#
+            ),
+            ["invalid_plan@ops[0].occurrence"]
+        );
     }
 
     #[test]
     fn new_plan_names_its_operations() {
-        let p = new_plan(vec![Box::new(CellMerge { at: at_range("Budget!A1:B2") }), Box::new(NameDelete { at: at_name("name:Tax") })]);
-        assert_eq!(p.ops.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["cell.merge", "name.delete"]);
+        let p = new_plan(vec![
+            Box::new(CellMerge {
+                at: at_range("Budget!A1:B2"),
+            }),
+            Box::new(NameDelete {
+                at: at_name("name:Tax"),
+            }),
+        ]);
+        assert_eq!(
+            p.ops.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(),
+            ["cell.merge", "name.delete"]
+        );
     }
 }

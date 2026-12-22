@@ -3,7 +3,9 @@ use crate::laws_test::*;
 use crate::testbook::{Book, Sheet};
 use laws::{Suite, Target};
 use std::rc::Rc;
-use xlsx_ops::{RangeDeleteValidation, RangeSetValidation, ValidationError, ValidationInput, at_sqref};
+use xlsx_ops::{
+    RangeDeleteValidation, RangeSetValidation, ValidationError, ValidationInput, at_sqref,
+};
 use xlsx_read::{ValidationEntry, ValidationPrompt};
 
 /// DV_X14 is an Excel 2010 extension list holding one x14 list validation
@@ -71,8 +73,15 @@ fn send_back_validation(at: &str, e: &ValidationEntry) -> RangeSetValidation {
         show_drop_down: flag(e.show_drop_down),
         show_input_message: flag(e.show_input_message),
         show_error_message: flag(e.show_error_message),
-        prompt: e.prompt.as_ref().map(|p| ValidationInput { title: text(&p.title), text: text(&p.text) }),
-        error: e.error.as_ref().map(|a| ValidationError { style: text(&a.style), title: text(&a.title), text: text(&a.text) }),
+        prompt: e.prompt.as_ref().map(|p| ValidationInput {
+            title: text(&p.title),
+            text: text(&p.text),
+        }),
+        error: e.error.as_ref().map(|a| ValidationError {
+            style: text(&a.style),
+            title: text(&a.title),
+            text: text(&a.text),
+        }),
     }
 }
 
@@ -82,7 +91,10 @@ fn send_back_validation(at: &str, e: &ValidationEntry) -> RangeSetValidation {
 /// an over-long list), or whose areas meet another validation's, is not.
 fn sendable(all: &[ValidationEntry], k: usize) -> bool {
     let at = &all[k].at;
-    let meets = all.iter().enumerate().any(|(j, other)| j != k && areas_meet(&other.at, at));
+    let meets = all
+        .iter()
+        .enumerate()
+        .any(|(j, other)| j != k && areas_meet(&other.at, at));
     broken_rule("range.set_validation", &send_back_validation(at, &all[k])).is_none() && !meets
 }
 
@@ -99,9 +111,18 @@ fn validations_suite() -> Suite<'static, Option<ValidationEntry>, LawOp> {
             let mut out = Vec::new();
             for s in law_sheets(path)? {
                 let all = &s.cells.validations;
-                let target = |addr: &str| Target { part: s.part.clone(), addr: addr.into() };
+                let target = |addr: &str| Target {
+                    part: s.part.clone(),
+                    addr: addr.into(),
+                };
                 for (_, e) in all.iter().enumerate().filter(|(k, _)| sendable(all, *k)) {
-                    out.push((target(&e.at), Some(ValidationEntry { at: String::new(), ..e.clone() })));
+                    out.push((
+                        target(&e.at),
+                        Some(ValidationEntry {
+                            at: String::new(),
+                            ..e.clone()
+                        }),
+                    ));
                 }
                 let probe = probe_of(&s.name);
                 if !all.iter().any(|e| areas_meet(&e.at, &probe)) {
@@ -112,27 +133,50 @@ fn validations_suite() -> Suite<'static, Option<ValidationEntry>, LawOp> {
         }),
         show: Box::new(|v| v.as_ref().map_or("none".into(), show_json)),
         set: Box::new(|t, v| match v {
-            None => law_op(RangeDeleteValidation { at: at_sqref(&t.addr) }),
+            None => law_op(RangeDeleteValidation {
+                at: at_sqref(&t.addr),
+            }),
             Some(e) => law_op(send_back_validation(&t.addr, e)),
         }),
         vary: Box::new(|rng, _, cur| {
             let mut title = format!("law {}", rng.int_n(10000));
             let Some(cur) = cur else {
-                return Some(ValidationEntry { type_: "list".into(), items: vec![title, "b".into()], show_error_message: true, ..Default::default() });
+                return Some(ValidationEntry {
+                    type_: "list".into(),
+                    items: vec![title, "b".into()],
+                    show_error_message: true,
+                    ..Default::default()
+                });
             };
             let old = cur.prompt.clone().unwrap_or_default();
             if old.title == title {
                 title.push('+');
             }
-            Some(ValidationEntry { prompt: Some(ValidationPrompt { title, text: old.text }), ..cur.clone() })
+            Some(ValidationEntry {
+                prompt: Some(ValidationPrompt {
+                    title,
+                    text: old.text,
+                }),
+                ..cur.clone()
+            })
         }),
         apply: Box::new(law_apply),
         // The documented refusal to write over an extension-list (x14)
         // validation.
-        refused: Box::new(|e| refusal(e).is_some_and(|e| e.code == cli::CODE_OPERATION_FAILED && e.message.contains("extension-list (x14)"))),
+        refused: Box::new(|e| {
+            refusal(e).is_some_and(|e| {
+                e.code == cli::CODE_OPERATION_FAILED && e.message.contains("extension-list (x14)")
+            })
+        }),
         units: Rc::new(xlsx_edit::Units),
         owns: Box::new(|_, _| true),
-        fail: Box::new(|| law_op(RangeSetValidation { at: at_sqref("'dd no such sheet'!A1"), type_: "none".into(), ..Default::default() })),
+        fail: Box::new(|| {
+            law_op(RangeSetValidation {
+                at: at_sqref("'dd no such sheet'!A1"),
+                type_: "none".into(),
+                ..Default::default()
+            })
+        }),
         undo: None,
         sticky: None,
         budget: 3,
@@ -144,8 +188,15 @@ fn validations_suite() -> Suite<'static, Option<ValidationEntry>, LawOp> {
 /// least one varied validation and one varied probe read back.
 #[test]
 fn laws_validations() {
-    let rep = check_books(&validations_suite(), &[dv_book(DV_X14), dv_book(""), v2_book()], 51);
-    let enough = rep.inverse_ok >= 6 && rep.identity_plans == 3 && rep.atomic_plans > 0 && rep.sequence_pairs > 0;
+    let rep = check_books(
+        &validations_suite(),
+        &[dv_book(DV_X14), dv_book(""), v2_book()],
+        51,
+    );
+    let enough = rep.inverse_ok >= 6
+        && rep.identity_plans == 3
+        && rep.atomic_plans > 0
+        && rep.sequence_pairs > 0;
     assert!(enough, "laws exercised too little: {rep:?}");
 }
 
@@ -153,6 +204,15 @@ fn laws_validations() {
 /// and the two probes.
 #[test]
 fn laws_validations_targets() {
-    let want = ["Budget!A2:A10 C2", "Budget!B2:B5", "Budget!D2", "Budget!E2:E5", "Budget!F1", "Budget!XFD1048576", "Other!B1", "Other!XFD1048576"];
+    let want = [
+        "Budget!A2:A10 C2",
+        "Budget!B2:B5",
+        "Budget!D2",
+        "Budget!E2:E5",
+        "Budget!F1",
+        "Budget!XFD1048576",
+        "Other!B1",
+        "Other!XFD1048576",
+    ];
     assert_eq!(targets(&validations_suite(), &dv_book(DV_X14)), want);
 }

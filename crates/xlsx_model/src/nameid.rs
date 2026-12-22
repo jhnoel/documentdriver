@@ -21,7 +21,11 @@ mod tests {
 
     #[test]
     fn name_ids_read_back() {
-        for (sheet, name, want) in [("", "Tax", "name:Tax"), ("Budget", "Local", "name:Budget!Local"), ("Bob's", "Local", "name:'Bob''s'!Local")] {
+        for (sheet, name, want) in [
+            ("", "Tax", "name:Tax"),
+            ("Budget", "Local", "name:Budget!Local"),
+            ("Bob's", "Local", "name:'Bob''s'!Local"),
+        ] {
             let got = name_id(sheet, name);
             assert_eq!(got, want);
             let r = parse_ref(&got).unwrap();

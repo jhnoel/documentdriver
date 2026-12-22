@@ -8,8 +8,7 @@ use xlsx_edit::{SheetKind, TableRef};
 use xlsx_sheet::SheetBox;
 
 /// TableDelete is table.delete.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TableDelete {
     #[tag(json = "at", doc = "The table, by the name read shows: table:Sales.")]
     pub at: TableAddress,
@@ -48,19 +47,44 @@ impl Spec for TableDelete {
     /// table.
     fn run(&self, env: &Rc<Env>) -> gostd::Result<()> {
         let book = survey_tables(env)?;
-        let Some(t) = book.tables.iter().find(|t| equal_fold(&t.name, &self.at.name)) else {
-            return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("the workbook has no table {}", self.at.name)).into());
+        let Some(t) = book
+            .tables
+            .iter()
+            .find(|t| equal_fold(&t.name, &self.at.name))
+        else {
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "at",
+                format!("the workbook has no table {}", self.at.name),
+            )
+            .into());
         };
-        let refused = |msg: String, detail: String| Err(Rejection { detail, ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+        let refused = |msg: String, detail: String| {
+            Err(Rejection {
+                detail,
+                ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+            }
+            .into())
+        };
         if env.ws.part_rels(&t.part).unwrap_or(true) {
-            let msg = format!("the table {} is linked to a query or another part; the tool does not delete it", t.name);
+            let msg = format!(
+                "the table {} is linked to a query or another part; the tool does not delete it",
+                t.name
+            );
             return refused(msg, "query table".into());
         }
         let text = env.ws.part_text(&t.part)?;
         if let Some(xml) = table_auto_filter_xml(&text)
-            && !xlsx_sheet::read_auto_filter(xml).is_ok_and(|f| !f.criteria()) {
-            let msg = format!("the table {}'s filter has criteria, which hide rows; a filter with criteria is not removed (clear its criteria in Excel first)", t.name);
-            return refused(msg, format!("auto_filter {}", xlsx_model::table_id(&t.name)));
+            && !xlsx_sheet::read_auto_filter(xml).is_ok_and(|f| !f.criteria())
+        {
+            let msg = format!(
+                "the table {}'s filter has criteria, which hide rows; a filter with criteria is not removed (clear its criteria in Excel first)",
+                t.name
+            );
+            return refused(
+                msg,
+                format!("auto_filter {}", xlsx_model::table_id(&t.name)),
+            );
         }
         table_readers(env, t, &book)?;
         let at = |err| from_edit(err, "at");
@@ -71,8 +95,14 @@ impl Spec for TableDelete {
             }
             if let Some(cur) = s.element("tableParts").map_err(at)? {
                 let out = table_parts_remove(&cur, &r.rid).map_err(|err| {
-                    let msg = format!("{} cannot be edited safely", xlsx_model::sheet_id(&s.name()));
-                    Rejection { detail: format!("its tableParts cannot be read: {err}"), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }
+                    let msg = format!(
+                        "{} cannot be edited safely",
+                        xlsx_model::sheet_id(&s.name())
+                    );
+                    Rejection {
+                        detail: format!("its tableParts cannot be read: {err}"),
+                        ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+                    }
                 })?;
                 if let Some(mut out) = out {
                     if out.is_empty() {
@@ -97,7 +127,11 @@ pub(crate) fn table_auto_filter_xml(text: &str) -> Option<&str> {
         match tok.kind {
             Kind::StartTag | Kind::EmptyTag => {
                 if depth == 1 && tok.local(text) == "autoFilter" {
-                    let end = if tok.kind == Kind::StartTag { xmlscan::element_end(text, tok).ok()?.1 } else { tok.end };
+                    let end = if tok.kind == Kind::StartTag {
+                        xmlscan::element_end(text, tok).ok()?.1
+                    } else {
+                        tok.end
+                    };
                     return Some(span(text, tok.start, end));
                 }
                 if tok.kind == Kind::StartTag {
@@ -127,16 +161,39 @@ pub(crate) fn table_auto_filter_xml(text: &str) -> Option<&str> {
 pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd::Result<()> {
     let name = &t.name;
     let refusal = |what: &str, detail: String| -> gostd::Error {
-        let msg = format!("{what} refers to the table {name}; structured references are not rewritten, so the table is not deleted (change or remove the reference first)");
-        Rejection { detail, ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into()
+        let msg = format!(
+            "{what} refers to the table {name}; structured references are not rewritten, so the table is not deleted (change or remove the reference first)"
+        );
+        Rejection {
+            detail,
+            ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+        }
+        .into()
     };
     let unreadable = |what: &str, err: gostd::Error| -> gostd::Error {
-        let msg = format!("{what} cannot be read, so references to the table {name} cannot all be found");
-        Rejection { detail: err.to_string(), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }.into()
+        let msg =
+            format!("{what} cannot be read, so references to the table {name} cannot all be found");
+        Rejection {
+            detail: err.to_string(),
+            ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+        }
+        .into()
     };
     let at = |err| from_edit(err, "at");
-    if let Some(n) = env.ws.defined_names().map_err(at)?.iter().find(|n| reads_table(&n.text, name, false)) {
-        return Err(refusal(&format!("the defined name {}", xlsx_model::name_id(&n.sheet, &n.name)), format!("name {}", n.name)));
+    if let Some(n) = env
+        .ws
+        .defined_names()
+        .map_err(at)?
+        .iter()
+        .find(|n| reads_table(&n.text, name, false))
+    {
+        return Err(refusal(
+            &format!(
+                "the defined name {}",
+                xlsx_model::name_id(&n.sheet, &n.name)
+            ),
+            format!("name {}", n.name),
+        ));
     }
     let own = box_of(t.ref_);
     let folded = casefold::simple(name);
@@ -151,15 +208,30 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
             // A sheet that cannot be edited and never names the table
             // is left alone (section 10); the table's own sheet is the
             // target.
-            Err(err) if home || !env.ws.leaves_alone(&sr.name, &err, &|text| casefold::simple(text).contains(&folded)) => return Err(at(err)),
+            Err(err)
+                if home
+                    || !env.ws.leaves_alone(&sr.name, &err, &|text| {
+                        casefold::simple(text).contains(&folded)
+                    }) =>
+            {
+                return Err(at(err));
+            }
             Err(_) => continue,
         };
         let text = s.text()?;
         if (home || casefold::simple(&text).contains(&folded))
-            && let Some(hit) = formula_reading(&text, &sr.name, name, home.then_some(own)).map_err(|err| unreadable(&id, err))? {
-            return Err(refusal(&format!("the formula at {hit}"), format!("formula {hit}")));
+            && let Some(hit) = formula_reading(&text, &sr.name, name, home.then_some(own))
+                .map_err(|err| unreadable(&id, err))?
+        {
+            return Err(refusal(
+                &format!("the formula at {hit}"),
+                format!("formula {hit}"),
+            ));
         }
-        for (local, what) in [("conditionalFormatting", "conditional format"), ("dataValidations", "data validation")] {
+        for (local, what) in [
+            ("conditionalFormatting", "conditional format"),
+            ("dataValidations", "data validation"),
+        ] {
             let Some(xml) = s.element(local).map_err(at)? else {
                 continue;
             };
@@ -170,40 +242,64 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
             })
             .map_err(|err| unreadable(&format!("a {what} on {id}"), err))?;
             if found {
-                return Err(refusal(&format!("a {what} on {id}"), format!("{what} {id}")));
+                return Err(refusal(
+                    &format!("a {what} on {id}"),
+                    format!("{what} {id}"),
+                ));
             }
         }
-        if s.element("extLst").map_err(at)?.is_some_and(|ext| ext_formulas_read(&ext, name)) {
-            return Err(refusal(&format!("the extension list of {id}"), format!("extension list of {id}")));
+        if s.element("extLst")
+            .map_err(at)?
+            .is_some_and(|ext| ext_formulas_read(&ext, name))
+        {
+            return Err(refusal(
+                &format!("the extension list of {id}"),
+                format!("extension list of {id}"),
+            ));
         }
         env.ws.release(&sr.name);
     }
     for other in book.tables.iter().filter(|other| other.part != t.part) {
         let text = env.ws.part_text(&other.part)?;
         let mut check = |_, _, _, f: &str| match reads_table(f, name, false) {
-            true => Err(refusal(&format!("a column formula of the table {}", other.name), format!("table {}", other.name))),
+            true => Err(refusal(
+                &format!("a column formula of the table {}", other.name),
+                format!("table {}", other.name),
+            )),
             false => Ok(()),
         };
-        xlsx_sheet::formula_texts("table", &text, &mut check).map_err(|err| match err.find::<Rejection>() {
-            Some(r) => r,
-            None => unreadable(&format!("the table {}", other.name), err),
+        xlsx_sheet::formula_texts("table", &text, &mut check).map_err(|err| {
+            match err.find::<Rejection>() {
+                Some(r) => r,
+                None => unreadable(&format!("the table {}", other.name), err),
+            }
         })?;
     }
     let Some(caches) = env.ws.rel_targets(&[ctypes::REL_PIVOT_CACHE_DEFINITION]) else {
-        return Err(refusal("a part whose relationships cannot be read", "unreadable relationships".into()));
+        return Err(refusal(
+            "a part whose relationships cannot be read",
+            "unreadable relationships".into(),
+        ));
     };
     for part in caches.values() {
         let src = env.ws.part_text(part)?;
-        let mut v = PivotTableSource { tables: std::slice::from_ref(name), found: "" };
+        let mut v = PivotTableSource {
+            tables: std::slice::from_ref(name),
+            found: "",
+        };
         let cache = format!("pivot cache {part}");
-        ooxml_tree::scan_borrowed(&src, &mut v).map_err(|err| unreadable(&format!("the {cache}"), err))?;
+        ooxml_tree::scan_borrowed(&src, &mut v)
+            .map_err(|err| unreadable(&format!("the {cache}"), err))?;
         if !v.found.is_empty() {
             return Err(refusal(&format!("the {cache}"), cache));
         }
     }
     let wb = env.ws.part_text(&env.ws.workbook_part())?;
     if wb.contains("slicerCache") || wb.contains("timelineCache") {
-        return Err(refusal("the workbook's slicer or timeline caches, which can read tables,", "slicer or timeline caches".into()));
+        return Err(refusal(
+            "the workbook's slicer or timeline caches, which can read tables,",
+            "slicer or timeline caches".into(),
+        ));
     }
     Ok(())
 }
@@ -211,20 +307,38 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
 /// formula_reading is the address of the first cell of worksheet text
 /// (the sheet named sheet) whose formula refers to table name; own is the
 /// table's range when the table is on this sheet.
-fn formula_reading(text: &str, sheet: &str, name: &str, own: Option<SheetBox>) -> gostd::Result<Option<String>> {
+fn formula_reading(
+    text: &str,
+    sheet: &str,
+    name: &str,
+    own: Option<SheetBox>,
+) -> gostd::Result<Option<String>> {
     let hit = Rc::new(RefCell::new(None));
     let (found, sheet, name) = (hit.clone(), sheet.to_string(), name.to_string());
     let row = move |row: &xlsx_sheet::Row| {
         for c in &row.cells {
-            let cell = SheetBox { r1: c.row, c1: c.col, r2: c.row, c2: c.col };
-            if c.f.present && !c.f.text.is_empty() && reads_table(&c.f.text, &name, own.is_some_and(|own| own.meets(cell))) {
+            let cell = SheetBox {
+                r1: c.row,
+                c1: c.col,
+                r2: c.row,
+                c2: c.col,
+            };
+            if c.f.present
+                && !c.f.text.is_empty()
+                && reads_table(&c.f.text, &name, own.is_some_and(|own| own.meets(cell)))
+            {
                 *found.borrow_mut() = Some(xlsx_model::cell(&sheet, c.row, c.col));
                 return Err(xlsx_sheet::err_stop_rows());
             }
         }
         Ok(())
     };
-    let opt = xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() };
+    let opt = xlsx_sheet::ScanOptions {
+        from: 1,
+        to: xlsx_formula::MAX_ROWS,
+        row: Some(Rc::new(row)),
+        ..Default::default()
+    };
     xlsx_sheet::scan(text, &opt)?;
     Ok(hit.take())
 }
@@ -246,7 +360,11 @@ pub(crate) fn ext_formulas_read(ext: &str, name: &str) -> bool {
             let Ok((content_end, end)) = xmlscan::element_end(ext, tok) else {
                 return true;
             };
-            if reads_table(&xmlscan::decode_text(span(ext, tok.end, content_end)), name, false) {
+            if reads_table(
+                &xmlscan::decode_text(span(ext, tok.end, content_end)),
+                name,
+                false,
+            ) {
                 return true;
             }
             i = end;
@@ -261,17 +379,27 @@ mod tests {
 
     #[test]
     fn auto_filter_of_a_table_part() {
-        let text = |inner: &str| format!("<?xml version=\"1.0\"?>\n<table id=\"1\">{inner}<tableColumns/></table>");
-        assert_eq!(table_auto_filter_xml(&text(r#"<autoFilter ref="A1:B2"/>"#)), Some(r#"<autoFilter ref="A1:B2"/>"#));
+        let text = |inner: &str| {
+            format!("<?xml version=\"1.0\"?>\n<table id=\"1\">{inner}<tableColumns/></table>")
+        };
+        assert_eq!(
+            table_auto_filter_xml(&text(r#"<autoFilter ref="A1:B2"/>"#)),
+            Some(r#"<autoFilter ref="A1:B2"/>"#)
+        );
         let open = r#"<x:autoFilter ref="A1:B2"><x:filterColumn colId="0"/></x:autoFilter>"#;
         assert_eq!(table_auto_filter_xml(&text(open)), Some(open));
-        assert_eq!(table_auto_filter_xml(&text("<extLst><autoFilter/></extLst>")), None);
+        assert_eq!(
+            table_auto_filter_xml(&text("<extLst><autoFilter/></extLst>")),
+            None
+        );
         assert_eq!(table_auto_filter_xml(""), None);
     }
 
     #[test]
     fn extension_list_formulas() {
-        let ext = |f: &str| format!("<extLst><ext><x14:cfRule><xm:f>{f}</xm:f></x14:cfRule></ext></extLst>");
+        let ext = |f: &str| {
+            format!("<extLst><ext><x14:cfRule><xm:f>{f}</xm:f></x14:cfRule></ext></extLst>")
+        };
         assert!(ext_formulas_read(&ext("SUM(sales[Qty])&gt;1"), "Sales"));
         assert!(!ext_formulas_read(&ext("SUM(Sales2[Qty])"), "Sales"));
         assert!(!ext_formulas_read(&ext("A1"), "Sales"));

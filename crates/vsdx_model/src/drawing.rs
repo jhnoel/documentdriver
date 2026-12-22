@@ -45,7 +45,11 @@ pub struct Seg {
 impl Seg {
     /// End returns the point a segment ends at.
     pub fn end(self) -> Pt {
-        if self.op == b'C' { self.p[2] } else { self.p[0] }
+        if self.op == b'C' {
+            self.p[2]
+        } else {
+            self.p[0]
+        }
     }
 }
 
@@ -59,13 +63,22 @@ pub(crate) const MAX_DRAW_ROWS: usize = 4096;
 /// a value is the cell's cached V (the value Visio last computed), never
 /// a formula evaluated here. A shape whose transform cannot be read
 /// draws nothing, with a note.
-pub(crate) fn drawing_of(o: &Object, r: &Resolver, s: &Shape, t: &ShapeTransform, f: Frame, page_h: f64) {
+pub(crate) fn drawing_of(
+    o: &Object,
+    r: &Resolver,
+    s: &Shape,
+    t: &ShapeTransform,
+    f: Frame,
+    page_h: f64,
+) {
     let d = Rc::new(Drawing::default());
     o.draw.replace(Some(d.clone()));
     let t = match t {
         Ok(t) => t,
         Err(missing) => {
-            d.notes.borrow_mut().push(format!("not drawn: {missing} not derived"));
+            d.notes
+                .borrow_mut()
+                .push(format!("not drawn: {missing} not derived"));
             return;
         }
     };
@@ -73,12 +86,32 @@ pub(crate) fn drawing_of(o: &Object, r: &Resolver, s: &Shape, t: &ShapeTransform
     let mut rows = r.rows(Some(s), vsdx_vsd::SECTION_GEOMETRY);
     if rows.len() > MAX_DRAW_ROWS {
         rows.truncate(MAX_DRAW_ROWS);
-        d.notes.borrow_mut().push("geometry cut at 4096 rows".into());
+        d.notes
+            .borrow_mut()
+            .push("geometry cut at 4096 rows".into());
     }
-    let mut keys: Vec<Key> = rows.into_iter().map(|row| row.key).filter(|k| k.row_ix >= 0).collect();
+    let mut keys: Vec<Key> = rows
+        .into_iter()
+        .map(|row| row.key)
+        .filter(|k| k.row_ix >= 0)
+        .collect();
     keys.sort_by_key(|k| (k.section_ix, k.row_ix));
-    let sheets = [s.sheet.borrow().clone(), r.master_shape(Some(s)).and_then(|ms| ms.sheet.borrow().clone())];
-    let mut g = GeomWalker { r, s, sheets, t, m, d: &d, cur: Pt::default(), has: false, seg: Vec::new() };
+    let sheets = [
+        s.sheet.borrow().clone(),
+        r.master_shape(Some(s))
+            .and_then(|ms| ms.sheet.borrow().clone()),
+    ];
+    let mut g = GeomWalker {
+        r,
+        s,
+        sheets,
+        t,
+        m,
+        d: &d,
+        cur: Pt::default(),
+        has: false,
+        seg: Vec::new(),
+    };
     for section in keys.chunk_by(|a, b| a.section_ix == b.section_ix) {
         g.section(section[0].section_ix, section);
     }
@@ -117,7 +150,9 @@ impl GeomWalker<'_> {
             cell: name.into(),
             ..Key::default()
         };
-        self.r.cell(Some(self.s), &k).is_some_and(|(c, _)| formats_is_on(&c.v))
+        self.r
+            .cell(Some(self.s), &k)
+            .is_some_and(|(c, _)| formats_is_on(&c.v))
     }
 }
 
@@ -171,7 +206,10 @@ impl GeomWalker<'_> {
 
     /// moveTo starts a subpath at p (local inches).
     pub(crate) fn move_to(&mut self, p: Pt) {
-        self.seg.push(Seg { op: b'M', p: [self.m.apply(p), Pt::default(), Pt::default()] });
+        self.seg.push(Seg {
+            op: b'M',
+            p: [self.m.apply(p), Pt::default(), Pt::default()],
+        });
         self.cur = p;
         self.has = true;
     }
@@ -182,7 +220,10 @@ impl GeomWalker<'_> {
         if !self.has {
             self.move_to(Pt::default());
         }
-        self.seg.push(Seg { op: b'L', p: [self.m.apply(p), Pt::default(), Pt::default()] });
+        self.seg.push(Seg {
+            op: b'L',
+            p: [self.m.apply(p), Pt::default(), Pt::default()],
+        });
         self.cur = p;
     }
 
@@ -191,7 +232,10 @@ impl GeomWalker<'_> {
         if !self.has {
             self.move_to(Pt::default());
         }
-        self.seg.push(Seg { op: b'C', p: [self.m.apply(c1), self.m.apply(c2), self.m.apply(p)] });
+        self.seg.push(Seg {
+            op: b'C',
+            p: [self.m.apply(c1), self.m.apply(c2), self.m.apply(p)],
+        });
         self.cur = p;
     }
 
@@ -205,9 +249,22 @@ impl GeomWalker<'_> {
 
     /// pair returns two row cells as a point, scaled by the shape's size
     /// when rel, reporting whether both are derived.
-    pub(crate) fn pair(&self, k: &Key, x_name: &'static str, y_name: &'static str, rel: bool) -> Option<Pt> {
+    pub(crate) fn pair(
+        &self,
+        k: &Key,
+        x_name: &'static str,
+        y_name: &'static str,
+        rel: bool,
+    ) -> Option<Pt> {
         let (x, y) = (self.cell(k, x_name)?, self.cell(k, y_name)?);
-        Some(if rel { Pt { x: x * self.t.width, y: y * self.t.height } } else { Pt { x, y } })
+        Some(if rel {
+            Pt {
+                x: x * self.t.width,
+                y: y * self.t.height,
+            }
+        } else {
+            Pt { x, y }
+        })
     }
 
     /// row draws one Geometry row of type typ.
@@ -278,7 +335,10 @@ impl GeomWalker<'_> {
 
 /// lerp returns a + (b-a)*t.
 pub(crate) fn lerp(a: Pt, b: Pt, t: f64) -> Pt {
-    Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+    Pt {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+    }
 }
 
 impl GeomWalker<'_> {
@@ -294,10 +354,19 @@ impl GeomWalker<'_> {
             self.line_to(p);
             return;
         }
-        let mid = Pt { x: (p0.x + p.x) / 2.0, y: (p0.y + p.y) / 2.0 };
+        let mid = Pt {
+            x: (p0.x + p.x) / 2.0,
+            y: (p0.y + p.y) / 2.0,
+        };
         // The right-hand normal in a y-up space.
         let (nx, ny) = (dy / chord, -dx / chord);
-        self.arc3(Pt { x: mid.x + nx * bow, y: mid.y + ny * bow }, p);
+        self.arc3(
+            Pt {
+                x: mid.x + nx * bow,
+                y: mid.y + ny * bow,
+            },
+            p,
+        );
     }
 
     /// ellipticalArcTo draws Visio's EllipticalArcTo: an arc of the ellipse
@@ -368,7 +437,16 @@ impl GeomWalker<'_> {
         let k = 4.0 / 3.0 * tan(step / 4.0);
         let at = |t: f64| {
             let (s, c) = sincos(t);
-            (Pt { x: o.x + rad * c, y: o.y + rad * s }, Pt { x: -rad * s, y: rad * c })
+            (
+                Pt {
+                    x: o.x + rad * c,
+                    y: o.y + rad * s,
+                },
+                Pt {
+                    x: -rad * s,
+                    y: rad * c,
+                },
+            )
         };
         for i in 0..n {
             let (pa, da) = at(t0 + step * i as f64);
@@ -377,8 +455,14 @@ impl GeomWalker<'_> {
                 pb = end;
             }
             self.cubic_to(
-                Pt { x: pa.x + k * da.x, y: pa.y + k * da.y },
-                Pt { x: pb.x - k * db.x, y: pb.y - k * db.y },
+                Pt {
+                    x: pa.x + k * da.x,
+                    y: pa.y + k * da.y,
+                },
+                Pt {
+                    x: pb.x - k * db.x,
+                    y: pb.y - k * db.y,
+                },
                 pb,
             );
         }
@@ -388,7 +472,14 @@ impl GeomWalker<'_> {
     /// two conjugate semi-diameters, as four cubic Béziers (exact under the
     /// affine map from the unit circle).
     pub(crate) fn ellipse(&mut self, c: Pt, a: Pt, b: Pt) {
-        let m = Affine { a: a.x - c.x, b: a.y - c.y, c: b.x - c.x, d: b.y - c.y, e: c.x, f: c.y };
+        let m = Affine {
+            a: a.x - c.x,
+            b: a.y - c.y,
+            c: b.x - c.x,
+            d: b.y - c.y,
+            e: c.x,
+            f: c.y,
+        };
         let saved = self.m;
         self.m = m.then(saved);
         let start = Pt { x: 1.0, y: 0.0 };

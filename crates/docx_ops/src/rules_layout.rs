@@ -2,15 +2,19 @@ use crate::*;
 use std::rc::Rc;
 
 /// sectionBreaks are the section break types the layout ops write.
-pub(crate) static SECTION_BREAKS: &[&str] = &["nextPage", "continuous", "oddPage", "evenPage", "nextColumn"];
+pub(crate) static SECTION_BREAKS: &[&str] = &[
+    "nextPage",
+    "continuous",
+    "oddPage",
+    "evenPage",
+    "nextColumn",
+];
 
 /// sectioned is an op with a section address (optional in
 /// section.set_first_page only).
-pub(crate) trait Sectioned {
-}
+pub(crate) trait Sectioned {}
 
-impl<T: Sectioned> Sectioned for Rc<T> {
-}
+impl<T: Sectioned> Sectioned for Rc<T> {}
 
 /// sectionOf returns the section address held by section specs, or nil.
 pub(crate) fn section_of(s: &dyn std::any::Any) -> Option<&SectionAddress> {
@@ -49,24 +53,44 @@ pub(crate) fn bad_section(at: Option<&SectionAddress>) -> bool {
 
 /// sectionRules is the one check of the header, footer and first-page ops.
 pub(crate) fn section_rules<T: 'static + Sectioned>(example: &str) -> Vec<Rule> {
-    vec![rule(SECTION_MSG, "at", |t: &T| bad_section(section_of(t)), example)]
+    vec![rule(
+        SECTION_MSG,
+        "at",
+        |t: &T| bad_section(section_of(t)),
+        example,
+    )]
 }
 
 pub(crate) fn set_header_rules() -> Vec<Rule> {
-    let mut rules = section_rules::<SetHeader>(r#"{"op":"header.set","at":"section:0","html":"<p>x</p>"}"#);
-    rules.push(delete_rule(false, |h: &SetHeader| h.delete.clone(), r#"{"op":"header.set","at":"section:1","html":"<p>x</p>","delete":["0000000A/opaque:0"]}"#));
+    let mut rules =
+        section_rules::<SetHeader>(r#"{"op":"header.set","at":"section:0","html":"<p>x</p>"}"#);
+    rules.push(delete_rule(
+        false,
+        |h: &SetHeader| h.delete.clone(),
+        r#"{"op":"header.set","at":"section:1","html":"<p>x</p>","delete":["0000000A/opaque:0"]}"#,
+    ));
     rules
 }
 
 pub(crate) fn set_footer_rules() -> Vec<Rule> {
-    let mut rules = section_rules::<SetFooter>(r#"{"op":"footer.set","at":"section:0","html":"<p>x</p>"}"#);
-    rules.push(delete_rule(false, |f: &SetFooter| f.delete.clone(), r#"{"op":"footer.set","at":"section:1","html":"<p>x</p>","delete":["0000000A/opaque:0"]}"#));
+    let mut rules =
+        section_rules::<SetFooter>(r#"{"op":"footer.set","at":"section:0","html":"<p>x</p>"}"#);
+    rules.push(delete_rule(
+        false,
+        |f: &SetFooter| f.delete.clone(),
+        r#"{"op":"footer.set","at":"section:1","html":"<p>x</p>","delete":["0000000A/opaque:0"]}"#,
+    ));
     rules
 }
 
 pub(crate) fn set_page_margins_rules() -> Vec<Rule> {
     vec![
-        rule(SECTION_MSG, "at", |m: &SetPageMargins| bad_section(m.at.as_ref()), r#"{"op":"section.set_margins","at":"section:0","top":72}"#),
+        rule(
+            SECTION_MSG,
+            "at",
+            |m: &SetPageMargins| bad_section(m.at.as_ref()),
+            r#"{"op":"section.set_margins","at":"section:0","top":72}"#,
+        ),
         rule_x(
             MARGIN_MSG,
             |m: &SetPageMargins| {
@@ -79,14 +103,23 @@ pub(crate) fn set_page_margins_rules() -> Vec<Rule> {
                     (&m.footer, "footer"),
                     (&m.gutter, "gutter"),
                 ];
-                margins.iter().find(|(v, _)| over_length(v.as_ref())).map(|(_, local)| fault(MARGIN_MSG, *local))
+                margins
+                    .iter()
+                    .find(|(v, _)| over_length(v.as_ref()))
+                    .map(|(_, local)| fault(MARGIN_MSG, *local))
             },
             r#"{"op":"section.set_margins","at":"section:1","top":1600}"#,
         ),
         rule(
             "section.set_margins requires a margin",
             "",
-            |m: &SetPageMargins| [&m.top, &m.right, &m.bottom, &m.left, &m.header, &m.footer, &m.gutter].iter().all(|v| v.is_none()),
+            |m: &SetPageMargins| {
+                [
+                    &m.top, &m.right, &m.bottom, &m.left, &m.header, &m.footer, &m.gutter,
+                ]
+                .iter()
+                .all(|v| v.is_none())
+            },
             r#"{"op":"section.set_margins","at":"section:1"}"#,
         ),
     ]
@@ -116,18 +149,22 @@ pub(crate) fn set_section_boundary_rules() -> Vec<Rule> {
 pub(crate) const MAX_LENGTH: i64 = 31680;
 
 /// The messages of the length bounds.
-pub(crate) const SPACING_MSG: &str = "space_before and space_after must be between 0 and 1584 points";
+pub(crate) const SPACING_MSG: &str =
+    "space_before and space_after must be between 0 and 1584 points";
 
-pub(crate) const INDENT_MSG: &str = "indent_left, indent_right and first_line_indent must be between -1584 and 1584 points";
+pub(crate) const INDENT_MSG: &str =
+    "indent_left, indent_right and first_line_indent must be between -1584 and 1584 points";
 
 /// The limit of a multiple is maxLength in 240ths of a line.
-pub(crate) const LINE_SPACING_MSG: &str = "an exact or at_least line_spacing must be between 0 and 1584 points";
+pub(crate) const LINE_SPACING_MSG: &str =
+    "an exact or at_least line_spacing must be between 0 and 1584 points";
 
 pub(crate) const LINE_MULTIPLE_MSG: &str = "a multiple line_spacing must be greater than 0 (at least 1/240, what a document stores) and at most 132 lines";
 
 pub(crate) const MARGIN_MSG: &str = "page margins must be between 0 and 1584 points";
 
-pub(crate) const FONT_SIZE_MSG: &str = "font_size must be a multiple of 0.5 between 1 and 1638 points";
+pub(crate) const FONT_SIZE_MSG: &str =
+    "font_size must be a multiple of 0.5 between 1 and 1638 points";
 
 /// overLength reports whether points are present and longer than Word's
 /// largest length.
@@ -161,7 +198,12 @@ pub(crate) fn bad_length(p: Option<&Points>) -> bool {
 
 pub(crate) fn set_section_layout_rules() -> Vec<Rule> {
     vec![
-        rule(SECTION_MSG, "at", |l: &SetSectionLayout| bad_section(l.at.as_ref()), r#"{"op":"section.set_layout","at":"1","orientation":"landscape"}"#),
+        rule(
+            SECTION_MSG,
+            "at",
+            |l: &SetSectionLayout| bad_section(l.at.as_ref()),
+            r#"{"op":"section.set_layout","at":"1","orientation":"landscape"}"#,
+        ),
         rule(
             "page_size must be letter/legal/a4/a3/a5",
             "page_size",
@@ -171,7 +213,9 @@ pub(crate) fn set_section_layout_rules() -> Vec<Rule> {
         rule(
             "page_size conflicts with width/height",
             "page_size",
-            |l: &SetSectionLayout| l.page_size.is_some() && (l.width.is_some() || l.height.is_some()),
+            |l: &SetSectionLayout| {
+                l.page_size.is_some() && (l.width.is_some() || l.height.is_some())
+            },
             r#"{"op":"section.set_layout","page_size":"a4","width":595,"height":842}"#,
         ),
         rule_x(
@@ -223,7 +267,9 @@ pub(crate) fn set_section_layout_rules() -> Vec<Rule> {
                 if ws.is_empty() || ws.len() > 45 {
                     return Some(fault(msg, "column_widths"));
                 }
-                ws.iter().position(|w| bad_length(Some(w))).map(|i| fault(msg, format!("column_widths[{i}]")))
+                ws.iter()
+                    .position(|w| bad_length(Some(w)))
+                    .map(|i| fault(msg, format!("column_widths[{i}]")))
             },
             r#"{"op":"section.set_layout","column_widths":[200,0]}"#,
         ),
@@ -242,7 +288,18 @@ pub(crate) fn set_section_layout_rules() -> Vec<Rule> {
         rule(
             "unsupported page_number_format",
             "page_number_format",
-            |l: &SetSectionLayout| not_one_of(&l.page_number_format, &["decimal", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter"]),
+            |l: &SetSectionLayout| {
+                not_one_of(
+                    &l.page_number_format,
+                    &[
+                        "decimal",
+                        "upperRoman",
+                        "lowerRoman",
+                        "upperLetter",
+                        "lowerLetter",
+                    ],
+                )
+            },
             r#"{"op":"section.set_layout","page_number_format":"roman"}"#,
         ),
         rule(
@@ -260,7 +317,9 @@ pub(crate) fn set_section_layout_rules() -> Vec<Rule> {
         rule(
             "page_number_start conflicts with page_number_continue",
             "page_number_start",
-            |l: &SetSectionLayout| l.page_number_start.is_some() && is_true(l.page_number_continue.as_ref()),
+            |l: &SetSectionLayout| {
+                l.page_number_start.is_some() && is_true(l.page_number_continue.as_ref())
+            },
             r#"{"op":"section.set_layout","page_number_start":3,"page_number_continue":true}"#,
         ),
         rule(

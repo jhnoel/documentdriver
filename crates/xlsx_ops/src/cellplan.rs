@@ -63,11 +63,22 @@ pub struct CellWrite {
 /// decoder validated it). DateFormat: 14 for Date, 22 for DateTime, 21
 /// for Time when NumFmt is not Date, DateTime or Time.
 pub fn plan_cell(f: &CellFacts, v: &CellValue) -> std::result::Result<CellWrite, gostd::Error> {
-    let refused = |detail: String| Rejection { detail: detail.clone(), ..refuse(cli::CODE_OPERATION_FAILED, "", format!("cannot write inside {detail}")) };
+    let refused = |detail: String| Rejection {
+        detail: detail.clone(),
+        ..refuse(
+            cli::CODE_OPERATION_FAILED,
+            "",
+            format!("cannot write inside {detail}"),
+        )
+    };
     for a in &f.anchors {
         let (r1, c1, r2, c2) = a.ref_.bounds();
         if (r1 != r2 || c1 != c2) && a.ref_.contains(f.row, f.col) {
-            let kind = if a.type_ == FormulaType::DataTable { "a data table" } else { "an array formula" };
+            let kind = if a.type_ == FormulaType::DataTable {
+                "a data table"
+            } else {
+                "an array formula"
+            };
             return Err(refused(format!("{kind} at {}", a.ref_.string())).into());
         }
     }
@@ -78,23 +89,64 @@ pub fn plan_cell(f: &CellFacts, v: &CellValue) -> std::result::Result<CellWrite,
         }
     }
     let raw = &f.raw.f;
-    let unshare = f.exists && raw.present && raw.type_ == FormulaType::Shared && !raw.text.is_empty();
-    let mut w = CellWrite { style: f.style, unshare, ..CellWrite::default() };
+    let unshare =
+        f.exists && raw.present && raw.type_ == FormulaType::Shared && !raw.text.is_empty();
+    let mut w = CellWrite {
+        style: f.style,
+        unshare,
+        ..CellWrite::default()
+    };
     match v.kind {
         ValueKind::Empty => w.clear = true,
-        ValueKind::Number => w.content = Content { kind: ContentKind::ContentNumber, num: v.num, ..Content::default() },
-        ValueKind::String => w.content = Content { kind: ContentKind::ContentString, text: v.text.clone(), ..Content::default() },
-        ValueKind::Bool => w.content = Content { kind: ContentKind::ContentBool, bool: v.bool, ..Content::default() },
-        ValueKind::Error => w.content = Content { kind: ContentKind::ContentError, text: v.text.clone(), ..Content::default() },
+        ValueKind::Number => {
+            w.content = Content {
+                kind: ContentKind::ContentNumber,
+                num: v.num,
+                ..Content::default()
+            }
+        }
+        ValueKind::String => {
+            w.content = Content {
+                kind: ContentKind::ContentString,
+                text: v.text.clone(),
+                ..Content::default()
+            }
+        }
+        ValueKind::Bool => {
+            w.content = Content {
+                kind: ContentKind::ContentBool,
+                bool: v.bool,
+                ..Content::default()
+            }
+        }
+        ValueKind::Error => {
+            w.content = Content {
+                kind: ContentKind::ContentError,
+                text: v.text.clone(),
+                ..Content::default()
+            }
+        }
         ValueKind::Date | ValueKind::DateTime | ValueKind::Time => {
             if !f.has_styles {
-                let r = refuse(cli::CODE_UNREADABLE_TARGET, "", "cannot write a date or time without styles");
-                return Err(Rejection { detail: "the workbook has no styles part".into(), ..r }.into());
+                let r = refuse(
+                    cli::CODE_UNREADABLE_TARGET,
+                    "",
+                    "cannot write a date or time without styles",
+                );
+                return Err(Rejection {
+                    detail: "the workbook has no styles part".into(),
+                    ..r
+                }
+                .into());
             }
             let Some(serial) = xlsx_numfmt::to_serial(&v.text, f.date1904) else {
                 gostd::bail!("invalid date or time {}", gostd::fmt::q(&v.text));
             };
-            w.content = Content { kind: ContentKind::ContentNumber, num: serial, ..Content::default() };
+            w.content = Content {
+                kind: ContentKind::ContentNumber,
+                num: serial,
+                ..Content::default()
+            };
             if !matches!(f.num_fmt, Kind::Date | Kind::DateTime | Kind::Time) {
                 w.date_format = match v.kind {
                     ValueKind::Date => 14,
@@ -104,8 +156,13 @@ pub fn plan_cell(f: &CellFacts, v: &CellValue) -> std::result::Result<CellWrite,
             }
         }
         ValueKind::Formula => {
-            let formula = xlsx_formula::store(&v.text).map_err(|e| gostd::errorf!(wrap e; "store formula: {e}"))?;
-            w.content = Content { kind: ContentKind::ContentFormula, formula, ..Content::default() };
+            let formula = xlsx_formula::store(&v.text)
+                .map_err(|e| gostd::errorf!(wrap e; "store formula: {e}"))?;
+            w.content = Content {
+                kind: ContentKind::ContentFormula,
+                formula,
+                ..Content::default()
+            };
         }
     }
     Ok(w)
@@ -117,30 +174,98 @@ mod tests {
     use xlsx_formula::{FormulaCell, Range};
 
     fn area(r1: i64, c1: i64, r2: i64, c2: i64) -> Range {
-        let at = |row, col| FormulaCell { row, col, ..Default::default() };
-        Range { from: at(r1, c1), to: at(r2, c2), ..Default::default() }
+        let at = |row, col| FormulaCell {
+            row,
+            col,
+            ..Default::default()
+        };
+        Range {
+            from: at(r1, c1),
+            to: at(r2, c2),
+            ..Default::default()
+        }
     }
 
     fn base() -> CellFacts {
-        CellFacts { row: 2, col: 2, style: 3, has_styles: true, ..CellFacts::default() }
+        CellFacts {
+            row: 2,
+            col: 2,
+            style: 3,
+            has_styles: true,
+            ..CellFacts::default()
+        }
     }
 
     #[test]
     fn contents() {
-        let number = |n| Content { kind: ContentKind::ContentNumber, num: n, ..Content::default() };
-        let text = |kind, s: &str| Content { kind, text: s.into(), ..Content::default() };
-        let write = |date_format, content| CellWrite { style: 3, date_format, content, ..CellWrite::default() };
-        let dated = CellFacts { num_fmt: Kind::DateTime, ..base() };
-        let mac = CellFacts { date1904: true, ..base() };
-        let concat = Content { kind: ContentKind::ContentFormula, formula: "_xlfn.concat(A1,B1)".into(), ..Content::default() };
+        let number = |n| Content {
+            kind: ContentKind::ContentNumber,
+            num: n,
+            ..Content::default()
+        };
+        let text = |kind, s: &str| Content {
+            kind,
+            text: s.into(),
+            ..Content::default()
+        };
+        let write = |date_format, content| CellWrite {
+            style: 3,
+            date_format,
+            content,
+            ..CellWrite::default()
+        };
+        let dated = CellFacts {
+            num_fmt: Kind::DateTime,
+            ..base()
+        };
+        let mac = CellFacts {
+            date1904: true,
+            ..base()
+        };
+        let concat = Content {
+            kind: ContentKind::ContentFormula,
+            formula: "_xlfn.concat(A1,B1)".into(),
+            ..Content::default()
+        };
         for (f, v, want) in [
             (base(), num(2.0), write(0, number(2.0))),
-            (base(), str(""), write(0, text(ContentKind::ContentString, ""))),
-            (base(), err("#N/A"), write(0, text(ContentKind::ContentError, "#N/A"))),
-            (base(), boolean(true), write(0, Content { kind: ContentKind::ContentBool, bool: true, ..Content::default() })),
-            (base(), null(), CellWrite { clear: true, style: 3, ..CellWrite::default() }),
+            (
+                base(),
+                str(""),
+                write(0, text(ContentKind::ContentString, "")),
+            ),
+            (
+                base(),
+                err("#N/A"),
+                write(0, text(ContentKind::ContentError, "#N/A")),
+            ),
+            (
+                base(),
+                boolean(true),
+                write(
+                    0,
+                    Content {
+                        kind: ContentKind::ContentBool,
+                        bool: true,
+                        ..Content::default()
+                    },
+                ),
+            ),
+            (
+                base(),
+                null(),
+                CellWrite {
+                    clear: true,
+                    style: 3,
+                    ..CellWrite::default()
+                },
+            ),
             (base(), date_of("2024-03-01"), write(14, number(45352.0))),
-            (base(), date_of("2024-03-01T12:00:00"), write(22, number(45352.5))),
+            (
+                base(),
+                date_of("2024-03-01T12:00:00"),
+                write(22, number(45352.5)),
+            ),
             (base(), time_of("06:00:00"), write(21, number(0.25))),
             (dated, date_of("2024-03-01"), write(0, number(45352.0))),
             (mac, date_of("1904-01-02"), write(14, number(1.0))),
@@ -152,30 +277,76 @@ mod tests {
 
     #[test]
     fn shared_masters_are_unshared() {
-        let mut f = CellFacts { exists: true, ..base() };
-        f.raw.f = xlsx_sheet::Formula { present: true, type_: FormulaType::Shared, text: "A2".into(), siok: true, ..Default::default() };
+        let mut f = CellFacts {
+            exists: true,
+            ..base()
+        };
+        f.raw.f = xlsx_sheet::Formula {
+            present: true,
+            type_: FormulaType::Shared,
+            text: "A2".into(),
+            siok: true,
+            ..Default::default()
+        };
         assert!(plan_cell(&f, &num(1.0)).unwrap().unshare);
     }
 
     #[test]
     fn refusals() {
         let refused = |f: &CellFacts, v: &CellValue| {
-            let r = plan_cell(f, v).unwrap_err().downcast_ref::<Rejection>().unwrap().clone();
+            let r = plan_cell(f, v)
+                .unwrap_err()
+                .downcast_ref::<Rejection>()
+                .unwrap()
+                .clone();
             assert_eq!(r.field, "");
             (r.code, r.detail)
         };
-        let anchor = |type_| vec![xlsx_sheet::Anchor { row: 1, col: 2, ref_: area(1, 2, 3, 2), type_, ..Default::default() }];
-        let table = |ref_| vec![xlsx_edit::TableRef { name: "T".into(), ref_, header_rows: 1, ..Default::default() }];
+        let anchor = |type_| {
+            vec![xlsx_sheet::Anchor {
+                row: 1,
+                col: 2,
+                ref_: area(1, 2, 3, 2),
+                type_,
+                ..Default::default()
+            }]
+        };
+        let table = |ref_| {
+            vec![xlsx_edit::TableRef {
+                name: "T".into(),
+                ref_,
+                header_rows: 1,
+                ..Default::default()
+            }]
+        };
         let failed = |detail: &str| (cli::CODE_OPERATION_FAILED.to_string(), detail.to_string());
-        let f = CellFacts { anchors: anchor(FormulaType::Array), ..base() };
+        let f = CellFacts {
+            anchors: anchor(FormulaType::Array),
+            ..base()
+        };
         assert_eq!(refused(&f, &num(1.0)), failed("an array formula at B1:B3"));
-        let f = CellFacts { anchors: anchor(FormulaType::DataTable), ..base() };
+        let f = CellFacts {
+            anchors: anchor(FormulaType::DataTable),
+            ..base()
+        };
         assert_eq!(refused(&f, &null()), failed("a data table at B1:B3"));
-        let f = CellFacts { tables: table(area(2, 1, 5, 3)), ..base() };
+        let f = CellFacts {
+            tables: table(area(2, 1, 5, 3)),
+            ..base()
+        };
         assert_eq!(refused(&f, &num(1.0)), failed("the header of table T"));
-        let f = CellFacts { tables: table(area(1, 1, 5, 3)), ..base() };
+        let f = CellFacts {
+            tables: table(area(1, 1, 5, 3)),
+            ..base()
+        };
         assert!(plan_cell(&f, &num(1.0)).is_ok());
-        let f = CellFacts { has_styles: false, ..base() };
-        assert_eq!(refused(&f, &date_of("2024-03-01")).0, cli::CODE_UNREADABLE_TARGET);
+        let f = CellFacts {
+            has_styles: false,
+            ..base()
+        };
+        assert_eq!(
+            refused(&f, &date_of("2024-03-01")).0,
+            cli::CODE_UNREADABLE_TARGET
+        );
     }
 }
