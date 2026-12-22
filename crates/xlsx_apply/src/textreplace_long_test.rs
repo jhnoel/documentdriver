@@ -46,7 +46,7 @@ fn text_replace_cell_limit() {
         };
         replaced(&rows, &[], op)
     };
-    let refused = || Err(("invalid_operation".to_string(), "ops[0].with".to_string()));
+    let refused = || Err(("operation_failed".to_string(), "ops[0].with".to_string()));
     // 100 times 327 units.
     let fits = "\u{1F600}".repeat((xlsx_model::MAX_TEXT as usize - 67) / 200) + "b";
     assert!(run(fits.clone(), None).unwrap().contains(&fits));

@@ -73,8 +73,8 @@ impl TextReplace {
     ///     11).
     ///   - A cell in a table's header row that would change is
     ///     operation_failed (decision 13).
-    ///   - A cell whose text would grow past model.MaxText is
-    ///     invalid_operation (path with), known from the lengths before the
+    ///   - A cell whose text would be longer than model.MaxText is
+    ///     operation_failed (path with), known from the lengths before the
     ///     text is built.
     ///   - Changed: each changed cell, as a one-cell range.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
@@ -187,10 +187,19 @@ impl TextReplace {
                 (TextOf::Shared(_), None) => continue,
             };
             let n = if self.all { c.count as i64 } else { 1 };
-            if with > selected && units(&was) + n * (with - selected) > xlsx_model::MAX_TEXT {
-                let limit = xlsx_model::MAX_TEXT;
-                let msg = format!("the replaced text exceeds the cell limit of {limit} characters");
-                return Err(refuse(cli::CODE_INVALID_OPERATION, "with", msg).into());
+            if self.with != self.select
+                && units(&was) + n * (with - selected) > xlsx_model::MAX_TEXT
+            {
+                let cell = xlsx_model::cell(&s.name(), c.row, c.col);
+                return Err(Rejection {
+                    detail: format!("over {} UTF-16 units at {cell}", xlsx_model::MAX_TEXT),
+                    ..refuse(
+                        cli::CODE_OPERATION_FAILED,
+                        "with",
+                        "the text would be longer than a cell holds",
+                    )
+                }
+                .into());
             }
             let text = if self.all {
                 was.replace(&self.select, &self.with)
@@ -203,18 +212,6 @@ impl TextReplace {
             };
             if text == was {
                 continue;
-            }
-            if xlsx_model::text_len(&text, xlsx_model::MAX_TEXT) > xlsx_model::MAX_TEXT {
-                let cell = xlsx_model::cell(&s.name(), c.row, c.col);
-                return Err(Rejection {
-                    detail: format!("over {} UTF-16 units at {cell}", xlsx_model::MAX_TEXT),
-                    ..refuse(
-                        cli::CODE_OPERATION_FAILED,
-                        "with",
-                        "the text would be longer than a cell holds",
-                    )
-                }
-                .into());
             }
             for a in anchors.iter() {
                 let (r1, c1, r2, c2) = a.ref_.bounds();

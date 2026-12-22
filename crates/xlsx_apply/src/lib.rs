@@ -40,8 +40,6 @@ pub(crate) use rebase::*;
 pub(crate) use recalc::*;
 pub(crate) use xfdangling::*;
 #[cfg(test)]
-mod defects_test;
-#[cfg(test)]
 mod bookentries_test;
 #[cfg(test)]
 mod character_references_test;
@@ -57,6 +55,8 @@ mod comments_ids_test;
 mod comments_shared_test;
 #[cfg(test)]
 mod damaged_books_test;
+#[cfg(test)]
+mod defects_test;
 #[cfg(test)]
 mod hyperlinks_dollar_test;
 #[cfg(test)]
