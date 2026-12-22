@@ -98,7 +98,11 @@ func (v *view) strokes(ob *model.Object, d *model.Drawing) {
 	if l.Dash != "" {
 		attrs = append(attrs, [2]string{"data-dash", l.Dash})
 	}
-	v.add(render.Item{Kind: render.StrokeItem, Path: render.Dash(polys, pattern), Color: color, Width: w, Attrs: attrs})
+	path, cut := render.Dash(polys, pattern)
+	if cut {
+		v.note("line pattern " + l.Dash + " drawn solid: the line is too long to dash")
+	}
+	v.add(render.Item{Kind: render.StrokeItem, Path: path, Color: color, Width: w, Attrs: attrs})
 	for _, it := range heads {
 		v.add(it)
 	}

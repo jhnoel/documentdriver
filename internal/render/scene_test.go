@@ -30,7 +30,7 @@ func TestFlattenQuarterCircle(t *testing.T) {
 // TestDashLengths checks a 100 pt line dashed 6 on, 3 off: 12 dashes
 // starting at 0, each 6 long except the last (100 - 11*9 = 1).
 func TestDashLengths(t *testing.T) {
-	p := Dash([]Poly{{Pts: []geom.Pt{{}, {X: 100}}}}, []float64{6, 3})
+	p, _ := Dash([]Poly{{Pts: []geom.Pt{{}, {X: 100}}}}, []float64{6, 3})
 	var dashes [][2]float64
 	for i := 0; i+1 < len(p); i += 2 {
 		if p[i].Op != 'M' || p[i+1].Op != 'L' {
@@ -47,8 +47,18 @@ func TestDashLengths(t *testing.T) {
 			t.Errorf("dash %d = %v, want %v", i, d, want)
 		}
 	}
-	if whole := Dash([]Poly{{Pts: []geom.Pt{{}, {X: 100}}}}, nil); len(whole) != 2 {
+	if whole, _ := Dash([]Poly{{Pts: []geom.Pt{{}, {X: 100}}}}, nil); len(whole) != 2 {
 		t.Errorf("Dash with no pattern = %d segments, want the line whole (2)", len(whole))
+	}
+}
+
+// TestDashLongLine checks that a line too long to dash is drawn whole, as
+// cut, however far it goes.
+func TestDashLongLine(t *testing.T) {
+	for _, x := range []float64{1e7, 1e20, math.Inf(1)} {
+		if p, cut := Dash([]Poly{{Pts: []geom.Pt{{}, {X: x}}}}, []float64{6, 3}); !cut || len(p) != 2 {
+			t.Errorf("%v: %d segments, cut %v; want the line whole", x, len(p), cut)
+		}
 	}
 }
 

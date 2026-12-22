@@ -16,6 +16,10 @@ type Poly struct {
 // maxCurveSteps bounds the pieces one cubic is cut into.
 const maxCurveSteps = 256
 
+// MaxDashes bounds the pieces, on and off, Dash cuts one outline into: at
+// the finest pattern a line some hundred metres long.
+const MaxDashes = 1_000_000
+
 // Flatten turns p into polylines, cutting each cubic into straight
 // pieces no more than about tol from the curve (tol in the path's
 // units). A subpath without a move starts at the last point.
@@ -90,15 +94,19 @@ func appendCubic(pts []geom.Pt, p0, p1, p2, p3 geom.Pt, tol float64) []geom.Pt {
 // points, alternating on and off, starting on; an odd count repeats,
 // as SVG's stroke-dasharray does) and returns them as one path of open
 // subpaths. An empty pattern, or one of zero length, returns the
-// polylines whole. The pattern restarts at each subpath.
-func Dash(polys []Poly, pattern []float64) Path {
-	var out Path
+// polylines whole. The pattern restarts at each subpath. Polylines that
+// would need more than MaxDashes pieces are returned whole, and cut is
+// true.
+func Dash(polys []Poly, pattern []float64) (out Path, cut bool) {
 	if len(pattern)%2 == 1 {
 		pattern = append(slices.Clip(pattern), pattern...)
 	}
 	total := 0.0
 	for _, v := range pattern {
 		total += v
+	}
+	if total > 0 && length(polys)/total*float64(len(pattern)) > MaxDashes {
+		pattern, cut = nil, true
 	}
 	for _, pl := range polys {
 		pts := pl.Pts
@@ -142,7 +150,28 @@ func Dash(polys []Poly, pattern []float64) Path {
 			}
 		}
 	}
-	return out
+	return out, cut
+}
+
+// length returns the total length of the polylines, closing edges
+// included, leaving out an edge whose length is not a number.
+func length(polys []Poly) float64 {
+	sum := 0.0
+	for _, pl := range polys {
+		for i, b := range pl.Pts {
+			a := b
+			switch {
+			case i > 0:
+				a = pl.Pts[i-1]
+			case pl.Closed:
+				a = pl.Pts[len(pl.Pts)-1]
+			}
+			if d := math.Hypot(b.X-a.X, b.Y-a.Y); !math.IsNaN(d) {
+				sum += d
+			}
+		}
+	}
+	return sum
 }
 
 // lerpPt returns a + (b-a)*t.

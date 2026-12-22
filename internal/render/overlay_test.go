@@ -88,3 +88,17 @@ func TestDrawRotated(t *testing.T) {
 		t.Errorf("unrotated edge drawn")
 	}
 }
+
+// TestDrawLongOutline checks that an outline far longer than the page is
+// drawn where it crosses the page, at the page's cost.
+func TestDrawLongOutline(t *testing.T) {
+	for _, far := range []float64{1e4, 1e10, 1e15, 1e18} {
+		img := blank(100, 100)
+		Draw(img, 100, 100, []Mark{{ID: "a", Path: [][2]float64{{50, 50}, {far, 50}}}}, Overlay{IDs: true})
+		for x := 50; x < 100; x += 10 {
+			if x > 50 && img.RGBAAt(x+9, 50) != colBox {
+				t.Errorf("%v: pixel %d is %v, want box colour", far, x+9, img.RGBAAt(x+9, 50))
+			}
+		}
+	}
+}
