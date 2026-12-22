@@ -1,9 +1,9 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use ooxml_tree::{Node, Visitor};
+use std::borrow::Cow;
+use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_formula::{MAX_COLS, MAX_ROWS};
 
 gostd::sentinel! {
     /// ErrStopRows is returned by ScanOptions.Row to end the band: Scan hands
@@ -92,29 +92,51 @@ gostd::sentinel! {
 /// the used range come after them), but their cells are not kept; with
 /// SkimAfterBand they are lexed without allocating instead.
 pub fn scan(src: &'static str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
-    todo!()
+    if src.len() > u32::MAX as usize {
+        return Err(gostd::errorf!("sheet: part of {} bytes exceeds the 4 GiB offset range", src.len()));
+    }
+    let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
+    let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
+    s.row.index = Some(ix.clone());
+    if opt.row.is_none() || opt.to == 0 {
+        s.stopped = true;
+    }
+    match ooxml_tree::scan_string(src, &mut s) {
+        Err(err) if err.is(&err_band_done()) => {
+            if s.skim(src)? {
+                return scan(src, &ScanOptions::default());
+            }
+        }
+        other => other?,
+    }
+    if !s.root {
+        return Err(err_not_worksheet());
+    }
+    ix.hidden_cols.borrow_mut().sort_by_key(|run| run[0]);
+    ix.styled_cols.borrow_mut().sort_by_key(|run| run[0]);
+    Ok(ix)
 }
 
 /// worksheet
-pub(crate) const D_ROOT: i64 = 1;
+pub(crate) const D_ROOT: usize = 1;
 
 /// dimension, cols, sheetData, mergeCells, ...
-pub(crate) const D_PART: i64 = 2;
+pub(crate) const D_PART: usize = 2;
 
 /// row, col, mergeCell
-pub(crate) const D_ROW: i64 = 3;
+pub(crate) const D_ROW: usize = 3;
 
 /// c
-pub(crate) const D_CELL: i64 = 4;
+pub(crate) const D_CELL: usize = 4;
 
 /// v, f, is
-pub(crate) const D_VALUE: i64 = 5;
+pub(crate) const D_VALUE: usize = 5;
 
 /// is/t, is/r
-pub(crate) const D_RUN: i64 = 6;
+pub(crate) const D_RUN: usize = 6;
 
 /// is/r/t
-pub(crate) const D_RUN_T: i64 = 7;
+pub(crate) const D_RUN_T: usize = 7;
 
 /// collect is which field character data goes to.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -127,7 +149,7 @@ pub(crate) enum Collect {
     CIS = 3,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct Scanner {
     pub(crate) opt: ScanOptions,
     pub(crate) ix: Rc<Index>,
@@ -137,8 +159,6 @@ pub(crate) struct Scanner {
     pub(crate) skip: i64,
     /// the root is a main-namespace worksheet
     pub(crate) root: bool,
-    /// section is the dPart element being read ("" for none).
-    pub(crate) section: String,
     /// The current row.
     pub(crate) row: Row,
     pub(crate) row_open: bool,
@@ -166,90 +186,391 @@ pub(crate) struct Scanner {
     pub(crate) act: ActiveSet,
 }
 
-impl ooxml_tree::Visitor for Scanner {
+impl Visitor for Scanner {
     fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.end(n)
     }
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.leaf(n)
     }
     fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        n.map_or(Ok(()), |n| self.start(n))
     }
 }
 
 impl Scanner {
     /// Start handles a start-tag event, updating the scan state and returning any row or cell error.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        self.ns.push(n);
+        let local = n.local();
+        let main = xlsx_sml::is_main(self.ns.space(n));
+        self.frames.push(Frame { local, main, skipped: self.skip > 0 });
+        if self.skip > 0 {
+            self.skip += 1;
+            return Ok(());
+        }
+        if !main {
+            return self.skip_this();
+        }
+        let d = self.frames.len();
+        let parent = if d >= 2 { self.frames[d - 2].local } else { "" };
+        match (d, local) {
+            (D_ROOT, "worksheet") => {
+                self.root = true;
+                self.root_at = n.span().map_or(0, |span| span.0);
+            }
+            (D_PART, "dimension") => {
+                let ref_ = n.attr("ref");
+                self.ix.has_dimension.set(ref_.is_some());
+                self.ix.dimension.replace(ref_.unwrap_or_default().into_owned());
+                return self.skip_this();
+            }
+            (D_PART, "sheetData" | "cols" | "mergeCells" | "hyperlinks") => {}
+            (D_PART, _) => return self.skip_this(),
+            (D_ROW, "row") if parent == "sheetData" => return self.start_row(n),
+            (D_ROW, "col") if parent == "cols" => {
+                self.col(n);
+                return self.skip_this();
+            }
+            (D_ROW, "mergeCell") if parent == "mergeCells" => {
+                self.merge(n);
+                return self.skip_this();
+            }
+            (D_ROW, "hyperlink") if parent == "hyperlinks" => {
+                let link = hyperlink_of(&self.ns, n);
+                self.ix.hyperlinks.borrow_mut().push(link);
+                return self.skip_this();
+            }
+            (D_CELL, "c") => return self.start_cell(n),
+            (D_VALUE, "v") => {
+                self.into = Collect::CV;
+                self.cell.has_v = true;
+                self.v.reset();
+            }
+            (D_VALUE, "f") => {
+                self.into = Collect::CF;
+                self.start_formula(n);
+            }
+            (D_VALUE, "is") => {
+                self.cell.has_is = true;
+                self.is.reset();
+            }
+            (D_RUN, "t") if parent == "is" => self.into = Collect::CIS,
+            (D_RUN_T, "t") if parent == "r" => self.into = Collect::CIS,
+            (D_RUN, "r") if parent == "is" => {}
+            // Anything else: another root, a part element read nowhere, the
+            // text of <v> or <f> holding elements, rPh, rPr, phoneticPr, an
+            // extension list. Its subtree is ignored.
+            _ => return self.skip_this(),
+        }
+        Ok(())
     }
 
     /// skipThis marks the element just pushed as the root of an ignored
     /// subtree.
     pub(crate) fn skip_this(&mut self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        if let Some(f) = self.frames.last_mut() {
+            f.skipped = true;
+        }
+        self.skip = 1;
+        Ok(())
     }
 
     /// End handles an end-tag event, closing the current row, cell, or value element and returning any row error.
     pub fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let d = self.frames.len();
+        let Some(f) = self.frames.pop() else {
+            return Ok(());
+        };
+        if d == D_PART && f.main && self.root {
+            let spans = match f.local {
+                "extLst" => Some(&self.ix.ext_lsts),
+                "conditionalFormatting" => Some(&self.ix.cond_formats),
+                "autoFilter" => Some(&self.ix.auto_filters),
+                "dataValidations" => Some(&self.ix.validations),
+                _ => None,
+            };
+            if let (Some(spans), Some((start, end))) = (spans, n.span()) {
+                spans.borrow_mut().push([start + self.shift, end + self.shift]);
+            }
+        }
+        self.ns.pop();
+        if self.skip > 0 {
+            self.skip -= 1;
+            return Ok(());
+        }
+        match d {
+            D_ROW if self.row_open => return self.end_row(),
+            D_CELL if self.cell_open => self.end_cell(),
+            D_VALUE => {
+                match f.local {
+                    "v" => self.cell.v = std::mem::take(&mut self.v.s),
+                    "f" => self.cell.f.text = std::mem::take(&mut self.f.s),
+                    "is" => self.cell.is = std::mem::take(&mut self.is.s),
+                    _ => {}
+                }
+                self.into = Collect::CNone;
+            }
+            D_RUN | D_RUN_T => self.into = Collect::CNone,
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Leaf adds a text node to the current value, formula, or inline-string accumulator.
     pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        if self.skip > 0 || self.into == Collect::CNone || !is_text(n) {
+            return Ok(());
+        }
+        // The texts of a cell nobody receives are not copied; a shared
+        // master's formula goes to the Index whatever the band.
+        match self.into {
+            Collect::CV if self.keep => self.v.add(&n.data()),
+            Collect::CF if self.keep || self.cell.f.type_ == FormulaType::Shared => self.f.add(&n.data()),
+            Collect::CIS if self.keep => self.is.add(&n.data()),
+            _ => {}
+        }
+        Ok(())
     }
 
     /// problem reports a skipped item to the Problem callback, when one is set.
     pub(crate) fn problem(&self, p: Problem, row: i64, col: i64, detail: &str) {
-        todo!()
+        if let Some(problem) = &self.opt.problem {
+            problem(p, row, col, detail);
+        }
     }
 
     /// startRow indexes a new row and prepares it for cells, skipping invalid or out-of-order rows.
     pub(crate) fn start_row(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let mut num = self.last_row + 1;
+        let (mut hidden, mut custom, mut styled) = (false, false, false);
+        for (name, value) in n.attrs_seq() {
+            match name {
+                "r" => match xlsx_sml::parse_index(&value) {
+                    Some(r) if (1..=MAX_ROWS).contains(&r) => num = r,
+                    _ => {
+                        self.problem(PROBLEM_GRID, 0, 0, "row number does not parse or is outside the grid");
+                        return self.skip_this();
+                    }
+                },
+                "hidden" => hidden = on(&value),
+                "customFormat" => custom = on(&value),
+                "s" => styled = !value.is_empty() && value != "0",
+                _ => {}
+            }
+        }
+        if num > MAX_ROWS {
+            self.problem(PROBLEM_GRID, num, 0, "row is past the last row of the grid");
+            return self.skip_this();
+        }
+        if num <= self.last_row {
+            self.ix.ordered.set(false);
+            self.problem(PROBLEM_ORDER, num, 0, &format!("row comes after row {}", self.last_row));
+            return self.skip_this();
+        }
+        let start = n.span().map_or(0, |span| span.0);
+        if self.opt.skim_after_band && !self.stopped && num > self.opt.to {
+            self.skim_at = start;
+            return Err(err_band_done());
+        }
+        let mut e = RowEntry { num: num as u32, off: (start + self.shift) as u32 };
+        if hidden {
+            e.num |= HIDDEN_BIT;
+        }
+        self.ix.rows.borrow_mut().push(e);
+        (self.last_row, self.last_col) = (num, 0);
+        self.act.advance(num);
+        (self.row.num, self.row.hidden, self.row.styled) = (num, hidden, custom && styled);
+        self.row.cells.clear();
+        self.row_open = true;
+        self.emit = !self.stopped && num >= self.opt.from && num <= self.opt.to;
+        Ok(())
     }
 
     /// endRow closes the current row and delivers it to the Row callback, if any.
     pub(crate) fn end_row(&mut self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        self.row_open = false;
+        if !self.emit || self.row.cells.is_empty() {
+            return Ok(());
+        }
+        let Some(row) = &self.opt.row else {
+            return Ok(());
+        };
+        if let Err(err) = row(&self.row) {
+            if err.is(&err_stop_rows()) {
+                self.stopped = true;
+                return Ok(());
+            }
+            return Err(err);
+        }
+        Ok(())
     }
 
     /// startCell begins a cell, validating its address and recording its attributes, or skips a bad cell.
     pub(crate) fn start_cell(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        if !self.row_open {
+            return self.skip_this();
+        }
+        let mut c = RawCell { row: self.row.num, col: self.last_col + 1, sok: true, ..Default::default() };
+        let mut has_r = false;
+        let mut t = Cow::Borrowed("");
+        for (name, value) in n.attrs_seq() {
+            match name {
+                "r" => {
+                    let Some(ref_) = xlsx_formula::parse_cell(&value) else {
+                        self.problem(PROBLEM_GRID, self.row.num, 0, "cell address does not parse");
+                        return self.skip_this();
+                    };
+                    (c.row, c.col, has_r) = (ref_.row, ref_.col, true);
+                }
+                "t" => t = value,
+                "s" => {
+                    let s = xlsx_sml::parse_index(&value);
+                    (c.s, c.sok) = (s.unwrap_or(0), s.is_some());
+                }
+                "cm" => c.cm = positive(&value),
+                "vm" => c.vm = positive(&value),
+                _ => {}
+            }
+        }
+        if has_r && c.row != self.row.num {
+            self.problem(PROBLEM_GRID, self.row.num, c.col, &format!("cell address names row {}", c.row));
+            return self.skip_this();
+        }
+        if c.col < 1 || c.col > MAX_COLS {
+            self.problem(PROBLEM_GRID, self.row.num, 0, "cell is past the last column of the grid");
+            return self.skip_this();
+        }
+        if c.col <= self.last_col {
+            let last = xlsx_formula::column_name(self.last_col);
+            self.problem(PROBLEM_ORDER, c.row, c.col, &format!("cell comes after column {last}"));
+            return self.skip_this();
+        }
+        self.last_col = c.col;
+        self.keep = self.emit
+            && (self.opt.col_from == 0 && self.opt.col_to == 0 || c.col >= self.opt.col_from && c.col <= self.opt.col_to);
+        if self.keep {
+            c.t = t.into_owned();
+        }
+        self.cell = c;
+        self.cell_open = true;
+        Ok(())
     }
 
     /// startFormula records a cell's formula type and attributes and resets its text accumulator.
     pub(crate) fn start_formula(&mut self, n: Node) {
-        todo!()
+        let mut f = Formula { present: true, ..Default::default() };
+        for (name, value) in n.attrs_seq() {
+            match name {
+                "t" => {
+                    f.type_ = match &*value {
+                        "" | "normal" => FormulaType::Normal,
+                        "shared" => FormulaType::Shared,
+                        "array" => FormulaType::Array,
+                        "dataTable" => FormulaType::DataTable,
+                        _ => FormulaType::UnknownType,
+                    }
+                }
+                "ref" => f.ref_ = value.into_owned(),
+                "si" => {
+                    let si = xlsx_sml::parse_index(&value);
+                    (f.si, f.siok) = (si.unwrap_or(0), si.is_some());
+                }
+                "dt2D" => f.dt2_d = on(&value),
+                "dtr" => f.dtr = on(&value),
+                "r1" => f.r1 = value.into_owned(),
+                "r2" => f.r2 = value.into_owned(),
+                _ => {}
+            }
+        }
+        self.cell.f = f;
+        self.f.reset();
     }
 
     /// endCell closes the current cell, indexing its shared master or anchor and its used range.
     pub(crate) fn end_cell(&mut self) {
-        todo!()
+        self.cell_open = false;
+        let c = &mut self.cell;
+        if c.f.present {
+            match c.f.type_ {
+                // Resolved here, in document order, not in the row callback: a
+                // later master reusing the si in this row must not capture an
+                // earlier child.
+                FormulaType::Shared if c.f.siok => {
+                    if !c.f.text.is_empty() {
+                        let area = xlsx_formula::parse_area(&c.f.ref_);
+                        let mut masters = self.ix.masters.borrow_mut();
+                        self.ix.shared.borrow_mut().insert(c.f.si, masters.len() as i64);
+                        masters.push(Master {
+                            row: c.row,
+                            col: c.col,
+                            ref_: area.unwrap_or_default(),
+                            ref_ok: area.is_some(),
+                            text: c.f.text.clone(),
+                            si: c.f.si,
+                        });
+                    }
+                    if let Some(i) = self.ix.shared.borrow().get(&c.f.si) {
+                        c.master = i + 1;
+                    }
+                }
+                FormulaType::Array | FormulaType::DataTable => {
+                    if let Some(ref_) = xlsx_formula::parse_area(&c.f.ref_) {
+                        let a = Anchor { row: c.row, col: c.col, ref_, type_: c.f.type_, cm: c.cm };
+                        self.ix.anchors.borrow_mut().push(a);
+                        self.act.anchors.push(a);
+                        self.act.join(self.act.anchors.len() as i64 - 1);
+                    }
+                }
+                _ => {}
+            }
+        } else if !self.act.by_col.is_empty() {
+            c.in_ = self.act.lookup(c.row, c.col);
+        }
+        if !c.empty() {
+            self.ix.use_cell(c.row, c.col);
+        }
+        if self.keep {
+            self.row.cells.push(std::mem::take(c));
+        }
     }
 
     /// col records the hidden and the styled column range of a cols/col
     /// element, clamped to the grid.
     pub(crate) fn col(&self, n: Node) {
-        todo!()
+        let (Some(lo), Some(hi)) = (xlsx_sml::parse_index(&attr(n, "min")), xlsx_sml::parse_index(&attr(n, "max"))) else {
+            return;
+        };
+        let (lo, hi) = (lo.max(1), hi.min(MAX_COLS));
+        if lo > hi {
+            return;
+        }
+        if on(&attr(n, "hidden")) {
+            self.ix.hidden_cols.borrow_mut().push([lo, hi]);
+        }
+        let style = attr(n, "style");
+        if !style.is_empty() && style != "0" {
+            self.ix.styled_cols.borrow_mut().push([lo, hi]);
+        }
     }
 
     /// merge records a mergeCell element's ref as a merged range, reporting an unparsable ref.
     pub(crate) fn merge(&self, n: Node) {
-        todo!()
+        match xlsx_formula::parse_area(&attr(n, "ref")) {
+            Some(r) => self.ix.merges.borrow_mut().push(r),
+            None => self.problem(PROBLEM_GRID, 0, 0, "merged range does not parse as an area"),
+        }
     }
 }
 
 /// attr returns the named attribute's value, or an empty string when it is absent.
-pub(crate) fn attr(n: Node, name: &str) -> String {
-    todo!()
+pub(crate) fn attr(n: Node, name: &str) -> Cow<'static, str> {
+    n.attr(name).unwrap_or_default()
 }
 
 /// positive is a positive integer attribute, or 0.
 pub(crate) fn positive(s: &str) -> i64 {
-    todo!()
+    xlsx_sml::parse_index(s).unwrap_or(0)
 }
 
 /// Head reads only the start of worksheet src, up to sheetData, and
@@ -257,8 +578,9 @@ pub(crate) fn positive(s: &str) -> i64 {
 /// what the workbook summary needs of each sheet, without tokenizing the
 /// cells. The error is the tokenizer's for malformed XML before sheetData,
 /// or ErrNotWorksheet.
-pub fn head(src: &str) -> std::result::Result<Option<String>, gostd::Error> {
-    todo!()
+pub fn head(src: &'static str) -> std::result::Result<Option<String>, gostd::Error> {
+    let h = read_head(src)?;
+    Ok(h.has_dimension.then_some(h.dimension))
 }
 
 /// HeadInfo is what ReadHead finds before sheetData: the stored
@@ -286,7 +608,16 @@ pub struct HeadInfo {
 /// error is the tokenizer's for malformed XML before sheetData, or
 /// ErrNotWorksheet.
 pub fn read_head(src: &'static str) -> std::result::Result<HeadInfo, gostd::Error> {
-    todo!()
+    let mut h = HeadScanner::default();
+    if let Err(err) = ooxml_tree::scan_string(src, &mut h) {
+        if !err.is(&err_head_done()) {
+            return Err(err);
+        }
+    }
+    if !h.root {
+        return Err(err_not_worksheet());
+    }
+    Ok(h.info)
 }
 
 gostd::sentinel! {
@@ -294,7 +625,7 @@ gostd::sentinel! {
 }
 
 /// headScanner is ReadHead's visitor.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct HeadScanner {
     pub(crate) ns: ooxml_tree::NSStack,
     pub(crate) frames: Vec<Frame>,
@@ -303,31 +634,96 @@ pub(crate) struct HeadScanner {
     pub(crate) info: HeadInfo,
 }
 
-impl ooxml_tree::Visitor for HeadScanner {
+impl Visitor for HeadScanner {
     fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.end(n)
     }
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.leaf(n)
     }
     fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        n.map_or(Ok(()), |n| self.start(n))
     }
 }
 
 impl HeadScanner {
     /// Start handles a start-tag event, seeking the worksheet root, dimension, or sheetData.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        self.ns.push(n);
+        let local = n.local();
+        let main = xlsx_sml::is_main(self.ns.space(n));
+        self.frames.push(Frame { local, main, skipped: self.skip > 0 });
+        if self.skip > 0 {
+            self.skip += 1;
+            return Ok(());
+        }
+        let d = self.frames.len();
+        let parent = if d >= 2 { self.frames[d - 2].local } else { "" };
+        match (d, local) {
+            (D_ROOT, "worksheet") if main => {
+                self.root = true;
+                return Ok(());
+            }
+            (D_PART, "dimension") if main => {
+                let ref_ = n.attr("ref");
+                self.info.has_dimension = ref_.is_some();
+                self.info.dimension = ref_.unwrap_or_default().into_owned();
+                return Ok(());
+            }
+            (D_PART, "sheetData") if main => return Err(err_head_done()),
+            (D_ROOT, _) => return Err(err_head_done()),
+            // Descend: the first sheetView and its pane are read.
+            (D_PART, "sheetViews") if main => return Ok(()),
+            (D_ROW, "sheetView") if main && parent == "sheetViews" && !self.info.view => {
+                self.info.view = true;
+                self.info.view_top_left = attr(n, "topLeftCell").into_owned();
+                return Ok(());
+            }
+            (D_CELL, "pane") if main && parent == "sheetView" && !self.info.pane => {
+                self.info.pane = true;
+                self.info.x_split = attr(n, "xSplit").into_owned();
+                self.info.y_split = attr(n, "ySplit").into_owned();
+                self.info.pane_state = attr(n, "state").into_owned();
+            }
+            _ => {}
+        }
+        self.frames[d - 1].skipped = true;
+        self.skip = 1;
+        Ok(())
     }
 
     /// End handles an end-tag event, popping the current frame and namespace.
-    pub fn end(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+        self.frames.pop();
+        self.ns.pop();
+        if self.skip > 0 {
+            self.skip -= 1;
+        }
+        Ok(())
     }
 
     /// Leaf ignores a leaf node and returns nil.
-    pub fn leaf(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn leaf(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+        Ok(())
+    }
+}
+
+/// scan_text runs v over src, a small or synthesised text; a whole part
+/// goes to ooxml_tree::scan_string.
+pub(crate) fn scan_text(src: &str, v: &mut dyn Visitor) -> std::result::Result<(), gostd::Error> {
+    ooxml_tree::scan(src.as_bytes(), v)
+}
+
+/// on reports whether an xsd:boolean attribute is true.
+fn on(value: &str) -> bool {
+    value == "1" || value == "true"
+}
+
+impl Index {
+    /// use_cell grows the used range to hold a cell.
+    pub(crate) fn use_cell(&self, row: i64, col: i64) {
+        let mut used = self.used.get();
+        used.add(row, col);
+        self.used.set(used);
     }
 }
