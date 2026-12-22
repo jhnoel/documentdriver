@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -265,7 +266,8 @@ func isWorkbookRoot(n *tree.Node) bool {
 // readSheets reads the <sheet> entries of sheetsEl (which may be nil),
 // resolving each through sml.SheetEntries and sml.ResolveSheet and
 // recording a NoteSheet note for each entry that resolves to a missing
-// or non-worksheet part.
+// or non-worksheet part, and for each that an address cannot reach
+// because an earlier sheet has its name (as Sheet compares names).
 func readSheets(sheetsEl *tree.Node, rels *opc.Rels, pkg *opc.Package, notes *model.Notes) []SheetInfo {
 	if sheetsEl == nil {
 		return nil
@@ -277,6 +279,7 @@ func readSheets(sheetsEl *tree.Node, rels *opc.Rels, pkg *opc.Package, notes *mo
 	// answers.
 	byID := sml.RelsByID(rels)
 	var out []SheetInfo
+	named := map[string]bool{}
 	for _, e := range sml.SheetEntries(sheetsEl) {
 		info := SheetInfo{Pos: e.Pos, Name: e.Name, State: e.State}
 		part, kind, problem := sml.ResolveSheet(e, rels, byID, pkg)
@@ -295,6 +298,11 @@ func readSheets(sheetsEl *tree.Node, rels *opc.Rels, pkg *opc.Package, notes *mo
 		}
 		if problem != "" {
 			notes.Add(model.NoteSheet, model.SheetID(info.Name), problem)
+		}
+		if name := casefold.Simple(info.Name); named[name] {
+			notes.Add(model.NoteSheet, model.SheetID(info.Name), "an earlier sheet has the same name: addresses with it mean the first one")
+		} else {
+			named[name] = true
 		}
 		out = append(out, info)
 	}
