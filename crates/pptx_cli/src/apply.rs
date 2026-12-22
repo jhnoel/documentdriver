@@ -90,10 +90,11 @@ Fields of object.add and object.set, as {} shows them:
   any subset (the rest keep their shown values). Insets that leave no
   room for text (left+right >= width or top+bottom >= height) apply
   but report the inset-overflow hazard.
-html is the text body in the HTML {} shows (<p>, <ul>/<ol> with
-<li>, <b>, <i>, <u>, <s>, <a href>, <br>, <span style>, lang and data-*
-attributes). Anything outside that grammar is refused, never dropped; what
-the HTML does not show (east Asian and symbol fonts, kerning, proofing
+html is the text body in the HTML {} shows (<p>, <ul> with
+<li data-char="•">, <ol> with <li data-type="arabicPeriod">, <b>, <i>,
+<u>, <s>, <a href>, <br>, <span style>, lang and data-* attributes).
+Anything outside that grammar is refused, never dropped; what the HTML
+does not show (east Asian and symbol fonts, kerning, proofing
 state) is kept from the paragraph or run it replaces.
 "##,
         cli::spell("pptx", "read"),
@@ -156,7 +157,13 @@ Elements:
   <p>                      a paragraph; bare text or inline elements alone
                            are one paragraph
   <ul>, <ol>, <li>         bulleted and numbered paragraphs (levels are
-                           data-level, not nested lists)
+                           data-level, not nested lists). Every <li> names
+                           its bullet, data-char in <ul> and data-type (the
+                           numbering scheme) in <ol>:
+                             <ul><li data-char="•">text</li></ul>
+                             <ol><li data-type="arabicPeriod">text</li></ol>
+                           For the bullet the layout gives a placeholder's
+                           text, write <p>
   <b> <i> <u> <s>          bold, italic, underline, strike
   <a href>                 a hyperlink
   <span style lang>        run formatting

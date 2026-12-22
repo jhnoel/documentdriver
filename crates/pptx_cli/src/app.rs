@@ -84,6 +84,45 @@ mod tests {
         }
     }
 
+    /// apply checks a plan of the operations against a fixture deck and
+    /// returns what run does.
+    fn apply(ops: &str) -> (i64, String, String) {
+        let dir = laws::TempDir::new();
+        let plan = dir.file("plan.json");
+        std::fs::write(&plan, format!(r#"{{"ops":[{ops}]}}"#)).unwrap();
+        let deck = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/soffice/diagram.pptx"
+        );
+        run(&["apply", deck, &plan, "--dry-run"])
+    }
+
+    /// The lists `help html` shows are text a plan takes, and a list item
+    /// without its bullet is not.
+    #[test]
+    fn help_html_lists() {
+        let help = run(&["help", "html"]).1;
+        let lists: Vec<&str> = help
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with("<ul><li") || l.starts_with("<ol><li"))
+            .collect();
+        assert_eq!(lists.len(), 2, "{help}");
+        for list in lists {
+            let set = |html: &str| {
+                let html = html.replace('"', "\\\"");
+                apply(&format!(
+                    r#"{{"op":"text.set","at":"slide1/s4","html":"{html}"}}"#
+                ))
+            };
+            let (code, _, err) = set(list);
+            assert_eq!(code, 0, "{list}: {err}");
+            let (open, close) = (list.find(" data-").unwrap(), list.find("\">").unwrap());
+            let (code, _, err) = set(&format!("{}{}", &list[..open], &list[close + 1..]));
+            assert_eq!(code, 1, "{list} without its bullet: {err}");
+        }
+    }
+
     #[test]
     fn first_diff_is_the_first_unequal_byte() {
         for (a, b, want) in [
