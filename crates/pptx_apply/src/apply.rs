@@ -116,6 +116,7 @@ pub fn run(path: &str, plan_text: &[u8], opt: &Options) -> Result<ApplyResult> {
     let (pkg, _) =
         pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
     pkg.close().map_err(|err| io_error("close the deck", err))?;
+    drop(pkg); // it holds the file open, which Windows may refuse to replace
     let tx_opts: Vec<_> = opt
         .ids
         .iter()
