@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Kind is an object kind, as pptx names them.
 pub type Kind = String;
