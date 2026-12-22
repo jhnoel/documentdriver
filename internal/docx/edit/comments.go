@@ -210,8 +210,20 @@ func (w *Workspace) CommentID() (string, error) {
 // every paraId and paraIdParent attribute of every XML part, every main
 // document paragraph's id (repairs not yet written included) and every
 // comment record's: one more than the largest, wrapping to 1 at
-// 80000000, probing forward.
-func (w *Workspace) CommentParaID() (string, error) { return w.PackageParaIDs()() }
+// 80000000, probing forward. The package is scanned at the first call and
+// again after DropParaIDs.
+func (w *Workspace) CommentParaID() (string, error) {
+	if w.commentParaIDs == nil {
+		w.commentParaIDs = w.PackageParaIDs()
+	}
+	return w.commentParaIDs()
+}
+
+// DropParaIDs makes the next CommentParaID scan the package again. It is
+// called before an operation that may add or remove paragraphs with ids
+// CommentParaID did not give: all but comment.add, comment.reply and
+// comment.set_status.
+func (w *Workspace) DropParaIDs() { w.commentParaIDs = nil }
 
 // PackageParaIDs returns an allocator of fresh paragraph ids unique
 // across the whole package, as CommentParaID gives them: the package is

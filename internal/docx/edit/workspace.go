@@ -24,8 +24,10 @@ type Workspace struct {
 	// dangling are the ids used without a definition, once read
 	// (danglingIDs).
 	dangling *idSets
-	reg      *Registry
-	joins    []Join
+	// commentParaIDs is CommentParaID's allocator, until DropParaIDs.
+	commentParaIDs func() (string, error)
+	reg            *Registry
+	joins          []Join
 	// made are the keys of the parts this plan added (DropUnused).
 	made map[string]bool
 	// implied are the elements operations made as side effects

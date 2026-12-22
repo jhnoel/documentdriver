@@ -344,6 +344,9 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		if mode == revise.Track {
 			env.Rev.SetFloor(ws) // ruling B39: one revision id counter for the document
 		}
+		if !keepsParaIDs(op.Name) {
+			ws.DropParaIDs()
+		}
 		spec, err := resolveAliases(ws.Registry(), op.Spec)
 		if err == nil {
 			err = claimAlias(ws.Registry(), spec)
@@ -580,4 +583,12 @@ func hazardsIn(found *integrity.Findings, changed []string) []Hazard {
 		out = append(out, Hazard{Kind: kind, ID: k.Part, Detail: detail})
 	}
 	return out
+}
+
+// keepsParaIDs reports whether the operation name leaves every paragraph
+// id of the package in place and adds only those of
+// docxedit.Workspace.CommentParaID, so that many comments cost one scan of
+// the package.
+func keepsParaIDs(name string) bool {
+	return name == "comment.add" || name == "comment.reply" || name == "comment.set_status"
 }

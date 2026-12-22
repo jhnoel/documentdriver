@@ -51,3 +51,29 @@ func TestSharedCommentParaID(t *testing.T) {
 		}
 	}
 }
+
+// TestCommentParaIDsScanOnce checks that paragraph ids for comments come
+// from one scan of the package, and after DropParaIDs from a new one.
+func TestCommentParaIDsScanOnce(t *testing.T) {
+	w, _ := openIDs(t, idDoc, map[string]string{
+		"word/comments.xml": `<w:comments` + nsDecl + w14Decl + `><w:comment w:id="0"><w:p w14:paraId="70000010"/></w:comment></w:comments>`,
+		"word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId1" Type="` + ctypes.RelComments + `" Target="comments.xml"/></Relationships>`,
+	})
+	next := func(want string) {
+		t.Helper()
+		if id, err := w.CommentParaID(); err != nil || id != want {
+			t.Errorf("CommentParaID: %s, %v, want %s", id, err, want)
+		}
+	}
+	next("70000011")
+	next("70000012")
+	if err := w.RemoveComments([]Comment{{ID: "0", ParaID: "70000010"}}); err != nil {
+		t.Fatal(err)
+	}
+	next("70000013")
+	w.DropParaIDs()
+	if id, err := w.CommentParaID(); err != nil || id >= "70000000" {
+		t.Errorf("after DropParaIDs: %s, %v, want an id from the ids left", id, err)
+	}
+}
