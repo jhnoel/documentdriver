@@ -29,7 +29,7 @@ impl NS {
 
     /// Is reports whether n is the element local in the family.
     pub fn is(&self, n: impl Into<Option<Node>>, local: &str) -> bool {
-        n.into().is_some_and(|n| n.kind() == Kind::ElementNode && n.local() == local && self.uris.contains(&n.space()))
+        n.into().is_some_and(|n| n.kind() == Kind::ElementNode && n.local_is(local) && self.uris.contains(&n.space()))
     }
 
     /// uri_at returns the family's first URI with a prefix in scope at e,

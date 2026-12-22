@@ -1,0 +1,84 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/repo"
+)
+
+// testNpmFiles returns the npm packages of a release with stand-ins for
+// the programs.
+func testNpmFiles(t *testing.T) map[string][]byte {
+	t.Helper()
+	root, err := repo.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := readPackage(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bins := map[string][]byte{}
+	for _, target := range targets {
+		bins[npmPlatform(target)] = []byte("program " + npmPlatform(target))
+	}
+	files, err := npmFiles(root, "1.2.3-rc1", bins, []byte("\x00asm"), pkg.Licenses)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// TestNpmPackages checks that a release's npm packages verify, are the
+// same bytes each time, and that one changed or misnamed is refused.
+func TestNpmPackages(t *testing.T) {
+	files, again := testNpmFiles(t), testNpmFiles(t)
+	names := npmPackages()
+	if len(files) != len(names) || names[len(names)-1] != "documentdriver" {
+		t.Fatalf("got %d files for the packages %v", len(files), names)
+	}
+	for _, pkg := range names {
+		file := npmName(pkg, "1.2.3-rc1")
+		if err := verifyNpm(files[file], pkg, "1.2.3-rc1"); err != nil {
+			t.Errorf("%s: %v", file, err)
+		}
+		if !bytes.Equal(files[file], again[file]) {
+			t.Errorf("%s: two builds differ", file)
+		}
+		if err := verifyNpm(files[file], pkg, "1.2.4"); err == nil {
+			t.Errorf("%s: another version passed", file)
+		}
+	}
+	bare, err := makeTarball([]wheelFile{{Name: "package.json", Data: npmBinaryManifest("1.2.3", targets[0])}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyNpm(bare, npmPackages()[0], "1.2.3"); err == nil || !strings.Contains(err.Error(), "executable") {
+		t.Errorf("a package with no program: got %v", err)
+	}
+}
+
+// TestNpmDependencies checks that the SDK's manifest names every package
+// that carries the program, so a new target cannot be left out.
+func TestNpmDependencies(t *testing.T) {
+	root, err := repo.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := readNpmSource(root+"/"+npmSource, "1.2.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if f.Name != "package.json" {
+			continue
+		}
+		for _, pkg := range npmPackages()[:len(npmPackages())-1] {
+			if !strings.Contains(string(f.Data), `"`+pkg+`": "1.2.3"`) {
+				t.Errorf("package.json does not depend on %s at the release's version", pkg)
+			}
+		}
+	}
+}

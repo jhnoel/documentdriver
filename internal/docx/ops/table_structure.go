@@ -293,7 +293,9 @@ func (env *Env) bindInserted(name *string, nodes map[string]*tree.Node) error {
 // deleteRowTracked records the deletion of row tr: the live content of
 // each of its paragraphs goes into w:del and the row is marked deleted
 // (w:trPr/w:del). A row the author inserted and has not settled is
-// removed instead (Word's rule; the Reviser's MarkRow).
+// removed instead (Word's rule; the Reviser's MarkRow). A row already
+// marked deleted keeps its mark, as DeleteParagraphs keeps a
+// paragraph's.
 func (env *Env) deleteRowTracked(h *core.Handle, tr *tree.Node) error {
 	if m := model.RowRevision(tr); m != nil && model.IsW(m, "ins") && model.AttrOr(m, "author") == env.Author {
 		_, err := env.Rev.MarkRow(h, tr, "del")
@@ -303,6 +305,9 @@ func (env *Env) deleteRowTracked(h *core.Handle, tr *tree.Node) error {
 		if err := env.Rev.DeleteContent(h, p); err != nil {
 			return refuseAt("operation_failed", "at", "a paragraph of the row cannot be deleted as a tracked change", deletionFault(err))
 		}
+	}
+	if trPr := model.ChildW(tr, "trPr"); trPr != nil && model.ChildW(trPr, "del") != nil {
+		return nil
 	}
 	_, err := env.Rev.MarkRow(h, tr, "del")
 	return err

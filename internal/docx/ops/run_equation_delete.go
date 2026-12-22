@@ -32,7 +32,7 @@ func (o *DeleteEquation) Run(env *Env) error {
 		return err
 	}
 	ref := id + "/equation:" + strconv.Itoa(n)
-	if soleContent(p, eq) {
+	if env.soleContent(p, eq) {
 		err := (&DeleteParagraphs{At: []ParagraphAddress{o.At.Paragraph}}).Run(env)
 		if r, ok := errors.AsType[*Rejection](err); ok {
 			r.Field = "at"
@@ -55,16 +55,21 @@ func (o *DeleteEquation) Run(env *Env) error {
 // paragraph.delete takes: a top-level paragraph of the body, a header
 // or a footer. Then equation.delete deletes the paragraph. A paragraph
 // with any other content, or one in a table cell, a text box or a note,
-// keeps its paragraph.
-func soleContent(p, eq *tree.Node) bool {
+// keeps its paragraph. In track mode what the author has already deleted
+// is not content: direct mode has removed it by then (R9).
+func (env *Env) soleContent(p, eq *tree.Node) bool {
 	par := p.Parent()
 	if !model.IsW(par, "body") && !model.IsW(par, "hdr") && !model.IsW(par, "ftr") {
 		return false
 	}
 	for _, c := range p.Elements() {
-		if c != eq && !model.IsW(c, "pPr") {
-			return false
+		if c == eq || model.IsW(c, "pPr") {
+			continue
 		}
+		if env.Mode == ModeTrack && model.IsW(c, "del") && model.AttrOr(c, "author") == env.Author {
+			continue
+		}
+		return false
 	}
 	return true
 }

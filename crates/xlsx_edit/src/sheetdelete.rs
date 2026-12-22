@@ -6,6 +6,9 @@ use std::collections::{BTreeMap, VecDeque};
 use xlsx_sml::main_child;
 
 
+/// Visit is told of an internal relationship and the part it names.
+type Visit<'v> = &'v mut dyn FnMut(&opc::Relationship, &str);
+
 /// SheetDeletion is what DeleteSheet removed.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SheetDeletion {
@@ -73,7 +76,7 @@ impl Workspace {
     /// package has. visit, when set, sees every internal relationship to a
     /// part the package has, once per relationship. ok is false when some
     /// relationships part did not parse (what it names is unknown).
-    pub(crate) fn reach(&self, source: &str, skip: &str, visit: Option<&mut dyn FnMut(&opc::Relationship, &str)>) -> (BTreeMap<String, String>, bool) {
+    pub(crate) fn reach(&self, source: &str, skip: &str, visit: Option<Visit>) -> (BTreeMap<String, String>, bool) {
         let mut visit = visit;
         let mut seen = BTreeMap::new();
         let mut queue = VecDeque::from([source.to_string()]);

@@ -123,11 +123,15 @@ pub(crate) struct RefErrors {
     others_hold: HashMap<String, bool>,
 }
 
+/// SheetRefs are the places and areas of the ids of one sheet, by the row
+/// and column of their first cell.
+type SheetRefs = BTreeMap<(i64, i64), Vec<(usize, Area)>>;
+
 /// RefIndex is where RefErrors holds the ids of cells and ranges, by folded
 /// sheet and first cell, and of names, by unit_key.
 #[derive(Default)]
 struct RefIndex {
-    cells: HashMap<String, BTreeMap<(i64, i64), Vec<(usize, Area)>>>,
+    cells: HashMap<String, SheetRefs>,
     names: HashMap<String, Vec<usize>>,
 }
 

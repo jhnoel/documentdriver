@@ -54,3 +54,15 @@ fn walk_order_and_skip() {
     });
     assert_eq!(got.join(","), "a,b,c,d,e,g");
 }
+
+/// A document chooses its prefixes: a hundred thousand of them, each used
+/// once, take time in their number, not in its square.
+#[test]
+fn many_prefixes() {
+    let n = 100_000;
+    let decls: String = (0..n).map(|i| format!(" xmlns:p{i}='u{i}'")).collect();
+    let uses: String = (0..n).map(|i| format!("<p{i}:e p{i}:a=''/>")).collect();
+    let start = std::time::Instant::now();
+    check(format!("<r{decls}>{uses}</r>").as_bytes()).unwrap();
+    assert!(start.elapsed().as_secs() < 30, "took {:?}", start.elapsed());
+}
