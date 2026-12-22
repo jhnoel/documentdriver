@@ -13,6 +13,16 @@ pub fn parse_u64(s: &str) -> Option<u64> {
     unsigned_digits(s)?.parse().ok()
 }
 
+/// MaxRevisionID is the highest revision id a new revision gets: Word reads
+/// w:id as a signed 32-bit number.
+pub const MAX_REVISION_ID: u64 = (1 << 31) - 1;
+
+/// ParseRevisionID parses a revision id a new one is numbered above: a
+/// decimal number up to MaxRevisionID.
+pub fn parse_revision_id(s: &str) -> Option<u64> {
+    parse_u64(s).filter(|&v| v <= MAX_REVISION_ID)
+}
+
 /// ParseI64 parses an i64.
 pub fn parse_i64(s: &str) -> Option<i64> {
     let digits = s.strip_prefix(['+', '-']).unwrap_or(s);

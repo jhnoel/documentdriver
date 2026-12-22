@@ -95,6 +95,9 @@ pub trait Floor {
     /// NextRevisionID returns the lowest revision id no story of the
     /// document holds and no earlier call or reservation gave.
     fn next_revision_id(&self) -> std::result::Result<u64, gostd::Error>;
+    /// FreeRevisionID returns the lowest revision id no story of the
+    /// document holds and no earlier call gave.
+    fn free_revision_id(&self) -> std::result::Result<u64, gostd::Error>;
     /// ReserveRevisionIDs marks every id up to last as given.
     fn reserve_revision_ids(&self, last: u64);
 }
@@ -102,6 +105,9 @@ pub trait Floor {
 impl Floor for docx_edit::Workspace {
     fn next_revision_id(&self) -> std::result::Result<u64, gostd::Error> {
         docx_edit::Workspace::next_revision_id(self)
+    }
+    fn free_revision_id(&self) -> std::result::Result<u64, gostd::Error> {
+        docx_edit::Workspace::free_revision_id(self)
     }
     fn reserve_revision_ids(&self, last: u64) {
         docx_edit::Workspace::reserve_revision_ids(self, last)
@@ -627,7 +633,8 @@ impl Reviser {
     /// Finish ends the operation. In Track mode it gives the authored
     /// revisions still in the document their ids: each part's highest revision
     /// id plus one, and not below the floor's next id when SetFloor gave one,
-    /// then upwards, in document order. In Direct mode it accepts
+    /// then upwards, in document order, and past MaxRevisionID the lowest
+    /// free ids. In Direct mode it accepts
     /// exactly the authored revisions. In either mode it then removes the
     /// hyperlinks whose content the operation deleted and that it leaves
     /// without content (dropLinks: rulings B8, R9, as revision.accept does).
@@ -677,19 +684,39 @@ impl Reviser {
             let (top, ordered, seen) = revision_ids(root, &|n| handle.contains_key(&n));
             self.visited.set(self.visited.get() + seen);
             let floor = self.floor.borrow().clone().filter(|_| !ordered.is_empty());
-            let mut next = top.wrapping_add(1);
+            let mut next = top + 1;
             if let Some(floor) = &floor {
                 next = next.max(floor.next_revision_id().map_err(revise_failed)?);
             }
+            let mut used = None; // the part's ids, read once next has run out
+            let mut free = 0;
             for n in ordered {
+                let mut id = next;
+                if id <= docx_model::MAX_REVISION_ID {
+                    next += 1;
+                } else {
+                    let used = used.get_or_insert_with(|| {
+                        self.visited.set(self.visited.get() + seen);
+                        used_revision_ids(root)
+                    });
+                    loop {
+                        free += 1;
+                        id = match &floor {
+                            Some(floor) => floor.free_revision_id().map_err(revise_failed)?,
+                            None => free,
+                        };
+                        if !used.contains(&id) {
+                            break;
+                        }
+                    }
+                }
                 handle[&n]
-                    .set_node_attr(n, &w_name(n, "id"), &next.to_string())
+                    .set_node_attr(n, &w_name(n, "id"), &id.to_string())
                     .map_err(revise_failed)?;
-                next = next.wrapping_add(1);
                 total += 1;
             }
             if let Some(floor) = &floor {
-                floor.reserve_revision_ids(next.wrapping_sub(1));
+                floor.reserve_revision_ids(next - 1);
             }
         }
         self.drop_links()?;
@@ -747,7 +774,8 @@ pub(crate) fn is_revision_id_tag(n: Node) -> bool {
 }
 
 /// revisionIDs walks root once: it returns the highest decimal revision id
-/// under root, leaving out the elements in mine (0 when there is none),
+/// up to MaxRevisionID under root, leaving out the elements in mine (0 when
+/// there is none),
 /// the elements in mine in document order, and the nodes it visited.
 pub(crate) fn revision_ids(root: Node, mine: &dyn Fn(Node) -> bool) -> (u64, Vec<Node>, i64) {
     let mut top = 0;
@@ -761,13 +789,25 @@ pub(crate) fn revision_ids(root: Node, mine: &dyn Fn(Node) -> bool) -> (u64, Vec
         } else if mine(n) {
             ordered.push(n);
         } else if is_revision_id_tag(n)
-            && let Some(v) = docx_model::parse_u64(&docx_model::attr_or(n, "id"))
+            && let Some(v) = docx_model::parse_revision_id(&docx_model::attr_or(n, "id"))
         {
             top = top.max(v);
         }
         true
     });
     (top, ordered, seen)
+}
+
+/// usedRevisionIDs returns the decimal revision ids under root.
+fn used_revision_ids(root: Node) -> HashSet<u64> {
+    let mut used = HashSet::new();
+    root.walk(&mut |n| {
+        if is_revision_id_tag(n) {
+            used.extend(docx_model::parse_revision_id(&docx_model::attr_or(n, "id")));
+        }
+        true
+    });
+    used
 }
 
 #[cfg(test)]
@@ -1188,6 +1228,33 @@ pub(crate) mod tests {
             author(&authorings()[1], Mode::Direct),
             r#"<w:p><w:ins w:id="7" w:author="Bob"><w:r><w:t>x</w:t></w:r></w:ins></w:p>"#
         );
+    }
+
+    // Revisions are numbered up to 2147483647, then with the part's lowest
+    // free ids, and an id above the limit is not counted.
+    #[test]
+    fn finish_past_the_limit() {
+        for (id, want) in [
+            ("2147483646", ["2147483647", "2"]),
+            ("2147483647", ["2", "4"]),
+            ("2147483648", ["4", "5"]),
+            ("18446744073709551614", ["4", "5"]),
+        ] {
+            let x = parse(&format!(
+                r#"<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p><w:p><w:ins w:id="1" w:author="Bob"/><w:ins w:id="3" w:author="Bob"/><w:ins w:id="{id}" w:author="Bob"/></w:p>"#
+            ));
+            let (h, r) = (private(&x), ann(Mode::Track));
+            let ps = &paras(&x)[..2];
+            for p in ps {
+                r.delete(&h, &p.elements()).unwrap();
+            }
+            r.finish().unwrap();
+            let got: Vec<_> = ps
+                .iter()
+                .map(|p| docx_model::attr_or(p.elements()[0], "id").into_owned())
+                .collect();
+            assert_eq!(got, want, "above {id}");
+        }
     }
 
     // A copy of paragraph properties that hold the mark of a pending
