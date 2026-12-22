@@ -49,8 +49,8 @@ pub struct Stats {
 ///     plus one.
 ///   - Array formulas and data tables (t="array", t="dataTable"): moved
 ///     whole (ref shifted) when the edit is entirely before or after
-///     them; refused (*Refused) when it cuts them; a delete that removes
-///     one whole removes it.
+///     them; refused (*Refused) when it cuts them, their first cell
+///     included; a delete that removes one whole removes it.
 ///   - A cell holding a value or a formula left past the grid by an
 ///     insert is refused (*Refused); formatting alone pushed past it (a
 ///     row with only attributes or style-only cells, a cell with only a
@@ -423,6 +423,9 @@ impl<'a> SdW<'a> {
                 continue;
             };
             if parent.skip {
+                if parent.kind == SdKind::Row && name == "c" {
+                    self.deleted_cell(t)?;
+                }
                 if !empty {
                     self.stack.push(SdFr {
                         name,
@@ -603,16 +606,11 @@ impl<'a> SdW<'a> {
                 SdArray::Kept => {}
                 SdArray::Whole => del = true,
                 SdArray::Cut { ref_, data_table } => {
-                    let kind = if data_table {
-                        "a data table"
-                    } else {
-                        "a multi-cell array formula"
-                    };
-                    return Err(Error::of(Refused {
-                        construct: format!("{kind} at {}!{ref_}", self.e.sheet),
-                    }));
+                    return Err(self.cut_array(&ref_, data_table));
                 }
             }
+        } else if del {
+            self.deleted_cell(t)?;
         }
         (self.cell_r, self.cell_c) = (new_r, new_c);
         (self.in_r, self.in_c) = (r, c);

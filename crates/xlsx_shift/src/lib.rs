@@ -29,6 +29,7 @@
 mod apply;
 mod autofilter;
 mod cols;
+mod deletedarray;
 mod elements;
 mod extlst;
 mod guard;
