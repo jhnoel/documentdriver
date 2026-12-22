@@ -31,6 +31,9 @@ pub struct OpDef {
     pub refuses: Vec<String>,
 }
 
+/// Breaks reports whether an operation breaks a rule.
+pub type Breaks = Rc<dyn Fn(&dyn Spec) -> bool>;
+
 /// Rule is one validation of an operation's values made without the
 /// document.
 #[derive(Clone)]
@@ -41,7 +44,7 @@ pub struct Rule {
     /// operation itself).
     pub path: String,
     /// Bad reports whether the operation breaks the rule.
-    pub bad: Rc<dyn Fn(&dyn Spec) -> bool>,
+    pub bad: Breaks,
     /// Example is an operation (JSON, in the contract's grammar) that
     /// breaks this rule and no earlier one (TestRuleExamples).
     pub example: String,
