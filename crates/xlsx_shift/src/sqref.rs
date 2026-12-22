@@ -83,7 +83,8 @@ pub(crate) struct Anchor {
 /// and shifted after it. Its formulas are relative to the top-left cell
 /// of its areas (sheet.TopLeft), as cell formulas are to their cell.
 /// When a delete removes that cell's row (column), the cell that becomes
-/// the top-left is one the block had further down (right): to keep the
+/// the top-left is one the block had further down (right), in another
+/// column (row) too when the areas differ in it: to keep the
 /// formula of every remaining cell, the formulas are first written for
 /// that cell's position before the edit (formula.Translate from the old
 /// top-left to it), and only then shifted, as Excel re-anchors them. An
@@ -117,7 +118,7 @@ pub(crate) fn reanchor(old: &str, shifted: &str, e: &xlsx_formula::Edit) -> Anch
             }
             FormulaCell {
                 row: r2,
-                col: c,
+                col: c2,
                 ..Default::default()
             }
         }
@@ -126,7 +127,7 @@ pub(crate) fn reanchor(old: &str, shifted: &str, e: &xlsx_formula::Edit) -> Anch
                 c2 += e.count;
             }
             FormulaCell {
-                row: r,
+                row: r2,
                 col: c2,
                 ..Default::default()
             }
@@ -559,5 +560,21 @@ mod tests {
         let want = r#"<dataValidations count="1"><dataValidation sqref="B4"><formula1>A3&gt;0</formula1></dataValidation></dataValidations>"#;
         let (got, stats) = shift_data_validations(xml, &sheets(), &e).unwrap();
         assert_eq!((got.as_str(), stats.adjusted.get()), (want, 1));
+    }
+
+    // A block of areas in different rows and columns keeps the formula of
+    // its remaining cells when a delete removes the area that held its
+    // top-left cell.
+    #[test]
+    fn reanchors_across_areas() {
+        for (kind, want) in [
+            (DeleteRows, cf("C4:C9", "C4&gt;0")),
+            (DeleteCols, cf("B5:B10", "B5&gt;0")),
+        ] {
+            let src = cf("A1 C5:C10", "A1&gt;0");
+            let (got, _) =
+                shift_conditional_formatting(&src, &sheets(), &edit(kind, 1, 1)).unwrap();
+            assert_eq!(got, want, "{kind:?}");
+        }
     }
 }
