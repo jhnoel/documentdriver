@@ -49,6 +49,10 @@ type VML struct {
 	// of the shape ids _x0000_sN (0 for none).
 	IDMap      []int
 	MaxShapeID int
+	// OtherIDs are the N of the other ids of that form: those of shapes
+	// inside a group and of o:spid attributes, which name a shape whose
+	// id attribute is its name.
+	OtherIDs []int
 	// NoteType is true when a v:shapetype has id _x0000_t202 (the
 	// text-box type Excel's notes use); NoteTypeStart and NoteTypeEnd
 	// are the first such element's span.
@@ -117,6 +121,7 @@ func (v *vmlVisitor) Start(n *tree.Node) error {
 	v.depth++
 	space := v.ns.Space(n)
 	local := n.Local()
+	v.otherIDs(n)
 	switch {
 	case v.depth == 1:
 		if n.Prefix() != "" || local != "xml" {
@@ -153,7 +158,7 @@ func (v *vmlVisitor) Start(n *tree.Node) error {
 		v.cur.Type, _ = n.Attr("type")
 		v.row, v.col = "", ""
 		if id, ok := n.Attr("id"); ok {
-			if k, err := strconv.Atoi(strings.TrimPrefix(id, "_x0000_s")); err == nil && strings.HasPrefix(id, "_x0000_s") {
+			if k, ok := shapeNumber(id); ok {
 				v.m.MaxShapeID = max(v.m.MaxShapeID, k)
 			}
 		}
@@ -166,6 +171,33 @@ func (v *vmlVisitor) Start(n *tree.Node) error {
 		v.text.Reset()
 	}
 	return nil
+}
+
+// otherIDs records the shape numbers of n that Start's shape case does
+// not: its o:spid, and its id when it is inside a shape or group.
+func (v *vmlVisitor) otherIDs(n *tree.Node) {
+	if spid, ok := v.ns.AttrNS(n, sml.NSVMLOffice, "spid"); ok {
+		if k, ok := shapeNumber(spid); ok {
+			v.m.OtherIDs = append(v.m.OtherIDs, k)
+		}
+	}
+	if v.depth > 2 {
+		if id, ok := n.Attr("id"); ok {
+			if k, ok := shapeNumber(id); ok {
+				v.m.OtherIDs = append(v.m.OtherIDs, k)
+			}
+		}
+	}
+}
+
+// shapeNumber returns the N of a shape id _x0000_sN.
+func shapeNumber(id string) (int, bool) {
+	s, ok := strings.CutPrefix(id, "_x0000_s")
+	if !ok {
+		return 0, false
+	}
+	k, err := strconv.Atoi(s)
+	return k, err == nil
 }
 
 // attrIn returns the attribute local of n in namespace uri, or an
