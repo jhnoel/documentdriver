@@ -4,8 +4,8 @@
 //! them, one comment thread shape, and no nulls. Reading never changes a
 //! document.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
+// Nodes are arena handles compared and hashed by identity.
+#![allow(clippy::mutable_key_type)]
 
 mod anchors;
 mod assets;
@@ -24,23 +24,25 @@ mod runcontent;
 mod sections;
 mod stories;
 mod styles;
+#[cfg(test)]
+mod testdoc;
 mod units;
 
-pub use anchors::*;
-pub use assets::*;
-pub use bookmarks::*;
+pub(crate) use anchors::*;
+pub(crate) use assets::*;
+pub(crate) use bookmarks::*;
 pub use comments::*;
-pub use compact::*;
+pub(crate) use compact::*;
 pub use document::*;
-pub use entries::*;
-pub use find_match::*;
+pub(crate) use entries::*;
+pub(crate) use find_match::*;
 pub use json::*;
-pub use measures::*;
-pub use properties::*;
+pub(crate) use measures::*;
+pub(crate) use properties::*;
 pub use read::*;
-pub use revisions::*;
-pub use runcontent::*;
-pub use sections::*;
-pub use stories::*;
-pub use styles::*;
+pub(crate) use revisions::*;
+pub(crate) use runcontent::*;
+pub(crate) use sections::*;
+pub(crate) use stories::*;
+pub(crate) use styles::*;
 pub use units::*;
