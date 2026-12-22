@@ -1,9 +1,4 @@
-use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// AttrDel is the attribute that marks a ShapeSheet element (a shape,
 /// a section, a row) deleted locally.
@@ -19,5 +14,5 @@ pub const ATTR_DEL: &str = "Del";
 /// found, drawn, addressed or written, and its ID is not one the page
 /// allocates from.
 pub fn deleted(n: Node) -> bool {
-    todo!()
+    n.attr(ATTR_DEL).and_then(|v| crate::bool(&v)).unwrap_or(false)
 }

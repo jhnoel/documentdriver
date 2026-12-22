@@ -1,10 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// builtinColors is Visio's logical palette, indexes 0 to 23, which a
 /// file never stores: a document's Colors element starts at IX 24 (every
 /// corpus document that has one, 54 of 57).
@@ -26,7 +19,7 @@ use std::sync::LazyLock;
 /// Not covered: TextBkgnd stores index + 1 (0 is no background; libvisio
 /// looks up TextBkgnd - 1), so a TextBkgnd value is not passed here
 /// unadjusted.
-pub(crate) static BUILTIN_COLORS: [&'static str; 24] = [
+pub(crate) static BUILTIN_COLORS: [&str; 24] = [
     "#000000",
     "#FFFFFF",
     "#FF0000",
@@ -58,5 +51,6 @@ pub(crate) static BUILTIN_COLORS: [&'static str; 24] = [
 /// outside 0 to 23. A document's Colors entry for the same index (never
 /// written by Visio below 24) takes precedence: doc.Document.Color.
 pub fn builtin_color(ix: i64) -> Option<String> {
-    todo!()
+    let ix = usize::try_from(ix).ok()?;
+    BUILTIN_COLORS.get(ix).map(|c| c.to_string())
 }

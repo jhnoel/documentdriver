@@ -1,9 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Category is which style attribute of a shape governs a cell when the
 /// shape and its master leave it out (format notes section 2,
@@ -25,5 +20,21 @@ pub enum Category {
 /// ShapeSheet reference); a cell not on it is NoStyle and never comes
 /// from a style. Chunk V1 fills the table from the design note.
 pub fn style_category(section: &str, cell: &str) -> Category {
-    todo!()
+    match section {
+        SECTION_CHARACTER | SECTION_PARAGRAPH | "Tabs" => return Category::TextCategory,
+        "" => {}
+        _ => return Category::NoStyle,
+    }
+    match cell {
+        "LineWeight" | "LineColor" | "LinePattern" | "Rounding" | "EndArrowSize" | "BeginArrow" | "EndArrow"
+        | "LineCap" | "BeginArrowSize" | "LineColorTrans" | "CompoundType" => Category::LineCategory,
+        "FillForegnd" | "FillBkgnd" | "FillPattern" | "ShdwForegnd" | "ShdwBkgnd" | "ShdwPattern"
+        | "FillForegndTrans" | "FillBkgndTrans" | "ShdwForegndTrans" | "ShdwBkgndTrans" | "ShapeShdwType"
+        | "ShapeShdwOffsetX" | "ShapeShdwOffsetY" | "ShapeShdwObliqueAngle" | "ShapeShdwScaleFactor"
+        | "ShapeShdwBlur" | "ShapeShdwShow" => Category::FillCategory,
+        "LeftMargin" | "RightMargin" | "TopMargin" | "BottomMargin" | "VerticalAlign" | "TextBkgnd"
+        | "DefaultTabStop" | "TextDirection" | "TextBkgndTrans" => Category::TextCategory,
+        CELL_ORIENTATION => Category::PageCategory,
+        _ => Category::NoStyle,
+    }
 }

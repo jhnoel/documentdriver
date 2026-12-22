@@ -4,8 +4,6 @@
 //! can packages the formula package's own tests import (inherit, for a
 //! THEMEVAL default), which could not import formula itself.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod units;
 

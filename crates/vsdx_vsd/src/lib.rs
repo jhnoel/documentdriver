@@ -5,8 +5,6 @@
 //! 6). No other vsdx package spells a Visio namespace or an address
 //! prefix (archtest's vsdx vocabulary rule, chunk W1).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod address;
 mod arrows;
