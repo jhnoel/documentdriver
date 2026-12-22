@@ -299,7 +299,7 @@ musl file is the owner's decision.
 
 **What it is linked with**: glibc 2.31-0ubuntu9.18 and the unwinder of gcc
 9.4.0-1ubuntu1~20.04.2, from Ubuntu 20.04's packages `libc6-dev` and `libgcc-9-dev`.
-The script downloads them (about 6 MB for each processor), checks their sha256 and
+The script downloads them (5 MB for x86-64, 3 MB for arm64), checks their sha256 and
 takes 13 files. Nothing in them is run, and `rust-lld` links, so neither the build
 machine's libc nor a C compiler matters.
 
