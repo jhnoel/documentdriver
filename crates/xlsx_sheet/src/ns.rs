@@ -34,9 +34,4 @@ impl TextAcc {
     pub(crate) fn add(&mut self, data: &str) {
         self.s.push_str(data);
     }
-
-    /// String returns the accumulated text.
-    pub(crate) fn string(&self) -> String {
-        self.s.clone()
-    }
 }
