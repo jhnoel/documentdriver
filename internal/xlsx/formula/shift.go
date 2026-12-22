@@ -107,7 +107,7 @@ func (s Sheets) index(name string) int {
 //     reads "to the end of the sheet".
 //   - A coordinate that would pass row 1,048,576 or column XFD refuses.
 //   - References into another workbook ("[1]Sheet1!A1") are never
-//     changed.
+//     changed, nor is one whose sheet is gone ("#REF!A1").
 //   - A shift whose output would lex into other tokens than the ones
 //     written refuses: in the malformed "#N/D1" ("#", N, "/", D1; no
 //     error constant of ECMA-376 Part 1 §18.17.2), D1 moved to AL1
@@ -123,8 +123,8 @@ func Shift(src string, sh Sheets, e Edit) (string, error) {
 	}
 	toks := Lex(src)
 	var err error
-	text, changed, same := rewrite(toks, func(_ int, t Token) string {
-		if err != nil || t.Kind != Ref {
+	text, changed, same := rewrite(toks, func(i int, t Token) string {
+		if err != nil || t.Kind != Ref || afterRefError(toks, i) {
 			return t.Text
 		}
 		var s string
@@ -143,6 +143,13 @@ func Shift(src string, sh Sheets, e Edit) (string, error) {
 		return "", refuse(0, "shifted formula %q would read as another formula", text)
 	}
 	return text, nil
+}
+
+// afterRefError reports whether token i stands right after #REF!, which
+// took the place of its sheet ("#REF!$A$1:$B$2", as Excel writes a name
+// of a deleted sheet): it names no cell of any sheet.
+func afterRefError(toks []Token, i int) bool {
+	return i > 0 && toks[i-1].Kind == Error && strings.EqualFold(toks[i-1].Text, "#REF!")
 }
 
 // shiftToken returns the text of a Ref token after the edit.
