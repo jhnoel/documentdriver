@@ -43,17 +43,17 @@ pub(crate) fn vocab() -> ooxml_edit::Vocab {
 }
 
 /// P returns a PresentationML element name.
-pub fn p(local: &str) -> ooxml_edit::Name {
+pub fn p(local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
     todo!()
 }
 
 /// A returns a DrawingML element name.
-pub fn a(local: &str) -> ooxml_edit::Name {
+pub fn a(local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
     todo!()
 }
 
 /// Q returns an element name in a single namespace uri.
-pub fn q(uri: &str, prefix: &str, local: &str) -> ooxml_edit::Name {
+pub fn q(uri: &'static str, prefix: &'static str, local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
     todo!()
 }
 

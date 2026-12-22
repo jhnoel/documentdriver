@@ -1,9 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
+use gostd::flate::{Decoder, err_eof};
+use gostd::hash::Crc32;
+use gostd::zip::{self, File};
+use gostd::{Error, Result};
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::io::Write;
 
 gostd::sentinel! {
     /// ErrLimit is wrapped by every error that reports a package exceeding one
@@ -48,13 +49,27 @@ pub struct Limits {
 /// ratio limit rejects only near-degenerate members; the byte limits are
 /// the main defence.
 pub fn default_limits() -> Limits {
-    todo!()
+    Limits {
+        max_part_size: 256 << 20,
+        max_total_size: 1 << 30,
+        max_ratio: 1000,
+        ratio_min_size: 1 << 20,
+        max_entries: 20000,
+    }
 }
 
 impl Limits {
     /// withDefaults fills zero fields from DefaultLimits.
     pub(crate) fn with_defaults(self) -> Limits {
-        todo!()
+        let d = default_limits();
+        let or = |v: i64, d: i64| if v <= 0 { d } else { v };
+        Limits {
+            max_part_size: or(self.max_part_size, d.max_part_size),
+            max_total_size: or(self.max_total_size, d.max_total_size),
+            max_ratio: or(self.max_ratio, d.max_ratio),
+            ratio_min_size: or(self.ratio_min_size, d.ratio_min_size),
+            max_entries: or(self.max_entries, d.max_entries),
+        }
     }
 }
 
@@ -64,77 +79,210 @@ impl Limits {
 /// ranges come from the central directory; reading the local headers to
 /// find each data offset is one small read per entry. A member whose local
 /// header cannot be read is skipped: reading or copying it fails anyway.
-pub(crate) fn check_entries(zr: Option<&gostd::zip::Reader>, l: Limits) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn check_entries(zr: &zip::Reader, l: Limits) -> Result<()> {
+    if zr.file.len() as i64 > l.max_entries {
+        return Err(limit(format!("{} zip entries (limit {})", zr.file.len(), l.max_entries)));
+    }
+    let mut spans: Vec<(i64, i64, &File)> = Vec::with_capacity(zr.file.len());
+    for f in &zr.file {
+        // A broken local header: reading or copying the member fails the
+        // same way later, so it shares nothing.
+        let Ok(off) = f.data_offset() else {
+            continue;
+        };
+        // The declared size is attacker data: a value that cannot be the
+        // length of a range starting at off (it would wrap past i64::MAX)
+        // cannot describe real data in this file.
+        let end = i64::try_from(f.compressed_size64).ok().filter(|_| off >= 0).and_then(|n| off.checked_add(n));
+        let Some(end) = end else {
+            return Err(limit(format!("zip entry {} declares an impossible compressed size {}", member_name(&f.name), f.compressed_size64)));
+        };
+        spans.push((off, end, f));
+    }
+    spans.sort_by_key(|s| s.0);
+    for w in spans.windows(2) {
+        let ((a_off, a_end, a), (b_off, _, b)) = (w[0], w[1]);
+        if a_off == b_off || a_end > b_off {
+            return Err(limit(format!("zip entries {} and {} share compressed data", member_name(&a.name), member_name(&b.name))));
+        }
+    }
+    Ok(())
 }
 
+/// limit is limitf as an error value.
+fn limit(what: String) -> Error {
+    Error::of(limitf(what))
+}
+
+/// member_name is a zip entry's name as text: as in Go's JSON, each byte
+/// that is not UTF-8 is U+FFFD.
+pub(crate) fn member_name(name: &[u8]) -> String {
+    gostd::fmt::s_bytes(name)
+}
+
+/// The most bytes one step of [`Budget::stream`] hands on.
+const CHUNK: i64 = 32 << 10;
+
 /// budget is the decompressed byte allowance left for one open package. It
-/// also keeps one buffered reader and one decompressor, reset for each
-/// member, so reading many small parts does not allocate a window each.
+/// also keeps one decompressor, reset for each member, so reading many
+/// small parts does not allocate a window each.
 #[derive(Default)]
 pub(crate) struct Budget {
     pub(crate) limits: Limits,
     pub(crate) used: Cell<i64>,
-    pub(crate) br: RefCell<Option<Rc<Box<dyn std::io::Read>>>>,
-    pub(crate) fr: RefCell<Option<Box<dyn std::io::Read>>>,
+    pub(crate) fr: RefCell<Option<Decoder>>,
 }
 
 impl Budget {
+    /// new returns the whole allowance of l.
+    pub(crate) fn new(limits: Limits) -> Budget {
+        Budget { limits, ..Default::default() }
+    }
+
     /// read decompresses a member within the limits. It decompresses from the
     /// raw stream itself so that it can count the compressed bytes the
     /// decompressor actually consumed, and checks the CRC-32 and size against
     /// the central directory as archive/zip does.
-    pub(crate) fn read(self: &Rc<Self>, f: &mut gostd::zip::File) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub(crate) fn read(&self, f: &File) -> Result<Vec<u8>> {
+        // Read into one buffer sized from the declared size, so the part is
+        // held once: no doubling buffer. The declared size is attacker data,
+        // so it only sizes the first allocation, bounded by what the limits
+        // let this member decompress to; the bytes actually read are what
+        // the limits count.
+        let size = f.uncompressed_size64.min(self.grow_limit(f) as u64);
+        let mut b = Vec::with_capacity(size as usize);
+        self.stream(f, &mut b)?;
+        Ok(b)
     }
 
     /// stream decompresses member f into w within the limits, checking the
     /// size and CRC-32 as read does, without holding the whole member.
-    pub(crate) fn stream(self: &Rc<Self>, f: &mut gostd::zip::File, w: &mut dyn std::io::Write) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn stream(&self, f: &File, w: &mut dyn Write) -> Result<()> {
+        let raw = f.open_raw()?;
+        let mut lr = LimitReader { b: self, n: 0, crc: Crc32::new() };
+        match f.method {
+            zip::STORE => {
+                let mut rest = raw;
+                loop {
+                    let (p, tail) = rest.split_at(rest.len().min(lr.room()));
+                    rest = tail;
+                    lr.crc.write(p);
+                    w.write_all(p)?;
+                    lr.count(p.len(), raw.len() - rest.len())?;
+                    if rest.is_empty() {
+                        break;
+                    }
+                }
+            }
+            zip::DEFLATE => {
+                // Taken, not borrowed: w may read another part.
+                let mut fr = self.fr.take().unwrap_or_default();
+                fr.reset();
+                let done = lr.inflate(&mut fr, raw, w);
+                self.fr.replace(Some(fr));
+                done?;
+            }
+            _ => return Err(zip::err_algorithm()),
+        }
+        if lr.n as u64 != f.uncompressed_size64 {
+            return Err(zip::err_format());
+        }
+        if lr.crc.sum() != f.crc32 && f.crc32 != 0 {
+            return Err(zip::err_checksum());
+        }
+        Ok(())
     }
 
     /// growLimit is the most member f may decompress to within the limits:
     /// the part and remaining total sizes, and the ratio to its compressed
     /// size when that applies.
-    pub(crate) fn grow_limit(&self, f: Option<&gostd::zip::File>) -> i64 {
-        todo!()
+    pub(crate) fn grow_limit(&self, f: &File) -> i64 {
+        let lim = self.limits;
+        let n = lim.max_part_size.min((lim.max_total_size - self.used.get()).max(0));
+        match i64::try_from(f.compressed_size64).ok().and_then(|c| c.checked_mul(lim.max_ratio.max(1))) {
+            Some(c) => n.min(lim.ratio_min_size.max(c)),
+            None => n,
+        }
+    }
+
+    /// reread counts n bytes read before, and dropped since (Part::forget),
+    /// as read again: what decompressing them again would count, and the
+    /// error it would give when they no longer fit in the total.
+    pub(crate) fn reread(&self, n: usize) -> Result<()> {
+        let max = self.limits.max_total_size;
+        let used = self.used.get().saturating_add(n as i64);
+        if used > max {
+            self.used.set(self.used.get().max(max.saturating_add(1)));
+            return Err(over_total(max));
+        }
+        self.used.set(used);
+        Ok(())
     }
 }
 
-/// countReader counts bytes consumed through it. It is an io.ByteReader so
-/// that flate reads exactly the bytes it needs, without buffering ahead.
-#[derive(Clone, Default)]
-pub(crate) struct CountReader {
-    pub(crate) r: RefCell<Option<Rc<Box<dyn std::io::Read>>>>,
-    pub(crate) n: Cell<i64>,
-}
-
-impl CountReader {
-    /// Read reads into p and counts the bytes read.
-    pub fn read(&self, p: &[u8]) -> std::result::Result<i64, gostd::Error> {
-        todo!()
-    }
-
-    /// ReadByte reads one byte and counts it on success.
-    pub fn read_byte(&self) -> std::result::Result<u8, gostd::Error> {
-        todo!()
-    }
+/// over_total is the error of reads past the total limit max.
+fn over_total(max: i64) -> Error {
+    limit(format!("parts read decompress to more than {max} bytes in total"))
 }
 
 /// limitReader enforces the per-part, total and ratio limits while a
 /// member is decompressed.
-pub(crate) struct LimitReader {
-    pub(crate) r: Option<Box<dyn std::io::Read>>,
-    pub(crate) comp: Rc<CountReader>,
-    pub(crate) b: Rc<Budget>,
-    pub(crate) n: i64,
-    pub(crate) crc: gostd::hash::Crc32,
+struct LimitReader<'a> {
+    b: &'a Budget,
+    n: i64,
+    crc: Crc32,
 }
 
-impl LimitReader {
-    /// Read decompresses into p, enforcing the part, total and ratio limits.
-    pub fn read(&mut self, p: &[u8]) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+impl LimitReader<'_> {
+    /// room is the most bytes to decompress next: never more than one past
+    /// any limit.
+    fn room(&self) -> usize {
+        let lim = self.b.limits;
+        let left = (lim.max_part_size - self.n).min(lim.max_total_size - self.b.used.get());
+        left.saturating_add(1).clamp(0, CHUNK) as usize
+    }
+
+    /// count adds n bytes, just decompressed, to what was read, enforcing
+    /// the part, total and ratio limits; consumed is how many compressed
+    /// bytes the member took so far.
+    fn count(&mut self, n: usize, consumed: usize) -> Result<()> {
+        let lim = self.b.limits;
+        self.n += n as i64;
+        self.b.used.set(self.b.used.get() + n as i64);
+        if self.n > lim.max_part_size {
+            return Err(limit(format!("part decompresses to more than {} bytes", lim.max_part_size)));
+        }
+        if self.b.used.get() > lim.max_total_size {
+            return Err(over_total(lim.max_total_size));
+        }
+        if self.n >= lim.ratio_min_size && self.n > lim.max_ratio.saturating_mul((consumed as i64).max(1)) {
+            return Err(limit(format!("part decompresses at more than {}:1 ({} bytes from {consumed})", lim.max_ratio, self.n)));
+        }
+        Ok(())
+    }
+
+    /// inflate decompresses raw with fr into w. A limit that trips wins over
+    /// an error of the stream, and what was decompressed before either is
+    /// written.
+    fn inflate(&mut self, fr: &mut Decoder, raw: &[u8], w: &mut dyn Write) -> Result<()> {
+        loop {
+            let mut n = 0;
+            let mut err = None;
+            let room = self.room();
+            if room > 0 {
+                // The bytes stay in the decoder until its next call.
+                let (p, e) = fr.next_portion(raw, room);
+                n = p.len();
+                err = e;
+                self.crc.write(p);
+                w.write_all(p)?;
+            }
+            self.count(n, fr.consumed())?;
+            match err {
+                Some(e) if e.same(&err_eof()) => return Ok(()),
+                Some(e) => return Err(e),
+                None => {}
+            }
+        }
     }
 }

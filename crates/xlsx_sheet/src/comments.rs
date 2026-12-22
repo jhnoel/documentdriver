@@ -94,7 +94,7 @@ impl ooxml_tree::Visitor for CommentsVisitor {
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
 }
@@ -162,7 +162,7 @@ impl ooxml_tree::Visitor for ThreadedVisitor {
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
 }
@@ -206,7 +206,7 @@ impl ooxml_tree::Visitor for VisitFuncs {
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
 }

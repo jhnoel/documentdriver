@@ -1,9 +1,15 @@
 use crate::*;
+use gostd::errors::path_error;
+use gostd::{Error, Result, strings, zip};
+use ooxml_splice::Patch;
 use ooxml_tree::Document;
-use ooxml_tree::Node;
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::collections::HashMap;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::ops::Deref;
+use std::rc::{Rc, Weak};
 
 /// ContentTypesName is the part name of the content types stream.
 pub const CONTENT_TYPES_NAME: &str = "/[Content_Types].xml";
@@ -17,20 +23,38 @@ gostd::sentinel! {
 /// when asked for, and parsed into trees only on demand. Edits stay in memory
 /// until Save.
 pub struct Package {
+    /// me is the package itself, for the parts and relationships it hands
+    /// out.
+    me: Weak<Package>,
     pub(crate) path: String,
-    pub(crate) file: RefCell<Option<Rc<std::fs::File>>>,
-    pub(crate) info: RefCell<std::fs::Metadata>,
-    pub(crate) zr: Rc<gostd::zip::Reader>,
+    /// info is the file's when the package was opened, None for a package
+    /// held in memory.
+    pub(crate) info: RefCell<Option<fs::Metadata>>,
+    /// data is the zip, held whole.
+    pub(crate) data: RefCell<Rc<Vec<u8>>>,
+    pub(crate) zr: RefCell<Rc<zip::Reader>>,
     /// zip order, then added members
     pub(crate) members: RefCell<Vec<Rc<Member>>>,
-    pub(crate) by_name: RefCell<std::collections::BTreeMap<String, Rc<Member>>>,
+    pub(crate) by_name: RefCell<HashMap<String, Rc<Member>>>,
     pub(crate) ct: RefCell<Option<Rc<ContentTypes>>>,
-    pub(crate) rels: RefCell<std::collections::BTreeMap<String, Rc<Rels>>>,
-    /// decompression limits and bytes read so far
-    pub(crate) budget: Rc<Budget>,
+    pub(crate) rels: RefCell<HashMap<String, Rc<Rels>>>,
+    /// limits are the decompression limits; the members share the budget of
+    /// bytes read so far.
+    pub(crate) limits: Limits,
     /// notes are pre-existing package defects the package was opened
     /// despite (see Notes).
     pub(crate) notes: RefCell<Vec<String>>,
+}
+
+/// Contents is what opening a zip gives a package: everything a reopen
+/// replaces.
+pub(crate) struct Contents {
+    pub(crate) info: Option<fs::Metadata>,
+    data: Rc<Vec<u8>>,
+    zr: zip::Reader,
+    members: Vec<Rc<Member>>,
+    by_name: HashMap<String, Rc<Member>>,
+    notes: Vec<String>,
 }
 
 impl Package {
@@ -42,30 +66,56 @@ impl Package {
     /// stops an edit or a save; only a file that is not a zip, has no main
     /// part or trips a safety limit is refused.
     pub fn notes(&self) -> Vec<String> {
-        todo!()
+        self.notes.borrow().clone()
+    }
+}
+
+/// Content is the bytes of a part, shared: text the arena holds for a tree
+/// or a patch, or a buffer.
+#[derive(Clone)]
+pub(crate) enum Content {
+    Text(&'static str),
+    Bytes(Rc<Vec<u8>>),
+}
+
+impl Default for Content {
+    fn default() -> Content {
+        Content::Text("")
+    }
+}
+
+impl Deref for Content {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        match self {
+            Content::Text(s) => s.as_bytes(),
+            Content::Bytes(b) => b,
+        }
     }
 }
 
 /// member is one zip entry, or a part added since the package was opened.
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub(crate) struct Member {
-    /// nil for an added member
-    pub(crate) zf: RefCell<Option<Rc<gostd::zip::File>>>,
+    /// None for an added member
+    pub(crate) zf: Option<Rc<zip::File>>,
     /// part name, with a leading "/"
     pub(crate) name: String,
     /// the package's; reads of zf count against it
-    pub(crate) budget: Option<Rc<Budget>>,
+    pub(crate) budget: Rc<Budget>,
     /// decompressed original bytes, once read; a parsed tree shares them
-    pub(crate) orig: RefCell<String>,
-    pub(crate) loaded: Cell<bool>,
+    pub(crate) orig: RefCell<Option<Content>>,
+    /// forgotten is the original's text when Forget dropped it after the
+    /// arena took it: a new read finds it there, not in the zip.
+    pub(crate) forgotten: Cell<Option<&'static str>>,
     /// parsed on demand
     pub(crate) doc: Cell<Option<Document>>,
     /// replacement bytes (SetBytes, AddPart)
-    pub(crate) data: RefCell<Vec<u8>>,
+    pub(crate) data: RefCell<Content>,
     pub(crate) replaced: Cell<bool>,
     /// patch, when set, is the part's content: the original with the
     /// patch's replacements (SetPatch). It excludes doc and data.
-    pub(crate) patch: RefCell<Option<Rc<ooxml_splice::Patch>>>,
+    pub(crate) patch: RefCell<Option<Rc<Patch>>>,
     pub(crate) deleted: Cell<bool>,
     /// dropped is set by DropContents: the content is gone.
     pub(crate) dropped: Cell<bool>,
@@ -73,23 +123,54 @@ pub(crate) struct Member {
 
 /// Open opens the package at path with DefaultLimits. Only the zip central
 /// directory and the local file headers are read.
-pub fn open(path: &str) -> std::result::Result<Rc<Package>, gostd::Error> {
-    todo!()
+pub fn open(path: &str) -> Result<Rc<Package>> {
+    open_with_limits(path, Limits::default())
 }
 
 /// OpenWithLimits opens the package at path, bounding what reading it may
 /// cost by l (zero fields take their DefaultLimits value). Exceeding a
 /// limit is an error wrapping ErrLimit, at open or when a part is read.
-pub fn open_with_limits(path: &str, l: Limits) -> std::result::Result<Rc<Package>, gostd::Error> {
-    todo!()
+pub fn open_with_limits(path: &str, l: Limits) -> Result<Rc<Package>> {
+    let l = l.with_defaults();
+    let c = open_file(path, l)?;
+    Ok(Package::from_contents(path, l, c))
 }
 
-/// OpenBytes opens a package held in memory, bounded by l like
-/// OpenWithLimits. b is retained, not copied, and must not be modified
-/// afterwards. The package reads like one opened from a file, but it has no
-/// file to save to: Save, SaveAs and SaveAndClose return ErrInMemory.
-pub fn open_bytes(b: &[u8], l: Limits) -> std::result::Result<Rc<Package>, gostd::Error> {
-    todo!()
+/// OpenBytes opens a copy of a package held in memory, bounded by l like
+/// OpenWithLimits. The package reads like one opened from a file, but it
+/// has no file to save to: Save, SaveAs and SaveAndClose return
+/// ErrInMemory. OpenShared does not copy.
+pub fn open_bytes(b: &[u8], l: Limits) -> Result<Rc<Package>> {
+    open_shared(&Rc::new(b.to_vec()), l)
+}
+
+/// OpenShared is OpenBytes without the copy: the package retains b.
+pub fn open_shared(b: &Rc<Vec<u8>>, l: Limits) -> Result<Rc<Package>> {
+    let l = l.with_defaults();
+    let c = open_reader(b.clone(), None, "(in memory)", l)?;
+    Ok(Package::from_contents("", l, c))
+}
+
+/// open_file reads the file at path and its zip directory.
+pub(crate) fn open_file(path: &str, l: Limits) -> Result<Contents> {
+    let f = fs::File::open(path).map_err(|e| path_error("open", path, e))?;
+    let info = f.metadata().map_err(|e| path_error("stat", path, e))?;
+    let data = read_file(&f, info.len()).map_err(|e| {
+        let err = path_error("read", path, e);
+        Error::of(OpenError { name: path.into(), compound: false, err })
+    })?;
+    open_reader(Rc::new(data), Some(info), path, l)
+}
+
+/// read_file reads the first size bytes of f: what it held when its size
+/// was taken, never an endless device.
+fn read_file(f: &fs::File, size: u64) -> io::Result<Vec<u8>> {
+    let mut data = Vec::new();
+    data.try_reserve_exact(usize::try_from(size).unwrap_or(usize::MAX)).map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
+    if size > 0 {
+        f.take(size).read_to_end(&mut data)?;
+    }
+    Ok(data)
 }
 
 gostd::sentinel! {
@@ -97,70 +178,196 @@ gostd::sentinel! {
     pub fn err_in_memory = "opc: package opened from memory cannot be saved"
 }
 
-/// openReader reads the zip directory of r, the package at path ("" for one
-/// held in memory); name labels errors.
-pub(crate) fn open_reader(r: &mut dyn std::io::Read, size: i64, path: &str, name: &str, l: Limits) -> std::result::Result<Rc<Package>, gostd::Error> {
-    todo!()
+/// openReader reads the zip directory of data, the content of the file info
+/// describes (None for a package held in memory); name labels errors.
+pub(crate) fn open_reader(data: Rc<Vec<u8>>, info: Option<fs::Metadata>, name: &str, l: Limits) -> Result<Contents> {
+    let zr = if info.is_some() { zip::Reader::with_path(data.clone(), name) } else { zip::Reader::new(data.clone()) };
+    let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound: is_compound(&data), err }))?;
+    check_entries(&zr, l).map_err(|e| gostd::errorf!(wrap e; "opc: {name}: {e}"))?;
+    let budget = Rc::new(Budget::new(l));
+    let mut members = Vec::with_capacity(zr.file.len());
+    let mut by_name = HashMap::with_capacity(zr.file.len());
+    let mut notes = Vec::new();
+    for zf in &zr.file {
+        if zf.is_dir() {
+            continue; // directory entry: kept on save, not a part
+        }
+        let name = format!("/{}", member_name(&zf.name));
+        let key = part_key(&name);
+        if by_name.contains_key(&key) {
+            // The first entry wins; this one is not a part, and save
+            // copies it through as it is.
+            notes.push(format!("duplicate part name {name}: the first entry is used"));
+            continue;
+        }
+        let m = Rc::new(Member { zf: Some(zf.clone()), name, budget: budget.clone(), ..Default::default() });
+        by_name.insert(key, m.clone());
+        members.push(m);
+    }
+    Ok(Contents { info, data, zr, members, by_name, notes })
 }
 
 impl Package {
-    /// Close releases the underlying file. Unsaved edits are discarded.
-    pub fn close(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    /// from_contents returns the package at path ("" for one held in
+    /// memory) with contents c, read under the limits l.
+    fn from_contents(path: &str, limits: Limits, c: Contents) -> Rc<Package> {
+        Rc::new_cyclic(|me| Package {
+            me: me.clone(),
+            path: path.into(),
+            info: RefCell::new(c.info),
+            data: RefCell::new(c.data),
+            zr: RefCell::new(Rc::new(c.zr)),
+            members: RefCell::new(c.members),
+            by_name: RefCell::new(c.by_name),
+            ct: RefCell::default(),
+            rels: RefCell::default(),
+            limits,
+            notes: RefCell::new(c.notes),
+        })
+    }
+
+    /// replace gives the package contents c, dropping all it held.
+    pub(crate) fn replace(&self, c: Contents) {
+        self.info.replace(c.info);
+        self.data.replace(c.data);
+        self.zr.replace(Rc::new(c.zr));
+        self.members.replace(c.members);
+        self.by_name.replace(c.by_name);
+        self.ct.replace(None);
+        self.rels.take();
+        self.notes.replace(c.notes);
+    }
+
+    /// rc returns the package as the shared value it is: every package is
+    /// made by from_contents.
+    pub(crate) fn rc(&self) -> Rc<Package> {
+        match self.me.upgrade() {
+            Some(p) => p,
+            None => unreachable!("a package is only reached through its Rc"),
+        }
+    }
+
+    /// member returns the member of the part name, deleted or not.
+    pub(crate) fn member(&self, name: &str) -> Option<Rc<Member>> {
+        self.by_name.borrow().get(&part_key(name)).cloned()
+    }
+
+    /// present returns the member of a part that exists.
+    pub(crate) fn present(&self, name: &str) -> Result<Rc<Member>> {
+        match self.member(name) {
+            Some(m) if !m.deleted.get() => Ok(m),
+            _ => Err(gostd::errorf!(wrap err_no_part(); "{}: {name}", err_no_part())),
+        }
+    }
+
+    /// Close ends the use of the package. Unsaved edits are discarded. The
+    /// file itself was closed once it was read.
+    pub fn close(&self) -> Result<()> {
+        Ok(())
     }
 
     /// Path returns the file the package was opened from.
     pub fn path(&self) -> String {
-        todo!()
+        self.path.clone()
     }
 
     /// Names returns the names of all parts, including [Content_Types].xml and
     /// relationship parts, in zip order followed by added parts.
     pub fn names(&self) -> Vec<String> {
-        todo!()
+        self.members.borrow().iter().filter(|m| !m.deleted.get()).map(|m| m.name.clone()).collect()
     }
+}
+
+/// rooted is name with a leading slash.
+pub(crate) fn rooted(name: &str) -> Cow<'_, str> {
+    if name.starts_with('/') { Cow::Borrowed(name) } else { Cow::Owned(format!("/{name}")) }
 }
 
 /// PartKey normalises a part name for lookup and declaration: a leading
 /// slash, lower case (part names compare ASCII-case-insensitively).
 pub fn part_key(name: &str) -> String {
-    todo!()
+    strings::to_lower(&rooted(name))
 }
 
 impl Package {
     /// Has reports whether the part exists.
     pub fn has(&self, name: &str) -> bool {
-        todo!()
+        self.member(name).is_some_and(|m| !m.deleted.get())
     }
 
     /// Part returns the part with the given name ("/ppt/slides/slide1.xml"; the
     /// leading slash is optional).
-    pub fn part(self: &Rc<Self>, name: &str) -> std::result::Result<Rc<Part>, gostd::Error> {
-        todo!()
+    pub fn part(&self, name: &str) -> Result<Rc<Part>> {
+        self.present(name).map(|m| self.part_of(m))
     }
 
     /// AddPart adds a new part with the given bytes. If contentType is not empty
     /// and the content types stream does not already give the part that type
     /// through its extension's Default, an Override is added.
-    pub fn add_part(self: &Rc<Self>, name: &str, data: &[u8], content_type: &str) -> std::result::Result<Rc<Part>, gostd::Error> {
-        todo!()
+    pub fn add_part(&self, name: &str, data: &[u8], content_type: &str) -> Result<Rc<Part>> {
+        let name = &*rooted(name);
+        check_part_name(name)?;
+        if !content_type.is_empty() {
+            // Refused before anything changes: no part is added that the
+            // content types stream cannot register.
+            self.registers_types()?;
+        }
+        let old = self.member(name);
+        if old.as_ref().is_some_and(|m| !m.deleted.get()) {
+            gostd::bail!("opc: part {name} already exists");
+        }
+        if !content_type.is_empty() {
+            let ct = self.content_types()?;
+            if ct.default(extension(name)).unwrap_or_default() != content_type {
+                ct.set_override(name, content_type)?;
+            }
+        }
+        let data = Content::Bytes(Rc::new(data.to_vec()));
+        if let Some(old) = old {
+            // Re-adding a deleted part: write it in the old member's place.
+            old.deleted.set(false);
+            old.replace(data);
+            return Ok(self.part_of(old));
+        }
+        let m = Rc::new(Member { name: name.into(), data: RefCell::new(data), replaced: Cell::new(true), ..Default::default() });
+        self.by_name.borrow_mut().insert(part_key(name), m.clone());
+        self.members.borrow_mut().push(m.clone());
+        Ok(self.part_of(m))
     }
 
     /// DeletePart removes a part and its content-type Override, if any. It does
     /// not touch relationships that point at the part.
-    pub fn delete_part(self: &Rc<Self>, name: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn delete_part(&self, name: &str) -> Result<()> {
+        let m = self.present(name)?;
+        if part_key(name) == part_key(CONTENT_TYPES_NAME) {
+            gostd::bail!("opc: cannot delete the content types stream");
+        }
+        self.content_types()?.remove_override(&m.name);
+        m.deleted.set(true);
+        m.doc.set(None);
+        m.patch.take();
+        self.rels.borrow_mut().remove(&part_key(&m.name));
+        Ok(())
+        }
+
+        /// part_of returns member m as a part.
+        fn part_of(&self, m: Rc<Member>) -> Rc<Part> {
+        Rc::new(Part { pkg: self.rc(), m })
     }
 }
 
 /// checkPartName returns an error when name is an invalid part name.
-pub(crate) fn check_part_name(name: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn check_part_name(name: &str) -> Result<()> {
+    if name == "/" || name.ends_with('/') || ["//", "\\", "/./", "/../"].iter().any(|bad| name.contains(bad)) {
+        gostd::bail!("opc: invalid part name {}", gostd::fmt::q(name));
+    }
+    Ok(())
 }
 
 /// extension returns the extension after the last dot in the final path element.
-pub(crate) fn extension(name: &str) -> String {
-    todo!()
+pub(crate) fn extension(name: &str) -> &str {
+    let base = name.rsplit('/').next().unwrap_or_default();
+    base.rsplit_once('.').map_or("", |(_, ext)| ext)
 }
 
 /// Part is one part of a package.
@@ -173,124 +380,244 @@ pub struct Part {
 impl Part {
     /// Name returns the part name, with a leading slash.
     pub fn name(&self) -> String {
-        todo!()
+        self.m.name.clone()
     }
 
     /// ContentType returns the part's content type from the content types
     /// stream.
-    pub fn content_type(&self) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn content_type(&self) -> Result<String> {
+        Ok(self.pkg.content_types()?.lookup(&self.m.name).unwrap_or_default().into_owned())
     }
 }
 
 impl Member {
     /// original returns the member's original bytes, caching them, or an error after sealing.
-    pub(crate) fn original(&self) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub(crate) fn original(&self) -> Result<Content> {
+        if self.dropped.get() {
+            gostd::bail!("opc: {}: the package's contents were dropped after sealing", self.name);
+        }
+        if let Some(b) = &*self.orig.borrow() {
+            return Ok(b.clone());
+        }
+        let read = match (self.forgotten.get(), &self.zf) {
+            (Some(s), _) => self.budget.reread(s.len()).map(|()| Content::Text(s)),
+            (None, Some(zf)) => self.budget.read(zf).map(|b| Content::Bytes(Rc::new(b))),
+            (None, None) => Ok(Content::default()), // an added member has no original
+        };
+        let b = read.map_err(|err| self.unreadable(err))?;
+        self.orig.replace(Some(b.clone()));
+        Ok(b)
+        }
+
+        /// unreadable is the error of a part that cannot be read because of err.
+        fn unreadable(&self, err: Error) -> Error {
+        Error::of(PartError { name: self.name.clone(), err })
+        }
+
+        /// original_text is original as text the arena holds, None when it is not
+        /// UTF-8.
+        pub(crate) fn original_text(&self) -> Result<Option<&'static str>> {
+        let b = match self.original()? {
+            Content::Text(s) => return Ok(Some(s)),
+            Content::Bytes(b) => b,
+        };
+        if std::str::from_utf8(&b).is_err() {
+            return Ok(None);
+        }
+        self.orig.take(); // so that b is the only owner, and nothing is copied
+        let text = String::from_utf8(Rc::unwrap_or_clone(b)).unwrap_or_default().leak();
+        self.orig.replace(Some(Content::Text(text)));
+        Ok(Some(text))
+        }
+
+        /// replace makes b the member's content, discarding any tree or patch.
+        fn replace(&self, b: Content) {
+        self.doc.set(None);
+        self.patch.take();
+        self.data.replace(b);
+        self.replaced.set(true);
+        }
+
+        /// tree is Part::tree.
+        pub(crate) fn tree(&self) -> Result<Document> {
+        if let Some(doc) = self.doc.get() {
+            return Ok(doc);
+        }
+        if self.patch.borrow().is_some() {
+            return Err(gostd::errorf!(wrap err_spliced(); "{}: {}", err_spliced(), self.name));
+        }
+        let parsed = if self.replaced.get() {
+            let data = self.data.borrow().clone();
+            ooxml_tree::parse(&data)
+        } else {
+            match self.original_text()? {
+                Some(s) => ooxml_tree::parse_string(s), // shares the original's bytes
+                None => ooxml_tree::parse(&*self.original()?),
+            }
+        };
+        let doc = parsed.map_err(|err| self.unreadable(err))?;
+        self.doc.set(Some(doc));
+        Ok(doc)
     }
 
-    /// current returns the member's bytes as they would be saved. fresh
-    /// reports whether the slice is a new copy, the caller's to keep.
-    pub(crate) fn current(&self) -> std::result::Result<(Vec<u8>, bool), gostd::Error> {
-        todo!()
+    /// current returns the member's bytes as they would be saved.
+    pub(crate) fn current(&self) -> Result<Content> {
+        if let Some(doc) = self.doc.get() {
+            return Ok(if doc.modified() { Content::Bytes(Rc::new(doc.bytes())) } else { Content::Text(doc.original_string()) });
+        }
+        if self.replaced.get() {
+            return Ok(self.data.borrow().clone());
+        }
+        let patch = self.patch.borrow().clone();
+        match patch {
+            Some(p) => Ok(Content::Bytes(Rc::new(p.string().into_bytes()))),
+            None => self.original(),
+        }
     }
 }
 
 /// payload is what a changed member writes: bytes, or a patch streamed
 /// over the original (SetPatch), never materialised.
-#[derive(Clone, Default)]
-pub(crate) struct Payload {
-    pub(crate) data: Vec<u8>,
-    pub(crate) patch: Option<Rc<ooxml_splice::Patch>>,
+#[derive(Clone)]
+pub(crate) enum Payload {
+    Data(Content),
+    Patch(Rc<Patch>),
 }
 
 impl Member {
-    /// changed reports whether the member's bytes differ from the original, and
-    /// returns what to write.
-    pub(crate) fn changed(&self) -> std::result::Result<(bool, Payload), gostd::Error> {
-        todo!()
+    /// changed returns what to write when the member's bytes differ from the
+    /// original, None when they do not.
+    pub(crate) fn changed(&self) -> Result<Option<Payload>> {
+        if self.zf.is_none() {
+            return self.current().map(|b| Some(Payload::Data(b)));
+        }
+        let patch = self.patch.borrow().clone();
+        if let Some(p) = patch {
+            return Ok((!p.empty() && !same_as_original(&p)).then_some(Payload::Patch(p)));
+        }
+        if !self.replaced.get() && !self.doc.get().is_some_and(|d| d.modified()) {
+            return Ok(None);
+        }
+        let cur = self.current()?;
+        let same = *cur == *self.original()?;
+        Ok((!same).then_some(Payload::Data(cur)))
     }
 }
 
 /// sameAsOriginal reports whether a non-empty patch's result is its
 /// original all the same (an insertion and a deletion that cancel out),
 /// comparing as it streams, without a copy.
-pub(crate) fn same_as_original(p: &ooxml_splice::Patch) -> bool {
-    todo!()
+pub(crate) fn same_as_original(p: &Patch) -> bool {
+    let orig = p.original();
+    if p.len() != orig.len() as i64 {
+        return false;
+    }
+    let mut c = CmpWriter { want: orig.as_bytes() };
+    p.write_to(&mut c).is_ok() && c.want.is_empty()
 }
 
-/// cmpWriter compares what is written to it with want, failing at the
-/// first difference.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct CmpWriter {
-    pub(crate) want: String,
-    pub(crate) at: i64,
+/// cmpWriter compares what is written to it with the bytes it still wants,
+/// failing at the first difference.
+struct CmpWriter<'a> {
+    want: &'a [u8],
 }
 
-gostd::sentinel! {
-    pub(crate) fn err_differs = "differs"
-}
+impl Write for CmpWriter<'_> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.want = self.want.strip_prefix(b).ok_or_else(|| io::Error::other("differs"))?;
+        Ok(b.len())
+    }
 
-impl CmpWriter {
-    /// Write compares b with the expected bytes, failing at the first difference.
-    pub fn write(&mut self, b: &[u8]) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+    /// Does nothing: nothing is held back.
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 
 impl Part {
     /// Bytes returns the part's current bytes: the serialised tree if it was
     /// parsed, otherwise the replacement or original bytes.
-    pub fn bytes(&self) -> std::result::Result<Vec<u8>, gostd::Error> {
-        todo!()
+    pub fn bytes(&self) -> Result<Vec<u8>> {
+        Ok(self.m.current()?.to_vec())
     }
 
     /// WriteTo writes the part's current bytes to w. An original member
     /// that has not been read, parsed or replaced is decompressed straight
     /// into w within the package's limits, so a large part (an image) is
     /// never held whole; any other part writes its current bytes.
-    pub fn write_to(&self, w: &mut dyn std::io::Write) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+    pub fn write_to(&self, w: &mut dyn std::io::Write) -> Result<i64> {
+        let m = &self.m;
+        let edited = m.doc.get().is_some() || m.replaced.get() || m.patch.borrow().is_some();
+        let unread = m.orig.borrow().is_none() && !m.dropped.get() && !m.deleted.get();
+        if let Some(zf) = m.zf.as_ref().filter(|_| !edited && unread) {
+            let mut cw = CountingWriter { w, n: 0 };
+            m.budget.stream(zf, &mut cw).map_err(|e| m.unreadable(e))?;
+            return Ok(cw.n);
+        }
+        let b = m.current()?;
+        w.write_all(&b)?;
+        Ok(b.len() as i64)
     }
 }
 
 /// countingWriter counts the bytes written through it to w.
-pub(crate) struct CountingWriter {
-    pub(crate) w: Box<dyn std::io::Write>,
-    pub(crate) n: i64,
+struct CountingWriter<'a> {
+    w: &'a mut dyn Write,
+    n: i64,
 }
 
-impl CountingWriter {
-    /// Write writes p and counts it.
-    pub fn write(&mut self, p: &[u8]) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+impl Write for CountingWriter<'_> {
+    fn write(&mut self, p: &[u8]) -> io::Result<usize> {
+        let n = self.w.write(p)?;
+        self.n += n as i64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.w.flush()
     }
 }
 
 impl Part {
     /// Original returns the part's bytes as stored in the file when the package
     /// was opened, a copy that is the caller's. Added parts have none.
-    pub fn original(&self) -> std::result::Result<Vec<u8>, gostd::Error> {
-        todo!()
+    pub fn original(&self) -> Result<Vec<u8>> {
+        if self.m.zf.is_none() {
+            return Ok(Vec::new());
+        }
+        Ok(self.m.original()?.to_vec())
     }
 
-    /// OriginalString is Original without the copy; ok is false for an added
-    /// part.
-    pub fn original_string(&self) -> std::result::Result<Option<String>, gostd::Error> {
-        todo!()
+    /// OriginalString is Original as text, without a copy and held for the
+    /// life of the process; None for an added part. Bytes that are not
+    /// UTF-8 are no text: the error is the one parsing them gives.
+    pub fn original_string(&self) -> Result<Option<&'static str>> {
+        let m = &self.m;
+        if m.zf.is_none() {
+            return Ok(None);
+        }
+        if let Some(s) = m.original_text()? {
+            return Ok(Some(s));
+        }
+        let b = m.original()?;
+        Err(m.unreadable(match ooxml_tree::check(&b) {
+            Err(e) => e,
+            Ok(()) => gostd::errors::new("not UTF-8"),
+        }))
     }
 
     /// Tree parses the part on first use and returns its tree. Edits to the tree
     /// are saved with the package.
-    pub fn tree(&self) -> std::result::Result<Option<Document>, gostd::Error> {
-        todo!()
+    pub fn tree(&self) -> Result<Document> {
+        self.m.tree()
     }
 
     /// SetBytes replaces the part's content, discarding any parsed tree or
     /// patch (and the package's cached view of it, for content types and
     /// relationships).
     pub fn set_bytes(&self, b: &[u8]) {
-        todo!()
+        self.m.replace(Content::Bytes(Rc::new(b.to_vec())));
+        self.drop_cached();
     }
 }
 
@@ -311,8 +638,21 @@ impl Part {
     /// added part has no original to patch, and a part already replaced or
     /// whose tree was modified is refused rather than losing those edits; an
     /// unmodified tree is dropped.
-    pub fn set_patch(&self, p: &Rc<ooxml_splice::Patch>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn set_patch(&self, p: &Rc<Patch>) -> Result<()> {
+        let m = &self.m;
+        if m.zf.is_none() {
+            gostd::bail!("opc: {}: an added part has no original to patch", m.name);
+        }
+        if m.replaced.get() || m.doc.get().is_some_and(|d| d.modified()) {
+            gostd::bail!("opc: {}: already changed; a patch would discard the change", m.name);
+        }
+        if p.original().as_bytes() != &*m.original()? {
+            gostd::bail!("opc: {}: the patch is not over the part's original", m.name);
+        }
+        m.doc.set(None);
+        m.patch.replace(Some(p.clone()));
+        self.drop_cached();
+        Ok(())
     }
 
     /// Forget drops the part's cached original bytes, so that a caller that
@@ -322,39 +662,60 @@ impl Part {
     /// reports false for a part a save or a reader may still need: added,
     /// replaced, patched or deleted, or parsed into a tree (whose nodes share
     /// the bytes; an unmodified tree is not dropped either, since callers may
-    /// hold its nodes). A string the caller still holds stays valid.
+    /// hold its nodes). Text OriginalString gave stays valid, and is what the
+    /// next read finds.
     pub fn forget(&self) -> bool {
-        todo!()
+        let m = &self.m;
+        if m.zf.is_none() || m.replaced.get() || m.patch.borrow().is_some() || m.deleted.get() || m.doc.get().is_some() {
+            return false;
+        }
+        if let Some(Content::Text(s)) = m.orig.take() {
+            m.forgotten.set(Some(s));
+        }
+        true
     }
 
     /// Patch returns the part's patch (SetPatch), or nil.
-    pub fn patch(&self) -> Option<Rc<ooxml_splice::Patch>> {
-        todo!()
+    pub fn patch(&self) -> Option<Rc<Patch>> {
+        self.m.patch.borrow().clone()
     }
 
     /// dropCached drops the package's parsed view of the part when it is the
     /// content types stream or a relationships part.
     pub(crate) fn drop_cached(&self) {
-        todo!()
+        let key = part_key(&self.m.name);
+        if key == part_key(CONTENT_TYPES_NAME) {
+            self.pkg.ct.take();
+        }
+        self.pkg.rels.borrow_mut().retain(|_, r| part_key(&r.name) != key);
     }
 
     /// Modified reports whether the part's bytes differ from the original.
-    pub fn modified(&self) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub fn modified(&self) -> Result<bool> {
+        Ok(self.m.changed()?.is_some())
     }
 }
 
 impl Package {
     /// Modified reports whether saving would change the file.
-    pub fn modified(&self) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub fn modified(&self) -> Result<bool> {
+        for m in self.members.borrow().iter() {
+            if m.deleted.get() {
+                if m.zf.is_some() {
+                    return Ok(true);
+                }
+            } else if m.changed()?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// ChangedParts returns the names of the parts whose saved bytes would
     /// differ from the original: modified, added and deleted parts, in zip
     /// order followed by added parts.
-    pub fn changed_parts(&self) -> std::result::Result<Vec<String>, gostd::Error> {
-        todo!()
+    pub fn changed_parts(&self) -> Result<Vec<String>> {
+        self.changed_parts_except(None)
     }
 
     /// ChangedPartsExcept is ChangedParts without the parts skip (when not
@@ -363,7 +724,17 @@ impl Package {
     /// caller that skips the parts it already knew changed (the first
     /// operation to change each, asked after every operation) serialises each
     /// part about once, not once per call.
-    pub fn changed_parts_except(&self, skip: Option<&mut dyn FnMut(&str) -> bool>) -> std::result::Result<Vec<String>, gostd::Error> {
-        todo!()
+    pub fn changed_parts_except(&self, mut skip: Option<&mut dyn FnMut(&str) -> bool>) -> Result<Vec<String>> {
+        let members = self.members.borrow().clone(); // skip may use the package
+        let mut out = Vec::new();
+        for m in members {
+            if skip.as_mut().is_some_and(|skip| skip(&m.name)) {
+                continue;
+            }
+            if if m.deleted.get() { m.zf.is_some() } else { m.changed()?.is_some() } {
+                out.push(m.name.clone());
+            }
+        }
+        Ok(out)
     }
 }

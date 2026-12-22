@@ -1,9 +1,9 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::Result;
+use gostd::strings::bytes;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::borrow::Cow;
+use std::collections::HashSet;
 
 gostd::sentinel! {
     /// ErrSpan is returned by Check when a span is not a run of whole sibling
@@ -30,8 +30,27 @@ impl Patch {
     /// its size. A passing result is remembered until the patch changes.
     /// Over an original from NewWellFormed the scan stops once the last span
     /// is placed: what follows was already proved well formed.
-    pub fn check(self: &Rc<Self>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn check(&self) -> Result<()> {
+        let edits = self.edits.borrow();
+        if self.checked.get() || edits.is_empty() {
+            return Ok(());
+        }
+        let parent = vec![0; edits.len()];
+        let mut c = Checker { p: self, edits: &edits, frames: Vec::new(), next_id: 0, i: 0, j: 0, parent, err: None };
+        if let Err(err) = ooxml_tree::scan_string(self.orig, &mut c)
+            && !err.is(&err_placed())
+        {
+            return Err(c.err.unwrap_or_else(|| gostd::errorf!(wrap err; "splice: original: {err}")));
+        }
+        if let Some(e) = edits.get(c.i) {
+            return Err(span_err(e.span, "starts"));
+        }
+        if let Some(e) = edits.get(c.j) {
+            return Err(span_err(e.span, "ends"));
+        }
+        self.check_junctions()?;
+        self.checked.set(true);
+        Ok(())
     }
 
     /// checkJunctions checks the one fault that whole pieces cannot have
@@ -41,8 +60,30 @@ impl Patch {
     /// "]]>" across a junction is never markup (a CDATA section, comment or
     /// tag is whole within its piece), and nothing else in character data
     /// spans pieces: each piece is valid UTF-8 with whole references.
-    pub(crate) fn check_junctions(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn check_junctions(&self) -> Result<()> {
+        let orig = self.orig.as_bytes();
+        let edits = self.edits.borrow();
+        // The last bytes before the junction at hand, at most two of them.
+        let mut left: Vec<u8> = Vec::with_capacity(4);
+        let mut at = 0;
+        let mut pieces = Vec::with_capacity(2 * edits.len() + 1);
+        for e in edits.iter() {
+            pieces.push(&orig[at..e.span.start as usize]);
+            pieces.push(e.repl.as_bytes());
+            at = e.span.end as usize;
+        }
+        pieces.push(&orig[at..]);
+        pieces.retain(|p| !p.is_empty());
+        for (q, piece) in pieces.iter().enumerate() {
+            let right: Vec<u8> = pieces[q..].iter().flat_map(|p| p.iter()).take(2).copied().collect();
+            if q > 0 && bytes::contains(&[&left[..], &right].concat(), b"]]>") {
+                return Err(gostd::errorf!(wrap err_replacement();
+                    "{}: \"]]>\" in character data where a replacement meets the original", err_replacement()));
+            }
+            left.extend_from_slice(&piece[piece.len().saturating_sub(2)..]);
+            left.drain(..left.len().saturating_sub(2));
+        }
+        Ok(())
     }
 }
 
@@ -56,118 +97,145 @@ gostd::sentinel! {
 /// document gets an id; a boundary is a position between two nodes of
 /// one element's content (its start, its end, or between children), and
 /// a span is valid when both its ends are boundaries of the same element.
-#[derive(Clone)]
-pub(crate) struct Checker {
-    pub(crate) p: Rc<Patch>,
+pub(crate) struct Checker<'a> {
+    pub(crate) p: &'a Patch,
+    pub(crate) edits: &'a [Edit],
     pub(crate) frames: Vec<Frame>,
     pub(crate) next_id: i64,
     /// i is the next edit whose start has not been reached, j the next
     /// whose end has not; parent holds, for each edit whose start was
     /// reached, the element it starts in.
-    pub(crate) i: i64,
-    pub(crate) j: i64,
+    pub(crate) i: usize,
+    pub(crate) j: usize,
     pub(crate) parent: Vec<i64>,
     pub(crate) err: Option<gostd::Error>,
 }
 
-impl ooxml_tree::Visitor for Checker {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 /// frame is an open element: its id and the namespace declarations on
-/// its start tag.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// its start tag (attribute and value).
 pub(crate) struct Frame {
     pub(crate) id: i64,
-    pub(crate) decls: Vec<NsDecl>,
+    pub(crate) decls: Vec<(&'static str, Cow<'static, str>)>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct NsDecl {
-    pub(crate) attr: String,
-    pub(crate) value: String,
-}
-
-impl Checker {
+impl ooxml_tree::Visitor for Checker<'_> {
     /// Start records the element start tag as a boundary and opens its frame for span checking.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn start(&mut self, n: Node) -> Result<()> {
+        let src = self.p.orig;
+        let (s, _) = n.span().unwrap_or_default();
+        let end = ooxml_xmlscan::next(src, s)?.end; // the scan accepted this start tag, so next reads it
+        if !self.frames.is_empty() {
+            self.boundary(s)?;
+        }
+        let tag = &src.as_bytes()[s as usize..end as usize];
+        if tag.ends_with(b"/>") {
+            return Ok(()); // self-closing: no content, End follows
+        }
+        let mut f = Frame { id: self.next_id, decls: Vec::new() };
+        self.next_id += 1;
+        if bytes::contains(tag, b"xmlns") {
+            f.decls = n.attrs_seq().filter(|(name, _)| *name == "xmlns" || name.starts_with("xmlns:")).collect();
+        }
+        self.frames.push(f);
+        self.boundary(end)
     }
 
     /// End records the element end tag as a boundary and closes its frame.
-    pub fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn end(&mut self, n: Node) -> Result<()> {
+        let (s, e) = n.span().unwrap_or_default();
+        let text = &self.p.orig.as_bytes()[s as usize..e as usize];
+        if !text.ends_with(b"/>") {
+            // Not self-closing: the content ends where the end tag starts.
+            let close = text.iter().rposition(|&c| c == b'<').unwrap_or_default();
+            self.boundary(s + close as i64)?;
+            self.frames.pop();
+        }
+        if self.frames.is_empty() {
+            return Ok(());
+        }
+        self.boundary(e)
     }
 
     /// Leaf records a leaf node's start and end as boundaries of the innermost element.
-    pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn leaf(&mut self, n: Node) -> Result<()> {
+        if self.frames.is_empty() {
+            return Ok(()); // prolog, or after the document element
+        }
+        let (s, e) = n.span().unwrap_or_default();
+        self.boundary(s)?;
+        self.boundary(e)
     }
+}
 
+impl Checker<'_> {
     /// boundary records that x is a boundary of the innermost open element:
     /// edits starting at x start there (and their replacement is checked in
     /// its scope), edits ending at x must have started in the same element.
     /// Boundaries arrive in increasing order, so an edit end or start passed
     /// over is not at a boundary.
-    pub(crate) fn boundary(&mut self, x: i64) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
-
-    /// spanErr returns an ErrSpan error stating edit k's start or end is misplaced.
-    pub(crate) fn span_err(&self, k: i64, which: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn boundary(&mut self, x: i64) -> Result<()> {
+        let id = self.frames.last().map_or(-1, |f| f.id);
+        while let Some(e) = self.edits.get(self.i).filter(|e| e.span.start <= x) {
+            if e.span.start < x {
+                return self.fail(span_err(e.span, "starts"));
+            }
+            self.parent[self.i] = id;
+            if let Err(err) = self.check_repl(&e.repl) {
+                let msg = format!("{}: replacement of [{}, {}): {err}", err_replacement(), e.span.start, e.span.end);
+                return self.fail(gostd::errors::wrapping(msg, vec![err_replacement(), err]));
+            }
+            self.i += 1;
+        }
+        while let Some(Edit { span, .. }) = self.edits[..self.i].get(self.j).filter(|e| e.span.end <= x) {
+            if span.end < x {
+                return self.fail(span_err(*span, "ends"));
+            }
+            if self.parent[self.j] != id {
+                return self.fail(gostd::errorf!(wrap err_span();
+                    "{}: [{}, {}) starts and ends in different elements", err_span(), span.start, span.end));
+            }
+            self.j += 1;
+        }
+        if self.p.well_formed && self.j == self.edits.len() {
+            return Err(err_placed());
+        }
+        Ok(())
     }
 
     /// fail records err for Check to return and returns it to stop the scan.
-    pub(crate) fn fail(&mut self, err: &gostd::Error) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn fail(&mut self, err: gostd::Error) -> Result<()> {
+        self.err = Some(err.clone());
+        Err(err)
     }
 
     /// checkRepl checks that repl is well-formed content in the namespace
     /// scope of the open elements: it scans repl inside a wrapper element
     /// declaring every namespace in scope.
-    pub(crate) fn check_repl(&self, repl: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn check_repl(&self, repl: &str) -> Result<()> {
+        if repl.is_empty() {
+            return Ok(());
+        }
+        let mut b = String::from("<_");
+        let mut seen = HashSet::new();
+        for (attr, value) in self.frames.iter().rev().flat_map(|f| &f.decls) {
+            if !seen.insert(*attr) {
+                continue; // shadowed by an inner declaration
+            }
+            b.push(' ');
+            b.push_str(attr);
+            b.push_str("=\"");
+            b.push_str(&ooxml_xmlscan::escape_attr(value, b'"'));
+            b.push('"');
+        }
+        b.push('>');
+        b.push_str(repl);
+        b.push_str("</_>");
+        ooxml_tree::check(b.as_bytes())
     }
 }
 
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct NopVisitor {
-}
-
-impl ooxml_tree::Visitor for NopVisitor {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
-impl NopVisitor {
-    /// Start returns nil, as nopVisitor ignores scanned elements.
-    pub fn start(self, _arg0: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
-
-    /// End returns nil, as nopVisitor ignores scanned elements.
-    pub fn end(self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
-
-    /// Leaf returns nil, as nopVisitor ignores scanned nodes.
-    pub fn leaf(self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
+/// spanErr returns an ErrSpan error stating the start or end of span s is misplaced.
+fn span_err(s: Span, which: &str) -> gostd::Error {
+    gostd::errorf!(wrap err_span();
+        "{}: [{}, {}) {which} inside a node or outside the document element", err_span(), s.start, s.end)
 }

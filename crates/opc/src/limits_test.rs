@@ -1,0 +1,147 @@
+use crate::util_test::*;
+use crate::*;
+use gostd::zip::{self, DEFLATE, STORE};
+use gostd::{Error, Result};
+use std::fs;
+
+fn zip_file(ms: &[(&str, &[u8], u16)]) -> String {
+    temp_file("limits.pptx", &plain_zip(ms))
+}
+
+fn read_part(p: &Package, name: &str) -> Result<Vec<u8>> {
+    p.part(name).unwrap().bytes()
+}
+
+#[track_caller]
+fn want_limit<T>(r: Result<T>, part: &str) {
+    let err: Error = r.err().expect("want ErrLimit");
+    assert!(err.is(&err_limit()) && err.to_string().contains(part), "{err}, want ErrLimit with {part:?}");
+}
+
+#[test]
+fn part_size() {
+    let path = zip_file(&[("small.xml", &[b'a'; 100], DEFLATE), ("big.xml", &[b'b'; 101], DEFLATE), ("big.bin", &[b'c'; 101], STORE)]);
+    let p = open_limits(&path, Limits { max_part_size: 100, ..Limits::default() });
+    read_part(&p, "small.xml").unwrap();
+    want_limit(read_part(&p, "big.xml"), "more than 100 bytes");
+    want_limit(read_part(&p, "big.bin"), "more than 100 bytes");
+}
+
+#[test]
+fn total_size() {
+    let path = zip_file(&[("a.xml", &[b'a'; 60], DEFLATE), ("b.xml", &[b'b'; 60], DEFLATE), ("e.xml", b"", STORE)]);
+    let p = open_limits(&path, Limits { max_total_size: 100, ..Limits::default() });
+    read_part(&p, "a.xml").unwrap();
+    // A part is read once; reading it again costs nothing.
+    read_part(&p, "a.xml").unwrap();
+    want_limit(read_part(&p, "b.xml"), "in total");
+    // Once over, nothing more is read, an empty part included.
+    want_limit(read_part(&p, "e.xml"), "in total");
+}
+
+/// Reading a forgotten part counts again, whether or not its text is kept.
+#[test]
+fn total_size_counts_forgotten_parts() {
+    for as_text in [false, true] {
+        let path = zip_file(&[("a.xml", &[b'a'; 60], DEFLATE)]);
+        let p = open_limits(&path, Limits { max_total_size: 100, ..Limits::default() });
+        let pt = p.part("a.xml").unwrap();
+        let read = || if as_text { pt.original_string().map(drop) } else { pt.original().map(drop) };
+        read().unwrap();
+        assert!(pt.forget());
+        want_limit(read(), "parts read decompress to more than 100 bytes in total");
+    }
+}
+
+#[test]
+fn ratio() {
+    let zeros = vec![0; 4 << 20];
+    let path = zip_file(&[("zeros.bin", &zeros, DEFLATE), ("small.xml", &[0; 64 << 10], DEFLATE)]);
+    // The default ratio limit rejects 4 MiB of zeros (about 1030:1).
+    let p = open_limits(&path, Limits::default());
+    want_limit(read_part(&p, "zeros.bin"), "1000:1");
+    // Below RatioMinSize the ratio is not checked.
+    read_part(&p, "small.xml").unwrap();
+    // A lower limit with a lower minimum size stops early.
+    let p = open_limits(&path, Limits { max_ratio: 10, ratio_min_size: 1024, ..Limits::default() });
+    want_limit(read_part(&p, "small.xml"), "10:1");
+    // A generous limit reads it.
+    let p = open_limits(&path, Limits { max_ratio: 2000, ..Limits::default() });
+    assert_eq!(read_part(&p, "zeros.bin").unwrap().len(), zeros.len());
+}
+
+/// The bytes read count, not the size the directory declares: a bomb that
+/// declares a few bytes stops at the limit, and does not grow past it.
+#[test]
+fn declared_size_is_not_trusted() {
+    let bomb = vec![0; 8 << 20];
+    let body = gostd::flate::deflate(&bomb, 9).unwrap();
+    for declared in [1, bomb.len()] {
+        let mut zw = zip::Writer::new(Vec::new());
+        add_raw(&mut zw, "bomb.xml", DEFLATE, &body, 0, declared);
+        zw.close().unwrap();
+        let p = open_bytes(&zw.into_inner(), Limits { max_part_size: 1 << 20, max_ratio: 5000, ..Limits::default() }).unwrap();
+        want_limit(read_part(&p, "bomb.xml"), "more than 1048576 bytes");
+        // write_to streams under the same limits.
+        let mut out = Vec::new();
+        want_limit(p.part("bomb.xml").unwrap().write_to(&mut out), "more than 1048576 bytes");
+        assert_eq!(out.len(), (1 << 20) + 1);
+    }
+}
+
+#[test]
+fn entries() {
+    let path = zip_file(&[("a.xml", b"<a/>", DEFLATE), ("b.xml", b"<b/>", DEFLATE), ("c.xml", b"<c/>", DEFLATE)]);
+    want_limit(open_with_limits(&path, Limits { max_entries: 2, ..Limits::default() }), "3 zip entries");
+    open_limits(&path, Limits { max_entries: 3, ..Limits::default() });
+}
+
+/// The second central directory entry points at the first entry's local
+/// header, so both members share compressed data.
+#[test]
+fn shared_data() {
+    let mut b = plain_zip(&[("a.xml", b"<a>first</a>", DEFLATE), ("b.xml", b"<b>second</b>", DEFLATE)]);
+    // Second central directory header: offset of local header at +42.
+    let first = index(&b, b"PK\x01\x02");
+    let second = first + 1 + index(&b[first + 1..], b"PK\x01\x02");
+    b[second + 42..second + 46].fill(0);
+    want_limit(open(&temp_file("limits.pptx", &b)), "share compressed data");
+}
+
+/// A first entry whose declared data reaches into the second's.
+#[test]
+fn overlapping_data() {
+    let mut b = plain_zip(&[("a.xml", b"<a>first</a>", STORE), ("b.xml", b"<b>second</b>", STORE)]);
+    let first = index(&b, b"PK\x01\x02");
+    b[first + 20..first + 24].copy_from_slice(&80u32.to_le_bytes());
+    want_limit(open_bytes(&b, Limits::default()), "zip entries a.xml and b.xml share compressed data");
+}
+
+/// Decompressing through the limits still verifies the CRC-32.
+#[test]
+fn corrupt_crc() {
+    let mut b = plain_zip(&[("a.bin", b"stored bytes", STORE)]);
+    let i = index(&b, b"stored bytes");
+    b[i] = b'S';
+    let err = read_part(&open_mem(&b), "a.bin").unwrap_err();
+    assert!(err.is(&zip::err_checksum()), "{err}");
+}
+
+/// A member over the part limit does not stop a package from opening,
+/// editing other parts and saving: untouched members are copied
+/// compressed, never decompressed.
+#[test]
+fn lazy_copy() {
+    let big = b"0123456789abcdef".repeat(1 << 16); // 1 MiB
+    let src = testdeck::minimal();
+    let p = open_limits(&src, Limits::default());
+    p.add_part("/ppt/media/big.bin", &big, "").unwrap();
+    p.save().unwrap();
+    let q = open_limits(&src, Limits { max_part_size: 512 << 10, ..Limits::default() });
+    want_limit(read_part(&q, "/ppt/media/big.bin"), "more than 524288 bytes");
+    set_off(&q, SLIDE1, "12345");
+    let dst = temp_dir() + "/out.pptx";
+    q.save_as(&dst).unwrap();
+    assert!(read_part(&must_open(&dst), "/ppt/media/big.bin").unwrap() == big);
+    assert!(fs::metadata(&dst).unwrap().len() < 1 << 20);
+}

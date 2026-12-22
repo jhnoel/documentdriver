@@ -226,7 +226,7 @@ impl Handle {
     /// declared, and nothing unless every listed branch can change; each
     /// fragment must parse, with the prefixes in scope there, as one or more
     /// a:p elements (the schema requires at least one).
-    pub fn replace_paragraphs(&self, frags: &[Vec<u8>]) -> std::result::Result<(), gostd::Error> {
+    pub fn replace_paragraphs(&self, frags: &[Option<Vec<u8>>]) -> std::result::Result<(), gostd::Error> {
         todo!()
     }
 }

@@ -41,13 +41,13 @@ pub(crate) struct Units {
 }
 
 impl plan::Units for Units {
-    fn describe(&self, e: Option<Node>) -> String {
+    fn describe(&self, e: Node) -> String {
         todo!() // PORT: call the method of the same name
     }
     fn has_units(&self, doc: Document) -> bool {
         todo!() // PORT: call the method of the same name
     }
-    fn is_unit(&self, e: Option<Node>) -> bool {
+    fn is_unit(&self, e: Node) -> bool {
         todo!() // PORT: call the method of the same name
     }
 }

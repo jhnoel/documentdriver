@@ -35,6 +35,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "difffuzz"
+version = "0.0.0"
+dependencies = [
+ "gostd",
+ "htmlx",
+ "ooxml_tree",
+ "ooxml_xmlscan",
+ "opc",
+]
+
+[[package]]
 name = "docs"
 version = "0.0.0"
 dependencies = [
@@ -50,6 +61,7 @@ dependencies = [
  "docx_cli",
  "godrive",
  "gostd",
+ "ooxml_ctypes",
  "opc",
  "pptx_cli",
  "vsdx_cli",
@@ -355,6 +367,7 @@ dependencies = [
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
+ "plan",
 ]
 
 [[package]]
@@ -369,8 +382,8 @@ dependencies = [
 name = "ooxml_edit"
 version = "0.0.0"
 dependencies = [
- "godrive",
  "gostd",
+ "ooxml_ctypes",
  "ooxml_schema",
  "ooxml_splice",
  "ooxml_tree",
@@ -411,6 +424,7 @@ version = "0.0.0"
 dependencies = [
  "godrive",
  "gostd",
+ "ooxml_tree",
 ]
 
 [[package]]

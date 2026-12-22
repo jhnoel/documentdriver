@@ -35,7 +35,7 @@ pub fn mc() -> ooxml_edit::NS {
 }
 
 /// W returns the WordprocessingML element name local.
-pub fn w(local: &str) -> ooxml_edit::Name {
+pub fn w(local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
     todo!()
 }
 

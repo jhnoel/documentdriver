@@ -33,7 +33,7 @@ pub trait Object {
     /// unless every listed branch can be changed: each must have a
     /// p:txBody with an a:bodyPr and each fragment must parse as one or
     /// more a:p elements.
-    fn replace_paragraphs(&self, frags: &[Vec<u8>]) -> std::result::Result<(), gostd::Error>;
+    fn replace_paragraphs(&self, frags: &[Option<Vec<u8>>]) -> std::result::Result<(), gostd::Error>;
     /// TextBody returns branch i's text body for reading (the object's
     /// p:txBody, or a table cell's a:txBody), nil when it has none.
     fn text_body(&self, i: i64) -> Option<Node>;
@@ -52,7 +52,7 @@ impl Object for pptx_ops_edit::Handle {
     fn original_text_body(&self, i: i64) -> std::result::Result<Option<Node>, gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
-    fn replace_paragraphs(&self, frags: &[Vec<u8>]) -> std::result::Result<(), gostd::Error> {
+    fn replace_paragraphs(&self, frags: &[Option<Vec<u8>>]) -> std::result::Result<(), gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
     fn text_body(&self, i: i64) -> Option<Node> {

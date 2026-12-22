@@ -20,11 +20,12 @@
 //! elements in this package's field order, which is the order Office
 //! writes (see Fields).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod coreprops;
 mod write;
 
 pub use coreprops::*;
 pub use write::*;
+
+#[cfg(test)]
+mod coreprops_test;
