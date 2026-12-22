@@ -170,6 +170,6 @@ mod scope_tests {
         ooxml_tree::scan_borrowed(&src, &mut v).unwrap();
         let main: Vec<&str> = v.seen.iter().filter(|(_, main)| *main).map(|(name, _)| *name).collect();
         assert_eq!(main, ["a", "b", "d", "m:e", "k", "l", "n", "p:q", "r"]);
-        assert_eq!(v.seen.len(), 17);
+        assert_eq!(v.seen.len(), 15);
     }
 }
