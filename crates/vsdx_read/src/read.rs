@@ -177,7 +177,7 @@ pub(crate) fn wrap_part(part: &str, err: Error) -> Error {
 /// it, never a count.
 pub(crate) fn count_objects(pkg: &Rc<opc::Package>, part: &str, root: &str) -> Result<i64> {
     let pt = pkg.part(part).map_err(|err| wrap_part(part, err))?;
-    let Some(s) = pt.original_string().map_err(|err| wrap_part(part, err))? else {
+    let Some(s) = vsdx_doc::original_text(pt.as_ref()).map_err(|err| wrap_part(part, err))? else {
         gostd::bail!("vsdx: {part} has no original bytes");
     };
     let mut c = ShapeCounter { part: part.into(), root: root.into(), ..ShapeCounter::default() };
