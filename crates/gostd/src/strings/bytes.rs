@@ -197,11 +197,14 @@ pub fn each_special(b: &[u8], special: impl Fn(u8) -> bool, mut f: impl FnMut(us
 }
 
 /// [`super::same`] of byte slices.
-#[inline]
+#[inline(always)]
 pub fn same(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
+    a.len() == b.len() && same_length(a, b)
+}
+
+/// same of two slices of one length.
+#[inline]
+fn same_length(a: &[u8], b: &[u8]) -> bool {
     // The last chunk overlaps the one before it, so every byte is compared.
     if let (Some(x), Some(y)) = (a.last_chunk::<16>(), b.last_chunk::<16>()) {
         let (chunks, _) = a.as_chunks::<16>();

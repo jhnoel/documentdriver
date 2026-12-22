@@ -1,5 +1,4 @@
 use crate::*;
-use ooxml_schema as schema;
 use std::sync::LazyLock;
 
 /// maxTypeDepth bounds the walk through simple type derivations; a chain
@@ -12,14 +11,14 @@ impl ContentModel {
     /// built-in it ends in, the most derived enumeration, every step's
     /// pattern, the bounds and lengths); checking those is checking each step,
     /// as docxdriver did.
-    pub(crate) fn valid(&self, name: &str, value: &str, depth: i64) -> bool {
+    pub(crate) fn valid(&self, name: &'static str, value: &str, depth: i64) -> bool {
         if depth > MAX_TYPE_DEPTH {
             return true;
         }
         if let Some(b) = name.strip_prefix("xsd:") {
             return builtin_valid(b, value);
         }
-        let Some(st) = schema::simple_type(name) else {
+        let Some(st) = self.simple_type(name) else {
             return true;
         };
         if !st.union.is_empty() {

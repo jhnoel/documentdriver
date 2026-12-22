@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::strings;
+use gostd::strings::{self, same};
 use ooxml_tree::{Kind, Node};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -174,14 +174,14 @@ impl Element {
 
     /// is reports whether e is the element ns:local.
     pub(crate) fn is(&self, ns: &str, local: &str) -> bool {
-        self.local == local && self.ns == ns
+        same(&self.local, local) && same(&self.ns, ns)
     }
 
     /// attr returns e's attribute ns:local and whether it exists.
     pub(crate) fn attr(&self, ns: &str, local: &str) -> Option<&str> {
         self.attributes
             .iter()
-            .find(|a| a.local == local && a.ns == ns)
+            .find(|a| same(&a.local, local) && same(&a.ns, ns))
             .map(|a| &*a.value)
     }
 
@@ -641,7 +641,7 @@ impl Viewer {
     fn recent(&self, name: &str, attribute: bool) -> Option<Rc<Qn>> {
         let r = self.recent[recent_slot(name, attribute)].as_ref()?;
         let same =
-            r.attribute == attribute && Some(&r.scope) == self.scopes.last() && r.name == name;
+            r.attribute == attribute && Some(&r.scope) == self.scopes.last() && same(r.name, name);
         same.then(|| r.qn.clone())
     }
 

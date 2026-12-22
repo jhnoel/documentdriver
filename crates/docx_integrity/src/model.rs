@@ -1,4 +1,5 @@
 use crate::*;
+use gostd::strings::same;
 use ooxml_schema as schema;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -89,14 +90,14 @@ impl TypeModel {
     pub(crate) fn child(&self, ns: &str, local: &str) -> Option<usize> {
         self.children
             .iter()
-            .position(|c| c.name.local == local && c.name.ns == ns)
+            .position(|c| same(c.name.local, local) && same(c.name.ns, ns))
     }
 
     /// attr is the attribute ns:local.
     pub(crate) fn attr(&self, ns: &str, local: &str) -> Option<&AttrModel> {
         self.attrs
             .iter()
-            .find(|a| a.name.local == local && a.name.ns == ns)
+            .find(|a| same(a.name.local, local) && same(a.name.ns, ns))
     }
 }
 
@@ -107,6 +108,8 @@ pub(crate) struct ContentModel {
     ids: RefCell<HashMap<&'static str, Option<usize>>>,
     types: RefCell<Vec<Rc<TypeModel>>>,
     pub(crate) patterns: RefCell<HashMap<&'static str, Option<Rc<Pattern>>>>,
+    /// the simple types looked up, by where their names are in the tables
+    simple: RefCell<HashMap<(usize, usize), Option<&'static schema::Simple>>>,
 }
 
 /// newContentModel returns an empty schema content model.
@@ -134,6 +137,13 @@ impl ContentModel {
         });
         self.ids.borrow_mut().insert(kind, id);
         id
+    }
+
+    /// simple_type is schema::simple_type, which searches the tables, kept
+    /// for the few types the attributes of a document have.
+    pub(crate) fn simple_type(&self, name: &'static str) -> Option<&'static schema::Simple> {
+        let key = (name.as_ptr() as usize, name.len());
+        *self.simple.borrow_mut().entry(key).or_insert_with(|| schema::simple_type(name))
     }
 
     /// type_model is the model at position id.

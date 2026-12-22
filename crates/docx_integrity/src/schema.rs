@@ -1,4 +1,5 @@
 use crate::*;
+use gostd::strings::same;
 use ooxml_schema as schema;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -136,7 +137,7 @@ impl SchemaChecker {
         let tm = self.m.type_model(kind);
         let name = |q: Qname| (label(&n.ns, &n.local), label(q.ns, q.local));
         for a in n.attrs() {
-            if a.ns != W_NS && a.ns != R_NS && a.ns != XML_NS {
+            if !same(&a.ns, W_NS) && !same(&a.ns, R_NS) && !same(&a.ns, XML_NS) {
                 continue;
             }
             let written = Qname {
@@ -144,7 +145,7 @@ impl SchemaChecker {
                 local: &a.local,
             };
             match tm.attr(&a.ns, &a.local) {
-                None if tm.any_attr || a.ns == XML_NS => {}
+                None if tm.any_attr || same(&a.ns, XML_NS) => {}
                 None => {
                     let (el, attr) = name(written);
                     self.add(n, &format!("{el} has unexpected attribute {attr}"));

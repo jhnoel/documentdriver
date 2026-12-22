@@ -12,7 +12,7 @@ pub mod bytes;
 /// million: element names, prefixes and namespaces. `==` calls the C
 /// library's memcmp, and musl's, in the Linux program we ship, compares
 /// byte by byte; here it is sixteen bytes at a time, without a call.
-#[inline]
+#[inline(always)]
 pub fn same(a: &str, b: &str) -> bool {
     bytes::same(a.as_bytes(), b.as_bytes())
 }
