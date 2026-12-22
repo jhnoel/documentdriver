@@ -16,22 +16,3 @@ pub(crate) struct Frame<'a> {
 pub(crate) fn is_text(n: ScanNode) -> bool {
     matches!(n.kind(), ooxml_tree::Kind::TextNode | ooxml_tree::Kind::CDataNode)
 }
-
-/// textAcc accumulates the character data of one element in a buffer kept
-/// between elements.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct TextAcc {
-    pub(crate) s: String,
-}
-
-impl TextAcc {
-    /// reset clears the accumulated text.
-    pub(crate) fn reset(&mut self) {
-        self.s.clear();
-    }
-
-    /// add appends character data to the accumulated text.
-    pub(crate) fn add(&mut self, data: &str) {
-        self.s.push_str(data);
-    }
-}

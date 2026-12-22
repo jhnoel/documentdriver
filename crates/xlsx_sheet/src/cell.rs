@@ -110,8 +110,7 @@ pub struct Row {
     pub styled: bool,
     /// Cells are the row's cells inside the band's columns, in column
     /// order. The slice and the RawCells are reused for the next row:
-    /// the caller copies what it keeps (the strings themselves stay
-    /// valid).
+    /// the caller copies what it keeps, the strings too.
     pub cells: Vec<RawCell>,
     /// Index is the Index being built: during the callback, Master and
     /// Anchors answer for everything read so far (which includes every

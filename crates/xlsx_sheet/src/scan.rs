@@ -137,6 +137,9 @@ pub(crate) const D_RUN: usize = 6;
 /// is/r/t
 pub(crate) const D_RUN_T: usize = 7;
 
+/// MAX_KEPT is the largest buffer of a cell kept for a later one, in bytes.
+const MAX_KEPT: usize = 256;
+
 /// collect is which field character data goes to.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
@@ -179,9 +182,8 @@ pub(crate) struct Scanner<'o, 'a> {
     /// the cell's column is kept
     pub(crate) keep: bool,
     pub(crate) into: Collect,
-    pub(crate) v: TextAcc,
-    pub(crate) f: TextAcc,
-    pub(crate) is: TextAcc,
+    /// pool holds the cells of the rows before, for their buffers.
+    pub(crate) pool: Vec<RawCell>,
     pub(crate) act: ActiveSet,
 }
 
@@ -267,7 +269,7 @@ impl<'a> Scanner<'_, 'a> {
             (D_VALUE, "v") => {
                 self.into = Collect::CV;
                 self.cell.has_v = true;
-                self.v.reset();
+                self.cell.v.clear();
             }
             (D_VALUE, "f") => {
                 self.into = Collect::CF;
@@ -275,7 +277,7 @@ impl<'a> Scanner<'_, 'a> {
             }
             (D_VALUE, "is") => {
                 self.cell.has_is = true;
-                self.is.reset();
+                self.cell.is.clear();
             }
             (D_RUN, "t") if parent == "is" => self.into = Collect::CIS,
             (D_RUN_T, "t") if parent == "r" => self.into = Collect::CIS,
@@ -325,16 +327,7 @@ impl<'a> Scanner<'_, 'a> {
         match d {
             D_ROW if self.row_open => return self.end_row(),
             D_CELL if self.cell_open => self.end_cell(),
-            D_VALUE => {
-                match f.local {
-                    "v" => self.cell.v = std::mem::take(&mut self.v.s),
-                    "f" => self.cell.f.text = std::mem::take(&mut self.f.s),
-                    "is" => self.cell.is = std::mem::take(&mut self.is.s),
-                    _ => {}
-                }
-                self.into = Collect::CNone;
-            }
-            D_RUN | D_RUN_T => self.into = Collect::CNone,
+            D_VALUE | D_RUN | D_RUN_T => self.into = Collect::CNone,
             _ => {}
         }
         Ok(())
@@ -348,9 +341,9 @@ impl<'a> Scanner<'_, 'a> {
         // The texts of a cell nobody receives are not copied; a shared
         // master's formula goes to the Index whatever the band.
         match self.into {
-            Collect::CV if self.keep => self.v.add(&n.data()),
-            Collect::CF if self.keep || self.cell.f.type_ == FormulaType::Shared => self.f.add(&n.data()),
-            Collect::CIS if self.keep => self.is.add(&n.data()),
+            Collect::CV if self.keep => self.cell.v.push_str(&n.data()),
+            Collect::CF if self.keep || self.cell.f.type_ == FormulaType::Shared => self.cell.f.text.push_str(&n.data()),
+            Collect::CIS if self.keep => self.cell.is.push_str(&n.data()),
             _ => {}
         }
         Ok(())
@@ -404,7 +397,7 @@ impl<'a> Scanner<'_, 'a> {
         (self.last_row, self.last_col) = (num, 0);
         self.act.advance(num);
         (self.row.num, self.row.hidden, self.row.styled) = (num, hidden, custom && styled);
-        self.row.cells.clear();
+        self.pool.append(&mut self.row.cells);
         self.row_open = true;
         self.emit = !self.stopped && num >= self.opt.from && num <= self.opt.to;
         Ok(())
@@ -429,12 +422,33 @@ impl<'a> Scanner<'_, 'a> {
         Ok(())
     }
 
+    /// new_cell returns the cell after the last one of the row, empty, with
+    /// the buffers of a cell of an earlier row.
+    fn new_cell(&mut self) -> RawCell {
+        let old = self.pool.pop().unwrap_or_default();
+        let empty = |mut s: String| {
+            s.clear();
+            s.shrink_to(MAX_KEPT);
+            s
+        };
+        RawCell {
+            row: self.row.num,
+            col: self.last_col + 1,
+            sok: true,
+            t: empty(old.t),
+            v: empty(old.v),
+            is: empty(old.is),
+            f: Formula { text: empty(old.f.text), ..Default::default() },
+            ..Default::default()
+        }
+    }
+
     /// startCell begins a cell, validating its address and recording its attributes, or skips a bad cell.
     pub(crate) fn start_cell(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         if !self.row_open {
             return self.skip_this();
         }
-        let mut c = RawCell { row: self.row.num, col: self.last_col + 1, sok: true, ..Default::default() };
+        let mut c = self.new_cell();
         let mut has_r = false;
         let mut t = Cow::Borrowed("");
         for (name, value) in n.attrs_seq() {
@@ -473,7 +487,7 @@ impl<'a> Scanner<'_, 'a> {
         self.keep = self.emit
             && (self.opt.col_from == 0 && self.opt.col_to == 0 || c.col >= self.opt.col_from && c.col <= self.opt.col_to);
         if self.keep {
-            c.t = t.into_owned();
+            c.t.push_str(&t);
         }
         self.cell = c;
         self.cell_open = true;
@@ -482,7 +496,9 @@ impl<'a> Scanner<'_, 'a> {
 
     /// startFormula records a cell's formula type and attributes and resets its text accumulator.
     pub(crate) fn start_formula(&mut self, n: ScanNode<'a>) {
-        let mut f = Formula { present: true, ..Default::default() };
+        let mut text = std::mem::take(&mut self.cell.f.text);
+        text.clear();
+        let mut f = Formula { present: true, text, ..Default::default() };
         for (name, value) in n.attrs_seq() {
             match name {
                 "t" => {
@@ -507,7 +523,6 @@ impl<'a> Scanner<'_, 'a> {
             }
         }
         self.cell.f = f;
-        self.f.reset();
     }
 
     /// endCell closes the current cell, indexing its shared master or anchor and its used range.
