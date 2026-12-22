@@ -42,6 +42,8 @@ pub(crate) use xfdangling::*;
 #[cfg(test)]
 mod defects_test;
 #[cfg(test)]
+mod bookentries_test;
+#[cfg(test)]
 mod chart_test;
 #[cfg(test)]
 mod comments_shared_test;
