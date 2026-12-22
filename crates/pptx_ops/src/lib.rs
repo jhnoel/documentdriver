@@ -22,6 +22,7 @@ mod table;
 mod table_lines;
 mod table_shape;
 mod text;
+mod text_timing;
 mod tx;
 mod validate;
 

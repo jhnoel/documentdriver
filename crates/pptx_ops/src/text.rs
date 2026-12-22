@@ -5,7 +5,8 @@ use std::rc::Rc;
 
 /// TextSet is text.set: the object's text body is made to show HTML, in
 /// the grammar the read view emits; a:bodyPr and a:lstStyle are kept, and
-/// paragraphs and runs the HTML leaves unchanged keep their bytes (see
+/// paragraphs and runs the HTML leaves unchanged keep their bytes, with
+/// animations of paragraphs following them (followAnimations) (see
 /// internal/pptx/ops/text). A shape without a text body gets one; connectors
 /// and pictures cannot hold text. With Cell set the target is that cell
 /// of the table frame at Target: its a:txBody is written the same way.
@@ -52,14 +53,9 @@ impl TextSet {
             also.push(s + at.strip_prefix(&slide).unwrap_or(&at));
         }
         let spelled: Vec<&str> = also.iter().map(String::as_str).collect();
-        if let Err(err) = pptx_ops_text::set_at(
-            &*h,
-            &self.html,
-            Some(Rc::new(h.rels())),
-            &at,
-            &self.delete,
-            &spelled,
-        ) {
+        let rels = Some(Rc::new(h.rels()) as Rc<dyn pptx_ops_text::Rels>);
+        let write = || pptx_ops_text::set_at(&*h, &self.html, rels, &at, &self.delete, &spelled);
+        if let Err(err) = text_timing::follow_animations(&h, write) {
             let field = if err.is(&pptx_ops_text::err_unsupported()) && !self.delete.is_empty() {
                 "delete" // the deletion is what the picture fallback cannot follow
             } else {

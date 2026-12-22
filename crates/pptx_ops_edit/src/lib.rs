@@ -19,6 +19,7 @@ mod schema_values;
 mod slides;
 mod table;
 mod table_shape;
+mod timing;
 mod verify;
 mod workspace;
 mod writeset;

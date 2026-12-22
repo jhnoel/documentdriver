@@ -42,8 +42,8 @@ impl Op for Set {
         f.write(t, &h, &self.slide, &self.units, &who)?;
         if s.html.set {
             holds_text(&h).map_err(|e| refuse_at("html", "", e))?;
-            text::set_with(&*h, &s.html.v, Some(Rc::new(h.rels())))
-                .map_err(|e| refuse_at("html", &who, e))?;
+            let write = || text::set_with(&*h, &s.html.v, Some(Rc::new(h.rels())));
+            text_timing::follow_animations(&h, write).map_err(|e| refuse_at("html", &who, e))?;
             if !t.is_made(&h.ref_()) {
                 // html may send the equations back in another order
                 // (data-ref equation:n): later deletions follow them.

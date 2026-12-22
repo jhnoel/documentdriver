@@ -60,3 +60,5 @@ mod slide_ids_test;
 #[cfg(test)]
 #[path = "../../opc/src/testdeck_test.rs"]
 mod testdeck_test;
+#[cfg(test)]
+mod text_timing_test;
