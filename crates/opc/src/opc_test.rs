@@ -332,3 +332,76 @@ fn dropped_package_is_freed() {
     assert!(weak.upgrade().is_none());
     assert_eq!(live_packages(), before);
 }
+
+/// OriginalRc shares the package's cached text, and the text goes with the
+/// last user of it once the part is forgotten or its contents are dropped.
+#[test]
+fn original_rc_is_shared_and_freed() {
+    let shared = |pt: &Part| match pt.original_rc().unwrap().unwrap() {
+        ooxml_splice::Text::Shared(s, all) => {
+            assert_eq!(all, 0..s.len());
+            s
+        }
+        text => panic!("{text:?} is not shared"),
+    };
+    let p = must_open(&minimal());
+    let pt = p.part(SLIDE1).unwrap();
+    let (a, b) = (shared(&pt), shared(&pt));
+    assert!(std::rc::Rc::ptr_eq(&a, &b));
+    assert_eq!(a.as_bytes(), pt.original().unwrap());
+    assert_eq!(pt.original_shared().unwrap().unwrap().text().unwrap(), *a);
+    let weak = std::rc::Rc::downgrade(&a);
+    drop((a, b));
+    assert!(weak.upgrade().is_some(), "the package keeps it");
+    assert!(pt.forget());
+    assert!(weak.upgrade().is_none());
+    let weak = std::rc::Rc::downgrade(&shared(&pt));
+    p.drop_contents();
+    assert!(weak.upgrade().is_none());
+
+    // Text a tree holds is given as it is.
+    let p = must_open(&minimal());
+    let pt = p.part(SLIDE1).unwrap();
+    pt.tree().unwrap();
+    assert!(matches!(pt.original_rc().unwrap(), Some(ooxml_splice::Text::Static(_))));
+    // An added part has none, and bytes that are not text give the error
+    // OriginalString gives.
+    let added = p.add_part("/x.xml", b"<x/>", "").unwrap();
+    assert!(added.original_rc().unwrap().is_none());
+    let p = open_mem(&plain_zip(&[("[Content_Types].xml", b"<Types/>", gostd::zip::STORE), ("bad.xml", b"<x>\xff</x>", gostd::zip::STORE)]));
+    let bad = p.part("/bad.xml").unwrap();
+    let want = bad.original_string().unwrap_err().to_string();
+    assert_eq!(bad.original_rc().unwrap_err().to_string(), want);
+}
+
+/// A file that shrinks while the package is open gives errors, or what was
+/// read before; a save never writes from it.
+#[test]
+fn file_shrinks_while_open() {
+    let path = minimal();
+    let size = fs::metadata(&path).unwrap().len();
+    let dst = temp_file("out.pptx", b"before");
+    for keep in [0, 1, size / 3, size - 1] {
+        let path = minimal();
+        let p = must_open(&path);
+        fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(keep).unwrap();
+        let mut failed = 0;
+        for name in p.names() {
+            let pt = p.part(&name).unwrap();
+            failed += usize::from(pt.bytes().is_err() || pt.write_to(&mut std::io::sink()).is_err());
+        }
+        // Only the directory's end, which was read at open, is lost.
+        assert_eq!(failed > 0, keep < size - 1, "{keep} of {size} bytes");
+        if keep == 0 {
+            assert!(p.part(SLIDE1).unwrap().tree().is_err());
+        }
+        let p = must_open(&minimal());
+        set_off(&p, SLIDE1, "42");
+        fs::OpenOptions::new().write(true).open(p.path()).unwrap().set_len(keep).unwrap();
+        assert!(p.save().unwrap_err().is(&err_changed_on_disk()));
+        if keep < size - 1 {
+            p.save_as(&dst).unwrap_err();
+            assert_eq!(fs::read(&dst).unwrap(), b"before");
+        }
+    }
+}

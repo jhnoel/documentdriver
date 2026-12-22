@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::errors::path_error;
 use gostd::{Error, Result, strings, zip};
-use ooxml_splice::Patch;
+use ooxml_splice::{Patch, Text};
 use ooxml_tree::Document;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -87,11 +87,12 @@ impl Package {
 }
 
 /// Content is the bytes of a part, shared: text the arena holds for a tree
-/// or a patch, or a buffer.
+/// or a patch, a buffer, or a buffer known to be text.
 #[derive(Clone)]
 pub(crate) enum Content {
     Text(&'static str),
     Bytes(Rc<Vec<u8>>),
+    Shared(Rc<String>),
 }
 
 impl Default for Content {
@@ -106,6 +107,7 @@ impl Deref for Content {
         match self {
             Content::Text(s) => s.as_bytes(),
             Content::Bytes(b) => b,
+            Content::Shared(s) => s.as_bytes(),
         }
     }
 }
@@ -121,6 +123,7 @@ impl PartText {
     pub fn text(&self) -> Result<&str> {
         match &self.0 {
             Content::Text(s) => Ok(s),
+            Content::Shared(s) => Ok(s),
             Content::Bytes(b) => std::str::from_utf8(b).map_err(|_| not_text(b)),
         }
     }
@@ -478,21 +481,35 @@ impl Member {
         Error::of(PartError { name: self.name.clone(), err })
         }
 
-        /// original_text is original as text the arena holds, None when it is not
-        /// UTF-8.
-        pub(crate) fn original_text(&self) -> Result<Option<&'static str>> {
+    /// original_shared is original with a buffer that is UTF-8 turned into
+    /// text, without a copy.
+    fn original_shared(&self) -> Result<Content> {
         let b = match self.original()? {
-            Content::Text(s) => return Ok(Some(s)),
             Content::Bytes(b) => b,
+            text => return Ok(text),
         };
         if std::str::from_utf8(&b).is_err() {
-            return Ok(None);
+            return Ok(Content::Bytes(b));
         }
         self.orig.take(); // so that b is the only owner, and nothing is copied
-        let text = String::from_utf8(Rc::unwrap_or_clone(b)).unwrap_or_default().leak();
+        let text = Content::Shared(Rc::new(String::from_utf8(Rc::unwrap_or_clone(b)).unwrap_or_default()));
+        self.orig.replace(Some(text.clone()));
+        Ok(text)
+    }
+
+    /// original_text is original as text the arena holds, None when it is not
+    /// UTF-8.
+    pub(crate) fn original_text(&self) -> Result<Option<&'static str>> {
+        let s = match self.original_shared()? {
+            Content::Text(s) => return Ok(Some(s)),
+            Content::Shared(s) => s,
+            Content::Bytes(_) => return Ok(None),
+        };
+        self.orig.take(); // as above
+        let text = Rc::unwrap_or_clone(s).leak();
         self.orig.replace(Some(Content::Text(text)));
         Ok(Some(text))
-        }
+    }
 
         /// replace makes b the member's content, discarding any tree or patch.
         fn replace(&self, b: Content) {
@@ -685,6 +702,26 @@ impl Part {
         Err(m.unreadable(not_text(&b)))
     }
 
+    /// original_rc is OriginalString, with its errors, as text that is not
+    /// held for the life of the process: it is freed once Forget or
+    /// DropContents is called and every copy of it is dropped. Text the
+    /// arena already holds, because a tree or OriginalString took it, is
+    /// given as that.
+    pub fn original_rc(&self) -> Result<Option<Text>> {
+        let m = &self.m;
+        if m.zf.is_none() {
+            return Ok(None);
+        }
+        match m.original_shared()? {
+            Content::Text(s) => Ok(Some(Text::Static(s))),
+            Content::Shared(s) => {
+                let all = 0..s.len();
+                Ok(Some(Text::Shared(s, all)))
+            }
+            Content::Bytes(b) => Err(m.unreadable(not_text(&b))),
+        }
+    }
+
     /// original_shared is Original without a copy; None for an added part.
     /// Unlike OriginalString, whose text is held for the life of the
     /// process, the bytes go once Forget is called and every PartText of
@@ -693,7 +730,7 @@ impl Part {
         if self.m.zf.is_none() {
             return Ok(None);
         }
-        self.m.original().map(|b| Some(PartText(b)))
+        self.m.original_shared().map(|b| Some(PartText(b)))
     }
 
     /// Tree parses the part on first use and returns its tree. Edits to the tree
