@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"operation_failed","path":"--recalc","message":"LibreOffice (soffice) is not available","hint":"install LibreOffice or set DD_SOFFICE"}]}

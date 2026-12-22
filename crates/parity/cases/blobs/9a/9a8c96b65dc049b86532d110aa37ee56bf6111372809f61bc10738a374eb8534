@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--view","message":"xlsx find: --view is values or formulas, not \"-1\"","hint":"run `documentdriver xlsx help find`"}]}

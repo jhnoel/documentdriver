@@ -1,0 +1,13 @@
+arg apply
+arg in.xlsx
+arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg nodir/out.xlsx
+in 47c9488c3de2714e912252e10fd02cdc0c6f64aded043c944fe349dd8d0fb340 in.xlsx
+in 23f73bb1762c8b90d2be30b301a45b5789235b906fab50723d42039f99965a4a plan.json
+ops range.delete_auto_filter
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr a1517176e140283e88abef82514e2214925489b78624b3c39c563c81aa0daaac

@@ -141,11 +141,25 @@ mod tests {
 
     #[test]
     fn vectors() {
-        for (d, e) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg==")] {
+        for (d, e) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+        ] {
             assert_eq!(STD_ENCODING.encode_to_string(d.as_bytes()), e);
-            assert_eq!(RAW_STD_ENCODING.encode_to_string(d.as_bytes()), e.trim_end_matches('='));
+            assert_eq!(
+                RAW_STD_ENCODING.encode_to_string(d.as_bytes()),
+                e.trim_end_matches('=')
+            );
             assert_eq!(STD_ENCODING.decode_string(e).unwrap(), d.as_bytes());
-            assert_eq!(RAW_STD_ENCODING.decode_string(e.trim_end_matches('=')).unwrap(), d.as_bytes());
+            assert_eq!(
+                RAW_STD_ENCODING
+                    .decode_string(e.trim_end_matches('='))
+                    .unwrap(),
+                d.as_bytes()
+            );
         }
         assert_eq!(URL_ENCODING.encode_to_string(&[0xfb, 0xff]), "-_8=");
     }
@@ -154,13 +168,38 @@ mod tests {
     fn corrupt() {
         // From Go's TestDecodeCorrupt.
         for (s, at) in [
-            ("", -1), ("\n", -1), ("AAA=\n", -1), ("AAAA\n", -1), ("!!!!", 0), ("====", 0), ("x===", 1), ("=AAA", 0),
-            ("A=AA", 1), ("AA=A", 2), ("AA==A", 4), ("AAA=AAAA", 4), ("AAAAA", 4), ("AAAAAA", 4), ("A=", 1), ("A==", 1),
-            ("AA=", 3), ("AA==", -1), ("AAA=", -1), ("AAAA", -1), ("AAAAAA=", 7), ("YWJjZA=====", 8), ("A!\n", 1), ("A=\n", 1),
+            ("", -1),
+            ("\n", -1),
+            ("AAA=\n", -1),
+            ("AAAA\n", -1),
+            ("!!!!", 0),
+            ("====", 0),
+            ("x===", 1),
+            ("=AAA", 0),
+            ("A=AA", 1),
+            ("AA=A", 2),
+            ("AA==A", 4),
+            ("AAA=AAAA", 4),
+            ("AAAAA", 4),
+            ("AAAAAA", 4),
+            ("A=", 1),
+            ("A==", 1),
+            ("AA=", 3),
+            ("AA==", -1),
+            ("AAA=", -1),
+            ("AAAA", -1),
+            ("AAAAAA=", 7),
+            ("YWJjZA=====", 8),
+            ("A!\n", 1),
+            ("A=\n", 1),
         ] {
             match STD_ENCODING.decode_string(s) {
                 Ok(_) => assert_eq!(at, -1, "{s:?}"),
-                Err(e) => assert_eq!(e.downcast_ref::<CorruptInputError>().unwrap().0, at, "{s:?}"),
+                Err(e) => assert_eq!(
+                    e.downcast_ref::<CorruptInputError>().unwrap().0,
+                    at,
+                    "{s:?}"
+                ),
             }
         }
     }

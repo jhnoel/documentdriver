@@ -1,0 +1,8 @@
+arg vsdx
+arg xml
+arg in.vsdx
+arg page0/s3
+in bfa0bd4116ca60641e218d6b34350d95b200ceb6eedb1044c8a580b40002d4d4 in.vsdx
+exit 0
+stdout 7006540fdc73ac3958faf16b718da86ef2450caf1d86ea0ed6c8255ba6688445
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

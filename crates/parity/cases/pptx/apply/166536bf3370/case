@@ -1,0 +1,17 @@
+arg pptx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --seed
+arg 42
+arg -o
+arg out.pptx
+arg in.pptx
+arg plan.json
+in 9d75731d64a656025c5ae9c1bfee6c70455bb65c4856b6a81ad441a7bfaac0e4 in.pptx
+in c142cc7d4d4fafad48856e00dd1fe8f63eefcbbac9266a5181040d5dc4869403 plan.json
+ops document.set_properties
+exit 0
+stdout aae5ba14ddd4350bf48cc9c5c37091ba9e4902b7a9cecd6fb2e3db2193ca9c57
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out f44142a5b6a63b70109dc538f3016866cf5351f24fb4989d288f3a989eed52d8 out.pptx

@@ -1,0 +1,12 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --sheet
+arg sheet:Budget
+arg --kind
+arg comments
+arg --pretty
+in 0fc572a813a57855459d1287bdf661e60deccbac340fcfc8ccff7474703a075b in.xlsx
+exit 0
+stdout 8e5bcf515159fce2a8819b484046ed7ced2cc697c40ac47a1c2d254f83295265
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

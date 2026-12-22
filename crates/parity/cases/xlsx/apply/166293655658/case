@@ -1,0 +1,13 @@
+arg xlsx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --dry-run
+arg in.xlsx
+arg plan.json
+in 41c22fb3cfebac362c9ebf918475891aa0dd31f90029059d7df0b38648df2833 in.xlsx
+in 3a612862ba76ed3749fd55e0d24a08bd54f18218d6ed20f440bcd9b54d6c3105 plan.json
+ops table.delete
+exit 0
+stdout d7fc6a128d88b82e011e0b8258715cf999557d0c5ecd52985f425ae04f791b44
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

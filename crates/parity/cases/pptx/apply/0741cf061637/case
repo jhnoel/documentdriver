@@ -1,0 +1,14 @@
+arg pptx
+arg apply
+arg in.pptx
+arg -
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --out=out.pptx
+in 1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b in.pptx
+stdin 1339172f4c3130af1efd84a83fafa5e1855f5b37ea2644bbe67e36bfb945f955
+ops row.insert
+exit 0
+stdout 1b21f2103627a82713c2c043a086c13580b45ed20763e0509a4e87648545d36f
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out d41fbe4fab3f9f87593197c51f355982467c750597ffcf121661ec6ffd92bcd2 out.pptx

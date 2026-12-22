@@ -1,0 +1,11 @@
+arg vsdx
+arg media
+arg in.vsdx
+arg page0/s1
+arg --renderer=zzz
+in 9d996a2e710315ee725112d0ee7318ad0a467a36e1d7c7aea1fce8e2e694f293 in.vsdx
+in 574e922f06b3d907569469d9a333998ee170938c34509ee4de43c8f84497ca87 plan.json
+ops object.delete
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 88fa4c7b41c3e1e7ba233e905b6113132078cda05ac628b27ae7e7e321969e08

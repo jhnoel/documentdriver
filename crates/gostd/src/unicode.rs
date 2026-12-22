@@ -81,7 +81,7 @@ fn mapped(runs: &[CaseRun], r: char) -> char {
     let c = r as u32;
     let i = runs.partition_point(|run| run.1 < c);
     match runs.get(i) {
-        Some(&(lo, _, stride, delta)) if lo <= c && (c - lo) % stride == 0 => {
+        Some(&(lo, _, stride, delta)) if lo <= c && (c - lo).is_multiple_of(stride) => {
             c.checked_add_signed(delta).and_then(char::from_u32).unwrap_or(r)
         }
         _ => r,

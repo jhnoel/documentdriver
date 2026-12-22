@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"operation_failed","path":"ops[0].name","message":"the defined name name:Rate has the name; a table's name is unique among defined names, ignoring case","detail":"name Rate"}]}

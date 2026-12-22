@@ -1,0 +1,9 @@
+arg pptx
+arg read
+arg in.pptx
+arg --slide
+arg slide1
+in 61b1fe1cc91ea5debca70b601e98a9620aeeceaea1ffe69a4412f9381022c6da in.pptx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 1b36bb823273109c119d6c85a7785211f765b5205d427c70a0a487f7708de10d

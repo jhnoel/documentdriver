@@ -1,0 +1,6 @@
+arg xlsx
+arg help
+arg cell.merge
+exit 0
+stdout 89f49055885bffa2d18b3ff3c29c506f0d798bdd0254c53fa2eca362e8c072fd
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

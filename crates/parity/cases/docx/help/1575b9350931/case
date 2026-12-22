@@ -1,0 +1,6 @@
+arg docx
+arg help
+arg row.delete
+exit 0
+stdout 0f98254cf60451e3a0c1de125eb18f0129804ae5f63a514f57d5dd24dd747d12
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -42,7 +42,11 @@ impl<W: io::Write> CountWriter<W> {
 
     fn flush(&mut self) -> io::Result<()> {
         let mut buf = std::mem::take(&mut self.buf);
-        let r = if buf.is_empty() { Ok(()) } else { self.pass(&buf) };
+        let r = if buf.is_empty() {
+            Ok(())
+        } else {
+            self.pass(&buf)
+        };
         buf.clear();
         self.buf = buf;
         r
@@ -104,7 +108,12 @@ impl<W: io::Write> Writer<W> {
     /// An archive writer to `w`.
     pub fn new(w: W) -> Writer<W> {
         Writer {
-            cw: CountWriter { w, buf: Vec::with_capacity(BUF_SIZE), count: 0, failed: false },
+            cw: CountWriter {
+                w,
+                buf: Vec::with_capacity(BUF_SIZE),
+                count: 0,
+                failed: false,
+            },
             dir: Vec::new(),
             entry: Entry::None,
             crc: Crc32::new(),
@@ -133,7 +142,11 @@ impl<W: io::Write> Writer<W> {
 
     /// Go's `Create`: starts a deflated entry without a time.
     pub fn create(&mut self, name: &str) -> Result<()> {
-        self.create_header(FileHeader { name: name.into(), method: DEFLATE, ..Default::default() })
+        self.create_header(FileHeader {
+            name: name.into(),
+            method: DEFLATE,
+            ..Default::default()
+        })
     }
 
     /// Starts an entry whose content is compressed as it is written, with
@@ -206,7 +219,11 @@ impl<W: io::Write> Writer<W> {
 
     /// Writes the local header and opens the entry.
     fn start(&mut self, h: FileHeader, raw: bool, entry: Entry) -> Result<()> {
-        self.dir.push(Header { h, offset: self.cw.count, raw });
+        self.dir.push(Header {
+            h,
+            offset: self.cw.count,
+            raw,
+        });
         self.write_header()?;
         self.entry = entry;
         Ok(())
@@ -235,7 +252,8 @@ impl<W: io::Write> Writer<W> {
             put64(&mut zip64, h.uncompressed_size64);
             put64(&mut zip64, h.compressed_size64);
         }
-        let mut b = Vec::with_capacity(FILE_HEADER_LEN + h.name.len() + h.extra.len() + zip64.len());
+        let mut b =
+            Vec::with_capacity(FILE_HEADER_LEN + h.name.len() + h.extra.len() + zip64.len());
         put32(&mut b, FILE_HEADER_SIGNATURE);
         put16(&mut b, reader_version);
         put16(&mut b, h.flags);
@@ -244,7 +262,11 @@ impl<W: io::Write> Writer<W> {
         put16(&mut b, h.modified_date);
         let (crc, comp, uncomp) = match (sized, zip64.is_empty()) {
             (false, _) => (0, 0, 0),
-            (true, true) => (h.crc32, h.compressed_size64 as u32, h.uncompressed_size64 as u32),
+            (true, true) => (
+                h.crc32,
+                h.compressed_size64 as u32,
+                h.uncompressed_size64 as u32,
+            ),
             (true, false) => (h.crc32, u32::MAX, u32::MAX),
         };
         put32(&mut b, crc);
@@ -354,7 +376,10 @@ impl<W: io::Write> Writer<W> {
         let mut used_zip64 = false;
         for Header { h, offset, .. } in &mut self.dir {
             let mut reader_version = h.reader_version;
-            if h.compressed_size64 >= UINT32_MAX || h.uncompressed_size64 >= UINT32_MAX || *offset >= UINT32_MAX {
+            if h.compressed_size64 >= UINT32_MAX
+                || h.uncompressed_size64 >= UINT32_MAX
+                || *offset >= UINT32_MAX
+            {
                 used_zip64 = true;
                 reader_version = reader_version.max(ZIP_VERSION45);
                 let mut large = [h.uncompressed_size64, h.compressed_size64, *offset].to_vec();
@@ -365,7 +390,9 @@ impl<W: io::Write> Writer<W> {
                     put64(&mut h.extra, v);
                 }
             }
-            let mut b = Vec::with_capacity(DIRECTORY_HEADER_LEN + h.name.len() + h.extra.len() + h.comment.len());
+            let mut b = Vec::with_capacity(
+                DIRECTORY_HEADER_LEN + h.name.len() + h.extra.len() + h.comment.len(),
+            );
             put32(&mut b, DIRECTORY_HEADER_SIGNATURE);
             put16(&mut b, h.creator_version);
             put16(&mut b, reader_version);

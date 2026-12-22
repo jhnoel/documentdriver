@@ -1,0 +1,6 @@
+arg diff
+arg in.vsdx
+in 1af4e2111ed29abbc2ba6c1251b32258727fd5ad5fd026e3fd8835bb8b3e635e in.vsdx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr afa893e0c8c7e2aca337fde841286796a6317e4a6b7e8fae833c90dcd8b2cd88

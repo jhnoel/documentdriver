@@ -1,0 +1,3 @@
+{"ops":[
+ {"op":"object.set","at":"page0/s3","line":{"end":"stealth"}},
+ {"op":"object.set","at":"page0/s3","line":{"end":"none"}}]}

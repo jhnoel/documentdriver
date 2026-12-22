@@ -1,0 +1,1 @@
+{"format":"docx","base":"sha256:6a98c792228853bd48b0816217f672a78e4e512f341d29c43229af5339b5bddd","author":"Law Author","change_mode":"direct","dry_run":true,"aliases":{},"changed":[{"html":"<p id=\"23B2B1DE\">Text beta</p>","id":"23B2B1DE"}],"deleted":[],"hazards":[],"parts":["/word/document.xml"],"unchanged":{"paragraphs":2,"tables":0,"sections":1,"comments":0,"parts":2}}

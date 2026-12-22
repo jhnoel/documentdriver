@@ -1,0 +1,8 @@
+arg pptx
+arg xml
+arg in.pptx
+arg slide1/s3
+in 79dfcaa6bf52b58b0a74fba337157f811a892a76c0f6132729fe005f3c6efc82 in.pptx
+exit 0
+stdout 9fe7091259290d4d0d2cecfc0d7e4266a987906e11dbc95496239bd3ff424ed6
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -1,0 +1,7 @@
+arg pptx
+arg read
+arg adir
+dir adir
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 349c859665d32098ce4b6467481a8ab60c553db99fd1e35116378dddaa19d995

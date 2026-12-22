@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"invalid_operation","path":"ops[0].rules","message":"a cell_is rule takes one formula (two for between and not_between), an expression rule one; other types take none"}]}

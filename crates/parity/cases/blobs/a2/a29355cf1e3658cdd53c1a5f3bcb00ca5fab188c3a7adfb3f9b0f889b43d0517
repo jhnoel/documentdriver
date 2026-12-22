@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","path":"--dry-run","message":"vsdx apply: --dry-run takes no value","hint":"run `documentdriver vsdx help apply`"}]}

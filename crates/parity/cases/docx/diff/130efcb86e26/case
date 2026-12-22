@@ -1,0 +1,8 @@
+arg docx
+arg diff
+arg in.docx
+arg in.docx
+in b52496a09dba8280fb8ae14eab088c2af4096735543c846a20ff7f9673700ad6 in.docx
+exit 0
+stdout 3ee2f78c74ddc7c1fd3b7510a2725df9884c9931b6f672c19b0e8bc79986feac
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
