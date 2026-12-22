@@ -268,3 +268,36 @@ const POWERS: &[[u64; 3]] = &[
     [0x12688b70e62b, 0x3ff8000000000000, 0x0],
     [0x4008000000000000, 0xc085e40000000000, 0x0],
 ];
+
+/// The processor's own is the reference; Windows' is the one that is wrong.
+#[cfg(not(windows))]
+#[test]
+fn fused_is_rounded_once() {
+    let mut s = 1u64;
+    let mut next = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        s
+    };
+    // A number of either sign with an exponent of at most e.
+    let mut number = |e: u64| {
+        let exponent = 1023 - e + next() % (2 * e + 1);
+        f64::from_bits(next() & (1 << 63) | exponent << 52 | next() >> 12)
+    };
+    for i in 0..200_000 {
+        let e = [0, 1, 3, 30, 60, 120][i % 6];
+        let (x, y) = (number(e), number(e));
+        // Every fourth sum nearly cancels, where the lost bits show.
+        let z = if i % 4 == 0 {
+            -(x * y) * (1.0 + number(1) * f64::EPSILON)
+        } else {
+            number(e)
+        };
+        assert_eq!(
+            fused(x, y, z).to_bits(),
+            x.mul_add(y, z).to_bits(),
+            "{x:e} * {y:e} + {z:e}"
+        );
+    }
+}

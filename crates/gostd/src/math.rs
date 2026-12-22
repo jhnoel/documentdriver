@@ -435,6 +435,45 @@ fn log(x: f64) -> f64 {
         - ((hfsq - (s * (hfsq + r) + k * 1.90821492927058770002e-10)) - f)
 }
 
+/// `math.FMA`. MinGW's, which [`f64::mul_add`] calls on Windows, is not
+/// correctly rounded.
+fn fma(x: f64, y: f64, z: f64) -> f64 {
+    if cfg!(all(windows, target_env = "gnu")) {
+        fused(x, y, z)
+    } else {
+        x.mul_add(y, z)
+    }
+}
+
+/// `x * y + z` rounded once, by plain arithmetic (Boldo and Melquiond): the
+/// product and the sums exactly, as pairs, and the small parts rounded to odd.
+/// It holds where no step over- or underflows, as in [`exp`].
+fn fused(x: f64, y: f64, z: f64) -> f64 {
+    let split = |a: f64| {
+        let c = a * 134_217_729.0; // 2^27 + 1
+        let hi = c - (c - a);
+        (hi, a - hi)
+    };
+    let two_sum = |a: f64, b: f64| {
+        let s = a + b;
+        let t = s - a;
+        (s, (a - (s - t)) + (b - t))
+    };
+    let ((xh, xl), (yh, yl)) = (split(x), split(y));
+    let uh = x * y;
+    let ul = xl * yl - (((uh - xh * yh) - xl * yh) - xh * yl);
+    let (th, tl) = two_sum(z, ul);
+    let (vh, vl) = two_sum(uh, th);
+    let (mut w, rest) = two_sum(tl, vl);
+    if rest != 0.0 && w.to_bits() & 1 == 0 {
+        // Toward the lost part: the next number away from zero when both
+        // have one sign, else the one before.
+        let up = (rest > 0.0) == (w > 0.0);
+        w = f64::from_bits(if up { w.to_bits() + 1 } else { w.to_bits() - 1 });
+    }
+    vh + w
+}
+
 /// `math.Exp`, as Go computes it on a processor with fused multiply-add.
 fn exp(x: f64) -> f64 {
     const LN2U: f64 = 0.69314718055966295651160180568695068359375;
@@ -450,8 +489,8 @@ fn exp(x: f64) -> f64 {
     }
     let n = (std::f64::consts::LOG2_E * x).round_ties_even() as i32;
     let k = f64::from(n);
-    let mut r = (-k).mul_add(LN2U, x);
-    r = (-k).mul_add(LN2L, r);
+    let mut r = fma(-k, LN2U, x);
+    r = fma(-k, LN2L, r);
     r *= 0.0625;
     let mut t = 2.4801587301587301587e-5;
     for c in [
@@ -463,13 +502,13 @@ fn exp(x: f64) -> f64 {
         0.5,
         1.0,
     ] {
-        t = r.mul_add(t, c);
+        t = fma(r, t, c);
     }
     r *= t;
     for _ in 0..3 {
         r *= r + 2.0;
     }
-    r = (r + 2.0).mul_add(r, 1.0);
+    r = fma(r + 2.0, r, 1.0);
     let e = i64::from(n) + BIAS;
     if e <= 0 {
         if e < -52 {
