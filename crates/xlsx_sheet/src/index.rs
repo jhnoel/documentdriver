@@ -74,7 +74,7 @@ pub struct Master {
     pub ref_: xlsx_formula::Range,
     pub ref_ok: bool,
     /// Text is the master's stored formula text.
-    pub text: String,
+    pub text: std::rc::Rc<str>,
     /// SI is the master's si: its children are the cells after it, in
     /// document order, with this si and no text, up to the next master
     /// with the same si.
@@ -199,7 +199,7 @@ impl Index {
     }
 
     /// master_at returns the master that a RawCell.master of i names (1-based),
-    /// without the copy of every master that masters makes.
+    /// sharing its text.
     pub fn master_at(&self, i: i64) -> Option<Master> {
         let i = usize::try_from(i).ok()?.checked_sub(1)?;
         self.masters.borrow().get(i).cloned()

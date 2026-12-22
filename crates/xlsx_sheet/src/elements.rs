@@ -1,4 +1,3 @@
-use crate::*;
 use gostd::errors::new as new_error;
 use gostd::{errorf, fmt::q, strconv, strings};
 use ooxml_xmlscan as xmlscan;
@@ -304,4 +303,172 @@ pub(crate) fn tag_element_end(xml: &str, t: Token) -> gostd::Result<i64> {
         return Ok(xmlscan::element_end(xml, t)?.1);
     }
     Ok(t.end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn col_runs_read() {
+        let cases: [(&str, &[(i64, i64)]); 9] = [
+            (r#"<cols><col min="2" max="5" width="9"/></cols>"#, &[(2, 5)]),
+            ("<cols><col max='5' min='2'/></cols>", &[(2, 5)]),
+            (r#"<cols><col min="2" max="5"/></cols>"#, &[(2, 5)]),
+            (r#"<cols><!-- <col min="1" max="1"/> --><col min="2" max="2"/></cols>"#, &[(2, 2)]),
+            (r#"<cols><col min="1" max="1"></col><col min="3" max="3"/></cols>"#, &[(1, 1), (3, 3)]),
+            (r#"<x:cols><x:col min='1' max='4' hidden="1" style="3" extra="a&gt;b"/></x:cols>"#, &[(1, 4)]),
+            ("<cols/>", &[]),
+            ("<cols></cols>", &[]),
+            (r#"<cols> <col min="1" max="1"/> <?p?> <!--c--> <col min="2" max="2"/> </cols>"#, &[(1, 1), (2, 2)]),
+        ];
+        for (src, want) in cases {
+            let (root, runs) = col_runs(src).unwrap();
+            assert_eq!(root.local(src), "cols", "{src}");
+            assert_eq!(runs.iter().map(|r| (r.min, r.max)).collect::<Vec<_>>(), want, "{src}");
+            for r in &runs {
+                assert_eq!(r.tag.local(src), "col");
+                assert!(sub(src, r.start, r.end).starts_with('<'));
+                assert_eq!(r.min_attr.value(src), r.min.to_string());
+                assert_eq!(r.max_attr.value(src), r.max.to_string());
+            }
+        }
+        let src = r#"<cols><col min="1" max="1"></col><col min="3" max="3"/></cols>"#;
+        let (_, runs) = col_runs(src).unwrap();
+        assert_eq!(sub(src, runs[0].start, runs[0].end), r#"<col min="1" max="1"></col>"#);
+        assert_eq!(sub(src, runs[1].start, runs[1].end), r#"<col min="3" max="3"/>"#);
+
+        for bad in [
+            r#"<cols><col min="x" max="2"/></cols>"#,
+            r#"<cols><col min="2" max="3"/><col min="3" max="4"/></cols>"#,
+            r#"<cols><col min="2"/></cols>"#,
+            r#"<cols><col max="2"/></cols>"#,
+            r#"<cols><col min="3" max="2"/></cols>"#,
+            r#"<cols><col min="0" max="1"/></cols>"#,
+            r#"<cols><col min="1" max="16385"/></cols>"#,
+            "<cols><foo/></cols>",
+            "<cols>text</cols>",
+            r#"<cols><col min="1" max="2"</cols>"#,
+            r#"<rows><col min="1" max="1"/></rows>"#,
+            r#"<cols><col min="2" max="2"/><col min="1" max="1"/></cols>"#,
+            "<cols>t",
+            "",
+        ] {
+            assert!(col_runs(bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn merges_read() {
+        let src = r#"<x:mergeCells count='9'><x:mergeCell ref="$B$2:$A$1"/> <x:mergeCell ref="D4:E5"/></x:mergeCells>"#;
+        let m = merges(src).unwrap();
+        assert_eq!(m.root.local(src), "mergeCells");
+        assert!(m.has_count);
+        assert_eq!(m.count.raw(src), "9");
+        assert_eq!(&src[m.content_end as usize..], "</x:mergeCells>");
+        assert_eq!(m.cells.iter().map(|c| c.ref_.as_str()).collect::<Vec<_>>(), ["$B$2:$A$1", "D4:E5"]);
+        assert_eq!(m.cells.iter().map(|c| c.area.string()).collect::<Vec<_>>(), ["A1:B2", "D4:E5"]);
+        for c in &m.cells {
+            assert!(c.start >= m.root.end && c.end <= m.content_end && sub(src, c.start, c.end).starts_with('<'));
+        }
+
+        let m = merges("<mergeCells/>").unwrap();
+        assert!(m.cells.is_empty() && !m.has_count && m.content_end == 13);
+        let src = r#"<mergeCells><mergeCell ref="A1:B1"></mergeCell></mergeCells>"#;
+        let m = merges(src).unwrap();
+        assert_eq!(sub(src, m.cells[0].start, m.cells[0].end), r#"<mergeCell ref="A1:B1"></mergeCell>"#);
+        let m = merges(r#"<mergeCells> <!--c--> <mergeCell ref="A1"/> </mergeCells>"#).unwrap();
+        assert_eq!((m.cells.len(), m.cells[0].ref_.as_str()), (1, "A1"));
+
+        for bad in [
+            "<mergeCells><mergeCell/></mergeCells>",
+            r#"<mergeCells><mergeCell ref="bogus"/></mergeCells>"#,
+            "<mergeCells>",
+            r#"<mergeCells><mergeCell ref="1:2"/></mergeCells>"#,
+            "<mergeCells><foo/></mergeCells>",
+            "<mergeCells>text</mergeCells>",
+            r#"<mergeCells><?p?><mergeCell ref="A1"/></mergeCells>"#,
+            "<other/>",
+            "",
+        ] {
+            assert!(merges(bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    /// hits collects each formula as its rule, its text as written and decoded.
+    fn hits(local: &str, xml: &str) -> gostd::Result<Vec<(i64, String, String)>> {
+        let mut out = Vec::new();
+        formula_texts(local, xml, &mut |rule, start, end, text| {
+            out.push((rule, sub(xml, start, end).to_string(), text.to_string()));
+            Ok(())
+        })?;
+        Ok(out)
+    }
+
+    #[test]
+    fn formula_texts_read() {
+        let cf = r#"<conditionalFormatting sqref="A1:A5"><cfRule><formula>A4&gt;0</formula></cfRule></conditionalFormatting>"#;
+        let table = concat!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
+            "\n",
+            r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="T" ref="A1:C3">"#,
+            r#"<autoFilter ref="A1:C2"/><tableColumns count="3"><tableColumn id="1" name="A"/>"#,
+            r#"<tableColumn id="2" name="B"><calculatedColumnFormula>Gone!A1*2</calculatedColumnFormula></tableColumn>"#,
+            r#"<tableColumn id="3" name="C"><totalsRowFormula>SUM(Sales[Qty])&gt;0</totalsRowFormula></tableColumn>"#,
+            r#"</tableColumns><tableStyleInfo name="TableStyleMedium2"/></table>"#
+        );
+        let cases: [(&str, &str, &[(i64, &str, &str)]); 9] = [
+            ("conditionalFormatting", cf, &[(0, "A4&gt;0", "A4>0")]),
+            (
+                "dataValidations",
+                r#"<dataValidations count="2"><dataValidation sqref="A3"><formula1><nested/></formula1></dataValidation><dataValidation sqref="B5"><formula1>A4&gt;0</formula1></dataValidation></dataValidations>"#,
+                &[(1, "A4&gt;0", "A4>0")],
+            ),
+            (
+                "dataValidations",
+                "<dataValidations><dataValidation><formula1>Budget!A1</formula1><formula2>Budget!B1</formula2></dataValidation></dataValidations>",
+                &[(0, "Budget!A1", "Budget!A1"), (0, "Budget!B1", "Budget!B1")],
+            ),
+            (
+                "conditionalFormatting",
+                "<conditionalFormatting><cfRule><formula><![CDATA[Budget!A1>0]]></formula></cfRule></conditionalFormatting>",
+                &[(0, "<![CDATA[Budget!A1>0]]>", "Budget!A1>0")],
+            ),
+            (
+                "dataValidations",
+                "<dataValidations><dataValidation><formula1>A&amp;B&#60;C</formula1></dataValidation></dataValidations>",
+                &[(0, "A&amp;B&#60;C", "A&B<C")],
+            ),
+            (
+                "dataValidations",
+                "<x:dataValidations><x:dataValidation><x:formula1>A1</x:formula1></x:dataValidation></x:dataValidations>",
+                &[(0, "A1", "A1")],
+            ),
+            (
+                "dataValidations",
+                "<dataValidations><dataValidation/><dataValidation><formula1>A1</formula1></dataValidation></dataValidations>",
+                &[(1, "A1", "A1")],
+            ),
+            ("other", "not xml", &[]),
+            ("table", table, &[(1, "Gone!A1*2", "Gone!A1*2"), (2, "SUM(Sales[Qty])&gt;0", "SUM(Sales[Qty])>0")]),
+        ];
+        for (local, xml, want) in cases {
+            let got = hits(local, xml).unwrap();
+            let got: Vec<_> = got.iter().map(|(r, raw, text)| (*r, raw.as_str(), text.as_str())).collect();
+            assert_eq!(got, want, "{xml}");
+        }
+
+        let stop = new_error("stop");
+        let err = formula_texts("conditionalFormatting", cf, &mut |_, _, _, _| Err(stop.clone())).unwrap_err();
+        assert!(err.is(&stop));
+
+        for (local, bad) in [
+            ("conditionalFormatting", "<conditionalFormatting><cfRule>"),
+            ("dataValidations", "<dataValidations><dataValidation><formula1>A1</dataValidation></dataValidations>"),
+            ("dataValidations", ""),
+            ("conditionalFormatting", "<dataValidations/>"),
+        ] {
+            assert!(hits(local, bad).is_err(), "accepted {bad:?}");
+        }
+    }
 }

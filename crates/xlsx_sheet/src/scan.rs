@@ -35,7 +35,7 @@ pub const PROBLEM_GRID: Problem = Problem(2);
 
 /// ScanOptions say which rows Scan hands over and where problems go.
 #[derive(Clone, Default)]
-pub struct ScanOptions {
+pub struct ScanOptions<'a> {
     /// From and To are the band: the rows handed to Row, 1-based and
     /// inclusive. When To is 0 or Row is nil no row is handed over and
     /// Scan only builds the Index.
@@ -50,10 +50,10 @@ pub struct ScanOptions {
     /// cell, in document order (hidden rows are listed by
     /// Index.HiddenRows, whether or not they hold cells). Returning ErrStopRows ends the band;
     /// any other error stops Scan, which returns it.
-    pub row: Option<Rc<dyn Fn(&Row) -> std::result::Result<(), gostd::Error>>>,
+    pub row: Option<Rc<dyn Fn(&Row) -> std::result::Result<(), gostd::Error> + 'a>>,
     /// Problem, when set, is told of each skipped row (col 0) or cell,
     /// with a short detail without document text. Merges report row 0.
-    pub problem: Option<Rc<dyn Fn(Problem, i64, i64, &str)>>,
+    pub problem: Option<Rc<dyn Fn(Problem, i64, i64, &str) + 'a>>,
     /// SkimAfterBand reads the rows after To (unless Row ended the band
     /// with ErrStopRows) with the allocation-free xmlscan lexer instead of
     /// the tokenizer, only for the cells they hold, then tokenizes the
@@ -91,7 +91,7 @@ gostd::sentinel! {
 /// package doc says. Rows after the band are still tokenized (merges and
 /// the used range come after them), but their cells are not kept; with
 /// SkimAfterBand they are lexed without allocating instead.
-pub fn scan(src: &'static str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
+pub fn scan(src: &'static str, opt: &ScanOptions<'_>) -> std::result::Result<Rc<Index>, gostd::Error> {
     if src.len() > u32::MAX as usize {
         return Err(gostd::errorf!("sheet: part of {} bytes exceeds the 4 GiB offset range", src.len()));
     }
@@ -150,8 +150,8 @@ pub(crate) enum Collect {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Scanner {
-    pub(crate) opt: ScanOptions,
+pub(crate) struct Scanner<'a> {
+    pub(crate) opt: ScanOptions<'a>,
     pub(crate) ix: Rc<Index>,
     pub(crate) ns: ooxml_tree::NSStack,
     pub(crate) frames: Vec<Frame>,
@@ -186,7 +186,7 @@ pub(crate) struct Scanner {
     pub(crate) act: ActiveSet,
 }
 
-impl Visitor for Scanner {
+impl Visitor for Scanner<'_> {
     fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.end(n)
     }
@@ -198,7 +198,7 @@ impl Visitor for Scanner {
     }
 }
 
-impl Scanner {
+impl Scanner<'_> {
     /// Start handles a start-tag event, updating the scan state and returning any row or cell error.
     pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
@@ -506,7 +506,7 @@ impl Scanner {
                             col: c.col,
                             ref_: area.unwrap_or_default(),
                             ref_ok: area.is_some(),
-                            text: c.f.text.clone(),
+                            text: c.f.text.as_str().into(),
                             si: c.f.si,
                         });
                     }
@@ -727,3 +727,7 @@ impl Index {
         self.used.set(used);
     }
 }
+
+#[cfg(test)]
+#[path = "scan_test.rs"]
+mod tests;

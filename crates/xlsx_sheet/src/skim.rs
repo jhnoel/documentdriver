@@ -3,7 +3,7 @@ use ooxml_xmlscan as xmlscan;
 use ooxml_xmlscan::{Kind, Token};
 use xlsx_formula::{MAX_COLS, MAX_ROWS};
 
-impl Scanner {
+impl Scanner<'_> {
     /// skim finishes a SkimAfterBand scan that the tokenizer left at the
     /// first row after the band (s.skimAt): it lexes the rest of sheetData
     /// for the cells that widen the used range, by the rules startRow,
