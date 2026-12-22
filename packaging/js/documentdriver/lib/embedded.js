@@ -28,5 +28,10 @@ export async function release(v) {
   const document = v instanceof BaseDocument;
   if (document && released.has(v)) return;
   if (document) released.add(v);
-  await host.handles?.release(document ? BaseDocument._bytes(v) : content(v), document);
+  try {
+    await host.handles?.release(document ? BaseDocument._bytes(v) : content(v), document);
+  } catch (e) {
+    released.delete(v); // it can be tried again
+    throw e;
+  }
 }

@@ -124,7 +124,7 @@ export class Engine {
   /** @param {import("../index.js").Source} source @param {{signal?: AbortSignal}} [options] @returns {Promise<string>} */
   async recognise(source, options = {}) {
     checkOptions(options, ["signal"], "recognise");
-    return this._recognise(await load(source, options.signal), options.signal);
+    return using(async ({ read }) => this._recognise(await read(source, options.signal), options.signal));
   }
 
   /**
@@ -197,7 +197,7 @@ export function defineFormat(format, methods) {
     const onDocument = !spec.shape.startsWith("create");
     /** @type {(this: any, ...given: any[]) => Promise<any>} */
     const method = async function (...given) {
-      return call(Document, spec, onDocument ? this : undefined, given);
+      return using((uses) => call(Document, spec, onDocument ? this : undefined, given, uses));
     };
     Object.defineProperty(method, "name", { value: spec.name });
     if (onDocument) Object.defineProperty(Document.prototype, spec.name, { value: method, configurable: true, writable: true });
@@ -209,9 +209,11 @@ export function defineFormat(format, methods) {
     /** @param {import("../index.js").Source} source @param {{engine?: Engine, signal?: AbortSignal}} [options] */
     async open(source, options = {}) {
       checkOptions(options, ["engine", "signal"], "open");
-      const bytes = await load(source, options.signal);
-      options.signal?.throwIfAborted();
-      return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
+      return using(async ({ read }) => {
+        const bytes = await read(source, options.signal);
+        options.signal?.throwIfAborted();
+        return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
+      });
     },
     /** @param {string} [topic] @param {{engine?: Engine, signal?: AbortSignal}} [options] */
     async help(topic, options = {}) {
@@ -230,11 +232,13 @@ export function defineFormat(format, methods) {
 export async function openAny(classes, source, options = {}) {
   checkOptions(options, ["engine", "signal"], "open");
   const engine = options.engine ?? defaultEngine();
-  const bytes = await load(source, options.signal);
-  const [base, format] = await Promise.all([baseOf(bytes), engine._recognise(bytes, options.signal)]);
-  const Document = classes[format];
-  if (!Document) throw new EngineFailure(`the program names a format this package does not have: ${format}`);
-  return new Document(key, engine, bytes, base);
+  return using(async ({ read }) => {
+    const bytes = await read(source, options.signal);
+    const [base, format] = await Promise.all([baseOf(bytes), engine._recognise(bytes, options.signal)]);
+    const Document = classes[format];
+    if (!Document) throw new EngineFailure(`the program names a format this package does not have: ${format}`);
+    return new Document(key, engine, bytes, base);
+  });
 }
 
 /** An engine's method, for the functions of the package that take an engine. @param {"version" | "help" | "recognise"} name */
@@ -256,9 +260,9 @@ async function baseOf(bytes) {
 /**
  * Makes one call of a command.
  * @param {any} Document
- * @param {MethodSpec} spec @param {BaseDocument | undefined} doc @param {any[]} given
+ * @param {MethodSpec} spec @param {BaseDocument | undefined} doc @param {any[]} given @param {Uses} uses
  */
-async function call(Document, spec, doc, given) {
+async function call(Document, spec, doc, given, { read, keep }) {
   /** @type {string} */ const format = Document.format;
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
@@ -267,12 +271,12 @@ async function call(Document, spec, doc, given) {
   const engine = doc?.engine ?? options.engine ?? defaultEngine();
   /** The bytes of another document: a Document of the format, or a source. @param {any} value */
   const other = async (value) => {
-    if (!(value instanceof BaseDocument)) return load(value, options.signal);
+    if (!(value instanceof BaseDocument)) return read(value, options.signal);
     if (value.format !== format) throw new TypeError(`a ${value.format} document where a ${format} one is needed`);
-    return BaseDocument._bytes(value);
+    return keep(BaseDocument._bytes(value));
   };
   /** @type {BackendRequest["args"]} */ const args = [format, spec.command, ...(spec.fixed ?? [])];
-  /** @type {BackendRequest["args"]} */ const operands = doc ? [BaseDocument._bytes(doc)] : [];
+  /** @type {BackendRequest["args"]} */ const operands = doc ? [keep(BaseDocument._bytes(doc))] : [];
   /** @type {string | Uint8Array} */ let stdin = "";
   for (const [name, flag, kind] of spec.flags) {
     const value = options[name];
@@ -291,7 +295,7 @@ async function call(Document, spec, doc, given) {
     }
   }
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
-    const bytes = await load(source, options.signal);
+    const bytes = await read(source, options.signal);
     checkFileName(name);
     return /** @type {[string, Content]} */ ([name, bytes]);
   }));
@@ -398,10 +402,49 @@ function asBytes(v) {
   return ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice() : new Uint8Array(v).slice();
 }
 
+/**
+ * What a call does with contents. A handle it uses stays good until it
+ * ends, though the document be released meanwhile, and the handle of a
+ * file the call itself read goes then, unless a document has it.
+ * @typedef {{ keep: (content: Content) => Content, read: (source: any, signal?: AbortSignal) => Promise<Content> }} Uses
+ */
+
+/**
+ * Runs a call, and lets go of what it used.
+ * @template T @param {(uses: Uses) => Promise<T>} work @returns {Promise<T>}
+ */
+async function using(work) {
+  /** @type {Content[]} */ const kept = [];
+  let ended = false;
+  // The call's own result or failure is the one to report; the host frees what is left when the script ends.
+  const drop = (/** @type {Content} */ content) => host.handles?.release(content, true).catch(() => {});
+  const keep = (/** @type {Content} */ content) => {
+    host.handles?.hold(content);
+    if (ended) drop(content); // read for a call that has failed
+    else kept.push(content);
+    return content;
+  };
+  const read = async (/** @type {any} */ source, /** @type {AbortSignal | undefined} */ signal) => {
+    const content = await load(source, signal);
+    return isPath(source) ? keep(content) : content;
+  };
+  try {
+    return await work({ keep, read });
+  } finally {
+    ended = true;
+    kept.forEach(drop);
+  }
+}
+
+/** @param {unknown} source @returns {source is string | URL} */
+function isPath(source) {
+  return typeof source === "string" || (typeof URL === "function" && source instanceof URL);
+}
+
 /** What a source holds. @param {any} source @param {AbortSignal} [signal] @returns {Promise<Content>} */
 async function load(source, signal) {
   signal?.throwIfAborted();
-  if (typeof source === "string" || (typeof URL === "function" && source instanceof URL)) return unlessAborted(host.readFile(source), signal);
+  if (isPath(source)) return unlessAborted(host.readFile(source), signal);
   if (isBytes(source)) return asBytes(source);
   if (typeof source?.arrayBuffer === "function") {
     if (source.ok === false) throw new TypeError(`the response is no document: HTTP status ${source.status}`);

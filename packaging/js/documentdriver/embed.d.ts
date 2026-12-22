@@ -3,7 +3,7 @@
 // JavaScript engine".
 
 import type * as sdk from "./index.js";
-import type { Applied, BaseDocument, Files, Output, Source } from "./lib/types.js";
+import type { Applied, BaseDocument, EngineOptions, Files, Output, Source } from "./lib/types.js";
 
 /**
  * Bytes that the host keeps, by a name the host makes up. It is plain
@@ -83,7 +83,7 @@ interface Extras<C, B> {
   save(path: string, content: C): Promise<void>;
   /**
    * Lets the host free what a document or a content holds, before the
-   * script ends. Do not use it afterwards. Another document of the same
+   * script ends; calls under way still finish. Do not use it afterwards. Another document of the same
    * content, such as an edit that changed nothing makes, stays good.
    */
   release(done: C | AnyDocument | Embedded<AnyDocument>): Promise<void>;
@@ -101,8 +101,8 @@ type Bytes = Uint8Array<ArrayBuffer>;
 export type Embedded<T> =
   0 extends 1 & T ? T
   : T extends BaseDocument ? { [K in keyof T]: K extends "toBytes" ? () => Bytes | Promise<Bytes> : Embedded<T[K]> }
-  : T extends (...args: infer A) => Promise<infer R> ? (...args: { [I in keyof A]: Taken<A[I]> }) => Promise<Embedded<R>>
-  : T extends { readonly prototype: infer D extends BaseDocument } ? Function & { readonly prototype: Embedded<D>; readonly format: D["format"] }
+  : T extends (...args: infer A) => infer R ? (...args: { [I in keyof A]: Taken<A[I]> }) => R extends Promise<infer P> ? Promise<Embedded<P>> : R
+  : T extends { readonly prototype: infer D extends BaseDocument } ? (abstract new (...args: never) => Embedded<D>) & { readonly prototype: Embedded<D>; readonly format: D["format"] }
   : T extends Applied<infer D> ? Applied<Embedded<D>>
   : T extends Output ? Output<Uint8Array | Handle>
   : T;
@@ -117,17 +117,18 @@ type Taken<T> = ([Source] extends [T] ? Handle : never) | (
 type Format<F> = { readonly [K in keyof F]: Embedded<F[K]> };
 
 /** The package where the host may keep the bytes. */
-export interface EmbeddedSdk extends Pick<typeof sdk, "version" | "help" | "Engine" | "EngineError" | "EngineFailure" | "EngineTimeout">, Extras<Uint8Array | Handle, Bytes | Promise<Bytes>> {
+export interface EmbeddedSdk extends Pick<typeof sdk, "version" | "help" | "EngineError" | "EngineFailure" | "EngineTimeout">, Extras<Uint8Array | Handle, Bytes | Promise<Bytes>> {
   readonly docx: Format<typeof sdk.docx>;
   readonly pptx: Format<typeof sdk.pptx>;
   readonly vsdx: Format<typeof sdk.vsdx>;
   readonly xlsx: Format<typeof sdk.xlsx>;
   readonly open: Embedded<typeof sdk.open>;
   readonly recognise: Embedded<typeof sdk.recognise>;
+  readonly Engine: new (options?: EngineOptions) => sdk.Engine & { recognise: Embedded<sdk.Engine["recognise"]> };
 }
 
-/** The package's interface, over a host: with the package's own types over one that deals in bytes. */
-export type Embed = {
-  (host: Host): typeof sdk & Extras<Uint8Array, Bytes>;
-  (host: Host<Uint8Array | Handle>): EmbeddedSdk;
-};
+/** The value of embed.js, over a host that deals in bytes: the package's interface, with its own types. */
+export type Embed = (host: Host) => typeof sdk & Extras<Uint8Array, Bytes>;
+
+/** The value of embed.js, over a host that may give handles. */
+export type EmbedWithHandles = (host: Host<Uint8Array | Handle>) => EmbeddedSdk;

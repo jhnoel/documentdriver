@@ -105,7 +105,8 @@ the type words of plan fields in `tools/jssdkgen/types.go`.
 ## 5. Tests and release
 
 - `make jssdk` (a `make ci` step): the tests on both engines, `embed.js` in
-  QuickJS compiled to WebAssembly, and `tsc`
+  QuickJS compiled to WebAssembly, over a host of bytes and one that keeps
+  them behind JSON (what crosses is recorded), and `tsc`
   over the sources, the tests and `tests/types.ts`, which holds what the
   types must refuse. Needs Node 20 or later.
 - `make release` also writes the npm packages; `make jssdk-smoke` installs
@@ -154,8 +155,9 @@ still go anywhere a handle does. `stdin` and `stdout` stay text or bytes.
 - **`toBytes()` gives a promise for a handle**, and bytes at once for
   bytes. A host's function may be asynchronous, and an embedded engine
   cannot wait for it. `await` is right for both. The types follow the
-  host: over a `Host` (bytes) they are the package's own, over a
-  `Host<Uint8Array | Handle>` they are `Embedded<…>`, in which the result
+  host: `Embed`, over a `Host` (bytes), has the package's own, and
+  `EmbedWithHandles`, over a `Host<Uint8Array | Handle>`, has
+  `Embedded<…>`, in which the result
   is `Uint8Array | Promise<Uint8Array>`. A promise in every case would
   have broken hosts of bytes, and a second method would have left
   `toBytes()` to fail on some documents. If the host has no `toBytes`,
@@ -169,7 +171,9 @@ still go anywhere a handle does. `stdin` and `stdout` stay text or bytes.
   refuse. An edit that changes nothing gives a document of the same
   handle, so the SDK counts: the host hears of a handle once no document
   of it is left, and a document counts once however often it is
-  released. A document is still only a value, and nothing has to be
+  released. A call counts too, so a release does not pull a handle from
+  under it, and the SDK itself lets go of the files a call read by path.
+  A document is still only a value, and nothing has to be
   released: the host frees everything when the script ends.
   `FinalizationRegistry` is not used: when it calls back, if at all, is
   up to the engine.
@@ -188,9 +192,9 @@ as base64; medians of 9 whole scripts, a fresh interpreter each:
 
 | | Bytes in the script | Handles |
 | --- | --- | --- |
-| Open 8 MB | 255 ms | 15 ms |
-| Open 16 MB | out of memory | 27 ms |
-| Open 40 MB | out of memory | 53 ms |
-| Find, edit and save, 5,000 paragraphs (48 KB) | 204 ms | 203 ms |
+| Open 8 MB | 250 ms | 15 ms |
+| Open 16 MB | out of memory | 26 ms |
+| Open 40 MB | out of memory | 61 ms |
+| Find, edit and save, 5,000 paragraphs (48 KB) | 215 ms | 207 ms |
 
 The last document is small as a file; its time is the program's.

@@ -38,8 +38,8 @@ export function embeddedHost(given) {
       if (options.wasm) throw new TypeError("wasm is no setting here: the host runs the program");
       return async ({ signal, ...request }) => {
         signal?.throwIfAborted();
-        const ended = await given.run(request);
-        return { ...ended, out: handles.from(ended.out) ?? ended.out };
+        const { over, code, stdout, stderr, out } = await given.run(request);
+        return { over, code, stdout, stderr, out: handles.from(out) ?? out };
       };
     },
   };

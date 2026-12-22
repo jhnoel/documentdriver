@@ -95,15 +95,15 @@ function handlesOf(given) {
       return (async () => {
         const bytes = await given.toBytes?.((content));
         if (!ArrayBuffer.isView(bytes)) throw new TypeError("the host's toBytes gives a Uint8Array");
-        return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength).slice();
       })();
     },
-    async release(content, document) {
+    async release(content, counted) {
       if (!from(content)) return;
-      const left = (held.get(id(content)) ?? 0) - Number(document);
+      const left = (held.get(id(content)) ?? 0) - Number(counted);
       if (left > 0) return void held.set(id(content), left);
-      held.delete(id(content));
       await given.release?.((content));
+      held.delete(id(content));
     },
   };
 }
@@ -134,8 +134,8 @@ function embeddedHost(given) {
       if (options.wasm) throw new TypeError("wasm is no setting here: the host runs the program");
       return async ({ signal, ...request }) => {
         signal?.throwIfAborted();
-        const ended = await given.run(request);
-        return { ...ended, out: handles.from(ended.out) ?? ended.out };
+        const { over, code, stdout, stderr, out } = await given.run(request);
+        return { over, code, stdout, stderr, out: handles.from(out) ?? out };
       };
     },
   };
@@ -201,7 +201,7 @@ class Engine {
   }
   async recognise(source, options = {}) {
     checkOptions(options, ["signal"], "recognise");
-    return this._recognise(await load(source, options.signal), options.signal);
+    return using(async ({ read }) => this._recognise(await read(source, options.signal), options.signal));
   }
   async _recognise(bytes, signal) {
     try {
@@ -244,7 +244,7 @@ function defineFormat(format, methods) {
   for (const spec of methods) {
     const onDocument = !spec.shape.startsWith("create");
     const method = async function (...given) {
-      return call(Document, spec, onDocument ? this : undefined, given);
+      return using((uses) => call(Document, spec, onDocument ? this : undefined, given, uses));
     };
     Object.defineProperty(method, "name", { value: spec.name });
     if (onDocument) Object.defineProperty(Document.prototype, spec.name, { value: method, configurable: true, writable: true });
@@ -255,9 +255,11 @@ function defineFormat(format, methods) {
     ...made,
     async open(source, options = {}) {
       checkOptions(options, ["engine", "signal"], "open");
-      const bytes = await load(source, options.signal);
-      options.signal?.throwIfAborted();
-      return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
+      return using(async ({ read }) => {
+        const bytes = await read(source, options.signal);
+        options.signal?.throwIfAborted();
+        return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
+      });
     },
     async help(topic, options = {}) {
       const { engine = defaultEngine(), ...rest } = options;
@@ -268,11 +270,13 @@ function defineFormat(format, methods) {
 async function openAny(classes, source, options = {}) {
   checkOptions(options, ["engine", "signal"], "open");
   const engine = options.engine ?? defaultEngine();
-  const bytes = await load(source, options.signal);
-  const [base, format] = await Promise.all([baseOf(bytes), engine._recognise(bytes, options.signal)]);
-  const Document = classes[format];
-  if (!Document) throw new EngineFailure(`the program names a format this package does not have: ${format}`);
-  return new Document(key, engine, bytes, base);
+  return using(async ({ read }) => {
+    const bytes = await read(source, options.signal);
+    const [base, format] = await Promise.all([baseOf(bytes), engine._recognise(bytes, options.signal)]);
+    const Document = classes[format];
+    if (!Document) throw new EngineFailure(`the program names a format this package does not have: ${format}`);
+    return new Document(key, engine, bytes, base);
+  });
 }
 function shortcut(name) {
   return async (...given) => {
@@ -285,7 +289,7 @@ function shortcut(name) {
 async function baseOf(bytes) {
   return "sha256:" + (await host.sha256(bytes));
 }
-async function call(Document, spec, doc, given) {
+async function call(Document, spec, doc, given, { read, keep }) {
   const format = Document.format;
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
@@ -293,12 +297,12 @@ async function call(Document, spec, doc, given) {
   if (given.length > spec.args.length + 1) throw new TypeError(`${spec.name} takes ${spec.args.length + 1} arguments at most`);
   const engine = doc?.engine ?? options.engine ?? defaultEngine();
   const other = async (value) => {
-    if (!(value instanceof BaseDocument)) return load(value, options.signal);
+    if (!(value instanceof BaseDocument)) return read(value, options.signal);
     if (value.format !== format) throw new TypeError(`a ${value.format} document where a ${format} one is needed`);
-    return BaseDocument._bytes(value);
+    return keep(BaseDocument._bytes(value));
   };
   const args = [format, spec.command, ...(spec.fixed ?? [])];
-  const operands = doc ? [BaseDocument._bytes(doc)] : [];
+  const operands = doc ? [keep(BaseDocument._bytes(doc))] : [];
   let stdin = "";
   for (const [name, flag, kind] of spec.flags) {
     const value = options[name];
@@ -317,7 +321,7 @@ async function call(Document, spec, doc, given) {
     }
   }
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
-    const bytes = await load(source, options.signal);
+    const bytes = await read(source, options.signal);
     checkFileName(name);
     return ([name, bytes]);
   }));
@@ -397,9 +401,33 @@ function ownBytes(b) {
 function asBytes(v) {
   return ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice() : new Uint8Array(v).slice();
 }
+async function using(work) {
+  const kept = [];
+  let ended = false;
+  const drop = (content) => host.handles?.release(content, true).catch(() => {});
+  const keep = (content) => {
+    host.handles?.hold(content);
+    if (ended) drop(content); // read for a call that has failed
+    else kept.push(content);
+    return content;
+  };
+  const read = async (source, signal) => {
+    const content = await load(source, signal);
+    return isPath(source) ? keep(content) : content;
+  };
+  try {
+    return await work({ keep, read });
+  } finally {
+    ended = true;
+    kept.forEach(drop);
+  }
+}
+function isPath(source) {
+  return typeof source === "string" || (typeof URL === "function" && source instanceof URL);
+}
 async function load(source, signal) {
   signal?.throwIfAborted();
-  if (typeof source === "string" || (typeof URL === "function" && source instanceof URL)) return unlessAborted(host.readFile(source), signal);
+  if (isPath(source)) return unlessAborted(host.readFile(source), signal);
   if (isBytes(source)) return asBytes(source);
   if (typeof source?.arrayBuffer === "function") {
     if (source.ok === false) throw new TypeError(`the response is no document: HTTP status ${source.status}`);
@@ -468,7 +496,12 @@ async function release(v) {
   const document = v instanceof BaseDocument;
   if (document && released.has(v)) return;
   if (document) released.add(v);
-  await host.handles?.release(document ? BaseDocument._bytes(v) : content(v), document);
+  try {
+    await host.handles?.release(document ? BaseDocument._bytes(v) : content(v), document);
+  } catch (e) {
+    released.delete(v); // it can be tried again
+    throw e;
+  }
 }
 const docx = Object.freeze(defineFormat("docx", [
   { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]] },

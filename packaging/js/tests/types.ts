@@ -1,7 +1,7 @@
 // Checked, not run: what the published types take and refuse.
 
 import { docx, open, xlsx, type EngineError } from "../documentdriver/index.js";
-import type { Embed, Embedded, Handle, Host, RunRequest } from "../documentdriver/embed.js";
+import type { Embed, Embedded, EmbedWithHandles, Handle, Host, RunRequest } from "../documentdriver/embed.js";
 import type { Op } from "../documentdriver/pptx.js";
 
 export async function types(e: EngineError): Promise<void> {
@@ -32,15 +32,17 @@ export async function types(e: EngineError): Promise<void> {
   new docx.Document();
 }
 
-export async function embedded(embed: Embed, run: Host["run"], kept: Host<Uint8Array | Handle>, handle: Handle): Promise<void> {
+export async function embedded(embed: Embed, embedWithHandles: EmbedWithHandles, run: Host["run"], kept: Host<Uint8Array | Handle>, handle: Handle, unknown: unknown): Promise<void> {
   // A host of bytes: the package's own types.
-  const plain = embed({ run, readFile: () => new Uint8Array() });
+  const plain: ReturnType<Embed> = embed({ run, readFile: () => new Uint8Array() });
   const its: docx.Document = await plain.docx.open("a");
   const bytes: Uint8Array = its.toBytes();
   // @ts-expect-error: there are no handles here
   await plain.docx.open(handle);
 
-  const dd = embed(kept);
+  // @ts-expect-error: it gives handles
+  embed(kept);
+  const dd = embedWithHandles(kept);
   const doc = await dd.docx.open("a");
   const { document, aliases } = await doc.apply({ change_mode: "track", ops: [] }, { files: { "a.png": handle, "b.png": bytes } });
   const names: Record<string, string> | undefined = aliases;
@@ -66,7 +68,15 @@ export async function embedded(embed: Embed, run: Host["run"], kept: Host<Uint8A
     // @ts-expect-error: the host may hold the bytes
     content.length;
   }
-  if (doc instanceof dd.docx.Document) void (await dd.help("docx")).length;
+  if (any instanceof dd.xlsx.Document) await any.read({ range: "A!A1" });
+  if (unknown instanceof dd.docx.Document) await unknown.diff(handle);
+  // @ts-expect-error: a document is made by open or create
+  new dd.docx.Document();
+  const base: string = doc.toJSON().base;
+  // @ts-expect-error: the base is a string
+  const number: number = doc.toJSON().base;
+  const format: string = await new dd.Engine({ timeout: 5 }).recognise(handle);
+  await dd.docx.open("a", { engine: new dd.Engine() });
   // @ts-expect-error: a path is no content
   await dd.save("a", "b");
   // @ts-expect-error: a handle is no string
@@ -76,5 +86,5 @@ export async function embedded(embed: Embed, run: Host["run"], kept: Host<Uint8A
   await new dd.Engine().run(sent);
   // @ts-expect-error: the package itself has no handles
   await docx.open(handle);
-  void [names, real, now];
+  void [names, real, now, base, number, format];
 }

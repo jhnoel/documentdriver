@@ -126,7 +126,8 @@ import { createHash, randomUUID } from "node:crypto";
 const kept = new Map();
 let room = 256 << 20; // bytes this script may hold
 const keep = (bytes) => {
-  if ((room -= bytes.length) < 0) throw new Error("the script holds too many bytes");
+  if (bytes.length > room) throw new Error("the script holds too many bytes");
+  room -= bytes.length;
   const $handle = randomUUID(); // not to be guessed, and never a path
   kept.set($handle, bytes);
   return { $handle };

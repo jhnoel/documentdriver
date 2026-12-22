@@ -60,6 +60,7 @@ const overJSON = `(() => {
 function keeper(engine, without = []) {
   /** @type {Map<string, Uint8Array>} */ const kept = new Map();
   /** @type {string[]} */ const crossed = [];
+  /** Names of functions that fail the next time. */ const busy = new Set();
   const keep = (/** @type {Uint8Array} */ bytes) => {
     const $handle = randomUUID();
     kept.set($handle, bytes);
@@ -82,7 +83,11 @@ function keeper(engine, without = []) {
     writeFile: async (path, v) => { await writeFile(join(dir, path), bytesOf(v)); return null; },
     sha256: (v) => createHash("sha256").update(bytesOf(v)).digest("hex"),
     toBytes: bytesOf,
-    release: (v) => { if (!kept.delete(v.$handle)) throw new Error("released twice"); return null; },
+    release: (v) => {
+      if (busy.delete("release")) throw new Error("busy");
+      if (!kept.delete(v.$handle)) throw new Error("released twice");
+      return null;
+    },
   };
   for (const name of without) delete given[name];
   const pack = (/** @type {any} */ _, /** @type {any} */ v) => (v?.type === "Buffer" ? { $bytes: Buffer.from(v.data).toString("base64") } : ArrayBuffer.isView(v) ? { $bytes: Buffer.from(/** @type {Uint8Array} */ (v)).toString("base64") } : v);
@@ -96,7 +101,7 @@ function keeper(engine, without = []) {
     },
   };
   return {
-    kept, crossed,
+    kept, crossed, busy,
     /** @param {string} body @param {number} [memory] */
     run: (body, memory) => inside(host, body, { glue: overJSON, memory }),
   };
@@ -275,6 +280,36 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
       assert.equal(kept.size, 2); // the document at the end, and the drawing
     });
 
+    it("lets go of what a call read by path, and of nothing in use", async () => {
+      const { document } = await docx.create("<p>a</p>", { engine });
+      await document.save(join(dir, `${name}-p.docx`));
+      await writeFile(join(dir, `${name}-p.pptx`), deck);
+      const { kept, busy, run } = keeper(engine);
+      busy.add("release");
+      const out = await run(`
+        const path = "${name}-p.docx", none = { change_mode: "direct", ops: [{ op: "text.replace", select: "a", with: "a" }] };
+        const { document: made } = await docx.create("<p>a</p>");
+        const busy = await dd.release(made).catch((e) => e.message);
+        const [doc, content] = [await dd.open(path), await given.readFile(path)];
+        none.ops[0].at = (await doc.find("a")).matches[0].id;
+        await doc.diff(path);
+        await doc.validate({ against: path });
+        await dd.recognise(path);
+        await doc.applyDryRun(none, { files: { a: path, b: content } });
+        const failed = [await xlsx.open("nowhere").catch(() => "no file"), await doc.apply(none, { files: { a: path, b: "nowhere", "c/d": path } }).catch(() => "no file")];
+        await pptx.open("${name}-p.pptx").then((d) => dd.release(d));
+        await docx.open(content).then((d) => d.read()); // the script's own handle, still held
+        await dd.release(made);
+        // Released while a call that changes nothing runs: its result is another document of the handle.
+        const running = doc.apply(none);
+        await dd.release(doc);
+        const { document: same, written } = await running;
+        return { busy, failed, written, found: (await same.find("a")).matches.length };`);
+      assert.deepEqual(out, { busy: "busy", failed: ["no file", "no file"], written: false, found: 1 });
+      await new Promise((resolve) => setTimeout(resolve, 50)); // a read of the failed call may still have been under way
+      assert.equal(kept.size, 2); // same, and content
+    });
+
     it("edits a document larger than the script's memory", async () => {
       const png = Buffer.concat([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), randomBytes(24 << 20)]);
       const { document } = await docx.create(`<p>draft</p><p><img src="data:image/png;base64,${png.toString("base64")}" alt="x"></p>`, { engine });
@@ -293,6 +328,25 @@ for (const [name, engine] of Object.entries({ native: new Engine(), wasm: new En
 }
 
 describe("the parts of embed.js", () => {
+  it("take any response object, and give a copy of a handle's bytes", async () => {
+    const embed = (0, eval)(script), engine = new Engine();
+    /** @type {any} */ let kept;
+    class Response {
+      /** @param {any} ended */ constructor(ended) { this.ended = ended; }
+      get code() { return this.ended.code; }
+      get stdout() { return this.ended.stdout; }
+      get stderr() { return this.ended.stderr; }
+      get out() { kept = this.ended.out ?? kept; return this.ended.out && { $handle: "one", more: 1 }; }
+    }
+    const dd = embed({
+      run: async (/** @type {any} */ r) => new Response(await engine.run({ ...r, args: r.args.map((/** @type {any} */ a) => (a.$handle ? kept : a)) })),
+      toBytes: () => kept,
+    });
+    const { document } = await dd.docx.create("<p>a</p>");
+    (await document.toBytes()).fill(0);
+    assert.equal((await document.find("a")).matches.length, 1);
+  });
+
   it("hash as SHA-256 does, at every length around a block's", () => {
     for (const n of [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 100_003]) {
       const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 31) & 255);
@@ -303,6 +357,7 @@ describe("the parts of embed.js", () => {
   it("run only requests of the right form", async () => {
     const engine = new Engine({ maxResult: 1000 });
     const run = (/** @type {any} */ r) => engine.run(r);
+    await assert.rejects(run({ args: ["--version"], files: [["x", { $handle: "x" }]] }), TypeError);
     await assert.rejects(run({ args: ["--version"], files: [["../x", new Uint8Array()]] }), TypeError);
     await assert.rejects(run({ args: [5] }), TypeError);
     assert.equal((await run({ args: ["docx", "help", "ops"], max: 1e9 })).over, true);
