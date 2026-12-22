@@ -38,8 +38,9 @@ pub(crate) fn op_name_add() -> OpDef {
 }
 
 impl NameAdd {
-    /// Run (chunk G13): a name that exists in the same scope (ignoring case)
-    /// is operation_failed (path name); a scope sheet that does not exist is
+    /// Run (chunk G13): a name that exists in the same scope (ignoring case),
+    /// or that a table of the workbook has (table.add's rule), is
+    /// operation_failed (path name); a scope sheet that does not exist is
     /// not_found (path scope). It appends <definedName name localSheetId?>
     /// with the stored formula (formula.Store, no "=") to definedNames
     /// (created in x:CT_Workbook order), and marks values (MarkValues).
@@ -76,6 +77,16 @@ impl NameAdd {
                 )
                 .into());
             }
+        }
+        if let Some(table) = env.ws.table_named(&self.name) {
+            let msg = format!(
+                "the table {table} has the name; a defined name is unique among table names, ignoring case"
+            );
+            return Err(Rejection {
+                detail: format!("table {table}"),
+                ..refuse(cli::CODE_OPERATION_FAILED, "name", msg)
+            }
+            .into());
         }
         let refers_to = |msg| refuse(cli::CODE_INVALID_OPERATION, "refers_to", msg);
         let Some(body) = self.refers_to.strip_prefix('=').filter(|b| !b.is_empty()) else {

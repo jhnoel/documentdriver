@@ -31,6 +31,31 @@ fn entries_run(
     Ok(out.into_iter().map(|(name, b)| (name, text(b))).collect())
 }
 
+/// as_is leaves a part as the book writes it.
+fn as_is(_: &str, body: String) -> String {
+    body
+}
+
+/// refused_at checks that r is an operation_failed at path.
+fn refused_at(r: gostd::Result<BTreeMap<String, String>>, path: &str) {
+    let e = refusal(&r.expect_err(path)).expect("a contract error");
+    let want = (cli::CODE_OPERATION_FAILED.to_string(), path.to_string());
+    assert_eq!((e.code.to_string(), e.path.clone()), want);
+}
+
+/// add_name is a name.add of name for refers_to, on a sheet or ("") the
+/// workbook.
+fn add_name(name: &str, sheet: &str) -> LawOp {
+    law_op(NameAdd {
+        name: name.into(),
+        refers_to: "=1".into(),
+        scope: (!sheet.is_empty()).then(|| NameScope {
+            sheet: sheet.into(),
+            ..Default::default()
+        }),
+    })
+}
+
 /// add_sheet is a sheet.add of name.
 fn add_sheet(name: &str) -> LawOp {
     law_op(SheetAdd {
@@ -55,6 +80,26 @@ fn named_sheets(names: &[&str]) -> Vec<Sheet> {
         ..Default::default()
     };
     names.iter().map(sheet).collect()
+}
+
+/// A defined name is not a table's name, in the input or made by the plan,
+/// in any scope and case.
+#[test]
+fn name_add_table_name() {
+    let mut book = Book {
+        sheets: named_sheets(&["Data", "Other"]),
+        ..Default::default()
+    };
+    book.sheets[0].rows = r#"<row r="1"><c r="A1" t="inlineStr"><is><t>H</t></is></c></row><row r="2"><c r="A2"><v>1</v></c></row>"#.into();
+    book.sheets[0].tables = vec![r#"<table id="1" name="Sales" displayName="Sales" ref="A1:A2"><autoFilter ref="A1:A2"/><tableColumns count="1"><tableColumn id="1" name="H"/></tableColumns></table>"#.into()];
+    for op in [add_name("SALES", ""), add_name("sales", "Other")] {
+        refused_at(entries_run(&book, as_is, &[op]), "ops[0].name");
+    }
+    let drop = law_op(TableDelete {
+        at: at_table("table:Sales"),
+    });
+    let ops = [add_name("Free", ""), drop, add_name("Sales", "")];
+    entries_run(&book, as_is, &ops).unwrap();
 }
 
 /// A sheet added to a Strict workbook, new or a copy, has the relationship

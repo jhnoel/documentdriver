@@ -114,6 +114,9 @@ pub struct Workspace {
     /// plan made again as read shows it (reviveTables).
     pub(crate) dropped: RefCell<Vec<TableDrop>>,
     pub(crate) made: RefCell<Vec<TableMade>>,
+    /// table_names are the workbook's table names by their simple case
+    /// fold, None until table_named reads them.
+    pub(crate) table_names: RefCell<Option<std::collections::HashMap<String, String>>>,
     /// namesIn and sheetsIn are the input's definedNames and sheets
     /// elements (nil for none), and sheetParts the keys of every sheet
     /// part the input or the plan has: the parts whose change is a change
@@ -171,6 +174,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         part_refs: Default::default(),
         dropped: Default::default(),
         made: Default::default(),
+        table_names: Default::default(),
         names_in: None,
         sheets_in: None,
         names_in_count: 0,
@@ -437,6 +441,7 @@ impl Workspace {
     pub fn add_part(&self, name: &str, data: &[u8], content_type: &str) -> gostd::Result<()> {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
+        self.table_names.replace(None);
         self.pkg.add_part(name, data, content_type)?;
         Ok(())
     }
@@ -445,6 +450,7 @@ impl Workspace {
     pub fn delete_part(&self, name: &str) -> gostd::Result<()> {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
+        self.table_names.replace(None);
         self.pkg.delete_part(name)
     }
 
