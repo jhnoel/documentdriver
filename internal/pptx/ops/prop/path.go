@@ -458,14 +458,23 @@ func placePoints(cmds []derive.PathCmd, pw, ph int64, w, h, kx, ky float64) ([][
 	for k, c := range cmds {
 		back[k].Op = c.Op
 		for _, p := range c.Pts {
-			x := int64(math.Round(p.X / kx / sx))
-			y := int64(math.Round(p.Y / ky / sy))
+			x, y := stored(p.X/kx/sx), stored(p.Y/ky/sy)
 			out[k] = append(out[k], x, y)
 			back[k].Pts = append(back[k].Pts, derive.Pt{X: float64(x) * sx * kx, Y: float64(y) * sy * ky})
 		}
 	}
 	// derive formats each number once, in EMU.
 	return out, reformat(back)
+}
+
+// stored returns the whole number written for a coordinate v. On a shape
+// of no width (or height) every coordinate that way is 0/0 on a path that
+// has one, shown as 0 whatever is stored: it is written as 0.
+func stored(v float64) int64 {
+	if math.IsNaN(v) {
+		return 0
+	}
+	return int64(math.Round(v))
 }
 
 // reformat formats commands as derive.CustomPaths does, then reads them
