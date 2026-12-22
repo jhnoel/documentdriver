@@ -1,0 +1,14 @@
+[package]
+name = "documentdriver"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+docx_cli = { path = "../docx_cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+opc = { path = "../opc" }
+pptx_cli = { path = "../pptx_cli" }
+vsdx_cli = { path = "../vsdx_cli" }
+xlsx_cli = { path = "../xlsx_cli" }

@@ -1,0 +1,43 @@
+//! Package apply runs an xlsx plan (docs/xlsx-contract-draft.md, §3 and
+//! §4): it opens the workbook as a plan transaction (plan.Begin) with the
+//! xlsx edit layer as its workspace, runs the operations in order, ends
+//! the workspace (each sheet's overlay flushed into a splice patch; the
+//! recalculation policy), seals the working copy once (FinishSealed),
+//! holds the sealed bytes to the scoped integrity gate, and, unless a dry
+//! run, writes those same bytes. It is internal/docx/apply/apply.go's
+//! shape without its outcome and review run: a refusal is a *cli.Error,
+//! and a plan that changes nothing writes nothing.
+//!
+//! The result's changed units are read back from the sealed bytes
+//! through internal/xlsx/read (ranges as read --range shows them, names
+//! as read --kind names lists them), never from the edit layer.
+//!
+//! Budget: apply of one cell.set on a sheet of N bytes with shared
+//! strings of T bytes holds at most 1.3 N + T of live heap
+//! (TestMemoryBudget): the sheet's original string, its index and the
+//! patch's edits (no copy of the part), the shared strings never opened
+//! (an edit never touches them), the sealed package (compressed) and the
+//! gate's streaming scan of the changed sheet.
+#![forbid(unsafe_code)]
+// Skeleton allowances: remove them once every body is ported.
+#![allow(warnings, clippy::all)]
+
+mod apply;
+mod changed;
+mod deleted;
+mod deleted_lines;
+mod edge;
+mod hazards;
+mod rebase;
+mod recalc;
+mod xfdangling;
+
+pub use apply::*;
+pub use changed::*;
+pub use deleted::*;
+pub use deleted_lines::*;
+pub use edge::*;
+pub use hazards::*;
+pub use rebase::*;
+pub use recalc::*;
+pub use xfdangling::*;

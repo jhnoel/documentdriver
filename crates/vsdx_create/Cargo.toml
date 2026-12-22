@@ -1,0 +1,18 @@
+[package]
+name = "vsdx_create"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ids = { path = "../ids" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+vsdx_apply = { path = "../vsdx_apply" }
+vsdx_edit = { path = "../vsdx_edit" }
+vsdx_emit = { path = "../vsdx_emit" }
+vsdx_ops = { path = "../vsdx_ops" }
+vsdx_vsd = { path = "../vsdx_vsd" }

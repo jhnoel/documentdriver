@@ -1,0 +1,14 @@
+[package]
+name = "ooxml_coreprops"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }

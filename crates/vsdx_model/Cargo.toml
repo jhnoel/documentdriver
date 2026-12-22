@@ -1,0 +1,19 @@
+[package]
+name = "vsdx_model"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+vsdx_doc = { path = "../vsdx_doc" }
+vsdx_inherit = { path = "../vsdx_inherit" }
+vsdx_path = { path = "../vsdx_path" }
+vsdx_place = { path = "../vsdx_place" }
+vsdx_sheet = { path = "../vsdx_sheet" }
+vsdx_text = { path = "../vsdx_text" }
+vsdx_vsd = { path = "../vsdx_vsd" }

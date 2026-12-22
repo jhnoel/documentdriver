@@ -1,0 +1,17 @@
+[package]
+name = "docx_build"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+cli = { path = "../cli" }
+docx_edit = { path = "../docx_edit" }
+docx_html = { path = "../docx_html" }
+docx_math = { path = "../docx_math" }
+docx_model = { path = "../docx_model" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
+ooxml_tree = { path = "../ooxml_tree" }

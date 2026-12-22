@@ -1,0 +1,13 @@
+[package]
+name = "xlsx_recalc"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+opc = { path = "../opc" }
+soffice = { path = "../soffice" }
+xlsx_edit = { path = "../xlsx_edit" }
+xlsx_formula = { path = "../xlsx_formula" }
+xlsx_sheet = { path = "../xlsx_sheet" }

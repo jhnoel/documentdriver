@@ -1,0 +1,9 @@
+[package]
+name = "ooxml_tree"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }

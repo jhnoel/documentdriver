@@ -1,0 +1,8 @@
+[package]
+name = "gostd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+godrive = { path = "../godrive" }
+miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }

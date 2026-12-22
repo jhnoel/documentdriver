@@ -1,0 +1,8 @@
+[package]
+name = "ooxml_ctypes"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }

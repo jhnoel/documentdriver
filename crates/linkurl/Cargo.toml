@@ -1,0 +1,9 @@
+[package]
+name = "linkurl"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }

@@ -1,0 +1,14 @@
+[package]
+name = "vsdx_emit"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+vsdx_formula = { path = "../vsdx_formula" }
+vsdx_path = { path = "../vsdx_path" }
+vsdx_text = { path = "../vsdx_text" }
+vsdx_vsd = { path = "../vsdx_vsd" }

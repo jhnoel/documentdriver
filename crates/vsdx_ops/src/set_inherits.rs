@@ -1,0 +1,92 @@
+use crate::*;
+use ooxml_tree::Document;
+use ooxml_tree::Node;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::LazyLock;
+
+/// cellForm is how a cell object.set writes is compared with the value
+/// the shape inherits: in the form read shows the field it belongs to.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(i64)]
+pub(crate) enum CellForm {
+    #[default]
+    FormNumber = 0,
+    FormColor = 1,
+    FormPoints = 2,
+    FormPercent = 3,
+    FormBool = 4,
+    FormTextBg = 5,
+    FormDegrees = 6,
+}
+
+/// inheritForms lists the cells of object.set's fill, line, shadow,
+/// text_block (valign, margins, background), rot and flips that
+/// markInherits compares with the inherited value. Line ends are marked
+/// by lineEndCells (an absent arrow is none).
+pub(crate) static INHERIT_FORMS: LazyLock<std::collections::BTreeMap<&'static str, CellForm>> = LazyLock::new(|| std::collections::BTreeMap::from([
+    ("Angle", CellForm::FormNumber),
+    ("BottomMargin", CellForm::FormPoints),
+    ("FillBkgnd", CellForm::FormColor),
+    ("FillBkgndTrans", CellForm::FormNumber),
+    ("FillForegnd", CellForm::FormColor),
+    ("FillPattern", CellForm::FormNumber),
+    ("FlipX", CellForm::FormBool),
+    ("FlipY", CellForm::FormBool),
+    ("LeftMargin", CellForm::FormPoints),
+    ("LineColor", CellForm::FormColor),
+    ("LinePattern", CellForm::FormNumber),
+    ("LineWeight", CellForm::FormPoints),
+    ("RightMargin", CellForm::FormPoints),
+    ("ShapeShdwOffsetX", CellForm::FormPoints),
+    ("ShapeShdwOffsetY", CellForm::FormPoints),
+    ("ShapeShdwType", CellForm::FormNumber),
+    ("ShdwForegnd", CellForm::FormColor),
+    ("ShdwForegndTrans", CellForm::FormPercent),
+    ("ShdwPattern", CellForm::FormNumber),
+    ("TextBkgnd", CellForm::FormTextBg),
+    ("TextBkgndTrans", CellForm::FormPercent),
+    ("TopMargin", CellForm::FormPoints),
+    ("VerticalAlign", CellForm::FormNumber),
+]));
+
+/// absentZero lists the cells whose absence (no sheet on the chain
+/// stores one) object.set and read take as 0, as their comparisons do:
+/// no shadow (shadowCells), an opaque text background (setTextBlock)
+/// and an opaque fill background (styleFillMatches).
+pub(crate) static ABSENT_ZERO: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([("FillBkgndTrans", true), ("ShdwPattern", true), ("TextBkgndTrans", true)]));
+
+/// markInherits returns the cells of one field (fill, line, shadow, a
+/// text_block member, the transform) with each cell named in
+/// inheritForms whose value equals, in its form, the one st shows
+/// without a cell of its own (its master's, then its style chain's)
+/// marked Inherits, so a cell of that name an earlier op of the plan
+/// made is removed. When every such cell of the field is marked, the
+/// field's value is the inherited one and a cell the shape lacks is
+/// left out rather than made (a line shown again after "none" removes
+/// the pattern cell the plan made and adds no colour or weight); a
+/// field with any other value is written whole, so its origin becomes
+/// local. A cell the input stored is written as before. A value the
+/// inherited cell does not give (absent, except the absentZero cells;
+/// themed; not a number or colour) is not marked.
+pub(crate) fn mark_inherits(st: &StyleShape, cells: &[vsdx_edit::EditCell]) -> Vec<vsdx_edit::EditCell> {
+    todo!()
+}
+
+/// styleOwnCell reports whether st's own sheet (as the plan has left
+/// it) stores cell name.
+pub(crate) fn style_own_cell(st: &StyleShape, name: &str) -> bool {
+    todo!()
+}
+
+/// inheritedEquals reports whether cell name of inh (a shape without
+/// its own sheet) shows the stored value v in form.
+pub(crate) fn inherited_equals(inh: &StyleShape, form: CellForm, name: &str, v: &str) -> bool {
+    todo!()
+}
+
+/// dropCells returns a Drop cell for each name: a cell of that name the
+/// plan made is removed, and nothing else is written.
+pub(crate) fn drop_cells(names: &[&str]) -> Vec<vsdx_edit::EditCell> {
+    todo!()
+}

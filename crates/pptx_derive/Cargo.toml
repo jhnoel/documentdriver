@@ -1,0 +1,11 @@
+[package]
+name = "pptx_derive"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_tree = { path = "../ooxml_tree" }

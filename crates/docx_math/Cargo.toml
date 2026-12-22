@@ -1,0 +1,11 @@
+[package]
+name = "docx_math"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }

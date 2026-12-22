@@ -1,0 +1,151 @@
+//! Running one case in a directory of its own.
+
+use crate::*;
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// How long a case may run.
+pub const TIMEOUT: Duration = Duration::from_secs(20);
+/// How long one that starts LibreOffice may run.
+pub const SOFFICE_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Where LibreOffice is, when it is installed.
+pub fn find_soffice() -> Option<PathBuf> {
+    ["/usr/bin/soffice", "/usr/local/bin/soffice", "/opt/homebrew/bin/soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice"]
+        .iter()
+        .map(PathBuf::from)
+        .find(|p| p.is_file())
+}
+
+/// A command for the binary with the fixed environment every case runs in.
+/// Without `soffice`, LibreOffice is out of reach.
+pub fn command(bin: &Path, tmp: &Path, soffice: bool) -> Command {
+    let mut cmd = Command::new(bin);
+    cmd.env_clear().env("HOME", tmp).env("TMPDIR", tmp).env("TZ", "UTC").env("LC_ALL", "C.UTF-8");
+    if soffice {
+        cmd.env("PATH", "/usr/bin:/bin:/usr/local/bin");
+    } else {
+        cmd.env("PATH", "/nonexistent").env("DD_SOFFICE", "/nonexistent/soffice");
+    }
+    cmd
+}
+
+/// Every file below `dir`, by relative name.
+fn files(dir: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d)? {
+            let p = e?.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                let name = p.strip_prefix(dir).unwrap_or(&p).to_string_lossy().into_owned();
+                out.insert(name, fs::read(&p)?);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `text` with every mention of the directory `dir` written as `name`, as the
+/// recorder writes it.
+fn replace(text: &[u8], dir: &Path, name: &str) -> Vec<u8> {
+    let dir = dir.as_os_str().as_encoded_bytes();
+    let mut out = Vec::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        if text[at..].starts_with(dir) {
+            out.extend_from_slice(name.as_bytes());
+            at += dir.len();
+        } else {
+            out.push(text[at]);
+            at += 1;
+        }
+    }
+    out
+}
+
+/// Runs the case below `scratch` (a directory of the caller's, emptied
+/// first) and returns the differences from what was recorded; none is a pass.
+pub fn run_case(bin: &Path, store: &Store, c: &Case, scratch: &Path) -> io::Result<Vec<String>> {
+    if scratch.exists() {
+        fs::remove_dir_all(scratch)?;
+    }
+    let (work, tmp) = (scratch.join("work"), scratch.join("tmp"));
+    fs::create_dir_all(&work)?;
+    fs::create_dir_all(&tmp)?;
+    store.stage(c, &work)?;
+    let (out, err) = (scratch.join("stdout"), scratch.join("stderr"));
+    let stdin = match &c.stdin {
+        Some(h) => Stdio::from(File::open(store.blob_path(h))?),
+        None => Stdio::null(),
+    };
+    let mut child = command(bin, &tmp, c.soffice)
+        .args(&c.args)
+        .current_dir(&work)
+        .stdin(stdin)
+        .stdout(File::create(&out)?)
+        .stderr(File::create(&err)?)
+        .spawn()?;
+    let limit = if c.soffice { SOFFICE_TIMEOUT } else { TIMEOUT };
+    let start = Instant::now();
+    let mut nap = Duration::from_micros(200);
+    let status = loop {
+        if let Some(s) = child.try_wait()? {
+            break s;
+        }
+        if start.elapsed() > limit {
+            child.kill()?;
+            child.wait()?;
+            return Ok(vec![format!("timeout after {} s", limit.as_secs())]);
+        }
+        std::thread::sleep(nap);
+        nap = (nap * 2).min(Duration::from_millis(5));
+    };
+    let mut diffs = Vec::new();
+    match status.code() {
+        Some(code) if code == c.exit => {}
+        Some(code) => diffs.push(format!("exit code: got {code}, want {}", c.exit)),
+        None => diffs.push(format!("killed: {status}, want exit code {}", c.exit)),
+    }
+    let clean = |b: Vec<u8>| replace(&replace(&b, &work, "{WORK}"), &tmp, "{TMP}");
+    let (out, err) = (clean(fs::read(&out)?), clean(fs::read(&err)?));
+    for (name, got, want) in [("stdout", &out, &c.stdout), ("stderr", &err, &c.stderr)] {
+        let want = store.blob(want)?;
+        if *got != want {
+            diffs.push(format!("{name}: {}", diff_text(got, &want)));
+        }
+    }
+    let got = files(&work)?;
+    for (name, hash) in &c.outputs {
+        match (got.get(name), store.blob(hash)) {
+            (None, _) => diffs.push(format!("{name}: not written")),
+            (Some(g), Ok(w)) if *g != w => diffs.push(format!("{name}: {}", diff_file(g, &w))),
+            (Some(g), Err(_)) if sha256_hex(g) != *hash => {
+                diffs.push(format!("{name}: content differs (sha256 {}, want {hash}; the expected bytes are not in this store)", sha256_hex(g)));
+            }
+            _ => {}
+        }
+    }
+    for (name, g) in &got {
+        if c.outputs.iter().any(|(n, _)| n == name) {
+            continue;
+        }
+        match c.inputs.iter().find(|(n, _)| n == name) {
+            None => diffs.push(format!("{name}: written ({} bytes), want no such file", g.len())),
+            Some((_, h)) if store.blob(h)? != *g => diffs.push(format!("{name}: the input was changed")),
+            _ => {}
+        }
+    }
+    for (name, _) in &c.inputs {
+        if !got.contains_key(name) {
+            diffs.push(format!("{name}: the input was removed"));
+        }
+    }
+    Ok(diffs)
+}

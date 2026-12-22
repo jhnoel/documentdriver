@@ -1,0 +1,10 @@
+[package]
+name = "vsdx_sheet"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_tree = { path = "../ooxml_tree" }
+vsdx_vsd = { path = "../vsdx_vsd" }

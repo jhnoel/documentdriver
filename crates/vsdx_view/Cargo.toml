@@ -1,0 +1,13 @@
+[package]
+name = "vsdx_view"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+render = { path = "../render" }
+vsdx_doc = { path = "../vsdx_doc" }
+vsdx_model = { path = "../vsdx_model" }
+vsdx_vsd = { path = "../vsdx_vsd" }

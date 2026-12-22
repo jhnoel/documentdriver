@@ -1,0 +1,212 @@
+use crate::*;
+use gostd::fmt::q;
+use std::collections::BTreeMap;
+
+/// One named argument of a command.
+#[derive(Clone, Default, Debug)]
+pub struct Flag {
+    /// The long name without "--".
+    pub name: String,
+    /// Names the flag's value in help ("slideN"); "" for a boolean flag,
+    /// which takes none.
+    pub value: String,
+    /// The allowed values, when they are enumerated (else empty).
+    pub enum_: Vec<String>,
+    /// One line for the help text.
+    pub help: String,
+    /// A hidden flag is not listed.
+    pub hidden: bool,
+    /// Shows the flag without brackets on the usage line; the command's
+    /// handler still checks it (usage, path the flag).
+    pub required: bool,
+}
+
+/// One command's grammar and help.
+#[derive(Clone, Default, Debug)]
+pub struct Command {
+    pub name: String,
+    /// The positional arguments; all are required.
+    pub args: Vec<String>,
+    /// Positional arguments after args that may be left out (xlsx create's
+    /// plan).
+    pub optional: Vec<String>,
+    /// The command's own flags. Every command also takes --help; commands
+    /// that print JSON take --pretty (json).
+    pub flags: Vec<Flag>,
+    /// Marks a command whose result is JSON.
+    pub json: bool,
+    /// One line.
+    pub summary: String,
+    /// The text after the usage line.
+    pub help: String,
+    /// Hidden commands run but are not listed.
+    pub hidden: bool,
+    /// Marks a command whose first argument is not a document of the format
+    /// (create's plan or HTML), so its format must be named.
+    pub no_document: bool,
+}
+
+/// What a command line held.
+#[derive(Clone, Default, Debug)]
+pub struct Parsed {
+    /// The positional arguments.
+    pub args: Vec<String>,
+    pub(crate) values: BTreeMap<String, String>,
+    /// Set when --help was given; nothing else was checked.
+    pub help: bool,
+    /// The format the command runs as: its result's format key.
+    pub(crate) format: String,
+}
+
+impl Parsed {
+    /// Reports whether the flag was given.
+    pub fn has(&self, name: &str) -> bool {
+        self.values.contains_key(name)
+    }
+
+    /// Returns the flag's value, "" when it was not given.
+    pub fn get(&self, name: &str) -> &str {
+        self.values.get(name).map_or("", String::as_str)
+    }
+}
+
+/// The shared -o/--out flag, for commands that write a file.
+pub fn out_flag() -> Flag {
+    Flag { name: "out".into(), value: "file".into(), help: "write to this file (-o)".into(), ..Flag::default() }
+}
+
+/// out_flag for a command that always writes a file: the usage line shows
+/// -o without brackets.
+pub fn required_out_flag() -> Flag {
+    Flag { required: true, ..out_flag() }
+}
+
+/// The --pretty flag of the commands that print JSON.
+fn pretty_flag() -> Flag {
+    Flag { name: "pretty".into(), help: "indent the JSON".into(), ..Flag::default() }
+}
+
+impl Command {
+    /// Returns the named flag of the command, including pretty for JSON commands.
+    fn flag(&self, name: &str) -> Option<Flag> {
+        if self.json && name == "pretty" {
+            return Some(pretty_flag());
+        }
+        self.flags.iter().find(|f| f.name == name).cloned()
+    }
+
+    /// Builds a usage error for the command, hinting at its help.
+    fn usage_err(&self, tool: &str, path: &str, message: String) -> Error {
+        Error::new(CODE_USAGE, path, message).with_hint(format!("run `{}`", spell(tool, &format!("help {}", self.name))))
+    }
+
+    /// Parses the arguments after the command name: --name value or
+    /// --name=value anywhere, -o as --out, -h as --help, "--" ending flags,
+    /// and "-" as a positional. Anything else is a usage error.
+    pub fn parse(&self, tool: &str, args: &[String]) -> Result<Parsed, Error> {
+        let mut p = Parsed { format: tool.to_string(), ..Parsed::default() };
+        let mut only_args = false;
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            if only_args || a == "-" || !a.starts_with('-') {
+                p.args.push(a.clone());
+                continue;
+            }
+            if a == "--" {
+                only_args = true;
+                continue;
+            }
+            if a == "-h" || a == "--help" {
+                p.help = true;
+                return Ok(p);
+            }
+            let (name, val) = match a.strip_prefix("--") {
+                Some(rest) => match rest.split_once('=') {
+                    Some((name, val)) => (name, Some(val.to_string())),
+                    None => (rest, None),
+                },
+                None if a == "-o" => ("out", None),
+                None => return Err(self.usage_err(tool, a, format!("unknown flag {a}"))),
+            };
+            let at = format!("--{name}");
+            let bad = |msg: String| Err(self.usage_err(tool, &at, msg));
+            let Some(f) = self.flag(name) else { return bad(format!("unknown flag --{name}")) };
+            if p.has(&f.name) {
+                return bad(format!("--{name} is given twice"));
+            }
+            if f.value.is_empty() {
+                if val.is_some() {
+                    return bad(format!("--{name} takes no value"));
+                }
+                p.values.insert(f.name, "true".to_string());
+                continue;
+            }
+            let Some(val) = val.or_else(|| it.next().cloned()) else {
+                return bad(format!("--{name} needs a value ({})", f.value));
+            };
+            if !f.enum_.is_empty() && !f.enum_.contains(&val) {
+                return bad(format!("--{name} is {}, not {}", f.enum_.join(" or "), q(&val)));
+            }
+            p.values.insert(f.name, val);
+        }
+        if p.args.len() < self.args.len() {
+            return Err(self.usage_err(tool, "", format!("missing argument <{}>", self.args[p.args.len()])));
+        }
+        if let Some(extra) = p.args.get(self.args.len() + self.optional.len()) {
+            return Err(self.usage_err(tool, "", format!("unexpected argument {}", q(extra))));
+        }
+        Ok(p)
+    }
+
+    /// The flags as help lists them: the command's, then pretty.
+    fn shown_flags(&self) -> Vec<Flag> {
+        let mut flags = self.flags.clone();
+        if self.json {
+            flags.push(pretty_flag());
+        }
+        flags.retain(|f| !f.hidden);
+        flags
+    }
+
+    /// The command's usage line, for the format tool.
+    pub fn usage(&self, tool: &str) -> String {
+        let mut b = spell(tool, &self.name);
+        for a in &self.args {
+            b += &format!(" <{a}>");
+        }
+        for a in &self.optional {
+            b += &format!(" [<{a}>]");
+        }
+        for f in self.shown_flags() {
+            b += &if f.required { format!(" {}", flag_spec(&f)) } else { format!(" [{}]", flag_spec(&f)) };
+        }
+        b
+    }
+
+    /// The command's help: usage, the help body and the flags.
+    pub fn help_text(&self, tool: &str) -> String {
+        let mut b = format!("usage: {}\n", self.usage(tool));
+        if !self.help.is_empty() {
+            b += &format!("\n{}\n", gostd::strings::trim_space(&self.help));
+        }
+        let flags = self.shown_flags();
+        let lines: Vec<String> =
+            flags.iter().filter(|f| !f.help.is_empty()).map(|f| format!("  {:<28} {}", flag_spec(f), f.help)).collect();
+        if !lines.is_empty() {
+            b += &format!("\nflags:\n{}\n", lines.join("\n"));
+        }
+        b
+    }
+}
+
+/// Formats one flag for the usage line.
+fn flag_spec(f: &Flag) -> String {
+    let name = if f.name == "out" { "-o".to_string() } else { format!("--{}", f.name) };
+    if f.value.is_empty() {
+        name
+    } else if !f.enum_.is_empty() {
+        format!("{name} {}", f.enum_.join("|"))
+    } else {
+        format!("{name} <{}>", f.value)
+    }
+}

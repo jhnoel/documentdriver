@@ -1,0 +1,20 @@
+[package]
+name = "vsdx_cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+cli = { path = "../cli" }
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+opc = { path = "../opc" }
+render = { path = "../render" }
+render_fonts = { path = "../render_fonts" }
+vsdx_apply = { path = "../vsdx_apply" }
+vsdx_create = { path = "../vsdx_create" }
+vsdx_ops = { path = "../vsdx_ops" }
+vsdx_read = { path = "../vsdx_read" }
+vsdx_view = { path = "../vsdx_view" }
+vsdx_vsd = { path = "../vsdx_vsd" }

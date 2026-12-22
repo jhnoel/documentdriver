@@ -1,0 +1,173 @@
+use crate::*;
+use gostd::fmt::q;
+use gostd::json;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+/// Decodes parsed plan values into Rust values, collecting every error with
+/// the path and span of the value it is about, so that a plan is refused
+/// with all its document-independent faults at once.
+pub struct Decoder {
+    text: Rc<[u8]>,
+    pub(crate) errs: Errors,
+}
+
+impl Decoder {
+    /// Returns a decoder for values parsed from text.
+    pub fn new(text: &[u8]) -> Decoder {
+        Decoder { text: text.into(), errs: Errors::default() }
+    }
+
+    /// The errors so far, in the order found.
+    pub fn errs(&self) -> &Errors {
+        &self.errs
+    }
+
+    /// The errors as an error, or Ok when there are none.
+    pub fn err(&self) -> gostd::Result<()> {
+        if self.errs.is_empty() {
+            return Ok(());
+        }
+        Err(self.errs.clone().into())
+    }
+
+    /// The plan's text of `v`.
+    pub fn text(&self, v: &Value) -> &[u8] {
+        &self.text[v.off as usize..v.end as usize]
+    }
+
+    /// The span of `v` in the plan's text.
+    fn span(&self, v: &Value) -> Span {
+        span_of(&self.text, v.off, v.end)
+    }
+
+    /// Records an error about v (None: no span) at path.
+    pub fn fail<'a>(&mut self, code: &str, path: &str, v: impl Into<Option<&'a Value>>, message: impl Into<String>) {
+        let mut e = Error::new(code, path, message);
+        e.span = v.into().map(|v| self.span(v));
+        self.errs.push(e);
+    }
+
+    /// Records e, giving it v's span when it has none.
+    pub fn add<'a>(&mut self, mut e: Error, v: impl Into<Option<&'a Value>>) {
+        if e.span.is_none() {
+            e.span = v.into().map(|v| self.span(v));
+        }
+        self.errs.push(e);
+    }
+
+    /// Records that the member m at path is not a field, hinting at hint.
+    pub(crate) fn unknown_field(&mut self, m: &Member, path: &str, hint: String) {
+        let mut e = Error::new(CODE_INVALID_PLAN, path, format!("unknown field {}", q(&m.key))).with_hint(hint);
+        e.span = Some(span_of(&self.text, m.key_off, m.key_off + m.key.len() as i64 + 2));
+        self.errs.push(e);
+    }
+
+    /// Decodes object v into dst. skip names members that are not fields
+    /// (an op's "op"). Unknown members and missing required fields are
+    /// invalid_plan errors.
+    pub fn struct_(&mut self, v: &Value, path: &str, dst: &mut dyn PlanStruct, skip: &[&str]) {
+        if v.kind != Kind::Object {
+            self.fail(CODE_INVALID_PLAN, path, v, format!("expected an object, found {}", v.kind));
+            return;
+        }
+        let fields = dst.plan_fields();
+        let mut seen = vec![false; fields.len()];
+        for m in &v.members {
+            if skip.contains(&m.key.as_str()) {
+                continue;
+            }
+            let at = join(path, &m.key);
+            let Some(k) = fields.iter().position(|f| f.name == m.key) else {
+                self.unknown_field(m, &at, expected(&fields));
+                continue;
+            };
+            seen[k] = true;
+            dst.decode_field(&m.key, &m.value, &at, self);
+            if fields[k].tag.get(CHARS_TAG) == "xml" {
+                self.xml_text(&m.value, &at, &m.key);
+            }
+        }
+        for (f, seen) in fields.iter().zip(seen) {
+            if !seen && f.required {
+                self.fail(CODE_INVALID_PLAN, &join(path, f.name), v, format!("missing field {}", q(f.name)));
+            }
+        }
+    }
+
+    /// Decodes v into dst: a null is an error, whatever dst is.
+    pub fn value<T: PlanValue>(&mut self, v: &Value, path: &str, dst: &mut T) {
+        if v.kind == Kind::Null {
+            self.fail(CODE_INVALID_PLAN, path, v, NULL_MSG);
+            return;
+        }
+        dst.decode_value(v, path, self);
+    }
+
+    /// Reports whether v has kind k, recording an invalid_plan error otherwise.
+    pub fn want(&mut self, v: &Value, path: &str, k: Kind) -> bool {
+        if v.kind == k {
+            return true;
+        }
+        self.fail(CODE_INVALID_PLAN, path, v, format!("expected {k}, found {}", v.kind));
+        false
+    }
+
+    /// v as a plain value, for fields of type any.
+    pub(crate) fn generic(&mut self, v: &Value, path: &str) -> Option<json::Value> {
+        Some(match v.kind {
+            Kind::Bool => json::Value::Bool(v.bool),
+            Kind::String => json::Value::String(v.str.clone()),
+            Kind::Number => json::Value::Float(types_number(v, path, self)?),
+            Kind::Array => {
+                let mut out = Vec::with_capacity(v.items.len());
+                for (i, it) in v.items.iter().enumerate() {
+                    out.push(self.generic(it, &index(path, i as i64))?);
+                }
+                json::Value::Array(out)
+            }
+            Kind::Object => {
+                let mut out = BTreeMap::new();
+                for m in &v.members {
+                    out.insert(m.key.clone(), self.generic(&m.value, &join(path, &m.key))?);
+                }
+                json::Value::Object(out)
+            }
+            Kind::Null => {
+                self.fail(CODE_INVALID_PLAN, path, v, NULL_MSG);
+                return None;
+            }
+        })
+    }
+}
+
+use crate::types::number as types_number;
+
+/// What refuses a null.
+const NULL_MSG: &str = "null is not a value; leave the field out";
+
+/// Appends a field name to a path: an empty name returns path and an empty
+/// path returns name.
+pub fn join(path: &str, name: &str) -> String {
+    if name.is_empty() {
+        return path.to_string();
+    }
+    if path.is_empty() {
+        return name.to_string();
+    }
+    format!("{path}.{name}")
+}
+
+/// Appends a list index to a path.
+pub fn index(path: &str, i: i64) -> String {
+    format!("{path}[{i}]")
+}
+
+/// The field names valid in an object, or that it takes none.
+fn expected(fields: &[Field]) -> String {
+    if fields.is_empty() {
+        return "this object takes no fields".to_string();
+    }
+    let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
+    format!("fields: {}", names.join(", "))
+}

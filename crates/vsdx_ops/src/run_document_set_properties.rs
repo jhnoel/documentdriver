@@ -1,0 +1,81 @@
+use crate::*;
+use ooxml_tree::Document;
+use ooxml_tree::Node;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::LazyLock;
+
+/// DocumentSetPropertiesSpec is document.set_properties: the drawing's
+/// core properties.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(godrive::Plan)]
+pub struct DocumentSetPropertiesSpec {
+    #[tag(json = "title,omitempty", plan = "optional", doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one.")]
+    pub title: Option<String>,
+    #[tag(json = "subject,omitempty", plan = "optional", doc = "The subject (dc:subject).")]
+    pub subject: Option<String>,
+    #[tag(json = "creator,omitempty", plan = "optional", doc = "The author (dc:creator).")]
+    pub creator: Option<String>,
+    #[tag(json = "keywords,omitempty", plan = "optional", doc = "The keywords (cp:keywords), one string as read shows it.")]
+    pub keywords: Option<String>,
+    #[tag(json = "description,omitempty", plan = "optional", doc = "The description, Visio's Comments (dc:description).")]
+    pub description: Option<String>,
+    #[tag(json = "category,omitempty", plan = "optional", doc = "The category (cp:category).")]
+    pub category: Option<String>,
+    #[tag(json = "content_status,omitempty", plan = "optional", doc = "The content status (cp:contentStatus).")]
+    pub content_status: Option<String>,
+}
+
+impl Runner for DocumentSetPropertiesSpec {
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        todo!() // PORT: call the method of the same name
+    }
+}
+
+// PORT: Go func init here.
+
+/// setPropertiesRules are document.set_properties's document-independent
+/// checks (coreprops.Check's messages): at least one property, and per
+/// field a value XML can store.
+pub(crate) fn set_properties_rules() -> Vec<String> {
+    todo!()
+}
+
+/// setPropertiesRefuses are document.set_properties's document-dependent
+/// refusals, one per line.
+pub(crate) static SET_PROPERTIES_REFUSES: &'static [&'static str] = &[
+    "core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the drawing lacks): unreadable_target",
+    "a property stored twice or holding elements: unreadable_target at the field",
+    "a drawing without core properties whose /docProps/core.xml exists unrelated: operation_failed",
+];
+
+impl DocumentSetPropertiesSpec {
+    /// values returns the properties the operation sets, by key.
+    pub(crate) fn values(&self) -> ooxml_coreprops::Values {
+        todo!()
+    }
+}
+
+/// checkSetProperties is document.set_properties's rule (coreprops.Check):
+/// at least one property, each holding only characters XML can store.
+pub(crate) fn check_set_properties(sp: &dyn Spec) -> Option<(String, String)> {
+    todo!()
+}
+
+impl DocumentSetPropertiesSpec {
+    /// DecodePlan implements cli.PlanDecoder for document.set_properties.
+    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
+        todo!()
+    }
+
+    /// Run applies document.set_properties (coreprops.Set): each field given
+    /// is set, adding the core properties part, registered and related from
+    /// the package, when the drawing has none. A value the part already holds
+    /// writes nothing. Refusals are coreprops.Set's: invalid_operation at the
+    /// field for a value XML cannot store or for no field at all,
+    /// unreadable_target when the part cannot be read. It reports no changed
+    /// page or shape.
+    pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, _arg1: &std::collections::BTreeMap<String, String>, _arg2: &str, _arg3: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        todo!()
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "vsdx_apply"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ids = { path = "../ids" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_tree = { path = "../ooxml_tree" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+vsdx_doc = { path = "../vsdx_doc" }
+vsdx_edit = { path = "../vsdx_edit" }
+vsdx_integrity = { path = "../vsdx_integrity" }
+vsdx_ops = { path = "../vsdx_ops" }
+vsdx_read = { path = "../vsdx_read" }
+vsdx_vsd = { path = "../vsdx_vsd" }

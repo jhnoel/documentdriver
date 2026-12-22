@@ -1,0 +1,16 @@
+[package]
+name = "xlsx_create"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+opc = { path = "../opc" }
+plan = { path = "../plan" }
+xlsx_apply = { path = "../xlsx_apply" }
+xlsx_edit = { path = "../xlsx_edit" }
+xlsx_ops = { path = "../xlsx_ops" }
+xlsx_sml = { path = "../xlsx_sml" }

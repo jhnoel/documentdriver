@@ -1,0 +1,15 @@
+[package]
+name = "render"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ascii = { path = "../ascii" }
+cli = { path = "../cli" }
+geom = { path = "../geom" }
+godrive = { path = "../godrive" }
+gostd = { path = "../gostd" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+render_fonts = { path = "../render_fonts" }
+render_ttf = { path = "../render_ttf" }
+soffice = { path = "../soffice" }
