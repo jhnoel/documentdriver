@@ -105,6 +105,27 @@ contract's errors (`code`, `path`, `message`, `hint`). The Python package is
 standard library only (Python 3.8 and later); [RELEASING.md](RELEASING.md)
 describes it in full.
 
+### JavaScript
+
+The npm package has the same commands and operations for Node, and for
+browsers over a WebAssembly build
+([packaging/js/documentdriver](packaging/js/documentdriver/README.md)):
+
+```js
+import { docx } from "documentdriver";
+
+const doc = await docx.open("report.docx");
+const { matches } = await doc.find("draft");
+const { document } = await doc.apply({
+  change_mode: "track", author: "Ada",
+  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "draft", with: "final", all: true })),
+});
+await document.save("report-edited.docx");
+```
+
+It is stateless: a document is its bytes, and each call is one run of
+the program that leaves nothing behind.
+
 ## For agents
 
 The program follows one contract, [docs/contract.md](docs/contract.md)
@@ -161,6 +182,7 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 | `eval` | pptxbench: corpus, tasks, graders, the agent arms and the Pi extension |
 | `tools` | Dev-only: conformance gate, generators |
 | `tools/pysdkgen` | Generates the Python SDK's per-format modules from the command and operation tables ([docs/python-sdk-design.md](docs/python-sdk-design.md)) |
+| `tools/jssdkgen`, `packaging/js` | The JavaScript SDK and the generator of its per-format modules ([docs/js-sdk-design.md](docs/js-sdk-design.md)) |
 | `tools/release`, `packaging/python` | Release builds, the `documentdriver` wheels and SHA256SUMS ([RELEASING.md](RELEASING.md)) |
 
 ## Build and check
@@ -170,6 +192,7 @@ make build   # bin/documentdriver
 make check   # vet, tests, gofmt, no-require
 make ci      # the full local gate (see AGENTS.md)
 make pysdk   # the Python SDK's tests and type check (needs uv)
+make jssdk   # the JavaScript SDK's tests and type check (needs Node 20 or later)
 make release VERSION=0.1.0   # dist/: binary per platform, wheels, SHA256SUMS (RELEASING.md)
 ```
 

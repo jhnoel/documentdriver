@@ -1,0 +1,12 @@
+{
+  "name": "@documentdriver/wasm",
+  "version": "0.0.0",
+  "description": "documentdriver as WebAssembly, for browsers and for platforms without a native build.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./documentdriver.wasm": "./documentdriver.wasm",
+    "./package.json": "./package.json"
+  }
+}

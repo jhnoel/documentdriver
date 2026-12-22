@@ -2,8 +2,8 @@
 
 One Go module, standard library only, that ships two CLIs: `docx` (a port of
 docxdriver 0.5.2) and `pptx` (pptxdriver, moved in). Both share one OOXML engine.
-MCP, WASM and Monty bindings are out of scope; Python has an SDK over the
-program (`docs/python-sdk-design.md`); agents call the binaries.
+MCP and Monty bindings are out of scope; Python and JavaScript have SDKs over the
+program (`docs/python-sdk-design.md`, `docs/js-sdk-design.md`); agents call the binaries.
 
 ## Why
 
@@ -37,6 +37,7 @@ program (`docs/python-sdk-design.md`); agents call the binaries.
 | Equation format | LaTeX only (the Markdown/MathJax dialect), converted to and from OMML directly with a lossless round-trip law; MathML is dropped. Equations are `<equation display="inline\|block">` in HTML and `latex` in `replace_equation` | One format, not two. docxdriver's own benchmark: LaTeX used 27% fewer tokens than MathML on the same equation task with equal success, and equation reads were 3.4x smaller. Agents know LaTeX from Markdown. Breaks the 0.5.2 `mathml` plan field, recorded as an intended difference |
 | Conformance tooling | Copied as is (Python + lxml, .NET Open XML validator, Word smoke) | Dev-only; never shipped |
 | Python access | The `documentdriver` wheel: the program plus a standard-library SDK generated from its tables (`documentdriver.docx`, …) over the runner (`run`, `EngineError`, `binary`), shipped in `py3-none-<platform>` wheels (RELEASING.md) | No cgo; one wheel per platform covers every Python |
+| JavaScript access | The npm package `documentdriver`: a stateless SDK generated from the same tables, over the native program (`@documentdriver/<platform>-<arch>`) or its WebAssembly build (`@documentdriver/wasm`) | No dependencies, no install script; the same API in a browser |
 | Portability guard | `make wasip1` builds `GOOS=wasip1` | Keeps a WASM build possible without committing to it |
 
 ## Layout

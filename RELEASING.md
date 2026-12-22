@@ -14,6 +14,7 @@ CI.
 | --- | --- |
 | `documentdriver-<version>-<os>-<arch>` | The program, for `linux-amd64`, `linux-arm64` and `darwin-arm64`: static, `CGO_ENABLED=0 -trimpath`, with the version stamped into `--version` |
 | `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` in its scripts directory (`documentdriver-<pep440>.data/scripts/documentdriver`), which pip, `uv tool install` and `uvx` install as the `documentdriver` command. The linux wheels use a compressed platform tag set (PEP 425: tags joined with `.`), so one file per architecture covers both libc families: `manylinux2014_x86_64.musllinux_1_1_x86_64` and `manylinux2014_aarch64.musllinux_1_1_aarch64`; darwin is `macosx_11_0_arm64`. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
+| `documentdriver-<version>.tgz`, `documentdriver-<platform>-<arch>-<version>.tgz`, `documentdriver-wasm-<version>.tgz` | The npm packages: the JavaScript SDK `documentdriver`; the program for `linux-x64`, `linux-arm64` and `darwin-arm64` as `@documentdriver/<platform>-<arch>`; and its WebAssembly build, `@documentdriver/wasm`. All have the release's version as given |
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
 
 The wheel's import package (`packaging/python/documentdriver`, standard
@@ -114,6 +115,7 @@ The steps one by one:
    make release VERSION=0.1.0         # build dist/, then check it
    make release-check VERSION=0.1.0   # two clean builds from git archive HEAD: SHA256SUMS identical
    make release-smoke VERSION=0.1.0   # pip-install this machine's wheel into a fresh venv (uv), run binary()
+   make jssdk-smoke VERSION=0.1.0     # npm-install the packed npm packages, offline, and run both engines
    ```
 
    `make release` checks what it wrote: every digest in `SHA256SUMS`, each
@@ -132,6 +134,22 @@ The steps one by one:
    Publish the files exactly as built: a rebuild of the same commit gives
    the same bytes, but a different Go toolchain does not.
 5. Push the tag: `git push origin v0.1.0`.
+
+## Publishing to npm
+
+By hand, by the owner: no target does it, and `make ship` leaves it out.
+The packages need the npm names `documentdriver` and the scope
+`@documentdriver`. Publish the packages `documentdriver` depends on
+first, then it, each as built:
+
+```sh
+for p in linux-x64 linux-arm64 darwin-arm64 wasm; do
+  npm publish --access public dist/documentdriver-$p-0.1.0.tgz
+done
+npm publish --access public dist/documentdriver-0.1.0.tgz
+```
+
+Give a pre-release `--tag next`, or `npm install documentdriver` would get it.
 
 ## Publishing to PyPI
 

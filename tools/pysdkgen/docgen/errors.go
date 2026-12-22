@@ -14,9 +14,9 @@ import (
 	"github.com/jhnoel/documentdriver/tools/pysdkgen/pytext"
 )
 
-// errorCodes returns the contract's error codes: the values of the
+// ErrorCodes returns the contract's error codes: the values of the
 // Code… string constants of internal/cli/errors.go, in source order.
-func errorCodes() ([]string, error) {
+func ErrorCodes() ([]string, error) {
 	root, err := repo.Root()
 	if err != nil {
 		return nil, err

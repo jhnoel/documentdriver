@@ -1,0 +1,210 @@
+// The SDK over each engine: the native program and the WebAssembly
+// build must behave the same, so every test here runs on both.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { describe, it } from "node:test";
+import { Engine, EngineError, EngineFailure, docx, help, open, pptx, recognise, version, vsdx, xlsx } from "../documentdriver/index.js";
+
+const deckPath = new URL("../../../testdata/soffice/diagram.pptx", import.meta.url);
+const wasm = process.env.DOCUMENTDRIVER_WASM;
+if (!wasm) throw new Error("set DOCUMENTDRIVER_WASM to the WebAssembly build (make jssdk does)");
+const engines = { native: new Engine(), wasm: new Engine({ wasm }) };
+
+/** @param {string} code @param {string} [path] */
+const refusal = (code, path) => (/** @type {any} */ e) => {
+  assert(e instanceof EngineError, String(e));
+  assert.equal(e.code, code);
+  if (path !== undefined) assert.equal(e.path, path);
+  return true;
+};
+
+for (const [name, engine] of Object.entries(engines)) {
+  describe(name, { concurrency: 2 }, () => {
+    const report = async () => (await docx.create("<h1>Report</h1><p>A draft of a draft.</p><p>-draft end</p>", { engine })).document;
+
+    it("edits a Word document and leaves the original as it was", async () => {
+      const doc = await report();
+      const { matches } = await doc.find("draft");
+      assert.equal(matches.length, 2);
+      /** @type {docx.Op[]} */
+      const ops = matches.map((/** @type {any} */ m) => ({ op: "text.replace", at: m.id, select: "draft", with: "final", all: true }));
+      ops.push({ op: "paragraph.insert", at: matches[1].id, position: "after", html: "<p>Reviewed.</p>", as: "note" });
+      ops.push({ op: "comment.add", at: "$note", text: "Check the date" });
+      const plan = /** @type {docx.Plan} */ ({ change_mode: "track", author: "Ada", base: doc.base, ops });
+
+      const dry = await doc.applyDryRun(plan);
+      assert.deepEqual([dry.dry_run, dry.written, "document" in dry], [true, false, false]);
+      const before = doc.toBytes();
+      const result = await doc.apply(plan, { changed: "ids" });
+      assert.equal(result.written, true);
+      assert.equal(result.saved, undefined);
+      const edited = result.document;
+      assert(edited instanceof docx.Document);
+      assert.equal(edited.base, result.new_base);
+      assert(result.aliases?.note);
+      assert.deepEqual(doc.toBytes(), before);
+      assert.equal((await edited.find("draft", { view: "final" })).matches.length, 0);
+      assert.equal((await edited.read({ kind: "comments" })).comments[0].root.text, "Check the date");
+      assert.equal((await edited.validate({ against: doc })).valid, true);
+      assert.deepEqual((await doc.diff(edited, { changed: "ids" })).changed, result.changed);
+      assert.equal((await docx.open(edited.toBytes(), { engine })).base, edited.base);
+      await assert.rejects(edited.apply(plan), refusal("stale_base", "base"));
+    });
+
+    it("takes a query that looks like a flag, and a boolean flag", async () => {
+      const doc = await report();
+      assert.equal((await doc.find("-draft")).matches.length, 1);
+      assert.equal((await doc.find("DRAFT", { ignoreCase: true })).matches.length, 2);
+      assert.equal((await doc.find("DRAFT", { ignoreCase: false })).matches.length, 0);
+    });
+
+    it("gives a document of the same bytes for a plan that changes nothing", async () => {
+      const deck = await pptx.open(deckPath, { engine });
+      const result = await deck.apply({ ops: [{ op: "object.move", at: "slide1/s4", dx: 0 }] });
+      assert.equal(result.written, false);
+      assert.equal(result.document.base, deck.base);
+      assert.deepEqual(result.document.toBytes(), deck.toBytes());
+    });
+
+    it("reads and edits a deck, with a file the plan names", async () => {
+      const deck = await pptx.open(await readFile(deckPath), { engine });
+      const [first] = (await deck.read()).slides;
+      assert.equal(first.slide, "slide1");
+      const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+      const plan = /** @type {const} */ ({ ops: [
+        { op: "object.add", at: "slide1", kind: "shape", name: "Box", geom: "rect", box: [10, 10, 100, 50], fill: { hex: "#FF0000" }, as: "b" },
+        { op: "text.set", at: "$b", html: "<p>Hi</p>" },
+        { op: "object.add", at: "slide1", kind: "picture", name: "Logo", image: "logo.png", box: [0, 0, 100, 100] },
+      ] });
+      const { document: edited, aliases } = await deck.apply(plan, { files: { "logo.png": png } });
+      const at = /** @type {string} */ (aliases?.b);
+      assert.match(await edited.xml(at), /^<p:sp>/);
+      assert.deepEqual(await edited.xmlBytes(at), new TextEncoder().encode(await edited.xml(at)));
+      assert.match(await edited.readSvg({ slide: "slide1" }), /^<svg /);
+      const near = await edited.read({ slide: "slide1", region: [0, 0, 120, 70], units: "pt" });
+      assert(near.objects.length < (await edited.read({ slide: "slide1" })).objects.length);
+      await assert.rejects(deck.apply(plan), EngineError); // no logo.png this time
+    });
+
+    it("creates and reads a workbook", async () => {
+      const made = await xlsx.create({ ops: [
+        { op: "range.set", at: "Sheet1!A1", values: [[1, 2, "=A1+B1"], ["x", null, true]] },
+        { op: "sheet.add", name: "Data", as: "d" },
+        { op: "cell.set", at: "Data!A1", value: "=SUM(Sheet1!A1:B1)" },
+      ] }, { engine });
+      assert.deepEqual(made.aliases, { d: "sheet:Data" });
+      const { cells } = await made.document.read({ range: "Sheet1!A1:C2" });
+      assert.equal(typeof cells, "object");
+      assert.deepEqual((await made.document.find("SUM", { view: "formulas", limit: 5 })).matches, [{ cell: "Data!A1", value: "=SUM(Sheet1!A1:B1)" }]);
+      assert((await xlsx.create(undefined, { engine })).document instanceof xlsx.Document);
+      assert.equal((await xlsx.createDryRun(undefined, { engine })).dry_run, true);
+    });
+
+    it("draws, and renders to bytes", async () => {
+      const { document: drawing } = await vsdx.create({ ops: [
+        { op: "object.add", at: "page0", geom: "rect", box: [72, 72, 144, 72], name: "A", html: "<p>Start</p>", as: "a" },
+        { op: "prop.add", at: "$a", name: "Cost", type: "number", value: 12.5 },
+      ] }, { engine });
+      const picture = await drawing.render({ page: "page0", renderer: "svg", overlay: ["ids"] });
+      assert.deepEqual(picture.px, [918, 1188]);
+      assert.equal(String.fromCharCode(...picture.content.subarray(1, 4)), "PNG");
+    });
+
+    it("opens a document of any format, from any source", async () => {
+      const bytes = (await report()).toBytes();
+      async function* chunks() { yield bytes.subarray(0, 100); yield bytes.subarray(100); }
+      /** @type {any[]} */
+      const sources = [bytes, bytes.buffer, new DataView(bytes.buffer), new Blob([bytes]), new Response(bytes), new Blob([bytes]).stream(), chunks()];
+      for (const source of sources) assert((await open(source, { engine })) instanceof docx.Document);
+      assert((await open(deckPath, { engine })) instanceof pptx.Document);
+      assert.equal(await recognise(bytes, { engine }), "docx");
+      await assert.rejects(open(new Uint8Array([1, 2, 3]), { engine }), refusal("invalid_document"));
+      await assert.rejects(open(new Response("gone", { status: 404 }), { engine }), TypeError);
+    });
+
+    it("does not see a change the caller makes to bytes after opening them", async () => {
+      const bytes = (await report()).toBytes();
+      const doc = await docx.open(bytes, { engine });
+      bytes.fill(0);
+      doc.toBytes().fill(0);
+      assert.equal((await doc.find("draft")).matches.length, 2);
+    });
+
+    it("reports every fault of a plan at once", async () => {
+      const doc = await report();
+      const wrong = /** @type {any} */ ({ change_mode: "direct", ops: [{ op: "text.replace", at: "00000000" }, { op: "nope" }] });
+      await assert.rejects(doc.apply(wrong), (/** @type {any} */ e) => {
+        assert(e.errors.length > 1);
+        assert.equal(e.format, "docx");
+        assert.match(e.path, /^ops\[0\]/);
+        return true;
+      });
+      await assert.rejects(doc.xml("nope"), refusal("not_found"));
+      await assert.rejects(doc.apply("{"), refusal("invalid_json"));
+    });
+
+    it("answers help and version", async () => {
+      assert.deepEqual((await version({ engine })).formats, ["docx", "pptx", "vsdx", "xlsx"]);
+      assert.match(await help("docx", "text.replace", { engine }), /^text\.replace/);
+      assert.match(await docx.help("ops", { engine }), /text\.replace/);
+      assert.match(await help({ engine }), /usage: documentdriver/);
+    });
+
+    it("limits what a call may print", async () => {
+      const small = new Engine({ ...(name === "wasm" ? { wasm } : {}), maxResult: 1000 });
+      await assert.rejects(docx.help("ops", { engine: small }), (/** @type {any} */ e) => e instanceof EngineFailure && /maxResult/.test(e.message));
+    });
+
+    it("runs calls side by side", async () => {
+      const doc = await report();
+      const counts = await Promise.all(Array.from({ length: 12 }, async (_, i) => (await doc.find(i % 2 ? "draft" : "Report")).matches.length));
+      assert.deepEqual(counts, Array.from({ length: 12 }, (_, i) => (i % 2 ? 2 : 1)));
+    });
+  });
+}
+
+describe("both engines", () => {
+  it("make the same document, byte for byte", async () => {
+    const plan = { ops: [{ op: "range.set", at: "Sheet1!A1", values: [[1, "x"]] }] };
+    const source = (await xlsx.create(undefined, { engine: engines.native })).document;
+    const [a, b] = await Promise.all(Object.values(engines).map(async (engine) => (await (await xlsx.open(source.toBytes(), { engine })).apply(/** @type {any} */ (plan))).document));
+    assert.equal(a.base, b.base);
+  });
+
+  it("take each other's documents", async () => {
+    const one = (await docx.create("<p>a</p>", { engine: engines.native })).document;
+    const two = (await docx.create("<p>b</p>", { engine: engines.wasm })).document;
+    assert((await one.diff(two)).changed.length > 0);
+    assert((await two.diff(one)).changed.length > 0);
+  });
+});
+
+describe("a malformed call", () => {
+  it("is a TypeError, before the program runs", async () => {
+    const doc = (await docx.create("<p>a</p>")).document;
+    const deck = await pptx.open(deckPath);
+    /** @type {Array<() => Promise<unknown>>} */
+    const calls = [
+      () => doc.find(/** @type {any} */ (1)),
+      () => doc.find("a", /** @type {any} */ ({ ignorecase: true })),
+      () => doc.find("a", /** @type {any} */ ({ ignoreCase: "yes" })),
+      () => doc.find("a", /** @type {any} */ ({ engine: new Engine() })),
+      () => doc.diff(/** @type {any} */ (deck)),
+      () => doc.apply(/** @type {any} */ ([])),
+      () => doc.apply(/** @type {any} */ (undefined)),
+      () => deck.read({ slide: "slide1", ids: [] }), // an empty filter is not "no filter"
+      () => deck.read({ slide: "slide1", region: /** @type {any} */ ([0, NaN, 1, 1]) }),
+      () => deck.apply({ ops: [] }, { files: { "../x": new Uint8Array() } }),
+      () => docx.open(/** @type {any} */ (5)),
+      () => docx.open(new Uint8Array(), /** @type {any} */ ({ timeout: 5 })),
+    ];
+    for (const call of calls) await assert.rejects(call, TypeError, String(call));
+    for (const options of [{ timeout: 0 }, { timeout: "1" }, { maxResult: -1 }, { workers: 2 }, { wasm: true, binary: "x" }]) {
+      assert.throws(() => new Engine(/** @type {any} */ (options)), TypeError, JSON.stringify(options));
+    }
+    assert.throws(() => new /** @type {any} */ (docx.Document)(), TypeError);
+    // A mistake in a plan is the program's to report, not the SDK's.
+    assert.equal(JSON.stringify(doc), JSON.stringify({ format: "docx", base: doc.base }));
+  });
+});

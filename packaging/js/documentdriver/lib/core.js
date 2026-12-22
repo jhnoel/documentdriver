@@ -1,0 +1,404 @@
+// The SDK above its backend: engines, documents and results. The names
+// of commands, flags and formats come from the generated modules.
+
+import * as host from "#host";
+import { EngineError, EngineFailure } from "./errors.js";
+
+/**
+ * One run of the program. A backend keeps nothing between runs.
+ * @typedef {object} BackendRequest
+ * @property {Array<string | Uint8Array>} args  Bytes stand for the path of a file that holds them.
+ * @property {Uint8Array} stdin
+ * @property {Array<[string, Uint8Array]>} files
+ * @property {boolean} out  Whether the program is given a file to write; the backend puts its flag before "--".
+ * @property {number} max
+ * @property {AbortSignal} [signal]
+ * @property {number} timeout
+ *
+ * @typedef {(request: BackendRequest) => Promise<{over: boolean, code: number, stdout: Uint8Array, stderr: Uint8Array, out?: Uint8Array}>} Backend
+ *
+ * @typedef {{timeout: number, maxResult: number, wasm?: any, binary?: string, env?: Record<string, string>, inherit?: readonly string[], scratch?: string}} Settings
+ */
+
+/**
+ * A command as a generated module gives it: the method, the command, the
+ * shape of the call, the arguments' and the flags' kinds.
+ * @typedef {object} MethodSpec
+ * @property {string} name
+ * @property {string} command
+ * @property {"json" | "text" | "bytes" | "file" | "apply" | "applyDryRun" | "create" | "createDryRun"} shape
+ * @property {Array<[name: string, kind: string, optional?: boolean]>} args
+ * @property {Array<[name: string, flag: string, kind: string]>} flags
+ * @property {string[]} [fixed]
+ */
+
+const EMPTY = new Uint8Array(0);
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+const NUMBERS = { timeout: 180_000, maxResult: 64 << 20 };
+const NATIVE = ["binary", "env", "inherit", "scratch"];
+
+/** The settings calls run with. */
+export class Engine {
+  /** @type {Settings} */ #settings;
+  /** @type {Backend | undefined} */ #backend;
+
+  /** @param {Partial<Settings>} [options] */
+  constructor(options = {}) {
+    checkOptions(options, [...Object.keys(NUMBERS), "wasm", ...NATIVE], "Engine");
+    this.#settings = { ...NUMBERS, ...defined(options) };
+    for (const [name, least] of /** @type {const} */ ([["timeout", 1], ["maxResult", 0]])) {
+      const n = this.#settings[name];
+      if (!(typeof n === "number" && n >= least)) throw new TypeError(`${name} is a number, ${least} or more`);
+    }
+    const { wasm } = this.#settings;
+    for (const name of /** @type {const} */ (["binary", "env", "inherit", "scratch"])) {
+      if (this.#settings[name] !== undefined && (wasm || !host.nativeOptions)) throw new TypeError(`${name} is a setting of the native program, not of the WebAssembly build`);
+    }
+  }
+
+  /** The backend, found on first use. */
+  get _backend() {
+    return (this.#backend ??= host.createBackend(this.#settings));
+  }
+
+  /**
+   * Runs one command line; the bytes printed, or the program's refusal as an EngineError.
+   * @param {Pick<BackendRequest, "args"> & Partial<BackendRequest>} request
+   * @returns {Promise<{stdout: Uint8Array, out?: Uint8Array}>}
+   */
+  async _run(request) {
+    const { timeout, maxResult: max } = this.#settings;
+    const { over, code, stdout, stderr, out } = await this._backend({ stdin: EMPTY, files: [], out: false, max, timeout, ...request });
+    if (over) throw new EngineFailure(`the result is over the limit of ${max} bytes (the engine's maxResult)`);
+    if (code === 0) return { stdout, out };
+    let refusal;
+    try {
+      refusal = JSON.parse(decoder.decode(stderr));
+    } catch { /* said below */ }
+    if (!refusal?.errors?.length) throw new EngineFailure(`the program broke (exit code ${code}): ${decoder.decode(stderr.subarray(0, 4096))}`);
+    throw new EngineError(refusal.format, refusal.errors);
+  }
+
+  /** @param {{signal?: AbortSignal}} [options] */
+  async version(options = {}) {
+    checkOptions(options, ["signal"], "version");
+    return parse((await this._run({ args: ["--version"], signal: options.signal })).stdout);
+  }
+
+  /** @param {string} [format] @param {string} [topic] @param {{signal?: AbortSignal}} [options] */
+  async help(format, topic, options = {}) {
+    checkOptions(options, ["signal"], "help");
+    if (topic !== undefined && format === undefined) throw new TypeError("a help topic needs a format");
+    const args = ["help", format, topic].filter((a) => a !== undefined);
+    return decoder.decode((await this._run({ args: /** @type {string[]} */ (args), signal: options.signal })).stdout);
+  }
+
+  /** @param {import("../index.js").Source} source @param {{signal?: AbortSignal}} [options] @returns {Promise<string>} */
+  async recognise(source, options = {}) {
+    checkOptions(options, ["signal"], "recognise");
+    return this._recognise(await load(source), options.signal);
+  }
+
+  /**
+   * The format a document states. The program has no command that says
+   * it alone: apply without a plan is refused after the format is known.
+   * @param {Uint8Array} bytes @param {AbortSignal} [signal]
+   */
+  async _recognise(bytes, signal) {
+    try {
+      await this._run({ args: ["apply", bytes], signal });
+    } catch (e) {
+      if (e instanceof EngineError && e.code === "usage" && e.format) return e.format;
+      throw e;
+    }
+    throw new EngineFailure("the program did not say the document's format");
+  }
+}
+
+/** @type {Engine | undefined} */ let plain;
+
+/** The engine of calls that name none: every setting at its default. */
+function defaultEngine() {
+  return (plain ??= new Engine());
+}
+
+/** What only this module can pass to a document's constructor. */
+const key = Symbol("document");
+
+/** A document that never changes, held as its bytes; each format's class adds a method per command. */
+export class BaseDocument {
+  /** @type {Uint8Array} */ #bytes;
+
+  /** @param {symbol} made @param {Engine} engine @param {Uint8Array} bytes @param {string} base */
+  constructor(made, engine, bytes, base) {
+    if (made !== key) throw new TypeError("make a document with open() or create()");
+    this.#bytes = bytes;
+    this.engine = engine;
+    this.base = base;
+    Object.freeze(this);
+  }
+
+  /** @returns {string} */
+  get format() { return /** @type {any} */ (this.constructor).format; }
+
+  /** Its own bytes, which nobody may change. @param {BaseDocument} doc */
+  static _bytes(doc) { return doc.#bytes; }
+
+  toBytes() { return new Uint8Array(this.#bytes); }
+
+  /** @param {string | URL} path */
+  async save(path) {
+    await host.writeFile(path, this.#bytes);
+  }
+
+  toJSON() { return { format: this.format, base: this.base }; }
+}
+
+/**
+ * Makes the module of a format from its table.
+ * @param {string} format
+ * @param {MethodSpec[]} methods
+ */
+export function defineFormat(format, methods) {
+  class Document extends BaseDocument {
+    static format = format;
+  }
+  /** @type {Record<string, Function>} */ const made = {};
+  for (const spec of methods) {
+    const onDocument = !spec.shape.startsWith("create");
+    /** @type {(this: any, ...given: any[]) => Promise<any>} */
+    const method = async function (...given) {
+      return call(Document, spec, onDocument ? this : undefined, given);
+    };
+    Object.defineProperty(method, "name", { value: spec.name });
+    if (onDocument) Object.defineProperty(Document.prototype, spec.name, { value: method, configurable: true, writable: true });
+    else made[spec.name] = method;
+  }
+  return {
+    Document,
+    ...made,
+    /** @param {import("../index.js").Source} source @param {{engine?: Engine, signal?: AbortSignal}} [options] */
+    async open(source, options = {}) {
+      checkOptions(options, ["engine", "signal"], "open");
+      const bytes = await load(source);
+      options.signal?.throwIfAborted();
+      return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
+    },
+    /** @param {string} [topic] @param {{engine?: Engine, signal?: AbortSignal}} [options] */
+    async help(topic, options = {}) {
+      const { engine = defaultEngine(), ...rest } = options;
+      return engine.help(format, topic, rest);
+    },
+  };
+}
+
+/**
+ * Opens a document of whatever format it states.
+ * @param {Record<string, any>} classes  By format.
+ * @param {import("../index.js").Source} source
+ * @param {{engine?: Engine, signal?: AbortSignal}} [options]
+ */
+export async function openAny(classes, source, options = {}) {
+  checkOptions(options, ["engine", "signal"], "open");
+  const engine = options.engine ?? defaultEngine();
+  const bytes = await load(source);
+  const [base, format] = await Promise.all([baseOf(bytes), engine._recognise(bytes, options.signal)]);
+  const Document = classes[format];
+  if (!Document) throw new EngineFailure(`the program names a format this package does not have: ${format}`);
+  return new Document(key, engine, bytes, base);
+}
+
+/** An engine's method, for the functions of the package that take an engine. @param {"version" | "help" | "recognise"} name */
+export function shortcut(name) {
+  return async (/** @type {any[]} */ ...given) => {
+    const last = given.at(-1);
+    const options = isOptions(last) ? given.pop() : {};
+    const { engine = defaultEngine(), ...rest } = options;
+    while (given.length < { version: 0, help: 2, recognise: 1 }[name]) given.push(undefined);
+    return /** @type {any} */ (engine)[name](...given, rest);
+  };
+}
+
+/** A document's base, as the contract defines it. @param {Uint8Array} bytes */
+async function baseOf(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", /** @type {any} */ (bytes));
+  return "sha256:" + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Makes one call of a command.
+ * @param {any} Document
+ * @param {MethodSpec} spec @param {BaseDocument | undefined} doc @param {any[]} given
+ */
+async function call(Document, spec, doc, given) {
+  /** @type {string} */ const format = Document.format;
+  const options = given[spec.args.length] ?? {};
+  const takesFiles = /^(apply|create)/.test(spec.shape);
+  checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
+  if (given.length > spec.args.length + 1) throw new TypeError(`${spec.name} takes ${spec.args.length + 1} arguments at most`);
+  const engine = doc?.engine ?? options.engine ?? defaultEngine();
+  /** The bytes of another document: a Document of the format, or a source. @param {any} value */
+  const other = async (value) => {
+    if (!(value instanceof BaseDocument)) return load(value);
+    if (value.format !== format) throw new TypeError(`a ${value.format} document where a ${format} one is needed`);
+    return BaseDocument._bytes(value);
+  };
+  /** @type {BackendRequest["args"]} */ const args = [format, spec.command, ...(spec.fixed ?? [])];
+  /** @type {BackendRequest["args"]} */ const operands = doc ? [BaseDocument._bytes(doc)] : [];
+  /** @type {Uint8Array} */ let stdin = EMPTY;
+  for (const [name, flag, kind] of spec.flags) {
+    const value = options[name];
+    if (value === undefined || value === null || value === false) continue;
+    if (kind === "document") args.push(`--${flag}`, await other(value));
+    else args.push(kind === "boolean" ? bare(name, flag, value) : `--${flag}=${flagText(name, kind, value)}`);
+  }
+  for (const [i, [name, kind, optional]] of spec.args.entries()) {
+    const value = given[i];
+    if ((value === undefined || value === null) && optional) continue;
+    if (kind === "document") operands.push(await other(value));
+    else if (kind === "string") operands.push(string(name, value));
+    else {
+      stdin = kind === "plan" ? planBytes(value, format) : textBytes(name, value);
+      operands.push("-");
+    }
+  }
+  const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
+    if (!/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
+    return /** @type {[string, Uint8Array]} */ ([name, await load(source)]);
+  }));
+  const writes = ["file", "apply", "create"].includes(spec.shape);
+  // A dry run of create asks for the file it does not write.
+  const names = writes || spec.shape === "createDryRun";
+  const { stdout, out } = await engine._run({ args: [...args, "--", ...operands], stdin, files, out: names, signal: options.signal });
+  if (spec.shape === "bytes") return ownBytes(stdout);
+  if (spec.shape === "text") return decoder.decode(stdout);
+  const { saved, ...result } = parse(stdout);
+  if (spec.shape === "json") return result;
+  if (spec.shape === "file") {
+    if (!out) throw new EngineFailure("the program made no file");
+    return { ...result, content: ownBytes(out) };
+  }
+  const written = saved !== undefined;
+  if (!writes) return { ...result, written };
+  if (written ? !out : !doc) throw new EngineFailure("the program made no document");
+  // A plan that changes nothing makes no file: the result shows this document's bytes.
+  const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes(/** @type {BaseDocument} */ (doc)), doc?.base);
+  return { ...result, written, document: next };
+}
+
+/** The JSON object of a result. @param {Uint8Array} bytes @returns {Record<string, any>} */
+function parse(bytes) {
+  try {
+    return JSON.parse(decoder.decode(bytes));
+  } catch (e) {
+    throw new EngineFailure("the program's result is no JSON", { cause: e });
+  }
+}
+
+/** @param {string} name @param {string} flag @param {unknown} value */
+function bare(name, flag, value) {
+  if (value !== true) throw new TypeError(`${name} is true or false`);
+  return `--${flag}`;
+}
+
+/** @param {string} name @param {unknown} value */
+function string(name, value) {
+  if (typeof value !== "string") throw new TypeError(`${name} is a string`);
+  return value;
+}
+
+/** The text of a flag's value. @param {string} name @param {string} kind @param {any} value */
+function flagText(name, kind, value) {
+  const number = (/** @type {unknown} */ n) => {
+    if (typeof n !== "number" || !Number.isFinite(n)) throw new TypeError(`${name} takes finite numbers`);
+    return String(n);
+  };
+  switch (kind) {
+    case "number": return number(value);
+    case "strings":
+    case "numbers": {
+      if (kind === "strings" && typeof value === "string") return value;
+      if (!Array.isArray(value)) throw new TypeError(`${name} is a list`);
+      // An empty flag would mean no filter, the opposite of an empty list.
+      if (value.length === 0) throw new TypeError(`${name} is empty: leave it out for no filter`);
+      return value.map((v) => (kind === "numbers" ? number(v) : string(name, v))).join(",");
+    }
+    default: return string(name, value);
+  }
+}
+
+/** The JSON of a plan. @param {any} plan @param {string} format */
+function planBytes(plan, format) {
+  if (typeof plan === "string" || isBytes(plan)) return textBytes("plan", plan);
+  if (plan === null || typeof plan !== "object" || Array.isArray(plan)) throw new TypeError(`plan is an object of ${format} operations, { ops: [...] }, or its JSON text`);
+  return encoder.encode(JSON.stringify(plan));
+}
+
+/** @param {string} name @param {unknown} text @returns {Uint8Array} */
+function textBytes(name, text) {
+  if (typeof text === "string") return encoder.encode(text);
+  if (isBytes(text)) return asBytes(text);
+  throw new TypeError(`${name} is a string or bytes`);
+}
+
+/** @param {unknown} v @returns {v is ArrayBufferLike | ArrayBufferView} */
+function isBytes(v) {
+  return ArrayBuffer.isView(v) || v instanceof ArrayBuffer || (typeof SharedArrayBuffer === "function" && v instanceof SharedArrayBuffer);
+}
+
+/** Bytes in a buffer of their own, not in one of Node's pools. @param {Uint8Array} b */
+function ownBytes(b) {
+  return new Uint8Array(b);
+}
+
+/** A copy of bytes the caller may go on to change. @param {ArrayBufferLike | ArrayBufferView} v */
+function asBytes(v) {
+  return ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice() : new Uint8Array(v).slice();
+}
+
+/** The bytes of a source. @param {any} source @returns {Promise<Uint8Array>} */
+async function load(source) {
+  if (typeof source === "string" || source instanceof URL) return host.readFile(source);
+  if (isBytes(source)) return asBytes(source);
+  if (typeof source?.arrayBuffer === "function") {
+    if (source.ok === false) throw new TypeError(`the response is no document: HTTP status ${source.status}`);
+    return new Uint8Array(await source.arrayBuffer());
+  }
+  if (source?.[Symbol.asyncIterator] || typeof source?.getReader === "function") {
+    return new Uint8Array(await new Response(source.getReader ? source : streamOf(source)).arrayBuffer());
+  }
+  throw new TypeError("a document is a path, a file URL, bytes, a Blob, a Response or a stream");
+}
+
+/** @param {AsyncIterable<Uint8Array>} chunks */
+function streamOf(chunks) {
+  const it = chunks[Symbol.asyncIterator]();
+  return new ReadableStream({
+    async pull(controller) {
+      const { done, value } = await it.next();
+      if (done) controller.close();
+      else controller.enqueue(new Uint8Array(value));
+    },
+    async cancel() { await it.return?.(); },
+  });
+}
+
+/** Whether a last argument is an options object, not a value. @param {any} v */
+function isOptions(v) {
+  return v !== null && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype;
+}
+
+/** @template {object} T @param {T} o @returns {Partial<T>} */
+function defined(o) {
+  return /** @type {any} */ (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)));
+}
+
+/** Refuses a name that is no option, which would otherwise do nothing. @param {any} options @param {string[]} names @param {string} what */
+function checkOptions(options, names, what) {
+  if (options === null || typeof options !== "object") throw new TypeError(`the options of ${what} are an object`);
+  for (const name of Object.keys(options)) {
+    if (!names.includes(name)) throw new TypeError(`${what} has no option ${JSON.stringify(name)}; it has ${names.join(", ")}`);
+  }
+}

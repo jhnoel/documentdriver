@@ -132,7 +132,7 @@ func TestErrorsModule(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("classes %q\nwant %q", got, want)
 	}
-	codes, err := errorCodes()
+	codes, err := ErrorCodes()
 	if err != nil {
 		t.Fatal(err)
 	}

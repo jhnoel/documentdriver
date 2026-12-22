@@ -1,0 +1,26 @@
+{
+  "name": "documentdriver",
+  "version": "0.0.0",
+  "description": "Read, edit and create Word, PowerPoint, Excel and Visio documents, leaving everything you did not target untouched.",
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": ">=20" },
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./docx": { "types": "./docx.d.ts", "default": "./docx.js" },
+    "./pptx": { "types": "./pptx.d.ts", "default": "./pptx.js" },
+    "./vsdx": { "types": "./vsdx.d.ts", "default": "./vsdx.js" },
+    "./xlsx": { "types": "./xlsx.d.ts", "default": "./xlsx.js" },
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#host": { "node": "./lib/host-node.js", "default": "./lib/host-web.js" }
+  },
+  "optionalDependencies": {
+    "@documentdriver/darwin-arm64": "0.0.0",
+    "@documentdriver/linux-arm64": "0.0.0",
+    "@documentdriver/linux-x64": "0.0.0"
+  },
+  "peerDependencies": { "@documentdriver/wasm": "0.0.0" },
+  "peerDependenciesMeta": { "@documentdriver/wasm": { "optional": true } }
+}

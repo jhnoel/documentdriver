@@ -1,7 +1,9 @@
 // Command release builds a documentdriver release into a directory
 // (default dist/): the program for linux/amd64, linux/arm64 and
 // darwin/arm64 as documentdriver-<version>-<os>-<arch>, one Python wheel
-// per platform carrying it (packaging/python) —
+// per platform carrying it (packaging/python), the npm packages of the
+// JavaScript SDK (packaging/js: one per platform, one with the
+// WebAssembly build, and the SDK) —
 // the linux wheels under a compressed manylinux/musllinux tag set, one
 // file per architecture — and SHA256SUMS over all of them. Builds are
 // CGO_ENABLED=0 -trimpath with the version stamped into main.version,
@@ -119,6 +121,7 @@ func buildRelease(root, version, pyVersion, out string) error {
 		return fmt.Errorf("create %s: %w", out, err)
 	}
 	var files []string
+	npmBins := map[string][]byte{}
 	for _, t := range targets {
 		name := binaryName(version, t)
 		p := filepath.Join(out, name)
@@ -131,6 +134,7 @@ func buildRelease(root, version, pyVersion, out string) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
 		}
+		npmBins[npmPlatform(t)] = bin
 		whl, err := makeWheel(pyVersion, t.WheelTags, pkg, map[string][]byte{cli.ProgramName: bin})
 		if err != nil {
 			return fmt.Errorf("wheel for %v: %w", t.WheelTags, err)
@@ -138,6 +142,17 @@ func buildRelease(root, version, pyVersion, out string) error {
 		name = wheelName(pyVersion, t.WheelTags)
 		fmt.Fprintf(os.Stderr, "wheel %s\n", name)
 		if err := os.WriteFile(filepath.Join(out, name), whl, 0o644); err != nil { //nolint:gosec // G306: a release file others read
+			return fmt.Errorf("write %s: %w", name, err)
+		}
+		files = append(files, name)
+	}
+	npm, err := buildNpm(root, version, npmBins, pkg.Licenses)
+	if err != nil {
+		return err
+	}
+	for _, name := range sortedKeys(npm) {
+		fmt.Fprintf(os.Stderr, "npm %s\n", name)
+		if err := os.WriteFile(filepath.Join(out, name), npm[name], 0o644); err != nil { //nolint:gosec // G306: a release file others read
 			return fmt.Errorf("write %s: %w", name, err)
 		}
 		files = append(files, name)
@@ -150,6 +165,26 @@ func buildRelease(root, version, pyVersion, out string) error {
 		return fmt.Errorf("write %s: %w", sumsName, err)
 	}
 	return nil
+}
+
+// buildNpm compiles the WebAssembly build and returns the npm packages
+// by file name.
+func buildNpm(root, version string, bins map[string][]byte, licenses []wheelFile) (npm map[string][]byte, err error) {
+	dir, err := os.MkdirTemp("", "documentdriver-release-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	fmt.Fprintln(os.Stderr, "build documentdriver.wasm")
+	p := filepath.Join(dir, "documentdriver.wasm")
+	if err := build(root, version, wasmTarget, p); err != nil {
+		return nil, err
+	}
+	wasm, err := os.ReadFile(p) //nolint:gosec // G304: the build just made
+	if err != nil {
+		return nil, err
+	}
+	return npmFiles(root, version, bins, wasm, licenses)
 }
 
 // checksums is SHA256SUMS for the named files of dir, sorted by name, in
@@ -227,6 +262,20 @@ func checkRelease(out, version, pyVersion string) error {
 			if err := runWheelBinaries(wbins, "", version); err != nil {
 				return fmt.Errorf("%s: %w", name, err)
 			}
+		}
+		fmt.Fprintf(os.Stderr, "ok %s\n", name)
+	}
+	for _, pkg := range npmPackages() {
+		name := npmName(pkg, version)
+		if !listed[name] {
+			return fmt.Errorf("%s does not list %s", sumsName, name)
+		}
+		tgz, err := os.ReadFile(filepath.Join(out, name)) //nolint:gosec // G304: a file of the release directory
+		if err != nil {
+			return fmt.Errorf("read %s: %w", name, err)
+		}
+		if err := verifyNpm(tgz, pkg, version); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		fmt.Fprintf(os.Stderr, "ok %s\n", name)
 	}

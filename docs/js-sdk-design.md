@@ -1,0 +1,109 @@
+# JavaScript SDK design
+
+Status: built, 2026-12-22. The npm package `documentdriver`
+(`packaging/js/documentdriver`) is the JavaScript counterpart of the
+Python SDK (`docs/python-sdk-design.md`): the same commands, operations,
+results and errors, from the same tables. This page says where it
+differs, and why.
+
+## 1. Decisions
+
+1. **Stateless** (owner decision). A `Document` is an immutable value:
+   its bytes and their base. A call runs the program once and leaves no
+   process, file or connection. So nothing has to be closed, and
+   parallelism, pooling and placing calls in workers are the
+   application's. A long-lived worker process was measured and turned
+   down: it takes a small read from about 13 ms to 2 ms and off the event
+   loop, but it puts a pool, its limits and its lifetime inside a library.
+   An application that needs that can hold calls in its own workers;
+   `toBytes()` and `open()` carry a document between them.
+2. **Two engines, one behaviour.** In Node (and Bun) a call is a process
+   of the native program. Elsewhere (browsers, platforms without a
+   native package) it is an instance of the WebAssembly build, the
+   program compiled for `wasip1`. Every SDK test runs on both.
+3. **Plans are data.** A plan is the contract's JSON as an object
+   literal. TypeScript has an interface per operation, joined in the
+   union `Op` that `op` tells apart, so an editor completes the fields and
+   the compiler refuses a wrong one, with no builder and no code at run
+   time. `with`, `as` and `from` need no other spelling.
+4. **One naming rule.** What is JavaScript (methods, options) is
+   camelCase: `doc.find("x", { ignoreCase: true })`. What is the
+   program's JSON (plans, results) keeps its keys: `change_mode`,
+   `new_base`.
+5. **Asynchronous only**, and every call takes a `signal`.
+6. **One error class with a `code`**, typed as the union of the
+   contract's codes: JavaScript has no `catch` by class.
+7. **ES modules, no dependencies, no build step.** The published files
+   are the sources: JavaScript checked by `tsc`, and `.d.ts` files.
+8. **Generated surface**: `tools/jssdkgen` writes `<format>.js`,
+   `<format>.d.ts` and `lib/codes.d.ts` from the program's tables;
+   `TestCommittedOutputs` fails on drift. Hand-written JavaScript names
+   no command's options, operation or plan field.
+
+## 2. Layout
+
+| File | Holds |
+| --- | --- |
+| `index.js` | The formats, `open`, `recognise`, `help`, `version`, `Engine`, the errors |
+| `<format>.js` | Generated: the format's methods as a table |
+| `lib/core.js` | `Engine`, documents, and the one function that makes a call from a table row |
+| `lib/host-node.js`, `lib/host-web.js` | What the platform has; `package.json` `imports` chooses one as `#host` |
+| `lib/native.js` | A call as a process |
+| `lib/wasm.js`, `lib/wasi.js` | A call as a WebAssembly instance, over a file system in memory |
+| `lib/types.d.ts` | The types that are the same for every format |
+
+A backend is one function from a request (arguments, with bytes where a
+file's path goes, input, named files, limits) to the exit code, what was
+printed and the file made.
+
+## 3. How a call runs
+
+- **Native.** A new private directory (removed on every path) holds the
+  document, the `files` in the working directory, and a `TMPDIR`.
+  Argv, never a shell; flags as `--name=value` before `--`. The
+  environment is the names in `inherit` and `env`, nothing else. Past
+  `timeout`, on abort or over `maxResult` the program is killed. A plan
+  can still name an absolute path, as the contract allows.
+- **WebAssembly.** A fresh instance per call; the compiled module is kept
+  by the `Engine`. The program sees only the call's files. It runs on the
+  calling thread, so `timeout` has no effect and `signal` is looked at
+  only before it starts. LibreOffice is out of reach (`recalc`, rendering
+  without `renderer: "svg"`).
+- **The program** is in `@documentdriver/<platform>-<arch>`, an optional
+  dependency of the same exact version, so an install fetches one binary
+  and runs no script. npm's lockfile holds its hash. In a checkout
+  (version 0.0.0) it is `$DOCUMENTDRIVER_BINARY` or `bin/documentdriver`.
+- **What the SDK checks itself** is what it must convert: sources, option
+  names and kinds, file names. Those are `TypeError`s, as is an empty
+  list for a filter, which the program would read as no filter. The
+  program checks everything else.
+- `saved`, the path of a private file, is left out of results; `written`
+  says whether a new document was made.
+
+Measured on a 4-core Linux x64 machine, Node 22, medians, `docx read`:
+
+| Document | Bare process | SDK, native | SDK, WebAssembly |
+| --- | --- | --- | --- |
+| one paragraph | 13.2 ms | 13.6 ms | 24.6 ms |
+| 3,000 paragraphs | 56.2 ms | 55.0 ms | 193.8 ms |
+
+Starting a process holds Node's event loop for about 7 of the 13 ms.
+
+## 4. The generator's tables
+
+As in the Python generator, each is closed: a fact outside it fails
+generation. Shapes: `apply` and `create` (with `applyDryRun`,
+`createDryRun`), `file` (a command with `-o`: `render`, `media`), `text`
+(with a `…Bytes` method) and `json` (with a method per other `--format`:
+`readSvg`). Arguments and flag values are in `tools/jssdkgen/methods.go`,
+the type words of plan fields in `tools/jssdkgen/types.go`.
+
+## 5. Tests and release
+
+- `make jssdk` (a `make ci` step): the tests on both engines, and `tsc`
+  over the sources, the tests and `tests/types.ts`, which holds what the
+  types must refuse. Needs Node 20 or later.
+- `make release` also writes the npm packages; `make jssdk-smoke` installs
+  them offline and runs them. Not automated: a browser. The Vite build of
+  the packed packages was run in Chromium by hand, on a page and in a Web
+  Worker. Untested: Windows, macOS, Deno, Safari and Firefox.
