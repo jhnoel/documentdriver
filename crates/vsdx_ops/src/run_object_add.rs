@@ -1047,7 +1047,7 @@ impl ObjectAddSpec {
         };
         let addr = ws.insert_shape(page_addr, parent, &frag)?;
         add_text(ws, &addr, self.html.as_ref())?;
-        add_paint(ws, &addr, self, true)?;
+        add_paint(ws, &addr, self, true, scale)?;
         Ok((addr.clone(), vec![addr], Vec::new(), String::new()))
     }
 }
@@ -1580,7 +1580,7 @@ impl ObjectAddSpec {
             write_geometry1(ws, &part, &addr, node, line, tr, begin_y, end_y)?;
         }
         add_text(ws, &addr, self.html.as_ref())?;
-        add_paint(ws, &addr, self, false)?;
+        add_paint(ws, &addr, self, false, scale)?;
         let stale = stale_ends(
             &addr,
             is_dynamic_connector(r, master_h),
@@ -1764,7 +1764,7 @@ impl ObjectAddSpec {
             ws.insert_connects(page_addr, &connects)?;
         }
         add_text(ws, &addr, self.html.as_ref())?;
-        add_paint(ws, &addr, self, false)?;
+        add_paint(ws, &addr, self, false, scale)?;
         let stale = stale_ends(&addr, false, begin_stale, end_stale);
         Ok((addr.clone(), vec![addr], Vec::new(), stale))
     }
@@ -1881,12 +1881,14 @@ pub(crate) fn add_text(ws: &vsdx_edit::Workspace, addr: &str, html: Option<&Stri
 }
 
 /// addPaint writes fill and line overrides not already in the fragment
-/// (a pattern fill is never in it).
+/// (a pattern fill is never in it). scale is how many points one of the
+/// plan's units is.
 pub(crate) fn add_paint(
     ws: &vsdx_edit::Workspace,
     addr: &str,
     s: &ObjectAddSpec,
     emitted: bool,
+    scale: f64,
 ) -> Result<()> {
     let cell = |n: &str, v: &str| EditCell {
         n: n.to_string(),
@@ -1913,7 +1915,7 @@ pub(crate) fn add_paint(
             {
                 cells.push(cell(
                     vsdx_vsd::CELL_LINE_WEIGHT,
-                    &vsdx_vsd::format_inches(w / vsdx_vsd::POINTS_PER_INCH as f64),
+                    &vsdx_vsd::format_inches(w * scale / vsdx_vsd::POINTS_PER_INCH as f64),
                 ));
             }
             if !line.dash.is_empty() {
