@@ -46,11 +46,7 @@ pub fn format_number(f: f64) -> String {
 /// hexadecimal floats, underscores, and leading or trailing space. ok is
 /// false for those, and the reader leaves the cell out with a note.
 pub fn parse_number(s: &str) -> Option<f64> {
-    if s.is_empty()
-        || !s
-            .bytes()
-            .all(|c| matches!(c, b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-'))
-    {
+    if s.is_empty() || !s.bytes().all(|c| matches!(c, b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')) {
         return None;
     }
     if let Some(f) = short_decimal(s) {
@@ -60,9 +56,7 @@ pub fn parse_number(s: &str) -> Option<f64> {
 }
 
 /// The powers of ten short_decimal divides by.
-static TENS: [f64; 16] = [
-    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
-];
+static TENS: [f64; 16] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15];
 
 /// short_decimal is the value of a plain number of at most 15 digits: its
 /// digits and the power of ten that divides them are exact doubles, so the
@@ -104,10 +98,7 @@ pub fn is_plain_number(s: &str) -> bool {
 pub fn is_shown_number(s: &str) -> bool {
     let b = s.strip_prefix('-').unwrap_or(s).as_bytes();
     let digit = |c: &u8| c.is_ascii_digit();
-    let int = b
-        .iter()
-        .position(|c| !c.is_ascii_digit())
-        .unwrap_or(b.len());
+    let int = b.iter().position(|c| !c.is_ascii_digit()).unwrap_or(b.len());
     if int == 0 || int > 1 && b[0] == b'0' {
         return false;
     }
@@ -115,9 +106,7 @@ pub fn is_shown_number(s: &str) -> bool {
         [] => b.len() <= 15 && (b[0] != b'0' || b.len() == s.len()),
         // Below 1e-6 a number is shown with an exponent.
         [b'.', frac @ .., last @ b'1'..=b'9'] => {
-            b.len() <= 16
-                && frac.iter().all(digit)
-                && (b[0] != b'0' || frac.iter().chain([last]).take(6).any(|&c| c != b'0'))
+            b.len() <= 16 && frac.iter().all(digit) && (b[0] != b'0' || frac.iter().chain([last]).take(6).any(|&c| c != b'0'))
         }
         _ => false,
     }
@@ -157,11 +146,7 @@ mod tests {
             ("1e5", false, false),
             ("x", false, false),
         ] {
-            assert_eq!(
-                (is_plain_number(s), is_shown_number(s)),
-                (plain, shown),
-                "{s:?}"
-            );
+            assert_eq!((is_plain_number(s), is_shown_number(s)), (plain, shown), "{s:?}");
         }
         assert!(!is_plain_number(&"9".repeat(400)));
     }
@@ -223,11 +208,7 @@ mod tests {
                 text.insert(0, '-');
             }
             let read = parse_number(&text).map(format_number);
-            assert_eq!(
-                parse_number(&text).map(f64::to_bits),
-                text.parse().ok().map(f64::to_bits),
-                "{text}"
-            );
+            assert_eq!(parse_number(&text).map(f64::to_bits), text.parse().ok().map(f64::to_bits), "{text}");
             if is_shown_number(&text) {
                 shown += 1;
                 assert_eq!(read.as_deref(), Some(&*text));
@@ -270,32 +251,10 @@ mod tests {
 
     #[test]
     fn stored_numbers() {
-        for (s, want) in [
-            ("1200", 1200.0),
-            ("0.1", 0.1),
-            ("1E-3", 0.001),
-            ("-0", -0.0),
-            ("1e+21", 1e21),
-            (".5", 0.5),
-            ("5.", 5.0),
-        ] {
+        for (s, want) in [("1200", 1200.0), ("0.1", 0.1), ("1E-3", 0.001), ("-0", -0.0), ("1e+21", 1e21), (".5", 0.5), ("5.", 5.0)] {
             assert_eq!(parse_number(s), Some(want), "{s:?}");
         }
-        for s in [
-            "",
-            "NaN",
-            "nan",
-            "Inf",
-            "-Infinity",
-            "1e400",
-            "0x10",
-            "1_000",
-            " 1",
-            "1 ",
-            "abc",
-            "1,5",
-            "+",
-        ] {
+        for s in ["", "NaN", "nan", "Inf", "-Infinity", "1e400", "0x10", "1_000", " 1", "1 ", "abc", "1,5", "+"] {
             assert_eq!(parse_number(s), None, "{s:?}");
         }
     }

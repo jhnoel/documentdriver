@@ -57,28 +57,21 @@ impl Book {
     /// unresolvable name; not_found for an unknown sheet, name, table or
     /// column; as listed in doc.go.
     pub(crate) fn resolve(&self, range_flag: &str, sheet_flag: &str) -> Result<Target<'_>> {
-        let refuse = |message: String| {
-            Err(cli::Error::new(cli::CODE_INVALID_OPERATION, "--range", message).into())
-        };
+        let refuse = |message: String| Err(cli::Error::new(cli::CODE_INVALID_OPERATION, "--range", message).into());
         let mut requested = None;
         if !sheet_flag.is_empty() {
-            let name =
-                xlsx_model::parse_sheet(sheet_flag).map_err(|err| bad_address("--sheet", &err))?;
+            let name = xlsx_model::parse_sheet(sheet_flag).map_err(|err| bad_address("--sheet", &err))?;
             let sheet = self.sheet(&name);
             if sheet.is_none() {
                 return Err(not_found("--sheet", &format!("sheet {name}")));
             }
             requested = sheet;
         }
-        let mut t = Target {
-            path: "--range",
-            ..Target::default()
-        };
+        let mut t = Target { path: "--range", ..Target::default() };
         if range_flag.is_empty() {
             (t.sheet, t.whole, t.path) = (requested, true, "--sheet");
         } else {
-            let ref_ =
-                xlsx_model::parse_ref(range_flag).map_err(|err| bad_address("--range", &err))?;
+            let ref_ = xlsx_model::parse_ref(range_flag).map_err(|err| bad_address("--range", &err))?;
             let (mut name, mut r) = (ref_.sheet.clone(), ref_.range);
             match ref_.kind {
                 xlsx_model::REF_SHEET => t.whole = true,
@@ -90,19 +83,14 @@ impl Book {
                         if ref_.sheet.is_empty() {
                             return n.local == -1;
                         }
-                        let scope = usize::try_from(n.local)
-                            .ok()
-                            .and_then(|i| self.sheets.get(i));
+                        let scope = usize::try_from(n.local).ok().and_then(|i| self.sheets.get(i));
                         scope.is_some_and(|sh| equal_fold(&sh.name, &ref_.sheet))
                     });
                     let Some(n) = found else {
                         return Err(not_found("--range", &format!("name {}", ref_.name)));
                     };
                     let Some(plain) = name_range(&n.text) else {
-                        return refuse(format!(
-                            "name {} does not refer to one plain range",
-                            ref_.name
-                        ));
+                        return refuse(format!("name {} does not refer to one plain range", ref_.name));
                     };
                     (name, r) = plain;
                 }
@@ -131,10 +119,7 @@ impl Book {
             if let Some(requested) = requested
                 && !std::ptr::eq(requested, sheet)
             {
-                return refuse(format!(
-                    "the range is on sheet {}, not {}",
-                    sheet.name, requested.name
-                ));
+                return refuse(format!("the range is on sheet {}, not {}", sheet.name, requested.name));
             }
             t.sheet = Some(sheet);
             if !t.whole {
@@ -160,9 +145,7 @@ impl Book {
 pub(crate) fn name_range(text: &str) -> Option<(String, Range)> {
     let toks = xlsx_formula::lex(text);
     let mut toks = toks.iter().filter(|tok| tok.kind != Kind::Space);
-    let ref_ = toks
-        .next()
-        .filter(|tok| tok.kind == Kind::Ref && !tok.text.is_empty())?;
+    let ref_ = toks.next().filter(|tok| tok.kind == Kind::Ref && !tok.text.is_empty())?;
     if toks.next().is_some() {
         return None;
     }
@@ -176,38 +159,11 @@ pub(crate) fn name_range(text: &str) -> Option<(String, Range)> {
     }
     let (r1, c1, r2, c2) = r.bounds();
     (r.from, r.to) = match r.kind {
-        RangeKind::Rows => (
-            FormulaCell {
-                row: r1,
-                ..Default::default()
-            },
-            FormulaCell {
-                row: r2,
-                ..Default::default()
-            },
-        ),
-        RangeKind::Cols => (
-            FormulaCell {
-                col: c1,
-                ..Default::default()
-            },
-            FormulaCell {
-                col: c2,
-                ..Default::default()
-            },
-        ),
-        RangeKind::Cells => (
-            FormulaCell {
-                row: r1,
-                col: c1,
-                ..Default::default()
-            },
-            FormulaCell {
-                row: r2,
-                col: c2,
-                ..Default::default()
-            },
-        ),
+        RangeKind::Rows => (FormulaCell { row: r1, ..Default::default() }, FormulaCell { row: r2, ..Default::default() }),
+        RangeKind::Cols => (FormulaCell { col: c1, ..Default::default() }, FormulaCell { col: c2, ..Default::default() }),
+        RangeKind::Cells => {
+            (FormulaCell { row: r1, col: c1, ..Default::default() }, FormulaCell { row: r2, col: c2, ..Default::default() })
+        }
     };
     Some((p.first, r))
 }
@@ -236,9 +192,7 @@ mod tests {
             ("Budget!A1 Budget!A1:B2", ""),
             ("", ""),
         ] {
-            let got = name_range(text)
-                .map(|(sheet, r)| format!("{sheet}|{}", r.string()))
-                .unwrap_or_default();
+            let got = name_range(text).map(|(sheet, r)| format!("{sheet}|{}", r.string())).unwrap_or_default();
             assert_eq!(got, want, "name_range({text:?})");
         }
     }

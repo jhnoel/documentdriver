@@ -88,18 +88,13 @@ pub fn read_conditional_formats(xml: &str) -> std::result::Result<Vec<CFBlock>, 
             Kind::Comment | Kind::PI => i = t.end,
             Kind::Text => {
                 if !strings::trim_space(sub(xml, t.start, t.end)).is_empty() {
-                    return Err(new_error(
-                        "sheet: text between conditionalFormatting elements",
-                    ));
+                    return Err(new_error("sheet: text between conditionalFormatting elements"));
                 }
                 i = t.end;
             }
             Kind::StartTag | Kind::EmptyTag => {
                 if t.local(xml) != "conditionalFormatting" {
-                    return Err(errorf!(
-                        "sheet: unexpected element {} among conditionalFormatting",
-                        q(t.name(xml))
-                    ));
+                    return Err(errorf!("sheet: unexpected element {} among conditionalFormatting", q(t.name(xml))));
                 }
                 let b = cf_block_of(xml, t)?;
                 i = b.end;
@@ -114,12 +109,7 @@ pub fn read_conditional_formats(xml: &str) -> std::result::Result<Vec<CFBlock>, 
 /// cfBlockOf reads the conditionalFormatting element whose start tag is
 /// t. It is part of ReadConditionalFormats.
 pub(crate) fn cf_block_of(xml: &str, t: Token) -> std::result::Result<CFBlock, gostd::Error> {
-    let mut b = CFBlock {
-        start: t.start,
-        end: t.end,
-        tag: t,
-        ..Default::default()
-    };
+    let mut b = CFBlock { start: t.start, end: t.end, tag: t, ..Default::default() };
     let Some(sq) = xmlscan::find_attr(xml, t, "sqref") else {
         return Err(new_error("sheet: conditionalFormatting without sqref"));
     };
@@ -165,13 +155,7 @@ pub(crate) fn cf_block_of(xml: &str, t: Token) -> std::result::Result<CFBlock, g
 /// cfRuleOf reads the cfRule element whose start tag is t: its
 /// attributes, its formula texts and its visual child.
 pub(crate) fn cf_rule_of(xml: &str, t: Token) -> std::result::Result<CFRule, gostd::Error> {
-    let mut r = CFRule {
-        start: t.start,
-        end: t.end,
-        tag: t,
-        above_average: true,
-        ..Default::default()
-    };
+    let mut r = CFRule { start: t.start, end: t.end, tag: t, above_average: true, ..Default::default() };
     if xmlscan::find_attr(xml, t, "type").is_none() {
         return Err(new_error("sheet: cfRule without type"));
     }
@@ -268,15 +252,12 @@ pub fn x14_conditional_format_sqrefs(xml: &str) -> std::result::Result<Vec<Strin
 /// endsWith with their own names (corpus: libreoffice-core
 /// sc/qa/unit/data/xlsx/tdf166413.xlsx and apache-poi
 /// ConditionalFormattingSamples.xlsx, both written by Microsoft Excel).
-pub static TEXT_RULE_OPERATOR: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> =
-    LazyLock::new(|| {
-        std::collections::BTreeMap::from([
-            ("beginsWith", "beginsWith"),
-            ("containsText", "containsText"),
-            ("endsWith", "endsWith"),
-            ("notContainsText", "notContains"),
-        ])
-    });
+pub static TEXT_RULE_OPERATOR: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+    ("beginsWith", "beginsWith"),
+    ("containsText", "containsText"),
+    ("endsWith", "endsWith"),
+    ("notContainsText", "notContains"),
+]));
 
 /// RuleFormula returns the formula text Excel stores for a rule of type
 /// typ (a text rule with text, or containsBlanks or notContainsBlanks)
@@ -391,22 +372,14 @@ pub fn show_rule(r: &CFRule, row: i64, col: i64) -> Option<(RuleView, String)> {
         ..Default::default()
     };
     if !WRITABLE_RULE_TYPES.contains(&r.type_.as_str()) {
-        let read_only = format!(
-            "the settings of a rule of type {} are not shown; it is read-only",
-            v.type_
-        );
+        let read_only = format!("the settings of a rule of type {} are not shown; it is read-only", v.type_);
         return Some((v, read_only));
     }
     let mut read_only = "";
     if r.opaque || !r.visual.is_empty() {
         read_only = "the rule holds markup the tool does not model (such as an extension-list link); it is read-only";
     }
-    let formulas = || {
-        r.formulas
-            .iter()
-            .map(|f| format!("={}", xlsx_formula::display(f)))
-            .collect()
-    };
+    let formulas = || r.formulas.iter().map(|f| format!("={}", xlsx_formula::display(f))).collect();
     match r.type_.as_str() {
         "cellIs" => {
             if !r.operator.is_empty() {
@@ -415,17 +388,11 @@ pub fn show_rule(r: &CFRule, row: i64, col: i64) -> Option<(RuleView, String)> {
             v.formulas = formulas();
         }
         "expression" => v.formulas = formulas(),
-        "containsText" | "notContainsText" | "beginsWith" | "endsWith" | "containsBlanks"
-        | "notContainsBlanks" => {
+        "containsText" | "notContainsText" | "beginsWith" | "endsWith" | "containsBlanks" | "notContainsBlanks" => {
             v.text = r.text.clone();
             let want = rule_formula(&r.type_, &r.text, row, col).unwrap_or_default();
-            let operator = TEXT_RULE_OPERATOR
-                .get(r.type_.as_str())
-                .copied()
-                .unwrap_or("");
-            if (r.formulas.len() != 1 || r.formulas[0] != want || r.operator != operator)
-                && read_only.is_empty()
-            {
+            let operator = TEXT_RULE_OPERATOR.get(r.type_.as_str()).copied().unwrap_or("");
+            if (r.formulas.len() != 1 || r.formulas[0] != want || r.operator != operator) && read_only.is_empty() {
                 read_only = "the rule's stored formula or operator is not the one Excel writes for its text and range; it is read-only";
             }
         }
@@ -502,39 +469,16 @@ mod tests {
         assert_eq!(spans, [b1, b2, b3, b4]);
         let a = &blocks[0];
         assert!(a.areas_ok && !a.pivot && !a.opaque && a.rules.len() == 2);
-        assert_eq!(
-            a.areas,
-            [
-                SheetBox {
-                    r1: 1,
-                    c1: 1,
-                    r2: 10,
-                    c2: 1
-                },
-                SheetBox {
-                    r1: 2,
-                    c1: 3,
-                    r2: 2,
-                    c2: 3
-                }
-            ]
-        );
+        assert_eq!(a.areas, [SheetBox { r1: 1, c1: 1, r2: 10, c2: 1 }, SheetBox { r1: 2, c1: 3, r2: 2, c2: 3 }]);
         let r = &a.rules[0];
-        assert_eq!(
-            (r.type_.as_str(), r.operator.as_str(), r.dxf_id, r.priority),
-            ("cellIs", "between", 2, 3)
-        );
+        assert_eq!((r.type_.as_str(), r.operator.as_str(), r.dxf_id, r.priority), ("cellIs", "between", 2, 3));
         assert!(r.has_dxf && r.stop_if_true && r.above_average && !r.opaque);
         assert_eq!(r.formulas, ["1", r#"$B$1&"<""#]);
         assert_eq!(sub(&xml, r.start, r.end), r1);
         let r = &a.rules[1];
-        assert!(
-            r.type_ == "top10" && r.bottom && r.percent && r.has_rank && r.rank == 5 && !r.has_dxf
-        );
+        assert!(r.type_ == "top10" && r.bottom && r.percent && r.has_rank && r.rank == 5 && !r.has_dxf);
         let b = &blocks[1];
-        assert!(
-            b.pivot && b.rules.len() == 1 && !b.rules[0].above_average && b.rules[0].equal_average
-        );
+        assert!(b.pivot && b.rules.len() == 1 && !b.rules[0].above_average && b.rules[0].equal_average);
         assert_eq!(b.rules[0].std_dev, 2);
         let b = &blocks[2];
         assert!(b.opaque && b.rules[0].visual == "dataBar" && b.rules[0].opaque);
@@ -555,54 +499,17 @@ mod tests {
     #[test]
     fn rule_formulas() {
         for (typ, text, row, col, want) in [
-            (
-                "containsText",
-                "Grain",
-                3,
-                2,
-                r#"NOT(ISERROR(SEARCH("Grain",B3)))"#,
-            ),
-            (
-                "notContainsText",
-                r#""ABC""#,
-                2,
-                1,
-                r#"ISERROR(SEARCH("""ABC""",A2))"#,
-            ),
-            (
-                "beginsWith",
-                r#""ABC""#,
-                3,
-                1,
-                r#"LEFT(A3,LEN("""ABC"""))="""ABC""""#,
-            ),
-            (
-                "endsWith",
-                r#""ABC""#,
-                4,
-                1,
-                r#"RIGHT(A4,LEN("""ABC"""))="""ABC""""#,
-            ),
+            ("containsText", "Grain", 3, 2, r#"NOT(ISERROR(SEARCH("Grain",B3)))"#),
+            ("notContainsText", r#""ABC""#, 2, 1, r#"ISERROR(SEARCH("""ABC""",A2))"#),
+            ("beginsWith", r#""ABC""#, 3, 1, r#"LEFT(A3,LEN("""ABC"""))="""ABC""""#),
+            ("endsWith", r#""ABC""#, 4, 1, r#"RIGHT(A4,LEN("""ABC"""))="""ABC""""#),
             ("notContainsBlanks", "", 8, 4, "LEN(TRIM(D8))>0"),
             ("containsBlanks", "", 1, 1, "LEN(TRIM(A1))=0"),
         ] {
             assert_eq!(rule_formula(typ, text, row, col).as_deref(), Some(want));
         }
         assert_eq!(rule_formula("cellIs", "", 1, 1), None);
-        let areas = [
-            SheetBox {
-                r1: 17,
-                c1: 7,
-                r2: 17,
-                c2: 11,
-            },
-            SheetBox {
-                r1: 8,
-                c1: 4,
-                r2: 8,
-                c2: 11,
-            },
-        ];
+        let areas = [SheetBox { r1: 17, c1: 7, r2: 17, c2: 11 }, SheetBox { r1: 8, c1: 4, r2: 8, c2: 11 }];
         assert_eq!(top_left(&areas), (8, 4));
         assert_eq!(top_left(&[]), (1, 1));
     }
@@ -610,79 +517,46 @@ mod tests {
     #[test]
     fn show() {
         let read = |xml: &str| {
-            let xml =
-                format!(r#"<conditionalFormatting sqref="B3:B9">{xml}</conditionalFormatting>"#);
-            read_conditional_formats(&xml)
-                .unwrap()
-                .remove(0)
-                .rules
-                .remove(0)
+            let xml = format!(r#"<conditionalFormatting sqref="B3:B9">{xml}</conditionalFormatting>"#);
+            read_conditional_formats(&xml).unwrap().remove(0).rules.remove(0)
         };
-        let view = |type_: &str, priority| RuleView {
-            type_: type_.into(),
-            priority,
-            ..Default::default()
-        };
+        let view = |type_: &str, priority| RuleView { type_: type_.into(), priority, ..Default::default() };
         // The view, and a word of the read-only reason ("" for none).
         for (xml, read_only, want) in [
             (
                 r#"<cfRule type="cellIs" priority="1" operator="lessThanOrEqual"><formula>$A$1</formula></cfRule>"#,
                 "",
-                RuleView {
-                    operator: "less_than_or_equal".into(),
-                    formulas: vec!["=$A$1".into()],
-                    ..view("cell_is", 1)
-                },
+                RuleView { operator: "less_than_or_equal".into(), formulas: vec!["=$A$1".into()], ..view("cell_is", 1) },
             ),
             (
                 r#"<cfRule type="containsText" dxfId="0" priority="2" operator="containsText" text="ab"><formula>NOT(ISERROR(SEARCH("ab",B3)))</formula></cfRule>"#,
                 "",
-                RuleView {
-                    text: "ab".into(),
-                    has_dxf: true,
-                    ..view("contains_text", 2)
-                },
+                RuleView { text: "ab".into(), has_dxf: true, ..view("contains_text", 2) },
             ),
             (
                 r#"<cfRule type="containsText" priority="2" operator="containsText" text="ab"><formula>NOT(ISERROR(SEARCH("ab",B4)))</formula></cfRule>"#,
                 "stored formula",
-                RuleView {
-                    text: "ab".into(),
-                    ..view("contains_text", 2)
-                },
+                RuleView { text: "ab".into(), ..view("contains_text", 2) },
             ),
             (
                 r#"<cfRule type="aboveAverage" priority="3" aboveAverage="0" stdDev="1"/>"#,
                 "",
-                RuleView {
-                    above_average: Some(false),
-                    std_dev: Some(1),
-                    ..view("above_average", 3)
-                },
+                RuleView { above_average: Some(false), std_dev: Some(1), ..view("above_average", 3) },
             ),
             (
                 r#"<cfRule type="iconSet" priority="4" stopIfTrue="1"><iconSet><cfvo type="min"/></iconSet></cfRule>"#,
                 "icon_set",
-                RuleView {
-                    stop_if_true: true,
-                    ..view("icon_set", 4)
-                },
+                RuleView { stop_if_true: true, ..view("icon_set", 4) },
             ),
             (
                 r#"<cfRule type="expression" priority="5"><formula>1</formula><extLst/></cfRule>"#,
                 "markup",
-                RuleView {
-                    formulas: vec!["=1".into()],
-                    ..view("expression", 5)
-                },
+                RuleView { formulas: vec!["=1".into()], ..view("expression", 5) },
             ),
         ] {
             let (v, reason) = show_rule(&read(xml), 3, 2).unwrap();
             assert_eq!(v, want, "{xml}");
-            assert!(
-                reason.is_empty() == read_only.is_empty() && reason.contains(read_only),
-                "{xml}: {reason}"
-            );
+            assert!(reason.is_empty() == read_only.is_empty() && reason.contains(read_only), "{xml}: {reason}");
         }
         for xml in [
             r#"<cfRule type="fancy" priority="1"/>"#,
@@ -700,10 +574,7 @@ mod tests {
             r#"<x14:conditionalFormatting><x14:cfRule type="iconSet" priority="6" id="{2}"/><xm:sqref>A1 B2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext>"#,
             r#"<ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}"><x14:dataValidations><x14:dataValidation><xm:sqref>Z1</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>"#
         );
-        assert_eq!(
-            x14_conditional_format_sqrefs(ext).unwrap(),
-            ["E2:E17", "A1 B2"]
-        );
+        assert_eq!(x14_conditional_format_sqrefs(ext).unwrap(), ["E2:E17", "A1 B2"]);
         assert_eq!(x14_validation_sqrefs(ext).unwrap(), ["Z1"]);
         assert_eq!(x14_rule_priorities(ext).unwrap(), [6]);
     }

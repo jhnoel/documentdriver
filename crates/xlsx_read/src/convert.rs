@@ -36,21 +36,11 @@ pub(crate) struct Converter {
 /// sheet.Row's Index before converting that row's cells.
 pub(crate) fn new_converter(b: &Rc<Book>, sheet_name: &str) -> Rc<Converter> {
     let book = b.clone();
-    let mut src = ValueSource {
-        sst: Some(Rc::new(move || book.sst())),
-        date1904: b.date1904,
-        kind: None,
-    };
+    let mut src = ValueSource { sst: Some(Rc::new(move || book.sst())), date1904: b.date1904, kind: None };
     if let Some(st) = b.styles() {
         src.kind = Some(Rc::new(move |xf| st.kind(xf)));
     }
-    Rc::new(Converter {
-        src,
-        sheet: sheet_name.to_string(),
-        notes: Some(b.notes.clone()),
-        meta: b.metadata(),
-        ..Converter::default()
-    })
+    Rc::new(Converter { src, sheet: sheet_name.to_string(), notes: Some(b.notes.clone()), meta: b.metadata(), ..Converter::default() })
 }
 
 /// ValueSource is what decoding a stored cell value needs of its
@@ -70,11 +60,7 @@ pub struct ValueSource {
 /// notes read would add are dropped. It is how a write decides that a
 /// value equals what read shows, in read's own decoded domain.
 pub fn value(rc: &RawCell, src: &ValueSource) -> Option<Value> {
-    Converter {
-        src: src.clone(),
-        ..Converter::default()
-    }
-    .value(rc)
+    Converter { src: src.clone(), ..Converter::default() }.value(rc)
 }
 
 impl Converter {
@@ -118,28 +104,17 @@ impl Converter {
     ///   - rc.VM != 0: a NoteRichValue note; the stored value is shown.
     pub(crate) fn entry(&self, rc: &RawCell) -> Option<xlsx_model::Entry> {
         let value = self.value(rc).unwrap_or_default();
-        let mut e = xlsx_model::Entry {
-            value,
-            formula: self.formula_text(rc),
-            ..Default::default()
-        };
+        let mut e = xlsx_model::Entry { value, formula: self.formula_text(rc), ..Default::default() };
         if rc.f.present {
             match rc.f.type_ {
                 FormulaType::Array => e.array = self.array_kind(rc, rc.cm),
                 FormulaType::DataTable => {
                     e.array = ArrayKind::DataTable;
-                    let (ref_, r1, r2) = (
-                        data_table_ref(&rc.f.ref_, true),
-                        data_table_ref(&rc.f.r1, false),
-                        data_table_ref(&rc.f.r2, false),
-                    );
+                    let (ref_, r1, r2) = (data_table_ref(&rc.f.ref_, true), data_table_ref(&rc.f.r1, false), data_table_ref(&rc.f.r2, false));
                     self.note(
                         rc,
                         xlsx_model::NOTE_DATA_TABLE,
-                        &format!(
-                            "data table: ref={ref_}, r1={r1}, r2={r2}, dt2D={}, dtr={}",
-                            rc.f.dt2_d, rc.f.dtr
-                        ),
+                        &format!("data table: ref={ref_}, r1={r1}, r2={r2}, dt2D={}, dtr={}", rc.f.dt2_d, rc.f.dtr),
                     );
                 }
                 _ => {}
@@ -153,11 +128,7 @@ impl Converter {
             };
         }
         if rc.vm != 0 {
-            self.note(
-                rc,
-                xlsx_model::NOTE_RICH_VALUE,
-                "value metadata is not modelled; the stored value is shown",
-            );
+            self.note(rc, xlsx_model::NOTE_RICH_VALUE, "value metadata is not modelled; the stored value is shown");
         }
         e.shown(xlsx_model::VIEW_CELLS).then_some(e)
     }
@@ -216,13 +187,7 @@ impl Converter {
         if !rc.has_v && !rc.has_is {
             return None;
         }
-        let bool_ = |b| {
-            Some(Value {
-                kind: ValueKind::Bool,
-                bool: b,
-                ..Value::default()
-            })
-        };
+        let bool_ = |b| Some(Value { kind: ValueKind::Bool, bool: b, ..Value::default() });
         let reason = match &*rc.t {
             "inlineStr" => {
                 if rc.has_is {
@@ -231,13 +196,7 @@ impl Converter {
                 "inline string has no text element"
             }
             "s" => match self.shared_string(rc) {
-                Ok(text) => {
-                    return Some(Value {
-                        kind: ValueKind::String,
-                        text,
-                        ..Value::default()
-                    });
-                }
+                Ok(text) => return Some(Value { kind: ValueKind::String, text, ..Value::default() }),
                 Err(reason) => reason,
             },
             "str" => {
@@ -253,13 +212,7 @@ impl Converter {
                 "0" | "false" => return bool_(false),
                 _ => "boolean value cannot be read",
             },
-            "e" => {
-                return Some(Value {
-                    kind: ValueKind::Error,
-                    text: rc.v.to_string(),
-                    ..Value::default()
-                });
-            }
+            "e" => return Some(Value { kind: ValueKind::Error, text: rc.v.to_string(), ..Value::default() }),
             "n" | "" => {
                 if let Some(v) = xlsx_model::parse_number(&rc.v) {
                     return Some(self.number(rc, v));
@@ -273,11 +226,7 @@ impl Converter {
                     return Some(v);
                 }
                 let v = self.text(rc, text.into())?;
-                self.note(
-                    rc,
-                    xlsx_model::NOTE_VALUE,
-                    "ISO date cannot be read; the stored text is shown",
-                );
+                self.note(rc, xlsx_model::NOTE_VALUE, "ISO date cannot be read; the stored text is shown");
                 return Some(v);
             }
             _ => "unknown cell type",
@@ -288,26 +237,18 @@ impl Converter {
 
     /// shared_string is the text of a t="s" cell, or why it has none.
     fn shared_string(&self, rc: &RawCell) -> Result<String, &'static str> {
-        let idx = xlsx_sml::parse_index(&rc.v)
-            .filter(|_| rc.has_v)
-            .ok_or("shared string index cannot be read")?;
+        let idx = xlsx_sml::parse_index(&rc.v).filter(|_| rc.has_v).ok_or("shared string index cannot be read")?;
         if !self.sst_done.replace(true)
             && let Some(sst) = &self.src.sst
         {
             let sst = sst();
             self.sst.replace(sst);
         }
-        let sst = self
-            .sst
-            .borrow()
-            .clone()
-            .ok_or("shared strings are missing or unreadable")?;
+        let sst = self.sst.borrow().clone().ok_or("shared strings are missing or unreadable")?;
         if self.long_sst.borrow().contains(&idx) {
             return Err(TOO_LONG_TEXT);
         }
-        let text = sst
-            .text(idx)
-            .map_err(|_| "shared string index is not in the shared strings")?;
+        let text = sst.text(idx).map_err(|_| "shared string index is not in the shared strings")?;
         if xlsx_model::text_len(&text, xlsx_model::MAX_TEXT) > xlsx_model::MAX_TEXT {
             self.long_sst.borrow_mut().insert(idx);
             return Err(TOO_LONG_TEXT);
@@ -322,54 +263,30 @@ impl Converter {
         match k {
             Kind::Date | Kind::DateTime | Kind::Time => {
                 if let Some(date) = xlsx_numfmt::serial(v, self.src.date1904, k) {
-                    let kind = if date.key == "time" {
-                        ValueKind::Time
-                    } else {
-                        ValueKind::Date
-                    };
+                    let kind = if date.key == "time" { ValueKind::Time } else { ValueKind::Date };
                     match &*xlsx_numfmt::hidden(v, k) {
                         "time" => {
                             self.note(rc, xlsx_model::NOTE_VALUE, "stored value also has a time of day; the format shows the date only");
                         }
                         "days" => {
-                            self.note(
-                                rc,
-                                xlsx_model::NOTE_VALUE,
-                                "stored value also has whole days; the format shows the time only",
-                            );
+                            self.note(rc, xlsx_model::NOTE_VALUE, "stored value also has whole days; the format shows the time only");
                         }
                         _ => {}
                     }
-                    return Value {
-                        kind,
-                        text: date.text,
-                        ..Value::default()
-                    };
+                    return Value { kind, text: date.text, ..Value::default() };
                 }
                 let below = !self.src.date1904 && k != Kind::Time && v < 61.0;
-                let reason = if below {
-                    "serial below 61 in the 1900 date system"
-                } else {
-                    "serial outside the dates a cell can show"
-                };
+                let reason = if below { "serial below 61 in the 1900 date system" } else { "serial outside the dates a cell can show" };
                 self.note(rc, xlsx_model::NOTE_SERIAL, reason);
             }
             Kind::Duration => {
                 let code = code.as_bytes();
                 let code = gostd::fmt::s_bytes(&code[..code.len().min(64)]);
-                self.note(
-                    rc,
-                    xlsx_model::NOTE_DURATION,
-                    &format!("duration is shown as a number; format {code}"),
-                );
+                self.note(rc, xlsx_model::NOTE_DURATION, &format!("duration is shown as a number; format {code}"));
             }
             _ => {}
         }
-        Value {
-            kind: ValueKind::Number,
-            num: v,
-            ..Value::default()
-        }
+        Value { kind: ValueKind::Number, num: v, ..Value::default() }
     }
 }
 
@@ -386,19 +303,12 @@ pub(crate) fn iso_date(text: &str, k: Kind) -> Option<Value> {
     } else {
         text
     };
-    let (layout, base_len) = if text.len() > 10 {
-        ("2006-01-02T15:04:05", 19)
-    } else {
-        ("2006-01-02", 10)
-    };
+    let (layout, base_len) = if text.len() > 10 { ("2006-01-02T15:04:05", 19) } else { ("2006-01-02", 10) };
     if text.len() < base_len {
         return None;
     }
     if let [first, digits @ ..] = &text.as_bytes()[base_len..]
-        && (*first != b'.'
-            || digits.is_empty()
-            || base_len != 19
-            || !digits.iter().all(u8::is_ascii_digit))
+        && (*first != b'.' || digits.is_empty() || base_len != 19 || !digits.iter().all(u8::is_ascii_digit))
     {
         return None;
     }
@@ -406,11 +316,7 @@ pub(crate) fn iso_date(text: &str, k: Kind) -> Option<Value> {
     let non_midnight = t.clock() != (0, 0, 0) || t.nanosecond() != 0;
     let t = t.round(gostd::time::SECOND);
     if time_only || k == Kind::Time {
-        return Some(Value {
-            kind: ValueKind::Time,
-            text: t.format("15:04:05"),
-            ..Value::default()
-        });
+        return Some(Value { kind: ValueKind::Time, text: t.format("15:04:05"), ..Value::default() });
     }
     if t.year() > 9999 {
         return None;
@@ -420,11 +326,7 @@ pub(crate) fn iso_date(text: &str, k: Kind) -> Option<Value> {
         out.push('T');
         out += &t.format("15:04:05");
     }
-    Some(Value {
-        kind: ValueKind::Date,
-        text: out,
-        ..Value::default()
-    })
+    Some(Value { kind: ValueKind::Date, text: out, ..Value::default() })
 }
 
 impl Converter {
@@ -448,16 +350,8 @@ impl Converter {
             let Some(m) = self.index().and_then(|ix| ix.master_at(rc.master)) else {
                 return none("shared formula has no master before this cell");
             };
-            let from = xlsx_formula::FormulaCell {
-                row: m.row,
-                col: m.col,
-                ..Default::default()
-            };
-            let to = xlsx_formula::FormulaCell {
-                row: rc.row,
-                col: rc.col,
-                ..Default::default()
-            };
+            let from = xlsx_formula::FormulaCell { row: m.row, col: m.col, ..Default::default() };
+            let to = xlsx_formula::FormulaCell { row: rc.row, col: rc.col, ..Default::default() };
             match xlsx_formula::translate(&m.text, from, to) {
                 Ok(t) => translated = t,
                 Err(_) => return none("shared formula cannot be written out for this cell"),
@@ -485,8 +379,7 @@ impl Converter {
 /// The fixed reasons of over-long content (model.MaxText, MaxFormula).
 pub(crate) const TOO_LONG_TEXT: &str = "text is longer than Excel's 32,767 characters; left out";
 
-pub(crate) const TOO_LONG_FORMULA: &str =
-    "formula is longer than Excel's 8,192 characters; left out";
+pub(crate) const TOO_LONG_FORMULA: &str = "formula is longer than Excel's 8,192 characters; left out";
 
 impl Converter {
     /// text is a string value, or none with a note when it is longer than
@@ -496,11 +389,7 @@ impl Converter {
             self.note(rc, xlsx_model::NOTE_VALUE, TOO_LONG_TEXT);
             return None;
         }
-        Some(Value {
-            kind: ValueKind::String,
-            text: s,
-            ..Value::default()
-        })
+        Some(Value { kind: ValueKind::String, text: s, ..Value::default() })
     }
 
     /// note records a fixed per-cell reason, aggregated within the sheet.
@@ -513,33 +402,19 @@ impl Converter {
     /// shows_number reports whether a numeric cell is shown as a number, with
     /// nothing noted of its style.
     pub(crate) fn shows_number(&self, rc: &RawCell) -> bool {
-        let Some(kind) = &self.src.kind else {
-            return rc.sok;
-        };
-        rc.sok
-            && kind(rc.s)
-                .is_some_and(|(k, _)| matches!(k, Kind::General | Kind::Number | Kind::Text))
+        let Some(kind) = &self.src.kind else { return rc.sok };
+        rc.sok && kind(rc.s).is_some_and(|(k, _)| matches!(k, Kind::General | Kind::Number | Kind::Text))
     }
 
     /// styleKind resolves the number format, noting an invalid style index.
     pub(crate) fn style_kind(&self, rc: &RawCell) -> (Kind, Rc<str>) {
         if !rc.sok {
-            self.note(
-                rc,
-                xlsx_model::NOTE_VALUE,
-                "style index cannot be read; the value is shown without a number format",
-            );
+            self.note(rc, xlsx_model::NOTE_VALUE, "style index cannot be read; the value is shown without a number format");
             return Default::default();
         }
-        let Some(kind) = &self.src.kind else {
-            return Default::default();
-        };
+        let Some(kind) = &self.src.kind else { return Default::default() };
         kind(rc.s).unwrap_or_else(|| {
-            self.note(
-                rc,
-                xlsx_model::NOTE_VALUE,
-                &format!("style index {} is not in cellXfs", rc.s),
-            );
+            self.note(rc, xlsx_model::NOTE_VALUE, &format!("style index {} is not in cellXfs", rc.s));
             Default::default()
         })
     }
@@ -551,11 +426,7 @@ impl Converter {
             None => Metadata::default().array_kind(cm),
         };
         if k == ArrayKind::UnknownArray {
-            self.note(
-                rc,
-                xlsx_model::NOTE_ARRAY,
-                "array kind cannot be derived from the cell metadata",
-            );
+            self.note(rc, xlsx_model::NOTE_ARRAY, "array kind cannot be derived from the cell metadata");
         }
         k
     }
@@ -590,73 +461,29 @@ mod tests {
     /// converter has notes and shows every cell in number format kind and
     /// code.
     fn converter(kind: Kind, code: &'static str) -> Converter {
-        let src = ValueSource {
-            kind: Some(Rc::new(move |xf| (xf < 100).then(|| (kind, code.into())))),
-            ..ValueSource::default()
-        };
-        Converter {
-            src,
-            sheet: "S".into(),
-            notes: Some(Rc::default()),
-            ..Converter::default()
-        }
+        let src = ValueSource { kind: Some(Rc::new(move |xf| (xf < 100).then(|| (kind, code.into())))), ..ValueSource::default() };
+        Converter { src, sheet: "S".into(), notes: Some(Rc::default()), ..Converter::default() }
     }
 
     /// cell is the cell B2 of type t storing v.
     fn cell(t: &str, v: &str) -> RawCell {
-        RawCell {
-            row: 2,
-            col: 2,
-            t: t.into(),
-            sok: true,
-            v: v.into(),
-            has_v: true,
-            ..RawCell::default()
-        }
+        RawCell { row: 2, col: 2, t: t.into(), sok: true, v: v.into(), has_v: true, ..RawCell::default() }
     }
 
     fn reasons(c: &Converter) -> Vec<String> {
-        c.notes
-            .iter()
-            .flat_map(|n| n.list())
-            .map(|n| n.reason)
-            .collect()
+        c.notes.iter().flat_map(|n| n.list()).map(|n| n.reason).collect()
     }
 
     #[test]
     fn iso_dates() {
         for (text, kind, want) in [
-            (
-                "2024-03-01T00:00:00",
-                Kind::General,
-                r#"{"date":"2024-03-01"}"#,
-            ),
+            ("2024-03-01T00:00:00", Kind::General, r#"{"date":"2024-03-01"}"#),
             ("2024-03-01", Kind::General, r#"{"date":"2024-03-01"}"#),
-            (
-                "2024-03-01T13:30:00",
-                Kind::General,
-                r#"{"date":"2024-03-01T13:30:00"}"#,
-            ),
-            (
-                "2024-03-01T13:30:00Z",
-                Kind::Date,
-                r#"{"date":"2024-03-01"}"#,
-            ),
-            (
-                "2024-03-01T13:30:00.600",
-                Kind::DateTime,
-                r#"{"date":"2024-03-01T13:30:01"}"#,
-            ),
-            (
-                "2024-03-01T23:59:59.6",
-                Kind::DateTime,
-                r#"{"date":"2024-03-02T00:00:00"}"#,
-            ),
-            (
-                "2024-03-01",
-                Kind::DateTime,
-                r#"{"date":"2024-03-01T00:00:00"}"#,
-            ),
+            ("2024-03-01T13:30:00", Kind::General, r#"{"date":"2024-03-01T13:30:00"}"#),
+            ("2024-03-01T13:30:00Z", Kind::Date, r#"{"date":"2024-03-01"}"#),
+            ("2024-03-01T13:30:00.600", Kind::DateTime, r#"{"date":"2024-03-01T13:30:01"}"#),
+            ("2024-03-01T23:59:59.6", Kind::DateTime, r#"{"date":"2024-03-02T00:00:00"}"#),
+            ("2024-03-01", Kind::DateTime, r#"{"date":"2024-03-01T00:00:00"}"#),
             ("1899-12-31T13:30:00", Kind::Time, r#"{"time":"13:30:00"}"#),
             ("13:30:00", Kind::Time, r#"{"time":"13:30:00"}"#),
             ("T13:30:00", Kind::General, r#"{"time":"13:30:00"}"#),
@@ -670,48 +497,19 @@ mod tests {
             ("2024-03-01T13:30:00é", Kind::General, ""),
             ("", Kind::General, ""),
         ] {
-            assert_eq!(
-                json(iso_date(text, kind)),
-                want,
-                "iso_date({text:?}, {kind:?})"
-            );
+            assert_eq!(json(iso_date(text, kind)), want, "iso_date({text:?}, {kind:?})");
         }
     }
 
     #[test]
     fn hidden_serial_parts() {
         for (kind, v, want, reason) in [
-            (
-                Kind::Date,
-                "45352.5",
-                r#"{"date":"2024-03-01"}"#,
-                "stored value also has a time of day; the format shows the date only",
-            ),
-            (
-                Kind::Time,
-                "1.25",
-                r#"{"time":"06:00:00"}"#,
-                "stored value also has whole days; the format shows the time only",
-            ),
+            (Kind::Date, "45352.5", r#"{"date":"2024-03-01"}"#, "stored value also has a time of day; the format shows the date only"),
+            (Kind::Time, "1.25", r#"{"time":"06:00:00"}"#, "stored value also has whole days; the format shows the time only"),
             (Kind::Date, "45352", r#"{"date":"2024-03-01"}"#, ""),
-            (
-                Kind::Date,
-                "60",
-                "60",
-                "serial below 61 in the 1900 date system",
-            ),
-            (
-                Kind::Date,
-                "1e9",
-                "1000000000",
-                "serial outside the dates a cell can show",
-            ),
-            (
-                Kind::Duration,
-                "1.5",
-                "1.5",
-                "duration is shown as a number; format [h]:mm",
-            ),
+            (Kind::Date, "60", "60", "serial below 61 in the 1900 date system"),
+            (Kind::Date, "1e9", "1000000000", "serial outside the dates a cell can show"),
+            (Kind::Duration, "1.5", "1.5", "duration is shown as a number; format [h]:mm"),
         ] {
             let c = converter(kind, "[h]:mm");
             assert_eq!(json(c.value(&cell("", v))), want, "{kind:?} {v}");
@@ -731,12 +529,7 @@ mod tests {
             ("s", "0", "", "shared strings are missing or unreadable"),
             ("inlineStr", "x", "", "inline string has no text element"),
             ("q", "x", "", "unknown cell type"),
-            (
-                "d",
-                "soon",
-                r#""soon""#,
-                "ISO date cannot be read; the stored text is shown",
-            ),
+            ("d", "soon", r#""soon""#, "ISO date cannot be read; the stored text is shown"),
         ] {
             let c = converter(Kind::General, "");
             assert_eq!(json(c.value(&cell(t, v))), want, "{t} {v}");
@@ -744,35 +537,14 @@ mod tests {
         }
         // A cell without a <v>.
         let c = converter(Kind::General, "");
-        assert_eq!(
-            json(c.value(&RawCell {
-                has_v: false,
-                ..cell("n", "")
-            })),
-            ""
-        );
+        assert_eq!(json(c.value(&RawCell { has_v: false, ..cell("n", "") })), "");
         assert!(reasons(&c).is_empty());
         // A style index that is not in cellXfs, and one that does not parse.
-        assert_eq!(
-            json(c.value(&RawCell {
-                s: 100,
-                ..cell("n", "1")
-            })),
-            "1"
-        );
-        assert_eq!(
-            json(c.value(&RawCell {
-                sok: false,
-                ..cell("n", "1")
-            })),
-            "1"
-        );
+        assert_eq!(json(c.value(&RawCell { s: 100, ..cell("n", "1") })), "1");
+        assert_eq!(json(c.value(&RawCell { sok: false, ..cell("n", "1") })), "1");
         assert_eq!(
             reasons(&c),
-            [
-                "style index 100 is not in cellXfs",
-                "style index cannot be read; the value is shown without a number format"
-            ]
+            ["style index 100 is not in cellXfs", "style index cannot be read; the value is shown without a number format"]
         );
     }
 
@@ -786,12 +558,7 @@ mod tests {
 
     #[test]
     fn data_table_refs() {
-        for (text, area, want) in [
-            ("", true, "absent"),
-            ("B2:C3", true, "B2:C3"),
-            ("B2", false, "B2"),
-            ("<x>", true, "unreadable"),
-        ] {
+        for (text, area, want) in [("", true, "absent"), ("B2:C3", true, "B2:C3"), ("B2", false, "B2"), ("<x>", true, "unreadable")] {
             assert_eq!(data_table_ref(text, area), want);
         }
     }

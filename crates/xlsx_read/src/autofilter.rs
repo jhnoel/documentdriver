@@ -7,28 +7,15 @@ impl Book {
     /// reasons) is a NoteAutoFilter note each; a sheet with more than one
     /// autoFilter element, one that cannot be read, or one whose range does
     /// not parse is left out with a note.
-    pub(crate) fn auto_filter(
-        &self,
-        sh: &SheetInfo,
-        text: &str,
-        ix: &xlsx_sheet::Index,
-        r1: i64,
-        c1: i64,
-        r2: i64,
-        c2: i64,
-    ) -> Option<AutoFilterEntry> {
+    pub(crate) fn auto_filter(&self, sh: &SheetInfo, text: &str, ix: &xlsx_sheet::Index, r1: i64, c1: i64, r2: i64, c2: i64) -> Option<AutoFilterEntry> {
         let spans = ix.auto_filter_spans();
-        let note =
-            |at: &str, reason: &str| self.notes.add(xlsx_model::NOTE_AUTO_FILTER, at, reason);
+        let note = |at: &str, reason: &str| self.notes.add(xlsx_model::NOTE_AUTO_FILTER, at, reason);
         let id = xlsx_model::sheet_id(&sh.name);
         let span = match spans[..] {
             [] => return None,
             [span] => span,
             _ => {
-                note(
-                    &id,
-                    "the sheet has more than one autoFilter element; its filter is left out",
-                );
+                note(&id, "the sheet has more than one autoFilter element; its filter is left out");
                 return None;
             }
         };
@@ -37,10 +24,7 @@ impl Book {
             return None;
         };
         if !f.ref_ok {
-            note(
-                &id,
-                "the sheet's filter has a range that does not parse; it is left out",
-            );
+            note(&id, "the sheet's filter has a range that does not parse; it is left out");
             return None;
         }
         let b = f.box_;
@@ -54,21 +38,11 @@ impl Book {
                 column: xlsx_formula::column_name(c.col),
                 values: c.values,
                 blank: c.blank,
-                custom: c
-                    .custom
-                    .into_iter()
-                    .map(|cf| CustomFilterEntry {
-                        operator: cf.operator,
-                        value: cf.value,
-                    })
-                    .collect(),
+                custom: c.custom.into_iter().map(|cf| CustomFilterEntry { operator: cf.operator, value: cf.value }).collect(),
                 and: c.and,
             })
             .collect();
-        let e = AutoFilterEntry {
-            at: xlsx_model::area(&sh.name, b.r1, b.c1, b.r2, b.c2),
-            columns,
-        };
+        let e = AutoFilterEntry { at: xlsx_model::area(&sh.name, b.r1, b.c1, b.r2, b.c2), columns };
         for why in left {
             note(&e.at, &why);
         }

@@ -82,9 +82,7 @@ impl Value {
     pub fn match_text(&self) -> Cow<'_, str> {
         match self.kind {
             ValueKind::Number => Cow::Owned(format_number(self.num)),
-            ValueKind::String | ValueKind::Error | ValueKind::Date | ValueKind::Time => {
-                Cow::Borrowed(&self.text)
-            }
+            ValueKind::String | ValueKind::Error | ValueKind::Date | ValueKind::Time => Cow::Borrowed(&self.text),
             ValueKind::Bool => Cow::Borrowed(if self.bool { "true" } else { "false" }),
             ValueKind::None => Cow::Borrowed(""),
         }
@@ -184,8 +182,7 @@ impl Entry {
     /// ```
     pub fn shown(&self, view: View) -> bool {
         let value = self.value.kind != ValueKind::None;
-        let formula =
-            !self.formula.is_empty() || !self.spill.is_empty() || !self.array.mark().is_empty();
+        let formula = !self.formula.is_empty() || !self.spill.is_empty() || !self.array.mark().is_empty();
         match view {
             VIEW_VALUES => value,
             VIEW_FORMULAS => formula,
@@ -227,9 +224,7 @@ impl Entry {
         let has_formula = !member && !self.formula.is_empty();
         // The value is written in ViewCells only.
         let has_value = view != VIEW_FORMULAS && self.value.kind != ValueKind::None;
-        if view == VIEW_VALUES
-            || view != VIEW_FORMULAS && !member && !has_formula && mark.is_empty()
-        {
+        if view == VIEW_VALUES || view != VIEW_FORMULAS && !member && !has_formula && mark.is_empty() {
             return self.value.append_json(b);
         }
         if view == VIEW_FORMULAS && !member && mark.is_empty() {
@@ -295,11 +290,7 @@ pub(crate) fn append_json_string(b: &mut String, s: &str) {
             b'\n' => b.push_str("\\n"),
             b'\r' => b.push_str("\\r"),
             b'\t' => b.push_str("\\t"),
-            0xE2 => b.push_str(if bytes[i + 2] == 0xA8 {
-                "\\u2028"
-            } else {
-                "\\u2029"
-            }),
+            0xE2 => b.push_str(if bytes[i + 2] == 0xA8 { "\\u2028" } else { "\\u2029" }),
             _ => {
                 b.push_str("\\u00");
                 b.push(HEX[(c >> 4) as usize] as char);
@@ -343,68 +334,37 @@ mod tests {
     use super::*;
 
     fn num(num: f64) -> Value {
-        Value {
-            kind: ValueKind::Number,
-            num,
-            ..Default::default()
-        }
+        Value { kind: ValueKind::Number, num, ..Default::default() }
     }
 
     fn text(kind: ValueKind, text: &str) -> Value {
-        Value {
-            kind,
-            text: text.into(),
-            ..Default::default()
-        }
+        Value { kind, text: text.into(), ..Default::default() }
     }
 
     #[test]
     fn value_json() {
         use ValueKind::*;
-        let yes = Value {
-            kind: Bool,
-            bool: true,
-            ..Default::default()
-        };
+        let yes = Value { kind: Bool, bool: true, ..Default::default() };
         for (v, json, matched) in [
             (num(1200.0), "1200", "1200"),
             (num(1e-7), "1e-7", "1e-7"),
             (text(String, "Item"), r#""Item""#, "Item"),
             (text(String, "=1+1"), r#"{"text":"=1+1"}"#, "=1+1"),
-            (
-                text(String, "a\"b\\c\n<&>\x01"),
-                r#""a\"b\\c\n<&>\u0001""#,
-                "a\"b\\c\n<&>\x01",
-            ),
-            (
-                text(String, "\u{2028}é\u{2029}\u{2027}\t\r\x08\x0C\x7F"),
-                "\"\\u2028é\\u2029\u{2027}\\t\\r\\b\\f\x7F\"",
-                "\u{2028}é\u{2029}\u{2027}\t\r\x08\x0C\x7F",
-            ),
+            (text(String, "a\"b\\c\n<&>\x01"), r#""a\"b\\c\n<&>\u0001""#, "a\"b\\c\n<&>\x01"),
+            (text(String, "\u{2028}é\u{2029}\u{2027}\t\r\x08\x0C\x7F"), "\"\\u2028é\\u2029\u{2027}\\t\\r\\b\\f\x7F\"", "\u{2028}é\u{2029}\u{2027}\t\r\x08\x0C\x7F"),
             (text(String, ""), r#""""#, ""),
             (yes, "true", "true"),
             (text(Bool, ""), "false", "false"),
             (text(Error, "#N/A"), r##"{"error":"#N/A"}"##, "#N/A"),
-            (
-                text(Date, "2024-03-01"),
-                r#"{"date":"2024-03-01"}"#,
-                "2024-03-01",
-            ),
-            (
-                text(Date, "2024-03-01T13:30:00"),
-                r#"{"date":"2024-03-01T13:30:00"}"#,
-                "2024-03-01T13:30:00",
-            ),
+            (text(Date, "2024-03-01"), r#"{"date":"2024-03-01"}"#, "2024-03-01"),
+            (text(Date, "2024-03-01T13:30:00"), r#"{"date":"2024-03-01T13:30:00"}"#, "2024-03-01T13:30:00"),
             (text(Time, "13:30:00"), r#"{"time":"13:30:00"}"#, "13:30:00"),
             (Value::default(), "", ""),
         ] {
             let mut b = std::string::String::new();
             v.append_json(&mut b);
             assert_eq!(b, json, "{v:?}");
-            assert!(
-                json.is_empty() || gostd::json::valid(json.as_bytes()),
-                "{json}"
-            );
+            assert!(json.is_empty() || gostd::json::valid(json.as_bytes()), "{json}");
             assert_eq!(v.match_text(), matched, "{v:?}");
         }
     }
@@ -412,87 +372,22 @@ mod tests {
     #[test]
     fn entry_json() {
         use ArrayKind::*;
-        let e = |value: Value, formula: &str, spill: &str, array| Entry {
-            value,
-            formula: formula.into(),
-            spill: spill.into(),
-            array,
-        };
+        let e = |value: Value, formula: &str, spill: &str, array| Entry { value, formula: formula.into(), spill: spill.into(), array };
         let none = Value::default;
         let str_ = |s| text(ValueKind::String, s);
         // cells, values, formulas; "" is not shown.
         for (name, e, cells, values, formulas) in [
             ("plain", e(num(1.0), "", "", NoArray), "1", "1", ""),
-            (
-                "text",
-                e(str_("x"), "", "", NoArray),
-                r#""x""#,
-                r#""x""#,
-                "",
-            ),
-            (
-                "formula",
-                e(num(2400.0), "=B2+C2", "", NoArray),
-                r#"{"f":"=B2+C2","v":2400}"#,
-                "2400",
-                r#""=B2+C2""#,
-            ),
-            (
-                "formula no cache",
-                e(none(), "=B2+C2", "", NoArray),
-                r#"{"f":"=B2+C2"}"#,
-                "",
-                r#""=B2+C2""#,
-            ),
-            (
-                "formula text value",
-                e(str_("=x"), "=A1", "", NoArray),
-                r#"{"f":"=A1","v":{"text":"=x"}}"#,
-                r#"{"text":"=x"}"#,
-                r#""=A1""#,
-            ),
-            (
-                "dynamic anchor",
-                e(num(1.0), "=SEQUENCE(3)", "", Dynamic),
-                r#"{"f":"=SEQUENCE(3)","v":1}"#,
-                "1",
-                r#""=SEQUENCE(3)""#,
-            ),
-            (
-                "dynamic member",
-                e(num(2.0), "", "Budget!A1", Dynamic),
-                r#"{"v":2,"spill":"Budget!A1"}"#,
-                "2",
-                r#"{"spill":"Budget!A1"}"#,
-            ),
-            (
-                "member no value",
-                e(none(), "", "Budget!A1", Dynamic),
-                r#"{"spill":"Budget!A1"}"#,
-                "",
-                r#"{"spill":"Budget!A1"}"#,
-            ),
-            (
-                "cse anchor",
-                e(num(2.0), "=A1:B2*2", "", CSE),
-                r#"{"f":"=A1:B2*2","v":2,"array":"cse"}"#,
-                "2",
-                r#"{"f":"=A1:B2*2","array":"cse"}"#,
-            ),
-            (
-                "cse member",
-                e(num(4.0), "", "'Q 1'!C1", CSE),
-                r#"{"v":4,"spill":"'Q 1'!C1","array":"cse"}"#,
-                "4",
-                r#"{"spill":"'Q 1'!C1","array":"cse"}"#,
-            ),
-            (
-                "data table anchor",
-                e(num(5.0), "", "", DataTable),
-                r#"{"v":5,"array":"data_table"}"#,
-                "5",
-                r#"{"array":"data_table"}"#,
-            ),
+            ("text", e(str_("x"), "", "", NoArray), r#""x""#, r#""x""#, ""),
+            ("formula", e(num(2400.0), "=B2+C2", "", NoArray), r#"{"f":"=B2+C2","v":2400}"#, "2400", r#""=B2+C2""#),
+            ("formula no cache", e(none(), "=B2+C2", "", NoArray), r#"{"f":"=B2+C2"}"#, "", r#""=B2+C2""#),
+            ("formula text value", e(str_("=x"), "=A1", "", NoArray), r#"{"f":"=A1","v":{"text":"=x"}}"#, r#"{"text":"=x"}"#, r#""=A1""#),
+            ("dynamic anchor", e(num(1.0), "=SEQUENCE(3)", "", Dynamic), r#"{"f":"=SEQUENCE(3)","v":1}"#, "1", r#""=SEQUENCE(3)""#),
+            ("dynamic member", e(num(2.0), "", "Budget!A1", Dynamic), r#"{"v":2,"spill":"Budget!A1"}"#, "2", r#"{"spill":"Budget!A1"}"#),
+            ("member no value", e(none(), "", "Budget!A1", Dynamic), r#"{"spill":"Budget!A1"}"#, "", r#"{"spill":"Budget!A1"}"#),
+            ("cse anchor", e(num(2.0), "=A1:B2*2", "", CSE), r#"{"f":"=A1:B2*2","v":2,"array":"cse"}"#, "2", r#"{"f":"=A1:B2*2","array":"cse"}"#),
+            ("cse member", e(num(4.0), "", "'Q 1'!C1", CSE), r#"{"v":4,"spill":"'Q 1'!C1","array":"cse"}"#, "4", r#"{"spill":"'Q 1'!C1","array":"cse"}"#),
+            ("data table anchor", e(num(5.0), "", "", DataTable), r#"{"v":5,"array":"data_table"}"#, "5", r#"{"array":"data_table"}"#),
             (
                 "data table anchor f",
                 e(num(5.0), "=TABLE(A1,B1)", "", DataTable),
@@ -500,41 +395,13 @@ mod tests {
                 "5",
                 r#"{"f":"=TABLE(A1,B1)","array":"data_table"}"#,
             ),
-            (
-                "data table member",
-                e(num(6.0), "", "S!H2", DataTable),
-                r#"{"v":6,"spill":"S!H2","array":"data_table"}"#,
-                "6",
-                r#"{"spill":"S!H2","array":"data_table"}"#,
-            ),
-            (
-                "unknown member",
-                e(num(2.0), "", "S!K1", UnknownArray),
-                r#"{"v":2,"spill":"S!K1"}"#,
-                "2",
-                r#"{"spill":"S!K1"}"#,
-            ),
-            (
-                "anchor formula lost",
-                e(num(1.0), "", "", CSE),
-                r#"{"v":1,"array":"cse"}"#,
-                "1",
-                r#"{"array":"cse"}"#,
-            ),
-            (
-                "anchor formula lost dynamic",
-                e(num(1.0), "", "", Dynamic),
-                "1",
-                "1",
-                "",
-            ),
+            ("data table member", e(num(6.0), "", "S!H2", DataTable), r#"{"v":6,"spill":"S!H2","array":"data_table"}"#, "6", r#"{"spill":"S!H2","array":"data_table"}"#),
+            ("unknown member", e(num(2.0), "", "S!K1", UnknownArray), r#"{"v":2,"spill":"S!K1"}"#, "2", r#"{"spill":"S!K1"}"#),
+            ("anchor formula lost", e(num(1.0), "", "", CSE), r#"{"v":1,"array":"cse"}"#, "1", r#"{"array":"cse"}"#),
+            ("anchor formula lost dynamic", e(num(1.0), "", "", Dynamic), "1", "1", ""),
             ("empty", Entry::default(), "", "", ""),
         ] {
-            for (view, want) in [
-                (VIEW_CELLS, cells),
-                (VIEW_VALUES, values),
-                (VIEW_FORMULAS, formulas),
-            ] {
+            for (view, want) in [(VIEW_CELLS, cells), (VIEW_VALUES, values), (VIEW_FORMULAS, formulas)] {
                 let mut b = String::new();
                 e.append_json(&mut b, view);
                 assert_eq!(b, want, "{name}, {}", view.string());

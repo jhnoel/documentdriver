@@ -22,9 +22,7 @@ pub struct ColRun {
 /// whitespace between runs are skipped. Errors: a child other than col, a
 /// missing or non-numeric min or max, min > max, runs out of order or
 /// overlapping, a run past column XFD, and bytes xmlscan cannot lex.
-pub fn col_runs(
-    cols: &str,
-) -> std::result::Result<(ooxml_xmlscan::Token, Vec<ColRun>), gostd::Error> {
+pub fn col_runs(cols: &str) -> std::result::Result<(ooxml_xmlscan::Token, Vec<ColRun>), gostd::Error> {
     if cols.is_empty() {
         return Err(new_error("sheet: empty cols element"));
     }
@@ -90,26 +88,13 @@ pub(crate) fn col_run(cols: &str, t: Token) -> std::result::Result<(ColRun, i64)
     let Some(max_attr) = xmlscan::find_attr(cols, t, "max") else {
         return Err(new_error("sheet: col missing max"));
     };
-    let lo = strconv::atoi(&min_attr.value(cols))
-        .map_err(|err| errorf!(wrap err; "sheet: col min is not a number: {err}"))?;
-    let hi = strconv::atoi(&max_attr.value(cols))
-        .map_err(|err| errorf!(wrap err; "sheet: col max is not a number: {err}"))?;
+    let lo = strconv::atoi(&min_attr.value(cols)).map_err(|err| errorf!(wrap err; "sheet: col min is not a number: {err}"))?;
+    let hi = strconv::atoi(&max_attr.value(cols)).map_err(|err| errorf!(wrap err; "sheet: col max is not a number: {err}"))?;
     if lo < 1 || hi > xlsx_formula::MAX_COLS || lo > hi {
         return Err(errorf!("sheet: invalid col run {lo}..{hi}"));
     }
     let end = tag_element_end(cols, t)?;
-    Ok((
-        ColRun {
-            start: t.start,
-            end,
-            tag: t,
-            min: lo,
-            max: hi,
-            min_attr,
-            max_attr,
-        },
-        end,
-    ))
+    Ok((ColRun { start: t.start, end, tag: t, min: lo, max: hi, min_attr, max_attr }, end))
 }
 
 /// MergeCell is one <mergeCell> of a <mergeCells> element: its whole
@@ -148,20 +133,14 @@ pub fn merges(merge_cells: &str) -> std::result::Result<MergeList, gostd::Error>
         return Err(new_error("sheet: invalid mergeCells element"));
     }
     let len = merge_cells.len() as i64;
-    let mut list = MergeList {
-        root,
-        content_end: root.end,
-        ..Default::default()
-    };
+    let mut list = MergeList { root, content_end: root.end, ..Default::default() };
     if let Some(count) = xmlscan::find_attr(merge_cells, root, "count") {
         list.count = count;
         list.has_count = true;
     }
     if root.kind == Kind::EmptyTag {
         if root.end != len {
-            return Err(new_error(
-                "sheet: trailing content after mergeCells element",
-            ));
+            return Err(new_error("sheet: trailing content after mergeCells element"));
         }
         return Ok(list);
     }
@@ -184,19 +163,14 @@ pub fn merges(merge_cells: &str) -> std::result::Result<MergeList, gostd::Error>
                     return Err(new_error("sheet: mismatched mergeCells end tag"));
                 }
                 if t.end != len {
-                    return Err(new_error(
-                        "sheet: trailing content after mergeCells element",
-                    ));
+                    return Err(new_error("sheet: trailing content after mergeCells element"));
                 }
                 list.content_end = t.start;
                 return Ok(list);
             }
             Kind::StartTag | Kind::EmptyTag => {
                 if t.local(merge_cells) != "mergeCell" {
-                    return Err(errorf!(
-                        "sheet: unexpected mergeCells child {}",
-                        q(t.name(merge_cells))
-                    ));
+                    return Err(errorf!("sheet: unexpected mergeCells child {}", q(t.name(merge_cells))));
                 }
                 let Some(ref_attr) = xmlscan::find_attr(merge_cells, t, "ref") else {
                     return Err(new_error("sheet: mergeCell missing ref"));
@@ -206,12 +180,7 @@ pub fn merges(merge_cells: &str) -> std::result::Result<MergeList, gostd::Error>
                     return Err(errorf!("sheet: invalid merge ref {}", q(ref_)));
                 };
                 let end = tag_element_end(merge_cells, t)?;
-                list.cells.push(MergeCell {
-                    start: t.start,
-                    end,
-                    ref_: ref_.to_string(),
-                    area,
-                });
+                list.cells.push(MergeCell { start: t.start, end, ref_: ref_.to_string(), area });
                 i = end;
             }
             _ => return Err(new_error("sheet: unexpected mergeCells content")),
@@ -228,11 +197,7 @@ pub fn merges(merge_cells: &str) -> std::result::Result<MergeList, gostd::Error>
 /// drops a whole rule), xml[start:end] the text as written (CDATA
 /// sections included) and text its decoded value. Another local yields
 /// nothing. An error from yield stops the walk and is returned.
-pub fn formula_texts(
-    local: &str,
-    xml: &str,
-    yield_: &mut dyn FnMut(i64, i64, i64, &str) -> std::result::Result<(), gostd::Error>,
-) -> std::result::Result<(), gostd::Error> {
+pub fn formula_texts(local: &str, xml: &str, yield_: &mut dyn FnMut(i64, i64, i64, &str) -> std::result::Result<(), gostd::Error>) -> std::result::Result<(), gostd::Error> {
     // The rule element's local name and depth below the root.
     let (rule_local, rule_depth) = match local {
         "conditionalFormatting" => ("cfRule", 1),
@@ -266,12 +231,7 @@ pub fn formula_texts(
             Kind::Comment | Kind::PI => {}
             Kind::Text => {
                 if let Some(top) = stack.last().filter(|top| top.is_formula) {
-                    yield_(
-                        top.rule,
-                        t.start,
-                        t.end,
-                        &xmlscan::decode_text(sub(xml, t.start, t.end)),
-                    )?;
+                    yield_(top.rule, t.start, t.end, &xmlscan::decode_text(sub(xml, t.start, t.end)))?;
                 }
             }
             Kind::CData => {
@@ -302,12 +262,7 @@ pub fn formula_texts(
                         }
                         return Ok(());
                     }
-                    stack.push(Open {
-                        name,
-                        local: local_name,
-                        rule: -1,
-                        is_formula: false,
-                    });
+                    stack.push(Open { name, local: local_name, rule: -1, is_formula: false });
                     continue;
                 }
                 if stack.is_empty() {
@@ -318,22 +273,14 @@ pub fn formula_texts(
                 if stack.len() == rule_depth && local_name == rule_local {
                     rule = next_rule;
                     next_rule += 1;
-                } else if stack.len() == rule_depth + 1
-                    && stack[rule_depth].local == rule_local
-                    && is_formula(local_name)
-                {
+                } else if stack.len() == rule_depth + 1 && stack[rule_depth].local == rule_local && is_formula(local_name) {
                     formula = true;
                     rule = stack[rule_depth].rule;
                 }
                 if t.kind == Kind::EmptyTag {
                     continue;
                 }
-                stack.push(Open {
-                    name,
-                    local: local_name,
-                    rule,
-                    is_formula: formula,
-                });
+                stack.push(Open { name, local: local_name, rule, is_formula: formula });
             }
             _ => return Err(new_error("sheet: unexpected markup")),
         }
@@ -365,39 +312,20 @@ mod tests {
     #[test]
     fn col_runs_read() {
         let cases: [(&str, &[(i64, i64)]); 9] = [
-            (
-                r#"<cols><col min="2" max="5" width="9"/></cols>"#,
-                &[(2, 5)],
-            ),
+            (r#"<cols><col min="2" max="5" width="9"/></cols>"#, &[(2, 5)]),
             ("<cols><col max='5' min='2'/></cols>", &[(2, 5)]),
             (r#"<cols><col min="2" max="5"/></cols>"#, &[(2, 5)]),
-            (
-                r#"<cols><!-- <col min="1" max="1"/> --><col min="2" max="2"/></cols>"#,
-                &[(2, 2)],
-            ),
-            (
-                r#"<cols><col min="1" max="1"></col><col min="3" max="3"/></cols>"#,
-                &[(1, 1), (3, 3)],
-            ),
-            (
-                r#"<x:cols><x:col min='1' max='4' hidden="1" style="3" extra="a&gt;b"/></x:cols>"#,
-                &[(1, 4)],
-            ),
+            (r#"<cols><!-- <col min="1" max="1"/> --><col min="2" max="2"/></cols>"#, &[(2, 2)]),
+            (r#"<cols><col min="1" max="1"></col><col min="3" max="3"/></cols>"#, &[(1, 1), (3, 3)]),
+            (r#"<x:cols><x:col min='1' max='4' hidden="1" style="3" extra="a&gt;b"/></x:cols>"#, &[(1, 4)]),
             ("<cols/>", &[]),
             ("<cols></cols>", &[]),
-            (
-                r#"<cols> <col min="1" max="1"/> <?p?> <!--c--> <col min="2" max="2"/> </cols>"#,
-                &[(1, 1), (2, 2)],
-            ),
+            (r#"<cols> <col min="1" max="1"/> <?p?> <!--c--> <col min="2" max="2"/> </cols>"#, &[(1, 1), (2, 2)]),
         ];
         for (src, want) in cases {
             let (root, runs) = col_runs(src).unwrap();
             assert_eq!(root.local(src), "cols", "{src}");
-            assert_eq!(
-                runs.iter().map(|r| (r.min, r.max)).collect::<Vec<_>>(),
-                want,
-                "{src}"
-            );
+            assert_eq!(runs.iter().map(|r| (r.min, r.max)).collect::<Vec<_>>(), want, "{src}");
             for r in &runs {
                 assert_eq!(r.tag.local(src), "col");
                 assert!(sub(src, r.start, r.end).starts_with('<'));
@@ -407,14 +335,8 @@ mod tests {
         }
         let src = r#"<cols><col min="1" max="1"></col><col min="3" max="3"/></cols>"#;
         let (_, runs) = col_runs(src).unwrap();
-        assert_eq!(
-            sub(src, runs[0].start, runs[0].end),
-            r#"<col min="1" max="1"></col>"#
-        );
-        assert_eq!(
-            sub(src, runs[1].start, runs[1].end),
-            r#"<col min="3" max="3"/>"#
-        );
+        assert_eq!(sub(src, runs[0].start, runs[0].end), r#"<col min="1" max="1"></col>"#);
+        assert_eq!(sub(src, runs[1].start, runs[1].end), r#"<col min="3" max="3"/>"#);
 
         for bad in [
             r#"<cols><col min="x" max="2"/></cols>"#,
@@ -444,30 +366,17 @@ mod tests {
         assert!(m.has_count);
         assert_eq!(m.count.raw(src), "9");
         assert_eq!(&src[m.content_end as usize..], "</x:mergeCells>");
-        assert_eq!(
-            m.cells.iter().map(|c| c.ref_.as_str()).collect::<Vec<_>>(),
-            ["$B$2:$A$1", "D4:E5"]
-        );
-        assert_eq!(
-            m.cells.iter().map(|c| c.area.string()).collect::<Vec<_>>(),
-            ["A1:B2", "D4:E5"]
-        );
+        assert_eq!(m.cells.iter().map(|c| c.ref_.as_str()).collect::<Vec<_>>(), ["$B$2:$A$1", "D4:E5"]);
+        assert_eq!(m.cells.iter().map(|c| c.area.string()).collect::<Vec<_>>(), ["A1:B2", "D4:E5"]);
         for c in &m.cells {
-            assert!(
-                c.start >= m.root.end
-                    && c.end <= m.content_end
-                    && sub(src, c.start, c.end).starts_with('<')
-            );
+            assert!(c.start >= m.root.end && c.end <= m.content_end && sub(src, c.start, c.end).starts_with('<'));
         }
 
         let m = merges("<mergeCells/>").unwrap();
         assert!(m.cells.is_empty() && !m.has_count && m.content_end == 13);
         let src = r#"<mergeCells><mergeCell ref="A1:B1"></mergeCell></mergeCells>"#;
         let m = merges(src).unwrap();
-        assert_eq!(
-            sub(src, m.cells[0].start, m.cells[0].end),
-            r#"<mergeCell ref="A1:B1"></mergeCell>"#
-        );
+        assert_eq!(sub(src, m.cells[0].start, m.cells[0].end), r#"<mergeCell ref="A1:B1"></mergeCell>"#);
         let m = merges(r#"<mergeCells> <!--c--> <mergeCell ref="A1"/> </mergeCells>"#).unwrap();
         assert_eq!((m.cells.len(), m.cells[0].ref_.as_str()), (1, "A1"));
 
@@ -541,37 +450,21 @@ mod tests {
                 &[(1, "A1", "A1")],
             ),
             ("other", "not xml", &[]),
-            (
-                "table",
-                table,
-                &[
-                    (1, "Gone!A1*2", "Gone!A1*2"),
-                    (2, "SUM(Sales[Qty])&gt;0", "SUM(Sales[Qty])>0"),
-                ],
-            ),
+            ("table", table, &[(1, "Gone!A1*2", "Gone!A1*2"), (2, "SUM(Sales[Qty])&gt;0", "SUM(Sales[Qty])>0")]),
         ];
         for (local, xml, want) in cases {
             let got = hits(local, xml).unwrap();
-            let got: Vec<_> = got
-                .iter()
-                .map(|(r, raw, text)| (*r, raw.as_str(), text.as_str()))
-                .collect();
+            let got: Vec<_> = got.iter().map(|(r, raw, text)| (*r, raw.as_str(), text.as_str())).collect();
             assert_eq!(got, want, "{xml}");
         }
 
         let stop = new_error("stop");
-        let err = formula_texts("conditionalFormatting", cf, &mut |_, _, _, _| {
-            Err(stop.clone())
-        })
-        .unwrap_err();
+        let err = formula_texts("conditionalFormatting", cf, &mut |_, _, _, _| Err(stop.clone())).unwrap_err();
         assert!(err.is(&stop));
 
         for (local, bad) in [
             ("conditionalFormatting", "<conditionalFormatting><cfRule>"),
-            (
-                "dataValidations",
-                "<dataValidations><dataValidation><formula1>A1</dataValidation></dataValidations>",
-            ),
+            ("dataValidations", "<dataValidations><dataValidation><formula1>A1</dataValidation></dataValidations>"),
             ("dataValidations", ""),
             ("conditionalFormatting", "<dataValidations/>"),
         ] {

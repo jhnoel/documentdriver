@@ -30,17 +30,13 @@ impl ActiveSet {
         let c = a.ref_.from.col;
         let k = self.after(c);
         self.by_col.insert(k, i as i32);
-        self.ends.push(Reverse(EndItem {
-            row: a.ref_.to.row,
-            id: i as i32,
-        }));
+        self.ends.push(Reverse(EndItem { row: a.ref_.to.row, id: i as i32 }));
     }
 
     /// after returns the position in by_col past the anchors whose refs start
     /// at or before col.
     fn after(&self, col: i64) -> usize {
-        self.by_col
-            .partition_point(|&id| self.anchors[id as usize].ref_.from.col <= col)
+        self.by_col.partition_point(|&id| self.anchors[id as usize].ref_.from.col <= col)
     }
 
     /// advance drops the anchors whose refs end above row.

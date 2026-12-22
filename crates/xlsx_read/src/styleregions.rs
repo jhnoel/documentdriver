@@ -5,7 +5,8 @@ use std::rc::Rc;
 /// StyleRegion is one entry of read --detail styles: a rectangle of
 /// stored cells that share one format, and that format in range.format's
 /// fields (a plan that sends it back as range.format changes nothing).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(godrive::ToJson)]
 pub struct StyleRegion {
     #[tag(json = "at")]
     pub at: String,
@@ -63,11 +64,7 @@ impl Styler {
         let mut runs = self.runs.take();
         runs.clear();
         for rc in &sr.cells {
-            let note = |why: &str| {
-                self.b
-                    .notes
-                    .add_cell(xlsx_model::NOTE_STYLE, &self.sheet, rc.row, rc.col, why)
-            };
+            let note = |why: &str| self.b.notes.add_cell(xlsx_model::NOTE_STYLE, &self.sheet, rc.row, rc.col, why);
             if !rc.sok {
                 note("a style index that does not parse is not shown");
                 continue;
@@ -82,13 +79,7 @@ impl Styler {
             }
             match runs.last_mut() {
                 Some(run) if run.c2 == rc.col - 1 && run.f.key == f.key => run.c2 = rc.col,
-                _ => runs.push(Rect {
-                    r1: rc.row,
-                    c1: rc.col,
-                    r2: rc.row,
-                    c2: rc.col,
-                    f,
-                }),
+                _ => runs.push(Rect { r1: rc.row, c1: rc.col, r2: rc.row, c2: rc.col, f }),
             }
         }
         // Merge the runs (ascending c1) with the open rectangles (ascending
@@ -100,9 +91,7 @@ impl Styler {
             while let Some(o) = open.next_if(|o| o.c1 < run.c1) {
                 done.push(o);
             }
-            let above = |o: &Rect| {
-                o.c1 == run.c1 && o.c2 == run.c2 && o.f.key == run.f.key && o.r2 == sr.num - 1
-            };
+            let above = |o: &Rect| o.c1 == run.c1 && o.c2 == run.c2 && o.f.key == run.f.key && o.r2 == sr.num - 1;
             next.push(match open.next_if(above) {
                 Some(o) => Rect { r2: sr.num, ..o },
                 None => run,
@@ -118,13 +107,7 @@ impl Styler {
     /// clipped to the rows before cut (cut 0: none; a read the unit lists cut
     /// earlier than the scan), and notes row and column formats the regions
     /// cannot show: Excel gives them to the cells the file does not store.
-    pub(crate) fn finish(
-        &self,
-        ix: Option<&xlsx_sheet::Index>,
-        c1: i64,
-        c2: i64,
-        cut: i64,
-    ) -> Vec<StyleRegion> {
+    pub(crate) fn finish(&self, ix: Option<&xlsx_sheet::Index>, c1: i64, c2: i64, cut: i64) -> Vec<StyleRegion> {
         let mut done = self.done.take();
         done.append(&mut self.open.take());
         if cut > 0 {
@@ -136,10 +119,7 @@ impl Styler {
         done.sort_by_key(|r| (r.r1, r.c1));
         let out = done
             .iter()
-            .map(|r| StyleRegion {
-                at: xlsx_model::area(&self.sheet, r.r1, r.c1, r.r2, r.c2),
-                format: r.f.format.clone(),
-            })
+            .map(|r| StyleRegion { at: xlsx_model::area(&self.sheet, r.r1, r.c1, r.r2, r.c2), format: r.f.format.clone() })
             .collect();
         if self.row_styled.get() || ix.is_some_and(|ix| !ix.styled_cols(c1, c2).is_empty()) {
             self.b.notes.add(

@@ -53,11 +53,7 @@ pub struct FindRequest {
 /// says so. Exactly Limit matches is not a cut.
 ///
 /// Errors: openBook's; --sheet's; nothing else.
-pub fn find(
-    input: &(impl opc::Input + ?Sized),
-    req: &FindRequest,
-    opt: &Options,
-) -> Result<FindResult> {
+pub fn find(input: &(impl opc::Input + ?Sized), req: &FindRequest, opt: &Options) -> Result<FindResult> {
     let b = open_book(&input.shared(), opt)?;
     let res = search(&b, req, opt, false);
     b.close();
@@ -67,19 +63,13 @@ pub fn find(
 /// search is Find of the open book. With decode_all it reads the value of
 /// every cell, which changes nothing but the time it takes.
 fn search(b: &Rc<Book>, req: &FindRequest, opt: &Options, decode_all: bool) -> Result<FindResult> {
-    let folded = if req.ignore_case {
-        casefold::simple(&req.query)
-    } else {
-        req.query.clone()
-    };
+    let folded = if req.ignore_case { casefold::simple(&req.query) } else { req.query.clone() };
     let f = Rc::new(Finder {
         book: b.clone(),
         req: req.clone(),
         matches: RefCell::default(),
         truncated: RefCell::default(),
-        in_number: folded
-            .bytes()
-            .all(|c| matches!(c, b'0'..=b'9' | b'.' | b'e' | b'+' | b'-')),
+        in_number: folded.bytes().all(|c| matches!(c, b'0'..=b'9' | b'.' | b'e' | b'+' | b'-')),
         folded,
         decode_all,
         bs: OnceCell::new(),
@@ -150,13 +140,9 @@ impl Finder {
         if sh.kind != SheetKind::Worksheet {
             if one {
                 let reason = format!("a {} has no cells to read", sheet_kind_word(sh.kind));
-                self.book
-                    .notes
-                    .add(xlsx_model::NOTE_SHEET_KIND, &id, &reason);
+                self.book.notes.add(xlsx_model::NOTE_SHEET_KIND, &id, &reason);
             } else if sh.kind == SheetKind::MissingSheet {
-                self.book
-                    .notes
-                    .add(xlsx_model::NOTE_PART, &id, "the sheet cannot be read");
+                self.book.notes.add(xlsx_model::NOTE_PART, &id, "the sheet cannot be read");
             }
             return Ok(());
         }
@@ -182,9 +168,7 @@ impl Finder {
             if one {
                 return Err(unreadable("--sheet", &sh.name, Some(&err)));
             }
-            self.book
-                .notes
-                .add(xlsx_model::NOTE_PART, &id, "the sheet cannot be read");
+            self.book.notes.add(xlsx_model::NOTE_PART, &id, "the sheet cannot be read");
         }
         Ok(())
     }
@@ -201,11 +185,7 @@ impl Finder {
                 if formula.is_empty() || !self.match_(&formula) {
                     continue;
                 }
-                Entry {
-                    formula,
-                    ..Entry::default()
-                }
-                .append_json(&mut val, xlsx_model::VIEW_FORMULAS);
+                Entry { formula, ..Entry::default() }.append_json(&mut val, xlsx_model::VIEW_FORMULAS);
             } else if !self.decode_all && self.passes(conv, rc) {
                 continue;
             } else {
@@ -228,17 +208,11 @@ impl Finder {
         let short = |s: &str| s.len() as i64 <= xlsx_model::MAX_TEXT;
         match &*rc.t {
             "" | "n" if rc.has_v => {
-                let known = if self.in_number {
-                    xlsx_model::is_shown_number(&rc.v)
-                } else {
-                    xlsx_model::is_plain_number(&rc.v)
-                };
+                let known = if self.in_number { xlsx_model::is_shown_number(&rc.v) } else { xlsx_model::is_plain_number(&rc.v) };
                 known && !contains(&rc.v, &self.folded) && conv.shows_number(rc)
             }
             "str" if rc.has_v => short(&rc.v) && !self.match_(&xlsx_sml::unescape_x(&rc.v)),
-            "inlineStr" if rc.has_is => {
-                short(&rc.is) && !self.match_(&xlsx_sml::unescape_x(&rc.is))
-            }
+            "inlineStr" if rc.has_is => short(&rc.is) && !self.match_(&xlsx_sml::unescape_x(&rc.is)),
             _ => false,
         }
     }
@@ -282,11 +256,7 @@ impl Finder {
     /// match reports whether text contains the query, folding text first when
     /// the search ignores case.
     pub(crate) fn match_(&self, text: &str) -> bool {
-        if self.req.ignore_case {
-            contains(&casefold::simple(text), &self.folded)
-        } else {
-            contains(text, &self.folded)
-        }
+        if self.req.ignore_case { contains(&casefold::simple(text), &self.folded) } else { contains(text, &self.folded) }
     }
 
     /// add records a match at cell with pre-encoded value val, and reports
@@ -297,22 +267,9 @@ impl Finder {
         let by_limit = self.req.limit > 0 && n as i64 >= self.req.limit;
         let by_size = self.bytes.get() + size > self.max_bytes;
         if (by_limit || by_size) && n > 0 {
-            let after = self
-                .matches
-                .borrow()
-                .last()
-                .map(|m| m.cell.clone())
-                .unwrap_or_default();
-            let why = if by_limit {
-                "at --limit".into()
-            } else {
-                format!("at the {} MiB output limit", self.max_bytes >> 20)
-            };
-            self.book.notes.add(
-                xlsx_model::NOTE_TRUNCATED,
-                &after,
-                &format!("search stopped after {n} matches {why}"),
-            );
+            let after = self.matches.borrow().last().map(|m| m.cell.clone()).unwrap_or_default();
+            let why = if by_limit { "at --limit".into() } else { format!("at the {} MiB output limit", self.max_bytes >> 20) };
+            self.book.notes.add(xlsx_model::NOTE_TRUNCATED, &after, &format!("search stopped after {n} matches {why}"));
             self.truncated.replace(Some(FindCut { after }));
             self.cut.set(true);
             return true;
@@ -320,10 +277,7 @@ impl Finder {
         // A first match larger than the budget is still returned: one cell
         // is bounded by model.MaxText and MaxFormula.
         self.bytes.set(self.bytes.get() + size);
-        self.matches.borrow_mut().push(Match {
-            cell,
-            value: RawJSON(val.into_bytes()),
-        });
+        self.matches.borrow_mut().push(Match { cell, value: RawJSON(val.into_bytes()) });
         false
     }
 }
@@ -332,15 +286,11 @@ impl Finder {
 /// the many short texts of cells.
 fn contains(text: &str, part: &str) -> bool {
     let (t, p) = (text.as_bytes(), part.as_bytes());
-    let Some((&first, rest)) = p.split_first() else {
-        return true;
-    };
+    let Some((&first, rest)) = p.split_first() else { return true };
     if t.len() > 64 {
         return text.contains(part);
     }
-    let Some(last) = t.len().checked_sub(p.len()) else {
-        return false;
-    };
+    let Some(last) = t.len().checked_sub(p.len()) else { return false };
     (0..=last).any(|i| t[i] == first && t[i + 1..].starts_with(rest))
 }
 
@@ -361,11 +311,7 @@ impl Bitset {
 
     /// has reports whether index i is marked in the bitset.
     pub(crate) fn has(&self, i: i64) -> bool {
-        i >= 0
-            && self
-                .0
-                .get(i as usize / 64)
-                .is_some_and(|w| w & (1 << (i % 64)) != 0)
+        i >= 0 && self.0.get(i as usize / 64).is_some_and(|w| w & (1 << (i % 64)) != 0)
     }
 }
 
@@ -378,37 +324,20 @@ mod tests {
     /// find_book has two sheets of values and formulas, and one hidden.
     fn find_book() -> Vec<u8> {
         let mut f = values_book();
-        f.sheets.push(FxSheet {
-            name: "Calc",
-            rows: FORMULA_ROWS.into(),
-            ..FxSheet::default()
-        });
+        f.sheets.push(FxSheet { name: "Calc", rows: FORMULA_ROWS.into(), ..FxSheet::default() });
         let hidden = r#"<row r="1"><c r="A1" t="inlineStr"><is><t>ΣΑΣ Item</t></is></c><c r="B1" t="s"><v>0</v></c></row>"#;
-        f.sheets.push(FxSheet {
-            name: "Hidden",
-            state: "hidden",
-            rows: hidden.into(),
-            ..FxSheet::default()
-        });
+        f.sheets.push(FxSheet { name: "Hidden", state: "hidden", rows: hidden.into(), ..FxSheet::default() });
         f.zip()
     }
 
     /// req is a request for query in the values view, at the default limit.
     fn req(query: &str) -> FindRequest {
-        FindRequest {
-            query: query.into(),
-            view: VIEW_VALUES,
-            limit: DEFAULT_LIMIT,
-            ..FindRequest::default()
-        }
+        FindRequest { query: query.into(), view: VIEW_VALUES, limit: DEFAULT_LIMIT, ..FindRequest::default() }
     }
 
     /// matches are the matches as "cell=value" strings.
     fn matches(res: &FindResult) -> Vec<String> {
-        res.matches
-            .iter()
-            .map(|m| format!("{}={}", m.cell, String::from_utf8_lossy(&m.value.0)))
-            .collect()
+        res.matches.iter().map(|m| format!("{}={}", m.cell, String::from_utf8_lossy(&m.value.0))).collect()
     }
 
     /// notes is the number of the result's notes of kind.
@@ -421,11 +350,7 @@ mod tests {
         let long = "ab".repeat(40) + "c";
         for text in ["", "a", "aab", "abcabd", "ΣΑΣ", &long] {
             for part in ["", "a", "b", "ab", "abd", "aabb", "Σ", "ΑΣ", "bc", "abab"] {
-                assert_eq!(
-                    contains(text, part),
-                    text.contains(part),
-                    "{text:?} {part:?}"
-                );
+                assert_eq!(contains(text, part), text.contains(part), "{text:?} {part:?}");
             }
         }
     }
@@ -552,26 +477,12 @@ mod tests {
     #[test]
     fn queries() {
         let input = find_book();
-        let fold = |query: &str| FindRequest {
-            ignore_case: true,
-            ..req(query)
-        };
-        let formulas = |query: &str| FindRequest {
-            view: VIEW_FORMULAS,
-            ..req(query)
-        };
-        let items: &[&str] = &[
-            r#"Values!A1="Item""#,
-            r#"Hidden!A1="ΣΑΣ Item""#,
-            r#"Hidden!B1="Item""#,
-        ];
+        let fold = |query: &str| FindRequest { ignore_case: true, ..req(query) };
+        let formulas = |query: &str| FindRequest { view: VIEW_FORMULAS, ..req(query) };
+        let items: &[&str] = &[r#"Values!A1="Item""#, r#"Hidden!A1="ΣΑΣ Item""#, r#"Hidden!B1="Item""#];
         let cases: Vec<(&str, FindRequest, &[&str])> = vec![
             ("shared string", req("Item"), items),
-            (
-                "rich text and inline",
-                req("alue"),
-                &[r#"Values!B1="Value ""#],
-            ),
+            ("rich text and inline", req("alue"), &[r#"Values!B1="Value ""#]),
             ("case", req("item"), &[]),
             ("ignore case", fold("iTEM"), items),
             ("simple folding", fold("σας"), &items[1..2]),
@@ -580,10 +491,7 @@ mod tests {
             (
                 "date text",
                 req("2024-03-01T13"),
-                &[
-                    r#"Values!B4={"date":"2024-03-01T13:30:00"}"#,
-                    r#"Values!B5={"date":"2024-03-01T13:30:00"}"#,
-                ],
+                &[r#"Values!B4={"date":"2024-03-01T13:30:00"}"#, r#"Values!B5={"date":"2024-03-01T13:30:00"}"#],
             ),
             (
                 "time",
@@ -596,53 +504,17 @@ mod tests {
                 ],
             ),
             ("bool", req("true"), &["Values!A3=true", "Calc!B4=true"]),
-            (
-                "error",
-                req("#DIV"),
-                &[
-                    r##"Values!D3={"error":"#DIV/0!"}"##,
-                    r##"Calc!D1={"error":"#DIV/0!"}"##,
-                ],
-            ),
-            (
-                "text form",
-                req("=not"),
-                &[r#"Values!C1={"text":"=not formula"}"#],
-            ),
-            (
-                "one sheet",
-                FindRequest {
-                    sheet: "sheet:hidden".into(),
-                    ..req("Item")
-                },
-                &items[1..],
-            ),
-            (
-                "limit",
-                FindRequest {
-                    limit: 2,
-                    ..req("Item")
-                },
-                &items[..2],
-            ),
+            ("error", req("#DIV"), &[r##"Values!D3={"error":"#DIV/0!"}"##, r##"Calc!D1={"error":"#DIV/0!"}"##]),
+            ("text form", req("=not"), &[r#"Values!C1={"text":"=not formula"}"#]),
+            ("one sheet", FindRequest { sheet: "sheet:hidden".into(), ..req("Item") }, &items[1..]),
+            ("limit", FindRequest { limit: 2, ..req("Item") }, &items[..2]),
             ("formulas", formulas("B3"), &[r#"Calc!A3="=B3*2""#]),
-            (
-                "formula display form",
-                formulas("E5#"),
-                &[r##"Calc!D2="=SUM(E5#)""##],
-            ),
-            (
-                "formula equals sign",
-                formulas("=@"),
-                &[r#"Calc!C2="=@A1:A3""#],
-            ),
+            ("formula display form", formulas("E5#"), &[r##"Calc!D2="=SUM(E5#)""##]),
+            ("formula equals sign", formulas("=@"), &[r#"Calc!C2="=@A1:A3""#]),
             ("stored prefix not matched", formulas("_xlfn"), &[]),
             (
                 "formula ignore case",
-                FindRequest {
-                    ignore_case: true,
-                    ..formulas("xlookup")
-                },
+                FindRequest { ignore_case: true, ..formulas("xlookup") },
                 &[r#"Calc!B1="=XLOOKUP(1,A:A,B:B)""#],
             ),
         ];
@@ -650,11 +522,7 @@ mod tests {
             let res = find(&input, &request, &Options::default()).unwrap();
             assert_eq!(matches(&res), want, "{name}");
             let after = (name == "limit").then_some("Hidden!A1");
-            assert_eq!(
-                res.truncated.as_ref().map(|c| c.after.as_str()),
-                after,
-                "{name}"
-            );
+            assert_eq!(res.truncated.as_ref().map(|c| c.after.as_str()), after, "{name}");
         }
     }
 
@@ -663,23 +531,10 @@ mod tests {
     #[test]
     fn empty_query_and_exact_limit() {
         let input = big_book(3, 2).zip();
-        for (limit, want, after) in [
-            (DEFAULT_LIMIT, 6, None),
-            (6, 6, None),
-            (5, 5, Some("Big!A3")),
-        ] {
-            let res = find(
-                &input,
-                &FindRequest { limit, ..req("") },
-                &Options::default(),
-            )
-            .unwrap();
+        for (limit, want, after) in [(DEFAULT_LIMIT, 6, None), (6, 6, None), (5, 5, Some("Big!A3"))] {
+            let res = find(&input, &FindRequest { limit, ..req("") }, &Options::default()).unwrap();
             assert_eq!(res.matches.len(), want, "limit {limit}");
-            assert_eq!(
-                res.truncated.as_ref().map(|c| c.after.as_str()),
-                after,
-                "limit {limit}"
-            );
+            assert_eq!(res.truncated.as_ref().map(|c| c.after.as_str()), after, "limit {limit}");
         }
     }
 
@@ -687,18 +542,9 @@ mod tests {
     /// (survey R12): a broken sst gives no note.
     #[test]
     fn skips_sst() {
-        let input = Fx {
-            sst_raw: "<sst",
-            ..big_book(3, 2)
-        }
-        .zip();
+        let input = Fx { sst_raw: "<sst", ..big_book(3, 2) }.zip();
         for view in [VIEW_VALUES, VIEW_FORMULAS] {
-            let res = find(
-                &input,
-                &FindRequest { view, ..req("1") },
-                &Options::default(),
-            )
-            .unwrap();
+            let res = find(&input, &FindRequest { view, ..req("1") }, &Options::default()).unwrap();
             assert!(res.notes.is_empty(), "{:?}", res.notes);
         }
     }
@@ -709,24 +555,10 @@ mod tests {
     #[test]
     fn sheets() {
         let input = address_book().zip();
-        let on = |sheet: &str| {
-            find(
-                &input,
-                &FindRequest {
-                    sheet: sheet.into(),
-                    ..req("x")
-                },
-                &Options::default(),
-            )
-        };
+        let on = |sheet: &str| find(&input, &FindRequest { sheet: sheet.into(), ..req("x") }, &Options::default());
         let res = find(&input, &req("Total"), &Options::default()).unwrap();
         assert_eq!(matches(&res), [r#"Budget!A4="Total""#]);
-        assert_eq!(
-            notes(&res, xlsx_model::NOTE_PART),
-            2,
-            "Gone and Broken: {:?}",
-            res.notes
-        );
+        assert_eq!(notes(&res, xlsx_model::NOTE_PART), 2, "Gone and Broken: {:?}", res.notes);
         for (sheet, code) in [
             ("sheet:Gone", cli::CODE_UNREADABLE_TARGET),
             ("sheet:Broken", cli::CODE_UNREADABLE_TARGET),
@@ -735,18 +567,10 @@ mod tests {
         ] {
             let err = on(sheet).err().unwrap();
             let got = err.with_as::<cli::Error, _>(|e| (e.code.to_string(), e.path.to_string()));
-            assert_eq!(
-                got,
-                Some((code.to_string(), "--sheet".to_string())),
-                "{sheet}: {err}"
-            );
+            assert_eq!(got, Some((code.to_string(), "--sheet".to_string())), "{sheet}: {err}");
         }
         let res = on("sheet:Chart1").unwrap();
-        assert!(
-            res.matches.is_empty() && notes(&res, xlsx_model::NOTE_SHEET_KIND) == 1,
-            "{:?}",
-            res.notes
-        );
+        assert!(res.matches.is_empty() && notes(&res, xlsx_model::NOTE_SHEET_KIND) == 1, "{:?}", res.notes);
     }
 
     #[test]
@@ -754,10 +578,7 @@ mod tests {
         let mut bs = new_bitset(65);
         bs.set(0);
         bs.set(64);
-        assert_eq!(
-            [-1, 0, 1, 63, 64, 65, 127, 128, i64::MAX].map(|i| bs.has(i)),
-            [false, true, false, false, true, false, false, false, false]
-        );
+        assert_eq!([-1, 0, 1, 63, 64, 65, 127, 128, i64::MAX].map(|i| bs.has(i)), [false, true, false, false, true, false, false, false, false]);
         assert!(!Bitset::default().has(0));
     }
 }

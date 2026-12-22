@@ -5,8 +5,7 @@ const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?
 pub(crate) const XMLNS: &str = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
 const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 const CT_NS: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
-const PKG_RELS: &str =
-    r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
+const PKG_RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
 
 /// Fx is a fixture workbook.
 #[derive(Clone, Default)]
@@ -42,11 +41,7 @@ pub(crate) struct FxSheet {
 
 /// table is a table part.
 pub(crate) fn table(name: &str, ref_: &str, cols: &[&str]) -> String {
-    let columns: String = cols
-        .iter()
-        .enumerate()
-        .map(|(i, c)| format!(r#"<tableColumn id="{}" name="{c}"/>"#, i + 1))
-        .collect();
+    let columns: String = cols.iter().enumerate().map(|(i, c)| format!(r#"<tableColumn id="{}" name="{c}"/>"#, i + 1)).collect();
     format!(
         r#"{DECL}<table {XMLNS} id="1" name="{name}" displayName="{name}" ref="{ref_}"><autoFilter ref="{ref_}"/><tableColumns count="{}">{columns}</tableColumns></table>"#,
         cols.len()
@@ -57,40 +52,23 @@ impl Fx {
     /// zip is the fixture as a package, its content types first.
     pub(crate) fn zip(&self) -> Vec<u8> {
         let mut parts: Vec<(String, String)> = Vec::new();
-        let mut types = format!(
-            r#"<Override PartName="/xl/workbook.xml" ContentType="{CT_NS}sheet.main+xml"/>"#
-        );
+        let mut types = format!(r#"<Override PartName="/xl/workbook.xml" ContentType="{CT_NS}sheet.main+xml"/>"#);
         let (mut rels, mut sheets) = (String::new(), String::new());
         for (i, sh) in self.sheets.iter().enumerate() {
             let id = i + 1;
-            let state = if sh.state.is_empty() {
-                String::new()
-            } else {
-                format!(r#" state="{}""#, sh.state)
-            };
-            sheets += &format!(
-                r#"<sheet name="{}" sheetId="{id}"{state} r:id="rId{id}"/>"#,
-                sh.name
-            );
-            let kind = if sh.kind == "chartsheet" {
-                "chartsheet"
-            } else {
-                "worksheet"
-            };
+            let state = if sh.state.is_empty() { String::new() } else { format!(r#" state="{}""#, sh.state) };
+            sheets += &format!(r#"<sheet name="{}" sheetId="{id}"{state} r:id="rId{id}"/>"#, sh.name);
+            let kind = if sh.kind == "chartsheet" { "chartsheet" } else { "worksheet" };
             let part = format!("{kind}s/sheet{id}.xml");
-            rels +=
-                &format!(r#"<Relationship Id="rId{id}" Type="{REL_NS}{kind}" Target="{part}"/>"#);
+            rels += &format!(r#"<Relationship Id="rId{id}" Type="{REL_NS}{kind}" Target="{part}"/>"#);
             if sh.kind == "missing" {
                 continue;
             }
-            types +=
-                &format!(r#"<Override PartName="/xl/{part}" ContentType="{CT_NS}{kind}+xml"/>"#);
+            types += &format!(r#"<Override PartName="/xl/{part}" ContentType="{CT_NS}{kind}+xml"/>"#);
             let mut tail = "";
             if !sh.table.is_empty() {
                 tail = r#"<tableParts count="1"><tablePart r:id="rId1"/></tableParts>"#;
-                types += &format!(
-                    r#"<Override PartName="/xl/tables/table{id}.xml" ContentType="{CT_NS}table+xml"/>"#
-                );
+                types += &format!(r#"<Override PartName="/xl/tables/table{id}.xml" ContentType="{CT_NS}table+xml"/>"#);
                 parts.push((
                     format!("xl/worksheets/_rels/sheet{id}.xml.rels"),
                     format!(r#"{DECL}{PKG_RELS}<Relationship Id="rId1" Type="{REL_NS}table" Target="../tables/table{id}.xml"/></Relationships>"#),
@@ -98,26 +76,17 @@ impl Fx {
                 parts.push((format!("xl/tables/table{id}.xml"), sh.table.clone()));
             }
             let body = if sh.kind == "chartsheet" {
-                format!(
-                    r#"{DECL}<chartsheet {XMLNS}><sheetViews><sheetView workbookViewId="0"/></sheetViews></chartsheet>"#
-                )
+                format!(r#"{DECL}<chartsheet {XMLNS}><sheetViews><sheetView workbookViewId="0"/></sheetViews></chartsheet>"#)
             } else if sh.raw.is_empty() {
-                format!(
-                    "{DECL}<worksheet {XMLNS}><sheetData>{}</sheetData>{tail}</worksheet>",
-                    sh.rows
-                )
+                format!("{DECL}<worksheet {XMLNS}><sheetData>{}</sheetData>{tail}</worksheet>", sh.rows)
             } else {
                 sh.raw.clone()
             };
             parts.push((format!("xl/{part}"), body));
         }
         if !self.sst.is_empty() || !self.sst_raw.is_empty() {
-            types += &format!(
-                r#"<Override PartName="/xl/sharedStrings.xml" ContentType="{CT_NS}sharedStrings+xml"/>"#
-            );
-            rels += &format!(
-                r#"<Relationship Id="rIdSst" Type="{REL_NS}sharedStrings" Target="sharedStrings.xml"/>"#
-            );
+            types += &format!(r#"<Override PartName="/xl/sharedStrings.xml" ContentType="{CT_NS}sharedStrings+xml"/>"#);
+            rels += &format!(r#"<Relationship Id="rIdSst" Type="{REL_NS}sharedStrings" Target="sharedStrings.xml"/>"#);
             let body = if self.sst_raw.is_empty() {
                 let items: String = self.sst.iter().map(|s| format!("<si>{s}</si>")).collect();
                 format!("{DECL}<sst {XMLNS}>{items}</sst>")
@@ -126,10 +95,8 @@ impl Fx {
             };
             parts.push(("xl/sharedStrings.xml".into(), body));
         }
-        types +=
-            &format!(r#"<Override PartName="/xl/styles.xml" ContentType="{CT_NS}styles+xml"/>"#);
-        rels +=
-            &format!(r#"<Relationship Id="rIdStyles" Type="{REL_NS}styles" Target="styles.xml"/>"#);
+        types += &format!(r#"<Override PartName="/xl/styles.xml" ContentType="{CT_NS}styles+xml"/>"#);
+        rels += &format!(r#"<Relationship Id="rIdStyles" Type="{REL_NS}styles" Target="styles.xml"/>"#);
         let head = [
             (
                 "[Content_Types].xml",
@@ -139,49 +106,23 @@ impl Fx {
             ),
             (
                 "_rels/.rels",
-                format!(
-                    r#"{DECL}{PKG_RELS}<Relationship Id="rId1" Type="{REL_NS}officeDocument" Target="xl/workbook.xml"/></Relationships>"#
-                ),
+                format!(r#"{DECL}{PKG_RELS}<Relationship Id="rId1" Type="{REL_NS}officeDocument" Target="xl/workbook.xml"/></Relationships>"#),
             ),
-            (
-                "xl/_rels/workbook.xml.rels",
-                format!("{DECL}{PKG_RELS}{rels}</Relationships>"),
-            ),
+            ("xl/_rels/workbook.xml.rels", format!("{DECL}{PKG_RELS}{rels}</Relationships>")),
             ("xl/styles.xml", self.styles()),
-            (
-                "xl/workbook.xml",
-                format!(
-                    "{DECL}<workbook {XMLNS}><sheets>{sheets}</sheets>{}</workbook>",
-                    self.defined_names
-                ),
-            ),
+            ("xl/workbook.xml", format!("{DECL}<workbook {XMLNS}><sheets>{sheets}</sheets>{}</workbook>", self.defined_names)),
         ];
-        let members: Vec<_> = head
-            .map(|(name, body)| (name.to_string(), body))
-            .into_iter()
-            .chain(parts)
-            .map(|(name, body)| opc::ZipMember { name, body })
-            .collect();
+        let members: Vec<_> =
+            head.map(|(name, body)| (name.to_string(), body)).into_iter().chain(parts).map(|(name, body)| opc::ZipMember { name, body }).collect();
         opc::build_zip(&members).unwrap()
     }
 
     fn styles(&self) -> String {
-        let mut formats: String = self
-            .num_fmts
-            .iter()
-            .map(|(id, code)| format!(r#"<numFmt numFmtId="{id}" formatCode="{code}"/>"#))
-            .collect();
+        let mut formats: String = self.num_fmts.iter().map(|(id, code)| format!(r#"<numFmt numFmtId="{id}" formatCode="{code}"/>"#)).collect();
         if !formats.is_empty() {
-            formats = format!(
-                r#"<numFmts count="{}">{formats}</numFmts>"#,
-                self.num_fmts.len()
-            );
+            formats = format!(r#"<numFmts count="{}">{formats}</numFmts>"#, self.num_fmts.len());
         }
-        let xfs = if self.xfs.is_empty() {
-            &[0][..]
-        } else {
-            &self.xfs
-        };
+        let xfs = if self.xfs.is_empty() { &[0][..] } else { &self.xfs };
         let entries: String =
             xfs.iter().map(|id| format!(r#"<xf numFmtId="{id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>"#)).collect();
         format!(
@@ -214,11 +155,7 @@ pub(crate) fn values_book() -> Fx {
         ],
         num_fmts: BTreeMap::from([(164, "[h]:mm"), (165, "yyyy-mm-dd hh:mm")]),
         xfs: vec![0, 14, 22, 21, 164, 165, 10, 49],
-        sheets: vec![FxSheet {
-            name: "Values",
-            rows: rows.into(),
-            ..FxSheet::default()
-        }],
+        sheets: vec![FxSheet { name: "Values", rows: rows.into(), ..FxSheet::default() }],
         ..Fx::default()
     }
 }
@@ -242,45 +179,18 @@ pub(crate) fn address_book() -> Fx {
         r#"<row r="2"><c r="A2" t="inlineStr"><is><t>N</t></is></c><c r="B2"><v>5</v></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>S</t></is></c><c r="B3"><v>7</v></c></row>"#,
         r#"<row r="4"><c r="A4" t="inlineStr"><is><t>Total</t></is></c><c r="B4"><f>SUBTOTAL(109,B2:B3)</f><v>12</v></c></row>"#,
     );
-    let sales = table("Sales", "A1:B4", &["Region", "Amount"]).replacen(
-        r#"ref="A1:B4">"#,
-        r#"ref="A1:B4" totalsRowCount="1">"#,
-        1,
-    );
-    let plain = |name| FxSheet {
-        name,
-        rows: grid.clone(),
-        ..FxSheet::default()
-    };
-    let broken = format!(
-        r#"{DECL}<worksheet {XMLNS}><sheetData><row r="1"><c r="A1"><v>1</v></sheetData></worksheet>"#
-    );
+    let sales = table("Sales", "A1:B4", &["Region", "Amount"]).replacen(r#"ref="A1:B4">"#, r#"ref="A1:B4" totalsRowCount="1">"#, 1);
+    let plain = |name| FxSheet { name, rows: grid.clone(), ..FxSheet::default() };
+    let broken = format!(r#"{DECL}<worksheet {XMLNS}><sheetData><row r="1"><c r="A1"><v>1</v></sheetData></worksheet>"#);
     Fx {
         sheets: vec![
-            FxSheet {
-                name: "Budget",
-                rows: budget.into(),
-                table: sales,
-                ..FxSheet::default()
-            },
+            FxSheet { name: "Budget", rows: budget.into(), table: sales, ..FxSheet::default() },
             plain("Q1 Budget"),
             plain("Bob's"),
             plain("2024"),
-            FxSheet {
-                name: "Chart1",
-                kind: "chartsheet",
-                ..FxSheet::default()
-            },
-            FxSheet {
-                name: "Gone",
-                kind: "missing",
-                ..FxSheet::default()
-            },
-            FxSheet {
-                name: "Broken",
-                raw: broken,
-                ..FxSheet::default()
-            },
+            FxSheet { name: "Chart1", kind: "chartsheet", ..FxSheet::default() },
+            FxSheet { name: "Gone", kind: "missing", ..FxSheet::default() },
+            FxSheet { name: "Broken", raw: broken, ..FxSheet::default() },
         ],
         defined_names: concat!(
             r#"<definedNames><definedName name="Const" hidden="1">0.5</definedName><definedName name="Local" localSheetId="0">Budget!$B$2:$B$3</definedName>"#,
@@ -298,20 +208,9 @@ pub(crate) fn big_book(rows: i64, cols: i64) -> Fx {
     for r in 1..=rows {
         out += &format!(r#"<row r="{r}">"#);
         for c in 1..=cols {
-            out += &format!(
-                r#"<c r="{}{r}"><v>{}</v></c>"#,
-                xlsx_formula::column_name(c),
-                r * 100 + c
-            );
+            out += &format!(r#"<c r="{}{r}"><v>{}</v></c>"#, xlsx_formula::column_name(c), r * 100 + c);
         }
         out += "</row>";
     }
-    Fx {
-        sheets: vec![FxSheet {
-            name: "Big",
-            rows: out,
-            ..FxSheet::default()
-        }],
-        ..Fx::default()
-    }
+    Fx { sheets: vec![FxSheet { name: "Big", rows: out, ..FxSheet::default() }], ..Fx::default() }
 }

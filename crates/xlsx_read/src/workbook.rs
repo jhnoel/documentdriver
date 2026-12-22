@@ -43,12 +43,7 @@ fn summary(b: &Book) -> Result<WorkbookResult> {
     for sh in &b.sheets {
         let id = xlsx_model::sheet_id(&sh.name);
         let note = |reason: &str| b.notes.add(xlsx_model::NOTE_SHEET, &id, reason);
-        let mut se = SheetEntry {
-            id: id.clone(),
-            name: sh.name.clone(),
-            state: state_name(&sh.state),
-            ..SheetEntry::default()
-        };
+        let mut se = SheetEntry { id: id.clone(), name: sh.name.clone(), state: state_name(&sh.state), ..SheetEntry::default() };
         match sh.kind {
             SheetKind::Worksheet => match b.sheet_text(sh) {
                 Err(_) => note("the worksheet cannot be read"),
@@ -67,12 +62,7 @@ fn summary(b: &Book) -> Result<WorkbookResult> {
                             if !ok {
                                 note("the frozen pane does not parse");
                             } else if frozen {
-                                se.freeze = xlsx_formula::FormulaCell {
-                                    row: c.row,
-                                    col: c.col,
-                                    ..Default::default()
-                                }
-                                .string();
+                                se.freeze = xlsx_formula::FormulaCell { row: c.row, col: c.col, ..Default::default() }.string();
                             }
                         }
                     }
@@ -107,11 +97,7 @@ fn summary(b: &Book) -> Result<WorkbookResult> {
         };
         match n.local {
             -1 => ne.scope = "workbook".to_string(),
-            -2 => b.notes.add(
-                xlsx_model::NOTE_NAME,
-                &format!("name:{}", n.name),
-                "the name's sheet scope does not exist",
-            ),
+            -2 => b.notes.add(xlsx_model::NOTE_NAME, &format!("name:{}", n.name), "the name's sheet scope does not exist"),
             _ => ne.scope = b.sheet_of(n),
         }
         res.names.push(ne);
