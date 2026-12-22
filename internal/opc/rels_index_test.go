@@ -59,3 +59,43 @@ func TestRelsGetIndex(t *testing.T) {
 		t.Errorf("after removing r3: %s", got)
 	}
 }
+
+// TestRelsGetMissing: a lookup of an id the part does not have leaves
+// the index as it is while the part is as parsed, and after the first
+// change of each kind, made through Rels or on the tree, a lookup finds
+// what a scan finds.
+func TestRelsGetMissing(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(r *Rels) error
+		id     string
+		want   bool
+	}{
+		"add":            {func(r *Rels) error { _, err := r.Add("urn:t", "new.xml", false); return err }, "rId1", true},
+		"rename":         {func(r *Rels) error { return r.elements()[1].SetAttr("Id", "r9") }, "r9", true},
+		"rename, old id": {func(r *Rels) error { return r.elements()[1].SetAttr("Id", "r9") }, "r2", false},
+		"remove":         {func(r *Rels) error { r.Remove("r2"); return nil }, "r2", false},
+		"remove on tree": {func(r *Rels) error { return r.elements()[1].Remove() }, "r2", false},
+	} {
+		p := reachPackage(t, false)
+		rels, err := p.Rels("/x/a.xml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := rels.Get("r9"); ok {
+			t.Fatalf("%s: the fixture has r9", name)
+		}
+		rels.byID["mark"] = nil
+		_, found := rels.Get("rId1")
+		if _, kept := rels.byID["mark"]; found || !kept {
+			t.Errorf("%s: a second missing id rebuilt the index", name)
+		}
+		if err := c.change(rels); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 { // from a new index, then from the one built
+			if _, ok := rels.Get(c.id); ok != c.want {
+				t.Errorf("%s: Get(%s) = %v, want %v", name, c.id, ok, c.want)
+			}
+		}
+	}
+}

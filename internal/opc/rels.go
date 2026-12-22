@@ -141,8 +141,10 @@ func (r *Rels) Get(id string) (Relationship, bool) {
 
 // lookup returns the first Relationship element with the given id, or
 // nil. It answers from the id index when the indexed element is still a
-// child of the root with that id, and otherwise rebuilds the index, so
-// n lookups on an unchanged part cost one scan instead of n.
+// child of the root with that id, or when the part is as parsed, which it
+// was when the index was built then, and otherwise rebuilds the index, so
+// n lookups on an unchanged part cost one scan instead of n, whether they
+// find their id or not.
 func (r *Rels) lookup(id string) *tree.Node {
 	if r.doc == nil {
 		return nil
@@ -151,6 +153,9 @@ func (r *Rels) lookup(id string) *tree.Node {
 		if v, _ := e.Attr("Id"); v == id {
 			return e
 		}
+	}
+	if r.byID != nil && !r.doc.Modified() {
+		return nil // no edit since the index was built: the id is not there
 	}
 	r.byID = map[string]*tree.Node{}
 	for _, e := range r.elements() {
