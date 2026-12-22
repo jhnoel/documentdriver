@@ -685,8 +685,10 @@ pub(crate) fn isolate_object(h: &ooxml_edit::Handle, obj: Node) -> std::result::
 /// equations go into the author's w:del, a complex field's character
 /// and code runs with its result (a field not kept goes whole, and
 /// model.Placeholders refuses a paragraph holding part of one);
-/// hyperlinks, fields, smart tags, custom XML and bidi wrappers are
-/// descended into; a content control,
+/// hyperlinks, fields, smart tags, custom XML, bidi wrappers and the
+/// author's own pending insertions (replaceBlocker refuses another's) are
+/// descended into, and what an insertion holds is removed, not marked
+/// (revise.Reviser.Delete); a content control,
 /// ruby, alternate content or unknown element (a placeholder delete
 /// lists) is removed outright, which track mode refused beforehand.
 /// Markers and properties stay. Directly, a wrapper holding no kept node
@@ -704,7 +706,7 @@ pub(crate) fn delete_live(env: &Env, h: &Rc<ooxml_edit::Handle>, c: Node, keep: 
                     continue;
                 }
                 env.reviser().delete(h, &[n])?;
-            } else if ["hyperlink", "fldSimple", "smartTag", "customXml", "dir", "bdo"].iter().any(|local| is_w(n, local)) {
+            } else if ["hyperlink", "fldSimple", "smartTag", "customXml", "dir", "bdo", "ins"].iter().any(|local| is_w(n, local)) {
                 if env.mode.0 == MODE_DIRECT && !holds_any(n, keep) && !into.is_some_and(|into| within(into, n)) {
                     // Directly, the wrapper goes with its content; its markers
                     // (a bookmark inside a link) and content outside a run
@@ -821,7 +823,7 @@ pub(crate) fn replace_paragraph_properties(env: &Env, h: &Rc<ooxml_edit::Handle>
         }
         Ok(())
     })?;
-    Ok(())
+    env.sync_adoption(h.part(), p)
 }
 
 /// heldStyle returns the style id paragraph p's own w:pStyle names, or

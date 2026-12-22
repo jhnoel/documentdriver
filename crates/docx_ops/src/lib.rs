@@ -15,6 +15,7 @@
 //! CLI does not read TOML.
 #![forbid(unsafe_code)]
 
+mod adoption_sync;
 mod addresses;
 mod body_paragraph;
 mod build;

@@ -21,6 +21,7 @@ use create::*;
 use find::*;
 use flags::*;
 use hazards::*;
+pub use help::op_docs;
 use help::*;
 use read::*;
 use values::*;
