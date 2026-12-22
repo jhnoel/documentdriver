@@ -50,6 +50,54 @@ pub fn build_segments(p: Node) -> Vec<Segment> {
     out
 }
 
+/// segments_between reads part of paragraph p: the segments after leaf after
+/// (from p's start without it) to the end of the first element, met walking on
+/// and out from there, that holds leaf until (to p's end without it), with the
+/// element. off is the all-view offset of the first one. It is None where the
+/// part cannot be read alone: either leaf lies in an mc:AlternateContent, or
+/// until does not follow after.
+pub fn segments_between(
+    p: Node,
+    after: Option<Node>,
+    until: Option<Node>,
+    mut off: i64,
+) -> Option<(Vec<Segment>, Option<Node>)> {
+    let above = |n: Node| std::iter::successors(Some(n), |a| a.parent()).take_while(|&a| a != p);
+    if [after, until]
+        .into_iter()
+        .flatten()
+        .any(|leaf| above(leaf).skip(1).any(|a| is_local(a, "AlternateContent")))
+    {
+        return None;
+    }
+    let mut out = Vec::new();
+    let (mut parent, mut next) = match after {
+        Some(leaf) => (leaf.parent()?, leaf.next_sibling()),
+        None => (p, p.first_child()),
+    };
+    loop {
+        let wrapper = above(parent).find(|&a| is_rev_ins(a) || is_rev_del(a));
+        let wrap = match wrapper {
+            Some(w) if is_rev_ins(w) => RevWrap::WrapIns,
+            Some(_) => RevWrap::WrapDel,
+            None => RevWrap::WrapNone,
+        };
+        let in_run = is_w(parent, "r");
+        while let Some(c) = next {
+            collect_segment(c, wrapper, wrap, in_run, &mut off, &mut out);
+            if until.is_some_and(|leaf| within(leaf, c)) {
+                return Some((out, Some(c)));
+            }
+            next = c.next_sibling();
+        }
+        if parent == p {
+            return until.is_none().then_some((out, None));
+        }
+        next = parent.next_sibling();
+        parent = parent.parent()?;
+    }
+}
+
 /// collectSegments appends the segments of n's children to out, advancing
 /// off by rune counts; inRun says whether n is a run.
 pub(crate) fn collect_segments(
@@ -61,50 +109,63 @@ pub(crate) fn collect_segments(
     out: &mut Vec<Segment>,
 ) {
     for c in n.children_seq() {
-        let s = shown_as(c, in_run);
-        match s {
-            Shown::ShownRun => collect_segments(c, wrapper, wrap, true, off, out),
-            Shown::ShownContent => {
-                if is_rev_ins(c) {
-                    collect_segments(c, Some(c), RevWrap::WrapIns, false, off, out);
-                } else if is_rev_del(c) {
-                    collect_segments(c, Some(c), RevWrap::WrapDel, false, off, out);
-                } else {
-                    collect_segments(c, wrapper, wrap, false, off, out);
-                }
+        collect_segment(c, wrapper, wrap, in_run, off, out);
+    }
+}
+
+/// collect_segment appends the segments of c to out, a child of a run
+/// (in_run) or of other paragraph content.
+fn collect_segment(
+    c: Node,
+    wrapper: Option<Node>,
+    wrap: RevWrap,
+    in_run: bool,
+    off: &mut i64,
+    out: &mut Vec<Segment>,
+) {
+    let s = shown_as(c, in_run);
+    match s {
+        Shown::ShownRun => collect_segments(c, wrapper, wrap, true, off, out),
+        Shown::ShownContent => {
+            if is_rev_ins(c) {
+                collect_segments(c, Some(c), RevWrap::WrapIns, false, off, out);
+            } else if is_rev_del(c) {
+                collect_segments(c, Some(c), RevWrap::WrapDel, false, off, out);
+            } else {
+                collect_segments(c, wrapper, wrap, false, off, out);
             }
-            Shown::ShownBranch => {
-                if let Some(b) = alternate_content_branch(c) {
-                    collect_segments(b, wrapper, wrap, false, off, out);
-                }
+        }
+        Shown::ShownBranch => {
+            if let Some(b) = alternate_content_branch(c) {
+                collect_segments(b, wrapper, wrap, false, off, out);
             }
-            Shown::ShownStray => out.push(Segment {
-                text: Cow::Borrowed(""),
+        }
+        Shown::ShownStray => out.push(Segment {
+            text: Cow::Borrowed(""),
+            leaf: c,
+            run: enclosing_run(c),
+            wrapper,
+            wrap,
+            start: *off,
+            end: *off,
+            stray: true,
+        }),
+        Shown::ShownText | Shown::ShownDeleted | Shown::ShownChar | Shown::ShownObject => {
+            let text = s.text(c);
+            let n = text.chars().count() as i64;
+            out.push(Segment {
+                text,
                 leaf: c,
                 run: enclosing_run(c),
                 wrapper,
                 wrap,
                 start: *off,
-                end: *off,
-                stray: true,
-            }),
-            Shown::ShownText | Shown::ShownDeleted | Shown::ShownChar | Shown::ShownObject => {
-                let text = s.text(c);
-                let n = text.chars().count() as i64;
-                out.push(Segment {
-                    text,
-                    leaf: c,
-                    run: enclosing_run(c),
-                    wrapper,
-                    wrap,
-                    start: *off,
-                    end: *off + n,
-                    stray: false,
-                });
-                *off += n;
-            }
-            Shown::ShownNot => {}
+                end: *off + n,
+                stray: false,
+            });
+            *off += n;
         }
+        Shown::ShownNot => {}
     }
 }
 

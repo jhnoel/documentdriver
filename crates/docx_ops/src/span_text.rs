@@ -293,7 +293,7 @@ impl Env {
         t: &TextTarget,
         edits: &[TextEditInner],
     ) -> std::result::Result<(), gostd::Error> {
-        let mut para = docx_span::read(t.p);
+        let para = docx_span::read(t.p);
         let current: Vec<char> = para.text(docx_model::View::Current).chars().collect();
         let mut live: Vec<&TextEditInner> = edits
             .iter()
@@ -311,32 +311,32 @@ impl Env {
         } else {
             Vec::new()
         };
+        let mut reading = docx_span::Reading::new(para);
         for e in &live {
+            let para = reading.window(docx_model::View::Current, e.cs, e.ce);
             let s = selection_of(&para, e);
-            para = self.check_selection(t, para, &comments, s, &e.sel)?;
+            reading.put(self.check_selection(t, para, &comments, s, &e.sel)?);
         }
         gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
         for e in live {
-            self.replace_range(t, e)?;
+            self.replace_range(t, &mut reading, e)?;
         }
         Ok(())
     }
 
     /// replaceRange applies one edit: the word diff between the selected text
     /// and with, each change a tracked deletion and insertion (right to left).
+    /// reading is kept as the paragraph stands.
     pub(crate) fn replace_range(
         &self,
         t: &TextTarget,
+        reading: &mut docx_span::Reading,
         e: &TextEditInner,
     ) -> std::result::Result<(), gostd::Error> {
         let (id, field) = (&t.id, &e.field);
-        let para = docx_span::read(t.p);
-        let old: Vec<char> = para
-            .text(docx_model::View::Current)
-            .chars()
-            .skip(e.cs as usize)
-            .take((e.ce - e.cs) as usize)
-            .collect();
+        let para = reading.window(docx_model::View::Current, e.cs, e.ce);
+        let old = para.chars(docx_model::View::Current, e.cs, e.ce);
+        reading.put(para);
         let repl: Vec<char> = e.with.chars().collect();
         let changes = match docx_span::word_diff(&old, &repl) {
             Err(err) if err.is(&docx_span::err_diff_too_large()) => vec![docx_span::Change {
@@ -367,19 +367,9 @@ impl Env {
                 ));
             }
         }
-        // The first change takes the paragraph as read above; each later one
-        // reads it as the one before left it.
-        let mut para = Some(para);
         for c in changes.iter().rev() {
             let text: String = repl[c.c as usize..c.d as usize].iter().collect();
-            self.change(
-                t,
-                para.take().unwrap_or_else(|| docx_span::read(t.p)),
-                e.cs + c.a,
-                e.cs + c.b,
-                &text,
-                &e.sel,
-            )?;
+            self.change(t, reading, e.cs + c.a, e.cs + c.b, &text, &e.sel)?;
         }
         Ok(())
     }
@@ -391,16 +381,17 @@ impl Env {
     /// gives "<b>words</b>"). Replacing, the text goes where the first
     /// replaced character was: after the replaced characters that share its
     /// hyperlink, inside that hyperlink when it has one (firstCharacterRange,
-    /// rulings B8). para is the reading of the paragraph as it stands.
+    /// rulings B8). reading is kept as the paragraph stands.
     pub(crate) fn change(
         &self,
         t: &TextTarget,
-        para: docx_span::Para,
+        reading: &mut docx_span::Reading,
         a: i64,
         b: i64,
         text: &str,
         field: &str,
     ) -> std::result::Result<(), gostd::Error> {
+        let para = reading.window(docx_model::View::Current, a, b);
         let like = typing_r_pr(&para, a, a < b);
         let (point, link, join) = if a < b {
             let s = para.select(docx_model::View::Current, a, b)?;
@@ -431,14 +422,17 @@ impl Env {
                 },
             );
             self.reviser().delete_units(&t.h, &iso.units)?;
+            reading.renew(cut, s);
             (end - own_before, link, own == s.end - s.start)
         } else {
-            (para.point(docx_model::View::Current, a)?, None, true)
+            let point = para.point(docx_model::View::Current, a)?;
+            reading.put(para);
+            (point, None, true)
         };
         if text.is_empty() {
             return Ok(());
         }
-        self.insert_text(t, point, link, text, like, join, field)
+        self.insert_text(t, reading, point, link, text, like, join, field)
     }
 }
 
@@ -474,9 +468,8 @@ pub(crate) fn own_chars(env: &Env, para: &docx_span::Para, s: docx_span::Span) -
 /// annotation (w:rt) never gives them: its ruby's base text does
 /// (rubyBaseRPr).
 pub(crate) fn typing_r_pr(para: &docx_span::Para, a: i64, replacing: bool) -> Option<Node> {
-    let to = para.offsets(docx_model::View::Current);
     let i = if replacing { a } else { beside_text(para, a) };
-    let at = *usize::try_from(i).ok().and_then(|i| to.get(i))?;
+    let at = para.offset(docx_model::View::Current, i)?;
     let s = para.segs.iter().find(|s| s.start <= at && at < s.end)?;
     let run = s.run?;
     if let Some(rt) = enclosing_w(run, para.node, "rt") {
@@ -490,17 +483,13 @@ pub(crate) fn typing_r_pr(para: &docx_span::Para, a: i64, replacing: bool) -> Op
 /// else the nearest after it, else the one just before (or after) a;
 /// -1 for an empty paragraph.
 pub(crate) fn beside_text(para: &docx_span::Para, a: i64) -> i64 {
-    let text: Vec<char> = para.text(docx_model::View::Current).chars().collect();
-    let (len, at) = (text.len() as i64, a as usize);
-    if let Some(i) = text[..at].iter().rposition(|c| *c != '\n') {
-        return i as i64;
-    }
-    if let Some(i) = text[at..].iter().position(|c| *c != '\n') {
-        return (at + i) as i64;
+    let current = docx_model::View::Current;
+    if let Some(i) = para.beside(current, a, &|c| c != '\n') {
+        return i;
     }
     if a > 0 {
         a - 1
-    } else if a < len {
+    } else if para.offset(current, a).is_some() {
         a
     } else {
         -1
@@ -675,11 +664,12 @@ impl Env {
     /// properties, nil for none; a pending format change is not copied), and
     /// records it (Reviser.InsertPlaced; join lets it extend the author's own
     /// insertion beside it). stay is placement's: a hyperlink the run goes
-    /// into, or nil.
+    /// into, or nil. reading is kept as the paragraph stands.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn insert_text(
         &self,
         t: &TextTarget,
+        reading: &mut docx_span::Reading,
         off: i64,
         stay: impl Into<Option<Node>>,
         text: &str,
@@ -689,6 +679,7 @@ impl Env {
     ) -> std::result::Result<(), gostd::Error> {
         self.insert_runs(
             t,
+            reading,
             off,
             stay,
             &[RunPiece {
@@ -717,10 +708,12 @@ impl Env {
     /// insertion (Reviser.InsertPlaced; join lets it extend the author's own
     /// insertion beside it). An insertion point that cannot be isolated is
     /// refused at field, the field that placed it. stay is placement's.
+    /// reading is kept as the paragraph stands.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn insert_runs(
         &self,
         t: &TextTarget,
+        reading: &mut docx_span::Reading,
         off: i64,
         stay: impl Into<Option<Node>>,
         pieces: &[RunPiece],
@@ -734,8 +727,13 @@ impl Env {
             start: off,
             end: off,
         };
-        let (_, para) = docx_span::isolate_from(&t.h, docx_span::read(t.p), point, Some(&*t.ids))
-            .map_err(|err| {
+        let (_, para) = docx_span::isolate_from(
+            &t.h,
+            reading.window(docx_model::View::All, off, off),
+            point,
+            Some(&*t.ids),
+        )
+        .map_err(|err| {
             refuse_at(
                 "operation_failed",
                 field,
@@ -780,6 +778,7 @@ impl Env {
             runs.push(run);
         }
         self.reviser().insert_placed(&t.h, &runs, join)?;
+        reading.renew(para, point);
         Ok(())
     }
 }

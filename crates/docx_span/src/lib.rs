@@ -37,9 +37,11 @@
 mod blocker;
 mod diff;
 mod isolate;
+mod reading;
 mod select;
 
 pub use blocker::*;
 pub use diff::*;
 pub use isolate::*;
+pub use reading::*;
 pub use select::*;

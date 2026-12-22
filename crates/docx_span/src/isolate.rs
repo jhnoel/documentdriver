@@ -71,8 +71,8 @@ pub fn isolate(h: &Handle, s: Span, ids: Ids) -> std::result::Result<Isolated, g
 }
 
 /// isolate_from is isolate given para, the reading of the paragraph as it
-/// stands, and returns the reading after it: para itself when nothing had
-/// to be split.
+/// stands, or of the part of it around s (Reading::window), and returns the
+/// reading after it: a split changes only the segments of its run.
 pub fn isolate_from(
     h: &Handle,
     mut para: Para,
@@ -87,13 +87,12 @@ pub fn isolate_from(
     // Every refusal is found before anything changes.
     mixed(&para, s)?;
     for dry in [true, false] {
-        if cut(h, ids, &para, s.end, true, dry)? {
-            para = read(s.para);
-        }
-        if !s.empty() && cut(h, ids, &para, s.start, false, dry)? {
-            para = read(s.para);
+        cut(h, ids, &mut para, s.end, true, dry)?;
+        if !s.empty() {
+            cut(h, ids, &mut para, s.start, false, dry)?;
         }
     }
+    para.check();
     let units = if s.empty() {
         Vec::new()
     } else {
@@ -105,27 +104,40 @@ pub fn isolate_from(
 /// cut makes all-view offset off a run boundary. end says which side is
 /// the span's inside: the characters before off (an end) or after it (a
 /// start); markers at off go to the other side. para is the paragraph as
-/// it stands; cut reports whether it changed it, so para must be read again.
-/// With dry set it only checks that the split is possible.
+/// it stands, and is kept so. With dry set it only checks that the split is
+/// possible.
 pub(crate) fn cut(
     h: &Handle,
     ids: Ids,
-    para: &Para,
+    para: &mut Para,
     off: i64,
     end: bool,
     dry: bool,
-) -> std::result::Result<bool, gostd::Error> {
-    let (p, segs) = (para.node, &para.segs);
-    if let Some(s) = segs.iter().find(|s| s.start < off && off < s.end) {
-        return split_inside(h, ids, p, s, off, dry);
+) -> std::result::Result<(), gostd::Error> {
+    let segs = &para.segs;
+    if let Some(i) = segs.iter().position(|s| s.start < off && off < s.end) {
+        return split_inside(h, ids, para, i, off, dry);
     }
-    let before = segs.iter().rfind(|s| s.start < s.end && s.end == off);
-    let after = segs.iter().find(|s| s.start < s.end && s.start == off);
+    let before = segs.iter().rposition(|s| s.start < s.end && s.end == off);
+    let after = segs.iter().position(|s| s.start < s.end && s.start == off);
     match (before, after) {
-        (Some(s), _) if end => split_around(h, ids, p, s, true, dry),
-        (_, Some(s)) => split_around(h, ids, p, s, false, dry),
-        (Some(s), None) => split_around(h, ids, p, s, true, dry),
-        (None, None) => Ok(false),
+        (Some(i), _) if end => split_around(h, ids, para, i, true, dry),
+        (_, Some(i)) => split_around(h, ids, para, i, false, dry),
+        (Some(i), None) => split_around(h, ids, para, i, true, dry),
+        (None, None) => Ok(()),
+    }
+}
+
+/// take_run gives the segments from index from on that lie in right, the new
+/// second half of run, their new run.
+fn take_run(segs: &mut [Segment], from: usize, run: Node, right: Node) {
+    for s in segs[from..]
+        .iter_mut()
+        .take_while(|s| docx_model::within(s.leaf, right))
+    {
+        if s.run == Some(run) {
+            s.run = Some(right);
+        }
     }
 }
 
@@ -167,25 +179,25 @@ pub(crate) fn in_alternate(n: Node, top: Node) -> bool {
     above(n, top).any(|a| docx_model::is_local(a, "AlternateContent"))
 }
 
-/// splitAround splits leaf s's run right after the run child holding it
-/// (after) or right before it, when the run holds other content on that
-/// side. A leaf outside any run (an equation) is already a boundary. It
-/// reports whether it split the run.
+/// splitAround splits the run of para's segment seg right after the run child
+/// holding it (after) or right before it, when the run holds other content on
+/// that side. A leaf outside any run (an equation) is already a boundary.
 pub(crate) fn split_around(
     h: &Handle,
     ids: Ids,
-    p: Node,
-    s: &Segment,
+    para: &mut Para,
+    seg: usize,
     after: bool,
     dry: bool,
-) -> std::result::Result<bool, gostd::Error> {
+) -> std::result::Result<(), gostd::Error> {
+    let s = &para.segs[seg];
     let Some(run) = s.run else {
-        return Ok(false);
+        return Ok(());
     };
     let child = run_child(run, s.leaf);
     let kids = run.children();
     let Some(i) = kids.iter().position(|&k| Some(k) == child) else {
-        return Ok(false);
+        return Ok(());
     };
     let (rest, at) = if after {
         (&kids[i + 1..], i + 1)
@@ -196,29 +208,31 @@ pub(crate) fn split_around(
         .iter()
         .any(|&c| docx_model::is_element(c) && !is_r_pr(c))
     {
-        return Ok(false);
+        return Ok(());
     }
-    splittable(run, p, at)?;
+    splittable(run, para.node, at)?;
     if dry {
-        return Ok(false);
+        return Ok(());
     }
     let right = h.split_at(run, at as i64, Some(&mut is_r_pr))?;
     renumber_copy(h, ids, right)?;
-    Ok(true)
+    take_run(&mut para.segs, seg + usize::from(after), run, right);
+    Ok(())
 }
 
-/// splitInside splits text leaf s at all-view offset off, then its run
-/// between the halves. A leaf outside a run is stray, with no offsets
-/// (model.BuildSegments), or a one-character equation: never split. It
-/// reports whether it split them.
+/// splitInside splits the text leaf of para's segment seg at all-view offset
+/// off, then its run between the halves. A leaf outside a run is stray, with
+/// no offsets (model.BuildSegments), or a one-character equation: never
+/// split.
 pub(crate) fn split_inside(
     h: &Handle,
     ids: Ids,
-    p: Node,
-    s: &Segment,
+    para: &mut Para,
+    seg: usize,
     off: i64,
     dry: bool,
-) -> std::result::Result<bool, gostd::Error> {
+) -> std::result::Result<(), gostd::Error> {
+    let (p, s) = (para.node, &para.segs[seg]);
     if in_alternate(s.leaf, p) {
         return Err(err_alternate_content());
     }
@@ -234,7 +248,7 @@ pub(crate) fn split_inside(
     // The run splits right after the leaf's left half.
     splittable(run, p, index_in_run(s.leaf) + 1)?;
     if dry {
-        return Ok(false);
+        return Ok(());
     }
     let b: usize = s
         .text
@@ -242,13 +256,26 @@ pub(crate) fn split_inside(
         .take((off - s.start) as usize)
         .map(char::len_utf8)
         .sum();
-    let right = h.split_text(s.leaf, b as i64)?;
-    for half in [s.leaf, right] {
+    let leaf = s.leaf;
+    let right = h.split_text(leaf, b as i64)?;
+    for half in [leaf, right] {
         preserve_space(h, half)?;
     }
     let half = h.split_at(run, index_in_run(right) as i64, Some(&mut is_r_pr))?;
     renumber_copy(h, ids, half)?;
-    Ok(true)
+    let shown = para.shown[seg];
+    let left = &mut para.segs[seg];
+    let rest = Segment {
+        text: docx_model::text_content(right),
+        leaf: right,
+        start: off,
+        ..left.clone()
+    };
+    (left.text, left.end) = (docx_model::text_content(leaf), off);
+    para.segs.insert(seg + 1, rest);
+    para.shown.insert(seg + 1, shown);
+    take_run(&mut para.segs, seg + 1, run, half);
+    Ok(())
 }
 
 /// preserveSpace marks a text half whose text starts or ends with white
@@ -315,19 +342,37 @@ pub fn holds_stray(p: &Para, s: Span) -> bool {
         .any(|g| g.stray && s.start < g.start && g.start < s.end)
 }
 
-/// collect_units appends to ents, in document order, the maximal elements
-/// from from to its sibling to (None: the last one) that are wholly inside
-/// the span, or hold no character (true). parted has each element that
-/// holds a character of the span, and whether it holds one outside it too.
+/// Held is an element that holds a character of a span: its first and last
+/// children that do, and whether it holds characters before the span and
+/// after it too.
+#[derive(Clone, Copy, Default)]
+struct Held {
+    kids: Option<(Node, Node)>,
+    before: bool,
+    after: bool,
+}
+
+/// collect_units appends to ents, in document order, the maximal elements in
+/// n that are wholly inside the span, or hold no character (true). held has
+/// each element that holds a character of the span, n among them. What stands
+/// before the span's first character or after its last may be left out.
 fn collect_units(
-    from: Option<Node>,
-    to: Option<Node>,
-    parted: &HashMap<Node, bool>,
+    n: Node,
+    held: &HashMap<Node, Held>,
     ents: &mut Vec<(Node, bool)>,
 ) -> std::result::Result<(), gostd::Error> {
-    let mut next = from;
+    let Some(Held {
+        kids: Some((first, last)),
+        before,
+        after,
+    }) = held.get(&n).copied()
+    else {
+        return Ok(());
+    };
+    // With characters before the span n holds its first one.
+    let mut next = if before { Some(first) } else { n.first_child() };
     while let Some(c) = next {
-        next = if Some(c) == to {
+        next = if after && c == last {
             None
         } else {
             c.next_sibling()
@@ -339,14 +384,14 @@ fn collect_units(
         if kind == LeafKind::KindProps || kind == LeafKind::KindStory {
             continue;
         }
-        match parted.get(&c) {
+        match held.get(&c) {
             None => ents.push((c, true)),
-            Some(false) => ents.push((c, false)),
-            Some(true) if docx_model::is_local(c, "AlternateContent") => {
+            Some(h) if !h.before && !h.after => ents.push((c, false)),
+            Some(_) if docx_model::is_local(c, "AlternateContent") => {
                 return Err(err_alternate_content());
             }
-            Some(true) if kind == LeafKind::KindUnknown => return Err(err_unknown()),
-            Some(true) => collect_units(c.first_child(), None, parted, ents)?,
+            Some(_) if kind == LeafKind::KindUnknown => return Err(err_unknown()),
+            Some(_) => collect_units(c, held, ents)?,
         }
     }
     Ok(())
@@ -356,38 +401,44 @@ fn collect_units(
 /// paragraph.
 pub(crate) fn units_of(p: &Para, s: Span) -> std::result::Result<Vec<Node>, gostd::Error> {
     let inside = |g: &Segment| g.start >= s.start && g.end <= s.end;
-    let path = |g: &Segment| std::iter::once(g.leaf).chain(above(g.leaf, p.node));
-    // Each element on the way from the paragraph to a character of the span,
-    // and whether it holds a character outside it too. The span's characters
-    // are consecutive, so an element that holds none of them and lies between
-    // two of them holds no character at all.
-    let mut parted: HashMap<Node, bool> = HashMap::new();
-    // The paragraph's children that hold the span's ends.
-    let (mut first, mut last) = (None, None);
+    let path = |g: &Segment| std::iter::successors(Some(g.leaf), |a| a.parent());
+    // The elements on the way from the paragraph, it included, to a character
+    // of the span. The span's characters are consecutive, so an element that
+    // holds none of them and lies between two of them holds no character at
+    // all.
+    let mut held: HashMap<Node, Held> = HashMap::new();
     for g in p.segs.iter().filter(|g| g.start != g.end && inside(g)) {
+        let mut kid = None;
         for a in path(g) {
-            if parted.contains_key(&a) {
+            let known = held.contains_key(&a);
+            let h = held.entry(a).or_default();
+            if let Some(k) = kid {
+                h.kids = Some((h.kids.map_or(k, |(first, _)| first), k));
+            }
+            if known || a == p.node {
                 break;
             }
-            parted.insert(a, false);
-            if a.parent() == Some(p.node) {
-                last = Some(a);
-                first = first.or(last);
-            }
+            kid = Some(a);
         }
     }
-    if first.is_none() {
+    if held.is_empty() {
         return Ok(Vec::new());
     }
+    // Of the paragraph only the children from the first to the last that hold a
+    // character of the span are looked at.
+    if let Some(h) = held.get_mut(&p.node) {
+        (h.before, h.after) = (true, true);
+    }
     for g in p.segs.iter().filter(|g| g.start != g.end && !inside(g)) {
-        for a in path(g) {
-            if let Some(out) = parted.get_mut(&a) {
-                *out = true;
+        for a in path(g).take_while(|&a| a != p.node) {
+            if let Some(h) = held.get_mut(&a) {
+                h.before |= g.start < s.start;
+                h.after |= g.start >= s.start;
             }
         }
     }
     let mut ents = Vec::new();
-    collect_units(first, last, &parted, &mut ents)?;
+    collect_units(p.node, &held, &mut ents)?;
     // The zero-width elements before the first unit and after the last stay
     // outside.
     let Some(first) = ents.iter().position(|&(_, zero)| !zero) else {

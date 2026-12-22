@@ -126,6 +126,7 @@ impl Env {
                 note: Some(note),
             });
         }
-        self.insert_runs(t, off, None, &runs, like, true, field)
+        let mut reading = docx_span::Reading::new(docx_span::read(t.p));
+        self.insert_runs(t, &mut reading, off, None, &runs, like, true, field)
     }
 }
