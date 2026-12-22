@@ -181,9 +181,7 @@ impl FormatText {
                 runs.push(run);
             }
         }
-        let Some(h) = &t.h else {
-            return Err(gostd::errors::new("text.format: the paragraph has no region"));
-        };
+        let h = &t.h;
         for run in runs {
             let ch = changes(run, &want);
             if ch.is_empty() {

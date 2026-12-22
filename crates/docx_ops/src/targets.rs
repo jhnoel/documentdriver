@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use cli::Encoded;
 
 /// ParagraphTargets retains the input shape for canonical JSON and diagnostics.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -18,25 +14,33 @@ pub struct ParagraphTargets {
     pub origins: Vec<i64>,
 }
 
-impl Encoder for ParagraphTargets {
-    fn encode_json(&self) -> Rc<Value> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 /// OneParagraph addresses a single paragraph using the scalar syntax.
-pub fn one_paragraph(at: &ParagraphAddress) -> ParagraphTargets {
-    todo!()
+pub fn one_paragraph(at: impl Into<ParagraphAddress>) -> ParagraphTargets {
+    ParagraphTargets { items: vec![at.into()], ..Default::default() }
 }
 
 impl ParagraphTargets {
     /// DecodePlan reads one paragraph address or a nonempty list.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        if v.kind == cli::Kind::Array {
+            self.list = true;
+            if v.items.is_empty() {
+                bad(d, v, path, "at requires at least one paragraph");
+                return;
+            }
+            d.value(v, path, &mut self.items);
+            return;
+        }
+        let mut id = ParagraphAddress::default();
+        id.decode_plan(v, path, d);
+        *self = one_paragraph(id);
     }
 
     /// encodeJSON preserves the distinction between one address and a list of one.
-    pub(crate) fn encode_json(&self) -> Rc<Value> {
-        todo!()
+    pub fn encode_plan(&self) -> Encoded {
+        match self.items.as_slice() {
+            [one] if !self.list => Encoded::String(one.0.clone()),
+            items => cli::PlanValue::encode_value(&items.to_vec()),
+        }
     }
 }

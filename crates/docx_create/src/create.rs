@@ -337,10 +337,10 @@ pub(crate) fn add_story(ws: &Rc<Workspace>, h: &Handle, sect: Node, st: Story, l
         ("header", ooxml_ctypes::REL_HEADER, ooxml_ctypes::CT_WORDPROCESSINGML_HEADER)
     };
     let name = ws.part_name("word", word, ".xml");
-    let empty = format!(r#"{XML_DECL}<w:{} xmlns:w="{}" xmlns:r="{}"/>"#, st.scope, docx_model::NSW, ooxml_edit::rel().uris[0]);
+    let empty = format!(r#"{XML_DECL}<w:{} xmlns:w="{}" xmlns:r="{}"/>"#, st.scope, docx_model::NSW, ooxml_edit::REL.uris[0]);
     let rid = ws.add_part(rel, ct, &name, &empty)?;
     let frag = format!(r#"<w:{word}Reference w:type="{}" r:id="{rid}"/>"#, st.kind);
-    let reference = parse_one(&h.workspace(), sect, &frag, &[W, ("r", &ooxml_edit::rel().uris[0])], "create: a story reference did not parse")?;
+    let reference = parse_one(&h.workspace(), sect, &frag, &[W, ("r", &ooxml_edit::REL.uris[0])], "create: a story reference did not parse")?;
     let at = sect.elements_seq().find(|&c| !is_w(c, "headerReference") && !is_w(c, "footerReference"));
     h.place_at(sect, reference, at)?;
     let root = ws.tree(&name)?.root().ok_or_else(|| gostd::errors::new("create: a new story has no root element"))?;
