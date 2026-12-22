@@ -1,9 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::collections::HashSet;
+
+use gostd::errors::new as new_error;
+use gostd::{errorf, strconv, strings};
+use ooxml_xmlscan as xmlscan;
+use ooxml_xmlscan::{Kind, Token};
 
 /// FilterOperatorEnum is the schema type of customFilter@operator.
 pub const FILTER_OPERATOR_ENUM: &str = "x:ST_FilterOperator";
@@ -59,7 +60,7 @@ pub struct FilterColumn {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AutoFilter {
     /// Root is the element's start tag.
-    pub root: ooxml_xmlscan::Token,
+    pub root: Token,
     /// Ref is autoFilter@ref as decoded; Box is it parsed, RefOK whether
     /// it parsed as one area of cells.
     pub ref_: String,
@@ -78,7 +79,7 @@ impl AutoFilter {
     /// Criteria reports whether any column of f has criteria (they hide
     /// rows), or f holds an extension list (Excel 2010 criteria).
     pub fn criteria(&self) -> bool {
-        todo!()
+        self.ext || self.columns.iter().any(|c| c.kind != FilterKind::FilterNone)
     }
 }
 
@@ -87,7 +88,7 @@ impl Index {
     /// elements (main namespace) the scan met, in order. A sheet has at most
     /// one; a scan of a file with two returns both.
     pub fn auto_filter_spans(&self) -> Vec<[i64; 2]> {
-        todo!()
+        self.auto_filters.borrow().clone()
     }
 }
 
@@ -97,27 +98,175 @@ impl Index {
 /// filterColumn without a valid colId (0 to the grid's columns) or the
 /// same colId twice. A ref that does not parse is not an error (RefOK).
 pub fn read_auto_filter(xml: &str) -> std::result::Result<AutoFilter, gostd::Error> {
-    todo!()
+    let root = xmlscan::next(xml, 0)?;
+    if !root.is_element() || root.local(xml) != "autoFilter" {
+        return Err(new_error("sheet: not an autoFilter element"));
+    }
+    let mut f = AutoFilter { root, ..Default::default() };
+    let Some(ref_) = xmlscan::find_attr(xml, root, "ref") else {
+        return Err(new_error("sheet: autoFilter without ref"));
+    };
+    f.ref_ = ref_.value(xml).into_owned();
+    if let Some((r, bad)) = xlsx_formula::parse_ref_body(&f.ref_) {
+        if !bad && r.kind == xlsx_formula::RangeKind::Cells && !f.ref_.contains('$') {
+            let (r1, c1, r2, c2) = r.bounds();
+            (f.box_, f.ref_ok) = (SheetBox { r1, c1, r2, c2 }, true);
+        }
+    }
+    let end = tag_element_end(xml, root)?;
+    if end != xml.len() as i64 {
+        return Err(new_error("sheet: trailing content after autoFilter"));
+    }
+    let mut ids = HashSet::new();
+    let mut i = root.end;
+    while root.kind == Kind::StartTag && i < end {
+        let c = xmlscan::next(xml, i)?;
+        i = c.end;
+        match c.kind {
+            Kind::Text => {
+                if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() {
+                    f.other = true;
+                }
+                continue;
+            }
+            Kind::StartTag | Kind::EmptyTag => {}
+            _ => continue, // a comment, a PI, the root's end tag
+        }
+        let cend = tag_element_end(xml, c)?;
+        i = cend;
+        match c.local(xml) {
+            "filterColumn" => {
+                let col = filter_column_of(xml, c, cend)?;
+                if !ids.insert(col.col_id) {
+                    return Err(errorf!("sheet: filterColumn colId {} twice", col.col_id));
+                }
+                f.columns.push(col);
+            }
+            "sortState" => f.sort = true,
+            "extLst" => f.ext = true,
+            _ => f.other = true,
+        }
+    }
+    Ok(f)
 }
 
 /// filterColumnOf reads the filterColumn element whose start tag is t
 /// and which ends at end. It is part of ReadAutoFilter.
-pub(crate) fn filter_column_of(xml: &str, t: ooxml_xmlscan::Token, end: i64) -> std::result::Result<FilterColumn, gostd::Error> {
-    todo!()
+pub(crate) fn filter_column_of(xml: &str, t: Token, end: i64) -> std::result::Result<FilterColumn, gostd::Error> {
+    let mut col = FilterColumn::default();
+    let Some(id) = xmlscan::find_attr(xml, t, "colId") else {
+        return Err(new_error("sheet: filterColumn without colId"));
+    };
+    col.col_id = match strconv::atoi(&id.value(xml)) {
+        Ok(n) if (0..xlsx_formula::MAX_COLS).contains(&n) => n,
+        _ => return Err(new_error("sheet: filterColumn with an invalid colId")),
+    };
+    if let Some(a) = xmlscan::find_attr(xml, t, "hiddenButton") {
+        col.hidden_button = xlsx_sml::is_true(&a.value(xml));
+    }
+    if let Some(a) = xmlscan::find_attr(xml, t, "showButton") {
+        col.no_button = !xlsx_sml::is_true(&a.value(xml));
+    }
+    if t.kind == Kind::EmptyTag {
+        return Ok(col);
+    }
+    let mut i = t.end;
+    while i < end {
+        let c = xmlscan::next(xml, i)?;
+        i = c.end;
+        if !c.is_element() {
+            continue;
+        }
+        let cend = tag_element_end(xml, c)?;
+        i = cend;
+        if col.kind != FilterKind::FilterNone {
+            (col.kind, col.what) = (FilterKind::FilterOther, "more than one criteria element".to_string());
+            continue;
+        }
+        match c.local(xml) {
+            "filters" => {
+                col.kind = FilterKind::FilterValues;
+                filters_of(xml, c, cend, &mut col);
+            }
+            "customFilters" => {
+                col.kind = FilterKind::FilterCustom;
+                custom_of(xml, c, cend, &mut col);
+            }
+            local => (col.kind, col.what) = (FilterKind::FilterOther, local.to_string()),
+        }
+    }
+    Ok(col)
 }
 
 /// filtersOf reads a <filters> element (start tag t, ending at end) into
 /// col: its filter values and blank flag; anything else (a
 /// dateGroupItem, a calendarType) makes col Opaque.
-pub(crate) fn filters_of(xml: &str, t: ooxml_xmlscan::Token, end: i64, col: &mut FilterColumn) {
-    todo!()
+pub(crate) fn filters_of(xml: &str, t: Token, end: i64, col: &mut FilterColumn) {
+    for a in xmlscan::attrs(xml, t) {
+        match a.name(xml) {
+            "blank" => col.blank = xlsx_sml::is_true(&a.value(xml)),
+            name => (col.opaque, col.what) = (true, format!("a filters {name} attribute")),
+        }
+    }
+    if t.kind == Kind::EmptyTag {
+        return;
+    }
+    let mut i = t.end;
+    while i < end {
+        let Ok(c) = xmlscan::next(xml, i) else {
+            (col.opaque, col.what) = (true, "markup that does not lex".to_string());
+            return;
+        };
+        i = c.end;
+        if !c.is_element() {
+            continue;
+        }
+        let Ok(cend) = tag_element_end(xml, c) else {
+            (col.opaque, col.what) = (true, "markup that does not lex".to_string());
+            return;
+        };
+        i = cend;
+        match xmlscan::find_attr(xml, c, "val") {
+            Some(v) if c.local(xml) == "filter" && c.kind == Kind::EmptyTag => col.values.push(v.value(xml).into_owned()),
+            _ => (col.opaque, col.what) = (true, c.local(xml).to_string()),
+        }
+    }
 }
 
 /// customOf reads a <customFilters> element (start tag t, ending at end)
 /// into col: its and flag and customFilter children; anything else, or
 /// none or more than two (the schema's bounds), makes col Opaque.
-pub(crate) fn custom_of(xml: &str, t: ooxml_xmlscan::Token, end: i64, col: &mut FilterColumn) {
-    todo!()
+pub(crate) fn custom_of(xml: &str, t: Token, end: i64, col: &mut FilterColumn) {
+    if let Some(a) = xmlscan::find_attr(xml, t, "and") {
+        col.and = xlsx_sml::is_true(&a.value(xml));
+    }
+    if t.kind == Kind::StartTag {
+        let mut i = t.end;
+        while i < end {
+            let Ok(c) = xmlscan::next(xml, i) else {
+                (col.opaque, col.what) = (true, "markup that does not lex".to_string());
+                return;
+            };
+            i = c.end;
+            if !c.is_element() {
+                continue;
+            }
+            let Ok(cend) = tag_element_end(xml, c) else {
+                (col.opaque, col.what) = (true, "markup that does not lex".to_string());
+                return;
+            };
+            i = cend;
+            if c.local(xml) != "customFilter" || c.kind == Kind::StartTag {
+                (col.opaque, col.what) = (true, c.local(xml).to_string());
+                continue;
+            }
+            let attr = |name| xmlscan::find_attr(xml, c, name).map(|a| a.value(xml).into_owned()).unwrap_or_default();
+            col.custom.push(CustomFilter { operator: attr("operator"), val: attr("val") });
+        }
+    }
+    if col.custom.is_empty() || col.custom.len() > 2 {
+        (col.opaque, col.what) = (true, format!("a customFilters element with {} filters", col.custom.len()));
+    }
 }
 
 /// ShownColumn is one filterColumn as read shows it and
@@ -147,5 +296,62 @@ pub struct ShownCustom {
 /// filter's range, a sort state, an extension list, other markup. f's
 /// ref must parse (RefOK); otherwise nothing is shown.
 pub fn show_auto_filter(f: &AutoFilter) -> (Vec<ShownColumn>, Vec<String>) {
-    todo!()
+    let mut out = Vec::new();
+    let mut left = Vec::new();
+    if !f.ref_ok {
+        return (out, vec!["the filter's range does not parse; its criteria are not shown".to_string()]);
+    }
+    for c in &f.columns {
+        let col = f.box_.c1 + c.col_id;
+        let name = if col <= f.box_.c2 {
+            format!("column {}", xlsx_formula::column_name(col))
+        } else {
+            format!("column {} of the filter", c.col_id + 1)
+        };
+        if col > f.box_.c2 {
+            left.push(format!("the filter has criteria or settings for a {name} outside its range; they are not shown"));
+            continue;
+        }
+        if c.kind == FilterKind::FilterOther {
+            left.push(format!("the filter's criteria on {name} ({}) are read-only and not shown", c.what));
+            continue;
+        }
+        if c.opaque {
+            left.push(format!(
+                "the filter's criteria on {name} hold {}, which auto_filter cannot show; they are read-only and not shown",
+                c.what
+            ));
+            continue;
+        }
+        if c.hidden_button || c.no_button {
+            left.push(format!("the filter's button setting on {name} is not shown"));
+        }
+        let custom: Option<Vec<ShownCustom>> = c
+            .custom
+            .iter()
+            .map(|cf| {
+                let op = if cf.operator.is_empty() { "equal" } else { &cf.operator };
+                Some(ShownCustom { operator: shown_enum(FILTER_OPERATOR_ENUM, op)?, value: cf.val.clone() })
+            })
+            .collect();
+        match custom {
+            None => left.push(format!(
+                "the filter's criteria on {name} have an operator that is not a schema value; they are read-only and not shown"
+            )),
+            Some(custom) if c.kind != FilterKind::FilterNone => {
+                out.push(ShownColumn { col, values: c.values.clone(), blank: c.blank, custom, and: c.and });
+            }
+            Some(_) => {}
+        }
+    }
+    if f.sort {
+        left.push("the filter's sort state is not shown".to_string());
+    }
+    if f.ext {
+        left.push("the filter holds an extension list (Excel 2010 criteria), which is read-only and not shown".to_string());
+    }
+    if f.other {
+        left.push("the filter holds markup the tool does not model; it is not shown".to_string());
+    }
+    (out, left)
 }

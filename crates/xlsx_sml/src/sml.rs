@@ -1,9 +1,4 @@
-use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// NSMain is the Transitional SpreadsheetML main namespace.
 pub const NS_MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -45,37 +40,75 @@ pub const NS_REVISION3: &str = "http://schemas.microsoft.com/office/spreadsheetm
 /// IsRevision reports whether uri is one of Excel's revision namespaces
 /// (xr, xr2, xr3), whose uid attributes are per-object GUIDs.
 pub fn is_revision(uri: &str) -> bool {
-    todo!()
+    uri == NS_REVISION || uri == NS_REVISION2 || uri == NS_REVISION3
 }
 
 /// IsMain reports whether uri is a SpreadsheetML main namespace
 /// (Transitional or Strict).
 pub fn is_main(uri: &str) -> bool {
-    todo!()
+    uri == NS_MAIN || uri == NS_STRICT
 }
 
 /// IsRel reports whether uri is a relationships namespace (Transitional or
 /// Strict), the namespace of r:id.
 pub fn is_rel(uri: &str) -> bool {
-    todo!()
+    uri == NS_REL || uri == NS_REL_STRICT
 }
 
 /// MainChild returns the first element child of n whose name is local in
 /// a SpreadsheetML main namespace, or nil.
 pub fn main_child(n: Node, local: &str) -> Option<Node> {
-    todo!()
+    n.elements_seq().find(|e| e.local() == local && is_main(e.space()))
 }
 
 /// IsTrue reports whether a boolean attribute value is true: "1" or
 /// "true", as Excel writes them. Anything else, absent included, is
 /// false.
 pub fn is_true(s: &str) -> bool {
-    todo!()
+    s == "1" || s == "true"
 }
 
 /// ParseIndex parses an index or count attribute: an unsigned decimal of
 /// one to nine digits, no sign, no spaces (so the value fits any int). It
 /// reports false for anything else.
 pub fn parse_index(s: &str) -> Option<i64> {
-    todo!()
+    if s.is_empty() || s.len() > 9 {
+        return None;
+    }
+    s.bytes().try_fold(0, |n, c| c.is_ascii_digit().then(|| n * 10 + (c - b'0') as i64))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_grammars() {
+        for (s, want) in [
+            ("0", Some(0)),
+            ("42", Some(42)),
+            ("999999999", Some(999999999)),
+            ("1000000000", None),
+            ("", None),
+            ("-1", None),
+            ("+1", None),
+            (" 1", None),
+            ("1a", None),
+        ] {
+            assert_eq!(parse_index(s), want, "parse_index({s:?})");
+        }
+        for (s, want) in [("1", true), ("true", true), ("0", false), ("false", false), ("TRUE", false), ("", false)] {
+            assert_eq!(is_true(s), want, "is_true({s:?})");
+        }
+        assert!(is_main(NS_MAIN) && is_main(NS_STRICT) && !is_main(NS_REL));
+        assert!(is_rel(NS_REL) && is_rel(NS_REL_STRICT) && !is_rel(NS_MAIN));
+    }
+
+    #[test]
+    fn main_child_skips_other_namespaces() {
+        let src = format!(r#"<styleSheet xmlns="{NS_MAIN}" xmlns:o="urn:o"><o:numFmts/><numFmts count="1"/><fonts/></styleSheet>"#);
+        let root = ooxml_tree::parse(src.as_bytes()).unwrap().root().unwrap();
+        assert_eq!(main_child(root, "numFmts").unwrap().prefix(), "");
+        assert!(main_child(root, "fills").is_none());
+    }
 }
