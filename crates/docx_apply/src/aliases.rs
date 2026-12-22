@@ -1,7 +1,7 @@
 use docx_edit::Registry;
 use docx_ops::{
     InsertAnchor, InsertPosition, ParagraphAddress, ParagraphContent, ParagraphTargets, Rejection,
-    Spec,
+    RevisionScope, Spec,
 };
 use gostd::strconv::quote;
 use std::any::Any;
@@ -56,6 +56,14 @@ fn resolve_field(reg: &Registry, name: &str, x: &mut dyn Any, before: bool) -> g
             ..Default::default()
         };
         *items = resolve_paragraphs(reg, name, &targets)?.items;
+    } else if let Some(Some(scope)) = x.downcast_mut::<Option<RevisionScope>>() {
+        scope.paragraphs = std::mem::take(&mut scope.paragraphs)
+            .into_iter()
+            .flat_map(|at| match group_of(reg, &at.0) {
+                Some(g) => g.into_iter().map(ParagraphAddress).collect(),
+                None => vec![at],
+            })
+            .collect();
     }
     Ok(())
 }

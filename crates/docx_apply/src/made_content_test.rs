@@ -1,5 +1,7 @@
-//! What deleted lists of content a plan made.
-use crate::laws_test::{read_file, run_text, view_opt, write_docx};
+//! What deleted lists of content a plan made, and lists of the paragraphs
+//! a plan made.
+use crate::laws_test::{read_file, run_plan, run_text, view_opt, write_docx};
+use crate::track_sequence_test::main_xml;
 use crate::{COMMITTED, Options};
 
 /// deleted does not list the equation of a paragraph the plan inserted
@@ -22,4 +24,24 @@ fn deleted_content_of_inserted_paragraph() {
     let r = run_text(&doc.1, &text, opt).unwrap();
     assert_eq!(r.outcome, COMMITTED, "{:?}", r.diagnostic);
     assert_eq!(r.deleted, ["0000000A/equation:1"]);
+}
+
+/// A revision operation's paragraph list takes the group alias of a list
+/// paragraph.insert, as paragraph.delete's does.
+#[test]
+fn revision_group_alias() {
+    for (op, want) in [("accept", true), ("reject", false)] {
+        let doc = write_docx(r#"<w:p w14:paraId="0000000A"><w:r><w:t>a</w:t></w:r></w:p>"#);
+        let ops = format!(
+            r#"[{{"op":"paragraph.insert","at":"0000000A","position":"after","html":["new1","new2"],"as":"g"}},{{"op":"revision.{op}","at":["$g"]}}]"#
+        );
+        run_plan(&doc.1, &doc.1, "track", &ops).unwrap();
+        let x = main_xml(&doc.1);
+        let has = |s: &str| x.contains(s);
+        assert_eq!(
+            (has("new1"), has("new2"), has("<w:ins ")),
+            (want, want, false),
+            "{op}: {x}"
+        );
+    }
 }
