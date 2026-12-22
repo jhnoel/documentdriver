@@ -380,7 +380,7 @@ func splitApart(pre Prefix) (first, last string, ok bool) {
 		return "", "", false
 	}
 	body := strings.TrimSuffix(pre.Text, "!")
-	e := sheetPart(body, 0)
+	e := sheetPart(body, 0, new(nameEnds))
 	if e <= 0 || e >= len(body) || body[e] != ':' {
 		return "", "", false
 	}

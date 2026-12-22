@@ -10,17 +10,54 @@ import (
 // concatenate back to s. It is a single forward pass with no recursion.
 func Lex(s string) []Token {
 	toks := make([]Token, 0, 1+len(s)/4)
+	var names nameEnds
 	for i := 0; i < len(s); {
-		k, end := next(s, i)
+		k, end := next(s, i, &names)
 		toks = append(toks, Token{Kind: k, Text: s[i:end], Pos: i})
 		i = end
 	}
 	return toks
 }
 
+// nameEnds keeps the ends of the sheet names last looked at, so that the
+// tokens of one long run of name characters do not each walk the run to
+// its end: Lex reads every character a bounded number of times.
+type nameEnds struct {
+	// runs are the spans of the last two runs of name characters (a
+	// prefix has at most two names); older is the one to replace next.
+	runs  [2]struct{ from, to int }
+	older int
+	// quotedFrom and quotedTo are the start and the end (quotedEnd) of
+	// the last quoted name; quotedTo is 0 before the first.
+	quotedFrom, quotedTo int
+}
+
+// run is sheetRunEnd(s, i), remembered.
+func (m *nameEnds) run(s string, i int) int {
+	for _, r := range m.runs {
+		if r.from <= i && i < r.to {
+			return r.to
+		}
+	}
+	to := sheetRunEnd(s, i)
+	if to > i {
+		m.runs[m.older].from, m.runs[m.older].to = i, to
+		m.older = 1 - m.older
+	}
+	return to
+}
+
+// quoted is quotedEnd(s, i), remembered.
+func (m *nameEnds) quoted(s string, i int) int {
+	if m.quotedTo == 0 || m.quotedFrom != i {
+		m.quotedFrom, m.quotedTo = i, quotedEnd(s, i)
+	}
+	return m.quotedTo
+}
+
 // next classifies the token at s[i:] and returns its kind and end, which
-// is always past i.
-func next(s string, i int) (Kind, int) {
+// is always past i; names is the memory of one pass over s.
+func next(s string, i int, names *nameEnds) (Kind, int) {
 	switch c := s[i]; c {
 	case ' ', '\t', '\r', '\n':
 		j := i + 1
@@ -62,7 +99,7 @@ func next(s string, i int) (Kind, int) {
 		}
 		return Op, i + 1
 	case '\'':
-		if p := prefixAt(s, i); p > 0 {
+		if p := prefixAtSeen(s, i, names); p > 0 {
 			return afterBang(s, p)
 		}
 		if j := quotedEnd(s, i); j > 0 {
@@ -70,7 +107,7 @@ func next(s string, i int) (Kind, int) {
 		}
 		return Invalid, len(s)
 	case '[':
-		if p := prefixAt(s, i); p > 0 {
+		if p := prefixAtSeen(s, i, names); p > 0 {
 			return afterBang(s, p)
 		}
 		if e := bracketEnd(s, i); e > 0 {
@@ -80,7 +117,7 @@ func next(s string, i int) (Kind, int) {
 	case '!':
 		return afterBang(s, i+1)
 	}
-	if p := prefixAt(s, i); p > 0 {
+	if p := prefixAtSeen(s, i, names); p > 0 {
 		return afterBang(s, p)
 	}
 	if end := refEnd(s, i); end > 0 {
@@ -177,7 +214,10 @@ func refBoundary(s string, e int) bool {
 // Excel writes a 3-D span quoted as a whole ("'Jan:Mar'!"); two names
 // quoted apart ("'a':'b'!") are accepted as Excel-authored corpus files
 // hold them.
-func prefixAt(s string, i int) int {
+func prefixAt(s string, i int) int { return prefixAtSeen(s, i, new(nameEnds)) }
+
+// prefixAtSeen is prefixAt with the name ends of the pass over s.
+func prefixAtSeen(s string, i int, names *nameEnds) int {
 	j := i
 	if j < len(s) && s[j] == '[' {
 		k := strings.IndexByte(s[j:], ']')
@@ -189,7 +229,7 @@ func prefixAt(s string, i int) int {
 			return j + 1
 		}
 	}
-	e := sheetPart(s, j)
+	e := sheetPart(s, j, names)
 	if e == 0 || e >= len(s) {
 		return 0
 	}
@@ -197,7 +237,7 @@ func prefixAt(s string, i int) int {
 	case '!':
 		return e + 1
 	case ':':
-		if f := sheetPart(s, e+1); f > 0 && f < len(s) && s[f] == '!' {
+		if f := sheetPart(s, e+1, names); f > 0 && f < len(s) && s[f] == '!' {
 			return f + 1
 		}
 	}
@@ -205,14 +245,14 @@ func prefixAt(s string, i int) int {
 }
 
 // sheetPart returns the end of a quoted or bare sheet name at s[i:], or 0.
-func sheetPart(s string, i int) int {
+func sheetPart(s string, i int, names *nameEnds) int {
 	if i >= len(s) {
 		return 0
 	}
 	if s[i] == '\'' {
-		return max(quotedEnd(s, i), 0)
+		return max(names.quoted(s, i), 0)
 	}
-	if e := sheetRunEnd(s, i); e > i {
+	if e := names.run(s, i); e > i {
 		return e
 	}
 	return 0

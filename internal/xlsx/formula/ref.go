@@ -61,7 +61,7 @@ func parsePrefix(t string) (Prefix, bool) {
 			return p, true
 		}
 	}
-	e := sheetPart(body, 0)
+	e := sheetPart(body, 0, new(nameEnds))
 	first := body[:e]
 	var last string
 	if e < len(body) {
