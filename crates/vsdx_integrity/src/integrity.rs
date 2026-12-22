@@ -87,7 +87,7 @@ impl Checker {
     /// [Content_Types].xml.
     pub(crate) fn check_content_types(&mut self) {
         let types = self.pkg.part(opc::CONTENT_TYPES_NAME).and_then(|pt| pt.tree());
-        let Some(root) = types.ok().flatten().and_then(|doc| doc.root()).filter(|root| root.local() == "Types") else {
+        let Some(root) = types.ok().and_then(|doc| doc.root()).filter(|root| root.local() == "Types") else {
             return;
         };
         // The first spelling of each part, and whether it is reported.
