@@ -145,3 +145,16 @@ fn lazy_copy() {
     assert!(read_part(&must_open(&dst), "/ppt/media/big.bin").unwrap() == big);
     assert!(fs::metadata(&dst).unwrap().len() < 1 << 20);
 }
+
+/// A member with a damaged local header and an unknown compression method
+/// is reported for the header, which is read first.
+#[test]
+fn damaged_header_before_unknown_method() {
+    let mut data = plain_zip(&[("a.xml", b"<a/>", STORE), ("b.xml", b"<b/>", STORE)]);
+    let directory = index(&data, b"PK\x01\x02");
+    data[directory + 10] = 99; // the first entry's method
+    let read = |data: &[u8]| open_mem(data).part("a.xml").unwrap().original().unwrap_err().to_string();
+    assert!(read(&data).ends_with("zip: unsupported compression algorithm"));
+    data[0] = b'X'; // its local header's signature
+    assert!(read(&data).ends_with("zip: not a valid zip file"));
+}

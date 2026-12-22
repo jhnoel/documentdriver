@@ -158,10 +158,11 @@ impl Budget {
     /// stream decompresses member f into w within the limits, checking the
     /// size and CRC-32 as read does, without holding the whole member.
     pub(crate) fn stream(&self, f: &File, w: &mut dyn Write) -> Result<()> {
+        // A damaged local header is reported before an unknown method.
+        let raw = f.raw()?;
         let mut lr = LimitReader { b: self, n: 0, crc: Crc32::new() };
         match f.method {
             zip::STORE => {
-                let raw = f.raw()?;
                 let mut pos = 0;
                 loop {
                     let p = raw.at(pos as u64, lr.room())?;
