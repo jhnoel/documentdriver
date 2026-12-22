@@ -214,7 +214,11 @@ impl Op for SlideAdd {
         if has_sections {
             self.section(cw, &pres, root, &secs, &id)?;
         }
-        t.ws.slides_changed();
+        if self.to.is_empty() {
+            t.ws.slide_appended(&name);
+        } else {
+            t.ws.slides_changed();
+        }
         t.created_slides.borrow_mut().push(slide_name(&name));
         t.bind_slide(&self.alias, &name);
         Ok(())
