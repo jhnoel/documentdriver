@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use cli::PlanStruct;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// GroupCreateSpec is group.create: wrap shapes of one container in a
 /// new group, as pptx's group.create does and as Visio's Group command
@@ -19,15 +16,9 @@ pub struct GroupCreateSpec {
     pub name: Option<String>,
 }
 
-impl Checker for GroupCreateSpec {
-    fn check(&self) -> (String, String, bool) {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 impl Runner for GroupCreateSpec {
     fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(ws, aliases, units, ids)
     }
 }
 
@@ -40,57 +31,71 @@ pub struct GroupUngroupSpec {
     pub at: String,
 }
 
-impl Checker for GroupUngroupSpec {
-    fn check(&self) -> (String, String, bool) {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 impl Runner for GroupUngroupSpec {
     fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(ws, aliases, units, ids)
     }
 }
 
 impl GroupCreateSpec {
     /// DecodePlan implements cli.PlanDecoder for group.create.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        decode_fields(v, path, d, &[need("at"), may("as"), may("name").xml()], &mut |name, v, path, d| {
+            self.decode_field(name, v, path, d);
+        });
+    }
+}
+
+impl Checker for GroupCreateSpec {
+    /// check reports the first rule group.create breaks (groupCreateRules).
+    fn check(&self) -> Option<(String, String)> {
+        if self.at.len() < 2 {
+            return broken(GROUP_CREATE_RULES[0], "at");
+        }
+        let mut seen = std::collections::HashSet::new();
+        for (i, a) in self.at.iter().enumerate() {
+            let field = format!("at[{i}]");
+            if let Some((msg, _)) = need_address(a, &field, "a shape address", &[vsdx_vsd::KIND_SHAPE]) {
+                return Some((msg, field));
+            }
+            if !seen.insert(a) {
+                return broken(GROUP_CREATE_RULES[1], &field);
+            }
+        }
+        if !self.as_.is_empty() && !cli::valid_alias(&self.as_) {
+            return broken(GROUP_CREATE_RULES[2], "as");
+        }
+        None
     }
 }
 
 impl GroupUngroupSpec {
     /// DecodePlan implements cli.PlanDecoder for group.ungroup.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        decode_fields(v, path, d, &[need("at")], &mut |name, v, path, d| {
+            self.decode_field(name, v, path, d);
+        });
     }
 }
 
-impl GroupCreateSpec {
-    /// check reports the first rule group.create breaks (groupCreateRules).
-    pub(crate) fn check(&self) -> Option<(String, String)> {
-        todo!()
-    }
-}
-
-impl GroupUngroupSpec {
+impl Checker for GroupUngroupSpec {
     /// check reports the first rule group.ungroup breaks.
-    pub(crate) fn check(&self) -> Option<(String, String)> {
-        todo!()
+    fn check(&self) -> Option<(String, String)> {
+        need_address(&self.at, "at", "a shape address", &[vsdx_vsd::KIND_SHAPE])
     }
 }
 
 /// groupCreateRules are group.create's document-independent checks, in
 /// the order its check returns them ("at[i] must be a shape address or
 /// $name" is checked per entry between the first two).
-pub(crate) static GROUP_CREATE_RULES: &'static [&'static str] = &[
+pub(crate) static GROUP_CREATE_RULES: &[&str] = &[
     "at must list two or more shapes",
     "at must not name a shape twice",
     "as must match [A-Za-z_][A-Za-z0-9_]*",
 ];
 
 /// groupCreateRefuses are group.create's document-dependent refusals.
-pub(crate) static GROUP_CREATE_REFUSES: &'static [&'static str] = &[
+pub(crate) static GROUP_CREATE_REFUSES: &[&str] = &[
     "shapes of different containers: group shapes of one container (the page or one group)",
     "masters and stencils: a master shape or a shape in a stencil cannot be edited",
     "containers/lists/callouts and their members (User.msvStructureType, Relationships)",
@@ -101,17 +106,16 @@ pub(crate) static GROUP_CREATE_REFUSES: &'static [&'static str] = &[
 ];
 
 /// groupUngroupRules are group.ungroup's document-independent checks.
-pub(crate) static GROUP_UNGROUP_RULES: &'static [&'static str] = &["at must be a shape address or $name"];
+pub(crate) static GROUP_UNGROUP_RULES: &[&str] = &["at must be a shape address or $name"];
 
 /// groupUngroupRefuses are group.ungroup's document-dependent refusals.
-pub(crate) static GROUP_UNGROUP_REFUSES: &'static [&'static str] = &[
+pub(crate) static GROUP_UNGROUP_REFUSES: &[&str] = &[
     "a shape that is not a group, or a master instance (its sub-shapes come from the master)",
     "a group that holds text or shape data, which ungrouping would delete",
     "a group a Connect row names (glued to or from): the glue would point at nothing",
     "masters and stencils, containers/lists/callouts, a scaled page, as group.create",
 ];
 
-// PORT: Go func init here.
 
 /// noFreeShapeID is the refusal of every op that makes a shape when
 /// the page has no ID left for it (edit.ShapeIDsExhausted).

@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use cli::PlanStruct;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// ObjectDuplicateSpec is object.duplicate: copy an object (a group
 /// with its children) on the same page, in front of the original, with
@@ -21,38 +18,42 @@ pub struct ObjectDuplicateSpec {
     pub dy: f64,
 }
 
-impl Checker for ObjectDuplicateSpec {
-    fn check(&self) -> (String, String, bool) {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 impl Runner for ObjectDuplicateSpec {
     fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(ws, aliases, units, ids)
     }
 }
 
 impl ObjectDuplicateSpec {
     /// DecodePlan implements cli.PlanDecoder for object.duplicate.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        decode_fields(v, path, d, &[need("at"), may("as"), may("dx"), may("dy")], &mut |name, v, path, d| {
+            self.decode_field(name, v, path, d);
+        });
     }
+}
 
+impl Checker for ObjectDuplicateSpec {
     /// check reports the first rule object.duplicate breaks: its message
     /// and its field relative to the operation, or false.
-    pub(crate) fn check(&self) -> Option<(String, String)> {
-        todo!()
+    fn check(&self) -> Option<(String, String)> {
+        if let Some(bad) = need_address(&self.at, "at", "a shape address", &[vsdx_vsd::KIND_SHAPE]) {
+            return Some(bad);
+        }
+        if !self.as_.is_empty() && !cli::valid_alias(&self.as_) {
+            return broken(OBJECT_DUPLICATE_RULES[1], "as");
+        }
+        None
     }
 }
 
 /// objectDuplicateRules are object.duplicate's document-independent
 /// checks, in the order its check returns them.
-pub(crate) static OBJECT_DUPLICATE_RULES: &'static [&'static str] = &["at must be a shape address or $name", "as must match [A-Za-z_][A-Za-z0-9_]*"];
+pub(crate) static OBJECT_DUPLICATE_RULES: &[&str] = &["at must be a shape address or $name", "as must match [A-Za-z_][A-Za-z0-9_]*"];
 
 /// objectDuplicateRefuses are object.duplicate's document-dependent
 /// refusals, one per line.
-pub(crate) static OBJECT_DUPLICATE_REFUSES: &'static [&'static str] = &[
+pub(crate) static OBJECT_DUPLICATE_REFUSES: &[&str] = &[
     "masters and stencils: a master shape or a shape in a stencil cannot be edited",
     "containers/lists/callouts and their members (User.msvStructureType, Relationships), the copied shape or any shape inside it",
     "a sub-shape a master instance inherits: duplicate the instance",
@@ -63,5 +64,3 @@ pub(crate) static OBJECT_DUPLICATE_REFUSES: &'static [&'static str] = &[
     "a page whose highest shape ID, held or named, leaves too few above it for the copy and everything inside it (new IDs are above every ID the page holds or names, to 4294967295)",
     "with dx or dy, the refusals of object.move on the copy (scaled-page geometry, formula-bound cells)",
 ];
-
-// PORT: Go func init here.
