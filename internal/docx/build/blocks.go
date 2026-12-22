@@ -64,6 +64,7 @@ func collect(items []html.Item, tables bool) ([]Block, error) { // tables: docum
 		row := &f.table.Rows[len(f.table.Rows)-1]
 		return &row.Cells[len(row.Cells)-1].Blocks
 	}
+	cells := 0 // the w:tc of the closed tables
 	inContent := func() bool { return len(stack) == 0 || stack[len(stack)-1].inCell }
 	var open *Para
 	for _, it := range items {
@@ -85,7 +86,7 @@ func collect(items []html.Item, tables bool) ([]Block, error) { // tables: docum
 			if !tables {
 				return nil, unsupported("table")
 			}
-			if err := structure(&stack, container, inContent, it); err != nil {
+			if err := structure(&stack, container, inContent, &cells, it); err != nil {
 				return nil, err
 			}
 		case html.ItemAtom:
@@ -104,8 +105,9 @@ func collect(items []html.Item, tables bool) ([]Block, error) { // tables: docum
 	return root, nil
 }
 
-// structure applies one table token to the open tables.
-func structure(stack *[]frame, container func() *[]Block, inContent func() bool, it html.Item) error {
+// structure applies one table token to the open tables; cells counts the
+// cells of the closed ones (tableCells).
+func structure(stack *[]frame, container func() *[]Block, inContent func() bool, cells *int, it html.Item) error {
 	top := func() *frame { return &(*stack)[len(*stack)-1] }
 	var a html.TableAttrs
 	if it.Table != nil {
@@ -128,6 +130,9 @@ func structure(stack *[]frame, container func() *[]Block, inContent func() bool,
 		t := top().table
 		if len(t.Rows) == 0 {
 			return contentErr("a table needs at least one row")
+		}
+		if *cells += tableCells(t); *cells > maxTableCells {
+			return contentErr("the tables have more than %d cells, counting a cell in every row its rowspan covers", maxTableCells)
 		}
 		*stack = (*stack)[:len(*stack)-1]
 		c := container()
@@ -167,6 +172,23 @@ func structure(stack *[]frame, container func() *[]Block, inContent func() bool,
 		top().inCell = true
 	}
 	return nil
+}
+
+// maxTableCells is the most cells the tables of one HTML may have as
+// tableCells counts them: a short HTML with large rowspans asks for the
+// square of its length.
+const maxTableCells = 1_000_000
+
+// tableCells is the number of w:tc table t is written with, without its
+// nested tables': one for each row a cell covers.
+func tableCells(t *Table) int {
+	n := 0
+	for ri, row := range t.Rows {
+		for _, c := range row.Cells {
+			n += min(c.Rowspan, len(t.Rows)-ri)
+		}
+	}
+	return n
 }
 
 // span reads a colspan or rowspan: 1 when absent, else a count from 1 to
