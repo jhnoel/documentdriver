@@ -37,3 +37,23 @@ fn comment_delete_keeps_run_content() {
         assert!(!x.contains(r#"<w:commentReference w:id="0"/>"#), "{x}");
     }
 }
+
+/// comment.add on a part of a run with a tracked format change splits the
+/// run, and each part's record has its own id.
+#[test]
+fn comment_in_format_change() {
+    let doc = write_docx(
+        r#"<w:p w14:paraId="0000000A"><w:r><w:rPr><w:b/><w:rPrChange w:id="7" w:author="Bob" w:date="2024-01-01T00:00:00Z"><w:rPr/></w:rPrChange></w:rPr><w:t>one two three</w:t></w:r></w:p>"#,
+    );
+    let ops = r#"[{"op":"comment.add","at":"0000000A","select":"two","text":"c"}]"#;
+    run_plan(&doc.1, &doc.1, "direct", ops).unwrap();
+    let x = main_xml(&doc.1);
+    let ids: Vec<&str> = x
+        .split(r#"<w:rPrChange w:id=""#)
+        .skip(1)
+        .map(|s| s.split('"').next().unwrap())
+        .collect();
+    let distinct: std::collections::BTreeSet<_> = ids.iter().collect();
+    assert_eq!((ids.len(), distinct.len()), (3, 3), "{ids:?}");
+    assert!(ids.contains(&"7"), "{ids:?}");
+}

@@ -165,7 +165,7 @@ impl CommentAdd {
         // Isolation refusals come before any change. A blocker is found on
         // the isolated span; the refusal then fails the plan, so the run
         // splits it made are never saved.
-        let iso = docx_span::isolate(&h, s, None).map_err(|err| {
+        let iso = docx_span::isolate(&h, s, Some(&*env.revision_ids(&main))).map_err(|err| {
             if err.is(&docx_span::err_range()) {
                 return err;
             }
