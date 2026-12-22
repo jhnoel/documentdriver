@@ -232,7 +232,7 @@ impl plan::Units for GlueUnits {
 
     fn is_unit(&self, e: Node) -> bool {
         let names = [vsdx_vsd::ELEM_SHAPE, vsdx_vsd::ELEM_SHAPES, vsdx_vsd::ELEM_CONNECTS];
-        e.kind() == Kind::ElementNode && vsdx_vsd::is_main(&e.space()) && names.contains(&e.local())
+        e.kind() == Kind::ElementNode && vsdx_vsd::is_main(e.space()) && names.contains(&e.local())
     }
 }
 

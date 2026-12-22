@@ -19,9 +19,9 @@ pub(crate) fn scales(test: &str, name: &str, setup: Setup) {
     laws::scales(test, &format!("xlsx apply {name}"), setup);
 }
 
-/// time_scales checks the time of name.
-pub(crate) fn time_scales(name: &str, setup: Setup) {
-    laws::time_scales(&format!("xlsx apply {name}"), setup);
+/// time_scales checks the time of name; test is as for scales.
+pub(crate) fn time_scales(test: &str, name: &str, setup: Setup) {
+    laws::time_scales(test, &format!("xlsx apply {name}"), setup);
 }
 
 /// built is the file of book, built on a thread of its own: a thread has a
@@ -155,7 +155,7 @@ fn scaling_changed_names() {
         }))
     };
     scales("scaling_test::scaling_changed_names", "changed names", &setup);
-    time_scales("changed names", &setup);
+    time_scales("scaling_test::scaling_changed_names", "changed names", &setup);
 }
 
 /// range_grid is range.set's values for rows rows of 8 cells: strings in
@@ -199,7 +199,7 @@ fn scaling_sheet_names() {
     let check = |name: &str, op: &dyn Fn() -> Box<dyn Spec>| {
         let setup = |n| dry_run(|| other_names_book(n), vec![op()]);
         scales("scaling_test::scaling_sheet_names", name, &setup);
-        time_scales(name, &setup);
+        time_scales("scaling_test::scaling_sheet_names", name, &setup);
     };
     let at = || at_sheet(&xlsx_model::sheet_id("Other"));
     check("sheet.rename, many names", &|| Box::new(xlsx_ops::SheetRename { at: at(), name: "Renamed".into() }));
@@ -268,5 +268,5 @@ fn scaling_sheet_duplicate_names() {
         dry_run(|| names_book(n), vec![Box::new(copy)])
     };
     scales("scaling_test::scaling_sheet_duplicate_names", name, setup);
-    time_scales(name, setup);
+    time_scales("scaling_test::scaling_sheet_duplicate_names", name, setup);
 }
