@@ -35,6 +35,9 @@ func (e *Env) facts(s *edit.Sheet, row, col int) (f CellFacts, stylesErr error, 
 		return CellFacts{}, nil, err
 	default:
 		f.HasStyles = true
+		if !f.Exists && f.Style >= st.Count() {
+			f.Style = 0
+		}
 		if _, code, ok := st.NumFmt(f.Style); ok {
 			f.NumFmt = numfmt.Classify(code)
 		}
@@ -42,7 +45,9 @@ func (e *Env) facts(s *edit.Sheet, row, col int) (f CellFacts, stylesErr error, 
 	return f, stylesErr, nil
 }
 
-// cellFacts reads the facts of (row, col) of s that need no styles.
+// cellFacts reads the facts of (row, col) of s that need no styles. A new
+// cell takes style 0 where its row or column names a negative style, and
+// in facts where it names one cellXfs does not have.
 func (e *Env) cellFacts(s *edit.Sheet, row, col int) (CellFacts, error) {
 	c, err := s.Cell(row, col)
 	if err != nil {
@@ -57,6 +62,7 @@ func (e *Env) cellFacts(s *edit.Sheet, row, col int) (CellFacts, error) {
 	} else if f.Style, err = s.DefaultStyle(row, col); err != nil {
 		return CellFacts{}, err
 	}
+	f.Style = max(f.Style, 0)
 	return f, nil
 }
 

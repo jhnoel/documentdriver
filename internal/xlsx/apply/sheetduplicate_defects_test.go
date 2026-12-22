@@ -1,14 +1,12 @@
 package apply
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/plan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
@@ -178,22 +176,25 @@ func TestSheetDuplicateCarriesDangling(t *testing.T) {
 // TestSheetDuplicateDanglingBudget (ruling C17): the copy may hold
 // what its source held in the input and no more. A plan that copies
 // a sheet whose row 1 and cell A1 name cellXfs entry 99 and then
-// writes B1 in the copy (which takes the row's style, a third naming)
-// is invalid_output; one that deletes the copy again writes nothing and
-// reports no hazard.
+// writes B1 in the copy gives B1 style 0, not a third naming; one that
+// deletes the copy again writes nothing and reports no hazard.
 func TestSheetDuplicateDanglingBudget(t *testing.T) {
 	xlsxtest.Skip(t, func() {
 		src := writeBook(t, danglingSource(`<row r="1" s="99" customFormat="1"><c r="A1" s="99"><v>1</v></c></row>`, ""))
 		out := filepath.Join(t.TempDir(), "out.xlsx")
-		_, err := Run(src, dupPlan("Budget", "Copy", "", &ops.CellSet{At: ops.AtCell("Copy!B1"), Value: ops.Num(2)}), Options{Out: out})
-		var e *cli.Error
-		if !errors.As(err, &e) || e.Code != cli.CodeInvalidOutput {
-			t.Errorf("a second out-of-range index in the copy: %v, want invalid_output", err)
-		} else if !strings.Contains(e.Detail, "worksheet.style-range") || !strings.Contains(e.Detail, "Copy!B1") {
-			t.Errorf("invalid_output detail %q, want the third style 99 at Copy!B1", e.Detail)
+		if _, err := Run(src, dupPlan("Budget", "Copy", "", &ops.CellSet{At: ops.AtCell("Copy!B1"), Value: ops.Num(2)}), Options{Out: out}); err != nil {
+			t.Fatalf("a new cell in a copied row with an out-of-range style: %v", err)
 		}
-		if _, serr := os.Stat(out); !errors.Is(serr, os.ErrNotExist) {
-			t.Error("a refused plan wrote a file")
+		written, err := os.ReadFile(out) //nolint:gosec // test output
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts, err := xlsxtest.Parts(written)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if x := string(parts["xl/worksheets/sheet3.xml"]); strings.Count(x, `s="99"`) != 2 || !strings.Contains(x, `<c r="B1"><v>2</v></c>`) {
+			t.Errorf("the copy names style 99 other than in row 1 and A1: %s", x)
 		}
 		for _, tc := range danglingCopyCases {
 			src := writeBook(t, danglingSource(tc.rows, tc.tail))
