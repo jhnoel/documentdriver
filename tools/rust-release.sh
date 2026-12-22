@@ -8,7 +8,7 @@
 #   linux-amd64    static, with musl
 #   linux-arm64    static, with musl
 #   windows-amd64  with the import libraries of Rust's rust-mingw component
-#   wasip1-wasm    the WebAssembly build
+#   wasip1-wasm    the WebAssembly build, by tools/build-wasm.sh
 #   darwin-arm64   on a Mac only: it needs Apple's linker and SDK
 #
 # The default is every target this machine can build. The compiler is the one
@@ -68,7 +68,7 @@ for t in "$@"; do
       libs="$(mingw)"
       flags="$lld -L native=$libs -C link-arg=$(rustc --print sysroot)/lib/rustlib/$triple/lib/self-contained/crt2.o -C link-arg=--no-insert-timestamp"
       ;;
-    wasip1-wasm) triple=wasm32-wasip1 suffix=.wasm made=documentdriver.wasm flags="-C strip=symbols" ;;
+    wasip1-wasm) triple=wasm32-wasip1 suffix=.wasm made=documentdriver.wasm flags="" ;;
     darwin-arm64)
       [ "$(uname -s)" = Darwin ] || { echo "rust-release: darwin-arm64 is built on a Mac" >&2; exit 1; }
       triple=aarch64-apple-darwin flags="-C strip=symbols"
@@ -78,6 +78,10 @@ for t in "$@"; do
   esac
   echo "build $t" >&2
   rustup target add "$triple"
+  if [ "$t" = wasip1-wasm ]; then
+    CARGO_TARGET_DIR="$target/rust-release" DOCUMENTDRIVER_VERSION="$version" tools/build-wasm.sh "$out/documentdriver-$version-$t$suffix"
+    continue
+  fi
   CARGO_TARGET_DIR="$target/rust-release" DOCUMENTDRIVER_VERSION="$version" RUSTFLAGS="$flags $remap" \
     cargo build --release --locked -q -p documentdriver --target "$triple"
   cp "$target/rust-release/$triple/release/$made" "$out/documentdriver-$version-$t$suffix"

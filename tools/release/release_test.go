@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -184,8 +185,8 @@ COMMANDS = ["apply", "create", "diff", "find", "help", "media", "read", "render"
 	}
 }
 
-// TestBuiltWheelRunsVersion builds the program for this machine with a
-// stamped version, packs it into the wheel for this platform, unpacks
+// TestBuiltWheelRunsVersion builds a program for this machine with a
+// stamped version (the Go one, which takes seconds and answers alike), packs it into the wheel for this platform, unpacks
 // it, checks RECORD, and runs the binary's --version and help.
 func TestBuiltWheelRunsVersion(t *testing.T) {
 	if testing.Short() {
@@ -207,8 +208,10 @@ func TestBuiltWheelRunsVersion(t *testing.T) {
 	const version = "0.0.1-dev7"
 	dir := t.TempDir()
 	p := filepath.Join(dir, "documentdriver")
-	if err := build(root, version, *host, p); err != nil {
-		t.Fatal(err)
+	c := exec.Command("go", "build", "-ldflags", "-X main.version="+version, "-o", p, "./cmd/documentdriver") //nolint:gosec // G204: go with fixed arguments and a test's path
+	c.Dir = root
+	if b, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, b)
 	}
 	if err := runProgram(p, version); err != nil {
 		t.Fatal(err)
@@ -248,7 +251,7 @@ func TestWheelLicences(t *testing.T) {
 	}
 	meta := string(metadata("1.2.3"))
 	for _, want := range []string{
-		"License-Expression: Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND Apache-2.0 WITH LLVM-exception\n",
+		"License-Expression: Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND MIT AND Zlib AND Unicode-3.0 AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 WITH LLVM-exception\n",
 		"License-File: LICENSE\n", "License-File: fonts/OFL.txt\n", "License-File: fonts/LICENSE-DejaVu.txt\n", "License-File: fonts/PROVENANCE.md\n",
 	} {
 		if !strings.Contains(meta, want) {
@@ -315,10 +318,10 @@ func TestWheelPackageFiles(t *testing.T) {
 	}
 }
 
-// TestMakeProgramFromDirectory checks -programs: the program of the
-// directory is taken as it is, and one that is not there is an error.
-func TestMakeProgramFromDirectory(t *testing.T) {
-	dir, out := t.TempDir(), filepath.Join(t.TempDir(), "program")
+// TestReadProgram checks that the program of the directory is
+// taken as it is, and one that is not there is an error.
+func TestReadProgram(t *testing.T) {
+	dir := t.TempDir()
 	for _, c := range []struct {
 		target target
 		name   string
@@ -326,16 +329,13 @@ func TestMakeProgramFromDirectory(t *testing.T) {
 		{targets[0], "documentdriver-1.2.3-linux-amd64"},
 		{wasmTarget, "documentdriver-1.2.3-wasip1-wasm.wasm"},
 	} {
-		if err := makeProgram("", "1.2.3", dir, c.target, out); err == nil {
+		if _, err := readProgram(dir, "1.2.3", c.target); err == nil {
 			t.Errorf("%s: want an error without the file", c.name)
 		}
 		if err := os.WriteFile(filepath.Join(dir, c.name), []byte(c.name), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := makeProgram("", "1.2.3", dir, c.target, out); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := os.ReadFile(out); err != nil || string(got) != c.name {
+		if got, err := readProgram(dir, "1.2.3", c.target); err != nil || string(got) != c.name {
 			t.Errorf("%s: got %q, %v", c.name, got, err)
 		}
 	}

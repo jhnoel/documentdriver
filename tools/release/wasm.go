@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -13,23 +12,6 @@ import (
 // npmFontSource is the directory, relative to the repository root, of the
 // fonts that @documentdriver/wasm carries beside the program.
 const npmFontSource = "crates/render_fonts/fonts"
-
-// buildWasm compiles the WebAssembly program with tools/build-wasm.sh, in
-// the empty directory dir, and returns it.
-func buildWasm(root, version, dir string) ([]byte, error) {
-	out := filepath.Join(dir, "documentdriver.wasm")
-	c := exec.Command(filepath.Join(root, "tools", "build-wasm.sh"), out) //nolint:gosec // G204: the repository's own script and a path made here
-	c.Env = append(os.Environ(), "DOCUMENTDRIVER_VERSION="+version, "CARGO_TARGET_DIR="+filepath.Join(dir, "target"))
-	c.Stdout, c.Stderr = os.Stderr, os.Stderr
-	if err := c.Run(); err != nil {
-		return nil, fmt.Errorf("build documentdriver.wasm: %w", err)
-	}
-	b, err := os.ReadFile(out) //nolint:gosec // G304: the build just made
-	if err != nil {
-		return nil, fmt.Errorf("read documentdriver.wasm: %w", err)
-	}
-	return b, nil
-}
 
 // wasmFiles returns what @documentdriver/wasm holds beside its sources: the
 // program and the fonts.

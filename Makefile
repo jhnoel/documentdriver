@@ -323,8 +323,9 @@ jssdk-smoke:
 
 # release builds a release into dist/ (gitignored) with tools/release:
 # the program for linux/amd64, linux/arm64 and darwin/arm64 as
-# documentdriver-<VERSION>-<os>-<arch> (CGO_ENABLED=0 -trimpath, VERSION
-# stamped into --version), one documentdriver wheel per platform carrying
+# documentdriver-<VERSION>-<os>-<arch>, built from Rust by
+# tools/rust-release.sh (VERSION stamped into --version; the macOS one
+# needs a Mac), one documentdriver wheel per platform carrying
 # it (packaging/python), and SHA256SUMS. It then checks what it wrote
 # (digests, each wheel's RECORD, --version of this machine's binaries).
 # It publishes nothing; RELEASING.md has the procedure.

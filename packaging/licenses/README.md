@@ -5,6 +5,8 @@ the native npm packages and `@documentdriver/wasm`. All get the same set,
 though `musl` is only in the Linux programs, `wasi-libc` only in the
 WebAssembly one, and `libunwind` in no other than Linux.
 
+- `go/LICENSE`, from `crates/gostd/LICENSE-GO`: Go's licence, for the
+  crate that follows Go's standard library.
 - `rust/crates/`: the crates `Cargo.lock` takes from crates.io, each under
   the MIT licence, as the crate ships it.
 - `rust/<version>/`: Rust's standard library, of the compiler in

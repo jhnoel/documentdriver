@@ -13,8 +13,8 @@ of the SDKs is a separate question.
   costs about 1 ms, too little to give up statelessness for.
 - No builds of one format (1.0 to 1.6 MB gzip): they cost a package each.
 
-The program, the SDK and `tools/release` do this now (sections 6 and 7);
-the native packages are still Go's.
+The program, the SDK and `tools/release` do this now (sections 6 and 7),
+and the native packages are built from Rust too (`docs/rust-sdk-native.md`).
 
 ## 1. The SDK's tests
 
@@ -178,7 +178,7 @@ the first drawing, 13 requests at it, none at the second.
   shell that change a build, and replaces the path of cargo's downloads,
   which panic messages name: without that a build differed between
   users and published the builder's home directory.
-- `tools/release` builds it with the version, in a directory of its own, and
+- `tools/release` builds it with the version (`tools/rust-release.sh`), and
   packs it with the fonts. Its check refuses a package in which a font that
   `fonts.js` names is missing.
 - `make jssdk-smoke` draws a Visio page from the packed packages.
