@@ -386,7 +386,6 @@ pub(crate) fn run_apply(
             };
             // The hash of the file as it is now, which is the output's
             // unless something else wrote it.
-            let saved = read_file(&out.saved)?;
             let output = res
                 .snapshot
                 .clone()
@@ -396,8 +395,10 @@ pub(crate) fn run_apply(
                     sum: d.source,
                 });
             out.new_base = match output {
-                Some(output) => output.again(saved).hash(),
-                None => cli::hash(&saved),
+                // Not a file to read back.
+                Some(output) if opc::writes_into(&out.saved) => output.hash(),
+                Some(output) => output.again(read_file(&out.saved)?).hash(),
+                None => cli::hash(&read_file(&out.saved)?),
             };
         }
     }

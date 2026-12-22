@@ -359,10 +359,29 @@ impl Write for Tee<'_> {
 
 /// WriteFile writes data to dst atomically, as a save does: through a
 /// temporary file beside dst, synced and renamed over it with mode perm,
-/// so dst is either the whole of data or untouched. A failure is a
-/// *WriteError for dst.
+/// so dst is either the whole of data or untouched; a dst writes_into names
+/// takes the bytes itself. A failure is a *WriteError for dst.
 pub fn write_file(dst: &str, data: &[u8], perm: u32) -> Result<()> {
     atomic_write(dst, "", perm, &mut |w| Ok(w.write_all(data)?))
+}
+
+/// writes_into reports whether a save to path writes into what is there
+/// instead of replacing it: a device, a named pipe or a socket, which path
+/// names itself or through links. What was written cannot be read back.
+pub fn writes_into(path: &str) -> bool {
+    fs::metadata(gostd::os::path(path)).is_ok_and(|m| !m.is_file() && !m.is_dir())
+}
+
+/// write_into writes data into the device or pipe at.dst names.
+fn write_into(at: &FaultScope, data: &[u8]) -> Result<()> {
+    fault(at, STAGE_CREATE, "")?;
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .open(gostd::os::path(&at.dst))
+        .map_err(|e| path_error("open", &at.dst, e))?;
+    fault(at, STAGE_WRITE, "")?;
+    f.write_all(data)
+        .map_err(|e| path_error("write", &at.dst, e))
 }
 
 /// atomicWrite writes a temporary file next to dst, syncs it and renames it
@@ -372,6 +391,8 @@ pub fn write_file(dst: &str, data: &[u8], perm: u32) -> Result<()> {
 /// other files (snapshots) too. Any failure is a *WriteError for dst,
 /// except one of fill's own that no write to the file caused (a damaged
 /// member, a part that does not serialise), which is returned as it is.
+/// A device or a pipe (writes_into) is never replaced: it gets the bytes
+/// once fill has given all of them.
 pub(crate) fn atomic_write(
     dst: &str,
     src: &str,
@@ -388,6 +409,11 @@ pub(crate) fn atomic_write(
         dst: dst.into(),
         src: src.into(),
     };
+    if writes_into(dst) {
+        let mut data = Vec::new();
+        fill(&mut data)?;
+        return write_into(&at, &data).map_err(fail);
+    }
     let (dir, base) = path::split(dst);
     let dir = if dir.is_empty() { "." } else { dir };
     fault(&at, STAGE_CREATE, "").map_err(fail)?;
