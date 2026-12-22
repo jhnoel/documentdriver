@@ -722,6 +722,7 @@ impl Sheet {
     /// original when no SetText ran, else one replacement of the original
     /// root's content with the current text's. The replaced spans are
     /// declared spliced.
+    #[cfg(test)]
     pub(crate) fn flush(&self) -> gostd::Result<()> {
         self.write(false)
     }

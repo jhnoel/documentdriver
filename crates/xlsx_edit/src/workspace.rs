@@ -179,7 +179,7 @@ pub(crate) fn core_format() -> ooxml_edit::Format {
     ooxml_edit::Format {
         vocab: ooxml_edit::Vocab(vec![sml().clone(), ooxml_edit::rel()]),
         units: Rc::new(Units),
-        type_: Some(Rc::new(|e| sml_type(e))),
+        type_: Some(Rc::new(sml_type)),
         bound: Some(Rc::new(|_| false)),
         property_choices: Default::default(),
     }

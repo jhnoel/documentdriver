@@ -1,4 +1,3 @@
-use crate::*;
 use ooxml_xmlscan::Kind;
 
 /// sameMarkup reports whether the XML fragments a and b read the same to
@@ -6,12 +5,12 @@ use ooxml_xmlscan::Kind;
 /// same names and the same attributes in the same order with the same
 /// decoded values, and character data that decodes the same (so &gt; and
 /// >, or a CRLF and an LF, are the same; whitespace between tags is
-/// compared as text). Comments, CDATA sections, processing instructions
-/// and doctypes must match byte for byte. Text a fragment that does not
-/// lex is never the same as anything. A sheet whose plan moved content
-/// and moved it back reads the same as its input by this test, and gets
-/// the input's bytes back (rulings R2(b)). Cost: one pass over each,
-/// allocating only for a tag or a text whose bytes differ.
+/// > compared as text). Comments, CDATA sections, processing instructions
+/// > and doctypes must match byte for byte. Text a fragment that does not
+/// > lex is never the same as anything. A sheet whose plan moved content
+/// > and moved it back reads the same as its input by this test, and gets
+/// > the input's bytes back (rulings R2(b)). Cost: one pass over each,
+/// > allocating only for a tag or a text whose bytes differ.
 pub(crate) fn same_markup(a: &str, b: &str) -> bool {
     let (na, nb) = (a.len() as i64, b.len() as i64);
     let (mut i, mut j) = (0, 0);

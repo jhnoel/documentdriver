@@ -1,4 +1,3 @@
-use crate::*;
 use gostd::bail;
 
 /// ContentKind is the kind of content a new cell holds.
@@ -64,7 +63,7 @@ pub struct Content {
 /// Every byte comes from one splice.Writer, so the result is well formed
 /// by construction; SetCell scans it again.
 pub fn render_cell(prefix: &str, row: i64, col: i64, style: i64, c: &Content) -> gostd::Result<String> {
-    if row < 1 || row > xlsx_formula::MAX_ROWS || col < 1 || col > xlsx_formula::MAX_COLS || style < 0 {
+    if !(1..=xlsx_formula::MAX_ROWS).contains(&row) || !(1..=xlsx_formula::MAX_COLS).contains(&col) || style < 0 {
         bail!("invalid cell coordinates or style");
     }
     let mut w = ooxml_splice::Writer::default();
