@@ -426,7 +426,7 @@ func inheritProperties(h *core.Handle, styles *model.XML, anchor, p *tree.Node, 
 		if model.IsW(c, "rPr") || model.IsW(c, "sectPr") || model.IsW(c, "pPrChange") {
 			continue
 		}
-		base.Write(c.Bytes())
+		base.Write(revise.CopyBytes(c))
 		kept = append(kept, c)
 	}
 	if base.Len() == 0 {

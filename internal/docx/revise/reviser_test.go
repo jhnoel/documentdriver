@@ -290,3 +290,36 @@ func TestFinishWalksOnce(t *testing.T) {
 		t.Errorf("only %d of %d authorings numbered revisions: the test checks little", walked, len(authorings))
 	}
 }
+
+// TestCopiesOfPendingNumbering: a copy of paragraph properties that hold
+// the mark of a pending numbering gives the mark an id of its own, in a
+// property record's snapshot and in adopted properties; for a new
+// paragraph it goes.
+func TestCopiesOfPendingNumbering(t *testing.T) {
+	x := parse(t, `<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr><w:jc w:val="left"/></w:pPr></w:p>`)
+	h, r := private(x), New("Ann", clock, Track)
+	ppr := model.ChildW(paras(x)[0], "pPr")
+	if got, want := string(CopyBytes(ppr.FirstElement())), `<w:numPr><w:numId w:val="1"/></w:numPr>`; got != want {
+		t.Errorf("CopyBytes = %s, want %s", got, want)
+	}
+	if _, err := r.Property(h, ppr, func() error { return h.SetNodeAttr(model.ChildW(ppr, "jc"), "w:val", "right") }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := bodyOf(x), `<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr><w:jc w:val="right"/><w:pPrChange w:id="6" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="7" w:author="Bob"/></w:numPr><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr></w:p>`; got != want {
+		t.Errorf("snapshot:\ngot  %s\nwant %s", got, want)
+	}
+	x = parse(t, `<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>`)
+	h, r = private(x), New("Ann", clock, Track)
+	if _, err := r.AdoptProperties(h, paras(x)[1], paras(x)[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := bodyOf(x), `<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="6" w:author="Bob"/></w:numPr><w:pPrChange w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr></w:pPr></w:pPrChange></w:pPr></w:p>`; got != want {
+		t.Errorf("adopted:\ngot  %s\nwant %s", got, want)
+	}
+}

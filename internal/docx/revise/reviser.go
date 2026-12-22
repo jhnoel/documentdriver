@@ -353,6 +353,53 @@ func base(bag *tree.Node, keep []string) []*tree.Node {
 	return out
 }
 
+// numberingMarks returns the revision marks (w:ins, w:numberingChange) in
+// property c when it is a w:numPr: they record that the paragraph around it
+// was numbered, and are no property.
+func numberingMarks(c *tree.Node) []*tree.Node {
+	var marks []*tree.Node
+	if model.IsW(c, "numPr") {
+		for _, m := range c.Elements() {
+			if isRevisionIDTag(m) {
+				marks = append(marks, m)
+			}
+		}
+	}
+	return marks
+}
+
+// noteCopies records the numberingMarks of the properties in bag, copies of
+// pending ones, in track mode: Finish gives them ids of their own.
+func (r *Reviser) noteCopies(h *edit.Handle, bag *tree.Node) {
+	if r.mode != Track {
+		return
+	}
+	for _, c := range bag.Elements() {
+		for _, m := range numberingMarks(c) {
+			r.note(h, m)
+		}
+	}
+}
+
+// CopyBytes returns the bytes of a copy of property c for a new
+// paragraph: c's without its numberingMarks.
+func CopyBytes(c *tree.Node) []byte {
+	b := c.Bytes()
+	for _, m := range numberingMarks(c) {
+		b = bytes.Replace(b, m.Bytes(), nil, 1)
+	}
+	return b
+}
+
+// unmarked returns the concatenated CopyBytes of nodes.
+func unmarked(nodes []*tree.Node) []byte {
+	var b bytes.Buffer
+	for _, n := range nodes {
+		b.Write(CopyBytes(n))
+	}
+	return b.Bytes()
+}
+
 // baseBytes returns the base property nodes' bytes excluding keep.
 func baseBytes(bag *tree.Node, keep []string) []byte {
 	var b bytes.Buffer
@@ -414,6 +461,9 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 		return true, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
 	r.note(h, nodes[0])
+	// The snapshot keeps the marks of a pending numbering, whose ids the
+	// properties still have.
+	r.noteCopies(h, snap)
 	return true, nil
 }
 
@@ -440,11 +490,7 @@ func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
 	if snap == nil {
 		return nil
 	}
-	var was bytes.Buffer
-	for _, c := range snap.Elements() {
-		was.Write(c.Bytes())
-	}
-	if !bytes.Equal(was.Bytes(), baseBytes(bag, keep)) {
+	if !bytes.Equal(unmarked(snap.Elements()), unmarked(base(bag, keep))) {
 		return nil
 	}
 	// Asked of the workspace, not of the part's tree: a private copy has

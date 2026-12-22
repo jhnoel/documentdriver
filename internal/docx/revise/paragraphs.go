@@ -290,6 +290,7 @@ func (r *Reviser) AdoptProperties(h *edit.Handle, target, source *tree.Node) (bo
 		return false, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
 	r.note(h, change)
+	r.noteCopies(h, nodes[0])
 	return true, nil
 }
 
@@ -313,6 +314,9 @@ func (r *Reviser) readopt(h *edit.Handle, ppr *tree.Node, old, next []*tree.Node
 		}
 		return nil
 	})
+	if err == nil {
+		r.noteCopies(h, ppr)
+	}
 	return err
 }
 
