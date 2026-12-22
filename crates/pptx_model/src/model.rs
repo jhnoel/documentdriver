@@ -48,7 +48,8 @@ pub const FROM_SPEC_DFLT: &str = "spec";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Omission {
     pub prop: String,
-    pub reason: String,
+    /// shared by the objects it holds for
+    pub reason: Rc<str>,
 }
 
 /// Slide is the read model of one slide.
@@ -331,5 +332,5 @@ pub struct Glue {
     /// Candidates lists the short ids of every object with the glue id when
     /// there is more than one. The glue is then ambiguous and resolved to
     /// none of them: PowerPoint's choice is not known.
-    pub candidates: RefCell<Vec<String>>,
+    pub candidates: RefCell<Rc<[String]>>,
 }

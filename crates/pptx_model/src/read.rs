@@ -69,7 +69,7 @@ impl Reader<'_> {
     fn omit(&mut self, prop: &str, reason: &str) {
         self.s.omitted.get_mut().push(Omission {
             prop: prop.to_string(),
-            reason: reason.to_string(),
+            reason: reason.into(),
         });
     }
 
@@ -319,7 +319,7 @@ fn bool_attr(n: Node, name: &str) -> gostd::Result<bool> {
 
 impl Object {
     /// omit records an omitted property on the object.
-    pub(crate) fn omit(&self, prop: &str, reason: impl Into<String>) {
+    pub(crate) fn omit(&self, prop: &str, reason: impl Into<Rc<str>>) {
         self.omitted.borrow_mut().push(Omission {
             prop: prop.to_string(),
             reason: reason.into(),
@@ -766,6 +766,7 @@ impl Reader<'_> {
     /// resolveGlue maps glue ids to object ids. An id shared by several
     /// objects is ambiguous and resolves to none of them.
     pub(crate) fn resolve_glue(&mut self) {
+        let mut shared: HashMap<&str, SharedGlue> = HashMap::new();
         for o in self.s.objects.get_mut().iter() {
             let Some(conn) = get(&o.conn) else {
                 continue;
@@ -774,21 +775,18 @@ impl Reader<'_> {
                 let Some(g) = g else {
                     continue;
                 };
-                match self.by_raw.get(&g.raw_id).map_or(&[][..], Vec::as_slice) {
+                let Some((raw, objs)) = self.by_raw.get_key_value(&g.raw_id) else {
+                    continue;
+                };
+                match objs.as_slice() {
                     [] => {}
                     [one] => *g.id.borrow_mut() = one.id.clone(),
                     objs => {
-                        let ids: Vec<String> = objs.iter().map(|t| t.id.clone()).collect();
-                        o.omit(
-                            which,
-                            format!(
-                                "glue id {} is shared by {} objects ({}); the target is ambiguous",
-                                g.raw_id,
-                                objs.len(),
-                                ids.join(", ")
-                            ),
-                        );
-                        *g.candidates.borrow_mut() = ids;
+                        let a = shared
+                            .entry(raw)
+                            .or_insert_with(|| SharedGlue::new(raw, objs));
+                        *g.candidates.borrow_mut() = a.ids.clone();
+                        o.omit(which, a.reason.clone());
                     }
                 }
             }
@@ -885,6 +883,29 @@ impl Reader<'_> {
             }
         }
         *self.s.hazards.get_mut() = found;
+    }
+}
+
+/// sharedGlue is what every glue to one ambiguous id shows: the ids of the
+/// objects sharing it, and why the glue resolves to none of them.
+struct SharedGlue {
+    ids: Rc<[String]>,
+    reason: Rc<str>,
+}
+
+impl SharedGlue {
+    /// newSharedGlue returns the sharedGlue of raw, an id that objs share.
+    fn new(raw: &str, objs: &[Rc<Object>]) -> SharedGlue {
+        let ids: Rc<[String]> = objs.iter().map(|t| t.id.clone()).collect();
+        let reason = format!(
+            "glue id {raw} is shared by {} objects ({}); the target is ambiguous",
+            objs.len(),
+            ids.join(", ")
+        );
+        SharedGlue {
+            ids,
+            reason: reason.into(),
+        }
     }
 }
 

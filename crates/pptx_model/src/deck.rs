@@ -86,14 +86,14 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
         };
         let x = Omission {
             prop: opc::CONTENT_TYPES_NAME[1..].to_string(),
-            reason: detail + ": no content type is read from it",
+            reason: (detail + ": no content type is read from it").into(),
         };
         d.omitted.push(x.clone());
         d.package.push(x);
     }
     let size = |reason: String| Omission {
         prop: "size".to_string(),
-        reason,
+        reason: reason.into(),
     };
     let root = root_of(d.pres);
     match child(root, PML, "sldSz") {
@@ -134,7 +134,7 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
             );
             d.unlisted.push(Omission {
                 prop: pres.clone(),
-                reason,
+                reason: reason.into(),
             });
             continue;
         };
@@ -147,7 +147,7 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
                 );
                 d.unlisted.push(Omission {
                     prop: pres.clone(),
-                    reason,
+                    reason: reason.into(),
                 });
                 continue;
             }
@@ -159,7 +159,7 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
             );
             d.unlisted.push(Omission {
                 prop: short_name(&name),
-                reason,
+                reason: reason.into(),
             });
             continue;
         }
@@ -277,7 +277,7 @@ impl Deck {
                 }
                 Err(err) => om.push(Omission {
                     prop: short_name(s),
-                    reason: cli::explain(&err),
+                    reason: cli::explain(&err).into(),
                 }),
             }
         }

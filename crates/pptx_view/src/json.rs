@@ -260,7 +260,7 @@ pub(crate) fn omissions(om: &[pptx_model::Omission]) -> Vec<Obj> {
         .map(|x| {
             Obj::default()
                 .with("prop", x.prop.as_str())
-                .with("reason", x.reason.as_str())
+                .with("reason", &*x.reason)
         })
         .collect()
 }
