@@ -13,8 +13,10 @@ WebAssembly side of the JavaScript SDK is looked at elsewhere.
    the 21 generated files byte for byte and leaves the contract alone.
 3. **Before switch-over, stop `apply` hashing the same bytes repeatedly.** With
    large pictures the Rust program is now slower than Go, and this is why.
-4. **Ship static binaries on Linux** (musl). One file then serves glibc
-   and musl systems, as the Go one does.
+4. **Ship one static musl binary per processor on Linux.** It serves glibc
+   and musl systems, as the Go one does, and the packages keep their shape.
+   It is slower than a glibc build on long documents, but faster than Go
+   (section 5).
 5. **Build no worker and no in-process module.** The one case for more is a
    Node or old Python host that holds a lot of memory (section 3).
 
@@ -152,30 +154,97 @@ separate glibc and musl builds, for Python and for Node. Not worth it.
 | Target | Go, MB (compressed) | Rust, MB (compressed) | Built here with |
 |---|---:|---:|---|
 | Linux x86-64 | 25.1 (10.5) | 27.5 (11.8) | rustup target, `rust-lld` |
-| Linux arm64 | 23.2 (9.7) | 23.5 (11.0) | the same; not run |
+| Linux arm64 | 23.2 (9.7) | 23.5 (11.0) | the same; run under emulation |
 | macOS arm64 | 23.7 (9.9) | 24.1 (11.0) | the same and a hand-written library stub; not run |
 | Windows x86-64 | not released | did not link | needs MinGW's or Microsoft's import libraries |
 
 Compressed is DEFLATE, which is nearly all of a wheel or npm package. The
 packages grow by about 1.3 MB; 6.6 MB of the program is fonts.
 
-- **Linux** needs no C toolchain: `rustup target add` and
-  `RUSTFLAGS="-C linker=rust-lld -C strip=symbols"`. A static file
-  keeps today's wheel tags (`manylinux2014` with `musllinux_1_1`).
-- **musl's allocator costs time.** Whole reads†, small / medium / long: Go 9.9
-  / 67 / 370; Rust glibc 4.3 / 34 / 241; static glibc 3.5 / 33 / 218; static
-  musl 3.1 / 44 / 304. So musl is about 25–30% slower on longer documents and
-  still ahead of Go. Static glibc is faster, but arm64 then needs a cross
-  toolchain and the file depends on the build machine's `libc.a`. A better
-  allocator would be a new crate with `unsafe`.
+- **Linux**: see below.
 - **macOS** linked here with undefined symbols left to the loader, and
   `rust-lld` put the ad-hoc signature arm64 needs. That shows the size, not
   that it runs. Build it on a Mac, or with Apple's SDK, for a release.
 - **Reproducible builds**: two clean builds of the x86-64 static file, from
   different directories, were identical with `--locked`, the linker above
-  and `--remap-path-prefix` for the source and cargo directories. Still needed:
-  a `rust-toolchain.toml`, as the compiler's version is not pinned. The
-  arm64 and macOS builds were not made twice.
+  and `--remap-path-prefix` for the source and cargo directories.
+  `rust-toolchain.toml` now pins the compiler to 1.97.0, the version in use:
+  the pinned and the unpinned build of one commit are the same file, and
+  `tools/rust-check.sh repro` passes. The arm64 and macOS builds were not
+  made twice.
+
+### Linux: glibc or musl
+
+**What a glibc build asks of the user's system** is set by the build
+machine, not by Rust, whose own floor is 2.17.
+
+| Built against | Oldest glibc it starts on | Left out, for example |
+|---|---|---|
+| Ubuntu 24.04 (glibc 2.39), as `cargo build` does here | 2.39 | Debian 12, Ubuntu 22.04, RHEL 9 |
+| glibc 2.27 files, x86-64 and arm64 | 2.25 | CentOS 7, Ubuntu 16.04 |
+| musl, static | none | nothing |
+
+The 2.39 comes from two optional functions of the standard library; the
+loader refuses the program all the same. The next steps down are 2.34
+(threads were moved into `libc`) and 2.33 (`stat64`).
+
+**Lowering it needs no new tool.** `rust-lld`, which comes with the
+compiler, linked both processors' programs against files taken from Ubuntu
+18.04's `libc6`, `libc6-dev` and `libgcc1` packages, unpacked and not
+installed. That is a new input, three packages per processor to pin by sha256,
+but nothing of it runs in the build. The x86-64 program ran on glibc 2.27's
+own loader; the present build is refused there.
+
+**Packages.** A wheel with the glibc program may only say
+`manylinux_2_25_x86_64` or `_aarch64` (pip 20.3 or later), and a second wheel
+with the musl one says `musllinux_1_1_*`: four Linux wheels, not two. On npm it
+is two packages per processor with `"libc": ["glibc"]` and `["musl"]`. npm obeys
+that from 9.6.3 (Node 18.17); an older one installs both, so the package must
+choose at run time. A static program keeps today's two wheels
+(`manylinux2014` with `musllinux_1_1`) and two npm packages.
+
+**Where the musl time goes: copying, not the allocator.** `docx read`, whole
+time in ms, and the most memory held in MB:
+
+| Build, x86-64 | small | medium | long | long, MB |
+|---|---:|---:|---:|---:|
+| glibc 2.27 files, dynamic | 3.7 | 30 | 202 | 39 |
+| glibc 2.39, static | 2.9 | 28 | 198 | 37 |
+| **musl, static** | **2.8** | **40** | **257** | **30** |
+| musl with a better `memcpy` (experiment) | 2.7 | 33 | 219 | 30 |
+| Go | 8.8 | 61 | 341 | 55 |
+
+- Samples of the long read put 48 ms in musl's `memcpy` and `memmove`, and 7 ms
+  in glibc's. musl's is a plain `rep movsq`, slow to start, and most of
+  our copies are a few bytes long.
+- Replacing only `memcpy`, in a build outside the repository, won back 37 of
+  the 59 ms. Replacing the allocator with one that never frees won
+  nothing on the long read (264 against 263), and 4 of 44 ms on the medium.
+  musl's allocator takes about 10 ms more than glibc's in the samples; that
+  is the smaller part.
+- That `memcpy` needs `unsafe`, so it cannot ship. What safe code can do is
+  copy less often. In a medium read, seven callers make 90% of 164,000
+  copies: `String::write_str` (formatting) 26%, `realloc` 17%, `css_string`
+  15%, the JSON `write_string` 11%, `render_filtered` 9%, `render_parts` 7%,
+  `digits_of` 6%. Reserving room first and pushing text directly would remove
+  some; not tried.
+- musl's arm64 `memcpy` is a different, longer one (396 bytes of code), so arm64 should lose less.
+  That is a guess: there was no arm64 machine, and emulation cannot time it.
+
+| Option | For | Against |
+|---|---|---|
+| **One static musl file** | no floor, today's packages, least memory, no new input, rustup's files only | about 30% slower than glibc on longer x86-64 documents |
+| glibc and musl files | fastest where most users are | twice the Linux packages, a floor, pinned system files, a choice at run time for old npm |
+| One static glibc file | fast, no floor, today's packages | the same pinned files for `libc.a`; glibc is LGPL, and linking it statically brings duties (offering what is needed to relink) that need a lawyer's reading; built here for x86-64 only |
+
+**Recommendation: one static musl file per processor.** On short documents, where a
+call is mostly process start, it is as fast as any; on long ones it still takes
+three quarters of Go's time. Cut the short copies in the four or five
+functions above and measure again before adding a second build.
+
+Builds made here: `RUSTFLAGS="-C linker=rust-lld -C strip=symbols"` with
+`--target <processor>-unknown-linux-musl`. All 1,538 parity cases pass on the
+x86-64 musl, glibc 2.27 and static glibc programs.
 
 At switch-over in `tools/release` (Go, 1,315 lines):
 
@@ -212,12 +281,14 @@ Typed `fill` and `line` are the best first step: small, and seen by every user o
 ## Changes in `crates/`
 
 Two new crates, `sdkgen` and `sdkworker`, and their entries in `Cargo.lock`.
-No existing crate changes. If no worker is wanted, delete
+No existing crate changes. `rust-toolchain.toml` is new at the root; rustup
+installs that compiler once, and targets added to `stable` must be added again. If no worker is wanted, delete
 `crates/sdkworker`; the program does not use it.
 
 ## Not tested
 
-macOS and arm64 programs were built but never run; Windows was not built. No
+The macOS program was built but never run; the arm64 ones ran only under
+emulation, so nothing is known of their speed; Windows was not built. No
 measurement on macOS, on a slow disk, or with many calls at once. Only `docx`
 was timed. Memory growth was measured on `docx read` and short runs of
 `apply`. No wheel or npm package was made with the Rust program; sizes are of
