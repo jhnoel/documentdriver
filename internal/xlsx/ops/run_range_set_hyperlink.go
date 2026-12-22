@@ -230,14 +230,22 @@ func dropUnusedLinkRels(s *edit.Sheet, list sheet.HyperlinkList, removed []int, 
 	return nil
 }
 
+// plainRange returns loc without the "$" of its range, the text after
+// the last "!"; the sheet name keeps its own.
+func plainRange(loc string) string {
+	i := strings.LastIndexByte(loc, '!') + 1
+	return loc[:i] + strings.ReplaceAll(loc[i:], "$", "")
+}
+
 // checkLocation checks a location written without a url: a reference
-// to a range of a sheet the workbook has (model.ParseRef of it without
-// "$", which Excel stores), or the name of a defined name it has
-// (ignoring case). A reference whose sheet is missing, or a name the
-// workbook does not define, is not_found; a text with "!" that is not a
-// reference is invalid_operation; both at location.
+// to a range of a sheet the workbook has (model.ParseRef of it
+// without the "$" of its range, which Excel stores), or the name of a
+// defined name it has (ignoring case). A reference whose sheet is
+// missing, or a name the workbook does not define, is not_found; a
+// text with "!" that is not a reference is invalid_operation; both at
+// location.
 func checkLocation(env *Env, loc string) error {
-	ref, err := model.ParseRef(strings.ReplaceAll(loc, "$", ""))
+	ref, err := model.ParseRef(plainRange(loc))
 	if err == nil && ref.Kind == model.RefRange {
 		if _, ok := env.WS.SheetRef(ref.Sheet); !ok {
 			return Refuse(cli.CodeNotFound, "location", "the workbook has no sheet %q", ref.Sheet)
