@@ -11,6 +11,7 @@
 #   recycle  tests and committed cases, with every use of a recycled tree
 #            node refused (documentdriver's feature recycle-check)
 #   parity   the release program replays every committed case
+#   sdkgen   the generated files of the SDKs are what the tables give
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
 #   repro    two clean release builds of HEAD, in two directories, are equal
@@ -23,7 +24,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy test recycle parity deps hygiene repro wasip1 wasm)
+steps=(fmt clippy test recycle parity sdkgen deps hygiene repro wasip1 wasm)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -58,6 +59,8 @@ step_parity() {
   cargo build --release --locked -p documentdriver -p parity &&
     "$target/release/parity" --bin "$target/release/documentdriver" --cases crates/parity/cases
 }
+
+step_sdkgen() { cargo run --locked -p sdkgen -- --check; }
 
 step_deps() { tools/deps.sh; }
 
