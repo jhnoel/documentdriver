@@ -1,6 +1,7 @@
 use crate::*;
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
+use std::rc::Rc;
 
 /// validateCommand is the grammar and help of docx validate.
 pub(crate) fn validate_command() -> cli::Command {
@@ -86,9 +87,11 @@ pub(crate) fn run_validate(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Re
             places.entry(i.finding).or_default().push(Place { element, offset });
         }
     }
+    // Opened once, when a part does not parse, not once for each such part.
+    let pkg = std::cell::LazyCell::new(|| opc::open_bytes(&input, opc::default_limits()).ok());
     let mut out = ValidateResult { base: cli::hash(&input), ..Default::default() };
     for k in found.kinds() {
-        let at = places.remove(&k).unwrap_or_else(|| syntax_offset(&input, &k).map(|offset| Place { offset, ..Default::default() }).into_iter().collect());
+        let at = places.remove(&k).unwrap_or_else(|| syntax_offset(&pkg, &k).map(|offset| Place { offset, ..Default::default() }).into_iter().collect());
         let new = is_new.as_ref().map(|new| new.contains(&k));
         out.findings.push(Finding { count: found.count(&k), at, new, part: k.part, message: k.message });
     }
@@ -99,11 +102,14 @@ pub(crate) fn run_validate(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Re
 /// syntaxOffset is where parsing stops in the part of a finding of XML
 /// that does not parse: the check words the fault as docxdriver did,
 /// without a position, so the part is parsed again for it.
-pub(crate) fn syntax_offset(input: &[u8], k: &docx_integrity::Finding) -> Option<i64> {
+pub(crate) fn syntax_offset(pkg: &impl std::ops::Deref<Target = Option<Rc<opc::Package>>>, k: &docx_integrity::Finding) -> Option<i64> {
     if k.part.is_empty() || !k.message.starts_with("xml:") {
         return None;
     }
-    let pkg = opc::open_bytes(input, opc::default_limits()).ok()?;
-    let b = part_bytes(&pkg, &k.part).ok()?;
+    let pkg = pkg.as_ref()?;
+    let b = part_bytes(pkg, &k.part).ok()?;
+    if let Ok(part) = pkg.part(&k.part) {
+        part.forget();
+    }
     ooxml_tree::parse(&b).err()?.with_as(|e: &ooxml_tree::SyntaxError| e.offset)
 }

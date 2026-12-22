@@ -3,12 +3,18 @@
 //! texts and the output bytes. Build the Go side with
 //! `tools/difffuzz/build.sh <path>`.
 //!
+//! `difffuzz --go-program <path> --program <path> program` does the same with
+//! the two `documentdriver` programs: it mutates the documents and plans of
+//! the recorded cases of `crates/parity` and compares the exit code, both
+//! streams and every file written.
+//!
 //! The arenas of `ooxml_tree` live as long as the process, so memory grows
 //! with the number of cases; a long run is several runs with `--from`.
 
 #![forbid(unsafe_code)]
 
 mod mutate;
+mod program;
 mod seeds;
 mod targets;
 
@@ -19,14 +25,22 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N] [--from N] [--count N] [--show N] [--save <dir>] [target]...
+       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program
 
 --count  cases per target (default 2000), from number --from (default 0)
 --show   differences to explain per target (default 3)
 --save   write the input of every difference into this directory
+--jobs   cases at once (default 3)
+--filter start from the recorded command lines that hold this text
+--cases  the recorded cases to start from (default crates/parity/cases)
+--reasons print the commonest errors, to see how deep the cases get
 ";
 
 /// An input one side takes this long over is reported.
 const SLOW: Duration = Duration::from_secs(2);
+
+/// The target that runs whole programs.
+const PROGRAM: &str = "program";
 
 struct Options {
     go: PathBuf,
@@ -37,10 +51,31 @@ struct Options {
     show: u64,
     save: Option<PathBuf>,
     targets: Vec<String>,
+    go_program: Option<PathBuf>,
+    program: Option<PathBuf>,
+    jobs: usize,
+    filter: String,
+    reasons: bool,
+    cases: Option<PathBuf>,
 }
 
 fn parse() -> Result<Options, String> {
-    let mut o = Options { go: PathBuf::new(), root: ".".into(), seed: 1, from: 0, count: 2000, show: 3, save: None, targets: Vec::new() };
+    let mut o = Options {
+        go: PathBuf::new(),
+        root: ".".into(),
+        seed: 1,
+        from: 0,
+        count: 2000,
+        show: 3,
+        save: None,
+        targets: Vec::new(),
+        go_program: None,
+        program: None,
+        jobs: 3,
+        filter: String::new(),
+        reasons: false,
+        cases: None,
+    };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{a} needs a value"));
@@ -53,15 +88,21 @@ fn parse() -> Result<Options, String> {
             "--count" => o.count = number(value()?)?,
             "--show" => o.show = number(value()?)?,
             "--save" => o.save = Some(value()?.into()),
-            t if targets::NAMES.contains(&t) => o.targets.push(a),
-            _ => return Err(format!("unknown argument {a}; the targets are {}", targets::NAMES.join(", "))),
+            "--go-program" => o.go_program = Some(value()?.into()),
+            "--program" => o.program = Some(value()?.into()),
+            "--jobs" => o.jobs = number(value()?)?.clamp(1, 64) as usize,
+            "--cases" => o.cases = Some(value()?.into()),
+            "--reasons" => o.reasons = true,
+            "--filter" => o.filter = value()?,
+            t if t == PROGRAM || targets::NAMES.contains(&t) => o.targets.push(a),
+            _ => return Err(format!("unknown argument {a}; the targets are {} and {PROGRAM}", targets::NAMES.join(", "))),
         }
-    }
-    if o.go.as_os_str().is_empty() {
-        return Err("--go is missing".into());
     }
     if o.targets.is_empty() {
         o.targets = targets::NAMES.iter().map(|t| t.to_string()).collect();
+    }
+    if o.go.as_os_str().is_empty() && o.targets.iter().any(|t| t != PROGRAM) {
+        return Err("--go is missing".into());
     }
     Ok(o)
 }
@@ -186,10 +227,12 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    std::panic::set_hook(Box::new(|_| {})); // a panic is an outcome
+    if o.targets.iter().any(|t| t != PROGRAM) {
+        std::panic::set_hook(Box::new(|_| {})); // a panic is an outcome
+    }
     let mut differ = 0;
     for t in &o.targets {
-        match run(&o, t) {
+        match if t == PROGRAM { program::run(&o) } else { run(&o, t) } {
             Ok(n) => differ += n,
             Err(e) => {
                 eprintln!("difffuzz: {t}: {e}");
