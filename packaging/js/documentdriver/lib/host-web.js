@@ -2,6 +2,7 @@
 // no processes, so the engine is the WebAssembly build.
 
 export { platformSha256 as sha256 } from "./sha256.js";
+import { loadFonts } from "./fonts.js";
 import { wasmBackend } from "./wasm.js";
 
 /** The bytes of a source that names a file: none can be, here. @param {string | URL} source @returns {Promise<Uint8Array>} */
@@ -22,7 +23,7 @@ export const handles = undefined;
 
 /** @param {import("./core.js").Settings} options @returns {import("./core.js").Backend} */
 export function createBackend(options) {
-  return wasmBackend(() => compile(options.wasm));
+  return wasmBackend(() => compile(options.wasm), () => loadFonts(options.fonts, readAsset));
 }
 
 /** Compiles the build an engine's wasm option gives, or that of @documentdriver/wasm. @param {any} source @returns {Promise<WebAssembly.Module>} */
@@ -41,4 +42,11 @@ async function compile(source) {
     source = await source.arrayBuffer();
   }
   return WebAssembly.compile(source);
+}
+
+/** The bytes at a URL. @param {string | URL} from */
+async function readAsset(from) {
+  const response = await fetch(from);
+  if (!response.ok) throw new TypeError(`${response.url}: HTTP status ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
 }

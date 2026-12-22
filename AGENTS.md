@@ -74,7 +74,8 @@ A [review] rule is still a rule; when you automate one, change its mark.
     Python uv has, and `mypy --strict` (pinned in the Makefile). It needs
     `uv`, and the network once.
   - `make jssdk`: the JavaScript SDK's tests on both engines, and `tsc`
-    (pinned in the Makefile). It needs Node 20 or later, and the network once.
+    (pinned in the Makefile). It needs Node 20 or later, cargo with the
+    target `wasm32-wasip1` (`tools/build-wasm.sh`), and the network once.
 - `make corpus` is the full corpus sweep: every test with `PPTX_CORPUS`
   (default the repository's `corpus/`) and `DOCX_CORPUS` (default
   the repository's `corpus/docx`, filled by `eval/corpus/fetch-docx.sh`)

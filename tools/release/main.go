@@ -21,9 +21,9 @@
 //	go run ./tools/release -version 0.1.0 [-out dist] -host-wheel
 //	go run ./tools/release -version 0.1.0 [-out dist] -programs dir
 //
-// With -programs it compiles nothing and packages the programs in dir, which
-// tools/rust-release.sh builds from the Rust sources. That is for trying the
-// Rust program in the packages before it is the released one.
+// It builds the Rust program with tools/rust-release.sh, which needs a Mac
+// for the macOS one. With -programs it compiles nothing and packages the
+// programs in dir, which that script wrote, on more than one machine if need be.
 package main
 
 import (
@@ -107,18 +107,39 @@ func run(version, out, programs string, checkOnly bool) error {
 	if err != nil {
 		return err
 	}
+	if err := checkNotices(root); err != nil {
+		return err
+	}
 	if out == "" {
 		out = filepath.Join(root, "dist")
 	}
 	if !checkOnly {
-		if err := buildRelease(root, version, pyVersion, out, programs); err != nil {
+		if err := makeRelease(root, version, pyVersion, out, programs); err != nil {
 			return err
 		}
 	}
 	return checkRelease(out, version, pyVersion)
 }
 
-// buildRelease writes the binaries, the wheels and SHA256SUMS into out.
+// makeRelease compiles the programs unless the directory programs is
+// named, then packages them into out.
+func makeRelease(root, version, pyVersion, out, programs string) (err error) {
+	if programs != "" {
+		return buildRelease(root, version, pyVersion, out, programs)
+	}
+	dir, err := os.MkdirTemp("", "documentdriver-release-")
+	if err != nil {
+		return fmt.Errorf("make a directory for the programs: %w", err)
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	if err := buildPrograms(root, version, dir); err != nil {
+		return err
+	}
+	return buildRelease(root, version, pyVersion, out, dir)
+}
+
+// buildRelease writes the binaries, of the directory programs, the wheels,
+// the npm packages and SHA256SUMS into out.
 func buildRelease(root, version, pyVersion, out, programs string) error {
 	pkg, err := readPackage(root)
 	if err != nil {
@@ -132,15 +153,14 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 	for _, t := range targets {
 		name := binaryName(version, t)
 		p := filepath.Join(out, name)
-		fmt.Fprintf(os.Stderr, "build %s\n", name)
-		if err := makeProgram(root, version, programs, t, p); err != nil {
+		bin, err := readProgram(programs, version, t)
+		if err != nil {
 			return err
 		}
-		files = append(files, name)
-		bin, err := os.ReadFile(p) //nolint:gosec // G304: the binary just built
-		if err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
+		if err := os.WriteFile(p, bin, 0o755); err != nil { //nolint:gosec // G306: a program others run
+			return fmt.Errorf("write %s: %w", name, err)
 		}
+		files = append(files, name)
 		npmBins[npmPlatform(t)] = bin
 		whl, err := makeWheel(pyVersion, t.WheelTags, pkg, map[string][]byte{cli.ProgramName: bin})
 		if err != nil {
@@ -153,7 +173,11 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 		}
 		files = append(files, name)
 	}
-	npm, err := buildNpm(root, version, programs, npmBins, pkg.Licenses)
+	wasm, err := readProgram(programs, version, wasmTarget)
+	if err != nil {
+		return err
+	}
+	npm, err := npmFiles(root, version, npmBins, wasm, pkg.Licenses)
 	if err != nil {
 		return err
 	}
@@ -172,26 +196,6 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 		return fmt.Errorf("write %s: %w", sumsName, err)
 	}
 	return nil
-}
-
-// buildNpm makes the WebAssembly build and returns the npm packages
-// by file name.
-func buildNpm(root, version, programs string, bins map[string][]byte, licenses []wheelFile) (npm map[string][]byte, err error) {
-	dir, err := os.MkdirTemp("", "documentdriver-release-")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	fmt.Fprintln(os.Stderr, "build documentdriver.wasm")
-	p := filepath.Join(dir, "documentdriver.wasm")
-	if err := makeProgram(root, version, programs, wasmTarget, p); err != nil {
-		return nil, err
-	}
-	wasm, err := os.ReadFile(p) //nolint:gosec // G304: the build just made
-	if err != nil {
-		return nil, err
-	}
-	return npmFiles(root, version, bins, wasm, licenses)
 }
 
 // checksums is SHA256SUMS for the named files of dir, sorted by name, in

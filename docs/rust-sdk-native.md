@@ -3,7 +3,7 @@
 Status: exploration, 2026-12-22. The owner has accepted `crates/sdkgen` and
 one static musl program per processor for Linux; both take effect when the
 Rust program is released. Until then the Go generators stay, and both must
-give the same files. The Go program is the released one; the program in `crates/` gives the same output. The
+give the same files. The program in `crates/` is the one `tools/release` packages now; it gives the same output. The
 WebAssembly side of the JavaScript SDK is looked at elsewhere.
 
 ## Recommendation
@@ -155,8 +155,8 @@ separate glibc and musl builds, for Python and for Node. Not worth it.
 
 `tools/rust-release.sh VERSION OUT` builds the programs, and
 `go run ./tools/release -version VERSION -programs OUT` puts them in the wheels
-and npm packages. Neither publishes anything, and `make release` still builds
-the Go program.
+and npm packages. Neither publishes anything. `make release` does both on a
+Mac; `-programs` is for programs built on several machines.
 
 | Target | Go, MB (compressed) | Rust, MB (compressed) | Linked with | Built twice, same bytes | Run here | Needs another machine |
 |---|---:|---:|---|---|---|---|
@@ -295,17 +295,15 @@ programs.
 
 ### At switch-over
 
-- `tools/release` compiles the Go program unless `-programs` is given. The
-  Rust programs then become the default, and a release needs the file from
-  a Mac first.
+- Done: `tools/release` compiles the Rust program.
+  A release needs a Mac, or the file from one.
 - It still reads the format and command names, and the generated files it
   requires, from the Go packages. They must come from the Rust tables, for
   example from `sdkgen -- --json`, before the Go program goes.
 - **Licences.** The packages carry the repository's licence and the fonts'. The
-  Rust programs also hold `gostd`, which follows Go's library
-  (`crates/gostd/LICENSE-GO`), Rust's standard library, `miniz_oxide` and
-  `adler2`, and, by target, musl or MinGW's runtime. Their notices should go
-  into the packages, and `licenseExpression` should be checked against them.
+  notices of what the Rust programs hold are packed too
+  (`packaging/licenses`, `crates/gostd/LICENSE-GO`), but not MinGW's: that
+  is for when Windows becomes a target.
 - Archive writing can stay in Go. `gostd` has Go's DEFLATE, so a port could
   give identical archives, but nothing asks for it.
 - Two Python tests, `test_timeout` and `test_run_failures`, expect a 1 ms

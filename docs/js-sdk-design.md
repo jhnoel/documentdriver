@@ -50,6 +50,7 @@ differs, and why.
 | `lib/host-node.js`, `lib/host-web.js` | What the platform has; `package.json` `imports` chooses one as `#host` |
 | `lib/native.js` | A call as a process |
 | `lib/wasm.js`, `lib/wasi.js` | A call as a WebAssembly instance, over a file system in memory |
+| `lib/fonts.js` | The fonts of a WebAssembly build that has them in files |
 | `embed.js` | Generated: the package as one script for an embedded engine (section 6) |
 | `lib/host-embed.js`, `embed.d.ts` | What `embed.js` asks of its host |
 | `lib/handles.js`, `lib/embedded.js` | Only in `embed.js`: contents the host keeps, and `save`, `toBytes` and `release` |
@@ -72,7 +73,8 @@ printed and the file made.
   by the `Engine`. The program sees only the call's files. It runs on the
   calling thread, so `timeout` has no effect and `signal` is looked at
   only before it starts. LibreOffice is out of reach (`recalc`, rendering
-  without `renderer: "svg"`).
+  without `renderer: "svg"`). A build with its fonts in files gets them when
+  a call first needs one (`docs/rust-sdk-wasm.md`, section 6).
 - **The program** is in `@documentdriver/<platform>-<arch>`, an optional
   dependency of the same exact version, so an install fetches one binary
   and runs no script. npm's lockfile holds its hash. In a checkout
@@ -104,7 +106,7 @@ the type words of plan fields in `tools/jssdkgen/types.go`.
 
 ## 5. Tests and release
 
-- `make jssdk` (a `make ci` step): the tests on both engines, `embed.js` in
+- `make jssdk` (a `make ci` step): the tests on both engines (the WebAssembly one built from Rust, as it ships), `embed.js` in
   QuickJS compiled to WebAssembly, over a host of bytes and one that keeps
   them behind JSON (what crosses is recorded), and `tsc`
   over the sources, the tests and `tests/types.ts`, which holds what the
