@@ -312,26 +312,69 @@ impl Settler {
         }
     }
 
-    /// firstWrapper returns the first selected content wrapper (not a
-    /// paragraph-mark marker) inside story paragraph p, or nil.
-    pub(crate) fn first_wrapper(&self, p: Node) -> Option<Node> {
-        first_descendant(p, &mut |n| {
-            (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
-                && !docx_model::inside_p_pr(n, p)
-                && self.picked(n)
-        })
+    /// wrapper reports whether n is a selected content wrapper (not a
+    /// paragraph-mark marker) of story paragraph p.
+    fn wrapper(&self, n: Node, p: Node) -> bool {
+        (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
+            && !docx_model::inside_p_pr(n, p)
+            && self.picked(n)
     }
 
-    /// content settles the content wrappers, first first, re-scanning after
-    /// each: an accepted insertion or rejected deletion is unwrapped, the
-    /// others go with their content. Resolving a wrapper never adds one before
-    /// it, so the scan resumes at the paragraph that held it.
+    /// firstWrapper returns the first selected content wrapper inside story
+    /// paragraph p, or nil.
+    pub(crate) fn first_wrapper(&self, p: Node) -> Option<Node> {
+        first_descendant(p, &mut |n| self.wrapper(n, p))
+    }
+
+    /// next_wrapper returns the first selected content wrapper of story
+    /// paragraph p that follows the child before of parent and what it holds,
+    /// or, without before, that follows the start of parent.
+    fn next_wrapper(&self, p: Node, parent: Node, before: Option<Node>) -> Option<Node> {
+        let (mut parent, mut next) = match before {
+            Some(n) => (parent, n.next_sibling()),
+            None => (parent, parent.first_child()),
+        };
+        loop {
+            while let Some(n) = next {
+                let found = first_in(n, &mut |n| self.wrapper(n, p));
+                if found.is_some() {
+                    return found;
+                }
+                next = n.next_sibling();
+            }
+            if parent == p {
+                return None;
+            }
+            next = parent.next_sibling();
+            parent = parent.parent()?;
+        }
+    }
+
+    /// content settles the content wrappers, first first: an accepted
+    /// insertion or rejected deletion is unwrapped, the others go with their
+    /// content. Resolving a wrapper never adds one before it, so the scan
+    /// resumes where the wrapper was, or at the start of its paragraph when
+    /// that place went with it.
     pub(crate) fn content(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
         for p in self.paragraphs(scope) {
-            while let Some(w) = self.first_wrapper(p) {
+            let mut found = self.first_wrapper(p);
+            while let Some(w) = found {
+                let place = w.parent().filter(|_| math_control(w).is_none());
+                let before = w.prev_sibling();
                 self.count += 1;
                 self.note_move(w);
                 self.resolve_content(w)?;
+                let stays = |n: Node| docx_model::within(n, p);
+                found = match place {
+                    Some(parent)
+                        if stays(parent) && before.is_none_or(|n| n.parent() == Some(parent)) =>
+                    {
+                        self.next_wrapper(p, parent, before)
+                    }
+                    _ => self.first_wrapper(p),
+                };
+                // Checked for the first ones only: each check scans the paragraph.
+                debug_assert!(self.count > 200 || found == self.first_wrapper(p));
             }
         }
         Ok(())
