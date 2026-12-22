@@ -112,3 +112,22 @@ fn next_id_exhausted() {
         assert!(w.next_id(SLIDE1).is_err(), "largest id {id}");
     }
 }
+
+/// An id only the timing tree still names (spid) is not given to a new
+/// object; the spid of a control and of an embedded object names a VML shape
+/// and does not count.
+#[test]
+fn next_id_passes_animation_targets() {
+    let legacy = r#"<p:oleObj spid="77"/><p:control spid="1026"/>"#;
+    let timing = r#"<p:timing><p:tnLst><p:spTgt spid="9"/></p:tnLst><p:bldLst><p:bldP spid=" 12 " grpId="0"/></p:bldLst></p:timing>"#;
+    for (markup, want) in [
+        (legacy.to_string(), "4"),
+        (format!("{legacy}{timing}"), "13"),
+    ] {
+        let slide = format!(
+            r#"<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:cNvPr id="3"/></p:spTree></p:cSld>{markup}</p:sld>"#
+        );
+        let w = deck("minimal", &[(SLIDE1, slide)]);
+        assert_eq!(w.next_id(SLIDE1).unwrap(), want, "{markup}");
+    }
+}

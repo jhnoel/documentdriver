@@ -258,8 +258,9 @@ impl Workspace {
     /// NextID allocates a new object id on the slide: one more than the
     /// largest id of any cNvPr in the part (every mc:AlternateContent branch,
     /// every group, any namespace), of any connector glue reference (so a
-    /// dangling stCxn or endCxn never becomes glued to a new object), or
-    /// allocated earlier in the plan. Existing ids are never reused or
+    /// dangling stCxn or endCxn never becomes glued to a new object), of any
+    /// animation target (spid, so that an animation left without its object
+    /// never plays on a new one), or allocated earlier in the plan. Existing ids are never reused or
     /// renumbered.
     pub fn next_id(&self, part: &str) -> std::result::Result<String, gostd::Error> {
         let k = part_key(part);
@@ -271,8 +272,7 @@ impl Workspace {
                 let mut max_id = 0i64;
                 let mut visit = |n: Node| {
                     if n.kind() == Kind::ElementNode
-                        && matches!(n.local(), "cNvPr" | "stCxn" | "endCxn")
-                        && let Some(s) = n.attr("id")
+                        && let Some(s) = n.attr(object_id_attr(n.local()))
                         && let Ok(v) =
                             gostd::strconv::parse_int(gostd::strings::trim_space(&s), 10, 64)
                     {
@@ -292,6 +292,18 @@ impl Workspace {
         }
         self.next_id.borrow_mut().insert(k, next + 1);
         Ok(next.to_string())
+    }
+}
+
+/// objectIDAttr returns the attribute in which an element with this local
+/// name states an object's id: id on an object and on connector glue, spid
+/// elsewhere (the timing tree's p:spTgt, p:bldP, ...), and "" for a control
+/// or an embedded object, whose spid names a shape of the VML drawing.
+pub(crate) fn object_id_attr(local: &str) -> &'static str {
+    match local {
+        "cNvPr" | "stCxn" | "endCxn" => "id",
+        "control" | "oleObj" => "",
+        _ => "spid",
     }
 }
 
