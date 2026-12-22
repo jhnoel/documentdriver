@@ -22,3 +22,6 @@ pptx_ops_edit = { path = "../pptx_ops_edit" }
 pptx_ops_prop = { path = "../pptx_ops_prop" }
 pptx_ops_text = { path = "../pptx_ops_text" }
 pptx_show = { path = "../pptx_show" }
+
+[lints]
+workspace = true

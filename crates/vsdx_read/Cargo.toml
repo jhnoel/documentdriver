@@ -18,3 +18,6 @@ vsdx_inherit = { path = "../vsdx_inherit" }
 vsdx_model = { path = "../vsdx_model" }
 vsdx_view = { path = "../vsdx_view" }
 vsdx_vsd = { path = "../vsdx_vsd" }
+
+[lints]
+workspace = true

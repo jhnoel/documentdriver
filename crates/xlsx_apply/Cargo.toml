@@ -25,3 +25,6 @@ xlsx_sml = { path = "../xlsx_sml" }
 [dev-dependencies]
 laws = { path = "../laws" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
+
+[lints]
+workspace = true

@@ -12,3 +12,6 @@ ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 render_fonts = { path = "../render_fonts" }
 render_ttf = { path = "../render_ttf" }
 soffice = { path = "../soffice" }
+
+[lints]
+workspace = true

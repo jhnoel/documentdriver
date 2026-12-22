@@ -8,3 +8,6 @@ gostd = { path = "../gostd" }
 
 [dev-dependencies]
 render_fonts = { path = "../render_fonts" }
+
+[lints]
+workspace = true

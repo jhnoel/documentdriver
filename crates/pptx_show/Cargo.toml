@@ -8,3 +8,6 @@ cli = { path = "../cli" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 pptx_derive = { path = "../pptx_derive" }
+
+[lints]
+workspace = true

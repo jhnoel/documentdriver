@@ -8,3 +8,6 @@ gostd = { path = "../gostd" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
 opc = { path = "../opc" }
 render = { path = "../render" }
+
+[lints]
+workspace = true

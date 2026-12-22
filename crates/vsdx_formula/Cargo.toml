@@ -8,3 +8,6 @@ ascii = { path = "../ascii" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 vsdx_units = { path = "../vsdx_units" }
+
+[lints]
+workspace = true
