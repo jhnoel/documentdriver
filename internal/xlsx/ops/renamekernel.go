@@ -3,6 +3,7 @@ package ops
 import (
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 )
@@ -18,12 +19,12 @@ type FormulaRename struct {
 // RenameInSheet returns the formula rewrites a worksheet (src its whole
 // text) needs when sheet old becomes name: formula.Rename of every <f>
 // text that changes; an *InvalidFormula (At the cell) for a formula
-// RenameChecked refuses. A byte prefilter for old (ignoring case) returns
+// RenameChecked refuses. A byte prefilter for old (nameInBytes) returns
 // nothing at once when the sheet cannot mention it. Only cell formulas;
 // the glue does defined names, CF and DV formulas, and hyperlink
 // locations with RenameText.
 func RenameInSheet(src, old, name string) ([]FormulaRename, error) {
-	if !strings.Contains(strings.ToLower(src), strings.ToLower(old)) && !strings.Contains(src, "&") {
+	if !strings.Contains(src, "&") && !nameInBytes(src, old) {
 		return nil, nil
 	}
 	var edits []FormulaRename
@@ -90,12 +91,13 @@ func RenameChecked(text, old, name string) (string, bool) {
 
 // nameInBytes reports whether sheet name old is anywhere in text, bare
 // or with apostrophes doubled (as a quoted sheet prefix spells it),
-// ignoring case: the conservative test for a formula that does not lex
-// cleanly, where a reference inside an invalid stretch cannot be told
-// from other text.
+// ignoring case as formula.Rename does (strings.EqualFold): the byte
+// prefilter of RenameInSheet, and the conservative test for a formula
+// that does not lex cleanly, where a reference inside an invalid stretch
+// cannot be told from other text.
 func nameInBytes(text, old string) bool {
-	lower, key := strings.ToLower(text), strings.ToLower(old)
-	return strings.Contains(lower, key) || strings.Contains(lower, strings.ReplaceAll(key, "'", "''"))
+	folded, key := casefold.Simple(text), casefold.Simple(old)
+	return strings.Contains(folded, key) || strings.Contains(folded, strings.ReplaceAll(key, "'", "''"))
 }
 
 // mayNameSheet reports whether formula text may reference sheet old:

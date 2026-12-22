@@ -28,3 +28,15 @@ func TestWorkbookChunk(t *testing.T) {
 		t.Fatalf("invalid formula: %v", err)
 	}
 }
+
+// TestOtherSheetNames: another sheet's formulas move with the edited
+// sheet's rows also when they spell its name in another case that only
+// simple folding matches (the final sigma).
+func TestOtherSheetNames(t *testing.T) {
+	src := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>οδος!A3</f></c></row></sheetData></worksheet>`
+	e := formula.Edit{Sheet: "ΟΔΟΣ", Kind: formula.InsertRows, At: 2, Count: 1}
+	edits, _, err := OtherSheet(src, formula.Sheets{Own: "Other", Order: []string{"ΟΔΟΣ", "Other"}}, e)
+	if err != nil || len(edits) != 1 || edits[0].Text != "οδος!A4" {
+		t.Errorf("OtherSheet = %+v %v", edits, err)
+	}
+}

@@ -15,3 +15,22 @@ func TestRenameKernelChunk(t *testing.T) {
 		t.Fatalf("RenameText: %s", got)
 	}
 }
+
+// TestRenameInSheetNames: a formula cell follows the rename whatever the
+// old name is: with apostrophes, which a reference spells doubled, and
+// with letters whose cases are more than two (the final sigma), on a
+// sheet whose text holds no entity.
+func TestRenameInSheetNames(t *testing.T) {
+	for _, c := range []struct{ old, ref string }{
+		{"Bob's", "'Bob''s'"},
+		{"a''b", "'a''''b'"},
+		{"BOB'S", "'bob''s'"},
+		{"ΟΔΟΣ", "οδος"},
+	} {
+		src := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>` + c.ref + `!B2+1</f></c></row></sheetData></worksheet>`
+		got, err := RenameInSheet(src, c.old, "New")
+		if err != nil || len(got) != 1 || got[0].Text != "New!B2+1" {
+			t.Errorf("%s renamed in %s!B2+1: %+v, %v", c.old, c.ref, got, err)
+		}
+	}
+}

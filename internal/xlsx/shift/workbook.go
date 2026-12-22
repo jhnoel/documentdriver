@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
@@ -37,7 +38,7 @@ func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, S
 	if !mayName(src, e.Sheet) {
 		return nil, Stats{}, nil
 	}
-	name := strings.ToLower(e.Sheet)
+	name := casefold.Simple(e.Sheet)
 	quoted := strings.ReplaceAll(name, "'", "''")
 	var edits []FormulaEdit
 	var stats Stats
@@ -49,7 +50,7 @@ func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, S
 			}
 			address := (formula.Cell{Row: cell.Row, Col: cell.Col}).String()
 			if err := formula.Validate(text); err != nil {
-				lowerText := strings.ToLower(text)
+				lowerText := casefold.Simple(text)
 				if name == "" || strings.Contains(lowerText, name) || strings.Contains(lowerText, quoted) {
 					u := cellFormula(sh.Own, formula.Cell{Row: cell.Row, Col: cell.Col})
 					u.Text = text
@@ -92,11 +93,11 @@ func DefinedName(text string, sh formula.Sheets, e formula.Edit) (out string, re
 // reference to sheet (its name, bare or quoted, ignoring case, or an
 // entity or character reference that could spell it).
 func mayName(src, sheet string) bool {
-	name := strings.ToLower(sheet)
+	name := casefold.Simple(sheet)
 	if name == "" || strings.Contains(src, "&") {
 		return true
 	}
-	lower := strings.ToLower(src)
+	lower := casefold.Simple(src)
 	return strings.Contains(lower, name) || strings.Contains(lower, strings.ReplaceAll(name, "'", "''"))
 }
 
