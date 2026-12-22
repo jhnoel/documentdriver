@@ -46,8 +46,7 @@ pub fn visit_page(
         gostd::bail!("vsdx: no page");
     };
     let mut every = |_: &Object| true;
-    // Nodes borrow their source for the process's lifetime.
-    let src: &'static str = Box::leak(d.page_bytes(Some(e))?.into_boxed_str());
+    let src = d.page_bytes(Some(e))?;
     let p = Page::default();
     page_facts(&p, d, r, e);
     let mut w = Walker::new(&p, d, r, &e.part, e.page_sheet, o);

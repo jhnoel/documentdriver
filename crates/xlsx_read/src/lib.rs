@@ -83,6 +83,9 @@ mod fixtures_test;
 mod hyperlinks;
 mod metadata;
 mod properties;
+mod ranges;
+#[cfg(test)]
+mod ranges_test;
 mod resolve;
 mod result;
 mod styleregions;
@@ -100,6 +103,7 @@ pub(crate) use errors::*;
 pub use find::*;
 pub use metadata::*;
 pub(crate) use properties::*;
+pub use ranges::*;
 pub use result::*;
 pub use styleregions::*;
 pub use styles::*;

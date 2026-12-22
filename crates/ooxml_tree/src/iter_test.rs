@@ -99,3 +99,33 @@ fn iterator_edits() {
         assert_eq!(String::from_utf8(r.bytes()).unwrap(), left, "{name}");
     }
 }
+
+/// Attr finds what reading every attribute finds, however the tag is
+/// written, before and after the attributes are the element's own.
+#[test]
+fn attr_agrees_with_attrs() {
+    for tag in [
+        "<r/>",
+        "<r />",
+        "<r a='1'/>",
+        "<r\n\ta = \"x'y\"\r\nab='\"/>' b=''  >",
+        "<x:r xmlns:x='u' xmlns='v' x:a='&lt;1' a='2' aa='3'>",
+        "<r a='0123456789abcdef0123456789abcdef' é='ü&#10;' b='='/>",
+    ] {
+        let end = if tag.ends_with("/>") { "" } else if tag.starts_with("<x") { "</x:r>" } else { "</r>" };
+        let d = parse_string(keep(format!("{tag}{end}"))).unwrap();
+        let r = d.root().unwrap();
+        for own in [false, true] {
+            if own {
+                r.set_attr("new", "n");
+            }
+            let all = r.attrs();
+            for a in &all {
+                assert_eq!(r.attr(a.name).as_deref(), Some(&*a.value), "{tag}: {}", a.name);
+            }
+            for no in ["", "c", "r", "x", "xm", "aaa", "'", "=", "/"] {
+                assert_eq!(r.attr(no), None, "{tag}: {no}");
+            }
+        }
+    }
+}
