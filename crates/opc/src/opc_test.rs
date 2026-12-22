@@ -319,6 +319,13 @@ fn original_string_masks_bad_bytes() {
     assert_eq!(message(ooxml_tree::check(s.as_bytes())), message(ooxml_tree::check(body)));
     assert_eq!(pt.original().unwrap(), body);
     assert!(std::ptr::eq(pt.original_string().unwrap().unwrap(), s));
+    // The text is for reading: no patch over it is taken, no tree has it.
+    for patch in [ooxml_splice::new(s), ooxml_splice::new_well_formed(s)] {
+        patch.replace(0, 0, "<!--x-->").unwrap();
+        assert!(pt.set_patch(&patch).unwrap_err().to_string().contains("not over the part's original"));
+    }
+    assert!(pt.tree().is_err());
+    assert_eq!(pt.bytes().unwrap(), body);
 }
 
 /// A package is freed once its last user drops it, after its parts and
