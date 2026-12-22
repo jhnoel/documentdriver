@@ -30,3 +30,14 @@ lto = "thin"
 codegen-units = 4
 panic = "unwind"
 overflow-checks = true
+
+# The WebAssembly program of the JavaScript SDK: small rather than fast
+# (docs/rust-sdk-wasm.md has the measurements).
+#   cargo build --locked --profile wasm --features external-fonts \
+#     -p documentdriver --target wasm32-wasip1
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
