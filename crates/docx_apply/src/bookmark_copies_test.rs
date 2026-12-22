@@ -44,3 +44,16 @@ fn bookmark_copies() {
         assert_eq!(got, (old, renamed, ends), "{op}: {x}");
     }
 }
+
+/// bookmark.move keeps a name that holds a quote.
+#[test]
+fn bookmark_name_quotes() {
+    let doc = write_docx(
+        r#"<w:p w14:paraId="0000000A"><w:bookmarkStart w:id="1" w:name="a&quot;b"/><w:r><w:t>x</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p><w:p w14:paraId="0000000B"><w:r><w:t>y</w:t></w:r></w:p>"#,
+    );
+    let ops = r#"[{"op":"bookmark.move","at":"bookmark:a\"b","to":"0000000B"}]"#;
+    run_plan(&doc.1, &doc.1, "direct", ops).unwrap();
+    let x = main_xml(&doc.1);
+    let want = r#"<w:p w14:paraId="0000000B"><w:bookmarkStart w:id="1" w:name="a&quot;b"/>"#;
+    assert!(x.contains(want), "{x}");
+}
