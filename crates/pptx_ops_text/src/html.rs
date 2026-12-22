@@ -1047,10 +1047,10 @@ mod tests {
     fn characters_xml_cannot_store() {
         for (r, ok) in [('\t', true), ('\u{1}', false), ('\u{fffe}', false), ('\u{85}', true), ('\u{10ffff}', true)] {
             let s = format!("a{r}b");
-            let node = |n: htmlx::Node| htmlx::Node { kids: vec![std::rc::Rc::new(n)].into(), ..Default::default() };
-            let text = node(htmlx::Node { text: s.clone().into(), ..Default::default() });
+            let node = |n: htmlx::Node| htmlx::Node { kids: vec![std::rc::Rc::new(n)], ..Default::default() };
+            let text = node(htmlx::Node { text: s.clone(), ..Default::default() });
             let attrs = vec![htmlx::Attr { name: "style".into(), value: s }];
-            let span = node(htmlx::Node { tag: "span".to_string().into(), attrs: attrs.into(), ..Default::default() });
+            let span = node(htmlx::Node { tag: "span".to_string().into(), attrs, ..Default::default() });
             assert_eq!((check_dom(&text).is_ok(), check_dom(&span).is_ok()), (ok, ok), "{r:?}");
         }
     }

@@ -64,3 +64,5 @@ mod laws_table_test;
 mod laws_text_test;
 #[cfg(test)]
 mod scaling_test;
+#[cfg(test)]
+mod track_sequence_test;

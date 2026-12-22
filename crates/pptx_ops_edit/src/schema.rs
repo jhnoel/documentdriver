@@ -243,10 +243,10 @@ fn id_attr(n: Node, value: &str) -> ooxml_edit::NodeAttr {
 /// cNvPr returns an object element's cNvPr.
 pub(crate) fn c_nv_pr(e: Node) -> Option<Node> {
     for c in e.elements_seq() {
-        if c.local().starts_with("nv") {
-            if let Some(cc) = c.elements_seq().find(|cc| cc.local() == "cNvPr") {
-                return Some(cc);
-            }
+        if c.local().starts_with("nv")
+            && let Some(cc) = c.elements_seq().find(|cc| cc.local() == "cNvPr")
+        {
+            return Some(cc);
         }
     }
     None

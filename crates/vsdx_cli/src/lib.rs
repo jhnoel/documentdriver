@@ -23,6 +23,7 @@ pub(crate) use compact::*;
 pub(crate) use create::*;
 pub(crate) use find::*;
 pub(crate) use fonts::*;
+pub use help::op_docs;
 pub(crate) use help::*;
 pub(crate) use media::*;
 pub(crate) use read::*;

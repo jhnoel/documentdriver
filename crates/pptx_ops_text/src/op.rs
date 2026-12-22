@@ -209,10 +209,10 @@ pub fn set_at(o: &dyn Object, html: &str, rels: Option<Rc<dyn Rels>>, at: &str, 
             return Err(in_version(i, &errorf!(wrap e; "{e}: the text reads back as {got}, want {k}")));
         }
     }
-    if let Some(rels) = &rels {
-        if !before.is_empty() {
-            rels.prune(&before)?;
-        }
+    if let Some(rels) = &rels
+        && !before.is_empty()
+    {
+        rels.prune(&before)?;
     }
     Ok(())
 }

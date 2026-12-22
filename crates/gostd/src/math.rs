@@ -56,7 +56,7 @@ pub fn min(x: f64, y: f64) -> f64 {
 /// Go's `int(f)` on amd64: truncation, and the smallest int64 for NaN and
 /// for a value outside int64.
 pub fn to_int(f: f64) -> i64 {
-    if f >= -9223372036854775808.0 && f < 9223372036854775808.0 { f as i64 } else { i64::MIN }
+    if (-9223372036854775808.0..9223372036854775808.0).contains(&f) { f as i64 } else { i64::MIN }
 }
 
 /// `math.Hypot`.

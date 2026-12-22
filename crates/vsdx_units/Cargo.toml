@@ -7,3 +7,6 @@ edition.workspace = true
 ascii = { path = "../ascii" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
+
+[lints]
+workspace = true

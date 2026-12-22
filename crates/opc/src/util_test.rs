@@ -132,8 +132,11 @@ pub fn fail_at(stage: &str) -> Fault {
     Fault(set_fault_hook(fail_hook(stage)))
 }
 
+/// What set_fault_hook takes.
+type Hook = Rc<dyn Fn(&str, &str) -> Result<()>>;
+
 /// A hook that fails one stage.
-pub fn fail_hook(stage: &str) -> Rc<dyn Fn(&str, &str) -> Result<()>> {
+pub fn fail_hook(stage: &str) -> Hook {
     let stage = stage.to_string();
     Rc::new(move |st, _| if st == stage { Err(gostd::errorf!("injected at {st}")) } else { Ok(()) })
 }

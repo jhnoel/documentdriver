@@ -110,11 +110,12 @@ pub struct ApplyResult {
 /// stand for.
 pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
     let input = read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the workbook: {err}"))?;
-    if let Some(e) = cli::check_base(&p.base, &input) {
+    let base = cli::hash(&input);
+    if let Some(e) = cli::check_hash(&p.base, &base) {
         return Err(e.into());
     }
     let input = Rc::new(input);
-    let mut res = ApplyResult { base: cli::hash(&input), dry_run: opt.dry_run, ..Default::default() };
+    let mut res = ApplyResult { base, dry_run: opt.dry_run, ..Default::default() };
 
     let (tx, ws) = begin(path, opt)?;
     let tx = RollbackOnDrop(tx);

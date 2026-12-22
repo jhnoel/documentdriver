@@ -401,7 +401,7 @@ impl FormatParagraph {
         let h = env.work().core().range(&part, &format!("paragraph {id}"), p, p)?;
         let ppr = h.ensure_in(p, &docx_edit::w("pPr"))?;
         env.reviser().property(&h, ppr, &mut || apply_p_pr(&h, ppr, &cur, &want, &chars))?;
-        Ok(())
+        env.sync_adoption(&part, p)
     }
 }
 

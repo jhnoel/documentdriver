@@ -21,3 +21,6 @@ xlsx_model = { path = "../xlsx_model" }
 xlsx_numfmt = { path = "../xlsx_numfmt" }
 xlsx_sheet = { path = "../xlsx_sheet" }
 xlsx_sml = { path = "../xlsx_sml" }
+
+[lints]
+workspace = true

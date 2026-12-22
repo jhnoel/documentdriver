@@ -13,3 +13,6 @@ opc = { path = "../opc" }
 xlsx_formula = { path = "../xlsx_formula" }
 xlsx_model = { path = "../xlsx_model" }
 xlsx_sml = { path = "../xlsx_sml" }
+
+[lints]
+workspace = true

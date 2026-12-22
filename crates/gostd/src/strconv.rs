@@ -448,7 +448,7 @@ fn exact_ending_in_5(a: f64) -> Option<u128> {
         -26..=-1 => Some(mant * 5u128.pow(-exp as u32)),
         0..=22 => {
             let p = 5u128.pow(exp as u32);
-            (mant % p == 0 && mant / p % 5 == 0).then(|| mant / p)
+            (mant.is_multiple_of(p) && (mant / p).is_multiple_of(5)).then(|| mant / p)
         }
         _ => None,
     }

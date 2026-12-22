@@ -20,3 +20,6 @@ vsdx_formula = { path = "../vsdx_formula" }
 vsdx_inherit = { path = "../vsdx_inherit" }
 vsdx_sheet = { path = "../vsdx_sheet" }
 vsdx_vsd = { path = "../vsdx_vsd" }
+
+[lints]
+workspace = true

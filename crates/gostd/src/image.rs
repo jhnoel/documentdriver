@@ -55,6 +55,7 @@ impl Rectangle {
         self.min.x >= self.max.x || self.min.y >= self.max.y
     }
     /// The rectangle moved by `p`.
+    #[expect(clippy::should_implement_trait, reason = "Go's name")]
     pub fn add(self, p: Point) -> Rectangle {
         Rectangle { min: pt(self.min.x + p.x, self.min.y + p.y), max: pt(self.max.x + p.x, self.max.y + p.y) }
     }
@@ -145,6 +146,7 @@ impl RGBA {
 
 /// How a decoded image stores its pixels: Go's concrete image type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(clippy::upper_case_acronyms, reason = "Go's names")]
 pub(crate) enum Format {
     Gray,
     Gray16,

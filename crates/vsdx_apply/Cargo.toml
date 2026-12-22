@@ -24,3 +24,6 @@ geom = { path = "../geom" }
 laws = { path = "../laws" }
 vsdx_inherit = { path = "../vsdx_inherit" }
 vsdx_model = { path = "../vsdx_model" }
+
+[lints]
+workspace = true

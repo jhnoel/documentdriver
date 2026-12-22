@@ -265,7 +265,7 @@ impl Counter<'_> {
                 continue;
             }
             let an = match a.name.split_once(':') {
-                Some((pfx, local)) => qname(e.lookup_prefix(pfx).unwrap_or_default(), local, &a.name),
+                Some((pfx, local)) => qname(e.lookup_prefix(pfx).unwrap_or_default(), local, a.name),
                 None => a.name.to_string(),
             };
             let ap = format!("{base}/@{an}");

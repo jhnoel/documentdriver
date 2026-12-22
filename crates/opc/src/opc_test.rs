@@ -60,7 +60,8 @@ fn modified_member_keeps_header() {
 
 #[test]
 fn no_op_save_writes_nothing() {
-    let cases: [(&str, fn(&Package)); 5] = [
+    type Edit = fn(&Package);
+    let cases: [(&str, Edit); 5] = [
         ("nothing", |_| {}),
         ("parse everything", |p| assert!(round_trip_all(p) >= 8)),
         ("set unchanged value", |p| {

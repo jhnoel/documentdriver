@@ -47,6 +47,7 @@ var (
 	jobs    = flag.Int("jobs", 3, "")
 	areas   = flag.String("areas", "docx,pptx,xlsx,vsdx,engine", "")
 	subset  = flag.String("subset", "", "")
+	only    = flag.String("only", "", "")
 	sample  = flag.Int("sample", 0, "")
 	budget  = flag.Int("budget", 1_300_000, "")
 	formats = []string{"docx", "pptx", "xlsx", "vsdx"}
@@ -756,7 +757,9 @@ func prune() {
 }
 
 // choose adds to *subset (a directory that exists) the cases it lacks to
-// cover every command, operation, flag and error code, leaving out the blobs of written files (their hashes stay).
+// cover every command, operation, flag and error code, or, when *only names
+// a file of case ids, just those cases. It leaves out the blobs of written
+// files (their hashes stay).
 func choose() {
 	type cand struct {
 		id, text string
@@ -765,6 +768,12 @@ func choose() {
 		feats    []string
 	}
 	var cs []cand
+	var named []string
+	if *only != "" {
+		b, err := os.ReadFile(*only)
+		must(err)
+		named = strings.Fields(string(b))
+	}
 	size := map[string]int{}
 	must(filepath.WalkDir(*outDir, func(p string, d fs.DirEntry, err error) error {
 		must(err)
@@ -828,6 +837,12 @@ func choose() {
 			must(err)
 			for _, m := range regexp.MustCompile(`"code": ?"([a-z_]+)"`).FindAllSubmatch(e, -1) {
 				c.feats = append(c.feats, "code "+grp+" "+string(m[1]))
+			}
+		}
+		if *only != "" {
+			c.feats = nil
+			if slices.Contains(named, id) {
+				c.feats = []string{"case " + id}
 			}
 		}
 		cs = append(cs, c)

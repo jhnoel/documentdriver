@@ -79,10 +79,10 @@ pub(crate) fn read_para(p: Node, ctx: Option<&dyn Ctx>, eqs: &HashMap<Node, i64>
 /// level and bullet choice.
 pub(crate) fn ppr_shown(ppr: Node) -> (String, i64, String) {
     let mut lvl = 1;
-    if let Some(n) = ppr.attr("lvl").and_then(|v| strconv::atoi(&v).ok()) {
-        if n.wrapping_add(1) > 1 {
-            lvl = n + 1;
-        }
+    if let Some(n) = ppr.attr("lvl").and_then(|v| strconv::atoi(&v).ok())
+        && n.wrapping_add(1) > 1
+    {
+        lvl = n + 1;
     }
     (attr_or_empty(ppr, "algn"), lvl, bullet_of(ppr))
 }
@@ -300,10 +300,10 @@ pub(crate) fn rpr_shown(rpr: Option<Node>, ctx: Option<&dyn Ctx>) -> Fmt {
     f.baseline = pct_shown(rpr, "baseline");
     f.cap = attr_or_empty(rpr, "cap");
     f.spc = hundredths_pt(rpr, "spc");
-    if let Some(h) = child(rpr, DML, "highlight") {
-        if let Some(color) = color_shown("text.highlight", color_elem(h), ctx) {
-            f.highlight = Fill { kind: "solid".into(), color };
-        }
+    if let Some(h) = child(rpr, DML, "highlight")
+        && let Some(color) = color_shown("text.highlight", color_elem(h), ctx)
+    {
+        f.highlight = Fill { kind: "solid".into(), color };
     }
     f.lang = attr_or_empty(rpr, "lang");
     if let Some(h) = child(rpr, DML, "hlinkClick") {

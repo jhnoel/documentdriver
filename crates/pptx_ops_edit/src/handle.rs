@@ -165,10 +165,10 @@ impl Workspace {
 pub(crate) fn enclosing_branch(e: Node) -> Option<(Node, Node)> {
     let mut next = e.parent();
     while let Some(p) = next {
-        if is_branch(p) {
-            if let Some(ac) = p.parent().filter(|&ac| is_ac(ac)) {
-                return Some((p, ac));
-            }
+        if is_branch(p)
+            && let Some(ac) = p.parent().filter(|&ac| is_ac(ac))
+        {
+            return Some((p, ac));
         }
         if pptx_derive::is(p, pptx_derive::PML, "spTree") {
             return None;
