@@ -1,8 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Opt is an optional value, the port of Rust's Option. The zero value is
 /// absent. Opt is comparable when T is.
@@ -13,8 +11,8 @@ pub struct Opt<T> {
 }
 
 /// Some returns a present Opt holding v.
-pub fn some<T: Clone + 'static>(v: &T) -> Opt<T> {
-    todo!()
+pub fn some<T>(v: T) -> Opt<T> {
+    Opt { v, ok: true }
 }
 
 /// VertAlign is superscript or subscript (w:vertAlign).
@@ -29,12 +27,12 @@ pub const SUBSCRIPT: VertAlign = VertAlign(2);
 impl VertAlign {
     /// DialectTag is the dialect tag for the alignment: "sup" or "sub".
     pub fn dialect_tag(self) -> String {
-        todo!()
+        if self == SUPERSCRIPT { "sup" } else { "sub" }.to_string()
     }
 
     /// DocxVal is the w:vertAlign value: "superscript" or "subscript".
     pub fn docx_val(self) -> String {
-        todo!()
+        if self == SUPERSCRIPT { "superscript" } else { "subscript" }.to_string()
     }
 }
 
@@ -86,18 +84,33 @@ pub enum BrKind {
 /// BrKindFromDocx maps a w:br w:type value; anything but page and column
 /// is a line break.
 pub fn br_kind_from_docx(value: &Opt<String>) -> BrKind {
-    todo!()
+    match value.v.as_str() {
+        "page" if value.ok => BrKind::BrPage,
+        "column" if value.ok => BrKind::BrColumn,
+        _ => BrKind::BrLine,
+    }
 }
 
 /// BrKindFromDialect maps the dialect's <br type="…"/> value.
-pub fn br_kind_from_dialect(value: &Opt<String>) -> std::result::Result<BrKind, gostd::Error> {
-    todo!()
+pub fn br_kind_from_dialect(value: &Opt<String>) -> gostd::Result<BrKind> {
+    if !value.ok {
+        return Ok(BrKind::BrLine);
+    }
+    match value.v.as_str() {
+        "page" => Ok(BrKind::BrPage),
+        "column" => Ok(BrKind::BrColumn),
+        v => Err(gostd::errorf!("unknown break type \"{v}\" (expected page or column)")),
+    }
 }
 
 impl BrKind {
     /// DialectType is the dialect type attribute value, absent for a line break.
     pub fn dialect_type(self) -> Opt<String> {
-        todo!()
+        match self {
+            BrKind::BrPage => some("page".to_string()),
+            BrKind::BrColumn => some("column".to_string()),
+            BrKind::BrLine => Opt::default(),
+        }
     }
 }
 
@@ -149,7 +162,7 @@ pub struct Atom {
     /// content starts from (a replaced paragraph's run at its place), nil
     /// for none. Parsing never sets it.
     pub seed: Option<Rc<RunSeed>>,
-    /// *AtomObject holds the fields of milestones, notes, equations and
+    /// AtomObject holds the fields of milestones, notes, equations and
     /// images (nil for the other kinds), so that a run of characters,
     /// the common atom, does not carry them.
     pub atom_object: Option<Rc<AtomObject>>,
@@ -192,7 +205,7 @@ pub struct AtomObject {
     /// Body is a note's content as the atoms of one paragraph (Inner is
     /// the same content as canonical dialect markup).
     pub body: Vec<Atom>,
-    pub omml: RefCell<String>,
+    pub omml: String,
     /// Ref is an equation's or a placeholder's data-ref: the address of
     /// the existing content it stands for ("" for a new equation).
     pub ref_: String,
@@ -258,7 +271,7 @@ impl ParaAttrs {
     /// StyleAttr is the attribute that named the paragraph's style in the
     /// input, data-style or class, as a refusal names it.
     pub fn style_attr(&self) -> String {
-        todo!()
+        if self.class_attr.is_empty() { "class".to_string() } else { self.class_attr.clone() }
     }
 }
 
@@ -301,10 +314,35 @@ pub struct TableAttrs {
 
 /// EscapeText escapes &, < and > for element content.
 pub fn escape_text(text: &str) -> String {
-    todo!()
+    if !text.contains(['&', '<', '>']) {
+        return text.to_string();
+    }
+    let mut b = String::with_capacity(text.len() + 8);
+    for r in text.chars() {
+        match r {
+            '&' => b.push_str("&amp;"),
+            '<' => b.push_str("&lt;"),
+            '>' => b.push_str("&gt;"),
+            _ => b.push(r),
+        }
+    }
+    b
 }
 
 /// EscapeAttr escapes &, <, > and " for a double-quoted attribute value.
 pub fn escape_attr(text: &str) -> String {
-    todo!()
+    if !text.contains(['&', '<', '>', '"']) {
+        return text.to_string();
+    }
+    let mut b = String::with_capacity(text.len() + 8);
+    for r in text.chars() {
+        match r {
+            '&' => b.push_str("&amp;"),
+            '<' => b.push_str("&lt;"),
+            '>' => b.push_str("&gt;"),
+            '"' => b.push_str("&quot;"),
+            _ => b.push(r),
+        }
+    }
+    b
 }
