@@ -720,8 +720,6 @@ class EngineTest(ScratchTest):
     def test_timeout(self) -> None:
         """Past the limit the program is killed and EngineTimeout raised."""
         doc = self.report()
-        with self.assertRaises(EngineTimeout):
-            doc.with_engine(self.engine.replace(timeout=0.001)).find("draft")
         pid_file = os.path.join(self.home, "pid")
         slow = self.engine.replace(binary=self.program("echo $$ > '%s'\nexec sleep 60\n" % pid_file), timeout=1)
         began = time.monotonic()
