@@ -270,7 +270,7 @@ func blend(p []uint8, col color.RGBA, a float64) {
 // (x1, y1) adds to each cell of a w by h grid (the font-rs method: a
 // prefix sum along each row gives the winding coverage). x is clamped
 // to the grid, which keeps the winding of the rows it crosses; rows
-// outside the grid are skipped.
+// outside the grid are skipped. An edge at no place in x adds nothing.
 func accLine(acc []float32, w, h int, x0, y0, x1, y1 float64) {
 	if y0 == y1 {
 		return
