@@ -50,3 +50,45 @@ fn slide_ids_pass_the_sections() {
     let want = "the sections (p14:sectionLst) list id 2147483647; no slide id above it is left";
     assert!(err.as_ref().is_some_and(|e| e.contains(want)), "{err:?}");
 }
+
+/// A copied comment's index is above its author's lastIdx and above every
+/// index the author uses in the deck, comments no copy is made of included;
+/// with none left the copy is refused.
+#[test]
+fn comment_indexes_pass_those_in_use() {
+    const AUTHORS: &str = "ppt/commentAuthors.xml";
+    const COMMENTS: &str = "ppt/comments/comment1.xml";
+    let last = r#"lastIdx="1""#;
+    for (edits, want) in [
+        (vec![(AUTHORS, last, r#"lastIdx="0""#)], "2"),
+        (vec![(COMMENTS, r#"idx="1""#, r#"idx="7""#)], "8"),
+        (
+            vec![(AUTHORS, last, r#"lastIdx="4294967294""#)],
+            "4294967295",
+        ),
+        (vec![(COMMENTS, r#"idx="1""#, r#"idx="4294967296""#)], "2"),
+    ] {
+        let p = after(&edits, &[DUPLICATE]).unwrap();
+        let copy = text(&p, "/ppt/comments/comment2.xml");
+        assert!(
+            copy.contains(&format!(r#" idx="{want}""#)),
+            "{want}: {copy}"
+        );
+        let authors = text(&p, "/ppt/commentAuthors.xml");
+        let raised = format!(r#"lastIdx="{want}""#);
+        assert!(authors.contains(&raised), "{raised}: {authors}");
+    }
+    // Two copies of one plan do not share an index either.
+    let p = after(&[(AUTHORS, last, r#"lastIdx="0""#)], &[DUPLICATE; 2]).unwrap();
+    let copy = text(&p, "/ppt/comments/comment3.xml");
+    assert!(copy.contains(r#" idx="3""#), "{copy}");
+    for to in ["4294967295", "9223372036854775807"] {
+        let err = after(
+            &[(AUTHORS, last, &format!(r#"lastIdx="{to}""#))],
+            &[DUPLICATE],
+        )
+        .err();
+        let want = "comment author 0 has no index left for the copied comments";
+        assert!(err.as_ref().is_some_and(|e| e.contains(want)), "{err:?}");
+    }
+}

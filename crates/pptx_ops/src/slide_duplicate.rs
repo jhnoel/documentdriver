@@ -21,7 +21,8 @@ use std::rc::Rc;
 /// any copied part but the slide) to the source slide that no attribute
 /// uses (the notes slide's own back-reference) points at the copy; links
 /// and actions that jump to a slide, the source included, keep their
-/// target. Copied comments are renumbered after their author's lastIdx,
+/// target. Copied comments are renumbered after their author's lastIdx (or
+/// the highest index the author uses in the deck, when that is larger),
 /// which is raised. Custom shows do not list the copy.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SlideDuplicate {
@@ -36,6 +37,10 @@ pub struct SlideDuplicate {
 
 /// maxSlideID bounds p:sldId@id: ST_SlideId is 256 to 2147483647.
 pub(crate) const MAX_SLIDE_ID: i64 = 2147483647;
+
+/// maxCommentIdx bounds p:cm@idx and p:cmAuthor@lastIdx: ST_Index is an
+/// xsd:unsignedInt.
+pub(crate) const MAX_COMMENT_IDX: i64 = 4294967295;
 
 /// sharedRels are the relationship types whose targets a copy shares
 /// even when only the slide holds them: media (as object.duplicate shares
@@ -299,6 +304,47 @@ impl Tx {
             .is_ok_and(|ct| ct == ooxml_ctypes::CT_PRESENTATIONML_COMMENTS)
     }
 
+    /// commentIndexes returns the highest index (p:cm@idx) each author uses
+    /// in the legacy comments of the deck, by authorId, read once per plan: a
+    /// copy raises its authors' lastIdx past the indexes it gives. A comments
+    /// part that cannot be read and an index that is no ST_Index are passed
+    /// over.
+    pub(crate) fn comment_indexes(&self) -> BTreeMap<String, i64> {
+        if let Some(known) = &*self.comment_idx.borrow() {
+            return known.clone();
+        }
+        let mut out: BTreeMap<String, i64> = BTreeMap::new();
+        for name in self.pkg.names() {
+            if !self.legacy_comments(&name) {
+                continue;
+            }
+            let Ok(data) = self.pkg.part(&name).and_then(|pt| pt.bytes()) else {
+                continue;
+            };
+            let mut used = Vec::new();
+            let read = rewrite_attrs(&data, None, &mut |space, n| {
+                if n.local() == "cm" && PML.contains(&space) {
+                    let idx = n.attr("idx").unwrap_or_default();
+                    if let Ok(i) = strconv::atoi(strings::trim_space(&idx))
+                        && i <= MAX_COMMENT_IDX
+                    {
+                        used.push((n.attr("authorId").unwrap_or_default().into_owned(), i));
+                    }
+                }
+                None
+            });
+            if read.is_err() {
+                continue;
+            }
+            for (author, i) in used {
+                let top = out.entry(author).or_default();
+                *top = i.max(*top);
+            }
+        }
+        self.comment_idx.replace(Some(out.clone()));
+        out
+    }
+
     /// newNames returns a new part name for each part to copy, by PartKey:
     /// the same folder and stem with the next free number (slide3.xml
     /// becomes slideN.xml, Microsoft_Excel_Worksheet.xlsx
@@ -393,7 +439,8 @@ pub(crate) struct SlideCopyInner {
 
 impl SlideCopyInner {
     /// authors opens the comment authors part when the copy includes
-    /// comments, reading each author's lastIdx. It refuses when the
+    /// comments, reading each author's lastIdx, raised in memory to the highest
+    /// index the author's comments use (commentIndexes). It refuses when the
     /// presentation has none, or an author has no readable lastIdx.
     pub(crate) fn authors(&mut self, copies: &[String], prels: &opc::Rels) -> gostd::Result<()> {
         if !copies.iter().any(|p| self.t.legacy_comments(p)) {
@@ -423,6 +470,7 @@ impl SlideCopyInner {
                 format!("the comment authors part {name} cannot be read: {err}"),
             )
         })?;
+        let used = self.t.comment_indexes();
         for e in h.elem(0).elements_seq().filter(|e| is(*e, PML, "cmAuthor")) {
             let id = e.attr("id").unwrap_or_default();
             let last = e.attr("lastIdx").unwrap_or_default();
@@ -437,19 +485,30 @@ impl SlideCopyInner {
                 ));
             };
             self.author_el.insert(id.to_string(), e);
-            self.last_idx.insert(id.into_owned(), n);
+            let n = n.max(used.get(&*id).copied().unwrap_or(0));
+            self.last_idx
+                .insert(id.into_owned(), n.min(MAX_COMMENT_IDX));
         }
         self.cm_authors = Some(h);
         Ok(())
     }
 
     /// raiseLastIdx writes the lastIdx of every author whose comments were
-    /// copied.
+    /// copied, refusing one past ST_Index.
     pub(crate) fn raise_last_idx(&self) -> gostd::Result<()> {
         let Some(authors) = &self.cm_authors else {
             return Ok(());
         };
         for id in &self.raised {
+            if self.last_idx[id] > MAX_COMMENT_IDX {
+                return Err(refuse(
+                    "at",
+                    "",
+                    format!(
+                        "comment author {id} has no index left for the copied comments (the largest is {MAX_COMMENT_IDX})"
+                    ),
+                ));
+            }
             authors.set_node_attr(
                 self.author_el.get(id).copied(),
                 "lastIdx",
@@ -623,8 +682,8 @@ impl SlideCopyInner {
     }
 
     /// renumber assigns each comment of a comments part, by author in
-    /// document order, the next index after its author's lastIdx, raising
-    /// it. It refuses a comment whose author the comment authors do not
+    /// document order, the next index after its author's last (lastIdx),
+    /// raising it. It refuses a comment whose author the comment authors do not
     /// list.
     pub(crate) fn renumber(
         &mut self,
