@@ -1,6 +1,7 @@
 package integrity
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -475,9 +476,10 @@ func (s *sheetScan) endCell() {
 	}
 }
 
-// finish checks the sheet's shared formulas for orphans and its merges for overlaps.
+// finish checks the sheet's shared formulas for orphans, in the order of
+// their group indexes as text, and its merges for overlaps.
 func (s *sheetScan) finish() {
-	for si := range s.children {
+	for _, si := range slices.Sorted(maps.Keys(s.children)) {
 		if _, ok := s.masters[si]; !ok {
 			s.f.add(WorksheetSharedOrph, s.part, si, "shared formula group "+si+" has no master in "+s.sheet)
 		}

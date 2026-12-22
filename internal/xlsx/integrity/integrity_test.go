@@ -2,6 +2,7 @@ package integrity
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -21,6 +22,27 @@ func TestCleanWorkbook(t *testing.T) {
 	g := Check(baseParts().withTable("").zip(t))
 	if !g.Empty() {
 		t.Fatalf("clean workbook with a table has findings:\n%s%v", g.dump(), g.Instances())
+	}
+}
+
+// TestSharedOrphanOrder: the shared formula groups without a master are
+// found in the order of their indexes as text, in every run.
+func TestSharedOrphanOrder(t *testing.T) {
+	var cells strings.Builder
+	for i, c := range "ABCDEFGHIJKL" {
+		fmt.Fprintf(&cells, `<c r="%c1"><f t="shared" si="%d"/></c>`, c, 12-i)
+	}
+	data := baseParts().set("xl/worksheets/sheet1.xml", sheet(`<row r="1">`+cells.String()+`</row>`, "")).zip(t)
+	for range 5 {
+		var got []string
+		for _, in := range Check(data).Instances() {
+			if in.Kind == WorksheetSharedOrph {
+				got = append(got, in.Key)
+			}
+		}
+		if s := strings.Join(got, " "); s != "1 10 11 12 2 3 4 5 6 7 8 9" {
+			t.Fatalf("orphans in the order %s", s)
+		}
 	}
 }
 
