@@ -240,7 +240,7 @@ impl Tx {
             }
             self.pkg.part(&name)?.bytes()?
         } else {
-            gostd::os::read_file(v).map_err(
+            read_image_file(v, opc::default_limits().max_part_size as u64).map_err(
                 |err| errorf!(wrap err; "not a part of the deck, and not a readable file: {err}"),
             )?
         };

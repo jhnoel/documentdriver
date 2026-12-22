@@ -78,8 +78,8 @@ pub fn mkdir_temp(prefix: &str) -> Result<TempDir> {
     }
 }
 
-/// `os.ReadFile`, with its errors.
-pub fn read_file(name: &str) -> Result<Vec<u8>> {
+/// `os.Open`, with its errors.
+pub fn open(name: &str) -> Result<File> {
     // Go refuses a name with a NUL as the system call would; std has its own words.
     const EINVAL: i32 = 22;
     let opened = if name.contains('\0') {
@@ -87,9 +87,14 @@ pub fn read_file(name: &str) -> Result<Vec<u8>> {
     } else {
         File::open(path(name))
     };
-    let mut f = opened.map_err(|e| errors::path_error("open", name, e))?;
+    opened.map_err(|e| errors::path_error("open", name, e))
+}
+
+/// `os.ReadFile`, with its errors.
+pub fn read_file(name: &str) -> Result<Vec<u8>> {
     let mut b = Vec::new();
-    f.read_to_end(&mut b)
+    open(name)?
+        .read_to_end(&mut b)
         .map_err(|e| errors::path_error("read", name, e))?;
     Ok(b)
 }
