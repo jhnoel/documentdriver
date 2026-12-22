@@ -183,7 +183,7 @@ pub(crate) fn rel_target(rels: &opc::Rels, rel: &opc::Relationship) -> Option<St
 /// isMain reports whether n is an element of local name in a Visio main
 /// namespace (either spelling).
 pub(crate) fn is_main(n: impl Into<Option<Node>>, local: &str) -> bool {
-    n.into().is_some_and(|n| vsdx_vsd::is_main(n.space()) && n.local() == local)
+    n.into().is_some_and(|n| n.local_is(local) && vsdx_vsd::is_main(n.space()))
 }
 
 /// childMain returns the first element child of parent of local name in

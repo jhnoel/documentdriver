@@ -391,7 +391,12 @@ impl Node {
 
     /// Local returns the local part of an element's name.
     pub fn local(self) -> &'static str {
-        &self.qname()[self.local_at()..]
+        let (len, at) = (usize::from(self.0.name_len.get()), self.0.local.get());
+        if len == 0 || at == LOCAL_FAR {
+            return &self.qname()[self.local_at()..];
+        }
+        let start = self.0.start.get() as usize + 1;
+        &self.source()[start + usize::from(at)..start + len]
     }
 
     /// localAt returns where the local part of n's name starts in it.
@@ -430,7 +435,7 @@ impl Node {
     /// Is reports whether n is an element with namespace URI uri and local name
     /// local.
     pub fn is(self, uri: &str, local: &str) -> bool {
-        self.0.kind.get() == Kind::ElementNode && self.local() == local && self.space() == uri
+        self.0.kind.get() == Kind::ElementNode && self.local_is(local) && self.space() == uri
     }
 
     /// Raw returns the bytes of a non-element node as they will be written

@@ -159,6 +159,7 @@ impl Bench {
             .args(args)
             .current_dir(&self.dir)
             .env("DD_SOFFICE", "/nonexistent")
+            .env("PPTX_SOFFICE", "/nonexistent")
             .output()
             .unwrap();
         assert!(memory == "unlimited" || start.elapsed() < TIME, "{format}: took {:?}", start.elapsed());

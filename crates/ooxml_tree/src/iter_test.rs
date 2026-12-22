@@ -115,6 +115,7 @@ fn attr_agrees_with_attrs() {
         let end = if tag.ends_with("/>") { "" } else if tag.starts_with("<x") { "</x:r>" } else { "</r>" };
         let d = parse_string(keep(format!("{tag}{end}"))).unwrap();
         let r = d.root().unwrap();
+        assert!(r.local_is(r.local()) && !r.local_is("") && !r.local_is("rr") && !r.local_is("x:r"), "{tag}");
         for own in [false, true] {
             if own {
                 r.set_attr("new", "n");
