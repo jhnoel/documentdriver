@@ -10,11 +10,13 @@ use std::collections::{HashMap, HashSet};
 /// The public names of the base class Plan, which no operation may give.
 const RESERVED: [&str; 6] = ["add", "ops", "base", "format", "to_dict", "to_json"];
 /// The names of typing a module may import, in import order.
-const TYPING: [&str; 6] = [
+const TYPING: [&str; 8] = [
+    "List",
     "Literal",
     "Mapping",
     "Optional",
     "Sequence",
+    "Tuple",
     "TypedDict",
     "Union",
 ];
@@ -229,6 +231,11 @@ impl Generator {
                 (self.typed_dict(&name, owner, f)?, &[])
             }
             Word::Object => (self.kind(owner, f)?, &[]),
+            // A str is a Sequence of str: the type checker shall refuse it.
+            Word::List(item) if **item == Word::Str => (
+                "Union[List[str], Tuple[str, ...]]".into(),
+                &["Union", "List", "Tuple"],
+            ),
             Word::List(item) => (
                 format!("Sequence[{}]", self.word_type(owner, f, item)?),
                 &["Sequence"],
@@ -238,7 +245,15 @@ impl Generator {
                 &["Mapping"],
             ),
             Word::Any(all) => {
-                let one = |w: &Word| self.word_type(owner, f, w);
+                // Beside str, a str needs no refusing.
+                let lone = !all.contains(&Word::Str);
+                let one = |w: &Word| match w {
+                    Word::List(item) if !lone && **item == Word::Str => {
+                        self.used.insert("Sequence");
+                        Ok("Sequence[str]".to_string())
+                    }
+                    _ => self.word_type(owner, f, w),
+                };
                 let all = all.iter().map(one).collect::<Result<Vec<_>>>()?;
                 (format!("Union[{}]", all.join(", ")), &["Union"])
             }

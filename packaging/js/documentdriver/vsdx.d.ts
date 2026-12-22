@@ -198,7 +198,7 @@ export class Document extends Base {
    *   --renderer auto|libreoffice|svg who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program)
    *   --pretty                     indent the JSON
    */
-  render(options?: RenderOptions): Promise<Output>;
+  render(options: RenderOptions): Promise<Output>;
 }
 
 /** Opens a document: reads the whole source, once. */
@@ -270,7 +270,7 @@ export interface CreateOptions extends CallOptions {
 
 export interface RenderOptions extends CallOptions {
   /** the page (required) */
-  page?: string;
+  page: string;
   /** marks to draw */
   overlay?: string | readonly string[];
   /** limit the marks to these objects and their descendants */
@@ -325,9 +325,9 @@ export type Op =
  * fields:
  *   at                 string, required. A page or group address as read shows it (page0 or page0/s1), or $name.
  *   as                 string, optional. A name for the new shape; later operations write $name for it.
- *   kind               string, optional. connector for a master-less straight connector, picture for a picture; absent for a shape.
+ *   kind               connector|picture, optional. connector for a master-less straight connector, picture for a picture; absent for a shape.
  *   master             string, optional. A master address (master2) or the master's name as read shows it.
- *   geom               string, optional. rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape.
+ *   geom               rect|ellipse|polyline|curve, optional. rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape.
  *   points             list of list of 2 numbers, optional. A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows).
  *   closed             boolean, optional. true: the polyline or curve returns to its first point and may be filled; absent or false: an open path, which takes line begin and end arrowheads, as read shows closed.
  *   paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed: [{points, closed}, ...], each as points and closed are, as read shows paths (one Geometry section each, e.g. a hatch of disjoint lines with one line style). The shape's box is the bounds of every path; it may be filled when one path is closed, and takes no arrowheads.
@@ -432,11 +432,11 @@ export interface ObjectAdd {
   /** A name for the new shape; later operations write $name for it. */
   as?: string;
   /** connector for a master-less straight connector, picture for a picture; absent for a shape. */
-  kind?: string;
+  kind?: "connector" | "picture";
   /** A master address (master2) or the master's name as read shows it. */
   master?: string;
   /** rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape. */
-  geom?: string;
+  geom?: "rect" | "ellipse" | "polyline" | "curve";
   /** A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows). */
   points?: readonly (readonly number[])[];
   /** true: the polyline or curve returns to its first point and may be filled; absent or false: an open path, which takes line begin and end arrowheads, as read shows closed. */
@@ -793,7 +793,7 @@ export interface PropSet {
  *   at                 string, optional. A page address to add next to, as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
  *   position           before|after, optional. Before or after at.
  *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size.
- *   orientation        string, optional. portrait or landscape, as read shows orientation.
+ *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation.
  *   background         boolean, optional. true: a background page; false: a foreground page, as read shows background.
  *   background_page    string, optional. A background page's address for this page to use, as read shows background_page.
  *
@@ -818,7 +818,7 @@ export interface PageAdd {
   /** [width, height] in points, or the plan's units, as read shows size. */
   size?: readonly number[];
   /** portrait or landscape, as read shows orientation. */
-  orientation?: string;
+  orientation?: "portrait" | "landscape";
   /** true: a background page; false: a foreground page, as read shows background. */
   background?: boolean;
   /** A background page's address for this page to use, as read shows background_page. */
@@ -854,7 +854,7 @@ export interface PageRename {
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
  *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size.
- *   orientation        string, optional. portrait or landscape, as read shows orientation.
+ *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation.
  *   background         boolean, optional. true: a background page; false: a foreground page, as read shows background.
  *   background_page    string, optional. A background page's address for this page to use, as read shows background_page, or "none".
  *   layers             list of object, optional. The page's layers as read shows layers, replacing them: [{id, name, index, visible, print, lock, color}, ...]. An entry with index is that layer, and name renames it (its members stay), visible, print, lock and color set it, and members left out keep their value; id is taken as read shows it and not used. An entry without index is a new layer, added after the others with the next index; name is needed, visible and print default to true, lock to false, and it has no colour. color is the colour Visio draws the layer's shapes in: none (the shapes' own colours, stored as Color 255), a hex #RRGGBB, or an object {hex, transparency} with transparency 0 to 100 percent, as read shows it. A layer left out is deleted, and objects on it leave it. A list in another order than read's (or with a new layer before a kept one, or deleting a layer below one that stays) renumbers the layers 0, 1, ... in the list's order and rewrites every membership that names a renumbered layer, so objects stay on the same layers by name.
@@ -881,7 +881,7 @@ export interface PageSet {
   /** [width, height] in points, or the plan's units, as read shows size. */
   size?: readonly number[];
   /** portrait or landscape, as read shows orientation. */
-  orientation?: string;
+  orientation?: "portrait" | "landscape";
   /** true: a background page; false: a foreground page, as read shows background. */
   background?: boolean;
   /** A background page's address for this page to use, as read shows background_page, or "none". */

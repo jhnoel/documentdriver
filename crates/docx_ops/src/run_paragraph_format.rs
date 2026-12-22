@@ -55,7 +55,8 @@ pub struct FormatParagraph {
     #[tag(
         json = "clear",
         default_ = "[]",
-        doc = "Properties to remove from the paragraph, so that it has its style's."
+        doc = "Properties to remove from the paragraph, so that it has its style's.",
+        enum_ = "style,alignment,indent_left,indent_right,first_line_indent,space_before,space_after,line_spacing"
     )]
     pub clear: Vec<String>,
 }

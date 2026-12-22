@@ -146,7 +146,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "json": True,
             "no_document": False,
             "flags": {
-                "slide": {"value": "slideN", "enum": (), "hidden": False, "required": False},
+                "slide": {"value": "slideN", "enum": (), "hidden": False, "required": True},
                 "out": {"value": "file", "enum": (), "hidden": False, "required": False},
                 "overlay": {"value": "ids,sites,glue", "enum": (), "hidden": False, "required": False},
                 "ids": {"value": "ids", "enum": (), "hidden": False, "required": False},

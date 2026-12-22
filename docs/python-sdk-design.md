@@ -355,7 +355,7 @@ both SDKs; words may be joined by ` or ` and put in parentheses:
 | `object` without `Fields` | `Json` |
 | `object\|"none"` | `Union[Literal["none"], T]`, T the type of its `object` |
 | `object of Ts` | `Mapping[str, T]` |
-| `list of T`, `list of N Ts` | `Sequence[T]` (the length N is in the docstring) |
+| `list of T`, `list of N Ts` | `Sequence[T]` (the length N is in the docstring); `list of string` and `list of address` are `Union[List[str], Tuple[str, ...]]`, since a `str` is a `Sequence[str]` too |
 
 ### plan.py (PLANGEN)
 
@@ -445,9 +445,8 @@ order, by this closed table:
 | value `slideN`, `pageN`, `masterN`, `sheet:Name`, `address` | `Optional[str] = None` |
 | value `<name>.<format>` (`original.docx`) | `Optional[Union[Document, Source]] = None`, passed as `Other(...)` |
 
-A flag the table marks `Required` keeps `Optional[...] = None`: the
-handler, not the parser, refuses its absence (`usage` at the flag), and
-the SDK lets it. `--pretty` and `--help` are not parameters: `--pretty`
+A flag the table marks `Required` (`render`'s `--slide` and `--page`) has
+no default: leaving it out is a `TypeError`. `--pretty` and `--help` are not parameters: `--pretty`
 changes whitespace only, and help is `help()`.
 
 ```python

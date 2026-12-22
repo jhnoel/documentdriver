@@ -93,7 +93,7 @@ export class Document extends Base {
    *
    * The result's content is the file made. The program's help follows; its flags are this method's options.
    *
-   * usage: documentdriver pptx render <deck.pptx> [--slide <slideN>] [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
+   * usage: documentdriver pptx render <deck.pptx> --slide <slideN> [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
    *
    * Rasterises one slide through headless LibreOffice to the PNG named by -o
    * (required). Overlays are drawn in slide coordinates: ids tags each object
@@ -111,7 +111,7 @@ export class Document extends Base {
    *   --scale <n>                  pixels per point (default 1.5)
    *   --pretty                     indent the JSON
    */
-  render(options?: RenderOptions): Promise<Output>;
+  render(options: RenderOptions): Promise<Output>;
 }
 
 /** Opens a document: reads the whole source, once. */
@@ -142,7 +142,7 @@ export interface ApplyOptions extends CallOptions {
 
 export interface RenderOptions extends CallOptions {
   /** the slide (required) */
-  slide?: string;
+  slide: string;
   /** marks to draw */
   overlay?: string | readonly string[];
   /** limit the marks to these objects and their descendants */
@@ -244,25 +244,25 @@ export type Op =
  *     line.tail        arrowhead, optional. The same where the line ends (to).
  *   html               string, optional. The text, as read shows html (see help html).
  *   text               object, optional. Properties of the text's frame; those left out keep their value.
- *     text.anchor      string, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
- *     text.wrap        string, optional. square wraps lines at the shape's width, none does not.
+ *     text.anchor      t|ctr|b|just|dist, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
+ *     text.wrap        none|square, optional. square wraps lines at the shape's width, none does not.
  *     text.insets      list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
  *       text.insets.left number, optional. The left side.
  *       text.insets.top number, optional. The top side.
  *       text.insets.right number, optional. The right side.
  *       text.insets.bottom number, optional. The bottom side.
- *     text.autofit     string, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
+ *     text.autofit     none|shape|shrink, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
  *     text.font_scale  number, optional. The font size in percent of the text's own; only with autofit shrink.
  *     text.ln_spc_reduction number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
- *     text.vert        string, optional. The direction the text runs in.
+ *     text.vert        horz|vert|vert270|wordArtVert|eaVert|mongolianVert|wordArtVertRtl, optional. The direction the text runs in.
  *     text.rot         number, optional. The text's rotation in the shape, in degrees.
  *     text.num_col     integer, optional. The number of text columns, 1 to 16.
  *     text.spc_col     number, optional. The space between columns, in the plan's units.
  *     text.rtl_col     boolean, optional. Columns run right to left.
  *     text.anchor_ctr  boolean, optional. The text is centred as a block, left to right.
  *     text.upright     boolean, optional. The text stays upright when the shape is rotated.
- *     text.vert_overflow string, optional. What becomes of text below the shape.
- *     text.horz_overflow string, optional. What becomes of text beside the shape.
+ *     text.vert_overflow overflow|ellipsis|clip, optional. What becomes of text below the shape.
+ *     text.horz_overflow overflow|clip, optional. What becomes of text beside the shape.
  *     text.compat_ln_spc boolean, optional. Line spacing as PowerPoint 95 computed it.
  *     text.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
  *     text.from_word_art boolean, optional. The text came from WordArt.
@@ -271,12 +271,12 @@ export type Op =
  *   to_glue            string, optional. The same for a connector's end; give to too.
  *   from               list of 2 numbers, optional. [x, y], a connector's start on the slide.
  *   to                 list of 2 numbers, optional. [x, y], a connector's end on the slide.
- *   first              string, optional. Which way an elbow connector leaves its start: h, level, or v, upright.
+ *   first              h|v, optional. Which way an elbow connector leaves its start: h, level, or v, upright.
  *   adj                object of (number or string), optional. The preset's adjust values by name, as read shows adj: {"adj": 16667}; a string is a formula.
  *   image              string, optional. A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it.
  *   svg                string, optional. An SVG file (or part) that newer PowerPoint draws in place of image; "none" removes it.
  *   crop               list of 4 numbers, optional. [left, top, right, bottom] cut off the image, in percent of its size.
- *   fit                string, optional. How the image fills the picture; tile is taken only where read shows it.
+ *   fit                stretch|tile, optional. How the image fills the picture; tile is taken only where read shows it.
  *   fill_rect          list of 4 numbers, optional. [left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size.
  *   locks              object of booleans, optional. What PowerPoint keeps a user from doing to the picture, as read shows locks: {"no_change_aspect": true}; those left out stay.
  *   descr              string, optional. The alternative text; "" removes it.
@@ -325,7 +325,7 @@ export interface ObjectAdd {
   /** [x, y], a connector's end on the slide. */
   to?: readonly number[];
   /** Which way an elbow connector leaves its start: h, level, or v, upright. */
-  first?: string;
+  first?: "h" | "v";
   /** The preset's adjust values by name, as read shows adj: {"adj": 16667}; a string is a formula. */
   adj?: { readonly [key: string]: number | string };
   /** A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it. */
@@ -335,7 +335,7 @@ export interface ObjectAdd {
   /** [left, top, right, bottom] cut off the image, in percent of its size. */
   crop?: readonly number[];
   /** How the image fills the picture; tile is taken only where read shows it. */
-  fit?: string;
+  fit?: "stretch" | "tile";
   /** [left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size. */
   fill_rect?: readonly number[];
   /** What PowerPoint keeps a user from doing to the picture, as read shows locks: {"no_change_aspect": true}; those left out stay. */
@@ -540,19 +540,19 @@ export type Arrowhead = `${"none" | "triangle" | "stealth" | "diamond" | "oval" 
 /** text of object.add. */
 export interface ObjectAddText {
   /** Where the text stands in the shape: top, centre, bottom, justified or distributed. */
-  anchor?: string;
+  anchor?: "t" | "ctr" | "b" | "just" | "dist";
   /** square wraps lines at the shape's width, none does not. */
-  wrap?: string;
+  wrap?: "none" | "square";
   /** [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values. */
   insets?: readonly number[] | Insets;
   /** none; shape: the shape takes the text's height; shrink: the text shrinks to the shape. */
-  autofit?: string;
+  autofit?: "none" | "shape" | "shrink";
   /** The font size in percent of the text's own; only with autofit shrink. */
   font_scale?: number;
   /** What is taken off the line spacing, in percent; only with autofit shrink. */
   ln_spc_reduction?: number;
   /** The direction the text runs in. */
-  vert?: string;
+  vert?: "horz" | "vert" | "vert270" | "wordArtVert" | "eaVert" | "mongolianVert" | "wordArtVertRtl";
   /** The text's rotation in the shape, in degrees. */
   rot?: number;
   /** The number of text columns, 1 to 16. */
@@ -566,9 +566,9 @@ export interface ObjectAddText {
   /** The text stays upright when the shape is rotated. */
   upright?: boolean;
   /** What becomes of text below the shape. */
-  vert_overflow?: string;
+  vert_overflow?: "overflow" | "ellipsis" | "clip";
   /** What becomes of text beside the shape. */
-  horz_overflow?: string;
+  horz_overflow?: "overflow" | "clip";
   /** Line spacing as PowerPoint 95 computed it. */
   compat_ln_spc?: boolean;
   /** Space before the first and after the last paragraph counts. */
@@ -645,25 +645,25 @@ export interface Insets {
  *     line.tail        arrowhead, optional. The same where the line ends (to).
  *   html               string, optional. The text, as read shows html (see help html).
  *   text               object, optional. Properties of the text's frame; those left out keep their value.
- *     text.anchor      string, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
- *     text.wrap        string, optional. square wraps lines at the shape's width, none does not.
+ *     text.anchor      t|ctr|b|just|dist, optional. Where the text stands in the shape: top, centre, bottom, justified or distributed.
+ *     text.wrap        none|square, optional. square wraps lines at the shape's width, none does not.
  *     text.insets      list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
  *       text.insets.left number, optional. The left side.
  *       text.insets.top number, optional. The top side.
  *       text.insets.right number, optional. The right side.
  *       text.insets.bottom number, optional. The bottom side.
- *     text.autofit     string, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
+ *     text.autofit     none|shape|shrink, optional. none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.
  *     text.font_scale  number, optional. The font size in percent of the text's own; only with autofit shrink.
  *     text.ln_spc_reduction number, optional. What is taken off the line spacing, in percent; only with autofit shrink.
- *     text.vert        string, optional. The direction the text runs in.
+ *     text.vert        horz|vert|vert270|wordArtVert|eaVert|mongolianVert|wordArtVertRtl, optional. The direction the text runs in.
  *     text.rot         number, optional. The text's rotation in the shape, in degrees.
  *     text.num_col     integer, optional. The number of text columns, 1 to 16.
  *     text.spc_col     number, optional. The space between columns, in the plan's units.
  *     text.rtl_col     boolean, optional. Columns run right to left.
  *     text.anchor_ctr  boolean, optional. The text is centred as a block, left to right.
  *     text.upright     boolean, optional. The text stays upright when the shape is rotated.
- *     text.vert_overflow string, optional. What becomes of text below the shape.
- *     text.horz_overflow string, optional. What becomes of text beside the shape.
+ *     text.vert_overflow overflow|ellipsis|clip, optional. What becomes of text below the shape.
+ *     text.horz_overflow overflow|clip, optional. What becomes of text beside the shape.
  *     text.compat_ln_spc boolean, optional. Line spacing as PowerPoint 95 computed it.
  *     text.spc_first_last_para boolean, optional. Space before the first and after the last paragraph counts.
  *     text.from_word_art boolean, optional. The text came from WordArt.
@@ -672,12 +672,12 @@ export interface Insets {
  *   to_glue            string, optional. The same for a connector's end; give to too.
  *   from               list of 2 numbers, optional. [x, y], a connector's start on the slide.
  *   to                 list of 2 numbers, optional. [x, y], a connector's end on the slide.
- *   first              string, optional. Which way an elbow connector leaves its start: h, level, or v, upright.
+ *   first              h|v, optional. Which way an elbow connector leaves its start: h, level, or v, upright.
  *   elbows             list of list of 2 numbers, optional. The corners [x, y] of an elbow connector, as read shows elbows.
  *   image              string, optional. A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it.
  *   svg                string, optional. An SVG file (or part) that newer PowerPoint draws in place of image; "none" removes it.
  *   crop               list of 4 numbers, optional. [left, top, right, bottom] cut off the image, in percent of its size.
- *   fit                string, optional. How the image fills the picture; tile is taken only where read shows it.
+ *   fit                stretch|tile, optional. How the image fills the picture; tile is taken only where read shows it.
  *   fill_rect          list of 4 numbers, optional. [left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size.
  *   locks              object of booleans, optional. What PowerPoint keeps a user from doing to the picture, as read shows locks: {"no_change_aspect": true}; those left out stay.
  *   descr              string, optional. The alternative text; "" removes it.
@@ -724,7 +724,7 @@ export interface ObjectSet {
   /** [x, y], a connector's end on the slide. */
   to?: readonly number[];
   /** Which way an elbow connector leaves its start: h, level, or v, upright. */
-  first?: string;
+  first?: "h" | "v";
   /** The corners [x, y] of an elbow connector, as read shows elbows. */
   elbows?: readonly (readonly number[])[];
   /** A picture's image: a PNG, JPEG or GIF file, or an image part of the deck as read shows it. */
@@ -734,7 +734,7 @@ export interface ObjectSet {
   /** [left, top, right, bottom] cut off the image, in percent of its size. */
   crop?: readonly number[];
   /** How the image fills the picture; tile is taken only where read shows it. */
-  fit?: string;
+  fit?: "stretch" | "tile";
   /** [left, top, right, bottom], the edges of the area the image is stretched to, in percent of the picture's size. */
   fill_rect?: readonly number[];
   /** What PowerPoint keeps a user from doing to the picture, as read shows locks: {"no_change_aspect": true}; those left out stay. */
@@ -766,19 +766,19 @@ export interface ObjectSetCustom {
 /** text of object.set. */
 export interface ObjectSetText {
   /** Where the text stands in the shape: top, centre, bottom, justified or distributed. */
-  anchor?: string;
+  anchor?: "t" | "ctr" | "b" | "just" | "dist";
   /** square wraps lines at the shape's width, none does not. */
-  wrap?: string;
+  wrap?: "none" | "square";
   /** [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values. */
   insets?: readonly number[] | Insets;
   /** none; shape: the shape takes the text's height; shrink: the text shrinks to the shape. */
-  autofit?: string;
+  autofit?: "none" | "shape" | "shrink";
   /** The font size in percent of the text's own; only with autofit shrink. */
   font_scale?: number;
   /** What is taken off the line spacing, in percent; only with autofit shrink. */
   ln_spc_reduction?: number;
   /** The direction the text runs in. */
-  vert?: string;
+  vert?: "horz" | "vert" | "vert270" | "wordArtVert" | "eaVert" | "mongolianVert" | "wordArtVertRtl";
   /** The text's rotation in the shape, in degrees. */
   rot?: number;
   /** The number of text columns, 1 to 16. */
@@ -792,9 +792,9 @@ export interface ObjectSetText {
   /** The text stays upright when the shape is rotated. */
   upright?: boolean;
   /** What becomes of text below the shape. */
-  vert_overflow?: string;
+  vert_overflow?: "overflow" | "ellipsis" | "clip";
   /** What becomes of text beside the shape. */
-  horz_overflow?: string;
+  horz_overflow?: "overflow" | "clip";
   /** Line spacing as PowerPoint 95 computed it. */
   compat_ln_spc?: boolean;
   /** Space before the first and after the last paragraph counts. */

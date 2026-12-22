@@ -553,9 +553,9 @@ export interface TextInsert {
  *   superscript        boolean, optional. true sets it, false turns it off, also where the style has it.
  *   subscript          boolean, optional. true sets it, false turns it off, also where the style has it.
  *   color              string, optional. #RRGGBB, with A to F in upper case.
- *   highlight          string, optional. Word's highlight colours; none turns it off, also where the style has one.
+ *   highlight          black|blue|cyan|green|magenta|red|yellow|white|darkBlue|darkCyan|darkGreen|darkMagenta|darkRed|darkYellow|darkGray|lightGray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
  *   font_size          points, optional. 1 to 1638, in steps of 0.5.
- *   clear              bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
+ *   clear              list of bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
  *
  * rules:
  *   font_size must be a multiple of 0.5 between 1 and 1638 points
@@ -591,7 +591,7 @@ export interface TextFormat {
   /** #RRGGBB, with A to F in upper case. */
   color?: string;
   /** Word's highlight colours; none turns it off, also where the style has one. */
-  highlight?: string;
+  highlight?: "black" | "blue" | "cyan" | "green" | "magenta" | "red" | "yellow" | "white" | "darkBlue" | "darkCyan" | "darkGreen" | "darkMagenta" | "darkRed" | "darkYellow" | "darkGray" | "lightGray" | "none";
   /** 1 to 1638, in steps of 0.5. */
   font_size?: number;
   /**
@@ -697,7 +697,7 @@ export interface ParagraphDelete {
  *   line_spacing       object, optional. {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points.
  *     line_spacing.mode multiple|exact|at_least, required. What value counts.
  *     line_spacing.value number, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
- *   clear              list of string, default []. Properties to remove from the paragraph, so that it has its style's.
+ *   clear              list of style|alignment|indent_left|indent_right|first_line_indent|space_before|space_after|line_spacing, default []. Properties to remove from the paragraph, so that it has its style's.
  *
  * rules:
  *   space_before and space_after must be between 0 and 1584 points
@@ -733,7 +733,7 @@ export interface ParagraphFormat {
    * Properties to remove from the paragraph, so that it has its style's.
    * Default: [].
    */
-  clear?: readonly string[];
+  clear?: readonly ("style" | "alignment" | "indent_left" | "indent_right" | "first_line_indent" | "space_before" | "space_after" | "line_spacing")[];
 }
 
 /** LineSpacing of paragraph.format and others. */
@@ -966,7 +966,7 @@ export interface TableDelete {
  *       format.padding.bottom points, optional. 0 to 1584.
  *       format.padding.left points, optional. 0 to 1584.
  *     format.style     string, optional. The id of a table style of the document.
- *     format.clear     width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's.
+ *     format.clear     list of width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's.
  *
  * rules:
  *   at is a table:N address (N from 1), or $name with an alias an earlier as defined
@@ -1172,7 +1172,7 @@ export interface RowDelete {
  *     format.height_rule auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
  *     format.repeating_header boolean, optional. The row is repeated at the top of each page (with the rows above it).
  *     format.allow_split boolean, optional. The row may break across pages.
- *     format.clear     height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
+ *     format.clear     list of height|height_rule|repeating_header|allow_split, default []. Properties to remove from the row.
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
@@ -1339,7 +1339,7 @@ export interface CellSplit {
  *       format.padding.bottom points, optional. 0 to 1584.
  *       format.padding.left points, optional. 0 to 1584.
  *     format.vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
- *     format.clear     width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
+ *     format.clear     list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
  *
  * rules:
  *   at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined

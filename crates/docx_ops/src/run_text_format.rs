@@ -69,7 +69,8 @@ pub struct FormatText {
     #[tag(
         json = "highlight",
         default_ = "null",
-        doc = "Word's highlight colours; none turns it off, also where the style has one."
+        doc = "Word's highlight colours; none turns it off, also where the style has one.",
+        enum_ = "black,blue,cyan,green,magenta,red,yellow,white,darkBlue,darkCyan,darkGreen,darkMagenta,darkRed,darkYellow,darkGray,lightGray,none"
     )]
     pub highlight: Option<HighlightColor>,
     #[tag(

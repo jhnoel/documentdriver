@@ -186,7 +186,7 @@ class Document(_Document):
         """
         return self._bytes("xml", (), (address,))
 
-    def render(self, *, slide: Optional[str] = None, overlay: Optional[Union[str, Sequence[str]]] = None,
+    def render(self, *, slide: str, overlay: Optional[Union[str, Sequence[str]]] = None,
                ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None) -> Output:
         r"""Rasterise a slide to a PNG, with optional overlays.
 
@@ -198,7 +198,7 @@ class Document(_Document):
         or shown are this method's keyword arguments; where the command writes a file,
         or replaces one in place, the method returns the result instead:
 
-        usage: documentdriver pptx render <deck.pptx> [--slide <slideN>] [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
+        usage: documentdriver pptx render <deck.pptx> --slide <slideN> [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
 
         Rasterises one slide through headless LibreOffice to the PNG named by -o
         (required). Overlays are drawn in slide coordinates: ids tags each object

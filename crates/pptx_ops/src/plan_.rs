@@ -474,12 +474,16 @@ impl InsetsSpec {
 pub struct BodySpec {
     #[tag(
         json = "anchor",
-        doc = "Where the text stands in the shape: top, centre, bottom, justified or distributed."
+        doc = "Where the text stands in the shape: top, centre, bottom, justified or distributed.",
+        enum_ = "t,ctr,b,just,dist",
+        schema = "a:ST_TextAnchoringType"
     )]
     pub anchor: Opt<String>,
     #[tag(
         json = "wrap",
-        doc = "square wraps lines at the shape's width, none does not."
+        doc = "square wraps lines at the shape's width, none does not.",
+        enum_ = "none,square",
+        schema = "a:ST_TextWrappingType"
     )]
     pub wrap: Opt<String>,
     #[tag(
@@ -490,7 +494,8 @@ pub struct BodySpec {
     pub insets: Option<InsetsSpec>,
     #[tag(
         json = "autofit",
-        doc = "none; shape: the shape takes the text's height; shrink: the text shrinks to the shape."
+        doc = "none; shape: the shape takes the text's height; shrink: the text shrinks to the shape.",
+        enum_ = "none,shape,shrink"
     )]
     pub autofit: Opt<String>,
     #[tag(
@@ -503,7 +508,12 @@ pub struct BodySpec {
         doc = "What is taken off the line spacing, in percent; only with autofit shrink."
     )]
     pub ln_spc_reduction: Opt<f64>,
-    #[tag(json = "vert", doc = "The direction the text runs in.")]
+    #[tag(
+        json = "vert",
+        doc = "The direction the text runs in.",
+        enum_ = "horz,vert,vert270,wordArtVert,eaVert,mongolianVert,wordArtVertRtl",
+        schema = "a:ST_TextVerticalType"
+    )]
     pub vert: Opt<String>,
     #[tag(json = "rot", doc = "The text's rotation in the shape, in degrees.")]
     pub rot: Opt<f64>,
@@ -526,9 +536,19 @@ pub struct BodySpec {
         doc = "The text stays upright when the shape is rotated."
     )]
     pub upright: Opt<bool>,
-    #[tag(json = "vert_overflow", doc = "What becomes of text below the shape.")]
+    #[tag(
+        json = "vert_overflow",
+        doc = "What becomes of text below the shape.",
+        enum_ = "overflow,ellipsis,clip",
+        schema = "a:ST_TextVertOverflowType"
+    )]
     pub vert_overflow: Opt<String>,
-    #[tag(json = "horz_overflow", doc = "What becomes of text beside the shape.")]
+    #[tag(
+        json = "horz_overflow",
+        doc = "What becomes of text beside the shape.",
+        enum_ = "overflow,clip",
+        schema = "a:ST_TextHorzOverflowType"
+    )]
     pub horz_overflow: Opt<String>,
     #[tag(
         json = "compat_ln_spc",
@@ -702,7 +722,8 @@ pub struct AddSpec {
     pub to: Opt<[f64; 2]>,
     #[tag(
         json = "first",
-        doc = "Which way an elbow connector leaves its start: h, level, or v, upright."
+        doc = "Which way an elbow connector leaves its start: h, level, or v, upright.",
+        enum_ = "h,v"
     )]
     pub first: Opt<String>,
     #[tag(
@@ -768,7 +789,8 @@ pub struct PictureFields {
     pub crop: Opt<[f64; 4]>,
     #[tag(
         json = "fit",
-        doc = "How the image fills the picture; tile is taken only where read shows it."
+        doc = "How the image fills the picture; tile is taken only where read shows it.",
+        enum_ = "stretch,tile"
     )]
     pub fit: Opt<String>,
     #[tag(
@@ -860,7 +882,8 @@ pub struct SetSpec {
     pub to: Opt<[f64; 2]>,
     #[tag(
         json = "first",
-        doc = "Which way an elbow connector leaves its start: h, level, or v, upright."
+        doc = "Which way an elbow connector leaves its start: h, level, or v, upright.",
+        enum_ = "h,v"
     )]
     pub first: Opt<String>,
     #[tag(

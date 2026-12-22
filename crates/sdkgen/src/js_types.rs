@@ -60,7 +60,11 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
             .iter()
             .map(|a| format!("{}{}: {}", a.name, if a.optional { "?" } else { "" }, a.typ))
             .collect();
-        params.push(format!("options?: {options}"));
+        let needed = m.flags.iter().any(|f| !f.optional);
+        params.push(format!(
+            "options{}: {options}",
+            if needed { "" } else { "?" }
+        ));
         let doc = if m.see.is_empty() {
             let intro = "The program's help follows; its flags are this method's options.";
             format!(
@@ -183,7 +187,13 @@ impl Typer {
         }
         let mut b = format!("export interface {name} extends CallOptions {{\n");
         for f in &m.flags {
-            b += &format!("{}  {}?: {};\n", comment("  ", &f.doc), f.name, f.typ);
+            b += &format!(
+                "{}  {}{}: {};\n",
+                comment("  ", &f.doc),
+                f.name,
+                if f.optional { "?" } else { "" },
+                f.typ
+            );
         }
         if files {
             b += &(comment("  ", "The files the input names, by plain file name.")

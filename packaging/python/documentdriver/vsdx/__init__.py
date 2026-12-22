@@ -331,7 +331,7 @@ class Document(_Document):
         """
         return cls._create_dry_run(None if plan is None else plan_bytes(plan, "vsdx"), (), files=files, engine=engine)
 
-    def render(self, *, page: Optional[str] = None, overlay: Optional[Union[str, Sequence[str]]] = None,
+    def render(self, *, page: str, overlay: Optional[Union[str, Sequence[str]]] = None,
                ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None,
                renderer: Optional[Literal["auto", "libreoffice", "svg"]] = None) -> Output:
         r"""Rasterise a page to a PNG, with optional overlays.

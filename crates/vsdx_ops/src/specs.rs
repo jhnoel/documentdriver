@@ -108,7 +108,8 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "kind,omitempty",
         plan = "optional",
-        doc = "connector for a master-less straight connector, picture for a picture; absent for a shape."
+        doc = "connector for a master-less straight connector, picture for a picture; absent for a shape.",
+        enum_ = "connector,picture"
     )]
     pub kind: String,
     #[tag(
@@ -120,7 +121,8 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "geom,omitempty",
         plan = "optional",
-        doc = "rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape."
+        doc = "rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape.",
+        enum_ = "rect,ellipse,polyline,curve"
     )]
     pub geom: String,
     #[tag(
@@ -789,7 +791,8 @@ pub struct PageAddSpec {
     #[tag(
         json = "orientation,omitempty",
         plan = "optional",
-        doc = "portrait or landscape, as read shows orientation."
+        doc = "portrait or landscape, as read shows orientation.",
+        enum_ = "portrait,landscape"
     )]
     pub orientation: String,
     #[tag(
@@ -861,7 +864,8 @@ pub struct PageSetSpec {
     #[tag(
         json = "orientation,omitempty",
         plan = "optional",
-        doc = "portrait or landscape, as read shows orientation."
+        doc = "portrait or landscape, as read shows orientation.",
+        enum_ = "portrait,landscape"
     )]
     pub orientation: String,
     #[tag(

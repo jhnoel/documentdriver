@@ -273,10 +273,15 @@ pub fn op_help(op: &OpDoc) -> String {
 /// Writes one field's line of `help <op>`, indented and padded to width,
 /// then the fields of the object it holds, two spaces further in.
 fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
+    let list = if f.type_.starts_with("list of ") {
+        "list of "
+    } else {
+        ""
+    };
     let kind = if f.enum_.is_empty() {
         f.type_.clone()
     } else {
-        f.enum_.join("|")
+        format!("{list}{}", f.enum_.join("|"))
     };
     let need = if f.required {
         "required".to_string()

@@ -46,7 +46,8 @@ pub struct RangeFormat {
     pub wrap: Option<bool>,
     #[tag(
         json = "border",
-        doc = "Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them."
+        doc = "Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.",
+        enum_ = "none,thin,medium,dashed,dotted,thick,double,hair,mediumDashed,dashDot,mediumDashDot,dashDotDot,mediumDashDotDot,slantDashDot"
     )]
     pub border: Option<String>,
     #[tag(

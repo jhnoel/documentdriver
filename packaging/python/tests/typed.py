@@ -6,7 +6,7 @@ that nothing needs.
 
 from typing import List
 
-from documentdriver import pptx, vsdx
+from documentdriver import docx, pptx, vsdx
 from documentdriver.pptx.plan import Color, Line
 
 
@@ -28,3 +28,16 @@ def nested(deck: pptx.Document) -> None:
     plan.object_set(at="slide1/s4", fill={"scheme": "accent9"})  # type: ignore[arg-type]
     plan.object_set(at="slide1/s4", line={"width": 2})  # type: ignore[arg-type]
     plan.object_set(at="slide1/s4", line={"dash": "dashed"})  # type: ignore[arg-type]
+
+
+def closed(deck: pptx.Document) -> None:
+    """Closed lists, required flags, and a list where one string is none."""
+    plan = docx.Plan(change_mode="direct")
+    plan.paragraph_delete(at=["0A1B2C3D"]).paragraph_delete(at=("0A1B2C3D",))
+    plan.paragraph_delete(at="0A1B2C3D")  # type: ignore[arg-type]
+    plan.paragraph_format(at="0A1B2C3D", clear=["style"])
+    plan.paragraph_format(at="0A1B2C3D", clear=["styl"])  # type: ignore[list-item]
+    vsdx.Plan().object_add(at="page0", kind="connector")
+    vsdx.Plan().object_add(at="page0", kind="shape")  # type: ignore[arg-type]
+    deck.render(slide="slide1")
+    deck.render()  # type: ignore[call-arg]

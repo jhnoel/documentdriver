@@ -203,3 +203,49 @@ fn test_field_docs() {
         }
     }
 }
+
+/// Each value field help lists for a field is one its format's plan decoder
+/// takes there.
+#[test]
+fn test_enums() {
+    /// The fields of f with a list of values, at every depth.
+    fn closed<'a>(fields: &'a [cli::FieldDoc], out: &mut Vec<&'a cli::FieldDoc>) {
+        for f in fields {
+            if !f.enum_.is_empty() {
+                out.push(f);
+            }
+            closed(&f.fields, out);
+        }
+    }
+    let mut seen = 0;
+    for f in formats() {
+        for op in &f.ops {
+            let mut all = Vec::new();
+            closed(&op.fields, &mut all);
+            for field in all {
+                for v in &field.enum_ {
+                    let list = field.type_.starts_with("list of ");
+                    let value = if list {
+                        format!("[{v:?}]")
+                    } else {
+                        format!("{v:?}")
+                    };
+                    let member = nested(&field.name, value);
+                    let mut plan = format!(r#""ops":[{{"op":{:?},{}]"#, op.name, &member[1..]);
+                    if f.name == "docx" {
+                        plan += r#","change_mode":"direct""#;
+                    }
+                    let plan = format!("{{{plan}}}");
+                    let at = format!("ops[0].{}", field.name.replace("[]", "[0]"));
+                    let errs = parse(f.name, &plan);
+                    let bad = errs
+                        .iter()
+                        .find(|e| e.path == at || e.path == format!("{at}[0]"));
+                    assert!(bad.is_none(), "{}: {plan}: {bad:?}", f.name);
+                    seen += 1;
+                }
+            }
+        }
+    }
+    assert!(seen > 300, "{seen} values");
+}
