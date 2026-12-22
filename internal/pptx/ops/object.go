@@ -900,7 +900,9 @@ func (o *Duplicate) apply(t *Tx) error {
 	if err != nil {
 		return refuseAt("at", ref.String(), err)
 	}
+	release := t.ws.HoldObjects(cp.Part())
 	t.markMade(cp, true)
+	release()
 	if err := t.bind(o.Spec.Alias, cp); err != nil {
 		return err
 	}

@@ -28,6 +28,7 @@ type Workspace struct {
 	listed  bool
 	aliases map[Alias]Ref
 	nextID  map[string]int64 // by part key: the next id to allocate
+	held    *objects         // the objects of a slide while HoldObjects holds them
 }
 
 // pptx is what the edit core needs from PresentationML: its namespaces,
@@ -172,6 +173,11 @@ func (w *Workspace) Kind(ref Ref) (string, error) {
 // find returns the projected element of the ord-th object with cNvPr id
 // raw on the slide.
 func (w *Workspace) find(part, raw string, ord int) (*tree.Node, error) {
+	if w.held != nil && w.held.part == part {
+		if e := w.held.nodes[Ref{part: part, id: raw, ord: ord}]; e != nil {
+			return e, nil
+		}
+	}
 	_, st, err := w.spTree(part)
 	if err != nil {
 		return nil, err
@@ -387,34 +393,26 @@ func (w *Workspace) Children(ref Ref) ([]Ref, error) {
 	if !isGroup(g) {
 		return nil, fmt.Errorf("%s is not a group", ref)
 	}
-	direct := map[*tree.Node]bool{}
+	l := w.held
+	if l == nil || l.part != ref.part {
+		if l, err = w.listObjects(ref.part); err != nil {
+			return nil, err
+		}
+	}
+	var out []Ref
 	for _, e := range g.Elements() {
 		switch {
 		case isAC(e):
 			if b := derive.SelectBranch(e); b.Node != nil {
 				for _, c := range b.Node.Elements() {
 					if isObject(c) {
-						direct[c] = true
+						out = append(out, l.refs[c])
 					}
 				}
 			}
 		case isObject(e):
-			direct[e] = true
+			out = append(out, l.refs[e])
 		}
 	}
-	_, st, err := w.spTree(ref.part)
-	if err != nil {
-		return nil, err
-	}
-	var out []Ref
-	ords := map[string]int{}
-	walkProjected(st, func(e *tree.Node) bool {
-		id := objectID(e)
-		ords[id]++
-		if direct[e] {
-			out = append(out, Ref{part: ref.part, id: id, ord: ords[id]})
-		}
-		return true
-	})
 	return out, nil
 }

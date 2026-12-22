@@ -2,6 +2,7 @@ package apply
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,4 +49,53 @@ func TestScalingPlaceholders(t *testing.T) {
 	}
 	laws.Scales(t, "pptx read placeholders", setup)
 	laws.TimeScales(t, "pptx read placeholders", setup)
+}
+
+// applying is the operation op on the only slide of a deck, which holds
+// objects.
+func applying(t *testing.T, objects, op string) func() error {
+	path := testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": slidePart("sld", objects)})
+	out := filepath.Join(t.TempDir(), "out.pptx")
+	return func() error {
+		_, err := Run(path, []byte(`{"ops": [`+op+`]}`), Options{Out: out})
+		return err
+	}
+}
+
+// boxes are n rectangles with the ids from 3 up.
+func boxes(n int) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="b"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="%d" y="0"/><a:ext cx="12700" cy="12700"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>`, i+3, i*12700)
+	}
+	return b.String()
+}
+
+// TestScalingGroupMembers makes a group of the n objects of a slide, and
+// dissolves and copies a group of n.
+func TestScalingGroupMembers(t *testing.T) {
+	group := func(n int) string {
+		return `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="25400000" cy="25400"/><a:chOff x="0" y="0"/><a:chExt cx="12700000" cy="12700"/></a:xfrm></p:grpSpPr>` + boxes(n) + `</p:grpSp>`
+	}
+	for _, op := range []struct {
+		name  string
+		setup func(n int) (func() error, error)
+	}{
+		{"group.create", func(n int) (func() error, error) {
+			at := make([]string, n)
+			for i := range at {
+				at[i] = fmt.Sprintf(`"slide1/s%d"`, i+3)
+			}
+			return applying(t, boxes(n), `{"op": "group.create", "at": [`+strings.Join(at, ", ")+`], "name": "g"}`), nil
+		}},
+		{"group.ungroup", func(n int) (func() error, error) {
+			return applying(t, group(n), `{"op": "group.ungroup", "at": "slide1/s2"}`), nil
+		}},
+		{"object.duplicate", func(n int) (func() error, error) {
+			return applying(t, group(n), `{"op": "object.duplicate", "at": "slide1/s2", "as": "copy"}`), nil
+		}},
+	} {
+		laws.Scales(t, "pptx apply "+op.name+" of a group", op.setup)
+		laws.TimeScales(t, "pptx apply "+op.name+" of a group", op.setup)
+	}
 }
