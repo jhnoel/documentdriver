@@ -41,7 +41,7 @@ impl BookmarkAdd {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let (part, p, pid) = env.text_paragraph(&self.at)?;
         let known = env.bookmarks()?;
-        unused_name(&known, &self.name, "name", None)?;
+        unused_name(&known, &self.name, "name", &[])?;
         let id = env.work().bookmark_id()?;
         env.place_bookmark(
             &part,

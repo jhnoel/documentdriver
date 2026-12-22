@@ -126,18 +126,43 @@ impl Env {
     }
 }
 
-/// unusedName refuses name when another bookmark than except (nil: any)
-/// uses it, ignoring case (bookmarks.rs ensure_unused).
+impl KnownBookmark {
+    /// starts returns the bookmark's start and its copies: a text box is
+    /// stored twice, in the mc:Choice and the mc:Fallback of an
+    /// mc:AlternateContent, with its bookmarks, so the starts with this id
+    /// and name in the other branches of each mc:AlternateContent around the
+    /// start are the same bookmark.
+    pub(crate) fn starts(&self) -> Vec<Node> {
+        let mut out = vec![self.start];
+        let mut branch = self.start;
+        while let Some(a) = branch.parent() {
+            if docx_model::is_local(a, "AlternateContent") {
+                for other in a.elements_seq().filter(|n| *n != branch) {
+                    out.extend(docx_model::descendants(other, &mut |n| {
+                        docx_model::is_w(n, "bookmarkStart")
+                            && docx_model::attr_or(n, "id") == *self.id
+                            && docx_model::attr_or(n, "name") == *self.name
+                    }));
+                }
+            }
+            branch = a;
+        }
+        out
+    }
+}
+
+/// unusedName refuses name when another bookmark than the one whose starts
+/// except lists (none: any) uses it, ignoring case (bookmarks.rs
+/// ensure_unused).
 pub(crate) fn unused_name(
     known: &[KnownBookmark],
     name: &str,
     field: &str,
-    except: impl Into<Option<Node>>,
+    except: &[Node],
 ) -> std::result::Result<(), gostd::Error> {
-    let except = except.into();
     let lower = strings::to_lower(name);
     for k in known {
-        if strings::to_lower(&k.name) != lower || Some(k.start) == except {
+        if strings::to_lower(&k.name) != lower || except.contains(&k.start) {
             continue;
         }
         let part = k.part.strip_prefix('/').unwrap_or(&k.part);
@@ -176,8 +201,8 @@ impl Env {
     }
 }
 
-/// removeBookmark removes the bookmark's start and every end with its id
-/// in its part.
+/// removeBookmark removes the bookmark's start with its copies (starts) and
+/// every end with its id in its part.
 pub(crate) fn remove_bookmark(
     h: &ooxml_edit::Handle,
     b: &KnownBookmark,
@@ -189,7 +214,7 @@ pub(crate) fn remove_bookmark(
     let mut marks = docx_model::descendants(root, &mut |n| {
         docx_model::is_w(n, "bookmarkEnd") && docx_model::attr_or(n, "id").into_owned() == b.id
     });
-    marks.push(b.start);
+    marks.extend(b.starts());
     for n in marks {
         h.remove_node(n)?;
     }

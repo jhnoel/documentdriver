@@ -33,6 +33,8 @@ mod affected_law_test;
 #[cfg(test)]
 mod chrome_share_test;
 #[cfg(test)]
+mod bookmark_copies_test;
+#[cfg(test)]
 mod comment_run_test;
 #[cfg(test)]
 mod delete_last_effects_test;
