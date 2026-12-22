@@ -41,7 +41,7 @@ fn add_without_package_rels() {
 /// The package reaches a, a reaches b and c (and itself, and an external
 /// target), b reaches c and a missing part, and nothing reaches d. A
 /// malformed relationships part hangs off c when broken is set.
-fn graph(broken: bool) -> Rc<Package> {
+pub(crate) fn graph(broken: bool) -> Rc<Package> {
     let rel = |id: &str, target: &str, mode: &str| {
         format!(r#"<Relationship Id="{id}" Type="urn:t" Target="{target}"{mode}/>"#)
     };

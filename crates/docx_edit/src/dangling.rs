@@ -240,38 +240,4 @@ impl Workspace {
         }
         self.new_ids(IdKind::Comment, part, &|e| is_local(e, "comment"), "id", 0)
     }
-
-    /// danglingRelIDs returns the relationship ids of the form rIdN that
-    /// part source names (r:id, r:embed and the like) and its relationships
-    /// do not have; none for a part that cannot be read.
-    pub(crate) fn dangling_rel_ids(&self, source: &str) -> HashSet<String> {
-        let mut out = HashSet::new();
-        if source == "/" || !self.pkg.has(source) || !self.pkg.is_xml(source) {
-            return out;
-        }
-        let (Ok(doc), Ok(rels)) = (self.tree(source), self.pkg.rels(source)) else {
-            return out;
-        };
-        let has: HashSet<String> = rels.all().into_iter().map(|r| r.id).collect();
-        doc.node().walk(&mut |n| {
-            if n.kind() != Kind::ElementNode {
-                return true;
-            }
-            for (name, v) in n.attrs_seq() {
-                let Some((prefix, _)) = name.split_once(':') else {
-                    continue;
-                };
-                if v.starts_with("rId")
-                    && !has.contains(&*v)
-                    && !out.contains(&*v)
-                    && n.lookup_prefix(prefix)
-                        .is_some_and(|uri| ooxml_edit::REL.uris.contains(&uri))
-                {
-                    out.insert(v.into_owned());
-                }
-            }
-            true
-        });
-        out
-    }
 }

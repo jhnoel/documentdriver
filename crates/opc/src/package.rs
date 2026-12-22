@@ -39,9 +39,6 @@ pub struct Package {
     pub(crate) by_name: RefCell<HashMap<String, Rc<Member>>>,
     pub(crate) ct: RefCell<Option<Rc<ContentTypes>>>,
     pub(crate) rels: RefCell<HashMap<String, Rc<RelsState>>>,
-    /// named gives the relationship ids a source part names and does not
-    /// have (AvoidRelIDs); None for none.
-    pub(crate) named: RefCell<Option<Rc<NamedRelIDs>>>,
     /// limits are the decompression limits; the members share the budget of
     /// bytes read so far.
     pub(crate) limits: Limits,
@@ -424,7 +421,6 @@ impl Package {
             by_name: RefCell::new(c.by_name),
             ct: RefCell::default(),
             rels: RefCell::default(),
-            named: RefCell::default(),
             limits,
             notes: RefCell::new(c.notes),
             saved: Cell::new(None),

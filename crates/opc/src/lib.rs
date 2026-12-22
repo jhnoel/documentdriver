@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod contenttypes;
+mod dangling;
 mod explain;
 mod fault;
 mod limits;
@@ -30,6 +31,8 @@ pub use zip::*;
 
 #[cfg(test)]
 mod contenttypes_test;
+#[cfg(test)]
+mod dangling_test;
 #[cfg(test)]
 mod explain_test;
 #[cfg(test)]

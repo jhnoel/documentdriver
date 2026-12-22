@@ -72,12 +72,6 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
         implied: Default::default(),
         splits: Default::default(),
     });
-    let me = Rc::downgrade(&w);
-    pkg.avoid_rel_ids(Rc::new(move |source| {
-        me.upgrade()
-            .map(|w| w.dangling_rel_ids(source))
-            .unwrap_or_default()
-    }));
     w.resolve_para_ids()?;
     let reg = new_registry(&w)?;
     w.reg.get_or_init(|| reg);
