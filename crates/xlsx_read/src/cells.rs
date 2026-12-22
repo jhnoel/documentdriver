@@ -145,7 +145,7 @@ impl Drop for CellsReader<'_> {
 }
 
 /// read_cells is cells on the open Book.
-fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsResult> {
+pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsResult> {
     let limits = || b.err().map_err(over_limit);
     let t = b.resolve(&req.range, &req.sheet);
     limits()?;

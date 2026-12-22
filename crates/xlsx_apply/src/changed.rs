@@ -9,8 +9,8 @@ use std::rc::Rc;
 use xlsx_model::{REF_NAME, REF_TABLE, Ref, parse_ref};
 use xlsx_ops::{Unit, UnitKind};
 use xlsx_read::{
-    CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions, RangesRequest,
-    TableEntry, WorkbookResult,
+    BookReader, CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions,
+    RangesRequest, TableEntry, WorkbookResult,
 };
 
 /// read_options are the options of apply's read-backs, which show no base.
@@ -311,14 +311,12 @@ pub(crate) fn drop_same_reads(
         .iter()
         .zip(&now_links)
         .map(|(a, b)| a.is_some() && a == b);
-    let mut was = SheetReader {
-        data: input,
+    let opt = read_options();
+    let reader = |data| SheetReader {
+        reads: BookReader::new(data, &opt),
         wb: None,
     };
-    let mut now = SheetReader {
-        data: output,
-        wb: None,
-    };
+    let (mut was, mut now) = (reader(input), reader(output));
     keep_changed(res, |id, _| match kinds.get(id) {
         None => Ok(true),
         Some(UnitKind::UnitRange) => Ok(!same_links.next().unwrap_or_default()),
@@ -357,8 +355,8 @@ fn shown_links(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>> 
 /// SheetReader reads what dropSameReads compares of a sheet in one
 /// package, its workbook summary read once, on the first sheet asked.
 pub(crate) struct SheetReader<'a> {
-    pub(crate) data: &'a Rc<Vec<u8>>,
-    pub(crate) wb: Option<WorkbookResult>,
+    reads: BookReader<'a>,
+    wb: Option<WorkbookResult>,
 }
 
 impl SheetReader<'_> {
@@ -373,11 +371,10 @@ impl SheetReader<'_> {
     /// sheet returns sheetRead of sheet id ("sheet:Budget") in r's package,
     /// and None when the package has no such sheet or cannot read it.
     pub(crate) fn sheet(&mut self, id: &str) -> Option<SheetRead> {
-        let opt = read_options();
         let wb = match &mut self.wb {
             Some(wb) => wb,
             // An unreadable package reads differently.
-            none => none.insert(xlsx_read::workbook(self.data, &opt).ok()?),
+            none => none.insert(self.reads.workbook().ok()?),
         };
         let entry = wb.sheets.iter().find(|s| s.id == id)?.clone();
         let req = CellsRequest {
@@ -385,9 +382,9 @@ impl SheetReader<'_> {
             styles: true,
             ..Default::default()
         };
-        let mut cells = xlsx_read::cells(self.data, &req, &opt).ok()?;
+        let mut cells = self.reads.cells(&req).ok()?;
         cells.values_stale = false; // the package's, not the sheet's; so is base, which is not read
-        let cm = xlsx_read::comments(self.data, &entry.name, &opt).ok()?;
+        let cm = self.reads.comments(&entry.name).ok()?;
         Some(SheetRead {
             entry,
             cells: Some(cells),
