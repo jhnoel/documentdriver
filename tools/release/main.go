@@ -19,6 +19,11 @@
 //	go run ./tools/release -version 0.1.0 [-out dist]         build and check
 //	go run ./tools/release -version 0.1.0 [-out dist] -check  check only
 //	go run ./tools/release -version 0.1.0 [-out dist] -host-wheel
+//	go run ./tools/release -version 0.1.0 [-out dist] -programs dir
+//
+// With -programs it compiles nothing and packages the programs in dir, which
+// tools/rust-release.sh builds from the Rust sources. That is for trying the
+// Rust program in the packages before it is the released one.
 package main
 
 import (
@@ -49,6 +54,7 @@ func main() {
 	out := flag.String("out", "", "the output directory (default dist/ at the repository root)")
 	check := flag.Bool("check", false, "only check an existing release in -out, build nothing")
 	hostWheel := flag.Bool("host-wheel", false, "only print the path of this machine's wheel in -out, build nothing")
+	programs := flag.String("programs", "", "package the programs in this directory (tools/rust-release.sh) instead of compiling them")
 	flag.Parse()
 	if *hostWheel {
 		p, err := hostWheelPath(*version, *out)
@@ -59,7 +65,7 @@ func main() {
 		fmt.Println(p)
 		return
 	}
-	if err := run(*version, *out, *check); err != nil {
+	if err := run(*version, *out, *programs, *check); err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
 		os.Exit(1)
 	}
@@ -87,8 +93,9 @@ func hostWheelPath(version, out string) (string, error) {
 	return "", fmt.Errorf("%s/%s is not a release platform", runtime.GOOS, runtime.GOARCH)
 }
 
-// run builds the release unless checkOnly, then checks it.
-func run(version, out string, checkOnly bool) error {
+// run builds the release unless checkOnly, from the programs in the
+// directory programs when one is named, then checks it.
+func run(version, out, programs string, checkOnly bool) error {
 	if version == "" {
 		return errors.New("-version is required")
 	}
@@ -104,7 +111,7 @@ func run(version, out string, checkOnly bool) error {
 		out = filepath.Join(root, "dist")
 	}
 	if !checkOnly {
-		if err := buildRelease(root, version, pyVersion, out); err != nil {
+		if err := buildRelease(root, version, pyVersion, out, programs); err != nil {
 			return err
 		}
 	}
@@ -112,7 +119,7 @@ func run(version, out string, checkOnly bool) error {
 }
 
 // buildRelease writes the binaries, the wheels and SHA256SUMS into out.
-func buildRelease(root, version, pyVersion, out string) error {
+func buildRelease(root, version, pyVersion, out, programs string) error {
 	pkg, err := readPackage(root)
 	if err != nil {
 		return err
@@ -126,7 +133,7 @@ func buildRelease(root, version, pyVersion, out string) error {
 		name := binaryName(version, t)
 		p := filepath.Join(out, name)
 		fmt.Fprintf(os.Stderr, "build %s\n", name)
-		if err := build(root, version, t, p); err != nil {
+		if err := makeProgram(root, version, programs, t, p); err != nil {
 			return err
 		}
 		files = append(files, name)
@@ -146,7 +153,7 @@ func buildRelease(root, version, pyVersion, out string) error {
 		}
 		files = append(files, name)
 	}
-	npm, err := buildNpm(root, version, npmBins, pkg.Licenses)
+	npm, err := buildNpm(root, version, programs, npmBins, pkg.Licenses)
 	if err != nil {
 		return err
 	}
@@ -167,9 +174,9 @@ func buildRelease(root, version, pyVersion, out string) error {
 	return nil
 }
 
-// buildNpm compiles the WebAssembly build and returns the npm packages
+// buildNpm makes the WebAssembly build and returns the npm packages
 // by file name.
-func buildNpm(root, version string, bins map[string][]byte, licenses []wheelFile) (npm map[string][]byte, err error) {
+func buildNpm(root, version, programs string, bins map[string][]byte, licenses []wheelFile) (npm map[string][]byte, err error) {
 	dir, err := os.MkdirTemp("", "documentdriver-release-")
 	if err != nil {
 		return nil, err
@@ -177,7 +184,7 @@ func buildNpm(root, version string, bins map[string][]byte, licenses []wheelFile
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	fmt.Fprintln(os.Stderr, "build documentdriver.wasm")
 	p := filepath.Join(dir, "documentdriver.wasm")
-	if err := build(root, version, wasmTarget, p); err != nil {
+	if err := makeProgram(root, version, programs, wasmTarget, p); err != nil {
 		return nil, err
 	}
 	wasm, err := os.ReadFile(p) //nolint:gosec // G304: the build just made

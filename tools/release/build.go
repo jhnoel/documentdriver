@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -107,6 +108,27 @@ func build(root, version string, t target, out string) error {
 	c.Stderr = os.Stderr
 	if err := c.Run(); err != nil {
 		return fmt.Errorf("build %s for %s/%s: %w", cli.ProgramName, t.GOOS, t.GOARCH, err)
+	}
+	return nil
+}
+
+// makeProgram puts the program for t at out: compiled from the Go sources,
+// or, when programs names a directory, the one tools/rust-release.sh put
+// there.
+func makeProgram(root, version, programs string, t target, out string) error {
+	if programs == "" {
+		return build(root, version, t, out)
+	}
+	name := binaryName(version, t)
+	if t.GOARCH == wasmTarget.GOARCH {
+		name += ".wasm"
+	}
+	b, err := os.ReadFile(filepath.Join(programs, name)) //nolint:gosec // G304: the directory the caller named
+	if err != nil {
+		return fmt.Errorf("the program for %s/%s: %w", t.GOOS, t.GOARCH, err)
+	}
+	if err := os.WriteFile(out, b, 0o755); err != nil { //nolint:gosec // G306: a program others run
+		return fmt.Errorf("write %s: %w", out, err)
 	}
 	return nil
 }
