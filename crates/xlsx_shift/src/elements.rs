@@ -30,8 +30,8 @@ use xlsx_formula::{EditKind, RangeKind};
 ///     drops it); autoFilter (ShiftAutoFilter: its ref, filterColumn
 ///     colIds and sortState) and sortState (ShiftSortState),
 ///     autofilter.go; sheetViews (selection@activeCell and @sqref; one
-///     a delete removes whole stays at its address, as does a
-///     dimension); rowBreaks and colBreaks (brk@id; count,
+///     a delete removes whole, or an insert would push past the grid,
+///     stays at its address, as does a dimension a delete removes); rowBreaks and colBreaks (brk@id; count,
 ///     manualBreakCount). A view's topLeftCell, the sheetView's and a
 ///     pane's in any state (frozen, frozenSplit, split or none), is a
 ///     scroll position, not a reference (ECMA-376 Part 1 §18.3.1.66),
@@ -202,12 +202,24 @@ pub(crate) fn element_simple(
                 ("sheetViews", "selection") => &["activeCell", "sqref"],
                 _ => &[],
             };
+            let before = patches.len();
             for attr_name in attrs {
                 let Some(a) = xmlscan::find_attr(src, t, attr_name) else {
                     continue;
                 };
                 let value = xmlscan::decode_attr(a.raw(src));
-                let shifted = shift_sqref(&value, e)?;
+                let shifted = match shift_sqref(&value, e) {
+                    Err(err)
+                        if local == "sheetViews"
+                            && err.find::<xlsx_formula::Refusal>().is_some() =>
+                    {
+                        // A selection the edit would push past the grid
+                        // stays whole at its address.
+                        patches.truncate(before);
+                        break;
+                    }
+                    shifted => shifted?,
+                };
                 if shifted.is_empty() {
                     if item {
                         remove = true;
@@ -824,6 +836,25 @@ pub(crate) mod tests {
             ),
         ] {
             check(name, "mergeCells", xml, want, e);
+        }
+    }
+
+    // A selection an insert would push past the grid stays whole at its
+    // address; others move.
+    #[test]
+    fn selection_at_edge() {
+        let wrap = |cell: &str, sqref: &str| {
+            format!(
+                r#"<sheetViews><sheetView><selection activeCell="{cell}" sqref="{sqref}"/></sheetView></sheetViews>"#
+            )
+        };
+        for (cell, sqref, want) in [
+            ("A1048576", "A1048576", wrap("A1048576", "A1048576")),
+            ("A9", "A9 A1048576", wrap("A9", "A9 A1048576")),
+            ("A9", "A9", wrap("A10", "A10")),
+        ] {
+            let src = wrap(cell, sqref);
+            check(sqref, "sheetViews", &src, &want, &edit(InsertRows, 5, 1));
         }
     }
 }
