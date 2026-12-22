@@ -155,3 +155,42 @@ fn claimed_ids() {
     );
     assert_eq!([ids.next_id(), ids.next_id()], [4, 6]);
 }
+
+/// Deleting a comment leaves another one whose last paragraph has the same
+/// paragraph id, with its records, and still takes the replies.
+#[test]
+fn shared_comment_para_id() {
+    let ws = open(
+        "<w:p/>",
+        &[
+            ("rId1", ctypes::REL_COMMENTS, "comments.xml"),
+            (
+                "rId2",
+                ctypes::REL_COMMENTS_EXTENDED,
+                "commentsExtended.xml",
+            ),
+        ],
+        &[
+            (
+                "word/comments.xml",
+                format!(
+                    "<w:comments{NS}>{}{}{}</w:comments>",
+                    comment("0", "0000000A"),
+                    comment("1", "0000000a"),
+                    comment("2", "0000000B")
+                ),
+            ),
+            (
+                "word/commentsExtended.xml",
+                comments_ex(&[("0000000A", ""), ("0000000B", "0000000A")]),
+            ),
+        ],
+    );
+    let root = ws.comment("0").unwrap().unwrap();
+    let thread = ws.comment_thread(&root).unwrap();
+    let got: Vec<&str> = thread.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(got, ["0", "2"]);
+    ws.remove_comments(&thread).unwrap();
+    assert_eq!(ids(&ws, "/word/comments.xml"), "1");
+    assert_eq!(ids(&ws, "/word/commentsExtended.xml"), "0000000A");
+}

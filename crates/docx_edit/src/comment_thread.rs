@@ -35,6 +35,8 @@ impl Workspace {
     /// CommentThread returns the comments of the thread rooted at root: root
     /// and every reply whose commentsExtended paraIdParent chains to it
     /// (comments.rs delete_comment_typed), in comments-part order, each once.
+    /// Another comment that shares root's paragraph id (a defect of the
+    /// input) is no reply to it.
     /// A comment without a paragraph id is a thread of its own (docxdriver
     /// threads every comment without one together, W14).
     pub fn comment_thread(&self, root: &Comment) -> gostd::Result<Vec<Comment>> {
@@ -69,7 +71,10 @@ impl Workspace {
             if seen.contains(&id) {
                 continue;
             }
-            if id == root.id || !para_id.is_empty() && thread.contains(&to_upper(&para_id)) {
+            let up = to_upper(&para_id);
+            if id == root.id
+                || !up.is_empty() && up != to_upper(&root.para_id) && thread.contains(&up)
+            {
                 seen.insert(id.clone());
                 out.push(Comment { id, para_id });
             }
@@ -80,15 +85,21 @@ impl Workspace {
     /// RemoveComments removes the records of comments from each comment part
     /// that exists: every w:comment with one of their ids, the commentEx and
     /// commentId of their paragraph ids, and the commentExtensible of those
-    /// commentIds' durable ids. It declares what it changes.
+    /// commentIds' durable ids. The records of a paragraph id a comment that
+    /// stays has too are kept. It declares what it changes.
     pub fn remove_comments(&self, comments: &[Comment]) -> gostd::Result<()> {
         let cp = self.comment_parts()?;
         let ids: HashSet<&str> = comments.iter().map(|c| c.id.as_str()).collect();
-        let paras: HashSet<String> = comments
+        let mut paras: HashSet<String> = comments
             .iter()
             .filter(|c| !c.para_id.is_empty())
             .map(|c| to_upper(&c.para_id))
             .collect();
+        for c in self.comment_records(&cp.comments, "comment")? {
+            if !ids.contains(&*attr_or(c, "id")) {
+                paras.remove(&to_upper(&last_para_id(c)));
+            }
+        }
         let mut durable = HashSet::new();
         self.drop_records(&cp.comments, &mut |c| {
             is_local(c, "comment") && ids.contains(&*attr_or(c, "id"))
