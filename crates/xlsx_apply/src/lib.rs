@@ -60,4 +60,10 @@ mod laws_test;
 #[cfg(test)]
 mod laws_validations_test;
 #[cfg(test)]
+mod scaling_shift_test;
+#[cfg(test)]
+mod scaling_test;
+#[cfg(test)]
+mod scaling_units_test;
+#[cfg(test)]
 mod testbook;
