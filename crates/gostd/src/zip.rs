@@ -7,7 +7,7 @@ mod reader;
 mod writer;
 
 pub use crate::flate::{err_eof, err_unexpected_eof};
-pub use reader::{File, FileReader, Reader};
+pub use reader::{File, FileReader, RawData, Reader};
 pub use writer::Writer;
 
 use std::borrow::Cow;

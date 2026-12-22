@@ -79,7 +79,7 @@ fn reads_back() {
     assert_eq!(r.file[1].read_all().unwrap(), sample(50, 256));
     assert_eq!(r.file[2].read_all().unwrap(), b"");
     assert_eq!(r.file[3].uncompressed_size64, 1 << 32);
-    assert_eq!(r.file[3].open_raw().unwrap(), b"abc");
+    assert_eq!(*r.file[3].open_raw().unwrap(), *b"abc");
     assert_eq!(error(r.file[3].read_all()), "unexpected EOF");
 }
 
@@ -160,4 +160,48 @@ fn refuses_wrong_use() {
         error(w.create(&"a".repeat(65536))),
         "zip: FileHeader.Name too long"
     );
+}
+
+/// All a reader gives of an archive, or why it gives none.
+fn all(r: crate::Result<Reader>) -> Vec<String> {
+    let r = match r {
+        Ok(r) => r,
+        Err(e) => return vec![e.to_string()],
+    };
+    let mut copy = Vec::new();
+    r.copy_to(&mut copy).unwrap();
+    let mut out = vec![format!("{} {} {:?}", r.size(), hash::crc32(&copy), r.comment)];
+    for f in &r.file {
+        let pieces = f.raw().and_then(|raw| {
+            let mut b = Vec::new();
+            raw.copy_to(&mut b).map(|()| b)
+        });
+        let whole = f.open_raw().map(|b| b.into_owned());
+        assert_eq!(format!("{pieces:?}"), format!("{whole:?}"));
+        out.push(format!("{:?} {whole:?} {:?}", f.header, f.read_all()));
+    }
+    out
+}
+
+/// An archive read from its file gives what the same bytes in memory give,
+/// also when a byte is damaged or the end is missing.
+#[test]
+fn file_reads_as_memory() {
+    let path = std::env::temp_dir().join(format!("gostd-zip-{}.zip", std::process::id()));
+    let name = path.to_str().unwrap();
+    let from_file = |b: &[u8]| {
+        std::fs::write(&path, b).unwrap();
+        all(Reader::open_file(name)).join("\n").replace(&format!("readat {name}"), "bytes.Reader.ReadAt")
+    };
+    let o = archive();
+    for i in 0..o.len() {
+        let mut m = o.clone();
+        m[i] ^= if i % 2 == 0 { 0xff } else { 1 };
+        assert_eq!(from_file(&m), all(open(&m)).join("\n"), "byte {i}");
+        if i % 16 == 0 {
+            assert_eq!(from_file(&o[i..]), all(open(&o[i..])).join("\n"), "from {i}");
+        }
+    }
+    assert_eq!(from_file(&o), all(open(&o)).join("\n"));
+    std::fs::remove_file(&path).unwrap();
 }
