@@ -39,6 +39,8 @@ mod laws_text_test;
 #[cfg(test)]
 mod page_delete_add_test;
 #[cfg(test)]
+mod page_edit_delete_test;
+#[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
 mod testdrawing;
