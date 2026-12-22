@@ -119,7 +119,7 @@ fn swap(
 
 /// Drops the hash that ties a plan to its document, which is not the same
 /// any more.
-fn unbind(b: &mut Vec<u8>) {
+pub fn unbind(b: &mut Vec<u8>) {
     let find = |b: &[u8], from: usize, what: &[u8]| {
         b[from..]
             .windows(what.len())
@@ -419,7 +419,7 @@ fn save(
 }
 
 /// An input of a case: its files by name, and its standard input.
-type Inputs = (BTreeMap<String, Vec<u8>>, Option<Vec<u8>>);
+pub type Inputs = (BTreeMap<String, Vec<u8>>, Option<Vec<u8>>);
 
 /// A recorded case, one of its inputs changed.
 fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inputs)> {
@@ -462,11 +462,19 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             .unwrap_or_else(|| o.root.join("crates/parity/cases")),
     };
     let made_up = target == crate::XLSX_APPLY;
-    let cases = if made_up {
+    let bad_text = target == crate::BAD_TEXT;
+    let mut cases = if made_up {
         Vec::new()
     } else {
         seeds(&store, &o.filter)?
     };
+    if bad_text {
+        cases.retain(crate::badtext::starts);
+        if cases.is_empty() {
+            return Err(io::Error::other("no recorded apply holds the filter"));
+        }
+    }
+    let compared = AtomicU64::new(0);
     let (next, errors) = (AtomicU64::new(o.from), AtomicU64::new(0));
     let found: Mutex<BTreeMap<String, (u64, u64, String)>> = Mutex::default();
     let reasons: Mutex<BTreeMap<String, u64>> = Mutex::default();
@@ -485,6 +493,8 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             let (c, (inputs, stdin)) = if made_up {
                 let (c, inputs) = crate::sheets::case(&mut r)?;
                 (c, (inputs, None))
+            } else if bad_text {
+                crate::badtext::case(&mut r, &cases, &store)?
             } else {
                 recorded(&mut r, &cases, &store)?
             };
@@ -500,9 +510,17 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
                     *reasons.entry(reason(&go.stderr)).or_insert(0) += 1;
                 }
             }
-            let Some((what, why)) = compare(&go, &rust) else {
-                continue;
-            };
+            let mut differs = compare(&go, &rust);
+            if bad_text {
+                let mut n = 0;
+                if let Some(what) =
+                    crate::badtext::untouched(c, &inputs, &rust.stdout, &rust.files, &mut n)
+                {
+                    differs = Some((what, String::new()));
+                }
+                compared.fetch_add(n, Ordering::Relaxed);
+            }
+            let Some((what, why)) = differs else { continue };
             // A plan that changes many places is expected to take Go longer.
             if made_up
                 && go.took > rust.took
@@ -568,5 +586,11 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         cases.len(),
         errors.into_inner()
     );
+    if bad_text {
+        println!(
+            "{target}: {} parts the port did not name were compared with the input",
+            compared.into_inner()
+        );
+    }
     Ok(differ)
 }
