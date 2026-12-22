@@ -12,6 +12,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/span"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // Bookmarks (bookmarks.rs): w:bookmarkStart and w:bookmarkEnd pairs
@@ -268,9 +269,9 @@ func (env *Env) placeBookmark(part string, p *tree.Node, pid, id, name string, s
 		return err
 	}
 	marker := func(at *tree.Node, start bool) (*tree.Node, error) {
-		s := `<w:bookmarkEnd w:id="` + string(tree.EscapeText(id)) + `"/>`
+		s := `<w:bookmarkEnd w:id="` + xmlscan.EscapeAttr(id, '"') + `"/>`
 		if start {
-			s = `<w:bookmarkStart w:id="` + string(tree.EscapeText(id)) + `" w:name="` + string(tree.EscapeText(name)) + `"/>`
+			s = `<w:bookmarkStart w:id="` + xmlscan.EscapeAttr(id, '"') + `" w:name="` + xmlscan.EscapeAttr(name, '"') + `"/>`
 		}
 		nodes, err := h.Workspace().Parse(at, []byte(s), map[string]string{"w": model.NSW})
 		if err != nil || len(nodes) != 1 {

@@ -14,6 +14,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // New notes. A <footnote> or <endnote> in a body paragraph's HTML is a
@@ -285,7 +286,7 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteBlock) (No
 	s.next++
 	ppr, space := "", `<w:r><w:t xml:space="preserve"> </w:t></w:r>`
 	if s.textStyle != "" && attrs == nil {
-		ppr = `<w:pPr><w:pStyle w:val="` + string(tree.EscapeText(s.textStyle)) + `"/></w:pPr>`
+		ppr = `<w:pPr><w:pStyle w:val="` + xmlscan.EscapeAttr(s.textStyle, '"') + `"/></w:pPr>`
 	}
 	if attrs != nil {
 		var ok bool
@@ -479,7 +480,7 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 	}
 	s.textStyle, s.refRPr = text, `<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>`
 	if ref != "" {
-		s.refRPr = `<w:rPr><w:rStyle w:val="` + string(tree.EscapeText(ref)) + `"/></w:rPr>`
+		s.refRPr = `<w:rPr><w:rStyle w:val="` + xmlscan.EscapeAttr(ref, '"') + `"/></w:rPr>`
 	}
 	if n.paraID == nil {
 		n.paraID = n.ws.PackageParaIDs()

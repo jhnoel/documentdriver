@@ -12,6 +12,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // Mode is a plan's change mode.
@@ -393,7 +394,7 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 	var frag bytes.Buffer
 	frag.WriteString("<w:" + spec.record)
 	for _, a := range recordAttrs(bag, spec.record, r.author, r.date) {
-		frag.WriteString(" " + a[0] + `="` + string(tree.EscapeText(a[1])) + `"`)
+		frag.WriteString(" " + a[0] + `="` + xmlscan.EscapeAttr(a[1], '"') + `"`)
 	}
 	frag.WriteString("><w:" + bag.Local() + ">")
 	frag.Write(before)

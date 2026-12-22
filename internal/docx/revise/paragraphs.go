@@ -10,6 +10,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // Paragraph deletion (docxdriver 0.5.2's delete_paragraphs, typed.rs
@@ -264,7 +265,7 @@ func (r *Reviser) AdoptProperties(h *edit.Handle, target, source *tree.Node) (bo
 	}
 	frag.WriteString("<" + q("pPrChange"))
 	for _, a := range r.attrs(ppr) {
-		frag.WriteString(" " + a[0] + `="` + string(tree.EscapeText(a[1])) + `"`)
+		frag.WriteString(" " + a[0] + `="` + xmlscan.EscapeAttr(a[1], '"') + `"`)
 	}
 	frag.WriteString("><" + q("pPr") + ">")
 	frag.Write(old)
