@@ -76,7 +76,7 @@ impl Env {
 /// a note's content at its own path with the note named, a reference that
 /// cannot stand in the paragraph at field<sup>, anything else as
 /// buildRejection maps it.
-pub(crate) fn note_rejection(err: &gostd::Error, field: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn note_rejection(err: &gostd::Error, field: &str) -> gostd::Error {
     todo!()
 }
 
@@ -84,6 +84,6 @@ pub(crate) fn note_rejection(err: &gostd::Error, field: &str) -> std::result::Re
 /// operation's: an element at field<element>, an attribute's value at
 /// field@attribute, an operation's own refusal as it is, and the rest as
 /// buildRejection maps it.
-pub(crate) fn note_content_rejection(err: &gostd::Error, field: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn note_content_rejection(err: &gostd::Error, field: &str) -> gostd::Error {
     todo!()
 }

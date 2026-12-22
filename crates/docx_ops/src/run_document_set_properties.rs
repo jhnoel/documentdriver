@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// SetProperties is document.set_properties, a contract-only operation
 /// (docxdriver 0.5.2 has none): the document's core properties.
@@ -28,21 +24,42 @@ pub struct SetProperties {
 
 impl Spec for SetProperties {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opDocumentSetProperties is document.set_properties's entry in the
 /// operation table.
-// PORT: the Go variable opDocumentSetProperties (run_document_set_properties.go:24); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_document_set_properties() -> OpDef {
-    todo!()
+    OpDef {
+        name: "document.set_properties".into(),
+        new: Some(Rc::new(|| Box::new(SetProperties::default()))),
+        rules: vec![rule_x::<SetProperties>(
+            "a property value XML can store; at least one property",
+            |o| {
+                let (msg, path, bad) = ooxml_coreprops::check(&o.values());
+                bad.then_some((msg, path))
+            },
+            r#"{"op":"document.set_properties"}"#,
+        )],
+        track: Track::Untracked,
+        direct: Direct::Same,
+        ..Default::default()
+    }
 }
 
 impl SetProperties {
     /// values returns the properties the operation sets, by key.
     pub(crate) fn values(&self) -> ooxml_coreprops::Values {
-        todo!()
+        ooxml_coreprops::of(
+            self.title.as_ref(),
+            self.subject.as_ref(),
+            self.creator.as_ref(),
+            self.keywords.as_ref(),
+            self.description.as_ref(),
+            self.category.as_ref(),
+            self.content_status.as_ref(),
+        )
     }
 
     /// Run sets the core properties it names (coreprops.Set), adding the core
@@ -53,6 +70,19 @@ impl SetProperties {
     /// change modes, as comments are. It never touches last_modified_by,
     /// revision or modified.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let ws = env.work();
+        let set = ooxml_coreprops::set(&ws.package(), &ws.core(), &self.values(), &mut |name, data, ct, rel| {
+            ws.add_part_from("/", rel, ct, name, data)?;
+            Ok(())
+        });
+        let Err(err) = set else { return Ok(()) };
+        let refusal = err.with_as::<cli::Error, _>(|ce| Rejection {
+            code: ce.code.clone(),
+            field: ce.path.clone(),
+            msg: ce.message.clone(),
+            detail: ce.detail.clone(),
+            ..Default::default()
+        });
+        Err(refusal.map_or(err, Into::into))
     }
 }

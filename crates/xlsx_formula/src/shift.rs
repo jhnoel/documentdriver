@@ -271,7 +271,7 @@ pub fn rename(src: &str, old: &str, name: &str) -> String {
     // The plain form first; when it would read differently (a span's
     // first end joining the token before it), 3-D spans after ":" quoted
     // apart.
-    let mut pass = |apart: bool| {
+    let pass = |apart: bool| {
         rewrite(&toks, &mut |i, t| {
             if matches!(t.kind, Kind::Ref | Kind::Name | Kind::Func) {
                 return rename_token(t.text, old, name, i > 0 && toks[i as usize - 1].text == ":", apart);

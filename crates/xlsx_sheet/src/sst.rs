@@ -35,11 +35,10 @@ pub struct SST {
 /// when its root is not a main-namespace <sst> or src is over 4 GiB. The
 /// reader then notes the part as unreadable and leaves every t="s" cell
 /// out.
-pub fn open_sst(src: &str) -> std::result::Result<Rc<SST>, gostd::Error> {
+pub fn open_sst(src: &'static str) -> std::result::Result<Rc<SST>, gostd::Error> {
     if src.len() > u32::MAX as usize {
         return Err(gostd::errorf!("sheet: shared strings of {} bytes exceed the 4 GiB offset range", src.len()));
     }
-    let src: &'static str = Box::leak(src.into());
     let mut ix = SstIndexer::default();
     ooxml_tree::scan_string(src, &mut ix)?;
     if !ix.root {
@@ -97,7 +96,7 @@ impl SST {
         } else {
             let text = format!("{}{item}</_>", self.wrap);
             self.fed.set(self.fed.get() + text.len() as i64);
-            ooxml_tree::scan(text.as_bytes(), &mut d)
+            scan_text(&text, &mut d)
         };
         match done {
             Err(err) if !err.is(&err_item_done()) => Err(gostd::errorf!(wrap err; "sheet: shared string {i}: {err}")),
@@ -315,6 +314,11 @@ mod tests {
 
     const MAIN: &str = r#""http://schemas.openxmlformats.org/spreadsheetml/2006/main""#;
 
+    /// open indexes a copy of src.
+    fn open(src: &str) -> gostd::Result<Rc<SST>> {
+        open_sst(Box::leak(src.into()))
+    }
+
     #[test]
     fn texts() {
         let plain = format!(
@@ -322,7 +326,7 @@ mod tests {
         );
         let prefixed = format!("<x:sst xmlns:x={MAIN}><x:si><x:t>one</x:t></x:si><x:si><x:r><x:t>t</x:t></x:r><x:r><x:t>wo</x:t></x:r></x:si></x:sst>");
         for (src, want) in [(&plain, &["Name", "Value ", "", "a\rb _x0041_ &<", ""][..]), (&prefixed, &["one", "two"])] {
-            let s = open_sst(src).unwrap();
+            let s = open(src).unwrap();
             let n = want.len() as i64;
             assert_eq!(s.len(), n);
             // Out of order access decodes the same.
@@ -344,14 +348,14 @@ mod tests {
             assert!(open_sst(bad).is_err(), "{bad}");
         }
         let stop = gostd::errors::new("stop");
-        let err = open_sst(&plain).unwrap().each(&mut |_, _| Err(stop.clone())).unwrap_err();
+        let err = open(&plain).unwrap().each(&mut |_, _| Err(stop.clone())).unwrap_err();
         assert!(err.is(&stop));
     }
 
     /// An item with <r> runs is rich; a plain item with the same text is not.
     #[test]
     fn rich_items() {
-        let s = open_sst(&format!(
+        let s = open(&format!(
             r#"<sst xmlns={MAIN} count="2" uniqueCount="2"><si><t>ab</t></si><si><r><rPr><b/></rPr><t>a</t></r><r><t>b</t></r></si><si><t>x</t><rPh sb="0" eb="1"><t>y</t></rPh></si></sst>"#
         ))
         .unwrap();
@@ -367,7 +371,7 @@ mod tests {
             let fed = |n: i64| {
                 let items: String = (0..n).map(|i| format!("<{p}si><{p}t>item {i}</{p}t></{p}si>")).collect();
                 let decl = if p.is_empty() { "xmlns" } else { "xmlns:x" };
-                let s = open_sst(&format!("<{p}sst {decl}={MAIN}>{items}</{p}sst>")).unwrap();
+                let s = open(&format!("<{p}sst {decl}={MAIN}>{items}</{p}sst>")).unwrap();
                 for i in 0..n {
                     assert_eq!(s.text(i).unwrap(), format!("item {i}"));
                 }

@@ -1,4 +1,3 @@
-use crate::*;
 use gostd::strings;
 
 /// Kind is the class of a token.

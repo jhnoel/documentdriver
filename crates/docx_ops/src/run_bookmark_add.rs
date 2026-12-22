@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// BookmarkAdd is bookmark.add (docxdriver's bookmark_add).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -21,14 +17,20 @@ pub struct BookmarkAdd {
 
 impl Spec for BookmarkAdd {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opBookmarkAdd is bookmark.add's entry in the operation table.
-// PORT: the Go variable opBookmarkAdd (run_bookmark_add.go:12); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_bookmark_add() -> OpDef {
-    todo!()
+    OpDef {
+        name: "bookmark.add".into(),
+        new: Some(Rc::new(|| Box::new(BookmarkAdd::default()))),
+        rules: bookmark_add_rules(),
+        track: Track::Untracked,
+        direct: Direct::Same,
+        ..Default::default()
+    }
 }
 
 impl BookmarkAdd {
@@ -38,6 +40,10 @@ impl BookmarkAdd {
     /// span's first and last run, outside every wrapper whose edge is the
     /// span's (the bookmarked text is the same either way).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let (part, p, pid) = env.text_paragraph(&self.at)?;
+        let known = env.bookmarks()?;
+        unused_name(&known, &self.name, "name", None)?;
+        let id = env.work().bookmark_id()?;
+        env.place_bookmark(&part, p, &pid, &id, &self.name, self.select.as_ref(), self.occurrence.as_ref())
     }
 }

@@ -90,7 +90,7 @@ pub(crate) fn comment_reply_rules() -> Vec<Rule> {
 /// whose selection is revision.convert_to_formatting's: one revision, all
 /// of them or the revisions of some paragraphs, the last two narrowed to
 /// one author's by author.
-pub(crate) fn revision_rules<T: Clone + 'static>(get: impl Fn(&T) -> (RevisionScope, bool, RevisionAuthor) + 'static, op: &str) -> Vec<Rule> {
+pub(crate) fn revision_rules<T: Clone + 'static>(get: impl Fn(&T) -> (Option<RevisionScope>, bool, Option<RevisionAuthor>) + 'static, op: &str) -> Vec<Rule> {
     todo!()
 }
 

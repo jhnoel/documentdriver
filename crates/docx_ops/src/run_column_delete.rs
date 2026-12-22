@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// DeleteColumns is column.delete (docxdriver's edit_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -17,14 +13,21 @@ pub struct DeleteColumns {
 
 impl Spec for DeleteColumns {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opColumnDelete is column.delete's entry in the operation table.
-// PORT: the Go variable opColumnDelete (run_column_delete.go:10); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_column_delete() -> OpDef {
-    todo!()
+    OpDef {
+        name: "column.delete".into(),
+        new: Some(Rc::new(|| Box::new(DeleteColumns::default()))),
+        rules: delete_columns_rules(),
+        track: Track::DirectOnly,
+        direct: Direct::OnlyDirect,
+        track_guards: REFUSED_IN_TRACK.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    }
 }
 
 impl DeleteColumns {
@@ -32,6 +35,29 @@ impl DeleteColumns {
     /// (table_structure.rs edit, delete_columns): each row's cells in them and
     /// their w:gridCol; a table keeps at least one column. Direct only.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        env.refuse_tracked("column.delete")?;
+        let t = env.resolve_table(&self.at)?;
+        let table = t.table.expect("a resolved address names a table");
+        env.guard_table(table, &self.at)?;
+        let (g, width) = regular_table(table, &self.at)?;
+        let col = grid_column(&t, &g, width)?;
+        let end = col + self.count.int();
+        if end > width {
+            return Err(reject("operation_failed", "count", format!("{}: {} columns from it run past the table's {width}", self.at, self.count.0)));
+        }
+        if col == 0 && end == width {
+            return Err(reject("operation_failed", "count", "cannot delete every column of the table: delete the table instead"));
+        }
+        let (h, _) = env.table_region(table, &self.at)?;
+        let span = col as usize..end as usize;
+        for r in &g.rows {
+            for c in &r.cells[span.clone()] {
+                h.remove_node(c.tc)?;
+            }
+        }
+        for &gc in &g.cols[span] {
+            h.remove_node(gc)?;
+        }
+        env.refresh_tables()
     }
 }

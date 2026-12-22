@@ -46,3 +46,29 @@ pub fn ext_lst_formulas(xml: &str, fn_: &mut dyn FnMut(&str) -> std::result::Res
     }
     Ok(edits)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formula_texts() {
+        let xml = "<extLst><x:f>A1&amp;B1</x:f><f><![CDATA[A1<2]]></f><f/><g>A1</g><f><h>A1</h></f></extLst>";
+        let mut seen = Vec::new();
+        let edits = ext_lst_formulas(xml, &mut |text| {
+            seen.push(text.to_string());
+            Ok(text.replace("A1", "C3"))
+        })
+        .unwrap();
+        assert_eq!(seen, ["A1&B1", "A1<2"]);
+        assert_eq!(edits.len(), 2);
+        for (e, want) in edits.iter().zip([("A1&amp;B1", "C3&amp;B1"), ("<![CDATA[A1<2]]>", "C3&lt;2")]) {
+            assert_eq!((&xml[e.start as usize..e.end as usize], e.text.as_str()), want);
+        }
+        for (bad, message) in [("<a></b>", "extLst: mismatched tag"), ("</a>", "extLst: mismatched tag"), ("<a>", "extLst: unclosed element")] {
+            assert_eq!(ext_lst_formulas(bad, &mut |t| Ok(t.to_string())).unwrap_err().to_string(), message);
+        }
+        let stop = gostd::errors::new("stop");
+        assert!(ext_lst_formulas(xml, &mut |_| Err(stop.clone())).unwrap_err().is(&stop));
+    }
+}
