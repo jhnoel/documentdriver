@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// DocumentSetProperties is document.set_properties: the workbook's core
 /// properties.
@@ -28,27 +24,65 @@ pub struct DocumentSetProperties {
 
 impl Spec for DocumentSetProperties {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        DocumentSetProperties::run(self, env)
     }
 }
 
 /// opDocumentSetProperties is document.set_properties's entry in the
 /// operation table.
-// PORT: the Go variable opDocumentSetProperties (run_document_set_properties.go:24); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_document_set_properties() -> OpDef {
-    todo!()
+    let op = new_op::<DocumentSetProperties>(
+        "document.set_properties",
+        "Sets the workbook's core properties (docProps/core.xml) as read's properties show them: each field given is set (\"\" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.",
+    );
+    let mut rules = vec![rule(
+        "document.set_properties takes at least one property",
+        "",
+        |o: &DocumentSetProperties| o.values().is_empty(),
+        r#"{"op":"document.set_properties"}"#,
+    )];
+    rules.extend(storable_rules());
+    OpDef { rules, ..op }
 }
 
 /// storableRules are document.set_properties's rules that each property
 /// holds only characters XML can store, one per field (its path).
 pub(crate) fn storable_rules() -> Vec<Rule> {
-    todo!()
+    let writable = ooxml_coreprops::fields().into_iter().filter(|f| f.writable);
+    writable
+        .map(|f| {
+            let key = f.key.to_string();
+            rule(
+                &format!("{key} holds only characters XML can store (no control character other than tab, line feed or carriage return)"),
+                &key.clone(),
+                {
+                    let key = key.clone();
+                    move |o: &DocumentSetProperties| {
+                        let Some(v) = o.values().remove(&key) else {
+                            return false;
+                        };
+                        let (_, _, bad) = ooxml_coreprops::check(&ooxml_coreprops::Values::from([(key.clone(), v)]));
+                        bad
+                    }
+                },
+                &format!(r#"{{"op":"document.set_properties","{key}":"\u0001"}}"#),
+            )
+        })
+        .collect()
 }
 
 impl DocumentSetProperties {
     /// values returns the properties the operation sets, by key.
     pub(crate) fn values(&self) -> ooxml_coreprops::Values {
-        todo!()
+        ooxml_coreprops::of(
+            self.title.as_ref(),
+            self.subject.as_ref(),
+            self.creator.as_ref(),
+            self.keywords.as_ref(),
+            self.description.as_ref(),
+            self.category.as_ref(),
+            self.content_status.as_ref(),
+        )
     }
 
     /// Run sets the core properties it names (coreprops.Set), adding the
@@ -57,6 +91,17 @@ impl DocumentSetProperties {
     /// a part that cannot be read is the unreadable target. No value,
     /// formula or structure changes, so it asks for no recalculation.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let (pkg, core) = (env.ws.package(), env.ws.core());
+        let mut add_part = |name: &str, data: &[u8], ct: &str, rel: &str| {
+            env.ws.add_part(name, data, ct)?;
+            ooxml_coreprops::relate(&pkg, &core, rel, name)
+        };
+        match ooxml_coreprops::set(&pkg, &core, &self.values(), &mut add_part) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                let r = e.with_as(|ce: &cli::Error| Rejection { detail: ce.detail.clone(), ..refuse(&ce.code, &ce.path, ce.message.as_str()) });
+                Err(r.map_or(e, Rejection::into))
+            }
+        }
     }
 }
