@@ -21,11 +21,15 @@ import (
 // FormulaEdit is one formula cell of another sheet to rewrite: its new
 // <f> text (stored form). A cell keeps its <f>'s type, ref and si, except
 // with Plain: a member of a shared group that the edit takes apart becomes
-// a plain formula.
+// a plain formula, or with Shared a member of the shared group SI, its
+// master when Ref (the group's cells) is set.
 type FormulaEdit struct {
 	Row, Col int
 	Text     string
 	Plain    bool
+	Shared   bool
+	SI       int
+	Ref      string
 }
 
 // OtherSheet returns the formula rewrites another worksheet needs for e
@@ -49,6 +53,7 @@ func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, S
 	var shared otherShared
 	_, err := sheet.Scan(src, sheet.ScanOptions{From: 1, To: formula.MaxRows, Row: func(row *sheet.Row) error {
 		for _, cell := range row.Cells {
+			shared.noteSI(&cell)
 			text := cell.F.Text
 			if text == "" {
 				shared.addChild(&cell)

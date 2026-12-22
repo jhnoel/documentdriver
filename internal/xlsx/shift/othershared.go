@@ -18,6 +18,15 @@ type otherShared struct {
 	// index is the place in groups of each collected master, by
 	// RawCell.Master.
 	index map[int]int
+	// nextSI is above every si of the sheet's shared formulas.
+	nextSI int
+}
+
+// noteSI keeps nextSI above cell's si.
+func (o *otherShared) noteSI(cell *sheet.RawCell) {
+	if cell.F.Type == sheet.Shared {
+		o.nextSI = max(o.nextSI, cell.F.SI+1)
+	}
 }
 
 // addMaster starts a group at cell when cell is a shared formula's
@@ -46,21 +55,26 @@ func (o *otherShared) addChild(cell *sheet.RawCell) {
 // rewrites returns edits and stats with those of the collected groups
 // for e added, in cell order: a group whose members all read true from
 // the shifted master keeps its type, ref and si, with the master's text
-// rewritten when it changes; in any other group each member becomes a
-// plain formula (PlanShared; a group off the edited sheet is never
-// split).
+// rewritten when it changes; any other is split into the groups and the
+// plain formulas that read true (PlanShared).
 func (o *otherShared) rewrites(edits []FormulaEdit, stats Stats, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, Stats, error) {
 	if len(o.groups) == 0 {
 		return edits, stats, nil
 	}
-	cells, st, err := PlanShared(o.groups, 0, sh, e)
+	cells, st, err := PlanShared(o.groups, o.nextSI, sh, e)
 	if err != nil {
 		return nil, Stats{}, err
 	}
 	for _, g := range o.groups {
 		for _, c := range g.Members {
 			cell, ok := cells[c]
-			if ok && (!cell.Shared || cell.Master && cell.Text != g.Text) {
+			switch {
+			case !ok || cell.Kept && (!cell.Master || cell.Text == g.Text):
+			case cell.Shared && !cell.Kept && !cell.Master && cell.SI == g.SI && c != g.Master:
+				// It stays a child of the si it has.
+			case cell.Shared && !cell.Kept:
+				edits = append(edits, FormulaEdit{Row: c.Row, Col: c.Col, Text: cell.Text, Shared: true, SI: cell.SI, Ref: cell.Ref})
+			default:
 				edits = append(edits, FormulaEdit{Row: c.Row, Col: c.Col, Text: cell.Text, Plain: !cell.Shared})
 			}
 		}

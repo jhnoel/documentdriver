@@ -23,9 +23,11 @@ type SharedGroup struct {
 // plain formula (Shared false) with Text.
 type SharedCell struct {
 	Shared, Master bool
-	SI             int
-	Ref            string
-	Text           string
+	// Kept says that the group stays whole.
+	Kept bool
+	SI   int
+	Ref  string
+	Text string
 }
 
 // PlanShared decides every group's fate under e (chunk K7b), pure:
@@ -70,7 +72,9 @@ func PlanShared(groups []SharedGroup, nextSI int, sh formula.Sheets, e formula.E
 			}
 			original[moved] = c
 		}
-		record := func(c formula.Cell, cell SharedCell) error {
+		// record keeps cell as what c becomes; gained says whether its
+		// formula gained #REF!, nil when that is not known yet.
+		record := func(c formula.Cell, cell SharedCell, gained *bool) error {
 			out[c] = cell
 			before, ok := original[c]
 			if !ok {
@@ -89,10 +93,6 @@ func PlanShared(groups []SharedGroup, nextSI int, sh formula.Sheets, e formula.E
 					}
 				}
 			}
-			old, err := formula.Translate(g.Text, g.Master, before)
-			if err != nil {
-				return err
-			}
 			writtenBefore := ""
 			if before.Row == g.Master.Row && before.Col == g.Master.Col {
 				writtenBefore = g.Text
@@ -100,11 +100,19 @@ func PlanShared(groups []SharedGroup, nextSI int, sh formula.Sheets, e formula.E
 			if cell.Text != "" && cell.Text != writtenBefore {
 				stats.Adjusted++
 			}
-			shifted, err := formula.Shift(old, sh, e)
-			if err != nil {
-				return err
+			if gained == nil {
+				old, err := formula.Translate(g.Text, g.Master, before)
+				if err != nil {
+					return err
+				}
+				shifted, err := formula.Shift(old, sh, e)
+				if err != nil {
+					return err
+				}
+				more := strings.Count(shifted, "#REF!") > strings.Count(old, "#REF!")
+				gained = &more
 			}
-			if strings.Count(shifted, "#REF!") > strings.Count(old, "#REF!") {
+			if *gained {
 				stats.RefErrors = append(stats.RefErrors, c.String())
 			}
 			return nil
@@ -118,18 +126,22 @@ func PlanShared(groups []SharedGroup, nextSI int, sh formula.Sheets, e formula.E
 				si = nextSI
 				nextSI++
 			}
+			var gained *bool
+			if part.Same {
+				gained = &part.RefError
+			}
 			for _, c := range part.Members {
-				cell := SharedCell{Shared: true, SI: si}
+				cell := SharedCell{Shared: true, SI: si, Kept: d.Kind == formula.Keep}
 				if c == part.Master {
 					cell.Master, cell.Ref, cell.Text = true, part.Ref.String(), part.Text
 				}
-				if err := record(c, cell); err != nil {
+				if err := record(c, cell, gained); err != nil {
 					return nil, Stats{}, err
 				}
 			}
 		}
 		for _, child := range d.Children {
-			if err := record(child.Cell, SharedCell{Text: child.Text}); err != nil {
+			if err := record(child.Cell, SharedCell{Text: child.Text}, &child.RefError); err != nil {
 				return nil, Stats{}, err
 			}
 		}

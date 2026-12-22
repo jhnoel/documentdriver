@@ -114,6 +114,10 @@ type Part struct {
 	Master  Cell
 	Text    string
 	Members []Cell
+	// Same says that the edit changes what every member reads alike (it
+	// was not compared member by member), and RefError, with Same, that
+	// each member's formula gains #REF!.
+	Same, RefError bool
 }
 
 // Child is one member written out as a plain formula, at its post-edit
@@ -121,6 +125,8 @@ type Part struct {
 type Child struct {
 	Cell Cell
 	Text string
+	// RefError says that the edit put #REF! into the formula.
+	RefError bool
 }
 
 // Decision is DecideShared's answer.
@@ -139,8 +145,9 @@ const maxEnumerate = MaxRows
 // edit, still read their own shifted formulas when translated from the
 // shifted master is kept, with the master's text and ref shifted; else it
 // is split where the edit cuts it (the members before and after the edit
-// point, each part keeping a shared formula if it reads true); else it is
-// unshared. Members a delete removes are dropped. The law, checked by
+// point, each part keeping a shared formula if it reads true; on
+// another sheet the runs of members whose references the edit reaches
+// alike); else it is unshared. Members a delete removes are dropped. The law, checked by
 // construction: every surviving member reads Shift(Translate(master,
 // member)) after the edit, whatever the decision. sh is the group's
 // sheet (Own) and the workbook's order. Errors are *Refusal: a member
@@ -165,12 +172,40 @@ func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 		}
 		return r.From, true
 	}
-	want := func(c Cell) (string, error) {
-		t, err := Translate(g.Text, g.Master, c)
+	alike := newAlike(g, sh, e, onSheet)
+	// wanted is what member c reads after the edit, and whether it gained
+	// #REF!.
+	wanted := func(c Cell) (string, bool, error) {
+		old, err := Translate(g.Text, g.Master, c)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
-		return Shift(t, sh, e)
+		t, err := Shift(old, sh, e)
+		return t, err == nil && strings.Count(t, "#REF!") > strings.Count(old, "#REF!"), err
+	}
+	want := func(c Cell) (string, error) {
+		t, _, err := wanted(c)
+		return t, err
+	}
+	// read is consistent, by position alone where that decides.
+	read := func(cells []Cell, from, m2 Cell, t2 string) (Part, bool, error) {
+		switch alike.members(cells, moved) {
+		case differ:
+			return Part{}, false, nil
+		case same:
+			_, gained, err := wanted(from)
+			if err != nil {
+				return Part{}, false, err
+			}
+			part := Part{Master: m2, Text: t2, Same: true, RefError: gained}
+			for _, c := range cells {
+				if c2, ok := moved(c); ok {
+					part.Members = append(part.Members, c2)
+				}
+			}
+			return part, true, nil
+		}
+		return consistent(cells, m2, t2, moved, want)
 	}
 
 	// Keep: the master survives and every member reads true from it.
@@ -179,7 +214,7 @@ func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 		if err != nil {
 			return Decision{}, err
 		}
-		if part, ok, err := consistent(members, m2, t2, moved, want); err != nil {
+		if part, ok, err := read(members, g.Master, m2, t2); err != nil {
 			return Decision{}, err
 		} else if ok {
 			part.Ref = g.Ref
@@ -216,12 +251,12 @@ func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 				continue
 			}
 			master := side[0]
-			t, err := want(master)
+			t, gained, err := wanted(master)
 			if err != nil {
 				return Decision{}, err
 			}
 			m2, _ := moved(master)
-			part, ok, err := consistent(side, m2, t, moved, want)
+			part, ok, err := read(side, master, m2, t)
 			if err != nil {
 				return Decision{}, err
 			}
@@ -230,7 +265,7 @@ func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 				break
 			}
 			if len(side) == 1 {
-				d.Children = append(d.Children, Child{Cell: m2, Text: t})
+				d.Children = append(d.Children, Child{Cell: m2, Text: t, RefError: gained})
 				continue
 			}
 			part.Ref = bounds(part.Members)
@@ -241,6 +276,38 @@ func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 		}
 	}
 
+	// On another sheet: a part for each run of members that read alike.
+	if !onSheet && alike.ok {
+		d := Decision{Kind: Unshare}
+		for _, run := range alike.runs(members) {
+			t, gained, err := wanted(run[0])
+			if err != nil {
+				return Decision{}, err
+			}
+			if len(run) == 1 {
+				d.Children = append(d.Children, Child{Cell: run[0], Text: t, RefError: gained})
+				continue
+			}
+			part, ok, err := read(run, run[0], run[0], t)
+			if err != nil {
+				return Decision{}, err
+			}
+			if ok {
+				part.Ref = bounds(part.Members)
+				d.Kind, d.Parts = Split, append(d.Parts, part)
+				continue
+			}
+			for _, c := range run {
+				t, gained, err := wanted(c)
+				if err != nil {
+					return Decision{}, err
+				}
+				d.Children = append(d.Children, Child{Cell: c, Text: t, RefError: gained})
+			}
+		}
+		return d, nil
+	}
+
 	// Unshare.
 	d := Decision{Kind: Unshare}
 	for _, c := range members {
@@ -248,11 +315,11 @@ func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 		if !ok {
 			continue
 		}
-		t, err := want(c)
+		t, gained, err := wanted(c)
 		if err != nil {
 			return Decision{}, err
 		}
-		d.Children = append(d.Children, Child{Cell: c2, Text: t})
+		d.Children = append(d.Children, Child{Cell: c2, Text: t, RefError: gained})
 	}
 	return d, nil
 }

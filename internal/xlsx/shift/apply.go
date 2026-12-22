@@ -237,9 +237,13 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		}
 		for _, f := range other.edits {
 			set := sheet.SetFormulaText
-			if f.Plain {
+			if f.Plain || f.Shared {
 				set = func(row, col int, text string) error {
-					return sheet.SetFormula(row, col, &edit.Formula{Text: text})
+					n := &edit.Formula{Text: text}
+					if f.Shared {
+						n.Type, n.SI, n.HasSI, n.Ref = "shared", f.SI, true, f.Ref
+					}
+					return sheet.SetFormula(row, col, n)
 				}
 			}
 			if err := set(f.Row, f.Col, f.Text); err != nil {

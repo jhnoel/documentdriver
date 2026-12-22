@@ -121,7 +121,7 @@ func TestDecideShared(t *testing.T) {
 	osh := Sheets{Own: "T", Order: sh.Order}
 	e := Edit{Sheet: "S", Kind: InsertRows, At: 3, Count: 1}
 	d, err := DecideShared(x, osh, e)
-	if err != nil || d.Kind != Unshare {
+	if err != nil || d.Kind != Split {
 		t.Errorf("cut extent: %+v, %v", d, err)
 	}
 	checkSharedLaw(t, x, osh, e, d)
