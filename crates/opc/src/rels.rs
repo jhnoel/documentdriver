@@ -171,10 +171,12 @@ impl Rels {
     /// NextID returns the next free id of the form rIdN: one more than the
     /// largest N in use, so an id is never reused within a part.
     pub fn next_id(&self) -> String {
-        if let (Some(doc), NextID { id, last: Some(last) }) = (self.doc.get(), self.next.get()) {
-            if id > 0 && last.parent() == doc.root() && last_element(last) {
-                return format!("rId{id}");
-            }
+        if let (Some(doc), NextID { id, last: Some(last) }) = (self.doc.get(), self.next.get())
+            && id > 0
+            && last.parent() == doc.root()
+            && last_element(last)
+        {
+            return format!("rId{id}");
         }
         let number = |e: Node| atoi(e.attr("Id")?.strip_prefix("rId")?).ok();
         let highest = self.elements().filter_map(number).fold(0, i64::max);

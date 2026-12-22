@@ -1,6 +1,5 @@
 use crate::*;
 use ooxml_xmlscan::is_space;
-use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -404,14 +403,15 @@ impl Node {
     }
 
     /// RawString is Raw as a string. For a node other than an element or
-    /// the document it copies nothing.
-    pub fn raw_string(self) -> Cow<'static, str> {
+    /// the document it copies nothing; for those, use raw: the copy made here
+    /// is never freed.
+    pub fn raw_string(self) -> &'static str {
         if matches!(self.0.kind.get(), Kind::ElementNode | Kind::DocumentNode) {
             let mut buf = String::new();
             self.write_to(&mut buf);
-            return Cow::Owned(buf);
+            return keep(buf);
         }
-        Cow::Borrowed(self.raw_str())
+        self.raw_str()
     }
 
     /// Modified reports whether the node or any descendant changed since it was

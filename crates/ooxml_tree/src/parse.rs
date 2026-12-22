@@ -664,8 +664,10 @@ impl<'a, 'v> Parser<'a, 'v> {
             }
             Mode::Scan { source, v } => {
                 let n = fill(spare_node(), source);
+                n.0.end.set(0); // Start sees no end yet, also of a self-closing element
                 let mut res = v.start(n);
                 if self_close && res.is_ok() {
+                    n.0.end.set(off(end));
                     res = v.end(n);
                 }
                 if self_close || res.is_err() {
