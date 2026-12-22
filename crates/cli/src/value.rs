@@ -400,8 +400,9 @@ pub fn span_of(text: &[u8], start: i64, end: i64) -> Span {
         let head = &text[..at];
         let line = head.iter().filter(|c| **c == b'\n').count() as i64 + 1;
         let last = head.iter().rposition(|c| *c == b'\n').map_or(0, |i| i + 1);
-        // Runes: every byte that does not continue one.
-        let runes = head[last..].iter().filter(|c| **c & 0xC0 != 0x80).count() as i64;
+        // The end of an unknown field with escapes in its name can stand
+        // inside a character: each byte of the cut one counts, as in Go.
+        let runes = gostd::unicode::utf8::rune_count(&head[last..]) as i64;
         (line, runes + 1)
     };
     let (line, column) = lc(start);
