@@ -19,8 +19,6 @@
 //! (an edit never touches them), the sealed package (compressed) and the
 //! gate's streaming scan of the changed sheet.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod apply;
 mod changed;
@@ -33,11 +31,11 @@ mod recalc;
 mod xfdangling;
 
 pub use apply::*;
-pub use changed::*;
-pub use deleted::*;
-pub use deleted_lines::*;
-pub use edge::*;
-pub use hazards::*;
-pub use rebase::*;
-pub use recalc::*;
-pub use xfdangling::*;
+pub(crate) use changed::*;
+pub(crate) use deleted::*;
+pub(crate) use deleted_lines::*;
+pub(crate) use edge::*;
+pub(crate) use hazards::*;
+pub(crate) use rebase::*;
+pub(crate) use recalc::*;
+pub(crate) use xfdangling::*;
