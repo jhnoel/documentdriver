@@ -224,18 +224,18 @@ func elementSimple(local, src string, e formula.Edit, rule string) (string, erro
 				return "", fmt.Errorf("invalid break id")
 			}
 			if (local == "rowBreaks") == rows {
+				lim := formula.MaxCols
+				if rows {
+					lim = formula.MaxRows
+				}
 				if e.Kind == formula.DeleteRows || e.Kind == formula.DeleteCols {
 					if n >= e.At && n < e.At+e.Count {
 						remove = true
 					} else if n >= e.At+e.Count {
 						n -= e.Count
 					}
-				} else if n >= e.At {
+				} else if n >= e.At && n <= lim {
 					n += e.Count
-				}
-				lim := formula.MaxCols
-				if rows {
-					lim = formula.MaxRows
 				}
 				if n > lim {
 					return "", &Refused{Construct: "page break outside grid"}
