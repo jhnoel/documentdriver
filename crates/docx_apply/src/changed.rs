@@ -111,7 +111,7 @@ fn cut(html: &str, start: i64, end: i64) -> &[u8] {
 /// and a header or footer paragraph with none with its section. The
 /// markup is parsed once by the shared HTML front end (htmlx, Aside for
 /// the notes), and each piece is the markup between a node's Start and
-/// its End or Off. A repeated address keeps its first element (a header
+/// its End or Off, so the tree needs no text nodes. A repeated address keeps its first element (a header
 /// rendered for each section that uses it). Markup the front end
 /// refuses, or a paragraph no end tag of its own closed, gives no entry,
 /// so it is judged by its bytes.
@@ -123,7 +123,7 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
     }
     let mut out = HashMap::new();
     let html = &htmlx::normalize_newlines(html); // the string the offsets index
-    let Ok(root) = htmlx::parse_html(html, &htmlx::Options { aside: true, ..Default::default() }) else {
+    let Ok(root) = htmlx::parse_html(html, &htmlx::Options { aside: true, skip_text: true, ..Default::default() }) else {
         return (out, BTreeMap::new());
     };
     let notes = note_reads(html, &root);
