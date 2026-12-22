@@ -10,6 +10,7 @@ use std::rc::Rc;
 pub struct Decoder {
     text: Rc<[u8]>,
     pub(crate) errs: Errors,
+    places: Places,
 }
 
 impl Decoder {
@@ -18,6 +19,7 @@ impl Decoder {
         Decoder {
             text: text.into(),
             errs: Errors::default(),
+            places: Places::default(),
         }
     }
 
@@ -40,8 +42,8 @@ impl Decoder {
     }
 
     /// The span of `v` in the plan's text.
-    fn span(&self, v: &Value) -> Span {
-        span_of(&self.text, v.off, v.end)
+    fn span(&mut self, v: &Value) -> Span {
+        self.places.span(&self.text, v.off, v.end)
     }
 
     /// Records an error about v (None: no span) at path.
@@ -73,11 +75,10 @@ impl Decoder {
             format!("unknown field {}", q(&m.key)),
         )
         .with_hint(hint);
-        e.span = Some(span_of(
-            &self.text,
-            m.key_off,
-            m.key_off + m.key.len() as i64 + 2,
-        ));
+        e.span = Some(
+            self.places
+                .span(&self.text, m.key_off, m.key_off + m.key.len() as i64 + 2),
+        );
         self.errs.push(e);
     }
 
