@@ -97,6 +97,9 @@ type Floor interface {
 	// NextRevisionID returns the lowest revision id no story of the
 	// document holds and no earlier call or reservation gave.
 	NextRevisionID() (uint64, error)
+	// FreeRevisionID returns the lowest revision id no story of the
+	// document holds and no earlier call gave.
+	FreeRevisionID() (uint64, error)
 	// ReserveRevisionIDs marks every id up to last as given.
 	ReserveRevisionIDs(last uint64)
 }
@@ -108,6 +111,20 @@ func (r *Reviser) SetFloor(f Floor) { r.floor = f }
 
 // Mode returns the reviser's change mode.
 func (r *Reviser) Mode() Mode { return r.mode }
+
+// usedRevisionIDs returns the decimal revision ids under root.
+func usedRevisionIDs(root *tree.Node) map[uint64]bool {
+	used := map[uint64]bool{}
+	root.Walk(func(n *tree.Node) bool {
+		if isRevisionIDTag(n) {
+			if v, ok := model.ParseRevisionID(model.AttrOr(n, "id")); ok {
+				used[v] = true
+			}
+		}
+		return true
+	})
+	return used
+}
 
 // Ledger returns the revision elements authored so far, in order.
 func (r *Reviser) Ledger() []*tree.Node {
@@ -511,7 +528,8 @@ func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
 // Finish ends the operation. In Track mode it gives the authored
 // revisions still in the document their ids: each part's highest revision
 // id plus one, and not below the floor's next id when SetFloor gave one,
-// then upwards, in document order. In Direct mode it accepts
+// then upwards, in document order, and past model.MaxRevisionID the lowest
+// free ids. In Direct mode it accepts
 // exactly the authored revisions. In either mode it then removes the
 // hyperlinks whose content the operation deleted and that it leaves
 // without content (dropLinks: rulings B8, R9, as revision.accept does).
@@ -578,11 +596,35 @@ func (r *Reviser) Finish() (int, error) {
 			}
 			next = max(next, f)
 		}
+		var used map[uint64]bool // the part's ids, read once next has run out
+		var free uint64
 		for _, n := range ordered {
-			if err := handle[n].SetNodeAttr(n, wName(n, "id"), strconv.FormatUint(next, 10)); err != nil {
+			id := next
+			if id <= model.MaxRevisionID {
+				next++
+			} else {
+				if used == nil {
+					used = usedRevisionIDs(root)
+					r.visited += seen
+				}
+				for {
+					free++
+					id = free
+					if r.floor != nil {
+						f, err := r.floor.FreeRevisionID()
+						if err != nil {
+							return total, fmt.Errorf("%w: %w", ErrRevise, err)
+						}
+						id = f
+					}
+					if !used[id] {
+						break
+					}
+				}
+			}
+			if err := handle[n].SetNodeAttr(n, wName(n, "id"), strconv.FormatUint(id, 10)); err != nil {
 				return total, fmt.Errorf("%w: %w", ErrRevise, err)
 			}
-			next++
 			total++
 		}
 		if r.floor != nil && len(ordered) > 0 {
@@ -628,7 +670,8 @@ func isRevisionIDTag(n *tree.Node) bool {
 }
 
 // revisionIDs walks root once: it returns the highest decimal revision id
-// under root, leaving out the elements in mine (0 when there is none),
+// up to model.MaxRevisionID under root, leaving out the elements in mine
+// (0 when there is none),
 // the elements in mine in document order, and the nodes it visited.
 func revisionIDs(root *tree.Node, mine map[*tree.Node]bool) (uint64, []*tree.Node, int) {
 	var top uint64
@@ -643,7 +686,7 @@ func revisionIDs(root *tree.Node, mine map[*tree.Node]bool) (uint64, []*tree.Nod
 		if !isRevisionIDTag(n) {
 			return true
 		}
-		if v, ok := model.ParseU64(model.AttrOr(n, "id")); ok && v > top {
+		if v, ok := model.ParseRevisionID(model.AttrOr(n, "id")); ok && v > top {
 			top = v
 		}
 		return true

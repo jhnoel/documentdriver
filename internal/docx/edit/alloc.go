@@ -39,6 +39,11 @@ type allocState struct {
 	// reservation gave. Together they are the document-wide floor.
 	revStories, revGiven uint64
 	revStoriesRead       bool
+	// revUsed are the revision ids in use, read once the ids above the
+	// highest one have run out (nil until then), and revFree is the lowest
+	// id FreeRevisionID has not looked at.
+	revUsed map[uint64]bool
+	revFree uint64
 }
 
 // revisionTags are the WordprocessingML elements whose w:id is a revision
@@ -85,7 +90,8 @@ func storyScope(doc *tree.Document) *tree.Node {
 // than the largest revision id (every revision element, revision range
 // markers included) the part held when it was first asked, and not
 // below NextRevisionID's floor, then counting up; every call returns a
-// new id, never one the part held as stored.
+// new id, never one the part held as stored. Past model.MaxRevisionID it
+// returns the free ids below (FreeRevisionID).
 func (w *Workspace) RevisionID(part string) (string, error) {
 	if err := w.initRevisions(part); err != nil {
 		return "", err
@@ -98,7 +104,13 @@ func (w *Workspace) RevisionID(part string) (string, error) {
 	next := max(w.alloc.revNext[k], floor)
 	for {
 		id := next
-		next++
+		if id > model.MaxRevisionID {
+			if id, err = w.FreeRevisionID(); err != nil {
+				return "", err
+			}
+		} else {
+			next++
+		}
 		s := strconv.FormatUint(id, 10)
 		if !w.alloc.revSeen[k][s] {
 			w.alloc.revSeen[k][s] = true
@@ -123,6 +135,33 @@ func (w *Workspace) NextRevisionID() (uint64, error) {
 	return id, nil
 }
 
+// FreeRevisionID implements revise.Floor: the lowest revision id, at least
+// 1, that no revision or revision range marker of a story part holds and
+// that no RevisionID or earlier call gave. It is for a document whose
+// highest revision id leaves none above it (model.MaxRevisionID).
+func (w *Workspace) FreeRevisionID() (uint64, error) {
+	if w.alloc.revUsed == nil {
+		used := map[uint64]bool{}
+		if err := w.walkRevisionIDs(func(id uint64) { used[id] = true }); err != nil {
+			return 0, err
+		}
+		for _, seen := range w.alloc.revSeen {
+			for s := range seen {
+				if id, ok := model.ParseRevisionID(s); ok {
+					used[id] = true
+				}
+			}
+		}
+		w.alloc.revUsed = used
+	}
+	for {
+		w.alloc.revFree++
+		if !w.alloc.revUsed[w.alloc.revFree] {
+			return w.alloc.revFree, nil
+		}
+	}
+}
+
 // ReserveRevisionIDs implements revise.Floor: every id up to last counts
 // as given, so no later RevisionID or NextRevisionID returns it.
 func (w *Workspace) ReserveRevisionIDs(last uint64) {
@@ -131,37 +170,47 @@ func (w *Workspace) ReserveRevisionIDs(last uint64) {
 
 // revisionFloor returns the lowest id the document-wide counter may give:
 // above every story part's revision ids and revision range marker ids
-// (ruling B56; an id that is not a decimal number is ignored), scanned
-// once per workspace, one walk of each story part, and above every id
+// (ruling B56; an id that is not a decimal number up to
+// model.MaxRevisionID is ignored), scanned once per workspace, one walk of each story part, and above every id
 // given; at least 1.
 func (w *Workspace) revisionFloor() (uint64, error) {
 	if !w.alloc.revStoriesRead {
-		parts, err := w.StoryParts()
-		if err != nil {
-			return 0, err
-		}
 		var next uint64
-		for _, part := range parts {
-			doc, err := w.Tree(part)
-			if err != nil {
-				return 0, err
-			}
-			s := storyScope(doc)
-			if s == nil {
-				continue
-			}
-			s.Walk(func(n *tree.Node) bool {
-				if isRevision(n, true) {
-					if id, ok := model.ParseU64(model.AttrOr(n, "id")); ok && id < math.MaxUint64 {
-						next = max(next, id+1)
-					}
-				}
-				return true
-			})
+		if err := w.walkRevisionIDs(func(id uint64) { next = max(next, id+1) }); err != nil {
+			return 0, err
 		}
 		w.alloc.revStories, w.alloc.revStoriesRead = next, true
 	}
 	return max(w.alloc.revStories, w.alloc.revGiven, 1), nil
+}
+
+// walkRevisionIDs calls f with the id of every revision and revision range
+// marker of every story part, in one walk of each; an id that is not a
+// decimal number up to model.MaxRevisionID is left out.
+func (w *Workspace) walkRevisionIDs(f func(id uint64)) error {
+	parts, err := w.StoryParts()
+	if err != nil {
+		return err
+	}
+	for _, part := range parts {
+		doc, err := w.Tree(part)
+		if err != nil {
+			return err
+		}
+		s := storyScope(doc)
+		if s == nil {
+			continue
+		}
+		s.Walk(func(n *tree.Node) bool {
+			if isRevision(n, true) {
+				if id, ok := model.ParseRevisionID(model.AttrOr(n, "id")); ok {
+					f(id)
+				}
+			}
+			return true
+		})
+	}
+	return nil
 }
 
 // initRevisions reads part's revision ids once: the next id from the
@@ -205,7 +254,7 @@ func (w *Workspace) initRevisions(part string) error {
 		s.Walk(func(n *tree.Node) bool {
 			if isRevision(n, true) {
 				if v, ok := model.Attr(n, "id"); ok {
-					if id, err := strconv.ParseUint(v, 10, 64); err == nil {
+					if id, err := strconv.ParseUint(v, 10, 64); err == nil && id <= model.MaxRevisionID {
 						next, found = max(next, id), true
 					}
 				}

@@ -210,6 +210,37 @@ func TestDirectLeavesForeignRevisions(t *testing.T) {
 	}
 }
 
+// TestFinishPastTheLimit checks that revisions are numbered up to
+// 2147483647, then with the part's lowest free ids, and that an id above
+// the limit is not counted.
+func TestFinishPastTheLimit(t *testing.T) {
+	for id, want := range map[string]string{
+		"2147483646":           "2147483647 2",
+		"2147483647":           "2 4",
+		"2147483648":           "4 5",
+		"18446744073709551614": "4 5",
+	} {
+		x := parse(t, `<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p><w:p>`+
+			`<w:ins w:id="1" w:author="Bob"/><w:ins w:id="3" w:author="Bob"/><w:ins w:id="`+id+`" w:author="Bob"/></w:p>`)
+		r, h := New("Ann", clock, Track), private(x)
+		var got []string
+		for _, p := range x.Body().Elements()[:2] {
+			if err := r.Delete(h, p.Elements()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := r.Finish(); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range x.Body().Elements()[:2] {
+			got = append(got, model.AttrOr(p.Elements()[0], "id"))
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("above %s: got %s, want %s", id, s, want)
+		}
+	}
+}
+
 // bare drops the empty property containers settling a mark leaves, which
 // say nothing (docxdriver's change-mode tests drop them the same way).
 func bare(body string) string {
