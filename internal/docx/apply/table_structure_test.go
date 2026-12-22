@@ -156,3 +156,23 @@ func TestDeleteTableInTextBox(t *testing.T) {
 		}
 	}
 }
+
+// TestDeleteRowWithInsertedTextBox: a tracked deletion of a row, or of
+// its table, takes the author's own inserted text box away with its
+// paragraphs and marks the rest deleted.
+func TestDeleteRowWithInsertedTextBox(t *testing.T) {
+	box := `<w:ins w:id="5" w:author="Ann" w:date="2020-01-01T00:00:00Z"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>` +
+		`<w:p w14:paraId="0000BBBB"><w:r><w:t>in a box</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:ins>`
+	body := strings.Replace(gridBody, `<w:r><w:t>A1</w:t></w:r>`, box+`<w:r><w:t>A1</w:t></w:r>`, 1)
+	for _, op := range []string{`{"op":"table.delete","at":"table:1"}`, `{"op":"row.delete","at":"table:1/row:1","count":1}`} {
+		path := writeDocx(t, body)
+		if _, refused, msg := contractRun(t, path, "track", op); refused != "" {
+			t.Errorf("%s: %s: %s", op, refused, msg)
+			continue
+		}
+		got := mainXML(t, path)
+		if strings.Contains(got, "in a box") || !strings.Contains(got, `<w:delText>A1</w:delText>`) {
+			t.Errorf("%s: the text box is left or the text is not deleted:\n%s", op, got)
+		}
+	}
+}

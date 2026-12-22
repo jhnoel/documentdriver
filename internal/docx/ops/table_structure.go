@@ -302,6 +302,10 @@ func (env *Env) deleteRowTracked(h *core.Handle, tr *tree.Node) error {
 		return err
 	}
 	for _, p := range model.Descendants(tr, func(n *tree.Node) bool { return model.IsW(n, "p") }) {
+		if !model.Within(p, tr) {
+			// Its text box went with an insertion of the author's own.
+			continue
+		}
 		if err := env.Rev.DeleteContent(h, p); err != nil {
 			return refuseAt("operation_failed", "at", "a paragraph of the row cannot be deleted as a tracked change", deletionFault(err))
 		}
