@@ -1,10 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// The Visio main namespace has two spellings: NSMain2012 is what Visio
 /// writes; NSCore2011 is the MS-VSDX schema's targetNamespace. A part in
 /// either is read the same way (fixture V11); new content is written in
@@ -19,7 +12,7 @@ pub const NS_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/
 /// IsMain reports whether uri is a Visio main namespace (either
 /// spelling). Chunk V1.
 pub fn is_main(uri: &str) -> bool {
-    todo!()
+    uri == NS_MAIN2012 || uri == NS_CORE2011
 }
 
 /// Theme part namespaces (MS-VSDX 2.3.3.11 Theme XML part): NSDrawingML

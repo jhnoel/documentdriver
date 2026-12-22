@@ -1,0 +1,11 @@
+arg xlsx
+arg xml
+arg in.xlsx
+arg slide1/s2
+arg --page=zzz
+in 0c35b17df8c44b7d28daeebb5c9df928a778a4ae382072331241b46674c7cc58 in.xlsx
+in 7e507f5ad5cecbafc87d686ccf116bfcc97a9450209aec7ec775bc43617c3038 plan.json
+ops cell.set
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr cdf1302c2e14e171ef3c452221c8cc38f4dd12957e74932d6bd5c18d5c9528b2

@@ -1,0 +1,11 @@
+arg vsdx
+arg read
+arg in.vsdx
+arg --page
+arg page2
+arg --format
+arg svg
+in 427008502b230148441ee56ff400ee1190736757274c92a0b12d302baef84e23 in.vsdx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr a7b5a95701cc15df0df62666f71699a955a9ee05be7105193f9a9ec6faaa5bab

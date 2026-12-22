@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+
 
 /// Renumber returns b and f with the Character and Paragraph rows
 /// numbered as Visio writes them: in text order from 0, a new row
@@ -21,5 +17,29 @@ use std::sync::LazyLock;
 /// like any other. b is not changed; the returned body shares no
 /// slices with it.
 pub fn renumber(b: &Body, f: &Formats) -> (Body, Formats) {
-    todo!()
+    let mut out = Body { terminated: b.terminated, paras: Vec::with_capacity(b.paras.len()) };
+    let mut nf = Formats::default();
+    let (mut next_cp, mut next_pp) = (0, 0);
+    let mut last_char = CharFormat::default();
+    let mut last_para = ParaFormat::default();
+    for (i, p) in b.paras.iter().enumerate() {
+        let pf = para_format(f, p.pp);
+        if i == 0 || pf != last_para {
+            nf.para.insert(next_pp, pf.clone());
+            next_pp += 1;
+            last_para = pf;
+        }
+        let mut np = Para { pp: next_pp - 1, runs: Vec::with_capacity(p.runs.len()) };
+        for r in &p.runs {
+            let cf = char_format(f, r.cp);
+            if next_cp == 0 || cf != last_char {
+                nf.char.insert(next_cp, cf.clone());
+                next_cp += 1;
+                last_char = cf;
+            }
+            np.runs.push(Run { cp: next_cp - 1, ..r.clone() });
+        }
+        out.paras.push(np);
+    }
+    (out, nf)
 }

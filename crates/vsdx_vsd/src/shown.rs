@@ -1,15 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// FormatShown formats v, a length already in the view's units, the
 /// way read prints a length in those units: inches (in) at full
 /// precision (FormatInches), points to two decimals (geom.FormatNum).
 pub fn format_shown(v: f64, in_: bool) -> String {
-    todo!()
+    if in_ { format_inches(v) } else { geom::format_num(v) }
 }
 
 /// ShowPoints formats pts, a length in view points, as read shows it
@@ -17,7 +12,7 @@ pub fn format_shown(v: f64, in_: bool) -> String {
 /// pts / PointsPerInch at full precision. It is the one formatter of
 /// read's lengths and of the writes' identity check (SameShown).
 pub fn show_points(pts: f64, in_: bool) -> String {
-    todo!()
+    format_shown(if in_ { pts / POINTS_PER_INCH as f64 } else { pts }, in_)
 }
 
 /// ShowInches formats inches, a stored length in inches (a page's
@@ -25,7 +20,7 @@ pub fn show_points(pts: f64, in_: bool) -> String {
 /// the inches at full precision (in), or geom.FormatNum of the points
 /// inches * PointsPerInch.
 pub fn show_inches(inches: f64, in_: bool) -> String {
-    todo!()
+    format_shown(if in_ { inches } else { inches * POINTS_PER_INCH as f64 }, in_)
 }
 
 /// SameShown reports whether v, a plan length in the plan's units
@@ -34,5 +29,5 @@ pub fn show_inches(inches: f64, in_: bool) -> String {
 /// identity rule, compared in read's form, so read's own value sent
 /// back writes nothing and any other value is written.
 pub fn same_shown(v: f64, in_: bool, shown: &str) -> bool {
-    todo!()
+    format_shown(v, in_) == shown
 }

@@ -1,0 +1,11 @@
+arg pptx
+arg render
+arg in.pptx
+arg --slide
+arg slide1
+arg -o
+arg out.png
+in a899fb4496afa7230c378d5be03cf3461990994993110fd2dad3257111081275 in.pptx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr abf91a4d77e886435abb5cc1873075cee588fbb1e43442e960c7db63557989e2

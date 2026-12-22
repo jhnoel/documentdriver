@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"page0/s1 is a container (User.msvStructureType): containers, lists and callouts are not edited in v1"}]}

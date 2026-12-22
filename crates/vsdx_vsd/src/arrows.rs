@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::strconv;
 
 /// ArrowMax is the largest built-in arrowhead index Visio stores in
 /// BeginArrow and EndArrow.
@@ -29,5 +25,29 @@ pub const ARROW_SIZE_MAX: i64 = 6;
 /// canonical decimal form from 0 to ArrowMax ("13", not "013" or
 /// "13.0") gives itself. ok is false for anything else.
 pub fn arrow_stored(arrow: &str) -> Option<String> {
-    todo!()
+    if let Some(ix) = ARROW_INDEX.get(arrow) {
+        return Some(ix.to_string());
+    }
+    let n = strconv::atoi(arrow).ok()?;
+    if !(0..=ARROW_MAX).contains(&n) || strconv::itoa(n) != arrow {
+        return None;
+    }
+    Some(arrow.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The names give their index, plain indexes 0 to 45 themselves, and
+    /// anything else is refused.
+    #[test]
+    fn stores_arrows() {
+        for (s, want) in [("none", "0"), ("triangle", "4"), ("stealth", "5"), ("dot", "10"), ("0", "0"), ("45", "45")] {
+            assert_eq!(arrow_stored(s).as_deref(), Some(want));
+        }
+        for s in ["46", "-1", "-0", "013", "13.0", "+3", " 3", "1e1", "", "Triangle"] {
+            assert_eq!(arrow_stored(s), None, "{s}");
+        }
+    }
 }

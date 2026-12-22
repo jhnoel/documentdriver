@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_plan","path":"change_mode","message":"missing field \"change_mode\" (track or direct)","span":{"line":1,"column":1,"end_line":1,"end_column":42}},{"code":"invalid_plan","path":"ops[0].at","message":"expected a string, found a number","span":{"line":1,"column":38,"end_line":1,"end_column":39}}]}

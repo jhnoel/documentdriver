@@ -1,0 +1,12 @@
+arg pptx
+arg debug
+arg set-attr
+arg in.pptx
+arg missing.xml
+arg missing
+arg x
+arg 1
+in bc04b16b0986eab9c64d34cb5552da3e45346211cc36fc9728bb5b85f9c33723 in.pptx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr f3c4a90a5d3bb51743cc0f0961d6b0d0c60d3e0e52714d965853d4f9cfa37e36

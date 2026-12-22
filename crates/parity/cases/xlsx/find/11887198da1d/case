@@ -1,0 +1,10 @@
+arg xlsx
+arg find
+arg in.xlsx
+arg SUM
+arg --view
+arg formulas
+in 3a5950b46b1588bcb2842cf6bc0122c0d02b489f76f098762bad9a6e824aa283 in.xlsx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr addc9b6a5ae0eb5bcfb7e089b4f82027092182a555d074bf47b39d818e9c232f

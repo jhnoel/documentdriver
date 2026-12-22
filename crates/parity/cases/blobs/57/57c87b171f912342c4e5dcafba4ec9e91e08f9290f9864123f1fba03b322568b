@@ -1,0 +1,1 @@
+{"base":"sha256:9673be8bfd9a661013153d720d892bde2f3a0ba01d701d80e291f4a16aac7725","author":"Ann","change_mode":"direct","ops":[{"op":"table.format","at":"table:1","format":{"width":{"unit":"points","value":300},"alignment":"center","column_widths":[50,60,70]}}]}

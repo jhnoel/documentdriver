@@ -1,0 +1,1 @@
+{"ops":[{"op":"range.set_auto_filter","at":"Stale!A1:A2"},{"op":"range.set_auto_filter","at":"Filtered!A1:B4","columns":[]}]}

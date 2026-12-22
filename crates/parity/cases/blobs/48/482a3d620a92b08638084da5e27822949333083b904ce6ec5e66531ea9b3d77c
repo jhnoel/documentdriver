@@ -1,0 +1,1 @@
+{"ops":[{"op":"text.replace","at":"slide1/s2","select":"a","with":"b\tc\nd"}]}

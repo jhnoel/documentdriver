@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--ignore-case","message":"xlsx find: --ignore-case takes no value","hint":"run `documentdriver xlsx help find`"}]}

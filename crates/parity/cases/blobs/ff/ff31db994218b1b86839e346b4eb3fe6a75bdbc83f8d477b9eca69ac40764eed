@@ -1,0 +1,1 @@
+{"ops":[{"op":"range.set_validation","at":"Budget!B2:B5","type":"whole","operator":"between","formula1":"=0","formula2":"=100","allow_blank":true,"show_error_message":true,"prompt":{"title":"law 3868"}}]}
