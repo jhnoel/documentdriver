@@ -1,0 +1,62 @@
+//! comment.add's laws: the change-mode law, and what a comment covers.
+use crate::laws_test::*;
+use laws::{TempDir, private};
+
+/// commented_text is the text between the markers of the newest comment in
+/// the document read's markup (tags removed).
+fn commented_text(path: &str) -> String {
+    const START: &str = r#"data-comment-start=\""#;
+    let opt = docx_read::Options { equation: view_opt().equation, ..Default::default() };
+    let o = docx_read::read(&read_file(path), "document", "", &opt).unwrap().object();
+    let markup = docx_read::encode(&gostd::json::Value::Object(o), false).unwrap();
+    let ids = markup.split(START).skip(1).filter_map(|s| s.split('\\').next()?.parse::<u64>().ok());
+    let id = ids.max().unwrap_or_else(|| panic!("{path}: no comment range in the markup"));
+    let range = markup.split_once(&format!(r#"{START}{id}\""#)).and_then(|(_, s)| s.split_once("></span>"));
+    let (covered, _) = range.and_then(|(_, s)| s.split_once(&format!(r#"<span data-comment-end=\"{id}\""#))).unwrap_or_else(|| panic!("{path}: comment {id} has no range in the markup"));
+    let mut text = String::new();
+    for (i, piece) in covered.split('<').enumerate() {
+        text += if i == 0 { piece } else { piece.split_once('>').expect("a whole tag").1 };
+    }
+    text
+}
+
+/// comment.add's change-mode law (track equals direct) for a
+/// whole-paragraph comment on the first and last body paragraphs and a
+/// comment on a word, whose comment covers exactly the word.
+#[test]
+fn comment_add_laws() {
+    let mut covered = 0;
+    for input in law_inputs() {
+        let ids = body_paragraph_ids(&input);
+        let (Some(first), Some(last)) = (ids.first(), ids.last()) else { continue };
+        let add = |name: &str, ops: &str| same_modes(format!("comment.add {name}"), ops).check(&input);
+        add("first", &format!(r#"[{{"op":"comment.add","at":"{first}","text":"On the first."}}]"#));
+        add("last", &format!(r#"[{{"op":"comment.add","at":"{last}","text":" On the last "}}]"#));
+        let Some((id, word)) = unique_word(&input) else { continue };
+        let ops = format!(r#"[{{"op":"comment.add","at":"{id}","select":"{word}","text":"On a word & more <x>."}}]"#);
+        add("word", &ops);
+        let doc = private(&input);
+        match run_plan(&doc.path, &doc.path, laws::DIRECT, &ops) {
+            // A package that cannot take comment parts (rich.docx has no
+            // content types stream).
+            Err(e) if refusal(&e).is_some() => continue,
+            r => r.unwrap_or_else(|e| panic!("{input}: {e}")),
+        }
+        assert_eq!(commented_text(&doc.path), word, "{input}: what the comment covers");
+        covered += 1;
+    }
+    assert!(covered > 0, "no input took a comment on a word");
+}
+
+/// A comment on part of a tracked insertion covers exactly the selection:
+/// its markers go inside the w:ins.
+#[test]
+fn comment_inside_revision() {
+    let [_, mixed, _] = law_inputs();
+    for mode in [laws::TRACK, laws::DIRECT] {
+        let dir = TempDir::new();
+        let out = dir.file("out.docx");
+        run_plan(&mixed, &out, mode, r#"[{"op":"comment.add","at":"10000004","select":"insertion","text":"On my text"}]"#).unwrap();
+        assert_eq!(commented_text(&out), "insertion", "{mode}: what the comment covers");
+    }
+}
