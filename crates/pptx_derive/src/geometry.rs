@@ -129,11 +129,15 @@ pub(crate) fn sites(
         let ang = g.value(d.ang)?;
         let (s, c) = geom::sin_cos_deg(ang / ANGLE_UNIT_F);
         let v = m.vec(Pt { x: c, y: s });
-        Ok(Site {
+        let st = Site {
             index: i as i64,
             pt: m.apply(p),
             ang: geom::norm_deg(math::atan2(v.y, v.x) * 180.0 / PI),
-        })
+        };
+        if !finite(&[st.pt.x, st.pt.y, st.ang]) {
+            return Err(errorf!("point is not finite"));
+        }
+        Ok(st)
     };
     defs.iter()
         .enumerate()
@@ -209,6 +213,9 @@ pub fn connector_geom(
     for cmd in d.paths.iter().copied().flatten() {
         for (i, ref_) in cmd.iter().enumerate() {
             let sp = m.apply(g.point(ref_)?);
+            if !finite(&[sp.x, sp.y]) {
+                return Err(errorf!("{prst}: point is not finite"));
+            }
             curve.push(sp);
             if i == cmd.len() - 1 {
                 pts.push(sp); // on-path point

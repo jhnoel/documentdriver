@@ -37,13 +37,15 @@ fn guide_operators() {
         let got = g.eval(f).unwrap();
         assert!(near(got, want), "{f} = {got}, want {want}");
     }
-    assert!(g.eval("max nan w").unwrap().is_nan());
+
     for (bad, want) in [
         ("", "empty formula"),
         ("foo 1", "unknown operator \"foo\""),
         ("*/ 1 2", "\"*/ 1 2\": want 3 arguments"),
         ("*/ 1 2 0", "\"*/ 1 2 0\": division by zero"),
         ("val nosuch", "unknown guide \"nosuch\""),
+        ("max nan w", "unknown guide \"nan\""),
+        ("val -inf", "unknown guide \"-inf\""),
         ("sqrt -1", "\"sqrt -1\": square root of negative"),
     ] {
         assert_eq!(g.eval(bad).unwrap_err().to_string(), want);
