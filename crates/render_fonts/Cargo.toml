@@ -6,5 +6,9 @@ edition.workspace = true
 [dependencies]
 gostd = { path = "../gostd" }
 
+[features]
+# The fonts are files in /fonts, not part of the program.
+external = []
+
 [lints]
 workspace = true

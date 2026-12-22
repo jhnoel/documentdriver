@@ -15,7 +15,8 @@
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
 #   repro    two clean release builds of HEAD, in two directories, are equal
 #   wasip1   the program builds for wasm32-wasip1, with no warning
-#   wasm     its WebAssembly build replays every committed case, in Node
+#   wasm     the WebAssembly build that ships (small, its fonts in files)
+#            replays every committed case, in Node
 #
 # repro and hygiene check committed work only. wasip1 and wasm need the
 # target (rustup target add wasm32-wasip1), and wasm needs Node.
@@ -83,11 +84,11 @@ step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1 --
 # Node's WASI answers with "bad file descriptor"; the SDK's own gives the
 # right error.
 step_wasm() {
-  local node program="$target/wasm32-wasip1/release/documentdriver"
+  local node program="$target/wasm32-wasip1/wasm/documentdriver"
   node="$(command -v node)" || { echo "node is required"; return 1; }
-  cargo build --release --locked -p documentdriver --target wasm32-wasip1 &&
+  cargo build --profile wasm --features external-fonts --locked -p documentdriver --target wasm32-wasip1 &&
     cargo build --release --locked -p parity &&
-    printf '#!/bin/sh\nexec "%s" --no-warnings "%s" "%s" "$@"\n' "$node" "$PWD/crates/parity/wasm.mjs" "$program.wasm" >"$program.sh" &&
+    printf '#!/bin/sh\nexec "%s" --no-warnings "%s" "%s" "%s" "$@"\n' "$node" "$PWD/crates/parity/wasm.mjs" "$program.wasm" "$PWD/crates/render_fonts/fonts" >"$program.sh" &&
     chmod +x "$program.sh" &&
     "$target/release/parity" --bin "$program.sh" --cases crates/parity/cases \
       --skip pptx/read/10d4d9e9fa63 --skip vsdx/read/190624e911b3
