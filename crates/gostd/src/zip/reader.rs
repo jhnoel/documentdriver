@@ -196,7 +196,7 @@ impl Archive {
     fn read_at<const N: usize>(&self, off: i64) -> Result<&[u8; N]> {
         let Ok(off) = usize::try_from(off) else {
             return Err(match &self.path {
-                Some(p) => errors::new(format!("readat {p}: negative offset")),
+                Some(p) => errors::path_error("readat", p, std::io::Error::other("negative offset")),
                 None => errors::new("bytes.Reader.ReadAt: negative offset"),
             });
         };
