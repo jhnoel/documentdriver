@@ -31,6 +31,8 @@ pub struct WriteSet {
     /// targets and containers are declared unit elements, by part key.
     pub(crate) targets: RefCell<NodeSets>,
     pub(crate) containers: RefCell<NodeSets>,
+    /// units are both, each once, in the order they were declared.
+    pub(crate) units: RefCell<BTreeMap<String, Vec<Node>>>,
     /// roots are the declared root namespaces, by part key and prefix.
     pub(crate) roots: RefCell<BTreeMap<String, BTreeMap<String, RootNamespace>>>,
     /// repairs are the declared repaired attributes, by part key, element
@@ -85,6 +87,7 @@ impl WriteSet {
             return;
         }
         let k = part_key(part);
+        self.note_units(&k, nodes);
         for m in [&self.targets, &self.containers] {
             m.borrow_mut()
                 .entry(k.clone())
@@ -97,8 +100,34 @@ impl WriteSet {
     /// add declares part and records node n in the given target or container map.
     pub(crate) fn add(&self, m: &RefCell<NodeSets>, part: &str, n: Node) {
         let k = part_key(part);
+        self.note_units(&k, &[n]);
         m.borrow_mut().entry(k.clone()).or_default().insert(n, true);
         self.parts.borrow_mut().insert(k, true);
+    }
+
+    /// note_units adds the nodes of part key k that are not declared yet to
+    /// the units, before they are. A node is in nodes once.
+    fn note_units(&self, k: &str, nodes: &[Node]) {
+        let (targets, containers) = (self.targets.borrow(), self.containers.borrow());
+        let declared = [targets.get(k), containers.get(k)];
+        let mut units = self.units.borrow_mut();
+        let units = units.entry(k.to_string()).or_default();
+        units.extend(
+            nodes
+                .iter()
+                .filter(|n| !declared.iter().flatten().any(|m| m.contains_key(n))),
+        );
+    }
+
+    /// UnitsFrom returns the declared target and container units of part,
+    /// each once, in the order they were declared, without the first i. A
+    /// caller that has read i of them reads what was declared since.
+    pub fn units_from(&self, part: &str, i: usize) -> Vec<Node> {
+        self.units
+            .borrow()
+            .get(&part_key(part))
+            .map(|u| u[i..].to_vec())
+            .unwrap_or_default()
     }
 
     /// DeclareRootNamespace declares that the root element of part may gain
@@ -198,19 +227,6 @@ impl WriteSet {
             .borrow()
             .get(&part_key(part))
             .map_or_else(Vec::new, |m| by_offset(m.keys().copied()))
-    }
-
-    /// each_unit calls f with each declared target of part and each declared
-    /// container, in no order: what Targets and Containers list, unsorted.
-    pub fn each_unit(&self, part: &str, f: &mut dyn FnMut(Node)) {
-        let k = part_key(part);
-        for m in [&self.targets, &self.containers] {
-            m.borrow()
-                .get(&k)
-                .into_iter()
-                .flat_map(|m| m.keys())
-                .for_each(|&n| f(n));
-        }
     }
 
     /// Repairs returns the declared repaired attributes of part, in original

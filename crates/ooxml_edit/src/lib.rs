@@ -57,6 +57,8 @@ mod unlisted;
 mod workspace;
 
 #[cfg(test)]
+mod created_test;
+#[cfg(test)]
 mod edit_test;
 #[cfg(test)]
 mod made_test;
@@ -80,6 +82,7 @@ mod unlisted_test;
 mod verbs_test;
 
 pub use codec::*;
+pub use created::Cursor;
 pub(crate) use created::*;
 pub use handle::*;
 pub use name::*;

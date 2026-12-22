@@ -3,7 +3,7 @@ use gostd::strconv::quote;
 use gostd::{Result, errorf};
 use ooxml_tree::{Document, Node};
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
@@ -70,10 +70,13 @@ pub struct Workspace {
     pub(crate) ws: Rc<plan::WriteSet>,
     pub(crate) f: Format,
     /// created holds every element the workspace inserted new, with its
-    /// part key, and order the same elements in creation order (see
-    /// Created).
+    /// part key and its position among them in creation order, and order
+    /// the elements recorded in each part, by part key (see Created). moved
+    /// reports that one was recorded in a second part: it is then in the
+    /// order of both, and not at its place.
     pub(crate) created: RefCell<NodeMap<CreatedRec>>,
-    pub(crate) order: RefCell<Vec<Node>>,
+    pub(crate) order: RefCell<BTreeMap<Rc<str>, Vec<Node>>>,
+    pub(crate) moved: Cell<bool>,
     /// source maps a copy to the element it was made from (SourceOf).
     pub(crate) source: RefCell<NodeMap<Node>>,
     /// roots are the root declarations the plan added, by part key
@@ -116,6 +119,7 @@ impl Workspace {
             f: f.clone(),
             created: RefCell::default(),
             order: RefCell::default(),
+            moved: Cell::default(),
             source: RefCell::default(),
             roots: RefCell::default(),
             replaced: RefCell::default(),
@@ -265,6 +269,12 @@ impl Declared {
         self.ws.parts()
     }
 
+    /// UnitsFrom returns the declared target and container units of part,
+    /// each once, in the order they were declared, without the first i.
+    pub fn units_from(&self, part: &str, i: usize) -> Vec<Node> {
+        self.ws.units_from(part, i)
+    }
+
     /// Targets returns the declared target units of part.
     pub fn targets(&self, part: &str) -> Vec<Node> {
         self.ws.targets(part)
@@ -273,12 +283,6 @@ impl Declared {
     /// Containers returns the declared container units of part.
     pub fn containers(&self, part: &str) -> Vec<Node> {
         self.ws.containers(part)
-    }
-
-    /// each_unit calls f with every declared target and container of part, in
-    /// no order.
-    pub fn each_unit(&self, part: &str, f: &mut dyn FnMut(Node)) {
-        self.ws.each_unit(part, f);
     }
 
     /// Repairs returns the declared repaired attributes of part.
