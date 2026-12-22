@@ -975,8 +975,8 @@ pub(crate) fn sd_f_text(xml: &str, t: Token) -> Result<(Cow<'_, str>, i64, i64, 
 
 /// sdEscape escapes a formula text for its element content. A bare
 /// > needs no escape there and is left as it was (only ]]> must not
-/// appear in content), so a shifted formula keeps the input's bytes
-/// apart from the references that moved.
+/// > appear in content), so a shifted formula keeps the input's bytes
+/// > apart from the references that moved.
 pub(crate) fn sd_escape(s: &str) -> Cow<'_, str> {
     if !s.contains(['&', '<', '\r']) && !s.contains("]]>") {
         return Cow::Borrowed(s);

@@ -1,4 +1,7 @@
 //! The archive reader (Go's reader.go).
+use std::borrow::Cow;
+use std::fs;
+use std::io::{self, Write};
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -7,10 +10,50 @@ use crate::errors::{self, Error, Result};
 use crate::flate::Decoder;
 use crate::hash::Crc32;
 
-/// The bytes of an archive and the file they are from.
-struct Archive {
-    data: Rc<Vec<u8>>,
-    path: Option<String>,
+/// Where the bytes of an archive are.
+enum Archive {
+    /// In memory.
+    Memory(Rc<Vec<u8>>),
+    /// In the first `size` bytes of an open file, read when they are used:
+    /// the archive is never held whole.
+    File {
+        file: fs::File,
+        size: u64,
+        path: String,
+    },
+}
+
+/// The longest directory header: its fixed part and three 16-bit lengths.
+const DIRECTORY_HEADER_MAX: i64 = DIRECTORY_HEADER_LEN as i64 + 3 * 0xffff;
+
+/// The most bytes a raw copy holds at once.
+const COPY_CHUNK: usize = 64 << 10;
+
+/// Reads from `file` at `off` until `b` is full or the file ends, and
+/// returns how much was read.
+fn read_file_at(file: &fs::File, mut b: &mut [u8], mut off: u64) -> io::Result<usize> {
+    let mut n = 0;
+    while !b.is_empty() {
+        #[cfg(unix)]
+        let got = std::os::unix::fs::FileExt::read_at(file, b, off);
+        #[cfg(not(unix))]
+        let got = {
+            use io::{Read, Seek};
+            let mut f = file;
+            f.seek(io::SeekFrom::Start(off)).and_then(|_| f.read(b))
+        };
+        match got {
+            Ok(0) => break,
+            Ok(k) => {
+                n += k;
+                off += k as u64;
+                b = &mut b[k..];
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(n)
 }
 
 /// An open archive, Go's `zip.Reader`.
@@ -19,6 +62,7 @@ pub struct Reader {
     pub file: Vec<Rc<File>>,
     /// The comment of the archive.
     pub comment: Vec<u8>,
+    archive: Rc<Archive>,
 }
 
 /// An entry of an archive, Go's `zip.File`. It derefs to its header.
@@ -192,50 +236,72 @@ fn find_signature(b: &[u8]) -> Option<usize> {
 }
 
 impl Archive {
+    /// The length of the archive.
+    fn len(&self) -> u64 {
+        match self {
+            Archive::Memory(data) => data.len() as u64,
+            Archive::File { size, .. } => *size,
+        }
+    }
+
     /// Go's `ReadAt` of exactly `N` bytes.
-    fn read_at<const N: usize>(&self, off: i64) -> Result<&[u8; N]> {
-        let Ok(off) = usize::try_from(off) else {
-            return Err(match &self.path {
-                Some(p) => errors::new(format!("readat {p}: negative offset")),
-                None => errors::new("bytes.Reader.ReadAt: negative offset"),
+    fn read_at<const N: usize>(&self, off: i64) -> Result<[u8; N]> {
+        if off < 0 {
+            return Err(match self {
+                Archive::File { path, .. } => {
+                    errors::new(format!("readat {path}: negative offset"))
+                }
+                Archive::Memory(_) => errors::new("bytes.Reader.ReadAt: negative offset"),
             });
-        };
-        self.data
-            .get(off..)
-            .and_then(|b| b.first_chunk::<N>())
-            .ok_or_else(err_eof)
+        }
+        let b = self.section(off, N as i64)?;
+        b.first_chunk::<N>().copied().ok_or_else(err_eof)
     }
 
     /// What an `io.SectionReader` of `n` bytes at `off` reads: less at the
     /// end of the data, and everything when `n` is negative.
-    fn section(&self, off: i64, n: i64) -> &[u8] {
-        let len = self.data.len();
-        let start = usize::try_from(off).map_or(len, |o| o.min(len));
+    fn section(&self, off: i64, n: i64) -> Result<Cow<'_, [u8]>> {
+        let len = i64::try_from(self.len()).unwrap_or(i64::MAX);
+        let start = if off < 0 { len } else { off.min(len) };
         let end = if n < 0 {
             len
         } else {
-            off.saturating_add(n).clamp(start as i64, len as i64) as usize
+            off.saturating_add(n).clamp(start, len)
         };
-        &self.data[start..end]
+        match self {
+            Archive::Memory(data) => Ok(Cow::Borrowed(&data[start as usize..end as usize])),
+            Archive::File { file, path, .. } => {
+                let fail = |e| errors::path_error("read", path, e);
+                let n = usize::try_from(end - start)
+                    .map_err(|_| fail(io::ErrorKind::OutOfMemory.into()))?;
+                let mut b = Vec::new();
+                b.try_reserve_exact(n)
+                    .map_err(|_| fail(io::ErrorKind::OutOfMemory.into()))?;
+                b.resize(n, 0);
+                let got = read_file_at(file, &mut b, start as u64).map_err(fail)?;
+                b.truncate(got);
+                Ok(Cow::Owned(b))
+            }
+        }
     }
 
     /// The end-of-directory record and the offset the archive starts at.
     fn read_directory_end(&self) -> Result<(DirectoryEnd, i64)> {
-        let data = &self.data[..];
-        let size = data.len();
+        let size = self.len();
         let mut found = None;
         for len in [1024, 65 * 1024] {
             let from = size.saturating_sub(len);
-            if let Some(p) = find_signature(&data[from..]) {
-                found = Some(from + p);
+            let tail = self.section(from as i64, -1)?;
+            if let Some(p) = find_signature(&tail) {
+                found = Some((from + p as u64, tail.get(p + 4..).unwrap_or(&[]).to_vec()));
                 break;
             }
             if from == 0 {
                 break;
             }
         }
-        let end = found.ok_or_else(err_format)?;
-        let mut b = ReadBuf(&data[end + 4..]);
+        let (end, record) = found.ok_or_else(err_format)?;
+        let mut b = ReadBuf(&record);
         b.skip(6); // disk numbers and the records on this disk
         let mut d = DirectoryEnd {
             records: b.u16() as u64,
@@ -265,7 +331,7 @@ impl Archive {
             return Err(err_format());
         }
         // Some files give a wrong start: take 0 when a header is there.
-        if base > 0 && read_directory_header(&mut self.section(offset, size as i64)).is_ok() {
+        if base > 0 && read_directory_header(&mut &*self.section(offset, (size as i64).min(DIRECTORY_HEADER_MAX))?).is_ok() {
             base = 0;
         }
         Ok((d, base))
@@ -277,7 +343,8 @@ impl Archive {
         if at < 0 {
             return Ok(None);
         }
-        let mut b = ReadBuf(self.read_at::<DIRECTORY64_LOC_LEN>(at)?);
+        let loc = self.read_at::<DIRECTORY64_LOC_LEN>(at)?;
+        let mut b = ReadBuf(&loc);
         if b.u32() != DIRECTORY64_LOC_SIGNATURE || b.u32() != 0 {
             return Ok(None);
         }
@@ -286,7 +353,8 @@ impl Archive {
     }
 
     fn read_directory64_end(&self, off: i64, d: &mut DirectoryEnd) -> Result<()> {
-        let mut b = ReadBuf(self.read_at::<DIRECTORY64_END_LEN>(off)?);
+        let end = self.read_at::<DIRECTORY64_END_LEN>(off)?;
+        let mut b = ReadBuf(&end);
         if b.u32() != DIRECTORY64_END_SIGNATURE {
             return Err(err_format());
         }
@@ -302,22 +370,41 @@ impl Reader {
     /// Reads the directory of the archive `data`, Go's `zip.NewReader` over
     /// a `bytes.Reader`.
     pub fn new(data: Rc<Vec<u8>>) -> Result<Reader> {
-        Reader::open(Archive { data, path: None })
+        Reader::open(Archive::Memory(data))
     }
 
-    /// [`Reader::new`] for the content of the file `path`, which the errors
-    /// of a read name.
-    pub fn with_path(data: Rc<Vec<u8>>, path: &str) -> Result<Reader> {
-        Reader::open(Archive {
-            data,
-            path: Some(path.to_string()),
-        })
+    /// [`Reader::new`] for the first `size` bytes of the open file `path`.
+    /// The reader keeps the file and reads an entry when it is used.
+    pub fn from_file(file: fs::File, size: u64, path: &str) -> Result<Reader> {
+        let path = path.to_string();
+        Reader::open(Archive::File { file, size, path })
     }
 
-    /// Go's `zip.OpenReader`; the file is read whole.
+    /// Go's `zip.OpenReader`.
     pub fn open_file(path: &str) -> Result<Reader> {
-        let data = std::fs::read(path).map_err(|e| errors::path_error("open", path, e))?;
-        Reader::with_path(Rc::new(data), path)
+        let file = fs::File::open(path).map_err(|e| errors::path_error("open", path, e))?;
+        let info = file
+            .metadata()
+            .map_err(|e| errors::path_error("stat", path, e))?;
+        Reader::from_file(file, info.len(), path)
+    }
+
+    /// The length of the archive in bytes.
+    pub fn size(&self) -> u64 {
+        self.archive.len()
+    }
+
+    /// Writes the bytes of the archive, as they are, to `w`.
+    pub fn copy_to(&self, w: &mut dyn Write) -> Result<()> {
+        let mut at = 0;
+        loop {
+            let b = self.archive.section(at, COPY_CHUNK as i64)?;
+            if b.is_empty() {
+                return Ok(());
+            }
+            w.write_all(&b)?;
+            at += b.len() as i64;
+        }
     }
 
     fn open(archive: Archive) -> Result<Reader> {
@@ -326,7 +413,8 @@ impl Reader {
         let mut file = Vec::new();
         // The record count is only 16 bits: read headers until one is bad,
         // then compare the count modulo 65536.
-        let mut r = archive.section(base.wrapping_add(end.offset as i64), i64::MAX);
+        let directory = archive.section(base.wrapping_add(end.offset as i64), i64::MAX)?;
+        let mut r = &*directory;
         let bad = loop {
             match read_directory_header(&mut r) {
                 Ok((header, off)) => file.push(Rc::new(File {
@@ -341,9 +429,11 @@ impl Reader {
         if file.len() as u16 != end.records as u16 {
             return Err(bad.error());
         }
+        drop(directory);
         Ok(Reader {
             file,
             comment: end.comment,
+            archive,
         })
     }
 }
@@ -351,10 +441,10 @@ impl Reader {
 impl File {
     /// The length of the local header before the data.
     fn find_body_offset(&self) -> Result<i64> {
-        let mut b = ReadBuf(
-            self.archive
-                .read_at::<FILE_HEADER_LEN>(self.header_offset)?,
-        );
+        let header = self
+            .archive
+            .read_at::<FILE_HEADER_LEN>(self.header_offset)?;
+        let mut b = ReadBuf(&header);
         if b.u32() != FILE_HEADER_SIGNATURE {
             return Err(err_format());
         }
@@ -369,10 +459,18 @@ impl File {
 
     /// The compressed data, Go's `OpenRaw`: shorter than the header says
     /// when the archive ends first.
-    pub fn open_raw(&self) -> Result<&[u8]> {
-        Ok(self
-            .archive
-            .section(self.data_offset()?, self.header.compressed_size64 as i64))
+    pub fn open_raw(&self) -> Result<Cow<'_, [u8]>> {
+        self.archive
+            .section(self.data_offset()?, self.header.compressed_size64 as i64)
+    }
+
+    /// The compressed data as [`File::open_raw`] gives it, to be read a
+    /// piece at a time.
+    pub fn raw(&self) -> Result<RawData<'_>> {
+        Ok(RawData {
+            f: self,
+            off: self.data_offset()?,
+        })
     }
 
     /// A reader of the content that checks its size and CRC-32, Go's
@@ -383,7 +481,7 @@ impl File {
             Source::Dir
         } else {
             match self.method {
-                STORE => Source::Store(raw),
+                STORE => Source::Store(raw, 0),
                 DEFLATE => Source::Deflate(Box::default(), raw),
                 _ => return Err(err_algorithm()),
             }
@@ -392,7 +490,7 @@ impl File {
             let at = self
                 .data_offset()?
                 .wrapping_add(self.compressed_size64 as i64);
-            Some(self.archive.section(at, DATA_DESCRIPTOR_LEN as i64))
+            Some(self.archive.section(at, DATA_DESCRIPTOR_LEN as i64)?)
         } else {
             None
         };
@@ -424,17 +522,52 @@ impl File {
     }
 }
 
+/// The compressed data of an entry, read from the archive as it is asked
+/// for.
+pub struct RawData<'a> {
+    f: &'a File,
+    off: i64,
+}
+
+impl RawData<'_> {
+    /// The `n` bytes at `pos`: fewer where the data ends.
+    pub fn at(&self, pos: u64, n: usize) -> Result<Cow<'_, [u8]>> {
+        let size = self.f.header.compressed_size64;
+        let n = i64::try_from(n).unwrap_or(i64::MAX);
+        // A size past i64::MAX reads to the end of the archive.
+        let n = match i64::try_from(size) {
+            Ok(size) => n.min(size.saturating_sub_unsigned(pos).max(0)),
+            Err(_) => n,
+        };
+        self.f.archive.section(self.off.saturating_add_unsigned(pos), n)
+    }
+
+    /// Writes all of it to `w`.
+    pub fn copy_to(&self, w: &mut dyn Write) -> Result<()> {
+        let mut pos = 0;
+        loop {
+            let b = self.at(pos, COPY_CHUNK)?;
+            if b.is_empty() {
+                return Ok(());
+            }
+            w.write_all(&b)?;
+            pos += b.len() as u64;
+        }
+    }
+}
+
 enum Source<'a> {
     Dir,
-    Store(&'a [u8]),
-    Deflate(Box<Decoder>, &'a [u8]),
+    /// Stored data and how much of it was read.
+    Store(Cow<'a, [u8]>, usize),
+    Deflate(Box<Decoder>, Cow<'a, [u8]>),
 }
 
 /// The reader [`File::open`] returns, Go's checksumReader.
 pub struct FileReader<'a> {
     f: &'a File,
     source: Source<'a>,
-    descriptor: Option<&'a [u8]>,
+    descriptor: Option<Cow<'a, [u8]>>,
     crc: Crc32,
     n: u64,
     err: Option<Error>,
@@ -452,11 +585,11 @@ impl FileReader<'_> {
                 let empty = self.f.uncompressed_size64 == 0;
                 return (0, Some(if empty { err_eof() } else { err_format() }));
             }
-            Source::Store([]) => (0, Some(err_eof())),
-            Source::Store(b) => {
-                let n = b.len().min(p.len());
-                p[..n].copy_from_slice(&b[..n]);
-                *b = &b[n..];
+            Source::Store(b, at) if *at == b.len() => (0, Some(err_eof())),
+            Source::Store(b, at) => {
+                let n = (b.len() - *at).min(p.len());
+                p[..n].copy_from_slice(&b[*at..*at + n]);
+                *at += n;
                 (n, None)
             }
             Source::Deflate(d, raw) => d.read(raw, p),
@@ -482,7 +615,7 @@ impl FileReader<'_> {
     /// Checks the data descriptor, if there is one, and the CRC-32.
     fn check(&self) -> Result<()> {
         let sum = self.crc.sum();
-        if let Some(d) = self.descriptor {
+        if let Some(d) = &self.descriptor {
             let mut b = ReadBuf(d);
             if d.len() < 4 {
                 return Err(err_unexpected_eof());

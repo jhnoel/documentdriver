@@ -234,10 +234,10 @@ pub(crate) fn same_as_input(h: &Handle, e: Node) -> bool {
     let Some(orig) = h.original(e) else {
         return false;
     };
-    let Ok(start) = xmlscan::next(&orig, 0) else {
+    let Ok(start) = xmlscan::next(orig, 0) else {
         return false;
     };
-    if !start.is_element() || only_text(&orig, start).is_none_or(|text| text != e.text()) {
+    if !start.is_element() || only_text(orig, start).is_none_or(|text| text != e.text()) {
         return false;
     }
     let mut n = 0;
@@ -247,7 +247,7 @@ pub(crate) fn same_as_input(h: &Handle, e: Node) -> bool {
         }
         n += 1;
     }
-    n == xmlscan::attrs(&orig, start).count()
+    n == xmlscan::attrs(orig, start).count()
 }
 
 /// onlyText returns the decoded text of element src, whose start tag is

@@ -283,7 +283,7 @@ fn test_finish_no_op_writes_nothing() {
 #[test]
 fn test_finish_sealed() {
     let mut built = Vec::new();
-    let mut build = |sealed: &[u8]| {
+    let mut build = |sealed: &std::rc::Rc<Vec<u8>>| {
         built = sealed.to_vec();
         Ok(new_result())
     };
@@ -292,7 +292,7 @@ fn test_finish_sealed() {
     f.change();
     let res = f.tx.finish_sealed(&Options { dry_run: true, ..Options::default() }, &mut |sealed| {
         assert!(f.tx.run("test.late", &mut || Ok(())).unwrap_err().is(&err_tx_sealed()));
-        assert!(sealed != f.bytes);
+        assert!(**sealed != f.bytes);
         build(sealed)
     });
     let res = res.unwrap();
@@ -308,7 +308,7 @@ fn test_finish_sealed() {
     f.assert_untouched();
     assert!(std::fs::read(&out).unwrap() == built, "the output is not the sealed bytes");
 
-    let mut build = |sealed: &[u8]| {
+    let mut build = |sealed: &std::rc::Rc<Vec<u8>>| {
         built = sealed.to_vec();
         Ok(new_result())
     };

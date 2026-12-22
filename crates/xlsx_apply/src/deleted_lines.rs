@@ -19,7 +19,7 @@ use xlsx_formula::{MAX_COLS, MAX_ROWS, RangeKind};
 /// Cost: nothing when deleted holds no row or column address; otherwise
 /// the input opened once (its workbook) and, per address, its sheet's
 /// index (rows) or cols and one scan of its band.
-pub(crate) fn shown_lines(input: &[u8], deleted: Vec<String>) -> Result<Vec<String>> {
+pub(crate) fn shown_lines(input: &Rc<Vec<u8>>, deleted: Vec<String>) -> Result<Vec<String>> {
     let mut opened = None;
     let out = cut_lines(input, deleted, &mut opened);
     if let Some((pkg, ws)) = opened {
@@ -43,18 +43,18 @@ type Reopened = (Rc<opc::Package>, Option<Rc<xlsx_edit::Workspace>>);
 
 /// reopen returns the workspace of the input, opened into opened on the
 /// first call.
-fn reopen(input: &[u8], opened: &mut Option<Reopened>) -> Result<Rc<xlsx_edit::Workspace>> {
+fn reopen(input: &Rc<Vec<u8>>, opened: &mut Option<Reopened>) -> Result<Rc<xlsx_edit::Workspace>> {
     if let Some((_, Some(ws))) = opened {
         return Ok(ws.clone());
     }
     let failed = |err: gostd::Error| gostd::errorf!(wrap err; "apply: reopen the input: {err}");
-    let pkg = opc::open_bytes(input, opc::default_limits()).map_err(failed)?;
+    let pkg = opc::open_shared(input, opc::default_limits()).map_err(failed)?;
     let ws = &mut opened.insert((pkg.clone(), None)).1;
     Ok(ws.insert(xlsx_edit::new(&pkg).map_err(failed)?).clone())
 }
 
 /// cut_lines is shown_lines, leaving in opened the input it opened.
-fn cut_lines(input: &[u8], deleted: Vec<String>, opened: &mut Option<Reopened>) -> Result<Vec<String>> {
+fn cut_lines(input: &Rc<Vec<u8>>, deleted: Vec<String>, opened: &mut Option<Reopened>) -> Result<Vec<String>> {
     let mut out = Vec::with_capacity(deleted.len());
     for d in deleted {
         let r = match xlsx_model::parse_ref(&d) {

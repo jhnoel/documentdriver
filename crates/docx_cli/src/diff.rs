@@ -150,7 +150,7 @@ pub(crate) fn open_for_diff(path: &str) -> gostd::Result<(Vec<u8>, Rc<docx_model
 pub(crate) fn run_diff(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_read::Options) -> gostd::Result<()> {
     let (a, da) = open_for_diff(&p.args[0])?;
     let (b, db) = open_for_diff(&p.args[1])?;
-    let mut out = DiffResult { base: cli::hash(&a), other: cli::hash(&b), ..Default::default() };
+    let mut out = DiffResult { base: da.source_string(), other: db.source_string(), ..Default::default() };
     let (paras, gone) = docx_apply::compare(&da, &db)?;
     let markup = docx_view::affected_markup(&db, &paras, &docx_view::Options { equation: ropt.equation.clone(), ..Default::default() })?;
     out.unchanged.paragraphs = docx_apply::paragraph_count(&db) - paras.len() as i64;

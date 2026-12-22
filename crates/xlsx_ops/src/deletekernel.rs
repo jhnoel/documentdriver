@@ -163,10 +163,9 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'_> {
         if n.local() != "worksheetSource" || !self.found.is_empty() {
             return Ok(());
         }
-        if let Some(s) = n.attr("name") {
-            if let Some(t) = self.tables.iter().rfind(|t| equal_fold(&s, t)) {
-                self.found = t;
-            }
+        if let Some(s) = n.attr("name")
+            && let Some(t) = self.tables.iter().rfind(|t| equal_fold(&s, t)) {
+            self.found = t;
         }
         Ok(())
     }

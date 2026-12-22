@@ -104,7 +104,7 @@ pub(crate) fn names_sheet(f: &str, old: &str) -> bool {
 }
 
 /// formControlAttrs are the formControlPr attributes that hold formulas.
-pub(crate) static FORM_CONTROL_ATTRS: &'static [&'static str] = &["fmlaLink", "fmlaRange", "fmlaGroup", "fmlaTxbx"];
+pub(crate) static FORM_CONTROL_ATTRS: &[&str] = &["fmlaLink", "fmlaRange", "fmlaGroup", "fmlaTxbx"];
 
 /// renameGuardVisitor scans one part of a RenameGuard group (kind says
 /// which) for a construct naming sheet old.

@@ -4,7 +4,7 @@ use gostd::strings::{equal_fold, to_upper};
 use ooxml_tree::Node;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 /// Registry is the workspace's map from a plan's addresses to nodes,
 /// bound when the workspace opens so that an earlier operation never
@@ -23,7 +23,9 @@ use std::rc::Rc;
 ///     diagnostic that a selector matched the paragraph only before an
 ///     earlier operation changed it.
 pub struct Registry {
-    pub(crate) w: Rc<Workspace>,
+    /// w is the workspace the registry belongs to. That holds the
+    /// registry, so the registry must not hold it.
+    pub(crate) w: Weak<Workspace>,
     pub(crate) tables: RefCell<HashMap<String, Node>>,
     pub(crate) pos: RefCell<HashMap<Node, String>>,
     pub(crate) paras: RefCell<HashMap<String, Node>>,
@@ -64,7 +66,7 @@ gostd::sentinel! {
 /// newRegistry binds the registry over the workspace as it opened.
 pub(crate) fn new_registry(w: &Rc<Workspace>) -> gostd::Result<Rc<Registry>> {
     let mut r = Registry {
-        w: w.clone(),
+        w: Rc::downgrade(w),
         tables: Default::default(),
         pos: Default::default(),
         paras: Default::default(),
@@ -96,13 +98,29 @@ impl Workspace {
 }
 
 impl Registry {
+    /// work returns the workspace, which the registry is reached through.
+    fn work(&self) -> gostd::Result<Rc<Workspace>> {
+        self.w.upgrade().ok_or_else(|| gostd::errors::new("the workspace is closed"))
+    }
+
+    /// tree returns the main document part's tree.
+    fn tree(&self) -> gostd::Result<ooxml_tree::Document> {
+        let w = self.work()?;
+        w.tree(&w.doc)
+    }
+
+    /// created reports whether the plan made p.
+    fn created(&self, p: Node) -> bool {
+        self.work().is_ok_and(|w| w.core.created(p))
+    }
+
     /// Refresh recomputes the current positional address of every table, row
     /// and cell of the main document body (docxdriver's table_positions):
     /// tables in document order, nested ones included, rows and cells as
     /// children. Call it after an operation that inserts, deletes or moves
     /// tables, rows, cells or paragraphs.
     pub fn refresh(&self) -> gostd::Result<()> {
-        let doc = self.w.tree(&self.w.doc)?;
+        let doc = self.tree()?;
         let mut pos = HashMap::new();
         if let Some(body) = (docx_model::XML { doc }).body() {
             let mut ti = 0;
@@ -131,7 +149,7 @@ impl Registry {
 
     /// attached reports whether n is still in the main document's tree.
     pub(crate) fn attached(&self, n: Node) -> bool {
-        let Ok(doc) = self.w.tree(&self.w.doc) else { return false };
+        let Ok(doc) = self.tree() else { return false };
         let mut p = n;
         while let Some(up) = p.parent() {
             p = up;
@@ -225,11 +243,11 @@ impl Registry {
         if let Some(p) = bound {
             return self.attached(p).then_some(p);
         }
-        let doc = self.w.tree(&self.w.doc).ok()?;
+        let doc = self.tree().ok()?;
         let p = (docx_model::XML { doc })
             .all_paragraphs()
             .into_iter()
-            .find(|&p| docx_model::attr(p, "paraId").is_some_and(|v| equal_fold(&v, &id)) && self.w.core.created(p))?;
+            .find(|&p| docx_model::attr(p, "paraId").is_some_and(|v| equal_fold(&v, &id)) && self.created(p))?;
         self.paras.borrow_mut().insert(id, p);
         Some(p)
     }
@@ -291,7 +309,7 @@ impl Registry {
             gostd::bail!("invalid section_handle");
         };
         let holder = if id == "final" {
-            let doc = self.w.tree(&self.w.doc)?;
+            let doc = self.tree()?;
             (docx_model::XML { doc }).body()
         } else {
             self.paragraph(id).and_then(|p| docx_model::child_w(p, "pPr"))

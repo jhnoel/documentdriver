@@ -61,7 +61,8 @@ impl ReadResult {
     /// Object returns the result as its top-level object: base, the fields
     /// (without nulls: a fact that is not derived is left out) and notes.
     pub fn object(&self) -> Object {
-        let mut out = object_without_nulls(&self.value);
+        let mut out = self.value.clone();
+        drop_null_members(&mut out);
         out.insert("base".into(), self.base.as_str().into());
         let notes: Vec<Object> =
             self.notes.iter().map(|n| object! { "at" => n.at.as_str(), "reason" => n.reason.as_str() }).collect();
@@ -70,19 +71,21 @@ impl ReadResult {
     }
 }
 
-/// withoutNulls returns v with every null member of an object removed, at
-/// any depth. Lists keep their length: a null element stays.
-pub(crate) fn without_nulls(v: &Value) -> Value {
+/// drop_nulls removes every null member of an object of v, at any depth, in
+/// place: a table inventory is large, and a second copy of it is the peak of
+/// a diff. Lists keep their length: a null element stays.
+fn drop_nulls(v: &mut Value) {
     match v {
-        Value::Object(o) => object_without_nulls(o).into(),
-        Value::Array(a) => Value::Array(a.iter().map(without_nulls).collect()),
-        _ => v.clone(),
+        Value::Object(o) => drop_null_members(o),
+        Value::Array(a) => a.iter_mut().for_each(drop_nulls),
+        _ => {}
     }
 }
 
-/// The members of o that are not null, without nulls themselves.
-pub(crate) fn object_without_nulls(o: &Object) -> Object {
-    o.iter().filter(|(_, v)| !matches!(v, Value::Null)).map(|(k, v)| (k.clone(), without_nulls(v))).collect()
+/// drop_null_members removes the null members of o, and those of its values.
+pub(crate) fn drop_null_members(o: &mut Object) {
+    o.retain(|_, v| !matches!(v, Value::Null));
+    o.values_mut().for_each(drop_nulls);
 }
 
 /// EncodeResult writes the result as JSON, base first and the other keys
@@ -125,8 +128,8 @@ pub static KINDS: &[&str] = &["document", "comments", "revisions", "bookmarks", 
 /// be opened is an invalid_document error; a part that cannot be read is
 /// a note, and the rest is read (docs/contract.md, section 10).
 pub fn read(input: &[u8], kind: &str, view_name: &str, opt: &Options) -> gostd::Result<ReadResult> {
-    let base = source_hash(input);
     let st = parse(input)?;
+    let base = st.source_string();
     opt.mark("read parsed");
     let value = match kind {
         "document" => read_document(&st, view_name, opt)?,
@@ -168,8 +171,8 @@ pub(crate) fn listing(mut v: Object, kind: &str) -> Object {
 /// the rule of every tool's find; the text a match reports is the stored
 /// text, never the folded one.
 pub fn find(input: &[u8], query: &str, ignore_case: bool, view_name: &str, opt: &Options) -> gostd::Result<ReadResult> {
-    let base = source_hash(input);
     let st = parse(input)?;
+    let base = st.source_string();
     opt.mark("find parsed");
     let (v, rv) = match view_name {
         "final" => (View::Current, docx_view::View::Final),
