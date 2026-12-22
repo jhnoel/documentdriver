@@ -68,8 +68,8 @@ pub(crate) const NONE: i32 = -1;
 /// them.
 pub(crate) struct Element {
     pub(crate) qn: Rc<Qn>,
-    /// doc is the element's document. The two refer to each other, so a
-    /// view lives as long as the process, as a tree does.
+    /// doc is the element's document. The two refer to each other: the view
+    /// goes when Document::clear is called.
     pub(crate) doc: Rc<Document>,
     /// index is the element's position in its document's elements in
     /// document order: the identity findings are located by. end is one
@@ -134,6 +134,13 @@ impl Document {
     /// elements yields every element in document order.
     pub(crate) fn elements(&self) -> impl Iterator<Item = Rc<Element>> + '_ {
         (0..self.size()).filter_map(move |i| self.at(i))
+    }
+
+    /// clear drops the elements and texts. The elements hold the document,
+    /// so without it none of them ever goes.
+    pub(crate) fn clear(&self) {
+        self.els.take();
+        self.texts.take();
     }
 
     /// element_starts returns the elements' byte offsets in the part, or

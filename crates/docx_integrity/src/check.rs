@@ -236,7 +236,7 @@ impl Pkg {
             self.add(CONTENT_TYPES_NAME, missing, &[]);
             return false;
         };
-        let (d, msg) = parse_part(self.archive.entries[raw].data);
+        let (d, msg) = parse_part(self.archive.entries[raw].kept());
         let Some(d) = d.filter(|_| msg.is_empty()) else {
             self.findings.add(CONTENT_TYPES_NAME, &format!("xml: {msg}"), &[]);
             self.add(CONTENT_TYPES_NAME, missing, &[]);
@@ -291,7 +291,7 @@ impl Pkg {
             if !is_xml_name(name) && !self.content_type(name).is_some_and(|ct| is_xml_content_type(&ct)) {
                 continue;
             }
-            let (d, msg) = parse_part(self.archive.entries[self.data[name]].data);
+            let (d, msg) = parse_part(self.archive.entries[self.data[name]].kept());
             if !msg.is_empty() {
                 self.findings.add(name, &format!("xml: {msg}"), &[]);
             }
