@@ -649,3 +649,13 @@ fn inserted_paragraphs() {
     let name = "docx apply paragraph.insert of n/4 paragraphs";
     insert_items("inserted_paragraphs", name, |i| format!("Item {i}"));
 }
+
+/// Many links to different targets.
+#[test]
+fn link_targets() {
+    insert_items(
+        "link_targets",
+        "docx apply paragraph.insert of n/4 links",
+        |i| format!(r#"<a href="https://example.com/{i}">link</a>"#),
+    );
+}

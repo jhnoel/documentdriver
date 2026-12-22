@@ -533,14 +533,7 @@ impl Env {
     /// findLink returns the id of part's external hyperlink relationship to
     /// target, or None when it has none.
     pub(crate) fn find_link(&self, part: &str, target: &str) -> gostd::Result<Option<String>> {
-        let rels = self.work().package().rels(part)?;
-        Ok(rels
-            .all()
-            .into_iter()
-            .find(|r| {
-                ctypes::is(&r.type_, ctypes::REL_HYPERLINK) && r.external() && r.target == target
-            })
-            .map(|r| r.id))
+        Ok(self.work().package().rels(part)?.hyperlink_to(target))
     }
 
     /// existingLink returns a Link that names the external hyperlink

@@ -68,6 +68,16 @@ pub struct RelsState {
     /// the ids Remove took out, which it does not pass over.
     pub(crate) avoid: OnceCell<HashSet<String>>,
     pub(crate) removed: RefCell<HashSet<String>>,
+    /// links indexes the external hyperlinks by target, for HyperlinkTo.
+    links: RefCell<LinkIndex>,
+}
+
+/// linkIndex holds the id of the first external hyperlink relationship to
+/// each target among the relationships up to element last.
+#[derive(Default)]
+struct LinkIndex {
+    ids: HashMap<String, String>,
+    last: Option<Node>,
 }
 
 /// nextID is a cached NextID and the element it holds for.
@@ -124,6 +134,7 @@ impl Package {
             by_id: RefCell::default(),
             avoid: OnceCell::new(),
             removed: RefCell::default(),
+            links: RefCell::default(),
         });
         self.rels.borrow_mut().insert(key, state.clone());
         Ok(Rc::new(Rels {
@@ -201,6 +212,34 @@ impl Rels {
         let found = by_id.get(id).copied();
         *self.by_id.borrow_mut() = Some(by_id);
         found
+    }
+
+    /// HyperlinkTo returns the id of the first external hyperlink
+    /// relationship to target, or None when there is none. Its index grows by
+    /// the relationships added since the last call; Remove and SetTarget drop
+    /// it.
+    pub fn hyperlink_to(&self, target: &str) -> Option<String> {
+        let root = self.doc.get()?.root()?;
+        let mut links = self.links.borrow_mut();
+        let known = links.last.filter(|l| l.parent() == Some(root));
+        let next = match known {
+            Some(last) => last.next_sibling(),
+            None => {
+                *links = LinkIndex::default();
+                root.first_element()
+            }
+        };
+        for e in std::iter::successors(next, |e| e.next_sibling()) {
+            if !e.is(root.space(), "Relationship") {
+                continue;
+            }
+            links.last = Some(e);
+            let rel = rel_of(e);
+            if ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK) && rel.external() {
+                links.ids.entry(rel.target).or_insert(rel.id);
+            }
+        }
+        links.ids.get(target).cloned()
     }
 
     /// ByType returns the relationships of the given type.
@@ -286,6 +325,7 @@ impl Rels {
     /// Remove deletes the relationship with the given id. It reports whether it
     /// existed.
     pub fn remove(&self, id: &str) -> bool {
+        *self.links.borrow_mut() = LinkIndex::default();
         let gone = self.lookup(id).is_some_and(|e| e.remove().is_ok());
         if gone {
             self.removed.borrow_mut().insert(id.to_string());
@@ -307,6 +347,7 @@ impl Rels {
     /// not have is ErrNoRelationship. The caller declares the relationships
     /// part in its write set.
     pub fn set_target(&self, id: &str, target: &str) -> Result<()> {
+        *self.links.borrow_mut() = LinkIndex::default();
         match self.lookup(id) {
             Some(e) => e.set_attr("Target", target),
             None => Err(

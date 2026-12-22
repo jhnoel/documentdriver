@@ -239,3 +239,27 @@ fn set_target() {
         "SetTarget created a relationships part"
     );
 }
+
+/// hyperlink_to finds the first external hyperlink to a target, also one
+/// added, removed or changed after an earlier call.
+#[test]
+fn hyperlink_to() {
+    const A: &str = "https://example.com/a";
+    const B: &str = "https://example.com/b";
+    const LINK: &str = ooxml_ctypes::REL_HYPERLINK;
+    let r = graph(false).rels("/x/a.xml").unwrap();
+    let add = |rel_type, target, external| r.add(rel_type, target, external).unwrap();
+    assert_eq!(r.hyperlink_to(A), None);
+    add(ooxml_ctypes::REL_IMAGE, A, true);
+    add(LINK, A, false);
+    let first = add(LINK, A, true);
+    let second = add(LINK, A, true);
+    assert_eq!(r.hyperlink_to(A), Some(first.clone()));
+    let other = add(LINK, B, true);
+    assert_eq!(r.hyperlink_to(B), Some(other));
+    r.remove(&first);
+    assert_eq!(r.hyperlink_to(A), Some(second.clone()));
+    r.set_target(&second, B).unwrap();
+    assert_eq!(r.hyperlink_to(A), None);
+    assert_eq!(r.hyperlink_to(B), Some(second));
+}
