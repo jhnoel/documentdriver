@@ -1,8 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// Body is a text body as the views show it: only the object's own
@@ -91,7 +87,7 @@ pub struct Run {
 impl Run {
     /// eq reports whether the run is an equation placeholder.
     pub(crate) fn eq(&self) -> bool {
-        todo!()
+        self.eq != 0 || !self.ref_.is_empty()
     }
 }
 
@@ -144,7 +140,7 @@ pub struct Link {
 impl Link {
     /// zero reports whether the link is the zero value.
     pub(crate) fn zero(&self) -> bool {
-        todo!()
+        *self == Link::default()
     }
 }
 
@@ -171,13 +167,16 @@ pub struct Color {
 impl Fmt {
     /// zero reports whether f sets nothing the HTML would show.
     pub(crate) fn zero(&self) -> bool {
-        todo!()
+        fmt_key(self).is_empty()
     }
 
     /// bare reports whether f shows nothing but (possibly) a language: such
     /// runs show no boundary between them when their languages agree.
     pub(crate) fn bare(&self) -> bool {
-        todo!()
+        // A run shows no language its paragraph already does.
+        let mut w = String::new();
+        render_fmt(&mut w, "", self, false, &self.lang);
+        w.is_empty()
     }
 }
 
@@ -185,18 +184,47 @@ impl Color {
     /// spec is the colour as written in the form of the read model's
     /// data-color attribute, without the displayed hex.
     pub(crate) fn spec(&self) -> String {
-        todo!()
+        let c = &self.color;
+        let mut parts: Vec<String> = Vec::new();
+        match c.kind.as_str() {
+            "srgb" => {
+                if c.mods.is_empty() {
+                    return format!("#{}", c.val);
+                }
+                parts.push(format!("srgb:{}", c.val));
+            }
+            "scheme" => parts.push(c.val.clone()),
+            "hsl" | "scrgb" => parts.push(format!("{}:{},{},{}", c.kind, c.comp[0], c.comp[1], c.comp[2])),
+            _ => parts.push(format!("{}:{}", c.kind, c.val)),
+        }
+        for m in &c.mods {
+            if m.val.is_empty() {
+                parts.push(m.name.clone());
+            } else {
+                parts.push(format!("{}={}", m.name, m.val));
+            }
+        }
+        parts.join(" ")
     }
 
     /// plain reports whether the colour shows as a CSS variable.
     pub(crate) fn plain(&self) -> bool {
-        todo!()
+        self.color.kind == "scheme" && self.color.mods.is_empty()
     }
 
     /// dataColor is the colour in data-color form: the spec, followed by the
     /// displayed hex (or #? when unknown) unless it is a plain sRGB colour.
     pub(crate) fn data_color(&self, hex: bool) -> String {
-        todo!()
+        let mut s = self.spec();
+        if hex && !(self.color.kind == "srgb" && self.color.mods.is_empty()) {
+            if self.hex.is_empty() {
+                s.push_str(" #?");
+            } else {
+                s.push_str(" #");
+                s.push_str(&self.hex);
+            }
+        }
+        s
     }
 }
 
@@ -204,7 +232,7 @@ impl Color {
 /// displayed colours; an equation's data-ref is equation:n alone (see
 /// RenderAt).
 pub fn render(b: &Body) -> String {
-    todo!()
+    render_(b, true, "")
 }
 
 /// RenderAt is Render for the text of the address at (slide3/s17, a
@@ -212,64 +240,289 @@ pub fn render(b: &Body) -> String {
 /// are): an equation's data-ref is at/equation:n, the address SetAt and
 /// the delete list take.
 pub fn render_at(b: &Body, at: &str) -> String {
-    todo!()
+    render_(b, true, at)
 }
 
 /// Equal reports whether a and b show the same text body, colours compared
 /// as written rather than as displayed.
 pub fn equal(a: &Body, b: &Body) -> bool {
-    todo!()
+    key(a) == key(b)
 }
 
 /// key renders b without displayed colour values: two bodies with the
 /// same key show the same thing whatever the theme.
 pub(crate) fn key(b: &Body) -> String {
-    todo!()
+    render_(b, false, "")
 }
 
 /// render writes a text body as HTML, with displayed colours when hex is
 /// set and equations' data-ref under the address at.
 pub(crate) fn render_(b: &Body, hex: bool, at: &str) -> String {
-    todo!()
+    let mut w = String::new();
+    let mut list = "";
+    for p in &b.paras {
+        let (want, tag) = if p.bullet.starts_with("char:") {
+            ("ul", "li")
+        } else if p.bullet.starts_with("autonum:") {
+            ("ol", "li")
+        } else {
+            ("", "p")
+        };
+        if want != list {
+            if !list.is_empty() {
+                w.push_str(&format!("</{list}>"));
+            }
+            if !want.is_empty() {
+                w.push_str(&format!("<{want}>"));
+            }
+            list = want;
+        }
+        render_para(&mut w, p, tag, hex, at);
+    }
+    if !list.is_empty() {
+        w.push_str(&format!("</{list}>"));
+    }
+    w
 }
 
 pub(crate) static ALGN_CSS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([("ctr", "center"), ("just", "justify"), ("l", "left"), ("r", "right")]));
 
 /// paraLang is the language a paragraph's tag shows: the language of
 /// every run (line breaks aside) when they all have the same one, else "".
-pub(crate) fn para_lang(runs: &[Run]) -> String {
-    todo!()
+pub(crate) fn para_lang(runs: &[Run]) -> &str {
+    let mut lang: Option<&str> = None;
+    for r in runs {
+        if r.br || r.eq() {
+            continue;
+        }
+        match lang {
+            None => lang = Some(&r.fmt.lang),
+            Some(l) if r.fmt.lang != l => return "",
+            Some(_) => {}
+        }
+    }
+    lang.unwrap_or("")
 }
 
 /// paraStyles are the paragraph's CSS declarations, in canonical order.
 pub(crate) fn para_styles(p: &Para) -> Vec<String> {
-    todo!()
+    let mut styles = Vec::new();
+    if let Some(css) = ALGN_CSS.get(p.algn.as_str()) {
+        styles.push(format!("text-align:{css}"));
+    }
+    let f = &p.pf;
+    for (prop, v) in [
+        ("line-height", &f.ln_spc),
+        ("margin-top", &f.spc_bef),
+        ("margin-bottom", &f.spc_aft),
+        ("margin-left", &f.mar_l),
+        ("margin-right", &f.mar_r),
+        ("text-indent", &f.indent),
+        ("tab-size", &f.def_tab),
+    ] {
+        if !v.is_empty() {
+            styles.push(format!("{prop}:{v}"));
+        }
+    }
+    styles
 }
 
 /// renderPara writes one paragraph as HTML in the given tag, equations'
 /// data-ref under the address at.
 pub(crate) fn render_para(w: &mut String, p: &Para, tag: &str, hex: bool, at: &str) {
-    todo!()
+    let runs = canonical(&p.runs);
+    let lang = para_lang(&runs);
+    w.push('<');
+    w.push_str(tag);
+    let styles = para_styles(p);
+    if !styles.is_empty() {
+        w.push_str(&format!(" style=\"{}\"", attr_esc(&styles.join(";"))));
+    }
+    let mut attr = |name: &str, v: &str| w.push_str(&format!(" {name}=\"{}\"", attr_esc(v)));
+    if !p.algn.is_empty() && !ALGN_CSS.contains_key(p.algn.as_str()) {
+        attr("data-algn", &p.algn);
+    }
+    if p.lvl > 1 {
+        attr("data-level", &p.lvl.to_string());
+    }
+    if let Some(ch) = p.bullet.strip_prefix("char:") {
+        attr("data-char", ch);
+    } else if let Some(typ) = p.bullet.strip_prefix("autonum:") {
+        attr("data-type", typ);
+    } else if !p.bullet.is_empty() {
+        attr("data-bullet", &p.bullet);
+    }
+    let f = &p.pf;
+    if !f.start_at.is_empty() {
+        attr("data-start", &f.start_at);
+    }
+    if !f.bu_font.is_empty() {
+        attr("data-bu-font", &f.bu_font);
+    }
+    if !f.bu_size.is_empty() {
+        attr("data-bu-size", &f.bu_size);
+    }
+    match f.bu_clr.kind.as_str() {
+        "text" => attr("data-bu-color", "text"),
+        "solid" => attr("data-bu-color", &f.bu_clr.color.data_color(hex)),
+        _ => {}
+    }
+    if !f.tabs.is_empty() {
+        attr("data-tabs", &f.tabs);
+    }
+    if !f.dir.is_empty() {
+        attr("dir", &f.dir);
+    }
+    if !lang.is_empty() {
+        attr("lang", lang);
+    }
+    w.push('>');
+    for r in &runs {
+        if r.eq() {
+            w.push_str(&format!("<opaque data-ref=\"{}\" data-kind=\"equation\"></opaque>", attr_esc(&eq_ref(at, r))));
+            continue;
+        }
+        render_run(w, r, hex, lang);
+    }
+    w.push_str(&format!("</{tag}>"));
 }
 
 /// colorCSS writes a colour property: var(--scheme) for a plain scheme
 /// colour, else the displayed #hex (when known and hex is set) with the
 /// colour as written in the data attribute.
 pub(crate) fn color_css(prop: &str, data: &str, c: &Color, hex: bool, styles: &mut Vec<String>, attrs: &mut Vec<String>) {
-    todo!()
+    if c.plain() {
+        styles.push(format!("{prop}:var(--{})", c.color.val));
+        return;
+    }
+    if hex && !c.hex.is_empty() {
+        styles.push(format!("{prop}:#{}", c.hex));
+    }
+    attrs.push(format!("{data}=\"{}\"", attr_esc(&c.data_color(hex))));
 }
 
 /// renderRun writes a run; plang is the language its paragraph's tag
 /// shows, which the run does not repeat.
 pub(crate) fn render_run(w: &mut String, r: &Run, hex: bool, plang: &str) {
-    todo!()
+    if r.br {
+        w.push_str("<br/>");
+        return;
+    }
+    render_fmt(w, &r.text, &r.fmt, hex, plang);
+}
+
+/// render_fmt writes a text run's text with its formatting, as render_run
+/// does.
+pub(crate) fn render_fmt(w: &mut String, text: &str, f: &Fmt, hex: bool, plang: &str) {
+    let mut closes: Vec<&str> = Vec::new();
+    let mut open = |tag: &str, end: &'static str| {
+        w.push_str(tag);
+        closes.push(end);
+    };
+    let link = &f.link;
+    let a = if !link.href.is_empty() {
+        format!("<a href=\"{}\"", attr_esc(&link.href))
+    } else if !link.other.is_empty() {
+        format!("<a data-link=\"{}\"", attr_esc(&link.other))
+    } else {
+        String::new()
+    };
+    if !a.is_empty() {
+        let title = if link.title.is_empty() { String::new() } else { format!(" title=\"{}\"", attr_esc(&link.title)) };
+        open(&format!("{a}{title}>"), "</a>");
+    }
+    if f.b == "on" {
+        open("<b>", "</b>");
+    }
+    if f.i == "on" {
+        open("<i>", "</i>");
+    }
+    match f.u.as_str() {
+        "" | "none" => {}
+        "sng" => open("<u>", "</u>"),
+        u => open(&format!("<u data-u=\"{}\">", attr_esc(u)), "</u>"),
+    }
+    match f.strike.as_str() {
+        "" | "noStrike" => {}
+        "sngStrike" => open("<s>", "</s>"),
+        s => open(&format!("<s data-strike=\"{}\">", attr_esc(s)), "</s>"),
+    }
+    let (mut styles, mut attrs): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    if f.b == "off" {
+        styles.push("font-weight:normal".into());
+    }
+    if f.i == "off" {
+        styles.push("font-style:normal".into());
+    }
+    if f.u == "none" {
+        styles.push("text-decoration:none".into());
+    }
+    if !f.size.is_empty() {
+        styles.push(format!("font-size:{}pt", f.size));
+    }
+    match f.fill.kind.as_str() {
+        "solid" => color_css("color", "data-color", &f.fill.color, hex, &mut styles, &mut attrs),
+        "none" => styles.push("color:transparent".into()),
+        "" => {}
+        kind => attrs.push(format!("data-fill=\"{kind}\"")),
+    }
+    if f.has_font {
+        styles.push(format!("font-family:{}", font_css(&f.font)));
+    }
+    if !f.baseline.is_empty() {
+        styles.push(format!("vertical-align:{}", f.baseline));
+    }
+    match f.cap.as_str() {
+        "all" => styles.push("text-transform:uppercase".into()),
+        "small" => styles.push("font-variant:small-caps".into()),
+        "none" => styles.push("text-transform:none".into()),
+        _ => {}
+    }
+    if !f.spc.is_empty() {
+        styles.push(format!("letter-spacing:{}", f.spc));
+    }
+    if f.highlight.kind == "solid" {
+        color_css("background-color", "data-highlight", &f.highlight.color, hex, &mut styles, &mut attrs);
+    }
+    if f.strike == "noStrike" {
+        attrs.push("data-strike=\"noStrike\"".into());
+    }
+    if f.lang != plang {
+        attrs.push(format!("lang=\"{}\"", attr_esc(&f.lang)));
+    }
+    let txt = xml_text(text);
+    if !styles.is_empty() || !attrs.is_empty() {
+        w.push_str("<span");
+        if !styles.is_empty() {
+            w.push_str(&format!(" style=\"{}\"", attr_esc(&styles.join(";"))));
+        }
+        for a in &attrs {
+            w.push(' ');
+            w.push_str(a);
+        }
+        w.push('>');
+        w.push_str(&txt);
+        w.push_str("</span>");
+    } else {
+        w.push_str(&txt);
+    }
+    for c in closes.iter().rev() {
+        w.push_str(c);
+    }
 }
 
 /// eqRef is the data-ref of equation run r under the address at:
 /// at/equation:n, or equation:n when at is "". A run Parse read and SetAt
 /// has not resolved keeps the data-ref it was given.
 pub(crate) fn eq_ref(at: &str, r: &Run) -> String {
-    todo!()
+    if r.eq == 0 {
+        return r.ref_.clone();
+    }
+    if at.is_empty() {
+        format!("equation:{}", r.eq)
+    } else {
+        format!("{at}/equation:{}", r.eq)
+    }
 }
 
 /// fontCSS writes a typeface as a CSS font-family value: var(--mj-lt) for
@@ -277,43 +530,110 @@ pub(crate) fn eq_ref(at: &str, r: &Run) -> String {
 /// with + that no CSS variable can name ("+mj lt", a defect a file may
 /// store) is quoted too, so the value reads back as stored.
 pub(crate) fn font_css(tf: &str) -> String {
-    todo!()
+    if let Some(name) = tf.strip_prefix('+') {
+        let v = format!("var(--{name})");
+        if re_var(&v).is_some() {
+            return v;
+        }
+    }
+    format!("'{}'", css_str(tf))
 }
 
 /// canonical merges adjacent runs that show nothing but the same language
 /// and drops empty ones: HTML cannot show either boundary.
 pub(crate) fn canonical(runs: &[Run]) -> Vec<Run> {
-    todo!()
+    let mut out: Vec<Run> = Vec::with_capacity(runs.len());
+    for r in runs {
+        if !r.br && !r.eq() && r.fmt.bare() {
+            if r.text.is_empty() {
+                continue;
+            }
+            if let Some(l) = out.last_mut() {
+                if !l.br && !Run::eq(l) && l.fmt.bare() && l.fmt.lang == r.fmt.lang {
+                    l.text.push_str(&r.text);
+                    continue;
+                }
+            }
+        }
+        out.push(r.clone());
+    }
+    out
 }
 
 /// decimal writes v / 10^scale exactly, without trailing zeros.
 pub(crate) fn decimal(v: i64, scale: i64) -> String {
-    todo!()
+    let neg = v < 0;
+    let mut s = if neg { v.wrapping_neg() } else { v }.to_string();
+    let scale = scale as usize;
+    while s.len() <= scale {
+        s.insert(0, '0');
+    }
+    let (ip, fp) = s.split_at(s.len() - scale);
+    let fp = fp.trim_end_matches('0');
+    let mut out = ip.to_string();
+    if !fp.is_empty() {
+        out.push('.');
+        out.push_str(fp);
+    }
+    if neg && out != "0" {
+        out.insert(0, '-');
+    }
+    out
 }
 
 /// undecimal reads a decimal with at most scale fraction digits as an
 /// integer count of 10^-scale.
 pub(crate) fn undecimal(s: &str, scale: i64) -> Option<i64> {
-    todo!()
+    let scale = scale as usize;
+    let (neg, s) = match s.strip_prefix('-') {
+        Some(s) => (true, s),
+        None => (false, s),
+    };
+    let (ip, fp) = s.split_once('.').unwrap_or((s, ""));
+    if ip.is_empty() && fp.is_empty() || fp.len() > scale || fp.contains('.') {
+        return None;
+    }
+    if !ip.bytes().chain(fp.bytes()).all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    if ip.len() + scale > 17 {
+        return None;
+    }
+    let digits = format!("{ip}{fp:0<scale$}");
+    let v = gostd::strconv::parse_int(&digits, 10, 64).ok()?;
+    Some(if neg { -v } else { v })
 }
 
 /// xmlText escapes s for XHTML text exactly as the read model does,
 /// replacing characters XML cannot carry with U+FFFD.
 pub(crate) fn xml_text(s: &str) -> String {
-    todo!()
+    let mut b = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => b.push_str("&amp;"),
+            '<' => b.push_str("&lt;"),
+            '>' => b.push_str("&gt;"),
+            c if !ooxml_xmlscan::is_xml_char(c) => b.push('\u{fffd}'),
+            c => b.push(c),
+        }
+    }
+    b
 }
 
 /// shownText is the text as the read model shows it, before escaping.
 pub(crate) fn shown_text(s: &str) -> String {
-    todo!()
+    if ooxml_xmlscan::invalid_char_at(s) < 0 {
+        return s.to_string();
+    }
+    s.chars().map(|c| if ooxml_xmlscan::is_xml_char(c) { c } else { '\u{fffd}' }).collect()
 }
 
 /// attrEsc escapes s for a double-quoted HTML attribute value.
 pub(crate) fn attr_esc(s: &str) -> String {
-    todo!()
+    xml_text(s).replace('"', "&quot;")
 }
 
 /// cssStr escapes s for use inside a quoted CSS string.
 pub(crate) fn css_str(s: &str) -> String {
-    todo!()
+    s.replace('\\', "\\\\").replace('\'', "\\'")
 }
