@@ -19,7 +19,7 @@ pub(crate) fn same_affected(r: &ApplyResult) -> Result<()> {
     if all.is_empty() {
         return Ok(());
     }
-    let mut x = (r.snapshot.as_ref().map_or(0, Vec::len) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut x = (r.snapshot.as_ref().map_or(0, |s| s.len()) as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     let mut sets = vec![all.clone()];
     for _ in 0..4 {
         let mut set = Vec::new();

@@ -12,6 +12,31 @@ use std::rc::Rc;
 /// discarded dry run.
 pub const PREVIEW_TIME: &str = "2000-01-01T00:00:00Z";
 
+/// Known are the bytes of a file and their SHA-256.
+#[derive(Clone, Debug)]
+pub struct Known {
+    pub bytes: Rc<Vec<u8>>,
+    pub sum: [u8; 32],
+}
+
+impl Known {
+    /// of hashes bytes.
+    pub fn of(bytes: Vec<u8>) -> Known {
+        Known { sum: sha256(&bytes), bytes: Rc::new(bytes) }
+    }
+
+    /// again is Known::of of a file read again: it hashes bytes only when
+    /// they are not self's.
+    pub fn again(&self, bytes: Vec<u8>) -> Known {
+        if *self.bytes == bytes { self.clone() } else { Known::of(bytes) }
+    }
+
+    /// hash is "sha256:<hex>" of the bytes.
+    pub fn hash(&self) -> String {
+        format!("sha256:{}", gostd::hex::encode_to_string(&self.sum))
+    }
+}
+
 /// Options control a run.
 #[derive(Clone, Default)]
 pub struct Options {
@@ -31,6 +56,8 @@ pub struct Options {
     pub ids: Option<Rc<dyn ids::Source>>,
     /// View renders the report's markup (the equation converter).
     pub view: docx_view::Options,
+    /// known is the input as the caller read it, if it did.
+    pub known: Option<Known>,
     /// Input, when set, is called with the read model of the input before
     /// the operations run, for a caller that reads it too (the CLI's
     /// changed units), so the run need not keep it.
@@ -138,7 +165,7 @@ pub struct ApplyResult {
     pub hazards: Vec<Hazard>,
     /// Snapshot is the package as the plan leaves it (None when the plan
     /// changed nothing): what a commit writes.
-    pub snapshot: Option<Vec<u8>>,
+    pub snapshot: Option<Rc<Vec<u8>>>,
     /// Output is the read model of Snapshot (nil when the plan changed
     /// nothing). The CLI reads the changed units from it (and from the
     /// input's, given to Options.Input) without opening either again.
@@ -186,9 +213,13 @@ pub fn read_input(path: &str) -> Result<Vec<u8>> {
 /// the package at path. The operations' aliases are resolved in p itself,
 /// so a plan runs once.
 pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
-    let input = read_input(path)?;
-    let sum = sha256(&input);
-    let mut res = ApplyResult { source: format!("sha256:{}", gostd::hex::encode_to_string(&sum)), ..Default::default() };
+    // The run judges the bytes it read itself, whatever the caller read.
+    let read = read_input(path)?;
+    let input = match &opt.known {
+        Some(known) => known.again(read),
+        None => Known::of(read),
+    };
+    let mut res = ApplyResult { source: input.hash(), ..Default::default() };
     if p.base.0 != res.source {
         let d = Diagnostic { path: "base".into(), ..diag("source_mismatch", "plan base does not match input bytes") };
         (res.outcome, res.diagnostic) = (REJECTED, Some(d));
@@ -201,7 +232,7 @@ pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> 
             return Ok(res);
         }
     };
-    let f = fold(path, &input, sum, p, now, opt)?;
+    let f = fold(path, &input, p, now, opt)?;
     res.report = Some(f.report);
     if f.diag.is_some() {
         (res.outcome, res.diagnostic) = (REJECTED, f.diag);
@@ -255,7 +286,7 @@ pub(crate) struct Folded {
     pub(crate) paras: Vec<String>,
     pub(crate) deleted: Vec<String>,
     pub(crate) hazards: Vec<Hazard>,
-    pub(crate) snapshot: Option<Vec<u8>>,
+    pub(crate) snapshot: Option<Rc<Vec<u8>>>,
     pub(crate) aliases: BTreeMap<String, String>,
     pub(crate) output: Option<Rc<docx_model::Document>>,
     pub(crate) markup: BTreeMap<String, String>,
@@ -297,26 +328,25 @@ fn refused_by(err: &Error) -> Option<Rejection> {
 
 /// InputFacts are what the run keeps of the input's read model.
 struct InputFacts<'a> {
-    bytes: &'a [u8],
-    source: [u8; 32],
+    known: &'a Known,
     facts: DocFacts,
     /// sections are the input's section boundaries (input_sections).
     sections: HashSet<String>,
 }
 
 /// fold runs the plan's operations on a transaction over the package.
-pub(crate) fn fold(path: &str, input: &[u8], source: [u8; 32], p: docx_ops::Plan, now: Time, opt: &Options) -> Result<Folded> {
+pub(crate) fn fold(path: &str, input: &Known, p: docx_ops::Plan, now: Time, opt: &Options) -> Result<Folded> {
     // The read model's open refuses a package that is not a zip or has
     // no usable document part, in opc's words (cli.Explain), as read and
     // the other tools give them (rule R7). It
     // is read once, for everything the run needs of the input (the
     // paragraphs before the plan, the caller's own reading), and not kept
     // while the operations run.
-    let in_doc = match docx_model::open_document(input) {
+    let in_doc = match docx_model::open_hashed(&input.bytes, input.sum) {
         Ok(d) => d,
         Err(err) => return Ok(Folded::refused(empty_report(), source_invalid(&err))),
     };
-    let before = InputFacts { bytes: input, source, facts: read_facts(&in_doc), sections: input_sections(&in_doc) };
+    let before = InputFacts { known: input, facts: read_facts(&in_doc), sections: input_sections(&in_doc) };
     if let Some(f) = &opt.input {
         f(&in_doc);
     }
@@ -329,7 +359,7 @@ pub(crate) fn fold(path: &str, input: &[u8], source: [u8; 32], p: docx_ops::Plan
     let mut opened = None;
     let begun = plan::begin(
         path,
-        &mut |pkg| match docx_edit::new(pkg, docx_edit::Options { source }) {
+        &mut |pkg| match docx_edit::new(pkg, docx_edit::Options { source: input.sum }) {
             Ok(ws) => {
                 opened = Some(Ok(ws.clone()));
                 ws
@@ -384,7 +414,7 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
         }
         let mut env = Env::default();
         (env.author, env.mode, env.index, env.now) = (p.author.clone(), p.change_mode.clone(), i, now);
-        (env.source, env.plan_seed) = (input.source, plan_seed);
+        (env.source, env.plan_seed) = (input.known.sum, plan_seed);
         (env.ws, env.rev) = (Some(ws.clone()), Some(rev));
         let env = Rc::new(env);
         let name = &op.name;
@@ -469,12 +499,12 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
         let o = docx_integrity::GateOptions { mark: opt.checkpoint.clone(), sealed: true, ..Default::default() };
         let core: &dyn docx_integrity::Workspace = &**ws.core();
         let found = match &opt.gate {
-            Some(gate) => gate(input.bytes, out, core, &oplog, &o),
-            None => docx_integrity::gate_edit_with(input.bytes, out, core, &oplog, &o),
+            Some(gate) => gate(&input.known.bytes, out, core, &oplog, &o),
+            None => docx_integrity::gate_edit_with(&input.known.bytes, out, core, &oplog, &o),
         }
         .inspect_err(|err| gate_err = Some(err.clone()))?;
         f.hazards = hazards_in(&found, &changed);
-        f.snapshot = Some(out.to_vec());
+        f.snapshot = Some(Rc::new(out.to_vec()));
         Ok(plan::new_result())
     });
     if let Some(err) = gate_err {
@@ -507,12 +537,12 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
     pkg.recycle();
     // One read model of the output: the report's markup, the changed
     // paragraphs and the CLI's changed units.
-    let output = docx_model::open_document(f.snapshot.as_deref().unwrap_or_default())?;
+    let output = docx_model::open_document(&f.snapshot.clone().unwrap_or_default())?;
     let after = read_facts(&output);
     f.paragraphs = after.order.len() as i64;
     // The changed paragraphs, judged by what read shows of them, and
     // their markup, from the renders that judged them (judge).
-    f.judge(input.bytes, &output, &input.facts, &after, opt)?;
+    f.judge(input.known, &output, &input.facts, &after, opt)?;
     f.output = Some(output);
     drop_dead_paragraphs(&mut f.aliases, &after.has);
     f.deleted.extend(input_removed(&removed, &input.sections));
@@ -610,5 +640,15 @@ mod tests {
         assert!(unreadable_at("text.replace", limit.clone()).same(&limit));
         let r = refused_by(&unreadable_at("comment.add", opc::err_content_types())).expect("a refusal");
         assert_eq!((r.code.as_str(), r.msg.as_str()), ("unreadable_target", "comment.add must add a part, but the package's content types cannot register it"));
+    }
+
+    /// A file read again has the hash of the bytes read then.
+    #[test]
+    fn a_changed_file_is_hashed_again() {
+        let known = Known::of(b"one".to_vec());
+        assert_eq!(known.hash(), cli::hash(b"one"));
+        assert!(Rc::ptr_eq(&known.again(b"one".to_vec()).bytes, &known.bytes));
+        let other = known.again(b"two".to_vec());
+        assert_eq!((other.hash(), &**other.bytes), (cli::hash(b"two"), &b"two"[..]));
     }
 }

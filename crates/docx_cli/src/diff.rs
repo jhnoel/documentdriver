@@ -61,12 +61,12 @@ impl Unchanged {
 /// parts compare by their bytes. A part in listed (keys from opc.PartKey,
 /// the parts a plan says it changed) whose bytes cannot be read counts as
 /// differing; any other unreadable part is an error.
-pub(crate) fn part_changes(a: &[u8], b: Option<&[u8]>, listed: &HashSet<String>) -> gostd::Result<(Vec<String>, i64)> {
-    let pa = opc::open_bytes(a, opc::default_limits())?;
+pub(crate) fn part_changes(a: &Rc<Vec<u8>>, b: Option<&Rc<Vec<u8>>>, listed: &HashSet<String>) -> gostd::Result<(Vec<String>, i64)> {
+    let pa = opc::open_shared(a, opc::default_limits())?;
     let Some(b) = b else {
         return Ok((Vec::new(), pa.names().len() as i64));
     };
-    let pb = opc::open_bytes(b, opc::default_limits())?;
+    let pb = opc::open_shared(b, opc::default_limits())?;
     let (mut differ, mut same) = (Vec::new(), 0);
     let mut seen = HashSet::new();
     for name in pb.names() {
@@ -103,7 +103,7 @@ pub(crate) fn same_part(a: &Rc<opc::Package>, b: &Rc<opc::Package>, name: &str) 
 /// the identical ones into kept. A part that differs but is not in listed
 /// (the parts the plan changed) is a broken promise: the run is refused
 /// with internal rather than reported as if nothing else changed.
-pub(crate) fn check_parts(input: &[u8], output: Option<&[u8]>, listed: &[String], kept: &mut Unchanged) -> gostd::Result<()> {
+pub(crate) fn check_parts(input: &Rc<Vec<u8>>, output: Option<&Rc<Vec<u8>>>, listed: &[String], kept: &mut Unchanged) -> gostd::Result<()> {
     let keys: HashSet<String> = listed.iter().map(|l| opc::part_key(l)).collect();
     let (differ, same) = part_changes(input, output, &keys).map_err(|err| cli::err!(cli::CODE_INTERNAL, "", "compare the output with the input: {err}"))?;
     if let Some(d) = differ.iter().find(|d| !keys.contains(&opc::part_key(d))) {
