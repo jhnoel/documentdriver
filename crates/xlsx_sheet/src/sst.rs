@@ -92,7 +92,8 @@ impl SST {
             // dummy frame stands for the seeded root at depth 1 (it is
             // never popped: the decoder is discarded with the seed).
             d.ns = self.root_ns.clone();
-            d.frames.push(Frame { local: "_", main: true, skipped: false, ..Default::default() });
+            let default_main = d.ns.lookup("").is_some_and(xlsx_sml::is_main);
+            d.frames.push(Frame { local: "_", main: true, skipped: false, default_main });
             self.fed.set(self.fed.get() + item.len() as i64);
             ooxml_tree::scan_borrowed(item, &mut d)
         } else {
@@ -154,8 +155,9 @@ impl<'a> ScanVisitor<'a> for SstIndexer<'a> {
     fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
-        let main = xlsx_sml::is_main(self.ns.space(n));
-        self.frames.push(Frame { local, main, skipped: false, ..Default::default() });
+        let outer = self.frames.last().map(|parent| parent.default_main);
+        let (main, default_main) = xlsx_sml::main_scope(&self.ns, n, outer, xlsx_sml::is_main);
+        self.frames.push(Frame { local, main, skipped: false, default_main });
         let d = self.frames.len();
         if self.skip > 0 {
             self.skip += 1;
@@ -247,8 +249,9 @@ impl<'a> ScanVisitor<'a> for SiDecoder<'_, 'a> {
     fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
-        let main = xlsx_sml::is_main(self.ns.space(n));
-        self.frames.push(Frame { local, main, skipped: false, ..Default::default() });
+        let outer = self.frames.last().map(|parent| parent.default_main);
+        let (main, default_main) = xlsx_sml::main_scope(&self.ns, n, outer, xlsx_sml::is_main);
+        self.frames.push(Frame { local, main, skipped: false, default_main });
         let k = self.frames.len();
         if self.skip > 0 {
             self.skip += 1;
