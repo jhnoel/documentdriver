@@ -491,8 +491,10 @@ impl Reviser {
                 // order the handles were first used.
                 let scope = docx_model::child_w(root, "body").unwrap_or(root);
                 for (h, nodes) in by_handle(entries.into_iter().map(|a| (a.h, a.n))) {
-                    let sel: HashSet<Node> = nodes.into_iter().collect();
+                    let among: Rc<[Node]> = nodes.into();
+                    let sel: HashSet<Node> = among.iter().copied().collect();
                     let o = Options {
+                        among: Some(among),
                         accept: true,
                         select: Some(Rc::new(move |n| sel.contains(&n))),
                         join: self.join.borrow().clone(),
@@ -583,7 +585,10 @@ pub(crate) fn revision_ids(root: Node, mine: &dyn Fn(Node) -> bool) -> (u64, Vec
     let mut seen = 0;
     root.walk(&mut |n| {
         seen += 1;
-        if mine(n) {
+        if !n.has_attrs() {
+            // Every revision counted or numbered has attributes: an
+            // authored one its placeholder id at least.
+        } else if mine(n) {
             ordered.push(n);
         } else if is_revision_id_tag(n)
             && let Some(v) = docx_model::parse_u64(&docx_model::attr_or(n, "id"))

@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::Kind;
 use ooxml_tree::Node;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 
 /// Options say what Settle settles and how.
@@ -40,6 +40,10 @@ pub struct Options {
     /// (paragraph.delete's adopted mark, ruling B37) can empty properties
     /// the input held, which direct mode never writes (R9).
     pub drop_emptied_record_props: bool,
+    /// among, when set, are nodes that include every revision select picks:
+    /// settling then visits only the children of the scope that hold one,
+    /// so an operation costs what it changed and not the document.
+    pub among: Option<Rc<[Node]>>,
 }
 
 /// Scope is what Settle settles in a part: its w:body, or its root element
@@ -67,6 +71,8 @@ pub(crate) struct Settler {
     pub(crate) h: Rc<ooxml_edit::Handle>,
     pub(crate) accept: bool,
     pub(crate) sel: Option<Rc<dyn Fn(Node) -> bool>>,
+    /// among is Options.among.
+    pub(crate) among: Option<Rc<[Node]>>,
     pub(crate) moved: Option<Rc<dyn Fn(Node, Node)>>,
     pub(crate) join: Option<Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>>,
     pub(crate) count: i64,
@@ -101,6 +107,7 @@ impl Settler {
             h: h.clone(),
             accept: o.accept,
             sel: o.select.clone(),
+            among: o.among.clone(),
             moved: o.moved.clone(),
             join: o.join.clone(),
             count: 0,
@@ -118,6 +125,35 @@ impl Settler {
     /// picked reports whether this settler selects node n.
     pub(crate) fn picked(&self, n: Node) -> bool {
         self.sel.as_ref().is_none_or(|sel| sel(n))
+    }
+
+    /// regions are the subtrees of scope a pass visits, in document order:
+    /// scope itself, or its children that hold a node of among. A join
+    /// moves content between them, so each pass asks again.
+    pub(crate) fn regions(&self, scope: Node) -> Vec<Node> {
+        let Some(among) = &self.among else {
+            return vec![scope];
+        };
+        let child_of_scope = |&n: &Node| std::iter::successors(Some(n), |n| n.parent()).find(|n| n.parent() == Some(scope));
+        let held: HashSet<Node> = among.iter().filter_map(child_of_scope).collect();
+        match held.len() {
+            0 | 1 => held.into_iter().collect(),
+            _ => scope.children_seq().filter(|c| held.contains(c)).collect(),
+        }
+    }
+
+    /// paragraphs are the story paragraphs of the regions of scope.
+    fn paragraphs(&self, scope: Node) -> Vec<Node> {
+        let mut out = Vec::new();
+        for region in self.regions(scope) {
+            if region != scope && docx_model::is_w(region, "p") {
+                out.push(region);
+                continue;
+            }
+            let container = if region != scope && docx_model::is_local(region, "AlternateContent") { docx_model::alternate_content_branch(region) } else { Some(region) };
+            out.extend(container.into_iter().flat_map(docx_model::paragraphs_in).map(|p| p.node));
+        }
+        out
     }
 
     /// remove removes element n; whitespace text is left where it is.
@@ -181,12 +217,18 @@ pub(crate) fn ancestor(n: Node, local: &str) -> Option<Node> {
 
 /// firstDescendant returns scope's first descendant satisfying keep, or nil.
 pub(crate) fn first_descendant(scope: Node, keep: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
+    first_in(scope, &mut |n| n != scope && keep(n))
+}
+
+/// first_in returns the first node of region, itself included, satisfying
+/// keep, or nil.
+fn first_in(region: Node, keep: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
     let mut found = None;
-    scope.walk(&mut |n| {
+    region.walk(&mut |n| {
         if found.is_some() {
             return false;
         }
-        if n != scope && keep(n) {
+        if keep(n) {
             found = Some(n);
             return false;
         }
@@ -200,13 +242,23 @@ impl Settler {
     /// rejected insertion or an accepted deletion (and its table with its last
     /// row), otherwise only the marker does.
     pub(crate) fn rows(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        while let Some(row) =
-            first_descendant(scope, &mut |n| docx_model::is_w(n, "tr") && docx_model::row_revision(n).is_some_and(|m| self.picked(m)))
-        {
-            self.count += 1;
-            self.resolve_row(row)?;
+        for region in self.regions(scope) {
+            while let Some(row) = self.first_of(region, scope, &mut |n| docx_model::is_w(n, "tr") && docx_model::row_revision(n).is_some_and(|m| self.picked(m)))
+            {
+                self.count += 1;
+                self.resolve_row(row)?;
+            }
         }
         Ok(())
+    }
+
+    /// first_of returns the first node satisfying keep in region (one of
+    /// regions(scope)), or nil when region has left scope.
+    fn first_of(&self, region: Node, scope: Node, keep: &mut dyn FnMut(Node) -> bool) -> Option<Node> {
+        if region != scope && region.parent() != Some(scope) {
+            return None;
+        }
+        first_in(region, &mut |n| n != scope && keep(n))
     }
 
     /// resolveRow settles one row revision, removing the row or its marker.
@@ -244,8 +296,8 @@ impl Settler {
     /// others go with their content. Resolving a wrapper never adds one before
     /// it, so the scan resumes at the paragraph that held it.
     pub(crate) fn content(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        for p in docx_model::paragraphs_in(scope) {
-            while let Some(w) = self.first_wrapper(p.node) {
+        for p in self.paragraphs(scope) {
+            while let Some(w) = self.first_wrapper(p) {
                 self.count += 1;
                 self.note_move(w);
                 self.resolve_content(w)?;
@@ -283,9 +335,7 @@ impl Settler {
     /// front of the next paragraph, whose mark and identity win; a rejected
     /// inserted paragraph with nothing to join goes.
     pub(crate) fn marks(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        let paras = docx_model::paragraphs_in(scope);
-        for para in paras.into_iter().rev() {
-            let p = para.node;
+        for p in self.paragraphs(scope).into_iter().rev() {
             while p.parent().is_some() {
                 let mark = docx_model::paragraph_mark_del(p)
                     .filter(|&m| self.picked(m))
@@ -378,17 +428,19 @@ impl Settler {
     /// marker sits in the cell's w:tcPr, and the cell goes on a rejected
     /// insertion or an accepted deletion.
     pub(crate) fn cells(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        while let Some(m) = first_descendant(scope, &mut |n| {
-            (docx_model::is_w(n, "cellIns") || docx_model::is_w(n, "cellDel")) && docx_model::is_w(n.parent(), "tcPr") && self.picked(n)
-        }) {
-            self.count += 1;
-            if self.accept != docx_model::is_w(m, "cellDel") {
-                self.remove(m)?;
-                continue;
-            }
-            match m.parent().and_then(|tcpr| tcpr.parent()) {
-                Some(cell) => self.remove_cell(cell)?,
-                None => self.remove(m)?,
+        for region in self.regions(scope) {
+            while let Some(m) = self.first_of(region, scope, &mut |n| {
+                (docx_model::is_w(n, "cellIns") || docx_model::is_w(n, "cellDel")) && docx_model::is_w(n.parent(), "tcPr") && self.picked(n)
+            }) {
+                self.count += 1;
+                if self.accept != docx_model::is_w(m, "cellDel") {
+                    self.remove(m)?;
+                    continue;
+                }
+                match m.parent().and_then(|tcpr| tcpr.parent()) {
+                    Some(cell) => self.remove_cell(cell)?,
+                    None => self.remove(m)?,
+                }
             }
         }
         Ok(())
@@ -518,6 +570,9 @@ impl Settler {
     /// moveMarkers removes move range markers: all of them when everything is
     /// settled, else those of the settled moves.
     pub(crate) fn move_markers(&self, scope: Node) -> std::result::Result<(), gostd::Error> {
+        if self.sel.is_some() && self.moves.is_empty() {
+            return Ok(());
+        }
         let markers = docx_model::descendants(scope, &mut |n| {
             is_any_w(n, MOVE_RANGE_MARKERS)
                 && (self.sel.is_none() || docx_model::attr(n, "id").is_some_and(|id| self.moves.contains::<str>(id.as_ref())))
@@ -546,6 +601,46 @@ mod tests {
         let x = parse(body);
         settle(&private(&x), scope(&x), &Options { accept, drop_emptied_links, ..Options::default() }).unwrap();
         body_of(&x)
+    }
+
+    /// Settling only the blocks that hold the selected revisions gives what
+    /// visiting the whole scope gives: joins across blocks, rows, cells,
+    /// records, a cut field and a fallback branch.
+    #[test]
+    fn among_settles_as_the_whole_scope() {
+        let mark = |tag: &str, id: u32| format!(r#"<w:pPr><w:rPr><w:{tag} w:id="{id}"/></w:rPr></w:pPr>"#);
+        let cell = |pr: &str, text: &str| format!("<w:tc><w:tcPr>{pr}</w:tcPr><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:tc>");
+        let body = [
+            format!(r#"<w:p>{}<w:ins w:id="2"><w:r><w:t>a</w:t></w:r></w:ins></w:p>"#, mark("del", 1)),
+            format!(r#"<w:p>{}<w:r><w:rPr><w:b/><w:rPrChange w:id="4"><w:rPr/></w:rPrChange></w:rPr><w:t>b</w:t></w:r></w:p>"#, mark("ins", 3)),
+            r#"<w:p><w:r><w:t>untouched</w:t></w:r></w:p>"#.into(),
+            r#"<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:del w:id="5"><w:r><w:instrText>PAGE</w:instrText><w:fldChar w:fldCharType="separate"/></w:r></w:del></w:p><w:p><w:r><w:t>1</w:t><w:fldChar w:fldCharType="end"/></w:r></w:p>"#.into(),
+            format!(r#"<w:tbl><w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid><w:tr><w:trPr><w:del w:id="6"/></w:trPr>{0}{0}</w:tr><w:tr>{1}{0}</w:tr></w:tbl>"#, cell("", "c"), cell(r#"<w:cellDel w:id="7"/>"#, "d")),
+            format!(r#"<w:tbl><w:tr><w:trPr><w:ins w:id="8"/></w:trPr>{}</w:tr></w:tbl>"#, cell(r#"<w:cellIns w:id="9"/>"#, "e")),
+            r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Fallback><w:p><w:del w:id="10"><w:r><w:t>f</w:t></w:r></w:del></w:p></mc:Fallback></mc:AlternateContent>"#.into(),
+            r#"<w:p><w:moveTo w:id="11"><w:r><w:t>g</w:t></w:r></w:moveTo><w:moveToRangeEnd w:id="11"/></w:p>"#.into(),
+            r#"<w:sectPr><w:pgSz w:w="2"/><w:sectPrChange w:id="12"><w:sectPr><w:pgSz w:w="1"/></w:sectPr></w:sectPrChange></w:sectPr>"#.into(),
+        ]
+        .concat();
+        // Each subset of the twelve revisions, as a bit mask.
+        for picks in 0..1u32 << 12 {
+            let [whole, narrowed] = [false, true].map(|narrow| {
+                let x = parse(&body);
+                let id = |n: Node| docx_model::attr(n, "id").and_then(|v| v.parse::<u32>().ok());
+                let picked = docx_model::descendants(x.body().unwrap(), &mut |n| !docx_model::is_w(n, "moveToRangeEnd") && id(n).is_some_and(|id| picks >> (id - 1) & 1 == 1));
+                let sel: HashSet<Node> = picked.iter().copied().collect();
+                let o = Options {
+                    accept: picks % 3 != 0,
+                    drop_emptied_record_props: true,
+                    select: Some(Rc::new(move |n| sel.contains(&n))),
+                    among: narrow.then(|| picked.into()),
+                    ..Options::default()
+                };
+                let settled = settle(&private(&x), scope(&x), &o).map_err(|e| e.to_string());
+                (settled, body_of(&x))
+            });
+            assert_eq!(whole, narrowed, "picks {picks:012b}");
+        }
     }
 
     #[test]

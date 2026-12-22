@@ -66,11 +66,15 @@ impl Settler {
     /// record out of a snapshot (an rPrChange in a pPrChange's snapshot), which
     /// the scan then meets.
     pub(crate) fn properties(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        let mut from = scope;
-        while let Some(r) = next_record(from, scope, &mut |n| self.picked(n)) {
-            from = r.parent().and_then(|p| p.parent()).unwrap_or(scope);
-            self.resolve_property(r)?;
-            self.count += 1;
+        for region in self.regions(scope) {
+            let mut from = region;
+            while let Some(r) = next_record(from, region, &mut |n| self.picked(n)) {
+                // A record in the region's own container is a grandchild of
+                // scope: the scan stays in the region.
+                from = r.parent().filter(|&p| p != region).and_then(|p| p.parent()).unwrap_or(region);
+                self.resolve_property(r)?;
+                self.count += 1;
+            }
         }
         Ok(())
     }
