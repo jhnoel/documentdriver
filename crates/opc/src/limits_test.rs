@@ -3,8 +3,9 @@ use crate::*;
 use gostd::zip::{self, DEFLATE, STORE};
 use gostd::{Error, Result};
 use std::fs;
+use std::io::Write;
 
-fn zip_file(ms: &[(&str, &[u8], u16)]) -> String {
+pub(crate) fn zip_file(ms: &[(&str, &[u8], u16)]) -> String {
     temp_file("limits.pptx", &plain_zip(ms))
 }
 
@@ -68,6 +69,25 @@ fn ratio() {
     // A generous limit reads it.
     let p = open_limits(&path, Limits { max_ratio: 2000, ..Limits::default() });
     assert_eq!(read_part(&p, "zeros.bin").unwrap().len(), zeros.len());
+}
+
+/// Near the ratio the compressed bytes are counted as Go's decoder takes
+/// them, to the byte: the message shows them, and they decide.
+#[test]
+fn ratio_is_counted_exactly() {
+    let mut w = gostd::flate::Writer::new(Vec::new(), 9).unwrap();
+    w.write_all(&vec![b' '; 1 << 20]).unwrap();
+    w.sync_flush().unwrap();
+    let body = w.into_inner().repeat(8);
+    let mut zw = zip::Writer::new(Vec::new());
+    add_raw(&mut zw, "a.xml", DEFLATE, &body, 0, 1);
+    zw.close().unwrap();
+    let zip = zw.into_inner();
+    let p = open_bytes(&zip, Limits::default()).unwrap();
+    want_limit(read_part(&p, "a.xml"), "more than 1000:1 (1048576 bytes from 1033)");
+    // 1048576 bytes from 1033 are not more than 1016:1, and it never gets worse.
+    let p = open_bytes(&zip, Limits { max_ratio: 1016, ..Limits::default() }).unwrap();
+    assert!(!read_part(&p, "a.xml").unwrap_err().is(&err_limit()));
 }
 
 /// The bytes read count, not the size the directory declares: a bomb that

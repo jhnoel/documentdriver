@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::flate::{Decoder, err_eof};
+use gostd::flate::{Decoder, Exact, err_eof};
 use gostd::hash::Crc32;
 use gostd::zip::{self, File};
 use gostd::{Error, Result};
@@ -159,7 +159,7 @@ impl Budget {
     /// size and CRC-32 as read does, without holding the whole member.
     pub(crate) fn stream(&self, f: &File, w: &mut dyn Write) -> Result<()> {
         let raw = f.open_raw()?;
-        let mut lr = LimitReader { b: self, n: 0, crc: Crc32::new() };
+        let mut lr = LimitReader { b: self, n: 0, crc: Crc32::new(), before: 0, ratio_passed: false };
         match f.method {
             zip::STORE => {
                 let mut rest = raw;
@@ -231,6 +231,10 @@ struct LimitReader<'a> {
     b: &'a Budget,
     n: i64,
     crc: Crc32,
+    /// what the member had consumed at the count before
+    before: usize,
+    /// the whole member stays within the ratio
+    ratio_passed: bool,
 }
 
 impl LimitReader<'_> {
@@ -243,8 +247,8 @@ impl LimitReader<'_> {
     }
 
     /// count adds n bytes, just decompressed, to what was read, enforcing
-    /// the part, total and ratio limits; consumed is how many compressed
-    /// bytes the member took so far.
+    /// the part and total limits; consumed is how many compressed bytes the
+    /// member took so far.
     fn count(&mut self, n: usize, consumed: usize) -> Result<()> {
         let lim = self.b.limits;
         self.n += n as i64;
@@ -255,8 +259,30 @@ impl LimitReader<'_> {
         if self.b.used.get() > lim.max_total_size {
             return Err(over_total(lim.max_total_size));
         }
-        if self.n >= lim.ratio_min_size && self.n > lim.max_ratio.saturating_mul((consumed as i64).max(1)) {
-            return Err(limit(format!("part decompresses at more than {}:1 ({} bytes from {consumed})", lim.max_ratio, self.n)));
+        self.before = consumed;
+        Ok(())
+    }
+
+    /// check_ratio decompresses raw from its start, counting the compressed
+    /// bytes exactly as each portion takes them, and gives the error when
+    /// that passes the ratio before anything else stops it.
+    fn check_ratio(&mut self, raw: &[u8]) -> Result<()> {
+        let lim = self.b.limits;
+        let used = self.b.used.get() - self.n;
+        let most = lim.max_part_size.min(lim.max_total_size - used);
+        let mut d = Exact::new();
+        let mut n = 0;
+        while n <= most {
+            let (p, err) = d.next_portion(raw, (most - n).saturating_add(1).clamp(0, CHUNK) as usize);
+            n += p.len() as i64;
+            let consumed = d.consumed() as i64;
+            if n <= most && n >= lim.ratio_min_size && n > lim.max_ratio.saturating_mul(consumed.max(1)) {
+                self.b.used.set(used + n);
+                return Err(limit(format!("part decompresses at more than {}:1 ({n} bytes from {consumed})", lim.max_ratio)));
+            }
+            if err.is_some() {
+                break;
+            }
         }
         Ok(())
     }
@@ -277,7 +303,17 @@ impl LimitReader<'_> {
                 self.crc.write(p);
                 w.write_all(p)?;
             }
+            let before = self.before as i64 - 1;
             self.count(n, fr.consumed())?;
+            // The decoder reads ahead of what it hands out, but had read no
+            // further than this: near the ratio, count exactly.
+            // An error can come up to a window of output early.
+            let lim = self.b.limits;
+            let n = if err.is_some() { self.n + CHUNK } else { self.n };
+            if !self.ratio_passed && n >= lim.ratio_min_size && n > lim.max_ratio.saturating_mul(before.max(1)) {
+                self.check_ratio(raw)?;
+                self.ratio_passed = true;
+            }
             match err {
                 Some(e) if e.same(&err_eof()) => return Ok(()),
                 Some(e) => return Err(e),

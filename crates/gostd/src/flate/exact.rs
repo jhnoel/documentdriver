@@ -1,7 +1,8 @@
 //! Go's DEFLATE decoder (inflate.go and dict_decoder.go), kept exact and
 //! plain. miniz_oxide decodes everything; this one runs only when that
 //! refuses a stream, to word the error and place its offset as Go does,
-//! and in the tests that compare the two.
+//! when a caller needs the exact count of the input consumed, and in the
+//! tests that compare the two.
 use super::{CorruptInputError, err_eof, err_unexpected_eof};
 use crate::Error;
 
@@ -197,7 +198,7 @@ enum Codes {
 }
 
 /// Go's decompressor. Every call gets the whole compressed data again.
-pub(super) struct Exact {
+pub struct Exact {
     pos: usize,
     b: u64,
     nb: u32,
@@ -221,7 +222,7 @@ pub(super) struct Exact {
 
 impl Exact {
     /// A decoder at the start of a stream.
-    pub(super) fn new() -> Exact {
+    pub fn new() -> Exact {
         let mut lit = [8u8; 288];
         lit[144..256].fill(9);
         lit[256..280].fill(7);
@@ -252,13 +253,13 @@ impl Exact {
     }
 
     /// The number of input bytes read, exactly those Go would have read.
-    pub(super) fn consumed(&self) -> usize {
+    pub fn consumed(&self) -> usize {
         self.pos
     }
 
     /// The next at most `max` bytes, Go's `Read`: bytes and an error may
     /// come together, and the end is [`err_eof`].
-    pub(super) fn next_portion(&mut self, input: &[u8], max: usize) -> (&[u8], Option<Error>) {
+    pub fn next_portion(&mut self, input: &[u8], max: usize) -> (&[u8], Option<Error>) {
         loop {
             let (start, end) = self.to_read;
             if start < end {
