@@ -100,10 +100,7 @@ pub(crate) fn amend_rejection(err: gostd::Error, f: impl FnOnce(&mut Rejection))
 /// withMatches sets the number of matches on err, an ambiguous
 /// refusal, and returns it; any other error is returned unchanged.
 pub(crate) fn with_matches(err: gostd::Error, n: i64) -> gostd::Error {
-    match err.downcast_ref::<Rejection>() {
-        Some(r) => Rejection { matches: n, ..r.clone() }.into(),
-        None => err,
-    }
+    amend_rejection(err, |r| r.matches = n)
 }
 
 /// IsRejection reports whether err is an operation's refusal rather than
