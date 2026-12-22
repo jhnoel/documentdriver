@@ -72,7 +72,7 @@ pub(crate) fn merge_o_math_paras(run: Vec<Atom>) -> gostd::Result<Atom> {
             if !c.is(OMML_NAMESPACE, "oMath") || c.prefix() != "m" {
                 return Err(err_block_omml());
             }
-            omml.push_str(&c.raw_string());
+            omml.push_str(c.raw_string());
         }
         if i > 0 {
             latex.push_str(r" \\ ");
