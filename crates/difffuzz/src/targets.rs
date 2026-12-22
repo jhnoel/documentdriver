@@ -10,7 +10,10 @@ type Result<T> = gostd::Result<T>;
 const MAX_OUTPUT: usize = 4 << 20;
 
 /// The targets, by name.
-pub const NAMES: &[&str] = &["xml", "scan", "lex", "codec", "zip", "inflate", "deflate", "image", "html", "strict", "htmldoc"];
+pub const NAMES: &[&str] = &[
+    "xml", "scan", "lex", "codec", "zip", "inflate", "deflate", "image", "html", "strict",
+    "htmldoc", "xlsxfind",
+];
 
 /// Runs one target on `b` and renders what came of it.
 pub fn outcome(name: &str, b: &[u8]) -> Vec<u8> {
@@ -27,6 +30,7 @@ pub fn outcome(name: &str, b: &[u8]) -> Vec<u8> {
             "image" => run_image(b, &mut w),
             "html" => run_html(b, &mut w, false, false),
             "strict" => run_html(b, &mut w, false, true),
+            "xlsxfind" => run_xlsx_find(b, &mut w),
             _ => run_html(b, &mut w, true, false),
         };
         if let Err(e) = done {
@@ -35,7 +39,10 @@ pub fn outcome(name: &str, b: &[u8]) -> Vec<u8> {
         w
     });
     std::panic::catch_unwind(run).unwrap_or_else(|p| {
-        let text = p.downcast_ref::<String>().map(String::as_str).or(p.downcast_ref::<&str>().copied());
+        let text = p
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or(p.downcast_ref::<&str>().copied());
         format!("panic: {}", text.unwrap_or("?")).into_bytes()
     })
 }
@@ -57,7 +64,10 @@ fn run_xml(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
     doc.node().walk(&mut |n| {
         dump_node(w, n);
         if n.kind() == Kind::ElementNode {
-            put(w, format_args!(" ns={} children={}", n.space(), n.children().len()));
+            put(
+                w,
+                format_args!(" ns={} children={}", n.space(), n.children().len()),
+            );
             elements.push(n);
         }
         w.push(b'\n');
@@ -120,7 +130,10 @@ fn run_lex(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
     let mut i = 0;
     while i < src.len() as i64 {
         let t = ooxml_xmlscan::next(src, i)?;
-        put(w, format_args!("{} {} {} {}", t.kind.string(), t.start, t.end, t.name(src)));
+        put(
+            w,
+            format_args!("{} {} {} {}", t.kind.string(), t.start, t.end, t.name(src)),
+        );
         if t.is_element() {
             for a in ooxml_xmlscan::attrs(src, t) {
                 put(w, format_args!(" {}={}", a.name(src), a.value(src)));
@@ -147,20 +160,43 @@ fn text(b: &[u8]) -> &str {
 fn run_codec(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
     use ooxml_xmlscan::*;
     let s = text(b);
-    for v in [decode_text(s), decode_attr(s), escape_text(s), escape_attr(s, b'"'), escape_attr(s, b'\''), escape_attr_minimal(s, b'"')] {
+    for v in [
+        decode_text(s),
+        decode_attr(s),
+        escape_text(s),
+        escape_attr(s, b'"'),
+        escape_attr(s, b'\''),
+        escape_attr_minimal(s, b'"'),
+    ] {
         w.extend_from_slice(v.as_bytes());
         w.push(b'\n');
     }
-    put(w, format_args!("{} {} {}\n", invalid_char_at(s), valid_name(s), valid_q_name(s)));
+    put(
+        w,
+        format_args!(
+            "{} {} {}\n",
+            invalid_char_at(s),
+            valid_name(s),
+            valid_q_name(s)
+        ),
+    );
     Ok(())
 }
 
 fn run_zip(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
-    let limits = opc::Limits { max_part_size: MAX_OUTPUT as i64 / 4, max_total_size: MAX_OUTPUT as i64, max_entries: 1000, ..Default::default() };
+    let limits = opc::Limits {
+        max_part_size: MAX_OUTPUT as i64 / 4,
+        max_total_size: MAX_OUTPUT as i64,
+        max_entries: 1000,
+        ..Default::default()
+    };
     let p = opc::open_bytes(b, limits)?;
     for name in p.names() {
         let part = p.part(&name);
-        let data = part.as_ref().map_err(Clone::clone).and_then(|part| part.original());
+        let data = part
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|part| part.original());
         let (part, data) = match (part, data) {
             (Ok(part), Ok(data)) => (part, data),
             (_, Err(e)) | (Err(e), _) => {
@@ -168,7 +204,10 @@ fn run_zip(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
                 continue;
             }
         };
-        put(w, format_args!("{name} {} {:x}\n", data.len(), gostd::hash::fnv64a(&data)));
+        put(
+            w,
+            format_args!("{name} {} {:x}\n", data.len(), gostd::hash::fnv64a(&data)),
+        );
         match part.content_type() {
             Err(e) => put(w, format_args!(" type: {e}\n")),
             Ok(ct) => put(w, format_args!(" type {ct}\n")),
@@ -193,7 +232,10 @@ fn run_zip(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
     }
     let mut out = Vec::new();
     p.write_zip(&mut out)?;
-    put(w, format_args!("archive {} {:x}", out.len(), gostd::hash::fnv64a(&out)));
+    put(
+        w,
+        format_args!("archive {} {:x}", out.len(), gostd::hash::fnv64a(&out)),
+    );
     Ok(())
 }
 
@@ -251,16 +293,78 @@ fn run_image(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
             }
         }
     }
-    put(w, format_args!("{} {} {} {} {:x}", r.min.x, r.min.y, r.max.x, r.max.y, gostd::hash::fnv64a(&pix)));
+    put(
+        w,
+        format_args!(
+            "{} {} {} {} {:x}",
+            r.min.x,
+            r.min.y,
+            r.max.x,
+            r.max.y,
+            gostd::hash::fnv64a(&pix)
+        ),
+    );
     Ok(())
 }
 
 fn run_html(b: &[u8], w: &mut Vec<u8>, document: bool, strict: bool) -> Result<()> {
-    let n = htmlx::parse_html(text(b), &htmlx::Options { document, strict, ..Default::default() })?;
+    let n = htmlx::parse_html(
+        text(b),
+        &htmlx::Options {
+            document,
+            strict,
+            ..Default::default()
+        },
+    )?;
     w.extend_from_slice(htmlx::dump(&n).as_bytes());
     offsets(w, &n);
     Ok(())
 }
+
+/// Searches a workbook of one sheet. The input is a line of flags ("i"
+/// ignores case, "f" searches formulas), a line with the query, and the
+/// content of sheetData.
+fn run_xlsx_find(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
+    let mut lines = text(b).splitn(3, '\n');
+    let (flags, query, rows) = (
+        lines.next().unwrap_or(""),
+        lines.next().unwrap_or(""),
+        lines.next().unwrap_or(""),
+    );
+    let members: Vec<_> = WORKBOOK
+        .split("\n== ")
+        .filter_map(|part| part.split_once('\n'))
+        .map(|(name, body)| opc::ZipMember {
+            name: name.into(),
+            body: body.replace("ROWS", rows),
+        })
+        .collect();
+    let req = xlsx_read::FindRequest {
+        query: query.into(),
+        ignore_case: flags.contains('i'),
+        view: if flags.contains('f') {
+            xlsx_model::VIEW_FORMULAS
+        } else {
+            xlsx_model::VIEW_VALUES
+        },
+        ..Default::default()
+    };
+    let res = xlsx_read::find(&opc::build_zip(&members)?, &req, &Default::default())?;
+    for m in &res.matches {
+        put(
+            w,
+            format_args!("{} {}\n", m.cell, String::from_utf8_lossy(&m.value.0)),
+        );
+    }
+    for n in &res.notes {
+        put(w, format_args!("note {}: {}\n", n.at, n.reason));
+    }
+    Ok(())
+}
+
+/// The workbook run_xlsx_find puts its rows in: a line "== name" before each
+/// part.
+const WORKBOOK: &str = include_str!("../../../tools/difffuzz/_overlay/workbook.txt");
 
 /// Writes the source offsets of a tree; the parser bounds its depth.
 fn offsets(w: &mut Vec<u8>, n: &htmlx::Node) {
