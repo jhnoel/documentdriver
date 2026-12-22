@@ -265,7 +265,7 @@ func runZip(b []byte, w *bytes.Buffer) error {
 	if err := p.WriteZip(&out); err != nil {
 		return err
 	}
-	w.Write(out.Bytes())
+	fmt.Fprintf(w, "archive %d %x", out.Len(), sum(out.Bytes()))
 	return nil
 }
 
