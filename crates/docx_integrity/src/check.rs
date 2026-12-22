@@ -469,6 +469,9 @@ impl Pkg {
         let mut faults = Vec::new();
         // Prefix lists must name declared prefixes, on the raw tree.
         for n in d.elements() {
+            if n.w && n.attributes.is_empty() {
+                continue;
+            }
             for name in ["Ignorable", "MustUnderstand", "ProcessContent"] {
                 let Some(list) = n.attr(MC_NS, name) else { continue };
                 for entry in strings::fields(list) {
@@ -502,12 +505,18 @@ impl Pkg {
         if let Some(root) = d.at(0).filter(|root| root.ns == W_NS) {
             let mut ignorable = HashSet::new();
             for n in visible(&root) {
+                if n.attributes.is_empty() {
+                    continue;
+                }
                 for prefix in strings::fields(n.attr_or(MC_NS, "Ignorable")) {
                     ignorable.extend(n.lookup_prefix(prefix).map(|uri| uri.to_string()));
                 }
             }
             let unknown = |ns: &str| !(ns.is_empty() || ns == MC_NS || ignorable.contains(ns) || understood(ns));
             for n in visible(&root) {
+                if n.w && n.attributes.is_empty() {
+                    continue;
+                }
                 // The names are read first: few elements have one to report.
                 let mut foreign = std::iter::once(&n.ns).chain(n.attrs().iter().map(|a| &a.ns)).filter(|ns| unknown(ns)).peekable();
                 if foreign.peek().is_none() || in_choice(&n) {
