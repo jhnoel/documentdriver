@@ -3,6 +3,7 @@ package apply
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -250,6 +251,103 @@ func TestTableShapeBlockMerge(t *testing.T) {
 		}
 		if got := fmtRows(flags(t, path)); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.op, got, c.want)
+		}
+	}
+}
+
+// repeatedSpans is a 5 by 5 table with a 3 by 3 block at row 2 cell 2
+// that states its spans as PowerPoint and Google Slides do: gridSpan
+// again on each row's first merged cell, rowSpan on each column's.
+func repeatedSpans() []byte {
+	tbl := pptxtest.TblPr + pptxtest.Grid(5)
+	for r := range 5 {
+		var cells []string
+		for c := range 5 {
+			attrs := ""
+			if r >= 1 && r <= 3 && c >= 1 && c <= 3 {
+				if c == 1 {
+					attrs += ` gridSpan="3"`
+				}
+				if r == 1 {
+					attrs += ` rowSpan="3"`
+				}
+				if c > 1 {
+					attrs += ` hMerge="1"`
+				}
+				if r > 1 {
+					attrs += ` vMerge="1"`
+				}
+			}
+			cells = append(cells, pptxtest.EmptyCell(attrs))
+		}
+		tbl += pptxtest.Row(cells...)
+	}
+	return pptxtest.Slide(pptxtest.Shape(2, "Title"), pptxtest.TableFrame(3, tbl))
+}
+
+// TestTableShapeRepeatedSpans: every insert and delete of one or two rows
+// or columns of a table whose merged cells repeat the block's spans
+// leaves a table that reads back whole, each repeated span equal to the
+// anchor's; only a delete that cuts the anchor off is refused.
+func TestTableShapeRepeatedSpans(t *testing.T) {
+	for _, line := range []string{"row", "column"} {
+		for at := 1; at <= 5; at++ {
+			for count := 1; count <= 2; count++ {
+				for _, do := range []string{"before", "after", "delete"} {
+					op := fmt.Sprintf(`{"op":"%s.insert","at":"slide1/s3/%[1]s:%d","count":%d,"position":"%s"}`, line, at, count, do)
+					along := 3
+					switch {
+					case do == "delete":
+						if at+count > 6 {
+							continue
+						}
+						op = fmt.Sprintf(`{"op":"%s.delete","at":"slide1/s3/%[1]s:%d","count":%d}`, line, at, count)
+						for l := at; l < at+count; l++ {
+							if l >= 2 && l <= 4 {
+								along--
+							}
+						}
+					case at == 3, at == 2 && do == "after", at == 4 && do == "before":
+						along += count
+					}
+					path := pptxtest.Deck(t, repeatedSpans())
+					_, err := Run(path, []byte(`{"ops":[`+op+`]}`), Options{})
+					if cut := do == "delete" && at <= 2 && at+count > 2; cut {
+						if err == nil || !strings.Contains(err.Error(), "cuts a merged cell") {
+							t.Errorf("%s: %v, want a refusal", op, err)
+						}
+						continue
+					}
+					if err != nil {
+						t.Errorf("%s: %v", op, err)
+						continue
+					}
+					want := map[string]int{"row": 3, "column": 3}
+					want[line] = along
+					blocks := 0
+					for _, row := range flags(t, path) {
+						for _, f := range row {
+							gs, rs := "", ""
+							if want["column"] > 1 {
+								gs = fmt.Sprintf("gs%d", want["column"])
+							}
+							if want["row"] > 1 {
+								rs = fmt.Sprintf("rs%d", want["row"])
+							}
+							switch f {
+							case gs + rs:
+								blocks++
+							case "-", gs + "v", rs + "h", "v", "h", "hv":
+							default:
+								t.Errorf("%s: a cell states %s", op, f)
+							}
+						}
+					}
+					if blocks != 1 {
+						t.Errorf("%s: %d anchors", op, blocks)
+					}
+				}
+			}
 		}
 	}
 }

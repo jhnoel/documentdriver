@@ -3,6 +3,7 @@ package edit
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -203,10 +204,19 @@ type anchor struct {
 // anchors returns the cells of g that span more than one line along l
 // (and are not themselves merged away).
 func anchors(g derive.Table, l Line) []anchor {
+	return slices.DeleteFunc(spanning(g, l), func(a anchor) bool { return a.cell.Merged() })
+}
+
+// spanning returns every cell of g whose span along l is above 1, the
+// merged-away ones included: PowerPoint and Google Slides repeat a
+// block's gridSpan on the first cell of each row it covers (beside
+// vMerge) and its rowSpan on the first cell of each column (beside
+// hMerge), and an edit along l changes those as it changes the anchor's.
+func spanning(g derive.Table, l Line) []anchor {
 	var out []anchor
 	for r, row := range g.Cells {
 		for c, cell := range row {
-			if cell.Merged() || span(cell, l) < 2 {
+			if span(cell, l) < 2 {
 				continue
 			}
 			a := anchor{cell: cell, along: r, over: c, span: cell.RowSpan, cross: cell.GridSpan}
@@ -238,8 +248,8 @@ type LineIDs func(key string) uint32
 // a:endParaRPr and loses all text (a cell without one gets an empty
 // a:txBody). New cells lose their spans and merge flags, except where
 // the insertion falls strictly inside a merged region: the anchor's span
-// grows by count and the new cells it covers are merged into it (vMerge,
-// hMerge). The frame's a:ext grows by the new lines' size. A copied
+// grows by count, with the copies of it the block's merged cells repeat,
+// and the new cells it covers are merged into it (vMerge, hMerge). The frame's a:ext grows by the new lines' size. A copied
 // a16:rowId or a16:colId gets a new value from ids, unique in the table
 // (unusedID).
 func (w *Workspace) InsertLines(ref Ref, l Line, at, count int, after bool, ids LineIDs) error {
@@ -317,10 +327,13 @@ func (w *Workspace) insertBranch(h *core.Handle, part string, b *tableBranch, l 
 	// Regions the insertion falls strictly inside grow; the new cells in
 	// their columns (rows) are merged into them.
 	crossed := map[int]string{} // index across the axis -> merge flags of a new cell
-	for _, a := range anchors(b.grid, l) {
+	for _, a := range spanning(b.grid, l) {
 		if a.along < p && p < a.along+a.span {
 			if err := h.SetNodeAttr(a.cell.Elem, spanAttr(l), strconv.Itoa(a.span+count)); err != nil {
 				return err
+			}
+			if a.cell.Merged() {
+				continue // the block's anchor marks the new cells
 			}
 			for o := a.over; o < a.over+a.cross; o++ {
 				crossed[o] = mergeFlags(l, o == a.over)
@@ -577,7 +590,7 @@ func (w *Workspace) insertFragment(part string, in, before *tree.Node, layout st
 // DeleteLines deletes count rows (or columns) of the table frame at ref
 // from line at (1-based), in every branch, and declares the frame as the
 // plan's target. A region merged across the deleted lines and others
-// loses the deleted ones from its span; a region whose anchor cell is
+// loses the deleted ones from its span, on every cell that states it; a region whose anchor cell is
 // deleted while it reaches past the deleted lines is refused
 // (ErrMergeCut), and so is deleting every row or column (ErrLastLine).
 // The frame's a:ext shrinks by the deleted lines' size, or becomes the
@@ -638,7 +651,7 @@ func checkCut(g derive.Table, l Line, lo, count int) error {
 // 0-based.
 func deleteBranch(h *core.Handle, b *tableBranch, l Line, lo, count int) error {
 	hi := lo + count
-	for _, a := range anchors(b.grid, l) {
+	for _, a := range spanning(b.grid, l) {
 		if a.along >= lo {
 			continue // after the deleted lines, or deleted with them
 		}
