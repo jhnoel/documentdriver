@@ -2352,9 +2352,9 @@ are the precise rules.
   and the lower pane never starts inside the frozen rows or columns),
   and table ranges on row shifts;
   they refuse with `operation_failed`, `detail` naming the construct, a
-  cut multi-cell array, spill or data table, a pivot table or pivot cache
-  source on the sheet, a table crossed by a column shift or losing its
-  header or last data row, x14 extension references, protected ranges,
+  cut multi-cell array, spill or data table, a data table losing an input
+  cell, a pivot table or pivot cache source on the sheet, a table crossed
+  by a column shift or losing its header, totals or last data row, x14 extension references, protected ranges,
   drawing anchors, chart ranges and comments at or after the point, an
   external link naming the sheet, a formula naming the sheet that does
   not lex, and a shift of a cell or a reference past the grid

@@ -9,7 +9,7 @@ use xlsx_formula::{EditKind, RangeKind};
 /// for e: a row edit moves or grows table@ref, autoFilter@ref and
 /// sortState@ref (and sortCondition@ref) (R9); a column edit that
 /// crosses the table, a delete of its header row, of its totals row or
-/// of its last data row (cutsTableRows), and a row delete that removes it whole are *Refused. A column
+/// of its last data row (cutTableRows), and a row delete that removes it whole are *Refused. A column
 /// edit wholly left of the table moves it; wholly right leaves it. The
 /// output is xml itself when nothing changes. It reads the part with the
 /// lexer conventions of the sheet code (no tree: the function is pure
@@ -83,19 +83,19 @@ pub fn table(xml: &str, e: &xlsx_formula::Edit) -> Result<String> {
     let (lo_col, hi_col) = (r.from.col.min(r.to.col), r.from.col.max(r.to.col));
     let end = e.at + e.count - 1;
     let cut = match e.kind {
-        EditKind::InsertCols => e.at > lo_col && e.at <= hi_col,
-        EditKind::DeleteCols => e.at <= hi_col && end >= lo_col,
-        EditKind::DeleteRows => cuts_table_rows([lo_row, hi_row], [header, totals], [e.at, end]),
-        EditKind::InsertRows => false,
+        EditKind::InsertCols => (e.at > lo_col && e.at <= hi_col).then_some(""),
+        EditKind::DeleteCols => (e.at <= hi_col && end >= lo_col).then_some(""),
+        EditKind::DeleteRows => cut_table_rows([lo_row, hi_row], [header, totals], [e.at, end]),
+        EditKind::InsertRows => None,
     };
-    let refused = || {
+    let refused = |rows: &str| {
         Refused {
-            construct: format!("a table on {}", e.sheet),
+            construct: format!("{rows}a table on {}", e.sheet),
         }
         .into()
     };
-    if cut {
-        return Err(refused());
+    if let Some(rows) = cut {
+        return Err(refused(rows));
     }
     let mut edits = Vec::new();
     for a in &refs {
@@ -104,7 +104,7 @@ pub fn table(xml: &str, e: &xlsx_formula::Edit) -> Result<String> {
         }
         let shifted = xlsx_formula::shift(a.value, &own, e)?;
         if shifted.contains("#REF!") {
-            return Err(refused());
+            return Err(refused(""));
         }
         if shifted != a.value {
             edits.push(xmlscan::Edit {
@@ -125,14 +125,24 @@ fn table_count(xml: &str, t: xmlscan::Token, name: &str, def: i64) -> i64 {
         .unwrap_or(def)
 }
 
-/// cutsTableRows reports whether deleting rows at to end takes what a
-/// table on rows lo to hi cannot lose: a row of its header, a row of its
-/// totals, or every data row between them (header and totals are its row
-/// counts).
-fn cuts_table_rows([lo, hi]: [i64; 2], [header, totals]: [i64; 2], [at, end]: [i64; 2]) -> bool {
+/// cutTableRows names what deleting rows at to end takes that a table on
+/// rows lo to hi cannot lose: a row of its header, a row of its totals, or
+/// every data row between them (header and totals are its row counts); None
+/// for nothing.
+fn cut_table_rows(
+    [lo, hi]: [i64; 2],
+    [header, totals]: [i64; 2],
+    [at, end]: [i64; 2],
+) -> Option<&'static str> {
     let hits = |first: i64, last: i64| first <= last && at <= last && end >= first;
     let (first, last) = ((lo + header).min(hi + 1), (hi - totals).max(lo - 1));
-    hits(lo, first - 1) || hits(last + 1, hi) || first <= last && at <= first && end >= last
+    if hits(lo, first - 1) {
+        return Some("the header row of ");
+    }
+    if hits(last + 1, hi) {
+        return Some("the totals row of ");
+    }
+    (first <= last && at <= first && end >= last).then_some("the last data row of ")
 }
 
 #[cfg(test)]
@@ -180,15 +190,20 @@ mod tests {
     #[test]
     fn row_counts() {
         for (counts, at, count, want) in [
-            (r#" totalsRowCount="1""#, 24, 1, ""),
-            (r#" totalsRowCount="1""#, 21, 3, ""),
+            (r#" totalsRowCount="1""#, 24, 1, "totals"),
+            (r#" totalsRowCount="1""#, 21, 3, "last data"),
             (r#" totalsRowCount="1""#, 23, 1, "A20:B23"),
             (r#" totalsRowCount="0""#, 24, 1, "A20:B23"),
             (r#" headerRowCount="0""#, 20, 1, "A20:B23"),
-            (r#" headerRowCount="0""#, 20, 5, ""),
-            (r#" headerRowCount="0" totalsRowCount="1""#, 20, 4, ""),
-            ("", 20, 1, ""),
-            ("", 21, 4, ""),
+            (r#" headerRowCount="0""#, 20, 5, "last data"),
+            (
+                r#" headerRowCount="0" totalsRowCount="1""#,
+                20,
+                4,
+                "last data",
+            ),
+            ("", 20, 1, "header"),
+            ("", 21, 4, "last data"),
             ("", 21, 3, "A20:B21"),
             ("", 10, 2, "A18:B22"),
             (
@@ -200,8 +215,10 @@ mod tests {
         ] {
             let xml = |ref_: &str| format!(r#"<table ref="{ref_}"{counts}/>"#);
             let got = table(&xml("A20:B24"), &edit(DeleteRows, at, count));
-            if want.is_empty() {
-                assert!(is_refused(got), "{counts} delete {at}+{count}");
+            if !want.contains(':') {
+                let err = got.unwrap_err().to_string();
+                let rows = format!("the {want} row of a table on Budget");
+                assert!(err.contains(&rows), "{counts} delete {at}+{count}: {err}");
             } else {
                 assert_eq!(got.unwrap(), xml(want), "{counts} delete {at}+{count}");
             }
