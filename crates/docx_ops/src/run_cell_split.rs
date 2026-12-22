@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// SplitCell is cell.split (docxdriver's edit_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,14 +11,21 @@ pub struct SplitCell {
 
 impl Spec for SplitCell {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opCellSplit is cell.split's entry in the operation table.
-// PORT: the Go variable opCellSplit (run_cell_split.go:13); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_cell_split() -> OpDef {
-    todo!()
+    OpDef {
+        name: "cell.split".into(),
+        new: Some(Rc::new(|| Box::new(SplitCell::default()))),
+        rules: split_cell_rules(),
+        track: Track::DirectOnly,
+        direct: Direct::OnlyDirect,
+        track_guards: REFUSED_IN_TRACK.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    }
 }
 
 impl SplitCell {
@@ -34,6 +37,27 @@ impl SplitCell {
     /// refused (split its first cell), and so is a cell that is not merged.
     /// Direct only.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        env.refuse_tracked("cell.split")?;
+        let (t, cells) = env.logical_cell(&self.at)?;
+        let table = t.table.expect("a resolved address names a table");
+        env.guard_table(table, &self.at)?;
+        let g = read_grid(table);
+        let row = &g.rows[g.row_index(t.row.expect("a logical cell has a row")) as usize];
+        let span = row.cells[row.index(t.cell.expect("a logical cell has a cell")) as usize].span;
+        if span == 1 && cells.len() == 1 {
+            return Err(reject("operation_failed", "at", format!("{} is not merged", self.at)));
+        }
+        let (h, main) = env.table_region(table, &self.at)?;
+        let core = env.work().core();
+        for c in cells {
+            set_merge(&h, c, 1, None)?;
+            let mut cursor = c;
+            for _ in 1..span {
+                let n = blank_cell(env, c)?;
+                core.insert(&main, ooxml_edit::just_after(cursor), n, &[])?;
+                cursor = n;
+            }
+        }
+        env.refresh_tables()
     }
 }

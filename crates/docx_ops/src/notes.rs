@@ -37,6 +37,6 @@ pub(crate) fn refuse_note(msg: &str) -> Rc<dyn Fn(docx_build::NoteKind, &[docx_h
 /// parseRejection is the refusal of an html value that does not parse:
 /// invalid_operation at field, at field<endnote> for an endnote, or at
 /// field@attr for an attribute's value (html.AttrError).
-pub(crate) fn parse_rejection(err: &gostd::Error, field: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn parse_rejection(err: &gostd::Error, field: &str) -> gostd::Error {
     todo!()
 }

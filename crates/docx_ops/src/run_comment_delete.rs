@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// CommentDelete is comment.delete (docxdriver's comment_delete).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -13,16 +10,24 @@ pub struct CommentDelete {
     pub at: CommentAddress,
 }
 
+impl Commented for CommentDelete {}
+
 impl Spec for CommentDelete {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opCommentDelete is comment.delete's entry in the operation table.
-// PORT: the Go variable opCommentDelete (run_comment_delete.go:9); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_comment_delete() -> OpDef {
-    todo!()
+    OpDef {
+        name: "comment.delete".into(),
+        new: Some(Rc::new(|| Box::new(CommentDelete::default()))),
+        rules: comment_at_rules::<CommentDelete>(r#"{"op":"comment.delete","at":"comment:"}"#),
+        track: Track::Untracked,
+        direct: Direct::Same,
+        ..Default::default()
+    }
 }
 
 impl CommentDelete {
@@ -34,6 +39,17 @@ impl CommentDelete {
     /// input had them when nothing else changed their paragraph (unsplit).
     /// Comments are not tracked, so both change modes write the same.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        env.existing_comment_parts()?;
+        let root = env.comment(&self.at)?;
+        let thread = env.work().comment_thread(&root)?;
+        let ids: BTreeMap<String, bool> = thread.iter().map(|c| (c.id.clone(), true)).collect();
+        for a in env.anchors(&ids)? {
+            env.editor(&a.part, a.n).remove_node(a.n)?;
+        }
+        env.work().remove_comments(&thread)?;
+        for c in &thread {
+            env.unsplit(&c.id)?;
+        }
+        Ok(())
     }
 }

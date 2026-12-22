@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// SetPageMargins is section.set_margins (docxdriver's set_page_margins).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -29,14 +26,19 @@ pub struct SetPageMargins {
 
 impl Spec for SetPageMargins {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opSectionSetMargins is section.set_margins's entry in the operation table.
-// PORT: the Go variable opSectionSetMargins (run_section_set_margins.go:25); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_section_set_margins() -> OpDef {
-    todo!()
+    OpDef {
+        name: "section.set_margins".into(),
+        new: Some(Rc::new(|| Box::new(SetPageMargins::default()))),
+        rules: set_page_margins_rules(),
+        track_guards: vec!["a pending section property change by another author".into()],
+        ..Default::default()
+    }
 }
 
 /// pageMarginDefaults are the margins a new w:pgMar starts from: CT_PageMar
@@ -60,7 +62,29 @@ impl SetPageMargins {
     /// snapshot; another author's is refused); direct mode accepts it.
     /// Margins already as given write nothing.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let mut s = env.section(self.at.as_ref())?;
+        s.guard_change(false)?;
+        let want = [self.top, self.right, self.bottom, self.left, self.header, self.footer, self.gutter];
+        self.text_area(s.sect)?;
+        s.change(&mut |h, sect| {
+            let mar = match docx_model::child_w(sect, "pgMar") {
+                Some(mar) => mar,
+                None => {
+                    let mar = h.ensure_in(sect, &docx_edit::w("pgMar"))?;
+                    for (local, v) in PAGE_MARGIN_DEFAULTS {
+                        set_twips(h, mar, local, v)?;
+                    }
+                    mar
+                }
+            };
+            for (v, (local, _)) in want.iter().zip(PAGE_MARGIN_DEFAULTS) {
+                if let Some(v) = v {
+                    set_twips(h, mar, local, v.0)?;
+                }
+            }
+            Ok(())
+        })?;
+        Ok(())
     }
 
     /// textArea refuses margins that leave the page no text area: left and
@@ -70,12 +94,35 @@ impl SetPageMargins {
     /// are the section's (Word's defaults when it has none), and so is the
     /// page (Word's default letter page when it has no w:pgSz). The fault is
     /// at the first of the pair the op sets.
-    pub(crate) fn text_area(&self, sect: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn text_area(&self, sect: Option<Node>) -> std::result::Result<(), gostd::Error> {
+        let side = |v: Option<Points>, local: &str| -> i64 {
+            if let Some(v) = v {
+                return v.0;
+            }
+            let stored = sect.is_some_and(|s| docx_model::child_w(s, "pgMar").is_some());
+            let t = sect_int(sect, "pgMar", local, if stored { 0 } else { 1440 });
+            if t < 0 { t.wrapping_neg() } else { t }
+        };
+        let pairs = [
+            (self.left, self.right, "left", "right", sect_int(sect, "pgSz", "w", 12240), "wide"),
+            (self.top, self.bottom, "top", "bottom", sect_int(sect, "pgSz", "h", 15840), "tall"),
+        ];
+        for (a, b, la, lb, page, dimension) in pairs {
+            if a.is_none() && b.is_none() {
+                continue;
+            }
+            let sum = sat_add(side(a, la), side(b, lb));
+            if sum < page {
+                continue;
+            }
+            let field = if a.is_none() { lb } else { la };
+            return Err(reject("invalid_operation", field, format!("{la} and {lb} margins of {} pt leave no text area on a page {} pt {dimension}", format_points(sum), format_points(page))));
+        }
+        Ok(())
     }
 }
 
 /// formatPoints writes a length in twips as points for a message.
 pub(crate) fn format_points(twips: i64) -> String {
-    todo!()
+    gostd::strconv::format_float(twips as f64 / 20.0, 'f', -1, 64)
 }
