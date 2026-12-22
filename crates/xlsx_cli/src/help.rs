@@ -1,7 +1,4 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::any::TypeId;
 
 /// opsHelp is `xlsx help ops` and opHelp `xlsx help <op>` (chunk G19c):
 /// generated from ops.Ops with cli.OpsHelp and cli.OpHelp (Summary;
@@ -11,20 +8,64 @@ use std::sync::LazyLock;
 /// structural ops and sheet.rename the Adjusts and Refuses lists as two
 /// more paragraphs). Never a hand-written list.
 pub(crate) fn ops_help() -> String {
-    todo!()
+    let docs: Vec<cli::OpDoc> = xlsx_ops::ops().iter().map(operation_doc).collect();
+    cli::ops_help("xlsx", "Operations of an xlsx plan. Required fields first, optional in brackets.", &docs)
 }
 
 /// operationDoc converts a table entry to the shared help representation.
 pub(crate) fn operation_doc(d: &xlsx_ops::OpDef) -> cli::OpDoc {
-    todo!()
+    cli::OpDoc {
+        name: d.name.clone(),
+        summary: d.summary.clone(),
+        fields: cli::field_docs(&*d.zero(), Some(&xlsx_type_name)),
+        rules: d.rules.iter().map(|r| r.msg.clone()).collect(),
+    }
 }
 
 /// xlsxTypeName names plan types as they appear in JSON.
-pub(crate) fn xlsx_type_name(t: &'static str) -> String {
-    todo!()
+pub(crate) fn xlsx_type_name(t: &cli::Type) -> String {
+    let t = t.deref();
+    let addresses = [
+        TypeId::of::<xlsx_ops::CellAddress>(),
+        TypeId::of::<xlsx_ops::RangeAddress>(),
+        TypeId::of::<xlsx_ops::RowsAddress>(),
+        TypeId::of::<xlsx_ops::ColsAddress>(),
+        TypeId::of::<xlsx_ops::TextScope>(),
+        TypeId::of::<xlsx_ops::SheetAddress>(),
+        TypeId::of::<xlsx_ops::NameAddress>(),
+        TypeId::of::<xlsx_ops::SqrefAddress>(),
+        TypeId::of::<xlsx_ops::TableAddress>(),
+    ];
+    if addresses.contains(&t.id) {
+        return "address".into();
+    }
+    if t.is::<xlsx_ops::Grid>() {
+        return "rows of values".into();
+    }
+    if t.is::<xlsx_ops::CellValue>() {
+        return "value".into();
+    }
+    if t.is::<xlsx_ops::Position>() {
+        return "before|after".into();
+    }
+    if t.is::<xlsx_ops::NameScope>() {
+        return "workbook|sheet:Name".into();
+    }
+    match t.elem() {
+        Some(elem) if t.kind == cli::TypeKind::Slice => format!("list of {}", xlsx_type_name(&elem)),
+        _ => cli::type_name(&t),
+    }
 }
 
 /// opHelp answers `xlsx help <op>`: false for a name that is no op.
 pub(crate) fn op_help(name: &str) -> Option<String> {
-    todo!()
+    let d = xlsx_ops::lookup(name)?;
+    let mut text = cli::op_help(&operation_doc(d));
+    if !d.adjusts.is_empty() {
+        text += &format!("\nadjusts: {}\n", d.adjusts.join(", "));
+    }
+    if !d.refuses.is_empty() {
+        text += &format!("\nrefuses: {}\n", d.refuses.join(", "));
+    }
+    Some(text)
 }

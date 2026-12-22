@@ -1,0 +1,10 @@
+arg docx
+arg create
+arg -
+arg -o
+arg out.docx
+stdin b558537eccf1617740b1c98ae02af5816f4935a1aa304d266740d94e8d02b55e
+ops object.move
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr dafa15a47983b40caca90a5978bc1a03cc193593e2cd6db90d68426cebcde877

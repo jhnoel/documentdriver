@@ -1,0 +1,9 @@
+usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
+
+Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.
+
+flags:
+  --dry-run                    check and write nothing
+  -o <file>                    write to this file (-o)
+  --recalc                     compute formula values with LibreOffice, as apply --recalc
+  --pretty                     indent the JSON

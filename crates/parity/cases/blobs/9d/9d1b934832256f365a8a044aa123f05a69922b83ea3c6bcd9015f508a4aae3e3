@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--range","message":"docx find: unknown flag --range","hint":"run `documentdriver docx help find`"}]}

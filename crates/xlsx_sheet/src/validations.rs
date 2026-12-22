@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::errors::new as new_error;
-use gostd::{errorf, fmt::q, strconv, strings};
+use gostd::{errorf, fmt::q, strings};
 use ooxml_xmlscan as xmlscan;
 use ooxml_xmlscan::{Kind, Token};
 
@@ -412,4 +412,98 @@ pub fn sqref_text(areas: &[SheetBox]) -> String {
         }
     }
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read() {
+        let v1 = r#"<dataValidation type="list" allowBlank="1" showInputMessage="true" showErrorMessage="0" promptTitle="Pick" prompt="a &amp; b" sqref="A2:a10 C2" xr:uid="{X}"><formula1>"Male,Female"</formula1></dataValidation>"#;
+        let v2 = r#"<x:dataValidation type="whole" operator="between" errorStyle="warning" errorTitle="T" error="E" showDropDown="1" sqref="B1"><x:formula1><![CDATA[1<2]]></x:formula1><x:formula2>E1&amp;"x"</x:formula2></x:dataValidation>"#;
+        let v3 = r#"<dataValidation sqref="nope"/>"#;
+        let v4 = r#"<dataValidation type="list" sqref="D1"><mc:AlternateContent><mc:Choice Requires="x12ac"><x12ac:list>1,"2,3"</x12ac:list></mc:Choice><mc:Fallback><formula1>"1,2,3"</formula1></mc:Fallback></mc:AlternateContent></dataValidation>"#;
+        let xml = format!("<dataValidations count=\"4\"><!-- c -->{v1}\n{v2}{v3}{v4}</dataValidations>");
+        let list = read_validations(&xml).unwrap();
+        assert_eq!(&xml[list.content_end as usize..], "</dataValidations>");
+        assert_eq!(sub(&xml, list.root.start, list.root.end), r#"<dataValidations count="4">"#);
+        let spans: Vec<_> = list.items.iter().map(|v| sub(&xml, v.start, v.end)).collect();
+        assert_eq!(spans, [v1, v2, v3, v4]);
+        let [a, b, c, d] = &list.items[..] else { panic!("{} items", list.items.len()) };
+        assert_eq!((a.type_.as_str(), a.prompt_title.as_str(), a.prompt.as_str()), ("list", "Pick", "a & b"));
+        assert!(a.allow_blank && a.show_input_message && !a.show_error_message && !a.opaque && a.areas_ok);
+        assert_eq!((a.formula1.as_str(), a.formula2.as_str()), (r#""Male,Female""#, ""));
+        assert_eq!(a.areas, [SheetBox { r1: 2, c1: 1, r2: 10, c2: 1 }, SheetBox { r1: 2, c1: 3, r2: 2, c2: 3 }]);
+        assert_eq!((b.type_.as_str(), b.operator.as_str(), b.error_style.as_str()), ("whole", "between", "warning"));
+        assert_eq!((b.error_title.as_str(), b.error.as_str()), ("T", "E"));
+        assert_eq!((b.formula1.as_str(), b.formula2.as_str()), ("1<2", r#"E1&"x""#));
+        assert!(b.show_drop_down && !b.opaque);
+        assert!(!c.areas_ok && c.sqref == "nope");
+        assert!(d.opaque && d.formula1.is_empty());
+
+        let empty = read_validations(r#"<dataValidations count="0"/>"#).unwrap();
+        assert!(empty.items.is_empty() && empty.content_end == empty.root.end);
+        for bad in [
+            "",
+            "<hyperlinks/>",
+            "<dataValidations><hyperlink/></dataValidations>",
+            r#"<dataValidations><dataValidation type="list"/></dataValidations>"#,
+            "<dataValidations/><dataValidations/>",
+            "<dataValidations>",
+            "<dataValidations>x</dataValidations>",
+        ] {
+            assert!(read_validations(bad).is_err(), "{bad:?}: read");
+        }
+    }
+
+    #[test]
+    fn x14_sqrefs_of_validations() {
+        let ext = concat!(
+            r#"<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">"#,
+            r#"<x14:dataValidations count="2" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">"#,
+            r#"<x14:dataValidation type="list"><x14:formula1><xm:f>Other!$A$1:$A$4</xm:f></x14:formula1><xm:sqref>A2 B3:B4</xm:sqref></x14:dataValidation>"#,
+            r#"<x14:dataValidation type="list"><x14:formula1><xm:f>Other!$A$1</xm:f></x14:formula1></x14:dataValidation>"#,
+            r#"</x14:dataValidations></ext><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"><x14:sparklineGroups><x14:sparklineGroup><xm:sqref>Z1</xm:sqref></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>"#
+        );
+        assert_eq!(x14_validation_sqrefs(ext).unwrap(), ["A2 B3:B4", ""]);
+        assert!(x14_validation_sqrefs("<extLst></ext>").is_err());
+    }
+
+    #[test]
+    fn list_formulas() {
+        let list = |items: &[&str]| list_formula(&items.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(list(&["Male", "Female"]).as_deref(), Some(r#""Male,Female""#));
+        assert_eq!(list(&["a b", "é"]).as_deref(), Some(r#""a b,é""#));
+        assert_eq!(list(&[]), None);
+        for bad in ["", "a,b", "a\"b", "a\nb", "\u{85}", &"\0".repeat(254)] {
+            assert_eq!(list(&[bad]), None, "{bad:?}");
+        }
+        let long = "x".repeat(MAX_LIST_FORMULA as usize - 2);
+        assert!(list(&[&long]).is_some());
+        assert!(list(&[&(long + "x")]).is_none());
+        assert_eq!(list_items(r#""Male,Female""#).unwrap(), ["Male", "Female"]);
+        assert_eq!(list_items(r#""a""#).unwrap(), ["a"]);
+        for stored in [r#""a,,b""#, r#""a""b""#, "$A$1:$A$3", "\"", r#""a" & "b""#, ""] {
+            assert_eq!(list_items(stored), None, "{stored}");
+        }
+    }
+
+    #[test]
+    fn shown_enums_both_ways() {
+        assert_eq!(shown_enum(TYPE_ENUM, "textLength").as_deref(), Some("text_length"));
+        assert_eq!(stored_enum(OPERATOR_ENUM, "greater_than_or_equal").as_deref(), Some("greaterThanOrEqual"));
+        assert_eq!(shown_enum(TYPE_ENUM, "text_length"), None);
+        assert_eq!(stored_enum(ERROR_STYLE_ENUM, "fatal"), None);
+        assert_eq!(
+            shown_enums(TYPE_ENUM),
+            ["none", "whole", "decimal", "list", "date", "time", "text_length", "custom"]
+        );
+    }
+
+    #[test]
+    fn sqref_texts() {
+        let areas = [SheetBox { r1: 1, c1: 1, r2: 10, c2: 1 }, SheetBox { r1: 2, c1: 3, r2: 2, c2: 3 }];
+        assert_eq!(sqref_text(&areas), "A1:A10 C2");
+    }
 }

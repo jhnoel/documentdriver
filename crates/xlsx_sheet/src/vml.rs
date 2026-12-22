@@ -246,3 +246,62 @@ impl VmlVisitor {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A drawing as Excel writes one for a note beside a form button.
+    const DRAWING: &str = r##"<xml xmlns:v="urn:schemas-microsoft-com:vml"
+ xmlns:o="urn:schemas-microsoft-com:office:office"
+ xmlns:x="urn:schemas-microsoft-com:office:excel">
+ <o:shapelayout v:ext="edit">
+  <o:idmap v:ext="edit" data="1"/>
+ </o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202"
+  path="m,l,21600r21600,l21600,xe">
+  <v:stroke joinstyle="miter"/>
+ </v:shapetype><v:shape id="_x0000_s1025" type="#_x0000_t202">
+  <x:ClientData ObjectType="Note">
+   <x:MoveWithCells/>
+   <x:Anchor>
+    1, 15, 0, 2, 3, 15, 4, 5</x:Anchor>
+   <x:Row>0</x:Row>
+   <x:Column>0</x:Column>
+  </x:ClientData>
+ </v:shape><v:shape id="_x0000_s1026" type="#_x0000_t201">
+  <x:ClientData ObjectType="Button">
+   <x:Anchor>
+    0, 37, 0, 14, 1, 24, 2, 0</x:Anchor>
+  </x:ClientData>
+ </v:shape></xml>"##;
+
+    #[test]
+    fn read() {
+        let m = read_vml(DRAWING).unwrap();
+        assert_eq!((m.v.as_str(), m.o.as_str(), m.x.as_str()), ("v", "o", "x"));
+        assert_eq!(m.id_map, [1]);
+        assert_eq!(m.max_shape_id, 1026);
+        assert!(m.note_type);
+        let span = &DRAWING[m.note_type_start as usize..m.note_type_end as usize];
+        assert!(span.starts_with("<v:shapetype ") && span.ends_with("</v:shapetype>"));
+        assert_eq!(m.shapes.len(), 2);
+        assert!(m.shapes[0].note && !m.shapes[1].note);
+        assert_eq!((m.shapes[0].row, m.shapes[0].col), (1, 1));
+        assert_eq!(&DRAWING[m.content_end as usize..], "</xml>");
+        assert_eq!(m.note(1, 1), (0, 1));
+        assert_eq!(m.note(2, 2), (-1, 0));
+    }
+
+    #[test]
+    fn refused() {
+        for x in [
+            DRAWING.replacen("<x:MoveWithCells/>", "<br>", 1),
+            DRAWING.replacen(r#"data="1""#, r#"data="one""#, 1),
+            DRAWING.replacen("<x:Row>0</x:Row>", "<x:Row>r</x:Row>", 1),
+            "<xml/>".to_string(),
+            r#"<v:xml xmlns:v="urn:schemas-microsoft-com:vml"></v:xml>"#.to_string(),
+        ] {
+            assert!(read_vml(&x).is_err(), "read {x}");
+        }
+    }
+}

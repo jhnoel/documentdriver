@@ -1,8 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// otherIndentForms names, for each w:ind attribute an operation writes,
@@ -33,8 +30,14 @@ pub(crate) static OTHER_INDENT_FORMS: LazyLock<std::collections::BTreeMap<&'stat
 /// removeOtherIndentForms removes from w:ind element ind each attribute
 /// that states the indent local (an attribute just written) another way
 /// (otherIndentForms).
-pub(crate) fn remove_other_indent_forms(h: &ooxml_edit::Handle, ind: impl Into<Option<Node>>, local: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn remove_other_indent_forms(h: &ooxml_edit::Handle, ind: Node, local: &str) -> std::result::Result<(), gostd::Error> {
+    for other in OTHER_INDENT_FORMS.get(local).copied().unwrap_or_default() {
+        let named = |name: &str| name == *other || name.strip_suffix(other).is_some_and(|p| p.ends_with(':'));
+        if let Some(a) = ind.attrs().into_iter().find(|a| named(&a.name)) {
+            h.remove_node_attr(ind, &a.name)?;
+        }
+    }
+    Ok(())
 }
 
 /// overridingChars names, for each twips attribute of w:ind an operation
@@ -58,6 +61,12 @@ pub(crate) static OVERRIDING_CHARS: LazyLock<std::collections::BTreeMap<&'static
 /// Word does, so the twips written take effect; the zero is named as the
 /// part's conformance class spells it (model.Side: w:startChars in a
 /// Strict part).
-pub(crate) fn written_indent_form(h: &ooxml_edit::Handle, ind: impl Into<Option<Node>>, local: &str, inherited: &[String]) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn written_indent_form(h: &ooxml_edit::Handle, ind: Node, local: &str, inherited: &[String]) -> std::result::Result<(), gostd::Error> {
+    remove_other_indent_forms(h, ind, local)?;
+    for c in OVERRIDING_CHARS.get(local).copied().unwrap_or_default() {
+        if inherited.iter().any(|i| i == c) {
+            h.set_node_attr(ind, &qname(ind, docx_model::side(ind, c)), "0")?;
+        }
+    }
+    Ok(())
 }

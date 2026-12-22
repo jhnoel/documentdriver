@@ -39,11 +39,10 @@ impl Workspace {
             return Ok(());
         }
         let h = self.workbook_handle()?;
-        if let Some(cur) = cur.filter(|_| cur == self.names_in) {
-            if self.restore_kept_names(&h, doc, cur)? {
+        if let Some(cur) = cur.filter(|_| cur == self.names_in)
+            && self.restore_kept_names(&h, doc, cur)? {
                 return Ok(());
             }
-        }
         // The input's definedNames, parsed from its bytes, and its names.
         let mut in_ = None;
         if let Some(names_in) = self.names_in {
@@ -59,15 +58,14 @@ impl Workspace {
         let (was, now) = (defined_name_els(in_), defined_name_els(cur));
         let was_keys: Vec<String> = was.iter().map(|e| name_key(*e)).collect();
         let now_keys: Vec<String> = now.iter().map(|e| name_key(*e)).collect();
-        if let (Some(c), Some(i)) = (cur, in_) {
-            if same_names(&was_keys, &now_keys) {
+        if let (Some(c), Some(i)) = (cur, in_)
+            && same_names(&was_keys, &now_keys) {
                 if cur == self.names_in {
                     h.restore(c)?;
                     return Ok(());
                 }
                 return h.replace_with(c, i);
             }
-        }
         self.restore_each_name(&h, cur, &was, &was_keys, &now)
     }
 }
@@ -148,11 +146,10 @@ impl Workspace {
             return Ok(()); // no name the plan made was an input's: the order is the plan's
         }
         let order: Vec<Node> = stands.into_iter().flatten().chain(rest).collect();
-        if let Some(&first) = order.first() {
-            if elem_prev(first).is_some() {
+        if let Some(&first) = order.first()
+            && elem_prev(first).is_some() {
                 h.put_before(first, defined_name_els(cur).first().copied())?;
             }
-        }
         for pair in order.windows(2) {
             if elem_next(pair[0]) != Some(pair[1]) {
                 h.put_after(pair[1], pair[0])?;

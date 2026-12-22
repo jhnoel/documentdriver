@@ -22,31 +22,31 @@ impl Lower<'_> {
             li.level = outer.level + 1;
         }
         if let Some(v) = n.attr("data-level") {
-            let Some(level) = parse_u32(&v).filter(|lv| *lv <= MAX_LIST_LEVEL) else {
+            let Some(level) = parse_u32(v).filter(|lv| *lv <= MAX_LIST_LEVEL) else {
                 return Err(attr_err(
                     "data-level",
-                    format!("{} is not a list level: data-level is a whole number from 0 to 8 (a list has nine levels)", quote(&v)),
+                    format!("{} is not a list level: data-level is a whole number from 0 to 8 (a list has nine levels)", quote(v)),
                 ));
             };
             li.level = i64::from(level);
         }
         if let Some(v) = n.attr("data-format") {
-            li.format = list_format(n, &li.format, &v)?;
+            li.format = list_format(n, &li.format, v)?;
         }
         if let Some(v) = n.attr("data-list") {
-            if !list_number(&v) {
+            if !list_number(v) {
                 return Err(attr_err(
                     "data-list",
                     format!(
                         "{} is not a list number: data-list is the number read shows, a decimal from 1 to 2147483647 without leading zeros; leave it out for a list of its own",
-                        quote(&v)
+                        quote(v)
                     ),
                 ));
             }
             li.key = some(v.to_string());
         }
         if let Some(v) = n.attr("data-level-text") {
-            check_level_text(&v, li.level)?;
+            check_level_text(v, li.level)?;
             li.level_text = some(v.to_string());
         }
         li.start_set = has_attr(n, "start");
@@ -95,7 +95,7 @@ pub(crate) fn list_format(n: &htmlx::Node, format: &str, v: &str) -> gostd::Resu
         return fail("is not a number format of WordprocessingML (w:ST_NumberFormat)");
     }
     match n.attr("type") {
-        Some(t) if t != "1" && v != format => fail(&format!("disagrees with type={} ({format}): give one of them", quote(&t))),
+        Some(t) if t != "1" && v != format => fail(&format!("disagrees with type={} ({format}): give one of them", quote(t))),
         _ => Ok(v.to_string()),
     }
 }

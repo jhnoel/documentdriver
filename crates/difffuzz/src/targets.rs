@@ -193,7 +193,7 @@ fn run_zip(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
     }
     let mut out = Vec::new();
     p.write_zip(&mut out)?;
-    w.extend_from_slice(&out);
+    put(w, format_args!("archive {} {:x}", out.len(), gostd::hash::fnv64a(&out)));
     Ok(())
 }
 

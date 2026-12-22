@@ -1,0 +1,11 @@
+arg apply
+arg in.pptx
+arg plan.json
+arg --clock=2020-01-02T03:04:05Z
+arg --dry-run
+in ad305004a58afbbf9a9c7240738b70e23381a930637680062746ed26cdb201f8 in.pptx
+in a5f79d6b47859b4409c08de3a9abc1e301bc1b33641f8bf99dd0ccf2ed3ddb78 plan.json
+ops row.delete
+exit 0
+stdout 5e182fcfe05ccfbbcb1487b32bfdce934f36ffc0c89b612622c5e3412026b87a
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

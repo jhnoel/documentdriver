@@ -1,0 +1,14 @@
+arg vsdx
+arg diff
+arg in.vsdx
+arg in.vsdx
+arg -o
+arg a
+arg --out
+arg b
+in 9d996a2e710315ee725112d0ee7318ad0a467a36e1d7c7aea1fce8e2e694f293 in.vsdx
+in 574e922f06b3d907569469d9a333998ee170938c34509ee4de43c8f84497ca87 plan.json
+ops object.delete
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr afa893e0c8c7e2aca337fde841286796a6317e4a6b7e8fae833c90dcd8b2cd88

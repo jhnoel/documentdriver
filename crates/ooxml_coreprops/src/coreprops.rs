@@ -77,6 +77,11 @@ impl Props {
         self.values.len() as i64
     }
 
+    /// Reports whether no property is present.
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+
     /// Pairs returns the present properties as key and value, in Fields
     /// order.
     pub fn pairs(&self) -> Vec<(&'static str, &str)> {

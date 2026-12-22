@@ -96,7 +96,7 @@ impl Env {
     /// master's ref carrying its si without text. A master whose ref does not
     /// parse is refused (operation_failed): its children cannot be found.
     pub(crate) fn unshare(&self, s: &xlsx_edit::Sheet, row: i64, col: i64) -> std::result::Result<(), gostd::Error> {
-        let master = s.index().and_then(|ix| ix.masters().iter().rfind(|m| m.row == row && m.col == col).cloned());
+        let master = s.index().and_then(|ix| ix.with_masters(|ms| ms.iter().rfind(|m| m.row == row && m.col == col).cloned()));
         let Some(m) = master else {
             return Ok(());
         };

@@ -1,0 +1,7 @@
+arg xlsx
+arg validate
+arg -h
+arg --bogus
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 0c26bd89c39df9acc3e5f749695022ee3b957a4191fcda93dff706cadfe1d087

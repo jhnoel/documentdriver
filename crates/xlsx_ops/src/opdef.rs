@@ -122,9 +122,12 @@ mod tests {
         let got = ops().iter().map(|d| {
             let fields = d.zero().plan_fields();
             let names = |required| fields.iter().filter(|f| f.required == required).map(|f| f.name).collect::<Vec<_>>().join(", ");
-            let optional = names(false);
-            let optional = if optional.is_empty() { optional } else { format!(" [{optional}]") };
-            format!("{:<31}  {}{optional}", d.name, names(true))
+            let mut parts = vec![names(true), names(false)];
+            if !parts[1].is_empty() {
+                parts[1] = format!("[{}]", parts[1]);
+            }
+            parts.retain(|p| !p.is_empty());
+            format!("{:<31}  {}", d.name, parts.join(" "))
         });
         let want: Vec<&str> = include_str!("../testdata/help_ops.txt").lines().take(36).collect();
         assert_eq!(got.collect::<Vec<_>>(), want);

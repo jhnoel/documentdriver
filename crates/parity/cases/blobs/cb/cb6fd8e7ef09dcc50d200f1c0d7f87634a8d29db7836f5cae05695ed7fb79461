@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"usage","path":"--scale","message":"xlsx create: unknown flag --scale","hint":"run `documentdriver xlsx help create`"}]}

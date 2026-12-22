@@ -20,15 +20,21 @@
 //! Not checked yet: the formulas of defined names and cells (the formula
 //! track's lexer will replace the pending note), and the date formats.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
+#[cfg(test)]
+mod build_test;
 mod check;
+#[cfg(test)]
+mod count_test;
 mod findings;
+#[cfg(test)]
+mod integrity_test;
 mod kinds;
 mod ref_;
 mod scan;
 mod scoped;
+#[cfg(test)]
+mod scoped_test;
 mod sheet;
 mod sst;
 mod styles;
@@ -38,11 +44,9 @@ mod workbook;
 pub use check::*;
 pub use findings::*;
 pub use kinds::*;
-pub use ref_::*;
-pub use scan::*;
+pub(crate) use ref_::*;
+pub(crate) use scan::*;
 pub use scoped::*;
-pub use sheet::*;
-pub use sst::*;
-pub use styles::*;
-pub use table::*;
-pub use workbook::*;
+pub(crate) use sheet::*;
+pub(crate) use sst::*;
+pub(crate) use table::*;

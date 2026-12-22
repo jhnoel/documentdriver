@@ -1,0 +1,8 @@
+arg xlsx
+arg create
+arg -o
+arg out.xlsx
+arg --dry-run
+exit 0
+stdout 40ceeb9f119b4e6ee17b8610d81ada18408d666c67eb4f0693594ec4286f5ad9
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -1,0 +1,8 @@
+arg docx
+arg create
+arg doc.html
+arg --dry-run
+in 8f493cb09103b1f226d2becdbcc8d09e35289706c5f99a96277d6cfba583cb3c doc.html
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr f7c451670a9fe12d1a23e6abf2b117e7ab17e7fa8eb1bfeea4e6838a49d0e4f2

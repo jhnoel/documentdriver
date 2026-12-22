@@ -23,8 +23,6 @@
 //! with the groups of siblings one w:ins may wrap, and a tracking
 //! operation hands those to its Reviser.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod blocks;
 mod check;
@@ -59,14 +57,14 @@ pub use images::*;
 pub use inline::*;
 pub use lengths::*;
 pub use link::*;
-pub use list_join::*;
+pub(crate) use list_join::*;
 pub use list_plan::*;
 pub use lists::*;
 pub use notes::*;
 pub use para::*;
 pub use parts::*;
 pub use read_notes::*;
-pub use rpr::*;
+pub(crate) use rpr::*;
 pub use seed::*;
 pub use shared::*;
 pub use style::*;

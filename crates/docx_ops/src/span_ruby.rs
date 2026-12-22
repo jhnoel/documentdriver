@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// rubyGuard refuses a selection of paragraph p (id its address) that
 /// overlaps a ruby's text, its annotation or its base, in part or whole,
@@ -13,17 +9,40 @@ use std::sync::LazyLock;
 /// is outside it. The refusal is operation_failed at field, naming the
 /// ruby by its placeholder address.
 pub(crate) fn ruby_guard(p: Node, id: &str, s: docx_span::Span, field: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+    let para = docx_span::read(p);
+    let mut segs = para.segs.iter().peekable();
+    while let Some(seg) = segs.next() {
+        let Some(ruby) = enclosing_ruby(seg.leaf, p) else {
+            continue;
+        };
+        let (start, mut end) = (seg.start, seg.end);
+        while let Some(next) = segs.next_if(|next| enclosing_ruby(next.leaf, p) == Some(ruby)) {
+            end = next.end;
+        }
+        let overlaps = if s.empty() { start < s.start && s.start < end } else { s.start < end && s.end > start };
+        if overlaps {
+            return Err(reject(
+                "operation_failed",
+                field,
+                format!("blocked in paragraph {id}: the selection overlaps the ruby {}, whose annotation and base text cannot be edited by a text operation — select text outside it", ruby_name(p, id, ruby)),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// enclosingRuby is the w:ruby that holds leaf inside paragraph p, or nil.
 pub(crate) fn enclosing_ruby(leaf: Node, p: Node) -> Option<Node> {
-    todo!()
+    enclosing_w(leaf, p, "ruby")
 }
 
 /// rubyName is how a refusal names ruby of paragraph p: its placeholder
 /// address, <id>/opaque:N, or "in paragraph <id>" when it is not one of
 /// the paragraph's current placeholders (inside a deletion).
 pub(crate) fn ruby_name(p: Node, id: &str, ruby: Node) -> String {
-    todo!()
+    let (list, _) = docx_model::placeholders(p);
+    match list.iter().position(|ph| ph.key == Some(ruby)) {
+        Some(i) => format!("{id}/opaque:{}", i + 1),
+        None => format!("in paragraph {id}"),
+    }
 }

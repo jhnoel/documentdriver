@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Env {
     /// deleteStory is header.delete and footer.delete (headers.rs
@@ -19,7 +15,34 @@ impl Env {
     /// edit.DropUnused), with the w:titlePg a first-page story's making
     /// implied, and the w:evenAndOddHeaders an even-page one's implied once
     /// no section has an even-page story.
-    pub(crate) fn delete_story(self: &Rc<Self>, c: &Chrome, at: Option<&SectionAddress>, k: Option<&ChromeKind>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn delete_story(self: &Rc<Self>, c: &Chrome, at: Option<&SectionAddress>, k: Option<&ChromeKind>) -> gostd::Result<()> {
+        let kind = kind_of(k);
+        let word = c.word;
+        let (sect, n) = self.story_section(at)?;
+        let Some(ref_) = story_ref(sect, c, kind) else {
+            return Err(reject("not_found", "at", format!("section {n} has no explicit {kind} {word} to delete")));
+        };
+        let made = !self.in_input(self.work().document_part(), ref_)?;
+        if self.mode.0 == MODE_TRACK && !made {
+            if n != 1 {
+                return Err(reject("refused_in_mode", "at", format!("{word}.delete cannot be tracked in section {n}: removing a later section's {kind} {word} makes it inherit the previous section's, and Word cannot track a header or footer reference; use a direct plan")));
+            }
+            let Some(part) = self.story_part(ref_)? else {
+                return Err(reject("unreadable_target", "at", format!("section {n}'s {kind} {word} reference does not resolve to a part of the package")));
+            };
+            let root = self.story_root(&part).map_err(|err| unreadable("at", format!("section {n}'s {kind} {word} cannot be read"), fault_text(&err)))?;
+            if let Some(ch) = root.elements_seq().find(|ch| !is_paragraph_or_marker(*ch)) {
+                return Err(reject("refused_in_mode", "at", format!("{word}.delete cannot be tracked here: the story holds a {}, and only paragraphs are tracked in a header or footer; use a direct plan", ch.local())));
+            }
+            let h = self.story(&part, root);
+            return self.track_story(&h, &root.elements(), &[], None);
+        }
+        let h = self.section_handle(sect)?;
+        h.remove_node(ref_)?;
+        match kind {
+            "first" => self.drop_title_page(&h, sect),
+            "even" => self.drop_even_and_odd(),
+            _ => Ok(()),
+        }
     }
 }

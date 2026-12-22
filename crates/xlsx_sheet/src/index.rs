@@ -74,7 +74,7 @@ pub struct Master {
     pub ref_: xlsx_formula::Range,
     pub ref_ok: bool,
     /// Text is the master's stored formula text.
-    pub text: String,
+    pub text: std::rc::Rc<str>,
     /// SI is the master's si: its children are the cells after it, in
     /// document order, with this si and no text, up to the next master
     /// with the same si.
@@ -188,6 +188,12 @@ impl Index {
         self.masters.borrow().clone()
     }
 
+    /// with_masters calls f with the masters in document order, without the
+    /// copy that masters makes. f must not scan into this index.
+    pub fn with_masters<R>(&self, f: impl FnOnce(&[Master]) -> R) -> R {
+        f(&self.masters.borrow())
+    }
+
     /// Master returns the latest master of shared group si read so far. After
     /// Scan returns that is the last one in the sheet. A reader resolving a
     /// child uses RawCell.Master instead: an si may be reused (a later master
@@ -199,7 +205,7 @@ impl Index {
     }
 
     /// master_at returns the master that a RawCell.master of i names (1-based),
-    /// without the copy of every master that masters makes.
+    /// sharing its text.
     pub fn master_at(&self, i: i64) -> Option<Master> {
         let i = usize::try_from(i).ok()?.checked_sub(1)?;
         self.masters.borrow().get(i).cloned()

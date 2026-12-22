@@ -1,28 +1,32 @@
 use crate::*;
-use ooxml_tree::Document;
+use docx_html::AtomKind;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// unitNode is the node that holds existing unit u: its text leaf, its
 /// run, or a placeholder's or equation's own element (nil for new
 /// content).
 pub(crate) fn unit_node(u: &Unit) -> Option<Node> {
-    todo!()
+    u.leaf.or(u.ctx.run).or(u.ctx.at)
 }
 
 /// keepsIdentity reports whether n is an inline wrapper that a change
 /// inside it keeps, writing the change inside it: a hyperlink, a smart
 /// tag or custom XML around runs. A simple field is not one: a change
 /// inside its result is a change of the field.
-pub(crate) fn keeps_identity(n: impl Into<Option<Node>>) -> bool {
-    todo!()
+pub(crate) fn keeps_identity(n: Node) -> bool {
+    ["hyperlink", "smartTag", "customXml"].iter().any(|local| docx_model::is_w(n, local))
 }
 
 /// within reports whether n lies inside c (or is c).
 pub(crate) fn within(n: impl Into<Option<Node>>, c: Node) -> bool {
-    todo!()
+    let mut n = n.into();
+    while let Some(a) = n {
+        if a == c {
+            return true;
+        }
+        n = a.parent();
+    }
+    false
 }
 
 /// inner is where paragraph.replace (either mode) writes a change that lies
@@ -46,7 +50,41 @@ pub(crate) struct Inner {
 /// change outside a field. False when there is no such wrapper: the
 /// change is written beside the paragraph's children.
 pub(crate) fn inner_container(p: Node, old: &[Unit], news: &[Unit], kpre: i64, ksuf: i64) -> Option<Inner> {
-    todo!()
+    let (a, b) = (kpre as usize, old.len() - ksuf as usize);
+    let change = &old[a..b];
+    let mut refs = change;
+    if a == b {
+        if a == 0 || b == old.len() {
+            return None;
+        }
+        refs = &old[a - 1..b + 1];
+    }
+    let first = unit_node(&refs[0])?;
+    // The wrappers from p down to the first unit, outermost first, as
+    // far as they keep their identity.
+    let chain: Vec<Node> = std::iter::successors(first.parent(), |n| n.parent()).take_while(|n| *n != p).collect();
+    let mut c = None;
+    for w in chain.into_iter().rev() {
+        if !keeps_identity(w) || !refs.iter().all(|u| unit_node(u).is_some_and(|n| within(n, w))) {
+            break;
+        }
+        c = Some(w);
+    }
+    let c = c?;
+    let mut link = docx_html::Opt::default();
+    if std::iter::successors(Some(c), |n| n.parent()).take_while(|n| *n != p).any(|n| docx_model::is_w(n, "hyperlink")) {
+        link = refs[0].ctx.link.clone();
+    }
+    let fits = |u: &Unit| !u.ctx.field.ok && (!link.ok || u.ctx.link == link);
+    if !change.iter().all(fits) {
+        return None;
+    }
+    for u in &news[a..news.len() - ksuf as usize] {
+        if !matches!(u.kind, Some(AtomKind::AtomChar | AtomKind::AtomTab | AtomKind::AtomBr)) || !fits(u) {
+            return None;
+        }
+    }
+    Some(Inner { c: Some(c), link })
 }
 
 /// keptEndsDeep is keptEnds over the children of c (the paragraph, or a
@@ -59,7 +97,37 @@ pub(crate) fn inner_container(p: Node, old: &[Unit], news: &[Unit], kpre: i64, k
 /// unchanged runs. It returns how many units of old[s0:s1] each kept end
 /// covers.
 pub(crate) fn kept_ends_deep(c: Node, old: &[Unit], s0: i64, s1: i64, pre: i64, suf: i64, keep: &mut std::collections::HashMap<Node, bool>) -> (i64, i64) {
-    todo!()
+    let n = s1 - s0;
+    let tops: Vec<Option<Node>> = old[s0 as usize..s1 as usize].iter().map(|u| top_child(c, unit_node(u))).collect();
+    let lp = (pre - s0).max(0).min(n);
+    let ls = (suf - (old.len() as i64 - s1)).max(0).min(n);
+    let (mut keep_pre, mut keep_suf) = kept_ends(c, &tops, lp, ls, keep);
+    // span is the local range of the units of child w of c.
+    let span = |i: i64| {
+        let i = i as usize;
+        let a = tops[..i].iter().rposition(|t| *t != tops[i]).map_or(0, |a| a + 1);
+        let b = tops[i..].iter().position(|t| *t != tops[i]).map_or(tops.len(), |b| i + b);
+        (a as i64, b as i64)
+    };
+    if keep_pre < lp
+        && keep_pre < n - keep_suf
+        && let Some(w) = tops[keep_pre as usize].filter(|w| keeps_identity(*w))
+    {
+        let (a, b) = span(keep_pre);
+        if a == keep_pre && b <= n - ls {
+            keep_pre += kept_ends_deep(w, old, s0 + a, s0 + b, pre, 0, keep).0;
+        }
+    }
+    if keep_suf < ls
+        && n - keep_suf > keep_pre
+        && let Some(w) = tops[(n - keep_suf - 1) as usize].filter(|w| keeps_identity(*w))
+    {
+        let (a, b) = span(n - keep_suf - 1);
+        if b == n - keep_suf && a >= lp {
+            keep_suf += kept_ends_deep(w, old, s0 + a, s0 + b, 0, suf, keep).1;
+        }
+    }
+    (keep_pre, keep_suf)
 }
 
 /// keptEndsInner keeps, for a change that lies inside wrapper c of
@@ -68,6 +136,28 @@ pub(crate) fn kept_ends_deep(c: Node, old: &[Unit], s0: i64, s1: i64, pre: i64, 
 /// wholly in the common start (the first pre units of old) or end (the
 /// last suf); it returns how many units each kept end covers and the
 /// first kept child of c after the change (nil for c's end).
-pub(crate) fn kept_ends_inner(p: Node, c: Node, old: &[Unit], pre: i64, suf: i64, keep: &mut std::collections::HashMap<Node, bool>) -> (i64, i64, Node) {
-    todo!()
+pub(crate) fn kept_ends_inner(p: Node, c: Node, old: &[Unit], pre: i64, suf: i64, keep: &mut std::collections::HashMap<Node, bool>) -> (i64, i64, Option<Node>) {
+    let mut w = c;
+    while let Some(parent) = w.parent().filter(|_| w != p) {
+        for s in parent.elements_seq().filter(|s| *s != w) {
+            keep.insert(s, true);
+        }
+        w = parent;
+    }
+    let (mut cs, mut ce) = (-1, -1);
+    let mut tops = Vec::new();
+    for (i, u) in old.iter().enumerate() {
+        let Some(n) = unit_node(u).filter(|n| within(*n, c)) else {
+            continue;
+        };
+        if cs < 0 {
+            cs = i as i64;
+        }
+        ce = i as i64 + 1;
+        tops.push(top_child(c, n));
+    }
+    let n_o = old.len() as i64;
+    let (in_pre, in_suf) = kept_ends(c, &tops, pre - cs, suf - (n_o - ce), keep);
+    let before = if in_suf > 0 { tops[tops.len() - in_suf as usize] } else { None };
+    (cs + in_pre, n_o - ce + in_suf, before)
 }

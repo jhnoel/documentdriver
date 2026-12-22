@@ -18,8 +18,6 @@
 //! accepted unchanged. Notes in headers, footers or inside a note are
 //! refused with invalid_operation naming the element.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod create;
 mod images;
@@ -28,7 +26,7 @@ mod scope;
 mod template;
 
 pub use create::*;
-pub use images::*;
-pub use notes::*;
+pub(crate) use images::*;
+pub(crate) use notes::*;
 pub use scope::*;
-pub use template::*;
+pub(crate) use template::*;

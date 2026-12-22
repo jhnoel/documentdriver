@@ -1,0 +1,19 @@
+arg pptx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --seed
+arg 42
+arg -o
+arg out.pptx
+arg --changed
+arg ids
+arg in.pptx
+arg plan.json
+in ca746e972589379e88bbed1bc094e3b7883f4e8382c9bfee2d2865298be18762 in.pptx
+in f8e9e6f0c069bdeb83a9aa7b45e43f621d7b773e102850abb3f4add4fca02319 plan.json
+ops slide.duplicate
+exit 0
+stdout c78e1f29da3ce19f08bdbb522d0cb9add3856a47f70793017565345f3b1c498a
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 80fd366b6f2ea6c287d26635a17e10fe81ebe37ea5906f85d7d59937924eacf4 out.pptx

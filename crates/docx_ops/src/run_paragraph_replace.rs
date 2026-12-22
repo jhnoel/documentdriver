@@ -361,7 +361,7 @@ impl ReplaceParagraph {
             }
         }
         if let Some(attrs) = &c.attrs {
-            replace_paragraph_properties(env, &h, p, attrs, &style, &reads.styles().unwrap_or_default())?;
+            replace_paragraph_properties(env, &h, p, attrs, &style, &reads.styles())?;
         }
         for d in &self.delete {
             let ref_ = canonical_content_ref(d);
@@ -771,7 +771,7 @@ pub(crate) fn only_props(r: impl Into<Option<Node>>) -> bool {
 pub(crate) fn replace_paragraph_properties(env: &Env, h: &Rc<ooxml_edit::Handle>, p: Node, a: &docx_html::ParaAttrs, style: &str, styles: &docx_view::Styles) -> std::result::Result<(), gostd::Error> {
     let current = held_style(p);
     let mut style = style.to_string();
-    if style.is_empty() && !current.is_empty() && styles.default_paragraph_style().as_ref() == Some(&current) {
+    if style.is_empty() && !current.is_empty() && styles.default_paragraph_style() == Some(current.as_str()) {
         // read does not name the default paragraph style: html naming
         // no style leaves a w:pStyle naming it as it is.
         style = current.clone();

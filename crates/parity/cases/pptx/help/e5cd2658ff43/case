@@ -1,0 +1,7 @@
+arg pptx
+arg help
+arg -h
+arg --bogus
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 6c17c9451e44dccbe6c22af79255f182c29b2e49935d0f5b5865bf2d8340daf7

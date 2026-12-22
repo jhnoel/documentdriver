@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--bogus","message":"docx read: unknown flag --bogus","hint":"run `documentdriver docx help read`"}]}
