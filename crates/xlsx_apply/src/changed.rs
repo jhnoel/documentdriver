@@ -10,6 +10,11 @@ use xlsx_model::{REF_NAME, REF_TABLE, Ref, parse_ref};
 use xlsx_ops::{Unit, UnitKind};
 use xlsx_read::{CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, RangesRequest, Options as ReadOptions, TableEntry, WorkbookResult};
 
+/// read_options are the options of apply's read-backs, which show no base.
+fn read_options() -> ReadOptions {
+    ReadOptions { skip_base: true, ..ReadOptions::default() }
+}
+
 /// finishUnits fills res.Changed from res.Units, read back from data (the
 /// package as the plan leaves it): a range as {"id", "cells"} with cells
 /// as read --range shows them in the cells view (at most read.DefaultLimit
@@ -26,7 +31,7 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<
     res.changed = Vec::with_capacity(res.units.len());
     res.changed_ids = Vec::with_capacity(res.units.len());
     let read = OnceCell::new();
-    let opt = ReadOptions::default();
+    let opt = read_options();
     let ranges = CellsReader::new(data, &opt);
     let book = || -> Result<&WorkbookResult> {
         if let Some(wb) = read.get() {
@@ -178,7 +183,7 @@ pub(crate) fn drop_unread(res: &mut ApplyResult, input: &Rc<Vec<u8>>, remade: &B
     if !res.changed_ids.iter().any(|id| key(id).is_some()) {
         return Ok(());
     }
-    let wb = xlsx_read::workbook(input, &ReadOptions::default())?;
+    let wb = xlsx_read::workbook(input, &read_options())?;
     let names = name_index(&wb.names);
     keep_changed(res, |id, shown| {
         let was = match key(id) {
@@ -239,7 +244,7 @@ pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &Rc<Vec<u8>>, output
 /// show it (a range on a sheet data lacks).
 fn shown_links(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>> {
     let mut shown = vec![None; ids.len()];
-    let opt = ReadOptions::default();
+    let opt = read_options();
     let req = RangesRequest { limit: DEFAULT_LIMIT, hyperlinks: true };
     CellsReader::new(data, &opt).ranges(ids, req, |i, read| {
         if let Ok(c) = read {
@@ -270,7 +275,7 @@ impl SheetReader<'_> {
     /// sheet returns sheetRead of sheet id ("sheet:Budget") in r's package,
     /// and None when the package has no such sheet or cannot read it.
     pub(crate) fn sheet(&mut self, id: &str) -> Option<SheetRead> {
-        let opt = ReadOptions::default();
+        let opt = read_options();
         let wb = match &mut self.wb {
             Some(wb) => wb,
             // An unreadable package reads differently.
@@ -279,7 +284,7 @@ impl SheetReader<'_> {
         let entry = wb.sheets.iter().find(|s| s.id == id)?.clone();
         let req = CellsRequest { sheet: entry.id.clone(), styles: true, ..Default::default() };
         let mut cells = xlsx_read::cells(self.data, &req, &opt).ok()?;
-        (cells.base, cells.values_stale) = (String::new(), false); // the package's, not the sheet's
+        cells.values_stale = false; // the package's, not the sheet's; so is base, which is not read
         let cm = xlsx_read::comments(self.data, &entry.name, &opt).ok()?;
         Some(SheetRead { entry, cells: Some(cells), comments: cm.comments, comment_notes: cm.notes })
     }
