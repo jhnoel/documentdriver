@@ -22,8 +22,8 @@ pub struct Options {
 /// path base: the new workbook has no base yet). The result is apply's
 /// (Base empty; Saved Out; NewBase the hash of Out); with DryRun nothing
 /// is written and NewBase and Saved are empty.
-pub fn run(p: Option<&xlsx_ops::Plan>, opt: &Options) -> std::result::Result<xlsx_apply::ApplyResult, gostd::Error> {
-    if p.is_some_and(|p| !p.base.is_empty()) {
+pub fn run(p: Option<&mut xlsx_ops::Plan>, opt: &Options) -> std::result::Result<xlsx_apply::ApplyResult, gostd::Error> {
+    if p.as_ref().is_some_and(|p| !p.base.is_empty()) {
         return Err(cli::err!(CODE_INVALID_PLAN, "base", "a new workbook has no base").into());
     }
     if opt.out.is_empty() {
@@ -31,12 +31,12 @@ pub fn run(p: Option<&xlsx_ops::Plan>, opt: &Options) -> std::result::Result<xls
     }
     let template = template()?;
     let f = TempWorkbook::write(&template)?;
-    let blank = xlsx_ops::Plan::default();
+    let mut blank = xlsx_ops::Plan::default();
     let mut apply_opt = xlsx_apply::Options::default();
     apply_opt.out = opt.out.clone();
     apply_opt.dry_run = opt.dry_run;
     apply_opt.recalc = opt.recalc.clone();
-    let mut res = xlsx_apply::run(&f.path, p.unwrap_or(&blank), &apply_opt)?;
+    let mut res = xlsx_apply::run(&f.path, p.unwrap_or(&mut blank), &apply_opt)?;
     res.base.clear();
     if opt.dry_run || !res.saved.is_empty() {
         return Ok(res);
@@ -164,8 +164,8 @@ mod tests {
     fn refusals_write_nothing() {
         let dir = Dir::new("refusal");
         let out = dir.file("out.xlsx");
-        let p = xlsx_ops::Plan { base: "some base".into(), ..Default::default() };
-        let err = run(Some(&p), &to(&out)).err().unwrap();
+        let mut p = xlsx_ops::Plan { base: "some base".into(), ..Default::default() };
+        let err = run(Some(&mut p), &to(&out)).err().unwrap();
         assert_eq!(code(err), (CODE_INVALID_PLAN.to_string(), "base".to_string()));
         assert!(!Path::new(&out).exists());
         let err = run(None, &to("")).err().unwrap();
@@ -176,8 +176,8 @@ mod tests {
     fn a_blank_create_is_the_template() {
         let dir = Dir::new("blank");
         let out = dir.file("out.xlsx");
-        let blank = xlsx_ops::Plan::default();
-        for p in [None, Some(&blank)] {
+        let mut blank = xlsx_ops::Plan::default();
+        for p in [None, Some(&mut blank)] {
             let res = run(p, &to(&out)).unwrap();
             let got = std::fs::read(&out).unwrap();
             assert!(got == template().unwrap());

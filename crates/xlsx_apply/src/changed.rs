@@ -1,7 +1,14 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
+use casefold::simple;
+use gostd::Result;
+use gostd::json::RawMessage;
+use gostd::strings::equal_fold;
+use std::cell::OnceCell;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_model::{REF_NAME, REF_TABLE, Ref, parse_ref};
+use xlsx_ops::{Unit, UnitKind};
+use xlsx_read::{CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions, TableEntry, WorkbookResult};
 
 /// finishUnits fills res.Changed from res.Units, read back from data (the
 /// package as the plan leaves it): a range as {"id", "cells"} with cells
@@ -16,12 +23,53 @@ use std::sync::LazyLock;
 /// bytes and tokenizes the range's sheet up to the range's last row and
 /// the units stored after the rows, which --limit counts, lexing the rows
 /// between: CellsOnly, since the gate has scanned the output in full).
-pub(crate) fn finish_units(res: &mut ApplyResult, data: &[u8]) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn finish_units(res: &mut ApplyResult, data: &[u8]) -> Result<()> {
+    res.changed = Vec::with_capacity(res.units.len());
+    res.changed_ids = Vec::with_capacity(res.units.len());
+    let read = OnceCell::new();
+    let book = || -> Result<&WorkbookResult> {
+        if let Some(wb) = read.get() {
+            return Ok(wb);
+        }
+        let wb = xlsx_read::workbook(data, &ReadOptions::default())?;
+        Ok(read.get_or_init(|| wb))
+    };
+    let mut names = None;
+    for u in &res.units {
+        let id = u.id.clone();
+        let shown = match u.kind {
+            UnitKind::UnitRange => {
+                let req = CellsRequest { range: u.id.clone(), limit: DEFAULT_LIMIT, cells_only: true, ..Default::default() };
+                let Ok(c) = xlsx_read::cells(data, &req, &ReadOptions::default()) else {
+                    continue;
+                };
+                cli::marshal(&RangeUnit { id, cells: c.cells, truncated: c.truncated })?
+            }
+            UnitKind::UnitSheet => cli::marshal(&SheetUnit { id, formulas_adjusted: u.formulas_adjusted })?,
+            UnitKind::UnitName => {
+                let names = match &mut names {
+                    Some(names) => names,
+                    none => none.insert(name_index(&book()?.names)),
+                };
+                let Some(e) = find_name(names, &u.id) else {
+                    continue;
+                };
+                cli::marshal(&NameUnit { id, name_entry: e.clone() })?
+            }
+            UnitKind::UnitTable => {
+                let Some(t) = find_table(&book()?.tables, &u.id) else {
+                    continue;
+                };
+                cli::marshal(&TableUnit { id, table_entry: t.clone() })?
+            }
+        };
+        res.changed.push(RawMessage(shown));
+        res.changed_ids.push(u.id.clone());
+    }
+    Ok(())
 }
 
-#[derive(Clone)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, godrive::ToJson)]
 pub(crate) struct RangeUnit {
     #[tag(json = "id")]
     pub id: String,
@@ -31,8 +79,7 @@ pub(crate) struct RangeUnit {
     pub truncated: Option<xlsx_read::Truncated>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct SheetUnit {
     #[tag(json = "id")]
     pub id: String,
@@ -40,8 +87,7 @@ pub(crate) struct SheetUnit {
     pub formulas_adjusted: i64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct TableUnit {
     #[tag(json = "id")]
     pub id: String,
@@ -49,8 +95,7 @@ pub(crate) struct TableUnit {
     pub table_entry: xlsx_read::TableEntry,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct NameUnit {
     #[tag(json = "id")]
     pub id: String,
@@ -70,8 +115,12 @@ pub(crate) struct NameKey {
 /// nameIndex maps the entries of names by nameKey, the first entry of a
 /// key winning (as a scan in order finds it), so that each changed
 /// name is one lookup, not a scan of every name.
-pub(crate) fn name_index(names: &[xlsx_read::NameEntry]) -> std::collections::BTreeMap<NameKey, xlsx_read::NameEntry> {
-    todo!()
+pub(crate) fn name_index(names: &[NameEntry]) -> HashMap<NameKey, &NameEntry> {
+    let mut m = HashMap::with_capacity(names.len());
+    for n in names {
+        m.entry(NameKey { name: simple(&n.name), scope: simple(&n.scope) }).or_insert(n);
+    }
+    m
 }
 
 /// findName finds the entry of name address id ("name:Tax" for workbook
@@ -79,8 +128,29 @@ pub(crate) fn name_index(names: &[xlsx_read::NameEntry]) -> std::collections::BT
 /// case) in names (nameIndex). The id is parsed with model.ParseRef,
 /// which splits at the last "!" outside quotes, so a sheet name holding
 /// a quoted "!" is read back as written.
-pub(crate) fn find_name(names: &std::collections::BTreeMap<NameKey, xlsx_read::NameEntry>, id: &str) -> Option<xlsx_read::NameEntry> {
-    todo!()
+pub(crate) fn find_name<'a>(names: &HashMap<NameKey, &'a NameEntry>, id: &str) -> Option<&'a NameEntry> {
+    let r = parse_ref(id).ok().filter(|r| r.kind == REF_NAME)?;
+    let scope = if r.sheet.is_empty() { "workbook".into() } else { xlsx_model::sheet_id(&r.sheet) };
+    names.get(&NameKey { name: simple(&r.name), scope: simple(&scope) }).copied()
+}
+
+/// find_table finds the entry of table address id ("table:T1"; names
+/// match ignoring case) in tables.
+pub(crate) fn find_table<'a>(tables: &'a [TableEntry], id: &str) -> Option<&'a TableEntry> {
+    tables.iter().find(|t| equal_fold(&xlsx_model::table_id(&t.name), id))
+}
+
+/// keep_changed keeps the entries of res.changed (and res.changed_ids)
+/// that keep holds of, given the id and the JSON of each.
+fn keep_changed(res: &mut ApplyResult, mut keep: impl FnMut(&str, &[u8]) -> Result<bool>) -> Result<()> {
+    let (ids, changed) = (std::mem::take(&mut res.changed_ids), std::mem::take(&mut res.changed));
+    for (id, shown) in ids.into_iter().zip(changed) {
+        if keep(&id, &shown.0)? {
+            res.changed_ids.push(id);
+            res.changed.push(shown);
+        }
+    }
+    Ok(())
 }
 
 /// dropUnread removes from res.Changed (and res.ChangedIDs) every table
@@ -88,17 +158,36 @@ pub(crate) fn find_name(names: &std::collections::BTreeMap<NameKey, xlsx_read::N
 /// that read shows in input exactly as the output shows it (R1: changed
 /// lists what the input lacked or reads differently). The input's
 /// summary is read only when changed holds such a unit.
-pub(crate) fn drop_unread(res: &mut ApplyResult, input: &[u8], remade: &std::collections::BTreeMap<String, bool>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn drop_unread(res: &mut ApplyResult, input: &[u8], remade: &BTreeSet<String>) -> Result<()> {
+    let key = |id: &str| -> Option<Ref> {
+        let r = parse_ref(id).ok()?;
+        ((r.kind == REF_TABLE || r.kind == REF_NAME) && remade.contains(&unit_key(r.kind, &r.sheet, &r.name))).then_some(r)
+    };
+    if !res.changed_ids.iter().any(|id| key(id).is_some()) {
+        return Ok(());
+    }
+    let wb = xlsx_read::workbook(input, &ReadOptions::default())?;
+    let names = name_index(&wb.names);
+    keep_changed(res, |id, shown| {
+        let was = match key(id) {
+            Some(r) if r.kind == REF_TABLE => find_table(&wb.tables, id).map(|t| cli::marshal(&TableUnit { id: id.into(), table_entry: t.clone() })),
+            Some(_) => find_name(&names, id).map(|e| cli::marshal(&NameUnit { id: id.into(), name_entry: e.clone() })),
+            None => None,
+        };
+        Ok(was.transpose()?.is_none_or(|was| was != shown))
+    })
 }
 
 /// withMoved returns remade (outputLacks's keys) with the key of every
 /// table and name unit in units added, for dropUnread: in a plan that
 /// shifts rows or columns or renames a sheet, a table or name an op
 /// moved may read as the input did by the end (moved and moved back),
-/// and R1 lists only what reads differently. remade is not modified.
-pub(crate) fn with_moved(remade: &std::collections::BTreeMap<String, bool>, units: &[xlsx_ops::Unit]) -> std::collections::BTreeMap<String, bool> {
-    todo!()
+/// and R1 lists only what reads differently.
+pub(crate) fn with_moved(mut remade: BTreeSet<String>, units: &[Unit]) -> BTreeSet<String> {
+    let units = units.iter().filter(|u| matches!(u.kind, UnitKind::UnitTable | UnitKind::UnitName));
+    let refs = units.filter_map(|u| parse_ref(&u.id).ok()).filter(|r| r.kind == REF_TABLE || r.kind == REF_NAME);
+    remade.extend(refs.map(|r| unit_key(r.kind, &r.sheet, &r.name)));
+    remade
 }
 
 /// dropSameReads removes from res.Changed (and res.ChangedIDs) every unit
@@ -111,38 +200,68 @@ pub(crate) fn with_moved(remade: &std::collections::BTreeMap<String, bool>, unit
 /// were rewritten there and back, reads as it did. Only those units are
 /// read, each once in each package; a unit either package cannot show
 /// reads differently.
-pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &[u8], output: &[u8]) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &[u8], output: &[u8]) -> Result<()> {
+    let units = res.units.iter().filter(|u| u.kind == UnitKind::UnitRange && u.link || u.kind == UnitKind::UnitSheet);
+    let kinds: HashMap<String, UnitKind> = units.map(|u| (u.id.clone(), u.kind)).collect();
+    if kinds.is_empty() {
+        return Ok(());
+    }
+    let mut was = ShownReader { data: input, wb: None };
+    let mut now = ShownReader { data: output, wb: None };
+    keep_changed(res, |id, _| {
+        let Some(&kind) = kinds.get(id) else {
+            return Ok(true);
+        };
+        let a = was.shown(kind, id)?;
+        let b = now.shown(kind, id)?;
+        Ok(a.is_none() || a != b)
+    })
 }
 
 /// shownReader reads what dropSameReads compares of a unit in one
 /// package, its workbook summary read once, on the first sheet asked.
-#[derive(Clone, Default)]
-pub(crate) struct ShownReader {
-    pub(crate) data: Vec<u8>,
-    pub(crate) wb: Option<xlsx_read::WorkbookResult>,
+pub(crate) struct ShownReader<'a> {
+    pub(crate) data: &'a [u8],
+    pub(crate) wb: Option<WorkbookResult>,
 }
 
-impl ShownReader {
+impl ShownReader<'_> {
     /// shown returns what read shows of unit id of kind in r's package, as
-    /// JSON, and false when the package cannot show it (a range on a sheet
+    /// JSON, and None when the package cannot show it (a range on a sheet
     /// it lacks, a sheet it lacks).
-    pub(crate) fn shown(&mut self, kind: xlsx_ops::UnitKind, id: &str) -> std::result::Result<Option<Vec<u8>>, gostd::Error> {
-        todo!()
+    pub(crate) fn shown(&mut self, kind: UnitKind, id: &str) -> Result<Option<Vec<u8>>> {
+        if kind == UnitKind::UnitRange {
+            let req = CellsRequest { range: id.into(), limit: DEFAULT_LIMIT, ..Default::default() };
+            let Ok(c) = xlsx_read::cells(self.data, &req, &ReadOptions::default()) else {
+                return Ok(None);
+            };
+            return cli::marshal(&LinkRange { cells: c.cells, truncated: c.truncated, hyperlinks: c.hyperlinks }).map(Some);
+        }
+        self.sheet(id).map(|s| cli::marshal(&s)).transpose()
     }
 
     /// sheet returns sheetRead of sheet id ("sheet:Budget") in r's package,
-    /// and false when the package has no such sheet or cannot read it.
-    pub(crate) fn sheet(&mut self, id: &str) -> std::result::Result<Option<SheetRead>, gostd::Error> {
-        todo!()
+    /// and None when the package has no such sheet or cannot read it.
+    pub(crate) fn sheet(&mut self, id: &str) -> Option<SheetRead> {
+        let opt = ReadOptions::default();
+        let wb = match &mut self.wb {
+            Some(wb) => wb,
+            // An unreadable package reads differently.
+            none => none.insert(xlsx_read::workbook(self.data, &opt).ok()?),
+        };
+        let entry = wb.sheets.iter().find(|s| s.id == id)?.clone();
+        let req = CellsRequest { sheet: entry.id.clone(), styles: true, ..Default::default() };
+        let mut cells = xlsx_read::cells(self.data, &req, &opt).ok()?;
+        (cells.base, cells.values_stale) = (String::new(), false); // the package's, not the sheet's
+        let cm = xlsx_read::comments(self.data, &entry.name, &opt).ok()?;
+        Some(SheetRead { entry, cells: Some(cells), comments: cm.comments, comment_notes: cm.notes })
     }
 }
 
 /// linkRange is what dropSameReads compares of a range listed for a
 /// hyperlink location: what read --range shows of its cells and its
 /// hyperlinks.
-#[derive(Clone)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, godrive::ToJson)]
 pub(crate) struct LinkRange {
     #[tag(json = "cells")]
     pub cells: Rc<xlsx_read::CellMap>,
@@ -155,8 +274,7 @@ pub(crate) struct LinkRange {
 /// sheetRead is what dropSameReads compares of a sheet: its summary
 /// entry, read --sheet with --detail styles and no limit (without the
 /// package's base and values_stale), and read --kind comments --sheet.
-#[derive(Clone, Default)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Default, godrive::ToJson)]
 pub(crate) struct SheetRead {
     #[tag(json = "entry")]
     pub entry: xlsx_read::SheetEntry,
@@ -166,4 +284,41 @@ pub(crate) struct SheetRead {
     pub comments: Vec<xlsx_read::CommentEntry>,
     #[tag(json = "comment_notes")]
     pub comment_notes: Vec<xlsx_model::Note>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name(name: &str, scope: &str, refers_to: &str) -> NameEntry {
+        NameEntry { name: name.into(), scope: scope.into(), refers_to: refers_to.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_name_is_found_by_its_address() {
+        let names = [name("Tax", "workbook", "=1"), name("TAX", "workbook", "=2"), name("Local", "sheet:It's! here", "=3")];
+        let index = name_index(&names);
+        let refers = |id: &str| find_name(&index, id).map(|e| e.refers_to.as_str());
+        assert_eq!(refers("name:tax"), Some("=1"), "the first entry of a key wins");
+        assert_eq!(refers("name:'It''s! HERE'!local"), Some("=3"));
+        assert_eq!(refers("name:Budget!Tax"), None);
+        assert_eq!(refers("table:Tax"), None);
+    }
+
+    #[test]
+    fn units_are_encoded_flat() {
+        let table = TableEntry { name: "T1".into(), sheet: "sheet:A".into(), ref_: "A1:A2".into(), columns: vec!["a".into()] };
+        let got = cli::marshal(&TableUnit { id: "table:T1".into(), table_entry: table }).unwrap();
+        assert_eq!(String::from_utf8(got).unwrap(), r#"{"id":"table:T1","name":"T1","sheet":"sheet:A","ref":"A1:A2","columns":["a"]}"#);
+        let got = cli::marshal(&NameUnit { id: "name:Tax".into(), name_entry: name("Tax", "workbook", "=1") }).unwrap();
+        assert_eq!(String::from_utf8(got).unwrap(), r#"{"id":"name:Tax","name":"Tax","scope":"workbook","refers_to":"=1"}"#);
+    }
+
+    #[test]
+    fn moved_tables_and_names_are_compared() {
+        let unit = |kind, id: &str| Unit { kind, id: id.into(), ..Unit::default() };
+        let units = [unit(UnitKind::UnitTable, "table:T1"), unit(UnitKind::UnitName, "name:A!X"), unit(UnitKind::UnitSheet, "sheet:A")];
+        let got = with_moved(["kept".to_string()].into(), &units);
+        assert_eq!(got, ["kept".to_string(), unit_key(REF_TABLE, "", "T1"), unit_key(REF_NAME, "A", "X")].into());
+    }
 }
