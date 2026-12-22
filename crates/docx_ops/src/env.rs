@@ -131,7 +131,7 @@ impl Env {
     pub fn main(&self) -> std::result::Result<(String, Rc<docx_model::XML>), gostd::Error> {
         let part = self.work().document_part();
         let doc = self.work().tree(&part)?;
-        Ok((part, Rc::new(docx_model::XML { doc })))
+        Ok((part, Rc::new(docx_model::XML { doc: doc.into() })))
     }
 
     /// ReadModel returns the read model over the working copy as it stands,
@@ -154,7 +154,7 @@ impl Env {
             if n == main || n == numbering || !n.starts_with("word/") || !n.ends_with(".xml") {
                 continue;
             }
-            if let Ok(Some(doc)) = self.work().tree(&name) {
+            if let Ok(doc) = self.work().tree(&name) {
                 roots.extend(doc.root());
             }
         }

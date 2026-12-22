@@ -66,7 +66,7 @@ impl Workspace {
     }
 
     /// tree returns the parsed document for a package part.
-    pub(crate) fn tree(&self, part: &str) -> std::result::Result<Option<Document>, gostd::Error> {
+    pub(crate) fn tree(&self, part: &str) -> std::result::Result<Document, gostd::Error> {
         todo!()
     }
 

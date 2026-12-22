@@ -14,7 +14,7 @@ pub trait Workspace {
     fn created_in(&self, part: &str) -> std::result::Result<Vec<Node>, gostd::Error>;
     fn declared(&self) -> ooxml_edit::Declared;
     fn source_of(&self, n: Node) -> Option<Node>;
-    fn tree(&self, part: &str) -> std::result::Result<Option<ooxml_tree::Document>, gostd::Error>;
+    fn tree(&self, part: &str) -> std::result::Result<ooxml_tree::Document, gostd::Error>;
 }
 
 impl Workspace for ooxml_edit::Workspace {
@@ -27,7 +27,7 @@ impl Workspace for ooxml_edit::Workspace {
     fn source_of(&self, n: Node) -> Option<Node> {
         todo!() // PORT: call the method of the same name
     }
-    fn tree(&self, part: &str) -> std::result::Result<Option<ooxml_tree::Document>, gostd::Error> {
+    fn tree(&self, part: &str) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
         todo!() // PORT: call the method of the same name
     }
 }
