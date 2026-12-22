@@ -311,18 +311,7 @@ impl Tx {
         }
         let key = opc::part_key(part);
         let (mut owned, _) = self.pkg.reach(part, None, None);
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for e in &edges {
-                if !owned.contains_key(&e.src)
-                    && e.target != key
-                    && owned.remove(&e.target).is_some()
-                {
-                    changed = true;
-                }
-            }
-        }
+        keep_owned(&mut owned, &edges, &key);
         let pres_key = opc::part_key(pres);
         let in_ = edges
             .into_iter()
@@ -333,6 +322,26 @@ impl Tx {
             })
             .collect();
         Ok((owned.into_values().collect(), in_))
+    }
+}
+
+/// keepOwned removes from owned every part that a part outside it targets,
+/// until none is left; key, the slide, always stays. Each edge is looked at
+/// at most twice, however long the chain of parts.
+fn keep_owned(owned: &mut BTreeMap<String, String>, edges: &[RelEdge], key: &str) {
+    let mut from: BTreeMap<&str, Vec<&str>> = BTreeMap::new(); // the targets of each owned part
+    let mut gone: Vec<&str> = Vec::new(); // parts targeted from outside owned
+    for e in edges.iter().filter(|e| e.target != key) {
+        if owned.contains_key(&e.src) {
+            from.entry(&e.src).or_default().push(&e.target);
+        } else {
+            gone.push(&e.target);
+        }
+    }
+    while let Some(t) = gone.pop() {
+        if owned.remove(t).is_some() {
+            gone.extend(from.remove(t).unwrap_or_default());
+        }
     }
 }
 
@@ -625,6 +634,57 @@ impl Tx {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// edge is a relationship from part src to part target.
+    fn edge(src: u64, target: u64) -> RelEdge {
+        RelEdge {
+            src: src.to_string(),
+            target: target.to_string(),
+            ..Default::default()
+        }
+    }
+
+    /// rescan is keep_owned as a scan of every edge until nothing changes.
+    fn rescan(owned: &mut BTreeMap<String, String>, edges: &[RelEdge], key: &str) {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for e in edges {
+                if !owned.contains_key(&e.src) && e.target != key {
+                    changed |= owned.remove(&e.target).is_some();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_what_only_the_slide_holds() {
+        let mut x = 12345_u64;
+        let mut r = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        for _ in 0..5000 {
+            let n = 2 + r(9);
+            let edges: Vec<_> = (0..r(16)).map(|_| edge(r(n), r(n))).collect();
+            let mut got: BTreeMap<_, _> = (0..n)
+                .filter(|&i| i == 0 || r(3) > 0)
+                .map(|i| (i.to_string(), String::new()))
+                .collect();
+            let mut want = got.clone();
+            keep_owned(&mut got, &edges, "0");
+            rescan(&mut want, &edges, "0");
+            assert_eq!(got, want, "{edges:?}");
+        }
+        // A long chain, each part held by the next, the last from outside.
+        let n = 50_000;
+        let mut owned = (0..n).map(|i| (i.to_string(), String::new())).collect();
+        let edges: Vec<_> = (1..=n).map(|i| edge(i, i - 1)).collect();
+        keep_owned(&mut owned, &edges, "0");
+        assert_eq!(owned.into_keys().collect::<Vec<_>>(), ["0"]);
+    }
 
     #[test]
     fn moved_places_the_slide_beside_the_other() {
