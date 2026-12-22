@@ -271,7 +271,7 @@ fn story_keep() {
         let header = markup.split_once("<header").and_then(|(_, m)| m.split_once('>')).and_then(|(_, m)| m.split_once("</header>")).expect("read shows the header").0;
         let edited = header.replacen(">link 0<", ">linked 0<", 1);
         assert_ne!(edited, header, "read's markup has no first link text");
-        let html = docx_read::encode(&gostd::json::Value::String(edited.into()), false)?;
+        let html = docx_read::encode(&gostd::json::Value::String(edited), false)?;
         applying(doc, DIRECT, &format!(r#"{{"op":"header.set","at":"section:1","kind":"default","html":{html}}}"#), "/word/header1.xml")
     });
 }
@@ -288,7 +288,7 @@ fn story_links() {
         let header = markup.split_once("<header").and_then(|(_, m)| m.split_once('>')).and_then(|(_, m)| m.split_once("</header>")).expect("read shows the header").0;
         let edited = header.replace(">link ", ">linked ");
         assert_ne!(edited, header, "read's markup has no link text");
-        let html = docx_read::encode(&gostd::json::Value::String(edited.into()), false)?;
+        let html = docx_read::encode(&gostd::json::Value::String(edited), false)?;
         applying(doc, DIRECT, &format!(r#"{{"op":"header.set","at":"section:1","kind":"default","html":{html}}}"#), "/word/header1.xml")
     });
 }
