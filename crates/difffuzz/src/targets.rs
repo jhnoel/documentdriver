@@ -18,7 +18,7 @@ pub fn outcome(name: &str, b: &[u8]) -> Vec<u8> {
         let mut w = Vec::new();
         let done = match name {
             "xml" => run_xml(b, &mut w),
-            "scan" => ooxml_tree::scan(b, &mut Scanner(&mut w)),
+            "scan" => run_scan(b, &mut w),
             "lex" => run_lex(b, &mut w),
             "codec" => run_codec(b, &mut w),
             "zip" => run_zip(b, &mut w),
@@ -87,6 +87,9 @@ fn dump_node(w: &mut Vec<u8>, n: Node) {
         put(w, format_args!(" {}", n.name()));
         for (name, value) in n.attrs_seq() {
             put(w, format_args!(" {name}={value}"));
+            if n.attr(name) != Some(value) {
+                w.extend_from_slice(b" (attr finds another)");
+            }
         }
         return;
     }
@@ -112,6 +115,60 @@ impl ooxml_tree::Visitor for Scanner<'_> {
         self.line("end ", n)
     }
     fn leaf(&mut self, n: Node) -> Result<()> {
+        self.line("leaf ", n)
+    }
+}
+
+/// Scans b, and once more with nodes that borrow it, which must show the same.
+fn run_scan(b: &[u8], w: &mut Vec<u8>) -> Result<()> {
+    let done = ooxml_tree::scan(b, &mut Scanner(w));
+    if let Ok(src) = std::str::from_utf8(b) {
+        let mut again = Vec::new();
+        let same = match (&done, ooxml_tree::scan_borrowed(src, &mut Borrower(&mut again))) {
+            (Ok(()), Ok(())) => true,
+            (Err(a), Err(b)) => a.to_string() == b.to_string(),
+            _ => false,
+        };
+        if !same || again != *w {
+            w.extend_from_slice(b"scan_borrowed shows something else\n");
+        }
+    }
+    done
+}
+
+/// Scanner for a borrowing scan.
+struct Borrower<'w>(&'w mut Vec<u8>);
+
+impl Borrower<'_> {
+    fn line(&mut self, event: &str, n: ooxml_tree::ScanNode) -> Result<()> {
+        let (w, (start, end)) = (&mut *self.0, n.span());
+        // scan's nodes have no end yet in start.
+        let end = if event == "start " { 0 } else { end };
+        put(w, format_args!("{event}{} {start} {end}", n.kind().string()));
+        if n.kind() == Kind::ElementNode {
+            put(w, format_args!(" {}", n.name()));
+            for (name, value) in n.attrs_seq() {
+                put(w, format_args!(" {name}={value}"));
+                if n.attr(name) != Some(value) {
+                    w.extend_from_slice(b" (attr finds another)");
+                }
+            }
+        } else {
+            put(w, format_args!(" {}", n.data()));
+        }
+        w.push(b'\n');
+        Ok(())
+    }
+}
+
+impl<'a> ooxml_tree::ScanVisitor<'a> for Borrower<'_> {
+    fn start(&mut self, n: ooxml_tree::ScanNode<'a>) -> Result<()> {
+        self.line("start ", n)
+    }
+    fn end(&mut self, n: ooxml_tree::ScanNode<'a>) -> Result<()> {
+        self.line("end ", n)
+    }
+    fn leaf(&mut self, n: ooxml_tree::ScanNode<'a>) -> Result<()> {
         self.line("leaf ", n)
     }
 }

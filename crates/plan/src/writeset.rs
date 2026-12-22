@@ -77,6 +77,19 @@ impl WriteSet {
         self.add(&self.containers, part, n);
     }
 
+    /// declare_units declares each of nodes, of part, as both a target and a
+    /// container.
+    pub fn declare_units(&self, part: &str, nodes: &[Node]) {
+        if nodes.is_empty() {
+            return;
+        }
+        let k = part_key(part);
+        for m in [&self.targets, &self.containers] {
+            m.borrow_mut().entry(k.clone()).or_default().extend(nodes.iter().map(|&n| (n, true)));
+        }
+        self.parts.borrow_mut().insert(k, true);
+    }
+
     /// add declares part and records node n in the given target or container map.
     pub(crate) fn add(&self, m: &RefCell<NodeSets>, part: &str, n: Node) {
         let k = part_key(part);

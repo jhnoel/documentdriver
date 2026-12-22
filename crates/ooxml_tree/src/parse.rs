@@ -547,18 +547,19 @@ impl<'a, 'v> Parser<'a, 'v> {
     fn read_name(&mut self) -> Result<&'a str> {
         let start = self.pos;
         let rest = &self.src.as_bytes()[start..];
-        // plain stays set while the name is ASCII letters, digits, '-', '.',
-        // '_' and ':', which decides most names without the tables.
-        let (mut plain, mut colons, mut len) = (true, 0, 0);
+        // A name of ASCII letters, digits, '-', '.', '_' and ':' is most
+        // often decided without the tables.
+        let (mut seen, mut colons, mut len) = (0, 0, 0);
         for &c in rest {
-            match c {
-                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' => {}
-                b':' => colons += 1,
-                b'>' | b'/' | b'=' | b'<' | b'"' | b'\'' | b'?' | b' ' | b'\t' | b'\r' | b'\n' => break,
-                _ => plain = false,
+            let k = NAME_BYTES[usize::from(c)];
+            if k == 0 {
+                break;
             }
+            seen |= k;
+            colons += usize::from(k == 2);
             len += 1;
         }
+        let plain = seen < 4;
         self.pos += len;
         let name = &self.src[start..self.pos];
         let valid = plain

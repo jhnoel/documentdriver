@@ -40,7 +40,7 @@ pub static A16: &[&str] = &["http://schemas.microsoft.com/office/drawing/2014/ma
 /// namespaces in fam.
 pub fn is(n: impl Into<Option<Node>>, fam: &[&str], local: &str) -> bool {
     let Some(n) = n.into() else { return false };
-    n.kind() == Kind::ElementNode && n.local() == local && fam.contains(&n.space())
+    n.kind() == Kind::ElementNode && n.local_is(local) && fam.contains(&n.space())
 }
 
 /// In reports whether n is an element in one of the namespaces in fam.

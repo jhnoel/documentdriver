@@ -85,6 +85,9 @@ pub struct Workspace {
     /// placed holds each element a verb moved to a new parent, with
     /// whether the plan had made it at that moment (see Made).
     pub(crate) placed: RefCell<NodeMap<bool>>,
+    /// whole holds the units declared with every unit inside them while
+    /// nothing in them had changed (declare_all).
+    pub(crate) whole: RefCell<HashSet<Node, BuildHasherDefault<NodeHasher>>>,
 }
 
 impl plan::Workspace for Workspace {
@@ -113,6 +116,7 @@ impl Workspace {
             roots: RefCell::default(),
             replaced: RefCell::default(),
             placed: RefCell::default(),
+            whole: RefCell::default(),
         }
     }
 

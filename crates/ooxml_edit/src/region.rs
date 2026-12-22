@@ -68,15 +68,21 @@ gostd::sentinel! {
 
 impl Workspace {
     /// declareAll declares unit u and every unit inside it as both target and
-    /// container.
+    /// container. A unit declared so before and unchanged since holds the
+    /// same units still, so it is not walked again.
     pub(crate) fn declare_all(&self, part: &str, u: Node) {
+        let mut whole = self.whole.borrow_mut();
+        let mut units = Vec::new();
         u.walk(&mut |n| {
             if n.kind() == Kind::ElementNode && (n == u || self.is_unit(n)) {
-                self.ws.declare_target(part, n);
-                self.ws.declare_container(part, n);
+                if !n.modified() && !whole.insert(n) {
+                    return false;
+                }
+                units.push(n);
             }
             true
         });
+        self.ws.declare_units(part, &units);
     }
 
     /// Range opens a region over the sibling units first to last (inclusive)
