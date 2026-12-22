@@ -128,7 +128,8 @@ func (s *settler) remove(n *tree.Node) error {
 // The order is docxdriver's: table rows (a row that goes takes its
 // revisions with it), content wrappers first first (then the equations
 // they left empty and, when asked, the hyperlinks they left empty), paragraph marks last
-// first (a join consumes the next paragraph), cells, property records;
+// first (a join consumes the next paragraph), cells, property records, the
+// marks of inserted numbering;
 // then rows that lost a cell are padded with w:gridAfter and the range
 // markers of settled moves go. Every change goes through h, a region (a
 // story, a range, or a private copy) whose write set covers the scope.
@@ -138,7 +139,7 @@ func Settle(h *edit.Handle, scope *tree.Node, o Options) (int, error) {
 	if scope == nil {
 		return 0, nil
 	}
-	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedMath, s.emptiedLinks, s.marks, s.cells, s.properties, s.emptiedMarkProps, s.pad, s.moveMarkers} {
+	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedMath, s.emptiedLinks, s.marks, s.cells, s.properties, s.numbering, s.emptiedMarkProps, s.pad, s.moveMarkers} {
 		if err := step(scope); err != nil {
 			return s.count, err
 		}

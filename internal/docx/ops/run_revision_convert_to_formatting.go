@@ -98,6 +98,6 @@ func hasRevision(scope *tree.Node, sel func(*tree.Node) bool) bool {
 
 var revisionLocal = map[string]bool{
 	"ins": true, "del": true, "moveFrom": true, "moveTo": true, "rPrChange": true, "pPrChange": true,
-	"sectPrChange": true, "tblPrChange": true, "trPrChange": true, "tcPrChange": true, "tblGridChange": true,
+	"sectPrChange": true, "tblPrChange": true, "trPrChange": true, "tcPrChange": true, "tblGridChange": true, "tblPrExChange": true,
 	"numberingChange": true, "cellIns": true, "cellDel": true, "cellMerge": true,
 }

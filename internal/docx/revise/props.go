@@ -26,7 +26,17 @@ func isRecord(n *tree.Node) bool {
 	return ok
 }
 
-// nextRecord returns the first record at or after from in document order,
+// settledSnapshot returns the snapshot property-change record n keeps ("" for
+// none) and whether n is a record Settle resolves: every isRecord, and a
+// w:tblPrExChange, which the revision listing and Convert leave out.
+func settledSnapshot(n *tree.Node) (string, bool) {
+	if model.IsW(n, "tblPrExChange") {
+		return "tblPrEx", true
+	}
+	return propChanges[n.Local()], isRecord(n)
+}
+
+// nextRecord returns the first record (settledSnapshot) at or after from in document order,
 // within scope, that ok accepts.
 func nextRecord(from, scope *tree.Node, ok func(*tree.Node) bool) *tree.Node {
 	var found *tree.Node
@@ -34,7 +44,7 @@ func nextRecord(from, scope *tree.Node, ok func(*tree.Node) bool) *tree.Node {
 		if found != nil {
 			return false
 		}
-		if n != scope && isRecord(n) && ok(n) {
+		if _, record := settledSnapshot(n); n != scope && record && ok(n) {
 			found = n
 			return false
 		}
@@ -88,7 +98,7 @@ var markersOf = map[string][]string{
 // resolveProperty settles one property-change record (revisions.rs
 // resolve_property_change).
 func (s *settler) resolveProperty(r *tree.Node) error {
-	inner := propChanges[r.Local()]
+	inner, _ := settledSnapshot(r)
 	parent := r.Parent()
 	if s.dropRecordProps && inner == "rPr" && isMarkRPr(parent) {
 		// Settling the record can leave the mark's properties empty: a
@@ -187,15 +197,39 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 			return err
 		}
 	}
-	// A row, cell or paragraph that had no properties before the change
+	// A row (its table property exceptions included), cell or paragraph that had no properties before the change
 	// gets none back, rather than an empty optional container (a tracked
 	// change creates the container to hold its record; R2). The container
 	// held the record, so it is never one the input stored empty (R4).
 	paragraph := inner == "pPr" && parent.Parent() != nil && model.IsW(parent.Parent(), "p")
-	if (inner == "trPr" || inner == "tcPr" || paragraph) && len(parent.Children()) == 0 && len(parent.Attrs()) == 0 {
+	if (inner == "trPr" || inner == "tblPrEx" || inner == "tcPr" || paragraph) && len(parent.Children()) == 0 && len(parent.Attrs()) == 0 {
 		return s.remove(parent)
 	}
 	return nil
+}
+
+// numbering settles the selected w:ins marks of w:numPr elements, which
+// record that the paragraph was numbered: accept drops the mark, reject the
+// w:numPr, and the w:pPr with it when it held nothing else.
+func (s *settler) numbering(scope *tree.Node) error {
+	marked := func(n *tree.Node) bool {
+		return model.IsW(n, "ins") && n.Parent() != nil && model.IsW(n.Parent(), "numPr") && s.picked(n)
+	}
+	return each(scope, marked, func(m *tree.Node) error {
+		s.count++
+		if s.accept {
+			return s.remove(m)
+		}
+		num := m.Parent()
+		ppr := num.Parent()
+		if err := s.remove(num); err != nil {
+			return err
+		}
+		if model.IsW(ppr, "pPr") && ppr.Parent() != nil && model.IsW(ppr.Parent(), "p") && len(ppr.Children()) == 0 && len(ppr.Attrs()) == 0 {
+			return s.remove(ppr)
+		}
+		return nil
+	})
 }
 
 // isMarkRPr reports whether n is a paragraph mark's w:rPr: the w:rPr of
