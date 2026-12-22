@@ -102,10 +102,9 @@ impl Spec for RangeSetHyperlink {
             want.rid = s.add_hyperlink_rel(url).map_err(link_rels_err)?;
         }
         let mut head = "";
-        if !xml.is_empty() {
-            if let Ok(t) = ooxml_xmlscan::next(&xml, 0) {
-                head = &xml[t.start as usize..t.end as usize];
-            }
+        if !xml.is_empty()
+            && let Ok(t) = ooxml_xmlscan::next(&xml, 0) {
+            head = &xml[t.start as usize..t.end as usize];
         }
         let (prefix, ns) = rel_prefix(&[&format!("<w{}>", s.root_declarations()), head]);
         let elem = link_element(&s.prefix(), &prefix, &ns, &want, false)?;
@@ -197,13 +196,12 @@ pub(crate) fn drop_unused_link_rels(s: &xlsx_edit::Sheet, list: &xlsx_sheet::Hyp
 /// workbook does not define, is not_found; a text with "!" that is not a
 /// reference is invalid_operation; both at location.
 pub(crate) fn check_location(env: &Env, loc: &str) -> std::result::Result<(), gostd::Error> {
-    if let Ok(r) = xlsx_model::parse_ref(&loc.replace('$', "")) {
-        if r.kind == xlsx_model::REF_RANGE {
-            if env.ws.sheet_ref(&r.sheet).is_none() {
-                return Err(refuse(cli::CODE_NOT_FOUND, "location", format!("the workbook has no sheet {}", q(&r.sheet))).into());
-            }
-            return Ok(());
+    if let Ok(r) = xlsx_model::parse_ref(&loc.replace('$', ""))
+        && r.kind == xlsx_model::REF_RANGE {
+        if env.ws.sheet_ref(&r.sheet).is_none() {
+            return Err(refuse(cli::CODE_NOT_FOUND, "location", format!("the workbook has no sheet {}", q(&r.sheet))).into());
         }
+        return Ok(());
     }
     if loc.contains('!') {
         let msg = "location must be a sheet-qualified cell or range, such as Budget!A1, or a defined name";

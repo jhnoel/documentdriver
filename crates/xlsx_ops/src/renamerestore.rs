@@ -131,7 +131,7 @@ impl RenameRestore {
             }
             let Some(t) = left.next_if(|t| t.index == k as i64) else { continue };
             let orig = h.original(e);
-            if let Some(was) = orig.as_deref().and_then(input_name_text) {
+            if let Some(was) = orig.and_then(input_name_text) {
                 t.text = self.text(was, std::mem::take(&mut t.text));
             }
         }
